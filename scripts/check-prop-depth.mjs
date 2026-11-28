@@ -128,6 +128,13 @@ function drawn(g, at) {
 }
 const firstColor = (g) => g.context.instructions[0]?.data?.style?.color;
 
+/** `mountSalmonsRiver`'s roots in `into`: floor, cliffs, the ground, reflections and upright. */
+function riverRoots(into) {
+	assert.equal(into.children.length, 5, "the river's roots");
+	const [, , , reflections, upright] = into.children;
+	return { reflections, upright };
+}
+
 /** The bridge's pieces of `river` drawn by `river.ts` from the published seed: its water, upright
  *  and among pieces. */
 function riverBridge(river, projector) {
@@ -149,7 +156,7 @@ function riverBridge(river, projector) {
 		Texture.from = from;
 		clearSpawnProps();
 	}
-	const [, , , , reflections, upright] = into.children;
+	const { reflections, upright } = riverRoots(into);
 	const graphics = (c) => c.children.filter((g) => g instanceof Graphics);
 	const of = (list, colors) =>
 		list
@@ -401,7 +408,7 @@ check(
 			clearSpawnProps();
 			registerComponents({});
 		}
-		const [, , , , reflections, upright] = into.children;
+		const { reflections, upright } = riverRoots(into);
 		const label = (v) => v.texture?.label;
 		const painted = reflections.children.filter(
 			(v) => v instanceof Sprite && label(v) === 'water_tile',

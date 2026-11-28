@@ -89,9 +89,14 @@ import { isoDepthOrder } from '${root}/packages/engine-layout/src/lib/projection
 		: { imports: '', publish: '', stand: '' };
 
 /** The page's entry, for the checkout at `root`: `window.riverPixels.render(case)` draws one case
- *  and returns each stop's canvas as a PNG data URL; `stops(case)` the river's facts to place them. */
-const entry = (root, props = propsOf(root)) => `${props.imports}
+ *  and returns each stop's canvas as a PNG data URL; `stops(case)` the river's facts to place them.
+ *  A checkout whose riverbed ripples in its own program (`bedRipple.ts`) is handed it, as the game
+ *  hands it. */
+const entry = (root, props = propsOf(root)) => {
+	const ripple = existsSync(join(root, 'packages/engine-layout/src/lib/salmonsArt/bedRipple.ts'));
+	return `${props.imports}
 import { Application, Container } from 'pixi.js';
+${ripple ? `import { bedRipple } from '${root}/packages/engine-layout/src/lib/salmonsArt/bedRipple.ts';` : ''}
 import { mountSalmonsRiver } from '${root}/packages/engine-layout/src/lib/salmonsArt/river.ts';
 import { loadSalmonsTextures } from '${root}/packages/engine-layout/src/lib/salmonsArt/load.ts';
 import { registerProjectedLayer } from '${root}/packages/engine-layout/src/lib/worldDrawing.svelte.ts';
@@ -147,7 +152,7 @@ async function render(c) {
 	app.renderer.render(app.stage);
 	const river = riverOf(c);
 ${props.publish}
-	const art = mountSalmonsRiver(into, app, await loadSalmonsTextures([]), river, c.seed, projector);
+	const art = mountSalmonsRiver(into, app, await loadSalmonsTextures([]), river, c.seed, projector${ripple ? ', undefined, (...made) => bedRipple(app, ...made)' : ''});
 	art.aboveWater();
 ${props.stand}
 	const shots = [];
@@ -176,6 +181,7 @@ function stops(c) {
 
 window.riverPixels = { render, stops };
 `;
+};
 
 const CASES = [
 	{
