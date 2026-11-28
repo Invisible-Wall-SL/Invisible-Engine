@@ -1662,7 +1662,7 @@ export function mountSalmonsRiver(
 			for (const piece of among) piece.view?.destroy();
 			for (const chunk of chunks) if (!chunk.view.parent) chunk.view.destroy({ children: true });
 			for (const root of roots) root.destroy({ children: true });
-			for (const geometry of geometries) geometry.destroy();
+			for (const geometry of geometries) geometry.destroy(true);
 			for (const texture of made) texture.destroy(true);
 		},
 		regions: () => Object.fromEntries(used),

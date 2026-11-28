@@ -3236,7 +3236,10 @@ Maker, because it is built into the engine and not stored in the project. Plan:
     "A stall").
 
 - 2026-11-27 — **The river's GPU work: no ripple pass, no wading pass** (owner's option A: only
-  the art code changes; quality ladder, resolution and MSAA untouched). Not committed (fix run).
+  the art code changes; quality ladder, resolution and MSAA untouched). BUG-24, PR #1996, branch
+  `bug-24-fix-857852a7aa`; merged with main after #1997 (BUG-22) and #1929 (the bridge prop
+  component). The merge removed #1997's ripple-area cache: the `DisplacementFilter` it measured is
+  gone.
   - **The riverbed's ripple** (`salmonsArt/bedRipple.ts`, new; `river.ts`): no
     `DisplacementFilter` over the bed. Every riverbed picture is painted onto one atlas, and a
     chunk of the bed is one mesh of its tiles' quads (the same corners, order and pictures as the
@@ -3256,13 +3259,17 @@ Maker, because it is built into the engine and not stored in the project. Plan:
     look whose GPU refuses its programs, now wades drawn as on land**: depth and line are still
     worked out, `drawnUnder` and `pass` are false. `wadeFilter.ts` stays as the pass the code
     look's step was drawn to (`bodies-pixels.mjs`, checks).
-  - **Gates:** `check:salmons-art` 53 → 56 (no filter anywhere in the river with the ripple or
+  - **Gates:** `check:salmons-art` 53 → 57 (no filter anywhere in the river with the ripple or
     without; bed meshes drawn by the ripple's program; the ripple WebGL-only, refused once and
     wrapping its map; the game's wading puts no pass on a look that has no water of its own).
     The river fingerprints are re-recorded (the bed is now meshes); with the bed left out all
     four hash the same as main's. `salmons-play.mjs --rig` now expects the rig drawn dry in the
-    water. Not run here: the pixel harnesses (`river-pixels.mjs` now hands a checkout its ripple)
-    and the playtests, because the headless browser cannot start in this sandbox.
+    water. `river-pixels.mjs --base` (main c7c1f7f) in headless Chrome: 48/54 stops differ, mostly
+    by 20–40 a channel and only at tile seams and pebbles, as intended; no refusal warning. Real
+    phones are unchecked, and `salmons-play.mjs --rig` has not been run. `check:prop-depth` (from
+    #1929) reads the river's roots, which lost the displacement sprite: it now asserts the five
+    roots before reading `reflections` / `upright`, and `salmons-play.mjs --bridge-component`
+    passes. Teardown frees the bed meshes' GPU buffers (`geometry.destroy(true)`).
   - **Bundle:** the Salmons art chunk, built alone with esbuild: −3,381 B minified, −423 B gzip.
 
 - 2026-11-27 — **Performance T5: the water a body is drawn under, in its own shaders**
