@@ -5,6 +5,7 @@ import {
 	Matrix,
 	Mesh,
 	MeshGeometry,
+	Point,
 	Rectangle,
 	Sprite,
 	Texture,
@@ -23,6 +24,8 @@ import {
 } from 'engine-mechanics';
 import { sceneryArtSourceFor, type ZoneArtSource, type ZoneStamp } from 'game-config';
 
+import { spawnPropsOf } from '../arcadeProps.svelte';
+import { hasDepth } from '../depthOrder';
 import { projectedLayer } from '../worldDrawing.svelte';
 import { ISO_DEPTH_SPREAD, ISO_PROJECTOR, isoDepth, type IsoProjector } from '../projection';
 import { SALMONS_FIELD_LAYER, type SalmonsRiverDrawing } from '../referenceLayouts/salmonsRiver';
@@ -31,6 +34,7 @@ import type { ZoneRig } from '../zoneArtRig';
 import type { BedAtlasLayout, BedRipple } from './bedRipple';
 import type { SalmonsTextures } from './load';
 import { compassTile } from './regions';
+import { drawPropPiece, type DrawnPropNode } from './propDraw';
 import { seededRandom } from './random';
 import { CELL, K } from './scale';
 import { TINT_ALPHA, tintOf, wetAt, type Wet } from './water';
@@ -47,14 +51,17 @@ import { zoneFrames, type RiverZoneArt, type ZoneFrames } from './zoneArt';
  * is top-left and the sea bottom-right as in the original, and every texture keeps the original's
  * orientation. Ground (painted diamonds: the grass and sand autotiles, the riverbed, the tint, the
  * sea) is drawn in the flat world under the projector's ground turn; upright things (rocks,
- * whirlpools, trees, the waterfalls' lips and splashes, the bridges) at their projected places, in
+ * whirlpools, trees, the waterfalls' lips and splashes, the bridges' pillars and slopes) at their
+ * projected places, in
  * the old client's z order. Per row, as the old client: grass only within 5 cells of the water,
  * then a forest wall of a tree on every cell 6 to 17 cells out on both sides (following the
  * meander), the forest floor beyond, 12 rows of forest past the source and the sea, and sandy
  * beaches in the last 80 columns (a river on the original's grid; P10.16's band river keeps its
- * grass world with a forest round it). The forest trees and the bridges' decks stand in front of a
- * character at the same depth (the old client's `+1001` / `+1100` over a player's `+1000`), so they
- * are drawn among the players, in the projected world's spawn layer. Everything upstream of a
+ * grass world with a forest round it). The forest trees stand in front of a character at the same
+ * depth (the old client's `+1001` over a player's `+1000`), so they are drawn among the players, in
+ * the projected world's spawn layer. The bridges are prop components (`propDraw.ts`): their water
+ * and behind pieces are drawn here from what the arcade runtime published, their deck cells among
+ * the players by `<SpawnProps>`. Everything upstream of a
  * waterfall is raised by its step (`referenceLayouts/salmonsElevation.ts`): a raised piece of
  * ground is drawn at its world place less its lift on both axes, which the turn makes straight up,
  * and an upright thing that much higher. Under each waterfall's lip a cliff of `cliff.png` and the
@@ -124,13 +131,11 @@ const WHIRLPOOL_W = 230.4 * K;
 const WHIRLPOOL_FPS = 9;
 const LIP_FPS = 3.6;
 const SPLASH_FPS = 4.8;
-/** The old client's sizes, old px: a rock's width, a lip, a splash, a bridge's pillar. */
+/** The old client's sizes, old px: a rock's width, a lip, a splash. */
 const ROCK_W = 119.5;
 const LIP = { w: 64, h: 24 };
 const SPLASH = { w: 64, h: 32 };
 const SPLASHES = 3;
-const PILLAR_W = 64 * 0.45;
-const BRIDGE_HEIGHT = 6;
 /** The old client's z offsets over a piece's screen y (old px), in ground depth (`x + y` world
  *  px: an old px of screen y is 3 of them): a player's is `+1000`. */
 const Z = {
@@ -138,11 +143,8 @@ const Z = {
 	lip: 50,
 	splash: 100,
 	rock: 300,
-	pillar: 400,
 	tree: 500,
-	slope: 500,
 	forest: 1001,
-	deck: 1100,
 	player: 1000,
 };
 const DEPTH_PER_OLD_PX = CELL / 16;
@@ -332,7 +334,7 @@ export type RiverArt = {
 	teardown: () => void;
 	regions: () => Record<string, number>;
 	destroyed: () => boolean;
-	/** How many pieces stand among the players now (forest trees and decks), and whether they
+	/** How many pieces stand among the players now (the forest trees), and whether they
 	 *  found the spawn layer they stand in (the probe's). */
 	among: () => { drawn: number; layer: boolean };
 	/** Move what stands on the water (the bridges' reflections, the upright pieces) over whatever
@@ -364,6 +366,9 @@ const UPRIGHT_GRID = 256;
 const AMONG_GRID = 256;
 /** Ground pieces made a frame ahead of the view (the ring of chunks just past it), at most. */
 const AHEAD_PER_FRAME = 1500;
+/** A ground chunk whose box meets more cells of the {@link CHUNK_PX} grid than this is not indexed
+ *  by cell but looked at on every move of the view. */
+const WIDE_CELLS = 64;
 
 /**
  * Ground tiles kept together: made at once (`make`, in the order they were laid), drawn in place
@@ -416,20 +421,14 @@ const grow = (box: Box, by: Box) => {
 	box.x1 = Math.max(box.x1, by.x1);
 	box.y1 = Math.max(box.y1, by.y1);
 };
-/** `box` rounded out to a grid of `step` px. */
-const roundOut = (box: Box, step: number): Box => ({
-	x0: Math.floor(box.x0 / step) * step,
-	y0: Math.floor(box.y0 / step) * step,
-	x1: Math.ceil(box.x1 / step) * step,
-	y1: Math.ceil(box.y1 / step) * step,
-});
-const keyOf = (box: Box) => `${box.x0},${box.y0},${box.x1},${box.y1}`;
-const padded = (box: Box, by: number): Box => ({
-	x0: box.x0 - by,
-	y0: box.y0 - by,
-	x1: box.x1 + by,
-	y1: box.y1 + by,
-});
+const copyBox = (to: Box, from: Box) => {
+	to.x0 = from.x0;
+	to.y0 = from.y0;
+	to.x1 = from.x1;
+	to.y1 = from.y1;
+};
+/** Two numbers the same as their printed forms are: equal, or both not a number. */
+const same = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b));
 
 /**
  * The container the players' spawn layer draws its instances in: under the layer's own container
@@ -442,7 +441,7 @@ export function spawnLayerOf(id: string): Container | undefined {
 	let at = projectedLayer(id);
 	while (at && at.children.length === 1) {
 		const only = at.children[0];
-		if (only.label === AMONG || only.zIndex >= ISO_DEPTH_SPREAD) break;
+		if (only.label === AMONG || only.zIndex >= ISO_DEPTH_SPREAD || hasDepth(only)) break;
 		at = only;
 	}
 	return at;
@@ -1186,117 +1185,28 @@ export function mountSalmonsRiver(
 		standUp(view, boxOf(view));
 	}
 
-	// The bridges (placeholder drawings: the old game's own were generated placeholders too).
-	const shimmer: { view: Graphics; x: number; phase: number }[] = [];
-	const across = project(0, CELL / 2);
-	for (const [b, bridge] of (river.bridges ?? []).entries()) {
-		const n = Math.max(1, Math.round(bridge.w / CELL));
-		const y = bridge.y + CELL / 2;
-		const lift = elevation.at(y);
-		const deck = (bridge.height ?? BRIDGE_HEIGHT) * 16 * K;
-		const xOf = (i: number) => bridge.x + (i + 0.5) * CELL;
-		const diamondAt = (g: Graphics, cx: number, cy: number) => {
-			const pts = [
-				project(-CELL / 2, -CELL / 2),
-				project(CELL / 2, -CELL / 2),
-				project(CELL / 2, CELL / 2),
-				project(-CELL / 2, CELL / 2),
-			];
-			g.poly(pts.flatMap((p) => [cx + p.x, cy + p.y]));
-			return g;
-		};
-		for (let i = 0; i < n; i++) {
-			const x = xOf(i);
-			const at = project(x, y);
-			const base = { x: at.x, y: at.y - lift };
-			const reflection = diamondAt(new Graphics(), 0, 0).fill({ color: 0x4a3020, alpha: 0.5 });
-			reflection.position.set(base.x, base.y + CELL / 4);
-			reflections.addChild(reflection);
-			uprightCulled.push({ view: reflection, box: boxOf(reflection) });
-			shimmer.push({ view: reflection, x: base.x, phase: b * 1.7 + i * 0.9 });
-			if (i === 0 || i === n - 1 || i % 3 === 0) {
-				const w = PILLAR_W * K;
-				const pillar = new Graphics()
-					.rect(-w / 2, -deck, w, deck)
-					.fill(0x5b3a20)
-					.rect(-w / 2, -deck, w / 4, deck)
-					.fill({ color: 0x000000, alpha: 0.25 });
-				pillar.position.set(base.x, base.y);
-				pillar.zIndex = zOf(x, y, Z.pillar);
-				standUp(pillar, boxOf(pillar));
-				const below = new Graphics()
-					.rect(-w / 2, 0, w, deck * 0.6)
-					.fill({ color: 0x3a2412, alpha: 0.3 });
-				below.position.set(base.x, base.y);
-				reflections.addChild(below);
-				uprightCulled.push({ view: below, box: boxOf(below) });
+	// The bridges: the `water` and `behind` pieces of the props the arcade runtime published for
+	// the field's layer (`arcadeProps.svelte.ts`; the seed `bridgeProp`, placed by
+	// `propPlacement.ts`), drawn in the river's own layers. Their `sorted` pieces (the deck cells)
+	// stand among the players, drawn by `<SpawnProps>`.
+	// A piece's painted art (a sprite's region, a clip) is drawn as a zone's picture is.
+	const propPictures = (source: ZoneArtSource) => {
+		const frames = zoneFrames(source, zoneArt?.assets());
+		return frames ? pictureOf(frames) : undefined;
+	};
+	const swaying: DrawnPropNode[] = [];
+	for (const piece of spawnPropsOf(SALMONS_FIELD_LAYER)) {
+		if (piece.band !== 'water' && piece.band !== 'behind') continue;
+		for (const node of drawPropPiece(piece, project, propPictures)) {
+			if (piece.band === 'water') {
+				reflections.addChild(node.view);
+				uprightCulled.push({ view: node.view, box: boxOf(node.view) });
+				if (node.play) swaying.push(node);
+			} else {
+				node.view.zIndex = (piece as { zIndex?: number }).zIndex ?? 0;
+				standUp(node.view, boxOf(node.view));
 			}
-			const kind = i === 0 ? 0xa0703f : i === n - 1 ? 0x8a5c30 : 0x966637;
-			among.push({
-				make: () => {
-					const g = new Graphics();
-					const side = 8 * K;
-					const p = [
-						project(CELL / 2, -CELL / 2),
-						project(CELL / 2, CELL / 2),
-						project(-CELL / 2, CELL / 2),
-					];
-					g.poly([
-						p[0].x,
-						p[0].y,
-						p[1].x,
-						p[1].y,
-						p[2].x,
-						p[2].y,
-						p[2].x,
-						p[2].y + side,
-						p[1].x,
-						p[1].y + side,
-						p[0].x,
-						p[0].y + side,
-					]).fill(0x5b3a20);
-					diamondAt(g, 0, 0).fill(kind).stroke({ width: 2, color: 0x4a2e16 });
-					for (const k of [-0.25, 0.25]) {
-						const a = project(-CELL / 2, k * CELL);
-						const z = project(CELL / 2, k * CELL);
-						g.moveTo(a.x, a.y).lineTo(z.x, z.y).stroke({ width: 1, color: 0x5b3a20, alpha: 0.6 });
-					}
-					return g;
-				},
-				box: {
-					x0: base.x - CELL,
-					y0: base.y - deck - CELL / 2,
-					x1: base.x + CELL,
-					y1: base.y - deck + CELL / 2 + 8 * K,
-				},
-				z: amongZ(x, y, Z.deck),
-				at: { x: base.x, y: base.y - deck },
-				index: among.length,
-			});
 		}
-		// The slopes up to the deck from both banks.
-		const slope = (land: number, end: number) => {
-			const ground = placed(xOf(land), y);
-			const top = project(xOf(end), y);
-			const d = { x: top.x, y: top.y - lift - deck };
-			const g = new Graphics()
-				.poly([
-					ground.x - across.x,
-					ground.y - across.y,
-					ground.x + across.x,
-					ground.y + across.y,
-					d.x + across.x,
-					d.y + across.y,
-					d.x - across.x,
-					d.y - across.y,
-				])
-				.fill(0x7a4f2a)
-				.stroke({ width: 2, color: 0x4a2e16 });
-			g.zIndex = zOf(xOf(land), y, Z.slope);
-			standUp(g, boxOf(g));
-		};
-		slope(-3, 0);
-		slope(n + 1, n - 1);
 	}
 
 	// Sorted once by the old client's z; nothing in it moves (a zIndex turns sorting on per frame).
@@ -1409,21 +1319,110 @@ export function mountSalmonsRiver(
 		if (at < 0) chunk.home.addChild(chunk.view);
 		else chunk.home.addChildAt(chunk.view, at);
 	};
-	let ahead: Chunk[] = [];
-	/** The chunks that meet the view's ground box shown (made and put in place first), the rest
-	 *  hidden: a chunk's `visible` changes, and the ground's draw list is rebuilt, only when one
-	 *  comes or goes. The ring a chunk past them is queued to be made ahead. */
-	const cullGround = (ground: Box) => {
-		const ring = padded(ground, CHUNK_PX);
-		ahead = [];
-		for (const chunk of chunks) {
-			const show = meets(chunk.box, ground);
-			if (show) {
-				if (!chunk.built) build(chunk);
-				attach(chunk);
-			} else if (!chunk.built && meets(chunk.box, ring)) ahead.push(chunk);
-			chunk.view.visible = show;
+	const ahead: Chunk[] = [];
+	/**
+	 * The chunks by the cells of a {@link CHUNK_PX} grid their boxes meet (by index in `chunks`), so
+	 * a move of the view looks only at the chunks near the ground box it had and the ring it has.
+	 * A chunk over more than {@link WIDE_CELLS} cells is looked at on every move; one with nothing
+	 * in it (an empty box) only on the first, which hides it for good.
+	 */
+	const chunkGrid = new Map<number, number[]>();
+	const wide: number[] = [];
+	const cellSpan = (box: Box) => {
+		const x0 = Math.floor(box.x0 / CHUNK_PX);
+		const y0 = Math.floor(box.y0 / CHUNK_PX);
+		const x1 = Math.floor(box.x1 / CHUNK_PX);
+		const y1 = Math.floor(box.y1 / CHUNK_PX);
+		const cells = (x1 - x0 + 1) * (y1 - y0 + 1);
+		return Number.isFinite(cells) && cells > 0 ? { x0, y0, x1, y1, cells } : undefined;
+	};
+	chunks.forEach((chunk, i) => {
+		const span = cellSpan(chunk.box);
+		if (!span) {
+			if (chunk.box.x0 <= chunk.box.x1 && chunk.box.y0 <= chunk.box.y1) wide.push(i);
+			return;
 		}
+		if (span.cells > WIDE_CELLS) {
+			wide.push(i);
+			return;
+		}
+		for (let gy = span.y0; gy <= span.y1; gy++)
+			for (let gx = span.x0; gx <= span.x1; gx++) {
+				const key = cellKey(gx, gy);
+				const list = chunkGrid.get(key);
+				if (list) list.push(i);
+				else chunkGrid.set(key, [i]);
+			}
+	});
+	const looked = new Uint32Array(chunks.length);
+	let look = 0;
+	const nearChunks: number[] = [];
+	/** Add the chunks indexed on the cells `box` meets to {@link nearChunks}; false when `box` is too big
+	 *  (or not finite) to walk by cells. */
+	const nearBox = (box: Box) => {
+		const span = cellSpan(box);
+		if (!span) return false;
+		if (span.cells > chunks.length + WIDE_CELLS) return false;
+		for (let gy = span.y0; gy <= span.y1; gy++)
+			for (let gx = span.x0; gx <= span.x1; gx++) {
+				const list = chunkGrid.get(cellKey(gx, gy));
+				if (list)
+					for (const i of list)
+						if (looked[i] !== look) {
+							looked[i] = look;
+							nearChunks.push(i);
+						}
+			}
+		return true;
+	};
+	const ring: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	/** The ground box of the last cull, once there was one. */
+	const lastGround: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	let culledOnce = false;
+	const cullChunk = (chunk: Chunk, ground: Box) => {
+		const show = meets(chunk.box, ground);
+		if (show) {
+			if (!chunk.built) build(chunk);
+			attach(chunk);
+		} else if (!chunk.built && meets(chunk.box, ring)) ahead.push(chunk);
+		chunk.view.visible = show;
+	};
+	/**
+	 * The chunks that meet the view's ground box shown (made and put in place first), the rest
+	 * hidden: a chunk's `visible` changes, and the ground's draw list is rebuilt, only when one
+	 * comes or goes. The ring a chunk past them is queued to be made ahead. After the first cull
+	 * only the chunks near the last ground box or the new ring are looked at, in their order: every
+	 * other one was hidden and stays hidden, and is not near enough to be made ahead.
+	 */
+	const cullGround = (ground: Box) => {
+		ring.x0 = ground.x0 - CHUNK_PX;
+		ring.y0 = ground.y0 - CHUNK_PX;
+		ring.x1 = ground.x1 + CHUNK_PX;
+		ring.y1 = ground.y1 + CHUNK_PX;
+		ahead.length = 0;
+		look = (look + 1) >>> 0;
+		if (look === 0) {
+			looked.fill(0);
+			look = 1;
+		}
+		nearChunks.length = 0;
+		const walked = culledOnce && nearBox(lastGround) && nearBox(ring);
+		culledOnce = true;
+		lastGround.x0 = ground.x0;
+		lastGround.y0 = ground.y0;
+		lastGround.x1 = ground.x1;
+		lastGround.y1 = ground.y1;
+		if (!walked) {
+			for (const chunk of chunks) cullChunk(chunk, ground);
+			return;
+		}
+		for (const i of wide)
+			if (looked[i] !== look) {
+				looked[i] = look;
+				nearChunks.push(i);
+			}
+		nearChunks.sort((a, b) => a - b);
+		for (const i of nearChunks) cullChunk(chunks[i], ground);
 	};
 	const buildAhead = () => {
 		let budget = AHEAD_PER_FRAME;
@@ -1440,15 +1439,31 @@ export function mountSalmonsRiver(
 	const animated = new Set<Container>([...ticking, ...rigs.map((rig) => rig.view)]);
 	const clocked = uprightCulled.filter(({ view }) => animated.has(view));
 	const stopped = new Set<Container>();
-	let uprightSeen = '';
+	/** The view box rounded out to {@link UPRIGHT_GRID}, as the upright pieces were last culled by. */
+	const uprightBy: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	let uprightOnce = false;
 	const cullUpright = (view: Box) => {
 		for (const { view: v, box } of clocked)
 			if (meets(box, view)) stopped.delete(v);
 			else stopped.add(v);
-		const near = roundOut(view, UPRIGHT_GRID);
-		const key = keyOf(near);
-		if (key === uprightSeen) return;
-		uprightSeen = key;
+		const x0 = Math.floor(view.x0 / UPRIGHT_GRID) * UPRIGHT_GRID;
+		const y0 = Math.floor(view.y0 / UPRIGHT_GRID) * UPRIGHT_GRID;
+		const x1 = Math.ceil(view.x1 / UPRIGHT_GRID) * UPRIGHT_GRID;
+		const y1 = Math.ceil(view.y1 / UPRIGHT_GRID) * UPRIGHT_GRID;
+		const near = uprightBy;
+		if (
+			uprightOnce &&
+			same(near.x0, x0) &&
+			same(near.y0, y0) &&
+			same(near.x1, x1) &&
+			same(near.y1, y1)
+		)
+			return;
+		uprightOnce = true;
+		near.x0 = x0;
+		near.y0 = y0;
+		near.x1 = x1;
+		near.y1 = y1;
 		for (const { view: v, box } of uprightCulled) v.visible = meets(box, near);
 	};
 
@@ -1475,52 +1490,78 @@ export function mountSalmonsRiver(
 	let layerShift = { x: 0, y: 0 };
 	let amongDrawn = 0;
 	/** The view box the pieces among the players were last placed by. */
-	let placedBy: Box | undefined;
+	const placedBy: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	let placedOnce = false;
 	const findLayer = () => {
 		const now = spawnLayerOf(SALMONS_FIELD_LAYER);
 		if (now === layer && (!now || !now.destroyed)) return layer;
 		amongDrawn = 0;
-		placedBy = undefined;
+		placedOnce = false;
 		for (const piece of among) if (piece.view?.parent) piece.view.removeFromParent();
 		layer = now && !now.destroyed ? now : undefined;
 		if (layer) layerShift = layer.toLocal({ x: 0, y: 0 }, into);
 		return layer;
 	};
 
-	let seen = '';
+	/** What the view was last culled by: the river's world transform and the screen's size. */
+	const seen = new Float64Array(8);
+	let culled = false;
 	const inverse = new Matrix();
-	let viewBox: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	const viewBox: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	const ground: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
+	const viewCorners = [new Point(), new Point(), new Point(), new Point()];
+	const screenCorner = new Point();
 	const cull = () => {
 		const m = into.worldTransform;
 		const screen = app.renderer.screen;
-		const key = `${m.a},${m.b},${m.c},${m.d},${m.tx},${m.ty},${screen.width},${screen.height}`;
-		if (key === seen) return false;
-		seen = key;
+		if (
+			culled &&
+			same(seen[0], m.a) &&
+			same(seen[1], m.b) &&
+			same(seen[2], m.c) &&
+			same(seen[3], m.d) &&
+			same(seen[4], m.tx) &&
+			same(seen[5], m.ty) &&
+			same(seen[6], screen.width) &&
+			same(seen[7], screen.height)
+		)
+			return false;
+		culled = true;
+		seen[0] = m.a;
+		seen[1] = m.b;
+		seen[2] = m.c;
+		seen[3] = m.d;
+		seen[4] = m.tx;
+		seen[5] = m.ty;
+		seen[6] = screen.width;
+		seen[7] = screen.height;
 		inverse.copyFrom(m).invert();
-		const pts = [
-			[0, 0],
-			[screen.width, 0],
-			[0, screen.height],
-			[screen.width, screen.height],
-		].map(([x, y]) => inverse.apply({ x, y }));
-		viewBox = {
-			x0: Math.min(...pts.map((p) => p.x)) - CULL_PAD,
-			y0: Math.min(...pts.map((p) => p.y)) - CULL_PAD,
-			x1: Math.max(...pts.map((p) => p.x)) + CULL_PAD,
-			y1: Math.max(...pts.map((p) => p.y)) + CULL_PAD,
-		};
+		for (let i = 0; i < 4; i++) {
+			screenCorner.set(i & 1 ? screen.width : 0, i & 2 ? screen.height : 0);
+			inverse.apply(screenCorner, viewCorners[i]);
+		}
+		const [p0, p1, p2, p3] = viewCorners;
+		viewBox.x0 = Math.min(p0.x, p1.x, p2.x, p3.x) - CULL_PAD;
+		viewBox.y0 = Math.min(p0.y, p1.y, p2.y, p3.y) - CULL_PAD;
+		viewBox.x1 = Math.max(p0.x, p1.x, p2.x, p3.x) + CULL_PAD;
+		viewBox.y1 = Math.max(p0.y, p1.y, p2.y, p3.y) + CULL_PAD;
 		// The world box under the view: the projected corners turned back.
-		const world = pts.map((p) => unproject(p.x, p.y));
-		const ground: Box = {
-			x0: Math.min(...world.map((p) => p.x)) - CELL,
-			y0: Math.min(...world.map((p) => p.y)) - CELL,
-			x1: Math.max(...world.map((p) => p.x)) + CELL,
-			y1: Math.max(...world.map((p) => p.y)) + CELL,
-		};
+		const w0 = unproject(p0.x, p0.y);
+		const w1 = unproject(p1.x, p1.y);
+		const w2 = unproject(p2.x, p2.y);
+		const w3 = unproject(p3.x, p3.y);
+		ground.x0 = Math.min(w0.x, w1.x, w2.x, w3.x) - CELL;
+		ground.y0 = Math.min(w0.y, w1.y, w2.y, w3.y) - CELL;
+		ground.x1 = Math.max(w0.x, w1.x, w2.x, w3.x) + CELL;
+		ground.y1 = Math.max(w0.y, w1.y, w2.y, w3.y) + CELL;
 		cullGround(ground);
 		cullUpright(viewBox);
 		return true;
 	};
+	/** The pieces near the edge of the view as {@link placeAmong} looks at them, and their order. */
+	const nearAmong = new Set<Among>();
+	const nearOrder: Among[] = [];
+	const byIndex = (a: Among, b: Among) => a.index - b.index;
 	/** A piece among the players put in the spawn layer if `show`, else taken out of it. */
 	const place = (piece: Among, show: boolean, target: Container) => {
 		const was = !!piece.view && piece.view.parent === target;
@@ -1547,8 +1588,10 @@ export function mountSalmonsRiver(
 		if (!target) return;
 		if (!moved && had === target) return;
 		const was = placedBy;
-		placedBy = viewBox;
-		if (!was) {
+		const first = !placedOnce;
+		placedOnce = true;
+		if (first) {
+			copyBox(placedBy, viewBox);
 			for (const piece of among) place(piece, meets(piece.box, viewBox), target);
 			return;
 		}
@@ -1564,7 +1607,9 @@ export function mountSalmonsRiver(
 			x1: Math.max(was.x1, viewBox.x1),
 			y1: Math.max(was.y1, viewBox.y1),
 		});
-		const near = new Set<Among>();
+		copyBox(placedBy, viewBox);
+		nearAmong.clear();
+		nearOrder.length = 0;
 		for (let gy = span.y0; gy <= span.y1; gy++)
 			for (let gx = span.x0; gx <= span.x1; gx++) {
 				const list = amongAt.get(cellKey(gx, gy));
@@ -1576,10 +1621,15 @@ export function mountSalmonsRiver(
 					y0 >= inBoth.y0 &&
 					x0 + AMONG_GRID <= inBoth.x1 &&
 					y0 + AMONG_GRID <= inBoth.y1;
-				if (!inside) for (const piece of list) near.add(piece);
+				if (inside) continue;
+				for (const piece of list)
+					if (!nearAmong.has(piece)) {
+						nearAmong.add(piece);
+						nearOrder.push(piece);
+					}
 			}
-		for (const piece of [...near].sort((a, b) => a.index - b.index))
-			place(piece, meets(piece.box, viewBox), target);
+		nearOrder.sort(byIndex);
+		for (const piece of nearOrder) place(piece, meets(piece.box, viewBox), target);
 	};
 
 	let frame = 0;
@@ -1597,12 +1647,7 @@ export function mountSalmonsRiver(
 			if (sprite.visible && sprite.parent && !stopped.has(sprite)) sprite.update(ticker);
 		for (const rig of rigs)
 			if (rig.view.visible && rig.view.parent && !stopped.has(rig.view)) rig.update(ticker.deltaMS);
-		for (const s of shimmer) {
-			if (!s.view.visible) continue;
-			const t = frame * 0.04 + s.phase;
-			s.view.x = s.x + (Math.sin(t) * 1.5 + Math.sin(1.7 * t) * 0.6) * K;
-			s.view.scale.x = 1 + Math.sin(t) * 0.04;
-		}
+		for (const node of swaying) if (node.view.visible) node.play?.(frame / 60);
 		placeAmong(cull());
 		buildAhead();
 	};

@@ -1399,7 +1399,7 @@ globalThis.OffscreenCanvas ??= class {
 globalThis.document.createElement = () => new OffscreenCanvas(256, 256);
 registerHooks({
 	resolve: (specifier, context, next) =>
-		specifier.endsWith('/worldDrawing.svelte')
+		/\/(worldDrawing|arcadeProps)\.svelte$/.test(specifier)
 			? next(`${specifier}.ts`, context)
 			: next(specifier, context),
 });
@@ -1909,21 +1909,30 @@ check(
 // drawing, the last laid loose, which this one draws alike. Recorded again when the riverbed's
 // ripple went into its own program (2026-11-27): the bed is a mesh a chunk, not a sprite a tile
 // under the displacement filter. Every other piece hashed alike to main 7f05b92's with the bed left
-// out, and every bed tile's corners, order and picture were its sprite's.
+// out, and every bed tile's corners, order and picture were its sprite's. Re-pinned (merge of main
+// into the prop components branch, 2026-11-27) for the bridges drawn by the seed `bridgeProp`,
+// published as the arcade runtime does (`art-fingerprint.mjs` `publishBridges`), piece by piece:
+// - every piece that is not a bridge's is main's (`WITHOUT_BRIDGES`: the hashes of these rivers
+//   with every bridge piece taken away are those of main 39f4fea's drawing taken away alike);
+// - every bridge piece is the code bridge's recorded drawing (`check:prop-depth`): the water and
+//   the pillars the same, each slope at its land cell, the deck cells among the players.
+// Recorded again for the merge of the two (2026-11-28), both hashes: every bridge piece hashed
+// alike to main c7c1f7f72's alone, and the rest (`WITHOUT_BRIDGES`) row for row to the bed-mesh
+// drawing's with its code bridge taken away.
 const { riverArtFingerprint } = await import('./salmons/art-fingerprint.mjs');
 const { ISO_PROJECTOR } = await import('../packages/engine-layout/src/lib/projection.ts');
 const { levelShape } = await import('../packages/engine-mechanics/src/salmonsMap.js');
 const { SALMONS_LEVELS } = await import('../packages/engine-mechanics/src/salmons.js');
 const DRAWN_BEFORE_BIOMES = [
-	{ seed: 1, levels: undefined, projector: 'mirrored', hash: '6314980b8f184f27ffcaa6ee' },
-	{ seed: 7, levels: SALMONS_LEVELS, projector: 'mirrored', hash: 'a02bd80f56351e50afa07c1b' },
+	{ seed: 1, levels: undefined, projector: 'mirrored', hash: 'd8125b6b7f5cdf733fb829ff' },
+	{ seed: 7, levels: SALMONS_LEVELS, projector: 'mirrored', hash: 'c1f95bb29a4dc43bf5d44a85' },
 	{
 		seed: 123,
 		levels: { river: {}, waterfalls: { heightMin: 5, heightMax: 10 } },
 		projector: 'mirrored',
-		hash: '5f3c06d674525e19bed26f08',
+		hash: '3993f14329aa233ccf0ac25d',
 	},
-	{ seed: 42, levels: undefined, projector: 'plain', hash: '512af25098455b4b6da6add9' },
+	{ seed: 42, levels: undefined, projector: 'plain', hash: 'b4bc92bce26491b754f25c55' },
 ];
 const PROJECTORS = { mirrored: ISO_PROJECTOR_MIRRORED, plain: ISO_PROJECTOR };
 const riverOf = (seed, levels) => salmonsMapRiver(seed, undefined, levelShape(levels, seed));
@@ -1935,6 +1944,39 @@ for (const { seed, levels, projector, hash } of DRAWN_BEFORE_BIOMES) {
 check('biomes: with none authored the river is drawn as before them, piece for piece', () => {
 	for (const { seed, hash, drawn } of fingerprints)
 		assert.equal(drawn.hash, hash, `seed ${seed}: ${drawn.pieces} pieces`);
+});
+
+/** The rivers with every bridge piece taken away (main 39f4fea's, the code bridge, alike; recorded
+ *  again with the riverbed a mesh a chunk): the drawing but the bridges, which this drawing must
+ *  match with its own bridge pieces taken away. */
+const WITHOUT_BRIDGES = [
+	'54105633f76f820f8b6424f8',
+	'1812c92ee78d8e719d61181e',
+	'e3ff5db32f00d571eb05cdc6',
+	'420d73bf6a5f50400ff25609',
+];
+const firstColor = (g) => g.context?.instructions?.[0]?.data?.style?.color;
+/** The bridge's colours: the reflections, the pillars, the slopes and the deck's side. */
+const BRIDGE_COLOURS = [0x4a3020, 0x3a2412, 0x5b3a20, 0x7a4f2a];
+/** Every drawing of a bridge's, wherever the river holds it (in a chunk or loose). */
+const withoutBridges = (...roots) => {
+	const strip = (c) => {
+		for (const child of [...c.children]) {
+			if (child.context && BRIDGE_COLOURS.includes(firstColor(child))) child.destroy();
+			else strip(child);
+		}
+	};
+	for (const root of roots) strip(root);
+};
+const bare = [];
+for (const { seed, levels, projector } of DRAWN_BEFORE_BIOMES)
+	bare.push(
+		await riverArtFingerprint(riverOf(seed, levels), PROJECTORS[projector], {
+			omit: withoutBridges,
+		}),
+	);
+check('the bridge drawn by its prop: every other piece of the river is as before', () => {
+	bare.forEach((drawn, i) => assert.equal(drawn.hash, WITHOUT_BRIDGES[i], `river ${i}`));
 });
 
 const AUTHORED = {
