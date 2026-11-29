@@ -92,7 +92,7 @@ after T4 merges to avoid `SpawnLayer.svelte` conflicts).
   when nothing needs backdrop blend. Large GPU saving; softer edges.
 - **Desktop KTX2 via BC7** (`deviceClass.ts` `prefersCompressedTextures`): ~85–110 MB GPU saved,
   near-lossless; reverses the 2026-11-12 rule. **Approved by the owner 2026-11-29** ("Compressed
-  textures on desktop next"), **built in PR_PLACEHOLDER**: a desktop or laptop whose GPU offers BC7
+  textures on desktop next"), **built in #2001**: a desktop or laptop whose GPU offers BC7
   or ASTC loads the KTX2 twins (`textureTier`); an arcade cabinet, a desktop without either and a
   software renderer keep the uncompressed pages. Not lossless: the twins are UASTC q1 (PSNR ~30–48
   dB against the WebP by game; numbers in [status/engine](../status/engine.md) 2026-11-29).
