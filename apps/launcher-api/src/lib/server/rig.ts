@@ -966,6 +966,8 @@ export async function exportRigBundle(opts: {
 						m.etag === srcEtag &&
 						m.enc === KTX2_ENCODER_REVISION &&
 						m.pma === pma &&
+						!!m.contentWidth &&
+						!!m.contentHeight &&
 						(await objectExists(ktx2Key))
 					) {
 						written.push(ktx2Key, metaKey);
@@ -973,8 +975,8 @@ export async function exportRigBundle(opts: {
 							name: ktx2Name,
 							width: m.width,
 							height: m.height,
-							contentWidth: m.contentWidth ?? m.width,
-							contentHeight: m.contentHeight ?? m.height,
+							contentWidth: m.contentWidth,
+							contentHeight: m.contentHeight,
 						});
 						continue;
 					}

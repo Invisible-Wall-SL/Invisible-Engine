@@ -10,8 +10,9 @@
  * appearing under multiple rig folders). Deduping to one shared page collapses those copies to
  * 1× and stops the growth.
  *
- * Pages live at `deploy/_pages/<contentHash>.<ext>` (+ a premultiplied `<contentHash>.r<rev>.pm.ktx2`
- * twin when `ENV.KTX2_ENCODE` — see `ktx2Alpha.ts` — padded to whole 4×4 blocks, `ktx2Dimensions.ts`).
+ * Pages live at `deploy/_pages/<contentHash>.<ext>` (+ a premultiplied
+ * `<contentHash>.r<rev>.pm.ktx2` twin when `ENV.KTX2_ENCODE` — see `ktx2Alpha.ts` — padded to whole
+ * 4×4 blocks, `ktx2Dimensions.ts`).
  * Every atlas/sheet sits at `deploy/<subtree>/<stem>/…`, so it references a shared page by the
  * base-independent relative path {@link PAGE_REF_PREFIX} (`../../_pages/`) — which resolves the
  * same in baked (`static/assets/`) and runtime (`/api/deploy/…`) modes, and through rig's own
@@ -101,8 +102,9 @@ export interface SharedPage {
 	 *  moves nothing on a page that was not downscaled. 0 when no KTX2. */
 	ktx2ContentWidth: number;
 	ktx2ContentHeight: number;
-	/** `ktx2ContentWidth / source width`: 1 unless the twin was downscaled, when a standalone
-	 *  image loads its twin at this resolution to keep its size. 0 when no KTX2. */
+	/** The uniform downscale of the content (`targetSize`'s scale): 1 unless the twin was
+	 *  downscaled, when a standalone image loads its twin at this resolution to keep its size. 0
+	 *  when no KTX2. */
 	ktx2Scale: number;
 	/** The page's lower-resolution copies, one per tier the project asked for (absent when it asked
 	 *  for none, or a copy could not be made — a missing tier falls back to this full page). */
@@ -257,14 +259,19 @@ export class PageStore {
 			const reusable =
 				!!m?.ktx2File &&
 				m.enc === KTX2_ENCODER_REVISION &&
+				!!m.w &&
+				!!m.h &&
+				!!m.cw &&
+				!!m.ch &&
+				!!m.s &&
 				(await objectExists(`${this.deployPrefix}_pages/${m.ktx2File}`));
 			if (reusable && m) {
 				shared.ktx2File = m.ktx2File;
-				shared.ktx2Width = m.w ?? 0;
-				shared.ktx2Height = m.h ?? 0;
-				shared.ktx2ContentWidth = m.cw ?? 0;
-				shared.ktx2ContentHeight = m.ch ?? 0;
-				shared.ktx2Scale = m.s ?? 0;
+				shared.ktx2Width = m.w!;
+				shared.ktx2Height = m.h!;
+				shared.ktx2ContentWidth = m.cw!;
+				shared.ktx2ContentHeight = m.ch!;
+				shared.ktx2Scale = m.s!;
 				this.written.add(`${this.deployPrefix}_pages/${m.ktx2File}`);
 			} else if (ENV.KTX2_ENCODE) {
 				await this.encodeTwin(sourceKey, `${hash}${variant}`, premultiplied, shared);
@@ -339,7 +346,7 @@ export class PageStore {
 			m &&
 			m.enc === KTX2_ENCODER_REVISION &&
 			(await objectExists(`${pages}${m.file}`)) &&
-			(!m.ktx2File || (await objectExists(`${pages}${m.ktx2File}`)))
+			(!m.ktx2File || (!!m.kcw && !!m.kch && (await objectExists(`${pages}${m.ktx2File}`))))
 		) {
 			this.written.add(metaKey);
 			this.written.add(`${pages}${m.file}`);
@@ -446,7 +453,7 @@ export class PageStore {
 		shared.ktx2Height = encoded.height;
 		shared.ktx2ContentWidth = encoded.contentWidth;
 		shared.ktx2ContentHeight = encoded.contentHeight;
-		shared.ktx2Scale = Number((encoded.contentWidth / encoded.sourceWidth).toFixed(6));
+		shared.ktx2Scale = Number(encoded.scale.toFixed(6));
 	}
 
 	/** The sidecar the content-cache reads back. `enc` is what makes an encoder fix propagate. */

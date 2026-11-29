@@ -8,7 +8,7 @@
  * UASTC decode, which its ASTC transcode is bit for bit) and compares it with the page. Proves:
  *   1. an odd-sized page (1934×1613, the shape 22 of `test6`'s pages had) gets a 1936×1616 twin
  *      whose first 1934×1613 texels ARE the page's (premultiplied), the last column and row
- *      included, and whose padding is transparent; its sidecar records the content size;
+ *      included, and whose padding repeats the edge texel; its sidecar records the content size;
  *   2. its sheet twin keeps every frame rect and declares the padded size; its rig `.ktx2.atlas`
  *      names the padded `size:` and keeps every region coord; an image on it is framed to the
  *      page's texels;
@@ -253,12 +253,20 @@ console.log('1. an odd-sized page: padded, every texel where the page has it');
 		return worst;
 	})();
 	ok("its last column is the page's last column", lastColumn <= 24, `worst ${lastColumn}`);
+	// The padding repeats the edge texel, so a frame flush with the edge drawn larger than its
+	// pixels blends with its own edge (as the WebP clamps), never with transparency.
 	let padding = 0;
 	for (let y = 0; y < 1616; y++)
 		for (let x = 0; x < 1936; x++)
-			if (x >= W || y >= H)
-				for (let c = 0; c < 4; c++) padding = Math.max(padding, twin.rgba[(y * 1936 + x) * 4 + c]);
-	ok('its padding is transparent', padding <= 2, `max ${padding}`);
+			if (x >= W || y >= H) {
+				const edge = (Math.min(y, H - 1) * 1936 + Math.min(x, W - 1)) * 4;
+				for (let c = 0; c < 4; c++)
+					padding = Math.max(
+						padding,
+						Math.abs(twin.rgba[(y * 1936 + x) * 4 + c] - twin.rgba[edge + c]),
+					);
+			}
+	ok('its padding repeats the edge texel', padding <= 24, `worst ${padding}`);
 	const meta = JSON.parse(
 		dec.decode(bucket.get(`${DEPLOY}_pages/${shared!.file.replace('.webp', '.meta.json')}`)!.body),
 	);
@@ -411,6 +419,26 @@ console.log('4. only a side over 4096 downscales: content rescaled, then padded'
 		fullKtx2Image(shared!).ktx2Resolution === shared!.ktx2Scale &&
 			fullKtx2Image(shared!).ktx2Frame?.height === shared!.ktx2ContentHeight,
 		JSON.stringify(fullKtx2Image(shared!)),
+	);
+}
+
+console.log('5. a tall page over 4096 keeps its full height as an image');
+{
+	const W = 600;
+	const H = 4400;
+	const { webp } = await page(W, H);
+	put(`${CLIENT}/${PROJECT}/sprites/tall.webp`, webp);
+	const shared = await new PageStore(DEPLOY).ensure(
+		`${CLIENT}/${PROJECT}/sprites/tall.webp`,
+		'webp',
+	);
+	const image = fullKtx2Image(shared!);
+	const height = shared!.ktx2ContentHeight / image.ktx2Resolution!;
+	ok(
+		'its resolution is the uniform scale, so the long side lays out at the image size',
+		Math.abs(height - H) < 1e-3 &&
+			Math.abs(shared!.ktx2ContentWidth / image.ktx2Resolution! - W) < 1,
+		`${shared!.ktx2ContentWidth / image.ktx2Resolution!}×${height}`,
 	);
 }
 

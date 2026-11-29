@@ -34,7 +34,8 @@ master-pixel model needs none of that, and it is the same mechanism the KTX2 twi
 
 ## The mechanism already existed — and was wrong
 
-The KTX2 twin of a page over 4096 px (or ~11 Mpix) is downscaled by the encoder. Its sheet JSON
+The KTX2 twin of a page over 4096 px (until `KTX2_ENCODER_REVISION` 4, also one over ~11 Mpix) is
+downscaled by the encoder. Its sheet JSON
 rescaled every rect onto the smaller page but wrote `meta.scale: '1'`, so on the compressed tier
 (phones) a frame drawn at its natural size came out smaller, and its 9-slice corners thinner.
 Explicitly sized nodes, cover-fit backgrounds and contain-fit symbols hid it. With 4K masters most
@@ -51,7 +52,10 @@ pages cross 4096, so this had to be fixed first: it is Phase 1.
    smaller size — the page store does not record the source's dimensions, and recording them means
    bumping `KTX2_ENCODER_REVISION`, which re-encodes every project's pages. Phase 3 records them
    for a project with tiers (`ktx2Resolution` on the image entry); the runtime reads it in Phase 4.
-   A 3840×2160 background is under both caps and is not downscaled.
+   A 3840×2160 background is under both caps and is not downscaled. Since revision 4 (2026-11-29)
+   the page store records the twin's scale for every page, so any downscaled image gets its
+   `ktx2Resolution`, with or without tiers ([gpu-compressed-textures](gpu-compressed-textures.md)
+   "Automatic downscaling, and big pages").
 2. **A 4K canvas works end to end** — BUILT (editor, 2026-11-09). Measured first:
    `scripts/playtest/canvas-scale-probe.mjs` boots the built runtime with a reference layout and
    with it ×2, and compares pixels. What it found:

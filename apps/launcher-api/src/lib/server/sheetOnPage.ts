@@ -1,16 +1,16 @@
 /**
  * A TexturePacker sheet moved onto another copy of its page: the KTX2 twin (padded to whole 4×4
- * blocks and, only when a side is over 4096, downscaled first, `ktx2Dimensions.ts` `targetSize`) or
- * a resolution tier's smaller page (`PageStore` tiers, `docs/design/arcade-4k-builds.md` Phase 3).
+ * blocks and, only when a side is over 4096, downscaled first, `ktx2Dimensions.ts` `targetSize`)
+ * or a resolution tier's smaller page (`PageStore` tiers, `docs/design/arcade-4k-builds.md`
+ * Phase 3).
  *
- * Every pixel coordinate is rescaled onto the page's content (a padded twin's content is the source
- * size, so nothing moves), `meta.size` is the copy's texture size, and `meta.scale` says by how
- * much the content was scaled, so PIXI
- * divides the coordinates back out (`Spritesheet` reads `meta.scale` as the page's resolution) and
- * every frame keeps its full-resolution LOGICAL size — the copy draws the art at the same size, just
- * from fewer pixels. Borders are logical too (PIXI's nine-slice reads them against `orig`), so they
- * stay as authored. This is the one place such a sheet is derived, so the editor-art and symbol
- * exports cannot disagree about it.
+ * Every pixel coordinate is rescaled onto the page's content (a padded twin's content is the
+ * source size, so nothing moves), `meta.size` is the copy's texture size, and `meta.scale` says by
+ * how much the content was scaled, so PIXI divides the coordinates back out (`Spritesheet` reads
+ * `meta.scale` as the page's resolution) and every frame keeps its full-resolution LOGICAL size —
+ * the copy draws the art at the same size, just from fewer pixels. Borders are logical too (PIXI's
+ * nine-slice reads them against `orig`), so they stay as authored. This is the one place such a
+ * sheet is derived, so the editor-art and symbol exports cannot disagree about it.
  */
 import type { ResolutionTierId } from 'engine-layout';
 

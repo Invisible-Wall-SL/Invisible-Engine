@@ -10,7 +10,7 @@
 					"file": "fonts/goldBlur/miningfont_gold_blur.webp",
 					"sha256": "sha256-yteWvaJBV4G8gI46/IB9/0DZ14cl+wTOhrDGV7oLAz0=",
 					"twin": "fonts/goldBlur/miningfont_gold_blur.pm.ktx2",
-					"twinSha256": "sha256-X55C05RViyPX0OE4WZgQgOzj4r/LCXzHL6VF46SpOuQ=",
+					"twinSha256": "sha256-k06YaLTgK+z8AXHLlZC0zZJm5NXTP8+fiBE+Tc9TACM=",
 					"width": 1268,
 					"height": 380
 				}
@@ -25,7 +25,7 @@
 					"file": "fonts/goldFont/mm_gold.webp",
 					"sha256": "sha256-cgu/AMdP4izEwOjzBHos76P6rTje2mVl7/cTXnR1Hrk=",
 					"twin": "fonts/goldFont/mm_gold.pm.ktx2",
-					"twinSha256": "sha256-XU5VX6rp4DP8Jddt4vyxd3ijqSMa9e3m7SHvBch64tg=",
+					"twinSha256": "sha256-lCv0IPcxkXbQpHY4rfgcE0XInFf99xt9dM5phrLXLi8=",
 					"width": 1484,
 					"height": 216
 				}
@@ -160,7 +160,7 @@
 					"file": "spines/reelhouse/reelhouse_glow.webp",
 					"sha256": "sha256-S3AKFWyElD8lMD5B5Rlzk5GuR6Tkr6PBDyKZB9M1KBM=",
 					"twin": "spines/reelhouse/reelhouse_glow.pm.ktx2",
-					"twinSha256": "sha256-utYfNr/qRx/mUzn4Tp5LHN2i4mPHM9TAZ9+jhIhK2nA=",
+					"twinSha256": "sha256-MzXgQ+JxlIjxe9Y2pJSE3ctM/6yD8PJ0ljgUw0D2byw=",
 					"width": 1916,
 					"height": 980
 				}
@@ -265,7 +265,7 @@
 					"file": "sprites/freeSpins/freeSpins.webp",
 					"sha256": "sha256-/x9fgeZ3K74x2/GD3dWB5m29f/zlcewqCkHfK2Imxgg=",
 					"twin": "sprites/freeSpins/freeSpins.pm.ktx2",
-					"twinSha256": "sha256-sgPJvQ5B4yoETRglqOJM5HdHJCyrOpIFCPjw2JwBINA=",
+					"twinSha256": "sha256-JFnS2pHf3lMUkORBXZ5JAmLHur2U72Qt0rEAjByyrUk=",
 					"width": 932,
 					"height": 984
 				}
@@ -295,7 +295,7 @@
 					"file": "sprites/progressBar/progressBar.webp",
 					"sha256": "sha256-rW0/TxPf7W5yTpCMl0UmjETri0TrPTOvyMpWsNoynO8=",
 					"twin": "sprites/progressBar/progressBar.pm.ktx2",
-					"twinSha256": "sha256-2oyYwD2aNeDjNEl5vr/pkiYEFQ7BYNDfgCXgJV9AaII=",
+					"twinSha256": "sha256-sYxcL7tNF3RrWnRuuzb+leEbEFulTh+S+scaO5fmf2Y=",
 					"width": 1484,
 					"height": 92
 				}
@@ -310,7 +310,7 @@
 					"file": "sprites/reelsFrame/reels_frame.png",
 					"sha256": "sha256-z8Y/JMefhVgrAgTijWCUKz1UqXRlFDAuBbn3+AVbejg=",
 					"twin": "sprites/reelsFrame/reels_frame.pm.ktx2",
-					"twinSha256": "sha256-I7VpYK2PghmvaNOXm4XX8TD6V9INDLq+foXnC09IuwY=",
+					"twinSha256": "sha256-DOeerXecgAhD7onJMfiMsgjOFL6IEJOdZUSjVRQf4I0=",
 					"width": 1792,
 					"height": 1912
 				}
@@ -325,7 +325,7 @@
 					"file": "sprites/symbolsStatic/symbolsStatic.webp",
 					"sha256": "sha256-3vWEj0v2eczR2PepNU4muI091JcJ4w5eYzuvyLrFK/I=",
 					"twin": "sprites/symbolsStatic/symbolsStatic.pm.ktx2",
-					"twinSha256": "sha256-k0tczcJAulhTJOsbBENEHJDS6AbJ8R7KtPhWX/X56BI=",
+					"twinSha256": "sha256-zC/HIkXfJnqWdHKoNkczQKQkGliYEJeIsYrGYRM1Ifo=",
 					"width": 388,
 					"height": 1648
 				}

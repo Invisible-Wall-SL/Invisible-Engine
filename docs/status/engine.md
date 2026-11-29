@@ -640,6 +640,70 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-11-29 — **KTX2 twins of shared pages are padded, not floored, and big pages ship at full
+  size** (owner: "Pad pages"; [salmons-performance](../design/salmons-performance.md) §5; branch
+  `claude/ktx2-pad-pages`). Measured why project art looked worse than stock art when compressed:
+  the UASTC q1 encode costs 41–44 dB on its own (a higher level buys ~0.5 dB, rejected), but 22 of
+  `test6`'s 47 shared pages were floored by 1–3 px to whole 4×4 blocks with every descriptor
+  rescaled onto them, i.e. resampled, and its 4096² page was downscaled to 3316² for the encoder's
+  ~12 Mpix cap. Now (`KTX2_ENCODER_REVISION` 4):
+  - `ktx2Dimensions.ts` `targetSize` pads every page to whole blocks and downscales only a side
+    over 4096. The padding repeats the last column and row (`ktx2Encode.ts` `decodeToTarget`), so a
+    frame flush with the edge, drawn upscaled, blends with its own edge as the WebP clamps.
+  - A page over the cap is encoded in bands of block rows (`encodeBands`) and `ktx2Stitch.ts` joins
+    the bands' UASTC blocks into one KTX2 (blocks byte-identical to a whole encode, measured). One
+    texture, so no consumer's frame lookup changes; splitting into textures would break any frame
+    across the seam, a standalone image and a font page. 4096² page: 6.1 s, 593 MB peak RSS, 1.9 MB
+    (was 4.4 s, 567 MB, 1.3 MB at 3316²).
+  - `SharedPage`/`TierPage` carry the twin's content size (`ktx2ContentWidth/Height`, `ktx2Scale`).
+    Sheet twins (`sheetOnPage`), rig `.ktx2.atlas` files (`rewriteAtlasForKtx2`, both the store
+    and per-bundle paths), tier sheets and atlases keep source coords and declare the padded size;
+    only a downscaled content rescales. A standalone image records `ktx2Frame` (and `ktx2Resolution`
+    whenever it was downscaled, no longer only once a tier knew the source); the runtime frames the
+    twin's texture to it (`editor-scenes.ts` `imageSrc` → `pixi-svelte` `Asset.frame` →
+    `assetLoad.ts`).
+  - Twins are named `<hash>.r4.pm.ktx2` (`ktx2Alpha.ts` `twinFileName`): a twin descriptor keeps its
+    name across a revision and `deploy/` is cached a minute, so an old descriptor could otherwise
+    meet a new texture (on the 4096² page, wholly wrong art); now it meets its own twin or a 404 and
+    the WebP fallback.
+  - Fonts use `noDownscale` (was `pad`); stock twins re-written (`check-stock-ktx2.mjs --write`):
+    16 of 23 byte-identical, 7 differ only in their edge-repeat padding.
+
+  **Measured** texel for texel (each page's shipped WebP encoded with `main`'s encoder, which
+  reproduces the shipped twin, and with this one; transcoded with Pixi's libktx to BC7 and ASTC
+  4×4, uploaded compressed in headless Chromium, drawn source-sized as a frame samples it, LINEAR,
+  against the WebP premultiplied; PSNR over premultiplied RGBA, worst channel, pixels over 20/255):
+
+  | pages | BC7 before → after: PSNR min / median, worst, max % > 20 | ASTC after |
+  | --- | --- | --- |
+  | `test6`, 4 largest + 4 floored | 32.8 / 43.0 dB, 170, 3.67 % → 38.9 / 44.7 dB, 86, 0.49 % | 39.0 / 44.9 dB, 86, 0.47 % |
+  | Salmons, 7 pages | 31.7 / 42.1 dB, 188, 4.07 % → 41.5 / 42.5 dB, 77, 0.39 % | 41.8 / 42.7 dB, 76, 0.36 % |
+  | stock, 23 pages (already padded) | 36.8 / 45.4 dB, 157, 1.04 % (unchanged) | 36.2 / 44.7 dB |
+
+  Per page (BC7): `test6` 4096² 36.7 → 46.2, 4096×2048 44.0 (same twin), 3250×2048 42.6 → 45.9,
+  2048² 43.3 (same), 1934×1612 43.7 → 45.3, 1903×1470 32.8 → 38.9, 1984×959 39.9 → 41.1, 1903×768
+  46.7 → 47.2; Salmons 1882×1027 31.7 → 41.5, 1938×386 32.8 → 42.5, 772×138 40.4 → 41.8, the four
+  exact-size pages unchanged (42.1–48.3). ASTC is within 0.4 dB of BC7 on every page. `test6`'s
+  1903×1470 page is the one under the 42–44 dB target: what remains is the UASTC q1 encode itself
+  at the page's own size. **In game:** `test6`'s published snapshot with its twins rebuilt by this
+  encoder (the real `sheetOnPage` and the same atlas rewrite), `sample-play.mjs` at 1280×720, the
+  compressed tier against the RGBA tier: 32.5–33.5 dB, worst 129–142, 2.2–3.1 % over 20 →
+  41.0–42.0 dB, worst 52–64, 0.05 %; money and HUD checks pass, no errors. The RGBA tier is
+  byte-identical to `main` on every screen (the WebP pages are unchanged).
+  Guards: `pnpm --filter launcher-api check:ktx2-padded-pages` (new: the real `PageStore`, rig
+  export and encoder over an in-memory R2; the twin read back through the runtime's own libktx:
+  an odd-sized page's texels, last column and padding, its sheet, atlas and image; a two-band
+  4096×2800 page on both sides of the seam; a downscaled wide page and a tall image),
+  `check:ktx2-alignment` (36: padding, a 14,000-case sweep, the bands and the join),
+  `check:ktx2-premultiplied`, `check:stock-ktx2`, `sheetOnPage.fixture.ts`,
+  `pixi-svelte` `assetLoad.fixture.ts` (new), `check:resolution-tiers`, `check:font-ktx2`.
+  **Rollout:** every project re-encodes its twins at its next assemble (authoring boot, bake or ☁
+  Publish); like the revision 3 bump, a big project's first assemble outruns the client's budget
+  (`test6`: 47 pages at 1–6 s each), so re-bake the active projects right after the launcher
+  deploys. A published snapshot keeps its revision 3 twins until it is republished. Needs a
+  **runtime release** (automatic on merge) for `ktx2Frame`; a game on an older runtime draws a
+  padded image twin up to 3 px larger (its repeated edge).
+
 - 2026-11-29 — **A desktop whose GPU takes BC7 or ASTC loads the KTX2 art** (owner: "Compressed
   textures on desktop next"; [salmons-performance](../design/salmons-performance.md) §5; branch
   `claude/desktop-ktx2-bc7`). `pixi-svelte` `deviceClass.ts` `textureTier` decides the art once,

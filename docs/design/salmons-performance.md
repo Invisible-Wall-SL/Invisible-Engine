@@ -96,6 +96,12 @@ after T4 merges to avoid `SpawnLayer.svelte` conflicts).
   or ASTC loads the KTX2 twins (`textureTier`); an arcade cabinet, a desktop without either and a
   software renderer keep the uncompressed pages. Not lossless: the twins are UASTC q1 (PSNR ~30–48
   dB against the WebP by game; numbers in [status/engine](../status/engine.md) 2026-11-29).
+- **Pad shared KTX2 pages** instead of flooring them (and band pages over the encoder's 12 Mpix cap
+  instead of downscaling them). **Approved by the owner 2026-11-29** ("Pad pages"), built on
+  `claude/ktx2-pad-pages`: `KTX2_ENCODER_REVISION` 4; Salmons' worst page 31.7 → 41.5 dB, `test6`'s
+  32.8 → 38.9 dB ([gpu-compressed-textures](gpu-compressed-textures.md) "Block alignment",
+  [status/engine](../status/engine.md) 2026-11-29). Each project takes it at its next assemble;
+  a published snapshot at its next republish.
 - **Quantised positions for other players** (int16 ¼ px, own player float): −30 % bytes; needs a
   versioned room so old runtimes keep working. **Approved by the owner 2026-11-27** ("go ahead
   with 16-bit positions and patchHz 15"), **built in T7**: uint16 at the finest power-of-two step

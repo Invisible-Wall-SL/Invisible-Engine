@@ -63,8 +63,14 @@ export {
 } from './ktx2Dimensions';
 
 /** A page decoded to raw RGBA at its encoded size: resized to the content size when it is
- *  downscaled, then extended to whole blocks with transparent texels along the right and bottom
- *  edges, and premultiplied unless the source already is. */
+ *  downscaled, then extended to whole blocks along the right and bottom edges, and premultiplied
+ *  unless the source already is.
+ *
+ *  The padding repeats the last column and row rather than being transparent. No descriptor names
+ *  it, but Pixi's bilinear filter reads half a texel past a frame drawn larger than its pixels: the
+ *  WebP clamps there to its edge texel, so a frame flush with the page's right or bottom edge (a
+ *  full-page background on a high-DPR screen, a half-tier image) would otherwise fade into the
+ *  padding on the twin alone. */
 async function decodeToTarget(
 	pageBytes: Uint8Array,
 	target: Ktx2Target,
@@ -80,8 +86,14 @@ async function decodeToTarget(
 	if (target.width !== info.width || target.height !== info.height) {
 		rgba = new Uint8Array(target.width * target.height * 4);
 		const row = info.width * 4;
-		for (let y = 0; y < info.height; y++)
-			rgba.set(data.subarray(y * row, (y + 1) * row), y * target.width * 4);
+		const paddedRow = target.width * 4;
+		for (let y = 0; y < info.height; y++) {
+			rgba.set(data.subarray(y * row, (y + 1) * row), y * paddedRow);
+			const last = data.subarray((y + 1) * row - 4, (y + 1) * row);
+			for (let x = info.width; x < target.width; x++) rgba.set(last, y * paddedRow + x * 4);
+		}
+		const lastRow = rgba.subarray((info.height - 1) * paddedRow, info.height * paddedRow);
+		for (let y = info.height; y < target.height; y++) rgba.set(lastRow, y * paddedRow);
 	}
 	if (premultiply) premultiplyRgba(rgba);
 	return rgba;
@@ -168,6 +180,8 @@ export interface EncodedKtx2 {
 	contentHeight: number;
 	sourceWidth: number;
 	sourceHeight: number;
+	/** The uniform downscale the content took (1 unless a side was over the max dimension). */
+	scale: number;
 }
 
 const UASTC_PAGE = {
@@ -187,13 +201,11 @@ const UASTC_PAGE = {
  * `pma: true`). `noDownscale` is for a descriptor whose coordinates are whole pixels a rescale
  * cannot keep (a bitmap font's glyph rects): a page that would need a downscale gets no twin.
  *
- * A page over {@link MAX_ENCODE_PIXELS} is encoded in bands and joined; mipmaps cannot be joined,
- * so such a page asked for them gets no twin.
+ * A page over {@link MAX_ENCODE_PIXELS} is encoded in bands and joined into one twin.
  */
 export async function encodePageToKtx2(
 	pageBytes: Uint8Array,
 	opts: {
-		mipmaps?: boolean;
 		maxDimension?: number;
 		sourcePremultiplied?: boolean;
 		noDownscale?: boolean;
@@ -213,7 +225,6 @@ export async function encodePageToKtx2(
 		);
 		if (opts.noDownscale && target.scale < 1) return null;
 		const bands = encodeBands(target.width, target.height);
-		if (bands.length > 1 && opts.mipmaps) return null;
 		const rgba = await decodeToTarget(pageBytes, target, !opts.sourcePremultiplied);
 		const row = target.width * 4;
 		const encoded: Uint8Array[] = [];
@@ -221,12 +232,13 @@ export async function encodePageToKtx2(
 			const data = rgba.subarray(band.y * row, (band.y + band.height) * row);
 			encoded.push(
 				await withSilencedStdout(() =>
+					// The input bytes only reach `imageDecoder`, which hands over the decoded band.
 					encodeToKTX2(pageBytes, {
 						...UASTC_PAGE,
-						// Mipmaps OFF by default: a 2D slot game draws art near 1:1, so the mip chain
-						// mostly adds ~33% VRAM + transcode cost for little gain — exactly what the
-						// low-memory (iOS) tier wants to avoid.
-						generateMipmap: opts.mipmaps ?? false,
+						// No mipmaps: a 2D game draws art near 1:1, so a mip chain mostly adds ~33% VRAM
+						// and transcode cost, which is what the compressed tier exists to save. A mip
+						// chain could not be joined across bands either.
+						generateMipmap: false,
 						imageDecoder: async () => ({ width: target.width, height: band.height, data }),
 					}),
 				),
@@ -241,6 +253,7 @@ export async function encodePageToKtx2(
 			contentHeight: target.contentHeight,
 			sourceWidth,
 			sourceHeight,
+			scale: target.scale,
 		};
 	} catch {
 		// Decode/encoder/join failure ⇒ no twin ⇒ the WebP/PNG ships (parity).
