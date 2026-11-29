@@ -1,7 +1,7 @@
 /**
- * Twin descriptors for pages encoded PADDED (`encodePageToKtx2(…, { pad: true })`): the same
- * descriptor naming each twinned page's `.pm.ktx2` instead, at its padded size, every coordinate
- * untouched. The padding is transparent texels past the right and bottom edges, so a region, frame
+ * Twin descriptors for pages encoded with no downscale (`encodePageToKtx2(…, { noDownscale: true })`,
+ * padded to whole 4×4 blocks like every twin): the same descriptor naming each twinned page's
+ * `.pm.ktx2` instead, at its padded size, every coordinate untouched. The padding is transparent texels past the right and bottom edges, so a region, frame
  * or glyph keeps its pixel coordinates; only the declared page size changes.
  *
  * Pure (no R2, no encoder), so the font export (`fontExport.ts`) and the engine's stock twins

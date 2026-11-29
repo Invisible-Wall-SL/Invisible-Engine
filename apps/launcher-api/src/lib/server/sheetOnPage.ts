@@ -1,9 +1,11 @@
 /**
- * A TexturePacker sheet moved onto another copy of its page: the KTX2 twin (which the encoder may
- * have downscaled, `ktx2Dimensions.ts` `targetSize`) or a resolution tier's smaller page
- * (`PageStore` tiers, `docs/design/arcade-4k-builds.md` Phase 3).
+ * A TexturePacker sheet moved onto another copy of its page: the KTX2 twin (padded to whole 4×4
+ * blocks and, only when a side is over 4096, downscaled first, `ktx2Dimensions.ts` `targetSize`) or
+ * a resolution tier's smaller page (`PageStore` tiers, `docs/design/arcade-4k-builds.md` Phase 3).
  *
- * Every pixel coordinate is rescaled onto the page, and `meta.scale` says by how much, so PIXI
+ * Every pixel coordinate is rescaled onto the page's content (a padded twin's content is the source
+ * size, so nothing moves), `meta.size` is the copy's texture size, and `meta.scale` says by how
+ * much the content was scaled, so PIXI
  * divides the coordinates back out (`Spritesheet` reads `meta.scale` as the page's resolution) and
  * every frame keeps its full-resolution LOGICAL size — the copy draws the art at the same size, just
  * from fewer pixels. Borders are logical too (PIXI's nine-slice reads them against `orig`), so they
@@ -37,22 +39,27 @@ export interface SheetJson {
 	};
 }
 
-/** PIXI takes one resolution per page; an encode only ever floors a side to a whole 4×4 block on
- *  top of a uniform scale, so the two axes differ by at most a few pixels and their mean is exact
- *  to well under a pixel. 1 ⇒ `'1'`, so a page encoded at its own size writes what it always did. */
+/** PIXI takes one resolution per page; a copy is a uniform scale of the page with each side
+ *  rounded to a whole pixel, so the two axes differ by under a pixel and their mean is exact to well
+ *  under a pixel. 1 ⇒ `'1'`, so a page copied at its own size writes what it always did. */
 export function twinScale(sx: number, sy: number): string {
 	const scale = (sx + sy) / 2;
 	return scale === 1 ? '1' : String(Number(scale.toFixed(6)));
 }
 
+/** `width`×`height` is the copy's texture size; `contentWidth`×`contentHeight` where the page's
+ *  pixels sit in it (a padded twin's content is smaller than its texture), the copy's size when it
+ *  has no padding. */
 export function sheetOnPage(
 	sheet: SheetJson,
 	image: string,
 	width: number,
 	height: number,
+	contentWidth = width,
+	contentHeight = height,
 ): SheetJson {
-	const sx = sheet.meta.size.w ? width / sheet.meta.size.w : 1;
-	const sy = sheet.meta.size.h ? height / sheet.meta.size.h : 1;
+	const sx = sheet.meta.size.w ? contentWidth / sheet.meta.size.w : 1;
+	const sy = sheet.meta.size.h ? contentHeight / sheet.meta.size.h : 1;
 	const rx = (n: number) => Math.round(n * sx);
 	const ry = (n: number) => Math.round(n * sy);
 	const rect = (r: SheetRect): SheetRect => ({ x: rx(r.x), y: ry(r.y), w: rx(r.w), h: ry(r.h) });
@@ -114,12 +121,27 @@ export function tierSheets(
 			entry.ktx2Json = jsonFor(`@${id}.ktx2.json`);
 			files.push({
 				path: entry.ktx2Json,
-				sheet: sheetOnPage(sheet, pageRef(page.ktx2File), page.ktx2Width, page.ktx2Height),
+				sheet: sheetOnPage(
+					sheet,
+					pageRef(page.ktx2File),
+					page.ktx2Width,
+					page.ktx2Height,
+					page.ktx2ContentWidth,
+					page.ktx2ContentHeight,
+				),
 			});
 		}
 		refs[id] = entry;
 	}
 	return files.length > 0 ? { files, refs } : { files };
+}
+
+/** The texels an image covers on its padded twin (`ktx2Dimensions.ts` `targetSize`), from the
+ *  top-left corner: the runtime frames the twin's texture to them, so the transparent padding is
+ *  not drawn as part of the image. */
+export interface ImageFrame {
+	width: number;
+	height: number;
 }
 
 /** Where a standalone image's copy for one resolution tier ships, and the texture resolution each
@@ -129,6 +151,7 @@ export interface ImageTierRefs {
 	resolution: number;
 	ktx2?: string;
 	ktx2Resolution?: number;
+	ktx2Frame?: ImageFrame;
 }
 
 const ratio = (part: number, whole: number) => Number((part / whole).toFixed(6));
@@ -144,18 +167,46 @@ export function imageTiers(
 			resolution: ratio(page.width, page.sourceWidth),
 			...(page.ktx2File && {
 				ktx2: `_pages/${page.ktx2File}`,
-				ktx2Resolution: ratio(page.ktx2Width, page.sourceWidth),
+				ktx2Resolution: ratio(page.ktx2ContentWidth, page.sourceWidth),
+				...twinFrame(
+					page.ktx2Width,
+					page.ktx2Height,
+					page.ktx2ContentWidth,
+					page.ktx2ContentHeight,
+				),
 			}),
 		};
 	}
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The texture resolution a standalone image's FULL KTX2 twin must load at, when the encoder
- *  downscaled it: knowable only once a tier recorded the source's width. `undefined` when the twin
- *  is full size or the source size is unknown (the twin then loads as it always has). */
-export function fullKtx2Resolution(shared: SharedPage): number | undefined {
-	const source = Object.values(shared.tiers ?? {})[0]?.sourceWidth;
-	if (!shared.ktx2File || !source || shared.ktx2Width >= source) return undefined;
-	return ratio(shared.ktx2Width, source);
+/** The frame a padded image twin needs, as an `ktx2Frame` entry; none when the image fills it. */
+function twinFrame(
+	width: number,
+	height: number,
+	contentWidth: number,
+	contentHeight: number,
+): { ktx2Frame?: ImageFrame } {
+	return contentWidth === width && contentHeight === height
+		? {}
+		: { ktx2Frame: { width: contentWidth, height: contentHeight } };
+}
+
+/** How a standalone image loads its FULL KTX2 twin: the resolution that keeps it at the image's
+ *  size when the encoder downscaled it, and the frame that leaves the padding out. Each is absent
+ *  when it is not needed, so such an image writes what it always did. */
+export function fullKtx2Image(shared: SharedPage): {
+	ktx2Resolution?: number;
+	ktx2Frame?: ImageFrame;
+} {
+	if (!shared.ktx2File) return {};
+	return {
+		...(shared.ktx2Scale > 0 && shared.ktx2Scale < 1 && { ktx2Resolution: shared.ktx2Scale }),
+		...twinFrame(
+			shared.ktx2Width,
+			shared.ktx2Height,
+			shared.ktx2ContentWidth,
+			shared.ktx2ContentHeight,
+		),
+	};
 }

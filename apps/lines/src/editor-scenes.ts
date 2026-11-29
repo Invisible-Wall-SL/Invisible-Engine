@@ -116,15 +116,29 @@ export type AnticipationTierFxOverride = {
  *  Phase 3): the WebP sheet and, when encoded, the KTX2 one. Absent for a project with none. */
 type SheetTiers = Partial<Record<ArtTier, { json: string; ktx2Json?: string }>>;
 
+/** The texels an image covers on its KTX2 twin, which is padded to whole 4×4 blocks. */
+type ImageFrame = { width: number; height: number };
+
 /** A standalone image, its KTX2 twin, and its tier copies. `ktx2Resolution` / a tier's
- *  `resolution` is the texture resolution that file loads at to keep the image's full size. */
+ *  `resolution` is the texture resolution that file loads at to keep the image's full size;
+ *  `ktx2Frame` the part of its padded twin it covers. */
 type ImageEntry = {
 	key: string;
 	file: string;
 	ktx2?: string;
 	ktx2Resolution?: number;
+	ktx2Frame?: ImageFrame;
 	tiers?: Partial<
-		Record<ArtTier, { file: string; resolution: number; ktx2?: string; ktx2Resolution?: number }>
+		Record<
+			ArtTier,
+			{
+				file: string;
+				resolution: number;
+				ktx2?: string;
+				ktx2Resolution?: number;
+				ktx2Frame?: ImageFrame;
+			}
+		>
 	>;
 };
 
@@ -668,6 +682,8 @@ type EditorArtAssetEntry =
 			/** `sprite` only: the texture resolution `src` / `fallback` load at (a tier copy). */
 			resolution?: number;
 			fallbackResolution?: number;
+			/** `sprite` only: the texels of a padded KTX2 `src` the image covers. */
+			frame?: ImageFrame;
 			preload: boolean;
 			namespace?: string;
 	  }
@@ -746,12 +762,19 @@ function imageSrc(
 	base: string,
 	image: ImageEntry,
 	useKtx2: boolean,
-): { src: string; fallback?: string; resolution?: number; fallbackResolution?: number } {
+): {
+	src: string;
+	fallback?: string;
+	resolution?: number;
+	fallbackResolution?: number;
+	frame?: ImageFrame;
+} {
 	const tier = image.tiers?.[artTier()];
 	const file = tier?.file ?? image.file;
 	const fileResolution = tier?.resolution;
 	const ktx2 = tier ? tier.ktx2 : image.ktx2;
 	const ktx2Resolution = tier ? tier.ktx2Resolution : image.ktx2Resolution;
+	const ktx2Frame = tier ? tier.ktx2Frame : image.ktx2Frame;
 	const at = (resolution: number | undefined, key: 'resolution' | 'fallbackResolution') =>
 		resolution !== undefined && resolution !== 1 ? { [key]: resolution } : {};
 	return useKtx2 && ktx2
@@ -760,6 +783,7 @@ function imageSrc(
 				fallback: `${base}${file}`,
 				...at(ktx2Resolution, 'resolution'),
 				...at(fileResolution, 'fallbackResolution'),
+				...(ktx2Frame && { frame: ktx2Frame }),
 			}
 		: { src: `${base}${file}`, ...at(fileResolution, 'resolution') };
 }
@@ -1590,6 +1614,7 @@ type SymbolAssetEntry =
 			fallback?: string;
 			resolution?: number;
 			fallbackResolution?: number;
+			frame?: ImageFrame;
 			preload: boolean;
 	  }
 	| { type: 'spine'; src: RigEntrySrc; fallback?: RigEntrySrc; preload: boolean };
