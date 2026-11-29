@@ -136,16 +136,18 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   would remove the risk for every new partner game. That is a runtime change to every game's book,
   so it needs its own branch and the current-games check.
 
-- **Phone or desktop, and the screen's real pixels** (2026-11-12) — `pixi-svelte` `deviceClass.ts`
-  is the one place that decides, once at boot: a **phone** (every phone and tablet, a phone in
-  Desktop site mode included) loads the KTX2 art, a **desktop** (desktop, laptop, arcade cabinet)
-  the uncompressed pages. The rule is in [gpu-compressed-textures](../design/gpu-compressed-textures.md)
+- **Phone or desktop, and the screen's real pixels** (2026-11-12; a desktop's art 2026-11-29) —
+  `pixi-svelte` `deviceClass.ts` is the one place that decides, once at boot: a **phone** (every
+  phone and tablet, a phone in Desktop site mode included) loads the KTX2 art; a **desktop or
+  laptop** loads it too when its GPU takes the twins as BC7 or ASTC (`textureTier`), while an
+  **arcade cabinet** (a touch-first desktop), a desktop without BC7/ASTC and a software renderer
+  load the uncompressed pages. The rule is in [gpu-compressed-textures](../design/gpu-compressed-textures.md)
   "Adaptive quality tier"; a screen without touch, or with a mouse or touchpad as its primary
-  pointer, never reaches the new part of it. The renderer's resolution and the art tier use the
-  screen's pixel ratio: the DPR times the zoom-out of a page zoomed out at boot, read once, clamped
-  to [1, 2] as before. `?perf=1` reports the class and the signal that decided it (`device`,
-  `perf: 6`). Guards: `apps/lines/src/game/deviceClass.fixture.ts`,
-  `scripts/playtest/device-class-probe.mjs`.
+  pointer, never reaches the GPU-name part of the class rule. The renderer's resolution and the
+  art tier use the screen's pixel ratio: the DPR times the zoom-out of a page zoomed out at boot,
+  read once, clamped to [1, 2] as before. `?perf=1` reports the class and the signal that decided
+  it (`device`, `perf: 6`) and why the art is what it is (`device.textures`). Guards:
+  `apps/lines/src/game/deviceClass.fixture.ts`, `scripts/playtest/device-class-probe.mjs`.
 - **Reel motion drawn in the frame it is sampled for, carried through lap ends, cells placed
   without Svelte + `?perf=1`** (2026-11-09; the frame-timestamp sampling since 2026-11-08) — a
   reel's strip is a `FrameTween` (`pixi-svelte/frameClock`, reactive shell `frameTween.svelte.ts`)
@@ -322,7 +324,8 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   names, or `no-cache` + ETag so a repeat visit revalidates instead of re-downloading. Editor art
   loaded from the launcher (`?runtime=1`) is not covered by this and was not measured.
 - **`overlay-buffaloduel` texture memory — owner content left** (2026-11-03 audit; engine part
-  in Recent changes). Desktop stays uncompressed by design, so only smaller or fewer pages help.
+  in Recent changes). A desktop with BC7 now loads the KTX2 twins (2026-11-29), a quarter of the memory; smaller or
+  fewer pages still help every tier.
   **Republish this game** (☁ Publish): the export now records sheet frame names, and with them the
   runtime leaves test6's 4096² `S_UI` page unloaded (67 MB; `R_SpinButtonNew`, 27 MB, needs only
   the runtime release). **Fix the shared `hudReadout` def's default** (Component Editor, v10): its
@@ -636,6 +639,49 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+
+- 2026-11-29 — **A desktop whose GPU takes BC7 or ASTC loads the KTX2 art** (owner: "Compressed
+  textures on desktop next"; [salmons-performance](../design/salmons-performance.md) §5; branch
+  `claude/desktop-ktx2-bc7`). `pixi-svelte` `deviceClass.ts` `textureTier` decides the art once,
+  after the class: `?quality=` pin, then a phone or ≤ 4 GB (KTX2, unchanged), then a touch-first
+  desktop (an arcade cabinet by the 2026-11-12 rule: uncompressed, unchanged), then the GPU from
+  one shared 1×1 context (`gpuSupport`): ASTC on an Apple GPU or without BC7, else BC7 → KTX2; a
+  software renderer (SwiftShader, llvmpipe), no BC7/ASTC (a D3D10-class GPU: UASTC → BC3 would
+  band at the same 8 bpp) or no WebGL → uncompressed. `?perf=1`'s device block names the reason
+  (`textures`). `ktx2TranscodeTarget.ts` keeps BC7 on a `desktop-bc7` page that also reports
+  ASTC (a driver may only emulate it), and on a desktop tier whose Pixi format list (WebGL ∩
+  WebGPU) holds neither BC7 nor ASTC it fails the `.ktx2` loads before the transcoder is fetched, so
+  each loads its WebP/PNG twin (`ktx2Fallbacks` names why) rather than transcoding to ETC2/RGBA8.
+  **Why desktop had been excluded:** quality, not memory or platform — the original tier kept
+  desktop/arcade on the "best quality" pages, and the 2026-11-03 audit (below) measured the UASTC
+  q1 twins at PSNR 34–38 dB against the WebP. The owner took that trade for the memory; cabinets
+  keep the pristine pages, and the lever if a desktop shows the loss is the encoder
+  (`uastcLDRQualityLevel`, then `KTX2_ENCODER_REVISION`). **Measured** (headless Chromium,
+  SwiftShader, ASTC hidden so it transcodes to BC7 as an Intel/NVIDIA/AMD desktop does; RGBA = the
+  same build at its default):
+  - GPU texture memory at idle: `cg-lines` 119.6 MB `bgra8` → 28.9 MB `bc7` + 4.4 MB `bgra8`
+    (−72 %); `cg-match3` 95.9 → 23.1 + 3.7 MB (−72 %); no fallbacks. Salmons' seven published
+    pages: 23.1 MB RGBA → 5.8 MB BC7.
+  - Cost: the transcoder, once (48 KB gz JS + 319 KB gz wasm), and a worker transcode: 14–18 stock
+    pages in 2.0–2.3 s of worker time; Salmons' pages 8–135 ms each. First frame unchanged (2.4–2.6 s
+    both); boot to loaded 7.8 → 5.6 s and 6.8 → 5.4 s here, because SwiftShader uploads RGBA on the
+    CPU — **not** a real-GPU figure: capture one on a desktop (`?perf=1` Copy, `network.bootMs`,
+    `textures`, `device.textures`; then `&quality=high` for the before).
+  - Looks, RGBA vs BC7 at 1280×720 (main vs main is byte-identical in this harness, so every
+    difference is the art): stock art (`cg-lines`, `cg-bookof`, `cg-match3`, `cg-arcade`, 43
+    screens) PSNR 44.0–56.9 dB, worst 65/255, ≤ 0.07 % of pixels over 20/255; the published
+    `test6` slot PSNR 30.3–35.1 dB, worst 128–170/255, 1.3–5.8 % over 20/255 on hard edges (the
+    same order as the 2026-11-03 audit; near-identical at 2× zoom); `test-card` identical (no twin
+    on its screens); Salmons' pages texel-for-texel (BC7 upload vs WebP, premultiplied) PSNR
+    41.6–48.1 dB, worst opaque 44/255 on the unresized pages, 37.9–41.4 dB on the three the
+    encoder floored to 4×4 blocks (part of that is the reference's resample).
+  Phones: the same art and the same ASTC-over-BC7 rule; an Android tablet decided by its GPU now
+  makes one throwaway context instead of two. Every runtime re-recorded (`check:runtime-bytes`).
+  Guards: `deviceClass.fixture.ts` (desktop with BC7 → KTX2, without → uncompressed, a phone and
+  every non-BC7 row exactly as the rule it replaces, the stubbed browser's one context),
+  `device-class-probe.mjs` `desktop-bc7` / `desktop-no-bc7`. **Not measured here:** a real desktop
+  GPU (SwiftShader is software); the Intel Arc reading (117–144 MB `bgra8`) should fall by roughly
+  three quarters of its page memory. Needs a **runtime release** (automatic on merge); no republish.
 
 - 2026-11-27 — **Render quality: the second chance walks down instead of jumping to the effects
   level** (follow-up to #1930, BUG-20, branch `bug-20-ladder-review-fixes`). #1930 gave

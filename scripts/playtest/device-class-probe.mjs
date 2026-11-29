@@ -15,11 +15,15 @@
 //   s25-high     the same with `?quality=high`;
 //   tablet       an Android tablet in landscape, 1280 px wide, so not zoomed out: the GPU decides
 //                (Adreno 740), and `tablet-sw` the same tablet with SwiftShader's own name;
-//   desktop      the same desktop UA without touch at DPR 1, and `desktop-2x` at DPR 2.
+//   desktop      the same desktop UA without touch at DPR 1 (SwiftShader: a software renderer, so the
+//                uncompressed art), and `desktop-2x` at DPR 2;
+//   desktop-bc7  the same desktop with an Intel Arc's name and ASTC hidden: the KTX2 art as BC7
+//                (2026-11-29), and `desktop-no-bc7` with BC7 hidden too: the uncompressed art.
 // Per run it prints the art files requested (`.ktx2` or not, full or `@half`), the canvas's backing
 // size and the renderer's resolution, and the `?perf=1` device line where the build has one. With
-// `--base-build` the same runs boot both builds, and every desktop run must request the same files
-// and draw the same canvas on both. Exit 1 on a failed expectation.
+// `--base-build` (a build from before 2026-11-12) the same runs boot both builds, and the desktop
+// runs of that rule must request the same files and draw the same canvas on both. Exit 1 on a
+// failed expectation.
 
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -142,11 +146,23 @@ const DESKTOP_UA =
 	'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36';
 const ADRENO_830 = 'ANGLE (Qualcomm, Adreno (TM) 830, OpenGL ES 3.2)';
 const ADRENO_740 = 'ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)';
+const ARC_A770 =
+	'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)';
 /** `WEBGL_debug_renderer_info`'s unmasked renderer answered with `name`, before any page script. */
 const gpuName = (name) => `(() => {
 	for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
 		const get = C.prototype.getParameter;
 		C.prototype.getParameter = function (p) { return p === 0x9246 ? ${JSON.stringify(name)} : get.call(this, p); };
+	}
+})();`;
+/** WebGL answering as though it lacked the extensions `names`, before any page script. */
+const hideExtensions = (names) => `(() => {
+	const hidden = new Set(${JSON.stringify(names)});
+	for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+		const get = C.prototype.getExtension;
+		const list = C.prototype.getSupportedExtensions;
+		C.prototype.getExtension = function (n) { return hidden.has(n) ? null : get.call(this, n); };
+		C.prototype.getSupportedExtensions = function () { return (list.call(this) || []).filter((n) => !hidden.has(n)); };
 	}
 })();`;
 /** The zoom and layout width as the page saw them at its first script and at DOMContentLoaded. */
@@ -188,6 +204,16 @@ const RUNS = {
 	'tablet-sw': TABLET,
 	desktop: { metrics: { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false } },
 	'desktop-2x': { metrics: { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false } },
+	'desktop-bc7': {
+		metrics: { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false },
+		gpu: ARC_A770,
+		hide: ['WEBGL_compressed_texture_astc'],
+	},
+	'desktop-no-bc7': {
+		metrics: { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false },
+		gpu: ARC_A770,
+		hide: ['WEBGL_compressed_texture_astc', 'EXT_texture_compression_bptc'],
+	},
 };
 
 // ---------- run ----------
@@ -248,6 +274,10 @@ for (const [side, dir] of Object.entries(builds)) {
 			await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: ZOOM_TRACE });
 			if (run.gpu)
 				await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: gpuName(run.gpu) });
+			if (run.hide)
+				await browser.page('Page.addScriptToEvaluateOnNewDocument', {
+					source: hideExtensions(run.hide),
+				});
 			await browser.boot(`${origin}/?${params}`);
 			await sleep(4000);
 			await browser.tap();
@@ -338,9 +368,28 @@ ok(
 	head('tablet-sw').art.join(', '),
 );
 ok(
-	'desktop: WebP, no GPU read',
-	webp(head('desktop')) && !ktx2(head('desktop')) && head('desktop').device?.reason === 'no-touch',
+	'desktop (SwiftShader): WebP, as a software renderer',
+	webp(head('desktop')) &&
+		!ktx2(head('desktop')) &&
+		head('desktop').device?.reason === 'no-touch' &&
+		head('desktop').device?.textures === 'software-gpu',
 	JSON.stringify(head('desktop').device),
+);
+const bc7 = head('desktop-bc7');
+ok(
+	'desktop with BC7: KTX2 art only, transcoded to BC7',
+	ktx2(bc7) &&
+		!webp(bc7) &&
+		bc7.device?.textures === 'desktop-bc7' &&
+		JSON.stringify(bc7.textures).includes('bc7-rgba-unorm'),
+	`${bc7.art.join(', ')} · ${JSON.stringify(bc7.device)} · ${JSON.stringify(bc7.textures)}`,
+);
+ok(
+	'desktop without BC7: WebP',
+	webp(head('desktop-no-bc7')) &&
+		!ktx2(head('desktop-no-bc7')) &&
+		head('desktop-no-bc7').device?.textures === 'desktop-no-bc7',
+	JSON.stringify(head('desktop-no-bc7').device),
 );
 if (builds.base) {
 	console.log('\nexpectations (base vs head)');

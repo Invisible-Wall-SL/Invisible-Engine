@@ -91,7 +91,11 @@ after T4 merges to avoid `SpawnLayer.svelte` conflicts).
 - **Phone defaults for arcade:** start at resolution 1.5, MSAA off when filters run, back buffer off
   when nothing needs backdrop blend. Large GPU saving; softer edges.
 - **Desktop KTX2 via BC7** (`deviceClass.ts` `prefersCompressedTextures`): ~85–110 MB GPU saved,
-  near-lossless; reverses the 2026-11-12 rule.
+  near-lossless; reverses the 2026-11-12 rule. **Approved by the owner 2026-11-29** ("Compressed
+  textures on desktop next"), **built in PR_PLACEHOLDER**: a desktop or laptop whose GPU offers BC7
+  or ASTC loads the KTX2 twins (`textureTier`); an arcade cabinet, a desktop without either and a
+  software renderer keep the uncompressed pages. Not lossless: the twins are UASTC q1 (PSNR ~30–48
+  dB against the WebP by game; numbers in [status/engine](../status/engine.md) 2026-11-29).
 - **Quantised positions for other players** (int16 ¼ px, own player float): −30 % bytes; needs a
   versioned room so old runtimes keep working. **Approved by the owner 2026-11-27** ("go ahead
   with 16-bit positions and patchHz 15"), **built in T7**: uint16 at the finest power-of-two step

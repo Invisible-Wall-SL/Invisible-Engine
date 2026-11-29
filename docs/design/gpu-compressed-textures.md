@@ -64,9 +64,9 @@ when the twin was chosen but fails (transcoder unreachable or invalid, `.ktx2` 4
   `<page dir>/_app/immutable/assets/…` online and in an inline delivery, the CDN folder `game.js`
   came from in an embed. (The old inline `iife` build needed `config-vite/assetUrls.js` to anchor
   them; it went with that build, 2026-11-03.)
-  `ktx2Transcoder.ts` fetches both files on the FIRST `.ktx2` load (a desktop never downloads
-  them), refuses a non-OK answer, an HTML page or an invalid wasm, and hands Pixi's worker
-  same-origin `blob:` URLs of the checked bytes — Pixi's own failure modes are an uncaught
+  `ktx2Transcoder.ts` fetches both files on the FIRST `.ktx2` load (a page on the uncompressed
+  tier never downloads them), refuses a non-OK answer, an HTML page or an invalid wasm, and hands
+  Pixi's worker same-origin `blob:` URLs of the checked bytes — Pixi's own failure modes are an uncaught
   `TypeError` (script 404) or a load that never settles (wasm 404). `apps/lines/src/editor-scenes.ts`
   registers the `ktx2Json`/`ktx2`/`ktx2Atlas` variant unless `?quality=high`, keying the
   loadedAssets entry off the WebP path so lookups are tier-identical, and records the WebP/PNG as
@@ -123,9 +123,11 @@ textures (Pixi `Text`, ~1–2 MB), and a page under the floor.
 ## Adaptive quality tier
 
 ONE build serves every device. **Every phone and tablet** (WebKit's per-tab memory cap is why this
-exists) **or low `deviceMemory` (≤4 GB)** → load the compressed KTX2 variants (4× less VRAM,
-**same resolution**); everything else (desktop, laptop, **arcade/kiosk**) → the uncompressed
-full-res originals (best quality). `?quality=high` / `?quality=low` force it.
+exists), **low `deviceMemory` (≤4 GB)**, and since 2026-11-29 **a desktop or laptop whose GPU takes
+the twins as BC7 or ASTC** → load the compressed KTX2 variants (4× less VRAM, **same
+resolution**); an **arcade cabinet / kiosk**, a desktop without BC7 or ASTC and a software renderer
+→ the uncompressed full-res originals. `?quality=high` / `?quality=low` force it. `textureTier` in
+`deviceClass.ts` decides, and `?perf=1` reports why (`device.textures`).
 
 Which device is a phone is decided once, at boot, in `pixi-svelte` `deviceClass.ts` (owner's rule,
 2026-11-12: a touch device is a phone unless it is an arcade):
@@ -142,6 +144,42 @@ Which device is a phone is decided once, at boot, in `pixi-svelte` `deviceClass.
 Before 2026-11-12 only step 1 existed, so a phone browser in "Desktop site" mode (a Linux desktop
 UA; the default on Android tablets and foldables) got the uncompressed pages — which is how one
 Android phone could look different from another (2026-10-15, below in "Alpha").
+
+**A desktop's art** (owner, 2026-11-29: "Compressed textures on desktop next"; until then every
+desktop loaded the uncompressed pages). Asked only of a desktop with no touch or with a mouse or
+touchpad first (`no-touch`, `fine-pointer`), not under 4 GB, from the same throwaway context
+(`gpuSupport`, one per page for the class and the art):
+
+| GPU                                                                             | Art             | Why                                                                                     |
+| ------------------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------- |
+| ASTC (`WEBGL_compressed_texture_astc`: Apple silicon, an ARM laptop)            | KTX2 → ASTC 4×4 | UASTC is ASTC's own block layout                                                        |
+| BC7 (`EXT_texture_compression_bptc`: every D3D11 / GL 4.2 / Vulkan desktop GPU) | KTX2 → BC7      | the same 8 bpp, near-direct from UASTC                                                  |
+| neither (a D3D10-class GPU: BC1–BC3 only)                                       | uncompressed    | UASTC → BC3 bands at the same 8 bpp; ANGLE's ETC2 is decoded on the CPU, saving nothing |
+| a software renderer (SwiftShader, llvmpipe, Microsoft Basic Render)             | uncompressed    | no GPU memory to save; the transcode is CPU; keeps the current-games renders            |
+| no WebGL for the probe                                                          | uncompressed    |                                                                                         |
+
+A **touch-first desktop** (`windows-gpu`, `desktop-gpu`, `gpu-unknown`, `gpu-hidden`: by the
+2026-11-12 rule an arcade cabinet, or a Windows tablet without its keyboard) keeps the uncompressed
+pages: the art it was made for, at the size it is shown, with no memory to save. Pixi's own target
+order (`bc7 → astc → etc2 → bc3 → rgba8`) then picks the row's format: `ktx2TranscodeTarget.ts`
+drops BC where ASTC exists, except on a `desktop-bc7` page (ASTC beats BC7 only on an Apple GPU or
+without BC7, as a desktop driver may offer an ASTC it only emulates). Pixi's list is what WebGL
+**and**, where there is an adapter, WebGPU both offer; a desktop whose WebGPU adapter lacks texture
+compression would be handed neither, so its `.ktx2` loads fail before the transcoder is fetched and
+each loads its WebP/PNG twin, named in `ktx2Fallbacks`.
+
+**What it costs a desktop.** One 1×1 WebGL context at art registration (a touch-first desktop already
+made it for its class; it is shared), and on the compressed tier what a phone already pays: the
+transcoder (`libktx`, ~520 KB gz, fetched once, cached), Pixi's WebGPU adapter probe and a wasm
+transcode per page in a worker, off the main thread.
+
+**The trade, measured.** The twins are UASTC q1 + Zstd. Drawn 1:1 against the shipped WebP they are
+not lossless (2026-11-03, `overlay-buffaloduel`: PSNR 34–38 dB, worst 76–107/255, the loss in the
+UASTC encode, not in the transcode), and that is why desktop had stayed uncompressed. The owner took
+the trade for the memory (Salmons on an Intel Arc: 117–144 MB of `bgra8` against ~38 MB of ASTC on a
+phone). The lever if a desktop shows it is the encoder (`uastcLDRQualityLevel`, then
+`KTX2_ENCODER_REVISION`), not this rule. The change's own measurements (memory, transcode, pixel
+differences per game) are in [status/engine](../status/engine.md), 2026-11-29.
 
 So the low/high split is **compressed vs uncompressed at full resolution**, not a resolution cut —
 arcade keeps pristine art, iPhone fits in memory. A page over 4096 px (or ~11 Mpix) IS
