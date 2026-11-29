@@ -79,7 +79,8 @@ upload.
   - **Found, not changed:** the forest trees (`forestTree`) sort at their foot's flat depth, so
     upstream of a waterfall (the ground raised 576 px on seed 1's upper river) a forest tree is
     drawn over a player up to 1,152 depth px (24 cells' worth) in front of it. The level trees
-    sort by the raised foot. The forest is the owner's to decide (§10 decision 3).
+    sort by the raised foot. **Owner, 2026-11-29: leave the forest as it is for now** (not a bug
+    to fix unasked; re-open only on the owner's ask).
   - **Owner steps.** Take it live: duplicate **Tree (prop)** in `/editor`, pick it on Zone art's
     `tree#` row in `/config`, save and publish (a game server and runtime with this change).
 
