@@ -10,10 +10,22 @@
  *
  * Pure (no `sharp`, no R2) so `scripts/check-ktx2-premultiplied.mjs` can drive it directly.
  */
+import { KTX2_ENCODER_REVISION } from './ktx2Dimensions';
 
 /** The twin suffix that means "these bytes are premultiplied". `pixi-svelte`'s
  *  `isPremultipliedKtx2` matches the same string; the guard asserts the two agree. */
 export const PREMULTIPLIED_KTX2_EXT = '.pm.ktx2';
+
+/**
+ * A shared page's twin file name: `<stem>.r<revision>.pm.ktx2`. The encoder revision is in the
+ * name because a twin's descriptor (`<sheet>.ktx2.json`, a `.ktx2.atlas`) keeps its own name across
+ * a revision while the coordinates in it change (revision 4 stopped rescaling them), and deploy
+ * files are cached for a minute: a descriptor and a twin from different revisions would draw the
+ * wrong texels, a 4096² page's entirely. Under its own name an old descriptor finds its own twin or,
+ * once the prune took it, a 404 and the WebP fallback.
+ */
+export const twinFileName = (stem: string) =>
+	`${stem}.r${KTX2_ENCODER_REVISION}${PREMULTIPLIED_KTX2_EXT}`;
 
 /** Multiply each pixel's RGB by its alpha, in place — the same 8-bit premultiply the browser
  *  applies to a PNG on upload, so a twin and its PNG reach the blend as the same numbers. */

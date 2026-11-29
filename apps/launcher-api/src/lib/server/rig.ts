@@ -16,7 +16,7 @@ import {
 } from './r2';
 import { ENV } from './env';
 import { requireTool } from './http';
-import { atlasPremultipliedPages, PREMULTIPLIED_KTX2_EXT } from './ktx2Alpha';
+import { atlasPremultipliedPages, twinFileName } from './ktx2Alpha';
 import { KTX2_ENCODER_REVISION } from './ktx2Dimensions';
 import { encodePageToKtx2 } from './ktx2Encode';
 import { PageStore, PAGE_REF_PREFIX } from './pageStore';
@@ -410,12 +410,14 @@ export function atlasPageNames(atlasText: string): string[] {
 	return out;
 }
 
-/** A page's KTX2 twin: the new filename + the dimensions it was encoded at (≤ source when it
- * was downscaled). */
+/** A page's copy (a KTX2 twin or a resolution tier's page): the new filename, its texture size and
+ * where the page's pixels sit in it (the texture size, unless a padded twin's content is smaller). */
 interface Ktx2Page {
 	name: string;
 	width: number;
 	height: number;
+	contentWidth: number;
+	contentHeight: number;
 }
 
 /** Atlas region-coordinate lines whose numbers are page pixels and so must be rescaled when a
@@ -435,10 +437,11 @@ function scaleAtlasCoordLine(line: string, sx: number, sy: number): string {
 }
 
 /**
- * Rewrite an atlas for the KTX2 variant: swap each page-name line to its `.ktx2` twin, and — for
- * a page that was DOWNSCALED — rewrite its `size:` line and rescale every following region
- * coordinate by the same factor, so the UVs (rect ÷ page-size) are unchanged and regions render
- * identically at lower resolution.
+ * Rewrite an atlas for the KTX2 variant: swap each page-name line to its `.ktx2` twin and its
+ * `size:` line to the twin's texture size (padded to whole 4×4 blocks), and — for a page whose
+ * content was DOWNSCALED — rescale every following region coordinate onto the content, so each
+ * region samples the same pixels of the art. A padded page that was not downscaled keeps every
+ * region coordinate: the padding lies past its right and bottom edges.
  *
  * A page with NO twin falls back to `webpByPage` — the SAME shared `_pages/` ref the WebP atlas
  * uses — and only to its original name when the bundle was not deduped at all (no `pageStore`,
@@ -478,8 +481,8 @@ function rewriteAtlasForKtx2(
 		if (isProperty) {
 			const sizeM = line.match(/^(\s*)size\s*:\s*(\d+)\s*,\s*(\d+)\s*$/i);
 			if (sizeM && pending) {
-				sx = +sizeM[2] ? pending.width / +sizeM[2] : 1;
-				sy = +sizeM[3] ? pending.height / +sizeM[3] : 1;
+				sx = +sizeM[2] ? pending.contentWidth / +sizeM[2] : 1;
+				sy = +sizeM[3] ? pending.contentHeight / +sizeM[3] : 1;
 				out.push(`${sizeM[1]}size:${pending.width},${pending.height}`);
 				pending = null;
 				continue;
@@ -899,6 +902,8 @@ export async function exportRigBundle(opts: {
 					name: `${PAGE_REF_PREFIX}${page.file}`,
 					width: page.width,
 					height: page.height,
+					contentWidth: page.width,
+					contentHeight: page.height,
 				};
 				addTierPage(tierByPage, id, pageName, webp);
 				addTierPage(
@@ -910,6 +915,8 @@ export async function exportRigBundle(opts: {
 								name: `${PAGE_REF_PREFIX}${page.ktx2File}`,
 								width: page.ktx2Width,
 								height: page.ktx2Height,
+								contentWidth: page.ktx2ContentWidth,
+								contentHeight: page.ktx2ContentHeight,
 							}
 						: webp,
 				);
@@ -919,6 +926,8 @@ export async function exportRigBundle(opts: {
 					name: `${PAGE_REF_PREFIX}${shared.ktx2File}`,
 					width: shared.ktx2Width,
 					height: shared.ktx2Height,
+					contentWidth: shared.ktx2ContentWidth,
+					contentHeight: shared.ktx2ContentHeight,
 				});
 			}
 			continue;
@@ -926,7 +935,7 @@ export async function exportRigBundle(opts: {
 		if (!(await copyObject(`${prefix}/${pageName}`, `${deployPrefix}${dir}/${pageName}`))) continue;
 		written.push(`${deployPrefix}${dir}/${pageName}`);
 		if (!ENV.KTX2_ENCODE) continue;
-		const ktx2Name = pageName.replace(/\.(png|webp|jpe?g)$/i, PREMULTIPLIED_KTX2_EXT);
+		const ktx2Name = twinFileName(pageName.replace(/\.(png|webp|jpe?g)$/i, ''));
 		const ktx2Key = `${deployPrefix}${dir}/${ktx2Name}`;
 		// Content-cache the compressed twin. `encodePageToKtx2` is a ~9s SYNCHRONOUS wasm call that
 		// blocks the event loop, and this export re-runs on EVERY live `/api/editor/runtime`
@@ -948,6 +957,8 @@ export async function exportRigBundle(opts: {
 						etag: string;
 						width: number;
 						height: number;
+						contentWidth?: number;
+						contentHeight?: number;
 						enc?: number;
 						pma?: boolean;
 					};
@@ -955,10 +966,18 @@ export async function exportRigBundle(opts: {
 						m.etag === srcEtag &&
 						m.enc === KTX2_ENCODER_REVISION &&
 						m.pma === pma &&
+						!!m.contentWidth &&
+						!!m.contentHeight &&
 						(await objectExists(ktx2Key))
 					) {
 						written.push(ktx2Key, metaKey);
-						ktx2ByPage.set(pageName, { name: ktx2Name, width: m.width, height: m.height });
+						ktx2ByPage.set(pageName, {
+							name: ktx2Name,
+							width: m.width,
+							height: m.height,
+							contentWidth: m.contentWidth,
+							contentHeight: m.contentHeight,
+						});
 						continue;
 					}
 				} catch {
@@ -978,6 +997,8 @@ export async function exportRigBundle(opts: {
 					etag: srcEtag,
 					width: ktx2.width,
 					height: ktx2.height,
+					contentWidth: ktx2.contentWidth,
+					contentHeight: ktx2.contentHeight,
 					enc: KTX2_ENCODER_REVISION,
 					pma,
 				}),
@@ -985,7 +1006,13 @@ export async function exportRigBundle(opts: {
 			);
 			written.push(metaKey);
 		}
-		ktx2ByPage.set(pageName, { name: ktx2Name, width: ktx2.width, height: ktx2.height });
+		ktx2ByPage.set(pageName, {
+			name: ktx2Name,
+			width: ktx2.width,
+			height: ktx2.height,
+			contentWidth: ktx2.contentWidth,
+			contentHeight: ktx2.contentHeight,
+		});
 	}
 
 	// WEBP atlas: when pages were deduped, rewrite each page-name line to its shared `_pages/` ref
@@ -1007,8 +1034,8 @@ export async function exportRigBundle(opts: {
 
 	// Emit a second `.atlas` pointing at the KTX2 twins (falling back to the shared WebP page for
 	// any that weren't encoded — see `rewriteAtlasForKtx2`, where that fallback is load-bearing).
-	// A downscaled page also has its region coords rescaled so UVs stay identical. The game loads
-	// this on the low-memory tier.
+	// Each twin's `size:` is its padded size; a downscaled page also has its region coords rescaled
+	// onto its content. The game loads this on the compressed tier.
 	let ktx2Atlas: string | undefined;
 	if (ktx2ByPage.size > 0) {
 		const rewritten = rewriteAtlasForKtx2(atlasText, ktx2ByPage, webpByPage);

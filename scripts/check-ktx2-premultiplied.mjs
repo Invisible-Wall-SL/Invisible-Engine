@@ -19,6 +19,7 @@ import {
 	PREMULTIPLIED_KTX2_EXT,
 	atlasPremultipliedPages,
 	premultiplyRgba,
+	twinFileName,
 } from '../apps/launcher-api/src/lib/server/ktx2Alpha.ts';
 import { KTX2_ENCODER_REVISION } from '../apps/launcher-api/src/lib/server/ktx2Dimensions.ts';
 import { isPremultipliedKtx2 } from '../packages/pixi-svelte/src/lib/ktx2Premultiplied.ts';
@@ -63,13 +64,19 @@ console.log('\n3. the exporters name twins through the shared constant, never a 
 	const pageStore = read('apps/launcher-api/src/lib/server/pageStore.ts');
 	const rig = read('apps/launcher-api/src/lib/server/rig.ts');
 	ok(
-		'PageStore names its twin `${stem}${PREMULTIPLIED_KTX2_EXT}`',
-		/`\$\{stem\}\$\{PREMULTIPLIED_KTX2_EXT\}`/.test(pageStore),
+		'PageStore names its twins through twinFileName',
+		/const ktx2File = twinFileName\(/.test(pageStore),
+	);
+	ok(
+		'twinFileName ends in PREMULTIPLIED_KTX2_EXT and carries the encoder revision',
+		twinFileName('0a1b2c') === `0a1b2c.r${KTX2_ENCODER_REVISION}${PREMULTIPLIED_KTX2_EXT}` &&
+			isPremultipliedKtx2(twinFileName('0a1b2c')),
+		twinFileName('0a1b2c'),
 	);
 	ok('PageStore writes no bare `.ktx2` twin', !/\}\.ktx2`/.test(pageStore));
 	ok(
-		'the per-bundle rig twin is named with PREMULTIPLIED_KTX2_EXT',
-		/const ktx2Name = pageName\.replace\([\s\S]{0,80}?PREMULTIPLIED_KTX2_EXT\s*\)/.test(rig),
+		'the per-bundle rig twin is named through twinFileName',
+		/const ktx2Name = twinFileName\(pageName\.replace\(/.test(rig),
 	);
 	ok(
 		"rig.ts derives no bare '.ktx2' page twin",
@@ -191,11 +198,11 @@ console.log('\n6. the encoder premultiplies unless told the source already is');
 	const encode = read('apps/launcher-api/src/lib/server/ktx2Encode.ts');
 	ok(
 		'the decoder premultiplies exactly when `sourcePremultiplied` is not set',
-		/makeDecoder\(resize,\s*!opts\.sourcePremultiplied\)/.test(encode),
+		/decodeToTarget\(pageBytes,\s*target,\s*!opts\.sourcePremultiplied\)/.test(encode),
 	);
 	ok(
 		'the decoder calls premultiplyRgba',
-		/if \(premultiply\) premultiplyRgba\(data\)/.test(encode),
+		/if \(premultiply\) premultiplyRgba\(rgba\)/.test(encode),
 	);
 }
 

@@ -30,21 +30,27 @@ when the twin was chosen but fails (transcoder unreachable or invalid, `.ktx2` 4
   (bundles the Binomial `basis_encoder.wasm`; runs in Node). `encodePageToKtx2(bytes)`
   decodes via `sharp` → raw RGBA, encodes **UASTC q1 + Zstd, no mipmaps** (validated sweet
   spot: ~9 s, ~3.5 MB, ~345 MB peak for a 2048×4096 page). The encoded size comes from
-  `targetSize()` in `ktx2Dimensions.ts`: pages over 4096 px on a side or 11 Mpix are downscaled,
-  and every page is floored to whole 4×4 blocks (see "Block alignment" and "Automatic
-  downscaling" below) — the encoder reports the size it used and callers rescale their coords to
-  it. The pixels are **premultiplied** before encoding and the twin is named `.pm.ktx2` (see
-  "Alpha" below). Returns null (→ ship WebP) when a page is under a 256×256 page's area
-  (`MIN_ENCODE_PIXELS`; 1 Mpix until 2026-11-12, see "Coverage"), or on any failure. stdout is
-  silenced (the wasm spams per-slice). With `pad: true` the page is grown to whole 4×4 blocks with
-  transparent texels instead of floored (`paddedSize`), so no coordinate of its descriptor moves;
-  such a page gets no twin if it would need a downscale. Fonts and the engine's stock art use it.
+  `targetSize()` in `ktx2Dimensions.ts`: every page is **padded** to whole 4×4 blocks with
+  transparent texels past its right and bottom edges, and only a page over 4096 px on a side is
+  downscaled first (see "Block alignment" and "Automatic downscaling" below). The encoder reports
+  the twin's size and where the page's pixels sit in it (`contentWidth`/`contentHeight`); a
+  descriptor declares the padded size and rescales its coords only onto a downscaled content. A
+  page over the encoder's ~12 Mpix cap is encoded in bands and joined (see "Big pages"). The pixels
+  are **premultiplied** before encoding and the twin is named `<stem>.r<revision>.pm.ktx2`
+  (`twinFileName`, see "Alpha" and "Block alignment"). Returns null (→ ship WebP) when a page is
+  under a 256×256 page's area (`MIN_ENCODE_PIXELS`; 1 Mpix until 2026-11-12, see "Coverage"), or
+  on any failure. stdout is silenced (the wasm spams per-slice). With `noDownscale: true` a page
+  that would need a downscale gets no twin, for a descriptor whose coordinates are whole pixels a
+  rescale cannot keep (a bitmap font's glyph rects); fonts and the engine's stock art use it.
 - **Export funnel** — `PageStore.ensure()` (`pageStore.ts`) gives every sheet, image and rig page
-  its twin, once per content hash: `_pages/<hash>.pm.ktx2` beside the shared WebP (an
-  already-premultiplied rig page gets its own `<hash>.srcpm.pm.ktx2`, see "Alpha"). A sheet then
-  writes a SECOND spritesheet JSON whose `meta.image` points at the twin (frame rects rescaled to
-  its dimensions), recorded as `EditorArtSheet.ktx2Json`; a standalone image records
-  `EditorArtImage.ktx2` (no JSON); a rig writes a `.ktx2.atlas` (see "Rig"). A rig exported
+  its twin, once per content hash: `_pages/<hash>.r4.pm.ktx2` beside the shared WebP (an
+  already-premultiplied rig page gets its own `<hash>.srcpm.r4.pm.ktx2`, see "Alpha"). A sheet then
+  writes a SECOND spritesheet JSON whose `meta.image` points at the twin (frame rects unchanged,
+  `meta.size` the padded size; rescaled only for a downscaled page), recorded as
+  `EditorArtSheet.ktx2Json`; a standalone image records `EditorArtImage.ktx2` (no JSON) and, when
+  the twin is padded, `ktx2Frame`, the texels the image covers, which the runtime frames the twin's
+  texture to (`pixi-svelte` `assetLoad.ts`, `Asset.frame`); a rig writes a `.ktx2.atlas` (see
+  "Rig"). A rig exported
   without a store (`bootSplashExport`) encodes each page beside its atlas. Gated by
   **`ENV.KTX2_ENCODE`** (default OFF — encoding is CPU/memory-heavy and blocks the loop; enable
   deliberately per bake, verify launcher RAM).
@@ -178,23 +184,28 @@ not lossless (2026-11-03, `overlay-buffaloduel`: PSNR 34–38 dB, worst 76–107
 UASTC encode, not in the transcode), and that is why desktop had stayed uncompressed. The owner took
 the trade for the memory (Salmons on an Intel Arc: 117–144 MB of `bgra8` against ~38 MB of ASTC on a
 phone). The lever if a desktop shows it is the encoder (`uastcLDRQualityLevel`, then
-`KTX2_ENCODER_REVISION`), not this rule. The change's own measurements (memory, transcode, pixel
+`KTX2_ENCODER_REVISION`), not this rule. Raising the UASTC level was measured at ~0.5 dB and
+rejected; what did move it was padding instead of flooring and banding instead of downscaling
+(revision 4: `test6`'s worst measured page 32.8 → 38.9 dB, Salmons' 31.7 → 41.5 dB, BC7 and ASTC
+alike; [status/engine](../status/engine.md), 2026-11-29). The change's own measurements (memory, transcode, pixel
 differences per game) are in [status/engine](../status/engine.md), 2026-11-29.
 
 So the low/high split is **compressed vs uncompressed at full resolution**, not a resolution cut —
-arcade keeps pristine art, iPhone fits in memory. A page over 4096 px (or ~11 Mpix) IS
-downscaled for its twin; its sheet JSON then carries `meta.scale` = the ratio, so every frame
-keeps its logical size (`sheetOnPage.ts`, since 2026-11-09 — before that a natural-size frame drew
-smaller on the compressed tier). A standalone image over the cap still does (see
-[arcade-4k-builds](arcade-4k-builds.md) Phase 1). KTX2 is encoded **without mipmaps** (a 2D game draws near 1:1; mips add ~33% VRAM + transcode
-cost) — `encodePageToKtx2` takes a `mipmaps` opt, off by default, for a future downscale tier.
+arcade keeps pristine art, iPhone fits in memory. A page over 4096 px on a side IS downscaled for
+its twin; its sheet JSON then carries `meta.scale` = the ratio, so every frame keeps its logical
+size (`sheetOnPage.ts`, since 2026-11-09 — before that a natural-size frame drew smaller on the
+compressed tier), and a standalone image records `ktx2Resolution` (since revision 4 always, not
+only once a resolution tier knew the source's size; see [arcade-4k-builds](arcade-4k-builds.md)
+Phase 1). KTX2 is encoded **without mipmaps** (a 2D game draws near 1:1; mips add ~33% VRAM + transcode
+cost), and a banded page could not join a mip chain anyway (see "Big pages").
 
 ## Rig / rig atlases (the dominant VRAM)
 
 The rig atlas pages — NOT the editor-art sheets — are the bulk (~490 MB in the remake,
 dominated by full-screen backgrounds/UI used as rig atlases). `rig.ts` `exportRigBundle`
 encodes a `.ktx2` twin of each atlas page and writes a second `.atlas` whose page-name lines
-point at the twins (region coords unchanged — same page dimensions); carried on
+point at the twins and whose `size:` lines are the padded twin sizes (region coords unchanged,
+rescaled only for a downscaled page); carried on
 `ExportedRigEntry.ktx2Atlas`. The rig runtime's own atlas loader loads each page via `loader.load({src})`
 **by extension**, so a `.ktx2` page routes through our KTX2 loader with no rig-runtime change.
 The game swaps `atlas`→`ktx2Atlas` on the compressed tier (`bakedEditorArtAssets` rig loop).
@@ -214,10 +225,28 @@ turbo, auto, buy bonus) — while all six aligned pages rendered correctly. The 
 on the DOWNSCALE path and only to a multiple of **2**; `3250` is even, so it passed, and
 `3250 / 4 = 812.5`, so the GPU did not.
 
-`ktx2Dimensions.ts` now floors both axes to whole blocks on **every** path. Down rather than up: the
-referencing atlas/sheet already rescales its coords to the dimensions the encoder reports, so ≤3 px
-off an edge is absorbed exactly, while padding would invent pixels inside the UV range. Guarded by
-`pnpm check:ktx2-alignment` (26 checks, including a 6400-case sweep).
+`ktx2Dimensions.ts` makes both axes whole blocks on **every** path. Until revision 4 (2026-11-29)
+it FLOORED them and every referencing atlas/sheet rescaled its coords to the floored size, which
+made the twin a resample of the whole page: measured on `test6`, whose 47 shared pages included 22
+floored by 1–3 px, those pages drew at 33–41 dB against the WebP where the pages encoded at their
+own size drew at ~43 dB (the UASTC q1 encode alone). Since revision 4 it PADS them past the right and bottom edges, the way the stock and font twins
+already did: every pixel keeps its coordinate, and each descriptor declares the padded page size
+(`size:` in a `.ktx2.atlas`, `meta.size` in a sheet, `ktx2Frame` on an image) and rescales nothing.
+The padding REPEATS the last column and row (`decodeToTarget`), not transparent texels: Pixi does
+not inset UVs, so a frame flush with the page edge drawn larger than its pixels (a full-page
+background on a high-DPR screen, a half-tier image) reads half a texel past it with the bilinear
+filter, which the WebP clamps to its edge texel; transparent padding would fade that edge on the
+twin alone. Guarded by `pnpm check:ktx2-alignment` (36 checks, including a 14,000-case sweep and the band
+join) and `pnpm --filter launcher-api check:ktx2-padded-pages` (the real page store, rig export and
+encoder, the twin's texels read back through the runtime's own transcoder).
+
+**The twin's name carries the revision** (`<stem>.r4.pm.ktx2`, `ktx2Alpha.ts` `twinFileName`). A
+twin's descriptor keeps its name across a revision (`<sheet>.<version>.ktx2.json` hashes the
+regions, not the encoder) while revision 4 changed the coordinates in it, and `deploy/` files are
+served `max-age=60`: under one name, a tab holding the old descriptor could load the new texture, and
+on the 4096² page, which revision 3 shrank to 3316², every frame would sample the wrong art. Under
+its own name an old descriptor finds its own twin or, once the prune took it, a 404 and the WebP
+fallback.
 
 **`KTX2_ENCODER_REVISION` is what makes a fix like this reach existing projects.** `PageStore`
 content-addresses a twin by its SOURCE ETag+size, so art that has not changed is never re-encoded —
@@ -277,19 +306,34 @@ for a game pinned to a pre-fix release, and briefly for a publish landing betwee
 deploy and the runtime release (it corrects itself when the release promotes). See
 `docs/guides/release-and-rollback.md` §4.
 
-## Automatic downscaling (no manual resize)
+## Automatic downscaling, and big pages
 
-`ktx2Encode` auto-downscales the COMPRESSED variant so its longest side ≤ `DEFAULT_MAX_DIMENSION`
-(4096 — every iPhone GPU's `MAX_TEXTURE_SIZE`) and its area ≤ `MAX_ENCODE_PIXELS` (11 Mpix, under
-the encoder's ~12 Mpix hard cap), then block-aligns it, and returns the encoded dimensions. Pages inside both limits ship at full resolution (less ≤3 px of block
-alignment); only larger ones shrink — by `targetSize()`, a 4096×8096 cinematic → 2072×4092, and a
-4096×4096 page, over the area cap, → 3316×3316 — **in the pipeline, so no source art is touched**. Callers rescale
-the matching coords by the same factor: `toTexturePackerJson(set, file, sx, sy)` for sheets, and
-`rewriteAtlasForKtx2` for rig (page-aware: rewrites each downscaled page's `size:` line + rescales
-its region `bounds`/`offsets`/`orig`/… — uniform scale, so rotated regions stay correct; UVs are
-unchanged so art renders at the same size, just lower-res). Verified on the real `R_Cinematic1` rig
-(all coords stay in-bounds). Rig attachment sizes come from the SKELETON, not the atlas, so a
-downscaled rig page renders at the authored world size regardless — the reason this is safe.
+`targetSize` downscales the COMPRESSED variant only when its longest side is over
+`DEFAULT_MAX_DIMENSION` (4096, every iPhone GPU's `MAX_TEXTURE_SIZE`): uniformly, the long side to
+4096, each side rounded to a whole pixel, then padded to blocks — a 4096×8096 cinematic → content
+2072×4096 in a 2072×4096 twin — **in the pipeline, so no source art is touched**. Callers rescale
+the matching coords onto the content: `sheetOnPage(…, contentWidth, contentHeight)` for sheets
+(`meta.scale` = the ratio), `rewriteAtlasForKtx2` for rig (page-aware: rewrites each such page's
+`size:` line to the padded size and rescales its region `bounds`/`offsets`/`orig`/… — uniform
+scale, so rotated regions stay correct), `ktx2Resolution` for an image. Verified on the real
+`R_Cinematic1` rig (all coords stay in-bounds). Rig attachment sizes come from the SKELETON, not the
+atlas, so a downscaled rig page renders at the authored world size regardless — the reason this is
+safe.
+
+**Big pages are banded, not downscaled** (revision 4). The bundled Basis encoder refuses more than
+12,582,912 texels in one call ("Reduce resolution or split the input"), and until revision 4 a page
+over `MAX_ENCODE_PIXELS` (11 Mpix) was downscaled to fit: a 4096² page shipped at 3316², 36.7 dB on
+`test6`. Now `encodeBands` splits such a page into bands of whole block rows under the cap (a 4096²
+page: two 4096×2048 bands), each band is encoded on its own, and `ktx2Stitch.ts` joins them: a UASTC
+level is the page's 4×4 blocks in row-major order, each encoded independently, so the bands' level
+data laid end to end IS the whole page's (measured: 0 of 262,144 blocks differ between a 2048²
+`test6` page encoded whole and in halves). The joined file is band 0's header, descriptor and
+key/value data with the full height and the level supercompressed again (Zstd level 6, within 0.5 %
+of the encoder's own). One twin, one texture, so no consumer's frame lookup changes. Splitting the
+page into several textures was the alternative, and it would have broken every whole-page consumer:
+a frame or region that straddles the split, a standalone image, a font page. Cost on the 4096²
+`test6` page: 6.1 s and 593 MB peak RSS against 4.4 s and 567 MB for the downscale, 1.9 MB against
+1.3 MB on disk.
 
 ## Rollout
 
@@ -330,9 +374,8 @@ next publish.
   coords) if compression-at-full-res ever isn't enough for a very low-memory device.
 - Isolate the encode in a worker/child process (non-blocking + memory-isolated + stdout
   captured) so it's safe to run inline on the shared launcher without the OFF default.
-- Pad a shared page to whole blocks instead of flooring it, as the stock twins and font twins do,
-  so a small page's frames do not move by up to 3 px; needs every consumer of a shared page to
-  stop rescaling, and a standalone image to keep its size.
+- The engine's one standalone stock image without a twin (`payFrame`, 1001×996): the runtime can
+  now frame a padded image twin (`Asset.frame`), but `stockTwins.ts` does not pass one yet.
 - Free each `ktxTexture` after its transcode. Pixi 8.22's KTX2 worker never calls `delete()`, so
   its wasm heap holds every twin it transcoded for the session (97 MB after
   `overlay-buffaloduel`'s 26 twins in Node, 33 MB when each is freed). A suspect for an iPhone

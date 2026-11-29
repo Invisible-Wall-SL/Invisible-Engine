@@ -10,8 +10,9 @@
  * appearing under multiple rig folders). Deduping to one shared page collapses those copies to
  * 1× and stops the growth.
  *
- * Pages live at `deploy/_pages/<contentHash>.<ext>` (+ a premultiplied `<contentHash>.pm.ktx2` twin
- * when `ENV.KTX2_ENCODE` — see `ktx2Alpha.ts`).
+ * Pages live at `deploy/_pages/<contentHash>.<ext>` (+ a premultiplied
+ * `<contentHash>.r<rev>.pm.ktx2` twin when `ENV.KTX2_ENCODE` — see `ktx2Alpha.ts` — padded to whole
+ * 4×4 blocks, `ktx2Dimensions.ts`).
  * Every atlas/sheet sits at `deploy/<subtree>/<stem>/…`, so it references a shared page by the
  * base-independent relative path {@link PAGE_REF_PREFIX} (`../../_pages/`) — which resolves the
  * same in baked (`static/assets/`) and runtime (`/api/deploy/…`) modes, and through rig's own
@@ -23,7 +24,7 @@
 import { RESOLUTION_TIERS, type ResolutionTierId } from 'engine-layout';
 import sharp from 'sharp';
 import { ENV } from './env';
-import { PREMULTIPLIED_KTX2_EXT } from './ktx2Alpha';
+import { twinFileName } from './ktx2Alpha';
 import { encodePageToKtx2 } from './ktx2Encode';
 import { KTX2_ENCODER_REVISION } from './ktx2Dimensions';
 import {
@@ -88,14 +89,23 @@ export interface SharedPage {
 	 *  Rig both pick their loader by extension, so a name that disagrees with the bytes only
 	 *  surfaces as a broken texture in the game. */
 	file: string;
-	/** The shared KTX2 twin filename (`<hash>.pm.ktx2`), when it was encoded. */
+	/** The shared KTX2 twin filename (`<hash>.r<rev>.pm.ktx2`, `twinFileName`), when it was encoded. */
 	ktx2File?: string;
-	/** The KTX2 twin's actual pixel dimensions — EQUAL to the source unless it was auto-downscaled
-	 *  (`encodePageToKtx2` shrinks pages over the encoder/GPU cap). A referencing atlas/sheet
-	 *  rescales its coordinates from its own (source-sized) `size:` line to these dims — identical
-	 *  UVs — via #179's `toTexturePackerJson(sx,sy)` / `rewriteAtlasForKtx2`. 0 when no KTX2. */
+	/** The KTX2 twin's texture size: the page padded to whole 4×4 blocks (`targetSize`), so up to
+	 *  3 px larger than the source on each axis. A referencing atlas/sheet declares its page at this
+	 *  size. 0 when no KTX2. */
 	ktx2Width: number;
 	ktx2Height: number;
+	/** Where the page's pixels sit in the twin, from its top-left corner: the source size, unless
+	 *  the page was downscaled (a side over 4096). A referencing atlas/sheet rescales its coords from
+	 *  its own (source-sized) page size to these (`sheetOnPage` / `rewriteAtlasForKtx2`), which
+	 *  moves nothing on a page that was not downscaled. 0 when no KTX2. */
+	ktx2ContentWidth: number;
+	ktx2ContentHeight: number;
+	/** The uniform downscale of the content (`targetSize`'s scale): 1 unless the twin was
+	 *  downscaled, when a standalone image loads its twin at this resolution to keep its size. 0
+	 *  when no KTX2. */
+	ktx2Scale: number;
 	/** The page's lower-resolution copies, one per tier the project asked for (absent when it asked
 	 *  for none, or a copy could not be made — a missing tier falls back to this full page). */
 	tiers?: Partial<Record<ResolutionTierId, TierPage>>;
@@ -111,10 +121,13 @@ export interface TierPage {
 	 *  (a sheet or atlas rescales against its own declared page size instead). */
 	sourceWidth: number;
 	sourceHeight: number;
-	/** The tier page's own KTX2 twin, when it was big enough to encode. */
+	/** The tier page's own KTX2 twin, when it was big enough to encode: its padded size and where
+	 *  the tier page's pixels sit in it, as on {@link SharedPage}. */
 	ktx2File?: string;
 	ktx2Width: number;
 	ktx2Height: number;
+	ktx2ContentWidth: number;
+	ktx2ContentHeight: number;
 }
 
 /** What a tier's `<hash>@<tier><variant>.meta.json` sidecar records, so an unchanged page reuses its
@@ -128,8 +141,31 @@ interface TierMeta {
 	ktx2File?: string;
 	kw?: number;
 	kh?: number;
+	kcw?: number;
+	kch?: number;
 	enc: number;
 }
+
+/** What a full page's `<hash><variant>.meta.json` sidecar records about its twin. */
+interface PageMeta {
+	ktx2File?: string;
+	w?: number;
+	h?: number;
+	cw?: number;
+	ch?: number;
+	s?: number;
+	enc?: number;
+}
+
+/** A page with no twin yet: every size 0, as the consumers read it. */
+const noTwin = (file: string): SharedPage => ({
+	file,
+	ktx2Width: 0,
+	ktx2Height: 0,
+	ktx2ContentWidth: 0,
+	ktx2ContentHeight: 0,
+	ktx2Scale: 0,
+});
 
 export class PageStore {
 	/** ETag:size → shared page, so an identical source page is written + encoded only once. */
@@ -213,11 +249,9 @@ export class PageStore {
 		if (await objectExists(pageKey)) {
 			this.written.add(pageKey);
 			this.written.add(metaKey);
-			const shared: SharedPage = { file, ktx2Width: 0, ktx2Height: 0 };
+			const shared = noTwin(file);
 			const metaTxt = await getObjectText(metaKey);
-			const m = metaTxt
-				? (JSON.parse(metaTxt) as { ktx2File?: string; w?: number; h?: number; enc?: number })
-				: null;
+			const m = metaTxt ? (JSON.parse(metaTxt) as PageMeta) : null;
 			// Reuse the twin only when it was produced by the CURRENT encoder. The cache key is the
 			// source page's ETag+size, which says nothing about how the twin was made — so without
 			// this check a fix to the encoder never reaches a project whose art has not changed, and
@@ -225,11 +259,19 @@ export class PageStore {
 			const reusable =
 				!!m?.ktx2File &&
 				m.enc === KTX2_ENCODER_REVISION &&
+				!!m.w &&
+				!!m.h &&
+				!!m.cw &&
+				!!m.ch &&
+				!!m.s &&
 				(await objectExists(`${this.deployPrefix}_pages/${m.ktx2File}`));
 			if (reusable && m) {
 				shared.ktx2File = m.ktx2File;
-				shared.ktx2Width = m.w ?? 0;
-				shared.ktx2Height = m.h ?? 0;
+				shared.ktx2Width = m.w!;
+				shared.ktx2Height = m.h!;
+				shared.ktx2ContentWidth = m.cw!;
+				shared.ktx2ContentHeight = m.ch!;
+				shared.ktx2Scale = m.s!;
 				this.written.add(`${this.deployPrefix}_pages/${m.ktx2File}`);
 			} else if (ENV.KTX2_ENCODE) {
 				await this.encodeTwin(sourceKey, `${hash}${variant}`, premultiplied, shared);
@@ -256,7 +298,7 @@ export class PageStore {
 			}
 		} else if (!(await copyObject(sourceKey, pageKey))) return null;
 		this.written.add(pageKey);
-		const shared: SharedPage = { file, ktx2Width: 0, ktx2Height: 0 };
+		const shared = noTwin(file);
 		if (ENV.KTX2_ENCODE)
 			await this.encodeTwin(sourceKey, `${hash}${variant}`, premultiplied, shared);
 		await this.writeMeta(metaKey, shared);
@@ -304,7 +346,7 @@ export class PageStore {
 			m &&
 			m.enc === KTX2_ENCODER_REVISION &&
 			(await objectExists(`${pages}${m.file}`)) &&
-			(!m.ktx2File || (await objectExists(`${pages}${m.ktx2File}`)))
+			(!m.ktx2File || (!!m.kcw && !!m.kch && (await objectExists(`${pages}${m.ktx2File}`))))
 		) {
 			this.written.add(metaKey);
 			this.written.add(`${pages}${m.file}`);
@@ -318,6 +360,8 @@ export class PageStore {
 				ktx2File: m.ktx2File,
 				ktx2Width: m.kw ?? 0,
 				ktx2Height: m.kh ?? 0,
+				ktx2ContentWidth: m.kcw ?? 0,
+				ktx2ContentHeight: m.kch ?? 0,
 			};
 		}
 
@@ -348,6 +392,8 @@ export class PageStore {
 				sourceHeight: sh,
 				ktx2Width: 0,
 				ktx2Height: 0,
+				ktx2ContentWidth: 0,
+				ktx2ContentHeight: 0,
 			};
 		} catch {
 			return null;
@@ -356,12 +402,14 @@ export class PageStore {
 		if (ENV.KTX2_ENCODE) {
 			const encoded = await encodePageToKtx2(resized, { sourcePremultiplied: premultiplied });
 			if (encoded) {
-				const ktx2File = `${stem}${variant}${PREMULTIPLIED_KTX2_EXT}`;
+				const ktx2File = twinFileName(`${stem}${variant}`);
 				await putObjectBytes(`${pages}${ktx2File}`, encoded.bytes, 'image/ktx2');
 				this.written.add(`${pages}${ktx2File}`);
 				page.ktx2File = ktx2File;
 				page.ktx2Width = encoded.width;
 				page.ktx2Height = encoded.height;
+				page.ktx2ContentWidth = encoded.contentWidth;
+				page.ktx2ContentHeight = encoded.contentHeight;
 			}
 		}
 		const meta: TierMeta = {
@@ -370,7 +418,13 @@ export class PageStore {
 			h: page.height,
 			sw: page.sourceWidth,
 			sh: page.sourceHeight,
-			...(page.ktx2File && { ktx2File: page.ktx2File, kw: page.ktx2Width, kh: page.ktx2Height }),
+			...(page.ktx2File && {
+				ktx2File: page.ktx2File,
+				kw: page.ktx2Width,
+				kh: page.ktx2Height,
+				kcw: page.ktx2ContentWidth,
+				kch: page.ktx2ContentHeight,
+			}),
 			enc: KTX2_ENCODER_REVISION,
 		};
 		await putObjectText(metaKey, JSON.stringify(meta), 'application/json');
@@ -378,7 +432,7 @@ export class PageStore {
 		return page;
 	}
 
-	/** Encode the KTX2 twin for `sourceKey` as `<stem>.pm.ktx2` and record it on `shared`. No-op on
+	/** Encode the KTX2 twin for `sourceKey` as `twinFileName(stem)` and record it on `shared`. No-op on
 	 *  any failure — a missing twin degrades to the WebP/PNG (parity), never a broken build. */
 	private async encodeTwin(
 		sourceKey: string,
@@ -391,12 +445,15 @@ export class PageStore {
 			? await encodePageToKtx2(src.body, { sourcePremultiplied: premultiplied })
 			: null;
 		if (!encoded) return;
-		const ktx2File = `${stem}${PREMULTIPLIED_KTX2_EXT}`;
+		const ktx2File = twinFileName(stem);
 		await putObjectBytes(`${this.deployPrefix}_pages/${ktx2File}`, encoded.bytes, 'image/ktx2');
 		this.written.add(`${this.deployPrefix}_pages/${ktx2File}`);
 		shared.ktx2File = ktx2File;
 		shared.ktx2Width = encoded.width;
 		shared.ktx2Height = encoded.height;
+		shared.ktx2ContentWidth = encoded.contentWidth;
+		shared.ktx2ContentHeight = encoded.contentHeight;
+		shared.ktx2Scale = Number(encoded.scale.toFixed(6));
 	}
 
 	/** The sidecar the content-cache reads back. `enc` is what makes an encoder fix propagate. */
@@ -407,8 +464,11 @@ export class PageStore {
 				ktx2File: shared.ktx2File,
 				w: shared.ktx2Width,
 				h: shared.ktx2Height,
+				cw: shared.ktx2ContentWidth,
+				ch: shared.ktx2ContentHeight,
+				s: shared.ktx2Scale,
 				enc: KTX2_ENCODER_REVISION,
-			}),
+			} satisfies PageMeta),
 			'application/json',
 		);
 		this.written.add(metaKey);
