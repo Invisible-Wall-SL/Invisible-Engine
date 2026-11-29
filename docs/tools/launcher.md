@@ -128,7 +128,9 @@ job, with a link to its guide.
   so; if something is broken, use **Report bug**.
 
 It needs the launcher's `ANTHROPIC_API_KEY`; without it the chat answers "Ask the AI is not
-configured on this server."
+configured on this server." When Claude cannot answer, the chat says why in red: for example the key is
+invalid or expired, the Anthropic account has no credit left or hit its spend limit (an admin fixes
+those), or Claude is busy (try again in a moment).
 
 The **Atlas Maker** and **Sheet Maker** have the same button and window on their own bar. They run
 on another site, so the chat goes through the tool's own server, which asks the launcher for you;

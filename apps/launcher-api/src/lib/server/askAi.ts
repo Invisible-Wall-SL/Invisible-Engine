@@ -3,6 +3,7 @@ import type { MessageStream } from '@anthropic-ai/sdk/lib/MessageStream';
 import { error } from '@sveltejs/kit';
 import { ASK_AI_MAX_CHARS, type AskAiEvent, type AskAiMessage } from '$lib/askAi';
 import { TOOLS, manifestForRole, roleHasTool, toolDocSlug, type ToolDef } from '$lib/roles';
+import { askAiFailure } from './askAiFailure';
 import { activeUser, type SessionUser } from './auth';
 import { ENV } from './env';
 import { getRoleOverrides } from './roleToolAccess';
@@ -164,7 +165,7 @@ export function askAiStream(req: AskAiRequest): ReadableStream<Uint8Array> {
 			} catch (err) {
 				if (!cancelled) {
 					console.error('[ask-ai]', err);
-					send({ t: 'error', v: 'The AI could not answer just now. Try again in a moment.' });
+					send({ t: 'error', v: askAiFailure(err, MODEL) });
 				}
 			} finally {
 				if (!cancelled) controller.close();
