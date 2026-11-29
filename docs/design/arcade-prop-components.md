@@ -755,3 +755,69 @@ rules read, and the art only presents what the rules decided.
     splash's Z), and `salmons-play.mjs` screenshots of a salmon climbing.
 13. **P13 — rock, whirlpool, sandbank**, one PR each, in that order, each with P9–P12's four gates
     and the bot gate (`check:salmon-bots`).
+
+## 10. Riverside trees: a tree prop with a trunk collider (planned 2026-11-29)
+
+> "The salmon game has some trees … that sit next to the river … right now it sorts the character
+> always on top, but I need the character to be sorted in front or in the back, depending if the
+> character starts walking in front or in the back. I think we will need … a new kind of element,
+> and also collision on the tree." (owner, 2026-11-29)
+
+**Today.** The riverside ("scattered") trees are drawn by `river.ts` `scatteredTree`: a seeded
+draw of the art's own `random()` per grass cell (`biome.treeChance`), stood in the `upright`
+layer, which is under the whole spawn layer, so every character draws over them. The rules do not
+know they exist. The forest trees (`forestTree`) already stand among the players by ground depth.
+
+**Why a collider, not a "which side did it start" memory.** A tree sorts at one foot point. With
+nothing stopping a character, it walks through the trunk and flips from behind to in front the
+moment it crosses that point. A solid trunk means it never crosses it: plain ground-depth sorting
+then keeps a character that came from the front in front and one that came from behind behind,
+the same on every device, with no per-character state.
+
+**Decided by the owner (2026-11-29), not to be re-asked:**
+
+1. **Trees are generated with the level** (the server's generator, `salmonsMap.js`), so the
+   server and every device agree on each trunk. They move: a level's trees land in other places
+   than today's art draws them. Accepted.
+2. **Who a trunk stops is the prop collider's `characters`** (§2), default `['bear', 'fisherman']`.
+   It is data in the pipeline, so a new character kind is added to a tree's collisions in the
+   component window (and the compiled `arcade.online.props['tree#']`), not in code.
+3. **The forest trees stay as they are** (drawn by the art, not colliders, not zones).
+4. **No see-through canopy for now.** (A later `behindCanopy` input could fade it; not built.)
+
+**The model** (§2 and §9's pattern, a new zone kind):
+
+- `PROP_ZONE_KINDS` gains `'tree'`; `PROP_SHAPE_DEFAULTS.tree = { characters: ['bear',
+  'fisherman'], trunk: { w, h } }` (cells, the footprint centred on the tree's cell foot; the
+  default sized to read as the trunk of `tree_N` at `TREE_W`). The compile writes only what
+  differs, so a default tree compiles to `{ from, zoneKind }`.
+- **Generator:** per grass cell within a biome's `grass` strip, the level's own seeded draw at
+  `biome.treeChance` emits a `tree<i>` zone `{ x, y, w, h, variant }` (the variant from the
+  biome's `trees`). Never on water, sand, a bridge's ramp cells, a bank spawn or a fisherman's or
+  bear's start, so no one starts inside a trunk. The trees land in the level, so `levelHash`
+  carries them.
+- **Rules:** `salmonsGeometry` writes `{ zone: 'tree<i>', solid: true, characters }` per tree from
+  the zone's prop shape (`propOf(props, id, 'tree')?.characters ?? LAND`). The existing solid path
+  (`motion.js` `stepSolid` / `stepSlide`, and the device's prediction) stops the characters; the
+  bots' land paths treat a trunk as a blocker.
+- **Art:** `river.ts` draws the riverside trees from the level's `tree#` zones (no more
+  `random() < treeChance` draw for them), each among the players at `amongZ(foot, Z.forest)`,
+  the same depth rule as a forest tree, so the forest and the riverside trees sort alike. Zone
+  art `@trees` still picks each tree's picture. The tree is a seed prop component
+  (`treeProp`, `category: 'scenery'`, one node in the `sorted` band) so its art and its collider
+  are edited together, like the bridge.
+
+**Build plan (one PR, then a follow-up for the editor if it does not fit):**
+
+- **T1 shape:** `propShape.js` `tree`, the game-config mirror, the launcher normalizer, the seed
+  def. *Proof:* `check:prop-shape` (a default tree compiles to `{from, zoneKind}`; `characters`
+  survives; a bad trunk is refused).
+- **T2 generator + rules:** `tree#` zones from the generator, solid rules from the shape.
+  *Proof:* `check:room-levels` (hash moves only with trees), `check:online-rules`,
+  `check:room-sim`, `check:salmon-bots`, a new check that no spawn lies in a trunk and that a
+  bear walking at a trunk stops and a salmon is not stopped.
+- **T3 art:** `river.ts` draws from the zones among the players. *Proof:* `check:salmons-art`
+  (each riverside tree at its zone's foot with the forest's depth rule), a playtest: a fisherman
+  walking up to a trunk from the front stays in front, from behind stays behind, and cannot pass
+  through.
+- **T4 editor:** the trunk box and `characters` on the prop canvas (`/editor` prop stage).
