@@ -579,8 +579,9 @@ function hasRuntimeBundle(): boolean {
 }
 
 /** ADAPTIVE texture-quality tier — one build serves every device. When a KTX2 variant was
- * baked, load it (4× less VRAM, full resolution) on every phone and tablet and on low-memory
- * devices, and the uncompressed full-res original on desktops and arcade cabinets (best quality).
+ * baked, load it (4× less VRAM, full resolution) on every phone and tablet, on low-memory devices
+ * and on a desktop whose GPU takes it as BC7 or ASTC, and the uncompressed full-res original on
+ * arcade cabinets and every other desktop (best quality).
  * Compression is NOT a resolution cut: every page ≤4096 stays full-res; only a page over the
  * encoder's ~12 Mpix cap (a rare oversized cinematic) is downscaled. Which device is which, and the
  * `?quality=high|low` pins, live in `pixi-svelte` `deviceClass.ts`. SSR defaults to compressed. */
