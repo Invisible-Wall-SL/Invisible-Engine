@@ -6,25 +6,31 @@
  *
  * Pins:
  *   1. every row's class, the signal that decided it, whether the GPU had to be read, and what it
- *      then loads; a row marked `same` gets exactly what the rule on `main` (c26b7e3c) gave it, and
- *      every other row gets something else; and how each GPU family's name is read;
+ *      then loads and why (`textureTier`: a desktop with BC7 or ASTC loads KTX2 since 2026-11-29,
+ *      one without, a software renderer and a touch-first desktop do not, a phone is unchanged); a
+ *      row marked `same` gets exactly what the rule on `main` (c26b7e3c) gave it, and every other
+ *      row gets something else; and how each GPU family's name is read;
  *   2. a phone draws no more pixels than its screen has (unless held at 1:1), and a 4K game picks
  *      `half` wherever the screen shows it at half or less, measured from the screen's own pixels;
  *   3. `?quality=high|low` pin the format on every row, and a pinned page never reads the GPU;
+ *      a phone's art never reads it either;
  *   4. the screen ratio's edge cases: a pinch-zoom in, a missing or zero scale, a zero DPR;
  *   5. in a stubbed browser: the signals are read once (a later pinch does not change the ratio),
- *      the GPU at most once, from a 1×1 context that is lost again, and never without touch.
+ *      the GPU at most once, from a 1×1 context that is lost again, for the class only with touch
+ *      and for the art only on a desktop; a desktop with BC7 loads KTX2, one without does not.
  */
 
 import { DEFAULT_LAYOUT_PROFILE } from 'constants-shared/layoutProfile';
 import {
 	canvasResolution,
 	classifyDevice,
-	prefersCompressedTextures,
 	screenPixelRatio,
+	textureTier,
 	type DeviceClass,
 	type DeviceReason,
 	type DeviceSignals,
+	type GpuSupport,
+	type TextureReason,
 } from 'pixi-svelte/deviceClass';
 
 import { artScreenScale, chooseArtTier } from './artTier';
@@ -94,7 +100,25 @@ const GPU = {
 	swiftShader:
 		'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
 	brave: 'Brave',
+	arcA770:
+		'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+	geforce9800:
+		'ANGLE (NVIDIA, NVIDIA GeForce 9800 GT (0x00000614) Direct3D11 vs_4_0 ps_4_0, D3D11)',
+	llvmpipe: 'ANGLE (Mesa, llvmpipe (LLVM 17.0.6, 256 bits), OpenGL 4.5)',
+	mesaXe: 'ANGLE (Intel, Mesa Intel(R) Xe Graphics (TGL GT2), OpenGL 4.6)',
 };
+
+/** The compressed formats a GPU's WebGL offers, as far as the art rule reads them. */
+const FORMATS = {
+	/** A desktop GPU through D3D11, OpenGL or Vulkan. */
+	bc7: { bptc: true, astc: false },
+	/** Apple silicon, SwiftShader, and a Mesa driver that also offers ASTC. */
+	bc7Astc: { bptc: true, astc: true },
+	/** A phone or ARM-laptop GPU. */
+	astc: { bptc: false, astc: true },
+	/** A Direct3D 10-class GPU: S3TC (BC1–BC3) only. */
+	s3tc: { bptc: false, astc: false },
+} satisfies Record<string, Omit<GpuSupport, 'name'>>;
 
 /** What a device gets: the art format, the renderer's resolution and canvas, a 4K game's tier. */
 type Outcome = { ktx2: boolean; resolution: number; canvas: string; art: string };
@@ -111,7 +135,14 @@ type Row = {
 	zoom: number;
 	screen: [number, number];
 	memory?: number;
-	expect: { class: DeviceClass; reason: DeviceReason; gpuRead: boolean } & Outcome;
+	/** What its WebGL offers; a phone GPU's ASTC when not given. */
+	formats?: Omit<GpuSupport, 'name'>;
+	expect: {
+		class: DeviceClass;
+		reason: DeviceReason;
+		gpuRead: boolean;
+		textures: TextureReason;
+	} & Outcome;
 	/** Gets exactly what the rule on `main` gave it. */
 	same: boolean;
 };
@@ -135,6 +166,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'zoomed-out',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1.102,
@@ -159,6 +191,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'zoomed-out',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1.102,
@@ -182,6 +215,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'zoomed-out',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 2,
@@ -205,6 +239,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'zoomed-out',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1.6327,
@@ -228,6 +263,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'phone-gpu',
+			textures: 'phone',
 			gpuRead: true,
 			ktx2: true,
 			resolution: 2,
@@ -251,6 +287,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'zoomed-out',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1.8938,
@@ -274,6 +311,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'zoomed-out',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1,
@@ -297,6 +335,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'phone-gpu',
+			textures: 'phone',
 			gpuRead: true,
 			ktx2: true,
 			resolution: 2,
@@ -319,6 +358,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'touch-mac',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 2,
@@ -341,6 +381,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'phone-ua',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 2,
@@ -363,6 +404,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'phone-ua',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1.1939,
@@ -386,6 +428,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'phone',
 			reason: 'phone-ua',
+			textures: 'phone',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 2,
@@ -406,16 +449,18 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1280, 800],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'fine-pointer',
+			textures: 'desktop-bc7',
 			gpuRead: false,
-			ktx2: false,
+			ktx2: true,
 			resolution: 1.5,
 			canvas: '1920x948',
 			art: 'half',
 		},
-		same: true,
+		same: false,
 	},
 	{
 		name: 'the same laptop folded into a tablet (finger first)',
@@ -429,9 +474,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1280, 800],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'windows-gpu',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 1.5,
@@ -452,9 +499,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1440, 960],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'windows-gpu',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 2,
@@ -475,9 +524,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [3840, 2160],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'desktop-gpu',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 1,
@@ -498,9 +549,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [3840, 2160],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'windows-gpu',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 1,
@@ -521,9 +574,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1920, 1080],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'windows-gpu',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 1,
@@ -544,9 +599,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1200, 675],
 		memory: 8,
+		formats: FORMATS.astc,
 		expect: {
 			class: 'phone',
 			reason: 'phone-gpu',
+			textures: 'phone',
 			gpuRead: true,
 			ktx2: true,
 			resolution: 1.6,
@@ -567,16 +624,18 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1200, 675],
 		memory: 8,
+		formats: FORMATS.astc,
 		expect: {
 			class: 'desktop',
 			reason: 'fine-pointer',
+			textures: 'desktop-astc',
 			gpuRead: false,
-			ktx2: false,
+			ktx2: true,
 			resolution: 1.6,
 			canvas: '1920x990',
 			art: 'half',
 		},
-		same: true,
+		same: false,
 	},
 	{
 		name: 'Android tablet in Brave, Desktop site, landscape (GPU name masked)',
@@ -590,9 +649,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1280, 800],
 		memory: 8,
+		formats: FORMATS.astc,
 		expect: {
 			class: 'desktop',
 			reason: 'gpu-unknown',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 2,
@@ -615,6 +676,7 @@ const ROWS: Row[] = [
 		expect: {
 			class: 'desktop',
 			reason: 'gpu-hidden',
+			textures: 'touch-desktop',
 			gpuRead: true,
 			ktx2: false,
 			resolution: 1,
@@ -635,16 +697,18 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1920, 1080],
 		memory: 8,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'no-touch',
+			textures: 'desktop-bc7',
 			gpuRead: false,
-			ktx2: false,
+			ktx2: true,
 			resolution: 1,
 			canvas: '1920x945',
 			art: 'half',
 		},
-		same: true,
+		same: false,
 	},
 	{
 		name: 'MacBook Pro, Safari (no touch)',
@@ -657,16 +721,18 @@ const ROWS: Row[] = [
 		viewport: [1512, 860],
 		zoom: 1,
 		screen: [1512, 982],
+		formats: FORMATS.bc7Astc,
 		expect: {
 			class: 'desktop',
 			reason: 'no-touch',
+			textures: 'desktop-astc',
 			gpuRead: false,
-			ktx2: false,
+			ktx2: true,
 			resolution: 2,
 			canvas: '3024x1720',
 			art: 'full',
 		},
-		same: true,
+		same: false,
 	},
 	{
 		name: '4 GB Windows laptop (no touch)',
@@ -680,9 +746,11 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1366, 768],
 		memory: 4,
+		formats: FORMATS.bc7,
 		expect: {
 			class: 'desktop',
 			reason: 'no-touch',
+			textures: 'low-memory',
 			gpuRead: false,
 			ktx2: true,
 			resolution: 1,
@@ -703,13 +771,138 @@ const ROWS: Row[] = [
 		zoom: 1,
 		screen: [1280, 720],
 		memory: 8,
+		formats: FORMATS.bc7Astc,
 		expect: {
 			class: 'desktop',
 			reason: 'no-touch',
+			textures: 'software-gpu',
 			gpuRead: false,
 			ktx2: false,
 			resolution: 1,
 			canvas: '1280x720',
+			art: 'half',
+		},
+		same: true,
+	},
+	{
+		name: 'the Salmons profiler desktop (Intel Arc A770, ANGLE D3D11; 2026-11-29 readings)',
+		ua: UA.chromeWindows,
+		platform: 'Win32',
+		touch: 0,
+		coarse: false,
+		gpu: GPU.arcA770,
+		dpr: 1,
+		viewport: [1920, 945],
+		zoom: 1,
+		screen: [1920, 1080],
+		memory: 8,
+		formats: FORMATS.bc7,
+		expect: {
+			class: 'desktop',
+			reason: 'no-touch',
+			textures: 'desktop-bc7',
+			gpuRead: false,
+			ktx2: true,
+			resolution: 1,
+			canvas: '1920x945',
+			art: 'half',
+		},
+		same: false,
+	},
+	{
+		name: 'a Linux desktop whose driver also offers ASTC (Intel Xe on Mesa): BC7, not the emulated ASTC',
+		ua: UA.chromeLinux,
+		platform: 'Linux x86_64',
+		touch: 0,
+		coarse: false,
+		gpu: GPU.mesaXe,
+		dpr: 1,
+		viewport: [1920, 945],
+		zoom: 1,
+		screen: [1920, 1080],
+		memory: 8,
+		formats: FORMATS.bc7Astc,
+		expect: {
+			class: 'desktop',
+			reason: 'no-touch',
+			textures: 'desktop-bc7',
+			gpuRead: false,
+			ktx2: true,
+			resolution: 1,
+			canvas: '1920x945',
+			art: 'half',
+		},
+		same: false,
+	},
+	{
+		name: 'a Direct3D 10-class desktop GPU (S3TC only, no BC7)',
+		ua: UA.chromeWindows,
+		platform: 'Win32',
+		touch: 0,
+		coarse: false,
+		gpu: GPU.geforce9800,
+		dpr: 1,
+		viewport: [1920, 945],
+		zoom: 1,
+		screen: [1920, 1080],
+		memory: 8,
+		formats: FORMATS.s3tc,
+		expect: {
+			class: 'desktop',
+			reason: 'no-touch',
+			textures: 'desktop-no-bc7',
+			gpuRead: false,
+			ktx2: false,
+			resolution: 1,
+			canvas: '1920x945',
+			art: 'half',
+		},
+		same: true,
+	},
+	{
+		name: 'a desktop on a software renderer (llvmpipe)',
+		ua: UA.chromeWindows,
+		platform: 'Win32',
+		touch: 0,
+		coarse: false,
+		gpu: GPU.llvmpipe,
+		dpr: 1,
+		viewport: [1920, 945],
+		zoom: 1,
+		screen: [1920, 1080],
+		memory: 8,
+		formats: FORMATS.bc7Astc,
+		expect: {
+			class: 'desktop',
+			reason: 'no-touch',
+			textures: 'software-gpu',
+			gpuRead: false,
+			ktx2: false,
+			resolution: 1,
+			canvas: '1920x945',
+			art: 'half',
+		},
+		same: true,
+	},
+	{
+		name: 'a desktop with WebGL unavailable to the probe',
+		ua: UA.chromeWindows,
+		platform: 'Win32',
+		touch: 0,
+		coarse: false,
+		dpr: 1,
+		viewport: [1920, 945],
+		zoom: 1,
+		screen: [1920, 1080],
+		memory: 8,
+		expect: {
+			class: 'desktop',
+			reason: 'no-touch',
+			textures: 'no-webgl',
+			gpuRead: false,
+			ktx2: false,
+			resolution: 1,
+			canvas: '1920x945',
 			art: 'half',
 		},
 		same: true,
@@ -736,7 +929,8 @@ const artFor = (row: Row, pixelRatio: number) =>
 		doc: K4,
 	});
 
-/** Everything a row gets now; `formatGpuReads` is how often the format decision read the GPU. */
+/** Everything a row gets now; `formatGpuReads` is how often the format decision read the GPU (for
+ *  the class or for its formats), `artGpuReads` how often it read the formats. */
 function outcome(row: Row, quality?: 'high' | 'low') {
 	let gpuReads = 0;
 	const readGpu = () => {
@@ -746,10 +940,16 @@ function outcome(row: Row, quality?: 'high' | 'low') {
 	const verdict = classifyDevice(signalsOf(row), readGpu);
 	const classifyReads = gpuReads;
 	gpuReads = 0;
-	const ktx2 = prefersCompressedTextures({
+	let artGpuReads = 0;
+	const tier = textureTier({
 		quality,
-		device: () => classifyDevice(signalsOf(row), readGpu).class,
+		device: () => classifyDevice(signalsOf(row), readGpu),
 		lowMemory: typeof row.memory === 'number' && row.memory <= 4,
+		gpu: () => {
+			artGpuReads += 1;
+			gpuReads += 1;
+			return row.gpu ? { name: row.gpu, ...(row.formats ?? FORMATS.astc) } : undefined;
+		},
 	});
 	const ratio = screenPixelRatio(signalsOf(row));
 	const resolution = canvasResolution(ratio, MAX_RESOLUTION);
@@ -757,7 +957,9 @@ function outcome(row: Row, quality?: 'high' | 'low') {
 		verdict,
 		classifyReads,
 		formatGpuReads: gpuReads,
-		ktx2,
+		artGpuReads,
+		ktx2: tier.compressed,
+		textures: tier.reason,
 		ratio,
 		resolution,
 		canvas: canvasOf(row.viewport, resolution),
@@ -807,6 +1009,9 @@ for (const row of ROWS) {
 	check(`GPU read`, got.classifyReads > 0, row.expect.gpuRead);
 	check(`GPU read at most once`, got.classifyReads <= 1, true);
 	check(`KTX2`, got.ktx2, row.expect.ktx2);
+	check(`why (${got.textures})`, got.textures, row.expect.textures);
+	check(`art reads the GPU at most once`, got.artGpuReads <= 1, true);
+	if (got.verdict.class === 'phone') check(`a phone's art reads no GPU`, got.artGpuReads, 0);
 	check(`resolution`, round4(got.resolution), row.expect.resolution);
 	check(`canvas`, got.canvas, row.expect.canvas);
 	check(`4K art tier`, got.art, row.expect.art);
@@ -818,8 +1023,23 @@ for (const row of ROWS) {
 	check(row.same ? 'gets what main gave it' : 'gets something main did not', unchanged, row.same);
 }
 
-console.log('\n   a screen without touch is never touched');
-for (const row of ROWS.filter((r) => r.touch === 0)) check(row.name, row.same, true);
+console.log(
+	'\n   a screen without touch keeps its canvas and art tier; only BC7 or ASTC moves its art',
+);
+for (const row of ROWS.filter((r) => r.touch === 0)) {
+	const got = outcome(row);
+	const before = today(row);
+	check(
+		row.name,
+		got.resolution === before.resolution && got.canvas === before.canvas && got.art === before.art,
+		true,
+	);
+	check(
+		`${row.name}: art as before unless BC7/ASTC`,
+		got.ktx2 === before.ktx2,
+		got.textures !== 'desktop-bc7' && got.textures !== 'desktop-astc',
+	);
+}
 
 console.log('\n2. a phone draws no more than its screen, and its 4K art is half where half covers');
 // Measured from the screen's own pixels: the window spans the screen's width on every phone row, so
@@ -889,6 +1109,22 @@ const kiosk = ROWS.find((r) => r.name.startsWith('4K touch cabinet, Linux'))!;
 for (const [gpu, reason] of FAMILIES)
 	check(gpu, classifyDevice(signalsOf(kiosk), () => gpu).reason, reason);
 
+console.log('\n   against the rule it replaces (2026-11-12: a phone, or 4 GB or less)');
+// Copied from `prefersCompressedTextures` as it stood before 2026-11-29. Only a desktop whose GPU
+// takes the twins as BC7 or ASTC may differ, and it differs by loading KTX2.
+const DESKTOP_KTX2: ReadonlySet<TextureReason> = new Set(['desktop-bc7', 'desktop-astc']);
+for (const row of ROWS) {
+	const got = outcome(row);
+	const before =
+		got.verdict.class === 'phone' || (typeof row.memory === 'number' && row.memory <= 4);
+	check(
+		`${row.name}: ${DESKTOP_KTX2.has(got.textures) ? 'KTX2 now' : 'unchanged'}`,
+		got.ktx2,
+		DESKTOP_KTX2.has(got.textures) ? true : before,
+	);
+	if (DESKTOP_KTX2.has(got.textures)) check(`${row.name}: was uncompressed`, before, false);
+}
+
 console.log('\n3. ?quality= pins the format, and a pinned page never reads the GPU');
 for (const row of ROWS) {
 	const high = outcome(row, 'high');
@@ -914,11 +1150,22 @@ type Stub = {
 	touch: number;
 	coarse: boolean;
 	scale: number;
+	gpu: string;
+	bptc: boolean;
 	contexts: number;
 	lost: number;
 	sizes: string[];
 };
-const stub: Stub = { touch: 0, coarse: false, scale: 1, contexts: 0, lost: 0, sizes: [] };
+const stub: Stub = {
+	touch: 0,
+	coarse: false,
+	scale: 1,
+	gpu: GPU.adreno740,
+	bptc: false,
+	contexts: 0,
+	lost: 0,
+	sizes: [],
+};
 const fakeGl = {
 	RENDERER: 0x1f01,
 	getExtension: (name: string) =>
@@ -926,9 +1173,14 @@ const fakeGl = {
 			? { UNMASKED_RENDERER_WEBGL: 0x9246 }
 			: name === 'WEBGL_lose_context'
 				? { loseContext: () => (stub.lost += 1) }
-				: null,
-	getParameter: (p: number) => (p === 0x9246 ? GPU.adreno740 : 'WebKit WebGL'),
+				: name === 'EXT_texture_compression_bptc' && stub.bptc
+					? {}
+					: name === 'WEBGL_compressed_texture_astc' && PHONE_GPU_NAME.test(stub.gpu)
+						? {}
+						: null,
+	getParameter: (p: number) => (p === 0x9246 ? stub.gpu : 'WebKit WebGL'),
 };
+const PHONE_GPU_NAME = /Adreno|Mali|Apple GPU/;
 const define = (name: string, value: unknown) =>
 	Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 define('navigator', {
@@ -967,8 +1219,22 @@ type DeviceModule = typeof import('pixi-svelte/deviceClass');
 const moduleUrl = import.meta.resolve('pixi-svelte/deviceClass');
 let instance = 0;
 /** A new copy of the module (its memo empty), in a browser with these signals. */
-const fresh = async (touch: number, coarse: boolean, scale: number): Promise<DeviceModule> => {
-	Object.assign(stub, { touch, coarse, scale, contexts: 0, lost: 0, sizes: [] });
+const fresh = async (
+	touch: number,
+	coarse: boolean,
+	scale: number,
+	gpu: { name: string; bptc: boolean } = { name: GPU.adreno740, bptc: false },
+): Promise<DeviceModule> => {
+	Object.assign(stub, {
+		touch,
+		coarse,
+		scale,
+		gpu: gpu.name,
+		bptc: gpu.bptc,
+		contexts: 0,
+		lost: 0,
+		sizes: [],
+	});
 	instance += 1;
 	return import(`${moduleUrl}?${instance}`);
 };
@@ -994,10 +1260,37 @@ async function inBrowser() {
 	check('… 1×1', stub.sizes[0], '1x1');
 	check('… and lost again', stub.lost, 1);
 
-	const desktop = await fresh(0, false, 1);
+	check('… and its art read none of its own', landscape.textureTierInForce().reason, 'phone');
+
+	const desktop = await fresh(0, false, 1, { name: GPU.arcA770, bptc: true });
 	check('no touch: desktop', desktop.deviceClass().reason, 'no-touch');
+	check('… with no GPU context for the class', stub.contexts, 0);
+	check('a desktop with BC7: KTX2', desktop.compressedTextures(), true);
+	check('… because of BC7', desktop.textureTierInForce().reason, 'desktop-bc7');
 	desktop.compressedTextures();
-	check('… and no GPU context at all', stub.contexts, 0);
+	check(
+		'… from one 1×1 context, however often asked',
+		`${stub.contexts} ${stub.sizes[0]}`,
+		'1 1x1',
+	);
+	check('… lost again', stub.lost, 1);
+
+	const old = await fresh(0, false, 1, { name: GPU.geforce9800, bptc: false });
+	check('a desktop without BC7: uncompressed', old.compressedTextures(), false);
+	check('… because of it', old.textureTierInForce().reason, 'desktop-no-bc7');
+
+	const harness = await fresh(0, false, 1, { name: GPU.swiftShader, bptc: true });
+	check(
+		'SwiftShader (the current-games harness): uncompressed',
+		harness.compressedTextures(),
+		false,
+	);
+	check('… as a software renderer', harness.textureTierInForce().reason, 'software-gpu');
+
+	const cabinet = await fresh(10, true, 1, { name: GPU.rtxLinux, bptc: true });
+	check('a touch cabinet: desktop by its GPU', cabinet.deviceClass().reason, 'desktop-gpu');
+	check('… keeps the uncompressed art', cabinet.compressedTextures(), false);
+	check('… from the one context its class read', stub.contexts, 1);
 
 	const pinned = await fresh(10, true, 1);
 	(globalThis as unknown as { window: { location: { search: string } } }).window.location.search =

@@ -12,6 +12,7 @@
 		renderQualitySnapshot,
 		renderSwitches,
 		renderTier,
+		textureTierInForce,
 		type FrameWork,
 		type RenderQualitySnapshot,
 		type RendererInfo,
@@ -359,6 +360,7 @@
 			screen: `${screen.width}x${screen.height}`,
 			screenPixelRatio: deviceScreenPixelRatio(),
 			compressed: compressedTextures(),
+			textures: textureTierInForce().reason,
 			art: artTierInForce(),
 		};
 	};
@@ -368,7 +370,7 @@
 			`${d.class} (${d.reason})`,
 			`${d.touchPoints} touch · ${d.coarsePointer ? 'coarse' : 'fine'} pointer`,
 			`zoom ${round4(d.viewportScale)} · ${round4(d.screenPixelRatio)} px per css px`,
-			d.compressed ? 'KTX2 art' : 'uncompressed art',
+			`${d.compressed ? 'KTX2 art' : 'uncompressed art'} (${d.textures})`,
 			`art ${d.art ?? '–'}`,
 		].join(' · ');
 

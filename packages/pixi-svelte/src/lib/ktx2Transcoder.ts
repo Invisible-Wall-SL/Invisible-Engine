@@ -10,7 +10,8 @@ const RETRY_DELAY_MS = 1_000;
  * FIRST `.ktx2` load rather than at boot.
  *
  * WHY LAZILY. Only the compressed tier (`compressedTextures`, `deviceClass.ts`) loads a
- * `.ktx2`, so a desktop never downloads the ~520 KB gz transcoder at all. Pixi likewise creates its
+ * `.ktx2`, so a page on the uncompressed tier (`?quality=high`, a cabinet, a desktop without BC7)
+ * never downloads the ~520 KB gz transcoder at all. Pixi likewise creates its
  * worker only on the first `.ktx2` load.
  *
  * WHY FETCHED HERE, NOT HANDED TO PIXI AS URLS. Pixi's worker resolves the urls against

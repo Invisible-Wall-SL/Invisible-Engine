@@ -1,9 +1,11 @@
 import { lowMemoryDevice } from './textureResidency';
 
 /**
- * What kind of device this is: the one place it is decided. A `phone` (every phone and tablet)
- * loads the compressed KTX2 art; a `desktop` (a desktop, a laptop, an arcade cabinet) loads the
- * uncompressed pages. Owner's rule (2026-11-12): a touch device is a phone unless it is an arcade.
+ * What kind of device this is: the one place it is decided, and which art it loads. A `phone`
+ * (every phone and tablet) loads the compressed KTX2 art. A `desktop` does too since 2026-11-29
+ * (owner: "Compressed textures on desktop next"), when its GPU takes the twins as BC7 or ASTC; an
+ * arcade cabinet keeps the uncompressed pages ({@link textureTier}). Owner's rule (2026-11-12): a
+ * touch device is a phone unless it is an arcade.
  *
  * The user agent names iOS or Android only while the browser admits it. Chrome and Samsung
  * Internet in "Desktop site" mode, the default on Android tablets and foldables, send a Linux
@@ -19,10 +21,11 @@ import { lowMemoryDevice } from './textureResidency';
  * clamshell Chromebook), stays a desktop and its GPU is never read. What the rule cannot tell stays
  * a desktop, as every such device was before.
  *
- * The renderer does not exist yet when the art is registered, so the GPU's name comes from a
- * throwaway context, made only for a touch-first device whose UA says desktop and whose page was
- * not zoomed out (a tablet in landscape, a cabinet). iOS never needs one: its desktop mode is a
- * touch Mac.
+ * The renderer does not exist yet when the art is registered, so the GPU's name and formats come
+ * from one throwaway context ({@link gpuSupport}), made for a desktop's art and for a touch-first
+ * device whose UA says desktop and whose page was not zoomed out (a tablet in landscape, a
+ * cabinet). A phone never needs one here: the KTX2 loader reads its formats when the first twin
+ * loads, as before.
  */
 
 export type DeviceClass = 'phone' | 'desktop';
@@ -118,15 +121,73 @@ export function readTextureQuality(search: string): TextureQuality | undefined {
 	return pin === 'high' || pin === 'low' ? pin : undefined;
 }
 
-/** KTX2 art for a phone, or a device reporting 4 GB or less, unless `?quality=` pins it. `device`
- *  is asked only when no pin decides, so a pinned page never reads the GPU. */
-export function prefersCompressedTextures(input: {
+/** Why a page loads the art it does (`?perf=1` reports it). */
+export type TextureReason =
+	| 'pinned'
+	| 'phone'
+	| 'low-memory'
+	| 'touch-desktop'
+	| 'desktop-bc7'
+	| 'desktop-astc'
+	| 'desktop-no-bc7'
+	| 'software-gpu'
+	| 'no-webgl';
+
+export interface TextureTier {
+	compressed: boolean;
+	reason: TextureReason;
+}
+
+/** What the GPU says about itself, from a throwaway WebGL context. `bptc` is BC7, `astc` ASTC. */
+export interface GpuSupport {
+	name?: string;
+	bptc: boolean;
+	astc: boolean;
+}
+
+/** Apple's GPUs, whose ASTC is native and whose BC7 drew black on iPhones (`ktx2TranscodeTarget`). */
+const APPLE_GPU = /Apple/i;
+/** A renderer drawing on the CPU: its compressed formats save nothing and the transcode is CPU. */
+const SOFTWARE_GPU = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i;
+
+/** The classes a touch-first desktop is given: by the owner's rule, an arcade cabinet. */
+const TOUCH_DESKTOP: ReadonlySet<DeviceReason> = new Set([
+	'windows-gpu',
+	'desktop-gpu',
+	'gpu-unknown',
+	'gpu-hidden',
+]);
+
+/**
+ * Which art a page loads, unless `?quality=` pins it. A phone, or a device reporting 4 GB or less,
+ * loads the KTX2 art, as since 2026-11-12. A desktop with a mouse or touchpad loads it when its GPU
+ * offers BC7 or ASTC: the twins are UASTC, which transcodes to either with nothing lost beyond its
+ * own encode, where BC3 or BC1 would band and an emulated ETC2 saves no memory. ASTC is the target
+ * on an Apple GPU or without BC7, BC7 everywhere else (a driver may offer ASTC it only emulates). A software renderer
+ * keeps the uncompressed pages (no GPU memory to save, a CPU transcode, and the current-games
+ * renders), as does a touch-first desktop, by the owner's rule an arcade cabinet (pristine art on
+ * the screen it was made for; a Windows tablet without its keyboard goes with it). `device` and
+ * `gpu` are asked only when needed, so a pinned page never reads the GPU and a phone reads it no
+ * earlier than its first KTX2 load.
+ */
+export function textureTier(input: {
 	quality: TextureQuality | undefined;
-	device: () => DeviceClass;
+	device: () => DeviceVerdict;
 	lowMemory: boolean;
-}): boolean {
-	if (input.quality) return input.quality === 'low';
-	return input.device() === 'phone' || input.lowMemory;
+	gpu: () => GpuSupport | undefined;
+}): TextureTier {
+	if (input.quality) return { compressed: input.quality === 'low', reason: 'pinned' };
+	const device = input.device();
+	if (device.class === 'phone') return { compressed: true, reason: 'phone' };
+	if (input.lowMemory) return { compressed: true, reason: 'low-memory' };
+	if (TOUCH_DESKTOP.has(device.reason)) return { compressed: false, reason: 'touch-desktop' };
+	const gpu = input.gpu();
+	if (!gpu) return { compressed: false, reason: 'no-webgl' };
+	if (gpu.name && SOFTWARE_GPU.test(gpu.name)) return { compressed: false, reason: 'software-gpu' };
+	if (gpu.astc && (!gpu.bptc || APPLE_GPU.test(gpu.name ?? '')))
+		return { compressed: true, reason: 'desktop-astc' };
+	if (gpu.bptc) return { compressed: true, reason: 'desktop-bc7' };
+	return { compressed: false, reason: 'desktop-no-bc7' };
 }
 
 /** This browser's signals. */
@@ -143,35 +204,51 @@ export function readDeviceSignals(): DeviceSignals {
 	};
 }
 
-/** The GPU's name, from a 1×1 WebGL context made for it and lost at once; undefined when hidden. */
-export function readGpuName(): string | undefined {
+/** The GPU's name and formats, from a 1×1 WebGL context made for them and lost at once (the
+ *  `webgl` kind Pixi reads its formats from); undefined without WebGL. */
+export function readGpuSupport(): GpuSupport | undefined {
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = 1;
 	const gl = canvas.getContext('webgl', { antialias: false, depth: false });
 	if (!gl) return undefined;
 	const debug = gl.getExtension('WEBGL_debug_renderer_info');
 	const name: unknown = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+	const support: GpuSupport = {
+		name: typeof name === 'string' && name ? name : undefined,
+		bptc: gl.getExtension('EXT_texture_compression_bptc') !== null,
+		astc: gl.getExtension('WEBGL_compressed_texture_astc') !== null,
+	};
 	gl.getExtension('WEBGL_lose_context')?.loseContext();
-	return typeof name === 'string' && name ? name : undefined;
+	return support;
 }
 
 let signals: DeviceSignals | undefined;
 let verdict: DeviceVerdict | undefined;
+let gpu: { support: GpuSupport | undefined } | undefined;
+let tier: TextureTier | undefined;
 
 /** This device's signals, read when first asked: the zoom at boot, never a later pinch. */
 export const deviceSignals = (): DeviceSignals => (signals ??= readDeviceSignals());
 
+/** This GPU's name and formats, read once, the first time anything asks. */
+export const gpuSupport = (): GpuSupport | undefined =>
+	(gpu ??= { support: readGpuSupport() }).support;
+
 /** This device's class, decided the first time anything asks. */
 export const deviceClass = (): DeviceVerdict =>
-	(verdict ??= classifyDevice(deviceSignals(), readGpuName));
+	(verdict ??= classifyDevice(deviceSignals(), () => gpuSupport()?.name));
 
 /** This device's {@link screenPixelRatio} at boot. */
 export const deviceScreenPixelRatio = (): number => screenPixelRatio(deviceSignals());
 
-/** Whether this page loads the KTX2 art ({@link prefersCompressedTextures}). */
-export const compressedTextures = (): boolean =>
-	prefersCompressedTextures({
+/** Which art this page loads and why ({@link textureTier}), decided once. */
+export const textureTierInForce = (): TextureTier =>
+	(tier ??= textureTier({
 		quality: readTextureQuality(window.location.search),
-		device: () => deviceClass().class,
+		device: deviceClass,
 		lowMemory: lowMemoryDevice({ deviceMemory: deviceSignals().deviceMemory }),
-	});
+		gpu: gpuSupport,
+	}));
+
+/** Whether this page loads the KTX2 art ({@link textureTier}). */
+export const compressedTextures = (): boolean => textureTierInForce().compressed;

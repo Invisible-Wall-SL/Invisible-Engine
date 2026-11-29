@@ -5,7 +5,7 @@
  * rig, sheet or font whose pages have KTX2 twins loads its twin descriptor (`x.ktx2.atlas`,
  * `x.ktx2.json`, `x.ktx2.xml`, written by `scripts/check-stock-ktx2.mjs --write`), with the original
  * as the entry's `fallback`, which `AssetsLoader` loads if the twin fails. Every other entry, and
- * every entry on the uncompressed tier, is the table's own, so desktops load exactly what they did.
+ * every entry on the uncompressed tier, is the table's own.
  *
  * `__IE_STOCK_TWINS__` (`config-vite` `stockTwins.js`) maps each descriptor the BUILD ships a twin
  * for, relative to the `assets/` root, to that twin: a game repo whose stock page is not the
