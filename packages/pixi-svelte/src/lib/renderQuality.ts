@@ -34,7 +34,8 @@
  * Dipping under the 10% that started it is not enough: a device just over the line (the Nothing
  * Phone (1), 13% at 17.8 ms, 2026-11-10) dips under it by chance and kept 1.75 at 18.4 ms.
  * Otherwise the old level comes back at the next quiet moment. A kept level that is still slow may
- * step down again.
+ * step down again. A game that is never quiet in play (a play field) may let a step down land at
+ * once (`downAnytime`); a step up still waits for quiet, and a slow window drops one held for it.
  *
  * THE SECOND CHANCE: one step down that did not help is not the end. Four slow windows in a row
  * after the revert (twice the evidence a first step needs) take it: past the level that did not
@@ -231,6 +232,12 @@ export interface QualityFrame {
 	/** A switch may land now: idle, or an autoplay round with no reel rolling. */
 	quiet: boolean;
 	visible: boolean;
+	/**
+	 * A step down (to a lower level: `slow`, `second chance`, `effects`, `slow again`) may land
+	 * without waiting for quiet; a step up (`headroom`, `no gain`) still waits. Absent: every
+	 * switch waits for quiet. A play field sets it: its level never stops long enough to be quiet.
+	 */
+	downAnytime?: boolean;
 }
 
 export interface RenderQualityController {
@@ -319,6 +326,8 @@ export function createRenderQualityController(
 	let elapsedMs = 0;
 	let settle = 0;
 	let quietRun = 0;
+	/** The last frame's `downAnytime`: a held step up then gives way to a slow window. */
+	let downNow = false;
 	let intervals: number[] = [];
 	let slowRun: WindowStats[] = [];
 	let goodRun = 0;
@@ -422,8 +431,11 @@ export function createRenderQualityController(
 	};
 
 	const judge = (stats: WindowStats) => {
-		if (pending) return;
 		const slow = stats.share > rules.slowWindowShare;
+		// A step up held for quiet while a play field plays would block every step down until the
+		// level ends: a slow window drops it, and the windows are judged as if it was never decided.
+		if (pending && downNow && slow && pending.reason === 'headroom') pending = undefined;
+		if (pending) return;
 		if (trial) return judgeTrial(trial, stats, slow);
 		if (slow) {
 			goodRun = 0;
@@ -523,15 +535,18 @@ export function createRenderQualityController(
 	};
 
 	return {
-		frame(intervalMs, { measuring, quiet, visible }) {
+		frame(intervalMs, { measuring, quiet, visible, downAnytime = false }) {
 			if (!(intervalMs > 0)) return undefined;
 			elapsedMs += intervalMs;
 			if (!visible) return undefined;
 			if (intervalMs < rules.uncappedFrameMs) lastUncappedMs = elapsedMs;
 			quietRun = quiet ? quietRun + 1 : 0;
+			downNow = downAnytime;
 			if (settle > 0) settle--;
 			else if (measuring && intervalMs <= rules.outlierMs) count(intervalMs);
-			return pending && quietRun >= rules.quietFrames ? apply(pending) : undefined;
+			if (!pending) return undefined;
+			const lands = quietRun >= rules.quietFrames || (downAnytime && pending.to > level);
+			return lands ? apply(pending) : undefined;
 		},
 		visibilityChanged() {
 			settle = rules.settleFrames;
@@ -635,6 +650,9 @@ type QualityConfig = {
 	adaptive: boolean;
 	measuring: () => boolean;
 	quiet: () => boolean;
+	/** A step down lands without waiting for quiet ({@link QualityFrame}`.downAnytime`). Absent:
+	 *  false, every switch waits for quiet. */
+	downAnytime?: boolean;
 };
 
 let config: QualityConfig | undefined;
@@ -697,7 +715,7 @@ export function installRenderQuality(
 			qualityLadder(start.resolution, { msaa: start.msaa, msaaSwitchable: !!msaaSwitch }),
 			{ secondChance: true },
 		);
-		const { measuring, quiet } = settings;
+		const { measuring, quiet, downAnytime = false } = settings;
 		// The effects as the levels so far left them: full until a level lowers them.
 		let effects = { postFx: true, particleCap: 1 };
 		const setEffects = (next: QualityLevel) => {
@@ -713,6 +731,7 @@ export function installRenderQuality(
 				measuring: measuring(),
 				quiet: quiet(),
 				visible: document.visibilityState === 'visible',
+				downAnytime,
 			});
 			if (!next) return;
 			if (renderer.resolution !== next.resolution) renderer.resolution = next.resolution;
