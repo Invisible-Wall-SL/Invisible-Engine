@@ -785,11 +785,33 @@ the same on every device, with no per-character state.
 3. **The forest trees stay as they are** (drawn by the art, not colliders, not zones).
 4. **No see-through canopy for now.** (A later `behindCanopy` input could fade it; not built.)
 
+**Everything is opt-in and reusable (owner, 2026-11-29):** "all of this needs to be optional,
+so it can be reused, for instance the same method we will need on the bridge pillar." So the
+trunk is not a tree feature. It is a generic **standing piece**: any node of any prop may carry
+an optional **footprint** (a solid box at its foot, with its own optional `characters`) and sort
+among the characters by that foot. The tree prop is its first user; the bridge's pillars are the
+next (today `behind` at `Z.pillar` 400, so a fisherman walking under the deck passes through them
+and draws over them). Nothing marked, nothing changes:
+
+- `PropCollider.footprints?: { node: string; x: number; y: number; w: number; h: number;
+  characters?: string[] }[]` — cells, relative to the node's foot; absent `characters` ⇒ the
+  collider's. Compiled into the shape only when present; each becomes an ordinary solid zone
+  rule per placed piece (a repeated node, e.g. one pillar every third cell, gets one per copy).
+- A node with a footprint sorts in the `sorted` band at its own foot (not the prop's origin), so a
+  character in front of the footprint draws in front and one behind draws behind.
+- No footprint on a prop ⇒ its shape, its rules, its hash and its depths are today's
+  (`check:prop-shape` pins the bridge default still compiles to `{ from, zoneKind }`).
+- A game with no `tree#` prop keeps today's riverside trees (art-drawn, under the characters, no
+  zones): the generator emits `tree#` zones only when the game's props name a tree prop. Salmons
+  opts in by publishing the seed `treeProp`.
+- Bridge pillars adopting it is a later, separate step (the seed bridge gains footprints on its
+  pillar nodes; owner sees the look first).
+
 **The model** (§2 and §9's pattern, a new zone kind):
 
 - `PROP_ZONE_KINDS` gains `'tree'`; `PROP_SHAPE_DEFAULTS.tree = { characters: ['bear',
-  'fisherman'], trunk: { w, h } }` (cells, the footprint centred on the tree's cell foot; the
-  default sized to read as the trunk of `tree_N` at `TREE_W`). The compile writes only what
+  'fisherman'] }`. The seed `treeProp`'s one node carries a footprint (the generic one above,
+  sized to read as the trunk of `tree_N` at `TREE_W`), not a tree-only `trunk` field. The compile writes only what
   differs, so a default tree compiles to `{ from, zoneKind }`.
 - **Generator:** per grass cell within a biome's `grass` strip, the level's own seeded draw at
   `biome.treeChance` emits a `tree<i>` zone `{ x, y, w, h, variant }` (the variant from the
