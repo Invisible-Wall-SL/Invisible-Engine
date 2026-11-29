@@ -8,6 +8,8 @@
 // Rigger, served by the launcher, posts to `/api/ask-ai` directly (its copy is
 // static/shared/ask-ai.js, from scripts/sync-ask-ai.mjs). Chat per tool in sessionStorage; the
 // window's place in localStorage (per site, so the launcher and each tool remember it apart).
+// The mic dictates a question with the browser's speech recognition, and an answer is read aloud
+// by the browser's voice on its speaker button, or by itself when its question was dictated.
 window.iwAskAi = (function () {
   var CSS =
     '.iw-ask{display:inline-flex;align-items:center;gap:6px;flex:none;padding:5px 10px;border-radius:8px;border:1px solid #2a3150;background:none;color:#9ab8ff;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}' +
@@ -35,6 +37,13 @@ window.iwAskAi = (function () {
     '.iw-askw .m.a pre{overflow-x:auto;background:#26262f;padding:8px;border-radius:6px;margin:0 0 6px}' +
     '.iw-askw .m.a pre code{padding:0;background:none}' +
     '.iw-askw .m.a a{color:#7ee0c0}' +
+    '.iw-askw .turn{display:flex;align-items:flex-end;gap:4px;max-width:100%}.iw-askw .turn .m{min-width:0}' +
+    '.iw-askw .sv{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}' +
+    '.iw-askw .speak{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border-radius:6px;border:1px solid transparent;background:none;color:#777;cursor:pointer}' +
+    '.iw-askw .speak:hover,.iw-askw .speak.on{color:#9ab8ff;border-color:#2c2c38;background:#1b1b22}' +
+    '.iw-askw form button.mic{display:grid;place-items:center;padding:7px 9px}' +
+    '.iw-askw form button.mic.on{color:#ff8a8a;border-color:#7a3a46;background:#2a1a20;animation:iw-ask-listen 1.2s ease-in-out infinite}' +
+    '@keyframes iw-ask-listen{50%{box-shadow:0 0 0 3px rgba(255,138,138,.18)}}' +
     '.iw-askw .wait{color:#888}.iw-askw .fail{margin:0;color:#ff8a8a}' +
     '.iw-askw form{display:flex;gap:8px;flex:none;padding:10px 12px 6px;border-top:1px solid #1c1c24;margin:0}' +
     '.iw-askw textarea{flex:1;resize:none;padding:7px 9px;border-radius:8px;border:1px solid #2c2c38;background:#0f0f14;color:#e8e8ee;font:inherit}' +
@@ -45,6 +54,14 @@ window.iwAskAi = (function () {
   var ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M20 14a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/><path d="M9.5 8.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4"/><path d="M12 14.2v.01"/></svg>';
+  var MIC =
+    '<svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
+  var SPEAKER =
+    '<svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  var STOP =
+    '<svg class="sv" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>';
+  var Recognizer = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var canSpeak = 'speechSynthesis' in window;
   var MAX_CHARS = 8000;
   var MARGIN = 12;
   var PLACE_KEY = 'iw-ask-ai:place';
@@ -71,6 +88,30 @@ window.iwAskAi = (function () {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  // The answer as plain text, cut into short utterances (a line, a sentence, or ~200 characters):
+  // Chrome stops a long utterance partway through. The twin of speechChunks in $lib/askAi.ts.
+  function speechChunks(md, max) {
+    max = max || 200;
+    var text = md
+      .replace(/```[\s\S]*?(```|$)/g, '\n')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+      .replace(/^\s*([-*+]|\d+[.)])\s+/gm, '')
+      .replace(/\*+/g, '');
+    var out = [];
+    text.split(/\n+/).forEach(function (line) {
+      var chunk = '';
+      line.trim().split(/\s+/).filter(Boolean).forEach(function (word) {
+        var next = chunk ? chunk + ' ' + word : word;
+        if (next.length > max && chunk) { out.push(chunk); chunk = word; } else chunk = next;
+        if (/[.!?…]$/.test(chunk) && chunk.length > max / 2) { out.push(chunk); chunk = ''; }
+      });
+      if (chunk) out.push(chunk);
+    });
+    return out;
   }
 
   // A small Markdown subset (what the answers use: paragraphs, lists, headings, code, bold,
@@ -132,6 +173,70 @@ window.iwAskAi = (function () {
     var chatKey = 'iw-ask-ai:chat:' + cfg.tool;
     var messages = settled(read('sessionStorage', chatKey));
     var win = null, els = {}, busy = false, pending = '', controller = null, chatId = 0;
+    // `dictated`: the draft holds dictated words, so its answer is read aloud when it arrives.
+    // `speaking`: the answer being read (its index in `messages`), or -1; `speechId` drops a
+    // cancelled reading's late events.
+    var recognition = null, dictated = false, speaking = -1, speechId = 0;
+
+    function listen() {
+      if (!Recognizer) return;
+      if (recognition) { stopListening(); paint(); return; }
+      els.failure = '';
+      var before = els.input.value.trim() ? els.input.value.trim() + ' ' : '';
+      var rec = new Recognizer();
+      rec.lang = navigator.language;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = function (e) {
+        var heard = '';
+        for (var i = 0; i < e.results.length; i++) heard += e.results[i][0].transcript;
+        els.input.value = (before + heard.trim()).slice(0, MAX_CHARS);
+        dictated = true;
+        els.send.disabled = !els.input.value.trim();
+      };
+      rec.onerror = function (e) {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          els.failure = 'The microphone is blocked — allow it in the browser’s settings for this site.';
+        } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+          els.failure = 'Dictation stopped (' + e.error + ').';
+        }
+      };
+      rec.onend = function () {
+        if (recognition !== rec) return;
+        recognition = null;
+        if (win) paint();
+      };
+      recognition = rec;
+      rec.start();
+      paint();
+    }
+    function stopListening() {
+      if (!recognition) return;
+      recognition.onresult = null;
+      recognition.abort();
+      recognition = null;
+    }
+    function speak(index) {
+      var id = ++speechId;
+      speechSynthesis.cancel();
+      var chunks = speaking === index ? [] : speechChunks((messages[index] && messages[index].content) || '');
+      speaking = chunks.length ? index : -1;
+      if (!chunks.length) { paint(); return; }
+      function done() { if (id === speechId) { speaking = -1; if (win) paint(); } }
+      chunks.forEach(function (text, i) {
+        var u = new SpeechSynthesisUtterance(text);
+        u.lang = navigator.language;
+        u.onerror = done;
+        if (i === chunks.length - 1) u.onend = done;
+        speechSynthesis.speak(u);
+      });
+      paint();
+    }
+    function hush() {
+      speechId++;
+      speaking = -1;
+      if (canSpeak) speechSynthesis.cancel();
+    }
     var place = read('localStorage', PLACE_KEY) || { x: window.innerWidth - 400 - MARGIN * 2, y: 72 };
 
     function clamp() {
@@ -150,10 +255,15 @@ window.iwAskAi = (function () {
           ' — for example “How do I start?” or “What does this panel do?”. Answers come from the ' +
           esc(cfg.toolName) + ' guide.</p>';
       }
-      messages.forEach(function (m) {
-        html += m.role === 'user'
-          ? '<div class="m u">' + esc(m.content) + '</div>'
-          : '<div class="m a">' + render(m.content, cfg.launcher) + '</div>';
+      messages.forEach(function (m, i) {
+        if (m.role === 'user') { html += '<div class="m u">' + esc(m.content) + '</div>'; return; }
+        html += '<div class="turn"><div class="m a">' + render(m.content, cfg.launcher) + '</div>';
+        if (canSpeak) {
+          var label = speaking === i ? 'Stop reading' : 'Read this answer aloud';
+          html += '<button type="button" class="speak' + (speaking === i ? ' on' : '') + '" data-say="' + i +
+            '" title="' + label + '" aria-label="' + label + '">' + (speaking === i ? STOP : SPEAKER) + '</button>';
+        }
+        html += '</div>';
       });
       if (busy) html += '<div class="m a">' + (pending ? render(pending, cfg.launcher) : '<span class="wait">Thinking…</span>') + '</div>';
       if (els.failure) html += '<p class="fail">' + esc(els.failure) + '</p>';
@@ -163,6 +273,13 @@ window.iwAskAi = (function () {
       els.send.textContent = busy ? 'Stop' : 'Send';
       els.send.className = busy ? '' : 's';
       els.send.disabled = !busy && !els.input.value.trim();
+      if (els.mic) {
+        els.mic.classList.toggle('on', !!recognition);
+        els.mic.disabled = busy;
+        els.mic.title = recognition ? 'Stop dictating' : 'Dictate the question with the microphone — the answer is read aloud';
+        els.mic.setAttribute('aria-label', recognition ? 'Stop dictating' : 'Dictate the question');
+        els.mic.setAttribute('aria-pressed', recognition ? 'true' : 'false');
+      }
     }
 
     function save() { write('sessionStorage', chatKey, messages); }
@@ -170,12 +287,16 @@ window.iwAskAi = (function () {
     function send() {
       var question = els.input.value.trim();
       if (!question || busy) return;
+      stopListening();
+      hush();
+      var spoken = dictated;
+      dictated = false;
       els.input.value = '';
       els.failure = '';
       messages.push({ role: 'user', content: question });
       busy = true;
       pending = '';
-      var thisChat = chatId;
+      var thisChat = chatId, readAloud = false;
       controller = new AbortController();
       paint();
       fetch(cfg.endpoint, {
@@ -213,11 +334,14 @@ window.iwAskAi = (function () {
         if (!controller || !controller.signal.aborted) els.failure = err && err.message ? err.message : 'The AI could not answer.';
       }).then(function () {
         if (thisChat === chatId) {
-          if (pending.trim()) messages.push({ role: 'assistant', content: pending });
-          else {
+          var aborted = controller && controller.signal.aborted;
+          if (pending.trim()) {
+            messages.push({ role: 'assistant', content: pending });
+            readAloud = spoken && canSpeak && !aborted;
+          } else {
             // Nothing came back: take the question off the log and give it back to edit.
             messages.pop();
-            if (!els.input.value) els.input.value = question;
+            if (!els.input.value) { els.input.value = question; dictated = spoken; }
           }
           save();
         }
@@ -226,6 +350,7 @@ window.iwAskAi = (function () {
         controller = null;
         paint();
         els.input.focus();
+        if (readAloud) speak(messages.length - 1);
       });
       save();
     }
@@ -244,13 +369,15 @@ window.iwAskAi = (function () {
         '<button type="button" class="i" data-a="close" title="Close" aria-label="Close">×</button></header>' +
         '<div class="iw-askb"><div class="log"></div>' +
         '<form><textarea rows="2" maxlength="' + MAX_CHARS + '" placeholder="Ask about ' + esc(cfg.toolName) + '…"></textarea>' +
+        (Recognizer ? '<button type="button" class="mic">' + MIC + '</button>' : '') +
         '<button type="submit" class="s">Send</button></form>' +
         '<p class="note">AI answers can be wrong — the guide is the reference.</p></div>';
       document.body.appendChild(win);
       els.head = win.querySelector('header');
       els.log = win.querySelector('.log');
       els.input = win.querySelector('textarea');
-      els.send = win.querySelector('form button');
+      els.send = win.querySelector('form button[type=submit]');
+      els.mic = win.querySelector('form button.mic');
       els.newChat = win.querySelector('[data-a=new]');
       els.min = win.querySelector('[data-a=min]');
 
@@ -258,7 +385,7 @@ window.iwAskAi = (function () {
       els.head.addEventListener('click', function (e) {
         var a = e.target.closest && e.target.closest('button') && e.target.closest('button').getAttribute('data-a');
         if (a === 'close') close();
-        else if (a === 'new') { chatId++; if (controller) controller.abort(); messages = []; els.failure = ''; save(); paint(); els.input.focus(); }
+        else if (a === 'new') { chatId++; if (controller) controller.abort(); hush(); messages = []; els.failure = ''; save(); paint(); els.input.focus(); }
         else if (a === 'min') {
           var min = win.classList.toggle('min');
           els.min.textContent = min ? '▢' : '–';
@@ -271,7 +398,15 @@ window.iwAskAi = (function () {
         e.preventDefault();
         if (busy) { if (controller) controller.abort(); } else send();
       });
-      els.input.addEventListener('input', function () { if (!busy) els.send.disabled = !els.input.value.trim(); });
+      els.input.addEventListener('input', function () {
+        if (!els.input.value.trim()) dictated = false;
+        if (!busy) els.send.disabled = !els.input.value.trim();
+      });
+      if (els.mic) els.mic.addEventListener('click', listen);
+      els.log.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-say]');
+        if (b) speak(+b.getAttribute('data-say'));
+      });
       els.input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
       });
@@ -283,6 +418,8 @@ window.iwAskAi = (function () {
 
     function close() {
       chatId++;
+      stopListening();
+      hush();
       if (controller) controller.abort();
       if (busy) {
         if (pending.trim()) messages.push({ role: 'assistant', content: pending });
