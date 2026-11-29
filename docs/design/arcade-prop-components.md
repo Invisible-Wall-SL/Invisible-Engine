@@ -756,7 +756,7 @@ rules read, and the art only presents what the rules decided.
 13. **P13 — rock, whirlpool, sandbank**, one PR each, in that order, each with P9–P12's four gates
     and the bot gate (`check:salmon-bots`).
 
-## 10. Riverside trees: a tree prop with a trunk collider (planned 2026-11-29)
+## 10. Riverside trees: a tree prop with a trunk collider (planned 2026-11-29; T1–T3 built 2026-11-29, in review; T4 canvas open)
 
 > "The salmon game has some trees … that sit next to the river … right now it sorts the character
 > always on top, but I need the character to be sorted in front or in the back, depending if the

@@ -230,4 +230,8 @@ export function salmonsMapRiver(
 	seed?: string | number,
 	overlay?: SalmonsOverlay,
 	shape?: SalmonsShape,
+	/** `arcade.online.props`: a tree prop (`tree#`) grows the level's riverside trees. */
+	props?: Readonly<Record<string, { zoneKind: string; ramp?: { near: number; far: number } }>>,
 ): SalmonsMapRiver;
+/** How many cells of beach column `gx` of a river of `riverRows` columns has past its water. */
+export function salmonsBeachAt(gx: number, riverRows: number): number;

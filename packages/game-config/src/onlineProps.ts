@@ -11,17 +11,22 @@
  * through `shapedOnlineGame` ({@link withOnlineProps}), which is what both give their generator.
  *
  * Normalized as the compile writes it: a field equal to today's rule
- * ({@link ONLINE_PROP_DEFAULTS}) is dropped, so a shape that only restates today's bridge leaves a
+ * ({@link ONLINE_PROP_DEFAULTS}) is dropped, a bridge's own fields are read only for a bridge, and
+ * footprints are kept only when present, so a shape that only restates today's bridge leaves a
  * level, and its `levelHash`, as they were. A field that cannot be played is dropped too (its
  * default plays); an entry with no known zone kind, or no `from` stamp, is no entry.
  */
 
-import type { PropShape, PropShapeSolid } from 'engine-mechanics/src/propShape.js';
+import type {
+	PropShape,
+	PropShapeFootprint,
+	PropShapeSolid,
+} from 'engine-mechanics/src/propShape.js';
 
 /** `engine-mechanics` `propShape.js`'s lists and today's bridge, mirrored as the rest of this
  *  package mirrors the mechanics' (its module keeps the rules' constants, which a slot runtime's
  *  normalizer would then carry); `check:prop-shape` holds the two equal. */
-export const ONLINE_PROP_ZONE_KINDS = Object.freeze(['bridge'] as const);
+export const ONLINE_PROP_ZONE_KINDS = Object.freeze(['bridge', 'tree'] as const);
 export const ONLINE_PROP_HOLES = Object.freeze(['deckAndRamps', 'deck', 'none'] as const);
 export const ONLINE_PROP_SOLID_COLLIDES = Object.freeze(['solid', 'oneWay'] as const);
 export const ONLINE_PROP_SOLID_SIDES = Object.freeze(['below', 'above', 'left', 'right'] as const);
@@ -29,6 +34,7 @@ export const ONLINE_PROP_MAX_SNAP = 1;
 export const ONLINE_PROP_MAX_SOLIDS = 8;
 export const ONLINE_PROP_MAX_CHARACTERS = 8;
 export const ONLINE_PROP_MAX_ID = 32;
+export const ONLINE_PROP_MAX_FOOTPRINTS = 4;
 export const ONLINE_PROP_DEFAULTS = Object.freeze({
 	bridge: Object.freeze({
 		characters: Object.freeze(['fisherman']),
@@ -38,6 +44,7 @@ export const ONLINE_PROP_DEFAULTS = Object.freeze({
 		hole: 'deckAndRamps',
 		sideExit: false,
 	}),
+	tree: Object.freeze({ characters: Object.freeze(['bear', 'fisherman']) }),
 });
 
 /** `arcade.online.props`: a compiled collider per zone family. */
@@ -79,6 +86,27 @@ const normalizeSolid = (raw: unknown): PropShapeSolid | undefined => {
 	return solid;
 };
 
+const normalizeFootprint = (raw: unknown): PropShapeFootprint | undefined => {
+	if (!isObject(raw)) return undefined;
+	const { x, y } = raw;
+	const w = positive(raw.w);
+	const h = positive(raw.h);
+	if (!finite(x) || !finite(y) || !w || !h) return undefined;
+	const at: PropShapeFootprint['at'] | undefined =
+		raw.at === 'each'
+			? 'each'
+			: isObject(raw.at) && finite(raw.at.cell)
+				? { cell: raw.at.cell }
+				: isObject(raw.at) && finite(raw.at.end)
+					? { end: raw.at.end }
+					: undefined;
+	if (!at) return undefined;
+	const footprint: PropShapeFootprint = { x, y, w, h, at };
+	const characters = names(raw.characters);
+	if (characters) footprint.characters = characters;
+	return footprint;
+};
+
 /** One compiled collider, its defaults dropped, or `undefined` when it is none. */
 export function normalizePropShape(raw: unknown): PropShape | undefined {
 	if (!isObject(raw)) return undefined;
@@ -88,26 +116,34 @@ export function normalizePropShape(raw: unknown): PropShape | undefined {
 	const version = from?.version;
 	if (!zoneKind || !component || !Number.isInteger(version) || (version as number) < 1)
 		return undefined;
-	const d = ONLINE_PROP_DEFAULTS[zoneKind];
 	const shape: PropShape = { from: { component, version: version as number }, zoneKind };
 	const characters = names(raw.characters);
-	if (characters && !sameSet(characters, d.characters)) shape.characters = characters;
-	const height = positive(raw.height);
-	if (height !== undefined && height !== d.height) shape.height = height;
-	const snap = positive(raw.snap);
-	if (snap !== undefined && snap <= ONLINE_PROP_MAX_SNAP && snap !== d.snap) shape.snap = snap;
-	const ramp = isObject(raw.ramp) ? raw.ramp : undefined;
-	const near = positive(ramp?.near);
-	const far = positive(ramp?.far);
-	if (near && far && (near !== d.ramp.near || far !== d.ramp.far)) shape.ramp = { near, far };
-	const hole = oneOf(ONLINE_PROP_HOLES, raw.hole);
-	if (hole && hole !== d.hole) shape.hole = hole;
-	const solids = (Array.isArray(raw.solids) ? raw.solids : []).flatMap((s) => {
-		const solid = normalizeSolid(s);
-		return solid ? [solid] : [];
+	if (characters && !sameSet(characters, ONLINE_PROP_DEFAULTS[zoneKind].characters))
+		shape.characters = characters;
+	if (zoneKind === 'bridge') {
+		const d = ONLINE_PROP_DEFAULTS.bridge;
+		const height = positive(raw.height);
+		if (height !== undefined && height !== d.height) shape.height = height;
+		const snap = positive(raw.snap);
+		if (snap !== undefined && snap <= ONLINE_PROP_MAX_SNAP && snap !== d.snap) shape.snap = snap;
+		const ramp = isObject(raw.ramp) ? raw.ramp : undefined;
+		const near = positive(ramp?.near);
+		const far = positive(ramp?.far);
+		if (near && far && (near !== d.ramp.near || far !== d.ramp.far)) shape.ramp = { near, far };
+		const hole = oneOf(ONLINE_PROP_HOLES, raw.hole);
+		if (hole && hole !== d.hole) shape.hole = hole;
+		const solids = (Array.isArray(raw.solids) ? raw.solids : []).flatMap((s) => {
+			const solid = normalizeSolid(s);
+			return solid ? [solid] : [];
+		});
+		if (solids.length) shape.solids = solids.slice(0, ONLINE_PROP_MAX_SOLIDS);
+		if (raw.sideExit === true) shape.sideExit = true;
+	}
+	const footprints = (Array.isArray(raw.footprints) ? raw.footprints : []).flatMap((f) => {
+		const footprint = normalizeFootprint(f);
+		return footprint ? [footprint] : [];
 	});
-	if (solids.length) shape.solids = solids.slice(0, ONLINE_PROP_MAX_SOLIDS);
-	if (raw.sideExit === true) shape.sideExit = true;
+	if (footprints.length) shape.footprints = footprints.slice(0, ONLINE_PROP_MAX_FOOTPRINTS);
 	return shape;
 }
 

@@ -20,7 +20,7 @@
  *
  * What it cannot prove: the canvas drawing and the drags in a browser — the owner's check.
  */
-import { BRIDGE_PROP_DEF, type ComponentDef, type LayoutNode } from 'engine-layout';
+import { BRIDGE_PROP_DEF, TREE_PROP_DEF, type ComponentDef, type LayoutNode } from 'engine-layout';
 import { compilePropShape, propShapeErrors } from 'engine-mechanics/src/propShape.js';
 import { salmonsGeometry } from 'engine-mechanics/src/salmons.js';
 import { salmonsMapRiver } from 'engine-mechanics/src/salmonsMap.js';
@@ -31,7 +31,10 @@ import { PROP_MAX_SOLIDS } from 'engine-mechanics/src/propShape.js';
 import { normalizeProp, normalizePropDepths } from '../src/lib/server/componentProp';
 import {
 	PROP_CELL,
+	addPropFootprint,
 	addPropSolid,
+	canAddPropFootprint,
+	characterList,
 	canAddPropSolid,
 	dragColliderHandle,
 	isLockedPropInput,
@@ -41,15 +44,21 @@ import {
 	propColliderOverlay,
 	propLengthIsParam,
 	propLengthValue,
+	propPieceNodes,
+	removePropFootprint,
 	removePropSolid,
 	setNodePropCell,
 	setNodePropRamp,
 	setNodePropDepth,
 	setNodePropZOffset,
+	setPropCharacters,
+	setPropFootprint,
+	setPropFootprintBox,
 	setPropPreview,
 	setPropSideExit,
 	setPropSnap,
 	setPropSolidBox,
+	setPropZoneKind,
 	standInOn,
 	standInSteps,
 	togglePropLengthParam,
@@ -507,6 +516,84 @@ const blank = (): ComponentDef => ({
 		'…a clip inside a container at the container’s place plus its own',
 		[clip.x - first.x, clip.y - first.y],
 		[10 + 1 - 3, 2 - 12],
+	);
+}
+
+// 9. who it stops and its footprints (design §10): the tree's card
+{
+	const tree = structuredClone(TREE_PROP_DEF);
+	eq(
+		'9. the seed tree is no bridge: no deck to edit, no overlay',
+		[setPropSnap(tree, 0.25), propColliderOverlay(tree), propLengthValue(tree, 'near')],
+		[false, undefined, 0],
+	);
+	eq(
+		'9. its pieces',
+		propPieceNodes(tree).map((n) => n.id),
+		['treeProp-tree'],
+	);
+	eq('9. a character typed in a list, each once', characterList(' bear, salmon ,,bear'), [
+		'bear',
+		'salmon',
+	]);
+	setPropCharacters(tree, ['bear', 'fisherman', 'salmon']);
+	eq('…the collider stops it too', compilePropShape(tree).characters, [
+		'bear',
+		'fisherman',
+		'salmon',
+	]);
+	setPropCharacters(tree, []);
+	eq('…none: the tree kind’s own', 'characters' in tree.prop!.collider, false);
+	const i = addPropFootprint(tree);
+	eq(
+		'9. a second footprint, half a cell on the piece’s foot',
+		[i, tree.prop!.collider.footprints![1]],
+		[1, { node: 'treeProp-tree', x: -0.25, y: -0.25, w: 0.5, h: 0.5 }],
+	);
+	setPropFootprintBox(tree, 1, { x: -1, y: 0.5, w: 2, h: 0.33 });
+	setPropFootprint(tree, 1, { characters: ['bear'] });
+	eq('…moved, sized to tenths, its own characters', compilePropShape(tree).footprints![1], {
+		x: -1,
+		y: 0.5,
+		w: 2,
+		h: 0.3,
+		at: { cell: 0 },
+		characters: ['bear'],
+	});
+	addPropFootprint(tree);
+	addPropFootprint(tree);
+	eq('…at most four', [canAddPropFootprint(tree), addPropFootprint(tree)], [false, -1]);
+	removePropFootprint(tree, 3);
+	removePropFootprint(tree, 2);
+	removePropFootprint(tree, 1);
+	removePropFootprint(tree, 0);
+	eq('…all removed: the field goes, and it compiles to its stamp', compilePropShape(tree), {
+		from: { component: 'treeProp', version: 1 },
+		zoneKind: 'tree',
+	});
+	eq(
+		'9. the save keeps a tree’s collider as authored',
+		normalizeProp(TREE_PROP_DEF.prop),
+		TREE_PROP_DEF.prop,
+	);
+	eq(
+		'…and refuses a bridge with no deck',
+		normalizeProp({ ...TREE_PROP_DEF.prop, zoneKind: 'bridge' }),
+		undefined,
+	);
+	const made = structuredClone(TREE_PROP_DEF);
+	setPropZoneKind(made, 'bridge');
+	eq(
+		'9. a tree made a bridge gets today’s deck, and compiles (its footprint kept)',
+		[propShapeErrors(made), compilePropShape(made).footprints?.length],
+		[[], 1],
+	);
+	const pillars = structuredClone(BRIDGE_PROP_DEF);
+	addPropFootprint(pillars, 'bridgeProp-pillars');
+	eq(
+		'9. a footprint on the bridge’s repeated pillars stands on every cell',
+		compilePropShape(pillars).footprints?.[0].at,
+		'each',
 	);
 }
 

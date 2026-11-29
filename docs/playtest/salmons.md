@@ -768,6 +768,33 @@ screenshot (`bridge-art-near-ramp.png`, `bridge-art-deck.png`). 5 verdicts:
   (2), since a slope is as wide as its run plus a cell across it;
 - no page error.
 
+## Riverside trees as props (`--tree-prop`)
+
+```
+node --experimental-strip-types --no-warnings --import ./scripts/ts-loader.mjs \
+  scripts/playtest/salmons-play.mjs --runtime apps/lines/build --out .cache/salmons-tree-prop \
+  --tree-prop
+```
+
+Page TP is a fisherman in the wading's level. The game server's config draws `tree#` with the seed
+`treeProp`: its trunk footprint is compiled into `arcade.online.props`. The page boots the wading's
+own config, which has no trees. It plays and draws the room's trees, as a device whose config
+differs does.
+
+The room picks a trunk two or three cells from the water, with no other solid on his way past it
+and no other tree within two cells. He is stood two cells in front of it and walks up the river
+into it (ArrowUp). Then he is stood two cells behind it and walks down into it (ArrowDown). After
+each walk he is stood against the trunk, on his side of it, along the depth's diagonal, and the
+page is screenshot (`tree-prop-front.png`, `tree-prop-behind.png`). 4 verdicts:
+
+- the room grows its trees, each trunk solid to fishermen;
+- walking into the trunk from the front and from behind, the room never has him in it. The slide
+  carries him round it;
+- in front of the trunk he is drawn over the tree, and behind it under it. This is read off the
+  spawn layer's own order on the page's stage: his zIndex and child index against the tree's, both
+  by their place raised with the ground (the level is upstream of a waterfall there);
+- no page error.
+
 ## P8: a project bridge, live (owner + headless check)
 
 The live check of [design/arcade-prop-components](../design/arcade-prop-components.md) §7 P8.

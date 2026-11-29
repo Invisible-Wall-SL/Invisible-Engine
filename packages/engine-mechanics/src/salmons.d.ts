@@ -29,6 +29,9 @@ export type SalmonsRiver = {
 	bridges?: (SalmonsRect & { height: number })[];
 	/** An original level's cell ↔ world transform. */
 	grid?: { cell: number; gyMin: number; sourceRows: number };
+	/** An original level's riverside trees, each on its cell with its biome's variant: only for a
+	 *  game whose props draw them with a tree prop (`tree#`). */
+	trees?: (SalmonsRect & { variant: number })[];
 };
 
 export const SALMONS_SEED: 'salmons-1';

@@ -46,8 +46,13 @@ const drawnInSalmonsArt = (generator: string | undefined): boolean =>
 const drawnFamilies = (generator: string | undefined): readonly string[] | undefined =>
 	drawnInSalmonsArt(generator) ? SALMONS_DRAWN_ZONE_FAMILIES : undefined;
 
-/** The card's rows: the zones' families, most first, then an entry no zone has (it draws
- *  nothing, and is kept to be removed or for another level). Scenery has rows of its own. */
+/** The prop families a game drawn in Salmons' art may opt into, which its levels grow only once a
+ *  component draws them (design §10: `tree#`): listed even with no zone, so one can be chosen. */
+const SALMONS_OPT_IN_FAMILIES: readonly string[] = ['tree#'];
+
+/** The card's rows: the zones' families, most first, then an opt-in prop family no zone has yet
+ *  and an entry no zone has (it draws nothing, and is kept to be removed or for another level).
+ *  Scenery has rows of its own. */
 export function zoneArtRows(
 	zones: readonly { id: string }[],
 	doc: GameConfigDoc,
@@ -62,6 +67,10 @@ export function zoneArtRows(
 		ruleOnly: !!drawn && !drawn.includes(g.label),
 		art: map[g.label],
 	}));
+	if (drawnInSalmonsArt(generator))
+		for (const family of SALMONS_OPT_IN_FAMILIES)
+			if (!rows.some((r) => r.family === family))
+				rows.push({ family, count: 0, ruleOnly: false, art: map[family] });
 	for (const [family, art] of Object.entries(map))
 		if (!isZoneArtScenery(family) && !rows.some((r) => r.family === family))
 			rows.push({ family, count: 0, ruleOnly: false, art });
