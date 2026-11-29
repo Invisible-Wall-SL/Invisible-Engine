@@ -13,12 +13,14 @@
  * sheet, 9.3 MB of its compressed tier (2026-11-12).
  */
 export const MIN_ENCODE_PIXELS = 65_536;
-/** Stay safely under the bundled Basis v2.5 encoder's ~12 Mpix hard cap (a page over it is
- *  downscaled to fit, not skipped). */
+/** The most one call of the bundled Basis v2.5 encoder takes: it refuses a slice over ~12 Mpix
+ *  (12,582,912 texels). A page over this is encoded in bands of whole block rows
+ *  ({@link encodeBands}) and the bands' blocks joined into one twin (`ktx2Stitch.ts`), so it keeps
+ *  its full resolution; until revision 4 it was downscaled to fit (a 4096² page shipped at 3316²). */
 export const MAX_ENCODE_PIXELS = 11_000_000;
-/** Cap the longest side of the COMPRESSED variant. 4096 clears both the encoder's Mpix cap
- *  and every iPhone GPU's `MAX_TEXTURE_SIZE` (4096 even on older A-series). Pages at or under
- *  this ship at full resolution; only larger ones (e.g. a 4096×8096 cinematic) downscale. */
+/** Cap the longest side of the COMPRESSED variant at every iPhone GPU's `MAX_TEXTURE_SIZE` (4096
+ *  even on older A-series). Pages at or under this ship at full resolution; only larger ones (e.g.
+ *  a 4096×8096 cinematic) downscale. */
 export const DEFAULT_MAX_DIMENSION = 4096;
 
 /**
@@ -48,56 +50,69 @@ export const BLOCK = 4;
  *        path (was: multiple of 2, downscale path only), so unaligned pages stop decoding black.
  * 2 → 3: twins are premultiplied and named `.pm.ktx2` (`ktx2Alpha.ts`), so a translucent layer
  *        stops drawing dimmer on the compressed tier than it does from the PNG.
+ * 3 → 4: pages are PADDED to whole blocks instead of floored and resampled, and a page over the
+ *        encoder's pixel cap is encoded in bands at full size instead of downscaled, so a twin's
+ *        texels sit where the WebP's do.
  */
-export const KTX2_ENCODER_REVISION = 3;
+export const KTX2_ENCODER_REVISION = 4;
 
-/** Round DOWN to a whole block. Down rather than up because every referencing atlas/sheet rescales
- *  its coordinates to the dimensions we REPORT (`toTexturePackerJson(sx, sy)` /
- *  `rewriteAtlasForKtx2`), so losing ≤3 px off an edge is absorbed exactly, whereas padding would
- *  invent pixels inside the UV range and smear the last row/column of every edge region. */
-export const alignDown = (n: number) => Math.max(BLOCK, Math.floor(n / BLOCK) * BLOCK);
+/** Round UP to a whole block. */
+export const alignUp = (n: number) => Math.max(BLOCK, Math.ceil(n / BLOCK) * BLOCK);
+
+/** The size a page is encoded at, and where its pixels sit inside it. */
+export interface Ktx2Target {
+	/** The twin's texture size: the content grown to whole 4×4 blocks. */
+	width: number;
+	height: number;
+	/** The page's pixels inside the twin, from its top-left corner: the source size, or the source
+	 *  downscaled by `scale` when a side was over `maxDimension`. The texels past it are transparent. */
+	contentWidth: number;
+	contentHeight: number;
+	scale: number;
+}
 
 /**
- * The dimensions a page will be encoded at: the source size, uniformly downscaled so the longest
- * side ≤ `maxDimension` AND the area ≤ {@link MAX_ENCODE_PIXELS}, then floored to whole 4×4 blocks.
+ * The dimensions a page is encoded at: the source size, uniformly downscaled only when its longest
+ * side is over `maxDimension` (a GPU limit: every iPhone's `MAX_TEXTURE_SIZE` is 4096), then PADDED
+ * to whole 4×4 blocks with transparent texels along the right and bottom edges.
  *
- * The alignment applies on BOTH paths, which is the bug this replaced: it used to run only when the
- * page was being downscaled, and it rounded to a multiple of 2 rather than 4. So a page small
- * enough to need no downscale kept its raw dimensions — and `3250` is even, which the old rule
- * accepted, but `3250 / 4 = 812.5`, which the GPU does not.
+ * Padded, not floored (revision 4). Flooring a 1934-wide page to 1932 made every referencing atlas
+ * and sheet rescale its coordinates by 1932/1934, so the twin was a resample of the whole page:
+ * on `test6` the 22 floored pages measured 33–41 dB against the WebP where the pages encoded at
+ * their own size measured ~43 dB. Padded, every coordinate of a page that is not downscaled is
+ * unchanged, and the region at the page edge keeps its last column because the padding lies past
+ * it. Every side is a whole number of blocks on every path, which is what keeps a twin from
+ * sampling black (see {@link BLOCK}). There is no area cap here: the encoder's is met by banding.
  */
 export function targetSize(
 	width: number,
 	height: number,
 	maxDimension: number = DEFAULT_MAX_DIMENSION,
-): { width: number; height: number; scale: number } {
-	const byDim = Math.min(1, maxDimension / Math.max(width, height));
-	const byArea = Math.min(1, Math.sqrt(MAX_ENCODE_PIXELS / (width * height)));
-	const scale = Math.min(byDim, byArea);
-	const w = alignDown(scale >= 1 ? width : width * scale);
-	const h = alignDown(scale >= 1 ? height : height * scale);
-	return { width: w, height: h, scale };
+): Ktx2Target {
+	const limit = Math.max(BLOCK, Math.floor(maxDimension / BLOCK) * BLOCK);
+	const scale = Math.min(1, limit / Math.max(width, height));
+	const contentWidth = scale === 1 ? width : Math.max(1, Math.round(width * scale));
+	const contentHeight = scale === 1 ? height : Math.max(1, Math.round(height * scale));
+	return {
+		width: alignUp(contentWidth),
+		height: alignUp(contentHeight),
+		contentWidth,
+		contentHeight,
+		scale,
+	};
 }
 
-/** Round UP to a whole block. */
-export const alignUp = (n: number) => Math.max(BLOCK, Math.ceil(n / BLOCK) * BLOCK);
-
 /**
- * The dimensions a page is encoded at when its descriptor's coordinates must not move: the source
- * size grown to whole 4×4 blocks, the new texels transparent along the right and bottom edges, so
- * every pixel keeps its coordinate and nothing is rescaled. For a descriptor whose coordinates are
- * whole pixels a rescale cannot keep (a bitmap font's glyph rects), or whose regions may touch the
- * page edge (the engine's stock sheets). Null when the page would need a downscale to fit
- * `maxDimension` or {@link MAX_ENCODE_PIXELS}: such a page keeps no twin.
+ * The bands of block rows a page of `width`×`height` (whole blocks) is encoded in, each within
+ * {@link MAX_ENCODE_PIXELS}: one band for every page under the cap, else bands of equal height.
+ * UASTC encodes every 4×4 block on its own, so the bands' blocks laid end to end are the blocks of
+ * the whole page (measured: identical for a 2048² `test6` page encoded whole and in halves).
  */
-export function paddedSize(
-	width: number,
-	height: number,
-	maxDimension: number = DEFAULT_MAX_DIMENSION,
-): { width: number; height: number } | null {
-	const w = alignUp(width);
-	const h = alignUp(height);
-	return Math.max(w, h) <= maxDimension && w * h <= MAX_ENCODE_PIXELS
-		? { width: w, height: h }
-		: null;
+export function encodeBands(width: number, height: number): { y: number; height: number }[] {
+	const maxRows = Math.max(BLOCK, Math.floor(MAX_ENCODE_PIXELS / width / BLOCK) * BLOCK);
+	const count = Math.ceil(height / maxRows);
+	const rows = alignUp(Math.ceil(height / count));
+	const bands: { y: number; height: number }[] = [];
+	for (let y = 0; y < height; y += rows) bands.push({ y, height: Math.min(rows, height - y) });
+	return bands;
 }

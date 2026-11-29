@@ -1,6 +1,6 @@
 import * as RIG from 'engine-rig/pixi';
-import { BitmapFont, Cache, Texture } from 'pixi.js';
-import type { RawType, RawAsset, RawRig, RawSprites, RigSrc, RawAudio } from './types';
+import { BitmapFont, Cache, Rectangle, Texture } from 'pixi.js';
+import type { Asset, RawType, RawAsset, RawRig, RawSprites, RigSrc, RawAudio } from './types';
 import { setRigLoadScale } from './rigLoadScale';
 
 const PROCESS_METHOD_MAP = {
@@ -25,19 +25,36 @@ const PROCESS_METHOD_MAP = {
 	 *  texture first loaded that url, which may have been made before the page's resolution was set
 	 *  (a sheet's `meta.scale` sets it on the shared source after the fact, and a texture keeps the
 	 *  frame it was made with), so the resolution is set on the source and the sprite gets a texture
-	 *  of its own, framed by the source's logical size. */
+	 *  of its own, framed by the source's logical size. A `frame` (a padded KTX2 twin) frames it to
+	 *  the image's texels instead, in the same logical units. */
 	sprite: ({
 		key,
 		rawAsset,
 		resolution,
+		frame,
 	}: {
 		key: string;
 		rawAsset: RawSprites;
 		resolution?: number;
+		frame?: Asset['frame'];
 	}) => {
-		if (resolution === undefined || !(rawAsset instanceof Texture)) return { [key]: rawAsset };
-		rawAsset.source.resolution = resolution;
-		return { [key]: new Texture({ source: rawAsset.source }) };
+		if ((resolution === undefined && !frame) || !(rawAsset instanceof Texture))
+			return { [key]: rawAsset };
+		const { source } = rawAsset;
+		if (resolution !== undefined) source.resolution = resolution;
+		return {
+			[key]: new Texture({
+				source,
+				...(frame && {
+					frame: new Rectangle(
+						0,
+						0,
+						frame.width / source.resolution,
+						frame.height / source.resolution,
+					),
+				}),
+			}),
+		};
 	},
 	// A `namespace` registers each frame BOTH bare and under `<namespace><frame>`,
 	// so a sheet scoped by its manifest can't collide with another sheet that reuses
@@ -84,6 +101,7 @@ export const getProcessed = ({
 	namespace,
 	family,
 	resolution,
+	frame,
 }: {
 	key: string;
 	type: RawType;
@@ -92,6 +110,7 @@ export const getProcessed = ({
 	namespace?: string;
 	family?: string;
 	resolution?: number;
+	frame?: Asset['frame'];
 }) => {
 	if (type === 'font') {
 		// pixi's font loader already cached the `BitmapFont` under its `<info face>`, but
@@ -105,5 +124,5 @@ export const getProcessed = ({
 	if (!processMethod)
 		throw Error('No asset process method found, please check the type of the asset.');
 	// @ts-expect-error
-	return processMethod({ key, rawAsset, src, namespace, resolution });
+	return processMethod({ key, rawAsset, src, namespace, resolution, frame });
 };

@@ -15,14 +15,15 @@
  * but visibly lossy AND peaks ~940 MB (a launcher OOM risk — `gotcha_bake_export_502_launcher_oom`),
  * so UASTC only.
  *
- * Auto-downscale: a page whose longest side exceeds {@link DEFAULT_MAX_DIMENSION} (or whose
- * area exceeds the encoder's ~12 Mpix cap) is DOWNSCALED (uniform, aspect-preserving) before
- * encoding — the pipeline resizes it so the caller never has to. The result reports the new
- * dimensions so the caller can rescale the matching atlas/sheet coordinates (same UVs ⇒ no
- * misalignment). The 4096 cap also keeps every page within iPhone GPUs' max-texture-size.
+ * Size: every page is PADDED to whole 4×4 blocks with transparent texels past its right and bottom
+ * edges, so a page's pixels keep their coordinates (`ktx2Dimensions.ts` `targetSize`). Only a page
+ * whose longest side exceeds {@link DEFAULT_MAX_DIMENSION} (iPhone GPUs' max texture size) is
+ * DOWNSCALED (uniform) first; the result reports where the pixels sit so the caller can rescale
+ * that page's atlas/sheet coordinates.
  *
  * IMPORTANT constraints (validated empirically):
- *  - The encoder has a ~12 Mpix HARD CAP and throws above it — we downscale to fit, not skip.
+ *  - The encoder has a ~12 Mpix HARD CAP and throws above it, so a page over it is encoded in
+ *    bands of block rows and the bands joined into one twin (`ktx2Stitch.ts`), at full size.
  *  - Tiny pages aren't worth the encode/download cost, so pages below
  *    {@link MIN_ENCODE_PIXELS} are skipped (returns null → the caller ships the WebP/PNG).
  *  - `encode()` is a SYNCHRONOUS wasm call that blocks the event loop for its full run.
@@ -43,9 +44,11 @@ import {
 	DEFAULT_MAX_DIMENSION,
 	MAX_ENCODE_PIXELS,
 	MIN_ENCODE_PIXELS,
-	paddedSize,
+	encodeBands,
 	targetSize,
+	type Ktx2Target,
 } from './ktx2Dimensions';
+import { stitchKtx2Bands } from './ktx2Stitch';
 
 // The sizing rules live in `ktx2Dimensions.ts` (no `sharp`, no wasm) so a guard can drive them
 // directly. Re-exported here so every existing importer of this module keeps working.
@@ -54,37 +57,46 @@ export {
 	DEFAULT_MAX_DIMENSION,
 	MAX_ENCODE_PIXELS,
 	MIN_ENCODE_PIXELS,
-	alignDown,
 	alignUp,
-	paddedSize,
+	encodeBands,
 	targetSize,
 } from './ktx2Dimensions';
 
-/** How the decoder reaches the encoded size: resized to it, or extended to it with transparent
- *  texels along the right and bottom edges (`pad`). */
-type Reshape = { width: number; height: number; pad: boolean };
-
-/** `sharp` decoder the encoder calls to turn compressed page bytes into raw RGBA (the encoder
- *  requires this in Node for LDR inputs), reshaping it to the encoded size when that differs from
- *  the source, and premultiplying unless the source already is. Mirrors the raw-buffer decode in
- *  `rig.ts`. */
-function makeDecoder(target: Reshape | null, premultiply: boolean) {
-	return async (
-		buffer: Uint8Array,
-	): Promise<{ width: number; height: number; data: Uint8Array }> => {
-		let pipeline = sharp(Buffer.from(buffer)).ensureAlpha();
-		if (target?.pad) {
-			const meta = await sharp(Buffer.from(buffer)).metadata();
-			pipeline = pipeline.extend({
-				right: target.width - (meta.width ?? 0),
-				bottom: target.height - (meta.height ?? 0),
-				background: { r: 0, g: 0, b: 0, alpha: 0 },
-			});
-		} else if (target) pipeline = pipeline.resize(target.width, target.height, { fit: 'fill' });
-		const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
-		if (premultiply) premultiplyRgba(data);
-		return { width: info.width, height: info.height, data };
-	};
+/** A page decoded to raw RGBA at its encoded size: resized to the content size when it is
+ *  downscaled, then extended to whole blocks along the right and bottom edges, and premultiplied
+ *  unless the source already is.
+ *
+ *  The padding repeats the last column and row rather than being transparent. No descriptor names
+ *  it, but Pixi's bilinear filter reads half a texel past a frame drawn larger than its pixels: the
+ *  WebP clamps there to its edge texel, so a frame flush with the page's right or bottom edge (a
+ *  full-page background on a high-DPR screen, a half-tier image) would otherwise fade into the
+ *  padding on the twin alone. */
+async function decodeToTarget(
+	pageBytes: Uint8Array,
+	target: Ktx2Target,
+	premultiply: boolean,
+): Promise<Uint8Array> {
+	let pipeline = sharp(Buffer.from(pageBytes)).ensureAlpha();
+	if (target.scale < 1)
+		pipeline = pipeline.resize(target.contentWidth, target.contentHeight, { fit: 'fill' });
+	const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
+	if (info.width !== target.contentWidth || info.height !== target.contentHeight)
+		throw new Error('the decoded page is not the size it was measured at');
+	let rgba: Uint8Array = data;
+	if (target.width !== info.width || target.height !== info.height) {
+		rgba = new Uint8Array(target.width * target.height * 4);
+		const row = info.width * 4;
+		const paddedRow = target.width * 4;
+		for (let y = 0; y < info.height; y++) {
+			rgba.set(data.subarray(y * row, (y + 1) * row), y * paddedRow);
+			const last = data.subarray((y + 1) * row - 4, (y + 1) * row);
+			for (let x = info.width; x < target.width; x++) rgba.set(last, y * paddedRow + x * 4);
+		}
+		const lastRow = rgba.subarray((info.height - 1) * paddedRow, info.height * paddedRow);
+		for (let y = info.height; y < target.height; y++) rgba.set(lastRow, y * paddedRow);
+	}
+	if (premultiply) premultiplyRgba(rgba);
+	return rgba;
 }
 
 /** Run `fn` with stdout writes swallowed — the Basis wasm prints per-slice progress to
@@ -156,71 +168,95 @@ export async function encodeModelTextureToKtx2(
 	return ktx2;
 }
 
-/** The encoded KTX2 twin + the dimensions it was encoded at (≤ source, if it was downscaled).
- *  Callers rescale the matching atlas/sheet coords by `width/srcWidth`, `height/srcHeight`. */
+/** The encoded KTX2 twin: its texture size, where the page's pixels sit in it, and the source's
+ *  size. The content is the source unless the page was downscaled; callers rescale that page's
+ *  atlas/sheet coords by `contentWidth/sourceWidth`, `contentHeight/sourceHeight` and declare the
+ *  page at `width`×`height`. */
 export interface EncodedKtx2 {
 	bytes: Uint8Array;
 	width: number;
 	height: number;
+	contentWidth: number;
+	contentHeight: number;
+	sourceWidth: number;
+	sourceHeight: number;
+	/** The uniform downscale the content took (1 unless a side was over the max dimension). */
+	scale: number;
 }
 
+const UASTC_PAGE = {
+	isUASTC: true, // UASTC LDR — near-lossless, transcodes to ASTC/BC7
+	uastcLDRQualityLevel: 1, // validated sweet spot (0–3)
+	needSupercompression: true, // UASTC + Zstd — ~3× smaller download, no quality cost
+	isKTX2File: true, // .ktx2 container (not .basis)
+	isPerceptual: true, // sRGB albedo/photo content
+	isSetKTX2SRGBTransferFunc: true,
+} as const;
+
 /**
- * Encode a page to a KTX2 twin, auto-downscaling it (uniform) so the longest side ≤
- * `maxDimension` and the area ≤ the encoder cap. Returns the bytes + the encoded dimensions
- * (so the caller can rescale the atlas/sheet coords), or null when the page is too small to
- * bother or anything throws (→ the caller ships the WebP/PNG, parity). `sourcePremultiplied` is
- * for a page whose bytes already are (a rig atlas page declaring `pma: true`). `pad` grows the
- * page to whole blocks instead of flooring it ({@link paddedSize}), so the caller rescales
- * nothing; a page that would need a downscale then gets no twin.
+ * Encode a page to a KTX2 twin padded to whole blocks, downscaled (uniform) only when its longest
+ * side is over `maxDimension`. Returns the bytes and the sizes in {@link EncodedKtx2}, or null when
+ * the page is too small to bother or anything throws (→ the caller ships the WebP/PNG, parity).
+ * `sourcePremultiplied` is for a page whose bytes already are (a rig atlas page declaring
+ * `pma: true`). `noDownscale` is for a descriptor whose coordinates are whole pixels a rescale
+ * cannot keep (a bitmap font's glyph rects): a page that would need a downscale gets no twin.
+ *
+ * A page over {@link MAX_ENCODE_PIXELS} is encoded in bands and joined into one twin.
  */
 export async function encodePageToKtx2(
 	pageBytes: Uint8Array,
 	opts: {
-		mipmaps?: boolean;
 		maxDimension?: number;
 		sourcePremultiplied?: boolean;
-		pad?: boolean;
+		noDownscale?: boolean;
 	} = {},
 ): Promise<EncodedKtx2 | null> {
 	try {
-		// Cheap dimension read first, so a sub-threshold page never pays the encode cost and
-		// we know how much (if at all) to downscale.
+		// Cheap dimension read first, so a sub-threshold page never pays the decode or the encode.
 		const meta = await sharp(Buffer.from(pageBytes)).metadata();
-		const width = meta.width ?? 0;
-		const height = meta.height ?? 0;
-		if (width * height < MIN_ENCODE_PIXELS) return null;
+		const sourceWidth = meta.width ?? 0;
+		const sourceHeight = meta.height ?? 0;
+		if (sourceWidth * sourceHeight < MIN_ENCODE_PIXELS) return null;
 
-		const maxDimension = opts.maxDimension ?? DEFAULT_MAX_DIMENSION;
-		const target = opts.pad
-			? paddedSize(width, height, maxDimension)
-			: targetSize(width, height, maxDimension);
-		if (!target) return null;
-		// Reshape whenever the target differs from the source AT ALL — not only when downscaling.
-		// Block alignment can change the size by a few pixels on a page that needed no downscale,
-		// and gating this on `scale < 1` is what let an unaligned page reach the encoder.
-		const resize =
-			target.width !== width || target.height !== height
-				? { width: target.width, height: target.height, pad: !!opts.pad }
-				: null;
-
-		const ktx2 = await withSilencedStdout(() =>
-			encodeToKTX2(pageBytes, {
-				isUASTC: true, // UASTC LDR — near-lossless, transcodes to ASTC/BC7
-				uastcLDRQualityLevel: 1, // validated sweet spot (0–3)
-				needSupercompression: true, // UASTC + Zstd — ~3× smaller download, no quality cost
-				isKTX2File: true, // .ktx2 container (not .basis)
-				isPerceptual: true, // sRGB albedo/photo content
-				isSetKTX2SRGBTransferFunc: true,
-				// Mipmaps OFF by default: a 2D slot game draws art near 1:1, so the mip chain
-				// mostly adds ~33% VRAM + transcode cost for little gain — exactly what the
-				// low-memory (iOS) tier wants to avoid.
-				generateMipmap: opts.mipmaps ?? false,
-				imageDecoder: makeDecoder(resize, !opts.sourcePremultiplied),
-			}),
+		const target = targetSize(
+			sourceWidth,
+			sourceHeight,
+			opts.maxDimension ?? DEFAULT_MAX_DIMENSION,
 		);
-		return ktx2.byteLength > 0 ? { bytes: ktx2, width: target.width, height: target.height } : null;
+		if (opts.noDownscale && target.scale < 1) return null;
+		const bands = encodeBands(target.width, target.height);
+		const rgba = await decodeToTarget(pageBytes, target, !opts.sourcePremultiplied);
+		const row = target.width * 4;
+		const encoded: Uint8Array[] = [];
+		for (const band of bands) {
+			const data = rgba.subarray(band.y * row, (band.y + band.height) * row);
+			encoded.push(
+				await withSilencedStdout(() =>
+					// The input bytes only reach `imageDecoder`, which hands over the decoded band.
+					encodeToKTX2(pageBytes, {
+						...UASTC_PAGE,
+						// No mipmaps: a 2D game draws art near 1:1, so a mip chain mostly adds ~33% VRAM
+						// and transcode cost, which is what the compressed tier exists to save. A mip
+						// chain could not be joined across bands either.
+						generateMipmap: false,
+						imageDecoder: async () => ({ width: target.width, height: band.height, data }),
+					}),
+				),
+			);
+		}
+		if (encoded.some((band) => band.byteLength === 0)) return null;
+		return {
+			bytes: encoded.length === 1 ? encoded[0] : stitchKtx2Bands(encoded, target.height),
+			width: target.width,
+			height: target.height,
+			contentWidth: target.contentWidth,
+			contentHeight: target.contentHeight,
+			sourceWidth,
+			sourceHeight,
+			scale: target.scale,
+		};
 	} catch {
-		// Decode/encoder failure ⇒ no twin ⇒ the WebP/PNG ships (parity).
+		// Decode/encoder/join failure ⇒ no twin ⇒ the WebP/PNG ships (parity).
 		return null;
 	}
 }

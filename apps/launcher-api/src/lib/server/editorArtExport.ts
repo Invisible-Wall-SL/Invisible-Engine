@@ -76,10 +76,11 @@ import { artBoundsRef, loadArtBoundsDoc, type ArtBounds } from './artBoundsStora
 import { artSliceRef, loadArtSlicesDoc, type ArtSlice } from './artSlicesStorage';
 import { sliceBorders } from '$lib/artSlices';
 import {
-	fullKtx2Resolution,
+	fullKtx2Image,
 	imageTiers,
 	sheetOnPage,
 	tierSheets,
+	type ImageFrame,
 	type ImageTierRefs,
 	type SheetFrame,
 	type SheetJson,
@@ -145,9 +146,11 @@ export interface EditorArtImage {
 	 * absent ⇒ `file` loads as before (parity). */
 	ktx2?: string;
 	/** The texture resolution `ktx2` must load at when the encoder downscaled it (a page over
-	 *  4096 px), so it lays out at the image's full size. Known only once a tier recorded the
-	 *  source's size; absent ⇒ load `ktx2` as before. */
+	 *  4096 px), so it lays out at the image's full size; absent ⇒ load `ktx2` as before. */
 	ktx2Resolution?: number;
+	/** The texels the image covers on `ktx2`, which is padded to whole 4×4 blocks: the runtime frames
+	 *  the twin to them. Absent when the image fills its twin. */
+	ktx2Frame?: ImageFrame;
 	/** Lower-resolution copies of the image, each with the resolution it loads at. */
 	tiers?: Partial<Record<ResolutionTierId, ImageTierRefs>>;
 }
@@ -921,9 +924,10 @@ export async function exportEditorArt(
 		const sheet = toTexturePackerJson(set, `${PAGE_REF_PREFIX}${shared.file}`, boxFor, sliceFor);
 		await mirror.put(`${deployPrefix}${jsonRel}`, sheetText(sheet));
 		// GPU-compressed KTX2 twin: a SECOND spritesheet JSON pointing `meta.image` at the shared
-		// `.ktx2` page, with frame rects rescaled to its (possibly auto-downscaled) dimensions and
-		// `meta.scale` saying so, so every frame keeps its logical size (`sheetOnPage`). The game
-		// registers it on the compressed tier for 4–8× less VRAM.
+		// `.ktx2` page, padded to whole 4×4 blocks: frame rects are unchanged unless the encoder
+		// downscaled the page (a side over 4096), when they are rescaled and `meta.scale` says so,
+		// so every frame keeps its logical size (`sheetOnPage`). The game registers it on the
+		// compressed tier for 4–8× less VRAM.
 		// Absent ⇒ `ktx2Json` unset ⇒ the game ships the WebP/PNG unchanged (parity).
 		let ktx2Json: string | undefined;
 		if (shared.ktx2File) {
@@ -933,6 +937,8 @@ export async function exportEditorArt(
 				`${PAGE_REF_PREFIX}${shared.ktx2File}`,
 				shared.ktx2Width,
 				shared.ktx2Height,
+				shared.ktx2ContentWidth,
+				shared.ktx2ContentHeight,
 			);
 			await mirror.put(`${deployPrefix}${ktx2Json}`, sheetText(twin));
 		}
@@ -1000,20 +1006,20 @@ export async function exportEditorArt(
 	// used as both a rig page AND a dropped page (or by several nodes) loads as ONE texture. The
 	// game registers a single-texture asset under the node's full `assetKey`, its `file`/`ktx2`
 	// pointing at the shared page (relative to the asset base, so `_pages/…`). A whole-texture
-	// sprite has no atlas coords, so a downscaled KTX2 twin just lowers its resolution.
+	// sprite has no atlas coords: its padded KTX2 twin is framed to the image's texels, and a
+	// downscaled one loads at the resolution that keeps the image's size (`fullKtx2Image`).
 	const images: EditorArtImage[] = [];
 	await phase('images', async () => {
 		for (const imageKey of refs.imageKeys) {
 			const ext = /\.(png|webp|jpe?g)$/i.exec(imageKey)?.[1].toLowerCase() ?? 'png';
 			const shared = await pageStore.ensure(imageKey, ext);
 			if (!shared) continue;
-			const ktx2Resolution = fullKtx2Resolution(shared);
 			const tiers = imageTiers(shared.tiers);
 			images.push({
 				key: imageKey,
 				file: `_pages/${shared.file}`,
 				ktx2: shared.ktx2File ? `_pages/${shared.ktx2File}` : undefined,
-				...(ktx2Resolution !== undefined && { ktx2Resolution }),
+				...fullKtx2Image(shared),
 				...(tiers && { tiers }),
 			});
 		}

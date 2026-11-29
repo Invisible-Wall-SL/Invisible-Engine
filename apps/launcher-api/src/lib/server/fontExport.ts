@@ -100,7 +100,7 @@ async function fontPageTwin(
 		return meta.twin ? { twin: meta.twin, width: meta.w ?? 0, height: meta.h ?? 0 } : null;
 	}
 	const bytes = await getObjectBytes(srcKey);
-	const encoded = bytes ? await encodePageToKtx2(bytes.body, { pad: true }) : null;
+	const encoded = bytes ? await encodePageToKtx2(bytes.body, { noDownscale: true }) : null;
 	const twin = encoded ? `${stem(page)}${PREMULTIPLIED_KTX2_EXT}` : undefined;
 	if (encoded && twin) {
 		await putObjectBytes(`${destDir}${twin}`, encoded.bytes, 'image/ktx2');

@@ -92,9 +92,9 @@ export interface SymbolSheet {
 	/** The bare frame names the sheet registers, so the game keeps no stock sheet for one. */
 	names: string[];
 	/** The KTX2 twin's spritesheet JSON — identical frames, `meta.image` pointing at the shared
-	 *  `.ktx2` page and rects rescaled to its (possibly auto-downscaled) dimensions. Absent when
-	 *  no twin was encoded (`KTX2_ENCODE` off, page under/over the encoder's size band, no page
-	 *  store), in which case the game ships the WebP/PNG unchanged. */
+	 *  `.ktx2` page (padded to whole blocks; rects rescaled only when the encoder downscaled it).
+	 *  Absent when no twin was encoded (`KTX2_ENCODE` off, page under the encoder's size floor, no
+	 *  page store), in which case the game ships the WebP/PNG unchanged. */
 	ktx2Json?: string;
 	/** The sheet on each lower-resolution copy of its page (`LayoutDoc.resolutionTiers`; only
 	 *  with a page store). Absent ⇒ none (parity). */
@@ -649,9 +649,9 @@ export async function exportEditorSymbols(
 			const sheet = toTexturePackerJson(set, `${PAGE_REF_PREFIX}${shared.file}`);
 			await mirror.put(`${deployPrefix}${jsonRel}`, sheetText(sheet));
 			// The twin is a SECOND spritesheet JSON over the same regions, pointing at the `.ktx2`
-			// page with rects rescaled to its dimensions (equal to the source unless the encoder
-			// downscaled it) and `meta.scale` saying so (`sheetOnPage`). The game registers it on
-			// the compressed tier; absent ⇒ WebP/PNG.
+			// page, padded to whole blocks, rects unchanged unless the encoder downscaled it and then
+			// `meta.scale` saying so (`sheetOnPage`). The game registers it on the compressed tier;
+			// absent ⇒ WebP/PNG.
 			if (shared.ktx2File) {
 				ktx2Json = `${EXPORT_SUBTREE}/${stem}/${stem}.${version}.ktx2.json`;
 				const twin = sheetOnPage(
@@ -659,6 +659,8 @@ export async function exportEditorSymbols(
 					`${PAGE_REF_PREFIX}${shared.ktx2File}`,
 					shared.ktx2Width,
 					shared.ktx2Height,
+					shared.ktx2ContentWidth,
+					shared.ktx2ContentHeight,
 				);
 				await mirror.put(`${deployPrefix}${ktx2Json}`, sheetText(twin));
 			}
