@@ -25,3 +25,38 @@ export function settledChat(list: unknown): AskAiMessage[] {
 	if (out.length % 2) out.pop();
 	return out;
 }
+
+/** An answer's Markdown as plain text to read aloud: no code blocks, link targets or marks. */
+export function speechText(md: string): string {
+	return md
+		.replace(/```[\s\S]*?(```|$)/g, '\n')
+		.replace(/`([^`]+)`/g, '$1')
+		.replace(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+		.replace(/^\s{0,3}#{1,6}\s+/gm, '')
+		.replace(/^\s*([-*+]|\d+[.)])\s+/gm, '')
+		.replace(/\*+/g, '');
+}
+
+/**
+ * The answer cut into short utterances (a line, a sentence, or ~200 characters): Chrome stops a
+ * long utterance partway through, and a queue of short ones also pauses at each list item.
+ */
+export function speechChunks(md: string, max = 200): string[] {
+	const out: string[] = [];
+	for (const line of speechText(md).split(/\n+/)) {
+		let chunk = '';
+		for (const word of line.trim().split(/\s+/).filter(Boolean)) {
+			const next = chunk ? `${chunk} ${word}` : word;
+			if (next.length > max && chunk) {
+				out.push(chunk);
+				chunk = word;
+			} else chunk = next;
+			if (/[.!?…]$/.test(chunk) && chunk.length > max / 2) {
+				out.push(chunk);
+				chunk = '';
+			}
+		}
+		if (chunk) out.push(chunk);
+	}
+	return out;
+}

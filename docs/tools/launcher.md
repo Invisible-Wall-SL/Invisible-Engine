@@ -113,6 +113,14 @@ job, with a link to its guide.
   it: not Escape, not a click elsewhere on the page, so you can keep working in the tool beside it.
 - **Enter** sends, **Shift+Enter** starts a new line. **Stop** cuts an answer short, **New chat**
   starts over.
+- **🎤 (next to Send)** dictates your question with the microphone. The first time, the browser
+  asks to use the mic. Your words appear in the box as you speak; press 🎤 again to stop, fix any
+  misheard word, then send. An answer to a dictated question is **read aloud** automatically.
+  Typed questions are never read aloud by themselves.
+- **🔊 next to an answer** reads that answer aloud; press it again (■) to stop. Code is skipped.
+- Dictation uses the browser's own speech recognition: Chrome, Edge and Safari have it (in Chrome
+  the audio goes to Google to be turned into text); Firefox does not, so it shows no 🎤. Reading
+  aloud uses the browser's voice and works everywhere, in the browser's language.
 - The conversation is kept per tool until you close the browser tab; closing the window and opening
   it again shows the same chat.
 - It only explains. It does not change anything in the tool or read your project's files, and its

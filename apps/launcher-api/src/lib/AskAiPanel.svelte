@@ -3,10 +3,18 @@
 	// title bar and goes away only through its own Minimize / Close buttons — no Escape, no click
 	// outside — so it never vanishes mid-answer. The answer comes from `/api/ask-ai`, Claude
 	// speaking as the tool's agent from the tool's guide. The conversation lives for the browser
-	// tab (sessionStorage, per tool); the window's place for the browser (localStorage).
+	// tab (sessionStorage, per tool); the window's place for the browser (localStorage). The mic
+	// dictates a question with the browser's speech recognition, and an answer is read aloud by the
+	// browser's voice on its speaker button, or by itself when its question was dictated.
 	import { Marked, type Tokens } from 'marked';
 	import { tick } from 'svelte';
-	import { ASK_AI_MAX_CHARS, settledChat, type AskAiEvent, type AskAiMessage } from '$lib/askAi';
+	import {
+		ASK_AI_MAX_CHARS,
+		settledChat,
+		speechChunks,
+		type AskAiEvent,
+		type AskAiMessage,
+	} from '$lib/askAi';
 
 	let {
 		tool,
@@ -53,6 +61,104 @@
 	let controller: AbortController | null = null;
 	/** Bumped by "New chat", so an answer still arriving for the old chat is dropped. */
 	let chatId = 0;
+
+	interface Recognition {
+		lang: string;
+		continuous: boolean;
+		interimResults: boolean;
+		onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+		onerror: ((e: { error: string }) => void) | null;
+		onend: (() => void) | null;
+		start(): void;
+		abort(): void;
+	}
+	const speechWindow = window as unknown as {
+		SpeechRecognition?: new () => Recognition;
+		webkitSpeechRecognition?: new () => Recognition;
+	};
+	const Recognizer = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+	const canSpeak = 'speechSynthesis' in window;
+
+	let recognition: Recognition | null = null;
+	let listening = $state(false);
+	/** The draft holds dictated words, so its answer is read aloud when it arrives. */
+	let dictated = false;
+	/** The answer being read aloud (its index in `messages`), or -1. */
+	let speaking = $state(-1);
+	/** Bumped by every new reading, so a cancelled one's late `end` events are ignored. */
+	let speechId = 0;
+
+	function listen(): void {
+		if (!Recognizer) return;
+		if (recognition) {
+			stopListening();
+			return;
+		}
+		failure = '';
+		const before = draft.trim() ? `${draft.trim()} ` : '';
+		const rec = new Recognizer();
+		rec.lang = navigator.language;
+		rec.continuous = true;
+		rec.interimResults = true;
+		rec.onresult = (e) => {
+			let heard = '';
+			for (let i = 0; i < e.results.length; i++) heard += e.results[i][0].transcript;
+			draft = (before + heard.trim()).slice(0, ASK_AI_MAX_CHARS);
+			dictated = true;
+		};
+		rec.onerror = (e) => {
+			if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+				failure = 'The microphone is blocked — allow it in the browser’s settings for this site.';
+			} else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+				failure = `Dictation stopped (${e.error}).`;
+			}
+		};
+		rec.onend = () => {
+			if (recognition !== rec) return;
+			recognition = null;
+			listening = false;
+		};
+		recognition = rec;
+		listening = true;
+		rec.start();
+	}
+
+	function stopListening(): void {
+		if (!recognition) return;
+		recognition.onresult = null;
+		recognition.abort();
+		recognition = null;
+		listening = false;
+	}
+
+	function speak(index: number): void {
+		const id = ++speechId;
+		speechSynthesis.cancel();
+		const chunks = speaking === index ? [] : speechChunks(messages[index]?.content ?? '');
+		speaking = chunks.length ? index : -1;
+		if (!chunks.length) return;
+		const done = () => {
+			if (id === speechId) speaking = -1;
+		};
+		chunks.forEach((text, i) => {
+			const u = new SpeechSynthesisUtterance(text);
+			u.lang = navigator.language;
+			u.onerror = done;
+			if (i === chunks.length - 1) u.onend = done;
+			speechSynthesis.speak(u);
+		});
+	}
+
+	function hush(): void {
+		speechId++;
+		speaking = -1;
+		if (canSpeak) speechSynthesis.cancel();
+	}
+
+	$effect(() => () => {
+		stopListening();
+		hush();
+	});
 
 	const saved = read<{ x: number; y: number }>(() => localStorage, PLACE_KEY);
 	let x = $state(saved?.x ?? window.innerWidth - WIDTH - MARGIN * 2);
@@ -146,12 +252,17 @@
 	async function send(): Promise<void> {
 		const question = draft.trim();
 		if (!question || busy) return;
+		stopListening();
+		hush();
+		const spoken = dictated;
+		dictated = false;
 		draft = '';
 		failure = '';
 		messages = [...messages, { role: 'user', content: question }];
 		busy = true;
 		pending = '';
 		const thisChat = chatId;
+		let readAloud = false;
 		void scrollDown();
 		controller = new AbortController();
 		try {
@@ -187,11 +298,16 @@
 			}
 		} finally {
 			if (thisChat === chatId) {
-				if (pending.trim()) messages = [...messages, { role: 'assistant', content: pending }];
-				else {
+				if (pending.trim()) {
+					messages = [...messages, { role: 'assistant', content: pending }];
+					readAloud = spoken && canSpeak && !controller?.signal.aborted;
+				} else {
 					// Nothing came back: take the question off the log and give it back to edit.
 					messages = messages.slice(0, -1);
-					if (!draft) draft = question;
+					if (!draft) {
+						draft = question;
+						dictated = spoken;
+					}
 				}
 			}
 			pending = '';
@@ -200,6 +316,7 @@
 			void scrollDown();
 			input?.focus();
 		}
+		if (readAloud) speak(messages.length - 1);
 	}
 
 	function stop(): void {
@@ -209,6 +326,7 @@
 	function newChat(): void {
 		chatId++;
 		controller?.abort();
+		hush();
 		messages = [];
 		failure = '';
 		input?.focus();
@@ -221,6 +339,24 @@
 		}
 	}
 </script>
+
+{#snippet micIcon()}
+	<svg viewBox="0 0 24 24" aria-hidden="true">
+		<rect x="9" y="3" width="6" height="11" rx="3" />
+		<path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+	</svg>
+{/snippet}
+{#snippet speakerIcon()}
+	<svg viewBox="0 0 24 24" aria-hidden="true">
+		<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+		<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+	</svg>
+{/snippet}
+{#snippet stopIcon()}
+	<svg viewBox="0 0 24 24" aria-hidden="true"
+		><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg
+	>
+{/snippet}
 
 <section
 	class="ask-ai"
@@ -260,9 +396,23 @@
 				{#if m.role === 'user'}
 					<div class="msg user">{m.content}</div>
 				{:else}
-					<!-- Rendered by `md`, which escapes raw HTML and drops images and unsafe links. -->
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					<div class="msg ai">{@html render(m.content)}</div>
+					<div class="turn">
+						<!-- Rendered by `md`, which escapes raw HTML and drops images and unsafe links. -->
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+						<div class="msg ai">{@html render(m.content)}</div>
+						{#if canSpeak}
+							<button
+								type="button"
+								class="speak"
+								class:on={speaking === i}
+								title={speaking === i ? 'Stop reading' : 'Read this answer aloud'}
+								aria-label={speaking === i ? 'Stop reading' : 'Read this answer aloud'}
+								onclick={() => speak(i)}
+							>
+								{#if speaking === i}{@render stopIcon()}{:else}{@render speakerIcon()}{/if}
+							</button>
+						{/if}
+					</div>
 				{/if}
 			{/each}
 			{#if busy}
@@ -283,11 +433,28 @@
 			<textarea
 				bind:this={input}
 				bind:value={draft}
+				oninput={() => {
+					if (!draft.trim()) dictated = false;
+				}}
 				onkeydown={onKey}
 				rows="2"
 				placeholder={`Ask about ${toolName}…`}
 				maxlength={ASK_AI_MAX_CHARS}
 			></textarea>
+			{#if Recognizer}
+				<button
+					type="button"
+					class="mic"
+					class:on={listening}
+					title={listening
+						? 'Stop dictating'
+						: 'Dictate the question with the microphone — the answer is read aloud'}
+					aria-label={listening ? 'Stop dictating' : 'Dictate the question'}
+					aria-pressed={listening}
+					disabled={busy}
+					onclick={listen}>{@render micIcon()}</button
+				>
+			{/if}
 			{#if busy}
 				<button type="button" onclick={stop}>Stop</button>
 			{:else}
@@ -424,6 +591,59 @@
 	}
 	.msg.ai :global(a) {
 		color: #7ee0c0;
+	}
+	.turn {
+		display: flex;
+		align-items: flex-end;
+		gap: 4px;
+		max-width: 100%;
+	}
+	.turn .msg {
+		min-width: 0;
+	}
+	svg {
+		width: 16px;
+		height: 16px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.7;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.speak {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border-radius: 6px;
+		border: 1px solid transparent;
+		background: none;
+		color: #777;
+		cursor: pointer;
+	}
+	.speak:hover,
+	.speak.on {
+		color: #9ab8ff;
+		border-color: #2c2c38;
+		background: #1b1b22;
+	}
+	form button.mic {
+		display: grid;
+		place-items: center;
+		padding: 7px 9px;
+	}
+	form button.mic.on {
+		color: #ff8a8a;
+		border-color: #7a3a46;
+		background: #2a1a20;
+		animation: listening 1.2s ease-in-out infinite;
+	}
+	@keyframes listening {
+		50% {
+			box-shadow: 0 0 0 3px rgba(255, 138, 138, 0.18);
+		}
 	}
 	.thinking {
 		color: #888;
