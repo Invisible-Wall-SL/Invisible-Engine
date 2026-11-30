@@ -46,6 +46,7 @@ export * from './src/modes';
 export * from './src/spinsGame';
 export * from './src/spinsModes';
 export * from './src/reelBehaviour';
+export * from './src/testing';
 export * from './src/sounds';
 export * from './src/grid';
 export * from './src/serverGrid';

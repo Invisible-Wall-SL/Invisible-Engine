@@ -790,6 +790,38 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-11-30 — **Testing: Win chance for the Invisible Test Server** (owner: published slot games on
+  the Test Server should win more often while testing, set online only; branch
+  `claude/keen-carson-pvlzpf`). Off by default; every project without it is byte-identical.
+  - **The field:** `GameConfigDoc.testing.winBoost` (`./testing.ts`: `normalizeWinBoost` rounds and
+    clamps to 1..10, `normalizeTesting` stores the block only above 1, `resolveWinBoost`). Nothing in
+    the game, the bake, the in-play gate, contract math or RTP reads it; it rides the bundle inertly
+    and is read only by the mock contract. New `/config` section `testing` (slots only, via
+    `CONFIG_SECTIONS`).
+  - **The chain:** `projectGrid` (`mockContract.ts`) adds `grid.winBoost` last and only when > 1
+    (lines/ways/cluster/scatter and book; a book project with only a boost now gets a grid; not the
+    Hold and Win engine). It reaches the published contract through the snapshot's normalized
+    config, so players get it on Publish and authoring links on Save. The test server's `validGrid`
+    keeps an integer 2..10 and drops anything else; the lines mock gets it through the grid spread,
+    the book mock through `makeBookMock`'s opts.
+  - **The mocks:** `winBoostOf` / `MAX_WIN_BOOST` in `mock-rgs-server.mjs`. A base spin whose dealt
+    board neither pays (`evaluatePayWins`, `evaluateScatters`) nor reaches the trigger count is
+    redealt, up to `winBoost` deals; the first paying board is kept, else the last. Not on a bought,
+    pots-bought, `FORCE_TRIGGER`, host-feature or `WIN_X` round (book: nor `BIG_WIN`), nor on a free
+    spin. The tumble starts from the kept board. ×1 makes no extra draw, so the seeded stream is
+    unchanged.
+  - **Verified:** new root gate `check:win-boost` (in `check:rgs`): ×1 deals the same answers as no
+    option for lines/ways/cluster/scatter/tumbling cluster/book; ×5 raises the seeded base hit rate
+    (lines 17.0% → 54.3%, ways 36.0% → 91.3%, cluster 9.7% → 36.0%, scatter 5.7% → 16.0%, book
+    42.3% → 95.7%); forced, `WIN_X` and bought rounds deal identically; `validGrid` bounds; `makeMock`
+    forwards it for lines and book. `check:mock-contract` (field last, only when on, clamped, book
+    alone makes a grid), `check:game-config-family` (580, the Testing heading), `check:rgs`,
+    `check:deal-parity`, `check:family-defaults-identity`, `check:bonus-authoring`,
+    `check:spins-modes-contract`, `check:game-config-defaults`, `check:card-family`,
+    `check:family-tools`, the game-config spike, the test-server fixtures all green; svelte-check for
+    launcher-api at baseline (44). **Not verified:** the section in a browser and a boosted game played
+    on the hosted Test Server.
+
 - 2026-11-27 — **Symbols named by what the server pays (H / M / L)** (owner: "change the name of our
   symbols to reflect what the server is paying out … dynamic once we read the server"; branch
   `claude/upbeat-rubin-sczhre`). Prompted by Getting Hot, whose shared names read backwards: `L1` paid

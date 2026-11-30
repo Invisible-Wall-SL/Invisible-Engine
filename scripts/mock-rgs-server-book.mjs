@@ -32,6 +32,9 @@
  *      WIN_X=10,20,40 (the n-th base spin pays ≥ WIN_X[n] × the base stake — `parseWinX`),
  *      AUTO_COLLECT=0 (the partner's rule: a winning base round stays open until `collect`,
  *      whatever `play.context` says — the only way a round is left open to resume).
+ * Test server only (`opts`, no env twin): `winBoost` 2..10, the `/config` Testing "Win chance" — a
+ *      base spin that pays nothing is redealt up to that many deals in all (`winBoostOf`); never a
+ *      bought, forced, `BIG_WIN` or `WIN_X` round, nor a free spin.
  */
 
 import { createServer } from 'node:http';
@@ -45,6 +48,7 @@ import {
 	MAX_ROUND_FREE_SPINS,
 	MAX_STRIPS_ROUND_SPINS,
 	parseWinX,
+	winBoostOf,
 } from './mock-rgs-server.mjs';
 
 // ---------- pure game data (verified from the live config event) ----------
@@ -488,7 +492,7 @@ const pathEndsWith = (pathname, route) => {
  *           symbols?: string[],
  *           freeSpins?: false, freeSpinsTrigger?: { symbol: string, count: number },
  *           freeSpinsAwards?: { awards: object[], retrigger: object[], random: boolean },
- *           overlay?: (host: object) => object }} [opts]
+ *           winBoost?: number, overlay?: (host: object) => object }} [opts]
  *
  * `symbolPaytable` is the project's authored line table in SERVER names (`PIC1`…`TEN`), as the
  * Invisible Test Server receives it in the project's live mock contract (`grid.symbolPaytable`).
@@ -524,6 +528,7 @@ export function createMockRgs(opts = {}) {
 	const bigWin = opts.bigWin ?? process.env.BIG_WIN === '1';
 	const winX = parseWinX(opts.winX ?? process.env.WIN_X);
 	let baseSpinsDealt = 0;
+	const winBoost = winBoostOf(opts.winBoost);
 	const autoCollectAllowed = opts.autoCollect ?? process.env.AUTO_COLLECT !== '0';
 	const label = opts.label ?? 'mock-book';
 	const payTable = effectivePayTable(opts.symbolPaytable);
@@ -593,6 +598,20 @@ export function createMockRgs(opts = {}) {
 	/** The spins `landed` books win from `table` (the project's, else the Book-of default). */
 	const drawAward = (table, landed) => drawAwardFrom(table, landed, randomAwards, nextRand);
 	const spinReels = () => Array.from({ length: 5 }, () => Array.from({ length: 3 }, pickSymbol));
+	/** A base deal under the project's `winBoost` (`winBoostOf`): a board that neither pays a line
+	 *  nor qualifies its books is redealt, up to that many deals in all. 1 ⇒ exactly `spinReels()`. */
+	const boostedDeal = (round) => {
+		let reels = spinReels();
+		for (let deals = 1; deals < winBoost; deals++) {
+			const scat = evaluateScatterTrigger(reels, authoredMin);
+			const pays =
+				(freeSpinsOn && scat !== null && scat.count >= triggerMin) ||
+				evaluatePaylines(reels, round.betPerLine, payTable).some((w) => w.pay > 0);
+			if (pays) break;
+			reels = spinReels();
+		}
+		return reels;
+	};
 	const specialWeights = Object.entries(SPECIAL_WEIGHTS).filter(([sym]) => pool.pay.includes(sym));
 	const pickSpecialSymbol = () => {
 		const total = specialWeights.reduce((s, [, w]) => s + w, 0);
@@ -982,7 +1001,7 @@ export function createMockRgs(opts = {}) {
 								})
 							: bigWin
 								? bigWinBoard.map((column) => [...column])
-								: spinReels();
+								: boostedDeal(round);
 					events.push(spinStartEvent(round, pool, betOptions));
 					const lineWins = evaluatePaylines(reels, round.betPerLine, payTable);
 					const scat = evaluateScatterTrigger(reels, authoredMin);

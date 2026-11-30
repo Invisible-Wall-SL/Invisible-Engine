@@ -121,6 +121,8 @@ header removes it (it always asks first).
   (see _Server-defined paylines_ below).
 - **Big win tiers** — the big-win celebrations the game plays, as an ordered list.
   See _Big win tiers_ below. Leave it empty to keep the game's built-in tiers.
+- **Testing** — aids for playing the game on the Invisible Test Server. See _Testing: win
+  chance_ below.
 
 ## Game family: match-3, arcade and card
 
@@ -1393,6 +1395,23 @@ its own tier, exactly as the built-in table does.
 
 Leaving the whole panel empty keeps the built-in table and the built-in ladder —
 byte-identical to a game that never touched it.
+
+## Testing: win chance
+
+The **Testing** panel's **Win chance** makes a game win more often **while you test it on the
+[Invisible Test Server](test-server.md)**: _Off (×1)_, _×2_, _×3_, _×5_ or _×10_. At ×N, a base
+spin that pays nothing (no line, ways, cluster or scatter win, no scatter pay, and no free-spins
+trigger) is dealt again, up to N deals in all, and the first board that pays is kept (or the last
+deal, if none does). So ×5 turns a game that hits one spin in five into one that hits about two in
+three.
+
+- It changes **only what the Test Server's mock deals**. The pays, the strips and the RTP stay as
+  authored, and a delivered game or a real game server never reads it.
+- Bought rounds, forced rounds and free spins are never boosted.
+- An authoring link plays it as soon as you **save**; the published game's players get it on the
+  next **Publish**, like every other config change.
+- A Hold and Win game is dealt by its own mock, which ignores it; the panel says so.
+- _Off_ stores nothing, so a project that never touched the panel is unchanged.
 
 ## Server-defined paylines
 

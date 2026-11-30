@@ -44,6 +44,7 @@ import {
 	resolveGrowingWild,
 	resolveFreeSpins,
 	resolveOutcome,
+	resolveWinBoost,
 	resolveWinModel,
 	symbolsInPlay,
 	type GameConfigDoc,
@@ -670,7 +671,10 @@ function projectGrid(
 			// keeps its grid byte-identical.
 			const freeSpins = projectBookFreeSpins(doc, projectKey);
 			const departs = Object.keys(freeSpins).length > 0;
-			if (!symbolPaytable && !symbols && !potsOverlay && !departs) return undefined;
+			const winBoost = resolveWinBoost(doc);
+			if (!symbolPaytable && !symbols && !potsOverlay && !departs && winBoost === 1) {
+				return undefined;
+			}
 			return {
 				reels,
 				rows,
@@ -679,6 +683,7 @@ function projectGrid(
 				...(symbols ? { symbols } : {}),
 				...(potsOverlay ? { potsOverlay } : {}),
 				...freeSpins,
+				...(winBoost > 1 ? { winBoost } : {}),
 			};
 		}
 		if (protocol === 'lines' && !paylines.length) return undefined;
@@ -750,6 +755,8 @@ function projectGrid(
 			projectLinesMapping(doc),
 			projectKey,
 		);
+		// The Testing "Win chance", last and only when on, so every other contract is unchanged.
+		const winBoost = resolveWinBoost(doc);
 		return {
 			reels,
 			rows,
@@ -769,6 +776,7 @@ function projectGrid(
 			...(scatterWild ? { scatterWild: true } : {}),
 			...wildRewrite,
 			...(potsOverlay ? { potsOverlay } : {}),
+			...(winBoost > 1 ? { winBoost } : {}),
 		};
 	} catch {
 		return undefined;

@@ -28,6 +28,7 @@ export const CONFIG_SECTIONS = [
 	'sounds',
 	'paylines',
 	'winLevels',
+	'testing',
 	'match3',
 	'arcade',
 	'card',

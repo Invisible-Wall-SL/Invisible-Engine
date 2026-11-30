@@ -41,6 +41,7 @@
 		renameNames,
 		renameSymbols,
 		REEL_BEHAVIOUR_MAX_COLUMN_STAGGER_MS,
+		resolveWinBoost,
 		SWAP_STYLES,
 		swapStyleUsesColumnStagger,
 		symbolHoldAndWinRoles,
@@ -48,6 +49,7 @@
 		symbolsUsed,
 		symbolUses,
 		spinsGamesRefusal,
+		WIN_BOOST_STEPS,
 		stripWidthFor,
 		stripsToWidth,
 		type BetModeKind,
@@ -1253,6 +1255,15 @@
 	const swapStyle = $derived(doc.reelBehaviour?.swapStyle ?? 'dropIn');
 	const clearBoard = $derived(doc.reelBehaviour?.clearBoard === true);
 	const columnStaggerMs = $derived(doc.reelBehaviour?.columnStaggerMs);
+
+	const winBoost = $derived(resolveWinBoost(doc));
+
+	/** Off (×1) is stored as no `testing` block at all, so a project that never boosted is unchanged. */
+	function setWinBoost(raw: string): void {
+		const next = Number(raw);
+		if (Number.isInteger(next) && next > 1) doc.testing = { ...doc.testing, winBoost: next };
+		else delete doc.testing;
+	}
 
 	/** Write the block back, dropping it entirely once nothing is left switched on. */
 	function writeReelBehaviour(next: NonNullable<GameConfigDoc['reelBehaviour']>): void {
@@ -3291,6 +3302,43 @@
 				{#each issuesFor('escalateTiers') as issue (issue.path + issue.message)}
 					<p class="inline-issue {issue.severity}"><code>{issue.path}</code> — {issue.message}</p>
 				{/each}
+			</SectionCard>
+		{/if}
+
+		<!-- Testing ----------------------------------------------------------------->
+		{#if sections.has('testing')}
+			<SectionCard scope="config" id="testing" title="Testing">
+				{#snippet info()}
+					<p>
+						Aids for playing this game on the <strong>Invisible Test Server</strong>. They change
+						only what its mock server deals — never the pays, the strips or the RTP, and never a
+						delivered game or a real game server.
+					</p>
+				{/snippet}
+				<div class="fields">
+					<label
+						><span>Win chance</span><select
+							value={String(winBoost)}
+							onchange={(e) => setWinBoost(e.currentTarget.value)}
+							disabled={lease.readOnly}
+						>
+							{#each WIN_BOOST_STEPS as step (step)}
+								<option value={String(step)}>{step === 1 ? 'Off (×1)' : `×${step}`}</option>
+							{/each}
+						</select></label
+					>
+				</div>
+				<InfoTip label="Win chance">
+					A base spin that pays nothing is dealt again, up to this many times, and the first board
+					that pays (or triggers free spins) is kept. Bought rounds, forced rounds and free spins
+					are never boosted. An authoring link plays it once you save; the published game, once you
+					publish.
+				</InfoTip>
+				{#if data.gameType === 'holdAndWin'}
+					<p class="inline-issue warning">
+						A Hold and Win game is dealt by its own mock, which does not boost wins.
+					</p>
+				{/if}
 			</SectionCard>
 		{/if}
 	</div>
