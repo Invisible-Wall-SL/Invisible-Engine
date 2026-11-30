@@ -60,7 +60,6 @@ import { normalizeCascade } from './mechanics';
 import { normalizeFreeSpins } from './freeSpins';
 import { normalizePartnerPaytable } from './serverPaytable';
 import { normalizeServerSymbolNames } from './serverSymbolNames';
-import { normalizeTesting } from './testing';
 import { normalizeCard } from './cardGame';
 import { normalizeArcade, normalizeFamily, normalizeMatch3, normalizeOutcome } from './family';
 
@@ -475,9 +474,6 @@ export const normalizeGameConfigDoc = (raw: unknown): GameConfigDoc | undefined 
 	// copied one.
 	const sounds = normalizeSounds(raw.sounds);
 	if (sounds) doc.sounds = sounds;
-
-	const testing = normalizeTesting(raw.testing);
-	if (testing) doc.testing = testing;
 
 	const partnerPaytable = normalizePartnerPaytable(raw.partnerPaytable);
 	if (partnerPaytable) doc.partnerPaytable = partnerPaytable;

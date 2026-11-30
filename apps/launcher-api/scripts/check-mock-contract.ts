@@ -32,6 +32,7 @@ import {
 	symbolsWithRole,
 	type GameConfigDoc,
 	type PaytableRow,
+	withTesting,
 } from 'game-config';
 
 // ── In-memory R2 ─────────────────────────────────────────────────────────────
@@ -939,11 +940,12 @@ console.info('the Testing "Win chance" (winBoost)');
 
 await check('winBoost rides last on the lines and book grids, only when on', () => {
 	const boosted = (config: GameConfigDoc, winBoost: unknown) =>
-		normalizeGameConfigDoc({ ...config, testing: { winBoost } })!;
+		withTesting(normalizeGameConfigDoc(config)!, { testing: { winBoost } });
 	const linesOf = (config: GameConfigDoc) =>
 		mockContractOfBundle('lines', { config, symbols: NO_SYMBOLS }, 'wb').grid ?? {};
 	const plain = linesOf(template('lines'));
 	eq('winBoost' in plain, false, 'absent by default');
+	eq(normalizeGameConfigDoc({ ...template('lines'), testing: { winBoost: 5 } })!.testing, undefined, 'the runtime normalizer never keeps it'); // prettier-ignore
 	eq('testing' in boosted(template('lines'), 1), false, '×1 stores no testing block');
 	eq(boosted(template('lines'), 'x').testing, undefined, 'garbage stores none');
 	eq(linesOf(boosted(template('lines'), 1)), plain, '×1 is the plain grid');

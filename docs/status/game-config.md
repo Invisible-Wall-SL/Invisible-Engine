@@ -796,12 +796,14 @@ with the accessor-based files), so a new game inherits the authored-config wirin
   - **The field:** `GameConfigDoc.testing.winBoost` (`./testing.ts`: `normalizeWinBoost` rounds and
     clamps to 1..10, `normalizeTesting` stores the block only above 1, `resolveWinBoost`). Nothing in
     the game, the bake, the in-play gate, contract math or RTP reads it; it rides the bundle inertly
-    and is read only by the mock contract. New `/config` section `testing` (slots only, via
-    `CONFIG_SECTIONS`).
+    and is read only by the mock contract. **Not in `normalizeGameConfigDoc` or `CONFIG_SECTIONS`**,
+    which every runtime bundles (`check:runtime-bytes` caught a first cut that put it there): the
+    launcher carries it past the normalizer with `withTesting` (in `withStoredBlocks`, like the 3D
+    blocks, and on the snapshot in `mockContractOfBundle`), and the `/config` Testing section shows
+    where Paylines shows (slots only).
   - **The chain:** `projectGrid` (`mockContract.ts`) adds `grid.winBoost` last and only when > 1
     (lines/ways/cluster/scatter and book; a book project with only a boost now gets a grid; not the
-    Hold and Win engine). It reaches the published contract through the snapshot's normalized
-    config, so players get it on Publish and authoring links on Save. The test server's `validGrid`
+    Hold and Win engine). It reaches the published contract through the snapshot's config, so players get it on Publish and authoring links on Save. The test server's `validGrid`
     keeps an integer 2..10 and drops anything else; the lines mock gets it through the grid spread,
     the book mock through `makeBookMock`'s opts.
   - **The mocks:** `winBoostOf` / `MAX_WIN_BOOST` in `mock-rgs-server.mjs`. A base spin whose dealt

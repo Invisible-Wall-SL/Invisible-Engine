@@ -24,6 +24,15 @@ export function normalizeTesting(raw: unknown): GameTesting | undefined {
 	return winBoost > 1 ? { winBoost } : undefined;
 }
 
+/** `doc` with the `testing` block of `raw` put back. The normalizer (in every runtime) does not
+ *  know the block, so the launcher carries it past it, as it does the 3D blocks. */
+export const withTesting = <T extends GameConfigDoc>(doc: T, raw: unknown): T => {
+	const testing = normalizeTesting(
+		raw && typeof raw === 'object' ? (raw as { testing?: unknown }).testing : undefined,
+	);
+	return testing ? { ...doc, testing } : doc;
+};
+
 /** The project's win boost, 1 when it set none. Read only by the mock contract, never by the game. */
 export const resolveWinBoost = (doc: Pick<GameConfigDoc, 'testing'> | null | undefined): number =>
 	normalizeWinBoost(doc?.testing?.winBoost);

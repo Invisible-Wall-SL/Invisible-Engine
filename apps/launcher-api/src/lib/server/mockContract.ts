@@ -51,6 +51,7 @@ import {
 	type PaytableRow,
 	type PotsOverlayMockInputs,
 	type ResolvedFreeSpins,
+	withTesting,
 } from 'game-config';
 import {
 	bookMapping,
@@ -831,6 +832,10 @@ function deriveMockContract(
 	};
 }
 
+/** `doc` with the snapshot's Testing block, which the normalizer drops (`withTesting`). */
+const withTestingOf = (doc: GameConfigDoc | undefined, raw: unknown): GameConfigDoc | null =>
+	doc ? withTesting(doc, raw) : null;
+
 /**
  * The contract of one assembled runtime bundle — the config and symbols its client boots. Publish
  * calls this on the bundle it is about to freeze, so the manifest's fallback copy describes the
@@ -848,7 +853,7 @@ export function mockContractOfBundle(
 	// the mock the same way it reaches the game drawing it.
 	return deriveMockContract(
 		protocol,
-		bundle.config ? (normalizeGameConfigDoc(bundle.config) ?? null) : null,
+		bundle.config ? withTestingOf(normalizeGameConfigDoc(bundle.config), bundle.config) : null,
 		bundleSymbolFacts(bundle.symbols),
 		projectKey,
 		gameType,

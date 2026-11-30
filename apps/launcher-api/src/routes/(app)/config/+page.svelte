@@ -3305,8 +3305,9 @@
 			</SectionCard>
 		{/if}
 
-		<!-- Testing ----------------------------------------------------------------->
-		{#if sections.has('testing')}
+		<!-- Testing: slots only, the families `paylines` shows for (not in `CONFIG_SECTIONS`, which
+		     every runtime bundles) ------------------------------------------------------>
+		{#if sections.has('paylines')}
 			<SectionCard scope="config" id="testing" title="Testing">
 				{#snippet info()}
 					<p>
