@@ -654,6 +654,11 @@ export interface RigStateAnimation {
 	 * cascade falls back to a neighbour, ultimately `defaultAnimation`). */
 	animation: string;
 	loop?: boolean;
+	/** Play the clip once, from its first frame, every time the state is entered, and finish
+	 * it even when the state ends first — a press is over in about 100 ms, so a pressed clip
+	 * would otherwise be cut a few frames in by the spinning state. Never loops. Absent ⇒ the
+	 * clip plays only while its state lasts (parity). */
+	playToEnd?: boolean;
 }
 
 /** Button-INTERACTION-state → rig animation map (the state-driven analogue of the

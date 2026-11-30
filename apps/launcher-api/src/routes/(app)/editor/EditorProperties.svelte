@@ -35,6 +35,8 @@
 		BUILTIN_RIG_NAMES,
 		BUTTON_STATE_PARAMS,
 		BUTTON_VISUAL_STATES,
+		withStateAnimOption,
+		type StateAnimOption,
 		defaultHudText,
 		ENGINE_ACTION_CATALOG,
 		ENGINE_ACTION_LABELS,
@@ -347,9 +349,14 @@
 		 * node (by id) of the selected instance's def (scene mode). Empty `animation`
 		 * clears that state's override (it inherits the def). */
 		onSetInstanceStateAnim?: (nodeId: string, state: ButtonAnimState, animation: string) => void;
-		/** Toggle loop on a per-instance state-animation override (no-op until the state
-		 * has an override animation). */
-		onSetInstanceStateAnimLoop?: (nodeId: string, state: ButtonAnimState, loop: boolean) => void;
+		/** Toggle loop / play-to-end on a per-instance state-animation override (no-op until
+		 * the state has an override animation). */
+		onSetInstanceStateAnimOption?: (
+			nodeId: string,
+			state: ButtonAnimState,
+			option: StateAnimOption,
+			on: boolean,
+		) => void;
 		/** Patch a rig node's per-instance RESTING override (default animation / loop /
 		 * skin) for the selected instance (scene mode). Only the fields present in `patch`
 		 * change; a field set to `undefined`/`''` clears that override (inherits the def). */
@@ -443,7 +450,7 @@
 		onUnlinkInstanceParam,
 		onPreviewRig,
 		onSetInstanceStateAnim,
-		onSetInstanceStateAnimLoop,
+		onSetInstanceStateAnimOption,
 		onSetInstanceRigRest,
 		onSetInstanceCueSignal,
 		onOpenComponentEditor,
@@ -2275,21 +2282,36 @@
 	 * variable) — only then do button-state rig animations apply at runtime. */
 	const isInteractiveComponent = $derived(componentParams.some((p) => p.key === 'action'));
 
+	/** The per-state playback ticks, shown after each state's animation picker. */
+	const STATE_ANIM_OPTIONS: readonly { key: StateAnimOption; label: string; tip: string }[] = [
+		{ key: 'loop', label: 'loop', tip: 'Repeat the clip for as long as the state lasts.' },
+		{
+			key: 'playToEnd',
+			label: 'play to end',
+			tip: 'Play the clip once, in full, every time the state starts — even when the state ends first (a press lasts about 100 ms). Turns loop off.',
+		},
+	];
+
 	function stateAnimOf(n: RigNode, key: ButtonAnimState) {
 		return n.stateAnimations?.[key];
 	}
 	function setStateAnim(n: RigNode, key: ButtonAnimState, animation: string): void {
 		const map: ButtonStateAnimations = { ...(n.stateAnimations ?? {}) };
 		const trimmed = animation.trim();
-		if (trimmed) map[key] = { animation: trimmed, loop: map[key]?.loop };
+		if (trimmed) map[key] = { ...map[key], animation: trimmed };
 		else delete map[key];
 		n.stateAnimations = Object.keys(map).length ? map : undefined;
 		markDirty();
 	}
-	function setStateAnimLoop(n: RigNode, key: ButtonAnimState, loop: boolean): void {
+	function setStateAnimOption(
+		n: RigNode,
+		key: ButtonAnimState,
+		option: StateAnimOption,
+		on: boolean,
+	): void {
 		const cur = n.stateAnimations?.[key];
 		if (!cur) return;
-		n.stateAnimations = { ...n.stateAnimations, [key]: { ...cur, loop: loop || undefined } };
+		n.stateAnimations = { ...n.stateAnimations, [key]: withStateAnimOption(cur, option, on) };
 		markDirty();
 	}
 </script>
@@ -3656,16 +3678,24 @@
 													/>
 												{/if}
 											</label>
-											<label class="field check">
-												<input
-													type="checkbox"
-													checked={ov?.loop ?? false}
-													disabled={!ov}
-													onchange={(e) =>
-														onSetInstanceStateAnimLoop?.(sp.id, st.key, e.currentTarget.checked)}
-												/>
-												<span>loop</span>
-											</label>
+											{#each STATE_ANIM_OPTIONS as opt (opt.key)}
+												<label class="field check">
+													<input
+														type="checkbox"
+														checked={ov?.[opt.key] ?? false}
+														disabled={!ov}
+														onchange={(e) =>
+															onSetInstanceStateAnimOption?.(
+																sp.id,
+																st.key,
+																opt.key,
+																e.currentTarget.checked,
+															)}
+													/>
+													<span>{opt.label}</span>
+													<InfoTip>{opt.tip}</InfoTip>
+												</label>
+											{/each}
 										</div>
 									{/each}
 								{/if}
@@ -4907,16 +4937,19 @@
 									/>
 								{/if}
 							</label>
-							<label class="field check">
-								<input
-									type="checkbox"
-									checked={cur?.loop ?? false}
-									disabled={!cur}
-									onchange={(e) =>
-										setStateAnimLoop(node as RigNode, st.key, e.currentTarget.checked)}
-								/>
-								<span>loop</span>
-							</label>
+							{#each STATE_ANIM_OPTIONS as opt (opt.key)}
+								<label class="field check">
+									<input
+										type="checkbox"
+										checked={cur?.[opt.key] ?? false}
+										disabled={!cur}
+										onchange={(e) =>
+											setStateAnimOption(node as RigNode, st.key, opt.key, e.currentTarget.checked)}
+									/>
+									<span>{opt.label}</span>
+									<InfoTip>{opt.tip}</InfoTip>
+								</label>
+							{/each}
 						</div>
 					{/each}
 				{:else}

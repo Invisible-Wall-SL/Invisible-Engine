@@ -18,7 +18,7 @@ Shipped capabilities on `main`:
 - **Author a component** — create Blank (`UI`/`Overlay`/`Scenery`) or a pre-wired **Button** (pre-declares the `action` param); build the `root` element tree on the shared editor canvas (Text/Rect/atlas/rig/sheet regions), outline + properties reused from the Scene Editor. Opened from a screen in place: double-click a placed instance, **◇ Edit component in place**, **◇ Edit as component** on a container, or the left-pane Components list. A breadcrumb tracks nested defs edited in place (Esc goes up one level; nesting stops at `MAX_COMPONENT_DEPTH` via `canEnterNested` in `editor/componentWorkspace.ts`).
 - **Declare the engine contract** (the "Component variables" block) — **Engine params** (curated catalog: bet/win/balance/…), **Your params** (custom author inputs: string/image/number/color/boolean, with per-param defaults, bound to a node's image/tint/text/font/size/colour), and **Signals** (the kind's engine signals, grouped by family, or any Flow cue name; declare-only, since cue fields are free text). **scoped by** names the param a placement's signal scope comes from (Phase 12a). Text nodes have an **Expose as params** shortcut.
 - **Per-instance engine bindings** (Flow-driven-game Phase 6, 2026-06-30) — any placed instance can be made clickable (`action`) or lifecycle-gated (`visibleSource`) without the def declaring the param (shared `engineBindings.ts` + an "Engine bindings" tray in `EditorProperties`); UI for `visibleFor` / `screenAnchor` / custom-param `options`; and **per-instance signal rebinding** (`cueSignalOverrides` — override which engine signal drives a rig cue, e.g. `win` vs `bigWin`).
-- **Button-state-driven rig animations** (2026-06-25) — `RigNode.stateAnimations` (hover/pressed/selected/disabled/spinning cascade), authored via "Plays on button state"; blank-default rig = a state-only overlay over a resting button image.
+- **Button-state-driven rig animations** (2026-06-25) — `RigNode.stateAnimations` (hover/pressed/selected/disabled/spinning cascade), authored via "Plays on button state"; blank-default rig = a state-only overlay over a resting button image. A state can be ticked **play to end** (2026-11-30): its clip plays in full on every entry, even after the state ends.
 - **Versioning** — pin-by-default with a **true multi-version store** (v2): a changed save bumps `version` AND retains every historical `<id>.v<N>.json` snapshot, so an instance resolves the EXACT def it pinned (editor preview, bake, and shipped game); a missing pin renders latest + a `versionMismatch` warning, never a silent upgrade. Outdated instances are **flagged** in the Scene Editor and updated per instance (never bulk). A **version browser** (top-bar `Version` dropdown + **Inspect** read-only + **Back to latest**) browses retained snapshots non-destructively.
 - **Promote to shared** (2026-06-24) — holders of the `componentPublish` capability (admin by default) get a top-bar button writing a `_shared/editor-components/<id>.json` snapshot; enforced server-side. The kept draft stays project-scoped and still shadows the shared copy.
 - **Skinnable coded parts** (2026-10-02, Hold and Win 12c, #1006). A coded part whose catalog entry
@@ -110,6 +110,23 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-11-30 — **Button state rig clips: "play to end"**.
+  - The problem: **pressed** and **stop pressed** last only while the pointer is down (about
+    100 ms). The spin starts on release, so **spinning** replaced the press clip a few frames
+    in, and it never showed.
+  - `RigStateAnimation.playToEnd` (a tick beside **loop** in "Plays on button state", on the
+    def and per placement; ticking one clears the other). Entering a ticked state plays its clip
+    once from the top and holds it until the rig reports it complete. Then the rig shows the
+    current state. Every new press restarts it.
+  - Code: `stepStateAnimLatch` / `releaseStateAnimLatch` in `engine-layout`
+    `buttonStateImage.ts`; `ComponentInstance` keeps one latch per rig. The held clip carries a
+    `replay` token and `oncomplete` through `componentStateAnimContext` to `<RigTrack>`.
+  - `<RigTrack>` now calls a one-shot's `oncomplete` when its clip cannot play (unknown name).
+    Otherwise a held state would wait forever. This also fires a signal cue's
+    `completeSignal` in that error case.
+  - A map with no ticked state resolves exactly as before. Gate:
+    `packages/engine-layout/buttonStateAnimLatch.fixture.ts` (22 checks).
+  - ⏳ Not browser-verified in a live game.
 - 2026-11-27 — **Prop components: a ramp's art follows the collider** (PR #1929;
   [arcade-prop-components](../design/arcade-prop-components.md) §7 "As built (painted art)").
   - A root piece with `propRamp` (Depth → **Stands at**) stands at that ramp's foot, with `run`
