@@ -36,7 +36,7 @@ import {
 	BLOCK,
 	KTX2_ENCODER_REVISION,
 	MIN_ENCODE_PIXELS,
-	paddedSize,
+	targetSize,
 } from '../apps/launcher-api/src/lib/server/ktx2Dimensions.ts';
 import {
 	paddedTwinAtlas,
@@ -142,11 +142,11 @@ function stockDescriptors() {
 		const pages = pagesOf(rel, entry.type).map((page) => {
 			const size = imageSize(read(page.file));
 			const area = size.width * size.height;
-			const padded = paddedSize(size.width, size.height);
+			const padded = targetSize(size.width, size.height);
 			const skip =
 				area < MIN_ENCODE_PIXELS
 					? `under ${MIN_ENCODE_PIXELS} px`
-					: !padded
+					: padded.scale < 1
 						? 'would need a downscale'
 						: entry.type === 'sprite' && (size.width % BLOCK !== 0 || size.height % BLOCK !== 0)
 							? 'a standalone image whose size is not whole blocks: a padded twin would draw it larger'
@@ -170,7 +170,7 @@ async function encodeAll() {
 			}
 			const source = read(page.file);
 			const encoded = await encodePageToKtx2(new Uint8Array(source), {
-				pad: true,
+				noDownscale: true,
 				sourcePremultiplied: page.pma,
 			});
 			if (!encoded) throw new Error(`${page.file}: the encoder returned no twin`);

@@ -30,8 +30,9 @@ import { levelOverlay, levelShape, salmonsMapRiver, seedLevels } from './salmons
 
 /**
  * The generators a config can name, by id (`game-config` `ONLINE_GENERATOR_IDS` lists them).
- * `make(seed, levels)` gets the config's `arcade.online.levels`: its `river`, `waterfalls`,
+ * `make(seed, levels, props)` gets the config's `arcade.online.levels`: its `river`, `waterfalls`,
  * `generator` and `biomes` shape the level (none: the original's) and its overlays are laid on top;
+ * its `arcade.online.props` grow the riverside trees when they name a tree prop (`salmonsMap`);
  * `salmonsRiver` (P10.16's band river) takes none and is kept for the recorded traces.
  * A generator that reads levels also says what it read of them for one seed (`levels`, in a form
  * that is again a config's `levels`: `salmonsMap.js` `seedLevels`), which is what a room tells its
@@ -40,8 +41,8 @@ import { levelOverlay, levelShape, salmonsMapRiver, seedLevels } from './salmons
 export const ONLINE_GENERATORS = {
 	salmonsRiver: { make: (seed) => salmonsRiver(seed), geometry: salmonsGeometry },
 	salmonsMap: {
-		make: (seed, levels) =>
-			salmonsMapRiver(seed, levelOverlay(levels, seed), levelShape(levels, seed)),
+		make: (seed, levels, props) =>
+			salmonsMapRiver(seed, levelOverlay(levels, seed), levelShape(levels, seed), props),
 		geometry: salmonsGeometry,
 		levels: seedLevels,
 	},
@@ -71,7 +72,7 @@ export function roomLevelSeed(levels, roomCount, random) {
 export function generatedOnlineGame(game, seed) {
 	const generator = generatorOf(game);
 	if (!generator) return { game, made: undefined };
-	const made = generator.make(seed, game.online.levels);
+	const made = generator.make(seed, game.online.levels, game.online.props);
 	const g = generator.geometry(made, game.online.props);
 	const { online } = game;
 	return {

@@ -39,6 +39,10 @@ export type SalmonsRiverDrawing = {
 	/** The original's plank bridges (`salmonsMap`), one row each across the water; `height`: the
 	 *  deck's height, grid cells. Drawn only (by the art). */
 	bridges?: readonly (Rect & { height?: number })[];
+	/** The riverside trees the level grows (`salmonsMap` `riverTrees`), each on its cell with its
+	 *  biome's `variant`: only a game that draws them with a tree prop has them; none ⇒ the art
+	 *  draws its own, under the characters, as before. */
+	trees?: readonly (Rect & { variant: number })[];
 	/** The level's biomes (`engine-mechanics` `salmonsBiomes.js`), when its config authors them:
 	 *  the art draws each row by its column's; none ⇒ the original's six. */
 	biomes?: SalmonsBiomes;

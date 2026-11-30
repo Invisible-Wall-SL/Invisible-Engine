@@ -124,6 +124,10 @@ const PINNED = {
 		bridgePropDeckMiddle: 'b4cc7c5c8def4b60',
 		bridgePropDeckFar: 'a583eec213cbf750',
 		bridgePropSlope: '37a1254212f0b508',
+		// The seed tree prop and its piece (arcade-prop-components §10): internal, placed only by a
+		// zone-art entry on `tree#`.
+		treeProp: 'db63dac765e2d8de',
+		treePropTree: '425e8a91dc389535',
 	},
 };
 

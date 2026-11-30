@@ -23,6 +23,7 @@ export const SALMONS_DRAWN_ZONE_FAMILIES: readonly string[] = [
 	'sandbank#',
 	'waterfall#',
 	'bridge#',
+	'tree#',
 	'source',
 	'sea',
 ];

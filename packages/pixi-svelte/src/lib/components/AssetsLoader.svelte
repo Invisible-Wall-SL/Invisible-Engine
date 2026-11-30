@@ -56,6 +56,7 @@
 		entry: Asset,
 		src: Asset['src'],
 		resolution: number | undefined,
+		frame?: Asset['frame'],
 	) => {
 		const { type, namespace, family } = entry;
 		const loadSrc =
@@ -67,7 +68,7 @@
 		const rawAsset = await PIXI.Assets.load<RawAsset>(loadSrc, onProgress);
 		collectTextureSources(rawAsset, loadedSources);
 		if (type === 'spine') loadedRigs = true;
-		return getProcessed({ key, rawAsset, type, src, namespace, family, resolution });
+		return getProcessed({ key, rawAsset, type, src, namespace, family, resolution, frame });
 	};
 
 	const loadAssets = async (nameList: string[]) => {
@@ -76,7 +77,7 @@
 				const entry = context.stateApp.assets?.[key];
 				if (!entry) return;
 				try {
-					return await loadAsset(key, entry, entry.src, entry.resolution);
+					return await loadAsset(key, entry, entry.src, entry.resolution, entry.frame);
 				} catch (error) {
 					if (!entry.fallback) {
 						console.error(error);

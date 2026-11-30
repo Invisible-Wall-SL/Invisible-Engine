@@ -26,7 +26,7 @@ export const ONLINE_GENERATORS: Readonly<
 	Record<
 		string,
 		{
-			make(seed: number | string, levels?: SalmonsLevels): SalmonsRiver;
+			make(seed: number | string, levels?: SalmonsLevels, props?: SalmonsProps): SalmonsRiver;
 			geometry(made: SalmonsRiver, props?: SalmonsProps): SalmonsGeometry;
 			/** The config's levels as the level of `seed` reads them; a generator that reads none
 			 *  has no such reader. */

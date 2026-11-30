@@ -33,6 +33,7 @@
  */
 
 import { createRng } from './board.js';
+import { propFootprintBoxes } from './propShape.js';
 import { CELL } from './salmonsMap.js';
 import { BRIDGE_SLOPE } from './salmonsRules.js';
 
@@ -403,6 +404,16 @@ const propOf = (props, id, kind) => {
 	return shape?.zoneKind === kind ? shape : undefined;
 };
 
+/** Each footprint of `shape` on `zone` as a solid zone of its own, for the footprint's characters,
+ *  else `characters` (the prop's). */
+function footprintSolids(zones, rules, shape, zone, characters) {
+	for (const box of propFootprintBoxes(shape, zone, CELL)) {
+		const { id, x, y, w, h } = box;
+		zones.push({ id, x, y, w, h });
+		rules.push({ zone: id, solid: true, characters: [...(box.characters ?? characters)] });
+	}
+}
+
 /**
  * What of the game a river decides: the field, its zones and their rules (the current, the banks,
  * the whirlpools, the source), where salmon start, and the banks the bears, fishermen and bots
@@ -414,6 +425,10 @@ const propOf = (props, id, kind) => {
  * its `solids` as a solid zone of its own (`bridge<i>Solid<k>`, in the deck's cells from the
  * zone's corner) for the solid's characters, else the bridge's. With none, a bridge is today's: a shape
  * holds only what differs from it (`compilePropShape`), so the geometry, and `levelHash`, are too.
+ * A prop's `footprints` stand a solid zone at the foot of each placed copy of their piece
+ * (`<zone>Foot<k>`, `propShape.js` `propFootprintBoxes`), for the footprint's characters, else
+ * the prop's. The river's `trees` (only a game whose props draw them with a tree prop has any) are
+ * `tree<i>` zones, solid only where their prop's footprints say, to its characters (else `LAND`).
  */
 export function salmonsGeometry(river, props) {
 	const original = river.generator === 'salmonsMap';
@@ -506,6 +521,14 @@ export function salmonsGeometry(river, props) {
 				characters: [...(s.characters ?? characters)],
 			});
 		});
+		footprintSolids(zones, rules, shape, { id, ...bridge }, characters);
+	});
+	(river.trees ?? []).forEach((tree, i) => {
+		const id = `tree${i}`;
+		const shape = propOf(props, id, 'tree');
+		const zone = { id, x: tree.x, y: tree.y, w: tree.w, h: tree.h };
+		zones.push(zone);
+		footprintSolids(zones, rules, shape, zone, shape?.characters ?? LAND);
 	});
 	zones.push({ id: 'source', ...river.source });
 	rules.push({ zone: 'source', goal: true, characters: ['salmon'] });

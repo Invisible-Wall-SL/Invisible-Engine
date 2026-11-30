@@ -167,6 +167,7 @@
 		"check:shared-rig-promote": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-shared-rig-promote.ts",
 		"check:renderable-fonts": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-renderable-fonts.ts",
 		"check:font-ktx2": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-font-ktx2.ts",
+		"check:ktx2-padded-pages": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-ktx2-padded-pages.ts",
 		"check:art-scope": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-project-art-scope.ts",
 		"check:zone-art": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-zone-art.ts",
 		"check:texturepacker-rotation": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-texturepacker-rotation.ts",

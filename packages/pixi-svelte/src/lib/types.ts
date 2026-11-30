@@ -49,6 +49,10 @@ export type Asset = {
 	 *  size. Absent ⇒ 1, exactly as before. `fallbackResolution` is the same for `fallback`. */
 	resolution?: number;
 	fallbackResolution?: number;
+	/** `sprite` only: the texels of `src` the image covers, from its top-left corner — a KTX2 twin
+	 *  padded to whole 4×4 blocks is larger than its image, so its texture is framed to them. Absent
+	 *  ⇒ the whole texture. Never applies to `fallback`, which is the image at its own size. */
+	frame?: { width: number; height: number };
 	preload?: boolean;
 	/** `sprites` only: a key prefix prepended to every frame's `loadedAssets` entry
 	 * (in addition to the bare frame name), so two sheets that reuse a frame name

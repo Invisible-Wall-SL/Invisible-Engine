@@ -1482,6 +1482,7 @@ const drawnRiver = (river, seed, zoneArt) => {
 	const upright = into.children.at(-1);
 	const out = {
 		pieces: [...upright.children, ...layer.children].map(piece),
+		upright: upright.children.length,
 		regions: drawn.regions(),
 	};
 	drawn.teardown();
@@ -1548,6 +1549,76 @@ for (const [label, river] of rivers) {
 		},
 	);
 }
+
+// The riverside trees as props (design §10): a level that grows its own (a game drawing `tree#`
+// with a tree prop) has its art draw them from the level, among the players at their foot with
+// the forest's depth rule, and none under the players; the art still makes its own draws, so every
+// other piece (the rocks' pictures, the forest) is as without them.
+const TREE_SHAPE = {
+	from: { component: 'treeProp', version: 1 },
+	zoneKind: 'tree',
+	footprints: [{ x: -0.25, y: -0.25, w: 0.5, h: 0.5, at: { cell: 0 } }],
+};
+const { isoDepth, ISO_DEPTH_SPREAD } =
+	await import('../packages/engine-layout/src/lib/projection.ts');
+const { riverElevation } =
+	await import('../packages/engine-layout/src/lib/referenceLayouts/salmonsElevation.ts');
+check(
+	"a level's own trees stand among the players at their raised foot, the forest's rule; nothing else moves",
+	() => {
+		const plain = salmonsMapRiver(SALMONS_MAP_SEED);
+		const treed = salmonsMapRiver(SALMONS_MAP_SEED, undefined, undefined, { 'tree#': TREE_SHAPE });
+		assert.ok(treed.trees.length > 100, `${treed.trees.length} trees`);
+		const bare = drawnRiver(plain, SEED);
+		const art = drawnRiver(treed, SEED);
+		const uprightOf = (d) => d.pieces.slice(0, d.upright);
+		const amongOf = (d) => d.pieces.slice(d.upright);
+		assert.ok(uprightOf(bare).some(isTree), 'without, the riverside trees stand under the players');
+		assert.deepEqual(
+			uprightOf(art),
+			uprightOf(bare).filter((p) => !isTree(p)),
+			'with: none there, the rest as it was',
+		);
+		const key = (p) => JSON.stringify(p);
+		const left = new Map();
+		for (const p of amongOf(art)) left.set(key(p), (left.get(key(p)) ?? 0) + 1);
+		for (const p of amongOf(bare)) {
+			const n = left.get(key(p));
+			assert.ok(n, `a piece among the players moved: ${key(p)}`);
+			left.set(key(p), n - 1);
+		}
+		const added = [...left].flatMap(([k, n]) => Array.from({ length: n }, () => JSON.parse(k)));
+		// The stand-in screen is the world's right of x 0 and below y 0, so the trees whose foot the
+		// mirrored projection puts left of it are out of view, as the forest trees there are.
+		const inView = treed.trees.filter((t) => {
+			const at = ISO_PROJECTOR_MIRRORED.project(t.x + CELL / 2, t.y + CELL / 2);
+			return at.x - TREE_W / 2 > 0 && at.y > 0;
+		});
+		assert.ok(inView.length > 100, `${inView.length} in view`);
+		// Its depth is its foot's as the ground raises it (back its lift on both axes), as a player
+		// standing there is drawn: upstream of a waterfall too it sorts against him by where he is.
+		const lifted = riverElevation(treed.waterfalls);
+		let raised = 0;
+		for (const t of treed.trees) {
+			const lift = lifted.at(t.y);
+			if (lift > 0) raised += 1;
+			const x = t.x + CELL / 2;
+			const y = t.y + CELL / 2;
+			const at = ISO_PROJECTOR_MIRRORED.project(x, y);
+			const z =
+				(Math.floor(isoDepth(x - lift, y - lift)) + Math.ceil(((1001 - 1000) * CELL) / 16)) *
+				ISO_DEPTH_SPREAD;
+			const i = added.findIndex(
+				(p) => p.texture === `tree_${t.variant}` && Math.abs(p.x - at.x) < 1e-9 && p.z === z,
+			);
+			if (inView.includes(t))
+				assert.ok(i >= 0, `the tree at ${t.x},${t.y} at its foot, the forest's depth`);
+			if (i >= 0) added.splice(i, 1);
+		}
+		assert.deepEqual(added, [], 'and nothing else is added among the players');
+		assert.ok(raised > 50, `${raised} of them on raised ground`);
+	},
+);
 
 check(
 	"zone art's trees: variants and a clip, by the seed and the cell, the same on every device",

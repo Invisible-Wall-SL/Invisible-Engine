@@ -10,7 +10,8 @@ import {
 } from './types';
 
 /**
- * THE PROP BUILT-INS (`docs/design/arcade-prop-components.md`): the seed def of each prop zone kind,
+ * THE PROP BUILT-INS (`docs/design/arcade-prop-components.md`): the seed def of each prop zone kind
+ * (the bridge, the tree),
  * its piece defs and the timelines their machines play. They are in `BUILTIN_COMPONENTS` /
  * `BUILTIN_TIMELINES` (the launcher's lowest layer, which a project copies with **Save a copy**)
  * and NOT in the lists every runtime carries (`RUNTIME_BUILTIN_COMPONENTS` /
@@ -479,6 +480,86 @@ const bridgeDef = (): ComponentDef => ({
 	},
 });
 
+/** The seed tree's ids: the prop and the def of its one piece. */
+export const TREE_PROP_IDS = { prop: 'treeProp', tree: 'treePropTree' } as const;
+
+/** Its trunk's footprint, cells from the tree's foot: half a cell square, the trunk of `tree_N`
+ *  drawn `TREE_W` wide (`river.ts`). */
+const TRUNK = { x: -0.25, y: -0.25, w: 0.5, h: 0.5 } as const;
+const TREE_COLORS = { trunk: 0x5b3a20, leaves: 0x2f6b2a } as const;
+
+/** The tree's picture in the editor: a trunk and a crown, `TREE_W` (96 old px) wide, standing on
+ *  its foot. The river draws the biome's `tree_N` (or the `@trees` zone art) in its place. */
+const treePieceDef = (): ComponentDef => {
+	const w = 96 * K;
+	return piece(TREE_PROP_IDS.tree, 'Tree', [
+		graphic(`${TREE_PROP_IDS.tree}-picture`, 'Tree', {
+			ops: [
+				{ rect: [-w / 10, -w / 2, w / 5, w / 2], fill: { color: TREE_COLORS.trunk } },
+				{
+					poly: [
+						[0, 0, -1.5 * w],
+						[w / 2, 0, -w / 2],
+						[-w / 2, 0, -w / 2],
+					],
+					fill: { color: TREE_COLORS.leaves },
+				},
+			],
+		}),
+	]);
+};
+
+/**
+ * THE SEED TREE (design §10): a riverside tree as a prop, one piece among the characters at its
+ * foot (`sorted`, the forest's 1001), whose trunk is a footprint: solid to the tree kind's
+ * characters (`PROP_SHAPE_DEFAULTS.tree`: bear and fisherman). Its collider compiles to
+ * `{ from, zoneKind, footprints }`; a game opts in by drawing `tree#` with it (Zone art), and then
+ * its levels grow `tree#` zones (`salmonsMap.js` `salmonsTrees`).
+ */
+const treeDef = (): ComponentDef => ({
+	id: TREE_PROP_IDS.prop,
+	name: 'Tree (prop)',
+	version: 1,
+	scope: 'shared',
+	category: 'scenery',
+	internal: true,
+	root: {
+		id: `${TREE_PROP_IDS.prop}-root`,
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: `${TREE_PROP_IDS.prop}-tree`,
+				label: 'Tree',
+				kind: 'componentInstance',
+				x: 0,
+				y: 0,
+				componentId: TREE_PROP_IDS.tree,
+				propDepth: 'sorted',
+				propZOffset: 1001,
+			},
+		],
+	},
+	params: [
+		{
+			key: 'length',
+			kind: 'number',
+			default: 1,
+			engineProvided: true,
+			label: 'cells (the zone sets it: one)',
+		},
+		PARAMS.zone,
+	],
+	signalScope: 'zone',
+	prop: {
+		zoneKind: 'tree',
+		fromZone: { length: 'length' },
+		collider: { footprints: [{ node: `${TREE_PROP_IDS.prop}-tree`, ...TRUNK }] },
+		preview: { length: 1 },
+	},
+});
+
 let built: ComponentDef[] | undefined;
 const propDefs = (): ComponentDef[] =>
 	(built ??= [
@@ -489,13 +570,18 @@ const propDefs = (): ComponentDef[] =>
 		deckDef(BRIDGE_PROP_IDS.deckMiddle, 'Bridge deck (middle)', COLORS.middle),
 		deckDef(BRIDGE_PROP_IDS.deckFar, 'Bridge deck (far end)', COLORS.far),
 		slopeDef(),
+		treeDef(),
+		treePieceDef(),
 	]);
 const bridgeOf = (): ComponentDef => propDefs()[0];
+const treeOf = (): ComponentDef => propDefs().find((d) => d.id === TREE_PROP_IDS.prop)!;
 
 /** The prop built-ins, every piece def a seed prop places included. */
 export const PROP_COMPONENTS: ComponentDef[] = /* @__PURE__ */ propDefs();
 /** The seed bridge ({@link bridgeDef}). */
 export const BRIDGE_PROP_DEF: ComponentDef = /* @__PURE__ */ bridgeOf();
+/** The seed tree ({@link treeDef}). */
+export const TREE_PROP_DEF: ComponentDef = /* @__PURE__ */ treeOf();
 
 type Key = readonly [number, number];
 /** A component timeline of `componentId` keying channels of named nodes. */

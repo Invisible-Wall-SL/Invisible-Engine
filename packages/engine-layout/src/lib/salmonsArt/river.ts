@@ -19,6 +19,7 @@ import {
 	SALMONS_BIOME_CYCLE,
 	biomeAt,
 	biomeStretches,
+	salmonsBeachAt,
 	type SalmonsBiome,
 	type SalmonsBiomes,
 } from 'engine-mechanics';
@@ -97,8 +98,10 @@ import { zoneFrames, type RiverZoneArt, type ZoneFrames } from './zoneArt';
  * Every other piece, and every seeded choice, is as without it.
  */
 
-/** The families whose built-in piece a stamp replaces; any other family's stamp is drawn too. */
+/** The families whose built-in piece a stamp replaces; any other family's stamp is drawn too, but
+ *  a level's trees', whose pictures the `@trees` scenery picks. */
 const REPLACED_FAMILIES = ['rock#', 'whirlpool#'];
+const UNSTAMPED_FAMILIES = ['tree#'];
 /** The probe's count of the trees drawn with the trees' art (`regions()`). */
 const TREE_ART = 'zoneArt:@trees';
 
@@ -123,9 +126,6 @@ const FOREST_CAP = 12;
 const EDGE_FOREST = 4;
 /** How far the sea runs on past the world, cells: the view at the sea sees past its corners. */
 const SEA_MARGIN = 14;
-/** The beaches (the old client's `sandPeakU = riverLength − 4`, `sandFadeLen = 80`). */
-const SAND_PEAK_BEFORE_SEA = 4;
-const SAND_FADE_ROWS = 80;
 /** The old client's whirlpool, drawn 230 px wide, at K, for the engine's pool of r 90. */
 const WHIRLPOOL_W = 230.4 * K;
 const WHIRLPOOL_FPS = 9;
@@ -594,16 +594,9 @@ export function mountSalmonsRiver(
 			: { lo: 0, hi: cols - 1 };
 	};
 	/** How many cells of beach a row has past its water (the old client's `isBankAt`): 0 but in the
-	 *  last {@link SAND_FADE_ROWS} columns of a river on the original's grid. */
+	 *  last 80 columns of a river on the original's grid (`engine-mechanics` `salmonsBeachAt`). */
 	const riverRows = seaRow - sourceRows;
-	const beachOf = (r: number) => {
-		const gx = r - sourceRows;
-		if (!river.grid || gx < 0 || gx >= riverRows) return 0;
-		const peak = riverRows - SAND_PEAK_BEFORE_SEA;
-		const t = Math.max(0, Math.min(1, (gx - (peak - SAND_FADE_ROWS)) / SAND_FADE_ROWS));
-		const depth = Math.round(Math.sqrt(t) * 5);
-		return depth >= 2 ? depth : 0;
-	};
+	const beachOf = (r: number) => (river.grid ? salmonsBeachAt(r - sourceRows, riverRows) : 0);
 
 	// An autotile's art names its sides by the screen (`n` its up-right edge, `e` down-right, `s`
 	// down-left, `w` up-left, as the old client drew them): each world neighbour is read on the side
@@ -882,14 +875,16 @@ export function mountSalmonsRiver(
 		sprite.position.set(at.x, at.y + CELL / 4 - elevation.at(r * CELL));
 		return sprite;
 	};
-	const scatteredTree = (c: number, r: number) => {
-		const sprite = treeSprite(c, r, treeOf(r, random));
+	const scatteredTree = (c: number, r: number, variant: number) => {
+		const sprite = treeSprite(c, r, variant);
 		sprite.zIndex = zOf((c + 0.5) * CELL, (r + 0.5) * CELL, Z.tree);
 		standUp(sprite, boxOf(sprite));
 	};
-	/** A forest tree: in front of a player at its depth, so it stands among the players. */
-	const forestTree = (c: number, r: number) => {
-		const variant = treeOf(r, forestRandom);
+	/** A tree among the players at its foot, a player's depth plus one (the forest's and a level's
+	 *  riverside tree's: its trunk is solid, so a player stays on the side it came from). `raised`:
+	 *  at the depth of its foot as the ground raises it (back its lift on both axes, as a player
+	 *  standing there is drawn), so it sorts against a player upstream of a waterfall too. */
+	const amongTree = (c: number, r: number, variant: number, raised = false) => {
 		const x = (c + 0.5) * CELL;
 		const y = (r + 0.5) * CELL;
 		const at = project(x, y);
@@ -907,11 +902,13 @@ export function mountSalmonsRiver(
 				x1: at.x + half,
 				y1: at.y + CELL / 4 - lift,
 			},
-			z: amongZ(x, y, Z.forest),
+			z: raised ? amongZ(x - lift, y - lift, Z.forest) : amongZ(x, y, Z.forest),
 			at: { x: at.x, y: at.y + CELL / 4 - lift },
 			index: among.length,
 		});
 	};
+	/** A forest tree: in front of a player at its depth, so it stands among the players. */
+	const forestTree = (c: number, r: number) => amongTree(c, r, treeOf(r, forestRandom));
 	/** A piece among the players drawn in ground-depth order (`isoDepthOrder`): over every player
 	 *  whose depth is less than its old z (`offset`) less a player's. */
 	const amongZ = (x: number, y: number, offset: number) =>
@@ -961,9 +958,16 @@ export function mountSalmonsRiver(
 			// Under the shore's cut-out water: the water it meets.
 			if (near) water(c, r, near);
 			tile(grass, region(`grass_${compass(dry)}`), c, r, biome.grassTint);
-			if (random() < biome.treeChance) scatteredTree(c, r);
+			// A level that grows its own trees draws them below; its art still makes these draws, so
+			// every piece after them (the rocks) is the same.
+			if (random() < biome.treeChance) {
+				const variant = treeOf(r, random);
+				if (!river.trees) scatteredTree(c, r, variant);
+			}
 		}
 	}
+	for (const tree of river.trees ?? [])
+		amongTree(Math.round(tree.x / CELL), Math.round(tree.y / CELL), tree.variant, true);
 	for (let r = seaRow; r < rows + SEA_MARGIN; r++)
 		for (let c = -SEA_MARGIN; c < cols + SEA_MARGIN; c++) tile(seaLayer, sea, c, r);
 	// The forest's end caps: past the source, and (walled) past the sea's margin.
@@ -1171,7 +1175,7 @@ export function mountSalmonsRiver(
 
 	// Every other stamp, upright on its zone's centre, fitted inside the zone's box.
 	for (const { zone, family } of stamps) {
-		if (REPLACED_FAMILIES.includes(family)) continue;
+		if (REPLACED_FAMILIES.includes(family) || UNSTAMPED_FAMILIES.includes(family)) continue;
 		const own = stampOf(zone);
 		if (!own) continue;
 		const { stamp } = own;

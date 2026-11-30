@@ -17,6 +17,8 @@
  */
 
 import {
+	SALMONS_BIOMES,
+	SALMONS_BIOME_CYCLE,
 	biomeAt,
 	biomeStretchAt,
 	biomeStretches,
@@ -919,6 +921,81 @@ function catcherPlaces(key, course, P) {
 }
 
 /**
+ * How many cells of beach a column of the river has past its water (the old client's `isBankAt`,
+ * `sandPeakU = riverLength − 4`, `sandFadeLen = 80`): 0 but in the last 80 columns, deepening to 5
+ * towards the sea, and none under 2. `gx` the column, `riverRows` the river's columns. The art
+ * draws the beaches by it (`engine-layout` `salmonsArt/river.ts`) and the trees keep off them.
+ */
+export function salmonsBeachAt(gx, riverRows) {
+	if (gx < 0 || gx >= riverRows) return 0;
+	const peak = riverRows - 4;
+	const t = Math.max(0, Math.min(1, (gx - (peak - 80)) / 80));
+	const depth = Math.round(Math.sqrt(t) * 5);
+	return depth >= 2 ? depth : 0;
+}
+
+/** Cells round a bear's or fisherman's start that no tree stands on: the widest of them (a bear,
+ *  92 px) on a cell next to a trunk's would stand in it. */
+const TREE_CLEAR = 1;
+/** Cells kept clear past a bridge's ramp ends and either side of its row, so the way onto it is
+ *  open. */
+const TREE_RAMP_CLEAR = 1;
+/** A bridge's ramp, cells, when its prop names none (`salmonsRules.js` `BRIDGE_SLOPE`). */
+const RAMP_CELLS = 2;
+
+/**
+ * THE RIVERSIDE TREES of a level (design §10, owner 2026-11-29), made only for a game that draws
+ * them with a tree prop (`props['tree#']`, a shape of zone kind `tree`): with none the art draws
+ * its own as before and the level has none. Every grass cell of the strip past the water (each
+ * row's biome's `grass` cells, the beach left out, inside the world) draws from the level's own
+ * stream (`<seed>_trees`) at its biome's `treeChance`, and a tree takes one of the biome's `trees`
+ * by a second draw, row by row from the source. No tree stands within {@link TREE_CLEAR} cells
+ * of a bear's or fisherman's start, nor on a bridge's ramps and the cells round them, so no one
+ * starts in a trunk and every bridge can be walked onto. Each is `{ x, y, w, h, variant }`, its
+ * cell, world px; `undefined` for a game without the prop.
+ */
+function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, props }) {
+	const shape = props && Object.hasOwn(props, 'tree#') ? props['tree#'] : undefined;
+	if (shape?.zoneKind !== 'tree') return undefined;
+	const ramp = props && Object.hasOwn(props, 'bridge#') ? props['bridge#']?.ramp : undefined;
+	const kinds = biomes ?? { kinds: SALMONS_BIOMES, cycle: SALMONS_BIOME_CYCLE };
+	const clear = new Set();
+	const keep = (c, r) => clear.add(`${c},${r}`);
+	for (const at of botSpawns) {
+		const c = Math.floor(at.x / CELL);
+		const r = Math.floor(at.y / CELL);
+		for (let dr = -TREE_CLEAR; dr <= TREE_CLEAR; dr++)
+			for (let dc = -TREE_CLEAR; dc <= TREE_CLEAR; dc++) keep(c + dc, r + dr);
+	}
+	for (const b of bridges) {
+		const r = b.y / CELL;
+		const from = b.x / CELL - (ramp?.near ?? RAMP_CELLS) - TREE_RAMP_CLEAR;
+		const to = (b.x + b.w) / CELL - 1 + (ramp?.far ?? RAMP_CELLS) + TREE_RAMP_CLEAR;
+		for (let dr = -TREE_RAMP_CLEAR; dr <= TREE_RAMP_CLEAR; dr++)
+			for (let c = from; c <= to; c++) keep(c, r + dr);
+	}
+	const rng = seedRandom(`${key}_trees`);
+	const trees = [];
+	for (let gx = -P.sourceRows; gx < P.riverLength; gx++) {
+		const r = gx + P.sourceRows;
+		const column = columns[Math.max(0, gx)];
+		const lo = column.lo - gyMin;
+		const hi = column.hi - gyMin;
+		const kind = biomeAt(kinds, gx);
+		const beach = salmonsBeachAt(gx, P.riverLength);
+		for (let c = Math.max(0, lo - kind.grass); c <= Math.min(cols - 1, hi + kind.grass); c++) {
+			const out = c < lo ? lo - c : c > hi ? c - hi : 0;
+			if (!out || (beach && out <= beach)) continue;
+			if (!(rng() < kind.treeChance)) continue;
+			const variant = kind.trees[Math.floor(rng() * kind.trees.length)];
+			if (clear.has(`${c},${r}`)) continue;
+			trees.push({ x: c * CELL, y: r * CELL, w: CELL, h: CELL, variant });
+		}
+	}
+	return trees;
+}
+
+/**
  * The river a seed's level makes, in the engine's shape (`salmons.js` `SalmonsRiver`): the
  * original's map with the overlay on top, one grid cell = {@link CELL} px, the source at the top
  * and the sea at the bottom. Each run of columns of one width is a band (a waterfall column always
@@ -926,9 +1003,10 @@ function catcherPlaces(key, course, P) {
  * islands one rect per run of cells across a column. The salmon start across the original's spawn
  * line (`salmonSpawns`, a cell apart over its spread) and the bears and fishermen at the original's
  * catcher places (`botSpawns`); the room picks one of them at each spawn. Also `generator`, `grid`
- * (the cell ↔ world transform, for `/editor`), `bridges` and `orphans`.
+ * (the cell ↔ world transform, for `/editor`), `bridges`, `orphans`, and `trees` for a game whose
+ * `props` (`arcade.online.props`) draw the riverside trees with a tree prop ({@link riverTrees}).
  */
-export function salmonsMapRiver(seed = SALMONS_MAP_SEED, overlay, shape) {
+export function salmonsMapRiver(seed = SALMONS_MAP_SEED, overlay, shape, props) {
 	const key = String(seed);
 	const P = shape?.generator ?? G;
 	const course = riverCourse(key, shape);
@@ -1002,6 +1080,22 @@ export function salmonsMapRiver(seed = SALMONS_MAP_SEED, overlay, shape) {
 	const salmonSpawns = [];
 	for (let k = -spread; k <= spread; k++)
 		salmonSpawns.push(at({ gx: spawnGx, gy: course.axis(spawnGx) + k }));
+	const bridges = map.bridges.map((b) => ({
+		x: xOf(b.gyStart),
+		y: yOf(b.gx),
+		w: (b.gyEnd - b.gyStart + 1) * CELL,
+		h: CELL,
+		height: b.height,
+	}));
+	const trees = riverTrees(key, P, {
+		columns,
+		gyMin,
+		cols: gyMax - gyMin + 1,
+		biomes: shape?.biomes,
+		botSpawns,
+		bridges,
+		props,
+	});
 	return {
 		seed: typeof seed === 'number' ? seed : key,
 		generator: 'salmonsMap',
@@ -1021,13 +1115,8 @@ export function salmonsMapRiver(seed = SALMONS_MAP_SEED, overlay, shape) {
 		spawn: { x: xOf(Math.round((spawnCol.lo + spawnCol.hi) / 2)) + CELL / 2, y: yOf(spawnGx) },
 		salmonSpawns,
 		botSpawns,
-		bridges: map.bridges.map((b) => ({
-			x: xOf(b.gyStart),
-			y: yOf(b.gx),
-			w: (b.gyEnd - b.gyStart + 1) * CELL,
-			h: CELL,
-			height: b.height,
-		})),
+		bridges,
+		...(trees ? { trees } : {}),
 		grid: { cell: CELL, gyMin, sourceRows: P.sourceRows },
 		orphans,
 		...(shape?.biomes ? { biomes: shape.biomes } : {}),

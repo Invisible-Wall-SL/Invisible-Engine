@@ -35,6 +35,7 @@ export {
 	SALMONS_GENERATOR_PAIRS,
 	SALMONS_GENERATOR_WHOLE,
 	generatorParams,
+	salmonsBeachAt,
 } from './src/salmonsMap.js';
 export * from './src/cards.js';
 export * from './src/cardAi.js';
