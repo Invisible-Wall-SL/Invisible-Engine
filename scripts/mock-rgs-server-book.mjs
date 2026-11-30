@@ -33,8 +33,9 @@
  *      AUTO_COLLECT=0 (the partner's rule: a winning base round stays open until `collect`,
  *      whatever `play.context` says — the only way a round is left open to resume).
  * Test server only (`opts`, no env twin): `winBoost` 2..10, the `/config` Testing "Win chance" — a
- *      base spin that pays nothing is redealt up to that many deals in all (`winBoostOf`); never a
- *      bought, forced, `BIG_WIN` or `WIN_X` round, nor a free spin.
+ *      base spin that pays nothing is redealt up to that many deals in all for a line win that does
+ *      not trigger the feature (`boostedDeal`), so the feature keeps its own rate; never a bought,
+ *      forced, `BIG_WIN` or `WIN_X` round, nor a free spin.
  */
 
 import { createServer } from 'node:http';
@@ -598,19 +599,24 @@ export function createMockRgs(opts = {}) {
 	/** The spins `landed` books win from `table` (the project's, else the Book-of default). */
 	const drawAward = (table, landed) => drawAwardFrom(table, landed, randomAwards, nextRand);
 	const spinReels = () => Array.from({ length: 5 }, () => Array.from({ length: 3 }, pickSymbol));
-	/** A base deal under the project's `winBoost` (`winBoostOf`): a board that neither pays a line
-	 *  nor qualifies its books is redealt, up to that many deals in all. 1 ⇒ exactly `spinReels()`. */
+	/** A base deal under the project's `winBoost` (`winBoostOf`): the natural deal, kept when it pays a
+	 *  line or qualifies its books; else up to `winBoost - 1` redeals for a board that pays a line and
+	 *  does not qualify them, so the feature keeps its own rate. None found ⇒ the natural deal. 1 ⇒
+	 *  exactly `spinReels()`. */
 	const boostedDeal = (round) => {
-		let reels = spinReels();
-		for (let deals = 1; deals < winBoost; deals++) {
+		const triggers = (reels) => {
 			const scat = evaluateScatterTrigger(reels, authoredMin);
-			const pays =
-				(freeSpinsOn && scat !== null && scat.count >= triggerMin) ||
-				evaluatePaylines(reels, round.betPerLine, payTable).some((w) => w.pay > 0);
-			if (pays) break;
-			reels = spinReels();
+			return freeSpinsOn && scat !== null && scat.count >= triggerMin;
+		};
+		const paysLine = (reels) =>
+			evaluatePaylines(reels, round.betPerLine, payTable).some((w) => w.pay > 0);
+		const first = spinReels();
+		if (winBoost === 1 || triggers(first) || paysLine(first)) return first;
+		for (let deals = 1; deals < winBoost; deals++) {
+			const next = spinReels();
+			if (!triggers(next) && paysLine(next)) return next;
 		}
-		return reels;
+		return first;
 	};
 	const specialWeights = Object.entries(SPECIAL_WEIGHTS).filter(([sym]) => pool.pay.includes(sym));
 	const pickSpecialSymbol = () => {

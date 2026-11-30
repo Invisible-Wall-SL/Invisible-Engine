@@ -1401,9 +1401,10 @@ byte-identical to a game that never touched it.
 The **Testing** panel's **Win chance** makes a game win more often **while you test it on the
 [Invisible Test Server](test-server.md)**: _Off (×1)_, _×2_, _×3_, _×5_ or _×10_. At ×N, a base
 spin that pays nothing (no line, ways, cluster or scatter win, no scatter pay, and no free-spins
-trigger) is dealt again, up to N deals in all, and the first board that pays is kept (or the last
-deal, if none does). So ×5 turns a game that hits one spin in five into one that hits about two in
-three.
+trigger) is dealt again, up to N deals in all, for a board that **pays a win without triggering the
+bonus**; the first such board is kept, else the spin's own deal. So the boost adds line (ways,
+cluster, scatter) wins and the bonus keeps its own rate: ×5 turns a lines game that pays one spin in
+seven into one that pays about one in two, and ×10 into about three in four.
 
 - It changes **only what the Test Server's mock deals**. The pays, the strips and the RTP stay as
   authored, and a delivered game or a real game server never reads it.
