@@ -39,6 +39,9 @@ One small Node service that does two jobs:
    - **Desktop-launcher builds** have one mock that follows `source=live`, since
      their config was baked from the saved data when they were built.
 
+   A project's **Win chance** (`/config` → Testing) rides the same contract as `grid.winBoost`:
+   the lines-family and book mocks redeal a base spin that pays nothing, up to that many deals.
+
    The manifest's `grid`/`cascade` are only the fallback for a launcher that can't be
    reached, or an entry published before this existed.
 

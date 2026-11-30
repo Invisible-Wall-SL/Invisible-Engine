@@ -1667,9 +1667,11 @@
 					from a re-render — without it the second fire compares equal, the track is left as-is,
 					and a finished one-shot rig sits frozen on its last frame for the rest of the session.
 					Only while the cue is the ACTIVE override: a button state animation drives the track
-					declaratively and must keep the plain value comparison.
+					declaratively and keeps the plain value comparison — except a held "play to end" clip,
+					which carries its own token so every press restarts it, and whose completion releases
+					the hold (`oncomplete`).
 				-->
-				{@const replay = stateAnim ? undefined : sigAnim?.fire}
+				{@const replay = stateAnim ? stateAnim.replay : sigAnim?.fire}
 				{#if anim}
 					<!--
 						Completion signal (Invisible Flow — intro-complete sequencing): when the ACTIVE signal
@@ -1686,9 +1688,11 @@
 						then={oneShotToIdle ? effDefaultAnimation : undefined}
 						thenLoop={effLoop ?? true}
 						{replay}
-						oncomplete={completeSignal && firedSignals
-							? () => firedSignals.fire(completeSignal)
-							: undefined}
+						oncomplete={stateAnim
+							? stateAnim.oncomplete
+							: completeSignal && firedSignals
+								? () => firedSignals.fire(completeSignal)
+								: undefined}
 					/>
 				{/if}
 				<!--

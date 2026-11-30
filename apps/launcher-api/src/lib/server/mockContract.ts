@@ -44,12 +44,14 @@ import {
 	resolveGrowingWild,
 	resolveFreeSpins,
 	resolveOutcome,
+	resolveWinBoost,
 	resolveWinModel,
 	symbolsInPlay,
 	type GameConfigDoc,
 	type PaytableRow,
 	type PotsOverlayMockInputs,
 	type ResolvedFreeSpins,
+	withTesting,
 } from 'game-config';
 import {
 	bookMapping,
@@ -670,7 +672,10 @@ function projectGrid(
 			// keeps its grid byte-identical.
 			const freeSpins = projectBookFreeSpins(doc, projectKey);
 			const departs = Object.keys(freeSpins).length > 0;
-			if (!symbolPaytable && !symbols && !potsOverlay && !departs) return undefined;
+			const winBoost = resolveWinBoost(doc);
+			if (!symbolPaytable && !symbols && !potsOverlay && !departs && winBoost === 1) {
+				return undefined;
+			}
 			return {
 				reels,
 				rows,
@@ -679,6 +684,7 @@ function projectGrid(
 				...(symbols ? { symbols } : {}),
 				...(potsOverlay ? { potsOverlay } : {}),
 				...freeSpins,
+				...(winBoost > 1 ? { winBoost } : {}),
 			};
 		}
 		if (protocol === 'lines' && !paylines.length) return undefined;
@@ -750,6 +756,8 @@ function projectGrid(
 			projectLinesMapping(doc),
 			projectKey,
 		);
+		// The Testing "Win chance", last and only when on, so every other contract is unchanged.
+		const winBoost = resolveWinBoost(doc);
 		return {
 			reels,
 			rows,
@@ -769,6 +777,7 @@ function projectGrid(
 			...(scatterWild ? { scatterWild: true } : {}),
 			...wildRewrite,
 			...(potsOverlay ? { potsOverlay } : {}),
+			...(winBoost > 1 ? { winBoost } : {}),
 		};
 	} catch {
 		return undefined;
@@ -823,6 +832,10 @@ function deriveMockContract(
 	};
 }
 
+/** `doc` with the snapshot's Testing block, which the normalizer drops (`withTesting`). */
+const withTestingOf = (doc: GameConfigDoc | undefined, raw: unknown): GameConfigDoc | null =>
+	doc ? withTesting(doc, raw) : null;
+
 /**
  * The contract of one assembled runtime bundle — the config and symbols its client boots. Publish
  * calls this on the bundle it is about to freeze, so the manifest's fallback copy describes the
@@ -840,7 +853,7 @@ export function mockContractOfBundle(
 	// the mock the same way it reaches the game drawing it.
 	return deriveMockContract(
 		protocol,
-		bundle.config ? (normalizeGameConfigDoc(bundle.config) ?? null) : null,
+		bundle.config ? withTestingOf(normalizeGameConfigDoc(bundle.config), bundle.config) : null,
 		bundleSymbolFacts(bundle.symbols),
 		projectKey,
 		gameType,

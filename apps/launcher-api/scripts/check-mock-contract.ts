@@ -32,6 +32,7 @@ import {
 	symbolsWithRole,
 	type GameConfigDoc,
 	type PaytableRow,
+	withTesting,
 } from 'game-config';
 
 // ── In-memory R2 ─────────────────────────────────────────────────────────────
@@ -933,6 +934,39 @@ await check('the lines mock deals and prices a renamed symbol under its server n
 	eq(after.symbolPaytable, before.symbolPaytable, 'the same server prices');
 	const unnamed = linesGrid(normalizeGameConfigDoc(renamed.doc)!);
 	eq(unnamed.symbols?.includes('PIC5'), false, 'without the names, M1 has no server symbol');
+});
+
+console.info('the Testing "Win chance" (winBoost)');
+
+await check('winBoost rides last on the lines and book grids, only when on', () => {
+	const boosted = (config: GameConfigDoc, winBoost: unknown) =>
+		withTesting(normalizeGameConfigDoc(config)!, { testing: { winBoost } });
+	const linesOf = (config: GameConfigDoc) =>
+		mockContractOfBundle('lines', { config, symbols: NO_SYMBOLS }, 'wb').grid ?? {};
+	const plain = linesOf(template('lines'));
+	eq('winBoost' in plain, false, 'absent by default');
+	eq(normalizeGameConfigDoc({ ...template('lines'), testing: { winBoost: 5 } })!.testing, undefined, 'the runtime normalizer never keeps it'); // prettier-ignore
+	eq('testing' in boosted(template('lines'), 1), false, '×1 stores no testing block');
+	eq(boosted(template('lines'), 'x').testing, undefined, 'garbage stores none');
+	eq(linesOf(boosted(template('lines'), 1)), plain, '×1 is the plain grid');
+	const five = linesOf(boosted(template('lines'), 5));
+	eq(Object.keys(five).at(-1), 'winBoost', 'last');
+	eq(five.winBoost, 5, 'lines');
+	eq({ ...five, winBoost: undefined }, { ...plain, winBoost: undefined }, 'nothing else moves');
+	eq(linesOf(boosted(template('lines'), 99)).winBoost, 10, 'clamped to 10');
+	const book = bookGrid(boosted(unpriced(), 3));
+	eq(Object.keys(book), ['reels', 'rows', 'paylines', 'winBoost'], 'book: alone makes a grid');
+	eq(book.winBoost, 3, 'book');
+	eq(mockContractOfBundle('book', { config: unpriced(), symbols: NO_SYMBOLS }, 'b').grid, undefined, 'book ×1: still no grid'); // prettier-ignore
+});
+
+await check('the test server keeps an integer 2..10 and drops anything else', async () => {
+	const { validGrid } = await import('../../../services/test-server/makeMock.mjs');
+	const board = { reels: 5, rows: 3, paylines: [] };
+	eq(validGrid({ ...board, winBoost: 5 })?.winBoost, 5, '5 kept');
+	for (const bad of [1, 0, 11, 2.5, '5', null]) {
+		eq('winBoost' in (validGrid({ ...board, winBoost: bad }) ?? {}), false, `${bad} dropped`);
+	}
 });
 
 console.info('free play (game-families §2.3, §6.3)');
