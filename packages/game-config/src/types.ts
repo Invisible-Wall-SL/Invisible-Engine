@@ -704,8 +704,21 @@ export type GameConfigDoc = {
 	 * keeps tracking the catalogue instead of freezing to whatever it held the day they saved.
 	 */
 	sounds?: GameSounds;
+	/**
+	 * OPTIONAL testing aids for the Invisible Test Server's mock RGS (see {@link GameTesting}). An
+	 * INVISIBLE-ENGINE extension; the game, the bake and a delivery never read it, and it changes no
+	 * pay, strip or RTP. Absent ⇒ nothing boosted. Read it through `resolveWinBoost`.
+	 */
+	testing?: GameTesting;
 	updatedAt?: string;
 };
+
+/**
+ * Testing aids that only the Invisible Test Server's mocks act on. `winBoost` is the "Win chance":
+ * a base spin that pays nothing is redealt, up to this many deals in all — an integer 2..10, stored
+ * only when above 1.
+ */
+export type GameTesting = { winBoost?: number };
 
 /**
  * The compiled `apps/lines/src/game/config.ts` default export, before normalization. Structurally

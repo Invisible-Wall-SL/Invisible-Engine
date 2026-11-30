@@ -37,6 +37,11 @@
  *   WIN_X=10,20,40            the n-th base spin pays ≥ WIN_X[n] × the stake (`parseWinX`)
  *   BUY=1                     a TABLE game selling the default template's buy (`bonus`, 100×)
  *
+ * Options only the test server passes (`createMockRgs(opts)`, no env twin):
+ *   winBoost: 2..10           TESTING "Win chance" from `/config`: a base spin that pays nothing is
+ *                             redealt up to this many deals in all (`winBoostOf`); not on a bought,
+ *                             forced or `WIN_X` round, nor a free spin. Absent/1 ⇒ today's deal
+ *
  * Endpoints:
  *   POST …/rgs/engine?sid=&seq=&gid=    — main batched-action endpoint
  *   GET  …/healthz                       — { ok: true }
@@ -342,6 +347,18 @@ export const parseWinX = (raw) =>
 		.filter((t) => t.trim() !== '')
 		.map(Number)
 		.filter((n) => Number.isFinite(n) && n > 0);
+
+/** The highest `winBoost` a mock honours — the `/config` Testing select's top step. */
+export const MAX_WIN_BOOST = 10;
+
+/**
+ * `winBoost` — the TEST-ONLY "Win chance" a project sets in `/config` (Testing) for the Invisible
+ * Test Server: a base spin that pays nothing (and does not trigger the feature) is redealt, up to
+ * this many deals in all, keeping the first paying board, else the last deal. An integer 2..10;
+ * anything else is 1, which redeals nothing and so draws exactly the stream an unboosted mock draws.
+ */
+export const winBoostOf = (raw) =>
+	Number.isInteger(raw) && raw > 1 ? Math.min(raw, MAX_WIN_BOOST) : 1;
 
 /**
  * The board, built from `dealt`, that pays the smallest multiple of the stake at or above `target`
@@ -885,7 +902,8 @@ export const carrySession = (session, { keepBetShape }) => ({
  *   cascade?: boolean, cascadeDemo?: boolean, quiet?: boolean, forceTrigger?: boolean,
  *   freeSpins?: false, freeSpinsTrigger?: { symbol: string, count: number },
  *   freeSpinsAwards?: { awards: object[], retrigger: object[], random: boolean },
- *   freeSpinsTriggerStrips?: { basegame?: object[], freegame?: object[] } }} [opts]
+ *   freeSpinsTriggerStrips?: { basegame?: object[], freegame?: object[] },
+ *   winBoost?: number }} [opts]
  *   `freeSpins: false` (the project's Game Config turned free spins off) means the feature never
  *   opens: no base spin, forced trigger or bought round enters it, a bought option is refused at
  *   `bet`, and scatters still land and pay their scatter pay. `freeSpinsTrigger` is the project's
@@ -1157,6 +1175,7 @@ export function createMockRgs(opts = {}) {
 	const stackedDeal = opts.stacked === true || process.env.STACKED === '1';
 	const winX = parseWinX(opts.winX ?? process.env.WIN_X);
 	let baseSpinsDealt = 0;
+	const winBoost = winBoostOf(opts.winBoost);
 
 	/**
 	 * WHAT TRIGGERS FREE SPINS — the project's rule when it states one (`opts.freeSpinsTrigger`),
@@ -1426,6 +1445,13 @@ export function createMockRgs(opts = {}) {
 			return evaluateScatterPays(board, base, wild, { ...scatterPaysOpts, ...o });
 		return evaluatePaylines(board, base, paylines, wild, o);
 	};
+
+	/** Does a dealt base board pay anything — a win, a scatter pay, or the feature trigger? The
+	 *  `winBoost` redeal asks it of the board as dealt, before any wild rewrite. */
+	const basePays = (board, round) =>
+		(freeSpinsOn && triggerCount(board) >= triggerMin) ||
+		evaluateScatters(board, round.baseTotal, SCATTER_PAYS ?? SCATTER_PAY_TABLE).win !== null ||
+		evaluatePayWins(board, round).some((w) => w.pay > 0);
 
 	/** The wild rewrite of one spin's dealt board (`wildRewrite`), or null on a game without it. */
 	const rewriteWilds = (dealt, freeSpins) => wildRewrite?.rewrite(dealt, { freeSpins }) ?? null;
@@ -2362,15 +2388,20 @@ export function createMockRgs(opts = {}) {
 					}
 
 					// ----- BASE SPIN -----
-					const shuffled = stackedDeal ? spinReelsStacked() : spinReels('basegame');
 					// A round that enters the feature anyway (bought, `FORCE_TRIGGER`) is never forced to pay,
 					// and does not use up a `WIN_X` entry.
 					// The add-on's `feature` force enters it like `FORCE_TRIGGER`.
 					const hostFeature = freeSpinsOn && turn?.hostFeature === true;
-					const forcedX =
-						pendingRound.isBuy || pendingRound.potsBought || forceTrigger || hostFeature
-							? undefined
-							: winX[baseSpinsDealt++];
+					const entersAnyway =
+						pendingRound.isBuy || pendingRound.potsBought || forceTrigger || hostFeature;
+					const forcedX = entersAnyway ? undefined : winX[baseSpinsDealt++];
+					const dealBase = () => (stackedDeal ? spinReelsStacked() : spinReels('basegame'));
+					let shuffled = dealBase();
+					if (!entersAnyway && forcedX === undefined) {
+						for (let deals = 1; deals < winBoost && !basePays(shuffled, pendingRound); deals++) {
+							shuffled = dealBase();
+						}
+					}
 					// The forced win must not open the feature, so the board it builds holds no trigger
 					// symbol: the trigger's cells are refilled and it is never the symbol that pays. With
 					// the default 3+ SCAT rule that is exactly the scatter-free board it always built.

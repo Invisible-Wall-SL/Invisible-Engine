@@ -423,6 +423,10 @@ export interface TestServerGameEntry {
 		/** The project's pots overlay (`potsOverlayMockInputs`), which the book or lines mock deals token
 		 *  drops and pot bonuses from beside its own rounds. Present only when the config has the block. */
 		potsOverlay?: PotsOverlayMockInputs;
+		/** The `/config` Testing "Win chance" (lines-family and book mocks): a base spin that pays
+		 *  nothing is redealt, up to this many deals in all. An integer 2..10; absent ⇒ no redeal,
+		 *  exactly as before. See game-config's `resolveWinBoost`. */
+		winBoost?: number;
 		/** A `match3` game's board, column strips, minRun, moves and paytable in the project's OWN
 		 *  names (`match3MockInputs`), which the match-3 mock deals from. Present only for that
 		 *  protocol; such a grid carries nothing else but the board and an empty `paylines`. */
