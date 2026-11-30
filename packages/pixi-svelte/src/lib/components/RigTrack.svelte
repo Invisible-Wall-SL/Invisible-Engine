@@ -110,6 +110,9 @@
 				rig.update(0);
 			} catch (error) {
 				console.error(error);
+				// A one-shot that cannot play is over: whoever waits on its end (a held button
+				// state, a completion signal) must not wait forever.
+				if (!props.loop) props.oncomplete?.();
 				const animations = rig?.state?.data?.skeletonData?.animations;
 				if (animations) {
 					console.log(

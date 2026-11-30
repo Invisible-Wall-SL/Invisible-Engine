@@ -89,10 +89,13 @@
 	import {
 		resolveButtonStateImage,
 		resolveButtonStateAnimation,
+		stepStateAnimLatch,
+		releaseStateAnimLatch,
+		type StateAnimLatch,
 		mergeButtonStateAnimations,
 		BUTTON_STATE_IMAGE_KEYS,
 	} from './buttonStateImage';
-	import { setComponentStateAnims } from './componentStateAnimContext';
+	import { setComponentStateAnims, type ComponentStateAnim } from './componentStateAnimContext';
 	import { setComponentRigRest } from './componentRigRestContext';
 	import { getComponentValueSource, type ValueSource } from './registerComponentValues';
 	import { expandSourceTemplate } from './valueBindings';
@@ -1444,10 +1447,16 @@
 	// in a non-button component, or with no `stateAnimations`, never gets an entry, so
 	// it falls through to its signal cue / `defaultAnimation` (parity). When the current
 	// state cascades to nothing, the node's entry is cleared so the rig returns to its
-	// resting `defaultAnimation`.
-	let stateAnims = $state<Record<string, { animation: string; loop?: boolean }>>({});
+	// resting `defaultAnimation`. A state ticked "play to end" is latched per rig
+	// (`stepStateAnimLatch`) so its clip finishes even after the press that started it ends;
+	// the rig's completion releases the latch and bumps `stateLatchReleased` to re-resolve.
+	let stateAnims = $state<Record<string, ComponentStateAnim>>({});
+	const stateLatches: Record<string, StateAnimLatch> = {};
+	let stateAnimFire = 0;
+	let stateLatchReleased = $state(0);
 	$effect(() => {
 		if (!interactive || stateAnimNodes.size === 0) return;
+		void stateLatchReleased;
 		const flags = {
 			hovered,
 			pressed,
@@ -1456,8 +1465,23 @@
 			spinning: liveSpinning === true,
 		};
 		for (const [nodeId, map] of stateAnimNodes) {
-			const resolved = resolveButtonStateAnimation(map, flags);
-			if (resolved) stateAnims[nodeId] = { animation: resolved.animation, loop: resolved.loop };
+			const held = (stateLatches[nodeId] ??= {});
+			const play = stepStateAnimLatch(
+				held,
+				resolveButtonStateAnimation(map, flags),
+				() => ++stateAnimFire,
+			);
+			const replay = play?.replay;
+			if (play)
+				stateAnims[nodeId] = {
+					...play,
+					oncomplete:
+						replay === undefined
+							? undefined
+							: () => {
+									if (releaseStateAnimLatch(held, replay)) stateLatchReleased++;
+								},
+				};
 			else if (stateAnims[nodeId]) delete stateAnims[nodeId];
 		}
 	});

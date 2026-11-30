@@ -58,6 +58,7 @@
 		type LayoutProfile,
 		type ResolutionTierId,
 		type StoredResolutionTierId,
+		withStateAnimOption,
 	} from 'engine-layout';
 	import { modelOnlyResolutionTiers } from '$lib/resolutionTierIds';
 	import ColorField from '$lib/ColorField.svelte';
@@ -4360,19 +4361,19 @@
 							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
 							const map = { ...(all[nodeId] ?? {}) };
 							const trimmed = animation.trim();
-							if (trimmed) map[state] = { animation: trimmed, loop: map[state]?.loop };
+							if (trimmed) map[state] = { ...map[state], animation: trimmed };
 							else delete map[state];
 							if (Object.keys(map).length) all[nodeId] = map;
 							else delete all[nodeId];
 							selectedNode.stateAnimationOverrides = Object.keys(all).length ? all : undefined;
 							markDirty();
 						}}
-						onSetInstanceStateAnimLoop={(nodeId, state, loop) => {
+						onSetInstanceStateAnimOption={(nodeId, state, option, on) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
 							const cur = selectedNode.stateAnimationOverrides?.[nodeId]?.[state];
 							if (!cur) return;
 							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							all[nodeId] = { ...all[nodeId], [state]: { ...cur, loop: loop || undefined } };
+							all[nodeId] = { ...all[nodeId], [state]: withStateAnimOption(cur, option, on) };
 							selectedNode.stateAnimationOverrides = all;
 							markDirty();
 						}}

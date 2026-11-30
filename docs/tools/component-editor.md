@@ -198,6 +198,15 @@ tick the interaction states you need and pick each state's art (bind your backgr
 sprite's region to **normal**; the engine swaps it on hover / press / selected / …). Each
 state can still be overridden per placement.
 
+A **rig** in a button component has **Plays on button state** instead: one animation per
+state (hover, pressed, selected, downstate, spinning, stop hover, stop pressed), each with two
+ticks. **loop** repeats the clip while the state lasts. **play to end** plays it once, in
+full, every time the state starts, even if the state ends first. Use it for **pressed** and
+**stop pressed**: a click is held for only about 100 ms, so without the tick the spin starts
+and its **spinning** clip cuts the press clip a few frames in. With it, the press clip
+finishes and then the button shows whatever state it is in by then. A new press restarts the
+clip. The two ticks exclude each other, and both can be set per placement.
+
 A custom input does nothing until a node reads it. Select a node and use its **Bind to
 param** section to point a field at an input: **Image — atlas frame ← param** or the tint
 on a sprite, **Text ← param** and the font / size / colour fields on a text node. Then set

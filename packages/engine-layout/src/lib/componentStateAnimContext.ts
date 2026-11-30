@@ -13,14 +13,19 @@ import { setContext, getContext } from 'svelte';
  */
 const NS = '@@engine_layout_component_state_anims';
 
-export function setComponentStateAnims(
-	map: Record<string, { animation: string; loop?: boolean }>,
-): void {
+/** A rig's state playback. `replay` + `oncomplete` are set only while a "play to end" clip is
+ * held: the token restarts it on a repeat press, the callback releases the hold at its end. */
+export interface ComponentStateAnim {
+	animation: string;
+	loop?: boolean;
+	replay?: number;
+	oncomplete?: () => void;
+}
+
+export function setComponentStateAnims(map: Record<string, ComponentStateAnim>): void {
 	setContext(NS, map);
 }
 
-export function getComponentStateAnims():
-	| Record<string, { animation: string; loop?: boolean }>
-	| undefined {
+export function getComponentStateAnims(): Record<string, ComponentStateAnim> | undefined {
 	return getContext(NS);
 }
