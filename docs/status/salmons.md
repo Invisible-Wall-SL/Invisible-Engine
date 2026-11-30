@@ -19,6 +19,71 @@ upload.
 
 ## Current state
 
+- **Riverside trees as props: a solid trunk, sorted in front or behind (2026-11-29; owner: "I need
+  the character to be sorted in front or in the back … and also collision on the tree", "all of
+  this needs to be optional, so it can be reused … on the bridge pillar"; in review; branch
+  `claude/nifty-wozniak-kpitd9`; agent `arcade-games`; plan and decisions:
+  [design/arcade-prop-components](../design/arcade-prop-components.md) §10, T1–T3 built, T4's
+  canvas open).** Opt-in: Salmons plays and draws exactly as before until `tree#` is drawn with a
+  tree prop.
+  - **Footprints, any prop.** A prop's collider may carry `footprints` (cells, at the foot of a
+    root piece; a piece on every cell gets one per cell; own `characters` or the prop's; at most
+    4). They compile into the shape only when present (`propShape.js` `compilePropShape`, the
+    `game-config` mirror, the launcher's `normalizeProp`) and become solid zones `<zone>Foot<k>`
+    (`propFootprintBoxes`). A bridge with none compiles to `{ from, zoneKind }`, its zones, rules
+    and hash unchanged. A footprint on the seed bridge's repeated pillars is pinned in
+    `check:prop-shape` (one solid per deck cell); the seed bridge itself has none.
+  - **The tree prop.** `PROP_ZONE_KINDS` gains `tree` (default characters bear and fisherman).
+    The seed `treeProp` (internal, scenery, one `sorted` piece at 1001) carries a half-cell trunk
+    footprint. `/config` → Zone art lists a `tree#` row for a Salmons game (× 0 until used);
+    choosing a duplicate of **Tree (prop)** there compiles its collider into
+    `arcade.online.props['tree#']` on save.
+  - **The level grows them** (`salmonsMap.js` `riverTrees`, only when the props name a tree
+    prop): every grass cell of its biome's strip, off the water, beach and world edge, draws from
+    `<seed>_trees` at the biome's `treeChance`, with the biome's variants. None lies within a cell
+    of a bear's or fisherman's start, nor on a bridge's ramps or a cell round them. `make(seed,
+    levels, props)` now takes the props, so the room, the device (which adopts the room's props)
+    and `/config`'s level preview make the same trees, and `levelHash` moves with them
+    (`differs` names `trees`).
+  - **The art.** A level with trees: the river draws them from the level among the players, at
+    their foot, at the forest's depth (1001) taken at the foot as the ground raises it, so a tree
+    upstream of a waterfall sorts against a player standing there. The art still makes every
+    `random()` draw it made, so the rocks keep their pictures and flips. A `tree#` still or clip
+    stamp is not drawn (the pictures stay `@trees`'). With no tree prop the river is the same as
+    before, piece for piece (the pinned fingerprints).
+  - **The editor card** (`/editor` Prop card, [tools/component-editor](../tools/component-editor.md)):
+    **Characters** for any prop, a **Footprints** list (piece, x, y, w, h, characters), the bridge
+    rows only on a bridge, a tree made a bridge gets today's deck. The prop stage does not draw a
+    footprint yet (T4).
+  - **Gates.** New `check:salmons-trees` 7 (opt-in; every tree on grass off water, beach, sand
+    and edge, 5 seeds × 2 level sets; no start in a trunk; a bear or fisherman walking at a trunk
+    from 5 ways never stands in it and is stopped head-on; a salmon passes, and is stopped once
+    named in the shape's or a footprint's `characters`; the device's level from the room's state
+    has the room's trunks and fingerprint; 90 s of bots never stand in a trunk, the longest hold
+    in place 5.6 s with trees against 4.4 s without). `check:prop-shape` 52 (was 45),
+    `check:salmons-art` 58 (was 57; the tree level's drawing),
+    `check:zone-art` 154 (was 152), launcher `check:component-prop-editor` 72 (was 59). Unchanged:
+    `check:room-levels` 22, `check:online-rules` 40, `check:room-sim` 43, `check:salmon-bots` 13,
+    `check:salmons-levels` 28, `check:salmons-heights` 24, `check:prop-depth` 32,
+    `check:salmons-course` 21, `check:save-keeps-unknown-blocks` 170,
+    `check:game-config-family` 580, `check:component-state-machine` 227,
+    `check:component-repeat-segments` 81, `check:component-links` 71,
+    `check:editor-level-generator` 6; `test-hold-and-win-template` OK (the two tree defs pinned).
+    `check:svelte` at baseline (engine-layout 290, launcher-api 44); lint clean.
+  - **Play.** `salmons-play.mjs --tree-prop` 4/4 (new, [playtest/salmons.md](../playtest/salmons.md)):
+    walking into a trunk from the front and from behind he is never in it (the slide carries him
+    round), and the page draws him over the tree in front, under it behind. The full run 103/103,
+    `--bridge-component` 8/8, `--trees` 4/4.
+  - **Bytes** (`check:runtime-bytes`, re-recorded): lines, match-3 and card identical. Arcade's
+    main bundle +1,154 B gzip and its Salmons art chunk +220 B; arcade3d's +1,036 B and +219 B.
+  - **Found, not changed:** the forest trees (`forestTree`) sort at their foot's flat depth, so
+    upstream of a waterfall (the ground raised 576 px on seed 1's upper river) a forest tree is
+    drawn over a player up to 1,152 depth px (24 cells' worth) in front of it. The level trees
+    sort by the raised foot. **Owner, 2026-11-29: leave the forest as it is for now** (not a bug
+    to fix unasked; re-open only on the owner's ask).
+  - **Owner steps.** Take it live: duplicate **Tree (prop)** in `/editor`, pick it on Zone art's
+    `tree#` row in `/config`, save and publish (a game server and runtime with this change).
+
 - **Performance review and plan (2026-11-27; owner: "understand why the salmon game is running
   slow … levels … draw calls … the net code"; plan:
   [design/salmons-performance](../design/salmons-performance.md)).** Eleven profiler readings and a

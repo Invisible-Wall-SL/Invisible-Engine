@@ -53,7 +53,7 @@ export function propPieces(def: ComponentDef, zone: PropZone, cell: number): Pro
 	/** A ramp's length in cells, as the compile reads it: a number, or its param's default. */
 	const defaults = Object.fromEntries((def.params ?? []).map((p) => [p.key, p.default]));
 	const rampOf = (end: 'near' | 'far'): number =>
-		propCellOf(prop.collider.ramps[end].length, { ...defaults, ...shared });
+		propCellOf(prop.collider.ramps?.[end].length, { ...defaults, ...shared });
 	const out: PropPiece[] = [];
 	for (const child of def.root.children) {
 		const band: PropDepth = child.propDepth ?? def.root.propDepth ?? 'sorted';

@@ -40,6 +40,10 @@ export const SALMONS_BUILT_IN_ZONE_ART: Readonly<
 	},
 	'sandbank#': { label: 'Built-in sand tiles', pictures: [['terrain', 'sand_c']] },
 	'bridge#': { label: 'Built-in placeholder bridge, drawn in code', pictures: [], drawn: 'bridge' },
+	'tree#': {
+		label: 'No level trees: the art scatters its own (a tree component grows them, solid)',
+		pictures: [],
+	},
 	source: {
 		label: 'Built-in river water and forest, drawn in code',
 		pictures: [],

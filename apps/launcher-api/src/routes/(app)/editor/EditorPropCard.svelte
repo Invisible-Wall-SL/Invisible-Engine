@@ -1,26 +1,37 @@
 <script lang="ts">
 	/**
 	 * The open component's PROP block (`docs/design/arcade-prop-components.md` §7 P7): what zone it
-	 * stands on, the zone it previews on, and its collider — the snap, the two ramps and the height
-	 * (each a number or a param), the hole, the side exit and the solids. Its problems are the
+	 * stands on, the zone it previews on, and its collider — who it carries or stops, its footprints
+	 * and, for a bridge, the snap, the two ramps and the height (each a number or a param), the hole,
+	 * the side exit and the solids. Its problems are the
 	 * compile's own (`propShapeErrors`), read live. Edits the draft in place (`propEdit.ts`).
 	 */
-	import type { ComponentDef, PropCollider } from 'engine-layout';
+	import { bridgeColliderOf, type ComponentDef, type PropCollider } from 'engine-layout';
 	import {
 		PROP_HOLES,
+		PROP_SHAPE_DEFAULTS,
 		PROP_SOLID_SIDES,
 		PROP_ZONE_KINDS,
 		propShapeErrors,
+		type PropZoneKind,
 	} from 'engine-mechanics/src/propShape.js';
 
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import {
+		addPropFootprint,
+		canAddPropFootprint,
+		characterList,
 		makeProp,
 		propLengthIsParam,
 		propLengthValue,
+		propPieceNodes,
+		removePropFootprint,
 		removePropSolid,
+		setPropCharacters,
+		setPropFootprint,
+		setPropFootprintBox,
 		setPropHole,
 		setPropLength,
 		setPropPreview,
@@ -116,6 +127,7 @@
 		<p class="muted small">Not a prop.</p>
 	{:else}
 		{@const c = prop.collider as PropCollider}
+		{@const bridge = !!bridgeColliderOf(c)}
 		<div class="grid">
 			<label class="field">
 				<span>Zone kind</span>
@@ -140,90 +152,109 @@
 					onchange={(e) => edit(() => setPropPreview(def, 'length', num(e)))}
 				/>
 			</label>
-			<label class="field">
-				<span>Preview height</span>
-				<input
-					type="number"
-					min="1"
-					step="1"
-					value={prop.preview?.height ?? 6}
-					disabled={readOnly}
-					onchange={(e) => edit(() => setPropPreview(def, 'height', num(e)))}
-				/>
-			</label>
-			<label class="field">
-				<span
-					>Snap <InfoTip
-						>Cells either side of the deck’s row within which a character is put on the deck (at
-						most 1).</InfoTip
-					></span
-				>
-				<input
-					type="number"
-					min="0.05"
-					max="1"
-					step="0.05"
-					value={c.snap}
-					disabled={readOnly}
-					onchange={(e) => edit(() => setPropSnap(def, num(e)))}
-				/>
-			</label>
-			{#each LENGTHS as row (row.field)}
-				<div class="field">
-					<span>{row.label} <InfoTip>{row.tip}</InfoTip></span>
-					<div class="with-toggle">
-						<input
-							type="number"
-							min={row.field === 'height' ? 0.5 : 1}
-							step={row.field === 'height' ? 0.5 : 1}
-							value={lengths[row.field].value}
-							disabled={readOnly}
-							aria-label={row.label}
-							onchange={(e) => edit(() => setPropLength(def, row.field, num(e)))}
-						/>
-						<label class="toggle" title="Follow a param instead of a number">
+			{#if bridge}
+				<label class="field">
+					<span>Preview height</span>
+					<input
+						type="number"
+						min="1"
+						step="1"
+						value={prop.preview?.height ?? 6}
+						disabled={readOnly}
+						onchange={(e) => edit(() => setPropPreview(def, 'height', num(e)))}
+					/>
+				</label>
+				<label class="field">
+					<span
+						>Snap <InfoTip
+							>Cells either side of the deck’s row within which a character is put on the deck (at
+							most 1).</InfoTip
+						></span
+					>
+					<input
+						type="number"
+						min="0.05"
+						max="1"
+						step="0.05"
+						value={c.snap}
+						disabled={readOnly}
+						onchange={(e) => edit(() => setPropSnap(def, num(e)))}
+					/>
+				</label>
+				{#each LENGTHS as row (row.field)}
+					<div class="field">
+						<span>{row.label} <InfoTip>{row.tip}</InfoTip></span>
+						<div class="with-toggle">
 							<input
-								type="checkbox"
-								checked={lengths[row.field].param}
+								type="number"
+								min={row.field === 'height' ? 0.5 : 1}
+								step={row.field === 'height' ? 0.5 : 1}
+								value={lengths[row.field].value}
 								disabled={readOnly}
-								onchange={() => edit(() => togglePropLengthParam(def, row.field))}
+								aria-label={row.label}
+								onchange={(e) => edit(() => setPropLength(def, row.field, num(e)))}
 							/>
-							param
-						</label>
+							<label class="toggle" title="Follow a param instead of a number">
+								<input
+									type="checkbox"
+									checked={lengths[row.field].param}
+									disabled={readOnly}
+									onchange={() => edit(() => togglePropLengthParam(def, row.field))}
+								/>
+								param
+							</label>
+						</div>
 					</div>
-				</div>
-			{/each}
-			<label class="field">
+				{/each}
+				<label class="field">
+					<span
+						>Hole <InfoTip>Where the water under it opens to the characters it carries.</InfoTip
+						></span
+					>
+					<select
+						value={c.hole}
+						disabled={readOnly}
+						onchange={(e) =>
+							edit(() => setPropHole(def, e.currentTarget.value as PropCollider['hole']))}
+					>
+						{#each PROP_HOLES as hole (hole)}
+							<option value={hole}>{hole === 'deckAndRamps' ? 'deck and ramps' : hole}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="check">
+					<input
+						type="checkbox"
+						checked={c.sideExit === true}
+						disabled={readOnly}
+						onchange={(e) => edit(() => setPropSideExit(def, e.currentTarget.checked))}
+					/>
+					Side exit
+					<InfoTip
+						>Off: a character on the deck is held on its row. On: one walking across the row steps
+						off the side, unless a solid (a railing) stops it.</InfoTip
+					>
+				</label>
+			{/if}
+			<label class="field wide">
 				<span
-					>Hole <InfoTip>Where the water under it opens to the characters it carries.</InfoTip
+					>Characters <InfoTip
+						>Who it carries or its footprints stop, character ids separated by commas. Empty: the
+						zone kind's own ({PROP_SHAPE_DEFAULTS[prop.zoneKind as PropZoneKind]?.characters.join(
+							', ',
+						) ?? 'the rule’s'}).</InfoTip
 					></span
 				>
-				<select
-					value={c.hole}
-					disabled={readOnly}
-					onchange={(e) =>
-						edit(() => setPropHole(def, e.currentTarget.value as PropCollider['hole']))}
-				>
-					{#each PROP_HOLES as hole (hole)}
-						<option value={hole}>{hole === 'deckAndRamps' ? 'deck and ramps' : hole}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="check">
 				<input
-					type="checkbox"
-					checked={c.sideExit === true}
+					type="text"
+					value={(c.characters ?? []).join(', ')}
 					disabled={readOnly}
-					onchange={(e) => edit(() => setPropSideExit(def, e.currentTarget.checked))}
+					aria-label="Characters"
+					onchange={(e) => edit(() => setPropCharacters(def, characterList(e.currentTarget.value)))}
 				/>
-				Side exit
-				<InfoTip
-					>Off: a character on the deck is held on its row. On: one walking across the row steps off
-					the side, unless a solid (a railing) stops it.</InfoTip
-				>
 			</label>
 		</div>
-		{#if c.solids?.length}
+		{#if bridge && c.solids?.length}
 			<ul class="solids" aria-label="Solids">
 				{#each c.solids as s, i (i)}
 					<li>
@@ -266,6 +297,69 @@
 							danger
 							disabled={readOnly}
 							onclick={() => edit(() => removePropSolid(def, i))}
+						/>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<div class="row-head">
+			<span class="small"
+				>Footprints <InfoTip
+					>Solid boxes at the foot of a piece (a root child), in cells from the middle of the cell
+					it stands on: x, y, w, h. A piece on every cell gets one per cell. Empty characters: the
+					collider's.</InfoTip
+				></span
+			>
+			<IconButton
+				icon="plus"
+				label="Add a footprint"
+				disabled={readOnly || !canAddPropFootprint(def)}
+				onclick={() => edit(() => addPropFootprint(def) >= 0)}
+			/>
+		</div>
+		{#if c.footprints?.length}
+			<ul class="solids" aria-label="Footprints">
+				{#each c.footprints as f, i (i)}
+					<li>
+						<select
+							value={f.node}
+							aria-label={`Footprint ${i + 1} piece`}
+							disabled={readOnly}
+							onchange={(e) =>
+								edit(() => setPropFootprint(def, i, { node: e.currentTarget.value }))}
+						>
+							{#each propPieceNodes(def) as n (n.id)}
+								<option value={n.id}>{n.label}</option>
+							{/each}
+						</select>
+						{#each ['x', 'y', 'w', 'h'] as const as k (k)}
+							<input
+								type="number"
+								step="0.1"
+								value={f[k]}
+								aria-label={`Footprint ${i + 1} ${k}`}
+								disabled={readOnly}
+								onchange={(e) => edit(() => setPropFootprintBox(def, i, { ...f, [k]: num(e) }))}
+							/>
+						{/each}
+						<input
+							type="text"
+							class="ids"
+							placeholder="characters"
+							value={(f.characters ?? []).join(', ')}
+							aria-label={`Footprint ${i + 1} characters`}
+							disabled={readOnly}
+							onchange={(e) =>
+								edit(() =>
+									setPropFootprint(def, i, { characters: characterList(e.currentTarget.value) }),
+								)}
+						/>
+						<IconButton
+							icon="trash"
+							label={`Remove footprint ${i + 1}`}
+							danger
+							disabled={readOnly}
+							onclick={() => edit(() => removePropFootprint(def, i))}
 						/>
 					</li>
 				{/each}
@@ -335,6 +429,18 @@
 	}
 	.solids input {
 		width: 52px;
+	}
+	.solids input.ids {
+		width: 120px;
+	}
+	.wide {
+		grid-column: span 2;
+	}
+	.row-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		margin-top: 8px;
 	}
 	.errors {
 		margin: 8px 0 0;

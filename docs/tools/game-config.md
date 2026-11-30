@@ -450,7 +450,11 @@ has no family control at all. Three more families exist
     - **Component** (a zone family only, never a variant or scenery) lists the project's prop
       components of the family's kind: a `bridge#` row offers the bridge props, made with **⧉
       Duplicate** of the seed **Bridge (prop)** in the Components side of `/editor` (its collider
-      is edited there: [component-editor.md § Props](component-editor.md#props-scenery-with-a-collider)). It is greyed out, with the
+      is edited there: [component-editor.md § Props](component-editor.md#props-scenery-with-a-collider)).
+      A Salmons game always lists a `tree#` row, × 0 until it is used: a tree prop (a duplicate
+      of **Tree (prop)**) chosen there makes every level grow its riverside trees as zones, each
+      trunk solid to the prop's characters and drawn among the players. Its pictures stay the
+      **Trees** scenery row's. With no tree prop the art scatters its own trees as before. It is greyed out, with the
       reason, when the project has none. Picking one pins it at its latest version, shown as
       **v2** beside it. **Open** goes to it in `/editor`. When the component has a newer version,
       the row says so in amber and offers **Use v3**: the game plays the pinned version until you

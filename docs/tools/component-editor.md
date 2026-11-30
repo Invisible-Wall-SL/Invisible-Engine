@@ -493,14 +493,17 @@ Properties on a container holding them), which sets each one's `lightAt` from it
 
 ## Props (scenery with a collider)
 
-A **prop** is scenery that the game places on every zone of one family, such as Salmons' bridges.
-It carries its own collision: a deck, two ramps, a snap band, a hole in the water and optional
-solids. The rules play that collision and the game draws the art. You place a prop with
+A **prop** is scenery that the game places on every zone of one family, such as Salmons' bridges
+and riverside trees. It carries its own collision. A bridge has a deck, two ramps, a snap band, a
+hole in the water and optional solids. Any prop may also have **footprints**: solid boxes at the
+foot of its pieces, such as a tree's trunk. The rules play that collision and the game draws the
+art. You place a prop with
 [Game Config → Zone art → Component](game-config.md). Design:
 [arcade-prop-components](../design/arcade-prop-components.md).
 
-To start one, use **⧉ Duplicate** on the built-in **Bridge (prop)** in the Components list. The
-copy is your project's, and Zone art offers it. Or open any component and use **Make a prop** (the
+To start one, use **⧉ Duplicate** on the built-in **Bridge (prop)** or **Tree (prop)** in the
+Components list. The copy is your project's, and Zone art offers it (a tree on the `tree#` row:
+with one chosen, Salmons' levels grow their riverside trees as zones, each trunk solid). Or open any component and use **Make a prop** (the
 **＋** on the **Prop** card).
 
 ### The Prop card
@@ -513,7 +516,7 @@ inputs stay.
 
 | Field | What it sets |
 |---|---|
-| **Zone kind** | The kind of zone it stands on (today: `bridge`). |
+| **Zone kind** | The kind of zone it stands on: `bridge` or `tree`. A tree shows only the rows below that every prop has (Preview length, Characters, Footprints). Making a tree a bridge gives it today's deck. |
 | **Preview length** / **Preview height** | The zone the stage previews it on, in whole cells. Editor only; never shipped. |
 | **Snap** | Cells either side of the deck's row within which a character is put on the deck (at most 1). |
 | **Near ramp** / **Far ramp** | Cells each slope runs onto its bank. **param** makes it a param of the component (`nearRamp` / `farRamp`, made at the value shown). Unticked, it is a number again and the param goes. |
@@ -521,9 +524,11 @@ inputs stay.
 | **Hole** | Where the water opens under it: the deck and its ramps, the deck only, or none. |
 | **Side exit** | The owner's switch, off by default. On, a character walking across the deck's row steps off its side, unless a solid stops it. |
 | **Solid N** | A solid's box in the deck's cells (x, y, w, h). It stops a character from every side, or from one side only. The bin removes it. |
+| **Characters** | Who the prop carries (a bridge) or who its footprints stop, as character ids separated by commas (`bear, fisherman, salmon`). Empty: the zone kind's own (a bridge's fisherman, a tree's bear and fisherman). Adding an id here is how a new character kind collides with the prop. |
+| **Footprints** | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. |
 
 The card lists every problem with the collider in an amber box, live: a ramp of 0, a deck that
-does not span its zone, a bad solid. A collider with a problem cannot be played; Zone art then
+does not span its zone, a bad solid, a footprint on no piece. A collider with a problem cannot be played; Zone art then
 warns and the family plays today's bridge.
 
 ### The prop view
@@ -532,7 +537,8 @@ On a prop, the editor bar shows **Prop view**, **Collider** and **Show a charact
 - **Prop view** (on by default) draws the prop on its preview zone, piece by piece as the game
   draws it, on Salmons' mirrored isometric ground. Turn it off to see the component's nodes and
   arrange them.
-- **Collider** draws the collision on the ground under the prop:
+- **Collider** draws a bridge's collision on the ground under the prop (footprints are not drawn
+  on the stage yet; set them on the card):
   - the deck (green);
   - the ramps (amber, dashed);
   - the snap band (blue, dotted);

@@ -1968,27 +1968,56 @@ export interface PropSolid {
 	characters?: string[];
 }
 
+/**
+ * A FOOTPRINT (design §10, owner 2026-11-29: opt-in and reusable): a solid box at the foot of one
+ * of the prop's pieces, `node` the root child it stands with, in cells from that piece's foot (the
+ * middle of the cell it stands on); a repeated node gets one per copy. A node with one sorts among
+ * the characters at its own foot. Absent `characters` ⇒ the collider's.
+ */
+export interface PropFootprint {
+	node: string;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	characters?: string[];
+}
+
 /** A prop's collision, in cells along its zone. The shapes, values and defaults are the design's
- *  §2–§3; `compilePropShape` turns it into the rules' `PropShape`. */
+ *  §2–§3; `compilePropShape` turns it into the rules' `PropShape`. The deck, snap, ramps, hole,
+ *  solids and side exit are a BRIDGE's (required of one by the compile); a `tree` has none. */
 export interface PropCollider {
-	/** Who it carries. Absent ⇒ the zone rule's own `characters` (Salmons: fisherman). */
+	/** Who it carries, or who its footprints stop. Absent ⇒ the zone rule's own `characters`
+	 *  (Salmons: a bridge's fisherman, a tree's bear and fisherman). */
 	characters?: string[];
 	/** The walkable top: along the zone from `from` to `to` (cell middles), `height` cells up. */
-	deck: { from: PropLength; to: PropLength; height: PropLength };
+	deck?: { from: PropLength; to: PropLength; height: PropLength };
 	/** A character is put on the deck when its centre is within `snap` cells of the deck's row. */
-	snap: number;
+	snap?: number;
 	/** The ramps from each bank to the deck's end; the lift falls linearly to 0 over `length`. */
-	ramps: { near: { length: PropLength }; far: { length: PropLength } };
-	hole: PropHole;
+	ramps?: { near: { length: PropLength }; far: { length: PropLength } };
+	hole?: PropHole;
 	/** Railings, posts, a gate: extra blockers, opt-in (the default bridge has none). */
 	solids?: PropSolid[];
 	/** A body moving across the row is not put back on it, so `solids` stop it and with none it
 	 *  steps off the side (owner, 2026-11-26). Absent / false ⇒ today's: held on the row. */
 	sideExit?: boolean;
+	/** Solid boxes at the feet of its pieces, opt-in (none ⇒ nothing stands solid). */
+	footprints?: PropFootprint[];
 }
 
+/** A bridge's collider: the fields the deck, ramps and holes read, all present. */
+export type BridgeCollider = PropCollider &
+	Required<Pick<PropCollider, 'deck' | 'snap' | 'ramps' | 'hole'>>;
+
+/** `collider` when it is a bridge's (a deck, a snap, both ramps and a hole), else `undefined`. */
+export const bridgeColliderOf = (collider: PropCollider | undefined): BridgeCollider | undefined =>
+	collider?.deck && collider.ramps && collider.snap !== undefined && collider.hole
+		? (collider as BridgeCollider)
+		: undefined;
+
 export interface ArcadeProp {
-	/** The rules module's zone kind it compiles to (`PROP_ZONE_KINDS`): `'bridge'`. */
+	/** The rules module's zone kind it compiles to (`PROP_ZONE_KINDS`): `'bridge'`, `'tree'`. */
 	zoneKind: string;
 	/** The `engineProvided` number params the runtime fills per placed zone: the deck's length in
 	 *  cells, and its height in cells (the zone's `height`, else the collider's). */

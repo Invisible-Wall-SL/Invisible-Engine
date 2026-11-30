@@ -1,5 +1,6 @@
 import {
 	PROP_INPUTS,
+	bridgeColliderOf,
 	propCellOf,
 	type ArcadeProp,
 	type ComponentDef,
@@ -12,6 +13,7 @@ import {
 	type PropZone,
 } from 'engine-layout';
 import {
+	PROP_MAX_FOOTPRINTS,
 	PROP_MAX_SNAP,
 	PROP_MAX_SOLIDS,
 	PROP_SHAPE_DEFAULTS,
@@ -92,11 +94,12 @@ export const isLockedPropInput = (def: Pick<ComponentDef, 'prop'>, id: string): 
 /** The collider's lengths the card edits, each a number or a param. */
 export type PropLengthField = 'height' | 'near' | 'far';
 
-const lengthOf = (c: PropCollider, field: PropLengthField): PropLength =>
-	field === 'height' ? c.deck.height : c.ramps[field].length;
+const lengthOf = (c: PropCollider, field: PropLengthField): PropLength | undefined =>
+	field === 'height' ? c.deck?.height : c.ramps?.[field].length;
 const setLength = (c: PropCollider, field: PropLengthField, value: PropLength): void => {
-	if (field === 'height') c.deck.height = value;
-	else c.ramps[field] = { length: value };
+	if (field === 'height') {
+		if (c.deck) c.deck.height = value;
+	} else if (c.ramps) c.ramps[field] = { length: value };
 };
 /** The author param a ramp follows when it is switched to a param (the height follows the zone's). */
 const RAMP_PARAMS: Record<'near' | 'far', string> = { near: 'nearRamp', far: 'farRamp' };
@@ -121,6 +124,7 @@ export function setPropLength(def: ComponentDef, field: PropLengthField, value: 
 	const prop = def.prop;
 	if (!prop || !Number.isFinite(value)) return false;
 	const at = lengthOf(prop.collider, field);
+	if (at === undefined) return false;
 	if (typeof at === 'number') {
 		if (at === value) return false;
 		setLength(prop.collider, field, value);
@@ -143,6 +147,7 @@ export function togglePropLengthParam(def: ComponentDef, field: PropLengthField)
 	if (!prop) return false;
 	const value = propLengthValue(def, field);
 	const at = lengthOf(prop.collider, field);
+	if (at === undefined) return false;
 	if (typeof at === 'object') {
 		setLength(prop.collider, field, value);
 		if (field !== 'height' && !JSON.stringify(def).includes(`"param":"${at.param}"`)) {
@@ -176,21 +181,27 @@ export function setPropPreview(
 /** Set the snap (cells, in (0, `PROP_MAX_SNAP`], to a hundredth). */
 export function setPropSnap(def: ComponentDef, value: number): boolean {
 	const prop = def.prop;
-	if (!prop || !Number.isFinite(value)) return false;
+	if (!prop?.collider.deck || !Number.isFinite(value)) return false;
 	const next = Math.min(PROP_MAX_SNAP, Math.max(0.01, Math.round(value * 100) / 100));
 	if (prop.collider.snap === next) return false;
 	prop.collider.snap = next;
 	return true;
 }
 
-/** Set the zone kind or the hole. */
+/** Set the zone kind (a prop made a bridge gets today's deck when it has none) or the hole. */
 export function setPropZoneKind(def: ComponentDef, kind: string): boolean {
 	if (!def.prop || !kind || def.prop.zoneKind === kind) return false;
 	def.prop.zoneKind = kind;
+	if (kind === 'bridge' && !bridgeColliderOf(def.prop.collider)) {
+		def.prop.collider = { ...def.prop.collider, ...seedCollider() };
+		def.prop.fromZone.height ??= 'height';
+		const params = (def.params ??= []);
+		for (const p of ZONE_PARAMS) if (!params.some((q) => q.key === p.key)) params.push({ ...p });
+	}
 	return true;
 }
 export function setPropHole(def: ComponentDef, hole: PropCollider['hole']): boolean {
-	if (!def.prop || def.prop.collider.hole === hole) return false;
+	if (!def.prop?.collider.deck || def.prop.collider.hole === hole) return false;
 	def.prop.collider.hole = hole;
 	return true;
 }
@@ -198,7 +209,7 @@ export function setPropHole(def: ComponentDef, hole: PropCollider['hole']): bool
 /** The owner's side-exit switch: on writes `sideExit: true`, off drops the field (the default). */
 export function setPropSideExit(def: ComponentDef, on: boolean): boolean {
 	const c = def.prop?.collider;
-	if (!c || (c.sideExit === true) === on) return false;
+	if (!c?.deck || (c.sideExit === true) === on) return false;
 	if (on) c.sideExit = true;
 	else delete c.sideExit;
 	return true;
@@ -220,7 +231,7 @@ export type SolidBox = Pick<PropSolid, 'x' | 'y' | 'w' | 'h'>;
 
 /** Whether `def`'s collider has room for another solid (`PROP_MAX_SOLIDS`). */
 export const canAddPropSolid = (def: ComponentDef): boolean =>
-	!!def.prop && (def.prop.collider.solids?.length ?? 0) < PROP_MAX_SOLIDS;
+	!!def.prop?.collider.deck && (def.prop.collider.solids?.length ?? 0) < PROP_MAX_SOLIDS;
 
 /** Add a solid drawn as `box`, solid from every side; -1 when `def` is no prop or its collider
  *  holds {@link PROP_MAX_SOLIDS} already. */
@@ -269,6 +280,89 @@ function roundBox(box: SolidBox): SolidBox {
 		w: Math.max(0.1, tenth(Math.abs(box.w))),
 		h: Math.max(0.1, tenth(Math.abs(box.h))),
 	};
+}
+
+// ---- who it stops, and its footprints ----------------------------------------------------------
+
+/** The character ids typed in a list field ("bear, fisherman"): each once, blanks dropped. */
+export const characterList = (text: string): string[] => [
+	...new Set(
+		text
+			.split(',')
+			.map((c) => c.trim())
+			.filter(Boolean),
+	),
+];
+
+/** Set who the collider carries or stops; none drops the field (the zone rule's own plays). */
+export function setPropCharacters(def: ComponentDef, ids: readonly string[]): boolean {
+	const c = def.prop?.collider;
+	if (!c) return false;
+	const next = [...new Set(ids.filter(Boolean))];
+	if (JSON.stringify(c.characters ?? []) === JSON.stringify(next)) return false;
+	if (next.length) c.characters = next;
+	else delete c.characters;
+	return true;
+}
+
+/** The root children a footprint can stand with: the prop's pieces (a count-mode repeater, one
+ *  per cell; a component instance, one). */
+export const propPieceNodes = (def: ComponentDef): { id: string; label: string }[] =>
+	def.prop
+		? def.root.children
+				.filter((n) => (n.kind === 'repeater' && !!n.count) || n.kind === 'componentInstance')
+				.map((n) => ({ id: n.id, label: n.label ?? n.id }))
+		: [];
+
+/** Whether `def`'s collider has room for another footprint (`PROP_MAX_FOOTPRINTS`) and a piece
+ *  to stand it with. */
+export const canAddPropFootprint = (def: ComponentDef): boolean =>
+	!!def.prop &&
+	(def.prop.collider.footprints?.length ?? 0) < PROP_MAX_FOOTPRINTS &&
+	propPieceNodes(def).length > 0;
+
+/** Add a half-cell footprint centred on the foot of `node` (else the first piece); -1 when none
+ *  can be added. */
+export function addPropFootprint(def: ComponentDef, node?: string): number {
+	const c = def.prop?.collider;
+	const at = node ?? propPieceNodes(def)[0]?.id;
+	if (!c || !at || !canAddPropFootprint(def)) return -1;
+	const footprints = (c.footprints ??= []);
+	footprints.push({ node: at, x: -0.25, y: -0.25, w: 0.5, h: 0.5 });
+	return footprints.length - 1;
+}
+/** Move or resize footprint `i` to `box` (cells from its node's foot, tenths). */
+export function setPropFootprintBox(def: ComponentDef, i: number, box: SolidBox): boolean {
+	const f = def.prop?.collider.footprints?.[i];
+	if (!f) return false;
+	const next = roundBox(box);
+	if (f.x === next.x && f.y === next.y && f.w === next.w && f.h === next.h) return false;
+	Object.assign(f, next);
+	return true;
+}
+/** Stand footprint `i` with another piece, or set whom it stops (none: the collider's). */
+export function setPropFootprint(
+	def: ComponentDef,
+	i: number,
+	patch: { node?: string; characters?: readonly string[] },
+): boolean {
+	const f = def.prop?.collider.footprints?.[i];
+	if (!f) return false;
+	const before = JSON.stringify(f);
+	if (patch.node) f.node = patch.node;
+	if (patch.characters) {
+		const ids = [...new Set(patch.characters.filter(Boolean))];
+		if (ids.length) f.characters = ids;
+		else delete f.characters;
+	}
+	return JSON.stringify(f) !== before;
+}
+export function removePropFootprint(def: ComponentDef, i: number): boolean {
+	const c = def.prop?.collider;
+	if (!c?.footprints?.[i]) return false;
+	c.footprints.splice(i, 1);
+	if (!c.footprints.length) delete c.footprints;
+	return true;
 }
 
 // ---- a node's band ------------------------------------------------------------------------------
@@ -338,7 +432,8 @@ export function propShapeOf(def: ComponentDef): PropShape | undefined {
 
 /**
  * The rules' view of the preview zone: the zone and its rule as `salmons.js` `salmonsGeometry`
- * writes them for a bridge of `shape` (today's where it names nothing), as a room's game.
+ * writes them for a bridge of `shape` (today's where it names nothing), as a room's game; a prop
+ * that is no bridge (a tree) carries no one, so its preview has no zone rule.
  */
 export function propPreviewGame(def: ComponentDef, shape = propShapeOf(def)): RulesGame {
 	const zone = propPreviewZone(def);
@@ -352,16 +447,18 @@ export function propPreviewGame(def: ComponentDef, shape = propShapeOf(def)): Ru
 			rules: {
 				abilities: [],
 				round: { nextRoundSeconds: 0, goalScore: 0 },
-				zones: [
-					{
-						zone: zone.id,
-						kind: 'bridge',
-						characters: [...characters],
-						...(shape?.ramp ? { ramp: { near: shape.ramp.near, far: shape.ramp.far } } : {}),
-						...(shape?.snap !== undefined ? { snap: shape.snap } : {}),
-						...(shape?.sideExit ? { sideExit: true } : {}),
-					},
-				],
+				zones: !bridgeColliderOf(def.prop?.collider)
+					? []
+					: [
+							{
+								zone: zone.id,
+								kind: 'bridge',
+								characters: [...characters],
+								...(shape?.ramp ? { ramp: { near: shape.ramp.near, far: shape.ramp.far } } : {}),
+								...(shape?.snap !== undefined ? { snap: shape.snap } : {}),
+								...(shape?.sideExit ? { sideExit: true } : {}),
+							},
+						],
 			},
 		},
 	};
@@ -405,17 +502,18 @@ const FISHER_HALF = 44;
  */
 export function propColliderOverlay(def: ComponentDef) {
 	const prop = def.prop;
-	if (!prop) return undefined;
+	const collider = bridgeColliderOf(prop?.collider);
+	if (!prop || !collider) return undefined;
 	const zone = propPreviewZone(def);
 	const near = propLengthValue(def, 'near') * CELL;
 	const far = propLengthValue(def, 'far') * CELL;
-	const snap = prop.collider.snap * CELL;
+	const snap = collider.snap * CELL;
 	const from = zone.x + CELL / 2;
 	const to = zone.x + zone.w - CELL / 2;
 	const row = zone.y + CELL / 2;
-	const open = prop.collider.hole === 'deck' ? { near: 0, far: 0 } : { near, far };
+	const open = collider.hole === 'deck' ? { near: 0, far: 0 } : { near, far };
 	const hole: GroundBox | undefined =
-		prop.collider.hole === 'none'
+		collider.hole === 'none'
 			? undefined
 			: {
 					x: zone.x - open.near,
@@ -431,7 +529,7 @@ export function propColliderOverlay(def: ComponentDef) {
 		},
 		snap: { x: from - near, y: row - snap, w: to - from + near + far, h: 2 * snap } as GroundBox,
 		hole,
-		solids: (prop.collider.solids ?? []).map((s): GroundBox => ({
+		solids: (collider.solids ?? []).map((s): GroundBox => ({
 			x: zone.x + s.x * CELL,
 			y: zone.y + s.y * CELL,
 			w: s.w * CELL,

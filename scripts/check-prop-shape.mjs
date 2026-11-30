@@ -60,6 +60,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
 	PROP_HOLES,
 	PROP_MAX_CHARACTERS,
+	PROP_MAX_FOOTPRINTS,
 	PROP_MAX_ID,
 	PROP_MAX_SNAP,
 	PROP_MAX_SOLIDS,
@@ -69,6 +70,7 @@ import {
 	PROP_ZONE_KINDS,
 	PropShapeError,
 	compilePropShape,
+	propFootprintBoxes,
 	propShapeErrors,
 	readPropShapes,
 } from '../packages/engine-mechanics/src/propShape.js';
@@ -92,6 +94,7 @@ import {
 import {
 	ONLINE_PROP_DEFAULTS,
 	ONLINE_PROP_HOLES,
+	ONLINE_PROP_MAX_FOOTPRINTS,
 	ONLINE_PROP_MAX_SNAP,
 	ONLINE_PROP_SOLID_COLLIDES,
 	ONLINE_PROP_SOLID_SIDES,
@@ -107,6 +110,8 @@ import {
 	BRIDGE_PROP_SIZES,
 	PROP_COMPONENTS,
 	PROP_TIMELINES,
+	TREE_PROP_DEF,
+	TREE_PROP_IDS,
 } from '../packages/engine-layout/src/lib/propComponents.ts';
 import {
 	BUILTIN_COMPONENTS,
@@ -399,6 +404,7 @@ check("game-config's mirror of the lists and defaults is propShape.js's", () => 
 	assert.deepEqual(ONLINE_PROP_SOLID_COLLIDES, PROP_SOLID_COLLIDES);
 	assert.deepEqual(ONLINE_PROP_SOLID_SIDES, PROP_SOLID_SIDES);
 	assert.equal(ONLINE_PROP_MAX_SNAP, PROP_MAX_SNAP);
+	assert.equal(ONLINE_PROP_MAX_FOOTPRINTS, PROP_MAX_FOOTPRINTS);
 	assert.deepEqual(ONLINE_PROP_DEFAULTS, PROP_SHAPE_DEFAULTS);
 });
 
@@ -834,7 +840,10 @@ check("its pieces are §5's bands at the code bridge's depths", () => {
 		),
 		'every piece hears its zone and reads the deck',
 	);
-	for (const def of PROP_COMPONENTS.filter((d) => d !== BRIDGE_PROP_DEF)) {
+	const bridgePieces = new Set(Object.values(BRIDGE_PROP_IDS));
+	for (const def of PROP_COMPONENTS.filter(
+		(d) => d !== BRIDGE_PROP_DEF && bridgePieces.has(d.id),
+	)) {
 		assert.equal(def.signalScope, 'zone', def.id);
 		assert.ok(
 			def.root.children.every((n) => n.bind?.component === 'PropGraphic'),
@@ -843,10 +852,11 @@ check("its pieces are §5's bands at the code bridge's depths", () => {
 	}
 	assert.deepEqual(
 		collectComponentIds([BRIDGE_PROP_DEF.root]).sort(),
-		PROP_COMPONENTS.filter((d) => d !== BRIDGE_PROP_DEF)
+		PROP_COMPONENTS.filter((d) => d !== BRIDGE_PROP_DEF && bridgePieces.has(d.id))
 			.map((d) => d.id)
 			.sort(),
 	);
+	assert.deepEqual(collectComponentIds([TREE_PROP_DEF.root]), [TREE_PROP_IDS.tree]);
 });
 
 check("its pillars stand on the code's cells, both ends and every third", () => {
@@ -1099,22 +1109,199 @@ check('the worst-case collider of a family is far under what a room sends', () =
 		side: 'right',
 		characters: ids,
 	};
+	const footprint = { x: long, y: long, w: 1e308, h: 1e308, at: { end: long }, characters: ids };
+	const footprints = Array.from({ length: PROP_MAX_FOOTPRINTS }, () => footprint);
+	const from = { component: 'c'.repeat(64), version: Number.MAX_SAFE_INTEGER };
 	const worst = {
-		from: { component: 'c'.repeat(64), version: Number.MAX_SAFE_INTEGER },
-		zoneKind: 'bridge',
-		characters: ids,
-		height: long,
-		snap: 0.123456789012345,
-		ramp: { near: long, far: long },
-		hole: 'deckAndRamps',
-		solids: Array.from({ length: PROP_MAX_SOLIDS }, () => solid),
-		sideExit: true,
+		'bridge#': {
+			from,
+			zoneKind: 'bridge',
+			characters: ids,
+			height: long,
+			snap: 0.123456789012345,
+			ramp: { near: long, far: long },
+			hole: 'deckAndRamps',
+			solids: Array.from({ length: PROP_MAX_SOLIDS }, () => solid),
+			sideExit: true,
+			footprints,
+		},
+		'tree#': { from, zoneKind: 'tree', characters: ids, footprints },
 	};
-	const one = JSON.stringify({ 'bridge#': worst }).length;
-	// Every prop zone kind at its worst, one family each (a generator's families are its kinds'):
-	const all = one * PROP_ZONE_KINDS.length;
-	assert.ok(all * 4 < ROOM_LEVELS_MAX, `${all} characters of ${ROOM_LEVELS_MAX}`);
-	console.log(`      worst-case collider: ${one} characters a family (${ROOM_LEVELS_MAX} sent)`);
+	assert.deepEqual(
+		Object.keys(worst).map((f) => worst[f].zoneKind),
+		PROP_ZONE_KINDS,
+	);
+	// Every prop zone kind at its worst, one family each (a generator's families are its kinds'),
+	// with twice that to spare.
+	const all = JSON.stringify(worst).length;
+	assert.ok(all * 2 < ROOM_LEVELS_MAX, `${all} characters of ${ROOM_LEVELS_MAX}`);
+	console.log(
+		`      worst-case colliders: ${all} characters, every kind (${ROOM_LEVELS_MAX} sent)`,
+	);
+});
+
+// ── §7 footprints (opt-in, any prop) and the tree (design §10) ───────────────────────────────
+
+const TREE_FROM = { from: { component: 'treeProp', version: 1 }, zoneKind: 'tree' };
+const TRUNK = { x: -0.25, y: -0.25, w: 0.5, h: 0.5 };
+const tree = (collider = {}) => {
+	const def = structuredClone(TREE_PROP_DEF);
+	def.prop.collider = { ...def.prop.collider, ...collider };
+	return def;
+};
+
+check("a tree's default characters are the land's: who a trunk stops by default", () => {
+	assert.deepEqual(PROP_SHAPE_DEFAULTS.tree, { characters: ['bear', 'fisherman'] });
+	const made = salmonsMapRiver(SALMONS_MAP_SEED, undefined, undefined, {
+		'tree#': { ...TREE_FROM, footprints: [{ ...TRUNK, at: { cell: 0 } }] },
+	});
+	const g = salmonsGeometry(made, {
+		'tree#': { ...TREE_FROM, footprints: [{ ...TRUNK, at: { cell: 0 } }] },
+	});
+	assert.deepEqual(g.zoneRules.find((r) => r.zone === 'tree0Foot0').characters, [
+		'bear',
+		'fisherman',
+	]);
+});
+
+check('the seed tree compiles to its trunk footprint alone, and reads back as itself', () => {
+	assert.deepEqual(propShapeErrors(TREE_PROP_DEF), []);
+	const shape = compilePropShape(TREE_PROP_DEF);
+	assert.deepEqual(shape, { ...TREE_FROM, footprints: [{ ...TRUNK, at: { cell: 0 } }] });
+	for (const read of [readPropShapes, normalizeOnlineProps])
+		assert.deepEqual(read({ 'tree#': shape })['tree#'], shape, read.name);
+	assert.equal(TREE_PROP_DEF.root.children[0].propDepth, 'sorted');
+	assert.equal(TREE_PROP_DEF.root.children[0].propZOffset, 1001, "the forest's depth");
+	assert.ok(
+		PROP_COMPONENTS.some((d) => d.id === TREE_PROP_IDS.tree),
+		'its piece is a built-in',
+	);
+	assert.ok(TREE_PROP_DEF.internal, 'internal: no screen offers it');
+});
+
+check('a tree with no footprint compiles to { from, zoneKind }, and stands nothing solid', () => {
+	assert.deepEqual(compilePropShape(tree({ footprints: undefined })), TREE_FROM);
+	const props = { 'tree#': TREE_FROM };
+	const g = salmonsGeometry(salmonsMapRiver(SALMONS_MAP_SEED, undefined, undefined, props), props);
+	assert.ok(
+		g.zones.some((z) => z.id === 'tree0'),
+		'the level still grows its trees',
+	);
+	assert.ok(!g.zones.some((z) => /^tree\d+Foot/.test(z.id)), 'but no trunk');
+});
+
+check("a tree's characters survive, and a footprint's own beat the prop's", () => {
+	const shape = compilePropShape(tree({ characters: ['bear', 'fisherman', 'salmon'] }));
+	assert.deepEqual(shape.characters, ['bear', 'fisherman', 'salmon']);
+	assert.deepEqual(
+		compilePropShape(tree({ characters: ['fisherman', 'bear'] })).characters,
+		undefined,
+	);
+	const own = compilePropShape(
+		tree({ footprints: [{ node: 'treeProp-tree', ...TRUNK, characters: ['bear'] }] }),
+	);
+	assert.deepEqual(own.footprints[0].characters, ['bear']);
+	const boxes = propFootprintBoxes(own, { id: 'tree3', x: 96, y: 480, w: 48, h: 48 }, 48);
+	assert.deepEqual(boxes, [
+		{ id: 'tree3Foot0', x: 108, y: 492, w: 24, h: 24, characters: ['bear'] },
+	]);
+});
+
+check(
+	'a bad footprint is refused, every problem named; too many are dropped by the readers',
+	() => {
+		refusedFor(tree({ footprints: [{ ...TRUNK, node: 'nope' }] }), /names no piece/);
+		refusedFor(
+			tree({ footprints: [{ node: 'treeProp-tree', ...TRUNK, w: 0 }] }),
+			/positive w and h/,
+		);
+		refusedFor(tree({ footprints: [{ node: 'treeProp-tree', ...TRUNK, x: 'a' }] }), /finite x/);
+		refusedFor(tree({ footprints: 'trunk' }), /footprints are a list/);
+		const many = Array.from({ length: PROP_MAX_FOOTPRINTS + 1 }, () => ({
+			node: 'treeProp-tree',
+			...TRUNK,
+		}));
+		refusedFor(tree({ footprints: many }), new RegExp(`at most ${PROP_MAX_FOOTPRINTS} footprints`));
+		const over = {
+			...TREE_FROM,
+			footprints: many.map(() => ({ ...TRUNK, at: { cell: 0 } })),
+		};
+		for (const read of [readPropShapes, normalizeOnlineProps]) {
+			assert.equal(read({ 'tree#': over })['tree#'].footprints.length, PROP_MAX_FOOTPRINTS);
+			const bad = read({ 'tree#': { ...TREE_FROM, footprints: [{ ...TRUNK, at: 'x' }] } })['tree#'];
+			assert.equal(bad.footprints, undefined, `${read.name}: no place, no footprint`);
+			const bridgeOnly = read({ 'tree#': { ...TREE_FROM, height: 3, snap: 0.2 } })['tree#'];
+			assert.deepEqual(bridgeOnly, TREE_FROM, `${read.name}: a tree reads no bridge field`);
+		}
+	},
+);
+
+check("no footprint on the bridge: today's shape, zones, rules and hash", () => {
+	assert.deepEqual(compilePropShape(bridge()), FROM);
+	assert.equal(compilePropShape(bridge({ footprints: [] })).footprints, undefined);
+	const made = salmonsMapRiver(SALMONS_MAP_SEED);
+	assert.equal(made.trees, undefined, 'no tree prop, no trees in the level');
+	assert.deepEqual(salmonsGeometry(made, { 'bridge#': FROM }), salmonsGeometry(made));
+	const unrelated = { 'bridge#': { ...FROM, ramp: { near: 3, far: 2 } } };
+	assert.equal(salmonsMapRiver(SALMONS_MAP_SEED, undefined, undefined, unrelated).trees, undefined);
+});
+
+check("the bridge's repeated pillar node takes a footprint: one solid per copy", () => {
+	const def = structuredClone(BRIDGE_PROP_DEF);
+	def.prop.collider.footprints = [
+		{ node: `${BRIDGE_PROP_IDS.prop}-pillars`, x: -0.2, y: -0.2, w: 0.4, h: 0.4 },
+		{
+			node: `${BRIDGE_PROP_IDS.prop}-farSlope`,
+			x: -0.5,
+			y: -0.5,
+			w: 1,
+			h: 1,
+			characters: ['bear'],
+		},
+	];
+	assert.deepEqual(propShapeErrors(def), []);
+	const shape = compilePropShape(def);
+	assert.deepEqual(
+		shape.footprints.map((f) => f.at),
+		['each', { end: 2 }],
+		'the pillars stand on every cell, the far slope two past the last',
+	);
+	const zone = { id: 'bridge0', x: 480, y: 960, w: 4 * 48, h: 48 };
+	const boxes = propFootprintBoxes(shape, zone, 48);
+	assert.deepEqual(
+		boxes.map((b) => b.id),
+		['bridge0Foot0At0', 'bridge0Foot0At1', 'bridge0Foot0At2', 'bridge0Foot0At3', 'bridge0Foot1'],
+	);
+	assert.deepEqual(boxes[1], {
+		id: 'bridge0Foot0At1',
+		x: 542,
+		y: 974,
+		w: 20,
+		h: 20,
+		characters: undefined,
+	});
+	assert.deepEqual(boxes[4], {
+		id: 'bridge0Foot1',
+		x: 720,
+		y: 960,
+		w: 48,
+		h: 48,
+		characters: ['bear'],
+	});
+	const made = salmonsMapRiver(SALMONS_MAP_SEED);
+	const g = salmonsGeometry(made, { 'bridge#': shape });
+	const b = made.bridges[0];
+	const cells = Math.round(b.w / 48);
+	const pillars = g.zoneRules.filter((r) => /^bridge0Foot0At\d+$/.test(r.zone));
+	assert.equal(pillars.length, cells, 'one per deck cell');
+	assert.ok(pillars.every((r) => r.solid === true && r.characters.join() === 'fisherman'));
+	assert.deepEqual(g.zoneRules.find((r) => r.zone === 'bridge0Foot1').characters, ['bear']);
+	const plain = salmonsGeometry(made);
+	assert.deepEqual(
+		g.zones.filter((z) => !/Foot/.test(z.id)),
+		plain.zones,
+		'every other zone as without footprints',
+	);
 });
 
 console.log(

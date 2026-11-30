@@ -44,7 +44,15 @@
 //   node --experimental-strip-types --no-warnings --import ./scripts/ts-loader.mjs \
 //     scripts/playtest/salmons-play.mjs --runtime apps/lines/build --out <dir> [--chrome <exe>] \
 //     [--netcode engine|colyseus] [--sheet] [--rig] [--hold] [--turn] [--trees] [--zone-rig]
-//     [--bridge-component] [--bridge-art] [--stall]
+//     [--bridge-component] [--bridge-art] [--tree-prop] [--stall]
+//
+// `--tree-prop` plays ONE room too (riverside trees as props, docs/design/arcade-prop-components.md
+// §10): page TP, a fisherman, in the wading's level whose server config draws `tree#` with the seed
+// `treeProp` (its trunk compiled into `arcade.online.props`), the page booting the wading's own
+// config, so it plays and draws the room's trees. Beside a trunk with nothing else round it, he is
+// stood in front of it and walks up into it (ArrowUp, up the river), then behind it and walks down
+// into it: the room never has him in the trunk, and the page draws him over the tree in front and
+// under it behind (the spawn layer's own order, read off the stage); each is screenshot.
 //
 // `--bridge-art` plays ONE room too (prop components, painted art, 2026-11-27): page BA, a
 // fisherman, in the wading's level with its bridges drawn by a project copy of the seed bridge
@@ -136,8 +144,11 @@ import { BUILTIN_COMPONENTS } from '../../packages/engine-layout/src/lib/builtin
 import {
 	BRIDGE_PROP_DEF,
 	PROP_COMPONENTS,
+	TREE_PROP_DEF,
 } from '../../packages/engine-layout/src/lib/propComponents.ts';
 import { deckLift } from '../../packages/engine-layout/src/lib/salmonsArt/bridge.ts';
+import { ISO_DEPTH_SPREAD, isoDepth } from '../../packages/engine-layout/src/lib/projection.ts';
+import { riverElevation } from '../../packages/engine-layout/src/lib/referenceLayouts/salmonsElevation.ts';
 import { compilePropShape } from '../../packages/engine-mechanics/src/propShape.js';
 import { CLIP_FACINGS, clipMirrorOf } from '../../packages/engine-layout/src/lib/characterClips.ts';
 import { sheetOfCharacterClips } from '../../packages/engine-layout/src/lib/characterSheet.ts';
@@ -191,6 +202,7 @@ const { values: opt } = parseArgs({
 		trees: { type: 'boolean', default: false },
 		'bridge-component': { type: 'boolean', default: false },
 		'bridge-art': { type: 'boolean', default: false },
+		'tree-prop': { type: 'boolean', default: false },
 		'zone-rig': { type: 'boolean', default: false },
 		stall: { type: 'boolean', default: false },
 	},
@@ -358,6 +370,17 @@ const wadeGame = (edit = () => {}) => {
 };
 const wadeConfig = normalizeGameConfigDoc(wadeGame());
 writeFileSync(join(configs, `${WADE_GAME}.json`), JSON.stringify(wadeConfig));
+
+// `--tree-prop`: the wading's level, its riverside trees grown by the seed tree prop.
+const TREE_GAME = 'salmons-wade-trees';
+writeFileSync(
+	join(configs, `${TREE_GAME}.json`),
+	JSON.stringify(
+		wadeGame((game) => {
+			game.arcade.online.props = { 'tree#': compilePropShape(TREE_PROP_DEF) };
+		}),
+	),
+);
 
 const HOOK = `(() => {
 	const wire = (window.__AR_WIRE__ = []);
@@ -1720,6 +1743,195 @@ play: try {
 		verdict('page BF: no page error', errors.length === 0, errors);
 		await bf.page.close();
 		await bb.page.close();
+		break play;
+	}
+	if (opt['tree-prop']) {
+		const tp = await ready(
+			await boot('tp', {
+				rooms_name: 'Tam',
+				rooms_character: 'fisherman',
+				rooms_game: TREE_GAME,
+				editorDocBase: snapWade.origin,
+			}),
+		);
+		await settle(tp, 600);
+		const { me } = await drawnOf(tp);
+		const room = await roomOf(TREE_GAME);
+		const game = room?.sim.game;
+		const cell = wadeRiver.grid.cell;
+		const zones = game?.zones ?? [];
+		const trunks = zones.filter((z) => /^tree\d+Foot\d+$/.test(z.id));
+		const solidIds = new Set(
+			(game?.online.rules.zones ?? [])
+				.filter((r) => r.solid && (!r.characters || r.characters.includes('fisherman')))
+				.map((r) => r.zone),
+		);
+		const solids = zones.filter((z) => solidIds.has(z.id));
+		const meets = (a, b) =>
+			a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+		/** Cells from the tree's cell to its row's water: within 3, well clear of the forest. */
+		const outOf = (z) => {
+			const band = wadeRiver.bands.find((b) => z.y >= b.y && z.y < b.y + b.h);
+			if (!band) return Infinity;
+			const c = z.x / cell;
+			return c < band.left / cell ? band.left / cell - c : c - (band.right / cell - 1);
+		};
+		// A trunk two or three cells from the water, with no other solid of his along his walks
+		// (up and down the river past it) nor another tree within two cells.
+		const trees = zones.filter((z) => /^tree\d+$/.test(z.id));
+		const trunk = trunks.find((t) => {
+			const round = {
+				x: t.x - 1.2 * cell,
+				y: t.y - 2.5 * cell,
+				w: t.w + 2.4 * cell,
+				h: t.h + 5 * cell,
+			};
+			const own = trees.find((z) => meets(z, t));
+			return (
+				!!own &&
+				outOf(own) >= 2 &&
+				outOf(own) <= 3 &&
+				solids.every((s) => s.id === t.id || !meets(s, round)) &&
+				trees.filter((z) =>
+					meets(z, { x: t.x - 2 * cell, y: t.y - 2 * cell, w: t.w + 4 * cell, h: t.h + 4 * cell }),
+				).length === 1
+			);
+		});
+		verdict(
+			'tree prop: the room grows trees, each trunk solid to fishermen',
+			trunks.length > 100 && !!trunk,
+			{
+				trunks: trunks.length,
+				trunk,
+			},
+		);
+		if (!trunk) {
+			await tp.page.close();
+			break play;
+		}
+		const cx = trunk.x + trunk.w / 2;
+		const cy = trunk.y + trunk.h / 2;
+		const half = { x: 28, y: 44 };
+		/** The spawn layer as the page draws it: its pieces among the players (the trees), and the
+		 *  rest (the players), each with its place, zIndex and index in the container. */
+		const layerOf = () =>
+			tp.page.evaluate(`(() => {
+				const found = [];
+				const walk = (node) => {
+					if ((node.children ?? []).some((c) => c.label === 'salmons-art:among')) found.push(node);
+					for (const child of node.children ?? []) walk(child);
+				};
+				walk(globalThis.__PIXI_APP__.stage);
+				const layer = found[0];
+				if (!layer) return undefined;
+				return layer.children.map((c, i) => ({
+					i,
+					among: c.label === 'salmons-art:among',
+					x: c.position.x,
+					y: c.position.y,
+					z: c.zIndex,
+				}));
+			})()`);
+		const walks = {
+			front: { from: { x: cx, y: cy + 2 * cell }, key: 'ArrowUp' },
+			behind: { from: { x: cx, y: cy - 2 * cell }, key: 'ArrowDown' },
+		};
+		const seen = {};
+		for (const [name, { from, key }] of Object.entries(walks)) {
+			const stood = await standAt(room, tp, me, from);
+			const inside = [];
+			const path = [];
+			await tp.key(key, 'down');
+			for (let i = 0; i < 10; i++) {
+				await settle(tp, 150);
+				const body = room.sim.players.get(me).body;
+				path.push({ x: Math.round(body.x), y: Math.round(body.y) });
+				const box = {
+					x: body.x - half.x + 1e-6,
+					y: body.y - half.y + 1e-6,
+					w: 2 * half.x - 2e-6,
+					h: 2 * half.y - 2e-6,
+				};
+				if (meets(box, trunk)) inside.push({ x: body.x, y: body.y });
+			}
+			await tp.key(key, 'up');
+			// Stood still on his side of it, against it, for the order and the screenshot: along the
+			// depth's diagonal, so on screen he stands under the tree's foot (in front) or up in its
+			// crown (behind).
+			const side = name === 'front' ? 1 : -1;
+			const still = {
+				x: cx + side * (half.x + trunk.w / 2 + 4),
+				y: cy + side * (half.y + trunk.h / 2 + 4),
+			};
+			const held = await standAt(room, tp, me, still);
+			await settle(tp, 600);
+			const png = await tp.page.screenshot();
+			writeFileSync(join(out, `tree-prop-${name}.png`), png);
+			result.shots.push(`tree-prop-${name}.png`);
+			const at = { ...room.sim.players.get(me).body };
+			const arcade = (await tp.state()).arcade;
+			const drawn = arcade?.online?.drawn.find((d) => d.id === me);
+			const screen =
+				arcade?.camera && drawn ? isoScreen(PNG.sync.read(png), arcade.camera, drawn) : undefined;
+			seen[name] = { stood, held, inside, path, at, screen, drawn, layer: await layerOf() };
+		}
+		verdict(
+			'…walking into the trunk from the front and from behind, the room never has him in it',
+			seen.front.stood &&
+				seen.behind.stood &&
+				!seen.front.inside.length &&
+				!seen.behind.inside.length,
+			{ front: seen.front.path, behind: seen.behind.path },
+		);
+		// Him and the tree in the layer by their depth: his `isoDepthOrder` of the room's place, the
+		// tree's the forest's rule at its foot (a cell's middle), as the river sorts them.
+		// Both are drawn back their ground's lift on both axes (upstream of a waterfall), so each
+		// sorts by its raised place: his `isoDepthOrder`, the tree's the forest's rule at its foot.
+		const lifted = riverElevation(wadeRiver.waterfalls);
+		const order = (name) => {
+			const { layer, at } = seen[name];
+			const lift = lifted.at(at.y);
+			const his = Math.floor(isoDepth(at.x - lift, at.y - lift));
+			const foot = {
+				x: Math.floor(cx / cell) * cell + cell / 2,
+				y: Math.floor(cy / cell) * cell + cell / 2,
+			};
+			const treeLift = lifted.at(Math.floor(cy / cell) * cell);
+			const treeZ =
+				(Math.floor(isoDepth(foot.x - treeLift, foot.y - treeLift)) + 3) * ISO_DEPTH_SPREAD;
+			const him = (layer ?? []).find((c) => !c.among && Math.floor(c.z / ISO_DEPTH_SPREAD) === his);
+			const near = (c) => !!him && Math.hypot(c.x - him.x, c.y - him.y) < 4 * cell;
+			const tree = (layer ?? []).find((c) => c.among && c.z === treeZ && near(c));
+			// The other trees drawn over him whose foot is behind his on screen (none, if every tree
+			// among the players sorts by its raised place).
+			const overHim = (layer ?? []).filter(
+				(c) =>
+					c.among &&
+					!!him &&
+					c.i > him.i &&
+					Math.abs(c.x - him.x) < 80 &&
+					c.y < him.y - 4 &&
+					c.y > him.y - 200,
+			).length;
+			return {
+				him,
+				tree,
+				overHim,
+				screen: seen[name].screen,
+				drawn: seen[name].drawn,
+				over: !!him && !!tree && him.z > tree.z && him.i > tree.i,
+			};
+		};
+		const front = order('front');
+		const behind = order('behind');
+		verdict(
+			'…in front of the trunk he is drawn over the tree; behind it, under it',
+			front.over && !!behind.him && !!behind.tree && !behind.over,
+			{ front, behind },
+		);
+		const errors = await tp.page.evaluate('window.__AR_ERRORS__');
+		verdict('page TP: no page error', errors.length === 0, errors);
+		await tp.page.close();
 		break play;
 	}
 	if (opt['bridge-art']) {

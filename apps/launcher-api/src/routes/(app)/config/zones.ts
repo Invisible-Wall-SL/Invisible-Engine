@@ -260,15 +260,18 @@ export type GeneratedZones = {
 };
 
 /** The field, zones and zone rules a room seeded `seed` plays: its generator, with the config's
- *  level overlays (`engine-mechanics` `generatedOnlineGame` does the same for a room). */
+ *  level overlays and prop colliders (`engine-mechanics` `generatedOnlineGame` does the same for a
+ *  room). */
 export function generatedZones(
 	doc: GameConfigDoc,
 	generator: string,
 	seed: number,
 ): GeneratedZones {
 	const g = ONLINE_GENERATORS[generator];
+	const props = doc.arcade?.online?.props;
 	const { field, zones, zoneRules } = g.geometry(
-		g.make(seed, normalizeLevels(doc.arcade?.online?.levels)),
+		g.make(seed, normalizeLevels(doc.arcade?.online?.levels), props),
+		props,
 	);
 	return { generator, seed, field, zones, rules: zoneRules };
 }

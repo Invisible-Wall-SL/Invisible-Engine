@@ -686,9 +686,14 @@ const listed = cardEdits.shownZoneArtRows(rows, false).map((r) => r.family);
 eq(
 	'7. a Salmons level lists the families its art draws, rule-only ones hidden',
 	[...listed].sort(),
-	['bridge#', 'rock#', 'sandbank#', 'sea', 'source', 'waterfall#', 'whirlpool#'].filter((f) =>
-		rows.some((r) => r.family === f),
+	['bridge#', 'rock#', 'sandbank#', 'sea', 'source', 'tree#', 'waterfall#', 'whirlpool#'].filter(
+		(f) => rows.some((r) => r.family === f),
 	),
+);
+eq(
+	'7. … its level trees offered before it grows any (design §10: a tree component opts in)',
+	rows.filter((r) => r.family === 'tree#').map((r) => [r.count, r.ruleOnly]),
+	[[0, false]],
 );
 ok(
 	'7. … and every family when asked',
@@ -1409,7 +1414,7 @@ mock.module('pixi-svelte', { namedExports: { getRigLoadScale: () => 1 } });
 	const { loadComponentForGame } = await import('../src/lib/server/componentStorage.ts');
 	const { projectComponentKey, projectComponentVersionKey } =
 		await import('../src/lib/server/projectPaths.ts');
-	const { BRIDGE_PROP_DEF } =
+	const { BRIDGE_PROP_DEF, TREE_PROP_DEF } =
 		await import('../../../packages/engine-layout/src/lib/propComponents.ts');
 	const { withProps, validateZoneArt, zoneArtComponentRoots } = gc;
 	const COMPONENT = { kind: 'component', component: 'myBridge', version: 2 } as const;
@@ -1513,6 +1518,32 @@ mock.module('pixi-svelte', { namedExports: { getRigLoadScale: () => 1 } });
 		(await compileZoneArtProps(salmonsDoc(bridgeArt), store([copyOf(2)]))).doc.arcade?.online
 			?.props,
 		{ 'bridge#': { from: { component: 'myBridge', version: 2 }, zoneKind: 'bridge' } },
+	);
+	const myTree = {
+		...structuredClone(TREE_PROP_DEF),
+		id: 'myTree',
+		version: 1,
+		internal: false,
+		scope: 'project' as const,
+	};
+	const treeArt = {
+		'tree#': {
+			source: { kind: 'component', component: 'myTree', version: 1 },
+			placement: 'stamp',
+		},
+	};
+	const treeLoad = async (id: string, version?: number) =>
+		id === 'myTree' && (version === undefined || version === 1) ? myTree : undefined;
+	eq(
+		'13. a tree component on tree# compiles its trunk (design §10: the level then grows trees)',
+		(await compileZoneArtProps(salmonsDoc(treeArt), treeLoad)).doc.arcade?.online?.props,
+		{
+			'tree#': {
+				from: { component: 'myTree', version: 1 },
+				zoneKind: 'tree',
+				footprints: [{ x: -0.25, y: -0.25, w: 0.5, h: 0.5, at: { cell: 0 } }],
+			},
+		},
 	);
 	const stale = await compileZoneArtProps(salmonsDoc(bridgeArt), store([ramped, copyOf(3)]));
 	ok(

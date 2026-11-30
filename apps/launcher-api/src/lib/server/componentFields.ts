@@ -187,6 +187,7 @@ const propColliderFields: Record<keyof PropCollider, true> = {
 	hole: true,
 	solids: true,
 	sideExit: true,
+	footprints: true,
 };
 const componentParamFields: Record<keyof ComponentParam, true> = {
 	key: true,
