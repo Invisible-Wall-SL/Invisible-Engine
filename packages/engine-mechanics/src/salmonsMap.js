@@ -22,6 +22,7 @@ import {
 	biomeAt,
 	biomeStretchAt,
 	biomeStretches,
+	biomeWalks,
 	resolveBiomes,
 	seedBiomes,
 } from './salmonsBiomes.js';
@@ -897,8 +898,23 @@ const CATCHER_FALLBACK = Object.freeze({ gx: 200, past: 5 });
  * place is its first of `catcherTries` tries at least `catcherApart` cells from the places before
  * it, `catcherEnds` columns clear of each end and `catcherPast` + up to `catcherSpread` cells past
  * the water's edge, else the list ends (the original's fallback when there is none). Grid cells.
+ * With `walks` (the biomes' walk limits by row, `salmonsBiomes.js` `biomeWalks`) each is drawn in
+ * to half a cell inside the limit of its row and of the rows either side, which a body stands
+ * over, but never onto the water of its own row.
  */
-function catcherPlaces(key, course, P) {
+function catcherPlaces(key, course, P, walks) {
+	const last = P.riverLength - 1;
+	const held = (gx, side, gy) => {
+		if (!walks) return gy;
+		const row = Math.min(last, Math.max(0, Math.floor(gx + 0.5)));
+		const own = side < 0 ? course.lo(row) : course.hi(row);
+		let at = gy;
+		for (let r = Math.max(0, row - 1); r <= Math.min(last, row + 1); r++) {
+			const limit = side < 0 ? course.lo(r) - walks[r] + 0.5 : course.hi(r) + walks[r] - 0.5;
+			at = side < 0 ? Math.max(at, limit) : Math.min(at, limit);
+		}
+		return side < 0 ? Math.min(at, own - 1) : Math.max(at, own + 1);
+	};
 	const rng = seedRandom(`${key}_catchers`);
 	const places = [];
 	while (places.length < P.catcherPlaces) {
@@ -906,7 +922,7 @@ function catcherPlaces(key, course, P) {
 		for (let t = 0; t < P.catcherTries && !found; t++) {
 			const gx = P.catcherEnds + rng() * (P.riverLength - 2 * P.catcherEnds);
 			const side = rng() < 0.5 ? -1 : 1;
-			const gy = course.past(gx, side, P.catcherPast, rng() * P.catcherSpread);
+			const gy = held(gx, side, course.past(gx, side, P.catcherPast, rng() * P.catcherSpread));
 			if (places.every((p) => (p.gx - gx) ** 2 + (p.gy - gy) ** 2 >= P.catcherApart ** 2))
 				found = { gx, gy };
 		}
@@ -915,7 +931,7 @@ function catcherPlaces(key, course, P) {
 	}
 	if (!places.length) {
 		const gx = Math.min(CATCHER_FALLBACK.gx, P.riverLength - 1);
-		places.push({ gx, gy: course.edge(gx, 1) + CATCHER_FALLBACK.past });
+		places.push({ gx, gy: held(gx, 1, course.edge(gx, 1) + CATCHER_FALLBACK.past) });
 	}
 	return places;
 }
@@ -1075,7 +1091,8 @@ export function salmonsMapRiver(seed = SALMONS_MAP_SEED, overlay, shape, props) 
 		x: Math.round(xOf(gy) + CELL / 2),
 		y: Math.round(yOf(gx) + CELL / 2),
 	});
-	const botSpawns = catcherPlaces(key, course, P).map(at);
+	const walks = biomeWalks(shape?.biomes, P.riverLength);
+	const botSpawns = catcherPlaces(key, course, P, walks).map(at);
 	const spread = Math.floor(P.salmonSpread * riverHalfWidth(spawnGx, P));
 	const salmonSpawns = [];
 	for (let k = -spread; k <= spread; k++)

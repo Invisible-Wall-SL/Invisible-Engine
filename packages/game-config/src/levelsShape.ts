@@ -149,6 +149,7 @@ function normalizeBiome(raw: unknown): LevelsBiome | undefined {
 		treeChance: within(L.treeChance, raw.treeChance),
 		grass: within(L.grass, raw.grass, true),
 		forest: within(L.forest, raw.forest, true),
+		walk: within(L.walk, raw.walk, true),
 		grassTint: colour(raw.grassTint),
 		forestFloor: colour(raw.forestFloor),
 		riverbed: riverbed.length ? riverbed.slice(0, L.riverbed[1]) : undefined,

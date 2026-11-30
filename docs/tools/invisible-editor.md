@@ -469,7 +469,9 @@ and riverbed, and lay their own share of rocks, whirlpools, sand, waterfalls and
   the up and down arrows (the order the cycle uses), remove it with the bin, or **Add biome**.
 - **The selected biome** — its **Name**; the **Trees** it grows (pictures 1 to 6); **Grass tint**,
   **Floor** and **Riverbed** colours (add or drop riverbed sands); **Lone trees**, **Grass
-  (cells)** and **Forest (cells)**; then its play: **Rocks ×**, **Whirlpools ×** and **Sand ×**
+  (cells)** and **Forest (cells)**; **Walk (cells)**, how far from the water's edge bears and
+  fishermen may walk on its rows (12 unless set; where biomes meet, the limit steps a cell a row;
+  an amber note says when it reaches past the forest wall); then its play: **Rocks ×**, **Whirlpools ×** and **Sand ×**
   (multiples of the generator's own density), **Waterfalls kept** (the share of its stretch's
   waterfalls it keeps) and **Bridges may cross it**.
 
@@ -478,7 +480,9 @@ rock or whirlpool density, each column draws its own pieces, so tuning one stret
 others' pieces where they were. A stretch that asks for more of a piece where the level lays none
 (rocks in the delta, sand above it), where the generator's own settings lay none (a chance or share
 of 0), or for more than every place there, is listed in amber with the overlay orphans, under the
-Generated level card. Nothing is dropped. The stage shows each stretch's floor colour down both edges of the placeholder river; a
+Generated level card. Nothing is dropped. The stage shows each stretch's floor colour down both
+edges of the placeholder river, and, once a biome sets its walk, an amber line down each bank where
+bears and fishermen stop; a
 biome's trees and colours show in a room only. The strip shows no waterfalls or pieces (the stage
 does).
 

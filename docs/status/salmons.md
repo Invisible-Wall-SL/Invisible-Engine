@@ -19,6 +19,35 @@ upload.
 
 ## Current state
 
+- **How far bears and fishermen walk from the water, per biome (2026-11-30; owner: "I also would
+  like to have control of the space between the river and the forest, right now is too tight" …
+  "yes I want that setting"; in review; branch `claude/nifty-wozniak-kpitd9`; agent
+  `arcade-games`; design [salmons-levels](../design/salmons-levels.md) §6 "Walk").** A biome
+  kind's new `walk` (cells from the water's edge, 2–40) replaces the fixed 12-cell bound
+  (`SALMONS_BOUNDS.bank`) on its rows. Unset ⇒ 12, and nothing moves: no level, zone, place or
+  `levelHash` (the shipped fingerprints are pinned in the gate); the built-in six set none.
+  - **Engine.** `salmonsBiomes.js`: `walk` in `SALMONS_BIOME_LIMITS`, kept by the normalizer only
+    when authored, `SALMONS_BIOME_WALK` (12), `biomeWalks(biomes, rows)` (each row its kind's walk,
+    at most a cell more than a neighbouring row's, so the limit steps a cell a row where biomes
+    meet). `salmons.js` `originalBounds` splits each band's `Beyond` solids into runs of one limit
+    (one run keeps the old ids); `salmonsMap.js` `catcherPlaces` draws each place in to half a
+    cell inside the limit of its row and its neighbours. The ends, waterfalls and bridges are
+    unchanged. The room and a device read the same biomes (`seedLevels`), so they build the same
+    zones; the walk moves the fingerprint only when set.
+  - **Game Config.** `levelsShape.ts` `normalizeBiome` keeps a whole `walk` in 2–40.
+  - **`/editor` → Generated level → Biomes:** **Walk (cells)** after Forest (cells), with an
+    InfoTip; an amber note when the walk reaches past the forest wall (grass + forest). The stage
+    draws an amber line down each bank at the limit once any kind sets a walk. The art does not
+    move: the grass and forest are drawn where `grass`/`forest` say.
+  - **Gates.** `check:salmons-levels` 28 → 32 (12 unless set, fingerprints pinned and a kind at
+    walk 12 said aloud changes nothing; walk 6 holds 6 on its rows, steps 7…11 into the next
+    biome and 12 elsewhere, in the zones and pushed in a room, bear and fisherman; room = device
+    with the device's own config unset; no start in a wall at walks 2, 4, 6, also on the winding
+    river; 60 s of bots never past it, longest hold 5.87 s at walk 4 vs 3.97 s at 12).
+    `check:editor-level-generator` 6 → 7. Everything else unchanged (numbers in the PR).
+  - **Open.** Not played in a browser yet (`game-playtester`: set a biome's walk to 6 and walk a
+    bear at the bank). Takes effect live once the config is saved and published.
+
 - **Riverside trees as props: a solid trunk, sorted in front or behind (2026-11-29; owner: "I need
   the character to be sorted in front or in the back … and also collision on the tree", "all of
   this needs to be optional, so it can be reused … on the bridge pillar"; in review; branch

@@ -34,6 +34,7 @@
 
 import { createRng } from './board.js';
 import { propFootprintBoxes } from './propShape.js';
+import { biomeWalks } from './salmonsBiomes.js';
 import { CELL } from './salmonsMap.js';
 import { BRIDGE_SLOPE } from './salmonsRules.js';
 
@@ -73,7 +74,8 @@ export const WHIRLPOOL_PULL = Object.freeze({ radius: 4 * CELL, strength: 14 * C
  * `update`), in cells: a salmon's centre stays on the water; a bear or a fisherman stays within
  * `bank` of the water's edge and more than `ends` columns from the source and the sea; a bear
  * stays `fallReach` from a waterfall's cells, either side. A solid stops a body by its box, so
- * each is inset by the body's half size and tests the centre, as the original's points.
+ * each is inset by the body's half size and tests the centre, as the original's points. A level's
+ * biomes may set their own `bank` row by row (their `walk`, `salmonsBiomes.js` `biomeWalks`).
  */
 export const SALMONS_BOUNDS = Object.freeze({ bank: 12, ends: 5, fallReach: 1.5 });
 
@@ -303,14 +305,28 @@ const without = (rect, holes) =>
 		[rect],
 	);
 
+/** A band's rows in runs of one walk limit (`salmonsBiomes.js` `biomeWalks`, by river column;
+ *  none: {@link SALMONS_BOUNDS}`.bank`): `{ y, h, walk }`, the whole band when its rows agree. */
+function walkRuns(band, walks, sourceRows) {
+	const first = band.y / CELL - sourceRows;
+	const runs = [];
+	for (let k = 0; k < band.h / CELL; k++) {
+		const walk = walks?.[first + k] ?? SALMONS_BOUNDS.bank;
+		const last = runs[runs.length - 1];
+		if (last && last.walk === walk) last.h += CELL;
+		else runs.push({ y: band.y + k * CELL, h: CELL, walk });
+	}
+	return runs;
+}
+
 /**
  * The original's bounds ({@link SALMONS_BOUNDS}) on one of its levels, as solid zones each for the
  * characters it names, inset by their bodies so that each stops a body where the original stops
  * its centre: the banks and the sea to a salmon (its centre stays on the water, the middle of the
- * edge cells); the land past the bank limit, and the ends, to bears and fishermen; the water to
- * fishermen but where a bridge crosses it (its deck, a cell wide, with its slopes: the ramps its
- * zone rule names, or {@link BRIDGE_SLOPE} at each end; its prop's `hole` may open the deck alone,
- * or nothing); and each waterfall to bears. Bands run whole cells; one of a band's zones overlaps
+ * edge cells); the land past the bank limit (on each row its biome's walk, `walkRuns`), and the
+ * ends, to bears and fishermen; the water to fishermen but where a bridge crosses it (its deck, a
+ * cell wide, with its slopes: the ramps its zone rule names, or {@link BRIDGE_SLOPE} at each end;
+ * its prop's `hole` may open the deck alone, or nothing); and each waterfall to bears. Bands run whole cells; one of a band's zones overlaps
  * the next band's by a pixel, so that no line between two bands is open.
  */
 function originalBounds(river, zones, rules, props) {
@@ -339,6 +355,10 @@ function originalBounds(river, zones, rules, props) {
 			},
 		];
 	});
+	const { sourceRows } = river.grid;
+	// The river's columns, from its sea (`levels.generator.riverLength` may shorten or lengthen it).
+	const riverRows = Math.round(river.sea.y / CELL) - sourceRows;
+	const walks = biomeWalks(river.biomes, riverRows);
 	river.bands.forEach((band, i) => {
 		const id = `band${i}`;
 		const inLeft = band.left + CELL / 2;
@@ -349,23 +369,28 @@ function originalBounds(river, zones, rules, props) {
 		solid(`${id}Right`, { x: inRight + salmon.x, y, w: worldW - inRight - salmon.x, h }, [
 			'salmon',
 		]);
+		const runs = walkRuns(band, walks, sourceRows);
 		for (const character of ['bear', 'fisherman']) {
 			const half = halfOf(BODIES[character]);
-			const left = inLeft - B.bank * CELL - half.x;
-			const right = inRight + B.bank * CELL + half.x;
-			solid(`${id}Beyond${character}Left`, { x: 0, y: band.y, w: left, h: band.h }, [character]);
-			solid(`${id}Beyond${character}Right`, { x: right, y: band.y, w: worldW - right, h: band.h }, [
-				character,
-			]);
+			runs.forEach((run, k) => {
+				const n = k ? k : '';
+				const left = inLeft - run.walk * CELL - half.x;
+				const right = inRight + run.walk * CELL + half.x;
+				solid(`${id}Beyond${character}${n}Left`, { x: 0, y: run.y, w: left, h: run.h }, [
+					character,
+				]);
+				solid(
+					`${id}Beyond${character}${n}Right`,
+					{ x: right, y: run.y, w: worldW - right, h: run.h },
+					[character],
+				);
+			});
 		}
 		const water = { x: band.left, y: band.y, w: band.right - band.left, h: band.h };
 		without(water, bridgeHoles).forEach((part, k) =>
 			solid(`${id}Water${k ? k : ''}Fisherman`, part, ['fisherman']),
 		);
 	});
-	const { sourceRows } = river.grid;
-	// The river's columns, from its sea (`levels.generator.riverLength` may shorten or lengthen it).
-	const riverRows = Math.round(river.sea.y / CELL) - sourceRows;
 	const rowCentre = (gx) => (gx + sourceRows) * CELL + CELL / 2;
 	for (const character of ['bear', 'fisherman']) {
 		const half = halfOf(BODIES[character]);
