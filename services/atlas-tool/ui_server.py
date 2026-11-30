@@ -186,6 +186,14 @@ CONFIG_PATH = _PathProxy("staging_root", "atlas_config.json")
 R2_PREFIX = _StrProxy("r2_project_prefix")
 
 
+def _project_r2_prefix() -> str:
+    """`<client>/<project>` in R2 for the calling thread, without hydrating its staging. The
+    context holds the launcher's KEYS (`getting-hot`); R2 holds their slugs (`getting_hot`)."""
+    return project_paths.r2_project_prefix(
+        project_paths.r2_slug(project_paths.client_name()),
+        project_paths.r2_slug(project_paths.project_name()))
+
+
 # Local-disk size/format helpers live in iw_common.storage (shared with the
 # Sheet Maker); re-exposed under the original private names so the call sites
 # below stay unchanged.
@@ -9378,8 +9386,7 @@ class Handler(iw_http.ToolHandler):
                 raise ValueError("Request body was not a JSON object.")
             import rig_from_frame
 
-            prefix = project_paths.r2_project_prefix(
-                project_paths.client_name(), project_paths.project_name())
+            prefix = _project_r2_prefix()
             return rig_from_frame.run(payload, project_prefix=prefix)
         except ValueError as e:
             return {"error": str(e)}
@@ -9400,8 +9407,7 @@ class Handler(iw_http.ToolHandler):
                 raise ValueError("Request body was not a JSON object.")
             import rig_frame_parts
 
-            prefix = project_paths.r2_project_prefix(
-                project_paths.client_name(), project_paths.project_name())
+            prefix = _project_r2_prefix()
             return rig_frame_parts.run(payload, project_prefix=prefix)
         except ValueError as e:
             return {"error": str(e)}
