@@ -3,7 +3,7 @@ import { ENV } from '$lib/server/env';
 import { jsonObjectOrNull } from '$lib/server/http';
 import { SUB } from '$lib/server/projectPaths';
 import { headObject } from '$lib/server/r2';
-import { redrawPicks } from '$lib/server/rigFrameFill';
+import { currentRedraws, redrawPicks } from '$lib/server/rigFrameFill';
 import { planCutParts } from '$lib/server/rigFramePlan';
 import { JOB_ID, partsSheetName } from '$lib/server/rigFromFrame';
 import {
@@ -35,7 +35,8 @@ const TIMEOUT_MS = 120_000;
  * project. `modules` is the rig's module set (docs/design/rig-modules.md §5): a part it leaves out is
  * drawn into the part above it (a hand into its forearm). `gpu` (`{ part: fill }`, frame to rig F3)
  * names the GPU redraws the author took: each goes in place of its part's CPU fill while it was
- * made on the canvas made now (`gpu` in the answer: the ones taken). The answer is what ＋ New rig takes (`manifestKey`, `templateId`, `fit`) with the parts'
+ * made on the canvas made now (`gpu` in the answer: the ones taken); a pick for a part this cut no
+ * longer places is dropped, and an update's `gpu: null` (the page has not read them) keeps the rig's own. The answer is what ＋ New rig takes (`manifestKey`, `templateId`, `fit`) with the parts'
  * report (and the frame each part taken from another frame came from: `frames`); the page then
  * creates the rig through `/api/rigger/new`. Gated by `rigger`.
  *
@@ -99,8 +100,13 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		modules: body.modules,
 		rig,
 	});
-	// The GPU redraws the author took (frame to rig F3), each in place of its part's CPU fill.
-	const gpu = redrawPicks(body.gpu, new Set(planned.parts.map((p) => p.name)));
+	// The GPU redraws the author took (frame to rig F3), each in place of its part's CPU fill. An
+	// update whose page has not read them (`gpu: null`) keeps the ones the rig is drawn with now.
+	const placed = new Set(planned.parts.map((p) => p.name));
+	const gpu = redrawPicks(
+		body.gpu === null && rig ? await currentRedraws(bundlePrefixOf(rig)) : body.gpu,
+		placed,
+	);
 	if (!gpu) throw error(400, 'gpu maps a part this cut places to a GPU redraw of it.');
 
 	const base = ENV.ATLAS_TOOL_URL.replace(/\/$/, '');

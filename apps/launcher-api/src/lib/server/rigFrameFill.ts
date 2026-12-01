@@ -14,8 +14,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * The redraws the author took (`{ part: fill }`), each a part this cut places and a redraw's id:
- * `null` when it is not such a map; nothing is `{}`.
+ * The redraws the author took (`{ part: fill }`) for the parts this cut places: `null` when it is no
+ * such map (an id that is no redraw's). A pick for a part the cut no longer places (its module left
+ * out: a hand drawn into its forearm) is dropped, not refused; nothing is `{}`.
  */
 export function redrawPicks(
 	value: unknown,
@@ -25,8 +26,8 @@ export function redrawPicks(
 	if (!isRecord(value)) return null;
 	const out: Record<string, string> = {};
 	for (const [part, fill] of Object.entries(value)) {
-		if (typeof fill !== 'string' || !FILL_ID.test(fill) || !placed.has(part)) return null;
-		out[part] = fill;
+		if (typeof fill !== 'string' || !FILL_ID.test(fill)) return null;
+		if (placed.has(part)) out[part] = fill;
 	}
 	return out;
 }
@@ -42,24 +43,51 @@ export interface FillDoc {
 	[k: string]: unknown;
 }
 
+/** What the page is told of a part's pass: never where it ran (a job id, a prompt id, a worker). */
+const PART_FIELDS = ['status', 'made_px', 'error', 'seconds'] as const;
+
+/** A redraw as the page reads it, with each part's pictures. */
+export interface PublicFill {
+	fill: string;
+	job: string;
+	status: string;
+	cutEtag: string | null;
+	made?: string;
+	parts: Record<string, Partial<Record<(typeof PART_FIELDS)[number], unknown>>>;
+	skipped: Record<string, string>;
+	urls: Record<string, Record<string, string>>;
+}
+
 /**
- * The redraw with each part's pictures, under the cut's folder `root`: its CPU fill (`before`), what
- * the model was shown (`input`) and, once its pass is done, the GPU redraw (`after`).
+ * The redraw as the page reads it, under the cut's folder `root`: what it needs and no more (not who
+ * queued it, where it ran or the GPU's job ids), with each part's pictures: its CPU fill (`before`),
+ * what the model was shown (`input`) and, once its pass is done, the GPU redraw (`after`).
  */
-export function fillUrls(
-	root: string,
-	doc: FillDoc,
-): FillDoc & { urls: Record<string, Record<string, string>> } {
+export function fillUrls(root: string, doc: FillDoc): PublicFill {
 	const url = (name: string) =>
 		`/api/editor/asset?key=${encodeURIComponent(`${root}/fill/${doc.fill}/${name}`)}`;
 	const urls: Record<string, Record<string, string>> = {};
-	for (const [part, rec] of Object.entries(doc.parts ?? {}))
+	const parts: PublicFill['parts'] = {};
+	for (const [part, rec] of Object.entries(doc.parts ?? {})) {
+		parts[part] = Object.fromEntries(
+			PART_FIELDS.filter((k) => rec[k] !== undefined).map((k) => [k, rec[k]]),
+		);
 		urls[part] = {
 			before: url(`${part}.cpu.png`),
 			input: url(`${part}.in.png`),
 			...(rec.status === 'done' ? { after: url(`${part}.gpu.png`) } : {}),
 		};
-	return { ...doc, urls };
+	}
+	return {
+		fill: doc.fill,
+		job: doc.job,
+		status: doc.status,
+		cutEtag: doc.cutEtag ?? null,
+		...(typeof doc.made === 'string' ? { made: doc.made } : {}),
+		parts,
+		skipped: { ...(doc.skipped ?? {}) },
+		urls,
+	};
 }
 
 /**

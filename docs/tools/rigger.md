@@ -1597,14 +1597,17 @@ never what the frame shows, never the part's outline. It works the same before �
 1. **🎨** (the section's icon) queues the redraw of every part that hides enough on this project's ⚙
    Run generation on (RunPod, or your own ComfyUI). Touch-ups not kept yet are kept first. It takes
    minutes; the section shows each part queued, redrawing, redrawn or failed, and you can close the
-   dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut.
+   dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut. One
+   redraw of a cut runs at a time (🎨 and ↻ wait for it).
 2. Each part's row shows its **CPU fill** and, once done, its **GPU redraw**; click the pair to compare
    them large over the stage (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts
    that hide almost nothing, and props, are listed as CPU fill only.
 3. Pick **CPU** or **GPU** per part after comparing them: every part starts on its CPU fill (on a rig
-   already drawn with a redraw, that part starts on it). **↻** redraws one part again with a new seed.
-   The torso behind a hand redraws well; a limb's small hidden end at a joint can come back grey or
-   white — keep the CPU fill there.
+   already drawn with a redraw, that part starts on it). **↻** redraws one part again with a new seed;
+   if that fails, the part keeps its earlier redraw (its row says the ↻ failed). The redraw repaints
+   the CPU fill's smear rather than drawing it anew, so it is never far from it: it helps most where
+   the smear is worst (a limb's rounded joint end), and on a flat-shaded character it can add shading
+   or a highlight the art does not have — keep the CPU fill there.
 4. **🦴 Create rig** or **🔄 Update rig** takes your picks; the report says which parts were redrawn. A
    redraw made before the cut changed (a re-cut, a moved joint, another frame for the part) is taken
    only if that part's canvas is still the same; otherwise the part keeps its CPU fill and the report

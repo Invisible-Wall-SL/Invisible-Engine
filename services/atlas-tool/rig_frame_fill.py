@@ -9,8 +9,11 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    made whole on its canvas, turned to its bone's rest. Its made pixels — what it covers that the
    frame does not show — are what the redraw paints; the frame's own pixels and the silhouette stay.
 2. **One pass per part, the part alone** (§4.4: with the frame around a hole the model draws the
-   occluder back into it): the part on white with what it covers grey, scaled to LONG_SIDE, that
-   area grown GROW px as the latent noise mask, and an instruction per kind of part.
+   occluder back into it): the part on white with what it covers as the CPU filled it, scaled to
+   LONG_SIDE, that area grown GROW px as the latent noise mask, denoised DENOISE of the way, and an
+   instruction per kind of part to repaint the smear. The model refines the CPU fill rather than
+   inventing on a blank hole: shown a grey hole beside the white round the part, it left a limb's
+   joint end grey or painted it white (§12 F3, the first real run).
 3. **Queued and resumed, never waited on in a request.** `start` answers at once. A thread runs the
    job's passes, one pass at a time in the whole process (the GPU is spent serially), each recorded
    in `fill.json` (compare-and-swap) as it is submitted, under a lease on the job. A container that
@@ -27,7 +30,7 @@ model in a subfolder) and whose missing node or model fails the job before anyth
         fill.json         where it runs, each part's pass and its state, the cut's ETag it was made on
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
-        <part>.in.png     what the model is shown: the part alone, what it covers grey, scaled
+        <part>.in.png     what the model is shown: the part alone, CPU-filled, scaled
         <part>.gpu.png    the canvas with the redraw in its made pixels (the "after"), once done
     <client>/<project>/_jobs/rigfill/<fill>.json   `{job}` while the job runs: what the boot sweep reads
 
@@ -67,42 +70,54 @@ MODELS = {
 EDIT_NODE = "TextEncodeQwenImageEditPlus"
 # T6's sampler settings: ComfyUI's own Image Edit (Qwen 2509) template without its 4-step LoRA.
 STEPS, CFG, SHIFT = 20, 2.5, 3.0
+# How far the made pixels are noised before they are redrawn: enough to repaint the CPU fill's smear,
+# little enough to keep its colours and the outline it was made to (1.0 would draw them from nothing).
+DENOISE = 0.65
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
 LONG_SIDE = 1024
 GROW = 4
-HOLE = 128
 MAX_PARTS = 24
 PART_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PART_TIMEOUT") or 1800)
 POLL_FIRST, POLL_MAX = 3.0, 15.0
 # A target that does not know a pass just submitted may not have filed it yet.
 LOST_GRACE_SECONDS = 60.0
+# …and one that stops knowing a pass may be having an incident (RunPod 404s a job still rendering): a
+# pass is lost only once the target has not known it this long, and is cancelled before it is resent.
+LOST_RECHECK_SECONDS = 150.0
+# A job nobody has run for this long (from its last submission) is closed, not resumed.
 RESUME_WINDOW_HOURS = 12.0
 ATTEMPTS = 2
+# A target that does not answer when its models are looked up is asked this many times, backing off.
+MODEL_TRIES = 4
+# A job another container holds at boot (a rolling deploy overlaps the two) is looked at again once its
+# lease can have expired, this many times.
+DEFER_RECHECK_SECONDS = lease.LEASE_TTL_MS / 1000.0 + 15
+DEFER_RECHECKS = 40
 
-KEEP = (" Keep everything outside the grey area exactly as it is: the same character, style, colours, "
+KEEP = (" Keep everything else exactly as it is: the same character, outline, style, colours, "
         "lighting and line work. Do not draw anything in the white background.")
 PROMPTS = {
-    "torso": "Fill the grey area with the rest of the body and its clothing as they continue behind "
-             "where the arms and hands were: the same fabric, folds, print, colours and shading. Do "
-             "not draw arms, hands or fingers.",
-    "neck": "Fill the grey area with the rest of the neck as it continues behind what covered it: "
-            "the same skin, collar or jewellery and shading. Do not draw a chin, a hand or fingers.",
-    "head": "Fill the grey area with the rest of the head: the same skin, hair and shading. Do not "
-            "draw a hand or fingers.",
-    "upper_arm": "Fill the grey area with the rest of the upper arm as it continues behind the "
-                 "forearm and hand in front of it: the same skin or sleeve, muscles, tattoos and "
-                 "shading, ending in a rounded elbow. Do not draw a forearm, a hand or fingers.",
-    "lower_arm": "Fill the grey area with the rest of the forearm as it continues behind the hand, up "
-                 "to the wrist: the same skin or sleeve, jewellery and shading. Do not draw a hand or "
-                 "fingers.",
-    "hand": "Fill the grey area with the rest of the hand and its fingers as they continue behind "
-            "what covers them: the same skin, rings and shading.",
+    "torso": "Repaint the smeared, blurry patches of this shirt and body so they look like the rest of "
+             "the body and its clothing continuing behind where the arms and hands were: the same "
+             "fabric, folds, print, colours and shading. Do not draw arms, hands or fingers.",
+    "neck": "Repaint the smeared, blurry patches of this neck so they look like the rest of it: the "
+            "same skin, collar or jewellery and shading. Do not draw a chin, a hand or fingers.",
+    "head": "Repaint the smeared, blurry patches of this head so they look like the rest of it: the "
+            "same skin, hair and shading. Do not draw a hand or fingers.",
+    "upper_arm": "Repaint the smeared, blurry patches of this upper arm so they look like the rest of "
+                 "it, ending in a rounded elbow: the same skin or sleeve, muscles, tattoos and shading. "
+                 "Do not draw a forearm, a hand or fingers.",
+    "lower_arm": "Repaint the smeared, blurry patches of this forearm so they look like the rest of it, "
+                 "up to the wrist: the same skin or sleeve, jewellery and shading. Do not draw a hand "
+                 "or fingers.",
+    "hand": "Repaint the smeared, blurry patches of this hand so they look like the rest of it: the "
+            "same skin, fingers, rings and shading.",
 }
-OTHER = ("Fill the grey area with the rest of this part of the character as it continues behind "
-         "what covered it: the same material, colours and shading. Do not draw anything that was in "
-         "front of it.")
+OTHER = ("Repaint the smeared, blurry patches so they look like the rest of this part of the "
+         "character: the same material, colours and shading. Do not draw anything that was in front "
+         "of it.")
 
 FILL_ID = P.FILL_ID
 LEASE_TOOL = "rigFill"
@@ -127,6 +142,10 @@ class Lost(RuntimeError):
     """The target has no record of the pass: it is submitted again, once."""
 
 
+class Missing(RuntimeError):
+    """The target lacks the edit node or a model file: no pass can run there, asking again or not."""
+
+
 # --- what the model is shown ---------------------------------------------------------------------
 
 
@@ -145,10 +164,11 @@ def scaled_size(w: int, h: int) -> tuple[int, int]:
 
 
 def model_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
-    """The part alone on white, what it covers grey, at `scaled_size` (RGB)."""
+    """The part alone on white, what it covers as the CPU filled it (opaque, so its half-covered rim
+    does not fade into the white), at `scaled_size` (RGB)."""
     a = img[..., 3:4].astype(np.float32) / 255.0
     rgb = img[..., :3].astype(np.float32) * a + 255.0 * (1 - a)
-    rgb[made] = HOLE
+    rgb[made] = img[..., :3][made]
     size = scaled_size(img.shape[1], img.shape[0])
     return np.clip(np.rint(cv2.resize(rgb, size, interpolation=cv2.INTER_CUBIC)), 0, 255).astype(np.uint8)
 
@@ -163,7 +183,8 @@ def model_mask(made: np.ndarray) -> np.ndarray:
 
 def graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: str) -> dict:
     """One masked pass as a ComfyUI API prompt, ComfyUI core nodes only: the part image, its mask
-    as the latent noise mask, Qwen-Image-Edit-2509 told what goes on there, the decode saved."""
+    as the latent noise mask (denoised DENOISE of the way), Qwen-Image-Edit-2509 told to repaint
+    the smear there, the decode saved."""
     return {
         "load": {"class_type": "LoadImage", "inputs": {"image": image}},
         "mask_img": {"class_type": "LoadImage", "inputs": {"image": mask}},
@@ -185,7 +206,7 @@ def graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: s
         "sample": {"class_type": "KSampler", "inputs": {
             "model": ["norm", 0], "positive": ["pos", 0], "negative": ["neg", 0],
             "latent_image": ["noise_mask", 0], "seed": int(seed), "steps": STEPS, "cfg": CFG,
-            "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}},
+            "sampler_name": "euler", "scheduler": "simple", "denoise": DENOISE}},
         "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
         "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
     }
@@ -248,20 +269,22 @@ class Http:
 
     def models(self) -> dict:
         """The model files as this ComfyUI names them (a file installed in a subfolder is named with
-        it), after checking the edit node is installed. RuntimeError naming what is missing."""
+        it), after checking the edit node is installed. `Missing` naming what is missing (never the
+        address: it is stored with the job, and an author's quick tunnel URL is their only key); a
+        ComfyUI that does not answer raises as urllib does, to be asked again."""
         try:
             if not self._get(f"/object_info/{EDIT_NODE}").get(EDIT_NODE):
-                raise RuntimeError(f"ComfyUI at {self.base} has no {EDIT_NODE} node: update ComfyUI.")
+                raise Missing(f"This ComfyUI has no {EDIT_NODE} node: update ComfyUI.")
             out = {}
             for (node, field), want in MODELS.items():
                 info = self._get(f"/object_info/{node}")
                 hit = installed_as(want, info[node]["input"]["required"][field][0])
                 if not hit:
-                    raise RuntimeError(f"ComfyUI at {self.base} does not have {want} ({node}).")
+                    raise Missing(f"This ComfyUI does not have {want} ({node}).")
                 out[field] = hit[0]
             return out
         except (KeyError, IndexError, TypeError) as e:
-            raise RuntimeError(f"ComfyUI at {self.base} answered its node list oddly ({e}).") from e
+            raise Missing(f"This ComfyUI answered its node list oddly ({e}).") from e
 
     def _upload(self, name: str, data: bytes) -> str:
         b = uuid.uuid4().hex
@@ -293,9 +316,12 @@ class Http:
 
     def poll(self, ref: dict) -> tuple[str, object, dict | None]:
         pid = ref["promptId"]
+        # The queue first, then the history: ComfyUI moves a finished prompt from one to the other in
+        # one step, so read the other way round, one finishing between the reads is in neither.
+        queued = self._queued(pid)
         entry = comfy.history_entry(self.base, pid, self.headers, self.TIMEOUT)
         if entry is None:
-            if self._queued(pid):
+            if queued:
                 return "running", None, None
             raise Lost(f"ComfyUI has no prompt {pid}")
         status = entry.get("status") or {}
@@ -313,14 +339,24 @@ class Http:
         with urlopen(Request(f"{self.base}/view?{q}", headers=self.headers), timeout=120) as r:
             return "done", r.read(), None
 
+    def _post_raw(self, path: str, body: object) -> None:
+        """A POST whose answer is no JSON: ComfyUI answers `/queue` and `/interrupt` with an empty 200."""
+        req = Request(f"{self.base}{path}", data=json.dumps(body).encode(), method="POST",
+                      headers={"Content-Type": "application/json", **self.headers})
+        with urlopen(req, timeout=self.TIMEOUT) as r:
+            r.read()
+
     def cancel(self, ref: dict) -> None:
         pid = ref.get("promptId")
+        if not pid:
+            return
         try:
             running = any(isinstance(e, list) and len(e) > 1 and e[1] == pid
                           for e in self._get("/queue").get("queue_running") or [])
-            self._post("/queue", {"delete": [pid]})
             if running:
-                self._post("/interrupt", {})
+                # This prompt only: a bare interrupt stops whatever runs, perhaps someone else's.
+                self._post_raw("/interrupt", {"prompt_id": pid})
+            self._post_raw("/queue", {"delete": [pid]})
         except (HTTPError, URLError, OSError, ValueError) as e:
             print(f"[rig-fill] could not cancel prompt {pid} ({e})", flush=True)
 
@@ -448,7 +484,7 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     v = P.validate({k: x for k, x in payload.items() if k not in ("parts_to_redraw", "seed", "cutEtag")},
                    sheet=False)
     only = payload.get("parts_to_redraw")
-    if only is not None and not (isinstance(only, list) and all(isinstance(n, str) for n in only)):
+    if only is not None and not (isinstance(only, list) and only and all(isinstance(n, str) for n in only)):
         raise ValueError("parts_to_redraw names the parts to redraw.")
     seed = payload.get("seed")
     if seed is None:
@@ -458,6 +494,10 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     cut_etag = payload.get("cutEtag")
     if cut_etag is not None and not isinstance(cut_etag, str):
         raise ValueError("cutEtag is the cut's ETag or null.")
+    # One redraw of a cut at a time: a second tab, a second author or a launcher retry after a slow
+    # answer would otherwise pay for the same passes twice.
+    if running_fill(prefix, v["job"]):
+        raise ValueError("A redraw of this cut is still running: wait for it to finish.")
     made, cut = P.build(v, project_prefix=prefix, get=storage.get)
     hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
     unknown = sorted(set(only or []) - set(made["images"]))
@@ -544,6 +584,19 @@ def _holder() -> lease.LeaseHolder:
 def adopt(prefix: str, job: str, fid: str, *, wait: bool = False) -> str:
     """Run (or go on running) job `fid` in THIS container: `"adopted"`, `"busy"` (it already runs
     here) or `"held"` (another container runs it)."""
+    hold = _take(prefix, fid)
+    if not isinstance(hold, Hold):
+        return hold
+    if wait:
+        _work(prefix, job, fid, hold)
+    else:
+        threading.Thread(target=_work, args=(prefix, job, fid, hold), daemon=True,
+                         name=f"rig-fill-{fid}").start()
+    return "adopted"
+
+
+def _take(prefix: str, fid: str) -> "Hold | str":
+    """This container's lease on job `fid`, or why not: `"busy"` (it runs here) or `"held"`."""
     with _LIVE_LOCK:
         if fid in _LIVE:
             return "busy"
@@ -553,37 +606,37 @@ def adopt(prefix: str, job: str, fid: str, *, wait: bool = False) -> str:
         with _LIVE_LOCK:
             _LIVE.discard(fid)
         return "held"
-    if wait:
-        _work(prefix, job, fid, hold)
-    else:
-        threading.Thread(target=_work, args=(prefix, job, fid, hold), daemon=True,
-                         name=f"rig-fill-{fid}").start()
-    return "adopted"
+    return hold
 
 
 def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
     root = fill_root(prefix, job, fid)
     key = f"{root}/fill.json"
     try:
+        doc, _ = _read(key)
+        if not doc or doc.get("status") == "done":
+            return
+        _cas(key, lambda d: None if d.get("status") == "done" else {**d, "status": "running"})
+        try:
+            transport = transport_for(doc.get("target") or {})
+        except Exception as e:  # noqa: BLE001 — the parts not yet submitted keep their CPU fill
+            _fail_queued(key, str(e)[:400])
+            return
+        # A pass already in flight holds a GPU already: it is collected at once, never left waiting
+        # behind another job's turn (its record could expire meanwhile and be paid for again).
+        for n, rec in doc["parts"].items():
+            if rec["status"] == "submitted" and not hold.lost:
+                _pass(key, root, n, transport, None, hold)
         with _GPU:
-            doc, _ = _read(key)
-            if not doc or doc.get("status") == "done":
-                return
-            _cas(key, lambda d: {**d, "status": "running"})
-            try:
-                transport = transport_for(doc.get("target") or {})
-                models = transport.models()
-            except Exception as e:  # noqa: BLE001 — every part keeps its CPU fill, and says why
-                why = str(e)[:400]
-                for n, rec in doc["parts"].items():
-                    if rec["status"] not in SETTLED:
-                        _set_part(key, n, status="failed", error=why)
+            models = _models(transport)
+            if isinstance(models, str):
+                _fail_queued(key, models)
                 return
             for n in list(doc["parts"]):
                 if hold.lost:
                     return
                 _pass(key, root, n, transport, models, hold)
-    except Exception as e:  # noqa: BLE001 — a job that cannot go on is closed, not left running
+    except Exception as e:  # noqa: BLE001 — a job that cannot go on is left for the next read
         print(f"[rig-fill] {fid} stopped ({e})", flush=True)
     finally:
         if not hold.lost:
@@ -593,30 +646,72 @@ def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
             _LIVE.discard(fid)
 
 
+def _models(transport) -> "dict | str":
+    """The model files on the target, or why no pass can run there: a missing node or file at once;
+    a target that does not answer, after MODEL_TRIES asks, backing off."""
+    last: Exception | None = None
+    for i in range(MODEL_TRIES):
+        try:
+            return transport.models()
+        except Missing as e:
+            return str(e)[:400]
+        except Exception as e:  # noqa: BLE001 — a blip is asked again; the reason is kept
+            last = e
+            if i < MODEL_TRIES - 1:
+                _sleep(min(60.0, 5.0 * 3 ** i))
+    return f"the GPU service did not answer ({str(last)[:200]}): the CPU fill stays"
+
+
+def _fail_queued(key: str, why: str) -> None:
+    """The parts not yet submitted fail with `why`; one in flight is left to be collected."""
+    def mutate(doc: dict) -> dict:
+        for rec in doc["parts"].values():
+            if rec["status"] == "queued":
+                rec.update(status="failed", error=why)
+        return doc
+
+    _cas(key, mutate)
+
+
 def _close(key: str, prefix: str, fid: str) -> None:
     doc, _ = _read(key)
     if not doc or any(r["status"] not in SETTLED for r in doc["parts"].values()):
         return
-    _cas(key, lambda d: {**d, "status": "done", "finishedAt": _now()})
-    try:
-        storage.delete(_pointer(prefix, fid))
-    except Exception as e:  # noqa: BLE001 — a stale pointer only costs a boot sweep a read
-        print(f"[rig-fill] could not drop the pointer of {fid} ({e})", flush=True)
+    if doc.get("status") != "done":
+        _cas(key, lambda d: {**d, "status": "done", "finishedAt": _now()})
+    storage.delete(_pointer(prefix, fid))
 
 
-def _pass(key: str, root: str, part: str, transport, models: dict, hold: Hold) -> None:
-    """One part's pass to an end: submitted (or re-attached to), awaited, collected."""
+def _get(key: str, tries: int = 3) -> bytes:
+    """An object this job wrote, read again on a passing failure: a paid pass is not failed for one."""
+    for i in range(tries):
+        try:
+            got = storage.get(key)
+            if got is not None:
+                return got
+        except Exception as e:  # noqa: BLE001 — asked again
+            print(f"[rig-fill] could not read {key} ({e})", flush=True)
+        if i < tries - 1:
+            _sleep(2.0 * (i + 1))
+    raise RuntimeError(f"{key.rsplit('/', 1)[-1]} could not be read")
+
+
+def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: Hold) -> None:
+    """One part's pass to an end: submitted (or re-attached to), awaited, collected. With no `models`
+    only a pass already in flight is collected."""
     while True:
         doc, _ = _read(key)
         rec = (doc or {}).get("parts", {}).get(part)
         if not rec or rec["status"] in SETTLED:
             return
         if needs_submit(rec):
+            if models is None:
+                return
             if rec["attempts"] >= ATTEMPTS:
                 _set_part(key, part, status="failed", error="lost by the GPU service twice")
                 return
             prefix = f"ftr_{doc['fill']}_{part}"
-            images = {f"{prefix}.png": storage.get(f"{root}/{part}.in.png"),
+            images = {f"{prefix}.png": _get(f"{root}/{part}.in.png"),
                       f"{prefix}_mask.png": _png(model_mask(_mask_of(root, part)))}
             g = graph(f"{prefix}.png", f"{prefix}_mask.png", prompt_for(part), rec["seed"], models, prefix)
             try:
@@ -624,29 +719,45 @@ def _pass(key: str, root: str, part: str, transport, models: dict, hold: Hold) -
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill
                 _set_part(key, part, status="failed", error=f"not submitted: {str(e)[:300]}")
                 return
-            rec = (_set_part(key, part, status="submitted", ref={**ref, "prefix": prefix},
-                             submittedAt=_now(), attempts=rec["attempts"] + 1) or {}).get("parts", {}).get(part)
-            if not rec:
-                return
+            rec = {**rec, "status": "submitted", "ref": {**ref, "prefix": prefix},
+                   "submittedAt": _now(), "attempts": rec["attempts"] + 1}
+            try:
+                if not record_submission(key, part, rec):
+                    print(f"[rig-fill] {part}: its submission was not recorded; awaiting it anyway",
+                          flush=True)
+            except Exception as e:  # noqa: BLE001 — the pass is paid for: awaited all the same
+                print(f"[rig-fill] {part}: its submission was not recorded ({e}); awaiting it anyway",
+                      flush=True)
         state, got, usage = _await(transport, rec, hold)
         if state == "lost":
+            try:
+                transport.cancel(rec["ref"])
+            except Exception as e:  # noqa: BLE001 — sent again whatever the cancel did
+                print(f"[rig-fill] cancel before resending failed ({e})", flush=True)
             _set_part(key, part, status="queued", ref=None, error=str(got)[:300])
+            if models is None:
+                return
             continue
         if state == "stop":
             return
         extra = {"usage": usage} if usage else {}
         if state == "done":
             try:
-                img = np.array(Image.open(io.BytesIO(storage.get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
-                storage.put(f"{root}/{part}.gpu.png", _png(after_of(img, _mask_of(root, part), got)),
-                            "image/png")
+                img = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
+                after = _png(after_of(img, _mask_of(root, part), got))
             except Exception as e:  # noqa: BLE001 — an unreadable picture fails this part only
                 _set_part(key, part, status="failed", error=f"the picture could not be read: {e}", **extra)
                 return
+            storage.put(f"{root}/{part}.gpu.png", after, "image/png")
             _set_part(key, part, status="done", seconds=round(_now() - rec["submittedAt"], 1), **extra)
         else:
             _set_part(key, part, status="failed", error=str(got)[:400], **extra)
         return
+
+
+def record_submission(key: str, part: str, rec: dict) -> dict | None:
+    """The pass's submission in `fill.json`, so a container that replaces this one re-attaches to it."""
+    return _set_part(key, part, **{k: rec[k] for k in ("status", "ref", "submittedAt", "attempts")})
 
 
 def timed_out(since: float) -> bool:
@@ -660,23 +771,33 @@ def needs_submit(rec: dict) -> bool:
 
 
 def _mask_of(root: str, part: str) -> np.ndarray:
-    m = np.array(Image.open(io.BytesIO(storage.get(f"{root}/{part}.mask.png"))))
+    m = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.mask.png"))))
     return (m[..., 0] if m.ndim == 3 else m) > 127
+
+
+def lost_for_good(since: float, lost_since: float) -> bool:
+    """A pass the target does not know: lost once past the grace after its submission and not known
+    for LOST_RECHECK_SECONDS on end."""
+    now = _now()
+    return now - since > LOST_GRACE_SECONDS and now - lost_since >= LOST_RECHECK_SECONDS
 
 
 def _await(transport, rec: dict, hold: Hold) -> tuple[str, object, dict | None]:
     """Poll one pass to an answer: `("done", picture, usage)`, `("failed", why, usage)`, `("lost",
-    why, None)` (the target has no record of it past LOST_GRACE_SECONDS) or `("stop", …)` (another
-    container took the job). Past PART_TIMEOUT_SECONDS from its submission it is cancelled and failed."""
+    why, None)` (`lost_for_good`) or `("stop", …)` (another container took the job). Past
+    PART_TIMEOUT_SECONDS from its submission it is cancelled and failed."""
     ref, since = rec["ref"], float(rec.get("submittedAt") or _now())
     wait = POLL_FIRST
+    lost_since: float | None = None
     while True:
         if hold.lost:
             return "stop", None, None
         try:
             state, got, usage = transport.poll(ref)
+            lost_since = None
         except Lost as e:
-            if _now() - since > LOST_GRACE_SECONDS:
+            lost_since = _now() if lost_since is None else lost_since
+            if lost_for_good(since, lost_since):
                 return "lost", str(e), None
             state, got, usage = "running", None, None
         except Exception as e:  # noqa: BLE001 — an unreadable status is read again
@@ -706,46 +827,106 @@ def _held_elsewhere(prefix: str, fid: str) -> bool:
     return row is not None and not lease.is_same_holder(row, _holder())
 
 
+def last_active(doc: dict) -> float:
+    """When the job last did anything: made, or a pass submitted (a job waiting its turn is not old)."""
+    return max([float(doc.get("madeAt") or 0)]
+               + [float(r.get("submittedAt") or 0) for r in (doc.get("parts") or {}).values()])
+
+
+def _expire(prefix: str, job: str, fid: str, doc: dict) -> None:
+    """A job nobody has run for RESUME_WINDOW_HOURS: its passes in flight cancelled where the target
+    still knows them, every part not finished failed, the job closed and its pointer dropped — so a
+    page never waits on it again. Under the job's lease."""
+    key = f"{fill_root(prefix, job, fid)}/fill.json"
+    try:
+        transport = transport_for(doc.get("target") or {})
+    except Exception:  # noqa: BLE001 — nothing to cancel on a target that cannot be named
+        transport = None
+    for rec in doc["parts"].values():
+        if rec["status"] == "submitted" and rec.get("ref") and transport is not None:
+            try:
+                transport.cancel(rec["ref"])
+            except Exception as e:  # noqa: BLE001 — closed whatever the cancel did
+                print(f"[rig-fill] {fid}: cancel failed ({e})", flush=True)
+
+    def mutate(d: dict) -> dict:
+        for r in d["parts"].values():
+            if r["status"] not in SETTLED:
+                r.update(status="failed", error="not finished in time: the CPU fill stays")
+        return {**d, "status": "done", "finishedAt": _now()}
+
+    _cas(key, mutate)
+    storage.delete(_pointer(prefix, fid))
+
+
 def _resume(prefix: str, job: str, fid: str, doc: dict) -> str:
-    """Take on a job nobody runs (its container gone): `"adopted"`, or why not."""
+    """Take on a job nobody runs (its container gone): `"adopted"`, `"expired"` (closed: nobody ran it
+    for RESUME_WINDOW_HOURS), or why not (`"done"`, `"busy"`, `"held"`)."""
     if doc.get("status") == "done":
         return "done"
-    if _now() - float(doc.get("madeAt") or 0) > RESUME_WINDOW_HOURS * 3600:
-        return "old"
     with _LIVE_LOCK:
         if fid in _LIVE:
             return "busy"
     if _held_elsewhere(prefix, fid):
         return "held"
+    if _now() - last_active(doc) > RESUME_WINDOW_HOURS * 3600:
+        hold = _take(prefix, fid)
+        if not isinstance(hold, Hold):
+            return hold
+        try:
+            _expire(prefix, job, fid, doc)
+        finally:
+            hold.release()
+            with _LIVE_LOCK:
+                _LIVE.discard(fid)
+        return "expired"
     return adopt(prefix, job, fid)
 
 
 def view(prefix: str, job: str, fid: str) -> dict | None:
     """One job as a status read answers it. A job left unfinished with nobody holding it is taken
-    on here, so reading it is enough to resume it."""
-    doc, _ = _read(f"{fill_root(prefix, job, fid)}/fill.json")
+    on here (or closed when too old), so reading it is enough to resume it."""
+    key = f"{fill_root(prefix, job, fid)}/fill.json"
+    doc, _ = _read(key)
     if not doc:
         return None
-    _resume(prefix, job, fid, doc)
+    if _resume(prefix, job, fid, doc) == "expired":
+        doc, _ = _read(key)
     return doc
 
 
-def listing(prefix: str, job: str, limit: int = 8) -> list[dict]:
-    """The cut's redraws, newest first."""
+def _fill_ids(prefix: str, job: str) -> list[str]:
     out = []
     for pref in storage.list_prefixes(f"{prefix}/rig-from-frame/{job}/fill/", complete=False):
         fid = pref.rstrip("/").rsplit("/", 1)[-1]
         if FILL_ID.match(fid):
-            got = view(prefix, job, fid)
-            if got:
-                out.append(got)
+            out.append(fid)
+    return out
+
+
+def listing(prefix: str, job: str, limit: int = 8) -> list[dict]:
+    """The cut's redraws, newest first."""
+    out = [d for d in (view(prefix, job, fid) for fid in _fill_ids(prefix, job)) if d]
     out.sort(key=lambda d: float(d.get("madeAt") or 0), reverse=True)
     return out[:limit]
 
 
-def resume_orphans() -> list[str]:
-    """At boot: take on every job the last container left unfinished. Never raises."""
-    adopted = []
+def running_fill(prefix: str, job: str) -> str | None:
+    """A redraw of the cut that has not finished (and is not too old to): its id, else None."""
+    for fid in _fill_ids(prefix, job):
+        doc, _ = _read(f"{fill_root(prefix, job, fid)}/fill.json")
+        if (doc and doc.get("status") != "done"
+                and _now() - last_active(doc) <= RESUME_WINDOW_HOURS * 3600):
+            return fid
+    return None
+
+
+def resume_orphans(*, wait: bool = False) -> list[str]:
+    """At boot: take on every job the last container left unfinished, and look again, once their
+    leases can have expired, at the ones it still held (a rolling deploy overlaps the two). Never
+    raises."""
+    adopted: list[str] = []
+    held: list[tuple[str, str, str]] = []
     try:
         projects = [tuple(pp.strip("/").split("/")) for cp in storage.list_prefixes("", complete=False)
                     for pp in storage.list_prefixes(cp, complete=False)]
@@ -766,11 +947,41 @@ def resume_orphans() -> list[str]:
                 if not R.JOB.match(job):
                     continue
                 doc, _ = _read(f"{fill_root(prefix, job, fid)}/fill.json")
-                if doc and _resume(prefix, job, fid, doc) == "adopted":
+                if not doc:
+                    storage.delete(item["key"])
+                    continue
+                got = _resume(prefix, job, fid, doc)
+                if got == "adopted":
                     adopted.append(fid)
+                elif got == "held":
+                    held.append((prefix, job, fid))
         except Exception as e:  # noqa: BLE001 — one project must not stop the rest
             print(f"[rig-fill] could not scan {prefix} ({e})", flush=True)
     if adopted:
         print(f"[rig-fill] resuming {len(adopted)} redraw(s) the last container left: "
               f"{', '.join(adopted)}", flush=True)
+    if held:
+        if wait:
+            _recheck_deferred(held)
+        else:
+            threading.Thread(target=_recheck_deferred, args=(held,), daemon=True,
+                             name="rig-fill-resume-deferred").start()
     return adopted
+
+
+def _recheck_deferred(held: list[tuple[str, str, str]]) -> None:
+    """The jobs another container held at boot, looked at again until each is taken on or settled."""
+    for _ in range(DEFER_RECHECKS):
+        if not held:
+            return
+        _sleep(DEFER_RECHECK_SECONDS)
+        still = []
+        for prefix, job, fid in held:
+            try:
+                doc, _ = _read(f"{fill_root(prefix, job, fid)}/fill.json")
+                if doc and _resume(prefix, job, fid, doc) == "held":
+                    still.append((prefix, job, fid))
+            except Exception as e:  # noqa: BLE001 — looked at again next round
+                print(f"[rig-fill] could not look at {fid} again ({e})", flush=True)
+                still.append((prefix, job, fid))
+        held = still
