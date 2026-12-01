@@ -4366,6 +4366,7 @@
 						layoutTypeIds={layoutTypes}
 						onDirty={markDirty}
 						sceneSpace={activeScene?.space}
+						infoPageScreen={activeScene?.role === 'infoPage'}
 						parallaxLayer={!!activeScene &&
 							hasWorldCamera(activeScene) &&
 							!!selectedNode &&
