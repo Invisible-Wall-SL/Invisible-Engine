@@ -319,8 +319,13 @@
   #loadingMsg { color:var(--txt); font-size:13px; letter-spacing:.02em; }
   @keyframes iwspin { to { transform:rotate(360deg); } }
   #bake3dBusy { display:inline-flex; align-items:center; gap:5px; padding:0 8px; font-size:11px; color:var(--dim); }
-  #bake3dBusy .spin { width:9px; height:9px; border:2px solid var(--line); border-top-color:var(--accent);
-    border-radius:50%; animation:iwspin .8s linear infinite; }
+  /* the small round spinner: inline (.spin), or on a button while what it started runs (.waiting) */
+  .spin, .waiting::before { width:9px; height:9px; border:2px solid var(--line); border-top-color:var(--accent);
+    border-radius:50%; animation:iwspin .8s linear infinite; box-sizing:content-box; }
+  .spin { display:inline-block; flex:0 0 auto; vertical-align:-1px; }
+  .waiting::before { content:""; display:inline-block; margin-right:5px; vertical-align:-1px; }
+  #f2rBusy { display:inline-flex; align-items:center; gap:6px; color:var(--dim); font-size:11px; white-space:nowrap; }
+  .f2rWaitRow { display:flex; align-items:center; gap:6px; color:var(--dim); font-size:11px; padding:6px 2px; }
   .item.sel { background:#2f3a48; border-left:3px solid var(--accent); padding-left:11px; }
   .item .nm { font-size:12px; word-break:break-all; }
   .item .meta { color:var(--dim); font-size:10px; margin-top:2px; }
@@ -1042,6 +1047,7 @@
         <button id="f2rStartOver" class="f2rIcon" title="↺ Start over: the clip's best frame again, its joints as tracked and each part's frame as planned, with no cut open (✂ Cut makes a fresh one; the cut that was open stays kept, for ↺ Reuse). Asks first when you touched it up and did not 💾 keep it, dragged a joint or picked a part's frame; ↶ brings it back." aria-label="Start over">↺</button>
         <button id="f2rUndoStart" class="f2rIcon" style="display:none;" title="↶ The cut as it was before ↺ Start over, touch-ups and all." aria-label="Undo start over">↶</button>
         <span id="f2rModules" style="display:none;"></span>
+        <span id="f2rBusy" role="status" aria-live="polite" style="display:none;"><span class="spin"></span><span id="f2rBusyText"></span></span>
         <span id="f2rNote" class="pill" style="flex:2;min-width:0;white-space:normal;"></span>
       </div>
       <div id="f2rPickBar" role="status"><span id="f2rPickText" style="flex:1;min-width:0;"></span><button id="f2rPickCancel" class="f2rIcon" style="padding:0 5px;" title="Stop picking (Esc)" aria-label="Stop picking">✕</button></div>
@@ -10985,6 +10991,37 @@ function f2rDirty(){ return f2r.brushDirty || f2r.propsDirty || f2r.sourcesDirty
 function f2rByHand(){ return !!f2r.plan && Object.values(f2r.plan).some((p) => p.byHand); }
 
 function f2rNote(t){ $("#f2rNote").textContent = t || ""; }
+// Each wait in the dialog (the clip's frames tracked and scored, a cut and the background taken off
+// before it, a part's frame cut, a kept cut opened, touch-ups kept, the rig made or updated, a redraw
+// queued, ✂ Edit cut opening) shows the Rigger's round spinner and what it waits for in the dialog's
+// bar, and on the button that started it, disabled meanwhile. `f2rWait` answers the call that ends
+// it, made on success and on error alike.
+const f2rWaits = new Map();
+function f2rWait(label, btn){
+  const key = Symbol(label), was = btn ? btn.disabled : false;
+  f2rWaits.set(key, { label, btn: btn || null });
+  if (btn){ btn.disabled = true; btn.classList.add("waiting"); btn.setAttribute("aria-busy", "true"); }
+  f2rWaitUi();
+  return () => {
+    if (!f2rWaits.delete(key)) return;
+    if (btn && ![...f2rWaits.values()].some((w) => w.btn === btn)){
+      btn.classList.remove("waiting"); btn.removeAttribute("aria-busy"); btn.disabled = was;
+    }
+    f2rWaitUi();
+  };
+}
+function f2rWaitUi(){
+  const last = [...f2rWaits.values()].pop();
+  $("#f2rBusy").style.display = last ? "" : "none";
+  $("#f2rBusyText").textContent = last ? last.label : "";
+}
+function f2rSpin(){ const s = document.createElement("span"); s.className = "spin"; s.setAttribute("aria-hidden", "true"); return s; }
+// A row with the spinner, where a list waits for what fills it.
+function f2rWaitRow(text){
+  const d = document.createElement("div"); d.className = "f2rWaitRow";
+  d.append(f2rSpin(), text);
+  return d;
+}
 function f2rColour(i){
   const n = f2r.cut.names[i];
   if (F2R_COLOURS[n]) return F2R_COLOURS[n];
@@ -11188,6 +11225,10 @@ async function f2rPickClip(id){
   if (!clip) return;
   if (!$("#f2rName").value) $("#f2rName").value = (clip.name || "").replace(/[^A-Za-z0-9_-]/g, "_") + "_rig";
   f2rLoadSaved(clip, gen);
+  // The strip and the Parts list wait for the frames tracked and scored (`tracking`: this pick's gen).
+  const unwait = f2rWait("loading and scoring the clip's frames…");
+  f2r.tracking = gen;
+  f2rRenderStrip(); f2rRenderCut();
   try {
     f2rNote("loading the tracker…");
     if (!(await ensureRiggerMotion())) throw new Error("The motion tracker could not load (vendor/rigger-motion.js).");
@@ -11228,6 +11269,10 @@ async function f2rPickClip(id){
     else f2rRenderStrip();
   } catch (e){
     if (gen === f2r.gen) f2rNote("could not read the clip: " + (e && e.message ? e.message : e));
+  } finally {
+    if (f2r.tracking === gen) f2r.tracking = 0;
+    unwait();
+    if (gen === f2r.gen){ f2rRenderStrip(); f2rRenderCut(); }
   }
 }
 
@@ -11277,6 +11322,7 @@ async function f2rLoadEditCuts(clip, gen){
 async function f2rOpenSaved(c){
   const gen = f2r.gen;
   f2r.busy = true;
+  const unwait = f2rWait("opening frame " + c.frame + "'s kept cut…");
   try {
     const [frameImg, labelsImg, track, sourceImg] = await Promise.all([
       f2rLoadImage(c.urls.frame), f2rLoadImage(c.urls.labels),
@@ -11291,7 +11337,7 @@ async function f2rOpenSaved(c){
     $("#f2rWhy").textContent = "frame " + c.frame + ": the cut kept " + new Date(c.saved).toLocaleString() + " — " + (f2r.edit ? "touch it up, then 🔄 Update rig" : "🦴 Create rig, or touch it up and re-cut");
   } catch (e){
     f2rNote("could not open the kept cut: " + (e && e.message ? e.message : e));
-  } finally { f2r.busy = false; f2rRenderCut(); }
+  } finally { f2r.busy = false; unwait(); f2rRenderCut(); }
 }
 
 function f2rLabelsOf(labelsImg){
@@ -11327,7 +11373,10 @@ function f2rRenderStrip(){
   strip.innerHTML = "";
   f2rRenderPickBar();
   f2rReuseUi();
-  if (!f2r.scores) return;
+  if (!f2r.scores){
+    if (f2r.tracking && f2r.tracking === f2r.gen) strip.appendChild(f2rWaitRow("loading the clip's frames…"));
+    return;
+  }
   const lends = f2rLends(), pick = f2r.pickFor, rows = pick ? f2rPartScores() : null;
   const of = (i) => (rows && rows[i] ? rows[i][pick] : null);
   const top = rows ? Math.max(...rows.map((_, i) => (of(i) ? of(i).score : -Infinity))) : null;
@@ -11907,6 +11956,7 @@ async function f2rCut(auto){
   f2r.busy = true;
   $("#f2rCut").disabled = true;
   f2rNote((f2r.cut ? "re-cutting…" : "cutting… (the first cut on the service loads the models: up to a minute)") + (background === "gpu" ? " — 🧽 the GPU takes an opaque background off" : ""));
+  const unwait = f2rWait(background === "gpu" ? "taking the background off on the GPU, then cutting…" : "cutting the frame (an opaque background is taken off first)…", $("#f2rCut"));
   try {
     const r = await fetch("/api/rigger/from-frame", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -11936,7 +11986,10 @@ async function f2rCut(auto){
     showAlert("Couldn't cut the frame:\n\n" + (e && e.message ? e.message : e), "Cut failed");
   } finally {
     f2r.busy = false;
+    unwait();
     $("#f2rCut").disabled = false;
+    // What was disabled while it cut (🦴 Create rig, 🎨) is enabled again.
+    f2rRenderCut(); f2rFillRender();
   }
 }
 
@@ -11971,6 +12024,7 @@ async function f2rSourceFrom(part, i){
   let kept = f2r.saved.find((c) => c.frame === i && f2rUsable(c));
   if (!kept || !kept.names.includes(part)){
     f2rNote("cutting frame " + i + " for " + part + "…");
+    const unwait = f2rWait("cutting frame " + i + " for " + part + "…");
     try {
       const r = await fetch("/api/rigger/from-frame", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -11985,7 +12039,7 @@ async function f2rSourceFrom(part, i){
     } catch (e){
       f2rNote("could not cut frame " + i + ": " + (e && e.message ? e.message : e));
       return false;
-    }
+    } finally { unwait(); }
   }
   if (!kept.names.includes(part)){ f2rNote("frame " + i + "'s cut has no " + part); return false; }
   f2rSetSource(part, kept.job);
@@ -12213,7 +12267,7 @@ function f2rRenderCut(){
   f2rMatteSync();
   $("#f2rCut").textContent = f2r.cut ? (f2r.moved ? "✂ Re-cut (joints moved)" : "✂ Re-cut") : "✂ Cut";
   $("#f2rCut").disabled = f2r.busy;
-  $("#f2rSave").disabled = !(f2r.cut && f2rDirty());
+  $("#f2rSave").disabled = !(f2r.cut && f2rDirty()) || $("#f2rSave").classList.contains("waiting");
   $("#f2rCreate").disabled = !f2r.cut || f2r.busy;
   const paint = $("#f2rPaint"), parts = $("#f2rParts"), props = $("#f2rProps"), more = $("#f2rMore");
   const painting = paint.value;
@@ -12224,6 +12278,7 @@ function f2rRenderCut(){
       parts.appendChild(f2rPartsHead());
       for (const part of Object.keys(f2r.plan)) parts.appendChild(f2rPartRow(part, null, null));
     }
+    if (!f2r.plan && f2r.tracking && f2r.tracking === f2r.gen) parts.appendChild(f2rWaitRow("scoring each part on every frame…"));
     return;
   }
   const cut = f2r.cut;
@@ -12357,6 +12412,7 @@ async function f2rSave(){
     body.labels = c.toDataURL("image/png");
   }
   f2r.busy = true;
+  const unwait = f2rWait("keeping the touch-ups…", $("#f2rSave"));
   try {
     const r = await fetch("/api/rigger/from-frame/edits", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -12369,7 +12425,7 @@ async function f2rSave(){
   } catch (e){
     showAlert("Couldn't keep the touch-ups:\n\n" + (e && e.message ? e.message : e), "Save failed");
     return false;
-  } finally { f2r.busy = false; f2rRenderCut(); }
+  } finally { f2r.busy = false; unwait(); f2rRenderCut(); }
 }
 
 // ---- 🎨 Redraw hidden areas (GPU), docs/design/frame-to-rig.md §12 F3 ------------------------------
@@ -12511,6 +12567,7 @@ async function f2rFillStart(parts){
   if (f2rDirty() && !(await f2rSave())) return;
   const cut = f2r.cut, e = f2r.edit;
   f2rFill.busy = true; f2rFillRender();
+  const unwait = f2rWait("queueing the " + (f2rFill.quality === "detail" ? "High detail " : "") + "redraw on the GPU…");
   try {
     const body = { job: cut.job, etag: cut.etag, quality: f2rFill.quality };
     if (f2r.modules) body.modules = f2r.modules;
@@ -12528,6 +12585,7 @@ async function f2rFillStart(parts){
     f2rFill.error = "couldn't queue the redraw: " + (err && err.message ? err.message : err);
   } finally {
     f2rFill.busy = false;
+    unwait();
     f2rFillRender();
     clearTimeout(f2rFill.timer);
     f2rFill.timer = setTimeout(f2rFillLoad, f2rFill.wait);
@@ -12552,6 +12610,7 @@ function f2rFillRender(){
     : f2rFill.fills.length ? "pick each part's fill" : "CPU fill only";
   if (f2rFill.error){ state.textContent = f2rFill.error; state.style.color = "var(--danger)"; }
   state.title = state.textContent + (running.length ? (running[0].quality === "detail" ? " · High detail" : "") + f2rFillCostText(running[0]) : "");
+  if (!f2rFill.error && f2r.cut && (f2rFill.busy || running.length)) state.prepend(f2rSpin());
   head.appendChild(state);
   const quality = document.createElement("span"); quality.className = "seg f2rQuality";
   for (const [q, label, tip] of [
@@ -12579,6 +12638,7 @@ function f2rFillRender(){
     const stale = l.doc.cutEtag && l.doc.cutEtag !== f2r.cut.etag;
     const pass = passes > 1 && l.rec.status !== "done" && l.rec.status !== "failed" ? " " + (Math.min(passes, (+l.rec.crop || 0) + 1)) + "/" + passes : "";
     st.textContent = (F2R_FILL_STATE[l.rec.status] || l.rec.status) + pass + (l.newer ? (l.newer.status === "failed" ? " · ↻ failed" : " · redrawing again…") : "");
+    if (l.rec.status === "queued" || l.rec.status === "submitted" || (l.newer && l.newer.status !== "failed")) st.prepend(f2rSpin());
     if (l.rec.status === "failed"){ st.classList.add("bad"); st.title = l.rec.error || ""; }
     else if (stale){ st.textContent += " · on an earlier cut"; st.title = "Made before the cut was touched up or re-cut: taken only if this part's canvas is unchanged (else its CPU fill is kept)."; }
     const pics = document.createElement("span"); pics.className = "f2rFillPics";
@@ -12659,6 +12719,7 @@ async function f2rCreate(){
   f2r.busy = true; f2rRenderCut();
   f2rNote("making the parts and their sheet…");
   showLoading("Making the rig's parts…");
+  const unwait = f2rWait("making the rig: its parts and their sheet…", $("#f2rCreate"));
   try {
     const r = await fetch("/api/rigger/from-frame/sheet", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -12683,7 +12744,7 @@ async function f2rCreate(){
     if (target && await selectSkeleton(target)) setEditMode(true);
     reportFrameRig(name, clip, cut, sheet, j.template, redrawn);
   } catch (e){ f2rNote(""); reportNewRigError(e, name); }
-  finally { hideLoading(); f2r.busy = false; f2rRenderCut(); }
+  finally { hideLoading(); f2r.busy = false; unwait(); f2rRenderCut(); }
 }
 
 // What a rig made from a frame has: its parts and props, what the CPU filled, what the frame's edge
@@ -12752,7 +12813,7 @@ function renderEditCut(){
   const b = $("#editCutBtn"); if (!b) return;
   const d = frameSrc.doc;
   b.style.display = rawDoc && (d || frameSrc.frameMade) ? "" : "none";
-  b.disabled = f2r.busy;
+  b.disabled = f2r.busy || b.classList.contains("waiting");
   b.title = d
     ? "✂ Edit cut: open the cut this rig was made from" + (d.clip ? " (frame " + d.clip.frame + " of its clip)" : "") + " — touch it up, take parts from other frames, add or remove props — then 🔄 Update rig rebuilds the parts in this rig, keeping its bones, clips, keys, constraints and controls."
     : frameSrc.found
@@ -12760,7 +12821,14 @@ function renderEditCut(){
       : "✂ Edit cut: not available — " + frameSrc.why + ". 🦴 Create rig from the clip again makes a rig that remembers its cut.";
 }
 
+// ✂ Edit cut waits (its button spinning, disabled) until the dialog is open on the rig's clip, its
+// frames tracked and scored.
 async function openEditCut(){
+  if (f2r.busy) return;
+  const unwait = f2rWait("opening the cut this rig was made from…", $("#editCutBtn"));
+  try { await openEditCutNow(); } finally { unwait(); }
+}
+async function openEditCutNow(){
   if (!rawDoc || !selected || f2r.busy) return;
   if (!frameSrc.doc){
     if (!frameSrc.found){ showAlert("✂ Edit cut opens the cut a rig was made from, and for “" + irigStem(selected) + "” " + frameSrc.why + ".\n\n🦴 Create rig from the clip again makes a rig that remembers its cut.", "No cut to edit"); return; }
@@ -12827,6 +12895,7 @@ async function f2rUpdate(){
   f2r.busy = true; f2rRenderCut(); renderEditCut();
   f2rNote("making the parts and their sheet…");
   showLoading("Making the rig's parts…");
+  const unwait = f2rWait("updating the rig: its parts and their sheet…", $("#f2rCreate"));
   try {
     const r = await fetch("/api/rigger/from-frame/sheet", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -12859,7 +12928,7 @@ async function f2rUpdate(){
   } catch (err){
     f2rNote("");
     showAlert("Couldn't update the rig:\n\n" + (err && err.message ? err.message : err), "Update failed");
-  } finally { hideLoading(); f2r.busy = false; f2rRenderCut(); renderEditCut(); }
+  } finally { hideLoading(); f2r.busy = false; unwait(); f2rRenderCut(); renderEditCut(); }
 }
 
 async function f2rUpdatePlan(sheet, cut, keep){
