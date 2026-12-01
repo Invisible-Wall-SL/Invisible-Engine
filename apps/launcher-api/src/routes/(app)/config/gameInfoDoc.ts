@@ -1,0 +1,432 @@
+import {
+	HARVEST_INFO_CTX,
+	MATH_SECTION_IDS,
+	REQUIRED_INFO_BLOCKS,
+	RULES_SECTION_ID,
+	gameInfoBasis,
+	normalizeGameInfoConfig,
+	resolveGameInfo,
+	type GameConfigDoc,
+	type GameInfoBlock,
+	type GameInfoConfig,
+	type GameInfoContext,
+	type GameInfoSectionConfig,
+	type GameInfoSectionKind,
+	type GameInfoTheme,
+} from 'game-config';
+
+/**
+ * How `/config`'s Game info section edits `doc.info` (`docs/design/game-info-pages.md` §2.3, §3).
+ * Every setter ends by storing exactly what `normalizeGameInfoConfig` keeps (the info block is
+ * re-normalized through a JSON copy — the page's doc is a `$state` proxy, which `structuredClone`
+ * cannot copy), so the page never looks dirty for a value a save would drop. The views read the
+ * REAL `resolveGameInfo`, so what the section lists is what the game shows. `check:game-info-config`
+ * runs each setter on a live `$state` doc and re-normalizes.
+ */
+
+/** The context an operator's strictest launch gives: no RTP, no figures. A block missing from it but
+ *  present under the most permissive one shows only when an operator turns it on. */
+const BARE_CTX: GameInfoContext = {
+	displayRTP: false,
+	showBuyBonusPayback: false,
+	showHighChancePayback: false,
+	disabledBuyFeature: false,
+	formatNumber: (n) => String(n),
+};
+
+/** The preview's context: everything an operator can turn on, shown. */
+export const PREVIEW_INFO_CTX: GameInfoContext = {
+	...HARVEST_INFO_CTX,
+	betRange: '0.10 – 100.00',
+	creditValue: '0.01',
+};
+
+export type InfoBlockRow = {
+	id: string;
+	generated: boolean;
+	/** What the game shows: the author's wording when there is one. */
+	heading: string;
+	body: string;
+	icon?: string;
+	/** A generated block's own text (what the reword is written against). */
+	generatedHeading: string;
+	generatedBody: string;
+	/** The icon the generator gives it, before an override. */
+	generatedIcon?: string;
+	/** The author's stored wording, field by field (absent ⇒ the generated text). */
+	reword: { heading?: string; body?: string };
+	hidden: boolean;
+	required: boolean;
+	/** Only shown when the operator turns it on (an RTP, a bet range…). */
+	operator: boolean;
+	/** The generated text has moved since the wording was written. */
+	stale: boolean;
+};
+
+export type InfoPageRow = {
+	id: string;
+	kind: GameInfoSectionKind;
+	title: string;
+	generatedTitle: string;
+	hidden: boolean;
+	/** The rules page: it holds the required blocks, so it cannot be hidden. */
+	required: boolean;
+	/** An author page (`customSections`): renamed in place, deletable. */
+	custom: boolean;
+	/** A rules page: its blocks are edited. Paytable and paylines are drawn from the math. */
+	textEditable: boolean;
+	blocks: InfoBlockRow[];
+};
+
+const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** The doc without its author's `info`: the generated pages. */
+const bare = (doc: GameConfigDoc): GameConfigDoc => {
+	const { info: _authored, ...rest } = doc;
+	return rest;
+};
+
+/** The doc with every hidden page and block shown, so the section lists them all, in place. */
+function unhidden(doc: GameConfigDoc): GameConfigDoc {
+	const info = doc.info ? plain(doc.info) : undefined;
+	for (const section of Object.values(info?.sections ?? {})) {
+		delete section.hidden;
+		for (const over of Object.values(section.blocks ?? {})) delete over.hidden;
+	}
+	return info ? { ...doc, info } : doc;
+}
+
+/** Every page, hidden ones too, in the game's order, each with every block that can appear. */
+export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
+	const info = doc.info;
+	const generated = resolveGameInfo(bare(doc), HARVEST_INFO_CTX).sections;
+	const bareIds = new Set(
+		resolveGameInfo(bare(doc), BARE_CTX).sections.flatMap((s) => s.blocks.map((b) => b.id)),
+	);
+	const customIds = new Set((info?.customSections ?? []).map((s) => s.id));
+	return resolveGameInfo(unhidden(doc), HARVEST_INFO_CTX).sections.map((section) => {
+		const config = info?.sections?.[section.id];
+		const gen = generated.find((s) => s.id === section.id);
+		const genBlocks = new Map((gen?.blocks ?? []).map((b) => [b.id, b]));
+		return {
+			id: section.id,
+			kind: section.kind,
+			title: section.title,
+			generatedTitle: gen?.title ?? section.title,
+			hidden: !!config?.hidden && section.id !== RULES_SECTION_ID,
+			required: section.id === RULES_SECTION_ID,
+			custom: customIds.has(section.id),
+			textEditable: !MATH_SECTION_IDS.includes(section.id),
+			blocks: section.blocks.map((b) => blockRow(b, genBlocks.get(b.id), config)),
+		};
+	});
+
+	function blockRow(
+		b: GameInfoBlock,
+		gen: GameInfoBlock | undefined,
+		config: GameInfoSectionConfig | undefined,
+	): InfoBlockRow {
+		const over = gen ? config?.blocks?.[b.id] : undefined;
+		const required = REQUIRED_INFO_BLOCKS.includes(b.id);
+		return {
+			id: b.id,
+			generated: b.generated,
+			heading: b.heading,
+			body: b.body,
+			...(b.icon ? { icon: b.icon } : {}),
+			generatedHeading: gen?.heading ?? b.heading,
+			generatedBody: gen?.body ?? b.body,
+			...(gen?.icon ? { generatedIcon: gen.icon } : {}),
+			reword: {
+				...(over?.heading !== undefined ? { heading: over.heading } : {}),
+				...(over?.body !== undefined ? { body: over.body } : {}),
+			},
+			hidden: !!over?.hidden && !required,
+			required,
+			operator: b.generated && !bareIds.has(b.id),
+			stale: !!gen && over?.basis !== undefined && over.basis !== gameInfoBasis(gen),
+		};
+	}
+}
+
+/** What the game shows, under `ctx` (the preview passes {@link PREVIEW_INFO_CTX}). */
+export const previewGameInfo = (doc: GameConfigDoc, ctx: GameInfoContext = PREVIEW_INFO_CTX) =>
+	resolveGameInfo(doc, ctx);
+
+// ─── writes ──────────────────────────────────────────────────────────────────────────────────
+
+/** Store `doc.info` as the normalizer keeps it; delete it when it says nothing. */
+function commit(doc: GameConfigDoc, info: GameInfoConfig): void {
+	const normalized = normalizeGameInfoConfig(plain(info));
+	if (normalized) doc.info = normalized;
+	else delete doc.info;
+}
+
+/** Edit a plain copy of `doc.info`, then store it normalized. */
+function edit(doc: GameConfigDoc, change: (info: GameInfoConfig) => void): void {
+	const info: GameInfoConfig = doc.info ? plain(doc.info) : {};
+	change(info);
+	commit(doc, info);
+}
+
+function sectionOf(info: GameInfoConfig, id: string): GameInfoSectionConfig {
+	const sections = (info.sections ??= {});
+	return (sections[id] ??= {});
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+	a.length === b.length && a.every((id, i) => id === b[i]);
+
+const moved = (ids: string[], id: string, to: number): string[] => {
+	const from = ids.indexOf(id);
+	if (from < 0) return ids;
+	const out = ids.filter((x) => x !== id);
+	out.splice(Math.max(0, Math.min(to, out.length)), 0, id);
+	return out;
+};
+
+/** Move page `id` to position `to` of the listed pages. The default order stores nothing. */
+export function movePage(doc: GameConfigDoc, id: string, to: number): void {
+	const ids = moved(
+		infoPageRows(doc).map((p) => p.id),
+		id,
+		to,
+	);
+	edit(doc, (info) => {
+		delete info.order;
+		const natural = infoPageRows({ ...doc, info }).map((p) => p.id);
+		if (!sameList(ids, natural)) info.order = ids;
+	});
+}
+
+/** Hide or show a page. The rules page holds the required blocks: it is never hidden. */
+export function setPageHidden(doc: GameConfigDoc, id: string, hidden: boolean): void {
+	if (id === RULES_SECTION_ID) return;
+	edit(doc, (info) => {
+		const section = sectionOf(info, id);
+		if (hidden) section.hidden = true;
+		else delete section.hidden;
+	});
+}
+
+/** Retitle a page. An author page's title is its own (a blank one is not written: a page needs a
+ *  title); a generated page's blank or unchanged title goes back to the generated one. */
+export function setPageTitle(doc: GameConfigDoc, id: string, title: string): void {
+	const page = infoPageRows(doc).find((p) => p.id === id);
+	if (!page) return;
+	edit(doc, (info) => {
+		if (page.custom) {
+			const entry = info.customSections?.find((s) => s.id === id);
+			if (entry && title.trim()) entry.title = title;
+			return;
+		}
+		const section = sectionOf(info, id);
+		if (!title.trim() || title === page.generatedTitle) delete section.title;
+		else section.title = title;
+	});
+}
+
+const freeId = (taken: Iterable<string>, stem: string): string => {
+	const used = new Set(taken);
+	let n = 1;
+	while (used.has(`custom-${stem}${n}`)) n += 1;
+	return `custom-${stem}${n}`;
+};
+
+/** Add an author rules page after the others; returns its id. */
+export function addCustomPage(doc: GameConfigDoc, title = 'MORE RULES'): string {
+	const id = freeId(
+		infoPageRows(doc).map((p) => p.id),
+		'page',
+	);
+	edit(doc, (info) => {
+		info.customSections = [...(info.customSections ?? []), { id, title }];
+	});
+	return id;
+}
+
+/** Delete an author page with its blocks and its place in the order. */
+export function deleteCustomPage(doc: GameConfigDoc, id: string): void {
+	edit(doc, (info) => {
+		info.customSections = (info.customSections ?? []).filter((s) => s.id !== id);
+		if (info.sections) delete info.sections[id];
+		if (info.order) info.order = info.order.filter((x) => x !== id);
+	});
+}
+
+/** Move block `blockId` of page `sectionId` to position `to`. The default order stores nothing. */
+export function moveBlock(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	to: number,
+): void {
+	const page = infoPageRows(doc).find((p) => p.id === sectionId);
+	if (!page) return;
+	const ids = moved(
+		page.blocks.map((b) => b.id),
+		blockId,
+		to,
+	);
+	edit(doc, (info) => {
+		const section = sectionOf(info, sectionId);
+		delete section.blockOrder;
+		const natural = infoPageRows({ ...doc, info })
+			.find((p) => p.id === sectionId)
+			?.blocks.map((b) => b.id);
+		if (!natural || !sameList(ids, natural)) section.blockOrder = ids;
+	});
+}
+
+/** Hide or show a generated block. A required one is never hidden. */
+export function setBlockHidden(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	hidden: boolean,
+): void {
+	if (hidden && REQUIRED_INFO_BLOCKS.includes(blockId)) return;
+	edit(doc, (info) => {
+		const blocks = (sectionOf(info, sectionId).blocks ??= {});
+		const over = (blocks[blockId] ??= {});
+		if (hidden) over.hidden = true;
+		else delete over.hidden;
+	});
+}
+
+const generatedBlock = (doc: GameConfigDoc, sectionId: string, blockId: string) =>
+	resolveGameInfo(bare(doc), HARVEST_INFO_CTX)
+		.sections.find((s) => s.id === sectionId)
+		?.blocks.find((b) => b.id === blockId);
+
+/**
+ * Reword a generated block's heading or body. A blank or unchanged field goes back to the generated
+ * text. The first reword records `basis` — the generated text it was written against — so the
+ * validator can say when that text moves; a later edit keeps it (only "Accept new text" moves it).
+ */
+export function setBlockText(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	field: 'heading' | 'body',
+	value: string,
+): void {
+	const gen = generatedBlock(doc, sectionId, blockId);
+	if (!gen) return;
+	edit(doc, (info) => {
+		const blocks = (sectionOf(info, sectionId).blocks ??= {});
+		const over = (blocks[blockId] ??= {});
+		if (!value.trim() || value === gen[field]) delete over[field];
+		else over[field] = value;
+		if (over.heading === undefined && over.body === undefined) delete over.basis;
+		else over.basis ??= gameInfoBasis(gen);
+	});
+}
+
+/** "Accept new text": the wording stays, and is now written against the current generated text. */
+export function acceptGeneratedText(doc: GameConfigDoc, sectionId: string, blockId: string): void {
+	const gen = generatedBlock(doc, sectionId, blockId);
+	const over = doc.info?.sections?.[sectionId]?.blocks?.[blockId];
+	if (!gen || !over || (over.heading === undefined && over.body === undefined)) return;
+	edit(doc, (info) => {
+		const stored = info.sections?.[sectionId]?.blocks?.[blockId];
+		if (stored) stored.basis = gameInfoBasis(gen);
+	});
+}
+
+/** Drop the wording: the block shows its generated text again. */
+export function revertBlockText(doc: GameConfigDoc, sectionId: string, blockId: string): void {
+	edit(doc, (info) => {
+		const over = info.sections?.[sectionId]?.blocks?.[blockId];
+		if (!over) return;
+		delete over.heading;
+		delete over.body;
+		delete over.basis;
+	});
+}
+
+/** The symbol drawn beside a block. A generated block's blank or generated icon stores nothing; an
+ *  author block's blank icon is none. */
+export function setBlockIcon(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	icon: string,
+): void {
+	const gen = generatedBlock(doc, sectionId, blockId);
+	edit(doc, (info) => {
+		const section = sectionOf(info, sectionId);
+		const custom = section.custom?.find((c) => c.id === blockId);
+		if (custom) {
+			if (icon.trim()) custom.icon = icon.trim();
+			else delete custom.icon;
+			return;
+		}
+		if (!gen) return;
+		const blocks = (section.blocks ??= {});
+		const over = (blocks[blockId] ??= {});
+		if (!icon.trim() || icon === gen.icon) delete over.icon;
+		else over.icon = icon.trim();
+	});
+}
+
+/** Add an author block at the end of a page; returns its id. */
+export function addCustomBlock(
+	doc: GameConfigDoc,
+	sectionId: string,
+	block: { heading?: string; body?: string; icon?: string } = {},
+): string {
+	const page = infoPageRows(doc).find((p) => p.id === sectionId);
+	const id = freeId(
+		(page?.blocks ?? []).map((b) => b.id),
+		'rule',
+	);
+	edit(doc, (info) => {
+		const section = sectionOf(info, sectionId);
+		section.custom = [
+			...(section.custom ?? []),
+			{
+				id,
+				heading: block.heading ?? 'NEW RULE',
+				body: block.body?.trim() ? block.body : 'Describe the rule here.',
+				...(block.icon?.trim() ? { icon: block.icon.trim() } : {}),
+			},
+		];
+	});
+	return id;
+}
+
+/** Edit an author block's heading or body. A block needs a body, so a blank one is not written. */
+export function setCustomBlockText(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	field: 'heading' | 'body',
+	value: string,
+): void {
+	if (field === 'body' && !value.trim()) return;
+	edit(doc, (info) => {
+		const custom = info.sections?.[sectionId]?.custom?.find((c) => c.id === blockId);
+		if (custom) custom[field] = value;
+	});
+}
+
+export function deleteCustomBlock(doc: GameConfigDoc, sectionId: string, blockId: string): void {
+	edit(doc, (info) => {
+		const section = info.sections?.[sectionId];
+		if (!section) return;
+		section.custom = (section.custom ?? []).filter((c) => c.id !== blockId);
+		if (section.blockOrder) section.blockOrder = section.blockOrder.filter((x) => x !== blockId);
+	});
+}
+
+export type InfoThemeKey = keyof GameInfoTheme;
+
+/** Set one theme field; blank is the engine's default. */
+export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: string): void {
+	edit(doc, (info) => {
+		const theme = (info.theme ??= {});
+		if (value.trim()) theme[key] = value.trim();
+		else delete theme[key];
+	});
+}

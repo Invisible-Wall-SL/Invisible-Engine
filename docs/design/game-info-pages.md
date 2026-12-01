@@ -146,7 +146,10 @@ A foldable `SectionCard` (rule 10) **Game info** with: the page list (reorder, h
 rules page); per page its blocks (generated text read-only beside an override box, hide, reorder,
 icon picker from the symbol dictionary, ＋ custom block); the coded page's font and colours
 (`info.theme`, font dropdown from the project's Font Maker fonts); a live preview of the resolved text
-(same `resolveGameInfo`). Saves through the existing config autosave (ETag-conditional).
+(same `resolveGameInfo`). Saves through the existing config save (ETag-conditional; the page has
+no autosave). The font dropdown lists **web** fonts only: the coded page draws `<Text>`, which a
+bitmap font cannot; info screens (§4) pick any font. Built (`config/GameInfoSection.svelte`,
+`config/gameInfoDoc.ts`); state in the status file.
 
 ## 4. Scene Editor — info screens
 

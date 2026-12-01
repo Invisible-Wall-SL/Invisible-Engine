@@ -789,6 +789,39 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-01 — **Game info pages, Phase 3: the Game info card in `/config`**
+  (`docs/design/game-info-pages.md` §3). How to use it: [tools/game-config](../tools/game-config.md)
+  "Game info". Launcher only — no runtime change, no republish.
+  - **`config/GameInfoSection.svelte`** (slots: shown where `paylines` is) — a `SectionCard` in the
+    `EditorPreviewLayout` arrangement (inventory §22): the page list (drag or ↑/↓ → `info.order`,
+    hide, ＋ rules page), the selected page (rename, hide, delete an author page; the math pages
+    rename/hide/reorder only), one card per rule from `resolveGameInfo(doc, HARVEST_INFO_CTX)` with
+    hidden pages and blocks still listed in place (tags operator / custom / hidden / stale; generated
+    text read-only; Reword opens heading/body; Accept new text / Revert on a stale wording; hide,
+    disabled with an InfoTip for `REQUIRED_INFO_BLOCKS`; icon from the symbol dictionary by id — the
+    page has no symbol-art helper; drag or ↑/↓ → `blockOrder`; ＋ Rule / bin), the theme row (font,
+    three `ColorField`s with a reset) and a live preview through the real resolver (every operator
+    figure on). Validator issues under `info` show on their rule, their page, or above the list.
+  - **`config/gameInfoDoc.ts`** — the pure view (`infoPageRows`: generated text, reword, hidden,
+    required, operator = absent under an all-gates-off context, stale = `basis` ≠
+    `gameInfoBasis(generated)`) and setters. Every setter edits a JSON copy of `doc.info` and stores
+    `normalizeGameInfoConfig` of it (deleting `info` when empty), so a default order, an unchanged
+    title or wording, a cleared colour store nothing. A reword's first edit records `basis`; later
+    edits keep it, so only Accept moves it. A blank author-rule body or page title is not written
+    (the normalizer would drop the block or page).
+  - **Fonts:** `+page.server.ts` lists the renderable catalog's **web** fonts by CSS family
+    (`loadRenderableFonts`, the list `fontExport` ships) — the coded overlay draws `<Text>`, which a
+    bitmap font cannot; no new endpoint (`/api/editor/fonts` is editor-gated).
+  - `IconButton` gains `translate` (the header's link to `/localization?project=`, a full
+    navigation so the unsaved-work guard asks).
+  - **Verified:** new `check:game-info-config` (26 checks, setters on a live `$state` doc, run by
+    the root `pnpm check:game-info`), `check:game-info` green, `check:svelte --only
+    apps/launcher-api` at baseline 44, eslint + prettier on changed files, `pnpm --filter
+    launcher-api build`. In Chromium through a Vite harness mounting the real `GameInfoSection` on
+    the Book of Thermopylae preset (not the signed-in page — the launcher needs a DB session):
+    reword → figure moved → stale → Accept new text, hide (MAX WIN's hide disabled), ↑/↓ and drag
+    reorder, custom rule with an icon, font, custom page, paytable page; no console error. The
+    signed-in `/config` page and a real save are owner-verify-owed.
 - 2026-12-01 — **Game info pages, Phase 1: the content model, generated from the config**
   (`docs/design/game-info-pages.md`; owner: the rules page must describe the game it is on, be
   editable in `/config` and reach `/localization`). Nothing a player sees changes yet — the runtime,

@@ -87,6 +87,7 @@
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import FamilySection from './FamilySection.svelte';
 	import type { ZoneArtRigs } from './zoneArtDoc';
+	import GameInfoSection from './GameInfoSection.svelte';
 	import GameModesSection from './GameModesSection.svelte';
 	import WildsSections from './WildsSections.svelte';
 	import {
@@ -3303,6 +3304,17 @@
 					<p class="inline-issue {issue.severity}"><code>{issue.path}</code> — {issue.message}</p>
 				{/each}
 			</SectionCard>
+		{/if}
+
+		<!-- Game info: the info pages a slot's coded info screen shows -------------------->
+		{#if sections.has('paylines')}
+			<GameInfoSection
+				bind:doc
+				{issuesFor}
+				readOnly={lease.readOnly}
+				fonts={data.infoFonts}
+				projectKey={data.projectKey}
+			/>
 		{/if}
 
 		<!-- Testing: slots only, the families `paylines` shows for (not in `CONFIG_SECTIONS`, which

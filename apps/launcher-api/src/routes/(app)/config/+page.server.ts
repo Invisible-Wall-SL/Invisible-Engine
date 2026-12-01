@@ -4,6 +4,7 @@ import { roleHasTool } from '$lib/roles';
 import { SESSION_COOKIE } from '$lib/server/auth';
 import { listComponents } from '$lib/server/componentStorage';
 import { loadDocWithEtag } from '$lib/server/editorStorage';
+import { loadRenderableFonts } from '$lib/server/fonts';
 import { listClips } from '$lib/server/flipbookStorage';
 import {
 	gameConfigDefaultFor,
@@ -55,6 +56,17 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 	});
 
 	const gameType = await projectGameType(projectKey);
+	// The fonts the Game info section's coded page can be drawn in: the project's web fonts and the
+	// library's, by CSS family (the name the game's font loader registers each face under). The
+	// font export ships the same list. A bitmap font cannot draw the coded page's `<Text>`.
+	const infoFontsRead = loadRenderableFonts(clientKey, projectKey).then(
+		(rows) =>
+			[
+				...new Set((rows ?? []).filter((r) => r.font.kind === 'web').map((r) => r.font.name)),
+			].sort(),
+		() => [],
+	);
+
 	const [{ doc, source, etag }, name, components, assets] = await Promise.all([
 		resolveGameConfig(clientKey, projectKey, gameType),
 		projectName(projectKey),
@@ -166,6 +178,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		// dropdown keys its `/api/editor/rig/meta` fetch by.
 		spines: assets.spines.map((s) => ({ name: s.name, key: s.key, shared: s.shared })),
 		clips,
+		infoFonts: await infoFontsRead,
 		projection,
 		// Validate server-side too, so the page shows issues on FIRST paint (before any edit fires
 		// the client validator) — a pasted-in config that lies is visible immediately.
