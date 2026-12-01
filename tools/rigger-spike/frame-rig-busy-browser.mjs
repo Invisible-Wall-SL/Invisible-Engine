@@ -63,12 +63,7 @@ const PAGE_MUTANTS = [
 	],
 	[
 		'a running redraw with no spinner',
-		[
-			[
-				'(l.newer && l.newer.status !== "failed")) st.prepend(f2rSpin());',
-				'(l.newer && l.newer.status !== "failed")) void 0;',
-			],
-		],
+		[['if (waiting) st.prepend(f2rSpin());', 'if (waiting) void 0;']],
 	],
 	[
 		'the button that started a wait left enabled',
@@ -81,7 +76,7 @@ const PAGE_MUTANTS = [
 	],
 	[
 		"High detail's queueing not saying so",
-		[['(f2rFill.quality === "detail" ? "High detail " : "")', '""']],
+		[['(quality === "detail" ? "High detail " : "")', '""']],
 	],
 	[
 		"the GPU's wait not saying so",
