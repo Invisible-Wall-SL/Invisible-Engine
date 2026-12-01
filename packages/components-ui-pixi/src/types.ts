@@ -22,8 +22,24 @@ export type InfoSymbolIcon = {
 	sizeRatios: { width: number; height: number };
 };
 
-/** `figure` prints after the heading: `value` as given, `unit` translated (see `engine-layout`'s `UiInfoRule`). */
-export type InfoRule = { heading: string; body: string; figure?: { value: string; unit?: string } };
+/** One block of a rules page (`game-config`'s `GameInfoBlock`): `icon` a symbol id drawn beside it
+ *  (its static art from {@link InfoManifest.symbols}); `figure` printed after the heading — `value`
+ *  as given, `unit` translated. */
+export type InfoBlock = {
+	id: string;
+	heading: string;
+	body: string;
+	icon?: string;
+	figure?: { value: string; unit?: string };
+};
+
+/** One info page, in page order: `paytable` / `paylines` are drawn from the math (no blocks). */
+export type InfoSection = {
+	id: string;
+	kind: 'paytable' | 'paylines' | 'rules';
+	title: string;
+	blocks: InfoBlock[];
+};
 
 export type InfoTheme = {
 	fontFamily?: string;
@@ -45,9 +61,11 @@ export type InfoManifest = {
 	paylineColors?: (string | undefined)[];
 	numRows: number;
 	symbolSize: number;
-	// symbol id -> static icon descriptor (resolved from the game's getSymbolInfo)
+	/** symbol id -> static icon descriptor (from the game's getSymbolInfo): every paytable symbol
+	 *  and every block `icon`. */
 	symbols: Record<string, InfoSymbolIcon>;
-	rules: InfoRule[];
+	/** The pages, in their resolved order (`game-config`'s `resolveGameInfo`), hidden ones absent. */
+	sections: InfoSection[];
 	theme?: InfoTheme;
 };
 

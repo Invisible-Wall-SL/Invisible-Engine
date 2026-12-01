@@ -763,13 +763,9 @@ check-all` shard 3 runs it), over the real `publishGame`.
    (and its localization), which is not a small change; `builtinGameModes` still lists the
    `freeSpins` mode on a game with free spins off (the Game modes section shows it).
    Partner servers ignore the block by design; the book mock honours it since 2026-10-07 (below).
-9. **The rules page does not state the free-spins AWARD yet** (from the 2026-10-07 award tables).
-   Since 2026-12-01 `resolveGameInfo` (game-info-pages Phase 1) GENERATES it — a `freeSpins.award`
-   and a `freeSpins.retrigger` block, random ranges included ("3 or more SCATTER award 10 free
-   spins.") — and `/localization` harvests it, but the shipped rules page is still
-   `infoRulesWithFigures` until the coded `InfoOverlay` renders `GameInfo` (Phase 2,
-   `docs/design/game-info-pages.md`). The award is read from the server at runtime, so the game
-   itself is right; only the copy is silent.
+9. _Closed 2026-12-01:_ the rules page states the free-spins award and retrigger — the coded
+   `InfoOverlay` renders `resolveGameInfo`'s pages (game-info-pages Phase 2,
+   [engine.md](engine.md) Recent changes).
 10. _Closed 2026-10-08:_ a pot routed to free spins while free spins are off is refused by the
     validator and by both mock hosts (see Recent changes).
 11. **No max-win cap on either mock.** Neither the lines mock nor the book mock caps a round at the

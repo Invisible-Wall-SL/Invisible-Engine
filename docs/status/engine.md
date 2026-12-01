@@ -640,6 +640,55 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-01 — **The coded info screen renders the generated info pages** (game-info-pages Phase 2,
+  [game-info-pages](../design/game-info-pages.md); branch `claude/fervent-feynman-frak4r`). A
+  **runtime change**: runtime bytes move, and every online game gets it from the release on merge.
+  - **Storage in the core.** `normalizeGameConfigDoc` keeps `GameConfigDoc.info`
+    (`normalizeGameInfoConfig`) and `validateGameConfigDoc` includes `validateGameInfo`, so the
+    runtime reads the author's overrides and a hidden required rule is a save error through the
+    ordinary `gameConfigErrors`. The launcher-only carry (`withGameInfo`) is gone;
+    `gameConfigStorage.ts` is back to its pre-Phase-1 shape. `bookOfMigration.ts` carries `info`
+    (via the normalizer) and the Testing block (`withTesting`) through a migration — it dropped both
+    before (`check:book-of-migration` pins it).
+  - **One copy of the old rules text.** `engine-layout` `uiText.ts` builds `UI_INFO_RULES` and its
+    siblings from `game-config`'s `LEGACY_INFO_COPY`; `collectUiTextStrings` output is unchanged
+    (`verify-bet-mode-localization`, `check:info-figures` green). The gate's copy-equality pairs
+    went with the duplicate; the page titles and BET unit stay pinned to `UI_TEXT`.
+    `infoRulesWithFigures` is no longer called by the runtime and stays only as `check:game-info`'s
+    parity reference.
+  - **`apps/lines` `infoManifest.ts`** builds `sections` and `theme` from
+    `resolveGameInfo(doc, ctx)` with the real gates (`jurisdiction.displayRTP` /
+    `disabledBuyFeature`, `stateOperator.show*`, the operator bet range and credit value, the i18n
+    number formatter), the symbols the board deals (`activePaytableInputs`, so a spins bonus mode
+    and the server's declared set count) and the paylines it plays (`getPaylines()`, so LINE WINS
+    states the server's line count). `symbols` adds every block `icon` and skips a symbol with no
+    static sprite or rig. `InfoManifest.rules` is replaced by `sections`
+    (`InfoSection` / `InfoBlock`, `components-ui-pixi` `types.ts`).
+  - **`InfoOverlay.svelte`.** Pages are the sections in their resolved order: PAYTABLE opens the
+    paytable page(s), INFO every other page, opened at its first rules page (the default order puts
+    PAYLINES before it, so INFO opens on "2 / 2"; `scripts/screenshot-info.mjs` already assumed
+    that). A button whose pages are all hidden opens the other's. A non-lines game no longer gets
+    an empty PAYLINES page. The rules page lays blocks top to bottom at a fixed size from the page
+    width (never the block count), wraps them and positions each from its Text's measured height
+    (`onresize`), draws a block's `icon` (the paytable's static icon) at its left, and scrolls when
+    it overflows — mouse wheel, drag/touch, a mask over the content box, a scrollbar thumb. The
+    scroll surface is interactive only while the page overflows. The viewport stops above the
+    bar's readouts (landscape) and its top button row (stacked). `info.theme` sets font and
+    colours. `?screenshotLines=1` adds `__info.scroll(y)` / `__info.scrollMax()`. Paytable and
+    paylines pages are drawn as before.
+  - **Verified:** `check:game-info`, `check:info-figures`, `check:book-of-migration`,
+    `check:engine-game`, every `game-config` fixture, `check:undefined-names`,
+    `check:svelte --only packages/components-ui-pixi,apps/lines,packages/engine-layout` at baseline,
+    eslint (the overlay's `require-each-key` suppression goes 4 → 3), `pnpm build --filter=lines...`.
+    Booted the lines dev game on the book mock at 1280×720 and 412×860 (DPR 2): the default config,
+    a long one (free-spins award table, buy, ante, every operator figure through `?host=`, a reworded
+    wild, an icon on MALFUNCTION, a custom ABOUT block with an icon, a blue theme), and the same
+    config as ways and as cluster. Wheel and drag both scroll, and the mask clips at the viewport.
+  - **Left:** an INFO press while a `tapToContinue` mask is up cannot reach the scroll surface (the
+    mask sits above the top band; it cannot be opened then anyway). The cluster rules showed no
+    TUMBLE block for a cluster config with no `cascade` set; that is the Phase 1 generator's call
+    (`resolveCascade`), not checked here.
+
 - 2026-11-29 — **KTX2 twins of shared pages are padded, not floored, and big pages ship at full
   size** (owner: "Pad pages"; [salmons-performance](../design/salmons-performance.md) §5; branch
   `claude/ktx2-pad-pages`). Measured why project art looked worse than stock art when compressed:
