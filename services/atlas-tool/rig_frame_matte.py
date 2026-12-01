@@ -151,8 +151,9 @@ GPU_POLL_FIRST, GPU_POLL_MAX = 1.0, 5.0
 # joint is dragged does not send the frame again.
 GPU_KEEP = 4
 
-NOT_FOUND = ("Couldn't find the character on this frame's background ({why}). Try 🧽 GPU (BiRefNet) "
-             "beside ✂ Cut, or remove the clip's background in the Flipbook, then cut again.")
+NOT_FOUND = ("Couldn't find the character on this frame's background ({why}). Pick GPU (BiRefNet) "
+             "in 🧽 Background under ✂ Cut, or remove the clip's background in the Flipbook, then "
+             "cut again.")
 
 # Seams the gates replace.
 _sleep = time.sleep
