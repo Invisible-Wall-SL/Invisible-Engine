@@ -83,7 +83,7 @@
 
 	// MEASURED column (`layout.measure`): each item stacks by the height it really draws (wrapping
 	// text), reported by its `<MeasuredBox>`; until it has drawn, its design height stands in.
-	const measured = node.layout.direction === 'column' && node.layout.measure === true;
+	const measured = $derived(node.layout.direction === 'column' && node.layout.measure === true);
 	const heights: Record<string, number> = $state({});
 	const itemKey = (item: RepeaterItem, index: number): string => item.key ?? String(index);
 	const column = $derived(

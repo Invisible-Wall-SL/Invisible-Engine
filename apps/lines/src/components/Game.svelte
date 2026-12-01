@@ -142,6 +142,7 @@
 		betMenuSceneId,
 		autoSpinSceneId,
 		infoPageScenes,
+		infoPageAt,
 		infoSceneFor,
 		formatWinText,
 		registerSceneCameraTransform,
@@ -1699,7 +1700,7 @@
 	);
 	const infoScreen = $derived.by((): Scene | undefined => {
 		if (!infoScreenScenes.length) return undefined;
-		const current = infoPagesNow()[infoPager.page];
+		const current = infoPageAt(infoPagesNow(), infoPager.page);
 		return current ? infoSceneFor(infoScreenScenes, current.id) : undefined;
 	});
 	// The author's NEW screens (custom ids, non-background space) the game would otherwise

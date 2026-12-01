@@ -45,8 +45,8 @@ fs.mkdirSync(outDir, { recursive: true });
 // pages to capture: [filename suffix, async setup using the in-page __info hook]
 const PAGES = [
 	['paytable', `window.__info.open('payTable')`],
-	['paylines', `window.__info.open('gameRules'); window.__info.page(0)`],
-	['rules', `window.__info.open('gameRules'); window.__info.page(1)`],
+	['rules', `window.__info.open('gameRules'); window.__info.page(0)`],
+	['paylines', `window.__info.open('gameRules'); window.__info.page(1)`],
 ];
 
 const run = async () => {

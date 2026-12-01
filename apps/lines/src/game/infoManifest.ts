@@ -6,6 +6,7 @@ import { numberToCurrencyString } from 'utils-shared/amount';
 
 import {
 	activePaytableInputs,
+	activeWaysCount,
 	getActiveGameConfig,
 	getNumRows,
 	getPaylines,
@@ -89,7 +90,8 @@ const playedDoc = (): GameConfigDoc => ({
  * nor its RTP while the launch forbids buying one — and the ante's on `showHighChancePayback`. The
  * symbols the rules name are the ones the board on screen deals (`activePaytableInputs`: the
  * server's declared set when it is authoritative, a spins bonus mode's own strips while it is on
- * top), as the paytable's are.
+ * top), as the paytable's are, and the ways count is the board's (`activeWaysCount`: the grid the
+ * RGS declares), as the paytable's per-way stake is.
  */
 const gameInfo = (): GameInfo =>
 	resolveGameInfo(playedDoc(), {
@@ -99,6 +101,7 @@ const gameInfo = (): GameInfo =>
 		disabledBuyFeature: stateConfig.jurisdiction.disabledBuyFeature,
 		formatNumber: (n) => stateI18n.i18n.number(n),
 		symbolsInPlay: activePaytableInputs().inPlay,
+		waysCount: activeWaysCount(),
 		...operatorFigures(),
 	});
 

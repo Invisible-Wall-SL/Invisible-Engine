@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { Container, Sprite, Text, Rectangle, RigProvider, RigTrack } from 'pixi-svelte';
 	import { FadeContainer } from 'components-pixi';
 	import { MainContainer } from 'components-layout';
@@ -7,10 +6,10 @@
 	import { stateModal, stateI18nDerived } from 'state-shared';
 	import { buildPayTableRows } from 'utils-shared/paytable';
 	import {
+		clampInfoPage,
 		infoBlockHeading,
 		infoModalOf,
 		infoPagesFor,
-		infoStartPage,
 		stepInfoPage,
 	} from 'engine-layout';
 
@@ -53,7 +52,7 @@
 
 	// Two entry points share this overlay, over the pages in their resolved order (`infoPagesFor`,
 	// shared with the game's authored info screens): the PAYTABLE button (modal 'payTable') opens the
-	// paytable page(s), the INFO button (modal 'gameRules') every other page at the first rules page.
+	// paytable page(s), the INFO button (modal 'gameRules') every other page; each opens on its first.
 	const modalName = $derived(stateModal.modal?.name);
 	const modal = $derived(infoModalOf(modalName));
 	const isInfo = $derived(modal === 'gameRules');
@@ -72,9 +71,11 @@
 	// open at the button's first page whenever the modal opens, closes, or switches button
 	$effect(() => {
 		modalName;
-		page = untrack(() => infoStartPage(pages, isInfo ? 'gameRules' : 'payTable'));
+		page = 0;
 	});
-	const current = $derived(pages[page] ?? pages[0]);
+	// The cursor as every reader shows it (`clampInfoPage`), so the game's authored screens agree.
+	const shownPage = $derived(clampInfoPage(page, pages.length));
+	const current = $derived(pages[shownPage]);
 	// A page an authored screen draws is the screen's alone: this overlay fades out while it shows.
 	const show = $derived(modal !== undefined && !(current && props.authored?.has(current.id)));
 
@@ -205,7 +206,7 @@
 					x={W * 0.5}
 					y={std.height * 0.095}
 					anchor={0.5}
-					text={`${page + 1} / ${pages.length}`}
+					text={`${shownPage + 1} / ${pages.length}`}
 					style={{ fontFamily: font, fontSize: W * 0.02, fontWeight: '600', fill: 0xaaaaaa }}
 				/>
 			{/if}
@@ -448,11 +449,11 @@
 			/>
 
 			<!-- prev -->
-			{#if page > 0}
+			{#if shownPage > 0}
 				<Rectangle
 					eventMode="static"
 					cursor="pointer"
-					onpointerup={() => (page = stepInfoPage(page, -1, pages.length))}
+					onpointerup={() => (page = stepInfoPage(shownPage, -1, pages.length))}
 					x={W * 0.01}
 					y={navY - navR}
 					width={navR}
@@ -474,11 +475,11 @@
 			{/if}
 
 			<!-- next -->
-			{#if page < pages.length - 1}
+			{#if shownPage < pages.length - 1}
 				<Rectangle
 					eventMode="static"
 					cursor="pointer"
-					onpointerup={() => (page = stepInfoPage(page, 1, pages.length))}
+					onpointerup={() => (page = stepInfoPage(shownPage, 1, pages.length))}
 					x={W * 0.99 - navR}
 					y={navY - navR}
 					width={navR}

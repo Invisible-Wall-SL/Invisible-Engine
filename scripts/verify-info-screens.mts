@@ -7,9 +7,10 @@
 // WHAT IT PROVES:
 //   1. `infoPage` is a scene role with its label, and `infoPageScenes` / `infoSceneFor` find a page's
 //      screen by `infoSection`;
-//   2. page sequencing: PAYTABLE opens the paytable page, INFO the others at the first rules page, a
-//      button with no pages opens the other's, and prev / next stay on the pages — the overlay reads
-//      the same helpers (asserted on its source), so with no screens it pages exactly as before;
+//   2. page sequencing: PAYTABLE opens the paytable page, INFO the others (each on its first), a
+//      button with no pages opens the other's, one clamped cursor, and prev / next stay on the pages
+//      — the overlay and the game read the same helpers (asserted on their source), so with no
+//      screens it pages exactly as before;
 //   3. the sources' items: the paytable's payouts lines and per-count amounts, the paylines' pattern
 //      and colour, a page's blocks with the figure appended to the translated heading;
 //   4. the `infoBlocks:<page>` family resolves through `getRepeaterSource`, an exact name winning;
@@ -34,15 +35,16 @@ import {
 	TEXT_SOURCE_KEYS,
 } from '../packages/engine-layout/src/lib/componentCatalog.ts';
 import {
+	clampInfoPage,
 	infoBlockHeading,
 	infoBlockItems,
 	infoBlocksSource,
 	infoModalOf,
+	infoPageAt,
 	infoPageIndicator,
 	infoPagesFor,
 	infoPaylineItems,
 	infoPaytableItems,
-	infoStartPage,
 	stepInfoPage,
 } from '../packages/engine-layout/src/lib/infoPages.ts';
 import {
@@ -88,13 +90,14 @@ check(
 );
 const sections = [
 	{ id: 'paytable', kind: 'paytable' as const, title: 'PAYTABLE', blocks: [] },
-	{ id: 'paylines', kind: 'paylines' as const, title: 'PAYLINES', blocks: [] },
 	{ id: 'rules', kind: 'rules' as const, title: 'GAME RULES', blocks: [] },
 	{ id: 'custom-story', kind: 'rules' as const, title: 'STORY', blocks: [] },
+	{ id: 'paylines', kind: 'paylines' as const, title: 'PAYLINES', blocks: [] },
 ];
+const sectionById = (id: string) => sections.find((s) => s.id === id)!;
 const scenes: Scene[] = [
 	{ id: 'basegame', role: 'basegame', nodes: [] },
-	defaultInfoPageScene(sections[2]),
+	defaultInfoPageScene(sectionById('rules')),
 	{ id: 'stray', role: 'infoPage', nodes: [] },
 ];
 check(
@@ -134,19 +137,25 @@ check(
 	'INFO opens every other page, in order',
 	same(
 		gr.map((s) => s.id),
-		['paylines', 'rules', 'custom-story'],
+		['rules', 'custom-story', 'paylines'],
 	),
 );
 check(
-	'INFO opens at its first rules page',
-	infoStartPage(gr, 'gameRules') === 1 && infoStartPage(pt, 'payTable') === 0,
+	'the cursor is clamped onto the pages, the same for every reader',
+	clampInfoPage(0, 3) === 0 &&
+		clampInfoPage(7, 3) === 2 &&
+		clampInfoPage(-1, 3) === 0 &&
+		clampInfoPage(2, 0) === 0 &&
+		infoPageAt(gr, 0)?.id === 'rules' &&
+		infoPageAt(gr, 9)?.id === 'paylines' &&
+		infoPageAt([], 0) === undefined,
 );
 const noPaytable = sections.filter((s) => s.kind !== 'paytable');
 check(
 	"a button with no pages opens the other button's",
 	same(
 		infoPagesFor(noPaytable, 'payTable').map((s) => s.id),
-		['paylines', 'rules', 'custom-story'],
+		['rules', 'custom-story', 'paylines'],
 	),
 );
 check(
@@ -165,11 +174,19 @@ check(
 	'the coded overlay pages through the shared helpers',
 	[
 		'infoPagesFor(',
-		'infoStartPage(',
-		'stepInfoPage(page, -1',
-		'stepInfoPage(page, 1',
+		'clampInfoPage(page, pages.length)',
+		'stepInfoPage(shownPage, -1',
+		'stepInfoPage(shownPage, 1',
 		'infoBlockHeading(',
 	].every((n) => overlay.includes(n)),
+);
+const game = readFileSync(
+	new URL('../apps/lines/src/components/Game.svelte', import.meta.url),
+	'utf8',
+);
+check(
+	"the game picks the authored screen with the overlay's clamped page",
+	game.includes('infoPageAt(infoPagesNow(), infoPager.page)'),
 );
 check(
 	'the coded overlay steps aside only on an authored page',
@@ -300,7 +317,7 @@ const expected = {
 	paylines: ['infoPaylines', 'paylineGrid', 'grid'],
 	rules: ['infoBlocks:rules', 'infoRuleBlock', 'column'],
 } as const;
-for (const section of sections.slice(0, 3)) {
+for (const section of sections.filter((s) => !s.id.startsWith('custom-'))) {
 	const scene = defaultInfoPageScene(section, theme);
 	const list = listOf(scene);
 	const [source, componentId, direction] = expected[section.kind];
@@ -337,11 +354,11 @@ for (const section of sections.slice(0, 3)) {
 }
 check(
 	'rules seed: a measured column (variable heights)',
-	listOf(defaultInfoPageScene(sections[2])).layout.measure === true,
+	listOf(defaultInfoPageScene(sectionById('rules'))).layout.measure === true,
 );
 check(
 	'a custom rules page gets its own blocks source',
-	listOf(defaultInfoPageScene(sections[3])).source === 'infoBlocks:custom-story',
+	listOf(defaultInfoPageScene(sectionById('custom-story'))).source === 'infoBlocks:custom-story',
 );
 check(
 	'no theme ⇒ proxima-nova',
@@ -356,7 +373,7 @@ check(
 	'"Info pages" seeds only the uncovered pages',
 	same(
 		missing.map((s) => s.infoSection),
-		['paytable', 'paylines', 'custom-story'],
+		['paytable', 'custom-story', 'paylines'],
 	),
 );
 const ids = new Set(collectComponentIds(missing.flatMap((s) => s.nodes)));

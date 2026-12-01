@@ -37,19 +37,19 @@ export function infoPagesFor<S extends InfoPageLike>(
 	return mine.length ? mine : theirs;
 }
 
-/** Where a button opens its pages: INFO at its first rules page, PAYTABLE at the first. */
-export function infoStartPage(pages: readonly InfoPageLike[], modal: InfoModal): number {
-	return modal === 'gameRules'
-		? Math.max(
-				0,
-				pages.findIndex((p) => p.kind === 'rules'),
-			)
-		: 0;
+/** `page` kept on the `count` pages: the cursor every reader shows (a button opens on page 0). */
+export function clampInfoPage(page: number, count: number): number {
+	return Math.min(Math.max(0, Math.floor(page)), Math.max(0, count - 1));
+}
+
+/** The page on screen for cursor `page`, or `undefined` when there are none. */
+export function infoPageAt<S>(pages: readonly S[], page: number): S | undefined {
+	return pages[clampInfoPage(page, pages.length)];
 }
 
 /** `page` stepped by `delta`, kept on the `count` pages (prev on the first and next on the last stay). */
 export function stepInfoPage(page: number, delta: number, count: number): number {
-	return Math.min(Math.max(0, page + delta), Math.max(0, count - 1));
+	return clampInfoPage(page + delta, count);
 }
 
 /** `2 / 5` — the page indicator, empty for a single page (the coded overlay draws none then). */

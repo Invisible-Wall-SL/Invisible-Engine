@@ -6,6 +6,7 @@ import {
 	PAYLINE_GRID_DEF,
 	INFO_PAYLINES_SOURCE,
 	INFO_PAYTABLE_SOURCE,
+	clampInfoPage,
 	infoBlockItems,
 	infoModalOf,
 	infoPageIndicator,
@@ -89,6 +90,9 @@ export function registerInfoScreenSources(): void {
 		}),
 	);
 	registerComponentValues({
-		infoPageIndicator: textSource(() => infoPageIndicator(infoPager.page, infoPagesNow().length)),
+		infoPageIndicator: textSource(() => {
+			const count = infoPagesNow().length;
+			return infoPageIndicator(clampInfoPage(infoPager.page, count), count);
+		}),
 	});
 }

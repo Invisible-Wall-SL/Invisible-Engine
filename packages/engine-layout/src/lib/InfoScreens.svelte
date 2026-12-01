@@ -9,7 +9,8 @@
 		 * state-agnostic, as `<BuyFeatureScreen>`'s `open` does.
 		 */
 		scene: Scene | undefined;
-		/** The z-band (games pass the coded overlay's `LAYER_BAND_TOP`). */
+		/** Its z-index among its siblings. Games mount it inside the coded overlay's `LAYER_BAND_TOP`
+		 *  container, after the overlay, so a screen sits above the HUD exactly as the overlay does. */
 		zIndex: number;
 	};
 </script>
