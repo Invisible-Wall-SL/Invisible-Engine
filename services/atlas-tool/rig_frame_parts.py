@@ -750,15 +750,33 @@ def _rgba(blob: bytes | None) -> np.ndarray | None:
 STALE_SHARE = 0.001
 ALPHA_STEP = 2
 OWN_MEAN = 1.0
+# …and when the pixels it covers are the ones it covered: no more than this many (or this share) of
+# today's made pixels were the frame's own, or outside it, when it was redrawn. A brush touch-up moving
+# a patch between the part and the one over it changes which pixels are made, not the alpha.
+MADE_SLIVER_PX = 16
+MADE_SLIVER = 0.01
+
+
+def _mask(blob: bytes | None) -> np.ndarray | None:
+    if not blob:
+        return None
+    try:
+        m = np.array(Image.open(io.BytesIO(blob)))
+    except (OSError, ValueError):
+        return None
+    return (m[..., 0] if m.ndim == 3 else m) > 127
 
 
 def redraw_problem(img: np.ndarray, known: np.ndarray, before: np.ndarray | None,
-                   after: np.ndarray | None) -> str:
-    """Why the GPU redraw (`after`, made on the canvas `before`) cannot be put on the part's canvas
-    made now (`img`, the frame's own pixels `known`), or "" when it can."""
-    if before is None or after is None:
+                   after: np.ndarray | None, old_made: np.ndarray | None) -> str:
+    """Why the GPU redraw (`after`, made on the canvas `before`, where it redrew `old_made`) cannot be
+    put on the part's canvas made now (`img`, the frame's own pixels `known`), or "" when it can."""
+    if before is None or after is None or old_made is None:
         return "missing"
-    if before.shape != img.shape or after.shape != img.shape:
+    if before.shape != img.shape or after.shape != img.shape or old_made.shape != img.shape[:2]:
+        return "stale"
+    made_now = (img[..., 3] > 0) & ~known
+    if int((made_now & ~old_made).sum()) > max(MADE_SLIVER_PX, MADE_SLIVER * int(made_now.sum())):
         return "stale"
     da = np.abs(before[..., 3].astype(np.int16) - img[..., 3])
     if (da > ALPHA_STEP).mean() > STALE_SHARE:
@@ -770,11 +788,12 @@ def redraw_problem(img: np.ndarray, known: np.ndarray, before: np.ndarray | None
     return ""
 
 
-def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray) -> np.ndarray:
-    """The part's canvas with what it covers taken from the redraw: the frame's own pixels and the
-    silhouette (alpha) stay the canvas's."""
+def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray,
+            old_made: np.ndarray) -> np.ndarray:
+    """The part's canvas with what it covers taken from the redraw where the redraw covered it too:
+    the frame's own pixels, the silhouette (alpha) and a sliver made only now stay the canvas's."""
     out = img.copy()
-    made = (img[..., 3] > 0) & ~known
+    made = (img[..., 3] > 0) & ~known & old_made
     out[made, :3] = after[made, :3]
     return out
 
@@ -792,11 +811,12 @@ def take_redraws(made: dict, v: dict, root: str, get) -> dict:
             continue
         at = f"{root}/fill/{fid}/{part}"
         before, after = _rgba(get(f"{at}.cpu.png")), _rgba(get(f"{at}.gpu.png"))
-        why = redraw_problem(img, made["known"][part], before, after)
+        old_made = _mask(get(f"{at}.mask.png"))
+        why = redraw_problem(img, made["known"][part], before, after, old_made)
         if why:
             rep["redraw"] = {"fill": fid, "taken": False, "why": why}
             continue
-        made["images"][part] = redrawn(img, made["known"][part], after)
+        made["images"][part] = redrawn(img, made["known"][part], after, old_made)
         rep["filled"] = "gpu"
         rep["redraw"] = {"fill": fid, "taken": True}
         taken[part] = fid

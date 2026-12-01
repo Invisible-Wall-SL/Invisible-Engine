@@ -12170,7 +12170,7 @@ const f2rFill = { job: null, fills: [], current: {}, picks: {}, timer: 0, wait: 
 
 function f2rFillReset(job){
   clearTimeout(f2rFill.timer);
-  Object.assign(f2rFill, { job, fills: [], current: {}, picks: {}, timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null });
+  Object.assign(f2rFill, { job, fills: [], current: {}, picks: {}, loaded: false, timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null });
   f2rComparePart(null);
 }
 
@@ -12201,6 +12201,7 @@ async function f2rFillLoad(){
     f2rFill.fills = j.fills || [];
     f2rFill.current = j.current || {};
     f2rFill.error = "";
+    f2rFill.loaded = true;
     f2rFillPickDefaults();
   } catch (err){
     if (job !== f2rFill.job) return;
@@ -12215,11 +12216,16 @@ async function f2rFillLoad(){
 }
 
 // Each part's newest redraw (the list is newest first) and the part's record in it.
+// A part's row: its newest redraw that is done (a later ↻ that fails or still runs never hides it),
+// else its newest; `newer`, the record of a later ↻ that is not done.
 function f2rFillLatest(){
   const out = {};
   for (const d of f2rFill.fills)
-    for (const [part, rec] of Object.entries(d.parts || {}))
-      if (!out[part]) out[part] = { doc: d, rec, urls: (d.urls || {})[part] || {} };
+    for (const [part, rec] of Object.entries(d.parts || {})){
+      const row = { doc: d, rec, urls: (d.urls || {})[part] || {} };
+      if (!out[part]) out[part] = row;
+      else if (out[part].rec.status !== "done" && rec.status === "done") out[part] = Object.assign(row, { newer: out[part].rec });
+    }
   return out;
 }
 function f2rFillOf(fill){ return f2rFill.fills.find((d) => d.fill === fill) || null; }
@@ -12234,8 +12240,10 @@ function f2rFillPickDefaults(){
   }
 }
 
-// The redraws 🦴 Create rig / 🔄 Update rig take: each part picked GPU whose redraw is done.
+// The redraws 🦴 Create rig / 🔄 Update rig take: each part picked GPU whose redraw is done. On a rig
+// whose redraws are not read yet (or could not be), null: the launcher keeps the ones it has.
 function f2rFillPicks(){
+  if (f2r.edit && !f2rFill.loaded) return null;
   const out = {};
   for (const [part, fill] of Object.entries(f2rFill.picks)){
     const d = fill && f2rFillOf(fill);
@@ -12262,7 +12270,6 @@ async function f2rFillStart(parts){
     const j = await r.json();
     if (cut.job !== f2rFill.job) return;
     f2rFill.fills = [j.fill, ...f2rFill.fills.filter((d) => d.fill !== j.fill.fill)];
-    for (const p of Object.keys(j.fill.parts || {})) delete f2rFill.picks[p];
     f2rFill.wait = F2R_FILL_WAIT[0];
     f2rFill.error = "";
     f2rNote("🎨 redraw queued: " + Object.keys(j.fill.parts).join(", "));
@@ -12304,7 +12311,7 @@ function f2rFillRender(){
     nm.title = part + ": " + (l.rec.made_px || 0).toLocaleString() + " px hidden";
     const st = document.createElement("span"); st.className = "f2rFillState";
     const stale = l.doc.cutEtag && l.doc.cutEtag !== f2r.cut.etag;
-    st.textContent = F2R_FILL_STATE[l.rec.status] || l.rec.status;
+    st.textContent = (F2R_FILL_STATE[l.rec.status] || l.rec.status) + (l.newer ? (l.newer.status === "failed" ? " · ↻ failed" : " · redrawing again…") : "");
     if (l.rec.status === "failed"){ st.classList.add("bad"); st.title = l.rec.error || ""; }
     else if (stale){ st.textContent += " · on an earlier cut"; st.title = "Made before the cut was touched up or re-cut: taken only if this part's canvas is unchanged (else its CPU fill is kept)."; }
     const pics = document.createElement("span"); pics.className = "f2rFillPics";

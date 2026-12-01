@@ -3,7 +3,7 @@
 > Status: designed + proof of the hard steps (2026-11-21); **F1 (frame + cut) built** (§12); **F2a
 > (the fitted `templateRig`) and F4 (bending parts) built**, as-built notes in §4.6 / §4.7; **F2b
 > (parts, sheet, 🦴 Create rig) built** (§12, 2026-11-22); **F3 (the GPU redraw) built** (§12,
-> 2026-12-01; first real run: the torso helps, a limb's joint end not yet); the other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
+> 2026-12-01; the CPU-seeded graph never worse than the CPU fill in its real run); the other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
 > the template's parts, the same fit and skin.
 > Owner tool: Invisible Rigger (`/rigger`, agent `invisible-rigger`), with the Atlas Maker
 > (`services/atlas-tool`, agent `atlas-python-tools`) and the RunPod worker. Builds on:
@@ -1426,95 +1426,120 @@ crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
   shape, not the frame's own) are what is redrawn; the frame's own pixels and the silhouette (the
   CPU path's alpha, made outline and all) never change. A part making under 200 px keeps the CPU
   fill (a seam that thin is what Telea paints well), and so does a prop (nothing behind it is made).
-- **One masked pass per part, the part alone** (§4.4): the canvas on white, its made pixels grey
-  (128), scaled so its long side is 1024 (sides multiples of 16), the made pixels grown 4 px as the
-  latent noise mask; Qwen-Image-Edit-2509 with T6's files and settings (20 steps, CFG 2.5, CFGNorm 1,
-  shift 3, euler simple), ComfyUI core nodes only, and an instruction per kind of part (the torso's
-  says not to draw arms or hands). The result is scaled back and taken only in the made pixels.
+- **One masked pass per part, the part alone** (§4.4): the canvas on white with its made pixels as
+  the CPU filled them (opaque), scaled so its long side is 1024 (sides multiples of 16), the made
+  pixels grown 4 px as the latent noise mask, **noised 0.65 of the way**, so the model repaints the
+  smear rather than drawing the hole from nothing; Qwen-Image-Edit-2509 with T6's files and settings
+  (20 steps, CFG 2.5, CFGNorm 1, shift 3, euler simple), ComfyUI core nodes only, and an instruction
+  per kind of part to repaint its smeared patches (the torso's says not to draw arms or hands). The
+  result is scaled back and taken only in the made pixels. The first graph showed a grey hole at
+  denoise 1.0; the real runs below are why it changed.
 - **Queued and resumed.** `POST` makes and stores the canvases (seconds of CPU) and answers the
-  queued job; a thread runs its passes, one pass at a time in the process (serial GPU spend, a warm
-  worker reused), under a lease on the job (`rigFill`). Each pass is recorded in `fill.json`
-  (compare-and-swap) when it is submitted, so a container that replaces this one re-attaches to it:
-  at boot through the job's pointer (`_jobs/rigfill/<fill>.json`), or when a status read finds the
-  job with nobody holding it. A pass the target lost is submitted once more; one that fails, is lost
-  twice or outlives `RIG_FILL_PART_TIMEOUT` (30 min, from submission, cold start included) fails its
-  part, which keeps the CPU fill. The watcher reads the target's status on a backoff (3 → 15 s) in
-  atlas-tool; no request ever waits on the GPU.
+  queued job; one redraw of a cut runs at a time (a second is refused while one runs, so two tabs or
+  a retry never pay twice). A thread runs its passes, one pass at a time in the process (serial GPU
+  spend, a warm worker reused), under a lease on the job (`rigFill`). Each pass is recorded in
+  `fill.json` (compare-and-swap) when it is submitted, and awaited even if that write fails, so a
+  container that replaces this one re-attaches to it: at boot through the job's pointer
+  (`_jobs/rigfill/<fill>.json`), looking again once the old container's lease can have expired (a
+  rolling deploy overlaps the two), or when a status read finds the job with nobody holding it. A
+  pass already in flight is collected at once, not after another job's turn on the GPU. The target
+  is read queue first, then history, so a prompt finishing between the two reads is never in neither.
+  A pass the target does not know is lost only after 150 s of not knowing it (RunPod 404s a job
+  still rendering during an incident), then cancelled there and sent once more. One that fails, is
+  lost twice or outlives `RIG_FILL_PART_TIMEOUT` (30 min, from submission, cold start included) is
+  interrupted — that prompt only — and fails its part, which keeps the CPU fill. A target that does
+  not answer when its models are looked up is asked four times, backing off, before the parts not yet
+  sent fail; a part in flight never fails for it. A job nobody has run for 12 h (from its last
+  submission) is closed when read, its passes cancelled. The watcher reads the target on a backoff
+  (3 → 15 s) in atlas-tool; no request ever waits on the GPU.
 - **Where it runs** is the project's ⚙ Run generation on (read from its `atlas_config.json` in R2,
   no staging hydrated): RunPod serverless (the job body carries the graph and both images), or a
   ComfyUI over HTTP — the author's own through per-user routing, or an R&D pod. Over HTTP the edit
   node and the three model files are looked up first (ComfyUI-Manager installs the edit model in
   `qwen-image-edit/`, which the graph then names); a missing one fails every part before anything is
-  spent. `fill.json` records the transport and the user, never an address or a token.
+  spent. `fill.json` records the transport and the user, never an address or a token, and no error
+  it stores names the ComfyUI's address (an author's quick tunnel URL is their only key).
 - **Stored** beside the cut (authoring scratch, never baked): per part `cpu.png` (before), `mask.png`,
   `in.png` (what the model saw) and, once done, `gpu.png` (after: the CPU canvas with the redraw in
   its made pixels).
 - **Taken per part** by the parts job: `gpu: { part: fill }` puts each redraw in place of its part's
   CPU fill when it was made on the canvas made now — same size, alpha differing in at most 0.1% of the
-  pixels by more than 2, the frame's own pixels within 1/255 on average — onto today's own pixels.
-  Otherwise the part keeps the CPU fill and its report says `stale` (a re-cut, a moved joint,
-  another frame or module set) or `missing`. The sheet's stamp lists the redraws taken
-  (`rig_from_frame.gpu`), so the art says how it was filled and ships through the ordinary chain.
+  pixels by more than 2, the frame's own pixels within 1/255 on average, and the same pixels made
+  (no more than 16 px or 1% of today's made pixels new: a brush touch-up between the part and the one
+  over it changes which pixels are made, not the alpha) — onto today's own pixels, and only where
+  the redraw covered too. Otherwise the part keeps the CPU fill and its report says `stale` (a
+  re-cut, a moved joint, a touch-up, another frame or module set) or `missing`. The sheet's stamp
+  lists the redraws taken (`rig_from_frame.gpu`), so the art says how it was filled and ships through
+  the ordinary chain.
 
 **In the Rigger** (🎨 Redraw hidden areas (GPU), a foldable section of the frame-to-rig dialog, the
 same before 🦴 Create rig and in ✂ Edit cut).
 
 - **The launcher.** `POST /api/rigger/from-frame/fill` (`{ job, etag, modules?, rig?, parts?, seed? }`)
-  places the parts with `planCutParts` (`$lib/server/rigFramePlan.ts`, now shared with the sheet
-  route, so a redraw is made on the canvases the sheet packs) and queues the job; `GET ?job=` lists
-  the cut's redraws through atlas-tool (which is what resumes an orphaned one), each part's pictures
-  added (`fillUrls`: before, what the model saw, after once done), and with `&dir=&stem=` the rig's
-  `current` redraws, read off the stamp of the sheet its bundle is drawn from (`currentRedraws`). The
-  sheet route takes `gpu` (`redrawPicks`: a redraw id for each part the cut places) and answers
-  the ones taken. All three in `$lib/server/rigFrameFill.ts`.
+  places the parts with `planCutParts` (`$lib/server/rigFramePlan.ts`, shared with the sheet route,
+  so a redraw is made on the canvases the sheet packs) and queues the job; `GET ?job=` lists the
+  cut's redraws through atlas-tool (which is what resumes an orphaned one) and, with `&dir=&stem=`,
+  the rig's `current` redraws, read off the stamp of the sheet its bundle is drawn from
+  (`currentRedraws`), each listed however many came after it. The page is told what it shows and no
+  more (`fillUrls`: each part's state, size, error and time, and its pictures — before, what the
+  model saw, after once done — never who queued it, where it ran or the GPU's job ids). The sheet
+  route takes `gpu` (`redrawPicks`: a redraw id per part, a pick for a part the cut no longer places
+  dropped) and answers the ones taken; an update sent with `gpu: null` (the page has not read the
+  redraws) keeps the rig's own. All in `$lib/server/rigFrameFill.ts`.
 - **The page** reads the cut's redraws when a cut opens, and again on a backoff (5 s, ×1.5, at most a
   minute) while one runs and the dialog is open; closed, nothing is read. Each part's row shows its CPU
-  fill and its newest redraw (click: the two side by side over the stage; Esc closes that first), its
-  state, CPU / GPU and ↻ (that part again, a new seed). Every part starts on its CPU fill, but for one
-  the rig's sheet is already drawn with a redraw of (it keeps it): a redraw is taken only once the
-  author has compared it (the first real run, below); a failed one cannot be picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu`; the report says which were taken,
-  which were not (stale or gone) and whether a redraw is still running.
+  fill and its newest finished redraw (click: the two side by side over the stage; Esc closes that
+  first), its state (a later ↻ that fails or still runs is said, never hiding it), CPU / GPU and ↻
+  (that part again, a new seed). Every part starts on its CPU fill, but for one the rig's sheet is
+  already drawn with a redraw of (it keeps it): a redraw is taken only once the author has compared
+  it; a failed one cannot be picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu` (on a rig
+  whose redraws are not read yet, `null`); the report says which were taken, which were not (stale or
+  gone) and whether a redraw is still running.
 
-**Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈30 s): a fake ComfyUI and a fake RunPod
-endpoint on localhost whose model paints the noise mask one colour, R2 a dict with real
-preconditions. The graph (core nodes, links, T6's files and settings, the mask and the part where
-they belong), the inputs (the parts job's canvases, the part alone, sizes, skipped parts, no secret),
-a job over HTTP, models in a subfolder or missing, a failed / hung / refused pass, resume (in flight
-collected not resubmitted, lost once and twice, held elsewhere left, the boot sweep), serverless,
-taking a redraw (made pixels only, stale, missing, rounding, the sheet and its stamp), routing
-(the author's own ComfyUI and token) and refusals; 18 mutants, each guard's jobs under a deadline so a
-hung mutant turns red. `test_rig_frame_parts.py` refuses a bad `gpu`.
-`tools/rigger-spike/frame-rig-redraw-browser.mjs` (≈8 s, the shipped page against a fake API whose
+**Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈40 s): a fake ComfyUI (answering `/queue`
+and `/interrupt` with no JSON, as ComfyUI does) and a fake RunPod endpoint on localhost whose model
+paints the noise mask one colour, R2 a dict with real preconditions. The graph (core nodes, links,
+T6's files and settings, denoise 0.65, the mask and the part where they belong), the inputs (the
+parts job's canvases, the part alone, CPU-seeded, sizes, skipped parts, no secret), a job over HTTP,
+models in a subfolder or missing (no address stored), a failed / hung (interrupted by its id) /
+refused pass, resume (in flight collected not resubmitted, lost once — cancelled — and twice, held
+elsewhere left, the boot sweep), the queue/history race, a pass in flight while the GPU is busy, a
+models outage, an unrecorded submission, an expired job, a job held at boot, serverless (a 404 for a
+moment, one for good), taking a redraw (made pixels only, stale, a touch-up, a sliver, missing,
+rounding, the sheet and its stamp), routing and refusals (one redraw of a cut at a time); 29
+mutants, each guard's jobs under a deadline so a hung mutant turns red.
+`tools/rigger-spike/frame-rig-redraw-browser.mjs` (≈9 s, the shipped page against a fake API whose
 redraw moves on a step per read): 🎨 off with no cut and queued on the cut's ETag, the page reading
-again by itself and stopping when done, a redrawn part picked, a failed one not pickable, the
-comparison and Esc, ↻ with a seed, the picks sent by Create rig and the report, ✂ Edit cut reading
-with the rig and picking the redraw its sheet draws, 🔄 Update rig sending them; 9 page mutants
-(`--mutants`). `check:rig-from-frame` §8: the picks, the pictures' keys, the rig's current redraws
-(3 mutants run by hand).
+again by itself and stopping when done, a redrawn part on its CPU fill until picked, a failed one not
+pickable, the comparison and Esc, ↻ with a seed, a failed ↻ keeping the earlier redraw, the picks
+sent by Create rig and the report, ✂ Edit cut sending `null` before it has read them, reading with
+the rig and picking the redraw its sheet draws, 🔄 Update rig sending them; 12 page mutants
+(`--mutants`). `check:rig-from-frame` §8: the picks (a part no longer placed dropped), what the page
+is told, the pictures' keys, the rig's current redraws (3 mutants run by hand).
 
-**Measured (the first real run, 2026-12-01).** The job as shipped, on an R&D pod (RTX PRO 4500,
-32 GB, the edit model on its disk) over HTTP, on the F2 gate's fixture character (seed 42), the five
-parts §9 names. Every pass done: 230 s in all, the torso 57 s and each limb ~42 s warm; only made
-pixels changed (alpha identical).
+**Measured (the real runs, 2026-12-01).** The job as shipped, on an R&D pod (RTX PRO 4500, 32 GB,
+the edit model on its disk) over HTTP, on the F2 gate's fixture character (seed 42), the five parts
+§9 names; each run every pass done, only made pixels changed (alpha identical). First the grey hole
+at denoise 1.0 (230 s: the torso 57 s, each limb ~42 s warm), then the CPU-seeded graph at 0.65
+(231 s):
 
-| Part           | Made px | What came back in the made pixels                                       |
-| -------------- | ------- | ----------------------------------------------------------------------- |
-| torso          | 21,871  | the shirt behind the hand, no arm or hand drawn back; a white wedge where the arm met its edge (15% left grey, 8% white) |
-| upper arm `_l` | 5,216   | its elbow end painted white (87%): the grey next to the white background read as background |
-| forearm `_l`   | 2,443   | left grey (56%)                                                         |
-| upper arm `_r` | 4,919   | left grey (70%)                                                         |
-| forearm `_r`   | 4,411   | left grey (85%)                                                         |
+| Part           | Made px | Grey hole, denoise 1.0                                                                      | CPU-seeded, denoise 0.65                                                                                 |
+| -------------- | ------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| torso          | 21,871  | the shirt behind the hand, no arm drawn back; a white wedge at its edge (15% grey, 8% white) | close to the CPU fill (3.7 / 255 off it), no wedge                                                       |
+| upper arm `_l` | 5,216   | its elbow end painted white (87%)                                                           | sleeve-coloured, about the CPU fill, a little cleaner (0% grey or white)                                 |
+| forearm `_l`   | 2,443   | left grey (56%)                                                                             | about the CPU fill (1% white)                                                                            |
+| upper arm `_r` | 4,919   | left grey (70%)                                                                             | a shaded, rounded joint end where the CPU fill smears (2% white); a glossy highlight the flat art lacks |
+| forearm `_r`   | 4,411   | left grey (85%)                                                                             | a shaded end with a drawn rim (4% white)                                                                 |
 
-So the masked part-alone pass helps the torso's interior and is worse than the CPU fill at a limb's
-joint end, where the hole is small and touches the white round the part. Hence every part starts on
-its CPU fill in the page. The next graph to try seeds the made pixels with the CPU fill instead of
-grey and denoises part-way (~0.65), so the model refines the smear rather than inventing on a grey
-blob beside white.
+Shown a grey hole beside the white round the part, the model reads it as background: it leaves it
+grey or paints it white. Seeded with the CPU fill it repaints it: never worse than the CPU fill here,
+better on two joint ends, about the same elsewhere. So the seeded graph is the one built, and every
+part still starts on its CPU fill in the page (it does not win everywhere).
 
 **Owed.**
 
-- A second graph (CPU-seeded, part denoise) run against this one on the fixture and on the owner's
-  frame, judged by eye; the unmasked "arms removed" edit (§4.4) stays the torso's fallback.
+- A run on the owner's frame (NellyAnimTest), judged by eye; the unmasked "arms removed" edit (§4.4)
+  stays the torso's fallback if its interior is ever drawn back as an arm.
 - Not verified on the authed page against R2 and the live atlas-tool.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template

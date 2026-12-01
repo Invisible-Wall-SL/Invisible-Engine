@@ -15,7 +15,9 @@
 //  - ↻ redraws one part again with a new seed, and its new redraw can be picked once done;
 //  - CPU / GPU per part is the author's; 🦴 Create rig sends the picks (`gpu`), the rig is made and the
 //    report names the parts redrawn on the GPU;
-//  - ✂ Edit cut: the redraws are read with the rig, a part its sheet is drawn with a redraw from is
+//  - a ↻ that fails leaves the earlier redraw shown, pickable and picked;
+//  - ✂ Edit cut: 🔄 Update rig before the redraws are read sends `gpu: null` (the launcher keeps the
+//    rig's own); the redraws are read with the rig, a part its sheet is drawn with a redraw from is
 //    picked, one with no redraw of its own is not; 🔄 Update rig sends the rig and the picks;
 //  - the page threw nothing.
 //   node tools/rigger-spike/frame-rig-redraw-browser.mjs [--png <dir>] [--mutants]
@@ -82,6 +84,16 @@ const PAGE_MUTANTS = [
 		'the comparison never opened',
 		'pics.onclick = () => f2rComparePart(f2rFill.peek === part ? null : part);',
 		'pics.onclick = () => {};',
+	],
+	[
+		'a failed ↻ hiding the earlier redraw',
+		'else if (out[part].rec.status !== "done" && rec.status === "done") out[part] = Object.assign(row, { newer: out[part].rec });',
+		'void row;',
+	],
+	[
+		'an update sent before the redraws are read dropping the rig’s own',
+		'if (f2r.edit && !f2rFill.loaded) return null;',
+		'void 0;',
 	],
 	[
 		'Esc shutting the dialog over the comparison',
@@ -192,6 +204,8 @@ let current = {};
 let made = null;
 /** While held, a GET reads the redraws without moving their jobs on (the gate looks at "queued" first). */
 let hold = false;
+/** How long a GET of the redraws takes to answer, ms (an update sent before the page has them). */
+let fillDelay = 0;
 
 /** One GET's worth of atlas-tool's job: queued → submitted → done; the upper arm's first pass fails. */
 function advance(doc) {
@@ -200,7 +214,8 @@ function advance(doc) {
 	for (const [part, rec] of Object.entries(doc.parts)) {
 		if (doc.step === 1) rec.status = 'submitted';
 		if (doc.step >= 2) {
-			const fails = part === 'upper_arm_l' && doc.n === 1;
+			// The upper arm's first pass fails, and so does the torso's ↻ (the third redraw).
+			const fails = (part === 'upper_arm_l' && doc.n === 1) || (part === 'torso' && doc.n === 3);
 			Object.assign(
 				rec,
 				fails
@@ -296,6 +311,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === '/api/rigger/from-frame/fill') {
 			seen.gets.push(url.search);
+			if (fillDelay) await new Promise((r) => setTimeout(r, fillDelay));
 			if (url.searchParams.get('job') !== CUT.job) return json({ message: 'Bad job id.' }, 400);
 			if (!hold) for (const d of fills) advance(d);
 			return json({
@@ -607,7 +623,7 @@ try {
 	await click(seg('torso', 1));
 	const cpu = await evaluate('f2rFillPicks()');
 	await click(seg('torso', 2));
-	const [f1, f2] = [fills[1].fill, fills[0].fill];
+	const [f1, f2] = [1, 2].map((n) => fills.find((d) => d.n === n).fill);
 	ok(
 		'CPU / GPU per part is the author’s: nothing taken until picked',
 		q(none) === '{}' &&
@@ -615,6 +631,26 @@ try {
 			q(cpu) === q({ upper_arm_l: f2 }) &&
 			q(await evaluate('f2rFillPicks()')) === q(both),
 		q({ none, both, cpu }),
+	);
+
+	// A ↻ of the torso that fails: the torso keeps its earlier redraw, shown, pickable and picked.
+	await click(
+		'#f2rRedrawBody .f2rFill[data-part="torso"] button[aria-label^="Redraw torso again"]',
+	);
+	await waitFor(
+		'f2rFill.fills.length === 3 && f2rFill.fills.every((d) => d.status === "done")',
+		15000,
+	);
+	const kept = (await evaluate(ROWS)).torso;
+	ok(
+		'a ↻ that fails leaves the earlier redraw shown, pickable and picked, and says it failed',
+		kept &&
+			kept.on === 'gpu' &&
+			!kept.gpuOff &&
+			/↻ failed/.test(kept.state) &&
+			q(kept.pics) === q(['/fx/before.png', '/fx/after.png']) &&
+			q(await evaluate('f2rFillPicks()')) === q(both),
+		q(kept),
 	);
 
 	await click('#f2rCreate');
@@ -640,8 +676,30 @@ try {
 	);
 	await evaluate('closeAlert(); true');
 
-	// ✂ Edit cut on the rig just made: its sheet is drawn with the torso's redraw (its stamp).
+	// ✂ Edit cut on the rig just made: its sheet is drawn with the torso's redraw (its stamp). First 🔄
+	// Update rig clicked before the redraws are read: it tells the launcher to keep the rig's own.
 	current = { torso: f1 };
+	fillDelay = 1500;
+	await evaluate(`(() => {
+		f2r.edit = { dir: selected.dir_b64 || "", stem: irigStem(selected), job: f2r.cut.job, sources: {} };
+		f2rModeUi();
+		document.getElementById("f2rModal").classList.add("open");
+		f2rRenderCut();
+		document.getElementById("f2rCreate").click();
+		return true;
+	})()`);
+	await waitFor(
+		'!f2r.busy && /Couldn.t update/.test(document.getElementById("alertMsg").textContent)',
+		15000,
+	);
+	const early = seen.sheets[1] ?? {};
+	ok(
+		'🔄 Update rig before the redraws are read sends none to take, so the launcher keeps the rig’s own',
+		'gpu' in early && early.gpu === null,
+		q(early.gpu),
+	);
+	fillDelay = 0;
+	await evaluate('closeAlert(); f2rFillReset(null); true');
 	const getsBefore = seen.gets.length;
 	await evaluate(`(() => {
 		f2r.edit = { dir: selected.dir_b64 || "", stem: irigStem(selected), job: f2r.cut.job, sources: {} };
@@ -651,7 +709,7 @@ try {
 		return true;
 	})()`);
 	await waitFor(
-		`f2rFill.fills.length === 2 && document.querySelectorAll("#f2rRedrawBody .f2rFill").length === ${REDRAWN.length}`,
+		`f2rFill.loaded && f2rFill.fills.length === 3 && document.querySelectorAll("#f2rRedrawBody .f2rFill").length === ${REDRAWN.length}`,
 		15000,
 	);
 	const edit = await evaluate(ROWS);
@@ -671,10 +729,10 @@ try {
 		'!f2r.busy && /Couldn.t update/.test(document.getElementById("alertMsg").textContent)',
 		15000,
 	);
-	const upd = seen.sheets[1] ?? {};
+	const upd = seen.sheets[2] ?? {};
 	ok(
 		'🔄 Update rig sends the rig and the picks',
-		upd.rig?.stem === RIG && q(upd.gpu) === q({ torso: f1 }) && seen.updates === 1,
+		upd.rig?.stem === RIG && q(upd.gpu) === q({ torso: f1 }) && seen.updates === 2,
 		q({ rig: upd.rig, gpu: upd.gpu, updates: seen.updates }),
 	);
 

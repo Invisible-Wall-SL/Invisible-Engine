@@ -70,6 +70,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		only !== undefined &&
 		!(
 			Array.isArray(only) &&
+			only.length > 0 &&
 			only.length <= MAX_PARTS &&
 			only.every((n) => typeof n === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(n))
 		)
@@ -153,8 +154,33 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	const docs = (fill ? (out.fill ? [out.fill] : []) : (out.fills ?? [])).filter(
 		(d) => d.job === job && FILL_ID.test(d.fill),
 	);
-	return json({
-		fills: docs.map((d) => fillUrls(root, d)),
-		current: rig ? await currentRedraws(bundlePrefixOf(rig)) : {},
-	});
+	const current = rig ? await currentRedraws(bundlePrefixOf(rig)) : {};
+	// A redraw the rig is drawn with stays listed however many came after it, so ✂ Edit cut keeps it.
+	if (!fill)
+		for (const id of new Set(Object.values(current)))
+			if (!docs.some((d) => d.fill === id)) {
+				const one = await atlasFill(base, headers, job, id);
+				if (one) docs.push(one);
+			}
+	return json({ fills: docs.map((d) => fillUrls(root, d)), current });
 };
+
+/** One redraw of the cut as atlas-tool keeps it, or null when it is gone or unreadable. */
+async function atlasFill(
+	base: string,
+	headers: Record<string, string>,
+	job: string,
+	fill: string,
+): Promise<FillDoc | null> {
+	try {
+		const res = await fetch(`${base}/rig-from-frame/fill?${new URLSearchParams({ job, fill })}`, {
+			headers,
+			signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+		});
+		if (!res.ok) return null;
+		const got = ((await res.json()) as { fill?: FillDoc | null }).fill;
+		return got && got.job === job && got.fill === fill ? got : null;
+	} catch {
+		return null;
+	}
+}

@@ -23,7 +23,8 @@
  *     other rig's one, or one drawn from a sheet not the rig's or made again since; once stored, the
  *     bundle is synced from the sheet it names, and left alone when it already is.
  *  8. 🎨 Redraw hidden areas (F3): the redraws a sheet is asked to take are a redraw for each part
- *     the cut places, anything else refused; a redraw shows each part's CPU fill and what the model
+ *     the cut places (one for a part no longer placed dropped, a bad id refused); the page is told no
+ *     more than it shows: each part's CPU fill and what the model
  *     saw, its GPU redraw once done, under the cut's folder; a rig is drawn with the redraws its
  *     sheet's stamp names.
  */
@@ -655,9 +656,14 @@ check(
 		alike(G.redrawPicks(null, placedParts), {}),
 );
 check(
-	"8. … refused: a part the cut does not place, an id that is no redraw's, a list, a number",
-	G.redrawPicks({ tail: 'fill-abc123' }, placedParts) === null &&
-		G.redrawPicks({ torso: '../fill-abc123' }, placedParts) === null &&
+	'8. a pick for a part the cut no longer places (its module left out) is dropped, not refused',
+	alike(G.redrawPicks({ hand_l: 'fill-abc123', torso: 'fill-abc123' }, placedParts), {
+		torso: 'fill-abc123',
+	}),
+);
+check(
+	"8. … refused: an id that is no redraw's, a list, a number",
+	G.redrawPicks({ torso: '../fill-abc123' }, placedParts) === null &&
 		G.redrawPicks({ torso: 'FILL-ABC123' }, placedParts) === null &&
 		G.redrawPicks([['torso', 'fill-abc123']], placedParts) === null &&
 		G.redrawPicks({ torso: 7 }, placedParts) === null,
@@ -668,11 +674,35 @@ const shown = G.fillUrls(cutRoot, {
 	job: 'f2r-redraw-1',
 	status: 'running',
 	cutEtag: '"c1"',
-	parts: { torso: { status: 'done' }, upper_arm_l: { status: 'submitted' } },
+	by: 'u-author',
+	target: { transport: 'http', runOn: 'local', user: 'u-author' },
+	parts: {
+		torso: { status: 'done', made_px: 900, seconds: 41.5, seed: 7, usage: { workerId: 'w1' } },
+		upper_arm_l: {
+			status: 'submitted',
+			ref: { promptId: 'p1', endpoint: 'ep', prefix: 'x' },
+			submittedAt: 1,
+		},
+	},
 });
 const keyOf = (u: string | undefined) =>
 	u ? decodeURIComponent(u.replace('/api/editor/asset?key=', '')) : '';
 const under = `${cutRoot}/fill/fill-abc123/`;
+check(
+	'8. the page is told what it shows and no more: not who queued it, where it ran or the GPU job ids',
+	alike(Object.keys(shown).sort(), [
+		'cutEtag',
+		'fill',
+		'job',
+		'parts',
+		'skipped',
+		'status',
+		'urls',
+	]) &&
+		alike(shown.parts.torso, { status: 'done', made_px: 900, seconds: 41.5 }) &&
+		alike(shown.parts.upper_arm_l, { status: 'submitted' }),
+	JSON.stringify(shown.parts),
+);
 check(
 	"8. each part shows its CPU fill and what the model saw, its GPU redraw only once done, under the cut's redraw",
 	keyOf(shown.urls.torso.before) === `${under}torso.cpu.png` &&
