@@ -100,14 +100,10 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     are built: **🎥 Motion** keys the face or the body from a Flipbook clip or a video, tracked by
     MediaPipe in the browser. ⏳ Owed: an import in the authed Rigger on a real template rig, and a
     real cartoon flipbook with drawn blinks and talking (only stills and painted stand-ins tried).
-    Left: T6 (art blueprint, real run owed).
-    T6's tools are built (2026-11-17): two Qwen blueprints and the part cutter `rig_parts.py`.
-    ⏳ **No real run yet:** RunPod refused to start a pod ("account balance is too low") and refused
-    to store the Qwen-Image-Edit-2509 weights on the volume ("storage quota exceeded", after the
-    whole 20.4 GB had downloaded, with 345 of 400 GB in use). The owner tops up RunPod; then
-    `/comfyui` → What's installed → transfer the edit model again (the URL is in the variant
-    blueprint's `models`), run both blueprints and the cutter, and judge the cut by eye in
-    `sheet.png` (model output beside neutral + cut patches).
+    T6 (two Qwen blueprints + the part cutter `rig_parts.py`) had its first real run on
+    2026-12-01: all 21 parts of a Qwen pirate cut and attach (Recent changes). ⏳ Owed: the reworded
+    brow prompts on a real run (`brows_up` came back frowning, with wider eyes), and the edit
+    model on the network volume — it is full, so the run's copy lived on the pod's own disk.
     T8 is built (2026-11-18): **📐 Save as template** turns any rig into a shared, versioned template
     with no code change ([§7](../design/rig-templates.md)). ⏳ Owed: a save in the authed Rigger
     against real R2, then a ＋ New rig from it on new art.
@@ -183,6 +179,28 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-01 — **Rig templates T6: the first real run, and three cutter fixes it forced.** On pod
+  `a1tqn0tzbqtvr1` (RTX PRO 4500): `qwen_bust_face` drew "a cheerful pirate captain…", then
+  `qwen_bust_face_variant` (Qwen-Image-Edit-2509, seed 4242) made the twelve edits, ~1 min each
+  after a cold load. **What held:** every edit lined up with the neutral pixel for pixel (shift
+  0,0), and mouths and eyes changed ≤ 0.5 % of the character away from the feature; all eight
+  mouths and both eye states cut and rebuild the model's edit by eye (`sheet.png`), and all 21
+  parts attach through engine-rig (`template-art.mjs --parts`: 214/214). **What broke, now fixed
+  in `rig_parts.py`:** (1) `mouth_smile` changed nothing — the pirate already grins — and was a
+  failure; an edit that changes nothing is now cut from the neutral. (2) Half-closing the eyes
+  also redrew the brows, so the eye zone (from the first eye edit) swallowed them and no brow was
+  found; the zone now comes from the TIGHTEST eye edit. (3) Angry brows dip over the eyes and a
+  zone clipped at the eye top cut them in half; brows now reach the eyes' middle, and the mouth
+  is looked for below the eyes (`feature_zone`). **Still weak:** asked for raised brows,
+  "surprised", Qwen frowned, widened the eyes and opened the mouth, so `brow_*_up` carries a frown;
+  both brow prompts now name no mood and say "do not change the eyes or the mouth" (unproven on a
+  real run). "Cheerful" in the neutral prompt also beat "mouth closed": the rest mouth is a grin.
+  **Infra found:** ComfyUI-Manager on the pod refuses a remote model install (403, its security
+  level), no node downloads a file, and the network volume refused the 20.4 GB edit model twice
+  ("storage quota exceeded" — the launcher's 345/400 GB counts model files only); the owner
+  downloaded it onto the pod's own disk from its web terminal, which a pod recreate loses. Gates:
+  `test_rig_parts.py` 53 (+6: the run's three cases, drawn), each fix mutation-checked (undo it →
+  a check goes red).
 - 2026-11-30 — **✂ Cut works in projects whose key is not its R2 folder.** atlas-tool's
   `/rig-from-frame` and `/rig-from-frame/parts` built the project prefix from the raw context keys,
   so a project keyed `getting-hot` (folder `getting_hot`) refused every frame with "The frame's

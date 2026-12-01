@@ -72,8 +72,11 @@ VARIANTS: dict[str, tuple[str, str]] = {
     **{f"mouth_{m}": ("mouth", text + KEEP) for m, text in MOUTHS.items()},
     "eyes_half": ("eyes", "Make both eyes half closed, the upper eyelids lowered halfway." + KEEP),
     "eyes_closed": ("eyes", "Close both eyes completely, gently, as in a blink." + KEEP),
-    "brows_up": ("brows", "Raise both eyebrows high, surprised." + KEEP),
-    "brows_angry": ("brows", "Lower both eyebrows and angle them down toward the nose, angry." + KEEP),
+    # Naming the mood ("surprised") made Qwen-Image-Edit redraw the eyes and mouth too.
+    "brows_up": ("brows", "Raise both eyebrows higher up the forehead, gently arched. Do not "
+                 "change the eyes or the mouth." + KEEP),
+    "brows_angry": ("brows", "Lower both eyebrows and angle them down toward the nose. Do not "
+                    "change the eyes or the mouth." + KEEP),
 }
 
 # Drawings by angle: one edit pass per turn of the whole character, cut at the neck into
@@ -127,6 +130,7 @@ class Settings:
     bg_tolerance: int = 24  # max channel distance from the border colour that is background
     diff_threshold: int = 36  # max channel difference that counts as a change
     min_area: float = 0.0004  # smallest kept change, as a fraction of the analysis image
+    no_change: float = 0.0005  # an edit changing less of the character than this changed nothing
     max_shift: int = 6  # alignment search radius, in analysis pixels
     pad: float = 0.012  # patch margin around a change, fraction of the long side
     feather: float = 0.006  # soft edge, fraction of the long side
@@ -265,6 +269,31 @@ def components(mask: Image.Image, min_area: int) -> list[Comp]:
     return out
 
 
+def feature_zone(group: str, changed: Image.Image, eyes: dict[str, Comp]) -> Image.Image:
+    """The changes where this feature can live: brows down to the eyes' middle, the mouth below.
+
+    An edit is not always local — asked for raised brows, Qwen-Image-Edit also widened the eyes
+    and opened the mouth — and a brow drawn close over its eye touches the eye's change, so the
+    two would read as one change. Clipping at the eye line keeps the feature apart. Brows reach
+    the eyes' middle, because an angry brow dips over the eye and clipping at the eye's top cut
+    it in half (measured on the first real run)."""
+    if not eyes or group not in ("brows", "mouth"):
+        return changed
+    top = min(c.box[1] + (c.box[3] - c.box[1]) // 2 for c in eyes.values())
+    bottom = max(c.box[3] for c in eyes.values())
+    left = min(c.box[0] for c in eyes.values())
+    right = max(c.box[2] for c in eyes.values())
+    margin = (right - left) // 4
+    w, h = changed.size
+    keep = Image.new("L", changed.size, 0)
+    if group == "brows":
+        ImageDraw.Draw(keep).rectangle((max(0, left - margin), 0, min(w, right + margin), top - 1),
+                                       fill=255)
+    else:
+        ImageDraw.Draw(keep).rectangle((0, bottom, w, h), fill=255)
+    return ImageChops.multiply(changed, keep)
+
+
 def pick(group: str, comps: list[Comp], eyes: dict[str, Comp]) -> dict[str, Comp]:
     """The change(s) that are this variant's feature; empty when it cannot tell."""
     if group == "mouth":
@@ -340,6 +369,7 @@ def cut(neutral_img: Image.Image, variant_imgs: dict[str, Image.Image],
     order = sorted((v for v in variant_imgs if v not in turns),
                    key=lambda v: VARIANTS.get(v, ("", ""))[0] != "eyes")
     eyes: dict[str, Comp] = {}
+    unchanged: dict[str, str] = {}
     for name in order:
         if name not in VARIANTS:
             report.warnings.append(f"{name}: not a variant this template uses — ignored")
@@ -361,11 +391,18 @@ def cut(neutral_img: Image.Image, variant_imgs: dict[str, Image.Image],
         changed = ImageChops.multiply(
             diff.point(lambda v: 255 if v > s.diff_threshold else 0), fg_zone)
         changed = changed.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
-        comps = components(changed, min_area)
-        chosen = pick(group, comps, eyes)
         total = sum(changed.histogram()[1:])
-        kept = sum(c.area for c in chosen.values())
         fg_area = max(1, sum(fg_small.histogram()[1:]))
+        if total / fg_area < s.no_change:
+            # The neutral already shows it (a smiling character's smile): cut from the neutral.
+            unchanged[name] = group
+            report.variants[name] = {"shift": [fdx, fdy], "changed": round(total / fg_area, 4),
+                                     "outside_feature": 0.0, "found": ["same as neutral"]}
+            report.warnings.append(f"{name}: the edit changed nothing — cut from the neutral")
+            continue
+        comps = components(feature_zone(group, changed, eyes), min_area)
+        chosen = pick(group, comps, eyes)
+        kept = sum(c.area for c in chosen.values())
         report.variants[name] = {
             "shift": [fdx, fdy],
             "changed": round(total / fg_area, 4),
@@ -379,7 +416,10 @@ def cut(neutral_img: Image.Image, variant_imgs: dict[str, Image.Image],
             report.warnings.append(
                 f"{name}: {report.variants[name]['outside_feature']:.0%} of the character "
                 "changed away from the feature — the edit drifted; check it by eye")
-        if group == "eyes" and not eyes:
+        # The tightest eye change marks where the eyes are: half-closing them can redraw the
+        # brows too, and a zone taken from that edit would put the brows inside the eyes.
+        if group == "eyes" and (not eyes or sum(c.area for c in chosen.values())
+                                < sum(c.area for c in eyes.values())):
             eyes = chosen
         aligned[name] = img
         picked[name] = chosen
@@ -445,6 +485,8 @@ def cut(neutral_img: Image.Image, variant_imgs: dict[str, Image.Image],
             src = neutral
         elif variant in picked and feature in picked[variant]:
             src = aligned[variant]
+        elif variant in unchanged and feature in FEATURES_OF[unchanged[variant]]:
+            src = neutral
         else:
             continue
         cuts[part] = (src, footprints[feature][0])
