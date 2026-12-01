@@ -1451,6 +1451,13 @@ of the panel. What each step does is the tooltip on the dialog's title.
    before has none and says so under the lists — **✂ Re-cut** gives it one. The first cut after the
    service has been idle loads its models (up to a minute); after dragging a joint, **✂ Re-cut** takes
    seconds.
+   - **A frame on a solid background** (a clip a video model made) is cut too: ✂ Cut takes the
+     background off first. On the CPU it keys out the border's colour (a gradient or a vignette
+     too), keeps whites inside the character (a shirt, teeth, eye whites) and takes off gaps such as
+     the one between an arm and the body. Tick **🧽 GPU** beside ✂ Cut to have BiRefNet do it on ⚙ Run
+     generation on instead; if the GPU fails or does not answer within 100 s the CPU does it, and the
+     note says why. On **▣ This frame** what was taken off is **hatched** over the frame as drawn: fix
+     it with the brush or the lasso (step 5). Every frame cut for a part (step 6) gets the same.
 4. **Props.** Worn things the cut found — glasses, a chain, a watch, a bracelet, a ring, an earring —
    are cut out of the part under them, each named for where it sits (`prop_glasses` on the head,
    `prop_chain` on the chest, drawn over the neck, `prop_wrist_l` on that forearm, `prop_ring_l`
@@ -1471,7 +1478,10 @@ of the panel. What each step does is the tooltip on the dialog's title.
    part (or prop) to paint as and the brush's size (a size on the screen: zoom in to paint finer;
    **[** and **]** change it), and paint on the frame: the pixels under the brush move to that
    part. Or tick **◌ Lasso** and draw a loop: every pixel inside it moves. Both only move pixels
-   between parts, never past the character's outline, and work on **▣ This frame** (step 6). With
+   between parts, never past the character's outline, and work on **▣ This frame** (step 6). On a
+   frame whose background the cut took off, the outline is yours too: **✕ background** (last in the
+   list) takes pixels off the character, and painting a part over the hatching gives them back. 💾
+   keeps it, and 🦴 Create rig, ✂ Edit cut and 🔄 Update rig use the outline as you left it. With
    both off, the joints drag again.
 6. **Each part from its best frame.** Every part is scored on every frame of the clip too: whole
    (not pointing at the camera), not covered by a hand or the other arm, facing the camera, its
@@ -1547,10 +1557,12 @@ of the panel. What each step does is the tooltip on the dialog's title.
 The line under the lists counts the template parts a frame cannot make (hover it for the list): the
 face shapes, the fingers and the angle drawings, which other tools make. Each cut is kept in the
 project as authoring scratch (`rig-from-frame/<job>/`: the frame, its joints, the parts map,
-`cut.json` and, once a rig is made, `parts.json`); it is never shipped. The sheet and the rig are
+`cut.json`, the frame as drawn when the cut took its background off, and, once a rig is made,
+`parts.json`); it is never shipped. The sheet and the rig are
 ordinary ones and ship as any rig does. A sheet named like another of the project's is never
-overwritten: pick another rig name. Only templates with the Half body parts can be cut for, and the
-clip's frames must be drawn on transparency.
+overwritten: pick another rig name. Only templates with the Half body parts can be cut for. A frame
+whose background neither the CPU nor the GPU can find the character on is refused with what to do:
+try 🧽 GPU, or remove the clip's background in the Flipbook.
 
 #### Re-edit the cut of a rig you made (✂ Edit cut, 🔄 Update rig)
 

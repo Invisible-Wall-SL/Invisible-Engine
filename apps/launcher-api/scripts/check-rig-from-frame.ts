@@ -167,6 +167,7 @@ const {
 	resolveClipFrame,
 	cutTemplateSlots,
 	checkedLabels,
+	cutBackgroundOf,
 	newJobId,
 	jobRoot,
 	JOB_ID,
@@ -321,6 +322,26 @@ check(
 check(
 	'4. bytes that are not a PNG are refused',
 	!(await checkedLabels(new Uint8Array([1, 2, 3]), stored, 3)).ok,
+);
+// A cut that took the frame's background off (§4.3b): the brush fixes its outline.
+const repainted = before.slice();
+repainted[0] = 2;
+repainted[1] = 255;
+const free = await checkedLabels(await rgba(repainted), stored, 3, true);
+const freeBack = free.ok ? await sharp(free.value).extractChannel(0).raw().toBuffer() : null;
+check(
+	'4. on a matted cut the brush may paint the background onto a part and a part to the background',
+	!!freeBack && Buffer.compare(freeBack, Buffer.from(repainted)) === 0,
+);
+check(
+	"4. …but still names only the cut's parts",
+	!(await checkedLabels(await rgba(unknown), stored, 3, true)).ok,
+);
+check(
+	'4. a cut asks the GPU only when told to; anything else is the CPU',
+	cutBackgroundOf('gpu') === 'gpu' &&
+		cutBackgroundOf(undefined) === 'cpu' &&
+		cutBackgroundOf('magic') === 'cpu',
 );
 
 // 5. A kept cut found again when its clip is opened (F2b).
