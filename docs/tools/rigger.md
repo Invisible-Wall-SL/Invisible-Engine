@@ -1601,8 +1601,10 @@ never what the frame shows, never the part's outline. It works the same before �
 2. Each part's row shows its **CPU fill** and, once done, its **GPU redraw**; click the pair to compare
    them large over the stage (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts
    that hide almost nothing, and props, are listed as CPU fill only.
-3. Pick **CPU** or **GPU** per part. A part redrawn after you clicked 🎨 is picked GPU; **↻** redraws one
-   part again with a new seed.
+3. Pick **CPU** or **GPU** per part after comparing them: every part starts on its CPU fill (on a rig
+   already drawn with a redraw, that part starts on it). **↻** redraws one part again with a new seed.
+   The torso behind a hand redraws well; a limb's small hidden end at a joint can come back grey or
+   white — keep the CPU fill there.
 4. **🦴 Create rig** or **🔄 Update rig** takes your picks; the report says which parts were redrawn. A
    redraw made before the cut changed (a re-cut, a moved joint, another frame for the part) is taken
    only if that part's canvas is still the same; otherwise the part keeps its CPU fill and the report

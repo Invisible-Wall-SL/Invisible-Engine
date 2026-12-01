@@ -3,7 +3,7 @@
 > Status: designed + proof of the hard steps (2026-11-21); **F1 (frame + cut) built** (§12); **F2a
 > (the fitted `templateRig`) and F4 (bending parts) built**, as-built notes in §4.6 / §4.7; **F2b
 > (parts, sheet, 🦴 Create rig) built** (§12, 2026-11-22); **F3 (the GPU redraw) built** (§12,
-> 2026-12-01; its first real run owed); the other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
+> 2026-12-01; first real run: the torso helps, a limb's joint end not yet); the other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
 > the template's parts, the same fit and skin.
 > Owner tool: Invisible Rigger (`/rigger`, agent `invisible-rigger`), with the Atlas Maker
 > (`services/atlas-tool`, agent `atlas-python-tools`) and the RunPod worker. Builds on:
@@ -1470,9 +1470,9 @@ same before 🦴 Create rig and in ✂ Edit cut).
 - **The page** reads the cut's redraws when a cut opens, and again on a backoff (5 s, ×1.5, at most a
   minute) while one runs and the dialog is open; closed, nothing is read. Each part's row shows its CPU
   fill and its newest redraw (click: the two side by side over the stage; Esc closes that first), its
-  state, CPU / GPU and ↻ (that part again, a new seed). A part starts picked GPU when the rig's sheet
-  is drawn with a redraw of it, or when a redraw queued in this page is done; a failed one cannot be
-  picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu`; the report says which were taken,
+  state, CPU / GPU and ↻ (that part again, a new seed). Every part starts on its CPU fill, but for one
+  the rig's sheet is already drawn with a redraw of (it keeps it): a redraw is taken only once the
+  author has compared it (the first real run, below); a failed one cannot be picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu`; the report says which were taken,
   which were not (stale or gone) and whether a redraw is still running.
 
 **Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈30 s): a fake ComfyUI and a fake RunPod
@@ -1492,11 +1492,29 @@ with the rig and picking the redraw its sheet draws, 🔄 Update rig sending the
 (`--mutants`). `check:rig-from-frame` §8: the picks, the pictures' keys, the rig's current redraws
 (3 mutants run by hand).
 
+**Measured (the first real run, 2026-12-01).** The job as shipped, on an R&D pod (RTX PRO 4500,
+32 GB, the edit model on its disk) over HTTP, on the F2 gate's fixture character (seed 42), the five
+parts §9 names. Every pass done: 230 s in all, the torso 57 s and each limb ~42 s warm; only made
+pixels changed (alpha identical).
+
+| Part           | Made px | What came back in the made pixels                                       |
+| -------------- | ------- | ----------------------------------------------------------------------- |
+| torso          | 21,871  | the shirt behind the hand, no arm or hand drawn back; a white wedge where the arm met its edge (15% left grey, 8% white) |
+| upper arm `_l` | 5,216   | its elbow end painted white (87%): the grey next to the white background read as background |
+| forearm `_l`   | 2,443   | left grey (56%)                                                         |
+| upper arm `_r` | 4,919   | left grey (70%)                                                         |
+| forearm `_r`   | 4,411   | left grey (85%)                                                         |
+
+So the masked part-alone pass helps the torso's interior and is worse than the CPU fill at a limb's
+joint end, where the hole is small and touches the white round the part. Hence every part starts on
+its CPU fill in the page. The next graph to try seeds the made pixels with the CPU fill instead of
+grey and denoises part-way (~0.65), so the model refines the smear rather than inventing on a grey
+blob beside white.
+
 **Owed.**
 
-- The real run on Qwen-Image-Edit-2509 (§8.6), judged by eye, the torso first: the masked
-  part-alone pass is what is built; the unmasked "arms removed" edit (§4.4) is the fallback to try
-  if it draws arms back.
+- A second graph (CPU-seeded, part denoise) run against this one on the fixture and on the owner's
+  frame, judged by eye; the unmasked "arms removed" edit (§4.4) stays the torso's fallback.
 - Not verified on the authed page against R2 and the live atlas-tool.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template

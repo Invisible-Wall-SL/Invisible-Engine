@@ -12159,12 +12159,14 @@ async function f2rSave(){
 // cut (POST /api/rigger/from-frame/fill: the launcher places the parts as the sheet does); the job runs
 // on atlas-tool, and this page reads it back on a backoff while the dialog is open (GET, which is also
 // what makes atlas-tool take on a job its container left). Each part shows its CPU fill and its newest
-// redraw; the author picks per part, and 🦴 Create rig / 🔄 Update rig send the picks as `gpu`. A rig's
-// parts drawn with a redraw now (`current`, off its sheet's stamp) start picked.
-// fills: the cut's redraws, newest first; picks: part → fill (GPU) or null (CPU); mine: the redraws
-// queued in this page, whose parts are picked once done; peek: the part compared on the stage.
+// redraw; the author picks per part, and 🦴 Create rig / 🔄 Update rig send the picks as `gpu`. Every
+// part starts on its CPU fill — a redraw is taken only once the author has compared it (the first real
+// run left limbs' joint ends grey or white, §12 F3) — but for a rig's parts drawn with a redraw now
+// (`current`, off its sheet's stamp), which keep it.
+// fills: the cut's redraws, newest first; picks: part → fill (GPU) or null (CPU); peek: the part
+// compared on the stage.
 const F2R_FILL_WAIT = [5000, 60000];
-const f2rFill = { job: null, fills: [], current: {}, picks: {}, mine: new Set(), timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null };
+const f2rFill = { job: null, fills: [], current: {}, picks: {}, timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null };
 
 function f2rFillReset(job){
   clearTimeout(f2rFill.timer);
@@ -12223,14 +12225,12 @@ function f2rFillLatest(){
 function f2rFillOf(fill){ return f2rFill.fills.find((d) => d.fill === fill) || null; }
 
 // A part keeps what the author picked; else the redraw the rig is drawn with now, while it is still
-// listed; else, once a redraw queued here is done, that redraw.
+// listed; else its CPU fill.
 function f2rFillPickDefaults(){
-  const latest = f2rFillLatest();
-  for (const [part, l] of Object.entries(latest)){
+  for (const part of Object.keys(f2rFillLatest())){
     if (part in f2rFill.picks) continue;
     const cur = f2rFill.current[part];
-    if (cur && f2rFillOf(cur)){ f2rFill.picks[part] = cur; continue; }
-    if (f2rFill.mine.has(l.doc.fill) && l.rec.status === "done") f2rFill.picks[part] = l.doc.fill;
+    if (cur && f2rFillOf(cur)) f2rFill.picks[part] = cur;
   }
 }
 
@@ -12261,7 +12261,6 @@ async function f2rFillStart(parts){
     if (!r.ok) throw new Error(await respErr(r));
     const j = await r.json();
     if (cut.job !== f2rFill.job) return;
-    f2rFill.mine.add(j.fill.fill);
     f2rFill.fills = [j.fill, ...f2rFill.fills.filter((d) => d.fill !== j.fill.fill)];
     for (const p of Object.keys(j.fill.parts || {})) delete f2rFill.picks[p];
     f2rFill.wait = F2R_FILL_WAIT[0];

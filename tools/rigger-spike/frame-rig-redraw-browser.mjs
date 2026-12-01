@@ -9,10 +9,10 @@
 //  - with no cut open the section says to cut first and 🎨 is off; on the kept cut, 🎨 queues a redraw
 //    of every part on the cut's ETag (the module set with it), and the rows show each part queued;
 //  - the page reads the redraw again by itself while it runs, and stops once it is done;
-//  - a part redrawn is picked (a redraw queued here), its CPU fill and GPU redraw shown; a part whose
+//  - every part starts on its CPU fill, a redrawn one with both shown and GPU offered; a part whose
 //    pass failed keeps its CPU fill, its GPU button off, and says so;
 //  - the thumbnails open the two side by side over the stage; Esc closes that, not the dialog;
-//  - ↻ redraws one part again with a new seed, and its new redraw is picked once done;
+//  - ↻ redraws one part again with a new seed, and its new redraw can be picked once done;
 //  - CPU / GPU per part is the author's; 🦴 Create rig sends the picks (`gpu`), the rig is made and the
 //    report names the parts redrawn on the GPU;
 //  - ✂ Edit cut: the redraws are read with the rig, a part its sheet is drawn with a redraw from is
@@ -70,8 +70,13 @@ const PAGE_MUTANTS = [
 	],
 	[
 		"the rig's own redraw not picked",
-		'if (cur && f2rFillOf(cur)){ f2rFill.picks[part] = cur; continue; }',
-		'if (false){ continue; }',
+		'if (cur && f2rFillOf(cur)) f2rFill.picks[part] = cur;',
+		'void cur;',
+	],
+	[
+		'a finished redraw taken before the author compared it',
+		'if (cur && f2rFillOf(cur)) f2rFill.picks[part] = cur;',
+		'if (cur && f2rFillOf(cur)) f2rFill.picks[part] = cur; else { const l = f2rFillLatest()[part]; if (l.rec.status === "done") f2rFill.picks[part] = l.doc.fill; }',
 	],
 	[
 		'the comparison never opened',
@@ -532,9 +537,10 @@ try {
 		q({ settledGets, now: seen.gets.length }),
 	);
 	ok(
-		'a part redrawn here is picked, its CPU fill and GPU redraw both shown',
+		'a redrawn part starts on its CPU fill, its CPU fill and GPU redraw both shown, GPU offered',
 		done.torso &&
-			done.torso.on === 'gpu' &&
+			done.torso.on === 'cpu' &&
+			!done.torso.gpuOff &&
 			/redrawn/.test(done.torso.state) &&
 			q(done.torso.pics) === q(['/fx/before.png', '/fx/after.png']),
 		q(done.torso),
@@ -587,20 +593,28 @@ try {
 		q(again),
 	);
 	ok(
-		'… and its new redraw is picked once done',
-		re.upper_arm_l && re.upper_arm_l.on === 'gpu' && !re.upper_arm_l.gpuOff,
+		'… and its new redraw can be picked once done (still on the CPU fill until it is)',
+		re.upper_arm_l && re.upper_arm_l.on === 'cpu' && !re.upper_arm_l.gpuOff,
 		q(re.upper_arm_l),
 	);
 
-	await click('#f2rRedrawBody .f2rFill[data-part="torso"] .seg button:first-child');
-	const cpu = await evaluate('f2rFillPicks()');
-	await click('#f2rRedrawBody .f2rFill[data-part="torso"] .seg button:last-child');
+	const none = await evaluate('f2rFillPicks()');
+	const seg = (part, i) =>
+		`#f2rRedrawBody .f2rFill[data-part="${part}"] .seg button:nth-child(${i})`;
+	await click(seg('torso', 2));
+	await click(seg('upper_arm_l', 2));
 	const both = await evaluate('f2rFillPicks()');
+	await click(seg('torso', 1));
+	const cpu = await evaluate('f2rFillPicks()');
+	await click(seg('torso', 2));
 	const [f1, f2] = [fills[1].fill, fills[0].fill];
 	ok(
-		'CPU / GPU per part is the author’s',
-		q(cpu) === q({ upper_arm_l: f2 }) && q(both) === q({ torso: f1, upper_arm_l: f2 }),
-		q({ cpu, both }),
+		'CPU / GPU per part is the author’s: nothing taken until picked',
+		q(none) === '{}' &&
+			q(both) === q({ torso: f1, upper_arm_l: f2 }) &&
+			q(cpu) === q({ upper_arm_l: f2 }) &&
+			q(await evaluate('f2rFillPicks()')) === q(both),
+		q({ none, both, cpu }),
 	);
 
 	await click('#f2rCreate');
@@ -626,12 +640,10 @@ try {
 	);
 	await evaluate('closeAlert(); true');
 
-	// ✂ Edit cut on the rig just made: its sheet is drawn with the torso's redraw (its stamp). A page
-	// opened afresh: nothing was queued here.
+	// ✂ Edit cut on the rig just made: its sheet is drawn with the torso's redraw (its stamp).
 	current = { torso: f1 };
 	const getsBefore = seen.gets.length;
 	await evaluate(`(() => {
-		f2rFill.mine.clear();
 		f2r.edit = { dir: selected.dir_b64 || "", stem: irigStem(selected), job: f2r.cut.job, sources: {} };
 		f2rModeUi();
 		document.getElementById("f2rModal").classList.add("open");
