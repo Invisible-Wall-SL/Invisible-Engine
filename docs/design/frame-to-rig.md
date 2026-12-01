@@ -175,6 +175,20 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
   no edge against it) that part is kept.
   The edge is unmixed from the background toward the colour each pixel is a blend of, and
   un-premultiplied, so no halo of the background's colour is left.
+- **Dark clothes on a dark background** (the owner's NellyRigtest: a black hoodie with deep shadows
+  and a rim light). The key reads the frame through an edge-keeping denoise, so its tolerance is
+  the noise left after it (a floor of 2 ΔE, not 5): a shadow or a drawn outline a few ΔE off the
+  background is the character's. A thin claim of SAM's along the outline is kept where the key does
+  not call it surely background, and a background-coloured piece is decided by its core, apart from
+  the hoodie's light folds beside it. Where SAM itself claims background it cannot tell from the
+  clothes (the gap between an arm and the body), the author's clicks take it off.
+- **The author's settings**, on the cut screen and kept with the cut (`cut.json`'s
+  `matte.settings`, so ✂ Edit cut and 🔄 Update rig keep them): the remover (the CPU key, SAM's
+  outline alone, or the GPU); the key's tolerance (× its own); the detail (SAM's threshold, and a
+  refine that puts SAM's outline on the picture's with a guided filter, where SAM's outline is the
+  cut); the edge (grow or shrink, px; a feather, px); and clicks — one on what was taken off gives
+  back the region SAM finds there, one on what was kept takes off the piece of the background's
+  colour under it, or the island it is on.
 - **GPU, on request** (🧽 beside ✂ Cut): BiRefNet-general (MIT) through ComfyUI-RMBG — the Flipbook
   video blueprint's cutout — on the project's ⚙ Run generation on, by F3's transport and one at a time
   with it. One short pass, so the cut waits for it at most 100 s in all, and only 10 s for a GPU an
