@@ -570,7 +570,7 @@ Four gaps around the paytable, closed together because they share one comparison
   `publish-symbol-defaults.mjs` reads that doc for its symbol gate only, so it passes the override.
   **No reference ⇒ no gate**: a project that never pasted a capture is never blocked.
 - **RTP + max win on the info page.** `infoPageFigures(doc, displayRTP, formatNumber)`
-  (`game-config/infoFigures.ts`) → `infoRulesWithFigures` (`engine-layout` `uiText.ts`). A rule may
+  (`game-config/infoFigures.ts`) → `resolveGameInfo` (`game-config/gameInfo.ts`). A rule may
   carry a `figure` printed BESIDE its heading: MAX WIN reads **"MAX WIN — 5,000× BET"** (the base
   bet mode's `max_win`, in the game's i18n number format), and an **RTP** rule — "RTP — 96.50%" plus
   one new body sentence — appears ONLY when `jurisdiction.displayRTP`, which the facade sets from the
@@ -788,6 +788,31 @@ with the accessor-based files), so a new game inherits the authored-config wirin
   a desktop build is stamped by hand in `/admin` after each ☁ Publish (runbook step 1 above).
 
 ## Recent changes
+
+- 2026-12-01 — **Game info pages: code-review fixes** (`docs/design/game-info-pages.md`; branch
+  `claude/fervent-feynman-frak4r`). Ships in the runtime (engine status has the runtime half).
+  - **`gameInfo.ts`:** default page order paytable → rules → author pages → paylines (INFO opens on
+    the rules again). WILD keeps the legacy "…winning lines" copy on a lines game and says
+    "…winning combinations" (`WILD_COMBINATIONS_BODY`) on ways / cluster / scatter / match3. The
+    retrigger sentence is left out when the free spins draw an expanding symbol and no retrigger
+    table is authored: that may be an un-migrated Book-of game (+10, `BOOK_FREE_SPINS_DEFAULTS`)
+    and the kind is not in the doc; the migration writes the table, so a migrated game states it.
+    `ctx.waysCount` (the runtime's reconciled count) beats the doc's `numRows`. Jackpots: all fixed
+    `MINI 15×, MAJOR 50× the total bet.`; mixed `MINI 15× the total bet, GRAND progressive.`; all
+    progressive `Progressive jackpots: MINI, GRAND.` A `collectorsOnly` Hold and Win says only
+    collectors stay and the rest clears each respin. New exports `lineWinsCopy`,
+    `gameInfoLineCounts`, `WILD_COMBINATIONS_BODY`.
+  - **Harvest:** `harvestGameInfoText` adds the LINE WINS sentence for every line count the config
+    can show (base + each lines spins mode). A count only the server declares cannot be harvested.
+  - **`/config` Game info:** text fields keep a local draft and write on change (blur / Enter), so
+    clearing a reword no longer snaps it back or closes it mid-edit; a block's issues match its own
+    path only (`infoBlockIssues` — `freeSpins` no longer shows `freeSpins.award`'s); an override on
+    a block the game no longer generates is listed as an **orphaned override** with a Remove
+    (`InfoPageRow.orphans`, `removeBlockOverride`).
+  - **Gates:** `check:game-info` (order, custom page placement, wild copy per kind, ways ctx, line
+    counts, Book-of retrigger, jackpot and stickiness sentences; parity as fixed expected blocks),
+    `check:game-info-harvest` (spins-mode line count), `check:game-info-config` (order, orphans,
+    dotted ids, buffered fields).
 
 - 2026-12-01 — **Game info pages, Phase 3: the Game info card in `/config`**
   (`docs/design/game-info-pages.md` §3). How to use it: [tools/game-config](../tools/game-config.md)

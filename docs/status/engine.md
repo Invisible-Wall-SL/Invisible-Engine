@@ -640,11 +640,33 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-01 — **Game info pages: code-review fixes** (branch `claude/fervent-feynman-frak4r`;
+  [design](../design/game-info-pages.md)). A **runtime change** (runtime bytes re-recorded).
+  - **INFO opens on GAME RULES `1 / 2` again.** `resolveGameInfo`'s default page order is paytable →
+    rules → the author's rules pages → paylines (it was paytable → paylines → rules, so INFO opened
+    on `2 / 2`). `infoStartPage` is gone: each button opens on its first page. `clampInfoPage` /
+    `infoPageAt` are the one clamped cursor, read by `InfoOverlay` (page, indicator, arrows) and
+    `Game.svelte`'s authored-screen pick, which had no fallback. `scripts/screenshot-info.mjs`
+    (wrong since before Phase 2: `paylines` at page 0) shoots rules at 0, paylines at 1.
+  - **`apps/lines` `infoManifest.ts`** passes `waysCount: activeWaysCount()`, so WAYS states the
+    RGS-reconciled grid's count, as the paytable's per-way stake does.
+  - **Dead code:** `infoRulesWithFigures`, `InfoRuleOptions`, `InfoFreeSpinsTrigger`,
+    `InfoRuleFigures` and `freeSpinsFigure` deleted from `uiText.ts`; `check:info-figures` §3 and
+    `check:game-info` §2 now assert the legacy copy blocks on a lines doc through `resolveGameInfo`
+    (fixed expected blocks, cross-checked once against the deleted function's output).
+  - `<InfoScreens>`' `zIndex` doc says what it is (a sibling z inside the overlay's
+    `LAYER_BAND_TOP` container, after the overlay). `Repeater.svelte`'s `measured` is `$derived`.
+  - **Verified:** `pnpm check:info-figures` (chains `check:game-info`, `check:info-screens`, the
+    launcher's `check:game-info-harvest` / `check:game-info-config`), `check:svelte --only` launcher,
+    lines, engine-layout, components-ui-pixi at baseline, eslint + prettier on the changed files,
+    `pnpm build --filter=lines...`; the lines dev game's INFO page shot at 1280×720 and 412×860.
+
 - 2026-12-01 — **Authored info page screens** (game-info-pages Phase 4,
   [design §4](../design/game-info-pages.md#4-scene-editor--info-screens); branch
   `claude/fervent-feynman-frak4r`). A **runtime change** (runtime bytes re-recorded).
   - **One page sequencing.** `engine-layout` `infoPages.ts` (`infoModalOf`, `infoPagesFor`,
-    `infoStartPage`, `stepInfoPage`, `infoBlockHeading`) is what `InfoOverlay` now pages with, and
+    `infoStartPage` — replaced by `clampInfoPage` / `infoPageAt` in the review fixes above —,
+    `stepInfoPage`, `infoBlockHeading`) is what `InfoOverlay` now pages with, and
     what the game reads. The overlay takes `bind:page` and `authored` (page ids drawn by a screen; it
     fades out on those only). `apps/lines` `infoScreens.svelte.ts` holds the one cursor
     (`infoPager`); the `infoPrev` / `infoNext` actions step it; `close` is `registerHudMenus`'.
@@ -684,8 +706,8 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     siblings from `game-config`'s `LEGACY_INFO_COPY`; `collectUiTextStrings` output is unchanged
     (`verify-bet-mode-localization`, `check:info-figures` green). The gate's copy-equality pairs
     went with the duplicate; the page titles and BET unit stay pinned to `UI_TEXT`.
-    `infoRulesWithFigures` is no longer called by the runtime and stays only as `check:game-info`'s
-    parity reference.
+    `infoRulesWithFigures` is no longer called by the runtime (deleted by the review fixes above;
+    the parity gate pins fixed expected blocks).
   - **`apps/lines` `infoManifest.ts`** builds `sections` and `theme` from
     `resolveGameInfo(doc, ctx)` with the real gates (`jurisdiction.displayRTP` /
     `disabledBuyFeature`, `stateOperator.show*`, the operator bet range and credit value, the i18n
@@ -695,9 +717,8 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     static sprite or rig. `InfoManifest.rules` is replaced by `sections`
     (`InfoSection` / `InfoBlock`, `components-ui-pixi` `types.ts`).
   - **`InfoOverlay.svelte`.** Pages are the sections in their resolved order: PAYTABLE opens the
-    paytable page(s), INFO every other page, opened at its first rules page (the default order puts
-    PAYLINES before it, so INFO opens on "2 / 2"; `scripts/screenshot-info.mjs` already assumed
-    that). A button whose pages are all hidden opens the other's. A non-lines game no longer gets
+    paytable page(s), INFO every other page (this entry's order put PAYLINES before the rules, so
+    INFO opened on "2 / 2"; the review fixes above restored GAME RULES first, `1 / 2`). A button whose pages are all hidden opens the other's. A non-lines game no longer gets
     an empty PAYLINES page. The rules page lays blocks top to bottom at a fixed size from the page
     width (never the block count), wraps them and positions each from its Text's measured height
     (`onresize`), draws a block's `icon` (the paytable's static icon) at its left, and scrolls when

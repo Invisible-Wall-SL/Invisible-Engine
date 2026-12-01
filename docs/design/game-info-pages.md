@@ -55,12 +55,19 @@ type GameInfo = { sections: GameInfoSection[]; theme: GameInfoTheme };
 
 `figure` exists so the blocks the rules page already had (MAX WIN `5,000× BET`, RTP, BET RANGE,
 CREDIT VALUE, a departing FREE SPINS trigger) keep their copy word for word and their figure beside
-the heading, exactly as `infoRulesWithFigures` draws them; every NEW block inlines its figures.
+the heading, exactly as the coded rules page drew them before this module; every NEW block inlines
+its figures.
 
 `resolveGameInfo(doc, ctx)` is pure. `ctx` carries what only the runtime knows (operator gates:
 `displayRTP`, `showBuyBonusPayback`, `showHighChancePayback`, `disabledBuyFeature`, bet range,
-credit value, a number formatter) so the SAME function runs in `/config`'s preview, the harvest
-(with the most-permissive ctx, so every string that can appear is harvested) and the game.
+credit value, a number formatter, and the board's reconciled `waysCount`) so the SAME function runs
+in `/config`'s preview, the harvest (with the most-permissive ctx, so every string that can appear is
+harvested) and the game.
+
+**Page order.** The default order is paytable → rules → the author's own rules pages
+(`customSections`) → paylines (a lines game). PAYTABLE opens the paytable page; INFO opens every other
+page **on its first** — by default GAME RULES `1 / 2`, then PAYLINES, as the coded overlay always
+did. `info.order` reorders them, and INFO then opens on whatever the author put first.
 
 ### 2.2 The generator — per kind and per feature
 
@@ -73,14 +80,14 @@ malfunction.
 
 | Block id | When | Reads |
 |---|---|---|
-| `howWinsPay` | always | `resolveWinModel` — lines (left→right, adjacent, highest per line, line count), ways (ways count, adjacent from leftmost), cluster (`minCluster`, adjacency), scatter-pays (count anywhere) |
-| `wild` | a wild is in play | `getSymbolsInPlay` + `special_properties` |
+| `howWinsPay` | always | `resolveWinModel` — lines (left→right, adjacent, highest per line, line count), ways (ways count — `ctx.waysCount`, the runtime's `activeWaysCount()` on the RGS-reconciled grid, else the doc's `numRows` — adjacent from leftmost), cluster (`minCluster`, adjacency), scatter-pays (count anywhere) |
+| `wild` | a wild is in play | `getSymbolsInPlay` + `special_properties`; the legacy "…winning lines" copy on a lines game, "…winning combinations" on the others |
 | `expandingWilds` / `growingWild` | configured | `resolveExpandingWilds`, `resolveGrowingWild` |
 | `scatter` | a scatter is in play | scatter row |
-| `freeSpins` | free spins on | `resolveFreeSpins` — trigger count + symbol, award table (random range), retrigger table |
+| `freeSpins` | free spins on | `resolveFreeSpins` — trigger count + symbol, award table (random range), retrigger table. An un-authored retrigger is the KIND's default (+5 lines, +10 Book-of, `freeSpinsDefaultsFor`) and the kind is not in the doc, so with an expanding symbol and no authored retrigger table (possibly an un-migrated Book-of game) the retrigger is not stated |
 | `expandingSymbol` | Book-of special | `resolveExpandingSymbol` (+ `minReels`) |
 | `cascade` | tumbles | `resolveCascade` |
-| `holdAndWin` / `pots` / bonus modes | configured | `resolveGameModes`, `resolveBonusModes`, `resolveMeters` |
+| `holdAndWin` / `pots` / bonus modes | configured | `resolveGameModes`, `resolveBonusModes`, `resolveMeters` — respins, stickiness (`allCoins`: every coin stays; `collectorsOnly`: only collectors stay, the rest clears each respin), jackpots (`MINI 15×, MAJOR 50× the total bet`; with a progressive tier each fixed tier carries its own `× the total bet`) |
 | `buyFeature` / `ante` | a buy / ante bet mode, not disabled | `resolveBetModes` (+ its price) |
 | `betting` | always | bet per line × lines (lines), total bet (others) |
 | `maxWin` | `maxWin > 0` | base mode `max_win` |
@@ -96,6 +103,13 @@ figure beside a heading (`figure.value`) is formatted, and it is never translate
 it gets no value for; the bug the 2026-09-29 `figure` split fixed). The harvest reads the resolved
 text, so every sentence the game can show is a row. A config change that alters a figure makes a new
 sentence (a new row); that is correct — the old translation stated the old number.
+
+**Counts only the runtime knows.** The game states the line count and the ways count of the board on
+screen. The harvest adds a LINE WINS sentence for every line count the config can show
+(`gameInfoLineCounts`: the base game's paylines and each lines spins mode's own). A count only the
+server declares (`availablePayLines` differing from the config, a ways count from an RGS-reconciled
+grid) is not in the config, so it cannot be harvested; that sentence shows untranslated until the
+config states the same count.
 
 The existing `UI_INFO_RULES` copy is kept as the generator's text for those blocks, so a lines game's
 existing translations keep matching.
@@ -148,7 +162,10 @@ icon picker from the symbol dictionary, ＋ custom block); the coded page's font
 (`info.theme`, font dropdown from the project's Font Maker fonts); a live preview of the resolved text
 (same `resolveGameInfo`). Saves through the existing config save (ETag-conditional; the page has
 no autosave). The font dropdown lists **web** fonts only: the coded page draws `<Text>`, which a
-bitmap font cannot; info screens (§4) pick any font. Built (`config/GameInfoSection.svelte`,
+bitmap font cannot; info screens (§4) pick any font. A text field keeps what is typed and writes it
+on change (blur / Enter), so the setters' normalizing (a blank reword is the generated text) never
+snaps a field back mid-edit. An override on a block the game no longer generates is listed under its
+page as an **orphaned override** with a Remove button. Built (`config/GameInfoSection.svelte`,
 `config/gameInfoDoc.ts`); state in the status file.
 
 ## 4. Scene Editor — info screens
@@ -165,9 +182,11 @@ screens, seeded, then rebuilt by the author with their own art and fonts. Built 
   **Info pages** seeds one per resolved section not yet covered (`missingInfoPageScenes`). The
   screen's order in the list is not the page order — the page order is `info.order`.
 - **Page sequencing is one helper** (`engine-layout` `infoPages.ts`: `infoPagesFor`,
-  `infoStartPage`, `stepInfoPage`, `infoBlockHeading`), read by the coded `InfoOverlay` and by the
-  game. The cursor is one value (`apps/lines` `infoScreens.svelte.ts` `infoPager`): the overlay binds
-  it (`bind:page`) and resets it on every open, `infoPrev` / `infoNext` step it.
+  `clampInfoPage` / `infoPageAt`, `stepInfoPage`, `infoBlockHeading`), read by the coded
+  `InfoOverlay` and by the game. The cursor is one value (`apps/lines` `infoScreens.svelte.ts`
+  `infoPager`): the overlay binds it (`bind:page`) and resets it to 0 on every open, `infoPrev` /
+  `infoNext` step it, and both the overlay and `Game.svelte`'s screen pick read it through
+  `clampInfoPage`, so they always name the same page.
 - **Shown by the engine**, not by Flow: `Game.svelte` reserves every `infoPage` screen from the
   generic mount, and `<InfoScreens>` (top band, beside the overlay) mounts the screen of the page on
   screen while the PAYTABLE / INFO modal is open. The overlay takes `authored` (the page ids that have
