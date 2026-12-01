@@ -230,6 +230,10 @@
   .f2rKnob span { min-width:40px; text-align:right; color:var(--dim); }
   .f2rKnob input:disabled + span { opacity:.5; }
   .f2rRow select { width:auto; min-width:0; }
+  /* The clip row wraps rather than squeeze: a module select at the global `select` width:100% once
+     took the whole row, the clip select and the note to 0 and the note's one letter a line its height. */
+  #f2rTop { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  #f2rTop .f2rModule { width:auto; flex:0 1 auto; min-width:0; max-width:240px; }
   .f2rSwatch { display:inline-block; width:10px; height:10px; border-radius:2px; flex:0 0 auto; }
   /* 🎨 Redraw hidden areas (GPU): each part's CPU fill and GPU redraw, and which one the rig takes. */
   .f2rFill { display:flex; align-items:center; gap:6px; margin:3px 0; }
@@ -1042,14 +1046,14 @@
         <span style="flex:1;"></span>
         <button id="f2rClose" style="padding:1px 8px;">✕</button>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <select id="f2rClip" style="flex:1;min-width:0;" title="A Flipbook clip of this project."></select>
+      <div id="f2rTop">
+        <select id="f2rClip" style="flex:1;min-width:160px;" title="A Flipbook clip of this project."></select>
         <button id="f2rReuse" style="display:none;flex:0 0 auto;"></button>
         <button id="f2rStartOver" class="f2rIcon" title="↺ Start over: the clip's best frame again, its joints as tracked and each part's frame as planned, with no cut open (✂ Cut makes a fresh one; the cut that was open stays kept, for ↺ Reuse). Asks first when you touched it up and did not 💾 keep it, dragged a joint or picked a part's frame; ↶ brings it back." aria-label="Start over">↺</button>
         <button id="f2rUndoStart" class="f2rIcon" style="display:none;" title="↶ The cut as it was before ↺ Start over, touch-ups and all." aria-label="Undo start over">↶</button>
         <span id="f2rModules" style="display:none;"></span>
         <span id="f2rBusy" role="status" aria-live="polite" style="display:none;"><span class="spin"></span><span id="f2rBusyText"></span></span>
-        <span id="f2rNote" class="pill" style="flex:2;min-width:0;white-space:normal;"></span>
+        <span id="f2rNote" class="pill" style="flex:2;min-width:200px;white-space:normal;"></span>
       </div>
       <div id="f2rPickBar" role="status"><span id="f2rPickText" style="flex:1;min-width:0;"></span><button id="f2rPickCancel" class="f2rIcon" style="padding:0 5px;" title="Stop picking (Esc)" aria-label="Stop picking">✕</button></div>
       <div class="wsBody">
