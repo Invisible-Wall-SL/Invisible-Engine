@@ -90,19 +90,22 @@ MAX_PARTS = 24
 # 🎨's quality: "standard" is one pass per part, the part whole at LONG_SIDE; "detail" (High detail)
 # a pass per crop round each hidden area, at the part's own resolution or more (`plan_crops`).
 QUALITIES = ("standard", "detail")
-# What a pass takes on the GPU, for the page to quote: the real runs' ~42–57 s for a Standard pass
-# (a STANDARD_PASS-sized picture), in proportion to its tokens — its picture's, 16 px each, and the
-# edit node's 1 MP reference's, the same for every pass (`pass_seconds`).
-SECONDS_PER_PASS = 50
+# What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
+# picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
+# reference's, the same for every pass (`pass_seconds`). Fitted to the High detail real run (RTX PRO
+# 4500): 4 Standard passes 45.9–55.7 s, 4 High detail ones 61.6–75.9 s, each within 9 % of it.
+SECONDS_PER_PASS = 47
 STANDARD_PASS = (496, 1024)
 REF_TOKENS = 1024 * 1024 // 256
 # A High detail crop's model picture: about DETAIL_AREA (what the edit node references a picture
 # at), within Qwen-Image's own sizes (1328², 1664×928, … : MAX_AREA, MAX_SIDE), at most MAX_UP times
-# the part's own pixels; a hidden area longer than TILE is tiled.
+# the part's own pixels (the real run: a head at ×4 came back with 3.3× Standard's fine detail, a hand
+# at ×6 with less than Standard's — shown a 6× upscale, the model kept it soft); a hidden area longer
+# than TILE is tiled.
 DETAIL_AREA = 1024 * 1024
 MAX_AREA = 1_600_000
 MAX_SIDE = 1664
-MAX_UP = 6
+MAX_UP = 4
 TILE = 1024
 PAD_MIN, PAD_SHARE = 32, 0.35
 CROP_FEATHER = 12
@@ -247,7 +250,7 @@ def model_mask(made: np.ndarray) -> np.ndarray:
 # Standard pass scales them up, not down: with a perfect model its round trip keeps ~0.89 of the detail.
 #
 # High detail edits a padded crop round each hidden area instead, shown more of the part round it,
-# scaled up a whole number of times (×2–6) to about the model's 1 MP and never below the part's own
+# scaled up a whole number of times (×2–4) to about the model's 1 MP and never below the part's own
 # resolution (a hidden area longer than TILE is tiled), and stitches each crop into its own area at the
 # part's own size; then the made pixels' sharpness and grain are matched to the part's own pixels round
 # them, and their edge feathered into the CPU fill's seam, so the redraw does not read as a soft patch.

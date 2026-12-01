@@ -1082,7 +1082,7 @@
           <div id="f2rParts"></div>
           <div id="f2rProps"></div>
           <details class="wsSec" id="f2rRedraw" open>
-            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a third more GPU time). 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
+            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a quarter to a third more GPU time). 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
             <div id="f2rRedrawBody"></div>
           </details>
           <div id="f2rMore" style="color:var(--dim);margin-top:4px;"></div>
@@ -12414,8 +12414,8 @@ function f2rFillRender(){
   head.appendChild(state);
   const quality = document.createElement("span"); quality.className = "seg f2rQuality";
   for (const [q, label, tip] of [
-    ["standard", "Standard", "Standard: one pass per part, the part shown whole at 1024 px — about 50 s of GPU a part."],
-    ["detail", "High detail", "High detail: a pass per hidden area, cropped and scaled up 2–6× to about 1 MP (the torso gets twice the model pixels Standard gives it), stitched back at the part's own size, then matched to the sharpness and grain of the part's own pixels round it and feathered into its seam. About a third more GPU time than Standard, some +15–20 s a part; the queued redraw says its own."],
+    ["standard", "Standard", "Standard: one pass per part, the part shown whole at 1024 px — about 45–55 s of GPU a part."],
+    ["detail", "High detail", "High detail: a pass per hidden area, cropped and scaled up 2–4× to about 1 MP (the torso gets twice the model pixels Standard gives it), stitched back at the part's own size, then matched to the sharpness and grain of the part's own pixels round it and feathered into its seam. About a quarter to a third more GPU time than Standard, some +10–20 s a part; the queued redraw says its own."],
   ]){
     const b = document.createElement("button"); b.textContent = label; b.title = tip;
     b.className = f2rFill.quality === q ? "on" : "";
