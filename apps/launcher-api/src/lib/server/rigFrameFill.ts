@@ -32,19 +32,46 @@ export function redrawPicks(
 	return out;
 }
 
+/**
+ * 🎨's quality (`rig_frame_fill.QUALITIES`): `standard`, one pass per part; `detail` (High detail),
+ * a pass per crop round each hidden area, at the part's own resolution or more.
+ */
+export const QUALITIES = ['standard', 'detail'] as const;
+export type Quality = (typeof QUALITIES)[number];
+
+/** The quality a request asks for: `standard` when it names none, `null` for one that is no quality. */
+export function fillQuality(value: unknown): Quality | null {
+	if (value === undefined || value === null) return 'standard';
+	return QUALITIES.find((q) => q === value) ?? null;
+}
+
 /** A redraw as atlas-tool keeps it (`fill.json`): its parts' passes and their state. */
 export interface FillDoc {
 	fill: string;
 	job: string;
 	status: string;
 	cutEtag: string | null;
+	quality?: string;
 	parts: Record<string, { status: string } & Record<string, unknown>>;
 	skipped?: Record<string, string>;
 	[k: string]: unknown;
 }
 
-/** What the page is told of a part's pass: never where it ran (a job id, a prompt id, a worker). */
-const PART_FIELDS = ['status', 'made_px', 'error', 'seconds'] as const;
+/**
+ * What the page is told of a part's passes: their state, how many (`passes`) and which is next
+ * (`crop`), and the GPU seconds they take, about (`estSeconds`, and `standardSeconds` for one
+ * Standard pass); never where they ran (a job id, a prompt id, a worker) or the crops' geometry.
+ */
+const PART_FIELDS = [
+	'status',
+	'made_px',
+	'error',
+	'seconds',
+	'passes',
+	'crop',
+	'estSeconds',
+	'standardSeconds',
+] as const;
 
 /** A redraw as the page reads it, with each part's pictures. */
 export interface PublicFill {
@@ -52,6 +79,7 @@ export interface PublicFill {
 	job: string;
 	status: string;
 	cutEtag: string | null;
+	quality: Quality;
 	made?: string;
 	parts: Record<string, Partial<Record<(typeof PART_FIELDS)[number], unknown>>>;
 	skipped: Record<string, string>;
@@ -83,6 +111,7 @@ export function fillUrls(root: string, doc: FillDoc): PublicFill {
 		job: doc.job,
 		status: doc.status,
 		cutEtag: doc.cutEtag ?? null,
+		quality: fillQuality(doc.quality) ?? 'standard',
 		...(typeof doc.made === 'string' ? { made: doc.made } : {}),
 		parts,
 		skipped: { ...(doc.skipped ?? {}) },

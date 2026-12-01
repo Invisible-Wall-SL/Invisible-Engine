@@ -10,11 +10,12 @@
 //    the GPU takes the background off;
 //  - 🦴 Create rig (a slow sheet, refused): the button spins until the refusal;
 //  - 🎨 Redraw hidden areas: the bar while the redraw is queued, then each part's row while its pass
-//    runs, and none once it is redrawn;
+//    runs, and none once it is redrawn; High detail the same, the bar saying so, the row with its
+//    pass (2/3) while the passes run;
 //  - ✂ Edit cut: its button spins and is disabled until the dialog is open on the rig's cut;
 //  - each page mutant (a wait never cleared, the cut not shown as a wait, a failed cut leaving its
-//    spinner, the strip not waiting, a running redraw with no spinner, the button left enabled, the
-//    GPU's wait not saying so) turns a check red, in the same browser;
+//    spinner, the strip not waiting, a running redraw with no spinner, the button left enabled,
+//    High detail's or the GPU's wait not saying so) turns a check red, in the same browser;
 //  - the page threw nothing.
 //   node tools/rigger-spike/frame-rig-busy-browser.mjs
 import { createServer } from 'node:http';
@@ -77,6 +78,10 @@ const PAGE_MUTANTS = [
 				'if (btn){ btn.classList.add("waiting");',
 			],
 		],
+	],
+	[
+		"High detail's queueing not saying so",
+		[['(f2rFill.quality === "detail" ? "High detail " : "")', '""']],
 	],
 	[
 		"the GPU's wait not saying so",
@@ -226,23 +231,41 @@ const server = createServer(async (req, res) => {
 		if (p === '/api/rigger/from-frame/fill' && req.method === 'POST') {
 			const body = await readBody(req);
 			await slow();
+			// High detail: a pass per hidden area, three for the torso here.
+			const detail = body.quality === 'detail';
 			fill = {
-				fill: 'fill-000000000001',
+				fill: detail ? 'fill-000000000002' : 'fill-000000000001',
 				job: body.job,
 				status: 'queued',
+				quality: detail ? 'detail' : 'standard',
 				cutEtag: body.etag,
-				parts: { torso: { status: 'queued', made_px: 4000 } },
+				parts: {
+					torso: { status: 'queued', made_px: 4000, ...(detail ? { passes: 3, crop: 0 } : {}) },
+				},
 				skipped: {},
+				step: 0,
 			};
 			return json({ fill: { ...fill, urls: { torso: { before: '/fx/frame.png' } } } });
 		}
 		if (p === '/api/rigger/from-frame/fill') {
-			// One read: the pass is done.
-			if (fill)
+			// Each read moves the job on: Standard is done at once; High detail runs its second pass
+			// (crop 1 of 3), then is done.
+			if (fill) {
+				fill.step++;
+				const running = fill.quality === 'detail' && fill.step === 1;
 				Object.assign(fill, {
-					status: 'done',
-					parts: { torso: { status: 'done', made_px: 4000 } },
+					status: running ? 'running' : 'done',
+					parts: {
+						torso: running
+							? { status: 'submitted', made_px: 4000, passes: 3, crop: 1 }
+							: {
+									status: 'done',
+									made_px: 4000,
+									...(fill.quality === 'detail' ? { passes: 3, crop: 3 } : {}),
+								},
+					},
 				});
+			}
 			return json({
 				fills: fill
 					? [{ ...fill, urls: { torso: { before: '/fx/frame.png', after: '/fx/labels.png' } } }]
@@ -306,6 +329,8 @@ async function scenario(m) {
 	);
 	await evaluate(`(() => {
 		window.__alerts = [];
+		// Standard first (High detail is the remembered choice of the run before, in this browser).
+		f2rFillQualitySet("standard");
 		window.alert = (x) => window.__alerts.push(String(x));
 		window.confirm = () => true;
 		showAlert = (x) => window.__alerts.push(String(x));
@@ -426,6 +451,34 @@ async function scenario(m) {
 		'…and once the part is redrawn, its row spins no more',
 		redrawn.rows === 0 && !redrawn.redraw,
 		q(redrawn),
+	);
+
+	const detail = await evaluate(`(() => {
+		[...document.querySelectorAll("#f2rRedrawBody .f2rQuality button")].find((x) => x.textContent === "High detail").click();
+		[...document.querySelectorAll("#f2rRedrawBody button")].find((x) => x.textContent === "🎨").click();
+		return ${WAITS};
+	})()`);
+	await waitFor('!f2rFill.busy', 15000);
+	await evaluate('(clearTimeout(f2rFill.timer), f2rFillLoad(), true)');
+	await waitFor('f2rFill.fills.length === 1 && f2rFill.fills[0].status === "running"', 15000);
+	const passing = await evaluate(
+		`({ ...${WAITS}, row: (document.querySelector("#f2rRedrawBody .f2rFillState") || {}).textContent || "" })`,
+	);
+	ok(
+		"🎨 High detail: the bar says it queues High detail, then the part's row spins with its pass while the passes run",
+		/queueing the High detail redraw/.test(detail.text) &&
+			detail.bar &&
+			passing.rows === 1 &&
+			/2\/3/.test(passing.row),
+		q({ detail, passing }),
+	);
+	await evaluate('(clearTimeout(f2rFill.timer), f2rFillLoad(), true)');
+	await waitFor('f2rFill.fills.length === 1 && f2rFill.fills[0].status === "done"', 15000);
+	const detailed = await evaluate(WAITS);
+	ok(
+		'…and once its last pass is done, nothing spins',
+		detailed.rows === 0 && !detailed.redraw,
+		q(detailed),
 	);
 
 	const opening = await evaluate(`(() => {

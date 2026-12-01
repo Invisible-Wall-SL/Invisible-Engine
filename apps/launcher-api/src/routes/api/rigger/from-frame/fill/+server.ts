@@ -2,7 +2,14 @@ import { error, json } from '@sveltejs/kit';
 import { ENV } from '$lib/server/env';
 import { jsonObjectOrNull } from '$lib/server/http';
 import { headObject } from '$lib/server/r2';
-import { currentRedraws, FILL_ID, fillUrls, type FillDoc } from '$lib/server/rigFrameFill';
+import {
+	currentRedraws,
+	FILL_ID,
+	fillQuality,
+	fillUrls,
+	QUALITIES,
+	type FillDoc,
+} from '$lib/server/rigFrameFill';
 import { planCutParts } from '$lib/server/rigFramePlan';
 import { JOB_ID, jobRoot } from '$lib/server/rigFromFrame';
 import { bundlePrefixOf } from '$lib/server/rigFrameSourceStore';
@@ -45,9 +52,10 @@ async function atlasHeaders(
 
 /**
  * 🎨 Redraw hidden areas (GPU), frame to rig F3 (docs/design/frame-to-rig.md §12 F3): queue the GPU
- * redraw of what a kept cut's parts hide. Body `{ job, etag, modules?, rig?, parts?, seed? }`: the
- * cut and its `cut.json` ETag as the page shows it, the module set (else `rig`'s own), the parts to
- * redraw (default: every part that hides enough) and a seed (↻ asks for a new one). The parts are
+ * redraw of what a kept cut's parts hide. Body `{ job, etag, modules?, rig?, parts?, seed?, quality? }`:
+ * the cut and its `cut.json` ETag as the page shows it, the module set (else `rig`'s own), the parts
+ * to redraw (default: every part that hides enough), a seed (↻ asks for a new one) and the quality
+ * (`standard`, the default, or `detail`: High detail, a pass per hidden area). The parts are
  * placed exactly as 🦴 Create rig's sheet places them (`planCutParts`), so the redraw is made on the
  * canvases the sheet packs; atlas-tool makes them, answers the queued job at once and runs the passes
  * on the project's ⚙ Run generation on. The answer is the job (`fill`) with its pictures' URLs.
@@ -79,6 +87,8 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const seed = body.seed;
 	if (seed !== undefined && !(Number.isSafeInteger(seed) && (seed as number) >= 0))
 		throw error(400, 'seed is a whole number.');
+	const quality = fillQuality(body.quality);
+	if (!quality) throw error(400, `quality is ${QUALITIES.join(' or ')}.`);
 	const { planned } = await planCutParts({
 		clientKey,
 		projectKey,
@@ -103,6 +113,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 				...(merge ? { merge } : {}),
 				...(only ? { parts_to_redraw: only } : {}),
 				...(seed !== undefined ? { seed } : {}),
+				quality,
 				cutEtag: body.etag,
 			}),
 			signal: AbortSignal.timeout(TIMEOUT_MS),
