@@ -811,8 +811,9 @@ try:
     M.remove(blank, J, sam=OutlineSam(np.zeros((H, W), bool)), emb=None)
     check("a frame with nothing on its background is refused, saying what to do", False)
 except ValueError as e:
-    check("a frame with nothing on its background is refused, saying what to do",
-          "GPU" in str(e) and "Flipbook" in str(e), e)
+    check("a frame with nothing on its background is refused, saying what to do: the GPU remover "
+          "in the cut screen's Background panel, or the Flipbook's background removal",
+          "GPU" in str(e) and "🧽 Background" in str(e) and "Flipbook" in str(e), e)
 
 
 # --- the job, end to end ------------------------------------------------------------------------------
