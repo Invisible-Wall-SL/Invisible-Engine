@@ -40,7 +40,9 @@ type GameInfoBlock = {
 	heading: string;         // source-as-key copy
 	body: string;            // source-as-key copy, figures already inlined
 	icon?: string;           // a config symbol id whose static art is drawn beside the block
+	figure?: { value: string; unit?: string }; // only the pre-existing blocks (MAX WIN, RTP, …)
 	generated: boolean;      // false for an author block
+	original?: { heading: string; body: string }; // a reworded generated block's generated text
 };
 type GameInfoSection = {
 	id: string;              // 'paytable' | 'paylines' | 'rules' | 'features' | 'custom-<n>'
@@ -51,6 +53,10 @@ type GameInfoSection = {
 type GameInfo = { sections: GameInfoSection[]; theme: GameInfoTheme };
 ```
 
+`figure` exists so the blocks the rules page already had (MAX WIN `5,000× BET`, RTP, BET RANGE,
+CREDIT VALUE, a departing FREE SPINS trigger) keep their copy word for word and their figure beside
+the heading, exactly as `infoRulesWithFigures` draws them; every NEW block inlines its figures.
+
 `resolveGameInfo(doc, ctx)` is pure. `ctx` carries what only the runtime knows (operator gates:
 `displayRTP`, `showBuyBonusPayback`, `showHighChancePayback`, `disabledBuyFeature`, bet range,
 credit value, a number formatter) so the SAME function runs in `/config`'s preview, the harvest
@@ -58,8 +64,12 @@ credit value, a number formatter) so the SAME function runs in `/config`'s previ
 
 ### 2.2 The generator — per kind and per feature
 
-Blocks are generated in this order, each only when the config has the feature (read through the
-existing `resolve*` helpers, never the raw fields):
+Each block appears only when the config has the feature (read through the existing `resolve*`
+helpers, never the raw fields). The table lists them by topic; the PAGE order keeps today's lines
+page order so its blocks read as before: wild, expanding/growing wild, scatter, free spins (trigger,
+award, retrigger), expanding symbol (+ reels), tumble, Hold and Win, pots, buy, ante, how wins pay
+(+ line wins on lines, a total-bet block on the others), max win, RTPs and operator figures,
+malfunction.
 
 | Block id | When | Reads |
 |---|---|---|
@@ -76,6 +86,10 @@ existing `resolve*` helpers, never the raw fields):
 | `maxWin` | `maxWin > 0` | base mode `max_win` |
 | `rtp`, `buyRtp`, `anteRtp`, `betRange`, `creditValue` | operator gate | `infoPageFigures` + operator figures (as today) |
 | `malfunction` | always | the standard "Malfunction voids all pays and plays." |
+
+Inlined figures are plain digits (`1024 ways`, `1.25×`), never the player's number format: the source
+text IS the catalog key, so a locale-formatted number would make a key no catalog holds. Only a
+figure beside a heading (`figure.value`) is formatted, and it is never translated.
 
 **Figures are inlined into the copy** (`"3 or more SCATTER award 10 free spins."`), the way
 `cardText` writes card rules — no `{placeholder}` ever reaches the i18n resolver (Lingui blanks one
@@ -94,7 +108,10 @@ type GameInfoConfig = {
 	sections?: Record<string, {
 		hidden?: true;
 		title?: string;
-		blocks?: Record<string, { hidden?: true; heading?: string; body?: string; icon?: string }>;
+		blocks?: Record<string, {
+			hidden?: true; heading?: string; body?: string; icon?: string;
+			basis?: string;                                // the generated text the reword was written against
+		}>;
 		blockOrder?: string[];
 		custom?: { id: string; heading: string; body: string; icon?: string }[];
 	}>;
@@ -107,10 +124,23 @@ type GameInfoConfig = {
   a lines game (parity gate).
 - **Overrides never change a figure.** An author may reword a generated block, but the `/config`
   panel shows the generated text beside it and flags an override whose generated text has since
-  changed (the figure moved) — "stale override", the author re-reads it. Locked template items win:
+  changed (the figure moved) — "stale override", the author re-reads it. The mechanism is `basis`:
+  when `/config` saves a reword it stores `gameInfoBasis(generated block)` (`heading + '\n' + body`)
+  beside it; the validator re-generates the block and warns when the two differ. Generated headings
+  and bodies never depend on `ctx` (only on whether a block appears), so the basis does not either.
+  A `basis` with no `heading`/`body` reword is dropped by the normalizer. Locked template items win:
   the paytable and paylines pages are not text-editable at all, only hidden/reordered/retitled.
 - A hidden generated block that a regulator requires (`maxWin`, `rtp` under `displayRTP`,
-  `malfunction`) cannot be hidden: the validator refuses it.
+  `malfunction`) cannot be hidden: the validator refuses it (so is hiding the `rules` page that holds
+  them), and the resolver shows them regardless.
+- Page and author-block ids: author pages and blocks are `custom-<name>`; the `paytable` /
+  `paylines` overrides keep only `hidden` and `title` (the normalizer drops anything else).
+- **Phase 1 storage.** `normalizeGameConfigDoc` and `validateGameConfigDoc` ship in every runtime, so
+  touching them moves runtime bytes. Until the runtime reads `info` (Phase 2), the launcher carries
+  the block past the normalizer (`withGameInfo` in `withStoredBlocks`, the `testing` precedent) and
+  validates it in `prepareGameConfigDoc` (`validateGameInfo`). Phase 2, a runtime change anyway,
+  moves both into the core normalizer/validator and points `engine-layout`'s `UI_INFO_RULES` at
+  `game-config`'s `LEGACY_INFO_COPY` (duplicated until then, held equal by `check:game-info`).
 
 ## 3. `/config` — Game info section
 
