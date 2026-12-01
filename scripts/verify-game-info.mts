@@ -1,13 +1,13 @@
 // Offline fixture for the in-game info pages generated from the config — `game-config`'s
 // `resolveGameInfo` / `normalizeGameInfoConfig` / `validateGameInfo`
-// (`docs/design/game-info-pages.md` Phase 1). The launcher's `harvestGameInfoText` is held by
+// (`docs/design/game-info-pages.md` Phases 1–2). The launcher's `harvestGameInfoText` is held by
 // `apps/launcher-api/scripts/check-game-info-harvest.ts`, which the same gate runs.
 //
 //   pnpm check:game-info
 //
 // WHAT IT PROVES:
-//   1. the copy `game-config` generates for the blocks the rules page already had is, literal for
-//      literal, `engine-layout`'s (`UI_INFO_RULES` …), so a lines game's translations keep matching;
+//   1. the page titles and the BET unit equal `engine-layout`'s HUD `UI_TEXT` keys (the rules copy
+//      itself is one literal: `UI_INFO_RULES` is built from `LEGACY_INFO_COPY`);
 //   2. PARITY: a lines doc with no `info` produces today's `infoRulesWithFigures` page — same
 //      headings, bodies and figures, in the same order — plus only additive blocks;
 //   3. each kind says how its wins pay (lines / ways / cluster / scatter), and each feature its block:
@@ -21,11 +21,6 @@
 
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
-	UI_INFO_FREE_SPINS_RULE,
-	UI_INFO_OPERATOR_RULES,
-	UI_INFO_RULES,
-	UI_INFO_RTP_RULE,
-	UI_INFO_SCATTER_PAYS_ONLY_BODY,
 	UI_TEXT,
 	infoRulesWithFigures,
 	type InfoRuleOptions,
@@ -39,13 +34,13 @@ import {
 	normalizeGameInfoConfig,
 	resolveGameInfo,
 	validateGameInfo,
-	withGameInfo,
 	type GameInfoBlock,
 	type GameInfoContext,
 } from '../packages/game-config/src/gameInfo.ts';
 import { HOLD_AND_WIN_PRESETS } from '../packages/game-config/src/holdAndWinPresets.ts';
 import { infoPageFigures } from '../packages/game-config/src/infoFigures.ts';
 import { normalizeGameConfigDoc } from '../packages/game-config/src/normalize.ts';
+import { validateGameConfigDoc } from '../packages/game-config/src/validate.ts';
 import type { GameConfigDoc, RawGameConfig } from '../packages/game-config/src/types.ts';
 import { addPotsOverlay } from '../packages/game-config/src/addOns.ts';
 
@@ -89,7 +84,7 @@ const make = (over: Partial<RawGameConfig> = {}, raw: RawGameConfig = LINES): Ga
 	const input = { ...structuredClone(raw), ...structuredClone(over) };
 	const doc = normalizeGameConfigDoc(input);
 	if (!doc) throw new Error('fixture does not normalize');
-	return withGameInfo(doc, input);
+	return doc;
 };
 const rules = (doc: GameConfigDoc, c: GameInfoContext = ctx()): GameInfoBlock[] =>
 	resolveGameInfo(doc, c).sections.find((s) => s.id === 'rules')?.blocks ?? [];
@@ -115,30 +110,23 @@ const ADDITIVE = new Set([
 	'malfunction',
 ]);
 
-// --- 1. THE LEGACY COPY IS engine-layout's -------------------------------------------------------
+// --- 1. THE LEGACY COPY's HUD TWINS ---------------------------------------------------------
+// The rules copy itself is ONE literal (`engine-layout`'s `UI_INFO_RULES` is built from
+// `LEGACY_INFO_COPY`); the page titles and the BET unit are also HUD strings in `UI_TEXT`, so they
+// must stay the same key there.
 {
 	const pairs: [string, unknown, unknown][] = [
-		['WILD', LEGACY_INFO_COPY.wild, UI_INFO_RULES[0]],
-		['SCATTER', LEGACY_INFO_COPY.scatter, UI_INFO_RULES[1]],
-		['PAYLINES & BET', LEGACY_INFO_COPY.paylines, UI_INFO_RULES[2]],
-		['MAX WIN', LEGACY_INFO_COPY.maxWin, UI_INFO_RULES[3]],
-		['scatter pays only', LEGACY_INFO_COPY.scatterPaysOnly, UI_INFO_SCATTER_PAYS_ONLY_BODY],
-		['FREE SPINS', LEGACY_INFO_COPY.freeSpins, UI_INFO_FREE_SPINS_RULE],
-		['EXPANDING SYMBOL', LEGACY_INFO_COPY.expandingSymbol, UI_INFO_EXPANDING_SYMBOL_RULE],
-		['RTP', LEGACY_INFO_COPY.rtp, UI_INFO_RTP_RULE],
-		['BUY FEATURE RTP', LEGACY_INFO_COPY.buyRtp, UI_INFO_OPERATOR_RULES.buyRtp],
-		['HIGH CHANCE RTP', LEGACY_INFO_COPY.anteRtp, UI_INFO_OPERATOR_RULES.anteRtp],
-		['BET RANGE', LEGACY_INFO_COPY.betRange, UI_INFO_OPERATOR_RULES.betRange],
-		['CREDIT VALUE', LEGACY_INFO_COPY.creditValue, UI_INFO_OPERATOR_RULES.creditValue],
 		['BET unit', LEGACY_INFO_COPY.betUnit, UI_TEXT.bet],
 		['PAYTABLE', LEGACY_INFO_COPY.payTable, UI_TEXT.payTable],
 		['PAYLINES', LEGACY_INFO_COPY.payLines, UI_TEXT.payLines],
 		['GAME RULES', LEGACY_INFO_COPY.gameRules, UI_TEXT.gameRules],
 	];
 	for (const [name, ours, theirs] of pairs) {
-		check(`legacy copy "${name}" equals engine-layout's`, same(ours, theirs), { ours, theirs });
+		check(`legacy copy "${name}" equals engine-layout's UI_TEXT`, same(ours, theirs), {
+			ours,
+			theirs,
+		});
 	}
-	check('engine-layout still has exactly the four default rules', UI_INFO_RULES.length === 4);
 }
 
 // --- 2. PARITY WITH today's infoRulesWithFigures -------------------------------------------------
@@ -397,7 +385,8 @@ const ADDITIVE = new Set([
 	});
 	check('normalize: junk dropped, duplicates kept once, basis only beside a reword', same(junk, { order: ['rules'], sections: { rules: { blocks: { scatter: { hidden: true } }, custom: [{ id: 'custom-1', heading: 'A', body: 'B' }] } }, customSections: [{ id: 'custom-y', title: 'Y' }] }), junk); // prettier-ignore
 	check('normalize: copy kept exactly (source-as-key)', normalizeGameInfoConfig({ sections: { rules: { blocks: { wild: { body: ' Spaced. ' } } } } })?.sections?.rules.blocks?.wild.body === ' Spaced. '); // prettier-ignore
-	check('the normalizer drops info, withGameInfo carries it', normalizeGameConfigDoc({ ...LINES, info: { order: ['rules'] } })?.info === undefined && same(make({ info: { order: ['rules'] } } as Partial<RawGameConfig>).info, { order: ['rules'] })); // prettier-ignore
+	check('the core normalizer keeps info, sparse', same(normalizeGameConfigDoc({ ...LINES, info: { order: ['rules'], theme: {} } })?.info, { order: ['rules'] }) && normalizeGameConfigDoc({ ...LINES, info: {} })?.info === undefined); // prettier-ignore
+	check('the core validator reports info issues', validateGameConfigDoc(make({ info: { sections: { rules: { blocks: { maxWin: { hidden: true } } } } } } as Partial<RawGameConfig>)).some((i) => i.severity === 'error' && i.path === 'info.sections.rules.blocks.maxWin.hidden')); // prettier-ignore
 
 	// --- stale + required
 	const stale = make({

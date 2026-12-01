@@ -141,10 +141,9 @@ export const HARVEST_INFO_CTX: GameInfoContext = {
 // ─── copy ─────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The rules copy the info page had before this module (`engine-layout` `UI_INFO_RULES` and its
- * siblings), word for word: the source text is the catalog key, so a lines game's translations keep
- * matching. Duplicated rather than imported because `engine-layout` depends on this package;
- * `check:game-info` holds every literal equal to its `engine-layout` twin.
+ * The rules copy the info page had before this module, word for word: the source text is the
+ * catalog key, so a lines game's translations keep matching. The ONE copy — `engine-layout`'s
+ * `UI_INFO_RULES` and its siblings (the coded rows `/localization` lists) are built from it.
  */
 export const LEGACY_INFO_COPY = {
 	wild: {
@@ -791,13 +790,6 @@ export function normalizeGameInfoConfig(raw: unknown): GameInfoConfig | undefine
 		theme,
 	});
 }
-
-/** `doc` with the `info` block of `raw` put back. The normalizer (in every runtime) does not know
- *  the block yet, so the launcher carries it past it, as it does the Testing block. */
-export const withGameInfo = <T extends GameConfigDoc>(doc: T, raw: unknown): T => {
-	const info = normalizeGameInfoConfig(isObject(raw) ? raw.info : undefined);
-	return info ? { ...doc, info } : doc;
-};
 
 // ─── validate ─────────────────────────────────────────────────────────────────────────────────
 

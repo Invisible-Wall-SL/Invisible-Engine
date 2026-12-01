@@ -61,6 +61,7 @@ import { normalizeFreeSpins } from './freeSpins';
 import { normalizePartnerPaytable } from './serverPaytable';
 import { normalizeServerSymbolNames } from './serverSymbolNames';
 import { normalizeCard } from './cardGame';
+import { normalizeGameInfoConfig } from './gameInfo';
 import { normalizeArcade, normalizeFamily, normalizeMatch3, normalizeOutcome } from './family';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -480,6 +481,9 @@ export const normalizeGameConfigDoc = (raw: unknown): GameConfigDoc | undefined 
 
 	const serverSymbolNames = normalizeServerSymbolNames(raw.serverSymbolNames);
 	if (serverSymbolNames) doc.serverSymbolNames = serverSymbolNames;
+
+	const info = normalizeGameInfoConfig(raw.info);
+	if (info) doc.info = info;
 
 	const updatedAt = str(raw.updatedAt);
 	if (updatedAt) doc.updatedAt = updatedAt;

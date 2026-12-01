@@ -15,7 +15,6 @@ import {
 	LEGACY_INFO_COPY,
 	bookOfThermopylaePreset,
 	normalizeGameConfigDoc,
-	withGameInfo,
 	type GameConfigDoc,
 } from 'game-config';
 import {
@@ -35,7 +34,7 @@ const book = (info?: unknown): GameConfigDoc => {
 	const raw = { ...bookOfThermopylaePreset(), ...(info ? { info } : {}) };
 	const doc = normalizeGameConfigDoc(raw);
 	if (!doc) throw new Error('preset does not normalize');
-	return withGameInfo(doc, raw);
+	return doc;
 };
 
 const doc = book({

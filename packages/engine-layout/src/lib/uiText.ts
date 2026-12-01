@@ -18,6 +18,8 @@
  * packages already depend on and the launcher already imports (see `winText.ts`, same reasoning).
  */
 
+import { LEGACY_INFO_COPY } from 'game-config';
+
 /** One collected coded string: the catalog KEY (= the source literal) and a human label for the row. */
 export interface UiTextString {
 	key: string;
@@ -167,31 +169,16 @@ export interface UiInfoRule {
 }
 
 /**
- * The DEFAULT game-rules copy the in-canvas info page shows (`InfoOverlay`'s "GAME RULES" page).
- * Here for the same reason as {@link UI_TEXT}: the overlay already renders each string through
- * `translate()`, but while the literals lived inside the game's `infoManifest` the launcher could
- * not see them, so the whole rules page stayed in the source language with no row to translate.
- *
- * These are DEFAULTS — a game's `infoManifest` may still supply its own `rules`; a game that does
- * owns those strings and must make them harvestable the same way.
+ * The DEFAULT game-rules copy the in-canvas info page showed before it was generated from the
+ * config, kept here as the coded rows `/localization` lists ({@link collectUiTextStrings}) so their
+ * translations stay. The literals live once, in `game-config`'s `LEGACY_INFO_COPY`, which its
+ * `resolveGameInfo` generates the same blocks from — so a lines game's translations keep matching.
  */
 export const UI_INFO_RULES: UiInfoRule[] = [
-	{
-		heading: 'WILD',
-		body: 'The Wild substitutes for all paying symbols to complete winning lines.',
-	},
-	{
-		heading: 'SCATTER',
-		body: 'The Scatter is paid anywhere on the reels. 3 or more trigger the Free Spins feature.',
-	},
-	{
-		heading: 'PAYLINES & BET',
-		body: 'Line wins pay left to right on adjacent reels. Total bet = bet per line × the number of lines.',
-	},
-	{
-		heading: 'MAX WIN',
-		body: 'If the total win of a round reaches the win cap, the round ends and the win is awarded up to the cap.',
-	},
+	{ ...LEGACY_INFO_COPY.wild },
+	{ ...LEGACY_INFO_COPY.scatter },
+	{ ...LEGACY_INFO_COPY.paylines },
+	{ ...LEGACY_INFO_COPY.maxWin },
 ];
 
 /**
@@ -199,31 +186,22 @@ export const UI_INFO_RULES: UiInfoRule[] = [
  * or something else triggers them. The default body promises "3 or more trigger the Free Spins
  * feature", which would then be a lie on the rules page.
  */
-export const UI_INFO_SCATTER_PAYS_ONLY_BODY = 'The Scatter is paid anywhere on the reels.';
+export const UI_INFO_SCATTER_PAYS_ONLY_BODY: string = LEGACY_INFO_COPY.scatterPaysOnly;
 
 /**
  * The FREE SPINS block, added only when the trigger departs from 3 or more scatters. Its count and
  * symbol ride in its `figure` (`FREE SPINS — 4+ SCATTER`), never in translatable copy.
  */
-export const UI_INFO_FREE_SPINS_RULE: UiInfoRule = {
-	heading: 'FREE SPINS',
-	body: 'Landing this many or more anywhere on the reels triggers the Free Spins feature.',
-};
+export const UI_INFO_FREE_SPINS_RULE: UiInfoRule = { ...LEGACY_INFO_COPY.freeSpins };
 
 /**
  * The EXPANDING SYMBOL block — the Book-of special — added only for a game whose free spins have
  * one (Game Config's `freeSpins.expandingSymbol`), right after the free-spins rules.
  */
-export const UI_INFO_EXPANDING_SYMBOL_RULE: UiInfoRule = {
-	heading: 'EXPANDING SYMBOL',
-	body: 'When Free Spins start, one symbol is chosen at random to be the expanding symbol. During Free Spins, when it lands on enough reels it expands to fill each of them and pays on every line.',
-};
+export const UI_INFO_EXPANDING_SYMBOL_RULE: UiInfoRule = { ...LEGACY_INFO_COPY.expandingSymbol };
 
 /** The RTP block — shown only where the operator allows it (`displayRTP`), its figure beside it. */
-export const UI_INFO_RTP_RULE: UiInfoRule = {
-	heading: 'RTP',
-	body: 'The theoretical return to player: the share of all stakes the game is designed to pay back over a very large number of rounds.',
-};
+export const UI_INFO_RTP_RULE: UiInfoRule = { ...LEGACY_INFO_COPY.rtp };
 
 /**
  * The blocks an OPERATOR's declaration adds to the rules page, each only when its flag is stated
@@ -231,22 +209,10 @@ export const UI_INFO_RTP_RULE: UiInfoRule = {
  * is known. Kept apart from {@link UI_INFO_RTP_RULE} only so each can be switched on alone.
  */
 export const UI_INFO_OPERATOR_RULES = {
-	buyRtp: {
-		heading: 'BUY FEATURE RTP',
-		body: 'The theoretical return to player when the feature is bought.',
-	},
-	anteRtp: {
-		heading: 'HIGH CHANCE RTP',
-		body: 'The theoretical return to player while the higher-chance bet is active.',
-	},
-	betRange: {
-		heading: 'BET RANGE',
-		body: 'The lowest and highest total bet this game offers.',
-	},
-	creditValue: {
-		heading: 'CREDIT VALUE',
-		body: 'The value of one credit.',
-	},
+	buyRtp: { ...LEGACY_INFO_COPY.buyRtp },
+	anteRtp: { ...LEGACY_INFO_COPY.anteRtp },
+	betRange: { ...LEGACY_INFO_COPY.betRange },
+	creditValue: { ...LEGACY_INFO_COPY.creditValue },
 } as const satisfies Record<string, UiInfoRule>;
 
 export interface InfoRuleFigures {

@@ -135,12 +135,10 @@ type GameInfoConfig = {
   them), and the resolver shows them regardless.
 - Page and author-block ids: author pages and blocks are `custom-<name>`; the `paytable` /
   `paylines` overrides keep only `hidden` and `title` (the normalizer drops anything else).
-- **Phase 1 storage.** `normalizeGameConfigDoc` and `validateGameConfigDoc` ship in every runtime, so
-  touching them moves runtime bytes. Until the runtime reads `info` (Phase 2), the launcher carries
-  the block past the normalizer (`withGameInfo` in `withStoredBlocks`, the `testing` precedent) and
-  validates it in `prepareGameConfigDoc` (`validateGameInfo`). Phase 2, a runtime change anyway,
-  moves both into the core normalizer/validator and points `engine-layout`'s `UI_INFO_RULES` at
-  `game-config`'s `LEGACY_INFO_COPY` (duplicated until then, held equal by `check:game-info`).
+- **Storage.** `normalizeGameConfigDoc` keeps `info` and `validateGameConfigDoc` reports
+  `validateGameInfo`'s issues (both ship in every runtime, so this landed with Phase 2, the runtime
+  change; Phase 1 carried the block in the launcher). `engine-layout`'s `UI_INFO_RULES` is built
+  from `game-config`'s `LEGACY_INFO_COPY`, the one copy of that text.
 
 ## 3. `/config` — Game info section
 

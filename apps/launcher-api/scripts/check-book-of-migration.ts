@@ -495,6 +495,15 @@ await check('an author’s expanding block, retrigger table and switch are kept'
 	same(out.doc.symbols.S.special_properties, ['scatter', 'wild'], 'the book is still made wild');
 });
 
+await check('the info pages’ overrides and the Testing block ride through a migration', () => {
+	const info = { sections: { rules: { blocks: { wild: { body: 'The book stands in.' } } } } };
+	const testing = { winBoost: 2 };
+	const out = migrateBookOfConfig({ ...unwild(), info, testing } as GameConfigDoc);
+	assert(out.doc, out.blockers.join('; '));
+	same(out.doc.info, info, 'info kept');
+	same(out.doc.testing, testing, 'testing kept');
+});
+
 // ─── the dry run ──────────────────────────────────────────────────────────────────────────────
 
 console.info('the census and the dry run');
