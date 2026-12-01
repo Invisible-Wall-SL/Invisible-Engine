@@ -5,14 +5,18 @@ Run:  py test_rig_frame_matte.py   (from services/atlas-tool, PYTHONPATH=../_sha
 The fixtures are the F1 gate's drawn half-body character (`fixtures/rig_from_frame/`), doubled to
 1024 px, its edge anti-aliased, with interior whites painted in (eye whites, teeth, a logo and a
 chain's highlight on the shirt) and composited onto four backgrounds: flat white; near white with
-noise, a gradient and a vignette; a coloured one; and near white again with the character's shirt
-white, running off the bottom of the picture. Its arm encloses a gap of background. SAM is stood in
-by the character's outline, grown two pixels and blurred (its coarse edge), and again grown a whole
-cell of its logits (4 px). Asserted per fixture:
+noise and a gradient; a coloured one; near white again with the character's shirt white, running
+off the bottom of the picture — outlined on its sides, and again with no edge at all; and a studio
+backdrop darker to its corners. Its arm encloses a gap of background. SAM is stood in by the
+character's outline, grown two pixels and blurred (its coarse edge), again grown a whole cell of its
+logits (4 px), speckled on the white shirt as a real SAM's logits are on a flat white it sees no
+edge on (in coarse blocks, and cell by cell), and unsure of the interior whites. Asserted per
+fixture:
 
 - the alpha matches the character's own (IoU ≥ IOU, alpha error under ALPHA_ERR);
 - no background is kept: none of the background away from the edge (the key takes it by its colour,
-  gradient and all), nor a rim round the outline, even with SAM's edge a cell out;
+  gradient and all), nor a rim round the outline, even with SAM's edge a cell out (flat white and
+  coloured);
 - no halo: an edge pixel's colour is the character's, not pulled toward the background's;
 - the interior whites are kept, and the gap between the arm and the body is taken off.
 
@@ -102,14 +106,19 @@ RIM_PX = (GT == 0) & _near
 AWAY_PX = (GT == 0) & ~_near
 
 
-def character(shirt: bool) -> np.ndarray:
+LUM = src[..., :3].astype(np.float32).mean(-1)
+# The shirt: the torso's fill, or the whole torso with its outline (a shirt with no edge).
+SHIRT = {"outlined": torso & (LUM > 90), "edgeless": torso}
+
+
+def character(shirt: str | None) -> np.ndarray:
     """The character's colour at every pixel, its edge's carried outward (what each anti-aliased
-    edge pixel is a blend of)."""
+    edge pixel is a blend of). `shirt` makes the shirt white."""
     col = src[..., :3].astype(np.float32).copy()
     col[WHITE] = 255
     if shirt:
-        lum = col.mean(-1, keepdims=True)
-        col[torso] = np.clip(236 + 16 * lum[torso] / 255.0, 0, 255)
+        m = SHIRT[shirt]
+        col[m] = np.clip(236 + 16 * LUM[m, None] / 255.0, 0, 255)
     return M.nearest(inside, col)
 
 
@@ -124,11 +133,12 @@ def fixtures() -> list[tuple[str, np.ndarray, np.ndarray]]:
     v = 248 - 80 * r2
     vignette = np.stack([v, v - 4, v - 10], -1) + rng.normal(0, 1.5, (H, W, 3))
     return [(name, bg, character(shirt)) for name, bg, shirt in (
-        ("flat white", np.full((H, W, 3), 255, np.float32), False),
-        ("near white, noise and a gradient", np.clip(near_white, 0, 255), False),
-        ("coloured", coloured, False),
-        ("a white shirt running off the picture", np.clip(shirt_bg, 0, 255), True),
-        ("a studio backdrop, darker to its corners", np.clip(vignette, 0, 255), False))]
+        ("flat white", np.full((H, W, 3), 255, np.float32), None),
+        ("near white, noise and a gradient", np.clip(near_white, 0, 255), None),
+        ("coloured", coloured, None),
+        ("a white shirt running off the picture", np.clip(shirt_bg, 0, 255), "outlined"),
+        ("a white shirt with no edge against the background", np.clip(shirt_bg, 0, 255), "edgeless"),
+        ("a studio backdrop, darker to its corners", np.clip(vignette, 0, 255), None))]
 
 
 FIXTURES = fixtures()
@@ -162,6 +172,20 @@ class OutlineSam:
 
 
 SAM = OutlineSam(inside)
+
+
+class SpeckledSam(OutlineSam):
+    """A real SAM's logits on a flat white it cannot see an edge on: blocks of `block` px, `share` of
+    them for the character, the rest against it."""
+
+    def __init__(self, mask: np.ndarray, region: np.ndarray, block: int, share: float):
+        super().__init__(mask)
+        rng = np.random.default_rng(block)
+        coarse = rng.random((H // block + 1, W // block + 1)) < share
+        speck = np.kron(coarse, np.ones((block, block), bool))[:H, :W]
+        self.whole = np.where(region, np.where(speck, 8.0, -8.0), self.whole).astype(np.float32)
+
+
 # A real SAM's logits are 256² cells: at 1024 px its edge can sit a whole cell (4 px) out.
 COARSE = OutlineSam(inside, grow=4)
 
@@ -206,14 +230,40 @@ def score(name: str, bg: np.ndarray, F: np.ndarray, sam=SAM) -> dict:
     }
 
 
-def guards(only: str | None = None) -> dict[str, bool]:
+class UnsureSam(OutlineSam):
+    """A real SAM unsure of the interior whites (the teeth on a white-shirt frame): across each, its
+    logits run from against to for, for over its last quarter."""
+
+    def __init__(self, mask: np.ndarray, region: np.ndarray):
+        super().__init__(mask)
+        n, comp, st, _ = cv2.connectedComponentsWithStats(region.astype(np.uint8), connectivity=8)
+        xx = np.broadcast_to(np.arange(W, dtype=np.float32), (H, W))
+        for i in range(1, n):
+            x0, w = st[i, cv2.CC_STAT_LEFT], max(1, st[i, cv2.CC_STAT_WIDTH] - 1)
+            m = comp == i
+            self.whole[m] = 12 * ((xx[m] - x0) / w - 0.75)
+
+
+# The guards come in families, each its own run of the matte: the main one, the key alone, SAM
+# speckled on the shirt, and SAM's edge a cell out.
+FAMILIES = ("main", "key", "speckled", "cell")
+
+
+def guards(only: str | None = None, families=FAMILIES) -> dict[str, bool]:
     """Each guard over the fixtures (or the one named): True when it holds."""
     out: dict[str, bool] = {}
     for name, bg, F in FIXTURES:
         if only is not None and name != only:
             continue
+        out.update(family_guards(name, bg, F, families))
+    return out
+
+
+def family_guards(name: str, bg: np.ndarray, F: np.ndarray, families) -> dict[str, bool]:
+    out: dict[str, bool] = {}
+    shirt = "no edge" in name
+    if "main" in families:
         sc = score(name, bg, F)
-        shirt = "shirt" in name
         out[f"{name}: the CPU took it off"] = sc["by"] == "cpu"
         out[f"{name}: the alpha is the character's (IoU {sc['iou']:.4f}, error {sc['alpha']:.4f})"] = \
             sc["iou"] >= IOU and sc["alpha"] <= (ALPHA_ERR * 2 if shirt else ALPHA_ERR)
@@ -226,10 +276,22 @@ def guards(only: str | None = None) -> dict[str, bool]:
         out[f"{name}: the gap between the arm and the body is taken off ({sc['gap']:.3f})"] = \
             sc["gap"] <= GAP
         out[f"{name}: in under {SECONDS:.0f} s ({sc['s']:.2f} s)"] = sc["s"] < SECONDS
+    if "key" in families:
         k = keyed(bg, F)
         out[f"{name}: the key takes the background off by its colour ({k:.4f})"] = k >= 1 - BG_KEPT
-        if shirt:
-            continue
+    if "speckled" in families and "running off" in name:
+        sc = score(name, bg, F, SpeckledSam(inside, SHIRT["outlined"], 16, 0.7))
+        out[f"{name}, SAM speckled in coarse blocks on it: the alpha is the character's "
+            f"(IoU {sc['iou']:.4f})"] = sc["iou"] >= IOU
+    if "speckled" in families and shirt:
+        sc = score(name, bg, F, SpeckledSam(inside, SHIRT["edgeless"], 4, 0.8))
+        out[f"{name}, SAM speckled cell by cell on it: the alpha is the character's "
+            f"(IoU {sc['iou']:.4f})"] = sc["iou"] >= IOU - 0.01
+    if "speckled" in families and name == "flat white":
+        sc = score(name, bg, F, UnsureSam(inside, WHITE))
+        out[f"{name}, SAM unsure of the interior whites: they are kept ({sc['whites']:.3f})"] = \
+            sc["whites"] >= WHITES
+    if "cell" in families and name in ("flat white", "coloured"):
         sc = score(name, bg, F, COARSE)
         out[f"{name}, SAM's edge a cell out: no rim of background round the outline "
             f"({sc['rim']:.4f})"] = sc["rim"] <= RIM
@@ -239,7 +301,8 @@ def guards(only: str | None = None) -> dict[str, bool]:
 
 check("the fixture's arm encloses a gap of background", bool(GAP_PX.sum() > 2000), int(GAP_PX.sum()))
 check("the fixture has interior whites", bool(WHITE.sum() > 1500), int(WHITE.sum()))
-check("the shirt fixture's character runs off the bottom of the picture", bool(torso[-1].any()))
+check("the shirt runs off the bottom of the picture, outlined on its sides",
+      bool(SHIRT["outlined"][-1].any()) and bool((torso & ~SHIRT["outlined"])[-1].any()))
 for label, ok in guards().items():
     check(label, ok)
 check("SAM is pointed at the body inside the picture, the background's corners as negatives",
@@ -258,32 +321,33 @@ def mutant(label: str, attr: str, fake, fails: str) -> None:
     real = getattr(M, attr)
     setattr(M, attr, fake)
     try:
-        broken = [k for k, ok in guards(only).items() if not ok]
+        family = ("cell" if "a cell out" in fails else "speckled" if "speckled" in fails or "unsure" in fails
+                  else "key" if "the key takes" in fails else "main")
+        broken = [k for k, ok in guards(only, (family,)).items() if not ok]
     finally:
         setattr(M, attr, real)
     check(f"mutant: {label} fails '{fails}'", any(fails in k for k in broken), broken[:4])
 
 
-_border_pieces = M.border_pieces
-
-
-def _one_piece(like):
-    comp, touch, n = _border_pieces(like)
-    return comp, np.ones_like(touch), n
-
-
-mutant("every piece of the background's colour taken, enclosed or not", "border_pieces",
-       _one_piece, "flat white: the interior whites are kept")
+mutant("no flood fill: all of the background's colour taken as one piece", "border_pieces",
+       lambda like: (like.astype(np.int32), 2, 1), "flat white: the interior whites are kept")
 mutant("no de-fringe (the edge keeps the background's colour)", "defringe",
        lambda rgb, a, bg_rgb, F: rgb.astype(np.uint8), "coloured: no halo")
 mutant("SAM's claim on the border's background ignored", "sam_claim",
-       lambda on_border, sam: np.zeros_like(on_border), "a white shirt running off the picture: the alpha")
+       lambda main, sam: np.zeros_like(main), "a white shirt with no edge against the background: the alpha")
 mutant("SAM's claim not opened (its coarse edge kept)", "sam_claim",
-       lambda on_border, sam: on_border & (sam > 0),
+       lambda main, sam: main & (sam > 0),
        "flat white, SAM's edge a cell out: no rim of background")
-mutant("no hole taken off", "holes",
-       lambda comp, touch, n, like, sam: np.zeros(like.shape, bool),
+mutant("no other piece of the background's colour taken off", "pieces",
+       lambda comp, n, main, like, sam: np.zeros(like.shape, bool),
        "flat white: the gap between the arm")
+mutant("the other pieces decided pixel by pixel, not whole", "pieces",
+       lambda comp, n, main, like, sam: like & (comp != main) & (sam <= 0),
+       "a white shirt running off the picture, SAM speckled in coarse blocks on it: the alpha")
+mutant("a piece taken off unless SAM claims half of it", "SAM_HOLE", 0.5,
+       "flat white, SAM unsure of the interior whites: they are kept")
+mutant("SAM's logits not smoothed", "smooth", lambda logits: logits,
+       "a white shirt with no edge against the background, SAM speckled cell by cell on it: the alpha")
 mutant("the edge's colour read off the pixel itself", "blend_source",
        lambda rgb, fg, bg_rgb, where, r, tol: rgb.astype(np.float32), "coloured: no halo")
 _surface = M.surface

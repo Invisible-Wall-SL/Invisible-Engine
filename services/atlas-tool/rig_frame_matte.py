@@ -8,14 +8,16 @@ off, on the CPU by default (`remove`), with what the cut already has:
    smooth surface (a quadratic in x and y per CIELAB channel) fitted to the border pixels near it,
    refitted without the ones that are not — so noise, a soft gradient or a vignette keys out, and
    the character where it runs off the picture (a half body's torso) is not taken for it.
-2. **What is like it** (within the key of the surface, 4-connected): the pieces that touch the
-   border are the background; a piece the character encloses is an interior white (a shirt, teeth,
-   eye whites, a chain's highlights) and is kept, unless SAM says it is not the character (the gap
-   between an arm and the body).
+2. **What is like it** (within the key of the surface, 4-connected): the largest piece that touches
+   the border is the background; every other piece is decided whole by SAM 2.1 (step 3) — an interior
+   white (a shirt, teeth, eye whites, a chain's highlights, a white shirt outlined where it runs off
+   the picture) is kept, the gap between an arm and the body or a pocket of background the arm cuts
+   off at the picture's edge is not. Whole, because SAM's logits on a flat white are noise about 0.
 3. **SAM 2.1, prompted with the pose** (points on the body, a box round the picture, the
-   background's corners as negatives), on the frame as drawn — the cut's own embedding. Where it
-   claims a piece of the border's background (a white shirt running off the picture) that piece is
-   the character's; the slivers its coarse edge claims along the outline are opened away.
+   background's corners as negatives), on the frame as drawn — the cut's own embedding, its logits
+   smoothed over one of their cells. Where it claims part of the background's own piece (a white
+   shirt with no edge against a white background) that part is the character's; the slivers its
+   coarse edge claims along the outline are opened away.
 4. **The edge**: a pixel within EDGE of the boundary is unmixed from the background — its alpha is
    how far it lies from the background's colour toward the nearest solid colour of the character —
    and its colour un-premultiplied, so no rim of the background's colour is left. Where the
@@ -67,9 +69,10 @@ SOLID_SIGMA = 8.0
 # Within KEY_LO ΔE of the surface a pixel is surely background; beyond KEY_HI surely not.
 KEY_LO_SIGMAS, KEY_LO_MIN, KEY_LO_MAX = 2.5, 5.0, 12.0
 KEY_HI_K, KEY_HI_ADD = 2.0, 8.0
-# An enclosed piece of the background's colour is the character's unless SAM claims less than
-# this share of it.
-SAM_HOLE = 0.5
+# A piece of the background's colour other than its own is the character's unless SAM claims less
+# than this share of it. A gap is background SAM all but never claims (0-1% on the gate's frames
+# with the real model); an interior white it may doubt (the teeth: 37% on a white-shirt frame).
+SAM_HOLE = 0.25
 # SAM's logits are 256² upsampled: its edge is good to about one cell, so a claim on the border's
 # background thinner than that (a sliver along the outline) is opened away.
 SAM_CELLS = 256
@@ -197,44 +200,59 @@ def corners_of(d: np.ndarray, lo: float) -> list:
 # --- the key ----------------------------------------------------------------------------------------
 
 
-def border_pieces(like: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
-    """The background-coloured pieces (4-connected), and which of them touch the border."""
+def border_pieces(like: np.ndarray) -> tuple[np.ndarray, int, int]:
+    """The background-coloured pieces (4-connected), how many, and the background's own: the
+    largest that touches the border (0 when none does)."""
     n, comp = cv2.connectedComponents(like.astype(np.uint8), connectivity=4)
     ids = np.unique(np.concatenate([comp[0], comp[-1], comp[:, 0], comp[:, -1]]))
-    touch = np.zeros(n, bool)
-    touch[ids[ids > 0]] = True
-    return comp, touch, n
+    ids = ids[ids > 0]
+    if not len(ids):
+        return comp, n, 0
+    sizes = np.bincount(comp.ravel(), minlength=n)
+    return comp, n, int(ids[np.argmax(sizes[ids])])
 
 
-def sam_claim(on_border: np.ndarray, sam: np.ndarray) -> np.ndarray:
-    """What SAM claims of the border's background: a white shirt running off the picture. A claim
-    thinner than SAM's cell (a sliver along the outline) is opened away."""
-    r = max(2, math.ceil(max(on_border.shape) / SAM_CELLS))
+def cell(shape) -> int:
+    """SAM's logit cell in the frame's pixels."""
+    return max(2, math.ceil(max(shape) / SAM_CELLS))
+
+
+def smooth(logits: np.ndarray) -> np.ndarray:
+    """SAM's logits smoothed over one of their cells: on a flat white it sees no edge on, they are
+    noise about 0 at the cell's own scale."""
+    return cv2.GaussianBlur(logits.astype(np.float32), (0, 0), cell(logits.shape))
+
+
+def sam_claim(main: np.ndarray, sam: np.ndarray) -> np.ndarray:
+    """What SAM claims of the background's own piece: a white shirt with no edge against it. A
+    claim thinner than SAM's cell (a sliver along the outline) is opened away."""
+    r = cell(main.shape)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    return cv2.morphologyEx((on_border & (sam > 0)).astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+    return cv2.morphologyEx((main & (sam > 0)).astype(np.uint8), cv2.MORPH_OPEN, k) > 0
 
 
-def holes(comp: np.ndarray, touch: np.ndarray, n: int, like: np.ndarray, sam: np.ndarray) -> np.ndarray:
-    """The enclosed background-coloured pieces SAM says are not the character (between an arm and
-    the body); the ones it claims are interior whites, kept."""
-    enclosed = like & ~touch[comp]
-    if not enclosed.any():
+def pieces(comp: np.ndarray, n: int, main: int, like: np.ndarray, sam: np.ndarray) -> np.ndarray:
+    """The background-coloured pieces other than the background's own that SAM says are not the
+    character (claims less than SAM_HOLE of): the gap between an arm and the body, a pocket the arm
+    cuts off at the picture's edge. The ones it claims are interior whites, kept."""
+    other = like & (comp != main)
+    if not other.any():
         return np.zeros(like.shape, bool)
-    ids = comp[enclosed]
+    ids = comp[other]
     tot = np.bincount(ids, minlength=n)
-    yes = np.bincount(ids, weights=(sam[enclosed] > 0).astype(np.float64), minlength=n)
-    hole = (tot > 0) & (yes < SAM_HOLE * tot)
-    hole[0] = False
-    return enclosed & hole[comp]
+    yes = np.bincount(ids, weights=(sam[other] > 0).astype(np.float64), minlength=n)
+    off = (tot > 0) & (yes < SAM_HOLE * tot)
+    off[0] = False
+    return other & off[comp]
 
 
 def background(d: np.ndarray, sam: np.ndarray, lo: float, hi: float) -> np.ndarray:
-    """The pixels that are the background: its colour, joined to the border or in a hole."""
+    """The pixels that are the background: its own piece but what SAM claims of it, and the other
+    pieces of its colour SAM does not claim."""
     like = d < hi
-    comp, touch, n = border_pieces(like)
-    on_border = touch[comp] & like
-    bg = on_border & ~sam_claim(on_border, sam)
-    return bg | holes(comp, touch, n, like, sam)
+    comp, n, main = border_pieces(like)
+    own = (comp == main) & like if main else np.zeros(like.shape, bool)
+    return (own & ~sam_claim(own, sam)) | pieces(comp, n, main, like, sam)
 
 
 def nearest(solid: np.ndarray, rgb: np.ndarray) -> np.ndarray:
@@ -368,7 +386,7 @@ def remove(rgba: np.ndarray, j: dict, *, sam, emb, gpu: np.ndarray | None = None
     pos, neg, box = character_prompt(j, (h, w), corners)
     if not pos:
         raise ValueError(NOT_FOUND.format(why="no body tracked inside the picture"))
-    sam_l = sam.logits(emb, pos, neg, box)
+    sam_l = smooth(sam.logits(emb, pos, neg, box))
     note = gpu_note
     by = "gpu" if gpu is not None else "cpu"
     if gpu is not None:

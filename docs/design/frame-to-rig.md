@@ -168,9 +168,11 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
   then a quadratic surface fitted to the border pixels near it, so a gradient or a vignette keys
   out); what is like it and joined to the border is background. SAM 2.1, prompted with the pose (a
   box round the picture, the background's corners as negatives), decides the rest: a
-  background-coloured piece the character encloses is an interior white (a shirt, teeth, eye whites)
-  unless SAM says it is not the character (the gap between an arm and the body), and where SAM
-  claims part of the border's background (a white shirt running off the picture) that part is kept.
+  background-coloured piece other than the background's own is decided whole — SAM's logits on a
+  flat white are noise about 0 — an interior white (a shirt, teeth, eye whites, a white shirt
+  outlined where it runs off the picture) unless SAM claims under a quarter of it (the gap between
+  an arm and the body); and where SAM claims part of the background's own piece (a white shirt with
+  no edge against it) that part is kept.
   The edge is unmixed from the background toward the colour each pixel is a blend of, and
   un-premultiplied, so no halo of the background's colour is left.
 - **GPU, on request** (🧽 beside ✂ Cut): BiRefNet-general (MIT) through ComfyUI-RMBG — the Flipbook
@@ -179,6 +181,10 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
   falls back to the CPU, and the cut says why.
 - A busy background is cut by SAM's outline alone and said so; a frame where nothing is found is
   refused with what to do (🧽 GPU, or the Flipbook's background removal).
+- Known limit: white clothes on a white background. SAM cannot see where the cloth ends, so a pocket
+  of background beside them may be kept (with the real model, 2–3% of the background on the gate's
+  white-shirt frames), and a shirt with no edge at all is found only as far as SAM guesses. The
+  hatching shows it; ✕ background or 🧽 GPU fixes it.
 - The frame keeps its colours under the removed background (alpha 0) and the frame as drawn is kept
   as `source.png`: the cut screen shows the removed background as a mask the Brush and the Lasso
   repaint (a part, or ✕ background), and the parts step reads the alpha the brush left
