@@ -26,7 +26,8 @@ poses through engine-rig for the F2 gate. Asserted here:
   by its own matrix, and reported with the frame it came from;
 - the sheet is written as a project sheet, untrimmed and named by part, stamped as this cut's: the
   same cut may make it again, another sheet of that name is never overwritten; `parts.json` keeps
-  the report; a bad request is refused, the GPU fill too (F3);
+  the report; a bad request is refused, a GPU fill in place of the CPU's too (the GPU redraw is
+  `rig_frame_fill.py`'s, taken per part: `test_rig_frame_fill.py`);
 - a mutant planted per guard turns it red.
 """
 from __future__ import annotations
@@ -255,7 +256,7 @@ def g_silhouette() -> bool:
     outside = int((lay["whole"] & ~ring).sum())
     lay["edge"] = np.zeros(limb.shape, bool)
     # Placed 1:1 on the frame (rig units = pixels, a whole-pixel shift), so a canvas pixel is a frame one.
-    img, size = P.part_canvas(rgba_s, lay, [1.0, 0.0, 0.0, 1.0, 100.0, -120.0], 1.0, [0.0, 0.0], "cpu")
+    img, size, _known = P.part_canvas(rgba_s, lay, [1.0, 0.0, 0.0, 1.0, 100.0, -120.0], 1.0, [0.0, 0.0], "cpu")
     canvas = np.zeros_like(rgba_s)
     x0, y0 = 100 - size[0] // 2, 120 - size[1] // 2
     canvas[y0:y0 + size[1], x0:x0 + size[0]] = img
@@ -487,13 +488,17 @@ def g_refused() -> bool:
     except ValueError as e:
         unplaced = "torso" in str(e)
     return check("a bad request is refused, saying why: the job, the sheet name, a part's place, "
-                 "the order, a part the cut has not or one left unplaced, the GPU fill",
+                 "the order, a part the cut has not or one left unplaced, a GPU fill in place of the "
+                 "CPU's, a GPU redraw that is no redraw or taken for a part not placed",
                  refused({**request, "job": "../x"}, "job") and refused({**request, "sheet": "a/b"}, "sheet")
                  and refused({**request, "scale": 0}, "scale")
                  and refused({**request, "parts": [bad_m, *request["parts"][1:]]}, "place")
                  and refused({**request, "parts": [flat, *request["parts"][1:]]}, "no area")
                  and refused({**request, "order": request["order"][1:]}, "order")
-                 and refused({**request, "fill": "gpu"}, "cpu") and no_part and unplaced)
+                 and refused({**request, "fill": "gpu"}, "cpu")
+                 and refused({**request, "gpu": {"torso": "../x"}}, "gpu")
+                 and refused({**request, "gpu": {"tail": "fill-abcdef12"}}, "not placed")
+                 and no_part and unplaced)
 
 
 OTHER = "f2r-fixture-0002"

@@ -2,8 +2,8 @@
 
 > Status: designed + proof of the hard steps (2026-11-21); **F1 (frame + cut) built** (§12); **F2a
 > (the fitted `templateRig`) and F4 (bending parts) built**, as-built notes in §4.6 / §4.7; **F2b
-> (parts, sheet, 🦴 Create rig) built** (§12, 2026-11-22); F3 (the GPU fill) waits on RunPod; the
-> other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
+> (parts, sheet, 🦴 Create rig) built** (§12, 2026-11-22); **F3 (the GPU redraw) built** (§12,
+> 2026-12-01; its first real run owed); the other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
 > the template's parts, the same fit and skin.
 > Owner tool: Invisible Rigger (`/rigger`, agent `invisible-rigger`), with the Atlas Maker
 > (`services/atlas-tool`, agent `atlas-python-tools`) and the RunPod worker. Builds on:
@@ -1412,6 +1412,65 @@ another cut's sheet written over only with `replace` and on the ETag the launche
 - Not verified on the authed page against R2 and the live atlas-tool.
 - Each rig made or updated from a frame keeps up to two sheets in the project (the two take turns).
 - An update keeps the rig's lengths: a re-cut that should lengthen a limb needs ⤢ Fit or a new rig.
+
+### F3 — The GPU redraw of what each part hides (2026-12-01)
+
+The owner asked for F3: the areas a frame hides (behind a hand or an arm, the torso where an arm
+crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
+
+**The job** (`services/atlas-tool/rig_frame_fill.py`, `POST` / `GET /rig-from-frame/fill`).
+
+- **The parts job's own canvases.** The request is the sheet's placement (the launcher's
+  `framePartsRequest`, less the sheet), and `rig_frame_parts.build` makes every part exactly as 🦴
+  Create rig packs it, per-part frames and modules included. A part's _made_ pixels (in its whole
+  shape, not the frame's own) are what is redrawn; the frame's own pixels and the silhouette (the
+  CPU path's alpha, made outline and all) never change. A part making under 200 px keeps the CPU
+  fill (a seam that thin is what Telea paints well), and so does a prop (nothing behind it is made).
+- **One masked pass per part, the part alone** (§4.4): the canvas on white, its made pixels grey
+  (128), scaled so its long side is 1024 (sides multiples of 16), the made pixels grown 4 px as the
+  latent noise mask; Qwen-Image-Edit-2509 with T6's files and settings (20 steps, CFG 2.5, CFGNorm 1,
+  shift 3, euler simple), ComfyUI core nodes only, and an instruction per kind of part (the torso's
+  says not to draw arms or hands). The result is scaled back and taken only in the made pixels.
+- **Queued and resumed.** `POST` makes and stores the canvases (seconds of CPU) and answers the
+  queued job; a thread runs its passes, one pass at a time in the process (serial GPU spend, a warm
+  worker reused), under a lease on the job (`rigFill`). Each pass is recorded in `fill.json`
+  (compare-and-swap) when it is submitted, so a container that replaces this one re-attaches to it:
+  at boot through the job's pointer (`_jobs/rigfill/<fill>.json`), or when a status read finds the
+  job with nobody holding it. A pass the target lost is submitted once more; one that fails, is lost
+  twice or outlives `RIG_FILL_PART_TIMEOUT` (30 min, from submission, cold start included) fails its
+  part, which keeps the CPU fill. The watcher reads the target's status on a backoff (3 → 15 s) in
+  atlas-tool; no request ever waits on the GPU.
+- **Where it runs** is the project's ⚙ Run generation on (read from its `atlas_config.json` in R2,
+  no staging hydrated): RunPod serverless (the job body carries the graph and both images), or a
+  ComfyUI over HTTP — the author's own through per-user routing, or an R&D pod. Over HTTP the edit
+  node and the three model files are looked up first (ComfyUI-Manager installs the edit model in
+  `qwen-image-edit/`, which the graph then names); a missing one fails every part before anything is
+  spent. `fill.json` records the transport and the user, never an address or a token.
+- **Stored** beside the cut (authoring scratch, never baked): per part `cpu.png` (before), `mask.png`,
+  `in.png` (what the model saw) and, once done, `gpu.png` (after: the CPU canvas with the redraw in
+  its made pixels).
+- **Taken per part** by the parts job: `gpu: { part: fill }` puts each redraw in place of its part's
+  CPU fill when it was made on the canvas made now — same size, alpha differing in at most 0.1% of the
+  pixels by more than 2, the frame's own pixels within 1/255 on average — onto today's own pixels.
+  Otherwise the part keeps the CPU fill and its report says `stale` (a re-cut, a moved joint,
+  another frame or module set) or `missing`. The sheet's stamp lists the redraws taken
+  (`rig_from_frame.gpu`), so the art says how it was filled and ships through the ordinary chain.
+
+**Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈30 s): a fake ComfyUI and a fake RunPod
+endpoint on localhost whose model paints the noise mask one colour, R2 a dict with real
+preconditions. The graph (core nodes, links, T6's files and settings, the mask and the part where
+they belong), the inputs (the parts job's canvases, the part alone, sizes, skipped parts, no secret),
+a job over HTTP, models in a subfolder or missing, a failed / hung / refused pass, resume (in flight
+collected not resubmitted, lost once and twice, held elsewhere left, the boot sweep), serverless,
+taking a redraw (made pixels only, stale, missing, rounding, the sheet and its stamp), routing
+(the author's own ComfyUI and token) and refusals; 18 mutants, each guard's jobs under a deadline so a
+hung mutant turns red. `test_rig_frame_parts.py` refuses a bad `gpu`.
+
+**Owed.**
+
+- The real run on Qwen-Image-Edit-2509 (§8.6), judged by eye, the torso first: the masked
+  part-alone pass is what is built; the unmasked "arms removed" edit (§4.4) is the fallback to try
+  if it draws arms back.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template
 
