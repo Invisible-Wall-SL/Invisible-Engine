@@ -6,6 +6,16 @@ Covers the generation path (Atlas Maker → RunPod Serverless worker, `services/
 the R&D pod fleet (`/comfyui`, `services/atlas-comfy-pod`), the `nodes.json` node list and a
 person's own ComfyUI over the tunnel. Runbooks and env vars: `docs/INFRA.md` "ComfyUI".
 
+### A queued pass was paid twice, never stopped, or stranded by a deploy
+- **Symptom:** frame to rig F3's runner (`rig_frame_fill.py`) re-sent ~2 % of passes, a cancel
+  never interrupted a hung pass, and a job cut off by a deploy stayed `running` for good.
+- **Cause:** `Http.poll` read `/history` then `/queue` (a prompt finishing between is in neither);
+  ComfyUI answers `/interrupt` with an empty 200 and `post_json` raised on it (the fake sent `{}`);
+  the boot sweep copied `still_jobs` without its deferred re-check, skipping a job under the old lease.
+- **Fix:** queue first; cancel raw, that `prompt_id` only; re-check deferred jobs, expire at 12 h.
+- **Guard:** `test_rig_frame_fill.py` (the fake answers as ComfyUI does). Every resumable runner
+  carries the deferred re-check. **PR:** #2014 (2026-12-01)
+
 ### A masked inpaint drew the arm back into the hole it left
 - **Symptom:** frame to rig (2026-11-21): the torso's hole under the arms, inpainted with FLUX.2
   klein base 4B and "do not draw arms", came back with both arms and a hand; alone on white, sleeves.

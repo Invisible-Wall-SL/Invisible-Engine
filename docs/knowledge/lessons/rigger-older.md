@@ -1,7 +1,7 @@
 # Rigger — older lessons
 
 Older Rigger traps, moved here to keep [rigger.md](rigger.md) in budget; unchanged.
-Format and rules: [README](../README.md). Current state lives in [status/rigger.md](../../status/rigger.md). Rigger lessons are split across three files: [rigger.md](rigger.md) (newest and general), [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs and 3D motion import), [rigger-older.md](rigger-older.md) (older traps, kept whole).
+Format and rules: [README](../README.md). Current state lives in [status/rigger.md](../../status/rigger.md). Rigger lessons are split across five files: [rigger.md](rigger.md) (newest and general), [rigger-sheet.md](rigger-sheet.md) (sheet rigs, templates, modules), [rigger-frame.md](rigger-frame.md) (🎞 frame to rig), [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs and 3D motion import), [rigger-older.md](rigger-older.md) (older traps, kept whole).
 
 ### The preview played a different pose from the game
 

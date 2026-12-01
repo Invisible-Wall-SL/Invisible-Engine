@@ -1,7 +1,15 @@
 # Rigger 2.5D — lessons
 
 What has bitten 2.5D rig work (the 3D bake, `rig3d.json`, 🎥 Motion in 3D), newest first.
-Format and rules: [README](../README.md). Current state lives in [status/rigger.md](../../status/rigger.md). Rigger lessons are split across three files: [rigger.md](rigger.md) (newest and general), [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs and 3D motion import), [rigger-older.md](rigger-older.md) (older traps, kept whole).
+Format and rules: [README](../README.md). Current state lives in [status/rigger.md](../../status/rigger.md). Rigger lessons are split across five files: [rigger.md](rigger.md) (newest and general), [rigger-sheet.md](rigger-sheet.md) (sheet rigs, templates, modules), [rigger-frame.md](rigger-frame.md) (🎞 frame to rig), [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs and 3D motion import), [rigger-older.md](rigger-older.md) (older traps, kept whole).
+
+### A capture clipped hands behind the body and one arm over the other
+
+- **Symptom:** "a lot of clipping we can't control": hands and forearms popping behind the body, one arm over the other for a whole clip after a 3° lean.
+- **Cause:** the bake's draw-order hysteresis (6 rig units) was below a tracker's depth noise at template scale (under 1 cm), and the body's cards were flat at depth 0, so anything a few cm behind its mid-plane was "behind the torso"; the order bubbles past every unit between, so a hand fell behind the whole body.
+- **Fix:** read the body as a thick card at its back face (`rig3d.json` `thick`), scale the hysteresis to the capture (~4 cm), both set on import; give the author 🔒 locks, **↕ as keyed** (`depthOrder: false`) and drag-to-key in Animate.
+- **Guard:** `tools/rigger-spike/capture-draw-order.mjs` reproduces the owner's case on a known 3D pose ("read at the middle" and "6-unit hysteresis" are mutants). Size a synthetic gate's jitter in real centimetres at the rig's scale: millimetre jitter would not have caught it.
+- **PR:** #1948 (2026-11-26)
 
 ### A 60° tilt on a 2.5D arm left it at full length
 
