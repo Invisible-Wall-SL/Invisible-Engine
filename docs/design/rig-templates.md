@@ -827,8 +827,10 @@ From the [Qwen character blueprint](../guides/qwen-cartoon-character-blueprint.m
    places an image centred on its bone with no offset), scaled so the eyes sit on the eye bones →
    upload the folder through ＋ New rig → Bust with face, or pack it in the Atlas Maker first.
 
-Step 3 is the uncertain one; its synthetic checks pass, the real-output spike is owed
-([status](../status/rigger.md) open item 19).
+Step 3 was the uncertain one. On the first real run (2026-12-01) Qwen-Image-Edit kept every edit
+in register with the neutral and changed almost nothing away from the feature, so the diff cut
+holds; what an edit does to its NEIGHBOURS (half-closed eyes redrawing the brows, angry brows over
+the eyes) is why each feature is looked for in its own zone ([status](../status/rigger.md)).
 
 **From a character that already exists**: a Flipbook clip's frame cut into the template's named
 parts (and its props), filled, packed and rigged on a skeleton fitted to it — designed with a proof
@@ -955,7 +957,7 @@ every rig's Controls section at once), then the version blobs.
 | **T3 — Starter animations** ✅ 2026-11-17                    | `idle`, `blink`, `talk`, `happy`, `surprised`, `win_small`, `win_big` on the template rig                                                                                        | one clip plays unchanged on two characters                      |
 | **T4 — Lip-sync from audio** ✅ 2026-11-17                   | voice clip → `mouth` + `jaw` keys                                                                                                                                                | a line of speech in sync by eye                                 |
 | **T5 — Face from video / flipbook** ✅ 2026-11-17            | MediaPipe face track in the browser → channels → keys (§5.3)                                                                                                                     | a filmed face drives the rig                                    |
-| **T6 — Art blueprint** 🟡 tools 2026-11-17, real run owed    | Qwen variants → named part crops → atlas                                                                                                                                         | a new bust character with no hand cutting beyond the base split |
+| **T6 — Art blueprint** ✅ 2026-12-01 (first real run)        | Qwen variants → named part crops → atlas                                                                                                                                         | a new bust character with no hand cutting beyond the base split |
 | **T7 — Full body** ✅ 2026-11-17 (template)                  | `full-body` template on the same contract (§3.4): skeleton, parts, body channels, starter clips                                                                                  | one walk / celebrate plays unchanged on two characters          |
 | **T7b — Body from video** ✅ 2026-11-17                      | MediaPipe pose points → bone rotations → channel keys (the same import, body half)                                                                                               | a walk from a filmed actor on a cartoon rig                     |
 | **T8 — 📐 Save as template** 🟡 2026-11-18                   | any rig → a shared, versioned template in R2 (§7): parts, controls editor, starter clips as timelines, server-side validation and pose check                                     | a New rig from a saved template keys and plays like a built-in  |
