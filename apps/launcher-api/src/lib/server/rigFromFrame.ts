@@ -142,8 +142,9 @@ export interface StoredCut {
 	clip?: { id: string; frame: number };
 	edited?: string;
 	/** The frame was drawn on an opaque background, which the cut took off (frame-to-rig §4.3b):
-	 * how (`by`: cpu, gpu or sam) and why not as asked. Its outline is the author's to brush. */
-	matte?: { asked: string; by: string; note?: string };
+	 * how (`by`: cpu, gpu or sam), why not as asked, and the author's settings it ran. Its outline
+	 * is the author's to brush. */
+	matte?: { asked: string; by: string; note?: string; settings?: CutMatte };
 }
 
 /** How a cut takes an opaque frame's background off: the CPU's key, or BiRefNet on the GPU. */
@@ -152,6 +153,54 @@ export type CutBackground = (typeof CUT_BACKGROUNDS)[number];
 
 export function cutBackgroundOf(v: unknown): CutBackground {
 	return CUT_BACKGROUNDS.find((b) => b === v) ?? 'cpu';
+}
+
+/** The author's settings for taking an opaque frame's background off (§4.3b; atlas-tool's
+ * `rig_frame_matte.settings_of` is the authority, and clamps each to its range). */
+export const CUT_REMOVERS = ['key', 'sam', 'gpu'] as const;
+export interface CutMatte {
+	remover?: (typeof CUT_REMOVERS)[number];
+	tolerance?: number;
+	threshold?: number;
+	refine?: boolean;
+	grow?: number;
+	feather?: number;
+	add?: [number, number][];
+	remove?: [number, number][];
+}
+const MATTE_NUMBERS = ['tolerance', 'threshold', 'grow', 'feather'] as const;
+const MAX_CLICKS = 24;
+
+function clicksOf(v: unknown): [number, number][] | undefined {
+	if (!Array.isArray(v)) return undefined;
+	return v
+		.filter(
+			(p): p is [number, number] =>
+				Array.isArray(p) &&
+				p.length === 2 &&
+				p.every((c) => typeof c === 'number' && Number.isFinite(c) && c >= 0),
+		)
+		.slice(0, MAX_CLICKS)
+		.map(([x, y]) => [x, y]);
+}
+
+/** The settings a page sent, with only the fields the cut reads (undefined when none were sent). */
+export function cutMatteOf(v: unknown): CutMatte | undefined {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+	const raw = v as Record<string, unknown>;
+	const out: CutMatte = {};
+	const remover = CUT_REMOVERS.find((r) => r === raw.remover);
+	if (remover) out.remover = remover;
+	for (const k of MATTE_NUMBERS) {
+		const n = raw[k];
+		if (typeof n === 'number' && Number.isFinite(n)) out[k] = n;
+	}
+	if (typeof raw.refine === 'boolean') out.refine = raw.refine;
+	const add = clicksOf(raw.add);
+	const remove = clicksOf(raw.remove);
+	if (add) out.add = add;
+	if (remove) out.remove = remove;
+	return out;
 }
 
 /** The frame of clip `clipId` a stored cut was made from, or null when it is another clip's: the
