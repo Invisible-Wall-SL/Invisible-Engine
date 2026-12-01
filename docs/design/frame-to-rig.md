@@ -1644,9 +1644,85 @@ stand-in's 2 px bleed round the arm in front), and all of it more than 3 px from
 prompts, the cut, a leg below the picture's edge not cut, the parts job's profiles and the thigh made
 whole across the forearm; 11 planted mutants, each turning its guard red.
 
-**Owed.** Real SAM 2.1 on a real squat (the stand-in answers drawn parts); NellyRigtest itself.
-The opaque-background matte (`rig_frame_matte.py`) still prompts SAM with the upper body's pose
-points only, so trousers of the background's colour could be keyed off a whole-body frame.
+**The template: Full body with face** (`full-body-face`, v1). The owner asked for a template; Full
+body has no face, and giving it one in place would change every Full body rig. It is Half body (the
+face block's head, the arms from their collarbones, the hands with fingers, its controls, face
+board, clips, motion map and 3D head) standing on Full body's legs piece at Half body's size (Full
+body's legs ×2), the root on the ground between the feet, assembled from `rigTemplateBody.ts`'s
+pieces (one new: `rootMoves`, Hop and Move sideways, which Full body now uses too, byte-identical by
+the presets snapshot). So the face rig (`rigFrameFace.ts`) and the 3D head turn are Half body's
+exactly, and the hands module is Half body's (fingers, simple, none). Its legs carry Full body's IK
+(3D, the knee poles 80 in front) and its 📍 positions (each leg reaching the tracked ankle, the root
+placed by the hips and shoulders). No pose preset: a squat lives in the frame clip and the capture,
+and the leg controls (Step ±25°, Bend knee 60°, facing right) cannot draw a front-view squat in 2D,
+which the template says (`cannot`).
+
+**The rest pose: standing, the squat a fitted pose** (the frame clip), as for Half body:
+
+- every control, starter clip and the 2D capture key turns against the template's rest; a squat
+  rest would start Step leg, walk and idle from a squat and turn the capture's rest directions;
+- the leg IK and Plant feet solve with the bones' lengths: at their 3D length (below) a tracked or
+  planted ankle is in reach and the knee bends toward its pole in front; at the drawn length of a
+  thigh pointing at the camera (0.62 of it) the legs are short and the feet float;
+- the meshes are bound in the frame's pose (F2f) whatever the rest, so the squat draws as cut.
+
+**The fit** (`rigFrameFit.ts`, a template with legs, `hasLegs`): the hip turns to the hips' line and
+sits so both thighs' roots land on the frame's hips (each offset keeping its direction); each leg
+segment takes its **3D length** — drawn length over its drawn share of the tracker's length, the
+share no less than 1 / `LEG_STRETCH` (1.5, as ⤢ Fit's stretch) — and the frame draws it short (its
+image scaled along it, the next joint brought in, as the template's shortening does), so a 3D clip
+turning it toward the camera draws it short once, not twice; standing, the hip is as high as the
+legs reach to the template's ankle height, the root the ground under the lower ankle, and the frame
+moves the hip down into the squat; each foot turns level along its drawn heel → toe. The report
+lists a leg still short at rest past the stretch. A part from another frame takes this frame's
+drawn length including a leg's own shortening.
+
+**The skin** (`skinBends`): the legs as the arms — each thigh over the pelvis at the hip, the knee,
+the ankle — and the torso and the pelvis over the waist (the torso's hem on the pelvis's image, the
+pelvis's top on the spine, before the spine's joint takes the torso). A squat draws a thigh short
+and fat and folded onto its shin: the hip's and the knee's bands are half the segment's rest length
+(not its drawn length, which folded them), and each joint reaches at most 0.4 of the way to the next
+as drawn (the knee's band, across its bisector, otherwise reaches the hip; the hip's, the belly).
+
+**Measured** (`tools/rigger-spike/frame-rig-squat.mjs`, the squat fixture with its drawn labels as
+the cut): the frame clip puts every arm and leg joint 0.0000 px from the frame's; at rest the legs
+stand straight at their lengths, the ankles on the ground, each drawn foot level; near the squat
+(each knee folded 20° further and opened 40°, a step, a lean, a lean and a twist) no leg triangle
+turns over, each keeps ≥ 34% of its area, the shared pixels at every leg joint and the waist come at
+most 1.65 px apart. **Straightened** (the setup: the hips and knees unbent 110–140° from where they
+are bound) 68 triangles turn over on the knees' outsides, the joints' lines at most 5.9 px apart: one
+linear blend across a joint cannot unbend that far. Half-turn helper bones at the hip and the knee
+(a local transform constraint at mix 0.5, the skin across the joint riding them) took the folds to
+0, but pulled a shared pixel 10–22 px apart near the squat, where the rig works; a three-bone tent
+across them kept the seams but folded again — so the joints are the arms' and the straightened legs
+are a ratchet (≤ 80) in the gate. The face as on Half body: Blink moves the head 5.4 px, Mouth open
+3.9, Gaze 2.2, Smile 1.6, nothing below the chin. Hands with fingers (30 finger bones placed), simple
+and none (each hand drawn into its forearm) each pose the frame exactly. 🎥 Motion in 3D with 📍
+Follow positions on a 2 s squatting clip (the fixture swaying): the hips, knees and ankles within
+8.5 px of the track, the knees ≥ 140° bent; the rig made 3D has both legs' IK, the knee poles 76 in
+front; 👣 Plant feet finds each foot planted 0–2 s and holds it within 0.35 units while the hips
+sway 20.
+
+**The scorer and the page.** `rigFrameScore` scores the legs (a thigh or a shin by its drawn share,
+an arm or a hand across it, its joints, in the picture; a foot; the pelvis under the hands and
+forearms) and `scoredFor(names)` keeps the cut's rule (legs and pelvis only for a template with
+legs), which the Parts table plans by (`bestPartFrames(track, main, parts)`; above the waist when
+not given); `vendor/rigger-motion.js` rebuilt. The page colours the leg parts and names Full body
+with face in the hint; a template the fit cannot place (no face: Full body, Bust) is refused when the
+cut starts (`cutTemplateSlots`, `frameFitMissing`), naming the one to pick.
+
+**Gates.** `frame-rig-squat.mjs` (~25 s): Full body refused, the joints, the rest, the skin, the
+face, the modules, the capture, the IK and Plant feet; 13 planted mutants. `check:rig-frame-score`
+(the legs), `check:rig-from-frame` (Full body refused, Full body with face cut for), the presets
+snapshot (the new template's three entries; the others unchanged), `check:rig-templates` and the
+template browser gates run the new template as every built-in.
+
+**Owed.** Real SAM 2.1 on a real squat (the stand-in answers drawn parts); NellyRigtest itself, on
+the authed page against R2 and the live atlas-tool (redeployed). The redraw through the parts job
+(each part made whole) on the squat is the Python job's, not run by the launcher gate. The
+opaque-background matte (`rig_frame_matte.py`) still prompts SAM with the upper body's pose points
+only, so trousers of the background's colour could be keyed off a whole-body frame. A straightened
+squat folds at the knees.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template
 

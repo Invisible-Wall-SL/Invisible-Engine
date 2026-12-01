@@ -107,18 +107,30 @@ const HALF = [
 	'hand_r',
 	'thumb_3_r',
 ];
+/** The bones the frame fit places (`rigFrameFit` NEEDS), the face's among them. */
+const FIT_BONES = ['spine', 'chest', 'neck', 'head', 'face', 'eye_l', 'eye_r'];
+const LEG_SLOTS = ['thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'pelvis'];
+const mockTemplate = (id: string, label: string, slots: string[], face: boolean) => ({
+	id,
+	label,
+	slots: slots.map((name) => ({ name, bone: name })),
+	bones: [
+		...FIT_BONES.filter((b) => face || !['face', 'eye_l', 'eye_r'].includes(b)),
+		...slots,
+	].map((name) => ({ name })),
+});
 mock.module(server('rigTemplateStore.ts'), {
 	namedExports: {
 		rigTemplateForNewRig: async (id: string) =>
 			id === 'half-body'
-				? { id, label: 'Half body', slots: HALF.map((name) => ({ name, bone: name })) }
+				? mockTemplate(id, 'Half body', HALF, true)
 				: id === 'bust-face'
-					? {
-							id,
-							label: 'Bust with face',
-							slots: ['body', 'head'].map((name) => ({ name, bone: name })),
-						}
-					: null,
+					? mockTemplate(id, 'Bust with face', ['body', 'head'], true)
+					: id === 'full-body'
+						? mockTemplate(id, 'Full body', [...LEG_SLOTS, ...HALF], false)
+						: id === 'full-body-face'
+							? mockTemplate(id, 'Full body with face', [...LEG_SLOTS, ...HALF], true)
+							: null,
 	},
 });
 // §7: R2 in memory, the bundle's atlas sync recorded, a sidecar's owner read as the save reads it.
@@ -260,6 +272,18 @@ check(
 	'3. a template without the Half body parts is refused, naming them',
 	!bust.ok && bust.status === 422 && bust.message.includes('upper_arm_l'),
 	JSON.stringify(bust),
+);
+const full = await cutTemplateSlots('full-body');
+check(
+	'3. a template with no face to fit (Full body) is refused before the cut, naming the one to pick',
+	!full.ok && full.status === 422 && full.message.includes('Full body with face'),
+	JSON.stringify(full),
+);
+const whole = await cutTemplateSlots('full-body-face');
+check(
+	'3. Full body with face is cut for, its legs and pelvis among its slots',
+	whole.ok && ['pelvis', 'thigh_l', 'shin_r', 'foot_l'].every((n) => whole.value.slots.includes(n)),
+	JSON.stringify(whole),
 );
 const gone = await cutTemplateSlots('nope');
 check('3. a template that is gone', !gone.ok && gone.status === 404);

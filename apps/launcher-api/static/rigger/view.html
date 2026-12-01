@@ -767,7 +767,7 @@
         <label style="margin-top:9px;" title="Pick a rig export's skeleton (.json, or an .irig), its .atlas and every page image the atlas names, together. It becomes a new rig in this project, saved as .irig; the name above is used, or the skeleton's file name.">or import an exported rig</label>
         <input type="file" id="newRigImport" accept=".json,.irig,.atlas,.txt,.skel,image/png,image/webp,image/jpeg" multiple
           style="width:100%;font-size:11px;color:var(--dim);">
-        <label style="margin-top:9px;" title="Pick a template above (Half body), then a Flipbook clip: its frames are tracked and scored here, the best is picked, and ✂ Cut splits it into the template's parts and props (glasses, a chain, a watch…), each named as the template names it.">or cut a Flipbook frame</label>
+        <label style="margin-top:9px;" title="Pick a template above (Half body, or Full body with face for a whole body), then a Flipbook clip: its frames are tracked and scored here, the best is picked, and ✂ Cut splits it into the template's parts and props (glasses, a chain, a watch…), each named as the template names it.">or cut a Flipbook frame</label>
         <button id="newRigFromFrame" style="width:100%;font-size:11px;">🎞 From a Flipbook frame…</button>
         <label style="margin-top:9px;" title="Pick a template above, then one of this project's sheets drawn your own way: its regions are matched to the template's parts by their names, each part's joints are guessed from its drawing for you to drag where they belong, and 🦴 Create rig fits the template to them, every body part skinned, ready for 🎥 Motion. Every new rig starts from the names and the guesses; a mapping made before (the open rig's, or one left in the dialog) is offered there as ↺ Reuse.">or map your own sheet</label>
         <button id="newRigFromSheet" style="width:100%;font-size:11px;">🗺 From my sheet…</button>
@@ -10947,6 +10947,8 @@ const F2R_COLOURS = {
   torso: [240, 200, 40], neck: [255, 120, 0], head: [40, 200, 255],
   upper_arm_l: [60, 220, 60], lower_arm_l: [30, 120, 255], hand_l: [255, 60, 200],
   upper_arm_r: [140, 255, 120], lower_arm_r: [120, 170, 255], hand_r: [255, 140, 230],
+  pelvis: [200, 120, 60], thigh_l: [170, 60, 220], shin_l: [60, 200, 190], foot_l: [230, 230, 90],
+  thigh_r: [210, 140, 255], shin_r: [140, 235, 220], foot_r: [250, 250, 170],
 };
 const F2R_PROP_COLOURS = [[255, 255, 255], [255, 224, 102], [255, 154, 60], [177, 140, 255], [102, 255, 217], [255, 107, 107]];
 const F2R_MOTIONS = [["rides", "rides its bone"], ["swings", "swings"], ["off", "comes off"]];
@@ -11035,7 +11037,7 @@ function openFrameToRig(){
   const tpl = v.startsWith("template:") ? newRigTemplates.find((t) => "template:" + t.id === v) : null;
   const names = tpl ? tpl.parts.map((p) => p.name) : [];
   if (!tpl || F2R_REQUIRED.some((n) => !names.includes(n))){
-    $("#newRigNote").textContent = "pick Half body (or a template with its parts) above, then cut a frame";
+    $("#newRigNote").textContent = "pick Half body or Full body with face (or a template with their parts) above, then cut a frame";
     return;
   }
   // The modules picked under the template (rig-modules): the parts made and the rig follow them.
@@ -12052,7 +12054,10 @@ async function f2rSourceFrom(part, i){
 // each part's frame, score and why, and a part clicked, then a frame, overrides it.
 function f2rPlanFor(i){
   const M = window.RiggerMotion;
-  return f2r.track && i >= 0 && M && M.bestPartFrames ? M.bestPartFrames(f2r.track, i) : null;
+  if (!f2r.track || i < 0 || !M || !M.bestPartFrames) return null;
+  // The parts the template is cut into: a whole body's legs and pelvis too.
+  const parts = f2r.tpl && M.scoredFor ? M.scoredFor(f2r.tpl.parts.map((p) => p.name)) : undefined;
+  return M.bestPartFrames(f2r.track, i, parts);
 }
 
 // Before the cut: a part's frame picked by hand (its own frame takes it back).

@@ -1945,6 +1945,7 @@ const STARTERS = new Map<string, Record<string, object>>();
 	const BOARD: Record<string, string[]> = {
 		'bust-face': [...FACE_IDS, 'head_nod'],
 		'half-body': [...FACE_IDS, 'head_nod'],
+		'full-body-face': [...FACE_IDS, 'head_nod', 'hop', 'move'],
 		'full-body': [
 			'hop',
 			'move',
@@ -2514,6 +2515,7 @@ const STARTERS = new Map<string, Record<string, object>>();
 	const LIMBS: Record<string, string[]> = {
 		'half-body': ['arm_l', 'arm_r'],
 		'full-body': ['arm_l', 'arm_r', 'leg_l', 'leg_r'],
+		'full-body-face': ['arm_l', 'arm_r', 'leg_l', 'leg_r'],
 	};
 	// Each built-in, then Half body and Full body fitted to a character with shorter forearms and shins
 	// (frame to rig, #1864): the fit keeps each control, pole and space bone on the joint it marks.
