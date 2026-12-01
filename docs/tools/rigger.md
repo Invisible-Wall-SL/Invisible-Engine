@@ -1416,7 +1416,12 @@ An arranged part has no size of its own to set: every drawing keeps the size it 
 A character that already exists as a Flipbook clip can be split into the template's parts and made
 into a rig, instead of drawn part by part. Pick **Half body** (or a template saved from it) in
 **＋ New rig → Apply saved rig or template**, then click **🎞 From a Flipbook frame…** at the bottom
-of the panel. What each step does is the tooltip on the dialog's title.
+of the panel. What each step does is the tooltip on the dialog's title. While anything runs — the
+clip's frames tracked and scored, a cut (and the background taken off before it), a part's frame
+cut, a kept cut opened, the touch-ups kept, the rig made or updated, a redraw queued, ✂ Edit cut
+opening — the round spinner shows what it waits for in the dialog's bar, and on the button that
+started it, which is disabled until it ends; the strip and the Parts list show it while the frames
+are read, and each part of 🎨 Redraw hidden areas while its pass runs.
 
 1. **Pick the clip.** Its frames are tracked in this browser (face, body and hands, as 🎥 Motion
    does), and the **Frames** section of the side panel (the strip) shows every frame with a score:

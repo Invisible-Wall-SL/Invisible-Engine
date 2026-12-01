@@ -114,6 +114,7 @@ async function pageUpdate(M, modules, was) {
 		f2rRenderCut() {},
 		renderEditCut() {},
 		f2rNote() {},
+		f2rWait: () => () => {},
 		showLoading() {},
 		hideLoading() {},
 		showAlert() {},
