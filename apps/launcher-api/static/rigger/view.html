@@ -1048,7 +1048,7 @@
           <span class="seg" id="f2rView">
             <button data-view="assembled" title="Each part from the frame it is cut from, at its own length, turned as this frame draws it, outlined in its frame's colour (the strip and the Parts list use the same colour). Hatched: where this frame drew a part another frame gives, which the fill makes. Touch-ups and joints are on ▣ This frame.">◧ Assembled</button><button data-view="frame" title="The picked frame as it is, with its cut's parts over it: the brush, the lasso and the joints work here.">▣ This frame</button>
           </span>
-          <div class="f2rRow" title="Paint the pixels under the brush onto this part or prop, or draw a loop with the lasso round the pixels to give it (inside the character only). Both off: drag the joints.">
+          <div class="f2rRow" title="Paint the pixels under the brush onto this part or prop, or draw a loop with the lasso round the pixels to give it (inside the character only). On a frame whose background the cut took off (shown hatched), ✕ background takes pixels off the character, and painting a part with Shift held gives hatched pixels back (without Shift a stroke stays inside the character). Both off: drag the joints.">
             <label style="margin:0;"><input type="checkbox" id="f2rBrush"> 🖌 Brush</label>
             <label style="margin:0;"><input type="checkbox" id="f2rLasso"> ◌ Lasso</label>
             <select id="f2rPaint" style="min-width:0;max-width:160px;"></select>
@@ -1071,7 +1071,8 @@
             <div id="f2rStrip"></div>
           </details>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button id="f2rCut" title="Cut the frame into the template's parts and props. The first cut on the service loads the models (up to a minute); a re-cut after dragging a joint takes seconds.">✂ Cut</button>
+            <button id="f2rCut" title="Cut the frame into the template's parts and props. The first cut on the service loads the models (up to a minute); a re-cut after dragging a joint takes seconds. A frame drawn on an opaque background has it taken off first: the hatching on ▣ This frame is what was taken off, for the brush to fix.">✂ Cut</button>
+            <label style="margin:0;align-self:center;" title="Take an opaque background off on the GPU (BiRefNet, on ⚙ Run generation on) rather than the CPU's key. The CPU takes over if the GPU fails or does not answer within 100 s. A frame drawn on transparency is cut as it is. Every frame cut for a part follows this too."><input type="checkbox" id="f2rBgGpu"> 🧽 GPU</label>
             <button id="f2rSave" disabled title="Keep the touch-ups with the cut: the brush's and the lasso's, the props (added, removed, ✓ / ✗, motion, bone) and the frame each part is cut from. Nothing is cut again.">💾 Keep touch-ups</button>
           </div>
           <div class="f2rRow" title="The new rig's name. Its images go to this project's sheet &lt;name&gt;_parts.">
@@ -10719,7 +10720,7 @@ function f2rNudge(dx, dy){
   return true;
 }
 function f2rLoupe(){
-  const d = f2r.drag, img = d && (f2r.frameImg || (f2r.src && f2r.src.draw(f2r.sel)));
+  const d = f2r.drag, img = d && ((f2rMatted() && f2r.sourceImg) || f2r.frameImg || (f2r.src && f2r.src.draw(f2r.sel)));
   if (!img) return null;
   const [w, h] = f2rSize();
   return { at: [d.h.at[0] * w, d.h.at[1] * h], imgs: [img, f2r.overlay].filter(Boolean) };
@@ -10915,7 +10916,7 @@ const F2R_CANDIDATE = 0.05;
 let newRigTemplates = [];
 const f2r = {
   tpl: null, clip: null, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, moved: false,
-  cut: null, labels: null, overlay: null, frameImg: null, ...F2R_CLEAN,
+  cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, ...F2R_CLEAN,
   busy: false, drag: null, painting: false, gen: 0, saved: [], view: "assembled", sourceCuts: {}, partScores: null,
   // ✂ Edit cut: the rig the open cut was made from ({ dir, stem, job, sources }), or null for a new rig.
   edit: null,
@@ -10975,7 +10976,7 @@ function openFrameToRig(){
 // The first guess: the clip's best frame, its joints as tracked and its parts' frames planned, no cut
 // open, nothing made here yet.
 function f2rFresh(){
-  Object.assign(f2r, { sel: -1, frame: null, plan: null, cut: null, labels: null, overlay: null, frameImg: null, moved: false, ...F2R_CLEAN, fresh: true, cutHere: new Set(), undo: null });
+  Object.assign(f2r, { sel: -1, frame: null, plan: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, fresh: true, cutHere: new Set(), undo: null });
   $("#f2rWhy").textContent = "";
   const best = f2r.scores ? f2r.scores.best : null;
   if (best !== null && f2r.track) f2rSelect(best);
@@ -11017,7 +11018,7 @@ async function f2rReuse(){
 // kept, for ↺ Reuse.
 // What ↶ brings back: the cut open, its touch-ups, joints and parts' frames, and the cuts made here.
 function f2rSnapshot(){
-  const keep = ["sel", "frame", "plan", "labels", "overlay", "frameImg", "moved", "fresh", ...Object.keys(F2R_CLEAN)];
+  const keep = ["sel", "frame", "plan", "labels", "overlay", "frameImg", "sourceImg", "moved", "fresh", ...Object.keys(F2R_CLEAN)];
   const undo = Object.fromEntries(keep.map((k) => [k, f2r[k]]));
   return Object.assign(undo, { cut: f2r.cut && JSON.parse(JSON.stringify(f2r.cut)), cutHere: new Set(f2r.cutHere), here: f2r.saved.filter((c) => f2r.cutHere.has(c.job)), why: $("#f2rWhy").textContent });
 }
@@ -11125,7 +11126,7 @@ function closeFrameToRig(){
 async function f2rPickClip(id){
   const clip = (projectClips || []).find((c) => c.id === id);
   if (f2r.src) f2r.src.close();
-  Object.assign(f2r, { clip, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, cut: null, labels: null, overlay: null, frameImg: null, moved: false, ...F2R_CLEAN, saved: [], sourceCuts: {}, partScores: null, fresh: !f2r.edit, kept: [], cutHere: new Set(), undo: null });
+  Object.assign(f2r, { clip, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, saved: [], sourceCuts: {}, partScores: null, fresh: !f2r.edit, kept: [], cutHere: new Set(), undo: null });
   const gen = ++f2r.gen;
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
   if (!clip) return;
@@ -11221,12 +11222,13 @@ async function f2rOpenSaved(c){
   const gen = f2r.gen;
   f2r.busy = true;
   try {
-    const [frameImg, labelsImg, track] = await Promise.all([
+    const [frameImg, labelsImg, track, sourceImg] = await Promise.all([
       f2rLoadImage(c.urls.frame), f2rLoadImage(c.urls.labels),
       fetch(c.urls.track).then((r) => r.ok ? r.json() : Promise.reject(new Error("the cut's joints are gone"))),
+      f2rSourceOf(c),
     ]);
     if (gen !== f2r.gen) return;
-    Object.assign(f2r, { sel: c.frame, frame: track, cut: c, labels: f2rLabelsOf(labelsImg), frameImg, overlay: null, moved: false, ...F2R_CLEAN });
+    Object.assign(f2r, { sel: c.frame, frame: track, cut: c, labels: f2rLabelsOf(labelsImg), frameImg, sourceImg, overlay: null, moved: false, ...F2R_CLEAN });
     f2r.plan = f2rPlanFor(c.frame);
     f2rBuildOverlay();
     f2rRenderStrip(); f2rRenderCut(); f2rDraw();
@@ -11252,7 +11254,7 @@ function f2rSelect(i){
   if (i !== f2r.sel && f2rDirty() && !confirm("Another frame drops this cut's touch-ups. Go on?")) return;
   f2r.sel = i;
   f2r.frame = JSON.parse(JSON.stringify(f2r.track.frames[i]));
-  Object.assign(f2r, { cut: null, labels: null, overlay: null, frameImg: null, moved: false, ...F2R_CLEAN });
+  Object.assign(f2r, { cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN });
   f2r.plan = f2rPlanFor(i);
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
   const row = f2r.scores.rows[i];
@@ -11366,7 +11368,7 @@ function f2rDraw(){
   // Zoomed in past 200%, each pixel of the frame is drawn as a square (where a joint goes on it shows).
   g.imageSmoothingEnabled = b.k < wsPx(2);
   if (assembled) g.drawImage(assembled, b.x, b.y, b.w, b.h);
-  else if (f2r.frameImg) g.drawImage(f2r.frameImg, b.x, b.y, b.w, b.h);
+  else if (f2r.frameImg) g.drawImage(f2rMatted() && f2r.sourceImg ? f2r.sourceImg : f2r.frameImg, b.x, b.y, b.w, b.h);
   else g.drawImage(f2r.src.draw(f2r.sel), b.x, b.y, b.w, b.h);
   if (f2r.overlay && !assembled){ g.imageSmoothingEnabled = false; g.drawImage(f2r.overlay, b.x, b.y, b.w, b.h); }
   if (f2r.lasso && f2r.lasso.length > 1){
@@ -11406,10 +11408,17 @@ function f2rBuildOverlay(){
   const g = c.getContext("2d");
   const img = g.createImageData(w, h);
   const cols = f2r.cut.names.map((_, i) => f2rColour(i));
-  const nParts = f2r.cut.parts.length;
+  const nParts = f2r.cut.parts.length, matted = f2rMatted();
   for (let i = 0; i < f2r.labels.length; i++){
     const v = f2r.labels[i];
-    if (v === 255) continue;
+    if (v === 255){
+      // The background the cut took off, hatched over the frame as drawn.
+      if (matted){
+        const on = (((i % w) + ((i / w) | 0)) & 7) < 3;
+        img.data[i * 4] = 255; img.data[i * 4 + 1] = 40; img.data[i * 4 + 2] = 190; img.data[i * 4 + 3] = on ? 170 : 70;
+      }
+      continue;
+    }
     const col = cols[v];
     img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2];
     img.data[i * 4 + 3] = v < nParts ? 120 : 210;
@@ -11512,9 +11521,10 @@ function f2rSourceCut(job){
   Promise.all([
     f2rLoadImage(c.urls.frame), f2rLoadImage(c.urls.labels),
     fetch(c.urls.track).then((r) => (r.ok ? r.json() : Promise.reject(new Error("the cut's joints are gone")))),
-  ]).then(([img, lab, track]) => {
-    const [w, h] = c.size;
-    entry.data = { cut: c, pixels: f2rPixels(img, w, h), labels: f2rLabelsOf(lab), w, h, segs: f2rSegments(track, w, h) };
+    f2rSourceOf(c),
+  ]).then(([img, lab, track, source]) => {
+    const [w, h] = c.size, labels = f2rLabelsOf(lab);
+    entry.data = { cut: c, pixels: f2rBrushedPixels(img, source, labels, w, h), labels, w, h, segs: f2rSegments(track, w, h) };
     done();
   }, () => { entry.failed = true; done(); });
   return null;
@@ -11569,7 +11579,7 @@ function f2rComposite(){
   const cut = f2r.cut, [w, h] = cut.size, L = f2r.labels;
   const asm = f2rAssembly();
   if (!asm) return null;
-  const base = f2rPixels(f2r.frameImg, w, h);
+  const base = f2rBrushedPixels(f2r.frameImg, f2rMatted() ? f2r.sourceImg : null, L, w, h);
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const g = c.getContext("2d"), img = g.createImageData(w, h), o = img.data;
   const z = new Int32Array(w * h).fill(-1), mark = new Uint8Array(w * h);
@@ -11690,31 +11700,71 @@ function f2rLoadImage(url){
   });
 }
 
+// A frame drawn on an opaque background has it taken off by the cut (frame-to-rig §4.3b): `matte`
+// says how, and the frame as drawn (`source`) is shown under the taken-off area, hatched, for the
+// brush to fix. 🧽 GPU asks BiRefNet rather than the CPU's key, for every frame cut here.
+function f2rMatted(){ return !!(f2r.cut && f2r.cut.matte); }
+function f2rBackground(){ return $("#f2rBgGpu").checked ? "gpu" : "cpu"; }
+function f2rSourceOf(cut){
+  return cut.matte && cut.urls && cut.urls.source ? f2rLoadImage(cut.urls.source).catch(() => null) : Promise.resolve(null);
+}
+function f2rMatteNote(cut){
+  const m = cut.matte;
+  if (!m) return "";
+  return "background taken off " + (m.by === "gpu" ? "on the GPU" : m.by === "sam" ? "by SAM's outline" : "on the CPU") + (m.note ? " (" + m.note + ")" : "") + ": fix it with the brush on ▣ This frame";
+}
+// A cut's pixels as the brush leaves them, as the parts step reads them (rig_frame_matte.brushed): on
+// a matted cut a pixel painted onto a part is the character's (its edge colour kept, or the frame as
+// drawn where the matte took it off), one painted to the background is not, and a soft edge left
+// with no part within two pixels goes with the background.
+function f2rBrushedPixels(frameImg, sourceImg, labels, w, h){
+  const base = f2rPixels(frameImg, w, h);
+  if (!sourceImg) return base;
+  const src = f2rPixels(sourceImg, w, h);
+  for (let i = 0; i < labels.length; i++){
+    const a = base[i * 4 + 3];
+    if (labels[i] !== 255 && a <= 127){
+      if (a === 0) base.set(src.subarray(i * 4, i * 4 + 3), i * 4);
+      base[i * 4 + 3] = 255;
+    } else if (labels[i] === 255 && a > 127) base[i * 4 + 3] = 0;
+    else if (labels[i] === 255 && a > 0){
+      const x = i % w, y = (i / w) | 0;
+      let near = false;
+      for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++){
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && labels[yy * w + xx] !== 255){ near = true; break; }
+      }
+      if (!near) base[i * 4 + 3] = 0;
+    }
+  }
+  return base;
+}
+
 async function f2rCut(){
   if (f2r.busy || f2r.sel < 0 || !f2r.clip) return;
   if (f2r.brushDirty && !confirm("Re-cutting replaces the brush's touch-ups. Go on?")) return;
-  const gen = f2r.gen, sel = f2r.sel;
+  const gen = f2r.gen, sel = f2r.sel, background = f2rBackground();
   f2r.busy = true;
   $("#f2rCut").disabled = true;
-  f2rNote(f2r.cut ? "re-cutting…" : "cutting… (the first cut on the service loads the models: up to a minute)");
+  f2rNote((f2r.cut ? "re-cutting…" : "cutting… (the first cut on the service loads the models: up to a minute)") + (background === "gpu" ? " — 🧽 the GPU takes an opaque background off" : ""));
   try {
     const r = await fetch("/api/rigger/from-frame", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clipId: f2r.clip.id, frame: sel, track: f2r.frame, templateId: f2r.tpl.id, job: f2r.cut ? f2r.cut.job : undefined }),
+      body: JSON.stringify({ clipId: f2r.clip.id, frame: sel, track: f2r.frame, templateId: f2r.tpl.id, job: f2r.cut ? f2r.cut.job : undefined, background }),
     });
     if (!r.ok) throw new Error(await respErr(r));
     const cut = await r.json();
-    const [frameImg, labelsImg] = await Promise.all([f2rLoadImage(cut.urls.frame), f2rLoadImage(cut.urls.labels)]);
+    const [frameImg, labelsImg, sourceImg] = await Promise.all([f2rLoadImage(cut.urls.frame), f2rLoadImage(cut.urls.labels), f2rSourceOf(cut)]);
     if (gen !== f2r.gen || sel !== f2r.sel) return;
     cut.saved = Date.now();
     f2r.saved = [cut, ...f2r.saved.filter((c) => c.frame !== sel)];
     f2r.cutHere.add(cut.job);
     delete f2r.sourceCuts[cut.job];
-    Object.assign(f2r, { cut, labels: f2rLabelsOf(labelsImg), frameImg, overlay: null, moved: false, ...F2R_CLEAN });
+    Object.assign(f2r, { cut, labels: f2rLabelsOf(labelsImg), frameImg, sourceImg, overlay: null, moved: false, ...F2R_CLEAN });
     f2rBuildOverlay();
     f2rRenderStrip(); f2rRenderCut(); f2rDraw();
     const t = cut.timings || {};
-    const done = "cut in " + (t.total_s ?? "?") + " s: " + cut.parts.length + " parts, " + cut.props.length + " props";
+    const done = "cut in " + (t.total_s ?? "?") + " s: " + cut.parts.length + " parts, " + cut.props.length + " props" + (cut.matte ? "; " + f2rMatteNote(cut) : "");
     f2rNote(done);
     const taken = await f2rApplyPlan();
     if (taken.length) f2rNote(done + "; " + taken.join(", ") + " from their best frames");
@@ -11761,7 +11811,7 @@ async function f2rSourceFrom(part, i){
     try {
       const r = await fetch("/api/rigger/from-frame", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ clipId: f2r.clip.id, frame: i, track: f2r.track.frames[i], templateId: f2r.tpl.id }),
+        body: JSON.stringify({ clipId: f2r.clip.id, frame: i, track: f2r.track.frames[i], templateId: f2r.tpl.id, background: f2rBackground() }),
       });
       if (!r.ok) throw new Error(await respErr(r));
       kept = await r.json();
@@ -11910,7 +11960,7 @@ function f2rRemoveProp(name){
   Object.assign(f2r, { brushDirty: true, namesDirty: true, propsDirty: true });
   // The brush keeps painting what it painted, which now sits one index down.
   const paint = $("#f2rPaint"), was = Number(paint.value);
-  paint.value = String(was > idx ? was - 1 : was === idx ? 0 : was);
+  paint.value = String(was === 255 ? 255 : was > idx ? was - 1 : was === idx ? 0 : was);
   f2rBuildOverlay(); f2rRenderCut(); f2rDraw();
 }
 
@@ -11926,10 +11976,10 @@ function f2rLassoFill(){
   g.beginPath();
   pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.closePath(); g.fill();
-  const a = g.getImageData(0, 0, w, h).data, to = Number($("#f2rPaint").value);
+  const a = g.getImageData(0, 0, w, h).data, to = Number($("#f2rPaint").value), free = f2rMatted() && f2r.lassoBack;
   let changed = false;
   for (let i = 0; i < f2r.labels.length; i++)
-    if (a[i * 4 + 3] > 127 && f2r.labels[i] !== 255 && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
+    if (a[i * 4 + 3] > 127 && (free || f2r.labels[i] !== 255) && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
   if (changed){ f2r.brushDirty = true; f2rBuildOverlay(); }
   f2rRenderCut(); f2rDraw();
 }
@@ -12016,7 +12066,10 @@ function f2rRenderCut(){
   cut.names.forEach((n, i) => {
     const o = document.createElement("option"); o.value = String(i); o.textContent = n; paint.appendChild(o);
   });
-  if (painting !== "" && Number(painting) < cut.names.length) paint.value = painting;
+  if (cut.matte){
+    const o = document.createElement("option"); o.value = "255"; o.textContent = "✕ background"; paint.appendChild(o);
+  }
+  if (painting !== "" && (Number(painting) < cut.names.length || (painting === "255" && cut.matte))) paint.value = painting;
   // Sizes as the map now draws them (touch-ups move pixels before they are kept).
   const px = new Array(cut.names.length).fill(0);
   if (f2r.labels) for (const v of f2r.labels) if (v < px.length) px[v]++;
@@ -12101,13 +12154,15 @@ function f2rPaintAt(ev){
   const sx = (ev.clientX - r.left) * cv.width / r.width, sy = (ev.clientY - r.top) * cv.height / r.height;
   const [w, h] = f2r.cut.size;
   const fx = (sx - b.x) / b.k, fy = (sy - b.y) / b.k;
-  const rad = f2rBrushRadius(), to = Number($("#f2rPaint").value);
+  // On a matted cut, Shift gives hatched (taken-off) pixels back; without it a part's stroke stays
+  // inside the character, as on any cut, so a loose stroke never pulls background into a part.
+  const rad = f2rBrushRadius(), to = Number($("#f2rPaint").value), free = f2rMatted() && ev.shiftKey;
   let changed = false;
   for (let y = Math.max(0, Math.floor(fy - rad)); y <= Math.min(h - 1, Math.ceil(fy + rad)); y++)
     for (let x = Math.max(0, Math.floor(fx - rad)); x <= Math.min(w - 1, Math.ceil(fx + rad)); x++){
       if ((x - fx) ** 2 + (y - fy) ** 2 > rad * rad) continue;
       const i = y * w + x;
-      if (f2r.labels[i] !== 255 && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
+      if ((free || f2r.labels[i] !== 255) && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
     }
   if (changed){ f2r.brushDirty = true; f2rBuildOverlay(); f2rDraw(); $("#f2rSave").disabled = false; }
 }
@@ -12117,7 +12172,7 @@ async function f2rSave(){
   if (!f2r.cut || f2r.busy) return false;
   const cut = f2r.cut, [w, h] = cut.size;
   const bare = cut.props.find((p) => p.added && !f2rHostOf(p));
-  if (bare){ f2rNote("paint " + bare.name + " onto the frame first (or 🗑 it)"); return false; }
+  if (bare){ f2rNote("paint " + bare.name + " over a part first: it hangs from the part under it (or 🗑 it)"); return false; }
   const body = {
     job: cut.job, etag: cut.etag,
     props: cut.props.map((p) => ({
@@ -12690,6 +12745,8 @@ function wireFrameToRig(){
   $("#f2rStartOver").onclick = f2rStartOver;
   $("#f2rUndoStart").onclick = f2rUndoStartOver;
   $("#f2rCut").onclick = f2rCut;
+  $("#f2rBgGpu").checked = tlPref("f2rBgGpu", false) === true;
+  $("#f2rBgGpu").onchange = () => tlSavePref("f2rBgGpu", $("#f2rBgGpu").checked);
   $("#f2rSave").onclick = f2rSave;
   $("#f2rCreate").onclick = () => (f2r.edit ? f2rUpdate() : f2rCreate());
   $("#editCutBtn").onclick = openEditCut;
@@ -12722,7 +12779,7 @@ function wireFrameToRig(){
   cv.onmousedown = (ev) => {
     if (f2r.busy || f2r.sel < 0 || f2rAssembled()) return;
     if ($("#f2rBrush").checked && f2r.cut){ f2r.painting = true; f2rPaintAt(ev); return; }
-    if ($("#f2rLasso").checked && f2r.cut){ f2r.lasso = [onFrame(ev)]; f2rDraw(); return; }
+    if ($("#f2rLasso").checked && f2r.cut){ f2r.lasso = [onFrame(ev)]; f2r.lassoBack = ev.shiftKey; f2rDraw(); return; }
     const [x, y] = at(ev), best = f2rHandleAt([x, y]);
     if (best){ f2r.drag = { h: best, x, y }; f2r.pick = f2rKey(best); f2rDraw(); }
   };

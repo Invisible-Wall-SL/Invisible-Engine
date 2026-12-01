@@ -7,6 +7,7 @@ import {
 	JOB_ID,
 	clipFrameKeys,
 	cutFrameOf,
+	cutBackgroundOf,
 	cutTemplateSlots,
 	jobRoot,
 	newJobId,
@@ -26,11 +27,12 @@ const MAX_TRACK_BYTES = 1_000_000;
 
 /**
  * Cut a Flipbook frame into a rig template's parts and props (frame to rig F1,
- * docs/design/frame-to-rig.md §4.3). Body `{ clipId, frame, track, templateId, job? }`: the clip's
- * frame index, its 🎥 Motion track frame (with any joint the author dragged) and the template;
- * `job` re-cuts into an earlier cut's folder. atlas-tool runs SAM 2.1 and the props step and writes
- * `<project>/rig-from-frame/<job>/`; the answer is its `cut.json` plus the URLs the page draws.
- * Gated by `rigger`.
+ * docs/design/frame-to-rig.md §4.3). Body `{ clipId, frame, track, templateId, job?, background? }`:
+ * the clip's frame index, its 🎥 Motion track frame (with any joint the author dragged) and the
+ * template; `job` re-cuts into an earlier cut's folder; `background` (`cpu`, the default, or `gpu`)
+ * is how a frame drawn on an opaque background has it taken off first (§4.3b). atlas-tool runs SAM
+ * 2.1 and the props step and writes `<project>/rig-from-frame/<job>/`; the answer is its `cut.json`
+ * plus the URLs the page draws. Gated by `rigger`.
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const scope = await gate(locals, cookies, {
@@ -78,6 +80,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 				track,
 				template: template.value,
 				clip: { id: clipId, frame },
+				background: cutBackgroundOf(body.background),
 			}),
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
@@ -94,7 +97,9 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 };
 
 /** The URLs the page draws a cut from, cache-busted. */
-function cutUrls(root: string): Record<'frame' | 'labels' | 'overlay' | 'track', string> {
+function cutUrls(
+	root: string,
+): Record<'frame' | 'labels' | 'overlay' | 'track' | 'source', string> {
 	const v = Date.now().toString(36);
 	const url = (name: string) =>
 		`/api/editor/asset?key=${encodeURIComponent(`${root}/${name}`)}&v=${v}`;
@@ -103,6 +108,8 @@ function cutUrls(root: string): Record<'frame' | 'labels' | 'overlay' | 'track',
 		labels: url('labels.png'),
 		overlay: url('overlay.png'),
 		track: url('track.json'),
+		// The frame as drawn, kept by a cut that took its background off (`matte`).
+		source: url('source.png'),
 	};
 }
 

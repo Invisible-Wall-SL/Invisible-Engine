@@ -141,6 +141,17 @@ export interface StoredCut {
 	sources?: Record<string, string>;
 	clip?: { id: string; frame: number };
 	edited?: string;
+	/** The frame was drawn on an opaque background, which the cut took off (frame-to-rig §4.3b):
+	 * how (`by`: cpu, gpu or sam) and why not as asked. Its outline is the author's to brush. */
+	matte?: { asked: string; by: string; note?: string };
+}
+
+/** How a cut takes an opaque frame's background off: the CPU's key, or BiRefNet on the GPU. */
+export const CUT_BACKGROUNDS = ['cpu', 'gpu'] as const;
+export type CutBackground = (typeof CUT_BACKGROUNDS)[number];
+
+export function cutBackgroundOf(v: unknown): CutBackground {
+	return CUT_BACKGROUNDS.find((b) => b === v) ?? 'cpu';
 }
 
 /** The frame of clip `clipId` a stored cut was made from, or null when it is another clip's: the
@@ -191,13 +202,15 @@ export async function rawLabels(png: Uint8Array): Promise<{ data: Uint8Array; wi
 /**
  * The author's brushed label map, checked against the cut's: the same size, every value a part
  * or prop of the cut, and the character's outline unchanged (the brush moves a patch between
- * parts, never in or out of the character). Read from the red channel of the page's PNG; answered
- * as the 8-bit grey PNG the cut writes.
+ * parts, never in or out of the character) — unless `outlineFree`: a cut whose background the cut
+ * itself took off (`matte`), whose outline is the author's to fix. Read from the red channel of the
+ * page's PNG; answered as the 8-bit grey PNG the cut writes.
  */
 export async function checkedLabels(
 	png: Uint8Array,
 	before: Uint8Array,
 	names: number,
+	outlineFree = false,
 ): Promise<Resolved<Uint8Array>> {
 	const decode = async () => ({
 		mine: await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
@@ -217,7 +230,7 @@ export async function checkedLabels(
 	const step = mine.info.channels;
 	for (let i = 0; i < out.length; i++) {
 		const v = mine.data[i * step];
-		if ((v === BACKGROUND) !== (theirs.data[i] === BACKGROUND))
+		if (!outlineFree && (v === BACKGROUND) !== (theirs.data[i] === BACKGROUND))
 			return {
 				ok: false,
 				status: 400,

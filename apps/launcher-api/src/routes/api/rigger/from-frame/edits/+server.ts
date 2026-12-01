@@ -30,7 +30,9 @@ const MAX_LABELS_BYTES = 4_000_000;
  * it is taken from (`sources`). Body `{ job, etag, labels?, names?, props?, sources? }`: `labels` a
  * PNG data URL whose red channel is each pixel's index in the names, `etag` the `cut.json` the page
  * read — a cut re-run or saved elsewhere since is a 409. Nothing is cut again. A prop left ✗ keeps
- * its pixels and is drawn as part of its host. Gated by `rigger`.
+ * its pixels and is drawn as part of its host. On a cut whose background the cut took off
+ * (`matte`) the map may also move the outline: a pixel painted onto a part or to the background
+ * (255), which the parts step reads as the frame's alpha. Gated by `rigger`.
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const { clientKey, projectKey } = await gate(locals, cookies, {
@@ -72,7 +74,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		if (png.length > MAX_LABELS_BYTES) throw error(413, 'The label map is too large.');
 		const before = await getObjectBytes(`${root}/labels.png`);
 		if (!before) throw error(404, 'That cut has no label map.');
-		const checked = await checkedLabels(png, before.body, next.names.length);
+		const checked = await checkedLabels(png, before.body, next.names.length, !!cut.matte);
 		if (!checked.ok) throw error(checked.status, checked.message);
 		// Each part's and prop's size as the map now draws it.
 		const counts = labelCounts((await rawLabels(checked.value)).data, next.names.length);
