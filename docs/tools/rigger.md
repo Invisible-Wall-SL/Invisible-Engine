@@ -1512,8 +1512,9 @@ of the panel. What each step does is the tooltip on the dialog's title.
    behind the arms, held to the mirror of the side that shows; the head behind the glasses — and
    what it hides is **filled on the CPU**: the drawn edge carried along the made outline, inside it a
    smear (right for a seam's few pixels, a smear across a big hole behind a hand over the chest).
-   Nothing is filled outside the outline and the part's own pixels are never touched. The GPU fill
-   that redraws those is not built yet. Each part is turned to its bone's rest (arms hanging down)
+   Nothing is filled outside the outline and the part's own pixels are never touched. A part you
+   picked a GPU redraw for under **🎨 Redraw hidden areas** (below) takes that instead. Each part is
+   turned to its bone's rest (arms hanging down)
    on the project sheet `<name>_parts`, named as the template names it, the props among them, and
    never stretched to the template's length. Each **hand** is one mesh over its finger bones, which
    sit on the frame's fingers, so the hand's curl, spread and thumb controls bend the drawn fingers.
@@ -1537,7 +1538,7 @@ of the panel. What each step does is the tooltip on the dialog's title.
    does not draw a closed eye, and a mouth shape moves the jaw, lips and corners rather than drawing
    a mouth; drawn closed eyes and mouth shapes wait for the GPU face edits. The rig is the template with the character's own limb lengths and the frame's pose as its clip
    **frame**, so every control and starter clip plays from the template's rest; it opens when made.
-   The report lists what was filled on the CPU, any part the frame's edge cut off, any arm segment the
+   The report lists what was filled on the CPU and what was redrawn on the GPU, any part the frame's edge cut off, any arm segment the
    frame draws short (pointing at the camera: it stays short; take it from a frame showing it
    side-on), the parts taken from other frames, what of the drawn face moves, and the template parts no frame makes (the face block's shapes, hand poses, angles), as a
    template create does. **⤢ Fit rig to the capture** later stretches a limb's art at most ×1.5 and
@@ -1581,6 +1582,34 @@ the rig's cut again. **🔄 Update rig** takes 🦴 Create rig's place:
   new rig has it, and the report says what moved. The choice is recorded once the rig is saved.
 - It is **one ↶ undo** (the rig, its source and its art together) and is saved straight away through
   💾 Save, under the same conflict check. ↶ then 💾 puts the rig back on the art it had.
+- The parts take the GPU redraws picked under **🎨 Redraw hidden areas**; a part its sheet already
+  drew with a redraw starts picked, so an update keeps it unless you pick CPU.
+
+#### Redraw what the parts hide on the GPU (🎨 Redraw hidden areas)
+
+What a part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on
+the CPU at 🦴 Create rig: the outline is right, the inside a smear. The **🎨 Redraw hidden areas
+(GPU)** section in the dialog's side panel (hover its header for the details) redraws it with
+Qwen-Image-Edit, one pass per part with the part shown alone, and changes only those hidden pixels:
+never what the frame shows, never the part's outline. It works the same before 🦴 Create rig and in
+✂ Edit cut.
+
+1. **🎨** (the section's icon) queues the redraw of every part that hides enough on this project's ⚙
+   Run generation on (RunPod, or your own ComfyUI). Touch-ups not kept yet are kept first. It takes
+   minutes; the section shows each part queued, redrawing, redrawn or failed, and you can close the
+   dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut.
+2. Each part's row shows its **CPU fill** and, once done, its **GPU redraw**; click the pair to compare
+   them large over the stage (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts
+   that hide almost nothing, and props, are listed as CPU fill only.
+3. Pick **CPU** or **GPU** per part. A part redrawn after you clicked 🎨 is picked GPU; **↻** redraws one
+   part again with a new seed.
+4. **🦴 Create rig** or **🔄 Update rig** takes your picks; the report says which parts were redrawn. A
+   redraw made before the cut changed (a re-cut, a moved joint, another frame for the part) is taken
+   only if that part's canvas is still the same; otherwise the part keeps its CPU fill and the report
+   says so — 🎨 again.
+
+The redraws are kept beside the cut (`rig-from-frame/<job>/fill/`), never shipped; the redraw you take
+goes into the rig's sheet and ships with it.
 
 A rig made from a frame before rigs remembered their cut shows ✂ too. While its cut is still kept,
 clicking it finds the cut and links the rig to it (each part's mesh is then compared with today's

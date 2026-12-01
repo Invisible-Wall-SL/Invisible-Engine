@@ -122,6 +122,9 @@ async function pageUpdate(M, modules, was) {
 		f2rApplyUpdate: async () => {},
 		saveToR2: async () => {},
 		reportFrameUpdate() {},
+		f2rFillPicks: () => ({}),
+		f2rFillReport: () => '',
+		f2rFillReset() {},
 		respErr: async () => 'HTTP',
 		$: () => ({ classList: { remove() {}, add() {} } }),
 		fetch: async (url, init) => {

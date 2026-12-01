@@ -1456,6 +1456,25 @@ crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
   another frame or module set) or `missing`. The sheet's stamp lists the redraws taken
   (`rig_from_frame.gpu`), so the art says how it was filled and ships through the ordinary chain.
 
+**In the Rigger** (🎨 Redraw hidden areas (GPU), a foldable section of the frame-to-rig dialog, the
+same before 🦴 Create rig and in ✂ Edit cut).
+
+- **The launcher.** `POST /api/rigger/from-frame/fill` (`{ job, etag, modules?, rig?, parts?, seed? }`)
+  places the parts with `planCutParts` (`$lib/server/rigFramePlan.ts`, now shared with the sheet
+  route, so a redraw is made on the canvases the sheet packs) and queues the job; `GET ?job=` lists
+  the cut's redraws through atlas-tool (which is what resumes an orphaned one), each part's pictures
+  added (`fillUrls`: before, what the model saw, after once done), and with `&dir=&stem=` the rig's
+  `current` redraws, read off the stamp of the sheet its bundle is drawn from (`currentRedraws`). The
+  sheet route takes `gpu` (`redrawPicks`: a redraw id for each part the cut places) and answers
+  the ones taken. All three in `$lib/server/rigFrameFill.ts`.
+- **The page** reads the cut's redraws when a cut opens, and again on a backoff (5 s, ×1.5, at most a
+  minute) while one runs and the dialog is open; closed, nothing is read. Each part's row shows its CPU
+  fill and its newest redraw (click: the two side by side over the stage; Esc closes that first), its
+  state, CPU / GPU and ↻ (that part again, a new seed). A part starts picked GPU when the rig's sheet
+  is drawn with a redraw of it, or when a redraw queued in this page is done; a failed one cannot be
+  picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu`; the report says which were taken,
+  which were not (stale or gone) and whether a redraw is still running.
+
 **Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈30 s): a fake ComfyUI and a fake RunPod
 endpoint on localhost whose model paints the noise mask one colour, R2 a dict with real
 preconditions. The graph (core nodes, links, T6's files and settings, the mask and the part where
@@ -1465,12 +1484,20 @@ collected not resubmitted, lost once and twice, held elsewhere left, the boot sw
 taking a redraw (made pixels only, stale, missing, rounding, the sheet and its stamp), routing
 (the author's own ComfyUI and token) and refusals; 18 mutants, each guard's jobs under a deadline so a
 hung mutant turns red. `test_rig_frame_parts.py` refuses a bad `gpu`.
+`tools/rigger-spike/frame-rig-redraw-browser.mjs` (≈8 s, the shipped page against a fake API whose
+redraw moves on a step per read): 🎨 off with no cut and queued on the cut's ETag, the page reading
+again by itself and stopping when done, a redrawn part picked, a failed one not pickable, the
+comparison and Esc, ↻ with a seed, the picks sent by Create rig and the report, ✂ Edit cut reading
+with the rig and picking the redraw its sheet draws, 🔄 Update rig sending them; 9 page mutants
+(`--mutants`). `check:rig-from-frame` §8: the picks, the pictures' keys, the rig's current redraws
+(3 mutants run by hand).
 
 **Owed.**
 
 - The real run on Qwen-Image-Edit-2509 (§8.6), judged by eye, the torso first: the masked
   part-alone pass is what is built; the unmasked "arms removed" edit (§4.4) is the fallback to try
   if it draws arms back.
+- Not verified on the authed page against R2 and the live atlas-tool.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template
 

@@ -22,6 +22,10 @@
  *     from; a save takes the rig's `frame-source.json` on its ETag and refuses a stale, malformed or
  *     other rig's one, or one drawn from a sheet not the rig's or made again since; once stored, the
  *     bundle is synced from the sheet it names, and left alone when it already is.
+ *  8. 🎨 Redraw hidden areas (F3): the redraws a sheet is asked to take are a redraw for each part
+ *     the cut places, anything else refused; a redraw shows each part's CPU fill and what the model
+ *     saw, its GPU redraw once done, under the cut's folder; a rig is drawn with the redraws its
+ *     sheet's stamp names.
  */
 import { mock } from 'node:test';
 import sharp from 'sharp';
@@ -637,6 +641,70 @@ check(
 	'7. … not synced from a sheet made again since the save checked it, and a failing sync answers false, never throws',
 	!lateRemade && !failing && synced.length === 1,
 	JSON.stringify({ lateRemade, failing, synced: synced.length }),
+);
+
+// 8. 🎨 Redraw hidden areas (F3): the picks a sheet takes, the pictures a redraw shows, and the
+//    redraws a rig is drawn with now (its sheet's stamp).
+const G = await import('../src/lib/server/rigFrameFill');
+const placedParts = new Set(['torso', 'upper_arm_l']);
+const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+check(
+	'8. the picks are a redraw for parts the cut places; none sent is none taken',
+	alike(G.redrawPicks({ torso: 'fill-abc123' }, placedParts), { torso: 'fill-abc123' }) &&
+		alike(G.redrawPicks(undefined, placedParts), {}) &&
+		alike(G.redrawPicks(null, placedParts), {}),
+);
+check(
+	"8. … refused: a part the cut does not place, an id that is no redraw's, a list, a number",
+	G.redrawPicks({ tail: 'fill-abc123' }, placedParts) === null &&
+		G.redrawPicks({ torso: '../fill-abc123' }, placedParts) === null &&
+		G.redrawPicks({ torso: 'FILL-ABC123' }, placedParts) === null &&
+		G.redrawPicks([['torso', 'fill-abc123']], placedParts) === null &&
+		G.redrawPicks({ torso: 7 }, placedParts) === null,
+);
+const cutRoot = `${PREFIX}/rig-from-frame/f2r-redraw-1`;
+const shown = G.fillUrls(cutRoot, {
+	fill: 'fill-abc123',
+	job: 'f2r-redraw-1',
+	status: 'running',
+	cutEtag: '"c1"',
+	parts: { torso: { status: 'done' }, upper_arm_l: { status: 'submitted' } },
+});
+const keyOf = (u: string | undefined) =>
+	u ? decodeURIComponent(u.replace('/api/editor/asset?key=', '')) : '';
+const under = `${cutRoot}/fill/fill-abc123/`;
+check(
+	"8. each part shows its CPU fill and what the model saw, its GPU redraw only once done, under the cut's redraw",
+	keyOf(shown.urls.torso.before) === `${under}torso.cpu.png` &&
+		keyOf(shown.urls.torso.input) === `${under}torso.in.png` &&
+		keyOf(shown.urls.torso.after) === `${under}torso.gpu.png` &&
+		keyOf(shown.urls.upper_arm_l.before) === `${under}upper_arm_l.cpu.png` &&
+		!('after' in shown.urls.upper_arm_l),
+	JSON.stringify(shown.urls),
+);
+const painted = `${PREFIX}/spines/Painted`;
+const paintedSheet = `${PREFIX}/manifests/atlas_manifest_Painted_parts.json`;
+store.set(`${painted}/source.json`, {
+	text: JSON.stringify({ manifestKey: paintedSheet }),
+	etag: '"s"',
+});
+store.set(paintedSheet, {
+	text: JSON.stringify({
+		rig_from_frame: { job: 'f2r-redraw-1', gpu: { torso: 'fill-abc123', head: '../x' } },
+	}),
+	etag: '"m"',
+});
+const now = await G.currentRedraws(painted);
+store.set(paintedSheet, {
+	text: JSON.stringify({ rig_from_frame: { job: 'f2r-redraw-1' } }),
+	etag: '"m2"',
+});
+const unstamped = await G.currentRedraws(painted);
+const noSheet = await G.currentRedraws(`${PREFIX}/spines/Plain`);
+check(
+	"8. a rig is drawn with the redraws its sheet's stamp names, an id that is no redraw's left out; with no stamp or no sheet, none",
+	alike(now, { torso: 'fill-abc123' }) && alike(unstamped, {}) && alike(noSheet, {}),
+	JSON.stringify({ now, unstamped, noSheet }),
 );
 
 if (failed) {

@@ -228,6 +228,22 @@
   .f2rRow { display:flex; align-items:center; gap:6px; margin:6px 0 2px; }
   .f2rRow select { width:auto; min-width:0; }
   .f2rSwatch { display:inline-block; width:10px; height:10px; border-radius:2px; flex:0 0 auto; }
+  /* 🎨 Redraw hidden areas (GPU): each part's CPU fill and GPU redraw, and which one the rig takes. */
+  .f2rFill { display:flex; align-items:center; gap:6px; margin:3px 0; }
+  .f2rFill .f2rFillName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .f2rFill .f2rFillState { color:var(--dim); flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .f2rFill .f2rFillState.bad { color:var(--danger); }
+  .f2rFillPics { display:flex; gap:2px; cursor:zoom-in; flex:0 0 auto; }
+  .f2rFillPics img, .f2rFillPics span { width:36px; height:36px; object-fit:contain; border-radius:3px; background:#808080; }
+  .f2rFillPics span { display:inline-flex; align-items:center; justify-content:center; color:var(--dim); font-size:10px; }
+  .f2rFill .seg button { padding:1px 6px; font-size:10px; }
+  .f2rFill .seg button.on { background:var(--accent); color:#000; }
+  #f2rCompare { position:absolute; inset:0; display:none; z-index:3; background:#808080; padding:8px; gap:8px; }
+  #f2rCompare.open { display:flex; }
+  #f2rCompare figure { flex:1; min-width:0; margin:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  #f2rCompare img { flex:1; min-height:0; width:100%; object-fit:contain; }
+  #f2rCompare figcaption { font-size:11px; color:#000; }
+  #f2rCompare .f2rIcon { position:absolute; top:6px; right:6px; }
   .f2rRow.part { cursor:pointer; border-radius:3px; }
   .f2rRow.part:hover, .f2rRow.part.pick { background:var(--hover, rgba(255,255,255,.06)); }
   .f2rRow.part.pick { outline:1px solid var(--accent); }
@@ -1013,7 +1029,7 @@
   <div id="f2rModal" class="rigModal ws">
     <div class="modal-box">
       <div class="modal-head">
-        <b title="The quick way: pick the clip, ✂ Cut, 🦴 Create rig. The clip is tracked here and every frame scored (★ the best, picked); each part is scored on every frame too — whole, not covered, facing the camera, its joints sure — and the Parts list shows the frame each is cut from, its score and why (◧ another frame: ✂ Cut takes the part from there; ★ on a kept cut takes it now). The stage shows the cut ◧ Assembled: each part drawn from its own frame, outlined in that frame's colour, which the strip and the Parts list use too; ▣ This frame shows the picked frame alone. Click a part's frame chip, then a frame in the strip, to pick its frame yourself. In detail: a limb pointing at the camera or out of the picture, a hand over the body or the face, a joint not found all cost. ✂ Cut splits the picked frame into the template's parts (SAM 2.1, prompted from the joints) and finds the props on it. Drag a joint the tracker missed, then re-cut; paint a patch onto another part with the brush or the lasso; click a part, then another frame in the strip, to cut that part from that frame; ＋ adds a prop (name it, then paint it), 🗑 gives a prop's pixels back to the parts under it, and each prop's bone is yours to pick; 💾 keeps the touch-ups with the cut (nothing is cut again). ＋ New rig always starts from the clip's best frame with no cut open, as the first time: ↺ Reuse opens a cut kept before (the picked frame's, else the newest), and ↺ Start over takes the dialog back to that first guess; ✂ Edit cut in a frame-made rig's panel opens the cut it was made from. 🦴 Create rig makes each part whole, fills what it hides on the CPU (a smear past the seams, until the GPU fill), turns it to its bone's rest and packs the sheet &lt;name&gt;_parts; the rig is the template fitted to the frame's joints, with the frame's pose as the clip “frame”.">🎞 FRAME TO RIG <span id="f2rTpl" class="pill"></span></b>
+        <b title="The quick way: pick the clip, ✂ Cut, 🦴 Create rig. The clip is tracked here and every frame scored (★ the best, picked); each part is scored on every frame too — whole, not covered, facing the camera, its joints sure — and the Parts list shows the frame each is cut from, its score and why (◧ another frame: ✂ Cut takes the part from there; ★ on a kept cut takes it now). The stage shows the cut ◧ Assembled: each part drawn from its own frame, outlined in that frame's colour, which the strip and the Parts list use too; ▣ This frame shows the picked frame alone. Click a part's frame chip, then a frame in the strip, to pick its frame yourself. In detail: a limb pointing at the camera or out of the picture, a hand over the body or the face, a joint not found all cost. ✂ Cut splits the picked frame into the template's parts (SAM 2.1, prompted from the joints) and finds the props on it. Drag a joint the tracker missed, then re-cut; paint a patch onto another part with the brush or the lasso; click a part, then another frame in the strip, to cut that part from that frame; ＋ adds a prop (name it, then paint it), 🗑 gives a prop's pixels back to the parts under it, and each prop's bone is yours to pick; 💾 keeps the touch-ups with the cut (nothing is cut again). ＋ New rig always starts from the clip's best frame with no cut open, as the first time: ↺ Reuse opens a cut kept before (the picked frame's, else the newest), and ↺ Start over takes the dialog back to that first guess; ✂ Edit cut in a frame-made rig's panel opens the cut it was made from. 🦴 Create rig makes each part whole, fills what it hides on the CPU (a smear past the seams) or takes the GPU redraw you picked under 🎨 Redraw hidden areas, turns it to its bone's rest and packs the sheet &lt;name&gt;_parts; the rig is the template fitted to the frame's joints, with the frame's pose as the clip “frame”.">🎞 FRAME TO RIG <span id="f2rTpl" class="pill"></span></b>
         <span style="flex:1;"></span>
         <button id="f2rClose" style="padding:1px 8px;">✕</button>
       </div>
@@ -1044,7 +1060,7 @@
           </span>
           <button class="f2rIcon" data-ws-side title="Show or hide the side panel (its splitter resizes it; a double-click on the splitter resets it)" aria-label="Show or hide the side panel">◨</button>
           </div>
-          <div class="wsStage"><canvas id="f2rStage" class="wsCanvas"></canvas></div>
+          <div class="wsStage"><canvas id="f2rStage" class="wsCanvas"></canvas><div id="f2rCompare" role="dialog" aria-label="CPU fill and GPU redraw compared"></div></div>
           <div id="f2rWhy" style="font-size:11px;color:var(--dim);min-height:14px;"></div>
         </div>
         <div class="resizer" id="f2rRes" title="drag to resize · double-click to reset"></div>
@@ -1064,6 +1080,10 @@
           </div>
           <div id="f2rParts"></div>
           <div id="f2rProps"></div>
+          <details class="wsSec" id="f2rRedraw" open>
+            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, one pass per part, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
+            <div id="f2rRedrawBody"></div>
+          </details>
           <div id="f2rMore" style="color:var(--dim);margin-top:4px;"></div>
         </div>
       </div>
@@ -11098,6 +11118,8 @@ function f2rModulesPicked(whole){
 function closeFrameToRig(){
   if (f2rDirty() && !confirm("Close without keeping the touch-ups?")) return;
   $("#f2rModal").classList.remove("open");
+  // A redraw is not watched while the dialog is shut; it is read again when the dialog opens.
+  f2rFillReset(null);
 }
 
 async function f2rPickClip(id){
@@ -11974,6 +11996,7 @@ function f2rPartRow(part, sw, px){
 
 function f2rRenderCut(){
   f2rReuseUi();
+  f2rFillSync();
   $("#f2rCut").textContent = f2r.cut ? (f2r.moved ? "✂ Re-cut (joints moved)" : "✂ Re-cut") : "✂ Cut";
   $("#f2rCut").disabled = f2r.busy;
   $("#f2rSave").disabled = !(f2r.cut && f2rDirty());
@@ -12130,6 +12153,226 @@ async function f2rSave(){
   } finally { f2r.busy = false; f2rRenderCut(); }
 }
 
+// ---- 🎨 Redraw hidden areas (GPU), docs/design/frame-to-rig.md §12 F3 ------------------------------
+// What a part hides behind another is filled on the CPU at 🦴 Create rig; atlas-tool can redraw it with
+// Qwen-Image-Edit, one pass per part, the part alone (rig_frame_fill.py). 🎨 queues that for the open
+// cut (POST /api/rigger/from-frame/fill: the launcher places the parts as the sheet does); the job runs
+// on atlas-tool, and this page reads it back on a backoff while the dialog is open (GET, which is also
+// what makes atlas-tool take on a job its container left). Each part shows its CPU fill and its newest
+// redraw; the author picks per part, and 🦴 Create rig / 🔄 Update rig send the picks as `gpu`. A rig's
+// parts drawn with a redraw now (`current`, off its sheet's stamp) start picked.
+// fills: the cut's redraws, newest first; picks: part → fill (GPU) or null (CPU); mine: the redraws
+// queued in this page, whose parts are picked once done; peek: the part compared on the stage.
+const F2R_FILL_WAIT = [5000, 60000];
+const f2rFill = { job: null, fills: [], current: {}, picks: {}, mine: new Set(), timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null };
+
+function f2rFillReset(job){
+  clearTimeout(f2rFill.timer);
+  Object.assign(f2rFill, { job, fills: [], current: {}, picks: {}, timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null });
+  f2rComparePart(null);
+}
+
+// The cut open now: its redraws read when it changes, and the section drawn again.
+function f2rFillSync(){
+  const job = f2r.cut ? f2r.cut.job : null;
+  if (job !== f2rFill.job){
+    f2rFillReset(job);
+    if (job) f2rFillLoad();
+  }
+  f2rFillRender();
+}
+
+async function f2rFillLoad(){
+  const job = f2rFill.job;
+  clearTimeout(f2rFill.timer);
+  // Not read while the dialog is shut: the next sync with it open reads it.
+  if (job && !$("#f2rModal").classList.contains("open")) f2rFill.job = null;
+  if (!f2rFill.job) return;
+  const e = f2r.edit;
+  const q = "job=" + encodeURIComponent(job) + (e ? "&dir=" + encodeURIComponent(e.dir) + "&stem=" + encodeURIComponent(e.stem) : "");
+  try {
+    const r = await fetch("/api/rigger/from-frame/fill?" + q, { cache: "no-store" });
+    if (job !== f2rFill.job) return;
+    if (!r.ok) throw new Error(await respErr(r));
+    const j = await r.json();
+    if (job !== f2rFill.job) return;
+    f2rFill.fills = j.fills || [];
+    f2rFill.current = j.current || {};
+    f2rFill.error = "";
+    f2rFillPickDefaults();
+  } catch (err){
+    if (job !== f2rFill.job) return;
+    f2rFill.error = "couldn't read the redraws: " + (err && err.message ? err.message : err);
+  }
+  f2rFillRender();
+  // Read again on a backoff while a redraw runs and the dialog shows this cut.
+  if (f2rFill.fills.some((d) => d.status !== "done")){
+    f2rFill.timer = setTimeout(() => { if (job === f2rFill.job) f2rFillLoad(); }, f2rFill.wait);
+    f2rFill.wait = Math.min(F2R_FILL_WAIT[1], Math.round(f2rFill.wait * 1.5));
+  }
+}
+
+// Each part's newest redraw (the list is newest first) and the part's record in it.
+function f2rFillLatest(){
+  const out = {};
+  for (const d of f2rFill.fills)
+    for (const [part, rec] of Object.entries(d.parts || {}))
+      if (!out[part]) out[part] = { doc: d, rec, urls: (d.urls || {})[part] || {} };
+  return out;
+}
+function f2rFillOf(fill){ return f2rFill.fills.find((d) => d.fill === fill) || null; }
+
+// A part keeps what the author picked; else the redraw the rig is drawn with now, while it is still
+// listed; else, once a redraw queued here is done, that redraw.
+function f2rFillPickDefaults(){
+  const latest = f2rFillLatest();
+  for (const [part, l] of Object.entries(latest)){
+    if (part in f2rFill.picks) continue;
+    const cur = f2rFill.current[part];
+    if (cur && f2rFillOf(cur)){ f2rFill.picks[part] = cur; continue; }
+    if (f2rFill.mine.has(l.doc.fill) && l.rec.status === "done") f2rFill.picks[part] = l.doc.fill;
+  }
+}
+
+// The redraws 🦴 Create rig / 🔄 Update rig take: each part picked GPU whose redraw is done.
+function f2rFillPicks(){
+  const out = {};
+  for (const [part, fill] of Object.entries(f2rFill.picks)){
+    const d = fill && f2rFillOf(fill);
+    if (d && d.parts[part] && d.parts[part].status === "done") out[part] = fill;
+  }
+  return out;
+}
+function f2rFillRunning(){ return f2rFill.fills.filter((d) => d.status !== "done"); }
+
+// 🎨 (every part that hides enough) or ↻ (one part, a new seed): the touch-ups kept first, since the
+// redraw is made from the cut as stored.
+async function f2rFillStart(parts){
+  if (!f2r.cut || f2r.busy || f2rFill.busy) return;
+  if (f2rDirty() && !(await f2rSave())) return;
+  const cut = f2r.cut, e = f2r.edit;
+  f2rFill.busy = true; f2rFillRender();
+  try {
+    const body = { job: cut.job, etag: cut.etag };
+    if (f2r.modules) body.modules = f2r.modules;
+    if (e) body.rig = { dir: e.dir, stem: e.stem };
+    if (parts){ body.parts = parts; body.seed = Math.floor(Math.random() * 2 ** 31); }
+    const r = await fetch("/api/rigger/from-frame/fill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(await respErr(r));
+    const j = await r.json();
+    if (cut.job !== f2rFill.job) return;
+    f2rFill.mine.add(j.fill.fill);
+    f2rFill.fills = [j.fill, ...f2rFill.fills.filter((d) => d.fill !== j.fill.fill)];
+    for (const p of Object.keys(j.fill.parts || {})) delete f2rFill.picks[p];
+    f2rFill.wait = F2R_FILL_WAIT[0];
+    f2rFill.error = "";
+    f2rNote("🎨 redraw queued: " + Object.keys(j.fill.parts).join(", "));
+  } catch (err){
+    f2rFill.error = "couldn't queue the redraw: " + (err && err.message ? err.message : err);
+  } finally {
+    f2rFill.busy = false;
+    f2rFillRender();
+    clearTimeout(f2rFill.timer);
+    f2rFill.timer = setTimeout(f2rFillLoad, f2rFill.wait);
+  }
+}
+
+const F2R_FILL_STATE = { queued: "queued", submitted: "redrawing…", done: "redrawn", failed: "failed: CPU fill kept" };
+
+function f2rFillRender(){
+  const box = $("#f2rRedrawBody"); if (!box) return;
+  box.innerHTML = "";
+  const icon = (glyph, label, fn, off) => {
+    const x = document.createElement("button"); x.className = "f2rIcon"; x.textContent = glyph; x.title = label;
+    x.setAttribute("aria-label", label); x.disabled = !!off; x.onclick = (ev) => { ev.stopPropagation(); fn(); }; return x;
+  };
+  const head = document.createElement("div"); head.className = "f2rRow"; head.style.margin = "2px 0";
+  const state = document.createElement("span"); state.style.cssText = "flex:1;min-width:0;color:var(--dim);";
+  const running = f2rFillRunning();
+  state.textContent = !f2r.cut ? "✂ Cut first" : f2rFill.busy ? "queueing…"
+    : running.length ? "the GPU is redrawing (" + Object.values(running[0].parts).filter((p) => p.status === "done" || p.status === "failed").length + "/" + Object.keys(running[0].parts).length + ")"
+    : f2rFill.fills.length ? "pick each part's fill" : "CPU fill only";
+  if (f2rFill.error){ state.textContent = f2rFill.error; state.style.color = "var(--danger)"; }
+  state.title = state.textContent;
+  head.appendChild(state);
+  head.appendChild(icon("🎨", "Redraw what every part hides on the GPU (queued; a few minutes)", () => f2rFillStart(null), !f2r.cut || f2r.busy || f2rFill.busy || running.length > 0));
+  box.appendChild(head);
+  if (!f2r.cut) return;
+  const latest = f2rFillLatest();
+  for (const [part, l] of Object.entries(latest)){
+    const row = document.createElement("div"); row.className = "f2rFill"; row.dataset.part = part;
+    const nm = document.createElement("span"); nm.className = "f2rFillName"; nm.textContent = part;
+    nm.title = part + ": " + (l.rec.made_px || 0).toLocaleString() + " px hidden";
+    const st = document.createElement("span"); st.className = "f2rFillState";
+    const stale = l.doc.cutEtag && l.doc.cutEtag !== f2r.cut.etag;
+    st.textContent = F2R_FILL_STATE[l.rec.status] || l.rec.status;
+    if (l.rec.status === "failed"){ st.classList.add("bad"); st.title = l.rec.error || ""; }
+    else if (stale){ st.textContent += " · on an earlier cut"; st.title = "Made before the cut was touched up or re-cut: taken only if this part's canvas is unchanged (else its CPU fill is kept)."; }
+    const pics = document.createElement("span"); pics.className = "f2rFillPics";
+    pics.title = "Compare the CPU fill (left) with the GPU redraw (right), large";
+    const before = document.createElement("img"); before.src = l.urls.before; before.alt = part + " with its CPU fill";
+    pics.appendChild(before);
+    if (l.urls.after){ const after = document.createElement("img"); after.src = l.urls.after; after.alt = part + " redrawn on the GPU"; pics.appendChild(after); }
+    else { const s = document.createElement("span"); s.textContent = l.rec.status === "failed" ? "✕" : "…"; pics.appendChild(s); }
+    pics.onclick = () => f2rComparePart(f2rFill.peek === part ? null : part);
+    const seg = document.createElement("span"); seg.className = "seg";
+    const picked = f2rFill.picks[part] || null;
+    const earlier = !!picked && picked !== l.doc.fill;
+    const cpu = document.createElement("button"); cpu.textContent = "CPU";
+    cpu.title = "Keep the CPU fill: what the part hides, painted from the part's own colours";
+    cpu.className = picked ? "" : "on";
+    cpu.onclick = () => { f2rFill.picks[part] = null; f2rFillRender(); };
+    const gpu = document.createElement("button"); gpu.textContent = "GPU";
+    gpu.title = earlier ? "Taking an earlier GPU redraw (the one the rig is drawn with now); click to take the newest once it is done" : "Take the GPU redraw";
+    gpu.className = picked ? "on" : "";
+    gpu.onclick = () => { if (l.rec.status === "done"){ f2rFill.picks[part] = l.doc.fill; f2rFillRender(); } };
+    cpu.disabled = f2r.busy;
+    gpu.disabled = f2r.busy || (l.rec.status !== "done" && !earlier);
+    seg.appendChild(cpu); seg.appendChild(gpu);
+    row.appendChild(nm); row.appendChild(st); row.appendChild(pics); row.appendChild(seg);
+    row.appendChild(icon("↻", "Redraw " + part + " again with a new seed", () => f2rFillStart([part]), f2r.busy || f2rFill.busy || running.length > 0));
+    box.appendChild(row);
+  }
+  const skipped = f2rFill.fills.length ? Object.entries(f2rFill.fills[0].skipped || {}) : [];
+  if (skipped.length){
+    const s = document.createElement("div"); s.style.color = "var(--dim)";
+    s.textContent = "CPU fill only: " + skipped.map(([p]) => p).join(", ");
+    s.title = skipped.map(([p, why]) => p + " — " + why).join("\n");
+    box.appendChild(s);
+  }
+  if (f2rFill.peek) f2rComparePart(f2rFill.peek);
+}
+
+// The part's CPU fill and GPU redraw side by side over the stage (✕, Esc or a second click closes it).
+function f2rComparePart(part){
+  const box = $("#f2rCompare"); if (!box) return;
+  const l = part && f2rFillLatest()[part];
+  f2rFill.peek = l ? part : null;
+  box.innerHTML = "";
+  box.classList.toggle("open", !!l);
+  if (!l) return;
+  for (const [url, caption] of [[l.urls.before, part + " · CPU fill"], [l.urls.after, part + " · GPU redraw" + (l.rec.status === "done" ? "" : " (" + (F2R_FILL_STATE[l.rec.status] || l.rec.status) + ")")]]){
+    const f = document.createElement("figure");
+    if (url){ const im = document.createElement("img"); im.src = url; im.alt = caption; f.appendChild(im); }
+    const c = document.createElement("figcaption"); c.textContent = caption; f.appendChild(c);
+    box.appendChild(f);
+  }
+  const x = document.createElement("button"); x.className = "f2rIcon"; x.textContent = "✕"; x.title = "Close the comparison (Esc)";
+  x.setAttribute("aria-label", "Close the comparison"); x.onclick = () => f2rComparePart(null);
+  box.appendChild(x);
+}
+
+// What the report says of the redraws: taken, kept on the CPU because stale or gone, still running.
+function f2rFillReport(sheet){
+  const rows = Object.entries(sheet.parts || {});
+  const taken = rows.filter(([, p]) => p.redraw && p.redraw.taken).map(([n]) => n);
+  const refused = rows.filter(([, p]) => p.redraw && !p.redraw.taken).map(([n, p]) => n + " (" + (p.redraw.why === "stale" ? "the part changed since it was redrawn" : "its redraw is gone") + ")");
+  const running = f2rFillRunning();
+  return (taken.length ? "Redrawn on the GPU (🎨): " + taken.join(", ") + ".\n\n" : "") +
+    (refused.length ? "Kept on the CPU fill, their redraw not taken: " + refused.join(", ") + ". 🎨 redraws them again.\n\n" : "") +
+    (running.length ? "🎨 The GPU is still redrawing; ✂ Edit cut on the rig shows each part's redraw when it is done, and 🔄 Update rig takes the ones you pick.\n\n" : "");
+}
+
 // 🦴 Create rig: the cut made into the sheet <name>_parts (atlas-tool, through the launcher, which fits
 // the template to the cut's joints), then the rig made from that sheet with the fit, as ＋ New rig
 // makes any template rig, and opened.
@@ -12146,7 +12389,7 @@ async function f2rCreate(){
   try {
     const r = await fetch("/api/rigger/from-frame/sheet", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ job: cut.job, etag: cut.etag, name, modules: f2r.modules || {} }),
+      body: JSON.stringify({ job: cut.job, etag: cut.etag, name, modules: f2r.modules || {}, gpu: f2rFillPicks() }),
     });
     if (!r.ok) throw new Error(await respErr(r));
     const sheet = await r.json();
@@ -12157,23 +12400,25 @@ async function f2rCreate(){
     });
     if (!r2.ok) throw new Error(await respErr(r2));
     const j = await r2.json();
+    const redrawn = f2rFillReport(sheet);
     $("#f2rModal").classList.remove("open");
+    f2rFillReset(null);
     $("#newRig").style.display = "none"; $("#newRigName").value = ""; $("#f2rName").value = "";
     f2rNote("");
     await loadSkeletons(true);
     const target = skeletons.find((s) => s.dir_b64 === j.dir && s.skeleton_file === j.stem + ".irig");
     if (target && await selectSkeleton(target)) setEditMode(true);
-    reportFrameRig(name, clip, cut, sheet, j.template);
+    reportFrameRig(name, clip, cut, sheet, j.template, redrawn);
   } catch (e){ f2rNote(""); reportNewRigError(e, name); }
   finally { hideLoading(); f2r.busy = false; f2rRenderCut(); }
 }
 
 // What a rig made from a frame has: its parts and props, what the CPU filled, what the frame's edge
 // cut off and the template parts no frame makes (face shapes, hand poses), as a template create says.
-function reportFrameRig(name, clip, cut, sheet, template){
+function reportFrameRig(name, clip, cut, sheet, template, redrawn = ""){
   const rows = Object.entries(sheet.parts || {});
   const props = rows.filter(([, p]) => p.prop).length;
-  const filled = rows.filter(([, p]) => p.filled).map(([n, p]) => n + " " + p.occluded_px.toLocaleString() + " px");
+  const filled = rows.filter(([, p]) => p.filled === "cpu").map(([n, p]) => n + " " + p.occluded_px.toLocaleString() + " px");
   const off = rows.filter(([, p]) => p.cut_off >= 0.5 || p.skipped).map(([n]) => n);
   const short = (sheet.foreshortened || []).map((f) => f.part + " at " + f.ratio.toFixed(2) + " of its length");
   const taken = Object.entries(sheet.frames || {}).map(([p, f]) => p + " from frame " + (f === null ? "?" : f));
@@ -12185,7 +12430,8 @@ function reportFrameRig(name, clip, cut, sheet, template){
     (cut.names.includes("neck") ? "" : " This cut has no neck part (cut before the neck was separated): ✂ Re-cut gives the neck its own bone.") + "\n\n" +
     (taken.length ? "Cut from other frames (their own length; the clip “frame” still poses this one): " + taken.join(", ") + ".\n\n" : "") +
     (into.length ? "Drawn into the part above them, their module left out: " + into.join("; ") + ".\n\n" : "") +
-    (filled.length ? "What the parts hide was filled on the CPU inside each part's own outline, Telea's smear inside past the seams until the GPU fill:\n  " + filled.join(", ") + "\n\n" : "") +
+    (filled.length ? "What the parts hide was filled on the CPU inside each part's own outline, Telea's smear inside past the seams (✂ Edit cut → 🎨 redraws it on the GPU):\n  " + filled.join(", ") + "\n\n" : "") +
+    redrawn +
     (off.length ? "Cut off by the frame's edge, so little or none of it is drawn: " + off.join(", ") + ". A frame that shows it makes it whole.\n\n" : "") +
     (short.length ? "Drawn short in this frame (toward the camera), kept that short, never stretched to its length: " + short.join(", ") + ". A frame that shows it side-on makes it whole.\n\n" : "") +
     (sheet.face ? sheet.face + "\n\n" : "") +
@@ -12311,10 +12557,11 @@ async function f2rUpdate(){
   try {
     const r = await fetch("/api/rigger/from-frame/sheet", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify(Object.assign({ job: cut.job, etag: cut.etag, rig: { dir: e.dir, stem: e.stem } }, f2r.modules ? { modules: f2r.modules } : {})),
+      body: JSON.stringify(Object.assign({ job: cut.job, etag: cut.etag, gpu: f2rFillPicks(), rig: { dir: e.dir, stem: e.stem } }, f2r.modules ? { modules: f2r.modules } : {})),
     });
     if (!r.ok) throw new Error(await respErr(r));
     const sheet = await r.json();
+    const redrawn = f2rFillReport(sheet);
     showLoading("Updating the rig…");
     let plan = await f2rUpdatePlan(sheet, cut, []);
     const keep = [];
@@ -12326,6 +12573,7 @@ async function f2rUpdate(){
     if (warn && !confirm(warn + "\n\nOK updates “" + e.stem + "” (one ↶ undo); Cancel leaves it as it is.")){ f2rNote("not updated"); return; }
     await f2rApplyUpdate(plan);
     $("#f2rModal").classList.remove("open");
+    f2rFillReset(null);
     f2rNote("");
     hideLoading();
     await saveToR2();
@@ -12334,7 +12582,7 @@ async function f2rUpdate(){
       await putModules({ dir: e.dir, stem: e.stem, projectKey: rigProjectKey || curProjectKey }, plan.modules || {});
       f2r.modulesWas = Object.assign({}, plan.modules || {});
     }
-    reportFrameUpdate(e.stem, plan.report, moved && dirty);
+    reportFrameUpdate(e.stem, plan.report, moved && dirty, redrawn);
   } catch (err){
     f2rNote("");
     showAlert("Couldn't update the rig:\n\n" + (err && err.message ? err.message : err), "Update failed");
@@ -12408,12 +12656,13 @@ function linkedNote(rep){
   return "The neck bends now: " + rep.linked.map((l) => l.bone + " (above " + l.below + ")").join(", ") + " put in, its drawing skinned across both. Its clips pose as they did; Head nod shares a nod along the neck from now on, and a capture imported again bends the neck toward the face instead of sliding it.\n\n";
 }
 
-function reportFrameUpdate(stem, rep, unrecorded){
+function reportFrameUpdate(stem, rep, unrecorded, redrawn = ""){
   const kept = rep.handEdited.filter((h) => h.kept).map((h) => h.part);
   const removed = rep.removed.map((x) => x.name + (x.keptBone ? " (its bone kept)" : ""));
   showAlert(
     "“" + stem + "” is updated from its cut" + (dirty ? " but NOT saved yet: 💾 Save keeps it, its new art with it." : " and saved.") + " ↶ undoes it.\n\n" +
     "Rebuilt from the cut: " + rep.replaced.join(", ") + ".\n\n" +
+    redrawn +
     linkedNote(rep) +
     modulesNote(rep) +
     (unrecorded ? "The new module set is recorded once the rig is saved: 💾 Save, then ✂ Edit cut and 🔄 Update rig with the same choice.\n\n" : "") +
@@ -12490,6 +12739,7 @@ function wireFrameToRig(){
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !$("#f2rModal").classList.contains("open")) return;
     if (f2rStopPick()) return;
+    if (f2rFill.peek){ f2rComparePart(null); return; }
     closeFrameToRig();
   });
 }
