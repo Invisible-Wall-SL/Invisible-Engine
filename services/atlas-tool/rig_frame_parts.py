@@ -78,6 +78,10 @@ LIMBS = {
     "lower_arm_l": ("elbow_l", "wrist_l"),
     "upper_arm_r": ("shoulder_r", "elbow_r"),
     "lower_arm_r": ("elbow_r", "wrist_r"),
+    # A full body's legs (the cut reads them only for a template that has them); a foot runs from
+    # its ankle to its toes.
+    **{f"{k}_{s}": (f"{a}_{s}", f"{b}_{s}") for s in "lr"
+       for k, a, b in (("thigh", "hip", "knee"), ("shin", "knee", "ankle"), ("foot", "ankle", "toe"))},
 }
 # A part whose joints lie this much outside the frame is reported cut off by its edge.
 CROPPED = 0.5
@@ -627,7 +631,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     frame: placed or not here, none is made."""
     h, w = labels.shape
     alpha = rgba[..., 3]
-    j = R.joints_of(track, w, h)
+    j = R.joints_of(track, w, h, R.has_legs(cut["names"]))
     edged = with_edges(labels, alpha)
     masks, hosts = part_masks(labels, cut)
     edge_masks, _ = part_masks(edged, cut)

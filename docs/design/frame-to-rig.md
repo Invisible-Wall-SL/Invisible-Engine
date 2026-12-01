@@ -1593,6 +1593,61 @@ part still starts on its CPU fill in the page (it does not win everywhere).
   stays the torso's fallback if its interior is ever drawn back as an arm.
 - Not verified on the authed page against R2 and the live atlas-tool.
 
+### F2k — A whole body, squatting (2026-12-01)
+
+The owner, on a new clip (NellyRigtest, 81 frames: a whole character squatting, the knees deeply
+bent, one fist at the chin, the other forearm across the knee, and talking): "as you can see is a
+full body with facial animation in a squat position. I do not seem to have a rig template for this,
+can you make one?"
+
+**Measured first**, on the shipped code and a squatting fixture (below), with Full body:
+
+- **The cut never cut a leg.** Its parts were Half body's: the pelvis and both legs went to the torso
+  (the shins and feet 100%, the thighs 51–78%) and to the arms lying over them (the right thigh 28%
+  to the forearm across it, 11% to its upper arm, 10% to its hand). Pose points 25–32 were never read.
+- **🦴 Create rig refused Full body outright** ("the template has no face, eye_l, eye_r bone to fit"):
+  the fit places the face's bones, and Full body has no face.
+- **The scorer** scored no leg, and refused nothing for a squat (0.80 overall, the torso marked down
+  for the forearm across the knee).
+
+**The cut (atlas-tool, `rig_from_frame.py`).**
+
+- **Legs only for a template with legs** (`has_legs`, `cut_parts`): its slots naming a thigh, shin or
+  foot read the knees, ankles, heels and toes (checked in reach like the rest) and cut the pelvis and
+  each leg's thigh, shin and foot. Half body's pelvis slot stays in its torso, as before.
+- **Prompts along each leg's bone**, its positive points kept off whatever may be drawn over it (an
+  arm, a hand, the other leg's segments: an elbow on a knee, a forearm laid across it, a knee's end
+  over its shin's top), the arm or hand across it a negative, and an arm lying over a leg takes that
+  leg as a negative. A box round the joints padded by the leg's width (a thigh 0.28 of the shoulders,
+  a shin 0.22, a foot 0.18). The torso stops at the waist (0.72 of the way to the hips) with the
+  pelvis below it a negative. A segment with under half its bone in the picture is not cut.
+- **A limb cut in two by a part in front of it stays whole.** The partition hands a part's stray
+  pieces to the neighbour they touch most; a piece a part drawn in front cuts off (a forearm across a
+  thigh), of 150 px or more and 60% inside the part's own capsule, now stays the part's. On Half
+  body's fixture this changes nothing (its partition and stats are as before).
+- **The parts job** draws each leg on behind what covers it along its bone (`LIMBS`: hip → knee,
+  knee → ankle, ankle → toe), as the arms are; the GPU redraw has prompts for the pelvis and legs.
+
+**The fixture** (`tools/frame-to-rig/make_squat_fixture.py` → `services/atlas-tool/fixtures/
+rig_from_frame_squat/`): a character drawn here, built as a 3D pose (MediaPipe's world points)
+projected to the picture, so the 2D track and the 3D points agree: the knees folded 137° (144° as
+drawn), the thighs pointing at the camera (drawn at 0.62 of their length), the left fist at the
+chin with its elbow on the knee, the right forearm across the knee with its hand over the thigh.
+Each pixel's part is known (`drawn.png`).
+
+**Measured on it** (SAM stood in by one that answers the drawn parts its positive points fall on
+less those a negative falls on, 2 px wider): the pelvis and every other leg segment keep 93–100% of
+their pixels; the thigh under the forearm and hand 73% (37% before the split rule; the rest is the
+stand-in's 2 px bleed round the arm in front), and all of it more than 3 px from another part.
+
+**Gate** `services/atlas-tool/test_rig_from_frame_squat.py` (~30 s): the joints, the parts, the
+prompts, the cut, a leg below the picture's edge not cut, the parts job's profiles and the thigh made
+whole across the forearm; 11 planted mutants, each turning its guard red.
+
+**Owed.** Real SAM 2.1 on a real squat (the stand-in answers drawn parts); NellyRigtest itself.
+The opaque-background matte (`rig_frame_matte.py`) still prompts SAM with the upper body's pose
+points only, so trousers of the background's colour could be keyed off a whole-body frame.
+
 ## 13. From my sheet — an artist's own sheet mapped to the template
 
 The owner, 2026-11-24: "a new option, where I can select my own image sheet with regions, and be

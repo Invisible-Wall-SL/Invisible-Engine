@@ -156,6 +156,17 @@ PROMPTS = {
                  "or fingers.",
     "hand": "Repaint the smeared, blurry patches of this hand so they look like the rest of it: the "
             "same skin, fingers, rings and shading.",
+    "pelvis": "Repaint the smeared, blurry patches of these hips so they look like the rest of them: "
+              "the same trousers or skirt, belt, folds and shading. Do not draw legs, arms, hands or "
+              "fingers.",
+    "thigh": "Repaint the smeared, blurry patches of this thigh so they look like the rest of it, "
+             "ending in a rounded knee: the same trousers or skin, folds and shading. Do not draw a "
+             "shin, a foot, an arm, a hand or fingers.",
+    "shin": "Repaint the smeared, blurry patches of this lower leg so they look like the rest of it, "
+            "down to the ankle: the same trousers or skin, folds and shading. Do not draw a foot, an "
+            "arm, a hand or fingers.",
+    "foot": "Repaint the smeared, blurry patches of this foot so they look like the rest of it: the "
+            "same shoe or skin, laces and shading.",
 }
 DETAIL_ASK = (" Match the sharpness, fine texture and line detail of the surrounding painted areas: "
               "no blur, no smoothing.")
