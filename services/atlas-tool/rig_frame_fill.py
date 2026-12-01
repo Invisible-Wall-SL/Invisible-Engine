@@ -19,6 +19,12 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
    (`detail_after`). A part's passes run in turn, each recorded like a Standard one; its picture is
    stitched once the last is in.
+   **Patch fill** (`quality: "patch"`): no model at all. The made pixels are filled on the CPU with
+   patches of the part's own pixels (`rig_frame_fill_patch`, OpenCV's shift-map), each part in a child
+   process stopped at PATCH_TIMEOUT_SECONDS. It is crisp where Telea smears; it is kept and taken per
+   part like a GPU redraw (`<part>.gpu.png`). The GPU's real runs, inpainting models included, found
+   nothing better: an edit model redraws what its reference shows, and FLUX.2 klein and Qwen-Image
+   base inpainting paint the background into a hole beside the silhouette (§12 F3).
 3. **Queued and resumed, never waited on in a request.** `start` answers at once. A thread runs the
    job's passes, one pass at a time in the whole process (the GPU is spent serially), each recorded
    in `fill.json` (compare-and-swap) as it is submitted, under a lease on the job. A container that
@@ -38,7 +44,8 @@ model in a subfolder) and whose missing node or model fails the job before anyth
         <part>.in.png     what the model is shown: the part alone, CPU-filled, scaled (High detail:
                           its first crop; <part>.in<k>.png the rest)
         <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
-        <part>.gpu.png    the canvas with the redraw in its made pixels (the "after"), once done
+        <part>.gpu.png    the canvas with the redraw (or the patch fill) in its made pixels (the
+                          "after"), once done
     <client>/<project>/_jobs/rigfill/<fill>.json   `{job}` while the job runs: what the boot sweep reads
 
 Authoring scratch, like the cut: never baked. A redraw ships only through the parts job's sheet.
@@ -63,6 +70,7 @@ import numpy as np
 from PIL import Image
 
 import cloud_paths as project_paths
+import rig_frame_fill_patch as patch
 import rig_frame_parts as P
 import rig_from_frame as R
 import storage
@@ -89,7 +97,11 @@ GROW = 4
 MAX_PARTS = 24
 # 🎨's quality: "standard" is one pass per part, the part whole at LONG_SIDE; "detail" (High detail)
 # a pass per crop round each hidden area, at the part's own resolution or more (`plan_crops`).
-QUALITIES = ("standard", "detail")
+# "patch" (Patch fill) is no GPU pass at all: the made pixels filled on the CPU with patches of the
+# part's own pixels (`rig_frame_fill_patch`), in this process's job thread, each part stopped at
+# PATCH_TIMEOUT_SECONDS; a part that fails keeps its CPU fill.
+QUALITIES = ("standard", "detail", "patch")
+PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
 # reference's, the same for every pass (`pass_seconds`). Fitted to the High detail real run (RTX PRO
@@ -182,6 +194,8 @@ SETTLED = ("done", "failed")
 
 # One pass at a time in this process: the GPU is spent serially, and a warm worker reused.
 _GPU = threading.Semaphore(1)
+# …and one patch fill at a time: each is a CPU-bound child process beside this service's requests.
+_CPU = threading.Semaphore(1)
 _LIVE: set[str] = set()
 _LIVE_LOCK = threading.Lock()
 
@@ -618,6 +632,8 @@ def installed_as(want: str, have: list) -> list[str]:
 
 
 def transport_for(target: dict):
+    if target.get("transport") == "cpu":
+        raise RuntimeError("a patch fill runs on no GPU")
     if target.get("transport") == "serverless":
         return Serverless()
     env = user_comfy_env(str(target.get("user") or "")) or {}
@@ -886,8 +902,8 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     if cut_etag is not None and not isinstance(cut_etag, str):
         raise ValueError("cutEtag is the cut's ETag or null.")
     # One redraw of a cut at a time: a second tab, a second author or a launcher retry after a slow
-    # answer would otherwise pay for the same passes twice.
-    if running_fill(prefix, v["job"]):
+    # answer would otherwise pay for the same passes twice. A patch fill (no GPU) has its own turn.
+    if running_fill(prefix, v["job"], patch=quality == "patch"):
         raise ValueError("A redraw of this cut is still running: wait for it to finish.")
     made, cut = P.build(v, project_prefix=prefix, get=storage.get)
     hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
@@ -922,7 +938,9 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         recs[n] = {"status": "queued", "seed": (seed + i) % 2 ** 53, "made_px": count,
                    "size": [w, h], "scaled": list(scaled_size(w, h)), "attempts": 0, "passes": 1,
                    "estSeconds": standard, "standardSeconds": standard}
-        if quality == "detail":
+        if quality == "patch":
+            recs[n].update(estSeconds=0)
+        elif quality == "detail":
             crops = plan_crops(mask)
             for k, crop in enumerate(crops):
                 storage.put(input_key(root, n, k), _png(crop_input(img, mask, crop)), "image/png")
@@ -933,8 +951,9 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     doc = {
         "version": 1, "fill": fid, "job": v["job"], "cutEtag": cut_etag, "by": user or "",
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "madeAt": _now(),
-        "status": "queued", "quality": quality, "target": target_of(run_on, user), "parts": recs,
-        "skipped": skipped,
+        "status": "queued", "quality": quality,
+        "target": {"transport": "cpu", "user": user or ""} if quality == "patch" else target_of(run_on, user),
+        "parts": recs, "skipped": skipped,
     }
     storage.put(f"{root}/fill.json", json.dumps(doc, indent=1).encode(), "application/json",
                 if_none_match="*")
@@ -1018,6 +1037,13 @@ def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
         if not doc or doc.get("status") == "done":
             return
         _cas(key, lambda d: None if d.get("status") == "done" else {**d, "status": "running"})
+        if doc.get("quality") == "patch":
+            with _CPU:
+                for n in list(doc["parts"]):
+                    if hold.lost:
+                        return
+                    _patch_part(key, root, n)
+            return
         try:
             transport = transport_for(doc.get("target") or {})
         except Exception as e:  # noqa: BLE001 — the parts not yet submitted keep their CPU fill
@@ -1045,6 +1071,29 @@ def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
         hold.release()
         with _LIVE_LOCK:
             _LIVE.discard(fid)
+
+
+def _patch_part(key: str, root: str, part: str) -> None:
+    """One part's patch fill to an end: its made pixels filled from its own (`rig_frame_fill_patch`)
+    in a child process stopped at PATCH_TIMEOUT_SECONDS, the frame's own pixels and the silhouette
+    kept; a fill that fails or overruns fails the part, which keeps its CPU fill. Run again from the
+    start when the job is resumed: it costs no GPU."""
+    doc, _ = _read(key)
+    rec = (doc or {}).get("parts", {}).get(part)
+    if not rec or rec["status"] in SETTLED:
+        return
+    t0 = _now()
+    try:
+        img = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
+        made = _mask_of(root, part)
+        rgb = patch.capped(img[..., :3], made, img[..., 3] == 255, PATCH_TIMEOUT_SECONDS)
+    except (patch.Failed, RuntimeError, OSError, ValueError) as e:
+        _set_part(key, part, status="failed", error=f"{str(e)[:300]}: the CPU fill stays")
+        return
+    after = img.copy()
+    after[made, :3] = rgb[made]
+    storage.put(f"{root}/{part}.gpu.png", _png(after), "image/png")
+    _set_part(key, part, status="done", seconds=round(_now() - t0, 1))
 
 
 def _models(transport) -> "dict | str":
@@ -1340,11 +1389,12 @@ def listing(prefix: str, job: str, limit: int = 8) -> list[dict]:
     return out[:limit]
 
 
-def running_fill(prefix: str, job: str) -> str | None:
-    """A redraw of the cut that has not finished (and is not too old to): its id, else None."""
+def running_fill(prefix: str, job: str, *, patch: bool = False) -> str | None:
+    """A redraw of the cut that has not finished (and is not too old to): its id, else None. A
+    patch fill (`patch`) and a GPU redraw are each one at a time, apart: neither waits on the other."""
     for fid in _fill_ids(prefix, job):
         doc, _ = _read(f"{fill_root(prefix, job, fid)}/fill.json")
-        if (doc and doc.get("status") != "done"
+        if (doc and doc.get("status") != "done" and (doc.get("quality") == "patch") == patch
                 and _now() - last_active(doc) <= RESUME_WINDOW_HOURS * 3600):
             return fid
     return None

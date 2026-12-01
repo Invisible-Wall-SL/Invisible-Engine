@@ -15,5 +15,9 @@ sentry-sdk>=2.74.0,<3
 # The Rigger's frame-to-rig cut (rig_from_frame.py): SAM 2.1 and MediaPipe's segmenter as ONNX on
 # the CPU, no torch. The models are not in the image: fetched from R2 on first use, SHA-pinned.
 numpy>=2.4,<3
-opencv-python-headless>=5.1,<6
+# The contrib build (Apache-2.0, the same cv2 plus the contrib modules, no non-free ones): frame to
+# rig's patch fill uses its xphoto shift-map (rig_frame_fill_patch.py). Never beside
+# opencv-python-headless: both install `cv2`, and whichever lands last wins. Pinned: a contrib module
+# is free to change between releases.
+opencv-contrib-python-headless==5.1.0.95
 onnxruntime>=1.32,<2
