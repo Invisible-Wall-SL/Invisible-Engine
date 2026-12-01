@@ -36,6 +36,8 @@ import type { GameConfigDoc } from 'game-config';
 import { cardText } from 'engine-mechanics';
 import {
 	HARVEST_INFO_CTX,
+	gameInfoLineCounts,
+	lineWinsCopy,
 	resolveBetModes,
 	resolveCard,
 	resolveFamily,
@@ -605,6 +607,11 @@ export function harvestGameInfoText(doc: GameConfigDoc | null | undefined): Harv
 			add(block.heading, `${section.id} · ${block.id} — heading`);
 			add(block.body, `${section.id} · ${block.id} — text`);
 		}
+	}
+	// The runtime states the line count of the board on screen, so a spins mode with its own lines
+	// shows a LINE WINS the doc's own paylines do not generate.
+	for (const lines of gameInfoLineCounts(doc)) {
+		add(lineWinsCopy(lines).body, `rules · lineWins (${lines} lines) — text`);
 	}
 	if (items.length === 0) return [];
 	return [{ sceneId: GAME_INFO_SECTION_ID, sceneName: 'Game info', items, origin: 'gameConfig' }];

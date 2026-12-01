@@ -52,12 +52,12 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	const rules = pages.find((p) => p.id === 'rules');
 	check(
 		'1. pages in the game order',
-		pages.map((p) => p.id).join() === 'paytable,paylines,rules',
+		pages.map((p) => p.id).join() === 'paytable,rules,paylines',
 		pages.map((p) => p.id),
 	);
 	check(
 		'1. only rules pages are text-editable; the rules page is required',
-		pages.map((p) => [p.textEditable, p.required]).join() === 'false,false,false,false,true,true',
+		pages.map((p) => [p.textEditable, p.required]).join() === 'false,false,true,true,false,false',
 	);
 	const rtp = rules?.blocks.find((b) => b.id === 'rtp');
 	const wild = rules?.blocks.find((b) => b.id === 'wild');
@@ -87,7 +87,7 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'2. reorder writes info.order',
 		saved(doc).info?.order?.join() === 'rules,paytable,paylines' && stable(doc),
 	);
-	info.movePage(doc, 'rules', 2);
+	info.movePage(doc, 'rules', 1);
 	check('2. back to the default order stores no order', saved(doc).info?.order === undefined);
 	info.setPageTitle(doc, 'paytable', 'PAYS');
 	info.setPageTitle(doc, 'rules', LEGACY_INFO_COPY.gameRules);
@@ -214,6 +214,45 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	check('4. undoing everything removes info', saved(doc).info === undefined, saved(doc).info);
 }
 
+// 4b. orphaned overrides, and the issues of one block
+{
+	const doc = fresh();
+	info.setBlockText(doc, 'rules', 'freeSpins.award', 'body', 'Ten free spins, on the house.');
+	const stored = saved(doc);
+	stored.info!.sections!.rules!.blocks!.gone = { body: 'A rule the game dropped.' };
+	const withOrphan = live(stored);
+	const rules = () => info.infoPageRows(withOrphan).find((p) => p.id === 'rules');
+	check(
+		'4b. an override on a block the game no longer generates is listed as orphaned',
+		rules()?.orphans.join() === 'gone' && !rules()?.blocks.some((b) => b.id === 'gone'),
+		rules()?.orphans,
+	);
+	const issues = [
+		{ path: 'info.sections.rules.blocks.freeSpins' },
+		{ path: 'info.sections.rules.blocks.freeSpins.hidden' },
+		{ path: 'info.sections.rules.blocks.freeSpins.award.basis' },
+		{ path: 'info.sections.rules.blocks.freeSpins.award' },
+	];
+	check(
+		"4b. a dotted block id does not take a longer id's issues",
+		info
+			.infoBlockIssues(issues, 'rules', 'freeSpins')
+			.map((i) => i.path)
+			.join() ===
+			'info.sections.rules.blocks.freeSpins,info.sections.rules.blocks.freeSpins.hidden' &&
+			info.infoBlockIssues(issues, 'rules', 'freeSpins.award').length === 2,
+	);
+	info.removeBlockOverride(withOrphan, 'rules', 'gone');
+	check(
+		'4b. Remove drops the orphaned override, and only it',
+		rules()?.orphans.length === 0 &&
+			!!saved(withOrphan).info?.sections?.rules?.blocks?.['freeSpins.award'] &&
+			stable(withOrphan),
+	);
+	info.removeBlockOverride(withOrphan, 'rules', 'freeSpins.award');
+	check('4b. removing the last override removes info', saved(withOrphan).info === undefined);
+}
+
 // 5. theme
 {
 	const doc = fresh();
@@ -237,6 +276,15 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'utf8',
 	);
 	check('6. /config renders the Game info section', page.includes('<GameInfoSection'));
+	const section = readFileSync(
+		new URL('../src/routes/(app)/config/GameInfoSection.svelte', import.meta.url),
+		'utf8',
+	);
+	check(
+		'6. text fields buffer while typing and write on change (no snap-back mid-edit)',
+		!/oninput=\{\(e\) =>\s*set(PageTitle|BlockText|CustomBlockText)/.test(section) &&
+			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 5,
+	);
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nall game-info config checks passed');

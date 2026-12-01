@@ -13,10 +13,12 @@
 		addCustomPage,
 		deleteCustomBlock,
 		deleteCustomPage,
+		infoBlockIssues,
 		infoPageRows,
 		moveBlock,
 		movePage,
 		previewGameInfo,
+		removeBlockOverride,
 		revertBlockText,
 		setBlockHidden,
 		setBlockIcon,
@@ -66,7 +68,29 @@
 
 	const pageIssues = (id: string) =>
 		issuesFor(`info.sections.${id}`).filter((i) => !i.path.includes('.blocks.'));
-	const blockIssues = (b: InfoBlockRow) => issuesFor(`info.sections.${page?.id}.blocks.${b.id}`);
+	const blockIssues = (b: InfoBlockRow) =>
+		page
+			? infoBlockIssues(issuesFor(`info.sections.${page.id}.blocks.${b.id}`), page.id, b.id)
+			: [];
+
+	/**
+	 * What a text field shows while it is being typed in, by field key. A setter normalizes what it
+	 * stores (a blank or generated reword is dropped), so writing on every keystroke would snap a
+	 * cleared field back to the generated text mid-edit; the field keeps its draft and writes it on
+	 * change (blur or Enter).
+	 */
+	let drafts = $state<Record<string, string>>({});
+	const draftOf = (key: string, stored: string): string => drafts[key] ?? stored;
+	const typed =
+		(key: string) => (e: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
+			drafts[key] = e.currentTarget.value;
+		};
+	function commitDraft(key: string, write: (value: string) => void): void {
+		const value = drafts[key];
+		if (value === undefined) return;
+		delete drafts[key];
+		write(value);
+	}
 	const orphanIssues = $derived(
 		issuesFor('info').filter(
 			(i) =>
@@ -215,9 +239,10 @@
 					<label class="grow"
 						><span>Title</span>
 						<input
-							value={page.title}
+							value={draftOf(`${page.id}/title`, page.title)}
 							placeholder={page.generatedTitle}
-							oninput={(e) => setPageTitle(doc, page.id, e.currentTarget.value)}
+							oninput={typed(`${page.id}/title`)}
+							onchange={() => commitDraft(`${page.id}/title`, (v) => setPageTitle(doc, page.id, v))}
 							required={page.custom}
 							disabled={readOnly}
 						/></label
@@ -356,17 +381,28 @@
 									{#if open}
 										<div class="reword-fields">
 											<input
-												value={b.reword.heading ?? b.generatedHeading}
-												oninput={(e) =>
-													setBlockText(doc, page.id, b.id, 'heading', e.currentTarget.value)}
+												value={draftOf(
+													`${keyOf(b)}/heading`,
+													b.reword.heading ?? b.generatedHeading,
+												)}
+												oninput={typed(`${keyOf(b)}/heading`)}
+												onchange={() =>
+													commitDraft(`${keyOf(b)}/heading`, (v) => {
+														rewording[keyOf(b)] = true;
+														setBlockText(doc, page.id, b.id, 'heading', v);
+													})}
 												aria-label="Heading"
 												disabled={readOnly}
 											/>
 											<textarea
 												rows="3"
-												value={b.reword.body ?? b.generatedBody}
-												oninput={(e) =>
-													setBlockText(doc, page.id, b.id, 'body', e.currentTarget.value)}
+												value={draftOf(`${keyOf(b)}/body`, b.reword.body ?? b.generatedBody)}
+												oninput={typed(`${keyOf(b)}/body`)}
+												onchange={() =>
+													commitDraft(`${keyOf(b)}/body`, (v) => {
+														rewording[keyOf(b)] = true;
+														setBlockText(doc, page.id, b.id, 'body', v);
+													})}
 												aria-label="Body"
 												disabled={readOnly}
 											></textarea>
@@ -393,18 +429,24 @@
 								{:else}
 									<div class="reword-fields">
 										<input
-											value={b.heading}
-											oninput={(e) =>
-												setCustomBlockText(doc, page.id, b.id, 'heading', e.currentTarget.value)}
+											value={draftOf(`${keyOf(b)}/heading`, b.heading)}
+											oninput={typed(`${keyOf(b)}/heading`)}
+											onchange={() =>
+												commitDraft(`${keyOf(b)}/heading`, (v) =>
+													setCustomBlockText(doc, page.id, b.id, 'heading', v),
+												)}
 											aria-label="Heading"
 											placeholder="Heading"
 											disabled={readOnly}
 										/>
 										<textarea
 											rows="3"
-											value={b.body}
-											oninput={(e) =>
-												setCustomBlockText(doc, page.id, b.id, 'body', e.currentTarget.value)}
+											value={draftOf(`${keyOf(b)}/body`, b.body)}
+											oninput={typed(`${keyOf(b)}/body`)}
+											onchange={() =>
+												commitDraft(`${keyOf(b)}/body`, (v) =>
+													setCustomBlockText(doc, page.id, b.id, 'body', v),
+												)}
 											aria-label="Body"
 											required
 											disabled={readOnly}
@@ -417,6 +459,22 @@
 							</li>
 						{/each}
 					</ol>
+					{#each page.orphans as id (id)}
+						<div class="orphan">
+							<span class="tag warn">orphaned override</span>
+							<code class="bid">{id}</code>
+							<span class="muted"
+								>This game no longer generates this rule, so the override does nothing.</span
+							>
+							<IconButton
+								icon="trash"
+								label="Remove the override on {id}"
+								danger
+								onclick={() => removeBlockOverride(doc, page.id, id)}
+								disabled={readOnly}
+							/>
+						</div>
+					{/each}
 					<div class="add-block">
 						<IconButton
 							icon="plus"
@@ -533,11 +591,15 @@
 		opacity: 0.55;
 	}
 	.add-page,
-	.add-block {
+	.add-block,
+	.orphan {
 		display: flex;
 		align-items: center;
 		gap: 4px;
 		margin-top: 6px;
+	}
+	.orphan .muted {
+		flex: 1;
 	}
 	.tag {
 		padding: 0 5px;

@@ -76,6 +76,9 @@ export type InfoPageRow = {
 	/** A rules page: its blocks are edited. Paytable and paylines are drawn from the math. */
 	textEditable: boolean;
 	blocks: InfoBlockRow[];
+	/** Ids of the stored block overrides that no longer reach a listed block (the game stopped
+	 *  generating it): they do nothing, so the section offers to remove them. */
+	orphans: string[];
 };
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -108,6 +111,7 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 		const config = info?.sections?.[section.id];
 		const gen = generated.find((s) => s.id === section.id);
 		const genBlocks = new Map((gen?.blocks ?? []).map((b) => [b.id, b]));
+		const listed = new Set(section.blocks.filter((b) => b.generated).map((b) => b.id));
 		return {
 			id: section.id,
 			kind: section.kind,
@@ -118,6 +122,7 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 			custom: customIds.has(section.id),
 			textEditable: !MATH_SECTION_IDS.includes(section.id),
 			blocks: section.blocks.map((b) => blockRow(b, genBlocks.get(b.id), config)),
+			orphans: Object.keys(config?.blocks ?? {}).filter((id) => !listed.has(id)),
 		};
 	});
 
@@ -147,6 +152,27 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 			stale: !!gen && over?.basis !== undefined && over.basis !== gameInfoBasis(gen),
 		};
 	}
+}
+
+/** The fields a block override stores — the only path segments an issue on it ends in. */
+const OVERRIDE_FIELDS = new Set(['hidden', 'heading', 'body', 'icon', 'basis']);
+
+/**
+ * The issues on ONE block's override. Block ids hold dots (`freeSpins.award`), so a prefix match
+ * would hand `freeSpins` the issues of `freeSpins.award`: the path must be the block's, or the
+ * block's plus one override field.
+ */
+export function infoBlockIssues<I extends { path: string }>(
+	issues: readonly I[],
+	sectionId: string,
+	blockId: string,
+): I[] {
+	const at = `info.sections.${sectionId}.blocks.${blockId}`;
+	return issues.filter(
+		(i) =>
+			i.path === at ||
+			(i.path.startsWith(`${at}.`) && OVERRIDE_FIELDS.has(i.path.slice(at.length + 1))),
+	);
 }
 
 /** What the game shows, under `ctx` (the preview passes {@link PREVIEW_INFO_CTX}). */
@@ -320,6 +346,14 @@ export function setBlockText(
 		else over[field] = value;
 		if (over.heading === undefined && over.body === undefined) delete over.basis;
 		else over.basis ??= gameInfoBasis(gen);
+	});
+}
+
+/** Drop a block's whole override (an orphaned one: the block it names is no longer generated). */
+export function removeBlockOverride(doc: GameConfigDoc, sectionId: string, blockId: string): void {
+	edit(doc, (info) => {
+		const blocks = info.sections?.[sectionId]?.blocks;
+		if (blocks) delete blocks[blockId];
 	});
 }
 

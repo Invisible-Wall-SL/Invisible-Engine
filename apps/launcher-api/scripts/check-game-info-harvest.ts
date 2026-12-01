@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import {
 	HARVEST_INFO_CTX,
 	LEGACY_INFO_COPY,
+	lineWinsCopy,
 	resolveGameInfo,
 	bookOfThermopylaePreset,
 	normalizeGameConfigDoc,
@@ -117,6 +118,19 @@ check('a figure beside a heading is not a row', !keys.has('10,000×') && !keys.h
 check('keys are the source text', section?.items.every((i) => i.key === i.source) === true);
 check('each string once', section?.items.length === keys.size);
 check('no doc ⇒ nothing', harvestGameInfoText(null).length === 0);
+
+const spinsDoc = normalizeGameConfigDoc({
+	...bookOfThermopylaePreset(),
+	modes: [
+		{ id: 'super', board: 'reels', label: 'SUPER', spins: { spins: 8, paylines: { '1': [1, 1, 1, 1, 1] } } }, // prettier-ignore
+	],
+});
+if (!spinsDoc) throw new Error('spins doc does not normalize');
+const lineKeys = new Set(harvestGameInfoText(spinsDoc)[0]?.items.map((i) => i.key));
+check(
+	"every line count the config can show is a row (a spins mode's own lines)",
+	[1, Object.keys(spinsDoc.paylines).length].every((n) => lineKeys.has(lineWinsCopy(n).body)),
+);
 
 const wiring = readFileSync(
 	new URL('../src/lib/server/localizationSections.ts', import.meta.url),
