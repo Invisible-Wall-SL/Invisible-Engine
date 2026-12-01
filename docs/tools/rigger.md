@@ -1453,11 +1453,31 @@ of the panel. What each step does is the tooltip on the dialog's title.
    seconds.
    - **A frame on a solid background** (a clip a video model made) is cut too: ✂ Cut takes the
      background off first. On the CPU it keys out the border's colour (a gradient or a vignette
-     too), keeps whites inside the character (a shirt, teeth, eye whites) and takes off gaps such as
-     the one between an arm and the body. Tick **🧽 GPU** beside ✂ Cut to have BiRefNet do it on ⚙ Run
-     generation on instead; if the GPU fails or does not answer within 100 s the CPU does it, and the
-     note says why. On **▣ This frame** what was taken off is **hatched** over the frame as drawn: fix
-     it with the brush or the lasso (step 5). Every frame cut for a part (step 6) gets the same.
+     too), keeps whites inside the character (a shirt, teeth, eye whites), keeps dark clothes, their
+     shadows and the drawn outlines a few shades off a dark background, and takes off gaps such as
+     the one between an arm and the body. On **▣ This frame** what was taken off is **hatched** over
+     the frame as drawn. The **🧽 Background** section under ✂ Cut says how (hover each control for
+     what it does); a change cuts the frame again by itself, in seconds, unless the brush's touch-ups
+     are not kept yet (then ✂ Re-cut applies it):
+     - **Remover**: **CPU key + SAM** (the default), **SAM only** (for a busy background), or
+       **GPU (BiRefNet)** on ⚙ Run generation on; if the GPU fails or does not answer within 100 s
+       the CPU does it, and the note says why.
+     - **Tolerance**: how close to the background's colour counts as background, times the key's
+       own (the note says it in ΔE). Lower it when dark clothes or shadows are taken off; raise it
+       when a haze of background is left.
+     - **SAM threshold**: raise it to drop background SAM wrongly kept (a gap it fills); lower it to
+       keep faint details. **Refine SAM's edge** puts SAM's outline on the picture's where SAM's
+       outline is the cut.
+     - **Grow** moves the outline out (or, below 0, in) by its pixels; **Feather** softens it.
+     - **＋ Keep** / **− Take off**: tick one and click the frame. ＋ on a hatched area gives back the
+       region SAM finds there (a shadow, a dark sleeve); − on the character takes off the piece of
+       the background's colour under it (the gap between an arm and the body). Click a point again to
+       remove it; 🗑 clears them. The note says what a click did not do, and why.
+     - **◑ Cut-out** shows the cut on its own on a checkerboard (with your touch-ups), against the
+       hatched frame: before and after.
+     The settings are kept with the cut: ✂ Edit cut opens it with them, and 🔄 Update rig keeps the
+     cut they made. Fix the rest with the brush or the lasso (step 5). Every frame cut for a part
+     (step 6) gets the same settings, but not the click points (those are the picked frame's).
 4. **Props.** Worn things the cut found — glasses, a chain, a watch, a bracelet, a ring, an earring —
    are cut out of the part under them, each named for where it sits (`prop_glasses` on the head,
    `prop_chain` on the chest, drawn over the neck, `prop_wrist_l` on that forearm, `prop_ring_l`
@@ -1563,7 +1583,7 @@ project as authoring scratch (`rig-from-frame/<job>/`: the frame, its joints, th
 ordinary ones and ship as any rig does. A sheet named like another of the project's is never
 overwritten: pick another rig name. Only templates with the Half body parts can be cut for. A frame
 whose background neither the CPU nor the GPU can find the character on is refused with what to do:
-try 🧽 GPU, or remove the clip's background in the Flipbook.
+pick **GPU (BiRefNet)** under 🧽 Background, or remove the clip's background in the Flipbook.
 
 #### Re-edit the cut of a rig you made (✂ Edit cut, 🔄 Update rig)
 

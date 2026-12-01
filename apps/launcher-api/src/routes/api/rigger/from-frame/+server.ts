@@ -8,6 +8,7 @@ import {
 	clipFrameKeys,
 	cutFrameOf,
 	cutBackgroundOf,
+	cutMatteOf,
 	cutTemplateSlots,
 	jobRoot,
 	newJobId,
@@ -27,10 +28,11 @@ const MAX_TRACK_BYTES = 1_000_000;
 
 /**
  * Cut a Flipbook frame into a rig template's parts and props (frame to rig F1,
- * docs/design/frame-to-rig.md §4.3). Body `{ clipId, frame, track, templateId, job?, background? }`:
- * the clip's frame index, its 🎥 Motion track frame (with any joint the author dragged) and the
- * template; `job` re-cuts into an earlier cut's folder; `background` (`cpu`, the default, or `gpu`)
- * is how a frame drawn on an opaque background has it taken off first (§4.3b). atlas-tool runs SAM
+ * docs/design/frame-to-rig.md §4.3). Body `{ clipId, frame, track, templateId, job?, background?,
+ * matte? }`: the clip's frame index, its 🎥 Motion track frame (with any joint the author dragged)
+ * and the template; `job` re-cuts into an earlier cut's folder; `matte` (the author's settings,
+ * {@link cutMatteOf}) or, from an earlier page, `background` (`cpu`, the default, or `gpu`) is how a
+ * frame drawn on an opaque background has it taken off first (§4.3b). atlas-tool runs SAM
  * 2.1 and the props step and writes `<project>/rig-from-frame/<job>/`; the answer is its `cut.json`
  * plus the URLs the page draws. Gated by `rigger`.
  */
@@ -81,6 +83,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 				template: template.value,
 				clip: { id: clipId, frame },
 				background: cutBackgroundOf(body.background),
+				matte: cutMatteOf(body.matte),
 			}),
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});

@@ -27,8 +27,16 @@
  *     more than it shows: each part's CPU fill and what the model
  *     saw, its GPU redraw once done, under the cut's folder; a rig is drawn with the redraws its
  *     sheet's stamp names.
+ *  9. 🧽 Background's settings (§4.3b): the launcher forwards only the fields the cut reads; the
+ *     touch-ups kept with a cut keep its settings; and the page (its functions, read off view.html
+ *     and run in a VM) opens a cut with the settings it was cut with and sends them again on a re-cut
+ *     (✂ Edit cut, then 🔄 Update rig's cut), a frame not cut yet with the last ones but no click
+ *     points, a part's other frame without them; a click adds a point, and on a point takes it off.
  */
+import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import sharp from 'sharp';
 
 const PREFIX = 'acme/game1';
@@ -168,6 +176,7 @@ const {
 	cutTemplateSlots,
 	checkedLabels,
 	cutBackgroundOf,
+	cutMatteOf,
 	newJobId,
 	jobRoot,
 	JOB_ID,
@@ -757,6 +766,193 @@ check(
 	alike(now, { torso: 'fill-abc123' }) && alike(unstamped, {}) && alike(noSheet, {}),
 	JSON.stringify({ now, unstamped, noSheet }),
 );
+
+// 9. 🧽 Background's settings (§4.3b).
+const keySorted = (v: unknown): unknown =>
+	Array.isArray(v)
+		? v.map(keySorted)
+		: v && typeof v === 'object'
+			? Object.fromEntries(
+					Object.keys(v)
+						.sort()
+						.map((k) => [k, keySorted((v as Record<string, unknown>)[k])]),
+				)
+			: v;
+const sameKeys = (a: unknown, b: unknown) => alike(keySorted(a), keySorted(b));
+const settings = {
+	remover: 'key' as const,
+	tolerance: 0.7,
+	threshold: 1.3,
+	refine: false,
+	grow: -2,
+	feather: 1.5,
+	add: [[402.9, 808.5]] as [number, number][],
+	remove: [
+		[706.7, 594.5],
+		[290, 800],
+	] as [number, number][],
+};
+const forwarded = cutMatteOf({
+	...settings,
+	remover: 'magic',
+	tolerance: 'loose',
+	evil: 1,
+	add: [[1, 2], [3], [-1, 4], 'x', ...Array.from({ length: 30 }, () => [5, 6])],
+});
+check(
+	'9. the launcher forwards only the settings the cut reads: an unknown remover, a word, a bad point and a 25th click dropped',
+	sameKeys(cutMatteOf(settings), settings) &&
+		forwarded !== undefined &&
+		!('remover' in forwarded) &&
+		!('tolerance' in forwarded) &&
+		!('evil' in forwarded) &&
+		forwarded.add?.length === 24 &&
+		alike(forwarded.add?.[0], [1, 2]) &&
+		cutMatteOf(undefined) === undefined &&
+		cutMatteOf([1]) === undefined,
+	JSON.stringify(forwarded),
+);
+const matted = cutOf({
+	job: 'f2r-main-0001',
+	names: ['head', 'torso', 'hand_l'],
+	parts: ['head', 'torso', 'hand_l'].map((name) => ({ name, px: 10 })),
+	matte: { asked: 'key', by: 'cpu', settings },
+});
+const kept9 = applyCutEdits(matted, { props: [] }, TPL, true);
+check(
+	'9. the touch-ups kept with a cut keep the settings it was cut with (✂ Edit cut opens them)',
+	kept9.ok && alike(kept9.value.cut.matte, matted.matte),
+	JSON.stringify(kept9.ok ? kept9.value.cut.matte : kept9),
+);
+{
+	const html = readFileSync(
+		fileURLToPath(new URL('../static/rigger/view.html', import.meta.url)),
+		'utf8',
+	);
+	const src = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+		.map((m) => m[1])
+		.join('\n');
+	const pull = (head: RegExp): string => {
+		const m = head.exec(src);
+		if (!m) throw new Error(`view.html has no ${head.source}`);
+		if (m[0].trimStart().startsWith('const'))
+			return src.slice(m.index, src.indexOf(';\n', m.index) + 1);
+		let depth = 0;
+		let j = src.indexOf('{', m.index);
+		for (; j < src.length; j++) {
+			if (src[j] === '{') depth++;
+			else if (src[j] === '}' && --depth === 0) break;
+		}
+		return src.slice(m.index, j + 1);
+	};
+	const pulled = [
+		/\nconst F2R_MATTE = /,
+		/\nconst F2R_MATTE_KNOBS = /,
+		/\nconst F2R_MAX_POINTS = /,
+		/\nfunction f2rMatteOf\(/,
+		/\nfunction f2rMatteBody\(/,
+		/\nfunction f2rMatteClick\(/,
+	].map(pull);
+	type Points = { add: number[][]; remove: number[][] };
+	const last = { ...settings, remover: 'gpu', tolerance: 2 };
+	/** Each of the page's guards over `code` (the pulled functions, maybe broken): true when it holds. */
+	const pageGuards = (code: string): Record<string, boolean> => {
+		const box = vm.createContext({ input: null });
+		vm.runInContext(code, box, { filename: 'view.html' });
+		const run = (expr: string, input: unknown): unknown => {
+			box.input = JSON.parse(JSON.stringify(input));
+			return JSON.parse(
+				vm.runInContext(`JSON.stringify(${expr})`, box, { timeout: 1000 }) as string,
+			);
+		};
+		const clicked = run(
+			`(() => { let m = f2rMatteOf(null, null);
+			m = f2rMatteClick(m, "add", 10, 10, 4); m = f2rMatteClick(m, "remove", 50, 50, 4);
+			const both = m; m = f2rMatteClick(m, "add", 12, 11, 4);
+			let full = f2rMatteOf(null, null); for (let i = 0; i < 30; i++) full = f2rMatteClick(full, "add", i * 10, 0, 4);
+			return { both, off: m, full: full.add.length }; })()`,
+			null,
+		) as { both: Points; off: Points; full: number };
+		const before = cutOf({ matte: { asked: 'cpu', by: 'cpu' } });
+		return {
+			'9. the page opens a cut with the settings it was cut with, and a re-cut sends them again':
+				sameKeys(run('f2rMatteBody(f2rMatteOf(input, null), true)', matted), settings),
+			'9. …a frame not cut yet (or a cut from before settings were kept) takes the last ones, but not their click points':
+				alike(run('f2rMatteOf(null, input)', last), { ...last, add: [], remove: [] }) &&
+				alike(run('f2rMatteOf(input[0], input[1])', [before, last]), {
+					...last,
+					add: [],
+					remove: [],
+				}),
+			"9. …a part's other frame is cut with the settings but without the click points": alike(
+				run('f2rMatteBody(input, false)', settings),
+				{ ...settings, add: [], remove: [] },
+			),
+			'9. …and nothing kept is the defaults: the CPU key, its own tolerance, the refine on': alike(
+				run('f2rMatteOf(null, null)', null),
+				{
+					remover: 'key',
+					tolerance: 1,
+					threshold: 0,
+					refine: true,
+					grow: 0,
+					feather: 0,
+					add: [],
+					remove: [],
+				},
+			),
+			'9. a click adds a point of its kind; one on a point takes it off; no more points than the cut reads':
+				alike(clicked.both.add, [[10, 10]]) &&
+				alike(clicked.both.remove, [[50, 50]]) &&
+				alike(clicked.off.add, []) &&
+				alike(clicked.off.remove, [[50, 50]]) &&
+				clicked.full === 24,
+		};
+	};
+	const code = pulled.join('\n');
+	for (const [label, ok] of Object.entries(pageGuards(code))) check(label, ok);
+	// Each guard proven live: the step it guards broken in the page's own code, and the guard fails.
+	const mutants: [string, string, string, string][] = [
+		[
+			"a cut's kept settings ignored",
+			'const kept = cut && cut.matte && cut.matte.settings;',
+			'const kept = null;',
+			'opens a cut with the settings it was cut with',
+		],
+		[
+			'the click points sent to every frame',
+			'out.add = points ?',
+			'out.add = true ?',
+			"a part's other frame is cut with the settings but without",
+		],
+		[
+			'a click on a point adds another',
+			'if (add.length + remove.length < m.add.length + m.remove.length) return { ...m, add, remove };',
+			'',
+			'one on a point takes it off',
+		],
+		[
+			"another frame's click points kept",
+			'(kept && Array.isArray(list) ? list : [])',
+			'(Array.isArray(list) ? list : [])',
+			'takes the last ones, but not their click points',
+		],
+	];
+	for (const [label, from, to, fails] of mutants) {
+		if (!code.includes(from)) {
+			check(`9. mutant: ${label} (its code is in view.html)`, false, from);
+			continue;
+		}
+		const broken = Object.entries(pageGuards(code.replace(from, to)))
+			.filter(([, ok]) => !ok)
+			.map(([k]) => k);
+		check(
+			`9. mutant: ${label} fails '${fails}'`,
+			broken.some((k) => k.includes(fails)),
+			broken.join(' | '),
+		);
+	}
+}
 
 if (failed) {
 	console.error(`\n${failed} failed`);
