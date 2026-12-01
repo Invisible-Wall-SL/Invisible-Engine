@@ -12,7 +12,7 @@
 	},
 	"type": "module",
 	"devDependencies": {
-		"eslint": "10.15.0",
+		"eslint": "10.16.0",
 		"eslint-config-custom": "workspace:*",
 		"config-vite": "workspace:*",
 		"config-svelte": "workspace:*",
@@ -23,7 +23,7 @@
 		"svelte-check": "4.7.8"
 	},
 	"dependencies": {
-		"svelte": "5.57.3",
+		"svelte": "5.59.2",
 		"vite": "6.4.6",
 		"@lingui/core": "6.12.0",
 		"@sveltejs/kit": "2.70.4",
