@@ -27,13 +27,15 @@ import {
 	type ResolvedFreeSpins,
 } from './freeSpins';
 import { resolveGrowingWild } from './growingWild';
+import type { HoldAndWinJackpot } from './holdAndWin';
 import { symbolsInPlay } from './inPlay';
 import { infoPageFigures } from './infoFigures';
 import { resolveCascade } from './mechanics';
-import { gameModeById } from './modes';
+import { gameModeById, spinsModeDecls } from './modes';
 import { hexColor, isObject } from './normalizeParts';
 import { resolveMeters } from './potsOverlay';
 import { inPlayScatterSymbol, isScatterSymbol } from './serverPaytable';
+import { spinsGameView } from './spinsGame';
 import type { FreeSpinsAward, GameConfigDoc, GrowingWildPattern } from './types';
 import type { GameConfigIssue } from './validate';
 import { resolveWinModel } from './winModel';
@@ -105,7 +107,8 @@ export type GameInfoConfig = {
 	/** Section ids, in page order. Unlisted sections follow in their default order. */
 	order?: string[];
 	sections?: Record<string, GameInfoSectionConfig>;
-	/** Extra rules pages, after the generated ones. Their blocks are their section's `custom`. */
+	/** Extra rules pages, after the generated rules page (before paylines). Their blocks are their
+	 *  section's `custom`. */
 	customSections?: { id: string; title: string }[];
 	theme?: GameInfoTheme;
 };
@@ -125,6 +128,8 @@ export type GameInfoContext = {
 	creditValue?: string;
 	/** The symbols the game deals, when the server declares them; absent ⇒ the strips. */
 	symbolsInPlay?: readonly string[];
+	/** The ways the board on screen pays (its RGS-reconciled grid); absent ⇒ the doc's `numRows`. */
+	waysCount?: number;
 };
 
 /** The most permissive context: every block that can appear does, so every string is harvested. */
@@ -198,6 +203,11 @@ export const LEGACY_INFO_COPY = {
 	gameRules: 'GAME RULES',
 } as const;
 
+/** WILD on a game that pays by ways, clusters or anywhere: it completes combinations, not lines
+ *  (a lines game keeps {@link LEGACY_INFO_COPY}'s wording and its translations). */
+export const WILD_COMBINATIONS_BODY =
+	'The Wild substitutes for all paying symbols to complete winning combinations.';
+
 const GROW_PATTERN: Record<GrowingWildPattern, string> = {
 	plus: 'the cells above, below, left and right of it',
 	vertical: 'the cells above and below it',
@@ -269,25 +279,40 @@ const block = (
 	extra: Pick<Generated, 'icon' | 'figure'> = {},
 ): Generated => ({ id, heading: copy.heading, body: copy.body, ...extra });
 
-function howWinsPay(doc: GameConfigDoc): Generated[] {
+/** The LINE WINS block's copy for a game of `lines` paylines. */
+export const lineWinsCopy = (lines: number): { heading: string; body: string } => ({
+	heading: 'LINE WINS',
+	body: `The game has ${lines} paylines. Only the highest win on each line is paid, and wins on different lines are added together.`,
+});
+
+/**
+ * Every payline count the config can put on the LINE WINS block: the base game's and each lines
+ * spins bonus mode's (the runtime states the count of the board on screen). A count only the server
+ * declares (`availablePayLines`) is not in the config, so it cannot be listed here.
+ */
+export function gameInfoLineCounts(doc: GameConfigDoc): number[] {
+	const counts = new Set<number>();
+	if (resolveWinModel(doc).type === 'lines') counts.add(Object.keys(doc.paylines).length);
+	for (const mode of spinsModeDecls(doc)) {
+		const view = spinsGameView(doc, mode.spins);
+		if (view.winModel.type === 'lines') counts.add(Object.keys(view.paylines).length);
+	}
+	counts.delete(0);
+	return [...counts];
+}
+
+function howWinsPay(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 	const model = resolveWinModel(doc);
 	switch (model.type) {
 		case 'lines': {
 			const lines = Object.keys(doc.paylines).length;
 			return [
 				block('howWinsPay', LEGACY_INFO_COPY.paylines),
-				...(lines
-					? [
-							block('lineWins', {
-								heading: 'LINE WINS',
-								body: `The game has ${lines} paylines. Only the highest win on each line is paid, and wins on different lines are added together.`,
-							}),
-						]
-					: []),
+				...(lines ? [block('lineWins', lineWinsCopy(lines))] : []),
 			];
 		}
 		case 'ways': {
-			const ways = doc.numRows.reduce((product, rows) => product * rows, 1);
+			const ways = ctx.waysCount ?? doc.numRows.reduce((product, rows) => product * rows, 1);
 			const from =
 				model.direction === 'both' ? 'the leftmost or the rightmost reel' : 'the leftmost reel';
 			return [
@@ -353,14 +378,27 @@ function freeSpinsBlocks(
 			{ heading: 'FREE SPINS AWARD', body: awardSentences(free.awards, free, label, false) },
 			icon,
 		),
-		block(
-			'freeSpins.retrigger',
-			{ heading: 'RETRIGGER', body: awardSentences(free.retriggerAwards, free, label, true) },
-			icon,
-		),
 	);
+	if (retriggerIsKnown(doc)) {
+		out.push(
+			block(
+				'freeSpins.retrigger',
+				{ heading: 'RETRIGGER', body: awardSentences(free.retriggerAwards, free, label, true) },
+				icon,
+			),
+		);
+	}
 	return out.filter((b) => b.body);
 }
+
+/**
+ * Whether the retrigger the game deals can be read off the config. An authored table always can.
+ * An un-authored one is the KIND's default — +5 for lines, +10 for a Book-of game
+ * (`freeSpinsDefaultsFor`) — and the kind is not in the doc. A game whose free spins draw an
+ * expanding symbol may be an un-migrated Book-of game, so its default is not stated.
+ */
+const retriggerIsKnown = (doc: GameConfigDoc): boolean =>
+	Boolean(doc.freeSpins?.retriggerAwards?.length) || !resolveExpandingSymbol(doc);
 
 function expandingSymbolBlocks(doc: GameConfigDoc): Generated[] {
 	const special = resolveExpandingSymbol(doc);
@@ -442,6 +480,8 @@ function bonusBlocks(doc: GameConfigDoc): Generated[] {
 		if (game.respins.cap) sentences.push(`At most ${game.respins.cap} respins are played.`);
 		if (game.stickiness === 'allCoins') {
 			sentences.push('Every coin and jackpot that lands stays in place.');
+		} else {
+			sentences.push('Only collectors stay in place; every other symbol clears after each respin.');
 		}
 		sentences.push('The feature ends when no respins are left.');
 		if (game.boardEnd.type === 'fullBoardJackpot') {
@@ -451,10 +491,7 @@ function bonusBlocks(doc: GameConfigDoc): Generated[] {
 				`Filling a whole reel lights its letter; lighting every letter awards the ${game.boardEnd.jackpot} jackpot.`,
 			);
 		}
-		const jackpots = game.jackpots.map((j) =>
-			j.fixed ? `${j.name} ${j.multiplier}×` : `${j.name} (progressive)`,
-		);
-		if (jackpots.length) sentences.push(`Jackpots: ${jackpots.join(', ')} the total bet.`);
+		if (game.jackpots.length) sentences.push(jackpotsSentence(game.jackpots));
 		out.push(
 			block(`holdAndWin.${id}`, {
 				heading: (bonus.mode.label ?? id).toUpperCase(),
@@ -473,6 +510,21 @@ function bonusBlocks(doc: GameConfigDoc): Generated[] {
 		out.push(block('pots', { heading: 'POTS', body }, { icon: meters[0].symbol }));
 	}
 	return out;
+}
+
+/** `Jackpots: MINI 15×, MAJOR 50× the total bet.`; with a progressive tier each fixed one carries
+ *  its own `× the total bet`; all progressive ⇒ `Progressive jackpots: MINI, GRAND.` */
+function jackpotsSentence(jackpots: readonly HoldAndWinJackpot[]): string {
+	if (jackpots.every((j) => !j.fixed)) {
+		return `Progressive jackpots: ${jackpots.map((j) => j.name).join(', ')}.`;
+	}
+	if (jackpots.every((j) => j.fixed)) {
+		return `Jackpots: ${jackpots.map((j) => `${j.name} ${j.multiplier}×`).join(', ')} the total bet.`;
+	}
+	const tiers = jackpots.map((j) =>
+		j.fixed ? `${j.name} ${j.multiplier}× the total bet` : `${j.name} progressive`,
+	);
+	return `Jackpots: ${tiers.join(', ')}.`;
 }
 
 function betModeBlocks(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
@@ -520,7 +572,11 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 		const scatter = inPlayScatterSymbol(doc.symbols, inPlay);
 		const free = resolveFreeSpins(doc);
 		const scatterTriggers = free.enabled && freeSpinsTriggerIsDefault(doc);
-		if (wild) out.push(block('wild', LEGACY_INFO_COPY.wild, { icon: wild }));
+		if (wild) {
+			const body =
+				resolveWinModel(doc).type === 'lines' ? LEGACY_INFO_COPY.wild.body : WILD_COMBINATIONS_BODY;
+			out.push(block('wild', { heading: LEGACY_INFO_COPY.wild.heading, body }, { icon: wild }));
+		}
 		out.push(...wildFeatureBlocks(doc));
 		if (scatter) {
 			const body = scatterTriggers
@@ -540,7 +596,7 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 		}
 		out.push(...bonusBlocks(doc));
 		out.push(...betModeBlocks(doc, ctx));
-		out.push(...howWinsPay(doc));
+		out.push(...howWinsPay(doc, ctx));
 		if (resolveWinModel(doc).type !== 'lines') {
 			out.push(
 				block('betting', {
@@ -571,11 +627,21 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 	return out;
 }
 
-/** The pages before any author override: paytable, paylines (a lines game), rules. */
-function generatedSections(doc: GameConfigDoc, ctx: GameInfoContext): GameInfoSection[] {
+/**
+ * The pages before any author override, in their default order: paytable, rules, the author's own
+ * rules pages, then paylines (a lines game). INFO opens on its first page, so by default on the
+ * rules, as it always has, with PAYLINES after them.
+ */
+function defaultSections(doc: GameConfigDoc, ctx: GameInfoContext): GameInfoSection[] {
 	const family = resolveFamily(doc);
 	const board = family === 'slot' || family === 'match3';
 	const lines = resolveWinModel(doc).type === 'lines' && Object.keys(doc.paylines).length > 0;
+	const custom: GameInfoSection[] = (doc.info?.customSections ?? []).map((s) => ({
+		id: s.id,
+		kind: 'rules',
+		title: s.title,
+		blocks: [],
+	}));
 	return [
 		...(board
 			? [
@@ -587,6 +653,13 @@ function generatedSections(doc: GameConfigDoc, ctx: GameInfoContext): GameInfoSe
 					},
 				]
 			: []),
+		{
+			id: RULES_SECTION_ID,
+			kind: 'rules',
+			title: LEGACY_INFO_COPY.gameRules,
+			blocks: generatedRules(doc, ctx).map((b) => ({ ...b, generated: true })),
+		},
+		...custom,
 		...(board && lines
 			? [
 					{
@@ -597,12 +670,6 @@ function generatedSections(doc: GameConfigDoc, ctx: GameInfoContext): GameInfoSe
 					},
 				]
 			: []),
-		{
-			id: RULES_SECTION_ID,
-			kind: 'rules',
-			title: LEGACY_INFO_COPY.gameRules,
-			blocks: generatedRules(doc, ctx).map((b) => ({ ...b, generated: true })),
-		},
 	];
 }
 
@@ -658,13 +725,7 @@ function applyBlockOverrides(
  */
 export function resolveGameInfo(doc: GameConfigDoc, ctx: GameInfoContext): GameInfo {
 	const info = doc.info;
-	const custom: GameInfoSection[] = (info?.customSections ?? []).map((s) => ({
-		id: s.id,
-		kind: 'rules',
-		title: s.title,
-		blocks: [],
-	}));
-	const sections = [...generatedSections(doc, ctx), ...custom].flatMap((section) => {
+	const sections = defaultSections(doc, ctx).flatMap((section) => {
 		const config = info?.sections?.[section.id];
 		if (!config) return [section];
 		if (config.hidden && section.id !== RULES_SECTION_ID) return [];

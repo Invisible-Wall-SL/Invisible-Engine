@@ -8,8 +8,9 @@
 // WHAT IT PROVES:
 //   1. the page titles and the BET unit equal `engine-layout`'s HUD `UI_TEXT` keys (the rules copy
 //      itself is one literal: `UI_INFO_RULES` is built from `LEGACY_INFO_COPY`);
-//   2. PARITY: a lines doc with no `info` produces today's `infoRulesWithFigures` page — same
-//      headings, bodies and figures, in the same order — plus only additive blocks;
+//   2. PARITY: a lines doc with no `info` produces the rules page the coded overlay drew before this
+//      module (pinned as fixed expected blocks) — same headings, bodies and figures, in the same
+//      order — plus only additive blocks;
 //   3. each kind says how its wins pay (lines / ways / cluster / scatter), and each feature its block:
 //      the free-spins award (random range) and retrigger, the expanding symbol, expanding and growing
 //      wilds, tumbles, Hold and Win, pots, buy and ante;
@@ -22,23 +23,26 @@
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
 	UI_TEXT,
-	infoRulesWithFigures,
-	type InfoRuleOptions,
 	type UiInfoRule,
 } from '../packages/engine-layout/src/lib/uiText.ts';
 import { bookOfThermopylaePreset } from '../packages/game-config/src/bookOfPresets.ts';
 import {
 	HARVEST_INFO_CTX,
 	LEGACY_INFO_COPY,
+	WILD_COMBINATIONS_BODY,
 	gameInfoBasis,
+	gameInfoLineCounts,
+	lineWinsCopy,
 	normalizeGameInfoConfig,
 	resolveGameInfo,
 	validateGameInfo,
 	type GameInfoBlock,
 	type GameInfoContext,
 } from '../packages/game-config/src/gameInfo.ts';
-import { HOLD_AND_WIN_PRESETS } from '../packages/game-config/src/holdAndWinPresets.ts';
-import { infoPageFigures } from '../packages/game-config/src/infoFigures.ts';
+import {
+	HOLD_AND_WIN_PRESETS,
+	HOLD_AND_WIN_TEST_FIXTURES,
+} from '../packages/game-config/src/holdAndWinPresets.ts';
 import { normalizeGameConfigDoc } from '../packages/game-config/src/normalize.ts';
 import { validateGameConfigDoc } from '../packages/game-config/src/validate.ts';
 import type { GameConfigDoc, RawGameConfig } from '../packages/game-config/src/types.ts';
@@ -129,29 +133,33 @@ const ADDITIVE = new Set([
 	}
 }
 
-// --- 2. PARITY WITH today's infoRulesWithFigures -------------------------------------------------
+// --- 2. PARITY WITH the rules page before this module -------------------------------------------
+// The blocks the coded rules page had (`UI_INFO_RULES` and its siblings) keep their copy word for
+// word and their figure beside the heading, in the same order, so their translations still match.
+// Each case lists that page as it was: [id, the legacy copy, the figure].
 {
-	/** Today's page for `doc` under `c`, as `infoManifest` derives its options. */
-	const today = (doc: GameConfigDoc, options: InfoRuleOptions, c: GameInfoContext) =>
-		infoRulesWithFigures(
-			{
-				...infoPageFigures(doc, c.displayRTP, c.formatNumber, {
-					buy: c.showBuyBonusPayback === true && !c.disabledBuyFeature,
-					ante: c.showHighChancePayback === true,
-				}),
-				...(c.betRange ? { betRange: c.betRange } : {}),
-				...(c.creditValue ? { creditValue: c.creditValue } : {}),
-			},
-			options,
-		);
-	const parity = (name: string, doc: GameConfigDoc, options: InfoRuleOptions, c = ctx()) => {
+	type Legacy = { heading: string; body: string };
+	type Row = [string, Legacy, GameInfoBlock['figure']?];
+	const L = LEGACY_INFO_COPY;
+	const scatterPaysOnly = { heading: L.scatter.heading, body: L.scatterPaysOnly };
+	const cap = { value: '5,000×', unit: L.betUnit };
+	const parity = (name: string, doc: GameConfigDoc, expected: Row[], c = ctx()) => {
 		const ours = rules(doc, c);
-		const kept = ours.filter((b) => !ADDITIVE.has(b.id)).map(asRule);
-		const expected = today(doc, options, c);
-		check(`parity: ${name}`, same(kept, expected), { kept, expected });
+		const kept = ours.filter((b) => !ADDITIVE.has(b.id)).map((b) => [b.id, asRule(b)]);
+		const want = expected.map(([id, copy, figure]) => [
+			id,
+			{ heading: copy.heading, body: copy.body, ...(figure ? { figure } : {}) },
+		]);
+		check(`parity: ${name}`, same(kept, want), { kept, want });
 		return ours;
 	};
-	const plain = parity('default lines doc', make(), {});
+	const base: Row[] = [
+		['wild', L.wild],
+		['scatter', L.scatter],
+		['howWinsPay', L.paylines],
+		['maxWin', L.maxWin, cap],
+	];
+	const plain = parity('default lines doc', make(), base);
 	check(
 		'…its additive blocks are award, retrigger, line wins and malfunction',
 		same(
@@ -161,21 +169,17 @@ const ADDITIVE = new Set([
 		plain.map((b) => b.id),
 	);
 	check('…and malfunction closes the page', plain.at(-1)?.id === 'malfunction');
-	parity('every operator figure on', make(), {}, ctx({ displayRTP: true, showBuyBonusPayback: true, showHighChancePayback: true, betRange: '€0.20 – €100.00', creditValue: '€0.01' })); // prettier-ignore
-	parity('free spins off', make({ freeSpins: { enabled: false } }), { freeSpins: false });
-	parity('a departing trigger (4+ S)', make({ freeSpins: { triggerCount: 4 } }), {
-		freeSpinsTrigger: { count: 4, symbol: 'S', role: 'scatter' },
-	});
-	parity('a trigger on a role-less symbol (3+ H1)', make({ freeSpins: { triggerSymbol: 'H1' } }), {
-		freeSpinsTrigger: { count: 3, symbol: 'H1' },
-	});
+	parity('every operator figure on', make(), [...base, ['rtp', L.rtp, { value: '96.50%' }], ['betRange', L.betRange, { value: '€0.20 – €100.00' }], ['creditValue', L.creditValue, { value: '€0.01' }]], ctx({ displayRTP: true, showBuyBonusPayback: true, showHighChancePayback: true, betRange: '€0.20 – €100.00', creditValue: '€0.01' })); // prettier-ignore
+	parity('free spins off', make({ freeSpins: { enabled: false } }), [base[0], ['scatter', scatterPaysOnly], base[2], base[3]]); // prettier-ignore
+	parity('a departing trigger (4+ S)', make({ freeSpins: { triggerCount: 4 } }), [base[0], ['scatter', scatterPaysOnly], ['freeSpins', L.freeSpins, { value: '4+', unit: 'SCATTER' }], base[2], base[3]]); // prettier-ignore
+	parity('a trigger on a role-less symbol (3+ H1)', make({ freeSpins: { triggerSymbol: 'H1' } }), [base[0], ['scatter', scatterPaysOnly], ['freeSpins', L.freeSpins, { value: '3+ H1' }], base[2], base[3]]); // prettier-ignore
 	const noWild = make({
 		paddingReels: { basegame: Array.from({ length: 5 }, () => reel(['H1', 'L1', 'S'])) },
 	});
-	parity('a wild kept in the dictionary but never dealt', noWild, { wildInPlay: false });
-	parity('the server declares the in-play set', make(), { wildInPlay: false }, ctx({ symbolsInPlay: ['H1', 'L1', 'S'] })); // prettier-ignore
+	parity('a wild kept in the dictionary but never dealt', noWild, base.slice(1));
+	parity('the server declares the in-play set', make(), base.slice(1), ctx({ symbolsInPlay: ['H1', 'L1', 'S'] })); // prettier-ignore
 	const book = make({}, bookOfThermopylaePreset());
-	parity('the Book of Thermopylae preset (expanding symbol, buy)', book, { expandingSymbol: true }, ctx({ displayRTP: true, showBuyBonusPayback: true })); // prettier-ignore
+	parity('the Book of Thermopylae preset (expanding symbol, buy)', book, [base[0], base[1], ['expandingSymbol', L.expandingSymbol], base[2], ['maxWin', L.maxWin, { value: '10,000×', unit: L.betUnit }], ['rtp', L.rtp, { value: '96.00%' }], ['buyRtp', L.buyRtp, { value: '96.00%' }]], ctx({ displayRTP: true, showBuyBonusPayback: true })); // prettier-ignore
 }
 
 // --- 3. HOW WINS PAY, PER KIND --------------------------------------------------------------------
@@ -191,9 +195,30 @@ const ADDITIVE = new Set([
 	check('lines: no generic BET block', !byId(lines, 'betting'));
 	const info = resolveGameInfo(make(), ctx()).sections.map((s) => s.id);
 	check(
-		'lines: paytable, paylines, rules pages',
-		same(info, ['paytable', 'paylines', 'rules']),
+		'lines: paytable, rules, paylines pages (INFO opens on the rules)',
+		same(info, ['paytable', 'rules', 'paylines']),
 		info,
+	);
+	const withPage = resolveGameInfo(make({ info: { customSections: [{ id: 'custom-story', title: 'STORY' }] } } as Partial<RawGameConfig>), ctx()).sections.map((s) => s.id); // prettier-ignore
+	check('an author page sits after the rules, before the paylines', same(withPage, ['paytable', 'rules', 'custom-story', 'paylines']), withPage); // prettier-ignore
+	check('lines: the WILD keeps the legacy line copy', byId(lines, 'wild')?.body === LEGACY_INFO_COPY.wild.body); // prettier-ignore
+	const spinsDoc = make({
+		modes: [
+			{ id: 'base', board: 'reels' },
+			{
+				id: 'super',
+				board: 'reels',
+				label: 'SUPER',
+				spins: { spins: 8, paylines: { '1': [1, 1, 1, 1, 1] } },
+			},
+		],
+	} as Partial<RawGameConfig>);
+	const counts = gameInfoLineCounts(spinsDoc);
+	check('line counts: the base game and each lines spins mode', same(counts, [3, 1]), counts);
+	check('line counts: a ways game has none', gameInfoLineCounts(make({ winModel: { type: 'ways', direction: 'ltr', minKind: 3 } })).length === 0); // prettier-ignore
+	check(
+		'line counts feed the LINE WINS copy',
+		lineWinsCopy(3).body === byId(lines, 'lineWins')?.body,
 	);
 
 	const ways = rules(make({ winModel: { type: 'ways', direction: 'ltr', minKind: 3 } }));
@@ -203,6 +228,8 @@ const ADDITIVE = new Set([
 			'243 ways to win. Matching symbols on 3 or more adjacent reels, starting from the leftmost reel, pay in any row.',
 		byId(ways, 'howWinsPay')?.body,
 	);
+	check('ways: the runtime\'s reconciled ways count wins', byId(rules(make({ winModel: { type: 'ways', direction: 'ltr', minKind: 3 } }), ctx({ waysCount: 1024 })), 'howWinsPay')?.body.startsWith('1024 ways to win.') === true); // prettier-ignore
+	check('ways: the WILD completes combinations, not lines', byId(ways, 'wild')?.body === WILD_COMBINATIONS_BODY); // prettier-ignore
 	check('ways: a total-bet block, no line copy', !!byId(ways, 'betting') && !ways.some((b) => b.heading === 'PAYLINES & BET')); // prettier-ignore
 	const bothWays = rules(make({ winModel: { type: 'ways', direction: 'both', minKind: 2 } }));
 	check('ways both: both directions', byId(bothWays, 'howWinsPay')?.body.includes('the leftmost or the rightmost reel') === true); // prettier-ignore
@@ -263,6 +290,11 @@ const ADDITIVE = new Set([
 
 	const book = rules(make({}, bookOfThermopylaePreset()));
 	check('book: retrigger +10 from its table', byId(book, 'freeSpins.retrigger')?.body === 'During Free Spins, 3 or more SCATTER award 10 more free spins.'); // prettier-ignore
+	const unmigrated = make({ freeSpins: { expandingSymbol: {} } });
+	check('an expanding symbol with no retrigger table (maybe an un-migrated Book-of game, +10) states no retrigger', !!byId(rules(unmigrated), 'expandingSymbol') && !byId(rules(unmigrated), 'freeSpins.retrigger'), rules(unmigrated).map((b) => b.id)); // prettier-ignore
+	check('…its award is still stated', !!byId(rules(unmigrated), 'freeSpins.award'));
+	const stated = make({ freeSpins: { expandingSymbol: {}, retriggerAwards: [{ count: 3, spins: 10 }] } }); // prettier-ignore
+	check('…and a stated retrigger table is', byId(rules(stated), 'freeSpins.retrigger')?.body === 'During Free Spins, 3 or more SCATTER award 10 more free spins.'); // prettier-ignore
 	check('book: expanding symbol block', byId(book, 'expandingSymbol')?.body === UI_INFO_EXPANDING_SYMBOL_RULE.body); // prettier-ignore
 	check(
 		'book: expanding reels, with its exception',
@@ -298,6 +330,16 @@ const ADDITIVE = new Set([
 		rules(classic).map((b) => b.id),
 	);
 	check('…stating its respins and jackpots', !!hw[0] && /starts with \d+ respins/.test(hw[0].body) && hw[0].body.includes('Jackpots:'), hw[0]?.body); // prettier-ignore
+	check('…all fixed: one "× the total bet"', /Jackpots: MINI \d+×, .* the total bet\./.test(hw[0]?.body ?? ''), hw[0]?.body); // prettier-ignore
+	check('…every coin sticks', hw[0]?.body.includes('Every coin and jackpot that lands stays in place.') === true); // prettier-ignore
+	const hwOf = (raw: RawGameConfig) => rules(make({}, raw)).find((b) => b.id.startsWith('holdAndWin.'))?.body ?? ''; // prettier-ignore
+	const progressive = hwOf(HOLD_AND_WIN_TEST_FIXTURES['pots-progressive']);
+	check('progressive tiers: each fixed tier carries its own × the total bet', progressive.includes('Jackpots: MINI 15× the total bet, MINOR progressive, MAJOR progressive, GRAND progressive.'), progressive); // prettier-ignore
+	const potsP = HOLD_AND_WIN_TEST_FIXTURES['pots-progressive'];
+	const allProgressive = hwOf({ ...potsP, holdAndWin: { ...potsP.holdAndWin, jackpots: [{ name: 'MINI', multiplier: 15, fixed: false }, { name: 'GRAND', multiplier: 2000, fixed: false }] } } as RawGameConfig); // prettier-ignore
+	check('all progressive', allProgressive.includes('Progressive jackpots: MINI, GRAND.'), allProgressive); // prettier-ignore
+	const collectors = hwOf(HOLD_AND_WIN_PRESETS.collector);
+	check('collectorsOnly: only collectors stay, the rest clears', collectors.includes('Only collectors stay in place; every other symbol clears after each respin.') && !collectors.includes('stays in place.'), collectors); // prettier-ignore
 	const potsHost = addPotsOverlay(make(), 'threePots');
 	if (!potsHost.ok) throw new Error(potsHost.reason);
 	const pots = byId(rules(potsHost.doc), 'pots');
