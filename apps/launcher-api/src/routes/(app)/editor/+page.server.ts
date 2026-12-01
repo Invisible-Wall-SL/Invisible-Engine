@@ -2,16 +2,25 @@ import { docVariables } from 'engine-flow-v2';
 import { loadFlowV2Doc } from '$lib/server/flowV2Storage';
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
+	INFO_ACCENT_FILL,
 	findUnfilledRequiredSlots,
 	getFullSceneSet,
+	infoBlockItems,
+	infoBlocksSource,
+	infoPaylineItems,
+	infoPaytableItems,
 	reelGridWarnings,
 	type GridDimensions,
 	type LayoutDoc,
 } from 'engine-layout';
 import { DEFAULT_GAME_KIND } from 'constants-shared/gameKinds';
 import {
+	HARVEST_INFO_CTX,
 	resolveBetModes,
+	resolveGameInfo,
 	resolveGameModes,
+	shownPaytable,
+	symbolsInPlay,
 	resolveGrid,
 	resolveWinLevels,
 	spinsGameView,
@@ -280,6 +289,45 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 	repeaterSources.autoSpinOptions = optionItems([...AUTO_SPINS_TEXT_OPTIONS]);
 	repeaterSources.autoSpinLossLimitOptions = optionItems([...LOSS_LIMIT_TEXT_OPTIONS]);
 	repeaterSources.autoSpinWinLimitOptions = optionItems([...SINGLE_WIN_LIMIT_TEXT_OPTIONS]);
+	// The info pages (`docs/design/game-info-pages.md` §4): every page the game can show (the most
+	// permissive operator context, as the harvest reads it) — the role dropdown's page ids and the
+	// "Info pages" seeds — and the info repeaters' sample lists. The paytable's amounts are the bare
+	// multipliers (the bet is the player's); a page's blocks are its untranslated source text.
+	const gameInfo = gameConfigDoc ? resolveGameInfo(gameConfigDoc, HARVEST_INFO_CTX) : null;
+	const infoSections = (gameInfo?.sections ?? []).map(({ id, kind, title }) => ({
+		id,
+		kind,
+		title,
+	}));
+	const infoTheme = gameInfo?.theme ?? {};
+	if (gameConfigDoc && gameInfo) {
+		const rows = shownPaytable(gameConfigDoc.symbols ?? {}, symbolsInPlay(gameConfigDoc)).map(
+			(entry) => ({
+				symbol: entry.on.of,
+				payouts: entry.on.occurs
+					.map((occurs, i) => ({ occurs, amountText: `×${entry.pay[i] ?? 0}` }))
+					.sort((a, b) => b.occurs - a.occurs),
+			}),
+		);
+		const paytable = infoPaytableItems(rows, {});
+		repeaterSources.infoPaytable = { count: paytable.length, items: paytable.map((i) => i.values) };
+		const lineIds = Object.keys(gameConfigDoc.paylines ?? {});
+		const paylines = infoPaylineItems(
+			lineIds.map((id) => gameConfigDoc.paylines[id]),
+			lineIds.map((id) => gameConfigDoc.paylineColors?.[id]),
+			Math.max(1, ...gameConfigDoc.numRows),
+			INFO_ACCENT_FILL,
+		);
+		repeaterSources.infoPaylines = { count: paylines.length, items: paylines.map((i) => i.values) };
+		for (const section of gameInfo.sections) {
+			if (section.kind !== 'rules') continue;
+			const blocks = infoBlockItems(section.blocks, (text) => text, {});
+			repeaterSources[infoBlocksSource(section.id)] = {
+				count: blocks.length,
+				items: blocks.map((i) => i.values),
+			};
+		}
+	}
 	const warnings = template
 		? [...findUnfilledRequiredSlots(doc, template), ...reelGridWarnings(doc, gridDimensions)]
 		: [];
@@ -325,6 +373,8 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		templateEtag,
 		warnings,
 		gameName,
+		infoSections,
+		infoTheme,
 		components,
 		componentEtags,
 		canPublishShared,

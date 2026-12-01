@@ -38,6 +38,7 @@
 		matMul,
 		repeaterPlaceholderGrid,
 		repeaterBoxes,
+		repeaterBoxInView,
 		repeaterCountBoxes,
 		inDepthSlice,
 		instanceDef,
@@ -494,7 +495,9 @@
 					rt.anchor?.y ?? 0,
 					componentDefaults[def.id],
 				);
+				const top = -grid.h * (rt.anchor?.y ?? 0);
 				for (const box of boxes) {
+					if (!repeaterBoxInView(n, grid, top, box.container.y)) continue;
 					collectTextTargets(
 						box.container.children,
 						sc,

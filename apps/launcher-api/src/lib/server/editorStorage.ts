@@ -337,6 +337,14 @@ function normalizeScene(input: unknown): Scene | null {
 	if (scene.role === 'mode' && typeof input.modeId === 'string' && input.modeId.trim()) {
 		scene.modeId = input.modeId.trim();
 	}
+	// An info page screen names its page (`Scene.infoSection`), kept only on that role, likewise.
+	if (
+		scene.role === 'infoPage' &&
+		typeof input.infoSection === 'string' &&
+		input.infoSection.trim()
+	) {
+		scene.infoSection = input.infoSection.trim();
+	}
 	const align = normalizeAlign(input.align);
 	if (align) scene.align = align;
 	// Preserve the screen's game-lifecycle gate (`Scene.visibleSource`) — a key into the

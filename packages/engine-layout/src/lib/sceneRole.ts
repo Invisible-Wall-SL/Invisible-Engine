@@ -30,6 +30,7 @@ export const SCENE_ROLE_LABELS: Record<SceneRole, string> = {
 	betMenu: 'bet menu',
 	autoSpin: 'auto spin',
 	mode: 'game mode',
+	infoPage: 'info page',
 };
 
 /** Every scene role, in the order the editor lists them. Derived from {@link SCENE_ROLE_LABELS}. */
@@ -46,6 +47,19 @@ export function isSceneRole(value: unknown): value is SceneRole {
  */
 export function modeScenes(scenes: readonly Scene[], modeId: string): Scene[] {
 	return scenes.filter((scene) => scene.role === 'mode' && scene.modeId === modeId);
+}
+
+/**
+ * The info-page screens (`role: 'infoPage'`), in doc order — reserved from the generic mount, since
+ * the game's `<InfoScreens>` takeover shows them. Many per doc, one per page; no legacy-id fallback.
+ */
+export function infoPageScenes(scenes: readonly Scene[]): Scene[] {
+	return scenes.filter((scene) => scene.role === 'infoPage');
+}
+
+/** The screen authored for info page `sectionId` (the first one, when two name it), if any. */
+export function infoSceneFor(scenes: readonly Scene[], sectionId: string): Scene | undefined {
+	return scenes.find((scene) => scene.role === 'infoPage' && scene.infoSection === sectionId);
 }
 
 /** Whether a screen is a mode screen — mounted by the mode stack, never as an always-on overlay. */

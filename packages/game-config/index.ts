@@ -53,4 +53,5 @@ export * from './src/serverGrid';
 export * from './src/serverPaytable';
 export * from './src/serverSymbolNames';
 export * from './src/infoFigures';
+export * from './src/gameInfo';
 export * from './src/serverDeclaration';

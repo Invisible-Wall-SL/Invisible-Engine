@@ -34,6 +34,7 @@
 	type BetMode,
 	type FreeSpinsConfig,
 	type GameConfigDoc,
+	withTesting,
 } from 'game-config';
 import type { LayoutDoc } from 'engine-layout';
 import { leaseBlocker } from './projectAddOn';
@@ -224,7 +225,10 @@ export function migrateBookOfConfig(current: GameConfigDoc | null): ConfigMigrat
 		);
 	}
 
-	const normalized = normalizeGameConfigDoc(doc);
+	// The normalizer keeps the info pages' overrides; the Testing block (the mock's win boost) rides
+	// beside it, as on every save.
+	const normalizedDoc = normalizeGameConfigDoc(doc);
+	const normalized = normalizedDoc && withTesting(normalizedDoc, doc);
 	if (!normalized)
 		return { doc: null, changes, blockers: ['the migrated config does not normalize'] };
 	const errors = gameConfigErrors(normalized);

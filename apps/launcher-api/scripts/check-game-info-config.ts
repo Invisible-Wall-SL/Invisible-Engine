@@ -1,0 +1,291 @@
+/**
+ * `/config`'s Game info section (`docs/design/game-info-pages.md` §3): the setters of
+ * `routes/(app)/config/gameInfoDoc.ts` run on a page's live `$state` doc (`./lib/liveState.ts`).
+ *
+ *   pnpm --filter launcher-api check:game-info-config   (run by the root `pnpm check:game-info`)
+ *
+ * Pins: every page and block is listed, hidden ones too, in the game's order; each setter stores
+ * exactly what the normalizer keeps (a save would not change the doc), and the default stores
+ * nothing; a reword records the generated text it was written against, the validator flags it
+ * stale when that text moves, "Accept new text" clears that and "Revert" drops the wording; a
+ * required block or the rules page cannot be hidden; author pages and blocks add and delete; the
+ * operator-only blocks are tagged; the theme writes and clears; and the page wires the section.
+ */
+
+import { readFileSync } from 'node:fs';
+import {
+	LEGACY_INFO_COPY,
+	bookOfThermopylaePreset,
+	normalizeGameConfigDoc,
+	validateGameConfigDoc,
+	type GameConfigDoc,
+} from 'game-config';
+import * as info from '../src/routes/(app)/config/gameInfoDoc.ts';
+import { liveState } from './lib/liveState.ts';
+
+let failures = 0;
+const check = (name: string, ok: boolean, extra: unknown = ''): void => {
+	if (!ok) failures += 1;
+	console.log(
+		`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || extra === '' ? '' : ` — ${JSON.stringify(extra)}`}`,
+	);
+};
+
+const { live, saved } = await liveState();
+const fresh = (): GameConfigDoc => {
+	const doc = normalizeGameConfigDoc(bookOfThermopylaePreset());
+	if (!doc) throw new Error('preset does not normalize');
+	return live(doc);
+};
+/** A save would store the same doc: the setter wrote only what the normalizer keeps. */
+const stable = (doc: GameConfigDoc): boolean => {
+	const plain = saved(doc);
+	return JSON.stringify(normalizeGameConfigDoc(plain)) === JSON.stringify(plain);
+};
+const issuesAt = (doc: GameConfigDoc, path: string) =>
+	validateGameConfigDoc(saved(doc)).filter((i) => i.path === path);
+
+// 1. the listing
+{
+	const doc = fresh();
+	const pages = info.infoPageRows(doc);
+	const rules = pages.find((p) => p.id === 'rules');
+	check(
+		'1. pages in the game order',
+		pages.map((p) => p.id).join() === 'paytable,rules,paylines',
+		pages.map((p) => p.id),
+	);
+	check(
+		'1. only rules pages are text-editable; the rules page is required',
+		pages.map((p) => [p.textEditable, p.required]).join() === 'false,false,true,true,false,false',
+	);
+	const rtp = rules?.blocks.find((b) => b.id === 'rtp');
+	const wild = rules?.blocks.find((b) => b.id === 'wild');
+	check('1. RTP is tagged operator-only and required', !!rtp?.operator && !!rtp.required);
+	check('1. the wild is neither', !!wild && !wild.operator && !wild.required);
+	check('1. an un-authored doc has no info', doc.info === undefined);
+}
+
+// 2. pages: hide, reorder, rename, author page
+{
+	const doc = fresh();
+	info.setPageHidden(doc, 'paylines', true);
+	info.setPageHidden(doc, 'rules', true);
+	const pages = info.infoPageRows(doc);
+	check(
+		'2. a hidden page is still listed, marked hidden; the rules page cannot be hidden',
+		pages.find((p) => p.id === 'paylines')?.hidden === true &&
+			pages.find((p) => p.id === 'rules')?.hidden === false &&
+			saved(doc).info?.sections?.rules === undefined,
+	);
+	check(
+		'2. the game drops the hidden page',
+		!info.previewGameInfo(saved(doc)).sections.some((s) => s.id === 'paylines'),
+	);
+	info.movePage(doc, 'rules', 0);
+	check(
+		'2. reorder writes info.order',
+		saved(doc).info?.order?.join() === 'rules,paytable,paylines' && stable(doc),
+	);
+	info.movePage(doc, 'rules', 1);
+	check('2. back to the default order stores no order', saved(doc).info?.order === undefined);
+	info.setPageTitle(doc, 'paytable', 'PAYS');
+	info.setPageTitle(doc, 'rules', LEGACY_INFO_COPY.gameRules);
+	check(
+		'2. rename stores a title; the generated title stores nothing',
+		saved(doc).info?.sections?.paytable?.title === 'PAYS' &&
+			saved(doc).info?.sections?.rules === undefined,
+	);
+	const id = info.addCustomPage(doc);
+	info.setPageTitle(doc, id, 'STORY');
+	info.setPageTitle(doc, id, '  ');
+	const block = info.addCustomBlock(doc, id, { heading: 'LEGEND', body: 'Long ago.' });
+	const story = info.infoPageRows(doc).find((p) => p.id === id);
+	check(
+		'2. an author page adds (on a live doc), keeps its title, holds a custom block',
+		story?.title === 'STORY' &&
+			story.custom &&
+			story.blocks.map((b) => b.id).join() === block &&
+			stable(doc),
+		saved(doc).info,
+	);
+	info.deleteCustomPage(doc, id);
+	check(
+		'2. deleting the author page drops it and its blocks',
+		!info.infoPageRows(doc).some((p) => p.id === id) &&
+			saved(doc).info?.sections?.[id] === undefined,
+	);
+	info.setPageHidden(doc, 'paylines', false);
+	info.setPageTitle(doc, 'paytable', '');
+	check('2. undoing everything removes info', saved(doc).info === undefined, saved(doc).info);
+}
+
+// 3. reword → stale → accept / revert
+{
+	const doc = fresh();
+	info.setBlockText(doc, 'rules', 'wild', 'body', 'The Wild stands in for every paying symbol.');
+	const basis = saved(doc).info?.sections?.rules?.blocks?.wild?.basis;
+	check(
+		'3. a reword stores the generated text as its basis',
+		basis === `${LEGACY_INFO_COPY.wild.heading}\n${LEGACY_INFO_COPY.wild.body}` && stable(doc),
+		basis,
+	);
+	check(
+		'3. the game shows the wording',
+		info
+			.previewGameInfo(saved(doc))
+			.sections.find((s) => s.id === 'rules')
+			?.blocks.find((b) => b.id === 'wild')?.body === 'The Wild stands in for every paying symbol.',
+	);
+	// The generated free-spins award moves: a reword written against the old text goes stale.
+	info.setBlockText(doc, 'rules', 'freeSpins.award', 'body', 'Ten free spins, on the house.');
+	const award = (d: GameConfigDoc) =>
+		info
+			.infoPageRows(d)
+			.find((p) => p.id === 'rules')
+			?.blocks.find((b) => b.id === 'freeSpins.award');
+	const before = award(doc)?.generatedBody;
+	const fs = doc.freeSpins;
+	if (fs?.awards?.[0]) fs.awards[0].spins = 12;
+	else if (fs) fs.awards = [{ count: 3, spins: 12 }];
+	const after = award(doc);
+	check(
+		'3. a moved figure marks the wording stale, and the validator warns',
+		before !== after?.generatedBody &&
+			after?.stale === true &&
+			issuesAt(doc, 'info.sections.rules.blocks.freeSpins.award.basis').length === 1,
+		{ before, after: after?.generatedBody },
+	);
+	info.acceptGeneratedText(doc, 'rules', 'freeSpins.award');
+	check(
+		'3. Accept new text clears the stale flag, keeps the wording',
+		award(doc)?.stale === false &&
+			award(doc)?.body === 'Ten free spins, on the house.' &&
+			issuesAt(doc, 'info.sections.rules.blocks.freeSpins.award.basis').length === 0,
+	);
+	info.revertBlockText(doc, 'rules', 'freeSpins.award');
+	info.setBlockText(doc, 'rules', 'wild', 'body', LEGACY_INFO_COPY.wild.body);
+	check('3. Revert and an unchanged text drop the override', saved(doc).info === undefined);
+}
+
+// 4. blocks: hide, reorder, icon, author block
+{
+	const doc = fresh();
+	info.setBlockHidden(doc, 'rules', 'maxWin', true);
+	info.setBlockHidden(doc, 'rules', 'wild', true);
+	const rules = () => info.infoPageRows(doc).find((p) => p.id === 'rules');
+	check(
+		'4. a required block cannot be hidden; a hidden one is still listed',
+		saved(doc).info?.sections?.rules?.blocks?.maxWin === undefined &&
+			rules()?.blocks.find((b) => b.id === 'wild')?.hidden === true,
+	);
+	const ids = rules()?.blocks.map((b) => b.id) ?? [];
+	info.moveBlock(doc, 'rules', ids[1], 0);
+	check(
+		'4. reorder writes blockOrder (hidden blocks keep their place)',
+		saved(doc).info?.sections?.rules?.blockOrder?.slice(0, 2).join() === `${ids[1]},${ids[0]}` &&
+			stable(doc),
+	);
+	info.moveBlock(doc, 'rules', ids[1], 1);
+	check(
+		'4. the default order stores none',
+		saved(doc).info?.sections?.rules?.blockOrder === undefined,
+	);
+	const symbol = Object.keys(doc.symbols)[0];
+	info.setBlockIcon(doc, 'rules', 'malfunction', symbol);
+	const id = info.addCustomBlock(doc, 'rules');
+	info.setCustomBlockText(doc, 'rules', id, 'heading', 'ABOUT');
+	info.setCustomBlockText(doc, 'rules', id, 'body', '');
+	info.setBlockIcon(doc, 'rules', id, symbol);
+	const custom = rules()?.blocks.find((b) => b.id === id);
+	check(
+		'4. icon on a generated block; author block added on a live doc, a blank body not written',
+		saved(doc).info?.sections?.rules?.blocks?.malfunction?.icon === symbol &&
+			custom?.heading === 'ABOUT' &&
+			custom.body === 'Describe the rule here.' &&
+			custom.icon === symbol &&
+			!custom.generated &&
+			stable(doc),
+		saved(doc).info,
+	);
+	info.deleteCustomBlock(doc, 'rules', id);
+	info.setBlockIcon(doc, 'rules', 'malfunction', '');
+	info.setBlockHidden(doc, 'rules', 'wild', false);
+	check('4. undoing everything removes info', saved(doc).info === undefined, saved(doc).info);
+}
+
+// 4b. orphaned overrides, and the issues of one block
+{
+	const doc = fresh();
+	info.setBlockText(doc, 'rules', 'freeSpins.award', 'body', 'Ten free spins, on the house.');
+	const stored = saved(doc);
+	stored.info!.sections!.rules!.blocks!.gone = { body: 'A rule the game dropped.' };
+	const withOrphan = live(stored);
+	const rules = () => info.infoPageRows(withOrphan).find((p) => p.id === 'rules');
+	check(
+		'4b. an override on a block the game no longer generates is listed as orphaned',
+		rules()?.orphans.join() === 'gone' && !rules()?.blocks.some((b) => b.id === 'gone'),
+		rules()?.orphans,
+	);
+	const issues = [
+		{ path: 'info.sections.rules.blocks.freeSpins' },
+		{ path: 'info.sections.rules.blocks.freeSpins.hidden' },
+		{ path: 'info.sections.rules.blocks.freeSpins.award.basis' },
+		{ path: 'info.sections.rules.blocks.freeSpins.award' },
+	];
+	check(
+		"4b. a dotted block id does not take a longer id's issues",
+		info
+			.infoBlockIssues(issues, 'rules', 'freeSpins')
+			.map((i) => i.path)
+			.join() ===
+			'info.sections.rules.blocks.freeSpins,info.sections.rules.blocks.freeSpins.hidden' &&
+			info.infoBlockIssues(issues, 'rules', 'freeSpins.award').length === 2,
+	);
+	info.removeBlockOverride(withOrphan, 'rules', 'gone');
+	check(
+		'4b. Remove drops the orphaned override, and only it',
+		rules()?.orphans.length === 0 &&
+			!!saved(withOrphan).info?.sections?.rules?.blocks?.['freeSpins.award'] &&
+			stable(withOrphan),
+	);
+	info.removeBlockOverride(withOrphan, 'rules', 'freeSpins.award');
+	check('4b. removing the last override removes info', saved(withOrphan).info === undefined);
+}
+
+// 5. theme
+{
+	const doc = fresh();
+	info.setInfoTheme(doc, 'fontFamily', 'Cinzel');
+	info.setInfoTheme(doc, 'titleColor', '#ffcc00');
+	check(
+		'5. theme writes',
+		saved(doc).info?.theme?.fontFamily === 'Cinzel' &&
+			saved(doc).info?.theme?.titleColor === '#ffcc00' &&
+			stable(doc),
+	);
+	info.setInfoTheme(doc, 'fontFamily', '');
+	info.setInfoTheme(doc, 'titleColor', '');
+	check('5. clearing returns to the engine default', saved(doc).info === undefined);
+}
+
+// 6. wiring
+{
+	const page = readFileSync(
+		new URL('../src/routes/(app)/config/+page.svelte', import.meta.url),
+		'utf8',
+	);
+	check('6. /config renders the Game info section', page.includes('<GameInfoSection'));
+	const section = readFileSync(
+		new URL('../src/routes/(app)/config/GameInfoSection.svelte', import.meta.url),
+		'utf8',
+	);
+	check(
+		'6. text fields buffer while typing and write on change (no snap-back mid-edit)',
+		!/oninput=\{\(e\) =>\s*set(PageTitle|BlockText|CustomBlockText)/.test(section) &&
+			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 5,
+	);
+}
+
+console.log(failures ? `\n${failures} FAILED` : '\nall game-info config checks passed');
+process.exit(failures ? 1 : 0);

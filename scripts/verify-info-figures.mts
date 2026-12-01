@@ -1,6 +1,6 @@
 // Offline fixture for the info page's RTP + max-win figures — `game-config`'s `infoPageFigures`
-// (which figures, formatted, and the operator's RTP gate) and `engine-layout`'s rules copy
-// (`infoRulesWithFigures`, the localization harvest).
+// (which figures, formatted, and the operator's RTP gate), the rules page `resolveGameInfo` builds
+// from them, and `engine-layout`'s legacy rules copy (the localization harvest).
 //
 //   pnpm check:info-figures
 //
@@ -32,8 +32,8 @@ import {
 	UI_INFO_SCATTER_PAYS_ONLY_BODY,
 	UI_TEXT,
 	collectUiTextStrings,
-	infoRulesWithFigures,
 } from '../packages/engine-layout/src/lib/uiText.ts';
+import { resolveGameInfo, type GameInfoContext } from '../packages/game-config/src/gameInfo.ts';
 import { formatRtp, infoPageFigures } from '../packages/game-config/src/infoFigures.ts';
 import type { GameConfigDoc } from '../packages/game-config/src/types.ts';
 
@@ -104,81 +104,64 @@ const doc = (over: Partial<GameConfigDoc> = {}): GameConfigDoc =>
 	check('a buy mode with no rtp ⇒ absent', infoPageFigures(doc({ betModes: { base: { cost: 1, feature: true, buyBonus: false, rtp: 0.96, max_win: 1 }, bonus: { cost: 100, feature: false, buyBonus: true, rtp: 0, max_win: 1 } } } as Partial<GameConfigDoc>), false, en, { buy: true }).buyRtp === undefined); // prettier-ignore
 }
 
-// --- 3. THE RULES PAGE ---------------------------------------------------------------------------
+// --- 3. THE RULES PAGE (`resolveGameInfo` on a lines doc) ----------------------------------------
 {
-	check('no figures ⇒ the default rules, untouched', same(infoRulesWithFigures({}), UI_INFO_RULES));
-	const rules = infoRulesWithFigures({ rtp: '96.50%', maxWin: '5,000' });
-	const maxWin = rules.find((r) => r.heading === 'MAX WIN');
+	const reel = (names: string[]) => names.map((name) => ({ name }));
+	const strips = (names: string[]) => Array.from({ length: 5 }, () => reel(names));
+	const lines = (over: Partial<GameConfigDoc> = {}): GameConfigDoc =>
+		doc({
+			paylines: { '1': [1, 1, 1, 1, 1], '2': [0, 0, 0, 0, 0] },
+			symbols: {
+				H1: { paytable: [{ '3': 5 }, { '4': 20 }, { '5': 100 }] },
+				W: { paytable: [{ '5': 500 }], special_properties: ['wild'] },
+				S: { special_properties: ['scatter'] },
+			},
+			paddingReels: { basegame: strips(['H1', 'W', 'S']), freegame: strips(['H1', 'W', 'S']) },
+			...over,
+		} as Partial<GameConfigDoc>);
+	const ctx = (over: Partial<GameInfoContext> = {}): GameInfoContext => ({ displayRTP: false, formatNumber: en, ...over }); // prettier-ignore
+	const page = (d: GameConfigDoc, c = ctx()) =>
+		resolveGameInfo(d, c).sections.find((s) => s.id === 'rules')?.blocks ?? [];
+	const at = (blocks: ReturnType<typeof page>, id: string) => blocks.find((b) => b.id === id);
+	const copy = (b: { heading: string; body: string } | undefined) => b && { heading: b.heading, body: b.body }; // prettier-ignore
+
+	const plain = page(lines());
+	check('the default rules keep their copy word for word, so their translations apply', UI_INFO_RULES.every((rule) => plain.some((b) => b.heading === rule.heading && b.body === rule.body))); // prettier-ignore
+	const maxWin = at(plain, 'maxWin');
 	check('MAX WIN carries the cap beside its heading, × the BET', same(maxWin?.figure, { value: '5,000×', unit: UI_TEXT.bet })); // prettier-ignore
-	check('…and keeps its default body, so its translation still applies', maxWin?.body === UI_INFO_RULES[3].body); // prettier-ignore
-	check('the RTP block is appended last with its figure', rules.at(-1)?.heading === UI_INFO_RTP_RULE.heading && same(rules.at(-1)?.figure, { value: '96.50%' }) && rules.length === UI_INFO_RULES.length + 1); // prettier-ignore
-	check('every other rule is the default, unchanged', same(rules.slice(0, 3), UI_INFO_RULES.slice(0, 3))); // prettier-ignore
+	check('…and keeps its default body', maxWin?.body === UI_INFO_RULES[3].body);
 	check(
 		'the defaults are not mutated',
 		UI_INFO_RULES.every((r) => !r.figure),
 	);
-	const all = infoRulesWithFigures({ rtp: '96.50%', buyRtp: '96.20%', anteRtp: '96.10%', betRange: '€0.20 – €100.00', creditValue: '€0.01' }); // prettier-ignore
-	check('operator blocks follow the RTP, in a fixed order', same(all.slice(UI_INFO_RULES.length).map((r) => r.heading), ['RTP', 'BUY FEATURE RTP', 'HIGH CHANCE RTP', 'BET RANGE', 'CREDIT VALUE'])); // prettier-ignore
-	check('each operator block carries its figure', same(all.at(-2)?.figure, { value: '€0.20 – €100.00' })); // prettier-ignore
-	check('an operator block needs no RTP to appear', same(infoRulesWithFigures({ creditValue: '€0.01' }).at(-1)?.heading, 'CREDIT VALUE')); // prettier-ignore
-}
+	check('no RTP gate ⇒ no RTP block', !at(plain, 'rtp'));
+	const all = page(lines(), ctx({ displayRTP: true, showBuyBonusPayback: true, betRange: '€0.20 – €100.00', creditValue: '€0.01' })); // prettier-ignore
+	check('the RTP block is the legacy copy with its figure', same(copy(at(all, 'rtp')), UI_INFO_RTP_RULE) && same(at(all, 'rtp')?.figure, { value: '96.50%' })); // prettier-ignore
+	const operator = all.filter((b) => ['rtp', 'buyRtp', 'anteRtp', 'betRange', 'creditValue'].includes(b.id)).map((b) => b.heading); // prettier-ignore
+	check('operator blocks follow the RTP, in a fixed order', same(operator, ['RTP', 'BUY FEATURE RTP', 'BET RANGE', 'CREDIT VALUE']), JSON.stringify(operator)); // prettier-ignore
+	check('…each its legacy copy', ['buyRtp', 'betRange', 'creditValue'].every((id) => same(copy(at(all, id)), UI_INFO_OPERATOR_RULES[id as keyof typeof UI_INFO_OPERATOR_RULES]))); // prettier-ignore
+	check('an operator block needs no RTP to appear', !!at(page(lines(), ctx({ creditValue: '€0.01' })), 'creditValue')); // prettier-ignore
 
-// --- 3b. FREE SPINS ------------------------------------------------------------------------------
-{
-	const scatterAt = UI_INFO_RULES.findIndex((r) => r.heading === 'SCATTER');
-	const figures = { rtp: '96.50%', maxWin: '5,000' };
-	check('free spins on (the default) ⇒ the page is unchanged', same(infoRulesWithFigures(figures, { freeSpins: true }), infoRulesWithFigures(figures))); // prettier-ignore
-	check('…and the scatter still promises them', infoRulesWithFigures({})[scatterAt].body === UI_INFO_RULES[scatterAt].body && UI_INFO_RULES[scatterAt].body.includes('Free Spins')); // prettier-ignore
-	const off = infoRulesWithFigures(figures, { freeSpins: false });
-	const on = infoRulesWithFigures(figures);
-	check('free spins OFF ⇒ the SCATTER body pays only', off[scatterAt].body === UI_INFO_SCATTER_PAYS_ONLY_BODY && !off[scatterAt].body.includes('Free Spins'), off[scatterAt].body); // prettier-ignore
-	check('…and every other rule is untouched', same(off.filter((_r, i) => i !== scatterAt), on.filter((_r, i) => i !== scatterAt))); // prettier-ignore
-	check('…with no FREE SPINS block', !off.some((r) => r.heading === UI_INFO_FREE_SPINS_RULE.heading)); // prettier-ignore
-	check('…even if a trigger is passed', same(infoRulesWithFigures(figures, { freeSpins: false, freeSpinsTrigger: { count: 4, symbol: 'H1' } }), off)); // prettier-ignore
+	// free spins: the SCATTER body drops its promise when the scatter does not trigger them
+	check('the default scatter promises free spins', at(plain, 'scatter')?.body === UI_INFO_RULES[1].body && UI_INFO_RULES[1].body.includes('Free Spins')); // prettier-ignore
+	const off = page(lines({ freeSpins: { enabled: false } }));
+	check('free spins OFF ⇒ the SCATTER body pays only, no FREE SPINS block', at(off, 'scatter')?.body === UI_INFO_SCATTER_PAYS_ONLY_BODY && !at(off, 'freeSpins')); // prettier-ignore
+	const h1 = page(lines({ freeSpins: { triggerSymbol: 'H1', triggerCount: 4 } }));
+	check('a departing trigger ⇒ pays only, then FREE SPINS with count and symbol as its figure', at(h1, 'scatter')?.body === UI_INFO_SCATTER_PAYS_ONLY_BODY && same(copy(at(h1, 'freeSpins')), UI_INFO_FREE_SPINS_RULE) && same(at(h1, 'freeSpins')?.figure, { value: '4+ H1' })); // prettier-ignore
+	const s4 = page(lines({ freeSpins: { triggerCount: 4 } }));
+	check('a scatter trigger is named by the translated SCATTER heading', same(at(s4, 'freeSpins')?.figure, { value: '4+', unit: 'SCATTER' })); // prettier-ignore
+	const w5 = page(lines({ freeSpins: { triggerSymbol: 'W', triggerCount: 5 } }));
+	check('…a wild one by the WILD heading', same(at(w5, 'freeSpins')?.figure, { value: '5+', unit: 'WILD' })); // prettier-ignore
 
-	const custom = infoRulesWithFigures(figures, { freeSpinsTrigger: { count: 4, symbol: 'H1' } });
-	check('a departing trigger ⇒ the SCATTER body pays only', custom[scatterAt].body === UI_INFO_SCATTER_PAYS_ONLY_BODY); // prettier-ignore
-	check('…followed by FREE SPINS with the count and symbol as its figure', same(custom[scatterAt + 1], { ...UI_INFO_FREE_SPINS_RULE, figure: { value: '4+ H1' } })); // prettier-ignore
-	check('…and the rest in order, one longer', same([...custom.slice(0, scatterAt), ...custom.slice(scatterAt + 2)], on.filter((_r, i) => i !== scatterAt))); // prettier-ignore
-	const scatter4 = infoRulesWithFigures({}, { freeSpinsTrigger: { count: 4, symbol: 'S', role: 'scatter' } }); // prettier-ignore
-	check('a scatter trigger is named by the translated SCATTER heading', same(scatter4[scatterAt + 1].figure, { value: '4+', unit: 'SCATTER' })); // prettier-ignore
-	const wild5 = infoRulesWithFigures({}, { freeSpinsTrigger: { count: 5, symbol: 'W', role: 'wild' } }); // prettier-ignore
-	check('…a wild one by the WILD heading', same(wild5[scatterAt + 1].figure, { value: '5+', unit: 'WILD' })); // prettier-ignore
-}
+	// wild: dropped only when no symbol the game deals is one
+	const noWild = page(lines({ paddingReels: { basegame: strips(['H1', 'S']) } }));
+	check('no wild in play ⇒ no WILD rule, the rest kept', !at(noWild, 'wild') && !!at(noWild, 'scatter') && !!at(noWild, 'maxWin')); // prettier-ignore
 
-// --- 3c. WILD -----------------------------------------------------------------------------------
-{
-	const wildAt = UI_INFO_RULES.findIndex((r) => r.heading === 'WILD');
-	const figures = { rtp: '96.50%', maxWin: '5,000', creditValue: '€0.01' };
-	const on = infoRulesWithFigures(figures);
-	check('a wild in play ⇒ the page is byte-identical', same(infoRulesWithFigures(figures, { wildInPlay: true }), on)); // prettier-ignore
-	check('…and still states the WILD rule', on[wildAt].heading === 'WILD' && on[wildAt].body === UI_INFO_RULES[wildAt].body); // prettier-ignore
-	check('…alongside the free-spins options, unchanged', same(infoRulesWithFigures(figures, { freeSpins: false, wildInPlay: true }), infoRulesWithFigures(figures, { freeSpins: false }))); // prettier-ignore
-	const off = infoRulesWithFigures(figures, { wildInPlay: false });
-	check('no wild in play ⇒ the WILD rule is omitted', !off.some((r) => r.heading === 'WILD'));
-	check('…and every other rule is unchanged, in order', same(off, on.filter((_r, i) => i !== wildAt))); // prettier-ignore
-	const trigger = { count: 4, symbol: 'H1' };
-	const offFs = infoRulesWithFigures(figures, { freeSpinsTrigger: trigger, wildInPlay: false });
-	const onFs = infoRulesWithFigures(figures, { freeSpinsTrigger: trigger });
-	check('…combined with a departing trigger, only the WILD rule goes', same(offFs, onFs.filter((_r, i) => i !== wildAt))); // prettier-ignore
-	check('the defaults keep the WILD rule', UI_INFO_RULES[wildAt]?.heading === 'WILD');
-}
-
-// --- 3d. EXPANDING SYMBOL ------------------------------------------------------------------------
-{
-	const figures = { rtp: '96.50%', maxWin: '5,000' };
-	const plain = infoRulesWithFigures(figures);
-	const scatterAt = plain.findIndex((r) => r.heading === 'SCATTER');
-	check('expandingSymbol unstated or false ⇒ the page is byte-identical', same(infoRulesWithFigures(figures, { expandingSymbol: false }), plain)); // prettier-ignore
-	const on = infoRulesWithFigures(figures, { expandingSymbol: true });
-	check('on ⇒ its block right after SCATTER, every other rule unchanged', same(on, [...plain.slice(0, scatterAt + 1), UI_INFO_EXPANDING_SYMBOL_RULE, ...plain.slice(scatterAt + 1)])); // prettier-ignore
-	const trigger = { count: 4, symbol: 'H1' };
-	const withTrigger = infoRulesWithFigures(figures, {
-		freeSpinsTrigger: trigger,
-		expandingSymbol: true,
-	});
-	check('…after the FREE SPINS block when the trigger departs', withTrigger[scatterAt + 2]?.heading === UI_INFO_EXPANDING_SYMBOL_RULE.heading && withTrigger[scatterAt + 1]?.heading === UI_INFO_FREE_SPINS_RULE.heading); // prettier-ignore
-	check('no free spins ⇒ no expanding block', same(infoRulesWithFigures(figures, { freeSpins: false, expandingSymbol: true }), infoRulesWithFigures(figures, { freeSpins: false }))); // prettier-ignore
+	// expanding symbol: its legacy block, after the free-spins rules
+	const book = page(lines({ freeSpins: { expandingSymbol: {} } }));
+	const ids = book.map((b) => b.id);
+	check('an expanding symbol ⇒ its legacy block after SCATTER', same(copy(at(book, 'expandingSymbol')), UI_INFO_EXPANDING_SYMBOL_RULE) && ids.indexOf('expandingSymbol') > ids.indexOf('scatter'), JSON.stringify(ids)); // prettier-ignore
+	check('none ⇒ no expanding block', !at(plain, 'expandingSymbol'));
 }
 
 // --- 4. TRANSLATION SAFETY + HARVEST -------------------------------------------------------------

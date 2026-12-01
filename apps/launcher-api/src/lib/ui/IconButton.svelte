@@ -8,7 +8,7 @@
 	 * about. `reroll`: a new random pick (a generated level's seed). `replay`: play a preview again
 	 * from its start. `up` / `down`: move an entry of a list one place. `plus`: add (a block a
 	 * section is empty without: Make a prop). `archive` / `unarchive`: put a row away out of the
-	 * lists / bring it back.
+	 * lists / bring it back. `translate`: open the strings in Invisible Localization.
 	 */
 	interface Props {
 		icon:
@@ -26,7 +26,8 @@
 			| 'down'
 			| 'plus'
 			| 'archive'
-			| 'unarchive';
+			| 'unarchive'
+			| 'translate';
 		label: string;
 		onclick: () => void;
 		/** For a chevron: points down when expanded, right when folded. */
@@ -83,6 +84,12 @@
 	{:else if icon === 'unarchive'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"
 			><path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M8 11V8M6.3 9.5L8 7.8l1.7 1.7" /></svg
+		>
+	{:else if icon === 'translate'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path
+				d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c-1.6 1.6-2.3 3.4-2.3 5.5s.7 3.9 2.3 5.5M8 2.5c1.6 1.6 2.3 3.4 2.3 5.5s-.7 3.9-2.3 5.5"
+			/></svg
 		>
 	{:else if icon === 'up'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>

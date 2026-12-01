@@ -84,6 +84,8 @@
 		FlowMount,
 		FlowV2Mount,
 		BuyFeatureScreen,
+		InfoScreens,
+		PaylineGridPart,
 		ElementFxPlayer,
 	} from 'engine-layout/svelte';
 	import type { MountedContainerRef } from 'engine-layout/svelte';
@@ -139,6 +141,9 @@
 		buyConfirmSceneId,
 		betMenuSceneId,
 		autoSpinSceneId,
+		infoPageScenes,
+		infoPageAt,
+		infoSceneFor,
 		formatWinText,
 		registerSceneCameraTransform,
 		sceneInActiveModes,
@@ -173,6 +178,12 @@
 	} from '../game/stateModes.svelte';
 	import { syncBetModeMeta } from '../game/betModeMeta';
 	import { infoManifest } from '../game/infoManifest';
+	import {
+		infoPagesNow,
+		infoPager,
+		registerInfoScreenSources,
+		stepInfoPager,
+	} from '../game/infoScreens.svelte';
 	import { gameFxWarmup } from '../game/gpuWarmup';
 	import { mountWithoutRandomDraws, startupAheadContainers } from '../game/startupAhead';
 	import { declareGameRenderNeeds } from '../game/renderNeeds';
@@ -573,6 +584,8 @@
 		// to `componentInstance`s (B6.4) — registered now keeps B6.1 purely additive.
 		ButtonFrame,
 		ButtonLabel,
+		// The `paylineGrid` card's mini board (an authored paylines info screen).
+		PaylineGrid: PaylineGridPart,
 		// The free-spin intro/outro VISUALS — board-centred as a bare scene bind, or positioned by a
 		// `freeSpinIntroVisual`/`freeSpinOutroVisual` componentInstance. They self-show/animate off the
 		// free-spin cues and hold nothing: the flow's intro/outro containers own the dim, the tap and
@@ -1083,6 +1096,8 @@
 	// The `<BuyFeatureScreen>` takeover (mounted below) renders it; the HTML `ModalBuyBonus` is gone.
 	registerBuyFeature();
 	registerHudMenus();
+	// The authored info page screens' lists (paytable, paylines, a page's blocks) and page indicator.
+	registerInfoScreenSources();
 	// Reel-anticipation camera bridge (`docs/design/reel-anticipation.md`): publish THIS game's
 	// shared camera transform to engine-layout, so an opted-in screen (`Scene.zoomWithAnticipation`)
 	// zooms in lockstep with the reel camera toward the SAME focal point (one coherent move). The
@@ -1663,6 +1678,8 @@
 			// generic overlay mount and paint itself over the game.
 			betMenuSceneId(editorDoc.scenes),
 			autoSpinSceneId(editorDoc.scenes),
+			// The info page screens: shown only by `<InfoScreens>` while the info modal is on their page.
+			...infoPageScenes(editorDoc.scenes).map((scene) => scene.id),
 			...(bootScreens?.screenIds ?? []),
 			// Each respin or spins mode's own copy of a reserved screen (`featureIntro-<modeId>`,
 			// `freeSpinIntro-<modeId>`, …): reserved by the screen it copies, or a second mode's tap dim,
@@ -1674,6 +1691,18 @@
 			),
 		]),
 	);
+	// The authored info page screens (`role: 'infoPage'`): `<InfoScreens>` mounts the one for the page
+	// on screen, and the coded overlay draws every page without one. None authored ⇒ the coded
+	// overlay draws every page, as before.
+	const infoScreenScenes = $derived(infoPageScenes(editorDoc.scenes));
+	const authoredInfoPages = $derived(
+		new Set(infoScreenScenes.flatMap((scene) => (scene.infoSection ? [scene.infoSection] : []))),
+	);
+	const infoScreen = $derived.by((): Scene | undefined => {
+		if (!infoScreenScenes.length) return undefined;
+		const current = infoPageAt(infoPagesNow(), infoPager.page);
+		return current ? infoSceneFor(infoScreenScenes, current.id) : undefined;
+	});
 	// The author's NEW screens (custom ids, non-background space) the game would otherwise
 	// never mount. Empty for `apps/lines`' fallback doc (it reserves all its ids + ships no
 	// extra scene) ⇒ the `{#each}` renders nothing ⇒ byte-identical to `main` (parity).
@@ -2098,6 +2127,21 @@
 				pressFeedback({ type: 'soundPressGeneral' });
 				doOpenGameRules();
 			},
+		},
+		// An authored info page screen's ‹ / › — the coded overlay's arrows, on the shared cursor.
+		infoPrev: {
+			onpress: () => {
+				pressFeedback({ type: 'soundPressGeneral' });
+				stepInfoPager(-1);
+			},
+			disabled: boolSource(() => infoPager.page <= 0),
+		},
+		infoNext: {
+			onpress: () => {
+				pressFeedback({ type: 'soundPressGeneral' });
+				stepInfoPager(1);
+			},
+			disabled: boolSource(() => infoPager.page >= infoPagesNow().length - 1),
 		},
 		settings: {
 			onpress: () => {
@@ -2836,7 +2880,8 @@
 		{#if !flowV2DrivesScreens && ['desktop', 'landscape'].includes(context.stateLayoutDerived.layoutType())}
 			<LayoutScene scene={fsCounterScene} />
 		{/if}
-		<InfoOverlay manifest={infoManifest} />
+		<InfoOverlay manifest={infoManifest} bind:page={infoPager.page} authored={authoredInfoPages} />
+		<InfoScreens scene={infoScreen} zIndex={0} />
 	</Container>
 	<!-- specialBook paints at its doc-list position (§11.5-C), interleaving with the HUD /
 			 overlays / extras band. Reference-layout order reproduces today's stacking. -->

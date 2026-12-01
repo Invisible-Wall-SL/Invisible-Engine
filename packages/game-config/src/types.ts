@@ -26,6 +26,7 @@ import type { GameModeDecl } from './modes';
 import type { BonusImport } from './bonusImports';
 import type { CardBlock } from './cardGame';
 import type { ArcadeBlock, Match3Block } from './family';
+import type { GameInfoConfig } from './gameInfo';
 
 export const GAME_CONFIG_DOC_VERSION = 1;
 
@@ -710,6 +711,13 @@ export type GameConfigDoc = {
 	 * pay, strip or RTP. Absent ⇒ nothing boosted. Read it through `resolveWinBoost`.
 	 */
 	testing?: GameTesting;
+	/**
+	 * OPTIONAL author overrides of the in-game info pages (see {@link GameInfoConfig}): reworded,
+	 * hidden or reordered rules, extra blocks and pages, the coded page's font and colours. An
+	 * INVISIBLE-ENGINE extension, sparse. Absent ⇒ the pages generated from this config. Read it
+	 * through `resolveGameInfo`.
+	 */
+	info?: GameInfoConfig;
 	updatedAt?: string;
 };
 

@@ -135,6 +135,7 @@ const layoutNodeFields: Record<AllKeys<LayoutNode>, true> = {
 	variants: true,
 	passInputs: true,
 	previewInputs: true,
+	scroll: true,
 	spawnable: true,
 	placement: true,
 	grid: true,

@@ -605,6 +605,52 @@ shows these text boxes empty, like a balance readout. What each operator field m
 > written up in
 > [the Flow guide](flow.md#the-bet-menu-and-the-auto-spin-menu--a-worked-example).
 
+### The info pages (PAYTABLE / INFO)
+
+The pages the player opens with the **PAYTABLE** and **INFO** buttons — the paytable, the paylines
+and the rules pages — are drawn by a built-in info screen, whose words you edit in
+[Game Config → Game info](game-config.md). To give a page your own art, layout and font, make it a
+screen here.
+
+**Seed them.** **＋ Add screen ▾ → Info pages** (shown while a page has no screen; the hint is how
+many) adds one screen per page of the game's info: _Info — PAYTABLE_, _Info — PAYLINES_,
+_Info — GAME RULES_ and one per extra rules page. Each is a `canvas` screen with **Scale with the
+window** ticked, tagged with the role **info page** and the page it draws. It holds a dim backdrop,
+the page title, a page line (`2 / 3`), the page's list, and **‹**, **›** and **✕** buttons. The title
+and page line use the info font and title colour from Game Config when those are set.
+
+**Which page a screen draws.** Properties → Screen → **role** _info page_ shows a **page** dropdown
+of the game's pages. The game shows the screen while the player is on that page, and draws the
+built-in page for every page that has no screen, so you can do one page at a time. The page ORDER
+is Game info's, not the Screens list's. Delete a screen and its page goes back to the built-in one.
+
+**The lists are Repeaters**, fed by the game:
+
+| data source | One item per | The card it stamps |
+| --- | --- | --- |
+| _info — paytable (one per paying symbol)_ | paying symbol: its art and its pays at the player's bet (`payouts`, and `pay5` … `pay2` alone) | **Info Symbol Row** |
+| _info — paylines (one per line)_ | payline: its number, its cells and its colour | **Payline Grid** |
+| _info — the GAME RULES page's blocks_ (`infoBlocks:rules`) | rule: heading (with its figure, e.g. `MAX WIN — 5,000× BET`), text, icon | **Info Rule Block** |
+
+An extra rules page's list reads `infoBlocks:<page id>` (the seed writes it for you). Everything the
+cards show is translated by the game and follows the bet. The canvas cannot run these lists, so it
+draws a sample: the config's symbols with their multipliers (`×50`), its paylines, and each page's
+rules in their source text. The **Payline Grid** draws as a plain tile here (its board is drawn by
+the game).
+
+**Restyle the cards** on the Components side like any component — **Info Symbol Row**, **Info Rule
+Block** and **Payline Grid** each take a **font**, sizes and colours, and you can move, re-art or
+replace their nodes. A change there applies to every info screen.
+
+**Long pages scroll.** A seeded list sits in a scroll box (the repeater's `scroll` viewport, written
+by the seed — Properties has no control for it yet): the player scrolls it with the wheel or by
+dragging, and a thumb shows where they are. The rules list stacks each rule at the height its text
+really takes, so text is never shrunk to fit. The canvas draws the box and clips the sample to it.
+
+**The buttons.** **‹** / **›** are the actions **info — previous page** / **info — next page**
+(greyed on the first / last page); **✕** is **close (dismiss screen)**. A text box bound to the
+source **Info Page (n / total)** shows the page line.
+
 ### 2. Place assets from the Library
 
 Open the **Library** tab. At its top, **Search the library…** narrows every section to the

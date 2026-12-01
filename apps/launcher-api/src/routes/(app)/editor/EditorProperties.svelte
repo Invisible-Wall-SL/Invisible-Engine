@@ -45,6 +45,7 @@
 		ENGINE_SIGNAL_CATALOG,
 		engineSignalsForKind,
 		HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+		INFO_PAGE_VALUE_SOURCE_KEYS,
 		SIGNAL_SCOPE_KINDS,
 		REPEATER_SOURCE_CATALOG,
 		REPEATER_SOURCE_LABELS,
@@ -160,6 +161,9 @@
 		 * `canvas` scenes surface the per-node `screenAnchor` control (it's the window-edge
 		 * anchor the runtime honours for canvas space; ignored elsewhere). */
 		sceneSpace?: Scene['space'];
+		/** The active screen is an info page screen (`role: 'infoPage'`): a Text Box's `source` also
+		 *  offers the info page feeds (`INFO_PAGE_VALUE_SOURCE_KEYS`). */
+		infoPageScreen?: boolean;
 		/** The active screen draws through a world camera (`hasWorldCamera`, game-families P10.12). */
 		worldCamera?: boolean;
 		/** The active screen's projection (`sceneProjection`, P11.4): an isometric screen's tilemaps
@@ -384,6 +388,7 @@
 		layoutTypeIds = ['desktop', 'tablet', 'landscape', 'portrait'],
 		onDirty,
 		sceneSpace,
+		infoPageScreen = false,
 		worldCamera = false,
 		projection,
 		mirrored = false,
@@ -2042,14 +2047,24 @@
 	 * Dropdown options for a param with baked `options`. A Hold and Win panel's `source` (one whose
 	 * options carry a Hold and Win feed) also lists every Hold and Win feed from the LIVE catalog: a
 	 * copy saved off the built-in snapshots its options, and would never offer a feed added since.
-	 * The current value is kept when it is in neither list, so a hand-set source is not shown as unset.
+	 * `screenSources` are feeds only the active screen offers (an info page screen's), added to a
+	 * `source` dropdown. The current value is kept when it is in no list, so a hand-set source is not
+	 * shown as unset.
 	 */
-	function paramOptions(p: ComponentParam, current: unknown): string[] {
+	function paramOptions(
+		p: ComponentParam,
+		current: unknown,
+		screenSources: readonly string[] = [],
+	): string[] {
 		const baked = p.options ?? [];
-		const options =
+		const feeds =
 			p.key === 'source' && baked.some((o) => HOLD_AND_WIN_VALUE_SOURCE_KEYS.includes(o))
 				? [...new Set([...HOLD_AND_WIN_VALUE_SOURCE_KEYS, ...baked])]
 				: baked;
+		const options =
+			p.key === 'source' && feeds.length && screenSources.length
+				? [...new Set([...feeds, ...screenSources])]
+				: feeds;
 		const v = typeof current === 'string' ? current : '';
 		return v && !options.includes(v) ? [...options, v] : options;
 	}
@@ -3256,7 +3271,7 @@
 								onchange={(e) => onSetInstanceParam?.(p.key, e.currentTarget.value || undefined)}
 							>
 								<option value="">(inherit default)</option>
-								{#each paramOptions(p, instanceParamValue(node, p.key)) as opt (opt)}
+								{#each paramOptions(p, instanceParamValue(node, p.key), infoPageScreen ? INFO_PAGE_VALUE_SOURCE_KEYS : []) as opt (opt)}
 									<option value={opt}>{opt}</option>
 								{/each}
 							</select>

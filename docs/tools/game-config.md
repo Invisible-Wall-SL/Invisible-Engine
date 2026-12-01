@@ -1396,6 +1396,52 @@ its own tier, exactly as the built-in table does.
 Leaving the whole panel empty keeps the built-in table and the built-in ladder —
 byte-identical to a game that never touched it.
 
+## Game info
+
+The **Game info** card (slots only) edits the in-game info pages — what the **PAYTABLE** and
+**INFO** buttons open. The rules text is generated from this config (it follows the features,
+counts and figures you set above); this card orders, hides and renames the pages, rewords or hides
+a rule, adds your own rules and pages, and sets the coded page's font and colours. It saves with
+the rest of the config (**Save**). The **globe** icon on its header opens
+[Invisible Localization](localization.md) for the project, where every one of these strings is
+listed for translation.
+
+- **Font and colours** (top row) — _Font_ lists the project's web fonts from Invisible Font Maker
+  and the shared library (a bitmap font cannot draw the coded page); _Engine default_ stores
+  nothing. _Title_ (page titles and rule headings), _Text_ (rule bodies) and _Accent_ (borders, the
+  scrollbar) each show the engine's colour with "default" until you pick one; the **reset** icon
+  beside a picked colour goes back to the default.
+- **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
+  tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
+  opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber
+  **!** marks a page with a problem or a stale rewording. **＋ Rules page** adds a page of your own.
+- **The selected page** — _Title_ renames it (empty goes back to the generated title); _Hide_
+  leaves it out of the game. The **GAME RULES** page cannot be hidden (it holds the max win, RTP
+  and malfunction rules). A page you added has a **bin** to delete it. The PAYTABLE and PAYLINES
+  pages are drawn from the math, so they only rename, hide and reorder.
+- **Rules** (one card per rule on a rules page) — the heading, its id, and tags: _operator_ (shown
+  only when the operator turns it on — the RTPs, bet range, credit value), _custom_, _hidden_,
+  _stale_. A generated rule shows its generated text; tick **Reword** to write your own heading and
+  body (an empty or unchanged field keeps the generated one; unticking drops your wording). Your
+  wording remembers the generated text it was written against: when that text later changes (a
+  figure moved — say the award went from 10 to 12 spins), the rule is tagged **stale** and an amber
+  bar offers **Accept new text** (keep your wording, now checked against the new text) or
+  **Revert** (back to the generated text). _Hide_ leaves a rule out; MAX WIN, RTP and MALFUNCTION
+  cannot be hidden. The icon menu picks a symbol from the dictionary to draw beside the rule
+  (_Icon: S (generated)_ is the generator's own). Drag a rule's **⋮⋮** or use **↑ / ↓** to
+  reorder. **＋ Rule** adds a rule of your own (heading, body, icon; a rule needs a body); its
+  **bin** deletes it. A text field takes what you type and writes it when you leave the field (or
+  press Enter), so the preview follows then. An **orphaned override** row under the rules names a
+  rule you reworded or hid that the game no longer generates (the feature was turned off); it does
+  nothing, and its **bin** removes it.
+- **Preview** (right) — the selected page as the coded info screen states it, with every operator
+  figure on (a sample bet range and credit value), in the chosen font and colours. Symbols show by
+  id; the game draws their art.
+
+Your wording never changes a figure, and the generated text keeps following the config: change the
+award table and the generated sentence changes with it (your wording is flagged, not rewritten).
+An un-touched card stores nothing, so the game shows the generated pages.
+
 ## Testing: win chance
 
 The **Testing** panel's **Win chance** makes a game win more often **while you test it on the

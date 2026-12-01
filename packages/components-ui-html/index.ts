@@ -13,6 +13,7 @@ import { i18nDerived } from './src/i18n/i18nDerived';
 export * from './src/types';
 export { registerBuyFeature } from './src/registerBuyFeature.svelte';
 export { registerHudMenus } from './src/registerHudMenus.svelte';
+export { repeaterSource } from './src/engineSources.svelte';
 export { stateBonus, stateBonusDerived } from './src/stateBonus.svelte';
 
 export {

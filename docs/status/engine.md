@@ -640,6 +640,111 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-01 — **Game info pages: code-review fixes** (branch `claude/fervent-feynman-frak4r`;
+  [design](../design/game-info-pages.md)). A **runtime change** (runtime bytes re-recorded).
+  - **INFO opens on GAME RULES `1 / 2` again.** `resolveGameInfo`'s default page order is paytable →
+    rules → the author's rules pages → paylines (it was paytable → paylines → rules, so INFO opened
+    on `2 / 2`). `infoStartPage` is gone: each button opens on its first page. `clampInfoPage` /
+    `infoPageAt` are the one clamped cursor, read by `InfoOverlay` (page, indicator, arrows) and
+    `Game.svelte`'s authored-screen pick, which had no fallback. `scripts/screenshot-info.mjs`
+    (wrong since before Phase 2: `paylines` at page 0) shoots rules at 0, paylines at 1.
+  - **`apps/lines` `infoManifest.ts`** passes `waysCount: activeWaysCount()`, so WAYS states the
+    RGS-reconciled grid's count, as the paytable's per-way stake does.
+  - **Dead code:** `infoRulesWithFigures`, `InfoRuleOptions`, `InfoFreeSpinsTrigger`,
+    `InfoRuleFigures` and `freeSpinsFigure` deleted from `uiText.ts`; `check:info-figures` §3 and
+    `check:game-info` §2 now assert the legacy copy blocks on a lines doc through `resolveGameInfo`
+    (fixed expected blocks, cross-checked once against the deleted function's output).
+  - **Existing components unchanged again:** `infoPageIndicator` left `ENGINE_PARAM_CATALOG` for its
+    own `INFO_PAGE_PARAM_CATALOG` (it had appended an option to `hudReadout` / `textBox` /
+    `freeSpinCounter` / `infoBar`'s `source`); the three info cards are `capability: 'board'`;
+    `PART_NEEDS.PaylineGrid: none`. `test-hold-and-win-template.mjs` and
+    `check-stock-asset-coverage.mjs` green (detail in [editor.md](editor.md)).
+  - `<InfoScreens>`' `zIndex` doc says what it is (a sibling z inside the overlay's
+    `LAYER_BAND_TOP` container, after the overlay). `Repeater.svelte`'s `measured` is `$derived`.
+  - **Verified:** `pnpm check:info-figures` (chains `check:game-info`, `check:info-screens`, the
+    launcher's `check:game-info-harvest` / `check:game-info-config`), `check:svelte --only` launcher,
+    lines, engine-layout, components-ui-pixi at baseline, eslint + prettier on the changed files,
+    `pnpm build --filter=lines...`; the lines dev game's INFO page shot at 1280×720 and 412×860.
+
+- 2026-12-01 — **Authored info page screens** (game-info-pages Phase 4,
+  [design §4](../design/game-info-pages.md#4-scene-editor--info-screens); branch
+  `claude/fervent-feynman-frak4r`). A **runtime change** (runtime bytes re-recorded).
+  - **One page sequencing.** `engine-layout` `infoPages.ts` (`infoModalOf`, `infoPagesFor`,
+    `infoStartPage` — replaced by `clampInfoPage` / `infoPageAt` in the review fixes above —,
+    `stepInfoPage`, `infoBlockHeading`) is what `InfoOverlay` now pages with, and
+    what the game reads. The overlay takes `bind:page` and `authored` (page ids drawn by a screen; it
+    fades out on those only). `apps/lines` `infoScreens.svelte.ts` holds the one cursor
+    (`infoPager`); the `infoPrev` / `infoNext` actions step it; `close` is `registerHudMenus`'.
+  - **`<InfoScreens>`** (top band, after the overlay) mounts the `infoPage` screen of the page on
+    screen, keyed by screen; `Game.svelte` reserves every `infoPage` screen from the generic mount.
+    With none authored `infoScreen` is never computed and `authored` is empty: the overlay runs as
+    before.
+  - **Sources and cards.** `registerInfoScreenSources` registers `infoPaytable`, `infoPaylines`, the
+    `infoBlocks:<page>` family (`registerRepeaterSourceFamily`, new in `registerRepeaterSources.ts`;
+    an exact name wins) and `infoPageIndicator`, all from `infoManifest`, translated and bet-reactive,
+    and the three cards as built-ins (also in `RUNTIME_BUILTIN_COMPONENTS`). The `PaylineGrid` bound
+    part (`PaylineGridPart.svelte`, `paylineGrid.ts`) draws a line fitted to its box.
+  - **Repeater** gains `scroll` (mask, wheel / drag surface behind the items, thumb; an item with no
+    press is inert inside it so the wheel reaches the surface — found in the render check: a card's
+    whole-instance press target ate the wheel) and `layout.measure` (column stacked by `MeasuredBox`
+    heights). Both absent ⇒ the unchanged render path.
+  - **Verified:** `check:game-info` (with `check:info-screens`), `check:info-figures`,
+    `check:svelte --only` engine-layout / components-ui-pixi / components-ui-html / apps/lines at
+    baseline, `pnpm build --filter=lines...`, launcher build. Lines dev game on the book mock, 1280×720
+    and 412×860 at DPR 2, with a temporary doc of the three seeds (serif font, teal titles, project
+    defaults recolouring the cards): PAYTABLE and INFO open their screens, ‹ / › step pages (greyed at
+    the ends), ✕ closes, the rules list scrolls by wheel and drag with a thumb, the MAX WIN figure is
+    appended to its heading. The fixture was reverted.
+  - **Left:** an author cannot set `scroll` / `measure` from Properties yet; the cards don't take
+    the theme font automatically (design §4 "Seeds").
+- 2026-12-01 — **The coded info screen renders the generated info pages** (game-info-pages Phase 2,
+  [game-info-pages](../design/game-info-pages.md); branch `claude/fervent-feynman-frak4r`). A
+  **runtime change**: runtime bytes move, and every online game gets it from the release on merge.
+  - **Storage in the core.** `normalizeGameConfigDoc` keeps `GameConfigDoc.info`
+    (`normalizeGameInfoConfig`) and `validateGameConfigDoc` includes `validateGameInfo`, so the
+    runtime reads the author's overrides and a hidden required rule is a save error through the
+    ordinary `gameConfigErrors`. The launcher-only carry (`withGameInfo`) is gone;
+    `gameConfigStorage.ts` is back to its pre-Phase-1 shape. `bookOfMigration.ts` carries `info`
+    (via the normalizer) and the Testing block (`withTesting`) through a migration — it dropped both
+    before (`check:book-of-migration` pins it).
+  - **One copy of the old rules text.** `engine-layout` `uiText.ts` builds `UI_INFO_RULES` and its
+    siblings from `game-config`'s `LEGACY_INFO_COPY`; `collectUiTextStrings` output is unchanged
+    (`verify-bet-mode-localization`, `check:info-figures` green). The gate's copy-equality pairs
+    went with the duplicate; the page titles and BET unit stay pinned to `UI_TEXT`.
+    `infoRulesWithFigures` is no longer called by the runtime (deleted by the review fixes above;
+    the parity gate pins fixed expected blocks).
+  - **`apps/lines` `infoManifest.ts`** builds `sections` and `theme` from
+    `resolveGameInfo(doc, ctx)` with the real gates (`jurisdiction.displayRTP` /
+    `disabledBuyFeature`, `stateOperator.show*`, the operator bet range and credit value, the i18n
+    number formatter), the symbols the board deals (`activePaytableInputs`, so a spins bonus mode
+    and the server's declared set count) and the paylines it plays (`getPaylines()`, so LINE WINS
+    states the server's line count). `symbols` adds every block `icon` and skips a symbol with no
+    static sprite or rig. `InfoManifest.rules` is replaced by `sections`
+    (`InfoSection` / `InfoBlock`, `components-ui-pixi` `types.ts`).
+  - **`InfoOverlay.svelte`.** Pages are the sections in their resolved order: PAYTABLE opens the
+    paytable page(s), INFO every other page (this entry's order put PAYLINES before the rules, so
+    INFO opened on "2 / 2"; the review fixes above restored GAME RULES first, `1 / 2`). A button whose pages are all hidden opens the other's. A non-lines game no longer gets
+    an empty PAYLINES page. The rules page lays blocks top to bottom at a fixed size from the page
+    width (never the block count), wraps them and positions each from its Text's measured height
+    (`onresize`), draws a block's `icon` (the paytable's static icon) at its left, and scrolls when
+    it overflows — mouse wheel, drag/touch, a mask over the content box, a scrollbar thumb. The
+    scroll surface is interactive only while the page overflows. The viewport stops above the
+    bar's readouts (landscape) and its top button row (stacked). `info.theme` sets font and
+    colours. `?screenshotLines=1` adds `__info.scroll(y)` / `__info.scrollMax()`. Paytable and
+    paylines pages are drawn as before.
+  - **Verified:** `check:game-info`, `check:info-figures`, `check:book-of-migration`,
+    `check:engine-game`, every `game-config` fixture, `check:undefined-names`,
+    `check:svelte --only packages/components-ui-pixi,apps/lines,packages/engine-layout` at baseline,
+    eslint (the overlay's `require-each-key` suppression goes 4 → 3), `pnpm build --filter=lines...`.
+    Booted the lines dev game on the book mock at 1280×720 and 412×860 (DPR 2): the default config,
+    a long one (free-spins award table, buy, ante, every operator figure through `?host=`, a reworded
+    wild, an icon on MALFUNCTION, a custom ABOUT block with an icon, a blue theme), and the same
+    config as ways and as cluster. Wheel and drag both scroll, and the mask clips at the viewport.
+  - **Left:** an INFO press while a `tapToContinue` mask is up cannot reach the scroll surface (the
+    mask sits above the top band; it cannot be opened then anyway). The cluster rules showed no
+    TUMBLE block for a cluster config with no `cascade` set; that is the Phase 1 generator's call
+    (`resolveCascade`), not checked here.
+
 - 2026-11-29 — **KTX2 twins of shared pages are padded, not floored, and big pages ship at full
   size** (owner: "Pad pages"; [salmons-performance](../design/salmons-performance.md) §5; branch
   `claude/ktx2-pad-pages`). Measured why project art looked worse than stock art when compressed:

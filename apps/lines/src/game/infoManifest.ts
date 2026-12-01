@@ -1,21 +1,15 @@
-import type { InfoManifest, InfoSymbolIcon } from 'components-ui-pixi';
-import { infoRulesWithFigures, type InfoRuleOptions } from 'engine-layout';
-import {
-	freeSpinsTriggerIsDefault,
-	infoPageFigures,
-	isScatterSymbol,
-	resolveExpandingSymbol,
-	resolveFreeSpins,
-} from 'game-config';
+import type { InfoManifest, InfoSymbolIcon, InfoTheme } from 'components-ui-pixi';
+import { resolveGameInfo, type GameConfigDoc, type GameInfo } from 'game-config';
 import { DEFAULT_DENOM } from 'delivery-profile';
 import { stateConfig, stateI18n, stateOperator } from 'state-shared';
 import { numberToCurrencyString } from 'utils-shared/amount';
 
 import {
+	activePaytableInputs,
+	activeWaysCount,
 	getActiveGameConfig,
 	getNumRows,
 	getPaylines,
-	getSymbolsInPlay,
 	paylineColor,
 } from './gameConfig';
 import { numLines, paytable } from './paytable';
@@ -23,8 +17,8 @@ import { getSymbolInfo } from './utils';
 import { SYMBOL_SIZE } from 'engine-game';
 import type { SymbolName } from './types';
 
-// Build the symbol-id -> static icon map for the symbols shown in the paytable, from the
-// game's own getSymbolInfo. This is the only game-specific glue; the shared <InfoOverlay>
+// Build the symbol-id -> static icon map for the symbols shown in the paytable and beside a rules
+// block (its `icon`), from the game's own getSymbolInfo. This is the only game-specific glue; the shared <InfoOverlay>
 // stays generic.
 //
 // LAZY by design: a `get symbols()` accessor, NOT a top-level loop. In live runtime mode
@@ -35,18 +29,21 @@ import type { SymbolName } from './types';
 // the runtime bundle is applied), so deferring the build to access time resolves the
 // authored bindings. Recomputed per access (the paytable is small); no memo to go stale.
 function buildSymbols(): Record<string, InfoSymbolIcon> {
+	const names = new Set(paytable().map((entry) => entry.on.of));
+	for (const section of gameInfo().sections) {
+		for (const block of section.blocks) if (block.icon) names.add(block.icon);
+	}
 	const symbols: Record<string, InfoSymbolIcon> = {};
-	for (const entry of paytable()) {
-		const info = getSymbolInfo({
-			rawSymbol: { name: entry.on.of as SymbolName },
-			state: 'static',
-		}) as {
-			type: 'sprite' | 'spine';
-			assetKey: string;
+	for (const name of names) {
+		const info = getSymbolInfo({ rawSymbol: { name: name as SymbolName }, state: 'static' }) as {
+			type?: string;
+			assetKey?: string;
 			animationName?: string;
 			sizeRatios: { width: number; height: number };
 		};
-		symbols[entry.on.of] = {
+		// A symbol with no static sprite or rig bound draws nothing beside its row or block.
+		if ((info.type !== 'sprite' && info.type !== 'spine') || !info.assetKey) continue;
+		symbols[name] = {
 			type: info.type,
 			assetKey: info.assetKey,
 			animationName: info.animationName,
@@ -77,65 +74,55 @@ const operatorFigures = (): { betRange?: string; creditValue?: string } => {
 	return { ...(betRange ? { betRange } : {}), ...(creditValue ? { creditValue } : {}) };
 };
 
+/** The active config with the paylines the board plays (the server's declared lines when it is
+ *  authoritative, a spins mode's own while it is on top), so the rules state the count the
+ *  paylines page draws. */
+const playedDoc = (): GameConfigDoc => ({
+	...getActiveGameConfig(),
+	paylines: Object.fromEntries(getPaylines().map((line, i) => [String(i + 1), line])),
+});
+
 /**
- * What the rules page says about free spins: nothing new for a game on the default 3 scatters, the
- * scatter's free-spins promise dropped for a game without them, and the project's own trigger
- * stated for one that departs from it — named by its role where it has one, else by its config id.
- * A game whose free spins draw an expanding symbol (`freeSpins.expandingSymbol`) says so too.
+ * The info pages, generated from the active config by `game-config`'s `resolveGameInfo` with the
+ * author's `info` overrides applied. Each payback appears only where the operator allows it: the RTP
+ * on `jurisdiction.displayRTP` (the Play4Fun facade sets it from the embed page's
+ * `showTheoreticalPayback`), a bought feature's on `showBuyBonusPayback` — and neither the buy block
+ * nor its RTP while the launch forbids buying one — and the ante's on `showHighChancePayback`. The
+ * symbols the rules name are the ones the board on screen deals (`activePaytableInputs`: the
+ * server's declared set when it is authoritative, a spins bonus mode's own strips while it is on
+ * top), as the paytable's are, and the ways count is the board's (`activeWaysCount`: the grid the
+ * RGS declares), as the paytable's per-way stake is.
  */
-const freeSpinsRules = (): InfoRuleOptions => {
-	const config = getActiveGameConfig();
-	const freeSpins = resolveFreeSpins(config);
-	if (!freeSpins.enabled) return { freeSpins: false };
-	const expanding = resolveExpandingSymbol(config) ? { expandingSymbol: true } : {};
-	const symbol = freeSpins.triggerSymbol;
-	if (!symbol || freeSpinsTriggerIsDefault(config)) return expanding;
-	const entry = config.symbols[symbol];
-	const role = isScatterSymbol(entry)
-		? 'scatter'
-		: entry?.special_properties?.includes('wild')
-			? 'wild'
-			: undefined;
-	return {
-		freeSpinsTrigger: { count: freeSpins.triggerCount, symbol, ...(role ? { role } : {}) },
-		...expanding,
+const gameInfo = (): GameInfo =>
+	resolveGameInfo(playedDoc(), {
+		displayRTP: stateConfig.jurisdiction.displayRTP,
+		showBuyBonusPayback: stateOperator.showBuyBonusPayback,
+		showHighChancePayback: stateOperator.showHighChancePayback,
+		disabledBuyFeature: stateConfig.jurisdiction.disabledBuyFeature,
+		formatNumber: (n) => stateI18n.i18n.number(n),
+		symbolsInPlay: activePaytableInputs().inPlay,
+		waysCount: activeWaysCount(),
+		...operatorFigures(),
+	});
+
+const colour = (hex: string | undefined): number | undefined =>
+	hex ? Number.parseInt(hex.slice(1), 16) : undefined;
+
+/** `info.theme`'s font and `#rrggbb` colours as the overlay's numeric theme; unset ⇒ its defaults. */
+const theme = ({
+	fontFamily,
+	titleColor,
+	textColor,
+	accentColor,
+}: GameInfo['theme']): InfoTheme => {
+	const out: InfoTheme = {
+		fontFamily,
+		titleColor: colour(titleColor),
+		textColor: colour(textColor),
+		accentColor: colour(accentColor),
 	};
+	return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 };
-
-/**
- * Whether the game deals a wild: a symbol in play (the server's declared set when it is
- * authoritative, else the strips) tagged `wild`. A wild kept in the dictionary but on no strip
- * leaves the WILD rule off the page, as it is never dealt or drawn.
- */
-const wildInPlay = (): boolean => {
-	const { symbols } = getActiveGameConfig();
-	return getSymbolsInPlay().some(
-		(name) => symbols[name]?.special_properties?.includes('wild') ?? false,
-	);
-};
-
-/**
- * The rules page with the game's own figures. Each payback appears only where the operator allows
- * it: the RTP on `jurisdiction.displayRTP` (the Play4Fun facade sets it from the embed page's
- * `showTheoreticalPayback`), a bought feature's on `showBuyBonusPayback` — and never while the
- * launch forbids buying one — and the ante's on `showHighChancePayback`.
- */
-const rules = () =>
-	infoRulesWithFigures(
-		{
-			...infoPageFigures(
-				getActiveGameConfig(),
-				stateConfig.jurisdiction.displayRTP,
-				(n) => stateI18n.i18n.number(n),
-				{
-					buy: stateOperator.showBuyBonusPayback && !stateConfig.jurisdiction.disabledBuyFeature,
-					ante: stateOperator.showHighChancePayback,
-				},
-			),
-			...operatorFigures(),
-		},
-		{ ...freeSpinsRules(), wildInPlay: wildInPlay() },
-	);
 
 // Every config-derived field is an ACCESSOR, for the same reason `symbols` already was: this
 // module is imported at boot, long before the live runtime bundle's async fetch resolves, so a
@@ -166,9 +153,12 @@ export const infoManifest: InfoManifest = {
 	get symbols() {
 		return buildSymbols();
 	},
-	// The rules copy lives in `engine-layout`'s shared UI-text registry so `/localization` can
-	// harvest it — these strings render through `translate()`, with the figures filled in after.
-	get rules() {
-		return rules();
+	// Source-as-key copy: the overlay renders it through `translate()`, and `/localization` harvests
+	// the same `resolveGameInfo` output (`harvestGameInfoText`).
+	get sections() {
+		return gameInfo().sections;
+	},
+	get theme() {
+		return theme(gameInfo().theme);
 	},
 };

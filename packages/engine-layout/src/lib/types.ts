@@ -1264,6 +1264,25 @@ export interface RepeaterLayout {
 	gap: number;
 	/** Grid only — items per row before wrapping to the next row. Ignored for `row` / `column`. */
 	columns?: number;
+	/**
+	 * Column only — stack each item by its OWN drawn height (measured once it renders) instead of the
+	 * component's design height, for items whose height varies (wrapping text). Absent ⇒ the fixed
+	 * stride, byte-identical to before.
+	 */
+	measure?: boolean;
+}
+
+/**
+ * A repeater's SCROLL viewport: the laid-out items are clipped to `width` × `height` (the group the
+ * node's anchor is read against) and scroll vertically by wheel and drag when they overflow it.
+ */
+export interface RepeaterScroll {
+	/** The viewport height (px, node space). */
+	height: number;
+	/** The viewport width; absent ⇒ the items' width. */
+	width?: number;
+	/** The scroll thumb's colour, drawn only while the items overflow; absent ⇒ white. */
+	barColor?: number;
 }
 
 /**
@@ -1287,6 +1306,8 @@ export interface RepeaterNode extends BaseNode {
 	componentId: string;
 	/** How the per-item instances are arranged. */
 	layout: RepeaterLayout;
+	/** Clip the items to a viewport and scroll them (source lists only). Absent ⇒ no viewport. */
+	scroll?: RepeaterScroll;
 	/**
 	 * COUNT MODE (segmented counters): repeat `componentId` N times, N read from a number, instead of
 	 * one instance per item of the registered `source` list (which is then ignored — the editor writes
@@ -1505,18 +1526,36 @@ export interface Scene {
 	 * - `mode` — a screen that belongs to a GAME MODE (free spins, Hold and Win, a wheel…): the
 	 *   engine mounts it while the mode named by {@link Scene.modeId} is on the mode stack and
 	 *   unmounts it when the mode exits. Many per doc, and per mode (`docs/design/hold-and-win.md` §4.5).
+	 * - `infoPage` — one page of the in-game info screen (paytable / paylines / a rules page), the
+	 *   page named by {@link Scene.infoSection}. Mounted by the game's `<InfoScreens>` takeover while
+	 *   the PAYTABLE / INFO modal shows that page; a page with no screen draws the coded one
+	 *   (`docs/design/game-info-pages.md` §4).
 	 * Resolution order at boot: the flow's `initial`/`start` node (when a FlowDoc is loaded)
 	 * → the scene with this `role` → the legacy scene whose `id` equals the role name
 	 * (parity for un-migrated docs). Absent ⇒ falls back to the legacy id match, so a doc
 	 * with no roles boots byte-identically to today. Additive.
 	 */
-	role?: 'loading' | 'basegame' | 'buyFeature' | 'buyConfirm' | 'betMenu' | 'autoSpin' | 'mode';
+	role?:
+		| 'loading'
+		| 'basegame'
+		| 'buyFeature'
+		| 'buyConfirm'
+		| 'betMenu'
+		| 'autoSpin'
+		| 'mode'
+		| 'infoPage';
 	/**
 	 * The game mode a `role: 'mode'` screen belongs to — a mode id from the project's Game Config
 	 * (`resolveGameModes`: `freeSpins`, `holdAndWin`, …). Meaningless on any other role, and the save
 	 * whitelist drops it there.
 	 */
 	modeId?: string;
+	/**
+	 * The info page an `infoPage` screen draws — a section id of the project's resolved game info
+	 * (`paytable`, `paylines`, `rules`, `custom-<n>`; `game-config` `resolveGameInfo`). Meaningless on
+	 * any other role, and the save whitelist drops it there.
+	 */
+	infoSection?: string;
 	/**
 	 * Which coordinate space this scene authors into. `<LayoutScene>` reads this
 	 * and **self-wraps** in the matching container, so a scene renders identically

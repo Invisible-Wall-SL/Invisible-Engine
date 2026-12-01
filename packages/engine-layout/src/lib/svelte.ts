@@ -23,6 +23,8 @@ import CatalogText, { type Props as CatalogTextProps } from './CatalogText.svelt
 import Repeater, { type Props as RepeaterProps } from './Repeater.svelte';
 import BuyFeatureScreen, { type Props as BuyFeatureScreenProps } from './BuyFeatureScreen.svelte';
 import ConfirmDialog, { type Props as ConfirmDialogProps } from './ConfirmDialog.svelte';
+import InfoScreens, { type Props as InfoScreensProps } from './InfoScreens.svelte';
+import PaylineGridPart from './PaylineGridPart.svelte';
 import Cinematic from './Cinematic.svelte';
 import ElementFxPlayer, { type Props as ElementFxPlayerProps } from './ElementFxPlayer.svelte';
 
@@ -39,6 +41,8 @@ export {
 	Repeater,
 	BuyFeatureScreen,
 	ConfirmDialog,
+	InfoScreens,
+	PaylineGridPart,
 	ElementFxPlayer,
 };
 export type {
@@ -59,6 +63,7 @@ export type {
 	RepeaterProps,
 	BuyFeatureScreenProps,
 	ConfirmDialogProps,
+	InfoScreensProps,
 	ElementFxPlayerProps,
 };
 
