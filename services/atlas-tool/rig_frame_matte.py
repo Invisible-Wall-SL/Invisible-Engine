@@ -1,0 +1,499 @@
+"""Frame to rig: the background taken off a frame drawn on an opaque one (docs/design/frame-to-rig.md §4.3b).
+
+The cut needs the character on transparency, and a clip a video model made is often a character on
+a plain background (near white, or any flat colour). Before it cuts, the job takes that background
+off, on the CPU by default (`remove`), with what the cut already has:
+
+1. **The background's colour**, read off the frame's border: the commonest colour there, then a
+   smooth surface (a quadratic in x and y per CIELAB channel) fitted to the border pixels near it,
+   refitted without the ones that are not — so noise, a soft gradient or a vignette keys out, and
+   the character where it runs off the picture (a half body's torso) is not taken for it.
+2. **What is like it** (within the key of the surface, 4-connected): the pieces that touch the
+   border are the background; a piece the character encloses is an interior white (a shirt, teeth,
+   eye whites, a chain's highlights) and is kept, unless SAM says it is not the character (the gap
+   between an arm and the body).
+3. **SAM 2.1, prompted with the pose** (points on the body, a box round the picture, the
+   background's corners as negatives), on the frame as drawn — the cut's own embedding. Where it
+   claims a piece of the border's background (a white shirt running off the picture) that piece is
+   the character's; the slivers its coarse edge claims along the outline are opened away.
+4. **The edge**: a pixel within EDGE of the boundary is unmixed from the background — its alpha is
+   how far it lies from the background's colour toward the nearest solid colour of the character —
+   and its colour un-premultiplied, so no rim of the background's colour is left. Where the
+   character's colour is the background's own (the white shirt at the border) the decision is the
+   edge, feathered.
+
+A busy background (no colour holds the border), or a key that leaves nothing or everything, is cut
+by SAM's mask alone and said so; a frame where nothing is found is refused with what to do instead.
+
+**The GPU path** (`gpu_alpha`, the author's 🧽 GPU choice) asks BiRefNet-general (MIT) through
+ComfyUI-RMBG's BiRefNetRMBG node — the Flipbook video blueprint's cutout — on the project's ⚙ Run
+generation on, by the transport the F3 redraw uses (`rig_frame_fill`: RunPod serverless, or the
+author's own ComfyUI), one pass at a time with F3's. It is one short pass, so the cut waits for it,
+at most GPU_WAIT_S; any failure, a busy GPU or no answer in time falls back to the CPU, and the
+report says why. Its alpha is de-fringed as the CPU's is.
+
+The frame keeps its colours where its background was taken off (alpha 0), so the Rigger's brush can
+give a pixel back to the character: `brushed` makes the alpha follow the label map the author kept.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import math
+import time
+import uuid
+
+import cv2
+import numpy as np
+from PIL import Image
+
+# A frame this much opaque has its background painted in: it is taken off before the cut.
+OPAQUE_SHARE = 0.98
+# The border read for the background: this share of the short side, at least RING_MIN px.
+RING = 0.01
+RING_MIN = 3
+# The commonest border colour: a CIELAB histogram's fullest bin (BIN ΔE wide), then the border
+# pixels within SEED of it seed the surface's fit.
+BIN = 4.0
+SEED = 12.0
+FIT_ROUNDS = 3
+# A border pixel within max(INLIER_MIN, INLIER_SIGMAS × its noise) ΔE of the surface is background,
+# never more than INLIER_MAX away.
+INLIER_MIN, INLIER_SIGMAS, INLIER_MAX = 4.0, 3.0, 15.0
+# The background holds the border when at least SOLID_SHARE of it is within the key, and its noise
+# is under SOLID_SIGMA ΔE; else the frame is cut by SAM alone.
+SOLID_SHARE = 0.45
+SOLID_SIGMA = 8.0
+# Within KEY_LO ΔE of the surface a pixel is surely background; beyond KEY_HI surely not.
+KEY_LO_SIGMAS, KEY_LO_MIN, KEY_LO_MAX = 2.5, 5.0, 12.0
+KEY_HI_K, KEY_HI_ADD = 2.0, 8.0
+# An enclosed piece of the background's colour is the character's unless SAM claims less than
+# this share of it.
+SAM_HOLE = 0.5
+# SAM's logits are 256² upsampled: its edge is good to about one cell, so a claim on the border's
+# background thinner than that (a sliver along the outline) is opened away.
+SAM_CELLS = 256
+# The edge: pixels this close to the boundary (each side) are unmixed from the background.
+EDGE = 2.0
+# Unmixing needs the character's colour this far (RGB) from the background's; nearer, the edge is
+# the decision, feathered FEATHER px.
+MIN_CONTRAST = 40.0
+FEATHER = 0.8
+# A colour explains an edge pixel when the pixel lies within this (RGB) of the line from the
+# background to it.
+EXPLAIN = 8.0
+# Alpha under FLOOR is background noise; over CEIL, the character.
+FLOOR, CEIL = 0.06, 0.94
+# Below this alpha a de-fringed edge takes the nearest solid colour (un-premultiplying would amplify
+# noise).
+UNMIX_FROM = 0.3
+# A piece of the cut-out SAM claims less than this share of is not the character (a speck, a logo).
+ISLAND_SAM = 0.2
+# Nothing found: under MIN_FOUND of the picture, or over MAX_FOUND of it.
+MIN_FOUND, MAX_FOUND = 0.02, 0.97
+# The pose landmarks SAM is pointed at: the nose, shoulders, elbows, wrists and hips.
+PROMPT_POSE = (0, 11, 12, 13, 14, 15, 16, 23, 24)
+
+# The GPU path: BiRefNet-general (MIT, model_licences.json) through ComfyUI-RMBG.
+GPU_NODE = "BiRefNetRMBG"
+GPU_MODEL = "BiRefNet-general"
+GPU_WAIT_S = 100.0
+GPU_POLL_FIRST, GPU_POLL_MAX = 1.0, 5.0
+
+NOT_FOUND = ("Couldn't find the character on this frame's background ({why}). Try 🧽 GPU (BiRefNet) "
+             "beside ✂ Cut, or remove the clip's background in the Flipbook, then cut again.")
+
+# Seams the gates replace.
+_sleep = time.sleep
+_now = time.monotonic
+
+
+def opaque(rgba: np.ndarray) -> bool:
+    return float((rgba[..., 3] > 127).mean()) > OPAQUE_SHARE
+
+
+def to_lab(rgb: np.ndarray) -> np.ndarray:
+    return cv2.cvtColor(rgb.astype(np.float32) / 255.0, cv2.COLOR_RGB2LAB)
+
+
+def from_lab(lab: np.ndarray) -> np.ndarray:
+    return np.clip(cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2RGB) * 255.0, 0, 255)
+
+
+def ring_mask(h: int, w: int) -> np.ndarray:
+    k = max(RING_MIN, int(round(RING * min(h, w))))
+    m = np.ones((h, w), bool)
+    m[k:h - k, k:w - k] = False
+    return m
+
+
+def _terms(x: np.ndarray, y: np.ndarray) -> list[np.ndarray]:
+    return [np.ones_like(x), x, y, x * x, x * y, y * y]
+
+
+def surface(lab: np.ndarray, ring: np.ndarray) -> dict | None:
+    """The background's colour at every pixel (CIELAB), its noise (ΔE) and the share of the border
+    it holds; None when no colour holds the border."""
+    h, w = lab.shape[:2]
+    ys, xs = np.nonzero(ring)
+    px = lab[ys, xs].astype(np.float64)
+    q = np.floor((px + [0.0, 128.0, 128.0]) / BIN).astype(np.int64)
+    key = (q[:, 0] * 80 + q[:, 1]) * 80 + q[:, 2]
+    vals, counts = np.unique(key, return_counts=True)
+    seed = px[key == vals[np.argmax(counts)]].mean(axis=0)
+    inl = np.linalg.norm(px - seed, axis=1) < SEED
+    nx, ny = (xs / max(1, w - 1)) * 2 - 1, (ys / max(1, h - 1)) * 2 - 1
+    X = np.stack(_terms(nx, ny), axis=1)
+    coef = sigma = None
+    for _ in range(FIT_ROUNDS):
+        if inl.sum() < 4 * X.shape[1]:
+            return None
+        coef = np.linalg.lstsq(X[inl], px[inl], rcond=None)[0]
+        r = np.linalg.norm(px - X @ coef, axis=1)
+        sigma = max(0.5, 1.4826 * float(np.median(r[inl])))
+        inl = r < min(max(INLIER_MIN, INLIER_SIGMAS * sigma), INLIER_MAX)
+    share = float(inl.mean())
+    if share < SOLID_SHARE or sigma > SOLID_SIGMA:
+        return None
+    gx = (np.arange(w, dtype=np.float32) / max(1, w - 1) * 2 - 1)[None, :]
+    gy = (np.arange(h, dtype=np.float32) / max(1, h - 1) * 2 - 1)[:, None]
+    terms = _terms(gx + 0 * gy, gy + 0 * gx)
+    bg = np.stack([sum(float(coef[t, c]) * terms[t] for t in range(len(terms))) for c in range(3)],
+                  axis=-1).astype(np.float32)
+    return {"lab": bg, "sigma": sigma, "share": share}
+
+
+def keys(sigma: float) -> tuple[float, float]:
+    lo = min(max(KEY_LO_SIGMAS * sigma, KEY_LO_MIN), KEY_LO_MAX)
+    return lo, max(KEY_HI_K * lo, lo + KEY_HI_ADD)
+
+
+# --- SAM, prompted with the pose ------------------------------------------------------------------
+
+
+def character_prompt(j: dict, shape, corners_bg: list) -> tuple[list, list, list]:
+    """Points on the body (the pose landmarks inside the picture, the face's middle), the
+    background's corners as negatives, and a box round the whole picture."""
+    h, w = shape
+    pos = [[float(x), float(y)] for x, y, _v in (j["pose"][k] for k in PROMPT_POSE)
+           if 0 <= x < w and 0 <= y < h]
+    F = j["face"]
+    mid = F.mean(axis=0)
+    if 0 <= mid[0] < w and 0 <= mid[1] < h:
+        pos.append([float(mid[0]), float(mid[1])])
+    return pos, [[float(x), float(y)] for x, y in corners_bg], [0.0, 0.0, w - 1.0, h - 1.0]
+
+
+def corners_of(d: np.ndarray, lo: float) -> list:
+    h, w = d.shape
+    k = max(RING_MIN, int(round(RING * min(h, w))))
+    out = []
+    for x, y in ((k, k), (w - 1 - k, k), (k, h - 1 - k), (w - 1 - k, h - 1 - k)):
+        if d[y, x] < lo:
+            out.append((x, y))
+    return out
+
+
+# --- the key ----------------------------------------------------------------------------------------
+
+
+def border_pieces(like: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+    """The background-coloured pieces (4-connected), and which of them touch the border."""
+    n, comp = cv2.connectedComponents(like.astype(np.uint8), connectivity=4)
+    ids = np.unique(np.concatenate([comp[0], comp[-1], comp[:, 0], comp[:, -1]]))
+    touch = np.zeros(n, bool)
+    touch[ids[ids > 0]] = True
+    return comp, touch, n
+
+
+def sam_claim(on_border: np.ndarray, sam: np.ndarray) -> np.ndarray:
+    """What SAM claims of the border's background: a white shirt running off the picture. A claim
+    thinner than SAM's cell (a sliver along the outline) is opened away."""
+    r = max(2, math.ceil(max(on_border.shape) / SAM_CELLS))
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    return cv2.morphologyEx((on_border & (sam > 0)).astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+
+
+def holes(comp: np.ndarray, touch: np.ndarray, n: int, like: np.ndarray, sam: np.ndarray) -> np.ndarray:
+    """The enclosed background-coloured pieces SAM says are not the character (between an arm and
+    the body); the ones it claims are interior whites, kept."""
+    enclosed = like & ~touch[comp]
+    if not enclosed.any():
+        return np.zeros(like.shape, bool)
+    ids = comp[enclosed]
+    tot = np.bincount(ids, minlength=n)
+    yes = np.bincount(ids, weights=(sam[enclosed] > 0).astype(np.float64), minlength=n)
+    hole = (tot > 0) & (yes < SAM_HOLE * tot)
+    hole[0] = False
+    return enclosed & hole[comp]
+
+
+def background(d: np.ndarray, sam: np.ndarray, lo: float, hi: float) -> np.ndarray:
+    """The pixels that are the background: its colour, joined to the border or in a hole."""
+    like = d < hi
+    comp, touch, n = border_pieces(like)
+    on_border = touch[comp] & like
+    bg = on_border & ~sam_claim(on_border, sam)
+    return bg | holes(comp, touch, n, like, sam)
+
+
+def nearest(solid: np.ndarray, rgb: np.ndarray) -> np.ndarray:
+    """Each pixel's nearest `solid` pixel's colour."""
+    if not solid.any():
+        return rgb.astype(np.float32)
+    _, lab = cv2.distanceTransformWithLabels((~solid).astype(np.uint8), cv2.DIST_L2, 5,
+                                             labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(solid)
+    src = rgb[ys, xs].astype(np.float32)
+    return src[np.clip(lab - 1, 0, len(src) - 1)]
+
+
+def blend_source(rgb: np.ndarray, fg: np.ndarray, bg_rgb: np.ndarray, where: np.ndarray, r: int,
+                 tol: float) -> np.ndarray:
+    """For each pixel `where`, the colour of the character it is a blend of with the background:
+    among the character's pixels within r px, those that explain it (it lies on the line from the
+    background to them, within `tol`), the one furthest from the background — an anti-aliased
+    outline's core, not its blend with the background nor the fill beside it. Elsewhere, and where
+    no pixel of the character is near, a pixel keeps its own colour."""
+    h, w = fg.shape
+    out = rgb.astype(np.float32).copy()
+    ys, xs = np.nonzero(where)
+    if not len(ys):
+        return out
+    c = out[ys, xs]
+    b = bg_rgb[ys, xs]
+    cands = []
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            yy, xx = ys + dy, xs + dx
+            ok = (yy >= 0) & (yy < h) & (xx >= 0) & (xx < w)
+            yy, xx = np.clip(yy, 0, h - 1), np.clip(xx, 0, w - 1)
+            ok &= fg[yy, xx]
+            f = out[yy, xx]
+            fb = f - b
+            den = np.maximum((fb * fb).sum(-1), 1e-6)
+            t = np.clip(((c - b) * fb).sum(-1) / den, 0, 1)
+            res = np.linalg.norm(c - (b + t[:, None] * fb), axis=-1)
+            cands.append((np.where(ok, res, np.inf), np.where(ok, den, -1.0), f))
+    least = np.min([cand[0] for cand in cands], axis=0)
+    far = np.full(len(ys), -1.0)
+    pick = c.copy()
+    for res, den, f in cands:
+        better = (res <= least + tol) & (den > far)
+        far[better] = den[better]
+        pick[better] = f[better]
+    out[ys, xs] = pick
+    return out
+
+
+def edge_alpha(rgb: np.ndarray, fg: np.ndarray, d: np.ndarray, bg_rgb: np.ndarray, lo: float,
+               hi: float) -> tuple[np.ndarray, np.ndarray]:
+    """The matte's alpha: 1 in the character, 0 in the background, the boundary's EDGE-wide band
+    unmixed from the background toward the colour it is a blend of (`blend_source`), or feathered where
+    the two are alike. Answers the alpha and that colour."""
+    inside = cv2.distanceTransform(fg.astype(np.uint8), cv2.DIST_L2, 3)
+    outside = cv2.distanceTransform((~fg).astype(np.uint8), cv2.DIST_L2, 3)
+    band = (fg & (inside <= EDGE)) | (~fg & (outside <= EDGE))
+    F = blend_source(rgb, fg, bg_rgb, band, int(math.ceil(EDGE)) + 1, EXPLAIN)
+    c = rgb.astype(np.float32)
+    fb = F - bg_rgb
+    den = (fb * fb).sum(-1)
+    unmix = np.clip(((c - bg_rgb) * fb).sum(-1) / np.maximum(den, 1e-6), 0, 1)
+    feather = cv2.GaussianBlur(fg.astype(np.float32), (0, 0), FEATHER)
+    a = fg.astype(np.float32)
+    contrast = np.sqrt(den) >= MIN_CONTRAST
+    a[band & contrast] = unmix[band & contrast]
+    a[band & ~contrast] = feather[band & ~contrast]
+    a[~fg & (d < lo)] = 0
+    a[a < FLOOR] = 0
+    a[a > CEIL] = 1
+    return a, F
+
+
+def defringe(rgb: np.ndarray, a: np.ndarray, bg_rgb: np.ndarray | None, F: np.ndarray) -> np.ndarray:
+    """The edge's colours without the background's: un-premultiplied from it, or the nearest solid
+    colour of the character where the edge is faint (or the background is not one colour). A pixel
+    taken off keeps its own colour, for the brush to give back."""
+    out = rgb.astype(np.float32).copy()
+    part = (a > 0) & (a < 1)
+    if bg_rgb is not None:
+        safe = np.maximum(a, 1e-3)[..., None]
+        un = np.clip((out - (1 - a[..., None]) * bg_rgb) / safe, 0, 255)
+        strong = part & (a >= UNMIX_FROM)
+        out[strong] = un[strong]
+        weak = part & (a < UNMIX_FROM)
+    else:
+        weak = part
+    out[weak] = F[weak]
+    return np.rint(out).astype(np.uint8)
+
+
+def islands(a: np.ndarray, sam: np.ndarray) -> np.ndarray:
+    """The cut-out without the pieces SAM does not claim (a speck of noise, a logo in a corner)."""
+    m = (a > 0.5).astype(np.uint8)
+    n, comp, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    if n <= 2:
+        return a
+    tot = st[:, cv2.CC_STAT_AREA].astype(np.float64)
+    yes = np.bincount(comp.ravel(), weights=(sam > 0).ravel().astype(np.float64), minlength=n)
+    big = 1 + int(np.argmax(tot[1:]))
+    drop = (yes < ISLAND_SAM * tot)
+    drop[0] = drop[big] = False
+    if not drop.any():
+        return a
+    gone = cv2.dilate(drop[comp].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    out = a.copy()
+    out[(gone & (comp == 0)) | drop[comp]] = 0
+    return out
+
+
+# --- the matte --------------------------------------------------------------------------------------
+
+
+def remove(rgba: np.ndarray, j: dict, *, sam, emb, gpu: np.ndarray | None = None,
+           gpu_note: str | None = None, asked: str = "cpu") -> dict:
+    """The frame with its background taken off: `{rgba, report}`. `gpu` is the GPU's alpha (0–1),
+    when it answered. ValueError (NOT_FOUND) when nothing is found."""
+    rgb = rgba[..., :3]
+    h, w = rgb.shape[:2]
+    lab = to_lab(rgb)
+    model = surface(lab, ring_mask(h, w))
+    d = lo = hi = bg_rgb = None
+    corners: list = []
+    if model is not None:
+        d = np.linalg.norm(lab - model["lab"], axis=-1)
+        lo, hi = keys(model["sigma"])
+        bg_rgb = from_lab(model["lab"])
+        corners = corners_of(d, lo)
+    pos, neg, box = character_prompt(j, (h, w), corners)
+    if not pos:
+        raise ValueError(NOT_FOUND.format(why="no body tracked inside the picture"))
+    sam_l = sam.logits(emb, pos, neg, box)
+    note = gpu_note
+    by = "gpu" if gpu is not None else "cpu"
+    if gpu is not None:
+        a = np.clip(gpu.astype(np.float32), 0, 1)
+        a[a < FLOOR] = 0
+        a[a > CEIL] = 1
+        F = nearest(a >= 1, rgb)
+    elif model is not None:
+        a, F = edge_alpha(rgb, ~background(d, sam_l, lo, hi), d, bg_rgb, lo, hi)
+        a = islands(a, sam_l)
+        if not MIN_FOUND <= float((a > 0.5).mean()) <= MAX_FOUND:
+            by, note = "sam", "the key left nothing or everything: SAM's outline was used"
+    else:
+        by, note = "sam", "the background is not one colour: SAM's outline was used"
+    if by == "sam":
+        a = cv2.GaussianBlur((sam_l > 0).astype(np.float32), (0, 0), FEATHER)
+        a[a < FLOOR] = 0
+        a[a > CEIL] = 1
+        F = nearest(a >= 1, rgb)
+    elif by == "gpu":
+        a = islands(a, sam_l)
+    found = float((a > 0.5).mean())
+    if found < MIN_FOUND:
+        raise ValueError(NOT_FOUND.format(why="nothing of it stands out"))
+    if found > MAX_FOUND:
+        raise ValueError(NOT_FOUND.format(why="nothing of the picture is background"))
+    out = defringe(rgb, a, bg_rgb, F)
+    alpha = np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
+    report = {
+        "asked": asked, "by": by,
+        "background": [int(v) for v in np.rint(np.median(bg_rgb.reshape(-1, 3), axis=0))]
+        if bg_rgb is not None else None,
+        "noise": round(model["sigma"], 2) if model else None,
+        "border": round(model["share"], 3) if model else None,
+        "px": int((alpha > 127).sum()),
+    }
+    if note:
+        report["note"] = note
+    return {"rgba": np.dstack([out, alpha]), "report": report}
+
+
+def brushed(rgba: np.ndarray, labels: np.ndarray, background: int = 255) -> np.ndarray:
+    """The frame's alpha after the author's brush on a matted cut: a pixel brushed onto a part is
+    the character's (alpha 255, its own colour), one brushed to the background is not (0), and a
+    soft edge left with no part beside it goes with the background it was the edge of."""
+    out = rgba.copy()
+    a = out[..., 3]
+    part = labels != background
+    a[part & (a <= 127)] = 255
+    a[~part & (a > 127)] = 0
+    near = cv2.dilate(part.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    a[~part & ~near] = 0
+    return out
+
+
+# --- the GPU path -----------------------------------------------------------------------------------
+
+
+def gpu_graph(image: str, prefix: str) -> dict:
+    """BiRefNet's mask of the picture, saved as a grey picture (the save node is `save`, which both
+    transports read)."""
+    return {
+        "1": {"class_type": "LoadImage", "inputs": {"image": image}},
+        "2": {"class_type": GPU_NODE, "inputs": {
+            "model": GPU_MODEL, "sensitivity": 1.0, "mask_blur": 0, "mask_offset": 0,
+            "invert_output": False, "refine_foreground": False, "background": "Alpha",
+            "background_color": "#222222", "image": ["1", 0]}},
+        "3": {"class_type": "MaskToImage", "inputs": {"mask": ["2", 1]}},
+        "save": {"class_type": "SaveImage", "inputs": {"filename_prefix": prefix, "images": ["3", 0]}},
+    }
+
+
+def _png(rgb: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def gpu_alpha(rgb: np.ndarray, *, user: str, run_on: str, transport=None,
+              wait_s: float = GPU_WAIT_S) -> tuple[np.ndarray | None, str | None]:
+    """BiRefNet's alpha for the picture (0–1), on the project's ⚙ Run generation on; or None and why
+    not, when the CPU takes it instead."""
+    import rig_frame_fill as F
+
+    h, w = rgb.shape[:2]
+    started = _now()
+    try:
+        tr = transport or F.transport_for(F.target_of(run_on, user))
+        if getattr(tr, "kind", "") == "http" and not tr._get(f"/object_info/{GPU_NODE}").get(GPU_NODE):
+            return None, f"that ComfyUI has no {GPU_NODE} node (ComfyUI-RMBG)"
+    except Exception as e:  # noqa: BLE001 — any failure is the CPU's turn
+        return None, f"the GPU could not be reached ({_short(e)})"
+    if not F._GPU.acquire(timeout=wait_s):
+        return None, "the GPU is busy redrawing hidden areas"
+    ref = None
+    try:
+        prefix = f"iw-matte-{uuid.uuid4().hex[:12]}"
+        name = f"{prefix}.png"
+        ref = tr.submit(gpu_graph(name, prefix), {name: _png(rgb)})
+        ref["prefix"] = prefix
+        gap = GPU_POLL_FIRST
+        while True:
+            state, out, _usage = tr.poll(ref)
+            if state == "done":
+                break
+            if state == "failed":
+                return None, f"the GPU removal failed ({_short(out)})"
+            if _now() - started > wait_s:
+                try:
+                    tr.cancel(ref)
+                except Exception as e:  # noqa: BLE001 — the CPU answers all the same
+                    print(f"[rig-matte] could not cancel {ref} ({e})", flush=True)
+                return None, f"the GPU did not answer in {int(wait_s)} s"
+            _sleep(gap)
+            gap = min(GPU_POLL_MAX, gap * 1.5)
+        im = Image.open(io.BytesIO(out if isinstance(out, bytes) else base64.b64decode(out)))
+        m = np.asarray(im.convert("L"), np.float32) / 255.0
+        if m.shape != (h, w):
+            m = cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR)
+        return m, None
+    except Exception as e:  # noqa: BLE001 — any failure is the CPU's turn
+        return None, f"the GPU removal failed ({_short(e)})"
+    finally:
+        F._GPU.release()
+
+
+def _short(e) -> str:
+    return str(e).splitlines()[0][:160] if str(e) else type(e).__name__

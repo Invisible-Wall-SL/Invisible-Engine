@@ -16,10 +16,15 @@ MediaPipe pass) and the author has picked it and moved any joint the tracker mis
    worn things, each named by where it sits on the joints, grown by SAM and cut out of the parts
    under it, to ride a bone of its own. One on top of the head (hair or a hat) is never taken.
 
+A frame drawn on an opaque background (a clip a video model made) has it taken off first
+(`rig_frame_matte`: a key of the border's colour and SAM prompted with the pose on the CPU, or
+BiRefNet on the GPU when the author asks), so the artist never cuts a clip out by hand.
+
 Output, authoring scratch (never baked, rule 8), under `<client>/<project>/rig-from-frame/<job>/`:
 `frame.png` (the frame at full size, with alpha), `track.json` (the joints as cut), `labels.png`
 (8-bit, each pixel the index of its part or prop in `cut.json`'s `names`, 255 = not the character),
-`overlay.png` and `cut.json`. Filling what each part hides and packing the sheet is
+`overlay.png` and `cut.json`; for a frame whose background was taken off, `source.png` (the frame as
+drawn, which the Rigger shows under the mask it brushes) and `cut.json`'s `matte`. Filling what each part hides and packing the sheet is
 `rig_frame_parts.py` (F2b); the rig is the launcher's.
 
 The models are not in the image (it stays lean): they are fetched once from R2
@@ -42,6 +47,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+
+import rig_frame_matte as M
 
 MODEL_PREFIX = "_shared/models/rig-from-frame"
 MODELS = {
@@ -80,10 +87,11 @@ SEGMENTER_SIZE = 256
 ACCESSORY_THRESHOLD = 0.3
 MIN_PROP_PX = 60
 BACKGROUND = 255
-# A frame this much opaque has its background painted in: every pixel would be cut into a part.
-OPAQUE_SHARE = 0.98
 MAX_SIDE = 4096
 JOB = re.compile(r"^[a-z0-9][a-z0-9-]{5,63}$")
+# How an opaque frame's background is taken off: on the CPU, or by BiRefNet on the GPU (the CPU's
+# when the GPU does not answer). A frame on transparency is cut as it is.
+BACKGROUNDS = ("cpu", "gpu")
 COLOURS = {
     "torso": (240, 200, 40), "neck": (255, 120, 0), "head": (40, 200, 255),
     "upper_arm_l": (60, 220, 60), "lower_arm_l": (30, 120, 255), "hand_l": (255, 60, 200),
@@ -547,16 +555,16 @@ def composite_grey(rgba: np.ndarray) -> np.ndarray:
     return (rgba[..., :3] * a + 128 * (1 - a)).astype(np.uint8)
 
 
-def cut(rgba: np.ndarray, frame: dict, slots: list[str], *, sam: Sam, seg=None) -> dict:
-    """The parts and props of one frame. Returns the label map, the names it indexes and the report."""
+def cut(rgba: np.ndarray, frame: dict, slots: list[str], *, sam: Sam, seg=None,
+        picture: np.ndarray | None = None) -> dict:
+    """The parts and props of one frame. Returns the label map, the names it indexes and the report.
+    `picture` is what SAM and the segmenter see when it is not the frame on grey: a frame whose
+    background was taken off is seen as drawn (the embedding the matte used)."""
     alpha = rgba[..., 3]
     if (alpha > 127).sum() < 500:
         raise ValueError("The frame is empty (no character on it).")
-    if (alpha > 127).mean() > OPAQUE_SHARE:
-        raise ValueError("The frame has no transparent background: the cut needs the character "
-                         "drawn on transparency.")
     h, w = alpha.shape
-    rgb = composite_grey(rgba)
+    rgb = composite_grey(rgba) if picture is None else picture
     parts = [p for p in CUT_PARTS if p in slots]
     missing = [p for p in REQUIRED_PARTS if p not in parts]
     if missing:
@@ -681,6 +689,9 @@ def validate(payload: dict, project_prefix: str) -> dict:
     template = payload.get("template")
     if not isinstance(template, dict) or not isinstance(template.get("slots"), list):
         raise ValueError("No template was named.")
+    background = payload.get("background") or "cpu"
+    if background not in BACKGROUNDS:
+        raise ValueError("Unknown background removal: " + str(background)[:40] + ".")
     clip = payload.get("clip")
     if clip is not None and not (isinstance(clip, dict) and isinstance(clip.get("id"), str)
                                  and 0 < len(clip["id"]) <= 200 and isinstance(clip.get("frame"), int)
@@ -689,39 +700,64 @@ def validate(payload: dict, project_prefix: str) -> dict:
     return {"job": job, "pageKey": page_key, "region": region, "canvas": (canvas[0], canvas[1]),
             "track": track, "slots": [str(s) for s in template["slots"]],
             "templateId": str(template.get("id") or ""),
-            "clip": {"id": clip["id"], "frame": clip["frame"]} if clip else None}
+            "clip": {"id": clip["id"], "frame": clip["frame"]} if clip else None,
+            "background": background}
 
 
 def run(payload: dict, *, project_prefix: str, get=None, put=None, sam: Sam | None = None,
-        seg=None) -> dict:
-    """`{job, frame: {pageKey, region, canvas}, track, template: {id, slots}}` → the cut, written to
-    `<project>/rig-from-frame/<job>/`. ValueError for anything the author can fix."""
+        seg=None, user: str = "", run_on: str = "", gpu=None) -> dict:
+    """`{job, frame: {pageKey, region, canvas}, track, template: {id, slots}, background?}` → the cut,
+    written to `<project>/rig-from-frame/<job>/`. ValueError for anything the author can fix. An
+    opaque frame the author asked the GPU for goes to it before the cut takes its turn (the GPU's
+    wait is not the cut's to hold): `gpu` (`rig_frame_matte.gpu_alpha`'s shape) on `user`'s ⚙ Run
+    generation on."""
     v = validate(payload, project_prefix)
+    get, put = _io(get, put)
+    rgba = load_frame(v, get)
+    gpu_alpha = gpu_note = None
+    if v["background"] == "gpu" and M.opaque(rgba):
+        gpu_alpha, gpu_note = (gpu or M.gpu_alpha)(rgba[..., :3], user=user, run_on=run_on)
     if not _RUN.acquire(timeout=RUN_WAIT_S):
         raise ValueError("Another cut is running on the service; try again in a moment.")
     try:
-        return _run(v, project_prefix, get, put, sam, seg)
+        return _run(v, rgba, project_prefix, put, sam, seg, gpu_alpha, gpu_note)
     finally:
         _RUN.release()
         release_when_idle()
 
 
-def _run(v: dict, project_prefix: str, get, put, sam: Sam | None, seg) -> dict:
+def _io(get, put):
     if get is None or put is None:
         import storage
 
         get = get or storage.get
         put = put or storage.put
-    started = time.perf_counter()
+    return get, put
+
+
+def load_frame(v: dict, get) -> np.ndarray:
     body = get(v["pageKey"])
     if body is None:
         raise ValueError("The frame's sheet image is gone.")
-    page = Image.open(io.BytesIO(body))
-    rgba = frame_from_page(page, v["region"], v["canvas"])
+    return frame_from_page(Image.open(io.BytesIO(body)), v["region"], v["canvas"])
+
+
+def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, seg,
+         gpu_alpha: np.ndarray | None, gpu_note: str | None) -> dict:
+    started = time.perf_counter()
     if sam is None:
         sam = default_sam()
         seg = session("segmenter")
-    res = cut(rgba, v["track"], v["slots"], sam=sam, seg=seg)
+    source = matte = None
+    if M.opaque(rgba):
+        t0 = time.perf_counter()
+        source = rgba[..., :3]
+        taken = M.remove(rgba, joints_of(v["track"], rgba.shape[1], rgba.shape[0]), sam=sam,
+                         emb=sam.embed(source), gpu=gpu_alpha, gpu_note=gpu_note,
+                         asked=v["background"])
+        rgba, matte = taken["rgba"], taken["report"]
+        matte["s"] = round(time.perf_counter() - t0, 2)
+    res = cut(rgba, v["track"], v["slots"], sam=sam, seg=seg, picture=source)
     root = f"{project_prefix}/rig-from-frame/{v['job']}"
     doc = {
         "version": 1,
@@ -730,13 +766,16 @@ def _run(v: dict, project_prefix: str, get, put, sam: Sam | None, seg) -> dict:
         "size": [int(rgba.shape[1]), int(rgba.shape[0])],
         "source": {"pageKey": v["pageKey"], "region": v["region"], "canvas": list(v["canvas"])},
         **({"clip": v["clip"]} if v["clip"] else {}),
+        **({"matte": matte} if matte else {}),
         "names": res["names"],
         "background": BACKGROUND,
         "neck": "neck" in res["names"],
         **res["report"],
     }
-    rgb = composite_grey(rgba)
+    rgb = composite_grey(rgba) if source is None else source
     put(f"{root}/frame.png", png(rgba), "image/png")
+    if source is not None:
+        put(f"{root}/source.png", png(source), "image/png")
     put(f"{root}/track.json", json.dumps(v["track"]).encode(), "application/json")
     put(f"{root}/labels.png", png(res["labels"]), "image/png")
     put(f"{root}/overlay.png", png(overlay(rgb, res["labels"], res["names"], res["joints"])), "image/png")

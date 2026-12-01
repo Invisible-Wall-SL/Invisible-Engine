@@ -9411,7 +9411,9 @@ class Handler(iw_http.ToolHandler):
 
         Called by the launcher's `/api/rigger/from-frame` with an `api` launch token, which scopes
         the project; the frame's sheet must be in it. A CPU job of seconds, inline like
-        `/lipsync`; an author-fixable problem is `{"error": …}` with a 200."""
+        `/lipsync`; an author-fixable problem is `{"error": …}` with a 200. A frame on an opaque
+        background the author asked the GPU to take off goes to BiRefNet on the project's ⚙ Run
+        generation on (routed per user, as the F3 redraw is), at most a bounded wait."""
         try:
             payload = json.loads(raw or "{}")
             if not isinstance(payload, dict):
@@ -9419,7 +9421,12 @@ class Handler(iw_http.ToolHandler):
             import rig_from_frame
 
             prefix = _project_r2_prefix()
-            return rig_from_frame.run(payload, project_prefix=prefix)
+            if payload.get("background") != "gpu":
+                return rig_from_frame.run(payload, project_prefix=prefix)
+            _rig_fill()
+            return rig_from_frame.run(payload, project_prefix=prefix,
+                                      user=getattr(self, "_user_id", ""),
+                                      run_on=_project_run_on(prefix))
         except ValueError as e:
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
