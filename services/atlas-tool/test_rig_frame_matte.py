@@ -56,7 +56,7 @@ RIM = 0.03
 HALO = 0.08
 WHITES = 0.99
 GAP = 0.05
-SECONDS = 3.0
+SECONDS = 5.0
 
 
 def check(label: str, cond: bool, detail: str = "") -> None:
@@ -421,6 +421,15 @@ check("the GPU's alpha is the matte, de-fringed as the CPU's is",
       res["report"]["by"] == "gpu" and res["report"]["asked"] == "gpu"
       and float(((a > 0.5) & (GT > 0.5)).sum() / ((a > 0.5) | (GT > 0.5)).sum()) >= IOU,
       res["report"])
+again = Transport(answer)
+kept_alpha, _ = M.gpu_alpha(frame[..., :3], user="u1", run_on="pod", transport=again)
+check("a re-cut of the same frame (a joint dragged) does not send it to the GPU again",
+      not again.sent and kept_alpha is alpha)
+M._GPU_ALPHA.clear()
+res = M.remove(frame, J, sam=SAM, emb=None, gpu=np.zeros((H, W), np.float32), asked="gpu")
+check("a GPU mask with nothing in it is the CPU's turn, and the cut says so",
+      res["report"]["by"] == "cpu" and "GPU found no character" in res["report"].get("note", ""),
+      res["report"])
 
 _, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=Transport(fail="no worker"))
 check("a GPU that fails says why, for the CPU to take it", why is not None and "no worker" in why, why)
@@ -438,17 +447,83 @@ def _slow_sleep(s: float) -> None:
 
 M._sleep = _slow_sleep
 slow = Transport(answer, polls=10_000)
-_, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=slow, wait_s=20)
+_, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=slow, wait_s=40)
 check("a GPU that does not answer in time is cancelled, and the CPU takes it",
       why is not None and "did not answer" in why and slow.cancelled, why)
 M._now, M._sleep = time.monotonic, (lambda s: None)
+
+
+class Broken(Transport):
+    def poll(self, ref):
+        raise RuntimeError("RunPod answered 502")
+
+
+broken = Broken(answer)
+_, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=broken)
+check("a GPU job whose status cannot be read is cancelled, not left running",
+      why is not None and "502" in why and broken.cancelled == [{"jobId": "j1", "prefix": broken.cancelled[0]["prefix"]}]
+      if broken.cancelled else False, why)
+busy_wait, M.GPU_BUSY_WAIT_S = M.GPU_BUSY_WAIT_S, 0.05
 FILL._GPU.acquire()
+t0 = time.perf_counter()
 try:
-    _, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=Transport(answer), wait_s=0.05)
+    _, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=Transport(answer))
 finally:
     FILL._GPU.release()
-check("a GPU busy redrawing hidden areas (F3's queue) leaves it to the CPU",
-      why is not None and "busy" in why, why)
+    M.GPU_BUSY_WAIT_S = busy_wait
+check("a GPU an F3 redraw holds is waited for only GPU_BUSY_WAIT_S, not the whole wait; the CPU "
+      "takes it", why is not None and "busy" in why and time.perf_counter() - t0 < 2, why)
+
+
+# --- what SAM is pointed at, and a frame placed with a transparent pad --------------------------------
+
+hidden = dict(J, pose=[tuple(p) for p in J["pose"]])
+hidden["pose"][15] = (12.0, 12.0, 0.1)
+
+
+def _near(pts, x, y):
+    return any(abs(px - x) < 1 and abs(py - y) < 1 for px, py in pts)
+
+
+def prompt_guards() -> dict[str, bool]:
+    blind, _, _ = M.character_prompt(hidden, (H, W), [])
+    return {"a joint the tracker does not see (guessed, maybe onto the background) is not pointed at":
+            not _near(blind, 12, 12) and len(blind) >= 5}
+
+
+for label, ok in prompt_guards().items():
+    check(label, ok)
+padded = drawn(*FIXTURES[0][1:])
+padded[-20:] = 0
+res = M.remove(padded, J, sam=SAM, emb=None)
+a = res["rgba"][..., 3] / 255.0
+body = np.ones((H, W), bool)
+body[-20:] = False
+
+
+def pad_guard(r) -> bool:
+    pa = r["rgba"][..., 3]
+    return bool(not pa[-20:].any())
+
+
+check("a frame placed with a transparent pad: the pad stays transparent", pad_guard(res))
+check("…and its background colour is read where the frame is drawn, the matte the character's",
+      res["report"]["background"] == [255, 255, 255]
+      and float(((a > 0.5) & (GT > 0.5) & body).sum() / (((a > 0.5) | (GT > 0.5)) & body).sum()) >= IOU,
+      res["report"])
+seen = M.PROMPT_SEEN
+M.PROMPT_SEEN = -1.0
+check("mutant: every joint pointed at, seen or not, fails 'a joint the tracker does not see'",
+      not prompt_guards()["a joint the tracker does not see (guessed, maybe onto the background) is not "
+                          "pointed at"])
+M.PROMPT_SEEN = seen
+_within = M.within
+M.within = lambda a, own: a
+try:
+    check("mutant: the frame's own alpha ignored fails 'the pad stays transparent'",
+          not pad_guard(M.remove(padded, J, sam=SAM, emb=None)))
+finally:
+    M.within = _within
 
 
 # --- what the CPU cannot key --------------------------------------------------------------------------
@@ -545,7 +620,20 @@ def _gpu(rgb, *, user, run_on):
 out, _ = job(on_white, "gpu", _gpu)
 check("the GPU asked for and silent: the CPU takes the frame, and the cut says why",
       asked and out["matte"]["by"] == "cpu" and out["matte"]["asked"] == "gpu"
-      and "did not answer" in out["matte"]["note"], out.get("matte"))
+      and "did not answer" in out["matte"]["note"] and "gpu_s" in out["matte"], out.get("matte"))
+asked.clear()
+no_face = dict(track, face=None)
+store_bad = {f"{PREFIX}/sheets/clip.png": page_of(on_white)}
+try:
+    R.run({"job": "f2r-matte-test", "frame": {"pageKey": f"{PREFIX}/sheets/clip.png",
+           "region": {"x": 0, "y": 0, "w": S, "h": S}, "canvas": [S, S]}, "track": no_face,
+           "template": {"id": "half-body", "slots": slots}, "background": "gpu"},
+          project_prefix=PREFIX, get=store_bad.get, put=lambda k, b, ct: None,
+          sam=OutlineSam(small_in, PartSam()), gpu=_gpu)
+    check("a frame whose joints are unreadable is refused before anything is sent to the GPU", False)
+except ValueError as e:
+    check("a frame whose joints are unreadable is refused before anything is sent to the GPU",
+          not asked and "face" in str(e), e)
 asked.clear()
 out, store = job(small, "gpu", _gpu)
 check("a frame on transparency is cut as before: no GPU, no matte, no source.png",

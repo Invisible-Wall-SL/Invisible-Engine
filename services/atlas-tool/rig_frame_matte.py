@@ -4,7 +4,8 @@ The cut needs the character on transparency, and a clip a video model made is of
 a plain background (near white, or any flat colour). Before it cuts, the job takes that background
 off, on the CPU by default (`remove`), with what the cut already has:
 
-1. **The background's colour**, read off the frame's border: the commonest colour there, then a
+1. **The background's colour**, read off the frame's border (where the frame is opaque: a clip
+   frame placed with a transparent pad keeps the pad transparent): the commonest colour there, then a
    smooth surface (a quadratic in x and y per CIELAB channel) fitted to the border pixels near it,
    refitted without the ones that are not — so noise, a soft gradient or a vignette keys out, and
    the character where it runs off the picture (a half body's torso) is not taken for it.
@@ -31,8 +32,10 @@ by SAM's mask alone and said so; a frame where nothing is found is refused with 
 ComfyUI-RMBG's BiRefNetRMBG node — the Flipbook video blueprint's cutout — on the project's ⚙ Run
 generation on, by the transport the F3 redraw uses (`rig_frame_fill`: RunPod serverless, or the
 author's own ComfyUI), one pass at a time with F3's. It is one short pass, so the cut waits for it,
-at most GPU_WAIT_S; any failure, a busy GPU or no answer in time falls back to the CPU, and the
-report says why. Its alpha is de-fringed as the CPU's is.
+at most GPU_WAIT_S in all (GPU_BUSY_WAIT_S of it for a GPU a redraw holds); any failure, a busy GPU,
+no answer in time or a mask with nothing in it falls back to the CPU, and the report says why. The
+last few frames' masks are kept, so a re-cut after a joint is dragged does not send the frame
+again. Its alpha is de-fringed as the CPU's is.
 
 The frame keeps its colours where its background was taken off (alpha 0), so the Rigger's brush can
 give a pixel back to the character: `brushed` makes the alpha follow the label map the author kept.
@@ -40,10 +43,13 @@ give a pixel back to the character: `brushed` makes the alpha follow the label m
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import math
+import threading
 import time
 import uuid
+from collections import OrderedDict
 
 import cv2
 import numpy as np
@@ -94,14 +100,24 @@ UNMIX_FROM = 0.3
 ISLAND_SAM = 0.2
 # Nothing found: under MIN_FOUND of the picture, or over MAX_FOUND of it.
 MIN_FOUND, MAX_FOUND = 0.02, 0.97
-# The pose landmarks SAM is pointed at: the nose, shoulders, elbows, wrists and hips.
+# The pose landmarks SAM is pointed at: the nose, shoulders, elbows, wrists and hips, each only when
+# the tracker sees it (a hidden wrist is guessed, maybe onto the background). Not filtered by colour:
+# a white shirt's shoulders are on the background's colour, and SAM needs them.
 PROMPT_POSE = (0, 11, 12, 13, 14, 15, 16, 23, 24)
+PROMPT_SEEN = 0.5
 
 # The GPU path: BiRefNet-general (MIT, model_licences.json) through ComfyUI-RMBG.
 GPU_NODE = "BiRefNetRMBG"
 GPU_MODEL = "BiRefNet-general"
 GPU_WAIT_S = 100.0
+# The GPU is F3's too, held for a whole redraw job: a cut waits this long for it, then takes the CPU.
+GPU_BUSY_WAIT_S = 10.0
+# With less than this left of the wait, nothing is sent (a cold worker would be paid for nothing).
+GPU_MIN_LEFT_S = 20.0
 GPU_POLL_FIRST, GPU_POLL_MAX = 1.0, 5.0
+# BiRefNet's mask does not depend on the joints: the last few frames' are kept, so a re-cut after a
+# joint is dragged does not send the frame again.
+GPU_KEEP = 4
 
 NOT_FOUND = ("Couldn't find the character on this frame's background ({why}). Try 🧽 GPU (BiRefNet) "
              "beside ✂ Cut, or remove the clip's background in the Flipbook, then cut again.")
@@ -109,6 +125,8 @@ NOT_FOUND = ("Couldn't find the character on this frame's background ({why}). Tr
 # Seams the gates replace.
 _sleep = time.sleep
 _now = time.monotonic
+_GPU_ALPHA: OrderedDict = OrderedDict()
+_GPU_ALPHA_LOCK = threading.Lock()
 
 
 def opaque(rgba: np.ndarray) -> bool:
@@ -175,11 +193,11 @@ def keys(sigma: float) -> tuple[float, float]:
 
 
 def character_prompt(j: dict, shape, corners_bg: list) -> tuple[list, list, list]:
-    """Points on the body (the pose landmarks inside the picture, the face's middle), the
-    background's corners as negatives, and a box round the whole picture."""
+    """Points on the body (the pose landmarks the tracker sees inside the picture, and the face's
+    middle), the background's corners as negatives, and a box round the whole picture."""
     h, w = shape
-    pos = [[float(x), float(y)] for x, y, _v in (j["pose"][k] for k in PROMPT_POSE)
-           if 0 <= x < w and 0 <= y < h]
+    pos = [[float(x), float(y)] for x, y, v in (j["pose"][k] for k in PROMPT_POSE)
+           if 0 <= x < w and 0 <= y < h and v >= PROMPT_SEEN]
     F = j["face"]
     mid = F.mean(axis=0)
     if 0 <= mid[0] < w and 0 <= mid[1] < h:
@@ -359,7 +377,8 @@ def islands(a: np.ndarray, sam: np.ndarray) -> np.ndarray:
     drop[0] = drop[big] = False
     if not drop.any():
         return a
-    gone = cv2.dilate(drop[comp].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    k = 2 * int(math.ceil(EDGE)) + 1
+    gone = cv2.dilate(drop[comp].astype(np.uint8), np.ones((k, k), np.uint8)) > 0
     out = a.copy()
     out[(gone & (comp == 0)) | drop[comp]] = 0
     return out
@@ -368,14 +387,25 @@ def islands(a: np.ndarray, sam: np.ndarray) -> np.ndarray:
 # --- the matte --------------------------------------------------------------------------------------
 
 
+def found(a: np.ndarray) -> bool:
+    return MIN_FOUND <= float((a > 0.5).mean()) <= MAX_FOUND
+
+
+def within(a: np.ndarray, own: np.ndarray) -> np.ndarray:
+    """The matte inside the frame's own alpha: a pad a clip frame is placed in stays transparent."""
+    return np.minimum(a, own.astype(np.float32) / 255.0)
+
+
 def remove(rgba: np.ndarray, j: dict, *, sam, emb, gpu: np.ndarray | None = None,
            gpu_note: str | None = None, asked: str = "cpu") -> dict:
     """The frame with its background taken off: `{rgba, report}`. `gpu` is the GPU's alpha (0–1),
-    when it answered. ValueError (NOT_FOUND) when nothing is found."""
+    when it answered; the CPU's key takes over when it found nothing. ValueError (NOT_FOUND) when
+    nothing is found at all."""
     rgb = rgba[..., :3]
+    own = rgba[..., 3]
     h, w = rgb.shape[:2]
     lab = to_lab(rgb)
-    model = surface(lab, ring_mask(h, w))
+    model = surface(lab, ring_mask(h, w) & (own > 127))
     d = lo = hi = bg_rgb = None
     corners: list = []
     if model is not None:
@@ -387,31 +417,36 @@ def remove(rgba: np.ndarray, j: dict, *, sam, emb, gpu: np.ndarray | None = None
     if not pos:
         raise ValueError(NOT_FOUND.format(why="no body tracked inside the picture"))
     sam_l = smooth(sam.logits(emb, pos, neg, box))
-    note = gpu_note
-    by = "gpu" if gpu is not None else "cpu"
+    by, note, a, F = "cpu", gpu_note, None, None
     if gpu is not None:
-        a = np.clip(gpu.astype(np.float32), 0, 1)
-        a[a < FLOOR] = 0
-        a[a > CEIL] = 1
-        F = nearest(a >= 1, rgb)
-    elif model is not None:
-        a, F = edge_alpha(rgb, ~background(d, sam_l, lo, hi), d, bg_rgb, lo, hi)
-        a = islands(a, sam_l)
-        if not MIN_FOUND <= float((a > 0.5).mean()) <= MAX_FOUND:
-            by, note = "sam", "the key left nothing or everything: SAM's outline was used"
-    else:
-        by, note = "sam", "the background is not one colour: SAM's outline was used"
-    if by == "sam":
+        g = np.clip(gpu.astype(np.float32), 0, 1)
+        g[g < FLOOR] = 0
+        g[g > CEIL] = 1
+        g = within(islands(g, sam_l), own)
+        if found(g):
+            by, a, F = "gpu", g, nearest(g >= 1, rgb)
+        else:
+            note = "the GPU found no character: the CPU took it"
+    if a is None and model is not None:
+        k, kF = edge_alpha(rgb, ~background(d, sam_l, lo, hi), d, bg_rgb, lo, hi)
+        k = within(islands(k, sam_l), own)
+        if found(k):
+            a, F = k, kF
+        else:
+            note = "the key left nothing or everything: SAM's outline was used"
+    elif a is None:
+        note = "the background is not one colour: SAM's outline was used"
+    if a is None:
+        by = "sam"
         a = cv2.GaussianBlur((sam_l > 0).astype(np.float32), (0, 0), FEATHER)
         a[a < FLOOR] = 0
         a[a > CEIL] = 1
+        a = within(a, own)
         F = nearest(a >= 1, rgb)
-    elif by == "gpu":
-        a = islands(a, sam_l)
-    found = float((a > 0.5).mean())
-    if found < MIN_FOUND:
+    share = float((a > 0.5).mean())
+    if share < MIN_FOUND:
         raise ValueError(NOT_FOUND.format(why="nothing of it stands out"))
-    if found > MAX_FOUND:
+    if share > MAX_FOUND:
         raise ValueError(NOT_FOUND.format(why="nothing of the picture is background"))
     out = defringe(rgb, a, bg_rgb, F)
     alpha = np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
@@ -428,13 +463,13 @@ def remove(rgba: np.ndarray, j: dict, *, sam, emb, gpu: np.ndarray | None = None
     return {"rgba": np.dstack([out, alpha]), "report": report}
 
 
-def brushed(rgba: np.ndarray, labels: np.ndarray, background: int = 255) -> np.ndarray:
+def brushed(rgba: np.ndarray, labels: np.ndarray, none: int = 255) -> np.ndarray:
     """The frame's alpha after the author's brush on a matted cut: a pixel brushed onto a part is
     the character's (alpha 255, its own colour), one brushed to the background is not (0), and a
     soft edge left with no part beside it goes with the background it was the edge of."""
     out = rgba.copy()
     a = out[..., 3]
-    part = labels != background
+    part = labels != none
     a[part & (a <= 127)] = 255
     a[~part & (a > 127)] = 0
     near = cv2.dilate(part.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
@@ -468,10 +503,16 @@ def _png(rgb: np.ndarray) -> bytes:
 def gpu_alpha(rgb: np.ndarray, *, user: str, run_on: str, transport=None,
               wait_s: float = GPU_WAIT_S) -> tuple[np.ndarray | None, str | None]:
     """BiRefNet's alpha for the picture (0–1), on the project's ⚙ Run generation on; or None and why
-    not, when the CPU takes it instead."""
+    not, when the CPU takes it instead. The whole of it — reaching the target, waiting for the GPU
+    (F3's, at most GPU_BUSY_WAIT_S), the pass — is held to `wait_s`."""
     import rig_frame_fill as F
 
     h, w = rgb.shape[:2]
+    key = (rgb.shape, hashlib.sha1(np.ascontiguousarray(rgb).tobytes()).hexdigest())
+    with _GPU_ALPHA_LOCK:
+        if key in _GPU_ALPHA:
+            _GPU_ALPHA.move_to_end(key)
+            return _GPU_ALPHA[key], None
     started = _now()
     try:
         tr = transport or F.transport_for(F.target_of(run_on, user))
@@ -479,10 +520,12 @@ def gpu_alpha(rgb: np.ndarray, *, user: str, run_on: str, transport=None,
             return None, f"that ComfyUI has no {GPU_NODE} node (ComfyUI-RMBG)"
     except Exception as e:  # noqa: BLE001 — any failure is the CPU's turn
         return None, f"the GPU could not be reached ({_short(e)})"
-    if not F._GPU.acquire(timeout=wait_s):
-        return None, "the GPU is busy redrawing hidden areas"
+    if not F._GPU.acquire(timeout=max(0.0, min(GPU_BUSY_WAIT_S, wait_s - (_now() - started)))):
+        return None, "the GPU is busy (a redraw or another cut)"
     ref = None
     try:
+        if wait_s - (_now() - started) < GPU_MIN_LEFT_S:
+            return None, f"the GPU did not answer in {int(wait_s)} s"
         prefix = f"iw-matte-{uuid.uuid4().hex[:12]}"
         name = f"{prefix}.png"
         ref = tr.submit(gpu_graph(name, prefix), {name: _png(rgb)})
@@ -493,23 +536,30 @@ def gpu_alpha(rgb: np.ndarray, *, user: str, run_on: str, transport=None,
             if state == "done":
                 break
             if state == "failed":
+                ref = None
                 return None, f"the GPU removal failed ({_short(out)})"
             if _now() - started > wait_s:
-                try:
-                    tr.cancel(ref)
-                except Exception as e:  # noqa: BLE001 — the CPU answers all the same
-                    print(f"[rig-matte] could not cancel {ref} ({e})", flush=True)
                 return None, f"the GPU did not answer in {int(wait_s)} s"
             _sleep(gap)
             gap = min(GPU_POLL_MAX, gap * 1.5)
+        ref = None
         im = Image.open(io.BytesIO(out if isinstance(out, bytes) else base64.b64decode(out)))
         m = np.asarray(im.convert("L"), np.float32) / 255.0
         if m.shape != (h, w):
             m = cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR)
+        with _GPU_ALPHA_LOCK:
+            _GPU_ALPHA[key] = m
+            while len(_GPU_ALPHA) > GPU_KEEP:
+                _GPU_ALPHA.popitem(last=False)
         return m, None
     except Exception as e:  # noqa: BLE001 — any failure is the CPU's turn
         return None, f"the GPU removal failed ({_short(e)})"
     finally:
+        if ref is not None:
+            try:
+                tr.cancel(ref)
+            except Exception as e:  # noqa: BLE001 — the CPU answers all the same
+                print(f"[rig-matte] could not cancel {ref} ({e})", flush=True)
         F._GPU.release()
 
 

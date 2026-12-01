@@ -24,8 +24,8 @@ Output, authoring scratch (never baked, rule 8), under `<client>/<project>/rig-f
 `frame.png` (the frame at full size, with alpha), `track.json` (the joints as cut), `labels.png`
 (8-bit, each pixel the index of its part or prop in `cut.json`'s `names`, 255 = not the character),
 `overlay.png` and `cut.json`; for a frame whose background was taken off, `source.png` (the frame as
-drawn, which the Rigger shows under the mask it brushes) and `cut.json`'s `matte`. Filling what each part hides and packing the sheet is
-`rig_frame_parts.py` (F2b); the rig is the launcher's.
+drawn, which the Rigger shows under the mask it brushes) and `cut.json`'s `matte`. Filling what each
+part hides and packing the sheet is `rig_frame_parts.py` (F2b); the rig is the launcher's.
 
 The models are not in the image (it stays lean): they are fetched once from R2
 `_shared/models/rig-from-frame/<sha12>/` into the staging disk and refused unless their SHA-256 is
@@ -715,12 +715,16 @@ def run(payload: dict, *, project_prefix: str, get=None, put=None, sam: Sam | No
     get, put = _io(get, put)
     rgba = load_frame(v, get)
     gpu_alpha = gpu_note = None
+    gpu_s = 0.0
     if v["background"] == "gpu" and M.opaque(rgba):
+        joints_of(v["track"], rgba.shape[1], rgba.shape[0])
+        t0 = time.perf_counter()
         gpu_alpha, gpu_note = (gpu or M.gpu_alpha)(rgba[..., :3], user=user, run_on=run_on)
+        gpu_s = time.perf_counter() - t0
     if not _RUN.acquire(timeout=RUN_WAIT_S):
         raise ValueError("Another cut is running on the service; try again in a moment.")
     try:
-        return _run(v, rgba, project_prefix, put, sam, seg, gpu_alpha, gpu_note)
+        return _run(v, rgba, project_prefix, put, sam, seg, gpu_alpha, gpu_note, gpu_s)
     finally:
         _RUN.release()
         release_when_idle()
@@ -743,7 +747,7 @@ def load_frame(v: dict, get) -> np.ndarray:
 
 
 def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, seg,
-         gpu_alpha: np.ndarray | None, gpu_note: str | None) -> dict:
+         gpu_alpha: np.ndarray | None, gpu_note: str | None, gpu_s: float = 0.0) -> dict:
     started = time.perf_counter()
     if sam is None:
         sam = default_sam()
@@ -757,6 +761,8 @@ def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, s
                          asked=v["background"])
         rgba, matte = taken["rgba"], taken["report"]
         matte["s"] = round(time.perf_counter() - t0, 2)
+        if v["background"] == "gpu":
+            matte["gpu_s"] = round(gpu_s, 2)
     res = cut(rgba, v["track"], v["slots"], sam=sam, seg=seg, picture=source)
     root = f"{project_prefix}/rig-from-frame/{v['job']}"
     doc = {
@@ -779,6 +785,6 @@ def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, s
     put(f"{root}/track.json", json.dumps(v["track"]).encode(), "application/json")
     put(f"{root}/labels.png", png(res["labels"]), "image/png")
     put(f"{root}/overlay.png", png(overlay(rgb, res["labels"], res["names"], res["joints"])), "image/png")
-    doc["timings"]["total_s"] = round(time.perf_counter() - started, 2)
+    doc["timings"]["total_s"] = round(time.perf_counter() - started + gpu_s, 2)
     put(f"{root}/cut.json", json.dumps(doc, indent=1).encode(), "application/json")
     return {**doc, "root": root}

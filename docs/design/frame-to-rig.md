@@ -177,8 +177,10 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
   un-premultiplied, so no halo of the background's colour is left.
 - **GPU, on request** (🧽 beside ✂ Cut): BiRefNet-general (MIT) through ComfyUI-RMBG — the Flipbook
   video blueprint's cutout — on the project's ⚙ Run generation on, by F3's transport and one at a time
-  with it. One short pass, so the cut waits for it at most 100 s; a failure, a busy GPU or no answer
-  falls back to the CPU, and the cut says why.
+  with it. One short pass, so the cut waits for it at most 100 s in all, and only 10 s for a GPU an
+  F3 redraw holds; a failure, a busy GPU, no answer or a mask with nothing in it falls back to the
+  CPU, and the cut says why. The last few frames' masks are kept, so a re-cut after a joint is
+  dragged does not send the frame again.
 - A busy background is cut by SAM's outline alone and said so; a frame where nothing is found is
   refused with what to do (🧽 GPU, or the Flipbook's background removal).
 - Known limit: white clothes on a white background. SAM cannot see where the cloth ends, so a pocket
