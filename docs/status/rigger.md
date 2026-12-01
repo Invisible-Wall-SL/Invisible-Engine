@@ -101,9 +101,10 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     MediaPipe in the browser. ⏳ Owed: an import in the authed Rigger on a real template rig, and a
     real cartoon flipbook with drawn blinks and talking (only stills and painted stand-ins tried).
     T6 (two Qwen blueprints + the part cutter `rig_parts.py`) had its first real run on
-    2026-12-01: all 21 parts of a Qwen pirate cut and attach (Recent changes). ⏳ Owed: the reworded
-    brow prompts on a real run (`brows_up` came back frowning, with wider eyes), and the edit
-    model on the network volume — it is full, so the run's copy lived on the pod's own disk.
+    2026-12-01: all 21 parts of a Qwen pirate cut and attach (Recent changes). ⏳ Owed: stronger
+    brow expressions (the reworded prompts keep the edit local, but raised and angry brows read
+    weakly), and the edit model on the network volume — it is full, so the run's copy lived on
+    the pod's own disk.
     T8 is built (2026-11-18): **📐 Save as template** turns any rig into a shared, versioned template
     with no code change ([§7](../design/rig-templates.md)). ⏳ Owed: a save in the authed Rigger
     against real R2, then a ＋ New rig from it on new art.
@@ -191,10 +192,14 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
   also redrew the brows, so the eye zone (from the first eye edit) swallowed them and no brow was
   found; the zone now comes from the TIGHTEST eye edit. (3) Angry brows dip over the eyes and a
   zone clipped at the eye top cut them in half; brows now reach the eyes' middle, and the mouth
-  is looked for below the eyes (`feature_zone`). **Still weak:** asked for raised brows,
-  "surprised", Qwen frowned, widened the eyes and opened the mouth, so `brow_*_up` carries a frown;
-  both brow prompts now name no mood and say "do not change the eyes or the mouth" (unproven on a
-  real run). "Cheerful" in the neutral prompt also beat "mouth closed": the rest mouth is a grin.
+  is looked for below the eyes (`feature_zone`). **Brow prompts:** asked for raised brows,
+  "surprised", Qwen frowned, widened the eyes and opened the mouth. Both brow prompts now name no
+  mood and say "do not change the eyes or the mouth"; re-run on the same pod and seed, the change
+  away from the brows fell from 4.0 % to 0.1 % (up) and from 1.0 % to 0 (angry), and both cut
+  exactly. **Still weak:** the expressions — the raised brows are arched but barely higher (the
+  bandana sits right above them), the angry ones read as worried, and Qwen drew both thinner than
+  the neutral's. "Cheerful" in the neutral prompt also beat "mouth closed": the rest mouth is a
+  grin.
   **Infra found:** ComfyUI-Manager on the pod refuses a remote model install (403, its security
   level), no node downloads a file, and the network volume refused the 20.4 GB edit model twice
   ("storage quota exceeded" — the launcher's 345/400 GB counts model files only); the owner
