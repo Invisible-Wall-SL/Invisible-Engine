@@ -1480,9 +1480,10 @@ of the panel. What each step does is the tooltip on the dialog's title.
    part. Or tick **◌ Lasso** and draw a loop: every pixel inside it moves. Both only move pixels
    between parts, never past the character's outline, and work on **▣ This frame** (step 6). On a
    frame whose background the cut took off, the outline is yours too: **✕ background** (last in the
-   list) takes pixels off the character, and painting a part over the hatching gives them back. 💾
-   keeps it, and 🦴 Create rig, ✂ Edit cut and 🔄 Update rig use the outline as you left it. With
-   both off, the joints drag again.
+   list) takes pixels off the character, and painting (or lassoing) a part with **Shift** held gives
+   hatched pixels back — without Shift a stroke stays inside the character, so a loose loop round a
+   hand never pulls background into it. 💾 keeps it, and 🦴 Create rig, ✂ Edit cut and 🔄 Update rig
+   use the outline as you left it. With both off, the joints drag again.
 6. **Each part from its best frame.** Every part is scored on every frame of the clip too: whole
    (not pointing at the camera), not covered by a hand or the other arm, facing the camera, its
    joints sure. The **Parts** list is that table: each part, the frame it is cut from, its score

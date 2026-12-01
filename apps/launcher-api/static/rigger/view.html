@@ -1048,7 +1048,7 @@
           <span class="seg" id="f2rView">
             <button data-view="assembled" title="Each part from the frame it is cut from, at its own length, turned as this frame draws it, outlined in its frame's colour (the strip and the Parts list use the same colour). Hatched: where this frame drew a part another frame gives, which the fill makes. Touch-ups and joints are on ▣ This frame.">◧ Assembled</button><button data-view="frame" title="The picked frame as it is, with its cut's parts over it: the brush, the lasso and the joints work here.">▣ This frame</button>
           </span>
-          <div class="f2rRow" title="Paint the pixels under the brush onto this part or prop, or draw a loop with the lasso round the pixels to give it (inside the character only). On a frame whose background the cut took off (shown hatched), ✕ background takes pixels off the character and painting a part onto the hatching gives them back. Both off: drag the joints.">
+          <div class="f2rRow" title="Paint the pixels under the brush onto this part or prop, or draw a loop with the lasso round the pixels to give it (inside the character only). On a frame whose background the cut took off (shown hatched), ✕ background takes pixels off the character, and painting a part with Shift held gives hatched pixels back (without Shift a stroke stays inside the character). Both off: drag the joints.">
             <label style="margin:0;"><input type="checkbox" id="f2rBrush"> 🖌 Brush</label>
             <label style="margin:0;"><input type="checkbox" id="f2rLasso"> ◌ Lasso</label>
             <select id="f2rPaint" style="min-width:0;max-width:160px;"></select>
@@ -10720,7 +10720,7 @@ function f2rNudge(dx, dy){
   return true;
 }
 function f2rLoupe(){
-  const d = f2r.drag, img = d && (f2r.frameImg || (f2r.src && f2r.src.draw(f2r.sel)));
+  const d = f2r.drag, img = d && ((f2rMatted() && f2r.sourceImg) || f2r.frameImg || (f2r.src && f2r.src.draw(f2r.sel)));
   if (!img) return null;
   const [w, h] = f2rSize();
   return { at: [d.h.at[0] * w, d.h.at[1] * h], imgs: [img, f2r.overlay].filter(Boolean) };
@@ -11018,7 +11018,7 @@ async function f2rReuse(){
 // kept, for ↺ Reuse.
 // What ↶ brings back: the cut open, its touch-ups, joints and parts' frames, and the cuts made here.
 function f2rSnapshot(){
-  const keep = ["sel", "frame", "plan", "labels", "overlay", "frameImg", "moved", "fresh", ...Object.keys(F2R_CLEAN)];
+  const keep = ["sel", "frame", "plan", "labels", "overlay", "frameImg", "sourceImg", "moved", "fresh", ...Object.keys(F2R_CLEAN)];
   const undo = Object.fromEntries(keep.map((k) => [k, f2r[k]]));
   return Object.assign(undo, { cut: f2r.cut && JSON.parse(JSON.stringify(f2r.cut)), cutHere: new Set(f2r.cutHere), here: f2r.saved.filter((c) => f2r.cutHere.has(c.job)), why: $("#f2rWhy").textContent });
 }
@@ -11713,16 +11713,29 @@ function f2rMatteNote(cut){
   if (!m) return "";
   return "background taken off " + (m.by === "gpu" ? "on the GPU" : m.by === "sam" ? "by SAM's outline" : "on the CPU") + (m.note ? " (" + m.note + ")" : "") + ": fix it with the brush on ▣ This frame";
 }
-// A cut's pixels as the brush leaves them: on a matted cut a pixel painted onto a part is drawn from
-// the frame as drawn, one painted to the background is not — as the parts step reads it.
+// A cut's pixels as the brush leaves them, as the parts step reads them (rig_frame_matte.brushed): on
+// a matted cut a pixel painted onto a part is the character's (its edge colour kept, or the frame as
+// drawn where the matte took it off), one painted to the background is not, and a soft edge left
+// with no part within two pixels goes with the background.
 function f2rBrushedPixels(frameImg, sourceImg, labels, w, h){
   const base = f2rPixels(frameImg, w, h);
   if (!sourceImg) return base;
   const src = f2rPixels(sourceImg, w, h);
   for (let i = 0; i < labels.length; i++){
     const a = base[i * 4 + 3];
-    if (labels[i] !== 255 && a <= 127){ base.set(src.subarray(i * 4, i * 4 + 3), i * 4); base[i * 4 + 3] = 255; }
-    else if (labels[i] === 255 && a > 127) base[i * 4 + 3] = 0;
+    if (labels[i] !== 255 && a <= 127){
+      if (a === 0) base.set(src.subarray(i * 4, i * 4 + 3), i * 4);
+      base[i * 4 + 3] = 255;
+    } else if (labels[i] === 255 && a > 127) base[i * 4 + 3] = 0;
+    else if (labels[i] === 255 && a > 0){
+      const x = i % w, y = (i / w) | 0;
+      let near = false;
+      for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++){
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && labels[yy * w + xx] !== 255){ near = true; break; }
+      }
+      if (!near) base[i * 4 + 3] = 0;
+    }
   }
   return base;
 }
@@ -11963,7 +11976,7 @@ function f2rLassoFill(){
   g.beginPath();
   pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.closePath(); g.fill();
-  const a = g.getImageData(0, 0, w, h).data, to = Number($("#f2rPaint").value), free = f2rMatted();
+  const a = g.getImageData(0, 0, w, h).data, to = Number($("#f2rPaint").value), free = f2rMatted() && f2r.lassoBack;
   let changed = false;
   for (let i = 0; i < f2r.labels.length; i++)
     if (a[i * 4 + 3] > 127 && (free || f2r.labels[i] !== 255) && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
@@ -12141,7 +12154,9 @@ function f2rPaintAt(ev){
   const sx = (ev.clientX - r.left) * cv.width / r.width, sy = (ev.clientY - r.top) * cv.height / r.height;
   const [w, h] = f2r.cut.size;
   const fx = (sx - b.x) / b.k, fy = (sy - b.y) / b.k;
-  const rad = f2rBrushRadius(), to = Number($("#f2rPaint").value), free = f2rMatted();
+  // On a matted cut, Shift gives hatched (taken-off) pixels back; without it a part's stroke stays
+  // inside the character, as on any cut, so a loose stroke never pulls background into a part.
+  const rad = f2rBrushRadius(), to = Number($("#f2rPaint").value), free = f2rMatted() && ev.shiftKey;
   let changed = false;
   for (let y = Math.max(0, Math.floor(fy - rad)); y <= Math.min(h - 1, Math.ceil(fy + rad)); y++)
     for (let x = Math.max(0, Math.floor(fx - rad)); x <= Math.min(w - 1, Math.ceil(fx + rad)); x++){
@@ -12157,7 +12172,7 @@ async function f2rSave(){
   if (!f2r.cut || f2r.busy) return false;
   const cut = f2r.cut, [w, h] = cut.size;
   const bare = cut.props.find((p) => p.added && !f2rHostOf(p));
-  if (bare){ f2rNote("paint " + bare.name + " onto the frame first (or 🗑 it)"); return false; }
+  if (bare){ f2rNote("paint " + bare.name + " over a part first: it hangs from the part under it (or 🗑 it)"); return false; }
   const body = {
     job: cut.job, etag: cut.etag,
     props: cut.props.map((p) => ({
@@ -12764,7 +12779,7 @@ function wireFrameToRig(){
   cv.onmousedown = (ev) => {
     if (f2r.busy || f2r.sel < 0 || f2rAssembled()) return;
     if ($("#f2rBrush").checked && f2r.cut){ f2r.painting = true; f2rPaintAt(ev); return; }
-    if ($("#f2rLasso").checked && f2r.cut){ f2r.lasso = [onFrame(ev)]; f2rDraw(); return; }
+    if ($("#f2rLasso").checked && f2r.cut){ f2r.lasso = [onFrame(ev)]; f2r.lassoBack = ev.shiftKey; f2rDraw(); return; }
     const [x, y] = at(ev), best = f2rHandleAt([x, y]);
     if (best){ f2r.drag = { h: best, x, y }; f2r.pick = f2rKey(best); f2rDraw(); }
   };
