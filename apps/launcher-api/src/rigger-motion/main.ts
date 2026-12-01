@@ -30,7 +30,7 @@ import {
 	refitRig3d,
 	templateOnRig,
 } from '../lib/rigCaptureFit';
-import { bestPartFrames, scoreFrames, scoreParts } from '../lib/rigFrameScore';
+import { bestPartFrames, scoreFrames, scoreParts, scoredFor } from '../lib/rigFrameScore';
 import {
 	SHEET_JOINTS,
 	SHEET_JOINT_LABELS,
@@ -457,6 +457,7 @@ const api = {
 	// Each part's best frame (frame-to-rig §12 F2g).
 	scoreParts,
 	bestPartFrames,
+	scoredFor,
 	MAX_VIDEO_SECONDS,
 	// ⤢ Fit rig to the capture (frame-to-rig §4.6a).
 	captureSegments,

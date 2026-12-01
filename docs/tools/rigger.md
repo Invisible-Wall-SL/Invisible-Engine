@@ -1321,6 +1321,11 @@ template** below), listed as `<name> (template v<n>)`.
 - **Full body** (`full-body`), drawn facing you or facing right: `torso`*, `head`*, `pelvis`,
   `neck`, per side `upper_arm_l`* / `lower_arm_l`* / `hand_l_open`* / `hand_l_fist` /
   `hand_l_point` and `thigh_l`* / `shin_l`* / `foot_l`* (and `_r`). The face is part of `head`.
+- **Full body with face** (`full-body-face`), a whole character whose face talks: **Half body** (its
+  head and face, its arms from the collarbones, its hands with fingers, every part and name below)
+  standing on Full body's legs (`thigh_l`* / `shin_l`* / `foot_l`*, and `_r`) at Half body's size,
+  the root on the ground between the feet. A face clip, lip-sync or face import made for Half body
+  plays on it. **🎞 From a Flipbook frame** makes it from a whole-body clip, standing or squatting.
 - **Half body** (`half-body`), drawn facing you, cut at the waist: `torso`*, `head`*, `pelvis`,
   `neck`, per side `shoulder_l`, `upper_arm_l`* / `lower_arm_l`* / `hand_l`*, one image per finger
   segment (`thumb_1_l` … `thumb_3_l`, `index_1_l` … `index_3_l`, then `middle`, `ring` and
@@ -1338,7 +1343,7 @@ template** below), listed as `<name> (template v<n>)`.
   of pickers. **Hands** — Half body **With fingers** (as above), **Simple (one bone)** (the hand
   image and its drawn poses, no finger bones) or **None** (no hand drawn or rigged: the arm ends
   at the wrist, where its IK control stays, so 🎥 Motion still reaches the tracked wrist); Full body
-  **Simple** or **None**. Hover an option for the parts it leaves out. The row applies to
+  with face the same three; Full body **Simple** or **None**. Hover an option for the parts it leaves out. The row applies to
   **Create**, **🗺 From my sheet** (its parts list drops what the choice leaves out) and **🎞 From
   a Flipbook frame** (the frame is still cut into every part; a part the choice leaves out is drawn
   into the one above it — with no hands, each hand joins its forearm's image, so the arm still ends
@@ -1414,7 +1419,8 @@ An arranged part has no size of its own to set: every drawing keeps the size it 
 #### Make a rig from a Flipbook frame (🎞 From a Flipbook frame)
 
 A character that already exists as a Flipbook clip can be split into the template's parts and made
-into a rig, instead of drawn part by part. Pick **Half body** (or a template saved from it) in
+into a rig, instead of drawn part by part. Pick **Half body** (or a template saved from it) — or
+**Full body with face** for a whole body, its legs, feet and pelvis cut too — in
 **＋ New rig → Apply saved rig or template**, then click **🎞 From a Flipbook frame…** at the bottom
 of the panel. What each step does is the tooltip on the dialog's title.
 
@@ -1569,6 +1575,13 @@ of the panel. What each step does is the tooltip on the dialog's title.
    does not draw a closed eye, and a mouth shape moves the jaw, lips and corners rather than drawing
    a mouth; drawn closed eyes and mouth shapes wait for the GPU face edits. The rig is the template with the character's own limb lengths and the frame's pose as its clip
    **frame**, so every control and starter clip plays from the template's rest; it opens when made.
+   **A whole body** (Full body with face) stands at rest, its legs straight at their length — a thigh
+   pointing at the camera in a squat keeps its length, its art stretched at most 1.5× — and its
+   feet on the root's ground; the frame's squat is the clip **frame** (the hips drop, the thighs
+   drawn short), its legs skinned at the hip, the knee and the ankle and the torso and the pelvis at
+   the waist. **🎥 Motion** in **3D** with **📍 Follow positions** keys a squatting clip onto it, and
+   **👣 Plant feet** holds its feet. Straight-legged (the setup, a starter clip with no legs keyed), a
+   drawn squat's knees fold on their outsides: make a standing rig from a standing frame.
    The report lists what was filled on the CPU and what was redrawn on the GPU, any part the frame's edge cut off, any arm segment the
    frame draws short (pointing at the camera: it stays short; take it from a frame showing it
    side-on), the parts taken from other frames, what of the drawn face moves, and the template parts no frame makes (the face block's shapes, hand poses, angles), as a
@@ -1581,7 +1594,8 @@ project as authoring scratch (`rig-from-frame/<job>/`: the frame, its joints, th
 `cut.json`, the frame as drawn when the cut took its background off, and, once a rig is made,
 `parts.json`); it is never shipped. The sheet and the rig are
 ordinary ones and ship as any rig does. A sheet named like another of the project's is never
-overwritten: pick another rig name. Only templates with the Half body parts can be cut for. A frame
+overwritten: pick another rig name. Only templates with the Half body parts and a face can be cut
+for (Full body, which has no face, is refused before the cut: pick Full body with face). A frame
 whose background neither the CPU nor the GPU can find the character on is refused with what to do:
 pick **GPU (BiRefNet)** under 🧽 Background, or remove the clip's background in the Flipbook.
 

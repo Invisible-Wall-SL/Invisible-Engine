@@ -31,6 +31,7 @@ import {
 	PICK_TIE,
 	SCORED_PARTS,
 	bestPartFrames,
+	scoredFor,
 	scoreFrame,
 	scoreFrames,
 	scoreParts,
@@ -95,6 +96,15 @@ const BASE: Record<number, Pt> = {
 	16: [180, 370],
 	23: [380, 420],
 	24: [260, 420],
+	// The legs straight down, the feet turned out (heels 29 / 30, toes 31 / 32).
+	25: [390, 510],
+	26: [250, 510],
+	27: [395, 600],
+	28: [245, 600],
+	29: [395, 615],
+	30: [245, 615],
+	31: [425, 620],
+	32: [215, 620],
 };
 const HANDS: Pt[][] = [box(160, 375, 200, 430), box(440, 375, 480, 430)];
 const W = 640;
@@ -320,6 +330,76 @@ check(
 		away.head.reasons.some((r) => r.startsWith('turned from the camera')) &&
 		away.neck.score === away.head.score,
 	JSON.stringify(away.head),
+);
+// 8. The legs (frame-to-rig §12 F2k): a squat's thigh pointing at the camera, drawn 60 px of its
+// 90 (BASE 24 → 26 is 90 px), and the right forearm laid across the right thigh.
+const squat = { ...BASE, 26: [200, 450] as Pt };
+const squatZ = Math.sqrt(0.9 ** 2 - (Math.hypot(60, 30) / 100) ** 2);
+const legs = scoreParts(
+	frame({ px: squat, z: { 26: -squatZ }, hands: HANDS21, face: face478() }, W, W),
+	W,
+	W,
+)!;
+const drawnShare = Math.hypot(60, 30) / 90;
+check(
+	"8. a squat's thigh toward the camera scores its drawn share, and says so",
+	near(legs.thigh_l.score, drawnShare, 1e-3) &&
+		legs.thigh_l.reasons.includes(`at ${drawnShare.toFixed(2)} of its length`) &&
+		near(legs.thigh_r.score, 1, 1e-6),
+	JSON.stringify(legs.thigh_l),
+);
+const across = scoreParts(
+	whole({
+		px: { ...BASE, 13: [440, 470], 15: [330, 460] },
+		hands: [hand21(BASE[16]), hand21([330, 460])],
+	}),
+	W,
+	W,
+)!;
+check(
+	'8. a forearm laid across a thigh costs it, and says so',
+	across.thigh_r.score < 0.9 &&
+		across.thigh_r.reasons.some((r) => r.startsWith('an arm across it')),
+	JSON.stringify(across.thigh_r),
+);
+check(
+	'8. the legs and the pelvis are scored only for a template with legs (as the cut makes them)',
+	JSON.stringify(scoredFor(['torso', 'pelvis', 'head', 'neck', 'upper_arm_l'])) ===
+		JSON.stringify(['head', 'neck', 'torso', 'upper_arm_l']) &&
+		scoredFor(['torso', 'pelvis', 'thigh_l', 'shin_l', 'foot_l']).join() ===
+			'torso,pelvis,thigh_l,shin_l,foot_l',
+	JSON.stringify(scoredFor(['torso', 'pelvis', 'head', 'neck', 'upper_arm_l'])),
+);
+const legPicks = bestPartFrames(
+	{
+		width: W,
+		height: W,
+		frames: [
+			whole(),
+			frame({ px: squat, z: { 26: -squatZ }, hands: HANDS21, face: face478() }, W, W),
+		],
+	},
+	1,
+	scoredFor([
+		'torso',
+		'pelvis',
+		'thigh_l',
+		'shin_l',
+		'foot_l',
+		'thigh_r',
+		'shin_r',
+		'foot_r',
+		'head',
+	]),
+)!;
+check(
+	"8. a thigh a squat draws short is taken from a frame that shows it whole; a part not asked for isn't planned",
+	legPicks.thigh_l?.frame === 0 &&
+		legPicks.thigh_l.moved &&
+		legPicks.shin_r?.frame === 1 &&
+		!('upper_arm_l' in legPicks) &&
+		!('thigh_l' in (bestPartFrames({ width: W, height: W, frames: [whole()] }, 0) ?? {})),
+	JSON.stringify(legPicks.thigh_l),
 );
 const picks = bestPartFrames(
 	{

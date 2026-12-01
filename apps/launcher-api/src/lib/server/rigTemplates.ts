@@ -53,6 +53,7 @@ import {
 	legs,
 	neck,
 	posedHands,
+	rootMoves,
 	type BodyMotionEntryOf,
 } from './rigTemplateBody';
 import { LIPSYNC_SHAPES, part, sides } from './rigTemplateFace';
@@ -677,6 +678,7 @@ const FULL_ARMS = arms({
 	},
 });
 const FULL_HANDS = posedHands([55, 60]);
+const FULL_ROOT = rootMoves(80, 100);
 const FULL_LEGS = legs({
 	hip: [35, -10],
 	thigh: 130,
@@ -736,24 +738,7 @@ const FLAT_FULL_BODY: RigTemplate = {
 				{ bone: 'chest', prop: 'rotate', per: 0.5 },
 			],
 		},
-		{
-			id: 'hop',
-			label: 'Hop',
-			tip: 'Lift the whole character off the ground.',
-			min: 0,
-			max: 1,
-			rest: 0,
-			drives: [{ bone: 'root', prop: 'y', per: 80 }],
-		},
-		{
-			id: 'move',
-			label: 'Move sideways',
-			tip: 'Slide the whole character left (−) or right (+); 1 = 100 rig units.',
-			min: -3,
-			max: 3,
-			rest: 0,
-			drives: [{ bone: 'root', prop: 'x', per: 100 }],
-		},
+		...FULL_ROOT.channels,
 		...sides((s, k) => [...FULL_ARMS.channels(s, k), ...FULL_HANDS.channels(s)]),
 		...sides(FULL_LEGS.channels),
 		{
@@ -787,8 +772,7 @@ const FLAT_FULL_BODY: RigTemplate = {
 					minSpan: 0.12,
 				},
 				...sides((s) => [...FULL_ARMS.motion(s), ...FULL_LEGS.motion(s)]),
-				{ kind: 'root', channel: 'hop', point: [23, 24], axis: 'y' },
-				{ kind: 'root', channel: 'move', point: [23, 24], axis: 'x' },
+				...FULL_ROOT.motion,
 			],
 		},
 		cannot: [],
@@ -1674,6 +1658,154 @@ HALF_BODY.motion = {
 	cannot: [TURN_CANNOT, CROSS_CANNOT, ...FACE.cannot, ...HALF_HANDS.cannot, 'Breathing.'],
 };
 
+/** Full body's legs at Half body's size (its arms are twice Full body's). */
+const FACE_LEGS = legs({
+	hip: [70, -20],
+	thigh: 260,
+	shin: 260,
+	sizes: [
+		[140, 300],
+		[120, 300],
+		[180, 80],
+	],
+});
+const FACE_ROOT = rootMoves(160, 200);
+/** The hips over the root (the ground between the feet): the legs' length and the foot's height. */
+const FACE_HIP_Y = 580;
+
+/**
+ * Full body with face: Half body (the face block's head, the arms from their collarbones, the hands
+ * with fingers) standing on Full body's legs, at Half body's size, the root on the ground between
+ * the feet. A whole character whose face talks: ＋ New rig, 🗺 From my sheet and 🎞 Frame to rig of a
+ * whole-body clip, standing or squatting. The face, the hands and the arms are Half body's, so a
+ * face clip, lip-sync or face import made for one plays on the other.
+ */
+const FLAT_FULL_BODY_FACE: RigTemplate = {
+	id: 'full-body-face',
+	version: 1,
+	label: 'Full body with face',
+	bones: [
+		...FLAT_HALF_BODY.bones.map((b) => (b.name === 'hip' ? { ...b, y: FACE_HIP_Y } : b)),
+		...sides(FACE_LEGS.bones),
+	],
+	slots: [
+		...FACE_HEAD.back.slots,
+		...sides(FACE_LEGS.slots),
+		...FLAT_HALF_BODY.slots.slice(FACE_HEAD.back.slots.length),
+	],
+	parts: [
+		...FACE_HEAD.back.parts,
+		...sides(FACE_LEGS.parts),
+		...FLAT_HALF_BODY.parts.slice(FACE_HEAD.back.parts.length),
+	],
+	channels: [...FLAT_HALF_BODY.channels, ...sides(FACE_LEGS.channels), ...FACE_ROOT.channels],
+	clips: FLAT_HALF_BODY.clips,
+	motion: {
+		...FLAT_HALF_BODY.motion!,
+		body: {
+			...FLAT_HALF_BODY.motion!.body!,
+			entries: [
+				...FLAT_HALF_BODY.motion!.body!.entries,
+				...sides(FACE_LEGS.motion),
+				...FACE_ROOT.motion,
+			],
+		},
+	},
+};
+FLAT_FULL_BODY_FACE.clips = [
+	...FLAT_HALF_BODY.clips,
+	clip(FLAT_FULL_BODY_FACE, 'walk', 1, FLAT_FULL_BODY.clips.find((c) => c.name === 'walk')!.keys),
+];
+
+const FULL_BODY_FACE_IMAGES = withImageBones(FLAT_FULL_BODY_FACE, [
+	'pelvis',
+	'torso',
+	...sides((s) => [...HALF_ARMS.images(s), ...FACE_LEGS.images(s)]),
+]);
+
+/** Half body's depth stage, and the legs': each shortens toward the camera, the body narrows on them. */
+export const FULL_BODY_FACE: RigTemplate = {
+	...FLAT_FULL_BODY_FACE,
+	...FULL_BODY_FACE_IMAGES,
+	bones: [...FULL_BODY_FACE_IMAGES.bones, ...controlBones(FLAT_FULL_BODY_FACE, true)],
+	parts: [
+		...FLAT_FULL_BODY_FACE.parts,
+		...angleParts('torso', 'torso', [360, 380]),
+		...FACE_HEAD.angles,
+		...sides(HALF_HANDS.angles),
+	],
+	channels: [
+		...replaceChannels(
+			FLAT_FULL_BODY_FACE.channels,
+			Object.fromEntries(sides((s) => [[`reach_${s}`, [HALF_ARMS.reachSets(s)]]])),
+		),
+		...sides((s) => [
+			...HALF_ARMS.shorten(FLAT_FULL_BODY_FACE, s),
+			...FACE_LEGS.shorten(FLAT_FULL_BODY_FACE, s),
+		]),
+		TURN,
+		sideOn(
+			FLAT_FULL_BODY_FACE,
+			sides((s) => [`clavicle_${s}`, `upper_arm_${s}`, `thigh_${s}`]),
+			['torso_image', 'pelvis_image'],
+		),
+		APPROACH,
+		...sides((s) => [HALF_ARMS.depth(s, HALF_HANDS.drawn(s))]),
+	],
+	rig3d: {
+		turnaround: 'side',
+		depths: { ...FACE_HEAD.depths, ...poleDepths(true) },
+		views: {
+			torso: TORSO_VIEWS,
+			head: HEAD_VIEWS,
+			...Object.fromEntries(sides((s) => [[`hand_${s}`, HALF_HANDS.views(s)]])),
+		},
+		layers: {
+			...FACE_HEAD.layers,
+			...Object.fromEntries(sides((s) => [[`hand_${s}`, HALF_HANDS.drawn(s)]])),
+		},
+	},
+};
+const LEGS_2D_CANNOT =
+	'A squat, or a knee bent toward the camera, in 2D: Step leg and Bend knee swing and fold a leg facing right; a 3D clip (🎥 Motion in 3D) and the leg IK bend it any way.';
+FULL_BODY_FACE.motion = {
+	face: faceMotion(FULL_BODY_FACE),
+	body: {
+		...FLAT_FULL_BODY_FACE.motion!.body!,
+		entries: [
+			...FLAT_FULL_BODY_FACE.motion!.body!.entries,
+			...sides((s) => [...HALF_ARMS.foreshorten(s), ...FACE_LEGS.foreshorten(s)]),
+			...BODY_DEPTH,
+		],
+	},
+	hand: FLAT_FULL_BODY_FACE.motion!.hand,
+	bones3d: {
+		...HALF_BODY.motion!.bones3d!,
+		// The hips are in a whole-body shot: they turn and lean the body, as on Full body.
+		entries: [
+			spine3d('hip', 60),
+			body3d('pelvis_image', [24, 23]),
+			spine3d('chest', 30),
+			body3d('torso_image', [12, 11]),
+			...FACE_HEAD.bones3d,
+			...sides((s) => [...HALF_ARMS.bones3d(s), ...FACE_LEGS.bones3d(s)]),
+		],
+		positions: {
+			root: {
+				bone: 'root',
+				anchors: sides((s) => [HALF_ARMS.anchor(s), FACE_LEGS.anchor(s)]),
+			},
+			limbs: sides((s) => [HALF_ARMS.follow(s), FACE_LEGS.follow(s)]),
+			neck: { bones: [...NECK_BONES], marks: FACE_HEAD.marks, limit: NECK_BEND },
+		},
+		replaces: [
+			...HALF_BODY.motion!.bones3d!.replaces!,
+			...sides((s) => [`step_${s}`, `knee_${s}`, `fore_thigh_${s}`, `fore_shin_${s}`]),
+		],
+	},
+	cannot: [...HALF_BODY.motion!.cannot!, LEGS_2D_CANNOT],
+};
+
 // The control layer (rig-controls §6.1, T12a): a ring on each FK bone, the face board, layers, sets,
 // the mirror line and the picker. The IK controls wait, hidden, for the IK (T12b).
 BUST_FACE.channels = withFaceBoard(BUST_FACE.channels, FACE_BOARD);
@@ -1813,6 +1945,73 @@ const halfControls = builtinControls(HALF_BODY, {
 });
 HALF_BODY.controls = withLimbs(halfControls, HALF_IK.limbs, { arm: [0.25, 0.75] });
 
+FULL_BODY_FACE.channels = withFaceBoard(FULL_BODY_FACE.channels, [...FACE_BOARD, ['hop', 'move']]);
+const FULL_FACE_IK = builtinIk(true);
+(FULL_BODY_FACE.rig3d as RigTemplate3d).ik = FULL_FACE_IK.ik;
+FULL_BODY_FACE.constraints = FULL_FACE_IK.constraints;
+const fullFaceControls = builtinControls(FULL_BODY_FACE, {
+	rings: {
+		spine: 56,
+		chest: 76,
+		neck: 30,
+		neck_upper: 26,
+		head: 76,
+		...Object.fromEntries(
+			sides((s) => [
+				[`clavicle_${s}`, 30],
+				[`upper_arm_${s}`, 40],
+				[`lower_arm_${s}`, 36],
+				[`hand_${s}`, 32],
+				[`thigh_${s}`, 60],
+				[`shin_${s}`, 52],
+				[`foot_${s}`, 44],
+			]),
+		),
+	},
+	squares: { hip: 120 },
+	line: 'spine',
+	sets: {
+		...Object.fromEntries(
+			sides((s) => [
+				[`arm_${s}`, [`clavicle_${s}`, `upper_arm_${s}`, `lower_arm_${s}`, `hand_${s}`]],
+				[`leg_${s}`, [`thigh_${s}`, `shin_${s}`, `foot_${s}`]],
+				[`fingers_${s}`, digitBones(s)],
+			]),
+		),
+		arms: sides((s) => [`clavicle_${s}`, `upper_arm_${s}`, `lower_arm_${s}`, `hand_${s}`]),
+		legs: sides((s) => [`thigh_${s}`, `shin_${s}`, `foot_${s}`]),
+		torso: ['hip', 'spine', 'chest', 'neck', 'neck_upper', 'head'],
+	},
+	picker: [
+		['head', 0.5, 0.035, 'head'],
+		['neck_upper', 0.5, 0.09, 'upper neck'],
+		['neck', 0.5, 0.145, 'neck'],
+		['chest', 0.5, 0.2, 'chest'],
+		['spine', 0.5, 0.27, 'spine'],
+		['hip', 0.5, 0.35, 'hip'],
+		...pickerPair('clavicle', 0.17, 0.12, 'shoulder'),
+		...pickerPair('upper_arm', 0.2, 0.19, 'arm'),
+		...pickerPair('lower_arm', 0.15, 0.26, 'elbow'),
+		...pickerPair('hand', 0.12, 0.33, 'wrist'),
+		['set:fingers_l', 0.16, 0.4, 'fingers L'],
+		['set:fingers_r', 0.84, 0.4, 'fingers R'],
+		...pickerPair('thigh', 0.37, 0.46, 'thigh'),
+		...pickerPair('shin', 0.35, 0.56, 'knee'),
+		...pickerPair('foot', 0.33, 0.66, 'foot'),
+		['set:arm_l', 0.12, 0.74, 'arm L'],
+		['set:leg_l', 0.37, 0.74, 'leg L'],
+		['set:leg_r', 0.63, 0.74, 'leg R'],
+		['set:arm_r', 0.88, 0.74, 'arm R'],
+		['set:arms', 0.22, 0.81, 'arms'],
+		['set:torso', 0.5, 0.81, 'torso'],
+		['set:legs', 0.78, 0.81, 'legs'],
+	],
+});
+FULL_BODY_FACE.controls = withLimbs(fullFaceControls, FULL_FACE_IK.limbs, {
+	arm: [0.25, 0.88],
+	leg: [0.25, 0.95],
+});
+
 /**
  * The hands (docs/design/rig-modules.md §3): with fingers, one bone with its drawn poses, or none —
  * the arm ending at a bare wrist (its IK, its control there and the capture's reach to the tracked
@@ -1839,13 +2038,19 @@ function handsModule(fingers: boolean): RigTemplateModule {
 }
 HALF_BODY.modules = [handsModule(true)];
 FULL_BODY.modules = [handsModule(false)];
+FULL_BODY_FACE.modules = [handsModule(true)];
 
 /**
  * The built-in templates ＋ New rig offers. Only the latest version of each is kept: a rig that names
  * another version opens as a rig with no template (its keys are ordinary timelines, so it still
  * plays; it has no Controls).
  */
-export const RIG_TEMPLATES: readonly RigTemplate[] = [BUST_FACE, FULL_BODY, HALF_BODY];
+export const RIG_TEMPLATES: readonly RigTemplate[] = [
+	BUST_FACE,
+	FULL_BODY,
+	FULL_BODY_FACE,
+	HALF_BODY,
+];
 
 /** A built-in template by id, at `version` when one is given (null-ish when we no longer have it). */
 export function rigTemplateById(id: string, version?: number): RigTemplate | undefined {

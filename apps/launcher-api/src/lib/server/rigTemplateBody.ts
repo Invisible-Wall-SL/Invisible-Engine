@@ -799,6 +799,39 @@ export function fingerHands(size: { hand: [number, number]; poses: [number, numb
 	};
 }
 
+/**
+ * A standing character's root moves: Hop lifts it off the ground by `hop` rig units, Move sideways
+ * slides it by `move` per unit, each read from the hips' middle.
+ */
+export function rootMoves(hop: number, move: number) {
+	return {
+		channels: [
+			{
+				id: 'hop',
+				label: 'Hop',
+				tip: 'Lift the whole character off the ground.',
+				min: 0,
+				max: 1,
+				rest: 0,
+				drives: [{ bone: 'root', prop: 'y', per: hop }],
+			},
+			{
+				id: 'move',
+				label: 'Move sideways',
+				tip: `Slide the whole character left (−) or right (+); 1 = ${move} rig units.`,
+				min: -3,
+				max: 3,
+				rest: 0,
+				drives: [{ bone: 'root', prop: 'x', per: move }],
+			},
+		] satisfies RigTemplateChannel[],
+		motion: [
+			{ kind: 'root', channel: 'hop', point: HIPS, axis: 'y' },
+			{ kind: 'root', channel: 'move', point: HIPS, axis: 'x' },
+		] satisfies BodyMotionEntryOf[],
+	};
+}
+
 /** A template's legs: their proportions. */
 export interface LegDims {
 	/** Where the thigh hangs on the hip (x out from the middle). */

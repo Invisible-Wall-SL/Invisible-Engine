@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import { loadRegionSet, type EditorRegion, type EditorRegionSet } from './editorRegions';
 import { isProjectArtAllowed } from './projectArtScope';
 import { projectPrefix } from './projectPaths';
+import { frameFitMissing } from './rigFrameFit';
 import { rigTemplateForNewRig } from './rigTemplateStore';
 
 /** The parts the cut makes and needs: a template without them is not one it can cut for. */
@@ -228,6 +229,15 @@ export async function cutTemplateSlots(
 			ok: false,
 			status: 422,
 			message: `A frame is cut into Half body parts; ${t.label} has no ${missing.join(', ')}.`,
+		};
+	// The fit places the face's bones on the frame's: a template without a face is refused before the
+	// cut, not after it.
+	const unfit = frameFitMissing(t);
+	if (unfit.length)
+		return {
+			ok: false,
+			status: 422,
+			message: `${t.label} has no ${unfit.join(', ')} bone to fit to the frame: pick Full body with face (a whole body) or Half body.`,
 		};
 	return { ok: true, value: { id: t.id, slots } };
 }
