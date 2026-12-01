@@ -790,6 +790,14 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-11-30 — **Win chance adds line wins, not bonus triggers** (owner: with the boost on, a game
+  hit its collector bonus all the time and barely ever a line). The first cut kept the first redeal
+  that paid ANYTHING, a feature trigger included, so every extra deal was another try at the bonus
+  and the trigger rate rose with N (lines 2.2% → 10% at ×10; scatter 2.2% → 16.8%, which was most of
+  its "gain"). Now (`boostedBase` in `mock-rgs-server.mjs`, `boostedDeal` in the book mock) the spin's
+  own deal is kept when it pays or triggers, and a redeal is accepted only when it pays a win and does
+  NOT trigger; none ⇒ the spin's own deal. Lines at ×10: line wins 12% → 74%, trigger 2.2% → 2.0%.
+  `check:win-boost` now measures paying spins and asserts the trigger rate holds (≤ +2 points).
 - 2026-11-30 — **Testing: Win chance for the Invisible Test Server** (owner: published slot games on
   the Test Server should win more often while testing, set online only; branch
   `claude/keen-carson-pvlzpf`). Off by default; every project without it is byte-identical.

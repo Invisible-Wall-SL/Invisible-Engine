@@ -39,8 +39,10 @@
  *
  * Options only the test server passes (`createMockRgs(opts)`, no env twin):
  *   winBoost: 2..10           TESTING "Win chance" from `/config`: a base spin that pays nothing is
- *                             redealt up to this many deals in all (`winBoostOf`); not on a bought,
- *                             forced or `WIN_X` round, nor a free spin. Absent/1 ⇒ today's deal
+ *                             redealt up to this many deals in all for a LINE win that does not
+ *                             trigger the feature (`boostedBase`), so the feature keeps its own rate;
+ *                             not on a bought, forced or `WIN_X` round, nor a free spin. Absent/1 ⇒
+ *                             today's deal
  *
  * Endpoints:
  *   POST …/rgs/engine?sid=&seq=&gid=    — main batched-action endpoint
@@ -1449,9 +1451,25 @@ export function createMockRgs(opts = {}) {
 	/** Does a dealt base board pay anything — a win, a scatter pay, or the feature trigger? The
 	 *  `winBoost` redeal asks it of the board as dealt, before any wild rewrite. */
 	const basePays = (board, round) =>
-		(freeSpinsOn && triggerCount(board) >= triggerMin) ||
+		baseTriggers(board) ||
 		evaluateScatters(board, round.baseTotal, SCATTER_PAYS ?? SCATTER_PAY_TABLE).win !== null ||
 		evaluatePayWins(board, round).some((w) => w.pay > 0);
+	const baseTriggers = (board) => freeSpinsOn && triggerCount(board) >= triggerMin;
+
+	/**
+	 * The `winBoost` deal: the natural deal, kept when it pays anything (its feature trigger too); else
+	 * up to `winBoost - 1` redeals for a board that pays a LINE and does not trigger, so the boost adds
+	 * line wins and leaves the feature at its own rate. None found ⇒ the natural deal.
+	 */
+	const boostedBase = (deal, round) => {
+		const first = deal();
+		if (winBoost === 1 || basePays(first, round)) return first;
+		for (let deals = 1; deals < winBoost; deals++) {
+			const next = deal();
+			if (!baseTriggers(next) && evaluatePayWins(next, round).some((w) => w.pay > 0)) return next;
+		}
+		return first;
+	};
 
 	/** The wild rewrite of one spin's dealt board (`wildRewrite`), or null on a game without it. */
 	const rewriteWilds = (dealt, freeSpins) => wildRewrite?.rewrite(dealt, { freeSpins }) ?? null;
@@ -2396,12 +2414,10 @@ export function createMockRgs(opts = {}) {
 						pendingRound.isBuy || pendingRound.potsBought || forceTrigger || hostFeature;
 					const forcedX = entersAnyway ? undefined : winX[baseSpinsDealt++];
 					const dealBase = () => (stackedDeal ? spinReelsStacked() : spinReels('basegame'));
-					let shuffled = dealBase();
-					if (!entersAnyway && forcedX === undefined) {
-						for (let deals = 1; deals < winBoost && !basePays(shuffled, pendingRound); deals++) {
-							shuffled = dealBase();
-						}
-					}
+					const shuffled =
+						entersAnyway || forcedX !== undefined
+							? dealBase()
+							: boostedBase(dealBase, pendingRound);
 					// The forced win must not open the feature, so the board it builds holds no trigger
 					// symbol: the trigger's cells are refilled and it is never the symbol that pays. With
 					// the default 3+ SCAT rule that is exactly the scatter-free board it always built.

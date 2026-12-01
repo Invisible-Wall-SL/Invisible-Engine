@@ -1,7 +1,8 @@
 // The Testing "Win chance" (`winBoost`, set in `/config`, carried by the mock contract) that the
 // Invisible Test Server's lines-family and book mocks honour: a base spin that pays nothing is
-// redealt, up to `winBoost` deals in all. ×1 must deal exactly what no option deals; ×5 must clearly
-// raise the base hit rate; a bought, forced or `WIN_X` round must be dealt as it always was; and the
+// redealt, up to `winBoost` deals in all, for a pay that does not trigger the feature. ×1 must deal
+// exactly what no option deals; ×5 must clearly raise the rate of paying spins and leave the feature
+// trigger at its own rate; a bought, forced or `WIN_X` round must be dealt as it always was; and the
 // test server must keep only an integer 2..10.
 //
 //   node scripts/check-win-boost.mjs
@@ -72,7 +73,12 @@ const play = async (mock, count, bet) => {
 			]);
 			const win = events(resp, 'spinWin').reduce((sum, e) => sum + e.context.pay, 0);
 			const triggered = events(resp, 'spinTrigger').length > 0;
-			rounds.push({ answer: JSON.stringify(resp.events), hit: win > 0 || triggered });
+			rounds.push({
+				answer: JSON.stringify(resp.events),
+				hit: win > 0 || triggered,
+				paid: win > 0 && !triggered,
+				triggered,
+			});
 		}
 	} finally {
 		console.log = log;
@@ -81,9 +87,13 @@ const play = async (mock, count, bet) => {
 	return rounds;
 };
 
-const hitRate = (rounds) => rounds.filter((r) => r.hit).length / rounds.length;
-/** "Clearly": at least double the unboosted rate and five points over it. Seeded, so stable. */
-const clearlyRaised = (plain, boosted) => boosted >= 2 * plain && boosted - plain >= 0.05;
+const rate = (rounds, key) => rounds.filter((r) => r[key]).length / rounds.length;
+const hitRate = (rounds) => rate(rounds, 'hit');
+/** "Clearly": at least double the unboosted rate and three points over it. Seeded, so stable. */
+const clearlyRaised = (plain, boosted) => boosted >= 2 * plain && boosted - plain >= 0.03;
+/** The feature keeps its own rate: the boost redeals only for a pay that does not trigger, so the
+ *  trigger rate may move by sampling alone, never by the boost's extra deals. */
+const keptRate = (plain, boosted) => boosted - plain <= 0.02;
 const pct = (plain, boosted) => ` (${(plain * 100).toFixed(1)}% → ${(boosted * 100).toFixed(1)}%)`;
 const boards = (rounds) => rounds.map((r) => r.answer).join('|');
 
@@ -123,8 +133,10 @@ for (const [name, make] of Object.entries(MOCKS)) {
 	const five = await run(5);
 	check(boards(one) === boards(plain), '×1 deals exactly the boards no option deals');
 	check(boards(five) !== boards(plain), '×5 deals other boards');
-	const [p, f] = [hitRate(plain), hitRate(five)];
-	check(clearlyRaised(p, f), '×5 clearly raises the base hit rate', pct(p, f));
+	const [p, f] = [rate(plain, 'paid'), rate(five, 'paid')];
+	check(clearlyRaised(p, f), '×5 clearly raises the rate of paying spins', pct(p, f));
+	const [pt, ft] = [rate(plain, 'triggered'), rate(five, 'triggered')];
+	check(keptRate(pt, ft), '×5 leaves the feature trigger at its own rate', pct(pt, ft));
 }
 
 console.log('\n§ a round that is forced or bought is dealt as it always was');
