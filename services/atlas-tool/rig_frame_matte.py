@@ -8,7 +8,9 @@ off, on the CPU by default (`remove`), with what the cut already has:
    frame placed with a transparent pad keeps the pad transparent): the commonest colour there, then a
    smooth surface (a quadratic in x and y per CIELAB channel) fitted to the border pixels near it,
    refitted without the ones that are not — so noise, a soft gradient or a vignette keys out, and
-   the character where it runs off the picture (a half body's torso) is not taken for it.
+   the character where it runs off the picture (a half body's torso) is not taken for it. The key
+   reads the frame denoised (an edge-keeping filter as wide as its noise), so its tolerance is the
+   noise left after it: dark clothes a few ΔE off a dark background are not taken for it.
 2. **What is like it** (within the key of the surface, 4-connected): the largest piece that touches
    the border is the background; every other piece is decided whole by SAM 2.1 (step 3) — an interior
    white (a shirt, teeth, eye whites, a chain's highlights, a white shirt outlined where it runs off
@@ -16,9 +18,10 @@ off, on the CPU by default (`remove`), with what the cut already has:
    off at the picture's edge is not. Whole, because SAM's logits on a flat white are noise about 0.
 3. **SAM 2.1, prompted with the pose** (points on the body, a box round the picture, the
    background's corners as negatives), on the frame as drawn — the cut's own embedding, its logits
-   smoothed over one of their cells. Where it claims part of the background's own piece (a white
-   shirt with no edge against a white background) that part is the character's; the slivers its
-   coarse edge claims along the outline are opened away.
+   smoothed over one of their cells. Where it claims part of the
+   background's own piece (a white shirt with no edge against a white background) that part is the
+   character's; the slivers its coarse edge claims along the outline are opened away, but for their
+   pixels the key does not call background (a dark outline, a shadow's edge).
 4. **The edge**: a pixel within EDGE of the boundary is unmixed from the background — its alpha is
    how far it lies from the background's colour toward the nearest solid colour of the character —
    and its colour un-premultiplied, so no rim of the background's colour is left. Where the
@@ -26,7 +29,9 @@ off, on the CPU by default (`remove`), with what the cut already has:
    edge, feathered.
 
 A busy background (no colour holds the border), or a key that leaves nothing or everything, is cut
-by SAM's mask alone and said so; a frame where nothing is found is refused with what to do instead.
+by SAM's mask alone and said so — refined against the frame by default (a guided filter, so its edge
+follows the picture's rather than its 256² cells'); a frame where nothing is found is refused with
+what to do instead.
 
 **The GPU path** (`gpu_alpha`, the author's 🧽 GPU choice) asks BiRefNet-general (MIT) through
 ComfyUI-RMBG's BiRefNetRMBG node — the Flipbook video blueprint's cutout — on the project's ⚙ Run
@@ -36,6 +41,12 @@ at most GPU_WAIT_S in all (GPU_BUSY_WAIT_S of it for a GPU a redraw holds); any 
 no answer in time or a mask with nothing in it falls back to the CPU, and the report says why. The
 last few frames' masks are kept, so a re-cut after a joint is dragged does not send the frame
 again. Its alpha is de-fringed as the CPU's is.
+
+**The author's settings** (`settings_of`, kept with the cut): which remover (the key, SAM's outline
+alone, or the GPU); the key's tolerance (× its own, from the noise); the detail (SAM's threshold, and
+the refine); the edge (grow or shrink, px, and a feather, px); and clicks, each a point: one on what
+was taken off gives back the region SAM finds there, one on what was kept takes off the piece of the
+background's colour under it (the gap between an arm and the body), or the island it is on.
 
 The frame keeps its colours where its background was taken off (alpha 0), so the Rigger's brush can
 give a pixel back to the character: `brushed` makes the alpha follow the label map the author kept.
@@ -72,9 +83,13 @@ INLIER_MIN, INLIER_SIGMAS, INLIER_MAX = 4.0, 3.0, 15.0
 # is under SOLID_SIGMA ΔE; else the frame is cut by SAM alone.
 SOLID_SHARE = 0.45
 SOLID_SIGMA = 8.0
-# Within KEY_LO ΔE of the surface a pixel is surely background; beyond KEY_HI surely not.
-KEY_LO_SIGMAS, KEY_LO_MIN, KEY_LO_MAX = 2.5, 5.0, 12.0
-KEY_HI_K, KEY_HI_ADD = 2.0, 8.0
+# The key reads the frame through an edge-keeping filter DENOISE px wide that averages colours within
+# DENOISE_SIGMAS × the border's noise of each other: its noise (and so its tolerance) is what is left.
+DENOISE, DENOISE_SIGMAS = 3.0, 3.0
+# Within KEY_LO ΔE of the surface a pixel is surely background; beyond KEY_HI surely not. The floor
+# is the denoised key's: a shadow 5 ΔE off a dark background is the character's.
+KEY_LO_SIGMAS, KEY_LO_MIN, KEY_LO_MAX = 2.5, 2.0, 12.0
+KEY_HI_K, KEY_HI_ADD = 2.0, 3.0
 # A piece of the background's colour other than its own is the character's unless SAM claims less
 # than this share of it. A gap is background SAM all but never claims (0-1% on the gate's frames
 # with the real model); an interior white it may doubt (the teeth: 37% on a white-shirt frame).
@@ -106,6 +121,23 @@ MIN_FOUND, MAX_FOUND = 0.02, 0.97
 PROMPT_POSE = (0, 11, 12, 13, 14, 15, 16, 23, 24)
 PROMPT_SEEN = 0.5
 
+# The author's settings (`settings_of`): the defaults, and each one's range.
+REMOVERS = ("key", "sam", "gpu")
+DEFAULTS = {"remover": "key", "tolerance": 1.0, "threshold": 0.0, "refine": True, "grow": 0.0,
+            "feather": 0.0, "add": [], "remove": []}
+RANGES = {"tolerance": (0.25, 4.0), "threshold": (-6.0, 6.0), "grow": (-12.0, 12.0),
+          "feather": (0.0, 8.0)}
+MAX_CLICKS = 24
+# The refine: SAM's chance for the character, guided by the frame (its distance from the background
+# on a keyed frame, else its lightness) over REFINE_CELLS of SAM's cells, REFINE_EPS the guide's
+# variance (0-1) below which a window is taken as flat; its logits are 1/REFINE_T as steep.
+REFINE_CELLS, REFINE_EPS, REFINE_T = 2, 1e-3, 4.0
+# A click on what was taken off asks SAM for the region at that point, in a box CLICK_BOX of the
+# short side each way; one on what was kept takes off the piece of the background's colour it is on
+# while that is under CLICK_MAX of the character (else the piece at the key's surer tolerance).
+CLICK_BOX = 0.15
+CLICK_MAX = 0.3
+
 # The GPU path: BiRefNet-general (MIT, model_licences.json) through ComfyUI-RMBG.
 GPU_NODE = "BiRefNetRMBG"
 GPU_MODEL = "BiRefNet-general"
@@ -131,6 +163,45 @@ _GPU_ALPHA_LOCK = threading.Lock()
 
 def opaque(rgba: np.ndarray) -> bool:
     return float((rgba[..., 3] > 127).mean()) > OPAQUE_SHARE
+
+
+def _number(raw: dict, key: str) -> float:
+    v = raw.get(key, DEFAULTS[key])
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(f"The cut's {key} is not a number.")
+    lo, hi = RANGES[key]
+    return float(min(hi, max(lo, v)))
+
+
+def _points(raw: dict, key: str) -> list[list[float]]:
+    v = raw.get(key) or []
+    if not isinstance(v, list) or len(v) > MAX_CLICKS:
+        raise ValueError(f"The cut's clicks ({key}) are not readable (at most {MAX_CLICKS}).")
+    out = []
+    for p in v:
+        if (not isinstance(p, (list, tuple)) or len(p) != 2
+                or not all(isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c)
+                           and c >= 0 for c in p)):
+            raise ValueError(f"The cut's clicks ({key}) are not readable.")
+        out.append([round(float(p[0]), 1), round(float(p[1]), 1)])
+    return out
+
+
+def settings_of(raw) -> dict:
+    """The author's settings, read (a ValueError for one that is not readable), each clamped to its
+    range, the rest the defaults."""
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValueError("The cut's settings are not readable.")
+    remover = raw.get("remover", DEFAULTS["remover"])
+    if remover not in REMOVERS:
+        raise ValueError("Unknown background removal: " + str(remover)[:40] + ".")
+    refine = raw.get("refine", DEFAULTS["refine"])
+    if not isinstance(refine, bool):
+        raise ValueError("The cut's refine is not on or off.")
+    return {"remover": remover, **{k: _number(raw, k) for k in RANGES}, "refine": refine,
+            "add": _points(raw, "add"), "remove": _points(raw, "remove")}
 
 
 def to_lab(rgb: np.ndarray) -> np.ndarray:
@@ -178,23 +249,32 @@ def surface(lab: np.ndarray, ring: np.ndarray) -> dict | None:
         return None
     gx = (np.arange(w, dtype=np.float32) / max(1, w - 1) * 2 - 1)[None, :]
     gy = (np.arange(h, dtype=np.float32) / max(1, h - 1) * 2 - 1)[:, None]
-    terms = _terms(gx + 0 * gy, gy + 0 * gx)
-    bg = np.stack([sum(float(coef[t, c]) * terms[t] for t in range(len(terms))) for c in range(3)],
-                  axis=-1).astype(np.float32)
+    bg = np.empty((h, w, 3), np.float32)
+    for c in range(3):
+        k = [float(v) for v in coef[:, c]]
+        bg[..., c] = (k[0] + k[2] * gy + k[5] * gy * gy) + gx * (k[1] + k[4] * gy) + k[3] * gx * gx
     return {"lab": bg, "sigma": sigma, "share": share}
 
 
-def keys(sigma: float) -> tuple[float, float]:
+def denoised(lab: np.ndarray, sigma: float) -> np.ndarray:
+    """The frame (CIELAB) as the key reads it: colours within DENOISE_SIGMAS × the noise of each
+    other averaged over DENOISE px, an edge kept."""
+    return cv2.bilateralFilter(lab.astype(np.float32), 0, DENOISE_SIGMAS * sigma, DENOISE)
+
+
+def keys(sigma: float, tolerance: float = 1.0) -> tuple[float, float]:
+    """The key's two tolerances (ΔE): from the noise, times the author's."""
     lo = min(max(KEY_LO_SIGMAS * sigma, KEY_LO_MIN), KEY_LO_MAX)
-    return lo, max(KEY_HI_K * lo, lo + KEY_HI_ADD)
+    return lo * tolerance, max(KEY_HI_K * lo, lo + KEY_HI_ADD) * tolerance
 
 
 # --- SAM, prompted with the pose ------------------------------------------------------------------
 
 
-def character_prompt(j: dict, shape, corners_bg: list) -> tuple[list, list, list]:
-    """Points on the body (the pose landmarks the tracker sees inside the picture, and the face's
-    middle), the background's corners as negatives, and a box round the whole picture."""
+def character_prompt(j: dict, shape, corners_bg: list, add=(), remove=()) -> tuple[list, list, list]:
+    """Points on the body (the pose landmarks the tracker sees inside the picture, the face's middle
+    and the author's clicks on it), the background's corners and the author's clicks off it as
+    negatives, and a box round the whole picture."""
     h, w = shape
     pos = [[float(x), float(y)] for x, y, v in (j["pose"][k] for k in PROMPT_POSE)
            if 0 <= x < w and 0 <= y < h and v >= PROMPT_SEEN]
@@ -202,7 +282,10 @@ def character_prompt(j: dict, shape, corners_bg: list) -> tuple[list, list, list
     mid = F.mean(axis=0)
     if 0 <= mid[0] < w and 0 <= mid[1] < h:
         pos.append([float(mid[0]), float(mid[1])])
-    return pos, [[float(x), float(y)] for x, y in corners_bg], [0.0, 0.0, w - 1.0, h - 1.0]
+    neg = [[float(x), float(y)] for x, y in corners_bg]
+    pos += [list(p) for p in add if p[0] < w and p[1] < h]
+    neg += [list(p) for p in remove if p[0] < w and p[1] < h]
+    return pos, neg, [0.0, 0.0, w - 1.0, h - 1.0]
 
 
 def corners_of(d: np.ndarray, lo: float) -> list:
@@ -241,12 +324,49 @@ def smooth(logits: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(logits.astype(np.float32), (0, 0), cell(logits.shape))
 
 
-def sam_claim(main: np.ndarray, sam: np.ndarray) -> np.ndarray:
+def _guided(I: np.ndarray, p: np.ndarray, r: int, eps: float) -> np.ndarray:
+    """`p` filtered by the guide `I` (He, Sun and Tang's guided filter): locally a linear function of
+    the guide, so it keeps the guide's edges."""
+    k = (2 * r + 1, 2 * r + 1)
+
+    def box(x):
+        return cv2.boxFilter(x, -1, k, borderType=cv2.BORDER_REFLECT)
+
+    mI, mp = box(I), box(p)
+    a = (box(I * p) - mI * mp) / (box(I * I) - mI * mI + eps)
+    b = mp - a * mI
+    return box(a) * I + box(b)
+
+
+def refine(logits: np.ndarray, guide: np.ndarray) -> np.ndarray:
+    """SAM's logits with its edge on the frame's: its chance for the character guided by `guide`
+    (0-1) over REFINE_CELLS of its cells, as logits again."""
+    p = 1.0 / (1.0 + np.exp(-np.clip(logits / REFINE_T, -30, 30)))
+    q = np.clip(_guided(guide.astype(np.float32), p.astype(np.float32),
+                        REFINE_CELLS * cell(logits.shape), REFINE_EPS), 1e-4, 1 - 1e-4)
+    return (REFINE_T * np.log(q / (1 - q))).astype(np.float32)
+
+
+def detail(logits: np.ndarray, guide: np.ndarray, settings: dict, outline: bool) -> np.ndarray:
+    """SAM's logits as the matte reads them (`> 0` is the character's): smoothed, less the author's
+    threshold, and refined where they are the `outline` (SAM's outline the cut, a click's region)
+    while the author keeps the refine on. The key's own edge is finer than a refined SAM's: where
+    the key cuts, SAM only decides pieces."""
+    sl = smooth(logits)
+    if outline and settings["refine"]:
+        sl = refine(sl, guide)
+    return sl - np.float32(settings["threshold"])
+
+
+def sam_claim(main: np.ndarray, sam: np.ndarray, d: np.ndarray, lo: float) -> np.ndarray:
     """What SAM claims of the background's own piece: a white shirt with no edge against it. A
-    claim thinner than SAM's cell (a sliver along the outline) is opened away."""
+    claim thinner than SAM's cell (a sliver along the outline) is opened away, but for its pixels
+    the key does not call surely background (a dark outline, a shadow's edge)."""
     r = cell(main.shape)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    return cv2.morphologyEx((main & (sam > 0)).astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+    claim = main & (sam > 0)
+    opened = cv2.morphologyEx(claim.astype(np.uint8), cv2.MORPH_OPEN, k) > 0
+    return opened | (claim & (d >= lo))
 
 
 def pieces(comp: np.ndarray, n: int, main: int, like: np.ndarray, sam: np.ndarray) -> np.ndarray:
@@ -266,11 +386,15 @@ def pieces(comp: np.ndarray, n: int, main: int, like: np.ndarray, sam: np.ndarra
 
 def background(d: np.ndarray, sam: np.ndarray, lo: float, hi: float) -> np.ndarray:
     """The pixels that are the background: its own piece but what SAM claims of it, and the other
-    pieces of its colour SAM does not claim."""
+    pieces of its colour SAM does not claim — each piece's core, what the key calls surely
+    background: a gap beside a hoodie whose light folds are near the background's colour is decided
+    apart from them, and the rest of a piece is the edge, unmixed."""
     like = d < hi
     comp, n, main = border_pieces(like)
     own = (comp == main) & like if main else np.zeros(like.shape, bool)
-    return (own & ~sam_claim(own, sam)) | pieces(comp, n, main, like, sam)
+    core = (d < lo) & ~own
+    n_core, comp_core = cv2.connectedComponents(core.astype(np.uint8), connectivity=4)
+    return (own & ~sam_claim(own, sam, d, lo)) | pieces(comp_core, n_core, 0, core, sam)
 
 
 def nearest(solid: np.ndarray, rgb: np.ndarray) -> np.ndarray:
@@ -364,8 +488,9 @@ def defringe(rgb: np.ndarray, a: np.ndarray, bg_rgb: np.ndarray | None, F: np.nd
     return np.rint(out).astype(np.uint8)
 
 
-def islands(a: np.ndarray, sam: np.ndarray) -> np.ndarray:
-    """The cut-out without the pieces SAM does not claim (a speck of noise, a logo in a corner)."""
+def islands(a: np.ndarray, sam: np.ndarray, kept=()) -> np.ndarray:
+    """The cut-out without the pieces SAM does not claim (a speck of noise, a logo in a corner), but
+    for the ones the author clicked on (`kept`, points)."""
     m = (a > 0.5).astype(np.uint8)
     n, comp, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     if n <= 2:
@@ -375,6 +500,9 @@ def islands(a: np.ndarray, sam: np.ndarray) -> np.ndarray:
     big = 1 + int(np.argmax(tot[1:]))
     drop = (yes < ISLAND_SAM * tot)
     drop[0] = drop[big] = False
+    for x, y in kept:
+        if int(y) < a.shape[0] and int(x) < a.shape[1]:
+            drop[comp[int(y), int(x)]] = False
     if not drop.any():
         return a
     k = 2 * int(math.ceil(EDGE)) + 1
@@ -382,6 +510,91 @@ def islands(a: np.ndarray, sam: np.ndarray) -> np.ndarray:
     out = a.copy()
     out[(gone & (comp == 0)) | drop[comp]] = 0
     return out
+
+
+# --- the author's clicks and edge -------------------------------------------------------------------
+
+
+def _piece(m: np.ndarray, x: int, y: int, connectivity: int) -> np.ndarray:
+    _, comp = cv2.connectedComponents(m.astype(np.uint8), connectivity=connectivity)
+    return comp == comp[y, x]
+
+
+def click_region(fg: np.ndarray, x: float, y: float, settings: dict, *, sam, emb, guide) -> np.ndarray:
+    """What a click on what was taken off gives back: the region SAM finds at the point, prompted
+    with it alone in a box round it (and the author's clicks off the character there)."""
+    h, w = fg.shape
+    r = CLICK_BOX * min(h, w)
+    box = [max(0.0, x - r), max(0.0, y - r), min(w - 1.0, x + r), min(h - 1.0, y + r)]
+    neg = [list(p) for p in settings["remove"] if box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]]
+    m = detail(sam.logits(emb, [[x, y]], neg, box), guide, settings, True) > 0
+    return _piece(m, int(x), int(y), 8) if m[int(y), int(x)] else np.zeros(fg.shape, bool)
+
+
+def unclick_region(fg: np.ndarray, x: float, y: float, d: np.ndarray | None, lo, hi) -> np.ndarray:
+    """What a click on what was kept takes off: the piece of the background's colour it is on (the
+    gap between an arm and the body SAM kept), at the key's tolerance, or at its surer one when that
+    piece is CLICK_MAX of the character or more; else the island of the cut-out it is on. Nothing,
+    when it is on the character's own body and not of the background's colour."""
+    xi, yi = int(x), int(y)
+    limit = CLICK_MAX * fg.sum()
+    if d is not None:
+        for t in (hi, lo):
+            m = fg & (d < t)
+            if m[yi, xi]:
+                reg = _piece(m, xi, yi, 4)
+                if reg.sum() <= limit:
+                    return reg
+    n, comp, st, _ = cv2.connectedComponentsWithStats(fg.astype(np.uint8), connectivity=8)
+    if n > 2 and comp[yi, xi] != 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])):
+        return comp == comp[yi, xi]
+    return np.zeros(fg.shape, bool)
+
+
+def clicked(fg: np.ndarray, own: np.ndarray, settings: dict, *, sam, emb, guide, d, lo,
+            hi) -> tuple[np.ndarray, list]:
+    """The character (a mask) after the author's clicks — each on what was taken off gives back
+    what SAM finds there (`click_region`), then each on what was kept takes off the piece under it
+    (`unclick_region`) — and what each did (px, or why nothing)."""
+    out = fg.copy()
+    report = []
+    h, w = fg.shape
+    for kind, pts in (("add", settings["add"]), ("remove", settings["remove"])):
+        for x, y in pts:
+            entry = {"kind": kind, "x": x, "y": y, "px": 0}
+            report.append(entry)
+            if x >= w or y >= h:
+                entry["note"] = "outside the frame"
+                continue
+            if out[int(y), int(x)] == (kind == "add"):
+                entry["note"] = "already kept" if kind == "add" else "already taken off"
+                continue
+            if kind == "add":
+                reg = click_region(out, x, y, settings, sam=sam, emb=emb, guide=guide) & own
+                gain = reg & ~out
+                out |= reg
+                entry["px"] = int(gain.sum())
+            else:
+                reg = unclick_region(out, x, y, d, lo, hi)
+                entry["px"] = int((reg & out).sum())
+                out &= ~reg
+            if not entry["px"]:
+                entry["note"] = ("SAM found nothing there" if kind == "add"
+                                 else "it is the character's own colour: use ✕ background")
+    return out, report
+
+
+def edged(a: np.ndarray, settings: dict) -> tuple[np.ndarray, np.ndarray]:
+    """The alpha grown (or shrunk) by the author's px, then feathered: both steps' alpha."""
+    g = int(round(settings["grow"]))
+    grown = a
+    if g:
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * abs(g) + 1, 2 * abs(g) + 1))
+        grown = cv2.dilate(a, k) if g > 0 else cv2.erode(a, k)
+    soft = grown
+    if settings["feather"] > 0:
+        soft = cv2.GaussianBlur(grown, (0, 0), settings["feather"])
+    return grown, soft
 
 
 # --- the matte --------------------------------------------------------------------------------------
@@ -397,67 +610,93 @@ def within(a: np.ndarray, own: np.ndarray) -> np.ndarray:
 
 
 def remove(rgba: np.ndarray, j: dict, *, sam, emb, gpu: np.ndarray | None = None,
-           gpu_note: str | None = None, asked: str = "cpu") -> dict:
-    """The frame with its background taken off: `{rgba, report}`. `gpu` is the GPU's alpha (0–1),
-    when it answered; the CPU's key takes over when it found nothing. ValueError (NOT_FOUND) when
-    nothing is found at all."""
+           gpu_note: str | None = None, settings: dict | None = None) -> dict:
+    """The frame with its background taken off by the author's `settings` (`settings_of`):
+    `{rgba, report}`. `gpu` is the GPU's alpha (0–1), when it answered; the CPU's key takes over
+    when it found nothing. ValueError (NOT_FOUND) when nothing is found at all."""
     rgb = rgba[..., :3]
     own = rgba[..., 3]
     h, w = rgb.shape[:2]
+    s = settings_of(settings)
+    ring = ring_mask(h, w) & (own > 127)
     lab = to_lab(rgb)
-    model = surface(lab, ring_mask(h, w) & (own > 127))
+    model = surface(lab, ring)
     d = lo = hi = bg_rgb = None
     corners: list = []
     if model is not None:
+        lab = denoised(lab, model["sigma"])
+        model = surface(lab, ring) or model
         d = np.linalg.norm(lab - model["lab"], axis=-1)
-        lo, hi = keys(model["sigma"])
+        lo, hi = keys(model["sigma"], s["tolerance"])
         bg_rgb = from_lab(model["lab"])
         corners = corners_of(d, lo)
-    pos, neg, box = character_prompt(j, (h, w), corners)
+    pos, neg, box = character_prompt(j, (h, w), corners, s["add"], s["remove"])
     if not pos:
         raise ValueError(NOT_FOUND.format(why="no body tracked inside the picture"))
-    sam_l = smooth(sam.logits(emb, pos, neg, box))
-    by, note, a, F = "cpu", gpu_note, None, None
+    guide = np.clip(d / (2 * hi), 0, 1) if d is not None else lab[..., 0] / 100.0
+    logits = sam.logits(emb, pos, neg, box)
+    sam_l = detail(logits, guide, s, False)
+    solid = own > 127
+
+    def click(fg):
+        return clicked(fg, solid, s, sam=sam, emb=emb, guide=guide, d=d, lo=lo, hi=hi)
+
+    by, note, a, F, clicks = "cpu", gpu_note, None, None, []
     if gpu is not None:
         g = np.clip(gpu.astype(np.float32), 0, 1)
         g[g < FLOOR] = 0
         g[g > CEIL] = 1
-        g = within(islands(g, sam_l), own)
+        was = g > 0.5
+        now, clicks = click(was)
+        g[was & ~now] = 0
+        g[now & ~was] = 1
+        g = within(islands(g, sam_l, s["add"]), own)
         if found(g):
             by, a, F = "gpu", g, nearest(g >= 1, rgb)
         else:
             note = "the GPU found no character: the CPU took it"
-    if a is None and model is not None:
-        k, kF = edge_alpha(rgb, ~background(d, sam_l, lo, hi), d, bg_rgb, lo, hi)
-        k = within(islands(k, sam_l), own)
+    if a is None and s["remover"] != "sam" and model is not None:
+        fg, clicks = click(~background(d, sam_l, lo, hi))
+        k, kF = edge_alpha(rgb, fg, d, bg_rgb, lo, hi)
+        k = within(islands(k, sam_l, s["add"]), own)
         if found(k):
             a, F = k, kF
         else:
             note = "the key left nothing or everything: SAM's outline was used"
-    elif a is None:
+    elif a is None and s["remover"] != "sam":
         note = "the background is not one colour: SAM's outline was used"
     if a is None:
         by = "sam"
-        a = cv2.GaussianBlur((sam_l > 0).astype(np.float32), (0, 0), FEATHER)
+        fg, clicks = click(detail(logits, guide, s, True) > 0)
+        a = cv2.GaussianBlur(fg.astype(np.float32), (0, 0), FEATHER)
         a[a < FLOOR] = 0
         a[a > CEIL] = 1
         a = within(a, own)
         F = nearest(a >= 1, rgb)
+    out = defringe(rgb, a, bg_rgb, F)
+    grown, soft = edged(a, s)
+    if soft is not a:
+        gained = soft > grown
+        out[gained] = np.rint(nearest(grown >= CEIL, out.astype(np.float32))[gained]).astype(np.uint8)
+        a = within(soft, own)
     share = float((a > 0.5).mean())
     if share < MIN_FOUND:
         raise ValueError(NOT_FOUND.format(why="nothing of it stands out"))
     if share > MAX_FOUND:
         raise ValueError(NOT_FOUND.format(why="nothing of the picture is background"))
-    out = defringe(rgb, a, bg_rgb, F)
     alpha = np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
     report = {
-        "asked": asked, "by": by,
+        "asked": s["remover"], "by": by,
         "background": [int(v) for v in np.rint(np.median(bg_rgb.reshape(-1, 3), axis=0))]
         if bg_rgb is not None else None,
         "noise": round(model["sigma"], 2) if model else None,
         "border": round(model["share"], 3) if model else None,
+        "key": [round(lo, 2), round(hi, 2)] if model else None,
         "px": int((alpha > 127).sum()),
+        "settings": s,
     }
+    if clicks:
+        report["clicks"] = clicks
     if note:
         report["note"] = note
     return {"rgba": np.dstack([out, alpha]), "report": report}

@@ -89,8 +89,9 @@ MIN_PROP_PX = 60
 BACKGROUND = 255
 MAX_SIDE = 4096
 JOB = re.compile(r"^[a-z0-9][a-z0-9-]{5,63}$")
-# How an opaque frame's background is taken off: on the CPU, or by BiRefNet on the GPU (the CPU's
-# when the GPU does not answer). A frame on transparency is cut as it is.
+# How an opaque frame's background is taken off, as an earlier Rigger asks: on the CPU, or by
+# BiRefNet on the GPU (the CPU's when the GPU does not answer). The author's settings (`matte`,
+# rig_frame_matte.settings_of) say it now, and more. A frame on transparency is cut as it is.
 BACKGROUNDS = ("cpu", "gpu")
 COLOURS = {
     "torso": (240, 200, 40), "neck": (255, 120, 0), "head": (40, 200, 255),
@@ -692,6 +693,10 @@ def validate(payload: dict, project_prefix: str) -> dict:
     background = payload.get("background") or "cpu"
     if background not in BACKGROUNDS:
         raise ValueError("Unknown background removal: " + str(background)[:40] + ".")
+    raw = payload.get("matte")
+    matte = M.settings_of(raw)
+    if background == "gpu" and not (isinstance(raw, dict) and "remover" in raw):
+        matte["remover"] = "gpu"
     clip = payload.get("clip")
     if clip is not None and not (isinstance(clip, dict) and isinstance(clip.get("id"), str)
                                  and 0 < len(clip["id"]) <= 200 and isinstance(clip.get("frame"), int)
@@ -701,12 +706,12 @@ def validate(payload: dict, project_prefix: str) -> dict:
             "track": track, "slots": [str(s) for s in template["slots"]],
             "templateId": str(template.get("id") or ""),
             "clip": {"id": clip["id"], "frame": clip["frame"]} if clip else None,
-            "background": background}
+            "background": "gpu" if matte["remover"] == "gpu" else "cpu", "matte": matte}
 
 
 def run(payload: dict, *, project_prefix: str, get=None, put=None, sam: Sam | None = None,
         seg=None, user: str = "", run_on: str = "", gpu=None) -> dict:
-    """`{job, frame: {pageKey, region, canvas}, track, template: {id, slots}, background?}` → the cut,
+    """`{job, frame: {pageKey, region, canvas}, track, template: {id, slots}, matte?}` → the cut,
     written to `<project>/rig-from-frame/<job>/`. ValueError for anything the author can fix. An
     opaque frame the author asked the GPU for goes to it before the cut takes its turn (the GPU's
     wait is not the cut's to hold): `gpu` (`rig_frame_matte.gpu_alpha`'s shape) on `user`'s ⚙ Run
@@ -758,7 +763,7 @@ def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, s
         source = rgba[..., :3]
         taken = M.remove(rgba, joints_of(v["track"], rgba.shape[1], rgba.shape[0]), sam=sam,
                          emb=sam.embed(source), gpu=gpu_alpha, gpu_note=gpu_note,
-                         asked=v["background"])
+                         settings=v["matte"])
         rgba, matte = taken["rgba"], taken["report"]
         matte["s"] = round(time.perf_counter() - t0, 2)
         if v["background"] == "gpu":

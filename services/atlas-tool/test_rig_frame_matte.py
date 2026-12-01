@@ -20,6 +20,17 @@ fixture:
 - no halo: an edge pixel's colour is the character's, not pulled toward the background's;
 - the interior whites are kept, and the gap between the arm and the body is taken off.
 
+Dark clothes (a black hoodie with deep shadows, thin folds and a rim light, its drawn outlines as dark)
+on a dark ground a few ΔE off it, a dark grey one and a light one: the alpha is the character's, the
+shadows, folds and outlines kept, the gap taken off; with the real SAM 2.1's answer on the dark ground
+(recorded, `fixtures/rig_from_frame/sam_dark_ground.png`) the IoU is over what the matte made before
+this gate, and two clicks take off what that SAM claims of the background. Each of the author's
+settings moves the mask the way it says: a lower tolerance keeps the shadows a SAM sees as background,
+a click on a lost shadow gives it back, a higher threshold keeps less of what SAM is unsure of, grow
+and shrink move the outline by their px, a feather softens it, the refine puts SAM's outline on the
+picture's. The settings are read (clamped, junk refused) and kept with the cut, and a cut again with
+them is the same cut.
+
 Then: the GPU path (BiRefNet-general, licensed for commercial use, through a stand-in transport) is
 taken when it answers and falls back to the CPU when it fails, times out, is busy, or the ComfyUI has
 no node; a busy background is cut by SAM alone and a frame with nothing on it is refused, saying what
@@ -144,6 +155,60 @@ def fixtures() -> list[tuple[str, np.ndarray, np.ndarray]]:
 FIXTURES = fixtures()
 
 
+# Dark clothes: the arms and the torso a black hoodie (10-32 grey, shaded), deep shadows on it (4-7)
+# that run to its outline, thin folds (3), and a rim light down its right side: on a dark ground
+# (34, a few ΔE off the hoodie), a dark grey one (62) and a light one (232).
+def _field(sigma: float, seed: int) -> np.ndarray:
+    f = cv2.GaussianBlur(np.random.default_rng(seed).random((H, W)).astype(np.float32), (0, 0), sigma)
+    return (f - f.min()) / max(1e-6, float(f.max() - f.min()))
+
+
+_clothes = np.zeros((H, W), bool)
+for _part in ("torso", "upper_arm_l", "upper_arm_r", "lower_arm_l", "lower_arm_r"):
+    _clothes |= part_labels == names.index(_part)
+CLOTH = _clothes & inside & (LUM > 40)
+_depth = cv2.distanceTransform(inside.astype(np.uint8), cv2.DIST_L2, 3)
+_shade = _field(30, 1)
+SHADOW = CLOTH & (_field(22, 2) < 0.38)
+_xx = np.broadcast_to(np.arange(W, dtype=np.float32), (H, W))
+RIM_LIT = _clothes & inside & (_depth <= 7) & (_xx > np.median(np.nonzero(inside)[1]) + 40)
+_lines = np.zeros((H, W), np.uint8)
+_rng = np.random.default_rng(3)
+for _ in range(26):
+    _x, _y = int(_rng.integers(0, W)), int(_rng.integers(0, H))
+    _t, _len = _rng.uniform(0, np.pi), _rng.uniform(30, 90)
+    cv2.line(_lines, (_x, _y), (int(_x + _len * np.cos(_t)), int(_y + _len * np.sin(_t))), 1, 2)
+FOLDS = (_lines > 0) & CLOTH & (_depth > 3)
+# The drawn outline and the lines inside it (fingers, the face), as dark as the hoodie's shadows.
+OUTLINES = inside & (LUM < 40) & ~_clothes & (GT > 0.99)
+
+
+def dark_character(rim: bool) -> np.ndarray:
+    col = src[..., :3].astype(np.float32).copy()
+    v = 10 + 22 * _shade[CLOTH]
+    col[CLOTH] = np.stack([v, v, v * 1.05], -1)
+    col[SHADOW] = np.stack([4 + 3 * _shade[SHADOW]] * 3, -1)
+    col[FOLDS] = 3
+    if rim:
+        t = np.clip(1 - _depth[RIM_LIT] / 7.0, 0, 1)[:, None]
+        col[RIM_LIT] = col[RIM_LIT] * (1 - t) + np.array([255, 140, 40], np.float32) * t
+    return M.nearest(inside, col)
+
+
+def dark_fixtures() -> list[tuple[str, np.ndarray, np.ndarray]]:
+    rng = np.random.default_rng(20261202)
+    dark = np.stack([np.full((H, W), 34.0), np.full((H, W), 34.0), np.full((H, W), 38.0)], -1)
+    return [(name, np.clip(base + rng.normal(0, 1.5, (H, W, 3)), 0, 255), dark_character(rim))
+            for name, base, rim in (
+                ("dark clothes on a dark ground", dark, False),
+                ("dark clothes, rim light, on a dark ground", dark, True),
+                ("dark clothes, rim light, on a dark grey ground", np.full((H, W, 3), 62.0), True),
+                ("dark clothes, rim light, on a light ground", np.full((H, W, 3), 232.0), True))]
+
+
+DARK = dark_fixtures()
+
+
 def drawn(bg: np.ndarray, F: np.ndarray) -> np.ndarray:
     c = GT[..., None] * F + (1 - GT[..., None]) * bg
     return np.dstack([np.clip(np.rint(c), 0, 255).astype(np.uint8), np.full((H, W), 255, np.uint8)])
@@ -151,12 +216,14 @@ def drawn(bg: np.ndarray, F: np.ndarray) -> np.ndarray:
 
 class OutlineSam:
     """SAM as its coarse mask comes: the outline grown `grow` pixels and blurred. `whole` answers the
-    matte's prompt (a box round the whole picture); any other prompt is `other`'s."""
+    matte's prompt (a box round the whole picture); any other prompt is `other`'s, or with none, a
+    click's: `local` (the outline, unless given) inside the click's box."""
 
     def __init__(self, mask: np.ndarray, other=None, grow: int = 2):
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))
         grown = cv2.dilate(mask.astype(np.uint8), k).astype(np.float32)
         self.whole = (cv2.GaussianBlur(grown, (0, 0), 1.5) - 0.5) * 24
+        self.local = self.whole
         self.other = other
         self.prompts = []
 
@@ -168,7 +235,12 @@ class OutlineSam:
         if list(box) == [0.0, 0.0, w - 1.0, h - 1.0]:
             self.prompts.append((pos, neg))
             return self.whole
-        return self.other.logits(e, pos, neg, box)
+        if self.other is not None:
+            return self.other.logits(e, pos, neg, box)
+        x0, y0, x1, y1 = (int(round(v)) for v in box)
+        out = np.full((h, w), -20.0, np.float32)
+        out[y0:y1 + 1, x0:x1 + 1] = self.local[y0:y1 + 1, x0:x1 + 1]
+        return out
 
 
 SAM = OutlineSam(inside)
@@ -201,6 +273,8 @@ def keyed(bg: np.ndarray, F: np.ndarray) -> float:
     model = M.surface(lab, M.ring_mask(H, W))
     if model is None:
         return 0.0
+    lab = M.denoised(lab, model["sigma"])
+    model = M.surface(lab, M.ring_mask(H, W)) or model
     lo, hi = M.keys(model["sigma"])
     d = np.linalg.norm(lab - model["lab"], axis=-1)
     return float(M.background(d, SAM.whole, lo, hi)[AWAY_PX].mean())
@@ -334,9 +408,9 @@ mutant("no flood fill: all of the background's colour taken as one piece", "bord
 mutant("no de-fringe (the edge keeps the background's colour)", "defringe",
        lambda rgb, a, bg_rgb, F: rgb.astype(np.uint8), "coloured: no halo")
 mutant("SAM's claim on the border's background ignored", "sam_claim",
-       lambda main, sam: np.zeros_like(main), "a white shirt with no edge against the background: the alpha")
+       lambda main, sam, d, lo: np.zeros_like(main), "a white shirt with no edge against the background: the alpha")
 mutant("SAM's claim not opened (its coarse edge kept)", "sam_claim",
-       lambda main, sam: main & (sam > 0),
+       lambda main, sam, d, lo: main & (sam > 0),
        "flat white, SAM's edge a cell out: no rim of background")
 mutant("no other piece of the background's colour taken off", "pieces",
        lambda comp, n, main, like, sam: np.zeros(like.shape, bool),
@@ -355,6 +429,203 @@ mutant("a flat background colour (no gradient)", "surface",
        lambda lab, ring: (lambda s: s and dict(s, lab=np.broadcast_to(
            np.median(s["lab"].reshape(-1, 3), axis=0), s["lab"].shape).astype(np.float32)))(
            _surface(lab, ring)), "a studio backdrop, darker to its corners: the key takes")
+
+
+# --- dark clothes, and the author's settings ------------------------------------------------------
+
+
+class RecordedSam(OutlineSam):
+    """The real SAM 2.1's answer to the matte's prompt on a fixture, as recorded (`png`: its 256²
+    logits, 16-bit, /512 − 64), resized back as `R.Sam.logits` does; a click's prompt is answered by
+    the outline stand-in in its box."""
+
+    def __init__(self, png: str):
+        super().__init__(inside)
+        raw = np.asarray(Image.open(FIX / png), np.float32) / 512.0 - 64.0
+        self.whole = cv2.resize(raw, (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+class ShySam(OutlineSam):
+    """A SAM against the hoodie's deep shadows and folds (it sees them as background), which a
+    click's own prompt finds."""
+
+    def __init__(self):
+        super().__init__(inside)
+        self.local = self.whole.copy()
+        self.whole = np.where(SHADOW | FOLDS, -8.0, self.whole).astype(np.float32)
+
+
+# The real SAM on the dark ground claims the gap and the strip between the left arm and the body.
+REAL_DARK = RecordedSam("sam_dark_ground.png")
+DARK_OF = {n: (bg, F) for n, bg, F in DARK}
+REAL_NAME = "dark clothes, rim light, on a dark ground"
+# Before this gate's matte (main at #2016) the real SAM's dark ground cut at IoU 0.876, its drawn
+# outlines 48% kept: the bar is above that, and well above it with the author's two clicks.
+REAL_BEFORE, REAL_IOU, REAL_CLICKED = 0.876, 0.905, 0.975
+DARK_KEPT, OUTLINES_KEPT, EDGE_KEPT = 0.99, 0.98, 0.95
+GAP_CLICK = [706.7, 594.5]
+STRIP_CLICK = [290.0, 800.0]
+_n, _comp, _st, _cen = cv2.connectedComponentsWithStats(
+    cv2.erode(SHADOW.astype(np.uint8), np.ones((5, 5), np.uint8)))
+_big = 1 + int(np.argmax(_st[1:, cv2.CC_STAT_AREA]))
+BLOB = _comp == _big
+BLOB_CLICK = [round(float(_cen[_big][0]), 1), round(float(_cen[_big][1]), 1)]
+PERIMETER = int((inside & ~cv2.erode(inside.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)).sum())
+
+
+def dark_score(name: str, sam=SAM, settings=None) -> dict:
+    bg, F = DARK_OF[name]
+    res = M.remove(drawn(bg, F), J, sam=sam, emb=None, settings=settings)
+    a = res["rgba"][..., 3] / 255.0
+    on = a > 0.5
+    return {
+        "report": res["report"],
+        "iou": float((on & (GT > 0.5)).sum() / (on | (GT > 0.5)).sum()),
+        "kept": float(on[AWAY_PX].mean()), "gap": float(a[GAP_PX].mean()),
+        "shadow": float(on[SHADOW].mean()), "folds": float(on[FOLDS].mean()),
+        "outlines": float(on[OUTLINES].mean()), "rim_lit": float(on[RIM_LIT].mean()),
+        "blob": float(on[BLOB].mean()), "px": int(on.sum()), "bg_px": int((on & (GT <= 0.5)).sum()),
+        "soft": int(((a > 0) & (a < 1)).sum()),
+    }
+
+
+DARK_FAMILIES = ("dark", "real", "tolerance", "click", "threshold", "grow", "feather", "refine")
+
+
+def dark_guards(families=DARK_FAMILIES, only: str | None = None) -> dict[str, bool]:
+    out: dict[str, bool] = {}
+    if "dark" in families:
+        for name in DARK_OF:
+            if only is not None and name != only:
+                continue
+            sc = dark_score(name)
+            out[f"{name}: the alpha is the character's (IoU {sc['iou']:.4f})"] = sc["iou"] >= IOU
+            out[f"{name}: its deep shadows and thin folds are kept ({sc['shadow']:.3f}, "
+                f"{sc['folds']:.3f})"] = min(sc["shadow"], sc["folds"]) >= DARK_KEPT
+            out[f"{name}: the drawn outlines are kept ({sc['outlines']:.3f})"] = \
+                sc["outlines"] >= OUTLINES_KEPT
+            out[f"{name}: the edge of the hoodie at the outline is kept ({sc['rim_lit']:.3f})"] = \
+                sc["rim_lit"] >= EDGE_KEPT
+            out[f"{name}: no background is kept, the gap taken off ({sc['kept']:.4f}, "
+                f"{sc['gap']:.3f})"] = sc["kept"] <= BG_KEPT and sc["gap"] <= GAP
+    if "real" in families:
+        sc = dark_score(REAL_NAME, REAL_DARK)
+        out[f"{REAL_NAME}, the real SAM's answer: IoU over today's {REAL_BEFORE} ({sc['iou']:.4f})"] = \
+            sc["iou"] >= REAL_IOU
+        out[f"{REAL_NAME}, the real SAM's answer: the drawn outlines are kept "
+            f"({sc['outlines']:.3f})"] = sc["outlines"] >= OUTLINES_KEPT
+        sc = dark_score(REAL_NAME, REAL_DARK, {"remove": [GAP_CLICK, STRIP_CLICK]})
+        px = [c["px"] for c in sc["report"].get("clicks", [])]
+        out[f"{REAL_NAME}, the real SAM's answer, two clicks off the character: the gap and the "
+            f"strip are taken off (IoU {sc['iou']:.4f}, gap {sc['gap']:.3f}, {px})"] = \
+            sc["iou"] >= REAL_CLICKED and sc["gap"] <= GAP and len(px) == 2 and min(px) > 0
+    if "tolerance" in families:
+        name = "dark clothes on a dark ground"
+        sh = {t: dark_score(name, ShySam(), {"tolerance": t})["shadow"] for t in (0.5, 1.0, 4.0)}
+        out[f"{name}, SAM against the shadows: the key keeps them, more as the tolerance falls "
+            f"({sh})"] = sh[1.0] >= DARK_KEPT and sh[0.5] >= sh[1.0] and sh[4.0] <= sh[1.0] - 0.3
+    if "click" in families:
+        name = "dark clothes on a dark ground"
+        lost = dark_score(name, ShySam(), {"tolerance": 4.0})
+        back = dark_score(name, ShySam(), {"tolerance": 4.0, "add": [BLOB_CLICK]})
+        px = [c["px"] for c in back["report"].get("clicks", [])]
+        out[f"{name}, a shadow lost: a click on it gives it back ({lost['blob']:.3f} to "
+            f"{back['blob']:.3f}, {px})"] = lost["blob"] <= 0.5 and back["blob"] >= DARK_KEPT \
+            and bool(px) and px[0] > 0
+    if "threshold" in families:
+        sc = {t: dark_score(REAL_NAME, REAL_DARK, {"threshold": t}) for t in (-1.0, 0.0, 1.3)}
+        bg_px = {t: s["bg_px"] for t, s in sc.items()}
+        out[f"{REAL_NAME}, the real SAM's answer: a higher threshold keeps less of what SAM is "
+            f"unsure of ({bg_px})"] = bg_px[-1.0] >= bg_px[0.0] > bg_px[1.3] * 2 \
+            and sc[1.3]["iou"] > sc[0.0]["iou"]
+    if "grow" in families or "feather" in families:
+        name = "dark clothes, rim light, on a light ground"
+        plain = dark_score(name)
+    if "grow" in families:
+        px = {g: dark_score(name, settings={"grow": g})["px"] for g in (-3, 3)} | {0: plain["px"]}
+        out[f"{name}: grow moves the outline out, shrink in, by about its px ({px}, outline "
+            f"{PERIMETER} px)"] = px[3] - px[0] >= 2 * PERIMETER and px[0] - px[-3] >= 2 * PERIMETER
+    if "feather" in families:
+        soft = dark_score(name, settings={"feather": 3.0})
+        out[f"{name}: a feather softens the edge, the outline where it was ({plain['soft']} to "
+            f"{soft['soft']} soft px, IoU {soft['iou']:.4f})"] = \
+            soft["soft"] >= 3 * plain["soft"] and soft["iou"] >= IOU
+    if "refine" in families:
+        name = "dark clothes, rim light, on a light ground"
+        on = dark_score(name, COARSE, {"remover": "sam"})
+        off = dark_score(name, COARSE, {"remover": "sam", "refine": False})
+        out[f"{name}, SAM's outline alone, its edge a cell out: the refine puts it on the "
+            f"picture's ({off['iou']:.4f} to {on['iou']:.4f})"] = \
+            on["report"]["by"] == "sam" and on["iou"] >= off["iou"] + 0.005
+    return out
+
+
+check("the dark fixtures: the strip click is on the background, the shadow click on a shadow",
+      GT[int(STRIP_CLICK[1]), int(STRIP_CLICK[0])] == 0 and GAP_PX[int(GAP_CLICK[1]), int(GAP_CLICK[0])]
+      and BLOB[int(BLOB_CLICK[1]), int(BLOB_CLICK[0])])
+for label, ok in dark_guards().items():
+    check(label, ok)
+
+
+def dark_mutant(label: str, attr: str, fake, family: str, fails: str, only: str | None = None) -> None:
+    real = getattr(M, attr)
+    setattr(M, attr, fake)
+    try:
+        broken = [k for k, ok in dark_guards((family,), only).items() if not ok]
+    finally:
+        setattr(M, attr, real)
+    check(f"mutant: {label} fails '{fails}'", any(fails in k for k in broken), broken[:4])
+
+
+_keys, _detail, _sam_claim, _edged = M.keys, M.detail, M.sam_claim, M.edged
+dark_mutant("the key reads the frame as drawn (not denoised)", "denoised", lambda lab, sigma: lab,
+            "dark", "the drawn outlines are kept", "dark clothes on a dark ground")
+dark_mutant("the key's tolerance floored at 5 again", "KEY_LO_MIN", 5.0, "dark",
+            "the drawn outlines are kept", "dark clothes on a dark ground")
+dark_mutant("a thin claim opened away whatever its colour", "sam_claim",
+            lambda main, sam, d, lo: _sam_claim(main, sam, np.zeros_like(d), np.inf), "real",
+            "the real SAM's answer: the drawn outlines are kept")
+dark_mutant("the other pieces decided whole at the key's wide tolerance", "background",
+            lambda d, sam, lo, hi: (lambda like: (lambda comp, n, main: (
+                ((comp == main) & like & ~M.sam_claim((comp == main) & like, sam, d, lo))
+                | M.pieces(comp, n, main, like, sam)))(*M.border_pieces(like)))(d < hi),
+            "dark", "the gap taken off", "dark clothes on a dark ground")
+dark_mutant("the author's tolerance ignored", "keys", lambda sigma, tolerance=1.0: _keys(sigma),
+            "tolerance", "more as the tolerance falls")
+dark_mutant("the author's threshold ignored", "detail",
+            lambda logits, guide, s, outline: _detail(logits, guide, {**s, "threshold": 0.0}, outline),
+            "threshold", "a higher threshold keeps less")
+dark_mutant("the author's grow ignored", "edged",
+            lambda a, s: _edged(a, {**s, "grow": 0.0}), "grow", "grow moves the outline")
+dark_mutant("the author's feather ignored", "edged",
+            lambda a, s: _edged(a, {**s, "feather": 0.0}), "feather", "a feather softens the edge")
+dark_mutant("a click on what was taken off ignored", "click_region",
+            lambda fg, x, y, s, **kw: np.zeros(fg.shape, bool), "click", "a click on it gives it back")
+dark_mutant("a click on what was kept ignored", "unclick_region",
+            lambda fg, x, y, d, lo, hi: np.zeros(fg.shape, bool), "real", "the gap and the strip")
+dark_mutant("the refine ignored", "refine", lambda logits, guide: logits, "refine",
+            "the refine puts it on the picture's")
+
+
+# --- the settings -----------------------------------------------------------------------------------
+
+check("no settings are the defaults", M.settings_of(None) == M.settings_of({}) == {
+    **M.DEFAULTS, "add": [], "remove": []}, M.settings_of(None))
+check("each setting is clamped to its range",
+      M.settings_of({"tolerance": 99, "threshold": -99, "grow": 40, "feather": -1})
+      == {**M.DEFAULTS, "tolerance": 4.0, "threshold": -6.0, "grow": 12.0, "feather": 0.0})
+for bad in ({"remover": "magic"}, {"tolerance": "x"}, {"refine": "yes"}, {"add": [[1]]},
+            {"remove": [[1, -2]]}, {"add": [[1, 1]] * (M.MAX_CLICKS + 1)}, {"grow": True}, [1]):
+    try:
+        M.settings_of(bad)
+        check(f"settings that are not readable are refused ({bad})"[:90], False)
+    except ValueError:
+        check(f"settings that are not readable are refused ({json.dumps(bad)[:40]})", True)
+res = M.remove(drawn(*DARK_OF[REAL_NAME]), J, sam=SAM, emb=None,
+               settings={"tolerance": 0.8, "add": [[1.0, 2.0]]})
+check("the matte's report says the settings it ran and each click's effect",
+      res["report"]["settings"]["tolerance"] == 0.8 and res["report"]["clicks"][0]["kind"] == "add"
+      and "note" in res["report"]["clicks"][0] and len(res["report"]["key"]) == 2, res["report"])
 
 
 # --- the GPU path -----------------------------------------------------------------------------------
@@ -415,7 +686,7 @@ sent_g, sent_i = tr.sent[0]
 check("the GPU is sent the picture by the graph's own name and answers BiRefNet's alpha",
       alpha is not None and note is None and list(sent_i) == [sent_g["1"]["inputs"]["image"]]
       and alpha.shape == (H, W), note)
-res = M.remove(frame, J, sam=SAM, emb=None, gpu=alpha, asked="gpu")
+res = M.remove(frame, J, sam=SAM, emb=None, gpu=alpha, settings={"remover": "gpu"})
 a = res["rgba"][..., 3] / 255.0
 check("the GPU's alpha is the matte, de-fringed as the CPU's is",
       res["report"]["by"] == "gpu" and res["report"]["asked"] == "gpu"
@@ -426,7 +697,8 @@ kept_alpha, _ = M.gpu_alpha(frame[..., :3], user="u1", run_on="pod", transport=a
 check("a re-cut of the same frame (a joint dragged) does not send it to the GPU again",
       not again.sent and kept_alpha is alpha)
 M._GPU_ALPHA.clear()
-res = M.remove(frame, J, sam=SAM, emb=None, gpu=np.zeros((H, W), np.float32), asked="gpu")
+res = M.remove(frame, J, sam=SAM, emb=None, gpu=np.zeros((H, W), np.float32),
+               settings={"remover": "gpu"})
 check("a GPU mask with nothing in it is the CPU's turn, and the cut says so",
       res["report"]["by"] == "cpu" and "GPU found no character" in res["report"].get("note", ""),
       res["report"])
@@ -581,12 +853,12 @@ on_white = np.dstack([np.clip(np.rint(small_gt[..., None] * small_col + (1 - sma
                               0, 255).astype(np.uint8), np.full((S, S), 255, np.uint8)])
 
 
-def job(rgba: np.ndarray, background: str = "cpu", gpu=None) -> tuple[dict, dict]:
+def job(rgba: np.ndarray, background: str = "cpu", gpu=None, matte=None) -> tuple[dict, dict]:
     store = {f"{PREFIX}/sheets/clip.png": page_of(rgba)}
     payload = {"job": "f2r-matte-test", "frame": {"pageKey": f"{PREFIX}/sheets/clip.png",
                "region": {"x": 0, "y": 0, "w": S, "h": S}, "canvas": [S, S]},
                "track": track, "template": {"id": "half-body", "slots": slots},
-               "background": background}
+               "background": background, **({"matte": matte} if matte is not None else {})}
     out = R.run(payload, project_prefix=PREFIX, get=store.get,
                 put=lambda k, b, ct: store.__setitem__(k, b),
                 sam=OutlineSam(small_in, PartSam()), gpu=gpu)
@@ -602,7 +874,7 @@ check("an opaque frame is cut: its background taken off, no refusal",
       out.get("matte"))
 check("the frame as drawn is kept beside the cut (source.png), and the matte in cut.json",
       np.array_equal(np.array(Image.open(io.BytesIO(store[f"{root}/source.png"]))), on_white[..., :3])
-      and json.loads(store[f"{root}/cut.json"])["matte"]["asked"] == "cpu")
+      and json.loads(store[f"{root}/cut.json"])["matte"]["asked"] == "key")
 labels = np.array(Image.open(io.BytesIO(store[f"{root}/labels.png"])))
 check("the parts are cut from the matte: every part made, the background in none",
       not out["not_cut"] and not (labels[~kept] != R.BACKGROUND).any(), out["not_cut"])
@@ -621,7 +893,33 @@ out, _ = job(on_white, "gpu", _gpu)
 check("the GPU asked for and silent: the CPU takes the frame, and the cut says why",
       asked and out["matte"]["by"] == "cpu" and out["matte"]["asked"] == "gpu"
       and "did not answer" in out["matte"]["note"] and "gpu_s" in out["matte"], out.get("matte"))
+check("…asked the old way (background: gpu), the GPU is the settings' remover",
+      out["matte"]["settings"]["remover"] == "gpu", out["matte"].get("settings"))
 asked.clear()
+sent = {"remover": "key", "tolerance": 0.7, "threshold": 0.5, "refine": False, "grow": 1,
+        "feather": 1.5, "add": [[256.0, 300.0]], "remove": [[5.0, 5.0]]}
+out, store = job(on_white, matte=sent)
+kept_cut = json.loads(store[f"{root}/cut.json"])
+first = store[f"{root}/frame.png"]
+out_again, store_again = job(on_white, matte=kept_cut["matte"]["settings"])
+check("the author's settings are kept with the cut, as read (cut.json's matte.settings)",
+      kept_cut["matte"]["settings"] == M.settings_of(sent), kept_cut["matte"].get("settings"))
+check("…and a cut again with the settings it kept (Edit cut, Update rig) is the same cut",
+      store_again[f"{root}/frame.png"] == first
+      and out_again["matte"]["settings"] == kept_cut["matte"]["settings"])
+out_plain, store_plain = job(on_white)
+check("…and they take effect: the cut with them is not the cut without",
+      store_plain[f"{root}/frame.png"] != first
+      and out_plain["matte"]["settings"] == M.settings_of(None))
+asked.clear()
+out, _ = job(on_white, "gpu", _gpu, matte={"remover": "sam"})
+check("settings that name their remover win over the old background",
+      not asked and out["matte"]["by"] == "sam" and out["matte"]["asked"] == "sam", out.get("matte"))
+try:
+    job(on_white, matte={"tolerance": "loose"})
+    check("a cut whose settings are not readable is refused", False)
+except ValueError as e:
+    check("a cut whose settings are not readable is refused", "tolerance" in str(e), e)
 no_face = dict(track, face=None)
 store_bad = {f"{PREFIX}/sheets/clip.png": page_of(on_white)}
 try:
