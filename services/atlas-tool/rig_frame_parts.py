@@ -810,6 +810,16 @@ def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray,
     return out
 
 
+def fill_quality(get, at: str) -> str:
+    """The quality a redraw was made at (`rig_frame_fill`'s `fill.json`): `patch` for a patch fill
+    (no GPU), else the GPU's; `standard` when it cannot be read."""
+    try:
+        doc = json.loads(get(f"{at}/fill.json") or b"{}")
+    except ValueError:
+        return "standard"
+    return str(doc.get("quality") or "standard") if isinstance(doc, dict) else "standard"
+
+
 def take_redraws(made: dict, v: dict, root: str, get) -> dict:
     """The GPU redraws the author took (`v["gpu"]`), each put on its part in place of the CPU fill
     when it was made on the canvas made now; else the part keeps the CPU fill and its report says
@@ -829,7 +839,7 @@ def take_redraws(made: dict, v: dict, root: str, get) -> dict:
             rep["redraw"] = {"fill": fid, "taken": False, "why": why}
             continue
         made["images"][part] = redrawn(img, made["known"][part], after, old_made)
-        rep["filled"] = "gpu"
+        rep["filled"] = "patch" if fill_quality(get, f"{root}/fill/{fid}") == "patch" else "gpu"
         rep["redraw"] = {"fill": fid, "taken": True}
         taken[part] = fid
     return taken
