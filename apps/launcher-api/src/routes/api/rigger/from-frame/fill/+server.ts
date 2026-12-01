@@ -55,7 +55,8 @@ async function atlasHeaders(
  * redraw of what a kept cut's parts hide. Body `{ job, etag, modules?, rig?, parts?, seed?, quality? }`:
  * the cut and its `cut.json` ETag as the page shows it, the module set (else `rig`'s own), the parts
  * to redraw (default: every part that hides enough), a seed (↻ asks for a new one) and the quality
- * (`standard`, the default, or `detail`: High detail, a pass per hidden area). The parts are
+ * (`standard`, the default; `detail`: High detail, a pass per hidden area; `patch`: 🧵 Patch fill,
+ * no GPU, patches of each part's own pixels on atlas-tool's CPU). The parts are
  * placed exactly as 🦴 Create rig's sheet places them (`planCutParts`), so the redraw is made on the
  * canvases the sheet packs; atlas-tool makes them, answers the queued job at once and runs the passes
  * on the project's ⚙ Run generation on. The answer is the job (`fill`) with its pictures' URLs.

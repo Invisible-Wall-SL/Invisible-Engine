@@ -1662,19 +1662,28 @@ never what the frame shows, never the part's outline. It works the same before �
    costs about a quarter to a third more GPU time (some +10–20 s a part); once queued, the note and
    the status's tooltip say how many passes and about how long (and how much more than Standard). A
    High detail part's row counts its passes while it runs. ↻ uses the choice too.
-2. Each part's row shows its **CPU fill** and, once done, its **GPU redraw**; click the pair to compare
-   them large over the stage (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts
-   that hide almost nothing, and props, are listed as CPU fill only.
-3. Pick **CPU** or **GPU** per part after comparing them: every part starts on its CPU fill (on a rig
-   already drawn with a redraw, that part starts on it). **↻** redraws one part again with a new seed;
+
+   **🧵 Patch fill** (beside 🎨) is the crisp option, and costs nothing. It fills what every part
+   hides with patches of that part's own pixels, on atlas-tool's CPU with no GPU, in seconds a part.
+   Where the CPU fill smears and a GPU redraw keeps the smear's softness, a patch fill keeps the
+   art's own clean colours and line work. Now and then it copies a piece from the wrong place (hair
+   on a cheek), so compare each part before you pick it. It runs on its own: it does not wait for a
+   GPU redraw of the cut, nor one for it. A part whose patch fill fails or takes over a minute keeps
+   its CPU fill, and its row says why.
+2. Each part's row shows its **CPU fill** and, once done, its **patch fill** and its **GPU redraw**;
+   click the pictures to compare them large over the stage (✕ or Esc closes it). A failed part says
+   why and keeps its CPU fill; parts that hide almost nothing, and props, are listed as CPU fill only.
+3. Pick **CPU**, **Patch** or **GPU** per part after comparing them: every part starts on its CPU
+   fill (on a rig already drawn with a redraw or a patch fill, that part starts on it). **↻** redraws
+   one part again on the GPU with a new seed;
    if that fails, the part keeps its earlier redraw (its row says the ↻ failed). The redraw repaints
    the CPU fill's smear rather than drawing it anew, so it is never far from it: it helps most where
    the smear is worst (a limb's rounded joint end), and on a flat-shaded character it can add shading
    or a highlight the art does not have — keep the CPU fill there.
-4. **🦴 Create rig** or **🔄 Update rig** takes your picks; the report says which parts were redrawn. A
-   redraw made before the cut changed (a re-cut, a moved joint, another frame for the part) is taken
-   only if that part's canvas is still the same; otherwise the part keeps its CPU fill and the report
-   says so — 🎨 again.
+4. **🦴 Create rig** or **🔄 Update rig** takes your picks; the report says which parts were
+   patch-filled and which redrawn. A redraw or patch fill made before the cut changed (a re-cut, a
+   moved joint, another frame for the part) is taken only if that part's canvas is still the same;
+   otherwise the part keeps its CPU fill and the report says so — 🎨 or 🧵 again.
 
 The redraws are kept beside the cut (`rig-from-frame/<job>/fill/`), never shipped; the redraw you take
 goes into the rig's sheet and ships with it.

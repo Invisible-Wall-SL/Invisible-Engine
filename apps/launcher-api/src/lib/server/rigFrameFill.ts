@@ -33,10 +33,11 @@ export function redrawPicks(
 }
 
 /**
- * 🎨's quality (`rig_frame_fill.QUALITIES`): `standard`, one pass per part; `detail` (High detail),
- * a pass per crop round each hidden area, at the part's own resolution or more.
+ * A redraw's quality (`rig_frame_fill.QUALITIES`): `standard`, one GPU pass per part; `detail` (High
+ * detail), a GPU pass per crop round each hidden area, at the part's own resolution or more; `patch`
+ * (🧵 Patch fill), no GPU: what each part hides filled on the CPU with patches of its own pixels.
  */
-export const QUALITIES = ['standard', 'detail'] as const;
+export const QUALITIES = ['standard', 'detail', 'patch'] as const;
 export type Quality = (typeof QUALITIES)[number];
 
 /** The quality a request asks for: `standard` when it names none, `null` for one that is no quality. */

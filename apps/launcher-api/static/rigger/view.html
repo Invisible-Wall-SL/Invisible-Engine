@@ -233,12 +233,13 @@
   .f2rSwatch { display:inline-block; width:10px; height:10px; border-radius:2px; flex:0 0 auto; }
   /* 🎨 Redraw hidden areas (GPU): each part's CPU fill and GPU redraw, and which one the rig takes. */
   .f2rFill { display:flex; align-items:center; gap:6px; margin:3px 0; }
-  .f2rFill .f2rFillName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .f2rFill .f2rFillName { flex:1; min-width:36px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .f2rFill .f2rFillState { color:var(--dim); flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .f2rFill .f2rFillState.bad { color:var(--danger); }
   .f2rFillPics { display:flex; gap:2px; cursor:zoom-in; flex:0 0 auto; }
   .f2rFillPics img, .f2rFillPics span { width:36px; height:36px; object-fit:contain; border-radius:3px; background:#808080; }
   .f2rFillPics span { display:inline-flex; align-items:center; justify-content:center; color:var(--dim); font-size:10px; }
+  .f2rFillPics.three img, .f2rFillPics.three span { width:28px; height:28px; }
   .f2rFill .seg button, .f2rQuality button { padding:1px 6px; font-size:10px; }
   .f2rFill .seg button.on, .f2rQuality button.on { background:var(--accent); color:#000; }
   #f2rCompare { position:absolute; inset:0; display:none; z-index:3; background:#808080; padding:8px; gap:8px; }
@@ -1108,7 +1109,7 @@
           <div id="f2rParts"></div>
           <div id="f2rProps"></div>
           <details class="wsSec" id="f2rRedraw" open>
-            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a quarter to a third more GPU time). 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
+            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a quarter to a third more GPU time). 🧵 Patch fill needs no GPU: it fills what each part hides with patches of the part's own pixels, crisp in seconds, though now and then from the wrong place — compare before you pick it. 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
             <div id="f2rRedrawBody"></div>
           </details>
           <div id="f2rMore" style="color:var(--dim);margin-top:4px;"></div>
@@ -12527,17 +12528,29 @@ async function f2rFillLoad(){
   }
 }
 
-// Each part's newest redraw (the list is newest first) and the part's record in it.
+// A redraw's kind: "patch" for a 🧵 patch fill (patches of the part's own pixels, on the CPU), else
+// "gpu" (🎨, Standard or High detail).
+function f2rFillKind(d){ return d && d.quality === "patch" ? "patch" : "gpu"; }
+
+// Each part's newest redraw of a kind (the list is newest first) and the part's record in it.
 // A part's row: its newest redraw that is done (a later ↻ that fails or still runs never hides it),
 // else its newest; `newer`, the record of a later ↻ that is not done.
-function f2rFillLatest(){
+function f2rFillLatest(kind = "gpu"){
   const out = {};
-  for (const d of f2rFill.fills)
+  for (const d of f2rFill.fills){
+    if (f2rFillKind(d) !== kind) continue;
     for (const [part, rec] of Object.entries(d.parts || {})){
       const row = { doc: d, rec, urls: (d.urls || {})[part] || {} };
       if (!out[part]) out[part] = row;
       else if (out[part].rec.status !== "done" && rec.status === "done") out[part] = Object.assign(row, { newer: out[part].rec });
     }
+  }
+  return out;
+}
+// Every part some redraw covers: its newest GPU redraw (`gpu`) and patch fill (`patch`), either may be absent.
+function f2rFillRows(){
+  const gpu = f2rFillLatest("gpu"), patch = f2rFillLatest("patch"), out = {};
+  for (const part of new Set([...Object.keys(gpu), ...Object.keys(patch)])) out[part] = { gpu: gpu[part] || null, patch: patch[part] || null };
   return out;
 }
 function f2rFillOf(fill){ return f2rFill.fills.find((d) => d.fill === fill) || null; }
@@ -12545,7 +12558,7 @@ function f2rFillOf(fill){ return f2rFill.fills.find((d) => d.fill === fill) || n
 // A part keeps what the author picked; else the redraw the rig is drawn with now, while it is still
 // listed; else its CPU fill.
 function f2rFillPickDefaults(){
-  for (const part of Object.keys(f2rFillLatest())){
+  for (const part of Object.keys(f2rFillRows())){
     if (part in f2rFill.picks) continue;
     const cur = f2rFill.current[part];
     if (cur && f2rFillOf(cur)) f2rFill.picks[part] = cur;
@@ -12563,18 +12576,21 @@ function f2rFillPicks(){
   }
   return out;
 }
-function f2rFillRunning(){ return f2rFill.fills.filter((d) => d.status !== "done"); }
+// The redraws not finished, of a kind or (no kind) of either: a GPU redraw and a patch fill of a cut
+// each run one at a time, apart.
+function f2rFillRunning(kind){ return f2rFill.fills.filter((d) => d.status !== "done" && (!kind || f2rFillKind(d) === kind)); }
 
-// 🎨 (every part that hides enough) or ↻ (one part, a new seed): the touch-ups kept first, since the
-// redraw is made from the cut as stored.
-async function f2rFillStart(parts){
+// 🎨 (every part that hides enough) or ↻ (one part, a new seed) on the GPU, or 🧵 (`patch`: every part,
+// patch-filled on the CPU): the touch-ups kept first, since the redraw is made from the cut as stored.
+async function f2rFillStart(parts, kind = "gpu"){
   if (!f2r.cut || f2r.busy || f2rFill.busy) return;
   if (f2rDirty() && !(await f2rSave())) return;
   const cut = f2r.cut, e = f2r.edit;
+  const quality = kind === "patch" ? "patch" : f2rFill.quality;
   f2rFill.busy = true; f2rFillRender();
-  const unwait = f2rWait("queueing the " + (f2rFill.quality === "detail" ? "High detail " : "") + "redraw on the GPU…");
+  const unwait = f2rWait(kind === "patch" ? "queueing the patch fill…" : "queueing the " + (quality === "detail" ? "High detail " : "") + "redraw on the GPU…");
   try {
-    const body = { job: cut.job, etag: cut.etag, quality: f2rFill.quality };
+    const body = { job: cut.job, etag: cut.etag, quality };
     if (f2r.modules) body.modules = f2r.modules;
     if (e) body.rig = { dir: e.dir, stem: e.stem };
     if (parts){ body.parts = parts; body.seed = Math.floor(Math.random() * 2 ** 31); }
@@ -12585,7 +12601,9 @@ async function f2rFillStart(parts){
     f2rFill.fills = [j.fill, ...f2rFill.fills.filter((d) => d.fill !== j.fill.fill)];
     f2rFill.wait = F2R_FILL_WAIT[0];
     f2rFill.error = "";
-    f2rNote("🎨 " + (j.fill.quality === "detail" ? "High detail redraw" : "redraw") + " queued: " + Object.keys(j.fill.parts).join(", ") + f2rFillCostText(j.fill));
+    f2rNote(f2rFillKind(j.fill) === "patch"
+      ? "🧵 patch fill queued: " + Object.keys(j.fill.parts).join(", ") + " — on the CPU, no GPU; seconds a part"
+      : "🎨 " + (j.fill.quality === "detail" ? "High detail redraw" : "redraw") + " queued: " + Object.keys(j.fill.parts).join(", ") + f2rFillCostText(j.fill));
   } catch (err){
     f2rFill.error = "couldn't queue the redraw: " + (err && err.message ? err.message : err);
   } finally {
@@ -12598,6 +12616,7 @@ async function f2rFillStart(parts){
 }
 
 const F2R_FILL_STATE = { queued: "queued", submitted: "redrawing…", done: "redrawn", failed: "failed: CPU fill kept" };
+const F2R_PATCH_STATE = { queued: "patching…", done: "patched", failed: "patch failed" };
 
 function f2rFillRender(){
   const box = $("#f2rRedrawBody"); if (!box) return;
@@ -12608,14 +12627,18 @@ function f2rFillRender(){
   };
   const head = document.createElement("div"); head.className = "f2rRow"; head.style.margin = "2px 0";
   const state = document.createElement("span"); state.style.cssText = "flex:1;min-width:0;color:var(--dim);";
-  const running = f2rFillRunning();
+  const running = f2rFillRunning("gpu"), patching = f2rFillRunning("patch");
   const cost = running.length ? f2rFillCost(running[0]) : null;
+  const doneOf = (d) => Object.values(d.parts).filter((p) => p.status === "done" || p.status === "failed").length;
+  const busyText = [
+    running.length ? "the GPU is redrawing (" + cost.done + "/" + cost.passes + (cost.passes === Object.keys(running[0].parts).length ? "" : " passes") + ")" : "",
+    patching.length ? "patch-filling (" + doneOf(patching[0]) + "/" + Object.keys(patching[0].parts).length + ")" : "",
+  ].filter(Boolean).join(" · ");
   state.textContent = !f2r.cut ? "✂ Cut first" : f2rFill.busy ? "queueing…"
-    : running.length ? "the GPU is redrawing (" + cost.done + "/" + cost.passes + (cost.passes === Object.keys(running[0].parts).length ? "" : " passes") + ")"
-    : f2rFill.fills.length ? "pick each part's fill" : "CPU fill only";
+    : busyText || (f2rFill.fills.length ? "pick each part's fill" : "CPU fill only");
   if (f2rFill.error){ state.textContent = f2rFill.error; state.style.color = "var(--danger)"; }
   state.title = state.textContent + (running.length ? (running[0].quality === "detail" ? " · High detail" : "") + f2rFillCostText(running[0]) : "");
-  if (!f2rFill.error && f2r.cut && (f2rFill.busy || running.length)) state.prepend(f2rSpin());
+  if (!f2rFill.error && f2r.cut && (f2rFill.busy || running.length || patching.length)) state.prepend(f2rSpin());
   head.appendChild(state);
   const quality = document.createElement("span"); quality.className = "seg f2rQuality";
   for (const [q, label, tip] of [
@@ -12631,42 +12654,74 @@ function f2rFillRender(){
   }
   head.appendChild(quality);
   head.appendChild(icon("🎨", "Redraw what every part hides on the GPU, " + (f2rFill.quality === "detail" ? "High detail" : "Standard") + " (queued; a few minutes)", () => f2rFillStart(null), !f2r.cut || f2r.busy || f2rFill.busy || running.length > 0));
+  head.appendChild(icon("🧵", "Patch fill:fill what every part hides with patches of the part's own pixels, on the CPU (no GPU; seconds a part). Crisp where the CPU fill smears, though now and then it copies a piece from the wrong place: compare each part, then pick Patch where it reads right.", () => f2rFillStart(null, "patch"), !f2r.cut || f2r.busy || f2rFill.busy || patching.length > 0));
   box.appendChild(head);
   if (!f2r.cut) return;
-  const latest = f2rFillLatest();
-  for (const [part, l] of Object.entries(latest)){
+  for (const [part, both] of Object.entries(f2rFillRows())){
+    const l = both.gpu || both.patch;
     const row = document.createElement("div"); row.className = "f2rFill"; row.dataset.part = part;
     const nm = document.createElement("span"); nm.className = "f2rFillName"; nm.textContent = part;
-    const passes = +l.rec.passes || 1;
-    nm.title = part + ": " + (l.rec.made_px || 0).toLocaleString() + " px hidden" + (l.doc.quality === "detail" ? " · High detail, " + passes + " pass" + (passes === 1 ? "" : "es") : "");
+    const passes = both.gpu ? +both.gpu.rec.passes || 1 : 1;
+    nm.title = part + ": " + (l.rec.made_px || 0).toLocaleString() + " px hidden" + (both.gpu && both.gpu.doc.quality === "detail" ? " · High detail, " + passes + " pass" + (passes === 1 ? "" : "es") : "");
     const st = document.createElement("span"); st.className = "f2rFillState";
-    const stale = l.doc.cutEtag && l.doc.cutEtag !== f2r.cut.etag;
-    const pass = passes > 1 && l.rec.status !== "done" && l.rec.status !== "failed" ? " " + (Math.min(passes, (+l.rec.crop || 0) + 1)) + "/" + passes : "";
-    st.textContent = (F2R_FILL_STATE[l.rec.status] || l.rec.status) + pass + (l.newer ? (l.newer.status === "failed" ? " · ↻ failed" : " · redrawing again…") : "");
-    if (l.rec.status === "queued" || l.rec.status === "submitted" || (l.newer && l.newer.status !== "failed")) st.prepend(f2rSpin());
-    if (l.rec.status === "failed"){ st.classList.add("bad"); st.title = l.rec.error || ""; }
+    const stale = [both.gpu, both.patch].some((x) => x && x.doc.cutEtag && x.doc.cutEtag !== f2r.cut.etag);
+    const says = [], why = [];
+    let waiting = false;
+    if (both.gpu){
+      const g = both.gpu;
+      const pass = passes > 1 && g.rec.status !== "done" && g.rec.status !== "failed" ? " " + (Math.min(passes, (+g.rec.crop || 0) + 1)) + "/" + passes : "";
+      says.push((F2R_FILL_STATE[g.rec.status] || g.rec.status) + pass + (g.newer ? (g.newer.status === "failed" ? " · ↻ failed" : " · redrawing again…") : ""));
+      waiting ||= g.rec.status === "queued" || g.rec.status === "submitted" || (g.newer && g.newer.status !== "failed");
+      if (g.rec.status === "failed") why.push("GPU: " + (g.rec.error || "failed"));
+    }
+    if (both.patch){
+      const p = both.patch;
+      says.push(F2R_PATCH_STATE[p.rec.status] || p.rec.status);
+      waiting ||= p.rec.status === "queued";
+      if (p.rec.status === "failed") why.push("Patch fill: " + (p.rec.error || "failed: the CPU fill stays"));
+    }
+    st.textContent = says.join(" · ");
+    if (waiting) st.prepend(f2rSpin());
+    if (why.length){
+      if ([both.gpu, both.patch].filter(Boolean).every((x) => x.rec.status === "failed")) st.classList.add("bad");
+      st.title = why.join("\n");
+    }
     else if (stale){ st.textContent += " · on an earlier cut"; st.title = "Made before the cut was touched up or re-cut: taken only if this part's canvas is unchanged (else its CPU fill is kept)."; }
     const pics = document.createElement("span"); pics.className = "f2rFillPics";
-    pics.title = "Compare the CPU fill (left) with the GPU redraw (right), large";
+    pics.title = "Compare the CPU fill with the patch fill and the GPU redraw, large";
     const before = document.createElement("img"); before.src = l.urls.before; before.alt = part + " with its CPU fill";
     pics.appendChild(before);
-    if (l.urls.after){ const after = document.createElement("img"); after.src = l.urls.after; after.alt = part + " redrawn on the GPU"; pics.appendChild(after); }
-    else { const s = document.createElement("span"); s.textContent = l.rec.status === "failed" ? "✕" : "…"; pics.appendChild(s); }
+    for (const [k, alt] of [["patch", " patch-filled on the CPU"], ["gpu", " redrawn on the GPU"]]){
+      const x = both[k];
+      if (!x) continue;
+      if (x.urls.after){ const after = document.createElement("img"); after.src = x.urls.after; after.alt = part + alt; pics.appendChild(after); }
+      else { const s = document.createElement("span"); s.textContent = x.rec.status === "failed" ? "✕" : "…"; pics.appendChild(s); }
+    }
+    pics.classList.toggle("three", pics.children.length > 2);
     pics.onclick = () => f2rComparePart(f2rFill.peek === part ? null : part);
     const seg = document.createElement("span"); seg.className = "seg";
     const picked = f2rFill.picks[part] || null;
-    const earlier = !!picked && picked !== l.doc.fill;
+    const pickedKind = picked ? f2rFillKind(f2rFillOf(picked)) : null;
     const cpu = document.createElement("button"); cpu.textContent = "CPU";
     cpu.title = "Keep the CPU fill: what the part hides, painted from the part's own colours";
     cpu.className = picked ? "" : "on";
     cpu.onclick = () => { f2rFill.picks[part] = null; f2rFillRender(); };
-    const gpu = document.createElement("button"); gpu.textContent = "GPU";
-    gpu.title = earlier ? "Taking an earlier GPU redraw (the one the rig is drawn with now); click to take the newest once it is done" : "Take the GPU redraw";
-    gpu.className = picked ? "on" : "";
-    gpu.onclick = () => { if (l.rec.status === "done"){ f2rFill.picks[part] = l.doc.fill; f2rFillRender(); } };
     cpu.disabled = f2r.busy;
-    gpu.disabled = f2r.busy || (l.rec.status !== "done" && !earlier);
-    seg.appendChild(cpu); seg.appendChild(gpu);
+    seg.appendChild(cpu);
+    for (const [k, label, take, earlierTip] of [
+      ["patch", "Patch", "Take the patch fill: patches of the part's own pixels, crisp (check it copied nothing from the wrong place)", "Taking an earlier patch fill (the one the rig is drawn with now); click to take the newest"],
+      ["gpu", "GPU", "Take the GPU redraw", "Taking an earlier GPU redraw (the one the rig is drawn with now); click to take the newest once it is done"],
+    ]){
+      const x = both[k];
+      const earlier = pickedKind === k && (!x || picked !== x.doc.fill);
+      if (!x && !earlier) continue;
+      const b = document.createElement("button"); b.textContent = label;
+      b.title = earlier ? earlierTip : take;
+      b.className = pickedKind === k ? "on" : "";
+      b.onclick = () => { if (x && x.rec.status === "done"){ f2rFill.picks[part] = x.doc.fill; f2rFillRender(); } };
+      b.disabled = f2r.busy || ((!x || x.rec.status !== "done") && !earlier);
+      seg.appendChild(b);
+    }
     row.appendChild(nm); row.appendChild(st); row.appendChild(pics); row.appendChild(seg);
     row.appendChild(icon("↻", "Redraw " + part + " again with a new seed, " + (f2rFill.quality === "detail" ? "High detail" : "Standard"), () => f2rFillStart([part]), f2r.busy || f2rFill.busy || running.length > 0));
     box.appendChild(row);
@@ -12681,15 +12736,20 @@ function f2rFillRender(){
   if (f2rFill.peek) f2rComparePart(f2rFill.peek);
 }
 
-// The part's CPU fill and GPU redraw side by side over the stage (✕, Esc or a second click closes it).
+// The part's CPU fill, patch fill and GPU redraw side by side over the stage (✕, Esc or a second
+// click closes it).
 function f2rComparePart(part){
   const box = $("#f2rCompare"); if (!box) return;
-  const l = part && f2rFillLatest()[part];
+  const both = part ? f2rFillRows()[part] : null;
+  const l = both && (both.gpu || both.patch);
   f2rFill.peek = l ? part : null;
   box.innerHTML = "";
   box.classList.toggle("open", !!l);
   if (!l) return;
-  for (const [url, caption] of [[l.urls.before, part + " · CPU fill"], [l.urls.after, part + " · GPU redraw" + (l.rec.status === "done" ? "" : " (" + (F2R_FILL_STATE[l.rec.status] || l.rec.status) + ")")]]){
+  const shown = [[l.urls.before, part + " · CPU fill"]];
+  if (both.patch) shown.push([both.patch.urls.after, part + " · patch fill" + (both.patch.rec.status === "done" ? "" : " (" + (F2R_PATCH_STATE[both.patch.rec.status] || both.patch.rec.status) + ")")]);
+  if (both.gpu) shown.push([both.gpu.urls.after, part + " · GPU redraw" + (both.gpu.rec.status === "done" ? "" : " (" + (F2R_FILL_STATE[both.gpu.rec.status] || both.gpu.rec.status) + ")")]);
+  for (const [url, caption] of shown){
     const f = document.createElement("figure");
     if (url){ const im = document.createElement("img"); im.src = url; im.alt = caption; f.appendChild(im); }
     const c = document.createElement("figcaption"); c.textContent = caption; f.appendChild(c);
@@ -12703,10 +12763,12 @@ function f2rComparePart(part){
 // What the report says of the redraws: taken, kept on the CPU because stale or gone, still running.
 function f2rFillReport(sheet){
   const rows = Object.entries(sheet.parts || {});
-  const taken = rows.filter(([, p]) => p.redraw && p.redraw.taken).map(([n]) => n);
+  const taken = rows.filter(([, p]) => p.redraw && p.redraw.taken && p.filled !== "patch").map(([n]) => n);
+  const patched = rows.filter(([, p]) => p.redraw && p.redraw.taken && p.filled === "patch").map(([n]) => n);
   const refused = rows.filter(([, p]) => p.redraw && !p.redraw.taken).map(([n, p]) => n + " (" + (p.redraw.why === "stale" ? "the part changed since it was redrawn" : "its redraw is gone") + ")");
-  const running = f2rFillRunning();
-  return (taken.length ? "Redrawn on the GPU (🎨): " + taken.join(", ") + ".\n\n" : "") +
+  const running = f2rFillRunning("gpu");
+  return (patched.length ? "Patch-filled (🧵): " + patched.join(", ") + ".\n\n" : "") +
+    (taken.length ? "Redrawn on the GPU (🎨): " + taken.join(", ") + ".\n\n" : "") +
     (refused.length ? "Kept on the CPU fill, their redraw not taken: " + refused.join(", ") + ". 🎨 redraws them again.\n\n" : "") +
     (running.length ? "🎨 The GPU is still redrawing; ✂ Edit cut on the rig shows each part's redraw when it is done, and 🔄 Update rig takes the ones you pick.\n\n" : "");
 }
