@@ -154,26 +154,64 @@ bitmap font cannot; info screens (§4) pick any font. Built (`config/GameInfoSec
 ## 4. Scene Editor — info screens
 
 Same pattern as the bet menu / auto spin (`hudMenuScenes.ts`): role-tagged `canvas`-space takeover
-screens, seeded, then rebuilt by the author with their own art and fonts.
+screens, seeded, then rebuilt by the author with their own art and fonts. Built in Phase 4; state in
+[status/editor.md](../status/editor.md).
 
-- **Role `infoPage`** with `infoSection: <section id>` (like `mode` + `modeId`). One screen per page;
-  ＋ Add screen ▾ → "Info pages" seeds one per resolved section. The screen's order in the list is
-  not the page order — the page order is `info.order` (one fact, one home).
-- **Shown by the engine**, not by Flow: when the player presses PAYTABLE / INFO and the project has an
-  `infoPage` screen for the target section, `<InfoScreens>` mounts it (gated on `stateModal`, like
-  `<BuyFeatureScreen>`); otherwise the coded `InfoOverlay` opens, byte-identical. Pages without a
-  screen fall back to the coded page for that section, so an author can do one page at a time.
-- **Repeater sources** (`REPEATER_SOURCE_CATALOG`): `infoPaytable` (one item per paying symbol:
-  `iconKey`, `payouts` text, per-count `pay5`…`pay2`), `infoPaylines` (one item per line: `index`,
-  `pattern`, `color` — drawn by a built-in `paylineGrid` component), `infoBlocks` (the screen's own
-  section's blocks: `heading`, `body`, `iconKey`). Built-in components `infoSymbolRow`,
-  `infoRuleBlock`, `paylineGrid` are the seeds' item cards; authors restyle them on the Components
-  side (font, colours, art) like any component.
-- **Navigation actions**: `infoNext`, `infoPrev`, `close` (registered actions, each projecting a flow
-  pin as usual). Long rules pages scroll: the `infoBlocks` repeater lays out in a `column` inside a
-  `scroll` box (wheel / drag), so text is never shrunk to fit.
-- **Fonts**: every text node already has the Font Maker font dropdown; the seeds use
-  `info.theme.fontFamily` when set, so `/config`'s font choice and the screens start the same.
+- **Role `infoPage`** with `Scene.infoSection: <section id>` (like `mode` + `modeId`;
+  `SCENE_ROLE_LABELS.infoPage = 'info page'`, so the editor dropdown and the launcher's
+  `normalizeScene` whitelist follow; `infoSection` is kept only on that role). One screen per page;
+  Properties → Screen shows a **page** dropdown of the project's resolved sections (the editor's
+  load runs `resolveGameInfo` with the harvest's most-permissive context). ＋ Add screen ▾ →
+  **Info pages** seeds one per resolved section not yet covered (`missingInfoPageScenes`). The
+  screen's order in the list is not the page order — the page order is `info.order`.
+- **Page sequencing is one helper** (`engine-layout` `infoPages.ts`: `infoPagesFor`,
+  `infoStartPage`, `stepInfoPage`, `infoBlockHeading`), read by the coded `InfoOverlay` and by the
+  game. The cursor is one value (`apps/lines` `infoScreens.svelte.ts` `infoPager`): the overlay binds
+  it (`bind:page`) and resets it on every open, `infoPrev` / `infoNext` step it.
+- **Shown by the engine**, not by Flow: `Game.svelte` reserves every `infoPage` screen from the
+  generic mount, and `<InfoScreens>` (top band, beside the overlay) mounts the screen of the page on
+  screen while the PAYTABLE / INFO modal is open. The overlay takes `authored` (the page ids that have
+  a screen) and fades out on those pages only, so a page without a screen keeps the coded page — an
+  author can do one page at a time. No `infoPage` screen ⇒ `authored` is empty and the overlay runs
+  exactly as before.
+- **Repeater sources** (`REPEATER_SOURCE_CATALOG`, registered by `apps/lines`
+  `registerInfoScreenSources` from the same `infoManifest` the overlay reads; item builders are pure
+  in `infoPages.ts`): `infoPaytable` (per paying symbol: `symbol`, `iconKey` (sprite) or `iconRig` +
+  `iconAnimation` (rig), `payouts` — the coded `x5   $1.00` lines — and `pay5`…`pay2`, at the
+  current bet), `infoPaylines` (per line: `index`, `pattern` `1,0,0,0,1`, `rows`, `color` — the
+  authored colour, else the theme accent), and **`infoBlocks:<sectionId>`** — a page's blocks
+  (`heading` translated with the figure appended, `body` translated, the icon). A repeater is keyed
+  by source name alone, so the page is part of the name: the seed of each rules page writes its own,
+  and the game registers the family once (`registerRepeaterSourceFamily('infoBlocks', …)`; an exact
+  registration of a full name wins). Every value is translated in the source (reactive to the locale)
+  and reactive to the bet.
+- **Built-in cards** (`builtinComponents.ts`, in `RUNTIME_BUILTIN_COMPONENTS`, also registered as
+  built-ins by `registerInfoScreenSources`): `infoSymbolRow` (plate, icon sprite + rig, payouts
+  text), `infoRuleBlock` (heading, wrapping body, icon in a right-hand column) and `paylineGrid`
+  (the coded `PaylineGrid` part draws the line on a rows × reels board fitted inside its `width` ×
+  `height` box, `paylineGrid.ts`). Every text binds `fontFamily` / size / colour params, so an author
+  restyles the cards on the Components side (or per project through component defaults).
+- **Navigation actions**: `infoPrev` / `infoNext` (disabled on the first / last page) and `close`
+  (registered actions, each projecting a flow pin as usual); `infoPageIndicator` is a text source
+  (`2 / 3`, empty for one page) the seeded page line binds.
+- **Scrolling — never shrinking.** `RepeaterNode.scroll { height, width?, barColor? }` clips the items
+  to a viewport (the footprint the anchor reads), scrolls them by wheel and drag when they overflow
+  and draws a thumb; `RepeaterLayout.measure` (column only) stacks each item by the height it really
+  draws (`MeasuredBox.svelte`), the design height standing in until it has drawn. Both are opt-in and
+  byte-identical when absent (`repeaterScroll.ts`). In a viewport an item with no press of its own is
+  inert, so the wheel reaches the scroll surface. The editor draws the viewport and clips the sample
+  items to it.
+- **Seeds** (`infoScreens.ts` `defaultInfoPageScene(section, theme)`): dim backdrop, the title
+  (source-as-key), the page line, a scrolling list (paytable: 3-column `infoSymbolRow` grid;
+  paylines: 4-column `paylineGrid` grid; rules: a measured `infoRuleBlock` column), ‹ / › / ✕
+  buttons. `canvas` space with **Scale with the window**, laid out for the portrait design width. The
+  screen's own text uses `info.theme.fontFamily` / `titleColor` when set; the cards keep their own
+  font param (a seed cannot set a repeated card's params without shadowing the Components side's
+  edit), so the theme font reaches them only through the card's default or project defaults.
+- **Ship chain (rule 8).** The cards are built-ins `collectComponentIds` collects from the seeds'
+  repeaters, so the bake copies them like `optionCard`; fonts picked on the screens ship through
+  `fontExport` (it exports the project's whole font catalog) like any text node's. Nothing new needs
+  export → bake → pull.
 
 ## 5. Localization
 
@@ -195,7 +233,7 @@ screens, seeded, then rebuilt by the author with their own art and fonts.
 | 1 | `gameInfo.ts` model + generator + `GameConfigDoc.info` + validator + normalizer; `harvestGameInfoText` | invisible-game-config, invisible-localization | `check:game-info` (parity for a lines doc, each feature block, overrides, stale flag, required blocks) |
 | 2 | Coded `InfoOverlay` renders `GameInfo`: pages from `sections`, scrolling rules page, block icons, `info.theme` font/colours | engine-pixi-svelte | Borut remake + a ways + a cluster game booted; `check:info-figures` still green |
 | 3 | `/config` Game info section + preview | invisible-game-config | browser click-through; `docs/tools/game-config.md` |
-| 4 | Scene Editor: `infoPage` role, sources, built-in cards, seeds, `<InfoScreens>` takeover, nav actions | invisible-components, engine-pixi-svelte | `check:info-screens`; game without info screens byte-identical |
+| 4 | Scene Editor: `infoPage` role, sources, built-in cards, seeds, `<InfoScreens>` takeover, nav actions — built 2026-12-01 | invisible-components, engine-pixi-svelte | `check:info-screens` (in `check:game-info`); game without info screens byte-identical |
 | 5 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
 
 Each phase is an engine/pipeline change: a branch, every current game builds and looks the same

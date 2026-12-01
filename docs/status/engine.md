@@ -640,6 +640,36 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-01 — **Authored info page screens** (game-info-pages Phase 4,
+  [design §4](../design/game-info-pages.md#4-scene-editor--info-screens); branch
+  `claude/fervent-feynman-frak4r`). A **runtime change** (runtime bytes re-recorded).
+  - **One page sequencing.** `engine-layout` `infoPages.ts` (`infoModalOf`, `infoPagesFor`,
+    `infoStartPage`, `stepInfoPage`, `infoBlockHeading`) is what `InfoOverlay` now pages with, and
+    what the game reads. The overlay takes `bind:page` and `authored` (page ids drawn by a screen; it
+    fades out on those only). `apps/lines` `infoScreens.svelte.ts` holds the one cursor
+    (`infoPager`); the `infoPrev` / `infoNext` actions step it; `close` is `registerHudMenus`'.
+  - **`<InfoScreens>`** (top band, after the overlay) mounts the `infoPage` screen of the page on
+    screen, keyed by screen; `Game.svelte` reserves every `infoPage` screen from the generic mount.
+    With none authored `infoScreen` is never computed and `authored` is empty: the overlay runs as
+    before.
+  - **Sources and cards.** `registerInfoScreenSources` registers `infoPaytable`, `infoPaylines`, the
+    `infoBlocks:<page>` family (`registerRepeaterSourceFamily`, new in `registerRepeaterSources.ts`;
+    an exact name wins) and `infoPageIndicator`, all from `infoManifest`, translated and bet-reactive,
+    and the three cards as built-ins (also in `RUNTIME_BUILTIN_COMPONENTS`). The `PaylineGrid` bound
+    part (`PaylineGridPart.svelte`, `paylineGrid.ts`) draws a line fitted to its box.
+  - **Repeater** gains `scroll` (mask, wheel / drag surface behind the items, thumb; an item with no
+    press is inert inside it so the wheel reaches the surface — found in the render check: a card's
+    whole-instance press target ate the wheel) and `layout.measure` (column stacked by `MeasuredBox`
+    heights). Both absent ⇒ the unchanged render path.
+  - **Verified:** `check:game-info` (with `check:info-screens`), `check:info-figures`,
+    `check:svelte --only` engine-layout / components-ui-pixi / components-ui-html / apps/lines at
+    baseline, `pnpm build --filter=lines...`, launcher build. Lines dev game on the book mock, 1280×720
+    and 412×860 at DPR 2, with a temporary doc of the three seeds (serif font, teal titles, project
+    defaults recolouring the cards): PAYTABLE and INFO open their screens, ‹ / › step pages (greyed at
+    the ends), ✕ closes, the rules list scrolls by wheel and drag with a thumb, the MAX WIN figure is
+    appended to its heading. The fixture was reverted.
+  - **Left:** an author cannot set `scroll` / `measure` from Properties yet; the cards don't take
+    the theme font automatically (design §4 "Seeds").
 - 2026-12-01 — **The coded info screen renders the generated info pages** (game-info-pages Phase 2,
   [game-info-pages](../design/game-info-pages.md); branch `claude/fervent-feynman-frak4r`). A
   **runtime change**: runtime bytes move, and every online game gets it from the release on merge.
