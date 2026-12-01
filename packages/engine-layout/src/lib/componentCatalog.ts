@@ -157,12 +157,6 @@ export const ENGINE_PARAM_CATALOG: EngineParamEntry[] = [
 		label: 'Session Time (operator)',
 		note: 'Time played since the game opened, "H:MM:SS" (digits only — label it yourself). Empty unless the operator\'s page declares `elapsedTime` — gate the box with `sessionTimeShow`. Binding it hides the built-in timer in the operator strip.',
 	},
-	{
-		key: 'infoPageIndicator',
-		kind: 'string',
-		label: 'Info Page (n / total)',
-		note: 'The info page on screen as "2 / 5" — empty when the button opens a single page. Bind a Text Box on an info page screen.',
-	},
 ];
 
 /**
@@ -195,7 +189,6 @@ const COMPOSED_STRING_SOURCE_KEYS = [
 	'autoSpinsWinLimit',
 	'clock',
 	'sessionTime',
-	'infoPageIndicator',
 ];
 export const VALUE_SOURCE_KEYS: string[] = [
 	...VALUE_SOURCE_CATALOG.map((p) => p.key),
@@ -208,6 +201,23 @@ export const VALUE_SOURCE_KEYS: string[] = [
  * a game registers the subset it supports via `registerComponentValues`.
  */
 export const TEXT_SOURCE_KEYS: string[] = ENGINE_PARAM_CATALOG.map((p) => p.key);
+
+/**
+ * The INFO PAGE screens' feeds (`docs/design/game-info-pages.md` §4). Kept OUT of
+ * {@link ENGINE_PARAM_CATALOG} like the Hold and Win feeds, so the source dropdowns of every existing
+ * component stay exactly as they were; the Scene Editor offers them on an `infoPage` screen, and a
+ * Text Box keeps one as its value all the same (a custom source is preserved as an option).
+ */
+export const INFO_PAGE_PARAM_CATALOG: EngineParamEntry[] = [
+	{
+		key: 'infoPageIndicator',
+		kind: 'string',
+		label: 'Info Page (n / total)',
+		note: 'The info page on screen as "2 / 5" — empty when the button opens a single page. Bind a Text Box on an info page screen.',
+	},
+];
+
+export const INFO_PAGE_VALUE_SOURCE_KEYS: string[] = INFO_PAGE_PARAM_CATALOG.map((p) => p.key);
 
 /** One line for both pickers: the unit is what a tier threshold is typed in. */
 const FEATURE_WORTH_NOTE =

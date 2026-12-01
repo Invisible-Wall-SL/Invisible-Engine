@@ -32,7 +32,9 @@ import {
 	ENGINE_ACTION_CATALOG,
 	REPEATER_SOURCE_CATALOG,
 	REPEATER_SOURCE_LABELS,
+	INFO_PAGE_VALUE_SOURCE_KEYS,
 	TEXT_SOURCE_KEYS,
+	VALUE_SOURCE_KEYS,
 } from '../packages/engine-layout/src/lib/componentCatalog.ts';
 import {
 	clampInfoPage,
@@ -392,7 +394,12 @@ check(
 	'catalogs list the sources, labels and the page indicator',
 	['infoPaytable', 'infoPaylines', 'infoBlocks:rules'].every(
 		(k) => REPEATER_SOURCE_CATALOG.includes(k) && REPEATER_SOURCE_LABELS[k],
-	) && TEXT_SOURCE_KEYS.includes('infoPageIndicator'),
+	) && INFO_PAGE_VALUE_SOURCE_KEYS.includes('infoPageIndicator'),
+);
+check(
+	"the page indicator stays out of every existing component's source dropdown",
+	!TEXT_SOURCE_KEYS.includes('infoPageIndicator') &&
+		!VALUE_SOURCE_KEYS.includes('infoPageIndicator'),
 );
 
 // ── 6. geometry ──────────────────────────────────────────────────────────────────────────────────

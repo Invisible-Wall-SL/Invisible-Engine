@@ -2075,6 +2075,9 @@ export const INFO_SYMBOL_ROW_DEF: ComponentDef = {
 	version: 1,
 	scope: 'shared',
 	category: 'ui',
+	// Kind-gated: a paytable row, offered with the info screens to a kind with a board of paying
+	// symbols (every slot kind, match-3). Palette only: the info page seeds place it on any kind.
+	capability: 'board',
 	root: {
 		id: 'infoSymbolRow-root',
 		kind: 'container',
@@ -2164,6 +2167,9 @@ export const INFO_RULE_BLOCK_DEF: ComponentDef = {
 	version: 1,
 	scope: 'shared',
 	category: 'ui',
+	// Kind-gated: a rules card, offered with the info screens to a kind with a board (every slot
+	// kind, match-3). Palette only: the info page seeds place it on any kind.
+	capability: 'board',
 	root: {
 		id: 'infoRuleBlock-root',
 		kind: 'container',
@@ -2274,6 +2280,9 @@ export const PAYLINE_GRID_DEF: ComponentDef = {
 	version: 1,
 	scope: 'shared',
 	category: 'ui',
+	// Kind-gated (a payline diagram: offered with the info screens, to a kind with a board — every
+	// slot kind, as the kind's win model can change in the config). Palette only.
+	capability: 'board',
 	root: {
 		id: 'paylineGrid-root',
 		kind: 'container',
