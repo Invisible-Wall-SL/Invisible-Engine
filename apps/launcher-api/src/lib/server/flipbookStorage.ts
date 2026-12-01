@@ -88,10 +88,10 @@ export async function listClipIds(clientKey: string, projectKey: string): Promis
 export async function listClips(clientKey: string, projectKey: string): Promise<FlipbookClipRow[]> {
 	const prefix = `${clipsPrefix(clientKey, projectKey)}/`;
 	const listed = await listObjects(prefix, 1000);
-	const rows: FlipbookClipRow[] = [];
-	for (const key of listed.keys.filter((k) => k.endsWith(CLIP_DOC_SUFFIX))) {
+	const keys = listed.keys.filter((k) => k.endsWith(CLIP_DOC_SUFFIX));
+	const read = await mapWithConcurrency(keys, CLIP_IO_CONCURRENCY, async (key) => {
 		const id = clipIdFromKey(key);
-		if (!id) continue;
+		if (!id) return null;
 		let name = id;
 		let frames = 0;
 		let assetKey = '';
@@ -127,8 +127,10 @@ export async function listClips(clientKey: string, projectKey: string): Promise<
 				// keep the id as the label — a corrupt doc still lists so it can be opened + fixed
 			}
 		}
-		rows.push({ id, name, frames, assetKey, firstFrame, ...playback });
-	}
+		const row: FlipbookClipRow = { id, name, frames, assetKey, firstFrame, ...playback };
+		return row;
+	});
+	const rows = read.filter((r): r is FlipbookClipRow => r !== null);
 	rows.sort((a, b) => a.name.localeCompare(b.name));
 	return rows;
 }

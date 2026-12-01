@@ -1,8 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { BLUEPRINT_PUBLISH_CAPABILITY, roleHasCapability } from '$lib/roles';
 import { SESSION_COOKIE } from '$lib/server/auth';
+import { mapWithConcurrency } from '$lib/server/concurrency';
 import { loadRegionSet } from '$lib/server/editorRegions';
-import { listClips, loadClip, type FlipbookClipRow } from '$lib/server/flipbookStorage';
+import { CLIP_IO_CONCURRENCY, listClips, loadClip } from '$lib/server/flipbookStorage';
 import { SUB } from '$lib/server/projectPaths';
 import { listObjects } from '$lib/server/r2';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
@@ -36,7 +37,8 @@ interface FlipbookAtlas {
  * as an alt tool, alongside `fx`/`rigger`).
  */
 export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => {
-	if (!locals.user) throw redirect(303, '/login');
+	const user = locals.user;
+	if (!user) throw redirect(303, '/login');
 	const { tools } = await parent();
 	if (!tools.some((t) => t.id === 'flipbook')) {
 		throw error(403, 'Your role does not have access to Invisible Flipbook.');
@@ -44,7 +46,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 	const { clientKey, projectKey } = await resolveToolScope({
 		url,
 		sessionToken: cookies.get(SESSION_COOKIE),
-		user: locals.user,
+		user,
 	});
 
 	const basename = (k: string): string => {
@@ -52,50 +54,47 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		return i === -1 ? k : k.slice(i + 1);
 	};
 
-	const manifestsPrefix = `${SUB.manifests(clientKey, projectKey)}/`;
-	const listed = await listObjects(manifestsPrefix, 500);
-	const manifestKeys = listed.keys.filter((k) => k.toLowerCase().endsWith('.json'));
-
-	const atlases: FlipbookAtlas[] = [];
-	for (const manifestKey of manifestKeys) {
-		const rs = await loadRegionSet(manifestKey);
-		if (!rs.regions.length || !rs.pageKey) continue; // unusable (no regions or no page)
-		atlases.push({
-			manifestKey,
-			label: basename(manifestKey)
-				.replace(/^atlas_manifest_/, '')
-				.replace(/\.json$/i, ''),
-			regions: rs.regions.map((r) => r.name),
+	const loadAtlases = async (): Promise<FlipbookAtlas[]> => {
+		const listed = await listObjects(`${SUB.manifests(clientKey, projectKey)}/`, 500);
+		const manifestKeys = listed.keys.filter((k) => k.toLowerCase().endsWith('.json'));
+		const sets = await mapWithConcurrency(manifestKeys, CLIP_IO_CONCURRENCY, loadRegionSet);
+		const atlases: FlipbookAtlas[] = [];
+		sets.forEach((rs, i) => {
+			if (!rs.regions.length || !rs.pageKey) return; // unusable (no regions or no page)
+			atlases.push({
+				manifestKey: manifestKeys[i],
+				label: basename(manifestKeys[i])
+					.replace(/^atlas_manifest_/, '')
+					.replace(/\.json$/i, ''),
+				regions: rs.regions.map((r) => r.name),
+			});
 		});
-	}
-	atlases.sort((a, b) => a.label.localeCompare(b.label));
+		return atlases.sort((a, b) => a.label.localeCompare(b.label));
+	};
 
-	// Saved-clip index (for the left rail) + the optionally-opened clip.
-	const clips: FlipbookClipRow[] = await listClips(clientKey, projectKey);
-	const openId = url.searchParams.get('clip')?.trim() ?? '';
-	let openedClip: FlipbookClip | null = null;
-	// ETag of the OPENED clip, for the save's compare-and-swap. `null` = nothing opened (the
+	// The opened clip's ETag is for the save's compare-and-swap. `null` = nothing opened (the
 	// author is composing a new clip), which the save asserts with `ifNoneMatch`.
-	let openedEtag: string | null = null;
-	if (openId) {
-		const loaded = await loadClip(clientKey, projectKey, openId);
-		openedClip = loaded.clip;
-		openedEtag = loaded.etag;
-	}
+	const openId = url.searchParams.get('clip')?.trim() ?? '';
+	const loadOpened = async (): Promise<{ clip: FlipbookClip | null; etag: string | null }> =>
+		openId ? loadClip(clientKey, projectKey, openId) : { clip: null, etag: null };
 
 	// Whether THIS user may publish to the shared blueprint library. The proxy
 	// re-checks it server-side (it is the real gate); this only decides whether the
 	// video mode offers the button at all, so nobody is handed a 403 to discover.
-	const [roleOverrides, userOverrides] = await Promise.all([
-		getRoleOverrides(locals.user.role),
-		getToolOverrides(locals.user.id),
+	const loadCanPublish = async (): Promise<boolean> => {
+		const [roleOverrides, userOverrides] = await Promise.all([
+			getRoleOverrides(user.role),
+			getToolOverrides(user.id),
+		]);
+		return roleHasCapability(user.role, BLUEPRINT_PUBLISH_CAPABILITY, roleOverrides, userOverrides);
+	};
+
+	const [atlases, clips, opened, canPublishBlueprints] = await Promise.all([
+		loadAtlases(),
+		listClips(clientKey, projectKey),
+		loadOpened(),
+		loadCanPublish(),
 	]);
-	const canPublishBlueprints = roleHasCapability(
-		locals.user.role,
-		BLUEPRINT_PUBLISH_CAPABILITY,
-		roleOverrides,
-		userOverrides,
-	);
 
 	return {
 		clientKey,
@@ -103,8 +102,8 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		tools,
 		atlases,
 		clips,
-		openedClip,
-		openedEtag,
+		openedClip: opened.clip,
+		openedEtag: opened.etag,
 		canPublishBlueprints,
 	};
 };

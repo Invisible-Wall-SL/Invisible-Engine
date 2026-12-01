@@ -14,6 +14,7 @@
  * here, then hand the resolved manifest key back to the client as `assetKey`.
  */
 import { pickManifestKey } from '../pickSheets';
+import { createSingleFlight } from './concurrency';
 import { isDeployedPageStale, pickDeployedPage } from './deployedPage';
 import {
 	getObjectText,
@@ -177,6 +178,13 @@ function manifestDeployPrefix(manifestKey: string): string | null {
 }
 
 /**
+ * Every manifest of a project shares one `deploy/` prefix, and a page loader resolves its atlases
+ * side by side — without this each one paged the whole folder again. Dedupes only overlapping
+ * calls (nothing is kept once settled), so a fresh deploy is never hidden.
+ */
+const deployListing = createSingleFlight();
+
+/**
  * Prefer the DEPLOYED page so the editor shows the latest Atlas Maker deploy —
  * i.e. exactly what the game loads (deploy/ is the live-asset source of truth).
  * Matches a page under `deploy/` by the sheet's basename stem (the manifest's
@@ -237,7 +245,7 @@ async function findDeployedPage(
 
 	let objs: ListedObject[];
 	try {
-		objs = await listAllObjects(deployPrefix);
+		objs = await deployListing(deployPrefix, () => listAllObjects(deployPrefix));
 	} catch {
 		return null;
 	}
