@@ -3330,10 +3330,10 @@
 					>
 				</div>
 				<InfoTip label="Win chance">
-					A base spin that pays nothing is dealt again, up to this many times, and the first board
-					that pays (or triggers free spins) is kept. Bought rounds, forced rounds and free spins
-					are never boosted. An authoring link plays it once you save; the published game, once you
-					publish.
+					A base spin that pays nothing is dealt again, up to this many times, for a board that pays
+					a win without triggering the bonus, so you get more line wins while the bonus keeps its
+					own rate. Bought rounds, forced rounds and free spins are never boosted. An authoring link
+					plays it once you save; the published game, once you publish.
 				</InfoTip>
 				{#if data.gameType === 'holdAndWin'}
 					<p class="inline-issue warning">
