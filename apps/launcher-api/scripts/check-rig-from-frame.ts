@@ -787,9 +787,11 @@ const detailed = G.fillUrls(cutRoot, {
 	},
 });
 check(
-	'8. the quality round-trips (a redraw that names none is Standard, one that names no quality too); a High detail part shows its passes and their GPU seconds, never its crops',
+	'8. the quality round-trips (a patch fill stays a patch fill; a redraw that names none is Standard, one that names no quality too); a High detail part shows its passes and their GPU seconds, never its crops',
 	G.fillQuality(undefined) === 'standard' &&
 		G.fillQuality('detail') === 'detail' &&
+		G.fillQuality('patch') === 'patch' &&
+		G.fillUrls(cutRoot, { ...shownDoc(), quality: 'patch' }).quality === 'patch' &&
 		G.fillQuality('ultra') === null &&
 		G.fillQuality(2) === null &&
 		shown.quality === 'standard' &&
