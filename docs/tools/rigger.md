@@ -1612,6 +1612,15 @@ never what the frame shows, never the part's outline. It works the same before �
    minutes; the section shows each part queued, redrawing, redrawn or failed, and you can close the
    dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut. One
    redraw of a cut runs at a time (🎨 and ↻ wait for it).
+
+   Beside 🎨, **Standard | High detail** picks how (the page remembers your choice; hover each for
+   what it does). **Standard** is one pass per part, the part shown whole. **High detail** is for a
+   redraw that reads soft or low-res beside the part's own pixels: it redraws a crop round each hidden
+   area, scaled up 2–6× so the model gives it more pixels, stitches it back at the part's own size,
+   matches its sharpness and grain to the part's own pixels round it and feathers it into the seam.
+   It costs about a third more GPU time; once queued, the note and the status's tooltip say how many
+   passes and about how long (and how much more than Standard). A High detail part's row counts its
+   passes while it runs. ↻ uses the choice too.
 2. Each part's row shows its **CPU fill** and, once done, its **GPU redraw**; click the pair to compare
    them large over the stage (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts
    that hide almost nothing, and props, are listed as CPU fill only.

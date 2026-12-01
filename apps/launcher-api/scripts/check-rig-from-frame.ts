@@ -716,6 +716,7 @@ check(
 		'fill',
 		'job',
 		'parts',
+		'quality',
 		'skipped',
 		'status',
 		'urls',
@@ -733,6 +734,48 @@ check(
 		!('after' in shown.urls.upper_arm_l),
 	JSON.stringify(shown.urls),
 );
+const detailed = G.fillUrls(cutRoot, {
+	fill: 'fill-abc124',
+	job: 'f2r-redraw-1',
+	status: 'running',
+	cutEtag: '"c1"',
+	quality: 'detail',
+	parts: {
+		torso: {
+			status: 'queued',
+			made_px: 900,
+			passes: 3,
+			crop: 1,
+			estSeconds: 160,
+			standardSeconds: 50,
+			crops: [{ take: [0, 0, 9, 9], box: [0, 0, 16, 16], size: [96, 96] }],
+			seconds: 40.2,
+		},
+	},
+});
+check(
+	'8. the quality round-trips (a redraw that names none is Standard, one that names no quality too); a High detail part shows its passes and their GPU seconds, never its crops',
+	G.fillQuality(undefined) === 'standard' &&
+		G.fillQuality('detail') === 'detail' &&
+		G.fillQuality('ultra') === null &&
+		G.fillQuality(2) === null &&
+		shown.quality === 'standard' &&
+		detailed.quality === 'detail' &&
+		alike(detailed.parts.torso, {
+			status: 'queued',
+			made_px: 900,
+			seconds: 40.2,
+			passes: 3,
+			crop: 1,
+			estSeconds: 160,
+			standardSeconds: 50,
+		}) &&
+		G.fillUrls(cutRoot, { ...shownDoc(), quality: 'ultra' }).quality === 'standard',
+	JSON.stringify({ q: detailed.quality, part: detailed.parts.torso }),
+);
+function shownDoc() {
+	return { fill: 'fill-abc125', job: 'f2r-redraw-1', status: 'done', cutEtag: null, parts: {} };
+}
 const painted = `${PREFIX}/spines/Painted`;
 const paintedSheet = `${PREFIX}/manifests/atlas_manifest_Painted_parts.json`;
 store.set(`${painted}/source.json`, {

@@ -45,6 +45,16 @@ fixture (`fixtures/rig_from_frame/parts/`). Asserted:
   they have one, with their token and never the shared one;
 - refused: a cut with nothing to redraw, a part not made from it, none named, a bad seed, a bad
   placement, and a second redraw of a cut while one runs;
+- crops (High detail): a padded crop round each hidden area covers every made pixel, scaled up a
+  whole number of times within Qwen-Image's sizes and shown more of the part than it is stitched
+  into; two areas apart are never averaged; a model answering what it was shown stitches back
+  exactly at 1×; a torso longer than 1024 keeps its fine detail through High detail, not Standard;
+- match: a redraw smoother or softer than the art round it is given its grain and sharpness, one as
+  detailed is left alone, flat art gets no grain; seam: the redraw's edge is feathered over SEAM px
+  into the CPU fill, the own pixels and the silhouette untouched;
+- detail: a High detail job runs a pass per crop, each shown exactly its crop, stitched at the
+  canvas's size into its made pixels only; a part left between passes goes on from there; the
+  quality round-trips and an unknown one is refused;
 - a mutant planted per guard turns it red. Each guard runs its jobs under a deadline, so a mutant
   that hangs a job turns it red too instead of hanging the suite.
 
@@ -98,7 +108,7 @@ def check(label: str, cond, detail: str = "") -> bool:
 
 def png(a: np.ndarray) -> bytes:
     buf = io.BytesIO()
-    Image.fromarray(a).save(buf, "PNG")
+    Image.fromarray(a).save(buf, "PNG", compress_level=1)
     return buf.getvalue()
 
 
@@ -222,7 +232,7 @@ def graph_problem(g: dict, have: set[str]) -> str:
 class Fake:
     """A ComfyUI (/object_info, /upload/image, /prompt, /history, /queue, /view, /interrupt) and a
     RunPod endpoint (/v2/<id>/run, /status, /cancel). `modes` per SaveImage prefix substring:
-    "fail" (an execution error), "hang" (never ends), "reject" (/prompt answers 500), "forget"
+    "echo" (the model answers what it was shown), "fail" (an execution error), "hang" (never ends), "reject" (/prompt answers 500), "forget"
     (taken, then never known again), "race" (it finishes as a history read finds it not finished:
     that read and the queue after it both miss it), "flaky404" (RunPod 404s it twice, then answers).
     `info_fail`: how many /object_info reads answer 503."""
@@ -355,7 +365,10 @@ class Fake:
         raise ValueError("no image part")
 
     def result(self, g: dict, images: dict) -> bytes:
-        return paint(images[g["load"]["inputs"]["image"]], images[g["mask_img"]["inputs"]["image"]])
+        shown = images[g["load"]["inputs"]["image"]]
+        if self.mode_of(g) == "echo":
+            return shown
+        return paint(shown, images[g["mask_img"]["inputs"]["image"]])
 
     def prompt(self, h, g: dict) -> None:
         mode = self.mode_of(g)
@@ -1057,11 +1070,246 @@ def g_route() -> bool:
             & check("… routed per user like a render", u._rig_fill().user_comfy_env is u.resolve_user_comfy_env))
 
 
+# --- High detail: crop and stitch, detail matching, the seam ------------------------------------
+
+
+def textured(h: int, w: int, seed: int, grain: float) -> np.ndarray:
+    """Painted-looking RGB: soft shapes, line work and `grain` of fine noise."""
+    rng = np.random.default_rng(seed)
+    base = cv2.GaussianBlur(rng.uniform(40, 220, (h // 16 + 1, w // 16 + 1, 3)).astype(np.float32), (0, 0), 1.0)
+    rgb = cv2.resize(base, (w, h), interpolation=cv2.INTER_CUBIC)
+    for _ in range(max(4, (h * w) // 40000)):
+        p = rng.integers(0, [w, h, w, h])
+        cv2.line(rgb, (int(p[0]), int(p[1])), (int(p[2]), int(p[3])), (20, 20, 30), 2, cv2.LINE_AA)
+    rgb += cv2.GaussianBlur(rng.normal(0, grain, (h, w)).astype(np.float32), (0, 0), 0.6)[..., None]
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
+def opaque(rgb: np.ndarray) -> np.ndarray:
+    a = np.zeros(rgb.shape[:2], np.uint8)
+    h, w = a.shape
+    cv2.ellipse(a, (w // 2, h // 2), (w // 2 - 4, h // 2 - 4), 0, 0, 360, 255, -1)
+    return np.dstack([rgb, a])
+
+
+# A torso far longer than the model's 1024: Standard scales it down, High detail must not.
+LH, LW = 1400, 1100
+LARGE = opaque(textured(LH, LW, 11, 6.0))
+LARGE_MADE = np.zeros((LH, LW), np.uint8)
+cv2.line(LARGE_MADE, (260, 200), (360, 1000), 1, 70)
+cv2.line(LARGE_MADE, (840, 200), (740, 1000), 1, 70)
+cv2.circle(LARGE_MADE, (550, 1250), 30, 1, -1)
+LARGE_MADE = LARGE_MADE.astype(bool) & (LARGE[..., 3] == 255)
+
+
+def hf_energy(rgb: np.ndarray, where: np.ndarray) -> float:
+    return F.detail_of(rgb.astype(np.float32), where)[0]
+
+
+def g_crops() -> bool:
+    cases = [(n, MADE["images"][n], made_mask(n)) for n in (A, B)] + [("large", LARGE, LARGE_MADE)]
+    whole, covered, bounded, exact = True, True, True, {}
+    seen = {}
+    for name, img, m in cases:
+        crops = F.plan_crops(m)
+        h, w = m.shape
+        wsum = np.zeros((h, w), np.float32)
+        for c in crops:
+            x0, y0, x1, y1 = c["box"]
+            k = c["size"][0] / (x1 - x0)
+            whole &= (k == int(k) and 1 <= k <= F.MAX_UP and c["size"][1] == (y1 - y0) * k
+                      and c["size"][0] % 16 == 0 and c["size"][1] % 16 == 0)
+            tx0, ty0, tx1, ty1 = c["take"]
+            bounded &= (0 <= tx0 < tx1 <= w and 0 <= ty0 < ty1 <= h and max(tx1 - tx0, ty1 - ty0) <= F.TILE
+                        and x0 <= tx0 and y0 <= ty0 and tx1 <= x1 and ty1 <= y1
+                        and max(c["size"]) <= F.MAX_SIDE + 16 and c["size"][0] * c["size"][1] <= F.MAX_AREA)
+            at, wt = F.crop_weight(c, h, w)
+            wsum[at] += wt
+        covered &= bool(m.any()) and float(wsum[m].min()) >= 1 - 1e-6 and len(crops) <= F.MAX_PASSES
+        pics = [F.crop_input(img, m, c) for c in crops]
+        back = F.stitched(img, crops, pics)
+        exact[name] = round(float(np.abs(back - F.on_white(img, m))[m].mean()), 3)
+        seen[name] = [(c["box"], c["size"]) for c in crops]
+    apart = np.zeros((600, 600), bool)
+    apart[100:112, 100:112] = apart[100:112, 180:192] = True
+    two = F.plan_crops(apart)
+    owners = np.zeros(apart.shape, np.int32)
+    for c in two:
+        at, wt = F.crop_weight(c, 600, 600)
+        owners[at] += wt > 0
+    alone = len(two) == 2 and int(owners[apart].max()) == 1 and all(
+        apart[max(0, c["box"][1]):c["box"][3], max(0, c["box"][0]):c["box"][2]].sum() > apart[
+            c["take"][1]:c["take"][3], c["take"][0]:c["take"][2]].sum() for c in two)
+    one = F.sized((0, 0, 1000, 900), 1000, 900)
+    flat_made = np.ones((900, 1000), bool)
+    at_one = LARGE[:900, :1000]
+    exact["1x"] = round(float(np.abs(F.stitched(at_one, [one], [F.crop_input(at_one, flat_made, one)])
+                                     - F.on_white(at_one, flat_made)).max()), 3) if one["size"] == [1008, 912] else -1
+    core = cv2.erode(LARGE_MADE.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    own = hf_energy(LARGE[..., :3], core)
+    std = F.after_of(LARGE, LARGE_MADE, png(F.model_input(LARGE, LARGE_MADE)))
+    crops = F.plan_crops(LARGE_MADE)
+    det = F.stitched(LARGE, crops, [F.crop_input(LARGE, LARGE_MADE, c) for c in crops])
+    kept = (round(hf_energy(std[..., :3], core) / own, 2), round(hf_energy(det, core) / own, 2))
+    return (check("High detail cuts a padded crop round each hidden area: every made pixel fully "
+                  "covered (overlapping crops add to one), at most MAX_PASSES passes",
+                  covered, seen)
+            & check("… each crop scaled up a whole number of times, 1 to MAX_UP, its model sides "
+                    "multiples of 16 and within Qwen-Image's sizes, shown more of the part than it is "
+                    "stitched into, stitched into no more than a tile", whole and bounded, seen)
+            & check("… two hidden areas apart are two crops, each shown the other's area as context but "
+                    "stitched into its own alone (two drawings are never averaged into a blur)", alone,
+                    [(c["take"], c["box"]) for c in two])
+            & check("… and a model that answers what it was shown stitches back where it was cut "
+                    "from (exactly, at 1×)", exact["1x"] == 0 and max(exact.values()) < 2.0, exact)
+            & check("the made area is redrawn at the part's own resolution or more: a 1400 px torso "
+                    "keeps its fine detail through High detail, and loses it through Standard's 1024",
+                    kept[1] >= 0.85 and kept[1] - kept[0] >= 0.1, kept))
+
+
+def g_match() -> bool:
+    h, w = 320, 320
+    tex = opaque(textured(h, w, 5, 8.0))
+    op = tex[..., 3] == 255
+    m = np.zeros((h, w), bool)
+    m[110:210, 110:210] = True
+    core = cv2.erode(m.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    ring = (cv2.dilate(m.astype(np.uint8), np.ones((41, 41), np.uint8)).astype(bool) & ~m & op)
+    rgb = tex[..., :3].astype(np.float32)
+    flat = rgb.copy()
+    flat[m] = rgb[m].mean(axis=0)
+    want = F.detail_of(rgb, ring, op)
+    grained = F.detail_of(F.matched(flat, tex, m, 3), core, op)[1]
+    soft = rgb.copy()
+    soft[m] = cv2.GaussianBlur(rgb, (0, 0), 1.0)[m]
+    out = F.matched(soft, tex, m, 3)
+    before, after = F.detail_of(soft, core, op)[0], F.detail_of(out, core, op)[0]
+    plain = opaque(np.full((h, w, 3), 180, np.uint8))
+    cv2.line(plain, (0, 40), (w, 60), (10, 10, 10, 255), 3)
+    pflat = plain[..., :3].astype(np.float32)
+    untouched = np.array_equal(F.matched(pflat, plain, m, 3), pflat)
+    return (check("a redraw smoother than the art round it is given its grain (flat → within "
+                  "0.6–1.4 of the surroundings')", 0.6 * want[1] <= grained <= 1.4 * want[1],
+                  (grained, want[1]))
+            & check("… a softer one is sharpened to its surroundings' fine detail (0.8–1.2 of it)",
+                    0.8 * want[0] <= after <= 1.2 * want[0] and after > 1.5 * before,
+                    (before, after, want[0]))
+            & check("… one as detailed as the art round it is left as it is, flat art round it gets no "
+                    "grain, and nothing off the made pixels changes",
+                    np.array_equal(F.matched(rgb, tex, m, 3), rgb) and untouched
+                    and np.array_equal(out[~m], soft[~m])))
+
+
+def g_seam() -> bool:
+    h, w = 64, 64
+    img = np.dstack([np.full((h, w, 3), 100, np.uint8), np.full((h, w), 255, np.uint8)])
+    img[:, 60:, 3] = 0
+    m = np.zeros((h, w), bool)
+    m[:, 32:60] = True
+    wt = F.seam_weight(img, m)
+    row = [round(float(x), 2) for x in wt[30, 30:40]]
+    flat = np.zeros((h * 2, w * 2, 3), np.uint8)
+    flat[...] = PAINT
+    crop = {"take": [0, 0, w, h], "box": [0, 0, w, h], "size": [w * 2, h * 2]}
+    after = F.detail_after(img, m, [crop], [flat], 1)
+    edge = after[30, 32, :3].astype(int)
+    want = np.rint(0.25 * np.array(PAINT) + 0.75 * 100).astype(int)
+    return (check("the redraw's edge is feathered into the CPU fill's seam over SEAM px (0 on the "
+                  "part's own pixels, a quarter next to them, all of it deeper in)",
+                  row[:2] == [0.0, 0.0] and row[2] == 0.25 and row[5] == 1.0 and wt[30, 59] == 1.0, row)
+            & check("… so a made pixel next to the part's own is a blend of the two, one deeper in is "
+                    "the redraw; the own pixels and the silhouette stay the canvas's",
+                    np.abs(edge - want).max() <= 1 and list(after[30, 45, :3]) == list(PAINT)
+                    and np.array_equal(after[:, :32], img[:, :32]) and np.array_equal(after[..., 3], img[..., 3]),
+                    (edge, want, after[30, 45, :3])))
+
+
+def g_detail() -> bool:
+    # Tiles small enough that a part is several passes (walked, then stitched), and model pictures
+    # small enough that the fake answers them inside the deadline: the geometry is the same at any size.
+    small = {"TILE": 300, "DETAIL_AREA": 300 * 300, "MAX_AREA": 360_000, "MAX_SIDE": 900}
+    real = {k: getattr(F, k) for k in small}
+    for k, v in small.items():
+        setattr(F, k, v)
+    try:
+        return detail_run()
+    finally:
+        for k, v in real.items():
+            setattr(F, k, v)
+
+
+def detail_run() -> bool:
+    FAKE.reset()
+    install(CUT_FILES)
+    doc = F.start({**PLACE, "parts_to_redraw": [A, B], "seed": 7, "cutEtag": '"cut-1"', "quality": "detail"},
+                  prefix=PREFIX, user="u-author", run_on="local", run=False)
+    fid, root = doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
+    planned = all(doc["parts"][n]["crops"] == F.plan_crops(made_mask(n))
+                  and doc["parts"][n]["passes"] == len(doc["parts"][n]["crops"]) for n in (A, B)
+                  ) and max(doc["parts"][n]["passes"] for n in (A, B)) > 1
+    ran = run_job(fid)
+    after_doc = job_doc(fid)
+    first = R2.get(f"{root}/{A}.gpu.png")
+    sent = len(FAKE.submitted)
+
+    def between(d: dict) -> dict:
+        d["parts"][A].update(status="queued", crop=d["parts"][A]["passes"] - 1, ref=None, attempts=0)
+        return {**d, "status": "running"}
+
+    put_doc(fid, between)
+    R2.delete(f"{root}/{A}.gpu.png")
+    resumed = run_job(fid) and len(FAKE.submitted) == sent + 1 and R2.get(f"{root}/{A}.gpu.png") == first
+    passes = sum(after_doc["parts"][n]["passes"] for n in (A, B))
+    sizes = True
+    for g in FAKE.submitted[:sent]:
+        name = g["load"]["inputs"]["image"]
+        mt = re.match(rf"^ftr_{fid}_(.+)_c(\d+)\.png$", name)
+        if not mt:
+            sizes = False
+            continue
+        part = mt.group(1)
+        crop = after_doc["parts"][part]["crops"][int(mt.group(2))]
+        shown = np.array(Image.open(io.BytesIO(FAKE.uploads[name])).convert("RGB"))
+        sizes &= np.array_equal(shown, F.crop_input(MADE["images"][part], made_mask(part), crop))
+    kept, painted = True, True
+    for n in (A, B):
+        cpu, got = rgba(R2.get(f"{root}/{n}.cpu.png")), R2.get(f"{root}/{n}.gpu.png")
+        if got is None:
+            kept = painted = False
+            continue
+        after, made = rgba(got), made_mask(n)
+        kept &= (after.shape == cpu.shape and np.array_equal(after[..., 3], cpu[..., 3])
+                 and np.array_equal(after[~made], cpu[~made]))
+        deep = (F.seam_weight(cpu, made) == 1) & cv2.erode(made.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        painted &= float(np.abs(after[deep, :3].astype(int) - PAINT).mean()) < 25
+    view = F.view(PREFIX, JOB, fid) or {}
+    std, _ = started([A])
+    try:
+        F.start({**PLACE, "parts_to_redraw": [B], "quality": "ultra"}, prefix=PREFIX, user="u",
+                run_on="local", run=False)
+        bad = False
+    except ValueError as e:
+        bad = "quality" in str(e)
+    return (check("High detail plans its crops when it is queued, one pass each, recorded per part",
+                  planned, {n: doc["parts"][n].get("passes") for n in (A, B)})
+            & check("… each pass runs once on the fake ComfyUI, shown exactly its own crop at its model size",
+                    ran and sent == passes and sizes, (sent, passes))
+            & check("… a part left between its passes goes on from there: only what is left is sent, "
+                    "and it is stitched with the pass kept from before", resumed)
+            & check("… the crops stitched into the made pixels at the canvas's own size: the frame's own "
+                    "pixels and the silhouette are the canvas's", kept and painted
+                    and all(after_doc["parts"][n]["status"] == "done" for n in (A, B)))
+            & check("the quality round-trips: queued as High detail, read back as it; Standard by "
+                    "default; an unknown one refused", view.get("quality") == "detail"
+                    and job_doc(std).get("quality") == "standard" and "crops" not in job_doc(std)["parts"][A]
+                    and bad, (view.get("quality"), job_doc(std).get("quality"))))
+
+
 GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_models,
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
           "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
-          "deferred": g_deferred}
+          "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "detail": g_detail}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1116,6 +1364,22 @@ def history_first(self, ref):
 
 real_pass = F._pass
 real_redrawn = P.redrawn
+real_crop_input, real_detail_after, real_start = F.crop_input, F.detail_after, F.start
+real_crop_weight = F.crop_weight
+
+
+def one_fitted_crop(made):
+    """High detail as one crop of all a part hides, fitted to the model's 1 MP (down for a big part)."""
+    ys, xs = np.nonzero(made)
+    return [F.fitted((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))]
+
+
+def shifted_input(img, made, crop):
+    return real_crop_input(img, made, {**crop, "box": [b + 2 for b in crop["box"]]})
+
+
+def as_standard(payload, **kw):
+    return real_start({k: v for k, v in payload.items() if k != "quality"}, **kw)
 
 
 MUTANTS = [
@@ -1159,6 +1423,26 @@ MUTANTS = [
     ("refused", "a second redraw of a running cut queued", lambda: patched(F, "running_fill", lambda *a: None)),
     ("target", "the shared token sent to the author's own ComfyUI",
      lambda: patched(comfy, "routed_headers", lambda base, env: dict(base))),
+    ("crops", "one crop of the whole hidden area, fitted to 1 MP (below a big part's resolution)",
+     lambda: patched(F, "plan_crops", one_fitted_crop)),
+    ("crops", "a crop shown to the model 2 px off where it is stitched back",
+     lambda: patched(F, "crop_input", shifted_input)),
+    ("crops", "the crops not padded round what they redraw",
+     lambda: (lambda u1, u2: lambda: (u1(), u2()))(patched(F, "PAD_MIN", 1), patched(F, "PAD_SHARE", 0.0))),
+    ("crops", "a crop stitched into all it was shown, context and all",
+     lambda: patched(F, "crop_weight", lambda c, h, w: real_crop_weight({**c, "take": [
+         max(0, c["box"][0]), max(0, c["box"][1]), min(w, c["box"][2]), min(h, c["box"][3])]}, h, w))),
+    ("crops", "a fractional scale (the round trip that softens)",
+     lambda: patched(F, "sized", lambda box: F.fitted(box))),
+    ("match", "the made pixels' detail left unmatched", lambda: patched(F, "matched", lambda rgb, img, made, seed: rgb)),
+    ("seam", "a hard seam", lambda: patched(F, "seam_weight", lambda img, made: made.astype(np.float32))),
+    ("detail", "High detail run as Standard", lambda: patched(F, "start", as_standard)),
+    ("detail", "the silhouette taken from the stitch", lambda: patched(F, "detail_after", lambda img, made, c, p, s: np.dstack([
+        real_detail_after(img, made, c, p, s)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
+    ("detail", "every pass stitched from the first pass's picture",
+     lambda: patched(F, "output_key", lambda root, part, k: f"{root}/{part}.out0.png")),
+    ("detail", "every pass shown the first crop",
+     lambda: patched(F, "input_key", lambda root, part, k: f"{root}/{part}.in.png")),
     ("route", "the project's Run generation on ignored",
      lambda: patched(__import__("ui_server"), "RUN_ON_OPTIONS", {})),
 ]

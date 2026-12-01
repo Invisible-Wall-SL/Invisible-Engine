@@ -14,6 +14,11 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    instruction per kind of part to repaint the smear. The model refines the CPU fill rather than
    inventing on a blank hole: shown a grey hole beside the white round the part, it left a limb's
    joint end grey or painted it white (§12 F3, the first real run).
+   **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
+   crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
+   of times to about 1 MP, stitched back at the part's own size and matched to its detail
+   (`detail_after`). A part's passes run in turn, each recorded like a Standard one; its picture is
+   stitched once the last is in.
 3. **Queued and resumed, never waited on in a request.** `start` answers at once. A thread runs the
    job's passes, one pass at a time in the whole process (the GPU is spent serially), each recorded
    in `fill.json` (compare-and-swap) as it is submitted, under a lease on the job. A container that
@@ -30,7 +35,9 @@ model in a subfolder) and whose missing node or model fails the job before anyth
         fill.json         where it runs, each part's pass and its state, the cut's ETag it was made on
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
-        <part>.in.png     what the model is shown: the part alone, CPU-filled, scaled
+        <part>.in.png     what the model is shown: the part alone, CPU-filled, scaled (High detail:
+                          its first crop; <part>.in<k>.png the rest)
+        <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
         <part>.gpu.png    the canvas with the redraw in its made pixels (the "after"), once done
     <client>/<project>/_jobs/rigfill/<fill>.json   `{job}` while the job runs: what the boot sweep reads
 
@@ -41,6 +48,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 import os
 import threading
 import time
@@ -79,6 +87,37 @@ MIN_MADE = 200
 LONG_SIDE = 1024
 GROW = 4
 MAX_PARTS = 24
+# 🎨's quality: "standard" is one pass per part, the part whole at LONG_SIDE; "detail" (High detail)
+# a pass per crop round each hidden area, at the part's own resolution or more (`plan_crops`).
+QUALITIES = ("standard", "detail")
+# What a pass takes on the GPU, for the page to quote: the real runs' ~42–57 s for a Standard pass
+# (a STANDARD_PASS-sized picture), in proportion to its tokens — its picture's, 16 px each, and the
+# edit node's 1 MP reference's, the same for every pass (`pass_seconds`).
+SECONDS_PER_PASS = 50
+STANDARD_PASS = (496, 1024)
+REF_TOKENS = 1024 * 1024 // 256
+# A High detail crop's model picture: about DETAIL_AREA (what the edit node references a picture
+# at), within Qwen-Image's own sizes (1328², 1664×928, … : MAX_AREA, MAX_SIDE), at most MAX_UP times
+# the part's own pixels; a hidden area longer than TILE is tiled.
+DETAIL_AREA = 1024 * 1024
+MAX_AREA = 1_600_000
+MAX_SIDE = 1664
+MAX_UP = 6
+TILE = 1024
+PAD_MIN, PAD_SHARE = 32, 0.35
+CROP_FEATHER = 12
+MAX_PASSES = 6
+# The made pixels' detail matching: HF is what a HF_SIGMA blur takes off; the part's own pixels it is
+# matched to are those within RING px of them; their edge takes the redraw over SEAM px.
+HF_SIGMA = 1.0
+RING = 24
+# Grain is the noise floor: the GRAIN_PERCENTILE of HF's local RMS over GRAIN_WINDOW px; less than
+# GRAIN_MIN missing is none.
+GRAIN_WINDOW, GRAIN_PERCENTILE, GRAIN_MIN = 5, 20, 0.3
+SHARPEN_MAX = 1.0
+# …and only where they have less than this share of their surroundings' (the rest is the art's own).
+SHARPEN_BELOW = 0.85
+SEAM = 3
 PART_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PART_TIMEOUT") or 1800)
 POLL_FIRST, POLL_MAX = 3.0, 15.0
 # A target that does not know a pass just submitted may not have filed it yet.
@@ -115,6 +154,8 @@ PROMPTS = {
     "hand": "Repaint the smeared, blurry patches of this hand so they look like the rest of it: the "
             "same skin, fingers, rings and shading.",
 }
+DETAIL_ASK = (" Match the sharpness, fine texture and line detail of the surrounding painted areas: "
+              "no blur, no smoothing.")
 OTHER = ("Repaint the smeared, blurry patches so they look like the rest of this part of the "
          "character: the same material, colours and shading. Do not draw anything that was in front "
          "of it.")
@@ -153,8 +194,8 @@ def kind_of(part: str) -> str:
     return part[:-2] if part[-2:] in ("_l", "_r") else part
 
 
-def prompt_for(part: str) -> str:
-    return PROMPTS.get(kind_of(part), OTHER) + KEEP
+def prompt_for(part: str, quality: str = "standard") -> str:
+    return PROMPTS.get(kind_of(part), OTHER) + KEEP + (DETAIL_ASK if quality == "detail" else "")
 
 
 def scaled_size(w: int, h: int) -> tuple[int, int]:
@@ -163,22 +204,344 @@ def scaled_size(w: int, h: int) -> tuple[int, int]:
     return max(16, int(round(w * k / 16)) * 16), max(16, int(round(h * k / 16)) * 16)
 
 
-def model_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
-    """The part alone on white, what it covers as the CPU filled it (opaque, so its half-covered rim
-    does not fade into the white), at `scaled_size` (RGB)."""
+def on_white(img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """The part alone on white at its own size, what it covers as the CPU filled it (opaque, so its
+    half-covered rim does not fade into the white): float RGB."""
     a = img[..., 3:4].astype(np.float32) / 255.0
     rgb = img[..., :3].astype(np.float32) * a + 255.0 * (1 - a)
     rgb[made] = img[..., :3][made]
+    return rgb
+
+
+def _resized(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """`a` at `size` (w, h): cubic up, area down (what keeps a down-scaled picture sharp)."""
+    up = size[0] * size[1] >= a.shape[0] * a.shape[1]
+    return cv2.resize(a, size, interpolation=cv2.INTER_CUBIC if up else cv2.INTER_AREA)
+
+
+def model_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """What a Standard pass is shown: `on_white` at `scaled_size` (RGB)."""
     size = scaled_size(img.shape[1], img.shape[0])
-    return np.clip(np.rint(cv2.resize(rgb, size, interpolation=cv2.INTER_CUBIC)), 0, 255).astype(np.uint8)
+    rgb = cv2.resize(on_white(img, made), size, interpolation=cv2.INTER_CUBIC)
+    return np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
+
+
+def _grown(made: np.ndarray) -> np.ndarray:
+    grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * GROW + 1,) * 2)
+    return cv2.dilate(made.astype(np.uint8), grow) * 255
 
 
 def model_mask(made: np.ndarray) -> np.ndarray:
     """The made pixels grown GROW px (the redraw blends into the part's own), at `scaled_size`."""
-    grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * GROW + 1,) * 2)
-    m = cv2.dilate(made.astype(np.uint8), grow) * 255
     size = scaled_size(made.shape[1], made.shape[0])
-    return cv2.resize(m, size, interpolation=cv2.INTER_NEAREST)
+    return cv2.resize(_grown(made), size, interpolation=cv2.INTER_NEAREST)
+
+
+# --- High detail: crop and stitch ------------------------------------------------------------------
+#
+# Why a Standard redraw reads soft beside the part's own pixels (measured on real parts with a hidden
+# band of known truth): the CPU fill it is seeded with holds ~0.2 of the art's fine detail, and the edit
+# model keeps what its reference picture shows in the hole (a grey hole came back grey from pure noise);
+# the part is shown whole at LONG_SIDE, a fractional ×1.4 for the torso; and the made pixels alone take
+# the resample round trip, the own pixels staying native. Parts are template-sized (80–750 px), so a
+# Standard pass scales them up, not down: with a perfect model its round trip keeps ~0.89 of the detail.
+#
+# High detail edits a padded crop round each hidden area instead, shown more of the part round it,
+# scaled up a whole number of times (×2–6) to about the model's 1 MP and never below the part's own
+# resolution (a hidden area longer than TILE is tiled), and stitches each crop into its own area at the
+# part's own size; then the made pixels' sharpness and grain are matched to the part's own pixels round
+# them, and their edge feathered into the CPU fill's seam, so the redraw does not read as a soft patch.
+
+
+def scale_for(bw: int, bh: int) -> int:
+    """The whole number of times a `bw`×`bh` crop is scaled up: the most that keeps it within
+    Qwen-Image's own sizes (MAX_AREA, MAX_SIDE), at most MAX_UP, at least 1 (never below the part's
+    own resolution). Whole, because the round trip at a whole factor keeps more of the finest detail:
+    0.71–0.77 of it at 2–4 against 0.60–0.68 at 1.3–2.4, and all of it at 1."""
+    k = MAX_UP
+    while k > 1 and (bw * bh * k * k > MAX_AREA or max(bw, bh) * k > MAX_SIDE):
+        k -= 1
+    return k
+
+
+def _span(a: int, b: int, want: int, n: int) -> tuple[int, int]:
+    """[a, b) grown about its middle to `want` long, kept on a side `n` long where it fits."""
+    if want <= b - a:
+        return a, b
+    want = min(want, n)
+    a = max(0, min(n - want, (a + b - want) // 2))
+    return a, a + want
+
+
+def sized(take: tuple[int, int, int, int], w: int, h: int) -> dict:
+    """A crop as a pass takes it. `take`: the canvas pixels it is stitched into. `box`: what the model
+    is shown, `take` with more of the part round it until the model's picture is about DETAIL_AREA
+    (the edit node references its picture at 1 MP: a crop that size is referenced at its own scale),
+    its sides then grown (past the canvas, on white, where they must) to a multiple of 16 at the
+    crop's `scale_for`. `size`: the model's picture."""
+    tx0, ty0, tx1, ty1 = take
+    bw, bh = tx1 - tx0, ty1 - ty0
+    k = scale_for(bw, bh)
+    room, cap = DETAIL_AREA / (k * k), MAX_SIDE // k
+    gw, gh = bw, bh
+    if bw * bh < room:
+        grow = (room / (bw * bh)) ** 0.5
+        gw, gh = max(bw, min(w, cap, int(bw * grow))), max(bh, min(h, cap, int(bh * grow)))
+        # One side stopped by the canvas: the other takes the rest of the room.
+        if gw < bw * grow - 1:
+            gh = max(gh, min(h, cap, int(room / gw)))
+        elif gh < bh * grow - 1:
+            gw = max(gw, min(w, cap, int(room / gh)))
+    (x0, x1), (y0, y1) = _span(tx0, tx1, gw, w), _span(ty0, ty1, gh, h)
+    unit = 16 // math.gcd(k, 16)
+
+    def whole(a: int, b: int) -> tuple[int, int]:
+        extra = -(b - a) % unit
+        return a - extra // 2, b + extra - extra // 2
+
+    (x0, x1), (y0, y1) = whole(x0, x1), whole(y0, y1)
+    return {"take": list(take), "box": [x0, y0, x1, y1], "size": [(x1 - x0) * k, (y1 - y0) * k]}
+
+
+def fitted(take: tuple[int, int, int, int]) -> dict:
+    """The fallback crop of all a part hides, fitted to DETAIL_AREA (down where it is larger)."""
+    x0, y0, x1, y1 = take
+    k = min(MAX_UP, (DETAIL_AREA / ((x1 - x0) * (y1 - y0))) ** 0.5)
+    return {"take": list(take), "box": list(take),
+            "size": [max(16, int(np.ceil((x1 - x0) * k / 16)) * 16),
+                     max(16, int(np.ceil((y1 - y0) * k / 16)) * 16)]}
+
+
+def _padded(box: tuple[int, int, int, int], w: int, h: int) -> tuple[int, int, int, int]:
+    x0, y0, x1, y1 = box
+    pad = max(PAD_MIN, int(round(PAD_SHARE * max(x1 - x0, y1 - y0))))
+    return max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad)
+
+
+def _union(a, b):
+    return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+
+
+def _meets(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _area(b) -> int:
+    return (b[2] - b[0]) * (b[3] - b[1])
+
+
+def _merged(boxes: list) -> list:
+    """`boxes` with every two that overlap made one, and then the cheapest pairs joined until at most
+    MAX_PASSES are left."""
+    boxes = list(boxes)
+    while True:
+        pair = next(((i, j) for i in range(len(boxes)) for j in range(i + 1, len(boxes))
+                     if _meets(boxes[i], boxes[j])), None)
+        if pair is None and len(boxes) <= MAX_PASSES:
+            return boxes
+        if pair is None:
+            pair = min(((i, j) for i in range(len(boxes)) for j in range(i + 1, len(boxes))),
+                       key=lambda p: _area(_union(boxes[p[0]], boxes[p[1]]))
+                       - _area(boxes[p[0]]) - _area(boxes[p[1]]))
+        i, j = pair
+        boxes[i] = _union(boxes[i], boxes[j])
+        del boxes[j]
+
+
+def _tiles(box, made: np.ndarray) -> list:
+    """`box` cut into tiles no side longer than TILE, overlapping by 2 × CROP_FEATHER (so the
+    feathered weights add to one everywhere), the tiles with nothing made in them left out."""
+    x0, y0, x1, y1 = box
+    over = 2 * CROP_FEATHER
+
+    def cuts(a: int, b: int) -> list[tuple[int, int]]:
+        n = max(1, int(np.ceil((b - a - over) / (TILE - over))))
+        if n == 1:
+            return [(a, b)]
+        step = (b - a - over) / n
+        return [(a + int(round(i * step)), min(b, a + int(round(i * step)) + int(np.ceil(step)) + over))
+                for i in range(n)]
+
+    return [(tx0, ty0, tx1, ty1) for ty0, ty1 in cuts(y0, y1) for tx0, tx1 in cuts(x0, x1)
+            if made[ty0:ty1, tx0:tx1].any()]
+
+
+def plan_crops(made: np.ndarray) -> list[dict]:
+    """High detail's passes for one part (`sized`): a padded crop round each hidden area (areas
+    nearer than PAD_MIN one crop; a crop longer than TILE tiled), each at least the part's own
+    resolution. A part that would take more than MAX_PASSES is one crop of all it hides, fitted to
+    DETAIL_AREA."""
+    h, w = made.shape
+    near = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (PAD_MIN + 1,) * 2)
+    n, labels = cv2.connectedComponents(cv2.dilate(made.astype(np.uint8), near), connectivity=8)
+    boxes = []
+    for i in range(1, n):
+        ys, xs = np.nonzero((labels == i) & made)
+        if len(xs):
+            boxes.append(_padded((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1), w, h))
+    tiles = [t for b in _merged(boxes) for t in _tiles(b, made)]
+    if len(tiles) > MAX_PASSES:
+        ys, xs = np.nonzero(made)
+        return [fitted(_padded((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1), w, h))]
+    return [sized(t, w, h) for t in tiles]
+
+
+def _cut(a: np.ndarray, box: list[int], fill: float) -> np.ndarray:
+    """`a` cut to `box`, what lies past its edges `fill`."""
+    x0, y0, x1, y1 = box
+    h, w = a.shape[:2]
+    out = np.full((y1 - y0, x1 - x0, *a.shape[2:]), fill, a.dtype)
+    sx0, sy0, sx1, sy1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+    out[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = a[sy0:sy1, sx0:sx1]
+    return out
+
+
+def crop_input(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
+    """What a High detail pass is shown: `on_white` cut to the crop, at its model size (RGB):
+    Lanczos up (a shade sharper than cubic), area down for the fallback."""
+    part = _cut(on_white(img, made), crop["box"], 255.0)
+    size = tuple(crop["size"])
+    up = size[0] >= part.shape[1]
+    rgb = cv2.resize(part, size, interpolation=cv2.INTER_LANCZOS4 if up else cv2.INTER_AREA)
+    return np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
+
+
+def crop_mask(made: np.ndarray, crop: dict) -> np.ndarray:
+    """The made pixels grown GROW px, cut to the crop, at its model size."""
+    return cv2.resize(_cut(_grown(made), crop["box"], 0), tuple(crop["size"]),
+                      interpolation=cv2.INTER_NEAREST)
+
+
+def _ramp(a: int, b: int, n: int) -> np.ndarray:
+    """Across [a, b) of a side n long, on the canvas: 1 inside, falling over CROP_FEATHER to an edge
+    that is not the canvas's (a crop's own edge blends into the next crop; the canvas's does not)."""
+    i = np.arange(max(0, a), min(n, b), dtype=np.float32) + 0.5
+    far = np.full_like(i, np.inf)
+    d = np.minimum(i - a if a > 0 else far, b - i if b < n else far)
+    return np.clip(d / CROP_FEATHER, 0.0, 1.0).astype(np.float32)
+
+
+def crop_weight(crop: dict, h: int, w: int) -> tuple[tuple[slice, slice], np.ndarray]:
+    """Where on an h×w canvas a crop is stitched (its `take`: never the context round it, so two
+    crops' drawings are not averaged into a blur) and how much of it is taken there (`_ramp`)."""
+    x0, y0, x1, y1 = crop["take"]
+    at = (slice(max(0, y0), min(h, y1)), slice(max(0, x0), min(w, x1)))
+    return at, np.minimum(_ramp(y0, y1, h)[:, None], _ramp(x0, x1, w)[None, :])
+
+
+def picture(blob: bytes) -> np.ndarray:
+    """A pass's answer as RGB."""
+    return np.array(Image.open(io.BytesIO(blob)).convert("RGB"))
+
+
+def stitched(img: np.ndarray, crops: list[dict], pictures: list[np.ndarray]) -> np.ndarray:
+    """The crops' pictures (RGB) back at the part's own size, each where it was cut from, tiles that
+    overlap feathered into each other: float RGB at the canvas's size (the CPU fill where no crop
+    is)."""
+    h, w = img.shape[:2]
+    acc = np.zeros((h, w, 3), np.float32)
+    wsum = np.zeros((h, w), np.float32)
+    for crop, pic in zip(crops, pictures):
+        x0, y0, x1, y1 = crop["box"]
+        out = _resized(pic.astype(np.float32), (x1 - x0, y1 - y0))
+        at, wt = crop_weight(crop, h, w)
+        out = out[at[0].start - y0:at[0].stop - y0, at[1].start - x0:at[1].stop - x0]
+        acc[at] += out * wt[..., None]
+        wsum[at] += wt
+    rgb = img[..., :3].astype(np.float32).copy()
+    hit = wsum > 0
+    rgb[hit] = acc[hit] / wsum[hit][:, None]
+    return rgb
+
+
+def pass_seconds(size) -> float:
+    """About what a pass on a `size` picture takes on the GPU (see SECONDS_PER_PASS)."""
+    def tokens(w: int, h: int) -> int:
+        return (w // 16) * (h // 16) + REF_TOKENS
+
+    return SECONDS_PER_PASS * tokens(*size) / tokens(*STANDARD_PASS)
+
+
+def _blur(a: np.ndarray, opacity: np.ndarray) -> np.ndarray:
+    """`a` blurred HF_SIGMA over its opaque pixels only: what lies past the silhouette (whatever
+    RGB a transparent pixel holds) never bleeds into it."""
+    o = opacity.astype(np.float32)
+    num = cv2.GaussianBlur(a * (o[..., None] if a.ndim == 3 else o), (0, 0), HF_SIGMA)
+    den = np.maximum(cv2.GaussianBlur(o, (0, 0), HF_SIGMA), 1e-3)
+    return num / (den[..., None] if a.ndim == 3 else den)
+
+
+def _lum(rgb: np.ndarray) -> np.ndarray:
+    return rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+
+
+def _grain(hf: np.ndarray) -> np.ndarray:
+    """The local RMS of `hf` over GRAIN_WINDOW px."""
+    return np.sqrt(np.maximum(cv2.blur(hf * hf, (GRAIN_WINDOW, GRAIN_WINDOW)), 0.0))
+
+
+def detail_of(rgb: np.ndarray, where: np.ndarray, opacity: np.ndarray | None = None) -> tuple[float, float]:
+    """How much fine detail `rgb` has in `where`: the high-frequency energy (mean |HF|, line work and
+    all) and the grain — the noise floor, the GRAIN_PERCENTILE of the local RMS of HF: what its
+    flattest areas carry, which line work, hair and eyes do not move (cel-shaded art has about none).
+    HF is what an HF_SIGMA blur over the `opacity` takes off."""
+    lum = _lum(rgb)
+    hf = lum - _blur(lum, np.ones(lum.shape, bool) if opacity is None else opacity)
+    if int(where.sum()) < 16:
+        return 0.0, 0.0
+    return float(np.abs(hf[where]).mean()), float(np.percentile(_grain(hf)[where], GRAIN_PERCENTILE))
+
+
+def matched(rgb: np.ndarray, img: np.ndarray, made: np.ndarray, seed: int) -> np.ndarray:
+    """`rgb`'s made pixels given the sharpness and grain of the part's own pixels round them (within
+    RING px): an unsharp mask up to SHARPEN_MAX where they are softer, then luminance grain where
+    they are smoother. Measured and sharpened over the opaque pixels alone, away from the silhouette;
+    flat art (no grain round it) gets none."""
+    opaque = img[..., 3] == 255
+    inner = np.ones((3, 3), np.uint8)
+    deep = cv2.erode(opaque.astype(np.uint8), inner, iterations=3).astype(bool)
+    core = cv2.erode(made.astype(np.uint8), inner, iterations=2).astype(bool) & deep
+    ring = (cv2.dilate(made.astype(np.uint8), np.ones((2 * RING + 1,) * 2, np.uint8)).astype(bool)
+            & cv2.erode((opaque & ~made).astype(np.uint8), inner, iterations=2).astype(bool) & deep)
+    if core.sum() < 16 or ring.sum() < 16:
+        return rgb
+    want_hf, want_grain = detail_of(img[..., :3].astype(np.float32), ring, opaque)
+    got_hf, _ = detail_of(rgb, core, opaque)
+    out = rgb.copy()
+    if 0 < got_hf < SHARPEN_BELOW * want_hf:
+        k = min(SHARPEN_MAX, want_hf / got_hf - 1.0)
+        out = out + k * (out - _blur(out, opaque))
+    _, got_grain = detail_of(out, core, opaque)
+    add = (max(0.0, want_grain ** 2 - got_grain ** 2)) ** 0.5
+    if add > GRAIN_MIN:
+        noise = np.random.default_rng(seed).normal(0.0, 1.0, made.shape).astype(np.float32)
+        hf = noise - _blur(noise, np.ones(made.shape, bool))
+        out = out + (add / float(np.median(_grain(hf)))) * hf[..., None]
+    rgb = rgb.copy()
+    rgb[made] = out[made]
+    return rgb
+
+
+def seam_weight(img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """How much of the redraw each made pixel takes: rising over SEAM px from the part's own pixels
+    (the CPU fill's seam there is the part's own colours continued), 1 deeper in and along the
+    silhouette; 0 off the made pixels."""
+    own = (img[..., 3] > 0) & ~made
+    d = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    return np.where(made, np.clip(d / (SEAM + 1), 0.0, 1.0), 0.0).astype(np.float32)
+
+
+def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures: list[np.ndarray],
+                 seed: int) -> np.ndarray:
+    """The canvas with a High detail redraw in its made pixels: the crops stitched, matched to the
+    part's own detail, feathered into the seam. The frame's own pixels and the silhouette (alpha)
+    stay the canvas's."""
+    rgb = matched(stitched(img, crops, pictures), img, made, seed)
+    a = seam_weight(img, made)[..., None]
+    mixed = a * rgb + (1 - a) * img[..., :3].astype(np.float32)
+    after = img.copy()
+    after[made, :3] = np.clip(np.rint(mixed[made]), 0, 255).astype(np.uint8)
+    return after
 
 
 def graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: str) -> dict:
@@ -427,6 +790,17 @@ def _pointer(prefix: str, fid: str) -> str:
     return f"{prefix}/_jobs/rigfill/{fid}.json"
 
 
+def input_key(root: str, part: str, k: int) -> str:
+    """What pass `k` of a part is shown: the first `<part>.in.png` (the page shows it), the rest
+    numbered."""
+    return f"{root}/{part}.in.png" if k == 0 else f"{root}/{part}.in{k}.png"
+
+
+def output_key(root: str, part: str, k: int) -> str:
+    """The model's picture of High detail pass `k`, kept until the last one is stitched."""
+    return f"{root}/{part}.out{k}.png"
+
+
 def _png(arr: np.ndarray) -> bytes:
     buf = io.BytesIO()
     Image.fromarray(arr).save(buf, "PNG")
@@ -481,8 +855,11 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     least MIN_MADE pixels), `seed` and `cutEtag` (the cut's `cut.json` ETag the page shows). The
     canvases are made and stored at once (seconds of CPU); the passes run on a thread. ValueError for
     anything the author can fix."""
-    v = P.validate({k: x for k, x in payload.items() if k not in ("parts_to_redraw", "seed", "cutEtag")},
-                   sheet=False)
+    v = P.validate({k: x for k, x in payload.items()
+                    if k not in ("parts_to_redraw", "seed", "cutEtag", "quality")}, sheet=False)
+    quality = payload.get("quality", "standard")
+    if quality not in QUALITIES:
+        raise ValueError("quality is " + " or ".join(QUALITIES) + ".")
     only = payload.get("parts_to_redraw")
     if only is not None and not (isinstance(only, list) and only and all(isinstance(n, str) for n in only)):
         raise ValueError("parts_to_redraw names the parts to redraw.")
@@ -526,14 +903,24 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     for i, (n, (img, mask, count)) in enumerate(parts.items()):
         storage.put(f"{root}/{n}.cpu.png", _png(img), "image/png")
         storage.put(f"{root}/{n}.mask.png", _png(mask.astype(np.uint8) * 255), "image/png")
-        storage.put(f"{root}/{n}.in.png", _png(model_input(img, mask)), "image/png")
         w, h = img.shape[1], img.shape[0]
+        standard = round(pass_seconds(scaled_size(w, h)))
         recs[n] = {"status": "queued", "seed": (seed + i) % 2 ** 53, "made_px": count,
-                   "size": [w, h], "scaled": list(scaled_size(w, h)), "attempts": 0}
+                   "size": [w, h], "scaled": list(scaled_size(w, h)), "attempts": 0, "passes": 1,
+                   "estSeconds": standard, "standardSeconds": standard}
+        if quality == "detail":
+            crops = plan_crops(mask)
+            for k, crop in enumerate(crops):
+                storage.put(input_key(root, n, k), _png(crop_input(img, mask, crop)), "image/png")
+            recs[n].update(crops=crops, crop=0, passes=len(crops),
+                           estSeconds=round(sum(pass_seconds(c["size"]) for c in crops)))
+        else:
+            storage.put(input_key(root, n, 0), _png(model_input(img, mask)), "image/png")
     doc = {
         "version": 1, "fill": fid, "job": v["job"], "cutEtag": cut_etag, "by": user or "",
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "madeAt": _now(),
-        "status": "queued", "target": target_of(run_on, user), "parts": recs, "skipped": skipped,
+        "status": "queued", "quality": quality, "target": target_of(run_on, user), "parts": recs,
+        "skipped": skipped,
     }
     storage.put(f"{root}/fill.json", json.dumps(doc, indent=1).encode(), "application/json",
                 if_none_match="*")
@@ -710,10 +1097,13 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             if rec["attempts"] >= ATTEMPTS:
                 _set_part(key, part, status="failed", error="lost by the GPU service twice")
                 return
-            prefix = f"ftr_{doc['fill']}_{part}"
-            images = {f"{prefix}.png": _get(f"{root}/{part}.in.png"),
-                      f"{prefix}_mask.png": _png(model_mask(_mask_of(root, part)))}
-            g = graph(f"{prefix}.png", f"{prefix}_mask.png", prompt_for(part), rec["seed"], models, prefix)
+            crops, k = rec.get("crops"), int(rec.get("crop") or 0)
+            prefix = f"ftr_{doc['fill']}_{part}" + (f"_c{k}" if crops else "")
+            made = _mask_of(root, part)
+            images = {f"{prefix}.png": _get(input_key(root, part, k)),
+                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k]) if crops else model_mask(made))}
+            g = graph(f"{prefix}.png", f"{prefix}_mask.png",
+                      prompt_for(part, "detail" if crops else "standard"), rec["seed"] + k, models, prefix)
             try:
                 ref = transport.submit(g, images)
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill
@@ -741,18 +1131,43 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
         if state == "stop":
             return
         extra = {"usage": usage} if usage else {}
+        crops, k = rec.get("crops"), int(rec.get("crop") or 0)
+        if usage and crops:
+            extra = {"usage": _summed(rec.get("usage"), usage)}
+        seconds = round(float(rec.get("seconds") or 0) + _now() - float(rec["submittedAt"]), 1)
+        if state == "done" and crops and k + 1 < len(crops):
+            storage.put(output_key(root, part, k), got, "image/png")
+            _set_part(key, part, status="queued", crop=k + 1, ref=None, attempts=0, seconds=seconds,
+                      **extra)
+            continue
         if state == "done":
             try:
                 img = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
-                after = _png(after_of(img, _mask_of(root, part), got))
+                made = _mask_of(root, part)
+                if crops:
+                    pictures = [picture(_get(output_key(root, part, i))) for i in range(k)] + [picture(got)]
+                    after = _png(detail_after(img, made, crops, pictures, int(rec["seed"])))
+                else:
+                    after = _png(after_of(img, made, got))
             except Exception as e:  # noqa: BLE001 — an unreadable picture fails this part only
                 _set_part(key, part, status="failed", error=f"the picture could not be read: {e}", **extra)
                 return
             storage.put(f"{root}/{part}.gpu.png", after, "image/png")
-            _set_part(key, part, status="done", seconds=round(_now() - rec["submittedAt"], 1), **extra)
+            _set_part(key, part, status="done", seconds=seconds, **extra)
         else:
             _set_part(key, part, status="failed", error=str(got)[:400], **extra)
         return
+
+
+def _summed(before: dict | None, now: dict) -> dict:
+    """A part's billed time over its passes so far: each pass's seconds added up."""
+    if not isinstance(before, dict):
+        return now
+    out = {**now}
+    for k in ("seconds", "executionSeconds", "delaySeconds"):
+        if isinstance(before.get(k), (int, float)) and isinstance(now.get(k), (int, float)):
+            out[k] = round(float(before[k]) + float(now[k]), 3)
+    return out
 
 
 def record_submission(key: str, part: str, rec: dict) -> dict | None:
