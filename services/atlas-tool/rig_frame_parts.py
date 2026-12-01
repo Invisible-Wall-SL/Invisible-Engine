@@ -37,6 +37,10 @@ reported with the frame it came from. A part the rig's template draws no image f
 out: docs/design/rig-modules.md §5) is drawn into the part the request's `merge` names (a hand into
 its forearm), the props it hosts with it. The report goes to `parts.json` in the job's folder and
 back to the launcher.
+
+A cut whose frame had its background taken off (`cut.json`'s `matte`) is read with the alpha the
+author's brush left in its label map (`rig_frame_matte.brushed`): a pixel painted onto a part is the
+character's, one painted to the background is not — every frame a part is taken from alike.
 """
 from __future__ import annotations
 
@@ -51,6 +55,7 @@ import numpy as np
 from PIL import Image
 
 import pack as packer
+import rig_frame_matte as M
 import rig_from_frame as R
 
 FILLS = ("cpu",)
@@ -692,7 +697,10 @@ def _cut_files(root: str, get) -> tuple[dict, np.ndarray, np.ndarray, dict]:
         labels = labels[..., 0]
     if labels.shape != rgba.shape[:2]:
         raise ValueError("The cut's label map is not the frame's size.")
-    return json.loads(files["cut.json"]), rgba, labels, json.loads(files["track.json"])
+    cut = json.loads(files["cut.json"])
+    if cut.get("matte"):
+        rgba = M.brushed(rgba, labels, int(cut.get("background", R.BACKGROUND)))
+    return cut, rgba, labels, json.loads(files["track.json"])
 
 
 def from_other_cut(job: str, names: list[str], v: dict, project_prefix: str, get) -> dict:
