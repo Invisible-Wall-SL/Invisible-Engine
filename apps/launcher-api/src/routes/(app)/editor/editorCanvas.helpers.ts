@@ -457,6 +457,11 @@ export function repeaterPlaceholderGrid(
 	}
 	cols = Math.max(1, cols);
 	const rows = Math.max(1, Math.ceil(count / cols));
+	const w = cols * itemW + (cols - 1) * gap;
+	const h = rows * itemH + (rows - 1) * gap;
+	// A scroll viewport (`node.scroll`) is the footprint the anchor reads, as in game: the items start
+	// at its top, and the canvas clips them to it.
+	const view = node.scroll && !node.count ? node.scroll : undefined;
 	return {
 		cols,
 		rows,
@@ -464,9 +469,20 @@ export function repeaterPlaceholderGrid(
 		itemH,
 		gap,
 		count,
-		w: cols * itemW + (cols - 1) * gap,
-		h: rows * itemH + (rows - 1) * gap,
+		w: view ? (view.width ?? w) : w,
+		h: view ? view.height : h,
 	};
+}
+
+/** Whether repeater box `y` (its top, in the grid's frame) starts inside a scroll viewport — the
+ *  text overlay leaves out the items the canvas clips away. Always true with no viewport. */
+export function repeaterBoxInView(
+	node: Extract<LayoutNode, { kind: 'repeater' }>,
+	grid: RepeaterPlaceholderGrid,
+	top: number,
+	y: number,
+): boolean {
+	return !node.scroll || node.count !== undefined || y < top + grid.h;
 }
 
 /** One synthetic per-item box for a `repeater`'s editor preview. */

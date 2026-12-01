@@ -3497,6 +3497,13 @@
 		// Group backdrop so the repeated set still reads as one node.
 		ctx.fillStyle = 'rgba(200, 163, 255, 0.06)';
 		ctx.fillRect(left, top, g.w, g.h);
+		// A scroll viewport clips the items to it, as the game's mask does (unscrolled: the first ones).
+		ctx.save();
+		if (node.scroll) {
+			ctx.beginPath();
+			ctx.rect(left, top, g.w, g.h);
+			ctx.clip();
+		}
 
 		if (def && !(componentDepth >= MAX_COMPONENT_DEPTH || componentStack.includes(def.id))) {
 			// Expand the REAL component per box. The bind-rig preview bundle is resolved from the
@@ -3540,11 +3547,12 @@
 				ctx.strokeRect(x, y, g.itemW, g.itemH);
 			}
 		}
+		ctx.restore();
 
 		ctx.fillStyle = '#e8e8ee';
 		ctx.font = '14px sans-serif';
 		ctx.fillText(
-			`⧉ ${node.label ?? 'Repeater'} · ${node.componentId} ×${g.count}`,
+			`⧉ ${node.label ?? 'Repeater'} · ${node.componentId} ×${g.count}${node.scroll ? ' · scrolls' : ''}`,
 			left + 8,
 			top + 20,
 		);

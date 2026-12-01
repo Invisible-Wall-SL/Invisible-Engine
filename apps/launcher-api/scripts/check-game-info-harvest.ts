@@ -4,6 +4,9 @@
  *
  *   pnpm --filter launcher-api check:game-info-harvest   (run by the root `pnpm check:game-info`)
  *
+ * Phase 4 adds the authored info screens: an `infoPage` screen keeps its page on save, its own text
+ * is a row of its scene while its cards' fed text is not, and the editor frames a scroll list.
+ *
  * Pins: one "Game info" section, origin `gameConfig`; every page title, generated heading and body
  * is a row, the operator-gated ones too (the harvest reads the most permissive context); the
  * author's rewordings, custom blocks and custom pages are rows; a figure printed beside a heading
@@ -12,14 +15,29 @@
 
 import { readFileSync } from 'node:fs';
 import {
+	HARVEST_INFO_CTX,
 	LEGACY_INFO_COPY,
+	resolveGameInfo,
 	bookOfThermopylaePreset,
 	normalizeGameConfigDoc,
 	type GameConfigDoc,
 } from 'game-config';
 import {
+	BUILTIN_COMPONENTS,
+	defaultInfoPageScene,
+	type ComponentDef,
+	type LayoutDoc,
+} from 'engine-layout';
+import { normalizeDoc } from '../src/lib/server/editorStorage.ts';
+import {
+	repeaterBoxInView,
+	repeaterBoxes,
+	repeaterPlaceholderGrid,
+} from '../src/routes/(app)/editor/editorCanvas.helpers.ts';
+import {
 	GAME_INFO_SECTION_ID,
 	harvestGameInfoText,
+	harvestSceneText,
 } from '../src/lib/server/localizationHarvest.ts';
 
 let failures = 0;
@@ -110,6 +128,57 @@ check(
 	at('...harvestGameInfoText(gameConfig.doc)') > 0 &&
 		at('...harvestGameInfoText(gameConfig.doc)') < at('...harvestUiText()'),
 );
+
+// The authored info page screens (Phase 4): the screen's own text is a row of its scene, the cards'
+// repeater-fed values are not (they are the config's rows above), and the page survives a save.
+const infoSeeds = resolveGameInfo(doc, HARVEST_INFO_CTX).sections.map((section) =>
+	defaultInfoPageScene(section),
+);
+const saved = normalizeDoc({ version: 1, scenes: infoSeeds });
+check(
+	'an info screen keeps its role and page on save',
+	saved.scenes.every(
+		(scene, i) => scene.role === 'infoPage' && scene.infoSection === infoSeeds[i].infoSection,
+	),
+);
+const stale = normalizeDoc({
+	version: 1,
+	scenes: [{ id: 'x', nodes: [], role: 'basegame', infoSection: 'rules' }],
+});
+check('a page id on another role is dropped', stale.scenes[0]?.infoSection === undefined);
+const builtins = new Map<string, ComponentDef>(BUILTIN_COMPONENTS.map((d) => [d.id, d]));
+const screenRows = await harvestSceneText(
+	{ version: 1, scenes: infoSeeds } as LayoutDoc,
+	async (id) => builtins.get(id),
+);
+const rulesRows = new Set(
+	screenRows.find((s) => s.sceneId === 'info-rules')?.items.map((i) => i.key),
+);
+check("an info screen's title is a row of its scene", rulesRows.has('GAME RULES'));
+check(
+	"its cards' fed text is not (the config harvest owns it)",
+	![...rulesRows].some((k) => k === LEGACY_INFO_COPY.wild.body || k === 'HEADING'),
+	[...rulesRows],
+);
+
+// The editor draws a seeded scroll list as its viewport, the sample items clipped to it.
+const rulesSeed = infoSeeds.find((scene) => scene.infoSection === 'rules');
+const rulesList = rulesSeed?.nodes.find((n) => n.kind === 'repeater');
+const ruleDef = builtins.get('infoRuleBlock');
+if (rulesList?.kind === 'repeater' && ruleDef) {
+	const grid = repeaterPlaceholderGrid(rulesList, { count: 12, def: ruleDef });
+	const boxes = repeaterBoxes(rulesList, ruleDef, grid, [], 0.5, 0.5);
+	const top = -grid.h * 0.5;
+	const shown = boxes.filter((box) => repeaterBoxInView(rulesList, grid, top, box.container.y));
+	check(
+		'editor: a scroll list frames its viewport and clips the sample to it',
+		grid.h === rulesList.scroll?.height &&
+			grid.w === rulesList.scroll?.width &&
+			shown.length > 0 &&
+			shown.length < boxes.length,
+		{ w: grid.w, h: grid.h, shown: shown.length, of: boxes.length },
+	);
+} else check('editor: the rules seed has a list', false);
 
 console.log(failures ? `\n${failures} FAILED` : '\nall game-info harvest checks passed');
 process.exit(failures ? 1 : 0);
