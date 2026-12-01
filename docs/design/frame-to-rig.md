@@ -189,18 +189,19 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
   cut); the edge (grow or shrink, px; a feather, px); and clicks — one on what was taken off gives
   back the region SAM finds there, one on what was kept takes off the piece of the background's
   colour under it, or the island it is on.
-- **GPU, on request** (🧽 beside ✂ Cut): BiRefNet-general (MIT) through ComfyUI-RMBG — the Flipbook
-  video blueprint's cutout — on the project's ⚙ Run generation on, by F3's transport and one at a time
-  with it. One short pass, so the cut waits for it at most 100 s in all, and only 10 s for a GPU an
-  F3 redraw holds; a failure, a busy GPU, no answer or a mask with nothing in it falls back to the
-  CPU, and the cut says why. The last few frames' masks are kept, so a re-cut after a joint is
-  dragged does not send the frame again.
+- **GPU, on request** (the **GPU (BiRefNet)** remover in 🧽 Background, under ✂ Cut):
+  BiRefNet-general (MIT) through ComfyUI-RMBG — the Flipbook video blueprint's cutout — on the
+  project's ⚙ Run generation on, by F3's transport and one at a time with it. One short pass, so
+  the cut waits for it at most 100 s in all, and only 10 s for a GPU an F3 redraw holds; a failure,
+  a busy GPU, no answer or a mask with nothing in it falls back to the CPU, and the cut says why.
+  The last few frames' masks are kept, so a re-cut after a joint is dragged does not send the frame
+  again.
 - A busy background is cut by SAM's outline alone and said so; a frame where nothing is found is
-  refused with what to do (🧽 GPU, or the Flipbook's background removal).
+  refused with what to do (the GPU remover in 🧽 Background, or the Flipbook's background removal).
 - Known limit: white clothes on a white background. SAM cannot see where the cloth ends, so a pocket
   of background beside them may be kept (with the real model, 2–3% of the background on the gate's
   white-shirt frames), and a shirt with no edge at all is found only as far as SAM guesses. The
-  hatching shows it; ✕ background or 🧽 GPU fixes it.
+  hatching shows it; ✕ background, a − Take off click or the GPU remover in 🧽 Background fixes it.
 - The frame keeps its colours under the removed background (alpha 0) and the frame as drawn is kept
   as `source.png`: the cut screen shows the removed background as a mask the Brush and the Lasso
   repaint (a part, or ✕ background), and the parts step reads the alpha the brush left
