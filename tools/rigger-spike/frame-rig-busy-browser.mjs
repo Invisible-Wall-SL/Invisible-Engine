@@ -11,11 +11,13 @@
 //  - 🦴 Create rig (a slow sheet, refused): the button spins until the refusal;
 //  - 🎨 Redraw hidden areas: the bar while the redraw is queued, then each part's row while its pass
 //    runs, and none once it is redrawn; High detail the same, the bar saying so, the row with its
-//    pass (2/3) while the passes run;
+//    pass (2/3) while the passes run; 🧵 Patch fill the same, the bar saying so, the row while it
+//    is patched;
 //  - ✂ Edit cut: its button spins and is disabled until the dialog is open on the rig's cut;
 //  - each page mutant (a wait never cleared, the cut not shown as a wait, a failed cut leaving its
-//    spinner, the strip not waiting, a running redraw with no spinner, the button left enabled,
-//    High detail's or the GPU's wait not saying so) turns a check red, in the same browser;
+//    spinner, the strip not waiting, a running redraw or a part being patch-filled with no spinner,
+//    the button left enabled, High detail's, the patch fill's or the GPU's wait not saying so) turns
+//    a check red, in the same browser;
 //  - the page threw nothing.
 //   node tools/rigger-spike/frame-rig-busy-browser.mjs
 import { createServer } from 'node:http';
@@ -81,6 +83,14 @@ const PAGE_MUTANTS = [
 	[
 		"the GPU's wait not saying so",
 		[['"taking the background off on the GPU, then cutting…"', '"cutting the frame…"']],
+	],
+	[
+		'a part being patch-filled with no spinner',
+		[['waiting ||= p.rec.status === "queued";', 'waiting ||= false;']],
+	],
+	[
+		"the patch fill's queueing not saying so",
+		[['"queueing the patch fill…"', '"queueing the redraw on the GPU…"']],
 	],
 ];
 const shipped = readFileSync(VIEW, 'utf8');
@@ -226,13 +236,14 @@ const server = createServer(async (req, res) => {
 		if (p === '/api/rigger/from-frame/fill' && req.method === 'POST') {
 			const body = await readBody(req);
 			await slow();
-			// High detail: a pass per hidden area, three for the torso here.
+			// High detail: a pass per hidden area, three for the torso here. 🧵 Patch fill: no GPU pass.
 			const detail = body.quality === 'detail';
+			const patch = body.quality === 'patch';
 			fill = {
-				fill: detail ? 'fill-000000000002' : 'fill-000000000001',
+				fill: patch ? 'fill-000000000003' : detail ? 'fill-000000000002' : 'fill-000000000001',
 				job: body.job,
 				status: 'queued',
-				quality: detail ? 'detail' : 'standard',
+				quality: patch ? 'patch' : detail ? 'detail' : 'standard',
 				cutEtag: body.etag,
 				parts: {
 					torso: { status: 'queued', made_px: 4000, ...(detail ? { passes: 3, crop: 0 } : {}) },
@@ -244,15 +255,17 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === '/api/rigger/from-frame/fill') {
 			// Each read moves the job on: Standard is done at once; High detail runs its second pass
-			// (crop 1 of 3), then is done.
+			// (crop 1 of 3), then is done; a patch fill is patching its part, then is done.
 			if (fill) {
 				fill.step++;
-				const running = fill.quality === 'detail' && fill.step === 1;
+				const running = (fill.quality === 'detail' || fill.quality === 'patch') && fill.step === 1;
 				Object.assign(fill, {
 					status: running ? 'running' : 'done',
 					parts: {
 						torso: running
-							? { status: 'submitted', made_px: 4000, passes: 3, crop: 1 }
+							? fill.quality === 'patch'
+								? { status: 'queued', made_px: 4000 }
+								: { status: 'submitted', made_px: 4000, passes: 3, crop: 1 }
 							: {
 									status: 'done',
 									made_px: 4000,
@@ -475,6 +488,29 @@ async function scenario(m) {
 		detailed.rows === 0 && !detailed.redraw,
 		q(detailed),
 	);
+
+	const patching = await evaluate(`(() => {
+		[...document.querySelectorAll("#f2rRedrawBody button")].find((x) => x.textContent === "🧵").click();
+		return ${WAITS};
+	})()`);
+	await waitFor('!f2rFill.busy', 15000);
+	await evaluate('(clearTimeout(f2rFill.timer), f2rFillLoad(), true)');
+	await waitFor('f2rFill.fills.length === 1 && f2rFill.fills[0].status === "running"', 15000);
+	const patchRun = await evaluate(
+		`({ ...${WAITS}, row: (document.querySelector("#f2rRedrawBody .f2rFillState") || {}).textContent || "" })`,
+	);
+	ok(
+		"🧵 Patch fill: the bar says it queues the patch fill, then the part's row spins while it is patched",
+		/queueing the patch fill/.test(patching.text) &&
+			patching.bar &&
+			patchRun.rows === 1 &&
+			/patching/.test(patchRun.row),
+		q({ patching, patchRun }),
+	);
+	await evaluate('(clearTimeout(f2rFill.timer), f2rFillLoad(), true)');
+	await waitFor('f2rFill.fills.length === 1 && f2rFill.fills[0].status === "done"', 15000);
+	const patched = await evaluate(WAITS);
+	ok('…and once it is patched, nothing spins', patched.rows === 0 && !patched.redraw, q(patched));
 
 	const opening = await evaluate(`(() => {
 		closeFrameToRig();
