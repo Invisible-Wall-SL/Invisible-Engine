@@ -239,8 +239,8 @@
   .f2rFillPics { display:flex; gap:2px; cursor:zoom-in; flex:0 0 auto; }
   .f2rFillPics img, .f2rFillPics span { width:36px; height:36px; object-fit:contain; border-radius:3px; background:#808080; }
   .f2rFillPics span { display:inline-flex; align-items:center; justify-content:center; color:var(--dim); font-size:10px; }
-  .f2rFill .seg button { padding:1px 6px; font-size:10px; }
-  .f2rFill .seg button.on { background:var(--accent); color:#000; }
+  .f2rFill .seg button, .f2rQuality button { padding:1px 6px; font-size:10px; }
+  .f2rFill .seg button.on, .f2rQuality button.on { background:var(--accent); color:#000; }
   #f2rCompare { position:absolute; inset:0; display:none; z-index:3; background:#808080; padding:8px; gap:8px; }
   #f2rCompare.open { display:flex; }
   #f2rCompare figure { flex:1; min-width:0; margin:0; display:flex; flex-direction:column; align-items:center; gap:4px; }
@@ -1102,7 +1102,7 @@
           <div id="f2rParts"></div>
           <div id="f2rProps"></div>
           <details class="wsSec" id="f2rRedraw" open>
-            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, one pass per part, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
+            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a quarter to a third more GPU time). 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
             <div id="f2rRedrawBody"></div>
           </details>
           <div id="f2rMore" style="color:var(--dim);margin-top:4px;"></div>
@@ -12374,7 +12374,8 @@ async function f2rSave(){
 
 // ---- 🎨 Redraw hidden areas (GPU), docs/design/frame-to-rig.md §12 F3 ------------------------------
 // What a part hides behind another is filled on the CPU at 🦴 Create rig; atlas-tool can redraw it with
-// Qwen-Image-Edit, one pass per part, the part alone (rig_frame_fill.py). 🎨 queues that for the open
+// Qwen-Image-Edit, the part alone, one pass per part (Standard) or per hidden area (High detail, the
+// author's choice, remembered per viewer) (rig_frame_fill.py). 🎨 queues that for the open
 // cut (POST /api/rigger/from-frame/fill: the launcher places the parts as the sheet does); the job runs
 // on atlas-tool, and this page reads it back on a backoff while the dialog is open (GET, which is also
 // what makes atlas-tool take on a job its container left). Each part shows its CPU fill and its newest
@@ -12385,7 +12386,38 @@ async function f2rSave(){
 // fills: the cut's redraws, newest first; picks: part → fill (GPU) or null (CPU); peek: the part
 // compared on the stage.
 const F2R_FILL_WAIT = [5000, 60000];
-const f2rFill = { job: null, fills: [], current: {}, picks: {}, timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null };
+// 🎨's quality, remembered per viewer: "standard" (one pass per part, the default) or "detail" (High
+// detail: a pass per hidden area, cropped and scaled up to the model's ~1 MP, rig_frame_fill.py).
+const F2R_FILL_QUALITY_KEY = "iw.rigger.f2rFillQuality";
+const f2rFill = { job: null, fills: [], current: {}, picks: {}, timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null, quality: f2rFillQualityRead() };
+
+function f2rFillQualityRead(){
+  try { return localStorage.getItem(F2R_FILL_QUALITY_KEY) === "detail" ? "detail" : "standard"; } catch { return "standard"; }
+}
+function f2rFillQualitySet(q){
+  f2rFill.quality = q;
+  try { localStorage.setItem(F2R_FILL_QUALITY_KEY, q); } catch { /* remembered for this page only */ }
+  f2rFillRender();
+}
+function f2rFillSecs(s){ return s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min"; }
+// A redraw's GPU time, about, off atlas-tool's estimate per part: its own and one Standard pass per part.
+function f2rFillCost(d){
+  let est = 0, std = 0, passes = 0, done = 0;
+  for (const p of Object.values(d.parts || {})){
+    est += +p.estSeconds || 0; std += +p.standardSeconds || 0;
+    const n = +p.passes || 1; passes += n;
+    done += p.status === "done" || p.status === "failed" ? n : Math.min(n, +p.crop || 0);
+  }
+  return { est, std, passes, done };
+}
+// " — 9 passes, about 10 min of GPU (+3 min against Standard)": "" for a redraw with no estimate.
+function f2rFillCostText(d){
+  const c = f2rFillCost(d);
+  if (!c.est) return "";
+  const diff = c.est - c.std;
+  return " — " + c.passes + " pass" + (c.passes === 1 ? "" : "es") + ", about " + f2rFillSecs(c.est) + " of GPU" +
+    (d.quality === "detail" && c.std ? " (" + (diff >= 0 ? "+" : "−") + f2rFillSecs(Math.abs(diff)) + " against Standard)" : "");
+}
 
 function f2rFillReset(job){
   clearTimeout(f2rFill.timer);
@@ -12480,7 +12512,7 @@ async function f2rFillStart(parts){
   const cut = f2r.cut, e = f2r.edit;
   f2rFill.busy = true; f2rFillRender();
   try {
-    const body = { job: cut.job, etag: cut.etag };
+    const body = { job: cut.job, etag: cut.etag, quality: f2rFill.quality };
     if (f2r.modules) body.modules = f2r.modules;
     if (e) body.rig = { dir: e.dir, stem: e.stem };
     if (parts){ body.parts = parts; body.seed = Math.floor(Math.random() * 2 ** 31); }
@@ -12491,7 +12523,7 @@ async function f2rFillStart(parts){
     f2rFill.fills = [j.fill, ...f2rFill.fills.filter((d) => d.fill !== j.fill.fill)];
     f2rFill.wait = F2R_FILL_WAIT[0];
     f2rFill.error = "";
-    f2rNote("🎨 redraw queued: " + Object.keys(j.fill.parts).join(", "));
+    f2rNote("🎨 " + (j.fill.quality === "detail" ? "High detail redraw" : "redraw") + " queued: " + Object.keys(j.fill.parts).join(", ") + f2rFillCostText(j.fill));
   } catch (err){
     f2rFill.error = "couldn't queue the redraw: " + (err && err.message ? err.message : err);
   } finally {
@@ -12514,23 +12546,39 @@ function f2rFillRender(){
   const head = document.createElement("div"); head.className = "f2rRow"; head.style.margin = "2px 0";
   const state = document.createElement("span"); state.style.cssText = "flex:1;min-width:0;color:var(--dim);";
   const running = f2rFillRunning();
+  const cost = running.length ? f2rFillCost(running[0]) : null;
   state.textContent = !f2r.cut ? "✂ Cut first" : f2rFill.busy ? "queueing…"
-    : running.length ? "the GPU is redrawing (" + Object.values(running[0].parts).filter((p) => p.status === "done" || p.status === "failed").length + "/" + Object.keys(running[0].parts).length + ")"
+    : running.length ? "the GPU is redrawing (" + cost.done + "/" + cost.passes + (cost.passes === Object.keys(running[0].parts).length ? "" : " passes") + ")"
     : f2rFill.fills.length ? "pick each part's fill" : "CPU fill only";
   if (f2rFill.error){ state.textContent = f2rFill.error; state.style.color = "var(--danger)"; }
-  state.title = state.textContent;
+  state.title = state.textContent + (running.length ? (running[0].quality === "detail" ? " · High detail" : "") + f2rFillCostText(running[0]) : "");
   head.appendChild(state);
-  head.appendChild(icon("🎨", "Redraw what every part hides on the GPU (queued; a few minutes)", () => f2rFillStart(null), !f2r.cut || f2r.busy || f2rFill.busy || running.length > 0));
+  const quality = document.createElement("span"); quality.className = "seg f2rQuality";
+  for (const [q, label, tip] of [
+    ["standard", "Standard", "Standard: one pass per part, the part shown whole at 1024 px — about 45–55 s of GPU a part."],
+    ["detail", "High detail", "High detail: a pass per hidden area, cropped and scaled up 2–4× to about 1 MP (the torso gets twice the model pixels Standard gives it), stitched back at the part's own size, then matched to the sharpness and grain of the part's own pixels round it and feathered into its seam. About a quarter to a third more GPU time than Standard, some +10–20 s a part; the queued redraw says its own."],
+  ]){
+    const b = document.createElement("button"); b.textContent = label; b.title = tip;
+    b.className = f2rFill.quality === q ? "on" : "";
+    b.setAttribute("aria-pressed", String(f2rFill.quality === q));
+    b.disabled = f2rFill.busy || running.length > 0;
+    b.onclick = () => f2rFillQualitySet(q);
+    quality.appendChild(b);
+  }
+  head.appendChild(quality);
+  head.appendChild(icon("🎨", "Redraw what every part hides on the GPU, " + (f2rFill.quality === "detail" ? "High detail" : "Standard") + " (queued; a few minutes)", () => f2rFillStart(null), !f2r.cut || f2r.busy || f2rFill.busy || running.length > 0));
   box.appendChild(head);
   if (!f2r.cut) return;
   const latest = f2rFillLatest();
   for (const [part, l] of Object.entries(latest)){
     const row = document.createElement("div"); row.className = "f2rFill"; row.dataset.part = part;
     const nm = document.createElement("span"); nm.className = "f2rFillName"; nm.textContent = part;
-    nm.title = part + ": " + (l.rec.made_px || 0).toLocaleString() + " px hidden";
+    const passes = +l.rec.passes || 1;
+    nm.title = part + ": " + (l.rec.made_px || 0).toLocaleString() + " px hidden" + (l.doc.quality === "detail" ? " · High detail, " + passes + " pass" + (passes === 1 ? "" : "es") : "");
     const st = document.createElement("span"); st.className = "f2rFillState";
     const stale = l.doc.cutEtag && l.doc.cutEtag !== f2r.cut.etag;
-    st.textContent = (F2R_FILL_STATE[l.rec.status] || l.rec.status) + (l.newer ? (l.newer.status === "failed" ? " · ↻ failed" : " · redrawing again…") : "");
+    const pass = passes > 1 && l.rec.status !== "done" && l.rec.status !== "failed" ? " " + (Math.min(passes, (+l.rec.crop || 0) + 1)) + "/" + passes : "";
+    st.textContent = (F2R_FILL_STATE[l.rec.status] || l.rec.status) + pass + (l.newer ? (l.newer.status === "failed" ? " · ↻ failed" : " · redrawing again…") : "");
     if (l.rec.status === "failed"){ st.classList.add("bad"); st.title = l.rec.error || ""; }
     else if (stale){ st.textContent += " · on an earlier cut"; st.title = "Made before the cut was touched up or re-cut: taken only if this part's canvas is unchanged (else its CPU fill is kept)."; }
     const pics = document.createElement("span"); pics.className = "f2rFillPics";
@@ -12555,7 +12603,7 @@ function f2rFillRender(){
     gpu.disabled = f2r.busy || (l.rec.status !== "done" && !earlier);
     seg.appendChild(cpu); seg.appendChild(gpu);
     row.appendChild(nm); row.appendChild(st); row.appendChild(pics); row.appendChild(seg);
-    row.appendChild(icon("↻", "Redraw " + part + " again with a new seed", () => f2rFillStart([part]), f2r.busy || f2rFill.busy || running.length > 0));
+    row.appendChild(icon("↻", "Redraw " + part + " again with a new seed, " + (f2rFill.quality === "detail" ? "High detail" : "Standard"), () => f2rFillStart([part]), f2r.busy || f2rFill.busy || running.length > 0));
     box.appendChild(row);
   }
   const skipped = f2rFill.fills.length ? Object.entries(f2rFill.fills[0].skipped || {}) : [];
