@@ -281,7 +281,7 @@ def main() -> None:
         slots = json.loads((out / "slots.json").read_text(encoding="utf8"))
     rgb = R.composite_grey(rgba)
     j = R.joints_of(tr, W, H)
-    parts = [p for p in R.CUT_PARTS if p in slots and p != "neck"]
+    parts = [p for p in R.cut_parts(slots) if p != "neck"]
     order = R.front_to_back(slots, parts)
     pp = R.prompts(j, (H, W), parts)
     prm = [{"name": n, "pos": [[float(v) for v in q] for q in pp[n][0]],

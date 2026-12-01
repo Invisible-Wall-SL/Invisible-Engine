@@ -104,7 +104,7 @@ except ValueError:
     _legs_ok = False
 check("legs guessed far below a half-body picture do not refuse the frame (the cut never reads "
       "them)", _legs_ok)
-parts = [p for p in R.CUT_PARTS if p in slots and p != "neck"]
+parts = [p for p in R.cut_parts(slots) if p != "neck"]
 prm = R.prompts(j, (H, W), parts)
 same = all(key(*prm[p["name"]]) == key(p["pos"], p["neg"], p["box"])
            for p in stored if not p["name"].startswith("prop:"))
