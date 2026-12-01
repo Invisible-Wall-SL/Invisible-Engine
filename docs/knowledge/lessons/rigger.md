@@ -5,10 +5,18 @@ Current state lives in [status/rigger.md](../../status/rigger.md); this file onl
 Covers Invisible Rigger (`/rigger`), the `.irig` format, `packages/engine-rig`, the Rig Viewer
 ([status/rig-viewer.md](../../status/rig-viewer.md)) and rigs placed in games. Atlas-side traps
 (manifest geometry, packing) live in [atlas.md](atlas.md).
-More Rigger traps: [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs, 3D motion import) and [rigger-older.md](rigger-older.md) (older ones, unchanged).
+More Rigger traps: [rigger-sheet.md](rigger-sheet.md) (🗺 From my sheet, templates, modules), [rigger-frame.md](rigger-frame.md) (🎞 frame to rig: the cut, the matte, the fills), [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs, 3D motion import) and [rigger-older.md](rigger-older.md) (older ones, unchanged).
 
 A rig placed in the Scene Editor drawing off its box (screen anchor, origin, ⊕ Centre origin)
 lives in [editor.md](editor.md#a-rig-draws-in-one-place-and-selects-in-another).
+
+### A one-line `view.html` change turned an unrelated spike red twice
+
+- **Symptom:** `rig-modules-frame.mjs` went red after adding `gpu` to one line of `f2rUpdate`, then again once that was fixed.
+- **Cause:** spikes quote page source verbatim to plant mutants (`rig: { dir: e.dir, stem: e.stem } }, f2r.modules ? …`), so the edit unplanted one; and they run page functions in a sandbox of hand-stubbed globals, where the new helpers were undefined.
+- **Fix:** the new field went before `rig:` so the quoted text stays whole; `f2rFillPicks` / `f2rFillReport` / `f2rFillReset` stubbed in that sandbox.
+- **Guard:** before editing a `view.html` function, `grep -rn` `tools/rigger-spike/` for its exact lines and its name (as a sandboxed `page([...])` entry).
+- **PR:** #2013 (2026-12-01)
 
 ### ✂ Cut said a project's own sheet was "not in this project"
 
@@ -16,7 +24,15 @@ lives in [editor.md](editor.md#a-rig-draws-in-one-place-and-selects-in-another).
 - **Cause:** atlas-tool's two cut handlers passed `client_name()`/`project_name()` (the launcher's keys) straight to `r2_project_prefix`, which does not slug; R2 holds `getting_hot`.
 - **Fix:** both use `_project_r2_prefix()`, which applies `r2_slug` as `still_jobs._prefix` and `resolve()` do.
 - **Guard:** any new atlas-tool handler wraps the context keys in `r2_slug` before building a prefix (or uses `_project_r2_prefix()`).
-- **PR:** this one (2026-11-30)
+- **PR:** #2008 (2026-11-30)
+
+### A pen or a finger on a small drag handle pressed the button beside it
+
+- **Symptom:** a touch on the Slots list's ⋮⋮ grip toggled the 👁 eye 7 px away instead of dragging; a mouse at the same point dragged. A Wacom does the same (Chrome on Windows sends a pen tip as touch).
+- **Cause:** Chrome's touch adjustment moves a touch's `pointerdown` to the nearest tap target (a button, a focusable element, one with click / mouse listeners or `:hover` / `:active` style); the grip was a `<span>` with only a `pointerdown` listener, so it was none.
+- **Fix:** the grip is a `<button>` (still `touch-action:none`, pointer events), its own tap target.
+- **Guard:** `tools/rigger-spike/slot-eye-dnd-browser.mjs` drags by CDP touch; mutant "the grip is no tap target". A pointer-driven handle beside other controls is a button, and its gate drags it by touch.
+- **PR:** #1893 (2026-11-24)
 
 ### Re-keying an eased bone key made it linear and bent the ease into it
 
