@@ -10,6 +10,14 @@ More Rigger traps: [rigger-2p5d.md](rigger-2p5d.md) (2.5D rigs, 3D motion import
 A rig placed in the Scene Editor drawing off its box (screen anchor, origin, ⊕ Centre origin)
 lives in [editor.md](editor.md#a-rig-draws-in-one-place-and-selects-in-another).
 
+### ✂ Cut said a project's own sheet was "not in this project"
+
+- **Symptom:** in a project whose key has a hyphen or capital (`getting-hot`), every Flipbook frame cut failed with "The frame's sheet is not in this project.", though clip and sheet were both in it.
+- **Cause:** atlas-tool's two cut handlers passed `client_name()`/`project_name()` (the launcher's keys) straight to `r2_project_prefix`, which does not slug; R2 holds `getting_hot`.
+- **Fix:** both use `_project_r2_prefix()`, which applies `r2_slug` as `still_jobs._prefix` and `resolve()` do.
+- **Guard:** any new atlas-tool handler wraps the context keys in `r2_slug` before building a prefix (or uses `_project_r2_prefix()`).
+- **PR:** this one (2026-11-30)
+
 ### Re-keying an eased bone key made it linear and bent the ease into it
 
 - **Symptom:** after a drag or ◆ Key on an eased bone key, the dot lost its eased look and the motion into and out of the key changed.

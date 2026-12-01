@@ -183,6 +183,12 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-11-30 — **✂ Cut works in projects whose key is not its R2 folder.** atlas-tool's
+  `/rig-from-frame` and `/rig-from-frame/parts` built the project prefix from the raw context keys,
+  so a project keyed `getting-hot` (folder `getting_hot`) refused every frame with "The frame's
+  sheet is not in this project." Both now use `_project_r2_prefix()` (`ui_server.py`), which slugs
+  the keys like every other atlas-tool path.
+
 - 2026-11-27 — **The dopesheet stretch bar squashes again.** `startDopeScale` (`view.html`) took
   the squash floor (no two selected times closer than 1ms) from the smallest gap across EVERY
   selected key, so two rows keyed a fraction of a millisecond apart (2/3s stored as 0.6666 on one
