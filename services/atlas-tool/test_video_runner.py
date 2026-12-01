@@ -3884,17 +3884,48 @@ def test_a_reroll_mid_fanout_takes_a_free_slot_at_once() -> None:
         w["release"]()
 
 
-def test_cancel_settles_resumed_tiles_the_cap_never_claimed() -> None:
+class _LaxCap(int):
+    """A cap the dispatcher's `len(in_flight) >= PARALLEL_JOBS` reads one too wide (`>=`
+    taken as `>`): the mutant that re-attaches two jobs where the cap allows one. Python
+    asks the right operand's reflected `__le__` first when its type subclasses the left's,
+    so the runner's own comparison is the one that goes wrong."""
+
+    def __le__(self, other):
+        return int(other) > int(self)
+
+
+# Long enough for a second slot, were the cap not kept, to be claimed (the dispatcher
+# waits LEASE_RENEW_SECONDS between claims) and polled (POLL_SECONDS) after the first.
+SECOND_SLOT_WINDOW = 1.0
+
+
+def _attached_alone(polled: set[str], jobs: set[str], timeout: float = 5.0) -> list[str]:
+    """The orphaned jobs re-attached and polling: waited for until one is, then watched
+    for SECOND_SLOT_WINDOW longer, so a second one the cap let through is seen too."""
+    import time
+
+    deadline = time.time() + timeout
+    while not (polled & jobs) and time.time() < deadline:
+        time.sleep(0.01)
+    if polled & jobs:
+        time.sleep(SECOND_SLOT_WINDOW)
+    return sorted(polled & jobs)
+
+
+def test_cancel_settles_resumed_tiles_the_cap_never_claimed(
+        cap_after_restart: int = 1, mutant: bool = False) -> tuple[list[str], str] | None:
     """A grid run at `VIDEO_PARALLEL_JOBS=3`, the variable lowered, the service
     redeployed: the new process adopts a doc holding three `running` tiles and,
     under a cap of 1, claims only the first. Stop `/cancel`led all three jobs
     remotely, but the dispatcher's sweep settled only `queued` tiles — so the two
     it never claimed stayed `running` with no thread behind them, and re-rolling
-    either was refused for good with "still rendering. Cancel the session first"."""
-    import time
+    either was refused for good with "still rendering. Cancel the session first".
 
+    `mutant`: the restart under `cap_after_restart`, unchecked; answers the jobs
+    re-attached and the first tile's job, then stops the session."""
     import batch_atlas
 
+    ck = (lambda *a: None) if mutant else check
     _, objects = _stub_world()
     w = _fan_out_world()
     w["release"]()
@@ -3911,13 +3942,22 @@ def test_cancel_settles_resumed_tiles_the_cap_never_claimed() -> None:
         key = "clientx/projecty/video/%s/meta.json" % sid
         meta = json.loads(objects[key])
         meta["status"] = "running"
-        for v in meta["variations"]:
-            v.update(status="running", file="", bytes=0, finished=None)
+        # Dealt so the first tile does NOT hold `job1`: an order a first wave of three
+        # threads can deal (CI saw v001 on job2), made certain here so it is tested on
+        # every run, not on the run the threads happen to race.
+        ids = [v["job_id"] for v in meta["variations"]]
+        for v, jid in zip(meta["variations"], ids[-1:] + ids[:-1]):
+            v.update(status="running", file="", bytes=0, finished=None, job_id=jid)
         objects[key] = json.dumps(meta).encode()
         video_runner._SESSIONS.clear()
         video_runner._ACTIVE = None
-        video_runner.PARALLEL_JOBS = 1
+        video_runner.PARALLEL_JOBS = cap_after_restart
         w["hold"]()
+        # The one slot goes to the first `running` tile. Which job that tile was dealt
+        # is the first wave's submit order — three threads at a cap of 3 — so it is
+        # read off the stored doc, never assumed to be `job1`.
+        jobs = {v["job_id"] for v in meta["variations"]}
+        first = meta["variations"][0]["job_id"]
 
         polled: set[str] = set()
         inner = batch_atlas._runpod_get
@@ -3928,13 +3968,16 @@ def test_cancel_settles_resumed_tiles_the_cap_never_claimed() -> None:
 
         batch_atlas._runpod_get = spy
 
-        check("reading the orphan adopts it",
-              video_runner.get_session(sid) is not None, True)
-        deadline = time.time() + 5
-        while "job1" not in polled and time.time() < deadline:
-            time.sleep(0.01)
-        check("the one slot the cap allows is re-attached and polling",
-              "job1" in polled, True)
+        ck("reading the orphan adopts it",
+           video_runner.get_session(sid) is not None, True)
+        attached = _attached_alone(polled, jobs)
+        ck("the one slot the cap allows is re-attached and polling: the first tile's job, "
+           "whichever it was dealt, and no other", attached, [first])
+        if mutant:
+            video_runner.cancel_session(sid)
+            _await_session(sid)
+            _await_idle()
+            return attached, first
 
         video_runner.cancel_session(sid)
         final = _await_session(sid)
@@ -3956,6 +3999,17 @@ def test_cancel_settles_resumed_tiles_the_cap_never_claimed() -> None:
     finally:
         video_runner.PARALLEL_JOBS = saved
         w["release"]()
+    return None
+
+
+def test_the_one_slot_check_catches_a_second_re_attached() -> None:
+    """The mutant: the dispatcher's cap read one too wide after the restart, so two of
+    the three orphaned jobs are re-attached where the cap allows one. The check above
+    must go red on it, whichever two jobs those are."""
+    got = test_cancel_settles_resumed_tiles_the_cap_never_claimed(_LaxCap(1), mutant=True)
+    attached, first = got if got else ([], "")
+    check("mutant caught: a cap read one too wide re-attaches two jobs, and 'the one slot' "
+          "check reads them", len(attached) == 2 and attached != [first], True)
 
 
 def test_request_validation() -> None:
@@ -4077,6 +4131,7 @@ if __name__ == "__main__":
     test_one_failure_in_a_fanout_does_not_sink_the_rest()
     test_a_reroll_mid_fanout_takes_a_free_slot_at_once()
     test_cancel_settles_resumed_tiles_the_cap_never_claimed()
+    test_the_one_slot_check_catches_a_second_re_attached()
     test_request_validation()
     print()
     if FAILED:
