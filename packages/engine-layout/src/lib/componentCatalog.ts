@@ -157,6 +157,12 @@ export const ENGINE_PARAM_CATALOG: EngineParamEntry[] = [
 		label: 'Session Time (operator)',
 		note: 'Time played since the game opened, "H:MM:SS" (digits only — label it yourself). Empty unless the operator\'s page declares `elapsedTime` — gate the box with `sessionTimeShow`. Binding it hides the built-in timer in the operator strip.',
 	},
+	{
+		key: 'infoPageIndicator',
+		kind: 'string',
+		label: 'Info Page (n / total)',
+		note: 'The info page on screen as "2 / 5" — empty when the button opens a single page. Bind a Text Box on an info page screen.',
+	},
 ];
 
 /**
@@ -189,6 +195,7 @@ const COMPOSED_STRING_SOURCE_KEYS = [
 	'autoSpinsWinLimit',
 	'clock',
 	'sessionTime',
+	'infoPageIndicator',
 ];
 export const VALUE_SOURCE_KEYS: string[] = [
 	...VALUE_SOURCE_CATALOG.map((p) => p.key),
@@ -583,6 +590,8 @@ export const ENGINE_ACTION_CATALOG: string[] = [
 	'fullscreen',
 	'home',
 	'history',
+	'infoNext',
+	'infoPrev',
 ];
 
 /**
@@ -611,6 +620,8 @@ export const ENGINE_ACTION_LABELS: Record<string, string> = {
 	fullscreen: 'fullscreen on/off',
 	home: 'home (operator lobby)',
 	history: 'history (operator page, new tab)',
+	infoNext: 'info — next page',
+	infoPrev: 'info — previous page',
 };
 
 /**
@@ -627,6 +638,9 @@ export const REPEATER_SOURCE_CATALOG: string[] = [
 	'autoSpinOptions',
 	'autoSpinLossLimitOptions',
 	'autoSpinWinLimitOptions',
+	'infoPaytable',
+	'infoPaylines',
+	'infoBlocks:rules',
 ];
 
 /** Friendly DISPLAY labels for {@link REPEATER_SOURCE_CATALOG} — the stored value stays the stable
@@ -637,6 +651,9 @@ export const REPEATER_SOURCE_LABELS: Record<string, string> = {
 	autoSpinOptions: 'auto spin counts (10 … ∞)',
 	autoSpinLossLimitOptions: 'auto spin loss limits (5× … ∞)',
 	autoSpinWinLimitOptions: 'auto spin single-win limits (5× … ∞)',
+	infoPaytable: 'info — paytable (one per paying symbol)',
+	infoPaylines: 'info — paylines (one per line)',
+	'infoBlocks:rules': 'info — the GAME RULES page’s blocks (infoBlocks:<page id> for another page)',
 };
 
 /**

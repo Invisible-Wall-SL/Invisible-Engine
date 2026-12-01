@@ -1,0 +1,423 @@
+// Offline fixture for the AUTHORED info page screens (`docs/design/game-info-pages.md` §4, Phase 4):
+// the `infoPage` role, the info repeater sources' items, the page sequencing the coded overlay and
+// the screens share, the seeds, and the scroll / measured-column / payline-grid geometry.
+//
+//   pnpm check:info-screens        (chained into `pnpm check:game-info`)
+//
+// WHAT IT PROVES:
+//   1. `infoPage` is a scene role with its label, and `infoPageScenes` / `infoSceneFor` find a page's
+//      screen by `infoSection`;
+//   2. page sequencing: PAYTABLE opens the paytable page, INFO the others at the first rules page, a
+//      button with no pages opens the other's, and prev / next stay on the pages — the overlay reads
+//      the same helpers (asserted on its source), so with no screens it pages exactly as before;
+//   3. the sources' items: the paytable's payouts lines and per-count amounts, the paylines' pattern
+//      and colour, a page's blocks with the figure appended to the translated heading;
+//   4. the `infoBlocks:<page>` family resolves through `getRepeaterSource`, an exact name winning;
+//   5. the seeds: one per page kind, role-tagged, a scrolling repeater of the right card and source,
+//      prev / next / close on the registered actions, the theme font on their own text, and every
+//      component they place is a built-in `collectComponentIds` collects (so they ship);
+//   6. the scroll, measured-column and payline-grid geometry.
+
+import { readFileSync } from 'node:fs';
+
+import {
+	INFO_RULE_BLOCK_DEF,
+	INFO_SYMBOL_ROW_DEF,
+	PAYLINE_GRID_DEF,
+	RUNTIME_BUILTIN_COMPONENTS,
+} from '../packages/engine-layout/src/lib/builtinComponents.ts';
+import { collectComponentIds } from '../packages/engine-layout/src/lib/collectComponentIds.ts';
+import {
+	ENGINE_ACTION_CATALOG,
+	REPEATER_SOURCE_CATALOG,
+	REPEATER_SOURCE_LABELS,
+	TEXT_SOURCE_KEYS,
+} from '../packages/engine-layout/src/lib/componentCatalog.ts';
+import {
+	infoBlockHeading,
+	infoBlockItems,
+	infoBlocksSource,
+	infoModalOf,
+	infoPageIndicator,
+	infoPagesFor,
+	infoPaylineItems,
+	infoPaytableItems,
+	infoStartPage,
+	stepInfoPage,
+} from '../packages/engine-layout/src/lib/infoPages.ts';
+import {
+	defaultInfoPageScene,
+	missingInfoPageScenes,
+} from '../packages/engine-layout/src/lib/infoScreens.ts';
+import { paylineGridGeometry } from '../packages/engine-layout/src/lib/paylineGrid.ts';
+import {
+	clearRepeaterSources,
+	getRepeaterSource,
+	registerRepeaterSourceFamily,
+	registerRepeaterSources,
+	type RepeaterItem,
+	type RepeaterSource,
+} from '../packages/engine-layout/src/lib/registerRepeaterSources.ts';
+import {
+	clampRepeaterScroll,
+	columnStackOffsets,
+	repeaterScrollMax,
+	repeaterScrollThumb,
+} from '../packages/engine-layout/src/lib/repeaterScroll.ts';
+import {
+	SCENE_ROLE_LABELS,
+	infoPageScenes,
+	infoSceneFor,
+	isSceneRole,
+} from '../packages/engine-layout/src/lib/sceneRole.ts';
+import type { RepeaterNode, Scene } from '../packages/engine-layout/src/lib/types.ts';
+
+let failures = 0;
+const check = (name: string, ok: boolean, extra: unknown = ''): void => {
+	if (!ok) failures += 1;
+	console.log(
+		`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || extra === '' ? '' : ` — ${JSON.stringify(extra)}`}`,
+	);
+};
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+// ── 1. role ───────────────────────────────────────────────────────────────────────────────────────
+check(
+	'infoPage is a role, labelled',
+	isSceneRole('infoPage') && SCENE_ROLE_LABELS.infoPage === 'info page',
+);
+const sections = [
+	{ id: 'paytable', kind: 'paytable' as const, title: 'PAYTABLE', blocks: [] },
+	{ id: 'paylines', kind: 'paylines' as const, title: 'PAYLINES', blocks: [] },
+	{ id: 'rules', kind: 'rules' as const, title: 'GAME RULES', blocks: [] },
+	{ id: 'custom-story', kind: 'rules' as const, title: 'STORY', blocks: [] },
+];
+const scenes: Scene[] = [
+	{ id: 'basegame', role: 'basegame', nodes: [] },
+	defaultInfoPageScene(sections[2]),
+	{ id: 'stray', role: 'infoPage', nodes: [] },
+];
+check(
+	'infoPageScenes lists the role-tagged screens',
+	same(
+		infoPageScenes(scenes).map((s) => s.id),
+		['info-rules', 'stray'],
+	),
+);
+check(
+	'infoSceneFor finds a page by infoSection',
+	infoSceneFor(scenes, 'rules')?.id === 'info-rules',
+);
+check(
+	'a page with no screen has none (the coded page draws it)',
+	infoSceneFor(scenes, 'paytable') === undefined,
+);
+
+// ── 2. sequencing ────────────────────────────────────────────────────────────────────────────────
+check(
+	'infoModalOf names only the two info modals',
+	infoModalOf('payTable') === 'payTable' &&
+		infoModalOf('gameRules') === 'gameRules' &&
+		infoModalOf('settings') === undefined &&
+		infoModalOf(undefined) === undefined,
+);
+const pt = infoPagesFor(sections, 'payTable');
+const gr = infoPagesFor(sections, 'gameRules');
+check(
+	'PAYTABLE opens the paytable page',
+	same(
+		pt.map((s) => s.id),
+		['paytable'],
+	),
+);
+check(
+	'INFO opens every other page, in order',
+	same(
+		gr.map((s) => s.id),
+		['paylines', 'rules', 'custom-story'],
+	),
+);
+check(
+	'INFO opens at its first rules page',
+	infoStartPage(gr, 'gameRules') === 1 && infoStartPage(pt, 'payTable') === 0,
+);
+const noPaytable = sections.filter((s) => s.kind !== 'paytable');
+check(
+	"a button with no pages opens the other button's",
+	same(
+		infoPagesFor(noPaytable, 'payTable').map((s) => s.id),
+		['paylines', 'rules', 'custom-story'],
+	),
+);
+check(
+	'prev / next stay on the pages',
+	stepInfoPage(0, -1, 3) === 0 && stepInfoPage(2, 1, 3) === 2 && stepInfoPage(1, 1, 3) === 2,
+);
+check(
+	'page indicator: "2 / 3", none for a single page',
+	infoPageIndicator(1, 3) === '2 / 3' && infoPageIndicator(0, 1) === '',
+);
+const overlay = readFileSync(
+	new URL('../packages/components-ui-pixi/src/components/InfoOverlay.svelte', import.meta.url),
+	'utf8',
+);
+check(
+	'the coded overlay pages through the shared helpers',
+	[
+		'infoPagesFor(',
+		'infoStartPage(',
+		'stepInfoPage(page, -1',
+		'stepInfoPage(page, 1',
+		'infoBlockHeading(',
+	].every((n) => overlay.includes(n)),
+);
+check(
+	'the coded overlay steps aside only on an authored page',
+	overlay.includes('props.authored?.has(current.id)'),
+);
+
+// ── 3. items ─────────────────────────────────────────────────────────────────────────────────────
+const rows = [
+	{
+		symbol: 'H1',
+		payouts: [
+			{ occurs: 5, amountText: '$10.00' },
+			{ occurs: 4, amountText: '$2.00' },
+			{ occurs: 3, amountText: '$0.50' },
+		],
+	},
+	{ symbol: 'SCAT', payouts: [{ occurs: 3, amountText: '$1.00' }] },
+];
+const pay = infoPaytableItems(rows, {
+	H1: { type: 'sprite', assetKey: 'h1.png' },
+	SCAT: { type: 'spine', assetKey: 'scatRig', animationName: 'idle' },
+});
+check(
+	'paytable: one item per row, keyed by symbol',
+	same(
+		pay.map((i) => i.key),
+		['H1', 'SCAT'],
+	),
+);
+check(
+	"paytable: the coded page's payout lines",
+	pay[0].values.payouts === 'x5   $10.00\nx4   $2.00\nx3   $0.50',
+);
+check(
+	'paytable: per-count amounts, empty where none',
+	pay[0].values.pay5 === '$10.00' && pay[0].values.pay3 === '$0.50' && pay[0].values.pay2 === '',
+);
+check(
+	'paytable: a sprite icon is iconKey, a rig iconRig + iconAnimation',
+	pay[0].values.iconKey === 'h1.png' &&
+		pay[0].values.iconRig === '' &&
+		pay[1].values.iconRig === 'scatRig' &&
+		pay[1].values.iconAnimation === 'idle' &&
+		pay[1].values.iconKey === '',
+);
+const lines = infoPaylineItems(
+	[
+		[1, 1, 1, 1, 1],
+		[0, 1, 2, 1, 0],
+	],
+	['#ff0000', undefined],
+	3,
+	0xffd24a,
+);
+check(
+	'paylines: index, pattern, rows, colour (authored, else the accent)',
+	same(lines[0].values, { index: '1', pattern: '1,1,1,1,1', rows: 3, color: 0xff0000 }) &&
+		lines[1].values.color === 0xffd24a,
+);
+const tr = (text: string) =>
+	text === 'MAX WIN' ? 'GANANCIA MÁXIMA' : text === 'BET' ? 'APUESTA' : `«${text}»`;
+const blocks = [
+	{
+		id: 'maxWin',
+		heading: 'MAX WIN',
+		body: 'Wins are capped.',
+		figure: { value: '5,000×', unit: 'BET' },
+	},
+	{ id: 'wild', heading: 'WILD', body: 'Substitutes.', icon: 'W' },
+];
+const blockItems = infoBlockItems(blocks, tr, { W: { type: 'sprite', assetKey: 'w.png' } });
+check(
+	'blocks: heading translated with the figure appended (the coded headingOf)',
+	blockItems[0].values.heading === 'GANANCIA MÁXIMA — 5,000× APUESTA' &&
+		infoBlockHeading(blocks[0], tr) === blockItems[0].values.heading,
+);
+check(
+	'blocks: body translated, icon resolved',
+	blockItems[0].values.body === '«Wins are capped.»' &&
+		blockItems[1].values.iconKey === 'w.png' &&
+		blockItems[1].values.heading === '«WILD»',
+);
+for (const [def, item] of [
+	[INFO_SYMBOL_ROW_DEF, pay[0]],
+	[PAYLINE_GRID_DEF, lines[0]],
+	[INFO_RULE_BLOCK_DEF, blockItems[0]],
+] as const) {
+	const params = new Map((def.params ?? []).map((p) => [p.key, p]));
+	check(
+		`${def.id}: every item value is an engineProvided param`,
+		Object.keys(item.values).every((k) => params.get(k)?.engineProvided === true),
+		Object.keys(item.values).filter((k) => params.get(k)?.engineProvided !== true),
+	);
+}
+
+// ── 4. family sources ────────────────────────────────────────────────────────────────────────────
+const store = (items: RepeaterItem[]): RepeaterSource => ({
+	subscribe: (run) => (run(items), () => {}),
+});
+const seen: string[] = [];
+clearRepeaterSources();
+registerRepeaterSourceFamily(
+	'infoBlocks',
+	(id) => (seen.push(id), store([{ key: id, values: {} }])),
+);
+registerRepeaterSources({ 'infoBlocks:pinned': store([]) });
+let got: RepeaterItem[] = [];
+getRepeaterSource(infoBlocksSource('custom-story'))?.subscribe((items) => (got = items));
+check(
+	'infoBlocks:<page> resolves through the family, with the page id',
+	got[0]?.key === 'custom-story' && seen.includes('custom-story'),
+);
+check(
+	'an exact registration wins over the family',
+	getRepeaterSource('infoBlocks:pinned') !== undefined && !seen.includes('pinned'),
+);
+check(
+	'an unknown family resolves nothing',
+	getRepeaterSource('nope:x') === undefined && getRepeaterSource('infoBlocks') === undefined,
+);
+clearRepeaterSources();
+
+// ── 5. seeds ─────────────────────────────────────────────────────────────────────────────────────
+const theme = { fontFamily: 'gold', titleColor: 0x00ffcc };
+const listOf = (scene: Scene) => scene.nodes.find((n) => n.kind === 'repeater') as RepeaterNode;
+const expected = {
+	paytable: ['infoPaytable', 'infoSymbolRow', 'grid'],
+	paylines: ['infoPaylines', 'paylineGrid', 'grid'],
+	rules: ['infoBlocks:rules', 'infoRuleBlock', 'column'],
+} as const;
+for (const section of sections.slice(0, 3)) {
+	const scene = defaultInfoPageScene(section, theme);
+	const list = listOf(scene);
+	const [source, componentId, direction] = expected[section.kind];
+	check(
+		`seed ${section.id}: role-tagged canvas screen`,
+		scene.role === 'infoPage' &&
+			scene.infoSection === section.id &&
+			scene.space === 'canvas' &&
+			scene.scaleWithWindow === true,
+	);
+	check(
+		`seed ${section.id}: a scrolling ${componentId} ${direction} of ${source}`,
+		list.source === source &&
+			list.componentId === componentId &&
+			list.layout.direction === direction &&
+			(list.scroll?.height ?? 0) > 0,
+	);
+	const actions = scene.nodes.flatMap((n) =>
+		n.kind === 'componentInstance' && typeof n.params?.action === 'string' ? [n.params.action] : [],
+	);
+	check(
+		`seed ${section.id}: prev / next / close on registered actions`,
+		same(actions.sort(), ['close', 'infoNext', 'infoPrev']) &&
+			actions.every((a) => ENGINE_ACTION_CATALOG.includes(a)),
+	);
+	const title = scene.nodes.find((n) => n.kind === 'text');
+	check(
+		`seed ${section.id}: titled source-as-key in the theme font and colour`,
+		title?.kind === 'text' &&
+			title.text === section.title &&
+			title.style?.fontFamily === 'gold' &&
+			title.style.fill === 0x00ffcc,
+	);
+}
+check(
+	'rules seed: a measured column (variable heights)',
+	listOf(defaultInfoPageScene(sections[2])).layout.measure === true,
+);
+check(
+	'a custom rules page gets its own blocks source',
+	listOf(defaultInfoPageScene(sections[3])).source === 'infoBlocks:custom-story',
+);
+check(
+	'no theme ⇒ proxima-nova',
+	(
+		defaultInfoPageScene(sections[0]).nodes.find((n) => n.kind === 'text') as {
+			style?: { fontFamily?: string };
+		}
+	).style?.fontFamily === 'proxima-nova',
+);
+const missing = missingInfoPageScenes(scenes, sections);
+check(
+	'"Info pages" seeds only the uncovered pages',
+	same(
+		missing.map((s) => s.infoSection),
+		['paytable', 'paylines', 'custom-story'],
+	),
+);
+const ids = new Set(collectComponentIds(missing.flatMap((s) => s.nodes)));
+const builtin = new Set(RUNTIME_BUILTIN_COMPONENTS.map((d) => d.id));
+check(
+	'collectComponentIds sees every card and button the seeds place',
+	['infoSymbolRow', 'paylineGrid', 'infoRuleBlock', 'button', 'textBox'].every((id) => ids.has(id)),
+	[...ids],
+);
+check(
+	'every component the seeds place is a runtime built-in (ships with no export)',
+	[...ids].every((id) => builtin.has(id)),
+	[...ids].filter((id) => !builtin.has(id)),
+);
+check(
+	'catalogs list the sources, labels and the page indicator',
+	['infoPaytable', 'infoPaylines', 'infoBlocks:rules'].every(
+		(k) => REPEATER_SOURCE_CATALOG.includes(k) && REPEATER_SOURCE_LABELS[k],
+	) && TEXT_SOURCE_KEYS.includes('infoPageIndicator'),
+);
+
+// ── 6. geometry ──────────────────────────────────────────────────────────────────────────────────
+const col = columnStackOffsets([120, undefined, 60], 90, 28);
+check(
+	'measured column: each item by its own height, the design height until measured',
+	same(col.offsets, [0, 148, 266]) && col.total === 326,
+);
+check('measured column: empty is 0 tall', columnStackOffsets([], 90, 28).total === 0);
+check(
+	'scroll: max is the overflow, none when it fits',
+	repeaterScrollMax(1000, 640) === 360 && repeaterScrollMax(500, 640) === 0,
+);
+check(
+	'scroll: clamped to 0 … max',
+	clampRepeaterScroll(-5, 360) === 0 &&
+		clampRepeaterScroll(400, 360) === 360 &&
+		clampRepeaterScroll(100, 0) === 0,
+);
+const t0 = repeaterScrollThumb(0, 1280, 640);
+const t1 = repeaterScrollThumb(640, 1280, 640);
+check(
+	'scroll thumb: half the track for half the content, top to bottom',
+	t0?.height === 320 && t0.y === 0 && t1?.y === 320,
+);
+check('scroll thumb: none when the content fits', repeaterScrollThumb(0, 600, 640) === null);
+const g = paylineGridGeometry('0,1,2,1,0', 3, 220, 110);
+check(
+	'payline grid: fitted inside the box, right of the label column',
+	g.line.length === 5 &&
+		g.rows === 3 &&
+		g.cell > 0 &&
+		g.left >= g.labelWidth &&
+		g.left + g.cell * 5 <= 220 + 1e-9 &&
+		g.top >= 0 &&
+		g.top + g.cell * 3 <= 110 + 1e-9,
+);
+check(
+	'payline grid: a pattern beyond `rows` grows the board; junk draws nothing',
+	paylineGridGeometry('0,4', 3, 220, 110).rows === 5 &&
+		paylineGridGeometry('a,b', 3, 220, 110).line.length === 0,
+);
+
+console.log(failures ? `\n${failures} FAILED` : '\nall info-screen checks passed');
+process.exit(failures ? 1 : 0);

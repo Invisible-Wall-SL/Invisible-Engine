@@ -6,22 +6,32 @@
 	import { getContextLayout } from 'utils-layout';
 	import { stateModal, stateI18nDerived } from 'state-shared';
 	import { buildPayTableRows } from 'utils-shared/paytable';
+	import {
+		infoBlockHeading,
+		infoModalOf,
+		infoPagesFor,
+		infoStartPage,
+		stepInfoPage,
+	} from 'engine-layout';
 
 	import type { InfoBlock, InfoManifest, InfoSection, InfoSymbolIcon } from '../types';
 	import InfoPaylineGrid from './InfoPaylineGrid.svelte';
 
-	type Props = { manifest: InfoManifest };
-	const props: Props = $props();
+	type Props = {
+		manifest: InfoManifest;
+		/** The page on screen, bindable so a game's authored info screens follow the same cursor. */
+		page?: number;
+		/** Pages an authored info screen draws (by section id): this overlay draws nothing on them. */
+		authored?: ReadonlySet<string>;
+	};
+	let { page = $bindable(0), ...props }: Props = $props();
 
 	// Translate any string through the active locale catalog (falls back to the
 	// English key when no translation is loaded). Page titles live in the shared
 	// components-ui-pixi catalog; per-game rule strings live in the game catalog.
 	const tr = (value: string) => stateI18nDerived.translate(value);
 	/** `MAX WIN — 5,000× BET`: the translated heading, then the block's figure, if it has one. */
-	const headingOf = ({ heading, figure }: InfoBlock) =>
-		figure
-			? [tr(heading), '—', figure.value, ...(figure.unit ? [tr(figure.unit)] : [])].join(' ')
-			: tr(heading);
+	const headingOf = (block: InfoBlock) => infoBlockHeading(block, tr);
 
 	// Screenshot mode (?screenshotLines=1): draw the red payline overlay and
 	// expose a deterministic hook for the automated screenshot pipeline. Never
@@ -41,13 +51,12 @@
 
 	const { stateLayoutDerived } = getContextLayout();
 
-	// Two entry points share this overlay, over the pages in their resolved order:
-	//  - the PAYTABLE button (modal 'payTable') -> the paytable page(s)
-	//  - the INFO button     (modal 'gameRules') -> every other page, opened at the first rules page
-	// A button whose pages are all hidden opens the other button's instead.
+	// Two entry points share this overlay, over the pages in their resolved order (`infoPagesFor`,
+	// shared with the game's authored info screens): the PAYTABLE button (modal 'payTable') opens the
+	// paytable page(s), the INFO button (modal 'gameRules') every other page at the first rules page.
 	const modalName = $derived(stateModal.modal?.name);
-	const show = $derived(modalName === 'payTable' || modalName === 'gameRules');
-	const isInfo = $derived(modalName === 'gameRules');
+	const modal = $derived(infoModalOf(modalName));
+	const isInfo = $derived(modal === 'gameRules');
 	// Re-read on every open and close: the manifest's accessors resolve the live config, which lands
 	// after boot (a close keeps the pages, so the fade-out still shows them).
 	const sections = $derived.by((): InfoSection[] => {
@@ -58,28 +67,16 @@
 		void modalName;
 		return props.manifest.symbols;
 	});
-	const pages = $derived.by(() => {
-		const paytablePages = sections.filter((s) => s.kind === 'paytable');
-		const infoPages = sections.filter((s) => s.kind !== 'paytable');
-		const [mine, theirs] = isInfo ? [infoPages, paytablePages] : [paytablePages, infoPages];
-		return mine.length ? mine : theirs;
-	});
+	const pages = $derived(infoPagesFor(sections, isInfo ? 'gameRules' : 'payTable'));
 
-	let page = $state(0);
-	// open at the first page of the button (INFO: its first rules page) whenever the modal opens,
-	// closes, or switches button
+	// open at the button's first page whenever the modal opens, closes, or switches button
 	$effect(() => {
 		modalName;
-		page = untrack(() =>
-			isInfo
-				? Math.max(
-						0,
-						pages.findIndex((p) => p.kind === 'rules'),
-					)
-				: 0,
-		);
+		page = untrack(() => infoStartPage(pages, isInfo ? 'gameRules' : 'payTable'));
 	});
 	const current = $derived(pages[page] ?? pages[0]);
+	// A page an authored screen draws is the screen's alone: this overlay fades out while it shows.
+	const show = $derived(modal !== undefined && !(current && props.authored?.has(current.id)));
 
 	const rows = $derived(buildPayTableRows(props.manifest.paytable, props.manifest.numLines));
 
@@ -455,7 +452,7 @@
 				<Rectangle
 					eventMode="static"
 					cursor="pointer"
-					onpointerup={() => (page = Math.max(0, page - 1))}
+					onpointerup={() => (page = stepInfoPage(page, -1, pages.length))}
 					x={W * 0.01}
 					y={navY - navR}
 					width={navR}
@@ -481,7 +478,7 @@
 				<Rectangle
 					eventMode="static"
 					cursor="pointer"
-					onpointerup={() => (page = Math.min(pages.length - 1, page + 1))}
+					onpointerup={() => (page = stepInfoPage(page, 1, pages.length))}
 					x={W * 0.99 - navR}
 					y={navY - navR}
 					width={navR}

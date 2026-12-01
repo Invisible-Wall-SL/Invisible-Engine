@@ -2016,6 +2016,308 @@ export const OPTION_CARD_DEF: ComponentDef = {
 	signals: [{ key: 'select', note: 'Fired when the tile is pressed (pick this option).' }],
 };
 
+// ─── Info page cards (`docs/design/game-info-pages.md` §4) ────────────────────────────────────────
+//
+// The item cards the seeded info screens (`infoScreens.ts`) repeat: a paying symbol, a rules block,
+// a payline. PLAIN nodes (the payline's mini board aside), each text bound to a font, size and
+// colour param so an author restyles the cards on the Components side; every value is fed per item
+// by the `infoPaytable` / `infoBlocks:<page>` / `infoPaylines` sources, already translated.
+
+/** The info cards' gold: the coded info page's default accent (`InfoOverlay`'s `0xffd24a`). */
+export const INFO_ACCENT_FILL = 0xffd24a;
+export const INFO_SYMBOL_ROW_WIDTH = 330;
+export const INFO_SYMBOL_ROW_HEIGHT = 130;
+const INFO_SYMBOL_ICON_SIZE = 104;
+/** A rig's bounds are tight to its art, so at an equal box it reads bigger than a padded sprite
+ *  (the coded page's `RIG_ICON_FILL`). */
+const INFO_RIG_ICON_FILL = 0.55;
+export const INFO_RULE_BLOCK_WIDTH = 960;
+/** The rules block's design height — its stride until a measured column has drawn it. */
+export const INFO_RULE_BLOCK_HEIGHT = 90;
+const INFO_RULE_ICON_SIZE = 96;
+const INFO_RULE_HEADING_SIZE = 34;
+const INFO_RULE_BODY_SIZE = 26;
+/** The text column: the block's width less the icon column on its right. */
+const INFO_RULE_TEXT_WIDTH = INFO_RULE_BLOCK_WIDTH - INFO_RULE_ICON_SIZE - 40;
+export const PAYLINE_GRID_WIDTH = 220;
+export const PAYLINE_GRID_HEIGHT = 110;
+
+/** The rig twin of a card's icon sprite: a symbol whose static art is a rig plays it here. */
+const infoIconRig = (id: string, x: number, y: number, size: number): LayoutNode => ({
+	id,
+	label: 'Icon rig',
+	kind: 'spine',
+	x,
+	y,
+	anchor: { x: 0.5, y: 0.5 },
+	assetKey: '',
+	width: size * INFO_RIG_ICON_FILL,
+	height: size * INFO_RIG_ICON_FILL,
+	loop: true,
+	paramBindings: { assetKey: 'iconRig', defaultAnimation: 'iconAnimation' },
+});
+
+/** The icon params every info card takes from its item — a sprite region, or a rig and animation. */
+const INFO_ICON_PARAMS: ComponentParam[] = [
+	{ key: 'iconKey', kind: 'string', engineProvided: true },
+	{ key: 'iconRig', kind: 'string', engineProvided: true },
+	{ key: 'iconAnimation', kind: 'string', engineProvided: true },
+];
+
+/**
+ * One PAYING SYMBOL of the paytable page: its static art and its pays at the current bet, one line
+ * per count (`x5   $10.00`), as the coded page lists them. `pay5`…`pay2` carry each count's amount
+ * alone, for an author who lays the counts out in their own text boxes.
+ */
+export const INFO_SYMBOL_ROW_DEF: ComponentDef = {
+	id: 'infoSymbolRow',
+	name: 'Info Symbol Row',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	root: {
+		id: 'infoSymbolRow-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'infoSymbolRow-plate',
+				label: 'Plate',
+				kind: 'rect',
+				x: INFO_SYMBOL_ROW_WIDTH * 0.5,
+				y: INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				width: INFO_SYMBOL_ROW_WIDTH,
+				height: INFO_SYMBOL_ROW_HEIGHT,
+				color: 0x000000,
+				alpha: 0.25,
+				borderRadius: 16,
+				paramBindings: { color: 'plateColor' },
+			},
+			{
+				id: 'infoSymbolRow-icon',
+				label: 'Icon',
+				kind: 'sprite',
+				x: 20 + INFO_SYMBOL_ICON_SIZE * 0.5,
+				y: INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				assetKey: '',
+				width: INFO_SYMBOL_ICON_SIZE,
+				height: INFO_SYMBOL_ICON_SIZE,
+				paramBindings: { assetKey: 'iconKey' },
+			},
+			infoIconRig(
+				'infoSymbolRow-rig',
+				20 + INFO_SYMBOL_ICON_SIZE * 0.5,
+				INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				INFO_SYMBOL_ICON_SIZE,
+			),
+			{
+				id: 'infoSymbolRow-payouts',
+				label: 'Payouts',
+				kind: 'text',
+				x: 40 + INFO_SYMBOL_ICON_SIZE,
+				y: INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				anchor: { x: 0, y: 0.5 },
+				text: 'x5   0.00\nx4   0.00\nx3   0.00',
+				style: {
+					fontFamily: HUD_FONT_FAMILY,
+					fontSize: 26,
+					fontWeight: '600',
+					fill: HUD_FILL,
+					lineHeight: 34,
+				},
+				paramBindings: {
+					text: 'payouts',
+					'style.fontFamily': 'fontFamily',
+					'style.fontSize': 'fontSize',
+					'style.fill': 'textColor',
+				},
+				preview: { style: 'text', textParam: 'payouts' },
+			},
+		],
+	},
+	params: [
+		{ key: 'fontFamily', kind: 'string', default: HUD_FONT_FAMILY, label: 'font' },
+		{ key: 'fontSize', kind: 'number', default: 26 },
+		{ key: 'textColor', kind: 'color', default: HUD_FILL, label: 'text colour' },
+		{ key: 'plateColor', kind: 'color', default: 0x000000, label: 'plate colour' },
+		{ key: 'symbol', kind: 'string', engineProvided: true },
+		...INFO_ICON_PARAMS,
+		{ key: 'payouts', kind: 'string', engineProvided: true },
+		{ key: 'pay5', kind: 'string', engineProvided: true },
+		{ key: 'pay4', kind: 'string', engineProvided: true },
+		{ key: 'pay3', kind: 'string', engineProvided: true },
+		{ key: 'pay2', kind: 'string', engineProvided: true },
+	],
+};
+
+/**
+ * One BLOCK of a rules page: its heading (the figure appended, as the coded page prints it), its
+ * wrapping body, and the symbol it names drawn in a column on its right. Heights differ with the
+ * text, so the seeded rules screen stacks these in a MEASURED, scrolling column — never shrunk.
+ */
+export const INFO_RULE_BLOCK_DEF: ComponentDef = {
+	id: 'infoRuleBlock',
+	name: 'Info Rule Block',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	root: {
+		id: 'infoRuleBlock-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'infoRuleBlock-spacer',
+				label: 'Width',
+				kind: 'rect',
+				x: INFO_RULE_BLOCK_WIDTH * 0.5,
+				y: INFO_RULE_BLOCK_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				width: INFO_RULE_BLOCK_WIDTH,
+				height: INFO_RULE_BLOCK_HEIGHT,
+				color: 0x000000,
+				alpha: 0,
+			},
+			{
+				id: 'infoRuleBlock-icon',
+				label: 'Icon',
+				kind: 'sprite',
+				x: INFO_RULE_BLOCK_WIDTH - INFO_RULE_ICON_SIZE * 0.5,
+				y: INFO_RULE_ICON_SIZE * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				assetKey: '',
+				width: INFO_RULE_ICON_SIZE,
+				height: INFO_RULE_ICON_SIZE,
+				paramBindings: { assetKey: 'iconKey' },
+			},
+			infoIconRig(
+				'infoRuleBlock-rig',
+				INFO_RULE_BLOCK_WIDTH - INFO_RULE_ICON_SIZE * 0.5,
+				INFO_RULE_ICON_SIZE * 0.5,
+				INFO_RULE_ICON_SIZE,
+			),
+			{
+				id: 'infoRuleBlock-heading',
+				label: 'Heading',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				anchor: { x: 0, y: 0 },
+				text: 'HEADING',
+				style: {
+					fontFamily: HUD_FONT_FAMILY,
+					fontSize: INFO_RULE_HEADING_SIZE,
+					fontWeight: '700',
+					fill: INFO_ACCENT_FILL,
+					wordWrap: true,
+					wordWrapWidth: INFO_RULE_TEXT_WIDTH,
+				},
+				paramBindings: {
+					text: 'heading',
+					'style.fontFamily': 'fontFamily',
+					'style.fontSize': 'headingSize',
+					'style.fill': 'headingColor',
+				},
+				preview: { style: 'text', textParam: 'heading' },
+			},
+			{
+				id: 'infoRuleBlock-body',
+				label: 'Body',
+				kind: 'text',
+				x: 0,
+				y: INFO_RULE_HEADING_SIZE * 1.6,
+				anchor: { x: 0, y: 0 },
+				text: 'The rule, in a sentence or two.',
+				style: {
+					fontFamily: HUD_FONT_FAMILY,
+					fontSize: INFO_RULE_BODY_SIZE,
+					fontWeight: '500',
+					fill: HUD_FILL,
+					wordWrap: true,
+					wordWrapWidth: INFO_RULE_TEXT_WIDTH,
+					lineHeight: INFO_RULE_BODY_SIZE * 1.3,
+				},
+				paramBindings: {
+					text: 'body',
+					'style.fontFamily': 'fontFamily',
+					'style.fontSize': 'bodySize',
+					'style.fill': 'textColor',
+				},
+				preview: { style: 'text', textParam: 'body' },
+			},
+		],
+	},
+	params: [
+		{ key: 'fontFamily', kind: 'string', default: HUD_FONT_FAMILY, label: 'font' },
+		{ key: 'headingSize', kind: 'number', default: INFO_RULE_HEADING_SIZE, label: 'heading size' },
+		{ key: 'bodySize', kind: 'number', default: INFO_RULE_BODY_SIZE, label: 'body size' },
+		{ key: 'headingColor', kind: 'color', default: INFO_ACCENT_FILL, label: 'heading colour' },
+		{ key: 'textColor', kind: 'color', default: HUD_FILL, label: 'body colour' },
+		{ key: 'heading', kind: 'string', engineProvided: true },
+		{ key: 'body', kind: 'string', engineProvided: true },
+		...INFO_ICON_PARAMS,
+	],
+};
+
+/**
+ * One PAYLINE: the line's cell in each reel lit on a mini board, in the line's colour, its number
+ * beside it. The board is the coded `PaylineGrid` part (a board of any reels × rows is not a fixed
+ * node tree), fitted inside the card's `width` × `height`.
+ */
+export const PAYLINE_GRID_DEF: ComponentDef = {
+	id: 'paylineGrid',
+	name: 'Payline Grid',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	root: {
+		id: 'paylineGrid-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'paylineGrid-plate',
+				label: 'Plate',
+				kind: 'rect',
+				x: PAYLINE_GRID_WIDTH * 0.5,
+				y: PAYLINE_GRID_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				width: PAYLINE_GRID_WIDTH,
+				height: PAYLINE_GRID_HEIGHT,
+				color: 0x000000,
+				alpha: 0,
+				paramBindings: { color: 'plateColor' },
+			},
+			{
+				id: 'paylineGrid-board',
+				label: 'Board',
+				kind: 'container',
+				x: 0,
+				y: 0,
+				bind: { component: 'PaylineGrid' },
+				preview: { w: PAYLINE_GRID_WIDTH, h: PAYLINE_GRID_HEIGHT, style: 'tile' },
+				children: [],
+			},
+		],
+	},
+	params: [
+		{ key: 'width', kind: 'number', default: PAYLINE_GRID_WIDTH, label: 'board box width' },
+		{ key: 'height', kind: 'number', default: PAYLINE_GRID_HEIGHT, label: 'board box height' },
+		{ key: 'offColor', kind: 'color', default: 0x3a3a3a, label: 'unlit cell colour' },
+		{ key: 'plateColor', kind: 'color', default: 0x000000, label: 'plate colour' },
+		{ key: 'fontFamily', kind: 'string', default: HUD_FONT_FAMILY, label: 'font' },
+		{ key: 'index', kind: 'string', engineProvided: true },
+		{ key: 'pattern', kind: 'string', engineProvided: true },
+		{ key: 'rows', kind: 'number', engineProvided: true },
+		{ key: 'color', kind: 'color', default: INFO_ACCENT_FILL, engineProvided: true },
+	],
+};
+
 // ─── Segmented counter (a count-mode repeater, `RepeaterNode.count`) ─────────────────────────────
 //
 // One segment per spin of a count the engine feeds (respins, free spins), lit while the spins left
@@ -3150,6 +3452,9 @@ export const RUNTIME_BUILTIN_COMPONENTS: ComponentDef[] = [
 	FEATURE_CARD_DEF,
 	CONFIRM_DIALOG_DEF,
 	OPTION_CARD_DEF,
+	INFO_SYMBOL_ROW_DEF,
+	INFO_RULE_BLOCK_DEF,
+	PAYLINE_GRID_DEF,
 	PLATFORM_JACKPOT_BAR_DEF,
 	SEGMENTED_COUNTER_DEF,
 	SEGMENTED_COUNTER_SEGMENT_DEF,
