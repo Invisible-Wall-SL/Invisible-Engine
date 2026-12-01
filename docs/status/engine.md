@@ -654,6 +654,11 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     `InfoRuleFigures` and `freeSpinsFigure` deleted from `uiText.ts`; `check:info-figures` §3 and
     `check:game-info` §2 now assert the legacy copy blocks on a lines doc through `resolveGameInfo`
     (fixed expected blocks, cross-checked once against the deleted function's output).
+  - **Existing components unchanged again:** `infoPageIndicator` left `ENGINE_PARAM_CATALOG` for its
+    own `INFO_PAGE_PARAM_CATALOG` (it had appended an option to `hudReadout` / `textBox` /
+    `freeSpinCounter` / `infoBar`'s `source`); the three info cards are `capability: 'board'`;
+    `PART_NEEDS.PaylineGrid: none`. `test-hold-and-win-template.mjs` and
+    `check-stock-asset-coverage.mjs` green (detail in [editor.md](editor.md)).
   - `<InfoScreens>`' `zIndex` doc says what it is (a sibling z inside the overlay's
     `LAYER_BAND_TOP` container, after the overlay). `Repeater.svelte`'s `measured` is `$derived`.
   - **Verified:** `pnpm check:info-figures` (chains `check:game-info`, `check:info-screens`, the

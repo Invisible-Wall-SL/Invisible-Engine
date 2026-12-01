@@ -212,7 +212,12 @@ screens, seeded, then rebuilt by the author with their own art and fonts. Built 
   restyles the cards on the Components side (or per project through component defaults).
 - **Navigation actions**: `infoPrev` / `infoNext` (disabled on the first / last page) and `close`
   (registered actions, each projecting a flow pin as usual); `infoPageIndicator` is a text source
-  (`2 / 3`, empty for one page) the seeded page line binds.
+  (`2 / 3`, empty for one page) the seeded page line binds. It lives in its own
+  `INFO_PAGE_PARAM_CATALOG`, out of `ENGINE_PARAM_CATALOG` like the Hold and Win feeds, so no existing
+  component's source options change; Properties offers it on an `infoPage` screen only.
+- **Kind gate.** The three cards carry `capability: 'board'` (every slot kind and match-3): offered
+  with the info screens, never to a boardless arcade or card project. Palette only — a seed places
+  them on any kind.
 - **Scrolling — never shrinking.** `RepeaterNode.scroll { height, width?, barColor? }` clips the items
   to a viewport (the footprint the anchor reads), scrolls them by wheel and drag when they overflow
   and draws a thumb; `RepeaterLayout.measure` (column only) stacks each item by the height it really

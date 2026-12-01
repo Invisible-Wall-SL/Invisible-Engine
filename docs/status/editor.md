@@ -171,6 +171,16 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-01 — **Info page screens: catalog and kind-gate fixes** (game-info-pages; branch
+  `claude/fervent-feynman-frak4r`). `infoPageIndicator` moved out of `ENGINE_PARAM_CATALOG` into
+  `INFO_PAGE_PARAM_CATALOG` (`componentCatalog.ts`): appending it there had changed the `source`
+  options of `hudReadout`, `textBox`, `freeSpinCounter` and `infoBar` (editor-only, render-neutral,
+  but every existing component def must stay byte-identical — `test-hold-and-win-template.mjs`).
+  Properties adds the info feeds to a `source` dropdown on an `infoPage` screen only
+  (`EditorProperties` `infoPageScreen`). `infoSymbolRow`, `infoRuleBlock`, `paylineGrid` are
+  kind-gated `capability: 'board'`. `apps/lines` `stockAssetRules.ts` `PART_NEEDS.PaylineGrid: none`
+  (it draws rectangles and text). Gates: `test-hold-and-win-template.mjs`,
+  `check-stock-asset-coverage.mjs`, `check:info-screens`.
 - 2026-12-01 — **The info pages are screens** (game-info-pages Phase 4,
   [design §4](../design/game-info-pages.md#4-scene-editor--info-screens); branch
   `claude/fervent-feynman-frak4r`). Role **info page** (`Scene.infoSection`, kept only on that role by
