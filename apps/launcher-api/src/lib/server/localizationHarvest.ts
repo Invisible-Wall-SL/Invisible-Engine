@@ -34,7 +34,13 @@ import {
 } from 'engine-flow-v2';
 import type { GameConfigDoc } from 'game-config';
 import { cardText } from 'engine-mechanics';
-import { resolveBetModes, resolveCard, resolveFamily } from 'game-config';
+import {
+	HARVEST_INFO_CTX,
+	resolveBetModes,
+	resolveCard,
+	resolveFamily,
+	resolveGameInfo,
+} from 'game-config';
 import type { LocalizationDoc, LocalizationEntry } from './localization';
 import { projectAddOns } from '../addOns';
 import {
@@ -571,6 +577,37 @@ export function harvestBetModeText(doc: GameConfigDoc | null | undefined): Harve
 	}
 	if (items.length === 0) return [];
 	return [{ sceneId: BET_MODE_SECTION_ID, sceneName: 'Bet modes', items, origin: 'gameConfig' }];
+}
+
+/** The synthetic section id the info pages' text is grouped under (see {@link WIN_TEXT_SECTION_ID}). */
+export const GAME_INFO_SECTION_ID = '__gameInfo';
+
+/**
+ * Collect the in-game INFO PAGES' text as one translatable section
+ * (`docs/design/game-info-pages.md` §5): every page title, rule heading and rule body
+ * `resolveGameInfo` produces — the generated rules with their figures already in the copy, the
+ * author's rewordings and their own blocks and pages. Read with `HARVEST_INFO_CTX`, the most
+ * permissive operator context, so a block only some operators show (the RTP, the buy RTP) still has
+ * its row. A figure printed beside a heading is never translated, so it is not a row.
+ */
+export function harvestGameInfoText(doc: GameConfigDoc | null | undefined): HarvestSection[] {
+	if (!doc) return [];
+	const items: HarvestedItem[] = [];
+	const seen = new Set<string>();
+	const add = (source: string, label: string): void => {
+		if (!isLocalizableText(source) || seen.has(source)) return;
+		seen.add(source);
+		items.push({ key: source, source, label });
+	};
+	for (const section of resolveGameInfo(doc, HARVEST_INFO_CTX).sections) {
+		add(section.title, `${section.id} — page title`);
+		for (const block of section.blocks) {
+			add(block.heading, `${section.id} · ${block.id} — heading`);
+			add(block.body, `${section.id} · ${block.id} — text`);
+		}
+	}
+	if (items.length === 0) return [];
+	return [{ sceneId: GAME_INFO_SECTION_ID, sceneName: 'Game info', items, origin: 'gameConfig' }];
 }
 
 /** The synthetic section id the card game's text is grouped under (see {@link WIN_TEXT_SECTION_ID}). */

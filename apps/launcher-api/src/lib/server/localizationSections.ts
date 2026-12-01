@@ -15,6 +15,7 @@ import {
 	harvestCardText,
 	harvestFlowInstanceText,
 	harvestFlowMessages,
+	harvestGameInfoText,
 	harvestSceneText,
 	harvestSymbolNames,
 	harvestProjectWinText,
@@ -33,7 +34,7 @@ import { loadWinTextDoc } from './winTextStorage';
  * Invisible Flow's `textMessage` node text (one "Flow messages" section), the strings cinematic
  * timelines switch text nodes to (one "Timelines" section), Invisible Game Config's
  * bet-mode copy (one "Bet modes" section — the buy-feature cards, which live in the config and so
- * are invisible to the scene walk), and the engine's own coded UI strings (one "Game UI" section,
+ * are invisible to the scene walk) and its info pages (one "Game info" section), and the engine's own coded UI strings (one "Game UI" section,
  * project-independent). A missing doc on any side harvests nothing.
  *
  * One function for every reader that folds them into the stored doc with `reconcileWithEditor`:
@@ -91,6 +92,9 @@ export async function harvestProjectSections(
 		...harvestFlowInstanceText(flowV2Doc ?? undefined, instances, spawnLayers),
 		...harvestBetModeText(gameConfig.doc),
 		...harvestCardText(gameConfig.doc),
+		// The info pages (paytable / paylines / rules) generated from the config, with the author's
+		// rewordings — before the coded chrome, which still lists the rules copy it shares.
+		...harvestGameInfoText(gameConfig.doc),
 		// The engine's own coded chrome (HUD captions, menus, modals, info-page rules) — the same
 		// registry the runtime renders from, so the shipped UI is translatable per project instead of
 		// being stuck on the two languages the code catalogs happen to ship.

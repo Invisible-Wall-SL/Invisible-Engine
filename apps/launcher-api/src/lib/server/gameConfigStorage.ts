@@ -5,12 +5,14 @@ import {
 	sheetAwareIssues,
 	validateCharacterSheets,
 	validateGameConfigDoc,
+	validateGameInfo,
 	validateLevelsShape,
 	validateOnlineCarry,
 	validateSlide,
 	validateTouchSchemes,
 	validateZoneArt,
 	withCharacterSheets,
+	withGameInfo,
 	withLevelsShape,
 	withOnlineCarry,
 	withProps,
@@ -83,7 +85,8 @@ export class InvalidGameConfigError extends Error {
  * `touchScheme.ts`: `arcade.online.touch`), which only ever warn, a hook's hold-and-throw and
  * the marks' opacity (`onlineCarry.ts`: an ability's `carry`, `rules.stains`), which only warn
  * too, and its players' slide round a solid's end (`onlineSlide.ts`: `arcade.online.slide`),
- * which only warns as well.
+ * which only warns as well. So are the info pages' overrides (`game-config` `gameInfo.ts`: `info`),
+ * where hiding a rule a regulator requires cannot be saved and a stale rewording warns.
  */
 export function prepareGameConfigDoc(input: unknown): {
 	doc: GameConfigDoc;
@@ -102,8 +105,10 @@ export function prepareGameConfigDoc(input: unknown): {
 	const blocks = gameConfig3dBlocksOf(input);
 	const carried = withStoredBlocks(doc, input, blocks);
 	const sheetIssues = validateCharacterSheets(input).filter((issue) => isStored(issue, carried));
+	const infoIssues = validateGameInfo(carried);
 	const errors = [
 		...gameConfigErrors(doc),
+		...infoIssues.filter((issue) => issue.severity === 'error'),
 		...gameConfig3dErrors(blocks),
 		...sheetIssues.filter((issue) => issue.severity === 'error'),
 	];
@@ -118,6 +123,7 @@ export function prepareGameConfigDoc(input: unknown): {
 		warnings: sheetAwareIssues(
 			[
 				...validateGameConfigDoc(doc),
+				...infoIssues,
 				...sheetIssues,
 				...touchIssues,
 				...slideIssues,
@@ -130,20 +136,26 @@ export function prepareGameConfigDoc(input: unknown): {
 
 /** `doc`, normalized from `raw`, with the blocks of `raw` the normalizer drops put back: the 3D
  *  blocks, the character sheets, the touch control schemes, the rules' `carry` and `stains`, the
- *  slide, the levels' shape, the zone art, the prop colliders and the Testing block. `doc` itself
- *  when `raw` has none. */
+ *  slide, the levels' shape, the zone art, the prop colliders, the Testing block and the info
+ *  pages' overrides. `doc` itself when `raw` has none. */
 const withStoredBlocks = (
 	doc: GameConfigDoc,
 	raw: unknown,
 	blocks = gameConfig3dBlocksOf(raw),
 ): GameConfigDoc =>
-	withTesting(
-		withProps(
-			withZoneArt(
-				withLevelsShape(
-					withSlide(
-						withOnlineCarry(
-							withTouchSchemes(withCharacterSheets(withGameConfig3dBlocks(doc, blocks), raw), raw),
+	withGameInfo(
+		withTesting(
+			withProps(
+				withZoneArt(
+					withLevelsShape(
+						withSlide(
+							withOnlineCarry(
+								withTouchSchemes(
+									withCharacterSheets(withGameConfig3dBlocks(doc, blocks), raw),
+									raw,
+								),
+								raw,
+							),
 							raw,
 						),
 						raw,

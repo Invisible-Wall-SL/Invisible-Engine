@@ -145,10 +145,12 @@ jobs:
         run: pnpm --filter error-tracking typecheck
 
       # Paytable + info-page figures — the import/partner-reference/drift contract `/config` and the
-      # publish gate rely on, and the RTP / max-win rules copy every online game renders.
+      # publish gate rely on, and the RTP / max-win rules copy every online game renders. `game-info`
+      # holds the info pages generated from the config (parity with that copy, every kind's and
+      # feature's block, author overrides) and their `/localization` harvest.
       - name: paytable and info-page figures
         if: steps.changes.outputs.code == 'true'
-        run: pnpm check:paytable && pnpm check:info-figures
+        run: pnpm check:paytable && pnpm check:info-figures && pnpm check:game-info
 
       # Engine-game fixture gate — the win presentation's tap / hold / outro timeline and its
       # wiring, much of it asserted against SOURCE TEXT because a Svelte template cannot be run
