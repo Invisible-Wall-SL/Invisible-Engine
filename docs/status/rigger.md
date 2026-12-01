@@ -180,6 +180,14 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-01 — **＋ New rig no longer freezes on "Loading atlases…".** `/api/rigger/atlases`
+  resolved every manifest in the project one after another (each is ~4–6 sequential R2 reads:
+  manifest, its head, the TexturePacker JSON, the deployed/source page probes), so the wait grew
+  with the project's atlas count, behind a full-screen overlay. It now reuses `listFxAtlases`
+  (the same set `/fx` lists), which loads manifests 8 at a time; the panel stays usable while the
+  list loads (the atlas dropdown is disabled until it lands, Create waits for it), and a reopen
+  shows the last listing at once and refreshes it behind, keeping the pick.
+
 - 2026-12-01 — **Rig templates T6: the first real run, and three cutter fixes it forced.** On pod
   `a1tqn0tzbqtvr1` (RTX PRO 4500): `qwen_bust_face` drew "a cheerful pirate captain…", then
   `qwen_bust_face_variant` (Qwen-Image-Edit-2509, seed 4242) made the twelve edits, ~1 min each

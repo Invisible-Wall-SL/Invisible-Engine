@@ -10217,31 +10217,53 @@ function replaceAttachmentImage(attName, regionName){
 // atlas folder (so it's indexed + loaded and that atlas's images are attachable),
 // then opened. dir = the chosen atlas folder's base64url token.
 // Open the New-rig panel: load the atlas dropdown AND the "Apply saved rig" dropdown.
+// The panel stays usable while the atlas list loads (no full-screen overlay): the name and the
+// template can be filled in meanwhile. The last listing is shown at once on a reopen and refreshed
+// behind it, keeping the author's pick.
+let newRigAtlases = null;   // last /api/rigger/atlases listing, or null before the first one lands
+let newRigAtlasLoad = null; // the listing in flight, if any
+function fillNewRigAtlas(atlases){
+  const sel = $("#newRigAtlas");
+  const keep = sel.value;
+  sel.innerHTML = "";
+  // Atlas-less option: open the rig now, attach images later (use "source…" to pick an
+  // atlas, or a slot's image dropdown). Pairs with the tolerant loader so a saved rig
+  // applied here loads even though its region names don't resolve yet.
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = "— no atlas (attach images later) —";
+  sel.appendChild(none);
+  atlases.forEach((a) => {
+    const o = document.createElement("option");
+    o.value = a.manifestKey; o.textContent = a.label + " — " + a.regions.length + " images";
+    sel.appendChild(o);
+  });
+  if (keep && atlases.some((a) => a.manifestKey === keep)) sel.value = keep;
+  sel.disabled = false;
+  $("#newRigNote").textContent = atlases.length
+    ? "pick an atlas to draw images from (or none), name the rig, Create"
+    : "no atlases yet — create with no atlas, or pack images in the Atlas Maker first";
+}
+function loadNewRigAtlases(){
+  if (newRigAtlasLoad) return newRigAtlasLoad;
+  newRigAtlasLoad = (async () => {
+    try {
+      const r = await fetch("/api/rigger/atlases");
+      if (!r.ok) throw new Error(await respErr(r));
+      newRigAtlases = (await r.json()).atlases || [];
+      fillNewRigAtlas(newRigAtlases);
+    } catch (e){
+      if (!newRigAtlases){ $("#newRigAtlas").disabled = false; $("#newRigNote").textContent = "failed to list atlases"; }
+    } finally { newRigAtlasLoad = null; }
+  })();
+  return newRigAtlasLoad;
+}
 async function openNewRigPanel(){
-  const p = $("#newRig");
-  p.style.display = "block";
+  $("#newRig").style.display = "block";
+  loadNewRigApplyOptions(); // fire-and-forget; independent of the atlas list
+  if (newRigAtlases){ fillNewRigAtlas(newRigAtlases); loadNewRigAtlases(); return; }
+  $("#newRigAtlas").disabled = true;
   $("#newRigNote").textContent = "loading atlases…";
-  showLoading("Loading atlases…");
-  try {
-    loadNewRigApplyOptions(); // fire-and-forget; independent of the atlas list
-    const r = await (await fetch("/api/rigger/atlases")).json();
-    const sel = $("#newRigAtlas"); sel.innerHTML = "";
-    // Atlas-less option: open the rig now, attach images later (use "source…" to pick an
-    // atlas, or a slot's image dropdown). Pairs with the tolerant loader so a saved rig
-    // applied here loads even though its region names don't resolve yet.
-    const none = document.createElement("option");
-    none.value = ""; none.textContent = "— no atlas (attach images later) —";
-    sel.appendChild(none);
-    (r.atlases || []).forEach((a) => {
-      const o = document.createElement("option");
-      o.value = a.manifestKey; o.textContent = a.label + " — " + a.regions.length + " images";
-      sel.appendChild(o);
-    });
-    $("#newRigNote").textContent = (r.atlases && r.atlases.length)
-      ? "pick an atlas to draw images from (or none), name the rig, Create"
-      : "no atlases yet — create with no atlas, or pack images in the Atlas Maker first";
-  } catch (e){ $("#newRigNote").textContent = "failed to list atlases"; }
-  finally { hideLoading(); }
+  await loadNewRigAtlases();
 }
 
 // Pull a human message out of a failed response: SvelteKit's `error()` returns
@@ -10261,6 +10283,7 @@ async function createNewRig(){
   const apply = newRigApplyChoice();
   const note = $("#newRigNote");
   if (!name){ note.textContent = "enter a name"; return; }
+  if (!newRigAtlases && newRigAtlasLoad){ note.textContent = "still loading atlases — pick one (or none) once the list is in"; return; }
   if (!confirmLeaveRig("Creating “" + name + "” opens it, which")) return;
   note.textContent = "creating…";
   showLoading("Creating rig…");
