@@ -22,6 +22,7 @@
  *   stay on the drawn eyes; the finger it sits on for a ring).
  */
 import * as rig from 'engine-rig';
+import { tracksFace } from '../rigFrameScore';
 import { faceNote, frameFace } from './rigFrameFace';
 import { templateRig, type RigTemplate, type TemplateRegion } from './rigTemplates';
 import {
@@ -110,7 +111,14 @@ export interface FrameJoints {
 	wrist: Record<Side, P>;
 	hip: Record<Side, P>;
 	hands: Partial<Record<Side, P[]>>;
-	face: P[];
+	/** The face mesh; null when it is not tracked (a hand over the chin, sunglasses): such a frame
+	 * gives every part but the head, which carries the face. */
+	face: P[] | null;
+	/** Each eye's middle, the jaw's middle and its corners' distance apart: the face mesh's, else
+	 * read off the pose's head (`poseHead`). The head turns on them. */
+	eyes: Record<Side, P>;
+	jaw: P;
+	jawWidth: number;
 	/** The legs, when the frame shows them: each leg's points inside the picture. */
 	legs?: Record<Side, LegJoints>;
 	/** Each leg segment's drawn share of its length (≤ 1), from the tracker's 3D points. */
@@ -159,9 +167,16 @@ export function frameJoints(f: TrackFrame, w: number, h: number): Fitted<FrameJo
 		);
 		hands[side] ??= px;
 	}
-	const face = f.face?.landmarks ?? [];
-	if (face.length < 468 || !face.every(finitePoint))
-		return { ok: false, problem: 'The cut has no face tracked.' };
+	const face = tracksFace(f) ? f.face!.landmarks!.map((p): P => [p![0] * w, p![1] * h]) : null;
+	const head = face
+		? {
+				eyes: Object.fromEntries(
+					SIDES.map((s) => [s, mid(face[EYE[s][0]], face[EYE[s][1]])]),
+				) as Record<Side, P>,
+				jaw: meanOf(JAW.map((k) => face[k])),
+				jawWidth: len(sub(face[397], face[172])),
+			}
+		: poseHead(at, len(sub(at(11), at(12))));
 	const inside = (k: number) =>
 		pose[k]![0] >= 0 && pose[k]![0] <= 1 && pose[k]![1] >= 0 && pose[k]![1] <= 1;
 	const shown = SIDES.every((s) => Object.values(LEG[s]).every(inside));
@@ -180,10 +195,50 @@ export function frameJoints(f: TrackFrame, w: number, h: number): Fitted<FrameJo
 			wrist,
 			hip: per('hip'),
 			hands,
-			face: face.map((p): P => [p![0] * w, p![1] * h]),
+			face,
+			...head,
 			...(legs ? { legs, legDrawn: legDrawn(f, w, h) } : {}),
 		},
 	};
+}
+
+/**
+ * The eyes and the jaw of a frame whose face the tracker lost, from the pose's head points
+ * (MediaPipe 0–10) as the cut stands its face in (`rig_from_frame.stand_in_face`, whose constants
+ * these are): along the face from the eyes' middle, in eye-to-mouth lengths, the chin FACE_CHIN
+ * below and each jaw corner JAW_BELOW under its ear (the performer's right, pose 8, on the picture's
+ * left). Eyes and mouth tracked closer than FACE_COLLAPSED of the shoulders stand upright at
+ * FACE_UPRIGHT of them.
+ */
+const FACE_CHIN = 1.75;
+const JAW_BELOW = 0.9;
+const FACE_COLLAPSED = 0.05;
+const FACE_UPRIGHT = 0.2;
+function poseHead(
+	at: (k: number) => P,
+	shoulders: number,
+): Pick<FrameJoints, 'eyes' | 'jaw' | 'jawWidth'> {
+	const eyes = mid(at(2), at(5));
+	const d = sub(mid(at(9), at(10)), eyes);
+	const n = len(d);
+	const [L, u]: [number, P] =
+		n < FACE_COLLAPSED * shoulders ? [FACE_UPRIGHT * shoulders, [0, 1]] : [n, [d[0] / n, d[1] / n]];
+	const below = (p: P, k: number): P => add(p, [u[0] * k * L, u[1] * k * L]);
+	return {
+		eyes: { l: at(5), r: at(2) },
+		jaw: meanOf([below(at(8), JAW_BELOW), below(at(7), JAW_BELOW), below(eyes, FACE_CHIN)]),
+		jawWidth: len(sub(at(7), at(8))),
+	};
+}
+
+function meanOf(pts: readonly P[]): P {
+	const s = pts.reduce<P>((a, p) => add(a, p), [0, 0]);
+	return [s[0] / pts.length, s[1] / pts.length];
+}
+
+/** Why the head cannot be cut from the frame (`cut`'s clip frame): it has no face tracked. */
+function noFace(frame: number | undefined): string {
+	return `the head is cut from ${frame === undefined ? 'this frame' : `frame ${frame}`}, where no face is tracked: click the head's frame chip in the Parts list, then a frame where the face shows`;
 }
 
 /**
@@ -453,7 +508,7 @@ export function frameFit(t: RigTemplate, j: FrameJoints): Fitted<FrameFit> {
 			? [hips[0] - roots[0] / k, hips[1] + roots[1] / k]
 			: hips;
 	const R = (p: P): P => [k * (p[0] - origin[0]), -k * (p[1] - origin[1])];
-	const eye = (s: Side): P => R(mid(j.face[EYE[s][0]], j.face[EYE[s][1]]));
+	const eye = (s: Side): P => R(j.eyes[s]);
 
 	const S = { l: R(j.shoulder.l), r: R(j.shoulder.r) };
 	const tc = deg(sub(S.r, S.l)) - deg(shoulders);
@@ -468,8 +523,7 @@ export function frameFit(t: RigTemplate, j: FrameJoints): Fitted<FrameFit> {
 	// head still turns to the eyes' line. Placed from the eyes alone it sat beside the neck, and the
 	// neck was keyed turned to reach it.
 	const up = rot(tau, [0, 1]);
-	const jawSum = JAW.reduce<P>((a, k) => add(a, j.face[k]), [0, 0]);
-	const jaw = R([jawSum[0] / JAW.length, jawSum[1] / JAW.length]);
+	const jaw = R(j.jaw);
 	const drop = (Fc[0] - jaw[0]) * up[0] + (Fc[1] - jaw[1]) * up[1];
 	const rest = len(sub(w0('face'), w0('head')));
 	const Hd = sub(Fc, rot(tau, [0, drop >= MIN_DROP * rest ? drop : rest]));
@@ -706,7 +760,7 @@ export interface CutProp extends RigFitProp {
 /** Another frame's kept cut a part is taken from (per-part frames): its job, cut and joints. */
 export interface PartSource {
 	job: string;
-	cut: { names: string[]; size: [number, number] };
+	cut: { names: string[]; size: [number, number]; clip?: { frame: number } | null };
 	track: TrackFrame;
 }
 
@@ -1060,10 +1114,19 @@ export interface PartsRequest {
  *
  * A part the template draws no image for (a module left out, docs/design/rig-modules.md §5) is drawn
  * into the part `into` names (`drawnInto`: a hand into its forearm), and so are the props it hosts.
+ *
+ * The head carries the face: its frame (this one, or the one it is taken from) must have the face
+ * tracked. Any other part comes from a frame without (a hand over the chin, sunglasses), and this
+ * frame's head then turns by its pose's head points (`poseHead`).
  */
 export function framePartsRequest(
 	t: RigTemplate,
-	cut: { names: string[]; size: [number, number]; props?: CutProp[] },
+	cut: {
+		names: string[];
+		size: [number, number];
+		props?: CutProp[];
+		clip?: { frame: number } | null;
+	},
 	track: TrackFrame,
 	pivots: Record<string, P> = {},
 	sources: Record<string, PartSource> = {},
@@ -1127,12 +1190,14 @@ export function framePartsRequest(
 			origin: f2.value.origin,
 		};
 		if (part === 'head') {
+			const theirs = j2.value.face;
+			if (!theirs) return { ok: false, problem: noFace(src.cut.clip?.frame) };
 			// The face drawn on that frame's head, carried into this frame's world as its image is.
 			const here = framePlacements(t, lengthened, ['head']);
 			if (!here.ok) return here;
 			const [m, n] = [there.value.matrices.head, here.value.matrices.head];
 			const [k2, o2] = [f2.value.scale, f2.value.origin];
-			headFace = j2.value.face.map((p): P => {
+			headFace = theirs.map((p): P => {
 				const w: P = [k2 * (p[0] - o2[0]), -k2 * (p[1] - o2[1])];
 				const [u, v] = unplace(m, w);
 				return [n[0] * u + n[1] * v + n[4], n[2] * u + n[3] * v + n[5]];
@@ -1190,13 +1255,12 @@ export function framePartsRequest(
 			at: [Math.round(local.x * 1e4) / 1e4, Math.round(local.y * 1e4) / 1e4],
 		});
 	}
-	const face = j.value.face;
 	const sh = j.value.shoulder;
 	const neckWidth =
-		2 *
-		k *
-		Math.max(NECK_WIDTH * len(sub(face[397], face[172])), NECK_SHOULDERS * len(sub(sh.r, sh.l)));
-	const drawn = own.includes('head') ? frameFace(t, lengthened, headFace ?? face.map(R)) : null;
+		2 * k * Math.max(NECK_WIDTH * j.value.jawWidth, NECK_SHOULDERS * len(sub(sh.r, sh.l)));
+	const headDrawn = headFace ?? j.value.face?.map(R) ?? null;
+	if (own.includes('head') && !headDrawn) return { ok: false, problem: noFace(cut.clip?.frame) };
+	const drawn = headDrawn && own.includes('head') ? frameFace(t, lengthened, headDrawn) : null;
 	const bends = skinBends(t, skel, lengthened.bends ?? {}, own, neckWidth, drawn?.spots);
 	const fit: RigFit = {
 		...lengthened,

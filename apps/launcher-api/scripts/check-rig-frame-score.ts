@@ -21,6 +21,8 @@
  *     shows clearly better is taken from there (the nearest of the frames within PICK_TIE of the
  *     best), the neck with the head, a hand never; clearly better is PICK_MARGIN more or PICK_CLOSE
  *     of what the main frame lacks, and a part shown at PICK_GOOD stays.
+ *  9. The head (the face's carrier) comes only from a frame with its face tracked while the clip has
+ *     one, from the best of those when the main frame has none, however it scores.
  * The scorer reproduced the proof's 130 rows on NellyAnimTest exactly (frame 0: 0.693, frame 114:
  * 0.986); that capture is the owner's, so it is not committed here.
  */
@@ -35,6 +37,7 @@ import {
 	scoreFrame,
 	scoreFrames,
 	scoreParts,
+	tracksFace,
 } from '../src/lib/rigFrameScore';
 import type { MotionFrame } from '../src/lib/rigMotion';
 
@@ -494,6 +497,42 @@ check(
 check(
 	'8. a main frame with no body has no picks',
 	bestPartFrames({ width: W, height: W, frames: [empty, whole()] }, 0) === null,
+);
+// 9. The head carries the face, which the cut needs tracked to cut it: a frame whose face the tracker
+// lost (a hand over the chin, sunglasses) gives every other part. Frame 2 has its face, turned and
+// under a hand from brow to chin, so it scores below the faceless frames' −1 + PICK_MARGIN.
+const handOverFace: Pt[] = Array.from({ length: 21 }, (_, k) => [
+	300 + (k % 2) * 60,
+	55 + (k > 10 ? 90 : 0),
+]);
+const lostFace = [whole({ face: null }), whole({ face: null })];
+const covered = whole({ face: face478(312), hands: [handOverFace, hand21(BASE[15])] });
+const noFacePicks = bestPartFrames({ width: W, height: W, frames: [...lostFace, covered] }, 0)!;
+check(
+	'9. a main frame with no face tracked takes the head from a frame with one, however it scores (the neck with it)',
+	noFacePicks.head!.frame === 2 &&
+		noFacePicks.head!.moved &&
+		noFacePicks.head!.score < -1 + PICK_MARGIN &&
+		noFacePicks.neck!.frame === 2 &&
+		noFacePicks.upper_arm_l!.frame === 0,
+	JSON.stringify(noFacePicks.head),
+);
+const coveredPicks = bestPartFrames({ width: W, height: W, frames: [covered, ...lostFace] }, 0)!;
+check(
+	'9. … and a frame with no face never gives the head while the clip has one',
+	coveredPicks.head!.frame === 0 && !coveredPicks.head!.moved,
+	JSON.stringify(coveredPicks.head),
+);
+check(
+	'9. a clip with no face tracked anywhere leaves the head on the main frame (Create rig says why)',
+	bestPartFrames({ width: W, height: W, frames: lostFace }, 1)!.head!.frame === 1,
+);
+check(
+	'9. a face is tracked when its whole mesh is (as the cut reads it)',
+	tracksFace(covered) &&
+		!tracksFace(lostFace[0]) &&
+		!tracksFace(frame({ px: BASE, face: box(300, 60, 360, 140) }, W, W)) &&
+		!tracksFace({ face: { landmarks: [...face478().slice(1), null] } }),
 );
 
 if (failed) {
