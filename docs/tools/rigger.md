@@ -1556,9 +1556,10 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      parts' own colours in its corner, and the stage shows the cut **◧ Assembled** — every part
      drawn from its own frame, at its own length, turned as this frame draws it, outlined in its
      frame's colour and tagged with its number; hatched where this frame drew a part another frame
-     now gives (the fill makes what is behind it). **▣ This frame** shows the picked frame alone
-     with the cut's colours over it; the joints, the brush and the lasso work there (ticking either
-     switches to it). Before the cut the stage tags each planned part with its frame.
+     now gives (the fill makes what is behind it). A part its frame shows only a sliver of (a neck
+     under that frame's chin) is drawn from this frame instead. **▣ This frame** shows the picked
+     frame alone with the cut's colours over it; the joints, the brush and the lasso work there
+     (ticking either switches to it). Before the cut the stage tags each planned part with its frame.
    - **Pick a part's frame yourself** (before or after the cut): click its chip (or its row). The
      row lights, a status line above the strip names the part, and each frame in the strip shows
      **that part's** score, the ones near its best lit, the rest dimmed; click one to cut the part
