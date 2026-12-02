@@ -18,6 +18,9 @@
  *     The editor offers the new feeds on a counter saved before they existed, too.
  *  3. **The signals.** `respinReset` fires once per reset and `respinAward` once per award, from the
  *     beats that set the counter's note.
+ *  4. **The enhancement feeds.** Each enhancement's state (`enhancement.<kind>.state`) and the super
+ *     bonus flag (`superBonus`, `superBonusShow`) are offered to a state machine's number input and
+ *     registered by the game, so one authored screen can switch its parts by which bonus is on.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,8 +29,10 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'svelte/compiler';
 import {
 	ENGINE_SIGNAL_CATALOG,
+	ENHANCEMENT_DIAL_KINDS,
 	HOLD_AND_WIN_PARAM_CATALOG,
 	HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+	HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS,
 	RESPIN_COUNTER_DEF,
 	WIN_TEXT_DEFAULTS,
 	formatWinText,
@@ -42,6 +47,7 @@ import {
 import { featureComponentSignals } from '../../lines/src/game/featureSignals.ts';
 import { LINES_EMITTER_VOCABULARY } from '../../lines/src/game/emitterVocabulary.ts';
 import { compileSlice, stripSliceTypes } from '../../../scripts/lib/compile-slice.mjs';
+import { engineNumberSources } from '../src/routes/(app)/editor/valueSourceOptions.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -319,6 +325,23 @@ eq(
 	],
 	[2, 1],
 );
+
+// 4. The enhancement feeds: offered to a number input's "from" list, and registered by the game.
+const enhancementFeeds = [
+	...ENHANCEMENT_DIAL_KINDS.map((kind) => `enhancement.${kind}.state`),
+	'superBonus',
+];
+const inputSources = engineNumberSources().map((o) => o.value);
+for (const key of enhancementFeeds) {
+	check(`a number input can follow ${key}`, inputSources.includes(key));
+}
+check(
+	'superBonusShow is a Hold and Win visibility feed',
+	HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS.includes('superBonusShow'),
+);
+check('the game registers each enhancement state', game.includes('`enhancement.${dial}.state`'));
+check('the game registers superBonus', /\bsuperBonus: valueSource\(/.test(game));
+check('the game registers superBonusShow', /\bsuperBonusShow: boolSource\(/.test(game));
 
 if (fails > 0) {
 	console.error(`\nrespin counter text: ${fails} check(s) failed`);

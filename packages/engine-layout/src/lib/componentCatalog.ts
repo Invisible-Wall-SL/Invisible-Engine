@@ -280,6 +280,25 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		label: 'Collectors Total',
 		note: "What the collectors in view hold together, climbing as each coin lands in one — a collector bonus's running total (Phase 14b). 0 with no collector held.",
 	},
+	...(
+		[
+			['extraRow', 'Expand'],
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+			['extraRespins', 'Respin'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.state`,
+		kind: 'number',
+		label: `Enhancement ${name} — state`,
+		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
+	})),
+	{
+		key: 'superBonus',
+		kind: 'number',
+		label: 'Super Bonus',
+		note: 'The open feature is the super bonus (every enhancement on, e.g. Force 5): 1, else 0. Back to 0 when the bonus board closes.',
+	},
 	{
 		key: 'enhancementsActive',
 		kind: 'string',
@@ -474,12 +493,14 @@ export const PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS: string[] = ['platformJackp
 
 /** The Hold and Win visibility feeds: `respinCounterShow` is true for the whole feature; the next two
  *  while the Lucky Spin intro / a banked jackpot's celebration is up; `enhancementsShow` for the
- *  whole of a feature that drew enhancements (Phase 14b — the dials' gate). */
+ *  whole of a feature that drew enhancements (Phase 14b — the dials' gate); `superBonusShow` for the
+ *  whole of a super bonus. */
 export const HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS: string[] = [
 	'respinCounterShow',
 	'luckySpinShow',
 	'jackpotWinShow',
 	'enhancementsShow',
+	'superBonusShow',
 ];
 
 /**

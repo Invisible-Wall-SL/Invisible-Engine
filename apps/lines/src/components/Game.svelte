@@ -242,6 +242,7 @@
 		ENHANCEMENT_DIALS,
 		enhancementsActiveText,
 		enhancementsVisible,
+		superBonusVisible,
 	} from '../game/holdAndWinEnhancements.svelte';
 	import { respinCounterLine, respinCounterNote } from '../game/respinCounterLine';
 	import {
@@ -864,6 +865,8 @@
 				valueSource(() => dialStateValue(dial)),
 			]),
 		),
+		// 1 while the super bonus is up (every enhancement drawn as one), else 0.
+		superBonus: valueSource(() => (superBonusVisible() ? 1 : 0)),
 		// The collector level (1 single, 2 double, 3 triple — raised by the wheel's `extraCollect`).
 		collectorLevel: valueSource(shownCollectorLevel),
 		// Grand's column letters: how many are lit, and each letter's lit flag (`letter.<reel>.lit`, 1
@@ -1025,6 +1028,7 @@
 		respinCounterShow: boolSource(() => stateRespinBoard.counter.show),
 		// …and for the whole of a feature that drew enhancements: the Enhancement Dials' gate.
 		enhancementsShow: boolSource(enhancementsVisible),
+		superBonusShow: boolSource(superBonusVisible),
 		// …and each column letter's lit flag (`letter.<reel>.lit`), what Phase 6's authored letters
 		// row binds to swap a letter's lit art in. Only for a config whose board ends on letters.
 		...Object.fromEntries(

@@ -1176,6 +1176,22 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-02 — **One authored screen can switch its parts by which enhancement is on, and by the
+  super bonus** (owner: "I am missing the signals to do this in the state machine"). The scoped
+  `enhancementOn` / `Hit` / `Miss` signals cannot tell one unscoped component which enhancement
+  fired, so the state is read from values:
+  - The four `enhancement.<kind>.state` feeds (0 not drawn, 1 on, 2 hit, 3 miss) were registered
+    but only offered as the `{kind}` template, to a component with a `kind` param. They are now in
+    `HOLD_AND_WIN_PARAM_CATALOG`, so a state machine's number input lists them under "from", as
+    does every Hold and Win source dropdown.
+  - New `superBonus` value (1 while the super bonus, e.g. Force 5, is up, else 0) and
+    `superBonusShow` visibility feed (`superBonusVisible` in `holdAndWinEnhancements.svelte.ts`).
+    Before, only the one-off **Super bonus — enter** signal existed, and with every dial at 1 a
+    super bonus read the same as an ordinary bonus that drew all four.
+  - How to author it: four number inputs fed from the enhancement states (plus `superBonus` if
+    needed), one state-machine layer per part, transitions on `== 0/1/2/3`; `enhancementsShow`
+    gates the whole screen. Presentation only, nothing changes for a game that places no such
+    component. Gate: `check:respin-counter-text` §4. Not played in a browser.
 - 2026-11-13 — **The Enhancement Dial has a state machine** (owner report: "there is no way to
   author the enhancement states"). The built-in `enhancementDial` declares a number input `state`
   fed from `enhancement.{kind}.state` and a one-layer machine, **Off / On / Hit / Miss**, each

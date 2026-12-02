@@ -143,6 +143,10 @@ export const createDialPulse = (kind: () => EnhancementDial, scale: () => number
 	return pulse;
 };
 
+/** The super bonus is on screen: an enhanced feature that drew every enhancement as one. */
+export const superBonusVisible = (): boolean =>
+	enhancementsVisible() && stateEnhancements.superBonus;
+
 const DIAL_STATE_VALUES: Record<EnhancementDialState, number> = { off: 0, on: 1, hit: 2, miss: 3 };
 
 /** A dial's state as a number, what a value binding gates each state's art on: 0 off, 1 on, 2 hit,
