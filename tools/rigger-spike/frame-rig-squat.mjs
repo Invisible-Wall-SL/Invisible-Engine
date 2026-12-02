@@ -1092,7 +1092,7 @@ const MUTANTS = [
 		'face',
 		"the face's bones not placed on the drawn features",
 		'server/rigFrameFit.ts',
-		"const drawn = own.includes('head') ? frameFace(t, lengthened, headFace ?? face.map(R)) : null;",
+		"const drawn = headDrawn && own.includes('head') ? frameFace(t, lengthened, headDrawn) : null;",
 		'const drawn = null;',
 	],
 	[
