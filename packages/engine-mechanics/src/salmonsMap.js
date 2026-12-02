@@ -953,6 +953,9 @@ export function salmonsBeachAt(gx, riverRows) {
 /** Cells round a bear's or fisherman's start that no tree stands on: the widest of them (a bear,
  *  92 px) on a cell next to a trunk's would stand in it. */
 const TREE_CLEAR = 1;
+/** The grass cells before the forest's wall no tree stands on when a tree prop names none
+ *  (`propShape.js` `PROP_SHAPE_DEFAULTS.tree.forestClear`, which `check:prop-shape` holds equal). */
+export const TREE_FOREST_CLEAR = 1;
 /** Cells kept clear past a bridge's ramp ends and either side of its row, so the way onto it is
  *  open. */
 const TREE_RAMP_CLEAR = 1;
@@ -967,7 +970,10 @@ const RAMP_CELLS = 2;
  * stream (`<seed>_trees`) at its biome's `treeChance`, and a tree takes one of the biome's `trees`
  * by a second draw, row by row from the source. No tree stands within {@link TREE_CLEAR} cells
  * of a bear's or fisherman's start, nor on a bridge's ramps and the cells round them, so no one
- * starts in a trunk and every bridge can be walked onto. Each is `{ x, y, w, h, variant }`, its
+ * starts in a trunk and every bridge can be walked onto; nor on the last `forestClear` grass cells
+ * before the forest's wall (the shape's, else 1; owner, 2026-12-01), so a trunk never stands in
+ * front of the forest and reads as the forest stopping a player. A cell left out still makes its
+ * draws, so the trees nearer the water are where they were. Each is `{ x, y, w, h, variant }`, its
  * cell, world px; `undefined` for a game without the prop.
  */
 function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, props }) {
@@ -990,6 +996,7 @@ function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, 
 		for (let dr = -TREE_RAMP_CLEAR; dr <= TREE_RAMP_CLEAR; dr++)
 			for (let c = from; c <= to; c++) keep(c, r + dr);
 	}
+	const forestClear = shape.forestClear ?? TREE_FOREST_CLEAR;
 	const rng = seedRandom(`${key}_trees`);
 	const trees = [];
 	for (let gx = -P.sourceRows; gx < P.riverLength; gx++) {
@@ -1004,7 +1011,7 @@ function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, 
 			if (!out || (beach && out <= beach)) continue;
 			if (!(rng() < kind.treeChance)) continue;
 			const variant = kind.trees[Math.floor(rng() * kind.trees.length)];
-			if (clear.has(`${c},${r}`)) continue;
+			if (out > kind.grass - forestClear || clear.has(`${c},${r}`)) continue;
 			trees.push({ x: c * CELL, y: r * CELL, w: CELL, h: CELL, variant });
 		}
 	}

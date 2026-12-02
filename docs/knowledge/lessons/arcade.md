@@ -6,6 +6,18 @@ Current state lives in [status/game-families.md](../../status/game-families.md) 
 family's own failure modes are in [families/arcade.md](../families/arcade.md). A component field
 the launcher's read dropped (`characterClips`): [components.md](components.md).
 
+### The riverside trunks walled off the forest
+
+- **Symptom:** owner, 2026-12-01: "now also added collision to the forest". With the tree prop a
+  fisherman walking out from the water reached 6.7 cells on average, 11.2 without; bears too.
+- **Cause:** a 24 px trunk stopped his whole 56×88 body, so a trunk a row up or down (beside him)
+  stopped him; trunks just before the forest wall read as the forest. #2002 tested one head-on stop.
+- **Fix:** a footprint's rule has `feet`: it stops a half-cell foot box (`online.js` `feetBlocker`);
+  the tree prop's `forestClear` (default 1) keeps the last grass cell before the forest bare.
+- **Guard:** `check:salmons-trees` walks every row out, prop vs none: each shorter walk has a trunk
+  under the foot. Measure a new collider over the whole level, not at one prop.
+- **PR:** branch `claude/nifty-wozniak-kpitd9` (2026-12-02)
+
 ### A fisherman on a bridge seemed to collide with its shadows
 
 - **Symptom:** owner, 2026-11-26: "the player seems to collide mainly with the shadows".
@@ -256,23 +268,6 @@ the launcher's read dropped (`characterClips`): [components.md](components.md).
   that sends just enough.
 - **Guard:** `check:room-sim-3d` "cannot hover" (fails on the silence counter).
 - **PR:** 3D review B finding 4 (2026-11-18, carried in #1779; #1776 closed) · source:
-  `docs/status/3d.md`
-
-### A 3D level from a config could freeze the game server, and an idle player hung mid-air
-
-- **Symptom:** #1717 merged with its review blocking: a large `arcade.world3d` level (or a tiny
-  `cellSize`) made `createLevel3d` bucket unbounded cells; a negative trampoline height gave NaN;
-  a player whose device stopped sending, or dropped, froze in mid-air for everyone.
-- **Cause:** config numbers went into loops and `Math.sqrt` unchecked, and the fold rule
-  ("no input = no step") had no exit for a device that never sends again.
-- **Fix:** every config number bounded (coordinates ≤ 16 384 m — past 2^53 a `cx++` loop never
-  ends; past it on the plane a body has fallen — `MOTION3D_LIMITS`, cells counted before bucketing, 64 colliders a cell, 256 zones, a
-  body's sweep ≤ 2 cells), one collider query a step, trampoline height > 0 (clamped in `createLevel3d`), the level built once per world
-  (`levelOf3d`), and a resting step after `CREDIT_SECONDS` of silence or while dropped, found by
-  `createPredictor3d` on resume.
-- **Guard:** root `check:arcade-3d` (caps, clamp, worst-level step time) and `check:room-sim-3d` (refusals under 100 ms,
-  shared level, silent / dropped players, 0 corrections on resume).
-- **PR:** fix for #1717 (2026-11-18, branch `fix/1717-game-server-freeze`) · source:
   `docs/status/3d.md`
 
 ### A rig named only by a character sheet shipped, and the game never loaded it

@@ -61,6 +61,7 @@ import {
 	PROP_HOLES,
 	PROP_MAX_CHARACTERS,
 	PROP_MAX_FOOTPRINTS,
+	PROP_MAX_FOREST_CLEAR,
 	PROP_MAX_ID,
 	PROP_MAX_SNAP,
 	PROP_MAX_SOLIDS,
@@ -82,9 +83,14 @@ import {
 import {
 	SALMONS_MAP,
 	SALMONS_MAP_SEED,
+	TREE_FOREST_CLEAR,
 	salmonsMapRiver,
 } from '../packages/engine-mechanics/src/salmonsMap.js';
-import { salmonsConfig, salmonsGeometry } from '../packages/engine-mechanics/src/salmons.js';
+import {
+	FOOTPRINT_FEET,
+	salmonsConfig,
+	salmonsGeometry,
+} from '../packages/engine-mechanics/src/salmons.js';
 import { CELL } from '../packages/engine-mechanics/src/salmonsMap.js';
 import { MOVE_SCALE, clampInput } from '../packages/engine-mechanics/src/online.js';
 import {
@@ -95,6 +101,7 @@ import {
 	ONLINE_PROP_DEFAULTS,
 	ONLINE_PROP_HOLES,
 	ONLINE_PROP_MAX_FOOTPRINTS,
+	ONLINE_PROP_MAX_FOREST_CLEAR,
 	ONLINE_PROP_MAX_SNAP,
 	ONLINE_PROP_SOLID_COLLIDES,
 	ONLINE_PROP_SOLID_SIDES,
@@ -405,7 +412,9 @@ check("game-config's mirror of the lists and defaults is propShape.js's", () => 
 	assert.deepEqual(ONLINE_PROP_SOLID_SIDES, PROP_SOLID_SIDES);
 	assert.equal(ONLINE_PROP_MAX_SNAP, PROP_MAX_SNAP);
 	assert.equal(ONLINE_PROP_MAX_FOOTPRINTS, PROP_MAX_FOOTPRINTS);
+	assert.equal(ONLINE_PROP_MAX_FOREST_CLEAR, PROP_MAX_FOREST_CLEAR);
 	assert.deepEqual(ONLINE_PROP_DEFAULTS, PROP_SHAPE_DEFAULTS);
+	assert.equal(TREE_FOREST_CLEAR, PROP_SHAPE_DEFAULTS.tree.forestClear, "the generator's default");
 });
 
 check('normalizeOnlineProps keeps a compiled shape and drops its defaults', () => {
@@ -1151,7 +1160,7 @@ const tree = (collider = {}) => {
 };
 
 check("a tree's default characters are the land's: who a trunk stops by default", () => {
-	assert.deepEqual(PROP_SHAPE_DEFAULTS.tree, { characters: ['bear', 'fisherman'] });
+	assert.deepEqual(PROP_SHAPE_DEFAULTS.tree, { characters: ['bear', 'fisherman'], forestClear: 1 });
 	const made = salmonsMapRiver(SALMONS_MAP_SEED, undefined, undefined, {
 		'tree#': { ...TREE_FROM, footprints: [{ ...TRUNK, at: { cell: 0 } }] },
 	});
@@ -1162,6 +1171,43 @@ check("a tree's default characters are the land's: who a trunk stops by default"
 		'bear',
 		'fisherman',
 	]);
+});
+
+check(
+	"a tree's clear forest edge: the default compiles to nothing, another survives, a bad one is refused",
+	() => {
+		assert.equal(compilePropShape(tree({ forestClear: 1 })).forestClear, undefined, 'the default');
+		const none = compilePropShape(tree({ forestClear: 0 }));
+		assert.equal(none.forestClear, 0);
+		const two = compilePropShape(tree({ forestClear: 2 }));
+		assert.equal(two.forestClear, 2);
+		for (const read of [readPropShapes, normalizeOnlineProps]) {
+			assert.deepEqual(read({ 'tree#': two })['tree#'], two, read.name);
+			assert.deepEqual(read({ 'tree#': none })['tree#'], none, read.name);
+			for (const bad of [1, -1, 1.5, PROP_MAX_FOREST_CLEAR + 1, '2'])
+				assert.equal(
+					read({ 'tree#': { ...two, forestClear: bad } })['tree#'].forestClear,
+					undefined,
+				);
+			const onBridge = read({ 'bridge#': { ...FROM, forestClear: 2 } })['bridge#'];
+			assert.deepEqual(onBridge, FROM, `${read.name}: a bridge reads no clear edge`);
+		}
+		for (const bad of [-1, 0.5, PROP_MAX_FOREST_CLEAR + 1, 'one'])
+			refusedFor(tree({ forestClear: bad }), /clear edge is a whole number/);
+		assert.deepEqual(compilePropShape(bridge({ forestClear: 2 })), FROM, 'the bridge is untouched');
+	},
+);
+
+check("a footprint's rule stops the feet; every other solid the whole body", () => {
+	assert.equal(FOOTPRINT_FEET, CELL / 2);
+	const shape = { ...TREE_FROM, footprints: [{ ...TRUNK, at: { cell: 0 } }] };
+	const made = salmonsMapRiver(SALMONS_MAP_SEED, undefined, undefined, { 'tree#': shape });
+	const g = salmonsGeometry(made, { 'tree#': shape });
+	const feet = g.zoneRules.filter((r) => r.feet !== undefined);
+	assert.ok(feet.length > 100);
+	assert.ok(feet.every((r) => /^tree\d+Foot\d+$/.test(r.zone) && r.feet === FOOTPRINT_FEET));
+	assert.ok(g.zoneRules.filter((r) => /Foot/.test(r.zone)).every((r) => r.feet === FOOTPRINT_FEET));
+	assert.ok(!salmonsGeometry(salmonsMapRiver(SALMONS_MAP_SEED)).zoneRules.some((r) => 'feet' in r));
 });
 
 check('the seed tree compiles to its trunk footprint alone, and reads back as itself', () => {
@@ -1295,6 +1341,14 @@ check("the bridge's repeated pillar node takes a footprint: one solid per copy",
 	const pillars = g.zoneRules.filter((r) => /^bridge0Foot0At\d+$/.test(r.zone));
 	assert.equal(pillars.length, cells, 'one per deck cell');
 	assert.ok(pillars.every((r) => r.solid === true && r.characters.join() === 'fisherman'));
+	assert.ok(
+		pillars.every((r) => r.feet === FOOTPRINT_FEET),
+		"a pillar's footprint stops the feet",
+	);
+	assert.ok(
+		g.zoneRules.filter((r) => !/Foot/.test(r.zone)).every((r) => !('feet' in r)),
+		"the bridge's own solids stop the whole body",
+	);
 	assert.deepEqual(g.zoneRules.find((r) => r.zone === 'bridge0Foot1').characters, ['bear']);
 	const plain = salmonsGeometry(made);
 	assert.deepEqual(

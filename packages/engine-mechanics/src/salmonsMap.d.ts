@@ -5,6 +5,8 @@ import type { SalmonsBiomes, SalmonsBiomesBlock } from './salmonsBiomes';
 
 export const SALMONS_MAP: Readonly<Record<string, number>>;
 export const CELL: 48;
+/** The grass cells before the forest's wall no tree stands on when a tree prop names none. */
+export const TREE_FOREST_CLEAR: 1;
 export const SALMONS_MAP_SEED: 1;
 export const OVERLAY_KINDS: readonly ['rock', 'whirlpool', 'sandbank', 'waterfall'];
 

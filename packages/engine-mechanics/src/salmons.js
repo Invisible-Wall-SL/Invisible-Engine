@@ -429,13 +429,27 @@ const propOf = (props, id, kind) => {
 	return shape?.zoneKind === kind ? shape : undefined;
 };
 
-/** Each footprint of `shape` on `zone` as a solid zone of its own, for the footprint's characters,
- *  else `characters` (the prop's). */
+/**
+ * The foot a footprint stops, px a side (a zone rule's `feet`, `online.js` `moveAgainstSolids`):
+ * half a cell square at a character's place, the point it is drawn in depth order by. A 24 px
+ * trunk then keeps that point out of its own cell (24 + 24 = one cell) and of nothing beside it, so
+ * a bear or a fisherman walking along the next row passes with half a cell to spare, and one coming
+ * at it head on stops half a cell from its middle (owner, 2026-12-01: "only the feet hit trunks").
+ */
+export const FOOTPRINT_FEET = CELL / 2;
+
+/** Each footprint of `shape` on `zone` as a solid zone of its own that stops a character's feet
+ *  ({@link FOOTPRINT_FEET}), for the footprint's characters, else `characters` (the prop's). */
 function footprintSolids(zones, rules, shape, zone, characters) {
 	for (const box of propFootprintBoxes(shape, zone, CELL)) {
 		const { id, x, y, w, h } = box;
 		zones.push({ id, x, y, w, h });
-		rules.push({ zone: id, solid: true, characters: [...(box.characters ?? characters)] });
+		rules.push({
+			zone: id,
+			solid: true,
+			feet: FOOTPRINT_FEET,
+			characters: [...(box.characters ?? characters)],
+		});
 	}
 }
 
