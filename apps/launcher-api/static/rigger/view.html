@@ -1042,7 +1042,7 @@
   <div id="f2rModal" class="rigModal ws">
     <div class="modal-box">
       <div class="modal-head">
-        <b title="The quick way: pick the clip, ✂ Cut, 🦴 Create rig. The clip is tracked here and every frame scored (★ the best, picked); each part is scored on every frame too — whole, not covered, facing the camera, its joints sure — and the Parts list shows the frame each is cut from, its score and why (◧ another frame: ✂ Cut takes the part from there; ★ on a kept cut takes it now). The stage shows the cut ◧ Assembled: each part drawn from its own frame, outlined in that frame's colour, which the strip and the Parts list use too; ▣ This frame shows the picked frame alone. Click a part's frame chip, then a frame in the strip, to pick its frame yourself. In detail: a limb pointing at the camera or out of the picture, a hand over the body or the face, a joint not found all cost. ✂ Cut splits the picked frame into the template's parts (SAM 2.1, prompted from the joints) and finds the props on it. Drag a joint the tracker missed, then re-cut; paint a patch onto another part with the brush or the lasso; click a part, then another frame in the strip, to cut that part from that frame; ＋ adds a prop (name it, then paint it), 🗑 gives a prop's pixels back to the parts under it, and each prop's bone is yours to pick; 💾 keeps the touch-ups with the cut (nothing is cut again). ＋ New rig always starts from the clip's best frame with no cut open, as the first time: ↺ Reuse opens a cut kept before (the picked frame's, else the newest), and ↺ Start over takes the dialog back to that first guess; ✂ Edit cut in a frame-made rig's panel opens the cut it was made from. 🦴 Create rig makes each part whole, fills what it hides on the CPU (a smear past the seams) or takes the GPU redraw you picked under 🎨 Redraw hidden areas, turns it to its bone's rest and packs the sheet &lt;name&gt;_parts; the rig is the template fitted to the frame's joints, with the frame's pose as the clip “frame”.">🎞 FRAME TO RIG <span id="f2rTpl" class="pill"></span></b>
+        <b title="The quick way: pick the clip, ✂ Cut, 🦴 Create rig. The clip is tracked here and every frame scored (★ the best, picked); each part is scored on every frame too — whole, not covered, facing the camera, its joints sure — and the Parts list shows the frame each is cut from, its score and why (◧ another frame: ✂ Cut takes the part from there; ★ on a kept cut takes it now). The stage shows the cut ◧ Assembled: each part drawn from its own frame, outlined in that frame's colour, which the strip and the Parts list use too; ▣ This frame shows the picked frame alone. Click a part's frame chip, then a frame in the strip, to pick its frame yourself. In detail: a limb pointing at the camera or out of the picture, a hand over the body or the face, a joint not found all cost. ✂ Cut splits the picked frame into the template's parts (SAM 2.1, prompted from the joints) and finds the props on it. Drag a joint the tracker missed, then re-cut; paint a patch onto another part with the brush or the lasso; click a part, then another frame in the strip, to cut that part from that frame; ＋ adds a prop (name it, then paint it), 🗑 gives a prop's pixels back to the parts under it, and each prop's bone is yours to pick; 💾 keeps the touch-ups with the cut (nothing is cut again). ↶ / ↷ (Ctrl+Z, Ctrl+Shift+Z) undo and redo each touch-up and whatever replaced the cut open; touch-ups not kept are copied in this browser until 💾, and offered back after a reload. ＋ New rig always starts from the clip's best frame with no cut open, as the first time: ↺ Reuse opens a cut kept before (the picked frame's, else the newest), and ↺ Start over takes the dialog back to that first guess; ✂ Edit cut in a frame-made rig's panel opens the cut it was made from. 🦴 Create rig makes each part whole, fills what it hides on the CPU (a smear past the seams) or takes the GPU redraw you picked under 🎨 Redraw hidden areas, turns it to its bone's rest and packs the sheet &lt;name&gt;_parts; the rig is the template fitted to the frame's joints, with the frame's pose as the clip “frame”.">🎞 FRAME TO RIG <span id="f2rTpl" class="pill"></span></b>
         <span style="flex:1;"></span>
         <button id="f2rClose" style="padding:1px 8px;">✕</button>
       </div>
@@ -1050,7 +1050,8 @@
         <select id="f2rClip" style="flex:1;min-width:160px;" title="A Flipbook clip of this project."></select>
         <button id="f2rReuse" style="display:none;flex:0 0 auto;"></button>
         <button id="f2rStartOver" class="f2rIcon" title="↺ Start over: the clip's best frame again, its joints as tracked and each part's frame as planned, with no cut open (✂ Cut makes a fresh one; the cut that was open stays kept, for ↺ Reuse). Asks first when you touched it up and did not 💾 keep it, dragged a joint or picked a part's frame; ↶ brings it back." aria-label="Start over">↺</button>
-        <button id="f2rUndoStart" class="f2rIcon" style="display:none;" title="↶ The cut as it was before ↺ Start over, touch-ups and all." aria-label="Undo start over">↶</button>
+        <button id="f2rUndo" class="f2rIcon" disabled title="↶ Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+        <button id="f2rRedo" class="f2rIcon" disabled title="↷ Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo">↷</button>
         <span id="f2rModules" style="display:none;"></span>
         <span id="f2rBusy" role="status" aria-live="polite" style="display:none;"><span class="spin"></span><span id="f2rBusyText"></span></span>
         <span id="f2rNote" class="pill" style="flex:2;min-width:200px;white-space:normal;"></span>
@@ -1062,9 +1063,11 @@
           <span class="seg" id="f2rView">
             <button data-view="assembled" title="Each part from the frame it is cut from, at its own length, turned as this frame draws it, outlined in its frame's colour (the strip and the Parts list use the same colour). Hatched: where this frame drew a part another frame gives, which the fill makes. Touch-ups and joints are on ▣ This frame.">◧ Assembled</button><button data-view="frame" title="The picked frame as it is, with its cut's parts over it: the brush, the lasso and the joints work here.">▣ This frame</button>
           </span>
-          <div class="f2rRow" title="Paint the pixels under the brush onto this part or prop, or draw a loop with the lasso round the pixels to give it (inside the character only). On a frame whose background the cut took off (shown hatched), ✕ background takes pixels off the character, and painting a part with Shift held gives hatched pixels back (without Shift a stroke stays inside the character). Both off: drag the joints.">
+          <div class="f2rRow" title="Paint the pixels under the brush onto this part or prop, or draw a loop with the lasso round the pixels to give it; a stroke or a loop stays inside the character. On a frame whose background the cut took off (shown hatched), ⌫ Erase and ✚ Restore move the outline. Both off: drag the joints.">
             <label style="margin:0;"><input type="checkbox" id="f2rBrush"> 🖌 Brush</label>
             <label style="margin:0;"><input type="checkbox" id="f2rLasso"> ◌ Lasso</label>
+            <button id="f2rErase" class="f2rIcon" aria-pressed="false" disabled title="⌫ Erase (E): the brush or the lasso takes pixels off the character — they become background, transparent in the rig, shown hatched. E or a click turns it on and off. Only on a frame whose background the cut took off." aria-label="Erase">⌫</button>
+            <button id="f2rRestore" class="f2rIcon" aria-pressed="false" disabled title="✚ Restore (R, or Shift held for one stroke or loop): the brush or the lasso gives background pixels (hatched) back to the part picked beside, never a pixel of another part. R or a click turns it on and off. Only on a frame whose background the cut took off." aria-label="Restore">✚</button>
             <select id="f2rPaint" style="min-width:0;max-width:160px;"></select>
             <input type="range" id="f2rRadius" min="2" max="60" value="12" style="width:70px;" title="The brush's size on the screen ([ and ] change it): zoom in for a finer brush.">
           </div>
@@ -1089,7 +1092,7 @@
             <button id="f2rSave" disabled title="Keep the touch-ups with the cut: the brush's and the lasso's, the props (added, removed, ✓ / ✗, motion, bone) and the frame each part is cut from. Nothing is cut again.">💾 Keep touch-ups</button>
           </div>
           <details class="wsSec" id="f2rBgSec">
-            <summary title="🧽 Background — how a frame drawn on an opaque background has it taken off before the cut. Kept with the cut: ✂ Edit cut opens it with these, and 🔄 Update rig keeps the cut they made. A change cuts the frame again by itself, in seconds, while the cut has no touch-ups; once it has some, kept or not, ✂ Re-cut applies it, asking first (a cut with touch-ups kept is re-cut beside it: the kept one stays). The hatching on ▣ This frame is what was taken off; ◑ Cut-out shows the cut on its own. A frame drawn on transparency is cut as it is.">🧽 Background</summary>
+            <summary title="🧽 Background — how a frame drawn on an opaque background has it taken off before the cut. Kept with the cut: ✂ Edit cut opens it with these, and 🔄 Update rig keeps the cut they made. A change cuts the frame again by itself, in seconds, while the cut has no touch-ups (in place: ↶ starts again there); once it has some, kept or not, ✂ Re-cut applies it, asking first, as a cut of its own beside it (the one it replaces stays, and ↶ goes back to it). The hatching on ▣ This frame is what was taken off; ◑ Cut-out shows the cut on its own. A frame drawn on transparency is cut as it is.">🧽 Background</summary>
             <div class="f2rRow" title="Which takes the background off. CPU key: the border's colour keyed out, SAM 2.1 deciding what is like it (the default). SAM only: SAM's outline alone, its edge refined on the picture's (for a busy background). GPU: BiRefNet on ⚙ Run generation on; the CPU takes over if it fails or does not answer within 100 s. Every frame cut for a part follows this too.">
               <select id="f2rRemover" style="flex:1;min-width:0;margin:0;"><option value="key">CPU key + SAM</option><option value="sam">SAM only</option><option value="gpu">GPU (BiRefNet)</option></select>
             </div>
@@ -10767,9 +10770,10 @@ const f2rPicked = () => (f2rTouchable() && f2r.pick ? f2rHandles().find((h) => f
 function f2rNudge(dx, dy){
   const h = f2rPicked();
   if (!h) return false;
-  const [w, hh] = f2rSize();
+  const [w, hh] = f2rSize(), t = f2rHistBegin();
   h.move(dx / w, dy / hh);
   f2r.moved = true; f2r.composite = null;
+  f2rHistEnd(t, "the " + f2rHandleName(h) + " joint nudged", "nudge:" + f2r.pick);
   f2rDraw(); f2rRenderCut();
   return true;
 }
@@ -10798,7 +10802,7 @@ function f2rDecorate(g, b){
   if ($("#f2rBrush").checked && st.at){
     const r = Number($("#f2rRadius").value);
     wsRing(g, st.at[0], st.at[1], r, "#000", 3);
-    wsRing(g, st.at[0], st.at[1], r, "#fff", 1.5);
+    wsRing(g, st.at[0], st.at[1], r, f2rModeColour(f2r.painting ? f2r.strokeMode : f2rPaintMode(false)), 1.5);
   }
 }
 
@@ -10987,9 +10991,12 @@ const f2r = {
   // ✂ Edit cut: the rig the open cut was made from ({ dir, stem, job, sources }), or null for a new rig.
   edit: null,
   // fresh: a new rig's dialog as the first time, where a cut kept before (`kept`, as the clip listed
-  // them) opens only by ↺ Reuse and only the cuts made here (`cutHere`, by job) open or lend parts;
-  // undo: what ↺ Start over replaced.
-  fresh: true, kept: [], cutHere: new Set(), undo: null,
+  // them) opens only by ↺ Reuse and only the cuts made here (`cutHere`, by job) open or lend parts.
+  // `saved` and `kept` hold each cut as R2 holds it; the open `cut` is a copy the touch-ups change.
+  // records: each cut's newest R2 record by job, read here or written here, kept when a list drops it.
+  // stroke: the brush stroke being painted, a ↶ step once it ends. paintMode: ⌫ Erase ("erase"),
+  // ✚ Restore ("restore") or neither (""), for the brush and the lasso.
+  fresh: true, kept: [], cutHere: new Set(), records: new Map(), stroke: null, paintMode: "",
   // 🧽 Background: the settings shown (and sent), the cut they were read from, the pending re-cut,
   // and ◑ Cut-out's picture (made again when the labels change).
   matte: { ...F2R_MATTE }, matteFor: null, matteTimer: 0, afterImg: null,
@@ -11051,9 +11058,13 @@ function openFrameToRig(){
   // The modules picked under the template (rig-modules): the parts made and the rig follow them.
   f2r.modules = newRigModuleChoice();
   // A cut opened by ✂ Edit cut belongs to its rig: a new rig starts from a clip of its own.
-  if (f2r.edit){ f2r.edit = null; f2rPickClip(""); }
+  if (f2r.edit){
+    if ((f2rDirty() || f2r.moved) && !confirm("A new rig leaves the cut of “" + f2r.edit.stem + "” with touch-ups or joints you did not 💾 keep (this browser keeps a copy, offered when ✂ Edit cut opens it again). Go on?")) return;
+    f2r.edit = null; f2rPickClip("");
+  }
   const same = !!f2r.tpl && f2r.tpl.id === tpl.id;
   if (f2r.busy && !same){ $("#newRigNote").textContent = "a ✂ Cut is still running in 🎞: open it again on " + f2r.tpl.label + ", or wait for it"; return; }
+  if (!same && f2r.tpl && f2r.clip && (f2rDirty() || f2r.moved || f2rByHand()) && !confirm("A new rig on " + tpl.label + " drops what you did not 💾 keep on " + f2r.tpl.label + " — touch-ups, dragged joints, the frames you picked for parts (this browser keeps a copy of a cut's touch-ups, offered when it opens again). Go on?")) return;
   f2r.tpl = tpl;
   f2rModeUi();
   $("#newRigNote").textContent = "";
@@ -11063,12 +11074,14 @@ function openFrameToRig(){
   f2rFillClips();
   if (projectClips === null) loadProjectClips().then(f2rFillClips);
   // A new rig starts as the first time, on the clip still picked: its kept cuts listed again, offered.
-  // What was open is one step ↶ takes back, as after ↺ Start over (whose own ↶ stays); not mid-cut,
-  // and not another template's.
+  // What was open is a step ↶ takes back, the steps before it kept; not mid-cut, and none of another
+  // template's.
   if (f2r.clip && !f2r.busy){
     const work = same && (f2rDirty() || f2r.moved || f2rByHand() || !!f2r.cut);
-    const undo = !same ? null : work ? f2rSnapshot() : f2r.undo;
-    f2rFresh(); f2r.undo = undo;
+    const before = same ? f2rState() : null;
+    if (!same) f2rHistClear();
+    f2rFresh();
+    if (before) f2rHistSwap("＋ New rig: started over", before);
     if (work) f2rNote("started over on the best frame: ↶ brings back what was open");
     f2rRenderStrip(); f2rRenderCut();
     f2rLoadSaved(f2r.clip, f2r.gen);
@@ -11077,13 +11090,16 @@ function openFrameToRig(){
 }
 
 // The first guess: the clip's best frame, its joints as tracked and its parts' frames planned, no cut
-// open, nothing made here yet.
+// open, nothing made here yet. Its caller makes it a ↶ step.
 function f2rFresh(){
-  Object.assign(f2r, { sel: -1, frame: null, plan: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, fresh: true, cutHere: new Set(), undo: null });
+  Object.assign(f2r, { sel: -1, frame: null, plan: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, fresh: true, cutHere: new Set() });
   $("#f2rWhy").textContent = "";
   const best = f2r.scores ? f2r.scores.best : null;
-  if (best !== null && f2r.track) f2rSelect(best);
-  else { f2rRenderStrip(); f2rRenderCut(); f2rDraw(); }
+  f2rHist.mute++;
+  try {
+    if (best !== null && f2r.track) f2rSelect(best);
+    else { f2rRenderStrip(); f2rRenderCut(); f2rDraw(); }
+  } finally { f2rHist.mute--; }
 }
 
 // A cut that may open or lend a part: any while editing a rig's or once ↺ Reuse opened one, else only
@@ -11105,8 +11121,7 @@ function f2rReuseUi(){
     b.title = "Open the cut kept for frame " + c.frame + " of this clip (" + new Date(c.saved).toLocaleString() + "): its parts, touch-ups, props and the frames its parts are cut from, as kept. A new rig starts without it.";
   }
   $("#f2rStartOver").disabled = !f2r.clip || f2r.busy;
-  $("#f2rUndoStart").style.display = f2r.undo ? "" : "none";
-  $("#f2rUndoStart").disabled = f2r.busy;
+  f2rHistUi();
 }
 async function f2rReuse(){
   const c = f2rReuseOf();
@@ -11114,44 +11129,363 @@ async function f2rReuse(){
   if ((f2rDirty() || f2r.moved) && !confirm("↺ Reuse opens frame " + c.frame + "'s kept cut in place of this one: what you did not 💾 keep here is dropped. Go on?")) return;
   f2r.fresh = false;
   for (const k of f2r.kept) if (!f2r.saved.some((x) => x.job === k.job)) f2r.saved.push(k);
-  await f2rOpenSaved(c);
+  await f2rOpenSaved(c, { label: "↺ Reuse frame " + c.frame + "'s cut" });
 }
 
-// ↺ Start over: back to the first guess as one step, which ↶ takes back; the cut that was open stays
-// kept, for ↺ Reuse.
-// What ↶ brings back: the cut open, its touch-ups, joints and parts' frames, and the cuts made here.
-function f2rSnapshot(){
-  const keep = ["sel", "frame", "plan", "labels", "overlay", "frameImg", "sourceImg", "moved", "fresh", ...Object.keys(F2R_CLEAN)];
-  const undo = Object.fromEntries(keep.map((k) => [k, f2r[k]]));
-  return Object.assign(undo, { cut: f2r.cut && JSON.parse(JSON.stringify(f2r.cut)), cutHere: new Set(f2r.cutHere), here: f2r.saved.filter((c) => f2r.cutHere.has(c.job)), why: $("#f2rWhy").textContent });
-}
+// ↺ Start over: back to the first guess, a step ↶ takes back; the cut that was open stays kept, for
+// ↺ Reuse.
 function f2rStartOver(){
   if (f2r.busy || !f2r.clip) return;
   if ((f2rDirty() || f2r.moved || f2rByHand()) && !confirm("↺ Start over drops what you did not 💾 keep here — touch-ups, dragged joints, the frames you picked for parts — and goes back to the clip's best frame, as it was tracked.\n\n↶ brings it back.")) return;
-  const undo = f2rSnapshot();
+  const before = f2rState();
   f2rFresh();
-  f2r.undo = undo;
+  f2rHistSwap("↺ Start over", before);
   f2rNote(f2r.sel >= 0 ? "started over on frame " + f2r.sel + ", the best: ✂ Cut makes a fresh cut" : "started over: pick a frame, then ✂ Cut");
   f2rRenderStrip(); f2rRenderCut();
 }
-function f2rUndoStartOver(){
-  const u = f2r.undo;
-  if (!u || f2r.busy) return;
-  if ((f2rDirty() || f2r.moved) && !confirm("↶ brings back the cut from before ↺ Start over, dropping what you did since. Go on?")) return;
-  const { why, here, ...state } = u;
-  Object.assign(f2r, state, { undo: null, composite: null });
+
+// ---- ↶ Undo / ↷ Redo (docs/design/frame-to-rig.md) ---------------------------------------------------
+// Every touch-up is a step — a brush stroke, a lasso fill, a joint dragged or nudged, a prop added,
+// removed or changed, a part's frame picked — and so is whatever replaces what is open: ✂ Cut or
+// Re-cut, another frame, a kept cut opened, ↺ Reuse, ↺ Start over, ＋ New rig again, the copy this
+// browser kept put back. A touch-up keeps the label map's pixels it changed (their values before and
+// after) and, as JSON, what it changed of the cut's names, props and parts' frames, the joints and the
+// plan; a swap keeps both states, by reference (only steps change what is open, so ↶ and ↷ taken in
+// order always find it as they left it). At most F2R_HIST_STEPS steps and F2R_HIST_BYTES (the label
+// maps and pictures the steps hold, each counted once), the oldest dropped first; another clip or
+// template starts afresh. What R2 holds is never undone: `kept` names, per cut, the step R2's copy
+// matches, and anywhere else 💾 sends it all again.
+const F2R_HIST_STEPS = 300;
+const F2R_HIST_BYTES = 192 * 2 ** 20;
+// A joint nudged key after key, this soon after the last, is one step.
+const F2R_MERGE_MS = 1500;
+// epoch: counts the histories (another clip or template, a re-cut in place, each starts one).
+const f2rHist = { steps: [], at: 0, bytes: 0, id: 0, base: 0, kept: {}, refs: new Map(), mute: 0, group: null, epoch: 0 };
+const f2rCopy = (v) => JSON.parse(JSON.stringify(v));
+const F2R_FLAGS = ["brushDirty", "propsDirty", "namesDirty", "sourcesDirty"];
+// The id of the last step done (`base` when none is).
+function f2rHistTop(){ return f2rHist.at ? f2rHist.steps[f2rHist.at - 1].id : f2rHist.base; }
+function f2rHistClear(){
+  Object.assign(f2rHist, { steps: [], at: 0, bytes: 0, base: f2rHist.id, kept: {}, refs: new Map(), group: null, epoch: f2rHist.epoch + 1 });
+  f2rHistUi();
+}
+// What a swap keeps: what is open (by reference), the cuts made here, the note under the stage. Taken
+// just before what is open is replaced, so its copy in this browser is written first.
+function f2rState(){
+  f2rDraftFlush();
+  const keep = ["sel", "frame", "plan", "cut", "labels", "frameImg", "sourceImg", "moved", "fresh", ...Object.keys(F2R_CLEAN)];
+  const s = Object.fromEntries(keep.map((k) => [k, f2r[k]]));
+  return Object.assign(s, { cutHere: new Set(f2r.cutHere), here: f2r.saved.filter((c) => f2r.cutHere.has(c.job)), why: $("#f2rWhy").textContent });
+}
+// Put back a state a swap kept, the cut's R2 fields (ETag, kept stamp) as R2 holds them now.
+function f2rRestore(s){
+  const { why, here, cutHere, ...state } = s;
+  Object.assign(f2r, state, { cutHere: new Set(cutHere), overlay: null, composite: null, lasso: null, pickFor: null, adding: false });
   // The clip's kept cuts, read again since, may leave out cuts made here.
   for (const c of here) if (!f2r.saved.some((x) => x.job === c.job)) f2r.saved.push(c);
   f2r.kept = f2r.kept.filter((c) => !f2r.cutHere.has(c.job));
   // Taken before the clip was tracked, the cut has no plan yet.
   if (f2r.cut && !f2r.plan && f2r.track) f2r.plan = f2rPlanFor(f2r.sel);
-  const cut = f2r.cut;
+  const cut = f2r.cut, rec = cut && f2r.records.get(cut.job);
   if (cut){
-    f2r.saved = f2r.saved.some((x) => x.job === cut.job) ? f2r.saved.map((x) => (x.job === cut.job ? cut : x)) : [cut, ...f2r.saved];
+    // R2's record, never the copy open (which may hold touch-ups not kept), stands for it in the strip,
+    // behind any newer cut of its frame.
+    if (rec){
+      Object.assign(cut, { etag: rec.etag, saved: rec.saved, edited: rec.edited, urls: rec.urls });
+      if (!f2r.saved.some((x) => x.job === cut.job)) f2r.saved.push(rec);
+    }
     f2rBuildOverlay();
   }
   $("#f2rWhy").textContent = why;
-  f2rNote("↶ the cut as it was before ↺ Start over");
+}
+// What a touch-up keeps beside the label map, as JSON.
+function f2rMeta(){
+  const c = f2r.cut;
+  return {
+    cut: c ? JSON.stringify({ names: c.names, props: c.props, sources: c.sources || {}, parts: c.parts }) : "",
+    frame: f2r.frame ? JSON.stringify(f2r.frame) : "",
+    plan: f2r.plan ? JSON.stringify(f2r.plan) : "",
+    moved: f2r.moved,
+  };
+}
+// A touch-up begins: what it may change, as it is (null inside a group, which is one step).
+function f2rHistBegin(){
+  if (f2rHist.group || f2rHist.mute) return null;
+  return { labels: f2r.labels ? f2r.labels.slice() : null, of: f2r.labels, cut: f2r.cut, frame: f2r.frame, meta: f2rMeta() };
+}
+// …and ends: a step of what it changed, unless it changed nothing or what is open was replaced
+// meanwhile. `merge`: a touch-up repeated (a joint nudged key after key) folds into its last step.
+function f2rHistEnd(t, label, merge){
+  if (!t || f2r.cut !== t.cut || f2r.labels !== t.of || f2r.frame !== t.frame) return;
+  const diff = t.labels ? f2rLabelDiff(t.labels, f2r.labels) : null, now = f2rMeta(), meta = {};
+  for (const k of ["cut", "frame", "plan", "moved"]) if (now[k] !== t.meta[k]) meta[k] = [t.meta[k], now[k]];
+  if (!diff && !Object.keys(meta).length) return;
+  const h = f2rHist, top = h.at && h.at === h.steps.length ? h.steps[h.at - 1] : null;
+  if (merge && top && top.merge === merge && !diff && !top.diff && Date.now() - top.time < F2R_MERGE_MS && !Object.values(h.kept).includes(top.id)){
+    for (const k of Object.keys(meta)) top.meta[k] = [k in top.meta ? top.meta[k][0] : meta[k][0], meta[k][1]];
+    h.bytes -= top.bytes; top.bytes = f2rStepBytes(null, top.meta); h.bytes += top.bytes;
+    top.time = Date.now();
+    f2rHistUi(); f2rDraftSoon();
+    return;
+  }
+  f2rHistPush({ kind: "edit", label, diff, meta, merge, time: Date.now(), bytes: f2rStepBytes(diff, meta) });
+}
+function f2rLabelDiff(a, b){
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+  if (!n) return null;
+  const idx = new Uint32Array(n), from = new Uint8Array(n), to = new Uint8Array(n);
+  for (let i = 0, k = 0; i < a.length; i++) if (a[i] !== b[i]){ idx[k] = i; from[k] = a[i]; to[k] = b[i]; k++; }
+  return { idx, from, to };
+}
+function f2rStepBytes(diff, meta){
+  let n = 64 + (diff ? diff.idx.length * 6 : 0);
+  for (const [a, b] of Object.values(meta)) n += 2 * ((typeof a === "string" ? a.length : 0) + (typeof b === "string" ? b.length : 0));
+  return n;
+}
+// A swap's label maps and pictures, each counted once however many steps hold it: `d` +1 as a step
+// takes them, −1 as it drops them; the bytes that start or stop being held.
+function f2rHistRef(step, d){
+  if (step.kind !== "swap") return 0;
+  let bytes = 0;
+  for (const s of [step.before, step.after])
+    for (const o of [s.labels, s.frameImg, s.sourceImg]){
+      if (!o) continue;
+      const n = (f2rHist.refs.get(o) || 0) + d;
+      if (n > 0) f2rHist.refs.set(o, n); else f2rHist.refs.delete(o);
+      if ((d > 0 && n === 1) || (d < 0 && n === 0)) bytes += o.byteLength !== undefined ? o.byteLength : o.width * o.height * 4;
+    }
+  return d * bytes;
+}
+function f2rHistDrop(s){ f2rHist.bytes += f2rHistRef(s, -1) - s.bytes; }
+function f2rHistPush(step){
+  const h = f2rHist;
+  for (const s of h.steps.splice(h.at)) f2rHistDrop(s);
+  step.id = ++h.id;
+  h.steps.push(step); h.at = h.steps.length;
+  h.bytes += step.bytes + f2rHistRef(step, 1);
+  while (h.steps.length > 1 && (h.steps.length > F2R_HIST_STEPS || h.bytes > F2R_HIST_BYTES)){
+    const s = h.steps.shift();
+    f2rHistDrop(s); h.base = s.id; h.at--;
+  }
+  f2rHistUi(); f2rDraftSoon();
+}
+// What was open is replaced: a step back to `before` (f2rState). Nothing worth coming back to (no
+// frame picked, or a frame with no cut, no joint dragged and no part's frame picked, for another such
+// frame) is no step of its own: the last step, a swap to such a frame, ends here instead, so a ↷ over
+// it, and the steps after, find what is open.
+function f2rHistSwap(label, before){
+  if (f2rHist.mute || f2rHist.group) return;
+  const after = f2rState(), h = f2rHist;
+  for (const s of h.steps.splice(h.at)) f2rHistDrop(s);
+  const idle = (s) => s.sel < 0 || (!s.cut && !s.moved && !(s.plan && Object.values(s.plan).some((p) => p.byHand)));
+  // (A cut opened on a dialog that has had nothing open and nothing done: no step either.)
+  if (idle(before) && (idle(after) || (before.sel < 0 && !h.at))){
+    const top = h.at ? h.steps[h.at - 1] : null;
+    if (top && top.kind === "swap"){
+      h.bytes += f2rHistRef(top, -1);
+      top.after = after;
+      h.bytes += f2rHistRef(top, 1);
+    } else if (top) f2rHistPush({ kind: "swap", label, before, after, bytes: 256 });
+    f2rHistUi();
+    return;
+  }
+  f2rHistPush({ kind: "swap", label, before, after, bytes: 256 });
+}
+// Several touch-ups made as one (★'s parts from their frames): one step.
+async function f2rHistGroup(label, fn){
+  const t = f2rHistBegin();
+  if (t) f2rHist.group = t;
+  try { return await fn(); }
+  finally { if (t){ f2rHist.group = null; f2rHistEnd(t, label); } }
+}
+function f2rIntoJson(obj, json){
+  if (!json) return null;
+  const v = JSON.parse(json);
+  if (!obj || typeof obj !== "object") return v;
+  for (const k of Object.keys(obj)) delete obj[k];
+  return Object.assign(obj, v);
+}
+// A step taken back (`forward` false) or again. The joints and the plan change in place: a swap holds
+// them by reference.
+function f2rStep(s, forward){
+  const at = forward ? 1 : 0;
+  if (s.kind === "swap") f2rRestore(forward ? s.after : s.before);
+  else {
+    if (s.diff){
+      const L = f2r.labels, v = forward ? s.diff.to : s.diff.from, idx = s.diff.idx;
+      for (let k = 0; k < idx.length; k++) L[idx[k]] = v[k];
+    }
+    const m = s.meta;
+    if (m.cut && f2r.cut) Object.assign(f2r.cut, JSON.parse(m.cut[at]));
+    if (m.frame) f2r.frame = f2rIntoJson(f2r.frame, m.frame[at]);
+    if (m.plan) f2r.plan = f2rIntoJson(f2r.plan, m.plan[at]);
+    if (m.moved) f2r.moved = m.moved[at];
+    Object.assign(f2r, { composite: null, lasso: null, adding: false });
+    if (f2r.cut && f2r.labels) f2rBuildOverlay();
+  }
+  const cut = f2r.cut, clean = !cut || f2rHist.kept[cut.job] === f2rHistTop();
+  if (cut) for (const k of F2R_FLAGS) f2r[k] = !clean;
+}
+function f2rUndo(){
+  const h = f2rHist;
+  if (!h.at || f2r.busy || f2r.painting || f2r.drag || f2r.lasso) return;
+  f2rDraftFlush();
+  const s = h.steps[--h.at];
+  f2rStep(s, false);
+  f2rHistAfter("↶ " + s.label);
+}
+function f2rRedo(){
+  const h = f2rHist;
+  if (h.at >= h.steps.length || f2r.busy || f2r.painting || f2r.drag || f2r.lasso) return;
+  f2rDraftFlush();
+  const s = h.steps[h.at++];
+  f2rStep(s, true);
+  f2rHistAfter("↷ " + s.label);
+}
+function f2rHistAfter(note){
+  f2rNote(note);
+  f2rRenderStrip(); f2rRenderCut(); f2rDraw();
+  f2rDraftSoon();
+}
+function f2rHistUi(){
+  const h = f2rHist, u = $("#f2rUndo"), r = $("#f2rRedo");
+  if (!u) return;
+  const back = h.at ? h.steps[h.at - 1] : null, next = h.steps[h.at] || null;
+  u.disabled = !back || f2r.busy;
+  r.disabled = !next || f2r.busy;
+  u.title = back ? "↶ Undo " + back.label + " (Ctrl+Z)" : "↶ Undo (Ctrl+Z): nothing to undo yet. Each touch-up is a step — a brush or lasso stroke, a joint, a prop, a part's frame — and so is whatever replaces the cut open (✂ Re-cut, another frame, ↺ Reuse, ↺ Start over).";
+  r.title = next ? "↷ Redo " + next.label + " (Ctrl+Shift+Z or Ctrl+Y)" : "↷ Redo (Ctrl+Shift+Z or Ctrl+Y): nothing to redo";
+}
+
+// ---- The copy of unkept touch-ups in this browser ------------------------------------------------------
+// While the open cut has touch-ups or joints not kept, a copy goes to IndexedDB a moment after each
+// step, keyed by project, clip and cut, so a reload or a crash does not lose them; 💾 drops it. Opening
+// that cut again offers it back (a step ↶ takes back), and so does picking the clip when one of its
+// kept cuts has a copy. A copy older than the cut's last save is dropped. Every access is guarded:
+// without IndexedDB nothing is copied and the dialog works as before.
+const F2R_DRAFT_DB = "iw.rigger.frameToRig";
+const F2R_DRAFT_WAIT_MS = 700;
+const F2R_DRAFT_DAYS = 30;
+// writing: the IndexedDB writes in order, the last one's promise. wrote: each copy this page wrote, by
+// key, and the history it was written in — while that history lasts ↶ reaches it, so it is not offered.
+const f2rDraft = { db: null, timer: 0, wrote: new Map(), writing: Promise.resolve(null) };
+function f2rDraftOurs(d){ return f2rDraft.wrote.get(d.key) === f2rHist.epoch; }
+function f2rDraftKey(job){ return [curProjectKey || "", f2r.clip ? f2r.clip.id : "", job].join("|"); }
+function f2rDraftOpen(){
+  if (!f2rDraft.db) f2rDraft.db = new Promise((ok) => {
+    try {
+      const r = indexedDB.open(F2R_DRAFT_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("drafts", { keyPath: "key" });
+      r.onsuccess = () => ok(r.result);
+      r.onerror = r.onblocked = () => ok(null);
+    } catch { ok(null); }
+  });
+  return f2rDraft.db;
+}
+// One request on the copies' store: its answer, or null when IndexedDB fails.
+async function f2rDraftDo(mode, ask){
+  try {
+    const db = await f2rDraftOpen();
+    if (!db) return null;
+    return await new Promise((ok) => {
+      const tx = db.transaction("drafts", mode), r = ask(tx.objectStore("drafts"));
+      let out = null;
+      r.onsuccess = () => { out = r.result === undefined ? null : r.result; };
+      tx.oncomplete = () => ok(out);
+      tx.onerror = tx.onabort = () => ok(null);
+    });
+  } catch { return null; }
+}
+function f2rDraftSoon(){
+  clearTimeout(f2rDraft.timer);
+  f2rDraft.timer = setTimeout(f2rDraftWrite, F2R_DRAFT_WAIT_MS);
+}
+// The open cut's copy, written (or dropped once nothing is left to keep). Read at once, so what is open
+// by the time IndexedDB answers is not what is copied; a drop waits for the write in flight.
+function f2rDraftWrite(){
+  clearTimeout(f2rDraft.timer); f2rDraft.timer = 0;
+  const cut = f2r.cut;
+  if (!cut || !f2r.labels || !f2r.clip) return f2rDraft.writing;
+  const key = f2rDraftKey(cut.job);
+  if (!f2rDirty() && !f2r.moved){
+    if (f2rDraft.wrote.delete(key)) f2rDraft.writing = f2rDraft.writing.then(() => f2rDraftDo("readwrite", (st) => st.delete(key)));
+    return f2rDraft.writing;
+  }
+  const rec = {
+    key, at: Date.now(), clip: f2r.clip.id, job: cut.job, frame: f2r.sel, etag: cut.etag, size: cut.size.slice(), labels: f2r.labels.slice(),
+    cut: f2rCopy({ names: cut.names, props: cut.props, sources: cut.sources || {}, parts: cut.parts }), joints: f2r.frame ? f2rCopy(f2r.frame) : null, moved: f2r.moved,
+  };
+  f2rDraft.wrote.set(key, f2rHist.epoch);
+  f2rDraft.writing = f2rDraft.writing.then(() => f2rDraftDo("readwrite", (st) => st.put(rec)));
+  return f2rDraft.writing;
+}
+// What is open is about to be replaced: its copy goes now, not a moment later.
+function f2rDraftFlush(){ if (f2rDraft.timer) f2rDraftWrite(); }
+function f2rDraftDrop(job){
+  const key = f2rDraftKey(job);
+  if (f2rDraft.timer && f2r.cut && f2r.cut.job === job){ clearTimeout(f2rDraft.timer); f2rDraft.timer = 0; }
+  f2rDraft.wrote.delete(key);
+  f2rDraft.writing = f2rDraft.writing.then(() => f2rDraftDo("readwrite", (st) => st.delete(key)));
+  return f2rDraft.writing;
+}
+// A copy that fits cut `c` (its size), or null and the copy dropped.
+function f2rDraftFits(d, c){
+  if (!d) return null;
+  if (String(d.size) === String(c.size) && d.labels && d.labels.length === c.size[0] * c.size[1]) return d;
+  f2rDraftDrop(d.job);
+  return null;
+}
+// A copy made on another version of the cut than R2's (kept or re-cut elsewhere since) says what OK
+// then does: 💾 puts the copy over that version.
+function f2rDraftAsk(d, c, opens){
+  const when = new Date(d.at).toLocaleString();
+  return confirm(d.etag === c.etag
+    ? "Touch-ups of frame " + c.frame + "'s cut that were not 💾 kept were copied in this browser (" + when + ").\n\nOK " + (opens ? "opens that cut with them" : "puts them back") + " (↶ takes them back again); Cancel drops the copy."
+    : "Touch-ups of frame " + c.frame + "'s cut were copied in this browser (" + when + "), but the cut has been kept or re-cut since, here or elsewhere.\n\nOK " + (opens ? "opens that cut with your copy" : "puts your copy back") + ": 💾 then replaces that newer version with it (↶ takes the copy back again). Cancel drops the copy.");
+}
+// The open cut, just opened: its copy offered back.
+async function f2rDraftOffer(c){
+  const d = f2rDraftFits(await f2rDraftDo("readonly", (st) => st.get(f2rDraftKey(c.job))), c);
+  if (!d || f2rDraftOurs(d) || !f2r.cut || f2r.cut.job !== c.job || f2r.busy || f2rDirty()) return;
+  if (f2rDraftAsk(d, c, false)) f2rDraftApply(d); else f2rDraftDrop(c.job);
+}
+// A clip picked: the newest copy of one of its cuts offered, opening that cut — listed, or read by
+// job (a cut re-cut beside it is no longer its frame's newest).
+async function f2rDraftListed(gen){
+  const all = (await f2rDraftDo("readonly", (st) => st.getAll())) || [];
+  const old = Date.now() - F2R_DRAFT_DAYS * 864e5;
+  for (const d of all) if (d.at < old) f2rDraftDo("readwrite", (st) => st.delete(d.key));
+  if (gen !== f2r.gen || !f2r.clip) return;
+  const mine = all.filter((d) => d.at >= old && d.key === f2rDraftKey(d.job) && !f2rDraftOurs(d)).sort((a, b) => b.at - a.at);
+  for (const d of mine){
+    let c = f2r.kept.find((x) => x.job === d.job) || f2r.records.get(d.job);
+    if (!c){
+      const r = await fetch("/api/rigger/from-frame?clipId=" + encodeURIComponent(f2r.clip.id) + "&job=" + encodeURIComponent(d.job)).catch(() => null);
+      c = r && r.ok ? (await r.json()).cut : null;
+      if (gen !== f2r.gen) return;
+    }
+    if (!c || c.template !== f2r.tpl.id) continue;
+    if (!f2rDraftFits(d, c)) continue;
+    if (f2r.busy || f2r.cut || f2rDirty() || f2r.moved) return;
+    if (!f2rDraftAsk(d, c, true)){ f2rDraftDrop(d.job); return; }
+    f2r.fresh = false;
+    for (const k of [...f2r.kept, c]) if (!f2r.saved.some((x) => x.job === k.job)) f2r.saved.push(k);
+    await f2rOpenSaved(c, { label: "frame " + c.frame + "'s kept cut", draft: d });
+    return;
+  }
+}
+// A copy put back on the open cut, as a step: the cut, its label map and joints anew (the step before
+// keeps the ones it replaces), everything to 💾 keep.
+function f2rDraftApply(d){
+  const before = f2rState();
+  Object.assign(f2r, {
+    cut: Object.assign(f2rCopy(f2r.cut), f2rCopy(d.cut)), labels: Uint8Array.from(d.labels), frame: d.joints ? f2rCopy(d.joints) : f2r.frame,
+    moved: !!d.moved, composite: null, ...Object.fromEntries(F2R_FLAGS.map((k) => [k, true])),
+  });
+  f2rBuildOverlay();
+  f2rHistSwap("♻ the touch-ups copied in this browser", before);
+  f2rNote("♻ the touch-ups copied in this browser are back: 💾 keeps them, ↶ takes them back");
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
 }
 
@@ -11228,8 +11562,10 @@ function closeFrameToRig(){
 
 async function f2rPickClip(id){
   const clip = (projectClips || []).find((c) => c.id === id);
+  f2rDraftFlush();
   if (f2r.src) f2r.src.close();
-  Object.assign(f2r, { clip, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, saved: [], sourceCuts: {}, partScores: null, fresh: !f2r.edit, kept: [], cutHere: new Set(), undo: null });
+  Object.assign(f2r, { clip, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, saved: [], sourceCuts: {}, partScores: null, fresh: !f2r.edit, kept: [], cutHere: new Set(), records: new Map() });
+  f2rHistClear();
   const gen = ++f2r.gen;
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
   if (!clip) return;
@@ -11296,9 +11632,11 @@ async function f2rLoadSaved(clip, gen){
     if (gen !== f2r.gen) return;
     const listed = (j.cuts || []).filter((c) => c.template === f2r.tpl.id);
     f2r.kept = listed.filter((c) => !f2r.cutHere.has(c.job));
+    for (const c of listed) if (!f2r.records.has(c.job)) f2r.records.set(c.job, c);
     f2r.saved = [...f2r.saved.filter((c) => f2r.cutHere.has(c.job)), ...f2r.kept];
     if (f2r.edit){ await f2rLoadEditCuts(clip, gen); return; }
     f2rRenderStrip();
+    await f2rDraftListed(gen);
   } catch { /* no kept cuts to offer */ }
 }
 
@@ -11313,7 +11651,10 @@ async function f2rLoadEditCuts(clip, gen){
   const jobs = [...new Set([e.job, ...Object.values(e.sources)])];
   const cuts = await Promise.all(jobs.map(one));
   if (gen !== f2r.gen) return;
-  for (const c of cuts) if (c && c.template === f2r.tpl.id) f2r.saved = [c, ...f2r.saved.filter((x) => x.frame !== c.frame && x.job !== c.job)];
+  for (const c of cuts) if (c && c.template === f2r.tpl.id){
+    f2r.saved = [c, ...f2r.saved.filter((x) => x.frame !== c.frame && x.job !== c.job)];
+    if (!f2r.records.has(c.job)) f2r.records.set(c.job, c);
+  }
   f2r.kept = f2r.saved.slice();
   f2rRenderStrip();
   const mine = cuts[0];
@@ -11330,9 +11671,12 @@ async function f2rLoadEditCuts(clip, gen){
   if (frameSrc.doc && mine.etag !== frameSrc.doc.cutEtag) f2rNote("the cut was touched up or re-cut since this rig was made: 🔄 Update rig makes the parts from it as it is now");
 }
 
-// Open a kept cut: its frame, labels and the joints it was cut with, as the cut left them.
-async function f2rOpenSaved(c){
-  const gen = f2r.gen;
+// Open a kept cut: its frame, labels and the joints it was cut with, as the cut left them; a step ↶
+// takes back (`o.label`; `o.before`, the state a frame picked replaced first). `o.draft`: the copy of
+// its unkept touch-ups to put back; without one, a copy this browser has is offered.
+async function f2rOpenSaved(c, o = {}){
+  const gen = f2r.gen, before = o.before || f2rState();
+  let opened = false;
   f2r.busy = true;
   const unwait = f2rWait("opening frame " + c.frame + "'s kept cut…");
   try {
@@ -11342,14 +11686,24 @@ async function f2rOpenSaved(c){
       f2rSourceOf(c),
     ]);
     if (gen !== f2r.gen) return;
-    Object.assign(f2r, { sel: c.frame, frame: track, cut: c, labels: f2rLabelsOf(labelsImg), frameImg, sourceImg, overlay: null, moved: false, ...F2R_CLEAN });
+    Object.assign(f2r, { sel: c.frame, frame: track, cut: f2rCopy(c), labels: f2rLabelsOf(labelsImg), frameImg, sourceImg, overlay: null, moved: false, ...F2R_CLEAN });
+    f2r.records.set(c.job, c);
     f2r.plan = f2rPlanFor(c.frame);
     f2rBuildOverlay();
-    f2rRenderStrip(); f2rRenderCut(); f2rDraw();
     $("#f2rWhy").textContent = "frame " + c.frame + ": the cut kept " + new Date(c.saved).toLocaleString() + " — " + (f2r.edit ? "touch it up, then 🔄 Update rig" : "🦴 Create rig, or touch it up and re-cut");
+    f2rHistSwap(o.label || "frame " + c.frame + "'s kept cut", before);
+    f2rHist.kept[c.job] = f2rHistTop();
+    opened = true;
+    f2rRenderStrip(); f2rRenderCut(); f2rDraw();
   } catch (e){
     f2rNote("could not open the kept cut: " + (e && e.message ? e.message : e));
+    // The frame picked, with no cut: a step still.
+    if (o.before && gen === f2r.gen) f2rHistSwap("frame " + f2r.sel, o.before);
   } finally { f2r.busy = false; unwait(); f2rRenderCut(); }
+  if (opened && gen === f2r.gen){
+    if (o.draft) f2rDraftApply(o.draft);
+    else await f2rDraftOffer(c);
+  }
 }
 
 function f2rLabelsOf(labelsImg){
@@ -11365,7 +11719,8 @@ function f2rLabelsOf(labelsImg){
 
 function f2rSelect(i){
   if (f2r.busy) return;
-  if (f2rDirty() && !confirm(i === f2r.sel ? "Opening frame " + i + " again drops the touch-ups you did not 💾 keep. Go on?" : "Another frame drops this cut's touch-ups. Go on?")) return;
+  if (f2rDirty() && !confirm(i === f2r.sel ? "Opening frame " + i + " again drops the touch-ups you did not 💾 keep (↶ brings them back). Go on?" : "Another frame drops this cut's touch-ups (↶ brings them back). Go on?")) return;
+  const before = f2rState();
   f2r.sel = i;
   f2r.frame = JSON.parse(JSON.stringify(f2r.track.frames[i]));
   Object.assign(f2r, { cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN });
@@ -11374,7 +11729,8 @@ function f2rSelect(i){
   const row = f2r.scores.rows[i];
   $("#f2rWhy").textContent = "frame " + i + (row.score === null ? ": no body found" : ": " + row.score.toFixed(2) + (row.reasons.length ? " — " + row.reasons.join("; ") : " — every limb in the picture plane"));
   const kept = f2r.saved.find((c) => c.frame === i);
-  if (kept && f2rUsable(kept)) f2rOpenSaved(kept);
+  if (kept && f2rUsable(kept)) f2rOpenSaved(kept, { before, label: "frame " + i + "'s kept cut" });
+  else f2rHistSwap("frame " + i, before);
 }
 
 // The strip: each frame, its score and what it gives. A frame a part is cut from carries the parts'
@@ -11498,7 +11854,7 @@ function f2rDraw(){
   if (f2r.overlay && !assembled && !after){ g.imageSmoothingEnabled = false; g.drawImage(f2r.overlay, b.x, b.y, b.w, b.h); }
   if (!assembled) f2rDrawPoints(g, b);
   if (f2r.lasso && f2r.lasso.length > 1){
-    g.lineWidth = wsPx(1.5); g.strokeStyle = "#fff"; g.setLineDash([wsPx(4), wsPx(3)]); g.beginPath();
+    g.lineWidth = wsPx(1.5); g.strokeStyle = f2rModeColour(f2r.lassoMode); g.setLineDash([wsPx(4), wsPx(3)]); g.beginPath();
     f2r.lasso.forEach(([x, y], k) => (k ? g.lineTo(b.x + x * b.k, b.y + y * b.k) : g.moveTo(b.x + x * b.k, b.y + y * b.k)));
     g.closePath(); g.stroke(); g.setLineDash([]);
   }
@@ -11966,19 +12322,23 @@ function f2rBrushedPixels(frameImg, sourceImg, labels, w, h){
   return base;
 }
 
-// ✂ Cut, or (`auto`) the re-cut a 🧽 Background change asks for, which never replaces touch-ups. A cut
-// with touch-ups kept is re-cut into a folder of its own, so the kept cut stays as it was kept.
+// ✂ Cut, or (`auto`) the re-cut a 🧽 Background change asks for, which never replaces touch-ups. ✂
+// Re-cut makes a cut of its own, so the cut it replaces stays in R2 as it was kept and ↶ goes back to
+// it. A 🧽 change re-cuts the (untouched) cut in place, so trying settings adds no cut to the clip's
+// list; R2 then no longer has the cut it replaced, so ↶ starts again there.
 async function f2rCut(auto){
   if (f2r.busy || f2r.sel < 0 || !f2r.clip) return;
   if (auto === true && f2rTouched()) return;
-  if (auto !== true && f2rTouched() && !confirm(f2rDirty() ? "Re-cutting replaces the touch-ups you did not 💾 keep. Go on?" : "Re-cutting replaces the touch-ups kept with this cut (the kept cut stays kept, but this dialog moves on to the new cut). Go on?")) return;
+  if (auto !== true && f2rTouched() && !confirm(f2rDirty() ? "Re-cutting replaces the touch-ups you did not 💾 keep (↶ brings them back). Go on?" : "Re-cutting replaces the touch-ups kept with this cut (the kept cut stays kept, and ↶ goes back to it). Go on?")) return;
   clearTimeout(f2r.matteTimer);
   const gen = f2r.gen, sel = f2r.sel, background = f2rBackground(), matte = f2rMatteBody(f2r.matte, true);
-  const into = f2r.cut && !f2r.cut.edited ? f2r.cut.job : undefined;
+  const into = auto === true && f2r.cut ? f2r.cut.job : undefined;
   f2r.busy = true;
   $("#f2rCut").disabled = true;
   f2rNote((f2r.cut ? "re-cutting…" : "cutting… (the first cut on the service loads the models: up to a minute)") + (background === "gpu" ? " — 🧽 the GPU takes an opaque background off" : ""));
   const unwait = f2rWait(background === "gpu" ? "taking the background off on the GPU, then cutting…" : "cutting the frame (an opaque background is taken off first)…", $("#f2rCut"));
+  // The touch-up controls off while it cuts.
+  f2rRenderCut();
   try {
     const r = await fetch("/api/rigger/from-frame", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -11988,8 +12348,9 @@ async function f2rCut(auto){
     const cut = await r.json();
     const [frameImg, labelsImg, sourceImg] = await Promise.all([f2rLoadFresh(cut.urls.frame), f2rLoadFresh(cut.urls.labels, true), f2rSourceOf(cut)]);
     if (gen !== f2r.gen || sel !== f2r.sel) return;
+    const before = f2rState();
     cut.saved = Date.now();
-    f2r.saved = [cut, ...f2r.saved.filter((c) => c.frame !== sel)];
+    f2r.saved = [f2rCopy(cut), ...f2r.saved.filter((c) => c.frame !== sel)];
     f2r.cutHere.add(cut.job);
     delete f2r.sourceCuts[cut.job];
     Object.assign(f2r, { cut, labels: f2rLabelsOf(labelsImg), frameImg, sourceImg, overlay: null, moved: false, ...F2R_CLEAN });
@@ -11997,6 +12358,10 @@ async function f2rCut(auto){
     f2r.matteFor = cut;
     if (JSON.stringify(f2rMatteBody(f2r.matte, true)) !== JSON.stringify(matte)) f2rMatteChanged();
     f2rBuildOverlay();
+    if (into){ f2rHistClear(); f2rDraftDrop(cut.job); }
+    else f2rHistSwap(before.cut ? "✂ Re-cut" : "✂ Cut", before);
+    f2rHist.kept[cut.job] = f2rHistTop();
+    f2r.records.set(cut.job, f2r.saved[0]);
     f2rRenderStrip(); f2rRenderCut(); f2rDraw();
     const t = cut.timings || {};
     const done = "cut in " + (t.total_s ?? "?") + " s: " + cut.parts.length + " parts, " + cut.props.length + " props" + (cut.matte ? "; " + f2rMatteNote(cut) : "");
@@ -12056,6 +12421,7 @@ async function f2rSourceFrom(part, i){
       kept = await r.json();
       kept.saved = Date.now();
       f2r.saved = [kept, ...f2r.saved.filter((c) => c.frame !== i)];
+      f2r.records.set(kept.job, kept);
       f2r.cutHere.add(kept.job);
       f2rNote("");
     } catch (e){
@@ -12087,8 +12453,10 @@ function f2rPlanPart(part, i){
   const s = M.scoreParts(f2r.track.frames[i], f2r.track.width, f2r.track.height);
   const at = i === f2r.sel ? { score: p.main, reasons: p.mainReasons } : s && s[part];
   if (!at){ f2rNote("frame " + i + " has no body for " + part); return; }
+  const t = f2rHistBegin();
   f2r.plan[part] = { ...p, frame: i, score: at.score, reasons: at.reasons, moved: i !== f2r.sel, byHand: true };
   if (part === "head" && f2r.plan.neck) f2r.plan.neck = { ...f2r.plan[part], reasons: ["taken with the head"] };
+  f2rHistEnd(t, part + " planned from frame " + i);
   $("#f2rWhy").textContent = part + " is cut from frame " + i;
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
 }
@@ -12099,11 +12467,13 @@ async function f2rApplyPlan(only){
   const plan = f2r.plan, cut = f2r.cut, gen = f2r.gen, sel = f2r.sel;
   if (!plan || !cut) return [];
   const taken = [];
-  for (const [part, p] of Object.entries(plan)){
-    if (!p.moved || !cut.names.includes(part) || (only && !only.includes(part))) continue;
-    if (gen !== f2r.gen || sel !== f2r.sel || f2r.cut !== cut) break;
-    if (await f2rSourceFrom(part, p.frame)) taken.push(part);
-  }
+  await f2rHistGroup("★ the parts from their best frames", async () => {
+    for (const [part, p] of Object.entries(plan)){
+      if (!p.moved || !cut.names.includes(part) || (only && !only.includes(part))) continue;
+      if (gen !== f2r.gen || sel !== f2r.sel || f2r.cut !== cut) break;
+      if (await f2rSourceFrom(part, p.frame)) taken.push(part);
+    }
+  });
   f2rRenderStrip(); f2rRenderCut();
   return taken;
 }
@@ -12130,10 +12500,11 @@ function f2rPartPick(part){
 }
 
 function f2rSetSource(part, job){
-  const cut = f2r.cut, sources = { ...(cut.sources || {}) };
+  const cut = f2r.cut, sources = { ...(cut.sources || {}) }, t = f2rHistBegin();
   if (job) sources[part] = job; else delete sources[part];
   cut.sources = sources;
   f2r.sourcesDirty = true;
+  f2rHistEnd(t, part + " from frame " + (job ? f2rFrameOfJob(job) : f2r.sel));
   f2r.composite = null;
   $("#f2rWhy").textContent = part + " is cut from frame " + (job ? f2rFrameOfJob(job) : f2r.sel) + "; 💾 keeps it with the cut";
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
@@ -12152,15 +12523,65 @@ function f2rAddProp(raw){
   if (!name){ f2rNote("name the prop: watch, chain, glasses…"); return false; }
   if (cut.names.includes(name)){ f2rNote(name + " is already in the cut"); return false; }
   if (cut.names.length >= 250){ f2rNote("the cut holds no more props"); return false; }
+  const t = f2rHistBegin();
   cut.names.push(name);
   cut.props.push({ name, bone: "", host: "", take: true, motion: "rides", px: 0, from: {}, added: true });
-  Object.assign(f2r, { adding: false, namesDirty: true, propsDirty: true });
+  // Painted next, so ⌫ / ✚ go off.
+  Object.assign(f2r, { adding: false, namesDirty: true, propsDirty: true, paintMode: "" });
+  f2rHistEnd(t, "＋ " + name);
   f2rBuildOverlay(); f2rRenderCut(); f2rDraw();
   $("#f2rPaint").value = String(cut.names.length - 1);
   if (!$("#f2rLasso").checked){ $("#f2rBrush").checked = true; $("#f2rAddPt").checked = $("#f2rRemovePt").checked = false; }
   f2rNote("paint " + name + " onto the frame with the brush or the lasso");
   return true;
 }
+
+// ⌫ Erase / ✚ Restore (frame-to-rig F2l): what a brush stroke or a lasso loop does on a cut whose
+// background was taken off — "erase" takes pixels off the character (the background, 255), "restore"
+// gives background pixels back to the part picked (✚, or Shift held when the stroke or loop starts),
+// "" moves a patch between parts, inside the character. A frame drawn on transparency has only "".
+function f2rPaintMode(shift){
+  if (!f2rMatted()) return "";
+  return f2r.paintMode || (shift ? "restore" : "");
+}
+// Whether a pixel labelled `v` goes to `to` in `mode`.
+function f2rPaints(mode, v, to){
+  if (v === to) return false;
+  return mode === "restore" ? v === 255 : v !== 255;
+}
+// The label a stroke or a loop paints, its mode's.
+function f2rPaintTo(mode){ return mode === "erase" ? 255 : Number($("#f2rPaint").value); }
+// A stroke's or a loop's ↶ step, named for what it did.
+function f2rTouchLabel(lasso, mode, to){
+  const name = to === 255 ? "" : f2r.cut.names[to] || "?", tool = lasso ? "lasso" : "brush";
+  if (mode === "erase") return "⌫ erase (" + tool + ")";
+  if (mode === "restore") return "✚ restore as " + name + " (" + tool + ")";
+  return lasso ? "◌ lasso fill as " + name : "🖌 stroke as " + name;
+}
+// ⌫ or ✚ clicked (or E / R): on, or off when it was; with neither the brush nor the lasso on, the
+// brush is.
+function f2rSetPaintMode(mode){
+  if (!f2r.cut){ f2rNote("cut the frame first, then touch up its parts"); return; }
+  if (!f2rMatted()){ f2rNote("this frame is drawn on transparency: the cut took no background off, so there is none to erase or restore"); return; }
+  f2r.paintMode = f2r.paintMode === mode ? "" : mode;
+  if (f2r.paintMode && !$("#f2rBrush").checked && !$("#f2rLasso").checked)
+    for (const id of F2R_TOUCH) $(id).checked = id === "#f2rBrush";
+  f2rPaintModeUi(); f2rDraw();
+}
+function f2rPaintModeUi(){
+  const can = f2rMatted();
+  if (!can) f2r.paintMode = "";
+  for (const [id, mode] of [["#f2rErase", "erase"], ["#f2rRestore", "restore"]]){
+    const b = $(id), on = f2r.paintMode === mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+    b.disabled = !can || f2r.busy;
+  }
+  // Erasing paints no part.
+  $("#f2rPaint").disabled = f2r.paintMode === "erase";
+}
+// The brush ring and the lasso's line in the mode's colour.
+function f2rModeColour(mode){ return mode === "erase" ? "#ff5050" : mode === "restore" ? "#3dff8b" : "#fff"; }
 
 // Pixel i to `to`, keeping a prop's count of the parts it took pixels from (its host).
 function f2rRelabel(i, to){
@@ -12181,7 +12602,7 @@ function f2rHostOf(p){
 function f2rRemoveProp(name){
   const cut = f2r.cut, idx = cut.names.indexOf(name), nParts = cut.parts.length;
   if (idx < nParts) return;
-  const w = cut.size[0], L = f2r.labels;
+  const w = cut.size[0], L = f2r.labels, t = f2rHistBegin();
   // Each of its pixels to the part it lies nearest: grown out from the parts' own pixels.
   const owner = new Int16Array(L.length).fill(-1), queue = [];
   for (let i = 0; i < L.length; i++) if (L[i] < nParts){ owner[i] = L[i]; queue.push(i); }
@@ -12200,14 +12621,15 @@ function f2rRemoveProp(name){
   cut.names.splice(idx, 1);
   cut.props = cut.props.filter((p) => p.name !== name);
   Object.assign(f2r, { brushDirty: true, namesDirty: true, propsDirty: true });
+  f2rHistEnd(t, "🗑 " + name);
   // The brush keeps painting what it painted, which now sits one index down.
   const paint = $("#f2rPaint"), was = Number(paint.value);
-  paint.value = String(was === 255 ? 255 : was > idx ? was - 1 : was === idx ? 0 : was);
+  paint.value = String(was > idx ? was - 1 : was === idx ? 0 : was);
   f2rBuildOverlay(); f2rRenderCut(); f2rDraw();
 }
 
 // The lasso: a loop drawn on the frame; on release every pixel of the character inside it goes to
-// the part or prop picked to paint.
+// the part or prop picked to paint (⌫: to the background; ✚: the background's pixels inside it).
 function f2rLassoFill(){
   const pts = f2r.lasso;
   f2r.lasso = null;
@@ -12218,11 +12640,11 @@ function f2rLassoFill(){
   g.beginPath();
   pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.closePath(); g.fill();
-  const a = g.getImageData(0, 0, w, h).data, to = Number($("#f2rPaint").value), free = f2rMatted() && f2r.lassoBack;
+  const a = g.getImageData(0, 0, w, h).data, mode = f2r.lassoMode, to = f2rPaintTo(mode), t = f2rHistBegin();
   let changed = false;
   for (let i = 0; i < f2r.labels.length; i++)
-    if (a[i * 4 + 3] > 127 && (free || f2r.labels[i] !== 255) && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
-  if (changed){ f2r.brushDirty = true; f2rBuildOverlay(); }
+    if (a[i * 4 + 3] > 127 && f2rPaints(mode, f2r.labels[i], to)){ f2rRelabel(i, to); changed = true; }
+  if (changed){ f2r.brushDirty = true; f2rHistEnd(t, f2rTouchLabel(true, mode, to)); f2rBuildOverlay(); }
   f2rRenderCut(); f2rDraw();
 }
 
@@ -12294,6 +12716,7 @@ function f2rRenderCut(){
   $("#f2rCut").disabled = f2r.busy;
   $("#f2rSave").disabled = !(f2r.cut && f2rDirty()) || $("#f2rSave").classList.contains("waiting");
   $("#f2rCreate").disabled = !f2r.cut || f2r.busy;
+  f2rPaintModeUi();
   const paint = $("#f2rPaint"), parts = $("#f2rParts"), props = $("#f2rProps"), more = $("#f2rMore");
   const painting = paint.value;
   paint.innerHTML = ""; parts.innerHTML = ""; props.innerHTML = ""; more.textContent = ""; more.title = "";
@@ -12310,10 +12733,7 @@ function f2rRenderCut(){
   cut.names.forEach((n, i) => {
     const o = document.createElement("option"); o.value = String(i); o.textContent = n; paint.appendChild(o);
   });
-  if (cut.matte){
-    const o = document.createElement("option"); o.value = "255"; o.textContent = "✕ background"; paint.appendChild(o);
-  }
-  if (painting !== "" && (Number(painting) < cut.names.length || (painting === "255" && cut.matte))) paint.value = painting;
+  if (painting !== "" && Number(painting) < cut.names.length) paint.value = painting;
   // Sizes as the map now draws them (touch-ups move pixels before they are kept).
   const px = new Array(cut.names.length).fill(0);
   if (f2r.labels) for (const v of f2r.labels) if (v < px.length) px[v]++;
@@ -12357,21 +12777,24 @@ function f2rRenderCut(){
   cut.props.forEach((p) => {
     const i = cut.names.indexOf(p.name);
     const d = document.createElement("div"); d.className = "f2rRow"; d.style.margin = "1px 0"; d.dataset.prop = p.name;
-    const take = document.createElement("input"); take.type = "checkbox"; take.checked = p.take !== false;
+    const take = document.createElement("input"); take.type = "checkbox"; take.checked = p.take !== false; take.disabled = f2r.busy;
     take.title = "✓ its own bone and slot; ✗ drawn into " + (p.host || f2rHostOf(p) || "the part under it");
-    take.onchange = () => { p.take = take.checked; f2r.propsDirty = true; f2rBuildOverlay(); f2rRenderCut(); f2rDraw(); };
+    take.onchange = () => { const t = f2rHistBegin(); p.take = take.checked; f2r.propsDirty = true; f2rHistEnd(t, p.name + (take.checked ? " ✓" : " ✗")); f2rBuildOverlay(); f2rRenderCut(); f2rDraw(); };
     const motion = document.createElement("select");
     for (const [v, w] of F2R_MOTIONS){ const o = document.createElement("option"); o.value = v; o.textContent = w; motion.appendChild(o); }
-    motion.value = p.motion || "rides"; motion.disabled = p.take === false; motion.style.flex = "0 0 auto";
-    motion.onchange = () => { p.motion = motion.value; f2r.propsDirty = true; f2rRenderCut(); };
+    motion.value = p.motion || "rides"; motion.disabled = p.take === false || f2r.busy; motion.style.flex = "0 0 auto";
+    motion.onchange = () => { const t = f2rHistBegin(); p.motion = motion.value; f2r.propsDirty = true; f2rHistEnd(t, p.name + " " + motion.selectedOptions[0].textContent); f2rRenderCut(); };
     const bone = document.createElement("select"); bone.className = "f2rBone"; bone.style.cssText = "flex:0 1 auto;max-width:110px;";
     bone.title = "The bone it hangs from" + (p.boneSet ? " (yours)" : ": by default the bone the part under it is drawn on");
     const auto = document.createElement("option"); auto.value = ""; auto.textContent = p.added ? "on its part" : "on " + p.bone; bone.appendChild(auto);
     for (const n of boneNames){ const o = document.createElement("option"); o.value = n; o.textContent = n; bone.appendChild(o); }
-    bone.value = p.boneSet ? p.bone : ""; bone.disabled = p.take === false;
+    bone.value = p.boneSet ? p.bone : ""; bone.disabled = p.take === false || f2r.busy;
     bone.onchange = () => {
+      const t = f2rHistBegin();
       if (bone.value){ p.bone = bone.value; p.boneSet = true; } else delete p.boneSet;
-      f2r.propsDirty = true; f2rRenderCut();
+      f2r.propsDirty = true;
+      f2rHistEnd(t, p.name + " on " + (bone.value || "its part's bone"));
+      f2rRenderCut();
     };
     d.appendChild(take); d.appendChild(swatch(i));
     const nm = document.createElement("span"); nm.style.flex = "1"; nm.style.minWidth = "0";
@@ -12398,15 +12821,15 @@ function f2rPaintAt(ev){
   const sx = (ev.clientX - r.left) * cv.width / r.width, sy = (ev.clientY - r.top) * cv.height / r.height;
   const [w, h] = f2r.cut.size;
   const fx = (sx - b.x) / b.k, fy = (sy - b.y) / b.k;
-  // On a matted cut, Shift gives hatched (taken-off) pixels back; without it a part's stroke stays
-  // inside the character, as on any cut, so a loose stroke never pulls background into a part.
-  const rad = f2rBrushRadius(), to = Number($("#f2rPaint").value), free = f2rMatted() && ev.shiftKey;
+  // The stroke's mode, set as it starts (f2rPaintMode): a part's stroke stays inside the character, so
+  // a loose stroke never pulls background into a part; ⌫ takes pixels off it, ✚ gives them back.
+  const rad = f2rBrushRadius(), mode = f2r.strokeMode || "", to = f2rPaintTo(mode);
   let changed = false;
   for (let y = Math.max(0, Math.floor(fy - rad)); y <= Math.min(h - 1, Math.ceil(fy + rad)); y++)
     for (let x = Math.max(0, Math.floor(fx - rad)); x <= Math.min(w - 1, Math.ceil(fx + rad)); x++){
       if ((x - fx) ** 2 + (y - fy) ** 2 > rad * rad) continue;
       const i = y * w + x;
-      if ((free || f2r.labels[i] !== 255) && f2r.labels[i] !== to){ f2rRelabel(i, to); changed = true; }
+      if (f2rPaints(mode, f2r.labels[i], to)){ f2rRelabel(i, to); changed = true; }
     }
   if (changed){ f2r.brushDirty = true; f2rBuildOverlay(); f2rDraw(); $("#f2rSave").disabled = false; }
 }
@@ -12436,14 +12859,29 @@ async function f2rSave(){
     g.putImageData(img, 0, 0);
     body.labels = c.toDataURL("image/png");
   }
+  // What is sent is the history's step `at` (the controls are off while it saves).
+  const at = f2rHistTop(), sent = f2rCopy({ names: cut.names, parts: cut.parts, props: cut.props });
   f2r.busy = true;
   const unwait = f2rWait("keeping the touch-ups…", $("#f2rSave"));
+  f2rRenderCut();
   try {
     const r = await fetch("/api/rigger/from-frame/edits", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || j.message || ("HTTP " + r.status));
-    Object.assign(cut, { etag: j.etag, saved: Date.now(), edited: new Date().toISOString(), names: j.names || cut.names, parts: j.parts || cut.parts, props: j.props || cut.props, sources: j.sources || {} });
-    Object.assign(f2r, { brushDirty: false, propsDirty: false, namesDirty: false, sourcesDirty: false });
+    const kept = { names: j.names || sent.names, parts: j.parts || sent.parts, props: j.props || sent.props, sources: j.sources || {} };
+    const stamp = { etag: j.etag, saved: Date.now(), edited: new Date().toISOString() };
+    // A step taken meanwhile stays to keep; else the cut is R2's, as it answered.
+    const same = f2rHistTop() === at;
+    Object.assign(cut, stamp, same ? kept : {});
+    if (same) Object.assign(f2r, { brushDirty: false, propsDirty: false, namesDirty: false, sourcesDirty: false });
+    // The cut as R2 now holds it, for the strip, ↺ Reuse and a part taken from it; step `at` is it.
+    const rec = Object.assign(f2rCopy(cut), stamp, kept), now = (x) => (x.job === cut.job ? rec : x);
+    f2r.saved = f2r.saved.some((x) => x.job === cut.job) ? f2r.saved.map(now) : [rec, ...f2r.saved];
+    f2r.kept = f2r.kept.map(now);
+    f2r.records.set(cut.job, rec);
+    delete f2r.sourceCuts[cut.job];
+    f2rHist.kept[cut.job] = at;
+    if (same) f2rDraftDrop(cut.job);
     f2rBuildOverlay();
     f2rNote("touch-ups kept with the cut");
     return true;
@@ -12931,6 +13369,7 @@ async function openEditCutNow(){
     showAlert(d.clip ? "The Flipbook clip “" + irigStem(selected) + "” was cut from is no longer in this project." : "The cut “" + irigStem(selected) + "” was made from names no clip (it was cut before cuts named theirs): 🦴 Create rig from the clip again.", "Can't edit the cut");
     return;
   }
+  if ((f2rDirty() || f2r.moved) && !confirm("✂ Edit cut opens the cut of “" + irigStem(selected) + "” in place of the one open, with touch-ups or joints you did not 💾 keep (this browser keeps a copy, offered when that cut opens again). Go on?")) return;
   f2r.edit = { dir: selected.dir_b64 || "", stem: irigStem(selected), job: d.job, sources: d.sources || {} };
   f2r.tpl = tpl;
   // The rig's own module set (rig-modules §5), which the dialog's Modules row may change; with its
@@ -13116,7 +13555,33 @@ function wireFrameToRig(){
   };
   $("#f2rReuse").onclick = f2rReuse;
   $("#f2rStartOver").onclick = f2rStartOver;
-  $("#f2rUndoStart").onclick = f2rUndoStartOver;
+  $("#f2rUndo").onclick = f2rUndo;
+  $("#f2rRedo").onclick = f2rRedo;
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y while the dialog is open: its steps, never the rig's behind it (a
+  // text field keeps its own).
+  const typing = () => {
+    const t = document.activeElement;
+    return !!t && (t.isContentEditable || t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !/^(checkbox|radio|range|button)$/.test(t.type)));
+  };
+  window.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !$("#f2rModal").classList.contains("open")) return;
+    const key = e.key.toLowerCase(), undo = key === "z" && !e.shiftKey, redo = (key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey);
+    if ((!undo && !redo) || typing()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (undo) f2rUndo(); else f2rRedo();
+  }, true);
+  // E / R: ⌫ Erase / ✚ Restore on and off.
+  $("#f2rErase").onclick = () => f2rSetPaintMode("erase");
+  $("#f2rRestore").onclick = () => f2rSetPaintMode("restore");
+  window.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !$("#f2rModal").classList.contains("open")) return;
+    const mode = { e: "erase", r: "restore" }[e.key.toLowerCase()];
+    if (!mode || typing()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    f2rSetPaintMode(mode);
+  }, true);
+  // A copy not written yet goes now, as the page goes.
+  window.addEventListener("pagehide", f2rDraftFlush);
   $("#f2rCut").onclick = f2rCut;
   // 🧽 Background: the last settings (an earlier 🧽 GPU tick is the GPU remover), each shown as it
   // moves and applied once let go.
@@ -13177,10 +13642,10 @@ function wireFrameToRig(){
       f2rMatteChanged();
       return;
     }
-    if ($("#f2rBrush").checked && f2r.cut){ f2r.painting = true; f2rPaintAt(ev); return; }
-    if ($("#f2rLasso").checked && f2r.cut){ f2r.lasso = [onFrame(ev)]; f2r.lassoBack = ev.shiftKey; f2rDraw(); return; }
+    if ($("#f2rBrush").checked && f2r.cut){ Object.assign(f2r, { painting: true, stroke: f2rHistBegin(), strokeMode: f2rPaintMode(ev.shiftKey) }); f2rPaintAt(ev); return; }
+    if ($("#f2rLasso").checked && f2r.cut){ f2r.lasso = [onFrame(ev)]; f2r.lassoMode = f2rPaintMode(ev.shiftKey); f2rDraw(); return; }
     const [x, y] = at(ev), best = f2rHandleAt([x, y]);
-    if (best){ f2r.drag = { h: best, x, y }; f2r.pick = f2rKey(best); f2rDraw(); }
+    if (best){ f2r.drag = { h: best, x, y, hist: f2rHistBegin() }; f2r.pick = f2rKey(best); f2rDraw(); }
   };
   window.addEventListener("mousemove", (ev) => {
     if (f2r.painting){ f2rPaintAt(ev); return; }
@@ -13193,10 +13658,19 @@ function wireFrameToRig(){
     f2rDraw();
   });
   window.addEventListener("mouseup", () => {
-    if (f2r.drag){ f2r.drag = null; f2r.composite = null; f2rRenderCut(); }
+    if (f2r.drag){
+      const d = f2r.drag;
+      f2r.drag = null;
+      f2rHistEnd(d.hist, "the " + f2rHandleName(d.h) + " joint dragged");
+      f2r.composite = null; f2rRenderCut();
+    }
     if (f2r.lasso) f2rLassoFill();
-    if (f2r.painting) f2rRenderCut();
-    f2r.painting = false;
+    if (f2r.painting){
+      f2r.painting = false;
+      f2rHistEnd(f2r.stroke, f2rTouchLabel(false, f2r.strokeMode, f2rPaintTo(f2r.strokeMode)));
+      f2r.stroke = null;
+      f2rRenderCut();
+    }
   });
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !$("#f2rModal").classList.contains("open")) return;
@@ -27936,11 +28410,11 @@ function wire(){
     else if ((key === "z" && e.shiftKey) || (key === "y" && !e.shiftKey)){ e.preventDefault(); rigRedo(); }
   });
   $("#rigHistModal").onmousedown = (e) => { if (e.target === $("#rigHistModal")) closeRigHistory(); };
-  // Closing or reloading the tab with unsaved rig or cinematic edits asks first. The cinematic
-  // keeps a local crash draft, but that is not "saved" — neither is anything else.
+  // Closing or reloading the tab with unsaved rig or cinematic edits, or 🎞 touch-ups not kept, asks
+  // first. The cinematic and 🎞 keep a local crash copy, but that is not "saved" — neither is anything else.
   window.addEventListener("beforeunload", (e) => {
     const cine = window.RiggerCinematic && window.RiggerCinematic.isDirty && window.RiggerCinematic.isDirty();
-    if (!(rawDoc && dirty) && !cine) return;
+    if (!(rawDoc && dirty) && !cine && !f2rDirty()) return;
     e.preventDefault();
     e.returnValue = "";
   });
