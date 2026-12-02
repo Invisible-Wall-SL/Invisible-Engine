@@ -18,7 +18,9 @@ poses through engine-rig for the F2 gate. Asserted here:
   middle): its outline goes on as the drawn one does, nothing is made outside it, its drawn edge
   is carried along the made outline, and its own pixels come back untouched;
 - each canvas is turned to its bone's rest (an arm hangs straight down from its centre) and, drawn
-  back through its matrix in the draw order, redraws the frame (alpha IoU ≥ 0.99);
+  back through its matrix in the draw order, redraws the frame (alpha IoU ≥ 0.99); its `seen` (for
+  a GPU redraw that removes what covers it) drawn back is the frame there too, the arm over the torso;
+- a torso in a hood is never made behind what the head wears (its sunglasses), only the head is;
 - a prop left ✗ is drawn into its host; a limb out of the picture is reported cut off;
 - a part the template draws no image for (`merge`: no hands) is drawn into the part it names, every
   pixel of it, and so are the props it hosts; a merge into nothing placed is refused;
@@ -262,7 +264,7 @@ def g_silhouette() -> bool:
     outside = int((lay["whole"] & ~ring).sum())
     lay["edge"] = np.zeros(limb.shape, bool)
     # Placed 1:1 on the frame (rig units = pixels, a whole-pixel shift), so a canvas pixel is a frame one.
-    img, size, _known = P.part_canvas(rgba_s, lay, [1.0, 0.0, 0.0, 1.0, 100.0, -120.0], 1.0, [0.0, 0.0], "cpu")
+    img, size, _known, _seen = P.part_canvas(rgba_s, lay, [1.0, 0.0, 0.0, 1.0, 100.0, -120.0], 1.0, [0.0, 0.0], "cpu")
     canvas = np.zeros_like(rgba_s)
     x0, y0 = 100 - size[0] // 2, 120 - size[1] // 2
     canvas[y0:y0 + size[1], x0:x0 + size[0]] = img
@@ -307,6 +309,29 @@ def g_redraw() -> bool:
     return (check("the canvases drawn back through their matrices redraw the frame (IoU ≥ 0.99)",
                   iou >= 0.99, f"{iou:.4f}")
             & check("in its colours (≤ 6/255 on average)", err <= 6, f"{err:.2f}"))
+
+
+def g_seen() -> bool:
+    # The torso's GPU redraw is shown the arm folded over it and told to remove it (rig_frame_fill's
+    # `removes`): shown a hole the arm's shape, it drew the arm back (the owner's frame 10).
+    made = make()
+    j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
+    masks, hosts = P.part_masks(labels, cut)
+    P.glasses_frame(masks, hosts)
+    occ = P.layers(masks, hosts, v["order"], j, alpha)["torso"]["occluded"]
+    seen, filled = frame_pose({"torso": made["seen"]["torso"]}), frame_pose({"torso": made["images"]["torso"]})
+    inner = cv2.erode(occ.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & (seen[..., 3] > 0.99)
+
+    def off(posed):
+        return float(np.abs(posed[..., :3][inner] / posed[..., 3:4][inner] * 255 - rgba[..., :3][inner]).mean())
+
+    rest = all(np.array_equal(made["seen"][n][..., 3], made["images"][n][..., 3])
+               and np.array_equal(made["seen"][n][made["known"][n]], made["images"][n][made["known"][n]])
+               for n in made["images"])
+    return check("each part's `seen` is its image with its made pixels as the frame shows them: the "
+                 "torso's, drawn back in the frame's pose, is the arm folded over it, not the CPU fill",
+                 inner.sum() > 1000 and off(seen) <= 6 and off(filled) > 20 and rest,
+                 (int(inner.sum()), round(off(seen), 2), round(off(filled), 2), rest))
 
 
 def g_untaken() -> bool:
@@ -702,7 +727,7 @@ def g_face_hidden() -> bool:
 
 
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
-          "silhouette": g_silhouette, "redraw": g_redraw, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
+          "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
           "hood": g_hood, "face_hidden": g_face_hidden}
 for g in GUARDS.values():
@@ -722,6 +747,7 @@ def patched(obj, name, value):
 
 
 real_layers, real_part_masks, real_canvas_map = P.layers, P.part_masks, P.canvas_map
+real_part_canvas = P.part_canvas
 real_outline = P.outline_mask
 
 
@@ -775,6 +801,8 @@ MUTANTS = [
     ("rest", "a canvas not turned to its bone", lambda: patched(P, "canvas_map", unturned)),
     ("redraw", "the frame read two pixels off",
      lambda: patched(P, "canvas_map", lambda m, k, o, s: real_canvas_map(m, k, [o[0] + 2, o[1]], s))),
+    ("seen", "a part's `seen` its CPU fill",
+     lambda: patched(P, "part_canvas", lambda *a: (lambda r: (*r[:3], r[0]))(real_part_canvas(*a)))),
     ("untaken", "a prop left ✗ dropped from its host", lambda: patched(P, "part_masks", untaken_dropped)),
     ("cut_off", "nothing ever cut off", lambda: patched(P, "cut_off", lambda *a: 0.0)),
     ("merged", "a hand's pixels dropped, not drawn into its forearm",

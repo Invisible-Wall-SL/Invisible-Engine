@@ -614,12 +614,15 @@ FILL = {"cpu": cpu_fill}
 
 def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin, fill: str):
     """The part's image: its own pixels and overlap from the frame, its occluded pixels filled, on a
-    canvas centred on its attachment and turned to rest; its size; and which of its pixels are the
-    frame's own (the rest of what it covers is made). Warped premultiplied, so a soft edge keeps
-    its colour."""
+    canvas centred on its attachment and turned to rest; its size; which of its pixels are the
+    frame's own (the rest of what it covers is made); and the image with its occluded pixels as the
+    frame shows them (what covers it there: a GPU redraw that removes it starts from that). Warped
+    premultiplied, so a soft edge keeps its colour."""
     own = layer["vis"] | layer["edge"] | layer["overlap"]
     occ = layer["occluded"]
     a_src = np.where(own, rgba[..., 3], 0).astype(np.float32) / 255.0
+    a_occ = np.where(occ, rgba[..., 3], 0).astype(np.float32) / 255.0
+    over = np.dstack([rgba[..., :3].astype(np.float32) * a_occ[..., None], a_occ])
     whole_a = np.where(occ, 1.0, a_src).astype(np.float32)
     # A made stretch of the outline is anti-aliased as a drawn one is: half covered on its rim.
     rim = occ & ~cv2.erode((layer["whole"] | layer["edge"]).astype(np.uint8),
@@ -644,6 +647,7 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
         src_a = cv2.resize(src_a, (nw, nh), interpolation=cv2.INTER_AREA)
         src_b = cv2.resize(src_b, (nw, nh), interpolation=cv2.INTER_AREA)
         guide = cv2.resize(guide, (nw, nh), interpolation=cv2.INTER_AREA)
+        over = cv2.resize(over, (nw, nh), interpolation=cv2.INTER_AREA)
         A = np.array([[fx * A[0, 0], fx * A[0, 1], fx * (A[0, 2] + 0.5) - 0.5],
                       [fy * A[1, 0], fy * A[1, 1], fy * (A[1, 2] + 0.5) - 0.5]])
 
@@ -671,7 +675,11 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
                           guided & ~known)
         rgb = np.where(known[..., None], col, made)
     rgb[alpha == 0] = 0
-    return np.dstack([rgb, alpha]), size, known
+    wo = warp(over)
+    shown = (wo[..., 3] > 0.5) & ~known & (alpha > 0)
+    seen = rgb.copy()
+    seen[shown] = np.clip(np.rint(wo[..., :3][shown] / wo[..., 3:4][shown]), 0, 255).astype(np.uint8)
+    return np.dstack([rgb, alpha]), size, known, np.dstack([seen, alpha])
 
 
 # --- the job --------------------------------------------------------------------------------------
@@ -685,8 +693,9 @@ def _png(arr) -> bytes:
 
 def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: dict,
                elsewhere=frozenset()) -> dict:
-    """Every placed part's image, which of its pixels are the frame's own (`known`), and the
-    report, from the frame, its cut and the request. The parts `elsewhere` are made from another
+    """Every placed part's image, which of its pixels are the frame's own (`known`), the image as the
+    frame shows its made pixels (`seen`: what covers it there), and the report, from the frame, its
+    cut and the request. The parts `elsewhere` are made from another
     frame: placed or not here, none is made. The head is made only from a frame with its face
     tracked (`need_face`); every other part from any."""
     h, w = labels.shape
@@ -713,14 +722,15 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha)
-    images, known, report, hides = {}, {}, {}, {}
+    images, known, seen, report, hides = {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
         layer["edge"] = edge_masks[n] & ~layer["vis"] & ~(alpha > 127)
         if not layer["vis"].any():
             report[n] = {"visible_px": 0, "skipped": "not in the frame"}
             continue
-        img, size, known[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"], v["fill"])
+        img, size, known[n], seen[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"],
+                                                   v["fill"])
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
@@ -746,7 +756,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }
-    return {"images": images, "known": known, "report": report, "hides": hides}
+    return {"images": images, "known": known, "seen": seen, "report": report, "hides": hides}
 
 
 def pack_sheet(images: dict) -> dict:
@@ -805,7 +815,7 @@ def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
     for sjob in sorted({s["job"] for s in sourced.values()}):
         theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
                                 project_prefix, get)
-        for k in ("images", "known", "report", "hides"):
+        for k in ("images", "known", "seen", "report", "hides"):
             made[k].update(theirs[k])
     if not made["images"]:
         raise ValueError("No part of the cut is in the frame.")

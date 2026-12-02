@@ -18,7 +18,9 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    model copies its reference picture inside the mask: shown a grey hole it gave the grey back (the
    first real run), shown the CPU fill it gave the CPU fill back (the owner's frame, 2026-12-02). So
    the reference shows nothing there to copy, and only the latent carries the CPU fill's colours; a
-   cast of HOLE the model leaves is taken out after the pass (`decast`).
+   cast of HOLE the model leaves is taken out after the pass (`decast`). The torso is the exception
+   (`removes`): shown a hole the shape of the arm folded over it, the model drew the arm back, so it
+   is shown the arm as the frame shows it, told to remove it and redrawn there from pure noise.
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -46,8 +48,9 @@ model in a subfolder) and whose missing node or model fails the job before anyth
         fill.json         where it runs, each part's pass and its state, the cut's ETag it was made on
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
-        <part>.in.png     what the model is shown: the part alone, what it covers HOLE, scaled (High
-                          detail: its first crop; <part>.in<k>.png the rest)
+        <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso: as
+                          the frame shows it), scaled (High detail: its first crop; <part>.in<k>.png
+                          the rest)
         <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
         <part>.gpu.png    the canvas with the redraw (or the patch fill) in its made pixels (the
                           "after"), once done
@@ -116,6 +119,18 @@ CORE_DENOISE, CORE_DEPTH = 0.95, 12
 # green at the same luminance past CAST_MIN, so what the model drew stays (shin_r 20 % pink → 0.3 %,
 # its fine detail unchanged).
 CAST_SIGMA, CAST_MIN = 1.5, 4.0
+# The torso is not shown a hole: it is shown what covers it as the frame shows it (the arms folded
+# over it: `rig_frame_parts`' `seen`), told to remove that, and redrawn there from pure noise
+# (REMOVE_DENOISE). Shown a hole the shape of an arm, every graph drew the arm back as a hoodie
+# sleeve folded across the body, or a bare forearm and hand: at 0.75, 0.85 and 0.95; with the hole
+# shown as its convex hull; started from a blur, from the Patch fill; with the background round the
+# part filled so no outline of a body showed; cut into four crops (one drew a woman's face); with an
+# instruction or a negative prompt naming no arm. Told to remove the arm it sees, the model drew the
+# hoodie's front: its print, folds and the chain going on, no arm, sleeve or hand, on three seeds of
+# three (the owner's NellyRigtest frame 10 on an R&D pod, 2026-12-02). At 0.9 the arm it was shown
+# stayed.
+REMOVES = ("torso",)
+REMOVE_DENOISE = 1.0
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
@@ -245,10 +260,23 @@ def kind_of(part: str) -> str:
     return part[:-2] if part[-2:] in ("_l", "_r") else part
 
 
-def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = ()) -> str:
+def removes(part: str) -> bool:
+    """Whether a part's pass is shown what covers it and told to remove that (REMOVES), not a hole."""
+    return kind_of(part) in REMOVES
+
+
+def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = (),
+               remove: bool | None = None) -> str:
     """The pass's instruction: paint the HOLE colour (where the part is hidden) as the part going on,
-    never what was in front of it; keep the rest. The head's names the face's features `hides`."""
-    if kind_of(part) == "head":
+    never what was in front of it; keep the rest. The head's names the face's features `hides`. With
+    `remove` (default: whether the part `removes` what covers it; a job keeps what it was made with)
+    it is told to remove what covers it and show the part behind."""
+    if removes(part) if remove is None else remove:
+        noun, _end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
+        ask = (f"Remove the {front} in front of this {noun}, with any sleeves, watches or bracelets on "
+               f"them, and show the {noun} behind them: the same {stuff}, colours, lighting and shading "
+               "as round it.")
+    elif kind_of(part) == "head":
         said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
         ask = (f"The flat {HOLE_NAME} areas are where this head and face are hidden. Paint all of them "
                "as the face and head continuing there" + (": " + ", ".join(said) if said else "")
@@ -518,6 +546,16 @@ def crop_mask(made: np.ndarray, crop: dict, core: float = DENOISE) -> np.ndarray
     return _sized(_cut(strength(made, core), crop["box"], 0), crop["size"], core)
 
 
+def pass_input(img: np.ndarray, made: np.ndarray, crop: dict | None,
+               seen: np.ndarray | None = None) -> np.ndarray:
+    """What a pass is shown (a Standard pass with no `crop`): the part with what it covers HOLE; or,
+    given `seen` (a part that `removes` what covers it), the part as the frame shows it there, which
+    its latent also starts from."""
+    if seen is not None:
+        return crop_start(seen, made, crop) if crop else start_input(seen, made)
+    return crop_input(img, made, crop) if crop else model_input(img, made)
+
+
 def _ramp(a: int, b: int, n: int) -> np.ndarray:
     """Across [a, b) of a side n long, on the canvas: 1 inside, falling over CROP_FEATHER to an edge
     that is not the canvas's (a crop's own edge blends into the next crop; the canvas's does not)."""
@@ -674,12 +712,13 @@ def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures:
 
 
 def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dict, prefix: str,
-          core: float = DENOISE) -> dict:
+          core: float = DENOISE, denoise: float = DENOISE) -> dict:
     """One masked pass as a ComfyUI API prompt, ComfyUI core nodes only: Qwen-Image-Edit-2509 shown
     the part with what it covers HOLE (`image`) and told to paint the part there, the latent started
-    from the CPU fill (`start`) with the mask as its noise mask, denoised DENOISE of the way; with a
-    `core` past DENOISE, the mask is Differential Diffusion's strength map, `core` in a hidden area's
-    core (`strength`). The decode saved."""
+    from the CPU fill (`start`) with the mask as its noise mask, denoised `denoise` of the way; with
+    a `core` past DENOISE, the mask is Differential Diffusion's strength map, `core` in a hidden
+    area's core (`strength`). A part that `removes` what covers it is shown it and started from it
+    (`image` and `start` the same), at REMOVE_DENOISE. The decode saved."""
     g = {
         "load": {"class_type": "LoadImage", "inputs": {"image": image}},
         "start": {"class_type": "LoadImage", "inputs": {"image": start}},
@@ -702,7 +741,7 @@ def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dic
         "sample": {"class_type": "KSampler", "inputs": {
             "model": ["norm", 0], "positive": ["pos", 0], "negative": ["neg", 0],
             "latent_image": ["noise_mask", 0], "seed": int(seed), "steps": STEPS, "cfg": CFG,
-            "sampler_name": "euler", "scheduler": "simple", "denoise": DENOISE}},
+            "sampler_name": "euler", "scheduler": "simple", "denoise": denoise}},
         "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
         "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
     }
@@ -1058,6 +1097,7 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     root = fill_root(prefix, v["job"], fid)
     recs = {}
     for i, (n, (img, mask, count)) in enumerate(parts.items()):
+        seen = made["seen"][n] if removes(n) else None
         storage.put(f"{root}/{n}.cpu.png", _png(img), "image/png")
         storage.put(f"{root}/{n}.mask.png", _png(mask.astype(np.uint8) * 255), "image/png")
         w, h = img.shape[1], img.shape[0]
@@ -1069,14 +1109,17 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
             recs[n]["hides"] = made["hides"][n]
         if quality == "patch":
             recs[n].update(estSeconds=0)
-        elif quality == "detail":
+            continue
+        if seen is not None:
+            recs[n]["removes"] = True
+        if quality == "detail":
             crops = plan_crops(mask)
             for k, crop in enumerate(crops):
-                storage.put(input_key(root, n, k), _png(crop_input(img, mask, crop)), "image/png")
+                storage.put(input_key(root, n, k), _png(pass_input(img, mask, crop, seen)), "image/png")
             recs[n].update(crops=crops, crop=0, passes=len(crops),
                            estSeconds=round(sum(pass_seconds(c["size"]) for c in crops)))
         else:
-            storage.put(input_key(root, n, 0), _png(model_input(img, mask)), "image/png")
+            storage.put(input_key(root, n, 0), _png(pass_input(img, mask, None, seen)), "image/png")
     doc = {
         "version": 1, "fill": fid, "job": v["job"], "cutEtag": cut_etag, "by": user or "",
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "madeAt": _now(),
@@ -1292,15 +1335,17 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             crops, k = rec.get("crops"), int(rec.get("crop") or 0)
             prefix = f"ftr_{doc['fill']}_{part}" + (f"_c{k}" if crops else "")
             made, img = _mask_of(root, part), _canvas_of(root, part)
-            core = core_of(part)
-            images = {f"{prefix}.png": _get(input_key(root, part, k)),
-                      f"{prefix}_start.png": _png(crop_start(img, made, crops[k]) if crops
-                                                  else start_input(img, made)),
+            remove = bool(rec.get("removes"))
+            core = DENOISE if remove else core_of(part)
+            shown = _get(input_key(root, part, k))
+            images = {f"{prefix}.png": shown,
+                      f"{prefix}_start.png": shown if remove else _png(
+                          crop_start(img, made, crops[k]) if crops else start_input(img, made)),
                       f"{prefix}_mask.png": _png(crop_mask(made, crops[k], core) if crops
                                                  else model_mask(made, core))}
             g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
-                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or ()),
-                      rec["seed"] + k, models, prefix, core)
+                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (), remove),
+                      rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE)
             try:
                 ref = transport.submit(g, images)
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill

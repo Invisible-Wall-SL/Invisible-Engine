@@ -227,8 +227,9 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
 
 For each part, its **whole** shape: the visible cut plus what it continues into — a limb's capsule
 (the visible half-width, round ends: the overlap a joint needs to bend without a gap), the torso's
-hull through the shoulders and hips, the hand plus its wrist's round end — inside the character's
-outline. Of the hidden pixels:
+hull through the shoulders and hips (never the head, the neck or what they wear: a hood round a face
+put its sunglasses in the hull, made as a glasses-shaped patch), the hand plus its wrist's round end —
+inside the character's outline. Of the hidden pixels:
 
 - **under a part drawn in front** — _occluded_, revealed when that part moves: **must be made**;
 - **over a part drawn behind** — a joint's round end or pixels the cut gave the neighbour: the part
@@ -1511,7 +1512,11 @@ crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
   hidden (never what was in front of it), and only the latent starts from the CPU fill, **noised
   0.75 of the way**: at 0.9 and 1.0 the model kept the magenta. The head's instruction is a face's:
   no glasses, sunglasses or other eyewear and nothing in front of it, naming the features the face
-  mesh puts in its hidden pixels (eyes, brows, nose, the whole mouth and lips, chin). The result is scaled back and taken
+  mesh puts in its hidden pixels (eyes, brows, nose, the whole mouth and lips, chin). The torso is
+  not shown a hole: one the shape of the arm folded over it was filled with that arm (a sleeve, a
+  forearm and hand) whatever the hole's outline, start, instruction or context. It is shown the arm
+  as the frame shows it (`seen`: what covers each part, made with its canvas), told to remove it,
+  and redrawn there from pure noise (1.0). The result is scaled back and taken
   only in the made pixels. Measurements: [status/rigger](../status/rigger.md) Recent changes.
 - **Queued and resumed.** `POST` makes and stores the canvases (seconds of CPU) and answers the
   queued job; one redraw of a cut runs at a time (a second is refused while one runs, so two tabs or
