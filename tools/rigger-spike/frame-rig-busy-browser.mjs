@@ -4,7 +4,9 @@
 // success and on error alike. On the SHIPPED view.html in a real Chromium against a fake launcher API
 // that answers slowly (the clip's kept cut is atlas-tool's committed fixture cut). Checked:
 //  - picking the clip: the strip and the Parts list wait for the frames tracked and scored (the
-//    tracker loads slowly here, and fails), and stop waiting when that ends;
+//    tracker loads slowly here, and fails), and stop waiting when that ends; meanwhile, with ✂ Edit
+//    cut's modules picker in the clip row, the stage keeps half the window and the clip select, the
+//    note and the busy text their width;
 //  - ✂ Re-cut (a slow cut): the button spins and is disabled, the bar says it cuts; once the cut
 //    lands, neither; a cut that fails the same, the error shown; with the GPU asked for, the bar says
 //    the GPU takes the background off;
@@ -91,6 +93,18 @@ const PAGE_MUTANTS = [
 	[
 		"the patch fill's queueing not saying so",
 		[['"queueing the patch fill…"', '"queueing the redraw on the GPU…"']],
+	],
+	[
+		'the clip row as it shipped: one line, a module select at the global select width (100%)',
+		[
+			['#f2rTop { display:flex; flex-wrap:wrap;', '#f2rTop { display:flex; flex-wrap:nowrap;'],
+			['#f2rTop .f2rModule {', '#f2rTop .f2rModuleGone {'],
+			['id="f2rClip" style="flex:1;min-width:160px;"', 'id="f2rClip" style="flex:1;min-width:0;"'],
+			[
+				'style="flex:2;min-width:200px;white-space:normal;"',
+				'style="flex:2;min-width:0;white-space:normal;"',
+			],
+		],
 	],
 ];
 const shipped = readFileSync(VIEW, 'utf8');
@@ -369,6 +383,31 @@ async function scenario(m) {
 		'picking the clip: the strip and the Parts list wait for its frames, the bar says so',
 		tracking.strip && tracking.parts && tracking.bar && /frames/.test(tracking.text),
 		q(tracking),
+	);
+	const layout = await evaluate(`(() => {
+		const keep = { edit: f2r.edit, tpl: f2r.tpl, modules: f2r.modules };
+		const tpl = newRigTemplates.find((t) => t.modules && t.modules.length);
+		Object.assign(f2r, { edit: { stem: "x" }, tpl, modules: {} });
+		f2rModulesUi();
+		const note = document.getElementById("f2rNote"), was = note.textContent;
+		note.textContent = "the cut was touched up or re-cut since this rig was made: 🔄 Update rig makes the parts from it as it is now";
+		const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+		const out = { win: innerHeight, modules: document.querySelectorAll("#f2rModules .f2rModule").length, clip: box("#f2rClip"),
+			note: box("#f2rNote"), busy: box("#f2rBusy"), stage: box("#f2rModal .wsStage") };
+		note.textContent = was;
+		Object.assign(f2r, keep);
+		f2rModulesUi();
+		return out;
+	})()`);
+	ok(
+		'with the modules picker shown and the clip loading: the stage keeps half the window, the clip select, the note and the busy text their width',
+		layout.modules > 0 &&
+			layout.stage.h >= layout.win / 2 &&
+			layout.clip.w >= 100 &&
+			layout.note.w >= 100 &&
+			layout.note.h <= 60 &&
+			layout.busy.w >= 100,
+		q(layout),
 	);
 	await waitFor(
 		'!f2r.tracking && f2r.kept.length > 0 && document.getElementById("f2rReuse").style.display !== "none"',
