@@ -1430,10 +1430,10 @@ started it, which is disabled until it ends; the strip and the Parts list show i
 are read, and each part of 🎨 Redraw hidden areas while its pass runs.
 
 1. **Pick the clip.** Its frames are tracked in this browser (face, body and hands, as 🎥 Motion
-   does), and the **Frames** section of the side panel (the strip) shows every frame with a score:
-   1 means every arm segment lies flat in the picture, nothing covers the body and everything was
-   found. The best frame (★) is picked; hover a
-   frame for why it scores lower — `right forearm at 0.27 of its length` (pointing at the camera, so
+   does), and the **Frames** section of the side panel (the strip) shows every frame with its number
+   and its score, `80 · 0.79`: 1 means every arm segment lies flat in the picture, nothing covers the
+   body and everything was found. The picked frame's number is on the accent. The best frame (★ in
+   its picture's corner) is picked; hover a frame for why it scores lower — `right forearm at 0.27 of its length` (pointing at the camera, so
    the part would be cut short), `right upper arm, right forearm out of the picture` (a joint past
    the frame's edge: that part is not in the frame to cut), `a hand over the body (8%)`, `a hand over
    the face`, `an arm joint hard to see`, `no face found`, `one hand not found`. Click another frame
@@ -1552,8 +1552,8 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
    is: pick the clip, ✂ Cut, 🦴 Create rig. The neck goes with the head; a hand stays on this frame
    unless you pick otherwise (its finger bones are this frame's).
    - **Where each part comes from shows everywhere.** Each frame a part is cut from gets a colour:
-     the chip on that part's row is outlined in it, the frame in the strip is framed in it with the
-     parts' own colours in its corner, and the stage shows the cut **◧ Assembled** — every part
+     the chip on that part's row is outlined in it, the frame in the strip is framed in it with its
+     number on it and the parts' own colours in its corner, and the stage shows the cut **◧ Assembled** — every part
      drawn from its own frame, at its own length, turned as this frame draws it, outlined in its
      frame's colour and tagged with its number; hatched where this frame drew a part another frame
      now gives (the fill makes what is behind it). A part its frame shows only a sliver of (a neck
@@ -1561,7 +1561,8 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      frame alone with the cut's colours over it; the joints, the brush and the lasso work there
      (ticking either switches to it). Before the cut the stage tags each planned part with its frame.
    - **Pick a part's frame yourself** (before or after the cut): click its chip (or its row). The
-     row lights, a status line above the strip names the part, and each frame in the strip shows
+     row lights, the strip scrolls to the frame the part is cut from now and flashes it, a status
+     line above the strip names the part, and each frame in the strip shows
      **that part's** score, the ones near its best lit, the rest dimmed; click one to cut the part
      from it, this frame to take it back, or Esc (✕ on the status line) to stop. ✕ on a row takes it
      back too.

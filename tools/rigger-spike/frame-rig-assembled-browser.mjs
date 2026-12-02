@@ -15,6 +15,10 @@
 //    stray patch and nothing hatched;
 //  - frame 47 draws the right thigh 1.3 times as long: the shin and the foot move down the leg by what
 //    it gains (the arms' chain, F2h);
+//  - the strip names each frame by number beside its score: frame 44's number on its colour (the
+//    thigh's chip's), the picked frame's on the accent, ★ / ✂ in the picture's corner, every frame as
+//    wide as its picture; the tooltips say which frame is picked and which lends; the thigh's chip
+//    scrolls the strip to frame 44 and flashes it;
 //  - the page threw nothing; each page mutant turns a check red.
 //   node tools/rigger-spike/frame-rig-assembled-browser.mjs [--png <dir>] [--no-mutants]
 //   F2R_HTML=<file> serves that page instead of view.html (no mutants): with --png, the stage it shows.
@@ -81,6 +85,38 @@ const MUTANTS = [
 		'a leg not chained (the shin stays where this frame draws it)',
 		[['if (end && n < limb.parts.length - 1) d = end;', 'void end;']],
 		['chain'],
+	],
+	['the frame numbers left out of the strip', [['num.textContent = String(i);', '']], ['strip']],
+	[
+		"a lending frame's number not on its colour",
+		[['if (parts.length) num.style.background = colour;', 'void colour;']],
+		['strip'],
+	],
+	[
+		"the picked frame's number not on the accent",
+		[
+			[
+				'num.className = "f2rNum" + (i === f2r.sel ? " sel" : parts.length ? " lent" : "");',
+				'num.className = "f2rNum" + (parts.length ? " lent" : "");',
+			],
+		],
+		['strip'],
+	],
+	[
+		"the picked frame's tooltip not saying so",
+		[['if (i === f2r.sel) tip.push("▣ the picked frame: the cut is made from it");', '']],
+		['strip'],
+	],
+	['a kept cut not marked ✂', [['if (kept) marks.append("✂");', '']], ['strip']],
+	[
+		"a part's chip not going to its frame",
+		[['if (f2r.pickFor) f2rGotoFrame(f2rFrameOf(part));', '']],
+		['strip'],
+	],
+	[
+		"a part's chip flashing its frame without scrolling to it",
+		[['d.scrollIntoView({ block: "nearest", inline: "center" });', '']],
+		['strip'],
 	],
 ];
 
@@ -422,15 +458,15 @@ const drawnBack = (r) =>
 	r.tagOff !== null &&
 	r.tagOff <= 3;
 const q = JSON.stringify;
-async function shot(name) {
+async function shot(name, sel = '#f2rModal .modal-box', scale = 1) {
 	if (!PNG) return;
 	mkdirSync(PNG, { recursive: true });
 	const r = await evaluate(
-		'(() => { const b = document.querySelector("#f2rModal .modal-box").getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()',
+		`(() => { const b = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`,
 	);
 	const { data } = await send('Page.captureScreenshot', {
 		format: 'png',
-		clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale: 1 },
+		clip: { x: r.x, y: r.y, width: r.w, height: r.h, scale },
 	});
 	writeFileSync(join(PNG, name), Buffer.from(data, 'base64'));
 }
@@ -531,6 +567,130 @@ const SECTIONS = [
 				shin.n > 100 && share(shin.own, shin.n) >= 0.9,
 				q(shin),
 			);
+		},
+	],
+	[
+		'strip',
+		async (m, ok) => {
+			await open(m);
+			// No tracker here: the strip's scores and pictures as a track gives them (frame 3 no body;
+			// 44 on is frame 10 inverted, as the kept cuts draw it).
+			await evaluate(`(() => {
+				const n = ${CLIP.frames.length}, im = f2r.frameImg, k = 64 / Math.max(im.width, im.height);
+				f2r.scores = { best: 10, rows: Array.from({ length: n }, (_, i) => ({ i, score: i === 3 ? null : i === 10 ? 1 : 0.5 + (i % 10) / 20, reasons: ["right forearm at 0.4 of its length"] })) };
+				f2r.thumbs = Array.from({ length: n }, (_, i) => {
+					const c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+					const g = c.getContext("2d"); if (i >= 44) g.filter = "invert(1)"; g.drawImage(im, 0, 0, c.width, c.height);
+					return c;
+				});
+				f2rRenderStrip(); f2rRenderCut();
+				return true;
+			})()`);
+			const strip = await evaluate(`(() => {
+				const css = (c) => { const s = document.createElement("i").style; s.background = c; return s.backgroundColor; };
+				const thumbs = [...document.querySelectorAll("#f2rStrip .f2rThumb")];
+				const at = (i) => thumbs[i];
+				const num = (i) => at(i).querySelector(".f2rNum");
+				const chip = document.querySelector('#f2rParts [data-part="thigh_r"] button.f2rSrc');
+				const torso = document.querySelector('#f2rParts [data-part="torso"] button.f2rSrc');
+				return {
+					chips: { thigh: chip.title, torso: torso.title },
+					labels: thumbs.map((d) => d.querySelector("b").textContent),
+					want: f2r.scores.rows.map((r, i) => i + " · " + (r.score === null ? "—" : r.score.toFixed(2))),
+					colour: css(f2rColourOf(f2rLends(), 44)),
+					lent: { cls: num(44).className, bg: num(44).style.backgroundColor, border: at(44).style.borderColor, chip: chip.style.borderColor },
+					plain: thumbs.filter((d, i) => i !== 10 && i !== 44).every((d) => d.querySelector(".f2rNum").className === "f2rNum" && !d.querySelector(".f2rNum").style.backgroundColor),
+					picked: { cls: num(10).className, bg: getComputedStyle(num(10)).backgroundColor, accent: css(getComputedStyle(document.body).getPropertyValue("--accent").trim()) },
+					tips: { 10: at(10).title, 44: at(44).title, 3: at(3).title },
+					marks: thumbs.map((d) => (d.querySelector(".f2rMarks") || { textContent: "" }).textContent),
+					size: thumbs.map((d) => [Math.round(d.getBoundingClientRect().width), Math.round(d.querySelector("b").getBoundingClientRect().height)]),
+				};
+			})()`);
+			ok(
+				"each frame in the strip shows its number beside its score (frame 3's no body: —)",
+				q(strip.labels) === q(strip.want) && strip.want[3] === '3 · —' && strip.want[44] === '44 · 0.70',
+				q({ labels: strip.labels.slice(0, 5), want: strip.want.slice(0, 5) }),
+			);
+			ok(
+				"frame 44, which the legs are cut from, has its number on its colour: the colour round it and on the thigh's chip",
+				/\blent\b/.test(strip.lent.cls) &&
+					strip.lent.bg === strip.colour &&
+					strip.lent.border === strip.colour &&
+					strip.lent.chip === strip.colour &&
+					strip.plain,
+				q({ lent: strip.lent, colour: strip.colour, plain: strip.plain }),
+			);
+			ok(
+				"the picked frame 10's number is on the accent",
+				/\bsel\b/.test(strip.picked.cls) && strip.picked.bg === strip.picked.accent,
+				q(strip.picked),
+			);
+			ok(
+				'the tooltips name the picked frame, the frame the legs are cut from and a kept cut',
+				/^frame 10: 1\.00\n/.test(strip.tips[10]) &&
+					/▣ the picked frame/.test(strip.tips[10]) &&
+					/★ the clip's best frame/.test(strip.tips[10]) &&
+					/✂ a kept cut/.test(strip.tips[10]) &&
+					/◧ the cut takes shin_r, thigh_r from this frame/.test(strip.tips[44]) &&
+					!/▣/.test(strip.tips[44]) &&
+					strip.tips[3] === 'frame 3: no body',
+				q(strip.tips),
+			);
+			ok(
+				"★ and ✂ sit in the picture's corner: the best frame 10 both, the kept 44–47 ✂, no other",
+				strip.marks.every((t, i) => t === (i === 10 ? '★✂' : i >= 44 ? '✂' : '')),
+				q(strip.marks.map((t, i) => (t ? `${i}:${t}` : '')).filter(Boolean)),
+			);
+			ok(
+				'the strip stays as compact: every frame 70 px wide (its 64 px picture), its label one line',
+				strip.size.every(([w, h]) => w === 70 && h <= 14),
+				q([...new Set(strip.size.map((s) => s.join('×')))]),
+			);
+			await shot(`strip${m ? `-m${m}` : ''}.png`);
+			await shot(`strip-close${m ? `-m${m}` : ''}.png`, '#f2rStrip', 2);
+			// The thigh's chip: the strip goes to frame 44 and flashes it in its colour.
+			const seen = (i) =>
+				`(() => { const s = document.getElementById("f2rStrip").getBoundingClientRect(), t = document.querySelectorAll("#f2rStrip .f2rThumb")[${i}].getBoundingClientRect(); return t.top >= s.top - 1 && t.bottom <= s.bottom + 1; })()`;
+			const before = await evaluate(
+				`(() => { document.getElementById("f2rStrip").scrollTop = 0; return ${seen(44)}; })()`,
+			);
+			await evaluate(
+				'document.querySelector(\'#f2rParts [data-part="thigh_r"] button.f2rSrc\').click(), true',
+			);
+			const went = await evaluate(`(() => {
+				const d = document.querySelectorAll("#f2rStrip .f2rThumb")[44];
+				return { pick: f2r.pickFor, seen: ${seen(44)}, goto: d.classList.contains("goto"), colour: d.style.getPropertyValue("--f2rGoto"), want: f2rColourOf(f2rLends(), 44) };
+			})()`);
+			ok(
+				"clicking the thigh's chip (frame 44, out of view) scrolls the strip to frame 44 and flashes it in its colour",
+				!before &&
+					went.pick === 'thigh_r' &&
+					went.seen &&
+					went.goto &&
+					went.colour === went.want,
+				q({ before, ...went }),
+			);
+			await shot(`strip-goto${m ? `-m${m}` : ''}.png`, '#f2rStrip', 2);
+			await evaluate(
+				'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })), document.querySelector(\'#f2rParts [data-part="torso"] button.f2rSrc\').click(), true',
+			);
+			const own = await evaluate(`(() => {
+				const d = document.querySelectorAll("#f2rStrip .f2rThumb")[10];
+				return { pick: f2r.pickFor, seen: ${seen(10)}, goto: d.classList.contains("goto"), colour: d.style.getPropertyValue("--f2rGoto") };
+			})()`);
+			ok(
+				'a part cut from the picked frame goes to frame 10, flashed on the accent',
+				own.pick === 'torso' && own.seen && own.goto && own.colour === '',
+				q(own),
+			);
+			ok(
+				"the chips' tooltips say which frame they lead to and how it shows in the strip",
+				/^Cut from frame 44, its number on this colour in the strip\. Click: the strip goes to it/.test(
+					strip.chips.thigh,
+				) && /^Cut from frame 10, the picked frame\. /.test(strip.chips.torso),
+				q(strip.chips),
+			);
+			await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })), true');
 		},
 	],
 ];

@@ -627,14 +627,16 @@ try {
 	await waitFor('!!(f2r.cut.sources && f2r.cut.sources.upper_arm_l) && !f2r.busy', 15000);
 	const shown = await evaluate(`({
 		part: document.querySelector('#f2rParts [data-part="upper_arm_l"]').textContent,
-		strip: document.getElementById("f2rStrip").children[2].textContent,
+		strip: document.getElementById("f2rStrip").children[2].querySelector("b").textContent,
+		lent: document.getElementById("f2rStrip").children[2].querySelector(".f2rNum").classList.contains("lent"),
 		names: f2r.cut.names.slice(),
 		save: !document.getElementById("f2rSave").disabled,
 	})`);
 	ok(
 		'the props are edited and a part taken from frame 2 without cutting again; the list and the strip show it',
 		/◧ frame 2/.test(shown.part) &&
-			shown.strip.startsWith('◧') &&
+			shown.strip === '2 · 0.90' &&
+			shown.lent &&
 			shown.names.includes('prop_watch') &&
 			!shown.names.includes('prop_glasses') &&
 			shown.save &&
@@ -936,7 +938,7 @@ try {
 		picked.during.row &&
 			picked.during.bar &&
 			/lower_arm_r/.test(picked.during.text) &&
-			q(picked.during.scores) === q(['0.30', '▣ 0.30', '1.00']) &&
+			q(picked.during.scores) === q(['0 · 0.30', '1 · 0.30', '2 · 1.00']) &&
 			q(picked.during.cand) === q([false, false, true]),
 		q(picked.during),
 	);
@@ -950,7 +952,7 @@ try {
 			!picked.esc.bar &&
 			picked.esc.open &&
 			!picked.esc.taken &&
-			!picked.esc.scores.includes('1.00'),
+			!picked.esc.scores.some((s) => s.endsWith('1.00')),
 		q(picked.esc),
 	);
 	Object.assign(

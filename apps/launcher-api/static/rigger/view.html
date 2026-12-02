@@ -264,6 +264,17 @@
   .f2rBadge { position:absolute; top:3px; left:3px; display:flex; flex-wrap:wrap; gap:1px; max-width:58px; padding:2px;
     border-radius:3px; background:rgba(0,0,0,.65); pointer-events:none; }
   .f2rBadge i { display:block; width:7px; height:7px; border-radius:1px; }
+  /* Each frame's number beside its score: on its colour when parts are cut from it, on the accent when
+     it is the picked frame. ★ / ✂ sit in the picture's corner, so the label stays one short line. */
+  #f2rStrip .f2rThumb b { line-height:13px; white-space:nowrap; }
+  .f2rNum { padding:0 2px; border-radius:2px; color:var(--txt); }
+  .f2rNum.sel { background:var(--accent); color:#000; }
+  .f2rNum.lent { color:#000; }
+  .f2rMarks { position:absolute; right:4px; bottom:18px; padding:0 2px; border-radius:3px; background:rgba(0,0,0,.65);
+    font-size:9px; line-height:11px; color:var(--txt); pointer-events:none; }
+  .f2rMarks .best { color:var(--accent2); }
+  @keyframes f2rGoto { 0%, 55% { box-shadow:0 0 0 3px var(--f2rGoto, var(--accent)); } 100% { box-shadow:0 0 0 3px transparent; } }
+  .f2rThumb.goto { animation:f2rGoto 1.5s ease-out; }
   .f2rRow button.f2rSrc { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; padding:0 4px 0 0;
     border:2px solid var(--line); border-radius:4px; font-size:10px; line-height:1; }
   .f2rSrc canvas { width:20px; height:20px; border-radius:2px; background:#808080; }
@@ -11733,9 +11744,11 @@ function f2rSelect(i){
   else f2rHistSwap("frame " + i, before);
 }
 
-// The strip: each frame, its score and what it gives. A frame a part is cut from carries the parts'
-// colours in its corner and its own colour round it. While a part's frame is picked, each frame shows
-// that part's score instead, the frames near its best lit and the rest dimmed.
+// The strip: each frame, its number, its score and what it gives. A frame a part is cut from carries
+// the parts' colours in its corner and its own colour round it and under its number (the colour the
+// part chips and the stage tag it with); the picked frame's number is on the accent. While a part's
+// frame is picked, each frame shows that part's score instead, the frames near its best lit and the
+// rest dimmed.
 function f2rRenderStrip(){
   const strip = $("#f2rStrip");
   strip.innerHTML = "";
@@ -11751,11 +11764,10 @@ function f2rRenderStrip(){
   const cur = pick ? f2rFrameOf(pick) : null;
   f2r.scores.rows.forEach((r, i) => {
     const d = document.createElement("div");
-    const parts = lends.get(i) || [], ps = of(i);
+    const parts = lends.get(i) || [], ps = of(i), colour = f2rColourOf(lends, i);
     d.className = "f2rThumb" + (i === f2r.sel ? " sel" : "") + (i === f2r.scores.best ? " best" : "") + (parts.length ? " from" : "") +
       (rows ? (ps && ps.score >= top - F2R_CANDIDATE ? " cand" : " dim") + (i === cur ? " cur" : "") : "");
-    if (parts.length) d.style.borderColor = f2rColourOf(lends, i);
-    d.title = "frame " + i + (r.score === null ? ": no body" : ": " + r.score.toFixed(2) + (r.reasons.length ? "\n" + r.reasons.join("\n") : ""));
+    if (parts.length) d.style.borderColor = colour;
     d.appendChild(f2r.thumbs[i]);
     if (parts.length){
       const badge = document.createElement("span"); badge.className = "f2rBadge";
@@ -11766,15 +11778,27 @@ function f2rRenderStrip(){
       }
       d.appendChild(badge);
     }
-    const b = document.createElement("b");
-    const kept = f2r.saved.some((c) => c.frame === i);
-    if (kept) d.title += f2r.saved.some((c) => c.frame === i && f2rUsable(c)) ? "\n✂ a kept cut" : "\n✂ a cut kept before: ↺ Reuse opens it";
-    if (parts.length) d.title += "\n◧ the cut takes " + parts.join(", ") + " from this frame";
-    if (rows){
-      b.textContent = (i === f2r.sel ? "▣ " : "") + (ps ? ps.score.toFixed(2) : "—");
-      d.title = pick + " on frame " + i + (ps ? ": " + ps.score.toFixed(2) + (ps.reasons.length ? "\n" + ps.reasons.join("\n") : "") : ": no body") +
-        "\n" + (i === f2r.sel ? "Click: cut it from this frame again" : "Click: cut " + pick + " from this frame");
-    } else b.textContent = (parts.length ? "◧ " : "") + (kept ? "✂ " : "") + (i === f2r.scores.best ? "★ " : "") + (r.score === null ? "—" : r.score.toFixed(2));
+    const kept = f2r.saved.some((c) => c.frame === i), best = i === f2r.scores.best;
+    const tip = rows
+      ? [pick + " on frame " + i + (ps ? ": " + ps.score.toFixed(2) : ": no body"), ...(ps ? ps.reasons : [])]
+      : ["frame " + i + (r.score === null ? ": no body" : ": " + r.score.toFixed(2)), ...(r.score === null ? [] : r.reasons)];
+    if (i === f2r.sel) tip.push("▣ the picked frame: the cut is made from it");
+    if (!rows && best) tip.push("★ the clip's best frame");
+    if (!rows && kept) tip.push(f2r.saved.some((c) => c.frame === i && f2rUsable(c)) ? "✂ a kept cut" : "✂ a cut kept before: ↺ Reuse opens it");
+    if (parts.length) tip.push("◧ the cut takes " + parts.join(", ") + " from this frame (its colour)");
+    if (rows) tip.push(i === f2r.sel ? "Click: cut it from this frame again" : "Click: cut " + pick + " from this frame");
+    d.title = tip.join("\n");
+    if (!rows && (kept || best)){
+      const marks = document.createElement("span"); marks.className = "f2rMarks";
+      if (best){ const s = document.createElement("span"); s.className = "best"; s.textContent = "★"; marks.appendChild(s); }
+      if (kept) marks.append("✂");
+      d.appendChild(marks);
+    }
+    const b = document.createElement("b"), num = document.createElement("span");
+    num.className = "f2rNum" + (i === f2r.sel ? " sel" : parts.length ? " lent" : "");
+    if (parts.length) num.style.background = colour;
+    num.textContent = String(i);
+    b.append(num, " · " + (rows ? (ps ? ps.score.toFixed(2) : "—") : r.score === null ? "—" : r.score.toFixed(2)));
     d.appendChild(b);
     d.onclick = () => (f2r.pickFor ? f2rTakePartFrom(i) : f2rSelect(i));
     strip.appendChild(d);
@@ -12410,6 +12434,18 @@ function f2rPickFrameFor(part){
   if (!f2r.scores){ f2rNote("the clip is still tracking: its frames can be picked once it is"); return; }
   f2r.pickFor = f2r.pickFor === part ? null : part;
   f2rRenderStrip(); f2rRenderCut();
+  if (f2r.pickFor) f2rGotoFrame(f2rFrameOf(part));
+}
+
+// Frame i in the strip scrolled to and flashed in its colour (the accent on the picked frame): where a
+// part's chip says it is cut from.
+function f2rGotoFrame(i){
+  const d = i === null ? null : $("#f2rStrip").children[i];
+  if (!d) return;
+  d.scrollIntoView({ block: "nearest", inline: "center" });
+  const colour = f2rColourOf(f2rLends(), i);
+  if (colour) d.style.setProperty("--f2rGoto", colour);
+  d.classList.add("goto");
 }
 
 function f2rFrameOfJob(job){
@@ -12721,7 +12757,8 @@ function f2rPartRow(part, sw, px){
     chip.appendChild(c);
   } else chip.style.paddingLeft = "4px";
   chip.appendChild(document.createTextNode(pick.frame === null ? "?" : String(pick.frame)));
-  chip.title = f2r.pickFor === part ? "Stop picking (Esc)" : "Cut from frame " + pick.frame + ". Click, then a frame in the strip, to cut " + part + " from that frame";
+  chip.title = f2r.pickFor === part ? "Stop picking (Esc)"
+    : "Cut from frame " + pick.frame + (other ? ", its number on this colour in the strip" : pick.frame === f2r.sel ? ", the picked frame" : "") + ". Click: the strip goes to it; then click a frame there to cut " + part + " from that frame";
   chip.setAttribute("aria-label", "Pick the frame to cut " + part + " from");
   chip.disabled = f2r.busy;
   chip.onclick = (e) => { e.stopPropagation(); f2rPickFrameFor(part); };
