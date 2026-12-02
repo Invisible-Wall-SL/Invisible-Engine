@@ -118,14 +118,25 @@ drag one, so a miss costs a drag, not the character.
 
 **SAM 2.1, prompted from the joints, one prompt per part**, then one partition (`proof.py segment`):
 
-- Prompts: positive points along the part's bone (30 / 55 / 80% shoulder → elbow, three along the
-  forearm, the hand's knuckles and finger joints, the face's nose / brow / forehead / chin and a
-  point above the hairline), negative points on the neighbours (the next segment, the hand, the
-  torso's middle, the face), and a box around the part's joints.
-- Partition: a pixel inside the character's alpha goes to the **front-most** part (template draw
-  order: hands, forearms, upper arms, `_r` over `_l`, head, torso) whose mask claims it; an unclaimed
-  pixel goes to the part whose **capsule** (joints only) claims it most; a stray island joins the
-  neighbour it touches most. Every pixel ends in exactly one part.
+- Prompts: positive points along the part's bone, kept off whatever is drawn over it (a forearm
+  folded across it, a hand, the other arm), the hand's knuckles and finger joints, the face's nose /
+  brow / forehead / chin and a point above the hairline; negative points on the neighbours (the
+  next segment, the hand, the torso's middle, the face); and a box around the part's joints padded
+  to take in baggy clothes (0.3 of the shoulders' width for a limb: SAM keeps inside its box, and a
+  box as tight as the bone cut a hoodie's sleeve square down its edge).
+- Partition: each pixel inside the character's alpha goes to the part it **costs least**: how
+  unsure SAM is of it (−log P), plus how far it lies past the part's shape from the joints (its bone,
+  the face's hull, the torso through the shoulders, the nape and the waist; an upper arm or a thigh
+  reaches half as far past its root on the body's side), less a small bonus down the template's
+  draw order (hands, forearms, upper arms, `_r` over `_l`, head, torso) so a part in front keeps
+  what both claim. A mask's edge at its own box is the box's, not SAM's (unknown there), and a pixel
+  no mask claims goes by the joints alone. Where SAM is unsure the costs are filtered by the frame
+  (a guided filter), so the seams land on its edges, not SAM's 256² grid. Then two parts meeting at
+  a joint split by their nearer bone where SAM cannot tell them apart (one sleeve, one trouser
+  leg); the face's hull is the head's but for a hand SAM puts in front of it; a stray piece joins
+  the neighbour it touches most (a limb a part in front cuts in two keeps both). Every pixel ends
+  in exactly one part. Black on black SAM cannot separate, so there the joints decide; measured on
+  real frames by `tools/frame-to-rig/eval_cut.py`.
 - **The neck is not prompted**: on a frame it is a sliver under the chin, often under a collar or
   a chain (NellyAnimTest: the neck prompt took the chain). It is cut by geometry instead, the head's
   and the torso's skin below the jaw and above the shoulders, so it turns on its own bone (§12 F2c).
@@ -148,7 +159,8 @@ head. So each one is its own part (`proof.py props`):
    on a finger → `prop_ring_*` on the hand. One on top of the head is **not taken**: hair or a hat,
    the author says (here, the cornrows). Anything else is listed for the author to place.
 3. **Refine with SAM 2.1**: a box around the piece (a chain's reaches down for its pendant) and
-   points deep inside it; the prop is SAM's mask in the box plus the piece.
+   points deep inside it; the prop is SAM's mask in the box plus the piece. Glasses are kept to the
+   eyes' band (above the brows to the nose's tip): grown from dark lenses, they took the hair.
 4. **Cut it out** of every part (props are drawn in front of what they sit on), and give it a slot
    of its own at create (§4.6): template rigs gain slots, never lose any, so every control and clip
    still plays.
