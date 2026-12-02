@@ -72,6 +72,7 @@
 		"check:model-viewer": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-model-viewer.ts",
 		"check:deploy-mirror": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-deploy-mirror.ts",
 		"check:comfy-register": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-comfy-register.ts",
+		"check:pod-image": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-pod-image.ts",
 		"check:change-password": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-change-password.ts",
 		"check:login-throttle": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-login-throttle.ts",
 		"check:admin-guards": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-admin-guards.ts",
