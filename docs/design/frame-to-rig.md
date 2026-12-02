@@ -1724,6 +1724,85 @@ opaque-background matte (`rig_frame_matte.py`) still prompts SAM with the upper 
 only, so trousers of the background's colour could be keyed off a whole-body frame. A straightened
 squat folds at the knees.
 
+### F2l — Touch-ups are never lost: kept, undone, copied (2026-12-02)
+
+The owner lost every touch-up a few seconds after 💾 Keep touch-ups. Reproduced: a 🧽 Background
+change after the keep re-cut the frame into the **same job** (the live re-cut only checked the brush's
+unkept strokes), overwriting the kept `labels.png` and `cut.json`. A kept cut opened again in the page
+read `labels.png` through the page's image cache under its old URL and showed the map from before.
+
+- **What replaces a cut minds every touch-up.** "Touched" is any unkept change or a cut 💾 marked kept
+  (`cut.edited`, which a re-cut's `cut.json` does not carry):
+  - the 🧽 live re-cut never runs on a touched cut;
+  - ✂ Re-cut asks first;
+  - another frame, the open frame again, another clip, ✂ Edit cut or a new rig over unkept work ask
+    first;
+  - a late read never replaces an open cut.
+- **✂ Re-cut makes a cut of its own**, in a job of its own, so R2 keeps the one it replaces as it was
+  and ↶ goes back to it on its own ETag.
+  - The 🧽 live re-cut (only ever of an untouched cut) re-cuts in place, so trying settings does not
+    crowd the project's 40 newest cuts the list reads.
+  - R2 then no longer has the cut it replaced, so the history starts again there.
+- **A cut's pictures are read fresh** (`fetch` with `no-cache`, then `createImageBitmap`; label maps
+  with no colour management), never through `<img>` under a URL read before.
+- **The open cut is a copy.** `f2r.saved` / `f2r.kept` hold each cut as R2 holds it (💾 refreshes the
+  record), and `f2r.records` keeps each job's newest record even when the strip's list drops it.
+  Unkept edits never leak into what ↺ Reuse or a reopen shows, and a state ↶ restores takes its
+  ETag from the record.
+- **⌫ Erase / ✚ Restore** (icons beside ◌ Lasso; E / R, Shift for one stroke or loop) set what the
+  brush and the lasso do on a cut whose background was taken off (`f2rPaintMode`, fixed as a stroke
+  or a loop starts):
+  - ⌫ sends pixels to the background (255);
+  - ✚ gives background pixels, and only those, to the part picked;
+  - neither moves a patch between parts inside the character.
+  - On a frame drawn on transparency both are off: the server refuses an outline change there
+    (`checkedLabels`). They replace the list's old "✕ background" entry.
+- **↶ Undo / ↷ Redo** (the clip row's icons, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y; a text field keeps its
+  own, and the rig's undo behind the dialog never sees the keys). One linear history per clip and
+  template:
+  - **Touch-up steps:** a brush stroke, a lasso fill, a joint dragged, nudged (key after key, one
+    step), a prop added, removed or changed, a part's frame (★ is one step). Each keeps the label
+    map's changed pixels (index, before, after) and, as JSON, what changed of the cut's names, props
+    and sources, the joints and the plan.
+  - **Swap steps:** whatever replaces what is open (✂ Cut / Re-cut, a frame, a kept cut opened,
+    ↺ Reuse, ↺ Start over, ＋ New rig again, the browser's copy put back). Each keeps both states by
+    reference: only steps change what is open, so steps taken in order always find it as they left
+    it, and the joints and the plan are restored in place.
+  - A frame picked with nothing worth a step (no cut, no joint dragged, no part's frame picked)
+    moves the last swap's end there instead, so a ↷ over it finds what is open.
+  - The touch-up controls are off while 💾 or ✂ runs. 💾 marks the step it sent as R2's.
+  - **Bounded:** 300 steps and 192 MB (each label map and picture a swap holds counted once), the
+    oldest dropped first.
+  - **R2 is never undone.** Per cut, the step its R2 copy matches (`f2rHist.kept`). Anywhere else
+    everything is to keep, and 💾 sends it all on R2's newest ETag.
+  - ↺ Start over's own ↶ is this history now.
+- **A copy in this browser.** While a cut has unkept touch-ups or joints, a copy goes to IndexedDB
+  (`iw.rigger.frameToRig`, keyed by project, clip and job): 0.7 s after each step, at once before
+  anything replaces what is open, and when the page goes. Each copy is read at once and written in
+  order; 💾 drops it, after any write in flight.
+  - Opening that cut, or picking its clip, offers it: OK puts it back as a step, Cancel drops it. A
+    cut the list no longer shows (a re-cut beside it is its frame's newest) is read by job.
+  - The decision is the ETag, never the clocks. A copy made on the cut R2 holds is offered plainly.
+    One made on an older version (kept or re-cut since) says so, and OK then means the copy replaces
+    that version when kept.
+  - A copy of another size is dropped; a copy 30 days old goes.
+  - Closing the tab over unkept touch-ups asks first.
+  - Without IndexedDB nothing is copied and the dialog works.
+
+**Gates.**
+- `frame-rig-keep-browser.mjs`: 10 checks, 8 mutants.
+- `frame-rig-undo-browser.mjs`: 28 checks, 25 mutants. Covers ⌫ / ✚ with the brush, the lasso, E,
+  R and Shift, and the `code-reviewer` pass's six findings: a frame picked without a step, ↶ past an
+  in-place re-cut, the copy open shown as R2's, edits during 💾, a stale copy, a copy of a cut the
+  list no longer shows.
+- Both run on `frame-rig-fake.mjs`, an R2-like fake launcher (ETags, `must-revalidate` assets, a
+  re-cut written to the job sent) with a slow tracker. The page holds every picture it loads, so
+  the image-cache path is deterministic.
+- `frame-rig-browser.mjs` checks ↺ Start over through the new ↶ (its 16 mutants red).
+
+**Owed.** The owner's NellyRigtest on the authed page against R2: touch up, 💾, a 🧽 change, then ↶;
+reload over unkept touch-ups and take the copy back.
+
 ## 13. From my sheet — an artist's own sheet mapped to the template
 
 The owner, 2026-11-24: "a new option, where I can select my own image sheet with regions, and be

@@ -1452,6 +1452,23 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      frame, no cut open. It asks first when you have touch-ups you did not 💾 keep, dragged joints or
      picked a part's frame; **↶** brings back what it replaced. The cut that was open stays kept,
      for ↺ Reuse.
+   - **↶ Undo / ↷ Redo** (the icons after ↺; **Ctrl+Z**, **Ctrl+Shift+Z** or **Ctrl+Y**) step
+     through everything you did in the dialog. That covers each brush stroke and lasso fill (⌫ Erase
+     and ✚ Restore too), each joint dragged (nudges with the arrow keys count as one), each prop
+     added, removed, ticked or changed, and each part's frame. It also covers whatever replaced the
+     cut that was open: ✂ Re-cut, another frame, ↺ Reuse, ↺ Start over, ＋ New rig again. Hover either
+     icon for the step it takes. The keys work on the dialog, never on the rig behind it. After ↶ past
+     a 💾, the cut has touch-ups to keep again, and 💾 keeps what is shown. The history holds the last
+     300 steps for the clip; another clip or template starts a new one. A 🧽 Background change
+     re-cuts an untouched cut in place, and the history starts again there: that older cut is gone.
+   - **Nothing is replaced unasked.** A frame, the open frame clicked again, another clip, ✂ Edit
+     cut or a new rig over touch-ups you did not 💾 keep ask first, and ↶ brings them back.
+   - **This browser keeps a copy** of touch-ups (and dragged joints) you have not kept, a moment
+     after each change. If the page reloads or the browser closes, the copy is offered when you open
+     that cut again (or pick its clip, even when a re-cut has replaced it there): OK puts it back,
+     Cancel drops it. If the cut was kept elsewhere since, the question says so: OK then means your
+     copy replaces that version when you 💾. 💾 drops the copy, and closing the tab over unkept
+     touch-ups asks first.
    - **✂ Edit cut** on a frame-made rig opens the cut it was made from (see below).
 2. **Check the joints.** The frame shows what the tracker found: yellow dots on the shoulders,
    elbows, wrists and hips, a cyan dot per hand (drags the whole hand) and a red dot on the face
@@ -1511,11 +1528,18 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
    **[** and **]** change it), and paint on the frame: the pixels under the brush move to that
    part. Or tick **◌ Lasso** and draw a loop: every pixel inside it moves. Both only move pixels
    between parts, never past the character's outline, and work on **▣ This frame** (step 6). On a
-   frame whose background the cut took off, the outline is yours too: **✕ background** (last in the
-   list) takes pixels off the character, and painting (or lassoing) a part with **Shift** held gives
-   hatched pixels back — without Shift a stroke stays inside the character, so a loose loop round a
-   hand never pulls background into it. 💾 keeps it, and 🦴 Create rig, ✂ Edit cut and 🔄 Update rig
-   use the outline as you left it. With both off, the joints drag again.
+   frame whose background the cut took off, the outline is yours too, with the two icons beside
+   ◌ Lasso:
+   - **⌫ Erase** (**E**) makes the brush or the lasso take pixels off the character: they become
+     background, transparent in the rig, shown hatched. The brush ring and the lasso's line turn red.
+   - **✚ Restore** (**R**, or **Shift** held as a stroke or a loop starts) gives background pixels
+     back to the part picked in the list, never a pixel of another part. Its ring and line turn green.
+   - Click the icon or press its key again to turn it off. With neither on, a stroke stays inside
+     the character, so a loose loop round a hand never pulls background into it.
+   - On a frame drawn on transparency both are off: the cut took no background off.
+
+   Each stroke and loop is a ↶ step. 💾 keeps the outline, and 🦴 Create rig, ✂ Edit cut and
+   🔄 Update rig use it as you left it. With both the brush and the lasso off, the joints drag again.
 6. **Each part from its best frame.** Every part is scored on every frame of the clip too: whole
    (not pointing at the camera), not covered by a hand or the other arm, facing the camera, its
    joints sure. The **Parts** list is that table: each part, the frame it is cut from, its score
@@ -1547,8 +1571,8 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      still poses as this frame.
 7. **💾 Keep touch-ups** saves the brush and lasso strokes, the props (added, removed, ✓ / ✗,
    motion, bone) and each part's frame with the cut. Re-cutting replaces the touch-ups, kept or
-   not, and picking another frame drops the ones not kept; both ask first. A cut with touch-ups kept
-   is re-cut beside it, so the kept cut stays as you kept it.
+   not, and picking another frame drops the ones not kept; both ask first, and ↶ brings them back.
+   ✂ Re-cut makes a cut of its own beside the one open, which stays as you kept it.
 8. **🦴 Create rig.** Name the rig (the New-rig name, or the clip's name with `_rig`) and click
    **🦴 Create rig**; unsaved touch-ups are kept first. Each part is made whole inside its own
    outline — a limb or the neck goes on behind what covers it as its drawn edges do (carried on from
