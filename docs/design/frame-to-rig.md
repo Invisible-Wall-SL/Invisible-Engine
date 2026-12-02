@@ -1221,12 +1221,17 @@ cut before F2g) opens with every part on its own frame — the plan is applied b
   frame the stage draws the cut assembled: each part's pixels from its own cut's frame and labels
   (`f2rSourceCut` loads a kept cut's frame, labels and joints once), front to back as the cut lists
   its parts, props over them. A part from another frame is placed by its joint onto this frame's,
-  turned to this frame's axis and scaled by the shoulders (the fit's scale, F2b); an arm segment
-  keeps its own length, so the joints down the arm (and this frame's forearm or hand) move out with
-  it — the rig's setup lengths at the frame's angles, not the `frame` clip's squeeze. Hatched where
-  this frame drew a part that moved. Each such part is outlined two pixels wide in its frame's
-  colour and tagged with its number. ▣ This frame is the old stage (the frame, the label overlay,
-  the joints); the brush, the lasso and joint drags work only there, and ticking either switches.
+  turned to this frame's axis and scaled by the shoulders (each frame's fit scale, F2b); a limb
+  segment (`F2R_LIMBS`: an arm's, and a leg's thigh → shin → foot since 2026-12-02) keeps its own
+  length, so the joints down the limb (and this frame's forearm, hand, shin or foot) move out with
+  it — the rig's setup lengths at the frame's angles, not the `frame` clip's squeeze. The pelvis
+  turns with the hips' line, as the fit turns it. A part either frame has no joints for moves
+  unturned, its middle onto this frame's part's. A part that frame draws under `F2R_SLIVER` (¼) of
+  what this frame draws of it (a neck under that frame's chin) is shown from this frame: its pixels
+  there would be a stray patch, and the rig's fill makes the rest. Hatched where this frame drew a
+  part that moved. Each such part is outlined two pixels wide in its frame's colour and tagged with
+  its number. ▣ This frame is the old stage (the frame, the label overlay, the joints); the brush,
+  the lasso and joint drags work only there, and ticking either switches.
 - **One colour per source frame** (`F2R_SOURCE_COLOURS`, by the frame's place among the frames in
   use): the stage's outline and tag, the strip thumbnail's border, the Parts row's chip.
 - **The Parts row** ends in a chip: its frame's thumbnail and number. Clicking it (or the row) picks

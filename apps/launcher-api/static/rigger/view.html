@@ -11920,14 +11920,15 @@ function f2rBuildOverlay(){
   f2r.afterImg = null;
 }
 
-// Each name's mean pixel in a label map, where the stage tags the frame a part is cut from.
+// Each name's mean pixel in a label map (where the stage tags the frame a part is cut from) and how
+// many pixels it has.
 function f2rCentres(labels, w, names){
   const sum = names.map(() => [0, 0, 0]);
   for (let i = 0; i < labels.length; i++){
     const s = sum[labels[i]];
     if (s){ s[0] += i % w; s[1] += (i / w) | 0; s[2]++; }
   }
-  return Object.fromEntries(names.map((n, k) => [n, sum[k][2] ? [sum[k][0] / sum[k][2], sum[k][1] / sum[k][2]] : null]));
+  return Object.fromEntries(names.map((n, k) => [n, sum[k][2] ? [sum[k][0] / sum[k][2], sum[k][1] / sum[k][2], sum[k][2]] : null]));
 }
 
 // The frame a part is cut from: its source's after the cut, the plan's before it.
@@ -11965,21 +11966,28 @@ function f2rPartScores(){
   return f2r.partScores.rows;
 }
 
+// Each limb's parts, root to tip, and its joints in the pose by side — the template's `_l` is the
+// picture's left, the performer's right (pose 12, 24, …) — the last one the tip's end.
+const F2R_LIMBS = [
+  { parts: ["upper_arm_", "lower_arm_", "hand_"], l: [12, 14, 16, 20], r: [11, 13, 15, 19] },
+  { parts: ["thigh_", "shin_", "foot_"], l: [24, 26, 28, 32], r: [23, 25, 27, 31] },
+];
+
 // A frame's joints in its pixels as each part's segment, from the joint it turns on to the next (the
-// torso shoulders to hips, the neck shoulders to jaw, the head jaw to eyes, a hand wrist to index),
-// and its shoulder width.
+// torso shoulders to hips, the pelvis the hips' middle to its right hip — it turns with the hips' line,
+// as the fit turns it — the neck shoulders to jaw, the head jaw to eyes, a limb's joint to joint: a
+// hand wrist to index, a foot ankle to toe), and its shoulder width.
 function f2rSegments(t, w, h){
   const P = t && t.pose && t.pose.landmarks, F = t && t.face && t.face.landmarks;
   if (!P) return null;
   const at = (L, k) => (L && L[k] ? [L[k][0] * w, L[k][1] * h] : null);
   const mid = (...q) => (q.every(Boolean) ? [q.reduce((s, p) => s + p[0], 0) / q.length, q.reduce((s, p) => s + p[1], 0) / q.length] : null);
-  const sh = mid(at(P, 11), at(P, 12));
+  const sh = mid(at(P, 11), at(P, 12)), hips = mid(at(P, 23), at(P, 24));
   const jaw = mid(at(F, 172), at(F, 397), at(F, 152)) || mid(at(P, 9), at(P, 10));
-  const seg = { torso: [sh, mid(at(P, 23), at(P, 24))], neck: [sh, jaw], head: [jaw, mid(at(F, 33), at(F, 263)) || mid(at(P, 2), at(P, 5))] };
-  for (const [s, [a, b, c, d]] of [["l", [12, 14, 16, 20]], ["r", [11, 13, 15, 19]]]){
-    seg["upper_arm_" + s] = [at(P, a), at(P, b)];
-    seg["lower_arm_" + s] = [at(P, b), at(P, c)];
-    seg["hand_" + s] = [at(P, c), at(P, d)];
+  const seg = { torso: [sh, hips], pelvis: [hips, at(P, 23)], neck: [sh, jaw], head: [jaw, mid(at(F, 33), at(F, 263)) || mid(at(P, 2), at(P, 5))] };
+  for (const limb of F2R_LIMBS) for (const s of ["l", "r"]){
+    const q = limb[s].map((k) => at(P, k));
+    limb.parts.forEach((p, n) => { seg[p + s] = [q[n], q[n + 1]]; });
   }
   const l = at(P, 11), r = at(P, 12);
   return { seg, shoulders: l && r ? Math.hypot(l[0] - r[0], l[1] - r[1]) : 0 };
@@ -12007,31 +12015,45 @@ function f2rSourceCut(job){
     f2rSourceOf(c),
   ]).then(([img, lab, track, source]) => {
     const [w, h] = c.size, labels = f2rLabelsOf(lab);
-    entry.data = { cut: c, pixels: f2rBrushedPixels(img, source, labels, w, h), labels, w, h, segs: f2rSegments(track, w, h) };
+    entry.data = { cut: c, pixels: f2rBrushedPixels(img, source, labels, w, h), labels, w, h, segs: f2rSegments(track, w, h), centres: f2rCentres(labels, w, c.names) };
     done();
   }, () => { entry.failed = true; done(); });
   return null;
 }
 
+// A part from another frame that draws under this share of what this frame draws of it (in this
+// frame's pixels) is a sliver there — a neck under that frame's chin: the assembled stage shows this
+// frame's part for it, as a stray patch over a hatched hole would not show the part the rig makes (its
+// fill makes what that frame hides).
+const F2R_SLIVER = 0.25;
+
 // Where each cut part goes on the assembled stage: `d`, how far its joint moves (this frame's pixels),
 // and for a part from another frame `map`, that frame's pixels onto this one's — its joint onto this
-// frame's, turned to this frame's axis, scaled by the shoulders (the fit's scale, F2b). An arm segment
-// from another frame keeps its own length, so the joints down the arm move with it; every other part
-// keeps this frame's place. Null while a source is loading.
+// frame's, turned to this frame's axis, scaled by the shoulders (each frame's fit scale, F2b). A limb
+// segment from another frame (an arm's or a leg's) keeps its own length, so the joints down the limb
+// move with it; every other part keeps this frame's place. A part one frame has no joints for moves
+// unturned: its middle onto this frame's part's, else its pixels stay where that frame has them. A
+// sliver (`F2R_SLIVER`) is drawn from this frame. Null while a source is loading.
 function f2rAssembly(){
   const cut = f2r.cut, [w, h] = cut.size;
-  const here = f2rSegments(f2r.frame, w, h);
+  const here = f2rSegments(f2r.frame, w, h), mine = f2r.centres || {};
+  const scaleOf = (S) => (here && S.segs && here.shoulders > 0 && S.segs.shoulders > 0 ? here.shoulders / S.segs.shoulders : 1);
   const out = {};
   for (const p of cut.parts){
     const fr = f2rFrameOf(p.name), job = cut.sources && cut.sources[p.name];
     const src = fr !== null && fr !== f2r.sel && job ? f2rSourceCut(job) : false;
     if (src === null) return null;
-    out[p.name] = { frame: fr, src: src || null, d: [0, 0] };
+    const theirs = src && src.centres[p.name];
+    const sliver = !!src && !!mine[p.name] && (theirs ? theirs[2] : 0) * scaleOf(src) ** 2 < F2R_SLIVER * mine[p.name][2];
+    out[p.name] = { frame: fr, src: src && !sliver ? src : null, d: [0, 0] };
   }
   const place = (part, d) => {
-    const o = out[part], m = here && here.seg[part], t = o.src.segs && o.src.segs.seg[part];
-    const k = here && o.src.segs && here.shoulders > 0 && o.src.segs.shoulders > 0 ? here.shoulders / o.src.segs.shoulders : 1;
-    if (!m || !m[0] || !t || !t[0]){ o.map = { a: [0, 0], b: [0, 0], c: 1, s: 0, k: 1 }; return null; }
+    const o = out[part], S = o.src, m = here && here.seg[part], t = S.segs && S.segs.seg[part], k = scaleOf(S);
+    if (!m || !m[0] || !t || !t[0]){
+      const a = mine[part], b = S.centres[part];
+      o.map = a && b ? { a: [a[0] + d[0], a[1] + d[1]], b, c: 1, s: 0, k } : { a: d, b: [0, 0], c: 1, s: 0, k: 1 };
+      return null;
+    }
     const ang = (q) => Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]);
     const len = (q) => (q[1] ? Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) : 0);
     const turn = len(m) > 1 && len(t) > 1 ? ang(m) - ang(t) : 0;
@@ -12040,23 +12062,23 @@ function f2rAssembly(){
     const L = len(t) * k, u = [(m[1][0] - m[0][0]) / len(m), (m[1][1] - m[0][1]) / len(m)];
     return [o.map.a[0] + u[0] * L - m[1][0], o.map.a[1] + u[1] * L - m[1][1]];
   };
-  for (const part of ["torso", "neck", "head"]) if (out[part] && out[part].src) place(part, [0, 0]);
-  for (const s of ["l", "r"]){
+  for (const limb of F2R_LIMBS) for (const s of ["l", "r"]){
     let d = [0, 0];
-    for (const part of ["upper_arm_" + s, "lower_arm_" + s, "hand_" + s]){
-      const o = out[part];
-      if (!o) continue;
+    limb.parts.forEach((p, n) => {
+      const o = out[p + s];
+      if (!o) return;
       o.d = d;
-      if (o.src){ const end = place(part, d); if (end && part !== "hand_" + s) d = end; }
-    }
+      if (o.src){ const end = place(p + s, d); if (end && n < limb.parts.length - 1) d = end; }
+    });
   }
+  for (const [part, o] of Object.entries(out)) if (o.src && !o.map) place(part, o.d);
   return out;
 }
 
-// The assembled stage, in the frame's pixels: every part drawn from the frame it is cut from where the
-// assembly puts it, front to back as the cut lists its parts, props over them; a part from another
-// frame outlined in that frame's colour; hatched where this frame drew a part that has moved (the fill
-// makes what is behind it). Null while a source is loading.
+// The assembled stage, in the frame's pixels: every part drawn from the frame it is cut from (a sliver
+// from this one) where the assembly puts it, front to back as the cut lists its parts, props over
+// them; a part from another frame outlined in that frame's colour; hatched where this frame drew a part
+// that has moved (the fill makes what is behind it). Null while a source is loading.
 function f2rComposite(){
   if (f2r.composite) return f2r.composite;
   const cut = f2r.cut, [w, h] = cut.size, L = f2r.labels;
@@ -12093,7 +12115,7 @@ function f2rComposite(){
   const centres = {};
   for (const p of cut.parts){
     const a = asm[p.name], S = a.src;
-    if (!S || !a.map) continue;
+    if (!S) continue;
     const sc = S.cut, want = new Uint8Array(256);
     want[sc.names.indexOf(p.name)] = 1;
     for (const q of sc.props || []) if (q.host === p.name) want[sc.names.indexOf(q.name)] = 1;

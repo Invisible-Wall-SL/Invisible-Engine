@@ -235,6 +235,23 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-02 — **◧ Assembled draws a leg taken from another frame (Rigger).** On the owner's
+  NellyRigtest cut (frame 10, `shin_r` and `thigh_r` from frame 44) the stage showed only the
+  hatching where frame 10's leg was. `f2rAssembly` placed the torso, neck, head and the arm chains
+  only, and `f2rComposite` skips a lent part with no placement. Now `F2R_LIMBS` chains each leg
+  thigh → shin → foot as the arms are chained (joint onto joint, turned, scaled by the shoulders as
+  each frame's fit is, the joints down the leg moving with a lent segment's length), the pelvis
+  turns with the hips' line, and a lent part either frame has no joints for moves unturned, its
+  middle onto this frame's part's, instead of drawing nothing. A lent part drawing under ¼ of what
+  this frame draws of it (`F2R_SLIVER`: a 7 px neck under that frame's chin) shows this frame's
+  pixels rather than a stray patch over a hatched hole. 🦴 Create rig had no such gap: the parts
+  request places every lent part by its own frame's fit, a lent leg keeping that frame's length,
+  now guarded by `frame-rig-squat.mjs`'s `lent` (pelvis, thigh, shin and foot from a frame turned
+  12° at 0.85 its size: read off it, every joint within 0.5 px; 3 mutants). The stage's gate is the
+  new `tools/rigger-spike/frame-rig-assembled-browser.mjs` (Full body with face on the squat
+  fixture; main's page shows the legs 100 % hatched; 6 page mutants). ⏳ Owed: the owner's cut on
+  the deployed page.
+
 - 2026-12-02 — **🎨 The GPU redraw repaints what a part hides instead of handing the CPU fill back
   (atlas-tool).** The owner: "I have generated using GPU, but it seems like I get the same result as
   the CPU". Measured on their cut (NellyRigtest frame 10): every finished redraw differed from its CPU
