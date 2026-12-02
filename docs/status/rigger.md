@@ -119,8 +119,7 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     T6 (two Qwen blueprints + the part cutter `rig_parts.py`) had its first real run on
     2026-12-01: all 21 parts of a Qwen pirate cut and attach (Recent changes). ⏳ Owed: stronger
     brow expressions (the reworded prompts keep the edit local, but raised and angry brows read
-    weakly), and the edit model on the network volume — it is full, so the run's copy lived on
-    the pod's own disk.
+    weakly). The edit model is on the network volume since 2026-12-02 (grown to 450 GB, #2037).
     T8 is built (2026-11-18): **📐 Save as template** turns any rig into a shared, versioned template
     with no code change ([§7](../design/rig-templates.md)). ⏳ Owed: a save in the authed Rigger
     against real R2, then a ＋ New rig from it on new art.
@@ -204,12 +203,13 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     Patch fill** — each part picks CPU (Telea, the default) | Patch | GPU — and the round spinner on
     every wait. Next: F5 (T6's face edits on the cut head, hand poses, turn drawings).
     ⏳ Owed: the owner's NellyRigtest clip on the authed page against R2 and the live atlas-tool
-    (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; an F3 run on the owner's frame;
+    (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🎨 on the owner's frame through the
+    live atlas-tool once the hole graph is deployed (it was run on an R&D pod, 2026-12-02);
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
-    knees; High detail brings back little structure the CPU seed lost. The edit model lives on one
-    pod's disk until the RunPod network volume is freed or grown (`docs/STATUS.md` owner blocker).
+    knees; a redraw can carry a faint magenta cast where a thin made area meets the silhouette (the
+    neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked.
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
     of regions mapped onto a template's parts, with the same fit and skin as a frame. **Built**
@@ -234,6 +234,36 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-02 — **🎨 The GPU redraw repaints what a part hides instead of handing the CPU fill back
+  (atlas-tool).** The owner: "I have generated using GPU, but it seems like I get the same result as
+  the CPU". Measured on their cut (NellyRigtest frame 10): every finished redraw differed from its CPU
+  fill by 2.4–6.2 / 255 over the made pixels, while the job's plumbing was right (each `in.png`
+  recomputed byte for byte, the mask the whole made area, the worker answering its SaveImage). Cause:
+  Qwen-Image-Edit copies its reference picture inside the noise mask, and the graph showed it the CPU
+  fill, both as the edit node's picture and as the latent's start. Now the edit node is shown the
+  made pixels as one flat magenta (`HOLE`), the instruction per kind of part names that colour as
+  where the part is hidden (the head's also says not to draw glasses), and only the latent starts
+  from the CPU fill (a second LoadImage), noised 0.75 of the way; whatever cast of the magenta
+  is left is moved into green at the same luminance after the pass (`decast`). Standard and High
+  detail alike. Real passes on an R&D pod (RTX PRO 4500), the owner's canvases:
+  - main's graph vs this one at 0.75, Standard, mean change from the CPU fill over the made pixels:
+    torso 2.0 → 22.2, shin_l 8.4 → 40.2, neck 3.6 → 14.2, head 6.3 → 40.1. At 0.9 and 1.0 the
+    model kept the magenta (pink lenses, a pink neck); the edit node with no reference picture
+    (0.8) came back blotchy; 0.7 and 0.8 landed within ±2 of 0.75 on the cast.
+  - High detail at 0.75, all 16 parts: 16 done, none failed, one pass each, 49–119 s a part
+    (19.4 min). Change from the CPU fill 13.6–42.0 (the owner's own redraws of torso, thigh_l,
+    shin_l and neck: 2.6–5.8); fine detail up where there is any to measure (head 2.24 → 6.04, torso
+    0.73 → 1.66, upper_arm_r 1.36 → 3.02); magenta left in at most 2.1 % of a part's made pixels
+    (shin_r was 20 % before `decast`). By eye: hoodie folds where the forearm crossed the torso,
+    an eye behind the glasses, skin and shadow under the chin.
+  The 12 parts that showed "failed: CPU fill kept" all came from one job, at 08:37Z: it ran before
+  the edit model was on the network volume (10:01Z), and RunPod refused every pass for the missing
+  `unet_name`. Nothing has failed since. That error is now stored naming the file the worker lacks
+  (`worker_error`; the old 300-character cut ended just before it). Gate `test_rig_frame_fill.py`
+  (48 mutants: main's graph back, the hole left out, the latent from the hole, the cast left in, a
+  cut error). ⏳ Owed: 🎨 again on the owner's cut once deployed: the parts redrawn earlier today
+  were made by the old graph.
 
 - 2026-12-01 — **🧵 Patch fill: frame to rig picks CPU | Patch | GPU per part (#2026 atlas-tool,
   #2028 Rigger).** Redraw quality `"patch"` fills what a part hides on the CPU with patches of the

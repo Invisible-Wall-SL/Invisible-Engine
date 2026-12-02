@@ -3,18 +3,20 @@
 Run:  py test_rig_frame_fill.py   (from services/atlas-tool, PYTHONPATH=../_shared:.)
 
 No GPU, no R2, no RunPod. A fake ComfyUI and a fake RunPod endpoint answer on localhost; their
-"model" paints the masked area one colour (PAINT), so what the job takes from it can be told from
-what it keeps. R2 is a dict with real preconditions (the lease reads it too). The cut is the F2 gate's
-fixture (`fixtures/rig_from_frame/parts/`). Asserted:
+"model" paints the masked area of the latent's start picture one colour (PAINT), so what the job
+takes from it can be told from what it keeps. R2 is a dict with real preconditions (the lease reads it
+too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asserted:
 
 - graph: one masked pass is ComfyUI core nodes only, every link resolves, the model files are the T6
   variant blueprint's (one transfer serves both), its sampler settings are T6's, the noise mask is
-  the part's mask and the edit node is shown the part; the made pixels are noised 0.65 of the way
-  (the real runs: drawn from nothing at 1.0, a limb's joint end came back grey or white);
+  the part's mask, the edit node is shown the part with what it covers one flat HOLE colour its
+  instruction names, and the latent starts from the CPU fill (the owner's frame: shown the CPU fill,
+  the edit model gave it back);
 - inputs: the canvases are the parts job's own; what is redrawn is a part's made pixels; the model
-  is shown the part alone (white round it, what it covers as the CPU filled it, its own pixels as
-  drawn), its long side 1024 and a multiple of 16; a prop and a part that hides too little keep the
-  CPU fill and say why; fill.json names no address and no secret;
+  is shown the part alone (white round it, what it covers HOLE, never the CPU fill, its own pixels as
+  drawn) and its latent starts from it CPU-filled, its long side 1024 and a multiple of 16; a prop
+  and a part that hides too little keep the CPU fill and say why; fill.json names no address and no
+  secret;
 - http: each part's pass runs once on a ComfyUI over HTTP, under the fill's own names; the redraw
   goes into the made pixels only — the frame's own pixels and the silhouette are the canvas's; the
   job ends `done`, its boot pointer gone;
@@ -34,9 +36,10 @@ fixture (`fixtures/rig_from_frame/parts/`). Asserted:
 - expired: a job nobody ran for the window is closed when read (its pass cancelled, its pointer
   gone), so it never holds 🎨 off; deferred: one the old container held at boot is taken on once its
   lease is gone;
-- serverless: on RunPod the job body carries the graph and both images by the graph's names; a
-  finished job's picture and billed time are kept; a failed job fails its part; a job RunPod 404s for
-  a moment is read again, one it stops knowing is cancelled before it is sent again;
+- serverless: on RunPod the job body carries the graph and its three images by the graph's names; a
+  finished job's picture and billed time are kept; a failed job fails its part, and one a worker
+  refused for a model file it lacks names the file; a job RunPod 404s for a moment is read again, one
+  it stops knowing is cancelled before it is sent again;
 - take: a redraw taken goes into the sheet's part (its made pixels only) and the sheet's stamp; one
   made on another canvas (a re-cut, a moved joint), one whose made pixels a touch-up changed, or one
   gone keeps the CPU fill and says why; rounding alone does not make it stale, and a sliver made only
@@ -47,14 +50,16 @@ fixture (`fixtures/rig_from_frame/parts/`). Asserted:
   placement, and a second redraw of a cut while one runs;
 - crops (High detail): a padded crop round each hidden area covers every made pixel, scaled up a
   whole number of times within Qwen-Image's sizes and shown more of the part than it is stitched
-  into; two areas apart are never averaged; a model answering what it was shown stitches back
+  into; two areas apart are never averaged; a model answering its start picture stitches back
   exactly at 1×; a torso longer than 1024 keeps its fine detail through High detail, not Standard;
 - match: a redraw smoother or softer than the art round it is given its grain and sharpness, one as
   detailed is left alone, flat art gets no grain; seam: the redraw's edge is feathered over SEAM px
   into the CPU fill, the own pixels and the silhouette untouched;
-- detail: a High detail job runs a pass per crop, each shown exactly its crop, stitched at the
-  canvas's size into its made pixels only; a part left between passes goes on from there; the
-  quality round-trips and an unknown one is refused;
+- cast: what is left of HOLE in a redraw is taken out (Standard and High detail) at the same
+  luminance, its drawing kept; a redraw with no cast and the own pixels are left as they are;
+- detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE)
+  and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
+  left between passes goes on from there; the quality round-trips and an unknown one is refused;
 - a mutant planted per guard turns it red. Each guard runs its jobs under a deadline, so a mutant
   that hangs a job turns it red too instead of hanging the suite.
 
@@ -93,9 +98,19 @@ FIX = HERE / "fixtures" / "rig_from_frame"
 PARTS = FIX / "parts"
 PREFIX = "acme/game1"
 PAINT = (20, 200, 40)
-# What a hidden area shows the model (inpaint.py's grey, the proof's).
-GREY = 128
+# What RunPod answered the owner's 08:37 job on 2026-12-02, the edit model not yet on the volume: the
+# worker's ComfyUI refusing the graph, the file named past the first 300 characters.
+NO_FILE_ERROR = (
+    "/prompt rejected (400): {\"error\": {\"type\": \"prompt_outputs_failed_validation\", \"message\": "
+    "\"Prompt outputs failed validation\", \"details\": \"\", \"extra_info\": {}}, \"node_errors\": "
+    "{\"unet\": {\"errors\": [{\"type\": \"value_not_in_list\", \"message\": \"Value not in list\", "
+    "\"details\": \"unet_name: 'qwen_image_edit_2509_fp8_e4m3fn.safetensors' not in "
+    "['qwen_image_fp8_e4m3fn.safetensors']\", \"extra_info\": {\"input_name\": \"unet_name\"}}], "
+    "\"dependent_outputs\": [\"save\"], \"class_type\": \"UNETLoader\"}}} [worker abc123]")
 DEADLINE = 3.0
+# The denoise the real A/B picked on the owner's frame (2026-12-02): at 0.9 and 1.0 the model kept the
+# HOLE colour; at 0.75 it painted the part there.
+WANT_DENOISE = 0.75
 
 
 def check(label: str, cond, detail: str = "") -> bool:
@@ -210,7 +225,8 @@ CORE = {"LoadImage", "ImageToMask", "UNETLoader", "CLIPLoader", "VAELoader", F.E
 
 
 def paint(image: bytes, mask: bytes) -> bytes:
-    """The fake model: the masked area painted PAINT, the rest as it was."""
+    """The fake model: the masked area of the latent's start picture painted PAINT, the rest as it
+    was (a noise mask keeps the latent there)."""
     img = np.array(Image.open(io.BytesIO(image)).convert("RGB"))
     m = np.array(Image.open(io.BytesIO(mask)).convert("L")) > 127
     img[m] = PAINT
@@ -232,7 +248,8 @@ def graph_problem(g: dict, have: set[str]) -> str:
 class Fake:
     """A ComfyUI (/object_info, /upload/image, /prompt, /history, /queue, /view, /interrupt) and a
     RunPod endpoint (/v2/<id>/run, /status, /cancel). `modes` per SaveImage prefix substring:
-    "echo" (the model answers what it was shown), "fail" (an execution error), "hang" (never ends), "reject" (/prompt answers 500), "forget"
+    "echo" (the model answers its start picture), "fail" (an execution error), "nofile" (RunPod: the
+    worker's ComfyUI refused the graph for a model file), "hang" (never ends), "reject" (/prompt answers 500), "forget"
     (taken, then never known again), "race" (it finishes as a history read finds it not finished:
     that read and the queue after it both miss it), "flaky404" (RunPod 404s it twice, then answers).
     `info_fail`: how many /object_info reads answer 503."""
@@ -365,10 +382,10 @@ class Fake:
         raise ValueError("no image part")
 
     def result(self, g: dict, images: dict) -> bytes:
-        shown = images[g["load"]["inputs"]["image"]]
+        start = images[g[g["enc"]["inputs"]["pixels"][0]]["inputs"]["image"]]
         if self.mode_of(g) == "echo":
-            return shown
-        return paint(shown, images[g["mask_img"]["inputs"]["image"]])
+            return start
+        return paint(start, images[g["mask_img"]["inputs"]["image"]])
 
     def prompt(self, h, g: dict) -> None:
         mode = self.mode_of(g)
@@ -429,6 +446,9 @@ class Fake:
         if r["mode"] == "fail":
             return h._json(200, {"id": jid, "status": "FAILED", "error": "worker: CUDA out of memory",
                                  "executionTime": 2000, "delayTime": 500})
+        if r["mode"] == "nofile":
+            return h._json(200, {"id": jid, "status": "FAILED", "error": NO_FILE_ERROR,
+                                 "executionTime": 900, "delayTime": 500})
         if graph_problem(r["g"], set(r["images"])):
             return h._json(200, {"id": jid, "status": "COMPLETED", "executionTime": 100,
                                  "output": {"error": graph_problem(r["g"], set(r["images"]))}})
@@ -511,7 +531,9 @@ A, B = BIG[0], BIG[1]
 
 
 def g_graph() -> bool:
-    g = F.graph("a.png", "a_mask.png", F.prompt_for("torso"), 5, F.Serverless().models(), "ftr_x")
+    g = F.graph("a.png", "a_start.png", "a_mask.png", F.prompt_for("torso"), 5, F.Serverless().models(),
+                "ftr_x")
+    have = {"a.png", "a_start.png", "a_mask.png"}
     t6 = json.loads((HERE / "blueprints_src" / "qwen_bust_face_variant" / "blueprint.json").read_text("utf8"))
     t6_models = {m["field"]: m["filename"] for m in t6["models"]}
     wf = json.loads((HERE / "blueprints_src" / "qwen_bust_face_variant" / "workflow.json").read_text("utf8"))
@@ -522,25 +544,33 @@ def g_graph() -> bool:
     noise = g[s["latent_image"][0]]
     masked = (noise["class_type"] == "SetLatentNoiseMask" and g[noise["inputs"]["mask"][0]]["class_type"]
               == "ImageToMask" and g[g[noise["inputs"]["mask"][0]]["inputs"]["image"][0]]["inputs"]["image"]
-              == "a_mask.png" and g[noise["inputs"]["samples"][0]]["inputs"]["pixels"][0] == "load")
-    shown = (g[s["positive"][0]]["class_type"] == F.EDIT_NODE
-             and g[g[s["positive"][0]]["inputs"]["image1"][0]]["inputs"]["image"] == "a.png")
+              == "a_mask.png")
+    started_from = g[g[noise["inputs"]["samples"][0]]["inputs"]["pixels"][0]]["inputs"].get("image")
+    edits = [g[s[k][0]] for k in ("positive", "negative")]
+    shown = [g[e["inputs"]["image1"][0]]["inputs"].get("image") for e in edits]
     return (check("one pass is ComfyUI core nodes only, every link resolving",
-                  not graph_problem(g, {"a.png", "a_mask.png"}), graph_problem(g, {"a.png", "a_mask.png"}))
+                  not graph_problem(g, have), graph_problem(g, have))
             & check("its model files are the T6 variant blueprint's", {f: n for (_c, f), n in F.MODELS.items()}
                     == {f: t6_models[f] for f in ("unet_name", "clip_name", "vae_name")}, F.MODELS)
             & check("its sampler settings are T6's (20 steps, CFG 2.5, CFGNorm 1, shift 3, euler simple)",
                     all(s[k] == ks[k] for k in ("steps", "cfg", "sampler_name", "scheduler"))
                     and g["shift"]["inputs"]["shift"] == shift and g["norm"]["inputs"]["strength"] == norm,
                     s)
-            & check("the made pixels are noised 0.65 of the way: the CPU fill is repainted, not replaced "
-                    "(the real runs: a grey hole at 1.0 came back grey or white)",
-                    s["denoise"] == 0.65 and "smeared" in F.prompt_for("torso"), s["denoise"])
-            & check("the latent's noise mask is the part's mask, and the edit node is shown the part",
-                    masked and shown)
-            & check("a part's instruction names it and keeps everything else", "upper arm" in
-                    F.prompt_for("upper_arm_l") and "Do not draw arms" in F.prompt_for("torso")
-                    and F.KEEP in F.prompt_for("neck") and F.KEEP in F.prompt_for("tail")))
+            & check(f"the made pixels are noised {WANT_DENOISE} of the way (the owner's frame, real "
+                    "passes on an R&D pod)", s["denoise"] == WANT_DENOISE, s["denoise"])
+            & check("the latent's noise mask is the part's mask, and the latent starts from the CPU "
+                    "fill (`a_start.png`), never from what the edit node is shown",
+                    masked and started_from == "a_start.png", started_from)
+            & check("the edit node (both conditionings) is shown the part with its hole (`a.png`), "
+                    "never the CPU fill: shown the CPU fill, the edit model gave it back (the owner's "
+                    "frame, 1.9–5.7 / 255 off it)",
+                    all(e["class_type"] == F.EDIT_NODE for e in edits) and shown == ["a.png", "a.png"],
+                    shown)
+            & check("a part's instruction names the HOLE colour as where it is hidden, names the part, "
+                    "and keeps everything else",
+                    all(f"flat {F.HOLE_NAME} area" in F.prompt_for(n) for n in ("torso", "shin_l", "tail"))
+                    and "upper arm" in F.prompt_for("upper_arm_l") and "Do not draw arms" in
+                    F.prompt_for("torso") and F.KEEP in F.prompt_for("neck") and F.KEEP in F.prompt_for("tail")))
 
 
 def g_inputs() -> bool:
@@ -578,21 +608,27 @@ def g_inputs() -> bool:
         def off(where, want):
             return round(float(np.abs(back[where] - want).mean()), 2) if where.any() else 0.0
 
-        seen[n] = (int(made.sum()), off(made, cpu[..., :3][made]), off(outside, 255),
+        seen[n] = (int(made.sum()), off(made, np.array(F.HOLE)), off(outside, 255),
                    off(own, cpu[..., :3][own]))
     alone = (any(s[0] for s in seen.values())
-             and all(s[1] < 8 and s[2] < 3 and s[3] < 8 for s in seen.values()))
+             and all(s[1] < 1 and s[2] < 3 and s[3] < 8 for s in seen.values()))
     secret = json.dumps(doc["target"])
     return (check("every part that hides enough is queued; a prop and a part hiding too little keep "
                   "the CPU fill and say why", queued == want and told, (sorted(queued), doc["skipped"]))
             & check("the canvases are the parts job's own, and what is redrawn is their made pixels",
                     same and mask_ok)
-            & check("the model is shown the part alone: white round it, what it covers as the CPU "
-                    "filled it, its own pixels as drawn", alone, seen)
+            & check("the model is shown the part alone: white round it, what it covers one flat HOLE "
+                    "colour (never the CPU fill), its own pixels as drawn", alone, seen)
             & check("… its long side 1024, each side a multiple of 16", sized)
             & check("fill.json says where it runs, and names no address and no secret",
                     doc["target"] == {"transport": "http", "runOn": "local", "user": "u-author"}
                     and "http" not in secret.replace('"http"', "") and "secret" not in secret))
+
+
+def uploaded_rgb(name: str) -> np.ndarray | None:
+    """A picture a pass uploaded to the fake ComfyUI, RGB, or None."""
+    got = FAKE.uploads.get(name)
+    return np.array(Image.open(io.BytesIO(got)).convert("RGB")) if got else None
 
 
 def g_http() -> bool:
@@ -613,9 +649,16 @@ def g_http() -> bool:
         kept &= (np.array_equal(after[..., 3], cpu[..., 3])
                  and np.array_equal(after[~made], cpu[~made])
                  and float(np.abs(after[made][:, :3].astype(np.int16) - PAINT).max()) <= 2)
+    sent = {n: (uploaded_rgb(f"ftr_{fid}_{n}.png"), uploaded_rgb(f"ftr_{fid}_{n}_start.png")) for n in (A, B)}
+    both = all(
+        shown is not None and start is not None
+        and np.array_equal(shown, np.array(Image.open(io.BytesIO(R2.get(f"{root}/{n}.in.png"))).convert("RGB")))
+        and np.array_equal(start, F.start_input(rgba(R2.get(f"{root}/{n}.cpu.png")), made_mask(n)))
+        for n, (shown, start) in sent.items())
     gone = R2.get(F._pointer(PREFIX, fid)) is None
     return (check("each part's pass runs once on a ComfyUI over HTTP, under the fill's own names",
                   ran and done and once, (ran, {n: doc["parts"][n].get("error") for n in (A, B)}))
+            & check("… shown its in.png (the hole) and started from the part CPU-filled", both)
             & check("the redraw goes into the made pixels only: the frame's own pixels and the silhouette "
                     "are the canvas's", kept)
             & check("the job ends done, its boot pointer gone, each pass timed",
@@ -694,9 +737,7 @@ def g_resume() -> bool:
         fid, root = started([A, B])
         http = F.transport_for({"transport": "http", "user": ""})
         prefix = f"ftr_{fid}_{A}"
-        g = F.graph(f"{prefix}.png", f"{prefix}_mask.png", F.prompt_for(A), 1, http.models(), prefix)
-        ref = http.submit(g, {f"{prefix}.png": R2.get(f"{root}/{A}.in.png"),
-                              f"{prefix}_mask.png": png(F.model_mask(made_mask(A)).astype(np.uint8))})
+        ref = hand_pass(http, root, A, prefix)
         put_doc(fid, lambda d: {**d, "status": "running", "parts": {**d["parts"], A: {
             **d["parts"][A], "status": "submitted", "ref": {**ref, "prefix": prefix},
             "submittedAt": time.time(), "attempts": 1}}})
@@ -744,13 +785,22 @@ def g_resume() -> bool:
             & check("the boot sweep finds an unfinished job by its pointer", swept))
 
 
+def hand_pass(http, root: str, part: str, prefix: str) -> dict:
+    """Part `part`'s Standard pass submitted by hand as `_pass` makes it: its graph and three pictures."""
+    made = made_mask(part)
+    g = F.graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png", F.prompt_for(part), 1,
+                http.models(), prefix)
+    return http.submit(g, {
+        f"{prefix}.png": R2.get(f"{root}/{part}.in.png"),
+        f"{prefix}_start.png": png(F.start_input(rgba(R2.get(f"{root}/{part}.cpu.png")), made)),
+        f"{prefix}_mask.png": png(F.model_mask(made).astype(np.uint8))})
+
+
 def submit_by_hand(fid: str, root: str, part: str, *, at: float | None = None) -> str:
     """Part `part` of job `fid` submitted as a container would have before it went: its prompt id."""
     http = F.transport_for({"transport": "http", "user": ""})
     prefix = f"ftr_{fid}_{part}"
-    g = F.graph(f"{prefix}.png", f"{prefix}_mask.png", F.prompt_for(part), 1, http.models(), prefix)
-    ref = http.submit(g, {f"{prefix}.png": R2.get(f"{root}/{part}.in.png"),
-                          f"{prefix}_mask.png": png(F.model_mask(made_mask(part)).astype(np.uint8))})
+    ref = hand_pass(http, root, part, prefix)
     when = time.time() if at is None else at
     put_doc(fid, lambda d: {**d, "status": "running", "parts": {**d["parts"], part: {
         **d["parts"][part], "status": "submitted", "ref": {**ref, "prefix": prefix},
@@ -875,7 +925,8 @@ def g_serverless() -> bool:
     g = body["input"].get("workflow") or {}
     names = {n["inputs"]["image"] for n in g.values() if n["class_type"] == "LoadImage"}
     imgs = {im["name"]: base64.b64decode(im["image"]) for im in body["input"].get("images") or []}
-    carried = (set(imgs) == names and imgs.get(f"ftr_{fid}_{A}.png") == R2.get(f"{root}/{A}.in.png"))
+    carried = (set(imgs) == names and len(names) == 3
+               and imgs.get(f"ftr_{fid}_{A}.png") == R2.get(f"{root}/{A}.in.png"))
     done = (d["parts"][A]["status"] == "done" and R2.get(f"{root}/{A}.gpu.png") is not None
             and (d["parts"][A].get("usage") or {}).get("seconds") == 6.0)
     FAKE.reset(modes={A: "fail"})
@@ -883,6 +934,12 @@ def g_serverless() -> bool:
     run_job(fid)
     d = job_doc(fid)
     failed = d["parts"][A]["status"] == "failed" and "FAILED" in d["parts"][A]["error"]
+    FAKE.reset(modes={A: "nofile"})
+    fid, _ = started([A], run_on="pod")
+    run_job(fid)
+    nofile = job_doc(fid)["parts"][A]
+    named = (nofile["status"] == "failed"
+             and "has no qwen_image_edit_2509_fp8_e4m3fn.safetensors (unet_name)" in nofile.get("error", ""))
     real = F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS
     F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS = 0.0, 1.0
     try:
@@ -898,9 +955,12 @@ def g_serverless() -> bool:
                 and "rp1" in FAKE.cancelled)
     finally:
         F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS = real
-    return (check("on RunPod the job body carries the graph and both images by the graph's names", carried)
+    return (check("on RunPod the job body carries the graph and its three images by the graph's names",
+                  carried)
             & check("a finished job's picture is kept with the time RunPod billed", done, d["parts"][A])
             & check("a failed RunPod job fails its part", failed)
+            & check("one a worker refused for a model file it lacks names the file (2026-12-02: the "
+                    "stored error was cut before it)", named, nofile.get("error"))
             & check("a job RunPod 404s for a moment is read again, not paid for twice", flaky)
             & check("one it stops knowing is cancelled there before it is sent again", gone,
                     FAKE.cancelled))
@@ -1126,7 +1186,7 @@ def g_crops() -> bool:
             at, wt = F.crop_weight(c, h, w)
             wsum[at] += wt
         covered &= bool(m.any()) and float(wsum[m].min()) >= 1 - 1e-6 and len(crops) <= F.MAX_PASSES
-        pics = [F.crop_input(img, m, c) for c in crops]
+        pics = [F.crop_start(img, m, c) for c in crops]
         back = F.stitched(img, crops, pics)
         exact[name] = round(float(np.abs(back - F.on_white(img, m))[m].mean()), 3)
         seen[name] = [(c["box"], c["size"]) for c in crops]
@@ -1143,13 +1203,13 @@ def g_crops() -> bool:
     one = F.sized((0, 0, 1000, 900), 1000, 900)
     flat_made = np.ones((900, 1000), bool)
     at_one = LARGE[:900, :1000]
-    exact["1x"] = round(float(np.abs(F.stitched(at_one, [one], [F.crop_input(at_one, flat_made, one)])
+    exact["1x"] = round(float(np.abs(F.stitched(at_one, [one], [F.crop_start(at_one, flat_made, one)])
                                      - F.on_white(at_one, flat_made)).max()), 3) if one["size"] == [1008, 912] else -1
     core = cv2.erode(LARGE_MADE.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
     own = hf_energy(LARGE[..., :3], core)
-    std = F.after_of(LARGE, LARGE_MADE, png(F.model_input(LARGE, LARGE_MADE)))
+    std = F.after_of(LARGE, LARGE_MADE, png(F.start_input(LARGE, LARGE_MADE)))
     crops = F.plan_crops(LARGE_MADE)
-    det = F.stitched(LARGE, crops, [F.crop_input(LARGE, LARGE_MADE, c) for c in crops])
+    det = F.stitched(LARGE, crops, [F.crop_start(LARGE, LARGE_MADE, c) for c in crops])
     kept = (round(hf_energy(std[..., :3], core) / own, 2), round(hf_energy(det, core) / own, 2))
     return (check("High detail cuts a padded crop round each hidden area: every made pixel fully "
                   "covered (overlapping crops add to one), at most MAX_PASSES passes",
@@ -1160,7 +1220,7 @@ def g_crops() -> bool:
             & check("… two hidden areas apart are two crops, each shown the other's area as context but "
                     "stitched into its own alone (two drawings are never averaged into a blur)", alone,
                     [(c["take"], c["box"]) for c in two])
-            & check("… and a model that answers what it was shown stitches back where it was cut "
+            & check("… and a model that answers its start picture stitches back where it was cut "
                     "from (exactly, at 1×)", exact["1x"] == 0 and max(exact.values()) < 2.0, exact)
             & check("the made area is redrawn at the part's own resolution or more: a 1400 px torso "
                     "keeps its fine detail through High detail, and loses it through Standard's 1024",
@@ -1224,6 +1284,44 @@ def g_seam() -> bool:
                     (edge, want, after[30, 45, :3])))
 
 
+def magenta_over(rgb: np.ndarray, img: np.ndarray, where: np.ndarray) -> float:
+    """How much more magenta ((R+B)/2 − G) `rgb` has than the canvas `img` in `where`, on average."""
+    def mg(x):
+        x = x[..., :3].astype(np.float32)
+        return (x[..., 0] + x[..., 2]) / 2 - x[..., 1]
+    return float((mg(rgb) - mg(img))[where].mean())
+
+
+def g_cast() -> bool:
+    h, w = 96, 96
+    img = np.dstack([np.zeros((h, w, 3), np.uint8), np.full((h, w), 255, np.uint8)])
+    img[..., :3] = (120, 80, 60)
+    img[:, 90:, 3] = 0
+    m = np.zeros((h, w), bool)
+    m[:, 40:90] = True
+    stripes = np.where((np.arange(w) // 4) % 2 == 0, 30, -30).astype(np.float32)[None, :, None]
+    clean = np.clip(img[..., :3].astype(np.float32) + stripes * m[..., None], 0, 255)
+    cast = clean + np.array([35, -5, 35], np.float32) * m[..., None]
+    core = cv2.erode(m.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    out = F.decast(cast, img, m)
+    lum = np.abs(out @ np.array([0.299, 0.587, 0.114]) - cast @ np.array([0.299, 0.587, 0.114]))[m].max()
+    kept = F.detail_of(out, core)[0] / F.detail_of(cast, core)[0]
+    big = np.dstack([np.kron(cast[..., c], np.ones((2, 2))) for c in range(3)])
+    crop = {"take": [0, 0, w, h], "box": [0, 0, w, h], "size": [w * 2, h * 2]}
+    std = F.after_of(img, m, png(np.clip(np.rint(cast), 0, 255).astype(np.uint8)))
+    det = F.detail_after(img, m, [crop], [np.clip(np.rint(big), 0, 255).astype(np.uint8)], 1)
+    ends = {"decast": round(magenta_over(out, img, core), 2), "standard": round(magenta_over(std, img, core), 2),
+            "detail": round(magenta_over(det, img, core), 2)}
+    return (check("what is left of HOLE in a redraw is taken out: its magenta over the CPU fill's is "
+                  "back within CAST_MIN, Standard and High detail alike (the owner's shin_r: a fifth of "
+                  "its made pixels pink)", all(v <= F.CAST_MIN + 1 for v in ends.values())
+                  and magenta_over(cast, img, core) > 30, ends)
+            & check("… at the same luminance, every bit of the redraw's drawing kept",
+                    lum < 0.5 and kept > 0.97, (round(float(lum), 3), round(kept, 3)))
+            & check("… a redraw with no cast and the frame's own pixels are left exactly as they are",
+                    np.array_equal(F.decast(clean, img, m), clean) and np.array_equal(out[~m], cast[~m])))
+
+
 def g_detail() -> bool:
     # Tiles small enough that a part is several passes (walked, then stitched), and model pictures
     # small enough that the fake answers them inside the deadline: the geometry is the same at any size.
@@ -1260,8 +1358,7 @@ def detail_run() -> bool:
         for g in FAKE.submitted[:sent]:
             mt = re.match(rf"^ftr_{fid}_(.+)_c(\d+)\.png$", g["load"]["inputs"]["image"])
             if mt and mt.group(1) == n:
-                pics[int(mt.group(2))] = F.picture(paint(FAKE.uploads[g["load"]["inputs"]["image"]],
-                                                         FAKE.uploads[g["mask_img"]["inputs"]["image"]]))
+                pics[int(mt.group(2))] = F.picture(FAKE.result(g, FAKE.uploads))
         crops = after_doc["parts"][n]["crops"]
         if got is None or sorted(pics) != list(range(len(crops))):
             own = False
@@ -1278,7 +1375,7 @@ def detail_run() -> bool:
     R2.delete(f"{root}/{A}.gpu.png")
     resumed = run_job(fid) and len(FAKE.submitted) == sent + 1 and R2.get(f"{root}/{A}.gpu.png") == first
     passes = sum(after_doc["parts"][n]["passes"] for n in (A, B))
-    sizes = True
+    sizes, holed = True, True
     for g in FAKE.submitted[:sent]:
         name = g["load"]["inputs"]["image"]
         mt = re.match(rf"^ftr_{fid}_(.+)_c(\d+)\.png$", name)
@@ -1288,7 +1385,14 @@ def detail_run() -> bool:
         part = mt.group(1)
         crop = after_doc["parts"][part]["crops"][int(mt.group(2))]
         shown = np.array(Image.open(io.BytesIO(FAKE.uploads[name])).convert("RGB"))
-        sizes &= np.array_equal(shown, F.crop_input(MADE["images"][part], made_mask(part), crop))
+        start = uploaded_rgb(g[g["enc"]["inputs"]["pixels"][0]]["inputs"]["image"])
+        sizes &= (np.array_equal(shown, F.crop_input(MADE["images"][part], made_mask(part), crop))
+                  and start is not None
+                  and np.array_equal(start, F.crop_start(MADE["images"][part], made_mask(part), crop)))
+        x0, y0, x1, y1 = crop["box"]
+        k = crop["size"][0] // (x1 - x0)
+        hid = np.kron(F._cut(made_mask(part), crop["box"], False), np.ones((k, k), bool))
+        holed &= bool(hid.any()) and bool((shown[hid] == F.HOLE).all()) and not (start[hid] == F.HOLE).all(1).any()
     kept, painted = True, True
     for n in (A, B):
         cpu, got = rgba(R2.get(f"{root}/{n}.cpu.png")), R2.get(f"{root}/{n}.gpu.png")
@@ -1312,6 +1416,8 @@ def detail_run() -> bool:
                   planned, {n: doc["parts"][n].get("passes") for n in (A, B)})
             & check("… each pass runs once on the fake ComfyUI, shown exactly its own crop at its model size",
                     ran and sent == passes and sizes, (sent, passes))
+            & check("… each shown what its crop covers one flat HOLE colour, and started from it "
+                    "CPU-filled (no HOLE in the start picture)", holed)
             & check("… and each crop is stitched from its own pass's picture", own)
             & check("… a part left between its passes goes on from there: only what is left is sent, "
                     "and it is stitched with the pass kept from before", resumed)
@@ -1328,7 +1434,8 @@ GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_mode
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
           "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
-          "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "detail": g_detail}
+          "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
+          "detail": g_detail}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1363,12 +1470,19 @@ def no_images(self, g, images):
     return real_submit(self, g, {})
 
 
-def grey_hole(img, made):
-    """The graph before the real runs: what the part covers shown grey, the CPU fill dropped."""
-    out = real_input(img, made)
-    m = cv2.resize(made.astype(np.uint8), (out.shape[1], out.shape[0]), interpolation=cv2.INTER_NEAREST)
-    out[m.astype(bool)] = GREY
-    return out
+def latent_from_hole(*a, **kw):
+    """The latent started from what the edit node is shown (the hole), not the CPU fill."""
+    g = real_graph(*a, **kw)
+    g["enc"]["inputs"]["pixels"] = ["load", 0]
+    return g
+
+
+def shown_start(*a, **kw):
+    """main's graph: the edit node shown the latent's start picture, the CPU fill (the copy the owner saw)."""
+    g = real_graph(*a, **kw)
+    for n in ("pos", "neg"):
+        g[n]["inputs"]["image1"] = ["start", 0]
+    return g
 
 
 def history_first(self, ref):
@@ -1384,6 +1498,15 @@ def history_first(self, ref):
 real_pass = F._pass
 real_redrawn = P.redrawn
 real_crop_input, real_detail_after, real_start = F.crop_input, F.detail_after, F.start
+real_crop_start = F.crop_start
+real_decast = F.decast
+
+
+def darkened_decast(rgb, img, made):
+    """The cast taken out by cutting red and blue alone: no magenta, but the drawing darkened."""
+    out = real_decast(rgb, img, made)
+    out[..., 1] = rgb[..., 1]
+    return out
 real_crop_weight = F.crop_weight
 
 
@@ -1395,6 +1518,10 @@ def one_fitted_crop(made):
 
 def shifted_input(img, made, crop):
     return real_crop_input(img, made, {**crop, "box": [b + 2 for b in crop["box"]]})
+
+
+def shifted_start(img, made, crop):
+    return real_crop_start(img, made, {**crop, "box": [b + 2 for b in crop["box"]]})
 
 
 def as_standard(payload, **kw):
@@ -1409,8 +1536,13 @@ MUTANTS = [
     ("inputs", "the part's canvas shown with no white round it",
      lambda: patched(F, "model_input", lambda img, made: real_input(
          np.dstack([img[..., :3], np.full(img.shape[:2], 255, np.uint8)]), made))),
-    ("inputs", "what it covers shown grey, the CPU fill dropped", lambda: patched(F, "model_input", grey_hole)),
-    ("graph", "the made pixels drawn from nothing (denoise 1.0)", lambda: patched(F, "DENOISE", 1.0)),
+    ("inputs", "what it covers shown as the CPU filled it (main's graph: the copy the owner saw)",
+     lambda: patched(F, "model_input", F.start_input)),
+    ("graph", "main's denoise, 0.65", lambda: patched(F, "DENOISE", 0.65)),
+    ("graph", "the latent started from the hole the model is shown", lambda: patched(F, "graph", latent_from_hole)),
+    ("graph", "the edit node shown the CPU fill (main's graph)", lambda: patched(F, "graph", shown_start)),
+    ("serverless", "a worker's error cut at 300 characters, the missing file with it",
+     lambda: patched(F, "worker_error", lambda raw: raw[:300])),
     ("http", "the redraw put over the frame's own pixels too", lambda: patched(F, "after_of", lambda img, made, res: real_after(img, img[..., 3] > 0, res))),
     ("http", "the silhouette redrawn", lambda: patched(F, "after_of", lambda img, made, res: np.dstack([
         real_after(img, made, res)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
@@ -1444,8 +1576,12 @@ MUTANTS = [
      lambda: patched(comfy, "routed_headers", lambda base, env: dict(base))),
     ("crops", "one crop of the whole hidden area, fitted to 1 MP (below a big part's resolution)",
      lambda: patched(F, "plan_crops", one_fitted_crop)),
-    ("crops", "a crop shown to the model 2 px off where it is stitched back",
+    ("crops", "a crop's start picture 2 px off where it is stitched back",
+     lambda: patched(F, "crop_start", shifted_start)),
+    ("detail", "a crop's hole shown to the model 2 px off its start picture",
      lambda: patched(F, "crop_input", shifted_input)),
+    ("detail", "High detail's crops shown the CPU fill where the part is hidden",
+     lambda: patched(F, "crop_input", F.crop_start)),
     ("crops", "the crops not padded round what they redraw",
      lambda: (lambda u1, u2: lambda: (u1(), u2()))(patched(F, "PAD_MIN", 1), patched(F, "PAD_SHARE", 0.0))),
     ("crops", "a crop stitched into all it was shown, context and all",
@@ -1455,6 +1591,11 @@ MUTANTS = [
      lambda: patched(F, "sized", lambda box: F.fitted(box))),
     ("match", "the made pixels' detail left unmatched", lambda: patched(F, "matched", lambda rgb, img, made, seed: rgb)),
     ("seam", "a hard seam", lambda: patched(F, "seam_weight", lambda img, made: made.astype(np.float32))),
+    ("cast", "HOLE's cast left in the redraw", lambda: patched(F, "decast", lambda rgb, img, made: rgb)),
+    ("cast", "the cast taken out of the frame's own pixels too",
+     lambda: patched(F, "decast", lambda rgb, img, made: real_decast(rgb, img, np.ones_like(made)))),
+    ("cast", "the cast moved by darkening (green kept, red and blue cut)",
+     lambda: patched(F, "decast", darkened_decast)),
     ("detail", "High detail run as Standard", lambda: patched(F, "start", as_standard)),
     ("detail", "the silhouette taken from the stitch", lambda: patched(F, "detail_after", lambda img, made, c, p, s: np.dstack([
         real_detail_after(img, made, c, p, s)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),

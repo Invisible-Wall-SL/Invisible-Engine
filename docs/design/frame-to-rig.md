@@ -1489,14 +1489,17 @@ crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
   shape, not the frame's own) are what is redrawn; the frame's own pixels and the silhouette (the
   CPU path's alpha, made outline and all) never change. A part making under 200 px keeps the CPU
   fill (a seam that thin is what Telea paints well), and so does a prop (nothing behind it is made).
-- **One masked pass per part, the part alone** (§4.4): the canvas on white with its made pixels as
-  the CPU filled them (opaque), scaled so its long side is 1024 (sides multiples of 16), the made
-  pixels grown 4 px as the latent noise mask, **noised 0.65 of the way**, so the model repaints the
-  smear rather than drawing the hole from nothing; Qwen-Image-Edit-2509 with T6's files and settings
-  (20 steps, CFG 2.5, CFGNorm 1, shift 3, euler simple), ComfyUI core nodes only, and an instruction
-  per kind of part to repaint its smeared patches (the torso's says not to draw arms or hands). The
-  result is scaled back and taken only in the made pixels. The first graph showed a grey hole at
-  denoise 1.0; the real runs below are why it changed.
+- **One masked pass per part, the part alone** (§4.4): the canvas on white scaled so its long side
+  is 1024 (sides multiples of 16), the made pixels grown 4 px as the latent noise mask;
+  Qwen-Image-Edit-2509 with T6's files and settings (20 steps, CFG 2.5, CFGNorm 1, shift 3, euler
+  simple), ComfyUI core nodes only. **The edit model copies its reference picture inside the mask**,
+  so what it is shown there decides the result: shown a grey hole (the first graph, 1.0) it gave the
+  grey back; shown the CPU fill (the second graph, 0.65) it gave the CPU fill back, 2–8 / 255 off it
+  (the owner's report, 2026-12-02). So (as built 2026-12-02) the edit node is shown the made pixels
+  as one flat magenta, the instruction per kind of part names that colour as where the part is
+  hidden (never what was in front of it), and only the latent starts from the CPU fill, **noised
+  0.75 of the way**: at 0.9 and 1.0 the model kept the magenta. The result is scaled back and taken
+  only in the made pixels. Measurements: [status/rigger](../status/rigger.md) Recent changes.
 - **Queued and resumed.** `POST` makes and stores the canvases (seconds of CPU) and answers the
   queued job; one redraw of a cut runs at a time (a second is refused while one runs, so two tabs or
   a retry never pay twice). A thread runs its passes, one pass at a time in the process (serial GPU
