@@ -12,11 +12,13 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    occluder back into it): the part on white scaled to LONG_SIDE, what it covers shown as one flat
    HOLE colour, the latent started from the CPU fill there, that area grown GROW px as the latent
    noise mask, denoised DENOISE of the way, and an instruction per kind of part naming the HOLE
-   colour as where the part is hidden. The edit model copies its reference picture inside the mask:
-   shown a grey hole it gave the grey back (the first real run), shown the CPU fill it gave the CPU
-   fill back (the owner's frame, 2026-12-02). So the reference shows nothing there to copy, and only
-   the latent carries the CPU fill's colours; a cast of HOLE the model leaves is taken out after the
-   pass (`decast`).
+   colour as where the part is hidden. The head is a face drawn, not a part continued: its
+   instruction says it wears no eyewear and names the features the cut says it hides (kept in its
+   record as `hides`), and its hidden areas are noised deeper in their core (`core_of`). The edit
+   model copies its reference picture inside the mask: shown a grey hole it gave the grey back (the
+   first real run), shown the CPU fill it gave the CPU fill back (the owner's frame, 2026-12-02). So
+   the reference shows nothing there to copy, and only the latent carries the CPU fill's colours; a
+   cast of HOLE the model leaves is taken out after the pass (`decast`).
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -99,6 +101,15 @@ STEPS, CFG, SHIFT = 20, 2.5, 3.0
 HOLE = (255, 0, 255)
 HOLE_NAME = "magenta"
 DENOISE = 0.75
+# The head's hidden areas are noised more in their core (ComfyUI core's Differential Diffusion: the
+# noise mask is the strength map, DENOISE at the grown area's edge rising to CORE_DENOISE CORE_DEPTH
+# canvas px in): a face is drawn there, not continued. At 0.75 throughout the model kept the CPU
+# fill's shapes: the eyes behind the glasses came back as one eye and smooth skin, the lips under a
+# hand as a cheek; with the core at 0.95 both eyes, the brows and the lips were drawn on five seeds
+# of five.
+# Every other part keeps 0.75 throughout: the torso's core at 0.95 grew a forearm and a hand where
+# the arm had been (the owner's frame on an R&D pod, 2026-12-02).
+CORE_DENOISE, CORE_DEPTH = 0.95, 12
 # …but a cast of HOLE stays where a hidden area is thin or deep under a joint (the owner's shin_r: a
 # fifth of its made pixels pink). It is taken out after the pass (`decast`): the redraw's magenta,
 # (R+B)/2 − G, above the CPU fill's, both blurred CAST_SIGMA px over the made pixels, is moved into
@@ -174,7 +185,6 @@ PARTS_SAID = {
     "torso": ("shirt and body", " behind where the arms and hands were", "fabric, folds, print",
               "arms, hands or fingers"),
     "neck": ("neck", "", "skin, collar or jewellery", "a chin, a hand or fingers"),
-    "head": ("head", "", "skin, eyes, hair", "glasses, a hand or fingers"),
     "upper_arm": ("upper arm", ", ending in a rounded elbow", "skin or sleeve, muscles, tattoos",
                   "a forearm, a hand or fingers"),
     "lower_arm": ("forearm", ", up to the wrist", "skin or sleeve, jewellery", "a hand or fingers"),
@@ -187,6 +197,15 @@ PARTS_SAID = {
     "foot": ("foot", "", "shoe or skin, laces", ""),
 }
 OTHER_SAID = ("part of the character", "", "material", "anything that was in front of it")
+# The head is told it is a face with nothing worn on it or in front of it, and which of its features
+# the hidden areas hold (`rig_frame_parts.face_hidden`): told only "head … skin, eyes, hair" and "do not
+# draw glasses", the model drew eyes inside the lenses' outline, completed the rims left round them
+# as glasses frames and painted the mouth under a hand as a cheek with no lips (the owner's NellyRigtest
+# frame 10, 2026-12-02).
+FACE_SAID = {"eyes": "both eyes, open", "brows": "the eyebrows", "nose": "the nose",
+             "mouth": "the whole mouth with both lips", "chin": "the chin"}
+NO_EYEWEAR = (" The face wears no glasses, sunglasses or other eyewear and nothing is in front of it: "
+              "draw no frames, lenses, hand or fingers.")
 DETAIL_ASK = (" Match the sharpness, fine texture and line detail of the surrounding painted areas: "
               "no blur, no smoothing.")
 
@@ -226,13 +245,20 @@ def kind_of(part: str) -> str:
     return part[:-2] if part[-2:] in ("_l", "_r") else part
 
 
-def prompt_for(part: str, quality: str = "standard") -> str:
+def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = ()) -> str:
     """The pass's instruction: paint the HOLE colour (where the part is hidden) as the part going on,
-    never what was in front of it; keep the rest."""
-    noun, end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
-    ask = (f"The flat {HOLE_NAME} area is where this {noun} is hidden. Paint all of it as the {noun} "
-           f"continuing there{end}: the same {stuff}, colours, lighting and shading as round it, so no "
-           f"{HOLE_NAME} is left." + (f" Do not draw {front}." if front else ""))
+    never what was in front of it; keep the rest. The head's names the face's features `hides`."""
+    if kind_of(part) == "head":
+        said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
+        ask = (f"The flat {HOLE_NAME} areas are where this head and face are hidden. Paint all of them "
+               "as the face and head continuing there" + (": " + ", ".join(said) if said else "")
+               + f", with the same skin, hair, colours, lighting and shading as round them, so no "
+               f"{HOLE_NAME} is left." + NO_EYEWEAR)
+    else:
+        noun, end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
+        ask = (f"The flat {HOLE_NAME} area is where this {noun} is hidden. Paint all of it as the {noun} "
+               f"continuing there{end}: the same {stuff}, colours, lighting and shading as round it, so "
+               f"no {HOLE_NAME} is left." + (f" Do not draw {front}." if front else ""))
     return ask + KEEP + (DETAIL_ASK if quality == "detail" else "")
 
 
@@ -283,10 +309,34 @@ def _grown(made: np.ndarray) -> np.ndarray:
     return cv2.dilate(made.astype(np.uint8), grow) * 255
 
 
-def model_mask(made: np.ndarray) -> np.ndarray:
-    """The made pixels grown GROW px (the redraw blends into the part's own), at `scaled_size`."""
-    size = scaled_size(made.shape[1], made.shape[0])
-    return cv2.resize(_grown(made), size, interpolation=cv2.INTER_NEAREST)
+def core_of(part: str) -> float:
+    """How far the core of a part's hidden areas is noised: CORE_DENOISE for the head, DENOISE (as
+    their edge) for every other part."""
+    return CORE_DENOISE if kind_of(part) == "head" else DENOISE
+
+
+def strength(made: np.ndarray, core: float = DENOISE) -> np.ndarray:
+    """The noise mask at the canvas's size: the made pixels grown GROW px (the redraw blends into the
+    part's own). With a `core` past DENOISE it is Differential Diffusion's strength map (255 = `core`):
+    DENOISE at the grown area's edge rising to `core` CORE_DEPTH px in, 0 elsewhere."""
+    if core <= DENOISE:
+        return _grown(made)
+    grown = _grown(made) > 0
+    depth = cv2.distanceTransform(grown.astype(np.uint8), cv2.DIST_L2, 5)
+    edge = DENOISE / core
+    v = np.where(grown, edge + (1 - edge) * np.clip(depth / CORE_DEPTH, 0.0, 1.0), 0.0)
+    return np.clip(np.rint(v * 255), 0, 255).astype(np.uint8)
+
+
+def _sized(mask: np.ndarray, size, core: float) -> np.ndarray:
+    """A noise mask at the model's `size`: a strength map resized smoothly, a plain mask nearest."""
+    smooth = core > DENOISE
+    return cv2.resize(mask, tuple(size), interpolation=cv2.INTER_LINEAR if smooth else cv2.INTER_NEAREST)
+
+
+def model_mask(made: np.ndarray, core: float = DENOISE) -> np.ndarray:
+    """The made pixels' `strength`, at `scaled_size`."""
+    return _sized(strength(made, core), scaled_size(made.shape[1], made.shape[0]), core)
 
 
 # --- High detail: crop and stitch ------------------------------------------------------------------
@@ -463,10 +513,9 @@ def crop_input(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
     return holed(crop_start(img, made, crop), _cut(made, crop["box"], False))
 
 
-def crop_mask(made: np.ndarray, crop: dict) -> np.ndarray:
-    """The made pixels grown GROW px, cut to the crop, at its model size."""
-    return cv2.resize(_cut(_grown(made), crop["box"], 0), tuple(crop["size"]),
-                      interpolation=cv2.INTER_NEAREST)
+def crop_mask(made: np.ndarray, crop: dict, core: float = DENOISE) -> np.ndarray:
+    """The made pixels' `strength`, cut to the crop, at its model size."""
+    return _sized(_cut(strength(made, core), crop["box"], 0), crop["size"], core)
 
 
 def _ramp(a: int, b: int, n: int) -> np.ndarray:
@@ -624,12 +673,14 @@ def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures:
     return after
 
 
-def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dict, prefix: str) -> dict:
+def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dict, prefix: str,
+          core: float = DENOISE) -> dict:
     """One masked pass as a ComfyUI API prompt, ComfyUI core nodes only: Qwen-Image-Edit-2509 shown
     the part with what it covers HOLE (`image`) and told to paint the part there, the latent started
-    from the CPU fill (`start`) with the mask as its noise mask (denoised DENOISE of the way), the
-    decode saved."""
-    return {
+    from the CPU fill (`start`) with the mask as its noise mask, denoised DENOISE of the way; with a
+    `core` past DENOISE, the mask is Differential Diffusion's strength map, `core` in a hidden area's
+    core (`strength`). The decode saved."""
+    g = {
         "load": {"class_type": "LoadImage", "inputs": {"image": image}},
         "start": {"class_type": "LoadImage", "inputs": {"image": start}},
         "mask_img": {"class_type": "LoadImage", "inputs": {"image": mask}},
@@ -655,6 +706,10 @@ def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dic
         "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
         "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
     }
+    if core > DENOISE:
+        g["dd"] = {"class_type": "DifferentialDiffusion", "inputs": {"model": ["norm", 0]}}
+        g["sample"]["inputs"].update(model=["dd", 0], denoise=core)
+    return g
 
 
 def after_of(img: np.ndarray, made: np.ndarray, result: bytes) -> np.ndarray:
@@ -1010,6 +1065,8 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         recs[n] = {"status": "queued", "seed": (seed + i) % 2 ** 53, "made_px": count,
                    "size": [w, h], "scaled": list(scaled_size(w, h)), "attempts": 0, "passes": 1,
                    "estSeconds": standard, "standardSeconds": standard}
+        if n in made["hides"]:
+            recs[n]["hides"] = made["hides"][n]
         if quality == "patch":
             recs[n].update(estSeconds=0)
         elif quality == "detail":
@@ -1235,12 +1292,15 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             crops, k = rec.get("crops"), int(rec.get("crop") or 0)
             prefix = f"ftr_{doc['fill']}_{part}" + (f"_c{k}" if crops else "")
             made, img = _mask_of(root, part), _canvas_of(root, part)
+            core = core_of(part)
             images = {f"{prefix}.png": _get(input_key(root, part, k)),
                       f"{prefix}_start.png": _png(crop_start(img, made, crops[k]) if crops
                                                   else start_input(img, made)),
-                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k]) if crops else model_mask(made))}
+                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k], core) if crops
+                                                 else model_mask(made, core))}
             g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
-                      prompt_for(part, "detail" if crops else "standard"), rec["seed"] + k, models, prefix)
+                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or ()),
+                      rec["seed"] + k, models, prefix, core)
             try:
                 ref = transport.submit(g, images)
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill

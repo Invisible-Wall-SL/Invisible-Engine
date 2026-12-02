@@ -9,7 +9,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
 
 - graph: one masked pass is ComfyUI core nodes only, every link resolves, the model files are the T6
   variant blueprint's (one transfer serves both), its sampler settings are T6's, the noise mask is
-  the part's mask, the edit node is shown the part with what it covers one flat HOLE colour its
+  the part's mask and Differential Diffusion's strength map (0.75 at a hidden area's edge, 0.95 in its
+  core), the edit node is shown the part with what it covers one flat HOLE colour its
   instruction names, and the latent starts from the CPU fill (the owner's frame: shown the CPU fill,
   the edit model gave it back);
 - inputs: the canvases are the parts job's own; what is redrawn is a part's made pixels; the model
@@ -57,6 +58,9 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   into the CPU fill, the own pixels and the silhouette untouched;
 - cast: what is left of HOLE in a redraw is taken out (Standard and High detail) at the same
   luminance, its drawing kept; a redraw with no cast and the own pixels are left as they are;
+- face: the head's record keeps the face features the cut says it hides, and its pass is told it is a
+  face with no eyewear and nothing in front of it, naming them; every other part's instruction is
+  #2041's word for word;
 - detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE)
   and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
   left between passes goes on from there; the quality round-trips and an unknown one is refused;
@@ -108,9 +112,10 @@ NO_FILE_ERROR = (
     "['qwen_image_fp8_e4m3fn.safetensors']\", \"extra_info\": {\"input_name\": \"unet_name\"}}], "
     "\"dependent_outputs\": [\"save\"], \"class_type\": \"UNETLoader\"}}} [worker abc123]")
 DEADLINE = 3.0
-# The denoise the real A/B picked on the owner's frame (2026-12-02): at 0.9 and 1.0 the model kept the
-# HOLE colour; at 0.75 it painted the part there.
-WANT_DENOISE = 0.75
+# The denoise the real A/B picked on the owner's frame (2026-12-02): at 0.9 and 1.0 throughout the
+# model kept the HOLE colour; at 0.75 it painted the part there, but kept the CPU fill's shapes where a
+# hole is wide (one eye behind the glasses, no lips under a hand) until the core went to 0.95.
+WANT_DENOISE, WANT_CORE = 0.75, 0.95
 
 
 def check(label: str, cond, detail: str = "") -> bool:
@@ -221,7 +226,8 @@ def made_mask(part: str) -> np.ndarray:
 # --- the fake ComfyUI and RunPod ---------------------------------------------------------------
 
 CORE = {"LoadImage", "ImageToMask", "UNETLoader", "CLIPLoader", "VAELoader", F.EDIT_NODE, "VAEEncode",
-        "SetLatentNoiseMask", "ModelSamplingAuraFlow", "CFGNorm", "KSampler", "VAEDecode", "SaveImage"}
+        "SetLatentNoiseMask", "ModelSamplingAuraFlow", "CFGNorm", "DifferentialDiffusion", "KSampler",
+        "VAEDecode", "SaveImage"}
 
 
 def paint(image: bytes, mask: bytes) -> bytes:
@@ -548,6 +554,16 @@ def g_graph() -> bool:
     started_from = g[g[noise["inputs"]["samples"][0]]["inputs"]["pixels"][0]]["inputs"].get("image")
     edits = [g[s[k][0]] for k in ("positive", "negative")]
     shown = [g[e["inputs"]["image1"][0]]["inputs"].get("image") for e in edits]
+    square = np.zeros((200, 200), bool)
+    square[50:150, 50:150] = True
+    st = F.strength(square, F.core_of("head"))
+    row = st[100, :100].astype(int)
+    edge = int(round(WANT_DENOISE / WANT_CORE * 255))
+    ramp = (int(row[50 - F.GROW]), int(st[100, 100]), int(row[50 - F.GROW - 1]),
+            bool(np.all(np.diff(row[50 - F.GROW:100]) >= 0)))
+    face = F.graph("a.png", "a_start.png", "a_mask.png", F.prompt_for("head"), 5, F.Serverless().models(),
+                   "ftr_x", F.core_of("head"))
+    fs = face["sample"]["inputs"]
     return (check("one pass is ComfyUI core nodes only, every link resolving",
                   not graph_problem(g, have), graph_problem(g, have))
             & check("its model files are the T6 variant blueprint's", {f: n for (_c, f), n in F.MODELS.items()}
@@ -556,8 +572,19 @@ def g_graph() -> bool:
                     all(s[k] == ks[k] for k in ("steps", "cfg", "sampler_name", "scheduler"))
                     and g["shift"]["inputs"]["shift"] == shift and g["norm"]["inputs"]["strength"] == norm,
                     s)
-            & check(f"the made pixels are noised {WANT_DENOISE} of the way (the owner's frame, real "
-                    "passes on an R&D pod)", s["denoise"] == WANT_DENOISE, s["denoise"])
+            & check(f"a part's hidden areas are noised {WANT_DENOISE} of the way, its noise mask the made "
+                    "pixels grown (#2041's graph: deeper, the torso grew an arm)",
+                    s["denoise"] == WANT_DENOISE and s["model"] == ["norm", 0] and "dd" not in g
+                    and F.core_of("torso") == F.core_of("hand_l") == WANT_DENOISE
+                    and np.array_equal(F.strength(square), F._grown(square)), s["denoise"])
+            & check(f"the head's are noised {WANT_DENOISE} at their edge and {WANT_CORE} in their core "
+                    "(Differential Diffusion: a face is drawn there; the owner's frame, real passes)",
+                    fs["denoise"] == WANT_CORE
+                    and face[fs["model"][0]]["class_type"] == "DifferentialDiffusion"
+                    and face[fs["model"][0]]["inputs"]["model"] == ["norm", 0]
+                    and not graph_problem(face, have)
+                    and abs(ramp[0] - edge) <= 6 and ramp[1:] == (255, 0, True),
+                    (fs["denoise"], ramp, edge))
             & check("the latent's noise mask is the part's mask, and the latent starts from the CPU "
                     "fill (`a_start.png`), never from what the edit node is shown",
                     masked and started_from == "a_start.png", started_from)
@@ -623,6 +650,49 @@ def g_inputs() -> bool:
             & check("fill.json says where it runs, and names no address and no secret",
                     doc["target"] == {"transport": "http", "runOn": "local", "user": "u-author"}
                     and "http" not in secret.replace('"http"', "") and "secret" not in secret))
+
+
+# #2041's instruction for the torso, word for word: the face's change leaves every other part's alone.
+TORSO_SAID = ("The flat magenta area is where this shirt and body is hidden. Paint all of it as the shirt "
+              "and body continuing there behind where the arms and hands were: the same fabric, folds, "
+              "print, colours, lighting and shading as round it, so no magenta is left. Do not draw arms, "
+              "hands or fingers.")
+NO_EYEWEAR = "The face wears no glasses, sunglasses or other eyewear and nothing is in front of it"
+
+
+def g_face() -> bool:
+    # The owner's NellyRigtest frame 10: told "head … skin, eyes, hair", the model drew the glasses'
+    # rims back as frames and the mouth under a hand as a cheek with no lips.
+    FAKE.reset()
+    other = A if A != "head" else B
+    fid, _ = started(["head", other])
+    recs = job_doc(fid)["parts"]
+    hides = MADE["hides"].get("head") or []
+    ran = run_job(fid)
+    said = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]: g["pos"]["inputs"]["prompt"]
+            for g in FAKE.submitted}
+    cores = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]:
+             (g["sample"]["inputs"]["denoise"], "dd" in g) for g in FAKE.submitted}
+    told = F.prompt_for("head", "standard", hides)
+    mouth = F.prompt_for("head", "standard", ["mouth"])
+    return (check("the head's record names the face features its hidden pixels cover (the cut's face "
+                  "mesh); no other part's has any",
+                  hides and recs["head"].get("hides") == hides and "hides" not in recs[other],
+                  (hides, recs["head"].get("hides")))
+            & check("the head's pass is told it is a face with no eyewear and nothing in front of it, "
+                    "and which features to paint there",
+                    ran and said.get("head") == told and NO_EYEWEAR in told
+                    and all(F.FACE_SAID[f] in told for f in hides), said.get("head"))
+            & check("…naming only what is hidden (a hand over the mouth: the lips, not the eyes)",
+                    F.FACE_SAID["mouth"] in mouth and F.FACE_SAID["eyes"] not in mouth
+                    and NO_EYEWEAR in F.prompt_for("head"))
+            & check("…and its pass deepens the core (Differential Diffusion), no other part's",
+                    cores.get("head") == (WANT_CORE, True)
+                    and cores.get(other) == (WANT_DENOISE, False), cores)
+            & check("every other part's instruction is #2041's, word for word",
+                    F.prompt_for("torso") == TORSO_SAID + F.KEEP
+                    and said.get(other) == F.prompt_for(other) and "eyewear" not in said.get(other, ""),
+                    said.get(other)))
 
 
 def uploaded_rgb(name: str) -> np.ndarray | None:
@@ -1435,7 +1505,7 @@ GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_mode
           "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
-          "detail": g_detail}
+          "detail": g_detail, "face": g_face}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1524,6 +1594,25 @@ def shifted_start(img, made, crop):
     return real_crop_start(img, made, {**crop, "box": [b + 2 for b in crop["box"]]})
 
 
+def flat_graph(*a, **kw):
+    g = real_graph(*a, **kw)
+    g.pop("dd", None)
+    g["sample"]["inputs"].update(model=["norm", 0], denoise=F.DENOISE)
+    return g
+
+
+real_prompt_for = F.prompt_for
+
+
+def main_prompt_for(part: str, quality: str = "standard", hides=()) -> str:
+    if F.kind_of(part) != "head":
+        return real_prompt_for(part, quality)
+    return ("The flat magenta area is where this head is hidden. Paint all of it as the head continuing "
+            "there: the same skin, eyes, hair, colours, lighting and shading as round it, so no magenta "
+            "is left. Do not draw glasses, a hand or fingers." + F.KEEP
+            + (F.DETAIL_ASK if quality == "detail" else ""))
+
+
 def as_standard(payload, **kw):
     return real_start({k: v for k, v in payload.items() if k != "quality"}, **kw)
 
@@ -1539,6 +1628,12 @@ MUTANTS = [
     ("inputs", "what it covers shown as the CPU filled it (main's graph: the copy the owner saw)",
      lambda: patched(F, "model_input", F.start_input)),
     ("graph", "main's denoise, 0.65", lambda: patched(F, "DENOISE", 0.65)),
+    ("graph", "the head's core noised as its edge (#2041's graph)", lambda: patched(F, "graph", flat_graph)),
+    ("graph", "the head's strength map flat over a hidden area",
+     lambda: patched(F, "strength", lambda made, core=0.75: F._grown(made))),
+    ("graph", "every part's core noised as the head's (the torso grew an arm)",
+     lambda: patched(F, "core_of", lambda part: F.CORE_DENOISE)),
+    ("face", "the head's pass sent without its core", lambda: patched(F, "core_of", lambda part: F.DENOISE)),
     ("graph", "the latent started from the hole the model is shown", lambda: patched(F, "graph", latent_from_hole)),
     ("graph", "the edit node shown the CPU fill (main's graph)", lambda: patched(F, "graph", shown_start)),
     ("serverless", "a worker's error cut at 300 characters, the missing file with it",
@@ -1605,6 +1700,13 @@ MUTANTS = [
      lambda: patched(F, "input_key", lambda root, part, k: f"{root}/{part}.in.png")),
     ("route", "the project's Run generation on ignored",
      lambda: patched(__import__("ui_server"), "RUN_ON_OPTIONS", {})),
+    ("face", "the head told only 'head … skin, eyes, hair' (main's instruction)",
+     lambda: patched(F, "prompt_for", main_prompt_for)),
+    ("face", "the face's features not kept with the job",
+     lambda: patched(P, "build", lambda v, **kw: ({**cached_build(v, **kw)[0], "hides": {}},
+                                                  cached_build(v, **kw)[1]))),
+    ("face", "the head's eyewear not ruled out",
+     lambda: patched(F, "NO_EYEWEAR", "")),
 ]
 
 print("\nmutants: each must turn its guard red")
