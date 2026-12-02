@@ -650,6 +650,34 @@ def g_glasses() -> bool:
                     not still, still))
 
 
+def g_hood() -> bool:
+    # The owner's NellyRigtest frame 10: a hood round the face put its sunglasses in the torso's hull,
+    # made there as a glasses-shaped patch every fill (CPU, Patch, GPU) painted back as sunglasses.
+    # The fixture's own figure in a hood: a band round its head and glasses drawn as the torso.
+    j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
+    masks, hosts = P.part_masks(labels, cut)
+    P.glasses_frame(masks, hosts)
+    face = masks["head"] | masks["prop_glasses"]
+    ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (61, 61))
+    hood = cv2.dilate(face.astype(np.uint8), ring).astype(bool) & ~face & (masks["torso"] | (alpha < 128))
+    hooded = alpha.copy()
+    hooded[hood] = 255
+    masks = {n: (m | hood if n == "torso" else m & ~hood) for n, m in masks.items()}
+    lay = P.layers(masks, hosts, v["order"], j, hooded)
+    vis = {n: m & (hooded > 127) for n, m in masks.items()}
+    reach = P.shape_of("torso", vis, j, hooded > 127, hooded)["whole"]
+    worn = lay["prop_glasses"]["vis"] | lay["prop_earring_l"]["vis"]
+    bracelet = lay["prop_wrist_r"]["vis"] & reach
+    return (check("a torso in a hood is never made behind what the head wears: behind a prop is its host",
+                  bool((reach & worn).any()) and not (lay["torso"]["whole"] & worn).any(),
+                  (int((reach & worn).sum()), int((lay["torso"]["whole"] & worn).sum())))
+            & check("…the head is (whole under its glasses), and the torso still is behind a bracelet on "
+                    "the arm folded over it",
+                    bool((worn <= lay["head"]["whole"]).all()) and bool(bracelet.any())
+                    and bool((bracelet <= lay["torso"]["occluded"]).all()),
+                    (int(bracelet.sum()), int((bracelet & ~lay["torso"]["occluded"]).sum()))))
+
+
 def g_face_hidden() -> bool:
     j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
     masks, hosts = P.part_masks(labels, cut)
@@ -676,7 +704,7 @@ def g_face_hidden() -> bool:
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
-          "face_hidden": g_face_hidden}
+          "hood": g_hood, "face_hidden": g_face_hidden}
 for g in GUARDS.values():
     g()
 
@@ -772,6 +800,12 @@ MUTANTS = [
      lambda: patched(P, "glasses_frame", every_prop_framed)),
     ("glasses", "the frame taken from whatever lies round the glasses, not only their host",
      lambda: patched(P, "glasses_frame", frame_from_anything)),
+    ("hood", "the torso made behind what the head wears (main's hull)",
+     lambda: patched(P, "shape_of", lambda part, vis, j, inside, a, hosts=None: real_shape_of(
+         part, vis, j, inside, a))),
+    ("hood", "the torso kept off what every prop covers, a bracelet on the arm over it too",
+     lambda: patched(P, "shape_of", lambda part, vis, j, inside, a, hosts=None: real_shape_of(
+         part, vis, j, inside, a, {p: "head" for p in hosts or {}}))),
     ("face_hidden", "a feature named only once a quarter of its points is hidden",
      lambda: patched(P, "face_hidden", hidden_by_share)),
     ("face_hidden", "the head reported with nothing hidden",
@@ -779,6 +813,7 @@ MUTANTS = [
 ]
 real_glasses_frame = P.glasses_frame
 real_face_hidden = P.face_hidden
+real_shape_of = P.shape_of
 
 
 def every_prop_framed(masks, hosts):

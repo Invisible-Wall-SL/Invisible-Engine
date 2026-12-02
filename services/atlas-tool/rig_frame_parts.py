@@ -411,10 +411,12 @@ def extrude(rgb: np.ndarray, v: np.ndarray, todo: np.ndarray, pr: dict):
     return out, got
 
 
-def shape_of(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray) -> dict:
+def shape_of(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray,
+             hosts: dict | None = None) -> dict:
     """Where the whole part would be (docs/design/frame-to-rig.md §4.4): its visible pixels plus the
     shape it continues in behind what covers it, inside the character's outline; and the profile it
-    was drawn from (None for a part drawn by its capsule or its hull)."""
+    was drawn from (None for a part drawn by its capsule or its hull). `hosts`: each taken prop's
+    host."""
     v = vis[part]
     shape = inside.shape
     ax = axis_of(part, j)
@@ -438,10 +440,11 @@ def shape_of(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarra
         a, b = (_joint(j, n) for n in LIMBS[part])
         cap = _capsule(shape, a, b, _half_width(v, a, b))
         return {"whole": v | (cap & inside), "profile": None}
-    return {"whole": _hull_whole(part, vis, j, inside, alpha), "profile": None}
+    return {"whole": _hull_whole(part, vis, j, inside, alpha, hosts or {}), "profile": None}
 
 
-def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray,
+                hosts: dict) -> np.ndarray:
     v = vis[part]
     shape = inside.shape
     if part.startswith("hand_"):
@@ -469,7 +472,13 @@ def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.nda
             pr = profile(v, a, b, alpha, _half_width(v, a, b), True)
             near = cv2.dilate(outline_mask(shape, pr, False).astype(np.uint8), np.ones((5, 5), np.uint8))
             hull &= near.astype(bool)
-        others = vis.get("head", np.zeros(shape, bool)) | vis.get("neck", np.zeros(shape, bool))
+        # Never the head or the neck, nor what they wear: behind a prop is its host, whole under it.
+        # The hood round a face put the face's sunglasses in the torso's hull, made there as a
+        # glasses-shaped patch every fill painted back as sunglasses (the owner's NellyRigtest
+        # frame 10, 2026-12-02).
+        others = np.zeros(shape, bool)
+        for n in ("head", "neck", *(p for p, host in hosts.items() if host in ("head", "neck"))):
+            others |= vis.get(n, np.zeros(shape, bool))
         return v | (hull & inside & ~others)
     if part == "head":
         pts = np.vstack([np.argwhere(v)[:, ::-1], j["face"]]).astype(np.float32)
@@ -540,7 +549,7 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
         if n in hosts:
             whole = v.copy()
         else:
-            got = shape_of(n, vis, j, inside, alpha)
+            got = shape_of(n, vis, j, inside, alpha, hosts)
             whole, pr = got["whole"], got["profile"]
             for prop, host in hosts.items():
                 if host == n:
