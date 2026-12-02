@@ -608,7 +608,9 @@ const SECTIONS = [
 			})()`);
 			ok(
 				"each frame in the strip shows its number beside its score (frame 3's no body: —)",
-				q(strip.labels) === q(strip.want) && strip.want[3] === '3 · —' && strip.want[44] === '44 · 0.70',
+				q(strip.labels) === q(strip.want) &&
+					strip.want[3] === '3 · —' &&
+					strip.want[44] === '44 · 0.70',
 				q({ labels: strip.labels.slice(0, 5), want: strip.want.slice(0, 5) }),
 			);
 			ok(
@@ -663,11 +665,7 @@ const SECTIONS = [
 			})()`);
 			ok(
 				"clicking the thigh's chip (frame 44, out of view) scrolls the strip to frame 44 and flashes it in its colour",
-				!before &&
-					went.pick === 'thigh_r' &&
-					went.seen &&
-					went.goto &&
-					went.colour === went.want,
+				!before && went.pick === 'thigh_r' && went.seen && went.goto && went.colour === went.want,
 				q({ before, ...went }),
 			);
 			await shot(`strip-goto${m ? `-m${m}` : ''}.png`, '#f2rStrip', 2);
