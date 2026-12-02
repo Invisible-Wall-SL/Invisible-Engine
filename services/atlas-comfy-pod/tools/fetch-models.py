@@ -61,6 +61,9 @@ HF = "https://huggingface.co"
 # HF API on 2026-09-30; every file's git blob id there matches the bytes hashed below.
 RMBG2_REV = "1cd4787601caeb4c8e826dba7ea8e2163b5208df"  # pragma: allowlist secret
 BIREFNET_REV = "4d000788a9698c7f8d67c8c6ce2b40c768f5b909"  # pragma: allowlist secret
+# The Comfy-Org repackages `qwen-image-edit` is pinned to, read off the HF API on 2026-12-02.
+QWEN_IMAGE_EDIT_REV = "f68ace85e60b4a02a323e394253731947657b7d2"  # pragma: allowlist secret
+QWEN_IMAGE_REV = "1f12b17be14c89b026c51a91d67c32f84bb047bc"  # pragma: allowlist secret
 # Files at or under this size are hashed in full by --verify on every call; bigger ones
 # are checked against the record a verified fetch left. The .py/.json files — the ones
 # that tore on 2026-09-04 — are a few KB, so the boot check stays well under a second.
@@ -372,6 +375,40 @@ MODEL_SETS: dict[str, dict] = {
 				"name": "Toon_Tacular_Qwen_renderartist_3750_v1.safetensors",
 				"url": f"{HF}/renderartist/Toon-Tacular-Qwen-LoRA/resolve/main/Toon_Tacular_Qwen_renderartist_3750_v1.safetensors",
 				"size": 590_000_000,
+			},
+		],
+	},
+	"qwen-image-edit": {
+		"title": "Qwen-Image-Edit-2509 (fp8) — the Rigger's GPU redraw and the Qwen variant blueprints",
+		"license": "apache-2.0 — model, Qwen2.5-VL encoder and VAE alike",
+		"note": (
+			"What the Rigger's Redraw hidden areas (atlas-tool `rig_frame_fill.MODELS`) and the "
+			"`qwen_bust_face_variant` / `qwen_character_facing` blueprints load on the serverless "
+			"worker. The encoder and VAE are `qwen-image`'s own files, skipped wherever they "
+			"already hash right. Pinned to commits and checksummed: the edit model is 20.4 GB, "
+			"an hour to fetch again if a torn copy took its name."
+		),
+		"files": [
+			{
+				"dir": "diffusion_models",
+				"name": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+				"url": f"{HF}/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/{QWEN_IMAGE_EDIT_REV}/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+				"size": 20_430_698_424,
+				"sha256": "318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4",  # pragma: allowlist secret
+			},
+			{
+				"dir": "text_encoders",
+				"name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+				"url": f"{HF}/Comfy-Org/Qwen-Image_ComfyUI/resolve/{QWEN_IMAGE_REV}/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+				"size": 9_384_670_680,
+				"sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",  # pragma: allowlist secret
+			},
+			{
+				"dir": "vae",
+				"name": "qwen_image_vae.safetensors",
+				"url": f"{HF}/Comfy-Org/Qwen-Image_ComfyUI/resolve/{QWEN_IMAGE_REV}/split_files/vae/qwen_image_vae.safetensors",
+				"size": 253_806_246,
+				"sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",  # pragma: allowlist secret
 			},
 		],
 	},
