@@ -50,6 +50,7 @@ export async function load(mutate = []) {
 				"export { solveMotion } from './rigMotion.ts';",
 				"export * as I from './rig3dImport.ts';",
 				"export * as R3 from './rig3d.ts';",
+				"export * as B from './rig2p5d.ts';",
 			].join('\n'),
 			resolveDir: LIB,
 			loader: 'ts',
@@ -116,6 +117,8 @@ export async function load(mutate = []) {
 	const mod = await import(pathToFileURL(out).href);
 	return {
 		...mod,
+		/** The page's script (a mutant swapped in). */
+		pageText: page,
 		/** A function of the page's script as written there (a mutant swapped in), by name. */
 		pageSource: (name) => pageFn(name, page),
 		/** The page's functions `names` (and its consts `consts`), by name. */

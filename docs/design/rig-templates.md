@@ -702,6 +702,29 @@ default one ⤢ makes), with the rig's depths:
   (Until 2026-11-27 `neck` was translated in the chest's frame onto the face, up to 90 units: the
   neck and head slid sideways over the torso — 38 units for a 5 cm slide of the head, 28 at rest
   for the rig's proportions, 11 for a 30° turn whose parallax differs from the performer's.)
+
+  **The head's own turn bends nothing** (2026-12-02). The owner: "something is still wrong with the
+  neck and head rotation in the tracking, I had switch around the curve for rotation 3d and twist,
+  and it worked better". The head's curves were right (a turn is its twist, a roll its rotation 3D,
+  a nod its tilt; Face Landmarker's matrix agrees with its own points on real footage, r 0.96–0.995).
+  The neck was not: whenever the head turns or nods, the eyes and mouth corners slide across the
+  picture by their depth in front of its turning axis, the rig's face by its own (95), and the bend
+  chased the difference. A 30° turn bent Half body's neck 21° and counter-rolled the head as far, so
+  the turn showed in both bones' rotation 3D. A 15° roll bent the neck 22° the other way, with the
+  head's rotation 3D at 37°, since the rig's face stands higher above its neck than a person's.
+  Now:
+  - the rig's marks are placed at no depth;
+  - the tracked marks lose their depth × how far the face's normal has turned since the neutral,
+    taken off as tracked (the matrix is not smoothed) and then smoothed;
+  - the depth is measured over the capture (`turnDepth`): across the shoulders, the marks' change
+    over 0.15 s is fitted to the face normal's and up's, and pulled toward 1.5 eye spacings where the
+    capture turns too little (1.3–1.7 on real footage);
+  - the bend is held between none and what the head's own place asks (the marks as the head carries
+    them with no turn of its own since the neutral). A neck bent with its head still lands the face.
+
+  Real footage, the neck's rotation 3D per degree of yaw: NellyAnimTest −0.32 → −0.06, the NASA
+  interview 0.19 → 0.05. On the default line-up both hold the neck at its limit on most frames, as
+  `main` does (a head beside the rig's neck). Open.
 - **The limbs** reach their tracked end by two-bone IK in 3D: the arm the wrist of the hand found on
   it (Hand Landmarker's, where it is within 0.3 shoulder widths of Pose Landmarker's; else the
   pose's), Full body's legs the ankles. The bend goes toward the tracked elbow (or knee), else the
@@ -754,8 +777,9 @@ What is left, and why:
 
 Gated by `tools/rigger-spike/motion-positions.mjs` (a synthetic performer moving across the frame,
 bobbing, coming nearer, leaning, shrugging, its arms longer than the rig's and its face off its neck;
-13 planted mutants all caught) and `motion-3d-browser.mjs` (the row, the line-up handed to the solve,
-the page's pose on the reference).
+13 planted mutants all caught), `motion-3d-browser.mjs` (the row, the line-up handed to the solve,
+the page's pose on the reference) and `motion-head-axes.mjs` (a head turned, rolled and nodded about
+its neck, read as the graph editor reads its curves, on the owner's sheet rig and Half body).
 
 ### 5.9 Fingers on a side-on hand
 

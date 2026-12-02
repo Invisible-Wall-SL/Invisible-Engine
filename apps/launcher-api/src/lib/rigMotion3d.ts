@@ -134,8 +134,10 @@ export interface RigPositions3d {
 	 * The neck: its bones (base first, each hanging from the one before, none turned by the map)
 	 * bent sideways as one — each by the same share, about its own z, in the plane its parent faces —
 	 * so the marks' middle lies on the line from the neck's base toward their tracked points' middle,
-	 * at most `limit` degrees in all. Nothing is translated: the neck's base stays on the body and the
-	 * head on the neck (turned as the face is). A bone the rig lacks is left out.
+	 * at most `limit` degrees in all. A turn or a nod of the head is its own: the slide it gives the
+	 * marks by their depth (`turnDepth`, the rig's and the performer's) bends nothing, and a roll never
+	 * bends the neck against it. Nothing is translated: the neck's base stays on the body and the head
+	 * on the neck (turned as the face is). A bone the rig lacks is left out.
 	 */
 	neck?: { bones: string[]; marks: FollowMark[]; limit: number };
 }
@@ -415,6 +417,69 @@ export const FOLLOW_TOLERANCE = 0.5;
 const NECK_FACING = 0.25;
 /** Steps of the neck's bend toward the face (each a secant step: the bend is smooth in its angle). */
 const NECK_STEPS = 6;
+/**
+ * How far in front of the head's turning axis the neck's marks lie, in the performer's eye spacings,
+ * where a capture turns too little to measure it (`turnDepth`): 1.3–1.7 on real footage.
+ */
+const MARKS_DEPTH = 1.5;
+/**
+ * `MARKS_DEPTH`'s weight per frame against the squared turn of the face's normal over `TURN_SPAN`:
+ * the tracker's jitter alone comes to about 2·10⁻⁵, a turn at a person's pace to 10⁻²–10⁻¹.
+ */
+const MARKS_DEPTH_PULL = 1e-4;
+/** Face Landmarker's eye corners: the eye spacing `MARKS_DEPTH` is counted in. */
+const EYES: [FollowPoint, FollowPoint] = [{ face: [33, 133] }, { face: [362, 263] }];
+/** Seconds `turnDepth` reads a change over: long enough that a turn outgrows the tracker's jitter. */
+const TURN_SPAN = 0.15;
+
+/**
+ * The depth of the neck's marks in front of the head's turning axis, in rig units at the root's scale
+ * 1: across the shoulders, how far the marks' middle moves over `TURN_SPAN` is fitted to how far the
+ * face's normal turns (their depth: a turn of the head slides them by it) and its up (the head's
+ * roll), over the capture, pulled toward `MARKS_DEPTH` eye spacings. Read as changes, a slide of the
+ * head at another moment is not taken for its depth. Every argument is per frame and in rig units;
+ * null where unseen.
+ */
+function turnDepth(
+	times: number[],
+	marks: ([number, number] | null)[],
+	shoulders: [([number, number] | null)[], ([number, number] | null)[]],
+	face: (M3 | null)[],
+	scale: (i: number) => number,
+	eyes: number | null,
+): number {
+	const read = marks.map((m, i) => {
+		const [l, r, R] = [shoulders[0][i], shoulders[1][i], face[i]];
+		if (!m || !l || !r || !R) return null;
+		const c = Math.hypot(r[0] - l[0], r[1] - l[1]);
+		if (!(c > 1e-9)) return null;
+		const u = [(r[0] - l[0]) / c, (r[1] - l[1]) / c];
+		const across =
+			((m[0] - (l[0] + r[0]) / 2) * u[0] + (m[1] - (l[1] + r[1]) / 2) * u[1]) / scale(i);
+		return { across, normal: R[2] * u[0] + R[5] * u[1], up: R[1] * u[0] + R[4] * u[1] };
+	});
+	let [aa, ab, bb, ay, by, n] = [0, 0, 0, 0, 0, 0];
+	for (let i = 0, j = 0; i < read.length; i++) {
+		while (j + 1 < i && times[j + 1] <= times[i] - TURN_SPAN) j++;
+		const [now, then] = [read[i], read[j]];
+		if (!now || !then || !(times[i] - times[j] >= TURN_SPAN)) continue;
+		const [x1, x2, y] = [now.normal - then.normal, now.up - then.up, now.across - then.across];
+		[aa, ab, bb, ay, by, n] = [
+			aa + x1 * x1,
+			ab + x1 * x2,
+			bb + x2 * x2,
+			ay + x1 * y,
+			by + x2 * y,
+			n + 1,
+		];
+	}
+	const prior = eyes !== null ? MARKS_DEPTH * eyes : 0;
+	const pull = MARKS_DEPTH_PULL * n;
+	[aa, bb, ay] = [aa + pull, bb + pull, ay + pull * prior];
+	const det = aa * bb - ab * ab;
+	const d = (ay * bb - ab * by) / det;
+	return det > 1e-12 && Number.isFinite(d) ? d : prior;
+}
 
 type Pic = [number, number];
 
@@ -475,6 +540,10 @@ function followPictures(
 			cached(JSON.stringify([pt, inside]), () =>
 				smooth(frames.map((_, i) => pointPic(i, pt, inside))),
 			),
+		/** A point as tracked, not smoothed. */
+		raw: (pt: FollowPoint) => frames.map((_, i) => pointPic(i, pt, false)),
+		/** Points smoothed as every followed point is. */
+		smooth,
 		/** A limb's end: the wrist of the hand found on it ({@link HAND_ON_WRIST}), else the pose's. */
 		end: (l: FollowLimb) =>
 			cached(`end:${l.upper}`, () =>
@@ -958,11 +1027,63 @@ export function solveBones3d(
 		b.y,
 		follow?.depths[b.name] ?? 0,
 	];
+	// The neck's marks without the head's own turn: a turn slides them across the picture by their depth
+	// in front of its axis (`turnDepth`), as far as the face's normal has turned since its neutral.
+	// Measured and taken off as tracked (the face's matrix is not smoothed), then smoothed as every
+	// followed point is.
+	const neckMarks = fm?.neck?.marks ?? [];
+	const rigOf = (ps: (Pic | null)[]) => ps.map((p) => (p ? toRig(p) : null));
+	const rawMarks = neckMarks.map((mk) => pic.raw(mk.point));
+	const marksMid = times.map((_, i) => {
+		const ps = rawMarks.map((r) => r[i]);
+		return ps.length && ps.every((p) => p)
+			? toRig([0, 1].map((k) => ps.reduce((s, p) => s + p![k], 0) / ps.length))
+			: null;
+	});
+	const scaleAt = (i: number) => follow?.rootScale[i] ?? 1;
+	const eyeSpacing = (() => {
+		const [l, r] = EYES.map((e) => rigOf(pic.of(e, false)));
+		const d = neutralAt.flatMap((i) => {
+			const R = faceRot[i];
+			const across = R ? Math.hypot(R[0], R[3]) : 0;
+			if (!l[i] || !r[i] || !(across > 0.5)) return [];
+			return [Math.hypot(r[i]![0] - l[i]![0], r[i]![1] - l[i]![1]) / across / scaleAt(i)];
+		});
+		return d.length ? median(d) : null;
+	})();
+	const marksDepth = neckMarks.length
+		? turnDepth(
+				times,
+				marksMid,
+				[rigOf(pic.raw({ pose: 11 })), rigOf(pic.raw({ pose: 12 }))],
+				faceRot,
+				scaleAt,
+				eyeSpacing,
+			)
+		: 0;
+	const normal0 = rest0 ? matOf(rest0) : null;
+	const neckPics = rawMarks.map((raw) =>
+		pic.smooth(
+			raw.map((p, i): Pic | null => {
+				const R = faceRot[i];
+				if (!p || !R || !normal0) return p;
+				// In the picture's pixels, y down.
+				const d = (marksDepth * scaleAt(i)) / lineUp.k;
+				return [p[0] - d * (R[2] - normal0[2]), p[1] + d * (R[5] - normal0[5])];
+			}),
+		),
+	);
+	const neckTracked = (k: number, i: number): [number, number] | null => {
+		const p = neckPics[k][i];
+		return p ? toRig(p) : null;
+	};
 	const rootBone = fm ? byName.get(fm.root.bone) : undefined;
 	const rootAt: ([number, number] | null)[] = Array(n).fill(null);
 	const bendAt: (number | null)[] = Array(n).fill(null);
 	const limbStats = new Map((fm?.limbs ?? []).map((l) => [l.upper, { reached: 0, outOfReach: 0 }]));
 	let neckClamped = 0;
+	/** Per head bone above the neck, its own turn on the unbent neck at the face's neutral. */
+	const ownAtRest = new Map<string, M3>();
 	let lastRoot: [number, number] | null = null;
 
 	// Solved frame by frame, parents first: each bone's turn from the setup and its world rotation.
@@ -1027,60 +1148,99 @@ export function solveBones3d(
 				if (found) rootAt[i] = lastRoot = found;
 			};
 			// The neck's bend (degrees, in all) that puts the marks' middle on the line from the neck's
-			// base toward their tracked middle; null on a frame with no face or a neck edge-on.
+			// base toward their tracked middle, both without the head's own turn; null on a frame with no
+			// face or a neck edge-on.
 			const bendFor = (): number | null => {
 				const nk = fit?.neck;
 				const base = byName.get(neckChain[0]);
 				if (!nk || !root || !base) return null;
 				const m = worldOf(base.parent);
 				if (!(Math.abs(m[0] * m[4] - m[1] * m[3]) > NECK_FACING)) return null;
-				const seen = nk.marks.filter((mk) => pic.of(mk.point, false)[i]);
+				const tracked = nk.marks.map((_, k) => neckTracked(k, i));
+				const seen = nk.marks.filter((_, k) => tracked[k]);
 				if (!seen.length) return null;
-				const T = seen
-					.map((mk) => toRig(pic.of(mk.point, false)[i]!))
+				const T = tracked
+					.filter((p): p is [number, number] => !!p)
 					.reduce((s, p) => [s[0] + p[0] / seen.length, s[1] + p[1] / seen.length], [0, 0]);
 				const B = placed(neckChain[0], root);
 				const under = tpl.bones.filter((b) => inNeck(b.name)).map((b) => b.name);
 				const kept = new Map(under.map((b) => [b, last.get(b)]));
-				// The marks' middle with the neck bent by `deg`, each bone under it solved as it will be.
-				const marksAt = (deg: number): [number, number] => {
+				// Above the neck the marks are placed at no depth: a turn or a nod of the head slides them
+				// across the picture by their depth, which is the head turning, not moving.
+				const headSide = new Set(under.filter((b) => !neckSet.has(b)));
+				const flatPos = (name: string): V3 => {
+					const b = byName.get(name);
+					if (!b?.parent || !headSide.has(name)) return posOf(name);
+					const p = flatPos(b.parent);
+					const o = apply3(worldOf(b.parent), [b.x, b.y, 0]);
+					return [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
+				};
+				const bendNeck = (deg: number) => {
 					for (const b of under) world.delete(b);
 					for (const b of neckChain) last.set(b, quatOf(rotZ(deg / neckChain.length)));
-					for (const e of order) {
-						if (!e.face || !inNeck(e.bone) || neckSet.has(e.bone)) continue;
-						const b = byName.get(e.bone);
-						if (!b || !faceTurn[i] || !faceSmooth) continue;
-						last.set(e.bone, localTurn(worldOf(b.parent), b.rotation ?? 0, matOf(faceSmooth[i])));
+				};
+				const turnedHere = order.filter(
+					(e) => e.face && inNeck(e.bone) && !neckSet.has(e.bone) && byName.has(e.bone),
+				);
+				// The head as the unbent neck carries it, with no turn of its own since the face's neutral.
+				bendNeck(0);
+				const carried = new Map(
+					turnedHere.map((e) => {
+						const b = byName.get(e.bone)!;
+						const w = mul3(worldOf(b.parent), rotZ(b.rotation ?? 0));
+						return [e.bone, mul3(w, ownAtRest.get(e.bone) ?? IDENTITY3)];
+					}),
+				);
+				/** The marks' middle with the neck bent by `deg`, the head turned as the face is or carried. */
+				const marksAt = (deg: number, turned: boolean): [number, number] => {
+					bendNeck(deg);
+					for (const e of turnedHere) {
+						const b = byName.get(e.bone)!;
+						const w = turned && faceSmooth ? matOf(faceSmooth[i]) : carried.get(e.bone)!;
+						last.set(e.bone, localTurn(worldOf(b.parent), b.rotation ?? 0, w));
 						world.delete(e.bone);
 					}
 					return seen
-						.map((mk) => placed(mk.bone, root!))
+						.map((mk) => {
+							const q = flatPos(mk.bone);
+							return [origin[0] + root![0] + scale * q[0], origin[1] + root![1] + scale * q[1]];
+						})
 						.reduce((s, p) => [s[0] + p[0] / seen.length, s[1] + p[1] / seen.length], [0, 0]);
 				};
 				// The marks' miss across the neck, square to its line unbent (rig units): a rig whose head
 				// stands higher or lower on its shoulders than the performer's keeps that difference,
 				// sideways it lands.
-				const M0 = marksAt(0);
 				const top = tpl.bones.find(
 					(b) => b.parent === neckChain[neckChain.length - 1] && inChain(seen[0].bone, b.name),
 				);
-				const H = top ? placed(top.name, root) : M0;
+				const unbent = marksAt(0, false);
+				const H = top ? placed(top.name, root) : unbent;
 				const up = [H[0] - B[0], H[1] - B[1]];
 				const l = Math.hypot(up[0], up[1]);
 				const across = [-up[1] / l, up[0] / l];
-				const off = (deg: number) => {
-					const M = deg ? marksAt(deg) : M0;
-					return (T[0] - M[0]) * across[0] + (T[1] - M[1]) * across[1];
+				const solve = (turned: boolean): number => {
+					const M0 = marksAt(0, turned);
+					const off = (deg: number) => {
+						const M = deg ? marksAt(deg, turned) : M0;
+						return (T[0] - M[0]) * across[0] + (T[1] - M[1]) * across[1];
+					};
+					let [d0, f0] = [0, off(0)];
+					let d = f0 > 0 ? 1 : -1;
+					for (let k = 0; k < NECK_STEPS && Math.abs(f0) > 1e-3; k++) {
+						const f1 = off(d);
+						if (!Number.isFinite(f1) || Math.abs(f1) < 1e-3 || Math.abs(f1 - f0) < 1e-9) break;
+						[d0, f0, d] = [d, f1, d - (f1 * (d - d0)) / (f1 - f0)];
+						d = Math.max(-90, Math.min(90, d));
+					}
+					return Math.abs(off(0)) > 1e-3 ? d : 0;
 				};
-				let [d0, f0] = [0, off(0)];
-				let d1 = f0 > 0 ? 1 : -1;
-				for (let k = 0; k < NECK_STEPS && l > 1e-6 && Math.abs(f0) > 1e-3; k++) {
-					const f1 = off(d1);
-					if (!Number.isFinite(f1) || Math.abs(f1) < 1e-3 || Math.abs(f1 - f0) < 1e-9) break;
-					[d0, f0, d1] = [d1, f1, d1 - (f1 * (d1 - d0)) / (f1 - f0)];
-					d1 = Math.max(-90, Math.min(90, d1));
-				}
-				if (!(l > 1e-6) || !(Math.abs(off(0)) > 1e-3)) d1 = 0;
+				// The bend that lands the marks as the turned head carries them, held between none and the
+				// bend the head's own place asks (the marks as the unturned head carries them): a head
+				// rolled on a rig whose face stands higher above its neck than the performer's would have
+				// the neck bent against the roll to land the face, and is not.
+				const still = l > 1e-6 ? solve(false) : 0;
+				const turned = l > 1e-6 && Number.isFinite(still) ? solve(true) : 0;
+				const d1 = Math.min(Math.max(turned, Math.min(0, still)), Math.max(0, still));
 				for (const [b, q] of kept) {
 					world.delete(b);
 					if (q) last.set(b, q);
@@ -1215,6 +1375,20 @@ export function solveBones3d(
 	};
 	const first = solvePass(null, null);
 	let { turns, worlds, beyond } = first;
+	// The first pass bends no neck: there a head's world against its parent's is its own turn.
+	for (const e of entries) {
+		const b = byName.get(e.bone);
+		if (!e.face || !b?.parent || !inNeck(e.bone) || neckSet.has(e.bone)) continue;
+		const [own, up] = [first.worlds.get(e.bone), first.worlds.get(b.parent)];
+		const rest = meanTurn(
+			neutralAt.flatMap((i) =>
+				own?.[i] && up?.[i]
+					? [quatOf(mul3(transpose3(mul3(up[i], rotZ(b.rotation ?? 0))), own[i]))]
+					: [],
+			),
+		);
+		if (rest) ownAtRest.set(e.bone, matOf(rest));
+	}
 	if (fm) {
 		const played = new Map<string, Quat[]>();
 		for (const e of entries) {
