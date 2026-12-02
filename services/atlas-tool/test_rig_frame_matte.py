@@ -34,8 +34,9 @@ them is the same cut.
 Then: the GPU path (BiRefNet-general, licensed for commercial use, through a stand-in transport) is
 taken when it answers and falls back to the CPU when it fails, times out, is busy, or the ComfyUI has
 no node; a busy background is cut by SAM alone and a frame with nothing on it is refused, saying what
-to do; the job cuts an opaque frame end to end (`source.png`, `matte`) and a frame on transparency as
-before; the author's brush moves the outline (`brushed`, read by the parts step).
+to do; the job cuts an opaque frame end to end (`source.png`, `matte`), one with no face tracked
+too, and a frame on transparency as before; the author's brush moves the outline (`brushed`, read
+by the parts step).
 
 Each guard is proven live by a planted mutant: the step it guards is broken and the guard must fail.
 """
@@ -854,11 +855,12 @@ on_white = np.dstack([np.clip(np.rint(small_gt[..., None] * small_col + (1 - sma
                               0, 255).astype(np.uint8), np.full((S, S), 255, np.uint8)])
 
 
-def job(rgba: np.ndarray, background: str = "cpu", gpu=None, matte=None) -> tuple[dict, dict]:
+def job(rgba: np.ndarray, background: str = "cpu", gpu=None, matte=None,
+        tr: dict | None = None) -> tuple[dict, dict]:
     store = {f"{PREFIX}/sheets/clip.png": page_of(rgba)}
     payload = {"job": "f2r-matte-test", "frame": {"pageKey": f"{PREFIX}/sheets/clip.png",
                "region": {"x": 0, "y": 0, "w": S, "h": S}, "canvas": [S, S]},
-               "track": track, "template": {"id": "half-body", "slots": slots},
+               "track": tr or track, "template": {"id": "half-body", "slots": slots},
                "background": background, **({"matte": matte} if matte is not None else {})}
     out = R.run(payload, project_prefix=PREFIX, get=store.get,
                 put=lambda k, b, ct: store.__setitem__(k, b),
@@ -873,6 +875,39 @@ kept = matted[..., 3] > 127
 check("an opaque frame is cut: its background taken off, no refusal",
       out["matte"]["by"] == "cpu" and float((kept & small_in).sum() / (kept | small_in).sum()) >= 0.98,
       out.get("matte"))
+
+
+def faceless_job() -> tuple[bool, object]:
+    """An opaque frame cut with no face tracked: whether its background came off as with its face,
+    every part cut, and what its matte says (or why it was refused)."""
+    try:
+        o, st = job(on_white, tr=dict(track, face=None))
+    except ValueError as e:
+        return False, e
+    got = np.array(Image.open(io.BytesIO(st[f"{o['root']}/frame.png"])).convert("RGBA"))
+    k = got[..., 3] > 127
+    return (o["matte"]["by"] == "cpu" and float((k & small_in).sum() / (k | small_in).sum()) >= 0.98
+            and not o["not_cut"]), o.get("matte")
+
+
+check("an opaque frame with no face tracked (a hand over the chin, sunglasses) has its background "
+      "taken off and is cut all the same", *faceless_job())
+_joints = R.joints_of
+
+
+def _face_required(frame, w, h, legs=False):
+    jj = _joints(frame, w, h, legs)
+    if not jj["face_tracked"]:
+        raise ValueError("The frame has no face tracked: pick another frame.")
+    return jj
+
+
+R.joints_of = _face_required
+try:
+    _caught = not faceless_job()[0]
+finally:
+    R.joints_of = _joints
+check("mutant: the face required to take a frame's background off fails it", _caught)
 check("the frame as drawn is kept beside the cut (source.png), and the matte in cut.json",
       np.array_equal(np.array(Image.open(io.BytesIO(store[f"{root}/source.png"]))), on_white[..., :3])
       and json.loads(store[f"{root}/cut.json"])["matte"]["asked"] == "key")
@@ -921,18 +956,18 @@ try:
     check("a cut whose settings are not readable is refused", False)
 except ValueError as e:
     check("a cut whose settings are not readable is refused", "tolerance" in str(e), e)
-no_face = dict(track, face=None)
+no_body = dict(track, pose=None)
 store_bad = {f"{PREFIX}/sheets/clip.png": page_of(on_white)}
 try:
     R.run({"job": "f2r-matte-test", "frame": {"pageKey": f"{PREFIX}/sheets/clip.png",
-           "region": {"x": 0, "y": 0, "w": S, "h": S}, "canvas": [S, S]}, "track": no_face,
+           "region": {"x": 0, "y": 0, "w": S, "h": S}, "canvas": [S, S]}, "track": no_body,
            "template": {"id": "half-body", "slots": slots}, "background": "gpu"},
           project_prefix=PREFIX, get=store_bad.get, put=lambda k, b, ct: None,
           sam=OutlineSam(small_in, PartSam()), gpu=_gpu)
     check("a frame whose joints are unreadable is refused before anything is sent to the GPU", False)
 except ValueError as e:
     check("a frame whose joints are unreadable is refused before anything is sent to the GPU",
-          not asked and "face" in str(e), e)
+          not asked and "body" in str(e), e)
 asked.clear()
 out, store = job(small, "gpu", _gpu)
 check("a frame on transparency is cut as before: no GPU, no matte, no source.png",

@@ -10,7 +10,10 @@ the capsules taking what SAM left, then the neck cut off the head and the torso 
 (below the jaw, above the shoulders, within its width; not prompted); the props are named by where they sit and the
 hair cap on top of the head is not taken; a clip frame packed turned comes back upright; the job
 refuses a sheet outside its project and a model that is not the pinned one, and writes its five
-files under `rig-from-frame/<job>/`. ONNX against torch is `test_rig_from_frame_parity.py`.
+files under `rig-from-frame/<job>/`. A frame whose face the tracker lost (a hand over the chin,
+sunglasses) is cut all the same, its head stood in from the pose's head points, but the head is
+never cut from it (each of these guards proven live by a planted mutant). ONNX against torch is
+`test_rig_from_frame_parity.py`.
 """
 from __future__ import annotations
 
@@ -28,12 +31,15 @@ import rig_from_frame as R
 
 FAILED: list[str] = []
 FIX = Path(__file__).resolve().parent / "fixtures" / "rig_from_frame"
+QUIET = [False]
 
 
-def check(label: str, cond: bool, detail: str = "") -> None:
-    print(f"{'ok  ' if cond else 'FAIL'} {label}{'' if cond else '  ' + detail}")
-    if not cond:
-        FAILED.append(label)
+def check(label: str, cond: bool, detail: str = "") -> bool:
+    if not QUIET[0]:
+        print(f"{'ok  ' if cond else 'FAIL'} {label}{'' if cond else '  ' + detail}")
+        if not cond:
+            FAILED.append(label)
+    return bool(cond)
 
 
 rgba = np.array(Image.open(FIX / "frame.png").convert("RGBA"))
@@ -93,7 +99,11 @@ def _far(frame: dict, where: str) -> bool:
 
 check("a body tracked far outside the picture is refused (its outline would size to it)",
       _far(track, "pose"))
-check("a face tracked far outside the picture is refused", _far(track, "face"))
+_far_face = json.loads(json.dumps(track))
+_far_face["face"]["landmarks"][0] = [1e7, -1e7]
+check("a face tracked far outside the picture is not read: the frame is cut with its stand-in",
+      not _far(track, "face") and not R.joints_of(_far_face, W, H)["face_tracked"]
+      and R.joints_of(track, W, H)["face_tracked"])
 _legs = json.loads(json.dumps(track))
 for _i in range(R.POSE_USED, 33):
     _legs["pose"]["landmarks"][_i] = [0.5, 6.0, *_legs["pose"]["landmarks"][_i][2:]]
@@ -255,15 +265,112 @@ check("a sheet outside the project is refused",
 check("a bad job id is refused", refused({**good, "job": "../x"}) and refused({**good, "job": "A"}))
 check("a canvas past 4096 is refused", refused({**good, "frame": {**good["frame"], "canvas": [5000, 10]}}))
 try:
-    R.cut(rgba, {**track, "face": None}, slots, sam=StubSam())
-    check("a frame with no face tracked is refused, saying so", False)
-except ValueError as e:
-    check("a frame with no face tracked is refused, saying so", "face" in str(e))
-try:
     R.cut(rgba, track, [s for s in slots if not s.startswith("upper_arm")], sam=StubSam())
     check("a template without the Half body parts is refused", False)
 except ValueError as e:
     check("a template without the Half body parts is refused", "upper_arm" in str(e))
+
+# --- a frame whose face the tracker lost (a hand over the chin, sunglasses) -----------------------
+
+# Its pose's head points where a tracker puts them on this face (the fixture's eyes and mouth all
+# lie at one point): the nose, each eye's corners and middle, the mouth's corners; the ears as
+# they are.
+HEAD_POSE = {0: (1,), 1: (362,), 2: (386, 374), 3: (263,), 4: (133,), 5: (159, 145), 6: (33,),
+             9: (291,), 10: (61,)}
+faceless = json.loads(json.dumps(track))
+for _k, _idx in HEAD_POSE.items():
+    _q = j["face"][list(_idx)].mean(axis=0)
+    faceless["pose"]["landmarks"][_k] = [_q[0] / W, _q[1] / H,
+                                         *faceless["pose"]["landmarks"][_k][2:]]
+faceless["face"] = None
+# The stand-in covers the face it stands for at least this much (IoU of their outlines); the arms
+# and hands a faceless frame gives are its tracked cut's at least ARMS_IOU.
+STAND_IN_IOU = 0.6
+ARMS_IOU = 0.95
+
+
+def hull_of(pts) -> np.ndarray:
+    m = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(m, [cv2.convexHull(np.asarray(pts, np.float32)).astype(np.int32)], 1)
+    return m.astype(bool)
+
+
+def g_stand_in() -> bool:
+    js = R.joints_of(faceless, W, H)
+    a, b = hull_of(j["face"]), hull_of(js["face"])
+    iou = float((a & b).sum() / (a | b).sum())
+    glasses = (R.classify(blob(*js["face"][33], 6), js, slots) or {}).get("name") == "prop_glasses"
+    return check("a frame with no face tracked has its head stood in from the pose's head points: "
+                 f"the face's outline (IoU ≥ {STAND_IN_IOU}), its eyes where glasses sit",
+                 not js["face_tracked"] and js["face"].shape == (R.FACE_POINTS, 2)
+                 and iou >= STAND_IN_IOU and glasses, f"IoU {iou:.2f}, glasses {glasses}")
+
+
+def g_faceless_cut() -> bool:
+    label = ("a frame with no face tracked is cut all the same: every part (the neck too), every "
+             f"visible pixel in one, its arms and hands its tracked cut's (IoU ≥ {ARMS_IOU})")
+    try:
+        got = R.cut(rgba, faceless, slots, sam=StubSam(), seg=None)
+    except ValueError as e:
+        return check(label, False, str(e))
+    lf = got["labels"]
+    ious = {}
+    for n in got["names"]:
+        if "_arm_" in n or n.startswith("hand_"):
+            a, b = lf == got["names"].index(n), lab == res["names"].index(n)
+            ious[n] = round(float((a & b).sum() / max(1, (a | b).sum())), 3)
+    return check(label, got["names"] == res["names"] and bool(((lf != R.BACKGROUND) == vis).all())
+                 and len(ious) == 6 and min(ious.values()) >= ARMS_IOU, str(ious))
+
+
+def g_head_needs_face() -> bool:
+    try:
+        R.need_face(R.joints_of(faceless, W, H), 7)
+        said = ""
+    except ValueError as e:
+        said = str(e)
+    try:
+        R.need_face(j, 7)
+        tracked_ok = True
+    except ValueError:
+        tracked_ok = False
+    return check("…but the head is never cut from it: refused naming the head, the frame and how "
+                 "to pick another (a frame with its face tracked gives it)",
+                 "head" in said and "frame 7" in said and "frame chip" in said and tracked_ok, said)
+
+
+FACE_GUARDS = {"stand_in": g_stand_in, "faceless_cut": g_faceless_cut, "head": g_head_needs_face}
+for _g in FACE_GUARDS.values():
+    _g()
+
+_joints = R.joints_of
+
+
+def _face_required(frame, w, h, legs=False):
+    out = _joints(frame, w, h, legs)
+    if not out["face_tracked"]:
+        raise ValueError("The frame has no face tracked: pick another frame.")
+    return out
+
+
+def mutant(label: str, attr: str, fake, guard: str) -> None:
+    real = getattr(R, attr)
+    setattr(R, attr, fake)
+    QUIET[0] = True
+    try:
+        red = not FACE_GUARDS[guard]()
+    except Exception:  # noqa: BLE001 — a mutant that breaks the cut is caught too
+        red = True
+    finally:
+        QUIET[0] = False
+        setattr(R, attr, real)
+    check(f"mutant caught by {guard}: {label}", red)
+
+
+mutant("the face required of every frame cut", "joints_of", _face_required, "faceless_cut")
+mutant("the stand-in a point on the nose", "stand_in_face",
+       lambda P, sh_w: np.repeat(np.array([P[0][:2]], float), R.FACE_POINTS, 0), "stand_in")
+mutant("the head cut from a frame with no face", "need_face", lambda jj, frame: None, "head")
 
 # --- the models ----------------------------------------------------------------------------------
 

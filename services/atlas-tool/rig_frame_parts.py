@@ -628,7 +628,8 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
                elsewhere=frozenset()) -> dict:
     """Every placed part's image, which of its pixels are the frame's own (`known`), and the
     report, from the frame, its cut and the request. The parts `elsewhere` are made from another
-    frame: placed or not here, none is made."""
+    frame: placed or not here, none is made. The head is made only from a frame with its face
+    tracked (`need_face`); every other part from any."""
     h, w = labels.shape
     alpha = rgba[..., 3]
     j = R.joints_of(track, w, h, R.has_legs(cut["names"]))
@@ -648,6 +649,8 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     unknown = sorted(n for n in placed if n not in masks)
     if unknown:
         raise ValueError("The cut has no " + ", ".join(unknown) + ".")
+    if "head" in placed:
+        R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha)
     images, known, report = {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:

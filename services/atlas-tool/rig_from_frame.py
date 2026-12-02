@@ -293,6 +293,21 @@ LANDMARK_REACH = (-1.0, 2.0)
 # are guessed far below a half-body picture on every frame, so they are neither read nor checked
 # unless the template has legs (`legs`).
 POSE_USED = 25
+# A frame whose face the tracker lost (a hand over the chin, sunglasses) still gives every other
+# part: its head is stood in (`stand_in_face`) from the pose's own head points (MediaPipe 0–10: the
+# nose, eyes, ears and mouth corners), in eye-to-mouth lengths along the face from the eyes' middle,
+# as the face mesh lies on a tracked frame: its forehead (mesh 10) FACE_TOP above, its chin (152)
+# FACE_CHIN below, each jaw corner (172, 397) JAW_BELOW under its ear, its cheeks FACE_SIDE beyond
+# the ears. Only the frame the head is cut from needs the face itself (`need_face`).
+FACE_POINTS = 468
+FACE_TOP = 0.8
+FACE_CHIN = 1.75
+JAW_BELOW = 0.9
+FACE_SIDE = 0.25
+# Eyes and mouth tracked closer than this share of the shoulders' width are the tracker's collapse:
+# the head is stood in upright, its eye-to-mouth length FACE_UPRIGHT of the shoulders.
+FACE_COLLAPSED = 0.05
+FACE_UPRIGHT = 0.2
 
 
 def _in_reach(*xy) -> bool:
@@ -312,9 +327,53 @@ def cut_parts(slots) -> list[str]:
     return [p for p in CUT_PARTS if p in slots and (legs or p not in LEG_PARTS)]
 
 
+def stand_in_face(P, sh_w: float) -> np.ndarray:
+    """A face mesh's stand-in on a frame whose face is not tracked, from the pose's head points `P`
+    (pixels): the points the cut reads by index where the pose puts them (the nose, the eyes'
+    corners and lids, the jaw), the rest round the head's outline (forehead, cheeks, jaw corners,
+    chin). `sh_w` is the shoulders' width."""
+    p = {k: np.array(P[k][:2], float) for k in range(11)}
+    eyes = (p[2] + p[5]) / 2
+    d = (p[9] + p[10]) / 2 - eyes
+    n = float(np.linalg.norm(d))
+    L, u = (FACE_UPRIGHT * sh_w, np.array([0.0, 1.0])) if n < FACE_COLLAPSED * sh_w else (n, d / n)
+    # Across the face, toward the performer's right ear (pose 8; the left is 7).
+    a = np.array([-u[1], u[0]])
+
+    def cheek(ear: int, toward: float):
+        r = p[ear] - eyes
+        c = float(r @ a)
+        return eyes + (c + (np.sign(c) or toward) * FACE_SIDE * L) * a + float(r @ u) * u
+
+    top, chin = eyes - FACE_TOP * L * u, eyes + FACE_CHIN * L * u
+    jaw_r, jaw_l = p[8] + JAW_BELOW * L * u, p[7] + JAW_BELOW * L * u
+    ring = np.array([top, cheek(8, 1.0), jaw_r, chin, jaw_l, cheek(7, -1.0), top])
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))])
+    t = np.linspace(0.0, s[-1], FACE_POINTS, endpoint=False)
+    F = np.stack([np.interp(t, s, ring[:, 0]), np.interp(t, s, ring[:, 1])], axis=1)
+    lid = 0.1 * L * u
+    for i, q in {1: p[0], 168: eyes, 10: top, 152: chin, 172: jaw_r, 397: jaw_l,
+                 33: p[6], 133: p[4], 159: p[5] - lid, 145: p[5] + lid,
+                 263: p[3], 362: p[1], 386: p[2] - lid, 374: p[2] + lid}.items():
+        F[i] = q
+    return F
+
+
+def need_face(j: dict, frame) -> None:
+    """The head carries the face (its eyes, mouth and brows are placed on it): the frame it is cut
+    from needs the face tracked, not stood in. Refused naming that frame (its clip index `frame`,
+    None when not known) and how to pick another."""
+    if not j["face_tracked"]:
+        at = f"frame {frame}" if isinstance(frame, int) else "this frame"
+        raise ValueError(f"The head is cut from {at}, where no face is tracked: click the head's "
+                         "frame chip in the Parts list, then a frame where the face shows.")
+
+
 def joints_of(frame: dict, w: int, h: int, legs: bool = False) -> dict:
     """The frame's joints in pixels, by template side, from one 🎥 Motion track frame; with `legs`,
-    the knees, ankles, heels and toes too (checked in reach as the rest are)."""
+    the knees, ankles, heels and toes too (checked in reach as the rest are). The face is the
+    tracked mesh, or on a frame without one (or with one tracked far outside the picture) its
+    stand-in (`face_tracked` False): such a frame gives every part but the head."""
     pose = (frame.get("pose") or {}).get("landmarks") or []
     if len(pose) != 33 or any(p is None for p in pose):
         raise ValueError("The frame has no body tracked: pick another frame.")
@@ -338,11 +397,10 @@ def joints_of(frame: dict, w: int, h: int, legs: bool = False) -> dict:
             hands[side] = {"pts": pts}
     j["hands"] = hands
     face = (frame.get("face") or {}).get("landmarks") or []
-    if len(face) < 468 or any(p is None for p in face):
-        raise ValueError("The frame has no face tracked: pick another frame.")
-    if not all(_in_reach(p[0], p[1]) for p in face):
-        raise ValueError("The frame's face is tracked far outside the picture: pick another frame.")
-    j["face"] = np.array([(float(p[0]) * w, float(p[1]) * h) for p in face])
+    j["face_tracked"] = (len(face) >= FACE_POINTS and all(p is not None for p in face)
+                         and all(_in_reach(p[0], p[1]) for p in face))
+    j["face"] = (np.array([(float(p[0]) * w, float(p[1]) * h) for p in face]) if j["face_tracked"]
+                 else stand_in_face(P, float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))))
     return j
 
 
