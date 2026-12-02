@@ -643,6 +643,7 @@ volume.
 
 - **`qwen-image`** (30.1 GB, **apache-2.0**) — the base the cartoon-character pipeline sits on (ComfyUI's built-in "Text to Image (Qwen-Image 2512)" blueprint). ~30 GB on disk but the encoder and diffusion model load in sequence, so peak VRAM is ~20 GB, inside a 24 GB card.
 - **`qwen-toon`** (0.6 GB, **apache-2.0**) — renderartist's Toon-Tacular style LoRA for Qwen-Image.
+- **`qwen-image-edit`** (30.1 GB, **apache-2.0**, sha256-pinned) — Qwen-Image-Edit-2509 fp8 plus `qwen-image`'s encoder and VAE: what the Rigger's GPU redraw and the `qwen_bust_face_variant` / `qwen_character_facing` blueprints load on the serverless worker. Production needs it on the volume; without it every redraw fails `value_not_in_list` and keeps its CPU fill.
 
 **A LoRA binds to ONE base architecture.** `qwen-toon` declares `base_model: Qwen/Qwen-Image-2512`, so it loads onto `qwen-image` and **not** onto FLUX.2 or FLUX.1; `flux2-dev-turbo` is likewise FLUX.2-only. Pairing a LoRA with the wrong base either errors on load or produces noise. Qwen-Image + its LoRA are the only **fully** apache-2.0 image path we have — everything is licence-clean end to end, unlike FLUX.1-dev/PuLID.
 

@@ -17,12 +17,15 @@ worker reads. What each group below stands for:
   * `--stage` gives a container its OWN copy of the small files, because the node
     rewrites its `.py` in place on every load;
   * the pinned sets name exactly the files the pinned node downloads, and every model
-    the Flipbook blueprint offers.
+    the Flipbook blueprint offers;
+  * `qwen-image-edit` names exactly what the Rigger's GPU redraw and the two Qwen edit
+    blueprints load.
 
 The HTTP layer is a double of `urllib.request.urlopen` that honours Range.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
 import io
@@ -410,6 +413,47 @@ def test_the_pinned_sets_match_the_node_and_the_blueprint() -> None:
           ["birefnet.py", "birefnet_lite.py"])
 
 
+LOADS = {"UNETLoader": "unet_name", "CLIPLoader": "clip_name", "VAELoader": "vae_name"}
+LOADER_DIR = {"UNETLoader": "diffusion_models", "CLIPLoader": "text_encoders", "VAELoader": "vae"}
+
+
+def _fill_models() -> dict[str, str]:
+    """`rig_frame_fill.MODELS` read as data (`ast`), keyed by loader: importing the module
+    would need numpy and OpenCV."""
+    src = (HERE.parent / "atlas-tool" / "rig_frame_fill.py").read_text(encoding="utf-8")
+    node = next(n for n in ast.parse(src).body if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "MODELS" for t in n.targets))
+    return {loader: name for (loader, _), name in ast.literal_eval(node.value).items()}
+
+
+def _blueprint_models(bp: str) -> dict[str, str]:
+    graph = json.loads((HERE.parent / "atlas-tool" / "blueprints_src" / bp / "workflow.json")
+                       .read_text(encoding="utf-8"))
+    return {n["class_type"]: n["inputs"][LOADS[n["class_type"]]]
+            for n in graph.values() if n.get("class_type") in LOADS}
+
+
+def test_the_qwen_edit_set_is_what_the_redraw_loads() -> None:
+    """`qwen-image-edit` puts on the volume exactly the files the Rigger's GPU redraw and the
+    two Qwen edit blueprints load, where the worker's loaders look for them, pinned and
+    checksummed — a set that drifted from them would fetch 30 GB and still leave every
+    redraw failing `value_not_in_list`."""
+    files = fm.MODEL_SETS["qwen-image-edit"]["files"]
+    for f in files:
+        check(f"qwen-image-edit/{f['name']} has a sha256",
+              bool(re.fullmatch(r"[0-9a-f]{64}", f.get("sha256", ""))), True)
+        check(f"qwen-image-edit/{f['name']} is pinned to a commit",
+              bool(re.search(r"/resolve/[0-9a-f]{40}/", f["url"])), True)
+        check(f"qwen-image-edit/{f['name']} is the file its URL serves",
+              f["url"].rsplit("/", 1)[-1], f["name"])
+    fetched = {(f["dir"], f["name"]) for f in files}
+    for who, models in (("rig_frame_fill.MODELS", _fill_models()),
+                        ("qwen_bust_face_variant", _blueprint_models("qwen_bust_face_variant")),
+                        ("qwen_character_facing", _blueprint_models("qwen_character_facing"))):
+        check(f"the set is exactly what {who} loads",
+              fetched, {(LOADER_DIR[loader], name) for loader, name in models.items()})
+
+
 if __name__ == "__main__":
     REAL_FULL_HASH_MAX = fm.FULL_HASH_MAX
     for test in (
@@ -422,7 +466,8 @@ if __name__ == "__main__":
             test_a_partial_set_stages_what_verifies_and_leaves_out_the_rest,
             test_a_staging_error_is_a_problem_for_that_file_not_a_crash,
             test_the_boot_command_on_an_empty_volume,
-            test_the_pinned_sets_match_the_node_and_the_blueprint):
+            test_the_pinned_sets_match_the_node_and_the_blueprint,
+            test_the_qwen_edit_set_is_what_the_redraw_loads):
         try:
             test()
         finally:
