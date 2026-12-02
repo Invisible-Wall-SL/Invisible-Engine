@@ -61,8 +61,11 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
 - face: the head's record keeps the face features the cut says it hides, and its pass is told it is a
   face with no eyewear and nothing in front of it, naming them; every other part's instruction is
   #2041's word for word;
-- detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE)
-  and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
+- remove: the torso is shown what covers it as the frame shows it (the arm folded over it), started
+  from that, told to remove it and redrawn from pure noise; every other part keeps its hole; a torso
+  job made before runs as it was made;
+- detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE;
+  the torso: what covers it) and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
   left between passes goes on from there; the quality round-trips and an unknown one is refused;
 - a mutant planted per guard turns it red. Each guard runs its jobs under a deadline, so a mutant
   that hangs a job turns it red too instead of hanging the suite.
@@ -595,9 +598,18 @@ def g_graph() -> bool:
                     shown)
             & check("a part's instruction names the HOLE colour as where it is hidden, names the part, "
                     "and keeps everything else",
-                    all(f"flat {F.HOLE_NAME} area" in F.prompt_for(n) for n in ("torso", "shin_l", "tail"))
+                    all(f"flat {F.HOLE_NAME} area" in F.prompt_for(n) for n in ("shin_l", "tail"))
+                    and f"flat {F.HOLE_NAME} area" in F.prompt_for("torso", remove=False)
                     and "upper arm" in F.prompt_for("upper_arm_l") and "Do not draw arms" in
-                    F.prompt_for("torso") and F.KEEP in F.prompt_for("neck") and F.KEEP in F.prompt_for("tail")))
+                    F.prompt_for("torso", remove=False) and F.KEEP in F.prompt_for("neck")
+                    and F.KEEP in F.prompt_for("tail"))
+            & check("…but the torso's is told to remove the arms in front of it and show it behind them "
+                    "(shown a hole the arm's shape, it drew the arm back: the owner's frame)",
+                    F.removes("torso") and not any(F.removes(n) for n in ("head", "neck", "pelvis", "hand_l"))
+                    and F.prompt_for("torso").startswith("Remove the arms, hands or fingers in front of "
+                                                         "this shirt and body")
+                    and F.HOLE_NAME not in F.prompt_for("torso") and F.KEEP in F.prompt_for("torso"),
+                    F.prompt_for("torso")))
 
 
 def g_inputs() -> bool:
@@ -635,10 +647,17 @@ def g_inputs() -> bool:
         def off(where, want):
             return round(float(np.abs(back[where] - want).mean()), 2) if where.any() else 0.0
 
-        seen[n] = (int(made.sum()), off(made, np.array(F.HOLE)), off(outside, 255),
-                   off(own, cpu[..., :3][own]))
-    alone = (any(s[0] for s in seen.values())
-             and all(s[1] < 1 and s[2] < 3 and s[3] < 8 for s in seen.values()))
+        covered = MADE["seen"][n][..., :3][made].astype(np.int16)
+        seen[n] = (int(made.sum()), off(made, covered if F.removes(n) else np.array(F.HOLE)),
+                   off(outside, 255), off(own, cpu[..., :3][own]),
+                   off(made, cpu[..., :3][made]), bool(doc["parts"][n].get("removes")))
+    holed = {n: s for n, s in seen.items() if not F.removes(n)}
+    alone = (any(s[0] for s in holed.values())
+             and all(s[1] < 1 and s[2] < 3 and s[3] < 8 and not s[5] for s in holed.values()))
+    removing = {n: s for n, s in seen.items() if F.removes(n)}
+    covers = (set(removing) == {"torso"}
+              and all(s[0] > 1000 and s[1] < 8 and s[2] < 3 and s[3] < 8 and s[4] > 20 and s[5]
+                      for s in removing.values()))
     secret = json.dumps(doc["target"])
     return (check("every part that hides enough is queued; a prop and a part hiding too little keep "
                   "the CPU fill and say why", queued == want and told, (sorted(queued), doc["skipped"]))
@@ -646,13 +665,17 @@ def g_inputs() -> bool:
                     same and mask_ok)
             & check("the model is shown the part alone: white round it, what it covers one flat HOLE "
                     "colour (never the CPU fill), its own pixels as drawn", alone, seen)
+            & check("…but the torso is shown what covers it as the frame shows it (the arm folded over "
+                    "it: the parts job's `seen`), never the CPU fill, and its record says so", covers,
+                    removing)
             & check("… its long side 1024, each side a multiple of 16", sized)
             & check("fill.json says where it runs, and names no address and no secret",
                     doc["target"] == {"transport": "http", "runOn": "local", "user": "u-author"}
                     and "http" not in secret.replace('"http"', "") and "secret" not in secret))
 
 
-# #2041's instruction for the torso, word for word: the face's change leaves every other part's alone.
+# #2041's instruction for the torso, word for word: the face's change leaves every other part's alone,
+# and a torso job made before the torso was shown what covers it keeps it.
 TORSO_SAID = ("The flat magenta area is where this shirt and body is hidden. Paint all of it as the shirt "
               "and body continuing there behind where the arms and hands were: the same fabric, folds, "
               "print, colours, lighting and shading as round it, so no magenta is left. Do not draw arms, "
@@ -664,7 +687,7 @@ def g_face() -> bool:
     # The owner's NellyRigtest frame 10: told "head … skin, eyes, hair", the model drew the glasses'
     # rims back as frames and the mouth under a hand as a cheek with no lips.
     FAKE.reset()
-    other = A if A != "head" else B
+    other = next(n for n in BIG if n != "head" and not F.removes(n))
     fid, _ = started(["head", other])
     recs = job_doc(fid)["parts"]
     hides = MADE["hides"].get("head") or []
@@ -689,10 +712,62 @@ def g_face() -> bool:
             & check("…and its pass deepens the core (Differential Diffusion), no other part's",
                     cores.get("head") == (WANT_CORE, True)
                     and cores.get(other) == (WANT_DENOISE, False), cores)
-            & check("every other part's instruction is #2041's, word for word",
-                    F.prompt_for("torso") == TORSO_SAID + F.KEEP
+            & check("every other part's instruction is #2041's, word for word (the torso's for a job "
+                    "made before it was shown what covers it)",
+                    F.prompt_for("torso", remove=False) == TORSO_SAID + F.KEEP
                     and said.get(other) == F.prompt_for(other) and "eyewear" not in said.get(other, ""),
                     said.get(other)))
+
+
+def g_remove() -> bool:
+    # The owner's NellyRigtest frame 10: shown a hole the shape of the arm folded over it, every graph
+    # drew the torso's arm back (a sleeve, a forearm and hand); shown the arm and told to remove it,
+    # the model drew the hoodie's front.
+    FAKE.reset()
+    other = next(n for n in BIG if n != "head" and not F.removes(n))
+    fid, root = started(["torso", other])
+    ran = run_job(fid)
+    sent = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]: g for g in FAKE.submitted}
+    made = made_mask("torso")
+    t, o = sent.get("torso"), sent.get(other)
+    shown = R2.get(f"{root}/torso.in.png")
+    covered = F.start_input(MADE["seen"]["torso"], made)
+
+    def upload(g: dict, node: str) -> bytes | None:
+        return FAKE.uploads.get(g[node]["inputs"]["image"])
+
+    removed = t is not None and (
+        t["sample"]["inputs"]["denoise"] == 1.0 and "dd" not in t
+        and t["pos"]["inputs"]["prompt"] == F.prompt_for("torso")
+        and upload(t, "load") == upload(t, "start") == shown
+        and np.array_equal(np.array(Image.open(io.BytesIO(shown)).convert("RGB")), covered)
+        and np.array_equal(np.array(Image.open(io.BytesIO(upload(t, "mask_img")))), F.model_mask(made)))
+    holed = o is not None and (o["sample"]["inputs"]["denoise"] == WANT_DENOISE
+                               and o["pos"]["inputs"]["prompt"] == F.prompt_for(other))
+    done = job_doc(fid)["parts"]["torso"]["status"] == "done"
+    # A torso job queued before it was shown what covers it: its record has no `removes`, its in.png
+    # is the hole. Resumed after, it runs as it was made.
+    FAKE.reset()
+    old, old_root = started(["torso"])
+    cpu = rgba(R2.get(f"{old_root}/torso.cpu.png"))
+    R2.put(f"{old_root}/torso.in.png", png(F.model_input(cpu, made)))
+    put_doc(old, lambda d: {**d, "parts": {"torso": {k: x for k, x in d["parts"]["torso"].items()
+                                                     if k != "removes"}}})
+    ran_old = run_job(old)
+    g = FAKE.submitted[0] if FAKE.submitted else None
+    kept = g is not None and (
+        g["sample"]["inputs"]["denoise"] == WANT_DENOISE
+        and g["pos"]["inputs"]["prompt"] == TORSO_SAID + F.KEEP
+        and np.array_equal(np.array(Image.open(io.BytesIO(upload(g, "start"))).convert("RGB")),
+                           F.start_input(cpu, made)))
+    return (check("the torso's pass is shown what covers it (its in.png, the arm as the frame shows it), "
+                  "started from it, told to remove it and redrawn there from pure noise (1.0, no "
+                  "Differential Diffusion)", ran and removed and done,
+                  t and (t["sample"]["inputs"]["denoise"], t["pos"]["inputs"]["prompt"][:60]))
+            & check("…every other part's pass keeps its hole at 0.75", holed,
+                    o and o["sample"]["inputs"]["denoise"])
+            & check("…and a torso job made before runs as it was made: the hole, 0.75, #2041's words",
+                    ran_old and kept, g and g["sample"]["inputs"]["denoise"]))
 
 
 def uploaded_rgb(name: str) -> np.ndarray | None:
@@ -723,12 +798,14 @@ def g_http() -> bool:
     both = all(
         shown is not None and start is not None
         and np.array_equal(shown, np.array(Image.open(io.BytesIO(R2.get(f"{root}/{n}.in.png"))).convert("RGB")))
-        and np.array_equal(start, F.start_input(rgba(R2.get(f"{root}/{n}.cpu.png")), made_mask(n)))
+        and np.array_equal(start, shown if F.removes(n)
+                           else F.start_input(rgba(R2.get(f"{root}/{n}.cpu.png")), made_mask(n)))
         for n, (shown, start) in sent.items())
     gone = R2.get(F._pointer(PREFIX, fid)) is None
     return (check("each part's pass runs once on a ComfyUI over HTTP, under the fill's own names",
                   ran and done and once, (ran, {n: doc["parts"][n].get("error") for n in (A, B)}))
-            & check("… shown its in.png (the hole) and started from the part CPU-filled", both)
+            & check("… shown its in.png (the hole) and started from the part CPU-filled (the torso: from "
+                    "its in.png, what covers it)", both)
             & check("the redraw goes into the made pixels only: the frame's own pixels and the silhouette "
                     "are the canvas's", kept)
             & check("the job ends done, its boot pointer gone, each pass timed",
@@ -1456,13 +1533,17 @@ def detail_run() -> bool:
         crop = after_doc["parts"][part]["crops"][int(mt.group(2))]
         shown = np.array(Image.open(io.BytesIO(FAKE.uploads[name])).convert("RGB"))
         start = uploaded_rgb(g[g["enc"]["inputs"]["pixels"][0]]["inputs"]["image"])
-        sizes &= (np.array_equal(shown, F.crop_input(MADE["images"][part], made_mask(part), crop))
+        remove = F.removes(part)
+        seen = MADE["seen"][part] if remove else None
+        sizes &= (np.array_equal(shown, F.pass_input(MADE["images"][part], made_mask(part), crop, seen))
                   and start is not None
-                  and np.array_equal(start, F.crop_start(MADE["images"][part], made_mask(part), crop)))
+                  and np.array_equal(start, shown if remove
+                                     else F.crop_start(MADE["images"][part], made_mask(part), crop)))
         x0, y0, x1, y1 = crop["box"]
         k = crop["size"][0] // (x1 - x0)
         hid = np.kron(F._cut(made_mask(part), crop["box"], False), np.ones((k, k), bool))
-        holed &= bool(hid.any()) and bool((shown[hid] == F.HOLE).all()) and not (start[hid] == F.HOLE).all(1).any()
+        holed &= bool(hid.any()) and not (start[hid] == F.HOLE).all(1).any() and (
+            not (shown[hid] == F.HOLE).all(1).any() if remove else bool((shown[hid] == F.HOLE).all()))
     kept, painted = True, True
     for n in (A, B):
         cpu, got = rgba(R2.get(f"{root}/{n}.cpu.png")), R2.get(f"{root}/{n}.gpu.png")
@@ -1487,7 +1568,8 @@ def detail_run() -> bool:
             & check("… each pass runs once on the fake ComfyUI, shown exactly its own crop at its model size",
                     ran and sent == passes and sizes, (sent, passes))
             & check("… each shown what its crop covers one flat HOLE colour, and started from it "
-                    "CPU-filled (no HOLE in the start picture)", holed)
+                    "CPU-filled (no HOLE in the start picture); the torso's crops shown and started "
+                    "from what covers it", holed)
             & check("… and each crop is stitched from its own pass's picture", own)
             & check("… a part left between its passes goes on from there: only what is left is sent, "
                     "and it is stitched with the pass kept from before", resumed)
@@ -1505,7 +1587,7 @@ GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_mode
           "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
-          "detail": g_detail, "face": g_face}
+          "detail": g_detail, "face": g_face, "remove": g_remove}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1604,9 +1686,12 @@ def flat_graph(*a, **kw):
 real_prompt_for = F.prompt_for
 
 
-def main_prompt_for(part: str, quality: str = "standard", hides=()) -> str:
+real_pass_input = F.pass_input
+
+
+def main_prompt_for(part: str, quality: str = "standard", hides=(), remove=None) -> str:
     if F.kind_of(part) != "head":
-        return real_prompt_for(part, quality)
+        return real_prompt_for(part, quality, (), remove)
     return ("The flat magenta area is where this head is hidden. Paint all of it as the head continuing "
             "there: the same skin, eyes, hair, colours, lighting and shading as round it, so no magenta "
             "is left. Do not draw glasses, a hand or fingers." + F.KEEP
@@ -1707,6 +1792,16 @@ MUTANTS = [
                                                   cached_build(v, **kw)[1]))),
     ("face", "the head's eyewear not ruled out",
      lambda: patched(F, "NO_EYEWEAR", "")),
+    ("remove", "the torso shown a hole the arm's shape (#2041's graph: it drew the arm back)",
+     lambda: patched(F, "REMOVES", ())),
+    ("remove", "the torso noised 0.9 of the way (the arm it was shown stayed)",
+     lambda: patched(F, "REMOVE_DENOISE", 0.9)),
+    ("remove", "the torso shown its CPU fill, not what covers it",
+     lambda: patched(F, "pass_input", lambda img, made, crop, seen=None: real_pass_input(
+         img, made, crop, img if seen is not None else None))),
+    ("remove", "a torso job made before told to remove what it is not shown",
+     lambda: patched(F, "prompt_for", lambda part, quality="standard", hides=(), remove=None:
+                     real_prompt_for(part, quality, hides))),
 ]
 
 print("\nmutants: each must turn its guard red")

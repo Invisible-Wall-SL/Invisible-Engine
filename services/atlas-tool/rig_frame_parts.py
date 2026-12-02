@@ -411,10 +411,12 @@ def extrude(rgb: np.ndarray, v: np.ndarray, todo: np.ndarray, pr: dict):
     return out, got
 
 
-def shape_of(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray) -> dict:
+def shape_of(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray,
+             hosts: dict | None = None) -> dict:
     """Where the whole part would be (docs/design/frame-to-rig.md §4.4): its visible pixels plus the
     shape it continues in behind what covers it, inside the character's outline; and the profile it
-    was drawn from (None for a part drawn by its capsule or its hull)."""
+    was drawn from (None for a part drawn by its capsule or its hull). `hosts`: each taken prop's
+    host."""
     v = vis[part]
     shape = inside.shape
     ax = axis_of(part, j)
@@ -438,10 +440,11 @@ def shape_of(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarra
         a, b = (_joint(j, n) for n in LIMBS[part])
         cap = _capsule(shape, a, b, _half_width(v, a, b))
         return {"whole": v | (cap & inside), "profile": None}
-    return {"whole": _hull_whole(part, vis, j, inside, alpha), "profile": None}
+    return {"whole": _hull_whole(part, vis, j, inside, alpha, hosts or {}), "profile": None}
 
 
-def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.ndarray,
+                hosts: dict) -> np.ndarray:
     v = vis[part]
     shape = inside.shape
     if part.startswith("hand_"):
@@ -469,7 +472,13 @@ def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.nda
             pr = profile(v, a, b, alpha, _half_width(v, a, b), True)
             near = cv2.dilate(outline_mask(shape, pr, False).astype(np.uint8), np.ones((5, 5), np.uint8))
             hull &= near.astype(bool)
-        others = vis.get("head", np.zeros(shape, bool)) | vis.get("neck", np.zeros(shape, bool))
+        # Never the head or the neck, nor what they wear: behind a prop is its host, whole under it.
+        # The hood round a face put the face's sunglasses in the torso's hull, made there as a
+        # glasses-shaped patch every fill painted back as sunglasses (the owner's NellyRigtest
+        # frame 10, 2026-12-02).
+        others = np.zeros(shape, bool)
+        for n in ("head", "neck", *(p for p, host in hosts.items() if host in ("head", "neck"))):
+            others |= vis.get(n, np.zeros(shape, bool))
         return v | (hull & inside & ~others)
     if part == "head":
         pts = np.vstack([np.argwhere(v)[:, ::-1], j["face"]]).astype(np.float32)
@@ -540,7 +549,7 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
         if n in hosts:
             whole = v.copy()
         else:
-            got = shape_of(n, vis, j, inside, alpha)
+            got = shape_of(n, vis, j, inside, alpha, hosts)
             whole, pr = got["whole"], got["profile"]
             for prop, host in hosts.items():
                 if host == n:
@@ -605,12 +614,15 @@ FILL = {"cpu": cpu_fill}
 
 def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin, fill: str):
     """The part's image: its own pixels and overlap from the frame, its occluded pixels filled, on a
-    canvas centred on its attachment and turned to rest; its size; and which of its pixels are the
-    frame's own (the rest of what it covers is made). Warped premultiplied, so a soft edge keeps
-    its colour."""
+    canvas centred on its attachment and turned to rest; its size; which of its pixels are the
+    frame's own (the rest of what it covers is made); and the image with its occluded pixels as the
+    frame shows them (what covers it there: a GPU redraw that removes it starts from that). Warped
+    premultiplied, so a soft edge keeps its colour."""
     own = layer["vis"] | layer["edge"] | layer["overlap"]
     occ = layer["occluded"]
     a_src = np.where(own, rgba[..., 3], 0).astype(np.float32) / 255.0
+    a_occ = np.where(occ, rgba[..., 3], 0).astype(np.float32) / 255.0
+    over = np.dstack([rgba[..., :3].astype(np.float32) * a_occ[..., None], a_occ])
     whole_a = np.where(occ, 1.0, a_src).astype(np.float32)
     # A made stretch of the outline is anti-aliased as a drawn one is: half covered on its rim.
     rim = occ & ~cv2.erode((layer["whole"] | layer["edge"]).astype(np.uint8),
@@ -635,6 +647,7 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
         src_a = cv2.resize(src_a, (nw, nh), interpolation=cv2.INTER_AREA)
         src_b = cv2.resize(src_b, (nw, nh), interpolation=cv2.INTER_AREA)
         guide = cv2.resize(guide, (nw, nh), interpolation=cv2.INTER_AREA)
+        over = cv2.resize(over, (nw, nh), interpolation=cv2.INTER_AREA)
         A = np.array([[fx * A[0, 0], fx * A[0, 1], fx * (A[0, 2] + 0.5) - 0.5],
                       [fy * A[1, 0], fy * A[1, 1], fy * (A[1, 2] + 0.5) - 0.5]])
 
@@ -662,7 +675,11 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
                           guided & ~known)
         rgb = np.where(known[..., None], col, made)
     rgb[alpha == 0] = 0
-    return np.dstack([rgb, alpha]), size, known
+    wo = warp(over)
+    shown = (wo[..., 3] > 0.5) & ~known & (alpha > 0)
+    seen = rgb.copy()
+    seen[shown] = np.clip(np.rint(wo[..., :3][shown] / wo[..., 3:4][shown]), 0, 255).astype(np.uint8)
+    return np.dstack([rgb, alpha]), size, known, np.dstack([seen, alpha])
 
 
 # --- the job --------------------------------------------------------------------------------------
@@ -676,8 +693,9 @@ def _png(arr) -> bytes:
 
 def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: dict,
                elsewhere=frozenset()) -> dict:
-    """Every placed part's image, which of its pixels are the frame's own (`known`), and the
-    report, from the frame, its cut and the request. The parts `elsewhere` are made from another
+    """Every placed part's image, which of its pixels are the frame's own (`known`), the image as the
+    frame shows its made pixels (`seen`: what covers it there), and the report, from the frame, its
+    cut and the request. The parts `elsewhere` are made from another
     frame: placed or not here, none is made. The head is made only from a frame with its face
     tracked (`need_face`); every other part from any."""
     h, w = labels.shape
@@ -704,14 +722,15 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha)
-    images, known, report, hides = {}, {}, {}, {}
+    images, known, seen, report, hides = {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
         layer["edge"] = edge_masks[n] & ~layer["vis"] & ~(alpha > 127)
         if not layer["vis"].any():
             report[n] = {"visible_px": 0, "skipped": "not in the frame"}
             continue
-        img, size, known[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"], v["fill"])
+        img, size, known[n], seen[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"],
+                                                   v["fill"])
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
@@ -737,7 +756,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }
-    return {"images": images, "known": known, "report": report, "hides": hides}
+    return {"images": images, "known": known, "seen": seen, "report": report, "hides": hides}
 
 
 def pack_sheet(images: dict) -> dict:
@@ -796,7 +815,7 @@ def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
     for sjob in sorted({s["job"] for s in sourced.values()}):
         theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
                                 project_prefix, get)
-        for k in ("images", "known", "report", "hides"):
+        for k in ("images", "known", "seen", "report", "hides"):
             made[k].update(theirs[k])
     if not made["images"]:
         raise ValueError("No part of the cut is in the frame.")
