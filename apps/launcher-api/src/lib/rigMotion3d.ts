@@ -1201,7 +1201,7 @@ export function solveBones3d(
 						world.delete(e.bone);
 					}
 					return seen
-						.map((mk) => {
+						.map((mk): [number, number] => {
 							const q = flatPos(mk.bone);
 							return [origin[0] + root![0] + scale * q[0], origin[1] + root![1] + scale * q[1]];
 						})
