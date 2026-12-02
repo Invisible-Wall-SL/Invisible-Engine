@@ -243,9 +243,6 @@ conflict prompt and an "X is editing this atlas" banner, 2026-09-30, two-browser
   ([status/engine](status/engine.md))
 - **Re-publish the imported video blueprint with a pod running** — ＋ Blueprint on the same API
   export bakes in the bounds and lists it lacks. ([status/flipbook](status/flipbook.md))
-- **Free or grow the RunPod network volume** — it refuses a 20.4 GB write ("storage quota
-  exceeded"), so Qwen-Image-Edit-2509 (rig-template art T6, the frame fill F3) lives only on one
-  pod's own disk until it fits. ([status/rigger](status/rigger.md) open item 19)
 - **Particle materials phone check** — run the playbook in
   [playtest/particle-material](playtest/particle-material.md) on a phone or two and send back the
   `?fxdebug=1` readouts; they set the §10 caps of the particle-materials design.

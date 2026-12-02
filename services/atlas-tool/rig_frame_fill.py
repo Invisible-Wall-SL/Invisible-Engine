@@ -15,7 +15,8 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    colour as where the part is hidden. The edit model copies its reference picture inside the mask:
    shown a grey hole it gave the grey back (the first real run), shown the CPU fill it gave the CPU
    fill back (the owner's frame, 2026-12-02). So the reference shows nothing there to copy, and only
-   the latent carries the CPU fill's colours.
+   the latent carries the CPU fill's colours; a cast of HOLE the model leaves is taken out after the
+   pass (`decast`).
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -92,10 +93,18 @@ STEPS, CFG, SHIFT = 20, 2.5, 3.0
 # What the model is shown where a part is hidden: one flat colour its instruction names, never the CPU
 # fill (Qwen-Image-Edit copies its reference inside the mask: shown the CPU fill at 0.65 it moved the
 # made pixels 1.9–5.7 / 255 off it, the smear kept). The latent starts from the CPU fill (its colours)
-# noised DENOISE of the way.
+# noised DENOISE of the way: at 0.9 and 1.0 the model kept the HOLE colour (pink lenses where the
+# glasses were, a pink neck); at 0.75 it painted the parts there (eyes, a beard, hoodie folds), no
+# HOLE left (the owner's frame on an R&D pod, 2026-12-02).
 HOLE = (255, 0, 255)
 HOLE_NAME = "magenta"
-DENOISE = 0.9
+DENOISE = 0.75
+# …but a cast of HOLE stays where a hidden area is thin or deep under a joint (the owner's shin_r: a
+# fifth of its made pixels pink). It is taken out after the pass (`decast`): the redraw's magenta,
+# (R+B)/2 − G, above the CPU fill's, both blurred CAST_SIGMA px over the made pixels, is moved into
+# green at the same luminance past CAST_MIN, so what the model drew stays (shin_r 20 % pink → 0.3 %,
+# its fine detail unchanged).
+CAST_SIGMA, CAST_MIN = 1.5, 4.0
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
@@ -165,7 +174,7 @@ PARTS_SAID = {
     "torso": ("shirt and body", " behind where the arms and hands were", "fabric, folds, print",
               "arms, hands or fingers"),
     "neck": ("neck", "", "skin, collar or jewellery", "a chin, a hand or fingers"),
-    "head": ("head", "", "skin, hair", "a hand or fingers"),
+    "head": ("head", "", "skin, eyes, hair", "glasses, a hand or fingers"),
     "upper_arm": ("upper arm", ", ending in a rounded elbow", "skin or sleeve, muscles, tattoos",
                   "a forearm, a hand or fingers"),
     "lower_arm": ("forearm", ", up to the wrist", "skin or sleeve, jewellery", "a hand or fingers"),
@@ -579,14 +588,37 @@ def seam_weight(img: np.ndarray, made: np.ndarray) -> np.ndarray:
     return np.where(made, np.clip(d / (SEAM + 1), 0.0, 1.0), 0.0).astype(np.float32)
 
 
+def _magenta(rgb: np.ndarray) -> np.ndarray:
+    return (rgb[..., 0] + rgb[..., 2]) / 2 - rgb[..., 1]
+
+
+def decast(rgb: np.ndarray, img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """`rgb` (float RGB at the canvas's size) with what is left of HOLE taken out of the made pixels:
+    its magenta above the CPU fill's (`img`), both blurred CAST_SIGMA px over the made pixels, past
+    CAST_MIN, moved into green at the same luminance (R and B down 0.587, G up 0.413 a level)."""
+    w = made.astype(np.float32)
+
+    def low(a: np.ndarray) -> np.ndarray:
+        return (cv2.GaussianBlur(a * w, (0, 0), CAST_SIGMA)
+                / np.maximum(cv2.GaussianBlur(w, (0, 0), CAST_SIGMA), 1e-3))
+
+    over = low(_magenta(rgb)) - low(_magenta(img[..., :3].astype(np.float32))) - CAST_MIN
+    excess = np.where(made, np.maximum(over, 0.0), 0.0).astype(np.float32)
+    out = rgb.astype(np.float32).copy()
+    out[..., 0] -= 0.587 * excess
+    out[..., 1] += 0.413 * excess
+    out[..., 2] -= 0.587 * excess
+    return out
+
+
 def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures: list[np.ndarray],
                  seed: int) -> np.ndarray:
     """The canvas with a High detail redraw in its made pixels: the crops stitched, matched to the
-    part's own detail, feathered into the seam. The frame's own pixels and the silhouette (alpha)
-    stay the canvas's."""
+    part's own detail, feathered into the seam, HOLE's cast taken out. The frame's own pixels and the
+    silhouette (alpha) stay the canvas's."""
     rgb = matched(stitched(img, crops, pictures), img, made, seed)
     a = seam_weight(img, made)[..., None]
-    mixed = a * rgb + (1 - a) * img[..., :3].astype(np.float32)
+    mixed = decast(a * rgb + (1 - a) * img[..., :3].astype(np.float32), img, made)
     after = img.copy()
     after[made, :3] = np.clip(np.rint(mixed[made]), 0, 255).astype(np.uint8)
     return after
@@ -626,12 +658,13 @@ def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dic
 
 
 def after_of(img: np.ndarray, made: np.ndarray, result: bytes) -> np.ndarray:
-    """The canvas with the model's picture in its made pixels: the frame's own pixels and the
-    silhouette (alpha) stay the canvas's."""
+    """The canvas with the model's picture in its made pixels, HOLE's cast taken out: the frame's own
+    pixels and the silhouette (alpha) stay the canvas's."""
     out = np.array(Image.open(io.BytesIO(result)).convert("RGB"))
     full = cv2.resize(out, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
+    rgb = decast(full.astype(np.float32), img, made)
     after = img.copy()
-    after[made, :3] = full[made]
+    after[made, :3] = np.clip(np.rint(rgb[made]), 0, 255).astype(np.uint8)
     return after
 
 

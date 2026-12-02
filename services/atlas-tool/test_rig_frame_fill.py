@@ -55,6 +55,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
 - match: a redraw smoother or softer than the art round it is given its grain and sharpness, one as
   detailed is left alone, flat art gets no grain; seam: the redraw's edge is feathered over SEAM px
   into the CPU fill, the own pixels and the silhouette untouched;
+- cast: what is left of HOLE in a redraw is taken out (Standard and High detail) at the same
+  luminance, its drawing kept; a redraw with no cast and the own pixels are left as they are;
 - detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE)
   and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
   left between passes goes on from there; the quality round-trips and an unknown one is refused;
@@ -106,8 +108,9 @@ NO_FILE_ERROR = (
     "['qwen_image_fp8_e4m3fn.safetensors']\", \"extra_info\": {\"input_name\": \"unet_name\"}}], "
     "\"dependent_outputs\": [\"save\"], \"class_type\": \"UNETLoader\"}}} [worker abc123]")
 DEADLINE = 3.0
-# The denoise the real A/B picked (see g_graph).
-WANT_DENOISE = 0.9
+# The denoise the real A/B picked on the owner's frame (2026-12-02): at 0.9 and 1.0 the model kept the
+# HOLE colour; at 0.75 it painted the part there.
+WANT_DENOISE = 0.75
 
 
 def check(label: str, cond, detail: str = "") -> bool:
@@ -1281,6 +1284,44 @@ def g_seam() -> bool:
                     (edge, want, after[30, 45, :3])))
 
 
+def magenta_over(rgb: np.ndarray, img: np.ndarray, where: np.ndarray) -> float:
+    """How much more magenta ((R+B)/2 − G) `rgb` has than the canvas `img` in `where`, on average."""
+    def mg(x):
+        x = x[..., :3].astype(np.float32)
+        return (x[..., 0] + x[..., 2]) / 2 - x[..., 1]
+    return float((mg(rgb) - mg(img))[where].mean())
+
+
+def g_cast() -> bool:
+    h, w = 96, 96
+    img = np.dstack([np.zeros((h, w, 3), np.uint8), np.full((h, w), 255, np.uint8)])
+    img[..., :3] = (120, 80, 60)
+    img[:, 90:, 3] = 0
+    m = np.zeros((h, w), bool)
+    m[:, 40:90] = True
+    stripes = np.where((np.arange(w) // 4) % 2 == 0, 30, -30).astype(np.float32)[None, :, None]
+    clean = np.clip(img[..., :3].astype(np.float32) + stripes * m[..., None], 0, 255)
+    cast = clean + np.array([35, -5, 35], np.float32) * m[..., None]
+    core = cv2.erode(m.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    out = F.decast(cast, img, m)
+    lum = np.abs(out @ np.array([0.299, 0.587, 0.114]) - cast @ np.array([0.299, 0.587, 0.114]))[m].max()
+    kept = F.detail_of(out, core)[0] / F.detail_of(cast, core)[0]
+    big = np.dstack([np.kron(cast[..., c], np.ones((2, 2))) for c in range(3)])
+    crop = {"take": [0, 0, w, h], "box": [0, 0, w, h], "size": [w * 2, h * 2]}
+    std = F.after_of(img, m, png(np.clip(np.rint(cast), 0, 255).astype(np.uint8)))
+    det = F.detail_after(img, m, [crop], [np.clip(np.rint(big), 0, 255).astype(np.uint8)], 1)
+    ends = {"decast": round(magenta_over(out, img, core), 2), "standard": round(magenta_over(std, img, core), 2),
+            "detail": round(magenta_over(det, img, core), 2)}
+    return (check("what is left of HOLE in a redraw is taken out: its magenta over the CPU fill's is "
+                  "back within CAST_MIN, Standard and High detail alike (the owner's shin_r: a fifth of "
+                  "its made pixels pink)", all(v <= F.CAST_MIN + 1 for v in ends.values())
+                  and magenta_over(cast, img, core) > 30, ends)
+            & check("… at the same luminance, every bit of the redraw's drawing kept",
+                    lum < 0.5 and kept > 0.97, (round(float(lum), 3), round(kept, 3)))
+            & check("… a redraw with no cast and the frame's own pixels are left exactly as they are",
+                    np.array_equal(F.decast(clean, img, m), clean) and np.array_equal(out[~m], cast[~m])))
+
+
 def g_detail() -> bool:
     # Tiles small enough that a part is several passes (walked, then stitched), and model pictures
     # small enough that the fake answers them inside the deadline: the geometry is the same at any size.
@@ -1393,7 +1434,8 @@ GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_mode
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
           "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
-          "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "detail": g_detail}
+          "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
+          "detail": g_detail}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1457,6 +1499,14 @@ real_pass = F._pass
 real_redrawn = P.redrawn
 real_crop_input, real_detail_after, real_start = F.crop_input, F.detail_after, F.start
 real_crop_start = F.crop_start
+real_decast = F.decast
+
+
+def darkened_decast(rgb, img, made):
+    """The cast taken out by cutting red and blue alone: no magenta, but the drawing darkened."""
+    out = real_decast(rgb, img, made)
+    out[..., 1] = rgb[..., 1]
+    return out
 real_crop_weight = F.crop_weight
 
 
@@ -1541,6 +1591,11 @@ MUTANTS = [
      lambda: patched(F, "sized", lambda box: F.fitted(box))),
     ("match", "the made pixels' detail left unmatched", lambda: patched(F, "matched", lambda rgb, img, made, seed: rgb)),
     ("seam", "a hard seam", lambda: patched(F, "seam_weight", lambda img, made: made.astype(np.float32))),
+    ("cast", "HOLE's cast left in the redraw", lambda: patched(F, "decast", lambda rgb, img, made: rgb)),
+    ("cast", "the cast taken out of the frame's own pixels too",
+     lambda: patched(F, "decast", lambda rgb, img, made: real_decast(rgb, img, np.ones_like(made)))),
+    ("cast", "the cast moved by darkening (green kept, red and blue cut)",
+     lambda: patched(F, "decast", darkened_decast)),
     ("detail", "High detail run as Standard", lambda: patched(F, "start", as_standard)),
     ("detail", "the silhouette taken from the stitch", lambda: patched(F, "detail_after", lambda img, made, c, p, s: np.dstack([
         real_detail_after(img, made, c, p, s)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
