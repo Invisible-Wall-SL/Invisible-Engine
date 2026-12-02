@@ -36,6 +36,7 @@ import { swapStyleUsesColumnStagger } from './reelBehaviour';
 import { configSectionsOf } from './familySections';
 import { validateFamily } from './familyValidate';
 import { validateServerSymbolNames } from './serverSymbolNames';
+import { validateGameInfo } from './gameInfo';
 
 export type GameConfigIssueSeverity = 'error' | 'warning';
 
@@ -111,6 +112,7 @@ export const validateGameConfigDoc = (doc: GameConfigDoc): GameConfigIssue[] => 
 		issues.push(...validateBonusImports(doc));
 	}
 	issues.push(...validateFamily(doc));
+	issues.push(...validateGameInfo(doc));
 
 	return issues;
 };

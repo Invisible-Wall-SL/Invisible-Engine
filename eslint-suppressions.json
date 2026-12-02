@@ -433,7 +433,7 @@
   },
   "packages/components-ui-pixi/src/components/InfoOverlay.svelte": {
     "svelte/require-each-key": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/components-ui-pixi/src/components/InfoPaylineGrid.svelte": {

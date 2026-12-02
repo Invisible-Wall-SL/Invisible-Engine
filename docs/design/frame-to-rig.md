@@ -2,8 +2,8 @@
 
 > Status: designed + proof of the hard steps (2026-11-21); **F1 (frame + cut) built** (§12); **F2a
 > (the fitted `templateRig`) and F4 (bending parts) built**, as-built notes in §4.6 / §4.7; **F2b
-> (parts, sheet, 🦴 Create rig) built** (§12, 2026-11-22); F3 (the GPU fill) waits on RunPod; the
-> other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
+> (parts, sheet, 🦴 Create rig) built** (§12, 2026-11-22); **F3 (the GPU redraw) built** (§12,
+> 2026-12-01; the CPU-seeded graph never worse than the CPU fill in its real run); the other phases in §10. **🗺 From my sheet built** (§13, 2026-11-24): an artist's own sheet mapped to
 > the template's parts, the same fit and skin.
 > Owner tool: Invisible Rigger (`/rigger`, agent `invisible-rigger`), with the Atlas Maker
 > (`services/atlas-tool`, agent `atlas-python-tools`) and the RunPod worker. Builds on:
@@ -67,6 +67,7 @@ real frame (NellyAnimTest frame 0, Half body 3) the hard steps hold up:
 | Fill (option)      | InstantX Qwen-Image-ControlNet-Inpainting                  | Apache-2.0 · Apache-2.0 | not tried                                                                                                                                      |
 | Layers (R&D)       | Qwen-Image-Layered                                         | Apache-2.0 · Apache-2.0 | RGBA layers, count not semantic; the card does not say it completes what a layer hides                                                         |
 | CPU seam fill      | OpenCV Telea inpaint                                       | Apache-2.0 (OpenCV)     | no model                                                                                                                                       |
+| Background (GPU)   | BiRefNet-general (ComfyUI-RMBG `BiRefNetRMBG`)             | MIT · MIT               | `BiRefNet_toonout` (the Flipbook's default) has no recorded licence and RMBG-2.0 is CC BY-NC: neither is used (§4.3b)                          |
 | ✗ Refused          | LaMa big-lama                                              | Apache-2.0 · not stated | trained on Places2, offered "for academic research and education purposes"                                                                     |
 | ✗ Refused          | FLUX.1-dev / Fill, PuLID, InsightFace, DWPose              | —                       | non-commercial (as before)                                                                                                                     |
 | Runner             | ComfyUI                                                    | GPL-3.0                 | run as a service, never distributed; its outputs are not GPL                                                                                   |
@@ -156,6 +157,56 @@ head. So each one is its own part (`proof.py props`):
 a watch) needs nothing under it; one that swings (a pendant, with a physics constraint) needs the
 skin or cloth behind it; one that comes off or is swapped needs the whole of it (eyes behind
 glasses). The fill step (§4.4) takes the author's choice per prop; the area is counted apart (§8.2).
+
+### 4.3b A frame on an opaque background
+
+A clip a video model made is usually a character on a plain background (the owner's Nelly clip: a
+near-white one), and the cut needs the character on transparency. The cut job takes the background
+off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
+
+- **CPU, by default.** The background's colour is read off the frame's border (its commonest colour,
+  then a quadratic surface fitted to the border pixels near it, so a gradient or a vignette keys
+  out); what is like it and joined to the border is background. SAM 2.1, prompted with the pose (a
+  box round the picture, the background's corners as negatives), decides the rest: a
+  background-coloured piece other than the background's own is decided whole — SAM's logits on a
+  flat white are noise about 0 — an interior white (a shirt, teeth, eye whites, a white shirt
+  outlined where it runs off the picture) unless SAM claims under a quarter of it (the gap between
+  an arm and the body); and where SAM claims part of the background's own piece (a white shirt with
+  no edge against it) that part is kept.
+  The edge is unmixed from the background toward the colour each pixel is a blend of, and
+  un-premultiplied, so no halo of the background's colour is left.
+- **Dark clothes on a dark background** (the owner's NellyRigtest: a black hoodie with deep shadows
+  and a rim light). The key reads the frame through an edge-keeping denoise, so its tolerance is
+  the noise left after it (a floor of 2 ΔE, not 5): a shadow or a drawn outline a few ΔE off the
+  background is the character's. A thin claim of SAM's along the outline is kept where the key does
+  not call it surely background, and a background-coloured piece is decided by its core, apart from
+  the hoodie's light folds beside it. Where SAM itself claims background it cannot tell from the
+  clothes (the gap between an arm and the body), the author's clicks take it off.
+- **The author's settings**, on the cut screen and kept with the cut (`cut.json`'s
+  `matte.settings`, so ✂ Edit cut and 🔄 Update rig keep them): the remover (the CPU key, SAM's
+  outline alone, or the GPU); the key's tolerance (× its own); the detail (SAM's threshold, and a
+  refine that puts SAM's outline on the picture's with a guided filter, where SAM's outline is the
+  cut); the edge (grow or shrink, px; a feather, px); and clicks — one on what was taken off gives
+  back the region SAM finds there, one on what was kept takes off the piece of the background's
+  colour under it, or the island it is on.
+- **GPU, on request** (the **GPU (BiRefNet)** remover in 🧽 Background, under ✂ Cut):
+  BiRefNet-general (MIT) through ComfyUI-RMBG — the Flipbook video blueprint's cutout — on the
+  project's ⚙ Run generation on, by F3's transport and one at a time with it. One short pass, so
+  the cut waits for it at most 100 s in all, and only 10 s for a GPU an F3 redraw holds; a failure,
+  a busy GPU, no answer or a mask with nothing in it falls back to the CPU, and the cut says why.
+  The last few frames' masks are kept, so a re-cut after a joint is dragged does not send the frame
+  again.
+- A busy background is cut by SAM's outline alone and said so; a frame where nothing is found is
+  refused with what to do (the GPU remover in 🧽 Background, or the Flipbook's background removal).
+- Known limit: white clothes on a white background. SAM cannot see where the cloth ends, so a pocket
+  of background beside them may be kept (with the real model, 2–3% of the background on the gate's
+  white-shirt frames), and a shirt with no edge at all is found only as far as SAM guesses. The
+  hatching shows it; ✕ background, a − Take off click or the GPU remover in 🧽 Background fixes it.
+- The frame keeps its colours under the removed background (alpha 0) and the frame as drawn is kept
+  as `source.png`: the cut screen shows the removed background as a mask the Brush and the Lasso
+  repaint (a part, or ✕ background), and the parts step reads the alpha the brush left
+  (`brushed`), so ✂ Edit cut and 🔄 Update rig keep it. Every frame a part is taken from is cut the
+  same way.
 
 ### 4.4 Fill what each part hides
 
@@ -1412,6 +1463,266 @@ another cut's sheet written over only with `replace` and on the ETag the launche
 - Not verified on the authed page against R2 and the live atlas-tool.
 - Each rig made or updated from a frame keeps up to two sheets in the project (the two take turns).
 - An update keeps the rig's lengths: a re-cut that should lengthen a limb needs ⤢ Fit or a new rig.
+
+### F3 — The GPU redraw of what each part hides (2026-12-01)
+
+The owner asked for F3: the areas a frame hides (behind a hand or an arm, the torso where an arm
+crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
+
+**The job** (`services/atlas-tool/rig_frame_fill.py`, `POST` / `GET /rig-from-frame/fill`).
+
+- **The parts job's own canvases.** The request is the sheet's placement (the launcher's
+  `framePartsRequest`, less the sheet), and `rig_frame_parts.build` makes every part exactly as 🦴
+  Create rig packs it, per-part frames and modules included. A part's _made_ pixels (in its whole
+  shape, not the frame's own) are what is redrawn; the frame's own pixels and the silhouette (the
+  CPU path's alpha, made outline and all) never change. A part making under 200 px keeps the CPU
+  fill (a seam that thin is what Telea paints well), and so does a prop (nothing behind it is made).
+- **One masked pass per part, the part alone** (§4.4): the canvas on white with its made pixels as
+  the CPU filled them (opaque), scaled so its long side is 1024 (sides multiples of 16), the made
+  pixels grown 4 px as the latent noise mask, **noised 0.65 of the way**, so the model repaints the
+  smear rather than drawing the hole from nothing; Qwen-Image-Edit-2509 with T6's files and settings
+  (20 steps, CFG 2.5, CFGNorm 1, shift 3, euler simple), ComfyUI core nodes only, and an instruction
+  per kind of part to repaint its smeared patches (the torso's says not to draw arms or hands). The
+  result is scaled back and taken only in the made pixels. The first graph showed a grey hole at
+  denoise 1.0; the real runs below are why it changed.
+- **Queued and resumed.** `POST` makes and stores the canvases (seconds of CPU) and answers the
+  queued job; one redraw of a cut runs at a time (a second is refused while one runs, so two tabs or
+  a retry never pay twice). A thread runs its passes, one pass at a time in the process (serial GPU
+  spend, a warm worker reused), under a lease on the job (`rigFill`). Each pass is recorded in
+  `fill.json` (compare-and-swap) when it is submitted, and awaited even if that write fails, so a
+  container that replaces this one re-attaches to it: at boot through the job's pointer
+  (`_jobs/rigfill/<fill>.json`), looking again once the old container's lease can have expired (a
+  rolling deploy overlaps the two), or when a status read finds the job with nobody holding it. A
+  pass already in flight is collected at once, not after another job's turn on the GPU. The target
+  is read queue first, then history, so a prompt finishing between the two reads is never in neither.
+  A pass the target does not know is lost only after 150 s of not knowing it (RunPod 404s a job
+  still rendering during an incident), then cancelled there and sent once more. One that fails, is
+  lost twice or outlives `RIG_FILL_PART_TIMEOUT` (30 min, from submission, cold start included) is
+  interrupted — that prompt only — and fails its part, which keeps the CPU fill. A target that does
+  not answer when its models are looked up is asked four times, backing off, before the parts not yet
+  sent fail; a part in flight never fails for it. A job nobody has run for 12 h (from its last
+  submission) is closed when read, its passes cancelled. The watcher reads the target on a backoff
+  (3 → 15 s) in atlas-tool; no request ever waits on the GPU.
+- **Where it runs** is the project's ⚙ Run generation on (read from its `atlas_config.json` in R2,
+  no staging hydrated): RunPod serverless (the job body carries the graph and both images), or a
+  ComfyUI over HTTP — the author's own through per-user routing, or an R&D pod. Over HTTP the edit
+  node and the three model files are looked up first (ComfyUI-Manager installs the edit model in
+  `qwen-image-edit/`, which the graph then names); a missing one fails every part before anything is
+  spent. `fill.json` records the transport and the user, never an address or a token, and no error
+  it stores names the ComfyUI's address (an author's quick tunnel URL is their only key).
+- **Stored** beside the cut (authoring scratch, never baked): per part `cpu.png` (before), `mask.png`,
+  `in.png` (what the model saw) and, once done, `gpu.png` (after: the CPU canvas with the redraw in
+  its made pixels).
+- **Taken per part** by the parts job: `gpu: { part: fill }` puts each redraw in place of its part's
+  CPU fill when it was made on the canvas made now — same size, alpha differing in at most 0.1% of the
+  pixels by more than 2, the frame's own pixels within 1/255 on average, and the same pixels made
+  (no more than 16 px or 1% of today's made pixels new: a brush touch-up between the part and the one
+  over it changes which pixels are made, not the alpha) — onto today's own pixels, and only where
+  the redraw covered too. Otherwise the part keeps the CPU fill and its report says `stale` (a
+  re-cut, a moved joint, a touch-up, another frame or module set) or `missing`. The sheet's stamp
+  lists the redraws taken (`rig_from_frame.gpu`), so the art says how it was filled and ships through
+  the ordinary chain.
+
+**In the Rigger** (🎨 Redraw hidden areas (GPU), a foldable section of the frame-to-rig dialog, the
+same before 🦴 Create rig and in ✂ Edit cut).
+
+- **The launcher.** `POST /api/rigger/from-frame/fill` (`{ job, etag, modules?, rig?, parts?, seed? }`)
+  places the parts with `planCutParts` (`$lib/server/rigFramePlan.ts`, shared with the sheet route,
+  so a redraw is made on the canvases the sheet packs) and queues the job; `GET ?job=` lists the
+  cut's redraws through atlas-tool (which is what resumes an orphaned one) and, with `&dir=&stem=`,
+  the rig's `current` redraws, read off the stamp of the sheet its bundle is drawn from
+  (`currentRedraws`), each listed however many came after it. The page is told what it shows and no
+  more (`fillUrls`: each part's state, size, error and time, and its pictures — before, what the
+  model saw, after once done — never who queued it, where it ran or the GPU's job ids). The sheet
+  route takes `gpu` (`redrawPicks`: a redraw id per part, a pick for a part the cut no longer places
+  dropped) and answers the ones taken; an update sent with `gpu: null` (the page has not read the
+  redraws) keeps the rig's own. All in `$lib/server/rigFrameFill.ts`.
+- **The page** reads the cut's redraws when a cut opens, and again on a backoff (5 s, ×1.5, at most a
+  minute) while one runs and the dialog is open; closed, nothing is read. Each part's row shows its CPU
+  fill and its newest finished redraw (click: the two side by side over the stage; Esc closes that
+  first), its state (a later ↻ that fails or still runs is said, never hiding it), CPU / GPU and ↻
+  (that part again, a new seed). Every part starts on its CPU fill, but for one the rig's sheet is
+  already drawn with a redraw of (it keeps it): a redraw is taken only once the author has compared
+  it; a failed one cannot be picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu` (on a rig
+  whose redraws are not read yet, `null`); the report says which were taken, which were not (stale or
+  gone) and whether a redraw is still running.
+
+**Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈40 s): a fake ComfyUI (answering `/queue`
+and `/interrupt` with no JSON, as ComfyUI does) and a fake RunPod endpoint on localhost whose model
+paints the noise mask one colour, R2 a dict with real preconditions. The graph (core nodes, links,
+T6's files and settings, denoise 0.65, the mask and the part where they belong), the inputs (the
+parts job's canvases, the part alone, CPU-seeded, sizes, skipped parts, no secret), a job over HTTP,
+models in a subfolder or missing (no address stored), a failed / hung (interrupted by its id) /
+refused pass, resume (in flight collected not resubmitted, lost once — cancelled — and twice, held
+elsewhere left, the boot sweep), the queue/history race, a pass in flight while the GPU is busy, a
+models outage, an unrecorded submission, an expired job, a job held at boot, serverless (a 404 for a
+moment, one for good), taking a redraw (made pixels only, stale, a touch-up, a sliver, missing,
+rounding, the sheet and its stamp), routing and refusals (one redraw of a cut at a time); 29
+mutants, each guard's jobs under a deadline so a hung mutant turns red.
+`tools/rigger-spike/frame-rig-redraw-browser.mjs` (≈9 s, the shipped page against a fake API whose
+redraw moves on a step per read): 🎨 off with no cut and queued on the cut's ETag, the page reading
+again by itself and stopping when done, a redrawn part on its CPU fill until picked, a failed one not
+pickable, the comparison and Esc, ↻ with a seed, a failed ↻ keeping the earlier redraw, the picks
+sent by Create rig and the report, ✂ Edit cut sending `null` before it has read them, reading with
+the rig and picking the redraw its sheet draws, 🔄 Update rig sending them; 12 page mutants
+(`--mutants`). `check:rig-from-frame` §8: the picks (a part no longer placed dropped), what the page
+is told, the pictures' keys, the rig's current redraws (3 mutants run by hand).
+
+**Measured (the real runs, 2026-12-01).** The job as shipped, on an R&D pod (RTX PRO 4500, 32 GB,
+the edit model on its disk) over HTTP, on the F2 gate's fixture character (seed 42), the five parts
+§9 names; each run every pass done, only made pixels changed (alpha identical). First the grey hole
+at denoise 1.0 (230 s: the torso 57 s, each limb ~42 s warm), then the CPU-seeded graph at 0.65
+(231 s):
+
+| Part           | Made px | Grey hole, denoise 1.0                                                                      | CPU-seeded, denoise 0.65                                                                                 |
+| -------------- | ------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| torso          | 21,871  | the shirt behind the hand, no arm drawn back; a white wedge at its edge (15% grey, 8% white) | close to the CPU fill (3.7 / 255 off it), no wedge                                                       |
+| upper arm `_l` | 5,216   | its elbow end painted white (87%)                                                           | sleeve-coloured, about the CPU fill, a little cleaner (0% grey or white)                                 |
+| forearm `_l`   | 2,443   | left grey (56%)                                                                             | about the CPU fill (1% white)                                                                            |
+| upper arm `_r` | 4,919   | left grey (70%)                                                                             | a shaded, rounded joint end where the CPU fill smears (2% white); a glossy highlight the flat art lacks |
+| forearm `_r`   | 4,411   | left grey (85%)                                                                             | a shaded end with a drawn rim (4% white)                                                                 |
+
+Shown a grey hole beside the white round the part, the model reads it as background: it leaves it
+grey or paints it white. Seeded with the CPU fill it repaints it: never worse than the CPU fill here,
+better on two joint ends, about the same elsewhere. So the seeded graph is the one built, and every
+part still starts on its CPU fill in the page (it does not win everywhere).
+
+**Owed.**
+
+- A run on the owner's frame (NellyAnimTest), judged by eye; the unmasked "arms removed" edit (§4.4)
+  stays the torso's fallback if its interior is ever drawn back as an arm.
+- Not verified on the authed page against R2 and the live atlas-tool.
+
+### F2k — A whole body, squatting (2026-12-01)
+
+The owner, on a new clip (NellyRigtest, 81 frames: a whole character squatting, the knees deeply
+bent, one fist at the chin, the other forearm across the knee, and talking): "as you can see is a
+full body with facial animation in a squat position. I do not seem to have a rig template for this,
+can you make one?"
+
+**Measured first**, on the shipped code and a squatting fixture (below), with Full body:
+
+- **The cut never cut a leg.** Its parts were Half body's: the pelvis and both legs went to the torso
+  (the shins and feet 100%, the thighs 51–78%) and to the arms lying over them (the right thigh 28%
+  to the forearm across it, 11% to its upper arm, 10% to its hand). Pose points 25–32 were never read.
+- **🦴 Create rig refused Full body outright** ("the template has no face, eye_l, eye_r bone to fit"):
+  the fit places the face's bones, and Full body has no face.
+- **The scorer** scored no leg, and refused nothing for a squat (0.80 overall, the torso marked down
+  for the forearm across the knee).
+
+**The cut (atlas-tool, `rig_from_frame.py`).**
+
+- **Legs only for a template with legs** (`has_legs`, `cut_parts`): its slots naming a thigh, shin or
+  foot read the knees, ankles, heels and toes (checked in reach like the rest) and cut the pelvis and
+  each leg's thigh, shin and foot. Half body's pelvis slot stays in its torso, as before.
+- **Prompts along each leg's bone**, its positive points kept off whatever may be drawn over it (an
+  arm, a hand, the other leg's segments: an elbow on a knee, a forearm laid across it, a knee's end
+  over its shin's top), the arm or hand across it a negative, and an arm lying over a leg takes that
+  leg as a negative. A box round the joints padded by the leg's width (a thigh 0.28 of the shoulders,
+  a shin 0.22, a foot 0.18). The torso stops at the waist (0.72 of the way to the hips) with the
+  pelvis below it a negative. A segment with under half its bone in the picture is not cut.
+- **A limb cut in two by a part in front of it stays whole.** The partition hands a part's stray
+  pieces to the neighbour they touch most; a piece a part drawn in front cuts off (a forearm across a
+  thigh), of 150 px or more and 60% inside the part's own capsule, now stays the part's. On Half
+  body's fixture this changes nothing (its partition and stats are as before).
+- **The parts job** draws each leg on behind what covers it along its bone (`LIMBS`: hip → knee,
+  knee → ankle, ankle → toe), as the arms are; the GPU redraw has prompts for the pelvis and legs.
+
+**The fixture** (`tools/frame-to-rig/make_squat_fixture.py` → `services/atlas-tool/fixtures/
+rig_from_frame_squat/`): a character drawn here, built as a 3D pose (MediaPipe's world points)
+projected to the picture, so the 2D track and the 3D points agree: the knees folded 137° (144° as
+drawn), the thighs pointing at the camera (drawn at 0.62 of their length), the left fist at the
+chin with its elbow on the knee, the right forearm across the knee with its hand over the thigh.
+Each pixel's part is known (`drawn.png`).
+
+**Measured on it** (SAM stood in by one that answers the drawn parts its positive points fall on
+less those a negative falls on, 2 px wider): the pelvis and every other leg segment keep 93–100% of
+their pixels; the thigh under the forearm and hand 73% (37% before the split rule; the rest is the
+stand-in's 2 px bleed round the arm in front), and all of it more than 3 px from another part.
+
+**Gate** `services/atlas-tool/test_rig_from_frame_squat.py` (~30 s): the joints, the parts, the
+prompts, the cut, a leg below the picture's edge not cut, the parts job's profiles and the thigh made
+whole across the forearm; 11 planted mutants, each turning its guard red.
+
+**The template: Full body with face** (`full-body-face`, v1). The owner asked for a template; Full
+body has no face, and giving it one in place would change every Full body rig. It is Half body (the
+face block's head, the arms from their collarbones, the hands with fingers, its controls, face
+board, clips, motion map and 3D head) standing on Full body's legs piece at Half body's size (Full
+body's legs ×2), the root on the ground between the feet, assembled from `rigTemplateBody.ts`'s
+pieces (one new: `rootMoves`, Hop and Move sideways, which Full body now uses too, byte-identical by
+the presets snapshot). So the face rig (`rigFrameFace.ts`) and the 3D head turn are Half body's
+exactly, and the hands module is Half body's (fingers, simple, none). Its legs carry Full body's IK
+(3D, the knee poles 80 in front) and its 📍 positions (each leg reaching the tracked ankle, the root
+placed by the hips and shoulders). No pose preset: a squat lives in the frame clip and the capture,
+and the leg controls (Step ±25°, Bend knee 60°, facing right) cannot draw a front-view squat in 2D,
+which the template says (`cannot`).
+
+**The rest pose: standing, the squat a fitted pose** (the frame clip), as for Half body:
+
+- every control, starter clip and the 2D capture key turns against the template's rest; a squat
+  rest would start Step leg, walk and idle from a squat and turn the capture's rest directions;
+- the leg IK and Plant feet solve with the bones' lengths: at their 3D length (below) a tracked or
+  planted ankle is in reach and the knee bends toward its pole in front; at the drawn length of a
+  thigh pointing at the camera (0.62 of it) the legs are short and the feet float;
+- the meshes are bound in the frame's pose (F2f) whatever the rest, so the squat draws as cut.
+
+**The fit** (`rigFrameFit.ts`, a template with legs, `hasLegs`): the hip turns to the hips' line and
+sits so both thighs' roots land on the frame's hips (each offset keeping its direction); each leg
+segment takes its **3D length** — drawn length over its drawn share of the tracker's length, the
+share no less than 1 / `LEG_STRETCH` (1.5, as ⤢ Fit's stretch) — and the frame draws it short (its
+image scaled along it, the next joint brought in, as the template's shortening does), so a 3D clip
+turning it toward the camera draws it short once, not twice; standing, the hip is as high as the
+legs reach to the template's ankle height, the root the ground under the lower ankle, and the frame
+moves the hip down into the squat; each foot turns level along its drawn heel → toe. The report
+lists a leg still short at rest past the stretch. A part from another frame takes this frame's
+drawn length including a leg's own shortening.
+
+**The skin** (`skinBends`): the legs as the arms — each thigh over the pelvis at the hip, the knee,
+the ankle — and the torso and the pelvis over the waist (the torso's hem on the pelvis's image, the
+pelvis's top on the spine, before the spine's joint takes the torso). A squat draws a thigh short
+and fat and folded onto its shin: the hip's and the knee's bands are half the segment's rest length
+(not its drawn length, which folded them), and each joint reaches at most 0.4 of the way to the next
+as drawn (the knee's band, across its bisector, otherwise reaches the hip; the hip's, the belly).
+
+**Measured** (`tools/rigger-spike/frame-rig-squat.mjs`, the squat fixture with its drawn labels as
+the cut): the frame clip puts every arm and leg joint 0.0000 px from the frame's; at rest the legs
+stand straight at their lengths, the ankles on the ground, each drawn foot level; near the squat
+(each knee folded 20° further and opened 40°, a step, a lean, a lean and a twist) no leg triangle
+turns over, each keeps ≥ 34% of its area, the shared pixels at every leg joint and the waist come at
+most 1.65 px apart. **Straightened** (the setup: the hips and knees unbent 110–140° from where they
+are bound) 68 triangles turn over on the knees' outsides, the joints' lines at most 5.9 px apart: one
+linear blend across a joint cannot unbend that far. Half-turn helper bones at the hip and the knee
+(a local transform constraint at mix 0.5, the skin across the joint riding them) took the folds to
+0, but pulled a shared pixel 10–22 px apart near the squat, where the rig works; a three-bone tent
+across them kept the seams but folded again — so the joints are the arms' and the straightened legs
+are a ratchet (≤ 80) in the gate. The face as on Half body: Blink moves the head 5.4 px, Mouth open
+3.9, Gaze 2.2, Smile 1.6, nothing below the chin. Hands with fingers (30 finger bones placed), simple
+and none (each hand drawn into its forearm) each pose the frame exactly. 🎥 Motion in 3D with 📍
+Follow positions on a 2 s squatting clip (the fixture swaying): the hips, knees and ankles within
+8.5 px of the track, the knees ≥ 140° bent; the rig made 3D has both legs' IK, the knee poles 76 in
+front; 👣 Plant feet finds each foot planted 0–2 s and holds it within 0.35 units while the hips
+sway 20.
+
+**The scorer and the page.** `rigFrameScore` scores the legs (a thigh or a shin by its drawn share,
+an arm or a hand across it, its joints, in the picture; a foot; the pelvis under the hands and
+forearms) and `scoredFor(names)` keeps the cut's rule (legs and pelvis only for a template with
+legs), which the Parts table plans by (`bestPartFrames(track, main, parts)`; above the waist when
+not given); `vendor/rigger-motion.js` rebuilt. The page colours the leg parts and names Full body
+with face in the hint; a template the fit cannot place (no face: Full body, Bust) is refused when the
+cut starts (`cutTemplateSlots`, `frameFitMissing`), naming the one to pick.
+
+**Gates.** `frame-rig-squat.mjs` (~25 s): Full body refused, the joints, the rest, the skin, the
+face, the modules, the capture, the IK and Plant feet; 13 planted mutants. `check:rig-frame-score`
+(the legs), `check:rig-from-frame` (Full body refused, Full body with face cut for), the presets
+snapshot (the new template's three entries; the others unchanged), `check:rig-templates` and the
+template browser gates run the new template as every built-in.
+
+**Owed.** Real SAM 2.1 on a real squat (the stand-in answers drawn parts); NellyRigtest itself, on
+the authed page against R2 and the live atlas-tool (redeployed). The redraw through the parts job
+(each part made whole) on the squat is the Python job's, not run by the launcher gate. The
+opaque-background matte (`rig_frame_matte.py`) still prompts SAM with the upper body's pose points
+only, so trousers of the background's colour could be keyed off a whole-body frame. A straightened
+squat folds at the knees.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template
 

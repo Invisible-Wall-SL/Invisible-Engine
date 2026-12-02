@@ -26,6 +26,9 @@
 //    has none; ⤢ Fit to a capture still stretches an image bone that carries a prop;
 //  - sources: a part taken from another frame (per-part frames) is placed by that frame's fit and an
 //    arm segment takes its length there, while the rig still poses as this frame;
+//  - faceless: a frame whose face the tracker lost (a hand over the chin, sunglasses) gives every
+//    part but the head, its head turned by the pose's head points; the head is refused from it,
+//    naming its frame;
 //  - stretch: ⤢ Fit stretches a limb's art at most ×1.5 (and says so), and the create report names an
 //    arm segment the frame draws foreshortened;
 //  - head: the head turns on the drawn neck's top, each part's drawn joint stays on its bone at setup,
@@ -176,6 +179,21 @@ function shortArm(track, by) {
 	return out;
 }
 const OTHER = 'f2r-fixture-0002';
+/** The pose's head points (MediaPipe 0–10) at the face mesh's: nose, eyes' corners and middles, mouth. */
+const HEAD_POSE = {
+	0: [1],
+	1: [362],
+	2: [386, 374],
+	3: [263],
+	4: [133],
+	5: [159, 145],
+	6: [33],
+	9: [291],
+	10: [61],
+};
+/** A head tilted this far on its neck, turned by its pose's head points within HEAD_TURN_OFF of the face's turn. */
+const TILT = 15;
+const HEAD_TURN_OFF = 3;
 const WRITE = process.argv.includes('--write');
 const REQUEST = WRITE ? null : read(join(PARTS, 'request.json'));
 const SHEET = WRITE ? null : read(join(PARTS, 'sheet.json'));
@@ -1903,6 +1921,92 @@ const GUARDS = {
 			ok("… and every other part comes back where this frame's own cut puts it", same)
 		);
 	},
+	faceless(M, log) {
+		// A frame with its face lost (a hand over the chin, sunglasses): its pose's head points where a
+		// tracker puts them on its face (the fixture's eyes and mouth lie at one point), its mesh gone.
+		const lostOf = (track) => {
+			const out = structuredClone(track);
+			for (const [k, idx] of Object.entries(HEAD_POSE)) {
+				const pts = idx.map((i) => track.face.landmarks[i]);
+				const q = [0, 1].map((c) => pts.reduce((s, p) => s + p[c], 0) / pts.length);
+				out.pose.landmarks[k] = [...q, ...out.pose.landmarks[k].slice(2)];
+			}
+			out.face = null;
+			return out;
+		};
+		// The fixture's head tilted TILT° on its neck: its face turned about the chin.
+		const tilted = structuredClone(TRACK);
+		const [w, h] = CUT.size;
+		const [cx, cy] = [TRACK.face.landmarks[152][0] * w, TRACK.face.landmarks[152][1] * h];
+		const [c, s] = [Math.cos((TILT * Math.PI) / 180), Math.sin((TILT * Math.PI) / 180)];
+		tilted.face.landmarks = TRACK.face.landmarks.map(([x, y, ...z]) => {
+			const [dx, dy] = [x * w - cx, y * h - cy];
+			return [(cx + dx * c - dy * s) / w, (cy + dx * s + dy * c) / h, ...z];
+		});
+		// Another frame, 7 (the fixture turned 14° at 0.8 its size), with its face or without.
+		const turned = turnTrack(TRACK, 14, 0.8);
+		const blind = { ...turned, face: null };
+		const main = { ...CUT, clip: { id: 'fixture', frame: 0 } };
+		const from = (track) => ({
+			job: OTHER,
+			cut: { ...CUT, clip: { id: 'fixture', frame: 7 } },
+			track,
+		});
+		const headThere = { head: from(turned), neck: from(turned) };
+		const limb = requestOf(M, main, TRACK, { upper_arm_l: from(blind) });
+		const seen = requestOf(M, main, TRACK, { upper_arm_l: from(turned) });
+		const rest = requestOf(M, main, lostOf(TRACK), headThere);
+		const tracked = requestOf(M, main, TRACK, headThere);
+		const tiltLost = requestOf(M, main, lostOf(tilted), headThere);
+		const tiltSeen = requestOf(M, main, tilted, headThere);
+		const own = requestOf(M, main, lostOf(TRACK));
+		const theirs = requestOf(M, main, TRACK, { head: from(blind) });
+		if (!ok('a part taken from a frame with no face tracked fits', limb.ok, limb.problem))
+			return false;
+		if (
+			!ok(
+				'a frame with no face tracked fits with the head taken from one',
+				rest.ok && tiltLost.ok,
+				rest.problem ?? tiltLost.problem,
+			)
+		)
+			return false;
+		const at = (r, n) => r.value.parts.find((p) => p.name === n);
+		const same = (a, b) => a.matrix.every((v, i) => Math.abs(v - b.matrix[i]) < 1e-6);
+		const others = rest.value.parts.filter((p) => p.name !== 'head' && p.name !== 'neck');
+		// The head's turn on the chest in this frame's pose: the neck's and the head's keys.
+		const turn = (r) =>
+			['neck', 'neck_upper', 'head'].reduce((t, b) => t + (r.value.fit.frame?.[b]?.rotate ?? 0), 0);
+		const off = Math.abs(turn(tiltLost) - turn(tiltSeen));
+		log(
+			`the head tilted ${TILT}° on its neck: turned ${turn(tiltLost).toFixed(2)}° by the pose's head points, ${turn(tiltSeen).toFixed(2)}° by the face`,
+		);
+		return (
+			ok(
+				'… placed as it is with that frame’s face (the face does not place a limb)',
+				same(at(limb, 'upper_arm_l'), at(seen, 'upper_arm_l')) &&
+					at(limb, 'upper_arm_l').source?.job === OTHER,
+			) &
+			ok(
+				"… and every part but the head where it is with this frame's face, the head from the frame that has one",
+				others.every((p) => same(p, at(tracked, p.name))) && at(rest, 'head').source?.job === OTHER,
+			) &
+			ok(
+				`a frame with no face tracked turns the head by its pose's head points: within ${HEAD_TURN_OFF}° of the face's turn on a head tilted ${TILT}°`,
+				off <= HEAD_TURN_OFF && Math.abs(turn(tiltSeen)) >= TILT / 2,
+				`${turn(tiltLost).toFixed(2)}° vs ${turn(tiltSeen).toFixed(2)}°`,
+			) &
+			ok(
+				'the head is never cut from a frame with no face: refused naming its frame and how to pick another',
+				!own.ok &&
+					own.problem.includes('the head is cut from frame 0, where no face is tracked') &&
+					own.problem.includes("click the head's frame chip") &&
+					!theirs.ok &&
+					theirs.problem.includes('the head is cut from frame 7'),
+				`${own.problem} | ${theirs.problem}`,
+			)
+		);
+	},
 	stretch(M, log) {
 		const r = requestOf(M).value;
 		const rig = made(M, r);
@@ -2285,6 +2389,38 @@ MUTANTS.push(
 			'const there = framePlacements(t, f2.value.fit, [part]);',
 			'const there = framePlacements(t, base, [part]);',
 		],
+	],
+	[
+		'faceless',
+		'every frame made to have its face tracked',
+		[
+			FF,
+			'		: poseHead(at, len(sub(at(11), at(12))));',
+			"		: null;\n\tif (!head) return { ok: false, problem: 'The cut has no face tracked.' };",
+		],
+	],
+	[
+		'faceless',
+		'the head cut from this frame with no face',
+		[
+			FF,
+			"if (own.includes('head') && !headDrawn) return { ok: false, problem: noFace(cut.clip?.frame) };",
+			'',
+		],
+	],
+	[
+		'faceless',
+		'the head taken from a frame with no face',
+		[
+			FF,
+			'if (!theirs) return { ok: false, problem: noFace(src.cut.clip?.frame) };',
+			'if (!theirs) continue;',
+		],
+	],
+	[
+		'faceless',
+		"a faceless frame's head turned by the face's stand-in collapsed upright",
+		[FF, 'n < FACE_COLLAPSED * shoulders ?', 'true ?'],
 	],
 	[
 		'fingers',

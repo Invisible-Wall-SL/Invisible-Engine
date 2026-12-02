@@ -171,6 +171,37 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-01 — **Info page screens: catalog and kind-gate fixes** (game-info-pages; branch
+  `claude/fervent-feynman-frak4r`). `infoPageIndicator` moved out of `ENGINE_PARAM_CATALOG` into
+  `INFO_PAGE_PARAM_CATALOG` (`componentCatalog.ts`): appending it there had changed the `source`
+  options of `hudReadout`, `textBox`, `freeSpinCounter` and `infoBar` (editor-only, render-neutral,
+  but every existing component def must stay byte-identical — `test-hold-and-win-template.mjs`).
+  Properties adds the info feeds to a `source` dropdown on an `infoPage` screen only
+  (`EditorProperties` `infoPageScreen`). `infoSymbolRow`, `infoRuleBlock`, `paylineGrid` are
+  kind-gated `capability: 'board'`. `apps/lines` `stockAssetRules.ts` `PART_NEEDS.PaylineGrid: none`
+  (it draws rectangles and text). Gates: `test-hold-and-win-template.mjs`,
+  `check-stock-asset-coverage.mjs`, `check:info-screens`.
+- 2026-12-01 — **The info pages are screens** (game-info-pages Phase 4,
+  [design §4](../design/game-info-pages.md#4-scene-editor--info-screens); branch
+  `claude/fervent-feynman-frak4r`). Role **info page** (`Scene.infoSection`, kept only on that role by
+  `normalizeScene`) with a **page** dropdown of the project's resolved sections (the load runs
+  `resolveGameInfo` with the harvest context and passes `infoSections` / `infoTheme`). ＋ Add screen ▾
+  → **Info pages** seeds one screen per uncovered page (`missingInfoPageScenes`). Repeater sources
+  `infoPaytable`, `infoPaylines`, `infoBlocks:<page>` (catalogued, with labels) get config samples in
+  the editor (paytable multipliers, the config's lines, each rules page's source text); built-in
+  cards `infoSymbolRow`, `infoRuleBlock`, `paylineGrid`; actions `infoPrev` / `infoNext`; text source
+  `infoPageIndicator`. A repeater can scroll (`RepeaterNode.scroll`) and stack a column by measured
+  height (`layout.measure`); the canvas draws the viewport, clips the sample items to it
+  (`repeaterBoxInView` for the text overlay) and marks the label "· scrolls". Gates:
+  `check:info-screens`, plus Phase 4 cases in `check:game-info-harvest` (save, scene harvest, editor
+  viewport).
+  - **Not browser-verified in the editor** (no launcher DB in the session): the canvas framing is
+    pinned offline. The paylines card draws a tile placeholder there (`PaylineGrid` is a coded part);
+    the other cards draw their real nodes.
+  - **No Properties control for `scroll` / `measure`** yet: the seeds write them.
+  - **The cards keep their own font param**: the theme font reaches the screen's own text, not the
+    repeated cards (setting it on the list would shadow a Components-side edit). Restyle the cards
+    on the Components side or through project component defaults.
 - 2026-11-13 — **A timeline cue picks the element and the effect it plays.** The Animate-mode cue
   inspector on a screen timeline has a **✨ Effects** block: what the cue plays (🗑 each), an **on**
   picker (the whole screen or any node) and an **effect** picker (the Element FX catalog and the

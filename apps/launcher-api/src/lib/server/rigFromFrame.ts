@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import { loadRegionSet, type EditorRegion, type EditorRegionSet } from './editorRegions';
 import { isProjectArtAllowed } from './projectArtScope';
 import { projectPrefix } from './projectPaths';
+import { frameFitMissing } from './rigFrameFit';
 import { rigTemplateForNewRig } from './rigTemplateStore';
 
 /** The parts the cut makes and needs: a template without them is not one it can cut for. */
@@ -141,6 +142,66 @@ export interface StoredCut {
 	sources?: Record<string, string>;
 	clip?: { id: string; frame: number };
 	edited?: string;
+	/** The frame was drawn on an opaque background, which the cut took off (frame-to-rig §4.3b):
+	 * how (`by`: cpu, gpu or sam), why not as asked, and the author's settings it ran. Its outline
+	 * is the author's to brush. */
+	matte?: { asked: string; by: string; note?: string; settings?: CutMatte };
+}
+
+/** How a cut takes an opaque frame's background off: the CPU's key, or BiRefNet on the GPU. */
+export const CUT_BACKGROUNDS = ['cpu', 'gpu'] as const;
+export type CutBackground = (typeof CUT_BACKGROUNDS)[number];
+
+export function cutBackgroundOf(v: unknown): CutBackground {
+	return CUT_BACKGROUNDS.find((b) => b === v) ?? 'cpu';
+}
+
+/** The author's settings for taking an opaque frame's background off (§4.3b; atlas-tool's
+ * `rig_frame_matte.settings_of` is the authority, and clamps each to its range). */
+export const CUT_REMOVERS = ['key', 'sam', 'gpu'] as const;
+export interface CutMatte {
+	remover?: (typeof CUT_REMOVERS)[number];
+	tolerance?: number;
+	threshold?: number;
+	refine?: boolean;
+	grow?: number;
+	feather?: number;
+	add?: [number, number][];
+	remove?: [number, number][];
+}
+const MATTE_NUMBERS = ['tolerance', 'threshold', 'grow', 'feather'] as const;
+const MAX_CLICKS = 24;
+
+function clicksOf(v: unknown): [number, number][] | undefined {
+	if (!Array.isArray(v)) return undefined;
+	return v
+		.filter(
+			(p): p is [number, number] =>
+				Array.isArray(p) &&
+				p.length === 2 &&
+				p.every((c) => typeof c === 'number' && Number.isFinite(c) && c >= 0),
+		)
+		.slice(0, MAX_CLICKS)
+		.map(([x, y]) => [x, y]);
+}
+
+/** The settings a page sent, with only the fields the cut reads (undefined when none were sent). */
+export function cutMatteOf(v: unknown): CutMatte | undefined {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+	const raw = v as Record<string, unknown>;
+	const out: CutMatte = {};
+	const remover = CUT_REMOVERS.find((r) => r === raw.remover);
+	if (remover) out.remover = remover;
+	for (const k of MATTE_NUMBERS) {
+		const n = raw[k];
+		if (typeof n === 'number' && Number.isFinite(n)) out[k] = n;
+	}
+	if (typeof raw.refine === 'boolean') out.refine = raw.refine;
+	const add = clicksOf(raw.add);
+	const remove = clicksOf(raw.remove);
+	if (add) out.add = add;
+	if (remove) out.remove = remove;
+	return out;
 }
 
 /** The frame of clip `clipId` a stored cut was made from, or null when it is another clip's: the
@@ -169,6 +230,15 @@ export async function cutTemplateSlots(
 			status: 422,
 			message: `A frame is cut into Half body parts; ${t.label} has no ${missing.join(', ')}.`,
 		};
+	// The fit places the face's bones on the frame's: a template without a face is refused before the
+	// cut, not after it.
+	const unfit = frameFitMissing(t);
+	if (unfit.length)
+		return {
+			ok: false,
+			status: 422,
+			message: `${t.label} has no ${unfit.join(', ')} bone to fit to the frame: pick Full body with face (a whole body) or Half body.`,
+		};
 	return { ok: true, value: { id: t.id, slots } };
 }
 
@@ -191,13 +261,15 @@ export async function rawLabels(png: Uint8Array): Promise<{ data: Uint8Array; wi
 /**
  * The author's brushed label map, checked against the cut's: the same size, every value a part
  * or prop of the cut, and the character's outline unchanged (the brush moves a patch between
- * parts, never in or out of the character). Read from the red channel of the page's PNG; answered
- * as the 8-bit grey PNG the cut writes.
+ * parts, never in or out of the character) — unless `outlineFree`: a cut whose background the cut
+ * itself took off (`matte`), whose outline is the author's to fix. Read from the red channel of the
+ * page's PNG; answered as the 8-bit grey PNG the cut writes.
  */
 export async function checkedLabels(
 	png: Uint8Array,
 	before: Uint8Array,
 	names: number,
+	outlineFree = false,
 ): Promise<Resolved<Uint8Array>> {
 	const decode = async () => ({
 		mine: await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
@@ -217,7 +289,7 @@ export async function checkedLabels(
 	const step = mine.info.channels;
 	for (let i = 0; i < out.length; i++) {
 		const v = mine.data[i * step];
-		if ((v === BACKGROUND) !== (theirs.data[i] === BACKGROUND))
+		if (!outlineFree && (v === BACKGROUND) !== (theirs.data[i] === BACKGROUND))
 			return {
 				ok: false,
 				status: 400,

@@ -21,6 +21,8 @@
  *     shows clearly better is taken from there (the nearest of the frames within PICK_TIE of the
  *     best), the neck with the head, a hand never; clearly better is PICK_MARGIN more or PICK_CLOSE
  *     of what the main frame lacks, and a part shown at PICK_GOOD stays.
+ *  9. The head (the face's carrier) comes only from a frame with its face tracked while the clip has
+ *     one, from the best of those when the main frame has none, however it scores.
  * The scorer reproduced the proof's 130 rows on NellyAnimTest exactly (frame 0: 0.693, frame 114:
  * 0.986); that capture is the owner's, so it is not committed here.
  */
@@ -31,9 +33,11 @@ import {
 	PICK_TIE,
 	SCORED_PARTS,
 	bestPartFrames,
+	scoredFor,
 	scoreFrame,
 	scoreFrames,
 	scoreParts,
+	tracksFace,
 } from '../src/lib/rigFrameScore';
 import type { MotionFrame } from '../src/lib/rigMotion';
 
@@ -95,6 +99,15 @@ const BASE: Record<number, Pt> = {
 	16: [180, 370],
 	23: [380, 420],
 	24: [260, 420],
+	// The legs straight down, the feet turned out (heels 29 / 30, toes 31 / 32).
+	25: [390, 510],
+	26: [250, 510],
+	27: [395, 600],
+	28: [245, 600],
+	29: [395, 615],
+	30: [245, 615],
+	31: [425, 620],
+	32: [215, 620],
 };
 const HANDS: Pt[][] = [box(160, 375, 200, 430), box(440, 375, 480, 430)];
 const W = 640;
@@ -321,6 +334,76 @@ check(
 		away.neck.score === away.head.score,
 	JSON.stringify(away.head),
 );
+// 8. The legs (frame-to-rig §12 F2k): a squat's thigh pointing at the camera, drawn 60 px of its
+// 90 (BASE 24 → 26 is 90 px), and the right forearm laid across the right thigh.
+const squat = { ...BASE, 26: [200, 450] as Pt };
+const squatZ = Math.sqrt(0.9 ** 2 - (Math.hypot(60, 30) / 100) ** 2);
+const legs = scoreParts(
+	frame({ px: squat, z: { 26: -squatZ }, hands: HANDS21, face: face478() }, W, W),
+	W,
+	W,
+)!;
+const drawnShare = Math.hypot(60, 30) / 90;
+check(
+	"8. a squat's thigh toward the camera scores its drawn share, and says so",
+	near(legs.thigh_l.score, drawnShare, 1e-3) &&
+		legs.thigh_l.reasons.includes(`at ${drawnShare.toFixed(2)} of its length`) &&
+		near(legs.thigh_r.score, 1, 1e-6),
+	JSON.stringify(legs.thigh_l),
+);
+const across = scoreParts(
+	whole({
+		px: { ...BASE, 13: [440, 470], 15: [330, 460] },
+		hands: [hand21(BASE[16]), hand21([330, 460])],
+	}),
+	W,
+	W,
+)!;
+check(
+	'8. a forearm laid across a thigh costs it, and says so',
+	across.thigh_r.score < 0.9 &&
+		across.thigh_r.reasons.some((r) => r.startsWith('an arm across it')),
+	JSON.stringify(across.thigh_r),
+);
+check(
+	'8. the legs and the pelvis are scored only for a template with legs (as the cut makes them)',
+	JSON.stringify(scoredFor(['torso', 'pelvis', 'head', 'neck', 'upper_arm_l'])) ===
+		JSON.stringify(['head', 'neck', 'torso', 'upper_arm_l']) &&
+		scoredFor(['torso', 'pelvis', 'thigh_l', 'shin_l', 'foot_l']).join() ===
+			'torso,pelvis,thigh_l,shin_l,foot_l',
+	JSON.stringify(scoredFor(['torso', 'pelvis', 'head', 'neck', 'upper_arm_l'])),
+);
+const legPicks = bestPartFrames(
+	{
+		width: W,
+		height: W,
+		frames: [
+			whole(),
+			frame({ px: squat, z: { 26: -squatZ }, hands: HANDS21, face: face478() }, W, W),
+		],
+	},
+	1,
+	scoredFor([
+		'torso',
+		'pelvis',
+		'thigh_l',
+		'shin_l',
+		'foot_l',
+		'thigh_r',
+		'shin_r',
+		'foot_r',
+		'head',
+	]),
+)!;
+check(
+	"8. a thigh a squat draws short is taken from a frame that shows it whole; a part not asked for isn't planned",
+	legPicks.thigh_l?.frame === 0 &&
+		legPicks.thigh_l.moved &&
+		legPicks.shin_r?.frame === 1 &&
+		!('upper_arm_l' in legPicks) &&
+		!('thigh_l' in (bestPartFrames({ width: W, height: W, frames: [whole()] }, 0) ?? {})),
+	JSON.stringify(legPicks.thigh_l),
+);
 const picks = bestPartFrames(
 	{
 		width: W,
@@ -414,6 +497,42 @@ check(
 check(
 	'8. a main frame with no body has no picks',
 	bestPartFrames({ width: W, height: W, frames: [empty, whole()] }, 0) === null,
+);
+// 9. The head carries the face, which the cut needs tracked to cut it: a frame whose face the tracker
+// lost (a hand over the chin, sunglasses) gives every other part. Frame 2 has its face, turned and
+// under a hand from brow to chin, so it scores below the faceless frames' −1 + PICK_MARGIN.
+const handOverFace: Pt[] = Array.from({ length: 21 }, (_, k) => [
+	300 + (k % 2) * 60,
+	55 + (k > 10 ? 90 : 0),
+]);
+const lostFace = [whole({ face: null }), whole({ face: null })];
+const covered = whole({ face: face478(312), hands: [handOverFace, hand21(BASE[15])] });
+const noFacePicks = bestPartFrames({ width: W, height: W, frames: [...lostFace, covered] }, 0)!;
+check(
+	'9. a main frame with no face tracked takes the head from a frame with one, however it scores (the neck with it)',
+	noFacePicks.head!.frame === 2 &&
+		noFacePicks.head!.moved &&
+		noFacePicks.head!.score < -1 + PICK_MARGIN &&
+		noFacePicks.neck!.frame === 2 &&
+		noFacePicks.upper_arm_l!.frame === 0,
+	JSON.stringify(noFacePicks.head),
+);
+const coveredPicks = bestPartFrames({ width: W, height: W, frames: [covered, ...lostFace] }, 0)!;
+check(
+	'9. … and a frame with no face never gives the head while the clip has one',
+	coveredPicks.head!.frame === 0 && !coveredPicks.head!.moved,
+	JSON.stringify(coveredPicks.head),
+);
+check(
+	'9. a clip with no face tracked anywhere leaves the head on the main frame (Create rig says why)',
+	bestPartFrames({ width: W, height: W, frames: lostFace }, 1)!.head!.frame === 1,
+);
+check(
+	'9. a face is tracked when its whole mesh is (as the cut reads it)',
+	tracksFace(covered) &&
+		!tracksFace(lostFace[0]) &&
+		!tracksFace(frame({ px: BASE, face: box(300, 60, 360, 140) }, W, W)) &&
+		!tracksFace({ face: { landmarks: [...face478().slice(1), null] } }),
 );
 
 if (failed) {

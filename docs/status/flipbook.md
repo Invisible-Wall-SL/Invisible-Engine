@@ -260,6 +260,12 @@ and no image change. Decide after the renders.
 
 Detail for each entry is in [flipbook-history.md](flipbook-history.md).
 
+- 2026-12-01 — **`/flipbook` opens faster.** The page loader read every atlas manifest and every
+  saved clip one after another, and each atlas listed the project's whole `deploy/` folder again
+  to find its page. Atlases and clips are now read 8 at a time (`CLIP_IO_CONCURRENCY`), the
+  atlas list, clip list, opened clip and publish permission load together, and atlases resolved
+  at the same moment share one `deploy/` listing (`editorRegions.ts` `deployListing`, a
+  single-flight, not a cache). Not yet timed on real R2.
 - 2026-11-20 — **The clips grid's table is shared, and the Directions preview draws a still
   image** (character pipeline C6b, in review; [status/game-families](game-families.md)). The
   table and its styles moved to `$lib/flipbook/FacingGrid.svelte`, which `CharacterClipsGrid`

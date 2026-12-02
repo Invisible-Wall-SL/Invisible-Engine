@@ -186,6 +186,14 @@ CONFIG_PATH = _PathProxy("staging_root", "atlas_config.json")
 R2_PREFIX = _StrProxy("r2_project_prefix")
 
 
+def _project_r2_prefix() -> str:
+    """`<client>/<project>` in R2 for the calling thread, without hydrating its staging. The
+    context holds the launcher's KEYS (`getting-hot`); R2 holds their slugs (`getting_hot`)."""
+    return project_paths.r2_project_prefix(
+        project_paths.r2_slug(project_paths.client_name()),
+        project_paths.r2_slug(project_paths.project_name()))
+
+
 # Local-disk size/format helpers live in iw_common.storage (shared with the
 # Sheet Maker); re-exposed under the original private names so the call sites
 # below stay unchanged.
@@ -3189,6 +3197,32 @@ def _comfy_headers(comfy_env: dict) -> dict:
     tunnel's CF Access token when a per-user record is in play (the shared one
     is dropped, so it never reaches another origin), else the shared ones."""
     return comfy.routed_headers(batch_atlas.CF_HEADERS, comfy_env)
+
+
+def _project_run_on(prefix: str) -> str:
+    """The project's ⚙ Run generation on, read from its config in R2 (no staging hydrated), else
+    the service default."""
+    try:
+        cfg = json.loads(storage.get(f"{prefix}/atlas_config.json") or b"{}")
+    except (ValueError, TypeError):
+        cfg = {}
+    val = str((cfg if isinstance(cfg, dict) else {}).get("run_on") or "").strip().lower()
+    return val if val in RUN_ON_OPTIONS else _env_run_on()
+
+
+def _rig_fill():
+    """`rig_frame_fill`, loaded on first use (numpy, OpenCV) and routed per user like a render."""
+    import rig_frame_fill
+
+    rig_frame_fill.user_comfy_env = resolve_user_comfy_env
+    return rig_frame_fill
+
+
+def _resume_rig_fills() -> None:
+    try:
+        _rig_fill().resume_orphans()
+    except Exception as e:  # noqa: BLE001 — a failed sweep costs the resume, not the tool
+        print(f"[rig-from-frame/fill] boot sweep failed: {e}", flush=True)
 
 
 def resolve_user_comfy_env(user_id: str) -> dict:
@@ -9065,6 +9099,8 @@ class Handler(iw_http.ToolHandler):
                              "storage, so the list would have been incomplete. "
                              "Nothing is lost — try again in a moment.",
                 }).encode())
+        elif path == "/rig-from-frame/fill":
+            self._send_json(200, self._rig_frame_fill_status())
         elif path == "/video/status":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             s = video_runner.get_session(qs.get("session", [""])[0])
@@ -9163,7 +9199,8 @@ class Handler(iw_http.ToolHandler):
         if post_path == "/lipsync" and length > 24_000_000:
             self._send_json(413, {"error": "The audio is too large."})
             return
-        if post_path in ("/rig-from-frame", "/rig-from-frame/parts") and length > 2_000_000:
+        if (post_path in ("/rig-from-frame", "/rig-from-frame/parts", "/rig-from-frame/fill")
+                and length > 2_000_000):
             self._send_json(413, {"error": "The request is too large."})
             return
         raw = self.rfile.read(length).decode("utf-8")
@@ -9175,6 +9212,9 @@ class Handler(iw_http.ToolHandler):
             return
         if post_path == "/rig-from-frame/parts":
             self._send_json(200, self._rig_frame_parts(raw))
+            return
+        if post_path == "/rig-from-frame/fill":
+            self._send_json(200, self._rig_frame_fill(raw))
             return
         if post_path in _REF_MUTATING_ROUTES:
             self._answer_ref_change(
@@ -9371,16 +9411,22 @@ class Handler(iw_http.ToolHandler):
 
         Called by the launcher's `/api/rigger/from-frame` with an `api` launch token, which scopes
         the project; the frame's sheet must be in it. A CPU job of seconds, inline like
-        `/lipsync`; an author-fixable problem is `{"error": …}` with a 200."""
+        `/lipsync`; an author-fixable problem is `{"error": …}` with a 200. A frame on an opaque
+        background the author asked the GPU to take off goes to BiRefNet on the project's ⚙ Run
+        generation on (routed per user, as the F3 redraw is), at most a bounded wait."""
         try:
             payload = json.loads(raw or "{}")
             if not isinstance(payload, dict):
                 raise ValueError("Request body was not a JSON object.")
             import rig_from_frame
 
-            prefix = project_paths.r2_project_prefix(
-                project_paths.client_name(), project_paths.project_name())
-            return rig_from_frame.run(payload, project_prefix=prefix)
+            prefix = _project_r2_prefix()
+            if payload.get("background") != "gpu":
+                return rig_from_frame.run(payload, project_prefix=prefix)
+            _rig_fill()
+            return rig_from_frame.run(payload, project_prefix=prefix,
+                                      user=getattr(self, "_user_id", ""),
+                                      run_on=_project_run_on(prefix))
         except ValueError as e:
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
@@ -9400,14 +9446,56 @@ class Handler(iw_http.ToolHandler):
                 raise ValueError("Request body was not a JSON object.")
             import rig_frame_parts
 
-            prefix = project_paths.r2_project_prefix(
-                project_paths.client_name(), project_paths.project_name())
+            prefix = _project_r2_prefix()
             return rig_frame_parts.run(payload, project_prefix=prefix)
         except ValueError as e:
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
             print(f"[rig-from-frame/parts] failed: {e}", flush=True)
             return {"error": f"Making the parts failed: {e}"}
+
+    def _rig_frame_fill(self, raw: str) -> dict:
+        """Frame to rig F3 (docs/design/frame-to-rig.md §12 F3): queue the GPU redraw of what a
+        cut's parts hide, on the project's ⚙ Run generation on. Answers the queued job at once
+        (`rig_frame_fill.start`: the canvases are made inline, the passes run on a thread).
+
+        Called by the launcher's `/api/rigger/from-frame/fill` with an `api` launch token, which
+        scopes the project; the launcher places the parts as it does for the sheet."""
+        try:
+            payload = json.loads(raw or "{}")
+            if not isinstance(payload, dict):
+                raise ValueError("Request body was not a JSON object.")
+            fill = _rig_fill()
+            prefix = _project_r2_prefix()
+            return {"fill": fill.start(payload, prefix=prefix, user=getattr(self, "_user_id", ""),
+                                       run_on=_project_run_on(prefix))}
+        except ValueError as e:
+            return {"error": str(e)}
+        except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
+            print(f"[rig-from-frame/fill] failed: {e}", flush=True)
+            return {"error": f"Queueing the redraw failed: {e}"}
+
+    def _rig_frame_fill_status(self) -> dict:
+        """`?job=` the cut's GPU redraws, newest first; `&fill=` that one. Reading a job its
+        container left behind takes it on here (`rig_frame_fill.view`)."""
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        job = qs.get("job", [""])[0]
+        fid = qs.get("fill", [""])[0]
+        try:
+            import rig_from_frame
+
+            if not rig_from_frame.JOB.match(job):
+                return {"error": "Bad job id."}
+            fill = _rig_fill()
+            prefix = _project_r2_prefix()
+            if fid:
+                if not fill.FILL_ID.match(fid):
+                    return {"error": "Bad redraw id."}
+                return {"fill": fill.view(prefix, job, fid)}
+            return {"fills": fill.listing(prefix, job)}
+        except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
+            print(f"[rig-from-frame/fill] status failed: {e}", flush=True)
+            return {"error": f"Reading the redraw failed: {e}"}
 
     def _video(self, route: str, raw: str) -> bytes:
         """POST side of the Flipbook video session API.
@@ -12874,6 +12962,8 @@ def main():
     threading.Thread(target=still_jobs.resume_orphans,
                      kwargs={"finish": _finish_resumed_render}, daemon=True,
                      name="still-resume").start()
+    # And the Rigger's GPU redraws of what a frame's parts hide (frame to rig F3).
+    threading.Thread(target=_resume_rig_fills, daemon=True, name="rig-fill-resume").start()
     _Server((HOST, PORT), Handler).serve_forever()
 
 

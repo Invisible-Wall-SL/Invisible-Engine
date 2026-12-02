@@ -6,6 +6,15 @@ Covers Railway deploys, Cloudflare (DNS, tunnel), R2, CI workflows, GHCR, git wo
 launcher's Drizzle migrations on prod. URLs, env-var names and runbooks: `docs/INFRA.md` and the
 `/deploy` skill. ComfyUI and RunPod traps live in [comfyui.md](comfyui.md).
 
+### A gate unrelated to my change timed out in its CI shard
+- **Symptom:** on #1993, `sheet-layers-preview.mjs` (untouched) hit check:all's 300 s per-gate
+  limit in its `check-all` shard.
+- **Cause:** it already took 222 s (74 % of the limit) on `main`; a new heavy gate landing in the
+  same shard (the shard hash is deterministic) slowed it past the limit.
+- **Fix:** split the near-limit gate (`sheet-layers-preview-b.mjs`).
+- **Guard:** none automatic. Before adding a heavy gate, read the shard neighbours' times in `main`'s
+  check-all log, and split any gate already above about 200 s. **PR:** #1994 (2026-11-27)
+
 ### runtime-bytes went red on manifests recorded on Linux, in another folder
 - **Symptom:** `check:runtime-bytes` passed locally after `--update`, then failed in CI on the same
   tree: `bundle.css` +3 B, the bundle and three chunks renamed, in every runtime. Every engine PR

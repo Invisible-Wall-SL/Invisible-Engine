@@ -22,6 +22,7 @@
  *   stay on the drawn eyes; the finger it sits on for a ring).
  */
 import * as rig from 'engine-rig';
+import { tracksFace } from '../rigFrameScore';
 import { faceNote, frameFace } from './rigFrameFace';
 import { templateRig, type RigTemplate, type TemplateRegion } from './rigTemplates';
 import {
@@ -58,6 +59,12 @@ const NEEDS = [
 	...SIDES.flatMap((s) => [`upper_arm_${s}`, `lower_arm_${s}`, `hand_${s}`]),
 ];
 const LENGTHS = ['chest', 'head', 'face', ...SIDES.flatMap((s) => [`lower_arm_${s}`, `hand_${s}`])];
+
+/** The bones the fit needs that `t` has not (Full body and Bust have no face to place). */
+export function frameFitMissing(t: Pick<RigTemplate, 'bones'>): string[] {
+	const has = new Set(t.bones.map((b) => b.name));
+	return NEEDS.filter((n) => !has.has(n));
+}
 /** The jaw's middle in the face mesh (its corners and the chin): the top of the drawn neck. */
 const JAW = [172, 397, 152];
 /** A jaw drawn less than this share of the template's face height below the face: the template's. */
@@ -78,6 +85,25 @@ const JOINT_RAMP = 0.7;
 /** An arm segment drawn shorter than this share of its length (the 3D points) is foreshortened. */
 export const FORESHORTENED = 0.8;
 
+/** Each leg's pose points (MediaPipe 25–32), by the picture's side as the arms'. */
+const LEG: Record<Side, { knee: number; ankle: number; heel: number; toe: number }> = {
+	l: { knee: 26, ankle: 28, heel: 30, toe: 32 },
+	r: { knee: 25, ankle: 27, heel: 29, toe: 31 },
+};
+/** A leg's joints, in the frame's pixels. */
+export interface LegJoints {
+	knee: P;
+	ankle: P;
+	heel: P;
+	toe: P;
+}
+/**
+ * A leg segment drawn shorter than its length (the tracker's 3D points) is fitted at its length and
+ * drawn short by the frame's pose (its image scaled along it, the next joint brought in), stretching
+ * its art at most this much: a thigh pointing at the camera (a squat) keeps its length at rest.
+ */
+export const LEG_STRETCH = 1.5;
+
 /** The joints of one frame, in the frame's pixels (y down), by template side. */
 export interface FrameJoints {
 	shoulder: Record<Side, P>;
@@ -85,7 +111,18 @@ export interface FrameJoints {
 	wrist: Record<Side, P>;
 	hip: Record<Side, P>;
 	hands: Partial<Record<Side, P[]>>;
-	face: P[];
+	/** The face mesh; null when it is not tracked (a hand over the chin, sunglasses): such a frame
+	 * gives every part but the head, which carries the face. */
+	face: P[] | null;
+	/** Each eye's middle, the jaw's middle and its corners' distance apart: the face mesh's, else
+	 * read off the pose's head (`poseHead`). The head turns on them. */
+	eyes: Record<Side, P>;
+	jaw: P;
+	jawWidth: number;
+	/** The legs, when the frame shows them: each leg's points inside the picture. */
+	legs?: Record<Side, LegJoints>;
+	/** Each leg segment's drawn share of its length (≤ 1), from the tracker's 3D points. */
+	legDrawn?: Record<string, number>;
 }
 
 /** A 🎥 Motion track frame, as a cut keeps it. */
@@ -130,9 +167,26 @@ export function frameJoints(f: TrackFrame, w: number, h: number): Fitted<FrameJo
 		);
 		hands[side] ??= px;
 	}
-	const face = f.face?.landmarks ?? [];
-	if (face.length < 468 || !face.every(finitePoint))
-		return { ok: false, problem: 'The cut has no face tracked.' };
+	const face = tracksFace(f) ? f.face!.landmarks!.map((p): P => [p![0] * w, p![1] * h]) : null;
+	const head = face
+		? {
+				eyes: Object.fromEntries(
+					SIDES.map((s) => [s, mid(face[EYE[s][0]], face[EYE[s][1]])]),
+				) as Record<Side, P>,
+				jaw: meanOf(JAW.map((k) => face[k])),
+				jawWidth: len(sub(face[397], face[172])),
+			}
+		: poseHead(at, len(sub(at(11), at(12))));
+	const inside = (k: number) =>
+		pose[k]![0] >= 0 && pose[k]![0] <= 1 && pose[k]![1] >= 0 && pose[k]![1] <= 1;
+	const shown = SIDES.every((s) => Object.values(LEG[s]).every(inside));
+	const legOf = (s: Side): LegJoints => ({
+		knee: at(LEG[s].knee),
+		ankle: at(LEG[s].ankle),
+		heel: at(LEG[s].heel),
+		toe: at(LEG[s].toe),
+	});
+	const legs = shown ? { l: legOf('l'), r: legOf('r') } : undefined;
 	return {
 		ok: true,
 		value: {
@@ -141,9 +195,73 @@ export function frameJoints(f: TrackFrame, w: number, h: number): Fitted<FrameJo
 			wrist,
 			hip: per('hip'),
 			hands,
-			face: face.map((p): P => [p![0] * w, p![1] * h]),
+			face,
+			...head,
+			...(legs ? { legs, legDrawn: legDrawn(f, w, h) } : {}),
 		},
 	};
+}
+
+/**
+ * The eyes and the jaw of a frame whose face the tracker lost, from the pose's head points
+ * (MediaPipe 0–10) as the cut stands its face in (`rig_from_frame.stand_in_face`, whose constants
+ * these are): along the face from the eyes' middle, in eye-to-mouth lengths, the chin FACE_CHIN
+ * below and each jaw corner JAW_BELOW under its ear (the performer's right, pose 8, on the picture's
+ * left). Eyes and mouth tracked closer than FACE_COLLAPSED of the shoulders stand upright at
+ * FACE_UPRIGHT of them.
+ */
+const FACE_CHIN = 1.75;
+const JAW_BELOW = 0.9;
+const FACE_COLLAPSED = 0.05;
+const FACE_UPRIGHT = 0.2;
+function poseHead(
+	at: (k: number) => P,
+	shoulders: number,
+): Pick<FrameJoints, 'eyes' | 'jaw' | 'jawWidth'> {
+	const eyes = mid(at(2), at(5));
+	const d = sub(mid(at(9), at(10)), eyes);
+	const n = len(d);
+	const [L, u]: [number, P] =
+		n < FACE_COLLAPSED * shoulders ? [FACE_UPRIGHT * shoulders, [0, 1]] : [n, [d[0] / n, d[1] / n]];
+	const below = (p: P, k: number): P => add(p, [u[0] * k * L, u[1] * k * L]);
+	return {
+		eyes: { l: at(5), r: at(2) },
+		jaw: meanOf([below(at(8), JAW_BELOW), below(at(7), JAW_BELOW), below(eyes, FACE_CHIN)]),
+		jawWidth: len(sub(at(7), at(8))),
+	};
+}
+
+function meanOf(pts: readonly P[]): P {
+	const s = pts.reduce<P>((a, p) => add(a, p), [0, 0]);
+	return [s[0] / pts.length, s[1] / pts.length];
+}
+
+/** Why the head cannot be cut from the frame (`cut`'s clip frame): it has no face tracked. */
+function noFace(frame: number | undefined): string {
+	return `the head is cut from ${frame === undefined ? 'this frame' : `frame ${frame}`}, where no face is tracked: click the head's frame chip in the Parts list, then a frame where the face shows`;
+}
+
+/**
+ * Each leg segment's drawn length over its length in the tracker's 3D points, scaled by the
+ * shoulders as the picker does (`thigh_l`: 0.62 drawn pointing at the camera); none without 3D points.
+ */
+function legDrawn(f: TrackFrame, w: number, h: number): Record<string, number> {
+	const P = f.pose?.landmarks;
+	const W3 = f.pose?.world;
+	const used = [11, 12, 23, 24, ...SIDES.flatMap((s) => [LEG[s].knee, LEG[s].ankle])];
+	if (!P || !W3 || used.some((k) => !finitePoint(P[k]) || !finitePoint(W3[k]))) return {};
+	const px = (k: number): P => [P[k]![0] * w, P[k]![1] * h];
+	const d3 = (a: number, b: number) =>
+		Math.hypot(W3[a]![0] - W3[b]![0], W3[a]![1] - W3[b]![1], (W3[a]![2] ?? 0) - (W3[b]![2] ?? 0));
+	const perM = len(sub(px(11), px(12))) / Math.max(d3(11, 12), 1e-6);
+	const out: Record<string, number> = {};
+	for (const s of SIDES)
+		for (const [part, a, b] of [
+			[`thigh_${s}`, POSE[s].hip, LEG[s].knee],
+			[`shin_${s}`, LEG[s].knee, LEG[s].ankle],
+		] as const)
+			out[part] = Math.min(1, len(sub(px(a), px(b))) / Math.max(d3(a, b) * perM, 1e-6));
+	return out;
 }
 
 /** The wrist a forearm ends at: the tracked hand's, else the body's. */
@@ -165,13 +283,15 @@ export interface FrameFit {
 /**
  * A fit from tracked joints: each bone in `lengths` takes the distance from its parent's joint,
  * along the template's direction; each bone in `aims` is turned so its child lands on that child's
- * joint. The bones' world turns add up from the root, so every key is relative to its parent.
+ * joint, each in `turns` by that many degrees in the world. The bones' world turns add up from the
+ * root, so every key is relative to its parent.
  */
 export function fitFromJoints(
 	t: RigTemplate,
 	J: Record<string, P>,
 	aims: Record<string, string>,
 	lengths: readonly string[],
+	turns: Record<string, number> = {},
 ): RigFit {
 	const byName = new Map(t.bones.map((b) => [b.name, b]));
 	const turn = new Map<string, number>();
@@ -187,7 +307,10 @@ export function fitFromJoints(
 		let r = 0;
 		const aim = aims[b.name];
 		const child = aim ? byName.get(aim) : undefined;
-		if (aim && child && J[aim] && J[b.name]) {
+		if (turns[b.name] !== undefined) {
+			r = wrap(turns[b.name] - pw);
+			fit.frame![b.name] = { rotate: r };
+		} else if (aim && child && J[aim] && J[b.name]) {
 			r = wrap(deg(sub(J[aim], J[b.name])) - deg([child.x, child.y]) - pw);
 			fit.frame![b.name] = { rotate: r };
 		}
@@ -213,6 +336,143 @@ export function turnedAtSetup(t: RigTemplate, names: Iterable<string>): string[]
 }
 
 /**
+ * Whether `t` stands on legs: a thigh, a shin and a foot each side, the thighs on `hip`, the hip
+ * straight up from the root (the ground).
+ */
+export function hasLegs(t: Pick<RigTemplate, 'bones'>): boolean {
+	const parent = new Map(t.bones.map((b) => [b.name, b.parent]));
+	const hip = t.bones.find((b) => b.name === 'hip');
+	return (
+		!!hip &&
+		hip.parent === 'root' &&
+		hip.x === 0 &&
+		hip.y > 0 &&
+		SIDES.every(
+			(s) =>
+				parent.get(`thigh_${s}`) === 'hip' &&
+				parent.get(`shin_${s}`) === `thigh_${s}` &&
+				parent.get(`foot_${s}`) === `shin_${s}`,
+		)
+	);
+}
+
+/** A foot whose heel-to-toe is drawn shorter than this share of its shin points at the camera. */
+const FOOT_SEEN = 0.25;
+
+/**
+ * The legs fitted to a frame (frame-to-rig §12 F2k), on top of `fitFromJoints`:
+ *
+ * - **The hip** turns to the hips' line and sits so both thighs' roots land on the frame's hips, each
+ *   thigh's offset keeping its direction; at rest it stands as high as the fitted legs are long (the
+ *   foot at the template's ankle height), and the frame's pose moves it to where the frame has it
+ *   (down, in a squat), so the root stays on the ground in both.
+ * - **Each segment at its length**: its drawn length over its drawn share of its 3D length (the
+ *   tracker's points), the share no less than 1 / LEG_STRETCH. The frame draws it short: its image
+ *   scaled along it and the next joint brought in, as the template's shortening does — so a thigh
+ *   pointing at the camera stands at its length at rest, and a 3D clip turning it toward the camera
+ *   draws it short once, not twice.
+ * - **Each foot** turned level at rest: the frame turns it along its drawn heel → toe (outward), or
+ *   keeps it level when the foot points at the camera.
+ */
+function legsOnFrame(
+	t: RigTemplate,
+	w0: (n: string) => P,
+	R: (p: P) => P,
+	j: FrameJoints,
+	legs: Record<Side, LegJoints>,
+): { turn: number; joints: Record<string, P>; apply: (fit: RigFit) => void } | null {
+	const byName = new Map(t.bones.map((b) => [b.name, b]));
+	const dir = (n: string): P => {
+		const b = byName.get(n)!;
+		const l = Math.hypot(b.x, b.y);
+		return [b.x / l, b.y / l];
+	};
+	const scaled = (d: P, l: number) => ({ x: d[0] * l, y: d[1] * l });
+	const [hl, hr] = [R(j.hip.l), R(j.hip.r)];
+	const turn = deg(sub(hr, hl)) - deg(sub(w0('thigh_r'), w0('thigh_l')));
+	// Both thighs' roots on the hips: dr·Lr − dl·Ll is the hips' line turned back to rest.
+	const [dl, dr] = [dir('thigh_l'), dir('thigh_r')];
+	const D = rot(-turn, sub(hr, hl));
+	const det = dl[0] * dr[1] - dr[0] * dl[1];
+	if (Math.abs(det) < 1e-9) return null;
+	const Lr = (dl[0] * D[1] - dl[1] * D[0]) / det;
+	const Ll = (dr[0] * D[1] - dr[1] * D[0]) / det;
+	if (!(Lr > 1e-3 && Ll > 1e-3)) return null;
+	const H = sub(hr, rot(turn, [dr[0] * Lr, dr[1] * Lr]));
+	const joints: Record<string, P> = {
+		hip: H,
+		spine: add(H, rot(turn, sub(w0('spine'), w0('hip')))),
+	};
+	const seg = (part: string, a: P, b: P) => {
+		const share = Math.max(1 / LEG_STRETCH, j.legDrawn?.[part] ?? 1);
+		return { length: len(sub(R(b), R(a))) / share, share };
+	};
+	const per = Object.fromEntries(
+		SIDES.map((s) => {
+			const g = legs[s];
+			joints[`thigh_${s}`] = R(j.hip[s]);
+			joints[`shin_${s}`] = R(g.knee);
+			joints[`foot_${s}`] = R(g.ankle);
+			return [
+				s,
+				{
+					thigh: seg(`thigh_${s}`, j.hip[s], g.knee),
+					shin: seg(`shin_${s}`, g.knee, g.ankle),
+					root: s === 'l' ? Ll : Lr,
+					toe: sub(R(g.toe), R(g.heel)),
+				},
+			];
+		}),
+	) as Record<Side, { thigh: Seg; shin: Seg; root: number; toe: P }>;
+	return {
+		turn,
+		joints,
+		apply(fit) {
+			const frame = (fit.frame ??= {});
+			let feet = 0;
+			for (const s of SIDES) {
+				const g = per[s];
+				fit.bones[`shin_${s}`] = scaled(dir(`shin_${s}`), g.thigh.length);
+				fit.bones[`foot_${s}`] = scaled(dir(`foot_${s}`), g.shin.length);
+				// How far below the hip this leg's ankle stands, straight.
+				feet +=
+					(dir(`thigh_${s}`)[1] * g.root +
+						dir(`shin_${s}`)[1] * g.thigh.length +
+						dir(`foot_${s}`)[1] * g.shin.length) /
+					SIDES.length;
+				for (const [bone, next, part] of [
+					[`thigh_${s}`, `shin_${s}`, g.thigh],
+					[`shin_${s}`, `foot_${s}`, g.shin],
+				] as const) {
+					if (part.share >= 1 - 1e-9) continue;
+					const off = fit.bones[next];
+					const move = { x: off.x * (part.share - 1), y: off.y * (part.share - 1) };
+					frame[next] = { ...(frame[next] ?? { rotate: 0 }), ...move };
+					if (byName.has(`${bone}_image`))
+						frame[`${bone}_image`] = { rotate: 0, scaleY: part.share };
+				}
+				// The foot's world turn: along its drawn heel → toe from its side's outward, level when it
+				// points at the camera.
+				const seen = len(g.toe) >= FOOT_SEEN * g.shin.length * g.shin.share;
+				const out = s === 'l' ? 180 : 0;
+				let above = 0;
+				for (let b = byName.get(`shin_${s}`); b; b = b.parent ? byName.get(b.parent) : undefined)
+					above += frame[b.name]?.rotate ?? 0;
+				frame[`foot_${s}`] = {
+					...(frame[`foot_${s}`] ?? {}),
+					rotate: wrap((seen ? deg(g.toe) - out : 0) - above),
+				};
+			}
+			// Standing, the hip is as high over the root as its legs reach below it, to the ankle's height.
+			const stand = scaled(dir('hip'), (w0('foot_l')[1] - feet) / dir('hip')[1]);
+			fit.bones.hip = stand;
+			frame.hip = { ...(frame.hip ?? { rotate: 0 }), x: H[0] - stand.x, y: H[1] - stand.y };
+		},
+	};
+}
+type Seg = { length: number; share: number };
+
+/**
  * The template fitted to one frame's joints (§4.6): its scale, origin, the fit and the joints it
  * aims at. Refused, with the reason, for a template the fit cannot place (a bone it needs missing or
  * turned at setup) or joints that do not span the shoulders.
@@ -235,9 +495,20 @@ export function frameFit(t: RigTemplate, j: FrameJoints): Fitted<FrameFit> {
 	if (len(shoulders) < 1e-6 || len(framed) < 1)
 		return { ok: false, problem: 'the shoulders are on top of each other' };
 	const k = len(shoulders) / len(framed);
-	const origin = mid(j.hip.l, j.hip.r);
+	// The hips' middle lands on the origin (Half body's waist-up frame). A template with legs stands
+	// on its root: with the legs drawn the root is the ground under the lower ankle, at the template's
+	// height of the ankle; without, the hips land on its thighs' roots.
+	const legged = hasLegs(t);
+	const legs = legged ? j.legs : undefined;
+	const hips = mid(j.hip.l, j.hip.r);
+	const roots = legged ? mid(w0('thigh_l'), w0('thigh_r')) : null;
+	const origin: P = legs
+		? [hips[0], Math.max(legs.l.ankle[1], legs.r.ankle[1]) + w0('foot_l')[1] / k]
+		: roots
+			? [hips[0] - roots[0] / k, hips[1] + roots[1] / k]
+			: hips;
 	const R = (p: P): P => [k * (p[0] - origin[0]), -k * (p[1] - origin[1])];
-	const eye = (s: Side): P => R(mid(j.face[EYE[s][0]], j.face[EYE[s][1]]));
+	const eye = (s: Side): P => R(j.eyes[s]);
 
 	const S = { l: R(j.shoulder.l), r: R(j.shoulder.r) };
 	const tc = deg(sub(S.r, S.l)) - deg(shoulders);
@@ -252,8 +523,7 @@ export function frameFit(t: RigTemplate, j: FrameJoints): Fitted<FrameFit> {
 	// head still turns to the eyes' line. Placed from the eyes alone it sat beside the neck, and the
 	// neck was keyed turned to reach it.
 	const up = rot(tau, [0, 1]);
-	const jawSum = JAW.reduce<P>((a, k) => add(a, j.face[k]), [0, 0]);
-	const jaw = R([jawSum[0] / JAW.length, jawSum[1] / JAW.length]);
+	const jaw = R(j.jaw);
 	const drop = (Fc[0] - jaw[0]) * up[0] + (Fc[1] - jaw[1]) * up[1];
 	const rest = len(sub(w0('face'), w0('head')));
 	const Hd = sub(Fc, rot(tau, [0, drop >= MIN_DROP * rest ? drop : rest]));
@@ -291,10 +561,22 @@ export function frameFit(t: RigTemplate, j: FrameJoints): Fitted<FrameFit> {
 			aims[`hand_${s}`] = `middle_1_${s}`;
 		}
 	}
+	const placedLegs = legs ? legsOnFrame(t, w0, R, j, legs) : null;
+	const turns: Record<string, number> = {};
+	if (placedLegs) {
+		Object.assign(J, placedLegs.joints);
+		turns.hip = placedLegs.turn;
+		for (const s of SIDES) {
+			aims[`thigh_${s}`] = `shin_${s}`;
+			aims[`shin_${s}`] = `foot_${s}`;
+			lengths.push(`thigh_${s}`);
+		}
+	}
 	const short = lengths.filter((n) => len(sub(J[n], J[byName.get(n)!.parent!])) < 1e-3);
 	if (short.length)
 		return { ok: false, problem: `the joints of ${short.join(', ')} are on top of each other` };
-	const fit = fitFromJoints(t, J, aims, lengths);
+	const fit = fitFromJoints(t, J, aims, lengths, turns);
+	placedLegs?.apply(fit);
 	const fingers: NonNullable<RigFit['fingers']> = {};
 	const bends: NonNullable<RigFit['bends']> = {};
 	for (const s of SIDES) {
@@ -336,6 +618,8 @@ export function frameFit(t: RigTemplate, j: FrameJoints): Fitted<FrameFit> {
  * The arm segments the frame draws shorter than FORESHORTENED of their length (the tracker's 3D
  * points, scaled by the shoulders as the picker does): cut from this frame, such a part is short at
  * rest and the rig never stretches it to its length (the report says so; another frame shows it).
+ * A leg segment is listed when it is short at rest even stretched (`legsOnFrame`), at the share of
+ * its length it keeps.
  */
 export function foreshortened(
 	f: TrackFrame,
@@ -359,6 +643,10 @@ export function foreshortened(
 			const ratio = len(sub(px(a), px(b))) / Math.max(d3(a, b) * perM, 1e-6);
 			if (ratio < FORESHORTENED) out.push({ part, ratio: Math.round(ratio * 100) / 100 });
 		}
+	// A leg is fitted at its length, its art stretched up to LEG_STRETCH: short at rest only past that.
+	for (const [part, share] of Object.entries(legDrawn(f, w, h)))
+		if (share * LEG_STRETCH < 1)
+			out.push({ part, ratio: Math.round(share * LEG_STRETCH * 100) / 100 });
 	return out;
 }
 
@@ -472,7 +760,7 @@ export interface CutProp extends RigFitProp {
 /** Another frame's kept cut a part is taken from (per-part frames): its job, cut and joints. */
 export interface PartSource {
 	job: string;
-	cut: { names: string[]; size: [number, number] };
+	cut: { names: string[]; size: [number, number]; clip?: { frame: number } | null };
 	track: TrackFrame;
 }
 
@@ -480,7 +768,11 @@ export interface PartSource {
 const NECK_WIDTH = 0.42;
 const NECK_SHOULDERS = 0.2;
 /** A limb's width at a joint, as a share of the segment's length (a drawn arm's, about). */
-const LIMB_WIDTH = { shoulder: 0.38, elbow: 0.34, wrist: 0.28 };
+const LIMB_WIDTH = { shoulder: 0.38, elbow: 0.34, wrist: 0.28, hip: 0.5, knee: 0.5, ankle: 0.24 };
+/** The pelvis is the body below the waist, this share of the way from the shoulders to the hips. */
+const WAIST = 0.72;
+/** A leg joint reaches at most this share of the way to the joint beside it, as the frame draws it. */
+const JOINT_REACH = 0.4;
 /**
  * The joints where a part drawn apart (`skinBends` `apart`) still bends: the torso's waist and its
  * shoulder lines; the neck along its length and at its seams, its foot (under the collar) riding the
@@ -499,6 +791,10 @@ const SKIN_GRID: Record<string, [number, number]> = {
 	face: [12, 16],
 	upper_arm: [14, 32],
 	lower_arm: [14, 32],
+	pelvis: [24, 16],
+	thigh: [16, 32],
+	shin: [14, 32],
+	foot: [20, 12],
 };
 
 /**
@@ -574,6 +870,7 @@ export function skinBends(
 		joint(a[0], b[1], J, dir, width, reach);
 		joint(b[0], a[1], J, [-dir[0], -dir[1]], width, reach);
 	};
+
 	const [C, Sp, N, Hd, Fc] = ['chest', 'spine', 'neck', 'head', 'face'].map(at);
 	const S = { l: at('upper_arm_l'), r: at('upper_arm_r') };
 	if (!C || !Sp || !N || !Hd || !Fc || !S.l || !S.r) return out;
@@ -629,6 +926,16 @@ export function skinBends(
 		head.skin = [...(head.skin ?? []), ...faced];
 		head.grid = SKIN_GRID.face;
 	}
+	// The waist, before the spine takes the torso below the chest: the torso's hem rides the pelvis's
+	// image and the pelvis's top the spine, so a lean bends the body there without a gap.
+	const T = { l: at('thigh_l'), r: at('thigh_r') };
+	let waist: P | null = null;
+	if (T.l && T.r && parts.includes('pelvis')) {
+		const down = sub(mid(T.l, T.r), line);
+		waist = add(line, [down[0] * WAIST, down[1] * WAIST]);
+		const band = 0.6 * (1 - WAIST) * len(down);
+		both(['torso', 'spine'], ['pelvis', 'pelvis_image'], waist, unit(down), band, shoulders);
+	}
 	joint('torso', 'spine', C, unit(sub(Sp, C)), 0.6 * len(sub(C, Sp)), shoulders);
 	for (const s of SIDES) {
 		const [Ss, E, W] = [S[s]!, at(`lower_arm_${s}`), at(`hand_${s}`)];
@@ -654,6 +961,50 @@ export function skinBends(
 			wrist,
 		);
 	}
+	// Each leg: its thigh over the pelvis at the hip, the knee, the ankle — as the arm's joints.
+	for (const s of SIDES) {
+		const [Hs, K, A, F] = [
+			T.l && T.r ? T[s] : null,
+			at(`shin_${s}`),
+			at(`foot_${s}`),
+			skel.findBone(`foot_${s}`),
+		];
+		if (!Hs || !K || !A || !F) continue;
+		// A leg's bands are shares of its length at rest: a thigh pointing at the camera draws short
+		// and fat, and a band shorter than the leg is wide folds even across half a squat's bend.
+		const restLength = (n: string) => {
+			const d = skel.findBone(n)!.data;
+			return Math.hypot(d.x, d.y);
+		};
+		const [thigh, shin] = [restLength(`shin_${s}`), restLength(`foot_${s}`)];
+		const hip = LIMB_WIDTH.hip * thigh;
+		const knee = LIMB_WIDTH.knee * Math.min(thigh, shin);
+		const pelvisSide: [string, string] = ['pelvis', 'pelvis_image'];
+		const [thighSide, shinSide]: [string, string][] = [
+			[`thigh_${s}`, `thigh_${s}_image`],
+			[`shin_${s}`, `shin_${s}_image`],
+		];
+		const hipAcross = across(sub(Hs, mid(T.l!, T.r!)), sub(K, Hs));
+		const kneeAcross = across(sub(K, Hs), sub(A, K));
+		// Each joint's reach stops short of the next joint as the frame draws it: a squat's thigh is
+		// drawn short, folded onto its shin and pointing up at the belly.
+		const [drawnThigh, drawnShin] = [len(sub(K, Hs)), len(sub(A, K))];
+		const near = (...d: number[]) => JOINT_REACH * Math.min(...d);
+		const hipReach = Math.min(hip, near(drawnThigh, ...(waist ? [len(sub(waist, Hs))] : [])));
+		both(pelvisSide, thighSide, Hs, hipAcross, hip, hipReach);
+		both(thighSide, shinSide, K, kneeAcross, knee, Math.min(knee, near(drawnThigh, drawnShin)));
+		// Outward along the foot: its bone's x is its drawn heel → toe, toward the picture's side.
+		const toe: P = s === 'l' ? [-F.a, -F.c] : [F.a, F.c];
+		const ankle = LIMB_WIDTH.ankle * shin;
+		both(
+			[`shin_${s}`, `shin_${s}_image`],
+			[`foot_${s}`, `foot_${s}`],
+			A,
+			across(sub(A, K), toe),
+			ankle,
+			ankle,
+		);
+	}
 	return out;
 }
 
@@ -669,6 +1020,8 @@ const LENGTH_OF: Record<string, string> = Object.fromEntries(
 	SIDES.flatMap((s) => [
 		[`upper_arm_${s}`, `lower_arm_${s}`],
 		[`lower_arm_${s}`, `hand_${s}`],
+		[`thigh_${s}`, `shin_${s}`],
+		[`shin_${s}`, `foot_${s}`],
 	]),
 );
 
@@ -761,10 +1114,19 @@ export interface PartsRequest {
  *
  * A part the template draws no image for (a module left out, docs/design/rig-modules.md §5) is drawn
  * into the part `into` names (`drawnInto`: a hand into its forearm), and so are the props it hosts.
+ *
+ * The head carries the face: its frame (this one, or the one it is taken from) must have the face
+ * tracked. Any other part comes from a frame without (a hand over the chin, sunglasses), and this
+ * frame's head then turns by its pose's head points (`poseHead`).
  */
 export function framePartsRequest(
 	t: RigTemplate,
-	cut: { names: string[]; size: [number, number]; props?: CutProp[] },
+	cut: {
+		names: string[];
+		size: [number, number];
+		props?: CutProp[];
+		clip?: { frame: number } | null;
+	},
 	track: TrackFrame,
 	pivots: Record<string, P> = {},
 	sources: Record<string, PartSource> = {},
@@ -803,14 +1165,20 @@ export function framePartsRequest(
 		if (lb && tb) {
 			const L = f2.value.fit.bones[lb] ?? { x: tb.x, y: tb.y };
 			const d = base.bones[lb] ?? { x: tb.x, y: tb.y };
-			const f = len([d.x, d.y]) / len([L.x, L.y]);
+			// Where this frame draws the next joint: a leg's own shortening brings it in already.
+			const moved = base.frame?.[lb];
+			const here: P = [d.x + (moved?.x ?? 0), d.y + (moved?.y ?? 0)];
+			const f = len(here) / len([L.x, L.y]);
+			const img = `${part}_image`;
 			lengthened.bones[lb] = L;
+			const at = { rotate: lengthened.frame![lb]?.rotate ?? 0 };
+			const pic = lengthened.frame![img];
 			if (Math.abs(f - 1) > 1e-9) {
-				const at = lengthened.frame![lb] ?? { rotate: 0 };
 				lengthened.frame![lb] = { ...at, x: L.x * (f - 1), y: L.y * (f - 1) };
-				const img = `${part}_image`;
-				if (byName.has(img))
-					lengthened.frame![img] = { ...(lengthened.frame![img] ?? { rotate: 0 }), scaleY: f };
+				if (byName.has(img)) lengthened.frame![img] = { rotate: pic?.rotate ?? 0, scaleY: f };
+			} else if (moved) {
+				lengthened.frame![lb] = at;
+				if (pic) lengthened.frame![img] = { rotate: pic.rotate };
 			}
 		}
 		const there = framePlacements(t, f2.value.fit, [part]);
@@ -822,12 +1190,14 @@ export function framePartsRequest(
 			origin: f2.value.origin,
 		};
 		if (part === 'head') {
+			const theirs = j2.value.face;
+			if (!theirs) return { ok: false, problem: noFace(src.cut.clip?.frame) };
 			// The face drawn on that frame's head, carried into this frame's world as its image is.
 			const here = framePlacements(t, lengthened, ['head']);
 			if (!here.ok) return here;
 			const [m, n] = [there.value.matrices.head, here.value.matrices.head];
 			const [k2, o2] = [f2.value.scale, f2.value.origin];
-			headFace = j2.value.face.map((p): P => {
+			headFace = theirs.map((p): P => {
 				const w: P = [k2 * (p[0] - o2[0]), -k2 * (p[1] - o2[1])];
 				const [u, v] = unplace(m, w);
 				return [n[0] * u + n[1] * v + n[4], n[2] * u + n[3] * v + n[5]];
@@ -885,13 +1255,12 @@ export function framePartsRequest(
 			at: [Math.round(local.x * 1e4) / 1e4, Math.round(local.y * 1e4) / 1e4],
 		});
 	}
-	const face = j.value.face;
 	const sh = j.value.shoulder;
 	const neckWidth =
-		2 *
-		k *
-		Math.max(NECK_WIDTH * len(sub(face[397], face[172])), NECK_SHOULDERS * len(sub(sh.r, sh.l)));
-	const drawn = own.includes('head') ? frameFace(t, lengthened, headFace ?? face.map(R)) : null;
+		2 * k * Math.max(NECK_WIDTH * j.value.jawWidth, NECK_SHOULDERS * len(sub(sh.r, sh.l)));
+	const headDrawn = headFace ?? j.value.face?.map(R) ?? null;
+	if (own.includes('head') && !headDrawn) return { ok: false, problem: noFace(cut.clip?.frame) };
+	const drawn = headDrawn && own.includes('head') ? frameFace(t, lengthened, headDrawn) : null;
 	const bends = skinBends(t, skel, lengthened.bends ?? {}, own, neckWidth, drawn?.spots);
 	const fit: RigFit = {
 		...lengthened,

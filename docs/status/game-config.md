@@ -570,7 +570,7 @@ Four gaps around the paytable, closed together because they share one comparison
   `publish-symbol-defaults.mjs` reads that doc for its symbol gate only, so it passes the override.
   **No reference ⇒ no gate**: a project that never pasted a capture is never blocked.
 - **RTP + max win on the info page.** `infoPageFigures(doc, displayRTP, formatNumber)`
-  (`game-config/infoFigures.ts`) → `infoRulesWithFigures` (`engine-layout` `uiText.ts`). A rule may
+  (`game-config/infoFigures.ts`) → `resolveGameInfo` (`game-config/gameInfo.ts`). A rule may
   carry a `figure` printed BESIDE its heading: MAX WIN reads **"MAX WIN — 5,000× BET"** (the base
   bet mode's `max_win`, in the game's i18n number format), and an **RTP** rule — "RTP — 96.50%" plus
   one new body sentence — appears ONLY when `jurisdiction.displayRTP`, which the facade sets from the
@@ -763,10 +763,9 @@ check-all` shard 3 runs it), over the real `publishGame`.
    (and its localization), which is not a small change; `builtinGameModes` still lists the
    `freeSpins` mode on a game with free spins off (the Game modes section shows it).
    Partner servers ignore the block by design; the book mock honours it since 2026-10-07 (below).
-9. **The rules page does not state the free-spins AWARD** (from the 2026-10-07 award tables). It
-   states the trigger (a FREE SPINS rule when it departs) but not how many spins are awarded or
-   added on a retrigger, and so says nothing of a random award range either. The award is read from
-   the server at runtime, so the game itself is right; only the copy is silent.
+9. _Closed 2026-12-01:_ the rules page states the free-spins award and retrigger — the coded
+   `InfoOverlay` renders `resolveGameInfo`'s pages (game-info-pages Phase 2,
+   [engine.md](engine.md) Recent changes).
 10. _Closed 2026-10-08:_ a pot routed to free spins while free spins are off is refused by the
     validator and by both mock hosts (see Recent changes).
 11. **No max-win cap on either mock.** Neither the lines mock nor the book mock caps a round at the
@@ -790,6 +789,131 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-01 — **Game info pages: code-review fixes** (`docs/design/game-info-pages.md`; branch
+  `claude/fervent-feynman-frak4r`). Ships in the runtime (engine status has the runtime half).
+  - **`gameInfo.ts`:** default page order paytable → rules → author pages → paylines (INFO opens on
+    the rules again). WILD keeps the legacy "…winning lines" copy on a lines game and says
+    "…winning combinations" (`WILD_COMBINATIONS_BODY`) on ways / cluster / scatter / match3. The
+    retrigger sentence is left out when the free spins draw an expanding symbol and no retrigger
+    table is authored: that may be an un-migrated Book-of game (+10, `BOOK_FREE_SPINS_DEFAULTS`)
+    and the kind is not in the doc; the migration writes the table, so a migrated game states it.
+    `ctx.waysCount` (the runtime's reconciled count) beats the doc's `numRows`. Jackpots: all fixed
+    `MINI 15×, MAJOR 50× the total bet.`; mixed `MINI 15× the total bet, GRAND progressive.`; all
+    progressive `Progressive jackpots: MINI, GRAND.` A `collectorsOnly` Hold and Win says only
+    collectors stay and the rest clears each respin. New exports `lineWinsCopy`,
+    `gameInfoLineCounts`, `WILD_COMBINATIONS_BODY`.
+  - **Harvest:** `harvestGameInfoText` adds the LINE WINS sentence for every line count the config
+    can show (base + each lines spins mode). A count only the server declares cannot be harvested.
+  - **`/config` Game info:** text fields keep a local draft and write on change (blur / Enter), so
+    clearing a reword no longer snaps it back or closes it mid-edit; a block's issues match its own
+    path only (`infoBlockIssues` — `freeSpins` no longer shows `freeSpins.award`'s); an override on
+    a block the game no longer generates is listed as an **orphaned override** with a Remove
+    (`InfoPageRow.orphans`, `removeBlockOverride`).
+  - **Gates:** `check:game-info` (order, custom page placement, wild copy per kind, ways ctx, line
+    counts, Book-of retrigger, jackpot and stickiness sentences; parity as fixed expected blocks),
+    `check:game-info-harvest` (spins-mode line count), `check:game-info-config` (order, orphans,
+    dotted ids, buffered fields).
+
+- 2026-12-01 — **Game info pages, Phase 3: the Game info card in `/config`**
+  (`docs/design/game-info-pages.md` §3). How to use it: [tools/game-config](../tools/game-config.md)
+  "Game info". Launcher only — no runtime change, no republish.
+  - **`config/GameInfoSection.svelte`** (slots: shown where `paylines` is) — a `SectionCard` in the
+    `EditorPreviewLayout` arrangement (inventory §22): the page list (drag or ↑/↓ → `info.order`,
+    hide, ＋ rules page), the selected page (rename, hide, delete an author page; the math pages
+    rename/hide/reorder only), one card per rule from `resolveGameInfo(doc, HARVEST_INFO_CTX)` with
+    hidden pages and blocks still listed in place (tags operator / custom / hidden / stale; generated
+    text read-only; Reword opens heading/body; Accept new text / Revert on a stale wording; hide,
+    disabled with an InfoTip for `REQUIRED_INFO_BLOCKS`; icon from the symbol dictionary by id — the
+    page has no symbol-art helper; drag or ↑/↓ → `blockOrder`; ＋ Rule / bin), the theme row (font,
+    three `ColorField`s with a reset) and a live preview through the real resolver (every operator
+    figure on). Validator issues under `info` show on their rule, their page, or above the list.
+  - **`config/gameInfoDoc.ts`** — the pure view (`infoPageRows`: generated text, reword, hidden,
+    required, operator = absent under an all-gates-off context, stale = `basis` ≠
+    `gameInfoBasis(generated)`) and setters. Every setter edits a JSON copy of `doc.info` and stores
+    `normalizeGameInfoConfig` of it (deleting `info` when empty), so a default order, an unchanged
+    title or wording, a cleared colour store nothing. A reword's first edit records `basis`; later
+    edits keep it, so only Accept moves it. A blank author-rule body or page title is not written
+    (the normalizer would drop the block or page).
+  - **Fonts:** `+page.server.ts` lists the renderable catalog's **web** fonts by CSS family
+    (`loadRenderableFonts`, the list `fontExport` ships) — the coded overlay draws `<Text>`, which a
+    bitmap font cannot; no new endpoint (`/api/editor/fonts` is editor-gated).
+  - `IconButton` gains `translate` (the header's link to `/localization?project=`, a full
+    navigation so the unsaved-work guard asks).
+  - **Verified:** new `check:game-info-config` (26 checks, setters on a live `$state` doc, run by
+    the root `pnpm check:game-info`), `check:game-info` green, `check:svelte --only
+    apps/launcher-api` at baseline 44, eslint + prettier on changed files, `pnpm --filter
+    launcher-api build`. In Chromium through a Vite harness mounting the real `GameInfoSection` on
+    the Book of Thermopylae preset (not the signed-in page — the launcher needs a DB session):
+    reword → figure moved → stale → Accept new text, hide (MAX WIN's hide disabled), ↑/↓ and drag
+    reorder, custom rule with an icon, font, custom page, paytable page; no console error. The
+    signed-in `/config` page and a real save are owner-verify-owed.
+- 2026-12-01 — **Game info pages, Phase 1: the content model, generated from the config**
+  (`docs/design/game-info-pages.md`; owner: the rules page must describe the game it is on, be
+  editable in `/config` and reach `/localization`). Nothing a player sees changes yet — the runtime,
+  `infoManifest` and `/config` UI are untouched; runtime bytes verified unchanged
+  (`check:runtime-bytes --only lines`).
+  - **`game-config` `src/gameInfo.ts`** (node-loadable, exported from the index):
+    `resolveGameInfo(doc, ctx)` → `{ sections, theme }` — pages `paytable`, `paylines` (lines with
+    paylines), `rules`, then the author's pages. The rules blocks, each only when the config has the
+    feature: `wild`, `expandingWilds`, `growingWild` (pattern + 1-based reels, free-spin reels when
+    they differ), `scatter`, `freeSpins` (a departing trigger, as today), `freeSpins.award`,
+    `freeSpins.retrigger` (from `describeFreeSpinsAwards`, random ranges), `expandingSymbol`,
+    `expandingSymbol.minReels`, `cascade`, `holdAndWin.<mode>` (trigger count / pattern / random
+    start, respins and reset, cap, stickiness, board end, jackpots), `pots` (`resolveMeters`),
+    `buyFeature` (not under `disabledBuyFeature`), `ante`, `howWinsPay` (lines keeps PAYLINES & BET
+    + a new `lineWins`; ways count/direction/minKind; cluster `minCluster` + adjacency; scatter
+    `minCount`; match-3 `minRun`), `betting` (non-lines), `maxWin` (when `max_win > 0`), `rtp`,
+    `buyRtp`, `anteRtp`, `betRange`, `creditValue` (operator gates via `infoPageFigures`, as today),
+    `malfunction` (always, last). Arcade and card docs get only the figures and malfunction.
+    `ctx` = operator gates + `formatNumber` + formatted bet range / credit value + the server's
+    in-play set; `HARVEST_INFO_CTX` is the most permissive one.
+  - **Parity:** the copy of the blocks the page already had is `LEGACY_INFO_COPY`, a literal copy of
+    `engine-layout`'s `UI_INFO_RULES` & co. (engine-layout depends on game-config, so it cannot be
+    imported the other way; Phase 2 flips engine-layout to import it). Those blocks keep their figure
+    beside the heading (`GameInfoBlock.figure`), so their translations still match; new blocks inline
+    their figures as plain digits (a locale-formatted number would be a key no catalog holds). A
+    lines doc with no `info` resolves to today's `infoRulesWithFigures` page — same headings, bodies,
+    figures and order — plus `freeSpins.award`, `freeSpins.retrigger`, `lineWins` and `malfunction`
+    (the Book of Thermopylae preset also gains `expandingSymbol.minReels` and `buyFeature`). Two
+    deliberate departures, for docs no current game is: no SCATTER block when no scatter is dealt,
+    and no MAX WIN block when the base mode states no cap.
+  - **`GameConfigDoc.info`** (`GameInfoConfig`, sparse): page `order`, per page `hidden` / `title`,
+    and on rules pages per-block `hidden` / `heading` / `body` / `icon` / `basis`, `blockOrder`,
+    `custom` blocks; `customSections`; `theme` (font, three hex colours). `normalizeGameInfoConfig`
+    drops junk, keeps copy exact (source-as-key), gives the math pages only `hidden`/`title`, and
+    keeps `basis` only beside a reword. **Carried past the core normalizer** (`withGameInfo` in the
+    launcher's `withStoredBlocks`, the Testing precedent) and validated in `prepareGameConfigDoc`
+    (`validateGameInfo`), because `normalizeGameConfigDoc`/`validateGameConfigDoc` ship in every
+    runtime; Phase 2 moves them in. The validator refuses hiding `maxWin`, `rtp`, `malfunction` or
+    the rules page (the resolver shows them anyway), and warns on a stale override (`basis` ≠ the
+    block's regenerated `gameInfoBasis`), an override of a block the game does not generate, and a
+    page it does not have.
+  - **Localization:** `harvestGameInfoText(doc)` (`localizationHarvest.ts`, section "Game info", id
+    `__gameInfo`, origin `gameConfig`), wired into `harvestProjectSections` after the card text and
+    before `harvestUiText` — so rows it shares with the coded rules copy keep the `uiText` origin
+    (reconcile stamps the last section listing a key). Every project now lists its generated rules,
+    since the resolved config falls back to the template default.
+  - **Not derivable from the config** (not generated): a spins bonus mode's rules (no copy model for
+    `spins` modes yet), Hold and Win specials (collector / multiplier / payer / mystery / add-respins
+    / upgrade) and coin values, the Book-of retrigger default for an un-migrated `bookOf` project
+    (the doc does not carry its kind; migrated docs store +10), and the bet-per-way stake of a ways
+    game (the BET block only states the total bet).
+  - **Verified:** new gate `pnpm check:game-info` (in Lint beside `check:info-figures`):
+    `scripts/verify-game-info.mts` (90 checks — legacy copy equality, parity under every option and
+    operator gate, each kind's and feature's block, overrides, normalizer, stale, required) +
+    `apps/launcher-api/scripts/check-game-info-harvest.ts` (11). Green: `check:info-figures`,
+    `check:freespins`, `check:expanding-symbol`, `game-config-spike doc`, `check:card-family`,
+    `localizationHarvest.fixture.ts`, `check:svelte --only apps/launcher-api` (baseline 44),
+    `check:undefined-names`, `check:runtime-bytes --only lines`, eslint + prettier on changed files.
+    No runtime republish needed.
+- 2026-11-30 — **Win chance adds line wins, not bonus triggers** (owner: with the boost on, a game
+  hit its collector bonus all the time and barely ever a line). The first cut kept the first redeal
+  that paid ANYTHING, a feature trigger included, so every extra deal was another try at the bonus
+  and the trigger rate rose with N (lines 2.2% → 10% at ×10; scatter 2.2% → 16.8%, which was most of
+  its "gain"). Now (`boostedBase` in `mock-rgs-server.mjs`, `boostedDeal` in the book mock) the spin's
+  own deal is kept when it pays or triggers, and a redeal is accepted only when it pays a win and does
+  NOT trigger; none ⇒ the spin's own deal. Lines at ×10: line wins 12% → 74%, trigger 2.2% → 2.0%.
+  `check:win-boost` now measures paying spins and asserts the trigger rate holds (≤ +2 points).
 - 2026-11-30 — **Testing: Win chance for the Invisible Test Server** (owner: published slot games on
   the Test Server should win more often while testing, set online only; branch
   `claude/keen-carson-pvlzpf`). Off by default; every project without it is byte-identical.

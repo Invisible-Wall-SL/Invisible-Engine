@@ -22,8 +22,21 @@
  *     from; a save takes the rig's `frame-source.json` on its ETag and refuses a stale, malformed or
  *     other rig's one, or one drawn from a sheet not the rig's or made again since; once stored, the
  *     bundle is synced from the sheet it names, and left alone when it already is.
+ *  8. 🎨 Redraw hidden areas (F3): the redraws a sheet is asked to take are a redraw for each part
+ *     the cut places (one for a part no longer placed dropped, a bad id refused); the page is told no
+ *     more than it shows: each part's CPU fill and what the model
+ *     saw, its GPU redraw once done, under the cut's folder; a rig is drawn with the redraws its
+ *     sheet's stamp names.
+ *  9. 🧽 Background's settings (§4.3b): the launcher forwards only the fields the cut reads; the
+ *     touch-ups kept with a cut keep its settings; and the page (its functions, read off view.html
+ *     and run in a VM) opens a cut with the settings it was cut with and sends them again on a re-cut
+ *     (✂ Edit cut, then 🔄 Update rig's cut), a frame not cut yet with the last ones but no click
+ *     points, a part's other frame without them; a click adds a point, and on a point takes it off.
  */
+import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import sharp from 'sharp';
 
 const PREFIX = 'acme/game1';
@@ -94,18 +107,30 @@ const HALF = [
 	'hand_r',
 	'thumb_3_r',
 ];
+/** The bones the frame fit places (`rigFrameFit` NEEDS), the face's among them. */
+const FIT_BONES = ['spine', 'chest', 'neck', 'head', 'face', 'eye_l', 'eye_r'];
+const LEG_SLOTS = ['thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'pelvis'];
+const mockTemplate = (id: string, label: string, slots: string[], face: boolean) => ({
+	id,
+	label,
+	slots: slots.map((name) => ({ name, bone: name })),
+	bones: [
+		...FIT_BONES.filter((b) => face || !['face', 'eye_l', 'eye_r'].includes(b)),
+		...slots,
+	].map((name) => ({ name })),
+});
 mock.module(server('rigTemplateStore.ts'), {
 	namedExports: {
 		rigTemplateForNewRig: async (id: string) =>
 			id === 'half-body'
-				? { id, label: 'Half body', slots: HALF.map((name) => ({ name, bone: name })) }
+				? mockTemplate(id, 'Half body', HALF, true)
 				: id === 'bust-face'
-					? {
-							id,
-							label: 'Bust with face',
-							slots: ['body', 'head'].map((name) => ({ name, bone: name })),
-						}
-					: null,
+					? mockTemplate(id, 'Bust with face', ['body', 'head'], true)
+					: id === 'full-body'
+						? mockTemplate(id, 'Full body', [...LEG_SLOTS, ...HALF], false)
+						: id === 'full-body-face'
+							? mockTemplate(id, 'Full body with face', [...LEG_SLOTS, ...HALF], true)
+							: null,
 	},
 });
 // §7: R2 in memory, the bundle's atlas sync recorded, a sidecar's owner read as the save reads it.
@@ -162,6 +187,8 @@ const {
 	resolveClipFrame,
 	cutTemplateSlots,
 	checkedLabels,
+	cutBackgroundOf,
+	cutMatteOf,
 	newJobId,
 	jobRoot,
 	JOB_ID,
@@ -246,6 +273,18 @@ check(
 	!bust.ok && bust.status === 422 && bust.message.includes('upper_arm_l'),
 	JSON.stringify(bust),
 );
+const full = await cutTemplateSlots('full-body');
+check(
+	'3. a template with no face to fit (Full body) is refused before the cut, naming the one to pick',
+	!full.ok && full.status === 422 && full.message.includes('Full body with face'),
+	JSON.stringify(full),
+);
+const whole = await cutTemplateSlots('full-body-face');
+check(
+	'3. Full body with face is cut for, its legs and pelvis among its slots',
+	whole.ok && ['pelvis', 'thigh_l', 'shin_r', 'foot_l'].every((n) => whole.value.slots.includes(n)),
+	JSON.stringify(whole),
+);
 const gone = await cutTemplateSlots('nope');
 check('3. a template that is gone', !gone.ok && gone.status === 404);
 const id = newJobId();
@@ -316,6 +355,26 @@ check(
 check(
 	'4. bytes that are not a PNG are refused',
 	!(await checkedLabels(new Uint8Array([1, 2, 3]), stored, 3)).ok,
+);
+// A cut that took the frame's background off (§4.3b): the brush fixes its outline.
+const repainted = before.slice();
+repainted[0] = 2;
+repainted[1] = 255;
+const free = await checkedLabels(await rgba(repainted), stored, 3, true);
+const freeBack = free.ok ? await sharp(free.value).extractChannel(0).raw().toBuffer() : null;
+check(
+	'4. on a matted cut the brush may paint the background onto a part and a part to the background',
+	!!freeBack && Buffer.compare(freeBack, Buffer.from(repainted)) === 0,
+);
+check(
+	"4. …but still names only the cut's parts",
+	!(await checkedLabels(await rgba(unknown), stored, 3, true)).ok,
+);
+check(
+	'4. a cut asks the GPU only when told to; anything else is the CPU',
+	cutBackgroundOf('gpu') === 'gpu' &&
+		cutBackgroundOf(undefined) === 'cpu' &&
+		cutBackgroundOf('magic') === 'cpu',
 );
 
 // 5. A kept cut found again when its clip is opened (F2b).
@@ -638,6 +697,331 @@ check(
 	!lateRemade && !failing && synced.length === 1,
 	JSON.stringify({ lateRemade, failing, synced: synced.length }),
 );
+
+// 8. 🎨 Redraw hidden areas (F3): the picks a sheet takes, the pictures a redraw shows, and the
+//    redraws a rig is drawn with now (its sheet's stamp).
+const G = await import('../src/lib/server/rigFrameFill');
+const placedParts = new Set(['torso', 'upper_arm_l']);
+const alike = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+check(
+	'8. the picks are a redraw for parts the cut places; none sent is none taken',
+	alike(G.redrawPicks({ torso: 'fill-abc123' }, placedParts), { torso: 'fill-abc123' }) &&
+		alike(G.redrawPicks(undefined, placedParts), {}) &&
+		alike(G.redrawPicks(null, placedParts), {}),
+);
+check(
+	'8. a pick for a part the cut no longer places (its module left out) is dropped, not refused',
+	alike(G.redrawPicks({ hand_l: 'fill-abc123', torso: 'fill-abc123' }, placedParts), {
+		torso: 'fill-abc123',
+	}),
+);
+check(
+	"8. … refused: an id that is no redraw's, a list, a number",
+	G.redrawPicks({ torso: '../fill-abc123' }, placedParts) === null &&
+		G.redrawPicks({ torso: 'FILL-ABC123' }, placedParts) === null &&
+		G.redrawPicks([['torso', 'fill-abc123']], placedParts) === null &&
+		G.redrawPicks({ torso: 7 }, placedParts) === null,
+);
+const cutRoot = `${PREFIX}/rig-from-frame/f2r-redraw-1`;
+const shown = G.fillUrls(cutRoot, {
+	fill: 'fill-abc123',
+	job: 'f2r-redraw-1',
+	status: 'running',
+	cutEtag: '"c1"',
+	by: 'u-author',
+	target: { transport: 'http', runOn: 'local', user: 'u-author' },
+	parts: {
+		torso: { status: 'done', made_px: 900, seconds: 41.5, seed: 7, usage: { workerId: 'w1' } },
+		upper_arm_l: {
+			status: 'submitted',
+			ref: { promptId: 'p1', endpoint: 'ep', prefix: 'x' },
+			submittedAt: 1,
+		},
+	},
+});
+const keyOf = (u: string | undefined) =>
+	u ? decodeURIComponent(u.replace('/api/editor/asset?key=', '')) : '';
+const under = `${cutRoot}/fill/fill-abc123/`;
+check(
+	'8. the page is told what it shows and no more: not who queued it, where it ran or the GPU job ids',
+	alike(Object.keys(shown).sort(), [
+		'cutEtag',
+		'fill',
+		'job',
+		'parts',
+		'quality',
+		'skipped',
+		'status',
+		'urls',
+	]) &&
+		alike(shown.parts.torso, { status: 'done', made_px: 900, seconds: 41.5 }) &&
+		alike(shown.parts.upper_arm_l, { status: 'submitted' }),
+	JSON.stringify(shown.parts),
+);
+check(
+	"8. each part shows its CPU fill and what the model saw, its GPU redraw only once done, under the cut's redraw",
+	keyOf(shown.urls.torso.before) === `${under}torso.cpu.png` &&
+		keyOf(shown.urls.torso.input) === `${under}torso.in.png` &&
+		keyOf(shown.urls.torso.after) === `${under}torso.gpu.png` &&
+		keyOf(shown.urls.upper_arm_l.before) === `${under}upper_arm_l.cpu.png` &&
+		!('after' in shown.urls.upper_arm_l),
+	JSON.stringify(shown.urls),
+);
+const detailed = G.fillUrls(cutRoot, {
+	fill: 'fill-abc124',
+	job: 'f2r-redraw-1',
+	status: 'running',
+	cutEtag: '"c1"',
+	quality: 'detail',
+	parts: {
+		torso: {
+			status: 'queued',
+			made_px: 900,
+			passes: 3,
+			crop: 1,
+			estSeconds: 160,
+			standardSeconds: 50,
+			crops: [{ take: [0, 0, 9, 9], box: [0, 0, 16, 16], size: [96, 96] }],
+			seconds: 40.2,
+		},
+	},
+});
+check(
+	'8. the quality round-trips (a patch fill stays a patch fill; a redraw that names none is Standard, one that names no quality too); a High detail part shows its passes and their GPU seconds, never its crops',
+	G.fillQuality(undefined) === 'standard' &&
+		G.fillQuality('detail') === 'detail' &&
+		G.fillQuality('patch') === 'patch' &&
+		G.fillUrls(cutRoot, { ...shownDoc(), quality: 'patch' }).quality === 'patch' &&
+		G.fillQuality('ultra') === null &&
+		G.fillQuality(2) === null &&
+		shown.quality === 'standard' &&
+		detailed.quality === 'detail' &&
+		alike(detailed.parts.torso, {
+			status: 'queued',
+			made_px: 900,
+			seconds: 40.2,
+			passes: 3,
+			crop: 1,
+			estSeconds: 160,
+			standardSeconds: 50,
+		}) &&
+		G.fillUrls(cutRoot, { ...shownDoc(), quality: 'ultra' }).quality === 'standard',
+	JSON.stringify({ q: detailed.quality, part: detailed.parts.torso }),
+);
+function shownDoc() {
+	return { fill: 'fill-abc125', job: 'f2r-redraw-1', status: 'done', cutEtag: null, parts: {} };
+}
+const painted = `${PREFIX}/spines/Painted`;
+const paintedSheet = `${PREFIX}/manifests/atlas_manifest_Painted_parts.json`;
+store.set(`${painted}/source.json`, {
+	text: JSON.stringify({ manifestKey: paintedSheet }),
+	etag: '"s"',
+});
+store.set(paintedSheet, {
+	text: JSON.stringify({
+		rig_from_frame: { job: 'f2r-redraw-1', gpu: { torso: 'fill-abc123', head: '../x' } },
+	}),
+	etag: '"m"',
+});
+const now = await G.currentRedraws(painted);
+store.set(paintedSheet, {
+	text: JSON.stringify({ rig_from_frame: { job: 'f2r-redraw-1' } }),
+	etag: '"m2"',
+});
+const unstamped = await G.currentRedraws(painted);
+const noSheet = await G.currentRedraws(`${PREFIX}/spines/Plain`);
+check(
+	"8. a rig is drawn with the redraws its sheet's stamp names, an id that is no redraw's left out; with no stamp or no sheet, none",
+	alike(now, { torso: 'fill-abc123' }) && alike(unstamped, {}) && alike(noSheet, {}),
+	JSON.stringify({ now, unstamped, noSheet }),
+);
+
+// 9. 🧽 Background's settings (§4.3b).
+const keySorted = (v: unknown): unknown =>
+	Array.isArray(v)
+		? v.map(keySorted)
+		: v && typeof v === 'object'
+			? Object.fromEntries(
+					Object.keys(v)
+						.sort()
+						.map((k) => [k, keySorted((v as Record<string, unknown>)[k])]),
+				)
+			: v;
+const sameKeys = (a: unknown, b: unknown) => alike(keySorted(a), keySorted(b));
+const settings = {
+	remover: 'key' as const,
+	tolerance: 0.7,
+	threshold: 1.3,
+	refine: false,
+	grow: -2,
+	feather: 1.5,
+	add: [[402.9, 808.5]] as [number, number][],
+	remove: [
+		[706.7, 594.5],
+		[290, 800],
+	] as [number, number][],
+};
+const forwarded = cutMatteOf({
+	...settings,
+	remover: 'magic',
+	tolerance: 'loose',
+	evil: 1,
+	add: [[1, 2], [3], [-1, 4], 'x', ...Array.from({ length: 30 }, () => [5, 6])],
+});
+check(
+	'9. the launcher forwards only the settings the cut reads: an unknown remover, a word, a bad point and a 25th click dropped',
+	sameKeys(cutMatteOf(settings), settings) &&
+		forwarded !== undefined &&
+		!('remover' in forwarded) &&
+		!('tolerance' in forwarded) &&
+		!('evil' in forwarded) &&
+		forwarded.add?.length === 24 &&
+		alike(forwarded.add?.[0], [1, 2]) &&
+		cutMatteOf(undefined) === undefined &&
+		cutMatteOf([1]) === undefined,
+	JSON.stringify(forwarded),
+);
+const matted = cutOf({
+	job: 'f2r-main-0001',
+	names: ['head', 'torso', 'hand_l'],
+	parts: ['head', 'torso', 'hand_l'].map((name) => ({ name, px: 10 })),
+	matte: { asked: 'key', by: 'cpu', settings },
+});
+const kept9 = applyCutEdits(matted, { props: [] }, TPL, true);
+check(
+	'9. the touch-ups kept with a cut keep the settings it was cut with (✂ Edit cut opens them)',
+	kept9.ok && alike(kept9.value.cut.matte, matted.matte),
+	JSON.stringify(kept9.ok ? kept9.value.cut.matte : kept9),
+);
+{
+	const html = readFileSync(
+		fileURLToPath(new URL('../static/rigger/view.html', import.meta.url)),
+		'utf8',
+	);
+	const src = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+		.map((m) => m[1])
+		.join('\n');
+	const pull = (head: RegExp): string => {
+		const m = head.exec(src);
+		if (!m) throw new Error(`view.html has no ${head.source}`);
+		if (m[0].trimStart().startsWith('const'))
+			return src.slice(m.index, src.indexOf(';\n', m.index) + 1);
+		let depth = 0;
+		let j = src.indexOf('{', m.index);
+		for (; j < src.length; j++) {
+			if (src[j] === '{') depth++;
+			else if (src[j] === '}' && --depth === 0) break;
+		}
+		return src.slice(m.index, j + 1);
+	};
+	const pulled = [
+		/\nconst F2R_MATTE = /,
+		/\nconst F2R_MATTE_KNOBS = /,
+		/\nconst F2R_MAX_POINTS = /,
+		/\nfunction f2rMatteOf\(/,
+		/\nfunction f2rMatteBody\(/,
+		/\nfunction f2rMatteClick\(/,
+	].map(pull);
+	type Points = { add: number[][]; remove: number[][] };
+	const last = { ...settings, remover: 'gpu', tolerance: 2 };
+	/** Each of the page's guards over `code` (the pulled functions, maybe broken): true when it holds. */
+	const pageGuards = (code: string): Record<string, boolean> => {
+		const box = vm.createContext({ input: null });
+		vm.runInContext(code, box, { filename: 'view.html' });
+		const run = (expr: string, input: unknown): unknown => {
+			box.input = JSON.parse(JSON.stringify(input));
+			return JSON.parse(
+				vm.runInContext(`JSON.stringify(${expr})`, box, { timeout: 1000 }) as string,
+			);
+		};
+		const clicked = run(
+			`(() => { let m = f2rMatteOf(null, null);
+			m = f2rMatteClick(m, "add", 10, 10, 4); m = f2rMatteClick(m, "remove", 50, 50, 4);
+			const both = m; m = f2rMatteClick(m, "add", 12, 11, 4);
+			let full = f2rMatteOf(null, null); for (let i = 0; i < 30; i++) full = f2rMatteClick(full, "add", i * 10, 0, 4);
+			return { both, off: m, full: full.add.length }; })()`,
+			null,
+		) as { both: Points; off: Points; full: number };
+		const before = cutOf({ matte: { asked: 'cpu', by: 'cpu' } });
+		return {
+			'9. the page opens a cut with the settings it was cut with, and a re-cut sends them again':
+				sameKeys(run('f2rMatteBody(f2rMatteOf(input, null), true)', matted), settings),
+			'9. …a frame not cut yet (or a cut from before settings were kept) takes the last ones, but not their click points':
+				alike(run('f2rMatteOf(null, input)', last), { ...last, add: [], remove: [] }) &&
+				alike(run('f2rMatteOf(input[0], input[1])', [before, last]), {
+					...last,
+					add: [],
+					remove: [],
+				}),
+			"9. …a part's other frame is cut with the settings but without the click points": alike(
+				run('f2rMatteBody(input, false)', settings),
+				{ ...settings, add: [], remove: [] },
+			),
+			'9. …and nothing kept is the defaults: the CPU key, its own tolerance, the refine on': alike(
+				run('f2rMatteOf(null, null)', null),
+				{
+					remover: 'key',
+					tolerance: 1,
+					threshold: 0,
+					refine: true,
+					grow: 0,
+					feather: 0,
+					add: [],
+					remove: [],
+				},
+			),
+			'9. a click adds a point of its kind; one on a point takes it off; no more points than the cut reads':
+				alike(clicked.both.add, [[10, 10]]) &&
+				alike(clicked.both.remove, [[50, 50]]) &&
+				alike(clicked.off.add, []) &&
+				alike(clicked.off.remove, [[50, 50]]) &&
+				clicked.full === 24,
+		};
+	};
+	const code = pulled.join('\n');
+	for (const [label, ok] of Object.entries(pageGuards(code))) check(label, ok);
+	// Each guard proven live: the step it guards broken in the page's own code, and the guard fails.
+	const mutants: [string, string, string, string][] = [
+		[
+			"a cut's kept settings ignored",
+			'const kept = cut && cut.matte && cut.matte.settings;',
+			'const kept = null;',
+			'opens a cut with the settings it was cut with',
+		],
+		[
+			'the click points sent to every frame',
+			'out.add = points ?',
+			'out.add = true ?',
+			"a part's other frame is cut with the settings but without",
+		],
+		[
+			'a click on a point adds another',
+			'if (add.length + remove.length < m.add.length + m.remove.length) return { ...m, add, remove };',
+			'',
+			'one on a point takes it off',
+		],
+		[
+			"another frame's click points kept",
+			'(kept && Array.isArray(list) ? list : [])',
+			'(Array.isArray(list) ? list : [])',
+			'takes the last ones, but not their click points',
+		],
+	];
+	for (const [label, from, to, fails] of mutants) {
+		if (!code.includes(from)) {
+			check(`9. mutant: ${label} (its code is in view.html)`, false, from);
+			continue;
+		}
+		const broken = Object.entries(pageGuards(code.replace(from, to)))
+			.filter(([, ok]) => !ok)
+			.map(([k]) => k);
+		check(
+			`9. mutant: ${label} fails '${fails}'`,
+			broken.some((k) => k.includes(fails)),
+			broken.join(' | '),
+		);
+	}
+}
 
 if (failed) {
 	console.error(`\n${failed} failed`);

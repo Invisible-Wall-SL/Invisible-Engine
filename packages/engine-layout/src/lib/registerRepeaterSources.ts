@@ -64,6 +64,7 @@ export interface RepeaterSource {
 }
 
 const registry = new Map<string, RepeaterSource>();
+const families = new Map<string, (arg: string) => RepeaterSource | undefined>();
 
 export function registerRepeaterSources(sources: Record<string, RepeaterSource>): void {
 	for (const [source, store] of Object.entries(sources)) {
@@ -71,10 +72,25 @@ export function registerRepeaterSources(sources: Record<string, RepeaterSource>)
 	}
 }
 
+/**
+ * A FAMILY of sources named `<prefix>:<arg>` — one list per argument, made on demand (an info page's
+ * blocks, `infoBlocks:<sectionId>`). An exact registration of the full name wins over the family.
+ */
+export function registerRepeaterSourceFamily(
+	prefix: string,
+	make: (arg: string) => RepeaterSource | undefined,
+): void {
+	families.set(prefix, make);
+}
+
 export function getRepeaterSource(source: string): RepeaterSource | undefined {
-	return registry.get(source);
+	const exact = registry.get(source);
+	if (exact) return exact;
+	const colon = source.indexOf(':');
+	return colon > 0 ? families.get(source.slice(0, colon))?.(source.slice(colon + 1)) : undefined;
 }
 
 export function clearRepeaterSources(): void {
 	registry.clear();
+	families.clear();
 }

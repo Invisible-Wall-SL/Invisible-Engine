@@ -24,8 +24,9 @@ attachment's matrix, rig units, y up). Per part this makes:
    the same place across it, carried along it: `extrude`); inside, and on the torso, head and
    hands, the occluded pixels are painted from the part's own by OpenCV's Telea — right for a
    seam's few pixels, a smear across an interior. A made outline is anti-aliased; the part's own
-   pixels are never touched. Marked `cpu` in the report; the GPU fill (phase F3, Qwen-Image-Edit on
-   RunPod) is the other entry `FILLS` waits for.
+   pixels are never touched. Marked `cpu` in the report. A part the author took the GPU redraw for
+   (`gpu`: phase F3, `rig_frame_fill.py`) gets that redraw instead, while the canvas it was redrawn
+   on is still the one this request makes (else it keeps the CPU fill and says the redraw is stale).
 4. **One sheet named by part**, the props among them, packed and written to the project as any
    sheet is (page, TexturePacker JSON and manifest: `video_to_clip.write_page`), so ＋ New rig
    attaches each image to the template part of its name.
@@ -36,6 +37,10 @@ reported with the frame it came from. A part the rig's template draws no image f
 out: docs/design/rig-modules.md §5) is drawn into the part the request's `merge` names (a hand into
 its forearm), the props it hosts with it. The report goes to `parts.json` in the job's folder and
 back to the launcher.
+
+A cut whose frame had its background taken off (`cut.json`'s `matte`) is read with the alpha the
+author's brush left in its label map (`rig_frame_matte.brushed`): a pixel painted onto a part is the
+character's, one painted to the background is not — every frame a part is taken from alike.
 """
 from __future__ import annotations
 
@@ -50,9 +55,11 @@ import numpy as np
 from PIL import Image
 
 import pack as packer
+import rig_frame_matte as M
 import rig_from_frame as R
 
 FILLS = ("cpu",)
+FILL_ID = re.compile(r"^fill-[a-z0-9]{6,40}$")
 # A hidden pixel this near the part's own is a seam, which the CPU fill paints well.
 BAND = 8
 TELEA_RADIUS = 6
@@ -71,6 +78,10 @@ LIMBS = {
     "lower_arm_l": ("elbow_l", "wrist_l"),
     "upper_arm_r": ("shoulder_r", "elbow_r"),
     "lower_arm_r": ("elbow_r", "wrist_r"),
+    # A full body's legs (the cut reads them only for a template that has them); a foot runs from
+    # its ankle to its toes.
+    **{f"{k}_{s}": (f"{a}_{s}", f"{b}_{s}") for s in "lr"
+       for k, a, b in (("thigh", "hip", "knee"), ("shin", "knee", "ankle"), ("foot", "ankle", "toe"))},
 }
 # A part whose joints lie this much outside the frame is reported cut off by its edge.
 CROPPED = 0.5
@@ -101,18 +112,20 @@ def _scale_origin(o: dict, what: str) -> tuple[float, list[float]]:
     return float(k), [float(v) for v in origin]
 
 
-def validate(payload: dict) -> dict:
+def validate(payload: dict, *, sheet: bool = True) -> dict:
     """`{job, sheet, scale, origin, parts: [{name, matrix, source?}], order, merge?, fill?,
-    replace?}` checked. A part with `source: {job, scale, origin}` is cut from that job's frame (per-part
+    replace?, gpu?}` checked. A part with `source: {job, scale, origin}` is cut from that job's frame (per-part
     frames), placed there by its matrix at that frame's scale and origin. `replace` lets the sheet
     be written over another cut's sheet of that name (🔄 Update rig) while it is still the version
     `replace_etag` names, never over anyone else's. `merge` maps a part of the cut no image is
-    placed for to the placed part it is drawn into."""
+    placed for to the placed part it is drawn into. `gpu` maps a placed part to the GPU redraw
+    (`rig_frame_fill`) the author took for it. `sheet=False` checks the placement alone (the GPU
+    redraw's request, which writes no sheet)."""
     job = str(payload.get("job") or "")
     if not R.JOB.match(job):
         raise ValueError("Bad job id.")
-    sheet = str(payload.get("sheet") or "")
-    if not SHEET.match(sheet):
+    sheet_name = str(payload.get("sheet") or "")
+    if sheet and not SHEET.match(sheet_name):
         raise ValueError("Bad sheet name.")
     k, origin = _scale_origin(payload, "fit's")
     parts = payload.get("parts")
@@ -148,16 +161,24 @@ def validate(payload: dict) -> dict:
             raise ValueError(f"The part {part} is drawn into {into}, which is not placed alone.")
     fill = payload.get("fill") or "cpu"
     if fill not in FILLS:
-        raise ValueError("Only the CPU fill runs for now: the GPU fill (🎨 Fill) waits on RunPod.")
+        raise ValueError("The parts are filled on the CPU here; the GPU redraw (🎨) is queued apart "
+                         "and taken per part with `gpu`.")
     replace = payload.get("replace", False)
     if not isinstance(replace, bool):
         raise ValueError("replace is true or false.")
     replace_etag = payload.get("replace_etag")
     if replace_etag is not None and not isinstance(replace_etag, str):
         raise ValueError("replace_etag is the sheet's ETag or null.")
-    return {"job": job, "sheet": sheet, "scale": k, "origin": origin, "matrices": matrices,
+    gpu = payload.get("gpu") or {}
+    if not (isinstance(gpu, dict) and all(isinstance(n, str) and isinstance(f, str)
+                                          and FILL_ID.match(f) for n, f in gpu.items())):
+        raise ValueError("gpu maps a part to the GPU redraw taken for it.")
+    unplaced = sorted(n for n in gpu if n not in matrices)
+    if unplaced:
+        raise ValueError("A GPU redraw was taken for " + ", ".join(unplaced) + ", which is not placed.")
+    return {"job": job, "sheet": sheet_name, "scale": k, "origin": origin, "matrices": matrices,
             "order": list(order), "merge": dict(merge), "fill": fill, "sources": sources,
-            "replace": replace, "replace_etag": replace_etag}
+            "replace": replace, "replace_etag": replace_etag, "gpu": dict(gpu)}
 
 
 # --- which pixels are whose -----------------------------------------------------------------------
@@ -534,7 +555,8 @@ FILL = {"cpu": cpu_fill}
 
 def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin, fill: str):
     """The part's image: its own pixels and overlap from the frame, its occluded pixels filled, on a
-    canvas centred on its attachment and turned to rest. Warped premultiplied, so a soft edge keeps
+    canvas centred on its attachment and turned to rest; its size; and which of its pixels are the
+    frame's own (the rest of what it covers is made). Warped premultiplied, so a soft edge keeps
     its colour."""
     own = layer["vis"] | layer["edge"] | layer["overlap"]
     occ = layer["occluded"]
@@ -590,7 +612,7 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
                           guided & ~known)
         rgb = np.where(known[..., None], col, made)
     rgb[alpha == 0] = 0
-    return np.dstack([rgb, alpha]), size
+    return np.dstack([rgb, alpha]), size, known
 
 
 # --- the job --------------------------------------------------------------------------------------
@@ -604,11 +626,13 @@ def _png(arr) -> bytes:
 
 def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: dict,
                elsewhere=frozenset()) -> dict:
-    """Every placed part's image and the report, from the frame, its cut and the request. The
-    parts `elsewhere` are made from another frame: placed or not here, none is made."""
+    """Every placed part's image, which of its pixels are the frame's own (`known`), and the
+    report, from the frame, its cut and the request. The parts `elsewhere` are made from another
+    frame: placed or not here, none is made. The head is made only from a frame with its face
+    tracked (`need_face`); every other part from any."""
     h, w = labels.shape
     alpha = rgba[..., 3]
-    j = R.joints_of(track, w, h)
+    j = R.joints_of(track, w, h, R.has_legs(cut["names"]))
     edged = with_edges(labels, alpha)
     masks, hosts = part_masks(labels, cut)
     edge_masks, _ = part_masks(edged, cut)
@@ -625,15 +649,17 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     unknown = sorted(n for n in placed if n not in masks)
     if unknown:
         raise ValueError("The cut has no " + ", ".join(unknown) + ".")
+    if "head" in placed:
+        R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha)
-    images, report = {}, {}
+    images, known, report = {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
         layer["edge"] = edge_masks[n] & ~layer["vis"] & ~(alpha > 127)
         if not layer["vis"].any():
             report[n] = {"visible_px": 0, "skipped": "not in the frame"}
             continue
-        img, size = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"], v["fill"])
+        img, size, known[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"], v["fill"])
         images[n] = img
         own = layer["vis"] | layer["overlap"]
         dist = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, 5)
@@ -657,7 +683,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }
-    return {"images": images, "report": report}
+    return {"images": images, "known": known, "report": report}
 
 
 def pack_sheet(images: dict) -> dict:
@@ -678,7 +704,10 @@ def _cut_files(root: str, get) -> tuple[dict, np.ndarray, np.ndarray, dict]:
         labels = labels[..., 0]
     if labels.shape != rgba.shape[:2]:
         raise ValueError("The cut's label map is not the frame's size.")
-    return json.loads(files["cut.json"]), rgba, labels, json.loads(files["track.json"])
+    cut = json.loads(files["cut.json"])
+    if cut.get("matte"):
+        rgba = M.brushed(rgba, labels, int(cut.get("background", R.BACKGROUND)))
+    return cut, rgba, labels, json.loads(files["track.json"])
 
 
 def from_other_cut(job: str, names: list[str], v: dict, project_prefix: str, get) -> dict:
@@ -704,6 +733,121 @@ def from_other_cut(job: str, names: list[str], v: dict, project_prefix: str, get
     return made
 
 
+def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
+    """Every part as `v` places it, those taken from other frames too, CPU-filled (`make_parts`),
+    and the cut. The GPU redraw starts from these canvases, and `run` packs them."""
+    cut, rgba, labels, track = _cut_files(f"{project_prefix}/rig-from-frame/{v['job']}", get)
+    sourced = v["sources"]
+    made = make_parts(rgba, labels, cut, track, v, elsewhere=frozenset(sourced))
+    for sjob in sorted({s["job"] for s in sourced.values()}):
+        theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
+                                project_prefix, get)
+        for k in ("images", "known", "report"):
+            made[k].update(theirs[k])
+    if not made["images"]:
+        raise ValueError("No part of the cut is in the frame.")
+    return made, cut
+
+
+def _rgba(blob: bytes | None) -> np.ndarray | None:
+    if not blob:
+        return None
+    try:
+        return np.array(Image.open(io.BytesIO(blob)).convert("RGBA"))
+    except (OSError, ValueError):
+        return None
+
+
+# A redraw belongs to the canvas made now when the two differ only by rounding: its alpha in at most
+# this share of the pixels by more than ALPHA_STEP, the frame's own pixels by at most OWN_MEAN on
+# average. A re-cut, a dragged joint, another frame for the part or another module set move the
+# canvas far past these.
+STALE_SHARE = 0.001
+ALPHA_STEP = 2
+OWN_MEAN = 1.0
+# …and when the pixels it covers are the ones it covered: no more than this many (or this share) of
+# today's made pixels were the frame's own, or outside it, when it was redrawn. A brush touch-up moving
+# a patch between the part and the one over it changes which pixels are made, not the alpha.
+MADE_SLIVER_PX = 16
+MADE_SLIVER = 0.01
+
+
+def _mask(blob: bytes | None) -> np.ndarray | None:
+    if not blob:
+        return None
+    try:
+        m = np.array(Image.open(io.BytesIO(blob)))
+    except (OSError, ValueError):
+        return None
+    return (m[..., 0] if m.ndim == 3 else m) > 127
+
+
+def redraw_problem(img: np.ndarray, known: np.ndarray, before: np.ndarray | None,
+                   after: np.ndarray | None, old_made: np.ndarray | None) -> str:
+    """Why the GPU redraw (`after`, made on the canvas `before`, where it redrew `old_made`) cannot be
+    put on the part's canvas made now (`img`, the frame's own pixels `known`), or "" when it can."""
+    if before is None or after is None or old_made is None:
+        return "missing"
+    if before.shape != img.shape or after.shape != img.shape or old_made.shape != img.shape[:2]:
+        return "stale"
+    made_now = (img[..., 3] > 0) & ~known
+    if int((made_now & ~old_made).sum()) > max(MADE_SLIVER_PX, MADE_SLIVER * int(made_now.sum())):
+        return "stale"
+    da = np.abs(before[..., 3].astype(np.int16) - img[..., 3])
+    if (da > ALPHA_STEP).mean() > STALE_SHARE:
+        return "stale"
+    if known.any():
+        own = np.abs(before[..., :3].astype(np.int16) - img[..., :3])[known]
+        if float(own.mean()) > OWN_MEAN:
+            return "stale"
+    return ""
+
+
+def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray,
+            old_made: np.ndarray) -> np.ndarray:
+    """The part's canvas with what it covers taken from the redraw where the redraw covered it too:
+    the frame's own pixels, the silhouette (alpha) and a sliver made only now stay the canvas's."""
+    out = img.copy()
+    made = (img[..., 3] > 0) & ~known & old_made
+    out[made, :3] = after[made, :3]
+    return out
+
+
+def fill_quality(get, at: str) -> str:
+    """The quality a redraw was made at (`rig_frame_fill`'s `fill.json`): `patch` for a patch fill
+    (no GPU), else the GPU's; `standard` when it cannot be read."""
+    try:
+        doc = json.loads(get(f"{at}/fill.json") or b"{}")
+    except ValueError:
+        return "standard"
+    return str(doc.get("quality") or "standard") if isinstance(doc, dict) else "standard"
+
+
+def take_redraws(made: dict, v: dict, root: str, get) -> dict:
+    """The GPU redraws the author took (`v["gpu"]`), each put on its part in place of the CPU fill
+    when it was made on the canvas made now; else the part keeps the CPU fill and its report says
+    why (`stale`: the cut, a joint, the part's frame or the module set changed since; `missing`:
+    the redraw is gone or never finished). Returns the redraws taken, part → fill."""
+    taken = {}
+    for part, fid in sorted(v["gpu"].items()):
+        img = made["images"].get(part)
+        rep = made["report"].get(part)
+        if img is None or rep is None:
+            continue
+        at = f"{root}/fill/{fid}/{part}"
+        before, after = _rgba(get(f"{at}.cpu.png")), _rgba(get(f"{at}.gpu.png"))
+        old_made = _mask(get(f"{at}.mask.png"))
+        why = redraw_problem(img, made["known"][part], before, after, old_made)
+        if why:
+            rep["redraw"] = {"fill": fid, "taken": False, "why": why}
+            continue
+        made["images"][part] = redrawn(img, made["known"][part], after, old_made)
+        rep["filled"] = "patch" if fill_quality(get, f"{root}/fill/{fid}") == "patch" else "gpu"
+        rep["redraw"] = {"fill": fid, "taken": True}
+        taken[part] = fid
+    return taken
+
+
 def run(payload: dict, *, project_prefix: str, get=None, put=None, write_page=None) -> dict:
     """The parts of a cut made whole, filled, turned to rest and packed into the project's sheet
     `<sheet>`; `parts.json` written beside the cut. ValueError for anything the author can fix."""
@@ -719,21 +863,13 @@ def run(payload: dict, *, project_prefix: str, get=None, put=None, write_page=No
         write_page = video_to_clip.write_page
     started = time.perf_counter()
     root = f"{project_prefix}/rig-from-frame/{v['job']}"
-    cut, rgba, labels, track = _cut_files(root, get)
-    sourced = v["sources"]
-    made = make_parts(rgba, labels, cut, track, v, elsewhere=frozenset(sourced))
-    for sjob in sorted({s["job"] for s in sourced.values()}):
-        theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
-                                project_prefix, get)
-        made["images"].update(theirs["images"])
-        made["report"].update(theirs["report"])
-    if not made["images"]:
-        raise ValueError("No part of the cut is in the frame.")
+    made, cut = build(v, project_prefix=project_prefix, get=get)
+    taken = take_redraws(made, v, root, get)
     packed = pack_sheet(made["images"])
     tiles = {n: Image.fromarray(im) for n, im in made["images"].items()}
     trims = {n: (0, 0, int(im.shape[1]), int(im.shape[0])) for n, im in made["images"].items()}
     stamp = {"rig_from_frame": {"job": v["job"], "template": cut.get("template"),
-                                "fill": v["fill"]}}
+                                "fill": v["fill"], **({"gpu": taken} if taken else {})}}
 
     # A sheet of that name is written again by the cut that made it, or, by 🔄 Update rig (`replace`),
     # when it is any cut's and still the version the launcher saw (`replace_etag`, null for none): the
@@ -758,6 +894,7 @@ def run(payload: dict, *, project_prefix: str, get=None, put=None, write_page=No
         "manifestKey": page["manifest_key"],
         "pageKey": page["page_key"],
         "fill": v["fill"],
+        "gpu": taken,
         "scale": v["scale"],
         "parts": made["report"],
         "seconds": round(time.perf_counter() - started, 2),

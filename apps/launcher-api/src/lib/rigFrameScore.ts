@@ -168,6 +168,8 @@ export function scoreFrames(track: MotionTrack): FrameScores {
 
 // ---- Each part's best frame (frame-to-rig §12 F2g) ------------------------------------------------
 
+/** A whole body's parts below the waist, cut only for a template with legs. */
+const LEG_PARTS = ['pelvis', 'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r'] as const;
 /** The parts the cut makes, in the order the table lists them (`_l` the picture's left). */
 export const SCORED_PARTS = [
 	'head',
@@ -179,8 +181,23 @@ export const SCORED_PARTS = [
 	'upper_arm_r',
 	'lower_arm_r',
 	'hand_r',
+	...LEG_PARTS,
 ] as const;
 export type ScoredPart = (typeof SCORED_PARTS)[number];
+
+/** What a template without legs is cut into: every scored part above the waist. */
+const UPPER_PARTS = SCORED_PARTS.filter((p) => !(LEG_PARTS as readonly string[]).includes(p));
+
+/**
+ * The scored parts a template with these slots or parts is cut into, as atlas-tool's cut makes them
+ * (`rig_from_frame.cut_parts`): the pelvis and the legs only when it has a leg.
+ */
+export function scoredFor(names: readonly string[]): ScoredPart[] {
+	const legs = names.some((n) => /^(thigh|shin|foot)_[lr]$/.test(n));
+	return SCORED_PARTS.filter(
+		(p) => names.includes(p) && (legs || !(LEG_PARTS as readonly string[]).includes(p)),
+	);
+}
 
 /** How a part shows on one frame: 1 whole, flat to the camera, uncovered, its joints sure. */
 export interface PartScore {
@@ -209,6 +226,23 @@ export const PICK_CLOSE = 0.75;
 export const PICK_TIE = 0.01;
 /** A hand stays on the main frame: its fingers' bones are that frame's (F2d). */
 const NEVER_MOVED = new Set<ScoredPart>(['hand_l', 'hand_r']);
+/** The face mesh's points (`rig_from_frame.FACE_POINTS`): the head is cut only where all are tracked. */
+export const FACE_POINTS = 468;
+
+/**
+ * Whether a frame has its face tracked as the cut needs it to cut the head (it carries the eyes,
+ * mouth and brows; `rig_from_frame.need_face`). A frame without — a hand over the chin, sunglasses —
+ * gives every other part.
+ */
+export function tracksFace(f: {
+	face?: { landmarks?: readonly (readonly number[] | null)[] } | null;
+}): boolean {
+	const pts = f.face?.landmarks ?? [];
+	return (
+		pts.length >= FACE_POINTS &&
+		pts.every((p) => !!p && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+	);
+}
 /** A hand's palm spread (index to pinky knuckle) over its length (wrist to middle knuckle), open. */
 const PALM_OPEN = 0.45;
 
@@ -375,36 +409,119 @@ export function scoreParts(
 	if (handsOver > COVER_NOTED) reasons.push(`a hand over it (${pct(handsOver)})`);
 	if (armsOver > 0.2) reasons.push(`a forearm across it (${pct(armsOver)})`);
 	out.torso = { score: round(Math.max(-1, square - handsOver - 0.3 * armsOver), 3), reasons };
+	scoreLegs(out, { P, Wd, px, pxPerM, outside, handBox, legR: LEG_ACROSS * shoulderPx });
 	return out;
+}
+
+/** A whole body's points: the picture's left leg is the performer's right (pose 24 / 26 / 28). */
+const LEG = {
+	l: { hip: 24, knee: 26, ankle: 28, toe: 32 },
+	r: { hip: 23, knee: 25, ankle: 27, toe: 31 },
+} as const;
+/** An arm lies across a leg within this share of the shoulders of its axis (a leg is thick). */
+const LEG_ACROSS = 0.2;
+
+/**
+ * How the legs show (frame-to-rig §12 F2k): a thigh or a shin by its drawn share of its length (a
+ * squat's thigh points at the camera), a hand or an arm over it (an elbow on a knee, a forearm across
+ * it), its joints' visibility, in the picture; a foot in the picture and uncovered; the pelvis by the
+ * hands and forearms over its hips. A leg the frame does not track scores −1.
+ */
+function scoreLegs(
+	out: Record<ScoredPart, PartScore>,
+	o: {
+		P: NonNullable<NonNullable<MotionFrame['pose']>['landmarks']>;
+		Wd: NonNullable<NonNullable<MotionFrame['pose']>['world']>;
+		px: (k: number) => [number, number];
+		pxPerM: number;
+		outside: (k: number) => boolean;
+		handBox: Record<'l' | 'r', Box | null>;
+		legR: number;
+	},
+): void {
+	const { P, Wd, px, pxPerM, outside, legR } = o;
+	const hands = [o.handBox.l, o.handBox.r].filter((q): q is Box => !!q);
+	const arms = (['l', 'r'] as const).flatMap((s) => [
+		[px(ARM[s].shoulder), px(ARM[s].elbow)],
+		[px(ARM[s].elbow), px(ARM[s].wrist)],
+	]);
+	const seen = (...ks: number[]) => ks.every((k) => P[k] && Wd[k]);
+	const judged = (a: number, b: number, fore: number) => {
+		const reasons: string[] = [];
+		if (fore < SHORT) reasons.push(`at ${fore.toFixed(2)} of its length`);
+		const covered = segmentCover(px(a), px(b), hands);
+		const crossed = Math.max(0, ...arms.map(([c, d]) => segmentCrossed(px(a), px(b), c, d, legR)));
+		if (covered > COVER_NOTED) reasons.push(`a hand over it (${pct(covered)})`);
+		if (crossed > COVER_NOTED) reasons.push(`an arm across it (${pct(crossed)})`);
+		let score = fore - 0.8 * covered - 0.5 * crossed;
+		const vis = Math.min(P[a]![2], P[b]![2]);
+		if (vis < VISIBLE) {
+			reasons.push(`its joints hard to see (${vis.toFixed(2)})`);
+			score -= 0.5;
+		}
+		if (outside(a) || outside(b)) {
+			reasons.push('out of the picture');
+			score -= 1;
+		}
+		return { score: round(score, 3), reasons };
+	};
+	for (const s of ['l', 'r'] as const) {
+		const L = LEG[s];
+		for (const [part, a, b] of [
+			[`thigh_${s}`, L.hip, L.knee],
+			[`shin_${s}`, L.knee, L.ankle],
+		] as const) {
+			if (!seen(a, b)) {
+				out[part] = { score: -1, reasons: ['not tracked'] };
+				continue;
+			}
+			const drawn = dist(px(a), px(b));
+			out[part] = judged(a, b, Math.min(1, drawn / Math.max(dist3(Wd[a]!, Wd[b]!) * pxPerM, 1e-6)));
+		}
+		out[`foot_${s}`] = seen(L.ankle, L.toe)
+			? judged(L.ankle, L.toe, 1)
+			: { score: -1, reasons: ['not tracked'] };
+	}
+	out.pelvis = seen(LEG.l.hip, LEG.r.hip)
+		? judged(LEG.l.hip, LEG.r.hip, 1)
+		: { score: -1, reasons: ['not tracked'] };
 }
 
 /**
  * Each part's frame: the frame `main` is cut from, unless `main` shows it under PICK_GOOD and the
  * part's best frame (the nearest of those within PICK_TIE of the best score) is clearly better —
  * PICK_MARGIN more, or PICK_CLOSE of the way to 1. The neck goes with the head; a hand stays on
- * `main`. Null when `main` has no body.
+ * `main`. The head comes only from a frame with its face tracked (`tracksFace`) while the clip has
+ * one: from the best of those when `main` has none, however it scores. `parts`: those the template is
+ * cut into (`scoredFor`); above the waist unless given. Null when `main` has no body.
  */
 export function bestPartFrames(
 	track: MotionTrack,
 	main: number,
-): Record<ScoredPart, PartPick> | null {
+	parts: readonly ScoredPart[] = UPPER_PARTS,
+): Partial<Record<ScoredPart, PartPick>> | null {
 	const scored = track.frames.map((f) => scoreParts(f, track.width, track.height));
 	const here = scored[main];
 	if (!here) return null;
-	const out = {} as Record<ScoredPart, PartPick>;
-	for (const part of SCORED_PARTS) {
+	const faced = track.frames.map((f, i) => !!scored[i] && tracksFace(f));
+	const anyFace = faced.some(Boolean);
+	const out: Partial<Record<ScoredPart, PartPick>> = {};
+	for (const part of parts) {
 		if (part === 'neck') continue;
+		const may = (i: number) => (part === 'head' && anyFace ? faced[i] : !!scored[i]);
+		const lost = part === 'head' && anyFace && !faced[main];
 		let best = main;
 		const m = here[part].score;
-		if (!NEVER_MOVED.has(part) && m < PICK_GOOD) {
-			const top = Math.max(...scored.map((s) => (s ? s[part].score : -Infinity)));
+		if (!NEVER_MOVED.has(part) && (m < PICK_GOOD || lost)) {
+			const top = Math.max(...scored.map((s, i) => (may(i) ? s![part].score : -Infinity)));
 			// Of the frames as good as the best, the nearest: its drawing is likeliest to match the rest.
 			let near = -1;
 			scored.forEach((s, i) => {
-				if (!s || s[part].score < top - PICK_TIE) return;
+				if (!may(i) || s![part].score < top - PICK_TIE) return;
 				if (near < 0 || Math.abs(i - main) < Math.abs(near - main)) near = i;
 			});
-			if (scored[near]![part].score >= m + Math.min(PICK_MARGIN, PICK_CLOSE * (1 - m))) best = near;
+			if (lost || scored[near]![part].score >= m + Math.min(PICK_MARGIN, PICK_CLOSE * (1 - m)))
+				best = near;
 		}
 		out[part] = {
 			...scored[best]![part],
@@ -414,11 +531,12 @@ export function bestPartFrames(
 			moved: best !== main,
 		};
 	}
-	out.neck = {
-		...out.head,
-		reasons: ['taken with the head'],
-		main: here.neck.score,
-		mainReasons: here.neck.reasons,
-	};
+	if (out.head && parts.includes('neck'))
+		out.neck = {
+			...out.head,
+			reasons: ['taken with the head'],
+			main: here.neck.score,
+			mainReasons: here.neck.reasons,
+		};
 	return out;
 }

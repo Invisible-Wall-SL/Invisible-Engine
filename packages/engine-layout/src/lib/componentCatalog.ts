@@ -202,6 +202,23 @@ export const VALUE_SOURCE_KEYS: string[] = [
  */
 export const TEXT_SOURCE_KEYS: string[] = ENGINE_PARAM_CATALOG.map((p) => p.key);
 
+/**
+ * The INFO PAGE screens' feeds (`docs/design/game-info-pages.md` §4). Kept OUT of
+ * {@link ENGINE_PARAM_CATALOG} like the Hold and Win feeds, so the source dropdowns of every existing
+ * component stay exactly as they were; the Scene Editor offers them on an `infoPage` screen, and a
+ * Text Box keeps one as its value all the same (a custom source is preserved as an option).
+ */
+export const INFO_PAGE_PARAM_CATALOG: EngineParamEntry[] = [
+	{
+		key: 'infoPageIndicator',
+		kind: 'string',
+		label: 'Info Page (n / total)',
+		note: 'The info page on screen as "2 / 5" — empty when the button opens a single page. Bind a Text Box on an info page screen.',
+	},
+];
+
+export const INFO_PAGE_VALUE_SOURCE_KEYS: string[] = INFO_PAGE_PARAM_CATALOG.map((p) => p.key);
+
 /** One line for both pickers: the unit is what a tier threshold is typed in. */
 const FEATURE_WORTH_NOTE =
 	'What the feature is worth so far, moving every respin — 100 = 1× total bet (1000 = 10×).';
@@ -583,6 +600,8 @@ export const ENGINE_ACTION_CATALOG: string[] = [
 	'fullscreen',
 	'home',
 	'history',
+	'infoNext',
+	'infoPrev',
 ];
 
 /**
@@ -611,6 +630,8 @@ export const ENGINE_ACTION_LABELS: Record<string, string> = {
 	fullscreen: 'fullscreen on/off',
 	home: 'home (operator lobby)',
 	history: 'history (operator page, new tab)',
+	infoNext: 'info — next page',
+	infoPrev: 'info — previous page',
 };
 
 /**
@@ -627,6 +648,9 @@ export const REPEATER_SOURCE_CATALOG: string[] = [
 	'autoSpinOptions',
 	'autoSpinLossLimitOptions',
 	'autoSpinWinLimitOptions',
+	'infoPaytable',
+	'infoPaylines',
+	'infoBlocks:rules',
 ];
 
 /** Friendly DISPLAY labels for {@link REPEATER_SOURCE_CATALOG} — the stored value stays the stable
@@ -637,6 +661,9 @@ export const REPEATER_SOURCE_LABELS: Record<string, string> = {
 	autoSpinOptions: 'auto spin counts (10 … ∞)',
 	autoSpinLossLimitOptions: 'auto spin loss limits (5× … ∞)',
 	autoSpinWinLimitOptions: 'auto spin single-win limits (5× … ∞)',
+	infoPaytable: 'info — paytable (one per paying symbol)',
+	infoPaylines: 'info — paylines (one per line)',
+	'infoBlocks:rules': 'info — the GAME RULES page’s blocks (infoBlocks:<page id> for another page)',
 };
 
 /**

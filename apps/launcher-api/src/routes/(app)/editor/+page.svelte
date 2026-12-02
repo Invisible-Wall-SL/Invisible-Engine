@@ -50,6 +50,7 @@
 		SCENE_ROLE_LABELS,
 		defaultBetMenuScene,
 		defaultAutoSpinScene,
+		missingInfoPageScenes,
 		inGameViewSceneIds,
 		viewableModeIds,
 		hasWorldCamera,
@@ -1559,6 +1560,18 @@
 		if (isSceneRole(value)) sc.role = value;
 		else delete sc.role;
 		if (sc.role !== 'mode') delete sc.modeId;
+		if (sc.role !== 'infoPage') delete sc.infoSection;
+		scenes = [...scenes];
+		markDirty();
+	}
+
+	/** Name the info page the active `infoPage` screen draws (`Scene.infoSection`). `''` clears it. */
+	function setSceneInfoSection(value: string): void {
+		const sc = scenes[activeSceneIdx];
+		if (!sc || sc.role !== 'infoPage') return;
+		const id = value.trim();
+		if (id) sc.infoSection = id;
+		else delete sc.infoSection;
 		scenes = [...scenes];
 		markDirty();
 	}
@@ -2111,6 +2124,27 @@
 		markDirty();
 	}
 
+	/** The info page screens this layout lacks — one per page of the project's game info. */
+	const missingInfoScreens = $derived(
+		missingInfoPageScenes(scenes, data.infoSections, {
+			fontFamily: data.infoTheme.fontFamily,
+			titleColor: data.infoTheme.titleColor
+				? Number.parseInt(data.infoTheme.titleColor.slice(1), 16)
+				: undefined,
+		}),
+	);
+
+	/** Add a screen per info page not yet authored (`role: 'infoPage'`), each seeded with the engine
+	 * default for its kind. The game shows each while the PAYTABLE / INFO modal is on its page; a page
+	 * left without a screen keeps the built-in one. */
+	function addInfoScreens(): void {
+		if (missingInfoScreens.length === 0) return;
+		scenes = [...scenes, ...missingInfoScreens];
+		activeSceneIdx = scenes.length - missingInfoScreens.length;
+		clearSelection();
+		markDirty();
+	}
+
 	const missingScreenCount = $derived(missingScreens.length + missingOverlayScreens.length);
 
 	/** The Screens panel's `＋ Add screen ▾` menu. */
@@ -2163,6 +2197,20 @@
 						"Create the auto-spin menu as an editable screen — round counts, both limits and a START button. Show it from the auto-spin button's onAutoSpin pin in /flow-v2.",
 					onSelect: () => addMenuScreen('autoSpin'),
 				},
+				...(missingInfoScreens.length > 0
+					? [
+							{
+								label: 'Info pages',
+								hint: String(missingInfoScreens.length),
+								title: `Create the in-game info pages as editable screens — one per page of the game's info (Game Config → Game info) that has none yet: ${missingInfoScreens
+									.map((s) => s.name)
+									.join(
+										', ',
+									)}. The game shows each while the PAYTABLE / INFO button is on that page; a page without a screen keeps the built-in one.`,
+								onSelect: addInfoScreens,
+							},
+						]
+					: []),
 			],
 		},
 		{
@@ -4151,6 +4199,28 @@
 									</datalist>
 								</label>
 							{/if}
+							{#if activeScene.role === 'infoPage'}
+								<label
+									class="space-field"
+									title="The info page this screen draws (Game Config → Game info). The game shows it while the PAYTABLE / INFO button is on that page; the page order is the game info's, not the Screens list's."
+								>
+									<span>page</span>
+									<select
+										value={activeScene.infoSection ?? ''}
+										onchange={(e) => setSceneInfoSection(e.currentTarget.value)}
+									>
+										<option value="">— none —</option>
+										{#each data.infoSections as section (section.id)}
+											<option value={section.id}>{section.title} ({section.id})</option>
+										{/each}
+										{#if activeScene.infoSection && !data.infoSections.some((s) => s.id === activeScene.infoSection)}
+											<option value={activeScene.infoSection}
+												>{activeScene.infoSection} (not in the game info)</option
+											>
+										{/if}
+									</select>
+								</label>
+							{/if}
 							<label
 								class="ontop-field"
 								title="Layering: normally a screen stacks by its position in the Screens list above — drag it there to re-layer it in-game. Tick this to pin it ABOVE every other screen instead (for a splash or a big-win celebration that must never be buried); its list position is then ignored. Round-blocking engine gates still draw above it."
@@ -4296,6 +4366,7 @@
 						layoutTypeIds={layoutTypes}
 						onDirty={markDirty}
 						sceneSpace={activeScene?.space}
+						infoPageScreen={activeScene?.role === 'infoPage'}
 						parallaxLayer={!!activeScene &&
 							hasWorldCamera(activeScene) &&
 							!!selectedNode &&

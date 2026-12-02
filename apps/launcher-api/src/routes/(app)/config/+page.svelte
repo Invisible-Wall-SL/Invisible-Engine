@@ -87,6 +87,7 @@
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import FamilySection from './FamilySection.svelte';
 	import type { ZoneArtRigs } from './zoneArtDoc';
+	import GameInfoSection from './GameInfoSection.svelte';
 	import GameModesSection from './GameModesSection.svelte';
 	import WildsSections from './WildsSections.svelte';
 	import {
@@ -3305,6 +3306,17 @@
 			</SectionCard>
 		{/if}
 
+		<!-- Game info: the info pages a slot's coded info screen shows -------------------->
+		{#if sections.has('paylines')}
+			<GameInfoSection
+				bind:doc
+				{issuesFor}
+				readOnly={lease.readOnly}
+				fonts={data.infoFonts}
+				projectKey={data.projectKey}
+			/>
+		{/if}
+
 		<!-- Testing: slots only, the families `paylines` shows for (not in `CONFIG_SECTIONS`, which
 		     every runtime bundles) ------------------------------------------------------>
 		{#if sections.has('paylines')}
@@ -3330,10 +3342,10 @@
 					>
 				</div>
 				<InfoTip label="Win chance">
-					A base spin that pays nothing is dealt again, up to this many times, and the first board
-					that pays (or triggers free spins) is kept. Bought rounds, forced rounds and free spins
-					are never boosted. An authoring link plays it once you save; the published game, once you
-					publish.
+					A base spin that pays nothing is dealt again, up to this many times, for a board that pays
+					a win without triggering the bonus, so you get more line wins while the bonus keeps its
+					own rate. Bought rounds, forced rounds and free spins are never boosted. An authoring link
+					plays it once you save; the published game, once you publish.
 				</InfoTip>
 				{#if data.gameType === 'holdAndWin'}
 					<p class="inline-issue warning">

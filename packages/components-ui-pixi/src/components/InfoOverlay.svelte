@@ -5,52 +5,79 @@
 	import { getContextLayout } from 'utils-layout';
 	import { stateModal, stateI18nDerived } from 'state-shared';
 	import { buildPayTableRows } from 'utils-shared/paytable';
+	import {
+		clampInfoPage,
+		infoBlockHeading,
+		infoModalOf,
+		infoPagesFor,
+		stepInfoPage,
+	} from 'engine-layout';
 
-	import type { InfoManifest, InfoRule } from '../types';
+	import type { InfoBlock, InfoManifest, InfoSection, InfoSymbolIcon } from '../types';
 	import InfoPaylineGrid from './InfoPaylineGrid.svelte';
 
-	type Props = { manifest: InfoManifest };
-	const props: Props = $props();
+	type Props = {
+		manifest: InfoManifest;
+		/** The page on screen, bindable so a game's authored info screens follow the same cursor. */
+		page?: number;
+		/** Pages an authored info screen draws (by section id): this overlay draws nothing on them. */
+		authored?: ReadonlySet<string>;
+	};
+	let { page = $bindable(0), ...props }: Props = $props();
 
 	// Translate any string through the active locale catalog (falls back to the
 	// English key when no translation is loaded). Page titles live in the shared
 	// components-ui-pixi catalog; per-game rule strings live in the game catalog.
 	const tr = (value: string) => stateI18nDerived.translate(value);
-	/** `MAX WIN — 5,000× BET`: the translated heading, then the rule's figure, if it has one. */
-	const headingOf = ({ heading, figure }: InfoRule) =>
-		figure
-			? [tr(heading), '—', figure.value, ...(figure.unit ? [tr(figure.unit)] : [])].join(' ')
-			: tr(heading);
+	/** `MAX WIN — 5,000× BET`: the translated heading, then the block's figure, if it has one. */
+	const headingOf = (block: InfoBlock) => infoBlockHeading(block, tr);
 
 	// Screenshot mode (?screenshotLines=1): draw the red payline overlay and
 	// expose a deterministic hook for the automated screenshot pipeline. Never
 	// active in normal play.
 	const screenshotMode =
-		typeof location !== 'undefined' && new URLSearchParams(location.search).get('screenshotLines') === '1';
+		typeof location !== 'undefined' &&
+		new URLSearchParams(location.search).get('screenshotLines') === '1';
 	$effect(() => {
 		if (!screenshotMode || typeof window === 'undefined') return;
 		(window as unknown as { __info?: unknown }).__info = {
 			open: (name: string | null) => (stateModal.modal = name ? { name } : null),
 			page: (n: number) => (page = n),
+			scroll: (y: number) => scrollTo(y),
+			scrollMax: () => rules?.max ?? 0,
 		};
 	});
 
 	const { stateLayoutDerived } = getContextLayout();
 
-	// Two entry points share this overlay:
-	//  - the PAYTABLE button (modal 'payTable') -> the symbol pay table only
-	//  - the INFO button     (modal 'gameRules') -> paylines + game rules
+	// Two entry points share this overlay, over the pages in their resolved order (`infoPagesFor`,
+	// shared with the game's authored info screens): the PAYTABLE button (modal 'payTable') opens the
+	// paytable page(s), the INFO button (modal 'gameRules') every other page; each opens on its first.
 	const modalName = $derived(stateModal.modal?.name);
-	const show = $derived(modalName === 'payTable' || modalName === 'gameRules');
-	const isInfo = $derived(modalName === 'gameRules');
-	const pages = $derived(isInfo ? ['GAME RULES', 'PAYLINES'] : ['PAYTABLE']);
+	const modal = $derived(infoModalOf(modalName));
+	const isInfo = $derived(modal === 'gameRules');
+	// Re-read on every open and close: the manifest's accessors resolve the live config, which lands
+	// after boot (a close keeps the pages, so the fade-out still shows them).
+	const sections = $derived.by((): InfoSection[] => {
+		void modalName;
+		return props.manifest.sections;
+	});
+	const symbols = $derived.by((): Record<string, InfoSymbolIcon> => {
+		void modalName;
+		return props.manifest.symbols;
+	});
+	const pages = $derived(infoPagesFor(sections, isInfo ? 'gameRules' : 'payTable'));
 
-	let page = $state(0);
-	// reset to the first page whenever the modal opens, closes, or switches button
+	// open at the button's first page whenever the modal opens, closes, or switches button
 	$effect(() => {
 		modalName;
 		page = 0;
 	});
+	// The cursor as every reader shows it (`clampInfoPage`), so the game's authored screens agree.
+	const shownPage = $derived(clampInfoPage(page, pages.length));
+	const current = $derived(pages[shownPage]);
+	// A page an authored screen draws is the screen's alone: this overlay fades out while it shows.
+	const show = $derived(modal !== undefined && !(current && props.authored?.has(current.id)));
 
 	const rows = $derived(buildPayTableRows(props.manifest.paytable, props.manifest.numLines));
 
@@ -74,19 +101,76 @@
 	const symCols = $derived(stacked ? 2 : 3);
 	const plCols = $derived(stacked ? 2 : 5);
 
+	const std = $derived(stateLayoutDerived.mainLayoutStandard());
+	const barTopStd = $derived(std.height - (BAR_BASE[stateLayoutDerived.layoutKind()] ?? 150) - 24);
+	const contentTop = $derived(std.height * 0.15);
+	const contentBottom = $derived(barTopStd - std.height * 0.01);
+
 	// Rig icons contain-fit the SAME box as sprites, but their bounds are tight to the art
 	// (no transparent padding), so at an equal box they read bigger than a padded sprite. This
 	// factor (< 1) shrinks the rig box to sit visually among the sprite icons — the paytable
 	// twin of the reel's SYMBOL_RIG_FILL, kept local so this shared component stays game-agnostic.
 	const RIG_ICON_FILL = 0.55;
+
+	// ---- rules page: blocks top to bottom at a fixed size, scrolled when they overflow ----
+	// The sizes follow the page width only — never the block count — so a long page scrolls
+	// rather than shrinking its text.
+	const headSize = $derived(std.width * (stacked ? 0.042 : 0.02));
+	const bodySize = $derived(std.width * (stacked ? 0.034 : 0.016));
+	const iconBox = $derived(headSize * 2.6);
+	const rulesLeft = $derived(std.width * 0.1);
+	const rulesWidth = $derived(std.width * 0.8);
+
+	/** Each Text's laid-out height (wrapping included), reported by the Text itself. */
+	const measured: Record<string, number> = $state({});
+	const measure =
+		(key: string) =>
+		({ height }: { width: number; height: number }) => {
+			measured[key] = height;
+		};
+
+	type RuleItem = { block: InfoBlock; key: string; y: number; textX: number; wrap: number; head: number; height: number; icon?: InfoSymbolIcon }; // prettier-ignore
+	const rules = $derived.by(() => {
+		if (current?.kind !== 'rules') return null;
+		const gap = bodySize * 1.4;
+		let y = 0;
+		const items = current.blocks.map((block): RuleItem => {
+			const key = `${current.id}/${block.id}`;
+			const icon = block.icon ? symbols[block.icon] : undefined;
+			const indent = icon ? iconBox + headSize * 0.8 : 0;
+			const wrap = rulesWidth - indent;
+			const head = measured[`${key}/h`] ?? headSize * 1.25;
+			const estimatedBody = Math.ceil((block.body.length * bodySize * 0.5) / wrap) * bodySize * 1.3;
+			const body = measured[`${key}/b`] ?? estimatedBody;
+			const height = Math.max(icon ? iconBox : 0, head + headSize * 0.35 + body);
+			const item = { block, key, y, textX: rulesLeft + indent, wrap, head, height, icon };
+			y += height + gap;
+			return item;
+		});
+		const total = Math.max(0, y - gap);
+		// The bar's readouts (landscape) and its top button row (stacked) rise above `contentBottom`,
+		// which the paytable and paylines grids leave room for; scrolled text must stop above them.
+		const view = contentBottom - contentTop - std.height * (stacked ? 0.04 : 0.085);
+		return { items, total, view, max: Math.max(0, total - view) };
+	});
+
+	let scroll = $state(0);
+	const scrollTo = (y: number) => (scroll = Math.min(Math.max(0, y), rules?.max ?? 0));
+	// back to the top on every page change, and kept in range when the page or layout resizes
+	$effect(() => {
+		modalName;
+		current?.id;
+		scroll = 0;
+	});
+	$effect(() => {
+		if (rules && scroll > rules.max) scroll = rules.max;
+	});
+	let drag: { from: number; scroll: number } | null = null;
 </script>
 
 <FadeContainer {show}>
 	{@const ch = stateLayoutDerived.canvasSizes().height}
 	{@const cw = stateLayoutDerived.canvasSizes().width}
-	{@const std = stateLayoutDerived.mainLayoutStandard()}
-	{@const base = BAR_BASE[stateLayoutDerived.layoutKind()] ?? 150}
-	{@const barTopStd = std.height - base - 24}
 	{@const barTopCanvas = ch / 2 + (barTopStd - std.height / 2) * std.scale}
 
 	<!-- Dim only down to the control bar; non-interactive so the bet controls
@@ -103,30 +187,32 @@
 
 	<MainContainer standard>
 		{@const W = std.width}
-		{@const contentTop = std.height * 0.15}
-		{@const contentBottom = barTopStd - std.height * 0.01}
-		{@const current = pages[page] ?? pages[0]}
 
 		<Container eventMode="none">
 			<Text
 				x={W * 0.5}
 				y={std.height * 0.05}
 				anchor={0.5}
-				text={tr(current)}
-				style={{ fontFamily: font, fontSize: Math.min(W * 0.06, props.manifest.symbolSize * 0.6), fontWeight: '700', fill: titleColor }}
+				text={current ? tr(current.title) : ''}
+				style={{
+					fontFamily: font,
+					fontSize: Math.min(W * 0.06, props.manifest.symbolSize * 0.6),
+					fontWeight: '700',
+					fill: titleColor,
+				}}
 			/>
 			{#if pages.length > 1}
 				<Text
 					x={W * 0.5}
 					y={std.height * 0.095}
 					anchor={0.5}
-					text={`${page + 1} / ${pages.length}`}
+					text={`${shownPage + 1} / ${pages.length}`}
 					style={{ fontFamily: font, fontSize: W * 0.02, fontWeight: '600', fill: 0xaaaaaa }}
 				/>
 			{/if}
 		</Container>
 
-		{#if current === 'PAYTABLE'}
+		{#if current?.kind === 'paytable'}
 			<!-- ===== PAYTABLE ===== -->
 			{@const nRows = Math.ceil(rows.length / symCols)}
 			{@const cellW = W / symCols}
@@ -145,14 +231,22 @@
 					{@const iconX = cellX + colPad + iconBox * 0.5}
 					{@const textX = cellX + colPad + iconBox + cellW * 0.05}
 					{@const blockTop = cy - ((row.payouts.length - 1) / 2) * lineH}
-					{@const icon = props.manifest.symbols[row.symbol]}
+					{@const icon = symbols[row.symbol]}
 
 					{#if icon}
 						{#if icon.type === 'sprite'}
 							<!-- Contain-fit to a uniform square box (aspect preserved), matching the reel's
 							     art-driven fit. sizeRatios is vestigial for the reel now, so multiplying by
 							     it here made symbols render at wildly different sizes. -->
-							<Sprite key={icon.assetKey} anchor={0.5} x={iconX} y={cy} width={iconBox} height={iconBox} contain />
+							<Sprite
+								key={icon.assetKey}
+								anchor={0.5}
+								x={iconX}
+								y={cy}
+								width={iconBox}
+								height={iconBox}
+								contain
+							/>
 						{:else}
 							<!-- Contain-fit the rig's bounds to the box (with the rig-only shrink), centred on
 							     (iconX, cy) like the reel's SymbolRigMain — WITHOUT `fit="contain"` + a width
@@ -172,11 +266,17 @@
 					{/if}
 
 					{#each row.payouts as p, j}
-						<Text x={textX} y={blockTop + j * lineH} anchor={{ x: 0, y: 0.5 }} text={`x${p.occurs}   ${p.amountText}`} style={{ fontFamily: font, fontSize, fontWeight: '600', fill: textColor }} />
+						<Text
+							x={textX}
+							y={blockTop + j * lineH}
+							anchor={{ x: 0, y: 0.5 }}
+							text={`x${p.occurs}   ${p.amountText}`}
+							style={{ fontFamily: font, fontSize, fontWeight: '600', fill: textColor }}
+						/>
 					{/each}
 				{/each}
 			</Container>
-		{:else if current === 'PAYLINES'}
+		{:else if current?.kind === 'paylines'}
 			<!-- ===== PAYLINES ===== -->
 			{@const nGridRows = Math.ceil(props.manifest.paylines.length / plCols)}
 			{@const colW = W / plCols}
@@ -190,27 +290,132 @@
 					{@const gridX = col * colW + colW * 0.22}
 					{@const gridY = contentTop + r * rowH + (rowH - cell * props.manifest.numRows) / 2}
 					{@const lineColor = props.manifest.paylineColors?.[i] ?? accent}
-					<InfoPaylineGrid {line} rows={props.manifest.numRows} x={gridX} y={gridY} {cell} label={`${i + 1}`} accentColor={lineColor} fontFamily={font} showLine={screenshotMode} />
-				{/each}
-			</Container>
-		{:else}
-			<!-- ===== GAME RULES ===== -->
-			{@const blockH = (contentBottom - contentTop) / Math.max(props.manifest.rules.length, 1)}
-			{@const headSize = Math.min(W * 0.028, blockH * 0.24)}
-			{@const bodySize = Math.min(W * 0.022, blockH * 0.2)}
-
-			<Container eventMode="none">
-				{#each props.manifest.rules as rule, i}
-					{@const by = contentTop + blockH * i}
-					<Text x={W * 0.1} y={by} anchor={{ x: 0, y: 0 }} text={headingOf(rule)} style={{ fontFamily: font, fontSize: headSize, fontWeight: '700', fill: titleColor }} />
-					<Text
-						x={W * 0.1}
-						y={by + headSize * 1.4}
-						anchor={{ x: 0, y: 0 }}
-						text={tr(rule.body)}
-						style={{ fontFamily: font, fontSize: bodySize, fontWeight: '500', fill: textColor, wordWrap: true, wordWrapWidth: W * 0.8, lineHeight: bodySize * 1.3 }}
+					<InfoPaylineGrid
+						{line}
+						rows={props.manifest.numRows}
+						x={gridX}
+						y={gridY}
+						{cell}
+						label={`${i + 1}`}
+						accentColor={lineColor}
+						fontFamily={font}
+						showLine={screenshotMode}
 					/>
 				{/each}
+			</Container>
+		{:else if rules}
+			<!-- ===== RULES ===== -->
+			{@const barX = rulesLeft + rulesWidth + W * 0.025}
+			{@const barW = Math.max(4, W * 0.004)}
+
+			<Container y={contentTop}>
+				<Rectangle isMask width={W} height={rules.view} />
+				<!-- The scroll surface: wheel and drag/touch, live only when the page overflows so a page
+				     that fits stays click-through like every other info page. -->
+				<Rectangle
+					eventMode={rules.max > 0 ? 'static' : 'none'}
+					width={W}
+					height={rules.view}
+					backgroundAlpha={0}
+					onwheel={(e) => scrollTo(scroll + e.deltaY / std.scale)}
+					onpointerdown={(e) => (drag = { from: e.global.y, scroll })}
+					onglobalpointermove={(e) => {
+						if (drag) scrollTo(drag.scroll - (e.global.y - drag.from) / std.scale);
+					}}
+					onpointerup={() => (drag = null)}
+					onpointerupoutside={() => (drag = null)}
+				/>
+				<Container eventMode="none" y={-scroll}>
+					{#each rules.items as item (item.key)}
+						{#if item.icon}
+							{@const cx = rulesLeft + iconBox * 0.5}
+							{@const cy = item.y + iconBox * 0.5}
+							{#if item.icon.type === 'sprite'}
+								<Sprite
+									key={item.icon.assetKey}
+									anchor={0.5}
+									x={cx}
+									y={cy}
+									width={iconBox}
+									height={iconBox}
+									contain
+								/>
+							{:else}
+								<RigProvider
+									key={item.icon.assetKey}
+									anchor={0.5}
+									x={cx}
+									y={cy}
+									width={iconBox * RIG_ICON_FILL}
+									height={iconBox * RIG_ICON_FILL}
+									fit="contain"
+								>
+									<RigTrack
+										trackIndex={0}
+										animationName={item.icon.animationName ?? ''}
+										loop={true}
+									/>
+								</RigProvider>
+							{/if}
+						{/if}
+						<Text
+							x={item.textX}
+							y={item.y}
+							anchor={{ x: 0, y: 0 }}
+							text={headingOf(item.block)}
+							style={{
+								fontFamily: font,
+								fontSize: headSize,
+								fontWeight: '700',
+								fill: titleColor,
+								wordWrap: true,
+								wordWrapWidth: item.wrap,
+								breakWords: true,
+							}}
+							onresize={measure(`${item.key}/h`)}
+						/>
+						<Text
+							x={item.textX}
+							y={item.y + item.head + headSize * 0.35}
+							anchor={{ x: 0, y: 0 }}
+							text={tr(item.block.body)}
+							style={{
+								fontFamily: font,
+								fontSize: bodySize,
+								fontWeight: '500',
+								fill: textColor,
+								wordWrap: true,
+								wordWrapWidth: item.wrap,
+								breakWords: true,
+								lineHeight: bodySize * 1.3,
+							}}
+							onresize={measure(`${item.key}/b`)}
+						/>
+					{/each}
+				</Container>
+				{#if rules.max > 0}
+					{@const thumbH = Math.max(rules.view * (rules.view / rules.total), rules.view * 0.08)}
+					<Rectangle
+						eventMode="none"
+						x={barX}
+						y={0}
+						width={barW}
+						height={rules.view}
+						borderRadius={barW / 2}
+						backgroundColor={textColor}
+						backgroundAlpha={0.15}
+					/>
+					<Rectangle
+						eventMode="none"
+						x={barX}
+						y={(scroll / rules.max) * (rules.view - thumbH)}
+						width={barW}
+						height={thumbH}
+						borderRadius={barW / 2}
+						backgroundColor={accent}
+						backgroundAlpha={0.9}
+					/>
+				{/if}
 			</Container>
 		{/if}
 
@@ -220,19 +425,79 @@
 			{@const navR = Math.min(W * 0.04, 70)}
 
 			<!-- close -->
-			<Rectangle eventMode="static" cursor="pointer" onpointerup={() => (stateModal.modal = null)} x={W - cb * 1.5} y={std.height * 0.03} width={cb} height={cb} borderRadius={cb * 0.2} backgroundColor={dimColor} backgroundAlpha={0.6} borderColor={accent} borderWidth={2} />
-			<Text eventMode="none" x={W - cb * 1.5 + cb / 2} y={std.height * 0.03 + cb / 2} anchor={0.5} text="✕" style={{ fontFamily: font, fontSize: cb * 0.5, fontWeight: '700', fill: textColor }} />
+			<Rectangle
+				eventMode="static"
+				cursor="pointer"
+				onpointerup={() => (stateModal.modal = null)}
+				x={W - cb * 1.5}
+				y={std.height * 0.03}
+				width={cb}
+				height={cb}
+				borderRadius={cb * 0.2}
+				backgroundColor={dimColor}
+				backgroundAlpha={0.6}
+				borderColor={accent}
+				borderWidth={2}
+			/>
+			<Text
+				eventMode="none"
+				x={W - cb * 1.5 + cb / 2}
+				y={std.height * 0.03 + cb / 2}
+				anchor={0.5}
+				text="✕"
+				style={{ fontFamily: font, fontSize: cb * 0.5, fontWeight: '700', fill: textColor }}
+			/>
 
 			<!-- prev -->
-			{#if page > 0}
-				<Rectangle eventMode="static" cursor="pointer" onpointerup={() => (page = Math.max(0, page - 1))} x={W * 0.01} y={navY - navR} width={navR} height={navR * 2} borderRadius={navR * 0.3} backgroundColor={dimColor} backgroundAlpha={0.5} borderColor={accent} borderWidth={2} />
-				<Text eventMode="none" x={W * 0.01 + navR / 2} y={navY} anchor={0.5} text="‹" style={{ fontFamily: font, fontSize: navR, fontWeight: '700', fill: textColor }} />
+			{#if shownPage > 0}
+				<Rectangle
+					eventMode="static"
+					cursor="pointer"
+					onpointerup={() => (page = stepInfoPage(shownPage, -1, pages.length))}
+					x={W * 0.01}
+					y={navY - navR}
+					width={navR}
+					height={navR * 2}
+					borderRadius={navR * 0.3}
+					backgroundColor={dimColor}
+					backgroundAlpha={0.5}
+					borderColor={accent}
+					borderWidth={2}
+				/>
+				<Text
+					eventMode="none"
+					x={W * 0.01 + navR / 2}
+					y={navY}
+					anchor={0.5}
+					text="‹"
+					style={{ fontFamily: font, fontSize: navR, fontWeight: '700', fill: textColor }}
+				/>
 			{/if}
 
 			<!-- next -->
-			{#if page < pages.length - 1}
-				<Rectangle eventMode="static" cursor="pointer" onpointerup={() => (page = Math.min(pages.length - 1, page + 1))} x={W * 0.99 - navR} y={navY - navR} width={navR} height={navR * 2} borderRadius={navR * 0.3} backgroundColor={dimColor} backgroundAlpha={0.5} borderColor={accent} borderWidth={2} />
-				<Text eventMode="none" x={W * 0.99 - navR / 2} y={navY} anchor={0.5} text="›" style={{ fontFamily: font, fontSize: navR, fontWeight: '700', fill: textColor }} />
+			{#if shownPage < pages.length - 1}
+				<Rectangle
+					eventMode="static"
+					cursor="pointer"
+					onpointerup={() => (page = stepInfoPage(shownPage, 1, pages.length))}
+					x={W * 0.99 - navR}
+					y={navY - navR}
+					width={navR}
+					height={navR * 2}
+					borderRadius={navR * 0.3}
+					backgroundColor={dimColor}
+					backgroundAlpha={0.5}
+					borderColor={accent}
+					borderWidth={2}
+				/>
+				<Text
+					eventMode="none"
+					x={W * 0.99 - navR / 2}
+					y={navY}
+					anchor={0.5}
+					text="›"
+					style={{ fontFamily: font, fontSize: navR, fontWeight: '700', fill: textColor }}
+				/>
 			{/if}
 		{/if}
 	</MainContainer>
