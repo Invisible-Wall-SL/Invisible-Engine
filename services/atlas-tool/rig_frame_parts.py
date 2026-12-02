@@ -475,10 +475,14 @@ def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.nda
         # Never the head or the neck, nor what they wear: behind a prop is its host, whole under it.
         # The hood round a face put the face's sunglasses in the torso's hull, made there as a
         # glasses-shaped patch every fill painted back as sunglasses (the owner's NellyRigtest
-        # frame 10, 2026-12-02).
+        # frame 10, 2026-12-02). The head counts whole, hidden or not: a hand at the chin had the
+        # torso made over the chin, in the face's opening, which the GPU redraw read as the white
+        # it is shown round the part and painted white (the same frame).
         others = np.zeros(shape, bool)
-        for n in ("head", "neck", *(p for p, host in hosts.items() if host in ("head", "neck"))):
+        for n in ("neck", *(p for p, host in hosts.items() if host in ("head", "neck"))):
             others |= vis.get(n, np.zeros(shape, bool))
+        if "head" in vis and vis["head"].any():
+            others |= _hull_whole("head", vis, j, inside, alpha, hosts)
         return v | (hull & inside & ~others)
     if part == "head":
         pts = np.vstack([np.argwhere(v)[:, ::-1], j["face"]]).astype(np.float32)
