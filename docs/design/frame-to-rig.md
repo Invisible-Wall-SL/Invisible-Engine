@@ -228,8 +228,9 @@ off first, so the artist never pre-processes a clip (`rig_frame_matte.py`):
 For each part, its **whole** shape: the visible cut plus what it continues into — a limb's capsule
 (the visible half-width, round ends: the overlap a joint needs to bend without a gap), the torso's
 hull through the shoulders and hips (never the head, the neck or what they wear: a hood round a face
-put its sunglasses in the hull, made as a glasses-shaped patch), the hand plus its wrist's round end —
-inside the character's outline. Of the hidden pixels:
+put its sunglasses in the hull, made as a glasses-shaped patch; and the head counts whole, so a hand at
+the chin does not have the torso made over the chin, in the face opening, where the GPU redraw painted
+it white), the hand plus its wrist's round end — inside the character's outline. Of the hidden pixels:
 
 - **under a part drawn in front** — _occluded_, revealed when that part moves: **must be made**;
 - **over a part drawn behind** — a joint's round end or pixels the cut gave the neighbour: the part

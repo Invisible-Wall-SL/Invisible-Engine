@@ -20,7 +20,8 @@ poses through engine-rig for the F2 gate. Asserted here:
 - each canvas is turned to its bone's rest (an arm hangs straight down from its centre) and, drawn
   back through its matrix in the draw order, redraws the frame (alpha IoU ≥ 0.99); its `seen` (for
   a GPU redraw that removes what covers it) drawn back is the frame there too, the arm over the torso;
-- a torso in a hood is never made behind what the head wears (its sunglasses), only the head is;
+- a torso in a hood is never made behind what the head wears (its sunglasses), only the head is, nor
+  over the chin a hand hides (the head counts whole), though it still is behind the hand below it;
 - a prop left ✗ is drawn into its host; a limb out of the picture is reported cut off;
 - a part the template draws no image for (`merge`: no hands) is drawn into the part it names, every
   pixel of it, and so are the props it hosts; a merge into nothing placed is refused;
@@ -61,9 +62,9 @@ WRITE = "--write" in sys.argv
 QUIET = [False]
 
 
-def check(label: str, cond: bool, detail: str = "") -> bool:
+def check(label: str, cond: bool, detail: object = "") -> bool:
     if not QUIET[0]:
-        print(f"{'ok  ' if cond else 'FAIL'} {label}{'' if cond else '  ' + detail}")
+        print(f"{'ok  ' if cond else 'FAIL'} {label}{'' if cond else f'  {detail}'}")
         if not cond:
             FAILED.append(label)
     return bool(cond)
@@ -675,10 +676,8 @@ def g_glasses() -> bool:
                     not still, still))
 
 
-def g_hood() -> bool:
-    # The owner's NellyRigtest frame 10: a hood round the face put its sunglasses in the torso's hull,
-    # made there as a glasses-shaped patch every fill (CPU, Patch, GPU) painted back as sunglasses.
-    # The fixture's own figure in a hood: a band round its head and glasses drawn as the torso.
+def in_hood() -> tuple[dict, dict, dict, np.ndarray]:
+    """The fixture's own figure in a hood: a band round its head and glasses drawn as the torso."""
     j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
     masks, hosts = P.part_masks(labels, cut)
     P.glasses_frame(masks, hosts)
@@ -687,7 +686,13 @@ def g_hood() -> bool:
     hood = cv2.dilate(face.astype(np.uint8), ring).astype(bool) & ~face & (masks["torso"] | (alpha < 128))
     hooded = alpha.copy()
     hooded[hood] = 255
-    masks = {n: (m | hood if n == "torso" else m & ~hood) for n, m in masks.items()}
+    return j, {n: (m | hood if n == "torso" else m & ~hood) for n, m in masks.items()}, hosts, hooded
+
+
+def g_hood() -> bool:
+    # The owner's NellyRigtest frame 10: a hood round the face put its sunglasses in the torso's hull,
+    # made there as a glasses-shaped patch every fill (CPU, Patch, GPU) painted back as sunglasses.
+    j, masks, hosts, hooded = in_hood()
     lay = P.layers(masks, hosts, v["order"], j, hooded)
     vis = {n: m & (hooded > 127) for n, m in masks.items()}
     reach = P.shape_of("torso", vis, j, hooded > 127, hooded)["whole"]
@@ -701,6 +706,36 @@ def g_hood() -> bool:
                     bool((worn <= lay["head"]["whole"]).all()) and bool(bracelet.any())
                     and bool((bracelet <= lay["torso"]["occluded"]).all()),
                     (int(bracelet.sum()), int((bracelet & ~lay["torso"]["occluded"]).sum()))))
+
+
+def g_chin() -> bool:
+    # The same frame: a hand at the chin, in the hood's opening, had the torso made over the chin it
+    # hides, which the GPU redraw read as the white it is shown round the part and painted white.
+    # The hooded figure with a fist on its chin.
+    j, masks, hosts, hooded = in_hood()
+    chin = j["face"][P.FACE_FEATURES["chin"][0]]
+    fist = np.zeros(hooded.shape, np.uint8)
+    cv2.circle(fist, (int(round(chin[0])), int(round(chin[1]))), 24, 1, -1)
+    fist = fist.astype(bool)
+    hooded[fist] = 255
+    masks = {n: (m | fist if n == "hand_r" else m & ~fist) for n, m in masks.items()}
+    lay = P.layers(masks, hosts, v["order"], j, hooded)
+    inside = hooded > 127
+    vis = {n: m & inside for n, m in masks.items()}
+    no_head = dict(vis, head=np.zeros(inside.shape, bool))
+    reach = P.shape_of("torso", no_head, j, inside, hooded, hosts)["whole"]
+    torso, head = lay["torso"], lay["head"]
+    chin_hidden = head["occluded"] & fist
+    made_there = torso["whole"] & ~torso["vis"] & head["whole"]
+    gone = {n: m for n, m in vis.items() if n != "head"}
+    return (check("a torso in a hood is never made over the chin a hand hides: the head counts whole",
+                  bool((reach & chin_hidden).any()) and not made_there.any(),
+                  (int((reach & chin_hidden).sum()), int(made_there.sum())))
+            & check("…the head is made under the hand, and the torso still is behind it below the chin",
+                    bool(chin_hidden.any()) and bool((torso["occluded"] & fist & ~head["whole"]).any()),
+                    (int(chin_hidden.sum()), int((torso["occluded"] & fist & ~head["whole"]).sum())))
+            & check("…and a head that shows nowhere leaves no hole in the torso where its face would be",
+                    np.array_equal(reach, P.shape_of("torso", gone, j, inside, hooded, hosts)["whole"])))
 
 
 def g_face_hidden() -> bool:
@@ -729,7 +764,7 @@ def g_face_hidden() -> bool:
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
-          "hood": g_hood, "face_hidden": g_face_hidden}
+          "hood": g_hood, "chin": g_chin, "face_hidden": g_face_hidden}
 for g in GUARDS.values():
     g()
 
@@ -834,6 +869,11 @@ MUTANTS = [
     ("hood", "the torso kept off what every prop covers, a bracelet on the arm over it too",
      lambda: patched(P, "shape_of", lambda part, vis, j, inside, a, hosts=None: real_shape_of(
          part, vis, j, inside, a, {p: "head" for p in hosts or {}}))),
+    ("chin", "the torso made over the chin a hand hides (#2046's hull: the head as it shows)",
+     lambda: patched(P, "_hull_whole", head_as_it_shows)),
+    ("chin", "the torso never made under a hand", lambda: patched(P, "_hull_whole", torso_off_hands)),
+    ("chin", "a head that shows nowhere still keeps the torso off its face",
+     lambda: patched(P, "_hull_whole", face_hole_always)),
     ("face_hidden", "a feature named only once a quarter of its points is hidden",
      lambda: patched(P, "face_hidden", hidden_by_share)),
     ("face_hidden", "the head reported with nothing hidden",
@@ -842,6 +882,33 @@ MUTANTS = [
 real_glasses_frame = P.glasses_frame
 real_face_hidden = P.face_hidden
 real_shape_of = P.shape_of
+real_hull_whole = P._hull_whole
+
+
+def head_as_it_shows(part, vis, j, inside, a, hosts):
+    if part != "torso":
+        return real_hull_whole(part, vis, j, inside, a, hosts)
+    undo = patched(P, "_hull_whole",
+                   lambda p, vs, *rest: vs[p] if p == "head" else real_hull_whole(p, vs, *rest))
+    try:
+        return real_hull_whole(part, vis, j, inside, a, hosts)
+    finally:
+        undo()
+
+
+def torso_off_hands(part, vis, j, inside, a, hosts):
+    out = real_hull_whole(part, vis, j, inside, a, hosts)
+    if part == "torso":
+        for n in ("hand_l", "hand_r"):
+            out &= ~vis.get(n, np.zeros_like(out))
+    return out
+
+
+def face_hole_always(part, vis, j, inside, a, hosts):
+    out = real_hull_whole(part, vis, j, inside, a, hosts)
+    if part == "torso" and "head" in vis:
+        out &= ~real_hull_whole("head", vis, j, inside, a, hosts) | vis[part]
+    return out
 
 
 def every_prop_framed(masks, hosts):
