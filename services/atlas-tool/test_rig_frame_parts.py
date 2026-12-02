@@ -24,6 +24,8 @@ poses through engine-rig for the F2 gate. Asserted here:
   pixel of it, and so are the props it hosts; a merge into nothing placed is refused;
 - a part taken from another frame (per-part frames) is made from that frame's kept cut, placed there
   by its own matrix, and reported with the frame it came from;
+- a frame with no face tracked (a hand over the chin, sunglasses) gives every part but the head,
+  the cut's own or another frame's; the head is refused from it, naming its frame;
 - the sheet is written as a project sheet, untrimmed and named by part, stamped as this cut's: the
   same cut may make it again, another sheet of that name is never overwritten; `parts.json` keeps
   the report; a bad request is refused, a GPU fill in place of the CPU's too (the GPU redraw is
@@ -376,14 +378,15 @@ PREFIX = "acme/game1"
 ROOT = f"{PREFIX}/rig-from-frame/{cut['job']}"
 
 
-def job_files() -> dict:
+def job_files(c: dict | None = None, tr: dict | None = None) -> dict:
     def png(a) -> bytes:
         buf = io.BytesIO()
         Image.fromarray(a).save(buf, "PNG")
         return buf.getvalue()
 
-    return {f"{ROOT}/cut.json": json.dumps(cut).encode(), f"{ROOT}/frame.png": png(rgba),
-            f"{ROOT}/labels.png": png(labels), f"{ROOT}/track.json": json.dumps(track).encode()}
+    return {f"{ROOT}/cut.json": json.dumps(c or cut).encode(), f"{ROOT}/frame.png": png(rgba),
+            f"{ROOT}/labels.png": png(labels),
+            f"{ROOT}/track.json": json.dumps(tr or track).encode()}
 
 
 def run_real(objects: dict, payload: dict) -> dict:
@@ -505,9 +508,10 @@ OTHER = "f2r-fixture-0002"
 SHIFT = (6, -4)
 
 
-def other_cut_files() -> dict:
+def other_cut_files(face: bool = True) -> dict:
     """Another frame's kept cut: the fixture drawn SHIFT px over, its colours inverted (so a part
-    made from it is told from one made from the fixture), its joints moved with it."""
+    made from it is told from one made from the fixture), its joints moved with it; without `face`,
+    its face not tracked (a hand over the chin, sunglasses)."""
     dx, dy = SHIFT
     moved = np.roll(np.roll(rgba, dy, 0), dx, 1).copy()
     moved[..., :3] = 255 - moved[..., :3]
@@ -518,7 +522,7 @@ def other_cut_files() -> dict:
 
     tr = copy.deepcopy(track)
     tr["pose"]["landmarks"] = shift(tr["pose"]["landmarks"])
-    tr["face"]["landmarks"] = shift(tr["face"]["landmarks"])
+    tr["face"] = {**tr["face"], "landmarks": shift(tr["face"]["landmarks"])} if face else None
     for hd in tr["hands"]:
         hd["landmarks"] = shift(hd["landmarks"])
     other = dict(copy.deepcopy(cut), job=OTHER, clip={"id": "fixture", "frame": 7})
@@ -533,14 +537,23 @@ def other_cut_files() -> dict:
             f"{root}/labels.png": png(lab), f"{root}/track.json": json.dumps(tr).encode()}
 
 
-def g_sources() -> bool:
-    # The upper arm taken from the other frame: placed there by its matrix moved with the frame.
+def from_other(names: list[str]) -> list[dict]:
+    """The request's parts with `names` taken from the other frame: each placed there by its matrix
+    moved with the frame."""
     k = v["scale"]
-    m = list(v["matrices"]["upper_arm_l"])
-    m[4] += k * SHIFT[0]
-    m[5] -= k * SHIFT[1]
-    parts = [dict(p, matrix=m, source={"job": OTHER, "scale": k, "origin": v["origin"]})
-             if p["name"] == "upper_arm_l" else p for p in request["parts"]]
+    out = []
+    for p in request["parts"]:
+        if p["name"] in names:
+            m = list(p["matrix"])
+            m[4] += k * SHIFT[0]
+            m[5] -= k * SHIFT[1]
+            p = dict(p, matrix=m, source={"job": OTHER, "scale": k, "origin": v["origin"]})
+        out.append(p)
+    return out
+
+
+def g_sources() -> bool:
+    parts = from_other(["upper_arm_l"])
     vv = P.validate({**request, "parts": parts})
     objects = {**job_files(), **other_cut_files()}
     theirs = P.from_other_cut(OTHER, ["upper_arm_l"], vv, PREFIX, objects.get)
@@ -566,9 +579,51 @@ def g_sources() -> bool:
             & check("a part is taken from another cut, not the cut's own", own_job))
 
 
+def g_faceless() -> bool:
+    # Frames whose face the tracker lost (a hand over the chin, sunglasses): the other frame's, and
+    # the cut's own (frame 0) with the head taken from a frame that has its face, the neck with it
+    # (the plan's; the neck's axis ends at the jaw).
+    head = ["head", "neck"]
+    vv = P.validate({**request, "parts": from_other(["upper_arm_l", "head"])})
+    lost = {**job_files(), **other_cut_files(face=False)}
+    limb = P.from_other_cut(OTHER, ["upper_arm_l"], vv, PREFIX, lost.get)["images"]["upper_arm_l"]
+    seen = P.from_other_cut(OTHER, ["upper_arm_l"], vv, PREFIX,
+                            {**job_files(), **other_cut_files()}.get)["images"]["upper_arm_l"]
+    main = dict(cut, clip={"id": "fixture", "frame": 0})
+    no_face = dict(track, face=None)
+    rest = P.make_parts(rgba, labels, main, no_face, v, elsewhere=frozenset(head))["images"]
+    mine = make()["images"]
+    doc = run_real({**job_files(main, no_face), **other_cut_files()},
+                   {**request, "parts": from_other(head)})
+
+    def said(f) -> str:
+        try:
+            f()
+        except ValueError as e:
+            return str(e)
+        return ""
+
+    theirs = said(lambda: P.from_other_cut(OTHER, ["head"], vv, PREFIX, lost.get))
+    own = said(lambda: P.make_parts(rgba, labels, main, no_face, v))
+    return (check("a frame with no face tracked gives a limb, as it would with its face",
+                  np.array_equal(limb, seen))
+            & check("…and the cut's own frame without its face every part but the head, the head "
+                    "and the neck taken from a frame with its face (the job end to end)",
+                    set(rest) == set(mine) - set(head)
+                    and all(np.array_equal(rest[n], mine[n]) for n in rest)
+                    and doc["parts"]["head"].get("from") == {"job": OTHER, "frame": 7},
+                    f"{sorted(set(mine) ^ set(rest))}, differ: "
+                    f"{[n for n in rest if not np.array_equal(rest[n], mine.get(n))]}, "
+                    f"head from {doc['parts']['head'].get('from')}")
+            & check("the head is never made from a frame with no face: refused naming the head, "
+                    "its frame and how to pick another",
+                    "head is cut from frame 7" in theirs and "frame chip" in theirs
+                    and "head is cut from frame 0" in own, f"{theirs} | {own}"))
+
+
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
-          "refused": g_refused, "sources": g_sources}
+          "refused": g_refused, "sources": g_sources, "faceless": g_faceless}
 for g in GUARDS.values():
     g()
 
@@ -654,7 +709,19 @@ MUTANTS = [
          f"{PREFIX}/rig-from-frame/{cut['job']}", get))),
     ("sources", "a part taken from another frame made by the cut's own too",
      lambda: patched(P, "make_parts", lambda *a, elsewhere=frozenset(): real_make_parts(*a))),
+    ("faceless", "every frame made to have its face tracked",
+     lambda: patched(R, "joints_of", face_required)),
+    ("faceless", "the head made from a frame with no face",
+     lambda: patched(R, "need_face", lambda j, f: None)),
 ]
+real_joints = R.joints_of
+
+
+def face_required(frame, w, h, legs=False):
+    j = real_joints(frame, w, h, legs)
+    if not j["face_tracked"]:
+        raise ValueError("The frame has no face tracked: pick another frame.")
+    return j
 
 
 def _no_veto():
