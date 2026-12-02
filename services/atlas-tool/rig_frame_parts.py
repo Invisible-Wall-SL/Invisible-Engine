@@ -15,7 +15,9 @@ attachment's matrix, rig units, y up). Per part this makes:
    pixels under a part drawn IN FRONT are *occluded*: revealed when that part moves, so they are
    made. The ones over a part drawn behind are the *overlap*: the part is drawn on top there, so the
    frame's own pixels are right. The soft edge of the outline (alpha 1–127, in no part) joins the
-   part beside it.
+   part beside it. Taken glasses take their frame from the head first (`glasses_frame`: the rims
+   round the lenses, which the cut leaves in the head), and the head reports which of the face's
+   features it hides (`face_hidden`), for its GPU redraw to name.
 2. **A canvas centred on its bone, turned to rest** (§4.5): image-up is the bone's up at setup and
    1 px is 1 rig unit, warped from the frame through the inverse of the attachment's matrix — so the
    rig posed as the frame draws the frame again. Untrimmed: the template places every image centred
@@ -93,6 +95,25 @@ OUTLINE_MAX = 1.6
 MIN_PROFILE_PX = 60
 U_STEPS = 24
 RIM = 4
+# A taken glasses prop takes its frame: rims and temples are lines a pixel or three wide just outside
+# what the segmenter and SAM find of the lenses, left in the head (the owner's NellyRigtest frame 10:
+# silver round each lens, the bar over them), where the GPU redraw drew them back as frames. Its
+# host's pixels within FRAME_RING of the glasses' width (their box's long side) of it are the prop's:
+# 5.5 px there (158 px wide). At 3.2 px the rims went but a dark band of their outline stayed round
+# the hole, and two seeds of three drew whole glasses back into it; at 5.5 px four seeds of five drew
+# none, the fifth a faint clear temple arm, and the brows lost their lower edge only (the head is told
+# to paint them). Sized by the glasses, not the face: a frame with no face tracked cuts them the same.
+FRAME_RING = 0.035
+# The face's features as the face mesh places them: one whose points a head's occluded pixels cover
+# any of is named to its redraw (`face_hidden`). Any, not a share: a hand over a mouth covers its
+# corner, 2 of the mouth's 12 points on the owner's frame, and the lips go on under it.
+FACE_FEATURES = {
+    "eyes": (33, 133, 159, 145, 263, 362, 386, 374),
+    "brows": (70, 63, 105, 66, 107, 300, 293, 334, 296, 336),
+    "nose": (1, 4, 5, 98, 327),
+    "mouth": (61, 291, 0, 17, 13, 14, 37, 267, 84, 314, 78, 308),
+    "chin": (152, 148, 377, 175, 199),
+}
 COMMENT = ("Made by the Invisible Rigger's frame to rig from one Flipbook frame: each part of "
            "the cut made whole, turned to its bone's rest and named as the rig template names it. "
            "Derived artifact: creating the rig from the cut again replaces it.")
@@ -222,6 +243,35 @@ def part_masks(labels: np.ndarray, cut: dict) -> tuple[dict, dict]:
         else:
             masks[p["host"]] = masks.get(p["host"], np.zeros(labels.shape, bool)) | (labels == i)
     return masks, hosts
+
+
+def glasses_frame(masks: dict, hosts: dict) -> None:
+    """Each taken glasses prop given its host's pixels within FRAME_RING of its width of it: the rims
+    and temples round its lenses. In place."""
+    for prop, host in hosts.items():
+        if not prop.startswith("prop_glasses") or host not in masks or not masks[prop].any():
+            continue
+        ys, xs = np.nonzero(masks[prop])
+        ring = FRAME_RING * float(max(np.ptp(xs), np.ptp(ys)) + 1)
+        near = cv2.distanceTransform((~masks[prop]).astype(np.uint8), cv2.DIST_L2, 5) <= ring
+        take = masks[host] & near
+        masks[prop] = masks[prop] | take
+        masks[host] = masks[host] & ~take
+
+
+def face_hidden(occluded: np.ndarray, j: dict) -> list[str]:
+    """The face's features (FACE_FEATURES) the occluded pixels cover a point of: what the head's
+    redraw is told to paint."""
+    if not j["face_tracked"]:
+        return []
+    h, w = occluded.shape
+    out = []
+    for name, idx in FACE_FEATURES.items():
+        pts = np.rint(j["face"][list(idx)]).astype(int)
+        inside = (pts[:, 0] >= 0) & (pts[:, 0] < w) & (pts[:, 1] >= 0) & (pts[:, 1] < h)
+        if occluded[pts[inside, 1], pts[inside, 0]].any():
+            out.append(name)
+    return out
 
 
 def axis_of(part: str, j: dict):
@@ -642,7 +692,9 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             if part in m:
                 m[into] = m.get(into, np.zeros(labels.shape, bool)) | m.pop(part)
         hosts = {p: into if h == part else h for p, h in hosts.items()}
-    placed = {n: m for n, m in v["matrices"].items() if n not in elsewhere}
+    for m in (masks, edge_masks):
+        glasses_frame(m, hosts)
+    placed ={n: m for n, m in v["matrices"].items() if n not in elsewhere}
     unplaced = sorted(n for n in masks if masks[n].any() and n not in placed and n not in elsewhere)
     if unplaced:
         raise ValueError("The request places no image for " + ", ".join(unplaced) + ".")
@@ -652,7 +704,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha)
-    images, known, report = {}, {}, {}
+    images, known, report, hides = {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
         layer["edge"] = edge_masks[n] & ~layer["vis"] & ~(alpha > 127)
@@ -661,6 +713,8 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             continue
         img, size, known[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"], v["fill"])
         images[n] = img
+        if n == "head":
+            hides[n] = face_hidden(layer["occluded"], j)
         own = layer["vis"] | layer["overlap"]
         dist = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, 5)
         occ = layer["occluded"]
@@ -683,7 +737,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }
-    return {"images": images, "known": known, "report": report}
+    return {"images": images, "known": known, "report": report, "hides": hides}
 
 
 def pack_sheet(images: dict) -> dict:
@@ -742,7 +796,7 @@ def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
     for sjob in sorted({s["job"] for s in sourced.values()}):
         theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
                                 project_prefix, get)
-        for k in ("images", "known", "report"):
+        for k in ("images", "known", "report", "hides"):
             made[k].update(theirs[k])
     if not made["images"]:
         raise ValueError("No part of the cut is in the frame.")

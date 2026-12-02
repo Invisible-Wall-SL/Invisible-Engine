@@ -26,6 +26,9 @@ poses through engine-rig for the F2 gate. Asserted here:
   by its own matrix, and reported with the frame it came from;
 - a frame with no face tracked (a hand over the chin, sunglasses) gives every part but the head,
   the cut's own or another frame's; the head is refused from it, naming its frame;
+- a taken glasses prop takes its frame (its host's pixels just round it, sized by the glasses), which
+  the head then makes, and no other prop does; the head is reported with the face features its
+  hidden pixels cover a point of (a hand over a mouth's corner names the mouth), none without a face;
 - the sheet is written as a project sheet, untrimmed and named by part, stamped as this cut's: the
   same cut may make it again, another sheet of that name is never overwritten; `parts.json` keeps
   the report; a bad request is refused, a GPU fill in place of the CPU's too (the GPU redraw is
@@ -622,9 +625,58 @@ def g_faceless() -> bool:
                     and "head is cut from frame 0" in own, f"{theirs} | {own}"))
 
 
+def g_glasses() -> bool:
+    # The owner's NellyRigtest frame 10: the rims round each lens were left in the head, and the GPU
+    # redraw drew them back as glasses frames.
+    masks, hosts = P.part_masks(labels, cut)
+    before = {n: m.copy() for n, m in masks.items()}
+    P.glasses_frame(masks, hosts)
+    lens = before["prop_glasses"]
+    ys, xs = np.nonzero(lens)
+    ring = P.FRAME_RING * (max(np.ptp(xs), np.ptp(ys)) + 1)
+    near = cv2.distanceTransform((~lens).astype(np.uint8), cv2.DIST_L2, 5) <= ring
+    took = masks["prop_glasses"] & ~lens
+    j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
+    occluded = P.layers(masks, hosts, v["order"], j, alpha)["head"]["occluded"]
+    still = [n for n in masks
+             if n not in ("prop_glasses", "head") and not np.array_equal(masks[n], before[n])]
+    return (check("a taken glasses prop takes its host's pixels within FRAME_RING of its width of it (its "
+                  "rims and temples), which the head no longer has",
+                  took.any() and np.array_equal(took, before["head"] & near)
+                  and not (masks["head"] & took).any(), (int(took.sum()), round(ring, 2)))
+            & check("…so they are made in the head (hidden under the glasses: the redraw paints them)",
+                    not (took & ~occluded).any())
+            & check("…and no other prop or part changes (the chain, the wrist, the earring)",
+                    not still, still))
+
+
+def g_face_hidden() -> bool:
+    j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
+    masks, hosts = P.part_masks(labels, cut)
+    P.glasses_frame(masks, hosts)
+    occluded = P.layers(masks, hosts, v["order"], j, alpha)["head"]["occluded"]
+    want = []
+    for name, idx in P.FACE_FEATURES.items():
+        pts = [(int(round(x)), int(round(y))) for x, y in j["face"][list(idx)]]
+        if any(0 <= x < W and 0 <= y < H and occluded[y, x] for x, y in pts):
+            want.append(name)
+    corner = np.zeros((H, W), bool)
+    x, y = np.rint(j["face"][291]).astype(int)
+    corner[y, x] = True
+    got = make()["hides"]
+    return (check("the head is reported with the face features its occluded pixels cover a point of "
+                  "(the face mesh's), every other part with none", want and got == {"head": want},
+                  (got, want))
+            & check("…a point, not a share: a hand over a mouth's corner names the mouth",
+                    P.face_hidden(corner, j) == ["mouth"], P.face_hidden(corner, j))
+            & check("…and none from a frame with no face tracked",
+                    P.face_hidden(occluded, dict(j, face_tracked=False)) == []))
+
+
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
-          "refused": g_refused, "sources": g_sources, "faceless": g_faceless}
+          "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
+          "face_hidden": g_face_hidden}
 for g in GUARDS.values():
     g()
 
@@ -714,7 +766,49 @@ MUTANTS = [
      lambda: patched(R, "joints_of", face_required)),
     ("faceless", "the head made from a frame with no face",
      lambda: patched(R, "need_face", lambda j, f: None)),
+    ("glasses", "the glasses' rims left in the head (main's cut)",
+     lambda: patched(P, "glasses_frame", lambda masks, hosts: None)),
+    ("glasses", "every prop given a frame, the chain too",
+     lambda: patched(P, "glasses_frame", every_prop_framed)),
+    ("glasses", "the frame taken from whatever lies round the glasses, not only their host",
+     lambda: patched(P, "glasses_frame", frame_from_anything)),
+    ("face_hidden", "a feature named only once a quarter of its points is hidden",
+     lambda: patched(P, "face_hidden", hidden_by_share)),
+    ("face_hidden", "the head reported with nothing hidden",
+     lambda: patched(P, "face_hidden", lambda occluded, j: [])),
 ]
+real_glasses_frame = P.glasses_frame
+real_face_hidden = P.face_hidden
+
+
+def every_prop_framed(masks, hosts):
+    real_glasses_frame(masks, hosts)
+    for prop, host in hosts.items():
+        if not prop.startswith("prop_glasses"):
+            near = cv2.dilate(masks[prop].astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+            masks[prop] |= masks[host] & near
+            masks[host] &= ~near
+
+
+def frame_from_anything(masks, hosts):
+    lens = masks["prop_glasses"].copy()
+    real_glasses_frame(masks, hosts)
+    near = cv2.dilate(lens.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    for n in masks:
+        if n != "prop_glasses":
+            masks["prop_glasses"] |= masks[n] & near
+            masks[n] &= ~near
+
+
+def hidden_by_share(occluded, j):
+    h, w = occluded.shape
+    out = []
+    for name, idx in P.FACE_FEATURES.items():
+        pts = np.rint(j["face"][list(idx)]).astype(int)
+        ok = (pts[:, 0] >= 0) & (pts[:, 0] < w) & (pts[:, 1] >= 0) & (pts[:, 1] < h)
+        if occluded[pts[ok, 1], pts[ok, 0]].mean() >= 0.25:
+            out.append(name)
+    return out if j["face_tracked"] else []
 real_joints = R.joints_of
 
 

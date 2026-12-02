@@ -1,5 +1,5 @@
 {
- "width": 1132,
+ "width": 1142,
  "height": 1134,
  "regions": [
   {
@@ -58,14 +58,14 @@
    "name": "prop_glasses",
    "x": 934,
    "y": 0,
-   "w": 194,
-   "h": 50,
+   "w": 204,
+   "h": 60,
    "rotated": false,
    "fit_mode": "contain",
    "offX": 0,
    "offY": 0,
-   "origW": 194,
-   "origH": 50
+   "origW": 204,
+   "origH": 60
   },
   {
    "name": "prop_earring_l",
@@ -227,14 +227,14 @@
    "host": "torso"
   },
   "head": {
-   "visible_px": 10415,
+   "visible_px": 9462,
    "whole_px": 12652,
    "overlap_px": 14,
-   "occluded_px": 2223,
-   "under_props_px": 2223,
-   "seam_band_px": 1765,
-   "interior_px": 458,
-   "deepest_px": 13.4,
+   "occluded_px": 3176,
+   "under_props_px": 3176,
+   "seam_band_px": 2022,
+   "interior_px": 1154,
+   "deepest_px": 16.0,
    "filled": "cpu",
    "outline": "hull",
    "size": [
@@ -244,8 +244,8 @@
    "cut_off": 0.0
   },
   "prop_glasses": {
-   "visible_px": 2046,
-   "whole_px": 2046,
+   "visible_px": 2999,
+   "whole_px": 2999,
    "overlap_px": 0,
    "occluded_px": 0,
    "under_props_px": 0,
@@ -255,8 +255,8 @@
    "filled": null,
    "outline": "prop",
    "size": [
-    194,
-    50
+    204,
+    60
    ],
    "cut_off": 0.0,
    "prop": true,

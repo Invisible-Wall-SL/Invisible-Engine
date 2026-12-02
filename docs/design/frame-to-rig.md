@@ -161,6 +161,9 @@ head. So each one is its own part (`proof.py props`):
 3. **Refine with SAM 2.1**: a box around the piece (a chain's reaches down for its pendant) and
    points deep inside it; the prop is SAM's mask in the box plus the piece. Glasses are kept to the
    eyes' band (above the brows to the nose's tip): grown from dark lenses, they took the hair.
+   What the segmenter and SAM find of glasses is the lenses: the rims and temples, a few pixels wide
+   just outside them, stay in the head, where the GPU redraw drew them back as frames. So when the
+   parts are made, taken glasses take their host's pixels within 3.5 % of their width of them.
 4. **Cut it out** of every part (props are drawn in front of what they sit on), and give it a slot
    of its own at create (§4.6): template rigs gain slots, never lose any, so every control and clip
    still plays.
@@ -1506,7 +1509,9 @@ crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
   (the owner's report, 2026-12-02). So (as built 2026-12-02) the edit node is shown the made pixels
   as one flat magenta, the instruction per kind of part names that colour as where the part is
   hidden (never what was in front of it), and only the latent starts from the CPU fill, **noised
-  0.75 of the way**: at 0.9 and 1.0 the model kept the magenta. The result is scaled back and taken
+  0.75 of the way**: at 0.9 and 1.0 the model kept the magenta. The head's instruction is a face's:
+  no glasses, sunglasses or other eyewear and nothing in front of it, naming the features the face
+  mesh puts in its hidden pixels (eyes, brows, nose, the whole mouth and lips, chin). The result is scaled back and taken
   only in the made pixels. Measurements: [status/rigger](../status/rigger.md) Recent changes.
 - **Queued and resumed.** `POST` makes and stores the canvases (seconds of CPU) and answers the
   queued job; one redraw of a cut runs at a time (a second is refused while one runs, so two tabs or
