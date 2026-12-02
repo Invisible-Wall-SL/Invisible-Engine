@@ -16,8 +16,10 @@ import { notePodImage } from './runpod';
  * TWO different APIs, deliberately kept in one module because they are one workflow:
  * - GitHub REST for the build (dispatch + read runs), through the shared `github.ts`
  *   transport — see there for which credential it uses and why there are two candidates.
- * - RunPod REST (`https://rest.runpod.io/v1`) for the pod's image. NOT the GraphQL endpoint
- *   the rest of `runpod.ts` uses: changing a pod's image is only exposed on REST.
+ * - RunPod REST v2 (`https://api.runpod.io/v2`) for the pod's image. NOT the GraphQL endpoint
+ *   the rest of `runpod.ts` uses: changing a pod's image is only exposed on REST. RunPod
+ *   retired REST v1 (`rest.runpod.io/v1`) on 2026-11-15 and its host stopped resolving, which
+ *   every Update showed as a bare "fetch failed".
  *
  * Everything here is FAIL-SAFE in the same way as `runpod.ts` — no throw, and an error is
  * returned as text for the caller to SHOW rather than swallow. That is not politeness: this
@@ -30,7 +32,7 @@ export const POD_IMAGE_REPO = 'ghcr.io/invisible-wall-sl/atlas-comfy-pod';
 /** The workflow that builds it, by file name — the form GitHub's API accepts as an id. */
 const BUILD_WORKFLOW = 'atlas-comfy-pod.yml';
 
-const RUNPOD_REST = 'https://rest.runpod.io/v1';
+const RUNPOD_REST = 'https://api.runpod.io/v2';
 const FETCH_TIMEOUT_MS = 8_000;
 
 /** One CI build of the pod image. */
@@ -147,21 +149,40 @@ export interface PodImageState {
 	networkVolumeId?: string;
 }
 
+/** The v2 `Pod` fields read here (`GET /v2/pods/{id}`). */
 interface RunpodRestPod {
-	imageName?: string;
+	image?: unknown;
 	ports?: unknown;
-	volumeMountPath?: string;
-	networkVolumeId?: string;
+	mounts?: {
+		network?: { volumeId?: unknown; path?: unknown }[];
+		persistent?: { path?: unknown };
+	};
 }
+
+const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
 function readPodImageState(pod: RunpodRestPod | null | undefined): PodImageState {
 	const ports = Array.isArray(pod?.ports) ? pod.ports.map((p) => String(p)) : undefined;
+	const network = Array.isArray(pod?.mounts?.network) ? pod.mounts.network[0] : undefined;
 	return {
-		imageName: typeof pod?.imageName === 'string' ? pod.imageName : undefined,
+		imageName: text(pod?.image),
 		ports,
-		volumeMountPath: typeof pod?.volumeMountPath === 'string' ? pod.volumeMountPath : undefined,
-		networkVolumeId: typeof pod?.networkVolumeId === 'string' ? pod.networkVolumeId : undefined,
+		volumeMountPath: text(network?.path) ?? text(pod?.mounts?.persistent?.path),
+		networkVolumeId: text(network?.volumeId),
 	};
+}
+
+/**
+ * Why a request got no answer. Node's fetch says only "fetch failed" for anything below HTTP —
+ * DNS, TCP, TLS — and keeps the reason in `cause`; without it a retired host reads as a blip.
+ */
+function networkError(err: unknown): string {
+	if (!(err instanceof Error)) return 'RunPod request failed.';
+	if (err.name === 'AbortError')
+		return `RunPod did not answer within ${FETCH_TIMEOUT_MS / 1000} s.`;
+	const cause = err.cause as { code?: unknown; message?: unknown } | undefined;
+	const why = [cause?.code, cause?.message].filter((p) => typeof p === 'string' && p).join(' ');
+	return why ? `${err.message} (${why})` : err.message;
 }
 
 async function runpodRest(
@@ -184,13 +205,15 @@ async function runpodRest(
 			signal: controller.signal,
 		});
 		const body = (await res.json().catch(() => null)) as
-			(RunpodRestPod & { error?: string; message?: string }) | null;
+			| (RunpodRestPod & { detail?: string; title?: string; error?: string; message?: string })
+			| null;
 		if (!res.ok) {
-			return { error: `RunPod ${res.status}: ${body?.error ?? body?.message ?? res.statusText}` };
+			const why = body?.detail ?? body?.title ?? body?.error ?? body?.message ?? res.statusText;
+			return { error: `RunPod ${res.status}: ${why}` };
 		}
 		return { pod: body ?? {} };
 	} catch (err) {
-		return { error: err instanceof Error ? err.message : 'RunPod request failed.' };
+		return { error: networkError(err) };
 	} finally {
 		clearTimeout(timer);
 	}
@@ -208,12 +231,11 @@ export async function podImageState(
 /**
  * Point a pod at a different image.
  *
- * READ FIRST, ALWAYS. The GET is not decoration — it is what makes this safe to ship without
- * ever having called RunPod's REST API from here. It validates the base URL and the auth
- * before anything mutates, so a wrong guess fails as a read; and it captures the pod's ports
- * and volume mount so the caller can prove a PATCH sending ONLY `imageName` left them alone.
- * RunPod documents this call as "potentially triggering a reset", and a reset that silently
- * dropped `/workspace` or the TCP port would cost far more than a wrong badge.
+ * READ FIRST, ALWAYS. The GET validates the base URL and the auth before anything mutates, so
+ * a wrong guess fails as a read; and it captures the pod's ports and volume mount so the caller
+ * can prove a PATCH sending ONLY `image` left them alone (a v2 PATCH changes only the fields it
+ * is sent). A reset that silently dropped `/workspace` or the TCP port would cost far more than
+ * a wrong badge.
  *
  * Returns before/after so the UI can show what actually changed rather than assert success.
  */
@@ -231,7 +253,7 @@ export async function setPodImage(
 
 	const patched = await runpodRest(`/pods/${encodeURIComponent(podId)}`, {
 		method: 'PATCH',
-		body: JSON.stringify({ imageName }),
+		body: JSON.stringify({ image: imageName }),
 	});
 	if (patched.error) return { ok: false, before: before.state, error: patched.error };
 
