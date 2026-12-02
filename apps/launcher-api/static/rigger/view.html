@@ -1089,7 +1089,7 @@
             <button id="f2rSave" disabled title="Keep the touch-ups with the cut: the brush's and the lasso's, the props (added, removed, ✓ / ✗, motion, bone) and the frame each part is cut from. Nothing is cut again.">💾 Keep touch-ups</button>
           </div>
           <details class="wsSec" id="f2rBgSec">
-            <summary title="🧽 Background — how a frame drawn on an opaque background has it taken off before the cut. Kept with the cut: ✂ Edit cut opens it with these, and 🔄 Update rig keeps the cut they made. A change cuts the frame again by itself, in seconds (unless the brush's touch-ups are not kept yet: then ✂ Re-cut applies it). The hatching on ▣ This frame is what was taken off; ◑ Cut-out shows the cut on its own. A frame drawn on transparency is cut as it is.">🧽 Background</summary>
+            <summary title="🧽 Background — how a frame drawn on an opaque background has it taken off before the cut. Kept with the cut: ✂ Edit cut opens it with these, and 🔄 Update rig keeps the cut they made. A change cuts the frame again by itself, in seconds, while the cut has no touch-ups; once it has some, kept or not, ✂ Re-cut applies it, asking first (a cut with touch-ups kept is re-cut beside it: the kept one stays). The hatching on ▣ This frame is what was taken off; ◑ Cut-out shows the cut on its own. A frame drawn on transparency is cut as it is.">🧽 Background</summary>
             <div class="f2rRow" title="Which takes the background off. CPU key: the border's colour keyed out, SAM 2.1 deciding what is like it (the default). SAM only: SAM's outline alone, its edge refined on the picture's (for a busy background). GPU: BiRefNet on ⚙ Run generation on; the CPU takes over if it fails or does not answer within 100 s. Every frame cut for a part follows this too.">
               <select id="f2rRemover" style="flex:1;min-width:0;margin:0;"><option value="key">CPU key + SAM</option><option value="sam">SAM only</option><option value="gpu">GPU (BiRefNet)</option></select>
             </div>
@@ -10995,6 +10995,9 @@ const f2r = {
   matte: { ...F2R_MATTE }, matteFor: null, matteTimer: 0, afterImg: null,
 };
 function f2rDirty(){ return f2r.brushDirty || f2r.propsDirty || f2r.sourcesDirty; }
+// The open cut has touch-ups a re-cut would replace: some not kept yet, or some 💾 kept with it
+// (`edited`, which a re-cut's cut.json does not carry).
+function f2rTouched(){ return f2rDirty() || !!(f2r.cut && f2r.cut.edited); }
 function f2rByHand(){ return !!f2r.plan && Object.values(f2r.plan).some((p) => p.byHand); }
 
 function f2rNote(t){ $("#f2rNote").textContent = t || ""; }
@@ -11321,6 +11324,8 @@ async function f2rLoadEditCuts(clip, gen){
     return;
   }
   if (f2r.busy) return;
+  // Read after a frame was cut here meanwhile, it does not take that cut's place: its frame opens it.
+  if (f2r.cut){ f2rNote("the cut this rig was made from is frame " + mine.frame + "'s: click it in the strip to open it"); return; }
   await f2rOpenSaved(mine);
   if (frameSrc.doc && mine.etag !== frameSrc.doc.cutEtag) f2rNote("the cut was touched up or re-cut since this rig was made: 🔄 Update rig makes the parts from it as it is now");
 }
@@ -11332,8 +11337,8 @@ async function f2rOpenSaved(c){
   const unwait = f2rWait("opening frame " + c.frame + "'s kept cut…");
   try {
     const [frameImg, labelsImg, track, sourceImg] = await Promise.all([
-      f2rLoadImage(c.urls.frame), f2rLoadImage(c.urls.labels),
-      fetch(c.urls.track).then((r) => r.ok ? r.json() : Promise.reject(new Error("the cut's joints are gone"))),
+      f2rLoadFresh(c.urls.frame), f2rLoadFresh(c.urls.labels, true),
+      fetch(c.urls.track, { cache: "no-cache" }).then((r) => r.ok ? r.json() : Promise.reject(new Error("the cut's joints are gone"))),
       f2rSourceOf(c),
     ]);
     if (gen !== f2r.gen) return;
@@ -11360,7 +11365,7 @@ function f2rLabelsOf(labelsImg){
 
 function f2rSelect(i){
   if (f2r.busy) return;
-  if (i !== f2r.sel && f2rDirty() && !confirm("Another frame drops this cut's touch-ups. Go on?")) return;
+  if (f2rDirty() && !confirm(i === f2r.sel ? "Opening frame " + i + " again drops the touch-ups you did not 💾 keep. Go on?" : "Another frame drops this cut's touch-ups. Go on?")) return;
   f2r.sel = i;
   f2r.frame = JSON.parse(JSON.stringify(f2r.track.frames[i]));
   Object.assign(f2r, { cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN });
@@ -11641,8 +11646,8 @@ function f2rSourceCut(job){
   const entry = (f2r.sourceCuts[job] = { data: null }), gen = f2r.gen;
   const done = () => { if (gen === f2r.gen){ f2r.composite = null; f2rDraw(); } };
   Promise.all([
-    f2rLoadImage(c.urls.frame), f2rLoadImage(c.urls.labels),
-    fetch(c.urls.track).then((r) => (r.ok ? r.json() : Promise.reject(new Error("the cut's joints are gone")))),
+    f2rLoadFresh(c.urls.frame), f2rLoadFresh(c.urls.labels, true),
+    fetch(c.urls.track, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("the cut's joints are gone")))),
     f2rSourceOf(c),
   ]).then(([img, lab, track, source]) => {
     const [w, h] = c.size, labels = f2rLabelsOf(lab);
@@ -11823,6 +11828,14 @@ function f2rLoadImage(url){
     im.src = url;
   });
 }
+// A cut's picture as stored now: a page hands back a picture it has drawn under the same URL whatever
+// its headers say, so a label map opened again after 💾 would be the one from before the touch-ups.
+// `exact`: a label map, its values read as stored (no colour management).
+async function f2rLoadFresh(url, exact){
+  const r = await fetch(url, { cache: "no-cache" });
+  if (!r.ok) throw new Error("could not load " + url);
+  return createImageBitmap(await r.blob(), exact ? { colorSpaceConversion: "none" } : {});
+}
 
 // A frame drawn on an opaque background has it taken off by the cut (frame-to-rig §4.3b): `matte`
 // says how, and the frame as drawn (`source`) is shown under the taken-off area, hatched, for the
@@ -11830,7 +11843,7 @@ function f2rLoadImage(url){
 function f2rMatted(){ return !!(f2r.cut && f2r.cut.matte); }
 function f2rBackground(){ return f2r.matte.remover === "gpu" ? "gpu" : "cpu"; }
 function f2rSourceOf(cut){
-  return cut.matte && cut.urls && cut.urls.source ? f2rLoadImage(cut.urls.source).catch(() => null) : Promise.resolve(null);
+  return cut.matte && cut.urls && cut.urls.source ? f2rLoadFresh(cut.urls.source).catch(() => null) : Promise.resolve(null);
 }
 function f2rMatteNote(cut){
   const m = cut.matte;
@@ -11890,13 +11903,13 @@ function f2rMatteSync(){
   f2rMatteUi();
 }
 // A setting changed: kept for the next frame, and the frame cut again with it after a moment — when
-// its background was taken off and nothing the re-cut would replace is unkept.
+// its background was taken off and the cut has no touch-ups, kept or not, that the re-cut would replace.
 function f2rMatteChanged(){
   tlSavePref("f2rMatte", f2rMatteBody(f2r.matte, false));
   f2rMatteUi();
   clearTimeout(f2r.matteTimer);
   if (!f2rMatted()) return;
-  if (f2r.brushDirty){ f2rNote("🧽 changed: ✂ Re-cut applies it (it replaces the brush's touch-ups)"); return; }
+  if (f2rTouched()){ f2rNote("🧽 changed: ✂ Re-cut applies it (it replaces the touch-ups" + (f2rDirty() ? "" : " kept with this cut") + ")"); return; }
   f2r.matteTimer = setTimeout(() => {
     if (!$("#f2rModal").classList.contains("open")) return;
     if (f2r.busy){ f2rMatteChanged(); return; }
@@ -11953,13 +11966,15 @@ function f2rBrushedPixels(frameImg, sourceImg, labels, w, h){
   return base;
 }
 
-// ✂ Cut, or (`auto`) the re-cut a 🧽 Background change asks for, which never replaces touch-ups.
+// ✂ Cut, or (`auto`) the re-cut a 🧽 Background change asks for, which never replaces touch-ups. A cut
+// with touch-ups kept is re-cut into a folder of its own, so the kept cut stays as it was kept.
 async function f2rCut(auto){
   if (f2r.busy || f2r.sel < 0 || !f2r.clip) return;
-  if (auto === true && f2r.brushDirty) return;
-  if (auto !== true && f2r.brushDirty && !confirm("Re-cutting replaces the brush's touch-ups. Go on?")) return;
+  if (auto === true && f2rTouched()) return;
+  if (auto !== true && f2rTouched() && !confirm(f2rDirty() ? "Re-cutting replaces the touch-ups you did not 💾 keep. Go on?" : "Re-cutting replaces the touch-ups kept with this cut (the kept cut stays kept, but this dialog moves on to the new cut). Go on?")) return;
   clearTimeout(f2r.matteTimer);
   const gen = f2r.gen, sel = f2r.sel, background = f2rBackground(), matte = f2rMatteBody(f2r.matte, true);
+  const into = f2r.cut && !f2r.cut.edited ? f2r.cut.job : undefined;
   f2r.busy = true;
   $("#f2rCut").disabled = true;
   f2rNote((f2r.cut ? "re-cutting…" : "cutting… (the first cut on the service loads the models: up to a minute)") + (background === "gpu" ? " — 🧽 the GPU takes an opaque background off" : ""));
@@ -11967,11 +11982,11 @@ async function f2rCut(auto){
   try {
     const r = await fetch("/api/rigger/from-frame", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clipId: f2r.clip.id, frame: sel, track: f2r.frame, templateId: f2r.tpl.id, job: f2r.cut ? f2r.cut.job : undefined, background, matte }),
+      body: JSON.stringify({ clipId: f2r.clip.id, frame: sel, track: f2r.frame, templateId: f2r.tpl.id, job: into, background, matte }),
     });
     if (!r.ok) throw new Error(await respErr(r));
     const cut = await r.json();
-    const [frameImg, labelsImg, sourceImg] = await Promise.all([f2rLoadImage(cut.urls.frame), f2rLoadImage(cut.urls.labels), f2rSourceOf(cut)]);
+    const [frameImg, labelsImg, sourceImg] = await Promise.all([f2rLoadFresh(cut.urls.frame), f2rLoadFresh(cut.urls.labels, true), f2rSourceOf(cut)]);
     if (gen !== f2r.gen || sel !== f2r.sel) return;
     cut.saved = Date.now();
     f2r.saved = [cut, ...f2r.saved.filter((c) => c.frame !== sel)];
@@ -12427,7 +12442,7 @@ async function f2rSave(){
     const r = await fetch("/api/rigger/from-frame/edits", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || j.message || ("HTTP " + r.status));
-    Object.assign(cut, { etag: j.etag, saved: Date.now(), names: j.names || cut.names, parts: j.parts || cut.parts, props: j.props || cut.props, sources: j.sources || {} });
+    Object.assign(cut, { etag: j.etag, saved: Date.now(), edited: new Date().toISOString(), names: j.names || cut.names, parts: j.parts || cut.parts, props: j.props || cut.props, sources: j.sources || {} });
     Object.assign(f2r, { brushDirty: false, propsDirty: false, namesDirty: false, sourcesDirty: false });
     f2rBuildOverlay();
     f2rNote("touch-ups kept with the cut");
@@ -13092,7 +13107,13 @@ function reportFrameUpdate(stem, rep, unrecorded, redrawn = ""){
 function wireFrameToRig(){
   $("#f2rClose").onclick = closeFrameToRig;
   $("#f2rModal").onmousedown = (e) => { if (e.target === $("#f2rModal")) closeFrameToRig(); };
-  $("#f2rClip").onchange = () => f2rPickClip($("#f2rClip").value);
+  $("#f2rClip").onchange = () => {
+    if ((f2rDirty() || f2r.moved || f2rByHand()) && !confirm("Another clip drops what you did not 💾 keep on this one — touch-ups, dragged joints, the frames you picked for parts. Go on?")){
+      $("#f2rClip").value = f2r.clip ? f2r.clip.id : "";
+      return;
+    }
+    f2rPickClip($("#f2rClip").value);
+  };
   $("#f2rReuse").onclick = f2rReuse;
   $("#f2rStartOver").onclick = f2rStartOver;
   $("#f2rUndoStart").onclick = f2rUndoStartOver;
