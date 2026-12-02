@@ -82,6 +82,7 @@ def fixture_cut() -> tuple[dict, np.ndarray]:
         return tuple(round(float(v), 3) for v in [*np.ravel(pos), -1, *np.ravel(neg), -2, *box])
 
     masks = {key(p["pos"], p["neg"], p["box"]): (bits >> k) & 1 for k, p in enumerate(stored)}
+    sure = float(json.loads((FIX / "reference.json").read_text(encoding="utf8"))["mask_logit"])
 
     class StubSam:
         def embed(self, rgb):
@@ -93,7 +94,7 @@ def fixture_cut() -> tuple[dict, np.ndarray]:
                 m = np.zeros((H, W), np.int64)
                 x0, y0, x1, y1 = (int(v) for v in box)
                 m[y0:y1 + 1, x0:x1 + 1] = drawn[y0:y1 + 1, x0:x1 + 1]
-            return np.where(m > 0, 1.0, -1.0).astype(np.float32)
+            return np.where(m > 0, sure, -sure).astype(np.float32)
 
     real = R.accessories
     R.accessories = lambda rgb, seg: drawn.astype(np.float32)

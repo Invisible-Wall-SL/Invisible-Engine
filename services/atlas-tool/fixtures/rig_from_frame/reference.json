@@ -11,18 +11,20 @@
   "torso"
  ],
  "stats": {
-  "unclaimed_px": 4566,
   "visible_px": 85204,
-  "reassigned_px": 148
+  "unclaimed_px": 3115,
+  "face_px": 0,
+  "reassigned_px": 75
  },
+ "mask_logit": 8.0,
  "px": {
-  "hand_r": 4837,
-  "lower_arm_r": 3978,
-  "upper_arm_r": 5851,
-  "hand_l": 4760,
-  "lower_arm_l": 4838,
-  "upper_arm_l": 5070,
-  "head": 13794,
-  "torso": 42076
+  "hand_r": 4992,
+  "lower_arm_r": 4258,
+  "upper_arm_r": 5795,
+  "hand_l": 4794,
+  "lower_arm_l": 4849,
+  "upper_arm_l": 5166,
+  "head": 13714,
+  "torso": 41636
  }
 }

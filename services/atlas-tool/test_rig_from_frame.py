@@ -6,7 +6,7 @@ The fixture (`fixtures/rig_from_frame/`, made by `tools/frame-to-rig/make_fixtur
 half-body character with fixed joints and torch SAM 2.1 small's mask for every prompt. Here SAM
 answers those masks, so the job runs end to end without its models: the prompts are the ones the
 reference was made with; the partition gives every visible pixel exactly one part, front to back,
-the capsules taking what SAM left, then the neck cut off the head and the torso by geometry
+weighed against the joints, then the neck cut off the head and the torso by geometry
 (below the jaw, above the shoulders, within its width; not prompted); the props are named by where they sit and the
 hair cap on top of the head is not taken; a clip frame packed turned comes back upright; the job
 refuses a sheet outside its project and a model that is not the pinned one, and writes its five
@@ -59,11 +59,17 @@ def key(pos, neg, box) -> tuple:
 
 
 MASK = {key(p["pos"], p["neg"], p["box"]): (bits >> k) & 1 for k, p in enumerate(stored)}
+# A part's prompt whose negatives or box moved with the face (a stand-in face: the torso's box
+# reaches its nape) is answered by its points along the part.
+BY_POINTS = {key(p["pos"], [], []): (bits >> k) & 1 for k, p in enumerate(stored)
+             if not p["name"].startswith("prop:")}
+SURE = float(ref["mask_logit"])
 
 
 class StubSam:
-    """SAM as the reference recorded it; any other prompt (the props step's) grows to the drawn
-    prop it points into, inside its box."""
+    """SAM as the reference recorded it, as sure of each mask as SAM is of a drawn part (a prompt
+    for the same points with other negatives or another box answered as it); any other prompt (the
+    props step's) grows to the drawn prop it points into, inside its box."""
 
     def __init__(self):
         self.calls = []
@@ -75,10 +81,12 @@ class StubSam:
         self.calls.append((pos, neg, box))
         m = MASK.get(key(pos, neg, box))
         if m is None:
+            m = BY_POINTS.get(key(pos, [], []))
+        if m is None:
             m = np.zeros((H, W), np.int64)
             x0, y0, x1, y1 = (int(v) for v in box)
             m[y0:y1 + 1, x0:x1 + 1] = drawn[y0:y1 + 1, x0:x1 + 1]
-        return np.where(m > 0, 1.0, -1.0).astype(np.float32)
+        return np.where(m > 0, SURE, -SURE).astype(np.float32)
 
 
 # --- the prompts the reference was made with ------------------------------------------------------
@@ -125,6 +133,12 @@ check("every part the template has is prompted but the neck (cut by geometry)",
 check("an arm is prompted along its bone and kept off its neighbours",
       len(prm["upper_arm_l"][0]) == 3 and len(prm["upper_arm_l"][1]) == 3
       and all(prm["upper_arm_l"][2][0] <= x <= prm["upper_arm_l"][2][2] for x, _ in prm["upper_arm_l"][0]))
+_sh_w = float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))
+_box = prm["upper_arm_l"][2]
+_reach = min(min(j["shoulder_l"][0], j["elbow_l"][0]) - _box[0], _box[2] - max(j["shoulder_l"][0], j["elbow_l"][0]))
+check("an arm's box takes in its widest sleeve (SAM keeps inside its box: a tight one cut a baggy "
+      "sleeve square)", _reach >= 0.29 * _sh_w or _box[0] <= 0 or _box[2] >= W - 1,
+      f"{_reach:.0f} px past its joints of a {_sh_w:.0f} px shoulder width")
 check("front to back follows the template's draw order (the `_r` arm over the `_l`, the head over "
       "the torso)", R.front_to_back(slots, parts) == ref["names"], str(R.front_to_back(slots, parts)))
 
@@ -140,9 +154,11 @@ exp_names = R.front_to_back(slots, [*ref["names"], "neck"])
 exp = np.full((H, W), R.BACKGROUND, np.uint8)
 for i, n in enumerate(exp_names):
     exp[neck_ref if n == "neck" else ref_masks[n] & ~neck_ref] = i
+R.despeck(exp, len(exp_names), int(vis.sum()))
 check("the cut's parts are the reference's and the neck, in the draw order",
       res["names"] == exp_names, str(res["names"]))
-check("the cut equals the partition of torch's masks, the neck split off it", np.array_equal(lab, exp),
+check("the cut equals the partition of torch's masks, the neck split off it, its slivers joined to "
+      "their neighbours", np.array_equal(lab, exp),
       f"{int((lab != exp).sum())} px differ")
 top, base, r_neck = R.neck_axis(j)
 ab = base - top
@@ -162,15 +178,9 @@ check("no neck showing, none is cut (the head and the torso keep their pixels)",
       not R.split_neck(tiny, j).any())
 check("every visible pixel is in exactly one part, nothing outside the character",
       bool(((lab != R.BACKGROUND) == vis).all()))
-check("the capsules took what SAM left, the islands joined a neighbour",
-      res["report"]["stats"] == ref["stats"], f"{res['report']['stats']} vs {ref['stats']}")
-claimed = [((bits >> k) & 1).astype(bool) & vis for k in range(len(ref["names"]))]
-pairs = [(f, b, claimed[f] & claimed[b]) for f in range(len(claimed)) for b in range(f + 1, len(claimed))]
-pairs = [(f, b, m) for f, b, m in pairs if m.any()]
-check("a pixel two parts claim goes to the front one (a hand over its forearm, a forearm over its "
-      "upper arm)", len(pairs) >= 3
-      and all(bool((lab[m & ~neck_ref] == exp_names.index(ref["names"][f])).all()) for f, _, m in pairs),
-      str([(ref["names"][f], ref["names"][b], int(m.sum())) for f, b, m in pairs]))
+check("the partition's account (what no mask claimed, the face given to the head, the specks moved) "
+      "is the reference's", res["report"]["stats"] == ref["stats"],
+      f"{res['report']['stats']} vs {ref['stats']}")
 check("no part is left out", not res["report"]["not_cut"], str(res["report"]["not_cut"]))
 
 # --- props --------------------------------------------------------------------------------------
@@ -339,7 +349,27 @@ def g_head_needs_face() -> bool:
                  "head" in said and "frame 7" in said and "frame chip" in said and tracked_ok, said)
 
 
-FACE_GUARDS = {"stand_in": g_stand_in, "faceless_cut": g_faceless_cut, "head": g_head_needs_face}
+def g_no_slivers() -> bool:
+    """What the props and the neck leave of a part (the skin between a chain's links) and a prop's
+    crumbs join their neighbours: no part or prop keeps a piece but its biggest under a speck."""
+    R.accessories = lambda rgb, seg: drawn.astype(np.float32)
+    try:
+        got = R.cut(rgba, track, slots, sam=StubSam(), seg=object())
+    finally:
+        R.accessories = real_accessories
+    small = max(R.SPECK_PX, int(R.SPECK * int(vis.sum())))
+    left = {}
+    for i, n in enumerate(got["names"]):
+        _, _, st, _ = cv2.connectedComponentsWithStats((got["labels"] == i).astype(np.uint8), connectivity=8)
+        areas = sorted(st[1:, cv2.CC_STAT_AREA].tolist(), reverse=True)
+        if any(a < small for a in areas[1:]):
+            left[n] = [a for a in areas[1:] if a < small]
+    return check("what the props and the neck leave of a part, and a prop's crumbs, join their "
+                 "neighbours", not left and got["report"]["despecked_px"] > 0, str(left))
+
+
+FACE_GUARDS = {"stand_in": g_stand_in, "faceless_cut": g_faceless_cut, "head": g_head_needs_face,
+               "slivers": g_no_slivers}
 for _g in FACE_GUARDS.values():
     _g()
 
@@ -371,6 +401,7 @@ mutant("the face required of every frame cut", "joints_of", _face_required, "fac
 mutant("the stand-in a point on the nose", "stand_in_face",
        lambda P, sh_w: np.repeat(np.array([P[0][:2]], float), R.FACE_POINTS, 0), "stand_in")
 mutant("the head cut from a frame with no face", "need_face", lambda jj, frame: None, "head")
+mutant("slivers left where the props cut them", "despeck", lambda labels, count, visible_px: 0, "slivers")
 
 # --- the models ----------------------------------------------------------------------------------
 

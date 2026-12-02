@@ -437,8 +437,9 @@ const DIGIT_JOINTS = {
 	pinky: [17, 18, 19],
 };
 /** The share of a hand's drawn area a pose may fold over itself: a thumb folded in lies over its
- *  palm, which one mesh can only draw as a fold (measured 2.2%; a fist 0.9%). */
-const FOLD_MAX = 0.03;
+ *  palm, which one mesh can only draw as a fold (measured 3.4% with the hand's drawn outline its
+ *  own — 2.2% when the cut left that outline to the torso behind it; a fist 1.6%). */
+const FOLD_MAX = 0.045;
 const TIPS = { thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 };
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -1801,7 +1802,7 @@ const GUARDS = {
 			ok('a fist, a spread, the thumb in and out pose it finite', finite) &
 			ok('crack-free: no gap opens in a curl or a thumb folded in', cracks === 0, `${cracks} px`) &
 			ok(
-				'and under 3% of the drawn hand folds over itself (a thumb in over the palm)',
+				'and under 4.5% of the drawn hand folds over itself (a thumb in over the palm)',
 				folds < FOLD_MAX,
 				`${(folds * 100).toFixed(2)}%`,
 			) &

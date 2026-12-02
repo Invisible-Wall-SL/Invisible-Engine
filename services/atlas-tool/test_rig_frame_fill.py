@@ -1251,6 +1251,24 @@ def detail_run() -> bool:
     after_doc = job_doc(fid)
     first = R2.get(f"{root}/{A}.gpu.png")
     sent = len(FAKE.submitted)
+    # Each crop stitched from its own pass's picture: the fake's answer to what each pass was shown,
+    # stitched as the job does. (One colour paints every pass, so where the hidden areas lie alike
+    # in each crop, a stitch from the wrong pass would look painted all the same.)
+    own = True
+    for n, got in ((A, first), (B, R2.get(f"{root}/{B}.gpu.png"))):
+        pics = {}
+        for g in FAKE.submitted[:sent]:
+            mt = re.match(rf"^ftr_{fid}_(.+)_c(\d+)\.png$", g["load"]["inputs"]["image"])
+            if mt and mt.group(1) == n:
+                pics[int(mt.group(2))] = F.picture(paint(FAKE.uploads[g["load"]["inputs"]["image"]],
+                                                         FAKE.uploads[g["mask_img"]["inputs"]["image"]]))
+        crops = after_doc["parts"][n]["crops"]
+        if got is None or sorted(pics) != list(range(len(crops))):
+            own = False
+            continue
+        want = F.detail_after(rgba(R2.get(f"{root}/{n}.cpu.png")), made_mask(n), crops,
+                              [pics[k] for k in range(len(crops))], int(after_doc["parts"][n]["seed"]))
+        own &= np.array_equal(rgba(got), want)
 
     def between(d: dict) -> dict:
         d["parts"][A].update(status="queued", crop=d["parts"][A]["passes"] - 1, ref=None, attempts=0)
@@ -1294,6 +1312,7 @@ def detail_run() -> bool:
                   planned, {n: doc["parts"][n].get("passes") for n in (A, B)})
             & check("… each pass runs once on the fake ComfyUI, shown exactly its own crop at its model size",
                     ran and sent == passes and sizes, (sent, passes))
+            & check("… and each crop is stitched from its own pass's picture", own)
             & check("… a part left between its passes goes on from there: only what is left is sent, "
                     "and it is stitched with the pass kept from before", resumed)
             & check("… the crops stitched into the made pixels at the canvas's own size: the frame's own "

@@ -16,8 +16,9 @@ negative falls on, 2 px wider, inside the box. Asserted, with Full body's slots 
 - prompts: each leg segment's points lie on its own drawing, none on the arm or hand over it, which
   is a negative; an arm over a leg takes that leg as a negative; the torso stops at the waist;
 - the cut: every drawn part's pixels are its own (the thigh under the forearm and hand too, its far
-  side kept rather than handed to the forearm), the forearm and hand over the knee keep theirs, the
-  torso takes none of the pelvis; a leg below the picture's edge is not cut;
+  side kept rather than handed to the forearm), the forearm and hand over the knee keep theirs (the
+  thigh under them takes none), the torso takes none of the pelvis; a leg below the picture's edge
+  is not cut;
 - the parts job: each leg is drawn on behind what covers it along its bone (its profile), the thigh
   across the forearm whole, the knee and the ankle with round ends;
 - every guard is proven live by a planted mutant: the step it guards broken, the guard must fail.
@@ -67,6 +68,10 @@ def on(pts) -> list[str]:
     return out
 
 
+# As sure of its mask as SAM is of a drawn part (the half-body gate's recorded masks are read so).
+SURE = float(json.loads((HALF / "reference.json").read_text(encoding="utf8"))["mask_logit"])
+
+
 class DrawnSam:
     """A good SAM: the drawn parts the positive points fall on less those a negative falls on (the
     most-hit one when that leaves none), 2 px wider, inside the box."""
@@ -84,7 +89,7 @@ class DrawnSam:
         x0, y0, x1, y1 = (int(v) for v in box)
         inbox = np.zeros_like(m)
         inbox[y0:y1 + 1, x0:x1 + 1] = True
-        return np.where(m & inbox, 1.0, -1.0).astype(np.float32)
+        return np.where(m & inbox, SURE, -SURE).astype(np.float32)
 
 
 def shares(labels: np.ndarray, names: list[str]) -> dict:
@@ -160,8 +165,11 @@ def guards() -> dict[str, bool]:
     g["the cut: the thigh under the forearm and hand keeps at least 0.7 of its pixels"] = (
         own["thigh_r"] >= 0.7)
     g["the cut: the thigh is the thigh's on every side of the forearm and hand"] = split_kept(lab, names)
-    g["the cut: the forearm and hand over the knee keep theirs"] = (
-        own["lower_arm_r"] >= 0.9 and own["hand_r"] >= 0.95)
+    # The hand gives its own forearm the round base of its drawn palm past the wrist (the joint's cut),
+    # and the thigh under them takes none of either.
+    g["the cut: the forearm and hand over the knee keep theirs, the thigh under them takes none"] = (
+        own["lower_arm_r"] >= 0.9 and own["hand_r"] >= 0.9
+        and sh["lower_arm_r"].get("thigh_r", 0.0) <= 0.05 and sh["hand_r"].get("thigh_r", 0.0) <= 0.05)
     g["the cut: the torso takes none of the pelvis or the legs"] = (
         sum(sh[p].get("torso", 0.0) for p in ("pelvis", *LEG_SEGS)) <= 0.1)
     g["the cut: every visible pixel in exactly one part, nothing left out"] = (
@@ -268,7 +276,11 @@ mutant("no leg under an arm as the arm's negative", R, "_seg_dist", lambda p, a,
        "prompts: the forearm across the knee takes that leg as a negative")
 mutant("the torso down to the hips over the pelvis", R, "WAIST", 1.3,
        "prompts: the torso stops at the waist")
-mutant("a piece the forearm cuts off the thigh handed to the forearm", R, "SPLIT_INSIDE", 2.0,
+# The thigh stays one piece round the hand's end here; the rule that keeps a limb's piece cut off
+# by a part in front is gated on a thigh cut clean in two (test_rig_cut_partition.py).
+mutant("the thigh's points on the forearm over it, its far side going with the arm", R, "along_clear",
+       lambda a, b, pieces, n=3: [np.asarray(a, float) + (np.asarray(b, float) - a) * t
+                                  for t in (0.3, 0.55, 0.8)],
        "the cut: the thigh is the thigh's on every side of the forearm")
 mutant("a leg below the picture prompted all the same", R, "LEG_IN_PICTURE", 0.0,
        "a leg below the picture's edge is not cut")
