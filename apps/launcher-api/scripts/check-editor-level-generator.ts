@@ -12,16 +12,20 @@
  *  3. The sequence: laid out from the cycle, a boundary dragged stays between its neighbours, a
  *     stretch splits and drops, a scope's own sequence is kept apart from every level's.
  *  4. The strip's colours: the grass as tinted, and a name's ink readable on its floor.
+ *  5. A biome's walk: set on a kind, kept through the save, played by the level, and drawn on the
+ *     stage as a line down each bank only when some kind sets one.
  */
 import assert from 'node:assert/strict';
 
 import {
 	ONLINE_GENERATORS,
 	SALMONS_BIOMES,
+	SALMONS_BIOME_WALK,
 	generatorParams,
 	resolveBiomes,
 } from 'engine-mechanics';
-import { LEVELS_GENERATOR_DEFAULTS, normalizeShapedLevels } from 'game-config';
+import { FIELD_DRAWINGS, type LayoutNode } from 'engine-layout';
+import { LEVELS_BIOME_LIMITS, LEVELS_GENERATOR_DEFAULTS, normalizeShapedLevels } from 'game-config';
 
 import { setBiomes, setGenerator } from '../src/lib/editor/generatedLevel';
 import {
@@ -180,6 +184,39 @@ check('the strip’s colours: the grass as tinted, a name readable on its floor'
 	assert.equal(grassOf({ ...first, grassTint: '#ff8080' }), '#5d461b');
 	assert.equal(inkOn('#28591e'), '#ffffff', 'white on the original’s dark floor');
 	assert.equal(inkOn('#f0e8c0'), '#111318', 'near-black on a pale one');
+});
+
+check('a biome’s walk: kept, played, and drawn on the stage only when set', () => {
+	assert.equal(SALMONS_BIOME_WALK, 12);
+	assert.deepEqual(LEVELS_BIOME_LIMITS.walk, [2, 40]);
+	const on = builtInBiomes();
+	const tight = patchBiome(on, 'forest1', { walk: 6 });
+	assert.equal(tight.kinds?.find((k) => k.id === 'forest1')?.walk, 6);
+	const levels = setBiomes({ seeds: [1] }, tight);
+	assert.deepEqual(normalizeShapedLevels(levels)?.biomes, tight, 'kept through the save’s read');
+	assert.equal(biomesOf(tight, 1).kinds[0].walk, 6);
+	assert.equal(biomesOf(on, 1).kinds[0].walk, undefined, 'unset: the default 12 plays');
+	const back = patchBiome(tight, 'forest1', { walk: undefined });
+	assert.equal(back.kinds?.find((k) => k.id === 'forest1')?.walk, undefined, 'reset: unset');
+	const lines = (biomes: typeof on) => {
+		const made = ONLINE_GENERATORS.salmonsMap.make(1, setBiomes({ seeds: [1] }, biomes));
+		const node = FIELD_DRAWINGS.salmonsMap(made as Parameters<typeof FIELD_DRAWINGS.salmonsMap>[0]);
+		const children = (node as { children?: LayoutNode[] }).children ?? [];
+		return children.filter((c) => c.id.startsWith('river-walk-'));
+	};
+	assert.equal(lines(on).length, 0, 'no walk set: no line');
+	const drawn = lines(tight);
+	assert.ok(drawn.length >= 4, `${drawn.length} lines`);
+	const made = ONLINE_GENERATORS.salmonsMap.make(1, levels) as {
+		bands: { y: number; h: number; left: number }[];
+		grid: { cell: number; sourceRows: number };
+	};
+	const cell = made.grid.cell;
+	const first = made.bands.find((b) => b.y >= (made.grid.sourceRows + 10) * cell)!;
+	const left = drawn.find(
+		(c) => c.id.endsWith('-left') && c.y >= first.y && c.y < first.y + first.h,
+	)!;
+	assert.equal(left.x + 2, first.left + cell / 2 - 6 * cell, 'the forest1 rows: 6 cells out');
 });
 
 console.log(`check:editor-level-generator — ${passed} checks passed`);

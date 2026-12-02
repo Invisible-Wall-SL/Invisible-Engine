@@ -225,9 +225,35 @@ const onBlockedSide = (box, solid) => {
 };
 
 /**
+ * The box that stops `body` where its FEET meet `solid` (a solid with `feet`, px: a prop's
+ * footprint, such as a tree's trunk): a square `feet` px a side (at most the body) centred on the
+ * body's place, the point it is drawn in depth order by. Each side of the solid is drawn in by
+ * what the body's half is wider than its foot's, so the body's own box meets this one exactly where
+ * its foot meets the solid. It is inside out (its far side before its near side) when the body is
+ * wider than the solid and its foot together: `motion.js` reads a solid only by how far each of its
+ * sides lies from the body's opposite side, so it still stops, pushes back and slides round the
+ * body as its foot. Only the body's size is read, so the server and a device stop it alike.
+ */
+function feetBlocker(solid, body) {
+	const hw = body.shape === 'circle' ? body.r : body.shape === 'box' ? body.w / 2 : 0;
+	const hh = body.shape === 'circle' ? body.r : body.shape === 'box' ? body.h / 2 : 0;
+	const foot = solid.feet / 2;
+	return {
+		id: solid.id,
+		shape: 'box',
+		x: solid.body.x,
+		y: solid.body.y,
+		w: solid.w - 2 * (hw - Math.min(foot, hw)),
+		h: solid.h - 2 * (hh - Math.min(foot, hh)),
+		solid: true,
+	};
+}
+
+/**
  * Move a body for `dt` against a level's solids (`motion.js` `stepSolid`: x, then y, sliding along
  * a wall): the solids near its path, a one-way solid only while the body is wholly on the side it
- * blocks from, so a body coming from there is stopped and one from anywhere else passes. With a
+ * blocks from, so a body coming from there is stopped and one from anywhere else passes; a solid
+ * with `feet` stops only the body's foot ({@link feetBlocker}). With a
  * `slide` (`{ corner }`, `arcade.online.slide`) it is `stepSlide`: the body is also carried round a
  * solid that ends within `corner` of it, and the solids that near are looked at.
  */
@@ -244,7 +270,7 @@ export function moveAgainstSolids(body, dt, solids, field, slide) {
 	};
 	const near = [];
 	for (const solid of queryStatic(solids, swept)) {
-		if (onBlockedSide(box, solid)) near.push(solid.body);
+		if (onBlockedSide(box, solid)) near.push(solid.feet ? feetBlocker(solid, body) : solid.body);
 	}
 	if (!near.length) return stepBody(body, dt, field);
 	stepSlide(body, dt, near, field, slide);
@@ -270,7 +296,9 @@ export const levelCell = (field) => Math.max(128, Math.ceil(Math.max(field.w, fi
  * `arcade.online.rules.zones` entry gives a force, and its solids, the zones an entry makes `solid`
  * (`true`: from every side; `'below'` / `'above'` / `'left'` / `'right'`: only a body coming from
  * that side, a one-way solid such as a waterfall; P11.3). Each applies to the characters its rule
- * names (every one when it names none), held to the field and indexed once. `slide` is the game's
+ * names (every one when it names none), held to the field and indexed once. A solid whose rule has
+ * `feet` (px; a prop's footprint) stops only a player's foot, that square at its place
+ * ({@link moveAgainstSolids}); every other stops its whole body. `slide` is the game's
  * `arcade.online.slide`, carried on the level so every step of a player takes it. The server and a
  * predicting device build it from the same config, so both move the player alike.
  */
@@ -294,6 +322,7 @@ export function onlineLevel(zones, rules, character, field, slide) {
 			from: rule.solid === true ? 'any' : rule.solid,
 			box: { x0: x, y0: y, x1: x + w, y1: y + h },
 			body: { id, shape: 'box', x: x + w / 2, y: y + h / 2, w, h, solid: true },
+			...(rule.feet > 0 ? { feet: rule.feet } : {}),
 		});
 	}
 	return {

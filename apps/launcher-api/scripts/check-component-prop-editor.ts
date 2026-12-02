@@ -55,6 +55,7 @@ import {
 	setPropFootprint,
 	setPropFootprintBox,
 	setPropPreview,
+	setPropForestClear,
 	setPropSideExit,
 	setPropSnap,
 	setPropSolidBox,
@@ -595,6 +596,28 @@ const blank = (): ComponentDef => ({
 		compilePropShape(pillars).footprints?.[0].at,
 		'each',
 	);
+	const edge = structuredClone(TREE_PROP_DEF);
+	eq(
+		'10. a tree’s forest clear edge: the default is unset',
+		edge.prop?.collider.forestClear,
+		undefined,
+	);
+	setPropForestClear(edge, 2);
+	eq(
+		'10. set to 2, saved and compiled as 2',
+		[normalizeProp(edge.prop)?.collider.forestClear, compilePropShape(edge).forestClear],
+		[2, 2],
+	);
+	setPropForestClear(edge, 9);
+	eq('10. held to 4', edge.prop?.collider.forestClear, 4);
+	setPropForestClear(edge, 1);
+	eq(
+		'10. back to 1 drops the field: the default compiles to nothing',
+		[edge.prop?.collider.forestClear, compilePropShape(edge).forestClear],
+		[undefined, undefined],
+	);
+	const bridgeEdge = structuredClone(BRIDGE_PROP_DEF);
+	eq('10. a bridge takes no clear edge', setPropForestClear(bridgeEdge, 2), false);
 }
 
 console.log(`\n${failed ? '❌' : '✅'} component prop editor: ${passed} passed, ${failed} failed`);
