@@ -1791,13 +1791,17 @@ read `labels.png` through the page's image cache under its old URL and showed th
 
 **Gates.**
 - `frame-rig-keep-browser.mjs`: 10 checks, 8 mutants.
-- `frame-rig-undo-browser.mjs`: 28 checks, 25 mutants. Covers ⌫ / ✚ with the brush, the lasso, E,
-  R and Shift, and the `code-reviewer` pass's six findings: a frame picked without a step, ↶ past an
+- `frame-rig-undo-browser.mjs` (the history, 17 checks, 15 mutants), `frame-rig-copy-browser.mjs`
+  (the browser copy, 6, 5) and `frame-rig-erase-browser.mjs` (⌫ / ✚ with the brush, the lasso, E,
+  R and Shift, 6, 6).
+- They cover the `code-reviewer` pass's six findings: a frame picked without a step, ↶ past an
   in-place re-cut, the copy open shown as R2's, edits during 💾, a stale copy, a copy of a cut the
   list no longer shows.
-- Both run on `frame-rig-fake.mjs`, an R2-like fake launcher (ETags, `must-revalidate` assets, a
-  re-cut written to the job sent) with a slow tracker. The page holds every picture it loads, so
-  the image-cache path is deterministic.
+- Each gate is in sections, and a mutant runs only the sections that can catch it, so each gate
+  stays well inside `check:all`'s 300 s on a CI runner.
+- All four run on `frame-rig-fake.mjs`, an R2-like fake launcher (ETags, `must-revalidate` assets, a
+  re-cut written to the job sent) with a tracker that is slow, or held until the gate lets it land.
+  The page holds every picture it loads, so the image-cache path is deterministic.
 - `frame-rig-browser.mjs` checks ↺ Start over through the new ↶ (its 16 mutants red).
 
 **Owed.** The owner's NellyRigtest on the authed page against R2: touch up, 💾, a 🧽 change, then ↶;

@@ -1,4 +1,4 @@
-// The frame to rig dialog's browser gates' harness (frame-rig-keep-browser, frame-rig-undo-browser):
+// The frame to rig dialog's browser gates' harness (frame-rig-keep-, -undo-, -copy-, -erase-browser):
 // the SHIPPED view.html (or a mutant of it) in a real Chromium, against a fake launcher API that stores
 // a cut as R2 does — each object with its ETag, served `private, max-age=0, must-revalidate` like
 // /api/editor/asset, a re-cut written into the folder it is sent (as atlas-tool does), /edits refusing
@@ -31,8 +31,8 @@ export const CLIP = {
 /** The frame the clip's kept cut is of, and the best. */
 export const KEPT = 1;
 /** How long a cut, a save and the clip's track take here. */
-export const SLOW = 300;
-export const TRACK_MS = 1500;
+export const SLOW = 200;
+export const TRACK_MS = 400;
 /** The 🧽 settings a cut whose background was taken off keeps (rig_frame_matte.settings_of). */
 const MATTE = {
 	by: 'cpu',
@@ -118,6 +118,34 @@ export const MOVE_KNOB = `(() => { const el = document.getElementById("f2rTol");
 export const SEEN = 'fetch("/__seen").then((r) => r.json())';
 export const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 export const same = (a, b) => !!a && !!b && a.h === b.h;
+/** Ctrl+(Shift+)key pressed on the page, the label map after it. */
+export const ctrl = (key, shift = false) =>
+	`(document.body.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, ctrlKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true })), ${MEMORY})`;
+/** A button clicked, the label map after it. */
+export const click = (id) => `(document.getElementById(${JSON.stringify(id)}).click(), ${MEMORY})`;
+export const SAVE_ON = '!document.getElementById("f2rSave").disabled';
+export const STEPS = 'f2rHist.at';
+/** What IndexedDB holds for the open cut, read in the page once the writes in flight are done. */
+export const DRAFT = `f2rDraft.writing.then(() => f2rDraftDo("readonly", (st) => st.get(f2rDraftKey(f2r.cut.job)))).then((d) => d && { at: d.at, labels: ${MEMORY.replace('f2r.labels', 'd.labels')} })`;
+/** 💾, its answer waited for. */
+export async function keep(h) {
+	await h.evaluate(KEEP);
+	await settle(30);
+	await h.waitFor(KEPT_NOW, 15000);
+}
+/** Whether the fake R2 refused a keep (a stale ETag). */
+export const refusedBy = async (h) => (await h.evaluate(SEEN)).edits.some((e) => e.refused);
+/** The right elbow dragged on the stage (both the brush and the lasso off); where it went. */
+export const DRAG = `(() => {
+	document.getElementById("f2rBrush").checked = document.getElementById("f2rLasso").checked = false;
+	const cv = document.getElementById("f2rStage"), b = f2rBox(), rect = cv.getBoundingClientRect();
+	const to = (x, y) => ({ bubbles: true, clientX: rect.left + x * rect.width / cv.width, clientY: rect.top + y * rect.height / cv.height });
+	const h = f2rHandles().find((x) => x.kind === "pose" && x.k === 13), x = b.x + h.at[0] * b.w, y = b.y + h.at[1] * b.h;
+	cv.dispatchEvent(new MouseEvent("mousedown", to(x, y)));
+	window.dispatchEvent(new MouseEvent("mousemove", to(x + 20, y + 8)));
+	window.dispatchEvent(new MouseEvent("mouseup", to(x + 20, y + 8)));
+	return [...f2r.frame.pose.landmarks[13]];
+})()`;
 
 /** The fake launcher, a Chromium on it, and the dialog's moves; `pages[m]` is served at `/?m=m`. */
 export async function frameRigHarness({ name, pages }) {
@@ -325,9 +353,14 @@ export async function frameRigHarness({ name, pages }) {
 
 	/**
 	 * The page `m` opened (`query`: &matted=1, &keep=1), its new-rig dialog on the clip; `answer`: what
-	 * every confirm answers; `noIdb`: a browser without IndexedDB.
+	 * every confirm answers; `noIdb`: a browser without IndexedDB; `holdTrack`: the clip's track lands
+	 * only when the gate lets it (`window.__releaseTrack()`).
 	 */
-	const openDialog = async (m, query = '', { answer = true, noIdb = false } = {}) => {
+	const openDialog = async (
+		m,
+		query = '',
+		{ answer = true, noIdb = false, holdTrack = false } = {},
+	) => {
 		await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?m=${m}${query}` });
 		await waitFor(
 			'typeof rawDoc !== "undefined" && document.getElementById("newRigBtn") && typeof f2rWait === "function"',
@@ -354,7 +387,11 @@ export async function frameRigHarness({ name, pages }) {
 			ensureRiggerMotion = async () => {
 				window.RiggerMotion = {
 					clipFrames: async () => ({ count: 2, width: 512, height: 512, close(){}, draw(){ const c = document.createElement("canvas"); c.width = c.height = 512; return c; } }),
-					track: () => new Promise((r) => setTimeout(() => r({ width: 512, height: 512, frames: [TRACK, TRACK] }), ${TRACK_MS})),
+					// Held (holdTrack) until window.__releaseTrack(), so what lands after it is certain.
+					track: () => new Promise((r) => {
+						window.__releaseTrack = () => r({ width: 512, height: 512, frames: [TRACK, TRACK] });
+						if (!${holdTrack}) setTimeout(window.__releaseTrack, ${TRACK_MS});
+					}),
 					scoreFrames: () => ({ best: ${KEPT}, rows: [{ score: 0.8, reasons: [] }, { score: 0.9, reasons: [] }] }),
 				};
 				return true;
@@ -388,11 +425,20 @@ export async function frameRigHarness({ name, pages }) {
 		await evaluate('document.getElementById("f2rReuse").click(), true');
 		await waitFor('!!f2r.cut && !f2r.busy', 15000);
 	};
+	/** The open cut's copy of unkept touch-ups written (or dropped), whatever was pending. */
+	const drafted = async () => {
+		await waitFor('!f2rDraft.timer', 15000);
+		await evaluate('f2rDraft.writing.then(() => true)');
+	};
+	/** The clip's track landed. */
+	const tracked = () => waitFor('!!f2r.scores && !f2r.tracking', 15000);
 	return {
 		...browser,
 		seen,
 		openDialog,
 		reuse,
+		drafted,
+		tracked,
 		close: async () => {
 			await browser.close();
 			server.close();
@@ -401,22 +447,26 @@ export async function frameRigHarness({ name, pages }) {
 }
 
 /**
- * A gate: `scenario(h, m, ok)` on the shipped page, then on each mutant, which must turn a check red
- * (its run stops at the first). Prints each check and exits 0 only when all hold.
+ * A gate: each section `[name, (h, m, ok) => …]` in turn on the shipped page, each opening the page
+ * it needs; then each mutant `[what, swaps, sections]` on only the sections named, which must turn a
+ * check red (its run stops at the first), so a runner's few cores keep the gate in its time. Prints
+ * each check and exits 0 only when all hold.
  */
-export async function runGate({ name, mutants, scenario }) {
+export async function runGate({ name, mutants, sections }) {
 	const { pages, unplanted } = plantMutants(mutants);
+	const known = new Set(sections.map(([s]) => s));
+	const orphans = mutants.filter(([, , on]) => !on || !on.length || on.some((s) => !known.has(s)));
 	const h = await frameRigHarness({ name, pages });
 	class Red extends Error {}
-	const run = async (m, bail) => {
+	const run = async (m, only) => {
 		const checks = [];
 		const ok = (what, cond, detail) => {
 			checks.push({ name: what, ok: !!cond, detail });
 			if (process.env.DEBUG)
 				console.log(`    [${m}] ${cond ? 'ok' : 'NO'} ${what}${cond ? '' : ` — ${detail}`}`);
-			if (bail && !cond) throw new Red(what);
+			if (only && !cond) throw new Red(what);
 		};
-		await scenario(h, m, ok);
+		for (const [s, section] of sections) if (!only || only.includes(s)) await section(h, m, ok);
 		return checks;
 	};
 	let fail = 0;
@@ -425,8 +475,12 @@ export async function runGate({ name, mutants, scenario }) {
 			console.log(`  ✗ mutant not planted: ${what}`);
 			fail++;
 		}
+		for (const [what] of orphans) {
+			console.log(`  ✗ mutant names no section it runs in: ${what}`);
+			fail++;
+		}
 		const before = h.pageLog.length;
-		for (const c of await run(0, false)) {
+		for (const c of await run(0, null)) {
 			if (!c.ok) fail++;
 			console.log(`  ${c.ok ? '✓' : '✗'} ${c.name}${c.ok ? '' : ` — ${c.detail}`}`);
 		}
@@ -436,10 +490,10 @@ export async function runGate({ name, mutants, scenario }) {
 			`  ${thrown.length ? '✗' : '✓'} the page threw nothing${thrown.length ? ` — ${thrown.slice(0, 3).join(' | ')}` : ''}`,
 		);
 		for (let i = 0; i < mutants.length; i++) {
-			if (unplanted.includes(mutants[i][0])) continue;
+			if (unplanted.includes(mutants[i][0]) || orphans.includes(mutants[i])) continue;
 			let red = false;
 			try {
-				red = (await run(i + 1, true)).some((c) => !c.ok);
+				red = (await run(i + 1, mutants[i][2])).some((c) => !c.ok);
 			} catch {
 				red = true;
 			}
