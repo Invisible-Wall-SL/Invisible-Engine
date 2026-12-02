@@ -983,7 +983,7 @@ cuts", and "an easy way to add and remove props separately from the cuts".
 **Per-part frames.** In the cut screen a part is clicked in the Parts list, then a frame in the
 strip: that part is taken from that frame's kept cut (one is cut for it when the frame has none),
 the rest from the cut's own. The cut keeps it as `sources: { part: job }`; the list says "from frame
-N" (✕ takes it back) and the strip marks the frame ◧.
+N" (✕ takes it back) and the strip marks the frame in its colour.
 
 - **Fit** (`framePartsRequest(…, sources)`): the part is placed by that frame's own fit (its canvas
   is read off that frame, at its scale and origin); an arm segment takes that frame's length
@@ -1233,12 +1233,15 @@ cut before F2g) opens with every part on its own frame — the plan is applied b
   its number. ▣ This frame is the old stage (the frame, the label overlay, the joints); the brush,
   the lasso and joint drags work only there, and ticking either switches.
 - **One colour per source frame** (`F2R_SOURCE_COLOURS`, by the frame's place among the frames in
-  use): the stage's outline and tag, the strip thumbnail's border, the Parts row's chip.
+  use): the stage's outline and tag, the strip thumbnail's border and number, the Parts row's chip.
 - **The Parts row** ends in a chip: its frame's thumbnail and number. Clicking it (or the row) picks
   the part's frame: the row lights, a status line above the strip names the part (✕ / Esc stop), and
   each strip thumbnail shows that part's score (`scoreParts`, memoised per track) with the frames
   within 0.05 of its best lit and the rest dimmed; a frame takes the part, this frame takes it back.
-- **The strip** marks each frame that gives a part: the parts' colour swatches in its corner.
+- **The strip** names each frame by its number beside its score (`80 · 0.79`; the picked frame's
+  number on the accent, ★ / ✂ in the picture's corner) and marks each frame that gives a part: its
+  number on its colour, the parts' colour swatches in its corner. A part's chip scrolls the strip to
+  the part's frame and flashes it.
 - **★** on a kept cut: a row whose part the plan takes from another frame than its current one shows
   **★ N** (takes it, the neck with the head), and ★ on the Parts header takes every such part
   (`f2rTakeBest` → `f2rApplyPlan(only)`); the note says so once the clip is tracked.
