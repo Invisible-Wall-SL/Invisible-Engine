@@ -1468,8 +1468,9 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      shadows and the drawn outlines a few shades off a dark background, and takes off gaps such as
      the one between an arm and the body. On **▣ This frame** what was taken off is **hatched** over
      the frame as drawn. The **🧽 Background** section under ✂ Cut says how (hover each control for
-     what it does); a change cuts the frame again by itself, in seconds, unless the brush's touch-ups
-     are not kept yet (then ✂ Re-cut applies it):
+     what it does); a change cuts the frame again by itself, in seconds, while the cut has no
+     touch-ups. Once it has some, kept with 💾 or not, the change waits for **✂ Re-cut**, which asks
+     first:
      - **Remover**: **CPU key + SAM** (the default), **SAM only** (for a busy background), or
        **GPU (BiRefNet)** on ⚙ Run generation on; if the GPU fails or does not answer within 100 s
        the CPU does it, and the note says why.
@@ -1545,8 +1546,9 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
    - 🦴 Create rig makes that part from its frame and takes an arm segment's length from it; the rig
      still poses as this frame.
 7. **💾 Keep touch-ups** saves the brush and lasso strokes, the props (added, removed, ✓ / ✗,
-   motion, bone) and each part's frame with the cut. Re-cutting replaces the brush strokes, and
-   picking another frame drops them; both ask first.
+   motion, bone) and each part's frame with the cut. Re-cutting replaces the touch-ups, kept or
+   not, and picking another frame drops the ones not kept; both ask first. A cut with touch-ups kept
+   is re-cut beside it, so the kept cut stays as you kept it.
 8. **🦴 Create rig.** Name the rig (the New-rig name, or the clip's name with `_rig`) and click
    **🦴 Create rig**; unsaved touch-ups are kept first. Each part is made whole inside its own
    outline — a limb or the neck goes on behind what covers it as its drawn edges do (carried on from
