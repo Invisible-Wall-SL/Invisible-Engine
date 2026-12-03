@@ -1100,6 +1100,19 @@
 	// The `<BuyFeatureScreen>` takeover (mounted below) renders it; the HTML `ModalBuyBonus` is gone.
 	registerBuyFeature();
 	registerHudMenus();
+	// Autoplay run edges as Flow lifecycle events, so an authored countdown screen (a text box bound
+	// to `autoSpinsRemaining`) can be shown when a run starts and hidden when it ends. The counter
+	// leaves 0 when a run is armed and returns to 0 after its last round, on Stop, or on a limit.
+	let autoSpinsWereRunning = false;
+	$effect(() => {
+		const remaining = stateBet.autoSpinsCounter;
+		const running = remaining !== 0;
+		if (running === autoSpinsWereRunning) return;
+		autoSpinsWereRunning = running;
+		void dispatchFlowV2Event(running ? 'autoSpinsStart' : 'autoSpinsEnd', {
+			...(running ? { count: remaining } : {}),
+		});
+	});
 	// The authored info page screens' lists (paytable, paylines, a page's blocks) and page indicator.
 	registerInfoScreenSources();
 	// Reel-anticipation camera bridge (`docs/design/reel-anticipation.md`): publish THIS game's

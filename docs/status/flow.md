@@ -54,6 +54,18 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+- 2026-12-03 — **Autoplay countdown: `autoSpinsStart` / `autoSpinsEnd` lifecycle events**
+  (branch `claude/brave-rubin-eug0d5`). The countdown number already existed: a text box bound to
+  `autoSpinsRemaining` counts the picked N down to 0. What was missing was a moment to show it and a
+  moment to hide it. Per-instance "Shows during" is retired, so a new visibility gate was the wrong
+  tool; a first attempt added one and was reverted (it also changed three built-in defs' option lists,
+  which `test-hold-and-win-template` pins). Now `standardVocab` declares `autoSpinsStart` (payload
+  `count`, FLOAT, Infinity for `∞`) and `autoSpinsEnd`. `apps/lines` `Game.svelte` dispatches them
+  from an effect on `stateBet.autoSpinsCounter` leaving / returning to 0. The counter goes to 0 after
+  the last round (`updateAutoSpinsCounter` runs after `bet`), on `stopAutoSpins`, and on every limit,
+  so one edge covers every way a run ends. Neither event has a coded twin, so owning them suppresses
+  nothing. Recipe: `docs/tools/flow.md` (bet / auto-spin worked example). Guard: `check:hud-menu-pins`
+  asserts both are declared. ⏳ Not browser-verified in a running game.
 
 - 2026-11-09 — **The Flow v1 interpreter is retired; the default boot is a direct loading →
   basegame switch** (branch `engine-retire-flow-v1`, on `engine-playbook-single-dispatch`).

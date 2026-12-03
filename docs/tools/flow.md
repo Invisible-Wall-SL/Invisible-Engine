@@ -796,6 +796,23 @@ full-canvas takeovers: leave `onClose` unwired and the only way off the screen i
 committing to a choice. Put `stopAutoSpins` in front of the auto-spin one if you want
 cancel to end a running autoplay as well.
 
+**An autoplay countdown.** To show the rounds left counting down while autoplay runs, build
+a small screen in the [Scene Editor](invisible-editor.md) (e.g. *Autoplay Counter*) with a
+**text box** whose **source** is **Auto Spins Remaining**, then wire its show and hide off the
+two autoplay pins on **Game Signals** (`onAutoSpinsStart`, `onAutoSpinsEnd`):
+
+```
+exec    Game Signals ▸onAutoSpinsStart  ──▶  show Autoplay Counter
+exec    Game Signals ▸onAutoSpinsEnd    ──▶  hide Autoplay Counter
+```
+
+`autoSpinsStart` fires when a run begins, however it was started (the coded menu, your own
+auto-spin screen, or `startAutoSpins`), and carries the picked `count` (Infinity for `∞`).
+`autoSpinsEnd` fires when the run is over: its last round has finished, the player stopped it, or
+a loss limit, win limit or low balance ended it. The text box counts itself down each round, and an
+`∞` run reads `∞`. Neither pin has any coded handling of its own, so wiring them takes nothing away
+from the game (unlike Trap 1 above).
+
 ### Reusable functions (Collapse to Function)
 
 Select two or more nodes (marquee-drag or shift-click) and the sub-bar's **⤵ Collapse**

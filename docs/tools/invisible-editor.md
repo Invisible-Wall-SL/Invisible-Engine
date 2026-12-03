@@ -583,6 +583,11 @@ text box or message bar gained `autoSpins`, `autoSpinsLossLimit` and `autoSpinsW
 `0` when autoplay isn't running). The option tiles offer the operator's own ladder when their
 page declares one, and the defaults otherwise.
 
+**An autoplay countdown.** Put a **text box** with **source** **Auto Spins Remaining** on a screen
+of its own. It starts at the number the player picked, drops by one each round, and reads `∞` for an
+unlimited run. Show and hide that screen from Invisible Flow's **Game Signals**
+`onAutoSpinsStart` / `onAutoSpinsEnd` pins; see [the Flow guide](flow.md#the-bet-menu-and-the-auto-spin-menu--a-worked-example).
+
 **Operator chrome — clock, session time, home, history.** These show only when the operator's
 page declares them (`clock`, `elapsedTime`, `home`, `externalHistoryUrl`). With no authoring, every
 game draws them in a thin strip at the top edge. To place them in your own HUD instead:

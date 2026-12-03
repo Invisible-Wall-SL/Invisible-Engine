@@ -215,6 +215,18 @@ ok(
 	vocab.values.map((v) => v.name),
 );
 
+// An autoplay countdown is a screen with a text box bound to `autoSpinsRemaining`, shown and hidden
+// off the run's two edges. Both must be declared, or the Game Signals node has no pin to wire.
+ok(
+	'the vocabulary declares the autoplay run events',
+	['autoSpinsStart', 'autoSpinsEnd'].every((name) =>
+		vocab.events.some((e) => e.name === name && e.category === 'lifecycle'),
+	) &&
+		vocab.events
+			.find((e) => e.name === 'autoSpinsStart')
+			?.payload?.some((p) => p.name === 'count') === true,
+);
+
 // The validator governs an accessor used as a node INPUT. (A `branch` guard's operands are NOT
 // pins — `guardPins` emits one only for a `wire` source, so an inline accessor there is never
 // validated. The picker is what gates that case, which is why the declaration above is the
