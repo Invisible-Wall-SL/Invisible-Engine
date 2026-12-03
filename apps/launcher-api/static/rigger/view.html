@@ -13453,12 +13453,12 @@ async function f2rCreate(){
   if (f2rDirty() && !(await f2rSave())) return;
   if (!confirmLeaveRig("Creating “" + name + "” opens it, which")) return;
   const cut = f2r.cut, clip = f2r.clip;
-  await f2rFillChecked();
   f2r.busy = true; f2rRenderCut();
   f2rNote("making the parts and their sheet…");
   showLoading("Making the rig's parts…");
   const unwait = f2rWait("making the rig: its parts and their sheet…", $("#f2rCreate"));
   try {
+    await f2rFillChecked();
     const r = await fetch("/api/rigger/from-frame/sheet", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ job: cut.job, etag: cut.etag, name, modules: f2r.modules || {}, gpu: f2rFillPicks() }),
@@ -13631,12 +13631,12 @@ async function f2rUpdate(){
   }
   if (f2rDirty() && !(await f2rSave())) return;
   const cut = f2r.cut, gen = rigGen;
-  await f2rFillChecked();
   f2r.busy = true; f2rRenderCut(); renderEditCut();
   f2rNote("making the parts and their sheet…");
   showLoading("Making the rig's parts…");
   const unwait = f2rWait("updating the rig: its parts and their sheet…", $("#f2rCreate"));
   try {
+    await f2rFillChecked();
     const r = await fetch("/api/rigger/from-frame/sheet", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(Object.assign({ job: cut.job, etag: cut.etag, gpu: f2rFillPicks(), rig: { dir: e.dir, stem: e.stem } }, f2r.modules ? { modules: f2r.modules } : {})),
