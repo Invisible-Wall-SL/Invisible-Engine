@@ -537,9 +537,12 @@ def cut_off(part: str, j: dict, w: int, h: int) -> float:
     return float(out.mean())
 
 
-def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarray) -> dict:
+def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarray,
+           off: dict | None = None) -> dict:
     """Per part and taken prop: its visible pixels, the whole shape, what in it is occluded (under a
-    part drawn in front: made) and what is overlap (over a part drawn behind: the frame's own)."""
+    part drawn in front: made) and what is overlap (over a part drawn behind: the frame's own). `off`
+    (`not_own`): per part, pixels that are never its own though the part behind them is drawn behind
+    it; where its whole reaches them they are made."""
     inside = alpha > 127
     rank = {n: i for i, n in enumerate(order)}
     vis = {n: m & inside for n, m in masks.items()}
@@ -563,8 +566,45 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
             if rank[o] > rank[n]:
                 front |= vis[o]
         hidden = whole & ~v
-        out[n] = {"vis": v, "whole": whole, "occluded": hidden & front, "overlap": hidden & ~front,
+        made = front | off[n] if off and n in off else front
+        out[n] = {"vis": v, "whole": whole, "occluded": hidden & made, "overlap": hidden & ~made,
                   "under_props": hidden & front & worn, "profile": pr}
+    return out
+
+
+def not_own(masks: dict, original: dict | None, elsewhere=frozenset()) -> dict:
+    """Per part, the pixels it may not keep as the frame's own where its whole reaches over a part
+    drawn behind it (§4.4's overlap): this frame's pixels of a part drawn from another frame
+    (`elsewhere`), which the rig does not draw, so a round end over them would carry a patch of what
+    is not there (a foot in front of its shin carried this frame's trouser hem over the shin another
+    frame gives); and what the author's touch-ups took off the part (`original`: each part's pixels as
+    the cut gave them, `cut_masks`), which the overlap gave back to it (a hem painted off the foot onto
+    the shin behind it was still on the foot)."""
+    if not masks:
+        return {}
+    moved = np.zeros(next(iter(masks.values())).shape, bool)
+    for n in elsewhere:
+        if n in masks:
+            moved |= masks[n]
+    out = {}
+    for n, m in masks.items():
+        off = moved.copy()
+        if original and n in original:
+            off |= original[n] & ~m
+        if off.any():
+            out[n] = off
+    return out
+
+
+def cut_masks(original: np.ndarray, cut: dict, merge: dict) -> dict:
+    """Each part's pixels in the cut's own label map (`original_labels`), the parts a module leaves out
+    drawn into theirs as `make_parts` draws them; props are left out (their indices move as props are
+    added and removed, a part's never do)."""
+    props = {p["name"] for p in cut.get("props") or []}
+    out = {n: original == i for i, n in enumerate(cut["names"]) if n not in props}
+    for part, into in merge.items():
+        if part in out:
+            out[into] = out.get(into, np.zeros(original.shape, bool)) | out.pop(part)
     return out
 
 
@@ -696,12 +736,13 @@ def _png(arr) -> bytes:
 
 
 def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: dict,
-               elsewhere=frozenset()) -> dict:
+               elsewhere=frozenset(), original: np.ndarray | None = None) -> dict:
     """Every placed part's image, which of its pixels are the frame's own (`known`), the image as the
     frame shows its made pixels (`seen`: what covers it there), and the report, from the frame, its
     cut and the request. The parts `elsewhere` are made from another
-    frame: placed or not here, none is made. The head is made only from a frame with its face
-    tracked (`need_face`); every other part from any."""
+    frame: placed or not here, none is made. `original`: the cut's own label map, before the author's
+    touch-ups (`original_labels`), for what they took off each part (`not_own`). The head is made
+    only from a frame with its face tracked (`need_face`); every other part from any."""
     h, w = labels.shape
     alpha = rgba[..., 3]
     j = R.joints_of(track, w, h, R.has_legs(cut["names"]))
@@ -714,6 +755,8 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             if part in m:
                 m[into] = m.get(into, np.zeros(labels.shape, bool)) | m.pop(part)
         hosts = {p: into if h == part else h for p, h in hosts.items()}
+    off = not_own(masks, cut_masks(original, cut, merge) if original is not None else None,
+                  elsewhere)
     for m in (masks, edge_masks):
         glasses_frame(m, hosts)
     placed ={n: m for n, m in v["matrices"].items() if n not in elsewhere}
@@ -725,7 +768,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
         raise ValueError("The cut has no " + ", ".join(unknown) + ".")
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
-    lay = layers(masks, hosts, v["order"], j, alpha)
+    lay = layers(masks, hosts, v["order"], j, alpha, off)
     images, known, seen, report, hides = {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
@@ -787,12 +830,85 @@ def _cut_files(root: str, get) -> tuple[dict, np.ndarray, np.ndarray, dict]:
     return cut, rgba, labels, json.loads(files["track.json"])
 
 
+# A pixel of the cut's overlay that reads as no one colour (a region's white rim, a joint's mark) is
+# read as its nearest one that does; a prop's, as a prop (which one is not read: props are added and
+# removed, so their indices move).
+PROP_READ = 254
+# An overlay read back where under this share of the character's pixels reads is taken as unread.
+OVERLAY_SURE = 0.8
+
+
+def from_overlay(over: np.ndarray, pic: np.ndarray, cut: dict, labels: np.ndarray) -> np.ndarray | None:
+    """The cut's own label map read back off its overlay (`rig_from_frame.overlay`, drawn over `pic`,
+    the picture the cut was made from): a pixel is the part whose colour mixed into `pic` gives it
+    exactly, a prop (PROP_READ) or not the character where it is `pic` dimmed. Indexed as `cut`'s
+    names are now (a part's index never moves). None when under OVERLAY_SURE of the character reads."""
+    rgb = pic[..., :3]
+    props = {p["name"] for p in cut.get("props") or []}
+    out = np.zeros(labels.shape, np.uint8)
+    hits = np.zeros(labels.shape, np.uint8)
+    colours = [(i, R.COLOURS[n]) for i, n in enumerate(cut["names"]) if n in R.COLOURS and n not in props]
+    for i, c in [*colours, (PROP_READ, R.PROP_COLOUR)]:
+        m = ((0.45 * rgb + 0.55 * np.array(c, np.float32)).astype(np.uint8) == over).all(axis=2)
+        out[m] = i
+        hits += m
+    bare = ((rgb.astype(np.float32) * 0.35).astype(np.uint8) == over).all(axis=2) & (hits == 0)
+    out[bare] = R.BACKGROUND
+    read = (hits == 1) | bare
+    character = labels != R.BACKGROUND
+    if not character.any() or (read & character).sum() < OVERLAY_SURE * character.sum():
+        return None
+    _, nearest = cv2.distanceTransformWithLabels(np.where(read, 0, 255).astype(np.uint8), cv2.DIST_L2,
+                                                 5, labelType=cv2.DIST_LABEL_PIXEL)
+    of = np.zeros(int(nearest.max()) + 1, np.uint8)
+    of[nearest[read]] = out[read]
+    return of[nearest]
+
+
+def _label_map(blob: bytes | None) -> np.ndarray | None:
+    if not blob:
+        return None
+    try:
+        m = np.array(Image.open(io.BytesIO(blob)))
+    except (OSError, ValueError):
+        return None
+    return m[..., 0] if m.ndim == 3 else m
+
+
+def original_labels(root: str, get, cut: dict, labels: np.ndarray,
+                    rgba: np.ndarray) -> np.ndarray | None:
+    """The cut's own label map, before the author's touch-ups: `labels.cut.png`, which the cut writes
+    beside the `labels.png` 💾 Keep rewrites; for a cut made before it did, read back off the cut's
+    `overlay.png` (`from_overlay`: drawn over `source.png` for a frame whose background was taken off,
+    else over the frame on grey, as the cut saw them). None when neither reads at the frame's size:
+    every touch-up is then taken as the cut's own."""
+    got = _label_map(get(f"{root}/labels.cut.png"))
+    if got is not None:
+        return got if got.shape == labels.shape else None
+    over = get(f"{root}/overlay.png")
+    if not over:
+        return None
+    try:
+        over = np.array(Image.open(io.BytesIO(over)).convert("RGB"))
+        if cut.get("matte"):
+            src = get(f"{root}/source.png")
+            pic = np.array(Image.open(io.BytesIO(src)).convert("RGB")) if src else None
+        else:
+            pic = R.composite_grey(rgba)
+    except (OSError, ValueError):
+        return None
+    if pic is None or over.shape != pic.shape or over.shape[:2] != labels.shape:
+        return None
+    return from_overlay(over, pic, cut, labels)
+
+
 def from_other_cut(job: str, names: list[str], v: dict, project_prefix: str, get) -> dict:
     """Parts `names` made from another frame's kept cut (per-part frames): read off that frame by
     their matrices at its scale and origin, made whole among that cut's own parts. Its props are
     drawn into their hosts (the rig's props are the main cut's)."""
+    root = f"{project_prefix}/rig-from-frame/{job}"
     try:
-        cut, rgba, labels, track = _cut_files(f"{project_prefix}/rig-from-frame/{job}", get)
+        cut, rgba, labels, track = _cut_files(root, get)
     except ValueError:
         raise ValueError(f"The cut {', '.join(names)} is taken from is gone: pick its frame again.")
     missing = [n for n in names if n not in cut["names"]]
@@ -803,7 +919,8 @@ def from_other_cut(job: str, names: list[str], v: dict, project_prefix: str, get
     vv = dict(v, matrices={n: v["matrices"][n] for n in names}, scale=src["scale"],
               origin=src["origin"])
     others = frozenset(n for n in cut["names"] if n not in names)
-    made = make_parts(rgba, labels, cut, track, vv, elsewhere=others)
+    made = make_parts(rgba, labels, cut, track, vv, elsewhere=others,
+                      original=original_labels(root, get, cut, labels, rgba))
     frame = (cut.get("clip") or {}).get("frame")
     for n in made["report"]:
         made["report"][n]["from"] = {"job": job, "frame": frame}
@@ -813,9 +930,11 @@ def from_other_cut(job: str, names: list[str], v: dict, project_prefix: str, get
 def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
     """Every part as `v` places it, those taken from other frames too, CPU-filled (`make_parts`),
     and the cut. The GPU redraw starts from these canvases, and `run` packs them."""
-    cut, rgba, labels, track = _cut_files(f"{project_prefix}/rig-from-frame/{v['job']}", get)
+    root = f"{project_prefix}/rig-from-frame/{v['job']}"
+    cut, rgba, labels, track = _cut_files(root, get)
     sourced = v["sources"]
-    made = make_parts(rgba, labels, cut, track, v, elsewhere=frozenset(sourced))
+    made = make_parts(rgba, labels, cut, track, v, elsewhere=frozenset(sourced),
+                      original=original_labels(root, get, cut, labels, rgba))
     for sjob in sorted({s["job"] for s in sourced.values()}):
         theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
                                 project_prefix, get)

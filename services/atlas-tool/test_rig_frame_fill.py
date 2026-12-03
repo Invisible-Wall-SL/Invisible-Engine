@@ -1582,12 +1582,62 @@ def detail_run() -> bool:
                     and bad, (view.get("quality"), job_doc(std).get("quality"))))
 
 
+def g_check() -> bool:
+    """`check`: the cut's parts as a redraw would be made on them now, against a redraw's record."""
+    install(CUT_FILES)
+    P.build = REAL_BUILD
+    try:
+        doc = F.start({**PLACE, "seed": 3, "cutEtag": '"cut-1"'}, prefix=PREFIX, user="u-author",
+                      run_on="local", run=False)
+        puts = R2.n
+        now = F.check({**PLACE, "cutEtag": '"cut-1"'}, prefix=PREFIX)
+        wrote = R2.n != puts
+        # A touch-up: the left hand's cuff painted onto the forearm behind it, kept.
+        lab = np.array(Image.open(PARTS / "labels.png"))
+        fore = lab == CUT["names"].index("lower_arm_l")
+        cuff = (lab == CUT["names"].index("hand_l")) & cv2.dilate(
+            fore.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool)
+        painted = lab.copy()
+        painted[cuff] = CUT["names"].index("lower_arm_l")
+        R2.put(f"{CUT_ROOT}/labels.cut.png", png(lab))
+        R2.put(f"{CUT_ROOT}/labels.png", png(painted))
+        after = F.check({**PLACE, "cutEtag": '"cut-2"'}, prefix=PREFIX)
+    finally:
+        P.build = cached_build
+    parts = now["parts"]
+
+    def shown(rec) -> np.ndarray | None:
+        url = rec.get("cpu") or ""
+        head = "data:image/png;base64,"
+        return rgba(base64.b64decode(url[len(head):])) if url.startswith(head) else None
+
+    recorded = {n: r["canvas"] for n, r in doc["parts"].items()}
+    same_print = all(parts[n]["canvas"] == c for n, c in recorded.items())
+    cpu_ok = all((shown(parts[n]) is not None and np.array_equal(shown(parts[n]), MADE["images"][n]))
+                 == bool(made_mask(n).any()) for n in MADE["images"])
+    skipped_ok = all(parts[n].get("skipped") == why for n, why in doc["skipped"].items()) and all(
+        "skipped" not in parts[n] for n in doc["parts"])
+    moved = {n for n in parts if after["parts"][n]["canvas"] != parts[n]["canvas"]}
+    hand = after["parts"]["hand_l"]
+    return (check("a redraw records the redraw's version and each part's canvas print, as the check "
+                  "gives them for the cut it was made on",
+                  doc.get("redraw") == now["redraw"] == F.REDRAW_VERSION and len(recorded) >= 2
+                  and same_print and set(parts) == set(MADE["images"]), (doc.get("redraw"), now["redraw"]))
+            & check("the check shows each part that makes pixels as its CPU fill now, says why 🎨 "
+                    "would skip one as the redraw does, and writes nothing", cpu_ok and skipped_ok
+                    and not wrote)
+            & check("after a touch-up the touched part's print is not its redraw's (made on an "
+                    "earlier cut); the parts it did not change keep theirs",
+                    "hand_l" in moved and "torso" not in moved and "head" not in moved
+                    and hand["made_px"] > parts["hand_l"]["made_px"], sorted(moved)))
+
+
 GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_models,
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
           "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
-          "detail": g_detail, "face": g_face, "remove": g_remove}
+          "detail": g_detail, "face": g_face, "remove": g_remove, "check": g_check}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1702,7 +1752,13 @@ def as_standard(payload, **kw):
     return real_start({k: v for k, v in payload.items() if k != "quality"}, **kw)
 
 
+real_png = F._png
 MUTANTS = [
+    ("check", "every canvas printed alike (a touched part told as its redraw's)",
+     lambda: patched(F, "canvas_print", lambda img, known: "0" * 16)),
+    ("check", "the check's picture of a part not its canvas",
+     lambda: patched(F, "_png", lambda arr: real_png(np.dstack([arr[..., :3] // 2, arr[..., 3:]])
+                                                    if arr.ndim == 3 and arr.shape[2] == 4 else arr))),
     ("graph", "a FLUX-dev model named", lambda: patched(F, "MODELS", {
         **F.MODELS, ("UNETLoader", "unet_name"): "flux1-dev.safetensors"})),
     ("graph", "the noise mask left out", lambda: patched(F, "graph", unmasked)),

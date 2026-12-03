@@ -27,6 +27,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+import rig_frame_parts as P
 import rig_from_frame as R
 
 FAILED: list[str] = []
@@ -490,11 +491,28 @@ try:
 finally:
     R.accessories = real_accessories
 root = f"{PREFIX}/rig-from-frame/f2r-test-01"
-check("the job writes frame, joints, labels, overlay and cut.json under rig-from-frame/<job>/",
-      sorted(store) == sorted(f"{root}/{n}" for n in
-                              ("frame.png", "track.json", "labels.png", "overlay.png", "cut.json")))
+check("the job writes frame, joints, labels (and the same map as cut), overlay and cut.json under "
+      "rig-from-frame/<job>/",
+      sorted(store) == sorted(f"{root}/{n}" for n in ("frame.png", "track.json", "labels.png",
+                                                      "labels.cut.png", "overlay.png", "cut.json"))
+      and store[f"{root}/labels.cut.png"] == store[f"{root}/labels.png"])
 saved = json.loads(store[f"{root}/cut.json"])
 lab_saved = np.array(Image.open(io.BytesIO(store[f"{root}/labels.png"])))
+# A cut made before `labels.cut.png` has its own map read back off its overlay.
+over = np.array(Image.open(io.BytesIO(store[f"{root}/overlay.png"])).convert("RGB"))
+back = P.from_overlay(over, R.composite_grey(rgba), saved, lab_saved)
+n_parts = sum(1 for n in saved["names"] if n not in {p["name"] for p in saved.get("props") or []})
+part_px, prop_px = (lab_saved < n_parts), (lab_saved >= n_parts) & (lab_saved != 255)
+check("a cut's own label map reads back off its overlay: each part's pixels as cut but a few on a "
+      "rim, a prop's as a prop, the rest as no part",
+      back is not None and back.shape == lab_saved.shape and prop_px.any()
+      and float((back[part_px] == lab_saved[part_px]).mean()) > 0.97
+      and float((back[prop_px] == P.PROP_READ).mean()) > 0.9
+      and float((back[lab_saved == 255] == 255).mean()) > 0.99,
+      None if back is None else (float((back[part_px] == lab_saved[part_px]).mean()),
+                                 float((back[prop_px] == P.PROP_READ).mean())))
+check("an overlay that is not of this picture is not read",
+      P.from_overlay(over, 255 - R.composite_grey(rgba), saved, lab_saved) is None)
 check("labels.png indexes cut.json's names, background 255",
       saved["names"][: len(exp_names)] == exp_names and saved["background"] == 255
       and int(lab_saved.max(initial=0)) == 255 and set(np.unique(lab_saved)) <= set(range(len(saved["names"]))) | {255})

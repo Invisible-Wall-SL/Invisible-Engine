@@ -9199,7 +9199,8 @@ class Handler(iw_http.ToolHandler):
         if post_path == "/lipsync" and length > 24_000_000:
             self._send_json(413, {"error": "The audio is too large."})
             return
-        if (post_path in ("/rig-from-frame", "/rig-from-frame/parts", "/rig-from-frame/fill")
+        if (post_path in ("/rig-from-frame", "/rig-from-frame/parts", "/rig-from-frame/fill",
+                          "/rig-from-frame/fill/check")
                 and length > 2_000_000):
             self._send_json(413, {"error": "The request is too large."})
             return
@@ -9215,6 +9216,9 @@ class Handler(iw_http.ToolHandler):
             return
         if post_path == "/rig-from-frame/fill":
             self._send_json(200, self._rig_frame_fill(raw))
+            return
+        if post_path == "/rig-from-frame/fill/check":
+            self._send_json(200, self._rig_frame_fill_check(raw))
             return
         if post_path in _REF_MUTATING_ROUTES:
             self._answer_ref_change(
@@ -9474,6 +9478,22 @@ class Handler(iw_http.ToolHandler):
         except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
             print(f"[rig-from-frame/fill] failed: {e}", flush=True)
             return {"error": f"Queueing the redraw failed: {e}"}
+
+    def _rig_frame_fill_check(self, raw: str) -> dict:
+        """Frame to rig F3: the open cut's parts as a redraw would be made on them now — each one's
+        CPU fill and canvas print (`rig_frame_fill.check`) — for the page to show the CPU fill as the
+        cut stands and mark a redraw made on an earlier cut. Called by the launcher's
+        `/api/rigger/from-frame/fill/check` with an `api` launch token, placed as for the sheet."""
+        try:
+            payload = json.loads(raw or "{}")
+            if not isinstance(payload, dict):
+                raise ValueError("Request body was not a JSON object.")
+            return {"check": _rig_fill().check(payload, prefix=_project_r2_prefix())}
+        except ValueError as e:
+            return {"error": str(e)}
+        except Exception as e:  # noqa: BLE001 — never 500 into the tool UI
+            print(f"[rig-from-frame/fill/check] failed: {e}", flush=True)
+            return {"error": f"Making the parts failed: {e}"}
 
     def _rig_frame_fill_status(self) -> dict:
         """`?job=` the cut's GPU redraws, newest first; `&fill=` that one. Reading a job its
