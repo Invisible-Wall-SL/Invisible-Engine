@@ -20,7 +20,11 @@ import { adminAudit } from './db/schema';
  */
 
 /** Actions that only read; they leave no audit row. */
-const READ_ONLY_ADMIN_ACTIONS: ReadonlySet<string> = new Set(['loadSessions', 'bookOfDryRun']);
+const READ_ONLY_ADMIN_ACTIONS: ReadonlySet<string> = new Set([
+	'loadSessions',
+	'bookOfDryRun',
+	'relinkCandidates',
+]);
 
 /** A submitted field whose value is never written to the audit log. */
 const SECRET_FIELD = /password|token|secret|api_?key|credential/i;

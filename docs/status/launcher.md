@@ -101,6 +101,10 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-03 — **Admin → ComfyUI R&D pod fleet: Migrate and Re-link.** A per-row Migrate moves a
+  stopped pod to a machine with a free GPU and keeps the fleet entry; Re-link adopts a pod migrated
+  in the RunPod console. Detail, and the live verification still owed, in
+  [status/comfyui](comfyui.md) (2026-12-03, open item 20).
 - 2026-11-29 — **Ask the AI says why it failed.** An expired `ANTHROPIC_API_KEY` showed only "The
   AI could not answer just now". `askAiFailure` maps the Anthropic SDK's error (HTTP status, or the
   body's `type` for an error mid-answer) to the cause and who fixes it; the Atlas / Sheet Maker
