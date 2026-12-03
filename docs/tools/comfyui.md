@@ -193,6 +193,17 @@ Settings → "ComfyUI R&D pod fleet"**. There an admin can:
   each row reflects the last probe. The fleet is stored in the launcher's settings
   (`app_settings` key `runpodPods`); a legacy single `RUNPOD_POD_ID` env still shows up
   as a synthesized "Default" pod when the list is empty.
+- **Migrate a pod** that will not start ("not enough free GPUs") — the arrow icon on a
+  saved, **stopped** row. It makes a new pod with the same image, GPU type, ports, env and
+  Network Volume on a machine with a free GPU, moves the fleet entry (same label, same place)
+  to the new pod id, and deletes the old pod. Everything on the volume (`/workspace`: models,
+  custom nodes) is kept; anything installed only inside the old pod's container is not. The
+  new pod starts running, and idle auto-stop stops it later as usual. If the card is sold out
+  in the volume's data centre too, nothing changes and the message says so.
+- **Re-link a pod** that was migrated in the RunPod console — the link icon on a saved row.
+  It lists the account's pods that are not already in the fleet (a pod with the same name is
+  offered first). Pick one to point the entry at it. Re-link creates and deletes no pod; if
+  the old pod still exists, delete it in the RunPod console.
 - **Configure idle auto-stop** — the enable toggle + idle minutes (default 20) for the
   watchdog described below.
 

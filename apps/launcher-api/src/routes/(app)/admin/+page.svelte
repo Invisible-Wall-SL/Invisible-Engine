@@ -1,5 +1,7 @@
 <script lang="ts">
 	import InfoTip from '$lib/ui/InfoTip.svelte';
+	import IconButton from '$lib/ui/IconButton.svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { deserialize, enhance } from '$app/forms';
 	import Emblem from '$lib/Emblem.svelte';
@@ -545,6 +547,99 @@
 	/** Live status for a pod id, if the effective fleet was probed on load. */
 	function runpodStatusOf(id: string) {
 		return data.runpod.pods.find((p) => p.id === id) ?? null;
+	}
+
+	// Migrate / Re-link (`$lib/server/podMigrate.ts`). Both act on the SAVED fleet, so they are
+	// offered only on a saved row, and the editor is re-read from the server afterwards — else a
+	// later "Save fleet" would write the old id back.
+	type FleetEntry = { id: string; label: string };
+	type RelinkChoice = { id: string; name?: string; status?: string; match: string };
+	const savedPod = (id: string): FleetEntry | undefined =>
+		data.runpod.storedPods.find((p) => p.id === id);
+	let migrateTarget = $state<FleetEntry | null>(null);
+	let relinkTarget = $state<FleetEntry | null>(null);
+	let relinkChoices = $state<RelinkChoice[] | null>(null);
+	let relinkOldExists = $state(false);
+	let relinkPick = $state('');
+	let runpodBusy = $state(false);
+	let runpodActionError = $state('');
+	let runpodNote = $state<{ ok: boolean; text: string } | null>(null);
+
+	async function postRunpod(
+		action: string,
+		fields: Record<string, string>,
+	): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+		const body = new FormData();
+		for (const [k, v] of Object.entries(fields)) body.set(k, v);
+		try {
+			const res = await fetch(`?/${action}`, { method: 'POST', body });
+			const out = deserialize(await res.text());
+			if (out.type === 'success') return { ok: true, data: out.data ?? {} };
+			if (out.type === 'failure') return { ok: false, data: out.data ?? {} };
+			return {
+				ok: false,
+				data: { error: 'The server returned an error — reload and sign in again.' },
+			};
+		} catch (e) {
+			return { ok: false, data: { error: e instanceof Error ? e.message : String(e) } };
+		}
+	}
+
+	async function refreshFleet(): Promise<void> {
+		await invalidateAll();
+		runpodPods = data.runpod.storedPods.map((p) => ({ id: p.id, label: p.label }));
+	}
+
+	async function runMigrate(): Promise<void> {
+		if (!migrateTarget) return;
+		runpodBusy = true;
+		runpodActionError = '';
+		const { ok, data: out } = await postRunpod('migrateRunpodPod', { podId: migrateTarget.id });
+		if (!ok) {
+			runpodActionError = String(out.error ?? 'Migrate failed.');
+			runpodBusy = false;
+			return;
+		}
+		runpodNote = { ok: out.ok === true, text: String(out.message ?? '') };
+		migrateTarget = null;
+		await refreshFleet();
+		runpodBusy = false;
+	}
+
+	async function openRelink(pod: FleetEntry): Promise<void> {
+		relinkTarget = pod;
+		relinkChoices = null;
+		relinkPick = '';
+		runpodActionError = '';
+		const { ok, data: out } = await postRunpod('relinkCandidates', { podId: pod.id });
+		if (relinkTarget?.id !== pod.id) return;
+		if (!ok) {
+			runpodActionError = String(out.error ?? 'Could not list the account pods.');
+			relinkChoices = [];
+			return;
+		}
+		relinkChoices = (out.candidates as RelinkChoice[] | undefined) ?? [];
+		relinkOldExists = out.oldPodExists === true;
+		relinkPick = relinkChoices.find((c) => c.match === 'name')?.id ?? '';
+	}
+
+	async function runRelink(): Promise<void> {
+		if (!relinkTarget || !relinkPick) return;
+		runpodBusy = true;
+		runpodActionError = '';
+		const { ok, data: out } = await postRunpod('relinkRunpodPod', {
+			podId: relinkTarget.id,
+			newPodId: relinkPick,
+		});
+		if (!ok) {
+			runpodActionError = String(out.error ?? 'Re-link failed.');
+			runpodBusy = false;
+			return;
+		}
+		runpodNote = { ok: true, text: String(out.message ?? '') };
+		relinkTarget = null;
+		await refreshFleet();
+		runpodBusy = false;
 	}
 </script>
 
@@ -2281,6 +2376,27 @@
 									<span class="pill off">—</span>
 								{/if}
 							</div>
+							{#if savedPod(pod.id)}
+								{@const saved = savedPod(pod.id)}
+								<div class="pod-icons">
+									<IconButton
+										icon="migrate"
+										label={live?.status === 'stopped'
+											? 'Migrate: move this pod to a machine with a free GPU'
+											: 'Migrate (stop the pod first)'}
+										disabled={live?.status !== 'stopped'}
+										onclick={() => {
+											runpodActionError = '';
+											migrateTarget = saved ?? null;
+										}}
+									/>
+									<IconButton
+										icon="link"
+										label="Re-link: point this entry at a pod made in the RunPod console"
+										onclick={() => saved && openRelink(saved)}
+									/>
+								</div>
+							{/if}
 							<button type="button" class="ghost-btn" onclick={() => removeRunpodPod(i)}
 								>Remove</button
 							>
@@ -2291,6 +2407,10 @@
 						<button type="submit">Save fleet</button>
 					</div>
 				</form>
+
+				{#if runpodNote}
+					<p class={runpodNote.ok ? 'muted hint' : 'warn'}>{runpodNote.text}</p>
+				{/if}
 
 				<form method="POST" action="?/setRunpodIdle" use:enhance class="runpod-idle">
 					<label class="check">
@@ -2715,6 +2835,63 @@
 				and removes the project row.
 			</p>
 			<p class="warn">There is no undo. Nothing recovers this.</p>
+		{/if}
+	{/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog
+	open={migrateTarget !== null}
+	title={`Migrate “${migrateTarget?.label ?? ''}”?`}
+	message="Creates a new pod on a machine with a free GPU, moves this fleet entry to it and deletes the old pod. Data on the Network Volume is kept."
+	confirmLabel="Migrate"
+	busy={runpodBusy}
+	busyLabel="Migrating…"
+	error={runpodActionError}
+	onconfirm={runMigrate}
+	oncancel={() => (migrateTarget = null)}
+>
+	{#snippet body()}
+		<p class="muted">
+			Same image, GPU type, ports, env and volume, in the same data centre. The new pod starts
+			running. Anything installed outside <code>/workspace</code> on the old pod is lost.
+		</p>
+	{/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog
+	open={relinkTarget !== null}
+	title={`Re-link “${relinkTarget?.label ?? ''}”`}
+	confirmLabel="Re-link"
+	busy={runpodBusy}
+	busyLabel="Saving…"
+	blocked={!relinkPick}
+	error={runpodActionError}
+	onconfirm={runRelink}
+	oncancel={() => (relinkTarget = null)}
+>
+	{#snippet body()}
+		{#if relinkChoices === null}
+			<p class="muted">Listing the pods on the RunPod account…</p>
+		{:else if relinkChoices.length === 0}
+			<p class="muted">No pod on the account is free to take this entry.</p>
+		{:else}
+			{#if relinkOldExists}
+				<p class="warn">
+					RunPod still has <code>{relinkTarget?.id}</code>. Re-linking leaves it on the account.
+				</p>
+			{/if}
+			<div class="relink-list">
+				{#each relinkChoices as c (c.id)}
+					<label class="check">
+						<input type="radio" name="relinkPick" value={c.id} bind:group={relinkPick} />
+						<span class="mono">{c.id}</span>
+						{c.name ?? ''}
+						{#if c.status}<span class="muted">· {c.status.toLowerCase()}</span>{/if}
+						{#if c.match === 'name'}<span class="pill on">same name</span>
+						{:else if c.match === 'gpu'}<span class="pill off">same GPU</span>{/if}
+					</label>
+				{/each}
+			</div>
 		{/if}
 	{/snippet}
 </ConfirmDialog>
@@ -3391,6 +3568,16 @@
 		display: flex;
 		align-items: center;
 		padding-bottom: 6px;
+	}
+	.pod-icons {
+		display: flex;
+		gap: 2px;
+		padding-bottom: 6px;
+	}
+	.relink-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 	.pod-stops {
 		display: flex;
