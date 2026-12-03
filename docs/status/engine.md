@@ -658,8 +658,10 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     force only with `allowForce` — the test server sets it on the authoring twin and standalone
     builds, never on a runtime game's player channel (`makeMock.mjs`; it now also passes it to the
     plain lines and book mocks). A real RGS has no `…/forces` route: the window says so.
-  - `rgsLocation.ts` (new, out of `engineFacade.ts`): the RGS base + endpoint, and
-    `rgsSiblingUrl` for the routes beside `…/rgs/engine`.
+  - `rgsLocation.ts` (new, debug-only): `rgsSiblingUrl`, the routes beside `…/rgs/engine`, found
+    the way the facade's private `rgsLocation` finds the endpoint. Deliberately not shared with
+    the facade: moving its helpers out changed every runtime's bytes for no change in behaviour.
+    The runtimes stay byte-identical (`check:runtime-bytes`), so this needs no runtime release.
   - **Not covered:** the platform jackpot's forced hit (`play.context`), and an "Arm & spin" on a
     kind with no spin (match-3 swaps, arcade): arm there, then play.
   - **Verified:** `check:debug-force` (new, 97 checks across every mock kind, the player-channel

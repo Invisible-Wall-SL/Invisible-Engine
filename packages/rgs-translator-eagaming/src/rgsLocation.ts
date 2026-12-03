@@ -1,12 +1,13 @@
 /**
- * Where the Play4Fun transport reaches the RGS: the base URL and the engine endpoint. Its own module
- * so the in-game debug window (`apps/lines` `DebugForcePanel`) reaches the mock's `…/force` beside
- * the endpoint without importing the facade.
+ * Where the in-game debug window (`apps/lines` `ForceOutcomePanel`) reaches the mock's `…/force`:
+ * beside the engine endpoint, found the way `engineFacade.ts`'s `rgsLocation` finds it. Not shared
+ * with the facade on purpose: this module is debug-only, and moving the facade's helpers out of it
+ * changes every runtime's bytes (`check:runtime-bytes`) for no change in what it does.
  */
 
 import { getDeliveryProfile, hostServicePath } from 'delivery-profile';
 
-export const buildBaseUrl = (rgsUrl: string): string => {
+const buildBaseUrl = (rgsUrl: string): string => {
 	if (!rgsUrl) return '';
 	if (rgsUrl.startsWith('http://') || rgsUrl.startsWith('https://')) return rgsUrl;
 	if (rgsUrl.startsWith('localhost') || rgsUrl.startsWith('127.0.0.1')) {
@@ -15,11 +16,6 @@ export const buildBaseUrl = (rgsUrl: string): string => {
 	return `https://${rgsUrl}`;
 };
 
-/** The delivery profile supplies the endpoint path and the credentials mode. It is imported rather
- *  than bridged through a global (the pattern this file uses for engine-owned data) because
- *  `delivery-profile` is a zero-dependency leaf describing the TRANSPORT, not the engine — so it
- *  costs none of the portability the no-engine-deps rule in `gameMappings.ts` is protecting, and a
- *  real import cannot be read before it is written the way a global can. */
 /**
  * Where to POST, when the operator's page is the RGS's own origin (`rgs.source: 'host'`).
  *
@@ -30,7 +26,7 @@ export const buildBaseUrl = (rgsUrl: string): string => {
  * The profile's `endpoint` stays as the fallback for a page that states no `service`, which is what
  * keeps our own QA links working against a delivery build.
  */
-export const rgsLocation = (rgsUrl: string): { baseUrl: string; endpoint: string } => {
+const rgsLocation = (rgsUrl: string): { baseUrl: string; endpoint: string } => {
 	const profile = getDeliveryProfile();
 	if (profile.rgs.source === 'host') {
 		return { baseUrl: '', endpoint: hostServicePath() ?? profile.rgs.endpoint };

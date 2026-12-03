@@ -27,7 +27,12 @@
 
 import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
 import { publishRgsConnection } from 'constants-shared/rgsConnection';
-import { getDeliveryProfile, hostBoolean, readPageOperatorSettings } from 'delivery-profile';
+import {
+	getDeliveryProfile,
+	hostBoolean,
+	hostServicePath,
+	readPageOperatorSettings,
+} from 'delivery-profile';
 
 import {
 	betOptionCostRatios,
@@ -42,7 +47,6 @@ import {
 	type ServerBetOptions,
 } from './betOptions';
 import { readMappedPaytable, type DeclaredPayEntry } from './paytable';
-import { rgsLocation } from './rgsLocation';
 import { createPlay4FunSessionState, type Play4FunSessionState } from './sessionState';
 import {
 	createPlay4FunFetcher,
@@ -1742,6 +1746,40 @@ export const releasePlatformJackpot = (): number => {
 };
 (globalThis as { __IE_PLATFORM_JACKPOT_RELEASE__?: () => number }).__IE_PLATFORM_JACKPOT_RELEASE__ =
 	releasePlatformJackpot;
+
+// ---------- url helpers ----------
+
+const buildBaseUrl = (rgsUrl: string): string => {
+	if (!rgsUrl) return '';
+	if (rgsUrl.startsWith('http://') || rgsUrl.startsWith('https://')) return rgsUrl;
+	if (rgsUrl.startsWith('localhost') || rgsUrl.startsWith('127.0.0.1')) {
+		return `http://${rgsUrl}`;
+	}
+	return `https://${rgsUrl}`;
+};
+
+/** The delivery profile supplies the endpoint path and the credentials mode. It is imported rather
+ *  than bridged through a global (the pattern this file uses for engine-owned data) because
+ *  `delivery-profile` is a zero-dependency leaf describing the TRANSPORT, not the engine — so it
+ *  costs none of the portability the no-engine-deps rule in `gameMappings.ts` is protecting, and a
+ *  real import cannot be read before it is written the way a global can. */
+/**
+ * Where to POST, when the operator's page is the RGS's own origin (`rgs.source: 'host'`).
+ *
+ * Their wrapper resolves this server-side and hands it over as `GameSettings.service`, then builds
+ * a RELATIVE request URL from it — so the game reaches the RGS without ever naming a host, and
+ * without CORS. An empty base here is exactly that: fetch against the page.
+ *
+ * The profile's `endpoint` stays as the fallback for a page that states no `service`, which is what
+ * keeps our own QA links working against a delivery build.
+ */
+const rgsLocation = (rgsUrl: string): { baseUrl: string; endpoint: string } => {
+	const profile = getDeliveryProfile();
+	if (profile.rgs.source === 'host') {
+		return { baseUrl: '', endpoint: hostServicePath() ?? profile.rgs.endpoint };
+	}
+	return { baseUrl: buildBaseUrl(rgsUrl), endpoint: profile.rgs.endpoint };
+};
 
 let resendPolicy: Partial<Play4FunResendPolicy> = {};
 /** Tune how long the transport waits and resends before asking the player to reload. The defaults
