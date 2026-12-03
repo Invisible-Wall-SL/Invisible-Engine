@@ -11,7 +11,8 @@ attachment's matrix, rig units, y up). Per part this makes:
    carried on from where they show, mirrored, or its twin limb's width), with round ends (the
    overlap a joint bends over); the torso as its hull through the shoulders and hips held to the
    mirror of the side that shows; a hand with its wrist's round end; the head as its hull with the
-   face. Nothing is made outside that outline. Of what is hidden, the
+   face, held to the face below its cheeks and never over a part drawn behind it (`NO_OVERLAP`).
+   Nothing is made outside that outline. Of what is hidden, the
    pixels under a part drawn IN FRONT are *occluded*: revealed when that part moves, so they are
    made. The ones over a part drawn behind are the *overlap*: the part is drawn on top there, so the
    frame's own pixels are right. The soft edge of the outline (alpha 1–127, in no part) joins the
@@ -114,6 +115,23 @@ FACE_FEATURES = {
     "mouth": (61, 291, 0, 17, 13, 14, 37, 267, 84, 314, 78, 308),
     "chin": (152, 148, 377, 175, 199),
 }
+# The head made whole is the hull of what shows of it and the face mesh, but never outside the mesh
+# below its cheeks (mesh 234 and 454, at the ears): a hand at the chin had the hull run straight from
+# the cheek past the knuckles to the chin, a wedge of hand and hoodie made as the head, where the
+# kept cut has the jaw (the owner's NellyRigtest head, 2026-12-03).
+CHEEKS = (234, 454)
+# Parts made whole only under what is drawn in front of them, never over a part drawn behind (§4.4's
+# overlap, a limb's round end over the joint it bends at): where a part drawn behind the head shows,
+# the head is not. The face mesh is wider than a face turned into a hood, and the head kept the
+# hood's black between its cheek and the hood as its own pixels, a dark wedge its outline does not
+# have in the kept cut (the owner's NellyRigtest frame 10).
+NO_OVERLAP = ("head",)
+# A part or prop covering fewer of a part's occluded pixels than this is not named to its redraw.
+MIN_COVER_PX = 24
+# How far past what a part makes a GPU redraw may change its own pixels (`rig_frame_fill`'s blend
+# band: the occluder's outline and shadow left round the hole, and the feather into the frame's own):
+# taken with what it makes (`redrawn`).
+REDRAW_REACH = 12
 COMMENT = ("Made by the Invisible Rigger's frame to rig from one Flipbook frame: each part of "
            "the cut made whole, turned to its bone's rest and named as the rig template names it. "
            "Derived artifact: creating the rig from the cut again replaces it.")
@@ -488,8 +506,26 @@ def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.nda
         pts = np.vstack([np.argwhere(v)[:, ::-1], j["face"]]).astype(np.float32)
         m = np.zeros(shape, np.uint8)
         cv2.fillPoly(m, [cv2.convexHull(pts).astype(np.int32)], 1)
-        return v | (m.astype(bool) & inside)
+        hull = m.astype(bool)
+        if j["face_tracked"]:
+            hull &= ~below_cheeks(j["face"], shape)
+        return v | (hull & inside)
     return v
+
+
+def below_cheeks(face: np.ndarray, shape) -> np.ndarray:
+    """Where a head is not, past what shows of it: outside the face mesh below its cheeks (CHEEKS),
+    the face's own up. There a head ends at its jaw, which the mesh follows; the hull of what shows
+    runs straight from a cheek to the chin across what hides the jaw."""
+    m = np.zeros(shape, np.uint8)
+    cv2.fillPoly(m, [cv2.convexHull(face.astype(np.float32)).astype(np.int32)], 1)
+    chin = np.asarray(face[152], float)
+    up = np.asarray(face[10], float) - chin
+    up /= max(float(np.linalg.norm(up)), 1e-6)
+    cheeks = min(float((np.asarray(face[i], float) - chin) @ up) for i in CHEEKS)
+    ys, xs = np.mgrid[0:shape[0], 0:shape[1]]
+    height = (xs + 0.5 - chin[0]) * up[0] + (ys + 0.5 - chin[1]) * up[1]
+    return (height < cheeks) & ~m.astype(bool)
 
 
 def _pt(p) -> tuple[int, int]:
@@ -565,8 +601,10 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
         for o in masks:
             if rank[o] > rank[n]:
                 front |= vis[o]
-        hidden = whole & ~v
         made = front | off[n] if off and n in off else front
+        if n in NO_OVERLAP:
+            whole = v | (whole & made)
+        hidden = whole & ~v
         out[n] = {"vis": v, "whole": whole, "occluded": hidden & made, "overlap": hidden & ~made,
                   "under_props": hidden & front & worn, "profile": pr}
     return out
@@ -769,7 +807,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha, off)
-    images, known, seen, report, hides = {}, {}, {}, {}, {}
+    images, known, seen, report, hides, covers = {}, {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
         layer["edge"] = edge_masks[n] & ~layer["vis"] & ~(alpha > 127)
@@ -781,6 +819,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
+        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if o != n})
         own = layer["vis"] | layer["overlap"]
         dist = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, 5)
         occ = layer["occluded"]
@@ -803,7 +842,15 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }
-    return {"images": images, "known": known, "seen": seen, "report": report, "hides": hides}
+    return {"images": images, "known": known, "seen": seen, "report": report, "hides": hides,
+            "covers": covers}
+
+
+def covered_by(occluded: np.ndarray, vis: dict) -> list[str]:
+    """The parts and props drawn over a part's occluded pixels, at least MIN_COVER_PX of them each,
+    the most first: what its GPU redraw is told to remove."""
+    px = {o: int((occluded & m).sum()) for o, m in vis.items()}
+    return sorted((o for o, n in px.items() if n >= MIN_COVER_PX), key=lambda o: (-px[o], o))
 
 
 def pack_sheet(images: dict) -> dict:
@@ -938,7 +985,7 @@ def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
     for sjob in sorted({s["job"] for s in sourced.values()}):
         theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
                                 project_prefix, get)
-        for k in ("images", "known", "seen", "report", "hides"):
+        for k in ("images", "known", "seen", "report", "hides", "covers"):
             made[k].update(theirs[k])
     if not made["images"]:
         raise ValueError("No part of the cut is in the frame.")
@@ -999,13 +1046,19 @@ def redraw_problem(img: np.ndarray, known: np.ndarray, before: np.ndarray | None
     return ""
 
 
-def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray,
-            old_made: np.ndarray) -> np.ndarray:
-    """The part's canvas with what it covers taken from the redraw where the redraw covered it too:
-    the frame's own pixels, the silhouette (alpha) and a sliver made only now stay the canvas's."""
+def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray, old_made: np.ndarray,
+            before: np.ndarray) -> np.ndarray:
+    """The part's canvas with what it covers taken from the redraw where the redraw covered it too,
+    and the frame's own pixels the redraw blended it into (`before`, the canvas it was made on: within
+    REDRAW_REACH of them, where it changed them): the silhouette (alpha), the own pixels farther off
+    and a sliver made only now stay the canvas's."""
     out = img.copy()
     made = (img[..., 3] > 0) & ~known & old_made
     out[made, :3] = after[made, :3]
+    near = cv2.dilate(old_made.astype(np.uint8), cv2.getStructuringElement(
+        cv2.MORPH_ELLIPSE, (2 * REDRAW_REACH + 1,) * 2)).astype(bool)
+    blend = near & known & (img[..., 3] > 0) & (after[..., :3] != before[..., :3]).any(axis=2)
+    out[blend, :3] = after[blend, :3]
     return out
 
 
@@ -1037,7 +1090,7 @@ def take_redraws(made: dict, v: dict, root: str, get) -> dict:
         if why:
             rep["redraw"] = {"fill": fid, "taken": False, "why": why}
             continue
-        made["images"][part] = redrawn(img, made["known"][part], after, old_made)
+        made["images"][part] = redrawn(img, made["known"][part], after, old_made, before)
         rep["filled"] = "patch" if fill_quality(get, f"{root}/fill/{fid}") == "patch" else "gpu"
         rep["redraw"] = {"fill": fid, "taken": True}
         taken[part] = fid

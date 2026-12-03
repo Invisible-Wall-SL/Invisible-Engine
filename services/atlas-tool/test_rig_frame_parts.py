@@ -26,6 +26,9 @@ poses through engine-rig for the F2 gate. Asserted here:
   a GPU redraw that removes what covers it) drawn back is the frame there too, the arm over the torso;
 - a torso in a hood is never made behind what the head wears (its sunglasses), only the head is, nor
   over the chin a hand hides (the head counts whole), though it still is behind the hand below it;
+- a head with a hand on its jaw is made under it only within the face (its jaw), never as the hull's
+  wedge past it below the cheeks, and never over a part drawn behind it (the hood); its redraw is
+  told what covers it, the most first, a part covering none not named;
 - a prop left ✗ is drawn into its host; a limb out of the picture is reported cut off;
 - a part the template draws no image for (`merge`: no hands) is drawn into the part it names, every
   pixel of it, and so are the props it hosts; a merge into nothing placed is refused;
@@ -753,6 +756,46 @@ def g_chin() -> bool:
                     np.array_equal(reach, P.shape_of("torso", gone, j, inside, hooded, hosts)["whole"])))
 
 
+def g_jaw() -> bool:
+    # The owner's NellyRigtest head (2026-12-03): a hand on the cheek beside the mouth had the head made
+    # as the hull of what shows of it, straight from the cheek past the knuckles to the chin — a wedge
+    # of hand and hoodie made as the head where the kept cut has the jaw — and the hood's black between
+    # the cheek and the hood kept as the head's own. The hooded figure with a fist on its jaw.
+    j, masks, hosts, hooded = in_hood()
+    chin = j["face"][152]
+    fist = np.zeros(hooded.shape, np.uint8)
+    cv2.circle(fist, (int(round(chin[0] + 44)), int(round(chin[1] - 22))), 26, 1, -1)
+    fist = fist.astype(bool)
+    hooded[fist] = 255
+    masks = {n: (m | fist if n == "hand_r" else m & ~fist) for n, m in masks.items()}
+    inside = hooded > 127
+    vis = {n: m & inside for n, m in masks.items()}
+    lay = P.layers(masks, hosts, v["order"], j, hooded)
+    head = lay["head"]
+    not_head = P.below_cheeks(j["face"], hooded.shape)
+    hull = np.zeros(hooded.shape, np.uint8)
+    pts = np.vstack([np.argwhere(vis["head"])[:, ::-1], j["face"]]).astype(np.float32)
+    cv2.fillPoly(hull, [cv2.convexHull(pts).astype(np.int32)], 1)
+    wedge = hull.astype(bool) & inside & fist & not_head
+    behind = np.zeros(hooded.shape, bool)
+    for n, m in vis.items():
+        if rank[n] < rank["head"]:
+            behind |= m
+    covers = P.covered_by(head["occluded"], {o: lay[o]["vis"] for o in lay if o != "head"})
+    return (check("a head is made under a hand on its jaw only within the face (its jaw), never as the "
+                  "hull's wedge past it below the cheeks",
+                  bool(wedge.any()) and not (head["whole"] & wedge).any()
+                  and bool((head["occluded"] & fist).any()),
+                  (int(wedge.sum()), int((head["whole"] & wedge).sum()), int((head["occluded"] & fist).sum())))
+            & check("…and never over a part drawn behind it: where the hood shows, the head is not",
+                    not head["overlap"].any() and not (head["whole"] & behind).any(),
+                    (int(head["overlap"].sum()), int((head["whole"] & behind).sum())))
+            & check("…its redraw is told what covers it, the most first, a part covering none not named",
+                    covers[:1] == ["prop_glasses"] and "hand_r" in covers and "torso" not in covers
+                    and all(int((head["occluded"] & lay[o]["vis"]).sum()) >= P.MIN_COVER_PX for o in covers),
+                    covers))
+
+
 def g_face_hidden() -> bool:
     j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
     masks, hosts = P.part_masks(labels, cut)
@@ -864,8 +907,8 @@ def g_touched() -> bool:
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
-          "hood": g_hood, "chin": g_chin, "face_hidden": g_face_hidden, "not_own": g_not_own,
-          "touched": g_touched}
+          "hood": g_hood, "chin": g_chin, "jaw": g_jaw, "face_hidden": g_face_hidden,
+          "not_own": g_not_own, "touched": g_touched}
 for g in GUARDS.values():
     g()
 
@@ -993,7 +1036,16 @@ MUTANTS = [
      lambda: patched(P, "face_hidden", hidden_by_share)),
     ("face_hidden", "the head reported with nothing hidden",
      lambda: patched(P, "face_hidden", lambda occluded, j: [])),
+    ("jaw", "the head made as the hull of what shows of it past its jaw (main's hull)",
+     lambda: patched(P, "below_cheeks", lambda face, shape: np.zeros(shape, bool))),
+    ("jaw", "the head kept over a part drawn behind it", lambda: patched(P, "NO_OVERLAP", ())),
+    ("jaw", "the redraw told nothing of what covers the part",
+     lambda: patched(P, "covered_by", lambda occluded, vis: [])),
+    ("jaw", "every part named, however little of the part it covers", lambda: patched(P, "MIN_COVER_PX", 0)),
+    ("jaw", "what covers the part named the least first",
+     lambda: patched(P, "covered_by", lambda occluded, vis: real_covered_by(occluded, vis)[::-1])),
 ]
+real_covered_by = P.covered_by
 real_glasses_frame = P.glasses_frame
 real_face_hidden = P.face_hidden
 real_shape_of = P.shape_of
