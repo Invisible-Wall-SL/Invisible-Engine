@@ -247,9 +247,11 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     as the convex hull of what shows and the face mesh: under a hand at the cheek it ran straight
     from the cheek past the knuckles to the chin (the wedge), and where the mesh is wider than a
     face turned into the hood it kept the hood's black as the head's own (1488 px on frame 10,
-    the dark wedge in every head redraw since #2041). Now the hull stops at the face mesh below its
-    cheeks (`below_cheeks`), and the head is never made over a part drawn behind it
-    (`NO_OVERLAP`): its outline is the kept cut's but where the glasses and hand hide it.
+    the dark wedge in every head redraw since #2041); a strip the owner painted off the face onto the
+    torso came back too (kept as the head's own, or made again as `not_own`'s touch-up pixels). Now
+    the hull stops at the face mesh below its cheeks (`below_cheeks`), and the head is made whole
+    only under what is drawn in front of it (`NO_OVERLAP`): its outline is the kept cut's, touch-ups
+    and all, but where the glasses and hand hide it.
   - **The hand.** Shown a magenta hole the hand's shape, the model completed the hand; the hand's
     outline and shadow left round the hole as the head's own (the cheek 45 → 82 over the 6 px next
     to the hand, against 88 beyond) cued it. The head now removes what covers it, as the torso

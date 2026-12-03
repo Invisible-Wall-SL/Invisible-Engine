@@ -27,8 +27,9 @@ poses through engine-rig for the F2 gate. Asserted here:
 - a torso in a hood is never made behind what the head wears (its sunglasses), only the head is, nor
   over the chin a hand hides (the head counts whole), though it still is behind the hand below it;
 - a head with a hand on its jaw is made under it only within the face (its jaw), never as the hull's
-  wedge past it below the cheeks, and never over a part drawn behind it (the hood); its redraw is
-  told what covers it, the most first, a part covering none not named;
+  wedge past it below the cheeks, never over a part drawn behind it (the hood) nor over what a
+  touch-up painted off it; its redraw is told what covers it, the most first, a part covering none
+  not named;
 - a prop left ✗ is drawn into its host; a limb out of the picture is reported cut off;
 - a part the template draws no image for (`merge`: no hands) is drawn into the part it names, every
   pixel of it, and so are the props it hosts; a merge into nothing placed is refused;
@@ -782,6 +783,16 @@ def g_jaw() -> bool:
         if rank[n] < rank["head"]:
             behind |= m
     covers = P.covered_by(head["occluded"], {o: lay[o]["vis"] for o in lay if o != "head"})
+    # A touch-up: the face's edge next to the hood painted onto the torso (the owner's own, the same
+    # day). The hull still reaches it; the head must not take it back, as its own or as made.
+    hood_side = cv2.dilate(vis["torso"].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+    strip = masks["head"] & hood_side & inside
+    touched = {n: (m | strip if n == "torso" else m & ~strip) for n, m in masks.items()}
+    original = {n: m for n, m in masks.items() if n not in hosts}
+    off = P.not_own({n: m for n, m in touched.items() if n not in hosts}, original)
+    head_t = P.layers(touched, hosts, v["order"], j, hooded, off)["head"]
+    t_vis = {n: m & inside for n, m in touched.items()}
+    reached = P.shape_of("head", t_vis, j, inside, hooded, hosts)["whole"] & strip
     return (check("a head is made under a hand on its jaw only within the face (its jaw), never as the "
                   "hull's wedge past it below the cheeks",
                   bool(wedge.any()) and not (head["whole"] & wedge).any()
@@ -790,6 +801,9 @@ def g_jaw() -> bool:
             & check("…and never over a part drawn behind it: where the hood shows, the head is not",
                     not head["overlap"].any() and not (head["whole"] & behind).any(),
                     (int(head["overlap"].sum()), int((head["whole"] & behind).sum())))
+            & check("…nor over a strip a touch-up painted off the face onto the hood, though its hull "
+                    "reaches it (made or kept)", bool(reached.any()) and not (head_t["whole"] & strip).any(),
+                    (int(reached.sum()), int((head_t["whole"] & strip).sum())))
             & check("…its redraw is told what covers it, the most first, a part covering none not named",
                     covers[:1] == ["prop_glasses"] and "hand_r" in covers and "torso" not in covers
                     and all(int((head["occluded"] & lay[o]["vis"]).sum()) >= P.MIN_COVER_PX for o in covers),
@@ -1039,6 +1053,8 @@ MUTANTS = [
     ("jaw", "the head made as the hull of what shows of it past its jaw (main's hull)",
      lambda: patched(P, "below_cheeks", lambda face, shape: np.zeros(shape, bool))),
     ("jaw", "the head kept over a part drawn behind it", lambda: patched(P, "NO_OVERLAP", ())),
+    ("jaw", "the head made again over what a touch-up took off it (made, not kept)",
+     lambda: patched(P, "layers", head_over_touchups)),
     ("jaw", "the redraw told nothing of what covers the part",
      lambda: patched(P, "covered_by", lambda occluded, vis: [])),
     ("jaw", "every part named, however little of the part it covers", lambda: patched(P, "MIN_COVER_PX", 0)),
@@ -1046,6 +1062,20 @@ MUTANTS = [
      lambda: patched(P, "covered_by", lambda occluded, vis: real_covered_by(occluded, vis)[::-1])),
 ]
 real_covered_by = P.covered_by
+real_layers = P.layers
+
+
+def head_over_touchups(masks, hosts, order, j, a, off=None):
+    """`layers` as if the head kept its whole over what a touch-up took off it, made there."""
+    out = real_layers(masks, hosts, order, j, a, off)
+    if off and "head" in off and "head" in out:
+        h = out["head"]
+        inside = a > 127
+        vis = {n: m & inside for n, m in masks.items()}
+        back = P.shape_of("head", vis, j, inside, a, hosts)["whole"] & off["head"] & ~h["vis"]
+        h["whole"] = h["whole"] | back
+        h["occluded"] = h["occluded"] | back
+    return out
 real_glasses_frame = P.glasses_frame
 real_face_hidden = P.face_hidden
 real_shape_of = P.shape_of

@@ -121,10 +121,11 @@ FACE_FEATURES = {
 # kept cut has the jaw (the owner's NellyRigtest head, 2026-12-03).
 CHEEKS = (234, 454)
 # Parts made whole only under what is drawn in front of them, never over a part drawn behind (§4.4's
-# overlap, a limb's round end over the joint it bends at): where a part drawn behind the head shows,
-# the head is not. The face mesh is wider than a face turned into a hood, and the head kept the
-# hood's black between its cheek and the hood as its own pixels, a dark wedge its outline does not
-# have in the kept cut (the owner's NellyRigtest frame 10).
+# overlap, a limb's round end over the joint it bends at) nor over what a touch-up took off them
+# (`not_own`): where another part shows, the head is not. The face mesh is wider than a face turned
+# into a hood, and the head kept the hood's black between its cheek and the hood as its own pixels,
+# a dark wedge its outline does not have in the kept cut (the owner's NellyRigtest frame 10); and a
+# strip the owner painted off the face onto the torso came back in the head (2026-12-03).
 NO_OVERLAP = ("head",)
 # A part or prop covering fewer of a part's occluded pixels than this is not named to its redraw.
 MIN_COVER_PX = 24
@@ -603,7 +604,7 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
                 front |= vis[o]
         made = front | off[n] if off and n in off else front
         if n in NO_OVERLAP:
-            whole = v | (whole & made)
+            whole = v | (whole & front)
         hidden = whole & ~v
         out[n] = {"vis": v, "whole": whole, "occluded": hidden & made, "overlap": hidden & ~made,
                   "under_props": hidden & front & worn, "profile": pr}
@@ -807,6 +808,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha, off)
+    rank = {x: i for i, x in enumerate(v["order"])}
     images, known, seen, report, hides, covers = {}, {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
@@ -819,7 +821,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
-        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if o != n})
+        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if rank[o] > rank[n]})
         own = layer["vis"] | layer["overlap"]
         dist = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, 5)
         occ = layer["occluded"]
@@ -1055,8 +1057,8 @@ def redrawn(img: np.ndarray, known: np.ndarray, after: np.ndarray, old_made: np.
     out = img.copy()
     made = (img[..., 3] > 0) & ~known & old_made
     out[made, :3] = after[made, :3]
-    near = cv2.dilate(old_made.astype(np.uint8), cv2.getStructuringElement(
-        cv2.MORPH_ELLIPSE, (2 * REDRAW_REACH + 1,) * 2)).astype(bool)
+    near = cv2.distanceTransform((~old_made).astype(np.uint8), cv2.DIST_L2,
+                                 cv2.DIST_MASK_PRECISE) <= REDRAW_REACH
     blend = near & known & (img[..., 3] > 0) & (after[..., :3] != before[..., :3]).any(axis=2)
     out[blend, :3] = after[blend, :3]
     return out
