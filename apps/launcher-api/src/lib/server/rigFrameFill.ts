@@ -53,6 +53,8 @@ export interface FillDoc {
 	status: string;
 	cutEtag: string | null;
 	quality?: string;
+	/** `rig_frame_fill.REDRAW_VERSION` when it was made; absent on one made before redraws had it. */
+	redraw?: number;
 	parts: Record<string, { status: string } & Record<string, unknown>>;
 	skipped?: Record<string, string>;
 	[k: string]: unknown;
@@ -60,8 +62,9 @@ export interface FillDoc {
 
 /**
  * What the page is told of a part's passes: their state, how many (`passes`) and which is next
- * (`crop`), and the GPU seconds they take, about (`estSeconds`, and `standardSeconds` for one
- * Standard pass); never where they ran (a job id, a prompt id, a worker) or the crops' geometry.
+ * (`crop`), the GPU seconds they take, about (`estSeconds`, and `standardSeconds` for one
+ * Standard pass), and the print of the canvas it was made on (`canvas`, which `fillCheck`'s
+ * compares with); never where they ran (a job id, a prompt id, a worker) or the crops' geometry.
  */
 const PART_FIELDS = [
 	'status',
@@ -72,6 +75,7 @@ const PART_FIELDS = [
 	'crop',
 	'estSeconds',
 	'standardSeconds',
+	'canvas',
 ] as const;
 
 /** A redraw as the page reads it, with each part's pictures. */
@@ -81,6 +85,8 @@ export interface PublicFill {
 	status: string;
 	cutEtag: string | null;
 	quality: Quality;
+	/** The redraw's version it was made at, 0 for one made before redraws recorded it. */
+	redraw: number;
 	made?: string;
 	parts: Record<string, Partial<Record<(typeof PART_FIELDS)[number], unknown>>>;
 	skipped: Record<string, string>;
@@ -113,11 +119,52 @@ export function fillUrls(root: string, doc: FillDoc): PublicFill {
 		status: doc.status,
 		cutEtag: doc.cutEtag ?? null,
 		quality: fillQuality(doc.quality) ?? 'standard',
+		redraw: Number.isSafeInteger(doc.redraw) ? (doc.redraw as number) : 0,
 		...(typeof doc.made === 'string' ? { made: doc.made } : {}),
 		parts,
 		skipped: { ...(doc.skipped ?? {}) },
 		urls,
 	};
+}
+
+/** One part of the open cut as a redraw would be made on it now (`rig_frame_fill.check`). */
+export interface CheckedPart {
+	/** Its canvas's print: a redraw recording another was made on an earlier cut. */
+	canvas: string;
+	made_px: number;
+	/** Why 🎨 would leave it on its CPU fill. */
+	skipped?: string;
+	/** Its canvas, CPU fill and all, as a PNG data URL, when it makes any pixel. */
+	cpu?: string;
+}
+
+/** The open cut's parts now, and the redraw's version (`redraw`) a redraw made today records. */
+export interface FillCheck {
+	redraw: number;
+	parts: Record<string, CheckedPart>;
+}
+
+const CANVAS_PRINT = /^[0-9a-f]{16}$/;
+const PART_NAME = /^[A-Za-z0-9_]{1,64}$/;
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+
+/** atlas-tool's check as the page reads it: `null` for an answer that is no such thing. */
+export function fillCheck(value: unknown): FillCheck | null {
+	if (!isRecord(value) || !Number.isSafeInteger(value.redraw) || !isRecord(value.parts))
+		return null;
+	const parts: Record<string, CheckedPart> = {};
+	for (const [name, rec] of Object.entries(value.parts)) {
+		if (!PART_NAME.test(name) || !isRecord(rec)) return null;
+		if (typeof rec.canvas !== 'string' || !CANVAS_PRINT.test(rec.canvas)) return null;
+		if (!Number.isSafeInteger(rec.made_px)) return null;
+		parts[name] = {
+			canvas: rec.canvas,
+			made_px: rec.made_px as number,
+			...(typeof rec.skipped === 'string' ? { skipped: rec.skipped } : {}),
+			...(typeof rec.cpu === 'string' && PNG_DATA_URL.test(rec.cpu) ? { cpu: rec.cpu } : {}),
+		};
+	}
+	return { redraw: value.redraw as number, parts };
 }
 
 /**

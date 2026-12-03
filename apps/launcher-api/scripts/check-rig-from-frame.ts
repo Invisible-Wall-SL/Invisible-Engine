@@ -750,6 +750,7 @@ check(
 		'job',
 		'parts',
 		'quality',
+		'redraw',
 		'skipped',
 		'status',
 		'urls',
@@ -811,6 +812,57 @@ check(
 function shownDoc() {
 	return { fill: 'fill-abc125', job: 'f2r-redraw-1', status: 'done', cutEtag: null, parts: {} };
 }
+const stamped = G.fillUrls(cutRoot, {
+	...shownDoc(),
+	redraw: 3,
+	parts: { torso: { status: 'done', made_px: 900, canvas: '0123456789abcdef' } },
+});
+check(
+	"8. a redraw says the redraw's version it was made at (0 for one made before redraws recorded it) and each part the print of the canvas it was made on",
+	stamped.redraw === 3 &&
+		stamped.parts.torso.canvas === '0123456789abcdef' &&
+		shown.redraw === 0 &&
+		G.fillUrls(cutRoot, { ...shownDoc(), redraw: '2' as unknown as number }).redraw === 0,
+	JSON.stringify({ stamped: stamped.redraw, part: stamped.parts.torso, shown: shown.redraw }),
+);
+const png = 'data:image/png;base64,iVBORw0KGgo=';
+const checked = G.fillCheck({
+	redraw: 1,
+	parts: {
+		torso: { canvas: '0123456789abcdef', made_px: 900, cpu: png },
+		prop_glasses: {
+			canvas: 'fedcba9876543210',
+			made_px: 0,
+			skipped: 'a prop: nothing behind it is made',
+		},
+		head: { canvas: 'aaaaaaaaaaaaaaaa', made_px: 40, cpu: 'https://elsewhere.example/x.png' },
+	},
+});
+check(
+	"8. the cut's check answers each part's canvas print, what it makes, why 🎨 skips it and its CPU fill as a PNG data URL, nothing else (a picture from anywhere else is dropped)",
+	alike(checked, {
+		redraw: 1,
+		parts: {
+			torso: { canvas: '0123456789abcdef', made_px: 900, cpu: png },
+			prop_glasses: {
+				canvas: 'fedcba9876543210',
+				made_px: 0,
+				skipped: 'a prop: nothing behind it is made',
+			},
+			head: { canvas: 'aaaaaaaaaaaaaaaa', made_px: 40 },
+		},
+	}),
+	JSON.stringify(checked),
+);
+check(
+	'8. a check that is no such answer is refused (no version, a print that is no print, a part named as no part is)',
+	G.fillCheck(null) === null &&
+		G.fillCheck({ parts: {} }) === null &&
+		G.fillCheck({ redraw: 1, parts: { torso: { canvas: '../x', made_px: 1 } } }) === null &&
+		G.fillCheck({ redraw: 1, parts: { torso: { canvas: '0123456789abcdef' } } }) === null &&
+		G.fillCheck({ redraw: 1, parts: { 'a/b': { canvas: '0123456789abcdef', made_px: 1 } } }) ===
+			null,
+);
 const painted = `${PREFIX}/spines/Painted`;
 const paintedSheet = `${PREFIX}/manifests/atlas_manifest_Painted_parts.json`;
 store.set(`${painted}/source.json`, {
