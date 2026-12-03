@@ -45,7 +45,8 @@ R&D pod — whose installed model files are looked up first (a pod's ComfyUI-Man
 model in a subfolder) and whose missing node or model fails the job before anything is spent.
 
     <client>/<project>/rig-from-frame/<job>/fill/<fill>/
-        fill.json         where it runs, each part's pass and its state, the cut's ETag it was made on
+        fill.json         where it runs, each part's pass, its state and the print of the canvas it
+                          was made on (`canvas_print`), the cut's ETag, the REDRAW_VERSION (`redraw`)
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
         <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso: as
@@ -61,6 +62,7 @@ Authoring scratch, like the cut: never baked. A redraw ships only through the pa
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import math
@@ -143,6 +145,12 @@ MAX_PARTS = 24
 # part's own pixels (`rig_frame_fill_patch`), in this process's job thread, each part stopped at
 # PATCH_TIMEOUT_SECONDS; a part that fails keeps its CPU fill.
 QUALITIES = ("standard", "detail", "patch")
+# What a redraw or a patch fill paints on a given canvas, as a number each one records (`redraw` in
+# its fill.json): raise it with any change to that (the graph, its prompts, denoise or masks, the
+# stitch, `decast`, the patch fill), so the page marks every one made before as out of date rather
+# than showing it as the current redraw (the owner read the glasses and the folded sleeve of redraws
+# made before #2045 / #2046 as today's, 2026-12-03). A fill with no `redraw` is older than 1.
+REDRAW_VERSION = 1
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -1045,6 +1053,50 @@ def _set_part(key: str, part: str, **changes) -> dict | None:
 # --- starting a job --------------------------------------------------------------------------------
 
 
+def _not_redrawn(part: str, hosts: set, count: int) -> str:
+    """Why 🎨 leaves a part on its CPU fill, or "" when it redraws it."""
+    if part in hosts:
+        return "a prop: nothing behind it is made"
+    if count < MIN_MADE:
+        return f"hides {count} px: the CPU fill paints a seam that thin"
+    return ""
+
+
+def canvas_print(img: np.ndarray, known: np.ndarray) -> str:
+    """A part's canvas as a redraw is made on it — its pixels, CPU fill and all, and which of them are
+    the frame's own — as a short hash. Each redraw records its part's (`canvas`); `check` gives the
+    canvas made now, so the page tells a redraw that still fits the part from one made on an earlier
+    cut (a touch-up, a re-cut, another frame, a joint or a module set changed it since)."""
+    h = hashlib.sha256(np.asarray(img.shape, np.int64).tobytes())
+    h.update(np.ascontiguousarray(img).tobytes())
+    h.update(np.packbits(known).tobytes())
+    return h.hexdigest()[:16]
+
+
+def check(payload: dict, *, prefix: str) -> dict:
+    """The open cut's parts as a redraw would be made on them now — the parts job's request without a
+    sheet, as `start` takes it — for the page to show each part's CPU fill as the cut stands and to
+    tell which of its redraws still fit: per part its canvas's print (`canvas`), the pixels it makes
+    (`made_px`), why 🎨 would leave it on its CPU fill (`skipped`), and its canvas as a PNG data URL
+    (`cpu`) when it makes any; with the redraw's REDRAW_VERSION. Seconds of CPU; nothing is
+    written. ValueError for anything the author can fix."""
+    v = P.validate({k: x for k, x in payload.items() if k != "cutEtag"}, sheet=False)
+    made, cut = P.build(v, project_prefix=prefix, get=storage.get)
+    hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
+    parts = {}
+    for n in [x for x in v["order"] if x in made["images"]]:
+        img, known = made["images"][n], made["known"][n]
+        count = int(((img[..., 3] > 0) & ~known).sum())
+        rec = {"canvas": canvas_print(img, known), "made_px": count}
+        why = _not_redrawn(n, hosts, count)
+        if why:
+            rec["skipped"] = why
+        if count:
+            rec["cpu"] = "data:image/png;base64," + base64.b64encode(_png(img)).decode("ascii")
+        parts[n] = rec
+    return {"redraw": REDRAW_VERSION, "parts": parts}
+
+
 def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = True) -> dict:
     """Queue the GPU redraw of a cut's parts. `payload` is the parts job's request without a sheet
     (the launcher's placement), plus `parts` (the parts to redraw, default every part that makes at
@@ -1083,10 +1135,9 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         count = int(mask.sum())
         if only is not None and n not in only:
             continue
-        if n in hosts:
-            skipped[n] = "a prop: nothing behind it is made"
-        elif count < MIN_MADE:
-            skipped[n] = f"hides {count} px: the CPU fill paints a seam that thin"
+        why = _not_redrawn(n, hosts, count)
+        if why:
+            skipped[n] = why
         else:
             parts[n] = (img, mask, count)
     if not parts:
@@ -1103,6 +1154,7 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         w, h = img.shape[1], img.shape[0]
         standard = round(pass_seconds(scaled_size(w, h)))
         recs[n] = {"status": "queued", "seed": (seed + i) % 2 ** 53, "made_px": count,
+                   "canvas": canvas_print(img, made["known"][n]),
                    "size": [w, h], "scaled": list(scaled_size(w, h)), "attempts": 0, "passes": 1,
                    "estSeconds": standard, "standardSeconds": standard}
         if n in made["hides"]:
@@ -1121,7 +1173,8 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         else:
             storage.put(input_key(root, n, 0), _png(pass_input(img, mask, None, seen)), "image/png")
     doc = {
-        "version": 1, "fill": fid, "job": v["job"], "cutEtag": cut_etag, "by": user or "",
+        "version": 1, "redraw": REDRAW_VERSION, "fill": fid, "job": v["job"], "cutEtag": cut_etag,
+        "by": user or "",
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "madeAt": _now(),
         "status": "queued", "quality": quality,
         "target": {"transport": "cpu", "user": user or ""} if quality == "patch" else target_of(run_on, user),
