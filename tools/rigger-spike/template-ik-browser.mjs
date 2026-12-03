@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { ESBUILD } from './esbuild.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -309,6 +310,7 @@ try {
 	await evaluate(
 		'window.__alerts = []; window.alert = (m) => window.__alerts.push(String(m)); window.confirm = () => true; document.querySelectorAll(".iw-crt").forEach((e) => e.remove()); true',
 	);
+	await evaluate(answerLeaveRig());
 	for (const [name, R] of Object.entries(RIGS)) {
 		const limbs = Object.keys(R.controls.limbs);
 		const legs = limbs.includes('leg_l');

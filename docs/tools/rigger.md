@@ -72,7 +72,12 @@ character, and Characters shows the count beside the rig.
    left **Inspector** populates with the rig's structure under collapsible
    sections: **Bone hierarchy**, **Slots (draw order)**, **Skins**,
    **Animations**, and **Constraints**. If the rig already open has unsaved
-   changes, you are asked first — opening another rig discards them.
+   changes, a small dialog asks first: **💾 Save, then open** keeps them, **Don't
+   save** drops them, **Cancel** stays. Opening, creating (＋ New rig, 🎞 Frame to rig,
+   🗺 From my sheet), importing or tweaking a rig all ask this way. If the save fails,
+   the dialog says why and nothing is replaced. Asked from 🎞 Frame to rig or 🗺 From
+   my sheet, it is about the rig open behind that dialog: the dialog's own cut,
+   touch-ups or mapping are not affected by the answer.
 
 > **A rig that fails to load** (the red bar says why, e.g. "Parent mesh not found")
 > leaves **no rig open**: the stage is empty, the Inspector names the rig as not
@@ -242,9 +247,10 @@ it casts rigs from the project rather than editing the one on the stage.)
   its original shape) and importing a rig from the library are one step each.
 - An undo brings back the selection, the skin on stage and the open animation
   that went with that step.
-- Undo stays in this tab and **never saves**: after an undo the rig is unsaved, and
-  the next 💾 Save stores whatever is on screen (with the usual "someone saved
-  since" check). Opening another rig — or reopening this one (⟳ Refresh, 🕘
+- Undo stays in this tab and **never saves**: after an undo the rig is unsaved —
+  unless it lands back on the rig as last saved (or opened), which is then not
+  unsaved at all — and the next 💾 Save stores whatever is on screen (with the
+  usual "someone saved since" check). Opening another rig — or reopening this one (⟳ Refresh, 🕘
   Restore, a text bake, ⟳ Re-sync atlas) — starts an empty history.
 - The last 100 steps are kept, fewer on a very large rig (the history holds up to
   64 MB: about 59 steps of a 1 MB rig).
@@ -1580,7 +1586,9 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
    not, and picking another frame drops the ones not kept; both ask first, and ↶ brings them back.
    ✂ Re-cut makes a cut of its own beside the one open, which stays as you kept it.
 8. **🦴 Create rig.** Name the rig (the New-rig name, or the clip's name with `_rig`) and click
-   **🦴 Create rig**; unsaved touch-ups are kept first. Each part is made whole inside its own
+   **🦴 Create rig**; unsaved touch-ups are kept first. The new rig opens in place of the rig open
+   behind this dialog: if that one has unsaved changes you are asked first (💾 Save, then create /
+   Don't save / Cancel), and your cut is kept whatever you answer. Each part is made whole inside its own
    outline — a limb or the neck goes on behind what covers it as its drawn edges do (carried on from
    where they show, mirrored, or as wide as its other arm), with a round end at each joint; the torso
    behind the arms, held to the mirror of the side that shows; the head behind the glasses — and
@@ -2184,7 +2192,9 @@ its own Controls and starter animations. Anyone who can open the Rigger can save
   unsaved edits in the tab are discarded; the version it replaces is kept in History
   too, so a restore can be undone).
 - Closing or reloading the tab with unsaved rig or cinematic changes asks first —
-  an undo counts as a change.
+  an undo counts as a change, unless it is back to the saved rig. Only a real
+  difference from the last save counts: an edit typed back, or a 3D clip baked
+  again when you view it, is not one; an edit made while a save was on its way is.
 - **⤓ .irig** downloads the skeleton locally as 4.2-format JSON under the `.irig`
   extension.
 

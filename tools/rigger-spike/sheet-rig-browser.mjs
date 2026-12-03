@@ -66,6 +66,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { ESBUILD } from './esbuild.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -783,6 +784,7 @@ try {
 		document.getElementById("newRigBtn").click();
 		return true;
 	})()`);
+	await evaluate(answerLeaveRig());
 	await waitFor(
 		`!!document.querySelector('#newRigApply option[value="template:half-body"]') && !!document.querySelector('#newRigAtlas option[value=${q(MANIFEST)}]')`,
 		15000,

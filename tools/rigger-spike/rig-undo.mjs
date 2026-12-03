@@ -16,8 +16,8 @@
 //   - Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y and the ↶ ↷ buttons; the keys stay out of text fields;
 //   - 🎬 Cinematic owns Ctrl+Z for its own document; tweaking keys the rig, so the rig's history
 //     takes it there;
-//   - undo never saves, leaves the rig unsaved (the close guard warns), and the next 💾 Save is a
-//     normal conditional save of the undone document;
+//   - undo never saves; it leaves the rig unsaved (the close guard warns) unless it lands back on
+//     the saved document, and the next 💾 Save is a normal conditional save of the undone document;
 //   - opening another rig, and a failed open, clear the history;
 //   - memory: the history is capped by entry count AND bytes, measured on the biggest checked-in rig
 //     (mm_bigwin).
@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { join, extname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
 const STATIC = fileURLToPath(new URL('apps/launcher-api/static/', ROOT));
@@ -51,13 +52,14 @@ const MUTANTS = {
 		'  historyFlush();\n  rigHist.actionSel = historySel();\n  rigHist.batch++;',
 		'  rigHist.actionSel = historySel();\n  rigHist.batch++;',
 	],
-	'undo leaves the rig clean': [
-		'    rigHist.present = { doc: entry.doc, sel: s };\n    dirty = true;',
-		'    rigHist.present = { doc: entry.doc, sel: s };',
+	'undo leaves the rig clean': ['dirty = entry.doc !== rigHist.saved;', 'dirty = false;'],
+	'undo back to the saved rig leaves it unsaved': [
+		'dirty = entry.doc !== rigHist.saved;',
+		'dirty = true;',
 	],
 	'a failed open keeps the history': [
-		'  skeletonData = null; skeleton = null; animState = null; curEntry = null;\n  historyReset();',
-		'  skeletonData = null; skeleton = null; animState = null; curEntry = null;',
+		'  controlsDoc = null; selMore.clear(); ctlHover = -1;\n  historyReset();',
+		'  controlsDoc = null; selMore.clear(); ctlHover = -1;',
 	],
 	'no byte cap': ['|| rigHist.bytes + doc.length > RIG_HISTORY_MAX_BYTES', ''],
 	'no entry cap': ['rigHist.past.length > RIG_HISTORY_LIMIT || ', ''],
@@ -355,7 +357,7 @@ const install = () =>
 			blur() { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); },
 		};
 		return true;
-	})()`);
+	})()`).then(() => evaluate(answerLeaveRig()));
 const settle = () =>
 	waitFor('!document.getElementById("loadingOverlay").classList.contains("on")', 30000);
 async function openRig(name) {
@@ -818,14 +820,17 @@ try {
 		await undoKey();
 		ok('undo back to the saved document…', (await snap()) === saved);
 		ok('…saves nothing', posted.saves.length === n + 1);
-		ok('…and leaves the rig unsaved', (await evaluate('dirty')) === true);
+		// Nothing differs from the save, so there is nothing to lose and nothing to ask about. (The
+		// tab's close guard is not read here: step 10's cinematic edits keep it warning.)
+		ok('…and leaves nothing unsaved', (await evaluate('dirty')) === false);
+		const asked = await evaluate('window.__asked.length');
 		ok(
-			'closing the tab warns',
-			await evaluate(
-				'(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()',
-			),
+			'…so opening another rig would not ask',
+			(await evaluate('confirmLeaveRig("Opening “x”", "open")')) === true &&
+				(await evaluate('window.__asked.length')) === asked,
 		);
 		await undoKey();
+		ok('an undo past the save is unsaved', (await evaluate('dirty')) === true);
 		const undone = await snap();
 		await evaluate('saveToR2()');
 		const body = posted.saves.at(-1);
