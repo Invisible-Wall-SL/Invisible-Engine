@@ -248,6 +248,26 @@ export const standardVocabulary = ({ templateId }: { templateId: string }): Temp
 			description:
 				'The round has fully settled and the game is ready for the next spin. Fires at the end of every round. Use it to re-arm the idle state — show the spin button, stop win loops, reset per-round presentation.',
 		},
+		{
+			name: 'autoSpinsStart',
+			payload: [
+				{
+					name: 'count',
+					type: FLOAT,
+					description: 'The rounds the player picked for this run — Infinity for the `∞` option.',
+				},
+			],
+			category: 'lifecycle',
+			description:
+				'An autoplay run has started. Wire it to Show an autoplay countdown screen (a text box whose source is Auto Spins Remaining — it counts itself down each round).',
+		},
+		{
+			name: 'autoSpinsEnd',
+			payload: [],
+			category: 'lifecycle',
+			description:
+				'The autoplay run is over — its last round finished, the player stopped it, or a loss / win limit or low balance ended it. Wire it to Hide the countdown screen.',
+		},
 		// --- intents (v1's `action` button edges → events; the flow reacts + invokes the mechanic) ---
 		{ name: 'spin', payload: [], category: 'intent' },
 		{ name: 'stop', payload: [], category: 'intent' },
