@@ -21,6 +21,8 @@
  * that no type relates to the next.
  */
 import {
+	VISIBILITY_SOURCE_KEYS,
+	VISIBILITY_SOURCE_LABELS,
 	defaultAutoSpinScene,
 	defaultBetMenuScene,
 	hudScenes,
@@ -213,6 +215,14 @@ ok(
 		vocab.values.some((v) => v.name === name),
 	),
 	vocab.values.map((v) => v.name),
+);
+
+// An autoplay countdown is a text box bound to `autoSpinsRemaining`, gated on `autoSpinsShow` so it
+// exists only during a run. The gate must be offered by the editor's "Shows during" dropdown.
+ok(
+	'the "Autoplay running" gate is an editor visibility source',
+	VISIBILITY_SOURCE_KEYS.includes('autoSpinsShow') &&
+		VISIBILITY_SOURCE_LABELS['autoSpinsShow'] === 'Autoplay running',
 );
 
 // The validator governs an accessor used as a node INPUT. (A `branch` guard's operands are NOT

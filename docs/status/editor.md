@@ -171,6 +171,14 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-03 — **Autoplay countdown is authorable: new "Shows during → Autoplay running" gate**
+  (`autoSpinsShow`; branch `claude/brave-rubin-eug0d5`). The countdown value already existed
+  (`autoSpinsRemaining`, counts the picked N down to 0, `∞` for an unlimited run), but nothing could
+  hide it when no run is live, so an authored countdown showed a permanent `0`. `autoSpinsShow` joins
+  `VISIBILITY_SOURCE_KEYS` (label *Autoplay running*) and `registerHudMenus` registers it
+  (`stateBet.autoSpinsCounter !== 0`). Recipe in `docs/tools/invisible-editor.md`. Guarded by a new
+  assertion in `check:hud-menu-pins`; `lines` builds, svelte-check at baseline. ⏳ Not yet
+  browser-verified in a running game.
 - 2026-12-01 — **Info page screens: catalog and kind-gate fixes** (game-info-pages; branch
   `claude/fervent-feynman-frak4r`). `infoPageIndicator` moved out of `ENGINE_PARAM_CATALOG` into
   `INFO_PAGE_PARAM_CATALOG` (`componentCatalog.ts`): appending it there had changed the `source`

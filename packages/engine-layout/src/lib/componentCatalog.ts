@@ -143,7 +143,7 @@ export const ENGINE_PARAM_CATALOG: EngineParamEntry[] = [
 		key: 'autoSpinsRemaining',
 		kind: 'number',
 		label: 'Auto Spins Remaining',
-		note: 'Autoplay rounds still to play — 0 when autoplay is not running (`∞` reads as Infinity).',
+		note: 'Autoplay rounds still to play — counts DOWN to 0 (a text box renders `∞` for an unlimited run). Gate the box with `autoSpinsShow` so the countdown shows only while a run is live.',
 	},
 	{
 		key: 'clock',
@@ -543,6 +543,9 @@ export const VISIBILITY_SOURCE_KEYS: string[] = [
 	// `turboFeature`; a game registers them from `stateUi.config.features.autoplay/.turbo`.
 	'turboFeature',
 	'autoplayFeature',
+	// True while an autoplay run is live (rounds left ≠ 0, `∞` included). Gate an autoplay
+	// countdown bound to `autoSpinsRemaining` so it exists only during the run.
+	'autoSpinsShow',
 	// True while the bet menu offers a buy or an ante — false once a jurisdiction that forbids
 	// buying a feature has stripped them all. The buy-bonus button binds it.
 	'buyFeature',
@@ -584,6 +587,7 @@ export const VISIBILITY_SOURCE_LABELS: Record<string, string> = {
 	specialBookShow: 'Book reveal (symbol chosen)',
 	turboFeature: 'Turbo feature enabled',
 	autoplayFeature: 'Autoplay feature enabled',
+	autoSpinsShow: 'Autoplay running',
 	buyFeature: 'Buy feature available',
 	anteFeature: 'Ante switch available',
 	tapOverlayIdle: 'No tap overlay — hidden while a tap-to-continue celebration is on screen',

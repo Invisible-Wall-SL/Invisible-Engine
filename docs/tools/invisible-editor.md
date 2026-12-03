@@ -583,6 +583,15 @@ text box or message bar gained `autoSpins`, `autoSpinsLossLimit` and `autoSpinsW
 `0` when autoplay isn't running). The option tiles offer the operator's own ladder when their
 page declares one, and the defaults otherwise.
 
+**An autoplay countdown.** To show the rounds left counting down while autoplay runs (e.g. on or
+next to the spin button): add a **text box** to your HUD, set its **source** to
+**Auto Spins Remaining**, and set **Shows during** to **Autoplay running**. It appears when the
+player starts a run with the number they picked, drops by one each spin, and disappears when the run
+ends at 0 or is stopped. An unlimited run shows `∞`. Style it like any text box (font, size, fill),
+or put it inside a component of your own to give it a plate or an animation. In Invisible Flow the
+same number is `$engine.autoSpinsRemaining` and `$engine.isAutoSpinning`, for anything the gate
+can't express.
+
 **Operator chrome — clock, session time, home, history.** These show only when the operator's
 page declares them (`clock`, `elapsedTime`, `home`, `externalHistoryUrl`). With no authoring, every
 game draws them in a thin strip at the top edge. To place them in your own HUD instead:

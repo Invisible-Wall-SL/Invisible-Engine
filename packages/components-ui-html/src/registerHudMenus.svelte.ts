@@ -2,6 +2,7 @@ import {
 	registerComponents,
 	registerComponentActions,
 	registerComponentValues,
+	registerComponentVisibility,
 	registerRepeaterSources,
 	OPTION_CARD_DEF,
 	OPTION_CARD_LABEL_FILL,
@@ -41,7 +42,8 @@ import type { EmitterEventModal } from './types';
  *  1. the `optionCard` ComponentDef, so a `repeater` pointed at any list below stamps a tile;
  *  2. four repeater SOURCES — the bet ladder and the three autoplay ladders — each item carrying the
  *     display `label`, the machine `value`, and whether it is the current pick;
- *  3. four value SOURCES, so a readout on the screen can show the standing choice; and
+ *  3. four value SOURCES, so a readout on the screen can show the standing choice — plus the
+ *     `autoSpinsShow` visibility gate, true while a run is live, for an autoplay countdown; and
  *  4. three component ACTIONS (`betMenu`, `autoSpinStart`, `close`), which do two jobs at once: they
  *     make a bound node PRESSABLE, and they give it a `<nodeId>.on<Action>` pin in the flow editor.
  *     Each `onpress` is the CODED fallback, so with nothing authored the game behaves exactly as it
@@ -84,6 +86,10 @@ export function registerHudMenus(): void {
 		autoSpinsLossLimit: valueSource(() => selectedLossLimitOption()),
 		autoSpinsWinLimit: valueSource(() => selectedSingleWinLimitOption()),
 		autoSpinsRemaining: valueSource(() => stateBet.autoSpinsCounter),
+	});
+
+	registerComponentVisibility({
+		autoSpinsShow: boolSource(() => stateBet.autoSpinsCounter !== 0),
 	});
 
 	registerComponentActions({
