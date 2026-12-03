@@ -27,8 +27,9 @@ BiRefNet on the GPU when the author asks), so the artist never cuts a clip out b
 
 Output, authoring scratch (never baked, rule 8), under `<client>/<project>/rig-from-frame/<job>/`:
 `frame.png` (the frame at full size, with alpha), `track.json` (the joints as cut), `labels.png`
-(8-bit, each pixel the index of its part or prop in `cut.json`'s `names`, 255 = not the character),
-`overlay.png` and `cut.json`; for a frame whose background was taken off, `source.png` (the frame as
+(8-bit, each pixel the index of its part or prop in `cut.json`'s `names`, 255 = not the character;
+the author's touch-ups rewrite it), `labels.cut.png` (the same map as cut, never rewritten: what a
+touch-up took off a part, `rig_frame_parts.not_own`), `overlay.png` and `cut.json`; for a frame whose background was taken off, `source.png` (the frame as
 drawn, which the Rigger shows under the mask it brushes) and `cut.json`'s `matte`. Filling what each
 part hides and packing the sheet is `rig_frame_parts.py` (F2b); the rig is the launcher's.
 
@@ -1289,6 +1290,7 @@ def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, s
         put(f"{root}/source.png", png(source), "image/png")
     put(f"{root}/track.json", json.dumps(v["track"]).encode(), "application/json")
     put(f"{root}/labels.png", png(res["labels"]), "image/png")
+    put(f"{root}/labels.cut.png", png(res["labels"]), "image/png")
     put(f"{root}/overlay.png", png(overlay(rgb, res["labels"], res["names"], res["joints"])), "image/png")
     doc["timings"]["total_s"] = round(time.perf_counter() - started + gpu_s, 2)
     put(f"{root}/cut.json", json.dumps(doc, indent=1).encode(), "application/json")

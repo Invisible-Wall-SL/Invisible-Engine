@@ -13,6 +13,10 @@ poses through engine-rig for the F2 gate. Asserted here:
 - every pixel of the character, its soft edge too, is in exactly one part's image;
 - a part's hidden pixels under a part drawn in front are made (occluded), the ones over a part drawn
   behind keep the frame's own (overlap), and a prop's host is whole under it;
+- but this frame's pixels of a part taken from another frame, and what the author's touch-ups took
+  off a part, are never its own: they are made (the squatting fixture's foot in front of its shin, a
+  hand's cuff painted onto the forearm), the cut's own map read from `labels.cut.png`, or back off
+  `overlay.png` for a cut made before it was written;
 - the occluded pixels are painted from the part's own colours on the CPU and marked `cpu`;
 - a part made whole keeps its silhouette (a drawn limb, tapering and bulging, hidden across its
   middle): its outline goes on as the drawn one does, nothing is made outside it, its drawn edge
@@ -589,10 +593,19 @@ def g_sources() -> bool:
     theirs = P.from_other_cut(OTHER, ["upper_arm_l"], vv, PREFIX, objects.get)
     mine = make()
     a, b = theirs["images"]["upper_arm_l"], mine["images"]["upper_arm_l"]
-    own = (a[..., 3] == 255) & (b[..., 3] == 255)
+    own = (a[..., 3] == 255) & (b[..., 3] == 255) & theirs["known"]["upper_arm_l"] & mine["known"][
+        "upper_arm_l"]
     inverted = a.shape == b.shape and own.sum() > 1000 and float(
         np.abs(a[..., :3][own].astype(np.int16) - (255 - b[..., :3][own].astype(np.int16))).mean()) < 3
-    same_shape = a.shape == b.shape and bool((np.abs(a[..., 3].astype(np.int16) - b[..., 3]) <= 2).all())
+    # The same outline; its round end over that frame's torso is made there (`not_own`: that torso
+    # is not in the rig), anti-aliased as a made edge is: the alpha differs only within 2 px of it.
+    made_there = cv2.dilate((~theirs["known"]["upper_arm_l"] & mine["known"]["upper_arm_l"]).astype(
+        np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    same_shape = a.shape == b.shape and bool(((a[..., 3] > 0) == (b[..., 3] > 0)).all()) and bool((
+        (np.abs(a[..., 3].astype(np.int16) - b[..., 3]) > 2) <= made_there).all())
+    rt, rm = theirs["report"]["upper_arm_l"], mine["report"]["upper_arm_l"]
+    end_made = rm["overlap_px"] > 0 and rt["overlap_px"] == 0 and (
+        rt["occluded_px"] == rm["occluded_px"] + rm["overlap_px"])
     doc = run_real(objects, {**request, "parts": parts})
     told = doc["parts"]["upper_arm_l"].get("from") == {"job": OTHER, "frame": 7} and all(
         "from" not in r for n, r in doc["parts"].items() if n != "upper_arm_l")
@@ -604,6 +617,8 @@ def g_sources() -> bool:
         own_job = True
     return (check("a part taken from another frame is made from that frame's kept cut, placed there",
                   inverted and same_shape)
+            & check("… its round end over that frame's other parts (not in the rig) made, not kept",
+                    end_made, (rt, rm))
             & check("… reported with the frame it came from, the other parts from the cut's own",
                     told, str({n: r.get("from") for n, r in doc["parts"].items()}))
             & check("a part is taken from another cut, not the cut's own", own_job))
@@ -761,10 +776,96 @@ def g_face_hidden() -> bool:
                     P.face_hidden(occluded, dict(j, face_tracked=False)) == []))
 
 
+SQUAT = FIX.parent / "rig_from_frame_squat"
+SQ_NAMES = json.loads((SQUAT / "drawn.json").read_text(encoding="utf8"))["names"]
+SQ_LABELS = np.array(Image.open(SQUAT / "drawn.png"))
+SQ_ALPHA = np.array(Image.open(SQUAT / "frame.png").convert("RGBA"))[..., 3]
+SQ_TRACK = json.loads((SQUAT / "track.json").read_text(encoding="utf8"))
+SQ_CUT = {"names": SQ_NAMES, "props": []}
+# Full body's draw order, back to front, as far as it matters here: each leg's thigh, shin, then foot.
+SQ_ORDER = ["thigh_l", "shin_l", "foot_l", "pelvis", "torso", "upper_arm_l", "lower_arm_l", "hand_l",
+            "thigh_r", "shin_r", "foot_r", "neck", "head", "upper_arm_r", "lower_arm_r", "hand_r"]
+
+
+def g_not_own() -> bool:
+    """The squatting fixture's right foot, drawn in front of its shin (the owner's NellyRigtest frame
+    80, 2026-12-03: a trouser hem painted off the shoe was still on it)."""
+    j = R.joints_of(SQ_TRACK, SQ_LABELS.shape[1], SQ_LABELS.shape[0], True)
+
+    def foot(lab, original=None, elsewhere=()):
+        masks, hosts = P.part_masks(lab, SQ_CUT)
+        off = P.not_own(masks, None if original is None else P.cut_masks(original, SQ_CUT, {}),
+                        frozenset(elsewhere))
+        return masks, P.layers(masks, hosts, SQ_ORDER, j, SQ_ALPHA, off)["foot_r"]
+
+    masks, plain = foot(SQ_LABELS)
+    shin = masks["shin_r"]
+    _, lent = foot(SQ_LABELS, elsewhere={"shin_r", "thigh_r"})
+    near = cv2.dilate(shin.astype(np.uint8), np.ones((17, 17), np.uint8)).astype(bool)
+    hem = masks["foot_r"] & near
+    painted = SQ_LABELS.copy()
+    painted[hem] = SQ_NAMES.index("shin_r")
+    _, kept = foot(painted)
+    _, fixed = foot(painted, original=SQ_LABELS)
+    _, same = foot(SQ_LABELS, original=SQ_LABELS)
+    reach = hem & kept["whole"]
+    return (check("a foot drawn in front of its shin keeps the frame's own pixels of the shin it "
+                  "reaches over (the overlap)", int((plain["overlap"] & shin).sum()) > 100,
+                  int((plain["overlap"] & shin).sum()))
+            & check("… but not of a shin taken from another frame, which the rig does not draw "
+                    "there: those are made",
+                    not (lent["overlap"] & shin).any()
+                    and bool(((plain["overlap"] & shin) <= lent["occluded"]).all()))
+            & check("a hem the author painted off the foot onto the shin behind it is made on the "
+                    "foot, never kept as the foot's own",
+                    int(reach.sum()) > 100 and int((kept["overlap"] & hem).sum()) == int(reach.sum())
+                    and not (fixed["overlap"] & hem).any() and bool((reach <= fixed["occluded"]).all()),
+                    (int(reach.sum()), int((fixed["overlap"] & hem).sum())))
+            & check("with no touch-up, the cut's own map changes nothing",
+                    np.array_equal(same["overlap"], plain["overlap"])
+                    and np.array_equal(same["occluded"], plain["occluded"])))
+
+
+def _png_bytes(a: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    Image.fromarray(a).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def g_touched() -> bool:
+    """Through the job (`build`): the author paints the left hand's cuff onto the forearm behind it;
+    the cut's own map comes from `labels.cut.png`, or off `overlay.png` for a cut made before it."""
+    fore = labels == cut["names"].index("lower_arm_l")
+    near = cv2.dilate(fore.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool)
+    cuff = (labels == cut["names"].index("hand_l")) & near
+    painted = labels.copy()
+    painted[cuff] = cut["names"].index("lower_arm_l")
+    base = {**job_files(), f"{ROOT}/labels.png": _png_bytes(painted)}
+    over = R.overlay(R.composite_grey(rgba), labels, cut["names"], R.joints_of(track, W, H))
+
+    def hand(objects):
+        made, _ = P.build(v, project_prefix=PREFIX, get=objects.get)
+        return made["report"]["hand_l"]
+
+    unread = hand(base)
+    read = hand({**base, f"{ROOT}/labels.cut.png": _png_bytes(labels)})
+    off_overlay = hand({**base, f"{ROOT}/overlay.png": _png_bytes(np.array(over))})
+    gained = read["occluded_px"] - unread["occluded_px"]
+    return (check("a cuff painted off the hand onto the forearm behind it is made on the hand through "
+                  "the job (`labels.cut.png`): what was its own overlap",
+                  int(cuff.sum()) > 50 and gained > 20
+                  and unread["overlap_px"] - read["overlap_px"] == gained,
+                  (int(cuff.sum()), unread, read))
+            & check("… and on a cut from before `labels.cut.png`, its map read back off the overlay",
+                    abs(off_overlay["occluded_px"] - read["occluded_px"]) <= max(3, gained // 20),
+                    (off_overlay["occluded_px"], read["occluded_px"])))
+
+
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
-          "hood": g_hood, "chin": g_chin, "face_hidden": g_face_hidden}
+          "hood": g_hood, "chin": g_chin, "face_hidden": g_face_hidden, "not_own": g_not_own,
+          "touched": g_touched}
 for g in GUARDS.values():
     g()
 
@@ -786,8 +887,8 @@ real_part_canvas = P.part_canvas
 real_outline = P.outline_mask
 
 
-def every_hidden_made(masks, hosts, order, j, a):
-    out = real_layers(masks, hosts, order, j, a)
+def every_hidden_made(masks, hosts, order, j, a, off=None):
+    out = real_layers(masks, hosts, order, j, a, off)
     for layer in out.values():
         layer["occluded"] = layer["occluded"] | layer["overlap"]
         layer["overlap"] = np.zeros_like(layer["overlap"])
@@ -821,6 +922,7 @@ def unmarked_fill(*a, **kw):
 
 
 real_make_parts = P.make_parts
+real_not_own = P.not_own
 real_cut_files = P._cut_files
 real_validate = P.validate
 MUTANTS = [
@@ -852,7 +954,20 @@ MUTANTS = [
      lambda: patched(P, "_cut_files", lambda root, get: real_cut_files(
          f"{PREFIX}/rig-from-frame/{cut['job']}", get))),
     ("sources", "a part taken from another frame made by the cut's own too",
-     lambda: patched(P, "make_parts", lambda *a, elsewhere=frozenset(): real_make_parts(*a))),
+     lambda: patched(P, "make_parts", lambda *a, elsewhere=frozenset(), **kw: real_make_parts(*a, **kw))),
+    ("not_own", "another frame's part kept as the frame's own by a part in front of it",
+     lambda: patched(P, "not_own", lambda masks, original, elsewhere=frozenset(): real_not_own(
+         masks, original))),
+    ("not_own", "what a touch-up took off a part kept as its own",
+     lambda: patched(P, "not_own", lambda masks, original, elsewhere=frozenset(): real_not_own(
+         masks, None, elsewhere))),
+    ("not_own", "the pixels no part may keep ignored",
+     lambda: patched(P, "layers", lambda m, h, o, j, a, off=None: real_layers(m, h, o, j, a))),
+    ("touched", "the cut's own map read as the touched one",
+     lambda: patched(P, "original_labels", lambda root, get, c, lab, a: lab)),
+    ("touched", "labels.cut.png not read", lambda: patched(P, "_label_map", lambda blob: None)),
+    ("touched", "a cut from before labels.cut.png: its overlay not read back",
+     lambda: patched(P, "from_overlay", lambda *a: None)),
     ("faceless", "every frame made to have its face tracked",
      lambda: patched(R, "joints_of", face_required)),
     ("faceless", "the head made from a frame with no face",

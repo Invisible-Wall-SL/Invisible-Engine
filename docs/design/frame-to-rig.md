@@ -234,7 +234,13 @@ it white), the hand plus its wrist's round end — inside the character's outlin
 
 - **under a part drawn in front** — _occluded_, revealed when that part moves: **must be made**;
 - **over a part drawn behind** — a joint's round end or pixels the cut gave the neighbour: the part
-  is drawn on top there, so **the frame's own pixels** are right, and nothing is made.
+  is drawn on top there, so **the frame's own pixels** are right, and nothing is made. Except where
+  they are not the part's: this frame's pixels of a part taken from another frame (the rig never
+  draws them, so a foot in front of a lent shin carried this frame's trouser hem over the shin
+  another frame gives), and what the author's touch-ups took off the part (a hem painted off the
+  foot onto the shin behind it stayed on the foot) are made like the occluded ones
+  (`rig_frame_parts.not_own`). What the cut gave each part is `labels.cut.png`, written beside the
+  `labels.png` 💾 Keep rewrites; a cut made before it is read back off its `overlay.png`.
 
 What makes the occluded pixels (§8.4 measured why):
 
