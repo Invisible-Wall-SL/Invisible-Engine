@@ -56,6 +56,10 @@ const SKIP = {
 	'scripts/check-ktx2-transcoder.mjs': 'four builds + Chromium; run by check:ktx2-transcoder',
 	// The same four builds, booted twice each in Chromium (cold, then from cache).
 	'scripts/check-runtime-shell.mjs': 'four builds + Chromium; run by check:runtime-shell',
+	// Runs the shipped atlas-tool (OpenCV) behind its fake launcher, which this runner has no Python
+	// for; its atlas-tool half is the python tests' test_rig_frame_parts.py / test_rig_frame_fill.py.
+	'tools/rigger-spike/frame-rig-stale-browser.mjs':
+		"needs a Python with atlas-tool's requirements (F2R_PYTHON); run by hand",
 	// Print a rig's structure for a human; they assert nothing.
 	'tools/rigger-spike/inspect.mjs': 'a rig dump for reading, not a check',
 	'tools/rigger-spike/inspect-demo.mjs': 'a rig dump for reading, not a check',

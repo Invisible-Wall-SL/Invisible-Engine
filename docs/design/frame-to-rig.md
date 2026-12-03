@@ -1586,6 +1586,19 @@ same before 🦴 Create rig and in ✂ Edit cut).
   it; a failed one cannot be picked. 🦴 Create rig and 🔄 Update rig send the picks as `gpu` (on a rig
   whose redraws are not read yet, `null`); the report says which were taken, which were not (stale or
   gone) and whether a redraw is still running.
+- **The cut as it stands** (2026-12-03: the owner read the rows' pictures — a cut from before their
+  touch-ups, redraws from before #2045 / #2046 — as today's, three times). `POST
+  /api/rigger/from-frame/fill/check` (`{ job, etag, modules?, rig? }`, placed by `planCutParts`)
+  has atlas-tool make the cut's canvases and write nothing (`rig_frame_fill.check`): per part its
+  CPU fill as a PNG data URL, its canvas's print (`canvas_print`: a hash of the canvas and which
+  pixels are the frame's own), what it makes and why 🎨 would skip it, and `REDRAW_VERSION`. Every
+  redraw records each part's print and the version it was made at (`redraw`). The page asks again
+  whenever the kept cut, its job or the module set changes; each row's CPU picture is the check's,
+  and a redraw that does not fit (`f2rFillFit`) is marked, dimmed and never taken unless picked:
+  `cut` (its print is not the part's now: cannot be picked), `older` (an earlier version on this
+  canvas) or `unknown` (an earlier cut, nothing to compare). ↻ N redraws the parts out of date;
+  🦴 / 🔄 wait for the check before sending the picks. The parts job's `take_redraws` stays the
+  server's backstop.
 
 **Gates.** `services/atlas-tool/test_rig_frame_fill.py` (≈40 s): a fake ComfyUI (answering `/queue`
 and `/interrupt` with no JSON, as ComfyUI does) and a fake RunPod endpoint on localhost whose model
@@ -1599,6 +1612,13 @@ models outage, an unrecorded submission, an expired job, a job held at boot, ser
 moment, one for good), taking a redraw (made pixels only, stale, a touch-up, a sliver, missing,
 rounding, the sheet and its stamp), routing and refusals (one redraw of a cut at a time); 29
 mutants, each guard's jobs under a deadline so a hung mutant turns red.
+`tools/rigger-spike/frame-rig-stale-browser.mjs` (≈1–2 min with its 8 page mutants; the shipped page
+on the squatting fixture, frame 80 with its right leg from 46, its check and parts run by the shipped
+atlas-tool through `frame-rig-parts.py`, `F2R_PYTHON` naming a Python with its requirements): the CPU
+pictures as the cut stands, fitting / older / earlier-cut redraws marked and ↻ N, a brush touch-up on
+the right foot kept and the parts made again from the kept map, the foot's redraw refused, 🦴 sending
+only what fits, the parts job making the foot the section shows, the report naming it out of date. `test_rig_frame_parts.py`
+`not_own` / `touched` (6 mutants) and `test_rig_frame_fill.py` `check` (2).
 `tools/rigger-spike/frame-rig-redraw-browser.mjs` (≈9 s, the shipped page against a fake API whose
 redraw moves on a step per read): 🎨 off with no cut and queued on the cut's ETag, the page reading
 again by itself and stopping when done, a redrawn part on its CPU fill until picked, a failed one not

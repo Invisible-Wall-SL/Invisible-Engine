@@ -1555,8 +1555,12 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      the chip on that part's row is outlined in it, the frame in the strip is framed in it with its
      number on it and the parts' own colours in its corner, and the stage shows the cut **◧ Assembled** — every part
      drawn from its own frame, at its own length, turned as this frame draws it, outlined in its
-     frame's colour and tagged with its number; hatched where this frame drew a part another frame
-     now gives (the fill makes what is behind it). A part its frame shows only a sliver of (a neck
+     frame's colour and tagged with its number; hatched (**▨ uncovered**, its key beside the view
+     toggle) where this frame drew a part another frame now gives and that frame's part does not
+     reach — expected when the two frames' poses differ: the rig never draws those pixels of this
+     frame, and shows what is behind there (a part's fill where its outline reaches, else nothing).
+     A part's round end over a part another frame gives is made, never this frame's pixels of
+     it (a foot in front of a lent shin no longer carries this frame's trouser hem). A part its frame shows only a sliver of (a neck
      under that frame's chin) is drawn from this frame instead. **▣ This frame** shows the picked
      frame alone with the cut's colours over it; the joints, the brush and the lasso work there
      (ticking either switches to it). Before the cut the stage tags each planned part with its frame.
@@ -1698,20 +1702,30 @@ never what the frame shows, never the part's outline. It works the same before �
    on a cheek), so compare each part before you pick it. It runs on its own: it does not wait for a
    GPU redraw of the cut, nor one for it. A part whose patch fill fails or takes over a minute keeps
    its CPU fill, and its row says why.
-2. Each part's row shows its **CPU fill** and, once done, its **patch fill** and its **GPU redraw**;
-   click the pictures to compare them large over the stage (✕ or Esc closes it). A failed part says
-   why and keeps its CPU fill; parts that hide almost nothing, and props, are listed as CPU fill only.
+2. Each part that hides enough has a row: its **CPU fill as the kept cut stands now** — remade (in
+   seconds) whenever you 💾 keep touch-ups, change a part's frame or the modules — and, once done,
+   its **patch fill** and its **GPU redraw**; click the pictures to compare them large over the stage
+   (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts that hide almost
+   nothing, and props, are listed as CPU fill only.
+
+   A redraw is of the part as it was when it was made. One that no longer fits the part is marked
+   in amber and dimmed: **⚠ earlier cut** (made before a touch-up, a re-cut, another frame, a moved
+   joint or another module set changed this part: it can no longer be taken) or **⚠ older redraw**
+   (made by an earlier version of 🎨 or 🧵, before a fix to what it paints, on the part as it is now:
+   taken only if you pick it). The part's **↻** turns amber, and **↻ N** beside 🎨 redraws every part
+   out of date at once (🧵 turns amber when a patch fill is). Hover a mark for why.
 3. Pick **CPU**, **Patch** or **GPU** per part after comparing them: every part starts on its CPU
-   fill (on a rig already drawn with a redraw or a patch fill, that part starts on it). **↻** redraws
-   one part again on the GPU with a new seed;
+   fill (on a rig already drawn with a redraw or a patch fill, that part starts on it while it still
+   fits). **↻** redraws one part again on the GPU with a new seed;
    if that fails, the part keeps its earlier redraw (its row says the ↻ failed). The redraw repaints
    the CPU fill's smear rather than drawing it anew, so it is never far from it: it helps most where
    the smear is worst (a limb's rounded joint end), and on a flat-shaded character it can add shading
    or a highlight the art does not have — keep the CPU fill there.
-4. **🦴 Create rig** or **🔄 Update rig** takes your picks; the report says which parts were
-   patch-filled and which redrawn. A redraw or patch fill made before the cut changed (a re-cut, a
-   moved joint, another frame for the part) is taken only if that part's canvas is still the same;
-   otherwise the part keeps its CPU fill and the report says so — 🎨 or 🧵 again.
+4. **🦴 Create rig** or **🔄 Update rig** keeps your touch-ups first, then takes your picks that fit
+   the cut as kept — never a redraw marked ⚠ earlier cut, an older one only if you picked it; the
+   report says which parts were patch-filled and which redrawn. Every part, those taken from other
+   frames too, is made from each cut's kept label map: a patch you painted off a part onto the part
+   behind it is made on that part (its fill paints it), never kept as its pixels.
 
 The redraws are kept beside the cut (`rig-from-frame/<job>/fill/`), never shipped; the redraw you take
 goes into the rig's sheet and ships with it.

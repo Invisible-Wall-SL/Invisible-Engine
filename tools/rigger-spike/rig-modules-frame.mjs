@@ -123,6 +123,7 @@ async function pageUpdate(M, modules, was) {
 		f2rApplyUpdate: async () => {},
 		saveToR2: async () => {},
 		reportFrameUpdate() {},
+		f2rFillChecked: async () => {},
 		f2rFillPicks: () => ({}),
 		f2rFillReport: () => '',
 		f2rFillReset() {},
