@@ -164,6 +164,12 @@ export const ENV = {
 	get RUNPOD_VOLUME_DATA_CENTER() {
 		return env.RUNPOD_VOLUME_DATA_CENTER || env.RUNPOD_DATA_CENTER_ID || 'EU-RO-1';
 	},
+	// OPTIONAL: id of the RunPod Container Registry Credential (GHCR PAT with `read:packages`)
+	// that pulls our private pod image. Migrate copies the old pod's own login when RunPod
+	// reports it; this is the fallback, and the account's only credential is used when unset.
+	get RUNPOD_REGISTRY_AUTH_ID() {
+		return env.RUNPOD_REGISTRY_AUTH_ID ?? '';
+	},
 	get RUNPOD_S3_ACCESS_KEY_ID() {
 		return env.RUNPOD_S3_ACCESS_KEY_ID ?? '';
 	},
