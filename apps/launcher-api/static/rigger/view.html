@@ -13080,6 +13080,12 @@ const F2R_FIT_SAYS = {
   unknown: ["earlier cut", "Made before the cut was last kept, and not told apart from the part as it stands. Not taken unless you pick it (🦴 / 🔄 then take it only if the part is unchanged); ↻ redraws it for the cut as it stands."],
 };
 
+// Before 🦴 Create rig / 🔄 Update rig send the picks: the parts made for the cut as kept now, so each
+// pick is told against them (`f2rFillPicked`).
+async function f2rFillChecked(){
+  if (Object.keys(f2rFill.picks).length) await f2rFillCheck();
+}
+
 // The fill a part is drawn with: its pick (the author's, else the rig's own redraw) while that fits
 // the part as the cut stands — an older or unchecked one only when the author picked it — else null,
 // its CPU fill.
@@ -13447,8 +13453,7 @@ async function f2rCreate(){
   if (f2rDirty() && !(await f2rSave())) return;
   if (!confirmLeaveRig("Creating “" + name + "” opens it, which")) return;
   const cut = f2r.cut, clip = f2r.clip;
-  // The picks are told against the parts as the cut is kept now.
-  if (Object.keys(f2rFill.picks).length) await f2rFillCheck();
+  await f2rFillChecked();
   f2r.busy = true; f2rRenderCut();
   f2rNote("making the parts and their sheet…");
   showLoading("Making the rig's parts…");
@@ -13626,7 +13631,7 @@ async function f2rUpdate(){
   }
   if (f2rDirty() && !(await f2rSave())) return;
   const cut = f2r.cut, gen = rigGen;
-  if (Object.keys(f2rFill.picks).length) await f2rFillCheck();
+  await f2rFillChecked();
   f2r.busy = true; f2rRenderCut(); renderEditCut();
   f2rNote("making the parts and their sheet…");
   showLoading("Making the rig's parts…");
