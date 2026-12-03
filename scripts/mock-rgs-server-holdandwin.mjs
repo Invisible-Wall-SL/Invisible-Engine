@@ -205,7 +205,8 @@ export function createMockRgs(opts = {}) {
 	const seed = opts.seed ?? process.env.SEED;
 
 	const { engine, engines, wire } = createRespinEngines({ ...opts, label, seed });
-	const { list, trigger, meters, paylines, betTable, parseForce, playBase, coinBoard } = engine;
+	const { list, trigger, meters, paylines, betTable, parseForce, forceMenu, playBase, coinBoard } =
+		engine;
 	/** The engine playing a round's feature — the respin mode that started it. */
 	const engineOf = (round) => engines.find((e) => e.mode === round.feature?.mode) ?? engine;
 	const playRespin = (events, round) => engineOf(round).playRespin(events, round);
@@ -509,6 +510,7 @@ export function createMockRgs(opts = {}) {
 			meters: { ...session.meters },
 			jackpots: { ...session.jackpots },
 			force: session.force,
+			forceSpec: session.forceSpec,
 			round: session.round ? structuredClone(session.round) : session.round,
 		};
 		const settledBefore = new Set(settledRounds.keys());
@@ -519,6 +521,7 @@ export function createMockRgs(opts = {}) {
 			setLivePools(session.jackpots);
 			wonProgressive.clear();
 			session.force = saved.force;
+			session.forceSpec = saved.forceSpec;
 			session.round = saved.round;
 			for (const k of settledRounds.keys()) if (!settledBefore.has(k)) settledRounds.delete(k);
 		};
@@ -683,6 +686,7 @@ export function createMockRgs(opts = {}) {
 						} else if (session.force) {
 							round.force = session.force;
 							session.force = null;
+							session.forceSpec = null;
 						} else if (defaultForce) {
 							round.force = defaultForce;
 						}
@@ -766,11 +770,13 @@ export function createMockRgs(opts = {}) {
 		const session = getSession(sid);
 		if (!spec) {
 			session.force = null;
+			session.forceSpec = null;
 			return sendJson(req, res, 200, { ok: true, sid, force: null });
 		}
 		const parsed = parseForce(spec);
 		if (parsed.errors) return sendJson(req, res, 400, { ok: false, errors: parsed.errors });
 		session.force = parsed.force;
+		session.forceSpec = spec;
 		return sendJson(req, res, 200, { ok: true, sid, force: parsed.force });
 	};
 
@@ -796,6 +802,16 @@ export function createMockRgs(opts = {}) {
 		if ((req.method === 'POST' || req.method === 'GET') && pathEndsWith(url.pathname, '/force')) {
 			return handleForce(req, res, url);
 		}
+		if (req.method === 'GET' && pathEndsWith(url.pathname, '/forces')) {
+			const sid = url.searchParams.get('sid');
+			if (!sid) return sendJson(req, res, 400, { error: 'missing sid' });
+			return sendJson(req, res, 200, {
+				ok: true,
+				allowed: allowForce,
+				menu: allowForce ? forceMenu() : [],
+				held: allowForce ? (getSession(sid).forceSpec ?? null) : null,
+			});
+		}
 		if (req.method === 'POST' && pathEndsWith(url.pathname, '/rgs/engine')) {
 			try {
 				return await handleEngine(req, res, url);
@@ -807,7 +823,13 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 404, { error: 'not found' });
 	};
 
-	return { handle, sessions, startBalance, seed, parseForce };
+	/** The held force's menu for the debug window (`scripts/mock-force.mjs`); `…/force` holds it. */
+	const forceRoutes = {
+		menu: () => forceMenu(),
+		held: (sid) => getSession(sid).forceSpec ?? null,
+	};
+
+	return { handle, sessions, startBalance, seed, parseForce, forceRoutes };
 }
 
 // ---------- standalone CLI entry (local dev) ----------

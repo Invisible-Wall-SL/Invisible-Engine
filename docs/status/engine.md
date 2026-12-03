@@ -640,6 +640,36 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-03 — **In-game "Force outcome" debug window** (branch `claude/dreamy-bohr-yam4em`). A
+  debug build of `apps/lines` (dev, or a `PUBLIC_IE_DEBUG=1` publish) toggles it with the key left
+  of 1 (`` ` `` on US, `\` on IT), or from the DEBUG menu (RGS → Force outcome). It lists every win
+  and bonus the game's mock can deal, grouped (Wins / Bonus / Jackpots / Specials / Board / Wheel /
+  Overlay); chips combine, a free-text box takes raw tokens, and **Arm** holds the force for the
+  session's next round (**Arm & spin** also starts it). The list comes from the mock, so the window
+  knows no grammar of its own.
+  - **Mock side** (`scripts/mock-force.mjs`): every mock answers `GET …/forces?sid=` (the menu +
+    what is held) and `POST …/force?sid=&beat=<spec>` (held for the next round, `beat=` clears). New
+    grammar on the lines / ways / cluster / scatter and book mocks: `win:<x>` (base spin pays ≥ x ×
+    stake), `feature`, `retrigger`, `wilds`, `bigwin` (book). Match-3 holds `<multiple>`; Hold and
+    Win, the partner wire and the pots overlay list the forces they already took
+    (`forceMenu()`, candidates kept where their `parseForce` accepts them). The pots overlay splits
+    a held beat between itself and its host.
+  - **Safety:** the window is compiled out of a player build (`__IE_DEBUG__`), and a mock honours a
+    force only with `allowForce` — the test server sets it on the authoring twin and standalone
+    builds, never on a runtime game's player channel (`makeMock.mjs`; it now also passes it to the
+    plain lines and book mocks). A real RGS has no `…/forces` route: the window says so.
+  - `rgsLocation.ts` (new, out of `engineFacade.ts`): the RGS base + endpoint, and
+    `rgsSiblingUrl` for the routes beside `…/rgs/engine`.
+  - **Not covered:** the platform jackpot's forced hit (`play.context`), and an "Arm & spin" on a
+    kind with no spin (match-3 swaps, arcade): arm there, then play.
+  - **Verified:** `check:debug-force` (new, 97 checks across every mock kind, the player-channel
+    refusal and the overlay split); `check:freespins`, `holdandwin*`, `pots-overlay`, `match3-wire`,
+    `lines-parity`, `wild-rewrite`, `resume`, `connection`, `win-x`, `win-boost`, `mock-wire`, `rgs`,
+    `bonus-modes`, `spins-modes`, `respin-modes`, `ways`/`cluster`/`scatter`, `stake`, `buy-cost`,
+    `book-preset`, `undefined-names`, `test-server-caching` green; `check:svelte --only apps/lines`
+    at baseline; the lines dev game against the local mock in Chromium: `` ` `` opens the window,
+    `Win ≥ 120×` dealt a 120× MAX WIN, `Free spins` entered the feature.
+
 - 2026-12-01 — **Game info pages: code-review fixes** (branch `claude/fervent-feynman-frak4r`;
   [design](../design/game-info-pages.md)). A **runtime change** (runtime bytes re-recorded).
   - **INFO opens on GAME RULES `1 / 2` again.** `resolveGameInfo`'s default page order is paytable →

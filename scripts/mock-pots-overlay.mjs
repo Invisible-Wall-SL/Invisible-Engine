@@ -626,7 +626,7 @@ export function createPotsOverlay(host, inputs, opts = {}) {
 				force = parsed.force;
 				rest = null;
 			} else if (held.has(sid)) {
-				force = held.get(sid);
+				force = held.get(sid).force;
 				held.delete(sid);
 			}
 			for (const [id, level] of Object.entries(force?.levels ?? {})) session.meters[id] = level;
@@ -754,9 +754,31 @@ export function createPotsOverlay(host, inputs, opts = {}) {
 		}
 		const parsed = parseForce(spec);
 		if (parsed.errors) return { status: 400, body: { ok: false, errors: parsed.errors } };
-		held.set(sid, parsed.force);
+		held.set(sid, { spec, force: parsed.force });
 		return { status: 200, body: { ok: true, sid, force: parsed.force } };
 	};
+
+	/** Whether a `…/force` token is this overlay's rather than its host's (`withPotsOverlay`). */
+	const ownsToken = (token) => {
+		const [name, ...args] = token.split(':');
+		if (name === 'overlay' || name === 'pot') return true;
+		if (name === 'feature') return !args.length;
+		return name === 'trigger' && args.length === 1 && TRIGGER_FORCES.has(args[0]);
+	};
+
+	/** Every overlay beat this game deals, for the in-game debug window (`scripts/mock-force.mjs`). */
+	const forceMenu = () =>
+		[
+			['Overlay', 'overlay:drop', 'Overlay token drops'],
+			['Overlay', 'overlay:coins:3', 'Overlay drops 3 value coins'],
+			...pots.map((p) => ['Overlay', `pot:${p.id}`, `Pot ${p.id} fills`]),
+			['Bonus', 'feature', 'Free spins'],
+			['Bonus', 'trigger:luckySpin', 'Lucky Spin'],
+			['Bonus', 'trigger:randomMetre', 'Random metre'],
+			['Bonus', 'trigger:pattern', 'Pattern trigger'],
+		]
+			.filter(([, spec]) => !parseForce(spec).errors)
+			.map(([group, spec, label]) => ({ spec, label, group }));
 
 	/** Does a buy tier of a respin mode sell `betMode`? The host then sells it even with its own
 	 *  free spins off. */
@@ -773,6 +795,9 @@ export function createPotsOverlay(host, inputs, opts = {}) {
 		endPlay,
 		inBonus,
 		holdForce,
+		ownsToken,
+		forceMenu,
+		heldSpec: (sid) => held.get(sid)?.spec ?? null,
 	};
 }
 
@@ -806,12 +831,45 @@ export const withPotsOverlay =
 			});
 			res.end(text);
 		};
+		const allowForce = opts.allowForce !== false;
+		/** The host's own beats go to its `…/force` (a lines, book or Hold and Win mock answers one). */
+		const toHost = (req, res, url, beat) => {
+			const hostUrl = new URL(url.href);
+			hostUrl.searchParams.set('beat', beat);
+			return mock.handle(req, res, hostUrl);
+		};
 		const handle = (req, res, url) => {
-			if ((req.method === 'POST' || req.method === 'GET') && /\/force\/?$/.test(url.pathname)) {
+			const forcing = req.method === 'POST' || req.method === 'GET';
+			if (forcing && /\/forces\/?$/.test(url.pathname)) {
 				const sid = url.searchParams.get('sid');
 				if (!sid) return json(req, res, 400, { error: 'missing sid' });
-				const { status, body } = overlay.holdForce(sid, url.searchParams.get('beat') ?? '');
-				return json(req, res, status, body);
+				if (!allowForce)
+					return json(req, res, 200, { ok: true, allowed: false, menu: [], held: null });
+				const own = overlay.forceMenu();
+				const ownSpecs = new Set(own.map((e) => e.spec));
+				const host = (mock.forceRoutes?.menu(sid) ?? []).filter((e) => !ownSpecs.has(e.spec));
+				const held = [overlay.heldSpec(sid), mock.forceRoutes?.held(sid) ?? null].filter(Boolean);
+				return json(req, res, 200, {
+					ok: true,
+					allowed: true,
+					menu: [...host, ...own],
+					held: held.length ? held.join(',') : null,
+				});
+			}
+			if (forcing && /\/force\/?$/.test(url.pathname)) {
+				const sid = url.searchParams.get('sid');
+				if (!sid) return json(req, res, 400, { error: 'missing sid' });
+				const tokens = (url.searchParams.get('beat') ?? '')
+					.split(',')
+					.map((t) => t.trim())
+					.filter(Boolean);
+				const own = tokens.filter(overlay.ownsToken);
+				const host = tokens.filter((t) => !overlay.ownsToken(t));
+				const { status, body } = overlay.holdForce(sid, own.join(','));
+				if (status !== 200) return json(req, res, status, body);
+				if (mock.forceRoutes) return toHost(req, res, url, host.join(','));
+				if (!host.length) return json(req, res, status, body);
+				return json(req, res, 400, { ok: false, errors: [`unknown force "${host.join(',')}"`] });
 			}
 			return mock.handle(req, res, url);
 		};

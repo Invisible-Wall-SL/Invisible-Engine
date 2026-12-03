@@ -190,6 +190,8 @@ const makeBookMock = (label, grid, gameKey, runtime, twin) => {
 	// composes over this same host, so it is passed through `withPotsOverlay` too.
 	const opts = {
 		label,
+		// Forcing a beat (the in-game debug window) is an authoring tool, as on the Hold and Win mock.
+		allowForce: twin || !runtime,
 		symbolPaytable: grid?.symbolPaytable,
 		symbols: grid?.symbols,
 		...(grid?.freeSpins === false ? { freeSpins: false } : {}),
@@ -200,10 +202,7 @@ const makeBookMock = (label, grid, gameKey, runtime, twin) => {
 	if (!grid?.potsOverlay) return createBookMock(opts);
 	try {
 		// Forcing a beat is an authoring tool, as on the Hold and Win mock.
-		return withPotsOverlay(
-			createBookMock,
-			grid.potsOverlay,
-		)({ ...opts, allowForce: twin || !runtime });
+		return withPotsOverlay(createBookMock, grid.potsOverlay)(opts);
 	} catch (e) {
 		if (!potsOverlayFallbackWarned.has(gameKey)) {
 			potsOverlayFallbackWarned.add(gameKey);
@@ -306,6 +305,8 @@ export const makeMock = (
 	const tumble = cascadeEnabledFor(gameKey, protocol, cascade);
 	const opts = {
 		label,
+		// Forcing a beat (the in-game debug window) is an authoring tool, as on the Hold and Win mock.
+		allowForce: twin || !runtime,
 		winModel,
 		// Explicit boolean either way — an absent value would let the mock fall back to the
 		// process-wide `CASCADE` env and cascade every game on this server.
@@ -319,10 +320,7 @@ export const makeMock = (
 	// that cannot be built deals the plain game and says so once.
 	if (!grid?.potsOverlay) return createLinesMock(opts);
 	try {
-		return withPotsOverlay(
-			createLinesMock,
-			grid.potsOverlay,
-		)({ ...opts, allowForce: twin || !runtime });
+		return withPotsOverlay(createLinesMock, grid.potsOverlay)(opts);
 	} catch (e) {
 		if (!potsOverlayFallbackWarned.has(gameKey)) {
 			potsOverlayFallbackWarned.add(gameKey);

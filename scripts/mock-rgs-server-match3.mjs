@@ -33,6 +33,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
+import { answerForceRoutes } from './mock-force.mjs';
 import {
 	canSwap,
 	clear,
@@ -501,6 +502,9 @@ export function createMockRgs(opts = {}) {
 							if (!Number.isFinite(multiple) || multiple < 0) {
 								return fail(`force: "${a.context}" is not a multiple of the stake`, 101);
 							}
+						} else if (session.force !== null && session.force !== undefined) {
+							multiple = session.force;
+							session.force = null;
 						} else {
 							multiple = drawMultiple();
 						}
@@ -595,8 +599,37 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 200, { events, platform });
 	};
 
+	/** The held force (`scripts/mock-force.mjs`): `<multiple>` of the stake, as `play.context` takes. */
+	const forceRoutes = {
+		hold: (sid, spec) => {
+			const session = getSession(sid);
+			if (!spec) {
+				session.force = null;
+				return { status: 200, body: { ok: true, sid, force: null } };
+			}
+			const multiple = Number(spec);
+			if (!Number.isFinite(multiple) || multiple < 0)
+				return { status: 400, body: { ok: false, errors: [`"${spec}" is not a multiple`] } };
+			session.force = multiple;
+			return { status: 200, body: { ok: true, sid, force: multiple } };
+		},
+		menu: () =>
+			[...new Set([...MATCH3_TOTAL_TABLE.map((row) => row.multiple)])]
+				.sort((a, b) => a - b)
+				.map((multiple) => ({
+					spec: String(multiple),
+					label: multiple ? `Round pays ${multiple}× stake` : 'Round pays nothing',
+					group: 'Wins',
+				})),
+		held: (sid) => {
+			const force = getSession(sid).force;
+			return force === null || force === undefined ? null : String(force);
+		},
+	};
+
 	const handle = async (req, res, url) => {
 		if (req.method === 'OPTIONS') return sendCorsPreflight(req, res);
+		if (answerForceRoutes({ req, res, url, send: sendJson, allowForce, ...forceRoutes })) return;
 		if (req.method === 'GET' && pathEndsWith(url.pathname, '/healthz')) {
 			return sendJson(req, res, 200, { ok: true, sessions: sessions.size, protocol: 'match3' });
 		}
@@ -626,7 +659,7 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 404, { error: 'not found' });
 	};
 
-	return { handle, sessions, startBalance, seed };
+	return { handle, sessions, startBalance, seed, forceRoutes };
 }
 
 // ---------- standalone CLI entry (local dev) ----------

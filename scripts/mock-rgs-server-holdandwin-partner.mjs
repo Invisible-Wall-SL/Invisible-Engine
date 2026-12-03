@@ -1182,8 +1182,32 @@ export function createMockRgs(opts = {}) {
 		const parsed = parsePartnerForce(spec);
 		if (parsed.errors) return sendJson(req, res, 400, { ok: false, errors: parsed.errors });
 		session.force = parsed.force;
+		session.forceSpec = spec;
 		return sendJson(req, res, 200, { ok: true, sid, force: parsed.force });
 	};
+
+	/** Every force this wire deals, for the in-game debug window (`scripts/mock-force.mjs`). */
+	const forceMenu = () =>
+		[
+			['Bonus', 'trigger', 'Hold and Win'],
+			['Bonus', 'superBonus', 'Super bonus'],
+			['Bonus', 'surprise', 'Surprise'],
+			['Bonus', 'baseCollect', 'Base-game collect'],
+			['Bonus', 'baseCollect,twoCollectors', 'Base-game collect, both collectors'],
+			['Specials', 'enhancements:10000', 'Expand'],
+			['Specials', 'enhancements:01000,boostHit', 'Boost hits'],
+			['Specials', 'enhancements:00010,multiplyHit', 'Multiply hits'],
+			['Specials', 'enhancements:00001', 'Extra respins'],
+			['Specials', 'twoCollectors', 'Two collectors'],
+			['Specials', `enhancements:${FORCE_FIVE_BITS}`, 'Force 5'],
+			...Object.keys(PARTNER_GAME.jackpots).map((t) => [
+				'Jackpots',
+				`jackpot:${t}`,
+				`Jackpot ${t}`,
+			]),
+		]
+			.filter(([, spec]) => !parsePartnerForce(spec).errors)
+			.map(([group, spec, label]) => ({ spec, label, group }));
 
 	const handle = async (req, res, url) => {
 		if (req.method === 'OPTIONS') {
@@ -1196,6 +1220,17 @@ export function createMockRgs(opts = {}) {
 				sessions: sessions.size,
 				protocol: 'holdAndWinPartner',
 			});
+		if (req.method === 'GET' && pathEndsWith(url.pathname, '/forces')) {
+			const sid = url.searchParams.get('sid');
+			if (!sid) return sendJson(req, res, 400, { error: 'missing sid' });
+			const session = getSession(sid);
+			return sendJson(req, res, 200, {
+				ok: true,
+				allowed: allowForce,
+				menu: allowForce ? forceMenu() : [],
+				held: allowForce && session.force ? (session.forceSpec ?? null) : null,
+			});
+		}
 		if (req.method === 'GET' && pathEndsWith(url.pathname, '/state')) {
 			const sid = url.searchParams.get('sid');
 			if (!sid) return sendJson(req, res, 400, { error: 'missing sid' });
