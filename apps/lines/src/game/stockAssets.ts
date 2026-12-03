@@ -112,8 +112,8 @@ export type StockAssetData = {
 	other?: readonly unknown[];
 	/** The project's exported art (`bakedEditorArtAssets`): what {@link editorArtUnused} judges. */
 	editorArt?: StockEditorArt;
-	/** Every def the bundle carries, latest and pinned versions: a def the walk never expands keeps
-	 *  every name it holds, since code may mount it. */
+	/** Every def the bundle carries, the zone art's pinned prop versions included: a def the walk
+	 *  never expands keeps every name it holds, since code may mount it. */
 	componentDefs?: readonly ComponentDef[];
 	/** Data that may name the project's art but never a stock key (its per-component param
 	 *  defaults, its shader effects): read only for {@link editorArtUnused}. */
@@ -149,8 +149,8 @@ export type StockAssetsInput = {
 	data: StockAssetData | undefined;
 	/** The reference layout the game falls back to (`fallbackLayout.ts`). */
 	fallbackDoc: LayoutDoc;
-	/** The def an instance renders (`resolveComponent`, with the built-ins registered later). */
-	resolveDef: (id: string, version?: number) => ComponentDef | undefined;
+	/** The def an instance renders (`getComponent`, with the built-ins registered later). */
+	resolveDef: (id: string) => ComponentDef | undefined;
 	/** The project's per-component param defaults (`getComponentDefaults`). */
 	componentDefaults: (id: string) => Record<string, unknown> | undefined;
 	/** Whether a `bind` name resolves to a registered coded part (`getBoundComponent`). */
@@ -519,8 +519,7 @@ function reachable(input: StockAssetsInput, data: StockAssetData): StockAssetsAn
 	): void => {
 		const id = (node as { componentId?: unknown }).componentId;
 		if (typeof id !== 'string' || !id || stack.includes(id)) return;
-		const version = (node as { componentVersion?: unknown }).componentVersion;
-		const def = input.resolveDef(id, typeof version === 'number' ? version : undefined);
+		const def = input.resolveDef(id);
 		// `ComponentInstance.svelte`: an unregistered id renders nothing.
 		if (def === undefined) return;
 		if (!isWellFormedDef(def)) throw new KeepAll(`component '${id}' is not a readable def`);

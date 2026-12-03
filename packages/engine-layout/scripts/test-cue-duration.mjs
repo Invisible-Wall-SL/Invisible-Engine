@@ -330,8 +330,8 @@ assert(
 	'…but one past MAX_COMPONENT_DEPTH measures 0 — <ComponentInstance> refuses to render it, so it is never subscribed',
 );
 
-// The component-VERSION pin: the walk must measure the same def the renderer draws.
-let askedVersion;
+// A legacy `componentVersion` on a placement: the walk measures the latest def, as the renderer draws.
+let askedArity = -1;
 assert(
 	cueAnimationDurationMs(
 		scene({
@@ -344,13 +344,13 @@ assert(
 		{
 			rigClipMs,
 			flipbookCycleMs,
-			resolveComponent: (id, version) => {
-				askedVersion = version;
+			resolveComponent(id) {
+				askedArity = arguments.length;
 				return id === 'character' ? def : undefined;
 			},
 		},
-	) === 2500 && askedVersion === 3,
-	'a pinned `componentVersion` is passed to the resolver, so a version-pinned instance is measured against the def it draws',
+	) === 2500 && askedArity === 1,
+	'a legacy `componentVersion` is not passed to the resolver: the latest def is measured',
 );
 
 // --- 6. Per-layout visibility ---

@@ -143,7 +143,6 @@ Shipped capabilities on `main`:
      Update re-opens on v2; Detach turns it into an editable timeline. A non-admin sees no Promote.
      A link opened in `/rigger` and saved there is refused ("detach it first"). Publish a project
      with a placed starter and see it play in the game.
-   - **Badge.** A placed shared component pinned below its latest shows **↑ vN** on its Outline row.
    - **Data tab** (Components side): inputs, signals, events, params and bound values match the
      component; clicking a bound value selects its node.
    - **Library.** The search narrows every section (an open atlas also by region name); the type
@@ -171,6 +170,16 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-03 — **A placed component always draws its latest saved version** (owner request;
+  reverses the 2026-10-22 "draws the version it pins" and the outdated flag). The canvas, its rig,
+  text and effect layers, the selection box and the depth split resolve every placement to the
+  latest def (`instanceDef`); the page no longer loads older versions (`componentPins.client.ts`
+  and `pinnedDefKey` are gone). Properties shows the component's version with no "pinned" text,
+  amber note or **↑ Update to latest**; the Outline's **↑ vN** badge is gone. Placing a component
+  (drop, palette, *Link to component*) writes no `componentVersion`, and loading a doc drops the
+  legacy ones (`withoutComponentVersions`, `layoutTree.client.ts`) so the next save cleans them.
+  The game and the bake follow the same rule; detail in [component-editor](component-editor.md).
+  Gate: `check:editor-instance-parity` (27).
 - 2026-12-01 — **Info page screens: catalog and kind-gate fixes** (game-info-pages; branch
   `claude/fervent-feynman-frak4r`). `infoPageIndicator` moved out of `ENGINE_PARAM_CATALOG` into
   `INFO_PAGE_PARAM_CATALOG` (`componentCatalog.ts`): appending it there had changed the `source`

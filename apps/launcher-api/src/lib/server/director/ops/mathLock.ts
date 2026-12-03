@@ -40,13 +40,12 @@ const MATH_SCREENS = new Set(['betMenu', 'buyFeature', 'buyConfirm']);
 const MAX_NEST_DEPTH = 4;
 
 /** Loads component defs for one call, and carries the math words of the run's family. */
-export type DefLoader = ((
-	id: string,
-	version: number | undefined,
-) => Promise<ComponentDef | undefined>) & { readonly words: RegExp };
+export type DefLoader = ((id: string) => Promise<ComponentDef | undefined>) & {
+	readonly words: RegExp;
+};
 
 /**
- * One load per component id and pinned version for the whole call. The words are the run's family's
+ * One load per component id for the whole call: the latest def, the one every placement draws. The words are the run's family's
  * — frozen on the run at create, never read from the project; a family with no list is refused
  * before anything is read.
  */
@@ -60,10 +59,9 @@ export function defLoader(projectKey: string, run: Pick<DirectorRun, 'family'>):
 		);
 	}
 	const seen = new Map<string, Promise<ComponentDef | undefined>>();
-	const load = (id: string, version: number | undefined) => {
-		const key = `${id}@${version ?? 'latest'}`;
-		if (!seen.has(key)) seen.set(key, loadComponent(id, projectKey, version));
-		return seen.get(key)!;
+	const load = (id: string) => {
+		if (!seen.has(id)) seen.set(id, loadComponent(id, projectKey));
+		return seen.get(id)!;
 	};
 	return Object.assign(load, { words });
 }
@@ -113,7 +111,7 @@ export async function ownMathBinding(
 	if (depth >= MAX_NEST_DEPTH) {
 		return `its component "${node.componentId}" nests too deep to check`;
 	}
-	const def = await defs(node.componentId, node.componentVersion);
+	const def = await defs(node.componentId);
 	if (!def) return `its component "${node.componentId}" could not be read to check`;
 	for (const param of def.params ?? []) {
 		const unset = params[param.key] === undefined;
@@ -206,22 +204,21 @@ export function* sceneHolders(
 /** The components a holder places, directly and through the defs they nest. */
 export interface ComponentClosure {
 	ids: Set<string>;
-	/** The defs that could be read, the holder's pinned version first. */
+	/** The defs that could be read, the holder's own first. */
 	defs: ComponentDef[];
 	/** The chain nests past {@link MAX_NEST_DEPTH}: what lies beyond is unchecked. */
 	deep: boolean;
 }
 
 /**
- * What `node` places: its component ids, the defs those nest (a nested pin is ignored, as the bake
- * does), cut at the same depth as {@link ownMathBinding}. A def that cannot be read is skipped.
+ * What `node` places: its component ids and the defs those nest, cut at the same depth as {@link ownMathBinding}. A def that cannot be read is skipped.
  */
 export async function componentClosure(
 	node: LayoutNode,
 	defs: DefLoader,
 ): Promise<ComponentClosure> {
 	const out: ComponentClosure = { ids: new Set(), defs: [], deep: false };
-	const walk = async (ids: string[], depth: number, version?: number): Promise<void> => {
+	const walk = async (ids: string[], depth: number): Promise<void> => {
 		for (const id of ids) {
 			if (out.ids.has(id)) continue;
 			out.ids.add(id);
@@ -229,16 +226,12 @@ export async function componentClosure(
 				out.deep = true;
 				continue;
 			}
-			const def = await defs(id, depth === 0 ? version : undefined);
+			const def = await defs(id);
 			if (!def) continue;
 			out.defs.push(def);
 			await walk(collectComponentIds([def.root]), depth + 1);
 		}
 	};
-	await walk(
-		collectComponentIds([node]),
-		0,
-		node.kind === 'componentInstance' ? node.componentVersion : undefined,
-	);
+	await walk(collectComponentIds([node]), 0);
 	return out;
 }

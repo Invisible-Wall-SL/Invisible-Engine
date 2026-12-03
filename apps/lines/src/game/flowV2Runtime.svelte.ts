@@ -40,7 +40,6 @@ import {
 	getFlowInstanceOn,
 	onFlowInstanceDrop,
 	isRegisteredComponentSignal,
-	resolveComponent,
 	resolveEffect,
 	sceneAnimationDurationMs,
 	sceneLayerZIndex,
@@ -672,10 +671,8 @@ export const createLinesFlowV2 = (
 			// (right for the implicit `showContainer.durationMs` walk, wrong for an explicit per-node
 			// await), so force the override off. See `cueDuration.ts`'s header.
 			flipbookCycleMs: (clipId, direction) => flipbookCycleMs(clipId, false, direction),
-			// `resolveComponent`, not `getComponent`: the latter `console.warn`s on a version-pin miss,
-			// and the renderer already does that once per mount. This runs on every awaited fire.
-			resolveComponent: (defId, version) => {
-				const def = resolveComponent(defId, version).def;
+			resolveComponent: (defId) => {
+				const def = getComponent(defId);
 				return def ? { root: def.root } : undefined;
 			},
 			// The layout being drawn RIGHT NOW, so a node hidden for it is not measured — the same

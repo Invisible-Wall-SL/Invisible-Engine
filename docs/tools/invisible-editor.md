@@ -900,10 +900,9 @@ container, so it moves with its new container. You can't drop a container into i
 that fills a template slot or binds an engine component reorders at the top level only (that is
 where the editor and the game look it up). Dragging is off in Animate.
 
-**↑ vN** on a placed component's row means the placement is pinned to an older version of its
-component, shared or the project's own. The canvas draws the version it pins, which is the one the
-game draws, so a component you have edited since keeps its old look on that screen until you select
-the placement and use **Update to latest** in Properties.
+A placed component always draws the latest version saved in the Components side, on the canvas
+and in the game. There is nothing to update per placement: save the component, and every screen
+that places it shows the change (a published game shows it after its next publish).
 
 **Right-click a row** for: Copy, Paste, Delete (on the selection when the row is in it), Lock,
 Hide, Isolate, **◇ Create component** (containers; the same as Properties' _Edit as component_) and
@@ -2216,8 +2215,8 @@ renamed in place, so rename your ⧉ copy instead.
   The dialog says why and lets you try again.
 - **Only the name changes.** The component keeps its id, so every screen placement, component
   nested in another, repeater first / middle / last variant, timeline and published game keeps
-  finding it. It also keeps its version: a rename is not a new version, so placements pinned to
-  it get no **↑ vN** badge. (Inspecting that version later shows the name it was saved under.)
+  finding it. It also keeps its version: a rename is not a new version. (Inspecting that version
+  later shows the name it was saved under.)
 - It is saved straight away, on top of the component as it is stored now, so any change saved by
   someone else is kept. Only a save landing in the instant between its read and its write refuses
   it (nothing changes; try again). If someone else has the component open, their next save asks

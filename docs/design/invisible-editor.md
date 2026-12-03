@@ -319,7 +319,7 @@ A **component** is structurally a **mini `LayoutDoc`**: a reusable node sub-tree
 export interface ComponentDef {
   id: string;                  // stable, unique (e.g. 'baseGameOverlays')
   name: string;                // human label
-  version: number;             // bumped on edit; instances pin a version (§8.9)
+  version: number;             // bumped on edit; kept as history, never pinned (§8.9)
   scope: 'shared' | 'project';
   root: ContainerNode;         // the sub-tree (a container + children) — reuses LayoutNode
   params?: ComponentParam[];   // typed inputs an instance or the engine can set
@@ -346,7 +346,7 @@ export interface ComponentSignal {
 export interface ComponentInstanceNode extends BaseNode {
   kind: 'componentInstance';
   componentId: string;
-  componentVersion?: number;   // pin; omit = latest (§8.9)
+  componentVersion?: number;   // legacy, ignored: every placement draws the latest (§8.9)
   params?: Record<string, unknown>;  // author-set param overrides
   // BaseNode already gives transform + per-layoutType `overrides` + `slotId`.
 }
@@ -442,7 +442,7 @@ Land 1–5 (composition + reuse, no behavior) and stop to verify online before s
 
 ### 8.9 Open decisions (need owner input)
 
-- **Versioning / migration** — ✅ **DECIDED (owner 2026-06-05): version components, pin-by-default.** Instances pin `componentVersion`; editing a component bumps its version; an instance stays on its pinned version until an explicit per-instance "update to latest." Same model as template versioning (§7.5).
+- **Versioning / migration** — ✅ **DECIDED (owner 2026-12-03): placements always draw the latest saved def.** Editing a component bumps its version and keeps the old one as history (the Component Editor's Version menu); no placement pins a version, so the Scene Editor, the bake and the game all draw the latest. A placement's `componentVersion` is a legacy field nothing reads; the Scene Editor drops it on load. *Reversed:* the 2026-06-05 decision was pin-by-default (an instance stayed on its pinned version until a per-instance "update to latest"); the owner found it made the game show an old version after every component edit. The one exact-version read left is a game config's pin of a zone art prop ([arcade-prop-components](arcade-prop-components.md) §6), which ships as the bundle's `componentVersions`.
 
 - **Layer-3 fork (the big one)** — ✅ **DECIDED (owner 2026-06-05): route B** (presentation-complete; logic core stays code behind one editor-configured contract) is the v1–v2 destination. Route A (visual-scripting/node-graph) is a later, separately-scoped initiative, not a v1–v2 goal. See §8.7. This anchors build order past step 7: keep extending presentation primitives + retiring mounts; do **not** start a logic node-graph.
 - **Nesting** — components inside components, with a **hard cycle guard** (a component cannot instance itself transitively). ✅ Depth: `MAX_COMPONENT_DEPTH` = 2 in v1, raised to **3** (2026-10-23) so a component can hold a built-in that nests one of its own (the Segmented Counter's segments); every renderer, the Component Editor's stage included, cuts at that same level.
@@ -751,7 +751,7 @@ Tweens + rig playback + **one** count-up binding per the §8.5 ceiling. Anything
 ### 17.6 Open sub-decisions (settle when build starts)
 - **Preset catalog (Tier 0)** — the exact fixed list (fade/slide/pop/rig-play/count-up) + their default durations/eases. Curated + code-owned (like `ENGINE_SIGNAL_CATALOG`).
 - **Signal vocabulary** — confirm the core set (`enter`/`exit`/`idle`/`win`/`bigWin`) + which Borut book events map to each. Per-game custom signals are code-wired for v1 (editor only declares names).
-- **Component versioning** — a behavior edit bumps the `ComponentDef` version; instances stay pinned until "update to latest" (§8.9).
+- **Component versioning** — a behavior edit bumps the `ComponentDef` version; every instance draws the latest (§8.9).
 - **Where the timeline panel lives (Tier 1)** — a new Component-Editor panel vs. an expandable Properties section. Decide when Tier 1 starts.
 
 > **Status:** SCOPED (owner-chosen 2026-06-09: Tier 0 → Tier 1, shared interpreter; route A deferred). NOT started — parked behind the static-mount work (B6 + the placement-only sweep). The §8.5 schema already exists; remaining = engine interpreter + signal registry + the staged editor surface + per-overlay migration. Pick up at 17.4 step 1.

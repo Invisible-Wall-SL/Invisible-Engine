@@ -41,7 +41,7 @@
 	} from './repeaterCount';
 	import { expandSourceTemplate } from './valueBindings';
 	import { getFlowPress } from './registerFlowPress';
-	import { resolveComponent } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import { resolveTransform } from './resolveTransform';
 	import { getRepeaterSource, type RepeaterItem } from './registerRepeaterSources';
 	import {
@@ -71,7 +71,7 @@
 	// def's sized leaves (the same box the editor previews); a def with only explicit
 	// sizes needs no loaded textures, so a `null` intrinsic getter suffices. Unsizable ⇒
 	// stride from the gap alone (items stack at the gap pitch).
-	const def = resolveComponent(node.componentId).def;
+	const def = getComponent(node.componentId);
 	const box = $derived(
 		def
 			? componentDesignSize(def, () => null, layoutContext.stateLayoutDerived.layoutType())
@@ -154,7 +154,7 @@
 		: undefined;
 	// A variant naming no registered def (a snapshot published before it was saved) draws the middle
 	// segment in its place, as an unset variant does; the registry is filled at boot, so init-stable.
-	const hasComponent = (componentId: string): boolean => !!resolveComponent(componentId).def;
+	const hasComponent = (componentId: string): boolean => !!getComponent(componentId);
 	if (countNode) {
 		// What a middle segment draws: the one a missing variant falls back to.
 		const middle = repeaterSegmentComponent(countNode, 1, 3, hasComponent);
@@ -175,7 +175,7 @@
 		const sizes: Record<string, RepeaterItemSize | null> = {};
 		const sizeOf = (componentId: string): RepeaterItemSize | null => {
 			if (!(componentId in sizes)) {
-				const segmentDef = resolveComponent(componentId).def;
+				const segmentDef = getComponent(componentId);
 				sizes[componentId] = segmentDef ? repeaterSegmentSize(segmentDef, layoutType) : null;
 			}
 			return sizes[componentId];

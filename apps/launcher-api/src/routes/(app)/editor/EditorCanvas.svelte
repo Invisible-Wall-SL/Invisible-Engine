@@ -268,7 +268,6 @@
 			| 'segments';
 		key: string;
 		name: string;
-		version?: number;
 	}
 	type DragPayload = AssetDragPayload | RegionDragPayload;
 
@@ -6191,12 +6190,7 @@
 			case 'segments':
 				return newCountRepeater(base, p.key);
 			case 'component':
-				return {
-					...base,
-					kind: 'componentInstance',
-					componentId: p.key,
-					...(p.version !== undefined ? { componentVersion: p.version } : {}),
-				};
+				return { ...base, kind: 'componentInstance', componentId: p.key };
 			// Blank elements (the Library's "Elements" palette) — a default text node
 			// (edited via Properties → Text).
 			case 'text':

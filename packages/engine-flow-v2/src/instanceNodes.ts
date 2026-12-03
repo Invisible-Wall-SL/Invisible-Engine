@@ -2,7 +2,7 @@
  * Invisible Flow v2 — placed component INSTANCE nodes (schema §6.3, Rive plan §6.2, Phase 7).
  *
  * A `componentInstance` node names a placed instance (`container` + `instance`); its pins come from
- * that instance's pinned `ComponentDef` interface, projected into `PinContext.instances` by whoever
+ * that instance's `ComponentDef` interface, projected into `PinContext.instances` by whoever
  * holds the LayoutDoc. This module is the ONE home of the pin-id forms, shared by the deriver
  * (surfacing the pins), the validator (judging the wires) and the runtime (firing them), so the
  * three can never drift. It is type-only over the schema: no engine-layout import (that package
@@ -217,23 +217,6 @@ export const docComponentInstanceNodes = (doc: FlowDoc): FlowInstanceNode[] => [
 		scope?.graph ? componentInstanceNodes(scope.graph) : [],
 	),
 ];
-
-/** Does any section's graph, group bodies included, carry a node naming a placed instance — a
- *  `componentInstance` or a `waitForState`? The launcher resolves the placed, pinned interfaces
- *  only then (a flow naming none judges none, and makes no read for them). */
-export const docNamesInstance = (doc: FlowDoc): boolean => {
-	const scan = (nodes: Node[]): boolean =>
-		nodes.some(
-			(node) =>
-				node.kind === 'componentInstance' ||
-				node.kind === 'waitForState' ||
-				(node.kind === 'group' && !!node.body && scan(node.body.nodes)),
-		);
-	return (
-		scan(doc.graph.nodes) ||
-		Object.values(doc.modes ?? {}).some((scope) => !!scope?.graph && scan(scope.graph.nodes))
-	);
-};
 
 /** A node that feeds a component's inputs, those inputs, and what to call it in the harvest. */
 export interface InstanceTextSource {

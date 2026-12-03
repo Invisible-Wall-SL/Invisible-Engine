@@ -12,7 +12,6 @@ import type { ComponentInput, ComponentInputKind } from './types';
 export interface FlowInstanceHost {
 	instanceId: string;
 	componentId: string;
-	version?: number;
 	sceneId?: string;
 	/** The def's inputs (`componentInputs`), kinds and text defaults. */
 	inputs: readonly ComponentInput[];
@@ -73,7 +72,6 @@ export function createFlowInstanceHandle(host: FlowInstanceHost): {
 	const handle: FlowInstanceHandle = {
 		instanceId: host.instanceId,
 		componentId: host.componentId,
-		version: host.version,
 		sceneId: host.sceneId,
 		shown: () => host.shown(),
 		fire: (trigger) => {

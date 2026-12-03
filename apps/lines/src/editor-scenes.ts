@@ -164,10 +164,9 @@ type BakedBundle = {
 	doc: LayoutDoc | null;
 	componentDefaults?: Record<string, Record<string, unknown>>;
 	componentDefs?: Record<string, ComponentDef>;
-	/** Exact pinned NON-LATEST ComponentDefs (§8.9 v2 multi-version store). Registered
-	 * BEFORE `componentDefs` so a `componentInstance` that pins an older version resolves
-	 * the precise def it was authored against while latest still wins for unpinned ones.
-	 * Absent/empty for every game with no non-latest pin — bundle byte-identical (parity). */
+	/** The zone art's prop components at the version the game config pins, when that is not the
+	 * latest (`zoneArtPropSeeds`): read only by `zonePropOf`, never registered — a placement draws
+	 * the latest def. An older bundle's pinned placement snapshots ride here too, unread. */
 	componentVersions?: ComponentDef[];
 	/** Art exported from the doc's references (`deploy/editor-art/`), mirrored
 	 * into `static/assets/` by the deploy pull. `json`/`file` are relative to
@@ -646,15 +645,6 @@ export function registerBakedComponents(): void {
 		registerGameTimelines(undefined);
 		return;
 	}
-	// Pinned non-latest versions FIRST (§8.9 v2): each is retained in the registry's
-	// per-version map so a pinned instance resolves it, then `componentDefs` sets the
-	// id's `latest` last so unpinned instances follow latest. Register one at a time so
-	// two pins of the SAME id at DIFFERENT versions are both retained (a single map keyed
-	// by id would collapse them). Empty/absent for unpinned games ⇒ no-op ⇒ byte-identical
-	// to before history existed (parity).
-	for (const def of source.componentVersions ?? []) {
-		registerComponents({ [def.id]: def });
-	}
 	if (source.componentDefs) registerComponents(source.componentDefs);
 	if (source.componentDefaults) registerComponentDefaults(source.componentDefaults);
 	// Component timelines (Rive plan Phase 4): each placed instance plays its def's timelines on
@@ -1076,6 +1066,12 @@ export function bakedGameConfig(): GameConfigDoc | undefined {
 	if (hasRuntimeBundle()) return runtimeBundle!.config;
 	if (!hasBakedDoc()) return undefined;
 	return bakedBundle.config;
+}
+
+/** The bundle's `componentVersions`: the zone art's props at the version the config pins. */
+export function bakedComponentVersions(): readonly ComponentDef[] {
+	const source = hasRuntimeBundle() ? runtimeBundle! : hasBakedDoc() ? bakedBundle : null;
+	return source?.componentVersions ?? [];
 }
 
 /**

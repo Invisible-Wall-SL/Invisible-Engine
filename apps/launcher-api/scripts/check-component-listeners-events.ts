@@ -1163,7 +1163,7 @@ for (const event of POINTER) {
 	];
 	const shipped = JSON.parse(JSON.stringify(normalizeComponent(def))) as ComponentDef;
 	R.registerComponents({ [shipped.id]: shipped });
-	const resolved = R.resolveComponent('coin').def;
+	const resolved = R.getComponent('coin');
 	eq(
 		'no new asset class: events, listeners and onEnter ride the def to the runtime registry',
 		[

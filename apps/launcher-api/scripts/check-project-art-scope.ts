@@ -457,8 +457,8 @@ put(
 		{ key: 'introSpine', kind: 'spine' },
 	]),
 );
-// The instance below is pinned to v1, whose image param v2 renamed: it renders v1, so v1's kinds
-// decide what its params reference.
+// The instance below carries a legacy pin to v1, whose image param v2 renamed: it renders the
+// latest (v2), so v2's kinds decide what its params reference.
 put(
 	projectComponentVersionKey(PROJECT, 'pinnedFace', 1),
 	def('pinnedFace', 1, [{ key: 'faceImage', kind: 'image' }]),
@@ -498,7 +498,7 @@ put(editorDocKey(CLIENT, PROJECT), {
 					componentVersion: 1,
 					x: 0,
 					y: 0,
-					overrides: { portrait: { params: { faceImage: `${PINNED_SHEET}::facePinned` } } },
+					overrides: { portrait: { params: { face: `${PINNED_SHEET}::facePinned` } } },
 				},
 			],
 		},
@@ -509,7 +509,10 @@ const inScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, PROJECT);
 check('the base-params sheet is in the art scope', await inScope(LANDSCAPE_SHEET));
 check('the sheet picked only in the portrait override is too', await inScope(PORTRAIT_SHEET));
 check('… a legacy ref in an override is repaired and pins its sheet', await inScope(LEGACY_SHEET));
-check('… a pinned instance’s override is read by its pinned def', await inScope(PINNED_SHEET));
+check(
+	'… a legacy-pinned instance’s override is read by the latest def',
+	await inScope(PINNED_SHEET),
+);
 
 const index = await exportEditorArt(CLIENT, PROJECT);
 const deployPrefix = `${SUB.deploy(CLIENT, PROJECT)}/`;
@@ -526,7 +529,7 @@ check(
 	'… and its scoped frame counts as covered, not dangling',
 	!index.missing.includes('facePort'),
 );
-check('the pinned instance’s portrait-only sheet ships', !!ships(PINNED_SHEET));
+check('the legacy-pinned instance’s portrait-only sheet ships', !!ships(PINNED_SHEET));
 check(
 	'the rig bundle picked only in the portrait override ships under its name',
 	index.spines.some((s) => s.key === RIG),

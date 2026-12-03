@@ -116,25 +116,16 @@ export function componentEditorNest(trail: readonly string[], def: ComponentDef)
 	return { depth: trail.length + 1, stack: [...trail, def.id], def };
 }
 
-/** Where the editor's component map keeps a def an instance pins at an older version than the
- * latest (§8.9): beside the latest, which stays under the bare id. */
-export const pinnedDefKey = (id: string, version: number): string => `${id}@v${version}`;
-
 /**
- * The def a placed component draws: the version its `componentVersion` pins, else the latest — the
- * game's `resolveComponent` rule. The game draws a pinned placement from that exact def (the bake
- * ships it), so every editor renderer resolves an instance here, never by its bare id: a component
- * edited since the placement would draw its new art in the editor while the game kept the old. A
- * pin the map does not hold (not loaded, or no longer stored) draws the latest, as the game does.
+ * The def a placed component draws: always the latest, the game's `getComponent` rule (§8.9). Every
+ * editor renderer resolves an instance here, so a legacy `componentVersion` an older doc carries
+ * changes nothing on the canvas, as it changes nothing in the game.
  */
 export function instanceDef(
 	componentMap: ReadonlyMap<string, ComponentDef> | undefined,
-	node: { componentId: string; componentVersion?: number },
+	node: { componentId: string },
 ): ComponentDef | undefined {
-	const latest = componentMap?.get(node.componentId);
-	const pin = node.componentVersion;
-	if (pin === undefined || latest?.version === pin) return latest;
-	return componentMap?.get(pinnedDefKey(node.componentId, pin)) ?? latest;
+	return componentMap?.get(node.componentId);
 }
 
 /**

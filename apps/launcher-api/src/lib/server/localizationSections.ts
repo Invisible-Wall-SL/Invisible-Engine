@@ -9,7 +9,6 @@ import { listComponents, loadComponent } from './componentStorage';
 import { loadDoc as loadEditorDoc } from './editorStorage';
 import { loadFlowV2Doc } from './flowV2Storage';
 import { resolveGameConfig } from './gameConfigDefaults';
-import { withPlacedComponentVersions } from './flowV2Validation';
 import {
 	harvestBetModeText,
 	harvestCardText,
@@ -65,13 +64,7 @@ export async function harvestProjectSections(
 			? projectFlowInstances(
 					flowV2Doc.containers,
 					editorDoc.scenes ?? [],
-					instanceDefResolver(
-						await withPlacedComponentVersions(
-							projectKey,
-							editorDoc.scenes ?? [],
-							await projectComponents(),
-						),
-					),
+					instanceDefResolver(await projectComponents()),
 				)
 			: undefined;
 	// …and the spawn layers, for the keys an Instance ref feeds a spawnable's `text` inputs — only
@@ -85,7 +78,7 @@ export async function harvestProjectSections(
 				)
 			: undefined;
 	const sections = [
-		...(await harvestSceneText(editorDoc, (id, version) => loadComponent(id, projectKey, version))),
+		...(await harvestSceneText(editorDoc, (id) => loadComponent(id, projectKey))),
 		...harvestProjectWinText(winTextDoc, gameType, gameConfig.doc),
 		...harvestSymbolNames(symbolsDoc),
 		...harvestFlowMessages(flowV2Doc ?? undefined),

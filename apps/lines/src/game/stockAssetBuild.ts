@@ -2,10 +2,10 @@ import {
 	RUNTIME_BUILTIN_COMPONENTS,
 	clearComponentDefaults,
 	clearComponents,
+	getComponent,
 	getComponentDefaults,
 	registerComponentDefaults,
 	registerComponents,
-	resolveComponent,
 	type ComponentDef,
 } from 'engine-layout';
 import { createGameConfig } from 'engine-game/src/game/gameConfig';
@@ -33,7 +33,7 @@ import { PART_NEEDS, STOCK_KEYS } from './stockAssetRules';
  * (`analyseStockAssets`) on the same data, with each input the boot takes from live state given
  * the value that keeps the most:
  * - the component registry is seeded as `Game.svelte` seeds it (`GAME_BUILTIN_DEFS`, then the
- *   bundle's pinned versions, defs and defaults, as `registerBakedComponents` does);
+ *   bundle's defs and defaults, as `registerBakedComponents` does);
  * - every part with a stock rule counts as registered (the boot registers a subset of them);
  * - the config resolves through the engine's own resolver, baked over compiled;
  * - the symbols in play are the config's AND every symbol the coded or authored map draws: a
@@ -134,7 +134,6 @@ function registerBundleComponents(source: StockAssetSource): void {
 	clearComponents();
 	clearComponentDefaults();
 	registerComponents(GAME_BUILTIN_DEFS, { builtin: true });
-	for (const def of source.componentVersions ?? []) registerComponents({ [def.id]: def });
 	if (source.componentDefs) registerComponents(source.componentDefs);
 	if (isRecord(source.componentDefaults)) {
 		registerComponentDefaults(source.componentDefaults as Record<string, Record<string, unknown>>);
@@ -172,8 +171,8 @@ export function stockAssetBuildPlan(bundle: unknown): StockAssetBuildPlan {
 		const { needed, keptAllBecause, editorArtUnused } = analyseStockAssets({
 			data: stockAssetDataOf(source),
 			fallbackDoc: fallbackEditorScenes,
-			resolveDef: (id, version): ComponentDef | undefined =>
-				resolveComponent(id, version).def ??
+			resolveDef: (id): ComponentDef | undefined =>
+				getComponent(id) ??
 				RUNTIME_BUILTIN_COMPONENTS.find((def) => def.id === id),
 			componentDefaults: getComponentDefaults,
 			isBoundPart: (name) => name in PART_NEEDS,

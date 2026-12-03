@@ -112,34 +112,23 @@ export function projectContainerEvents(
 	return containerEvents;
 }
 
-/** Resolve a component def for a placed instance: the exact pinned version, or latest unpinned. */
-export type ComponentDefResolver = (id: string, version?: number) => ComponentDef | undefined;
+/** Resolve a placed instance's component id to its def: the latest, the one the game draws. */
+export type ComponentDefResolver = (id: string) => ComponentDef | undefined;
 
-/**
- * A resolver over a list of defs (latest ones, plus any pinned versions the caller loaded): a pin
- * resolves only a def of THAT version — except a BUILT-IN, which has one coded version that
- * `loadComponent` hands back for any pin (the engine's `resolveComponent` flags the mismatch
- * separately); no pin resolves the highest version in the list.
- */
+/** A resolver over a list of defs: the highest version of the id (a shipped bundle's list also
+ *  carries the zone art's older prop versions). */
 export function instanceDefResolver(defs: readonly ComponentDef[]): ComponentDefResolver {
-	return (id, version) => {
-		const ofId = defs.filter((def) => def.id === id);
-		if (ofId.length === 0) return undefined;
-		if (version === undefined) {
-			return ofId.reduce((best, def) => (def.version > best.version ? def : best));
-		}
-		return (
-			ofId.find((def) => def.version === version) ??
-			(BUILTIN_COMPONENTS.some((def) => def.id === id) ? ofId[0] : undefined)
+	return (id) =>
+		defs.reduce<ComponentDef | undefined>(
+			(best, def) => (def.id === id && (!best || def.version > best.version) ? def : best),
+			undefined,
 		);
-	};
 }
 
 /**
  * §6.3 — the placed, NAMED component instances, keyed by the placed node's id → what Flow sees of
- * each (`FlowInstanceDecl`): its screen (the container whose scene holds it), its name, the pinned
- * def's interface (`flowInstanceInterface`), or `missing` when the def or the exact pinned version
- * cannot be resolved. Walks every container's scene tree (an instance inside a container node is
+ * each (`FlowInstanceDecl`): its screen (the container whose scene holds it), its name, its def's
+ * interface (`flowInstanceInterface`), or `missing` when the def cannot be resolved. Walks every container's scene tree (an instance inside a container node is
  * placed too). An instance with no name is not offered — a Flow wire needs something to call it.
  * The ONE projection the `/flow-v2` editor, the publish gate and the localization harvest share.
  */
@@ -160,16 +149,15 @@ export function projectFlowInstances(
 				// First placement wins a duplicated id (the editor never mints one): the other placement
 				// then reads as unplaced on its screen, which the validator reports.
 				if (name && !instances[node.id]) {
-					const def = resolve(node.componentId, node.componentVersion);
+					const def = resolve(node.componentId);
 					const decl: FlowInstanceDecl = {
 						container: container.id,
 						instance: node.id,
 						name,
 						componentId: node.componentId,
-						...(node.componentVersion !== undefined ? { version: node.componentVersion } : {}),
 						interface: def ? flowInstanceInterface(def) : empty,
 					};
-					if (!def) decl.missing = resolve(node.componentId) ? 'version' : 'def';
+					if (!def) decl.missing = 'def';
 					instances[node.id] = decl;
 				}
 			}
@@ -179,34 +167,6 @@ export function projectFlowInstances(
 		(scene.nodes ?? []).forEach(walk);
 	}
 	return instances;
-}
-
-/**
- * The projection a flow naming no instance loads with: the LATEST defs only (no pinned snapshot is
- * read). A placement pinned below latest then has no exact interface yet — it is marked `unpinned`
- * with the latest def's interface standing in, rather than `missing: 'version'`, so the palette and
- * a freshly dropped node show no warning and the page marks nothing stale; it re-reads the exact
- * pins the moment a node names a placement. `latestOf` resolves a component id to its latest def.
- */
-export function unpinnedProjection(
-	instances: Record<string, FlowInstanceDecl>,
-	latestOf: (componentId: string) => ComponentDef | undefined,
-): Record<string, FlowInstanceDecl> {
-	return Object.fromEntries(
-		Object.entries(instances).map(([id, decl]) => {
-			if (decl.missing !== 'version') return [id, decl];
-			const { missing: _missing, ...rest } = decl;
-			const latest = latestOf(decl.componentId);
-			return [
-				id,
-				{
-					...rest,
-					interface: latest ? flowInstanceInterface(latest) : rest.interface,
-					unpinned: true,
-				},
-			];
-		}),
-	);
 }
 
 /**

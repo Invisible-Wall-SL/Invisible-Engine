@@ -23,6 +23,20 @@ export function findById(nodes: LayoutNode[], id: string): LayoutNode | null {
 	return null;
 }
 
+/** `scenes` with every placement's legacy `componentVersion` dropped, in place (§8.9: a placement
+ * always draws the latest def), so the next save leaves it out. */
+export function withoutComponentVersions<T extends { nodes: LayoutNode[] }[]>(scenes: T): T {
+	const drop = (nodes: LayoutNode[]): void => {
+		for (const n of nodes) {
+			if (n.kind === 'componentInstance') delete n.componentVersion;
+			const children = (n as { children?: LayoutNode[] }).children;
+			if (Array.isArray(children)) drop(children);
+		}
+	};
+	for (const scene of scenes) drop(scene.nodes);
+	return scenes;
+}
+
 /** Remove a node by id (mutating the array in place); `true` if it was found. */
 export function removeNode(nodes: LayoutNode[], id: string): boolean {
 	const i = nodes.findIndex((n) => n.id === id);

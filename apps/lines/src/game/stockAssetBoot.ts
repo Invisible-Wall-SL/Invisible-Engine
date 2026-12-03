@@ -1,8 +1,8 @@
 import {
 	RUNTIME_BUILTIN_COMPONENTS,
 	getBoundComponent,
+	getComponent,
 	getComponentDefaults,
-	resolveComponent,
 } from 'engine-layout';
 
 import { bootStockAssetData } from '../editor-scenes';
@@ -50,8 +50,8 @@ export function skipUnusedStockAssets<T extends Record<string, unknown>>(registe
 		analyseStockAssets({
 			data: withUrl ? { ...data, other: [...(data.other ?? []), ANTICIPATION_SWITCHES] } : data,
 			fallbackDoc: fallbackEditorScenes,
-			resolveDef: (id, version) =>
-				resolveComponent(id, version).def ??
+			resolveDef: (id) =>
+				getComponent(id) ??
 				RUNTIME_BUILTIN_COMPONENTS.find((def) => def.id === id),
 			componentDefaults: getComponentDefaults,
 			isBoundPart: (name) => getBoundComponent(name) !== undefined,

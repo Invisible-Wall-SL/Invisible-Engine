@@ -372,11 +372,6 @@
 		/** "Edit component in place": open the selected instance's def (`componentId`) on the
 		 * Components side of `/editor`. componentInstance only. */
 		onOpenComponentEditor?: (componentId: string) => void;
-		/** Re-pin the selected instance's `componentVersion` to the resolved def's current
-		 * version (§8.9 explicit, per-instance "update to latest"). Shown only when the
-		 * instance is outdated (its pin < the def's version). The page reconciles params
-		 * (keeps still-valid overrides, drops ones the new version removed) + persists. */
-		onUpdateInstanceToLatest?: () => void;
 		/** *Show in Flow* (Rive plan §6.2): open Invisible Flow on the node naming this placement, or
 		 * on its palette entry. componentInstance only. */
 		onShowInFlow?: (nodeId: string) => void;
@@ -459,7 +454,6 @@
 		onSetInstanceRigRest,
 		onSetInstanceCueSignal,
 		onOpenComponentEditor,
-		onUpdateInstanceToLatest,
 		onShowInFlow,
 		gameType,
 		addOns,
@@ -577,26 +571,6 @@
 		const declared = new Set((instanceComponent?.params ?? []).map((p) => p.key));
 		return ENGINE_BINDING_PARAMS.filter((p) => !declared.has(p.key));
 	});
-
-	/** The version the selected instance currently renders against (its pin, falling back
-	 * to the resolved def's version when the node carries no explicit pin — an un-pinned
-	 * instance always tracks the def, so it is never outdated). */
-	const instancePinnedVersion = $derived(
-		node?.kind === 'componentInstance'
-			? (node.componentVersion ?? instanceComponent?.version)
-			: undefined,
-	);
-	/** True when the selected instance pins a version BELOW the resolved def's current
-	 * version (§8.9 outdated flag). Reuses the same version data `resolveComponent`
-	 * compares — a pin equal to (or, defensively, above) the def shows no flag, so an
-	 * up-to-date instance is byte-identical. Only meaningful in scene mode. */
-	const instanceOutdated = $derived(
-		!componentMode &&
-			node?.kind === 'componentInstance' &&
-			instanceComponent != null &&
-			node.componentVersion !== undefined &&
-			node.componentVersion < instanceComponent.version,
-	);
 
 	/** Resolve a rig BUNDLE NAME (what a `spine`-kind param stores, e.g. `fsIntroNumber`)
 	 * to the `assetKey` the `rigMeta` map is keyed by. The map's key === `RigAsset.key`
@@ -3203,7 +3177,7 @@
 			{#if componentDefs.length > 0}
 				<!-- Swap the component this placement draws — a Pot Meter for the project's own Pot copy,
 				     a bar's tile for the project's Jackpot Tile (Phase 12c) — keeping its position and
-				     params. The pin is dropped, so it draws the new component's latest version. -->
+				     params. -->
 				<div class="row">
 					<label
 						class="field wide"
@@ -3215,7 +3189,6 @@
 							onchange={(e) => {
 								if (node.kind !== 'componentInstance') return;
 								node.componentId = e.currentTarget.value;
-								delete node.componentVersion;
 								markDirty();
 							}}
 						>
@@ -3231,23 +3204,8 @@
 			{/if}
 			{#if instanceComponent}
 				<p class="muted small">
-					<strong>{instanceComponent.name}</strong> · {instanceComponent.scope} · pinned v{node.componentVersion ??
-						instanceComponent.version}
+					<strong>{instanceComponent.name}</strong> · {instanceComponent.scope} · v{instanceComponent.version}
 				</p>
-				{#if instanceOutdated}
-					<div class="outdated">
-						<p class="outdated-msg">
-							Component v{instanceComponent.version} available (instance pinned v{node.componentVersion})
-						</p>
-						<button
-							class="ghost-sm"
-							onclick={() => onUpdateInstanceToLatest?.()}
-							title="Re-pin THIS instance to the component's latest version. Keeps your param overrides where the param still exists; drops overrides for params the new version removed. Per-instance only — never affects other instances."
-						>
-							↑ Update to latest (v{instanceComponent.version})
-						</button>
-					</div>
-				{/if}
 				{#snippet paramField(p: ComponentParam)}
 					<label class="field wide">
 						<span>{p.label ?? `${p.key} (${p.kind})`}</span>
@@ -6497,21 +6455,6 @@
 	.kind.locked {
 		color: #f0c878;
 		border-color: #3a3020;
-	}
-	.outdated {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		margin: 6px 0 4px;
-		padding: 8px;
-		border: 1px solid #4a3a1a;
-		border-radius: 4px;
-		background: #2a2210;
-	}
-	.outdated-msg {
-		margin: 0;
-		font-size: 11px;
-		color: #f0c878;
 	}
 	.kind.role {
 		text-transform: none;
