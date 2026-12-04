@@ -1176,6 +1176,17 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-04 — **A Text Box can bind any Hold and Win source** (owner: "I do not see any
+  enhancementsActive in the list"). On Getting Hot the **Active modifiers** Text Box always read
+  "COLLECTOR": the collector respin wire's only special is the collector
+  (`collectorRespin.ts`), and the line that changes per feature is `enhancementsActive`, which a
+  Text Box's **live value source** did not offer (the Hold and Win feeds were kept out of
+  `TEXT_SOURCE_KEYS`).
+  - The Scene Editor now adds every Hold and Win feed to an instance's `source` dropdown when the
+    project has the Hold and Win capability (`screenSources` in `EditorProperties.svelte`, next to
+    the info page feeds). Other kinds' dropdowns are unchanged; the runtime already registered
+    every feed.
+  - Gate: `check:respin-counter-text` checks the dropdown and its wiring.
 - 2026-12-02 — **One authored screen can switch its parts by which enhancement is on, and by the
   super bonus** (owner: "I am missing the signals to do this in the state machine"). The scoped
   `enhancementOn` / `Hit` / `Miss` signals cannot tell one unscoped component which enhancement
@@ -1875,9 +1886,8 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
     catalog (`paramOptions`, `EditorProperties.svelte`). Before, a copy saved off the built-in froze
     the options it was saved with. Any dropdown also keeps a current value that is not in its list.
   - Flow v2's Hold and Win cues (`HOLD_AND_WIN_VOCAB`) list `respinCounterAward`.
-  - Limit: a Text Box's source list does not offer the Hold and Win text sources. They are kept out
-    so other kinds' dropdowns stay unchanged. The starter's **Active modifiers** Text Box already
-    has `activeModifiers`. Without one, the how-to uses a Jackpot Tile.
+  - A Text Box's source list offers the Hold and Win text sources on a Hold and Win project only
+    (2026-12-04 entry).
 
 - 2026-10-20 — **New games keep the exact built-in banner** (follow-up to #1279, owner's call).
   #1279 put the nine banner screens in every new Hold and Win game and in **＋ Add missing
