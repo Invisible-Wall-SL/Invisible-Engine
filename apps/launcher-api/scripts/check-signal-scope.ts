@@ -471,9 +471,10 @@ check(
 );
 check(
 	'the game forwards a cue’s scope to the component bus',
-	/emitComponentSignal\(cue,\s*eventScope\(payload\)\)/.test(
-		read('apps/lines/src/game/flowV2Runtime.svelte.ts'),
-	),
+	((src) =>
+		/const scope = eventScope\(payload\);/.test(src) &&
+		/emitComponentSignal\(cue,\s*scope\)/.test(src) &&
+		!/emitComponentSignal\(cue\)/.test(src))(read('apps/lines/src/game/flowV2Runtime.svelte.ts')),
 );
 
 // --- 6. what saves ---

@@ -96,6 +96,7 @@
 		type ComponentSignalAnim,
 	} from './componentSignalContext';
 	import { getComponentSignal } from './registerComponentSignals';
+	import { getSceneIdContext } from './sceneIdContext';
 	import { getComponentStateAnims } from './componentStateAnimContext';
 	import { getComponentRigRest } from './componentRigRestContext';
 	import { getComponentFiredSignals } from './componentFiredSignalsContext';
@@ -253,6 +254,8 @@
 	// its subscriptions made again (they re-seed), its clocks (effects, flipbooks, Element FX, a coded
 	// part that does not restart itself) mounted afresh. Off such a screen it never changes.
 	const restart = getContextRestart();
+	// The screen this node is mounted in, which tags its cue subscriptions (`componentSignalListeners`).
+	const hostSceneId = getSceneIdContext();
 	// A screen mounted ahead of its first show (`<LayoutScene dormant>`): its coded parts and Element
 	// FX mount at that show, as they would with the screen.
 	const dormant = getContextDormant();
@@ -290,7 +293,7 @@
 						// why re-firing the clip already playing does not restart it (see `FlipbookCue`).
 						sceneFire += 1;
 						sceneSigAnim = { ...payload, loop, fire: sceneFire };
-					}),
+					}, hostSceneId),
 				);
 			}
 			return () => {
