@@ -640,6 +640,23 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-04 — **current-games: "Re-run failed jobs" no longer renders from the aborted plan.**
+  Run 47296821982 attempt 2 (PR #2059): `build` had failed in attempt 1 and still uploaded its
+  ~1.9 KB aborted plan (`{ aborted, games: [] }`, no `units`); the re-run's build uploaded a second
+  `current-games-plan` beside it, `download-artifact` by name took the stale one, and every shard
+  died on `TypeError: units is not iterable` (`unitsForShard`). Every upload a re-run can repeat
+  (`current-games-runtimes`, `-plan`, `-gates`, `-part-<n>`; prepare and the reports already did)
+  now sets `overwrite: true`, so a run holds one artifact per name, the latest attempt's. Not a
+  per-attempt name: a re-run of only the failed renders must still find the plan an earlier
+  attempt's successful build made. `run.mjs` `readPlan()` stops a render handed a plan without a
+  `units` array with the reason (the aborted plan's own, or "no render units … re-run the whole
+  workflow"); the compare still reports an aborted plan as before. Guard:
+  `scripts/current-games/artifacts.fixture.mjs` (every upload overwrites; both stale-plan cases).
+  Proved on CI, run 47305068623 (a temporary commit, since reverted, aborted the plan on attempt 1
+  only): attempt 1 left the aborted 1,900-byte plan; "Re-run failed jobs" replaced it, every shard
+  downloaded attempt 2's 31,755-byte plan, all 10 rendered and the report passed.
+  Harness only: no runtime change, no release; this PR's own `current-games` verdict fails by rule
+  (it edits the harness).
 - 2026-12-03 — **In-game "Force outcome" debug window** (branch `claude/dreamy-bohr-yam4em`). A
   debug build of `apps/lines` (dev, or a `PUBLIC_IE_DEBUG=1` publish) toggles it with the key left
   of 1 (`` ` `` on US, `\` on IT), or from the DEBUG menu (RGS → Force outcome). It lists every win
