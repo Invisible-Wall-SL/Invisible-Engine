@@ -17,7 +17,10 @@
 //   5. the seeds: one per page kind, role-tagged, a scrolling repeater of the right card and source,
 //      prev / next / close on the registered actions, the theme font on their own text, and every
 //      component they place is a built-in `collectComponentIds` collects (so they ship);
-//   6. the scroll, measured-column and payline-grid geometry.
+//   6. the scroll, measured-column and payline-grid geometry;
+//   Phase 5: the rule card's picture (symbol art or an atlas frame) at its size and side through
+//   value bindings, the theme heading colour on the cards, the seed's dim stopping at the page
+//   bottom in the theme colour, the coded overlay reading the same, and the HUD lifted over a screen.
 
 import { readFileSync } from 'node:fs';
 
@@ -36,10 +39,16 @@ import {
 	TEXT_SOURCE_KEYS,
 	VALUE_SOURCE_KEYS,
 } from '../packages/engine-layout/src/lib/componentCatalog.ts';
+import { INFO_PAGE_DEFAULT_BOTTOM } from '../packages/game-config/src/gameInfo.ts';
 import {
+	INFO_RULE_BLOCK_WIDTH,
+	INFO_RULE_ICON_SIZE,
+	INFO_RULE_TEXT_WIDTH,
+	INFO_RULE_TEXT_X,
 	clampInfoPage,
 	infoBlockHeading,
 	infoBlockItems,
+	infoRuleBlockLayout,
 	infoBlocksSource,
 	infoModalOf,
 	infoPageAt,
@@ -74,7 +83,7 @@ import {
 	infoSceneFor,
 	isSceneRole,
 } from '../packages/engine-layout/src/lib/sceneRole.ts';
-import type { RepeaterNode, Scene } from '../packages/engine-layout/src/lib/types.ts';
+import type { LayoutNode, RepeaterNode, Scene } from '../packages/engine-layout/src/lib/types.ts';
 
 let failures = 0;
 const check = (name: string, ok: boolean, extra: unknown = ''): void => {
@@ -257,8 +266,8 @@ const blocks = [
 		body: 'Wins are capped.',
 		figure: { value: '5,000×', unit: 'BET' },
 	},
-	{ id: 'wild', heading: 'WILD', body: 'Substitutes.', icon: 'W' },
-];
+	{ id: 'wild', heading: 'WILD', body: 'Substitutes.', picture: { kind: 'symbol', id: 'W' } },
+] as const;
 const blockItems = infoBlockItems(blocks, tr, { W: { type: 'sprite', assetKey: 'w.png' } });
 check(
 	'blocks: heading translated with the figure appended (the coded headingOf)',
@@ -266,7 +275,7 @@ check(
 		infoBlockHeading(blocks[0], tr) === blockItems[0].values.heading,
 );
 check(
-	'blocks: body translated, icon resolved',
+	'blocks: body translated, a symbol picture resolved to its art',
 	blockItems[0].values.body === '«Wins are capped.»' &&
 		blockItems[1].values.iconKey === 'w.png' &&
 		blockItems[1].values.heading === '«WILD»',
@@ -283,6 +292,108 @@ for (const [def, item] of [
 		Object.keys(item.values).filter((k) => params.get(k)?.engineProvided !== true),
 	);
 }
+
+// ── 3b. pictures on the rule card (Phase 5) ──────────────────────────────────────────────────────
+const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin_gold';
+const pictured = infoBlockItems(
+	[
+		{ id: 'a', heading: 'A', body: 'a', picture: { kind: 'art', key: ART }, pictureSide: 'right', pictureSize: 'large' }, // prettier-ignore
+		{ id: 'b', heading: 'B', body: 'b', picture: { kind: 'symbol', id: 'W' }, pictureSide: 'above' }, // prettier-ignore
+		{ id: 'c', heading: 'C', body: 'c', picture: { kind: 'symbol', id: 'GONE' } },
+	],
+	tr,
+	{ W: { type: 'sprite', assetKey: 'w.png' } },
+	{ headingColor: 0x00ff00 },
+);
+const v = (i: number) => pictured[i].values as Record<string, unknown>;
+check(
+	'an art picture is the frame, never a symbol key',
+	v(0).pictureFrame === ART && v(0).iconKey === '' && v(1).pictureFrame === '',
+);
+check(
+	'the theme heading colour reaches every card; absent ⇒ the card keeps its own',
+	pictured.every((item) => item.values.headingColor === 0x00ff00) &&
+		!('headingColor' in blockItems[0].values),
+);
+check(
+	'layout: the default is the authored pose (medium, left) — no offset',
+	same(infoRuleBlockLayout({}, true), { pictureX: 0, pictureY: 0, pictureScale: 1, textX: 0, textY: 0, textWidth: INFO_RULE_TEXT_WIDTH }), // prettier-ignore
+	infoRuleBlockLayout({}, true),
+);
+check(
+	'layout: right, large — the picture at the right edge, the text from the left, narrower',
+	v(0).pictureScale === 1.6 &&
+		(v(0).pictureX as number) + INFO_RULE_ICON_SIZE / 2 + (INFO_RULE_ICON_SIZE * 1.6) / 2 ===
+			INFO_RULE_BLOCK_WIDTH && // prettier-ignore
+		v(0).textX === -INFO_RULE_TEXT_X &&
+		(v(0).textWidth as number) < INFO_RULE_TEXT_WIDTH,
+	v(0),
+);
+check(
+	'layout: above — centred over a full-width text pushed down by the picture',
+	(v(1).pictureX as number) + INFO_RULE_ICON_SIZE / 2 === INFO_RULE_BLOCK_WIDTH / 2 &&
+		(v(1).textY as number) > INFO_RULE_ICON_SIZE &&
+		v(1).textWidth === INFO_RULE_BLOCK_WIDTH,
+	v(1),
+);
+check(
+	'layout: a symbol with no art is no picture — the text takes the width',
+	v(2).iconKey === '' && v(2).textWidth === INFO_RULE_BLOCK_WIDTH && v(2).textX === -INFO_RULE_TEXT_X, // prettier-ignore
+);
+const ruleNodes: LayoutNode[] = [];
+const walk = (n: LayoutNode) => {
+	ruleNodes.push(n);
+	if (n.kind === 'container') n.children.forEach(walk);
+};
+walk(INFO_RULE_BLOCK_DEF.root);
+const node = (id: string) => ruleNodes.find((n) => n.id === id);
+const bindsTo = (id: string, target: string, param: string) =>
+	!!node(id)?.valueBindings?.some((b) => b.target === target && b.param === param);
+check(
+	'card: the picture sprite reads a frame or a symbol key, moved and sized by its params',
+	node('infoRuleBlock-icon')?.paramBindings?.region === 'pictureFrame' &&
+		node('infoRuleBlock-icon')?.paramBindings?.assetKey === 'iconKey' &&
+		['infoRuleBlock-icon', 'infoRuleBlock-rig'].every(
+			(id) => bindsTo(id, 'x', 'pictureX') && bindsTo(id, 'y', 'pictureY') && bindsTo(id, 'scale', 'pictureScale'), // prettier-ignore
+		),
+);
+check(
+	'card: both texts move by textX / textY and wrap at textWidth',
+	['infoRuleBlock-heading', 'infoRuleBlock-body'].every(
+		(id) =>
+			bindsTo(id, 'x', 'textX') &&
+			bindsTo(id, 'y', 'textY') &&
+			node(id)?.paramBindings?.['style.wordWrapWidth'] === 'textWidth',
+	),
+);
+check(
+	'every picture item value is an engineProvided card param',
+	Object.keys(pictured[0].values).every(
+		(k) => (INFO_RULE_BLOCK_DEF.params ?? []).find((p) => p.key === k)?.engineProvided || k === 'headingColor', // prettier-ignore
+	),
+);
+const nodeView = readFileSync(
+	new URL('../packages/engine-layout/src/lib/LayoutNodeView.svelte', import.meta.url),
+	'utf8',
+);
+check(
+	'a text node takes a bound wrap width (`style.wordWrapWidth`)',
+	nodeView.includes("'style.wordWrapWidth'"),
+);
+check(
+	'the coded overlay: page bottom, heading colour and pictures from the theme and block',
+	[
+		'infoPageBottom(t.bottom, stateLayoutDerived.layoutKind())',
+		'fill: headingColor',
+		'infoPictureLayout(block)',
+		'INFO_PICTURE_SCALE[pictureSize]',
+		'fallbackKey=',
+	].every((n) => overlay.includes(n)) && !overlay.includes('BAR_BASE'),
+);
+check(
+	'the HUD draws over an authored info screen while one is up',
+	/infoScreen\s*\?\s*Math\.max\(hudZIndex, LAYER_BAND_TOP \+ 1\)/.test(game),
+);
 
 // ── 4. family sources ────────────────────────────────────────────────────────────────────────────
 const store = (items: RepeaterItem[]): RepeaterSource => ({
@@ -371,6 +482,34 @@ check(
 	).style?.fontFamily === 'proxima-nova',
 );
 const missing = missingInfoPageScenes(scenes, sections);
+const dimOf = (scene: Scene) => scene.nodes.find((n) => n.id.endsWith('-dim'));
+const plainDim = dimOf(defaultInfoPageScene(sectionById('rules')));
+check(
+	'seed backdrop: pinned to the window foot, stopping above the bar per layout by default',
+	plainDim?.kind === 'rect' &&
+		same(plainDim.screenAnchor, { x: 0.5, y: 1 }) &&
+		plainDim.y === -INFO_PAGE_DEFAULT_BOTTOM.desktop &&
+		plainDim.overrides?.portrait?.y === -INFO_PAGE_DEFAULT_BOTTOM.portrait &&
+		plainDim.overrides?.landscape?.y === -INFO_PAGE_DEFAULT_BOTTOM.landscape &&
+		plainDim.color === 0x000000 &&
+		plainDim.alpha === 0.9,
+	plainDim,
+);
+const themedDim = dimOf(
+	defaultInfoPageScene(sectionById('rules'), {
+		backgroundColor: 0xff69b4,
+		backgroundAlpha: 0.7,
+		bottom: { portrait: 400 },
+	}),
+);
+check(
+	'seed backdrop: the theme colour, opacity and bottom',
+	themedDim?.kind === 'rect' &&
+		themedDim.color === 0xff69b4 &&
+		themedDim.alpha === 0.7 &&
+		themedDim.overrides?.portrait?.y === -400 &&
+		themedDim.y === -INFO_PAGE_DEFAULT_BOTTOM.desktop,
+);
 check(
 	'"Info pages" seeds only the uncovered pages',
 	same(

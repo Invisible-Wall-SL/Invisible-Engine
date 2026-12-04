@@ -10,7 +10,8 @@
 		 */
 		scene: Scene | undefined;
 		/** Its z-index among its siblings. Games mount it inside the coded overlay's `LAYER_BAND_TOP`
-		 *  container, after the overlay, so a screen sits above the HUD exactly as the overlay does. */
+		 *  container, after the overlay, and lift their HUD above that band while a screen is up, so
+		 *  the HUD draws over the screen and stays usable (its seed's dim stops above the bar). */
 		zIndex: number;
 	};
 </script>

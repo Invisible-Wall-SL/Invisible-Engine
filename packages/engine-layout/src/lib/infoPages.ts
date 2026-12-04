@@ -1,4 +1,15 @@
+import {
+	INFO_PICTURE_SCALE,
+	infoPictureLayout,
+	type GameInfoPictureLayout,
+	type GameInfoPictureRef,
+} from 'game-config';
+
 import type { RepeaterItem } from './registerRepeaterSources';
+
+// The page's height and a picture's size and side are `game-config`'s (one home, read by `/config`
+// too); re-exported for the coded overlay, which reads the info pages through this module.
+export { INFO_PICTURE_SCALE, infoPageBottom, infoPictureLayout } from 'game-config';
 
 /**
  * The in-game info screen's PAGES — which pages each button opens, in what order, where it opens,
@@ -154,11 +165,11 @@ export function infoPaylineItems(
 }
 
 /** The block shape the rules items read (`game-config`'s `GameInfoBlock`). */
-export interface InfoBlockLike {
+export interface InfoBlockLike extends GameInfoPictureLayout {
 	id: string;
 	heading: string;
 	body: string;
-	icon?: string;
+	picture?: GameInfoPictureRef;
 	figure?: { value: string; unit?: string };
 }
 
@@ -173,18 +184,75 @@ export function infoBlockHeading(block: InfoBlockLike, tr: (text: string) => str
 		: tr(heading);
 }
 
-/** One page's blocks as items: `heading` (figure appended) and `body`, both translated, and the icon. */
+// ─── The `infoRuleBlock` card's geometry ─────────────────────────────────────────────────────────
+
+/** The card's width: the seeded rules column. */
+export const INFO_RULE_BLOCK_WIDTH = 960;
+/** The rules block's design height — its stride until a measured column has drawn it. */
+export const INFO_RULE_BLOCK_HEIGHT = 90;
+/** A `medium` picture's box; the card's authored pose draws it on the left at this size. */
+export const INFO_RULE_ICON_SIZE = 96;
+/** The gap between the picture and the text, beside it or under it. */
+export const INFO_RULE_PICTURE_GAP = 40;
+export const INFO_RULE_HEADING_SIZE = 34;
+export const INFO_RULE_BODY_SIZE = 26;
+/** The authored text column's left edge and width: right of a medium picture. */
+export const INFO_RULE_TEXT_X = INFO_RULE_ICON_SIZE + INFO_RULE_PICTURE_GAP;
+export const INFO_RULE_TEXT_WIDTH = INFO_RULE_BLOCK_WIDTH - INFO_RULE_TEXT_X;
+
+/**
+ * Where the card draws a block's picture and text, as OFFSETS from its authored pose (a medium
+ * picture on the left, the text right of it) — what its value bindings add: `pictureX` /
+ * `pictureY` / `pictureScale` move and size the picture, `textX` / `textY` move both texts and
+ * `textWidth` is their wrap width. No picture ⇒ the text takes the whole width.
+ */
+export function infoRuleBlockLayout(
+	block: GameInfoPictureLayout,
+	pictured: boolean,
+): Record<'pictureX' | 'pictureY' | 'pictureScale' | 'textX' | 'textY' | 'textWidth', number> {
+	const { pictureSize, pictureSide } = infoPictureLayout(block);
+	const scale = INFO_PICTURE_SCALE[pictureSize];
+	const box = INFO_RULE_ICON_SIZE * scale;
+	const rest = INFO_RULE_ICON_SIZE / 2;
+	if (!pictured) {
+		return { pictureX: 0, pictureY: 0, pictureScale: 1, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+	}
+	const beside = INFO_RULE_BLOCK_WIDTH - box - INFO_RULE_PICTURE_GAP;
+	const pictureY = box / 2 - rest;
+	if (pictureSide === 'above') {
+		return { pictureX: INFO_RULE_BLOCK_WIDTH / 2 - rest, pictureY, pictureScale: scale, textX: -INFO_RULE_TEXT_X, textY: box + INFO_RULE_PICTURE_GAP / 2, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+	}
+	if (pictureSide === 'right') {
+		return { pictureX: INFO_RULE_BLOCK_WIDTH - box / 2 - rest, pictureY, pictureScale: scale, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: beside }; // prettier-ignore
+	}
+	return { pictureX: box / 2 - rest, pictureY, pictureScale: scale, textX: box - INFO_RULE_ICON_SIZE, textY: 0, textWidth: beside }; // prettier-ignore
+}
+
+/**
+ * One page's blocks as items: `heading` (figure appended) and `body`, both translated; the picture
+ * — a symbol's art as `iconKey` / `iconRig` + `iconAnimation`, an atlas region as `pictureFrame`
+ * (its scoped `<manifest>::<region>` ref) — and where the card draws it ({@link infoRuleBlockLayout});
+ * `info.theme.headingColor`, when set, as the card's `headingColor`.
+ */
 export function infoBlockItems(
 	blocks: readonly InfoBlockLike[],
 	tr: (text: string) => string,
 	icons: Record<string, InfoIconLike>,
+	look: { headingColor?: number } = {},
 ): RepeaterItem[] {
-	return blocks.map((block) => ({
-		key: block.id,
-		values: {
-			heading: infoBlockHeading(block, tr),
-			body: tr(block.body),
-			...iconValues(block.icon ? icons[block.icon] : undefined),
-		},
-	}));
+	return blocks.map((block) => {
+		const icon = block.picture?.kind === 'symbol' ? icons[block.picture.id] : undefined;
+		const frame = block.picture?.kind === 'art' ? block.picture.key : '';
+		return {
+			key: block.id,
+			values: {
+				heading: infoBlockHeading(block, tr),
+				body: tr(block.body),
+				...iconValues(icon),
+				pictureFrame: frame,
+				...infoRuleBlockLayout(block, !!icon || !!frame),
+				...(look.headingColor !== undefined ? { headingColor: look.headingColor } : {}),
+			},
+		};
+	});
 }

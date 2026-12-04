@@ -995,6 +995,22 @@ check(
 	[],
 );
 
+check(
+	'an info page picture (`info` names `<sheet>::<frame>`) keeps the sheet every placement overrode',
+	unusedArt({
+		...placedPanel(overridden),
+		config: {
+			...config,
+			info: {
+				sections: {
+					rules: { blocks: { wild: { picture: { kind: 'art', key: `${FOREIGN}::Widget` } } } },
+				},
+			},
+		} as GameConfigDoc,
+	}),
+	['R_Unused'],
+);
+
 console.log('\n12. a boardless game');
 {
 	const river = salmonsMapRiver(SALMONS_MAP_SEED, undefined, levelShape(SALMONS_LEVELS));

@@ -40,6 +40,7 @@
 		isFullscreenSupported,
 		setUiFeatures,
 		hasContinuePress,
+		isInfoOpen,
 		releaseSpinHold,
 		UI_FEATURES_UK,
 	} from 'state-shared';
@@ -1775,8 +1776,17 @@
 	// covers the line; a closed menu is byte-identical to before (parity). `Math.max` never
 	// LOWERS an already-pinned HUD, and the lift stays below the pinned takeover band + the
 	// engine top band, so a big-win takeover / always-on-top celebration still covers the menu.
+	// An authored info page screen (`<InfoScreens>`, in the engine top band) draws BELOW the HUD, so
+	// the bar stays visible and its bet −/+, menu and sound stay usable while the page is open
+	// (`docs/design/game-info-pages.md` §7.2; the round-starting buttons stand down on `isInfoOpen`).
+	// Lifting the chrome over the top band while — and only while — a screen is up keeps the win line,
+	// the flights and the takeovers where they were; the coded page already stops above the bar.
 	const hudZIndexEffective = $derived(
-		stateUi.menuOpen ? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1) : hudZIndex,
+		infoScreen
+			? Math.max(hudZIndex, LAYER_BAND_TOP + 1)
+			: stateUi.menuOpen
+				? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1)
+				: hudZIndex,
 	);
 	const basegameOverlaysZIndex = $derived(sceneLayerZIndex(editorDoc.scenes, 'basegameOverlays'));
 	// The engine-owned outro count-up driver mounts at the `freeSpinOutro` scene's OWN band (its
@@ -1973,8 +1983,15 @@
 	// A wager body runs only for a mechanic with a round to bet on (`engine-game` `runsIntent`):
 	// a free-play board ignores an authored Spin/bet button or a flow's `startSpin` rather than
 	// sending a bet. Every slot runs it, unchanged.
+	// An open info page locks the bodies that start or arm a round (`isInfoOpen`), so a flow intent
+	// or an authored press that bypasses a greyed button cannot start one either; stopping a running
+	// auto spin stays live. The spin body's own lock is `runSpinOrSlamStop`'s.
+	const ROUND_ARMING_INTENTS: ReadonlySet<string> = new Set(['buyBonus', 'ante']);
 	const wager = (intent: string, body: () => void) => (): void => {
-		if (runsIntent(mechanic, intent)) body();
+		if (!runsIntent(mechanic, intent)) return;
+		if (isInfoOpen() && ROUND_ARMING_INTENTS.has(intent)) return;
+		if (isInfoOpen() && intent === 'autoSpin' && !stateBetDerived.hasAutoBetCounter()) return;
+		body();
 	};
 	// The idle→bet / else→slam-stop decision — the SAME `runSpinOrSlamStop` the coded
 	// `ButtonBetProvider` presses, so an authored Spin pin runs exactly what the hard-coded button
@@ -2195,7 +2212,10 @@
 				routeActionThroughFlow('buyBonus', codedOpenBuyModal);
 			},
 			disabled: boolSource(
-				() => !context.stateXstateDerived.isIdle() || !stateMetaDerived.hasFeatureBetModes(),
+				() =>
+					!context.stateXstateDerived.isIdle() ||
+					!stateMetaDerived.hasFeatureBetModes() ||
+					isInfoOpen(),
 			),
 			active: boolSource(isMenuAnteArmed),
 		},
@@ -2208,7 +2228,9 @@
 			},
 			disabled: boolSource(
 				() =>
-					!context.stateXstateDerived.isIdle() || stateMetaDerived.anteToggleMode() === undefined,
+					!context.stateXstateDerived.isIdle() ||
+					stateMetaDerived.anteToggleMode() === undefined ||
+					isInfoOpen(),
 			),
 			active: boolSource(isAnteSwitchOn),
 		},
@@ -2221,6 +2243,7 @@
 			},
 			disabled: boolSource(() => {
 				if (stateBet.isSpaceHold) return true;
+				if (isInfoOpen() && !stateBetDerived.hasAutoBetCounter()) return true;
 				if (!context.stateXstateDerived.isIdle() && !stateBetDerived.hasAutoBetCounter())
 					return true;
 				if (!stateBetDerived.isBetCostAvailable()) return true;

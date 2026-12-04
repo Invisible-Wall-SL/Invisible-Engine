@@ -1,5 +1,7 @@
+import { INFO_LAYOUT_KINDS, infoPageBottom, type InfoLayoutKind } from 'game-config';
+
 import { infoBlocksSource, INFO_PAYLINES_SOURCE, INFO_PAYTABLE_SOURCE } from './infoPages';
-import type { LayoutNode, RepeaterNode, Scene } from './types';
+import type { LayoutNode, NodeOverride, RepeaterNode, Scene } from './types';
 
 /**
  * The engine-default INFO PAGE screens (`docs/design/game-info-pages.md` §4) — one authorable,
@@ -25,10 +27,15 @@ export interface InfoPageSeedSection {
 	title: string;
 }
 
-/** The look the seeds start from: `info.theme`'s font and title colour, when the config sets them. */
+/** The look the seeds start from: `info.theme`'s font, title colour, dim and page bottom per
+ *  layout, when the config sets them (the rule headings reach the cards through the
+ *  `infoBlocks:*` source, not the seed). */
 export interface InfoPageSeedTheme {
 	fontFamily?: string;
 	titleColor?: number;
+	backgroundColor?: number;
+	backgroundAlpha?: number;
+	bottom?: Partial<Record<InfoLayoutKind, number>>;
 }
 
 /** The seeded scroll viewport's height: the content band between the title and the window's foot. */
@@ -40,6 +47,8 @@ export const INFO_SCREEN_RULES_WIDTH = 960;
 const INFO_SCREEN_NAV_PORTRAIT_Y = 340;
 const INFO_SEED_FONT = 'proxima-nova';
 const INFO_SEED_TITLE_FILL = 0xffd24a;
+/** The seeds' dim when `info.theme` sets none (the coded page's is 0.92). */
+const INFO_SEED_BACKDROP_ALPHA = 0.9;
 
 /** The screen id a page's seed takes. */
 export function infoPageSceneId(sectionId: string): string {
@@ -47,6 +56,32 @@ export function infoPageSceneId(sectionId: string): string {
 }
 
 const centred = { screenAnchor: { x: 0.5, y: 0.5 }, anchor: { x: 0.5, y: 0.5 } };
+
+/** The seeded dim stops where the page does (`info.theme.bottom`, else above the HUD bar), so the
+ *  HUD under it stays in view: its foot pinned to the window's foot, raised per layout. */
+function backdrop(prefix: string, theme: InfoPageSeedTheme): LayoutNode {
+	const at = (kind: InfoLayoutKind) => -infoPageBottom(theme.bottom, kind);
+	const overrides = Object.fromEntries(
+		INFO_LAYOUT_KINDS.filter((kind) => kind !== 'desktop').map(
+			(kind): [InfoLayoutKind, NodeOverride] => [kind, { y: at(kind) }],
+		),
+	);
+	return {
+		id: `${prefix}-dim`,
+		label: 'Backdrop',
+		kind: 'rect',
+		screenAnchor: { x: 0.5, y: 1 },
+		anchor: { x: 0.5, y: 1 },
+		x: 0,
+		y: at('desktop'),
+		// Oversized so it covers any window above its foot.
+		width: 4000,
+		height: 4000,
+		color: theme.backgroundColor ?? 0x000000,
+		alpha: theme.backgroundAlpha ?? INFO_SEED_BACKDROP_ALPHA,
+		overrides,
+	};
+}
 
 /** The page's list — the repeater of its cards, centred in a scroll viewport. */
 function pageList(section: InfoPageSeedSection, prefix: string): RepeaterNode {
@@ -120,19 +155,7 @@ export function defaultInfoPageScene(
 		role: 'infoPage',
 		infoSection: section.id,
 		nodes: [
-			{
-				id: `${prefix}-dim`,
-				label: 'Backdrop',
-				kind: 'rect',
-				screenAnchor: { x: 0.5, y: 0.5 },
-				x: 0,
-				y: 0,
-				// Oversized so it covers any window; the default {0.5,0.5} rect anchor centres it.
-				width: 4000,
-				height: 4000,
-				color: 0x000000,
-				alpha: 0.9,
-			},
+			backdrop(prefix, theme),
 			{
 				id: `${prefix}-title`,
 				label: 'Title',

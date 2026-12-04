@@ -6,10 +6,14 @@
 	import { stateModal, stateI18nDerived } from 'state-shared';
 	import { buildPayTableRows } from 'utils-shared/paytable';
 	import {
+		INFO_PICTURE_SCALE,
 		clampInfoPage,
 		infoBlockHeading,
 		infoModalOf,
+		infoPageBottom,
 		infoPagesFor,
+		infoPictureLayout,
+		parseScopedFrameRef,
 		stepInfoPage,
 	} from 'engine-layout';
 
@@ -85,24 +89,20 @@
 	const font = $derived(t.fontFamily ?? 'proxima-nova');
 	const accent = $derived(t.accentColor ?? 0xffd24a);
 	const titleColor = $derived(t.titleColor ?? accent);
+	const headingColor = $derived(t.headingColor ?? titleColor);
 	const textColor = $derived(t.textColor ?? 0xffffff);
 	const dimColor = $derived(t.dimColor ?? 0x000000);
 	const dimAlpha = $derived(t.dimAlpha ?? 0.92);
-
-	const BAR_BASE: Record<string, number> = {
-		desktop: 135,
-		landscape: 165,
-		tablet: 180,
-		portrait: 198,
-		almostSquare: 198,
-	};
 
 	const stacked = $derived(['portrait', 'almostSquare'].includes(stateLayoutDerived.layoutType()));
 	const symCols = $derived(stacked ? 2 : 3);
 	const plCols = $derived(stacked ? 2 : 5);
 
 	const std = $derived(stateLayoutDerived.mainLayoutStandard());
-	const barTopStd = $derived(std.height - (BAR_BASE[stateLayoutDerived.layoutKind()] ?? 150) - 24);
+	// Where the page and its dim stop: `info.theme.bottom` for this layout, else just above the bar.
+	const barTopStd = $derived(
+		std.height - infoPageBottom(t.bottom, stateLayoutDerived.layoutKind()),
+	);
 	const contentTop = $derived(std.height * 0.15);
 	const contentBottom = $derived(barTopStd - std.height * 0.01);
 
@@ -129,21 +129,42 @@
 			measured[key] = height;
 		};
 
-	type RuleItem = { block: InfoBlock; key: string; y: number; textX: number; wrap: number; head: number; height: number; icon?: InfoSymbolIcon }; // prettier-ignore
+	/** A block's picture as the overlay draws it: a symbol's static art, or an atlas region looked up
+	 *  by its scoped key with the bare region as the fallback (as a layout sprite resolves one). */
+	type Picture = InfoSymbolIcon | { type: 'sprite'; assetKey: string; fallbackKey: string };
+	const pictureOf = (block: InfoBlock): Picture | undefined => {
+		const picture = block.picture;
+		if (picture?.kind === 'symbol') return symbols[picture.id];
+		if (picture?.kind !== 'art') return undefined;
+		return { type: 'sprite', assetKey: picture.key, fallbackKey: parseScopedFrameRef(picture.key).region }; // prettier-ignore
+	};
+
+	type RuleItem = { block: InfoBlock; key: string; y: number; textX: number; textY: number; wrap: number; head: number; height: number; picture?: Picture; box: number; picX: number; picY: number }; // prettier-ignore
 	const rules = $derived.by(() => {
 		if (current?.kind !== 'rules') return null;
 		const gap = bodySize * 1.4;
 		let y = 0;
 		const items = current.blocks.map((block): RuleItem => {
 			const key = `${current.id}/${block.id}`;
-			const icon = block.icon ? symbols[block.icon] : undefined;
-			const indent = icon ? iconBox + headSize * 0.8 : 0;
+			const picture = pictureOf(block);
+			const { pictureSize, pictureSide } = infoPictureLayout(block);
+			const box = picture ? iconBox * INFO_PICTURE_SCALE[pictureSize] : 0;
+			const above = pictureSide === 'above';
+			const indent = picture && !above ? box + headSize * 0.8 : 0;
 			const wrap = rulesWidth - indent;
 			const head = measured[`${key}/h`] ?? headSize * 1.25;
 			const estimatedBody = Math.ceil((block.body.length * bodySize * 0.5) / wrap) * bodySize * 1.3;
 			const body = measured[`${key}/b`] ?? estimatedBody;
-			const height = Math.max(icon ? iconBox : 0, head + headSize * 0.35 + body);
-			const item = { block, key, y, textX: rulesLeft + indent, wrap, head, height, icon };
+			const text = head + headSize * 0.35 + body;
+			const lift = picture && above ? box + headSize * 0.4 : 0;
+			const height = above ? lift + text : Math.max(box, text);
+			const picX = above
+				? rulesLeft + rulesWidth / 2
+				: pictureSide === 'right'
+					? rulesLeft + rulesWidth - box / 2
+					: rulesLeft + box / 2;
+			const textX = pictureSide === 'left' ? rulesLeft + indent : rulesLeft;
+			const item = { block, key, y, textX, textY: y + lift, wrap, head, height, picture, box, picX, picY: y + box / 2 }; // prettier-ignore
 			y += height + gap;
 			return item;
 		});
@@ -327,32 +348,31 @@
 				/>
 				<Container eventMode="none" y={-scroll}>
 					{#each rules.items as item (item.key)}
-						{#if item.icon}
-							{@const cx = rulesLeft + iconBox * 0.5}
-							{@const cy = item.y + iconBox * 0.5}
-							{#if item.icon.type === 'sprite'}
+						{#if item.picture}
+							{#if item.picture.type === 'sprite'}
 								<Sprite
-									key={item.icon.assetKey}
+									key={item.picture.assetKey}
+									fallbackKey={'fallbackKey' in item.picture ? item.picture.fallbackKey : undefined}
 									anchor={0.5}
-									x={cx}
-									y={cy}
-									width={iconBox}
-									height={iconBox}
+									x={item.picX}
+									y={item.picY}
+									width={item.box}
+									height={item.box}
 									contain
 								/>
 							{:else}
 								<RigProvider
-									key={item.icon.assetKey}
+									key={item.picture.assetKey}
 									anchor={0.5}
-									x={cx}
-									y={cy}
-									width={iconBox * RIG_ICON_FILL}
-									height={iconBox * RIG_ICON_FILL}
+									x={item.picX}
+									y={item.picY}
+									width={item.box * RIG_ICON_FILL}
+									height={item.box * RIG_ICON_FILL}
 									fit="contain"
 								>
 									<RigTrack
 										trackIndex={0}
-										animationName={item.icon.animationName ?? ''}
+										animationName={item.picture.animationName ?? ''}
 										loop={true}
 									/>
 								</RigProvider>
@@ -360,14 +380,14 @@
 						{/if}
 						<Text
 							x={item.textX}
-							y={item.y}
+							y={item.textY}
 							anchor={{ x: 0, y: 0 }}
 							text={headingOf(item.block)}
 							style={{
 								fontFamily: font,
 								fontSize: headSize,
 								fontWeight: '700',
-								fill: titleColor,
+								fill: headingColor,
 								wordWrap: true,
 								wordWrapWidth: item.wrap,
 								breakWords: true,
@@ -376,7 +396,7 @@
 						/>
 						<Text
 							x={item.textX}
-							y={item.y + item.head + headSize * 0.35}
+							y={item.textY + item.head + headSize * 0.35}
 							anchor={{ x: 0, y: 0 }}
 							text={tr(item.block.body)}
 							style={{
