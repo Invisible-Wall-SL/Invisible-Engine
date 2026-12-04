@@ -755,7 +755,7 @@ def gpu_alpha(rgb: np.ndarray, *, user: str, run_on: str, transport=None,
             return _GPU_ALPHA[key], None
     started = _now()
     try:
-        tr = transport or F.transport_for(F.target_of(run_on, user))
+        tr = transport or F.transport_for(F.target_of(F.from_project(run_on), user))
         if getattr(tr, "kind", "") == "http" and not tr._get(f"/object_info/{GPU_NODE}").get(GPU_NODE):
             return None, f"that ComfyUI has no {GPU_NODE} node (ComfyUI-RMBG)"
     except Exception as e:  # noqa: BLE001 — any failure is the CPU's turn

@@ -254,7 +254,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// ComfyUI R&D pod FLEET (RunPod): the admin-editable pod list + idle config + a live
 	// per-pod status readout. The fleet is probed only when pod control is configured
 	// (key present + non-empty fleet). Best-effort: the RunPod helpers are fail-safe, so
-	// a hiccup just shows 'unknown'. `storedPods` is the raw `runpodPods` list the editor
+	// an unreadable status carries its reason (`statusReason`). `storedPods` is the raw `runpodPods` list the editor
 	// binds to (empty when a legacy single-pod env is in use).
 	const runpodConfigured = await podControlConfigured();
 	const runpodIdle = await getRunpodIdleConfig();
@@ -369,6 +369,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				label: p.label,
 				status: p.status,
 				ready: p.ready,
+				statusReason: p.statusReason,
 			})),
 		},
 		director: {

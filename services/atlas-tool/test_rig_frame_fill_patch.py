@@ -262,8 +262,8 @@ def g_capped() -> bool:
 
 
 def started(parts: list[str], quality: str = "patch") -> tuple[str, str]:
-    doc = F.start({**PLACE, "parts_to_redraw": parts, "seed": 3, "cutEtag": '"cut-1"', "quality": quality},
-                  prefix=PREFIX, user="u-author", run_on="local", run=False)
+    doc = F.start({**PLACE, "parts_to_redraw": parts, "seed": 3, "cutEtag": '"cut-1"', "quality": quality,
+                   "runOn": "local"}, prefix=PREFIX, user="u-author", run=False)
     return doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
 
 

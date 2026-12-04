@@ -1686,11 +1686,18 @@ Qwen-Image-Edit, one pass per part with the part shown alone, and changes only t
 never what the frame shows, never the part's outline. It works the same before 🦴 Create rig and in
 ✂ Edit cut.
 
-1. **🎨** (the section's icon) queues the redraw of every part that hides enough on this project's ⚙
-   Run generation on (RunPod, or your own ComfyUI). Touch-ups not kept yet are kept first. It takes
+1. **🎨** (the section's icon) queues the redraw of every part that hides enough where **Runs on**
+   says. Touch-ups not kept yet are kept first. It takes
    minutes; the section shows each part queued, redrawing, redrawn or failed, and you can close the
    dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut. One
    redraw of a cut runs at a time (🎨 and ↻ wait for it).
+
+   **Runs on: Serverless | R&D pod | My computer** (the page remembers your choice; hover each).
+   **Serverless** is the default and needs nothing from you: RunPod runs the passes and bills only
+   while they run (a worker that has to load the model takes 2–3 min for its first pass, then under a
+   minute a pass). **R&D pod** runs them on a pod you started on the ComfyUI page (refused if none
+   is running); **My computer** on your own ComfyUI, which needs the 20 GB edit model and a GPU that
+   holds it.
 
    Beside 🎨, **Standard | High detail** picks how (the page remembers your choice; hover each for
    what it does). **Standard** is one pass per part, the part shown whole. **High detail** is for a

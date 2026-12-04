@@ -788,6 +788,16 @@ const detailed = G.fillUrls(cutRoot, {
 	},
 });
 check(
+	'8b. a GPU redraw runs on RunPod serverless when the request names nowhere, on an R&D pod or the author\'s own ComfyUI when it says so, nowhere else (the Atlas Maker\'s "pod" is not a place here)',
+	G.fillRunOn(undefined) === 'serverless' &&
+		G.fillRunOn(null) === 'serverless' &&
+		G.fillRunOn('serverless') === 'serverless' &&
+		G.fillRunOn('rndPod') === 'rndPod' &&
+		G.fillRunOn('local') === 'local' &&
+		G.fillRunOn('pod') === null &&
+		G.fillRunOn(1) === null,
+);
+check(
 	'8. the quality round-trips (a patch fill stays a patch fill; a redraw that names none is Standard, one that names no quality too); a High detail part shows its passes and their GPU seconds, never its crops',
 	G.fillQuality(undefined) === 'standard' &&
 		G.fillQuality('detail') === 'detail' &&

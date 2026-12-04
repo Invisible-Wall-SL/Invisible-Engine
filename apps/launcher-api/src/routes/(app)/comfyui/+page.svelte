@@ -5,6 +5,12 @@
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
 	import VolumeModels from '$lib/comfyui/VolumeModels.svelte';
 	import { askConfirm } from '$lib/dialogs.svelte';
+	import {
+		podStartBlocked,
+		podStatusReasonLabel,
+		podStatusReasonTitle,
+		type RunpodFailure,
+	} from '$lib/comfyui/podStatusReason';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -37,6 +43,7 @@
 		directUrl?: string;
 		specs?: PodSpecs;
 		availability?: PodAvailability;
+		statusReason?: RunpodFailure;
 	}
 	interface StatusResp {
 		configured: boolean;
@@ -257,7 +264,11 @@
 		return !!starting[p.id] || p.status === 'starting' || (p.status === 'running' && !p.ready);
 	}
 	function isStopped(p: Pod): boolean {
-		return !isReady(p) && !isWarming(p) && (p.status === 'stopped' || p.status === 'unknown');
+		return (
+			!isReady(p) &&
+			!isWarming(p) &&
+			(p.status === 'stopped' || (p.status === 'unknown' && !podStartBlocked(p.statusReason)))
+		);
 	}
 
 	// TCP 8188 is REQUIRED pod config, not a nicety. RunPod's proxy 403s any browser
@@ -815,7 +826,13 @@
 													{stock.label}
 												</span>
 											{/if}
-											<span class="badge off"><span class="dot off"></span> stopped</span>
+											{#if pod.status === 'unknown'}
+												<span class="badge warn" title={podStatusReasonTitle(pod.statusReason)}>
+													{podStatusReasonLabel(pod.statusReason)}
+												</span>
+											{:else}
+												<span class="badge off"><span class="dot off"></span> stopped</span>
+											{/if}
 										{/if}
 									</span>
 								</div>

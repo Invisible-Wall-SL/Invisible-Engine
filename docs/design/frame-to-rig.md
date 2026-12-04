@@ -1543,9 +1543,11 @@ crossed it) redrawn on the GPU, instead of the CPU fill's smear past the seams.
   sent fail; a part in flight never fails for it. A job nobody has run for 12 h (from its last
   submission) is closed when read, its passes cancelled. The watcher reads the target on a backoff
   (3 → 15 s) in atlas-tool; no request ever waits on the GPU.
-- **Where it runs** is the project's ⚙ Run generation on (read from its `atlas_config.json` in R2,
-  no staging hydrated): RunPod serverless (the job body carries the graph and both images), or a
-  ComfyUI over HTTP — the author's own through per-user routing, or an R&D pod. Over HTTP the edit
+- **Where it runs** is the Rigger's own **Runs on** (`runOn`, `rig_frame_fill.RUN_ON`), RunPod
+  serverless unless the author picks otherwise — not the project's ⚙ Run generation on, which is the
+  Atlas Maker's: RunPod serverless (the job body carries the graph and its images), an R&D pod that
+  is running (picked by RunPod's API and its GPU, recorded by id, sent no Cloudflare token), or the
+  author's own ComfyUI through per-user routing. Over HTTP the edit
   node and the three model files are looked up first (ComfyUI-Manager installs the edit model in
   `qwen-image-edit/`, which the graph then names); a missing one fails every part before anything is
   spent. `fill.json` records the transport and the user, never an address or a token, and no error

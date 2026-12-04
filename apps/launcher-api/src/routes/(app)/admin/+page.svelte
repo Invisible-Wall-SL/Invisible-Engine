@@ -13,6 +13,7 @@
 	import { MIN_PASSWORD_LENGTH } from '$lib/passwordPolicy';
 	import { BUG_CAPABILITIES, BUG_KINDS, BUG_TOOL, type BugKind } from '$lib/bugReports';
 	import { USER_CAPABILITIES, roleLabel } from '$lib/roles';
+	import { podStatusReasonLabel, podStatusReasonTitle } from '$lib/comfyui/podStatusReason';
 	import {
 		BOOT_SPLASH_DEFAULT_BACKGROUND,
 		BOOT_SPLASH_DEFAULT_SIZE,
@@ -2370,7 +2371,9 @@
 									{:else if live.status === 'stopped'}
 										<span class="pill off">stopped</span>
 									{:else}
-										<span class="pill off">unknown</span>
+										<span class="pill off" title={podStatusReasonTitle(live.statusReason)}>
+											{podStatusReasonLabel(live.statusReason)}
+										</span>
 									{/if}
 								{:else}
 									<span class="pill off">—</span>

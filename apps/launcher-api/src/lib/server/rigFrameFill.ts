@@ -46,6 +46,21 @@ export function fillQuality(value: unknown): Quality | null {
 	return QUALITIES.find((q) => q === value) ?? null;
 }
 
+/**
+ * Where a GPU redraw runs (`rig_frame_fill.RUN_ON`): `serverless`, RunPod's serverless endpoint (the
+ * default: no pod to start or stop); `rndPod`, an R&D pod someone started on /comfyui; `local`, the
+ * author's own ComfyUI through the tunnel. Not the project's ⚙ Run generation on, which is the Atlas
+ * Maker's.
+ */
+export const RUN_ONS = ['serverless', 'rndPod', 'local'] as const;
+export type RunOn = (typeof RUN_ONS)[number];
+
+/** Where a request asks a redraw to run: `serverless` when it names nowhere, `null` for no such place. */
+export function fillRunOn(value: unknown): RunOn | null {
+	if (value === undefined || value === null) return 'serverless';
+	return RUN_ONS.find((r) => r === value) ?? null;
+}
+
 /** A redraw as atlas-tool keeps it (`fill.json`): its parts' passes and their state. */
 export interface FillDoc {
 	fill: string;

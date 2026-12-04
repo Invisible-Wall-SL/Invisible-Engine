@@ -1134,7 +1134,7 @@
           <div id="f2rParts"></div>
           <div id="f2rProps"></div>
           <details class="wsSec" id="f2rRedraw" open>
-            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a quarter to a third more GPU time). 🧵 Patch fill needs no GPU: it fills what each part hides with patches of the part's own pixels, crisp in seconds, though now and then from the wrong place — compare before you pick it. 🎨 queues it on this project's ⚙ Run generation on (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
+            <summary title="🎨 Redraw hidden areas (GPU): what each part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on the CPU at 🦴 Create rig, which keeps the part's outline but smears its inside. The GPU redraws it with Qwen-Image-Edit, the part alone: only those hidden pixels change, never what the frame shows or the part's outline. Standard is one pass per part; High detail a pass per hidden area, cropped and scaled up so the model gives it more pixels, then matched to the sharpness and grain round it (about a quarter to a third more GPU time). 🧵 Patch fill needs no GPU: it fills what each part hides with patches of the part's own pixels, crisp in seconds, though now and then from the wrong place — compare before you pick it. 🎨 queues it where Runs on says: RunPod serverless unless you pick an R&D pod you started on the ComfyUI page, or your own computer (minutes; close the dialog meanwhile, it carries on). Each part then shows its CPU fill and its GPU redraw (click them to compare them large); pick which one the rig takes, and ↻ redraws one part again. 🦴 Create rig or 🔄 Update rig takes your picks; a part whose redraw failed, or was made before the cut changed, keeps its CPU fill.">🎨 Redraw hidden areas (GPU)</summary>
             <div id="f2rRedrawBody"></div>
           </details>
           <div id="f2rMore" style="color:var(--dim);margin-top:4px;"></div>
@@ -13086,7 +13086,14 @@ const F2R_FILL_WAIT = [5000, 60000];
 // 🎨's quality, remembered per viewer: "standard" (one pass per part, the default) or "detail" (High
 // detail: a pass per hidden area, cropped and scaled up to the model's ~1 MP, rig_frame_fill.py).
 const F2R_FILL_QUALITY_KEY = "iw.rigger.f2rFillQuality";
-const f2rFill = { job: null, fills: [], current: {}, picks: {}, chosen: new Set(), timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null, now: null, nowKey: "", nowWait: null, nowError: "", quality: f2rFillQualityRead() };
+const F2R_FILL_RUN_ON_KEY = "iw.rigger.f2rFillRunOn";
+// Where 🎨 runs (`rig_frame_fill.RUN_ON`): RunPod serverless by default, which needs no pod managed.
+const F2R_FILL_RUN_ON = [
+  ["serverless", "Serverless", "on RunPod serverless", "RunPod serverless: nothing to start or stop. A worker that has to load the edit model takes about 2–3 min for its first pass; one already up, under a minute a pass."],
+  ["rndPod", "R&D pod", "on the R&D pod", "An R&D pod you started on the ComfyUI page: its ComfyUI runs the passes (the first one that answers on a GPU). Refused if none is running."],
+  ["local", "My computer", "on your computer", "Your own ComfyUI, registered from the desktop launcher: it needs Qwen-Image-Edit-2509 (20 GB) and a GPU that holds it."],
+];
+const f2rFill = { job: null, fills: [], current: {}, picks: {}, chosen: new Set(), timer: 0, wait: F2R_FILL_WAIT[0], busy: false, error: "", peek: null, now: null, nowKey: "", nowWait: null, nowError: "", quality: f2rFillQualityRead(), runOn: f2rFillRunOnRead() };
 
 function f2rFillQualityRead(){
   try { return localStorage.getItem(F2R_FILL_QUALITY_KEY) === "detail" ? "detail" : "standard"; } catch { return "standard"; }
@@ -13096,6 +13103,15 @@ function f2rFillQualitySet(q){
   try { localStorage.setItem(F2R_FILL_QUALITY_KEY, q); } catch { /* remembered for this page only */ }
   f2rFillRender();
 }
+function f2rFillRunOnRead(){
+  try { const v = localStorage.getItem(F2R_FILL_RUN_ON_KEY); return F2R_FILL_RUN_ON.some(([k]) => k === v) ? v : "serverless"; } catch { return "serverless"; }
+}
+function f2rFillRunOnSet(v){
+  f2rFill.runOn = v;
+  try { localStorage.setItem(F2R_FILL_RUN_ON_KEY, v); } catch { /* remembered for this page only */ }
+  f2rFillRender();
+}
+function f2rFillWhere(){ return (F2R_FILL_RUN_ON.find(([k]) => k === f2rFill.runOn) || F2R_FILL_RUN_ON[0])[2]; }
 function f2rFillSecs(s){ return s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min"; }
 // A redraw's GPU time, about, off atlas-tool's estimate per part: its own and one Standard pass per part.
 function f2rFillCost(d){
@@ -13316,9 +13332,10 @@ async function f2rFillStart(parts, kind = "gpu"){
   const cut = f2r.cut, e = f2r.edit;
   const quality = kind === "patch" ? "patch" : f2rFill.quality;
   f2rFill.busy = true; f2rFillRender();
-  const unwait = f2rWait(kind === "patch" ? "queueing the patch fill…" : "queueing the " + (quality === "detail" ? "High detail " : "") + "redraw on the GPU…");
+  const unwait = f2rWait(kind === "patch" ? "queueing the patch fill…" : "queueing the " + (quality === "detail" ? "High detail " : "") + "redraw " + f2rFillWhere() + "…");
   try {
     const body = { job: cut.job, etag: cut.etag, quality };
+    if (kind !== "patch") body.runOn = f2rFill.runOn;
     if (f2r.modules) body.modules = f2r.modules;
     if (e) body.rig = { dir: e.dir, stem: e.stem };
     if (parts){ body.parts = parts; body.seed = Math.floor(Math.random() * 2 ** 31); }
@@ -13331,7 +13348,7 @@ async function f2rFillStart(parts, kind = "gpu"){
     f2rFill.error = "";
     f2rNote(f2rFillKind(j.fill) === "patch"
       ? "🧵 patch fill queued: " + Object.keys(j.fill.parts).join(", ") + " — on the CPU, no GPU; seconds a part"
-      : "🎨 " + (j.fill.quality === "detail" ? "High detail redraw" : "redraw") + " queued: " + Object.keys(j.fill.parts).join(", ") + f2rFillCostText(j.fill));
+      : "🎨 " + (j.fill.quality === "detail" ? "High detail redraw" : "redraw") + " queued " + f2rFillWhere() + ": " + Object.keys(j.fill.parts).join(", ") + f2rFillCostText(j.fill));
   } catch (err){
     f2rFill.error = "couldn't queue the redraw: " + (err && err.message ? err.message : err);
   } finally {
@@ -13355,8 +13372,8 @@ function f2rFillRender(){
     const x = document.createElement("button"); x.className = "f2rIcon"; x.textContent = glyph; x.title = label;
     x.setAttribute("aria-label", label); x.disabled = !!off; x.onclick = (ev) => { ev.stopPropagation(); fn(); }; return x;
   };
-  const head = document.createElement("div"); head.className = "f2rRow"; head.style.margin = "2px 0";
-  const state = document.createElement("span"); state.style.cssText = "flex:1;min-width:0;color:var(--dim);";
+  const head = document.createElement("div"); head.className = "f2rRow"; head.style.cssText = "margin:2px 0;flex-wrap:wrap;row-gap:3px;";
+  const state = document.createElement("span"); state.style.cssText = "flex:1 1 140px;min-width:0;color:var(--dim);";
   const running = f2rFillRunning("gpu"), patching = f2rFillRunning("patch");
   const cost = running.length ? f2rFillCost(running[0]) : null;
   const doneOf = (d) => Object.values(d.parts).filter((p) => p.status === "done" || p.status === "failed").length;
@@ -13386,6 +13403,16 @@ function f2rFillRender(){
     quality.appendChild(b);
   }
   head.appendChild(quality);
+  const where = document.createElement("span"); where.className = "seg f2rQuality f2rRunOn";
+  for (const [v, label, , tip] of F2R_FILL_RUN_ON){
+    const b = document.createElement("button"); b.textContent = label; b.title = "Runs on — " + tip;
+    b.className = f2rFill.runOn === v ? "on" : "";
+    b.setAttribute("aria-pressed", String(f2rFill.runOn === v));
+    b.disabled = f2rFill.busy || running.length > 0;
+    b.onclick = () => f2rFillRunOnSet(v);
+    where.appendChild(b);
+  }
+  head.appendChild(where);
   const qLabel = f2rFill.quality === "detail" ? "High detail" : "Standard";
   const outOfDate = f2r.cut ? f2rFillOutOfDate() : { gpu: [], patch: [] };
   if (outOfDate.gpu.length){
@@ -13394,7 +13421,7 @@ function f2rFillRender(){
     redo.id = "f2rRedrawStale"; redo.classList.add("warn");
     head.appendChild(redo);
   }
-  head.appendChild(icon("🎨", "Redraw what every part hides on the GPU, " + qLabel + " (queued; a few minutes)", () => f2rFillStart(null), !f2r.cut || f2r.busy || f2rFill.busy || running.length > 0));
+  head.appendChild(icon("🎨", "Redraw what every part hides on the GPU, " + qLabel + ", " + f2rFillWhere() + " (queued; a few minutes)", () => f2rFillStart(null), !f2r.cut || f2r.busy || f2rFill.busy || running.length > 0));
   const patchAll = icon("🧵", "Patch fill:fill what every part hides with patches of the part's own pixels, on the CPU (no GPU; seconds a part). Crisp where the CPU fill smears, though now and then it copies a piece from the wrong place: compare each part, then pick Patch where it reads right." + (outOfDate.patch.length ? "\n\n⚠ Out of date: " + outOfDate.patch.join(", ") + " — patch again for the cut as it stands." : ""), () => f2rFillStart(null, "patch"), !f2r.cut || f2r.busy || f2rFill.busy || patching.length > 0);
   if (outOfDate.patch.length) patchAll.classList.add("warn");
   head.appendChild(patchAll);
