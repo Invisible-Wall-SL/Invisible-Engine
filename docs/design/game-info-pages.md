@@ -281,7 +281,9 @@ After seeing the pages live the owner asked for:
    landscape / tablet / portrait), in design pixels from the bottom of the main layout — is where the
    info page and its dim stop, so the bottom HUD stays visible. Absent ⇒ today's coded `BAR_BASE`
    values. Authored Scene Editor info screens mount **below the HUD layer**, so the HUD draws over
-   them and stays usable; their seeds take the same bottom. **While any info page is open every
+   them and stays usable. The bottom applies to them **live**: the owner sets it after screens may
+   exist, so the game clips a screen at the page's foot for the layout on screen and ends a scroll
+   list there, and the seeds are laid out above it per layout. **While any info page is open every
    round-starting input is locked** — spin (button, Space and flow `spin`), auto spin, buy bonus and
    the ante switch — while bet −/+, menu, sound and fullscreen stay live. One shared `isInfoOpen()`
    read feeds the existing `disabled` sources, so the coded button, an authored button and the hotkey
@@ -342,10 +344,28 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   sheet because the stored config names the key (`stockAssets.fixture.ts`).
 - **Runtime.** The coded overlay reads the theme and pictures as above. Authored screens: the HUD is
   lifted over the engine top band while a screen is up (`Game.svelte` `hudZIndexEffective`), so it
-  draws over the screen; the seed's backdrop is pinned to the window's foot and raised per layout by
-  the page bottom, in the theme's background colour and opacity; `infoBlocks:*` items carry the
-  picture (`iconKey` / `iconRig` for a symbol, `pictureFrame` for an atlas region), its place
-  (`infoRuleBlockLayout`) and the theme `headingColor` when set. The round-start lock is
-  `state-shared` `isInfoOpen()`, read by `getSpinButtonKey`, `runSpinOrSlamStop`, the auto spin /
+  draws over the screen; `infoBlocks:*` items carry the picture (`iconKey` / `iconRig` for a symbol,
+  `pictureFrame` for an atlas region), its place (`infoRuleBlockLayout`) and the theme's heading
+  colour — `infoPageColours`: the title falls back to the accent, a heading to the title, one
+  helper for the coded page, the cards and the seeds' title.
+- **The page's foot.** `infoPageFootY(canvasHeight, standard, bottom)` is the window y where the page
+  stops: `bottom` design px up from the foot of the standard box, which is centred in the window (on
+  a phone taller than the box that is NOT the window's foot). The coded overlay stops its dim and
+  content there. `<InfoScreens bottom={info.theme.bottom}>` masks an authored screen at the same
+  line for the current layout kind — nothing of it draws or takes a press below — and hands the line
+  down as a floor (`viewFloorContext.ts`): a repeater's scroll viewport that would cross it ends
+  there (`clampRepeaterView`), keeping its top, so the last item is still reached.
+- **Seeds.** `defaultInfoPageScene(section, theme, profile)` lays out every layout of the profile
+  between the top of its box and its page foot: title, page line and list hang from the top; the
+  list (anchored by its top, a `height` override per layout — `repeaterViewportSize`) ends above the
+  foot by `infoListFootInset`, the coded rules page's inset; ‹ / › are at the window's edges level
+  with the list, or on a stacked layout a row above the list either side of the page line. The dim
+  covers the window (theme colour and opacity) and the clip cuts it. Only the list reaches the
+  foot, so a foot raised after seeding shortens the list and hides nothing else; a foot lowered
+  later leaves the list at its seeded height until the screens are re-seeded.
+- **A symbol picture ships.** `gameInfoPictureSymbols(doc)` lists the hand-picked symbol pictures;
+  the stock-asset filter keeps the `static` art of one the board never deals
+  (`stockAssets.fixture.ts`).
+- **The round-start lock** is `state-shared` `isInfoOpen()`, read by `getSpinButtonKey`, `runSpinOrSlamStop`, the auto spin /
   buy / ante buttons and actions (`scripts/verify-info-round-lock.mts`, `pnpm
   check:info-round-lock`).

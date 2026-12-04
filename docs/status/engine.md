@@ -640,6 +640,58 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-04 — **Authored info screens stop at the page's foot, live** (game-info-pages Phase 5
+  follow-up, `docs/design/game-info-pages.md` §7.1 "Runtime"; same branch; a runtime release on
+  merge). The first pass applied `info.theme.bottom` only in the seed, and pinned the seed's dim to
+  the WINDOW's foot, so a rule straddled the page's edge and ran under the HUD band, and on a phone
+  taller than the layout box the dim sat lower than the coded page's.
+  - **One foot line.** `engine-layout` `infoPages.ts` `infoPageFootY(canvasHeight, standard,
+    bottom)` is the window y where the page stops (the standard box is centred in the window, so it
+    is not the window's foot); the coded `InfoOverlay` and `<InfoScreens>` both read it.
+    `<InfoScreens bottom>` (the game passes `infoManifest.theme.bottom`, read only while a screen is
+    up) masks the screen there on the current `layoutKind()` — dim, cards, buttons, and presses —
+    whatever height the screen was authored for.
+  - **A scroll list ends at the foot.** `<InfoScreens>` hands the line down as a floor
+    (`viewFloorContext.ts`); a `<Repeater>` scroll viewport that would cross it ends there
+    (`clampRepeaterView`: mask, scroll surface, range and thumb), keeping its place and top, so the
+    last item is reached. It reads its room off the live transform (`ViewFloorProbe.svelte`, one
+    matrix read a frame, only under a floor). No floor ⇒ the repeater is as it was.
+  - **A viewport per layout.** A layout's `overrides[layout].width` / `height` on a repeater are its
+    scroll viewport's on that layout (`repeaterViewportSize`, read by `<Repeater>` and the editor
+    canvas); none ⇒ `scroll`'s own, as before.
+  - **Seeds from the foot, per layout.** `defaultInfoPageScene(section, theme, profile)` lays each
+    layout of the project's profile out between the top of its box and the page's foot there: title,
+    page line and list hang from the top, and the list (hung by its top) ends above the foot by the
+    coded rules page's inset (`infoListFootInset`, shared with `InfoOverlay`). A stacked layout's
+    ‹ / › are a row above the list, either side of the page line (they were under it, where a
+    raised foot hid them); the others keep them at the window's edges, level with the list. The dim
+    covers the window and the clip cuts it. So only the list reaches the foot, and a foot raised
+    after seeding shortens the list and hides nothing else.
+  - **Heading colour.** `infoPageColours(theme)` (title ⇒ the accent, heading ⇒ the title) is read
+    by `InfoOverlay`, the `infoBlocks:*` feed, the seeds' title and the editor's sample list, so the
+    `infoRuleBlock` card's headings follow `titleColor` (then `accentColor`) when the config sets no
+    `headingColor`, as the coded page's always did.
+  - **A hand-picked symbol picture survives stock pruning.** `game-config`
+    `gameInfoPictureSymbols(doc)` lists the symbols `info` names as pictures; `stockAssets.ts`
+    `collectSymbolNames` keeps the `static` art of one the board never deals (the art the info page
+    draws). Fixture: `stockAssets.fixture.ts` §11.
+  - **CI:** the round-lock guard moved from `engine-game/fixtures/` to
+    `scripts/verify-info-round-lock.mts` — the package has no Node types and svelte-check reads its
+    fixtures, so its `node:` imports had put `packages/engine-game` three errors over the baseline.
+  - **Verified:** `check:info-figures` (incl. `check:info-screens`: the foot, the clamp, the seeds on
+    every default layout with default and raised bottoms, a custom profile), `check:engine-game`,
+    stock-asset coverage + fixture, `test-hold-and-win-template`, svelte-check at baseline
+    (engine-layout, components-ui-pixi, engine-game, apps/lines, launcher-api), `build
+    --filter=lines...`. Rendered on the dev game (book mock, temporary config with raised bottoms and
+    authored screens, desktop 1280×720 and portrait 412×860): screens seeded BEFORE the bottom was
+    raised and seeded after — in both the screen stops at the coded page's line, nothing draws or
+    takes a press under it, and the last rule, payline and paytable row scroll fully into view; the
+    coded page with the same config draws where it did. Not checked on a device.
+  - **Open:** a foot LOWERED after seeding leaves the seeded list at its old, shorter height (the
+    author re-seeds; Properties has no control for a scroll viewport); a foot raised past a
+    non-stacked layout's ‹ / › (mid-list at the window's edges) clips them; the editor canvas shows
+    the dim over the whole frame, with no line for the page's foot; landscape and tablet are
+    covered by the fixture only.
 - 2026-12-04 — **Game info pages Phase 5, engine half: pictures per rule, authored page height
   with the HUD visible and round starts locked, authored colours** (`docs/design/game-info-pages.md`
   §7; branch `claude/fervent-feynman-frak4r`; a runtime release on merge). Schema in
@@ -662,14 +714,14 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   - **HUD over authored info screens:** `Game.svelte` lifts `hudZIndexEffective` above
     `LAYER_BAND_TOP` while an `infoPage` screen is mounted, so the bar draws over it and stays
     clickable; nothing else changes layer (win line, flights, takeovers keep their bands).
-  - **Seeds and the card:** `defaultInfoPageScene` pins the backdrop to the window's foot raised by
-    the page bottom per layout (overrides), in the theme's background colour / opacity.
+  - **Seeds and the card:** `defaultInfoPageScene` draws its backdrop in the theme's background
+    colour / opacity (its place and the page's foot: the follow-up above).
     `infoRuleBlock` now draws a medium picture on the LEFT (it was a right-hand column) and moves it
     per block through value bindings on `pictureX` / `pictureY` / `pictureScale` / `textX` /
     `textY` and a new `style.wordWrapWidth` param binding (`LayoutNodeView` + the editor's
     `EditorTextLayer`; absent ⇒ unchanged); `pictureFrame` binds the sprite's `region` for an atlas
-    picture. `infoBlockItems` computes them (`infoRuleBlockLayout`) and passes the theme
-    `headingColor` when set.
+    picture. `infoBlockItems` computes them (`infoRuleBlockLayout`) and passes the theme's heading
+    colour.
   - **Rule 8:** `editorArtExport` ships the sheet of every `art` picture (`gameInfoArtRefs`);
     `check:game-info-art` (chained into `check:game-info`) runs the real exporter over an in-memory
     R2; `stockAssets.fixture.ts` pins that the boot keeps the sheet a config picture names.

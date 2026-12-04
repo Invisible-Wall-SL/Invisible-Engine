@@ -622,9 +622,23 @@ many) adds one screen per page of the game's info: _Info — PAYTABLE_, _Info �
 _Info — GAME RULES_ and one per extra rules page. Each is a `canvas` screen with **Scale with the
 window** ticked, tagged with the role **info page** and the page it draws. It holds a dim backdrop,
 the page title, a page line (`2 / 3`), the page's list, and **‹**, **›** and **✕** buttons. The title
-and page line use the info font and title colour from Game Config when those are set; the backdrop
-takes Game Config's background colour and opacity, and stops where the page does on each layout
-(Game Config's page bottom, else just above the bottom bar), so the bar stays in view.
+and page line use the info font and title colour from Game Config when those are set (the accent
+colour when it sets no title colour); the backdrop takes Game Config's background colour and
+opacity.
+
+**Each layout is laid out for its own page height.** The title, the page line and the list hang
+from the top of the layout's box, and the list ends a little above Game Config's page bottom for
+that layout (else just above the bottom bar). Desktop, landscape and tablet keep **‹** / **›** at
+the window's edges beside the list; a stacked layout (portrait) puts them in a row above the list,
+either side of the page line. Switch the device bar to see each one.
+
+**The game stops the screen at the page bottom.** Whatever you place, the game clips an info screen
+at Game Config's page bottom for the layout on screen — the backdrop, the cards and the buttons —
+and a list that would reach past it ends there and scrolls in what is left. So raising the page
+bottom after the screens exist shortens the lists; it never puts a rule under the bottom bar. The
+canvas does not draw that line, and shows the backdrop over the whole frame. If you lower the page
+bottom later, the lists keep the height they were seeded with: delete the screens and add **Info
+pages** again to lay them out for the new height.
 
 **The bottom bar stays usable.** While an info screen is up the game draws the HUD over it: the
 balance, bet −/+, menu, sound and fullscreen keep working, while spin (button and Space), auto spin,
@@ -657,7 +671,8 @@ with a medium picture on the left; each rule moves and sizes its picture and tex
 those bindings on a node you re-art, or every rule draws the picture where you left it.
 
 **Long pages scroll.** A seeded list sits in a scroll box (the repeater's `scroll` viewport, written
-by the seed — Properties has no control for it yet): the player scrolls it with the wheel or by
+by the seed with a height per layout — Properties has no control for it yet): the player scrolls it
+with the wheel or by
 dragging, and a thumb shows where they are. The rules list stacks each rule at the height its text
 really takes, so text is never shrunk to fit. The canvas draws the box and clips the sample to it.
 
