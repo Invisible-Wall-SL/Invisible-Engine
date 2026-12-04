@@ -41,6 +41,7 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
+import { answerForceRoutes, parseBaseForce, winEntries } from './mock-force.mjs';
 import { createPlatformJackpot } from './mock-platform-jackpot.mjs';
 import {
 	awardTableOf,
@@ -532,6 +533,9 @@ export function createMockRgs(opts = {}) {
 	const winBoost = winBoostOf(opts.winBoost);
 	const autoCollectAllowed = opts.autoCollect ?? process.env.AUTO_COLLECT !== '0';
 	const label = opts.label ?? 'mock-book';
+	/** Whether a client may hold a forced round (`…/force`, `scripts/mock-force.mjs`): an authoring
+	 *  mock only, never the one a runtime game's players use. */
+	const allowForce = opts.allowForce !== false;
 	const payTable = effectivePayTable(opts.symbolPaytable);
 	const pool = symbolPool(opts.symbols);
 	const freeSpinsOn = opts.freeSpins !== false;
@@ -847,8 +851,12 @@ export function createMockRgs(opts = {}) {
 						});
 					}
 					session.balance -= total;
+					const heldForce = session.force?.force ?? null;
+					session.force = null;
 					round = {
 						id: makeRoundId(),
+						/** The session's held force (`…/force`), spent on this round. */
+						force: heldForce,
 						betPerLine,
 						total,
 						baseBet: betPerLine * NUM_LINES,
@@ -986,11 +994,17 @@ export function createMockRgs(opts = {}) {
 					}
 
 					// ----- BASE SPIN -----
-					const trigger = round.isBuy || forceTrigger || turn?.hostFeature === true;
+					const trigger =
+						round.isBuy ||
+						forceTrigger ||
+						turn?.hostFeature === true ||
+						(freeSpinsOn && round.force?.feature === true);
 					// bigWin: PIC1 4-of-a-kind on the middle line (broken at reel 4) →
 					// a MEGA-tier win, enough to show the big-win banner without hitting
 					// the MAX special-case.
-					const forcedX = trigger ? undefined : winX[baseSpinsDealt++];
+					const forcedX = trigger
+						? undefined
+						: (round.force?.winX ?? (round.force?.bigWin ? undefined : winX[baseSpinsDealt++]));
 					const reels = trigger
 						? spinReelsWithScatters(Math.max(4, triggerMin))
 						: forcedX !== undefined
@@ -1005,7 +1019,7 @@ export function createMockRgs(opts = {}) {
 											0,
 										) / round.baseBet,
 								})
-							: bigWin
+							: bigWin || round.force?.bigWin
 								? bigWinBoard.map((column) => [...column])
 								: boostedDeal(round);
 					events.push(spinStartEvent(round, pool, betOptions));
@@ -1079,9 +1093,32 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 200, { events, platform });
 	};
 
+	/** The held force (`scripts/mock-force.mjs`): what this game can be forced to deal. */
+	const forceCan = { feature: freeSpinsOn, bigWin: true };
+	const forceRoutes = {
+		hold: (sid, spec) => {
+			const session = getSession(sid);
+			if (!spec) {
+				session.force = null;
+				return { status: 200, body: { ok: true, sid, force: null } };
+			}
+			const parsed = parseBaseForce(spec, forceCan);
+			if (parsed.errors) return { status: 400, body: { ok: false, errors: parsed.errors } };
+			session.force = { spec, force: parsed.force };
+			return { status: 200, body: { ok: true, sid, force: parsed.force } };
+		},
+		menu: () => [
+			...winEntries(),
+			{ spec: 'bigwin', label: 'Captured big win', group: 'Wins' },
+			...(forceCan.feature ? [{ spec: 'feature', label: 'Free spins', group: 'Bonus' }] : []),
+		],
+		held: (sid) => getSession(sid).force?.spec ?? null,
+	};
+
 	/** Path-agnostic dispatcher. `url` is a parsed URL; routes match by suffix. */
 	const handle = async (req, res, url) => {
 		if (req.method === 'OPTIONS') return sendCorsPreflight(req, res);
+		if (answerForceRoutes({ req, res, url, send: sendJson, allowForce, ...forceRoutes })) return;
 		if (req.method === 'GET' && pathEndsWith(url.pathname, '/healthz'))
 			return sendJson(req, res, 200, { ok: true, sessions: sessions.size });
 		if (req.method === 'GET' && pathEndsWith(url.pathname, '/state')) {
@@ -1100,7 +1137,15 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 404, { error: 'not found' });
 	};
 
-	return { handle, sessions, startBalance, seed, forceTrigger, autoCollect: autoCollectAllowed };
+	return {
+		handle,
+		sessions,
+		startBalance,
+		seed,
+		forceTrigger,
+		autoCollect: autoCollectAllowed,
+		forceRoutes,
+	};
 }
 
 // ---------- standalone CLI entry (local dev) ----------

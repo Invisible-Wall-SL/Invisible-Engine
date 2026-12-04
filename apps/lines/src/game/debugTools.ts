@@ -4,8 +4,18 @@ import SymbolDebugTool from '../components/debug/SymbolDebugTool.svelte';
 import WinStateProbe from '../components/debug/WinStateProbe.svelte';
 import RgsConnectionReconnectingPreview from '../components/debug/RgsConnectionReconnectingPreview.svelte';
 import RgsConnectionFailedPreview from '../components/debug/RgsConnectionFailedPreview.svelte';
+import ForceOutcomePanel from '../components/debug/ForceOutcomePanel.svelte';
+import { FORCE_TOOL_ID, installForceShortcut } from './debugForce';
 
 if (__IE_DEBUG__) {
+	registerDebugTool({
+		id: FORCE_TOOL_ID,
+		label: 'Force outcome (`)',
+		group: 'RGS',
+		surface: 'html',
+		component: ForceOutcomePanel,
+	});
+	installForceShortcut();
 	registerDebugTool({
 		id: 'symbols',
 		label: 'Symbol overlay',

@@ -15,6 +15,10 @@
 		"./paytable": {
 			"types": "./src/paytable.ts",
 			"default": "./src/paytable.ts"
+		},
+		"./rgs-location": {
+			"types": "./src/rgsLocation.ts",
+			"default": "./src/rgsLocation.ts"
 		}
 	},
 	"scripts": {

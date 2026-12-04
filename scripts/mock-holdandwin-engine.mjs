@@ -2024,6 +2024,49 @@ export function createHoldAndWinEngine(opts = {}) {
 		router = fn;
 	};
 
+	/**
+	 * Every force this game can be dealt, for the in-game debug window (`scripts/mock-force.mjs`):
+	 * the grammar's candidates, kept where `parseForce` accepts them.
+	 */
+	const forceMenu = () => {
+		const tiers = Object.keys(jackpotTable);
+		const prizes = list(block.wheel?.prizes);
+		const candidates = [
+			['Bonus', 'trigger', 'Hold and Win (any trigger)'],
+			['Bonus', 'trigger:count', 'Hold and Win by coin count'],
+			['Bonus', 'trigger:pattern', 'Hold and Win by pattern'],
+			['Bonus', 'lucky', 'Lucky Spin'],
+			['Bonus', 'trigger:randomMetre', 'Random metre'],
+			...meters.map((m) => ['Bonus', `meter:${m.id}`, `Meter ${m.id} fills`]),
+			['Bonus', 'instant', 'Instant collect (base game)'],
+			...tiers.map((t) => ['Jackpots', `jackpot:${t}`, `Jackpot ${t}`]),
+			...SPECIALS.map((k) => ['Specials', `special:${k}`, `Special: ${k}`]),
+			...['all', 'adjacent', 'jackpotTier'].map((r) => [
+				'Specials',
+				`special:upgrade:${r}`,
+				`Upgrade (${r})`,
+			]),
+			['Specials', 'mystery:coin', 'Mystery → coin'],
+			...tiers.map((t) => ['Specials', `mystery:jackpot:${t}`, `Mystery → jackpot ${t}`]),
+			...SPECIALS.map((k) => ['Specials', `unlock:${k}`, `Mystery unlocks ${k}`]),
+			['Board', 'letter', 'Light the next letter'],
+			['Board', 'letters', 'Light every letter'],
+			['Board', 'fullBoard', 'Full board'],
+			['Board', 'unlock:1', 'Unlock a row'],
+			['Board', 'expandFull', 'Expand to full'],
+			['Board', 'chain', 'Longest reset chain'],
+			['Board', 'dead', 'Dead feature (nothing lands)'],
+			...prizes.map((p, i) => [
+				'Wheel',
+				`wheel:${i}`,
+				`Wheel: ${p.type}${p.jackpot ? ` ${p.jackpot}` : ''}${p.count ? ` ×${p.count}` : ''}`,
+			]),
+		];
+		return candidates
+			.filter(([, spec]) => !parseForce(spec).errors)
+			.map(([group, spec, label]) => ({ spec, label, group }));
+	};
+
 	return {
 		mode,
 		bonus: bonusKey,
@@ -2045,6 +2088,7 @@ export function createHoldAndWinEngine(opts = {}) {
 		cellInfo,
 		emptyBoard,
 		parseForce,
+		forceMenu,
 		configContext,
 		holdAndWinConfig,
 		featureState,
