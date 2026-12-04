@@ -86,12 +86,13 @@ export function infoPageFootY(
 }
 
 /**
- * How far above the page's foot a rules list stops, in design px of a `height`-tall standard
- * layout: the bar's readouts (side by side) and its top button row (`stacked`) rise above the foot.
- * The coded rules page and the seeded screens' lists share it.
+ * How far above the page's foot the page's content stops, in design px of a `height`-tall standard
+ * layout: a breathing gap only — the page's default foot is already above the whole stock HUD
+ * (`game-config` `INFO_PAGE_DEFAULT_BOTTOM`), so nothing of the bar rises into the page. The coded
+ * page's grids and rules list and the seeded screens' lists share it.
  */
-export function infoListFootInset(height: number, stacked: boolean): number {
-	return height * (stacked ? 0.05 : 0.095);
+export function infoListFootInset(height: number): number {
+	return height * 0.01;
 }
 
 /** The colours of `info.theme` the fallbacks below read, as numbers. */

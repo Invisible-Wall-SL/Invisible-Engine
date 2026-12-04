@@ -101,7 +101,7 @@ function seedBand(bucket: LayoutBucket, theme: InfoPageSeedTheme): InfoSeedBand 
 	const stacked = bucket.stacked === true;
 	const top = -height / 2;
 	const bottom = infoPageBottom(theme.bottom, codedLayoutKind(bucket, bucket.box), height);
-	const foot = Math.round(height / 2 - bottom - infoListFootInset(height, stacked));
+	const foot = Math.round(height / 2 - bottom - infoListFootInset(height));
 	const listY = top + (stacked ? INFO_SCREEN_STACKED_LIST_DROP : INFO_SCREEN_LIST_DROP);
 	const listHeight = Math.max(INFO_SCREEN_MIN_VIEW, foot - listY);
 	const navY = stacked ? top + INFO_SCREEN_STACKED_NAV_DROP : Math.round(listY + listHeight / 2);

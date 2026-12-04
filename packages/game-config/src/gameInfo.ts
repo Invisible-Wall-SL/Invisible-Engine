@@ -103,15 +103,41 @@ export const INFO_LAYOUT_KINDS = ['desktop', 'landscape', 'tablet', 'portrait'] 
 export type InfoLayoutKind = (typeof INFO_LAYOUT_KINDS)[number];
 
 /**
+ * The top of the stock coded HUD (`components-ui-pixi` `Layout*.svelte`), in design pixels up from
+ * the bottom of the main (standard) layout, per layout: the highest edge of anything it draws along
+ * the bottom — the buttons AND the Balance / Win / Bet readouts. This package cannot import the
+ * HUD, whose geometry is inline in its four layouts, so these are MEASURED on the lines dev game
+ * (stock config, the drawn bounds of every HUD element, rounded up):
+ *
+ *  - desktop 253.5 — the readout boxes, above the button row (whose top is 137.5);
+ *  - landscape 272.5 — the MENU / BUY BONUS / − / + row, above the readouts (138.5). Its
+ *    AUTO SPIN / BET / TURBO column beside the board is not along the bottom (it reaches 740, past
+ *    any page bottom a 1080-high layout takes) and stays under the page;
+ *  - tablet 337.5 — the readout boxes, above the button row (172.5);
+ *  - portrait 690 — the Win readout, the top of the stacked rows (the button row's top is 475).
+ *
+ * Change a coded HUD layout and re-measure: `scripts/verify-game-info.mts` pins the figures.
+ */
+export const INFO_STOCK_HUD_TOP: Record<InfoLayoutKind, number> = {
+	desktop: 254,
+	landscape: 273,
+	tablet: 338,
+	portrait: 690,
+};
+/** The gap the info page keeps above the stock HUD. */
+export const INFO_PAGE_HUD_MARGIN = 24;
+
+/**
  * Where the info page and its dim stop, in design pixels up from the bottom of the main (standard)
- * layout, per layout: the coded page's stop above the HUD bar (its bar height + a 24 px margin), so
- * the bar stays visible. `info.theme.bottom` overrides it per layout.
+ * layout, per layout: just above the WHOLE stock HUD ({@link INFO_STOCK_HUD_TOP} + the margin), so
+ * a game nobody has themed already shows its bar and its readouts undimmed under the page.
+ * `info.theme.bottom` overrides it per layout.
  */
 export const INFO_PAGE_DEFAULT_BOTTOM: Record<InfoLayoutKind, number> = {
-	desktop: 159,
-	landscape: 189,
-	tablet: 204,
-	portrait: 222,
+	desktop: INFO_STOCK_HUD_TOP.desktop + INFO_PAGE_HUD_MARGIN,
+	landscape: INFO_STOCK_HUD_TOP.landscape + INFO_PAGE_HUD_MARGIN,
+	tablet: INFO_STOCK_HUD_TOP.tablet + INFO_PAGE_HUD_MARGIN,
+	portrait: INFO_STOCK_HUD_TOP.portrait + INFO_PAGE_HUD_MARGIN,
 };
 /** The highest `info.theme.bottom` any layout takes. A layout's own limit is
  *  {@link infoPageBottomMax}, which is lower on a short one. */

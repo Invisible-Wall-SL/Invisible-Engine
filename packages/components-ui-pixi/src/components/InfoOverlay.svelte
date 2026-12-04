@@ -104,13 +104,14 @@
 	const plCols = $derived(stacked ? 2 : 5);
 
 	const std = $derived(stateLayoutDerived.mainLayoutStandard());
-	// Where the page and its dim stop: `info.theme.bottom` for this layout, else just above the bar.
+	// Where the page and its dim stop: `info.theme.bottom` for this layout, else just above the whole
+	// stock HUD (its buttons and its readouts).
 	const pageBottom = $derived(
 		infoPageBottom(t.bottom, stateLayoutDerived.layoutKind(), std.height),
 	);
 	const barTopStd = $derived(std.height - pageBottom);
 	const contentTop = $derived(std.height * 0.15);
-	const contentBottom = $derived(barTopStd - std.height * 0.01);
+	const contentBottom = $derived(barTopStd - infoListFootInset(std.height));
 
 	// Rig icons contain-fit the SAME box as sprites, but their bounds are tight to the art
 	// (no transparent padding), so at an equal box they read bigger than a padded sprite. This
@@ -175,9 +176,7 @@
 			return item;
 		});
 		const total = Math.max(0, y - gap);
-		// The bar's readouts (landscape) and its top button row (stacked) rise above the page's foot,
-		// which the paytable and paylines grids leave room for; scrolled text must stop above them.
-		const view = barTopStd - infoListFootInset(std.height, stacked) - contentTop;
+		const view = contentBottom - contentTop;
 		return { items, total, view, max: Math.max(0, total - view) };
 	});
 

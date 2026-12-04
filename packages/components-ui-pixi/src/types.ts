@@ -54,7 +54,8 @@ export type InfoTheme = {
 	dimColor?: number;
 	dimAlpha?: number;
 	/** Per coded layout kind, where the page and its dim stop, in design px up from the bottom of the
-	 *  standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_BOTTOM` (above the bar). */
+	 *  standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_BOTTOM` (above the whole
+	 *  stock HUD). */
 	bottom?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
 };
 

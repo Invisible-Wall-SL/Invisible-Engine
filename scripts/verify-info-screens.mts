@@ -535,7 +535,7 @@ for (const bottoms of [{}, { desktop: 320, landscape: 300, tablet: 500, portrait
 			const layout = bucket.id as InfoLayoutKind;
 			const half = bucket.box.height / 2;
 			const footLine = half - infoPageBottom(bottoms, layout);
-			const listFoot = footLine - infoListFootInset(bucket.box.height, bucket.stacked === true);
+			const listFoot = footLine - infoListFootInset(bucket.box.height);
 			const list = listOf(seed);
 			const view = repeaterViewportSize(list, layout);
 			const listTop = placedOn(list, layout).y;
@@ -702,8 +702,8 @@ check(
 			430 + (960 - 222) * (412 / 1080),
 );
 check(
-	'the list inset above the foot: the coded rules page’s (readouts beside, a button row stacked)',
-	infoListFootInset(1080, false) === 1080 * 0.095 && infoListFootInset(1920, true) === 96,
+	'the content’s gap above the foot is a breathing gap only (the default foot clears the HUD)',
+	infoListFootInset(1080) === 10.8 && infoListFootInset(1920) === 19.2,
 );
 check(
 	'theme colours: the title falls back to the accent, a heading to the title',

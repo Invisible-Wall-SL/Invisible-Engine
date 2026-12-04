@@ -41,6 +41,8 @@ import {
 	INFO_LAYOUT_KINDS,
 	INFO_PAGE_BOTTOM_MAX,
 	INFO_PAGE_DEFAULT_BOTTOM,
+	INFO_PAGE_HUD_MARGIN,
+	INFO_STOCK_HUD_TOP,
 	gameInfoArtRefs,
 	gameInfoBasis,
 	gameInfoLineCounts,
@@ -532,12 +534,18 @@ const ADDITIVE = new Set([
 	check('a custom block\'s picture; none on a custom block is dropped', same(byId(blocks, 'custom-1')?.picture, { kind: 'art', key: ART }) && byId(blocks, 'custom-1')?.pictureSize === 'small' && !byId(blocks, 'custom-2')?.picture); // prettier-ignore
 	const theme = resolveGameInfo(doc, ctx()).theme;
 	check('theme: heading and background colours, alpha, bottom per known layout', same(theme, { headingColor: '#00ff00', backgroundColor: '#ff69b4', backgroundAlpha: 0.7, bottom: { desktop: 240, portrait: 400 } }), theme); // prettier-ignore
-	check('infoPageBottom: authored, else the coded bar stop', infoPageBottom(theme.bottom, 'desktop') === 240 && infoPageBottom(theme.bottom, 'landscape') === INFO_PAGE_DEFAULT_BOTTOM.landscape && infoPageBottom(undefined, 'portrait') === 222); // prettier-ignore
+	check('infoPageBottom: authored, else the stop above the stock HUD', infoPageBottom(theme.bottom, 'desktop') === 240 && infoPageBottom(theme.bottom, 'landscape') === INFO_PAGE_DEFAULT_BOTTOM.landscape && infoPageBottom(undefined, 'portrait') === INFO_PAGE_DEFAULT_BOTTOM.portrait); // prettier-ignore
 	check('the bottom limit is per layout: half the box, and never past the ceiling', same(INFO_LAYOUT_KINDS.map((kind) => infoPageBottomMax(kind)), [540, 540, 900, 900]) && INFO_PAGE_BOTTOM_MAX === 900 && infoPageBottomMax('desktop', 1440) === 720 && infoPageBottomMax('portrait', 2400) === 900, INFO_LAYOUT_KINDS.map((kind) => infoPageBottomMax(kind))); // prettier-ignore
 	check('…measured against the default profile\'s boxes', INFO_LAYOUT_KINDS.every((kind) => INFO_LAYOUT_HEIGHT[kind] === resolveBucketBox(DEFAULT_LAYOUT_PROFILE, kind).height)); // prettier-ignore
 	check('every default bottom is inside its layout\'s limit', INFO_LAYOUT_KINDS.every((kind) => INFO_PAGE_DEFAULT_BOTTOM[kind] <= infoPageBottomMax(kind))); // prettier-ignore
 	check('infoPageBottom clamps a stored value: too high, negative, and against the box on screen', infoPageBottom({ desktop: 900 }, 'desktop') === 540 && infoPageBottom({ portrait: 5000 }, 'portrait') === 900 && infoPageBottom({ tablet: -40 }, 'tablet') === 0 && infoPageBottom({ desktop: 900 }, 'desktop', 1440) === 720 && infoPageBottom({ desktop: 300 }, 'desktop', 400) === 200); // prettier-ignore
-	check('the default bottoms are the coded bar heights + 24', same(INFO_PAGE_DEFAULT_BOTTOM, { desktop: 135 + 24, landscape: 165 + 24, tablet: 180 + 24, portrait: 198 + 24 })); // prettier-ignore
+	// Measured on the lines dev game (stock config): the highest drawn edge of the coded HUD along the
+	// bottom, in design px up from the standard layout's foot — desktop 253.5 and tablet 337.5 (the
+	// readout boxes), landscape 272.5 (the MENU / BUY BONUS / − / + row), portrait 690 (the Win
+	// readout). Re-measure when a `components-ui-pixi` `Layout*.svelte` moves, then change both.
+	check('the stock HUD tops are the measured ones, rounded up', same(INFO_STOCK_HUD_TOP, { desktop: 254, landscape: 273, tablet: 338, portrait: 690 }), INFO_STOCK_HUD_TOP); // prettier-ignore
+	check('the default bottoms clear the whole stock HUD: its top + the margin', INFO_PAGE_HUD_MARGIN === 24 && same(INFO_PAGE_DEFAULT_BOTTOM, { desktop: 278, landscape: 297, tablet: 362, portrait: 714 }) && INFO_LAYOUT_KINDS.every((kind) => INFO_PAGE_DEFAULT_BOTTOM[kind] === INFO_STOCK_HUD_TOP[kind] + INFO_PAGE_HUD_MARGIN), INFO_PAGE_DEFAULT_BOTTOM); // prettier-ignore
+	check('…and leave the page more than half of every layout', INFO_LAYOUT_KINDS.every((kind) => INFO_LAYOUT_HEIGHT[kind] - INFO_PAGE_DEFAULT_BOTTOM[kind] > INFO_LAYOUT_HEIGHT[kind] * 0.6)); // prettier-ignore
 	check('infoPictureLayout fills the defaults', same(infoPictureLayout({}), { pictureSize: 'medium', pictureSide: 'left' }) && same(infoPictureLayout({ pictureSide: 'above' }), { pictureSize: 'medium', pictureSide: 'above' })); // prettier-ignore
 	check('normalize: idempotent with pictures and theme', same(normalizeGameInfoConfig(doc.info), doc.info)); // prettier-ignore
 	check('a clean picture set validates', validateGameInfo(doc).length === 0, validateGameInfo(doc)); // prettier-ignore
