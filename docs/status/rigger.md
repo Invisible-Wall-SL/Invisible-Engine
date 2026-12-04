@@ -204,7 +204,8 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     every wait. Next: F5 (T6's face edits on the cut head, hand poses, turn drawings).
     ⏳ Owed: the owner's NellyRigtest clip on the authed page against R2 and the live atlas-tool
     (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🎨 on the owner's frame through the
-    live atlas-tool once the hole graph is deployed (it was run on an R&D pod, 2026-12-02);
+    live atlas-tool once the hole graph is deployed (it was run on an R&D pod, 2026-12-02); the
+    head's remove pass (2026-12-03) on a GPU, never run yet;
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
@@ -234,6 +235,43 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-03 — **🎨 The head's redraw keeps the kept cut's outline, removes the hand and glasses
+  instead of redrawing them, and leaves no seam (atlas-tool).** The owner, after #2049/#2050, on
+  their NellyRigtest head: "not usable at all": a different outline from the kept cut (the jaw,
+  a wedge where the hand was), a finger back on the cheek, hard seams and the glasses outline
+  traced. Measured on their frame 10 cut (offline, the cut as of 2026-12-02):
+  - **Not a stale cut.** 🎨 keeps unkept touch-ups first (`f2rFillStart` → `f2rSave`), the launcher
+    refuses an ETag that isn't the kept `cut.json` (`planCutParts`), and atlas-tool reads
+    `labels.png` from R2 on every request (no cache). The outline came from the head made whole
+    as the convex hull of what shows and the face mesh: under a hand at the cheek it ran straight
+    from the cheek past the knuckles to the chin (the wedge), and where the mesh is wider than a
+    face turned into the hood it kept the hood's black as the head's own (1488 px on frame 10,
+    the dark wedge in every head redraw since #2041); a strip the owner painted off the face onto the
+    torso came back too (kept as the head's own, or made again as `not_own`'s touch-up pixels). Now
+    the hull stops at the face mesh below its cheeks (`below_cheeks`), and the head is made whole
+    only under what is drawn in front of it (`NO_OVERLAP`): its outline is the kept cut's, touch-ups
+    and all, but where the glasses and hand hide it.
+  - **The hand.** Shown a magenta hole the hand's shape, the model completed the hand; the hand's
+    outline and shadow left round the hole as the head's own (the cheek 45 → 82 over the 6 px next
+    to the hand, against 88 beyond) cued it. The head now removes what covers it, as the torso
+    does (#2046): shown as the frame shows it, told what to remove by name (`covers` off the cut:
+    "Remove the glasses and the hand and fingers in front of this face…"), redrawn from pure noise
+    with the noise mask reaching `REDRAW_REACH` (12 px) into its own pixels, the 6 px rim taken
+    whole. A head job queued before runs as it was made.
+  - **The seams.** A redraw was pasted onto the made pixels alone. Now it is blended into the
+    frame's own round them (`blended`: GROW px for a hole pass, the rim then a feather to
+    `REDRAW_REACH` for a remove pass), and the parts job takes that band with it (`redrawn`). On
+    five real Qwen passes of the owner's head (#2045's A/B), re-composited: main's traced glasses
+    outline and the line down the chin are gone; the gradient on the old hole's edge over 4–7 px
+    either side 1.00–1.04 → 0.76–0.88. No light is matched: past 2 px into the band the model's
+    pixels were the frame's within a level (median), and a pull-push light match carried the
+    outline's darkness into the hole as smears round the eyes (tried, dropped).
+  `REDRAW_VERSION` 2: every earlier redraw shows as out of date (↻). Gates `test_rig_frame_parts.py`
+  (`jaw`: 5 mutants) and `test_rig_frame_fill.py` (face, remove, http, take, seam: 9 new mutants);
+  the fixture sheet changed only by the head's 14 overlap px. ⏳ Owed: the remove pass on the head
+  is unproven on a GPU (no pod ran; the five passes were #2045's hole graph): 🎨 on the owner's
+  head once deployed, or an R&D pod A/B; limbs keep their hole graph.
 
 - 2026-12-02 — **◧ Assembled draws a leg taken from another frame (Rigger).** On the owner's
   NellyRigtest cut (frame 10, `shin_r` and `thigh_r` from frame 44) the stage showed only the

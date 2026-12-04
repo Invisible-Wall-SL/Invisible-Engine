@@ -19,8 +19,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   and a part that hides too little keep the CPU fill and say why; fill.json names no address and no
   secret;
 - http: each part's pass runs once on a ComfyUI over HTTP, under the fill's own names; the redraw
-  goes into the made pixels only — the frame's own pixels and the silhouette are the canvas's; the
-  job ends `done`, its boot pointer gone;
+  goes into the made pixels and is blended into the frame's own round them — those farther than
+  REDRAW_REACH and the silhouette are the canvas's; the job ends `done`, its boot pointer gone;
 - models: a model a pod installed in a subfolder is named with it; a missing edit node or model fails
   every part before anything is submitted, saying which, and never naming the ComfyUI's address;
 - fallback: a pass ComfyUI fails, one that never ends (interrupted, that prompt only, and dequeued at
@@ -41,7 +41,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   finished job's picture and billed time are kept; a failed job fails its part, and one a worker
   refused for a model file it lacks names the file; a job RunPod 404s for a moment is read again, one
   it stops knowing is cancelled before it is sent again;
-- take: a redraw taken goes into the sheet's part (its made pixels only) and the sheet's stamp; one
+- take: a redraw taken goes into the sheet's part (its made pixels and the blend round them, no
+  farther) and the sheet's stamp; one
   made on another canvas (a re-cut, a moved joint), one whose made pixels a touch-up changed, or one
   gone keeps the CPU fill and says why; rounding alone does not make it stale, and a sliver made only
   now keeps the CPU fill;
@@ -54,16 +55,20 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   into; two areas apart are never averaged; a model answering its start picture stitches back
   exactly at 1×; a torso longer than 1024 keeps its fine detail through High detail, not Standard;
 - match: a redraw smoother or softer than the art round it is given its grain and sharpness, one as
-  detailed is left alone, flat art gets no grain; seam: the redraw's edge is feathered over SEAM px
-  into the CPU fill, the own pixels and the silhouette untouched;
+  detailed is left alone, flat art gets no grain; seam: the redraw is feathered into the frame's own
+  pixels round what it makes (GROW px; a remove pass: a RIM taken whole, the occluder's outline
+  redrawn, then to REDRAW_REACH): no line at its edge, what it makes the model's as drawn, never on a
+  soft edge; the own pixels farther off and the silhouette untouched;
 - cast: what is left of HOLE in a redraw is taken out (Standard and High detail) at the same
   luminance, its drawing kept; a redraw with no cast and the own pixels are left as they are;
-- face: the head's record keeps the face features the cut says it hides, and its pass is told it is a
-  face with no eyewear and nothing in front of it, naming them; every other part's instruction is
-  #2041's word for word;
+- face: the head's record keeps the face features the cut says it hides and what covers them, and its
+  pass is told to remove what covers it by name and show the face behind, naming them, from pure
+  noise; a head job made before runs as it was made (#2045's hole, words and core); every other
+  part's instruction is #2041's word for word;
 - remove: the torso is shown what covers it as the frame shows it (the arm folded over it), started
-  from that, told to remove it and redrawn from pure noise; every other part keeps its hole; a torso
-  job made before runs as it was made;
+  from that, told to remove it and redrawn from pure noise, its noise mask reaching REDRAW_REACH px
+  into its own pixels; every part but the head keeps its hole; a torso job made before runs as it was
+  made;
 - detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE;
   the torso: what covers it) and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
   left between passes goes on from there; the quality round-trips and an unknown one is refused;
@@ -137,6 +142,16 @@ def png(a: np.ndarray) -> bytes:
 
 def rgba(blob: bytes) -> np.ndarray:
     return np.array(Image.open(io.BytesIO(blob)).convert("RGBA"))
+
+
+def near(m: np.ndarray, r: int) -> np.ndarray:
+    """`m` grown `r` px (a disc)."""
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1,) * 2)
+    return cv2.dilate(m.astype(np.uint8), k).astype(bool)
+
+
+# The real composite, for guards that check a job's picture against it while a mutant replaces it.
+AFTER_OF, DETAIL_AFTER = F.after_of, F.detail_after
 
 
 # --- R2 as a dict with real preconditions (the lease reads it too) ------------------------------
@@ -534,6 +549,7 @@ def job_doc(fid: str) -> dict:
 BIG = sorted((n for n in MADE["images"] if made_mask(n).sum() >= F.MIN_MADE),
              key=lambda n: -int(made_mask(n).sum()))
 A, B = BIG[0], BIG[1]
+HOLED = next(n for n in BIG if not F.removes(n))
 
 
 # --- guards ------------------------------------------------------------------------------------
@@ -605,11 +621,17 @@ def g_graph() -> bool:
                     and F.KEEP in F.prompt_for("tail"))
             & check("…but the torso's is told to remove the arms in front of it and show it behind them "
                     "(shown a hole the arm's shape, it drew the arm back: the owner's frame)",
-                    F.removes("torso") and not any(F.removes(n) for n in ("head", "neck", "pelvis", "hand_l"))
+                    F.removes("torso") and not any(F.removes(n) for n in ("neck", "pelvis", "hand_l"))
                     and F.prompt_for("torso").startswith("Remove the arms, hands or fingers in front of "
                                                          "this shirt and body")
                     and F.HOLE_NAME not in F.prompt_for("torso") and F.KEEP in F.prompt_for("torso"),
-                    F.prompt_for("torso")))
+                    F.prompt_for("torso"))
+            & check("…and the head's to remove what covers it, by name, and show the face behind (shown "
+                    "a hole the hand's shape, it drew a finger back: the owner's head)",
+                    F.removes("head") and F.prompt_for("head", covers=["prop_glasses", "hand_r"]).startswith(
+                        "Remove the glasses and the hand and fingers in front of this face")
+                    and F.HOLE_NAME not in F.prompt_for("head") and F.KEEP in F.prompt_for("head"),
+                    F.prompt_for("head", covers=["prop_glasses", "hand_r"])))
 
 
 def g_inputs() -> bool:
@@ -655,7 +677,7 @@ def g_inputs() -> bool:
     alone = (any(s[0] for s in holed.values())
              and all(s[1] < 1 and s[2] < 3 and s[3] < 8 and not s[5] for s in holed.values()))
     removing = {n: s for n, s in seen.items() if F.removes(n)}
-    covers = (set(removing) == {"torso"}
+    covers = (set(removing) == {"torso", "head"}
               and all(s[0] > 1000 and s[1] < 8 and s[2] < 3 and s[3] < 8 and s[4] > 20 and s[5]
                       for s in removing.values()))
     secret = json.dumps(doc["target"])
@@ -665,9 +687,9 @@ def g_inputs() -> bool:
                     same and mask_ok)
             & check("the model is shown the part alone: white round it, what it covers one flat HOLE "
                     "colour (never the CPU fill), its own pixels as drawn", alone, seen)
-            & check("…but the torso is shown what covers it as the frame shows it (the arm folded over "
-                    "it: the parts job's `seen`), never the CPU fill, and its record says so", covers,
-                    removing)
+            & check("…but the torso and the head are shown what covers them as the frame shows it (the "
+                    "arm folded over the torso, the glasses on the face: the parts job's `seen`), never "
+                    "the CPU fill, and their records say so", covers, removing)
             & check("… its long side 1024, each side a multiple of 16", sized)
             & check("fill.json says where it runs, and names no address and no secret",
                     doc["target"] == {"transport": "http", "runOn": "local", "user": "u-author"}
@@ -685,38 +707,62 @@ NO_EYEWEAR = "The face wears no glasses, sunglasses or other eyewear and nothing
 
 def g_face() -> bool:
     # The owner's NellyRigtest frame 10: told "head … skin, eyes, hair", the model drew the glasses'
-    # rims back as frames and the mouth under a hand as a cheek with no lips.
+    # rims back as frames and the mouth under a hand as a cheek with no lips (#2045); shown a hole the
+    # shape of the hand at the chin, it drew a finger back on the cheek (2026-12-03). The head is shown
+    # what covers it, told to remove it by name and which features are behind.
     FAKE.reset()
-    other = next(n for n in BIG if n != "head" and not F.removes(n))
-    fid, _ = started(["head", other])
+    other = HOLED
+    fid, root = started(["head", other])
     recs = job_doc(fid)["parts"]
     hides = MADE["hides"].get("head") or []
+    covers = MADE["covers"].get("head") or []
     ran = run_job(fid)
     said = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]: g["pos"]["inputs"]["prompt"]
             for g in FAKE.submitted}
     cores = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]:
              (g["sample"]["inputs"]["denoise"], "dd" in g) for g in FAKE.submitted}
-    told = F.prompt_for("head", "standard", hides)
-    mouth = F.prompt_for("head", "standard", ["mouth"])
+    told = said.get("head") or ""
+    mouth = F.prompt_for("head", "standard", ["mouth"], True, ["hand_r"])
+    # A head job queued before the head removed what covers it: no `removes` in its record, its in.png
+    # the hole. Resumed after, it runs as it was made: the hole, #2045's words, its core deepened.
+    FAKE.reset()
+    old, old_root = started(["head"])
+    cpu, made = rgba(R2.get(f"{old_root}/head.cpu.png")), made_mask("head")
+    R2.put(f"{old_root}/head.in.png", png(F.model_input(cpu, made)))
+    put_doc(old, lambda d: {**d, "parts": {"head": {k: x for k, x in d["parts"]["head"].items()
+                                                    if k not in ("removes", "covers")}}})
+    ran_old = run_job(old)
+    g = FAKE.submitted[0] if FAKE.submitted else None
+    kept = g is not None and (
+        (g["sample"]["inputs"]["denoise"], "dd" in g) == (WANT_CORE, True)
+        and g["pos"]["inputs"]["prompt"] == F.prompt_for("head", "standard", hides, False)
+        and NO_EYEWEAR in g["pos"]["inputs"]["prompt"])
     return (check("the head's record names the face features its hidden pixels cover (the cut's face "
-                  "mesh); no other part's has any",
-                  hides and recs["head"].get("hides") == hides and "hides" not in recs[other],
-                  (hides, recs["head"].get("hides")))
-            & check("the head's pass is told it is a face with no eyewear and nothing in front of it, "
-                    "and which features to paint there",
-                    ran and said.get("head") == told and NO_EYEWEAR in told
-                    and all(F.FACE_SAID[f] in told for f in hides), said.get("head"))
-            & check("…naming only what is hidden (a hand over the mouth: the lips, not the eyes)",
+                  "mesh) and what covers them; no other part's names features",
+                  hides and covers and recs["head"].get("hides") == hides
+                  and recs["head"].get("covers") == covers and "hides" not in recs[other],
+                  (hides, covers, recs["head"].get("hides"), recs["head"].get("covers")))
+            & check("the head's pass is told to remove what covers it, by name, and which features to "
+                    "paint behind it",
+                    ran and told == F.prompt_for("head", "standard", hides, True, covers)
+                    and told.startswith("Remove the ") and "prop_glasses" in covers
+                    and "the glasses" in told.split(" in front of this face")[0]
+                    and all(F.FACE_SAID[f] in told for f in hides) and F.HOLE_NAME not in told, told)
+            & check("…naming only what is hidden and what covers it (a hand over the mouth: the lips, "
+                    "not the eyes, and no eyewear)",
                     F.FACE_SAID["mouth"] in mouth and F.FACE_SAID["eyes"] not in mouth
-                    and NO_EYEWEAR in F.prompt_for("head"))
-            & check("…and its pass deepens the core (Differential Diffusion), no other part's",
-                    cores.get("head") == (WANT_CORE, True)
+                    and "hand and fingers" in mouth and "eyewear" not in mouth
+                    and "eyewear" in F.prompt_for("head", covers=["prop_glasses"]), mouth)
+            & check("…and its pass is redrawn from pure noise (1.0, no Differential Diffusion), every "
+                    "other part's at 0.75", cores.get("head") == (1.0, False)
                     and cores.get(other) == (WANT_DENOISE, False), cores)
             & check("every other part's instruction is #2041's, word for word (the torso's for a job "
                     "made before it was shown what covers it)",
                     F.prompt_for("torso", remove=False) == TORSO_SAID + F.KEEP
                     and said.get(other) == F.prompt_for(other) and "eyewear" not in said.get(other, ""),
-                    said.get(other)))
+                    said.get(other))
+            & check("…and a head job made before runs as it was made: the hole, #2045's words, its core "
+                    "deepened", ran_old and kept, g and (g["sample"]["inputs"]["denoise"], "dd" in g)))
 
 
 def g_remove() -> bool:
@@ -741,7 +787,8 @@ def g_remove() -> bool:
         and t["pos"]["inputs"]["prompt"] == F.prompt_for("torso")
         and upload(t, "load") == upload(t, "start") == shown
         and np.array_equal(np.array(Image.open(io.BytesIO(shown)).convert("RGB")), covered)
-        and np.array_equal(np.array(Image.open(io.BytesIO(upload(t, "mask_img")))), F.model_mask(made)))
+        and np.array_equal(np.array(Image.open(io.BytesIO(upload(t, "mask_img")))),
+                           F.model_mask(made, grow=P.REDRAW_REACH)))
     holed = o is not None and (o["sample"]["inputs"]["denoise"] == WANT_DENOISE
                                and o["pos"]["inputs"]["prompt"] == F.prompt_for(other))
     done = job_doc(fid)["parts"]["torso"]["status"] == "done"
@@ -762,7 +809,8 @@ def g_remove() -> bool:
                            F.start_input(cpu, made)))
     return (check("the torso's pass is shown what covers it (its in.png, the arm as the frame shows it), "
                   "started from it, told to remove it and redrawn there from pure noise (1.0, no "
-                  "Differential Diffusion)", ran and removed and done,
+                  "Differential Diffusion), its noise mask reaching REDRAW_REACH px into its own pixels "
+                  "(the occluder's outline round the hole)", ran and removed and done,
                   t and (t["sample"]["inputs"]["denoise"], t["pos"]["inputs"]["prompt"][:60]))
             & check("…every other part's pass keeps its hole at 0.75", holed,
                     o and o["sample"]["inputs"]["denoise"])
@@ -787,12 +835,15 @@ def g_http() -> bool:
     for n in (A, B):
         cpu = rgba(R2.get(f"{root}/{n}.cpu.png"))
         after = rgba(R2.get(f"{root}/{n}.gpu.png")) if R2.get(f"{root}/{n}.gpu.png") else None
-        if after is None:
+        g = next((g for g in FAKE.submitted if g["save"]["inputs"]["filename_prefix"] == f"ftr_{fid}_{n}"), None)
+        if after is None or g is None:
             kept = False
             continue
         made = made_mask(n)
+        far = ~near(made, P.REDRAW_REACH)
         kept &= (np.array_equal(after[..., 3], cpu[..., 3])
-                 and np.array_equal(after[~made], cpu[~made])
+                 and np.array_equal(after[far], cpu[far])
+                 and np.array_equal(after, AFTER_OF(cpu, made, FAKE.result(g, FAKE.uploads), F.removes(n)))
                  and float(np.abs(after[made][:, :3].astype(np.int16) - PAINT).max()) <= 2)
     sent = {n: (uploaded_rgb(f"ftr_{fid}_{n}.png"), uploaded_rgb(f"ftr_{fid}_{n}_start.png")) for n in (A, B)}
     both = all(
@@ -806,8 +857,9 @@ def g_http() -> bool:
                   ran and done and once, (ran, {n: doc["parts"][n].get("error") for n in (A, B)}))
             & check("… shown its in.png (the hole) and started from the part CPU-filled (the torso: from "
                     "its in.png, what covers it)", both)
-            & check("the redraw goes into the made pixels only: the frame's own pixels and the silhouette "
-                    "are the canvas's", kept)
+            & check("the redraw goes into the made pixels, blended into the frame's own pixels round "
+                    "them (`after_of` of what the model answered): the own pixels farther than "
+                    "REDRAW_REACH and the silhouette are the canvas's", kept)
             & check("the job ends done, its boot pointer gone, each pass timed",
                     gone and all("seconds" in doc["parts"][n] for n in (A, B))))
 
@@ -1150,8 +1202,10 @@ def g_take() -> bool:
     taken = P.take_redraws(made, v, CUT_ROOT, R2.get)
     after = rgba(R2.get(f"{root}/{A}.gpu.png"))
     m = made_mask(A)
+    far = ~near(m, P.REDRAW_REACH)
+    blend = ~m & ~far & (after[..., :3] != MADE["images"][A][..., :3]).any(axis=2)
     put_on = (taken == {A: fid, B: fid} and np.array_equal(made["images"][A], after)
-              and np.array_equal(made["images"][A][~m], MADE["images"][A][~m])
+              and bool(blend.any()) and np.array_equal(made["images"][A][far], MADE["images"][A][far])
               and made["report"][A]["filled"] == "gpu")
     # Made on another canvas: the part placed 3 px over (a moved joint, a re-cut).
     moved = copy.deepcopy(MADE)
@@ -1170,9 +1224,10 @@ def g_take() -> bool:
     own = MADE["known"][A] & (MADE["images"][A][..., 3] == 255)
     ys, xs = np.nonzero(own)
     nudged["images"][A][ys[::40], xs[::40], 0] ^= 1
-    today = nudged["images"][A][own].copy()
+    today = nudged["images"][A][own & far].copy()
     rounding = (P.take_redraws(nudged, v, CUT_ROOT, R2.get) == {A: fid, B: fid}
-                and np.array_equal(nudged["images"][A][own], today))
+                and np.array_equal(nudged["images"][A][own & far], today)
+                and np.array_equal(nudged["images"][A][blend][:, :3], after[blend][:, :3]))
     # A touch-up that moves pixels between the part and the one over it: the alpha the same, which
     # pixels are made not. Pixels made only now are the CPU fill's (here 1, 2, 3), never the redraw's
     # (it holds the frame's own pixels there, perhaps the occluder's); past a sliver, the redraw is stale.
@@ -1199,11 +1254,13 @@ def g_take() -> bool:
     shipped = (man["rig_from_frame"].get("gpu") == {A: fid} and doc["gpu"] == {A: fid}
                and doc["parts"][A]["filled"] == "gpu" and doc["parts"][B].get("filled") == "cpu"
                and np.array_equal(tile, after))
-    return (check("a redraw taken goes on its part in its made pixels only", put_on)
+    return (check("a redraw taken goes on its part in its made pixels and the frame's own pixels it was "
+                  "blended into round them (else the seam is back in the rig), no farther",
+                  put_on, int(blend.sum()))
             & check("one made on another canvas keeps the CPU fill and says it is stale", stale)
             & check("one that is gone keeps the CPU fill and says so", missing)
-            & check("rounding alone does not make a redraw stale, and the frame's own pixels are "
-                    "today's", rounding)
+            & check("rounding alone does not make a redraw stale, and the frame's own pixels past the "
+                    "blend are today's", rounding)
             & check("a sliver made only now keeps the CPU fill there, the redraw elsewhere", sliver_kept)
             & check("a touch-up that changes which pixels are made makes the redraw stale",
                     relabel_stale, int(core.sum()))
@@ -1408,27 +1465,49 @@ def g_match() -> bool:
 
 
 def g_seam() -> bool:
-    h, w = 64, 64
+    # The owner's NellyRigtest head (2026-12-03): pasted onto its made pixels alone, the redraw's edge
+    # was a hard line, its light a step off the cheek's, and the hand's outline left round the hole as
+    # the head's own pixels was traced round it.
+    h, w = 64, 96
     img = np.dstack([np.full((h, w, 3), 100, np.uint8), np.full((h, w), 255, np.uint8)])
-    img[:, 60:, 3] = 0
+    img[:, 90:, 3] = 0
+    img[:4, :40, 3] = 128
     m = np.zeros((h, w), bool)
-    m[:, 32:60] = True
-    wt = F.seam_weight(img, m)
-    row = [round(float(x), 2) for x in wt[30, 30:40]]
-    flat = np.zeros((h * 2, w * 2, 3), np.uint8)
-    flat[...] = PAINT
-    crop = {"take": [0, 0, w, h], "box": [0, 0, w, h], "size": [w * 2, h * 2]}
-    after = F.detail_after(img, m, [crop], [flat], 1)
-    edge = after[30, 32, :3].astype(int)
-    want = np.rint(0.25 * np.array(PAINT) + 0.75 * 100).astype(int)
-    return (check("the redraw's edge is feathered into the CPU fill's seam over SEAM px (0 on the "
-                  "part's own pixels, a quarter next to them, all of it deeper in)",
-                  row[:2] == [0.0, 0.0] and row[2] == 0.25 and row[5] == 1.0 and wt[30, 59] == 1.0, row)
-            & check("… so a made pixel next to the part's own is a blend of the two, one deeper in is "
-                    "the redraw; the own pixels and the silhouette stay the canvas's",
-                    np.abs(edge - want).max() <= 1 and list(after[30, 45, :3]) == list(PAINT)
-                    and np.array_equal(after[:, :32], img[:, :32]) and np.array_equal(after[..., 3], img[..., 3]),
-                    (edge, want, after[30, 45, :3])))
+    m[:, 40:90] = True
+    hole, rem = F.blend_weight(img, m, False), F.blend_weight(img, m, True)
+    row_h = [round(float(x), 2) for x in hole[30, 34:41]]
+    row_r = [round(float(x), 2) for x in rem[30, 26:41]]
+    want_h = [0.0, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+    want_r = [0.0, 0.0, 0.14, 0.29, 0.43, 0.57, 0.71, 0.86] + [1.0] * 7
+    soft = img[..., 3] < 255
+    # The model's picture 30 levels off the frame's own, an eye drawn dark in it.
+    rgb = img[..., :3].astype(np.float32) + 30
+    rgb[25:35, 60:70] = 40
+    after = F.blended(img, m, rgb, False)
+    lum = after[..., :3].astype(np.float32).mean(axis=2)
+    step = float(np.abs(np.diff(lum[8:60, 30:46], axis=1)).max())
+    # A remove pass: the hand's outline left round the hole (the rim, dark), redrawn by the model.
+    lined = img.copy()
+    lined[:, 34:40, :3] = 40
+    after_r = F.blended(lined, m, rgb, True)
+    lum_r = after_r[..., :3].astype(np.float32).mean(axis=2)
+    step_r = float(np.abs(np.diff(lum_r[8:60, 22:46], axis=1)).max())
+    rim = float(np.abs(lum_r[8:60, 34:46] - 130).max())
+    drawn = (np.array_equal(after[m][:, :3], np.rint(rgb[m]).astype(np.uint8))
+             and np.array_equal(after_r[m][:, :3], np.rint(rgb[m]).astype(np.uint8)))
+    untouched = (np.array_equal(after[:, :35], img[:, :35]) and np.array_equal(after_r[:, :27], lined[:, :27])
+                 and np.array_equal(after[..., 3], img[..., 3]) and np.array_equal(after_r[..., 3], lined[..., 3])
+                 and np.array_equal(after[soft & ~m], img[soft & ~m]))
+    return (check("the redraw is feathered into the frame's own pixels round what it makes: over GROW px "
+                  "for a pass shown a hole, past a RIM taken whole to REDRAW_REACH px for one that "
+                  "removes what covers the part; never on a soft edge",
+                  row_h == want_h and row_r == want_r and not (rem[soft & ~m] > 0).any(), (row_h, row_r))
+            & check("… so a redraw 30 levels off the frame's own meets it in steps of a few levels, no "
+                    "line at its edge, and what it makes is the model's as drawn (a dark eye kept)",
+                    step <= 30 / 5 + 1 and step_r <= 30 / 7 + 1 and drawn, (round(step, 2), round(step_r, 2)))
+            & check("… the occluder's outline left round the hole is the model's, not traced", rim <= 1,
+                    round(rim, 2))
+            & check("… the own pixels farther off and the silhouette stay the canvas's", untouched))
 
 
 def magenta_over(rgb: np.ndarray, img: np.ndarray, where: np.ndarray) -> float:
@@ -1484,6 +1563,8 @@ def g_detail() -> bool:
 
 
 def detail_run() -> bool:
+    # The torso (it removes what covers it) and a part shown a hole.
+    B = HOLED
     FAKE.reset()
     install(CUT_FILES)
     doc = F.start({**PLACE, "parts_to_redraw": [A, B], "seed": 7, "cutEtag": '"cut-1"', "quality": "detail"},
@@ -1511,7 +1592,8 @@ def detail_run() -> bool:
             own = False
             continue
         want = F.detail_after(rgba(R2.get(f"{root}/{n}.cpu.png")), made_mask(n), crops,
-                              [pics[k] for k in range(len(crops))], int(after_doc["parts"][n]["seed"]))
+                              [pics[k] for k in range(len(crops))], int(after_doc["parts"][n]["seed"]),
+                              F.removes(n))
         own &= np.array_equal(rgba(got), want)
 
     def between(d: dict) -> dict:
@@ -1551,10 +1633,12 @@ def detail_run() -> bool:
             kept = painted = False
             continue
         after, made = rgba(got), made_mask(n)
+        far = ~near(made, P.REDRAW_REACH)
         kept &= (after.shape == cpu.shape and np.array_equal(after[..., 3], cpu[..., 3])
-                 and np.array_equal(after[~made], cpu[~made]))
-        deep = (F.seam_weight(cpu, made) == 1) & cv2.erode(made.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-        painted &= float(np.abs(after[deep, :3].astype(int) - PAINT).mean()) < 25
+                 and np.array_equal(after[far], cpu[far]))
+        deep = cv2.erode(made.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        to_paint = np.abs(after[deep, :3].astype(int) - PAINT).mean()
+        painted &= bool(deep.any()) and to_paint < np.abs(after[deep, :3].astype(int) - cpu[deep, :3]).mean()
     view = F.view(PREFIX, JOB, fid) or {}
     std, _ = started([A])
     try:
@@ -1573,8 +1657,9 @@ def detail_run() -> bool:
             & check("… and each crop is stitched from its own pass's picture", own)
             & check("… a part left between its passes goes on from there: only what is left is sent, "
                     "and it is stitched with the pass kept from before", resumed)
-            & check("… the crops stitched into the made pixels at the canvas's own size: the frame's own "
-                    "pixels and the silhouette are the canvas's", kept and painted
+            & check("… the crops stitched into the made pixels at the canvas's own size and blended into "
+                    "the frame's own round them: the own pixels farther off and the silhouette are the "
+                    "canvas's", kept and painted
                     and all(after_doc["parts"][n]["status"] == "done" for n in (A, B)))
             & check("the quality round-trips: queued as High detail, read back as it; Standard by "
                     "default; an unknown one refused", view.get("quality") == "detail"
@@ -1739,9 +1824,9 @@ real_prompt_for = F.prompt_for
 real_pass_input = F.pass_input
 
 
-def main_prompt_for(part: str, quality: str = "standard", hides=(), remove=None) -> str:
+def main_prompt_for(part: str, quality: str = "standard", hides=(), remove=None, covers=()) -> str:
     if F.kind_of(part) != "head":
-        return real_prompt_for(part, quality, (), remove)
+        return real_prompt_for(part, quality, (), remove, covers)
     return ("The flat magenta area is where this head is hidden. Paint all of it as the head continuing "
             "there: the same skin, eyes, hair, colours, lighting and shading as round it, so no magenta "
             "is left. Do not draw glasses, a hand or fingers." + F.KEEP
@@ -1771,17 +1856,20 @@ MUTANTS = [
     ("graph", "main's denoise, 0.65", lambda: patched(F, "DENOISE", 0.65)),
     ("graph", "the head's core noised as its edge (#2041's graph)", lambda: patched(F, "graph", flat_graph)),
     ("graph", "the head's strength map flat over a hidden area",
-     lambda: patched(F, "strength", lambda made, core=0.75: F._grown(made))),
+     lambda: patched(F, "strength", lambda made, core=0.75, grow=F.GROW: F._grown(made, grow))),
     ("graph", "every part's core noised as the head's (the torso grew an arm)",
      lambda: patched(F, "core_of", lambda part: F.CORE_DENOISE)),
-    ("face", "the head's pass sent without its core", lambda: patched(F, "core_of", lambda part: F.DENOISE)),
+    ("face", "a head job made before sent without its core", lambda: patched(F, "core_of", lambda part: F.DENOISE)),
     ("graph", "the latent started from the hole the model is shown", lambda: patched(F, "graph", latent_from_hole)),
     ("graph", "the edit node shown the CPU fill (main's graph)", lambda: patched(F, "graph", shown_start)),
     ("serverless", "a worker's error cut at 300 characters, the missing file with it",
      lambda: patched(F, "worker_error", lambda raw: raw[:300])),
-    ("http", "the redraw put over the frame's own pixels too", lambda: patched(F, "after_of", lambda img, made, res: real_after(img, img[..., 3] > 0, res))),
-    ("http", "the silhouette redrawn", lambda: patched(F, "after_of", lambda img, made, res: np.dstack([
-        real_after(img, made, res)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
+    ("http", "the redraw put over the frame's own pixels too",
+     lambda: patched(F, "after_of", lambda img, made, res, remove=False: real_after(img, img[..., 3] > 0, res, remove))),
+    ("http", "the silhouette redrawn", lambda: patched(F, "after_of", lambda img, made, res, remove=False: np.dstack([
+        real_after(img, made, res, remove)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
+    ("http", "a remove pass's picture composed as a hole pass's",
+     lambda: patched(F, "after_of", lambda img, made, res, remove=False: real_after(img, made, res, False))),
     ("models", "a model looked up by its exact name only",
      lambda: patched(F, "installed_as", lambda want, have: [h for h in have if h == want])),
     ("fallback", "a failed pass taken as still running", lambda: patched(F.Http, "poll", failed_as_running)),
@@ -1793,9 +1881,13 @@ MUTANTS = [
     ("serverless", "the images left out of the job", lambda: patched(F.Serverless, "submit", no_images)),
     ("take", "a stale redraw taken", lambda: patched(P, "redraw_problem", lambda *a: "")),
     ("take", "the stored redraw taken whole, the frame's own pixels as they were then",
-     lambda: patched(P, "redrawn", lambda img, known, after, old: after.copy())),
+     lambda: patched(P, "redrawn", lambda img, known, after, old, before: after.copy())),
     ("take", "the redraw put on pixels made only now",
-     lambda: patched(P, "redrawn", lambda img, known, after, old: real_redrawn(img, known, after, np.ones_like(old)))),
+     lambda: patched(P, "redrawn", lambda img, known, after, old, before: real_redrawn(
+         img, known, after, np.ones_like(old), before))),
+    ("take", "the blend round the made pixels left out of the part (the seam back in the rig)",
+     lambda: patched(P, "redrawn", lambda img, known, after, old, before: real_redrawn(
+         img, known, after, old, after))),
     ("take", "which pixels are made not compared", lambda: patched(P, "MADE_SLIVER_PX", 10 ** 9)),
     ("serverless", "a 404 taken for lost at once", lambda: patched(F, "lost_for_good", lambda since, lost: True)),
     ("serverless", "a lost job sent again without cancelling it",
@@ -1826,15 +1918,20 @@ MUTANTS = [
     ("crops", "a fractional scale (the round trip that softens)",
      lambda: patched(F, "sized", lambda box: F.fitted(box))),
     ("match", "the made pixels' detail left unmatched", lambda: patched(F, "matched", lambda rgb, img, made, seed: rgb)),
-    ("seam", "a hard seam", lambda: patched(F, "seam_weight", lambda img, made: made.astype(np.float32))),
+    ("seam", "a hard seam: the redraw pasted onto its made pixels alone (main's)",
+     lambda: patched(F, "blend_weight", lambda img, made, remove: made.astype(np.float32))),
+    ("seam", "no rim: the occluder's outline round the hole kept and feathered in",
+     lambda: patched(F, "RIM", 0)),
+    ("seam", "a remove pass feathered over a hole pass's few pixels",
+     lambda: patched(F, "REMOVE_REACH", F.GROW)),
     ("cast", "HOLE's cast left in the redraw", lambda: patched(F, "decast", lambda rgb, img, made: rgb)),
     ("cast", "the cast taken out of the frame's own pixels too",
      lambda: patched(F, "decast", lambda rgb, img, made: real_decast(rgb, img, np.ones_like(made)))),
     ("cast", "the cast moved by darkening (green kept, red and blue cut)",
      lambda: patched(F, "decast", darkened_decast)),
     ("detail", "High detail run as Standard", lambda: patched(F, "start", as_standard)),
-    ("detail", "the silhouette taken from the stitch", lambda: patched(F, "detail_after", lambda img, made, c, p, s: np.dstack([
-        real_detail_after(img, made, c, p, s)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
+    ("detail", "the silhouette taken from the stitch", lambda: patched(F, "detail_after", lambda img, made, c, p, s, remove=False: np.dstack([
+        real_detail_after(img, made, c, p, s, remove)[..., :3], np.full(img.shape[:2], 255, np.uint8)]))),
     ("detail", "every pass stitched from the first pass's picture",
      lambda: patched(F, "output_key", lambda root, part, k: f"{root}/{part}.out0.png")),
     ("detail", "every pass shown the first crop",
@@ -1846,8 +1943,15 @@ MUTANTS = [
     ("face", "the face's features not kept with the job",
      lambda: patched(P, "build", lambda v, **kw: ({**cached_build(v, **kw)[0], "hides": {}},
                                                   cached_build(v, **kw)[1]))),
-    ("face", "the head's eyewear not ruled out",
+    ("face", "a head job made before: its eyewear not ruled out",
      lambda: patched(F, "NO_EYEWEAR", "")),
+    ("face", "the head shown a hole the hand's shape (#2045's graph: it drew a finger back)",
+     lambda: patched(F, "REMOVES", ("torso",))),
+    ("face", "what covers the head not kept with the job",
+     lambda: patched(P, "build", lambda v, **kw: ({**cached_build(v, **kw)[0], "covers": {}},
+                                                  cached_build(v, **kw)[1]))),
+    ("face", "the head told to remove what covers it, not named",
+     lambda: patched(F, "said_covers", lambda covers: "")),
     ("remove", "the torso shown a hole the arm's shape (#2041's graph: it drew the arm back)",
      lambda: patched(F, "REMOVES", ())),
     ("remove", "the torso noised 0.9 of the way (the arm it was shown stayed)",
@@ -1856,8 +1960,8 @@ MUTANTS = [
      lambda: patched(F, "pass_input", lambda img, made, crop, seen=None: real_pass_input(
          img, made, crop, img if seen is not None else None))),
     ("remove", "a torso job made before told to remove what it is not shown",
-     lambda: patched(F, "prompt_for", lambda part, quality="standard", hides=(), remove=None:
-                     real_prompt_for(part, quality, hides))),
+     lambda: patched(F, "prompt_for", lambda part, quality="standard", hides=(), remove=None, covers=():
+                     real_prompt_for(part, quality, hides, None, covers))),
 ]
 
 print("\nmutants: each must turn its guard red")

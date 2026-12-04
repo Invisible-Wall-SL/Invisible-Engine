@@ -18,9 +18,12 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    model copies its reference picture inside the mask: shown a grey hole it gave the grey back (the
    first real run), shown the CPU fill it gave the CPU fill back (the owner's frame, 2026-12-02). So
    the reference shows nothing there to copy, and only the latent carries the CPU fill's colours; a
-   cast of HOLE the model leaves is taken out after the pass (`decast`). The torso is the exception
-   (`removes`): shown a hole the shape of the arm folded over it, the model drew the arm back, so it
-   is shown the arm as the frame shows it, told to remove it and redrawn there from pure noise.
+   cast of HOLE the model leaves is taken out after the pass (`decast`). The torso and the head are
+   the exception (`removes`): shown a hole the shape of the arm folded over the torso, or of the hand
+   at the chin, the model drew the arm and a finger back, so each is shown what covers it as the
+   frame shows it, told to remove it (the head by name: `covers`) and redrawn there from pure noise,
+   the occluder's outline left round the hole with it (REMOVE_REACH). Every redraw is `blended` into
+   the frame's own pixels round what it makes, never pasted onto the made pixels alone.
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -49,12 +52,12 @@ model in a subfolder) and whose missing node or model fails the job before anyth
                           was made on (`canvas_print`), the cut's ETag, the REDRAW_VERSION (`redraw`)
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
-        <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso: as
-                          the frame shows it), scaled (High detail: its first crop; <part>.in<k>.png
-                          the rest)
+        <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso and
+                          the head: as the frame shows it), scaled (High detail: its first crop;
+                          <part>.in<k>.png the rest)
         <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
-        <part>.gpu.png    the canvas with the redraw (or the patch fill) in its made pixels (the
-                          "after"), once done
+        <part>.gpu.png    the canvas with the redraw in its made pixels and blended into the own
+                          pixels round them (a patch fill: its made pixels) (the "after"), once done
     <client>/<project>/_jobs/rigfill/<fill>.json   `{job}` while the job runs: what the boot sweep reads
 
 Authoring scratch, like the cut: never baked. A redraw ships only through the parts job's sheet.
@@ -113,7 +116,8 @@ DENOISE = 0.75
 # hand as a cheek; with the core at 0.95 both eyes, the brows and the lips were drawn on five seeds
 # of five.
 # Every other part keeps 0.75 throughout: the torso's core at 0.95 grew a forearm and a hand where
-# the arm had been (the owner's frame on an R&D pod, 2026-12-02).
+# the arm had been (the owner's frame on an R&D pod, 2026-12-02). The head now removes what covers it
+# (REMOVES); a head job queued before that still runs as it was made, with this core.
 CORE_DENOISE, CORE_DEPTH = 0.95, 12
 # …but a cast of HOLE stays where a hidden area is thin or deep under a joint (the owner's shin_r: a
 # fifth of its made pixels pink). It is taken out after the pass (`decast`): the redraw's magenta,
@@ -131,7 +135,11 @@ CAST_SIGMA, CAST_MIN = 1.5, 4.0
 # hoodie's front: its print, folds and the chain going on, no arm, sleeve or hand, on three seeds of
 # three (the owner's NellyRigtest frame 10 on an R&D pod, 2026-12-02). At 0.9 the arm it was shown
 # stayed.
-REMOVES = ("torso",)
+# The head too: shown a hole the shape of the hand at its chin, it drew a finger back on the cheek,
+# and the hand's outline and shadow left round the hole as the head's own (6 px darker than the
+# cheek on the owner's frame 10) were traced as a line round it (the owner's NellyRigtest head after
+# #2045, 2026-12-03). It is told what covers it by name (`covers`: the hand, the glasses, …).
+REMOVES = ("torso", "head")
 REMOVE_DENOISE = 1.0
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
@@ -149,8 +157,9 @@ QUALITIES = ("standard", "detail", "patch")
 # its fill.json): raise it with any change to that (the graph, its prompts, denoise or masks, the
 # stitch, `decast`, the patch fill), so the page marks every one made before as out of date rather
 # than showing it as the current redraw (the owner read the glasses and the folded sleeve of redraws
-# made before #2045 / #2046 as today's, 2026-12-03). A fill with no `redraw` is older than 1.
-REDRAW_VERSION = 1
+# made before #2045 / #2046 as today's, 2026-12-03). A fill with no `redraw` is older than 1; 2 is
+# the head removing what covers it and every redraw blended into the frame's own pixels.
+REDRAW_VERSION = 2
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -173,7 +182,7 @@ PAD_MIN, PAD_SHARE = 32, 0.35
 CROP_FEATHER = 12
 MAX_PASSES = 6
 # The made pixels' detail matching: HF is what a HF_SIGMA blur takes off; the part's own pixels it is
-# matched to are those within RING px of them; their edge takes the redraw over SEAM px.
+# matched to are those within RING px of them.
 HF_SIGMA = 1.0
 RING = 24
 # Grain is the noise floor: the GRAIN_PERCENTILE of HF's local RMS over GRAIN_WINDOW px; less than
@@ -182,7 +191,18 @@ GRAIN_WINDOW, GRAIN_PERCENTILE, GRAIN_MIN = 5, 20, 0.3
 SHARPEN_MAX = 1.0
 # …and only where they have less than this share of their surroundings' (the rest is the art's own).
 SHARPEN_BELOW = 0.85
-SEAM = 3
+# The redraw is blended into the frame's own pixels round what it makes (`blended`), never pasted onto
+# the made pixels alone: pasted, its edge was a hard line and a step in colour and light against the
+# kept pixels, and its glasses outline traced (the owner's NellyRigtest head, 2026-12-03). A pass's
+# noise mask reaches `reach_of` px into them (GROW; REMOVE_REACH for a pass that removes what covers
+# the part); the RIM px nearest the made pixels are taken whole (the occluder's outline and shadow
+# left there: 5-6 px of the cheek darker than the rest next to the hand on frame 10), the rest
+# feathered to the frame's own. No light is matched: on five real passes over the owner's head, past
+# 2 px into the band the model's pixels were the frame's within a level (median), so the break was
+# the paste and the outline, never a shift; matching the light to that band (a pull-push membrane)
+# carried the outline's darkness into the hole as smears round the eyes.
+REMOVE_REACH = P.REDRAW_REACH
+RIM = 6
 PART_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PART_TIMEOUT") or 1800)
 POLL_FIRST, POLL_MAX = 3.0, 15.0
 # A target that does not know a pass just submitted may not have filed it yet.
@@ -229,6 +249,11 @@ FACE_SAID = {"eyes": "both eyes, open", "brows": "the eyebrows", "nose": "the no
              "mouth": "the whole mouth with both lips", "chin": "the chin"}
 NO_EYEWEAR = (" The face wears no glasses, sunglasses or other eyewear and nothing is in front of it: "
               "draw no frames, lenses, hand or fingers.")
+# What covers a part, as a remove instruction names it (`rig_frame_parts.covered_by`): by its kind, a
+# prop by its name without `prop_` and its side.
+COVERS_SAID = {"hand": "hand and fingers", "lower_arm": "forearm", "upper_arm": "arm",
+               "glasses": "glasses", "earring": "earring", "chain": "chain",
+               "wrist": "watch or bracelet", "ring": "ring"}
 DETAIL_ASK = (" Match the sharpness, fine texture and line detail of the surrounding painted areas: "
               "no blur, no smoothing.")
 
@@ -273,13 +298,35 @@ def removes(part: str) -> bool:
     return kind_of(part) in REMOVES
 
 
+def said_covers(covers: list[str] | tuple) -> str:
+    """What covers a part, named (COVERS_SAID): "the glasses and the hand and fingers"; "" for
+    nothing."""
+    words: list[str] = []
+    for o in covers:
+        k = kind_of(o[len("prop_"):] if o.startswith("prop_") else o)
+        w = COVERS_SAID.get(k, k.replace("_", " "))
+        if w not in words:
+            words.append(w)
+    said = ["the " + w for w in words]
+    return ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said)
+
+
 def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = (),
-               remove: bool | None = None) -> str:
+               remove: bool | None = None, covers: list[str] | tuple = ()) -> str:
     """The pass's instruction: paint the HOLE colour (where the part is hidden) as the part going on,
     never what was in front of it; keep the rest. The head's names the face's features `hides`. With
     `remove` (default: whether the part `removes` what covers it; a job keeps what it was made with)
-    it is told to remove what covers it and show the part behind."""
-    if removes(part) if remove is None else remove:
+    it is told to remove what covers it and show the part behind: the head names what does
+    (`covers`)."""
+    remove = removes(part) if remove is None else remove
+    if remove and kind_of(part) == "head":
+        said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
+        front = said_covers(covers)
+        ask = (f"Remove {front or 'everything'} in front of this face and show the face and head behind "
+               "them" + (": " + ", ".join(said) if said else "") + ", with the same skin, hair, colours, "
+               "lighting and shading as round them."
+               + (" The face wears no glasses or other eyewear." if "glasses" in front else ""))
+    elif remove:
         noun, _end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
         ask = (f"Remove the {front} in front of this {noun}, with any sleeves, watches or bracelets on "
                f"them, and show the {noun} behind them: the same {stuff}, colours, lighting and shading "
@@ -340,9 +387,15 @@ def model_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
     return holed(start_input(img, made), made)
 
 
-def _grown(made: np.ndarray) -> np.ndarray:
-    grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * GROW + 1,) * 2)
-    return cv2.dilate(made.astype(np.uint8), grow) * 255
+def _grown(made: np.ndarray, grow: int = GROW) -> np.ndarray:
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1,) * 2)
+    return cv2.dilate(made.astype(np.uint8), k) * 255
+
+
+def reach_of(remove: bool) -> int:
+    """How far into the part's own pixels a pass redraws: GROW, or REMOVE_REACH for one that removes
+    what covers the part (the occluder's outline and shadow round the hole are redrawn too)."""
+    return REMOVE_REACH if remove else GROW
 
 
 def core_of(part: str) -> float:
@@ -351,13 +404,13 @@ def core_of(part: str) -> float:
     return CORE_DENOISE if kind_of(part) == "head" else DENOISE
 
 
-def strength(made: np.ndarray, core: float = DENOISE) -> np.ndarray:
-    """The noise mask at the canvas's size: the made pixels grown GROW px (the redraw blends into the
-    part's own). With a `core` past DENOISE it is Differential Diffusion's strength map (255 = `core`):
-    DENOISE at the grown area's edge rising to `core` CORE_DEPTH px in, 0 elsewhere."""
+def strength(made: np.ndarray, core: float = DENOISE, grow: int = GROW) -> np.ndarray:
+    """The noise mask at the canvas's size: the made pixels grown `grow` px (the redraw blends into
+    the part's own, `blended`). With a `core` past DENOISE it is Differential Diffusion's strength map
+    (255 = `core`): DENOISE at the grown area's edge rising to `core` CORE_DEPTH px in, 0 elsewhere."""
     if core <= DENOISE:
-        return _grown(made)
-    grown = _grown(made) > 0
+        return _grown(made, grow)
+    grown = _grown(made, grow) > 0
     depth = cv2.distanceTransform(grown.astype(np.uint8), cv2.DIST_L2, 5)
     edge = DENOISE / core
     v = np.where(grown, edge + (1 - edge) * np.clip(depth / CORE_DEPTH, 0.0, 1.0), 0.0)
@@ -370,9 +423,9 @@ def _sized(mask: np.ndarray, size, core: float) -> np.ndarray:
     return cv2.resize(mask, tuple(size), interpolation=cv2.INTER_LINEAR if smooth else cv2.INTER_NEAREST)
 
 
-def model_mask(made: np.ndarray, core: float = DENOISE) -> np.ndarray:
+def model_mask(made: np.ndarray, core: float = DENOISE, grow: int = GROW) -> np.ndarray:
     """The made pixels' `strength`, at `scaled_size`."""
-    return _sized(strength(made, core), scaled_size(made.shape[1], made.shape[0]), core)
+    return _sized(strength(made, core, grow), scaled_size(made.shape[1], made.shape[0]), core)
 
 
 # --- High detail: crop and stitch ------------------------------------------------------------------
@@ -388,7 +441,7 @@ def model_mask(made: np.ndarray, core: float = DENOISE) -> np.ndarray:
 # scaled up a whole number of times (×2–4) to about the model's 1 MP and never below the part's own
 # resolution (a hidden area longer than TILE is tiled), and stitches each crop into its own area at the
 # part's own size; then the made pixels' sharpness and grain are matched to the part's own pixels round
-# them, and their edge feathered into the CPU fill's seam, so the redraw does not read as a soft patch.
+# them, and the redraw is `blended` into those, so it does not read as a soft patch.
 
 
 def scale_for(bw: int, bh: int) -> int:
@@ -549,9 +602,9 @@ def crop_input(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
     return holed(crop_start(img, made, crop), _cut(made, crop["box"], False))
 
 
-def crop_mask(made: np.ndarray, crop: dict, core: float = DENOISE) -> np.ndarray:
+def crop_mask(made: np.ndarray, crop: dict, core: float = DENOISE, grow: int = GROW) -> np.ndarray:
     """The made pixels' `strength`, cut to the crop, at its model size."""
-    return _sized(_cut(strength(made, core), crop["box"], 0), crop["size"], core)
+    return _sized(_cut(strength(made, core, grow), crop["box"], 0), crop["size"], core)
 
 
 def pass_input(img: np.ndarray, made: np.ndarray, crop: dict | None,
@@ -674,13 +727,28 @@ def matched(rgb: np.ndarray, img: np.ndarray, made: np.ndarray, seed: int) -> np
     return rgb
 
 
-def seam_weight(img: np.ndarray, made: np.ndarray) -> np.ndarray:
-    """How much of the redraw each made pixel takes: rising over SEAM px from the part's own pixels
-    (the CPU fill's seam there is the part's own colours continued), 1 deeper in and along the
-    silhouette; 0 off the made pixels."""
-    own = (img[..., 3] > 0) & ~made
-    d = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
-    return np.where(made, np.clip(d / (SEAM + 1), 0.0, 1.0), 0.0).astype(np.float32)
+def blend_weight(img: np.ndarray, made: np.ndarray, remove: bool) -> np.ndarray:
+    """How much of the redraw each pixel takes: 1 on the made pixels and on the part's opaque own
+    pixels within RIM px of them (a remove pass: the occluder's outline there is redrawn), falling to
+    0 at `reach_of` px (the feather into the frame's own); 0 farther off, on a soft edge and off the
+    part."""
+    reach, rim = reach_of(remove), RIM if remove else 0
+    d = cv2.distanceTransform((~made).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    band = ~made & (img[..., 3] == 255) & (d <= reach)
+    ramp = np.clip((reach + 1 - d) / (reach + 1 - rim), 0.0, 1.0)
+    return np.where(made, 1.0, np.where(band, ramp, 0.0)).astype(np.float32)
+
+
+def blended(img: np.ndarray, made: np.ndarray, rgb: np.ndarray, remove: bool) -> np.ndarray:
+    """The canvas with the redraw (`rgb`, float RGB at its size) blended in (`blend_weight`): neither
+    a hard edge nor the occluder's outline shows. The silhouette (alpha) and the own pixels farther
+    off stay the canvas's."""
+    wt = blend_weight(img, made, remove)[..., None]
+    mix = wt * rgb + (1 - wt) * img[..., :3].astype(np.float32)
+    after = img.copy()
+    take = wt[..., 0] > 0
+    after[take, :3] = np.clip(np.rint(mix[take]), 0, 255).astype(np.uint8)
+    return after
 
 
 def _magenta(rgb: np.ndarray) -> np.ndarray:
@@ -707,16 +775,11 @@ def decast(rgb: np.ndarray, img: np.ndarray, made: np.ndarray) -> np.ndarray:
 
 
 def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures: list[np.ndarray],
-                 seed: int) -> np.ndarray:
-    """The canvas with a High detail redraw in its made pixels: the crops stitched, matched to the
-    part's own detail, feathered into the seam, HOLE's cast taken out. The frame's own pixels and the
-    silhouette (alpha) stay the canvas's."""
+                 seed: int, remove: bool = False) -> np.ndarray:
+    """The canvas with a High detail redraw: the crops stitched, matched to the part's own detail,
+    HOLE's cast taken out (a pass shown a hole), `blended` into the frame's own pixels round it."""
     rgb = matched(stitched(img, crops, pictures), img, made, seed)
-    a = seam_weight(img, made)[..., None]
-    mixed = decast(a * rgb + (1 - a) * img[..., :3].astype(np.float32), img, made)
-    after = img.copy()
-    after[made, :3] = np.clip(np.rint(mixed[made]), 0, 255).astype(np.uint8)
-    return after
+    return blended(img, made, rgb if remove else decast(rgb, img, made), remove)
 
 
 def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dict, prefix: str,
@@ -759,15 +822,12 @@ def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dic
     return g
 
 
-def after_of(img: np.ndarray, made: np.ndarray, result: bytes) -> np.ndarray:
-    """The canvas with the model's picture in its made pixels, HOLE's cast taken out: the frame's own
-    pixels and the silhouette (alpha) stay the canvas's."""
+def after_of(img: np.ndarray, made: np.ndarray, result: bytes, remove: bool = False) -> np.ndarray:
+    """The canvas with the model's picture `blended` in, HOLE's cast taken out first (a pass shown a
+    hole; one that removes what covers the part was shown no HOLE)."""
     out = np.array(Image.open(io.BytesIO(result)).convert("RGB"))
-    full = cv2.resize(out, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
-    rgb = decast(full.astype(np.float32), img, made)
-    after = img.copy()
-    after[made, :3] = np.clip(np.rint(rgb[made]), 0, 255).astype(np.uint8)
-    return after
+    full = cv2.resize(out, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return blended(img, made, full if remove else decast(full, img, made), remove)
 
 
 # --- where it runs ---------------------------------------------------------------------------------
@@ -1159,6 +1219,8 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
                    "estSeconds": standard, "standardSeconds": standard}
         if n in made["hides"]:
             recs[n]["hides"] = made["hides"][n]
+        if made["covers"].get(n):
+            recs[n]["covers"] = made["covers"][n]
         if quality == "patch":
             recs[n].update(estSeconds=0)
             continue
@@ -1390,14 +1452,16 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             made, img = _mask_of(root, part), _canvas_of(root, part)
             remove = bool(rec.get("removes"))
             core = DENOISE if remove else core_of(part)
+            grow = reach_of(remove)
             shown = _get(input_key(root, part, k))
             images = {f"{prefix}.png": shown,
                       f"{prefix}_start.png": shown if remove else _png(
                           crop_start(img, made, crops[k]) if crops else start_input(img, made)),
-                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k], core) if crops
-                                                 else model_mask(made, core))}
+                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k], core, grow) if crops
+                                                 else model_mask(made, core, grow))}
             g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
-                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (), remove),
+                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (), remove,
+                                 rec.get("covers") or ()),
                       rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE)
             try:
                 ref = transport.submit(g, images)
@@ -1439,11 +1503,12 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             try:
                 img = _canvas_of(root, part)
                 made = _mask_of(root, part)
+                remove = bool(rec.get("removes"))
                 if crops:
                     pictures = [picture(_get(output_key(root, part, i))) for i in range(k)] + [picture(got)]
-                    after = _png(detail_after(img, made, crops, pictures, int(rec["seed"])))
+                    after = _png(detail_after(img, made, crops, pictures, int(rec["seed"]), remove))
                 else:
-                    after = _png(after_of(img, made, got))
+                    after = _png(after_of(img, made, got, remove))
             except Exception as e:  # noqa: BLE001 — an unreadable picture fails this part only
                 _set_part(key, part, status="failed", error=f"the picture could not be read: {e}", **extra)
                 return
