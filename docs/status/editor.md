@@ -170,6 +170,19 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-04 — **Rigs and text draw at their own place in the layer order.** Inside one depth
+  segment the editor stacks 2D → rig → text → FX, so a sprite after a rig or text, or a rig after
+  text, drew under it although the game draws it on top. `depthSegments` now gives each node's art
+  a surface rank and starts a new segment whenever art comes on a lower surface than art already in
+  the segment (the FX rule is one case of this). The rank comes from the art the renderers resolve:
+  a coded text anchor is text, a bound anchor or part whose stand-in is a rig is a rig (the canvas
+  passes `DepthArt`, which resolves it the way `EditorRigLayer` does), a reel board with rig
+  symbols spans 2D and rig, and a repeater spans 2D up to the top of its cards (text when a card
+  def holds text, rig when a count repeater's card holds a rig). Both the Screens and Components
+  sides use the one split (`screenSegments` in `EditorCanvas.svelte`); a screen already in surface
+  order stays one segment keyed by its id, and no new WebGL context opens. Gate:
+  `check:depth-segments` (new cases for rig/text splits, nested components, a rig-skinned part, a
+  bone rider, repeater cards). NOT browser-verified.
 - 2026-12-03 — **A placed component always draws its latest saved version** (owner request;
   reverses the 2026-10-22 "draws the version it pins" and the outdated flag). The canvas, its rig,
   text and effect layers, the selection box and the depth split resolve every placement to the

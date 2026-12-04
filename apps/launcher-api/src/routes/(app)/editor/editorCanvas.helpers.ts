@@ -14,6 +14,7 @@ import {
 	resolveComponentParams,
 	resolveLayoutInstanceParams,
 	resolveReelGridPerspective,
+	repeaterComponentIds,
 	repeaterCount,
 	repeaterCountOffsets,
 	repeaterSegmentComponent,
@@ -1670,12 +1671,13 @@ export function reelGridGeometry(
  * One DEPTH SEGMENT of a game screen: a stretch of its draw order that the editor gives its own
  * stack of surfaces (2D → rig → text → FX).
  *
- * The editor draws each kind on a surface of its own, so inside one stack every FX sits above
- * every sprite, rig and text whatever the outline says. The game draws one scene graph in outline
- * order. Walking the tree in that order — into groups, parts and nested components — and starting
- * a new stack at the first art drawn after an FX puts that art back above the FX, at any depth. A
- * screen with no FX ahead of other art stays ONE segment, keyed by the scene id, so its surfaces
- * and report keys are what they always were.
+ * The editor draws each kind on a surface of its own, so inside one stack a rig sits above every
+ * sprite, text above every rig and an FX above all three, whatever the outline says. The game draws
+ * one scene graph in outline order. Walking the tree in that order — into groups, parts, repeater
+ * cards and nested components — and starting a new stack at the first art on a LOWER surface than
+ * art already in the current one puts that art back above it, at any depth. A screen whose art
+ * already runs bottom-to-top stays ONE segment, keyed by the scene id, so its surfaces and report
+ * keys are what they always were.
  */
 export interface DepthSegment {
 	/** The scene id for the first segment, `<sceneId>#seg<i>` after it. */
@@ -1683,7 +1685,7 @@ export interface DepthSegment {
 	sceneId: string;
 	index: number;
 	/** The top-level nodes with anything in this segment, in doc order. A group or component that
-	 * an FX splits appears in every segment it spans. */
+	 * the split cuts through appears in every segment it spans. */
 	nodes: LayoutNode[];
 	/** True when this one segment is the whole screen (nothing was split off). */
 	whole: boolean;
@@ -1738,42 +1740,195 @@ function depthChildren(
 	return null;
 }
 
+/** The surfaces the editor stacks in each depth segment, bottom to top: the 2D canvas, the rig layer,
+ * the text layer, the FX layer. Inside one segment a higher surface draws over every lower one. */
+const SURFACE_2D = 0;
+const SURFACE_RIG = 1;
+const SURFACE_TEXT = 2;
+const SURFACE_FX = 3;
+
+/** What {@link depthSegments} needs to know which surface a bound node and a reel board draw on —
+ * resolved against the project's assets the way the rig layer resolves them. Omitted ⇒ every bound
+ * node draws on the 2D canvas (a coded text anchor still draws on the text layer). */
+export interface DepthArt {
+	/** The open component's params (`{}` on a screen), which a top-level instance forwards. */
+	params: Record<string, unknown>;
+	/** A placed instance's resolved params, given those of the instance (or screen) around it. */
+	instanceParams: (
+		n: Extract<LayoutNode, { kind: 'componentInstance' }>,
+		def: ComponentDef,
+		outer: Record<string, unknown>,
+	) => Record<string, unknown>;
+	/** Whether a bound node's stand-in art is a rig the project has, with the enclosing instance's
+	 * authored rig bundle tried first. */
+	anchorIsRig: (n: LayoutNode, rigBundle: string | undefined) => boolean;
+	/** Whether a reel board's cells draw rigs (a symbol's static binding is a rig). */
+	reelRigs: boolean;
+	/** A repeater card's resolved params (def defaults ◁ per-project defaults). */
+	cardParams: (def: ComponentDef) => Record<string, unknown>;
+}
+
+/** Where a node sits in the walk: its component depth/stack, the resolved params and authored rig
+ * bundle of the instance around it (`params` undefined ⇒ in no instance), and whether it is a
+ * top-level node of the screen. */
+interface DepthScope {
+	depth: number;
+	stack: string[];
+	params: Record<string, unknown> | undefined;
+	rigBundle: string | undefined;
+	topLevel: boolean;
+}
+
+/** The scope a container's or a component's children are walked in. */
+function innerDepthScope(
+	n: LayoutNode,
+	children: { depth: number; stack: string[] },
+	scope: DepthScope,
+	componentMap: Map<string, ComponentDef>,
+	art: DepthArt | undefined,
+): DepthScope {
+	let { params, rigBundle } = scope;
+	if (n.kind === 'componentInstance' && art) {
+		const def = instanceDef(componentMap, n);
+		if (def) {
+			params = art.instanceParams(n, def, params ?? art.params);
+			rigBundle = instancePreviewRigBundle(def, params);
+		}
+	}
+	return { depth: children.depth, stack: children.stack, params, rigBundle, topLevel: false };
+}
+
+/** The highest surface a repeater's cards draw on. The text layer draws every repeater's card text
+ * (`collectTextTargets`); the rig layer draws the cards' rigs of a count repeater only
+ * (`collectSegmentRigs`); no layer draws a card's FX. */
+function repeaterCardsTop(
+	n: Extract<LayoutNode, { kind: 'repeater' }>,
+	scope: DepthScope,
+	componentMap: Map<string, ComponentDef>,
+	art: DepthArt | undefined,
+): number {
+	const rigs = isCountRepeater(n);
+	let top = SURFACE_2D;
+	for (const id of repeaterComponentIds(n)) {
+		const def = componentMap.get(id);
+		if (!def || scope.depth >= MAX_COMPONENT_DEPTH || scope.stack.includes(def.id)) continue;
+		const params = art?.cardParams(def);
+		const card: DepthScope = {
+			depth: scope.depth + 1,
+			stack: [...scope.stack, def.id],
+			params,
+			rigBundle: params && instancePreviewRigBundle(def, params),
+			topLevel: false,
+		};
+		top = Math.max(top, cardNodesTop(def.root.children, card, componentMap, art, rigs));
+	}
+	return top;
+}
+
+/** The highest surface the nodes of a repeater card draw on (see {@link repeaterCardsTop}). */
+function cardNodesTop(
+	nodes: LayoutNode[],
+	scope: DepthScope,
+	componentMap: Map<string, ComponentDef>,
+	art: DepthArt | undefined,
+	rigs: boolean,
+): number {
+	let top = SURFACE_2D;
+	for (const n of nodes) {
+		const children = depthChildren(n, componentMap, scope.depth, scope.stack);
+		const surface = depthSurface(n, !!n.bind || !children, scope, componentMap, art);
+		if (surface && n.kind !== 'effect' && (rigs || surface[1] !== SURFACE_RIG))
+			top = Math.max(top, surface[1]);
+		if (children) {
+			const inner = innerDepthScope(n, children, scope, componentMap, art);
+			top = Math.max(top, cardNodesTop(children.nodes, inner, componentMap, art, rigs));
+		}
+	}
+	return top;
+}
+
+/** The lowest and highest surface a node's own art draws on, or `null` when it draws none of its
+ * own. Mirrors the renderers: a rig anchor is drawn by the rig layer only at the top of the screen,
+ * or inside an instance whose def declares a rig param; a bone rider only inside an instance; a
+ * repeater draws its cards on the 2D canvas, with their text (and a count repeater's rigs) above. */
+function depthSurface(
+	n: LayoutNode,
+	ownArt: boolean,
+	scope: DepthScope,
+	componentMap: Map<string, ComponentDef>,
+	art: DepthArt | undefined,
+): [number, number] | null {
+	if (!ownArt) return null;
+	if (n.kind === 'effect') return [SURFACE_FX, SURFACE_FX];
+	if (n.kind === 'text') return [SURFACE_TEXT, SURFACE_TEXT];
+	if (n.kind === 'spine') return [SURFACE_RIG, SURFACE_RIG];
+	if (n.kind === 'reelGrid') return [SURFACE_2D, art?.reelRigs ? SURFACE_RIG : SURFACE_2D];
+	if (n.kind === 'repeater') return [SURFACE_2D, repeaterCardsTop(n, scope, componentMap, art)];
+	if (n.bind) {
+		if (n.kind === 'container' && n.preview?.style === 'text') return [SURFACE_TEXT, SURFACE_TEXT];
+		if (art) {
+			if (scope.params !== undefined && boundComponentRidesBone(n.bind.component))
+				return [SURFACE_RIG, SURFACE_RIG];
+			const rigAnchor = scope.topLevel
+				? art.anchorIsRig(n, undefined)
+				: scope.rigBundle !== undefined && art.anchorIsRig(n, scope.rigBundle);
+			if (rigAnchor) return [SURFACE_RIG, SURFACE_RIG];
+		}
+	}
+	return [SURFACE_2D, SURFACE_2D];
+}
+
 /** Split a screen into {@link DepthSegment}s: walk its tree in draw order and start a new segment
- * at the first node that draws art of its own once the current one holds an FX. A group or a
- * resolvable component draws only its children, unless it is a bound anchor (its preview / part
- * skin); a missing component still draws its placeholder. */
+ * at the first node whose art draws on a LOWER surface than art already in the current one (a
+ * sprite after a rig, text or FX; a rig after text or FX; text after FX), so it draws over that art
+ * as the game does. A group or a resolvable component draws only its children, unless it is a bound
+ * anchor (its preview / part skin); a missing component still draws its placeholder. */
 export function depthSegments(
 	scene: Scene,
 	componentMap: Map<string, ComponentDef>,
 	nest: ComponentNest = SCREEN_NEST,
+	art?: DepthArt,
 ): DepthSegment[] {
 	const segmentOf = new Map<string, number>();
 	const touched: Set<string>[] = [new Set()];
 	let index = 0;
-	let hasFx = false;
+	let top = -1;
 	const walk = (
 		nodes: LayoutNode[],
 		ids: string[],
-		depth: number,
-		stack: string[],
-		top: string | null,
+		scope: DepthScope,
+		topId: string | null,
 	): void => {
 		for (const n of nodes) {
 			const path = [...ids, n.id];
-			const children = depthChildren(n, componentMap, depth, stack);
-			const ownArt = n.kind !== 'effect' && (!!n.bind || !children);
-			if (ownArt && hasFx) {
+			const children = depthChildren(n, componentMap, scope.depth, scope.stack);
+			const ownArt = n.kind === 'effect' || !!n.bind || !children;
+			const surface = depthSurface(n, ownArt, scope, componentMap, art);
+			if (surface && surface[0] < top) {
 				index++;
 				touched.push(new Set());
-				hasFx = false;
+				top = -1;
 			}
+			if (surface) top = Math.max(top, surface[1]);
 			segmentOf.set(depthKey(path), index);
-			touched[index].add(top ?? n.id);
-			if (n.kind === 'effect') hasFx = true;
-			if (children) walk(children.nodes, path, children.depth, children.stack, top ?? n.id);
+			touched[index].add(topId ?? n.id);
+			if (children)
+				walk(
+					children.nodes,
+					path,
+					innerDepthScope(n, children, scope, componentMap, art),
+					topId ?? n.id,
+				);
 		}
 	};
-	walk(scene.nodes, [], nest.depth, nest.stack, null);
+	const screen: DepthScope = {
+		depth: nest.depth,
+		stack: nest.stack,
+		params: undefined,
+		rigBundle: undefined,
+		topLevel: true,
+	};
+	walk(scene.nodes, [], screen, null);
 	const sig = [...segmentOf].map(([k, i]) => `${k}=${i}`).join('|');
 	return touched.map((ids, i) => ({
 		key: i === 0 ? scene.id : `${scene.id}#seg${i}`,

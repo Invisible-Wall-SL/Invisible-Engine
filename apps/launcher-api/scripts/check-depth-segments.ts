@@ -3,19 +3,24 @@
  *
  * Run: `pnpm --filter launcher-api run check:depth-segments`
  *
- * WHY. The editor draws each kind on its own surface (2D → rig → text → FX), so inside one stack an
- * FX always draws over every sprite, rig and text. The game draws one scene graph in outline order.
- * `depthSegments` walks the tree in draw order and starts a new stack at the first art drawn after
- * an FX, which puts that art back above the FX. A wrong split is invisible in a build: too few
- * segments and an FX covers art the game draws over it, too many and a screen spends WebGL contexts
- * it does not need.
+ * WHY. The editor draws each kind on its own surface (2D → rig → text → FX), so inside one stack a
+ * rig always draws over every sprite, text over every rig, and an FX over all three. The game draws
+ * one scene graph in outline order. `depthSegments` walks the tree in draw order and starts a new
+ * stack at the first art whose surface is LOWER than art already in the current stack (a sprite
+ * after a rig, text or FX; a rig after text or FX; text after FX), which puts that art back above
+ * it. A wrong split is invisible in a build: too few segments and a rig, text or FX covers art the
+ * game draws over it, too many and a screen spends surfaces it does not need.
  *
  * Load-bearing rules:
  *
- *  1. **A screen with no FX ahead of other art is ONE segment keyed by the scene id**, so its
- *     surfaces and report keys are exactly what they were before segments existed.
- *  2. **Only OTHER art after an FX splits.** Consecutive FX share a segment, and an FX that ends the
- *     outline adds none.
+ *  1. **A screen whose art already runs bottom-to-top (2D, then rigs, then text, then FX) is ONE
+ *     segment keyed by the scene id**, so its surfaces and report keys are exactly what they were
+ *     before segments existed.
+ *  2. **Only art on a LOWER surface splits.** Art on the same or a higher surface shares the
+ *     segment: consecutive FX, sprite then rig, rig then text, and an FX that ends the outline adds
+ *     none. The surface comes from the art the renderers resolve: a coded text anchor is text, a
+ *     bound anchor or part whose stand-in is a rig is a rig (at the top of the screen, or inside an
+ *     instance whose def declares a rig param), a reel board with rig symbols spans 2D and rig.
  *  3. **The split reaches inside groups and nested components.** An FX under a piece's art INSIDE
  *     a placed component (the reported case) splits that component across two segments, and every
  *     node's segment is recorded by its id path, so the renderers draw each piece on its own.
@@ -33,6 +38,7 @@ import {
 	depthSegmentOf,
 	depthSegments,
 	inDepthSlice,
+	type DepthArt,
 	mergeSpreadBoxes,
 } from '../src/routes/(app)/editor/editorCanvas.helpers';
 
@@ -46,6 +52,7 @@ const check = (name: string, ok: boolean): void => {
 
 const sprite = (id: string): LayoutNode => ({ kind: 'sprite', id, x: 0, y: 0, assetKey: id });
 const fx = (id: string): LayoutNode => ({ kind: 'effect', id, x: 0, y: 0, effectId: id });
+const rig = (id: string): LayoutNode => ({ kind: 'spine', id, x: 0, y: 0, assetKey: id });
 const text = (id: string): LayoutNode => ({ kind: 'text', id, x: 0, y: 0, text: id });
 const group = (id: string, children: LayoutNode[]): LayoutNode => ({
 	kind: 'container',
@@ -77,7 +84,42 @@ const defs = new Map<string, ComponentDef>([
 	// The reported shape: a pot piece whose glow sits UNDER its art.
 	['piece', def('piece', [fx('glow'), sprite('art')])],
 	['loop', def('loop', [fx('lf'), instance('again', 'loop')])],
+	['rigOnly', def('rigOnly', [rig('r')])],
+	['spriteOnly', def('spriteOnly', [sprite('s')])],
+	['rigThenArt', def('rigThenArt', [rig('r'), sprite('over')])],
+	['outer', def('outer', [sprite('under'), instance('inner', 'rigThenArt')])],
+	[
+		'visual',
+		{
+			...def('visual', [{ ...group('show', []), bind: { component: 'rigVisual' } }, sprite('cap')]),
+			params: [{ key: 'rig', kind: 'spine', label: 'Rig', default: 'authored' }],
+		},
+	],
+	[
+		'plainVisual',
+		def('plainVisual', [{ ...group('show', []), bind: { component: 'rigVisual' } }, sprite('cap')]),
+	],
+	['card', def('card', [sprite('cardArt'), text('title')])],
+	['plainCard', def('plainCard', [sprite('cardArt')])],
+	['rigCard', def('rigCard', [rig('cardRig')])],
+	[
+		'reveal',
+		def('reveal', [
+			{ ...group('ride', []), bind: { component: 'FreeSpinIntroSymbolReveal' } },
+			sprite('cap'),
+		]),
+	],
 ]);
+const repeater = (id: string, componentId: string, counted = false): LayoutNode => ({
+	kind: 'repeater',
+	id,
+	x: 0,
+	y: 0,
+	source: counted ? '' : 'items',
+	componentId,
+	layout: { direction: 'row', gap: 0 },
+	...(counted ? { count: { preview: 3 } } : {}),
+});
 /** Each segment's top-level node ids, `|` between segments. */
 const split = (nodes: LayoutNode[]): string =>
 	depthSegments(scene(nodes), defs)
@@ -90,6 +132,12 @@ check('FX last ⇒ one segment', plain.length === 1);
 check('the one segment is keyed by the scene id', plain[0].key === 's');
 check('the one segment is whole', plain[0].whole);
 check('no FX ⇒ one segment', split([sprite('a'), text('b')]) === 'a,b');
+check('sprite then rig ⇒ one segment', split([sprite('a'), rig('b')]) === 'a,b');
+check('rig then text ⇒ one segment', split([rig('a'), text('b')]) === 'a,b');
+check(
+	'every surface in order ⇒ one segment',
+	split([sprite('a'), rig('b'), text('c'), fx('d')]) === 'a,b,c,d',
+);
 check('an empty screen is one empty segment', split([]) === '');
 
 // 2. Other art after an FX starts a new segment; FX runs and a trailing FX do not.
@@ -118,6 +166,133 @@ check(
 check(
 	'segments are indexed in order',
 	two.every((seg, i) => seg.index === i),
+);
+
+// 2b. A rig or text ahead of art on a lower surface splits too, as an FX does.
+check('a sprite after a rig splits', split([rig('r'), sprite('s')]) === 'r|s');
+check('a sprite after text splits', split([text('t'), sprite('s')]) === 't|s');
+check('a rig after text splits', split([text('t'), rig('r')]) === 't|r');
+check('text after an FX splits', split([fx('f'), text('t')]) === 'f|t');
+check(
+	'a component after a rig splits at its art',
+	split([instance('c1', 'spriteOnly'), rig('r'), instance('c2', 'spriteOnly'), sprite('top')]) ===
+		'c1,r,c2|c2,top',
+);
+check(
+	'a sprite after a component holding a rig splits',
+	split([instance('c', 'rigOnly'), sprite('over')]) === 'c|over',
+);
+check(
+	'a rig under art inside a component splits the component',
+	split([instance('c', 'rigThenArt')]) === 'c|c',
+);
+const nested = depthSegments(scene([instance('o', 'outer')]), defs);
+check(
+	'a rig under art inside a NESTED component splits it at that art',
+	nested.length === 2 &&
+		depthSegmentOf(nested[0].segmentOf, ['o', 'under']) === 0 &&
+		depthSegmentOf(nested[0].segmentOf, ['o', 'inner', 'r']) === 0 &&
+		depthSegmentOf(nested[0].segmentOf, ['o', 'inner', 'over']) === 1,
+);
+check(
+	'a coded text anchor splits like text',
+	split([
+		{ ...group('hud', []), bind: { component: 'balance' }, preview: { style: 'text' } },
+		sprite('s'),
+	]) === 'hud|s',
+);
+const rigArt: DepthArt = {
+	params: {},
+	instanceParams: (n, d) => ({
+		...Object.fromEntries((d.params ?? []).map((p) => [p.key, p.default])),
+		...n.params,
+	}),
+	// A rig-skinned anchor resolves to a rig only where the renderers try it: at the top of the screen
+	// (no bundle) or under an instance with an authored rig bundle — never inside a plain group.
+	anchorIsRig: (n, rigBundle) =>
+		n.bind?.component === 'rigVisual' && (rigBundle === undefined || rigBundle === 'authored'),
+	reelRigs: false,
+	cardParams: (d) => Object.fromEntries((d.params ?? []).map((p) => [p.key, p.default])),
+};
+const splitArt = (nodes: LayoutNode[]): string =>
+	depthSegments(scene(nodes), defs, undefined, rigArt)
+		.map((seg) => seg.nodes.map((n) => n.id).join(','))
+		.join('|');
+check(
+	'a bound anchor whose stand-in is a rig splits the sprite after it',
+	splitArt([{ ...group('show', []), bind: { component: 'rigVisual' } }, sprite('s')]) === 'show|s',
+);
+check(
+	'…but without the resolved art it draws on the 2D canvas',
+	split([{ ...group('show', []), bind: { component: 'rigVisual' } }, sprite('s')]) === 'show,s',
+);
+check(
+	'a rig-skinned part inside an instance with a rig param splits its art after it',
+	splitArt([instance('v', 'visual')]) === 'v|v',
+);
+check(
+	'…and an instance with no rig param draws that part on the 2D canvas',
+	splitArt([instance('v', 'plainVisual')]) === 'v',
+);
+check(
+	'a bound rig anchor inside a plain group at screen level draws on the 2D canvas',
+	splitArt([
+		group('g', [{ ...group('show', []), bind: { component: 'rigVisual' } }]),
+		sprite('s'),
+	]) === 'g,s',
+);
+check(
+	'a bone rider inside an instance ranks as a rig',
+	splitArt([instance('r', 'reveal')]) === 'r|r',
+);
+check(
+	'…and without the resolved art it draws on the 2D canvas',
+	split([instance('r', 'reveal')]) === 'r',
+);
+const board: LayoutNode = {
+	kind: 'reelGrid',
+	id: 'board',
+	x: 0,
+	y: 0,
+	reels: 5,
+	rows: 3,
+	cellSize: 100,
+};
+const reels = depthSegments(scene([board, sprite('frame')]), defs, undefined, {
+	...rigArt,
+	reelRigs: true,
+});
+check(
+	'a reel board with rig symbols spans 2D and rig, so the frame after it splits off',
+	reels.map((seg) => seg.nodes.map((n) => n.id).join(',')).join('|') === 'board|frame' &&
+		depthSegmentOf(reels[0].segmentOf, ['frame']) === 1,
+);
+check(
+	'…and a reel board with no rig symbols keeps the frame in its segment',
+	splitArt([board, sprite('frame')]) === 'board,frame',
+);
+
+// 2c. A repeater's cards draw their text on the text layer, and a count repeater's rigs on the rig
+// layer, so art after the repeater draws over them only in a new segment.
+check(
+	'a sprite after a repeater with text cards splits',
+	split([repeater('shop', 'card'), sprite('s')]) === 'shop|s',
+);
+check(
+	'…and a repeater whose cards are plain art does not',
+	split([repeater('shop', 'plainCard'), sprite('s')]) === 'shop,s',
+);
+check(
+	'a sprite after a count repeater of rig cards splits',
+	split([repeater('pips', 'rigCard', true), sprite('s')]) === 'pips|s',
+);
+check(
+	"…but a source repeater draws its cards' rigs on the 2D canvas",
+	split([repeater('list', 'rigCard'), sprite('s')]) === 'list,s',
+);
+check(
+	'text after a repeater with text cards shares the segment',
+	split([repeater('shop', 'card'), text('t')]) === 'shop,t',
 );
 
 // 3. The split reaches inside: an FX under art in a nested component or a group.
