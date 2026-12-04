@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 import { canSwap, createBoard, findMoves } from '../packages/engine-mechanics/src/board.js';
 import { createMockRgs, MATCH3_TOTAL_TABLE } from './mock-rgs-server-match3.mjs';
+import { inTestServerImage } from './test-server-image.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -71,13 +72,12 @@ for (const script of [
 		/const MOCK_PROTOCOLS = \[[^\]]*'match3'/.test(read(script)),
 		`${script.split('/').pop()} knows match3`,
 	);
-const dockerfile = read('services/test-server/Dockerfile');
 for (const file of [
 	'scripts/mock-rgs-server-match3.mjs',
 	'packages/engine-mechanics/src/board.js',
 	'packages/engine-mechanics/package.json',
 ])
-	check(dockerfile.includes(file), `the test-server image copies ${file}`);
+	check(inTestServerImage(file), `the test-server image copies ${file}`);
 check(MAPPINGS.match3 === MAPPINGS.identity, 'PUBLIC_RGS_GAME=match3 maps by identity');
 
 const docOf = (name) =>
