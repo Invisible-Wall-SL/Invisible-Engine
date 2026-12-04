@@ -73,6 +73,7 @@ const layoutNodeFields: Record<AllKeys<LayoutNode>, true> = {
 	assetKey: true,
 	region: true,
 	keepAspect: true,
+	boxFit: true,
 	slice: true,
 	tint: true,
 	defaultAnimation: true,
