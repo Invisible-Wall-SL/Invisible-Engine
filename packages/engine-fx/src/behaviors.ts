@@ -12,12 +12,12 @@
  *
  * Both are plain classes matching the library's `IEmitterBehavior` duck type (`order` +
  * `initParticles`, optional `updateParticle`) — the same pluggable seam Tier C's `spineParticle`
- * behavior stands on. They import nothing but `./forces`, `./sprite`, `./path` and `./material`
- * (the `fxForces`, `fxSprite`, `fxPath` and `fxMaterial` behaviors, registered here beside them;
- * `./material` reads `./bindArt` and a particle-emitter TYPE, nothing at run time): no PixiJS and
- * no particle-emitter code, so this module stays pure and headlessly unit-coverable like the rest of
- * `engine-fx`. Registration therefore takes the `Emitter` class as an ARGUMENT
- * ({@link registerFxBehaviors}) rather than importing it.
+ * behavior stands on. They import nothing but `./forces`, `./sprite`, `./path`, `./burst` and
+ * `./material` (the `fxForces`, `fxSprite`, `fxPath`, `fxBurst` and `fxMaterial` behaviors,
+ * registered here beside them; `./material` reads `./bindArt` and a particle-emitter TYPE, nothing
+ * at run time): no PixiJS and no particle-emitter code, so this module stays pure and headlessly
+ * unit-coverable like the rest of `engine-fx`. Registration therefore takes the `Emitter` class as
+ * an ARGUMENT ({@link registerFxBehaviors}) rather than importing it.
  *
  * ⚠ A config only carries these types when the author actually enables the feature, so every
  * effect that doesn't use them stays 100% stock. A doc that DOES use them needs
@@ -27,6 +27,7 @@
  * (which every launcher-side stage — `/fx`, the Scene Editor, the Rigger/Symbols overlay — imports).
  */
 
+import { FX_BURST_BEHAVIOR_TYPE, FxBurstBehavior } from './burst';
 import { FX_FORCES_BEHAVIOR_TYPE, FxForcesBehavior } from './forces';
 import { FxMaterialBehavior } from './material';
 import { FX_PATH_BEHAVIOR_TYPE, FxPathBehavior, installFxEmitterTick } from './path';
@@ -405,11 +406,13 @@ export const FX_BEHAVIOR_TYPES = [
 	FX_FORCES_BEHAVIOR_TYPE,
 	FX_SPRITE_BEHAVIOR_TYPE,
 	FX_PATH_BEHAVIOR_TYPE,
+	FX_BURST_BEHAVIOR_TYPE,
 ];
 
 /**
  * Teach an `Emitter` class the FX behaviors, and `fxMaterial`, which no authored config carries
- * (the material renderer injects it), and install the tick hook `fxPath` keeps its clock with.
+ * (the material renderer injects it), and install the tick hook `fxPath` and `fxBurst` keep their
+ * clocks with.
  * Idempotent (the library's registry is a plain map keyed by `type`), so every renderer can call it
  * unconditionally at module load.
  */
@@ -422,5 +425,6 @@ export function registerFxBehaviors(emitter: FxBehaviorRegistrar): void {
 	emitter.registerBehavior(FxSpriteBehavior as never);
 	emitter.registerBehavior(FxMaterialBehavior as never);
 	emitter.registerBehavior(FxPathBehavior as never);
+	emitter.registerBehavior(FxBurstBehavior as never);
 	installFxEmitterTick(emitter);
 }

@@ -13,6 +13,8 @@
 import {
 	EFFECT_DOC_VERSION,
 	FX_ALPHA_BEHAVIOR_TYPE,
+	FX_BURST_BEHAVIOR_TYPE,
+	FX_BURST_DEFAULT,
 	FX_COLOR_OVERLAY_BEHAVIOR_TYPE,
 	FX_FORCES_BEHAVIOR_TYPE,
 	FX_PATH_BEHAVIOR_TYPE,
@@ -22,7 +24,11 @@ import {
 	FX_SPRITE_BEHAVIOR_TYPE,
 	behaviorsOf,
 	defaultFxForce,
+	fxBurstCount,
+	fxBurstFromStock,
+	fxBurstLifetime,
 	fxPathInUse,
+	readFxBurst,
 	readFxPath,
 	readFxForce,
 	readFxForces,
@@ -33,6 +39,8 @@ import {
 	type EffectDoc,
 	type EmitterConfigV3,
 	type EmitterLayer,
+	type FxBurst,
+	type FxBurstConfig,
 	type FxForce,
 	type FxForceKind,
 	type FxPath,
@@ -329,7 +337,7 @@ export function spawnShape(config: EmitterConfigV3):
  */
 export function setCoreParam(
 	config: EmitterConfigV3,
-	param: 'frequency' | 'maxParticles' | 'lifetimeMin' | 'lifetimeMax',
+	param: 'frequency' | 'particlesPerWave' | 'maxParticles' | 'lifetimeMin' | 'lifetimeMax',
 	value: number,
 ): EmitterConfigV3 {
 	const next: EmitterConfigV3 = JSON.parse(JSON.stringify(config));
@@ -338,6 +346,9 @@ export function setCoreParam(
 		case 'frequency':
 			// 0 ⇒ infinite spawns per frame; keep a small positive floor.
 			next.frequency = Math.max(0.001, v);
+			break;
+		case 'particlesPerWave':
+			next.particlesPerWave = Math.max(1, Math.round(v));
 			break;
 		case 'maxParticles':
 			next.maxParticles = Math.max(1, Math.round(v));
@@ -940,61 +951,98 @@ export function setParticleSpin(
 // ---------------------------------------------------------------------------
 // Burst spawn — a fifth spawn KIND (explosions, fireworks, coin pops).
 //
-// `spawnBurst` sends particles out in evenly-spaced angles from a point or
-// ring. It is a SPAWN-position behavior like `spawnShape`, and the two have no
-// defined order between them in the library — so they are MUTUALLY EXCLUSIVE
-// (exactly one spawn-position behavior). Critically, `spawnBurst` also SETS each
-// particle's launch `rotation` (its fan angle), and runs FIRST (order Spawn);
-// the `rotation`/`rotationStatic` behaviors run later (order Normal) and `+=`
-// onto it — so an omnidirectional `rotationStatic{0,360}` would randomize the
-// burst back into a plain spray. Therefore burst OWNS direction: selecting it
-// strips the rotation behavior (the Emission section hides), and switching back
-// to a shape restores an omnidirectional `rotationStatic` so movement has a
-// direction again. `setSpawnKind` is the single switch that keeps this invariant.
+// A burst sends each wave out from a point or ring in a pattern. It is a SPAWN-position
+// behavior like `spawnShape`, and the two have no defined order between them in the library —
+// so they are MUTUALLY EXCLUSIVE (exactly one spawn-position behavior). A burst also SETS each
+// particle's launch `rotation` (its angle), and runs FIRST (order Spawn); the
+// `rotation`/`rotationStatic` behaviors run later (order Normal) and `+=` onto it — so an
+// omnidirectional `rotationStatic{0,360}` would randomize the burst back into a plain spray.
+// Therefore burst OWNS direction: selecting it strips the rotation behavior (the Emission section
+// hides), and switching back to a shape restores an omnidirectional `rotationStatic` so movement
+// has a direction again. `setSpawnKind` is the single switch that keeps this invariant.
+//
+// Two behaviors read as a burst. New bursts write `fxBurst` (engine-fx `burst.ts`), whose pattern
+// is laid over the wave it is handed, so the ring stays closed whatever the count. A saved stock
+// `spawnBurst` is never rewritten on load; the first burst-field edit converts it to an `fxBurst`
+// with the `spacing` pattern, which reproduces the stock maths exactly, then applies the edit.
+// Timing is the emitter's: particles per burst = `particlesPerWave`, interval = `frequency`, and
+// the burst count is `emitterLifetime` (`fxBurstLifetime` / `fxBurstCount`).
 // ---------------------------------------------------------------------------
 
 /** Every authoring spawn kind: the four shapes, the burst emitter and a path (`fxPath` along). */
 export type SpawnKind = SpawnShapeKind | 'burst' | 'path';
 
-/** Default burst params for a fresh burst — a fine, even ring fan from the origin. */
-function defaultBurst(): Record<string, unknown> {
-	return { spacing: 30, start: 0, distance: 0 };
+const STOCK_BURST = 'spawnBurst';
+const BURST_TYPES = [STOCK_BURST, FX_BURST_BEHAVIOR_TYPE];
+
+/** A fresh burst: an even ring of 12 from the centre, once a second. */
+const NEW_BURST_PER_WAVE = 12;
+const NEW_BURST_INTERVAL = 1;
+
+/** The burst fields `setBurst` writes (all but `pattern` are numbers). */
+export type BurstNumberField = Exclude<keyof FxBurst, 'pattern'>;
+
+/** A burst as the inspector shows it: the pattern, and the emitter fields that time it. */
+export interface BurstModel extends FxBurst {
+	/** A stock `spawnBurst` (converted to `fxBurst` on its first edit). */
+	stock: boolean;
+	perBurst: number;
+	/** How many bursts one emission fires; 0 = endless. */
+	bursts: number;
+	/** Seconds between bursts (`frequency`). */
+	interval: number;
 }
 
-/** The burst params (`undefined` when the config has no `spawnBurst` behavior). */
-export function burst(
-	config: EmitterConfigV3,
-): { spacing: number; start: number; distance: number } | undefined {
-	const b = behaviorsOf(config).find((x) => x.type === 'spawnBurst');
+const burstEntry = (config: EmitterConfigV3): BehaviorEntry | undefined =>
+	behaviorsOf(config).find((b) => BURST_TYPES.includes(b.type));
+
+/** The burst (`undefined` when the config has neither `fxBurst` nor a stock `spawnBurst`). */
+export function burst(config: EmitterConfigV3): BurstModel | undefined {
+	const b = burstEntry(config);
 	if (!b) return undefined;
+	const stock = b.type === STOCK_BURST;
+	const count = fxBurstCount(config.emitterLifetime, config.frequency);
 	return {
-		spacing: Number(b.config.spacing ?? 0),
-		start: Number(b.config.start ?? 0),
-		distance: Number(b.config.distance ?? 0),
+		...readFxBurst(stock ? fxBurstFromStock(b.config) : (b.config as FxBurstConfig)),
+		stock,
+		perBurst: Math.max(1, Math.round(Number(config.particlesPerWave) || 1)),
+		bursts: Number.isFinite(count) ? count : 0,
+		interval: Number(config.frequency) || 0,
 	};
 }
 
 /**
- * The active spawn kind: `'burst'` when a `spawnBurst` behavior is present, otherwise the
+ * The active spawn kind: `'burst'` when a burst behavior is present, otherwise the
  * `spawnShape` kind (point/circle/ring/rectangle), or `undefined` for a config with neither.
  */
 export function spawnKind(config: EmitterConfigV3): SpawnKind | undefined {
 	if (pathOf(config)?.emit === 'along') return 'path';
-	if (behaviorsOf(config).some((b) => b.type === 'spawnBurst')) return 'burst';
+	if (burstEntry(config)) return 'burst';
 	return spawnShape(config)?.kind;
+}
+
+/** A new burst's emitter: a single-particle stream becomes 12 a wave, once a second. */
+function seedBurstTiming(config: EmitterConfigV3): EmitterConfigV3 {
+	if ((Number(config.particlesPerWave) || 1) > 1) return config;
+	const next = cloneConfig(config);
+	next.particlesPerWave = NEW_BURST_PER_WAVE;
+	next.frequency = NEW_BURST_INTERVAL;
+	next.maxParticles = Math.max(Number(next.maxParticles) || 0, NEW_BURST_PER_WAVE);
+	return next;
 }
 
 /**
  * Switch the spawn kind immutably, keeping exactly one spawn-position behavior:
- * - `'burst'` → drop `spawnShape` + BOTH rotation behaviors, add `spawnBurst` (preserving any
- *   prior burst params). Burst owns direction, so the Emission controls drop out.
- * - a shape → drop `spawnBurst`; if no rotation behavior remains (e.g. coming back FROM burst),
+ * - `'burst'` → drop `spawnShape` + BOTH rotation behaviors and keep any burst there is (a stock
+ *   one stays stock), else add an `fxBurst` ring and give a single-particle stream burst timing.
+ *   Burst owns direction, so the Emission controls drop out.
+ * - a shape → drop the burst; if no rotation behavior remains (e.g. coming back FROM burst),
  *   restore an omnidirectional `rotationStatic` so movement has a launch direction again; then
  *   write the shape via `setSpawnShape` (params preserved / defaulted exactly as before).
  */
 export function setSpawnKind(config: EmitterConfigV3, kind: SpawnKind): EmitterConfigV3 {
 	if (kind === 'path') {
-		let next = removeBehaviors(config, 'spawnShape', 'spawnBurst');
+		let next = removeBehaviors(config, 'spawnShape', ...BURST_TYPES);
 		if (!rotationBehavior(next)) {
 			next = cloneConfig(next);
 			behaviorsOf(next).push({ type: 'rotationStatic', config: { min: 0, max: 360 } });
@@ -1009,15 +1057,13 @@ export function setSpawnKind(config: EmitterConfigV3, kind: SpawnKind): EmitterC
 		});
 	}
 	if (kind === 'burst') {
-		const prior = burst(config);
 		const stripped = removeBehaviors(config, 'spawnShape', 'rotation', 'rotationStatic');
-		return upsertBehavior(
-			stripped,
-			'spawnBurst',
-			() => (prior as Record<string, unknown> | undefined) ?? defaultBurst(),
-		);
+		if (burstEntry(stripped)) return stripped;
+		const next = seedBurstTiming(stripped);
+		behaviorsOf(next).push({ type: FX_BURST_BEHAVIOR_TYPE, config: { ...FX_BURST_DEFAULT } });
+		return next;
 	}
-	let next = removeBehaviors(config, 'spawnBurst');
+	let next = removeBehaviors(config, ...BURST_TYPES);
 	if (!rotationBehavior(next)) {
 		const seeded = cloneConfig(next);
 		behaviorsOf(seeded).push({ type: 'rotationStatic', config: { min: 0, max: 360 } });
@@ -1026,21 +1072,96 @@ export function setSpawnKind(config: EmitterConfigV3, kind: SpawnKind): EmitterC
 	return setSpawnShape(next, kind);
 }
 
-/** Set one burst field immutably (forces a `spawnBurst` behavior, stripping any `spawnShape`/rotation). */
+/**
+ * The config with its burst as an `fxBurst` (a clone): a stock `spawnBurst` is replaced in place by
+ * its exact `spacing`-pattern equivalent; no burst at all switches to the burst kind first.
+ */
+function withFxBurst(config: EmitterConfigV3): { next: EmitterConfigV3; entry: BehaviorEntry } {
+	const seeded = burstEntry(config) ? cloneConfig(config) : setSpawnKind(config, 'burst');
+	const behaviors = behaviorsOf(seeded);
+	const i = behaviors.findIndex((b) => BURST_TYPES.includes(b.type));
+	if (behaviors[i].type === STOCK_BURST) {
+		behaviors[i] = {
+			type: FX_BURST_BEHAVIOR_TYPE,
+			config: fxBurstFromStock(behaviors[i].config) as Record<string, unknown>,
+		};
+	}
+	return { next: withBehaviors(seeded, behaviors), entry: behaviors[i] };
+}
+
+/**
+ * Set one burst field immutably (forces an `fxBurst`, converting a stock burst first). A thin ring
+ * stays thin when its radius moves; the inner radius never passes the radius.
+ */
 export function setBurst(
 	config: EmitterConfigV3,
-	field: 'spacing' | 'start' | 'distance',
+	field: BurstNumberField,
 	value: number,
 ): EmitterConfigV3 {
-	const seeded = burst(config) ? config : setSpawnKind(config, 'burst');
-	return upsertBehavior(
-		seeded,
-		'spawnBurst',
-		() => ({ ...defaultBurst(), [field]: value }),
-		(b) => {
-			b.config[field] = value;
-		},
-	);
+	const { next, entry } = withFxBurst(config);
+	const b = readFxBurst(entry.config as FxBurstConfig);
+	const v = Number.isFinite(value) ? value : 0;
+	const c = entry.config;
+	switch (field) {
+		case 'radius':
+			if (b.innerRadius === b.radius) c.innerRadius = v;
+			else c.innerRadius = Math.min(b.innerRadius, v);
+			c.radius = v;
+			break;
+		case 'innerRadius':
+			c.innerRadius = Math.min(v, b.radius);
+			break;
+		case 'arc':
+			c.arc = Math.min(360, Math.max(0, v));
+			break;
+		case 'jitter':
+			c.jitter = Math.min(180, Math.max(0, v));
+			break;
+		default:
+			c[field] = v;
+	}
+	return next;
+}
+
+/** Set the burst's pattern immutably (forces an `fxBurst`, converting a stock burst first). */
+export function setBurstPattern(
+	config: EmitterConfigV3,
+	pattern: FxBurst['pattern'],
+): EmitterConfigV3 {
+	const { next, entry } = withFxBurst(config);
+	entry.config.pattern = pattern;
+	return next;
+}
+
+/**
+ * Set the burst's timing immutably — the emitter fields only, so a stock burst stays stock:
+ * `perBurst` → `particlesPerWave` (max particles grows to hold one burst), `interval` →
+ * `frequency`, `bursts` → `emitterLifetime` (0 = endless). Changing the interval keeps the count.
+ */
+export function setBurstTiming(
+	config: EmitterConfigV3,
+	field: 'perBurst' | 'bursts' | 'interval',
+	value: number,
+): EmitterConfigV3 {
+	const next = cloneConfig(config);
+	const v = Number.isFinite(value) ? value : 0;
+	const count = fxBurstCount(config.emitterLifetime, config.frequency);
+	switch (field) {
+		case 'perBurst': {
+			const n = Math.max(1, Math.round(v));
+			next.particlesPerWave = n;
+			next.maxParticles = Math.max(Number(next.maxParticles) || 0, n);
+			break;
+		}
+		case 'interval':
+			next.frequency = Math.max(0.001, v);
+			if (Number.isFinite(count)) next.emitterLifetime = fxBurstLifetime(count, next.frequency);
+			break;
+		case 'bursts':
+			next.emitterLifetime = fxBurstLifetime(Math.max(0, Math.round(v)), next.frequency);
+			break;
+	}
+	return next;
 }
 
 // ---------------------------------------------------------------------------
@@ -1360,9 +1481,9 @@ const moveSpeed = (start: number, end: number): BehaviorEntry => ({
 		minMult: 0.8,
 	},
 });
-const burstShape = (spacing: number, start: number, distance: number): BehaviorEntry => ({
-	type: 'spawnBurst',
-	config: { spacing, start, distance },
+const ringBurst = (radius: number): BehaviorEntry => ({
+	type: FX_BURST_BEHAVIOR_TYPE,
+	config: { ...FX_BURST_DEFAULT, pattern: 'ring', radius, innerRadius: radius },
 });
 const blend = (mode: BlendKind): BehaviorEntry => ({
 	type: 'blendMode',
@@ -1375,11 +1496,13 @@ function baseConfig(over: {
 	maxParticles: number;
 	behaviors: BehaviorEntry[];
 	emitterLifetime?: number;
+	particlesPerWave?: number;
 }): EmitterConfigV3 {
 	return {
 		lifetime: over.lifetime,
 		frequency: over.frequency,
 		emitterLifetime: over.emitterLifetime ?? -1,
+		...(over.particlesPerWave ? { particlesPerWave: over.particlesPerWave } : {}),
 		maxParticles: over.maxParticles,
 		pos: { x: 0, y: 0 },
 		addAtBack: false,
@@ -1481,15 +1604,16 @@ export const FX_PRESETS: FxPreset[] = [
 		build: () =>
 			baseConfig({
 				lifetime: { min: 0.4, max: 0.9 },
-				frequency: 0.001,
+				frequency: 0.1,
+				particlesPerWave: 24,
 				maxParticles: 600,
-				emitterLifetime: 0.12,
+				emitterLifetime: fxBurstLifetime(1, 0.1),
 				behaviors: [
 					alpha(1, 0),
 					scale(0.6, 0.1),
 					colorList('#fff3c2', '#ff3b1d'),
 					accel(0, 400, 800, 1200, true),
-					burstShape(8, 0, 4),
+					ringBurst(4),
 					blend('add'),
 				],
 			}),
