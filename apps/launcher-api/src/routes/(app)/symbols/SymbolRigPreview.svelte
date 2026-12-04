@@ -23,11 +23,13 @@
 		size: number;
 		/** Reports the bundle's animation names once loaded (drives the cell editor). */
 		onAnimations?: (names: string[]) => void;
+		/** Reports a bundle that could not be loaded (the preview then says "no rig"). */
+		onFailed?: () => void;
 		/** Bumped by the page's "Reload from R2" — re-fetches the skeleton + pages
 		 *  (with a fresh `?v=`) so a re-exported bundle refreshes without a reload. */
 		reloadToken?: number;
 	}
-	let { assetKey, animationName, size, onAnimations, reloadToken = 0 }: Props = $props();
+	let { assetKey, animationName, size, onAnimations, onFailed, reloadToken = 0 }: Props = $props();
 
 	let canvas: HTMLCanvasElement | null = $state(null);
 	let gl: WebGLRenderingContext | null = null;
@@ -98,6 +100,7 @@
 		}
 		if (!inst) {
 			status = 'error';
+			onFailed?.();
 			return;
 		}
 		if (!renderer && canvas) renderer = createSceneRenderer(canvas, gl);

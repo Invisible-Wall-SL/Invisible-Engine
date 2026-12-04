@@ -16,10 +16,14 @@ import { listProjectAssets } from '$lib/server/projectAssets';
 import { projectGameType, projectName } from '$lib/server/projects';
 import { fetchServerPaylines, projectServerGameKeys } from '$lib/server/rgsConfig';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
+import { loadPublishedSymbolDefaults, symbolDefaultsFor } from '$lib/server/symbolDefaults';
+import { loadSymbolsDoc } from '$lib/server/symbolsStorage';
 import { loadTestServerManifest } from '$lib/server/testServerManifest';
 import { resolveToolScope } from '$lib/server/toolScope';
 import { getToolOverrides } from '$lib/server/userToolAccess';
+import { configSectionsOf } from 'game-config';
 import type { PageServerLoad } from './$types';
+import { infoSymbolArt } from './infoPictures';
 import { pageIssues, screensProjection } from './pageDoc';
 
 /**
@@ -108,6 +112,26 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			)
 		: [];
 
+	// Each symbol's static art, for the Game info card's picture thumbnails (a rule's picture is a
+	// symbol or an atlas region): the symbols doc's static cell over the project's published
+	// defaults, else its kind's — what Invisible Symbols shows. Only a config with that card (the
+	// slots) pays the two reads; a failed read leaves the thumbnails as the symbols' ids.
+	const symbolArt =
+		doc && configSectionsOf(doc).has('paylines')
+			? await Promise.all([
+					loadSymbolsDoc(clientKey, projectKey),
+					loadPublishedSymbolDefaults(clientKey, projectKey),
+				]).then(
+					([authored, published]) =>
+						infoSymbolArt(
+							Object.keys(doc.symbols),
+							(published ?? symbolDefaultsFor(gameType)).symbols,
+							authored.symbols,
+						),
+					() => ({}),
+				)
+			: {};
+
 	// The template default the "Reset to template default" action restores. Sent even when the
 	// project is already on it (source === 'template') so the button works after any edit without a
 	// round-trip. Null only if the generated defaults are broken (see `gameConfigDefaults.ts`).
@@ -179,6 +203,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		spines: assets.spines.map((s) => ({ name: s.name, key: s.key, shared: s.shared })),
 		clips,
 		infoFonts: await infoFontsRead,
+		symbolArt,
 		projection,
 		// Validate server-side too, so the page shows issues on FIRST paint (before any edit fires
 		// the client validator) — a pasted-in config that lies is visible immediately.

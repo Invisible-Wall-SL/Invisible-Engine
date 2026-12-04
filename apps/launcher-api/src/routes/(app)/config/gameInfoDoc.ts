@@ -193,6 +193,22 @@ export function infoBlockIssues<I extends { path: string }>(
 	);
 }
 
+/**
+ * The issues on ONE author rule. The validator names an author rule by its place in the page's
+ * `custom` list (`info.sections.<page>.custom.<index>…`), not by its id.
+ */
+export function infoCustomBlockIssues<I extends { path: string }>(
+	issues: readonly I[],
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+): I[] {
+	const index = doc.info?.sections?.[sectionId]?.custom?.findIndex((c) => c.id === blockId) ?? -1;
+	if (index < 0) return [];
+	const at = `info.sections.${sectionId}.custom.${index}`;
+	return issues.filter((i) => i.path === at || i.path.startsWith(`${at}.`));
+}
+
 /** What the game shows, under `ctx` (the preview passes {@link PREVIEW_INFO_CTX}). */
 export const previewGameInfo = (doc: GameConfigDoc, ctx: GameInfoContext = PREVIEW_INFO_CTX) =>
 	resolveGameInfo(doc, ctx);

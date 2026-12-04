@@ -789,6 +789,65 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-04 — **Game info pages Phase 5, the `/config` half: a picture per rule, the page look,
+  the page bottom** (`docs/design/game-info-pages.md` §3, §7; branch
+  `claude/fervent-feynman-frak4r`). How to use it: [tools/game-config](../tools/game-config.md)
+  "Game info". Launcher only — the runtime half is the entry below and [engine.md](engine.md); no
+  republish for this half.
+  - **Picture per rule** (`GameInfoSection.svelte`, generated and author rules): the symbol-id
+    dropdown is a picture row — a button with the picture's thumbnail and name (_default_ tag for
+    the generated one, _No picture_), size and side menus while the rule has a picture, a bin
+    (`{ kind: 'none' }`) and a reset (shown when a default exists and is not showing). The button
+    opens a picker with two sources: **Symbols** (every dictionary symbol as a thumbnail) and
+    **Art** (the shared `RegionPicker`, `scoped`, over `data.pickSheets` — the list `/config`
+    already loads for card graphics; its × is the default).
+  - **Thumbnails** (`InfoPicture.svelte`): an art picture or a sprite symbol goes through Invisible
+    Symbols' `SymbolSpritePreview` over a frame index of the project's sheets, then the engine's
+    built-in ones, read when the card's body is on screen (a folded card reads nothing). A rig
+    symbol is a still: `RigStills.svelte` draws each wanted (bundle, animation) once through ONE
+    hidden `SymbolRigPreview` and keeps the image, so the picker never opens a WebGL context per
+    tile (the ~16-context cap); `SymbolRigPreview` gained an optional `onFailed`. A symbol with no
+    static art, a flipbook static (the game's `infoManifest` draws only a sprite or a rig) or a
+    rig that cannot be read shows its id in a dashed box.
+  - **Symbol art** (`+page.server.ts` `symbolArt`, slots only — two more reads: the symbols doc and
+    the published symbol defaults, a failed read ⇒ ids): `infoPictures.ts` `infoSymbolArt` = the
+    symbols doc's `static` cell over the published defaults, else the kind's committed ones, a
+    default rig by its `previewKey` — the rule `/symbols` `effectiveCell` and the Scene Editor's
+    reel preview follow.
+  - **Page look**: the theme row has Heading and Background colours beside Title / Text / Accent
+    (each shows the colour the game falls back to; opening a picker and closing it unchanged stores
+    nothing) and an Opacity slider (0–100%). A second row, **Page bottom**, has one number field
+    per `INFO_LAYOUT_KINDS` entry (placeholder `INFO_PAGE_DEFAULT_BOTTOM`, reset icon, InfoTip),
+    buffered like the text fields. `info.theme` issues (opacity range, a bottom over 900) show
+    under the rows; a rule's picture issues show on its card — an author rule's too
+    (`infoCustomBlockIssues`: the validator names it by its `custom` index).
+  - **Preview**: pictures at their size and side (`infoPictureBox`, `INFO_PICTURE_SCALE`), heading
+    colour, the background colour and opacity over a chequered stand-in for the game
+    (`infoDimCss`), and under it a frame of one layout's default reference screen
+    (`DEFAULT_LAYOUT_PROFILE`) with the page above the HUD strip (`infoPageFrame`); the layout is
+    picked on the frame or by focusing a bottom field.
+  - **`symbols/spriteIndex.ts`** `spriteIndexOf` — the frame index as a pure function (first sheet
+    wins; manifest-scoped, source-scoped, bare and unique-stem keys).
+    ⏳ `/symbols/+page.svelte` still builds the same index inline: switching it to `spriteIndexOf`
+    removes two `Map`s from that file, so its `svelte/prefer-svelte-reactivity` count in the root
+    `eslint-suppressions.json` must drop 4 → 2 in the same change (not done here: that file was
+    outside this change's scope).
+  - **Verified:** `check:game-info-config` (51 checks; new: symbol art, rig refs, picture state and
+    name, picture boxes, an author rule's issues, colours, dim, opacity, page frame, the frame
+    index, wiring), `pnpm check:game-info`, `check:game-config-family` (580),
+    `check:svelte --only apps/launcher-api` at baseline 44, `check:undefined-names`, eslint +
+    prettier on changed files, `pnpm --filter launcher-api build`. In Chromium (DPR 2) through a throwaway Vite harness
+    mounting the real `GameInfoSection` on the Book of Thermopylae preset — not the signed-in page,
+    which needs a DB; the project's two atlases were MOCKED from the engine's vendored sheets and
+    one symbol's static was pointed at the vendored `reelhouse` rig: pick a symbol, pick an atlas
+    region, size / side, remove, reset, a rule with no default, an author rule, heading and
+    background colours, opacity, page bottoms, the four validation messages, read-only; no console
+    error. The signed-in page, a real project's atlases and rigs, and a save are owner-verify-owed.
+  - **Gaps:** rig thumbnails need `/api/editor/rig`, which is gated to the Editor tool only (every
+    role with Game Config has it today; a user granted Game Config alone sees ids). A rig whose
+    static animation is invisible at its first frame gives an empty still. The frame uses the
+    default reference screens, not a project's authored layout profile.
+
 - 2026-12-04 — **Game info pages Phase 5 schema: pictures, page height, colours**
   (`docs/design/game-info-pages.md` §7.1; branch `claude/fervent-feynman-frak4r`; runtime half in
   [engine.md](engine.md)).
@@ -806,8 +865,7 @@ with the accessor-based files), so a new game inherits the authored-config wirin
   - **`/config` (`gameInfoDoc.ts`):** `setBlockIcon` → `setBlockPicture` + `setBlockPictureLayout`;
     new `setInfoBackgroundAlpha`, `setInfoPageBottom`; `setInfoTheme` takes `headingColor` /
     `backgroundColor`; `InfoBlockRow` has `picture` / `generatedPicture` / `pictureSize` /
-    `pictureSide`. The section's symbol dropdown writes a symbol picture and shows an art one;
-    ⏳ the art picker, size / side controls and the new theme fields are the `/config` follow-up.
+    `pictureSide`. The UI for all of it is the entry above.
   - Gates: `check:game-info` §8 (pictures, theme, validator, migration), `check:game-info-config`
     (the new setters), `check:game-info-art` (rule 8 through the real exporter); harvest unchanged
     (pictures carry no text).

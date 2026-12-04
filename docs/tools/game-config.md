@@ -1401,16 +1401,25 @@ byte-identical to a game that never touched it.
 The **Game info** card (slots only) edits the in-game info pages — what the **PAYTABLE** and
 **INFO** buttons open. The rules text is generated from this config (it follows the features,
 counts and figures you set above); this card orders, hides and renames the pages, rewords or hides
-a rule, adds your own rules and pages, and sets the coded page's font and colours. It saves with
-the rest of the config (**Save**). The **globe** icon on its header opens
+a rule, gives a rule its picture, adds your own rules and pages, and sets the page's font, colours
+and height. It saves with the rest of the config (**Save**). The **globe** icon on its header opens
 [Invisible Localization](localization.md) for the project, where every one of these strings is
 listed for translation.
 
 - **Font and colours** (top row) — _Font_ lists the project's web fonts from Invisible Font Maker
   and the shared library (a bitmap font cannot draw the coded page); _Engine default_ stores
-  nothing. _Title_ (page titles and rule headings), _Text_ (rule bodies) and _Accent_ (borders, the
-  scrollbar) each show the engine's colour with "default" until you pick one; the **reset** icon
-  beside a picked colour goes back to the default.
+  nothing. Five colours: _Title_ (the page's name), _Heading_ (each rule's heading — it follows the
+  title's colour until you pick one), _Text_ (rule bodies), _Accent_ (buttons, the scrollbar) and
+  _Background_ (the dim drawn over the game behind the page). Each shows the colour the game draws
+  with "default" until you pick one; the **reset** icon beside a picked colour goes back to the
+  default. _Opacity_ (0–100%) is how much of the game the background hides: 100% hides it, 0%
+  leaves it in full view; the engine's is 92%.
+- **Page bottom** (second row) — one field per layout (_Desktop_, _Landscape_, _Tablet_,
+  _Portrait_): where the info page and its background stop, in pixels up from the bottom of that
+  layout's reference screen, so the bottom HUD (balance, bet, spin) stays visible under the page.
+  An empty field is the engine's default, shown in grey (159 / 189 / 204 / 222); raise it when your
+  HUD is taller. The **reset** icon beside a filled field goes back to the default. More than 900
+  is refused (the page would have no room), with the reason in red under the row.
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
   opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber
@@ -1427,16 +1436,39 @@ listed for translation.
   figure moved — say the award went from 10 to 12 spins), the rule is tagged **stale** and an amber
   bar offers **Accept new text** (keep your wording, now checked against the new text) or
   **Revert** (back to the generated text). _Hide_ leaves a rule out; MAX WIN, RTP and MALFUNCTION
-  cannot be hidden. The icon menu picks a symbol from the dictionary to draw beside the rule
-  (_Icon: S (generated)_ is the generator's own). Drag a rule's **⋮⋮** or use **↑ / ↓** to
-  reorder. **＋ Rule** adds a rule of your own (heading, body, icon; a rule needs a body); its
-  **bin** deletes it. A text field takes what you type and writes it when you leave the field (or
-  press Enter), so the preview follows then. An **orphaned override** row under the rules names a
+  cannot be hidden. Drag a rule's **⋮⋮** or use **↑ / ↓** to reorder. **＋ Rule** adds a rule of
+  your own (heading, body, picture; a rule needs a body); its **bin** deletes it. A text field
+  takes what you type and writes it when you leave the field (or press Enter), so the preview
+  follows then. An **orphaned override** row under the rules names a
   rule you reworded or hid that the game no longer generates (the feature was turned off); it does
   nothing, and its **bin** removes it.
+- **A rule's picture** (the row under its heading) — the button shows the picture the game draws
+  beside the rule: a thumbnail and its name, tagged _default_ when it is the one the game gives the
+  rule by itself (the wild on WILD, the scatter on SCATTER, the trigger symbol on the free-spins
+  rules, a coin on Hold and Win…), or _No picture_. Click it to open the picker, which has two
+  sources:
+  - **Symbols** — every symbol of the dictionary, drawn in its static art from
+    [Invisible Symbols](symbols-state-machine.md). Click one to use it. A symbol whose box shows
+    only its id has no static art the info page can draw (none bound, or a flipbook).
+  - **Art** — any region of the project's atlases and sheets, through the same region picker the
+    Scene Editor uses: open a sheet, click a frame. Its **×** goes back to the default. A picked
+    region ships with the game on the next publish even if no scene places it.
+
+  While a rule has a picture, two menus beside the button set its **size** (_Small_, _Medium_,
+  _Large_) and its **side** (_Left_, _Right_ of the text, or _Above_ it). The **bin** at the end
+  of the row removes the picture (also a default one); the **reset** icon, shown when the rule has
+  a default picture and is not showing it, brings that back. Problems show in the rule's card: a
+  picture naming a symbol the game does not have (amber — it draws nothing), or an art picture
+  that does not name its sheet (red — pick it again in the Art tab).
+
 - **Preview** (right) — the selected page as the coded info screen states it, with every operator
-  figure on (a sample bet range and credit value), in the chosen font and colours. Symbols show by
-  id; the game draws their art.
+  figure on (a sample bet range and credit value), in the chosen font and colours, over a chequered
+  stand-in for the game so the background's opacity reads. Pictures are drawn at their size and
+  side; a rig symbol is a still of its static animation. Under it, a small frame draws the page's
+  height on one layout — pick _Desktop_, _Landscape_, _Tablet_ or _Portrait_ (clicking into a
+  _Page bottom_ field picks that layout): the page's background above the dashed line, the strip
+  left to the HUD below it, and the figure under the frame. The frame is the layout's default
+  reference screen (1920 × 1080, 1920 × 1920 for tablet, 1080 × 1920 for portrait).
 
 Your wording never changes a figure, and the generated text keeps following the config: change the
 award table and the generated sentence changes with it (your wording is flagged, not rewritten).

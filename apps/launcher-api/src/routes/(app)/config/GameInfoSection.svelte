@@ -1,12 +1,29 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ColorField from '$lib/ColorField.svelte';
+	import type { PickSheet } from '$lib/pickSheets';
 	import { withProject } from '$lib/toolLinks';
 	import EditorPreviewLayout from '$lib/ui/EditorPreviewLayout.svelte';
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
-	import type { GameConfigDoc, GameConfigIssue, GameInfoPictureRef } from 'game-config';
+	import { BUILTIN_SHEETS, builtinSheetKey } from 'engine-layout';
+	import {
+		GAME_INFO_PICTURE_SIDES,
+		GAME_INFO_PICTURE_SIZES,
+		INFO_LAYOUT_KINDS,
+		INFO_PAGE_BOTTOM_MAX,
+		INFO_PAGE_DEFAULT_BOTTOM,
+		infoPictureLayout,
+		type GameConfigDoc,
+		type GameConfigIssue,
+		type GameInfoPictureSide,
+		type GameInfoPictureSize,
+		type InfoLayoutKind,
+	} from 'game-config';
+	import { fetchRegions } from '../editor/editorRegions.client';
+	import RegionPicker from '../editor/RegionPicker.svelte';
+	import { spriteIndexOf, type SpriteHit } from '../symbols/spriteIndex';
 	import {
 		acceptGeneratedText,
 		addCustomBlock,
@@ -14,6 +31,7 @@
 		deleteCustomBlock,
 		deleteCustomPage,
 		infoBlockIssues,
+		infoCustomBlockIssues,
 		infoPageRows,
 		moveBlock,
 		movePage,
@@ -22,14 +40,31 @@
 		revertBlockText,
 		setBlockHidden,
 		setBlockPicture,
+		setBlockPictureLayout,
 		setBlockText,
 		setCustomBlockText,
+		setInfoBackgroundAlpha,
+		setInfoPageBottom,
 		setInfoTheme,
 		setPageHidden,
 		setPageTitle,
 		type InfoBlockRow,
 		type InfoThemeKey,
 	} from './gameInfoDoc';
+	import InfoPicture from './InfoPicture.svelte';
+	import {
+		infoAlphaPercent,
+		infoColours,
+		infoDimCss,
+		infoPageFrame,
+		infoPictureBox,
+		infoPictureName,
+		infoPictureState,
+		infoRigRefs,
+		type InfoPictureSources,
+		type InfoSymbolArt,
+	} from './infoPictures';
+	import RigStills from './RigStills.svelte';
 
 	/**
 	 * GAME INFO of `/config` (`docs/design/game-info-pages.md` §3): the info pages the game generates
@@ -43,6 +78,8 @@
 		readOnly,
 		fonts,
 		projectKey,
+		symbolArt = {},
+		pickSheets = [],
 	}: {
 		doc: GameConfigDoc;
 		issuesFor: (prefix: string) => GameConfigIssue[];
@@ -50,6 +87,10 @@
 		/** The web fonts (CSS family) the coded page can be drawn in. */
 		fonts: string[];
 		projectKey: string;
+		/** Each symbol's static art, for the picture thumbnails (none ⇒ symbols show by id). */
+		symbolArt?: Record<string, InfoSymbolArt>;
+		/** The project's atlases and sheets: the region picker's list. */
+		pickSheets?: PickSheet[];
 	} = $props();
 
 	const snapshot = $derived($state.snapshot(doc) as GameConfigDoc);
@@ -66,27 +107,72 @@
 	const isReworded = (b: InfoBlockRow) =>
 		b.reword.heading !== undefined || b.reword.body !== undefined;
 
-	/** The symbol picker reads and writes a block's picture (the art picker, size and side are the
-	 *  Phase 5 follow-up). `ART_PICK` keeps an art picture selected while it is shown. */
-	const ART_PICK = '@art';
-	const pictureLabel = (p: GameInfoPictureRef) =>
-		p.kind === 'symbol' ? p.id : (p.key.split('::')[1] ?? p.key);
-	const symbolPick = (b: InfoBlockRow): string => {
-		if (b.picture?.kind === 'art') return ART_PICK;
-		const same = JSON.stringify(b.picture) === JSON.stringify(b.generatedPicture);
-		return b.picture?.kind === 'symbol' && !(b.generated && same) ? b.picture.id : '';
+	/**
+	 * What the picture thumbnails draw from. The frame index is read once the card's body is on
+	 * screen (a folded card reads nothing): the project's sheets first, then the engine's built-in
+	 * ones, as Invisible Symbols builds it. Rig symbols are drawn once each by `RigStills`.
+	 */
+	const BUILTIN_PICK_SHEETS = Object.keys(BUILTIN_SHEETS).map((id) => ({
+		key: builtinSheetKey(id),
+		name: id,
+	}));
+	let bodyShown = $state(false);
+	const whenShown = (_node: HTMLElement) => {
+		bodyShown = true;
+		return { destroy: () => (bodyShown = false) };
 	};
-	const pickSymbol = (sectionId: string, blockId: string, value: string) => {
-		if (value === ART_PICK) return;
-		setBlockPicture(doc, sectionId, blockId, value ? { kind: 'symbol', id: value } : undefined);
-	};
+	let spriteIndex = $state<Map<string, SpriteHit> | null>(null);
+	$effect(() => {
+		if (!bodyShown) return;
+		const list = [...pickSheets, ...BUILTIN_PICK_SHEETS];
+		let cancelled = false;
+		void Promise.all(list.map((sheet) => fetchRegions(sheet.key))).then((sets) => {
+			if (!cancelled) spriteIndex = spriteIndexOf(list, sets);
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+	let rigStills = $state<Record<string, string | null>>({});
+	const rigRefs = $derived(infoRigRefs(symbolArt));
+	const sources = $derived<InfoPictureSources>({
+		symbols: symbolArt,
+		index: spriteIndex,
+		stills: rigStills,
+	});
+
+	/** The rule whose picture picker is open (one at a time), and the source it lists. */
+	let picking = $state<string | null>(null);
+	let pickTab = $state<'symbols' | 'art'>('symbols');
+	function togglePicker(b: InfoBlockRow): void {
+		const key = keyOf(b);
+		picking = picking === key ? null : key;
+		pickTab = b.picture?.kind === 'art' ? 'art' : 'symbols';
+	}
+	const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+	/** The thumbnail boxes, in CSS px: on a rule's card, in the picker, and a `medium` picture in
+	 *  the preview. */
+	const CARD_THUMB = 32;
+	const PICKER_THUMB = 44;
+	const PREVIEW_PICTURE = 36;
 
 	const pageIssues = (id: string) =>
-		issuesFor(`info.sections.${id}`).filter((i) => !i.path.includes('.blocks.'));
-	const blockIssues = (b: InfoBlockRow) =>
-		page
+		issuesFor(`info.sections.${id}`).filter(
+			(i) => !i.path.includes('.blocks.') && !i.path.includes('.custom.'),
+		);
+	/** A rule's own issues: a generated rule's override, or an author rule's entry. */
+	const blockIssues = (b: InfoBlockRow) => {
+		if (!page) return [];
+		return b.generated
 			? infoBlockIssues(issuesFor(`info.sections.${page.id}.blocks.${b.id}`), page.id, b.id)
-			: [];
+			: infoCustomBlockIssues(
+					issuesFor(`info.sections.${page.id}.custom`),
+					snapshot,
+					page.id,
+					b.id,
+				);
+	};
+	const themeIssues = $derived(issuesFor('info.theme'));
 
 	/**
 	 * What a text field shows while it is being typed in, by field key. A setter normalizes what it
@@ -109,17 +195,28 @@
 	const orphanIssues = $derived(
 		issuesFor('info').filter(
 			(i) =>
+				!i.path.startsWith('info.theme') &&
 				!pages.some(
 					(p) => i.path === `info.sections.${p.id}` || i.path.startsWith(`info.sections.${p.id}.`),
 				),
 		),
 	);
 
-	const THEME_COLOURS: { key: InfoThemeKey; label: string; fallback: string }[] = [
-		{ key: 'titleColor', label: 'Title', fallback: '#ffd24a' },
-		{ key: 'textColor', label: 'Text', fallback: '#ffffff' },
-		{ key: 'accentColor', label: 'Accent', fallback: '#ffd24a' },
+	/** The colours the page is drawn in, each theme field falling back as the game's does. */
+	const colours = $derived(infoColours(theme));
+	const THEME_COLOURS: { key: InfoThemeKey; label: string; shows: keyof typeof colours }[] = [
+		{ key: 'titleColor', label: 'Title', shows: 'title' },
+		{ key: 'headingColor', label: 'Heading', shows: 'heading' },
+		{ key: 'textColor', label: 'Text', shows: 'text' },
+		{ key: 'accentColor', label: 'Accent', shows: 'accent' },
+		{ key: 'backgroundColor', label: 'Background', shows: 'background' },
 	];
+	/** The layout the page-height schematic draws; focusing a layout's bottom field picks it. */
+	let frameKind = $state<InfoLayoutKind>('desktop');
+	const frame = $derived(infoPageFrame(theme, frameKind));
+	/** The schematic's longer side, in CSS px. */
+	const FRAME_SIDE = 190;
+	const frameScale = $derived(FRAME_SIDE / Math.max(frame.width, frame.height));
 
 	/** Native drag between rows of one list: `kind` keeps a page from landing among blocks. */
 	let drag = $state<{ kind: 'page' | 'block'; id: string } | null>(null);
@@ -145,8 +242,8 @@
 		<p>
 			The in-game info pages (PAYTABLE and INFO buttons). The rules text is generated from this
 			config, so it follows the features, counts and figures; here you order, hide and rename the
-			pages, reword or hide a rule, add your own rules and pages, and set the coded page's font and
-			colours.
+			pages, reword or hide a rule, give a rule its picture, add your own rules and pages, and set
+			the page's font, colours and height.
 		</p>
 		<p>
 			A reworded rule keeps the generated text it was written against: when a figure later changes,
@@ -162,7 +259,7 @@
 		/>
 	{/snippet}
 
-	<div class="theme">
+	<div class="theme" use:whenShown>
 		<label
 			><span>Font</span>
 			<select
@@ -185,8 +282,8 @@
 			<span class="colour">
 				<span>{c.label}</span>
 				<ColorField
-					value={theme[c.key] ?? c.fallback}
-					onchange={(hex) => setInfoTheme(doc, c.key, hex)}
+					value={colours[c.shows]}
+					onchange={(hex) => hex !== colours[c.shows] && setInfoTheme(doc, c.key, hex)}
 					disabled={readOnly}
 					title="{c.label} colour"
 				/>
@@ -200,7 +297,78 @@
 				{:else}<span class="muted">default</span>{/if}
 			</span>
 		{/each}
+		<span class="colour">
+			<span>Opacity</span>
+			<input
+				type="range"
+				min="0"
+				max="100"
+				step="1"
+				value={infoAlphaPercent(theme.backgroundAlpha)}
+				oninput={(e) => setInfoBackgroundAlpha(doc, e.currentTarget.valueAsNumber / 100)}
+				aria-label="Background opacity"
+				disabled={readOnly}
+			/>
+			<span class="percent">{infoAlphaPercent(theme.backgroundAlpha)}%</span>
+			{#if theme.backgroundAlpha !== undefined}
+				<IconButton
+					icon="reset"
+					label="Opacity: engine default"
+					onclick={() => setInfoBackgroundAlpha(doc, undefined)}
+					disabled={readOnly}
+				/>
+			{:else}<span class="muted">default</span>{/if}
+		</span>
+		<InfoTip label="Colours">
+			Title is the page's name; Heading is each rule's heading (the title's colour until you pick
+			one); Accent is the buttons and the scrollbar. Background and Opacity are the dim drawn over
+			the game behind the page: 100% hides the game, 0% leaves it in full view.
+		</InfoTip>
 	</div>
+	<div class="theme">
+		<InfoTip label="Page bottom">
+			Where the info page and its background stop, in pixels up from the bottom of each layout's
+			reference screen, so the bottom HUD (balance, bet, spin) stays visible under it. Raise it when
+			your HUD is taller than the engine's; an empty field is the engine's default, shown in grey.
+			The frame under the preview draws it.
+		</InfoTip>
+		{#each INFO_LAYOUT_KINDS as kind (kind)}
+			{@const stored = theme.bottom?.[kind]}
+			<label>
+				<span>{capitalized(kind)}</span>
+				<input
+					class="bottom"
+					type="number"
+					min="0"
+					max={INFO_PAGE_BOTTOM_MAX}
+					step="1"
+					value={draftOf(`bottom/${kind}`, stored === undefined ? '' : String(stored))}
+					placeholder={String(INFO_PAGE_DEFAULT_BOTTOM[kind])}
+					oninput={typed(`bottom/${kind}`)}
+					onchange={() =>
+						commitDraft(`bottom/${kind}`, (v) =>
+							setInfoPageBottom(doc, kind, v.trim() ? Number(v) : undefined),
+						)}
+					onfocus={() => (frameKind = kind)}
+					aria-label="Page bottom on {kind}, in pixels"
+					disabled={readOnly}
+				/>
+				<span class="muted">px</span>
+				{#if stored !== undefined}
+					<IconButton
+						icon="reset"
+						label="{capitalized(kind)}: engine default ({INFO_PAGE_DEFAULT_BOTTOM[kind]} px)"
+						onclick={() => setInfoPageBottom(doc, kind, undefined)}
+						disabled={readOnly}
+					/>
+				{/if}
+			</label>
+		{/each}
+	</div>
+	{#each themeIssues as issue (issue.path + issue.message)}
+		<p class="inline-issue {issue.severity}">{issue.message}</p>
+	{/each}
+	{#if rigRefs.length}<RigStills wanted={rigRefs} bind:stills={rigStills} />{/if}
 
 	{#each orphanIssues as issue (issue.path + issue.message)}
 		<p class="inline-issue {issue.severity}"><code>{issue.path}</code> — {issue.message}</p>
@@ -294,6 +462,7 @@
 					<ol class="blocks">
 						{#each page.blocks as b, i (b.id)}
 							{@const open = isReworded(b) || rewording[keyOf(b)]}
+							{@const pictureState = infoPictureState(b)}
 							<li
 								class="block"
 								class:hidden-row={b.hidden}
@@ -319,23 +488,6 @@
 									{#if b.hidden}<span class="tag">hidden</span>{/if}
 									{#if b.stale}<span class="tag warn">stale</span>{/if}
 									<span class="spacer"></span>
-									<select
-										class="icon-pick"
-										title="Symbol drawn beside the rule"
-										value={symbolPick(b)}
-										onchange={(e) => pickSymbol(page.id, b.id, e.currentTarget.value)}
-										disabled={readOnly}
-									>
-										<option value=""
-											>{b.generated && b.generatedPicture
-												? `Icon: ${pictureLabel(b.generatedPicture)} (generated)`
-												: 'No icon'}</option
-										>
-										{#if b.picture?.kind === 'art'}<option value={ART_PICK}
-												>Icon: {pictureLabel(b.picture)}</option
-											>{/if}
-										{#each symbols as s (s)}<option value={s}>Icon: {s}</option>{/each}
-									</select>
 									{#if b.generated}
 										<label class="check"
 											><input
@@ -374,6 +526,139 @@
 										/>
 									{/if}
 								</div>
+
+								<div class="picture-row">
+									<button
+										type="button"
+										class="pic-pick"
+										class:open={picking === keyOf(b)}
+										title="Change the picture drawn beside this rule"
+										aria-expanded={picking === keyOf(b)}
+										onclick={() => togglePicker(b)}
+										disabled={readOnly}
+									>
+										{#if b.picture}
+											<InfoPicture picture={b.picture} size={CARD_THUMB} {sources} />
+											<span class="pic-name">{infoPictureName(b.picture)}</span>
+											{#if pictureState === 'default'}<span class="tag">default</span>{/if}
+										{:else}
+											<span class="pic-none"></span>
+											<span class="pic-name muted">No picture</span>
+										{/if}
+										<span class="caret">{picking === keyOf(b) ? '▾' : '▸'}</span>
+									</button>
+									{#if b.picture}
+										<select
+											value={b.pictureSize}
+											onchange={(e) =>
+												setBlockPictureLayout(
+													doc,
+													page.id,
+													b.id,
+													'pictureSize',
+													e.currentTarget.value as GameInfoPictureSize,
+												)}
+											title="Picture size"
+											aria-label="Picture size"
+											disabled={readOnly}
+										>
+											{#each GAME_INFO_PICTURE_SIZES as size (size)}
+												<option value={size}>{capitalized(size)}</option>
+											{/each}
+										</select>
+										<select
+											value={b.pictureSide}
+											onchange={(e) =>
+												setBlockPictureLayout(
+													doc,
+													page.id,
+													b.id,
+													'pictureSide',
+													e.currentTarget.value as GameInfoPictureSide,
+												)}
+											title="Where the picture sits against the text"
+											aria-label="Picture side"
+											disabled={readOnly}
+										>
+											{#each GAME_INFO_PICTURE_SIDES as side (side)}
+												<option value={side}>{capitalized(side)}</option>
+											{/each}
+										</select>
+									{/if}
+									<span class="spacer"></span>
+									{#if b.picture}
+										<IconButton
+											icon="trash"
+											label="Remove the picture"
+											onclick={() => setBlockPicture(doc, page.id, b.id, { kind: 'none' })}
+											disabled={readOnly}
+										/>
+									{/if}
+									{#if b.generatedPicture && pictureState !== 'default'}
+										<IconButton
+											icon="reset"
+											label="Back to the default picture ({infoPictureName(b.generatedPicture)})"
+											onclick={() => setBlockPicture(doc, page.id, b.id, undefined)}
+											disabled={readOnly}
+										/>
+									{/if}
+								</div>
+								{#if picking === keyOf(b)}
+									<div class="picker">
+										<div class="seg" role="tablist" aria-label="Picture source">
+											<button
+												type="button"
+												role="tab"
+												class:active={pickTab === 'symbols'}
+												aria-selected={pickTab === 'symbols'}
+												onclick={() => (pickTab = 'symbols')}>Symbols</button
+											>
+											<button
+												type="button"
+												role="tab"
+												class:active={pickTab === 'art'}
+												aria-selected={pickTab === 'art'}
+												onclick={() => (pickTab = 'art')}>Art</button
+											>
+										</div>
+										{#if pickTab === 'symbols'}
+											<div class="sym-grid">
+												{#each symbols as s (s)}
+													<button
+														type="button"
+														class="sym"
+														class:sel={b.picture?.kind === 'symbol' && b.picture.id === s}
+														title={s}
+														onclick={() =>
+															setBlockPicture(doc, page.id, b.id, { kind: 'symbol', id: s })}
+														disabled={readOnly}
+													>
+														<InfoPicture
+															picture={{ kind: 'symbol', id: s }}
+															size={PICKER_THUMB}
+															{sources}
+														/>
+														<span class="sym-name">{s}</span>
+													</button>
+												{/each}
+											</div>
+										{:else}
+											<RegionPicker
+												sheets={pickSheets}
+												value={b.picture?.kind === 'art' ? b.picture.key : ''}
+												scoped
+												placeholder="Pick a region of the project's atlases…"
+												onSelect={(ref) =>
+													setBlockPicture(
+														doc,
+														page.id,
+														b.id,
+														ref ? { kind: 'art', key: ref } : undefined,
+													)}
+											/>
+										{/if}
+									</div>
+								{/if}
 
 								{#if b.generated}
 									<div class="generated">
@@ -506,9 +791,11 @@
 			<div
 				class="preview"
 				style:font-family={theme.fontFamily ? `'${theme.fontFamily}', sans-serif` : undefined}
-				style:--title={theme.titleColor ?? theme.accentColor ?? '#ffd24a'}
-				style:--text={theme.textColor ?? '#ffffff'}
-				style:--accent={theme.accentColor ?? '#ffd24a'}
+				style:--title={colours.title}
+				style:--heading={colours.heading}
+				style:--text={colours.text}
+				style:--accent={colours.accent}
+				style:--dim={infoDimCss(theme)}
 			>
 				{#if !shown}
 					<p class="pv-hidden">Hidden — the game skips this page.</p>
@@ -518,9 +805,18 @@
 						<p class="pv-body muted">The {shown.kind} is drawn from the math.</p>
 					{/if}
 					{#each shown.blocks as block (block.id)}
-						<div class="pv-block">
-							{#if block.picture}<span class="pv-icon">{pictureLabel(block.picture)}</span>{/if}
-							<div>
+						{@const layout = infoPictureLayout(block)}
+						<div class="pv-block {layout.pictureSide}">
+							{#if block.picture}
+								<span class="pv-pic">
+									<InfoPicture
+										picture={block.picture}
+										size={infoPictureBox(layout.pictureSize, PREVIEW_PICTURE)}
+										{sources}
+									/>
+								</span>
+							{/if}
+							<div class="pv-text">
 								<div class="pv-head">
 									{block.heading}{#if block.figure}
 										— {block.figure.value}{block.figure.unit ? ` ${block.figure.unit}` : ''}{/if}
@@ -531,11 +827,43 @@
 					{/each}
 				{/if}
 			</div>
+			<div class="frame-pick">
+				<div class="seg" role="radiogroup" aria-label="Layout the page height is drawn for">
+					{#each INFO_LAYOUT_KINDS as kind (kind)}
+						<button
+							type="button"
+							role="radio"
+							class:active={frameKind === kind}
+							aria-checked={frameKind === kind}
+							onclick={() => (frameKind = kind)}>{capitalized(kind)}</button
+						>
+					{/each}
+				</div>
+				<div
+					class="frame"
+					style:width="{Math.round(frame.width * frameScale)}px"
+					style:height="{Math.round(frame.height * frameScale)}px"
+					style:--dim={infoDimCss(theme)}
+				>
+					<div class="frame-page" style:bottom="{frame.hudShare * 100}%">
+						<span style:color={colours.title}>Info page</span>
+					</div>
+					<div class="frame-hud" style:height="{frame.hudShare * 100}%">
+						{#if frame.hudShare >= 0.06}<span>HUD</span>{/if}
+					</div>
+				</div>
+				<span class="muted">
+					Stops {frame.bottom} px above the bottom of {frame.width} × {frame.height}
+				</span>
+			</div>
 		{/snippet}
 
 		{#snippet about()}
 			The page as the coded info screen states it, with every operator figure on (sample bet range
-			and credit value). Symbols show by id; the game draws their art.
+			and credit value), in the chosen font and colours over a chequered stand-in for the game.
+			Pictures are drawn at their size and side; a rig symbol is a still of its static animation.
+			The frame below is one layout's default reference screen: the page's background above, the
+			strip left to the HUD under it.
 		{/snippet}
 	</EditorPreviewLayout>
 </SectionCard>
@@ -673,9 +1001,133 @@
 	.spacer {
 		flex: 1;
 	}
-	.icon-pick {
-		max-width: 180px;
+	.theme + .theme {
+		margin-top: 8px;
+	}
+	.theme input[type='range'] {
+		width: 96px;
+	}
+	.percent {
+		min-width: 34px;
+		font-variant-numeric: tabular-nums;
+	}
+	.bottom {
+		width: 64px;
+	}
+	.picture-row {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 6px;
+	}
+	.picture-row select {
 		font-size: 11px;
+	}
+	.pic-pick {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		max-width: 100%;
+		padding: 2px 6px 2px 2px;
+		border: 1px solid #2a2a33;
+		border-radius: 6px;
+		background: #16161c;
+		color: #d8d8e2;
+		font: inherit;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.pic-pick:hover:not(:disabled),
+	.pic-pick.open {
+		border-color: #7ee0c0;
+	}
+	.pic-pick:disabled {
+		cursor: default;
+	}
+	.pic-name {
+		max-width: 150px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.pic-none {
+		width: 32px;
+		height: 32px;
+		box-sizing: border-box;
+		border: 1px dashed #2a2a33;
+		border-radius: 4px;
+	}
+	.caret {
+		color: #777;
+	}
+	.picker {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-top: 6px;
+		padding: 8px;
+		border: 1px solid #2a2a33;
+		border-radius: 6px;
+		background: #0e0e13;
+	}
+	.seg {
+		display: inline-flex;
+		align-self: flex-start;
+		border: 1px solid #2a2a33;
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	.seg button {
+		padding: 3px 10px;
+		border: none;
+		border-right: 1px solid #2a2a33;
+		background: #16161c;
+		color: #9a9aa8;
+		font: inherit;
+		font-size: 11px;
+		cursor: pointer;
+	}
+	.seg button:last-child {
+		border-right: none;
+	}
+	.seg button.active {
+		background: #1d3a32;
+		color: #7ee0c0;
+	}
+	.sym-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+		gap: 4px;
+		max-height: 240px;
+		overflow-y: auto;
+	}
+	.sym {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+		padding: 4px;
+		border: 1px solid #2a2a33;
+		border-radius: 4px;
+		background: #16161c;
+		color: #aaa;
+		cursor: pointer;
+	}
+	.sym:hover:not(:disabled) {
+		border-color: #444;
+	}
+	.sym.sel,
+	.sym.sel:hover:not(:disabled) {
+		border-color: #7ee0c0;
+		background: #14261f;
+	}
+	.sym-name {
+		max-width: 52px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 9px;
 	}
 	.generated {
 		display: flex;
@@ -735,7 +1187,9 @@
 		padding: 14px 16px;
 		border: 1px solid #1d1d26;
 		border-radius: 8px;
-		background: #050508;
+		background:
+			linear-gradient(var(--dim), var(--dim)),
+			repeating-conic-gradient(#4a4a5c 0% 25%, #6c6c84 0% 50%) 0 0 / 20px 20px;
 		color: var(--text);
 	}
 	.pv-title {
@@ -750,26 +1204,70 @@
 		gap: 8px;
 		margin-bottom: 10px;
 	}
-	.pv-icon {
-		flex: none;
-		width: 32px;
-		height: 32px;
-		display: inline-flex;
+	.pv-block.right {
+		flex-direction: row-reverse;
+	}
+	.pv-block.above {
+		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		border: 1px solid var(--accent);
-		border-radius: 6px;
-		font-size: 10px;
-		color: #9a9aa8;
+	}
+	.pv-block.above .pv-text {
+		align-self: stretch;
+	}
+	.pv-pic {
+		flex: none;
+	}
+	/* The thumbnails' own dark box would cut a hole in the page's background. */
+	.pv-pic :global(canvas),
+	.pv-pic :global(img) {
+		background: transparent;
+	}
+	.pv-text {
+		flex: 1;
+		min-width: 0;
 	}
 	.pv-head {
 		font-weight: 700;
 		font-size: 12px;
-		color: var(--title);
+		color: var(--heading);
 	}
 	.pv-body {
 		font-size: 12px;
 		line-height: 1.45;
+	}
+	.frame-pick {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+		margin-top: 10px;
+	}
+	.frame {
+		position: relative;
+		overflow: hidden;
+		border: 1px solid #2a2a33;
+		border-radius: 4px;
+		background: repeating-conic-gradient(#4a4a5c 0% 25%, #6c6c84 0% 50%) 0 0 / 12px 12px;
+	}
+	.frame-page,
+	.frame-hud {
+		position: absolute;
+		left: 0;
+		right: 0;
+		display: grid;
+		place-items: center;
+		font-size: 10px;
+	}
+	.frame-page {
+		top: 0;
+		background: var(--dim);
+	}
+	.frame-hud {
+		bottom: 0;
+		box-sizing: border-box;
+		border-top: 1px dashed #7ee0c0;
+		background: rgba(10, 10, 16, 0.55);
+		color: #d8d8e2;
 	}
 	.pv-hidden {
 		font-size: 12px;
