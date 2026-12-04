@@ -133,8 +133,8 @@ Shipped capabilities on `main`:
   - Flow v2: an instance node is judged against the latest def (`FlowInstanceDecl` lost
     `version`, `missing: 'version'` and `unpinned`; `withPlacedComponentVersions`,
     `unpinnedProjection` and `docNamesInstance` are gone).
-  - Director: `mathLock` judges a placement by the latest def. `components.update_art` still
-    re-pins legacy pins in the layout (now inert) — a follow-up for `director-backend`.
+  - Director: `mathLock` judges a placement by the latest def. The `components.update_art`
+    re-pin was removed on 2026-12-04 (ADR-0011 amendment): a def write reaches every instance.
   - Kept: the Component Editor's version history and restore, `reconcileVersion`.
   - Gates updated to the new rule (a legacy `componentVersion` resolves, ships and draws the
     latest): `test-component-closure`, `test-cue-duration`, `check:editor-instance-parity`,

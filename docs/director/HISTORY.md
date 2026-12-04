@@ -15,6 +15,27 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-04 · Pipeline change · director-backend (retire the component re-pin, ADR-0011 #4)
+- Did: removed the dead re-pin from the component adapters. A write to a def reaches every placed
+  instance. `components.get_def` returns `instances` (no `pins`); `components.update_art` drops
+  `repinned`, `notReached`, the layout write and the `layoutBaseEtag` input and output. Dropped
+  `artOnlyDiff` and the snapshot lookups that served only the re-pin. Kept: the art-only change
+  set, the math lock, the shared or built-in to project-copy save, and the def's ETag conflict.
+  ADR-0011 amended; its `resolveComponentClosureWithPins` mention fixed.
+- Files: `apps/launcher-api/src/lib/server/director/ops/components.ts`,
+  `apps/launcher-api/scripts/check-director-adapters.ts`,
+  `docs/director/DECISIONS/0011-reskin-adapters-sound-fx-components.md`, `docs/director/HISTORY.md`.
+- Branch / PR: `claude/sweet-goodall-m33w5o`, not merged.
+- Tests: `check:director-adapters` 789/789 (re-pin cases rewritten: all instances reached, a legacy
+  `componentVersion` irrelevant and untouched, no layout write, a layout edit is no conflict);
+  eslint and prettier clean on the changed files.
+- Decisions: `layoutBaseEtag` is removed from the tool schema (an agent that still sends it gets a
+  400); it only guarded the re-pin write.
+- Next: `.claude/agents/invisible-components.md` and `docs/status/component-editor.md` /
+  `docs/status/launcher.md` still describe the re-pin (coordinator).
+
+---
+
 ## 2026-12-03 · Pipeline change · invisible-components (component placements follow the latest)
 - Did: component placements no longer pin a version (owner request; invisible-editor §8.9). In
   Director's code only `ops/mathLock.ts` changed: `defLoader` / `componentClosure` read the latest
