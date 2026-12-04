@@ -110,6 +110,13 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-04 — **`inBonus` engine value** (owner request: "a way to understand if I am in the normal
+  game or the bonus game"). A new number source, 1 while any bonus is on screen — a free-spin game
+  type (`isFreeGameType`), a mode on the stack other than `basegame`, or the Hold and Win respin
+  board / counter — else 0. Registered in `apps/lines` `Game.svelte`, listed in
+  `ENGINE_PARAM_CATALOG` (so the input **from** dropdown and Bind to value offer it), pinned by
+  `check:respin-counter-text`. The signals for the moment of the switch already existed
+  (`freeSpinStart` / `freeSpinEnd`, `featureEnter` / `featureExit`).
 - 2026-12-04 — **Input "from" is a dropdown** (owner request: "impossible to know what variables are
   available"). Component variables → Inputs: a bool / number input's **from** was a free-text box
   with a datalist that, for a bool, listed only bool Flow variables (none in most projects), so it
