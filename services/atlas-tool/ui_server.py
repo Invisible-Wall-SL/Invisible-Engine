@@ -9460,8 +9460,10 @@ class Handler(iw_http.ToolHandler):
 
     def _rig_frame_fill(self, raw: str) -> dict:
         """Frame to rig F3 (docs/design/frame-to-rig.md §12 F3): queue the GPU redraw of what a
-        cut's parts hide, on the project's ⚙ Run generation on. Answers the queued job at once
-        (`rig_frame_fill.start`: the canvases are made inline, the passes run on a thread).
+        cut's parts hide, where the request's `runOn` says (RunPod serverless unless it names an R&D
+        pod or the author's own ComfyUI) — not the project's ⚙ Run generation on, which is the Atlas
+        Maker's. Answers the queued job at once (`rig_frame_fill.start`: the canvases are made inline,
+        the passes run on a thread).
 
         Called by the launcher's `/api/rigger/from-frame/fill` with an `api` launch token, which
         scopes the project; the launcher places the parts as it does for the sheet."""
@@ -9471,8 +9473,7 @@ class Handler(iw_http.ToolHandler):
                 raise ValueError("Request body was not a JSON object.")
             fill = _rig_fill()
             prefix = _project_r2_prefix()
-            return {"fill": fill.start(payload, prefix=prefix, user=getattr(self, "_user_id", ""),
-                                       run_on=_project_run_on(prefix))}
+            return {"fill": fill.start(payload, prefix=prefix, user=getattr(self, "_user_id", ""))}
         except ValueError as e:
             return {"error": str(e)}
         except Exception as e:  # noqa: BLE001 — never 500 into the tool UI

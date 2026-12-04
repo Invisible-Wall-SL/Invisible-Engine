@@ -40,14 +40,19 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
 - serverless: on RunPod the job body carries the graph and its three images by the graph's names; a
   finished job's picture and billed time are kept; a failed job fails its part, and one a worker
   refused for a model file it lacks names the file; a job RunPod 404s for a moment is read again, one
-  it stops knowing is cancelled before it is sent again;
+  it stops knowing is cancelled before it is sent again; a job body is under RunPod's 10 MB /run cap;
 - take: a redraw taken goes into the sheet's part (its made pixels and the blend round them, no
   farther) and the sheet's stamp; one
   made on another canvas (a re-cut, a moved joint), one whose made pixels a touch-up changed, or one
   gone keeps the CPU fill and says why; rounding alone does not make it stale, and a sliver made only
   now keeps the CPU fill;
-- target: ⚙ Run generation on picks RunPod or HTTP; an HTTP job goes to the author's own ComfyUI when
-  they have one, with their token and never the shared one;
+- target: the Rigger's pick (`runOn`) is serverless or HTTP, anything else refused; an HTTP job goes to
+  the author's own ComfyUI when they have one, with their token and never the shared one;
+- pod: 🎨 on an R&D pod takes the first pod RunPod reports running whose ComfyUI answers on a GPU, by
+  id; none running refuses it before anything is made, a pod with no GPU is not taken, the pod is sent
+  no Cloudflare token, and one stopped before the job runs fails its parts;
+- route: the route queues 🎨 where the request says, serverless when it names nowhere — whatever the
+  project's ⚙ Run generation on says — and refuses a place it does not know;
 - refused: a cut with nothing to redraw, a part not made from it, none named, a bad seed, a bad
   placement, and a second redraw of a cut while one runs;
 - crops (High detail): a padded crop round each hidden area covers every made pixel, scaled up a
@@ -120,10 +125,20 @@ NO_FILE_ERROR = (
     "['qwen_image_fp8_e4m3fn.safetensors']\", \"extra_info\": {\"input_name\": \"unet_name\"}}], "
     "\"dependent_outputs\": [\"save\"], \"class_type\": \"UNETLoader\"}}} [worker abc123]")
 DEADLINE = 3.0
+# RunPod's fixed payload cap on /run (docs/INFRA.md "A render does NOT come back through RunPod"): a
+# serverless pass carries its three pictures base64 in the job body. The owner's biggest real pass
+# picture (a High detail thigh crop, 912x1632) is 0.69 MB, so a real body is ~2 MB.
+RUNPOD_RUN_CAP = 10_000_000
 # The denoise the real A/B picked on the owner's frame (2026-12-02): at 0.9 and 1.0 throughout the
 # model kept the HOLE colour; at 0.75 it painted the part there, but kept the CPU fill's shapes where a
 # hole is wide (one eye behind the glasses, no lips under a hand) until the core went to 0.95.
 WANT_DENOISE, WANT_CORE = 0.75, 0.95
+
+
+def patched(obj, name, value):
+    real = getattr(obj, name)
+    setattr(obj, name, value)
+    return lambda: setattr(obj, name, real)
 
 
 def check(label: str, cond, detail: str = "") -> bool:
@@ -315,6 +330,8 @@ class Fake:
                     return self._json(200, fake.history(u.path.rsplit("/", 1)[-1]))
                 if u.path == "/queue":
                     return self._json(200, fake.queue())
+                if u.path == "/system_stats":
+                    return self._json(200, {"system": {}, "devices": [{"name": fake.device, "type": fake.device}]})
                 if u.path == "/view":
                     name = parse_qs(u.query)["filename"][0]
                     data = fake.outputs[name]
@@ -376,6 +393,7 @@ class Fake:
         self.interrupts: list[dict] = []
         self.down = False
         self.info_fail = 0
+        self.device = "cuda"
         self.n = 0
 
     def mode_of(self, g: dict) -> str:
@@ -531,8 +549,8 @@ def settle(timeout: float = DEADLINE) -> bool:
 def started(parts: list[str], *, run_on: str = "local", seed: int = 7) -> tuple[str, str]:
     """A job queued on the fixture cut (nothing run yet): its id and folder."""
     install(CUT_FILES)
-    doc = F.start({**PLACE, "parts_to_redraw": parts, "seed": seed, "cutEtag": '"cut-1"'},
-                  prefix=PREFIX, user="u-author", run_on=run_on, run=False)
+    doc = F.start({**PLACE, "parts_to_redraw": parts, "seed": seed, "cutEtag": '"cut-1"', "runOn": run_on},
+                  prefix=PREFIX, user="u-author", run=False)
     return doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
 
 
@@ -638,8 +656,8 @@ def g_inputs() -> bool:
     install(CUT_FILES)
     P.build = REAL_BUILD
     try:
-        doc = F.start({**PLACE, "seed": 3, "cutEtag": '"cut-1"'}, prefix=PREFIX, user="u-author",
-                      run_on="local", run=False)
+        doc = F.start({**PLACE, "runOn": "local", "seed": 3, "cutEtag": '"cut-1"'}, prefix=PREFIX, user="u-author",
+                      run=False)
     finally:
         P.build = cached_build
     root = F.fill_root(PREFIX, JOB, doc["fill"])
@@ -1117,7 +1135,7 @@ def g_deferred() -> bool:
 
 def g_serverless() -> bool:
     FAKE.reset()
-    fid, root = started([A], run_on="pod")
+    fid, root = started([A], run_on="serverless")
     run_job(fid)
     d = job_doc(fid)
     body = FAKE.submitted[0] if FAKE.submitted else {"input": {}}
@@ -1126,15 +1144,16 @@ def g_serverless() -> bool:
     imgs = {im["name"]: base64.b64decode(im["image"]) for im in body["input"].get("images") or []}
     carried = (set(imgs) == names and len(names) == 3
                and imgs.get(f"ftr_{fid}_{A}.png") == R2.get(f"{root}/{A}.in.png"))
+    biggest = max((len(json.dumps(b)) for b in FAKE.submitted), default=0)
     done = (d["parts"][A]["status"] == "done" and R2.get(f"{root}/{A}.gpu.png") is not None
             and (d["parts"][A].get("usage") or {}).get("seconds") == 6.0)
     FAKE.reset(modes={A: "fail"})
-    fid, _ = started([A], run_on="pod")
+    fid, _ = started([A], run_on="serverless")
     run_job(fid)
     d = job_doc(fid)
     failed = d["parts"][A]["status"] == "failed" and "FAILED" in d["parts"][A]["error"]
     FAKE.reset(modes={A: "nofile"})
-    fid, _ = started([A], run_on="pod")
+    fid, _ = started([A], run_on="serverless")
     run_job(fid)
     nofile = job_doc(fid)["parts"][A]
     named = (nofile["status"] == "failed"
@@ -1143,12 +1162,12 @@ def g_serverless() -> bool:
     F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS = 0.0, 1.0
     try:
         FAKE.reset(modes={A: "flaky404"})
-        fid, _ = started([A], run_on="pod")
+        fid, _ = started([A], run_on="serverless")
         run_job(fid)
         flaky = job_doc(fid)["parts"][A]["status"] == "done" and len(FAKE.submitted) == 1
         F.LOST_RECHECK_SECONDS = 0.05
         FAKE.reset(modes={A: "forget"})
-        fid, _ = started([A], run_on="pod")
+        fid, _ = started([A], run_on="serverless")
         run_job(fid)
         gone = (job_doc(fid)["parts"][A]["status"] == "failed" and len(FAKE.submitted) == 2
                 and "rp1" in FAKE.cancelled)
@@ -1156,6 +1175,8 @@ def g_serverless() -> bool:
         F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS = real
     return (check("on RunPod the job body carries the graph and its three images by the graph's names",
                   carried)
+            & check(f"a job body is under RunPod's 10 MB /run cap ({biggest / 1e6:.2f} MB)",
+                    0 < biggest < RUNPOD_RUN_CAP, biggest)
             & check("a finished job's picture is kept with the time RunPod billed", done, d["parts"][A])
             & check("a failed RunPod job fails its part", failed)
             & check("one a worker refused for a model file it lacks names the file (2026-12-02: the "
@@ -1268,9 +1289,14 @@ def g_take() -> bool:
 
 
 def g_target() -> bool:
-    pod, local = F.target_of("pod", "u1"), F.target_of("local", "u1")
+    pod, local = F.target_of("serverless", "u1"), F.target_of("local", "u1")
     picked = (pod["transport"] == "serverless" and local["transport"] == "http"
               and isinstance(F.transport_for(pod), F.Serverless))
+    try:
+        F.target_of("pod", "u1")
+        unknown = False
+    except ValueError as e:
+        unknown = "runOn" in str(e)
     real = F.user_comfy_env
     F.user_comfy_env = lambda user: ({"COMFY_URL": "https://mine.example/", "CF_ACCESS_CLIENT_ID": "my-id",
                                       "CF_ACCESS_CLIENT_SECRET": "my-secret"} if user == "u1" else {})
@@ -1291,10 +1317,66 @@ def g_target() -> bool:
             os.environ["COMFY_URL"] = url
     finally:
         F.user_comfy_env = real
-    return (check("Run generation on picks RunPod or a ComfyUI over HTTP", picked)
+    return (check("the Rigger's pick is serverless or a ComfyUI over HTTP; anything else is refused",
+                  picked and unknown)
             & check("an HTTP job goes to the author's own ComfyUI with their token, never the shared one",
                     routed)
             & check("with no ComfyUI address it says so", nowhere))
+
+
+def g_pod() -> bool:
+    """🎨 on an R&D pod: the first pod RunPod reports running whose ComfyUI answers on a GPU, by id;
+    none running refuses the job before anything is made; the pod is sent no Cloudflare token; a pod
+    stopped before the job runs fails its parts, which keep their CPU fill."""
+    import runpod_control
+
+    pods: list[dict] = []
+    undo = [patched(runpod_control, "running_pods", lambda: list(pods)),
+            patched(runpod_control, "proxy_urls", lambda pid: [FAKE.base] if pid == "pod-gpu" and pods else [])]
+    try:
+        FAKE.reset()
+        install(CUT_FILES)
+        before = R2.n
+        try:
+            F.start({**PLACE, "parts_to_redraw": [A], "runOn": "rndPod"}, prefix=PREFIX, user="u", run=False)
+            none = False
+        except ValueError as e:
+            none = "/comfyui" in str(e) and R2.n == before
+        pods[:] = [{"id": "pod-gpu", "name": "RTX PRO 4500", "url": FAKE.base, "urls": [FAKE.base]}]
+        FAKE.device = "cpu"
+        try:
+            F.start({**PLACE, "parts_to_redraw": [A], "runOn": "rndPod"}, prefix=PREFIX, user="u", run=False)
+            cpu = False
+        except ValueError:
+            cpu = R2.n == before
+        FAKE.reset()
+        FAKE.headers.clear()
+        fid, root = started([A], run_on="rndPod")
+        target = job_doc(fid)["target"]
+        run_job(fid)
+        d = job_doc(fid)
+        ran = (target == {"transport": "http", "runOn": "rndPod", "pod": "pod-gpu", "user": "u-author"}
+               and d["parts"][A]["status"] == "done" and R2.get(f"{root}/{A}.gpu.png") is not None
+               and bool(FAKE.prompts))
+        tokenless = bool(FAKE.headers) and not any(
+            k.lower().startswith("cf-access") for h in FAKE.headers for k in h)
+        agent = all(h.get("User-Agent") == comfy.USER_AGENT for h in FAKE.headers)
+        fid, _ = started([A], run_on="rndPod")
+        pods.clear()
+        run_job(fid)
+        stopped = job_doc(fid)["parts"][A]
+        gone = stopped["status"] == "failed" and "not answering" in (stopped.get("error") or "")
+    finally:
+        for u in undo:
+            u()
+    return (check("with no R&D pod running, 🎨 on a pod is refused naming the ComfyUI page, nothing made",
+                  none)
+            & check("a running pod whose ComfyUI has no GPU is not taken for one", cpu)
+            & check("🎨 on a pod runs there, the pod recorded by its id", ran, target)
+            & check("an R&D pod is sent no Cloudflare Access token, only our User-Agent", tokenless and agent,
+                    [sorted(h) for h in FAKE.headers[:2]])
+            & check("a pod stopped before the job runs fails its parts (they keep their CPU fill)", gone,
+                    stopped))
 
 
 def g_refused() -> bool:
@@ -1302,7 +1384,7 @@ def g_refused() -> bool:
 
     def refused(payload: dict, needle: str) -> bool:
         try:
-            F.start(payload, prefix=PREFIX, user="u", run_on="local", run=False)
+            F.start({**payload, "runOn": "local"}, prefix=PREFIX, user="u", run=False)
             return False
         except ValueError as e:
             return needle.lower() in str(e).lower()
@@ -1315,22 +1397,34 @@ def g_refused() -> bool:
                   and refused({**PLACE, "parts_to_redraw": []}, "parts_to_redraw")
                   and refused({**PLACE, "seed": "x"}, "seed")
                   and refused({**PLACE, "scale": 0}, "scale"))
-    F.start({**PLACE, "parts_to_redraw": [A]}, prefix=PREFIX, user="u", run_on="local", run=False)
+    F.start({**PLACE, "runOn": "local", "parts_to_redraw": [A]}, prefix=PREFIX, user="u", run=False)
     return first & check("a second redraw of a cut is refused while one runs (two tabs, a retry: paid "
                          "once)", refused({**PLACE, "parts_to_redraw": [B]}, "still running"))
 
 
 def g_route() -> bool:
+    """The route queues 🎨 where the request says, RunPod serverless when it names nowhere — even in a
+    project whose ⚙ Run generation on (the Atlas Maker's) is "My computer"."""
+    from types import SimpleNamespace
+
     import ui_server as u
 
-    install({f"{PREFIX}/atlas_config.json": json.dumps({"run_on": "pod"}).encode()})
-    pod = u._project_run_on(PREFIX)
-    R2.put(f"{PREFIX}/atlas_config.json", json.dumps({"run_on": "local"}).encode())
-    local = u._project_run_on(PREFIX)
-    R2.put(f"{PREFIX}/atlas_config.json", b"{not json")
-    broken = u._project_run_on(PREFIX)
-    return (check("the route runs a redraw where the project's Run generation on says, else where the "
-                  "service does", pod == "pod" and local == "local" and broken == u._env_run_on())
+    def queued(extra: dict) -> dict:
+        install({**CUT_FILES, f"{PREFIX}/atlas_config.json": json.dumps({"run_on": "local"}).encode()})
+        undo = [patched(u, "_project_r2_prefix", lambda: PREFIX), patched(F, "adopt", lambda *a, **kw: "held")]
+        try:
+            return u.Handler._rig_frame_fill(SimpleNamespace(_user_id="u-author"), json.dumps(
+                {**PLACE, "parts_to_redraw": [A], "seed": 1, "cutEtag": '"cut-1"', **extra}))
+        finally:
+            for f in undo:
+                f()
+
+    plain, mine, bad = queued({}), queued({"runOn": "local"}), queued({"runOn": "elsewhere"})
+    return (check("🎨 runs on RunPod serverless unless the request names another place, whatever the "
+                  "project's Run generation on says",
+                  (plain.get("fill") or {}).get("target", {}).get("transport") == "serverless"
+                  and (mine.get("fill") or {}).get("target", {}).get("runOn") == "local", plain)
+            & check("… a place it does not know is refused", "runOn" in (bad.get("error") or ""), bad)
             & check("… routed per user like a render", u._rig_fill().user_comfy_env is u.resolve_user_comfy_env))
 
 
@@ -1567,8 +1661,8 @@ def detail_run() -> bool:
     B = HOLED
     FAKE.reset()
     install(CUT_FILES)
-    doc = F.start({**PLACE, "parts_to_redraw": [A, B], "seed": 7, "cutEtag": '"cut-1"', "quality": "detail"},
-                  prefix=PREFIX, user="u-author", run_on="local", run=False)
+    doc = F.start({**PLACE, "runOn": "local", "parts_to_redraw": [A, B], "seed": 7, "cutEtag": '"cut-1"', "quality": "detail"},
+                  prefix=PREFIX, user="u-author", run=False)
     fid, root = doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
     planned = all(doc["parts"][n]["crops"] == F.plan_crops(made_mask(n))
                   and doc["parts"][n]["passes"] == len(doc["parts"][n]["crops"]) for n in (A, B)
@@ -1642,8 +1736,8 @@ def detail_run() -> bool:
     view = F.view(PREFIX, JOB, fid) or {}
     std, _ = started([A])
     try:
-        F.start({**PLACE, "parts_to_redraw": [B], "quality": "ultra"}, prefix=PREFIX, user="u",
-                run_on="local", run=False)
+        F.start({**PLACE, "runOn": "local", "parts_to_redraw": [B], "quality": "ultra"}, prefix=PREFIX, user="u",
+                run=False)
         bad = False
     except ValueError as e:
         bad = "quality" in str(e)
@@ -1672,8 +1766,8 @@ def g_check() -> bool:
     install(CUT_FILES)
     P.build = REAL_BUILD
     try:
-        doc = F.start({**PLACE, "seed": 3, "cutEtag": '"cut-1"'}, prefix=PREFIX, user="u-author",
-                      run_on="local", run=False)
+        doc = F.start({**PLACE, "runOn": "local", "seed": 3, "cutEtag": '"cut-1"'}, prefix=PREFIX, user="u-author",
+                      run=False)
         puts = R2.n
         now = F.check({**PLACE, "cutEtag": '"cut-1"'}, prefix=PREFIX)
         wrote = R2.n != puts
@@ -1719,7 +1813,7 @@ def g_check() -> bool:
 
 GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_models,
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
-          "target": g_target, "refused": g_refused, "route": g_route, "race": g_race,
+          "target": g_target, "pod": g_pod, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
           "detail": g_detail, "face": g_face, "remove": g_remove, "check": g_check}
@@ -1730,12 +1824,6 @@ print(f"     guards ran in {time.time() - t0:.1f} s")
 
 
 # --- mutants: each must turn its guard red -------------------------------------------------------
-
-
-def patched(obj, name, value):
-    real = getattr(obj, name)
-    setattr(obj, name, value)
-    return lambda: setattr(obj, name, real)
 
 
 real_graph, real_input, real_after = F.graph, F.model_input, F.after_of
@@ -1936,8 +2024,12 @@ MUTANTS = [
      lambda: patched(F, "output_key", lambda root, part, k: f"{root}/{part}.out0.png")),
     ("detail", "every pass shown the first crop",
      lambda: patched(F, "input_key", lambda root, part, k: f"{root}/{part}.in.png")),
-    ("route", "the project's Run generation on ignored",
-     lambda: patched(__import__("ui_server"), "RUN_ON_OPTIONS", {})),
+    ("route", "🎨 back on the project's setting: My computer unless the request says",
+     lambda: patched(F, "DEFAULT_RUN_ON", "local")),
+    ("pod", "the shared Cloudflare token sent to an R&D pod",
+     lambda: patched(F, "POD_HEADERS", {**F.POD_HEADERS, "CF-Access-Client-Id": SHARED["CF_ACCESS_CLIENT_ID"]})),
+    ("pod", "a running pod with no GPU taken for one", lambda: patched(F, "gpu_comfy", lambda url: True)),
+    ("pod", "a pod that stopped asked for anyway", lambda: patched(F, "pod_base", lambda pod: FAKE.base)),
     ("face", "the head told only 'head … skin, eyes, hair' (main's instruction)",
      lambda: patched(F, "prompt_for", main_prompt_for)),
     ("face", "the face's features not kept with the job",

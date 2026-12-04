@@ -199,13 +199,15 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     modules (a part left out is drawn into the one above), **opaque backgrounds** taken off in the
     cut (CPU key + SAM by default, BiRefNet on the GPU on request) with the **🧽 Background**
     precision controls and a brushable mask, **F2k** (a whole, squatting body on Full body with
-    face), **F3** (🎨 the per-part Qwen-Image-Edit-2509 redraw, Standard or High detail) and **🧵
+    face), **F3** (🎨 the per-part Qwen-Image-Edit-2509 redraw, Standard or High detail, on RunPod
+    serverless unless Runs on picks an R&D pod or My computer) and **🧵
     Patch fill** — each part picks CPU (Telea, the default) | Patch | GPU — and the round spinner on
     every wait. Next: F5 (T6's face edits on the cut head, hand poses, turn drawings).
     ⏳ Owed: the owner's NellyRigtest clip on the authed page against R2 and the live atlas-tool
     (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🎨 on the owner's frame through the
-    live atlas-tool once the hole graph is deployed (it was run on an R&D pod, 2026-12-02); the
-    head's remove pass (2026-12-03) on a GPU, never run yet;
+    live atlas-tool for the other parts (the head ran there on RunPod serverless with the remove
+    graph, 2026-12-04, `fill-5f6883344faf`: done, no magenta left — how it reads is the owner's to
+    judge, it waits unpicked under 🎨);
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
@@ -235,6 +237,40 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-04 — **🎨 runs on RunPod serverless by default, with an R&D pod as an option (Rigger +
+  atlas-tool).** The owner, blocked again by pods that would not start, read "unknown" or had no
+  ComfyUI: "this is becoming impossible for me to work with". 🎨 never needed a pod: it went where
+  the project's ⚙ Run generation on (the Atlas Maker's setting) said, and every GPU redraw on the
+  owner's cut has run on serverless (7 on 2026-12-02, all done); the pod passes were sessions' A/B
+  runs by hand, and the product had no way to send 🎨 to a pod at all. Now 🎨 has its own **Runs on:
+  Serverless | R&D pod | My computer** beside Standard | High detail (remembered per browser),
+  sent as `runOn` and checked by the launcher (`fillRunOn`) and atlas-tool
+  (`rig_frame_fill.RUN_ON`); **Serverless** when it names none, whatever ⚙ Run generation on says.
+  **R&D pod** picks the first pod RunPod reports running whose ComfyUI answers on a GPU
+  (`/system_stats`: a CUDA device), records it by id, sends it no Cloudflare Access token, and is
+  refused with nothing made when none is running; a pod stopped before its job runs fails the
+  parts, which keep their CPU fill. Measured on the owner's own redraws (one part a pass,
+  2026-12-02 and 2026-12-04): a worker already up bills **36.5 s** a pass (1.9 s queue + 34.7 s);
+  one that has to load the edit model bills **142–195 s** (16–55 s queue + 121–173 s execution,
+  the 20 GB model loaded from the network volume), 40–206 s wall a part. Cost = billed seconds ×
+  the endpoint's per-second GPU price (`RUNPOD_ENDPOINT_GPU`; at `pricing.json`'s placeholder L40S
+  $0.00053/s: about $0.02 a warm pass, $0.08–0.10 a cold one, ~$0.4 for 16 passes on one worker
+  with one cold start). Nothing bills between redraws, while an R&D pod bills $0.57/h (RTX PRO
+  4000) to $8.99/h (B200) for as long as it is up, and idle auto-stop was off on 2026-12-04. A
+  pass's pictures travel base64 under RunPod's 10 MB `/run` cap (the biggest real pass picture is
+  0.69 MB, about a 2 MB body; now guarded). Proven live before the change (it routes nothing new
+  for this project): one real serverless redraw of the owner's head on today's graph,
+  `fill-5f6883344faf` — 167.3 s billed (23.1 s queue + 144.1 s, a cold worker), 175.6 s wall, done
+  on the first attempt, 52 % of the head's pixels redrawn (mean 62 levels) with no magenta left
+  and the outline kept. Gates: `test_rig_frame_fill.py` (the R&D pod guard, the route's default,
+  the /run cap; 4 new mutants), `check:rig-from-frame` 8b, `frame-rig-redraw-browser.mjs` (🎨 sends
+  `serverless`; a Runs on pick goes with ↻ and is remembered; 2 page mutants, and the one gone
+  vacuous since #2028 — a failed part's GPU offered — re-anchored, 14/14). The cut's GPU
+  background (BiRefNet) still follows ⚙ Run generation on, now through
+  `rig_frame_fill.from_project` (`target_of` no longer reads the Atlas Maker's `pod`; a new matte
+  check calls it with no transport injected, which is how its tests had hidden that). ⏳ Owed: 🎨
+  with Runs on = R&D pod against a real pod (none was running; no pod is started by a session).
 
 - 2026-12-03 — **The "unsaved changes" prompt is the page's own, says which rig it means, and
   offers 💾 first; only a real difference from the last save is unsaved (Rigger).** The owner

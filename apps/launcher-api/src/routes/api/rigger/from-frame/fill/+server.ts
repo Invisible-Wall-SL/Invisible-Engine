@@ -6,7 +6,9 @@ import {
 	currentRedraws,
 	FILL_ID,
 	fillQuality,
+	fillRunOn,
 	fillUrls,
+	RUN_ONS,
 	QUALITIES,
 	type FillDoc,
 } from '$lib/server/rigFrameFill';
@@ -52,14 +54,15 @@ async function atlasHeaders(
 
 /**
  * 🎨 Redraw hidden areas (GPU), frame to rig F3 (docs/design/frame-to-rig.md §12 F3): queue the GPU
- * redraw of what a kept cut's parts hide. Body `{ job, etag, modules?, rig?, parts?, seed?, quality? }`:
+ * redraw of what a kept cut's parts hide. Body `{ job, etag, modules?, rig?, parts?, seed?, quality?, runOn? }`:
  * the cut and its `cut.json` ETag as the page shows it, the module set (else `rig`'s own), the parts
- * to redraw (default: every part that hides enough), a seed (↻ asks for a new one) and the quality
+ * to redraw (default: every part that hides enough), a seed (↻ asks for a new one), the quality
  * (`standard`, the default; `detail`: High detail, a pass per hidden area; `patch`: 🧵 Patch fill,
- * no GPU, patches of each part's own pixels on atlas-tool's CPU). The parts are
+ * no GPU, patches of each part's own pixels on atlas-tool's CPU) and where the GPU passes run
+ * (`runOn`: `serverless`, the default, `rndPod` or `local` — `RUN_ONS`). The parts are
  * placed exactly as 🦴 Create rig's sheet places them (`planCutParts`), so the redraw is made on the
  * canvases the sheet packs; atlas-tool makes them, answers the queued job at once and runs the passes
- * on the project's ⚙ Run generation on. The answer is the job (`fill`) with its pictures' URLs.
+ * where `runOn` says. The answer is the job (`fill`) with its pictures' URLs.
  * Gated by `rigger`.
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
@@ -90,6 +93,8 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		throw error(400, 'seed is a whole number.');
 	const quality = fillQuality(body.quality);
 	if (!quality) throw error(400, `quality is ${QUALITIES.join(' or ')}.`);
+	const runOn = fillRunOn(body.runOn);
+	if (!runOn) throw error(400, `runOn is ${RUN_ONS.join(', ')}.`);
 	const { planned } = await planCutParts({
 		clientKey,
 		projectKey,
@@ -115,6 +120,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 				...(only ? { parts_to_redraw: only } : {}),
 				...(seed !== undefined ? { seed } : {}),
 				quality,
+				runOn,
 				cutEtag: body.etag,
 			}),
 			signal: AbortSignal.timeout(TIMEOUT_MS),

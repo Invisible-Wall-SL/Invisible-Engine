@@ -11,7 +11,8 @@
 // Checked:
 //  - with no cut open the section says to cut first and 🎨 is off; on the kept cut, each part that
 //    hides enough shows its CPU fill as the cut stands; 🎨 queues a redraw of every part on the cut's
-//    ETag (the module set with it), and the rows show each part queued;
+//    ETag (the module set with it) on RunPod serverless unless Runs on says otherwise, and the rows
+//    show each part queued; a Runs on pick goes with the next redraw and is remembered;
 //  - the page reads the redraw again by itself while it runs, and stops once it is done;
 //  - every part starts on its CPU fill, a redrawn one with both shown and GPU offered; a part whose
 //    pass failed keeps its CPU fill, its GPU button off, and says so;
@@ -44,6 +45,12 @@ const SELF = fileURLToPath(import.meta.url);
 
 /** Page mutants: each must turn this gate red. */
 const PAGE_MUTANTS = [
+	['🎨 sent without where it runs', 'if (kind !== "patch") body.runOn = f2rFill.runOn;', ''],
+	[
+		'the Runs on pick not remembered',
+		'try { localStorage.setItem(F2R_FILL_RUN_ON_KEY, v); }',
+		'try { }',
+	],
 	[
 		"🎨 sent without the cut's ETag",
 		'const body = { job: cut.job, etag: cut.etag };',
@@ -61,8 +68,8 @@ const PAGE_MUTANTS = [
 	],
 	[
 		"a failed part's GPU redraw offered",
-		'gpu.disabled = f2r.busy || (l.rec.status !== "done" && !earlier);',
-		'gpu.disabled = f2r.busy;',
+		'b.disabled = f2r.busy || ((!x || x.rec.status !== "done" || fit === "cut") && !earlier);',
+		'b.disabled = f2r.busy || ((!x || fit === "cut") && !earlier);',
 	],
 	[
 		'a running redraw never read again',
@@ -569,12 +576,13 @@ try {
 	const queued = await evaluate(ROWS);
 	const post = seen.posts[0] ?? {};
 	ok(
-		"🎨 queues a redraw of every part on the cut's ETag, with the module set",
+		"🎨 queues a redraw of every part on the cut's ETag, with the module set, on RunPod serverless",
 		seen.posts.length === 1 &&
 			post.job === CUT.job &&
 			post.etag === ETAG &&
 			post.parts === undefined &&
 			post.seed === undefined &&
+			post.runOn === 'serverless' &&
 			typeof post.modules === 'object',
 		q(post),
 	);
@@ -646,6 +654,7 @@ try {
 	);
 	ok('Esc closes the comparison, not the dialog', !shut.compare && shut.dialog, q(shut));
 
+	await click('#f2rRedrawBody .f2rRunOn button:nth-child(2)');
 	await click(
 		'#f2rRedrawBody .f2rFill[data-part="upper_arm_l"] button[aria-label^="Redraw upper_arm_l again"]',
 	);
@@ -659,6 +668,12 @@ try {
 		'↻ redraws one part again with a new seed',
 		q(again.parts) === q(['upper_arm_l']) && Number.isInteger(again.seed),
 		q(again),
+	);
+	const remembered = await evaluate('localStorage.getItem("iw.rigger.f2rFillRunOn")');
+	ok(
+		'… where Runs on was switched to (an R&D pod), and the pick is remembered',
+		again.runOn === 'rndPod' && remembered === 'rndPod',
+		q({ runOn: again.runOn, remembered }),
 	);
 	ok(
 		'… and its new redraw can be picked once done (still on the CPU fill until it is)',
