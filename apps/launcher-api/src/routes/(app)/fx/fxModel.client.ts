@@ -1481,9 +1481,9 @@ const moveSpeed = (start: number, end: number): BehaviorEntry => ({
 		minMult: 0.8,
 	},
 });
-const burstShape = (spacing: number, start: number, distance: number): BehaviorEntry => ({
-	type: 'spawnBurst',
-	config: { spacing, start, distance },
+const ringBurst = (radius: number): BehaviorEntry => ({
+	type: FX_BURST_BEHAVIOR_TYPE,
+	config: { ...FX_BURST_DEFAULT, pattern: 'ring', radius, innerRadius: radius },
 });
 const blend = (mode: BlendKind): BehaviorEntry => ({
 	type: 'blendMode',
@@ -1496,11 +1496,13 @@ function baseConfig(over: {
 	maxParticles: number;
 	behaviors: BehaviorEntry[];
 	emitterLifetime?: number;
+	particlesPerWave?: number;
 }): EmitterConfigV3 {
 	return {
 		lifetime: over.lifetime,
 		frequency: over.frequency,
 		emitterLifetime: over.emitterLifetime ?? -1,
+		...(over.particlesPerWave ? { particlesPerWave: over.particlesPerWave } : {}),
 		maxParticles: over.maxParticles,
 		pos: { x: 0, y: 0 },
 		addAtBack: false,
@@ -1602,15 +1604,16 @@ export const FX_PRESETS: FxPreset[] = [
 		build: () =>
 			baseConfig({
 				lifetime: { min: 0.4, max: 0.9 },
-				frequency: 0.001,
+				frequency: 0.1,
+				particlesPerWave: 24,
 				maxParticles: 600,
-				emitterLifetime: 0.12,
+				emitterLifetime: fxBurstLifetime(1, 0.1),
 				behaviors: [
 					alpha(1, 0),
 					scale(0.6, 0.1),
 					colorList('#fff3c2', '#ff3b1d'),
 					accel(0, 400, 800, 1200, true),
-					burstShape(8, 0, 4),
+					ringBurst(4),
 					blend('add'),
 				],
 			}),

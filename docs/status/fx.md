@@ -76,10 +76,6 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
   a saved burst effect (Buffalo Duel's `explosion`) and confirm it looks as before until a burst
   field is touched. Gated headlessly (the behavior on the real library, the real page); not yet
   clicked in an authed `/fx` or watched in a published game.
-- **The Explosion (burst) preset is a stream, not a ring** (found 2026-12-04, left as is): it has
-  no `particlesPerWave` (so 1) and a 0.001 s frequency, so its stock `spawnBurst` places every
-  particle at the Start angle — ~119 particles in a line to the right. Fixing it changes how the
-  preset looks, so it waits for the owner: e.g. Ring, 24 per burst, 1 burst.
 - **Owner pass over particles on paths** (2026-11-16) — in `/fx`: Spawn → Path on a layer, drag
   its points and handles on the stage, try Even / Random / Sweep; Movement → Follow path with
   Orient; a Circle spawn with *Move the emitter along a path*; a material layer (a 3D coin) on a
@@ -211,6 +207,10 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
     inner = distance), which renders bit-identical particles; the timing rows only touch emitter
     fields, so they keep it stock. New bursts write `fxBurst` and turn a single-particle stream into
     12 a wave, once a second.
+  - **Explosion (burst) preset** (owner's call): was a stream — no `particlesPerWave` (so 1) at
+    0.001 s, so the stock `spawnBurst` put ~119 particles in a line to the right. Now a real ring:
+    `fxBurst` ring, 24 per burst, 1 burst (interval 0.1 s), radius 4. Effects already made from the
+    old preset keep their saved config and their look.
   - `/fx`: the Burst panel has Pattern, Particles per burst, Bursts (0 = ∞), Interval, Start angle,
     Arc / Spacing (per pattern), Jitter, Spin per burst, Radius, Inner radius, Squash X / Y; the
     Emitter section hides Frequency for a burst and gained **Particles per wave** otherwise. The

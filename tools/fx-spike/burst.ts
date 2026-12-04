@@ -457,6 +457,14 @@ assert(
 );
 const explosion = FX_PRESETS.find((p) => p.key === 'explosion')!.build();
 assert(spawnKind(explosion) === 'burst', 'the Explosion preset still reads as a burst');
+const explosionBurst = burst(explosion);
+assert(
+	explosionBurst?.stock === false &&
+		explosionBurst.pattern === 'ring' &&
+		explosionBurst.perBurst === 24 &&
+		explosionBurst.bursts === 1,
+	'the Explosion preset is one ring of 24',
+);
 
 const doc: EffectDoc = {
 	version: 1,
