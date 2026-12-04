@@ -7,7 +7,7 @@ export function createPlayOnce<TSoundName extends string>(options: {
 	howlFor: (soundName: TSoundName) => Howl | undefined;
 	newSound: (value: TSoundName) => GetSound<TSoundName>;
 	getSoundMap: () => GetSoundMap<TSoundName>;
-	initSoundVolume: (soundName: TSoundName) => void;
+	initSoundVolume: (soundName: TSoundName) => number | undefined;
 }) {
 	type Sound = GetSound<TSoundName>;
 
