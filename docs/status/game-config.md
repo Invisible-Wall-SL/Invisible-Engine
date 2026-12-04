@@ -789,6 +789,31 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-04 — **Game info schema, review fixes** (`gameInfo.ts`; same branch; runtime half and the
+  round lock in [engine.md](engine.md); `docs/design/game-info-pages.md` §7.1).
+  - **Default pictures.** When the scatter is the free spins trigger, only SCATTER pictures it;
+    AWARD and RETRIGGER carry none (they repeated the same symbol). The free spins trigger,
+    expanding / growing wild and POTS pictures no longer need the symbol in the in-play set (as
+    their `icon` before pictures): a pot token is on no strip, and the set is narrower than the
+    config under a spins mode or a server declaration. WILD, SCATTER, EXPANDING SYMBOL and the Hold
+    and Win coin are still pictured only when dealt.
+  - **Page bottom limit per layout.** `infoPageBottomMax(kind, height?)`: the page keeps half of the
+    layout's height (`INFO_PAGE_MIN_SHARE`) and none goes past `INFO_PAGE_BOTTOM_MAX` (900) — 540 on
+    desktop / landscape, 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT` mirrors the default
+    profile's boxes). The validator errors above it, and `infoPageBottom(bottom, kind, height?)`
+    clamps the value every surface reads into 0 – that limit. ⏳ `/config`'s
+    `infoPageBottomLimit(kind)` still returns 900 for every layout: point it at
+    `infoPageBottomMax(kind)` (a desktop figure between 540 and 900 is stored, reported as an
+    error, and drawn at 540).
+  - **Normalizer.** `backgroundAlpha` is clamped into 0–1 (the validator's range error now only
+    fires on a doc that was never normalized, e.g. the unsaved one a setter just wrote); a stored
+    picture that is unusable (unknown kind, empty id / key) falls back to the old `icon`.
+  - **Only what is shown ships.** `gameInfoArtRefs(doc)` and `gameInfoPictureSymbols(doc)` read the
+    pages resolved under `HARVEST_INFO_CTX` and take the whole doc: a hidden block's or hidden
+    page's picture and an override no generated block answers are left out. The unknown-symbol
+    warning uses an own-property check (`toString` is not a symbol).
+  - **Guard:** `scripts/verify-game-info.mts` (135 checks), `stockAssets.fixture.ts`.
+
 - 2026-12-04 — **Game info `/config` half, review follow-up** (same branch; launcher only, no
   republish).
   - **Rig stills** (`RigStills.svelte`, `SymbolRigPreview.svelte`): a preview's callbacks are tied
@@ -890,11 +915,11 @@ with the accessor-based files), so a new game inherits the authored-config wirin
     `{ kind: 'art', key: '<manifest>::<region>' }`, and `{ kind: 'none' }` on an override to remove
     a default — with `pictureSize` (small / medium / large) and `pictureSide` (left / right /
     above) on overrides and author blocks. An old doc's `icon: 'S'` normalizes to the symbol
-    picture. Generated blocks get default pictures, only of symbols the board deals (wild, scatter,
-    the trigger on FREE SPINS / AWARD / RETRIGGER, the expanding symbol or the book, expanding /
-    growing wild, a coin on Hold and Win, the pot's symbol). `info.theme` gains `headingColor`,
+    picture. Generated blocks get default pictures (wild, scatter, the trigger on FREE SPINS /
+    AWARD / RETRIGGER, the expanding symbol or the book, expanding / growing wild, a coin on Hold
+    and Win, the pot's symbol; which of them need the symbol dealt: the review-fix entry above). `info.theme` gains `headingColor`,
     `backgroundColor`, `backgroundAlpha` and `bottom` per coded layout kind (`INFO_LAYOUT_KINDS`;
-    defaults `INFO_PAGE_DEFAULT_BOTTOM`). Validator: alpha outside 0–1, a bottom over 900, an art
+    defaults `INFO_PAGE_DEFAULT_BOTTOM`). Validator: alpha outside 0–1, a bottom over the layout's limit, an art
     key that names no manifest (errors); a symbol picture naming no symbol (warning). Helpers:
     `infoPictureLayout`, `infoPageBottom`, `parseInfoArtKey`, `gameInfoArtRefs`.
   - **`/config` (`gameInfoDoc.ts`):** `setBlockIcon` → `setBlockPicture` + `setBlockPictureLayout`;

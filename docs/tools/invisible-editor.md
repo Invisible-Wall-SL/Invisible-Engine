@@ -640,9 +640,11 @@ canvas does not draw that line, and shows the backdrop over the whole frame. If 
 bottom later, the lists keep the height they were seeded with: delete the screens and add **Info
 pages** again to lay them out for the new height.
 
-**The bottom bar stays usable.** While an info screen is up the game draws the HUD over it: the
-balance, bet −/+, menu, sound and fullscreen keep working, while spin (button and Space), auto spin,
-buy bonus and the ante switch are greyed until the page closes.
+**The bottom bar stays usable.** An info screen stops at the page bottom, so the bar under it is
+never covered: the balance, bet −/+, menu, sound and fullscreen keep working. No round starts while
+a page is up — spin (button, Space, hold to spin), auto spin, buy bonus and the ante switch do
+nothing until it closes — and opening a page ends a running auto spin: the round already rolling
+finishes, and the player starts auto spin again themselves.
 
 **Which page a screen draws.** Properties → Screen → **role** _info page_ shows a **page** dropdown
 of the game's pages. The game shows the screen while the player is on that page, and draws the

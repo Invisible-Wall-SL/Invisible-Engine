@@ -640,6 +640,72 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-04 — **Info pages Phase 5, review fixes: no paid round starts under an info page; the
+  HUD is not re-layered; default pictures and the bottom limit** (`docs/design/game-info-pages.md`
+  §7.1, §7.2; same branch; a runtime release on merge). An independent review found the round lock
+  only greyed buttons: rounds still started through autoplay, hold-to-spin, a parked respin's tap
+  and three unguarded starters, and the guard regex-matched source so it could not see any of it.
+  - **The lock is where rounds start** (§7.2). `utils-xstate`: the game actor refuses `BET` /
+    `AUTO_BET` from idle while `isInfoOpen()`; `checkAutoSpinsCounter` ends a run under a page;
+    `checkSpaceHold` chains no round under one. `utils-shared` `startSpinHold` refuses (no forced
+    turbo, no zeroed counter). `state-shared`: `openInfoModal(name)` is the one body that opens
+    PAYTABLE / INFO (coded `ButtonPayTable` / `ButtonGameRules`, the registered actions, a flow
+    intent, the screenshot hook) and it ENDS a running auto spin — the round rolling finishes, none
+    follows, none resumes on close; `armAutoSpins()` returns false and arms nothing under a page
+    (its three callers — `AutoSpinsStartButton`, `registerHudMenus` `autoSpinStart`, the flow's
+    `startAutoSpins` — broadcast nothing; `autoSpinStart` also reads disabled).
+    `components-ui-html` `commitSelectedBetMode(broadcast)` is now the ONE buy commit
+    (`BuyBonusConfirm` and the flow's `commitBuyBonus` had two copies) and arms no stake under a
+    page. `apps/lines` `infoRoundLock.ts`: `infoLocksIntent` (the `wager` gate's rule) and
+    `tapReleasesParkedRespin` — a parked Manual respin's tap-anywhere `<PressToContinue>` is not
+    mounted under a page, so the respin stays parked and the page takes its taps. A round already
+    paid for plays on (free spins, respins, STOP).
+  - **Guard:** `packages/utils-xstate/infoRoundLock.fixture.mjs` replaces
+    `scripts/verify-info-round-lock.mts` (`pnpm check:info-round-lock`, chained from
+    `check:game-info`; also discovered by `check:all`). 18 checks through the real game actor,
+    machines, spin press, hold, autoplay arming, buy commit and intent lock, counting bet requests.
+    Each guard was removed in turn and the fixture failed every time.
+  - **The HUD is not lifted any more.** An authored screen is clipped at the page's foot (the entry
+    below), so the bar under it is visible and pressable as it stands; the lift over
+    `LAYER_BAND_TOP` covered only the coded `<UI>` (not authored `hud_*` screens or a flow's HUD
+    containers) and painted the corners and the menu drawer over the screen's title and ‹ / ›.
+    `hudZIndexEffective` is back to its menu-drawer lift alone. Open: the drawer opened while a page
+    is up is under the page above the foot — as it always was under the coded page.
+  - **`game-config` `gameInfo.ts`:** when the scatter is the trigger only SCATTER pictures it
+    (AWARD / RETRIGGER repeated it); the free spins trigger, expanding / growing wild and POTS
+    pictures no longer depend on the in-play set (a pot token is on no strip, and the set is narrower
+    under a spins mode or a server declaration — their `icon` was unconditional before pictures).
+    The bottom limit is per layout (`infoPageBottomMax`: half the box, at most 900 ⇒ 540 on desktop
+    / landscape) and `infoPageBottom(bottom, kind, height?)` clamps what every surface reads; the
+    normalizer clamps `backgroundAlpha` 0–1 (the seed too); an unusable stored picture falls back
+    to the old `icon`; `gameInfoArtRefs` / `gameInfoPictureSymbols` list only pictures the pages
+    show (not a hidden block's or page's, nor an override no block answers) and now take the whole
+    doc; the unknown-symbol warning uses an own-property check.
+  - **The built-in defs import their own package only, again.** The first Phase 5 pass gave
+    `engine-layout` `infoPages.ts` a value import of `game-config`, and `builtinComponents.ts` reads
+    the `infoRuleBlock` card's geometry from that file, so the current-games harness could no longer
+    read this engine's built-ins from a bare checkout of its commit (`republish.fixture.mjs`: "Cannot
+    find package 'game-config'") — every game published on it would have been an error in the
+    republish plan. The geometry constants moved to the leaf `infoRuleCard.ts` (no imports), which
+    `builtinComponents.ts` imports; `infoPages.ts` re-exports it. It was missed because the first
+    pass did not run `check:all`; `republish.fixture.mjs` is the guard.
+  - **Verified:** `check:info-figures` (whole chain), `check:engine-game`, stock-asset coverage +
+    fixture, `test-hold-and-win-template`, svelte-check at baseline (components-ui-html,
+    components-ui-pixi — one error fewer, baseline lowered —, engine-layout, apps/lines,
+    launcher-api), `build --filter=lines...`. `check:all`: 865 of 870 before the built-ins fix; the
+    republish fixture passes with it, and the other four (`tools/fx-spike` `baked-runtime` and
+    `nine-slice-parity`, `tools/rigger-spike` `rig-3d-stage-browser` and
+    `rig-control-shapes-browser`) fail the same way on a clean checkout of `origin/main` in the
+    agent sandbox (headless Chrome rendering), so they are not this branch's. Played
+    on the dev game (book mock, temporary config with a raised bottom and authored info screens;
+    desktop 1280×720, portrait 412×860) on three HUD paths — coded, an authored `hud_main`, and the
+    reference flow driving the HUD (`?flowV2=lines`): every HUD button under the foot is hit by its
+    own press and none by the screen's; Space, a held Space and each bar button under a page placed
+    0 bets; a held Space chained 2 rounds and stopped at the page; one Space after close placed 1.
+    Autoplay started from the menu, a page opened after 2 rounds: 0 further rounds in 15 s and 0
+    after close. Not checked on a device; a Manual respin parked under a page was not played (the
+    fixture covers the rule, not the mount).
+
 - 2026-12-04 — **Authored info screens stop at the page's foot, live** (game-info-pages Phase 5
   follow-up, `docs/design/game-info-pages.md` §7.1 "Runtime"; same branch; a runtime release on
   merge). The first pass applied `info.theme.bottom` only in the seed, and pinned the seed's dim to
@@ -675,9 +741,9 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     `gameInfoPictureSymbols(doc)` lists the symbols `info` names as pictures; `stockAssets.ts`
     `collectSymbolNames` keeps the `static` art of one the board never deals (the art the info page
     draws). Fixture: `stockAssets.fixture.ts` §11.
-  - **CI:** the round-lock guard moved from `engine-game/fixtures/` to
-    `scripts/verify-info-round-lock.mts` — the package has no Node types and svelte-check reads its
-    fixtures, so its `node:` imports had put `packages/engine-game` three errors over the baseline.
+  - **CI:** the round-lock guard left `engine-game/fixtures/` — the package has no Node types and
+    svelte-check reads its fixtures, so its `node:` imports had put `packages/engine-game` three
+    errors over the baseline. (Where it lives now: the review-fix entry above.)
   - **Verified:** `check:info-figures` (incl. `check:info-screens`: the foot, the clamp, the seeds on
     every default layout with default and raised bottoms, a custom profile), `check:engine-game`,
     stock-asset coverage + fixture, `test-hold-and-win-template`, svelte-check at baseline
@@ -703,17 +769,8 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     (sprite or rig, the old icon path) or an atlas region (`<Sprite key=<manifest>::<region>
     fallbackKey=<region>>`, the editor-art lookup) — at small / medium / large, left / right / above.
     Paytable and paylines unchanged. Generated blocks now carry default pictures (intended).
-  - **Round starts locked while an info page is open:** `state-shared` `isInfoOpen()` (modal
-    `payTable` / `gameRules`). `getSpinButtonKey` turns `spin_default` into `spin_disabled` (coded
-    `ButtonBet`, the parametric `spin` action, both Space hotkeys, `EnableSpaceHold`);
-    `runSpinOrSlamStop` ignores an idle or held press (flow `spin`, intents); coded `ButtonAutoSpin` /
-    `ButtonBuyBonus` and the `autoSpin` / `buyBonus` / `ante` actions and bodies (`wager`) stand
-    down. A STOP mid-round and stopping a running auto spin stay live; bet −/+, menu, sound,
-    fullscreen untouched. Guard: `scripts/verify-info-round-lock.mts` (`pnpm
-    check:info-round-lock`, chained into `check:game-info`).
-  - **HUD over authored info screens:** `Game.svelte` lifts `hudZIndexEffective` above
-    `LAYER_BAND_TOP` while an `infoPage` screen is mounted, so the bar draws over it and stays
-    clickable; nothing else changes layer (win line, flights, takeovers keep their bands).
+  - **Round starts locked while an info page is open, and the HUD under an authored screen:**
+    both reworked in the review-fix entry above (`docs/design/game-info-pages.md` §7.2).
   - **Seeds and the card:** `defaultInfoPageScene` draws its backdrop in the theme's background
     colour / opacity (its place and the page's foot: the follow-up above).
     `infoRuleBlock` now draws a medium picture on the LEFT (it was a right-hand column) and moves it

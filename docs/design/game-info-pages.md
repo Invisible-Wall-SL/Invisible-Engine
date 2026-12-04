@@ -271,23 +271,22 @@ After seeing the pages live the owner asked for:
 1. **A picture for each explanation.** A rule block's `icon` (a symbol id) becomes a picture:
    `{ kind: 'symbol', id }` (a symbol's static art, as today) or `{ kind: 'art', key }` (any region
    from the project's atlases, picked in `/config`). Generated blocks get a **default picture** where
-   the config names one (WILD → the wild symbol, SCATTER / FREE SPINS / RETRIGGER → the trigger
-   symbol, EXPANDING SYMBOL → the expanding / book symbol, Hold and Win → a coin symbol, BUY FEATURE /
-   ANTE → none). The author can replace or remove (`none`) it per block, and choose its size
+   the config names one (WILD → the wild symbol, SCATTER → the scatter, FREE SPINS / AWARD /
+   RETRIGGER → the trigger symbol unless SCATTER already pictures it, EXPANDING SYMBOL → the
+   expanding / book symbol, Hold and Win → a coin symbol, BUY FEATURE / ANTE → none). The author can replace or remove (`none`) it per block, and choose its size
    (small / medium / large) and side (left, right, above the text). Art pictures follow rule 8: every
    `art` key an `info` doc names is collected onto the export → `deploy/` → bake → pull chain beside
    the editor art, so a picture that shows in `/config` ships.
 2. **Authored page height, HUD visible.** `info.theme.bottom` — per layout bucket (desktop /
    landscape / tablet / portrait), in design pixels from the bottom of the main layout — is where the
    info page and its dim stop, so the bottom HUD stays visible. Absent ⇒ today's coded `BAR_BASE`
-   values. Authored Scene Editor info screens mount **below the HUD layer**, so the HUD draws over
-   them and stays usable. The bottom applies to them **live**: the owner sets it after screens may
-   exist, so the game clips a screen at the page's foot for the layout on screen and ends a scroll
-   list there, and the seeds are laid out above it per layout. **While any info page is open every
-   round-starting input is locked** — spin (button, Space and flow `spin`), auto spin, buy bonus and
-   the ante switch — while bet −/+, menu, sound and fullscreen stay live. One shared `isInfoOpen()`
-   read feeds the existing `disabled` sources, so the coded button, an authored button and the hotkey
-   agree.
+   values. An authored Scene Editor info screen **stops at the same line**: the bottom applies to
+   it **live** (the owner sets it after screens may exist), so the game clips a screen at the page's
+   foot for the layout on screen and ends a scroll list there, and the seeds are laid out above it
+   per layout. Nothing of a page draws or takes a press under its foot, so the HUD under it —
+   coded, authored or a flow's — stays visible and usable with no change to its layer. **While any
+   info page is open no paid round starts** (§7.2), while bet −/+, menu, sound and fullscreen stay
+   live.
 3. **Authored colours.** `info.theme` gains `backgroundColor` + `backgroundAlpha` (the dim behind the
    page) and `headingColor` (the rule headings, separate from the page title's `titleColor`);
    `accentColor` stays for buttons and the scrollbar. Absent ⇒ today's values. Authored screens feed
@@ -319,15 +318,28 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   box; `INFO_PICTURE_SCALE` small 0.65 / large 1.6), `DEFAULT_INFO_PICTURE_SIDE = 'left'` (where the
   coded page always drew it); `infoPictureLayout(block)` fills them. The `infoRuleBlock` card's
   authored pose is now the same (medium, left — it was a right-hand column).
-- **Default pictures** (only a symbol the board deals, `ctx.symbolsInPlay` else the strips): WILD →
-  the wild; SCATTER → the scatter; FREE SPINS / AWARD / RETRIGGER → the trigger symbol; EXPANDING
-  SYMBOL → its one candidate, else the trigger (book); expanding / growing wild → their symbol;
-  Hold and Win → the first dealt `coin`-role symbol; POTS → the first meter's symbol; buy, ante,
-  how-wins-pay, the figures and MALFUNCTION → none.
+- **Default pictures.** WILD → the wild; SCATTER → the scatter (both blocks exist only for a
+  symbol the board deals, `ctx.symbolsInPlay` else the strips); EXPANDING SYMBOL → its one
+  candidate, else the trigger (book), and Hold and Win → the first `coin`-role symbol — each only
+  when the board deals it. A block the CONFIG puts on the page pictures its symbol whatever the
+  board on screen deals, as its `icon` did before pictures (the in-play set is narrower than the
+  config under a spins mode or a server-declared set, and a pot token is on no strip): FREE SPINS /
+  AWARD / RETRIGGER → the trigger symbol, expanding / growing wild → their symbol, POTS → the
+  first meter's symbol. When the trigger IS the scatter, SCATTER alone pictures it — AWARD and
+  RETRIGGER under it carry none, so one symbol is not repeated down the page. Buy, ante,
+  how-wins-pay, the figures and MALFUNCTION → none. `normalizePicture` reads an old `icon` also
+  when the stored picture is unusable (an unknown kind, an empty id or key).
 - **Theme.** `INFO_PAGE_DEFAULT_BOTTOM` = `{ desktop: 159, landscape: 189, tablet: 204, portrait:
-  222 }` (the coded bar heights + 24, the old `BAR_BASE`); `infoPageBottom(theme.bottom, kind)`.
-  The validator errors on `backgroundAlpha` outside 0–1 and a bottom above `INFO_PAGE_BOTTOM_MAX`
-  (900); the normalizer drops a negative or non-numeric bottom and unknown layout keys.
+  222 }` (the coded bar heights + 24, the old `BAR_BASE`). The highest bottom is per layout —
+  `infoPageBottomMax(kind, height?)`: the page keeps half of the layout's height
+  (`INFO_PAGE_MIN_SHARE`) and no layout goes past `INFO_PAGE_BOTTOM_MAX` (900), so 540 on the
+  1080-high desktop / landscape boxes and 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT`, the
+  default profile's boxes). The validator errors above it; `infoPageBottom(theme.bottom, kind,
+  height?)` — what every surface reads — clamps a stored value into 0 – that limit, measured
+  against the box on screen when the caller passes its height (the overlay, `<InfoScreens>`, the
+  seeds), so a pasted config still leaves a page. The normalizer clamps `backgroundAlpha` into 0–1
+  (a seed bakes it into a scene; the validator still refuses one on a doc that was never
+  normalized) and drops a negative or non-numeric bottom and unknown layout keys.
   `INFO_PAGE_DEFAULT_BACKGROUND` / `_ALPHA` (`#000000`, 0.92) are the coded page's dim;
   `headingColor` absent ⇒ `titleColor` ⇒ the accent. The layout keys are
   `constants-shared` `CodedLayoutKind` (what `stateLayoutDerived.layoutKind()` answers).
@@ -339,12 +351,17 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   `setInfoPageBottom(doc, kind, number | undefined)`; `InfoBlockRow` carries `picture`,
   `generatedPicture`, `pictureSize`, `pictureSide`. The current UI maps its symbol dropdown onto
   `setBlockPicture`; the art picker, size / side and the theme fields are the `/config` follow-up.
-- **Ship chain.** `gameInfoArtRefs(doc)` lists every art picture as `{ assetKey, region }`;
-  `editorArtExport` adds them like a zone still (`check:game-info-art`), and the boot keeps the
-  sheet because the stored config names the key (`stockAssets.fixture.ts`).
-- **Runtime.** The coded overlay reads the theme and pictures as above. Authored screens: the HUD is
-  lifted over the engine top band while a screen is up (`Game.svelte` `hudZIndexEffective`), so it
-  draws over the screen; `infoBlocks:*` items carry the picture (`iconKey` / `iconRig` for a symbol,
+- **Ship chain.** `gameInfoArtRefs(doc)` lists every art picture the pages SHOW as `{ assetKey,
+  region }` — the blocks resolved under `HARVEST_INFO_CTX`, so not a hidden block's or a hidden
+  page's, nor an override no generated block answers; `editorArtExport` adds them like a zone still
+  (`check:game-info-art`), and the boot keeps the sheet because the stored config names the key
+  (`stockAssets.fixture.ts`).
+- **Runtime.** The coded overlay reads the theme and pictures as above. Authored screens mount in
+  the engine top band beside the coded overlay and are clipped at the page's foot (below), so no
+  HUD is lifted or re-layered for them: the bar under the foot is the game's own, whichever path
+  mounts it (coded `<UI>`, authored `hud_*` screens, a flow's containers). The HUD's corners and an
+  open menu drawer above the foot are under the page, as they are under the coded page.
+  `infoBlocks:*` items carry the picture (`iconKey` / `iconRig` for a symbol,
   `pictureFrame` for an atlas region), its place (`infoRuleBlockLayout`) and the theme's heading
   colour — `infoPageColours`: the title falls back to the accent, a heading to the title, one
   helper for the coded page, the cards and the seeds' title.
@@ -363,9 +380,37 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   covers the window (theme colour and opacity) and the clip cuts it. Only the list reaches the
   foot, so a foot raised after seeding shortens the list and hides nothing else; a foot lowered
   later leaves the list at its seeded height until the screens are re-seeded.
-- **A symbol picture ships.** `gameInfoPictureSymbols(doc)` lists the hand-picked symbol pictures;
-  the stock-asset filter keeps the `static` art of one the board never deals
+- **A symbol picture ships.** `gameInfoPictureSymbols(doc)` lists every symbol the pages show as a
+  picture (a default or a hand-picked one; hidden and unanswered ones are not shown); the
+  stock-asset filter keeps the `static` art of one the board never deals
   (`stockAssets.fixture.ts`).
-- **The round-start lock** is `state-shared` `isInfoOpen()`, read by `getSpinButtonKey`, `runSpinOrSlamStop`, the auto spin /
-  buy / ante buttons and actions (`scripts/verify-info-round-lock.mts`, `pnpm
-  check:info-round-lock`).
+
+### 7.2 The round lock (owner 2026-12-04; hardened after review)
+
+**While an info page is open (`state-shared` `isInfoOpen()`: the PAYTABLE or INFO modal, coded or
+authored) no paid round starts.** One read, at every place a round can start:
+
+- **Inputs stand down.** The spin press (`utils-shared/spinStop` `getSpinButtonKey` →
+  `spin_disabled`, `runSpinOrSlamStop` — the button, Space and a flow `spin`), hold-to-spin
+  (`spinHold` `startSpinHold` refuses, so no turbo is forced and no counter zeroed; the bet
+  machine's `checkSpaceHold` chains no next round), starting auto spin (`armAutoSpins` arms
+  nothing and its three callers broadcast nothing), a buy (`components-ui-html`
+  `commitSelectedBetMode`, the one body behind the confirm dialog and a flow's `commitBuyBonus`,
+  arms no stake) and the ante switch / buy menu / auto spin menu intents (`apps/lines`
+  `infoLocksIntent`). The game actor itself refuses `BET` and `AUTO_BET` from idle while a page is
+  open, so a sender nothing above covers still starts none.
+- **A running auto spin ENDS.** `openInfoModal(name)` — the one body the coded PAYTABLE / INFO
+  buttons, the registered actions and a flow intent open a page through — zeroes the auto spin
+  counter: the round already rolling finishes normally, no further auto round starts, and the run
+  does NOT resume when the page closes (the player restarts autoplay). The auto-bet machine reads
+  `isInfoOpen()` before each round too, for a writer that sets the modal directly.
+- **A round already paid for plays on.** Its free spins and respins continue under the page and a
+  STOP still slams. A spin parked on SPIN (the free-spin hold, a Manual respin) stays parked: its
+  SPIN press is locked, and the tap-anywhere release of a parked Manual respin stands down
+  (`tapReleasesParkedRespin`), so the page takes its own taps. Because the auto spin counter is
+  zeroed on open, a Manual respin mode that was running hands-off parks from then on.
+- **Live:** bet −/+, the bet menu, menu, sound, fullscreen, turbo, and stopping.
+
+Guard: `packages/utils-xstate/infoRoundLock.fixture.mjs` (`pnpm check:info-round-lock`, chained
+into `check:game-info`, and discovered by `check:all`) drives the REAL game actor, machines, spin
+press, hold, autoplay arming, buy commit and intent lock, and counts the bet requests placed.
