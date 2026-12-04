@@ -18,7 +18,7 @@ import {
 	INFO_RULE_ICON_SIZE,
 	INFO_RULE_TEXT_WIDTH,
 	INFO_RULE_TEXT_X,
-} from './infoPages';
+} from './infoRuleCard';
 import { kindCapabilities, type KindCapabilityConfig } from './kindCapabilities';
 import { POT_SKIN_PARAMS } from './potSkin';
 import { WHEEL_SKIN_PARAMS } from './wheelSkin';

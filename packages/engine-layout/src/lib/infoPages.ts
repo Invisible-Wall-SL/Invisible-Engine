@@ -5,6 +5,12 @@ import {
 	type GameInfoPictureRef,
 } from 'game-config';
 
+import {
+	INFO_RULE_BLOCK_WIDTH,
+	INFO_RULE_ICON_SIZE,
+	INFO_RULE_PICTURE_GAP,
+	INFO_RULE_TEXT_X,
+} from './infoRuleCard';
 import type { RepeaterItem } from './registerRepeaterSources';
 
 // The page's height and a picture's size and side are `game-config`'s (one home, read by `/config`
@@ -232,19 +238,7 @@ export function infoBlockHeading(block: InfoBlockLike, tr: (text: string) => str
 
 // ─── The `infoRuleBlock` card's geometry ─────────────────────────────────────────────────────────
 
-/** The card's width: the seeded rules column. */
-export const INFO_RULE_BLOCK_WIDTH = 960;
-/** The rules block's design height — its stride until a measured column has drawn it. */
-export const INFO_RULE_BLOCK_HEIGHT = 90;
-/** A `medium` picture's box; the card's authored pose draws it on the left at this size. */
-export const INFO_RULE_ICON_SIZE = 96;
-/** The gap between the picture and the text, beside it or under it. */
-export const INFO_RULE_PICTURE_GAP = 40;
-export const INFO_RULE_HEADING_SIZE = 34;
-export const INFO_RULE_BODY_SIZE = 26;
-/** The authored text column's left edge and width: right of a medium picture. */
-export const INFO_RULE_TEXT_X = INFO_RULE_ICON_SIZE + INFO_RULE_PICTURE_GAP;
-export const INFO_RULE_TEXT_WIDTH = INFO_RULE_BLOCK_WIDTH - INFO_RULE_TEXT_X;
+export * from './infoRuleCard';
 
 /**
  * Where the card draws a block's picture and text, as OFFSETS from its authored pose (a medium
