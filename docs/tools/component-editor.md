@@ -485,6 +485,15 @@ value again. On a screen, each placement of this component sets the param under 
 red pot and a blue pot can tint the same beam differently), and **This game's defaults** sets it
 per game.
 
+**State machine — where an input's value comes from.** Each bool or number input under
+Component variables → **Inputs** has a **from** dropdown listing what it can follow in the game:
+your flow's variables of a matching type (a bool input a bool variable, a number input an int or
+float one), then every engine value (win amount, balance, a jackpot, an enhancement's state…), each
+shown with its name. A bool input switches on at 1 and off at 0, and ignores any other number.
+**(none — Flow sets it)** leaves it to Flow. **Custom…** opens a text box for a name the list does
+not offer (a templated `enhancement.{kind}.state`, say); a saved name that is not in the list shows
+there.
+
 **State machine — a threshold per placement.** In Animate → **State machine**, a condition on a
 number input can compare with a fixed **value** or with one of the component's number params, shown
 as `{lightAt}`. Each placed instance then uses its own param, so one component lights at a different
