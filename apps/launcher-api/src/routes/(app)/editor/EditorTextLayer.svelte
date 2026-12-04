@@ -313,7 +313,10 @@
 		const fontFamily = resolveBoundValue(node.paramBindings, 'style.fontFamily', params);
 		const align = resolveBoundValue(node.paramBindings, 'style.align', params);
 		const verticalAlign = resolveBoundValue(node.paramBindings, 'style.verticalAlign', params);
+		const wordWrapWidth = resolveBoundValue(node.paramBindings, 'style.wordWrapWidth', params);
 		const overrides: Partial<LayoutTextStyle> = {};
+		if (typeof wordWrapWidth === 'number' && wordWrapWidth > 0)
+			overrides.wordWrapWidth = wordWrapWidth;
 		if (typeof fill === 'number') overrides.fill = fill;
 		if (typeof fontSize === 'number') overrides.fontSize = fontSize;
 		if (typeof fontFamily === 'string') overrides.fontFamily = fontFamily;

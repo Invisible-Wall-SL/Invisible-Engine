@@ -2077,13 +2077,16 @@
 		markDirty();
 	}
 
+	const hexNumber = (hex: string | undefined): number | undefined =>
+		hex ? Number.parseInt(hex.slice(1), 16) : undefined;
 	/** The info page screens this layout lacks — one per page of the project's game info. */
 	const missingInfoScreens = $derived(
 		missingInfoPageScenes(scenes, data.infoSections, {
 			fontFamily: data.infoTheme.fontFamily,
-			titleColor: data.infoTheme.titleColor
-				? Number.parseInt(data.infoTheme.titleColor.slice(1), 16)
-				: undefined,
+			titleColor: hexNumber(data.infoTheme.titleColor),
+			backgroundColor: hexNumber(data.infoTheme.backgroundColor),
+			backgroundAlpha: data.infoTheme.backgroundAlpha,
+			bottom: data.infoTheme.bottom,
 		}),
 	);
 

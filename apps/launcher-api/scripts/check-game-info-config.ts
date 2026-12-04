@@ -168,7 +168,7 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	check('3. Revert and an unchanged text drop the override', saved(doc).info === undefined);
 }
 
-// 4. blocks: hide, reorder, icon, author block
+// 4. blocks: hide, reorder, picture, author block
 {
 	const doc = fresh();
 	info.setBlockHidden(doc, 'rules', 'maxWin', true);
@@ -192,24 +192,58 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		saved(doc).info?.sections?.rules?.blockOrder === undefined,
 	);
 	const symbol = Object.keys(doc.symbols)[0];
-	info.setBlockIcon(doc, 'rules', 'malfunction', symbol);
+	const pic = { kind: 'symbol', id: symbol } as const;
+	info.setBlockPicture(doc, 'rules', 'malfunction', pic);
 	const id = info.addCustomBlock(doc, 'rules');
 	info.setCustomBlockText(doc, 'rules', id, 'heading', 'ABOUT');
 	info.setCustomBlockText(doc, 'rules', id, 'body', '');
-	info.setBlockIcon(doc, 'rules', id, symbol);
+	info.setBlockPicture(doc, 'rules', id, pic);
 	const custom = rules()?.blocks.find((b) => b.id === id);
 	check(
-		'4. icon on a generated block; author block added on a live doc, a blank body not written',
-		saved(doc).info?.sections?.rules?.blocks?.malfunction?.icon === symbol &&
+		'4. picture on a generated block; author block added on a live doc, a blank body not written',
+		JSON.stringify(saved(doc).info?.sections?.rules?.blocks?.malfunction?.picture) ===
+			JSON.stringify(pic) &&
 			custom?.heading === 'ABOUT' &&
 			custom.body === 'Describe the rule here.' &&
-			custom.icon === symbol &&
+			JSON.stringify(custom.picture) === JSON.stringify(pic) &&
 			!custom.generated &&
 			stable(doc),
 		saved(doc).info,
 	);
+	const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin';
+	const wildRow = () => rules()?.blocks.find((b) => b.id === 'wild');
+	const generatedWild = wildRow()?.generatedPicture;
+	info.setBlockPicture(doc, 'rules', 'wild', { kind: 'art', key: ART });
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSize', 'large');
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSide', 'above');
+	check(
+		'4. an art picture with its size and side on a generated block',
+		wildRow()?.picture?.kind === 'art' &&
+			wildRow()?.pictureSize === 'large' &&
+			wildRow()?.pictureSide === 'above' &&
+			generatedWild?.kind === 'symbol' &&
+			stable(doc),
+		wildRow(),
+	);
+	info.setBlockPicture(doc, 'rules', 'scatter', { kind: 'none' });
+	check(
+		'4. none removes a generated picture and is stored',
+		!rules()?.blocks.find((b) => b.id === 'scatter')?.picture &&
+			saved(doc).info?.sections?.rules?.blocks?.scatter?.picture?.kind === 'none',
+	);
+	info.setBlockPicture(doc, 'rules', 'scatter', undefined);
+	info.setBlockPicture(doc, 'rules', 'wild', generatedWild);
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSize', 'medium');
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSide', undefined);
+	check(
+		'4. the generated picture and the default size and side store nothing',
+		saved(doc).info?.sections?.rules?.blocks?.wild?.picture === undefined &&
+			saved(doc).info?.sections?.rules?.blocks?.scatter === undefined &&
+			saved(doc).info?.sections?.rules?.blocks?.wild?.pictureSize === undefined,
+		saved(doc).info?.sections?.rules?.blocks,
+	);
 	info.deleteCustomBlock(doc, 'rules', id);
-	info.setBlockIcon(doc, 'rules', 'malfunction', '');
+	info.setBlockPicture(doc, 'rules', 'malfunction', undefined);
 	info.setBlockHidden(doc, 'rules', 'wild', false);
 	check('4. undoing everything removes info', saved(doc).info === undefined, saved(doc).info);
 }
@@ -264,9 +298,33 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 			saved(doc).info?.theme?.titleColor === '#ffcc00' &&
 			stable(doc),
 	);
+	info.setInfoTheme(doc, 'headingColor', '#00ff00');
+	info.setInfoTheme(doc, 'backgroundColor', '#ff69b4');
+	info.setInfoBackgroundAlpha(doc, 0.7);
+	info.setInfoPageBottom(doc, 'portrait', 400);
+	check(
+		'5. heading and background colours, opacity and a page bottom write',
+		JSON.stringify(saved(doc).info?.theme) ===
+			JSON.stringify({ fontFamily: 'Cinzel', titleColor: '#ffcc00', headingColor: '#00ff00', backgroundColor: '#ff69b4', backgroundAlpha: 0.7, bottom: { portrait: 400 } }) && // prettier-ignore
+			stable(doc),
+		saved(doc).info?.theme,
+	);
+	info.setInfoBackgroundAlpha(doc, 1.5);
+	check(
+		'5. an opacity out of range is kept for the validator to report',
+		issuesAt(doc, 'info.theme.backgroundAlpha').length === 1,
+	);
 	info.setInfoTheme(doc, 'fontFamily', '');
 	info.setInfoTheme(doc, 'titleColor', '');
-	check('5. clearing returns to the engine default', saved(doc).info === undefined);
+	info.setInfoTheme(doc, 'headingColor', '');
+	info.setInfoTheme(doc, 'backgroundColor', '');
+	info.setInfoBackgroundAlpha(doc, undefined);
+	info.setInfoPageBottom(doc, 'portrait', undefined);
+	check(
+		'5. clearing returns to the engine default',
+		saved(doc).info === undefined,
+		saved(doc).info,
+	);
 }
 
 // 6. wiring

@@ -6,7 +6,7 @@
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
-	import type { GameConfigDoc, GameConfigIssue } from 'game-config';
+	import type { GameConfigDoc, GameConfigIssue, GameInfoPictureRef } from 'game-config';
 	import {
 		acceptGeneratedText,
 		addCustomBlock,
@@ -21,7 +21,7 @@
 		removeBlockOverride,
 		revertBlockText,
 		setBlockHidden,
-		setBlockIcon,
+		setBlockPicture,
 		setBlockText,
 		setCustomBlockText,
 		setInfoTheme,
@@ -65,6 +65,21 @@
 	const keyOf = (b: InfoBlockRow) => `${page?.id}/${b.id}`;
 	const isReworded = (b: InfoBlockRow) =>
 		b.reword.heading !== undefined || b.reword.body !== undefined;
+
+	/** The symbol picker reads and writes a block's picture (the art picker, size and side are the
+	 *  Phase 5 follow-up). `ART_PICK` keeps an art picture selected while it is shown. */
+	const ART_PICK = '@art';
+	const pictureLabel = (p: GameInfoPictureRef) =>
+		p.kind === 'symbol' ? p.id : (p.key.split('::')[1] ?? p.key);
+	const symbolPick = (b: InfoBlockRow): string => {
+		if (b.picture?.kind === 'art') return ART_PICK;
+		const same = JSON.stringify(b.picture) === JSON.stringify(b.generatedPicture);
+		return b.picture?.kind === 'symbol' && !(b.generated && same) ? b.picture.id : '';
+	};
+	const pickSymbol = (sectionId: string, blockId: string, value: string) => {
+		if (value === ART_PICK) return;
+		setBlockPicture(doc, sectionId, blockId, value ? { kind: 'symbol', id: value } : undefined);
+	};
 
 	const pageIssues = (id: string) =>
 		issuesFor(`info.sections.${id}`).filter((i) => !i.path.includes('.blocks.'));
@@ -307,19 +322,18 @@
 									<select
 										class="icon-pick"
 										title="Symbol drawn beside the rule"
-										value={b.generated
-											? b.icon === b.generatedIcon
-												? ''
-												: (b.icon ?? '')
-											: (b.icon ?? '')}
-										onchange={(e) => setBlockIcon(doc, page.id, b.id, e.currentTarget.value)}
+										value={symbolPick(b)}
+										onchange={(e) => pickSymbol(page.id, b.id, e.currentTarget.value)}
 										disabled={readOnly}
 									>
 										<option value=""
-											>{b.generated && b.generatedIcon
-												? `Icon: ${b.generatedIcon} (generated)`
+											>{b.generated && b.generatedPicture
+												? `Icon: ${pictureLabel(b.generatedPicture)} (generated)`
 												: 'No icon'}</option
 										>
+										{#if b.picture?.kind === 'art'}<option value={ART_PICK}
+												>Icon: {pictureLabel(b.picture)}</option
+											>{/if}
 										{#each symbols as s (s)}<option value={s}>Icon: {s}</option>{/each}
 									</select>
 									{#if b.generated}
@@ -505,7 +519,7 @@
 					{/if}
 					{#each shown.blocks as block (block.id)}
 						<div class="pv-block">
-							{#if block.icon}<span class="pv-icon">{block.icon}</span>{/if}
+							{#if block.picture}<span class="pv-icon">{pictureLabel(block.picture)}</span>{/if}
 							<div>
 								<div class="pv-head">
 									{block.heading}{#if block.figure}
