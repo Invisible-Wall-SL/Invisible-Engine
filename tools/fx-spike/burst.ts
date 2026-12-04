@@ -41,6 +41,7 @@ import {
 	emissionArc,
 	newLayer,
 	setBurst,
+	setBurstAim,
 	setBurstPattern,
 	setBurstTiming,
 	setSpawnKind,
@@ -247,12 +248,12 @@ const stockCfg = {
 const stockSnap = JSON.stringify(stockCfg);
 const read = burst(stockCfg);
 assert(
-	spawnKind(stockCfg) === 'burst' && !!read?.stock && read.pattern === 'spacing',
-	'a stock spawnBurst reads as the burst kind, pattern "spacing", marked stock',
+	spawnKind(stockCfg) === 'burst' && !!read?.classic && read.pattern === 'ring',
+	'a stock spawnBurst reads as the burst kind, marked classic, shown as the Ring it becomes',
 );
 assert(
-	read?.spacing === 40 && read.start === 10 && read.radius === 30 && read.innerRadius === 30,
-	'its fields read through as spacing / start / radius = inner radius',
+	read?.start === 10 && read.radius === 30 && read.innerRadius === 30 && !('spacing' in read),
+	'its fields read through as start / radius = inner radius, and no spacing is shown',
 );
 const reselected = setSpawnKind(stockCfg, 'burst');
 const timed = setBurstTiming(stockCfg, 'bursts', 3);
@@ -275,21 +276,34 @@ assert(
 		behaviorsOf(stockCfg).findIndex((b) => b.type === 'spawnBurst'),
 	'in the stock burst’s place in the list',
 );
-const still2 = (cfg: EmitterConfigV3): EmitterConfigV3 =>
-	({
-		...cfg,
-		lifetime: { min: 9, max: 9 },
-		behaviors: behaviorsOf(cfg).filter((b) =>
-			['spawnBurst', FX_BURST_BEHAVIOR_TYPE].includes(b.type),
-		),
-	}) as EmitterConfigV3;
-const before = seeded(3, () => particles(fire(still2(stockCfg), 20)));
-const after = seeded(3, () => particles(fire(still2(edited), 20)));
+const editedCfg = editedBursts[0].config;
 assert(
-	before.length > 0 &&
-		before.length === after.length &&
-		before.every((p, i) => p.rotation === after[i].rotation && p.x === after[i].x),
-	'a no-op edit (start → its own value) renders the same particles after the conversion',
+	editedCfg.pattern === 'ring' &&
+		!('spacing' in editedCfg) &&
+		editedCfg.start === 10 &&
+		editedCfg.radius === 30,
+	'the conversion makes it a ring: spacing dropped, start and radius kept',
+);
+const classicFx = setSpawnKind(
+	{
+		...stockCfg,
+		behaviors: behaviorsOf(stockCfg).map((b) =>
+			b.type === 'spawnBurst'
+				? { type: FX_BURST_BEHAVIOR_TYPE, config: fxBurstFromStock(b.config) }
+				: b,
+		),
+	} as EmitterConfigV3,
+	'burst',
+);
+assert(
+	!!burst(classicFx)?.classic &&
+		burst(setBurstPattern(classicFx, 'arc'))?.classic === false &&
+		!(
+			'spacing' in
+			behaviorsOf(setBurstPattern(classicFx, 'arc')).find((b) => b.type === FX_BURST_BEHAVIOR_TYPE)!
+				.config
+		),
+	'an fxBurst with the spacing pattern is classic too, and its first edit drops the spacing',
 );
 
 // ---------------------------------------------------------------------------
@@ -411,7 +425,7 @@ assert(
 assert(emissionArc(bz) === undefined, 'no rotation behavior ⇒ the Emission section hides');
 const m = burst(bz);
 assert(
-	!!m && !m.stock && m.pattern === 'ring' && m.perBurst === 12 && m.interval === 1,
+	!!m && !m.classic && m.pattern === 'ring' && m.perBurst === 12 && m.interval === 1,
 	'a single-particle stream becomes a ring of 12 once a second',
 );
 const t1 = setBurstTiming(bz, 'bursts', 4);
@@ -455,11 +469,25 @@ assert(
 	!behaviorsOf(toPath).some((b) => b.type === 'spawnBurst' || b.type === FX_BURST_BEHAVIOR_TYPE),
 	'switching to a path drops either burst',
 );
+const aimed = setBurstAim(setBurstPattern(bz, 'arc'), 10, 30);
+const aimedRead = burst(aimed)!;
+assert(
+	aimedRead.start === 340 &&
+		aimedRead.arc === 60 &&
+		aimedRead.direction === 10 &&
+		aimedRead.spread === 30,
+	'Direction 10° ± 30° ⇒ start 340°, arc 60° (wraps), and reads back as 10 ± 30',
+);
+assert(
+	burst(setBurstAim(aimed, 90, 500))!.arc === 360,
+	'Spread is capped at ±180° (a full circle)',
+);
+
 const explosion = FX_PRESETS.find((p) => p.key === 'explosion')!.build();
 assert(spawnKind(explosion) === 'burst', 'the Explosion preset still reads as a burst');
 const explosionBurst = burst(explosion);
 assert(
-	explosionBurst?.stock === false &&
+	explosionBurst?.classic === false &&
 		explosionBurst.pattern === 'ring' &&
 		explosionBurst.perBurst === 24 &&
 		explosionBurst.bursts === 1,

@@ -91,6 +91,7 @@
 		particleSpin,
 		setBlendMode,
 		setBurst,
+		setBurstAim,
 		setBurstPattern,
 		setBurstTiming,
 		setColorEnabled,
@@ -2835,14 +2836,14 @@
 									)}
 							>
 								<option value="ring">Ring (even, 360°)</option>
-								<option value="arc">Arc (even, over Arc°)</option>
-								<option value="spacing">Fixed spacing</option>
-								<option value="random">Random (within Arc°)</option>
+								<option value="arc">Arc (even fan)</option>
+								<option value="random">Random (within the spread)</option>
 							</select>
 						</label>
-						{#if brst.stock}
+						{#if brst.classic}
 							<p class="hint">
-								Classic burst — editing a burst field converts it; it looks the same.
+								Older fixed-spacing burst: it plays its old fan until you change a burst setting,
+								then it becomes the Ring shown here.
 							</p>
 						{/if}
 						{@render slider(
@@ -2872,34 +2873,33 @@
 							(v) => patchConfig(setBurstTiming(config, 'interval', v)),
 							'burst',
 						)}
-						{@render slider(
-							'Start angle (°)',
-							brst.start,
-							0,
-							360,
-							1,
-							(v) => patchConfig(setBurst(config, 'start', v)),
-							'burst',
-						)}
 						{#if brst.pattern === 'arc' || brst.pattern === 'random'}
 							{@render slider(
-								'Arc (°)',
-								brst.arc,
+								'Direction (°)',
+								brst.direction,
 								0,
 								360,
 								1,
-								(v) => patchConfig(setBurst(config, 'arc', v)),
+								(v) => patchConfig(setBurstAim(config, v, brst.spread)),
 								'burst',
 							)}
-						{/if}
-						{#if brst.pattern === 'spacing'}
 							{@render slider(
-								'Spacing (°)',
-								brst.spacing,
+								'Spread (±°)',
+								brst.spread,
 								0,
 								180,
 								1,
-								(v) => patchConfig(setBurst(config, 'spacing', v)),
+								(v) => patchConfig(setBurstAim(config, brst.direction, v)),
+								'burst',
+							)}
+						{:else}
+							{@render slider(
+								'Ring rotation (°)',
+								brst.start,
+								0,
+								360,
+								1,
+								(v) => patchConfig(setBurst(config, 'start', v)),
 								'burst',
 							)}
 						{/if}
@@ -2960,11 +2960,11 @@
 						<InfoTip label="Burst" alignEnd>
 							Each burst fires Particles per burst at once, Interval seconds apart, Bursts times (0
 							= until stopped; a trigger Duration overrides it). Ring spreads them evenly round the
-							circle, Arc evenly over Arc° from the Start angle, Fixed spacing one every Spacing° (0
-							= random), Random anywhere in the arc. Jitter scatters each angle; Spin per burst
-							turns each next burst (spirals). Particles start between Inner radius and Radius
-							(equal = a thin ring); Squash X / Y make it an ellipse. Burst owns the launch
-							direction, so the Direction controls below step aside.
+							circle (Ring rotation turns it). Arc fans them evenly and Random scatters them, both
+							aimed like the Direction section: Direction (0° = right, 90° = down, 270° = up) ±
+							Spread. Jitter scatters each angle; Spin per burst turns each next burst (spirals).
+							Particles start between Inner radius and Radius (equal = a thin ring); Squash X / Y
+							make it an ellipse.
 						</InfoTip>
 					{:else if shape?.kind === 'circle'}
 						{@render slider('Radius', shape.radius, 0, 400, 1, (v) =>
