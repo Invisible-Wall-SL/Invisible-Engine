@@ -10,6 +10,7 @@ import {
 	forwardInstanceParams,
 	isCountRepeater,
 	instancePreviewRigBundle,
+	isHudScene,
 	resolveBoundValue,
 	resolveComponentParams,
 	resolveLayoutInstanceParams,
@@ -1939,6 +1940,17 @@ export function depthSegments(
 		segmentOf,
 		sig,
 	}));
+}
+
+/** The screens the canvas draws as scene groups, bottom first: the game screens, then the HUD
+ * screens above them (the game draws the HUD as its top UI layer), each in layer-list order. Both
+ * go through the same {@link depthSegments} split. A hidden screen is left out. */
+export function drawnScreenLayers<S extends { id: string }>(
+	scenes: readonly S[],
+	hidden: ReadonlySet<string>,
+): { game: S[]; hud: S[] } {
+	const shown = scenes.filter((s) => !hidden.has(s.id));
+	return { game: shown.filter((s) => !isHudScene(s)), hud: shown.filter((s) => isHudScene(s)) };
 }
 
 /** A placed effect's measured particle spread, in the node's own local space: `x`/`y` are the
