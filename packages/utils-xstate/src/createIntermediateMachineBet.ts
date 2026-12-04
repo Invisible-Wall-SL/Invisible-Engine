@@ -1,6 +1,6 @@
 import { setup, fromPromise, assign } from 'xstate';
 
-import { stateBet, stateBetDerived } from 'state-shared';
+import { isInfoOpen, stateBet, stateBetDerived } from 'state-shared';
 
 import { context, type Context } from './machineContext';
 import type { PrimaryMachines } from './types';
@@ -16,7 +16,8 @@ const checkSpaceHold = fromPromise(async () => {
 		stateBetDerived.endBuy();
 	}
 
-	if (stateBet.isSpaceHold) {
+	// Hold-to-spin chains the next round — never under an open info page (`isInfoOpen`).
+	if (stateBet.isSpaceHold && !isInfoOpen()) {
 		return;
 	}
 	throw Error('end bet');

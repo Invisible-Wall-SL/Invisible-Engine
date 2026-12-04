@@ -39,7 +39,7 @@ type GameInfoBlock = {
 	id: string;              // stable: generated id ('wild', 'freeSpins.award', …) or 'custom-<n>'
 	heading: string;         // source-as-key copy
 	body: string;            // source-as-key copy, figures already inlined
-	icon?: string;           // a config symbol id whose static art is drawn beside the block
+	picture?: GameInfoPictureRef; pictureSize?; pictureSide?; // §7.1 (was `icon`, a symbol id)
 	figure?: { value: string; unit?: string }; // only the pre-existing blocks (MAX WIN, RTP, …)
 	generated: boolean;      // false for an author block
 	original?: { heading: string; body: string }; // a reworded generated block's generated text
@@ -123,14 +123,14 @@ type GameInfoConfig = {
 		hidden?: true;
 		title?: string;
 		blocks?: Record<string, {
-			hidden?: true; heading?: string; body?: string; icon?: string;
+			hidden?: true; heading?: string; body?: string; picture?; pictureSize?; pictureSide?; // §7.1
 			basis?: string;                                // the generated text the reword was written against
 		}>;
 		blockOrder?: string[];
-		custom?: { id: string; heading: string; body: string; icon?: string }[];
+		custom?: { id: string; heading: string; body: string; picture?; pictureSize?; pictureSide? }[];
 	}>;
 	customSections?: { id: string; title: string }[];   // extra rules pages
-	theme?: { fontFamily?: string; titleColor?: string; textColor?: string; accentColor?: string };
+	theme?: { fontFamily?: string; titleColor?: string; textColor?: string; accentColor?: string /* + §7.1 */ };
 };
 ```
 
@@ -258,7 +258,174 @@ screens, seeded, then rebuilt by the author with their own art and fonts. Built 
 | 2 | Coded `InfoOverlay` renders `GameInfo`: pages from `sections`, scrolling rules page, block icons, `info.theme` font/colours | engine-pixi-svelte | Borut remake + a ways + a cluster game booted; `check:info-figures` still green |
 | 3 | `/config` Game info section + preview | invisible-game-config | browser click-through; `docs/tools/game-config.md` |
 | 4 | Scene Editor: `infoPage` role, sources, built-in cards, seeds, `<InfoScreens>` takeover, nav actions — built 2026-12-01 | invisible-components, engine-pixi-svelte | `check:info-screens` (in `check:game-info`); game without info screens byte-identical |
-| 5 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
+| 5 | Owner feedback 2026-12-04 (§7): a picture per rule, authored page height per layout with the HUD visible and round-starting buttons locked, authored background / heading colours | engine-pixi-svelte, invisible-game-config | `check:game-info`, `check:info-screens`, stock-asset + runtime-bytes gates |
+| 6 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
 
 Each phase is an engine/pipeline change: a branch, every current game builds and looks the same
 when it has no `info` and no info screens (parity), runtime release on merge.
+
+## 7. Phase 5 — pictures, page height, HUD, colours (owner feedback 2026-12-04)
+
+After seeing the pages live the owner asked for:
+
+1. **A picture for each explanation.** A rule block's `icon` (a symbol id) becomes a picture:
+   `{ kind: 'symbol', id }` (a symbol's static art, as today) or `{ kind: 'art', key }` (any region
+   from the project's atlases, picked in `/config`). Generated blocks get a **default picture** where
+   the config names one (WILD → the wild symbol, SCATTER → the scatter, FREE SPINS / AWARD /
+   RETRIGGER → the trigger symbol unless SCATTER already pictures it, EXPANDING SYMBOL → the
+   expanding / book symbol, Hold and Win → a coin symbol, BUY FEATURE / ANTE → none). The author can replace or remove (`none`) it per block, and choose its size
+   (small / medium / large) and side (left, right, above the text). Art pictures follow rule 8: every
+   `art` key an `info` doc names is collected onto the export → `deploy/` → bake → pull chain beside
+   the editor art, so a picture that shows in `/config` ships.
+2. **Authored page height, HUD visible.** `info.theme.bottom` — per layout bucket (desktop /
+   landscape / tablet / portrait), in design pixels from the bottom of the main layout — is where the
+   info page and its dim stop, so the bottom HUD stays visible. Absent ⇒ a default that already
+   clears the WHOLE stock HUD — its buttons and its Balance / Win / Bet readouts — so a game nobody
+   has themed shows its HUD undimmed under the page (owner: "make sure the bottom UI HUD is visible
+   during these screens"; the first default stopped above the button row only and left the readouts
+   under the dim). An authored Scene Editor info screen **stops at the same line**: the bottom applies to
+   it **live** (the owner sets it after screens may exist), so the game clips a screen at the page's
+   foot for the layout on screen and ends a scroll list there, and the seeds are laid out above it
+   per layout. Nothing of a page draws or takes a press under its foot, so the HUD under it —
+   coded, authored or a flow's — stays visible and usable with no change to its layer. **While any
+   info page is open no paid round starts** (§7.2), while bet −/+, menu, sound and fullscreen stay
+   live.
+3. **Authored colours.** `info.theme` gains `backgroundColor` + `backgroundAlpha` (the dim behind the
+   page) and `headingColor` (the rule headings, separate from the page title's `titleColor`);
+   `accentColor` stays for buttons and the scrollbar. Absent ⇒ today's values. Authored screens feed
+   the same colours into their seeds and the `infoRuleBlock` defaults.
+
+### 7.1 Phase 5 schema and helpers (built 2026-12-04, engine half)
+
+What `/config` edits; every field is optional and absent ⇒ today's page. All of it is
+`game-config/src/gameInfo.ts`, normalized and validated with the rest of `info`.
+
+```ts
+type GameInfoPictureRef = { kind: 'symbol'; id: string } | { kind: 'art'; key: string };
+type GameInfoPicture = GameInfoPictureRef | { kind: 'none' };   // stored on an override only
+type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictureSide?: 'left' | 'right' | 'above' };
+// info.sections[id].blocks[blockId]: GameInfoPictureLayout & { …, picture?: GameInfoPicture }
+// info.sections[id].custom[i]:        GameInfoPictureLayout & { …, picture?: GameInfoPictureRef }
+// info.theme: { fontFamily?, titleColor?, textColor?, accentColor?,
+//               headingColor?, backgroundColor?, backgroundAlpha?: number,
+//               bottom?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>> }
+// GameInfoBlock (resolved): { …, picture?: GameInfoPictureRef, pictureSize?, pictureSide? }  — `icon` is gone
+```
+
+- **Pictures.** An `art` key is the scoped frame ref the region picker stores
+  (`<manifest key>.json::<region>`, `engine-layout` `scopedFrameRef`); the validator errors on any
+  other form (`parseInfoArtKey`), and warns on a symbol picture naming no dictionary symbol. An old
+  doc's `icon: 'S'` (override or author block) is read as `{ kind: 'symbol', id: 'S' }` and stored
+  that way on the next save. `none` removes a generated block's default picture; on an author block
+  it is simply no picture. Defaults: `DEFAULT_INFO_PICTURE_SIZE = 'medium'` (the coded page's icon
+  box; `INFO_PICTURE_SCALE` small 0.65 / large 1.6), `DEFAULT_INFO_PICTURE_SIDE = 'left'` (where the
+  coded page always drew it); `infoPictureLayout(block)` fills them. The `infoRuleBlock` card's
+  authored pose is now the same (medium, left — it was a right-hand column).
+- **Default pictures.** WILD → the wild; SCATTER → the scatter (both blocks exist only for a
+  symbol the board deals, `ctx.symbolsInPlay` else the strips); EXPANDING SYMBOL → its one
+  candidate, else the trigger (book), and Hold and Win → the first `coin`-role symbol — each only
+  when the board deals it. A block the CONFIG puts on the page pictures its symbol whatever the
+  board on screen deals, as its `icon` did before pictures (the in-play set is narrower than the
+  config under a spins mode or a server-declared set, and a pot token is on no strip): FREE SPINS /
+  AWARD / RETRIGGER → the trigger symbol, expanding / growing wild → their symbol, POTS → the
+  first meter's symbol. When the trigger IS the scatter, SCATTER alone pictures it — AWARD and
+  RETRIGGER under it carry none, so one symbol is not repeated down the page. Buy, ante,
+  how-wins-pay, the figures and MALFUNCTION → none. `normalizePicture` reads an old `icon` also
+  when the stored picture is unusable (an unknown kind, an empty id or key).
+- **Theme.** `INFO_PAGE_DEFAULT_BOTTOM` = `{ desktop: 278, landscape: 297, tablet: 362, portrait:
+  714 }`: the top of the stock coded HUD (`INFO_STOCK_HUD_TOP` 254 / 273 / 338 / 690) + a 24 px
+  margin (`INFO_PAGE_HUD_MARGIN`). The tops are MEASURED on the lines dev game — the highest drawn
+  edge of the coded HUD along the bottom, in design px up from the standard layout's foot: the
+  readout boxes on desktop (253.5) and tablet (337.5), the MENU / BUY BONUS / − / + row on
+  landscape (272.5), the Win readout on portrait (690) — because `game-config` cannot import the
+  HUD and its geometry is inline in `components-ui-pixi`'s four `Layout*.svelte`;
+  `scripts/verify-game-info.mts` pins them, so a moved HUD layout means re-measuring. **Landscape's
+  AUTO SPIN / BET / TURBO column** stands beside the board, not along the bottom (it reaches 740,
+  past the 540 a landscape bottom may be), and stays under the page. The HUD is aligned to the
+  window's foot while the page's box is centred, so on a window taller than the box the page stops
+  higher above the HUD than the margin, never lower. With the foot above the whole HUD, a page's
+  content stops a breathing gap above it (`infoListFootInset(height)`, 1% of the box — it was 5–9.5%
+  to keep a rules list off the readouts that used to rise into the page). The highest bottom is per layout —
+  `infoPageBottomMax(kind, height?)`: the page keeps half of the layout's height
+  (`INFO_PAGE_MIN_SHARE`) and no layout goes past `INFO_PAGE_BOTTOM_MAX` (900), so 540 on the
+  1080-high desktop / landscape boxes and 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT`, the
+  default profile's boxes). The validator errors above it; `infoPageBottom(theme.bottom, kind,
+  height?)` — what every surface reads — clamps a stored value into 0 – that limit, measured
+  against the box on screen when the caller passes its height (the overlay, `<InfoScreens>`, the
+  seeds), so a pasted config still leaves a page. The normalizer clamps `backgroundAlpha` into 0–1
+  (a seed bakes it into a scene; the validator still refuses one on a doc that was never
+  normalized) and drops a negative or non-numeric bottom and unknown layout keys.
+  `INFO_PAGE_DEFAULT_BACKGROUND` / `_ALPHA` (`#000000`, 0.92) are the coded page's dim;
+  `headingColor` absent ⇒ `titleColor` ⇒ the accent. The layout keys are
+  `constants-shared` `CodedLayoutKind` (what `stateLayoutDerived.layoutKind()` answers).
+- **`/config` setters** (`config/gameInfoDoc.ts`, each stores what the normalizer keeps and a
+  default stores nothing): `setBlockPicture(doc, section, block, picture | undefined)`
+  (`undefined` ⇒ the generated picture / none), `setBlockPictureLayout(doc, section, block,
+  'pictureSize' | 'pictureSide', value | undefined)`, `setInfoTheme(doc, key, string)` (now also
+  `headingColor`, `backgroundColor`), `setInfoBackgroundAlpha(doc, number | undefined)`,
+  `setInfoPageBottom(doc, kind, number | undefined)`; `InfoBlockRow` carries `picture`,
+  `generatedPicture`, `pictureSize`, `pictureSide`. The current UI maps its symbol dropdown onto
+  `setBlockPicture`; the art picker, size / side and the theme fields are the `/config` follow-up.
+- **Ship chain.** `gameInfoArtRefs(doc)` lists every art picture the pages SHOW as `{ assetKey,
+  region }` — the blocks resolved under `HARVEST_INFO_CTX`, so not a hidden block's or a hidden
+  page's, nor an override no generated block answers; `editorArtExport` adds them like a zone still
+  (`check:game-info-art`), and the boot keeps the sheet because the stored config names the key
+  (`stockAssets.fixture.ts`).
+- **Runtime.** The coded overlay reads the theme and pictures as above. Authored screens mount in
+  the engine top band beside the coded overlay and are clipped at the page's foot (below), so no
+  HUD is lifted or re-layered for them: the bar under the foot is the game's own, whichever path
+  mounts it (coded `<UI>`, authored `hud_*` screens, a flow's containers). The HUD's corners and an
+  open menu drawer above the foot are under the page, as they are under the coded page.
+  `infoBlocks:*` items carry the picture (`iconKey` / `iconRig` for a symbol,
+  `pictureFrame` for an atlas region), its place (`infoRuleBlockLayout`) and the theme's heading
+  colour — `infoPageColours`: the title falls back to the accent, a heading to the title, one
+  helper for the coded page, the cards and the seeds' title.
+- **The page's foot.** `infoPageFootY(canvasHeight, standard, bottom)` is the window y where the page
+  stops: `bottom` design px up from the foot of the standard box, which is centred in the window (on
+  a phone taller than the box that is NOT the window's foot). The coded overlay stops its dim and
+  content there. `<InfoScreens bottom={info.theme.bottom}>` masks an authored screen at the same
+  line for the current layout kind — nothing of it draws or takes a press below — and hands the line
+  down as a floor (`viewFloorContext.ts`): a repeater's scroll viewport that would cross it ends
+  there (`clampRepeaterView`), keeping its top, so the last item is still reached.
+- **Seeds.** `defaultInfoPageScene(section, theme, profile)` lays out every layout of the profile
+  between the top of its box and its page foot: title, page line and list hang from the top; the
+  list (anchored by its top, a `height` override per layout — `repeaterViewportSize`) ends above the
+  foot by `infoListFootInset`, the coded page's own gap; ‹ / › are at the window's edges level
+  with the list, or on a stacked layout a row above the list either side of the page line. The dim
+  covers the window (theme colour and opacity) and the clip cuts it. Only the list reaches the
+  foot, so a foot raised after seeding shortens the list and hides nothing else; a foot lowered
+  later leaves the list at its seeded height until the screens are re-seeded.
+- **A symbol picture ships.** `gameInfoPictureSymbols(doc)` lists every symbol the pages show as a
+  picture (a default or a hand-picked one; hidden and unanswered ones are not shown); the
+  stock-asset filter keeps the `static` art of one the board never deals
+  (`stockAssets.fixture.ts`).
+
+### 7.2 The round lock (owner 2026-12-04; hardened after review)
+
+**While an info page is open (`state-shared` `isInfoOpen()`: the PAYTABLE or INFO modal, coded or
+authored) no paid round starts.** One read, at every place a round can start:
+
+- **Inputs stand down.** The spin press (`utils-shared/spinStop` `getSpinButtonKey` →
+  `spin_disabled`, `runSpinOrSlamStop` — the button, Space and a flow `spin`), hold-to-spin
+  (`spinHold` `startSpinHold` refuses, so no turbo is forced and no counter zeroed; the bet
+  machine's `checkSpaceHold` chains no next round), starting auto spin (`armAutoSpins` arms
+  nothing and its three callers broadcast nothing), a buy (`components-ui-html`
+  `commitSelectedBetMode`, the one body behind the confirm dialog and a flow's `commitBuyBonus`,
+  arms no stake) and the ante switch / buy menu / auto spin menu intents (`apps/lines`
+  `infoLocksIntent`). The game actor itself refuses `BET` and `AUTO_BET` from idle while a page is
+  open, so a sender nothing above covers still starts none.
+- **A running auto spin ENDS.** `openInfoModal(name)` — the one body the coded PAYTABLE / INFO
+  buttons, the registered actions and a flow intent open a page through — zeroes the auto spin
+  counter: the round already rolling finishes normally, no further auto round starts, and the run
+  does NOT resume when the page closes (the player restarts autoplay). The auto-bet machine reads
+  `isInfoOpen()` before each round too, for a writer that sets the modal directly.
+- **A round already paid for plays on.** Its free spins and respins continue under the page and a
+  STOP still slams. A spin parked on SPIN (the free-spin hold, a Manual respin) stays parked: its
+  SPIN press is locked, and the tap-anywhere release of a parked Manual respin stands down
+  (`tapReleasesParkedRespin`), so the page takes its own taps. Because the auto spin counter is
+  zeroed on open, a Manual respin mode that was running hands-off parks from then on.
+- **Live:** bet −/+, the bet menu, menu, sound, fullscreen, turbo, and stopping.
+
+Guard: `packages/utils-xstate/infoRoundLock.fixture.mjs` (`pnpm check:info-round-lock`, chained
+into `check:game-info`, and discovered by `check:all`) drives the REAL game actor, machines, spin
+press, hold, autoplay arming, buy commit and intent lock, and counts the bet requests placed.

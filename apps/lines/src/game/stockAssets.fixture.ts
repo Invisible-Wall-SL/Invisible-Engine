@@ -995,6 +995,66 @@ check(
 	[],
 );
 
+check(
+	'an info page picture (`info` names `<sheet>::<frame>`) keeps the sheet every placement overrode',
+	unusedArt({
+		...placedPanel(overridden),
+		config: {
+			...config,
+			info: {
+				sections: {
+					rules: { blocks: { wild: { picture: { kind: 'art', key: `${FOREIGN}::Widget` } } } },
+				},
+			},
+		} as GameConfigDoc,
+	}),
+	['R_Unused'],
+);
+
+check(
+	'an info page picture of a symbol the board never deals keeps that symbol’s static art only',
+	added(
+		input(authoredData(), {
+			config: {
+				...config,
+				info: {
+					sections: {
+						rules: {
+							blocks: { malfunction: { picture: { kind: 'symbol', id: 'W' } } },
+							custom: [
+								{ id: 'custom-1', heading: 'A', body: 'B', picture: { kind: 'symbol', id: 'H1' } },
+							],
+						},
+					},
+				},
+			} as GameConfigDoc,
+		}),
+	),
+	['symbolsStatic'],
+);
+
+check(
+	'…and a picture the pages never show keeps nothing: a hidden rule, an override no rule answers',
+	added(
+		input(authoredData(), {
+			config: {
+				...config,
+				info: {
+					sections: {
+						rules: {
+							blocks: {
+								lineWins: { hidden: true, picture: { kind: 'symbol', id: 'W' } },
+								wild: { picture: { kind: 'symbol', id: 'W' } },
+							},
+						},
+					},
+				},
+			} as GameConfigDoc,
+		}),
+	),
+	[],
+);
+
 console.log('\n12. a boardless game');
 {
 	const river = salmonsMapRiver(SALMONS_MAP_SEED, undefined, levelShape(SALMONS_LEVELS));

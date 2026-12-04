@@ -10,17 +10,11 @@
 </script>
 
 <script lang="ts">
-	import {
-		stateBetDerived,
-		stateModal,
-		stateUi,
-		stateI18nDerived,
-		INFINITY_MARK,
-	} from 'state-shared';
+	import { stateModal, stateI18nDerived } from 'state-shared';
 	import { getContextEventEmitter } from 'utils-event-emitter';
 	import { ConfirmDialog } from 'engine-layout/svelte';
 
-	import { stateBonus, stateBonusDerived } from '../stateBonus.svelte';
+	import { commitSelectedBetMode, stateBonusDerived } from '../stateBonus.svelte';
 	import { i18nDerived } from '../i18n/i18nDerived';
 	import type { EmitterEventModal } from '../types';
 
@@ -46,20 +40,11 @@
 		imageKey: mode?.assets.dialogImage ?? '',
 	});
 
-	// CONFIRM — the EXACT contract of the deleted `ModalBuyBonusConfirm`: commit the picked bet mode;
-	// a `buy` mode broadcasts `bet`; an `activate` mode raises the auto-spin limits to infinity; then
-	// the general press sound + close the modal.
+	// CONFIRM — the EXACT contract of the deleted `ModalBuyBonusConfirm`: commit the picked bet mode
+	// (`commitSelectedBetMode`: a `buy` mode broadcasts `bet`; an `activate` mode raises the auto-spin
+	// limits to infinity); then the general press sound + close the modal.
 	const onConfirm = () => {
-		stateBetDerived.armBetMode(stateBonus.selectedBetModeKey);
-
-		const data = stateBonusDerived.selectedBetModeData();
-		if (data.type === 'buy') {
-			eventEmitter.broadcast({ type: 'bet' });
-		}
-		if (data.type === 'activate') {
-			stateUi.autoSpinsLossLimitText = INFINITY_MARK;
-			stateUi.autoSpinsSingleWinLimitText = INFINITY_MARK;
-		}
+		commitSelectedBetMode(eventEmitter.broadcast);
 
 		eventEmitter.broadcast({ type: 'soundPressGeneral' });
 		stateModal.modal = null;

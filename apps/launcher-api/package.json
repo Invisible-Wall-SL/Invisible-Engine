@@ -206,6 +206,7 @@
 		"check:card-family": "tsx --tsconfig tsconfig.scripts.json scripts/check-card-family.ts",
 		"check:game-info-harvest": "tsx --tsconfig tsconfig.scripts.json scripts/check-game-info-harvest.ts",
 		"check:game-info-config": "tsx --tsconfig tsconfig.scripts.json scripts/check-game-info-config.ts",
+		"check:game-info-art": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-game-info-art.ts",
 		"check:card-runtime": "tsx --tsconfig tsconfig.scripts.json scripts/check-card-runtime.ts",
 		"check:game-config-family": "tsx --tsconfig tsconfig.scripts.json scripts/check-game-config-family.ts",
 		"check:config-character-sheets": "tsx --tsconfig tsconfig.scripts.json scripts/check-config-character-sheets.ts",

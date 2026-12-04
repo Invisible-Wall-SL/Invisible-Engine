@@ -1,4 +1,4 @@
-import { stateBet, stateBetDerived, stateUi } from 'state-shared';
+import { isInfoOpen, stateBet, stateBetDerived, stateUi } from 'state-shared';
 
 /**
  * HOLD TO SPIN — continuous play while the player holds Space or the spin button. ONE hold shared by
@@ -20,8 +20,13 @@ let turboBeforeHold = false;
  *  jurisdiction (and the doc's Game Settings) turn off. */
 export const isHoldToSpinEnabled = (): boolean => stateUi.config.features.spaceHold;
 
-/** `holder` starts (or re-asserts) holding. True when this call STARTED the hold. */
+/**
+ * `holder` starts (or re-asserts) holding. True when this call STARTED the hold. Refused — nothing
+ * held, turbo and the auto spin counter untouched — while an info page is open (`isInfoOpen`): a
+ * hold starts rounds, and none starts under it.
+ */
 export const startSpinHold = (holder: symbol): boolean => {
+	if (isInfoOpen()) return false;
 	const starting = holders.size === 0;
 	if (starting) turboBeforeHold = stateBetDerived.isTurboPersistent();
 	holders.add(holder);

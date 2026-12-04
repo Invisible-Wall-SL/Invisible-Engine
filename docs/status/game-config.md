@@ -789,6 +789,162 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-04 — **The default page bottom clears the whole stock HUD** (`gameInfo.ts`; same branch;
+  `docs/design/game-info-pages.md` §7, §7.1 "Theme"; runtime half in [engine.md](engine.md)).
+  `INFO_PAGE_DEFAULT_BOTTOM` was the coded bar height + 24 (159 / 189 / 204 / 222), which stopped
+  the page above the button row and left the Balance / Win / Bet readouts under the dim. It is now
+  `INFO_STOCK_HUD_TOP` + `INFO_PAGE_HUD_MARGIN` (24): **278 / 297 / 362 / 714** for desktop /
+  landscape / tablet / portrait, each inside `infoPageBottomMax(kind)` (540 / 540 / 900 / 900).
+  - **The tops are measured, not derived** (254 / 273 / 338 / 690): `game-config` cannot import the
+    HUD, and its geometry is inline in `components-ui-pixi`'s four `Layout*.svelte`. Measured on the
+    lines dev game, stock config: the drawn bounds of every HUD element, the highest edge in design
+    px up from the standard layout's foot — the readout boxes on desktop (253.5) and tablet (337.5),
+    the MENU / BUY BONUS / − / + row on landscape (272.5), the Win readout on portrait (690).
+    `scripts/verify-game-info.mts` pins the tops, the margin and the four defaults; ⏳ nothing ties
+    them to the layout files, so a moved coded HUD means re-measuring.
+  - **Landscape's AUTO SPIN / BET / TURBO column** beside the board reaches 740 design px, past the
+    540 a landscape bottom may be, and stays under the page (TURBO is the one live control there).
+  - **One source still.** `/config` reads the constant symbolically — the field's placeholder, the
+    "engine default" label, `setInfoPageBottom` dropping a typed default, the preview's HUD share —
+    so it shows the new figures with no change (`check:game-info-config` re-run, green). A doc that
+    stored the OLD default as a figure (e.g. `desktop: 159`) keeps it: it is an authored value now.
+
+- 2026-12-04 — **Game info schema, review fixes** (`gameInfo.ts`; same branch; runtime half and the
+  round lock in [engine.md](engine.md); `docs/design/game-info-pages.md` §7.1).
+  - **Default pictures.** When the scatter is the free spins trigger, only SCATTER pictures it;
+    AWARD and RETRIGGER carry none (they repeated the same symbol). The free spins trigger,
+    expanding / growing wild and POTS pictures no longer need the symbol in the in-play set (as
+    their `icon` before pictures): a pot token is on no strip, and the set is narrower than the
+    config under a spins mode or a server declaration. WILD, SCATTER, EXPANDING SYMBOL and the Hold
+    and Win coin are still pictured only when dealt.
+  - **Page bottom limit per layout.** `infoPageBottomMax(kind, height?)`: the page keeps half of the
+    layout's height (`INFO_PAGE_MIN_SHARE`) and none goes past `INFO_PAGE_BOTTOM_MAX` (900) — 540 on
+    desktop / landscape, 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT` mirrors the default
+    profile's boxes). The validator errors above it, and `infoPageBottom(bottom, kind, height?)`
+    clamps the value every surface reads into 0 – that limit (`/config`'s
+    `infoPageBottomLimit(kind)` reads it too).
+  - **Normalizer.** `backgroundAlpha` is clamped into 0–1 (the validator's range error now only
+    fires on a doc that was never normalized, e.g. the unsaved one a setter just wrote); a stored
+    picture that is unusable (unknown kind, empty id / key) falls back to the old `icon`.
+  - **Only what is shown ships.** `gameInfoArtRefs(doc)` and `gameInfoPictureSymbols(doc)` read the
+    pages resolved under `HARVEST_INFO_CTX` and take the whole doc: a hidden block's or hidden
+    page's picture and an override no generated block answers are left out. The unknown-symbol
+    warning uses an own-property check (`toString` is not a symbol).
+  - **Guard:** `scripts/verify-game-info.mts` (135 checks), `stockAssets.fixture.ts`.
+
+- 2026-12-04 — **Game info `/config` half, review follow-up** (same branch; launcher only, no
+  republish).
+  - **Rig stills** (`RigStills.svelte`, `SymbolRigPreview.svelte`): a preview's callbacks are tied
+    to the rig it was mounted for (a keyed block, not a read of "the next rig" at call time), and a
+    still is decided once, so a late answer from a preview that outlived its turn can neither be
+    read off the next rig's canvas nor blank a rig already drawn. `SymbolRigPreview` drops (and
+    disposes) a load that finishes after it was destroyed. The 20 s give-up clock stops while the
+    tab is hidden and starts over when it is shown: a background tab gets no animation frames, and
+    that used to time every rig out into an id chip for good.
+  - **Frame index** (`GameInfoSection.svelte`): `Promise.allSettled` over the sheets, so one
+    unreadable sheet no longer leaves every thumbnail loading; the index is built from the sheets
+    that did load.
+  - **Opacity**: the slider drafts while dragged (the preview and the frame follow the draft) and
+    writes the doc once on `change`, like the text fields — not once per pixel of drag.
+  - **A default stores nothing, here too**: `setInfoBackgroundAlpha` and `setInfoPageBottom` drop a
+    value equal to the engine's (0.92; the layout's own `INFO_PAGE_DEFAULT_BOTTOM`).
+  - **Page bottom**: a typed figure is clamped on commit (`infoPictures.ts` `clampInfoPageBottom`,
+    0 to `infoPageBottomLimit(kind)`, which is `game-config`'s per-layout `infoPageBottomMax(kind)`:
+    540 on desktop and landscape, 900 on tablet and portrait). A stored value over the limit (a pasted config)
+    is reported, never rewritten.
+  - **`symbolArt`** (`+page.server.ts`): the symbols doc and the published defaults are read beside
+    the page's other listings (chained off the config read, slots only), not after them.
+  - **`/symbols`** builds its frame index with `spriteIndexOf`; its
+    `svelte/prefer-svelte-reactivity` count in the root `eslint-suppressions.json` dropped 4 → 2.
+  - **Verified:** `check:game-info-config` (57 checks; new: a default opacity / bottom stores
+    nothing, the clamp, no doc write on input, `allSettled`, `/symbols` on `spriteIndexOf`; the
+    out-of-range opacity check now passes whether the schema reports it or clamps it), the
+    gates of the entry below, and the same throwaway harness in Chromium: the card re-rendered; a
+    slider drag moves the readout, the preview and the frame with nothing stored until `change`;
+    92% and a layout's own bottom store nothing; 950 typed becomes 900 and -20 becomes 0; with one
+    project sheet's read aborted the other thumbnails still draw; with the tab reported hidden and
+    a rig read left hanging, the rig is still loading after 23 s, is given up on 20 s after the
+    tab is shown, and the next rig is then drawn. ⏳ Not exercised: a late callback from a preview
+    that outlived its turn, and a load finishing after destroy (neither can be staged reliably;
+    both are guards read off the code), and a real background tab (`document.hidden` was faked).
+- 2026-12-04 — **Game info pages Phase 5, the `/config` half: a picture per rule, the page look,
+  the page bottom** (`docs/design/game-info-pages.md` §3, §7; branch
+  `claude/fervent-feynman-frak4r`). How to use it: [tools/game-config](../tools/game-config.md)
+  "Game info". Launcher only — the runtime half is the entry below and [engine.md](engine.md); no
+  republish for this half.
+  - **Picture per rule** (`GameInfoSection.svelte`, generated and author rules): the symbol-id
+    dropdown is a picture row — a button with the picture's thumbnail and name (_default_ tag for
+    the generated one, _No picture_), size and side menus while the rule has a picture, a bin
+    (`{ kind: 'none' }`) and a reset (shown when a default exists and is not showing). The button
+    opens a picker with two sources: **Symbols** (every dictionary symbol as a thumbnail) and
+    **Art** (the shared `RegionPicker`, `scoped`, over `data.pickSheets` — the list `/config`
+    already loads for card graphics; its × is the default).
+  - **Thumbnails** (`InfoPicture.svelte`): an art picture or a sprite symbol goes through Invisible
+    Symbols' `SymbolSpritePreview` over a frame index of the project's sheets, then the engine's
+    built-in ones, read when the card's body is on screen (a folded card reads nothing). A rig
+    symbol is a still: `RigStills.svelte` draws each wanted (bundle, animation) once through ONE
+    hidden `SymbolRigPreview` and keeps the image, so the picker never opens a WebGL context per
+    tile (the ~16-context cap); `SymbolRigPreview` gained an optional `onFailed`. A symbol with no
+    static art, a flipbook static (the game's `infoManifest` draws only a sprite or a rig) or a
+    rig that cannot be read shows its id in a dashed box.
+  - **Symbol art** (`+page.server.ts` `symbolArt`, slots only — two more reads: the symbols doc and
+    the published symbol defaults, a failed read ⇒ ids): `infoPictures.ts` `infoSymbolArt` = the
+    symbols doc's `static` cell over the published defaults, else the kind's committed ones, a
+    default rig by its `previewKey` — the rule `/symbols` `effectiveCell` and the Scene Editor's
+    reel preview follow.
+  - **Page look**: the theme row has Heading and Background colours beside Title / Text / Accent
+    (each shows the colour the game falls back to; opening a picker and closing it unchanged stores
+    nothing) and an Opacity slider (0–100%). A second row, **Page bottom**, has one number field
+    per `INFO_LAYOUT_KINDS` entry (placeholder `INFO_PAGE_DEFAULT_BOTTOM`, reset icon, InfoTip),
+    buffered like the text fields. `info.theme` issues (opacity range, a bottom over 900) show
+    under the rows; a rule's picture issues show on its card — an author rule's too
+    (`infoCustomBlockIssues`: the validator names it by its `custom` index).
+  - **Preview**: pictures at their size and side (`infoPictureBox`, `INFO_PICTURE_SCALE`), heading
+    colour, the background colour and opacity over a chequered stand-in for the game
+    (`infoDimCss`), and under it a frame of one layout's default reference screen
+    (`DEFAULT_LAYOUT_PROFILE`) with the page above the HUD strip (`infoPageFrame`); the layout is
+    picked on the frame or by focusing a bottom field.
+  - **`symbols/spriteIndex.ts`** `spriteIndexOf` — the frame index as a pure function (first sheet
+    wins; manifest-scoped, source-scoped, bare and unique-stem keys). `/symbols/+page.svelte`
+    builds its index with it too (review follow-up below).
+  - **Verified:** `check:game-info-config` (51 checks; new: symbol art, rig refs, picture state and
+    name, picture boxes, an author rule's issues, colours, dim, opacity, page frame, the frame
+    index, wiring), `pnpm check:game-info`, `check:game-config-family` (580),
+    `check:svelte --only apps/launcher-api` at baseline 44, `check:undefined-names`, eslint +
+    prettier on changed files, `pnpm --filter launcher-api build`. In Chromium (DPR 2) through a throwaway Vite harness
+    mounting the real `GameInfoSection` on the Book of Thermopylae preset — not the signed-in page,
+    which needs a DB; the project's two atlases were MOCKED from the engine's vendored sheets and
+    one symbol's static was pointed at the vendored `reelhouse` rig: pick a symbol, pick an atlas
+    region, size / side, remove, reset, a rule with no default, an author rule, heading and
+    background colours, opacity, page bottoms, the four validation messages, read-only; no console
+    error. The signed-in page, a real project's atlases and rigs, and a save are owner-verify-owed.
+  - **Gaps:** rig thumbnails need `/api/editor/rig`, which is gated to the Editor tool only (every
+    role with Game Config has it today; a user granted Game Config alone sees ids). A rig whose
+    static animation is invisible at its first frame gives an empty still. The frame uses the
+    default reference screens, not a project's authored layout profile.
+
+- 2026-12-04 — **Game info pages Phase 5 schema: pictures, page height, colours**
+  (`docs/design/game-info-pages.md` §7.1; branch `claude/fervent-feynman-frak4r`; runtime half in
+  [engine.md](engine.md)).
+  - **`gameInfo.ts`:** a block's `icon` (symbol id) is now `picture` — `{ kind: 'symbol', id }` |
+    `{ kind: 'art', key: '<manifest>::<region>' }`, and `{ kind: 'none' }` on an override to remove
+    a default — with `pictureSize` (small / medium / large) and `pictureSide` (left / right /
+    above) on overrides and author blocks. An old doc's `icon: 'S'` normalizes to the symbol
+    picture. Generated blocks get default pictures (wild, scatter, the trigger on FREE SPINS /
+    AWARD / RETRIGGER, the expanding symbol or the book, expanding / growing wild, a coin on Hold
+    and Win, the pot's symbol; which of them need the symbol dealt: the review-fix entry above). `info.theme` gains `headingColor`,
+    `backgroundColor`, `backgroundAlpha` and `bottom` per coded layout kind (`INFO_LAYOUT_KINDS`;
+    defaults `INFO_PAGE_DEFAULT_BOTTOM`). Validator: alpha outside 0–1, a bottom over the layout's limit, an art
+    key that names no manifest (errors); a symbol picture naming no symbol (warning). Helpers:
+    `infoPictureLayout`, `infoPageBottom`, `parseInfoArtKey`, `gameInfoArtRefs`.
+  - **`/config` (`gameInfoDoc.ts`):** `setBlockIcon` → `setBlockPicture` + `setBlockPictureLayout`;
+    new `setInfoBackgroundAlpha`, `setInfoPageBottom`; `setInfoTheme` takes `headingColor` /
+    `backgroundColor`; `InfoBlockRow` has `picture` / `generatedPicture` / `pictureSize` /
+    `pictureSide`. The UI for all of it is the entry above.
+  - Gates: `check:game-info` §8 (pictures, theme, validator, migration), `check:game-info-config`
+    (the new setters), `check:game-info-art` (rule 8 through the real exporter); harvest unchanged
+    (pictures carry no text).
+
 - 2026-12-01 — **Game info pages: code-review fixes** (`docs/design/game-info-pages.md`; branch
   `claude/fervent-feynman-frak4r`). Ships in the runtime (engine status has the runtime half).
   - **`gameInfo.ts`:** default page order paytable → rules → author pages → paylines (INFO opens on
