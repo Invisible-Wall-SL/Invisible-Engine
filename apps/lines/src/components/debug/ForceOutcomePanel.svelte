@@ -24,6 +24,24 @@
 	let status = $state('Loading…');
 	let busy = $state(false);
 
+	const COLLAPSED_KEY = 'ie.debug.force.collapsed';
+	const readCollapsed = () => {
+		try {
+			return localStorage.getItem(COLLAPSED_KEY) === '1';
+		} catch {
+			return false;
+		}
+	};
+	let collapsed = $state(readCollapsed());
+	const toggleCollapsed = () => {
+		collapsed = !collapsed;
+		try {
+			localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
+		} catch {
+			// Private mode or blocked storage: the window still folds, it just forgets on reload.
+		}
+	};
+
 	const groups = $derived(
 		[...new Set(menu.map((e) => e.group))].map((group) => ({
 			group,
@@ -116,10 +134,22 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="force" onkeydown={(event) => event.stopPropagation()}>
+<div
+	class="force"
+	class:force--collapsed={collapsed}
+	onkeydown={(event) => event.stopPropagation()}
+>
 	<div class="force__head">
-		<span class="force__title">Force outcome</span>
-		<span class="force__keys">` to toggle</span>
+		<button
+			class="force__fold"
+			title={collapsed ? 'Expand' : 'Collapse'}
+			aria-expanded={!collapsed}
+			onclick={toggleCollapsed}
+		>
+			<span class="force__chevron">{collapsed ? '▸' : '▾'}</span>
+			<span class="force__title">Force outcome</span>
+		</button>
+		<span class="force__keys">` hides</span>
 		<button class="force__icon" title="Reload the list" onclick={() => void refresh()}>⟳</button>
 		<button
 			class="force__icon"
@@ -134,11 +164,11 @@
 			<button class="force__link" disabled={busy} onclick={() => void clear()}>clear</button>
 		</div>
 	{/if}
-	{#if status}
+	{#if status && !collapsed}
 		<div class="force__status">{status}</div>
 	{/if}
 
-	{#if allowed}
+	{#if allowed && !collapsed}
 		<div class="force__list">
 			{#each groups as { group, entries } (group)}
 				<div class="force__group">{group}</div>
@@ -170,23 +200,36 @@
 </div>
 
 <style lang="scss">
+	// See-through, so the reels stay visible behind it; the blur and the text shadow keep it legible
+	// over any art.
 	.force {
 		position: absolute;
 		top: 12px;
 		right: 12px;
-		width: 320px;
+		width: 340px;
 		max-height: calc(100% - 80px);
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
 		padding: 10px;
 		color: #fff;
-		background: rgba(10, 10, 18, 0.95);
-		border: 1px solid #3a3a4a;
-		border-radius: 8px;
+		background: rgba(8, 10, 20, 0.5);
+		backdrop-filter: blur(8px) saturate(1.3);
+		-webkit-backdrop-filter: blur(8px) saturate(1.3);
+		border: 1px solid rgba(255, 255, 255, 0.22);
+		border-radius: 10px;
+		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-		font-size: 12px;
+		font-size: 13px;
+		line-height: 1.35;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
 		pointer-events: auto;
+	}
+
+	.force--collapsed {
+		width: auto;
+		min-width: 220px;
+		padding: 6px 8px;
 	}
 
 	.force__head {
@@ -195,38 +238,61 @@
 		gap: 6px;
 	}
 
-	.force__title {
+	.force__fold {
 		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 0;
+		color: inherit;
+		background: none;
+		border: none;
+		font: inherit;
+		text-align: left;
+		text-shadow: inherit;
+		cursor: pointer;
+	}
+
+	.force__chevron {
+		width: 12px;
+		color: #9fd3ff;
+	}
+
+	.force__title {
 		font-weight: 700;
 		letter-spacing: 0.08em;
 		color: #9fd3ff;
 	}
 
 	.force__keys {
-		opacity: 0.5;
-		font-size: 10px;
+		opacity: 0.75;
+		font-size: 11px;
 	}
 
 	.force__icon {
-		width: 24px;
-		height: 24px;
+		width: 26px;
+		height: 26px;
 		padding: 0;
 		color: #fff;
-		background: transparent;
-		border: 1px solid #3a3a4a;
-		border-radius: 4px;
+		background: rgba(255, 255, 255, 0.08);
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		border-radius: 5px;
+		font-size: 14px;
 		cursor: pointer;
 	}
 
 	.force__held {
-		padding: 6px;
-		background: rgba(80, 160, 90, 0.25);
-		border-radius: 4px;
+		padding: 6px 8px;
+		background: rgba(60, 170, 90, 0.45);
+		border: 1px solid rgba(120, 230, 150, 0.5);
+		border-radius: 5px;
 	}
 
 	.force__status {
-		padding: 6px;
-		color: #ffcf8a;
+		padding: 6px 8px;
+		color: #ffd79a;
+		background: rgba(0, 0, 0, 0.35);
+		border-radius: 5px;
 	}
 
 	.force__list {
@@ -235,40 +301,46 @@
 	}
 
 	.force__group {
-		padding: 6px 0 4px;
-		font-size: 10px;
+		padding: 8px 0 4px;
+		font-size: 11px;
+		font-weight: 700;
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		opacity: 0.6;
+		color: #cfe6ff;
 	}
 
 	.force__chips {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		gap: 5px;
 	}
 
 	.force__chip {
-		padding: 4px 8px;
+		padding: 5px 10px;
 		color: #fff;
-		background: #1a1a24;
-		border: 1px solid #3a3a4a;
-		border-radius: 12px;
+		background: rgba(255, 255, 255, 0.1);
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		border-radius: 14px;
 		font: inherit;
+		text-shadow: inherit;
 		cursor: pointer;
+
+		&:hover {
+			background: rgba(255, 255, 255, 0.2);
+		}
 	}
 
 	.force__chip--on {
-		background: #2a5a8a;
+		background: rgba(60, 140, 230, 0.7);
 		border-color: #9fd3ff;
 	}
 
 	.force__input {
-		padding: 6px;
+		padding: 7px 8px;
 		color: #fff;
-		background: #1a1a24;
-		border: 1px solid #3a3a4a;
-		border-radius: 4px;
+		background: rgba(0, 0, 0, 0.45);
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		border-radius: 5px;
 		font: inherit;
 	}
 
@@ -278,17 +350,18 @@
 
 		button {
 			flex: 1;
-			padding: 8px;
+			padding: 9px;
 			color: #fff;
-			background: #2a5a8a;
-			border: none;
-			border-radius: 4px;
+			background: rgba(50, 120, 200, 0.85);
+			border: 1px solid rgba(159, 211, 255, 0.6);
+			border-radius: 5px;
 			font: inherit;
 			font-weight: 700;
+			text-shadow: inherit;
 			cursor: pointer;
 
 			&:disabled {
-				opacity: 0.4;
+				opacity: 0.45;
 				cursor: default;
 			}
 		}

@@ -31,7 +31,13 @@
 //   --unchanged <h>     upload nothing; print `unchanged=true` to $GITHUB_OUTPUT when the release the
 //                       pointer names recorded `h`, i.e. this commit would ship the very bytes players
 //                       already have. The release job then ends green without moving the pointer, so
-//                       a merge that does not reach a runtime costs its players no re-download.
+//                       a merge that does not reach a runtime costs its players no re-download. A live
+//                       release without a debug build is never unchanged: the next one carries it.
+//
+// THE DEBUG BUILD. `<buildDir>/_debug/` is the same commit built with `PUBLIC_IE_DEBUG=1` (the
+// in-game Invisible Debug menu and its "Force outcome" window). It is uploaded with the release and
+// recorded as `debug: true`; the test server sends only AUTHORING boots to it, so players load the
+// release's own files. See `DEBUG_DIR` in services/test-server/server.mjs.
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -115,14 +121,17 @@ if (unchangedCheck) {
 	const live = pointer
 		? (await readHistory(r2, runtimeId)).find((r) => r.version === pointer.version)
 		: undefined;
-	const unchanged = Boolean(live?.reproducible) && live.reproducible === unchangedCheck;
+	const unchanged =
+		Boolean(live?.reproducible) && live.reproducible === unchangedCheck && live.debug === true;
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(process.env.GITHUB_OUTPUT, `unchanged=${unchanged}\n`);
 	if (unchanged && commit !== 'unknown') await stampChecked(pointer.version);
 	console.info(
 		unchanged
 			? `${runtimeId}: unchanged — the live release ${pointer.version} is these bytes already.`
-			: `${runtimeId}: changed (live ${pointer?.version ?? 'none'} recorded ` +
+			: live?.reproducible === unchangedCheck
+				? `${runtimeId}: the same bytes, but the live release ${pointer.version} has no debug build — releasing one that does.`
+				: `${runtimeId}: changed (live ${pointer?.version ?? 'none'} recorded ` +
 					`${live?.reproducible?.slice(0, 12) ?? 'no reproducible hash'}, this build ${unchangedCheck.slice(0, 12)}).`,
 	);
 	process.exit(0);
@@ -269,6 +278,7 @@ const release = {
 	runUrl,
 	rigReader: await rigReaderRevision(),
 	...(reproducible ? { reproducible } : {}),
+	...((await hasDebugBuild(buildDir)) ? { debug: true } : {}),
 };
 const history = await readHistory(r2, runtimeId);
 await writeHistory(r2, runtimeId, [release, ...history.filter((r) => r.version !== version)]);
@@ -312,6 +322,16 @@ try {
 }
 
 console.info(`\nNext: POST /refresh the test server so it picks up ${runtimeId}@${version}.`);
+
+/** Whether the build carries its debug twin (`_debug/index.html`). */
+async function hasDebugBuild(dir) {
+	try {
+		await stat(join(dir, '_debug', 'index.html'));
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 /** Whether commit `a` is an ancestor of commit `b` (so `b` is the newer); false when git can't tell. */
 function isAncestor(a, b) {

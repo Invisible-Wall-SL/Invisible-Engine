@@ -138,6 +138,17 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-04 — **Debug twin of each runtime release, served to authoring boots only.**
+  `runtime-release.yml` builds the same commit again with `PUBLIC_IE_DEBUG=1` (no source maps) and
+  uploads it inside the release as `_runtime/<id>@<version>/_debug/`; the release records
+  `debug: true`, and a live release without one is never "unchanged", so the first push after this
+  releases every runtime once. The test server leaves `_debug/` out of the hydrate and reads it the
+  first time an author opens a game on that release (`DEBUG_DIR`, `debugRuntimeFor` in
+  `services/test-server/server.mjs`); a runtime game's `index.html` with `ie_authoring=1` answers
+  302 to `/<gameKey>/_debug/` (query kept), which serves the twin (`X-Runtime-Release:
+  <id>@<version>/_debug`). A release without a twin keeps every boot on the release. Players never
+  get the redirect, and their channel refuses forcing regardless. Gate: `check:test-server-debug`
+  (`services/test-server/debugRuntime.fixture.mjs`).
 - 2026-12-04 — **Invisible Test Server crashed at boot after #2056** (`ERR_MODULE_NOT_FOUND:
   /app/scripts/mock-force.mjs`). The image copied a hand-kept list of `scripts/mock-*.mjs` files and
   the new shared `mock-force.mjs` was not on it. `services/test-server/Dockerfile` now copies
