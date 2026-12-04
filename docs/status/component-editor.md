@@ -110,6 +110,13 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-04 — **Input "from" is a dropdown** (owner request: "impossible to know what variables are
+  available"). Component variables → Inputs: a bool / number input's **from** was a free-text box
+  with a datalist that, for a bool, listed only bool Flow variables (none in most projects), so it
+  suggested nothing. It is now a `<select>`: *(none — Flow sets it)*, the matching Flow variables,
+  every engine number value (`engineNumberSources()`, for bool inputs too, since
+  `coerceInstanceInput` takes 1 / 0), and **Custom…** for a typed name; an unlisted saved name
+  opens as Custom. `EditorProperties.svelte` only; the saved `ComponentInput.source` is unchanged.
 - 2026-12-03 — **Placements always draw the latest saved component** (owner request: "the Scene
   Editor, and therefore the game, should always use the latest version saved in the Component
   Editor"; reverses the 2026-06-05 pin-by-default decision, design §8.9).

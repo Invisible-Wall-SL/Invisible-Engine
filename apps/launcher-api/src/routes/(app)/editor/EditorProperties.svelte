@@ -1020,15 +1020,31 @@
 	};
 	const variablesFor = (kind: string): { id: string; type: string }[] =>
 		flowVariables.filter((v) => (VARIABLE_TYPES_FOR[kind] ?? []).includes(v.type));
-	/** The engine values a number input's "from" list offers beside the Flow variables. */
+	/** The engine values an input's "from" list offers beside the Flow variables: a number follows
+	 *  any of them, a bool too (1 turns it on, 0 off — `coerceInstanceInput`). */
 	const engineInputSources = engineNumberSources();
 	const inputSourcesFor = (kind: string) => ({
 		variables: variablesFor(kind),
-		engine: kind === 'number' ? engineInputSources : [],
+		engine: kind === 'number' || kind === 'bool' ? engineInputSources : [],
 	});
-	/** This panel's own datalist ids, so two mounted panels never share one. */
-	const panelId = $props.id();
-	const variableListId = `flow-variable-sources-${panelId}`;
+	/** The inputs whose "from" is being typed by hand (the dropdown's "Custom…"). */
+	let customSourceInputs = $state<string[]>([]);
+	const isListedSource = (kind: string, source: string): boolean => {
+		const sources = inputSourcesFor(kind);
+		return (
+			sources.variables.some((v) => `var:${v.id}` === source) ||
+			sources.engine.some((e) => e.value === source)
+		);
+	};
+	const CUSTOM_SOURCE = '__custom__';
+	function pickInputSource(id: string, value: string): void {
+		if (value === CUSTOM_SOURCE) {
+			if (!customSourceInputs.includes(id)) customSourceInputs = [...customSourceInputs, id];
+			return;
+		}
+		customSourceInputs = customSourceInputs.filter((c) => c !== id);
+		onSetInputSource?.(id, value);
+	}
 	let newInputKey = $state('');
 	let newInputKind = $state<'bool' | 'number'>('bool');
 	function addValueInput(): void {
@@ -2725,6 +2741,11 @@
 					</li>
 				{/each}
 				{#each valueInputRows as input (input.id)}
+					{@const sources = inputSourcesFor(input.kind)}
+					{@const source = input.source ?? ''}
+					{@const custom =
+						customSourceInputs.includes(input.id) ||
+						(!!source && !isListedSource(input.kind, source))}
 					<li class="var-row">
 						<div class="var-row-head">
 							<span class="var-icon" aria-hidden="true">{input.kind === 'bool' ? '◐' : '#'}</span>
@@ -2774,36 +2795,50 @@
 							{/if}
 							<label
 								class="input-default"
-								title="An engine value this input follows in game (winAmount, balance…), the same names Bind to value offers, or a Flow variable (var:score). Empty: Flow sets it."
+								title={input.kind === 'bool'
+									? 'The game value this input follows in game: a Flow variable, or an engine value (1 turns it on, 0 off). None: Flow sets it.'
+									: 'The game value this input follows in game: a Flow variable or an engine value. None: Flow sets it.'}
 							>
 								from
-								<input
-									type="text"
-									value={input.source ?? ''}
-									placeholder="engine value or var:…"
-									list={variablesFor(input.kind).length || input.kind === 'number'
-										? `${variableListId}-${input.kind}`
-										: undefined}
-									onchange={(e) => onSetInputSource?.(input.id, e.currentTarget.value)}
-								/>
+								<select
+									class="input-source"
+									value={custom ? CUSTOM_SOURCE : source}
+									onchange={(e) => pickInputSource(input.id, e.currentTarget.value)}
+								>
+									<option value="">(none — Flow sets it)</option>
+									{#if sources.variables.length}
+										<optgroup label="Flow variables">
+											{#each sources.variables as v (v.id)}
+												<option value={`var:${v.id}`}>{v.id} ({v.type})</option>
+											{/each}
+										</optgroup>
+									{/if}
+									{#if sources.engine.length}
+										<optgroup label="Engine values">
+											{#each sources.engine as option (option.value)}
+												<option value={option.value} title={option.note}
+													>{option.label} · {option.value}</option
+												>
+											{/each}
+										</optgroup>
+									{/if}
+									<option value={CUSTOM_SOURCE}>Custom…</option>
+								</select>
 							</label>
+							{#if custom}
+								<input
+									class="input-source-custom"
+									type="text"
+									value={source}
+									placeholder="engine value or var:…"
+									aria-label="Custom source"
+									onchange={(e) => onSetInputSource?.(input.id, e.currentTarget.value.trim())}
+								/>
+							{/if}
 						</div>
 					</li>
 				{/each}
 			</ul>
-			{#each ['number', 'bool', 'text'] as kind (kind)}
-				{@const sources = inputSourcesFor(kind)}
-				{#if sources.variables.length || sources.engine.length}
-					<datalist id={`${variableListId}-${kind}`}>
-						{#each sources.variables as v (v.id)}
-							<option value={`var:${v.id}`}>{v.id} ({v.type})</option>
-						{/each}
-						{#each sources.engine as source (source.value)}
-							<option value={source.value}>{source.label}</option>
-						{/each}
-					</datalist>
-				{/if}
-			{/each}
 		{/if}
 		<div class="row">
 			<label class="field">
@@ -6912,8 +6947,11 @@
 		color: #8b93a1;
 	}
 	.input-default input[type='number'],
-	.input-default input[type='text'] {
+	.input-source-custom {
 		width: 90px;
+	}
+	.input-source {
+		max-width: 180px;
 	}
 	.add-param {
 		display: flex;
