@@ -1340,8 +1340,8 @@
 	// of a round with the reels stopped. A play field is measured while its field is being played
 	// (the room running, a body on the field: `playFieldPhase.ts`) and ticking, not in the settling
 	// time after a level mounts, and switched otherwise: the menu, the lobby, the time between
-	// rounds and that settling time (`game/qualityGate.ts`). A deterministic render and a
-	// `?render=` pin never adapt.
+	// rounds and that settling time, except that its steps down land mid-level too
+	// (`game/qualityGate.ts`). A deterministic render and a `?render=` pin never adapt.
 	onDestroy(
 		configureRenderQuality({
 			adaptive: !globalThis.__IE_DETERMINISM__ && renderPin() === undefined,
