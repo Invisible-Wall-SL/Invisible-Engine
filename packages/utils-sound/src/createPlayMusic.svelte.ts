@@ -7,7 +7,7 @@ export function createPlayMusic<TSoundName extends string>(options: {
 	howlFor: (soundName: TSoundName) => Howl | undefined;
 	newSound: (value: TSoundName) => GetSound<TSoundName>;
 	getSoundMap: () => GetSoundMap<TSoundName>;
-	initSoundVolume: (soundName: TSoundName) => void;
+	initSoundVolume: (soundName: TSoundName) => number | undefined;
 }) {
 	type Sound = GetSound<TSoundName>;
 
@@ -57,11 +57,19 @@ export function createPlayMusic<TSoundName extends string>(options: {
 		});
 	};
 
-	/** Fade the bed now starting up from silence to its level over `fade` ms. */
-	const fadeIn = (soundName: TSoundName, soundId: number, fade?: number) => {
+	/**
+	 * Fade the bed now starting up from silence to `to`, its level, over `fade` ms. The level is the
+	 * one just computed, not read back off howler: a play deferred by a suspended audio context has
+	 * its volume call queued, so howler still reports the silent level every sound starts at.
+	 */
+	const fadeIn = (
+		soundName: TSoundName,
+		soundId: number,
+		to: number | undefined,
+		fade?: number,
+	) => {
 		const howl = options.howlFor(soundName);
-		if (!fade || !howl) return;
-		const to = howl.volume(soundId) as number;
+		if (!fade || !howl || to === undefined) return;
 		howl.fade(0, to, fade, soundId);
 	};
 
@@ -102,8 +110,7 @@ export function createPlayMusic<TSoundName extends string>(options: {
 			soundState: 'playing',
 			soundVolume: level,
 		};
-		options.initSoundVolume(sound.soundName);
-		fadeIn(sound.soundName, soundId, fade);
+		fadeIn(sound.soundName, soundId, options.initSoundVolume(sound.soundName), fade);
 	};
 
 	// A resume re-applies the level too. Without this, firing the base music back after a big win
@@ -120,8 +127,7 @@ export function createPlayMusic<TSoundName extends string>(options: {
 			soundState: 'playing',
 			soundVolume: level,
 		};
-		options.initSoundVolume(sound.soundName);
-		fadeIn(sound.soundName, sound.soundId, fade);
+		fadeIn(sound.soundName, sound.soundId, options.initSoundVolume(sound.soundName), fade);
 	};
 
 	const soundPlayMap = {

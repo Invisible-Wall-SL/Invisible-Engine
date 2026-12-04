@@ -318,9 +318,11 @@ To replace all of it with your own look:
 4. **The modifiers line** is never part of a Respin Counter.
    - On a starter screen it is the **Active modifiers** Text Box (source `activeModifiers`). Style
      it, or delete it to show no modifiers.
-   - Without one, place a **Jackpot Tile**, set its source to `activeModifiers`, empty its label as
-     above, and set its font size and fill: its default is the large gold jackpot figure.
-   - A Jackpot Tile used this way never pulses, and never hears jackpot signals.
+   - Without one, place a **Text Box** and set its **live value source** to `activeModifiers`. On
+     a Hold and Win project a Text Box's source list offers every Hold and Win source.
+   - A collector bonus (Getting Hot) has only the collector special, so `activeModifiers` always
+     reads "COLLECTOR". To show the enhancements the feature drew ("BOOST · MULTIPLY"), use
+     `enhancementsActive` instead.
 
 The words are set in [Invisible Win Text](win-text.md), under **Respins** (the special names are
 under **Hold and Win feature**), and translated from there. The `respinCounterNote` source is

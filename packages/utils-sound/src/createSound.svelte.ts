@@ -60,7 +60,11 @@ function createSound<TSoundName extends string>() {
 			howl: new Howl({
 				src: audio.src,
 				sprite: audio.sprite,
-				volume: 1,
+				// Every sound STARTS silent and is raised to its mixer level by `initSoundVolume`. A play
+				// while the audio context is suspended is deferred by howler, which queues that volume
+				// call behind a `setTimeout`, so the first milliseconds played at this level: a click of
+				// the sound even with the sound switched off.
+				volume: 0,
 				// Howler consults `format` BEFORE sniffing the URL. A bank that knows its own container
 				// (an exported project sound — the catalog carries the filename) declares it rather than
 				// asking howler to re-derive it from a URL. Absent for the shipped audiosprite, which
@@ -147,7 +151,13 @@ function createSound<TSoundName extends string>() {
 
 	const enableEffect = () => {
 		$effect(() => {
-			if (audioContextState === 'running' && visibilityState === 'visible') {
+			// Muted, not just at level 0, while the master is off: the per-sound level is applied after
+			// a play starts, so the master gain is what keeps a switched-off game silent.
+			if (
+				audioContextState === 'running' &&
+				visibilityState === 'visible' &&
+				stateSoundDerived.volumeMaster() > 0
+			) {
 				enable();
 			} else {
 				disable();

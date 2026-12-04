@@ -830,6 +830,17 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   downloaded attempt 2's 31,755-byte plan, all 10 rendered and the report passed.
   Harness only: no runtime change, no release; this PR's own `current-games` verdict fails by rule
   (it edits the harness).
+- 2026-12-04 — **Force outcome: symbol wins, big wins, search, foldable groups.** New mock token
+  `symbol:<S>:<n>` (lines / ways / cluster / scatter and book mocks, `scripts/mock-force.mjs`): the
+  base spin pays symbol S for n of a kind — along the first payline, one per reel for ways, a snake
+  of n connected cells for cluster, n anywhere for pay-anywhere — every other S, wild and trigger
+  replaced first (`boardWithSymbolWin`). The menu offers each paying count of each symbol in the
+  game's paytable (cluster and pay-anywhere from their minimum size; `symbolWinEntries`). The window
+  adds a **Big wins** group from the game's own big-win tiers (`activeBigTiers`, as `win:<threshold>`),
+  names symbols the way `/config` does (`serverSymbolNames`), and has a search box (every word must
+  match a chip's label, token or group) and a fold per group (remembered per browser).
+  `check:debug-force`: every slot model deals the symbol win it was asked for, an authored sparse
+  cluster table on a stepped board included.
 - 2026-12-04 — **The "Force outcome" window in every online game, for authors** (branch
   `claude/dreamy-bohr-yam4em`). Online games run the shared runtime, which is a player build, so
   the window was compiled out of all of them. Each runtime release now also carries its **debug

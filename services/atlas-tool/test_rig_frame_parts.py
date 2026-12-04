@@ -12,7 +12,9 @@ poses through engine-rig for the F2 gate. Asserted here:
   `--write`, then `--write`), and the committed sheet is this job's from the committed request;
 - every pixel of the character, its soft edge too, is in exactly one part's image;
 - a part's hidden pixels under a part drawn in front are made (occluded), the ones over a part drawn
-  behind keep the frame's own (overlap), and a prop's host is whole under it;
+  behind keep the frame's own (overlap), and a prop's host is whole under it within its own outline,
+  never where the prop reaches past it (glasses past the cheek, an earring off the ear, a bracelet's
+  edge past the forearm);
 - but this frame's pixels of a part taken from another frame, and what the author's touch-ups took
   off a part, are never its own: they are made (the squatting fixture's foot in front of its shin, a
   hand's cuff painted onto the forearm), the cut's own map read from `labels.cut.png`, or back off
@@ -29,7 +31,10 @@ poses through engine-rig for the F2 gate. Asserted here:
 - a head with a hand on its jaw is made under it only within the face (its jaw), never as the hull's
   wedge past it below the cheeks, never over a part drawn behind it (the hood) nor over what a
   touch-up painted off it; its redraw is told what covers it, the most first, a part covering none
-  not named;
+  not named; it is one piece with what shows of it (never under a fingertip past a gap), and a speck
+  of it the cut left in the hood is the hood's;
+- a part's rim — made pixels the warp blurs out of its own soft outline, nothing covering them — is
+  soft and never covered, and a part that hides nothing makes nothing else (nothing for 🎨);
 - a prop left ✗ is drawn into its host; a limb out of the picture is reported cut off;
 - a part the template draws no image for (`merge`: no hands) is drawn into the part it names, every
   pixel of it, and so are the props it hosts; a merge into nothing placed is refused;
@@ -44,6 +49,9 @@ poses through engine-rig for the F2 gate. Asserted here:
   same cut may make it again, another sheet of that name is never overwritten; `parts.json` keeps
   the report; a bad request is refused, a GPU fill in place of the CPU's too (the GPU redraw is
   `rig_frame_fill.py`'s, taken per part: `test_rig_frame_fill.py`);
+- the sheet's page is the smallest any packing order gives: the owner's NellyRigtest frame 80 (2026×2114
+  placed largest-area first) on one 2048 page, a larger rig on up to 4096 a side, and past that an
+  error naming the largest parts and what sizes them;
 - a mutant planted per guard turns it red.
 """
 from __future__ import annotations
@@ -170,6 +178,13 @@ def frame_pose(images: dict) -> np.ndarray:
     return out
 
 
+def hull(m: np.ndarray) -> np.ndarray:
+    """A mask's convex hull, filled."""
+    out = np.zeros(m.shape, np.uint8)
+    cv2.fillPoly(out, [cv2.convexHull(np.argwhere(m)[:, ::-1].astype(np.int32))], 1)
+    return out.astype(bool) | m
+
+
 # --- guards: each returns whether it holds ---------------------------------------------------------
 
 
@@ -200,7 +215,10 @@ def g_hidden() -> bool:
         ok_front &= bool((layer["occluded"] <= front).all()) and not (layer["overlap"] & front).any()
         ok_front &= bool((layer["whole"] <= (alpha > 127)).all())
     rep = make()["report"]
-    worn = all(bool((lay[p]["vis"] <= lay[h]["whole"]).all()) for p, h in hosts.items())
+    inside = alpha > 127
+    vis = {n: m & inside for n, m in masks.items()}
+    worn = all(bool(((lay[p]["vis"] & hull(P.shape_of(h, vis, j, inside, alpha, hosts)["whole"]))
+                     <= lay[h]["whole"]).all()) for p, h in hosts.items())
     return (check("what a part hides under a part in front is made, over a part behind it keeps the "
                   "frame's own", ok_front)
             & check("the forearm under its hand is made, the hand's wrist end over the forearm and an "
@@ -210,7 +228,8 @@ def g_hidden() -> bool:
                     str((rep["lower_arm_l"], rep["hand_l"], rep["upper_arm_l"])))
             & check("the torso behind the arm folded over it is made",
                     rep["torso"]["occluded_px"] > 2000, str(rep["torso"]))
-            & check("a prop's host is whole under it", worn and rep["head"]["under_props_px"] > 0,
+            & check("a prop's host is whole under it, within its own outline", worn
+                    and rep["head"]["under_props_px"] > 0,
                     str(rep["head"])))
 
 
@@ -273,7 +292,7 @@ def g_silhouette() -> bool:
     outside = int((lay["whole"] & ~ring).sum())
     lay["edge"] = np.zeros(limb.shape, bool)
     # Placed 1:1 on the frame (rig units = pixels, a whole-pixel shift), so a canvas pixel is a frame one.
-    img, size, _known, _seen = P.part_canvas(rgba_s, lay, [1.0, 0.0, 0.0, 1.0, 100.0, -120.0], 1.0, [0.0, 0.0], "cpu")
+    img, size, _known, _seen, _rim = P.part_canvas(rgba_s, lay, [1.0, 0.0, 0.0, 1.0, 100.0, -120.0], 1.0, [0.0, 0.0], "cpu")
     canvas = np.zeros_like(rgba_s)
     x0, y0 = 100 - size[0] // 2, 120 - size[1] // 2
     canvas[y0:y0 + size[1], x0:x0 + size[0]] = img
@@ -722,7 +741,7 @@ def g_hood() -> bool:
                   (int((reach & worn).sum()), int((lay["torso"]["whole"] & worn).sum())))
             & check("…the head is (whole under its glasses), and the torso still is behind a bracelet on "
                     "the arm folded over it",
-                    bool((worn <= lay["head"]["whole"]).all()) and bool(bracelet.any())
+                    bool((lay["prop_glasses"]["vis"] <= lay["head"]["whole"]).all()) and bool(bracelet.any())
                     and bool((bracelet <= lay["torso"]["occluded"]).all()),
                     (int(bracelet.sum()), int((bracelet & ~lay["torso"]["occluded"]).sum()))))
 
@@ -918,11 +937,144 @@ def g_touched() -> bool:
                     (off_overlay["occluded_px"], read["occluded_px"])))
 
 
+def g_overhang() -> bool:
+    # The owner's NellyRigtest head (frame 80, 2026-12-04): its sunglasses stick out past the turned
+    # face, the lens past the cheek and the arm past the hair, and the head was made whole under all of
+    # them, where its GPU redraw painted the white it is shown on. The fixture's earring hangs off its
+    # ear and its bracelet's edge sticks out past the forearm the same way; its glasses are given an arm
+    # reaching past the face here.
+    j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
+    masks, hosts = P.part_masks(labels, cut)
+    P.glasses_frame(masks, hosts)
+    inside = alpha > 127
+    ys, xs = np.nonzero(masks["prop_glasses"])
+    row = int(np.median(ys))
+    face_edge = int(np.nonzero(alpha[row] > 127)[0].max())
+    arm = np.zeros(alpha.shape, bool)
+    arm[row - 2:row + 2, int(xs.max()) - 6:face_edge + 36] = True
+    drawn = alpha.copy()
+    drawn[arm] = 255
+    masks = {n: (m | arm if n == "prop_glasses" else m & ~arm) for n, m in masks.items()}
+    inside = drawn > 127
+    lay = P.layers(masks, hosts, v["order"], j, drawn)
+    vis = {n: m & inside for n, m in masks.items()}
+
+    def past(prop: str, host: str) -> np.ndarray:
+        return lay[prop]["vis"] & ~hull(P.shape_of(host, vis, j, inside, drawn, hosts)["whole"])
+
+    out = {p: past(p, h) for p, h in (("prop_glasses", "head"), ("prop_earring_l", "head"),
+                                       ("prop_wrist_r", "lower_arm_r"))}
+    sizes = {p: (int(m.sum()), int((m & lay[hosts[p]]["whole"]).sum())) for p, m in out.items()}
+    on_face = lay["prop_glasses"]["vis"] & ~out["prop_glasses"]
+    return (check("a prop's host is never made where the prop reaches past it: glasses past the cheek, "
+                  "an earring off the ear, a bracelet's edge past the forearm",
+                  all(n > 0 and inside_host == 0 for n, inside_host in sizes.values()), sizes)
+            & check("…and is still whole under the rest of them",
+                    bool(on_face.any()) and bool((on_face <= lay["head"]["whole"]).all())
+                    and bool((lay["head"]["occluded"] & on_face).any())))
+
+
+def g_specks() -> bool:
+    # The same head: a hull reaches what is drawn in front of the part past a gap, and four bits of hand
+    # and lens, 6–22 px, were made as the head off its edge — specks its redraw painted. Here: a
+    # fingertip in a hole the hood shows through, inside the head's outline.
+    j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
+    masks, hosts = P.part_masks(labels, cut)
+    P.glasses_frame(masks, hosts)
+    head = masks["head"] & (alpha > 127)
+    depth = cv2.distanceTransform(head.astype(np.uint8), cv2.DIST_L2, 5)
+    cy, cx = (int(c) for c in np.argwhere((depth >= 12) & (depth <= 13))[0])
+    disc = np.zeros(alpha.shape, np.uint8)
+    cv2.circle(disc, (cx, cy), 9, 1, -1)
+    tip = np.zeros(alpha.shape, np.uint8)
+    cv2.circle(tip, (cx, cy), 3, 1, -1)
+    disc, tip = disc.astype(bool), tip.astype(bool)
+    masks = {n: (m | (disc & ~tip) if n == "torso" else m | tip if n == "hand_r" else m & ~disc)
+             for n, m in masks.items()}
+    lay = P.layers(masks, hosts, v["order"], j, alpha)["head"]
+    # And the cut's own specks of the head in the hood (nine of 1–6 px on frame 80): a 3×2 one in
+    # the torso, away from the head.
+    torso = (labels == cut["names"].index("torso")) & (alpha > 127)
+    sy, sx = (int(c) for c in np.argwhere(cv2.distanceTransform(torso.astype(np.uint8), cv2.DIST_L2, 5) >= 8)[0])
+    specked = labels.copy()
+    specked[sy:sy + 2, sx:sx + 3] = cut["names"].index("head")
+    rep, rep_s = make()["report"], P.make_parts(rgba, specked, cut, track, v)["report"]
+    moved = (rep_s["head"]["visible_px"], rep_s["torso"]["visible_px"] - rep["torso"]["visible_px"])
+    return (check("a head is made whole as one piece with what shows of it: never under a fingertip "
+                  "drawn in front of it past a gap", bool(tip.any()) and not (lay["whole"] & tip).any()
+                  and bool(lay["occluded"].any()), (int(tip.sum()), int((lay["whole"] & tip).sum())))
+            & check("…and a speck of it the cut left in the hood is the hood's", moved == (
+                rep["head"]["visible_px"], 0), moved))
+
+
+def g_pack() -> bool:
+    # The owner's NellyRigtest frame 80 (2026-12-04): its 18 canvases, read off their redraws, cover
+    # half a 2048 page, and placed largest-area first took 2026×2114: "The parts do not fit one
+    # 2048-px page".
+    sizes = {"thigh_l": (252, 590), "shin_l": (280, 730), "foot_l": (342, 232), "thigh_r": (174, 612),
+             "shin_r": (232, 810), "foot_r": (442, 274), "pelvis": (216, 216), "torso": (560, 556),
+             "neck": (174, 266), "head": (214, 412), "upper_arm_l": (180, 608), "lower_arm_l": (598, 618),
+             "hand_l": (234, 214), "upper_arm_r": (200, 600), "lower_arm_r": (160, 528), "hand_r": (218, 208),
+             "prop_glasses": (168, 52), "prop_wrist_l": (46, 30)}
+
+    def images(scale: float) -> dict:
+        return {n: np.zeros((int(h * scale), int(w * scale), 4), np.uint8) for n, (w, h) in sizes.items()}
+
+    def placed(p: dict, imgs: dict) -> bool:
+        rs = {r["name"]: r for r in p["regions"]}
+        boxes = [(r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]) for r in rs.values()]
+        apart = all(a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]
+                    for i, a in enumerate(boxes) for b in boxes[i + 1:])
+        return (set(rs) == set(imgs) and apart and all(b[2] <= p["width"] and b[3] <= p["height"] for b in boxes)
+                and all((rs[n]["w"], rs[n]["h"]) == (im.shape[1], im.shape[0]) for n, im in imgs.items()))
+
+    owner = P.pack_sheet(images(1.0))
+    bigger = P.pack_sheet(images(1.6))
+    try:
+        P.pack_sheet(images(3.2), 1.6)
+        said = ""
+    except ValueError as e:
+        said = str(e)
+    return (check("the owner's frame 80 packs on one 2048 page, every part apart and whole",
+                  max(owner["width"], owner["height"]) <= P.PAGE_MAX and placed(owner, images(1.0)),
+                  (owner["width"], owner["height"]))
+            & check("…a rig drawn larger grows its page up to 4096 a side, the most a phone draws",
+                    P.PAGE_MAX < max(bigger["width"], bigger["height"]) <= P.PAGE_LIMIT
+                    and placed(bigger, images(1.6)), (bigger["width"], bigger["height"]))
+            & check("…and past that the error names the largest parts and what sizes them",
+                    "torso" in said and "lower_arm_l" in said and "shoulder" in said, said))
+
+
+def g_rim() -> bool:
+    # A canvas pixel the warp blurs out of a part's own soft outline (its own share under half) is not
+    # hidden, though not the frame's own either. Taken as made, 🎨 redrew every part's outline against
+    # the white it is shown on (495 px round the owner's NellyRigtest head), and every part that hides
+    # nothing was redrawn too: the fixture's hand_l, 716 px of nothing but its outline.
+    made = make()
+    rep = made["report"]
+    ok, sizes = True, {}
+    for n, img in made["images"].items():
+        a, rim = img[..., 3], made["rim"][n]
+        mp = (a > 0) & ~made["known"][n]
+        covered = (made["seen"][n][..., :3] != img[..., :3]).any(axis=2)
+        ok &= bool((rim <= mp).all()) and bool((a[rim] <= 127).all()) and not (rim & covered).any()
+        sizes[n] = (int(rim.sum()), int((mp & ~rim).sum()))
+    hide_none = [n for n in made["images"] if rep[n]["occluded_px"] == 0]
+    hide_some = [n for n in made["images"] if rep[n]["occluded_px"] > 0]
+    return (check("a part's rim is soft made pixels nothing covers", ok and sizes["head"][0] > 0,
+                  sizes)
+            & check("…so a part that hides nothing makes nothing to redraw, and one that hides something "
+                    "keeps what it hides",
+                    "hand_l" in hide_none and all(sizes[n][1] == 0 for n in hide_none)
+                    and all(sizes[n][1] > 0 for n in hide_some), {n: sizes[n] for n in hide_none}))
+
+
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
           "hood": g_hood, "chin": g_chin, "jaw": g_jaw, "face_hidden": g_face_hidden,
-          "not_own": g_not_own, "touched": g_touched}
+          "not_own": g_not_own, "touched": g_touched, "overhang": g_overhang, "specks": g_specks,
+          "rim": g_rim, "pack": g_pack}
 for g in GUARDS.values():
     g()
 
@@ -996,8 +1148,24 @@ MUTANTS = [
     ("redraw", "the frame read two pixels off",
      lambda: patched(P, "canvas_map", lambda m, k, o, s: real_canvas_map(m, k, [o[0] + 2, o[1]], s))),
     ("seen", "a part's `seen` its CPU fill",
-     lambda: patched(P, "part_canvas", lambda *a: (lambda r: (*r[:3], r[0]))(real_part_canvas(*a)))),
+     lambda: patched(P, "part_canvas", lambda *a: (lambda r: (*r[:3], r[0], r[4]))(real_part_canvas(*a)))),
     ("untaken", "a prop left ✗ dropped from its host", lambda: patched(P, "part_masks", untaken_dropped)),
+    ("overhang", "the host made under all of its props (main)",
+     lambda: patched(P, "hull_of", lambda m: np.ones(m.shape, bool))),
+    ("specks", "the head made under what is in front of it however detached (main)",
+     lambda: patched(P, "joined", lambda vv, extra: vv | extra)),
+    ("pack", "the parts placed largest-area first only (main)",
+     lambda: patched(P, "PACK_ORDERS", {"area": P.PACK_ORDERS["area"]})),
+    ("pack", "never a page past 2048 (main)", lambda: patched(P, "PAGE_LIMIT", P.PAGE_MAX)),
+    ("pack", "the error names no part", lambda: patched(P, "NAMED_PARTS", 0)),
+    ("specks", "the cut's specks of the head kept as the head's (main)",
+     lambda: patched(P, "despeckled", lambda lab, c: lab)),
+    ("rim", "no rim: the soft outline redrawn as made (main)",
+     lambda: patched(P, "part_canvas", lambda *a: (lambda r: (*r[:4], np.zeros_like(r[4])))(
+         real_part_canvas(*a)))),
+    ("rim", "every made pixel taken as rim",
+     lambda: patched(P, "part_canvas", lambda *a: (lambda r: (*r[:4], (r[0][..., 3] > 0) & ~r[2]))(
+         real_part_canvas(*a)))),
     ("cut_off", "nothing ever cut off", lambda: patched(P, "cut_off", lambda *a: 0.0)),
     ("merged", "a hand's pixels dropped, not drawn into its forearm",
      lambda: patched(P, "part_masks", hands_dropped)),

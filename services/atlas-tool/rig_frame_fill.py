@@ -160,8 +160,9 @@ QUALITIES = ("standard", "detail", "patch")
 # stitch, `decast`, the patch fill), so the page marks every one made before as out of date rather
 # than showing it as the current redraw (the owner read the glasses and the folded sleeve of redraws
 # made before #2045 / #2046 as today's, 2026-12-03). A fill with no `redraw` is older than 1; 2 is
-# the head removing what covers it and every redraw blended into the frame's own pixels.
-REDRAW_VERSION = 2
+# the head removing what covers it and every redraw blended into the frame's own pixels; 3 is a
+# part's soft outline (`rim`) never redrawn and the white it is shown on never painted in (`leaked`).
+REDRAW_VERSION = 3
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -205,6 +206,13 @@ SHARPEN_BELOW = 0.85
 # carried the outline's darkness into the hole as smears round the eyes.
 REMOVE_REACH = P.REDRAW_REACH
 RIM = 6
+# A part is shown on white (`on_white`), and where a hidden area meets its outline the model may paint
+# that white in as background: on the owner's NellyRigtest head (frame 80, High detail, 2026-12-04)
+# 1026 made and 842 blended pixels came back with every channel 250 or more — white blobs where the
+# sunglasses' arm and lens had been, a white edge down the jaw — against 21 such pixels (an earring)
+# in the frame's own. Pixels the redraw paints that white from outside the part (`leaked`) keep the
+# canvas's: the CPU fill, or the frame's own.
+SURROUND_MIN = 240
 PART_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PART_TIMEOUT") or 1800)
 POLL_FIRST, POLL_MAX = 3.0, 15.0
 # A target that does not know a pass just submitted may not have filed it yet.
@@ -741,11 +749,30 @@ def blend_weight(img: np.ndarray, made: np.ndarray, remove: bool) -> np.ndarray:
     return np.where(made, 1.0, np.where(band, ramp, 0.0)).astype(np.float32)
 
 
+def leaked(img: np.ndarray, rgb: np.ndarray, take: np.ndarray) -> np.ndarray:
+    """The pixels of `take` the redraw (`rgb`, float RGB) painted as the white its part is shown on
+    (`on_white`), reaching in from outside the part — joined to its transparent pixels or the canvas's
+    edge through such white and the soft outline not taken: the background drawn into the part, not
+    the part."""
+    white = take & (rgb.min(axis=2) >= SURROUND_MIN)
+    if not white.any():
+        return white
+    outside = np.pad(img[..., 3] == 0, 1, constant_values=True)
+    path = np.pad(white | (~take & (img[..., 3] < 255)), 1, constant_values=True) | outside
+    _, lab = cv2.connectedComponents(path.astype(np.uint8), connectivity=8)
+    out = np.zeros(int(lab.max()) + 1, bool)
+    out[np.unique(lab[outside])] = True
+    out[0] = False
+    return white & out[lab[1:-1, 1:-1]]
+
+
 def blended(img: np.ndarray, made: np.ndarray, rgb: np.ndarray, remove: bool) -> np.ndarray:
     """The canvas with the redraw (`rgb`, float RGB at its size) blended in (`blend_weight`): neither
-    a hard edge nor the occluder's outline shows. The silhouette (alpha) and the own pixels farther
-    off stay the canvas's."""
-    wt = blend_weight(img, made, remove)[..., None]
+    a hard edge nor the occluder's outline shows. The silhouette (alpha), the own pixels farther off
+    and what the redraw `leaked` in from round the part stay the canvas's."""
+    wt = blend_weight(img, made, remove)
+    wt[leaked(img, rgb, wt > 0)] = 0.0
+    wt = wt[..., None]
     mix = wt * rgb + (1 - wt) * img[..., :3].astype(np.float32)
     after = img.copy()
     take = wt[..., 0] > 0
@@ -1180,10 +1207,22 @@ def _set_part(key: str, part: str, **changes) -> dict | None:
 # --- starting a job --------------------------------------------------------------------------------
 
 
+def made_of(made: dict, part: str) -> np.ndarray:
+    """What a pass redraws of a part (`rig_frame_parts.build`'s): the pixels it covers that are not
+    the frame's own, but for its `rim` (made only by the warp's blur of its own soft outline: nothing
+    covers them). Taken as made, a part's whole outline was redrawn and blended up to `reach_of` px
+    deep against the white it is shown on: 495 px of it round the owner's NellyRigtest head (frame
+    80, 2026-12-04), a light fringe down its jaw."""
+    img, known = made["images"][part], made["known"][part]
+    return (img[..., 3] > 0) & ~known & ~made["rim"][part]
+
+
 def _not_redrawn(part: str, hosts: set, count: int) -> str:
     """Why 🎨 leaves a part on its CPU fill, or "" when it redraws it."""
     if part in hosts:
         return "a prop: nothing behind it is made"
+    if not count:
+        return "hides nothing"
     if count < MIN_MADE:
         return f"hides {count} px: the CPU fill paints a seam that thin"
     return ""
@@ -1213,7 +1252,7 @@ def check(payload: dict, *, prefix: str) -> dict:
     parts = {}
     for n in [x for x in v["order"] if x in made["images"]]:
         img, known = made["images"][n], made["known"][n]
-        count = int(((img[..., 3] > 0) & ~known).sum())
+        count = int(made_of(made, n).sum())
         rec = {"canvas": canvas_print(img, known), "made_px": count}
         why = _not_redrawn(n, hosts, count)
         if why:
@@ -1261,8 +1300,8 @@ def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
         raise ValueError("No part " + ", ".join(unknown) + " is made from this cut.")
     parts, skipped = {}, {}
     for n in [x for x in v["order"] if x in made["images"]]:
-        img, known = made["images"][n], made["known"][n]
-        mask = (img[..., 3] > 0) & ~known
+        img = made["images"][n]
+        mask = made_of(made, n)
         count = int(mask.sum())
         if only is not None and n not in only:
             continue

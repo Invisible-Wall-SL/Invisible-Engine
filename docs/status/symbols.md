@@ -109,7 +109,8 @@ story of each feature is in [symbols-history.md](symbols-history.md) ("Build det
   - `anticipation` — overlay rig + animation set, activation / loop sounds, per-big-tier FX.
   - `bookVfx` (layers behind / in front of the book symbol during free spins), `symbolSounds` (the
     cue one symbol plays entering `land` / `clearReel`), `names`.
-  - `coinLabel` (Hold and Win, gated on `kindCapabilities().coinSymbols`) — the value a coin prints:
+  - `coinLabel` (gated on `kindCapabilities().coinSymbols` OR any config symbol with a coin role —
+    `symbolsPageConfig().coinRoles`) — the value a coin prints:
     style, cash format, per-tier jackpot text + style, placement, land / count pops, count length.
     Shape, defaults and prune live once in `engine-layout/coinLabel.ts`; the bake's rebuild is
     `scripts/lib/bakeCoinLabel.mjs`.
@@ -199,6 +200,14 @@ or the effect is pruned as an orphan.
 
 ## Recent changes
 
+- 2026-12-04 — **The coin value label is authorable on a coin overlay without a respin mode.** Owner:
+  the values on special symbols drew in the coded `gold` font with no way to change font, size or
+  position. The **Coin value label** section was gated on `kindCapabilities().coinSymbols`, which
+  follows the respin feature alone, but `coinLabelFor` prints a value for any symbol with a coin
+  role — so a coin overlay (Classic / Pots / Collector) whose bonus is a spins mode drew labels the
+  tool hid. The page now also shows it when any dictionary symbol carries a coin role
+  (`symbolsPageConfig().coinRoles`). Runtime and bake unchanged. Guard: `check:bonus-modes-tools` 1b.
+  ⏳ owner visual-verify on the reporting project.
 - 2026-11-27 — **An authored win frame fits its Rigger Bounds to the cell.** Owner: the fire-ring
   frame only fit the symbol in game when its Bounds were drawn much smaller than the art, and off
   centre. `SymbolWinFrame.svelte` drew every frame by the coded payframe's rule — `width =

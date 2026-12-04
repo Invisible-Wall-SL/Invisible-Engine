@@ -41,7 +41,14 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-import { answerForceRoutes, parseBaseForce, winEntries } from './mock-force.mjs';
+import {
+	answerForceRoutes,
+	boardWithSymbolWin,
+	parseBaseForce,
+	symbolWinEntries,
+	symbolWinPath,
+	winEntries,
+} from './mock-force.mjs';
 import { createPlatformJackpot } from './mock-platform-jackpot.mjs';
 import {
 	awardTableOf,
@@ -1002,26 +1009,36 @@ export function createMockRgs(opts = {}) {
 					// bigWin: PIC1 4-of-a-kind on the middle line (broken at reel 4) →
 					// a MEGA-tier win, enough to show the big-win banner without hitting
 					// the MAX special-case.
-					const forcedX = trigger
-						? undefined
-						: (round.force?.winX ?? (round.force?.bigWin ? undefined : winX[baseSpinsDealt++]));
+					const symbolWin = trigger ? undefined : round.force?.symbolWin;
+					const forcedX =
+						trigger || symbolWin
+							? undefined
+							: (round.force?.winX ?? (round.force?.bigWin ? undefined : winX[baseSpinsDealt++]));
+					const symbolBoard = symbolWin && spinReels();
 					const reels = trigger
 						? spinReelsWithScatters(Math.max(4, triggerMin))
-						: forcedX !== undefined
-							? boardPayingAtLeast(spinReels(), {
-									symbols: pool.pay,
-									scatter: 'SCAT',
-									filler: pool.pay[pool.pay.length - 1],
-									target: forcedX,
-									multipleOf: (board) =>
-										evaluatePaylines(board, round.betPerLine, payTable).reduce(
-											(sum, w) => sum + w.pay,
-											0,
-										) / round.baseBet,
+						: symbolBoard
+							? boardWithSymbolWin(symbolBoard, {
+									...symbolWin,
+									path: symbolWinPath(symbolBoard, { winModel: 'lines', payline: PAYLINES[0] }),
+									others: pool.pay,
+									clear: ['SCAT'],
 								})
-							: bigWin || round.force?.bigWin
-								? bigWinBoard.map((column) => [...column])
-								: boostedDeal(round);
+							: forcedX !== undefined
+								? boardPayingAtLeast(spinReels(), {
+										symbols: pool.pay,
+										scatter: 'SCAT',
+										filler: pool.pay[pool.pay.length - 1],
+										target: forcedX,
+										multipleOf: (board) =>
+											evaluatePaylines(board, round.betPerLine, payTable).reduce(
+												(sum, w) => sum + w.pay,
+												0,
+											) / round.baseBet,
+									})
+								: bigWin || round.force?.bigWin
+									? bigWinBoard.map((column) => [...column])
+									: boostedDeal(round);
 					events.push(spinStartEvent(round, pool, betOptions));
 					const lineWins = evaluatePaylines(reels, round.betPerLine, payTable);
 					const scat = evaluateScatterTrigger(reels, authoredMin);
@@ -1094,7 +1111,18 @@ export function createMockRgs(opts = {}) {
 	};
 
 	/** The held force (`scripts/mock-force.mjs`): what this game can be forced to deal. */
-	const forceCan = { feature: freeSpinsOn, bigWin: true };
+	const symbolWinMenu = symbolWinEntries(
+		pool.pay.map((symbol) => [symbol, payTable[symbol]]),
+		PAYLINES[0].length,
+	);
+	const forceCan = {
+		feature: freeSpinsOn,
+		bigWin: true,
+		symbolWin: (symbol, count) =>
+			symbolWinMenu.some((entry) => entry.spec === `symbol:${symbol}:${count}`)
+				? null
+				: `the paytable prices no ${count} × ${symbol}`,
+	};
 	const forceRoutes = {
 		hold: (sid, spec) => {
 			const session = getSession(sid);
@@ -1110,6 +1138,7 @@ export function createMockRgs(opts = {}) {
 		menu: () => [
 			...winEntries(),
 			{ spec: 'bigwin', label: 'Captured big win', group: 'Wins' },
+			...symbolWinMenu,
 			...(forceCan.feature ? [{ spec: 'feature', label: 'Free spins', group: 'Bonus' }] : []),
 		],
 		held: (sid) => getSession(sid).force?.spec ?? null,
