@@ -27,12 +27,12 @@ import {
 	type ResolvedFreeSpins,
 } from './freeSpins';
 import { resolveGrowingWild } from './growingWild';
-import type { HoldAndWinJackpot } from './holdAndWin';
+import { symbolsWithRole, type HoldAndWinJackpot } from './holdAndWin';
 import { symbolsInPlay } from './inPlay';
 import { infoPageFigures } from './infoFigures';
 import { resolveCascade } from './mechanics';
 import { gameModeById, spinsModeDecls } from './modes';
-import { hexColor, isObject } from './normalizeParts';
+import { hexColor, isObject, num } from './normalizeParts';
 import { resolveMeters } from './potsOverlay';
 import { inPlayScatterSymbol, isScatterSymbol } from './serverPaytable';
 import { spinsGameView } from './spinsGame';
@@ -49,13 +49,38 @@ export type GameInfoSectionKind = 'paytable' | 'paylines' | 'rules';
  *  module carry one (so their copy, and its translations, stayed unchanged); new blocks inline. */
 export type GameInfoFigure = { value: string; unit?: string };
 
+/** What a block's picture shows: a config symbol's static art, or one region of the project's
+ *  atlases — `key` is the scoped frame ref `<manifest key>::<region>` the region picker stores. */
+export type GameInfoPictureRef = { kind: 'symbol'; id: string } | { kind: 'art'; key: string };
+/** A stored picture: a ref, or `none` — the author removed a generated block's default picture. */
+export type GameInfoPicture = GameInfoPictureRef | { kind: 'none' };
+
+export const GAME_INFO_PICTURE_SIZES = ['small', 'medium', 'large'] as const;
+export type GameInfoPictureSize = (typeof GAME_INFO_PICTURE_SIZES)[number];
+export const GAME_INFO_PICTURE_SIDES = ['left', 'right', 'above'] as const;
+export type GameInfoPictureSide = (typeof GAME_INFO_PICTURE_SIDES)[number];
+
+/** Absent size / side ⇒ these: the picture the coded rules page always drew beside a block. */
+export const DEFAULT_INFO_PICTURE_SIZE: GameInfoPictureSize = 'medium';
+export const DEFAULT_INFO_PICTURE_SIDE: GameInfoPictureSide = 'left';
+/** Each size against `medium` (the coded page's and the `infoRuleBlock` card's icon box). */
+export const INFO_PICTURE_SCALE: Record<GameInfoPictureSize, number> = {
+	small: 0.65,
+	medium: 1,
+	large: 1.6,
+};
+
 export type GameInfoBlock = {
 	/** Stable: a generated id (`wild`, `freeSpins.award`, …) or an author block's `custom-<n>`. */
 	id: string;
 	heading: string;
 	body: string;
-	/** A config symbol id whose static art is drawn beside the block. */
-	icon?: string;
+	/** Drawn beside (or above) the block; absent ⇒ none. */
+	picture?: GameInfoPictureRef;
+	/** Absent ⇒ {@link DEFAULT_INFO_PICTURE_SIZE}. */
+	pictureSize?: GameInfoPictureSize;
+	/** Absent ⇒ {@link DEFAULT_INFO_PICTURE_SIDE}. */
+	pictureSide?: GameInfoPictureSide;
 	figure?: GameInfoFigure;
 	/** `false` for an author block. A reworded generated block is still generated. */
 	generated: boolean;
@@ -72,28 +97,73 @@ export type GameInfoSection = {
 	blocks: GameInfoBlock[];
 };
 
+/** The coded layouts the info page's height is authored per (`constants-shared` `CodedLayoutKind`,
+ *  what `stateLayoutDerived.layoutKind()` answers). */
+export const INFO_LAYOUT_KINDS = ['desktop', 'landscape', 'tablet', 'portrait'] as const;
+export type InfoLayoutKind = (typeof INFO_LAYOUT_KINDS)[number];
+
+/**
+ * Where the info page and its dim stop, in design pixels up from the bottom of the main (standard)
+ * layout, per layout: the coded page's stop above the HUD bar (its bar height + a 24 px margin), so
+ * the bar stays visible. `info.theme.bottom` overrides it per layout.
+ */
+export const INFO_PAGE_DEFAULT_BOTTOM: Record<InfoLayoutKind, number> = {
+	desktop: 159,
+	landscape: 189,
+	tablet: 204,
+	portrait: 222,
+};
+/** The highest `info.theme.bottom` the validator accepts: the page keeps room above it. */
+export const INFO_PAGE_BOTTOM_MAX = 900;
+
+/** The page's dim when `info.theme` sets none: the coded page's. */
+export const INFO_PAGE_DEFAULT_BACKGROUND = '#000000';
+export const INFO_PAGE_DEFAULT_BACKGROUND_ALPHA = 0.92;
+
 export type GameInfoTheme = {
 	fontFamily?: string;
+	/** The page title. Absent ⇒ the accent. */
 	titleColor?: string;
 	textColor?: string;
+	/** Buttons and the scrollbar. */
 	accentColor?: string;
+	/** The rule headings. Absent ⇒ the title colour. */
+	headingColor?: string;
+	/** The dim behind the page (`#rrggbb`) and its opacity (0–1). Absent ⇒ the defaults above. */
+	backgroundColor?: string;
+	backgroundAlpha?: number;
+	/** Per layout, where the page stops (see {@link INFO_PAGE_DEFAULT_BOTTOM}). */
+	bottom?: Partial<Record<InfoLayoutKind, number>>;
 };
 
 export type GameInfo = { sections: GameInfoSection[]; theme: GameInfoTheme };
 
 // ─── author overrides (`GameConfigDoc.info`) ──────────────────────────────────────────────────
 
-export type GameInfoBlockOverride = {
+/** Where and how big a block's picture is drawn — on an override and on an author block. */
+export type GameInfoPictureLayout = {
+	pictureSize?: GameInfoPictureSize;
+	pictureSide?: GameInfoPictureSide;
+};
+
+export type GameInfoBlockOverride = GameInfoPictureLayout & {
 	hidden?: true;
 	heading?: string;
 	body?: string;
-	icon?: string;
+	/** Replaces the generated picture; `{ kind: 'none' }` removes it. An old doc's `icon: 'S'` is
+	 *  read as `{ kind: 'symbol', id: 'S' }`. */
+	picture?: GameInfoPicture;
 	/** The generated text ({@link gameInfoBasis}) the override was written against. When the
 	 *  generated text no longer matches it (a figure moved), the override is stale. */
 	basis?: string;
 };
 
-export type GameInfoCustomBlock = { id: string; heading: string; body: string; icon?: string };
+export type GameInfoCustomBlock = GameInfoPictureLayout & {
+	id: string;
+	heading: string;
+	body: string;
+	picture?: GameInfoPictureRef;
+};
 
 export type GameInfoSectionConfig = {
 	hidden?: true;
@@ -276,8 +346,11 @@ type Generated = Omit<GameInfoBlock, 'generated'>;
 const block = (
 	id: string,
 	copy: { heading: string; body: string },
-	extra: Pick<Generated, 'icon' | 'figure'> = {},
+	extra: Pick<Generated, 'picture' | 'figure'> = {},
 ): Generated => ({ id, heading: copy.heading, body: copy.body, ...extra });
+
+/** A generated block's default picture: `symbol`'s art, only when the board deals it. */
+type PictureOf = (symbol: string | undefined) => Pick<Generated, 'picture'>;
 
 /** The LINE WINS block's copy for a game of `lines` paylines. */
 export const lineWinsCopy = (lines: number): { heading: string; body: string } => ({
@@ -354,16 +427,17 @@ function howWinsPay(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 function freeSpinsBlocks(
 	doc: GameConfigDoc,
 	free: ResolvedFreeSpins,
-	scatter: string | undefined,
+	pictureOf: PictureOf,
 ): Generated[] {
 	const symbol = free.triggerSymbol;
 	if (!free.enabled || !symbol) return [];
 	const out: Generated[] = [];
+	const picture = pictureOf(symbol);
 	if (!freeSpinsTriggerIsDefault(doc)) {
 		const role = roleOf(doc, symbol);
 		out.push(
 			block('freeSpins', LEGACY_INFO_COPY.freeSpins, {
-				icon: symbol,
+				...picture,
 				figure: role
 					? { value: `${free.triggerCount}+`, unit: symbolLabel(doc, symbol) }
 					: { value: `${free.triggerCount}+ ${symbol}` },
@@ -371,12 +445,11 @@ function freeSpinsBlocks(
 		);
 	}
 	const label = symbolLabel(doc, symbol);
-	const icon = symbol === scatter ? {} : { icon: symbol };
 	out.push(
 		block(
 			'freeSpins.award',
 			{ heading: 'FREE SPINS AWARD', body: awardSentences(free.awards, free, label, false) },
-			icon,
+			picture,
 		),
 	);
 	if (retriggerIsKnown(doc)) {
@@ -384,7 +457,7 @@ function freeSpinsBlocks(
 			block(
 				'freeSpins.retrigger',
 				{ heading: 'RETRIGGER', body: awardSentences(free.retriggerAwards, free, label, true) },
-				icon,
+				picture,
 			),
 		);
 	}
@@ -400,11 +473,18 @@ function freeSpinsBlocks(
 const retriggerIsKnown = (doc: GameConfigDoc): boolean =>
 	Boolean(doc.freeSpins?.retriggerAwards?.length) || !resolveExpandingSymbol(doc);
 
-function expandingSymbolBlocks(doc: GameConfigDoc): Generated[] {
+/** The expanding symbol's picture: the one candidate when there is one, else the book (the free
+ *  spins trigger) that draws it. */
+function expandingSymbolBlocks(
+	doc: GameConfigDoc,
+	free: ResolvedFreeSpins,
+	pictureOf: PictureOf,
+): Generated[] {
 	const special = resolveExpandingSymbol(doc);
 	if (!special) return [];
-	const out = [block('expandingSymbol', LEGACY_INFO_COPY.expandingSymbol)];
 	const { candidates } = special;
+	const pictured = candidates.length === 1 ? candidates[0].symbol : free.triggerSymbol;
+	const out = [block('expandingSymbol', LEGACY_INFO_COPY.expandingSymbol, pictureOf(pictured))];
 	if (!candidates.length) return out;
 	const usual = candidates.some((c) => c.minReels === DEFAULT_EXPAND_MIN_REELS)
 		? DEFAULT_EXPAND_MIN_REELS
@@ -420,7 +500,7 @@ function expandingSymbolBlocks(doc: GameConfigDoc): Generated[] {
 	return out;
 }
 
-function wildFeatureBlocks(doc: GameConfigDoc): Generated[] {
+function wildFeatureBlocks(doc: GameConfigDoc, pictureOf: PictureOf): Generated[] {
 	const out: Generated[] = [];
 	const expanding = resolveExpandingWilds(doc);
 	if (expanding) {
@@ -431,7 +511,7 @@ function wildFeatureBlocks(doc: GameConfigDoc): Generated[] {
 					heading: 'EXPANDING WILD',
 					body: 'When an expanding Wild lands, it fills its whole reel before any win is counted.',
 				},
-				{ icon: expanding.symbols[0].symbol },
+				pictureOf(expanding.symbols[0].symbol),
 			),
 		);
 	}
@@ -448,16 +528,17 @@ function wildFeatureBlocks(doc: GameConfigDoc): Generated[] {
 					heading: 'GROWING WILD',
 					body: `When the growing Wild lands, it copies itself onto ${GROW_PATTERN[growing.pattern]} before any win is counted. It lands on ${reelsPhrase(growing.reels)}.${free}`,
 				},
-				{ icon: growing.symbol },
+				pictureOf(growing.symbol),
 			),
 		);
 	}
 	return out;
 }
 
-function bonusBlocks(doc: GameConfigDoc): Generated[] {
+function bonusBlocks(doc: GameConfigDoc, pictureOf: PictureOf, inPlay: Set<string>): Generated[] {
 	const trigger = doc.coinOverlay?.trigger;
 	const out: Generated[] = [];
+	const coin = symbolsWithRole(doc, 'coin').find((name) => inPlay.has(name));
 	for (const bonus of resolveBonusModes(doc)) {
 		const game = bonus.holdAndWin;
 		if (!game) continue;
@@ -493,10 +574,11 @@ function bonusBlocks(doc: GameConfigDoc): Generated[] {
 		}
 		if (game.jackpots.length) sentences.push(jackpotsSentence(game.jackpots));
 		out.push(
-			block(`holdAndWin.${id}`, {
-				heading: (bonus.mode.label ?? id).toUpperCase(),
-				body: sentences.join(' '),
-			}),
+			block(
+				`holdAndWin.${id}`,
+				{ heading: (bonus.mode.label ?? id).toUpperCase(), body: sentences.join(' ') },
+				pictureOf(coin),
+			),
 		);
 	}
 	const meters = resolveMeters(doc);
@@ -507,7 +589,7 @@ function bonusBlocks(doc: GameConfigDoc): Generated[] {
 				return `Every ${meter.symbol} collected fills the ${meter.label ?? meter.id} pot; a full pot starts ${mode?.label ?? meter.bonus.mode}.`;
 			})
 			.join(' ');
-		out.push(block('pots', { heading: 'POTS', body }, { icon: meters[0].symbol }));
+		out.push(block('pots', { heading: 'POTS', body }, pictureOf(meters[0].symbol)));
 	}
 	return out;
 }
@@ -568,6 +650,9 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 	const out: Generated[] = [];
 	if (board) {
 		const inPlay = ctx.symbolsInPlay ?? symbolsInPlay(doc);
+		const dealt = new Set(inPlay);
+		const pictureOf: PictureOf = (symbol) =>
+			symbol && dealt.has(symbol) ? { picture: { kind: 'symbol', id: symbol } } : {};
 		const wild = inPlay.find((name) => doc.symbols[name]?.special_properties?.includes('wild'));
 		const scatter = inPlayScatterSymbol(doc.symbols, inPlay);
 		const free = resolveFreeSpins(doc);
@@ -575,17 +660,17 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 		if (wild) {
 			const body =
 				resolveWinModel(doc).type === 'lines' ? LEGACY_INFO_COPY.wild.body : WILD_COMBINATIONS_BODY;
-			out.push(block('wild', { heading: LEGACY_INFO_COPY.wild.heading, body }, { icon: wild }));
+			out.push(block('wild', { heading: LEGACY_INFO_COPY.wild.heading, body }, pictureOf(wild)));
 		}
-		out.push(...wildFeatureBlocks(doc));
+		out.push(...wildFeatureBlocks(doc, pictureOf));
 		if (scatter) {
 			const body = scatterTriggers
 				? LEGACY_INFO_COPY.scatter.body
 				: LEGACY_INFO_COPY.scatterPaysOnly;
-			out.push(block('scatter', { heading: 'SCATTER', body }, { icon: scatter }));
+			out.push(block('scatter', { heading: 'SCATTER', body }, pictureOf(scatter)));
 		}
-		out.push(...freeSpinsBlocks(doc, free, scatter));
-		out.push(...expandingSymbolBlocks(doc));
+		out.push(...freeSpinsBlocks(doc, free, pictureOf));
+		out.push(...expandingSymbolBlocks(doc, free, pictureOf));
 		if (resolveCascade(doc)) {
 			out.push(
 				block('cascade', {
@@ -594,7 +679,7 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 				}),
 			);
 		}
-		out.push(...bonusBlocks(doc));
+		out.push(...bonusBlocks(doc, pictureOf, dealt));
 		out.push(...betModeBlocks(doc, ctx));
 		out.push(...howWinsPay(doc, ctx));
 		if (resolveWinModel(doc).type !== 'lines') {
@@ -699,12 +784,15 @@ function applyBlockOverrides(
 		const heading = over.heading ?? b.heading;
 		const body = over.body ?? b.body;
 		const reworded = heading !== b.heading || body !== b.body;
+		const { picture: _generated, ...rest } = b;
+		const picture = over.picture ? over.picture : b.picture;
 		return [
 			{
-				...b,
+				...rest,
 				heading,
 				body,
-				...(over.icon ? { icon: over.icon } : {}),
+				...(picture && picture.kind !== 'none' ? { picture } : {}),
+				...pictureLayoutOf(over),
 				...(reworded ? { original: { heading: b.heading, body: b.body } } : {}),
 			},
 		];
@@ -713,10 +801,62 @@ function applyBlockOverrides(
 		id: c.id,
 		heading: c.heading,
 		body: c.body,
-		...(c.icon ? { icon: c.icon } : {}),
+		...(c.picture ? { picture: c.picture } : {}),
+		...pictureLayoutOf(c),
 		generated: false,
 	}));
 	return ordered([...shown, ...custom], config.blockOrder);
+}
+
+const pictureLayoutOf = (from: GameInfoPictureLayout): GameInfoPictureLayout => ({
+	...(from.pictureSize ? { pictureSize: from.pictureSize } : {}),
+	...(from.pictureSide ? { pictureSide: from.pictureSide } : {}),
+});
+
+/** A block's picture size and side, defaults applied — what every surface draws it by. */
+export const infoPictureLayout = (b: GameInfoPictureLayout): Required<GameInfoPictureLayout> => ({
+	pictureSize: b.pictureSize ?? DEFAULT_INFO_PICTURE_SIZE,
+	pictureSide: b.pictureSide ?? DEFAULT_INFO_PICTURE_SIDE,
+});
+
+/** Where the info page stops on layout `kind`: `bottom`'s value, else {@link INFO_PAGE_DEFAULT_BOTTOM}. */
+export const infoPageBottom = (
+	bottom: GameInfoTheme['bottom'] | undefined,
+	kind: InfoLayoutKind,
+): number => bottom?.[kind] ?? INFO_PAGE_DEFAULT_BOTTOM[kind];
+
+/** A scoped frame ref (`<manifest key>::<region>`): the form an `art` picture's key must take, so
+ *  the export can ship the sheet that packs it (mirrors `engine-layout` `parseScopedFrameRef`). */
+export const parseInfoArtKey = (key: string): { assetKey: string; region: string } | undefined => {
+	const at = key.indexOf('::');
+	if (at <= 0) return undefined;
+	const assetKey = key.slice(0, at);
+	const region = key.slice(at + 2);
+	return assetKey.includes('/') && assetKey.endsWith('.json') && region
+		? { assetKey, region }
+		: undefined;
+};
+
+/** Every `art` picture `doc.info` names, as the sheet and the frame (rule 8: `editorArtExport`
+ *  ships them though no scene places them). Distinct, in authored order; a malformed key is
+ *  skipped (the validator reports it). */
+export function gameInfoArtRefs(doc: Pick<GameConfigDoc, 'info'>): {
+	assetKey: string;
+	region: string;
+}[] {
+	const out: { assetKey: string; region: string }[] = [];
+	for (const section of Object.values(doc.info?.sections ?? {})) {
+		const pictures = [
+			...Object.values(section.blocks ?? {}).map((over) => over.picture),
+			...(section.custom ?? []).map((c) => c.picture),
+		];
+		for (const picture of pictures) {
+			const ref = picture?.kind === 'art' ? parseInfoArtKey(picture.key) : undefined;
+			if (ref && !out.some((r) => r.assetKey === ref.assetKey && r.region === ref.region))
+				out.push(ref);
+		}
+	}
+	return out;
 }
 
 /**
@@ -756,13 +896,38 @@ const compact = <T extends object>(o: T): T | undefined =>
 		? (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T)
 		: undefined;
 
+/** A stored picture: `{ kind: 'symbol', id }`, `{ kind: 'art', key }` or `{ kind: 'none' }`; a
+ *  doc from before pictures carries `icon: '<symbol id>'`, read as the symbol picture. */
+function normalizePicture(raw: Record<string, unknown>): GameInfoPicture | undefined {
+	const picture = raw.picture;
+	if (isObject(picture)) {
+		if (picture.kind === 'none') return { kind: 'none' };
+		const id = text(picture.id)?.trim();
+		if (picture.kind === 'symbol' && id) return { kind: 'symbol', id };
+		const key = text(picture.key)?.trim();
+		if (picture.kind === 'art' && key) return { kind: 'art', key };
+		return undefined;
+	}
+	const icon = text(raw.icon)?.trim();
+	return icon ? { kind: 'symbol', id: icon } : undefined;
+}
+
+const oneOf = <T extends string>(options: readonly T[], v: unknown): T | undefined =>
+	options.includes(v as T) ? (v as T) : undefined;
+
+const normalizePictureLayout = (raw: Record<string, unknown>): GameInfoPictureLayout => ({
+	pictureSize: oneOf(GAME_INFO_PICTURE_SIZES, raw.pictureSize),
+	pictureSide: oneOf(GAME_INFO_PICTURE_SIDES, raw.pictureSide),
+});
+
 function normalizeBlockOverride(raw: unknown): GameInfoBlockOverride | undefined {
 	if (!isObject(raw)) return undefined;
 	const over = compact<GameInfoBlockOverride>({
 		hidden: raw.hidden === true ? true : undefined,
 		heading: text(raw.heading),
 		body: text(raw.body),
-		icon: text(raw.icon)?.trim(),
+		picture: normalizePicture(raw),
+		...normalizePictureLayout(raw),
 	});
 	if (!over) return undefined;
 	const basis = text(raw.basis);
@@ -778,13 +943,15 @@ function normalizeCustomBlocks(raw: unknown): GameInfoCustomBlock[] | undefined 
 		const body = text(entry.body);
 		if (!CUSTOM_INFO_ID.test(id) || seen.has(id) || !body) return [];
 		seen.add(id);
-		const icon = text(entry.icon)?.trim();
+		const picture = normalizePicture(entry);
+		const layout = compact(normalizePictureLayout(entry));
 		return [
 			{
 				id,
 				heading: typeof entry.heading === 'string' ? entry.heading : '',
 				body,
-				...(icon ? { icon } : {}),
+				...(picture && picture.kind !== 'none' ? { picture } : {}),
+				...layout,
 			},
 		];
 	});
@@ -812,6 +979,19 @@ function normalizeSectionConfig(id: string, raw: unknown): GameInfoSectionConfig
 		blockOrder: ids(raw.blockOrder),
 		custom: normalizeCustomBlocks(raw.custom),
 	});
+}
+
+/** `theme.bottom`: a finite, non-negative number per known layout; unknown keys dropped. */
+function normalizeBottom(raw: unknown): GameInfoTheme['bottom'] {
+	if (!isObject(raw)) return undefined;
+	return compact(
+		Object.fromEntries(
+			INFO_LAYOUT_KINDS.map((kind) => {
+				const value = num(raw[kind]);
+				return [kind, value !== undefined && value >= 0 ? value : undefined];
+			}),
+		),
+	);
 }
 
 /** The `info` block as stored: sparse, junk dropped; `undefined` when it says nothing. */
@@ -842,6 +1022,10 @@ export function normalizeGameInfoConfig(raw: unknown): GameInfoConfig | undefine
 				titleColor: hexColor(raw.theme.titleColor),
 				textColor: hexColor(raw.theme.textColor),
 				accentColor: hexColor(raw.theme.accentColor),
+				headingColor: hexColor(raw.theme.headingColor),
+				backgroundColor: hexColor(raw.theme.backgroundColor),
+				backgroundAlpha: num(raw.theme.backgroundAlpha),
+				bottom: normalizeBottom(raw.theme.bottom),
 			})
 		: undefined;
 	return compact<GameInfoConfig>({
@@ -861,7 +1045,7 @@ export function normalizeGameInfoConfig(raw: unknown): GameInfoConfig | undefine
 export function validateGameInfo(doc: GameConfigDoc): GameConfigIssue[] {
 	const info = doc.info;
 	if (!info) return [];
-	const issues: GameConfigIssue[] = [];
+	const issues: GameConfigIssue[] = [...validateTheme(info.theme), ...validatePictures(doc)];
 	const { info: _authored, ...bare } = doc;
 	const generated = resolveGameInfo(bare, HARVEST_INFO_CTX).sections;
 	const known = new Set([
@@ -890,6 +1074,46 @@ export function validateGameInfo(doc: GameConfigDoc): GameConfigIssue[] {
 				issues.push({ severity: 'warning', path: at, message: `This game generates no "${blockId}" rule, so this override does nothing.` }); // prettier-ignore
 			} else if (over.basis !== undefined && over.basis !== gameInfoBasis(generatedBlock)) {
 				issues.push({ severity: 'warning', path: `${at}.basis`, message: `The generated "${generatedBlock.heading}" rule has changed since this wording was written — re-read it against the new text.` }); // prettier-ignore
+			}
+		}
+	}
+	return issues;
+}
+
+function validateTheme(theme: GameInfoTheme | undefined): GameConfigIssue[] {
+	const issues: GameConfigIssue[] = [];
+	const alpha = theme?.backgroundAlpha;
+	if (alpha !== undefined && (alpha < 0 || alpha > 1)) {
+		issues.push({ severity: 'error', path: 'info.theme.backgroundAlpha', message: `The info page background opacity must be between 0 and 1 (it is ${alpha}).` }); // prettier-ignore
+	}
+	for (const [kind, value] of Object.entries(theme?.bottom ?? {})) {
+		if (value > INFO_PAGE_BOTTOM_MAX) {
+			issues.push({ severity: 'error', path: `info.theme.bottom.${kind}`, message: `The info page on ${kind} stops ${value} px from the bottom — at most ${INFO_PAGE_BOTTOM_MAX}, or the page has no room left.` }); // prettier-ignore
+		}
+	}
+	return issues;
+}
+
+/** An `art` picture must name its sheet (`<manifest key>::<region>`), or it cannot ship; a symbol
+ *  picture should name a symbol of the dictionary. */
+function validatePictures(doc: GameConfigDoc): GameConfigIssue[] {
+	const issues: GameConfigIssue[] = [];
+	for (const [sectionId, section] of Object.entries(doc.info?.sections ?? {})) {
+		const pictures: [string, GameInfoPicture | undefined][] = [
+			...Object.entries(section.blocks ?? {}).map(
+				([id, over]): [string, GameInfoPicture | undefined] => [`blocks.${id}`, over.picture],
+			),
+			...(section.custom ?? []).map((c, i): [string, GameInfoPicture | undefined] => [
+				`custom.${i}`,
+				c.picture,
+			]),
+		];
+		for (const [at, picture] of pictures) {
+			const path = `info.sections.${sectionId}.${at}.picture`;
+			if (picture?.kind === 'art' && !parseInfoArtKey(picture.key)) {
+				issues.push({ severity: 'error', path, message: `The picture "${picture.key}" names no atlas — pick it again so it carries its sheet (<manifest>.json::<region>), or it cannot ship.` }); // prettier-ignore
+			} else if (picture?.kind === 'symbol' && !doc.symbols[picture.id]) {
+				issues.push({ severity: 'warning', path, message: `The picture names the symbol "${picture.id}", which this game does not have, so it draws nothing.` }); // prettier-ignore
 			}
 		}
 	}
