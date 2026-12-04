@@ -169,12 +169,14 @@
 		warnOnServerPaytableMismatch,
 	} from '../game/gameConfig';
 	import { paytable } from '../game/paytable';
+	import { BASE_GAME_MODE } from 'game-config';
 	import {
 		activeModeHud,
 		activeModeIds,
 		isFreeGameType,
 		modeHudIds,
 		setModeTransitionPresenter,
+		stateModes,
 	} from '../game/stateModes.svelte';
 	import { syncBetModeMeta } from '../game/betModeMeta';
 	import { infoManifest } from '../game/infoManifest';
@@ -864,6 +866,16 @@
 				`enhancement.${dial}.state`,
 				valueSource(() => dialStateValue(dial)),
 			]),
+		),
+		// 1 while any bonus is on screen — free spins, a Hold and Win respin board or a bonus mode —
+		// else 0: the base game / bonus switch a component reads.
+		inBonus: valueSource(() =>
+			isFreeGameType(stateGame.gameType) ||
+			stateModes.active() !== BASE_GAME_MODE ||
+			stateRespinBoard.shown ||
+			stateRespinBoard.counter.show
+				? 1
+				: 0,
 		),
 		// 1 while the super bonus is up (every enhancement drawn as one), else 0.
 		superBonus: valueSource(() => (superBonusVisible() ? 1 : 0)),

@@ -330,6 +330,7 @@ eq(
 const enhancementFeeds = [
 	...ENHANCEMENT_DIAL_KINDS.map((kind) => `enhancement.${kind}.state`),
 	'superBonus',
+	'inBonus',
 ];
 const inputSources = engineNumberSources().map((o) => o.value);
 for (const key of enhancementFeeds) {
@@ -342,6 +343,7 @@ check(
 check('the game registers each enhancement state', game.includes('`enhancement.${dial}.state`'));
 check('the game registers superBonus', /\bsuperBonus: valueSource\(/.test(game));
 check('the game registers superBonusShow', /\bsuperBonusShow: boolSource\(/.test(game));
+check('the game registers inBonus', /\binBonus: valueSource\(/.test(game));
 
 if (fails > 0) {
 	console.error(`\nrespin counter text: ${fails} check(s) failed`);

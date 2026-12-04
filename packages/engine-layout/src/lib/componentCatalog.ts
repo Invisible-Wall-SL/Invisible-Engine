@@ -294,6 +294,12 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
 	})),
 	{
+		key: 'inBonus',
+		kind: 'number',
+		label: 'In bonus',
+		note: 'A bonus is on screen — free spins, a Hold and Win respin board or a bonus mode: 1, else 0 (the base game). As a bool input: on in the bonus, off in the base game.',
+	},
+	{
 		key: 'superBonus',
 		kind: 'number',
 		label: 'Super Bonus',
