@@ -321,11 +321,24 @@ With a layer selected, the right **Inspector** edits it. Most rows end in a **�
   replaces the layer's emitter numbers; its art, placement and trigger are kept. **Banknotes** and
   **Embers** are made for a payline trail (Invisible Symbols → Payline style → Trail): they emit
   steadily from a moving point. Banknotes need a banknote picture as the layer's art.
-- **Emitter** — the core emitter numbers: **Frequency (s)** (seconds between spawns),
-  **Max particles**, **Lifetime min/max (s)**.
+- **Emitter** — the core emitter numbers: **Frequency (s)** (seconds between spawns) and
+  **Particles per wave** (both hidden for a burst, whose own rows time it), **Max particles**,
+  **Lifetime min/max (s)**.
 - **Spawn** — where particles are born: **Point**, **Circle** (radius), **Ring**
-  (outer + inner radius), **Rectangle** (width/height), or **Burst (ring)** — an even fan,
-  one particle every *Spacing°* from a *Start angle*, spawned *Distance* px out. Burst
+  (outer + inner radius), **Rectangle** (width/height), or **Burst (ring)** — particles sent
+  out together in a pattern:
+  - **Pattern** — *Ring* (evenly round the circle; change the count and it stays a ring),
+    *Arc* (evenly over **Arc (°)**, both ends included), *Fixed spacing* (one every
+    **Spacing (°)**; 0 = random — how bursts made before this worked) or *Random* (anywhere in
+    the arc).
+  - **Particles per burst**, **Bursts (0 = ∞)** (how many times it fires; a trigger
+    **Duration** overrides it) and **Interval (s)** (time between bursts).
+  - **Start angle (°)** (the first particle; 0° = right, 90° = down), **Jitter (±°)** (scatter
+    each angle), **Spin per burst (°)** (turn each next burst — spirals).
+  - **Radius (px)** and **Inner radius (px)** (particles start between the two; equal = a thin
+    ring) and **Squash X / Y** (an ellipse).
+  A burst saved before these controls shows a *Classic burst* note: it plays exactly as it did
+  until you change one of its burst rows, which converts it without changing the look. Burst
   owns the launch direction, so the Direction controls step aside while it's selected.
   **Path** — particles are born on the layer's path (see **Path** below): **Distribution**
   *Even* (a wave spaced equally along it; one particle at a time is spread evenly over the

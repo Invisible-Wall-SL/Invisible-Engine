@@ -91,6 +91,8 @@
 		particleSpin,
 		setBlendMode,
 		setBurst,
+		setBurstPattern,
+		setBurstTiming,
 		setColorEnabled,
 		setColorOverlayEnabled,
 		setColorOverlayField,
@@ -2721,9 +2723,19 @@
 
 				<section>
 					<h3>Emitter</h3>
-					{@render slider('Frequency (s)', config.frequency, 0.001, 0.5, 0.001, (v) =>
-						patchConfig(setCoreParam(config, 'frequency', v)),
-					)}
+					{#if spawnSel !== 'burst'}
+						{@render slider('Frequency (s)', config.frequency, 0.001, 0.5, 0.001, (v) =>
+							patchConfig(setCoreParam(config, 'frequency', v)),
+						)}
+						{@render slider(
+							'Particles per wave',
+							config.particlesPerWave ?? 1,
+							1,
+							Math.max(50, config.particlesPerWave ?? 1),
+							1,
+							(v) => patchConfig(setCoreParam(config, 'particlesPerWave', v)),
+						)}
+					{/if}
 					{@render slider('Max particles', config.maxParticles ?? 0, 1, 1000, 1, (v) =>
 						patchConfig(setCoreParam(config, 'maxParticles', v)),
 					)}
@@ -2810,20 +2822,149 @@
 							the Direction below relative to the path where each one is born.
 						</InfoTip>
 					{:else if spawnSel === 'burst' && brst}
-						{@render slider('Spacing (°)', brst.spacing, 0, 180, 1, (v) =>
-							patchConfig(setBurst(config, 'spacing', v)),
+						<label class="row">
+							<span>Pattern</span>
+							<select
+								value={brst.pattern}
+								onchange={(e) =>
+									patchConfig(
+										setBurstPattern(
+											config,
+											(e.currentTarget as HTMLSelectElement).value as typeof brst.pattern,
+										),
+									)}
+							>
+								<option value="ring">Ring (even, 360°)</option>
+								<option value="arc">Arc (even, over Arc°)</option>
+								<option value="spacing">Fixed spacing</option>
+								<option value="random">Random (within Arc°)</option>
+							</select>
+						</label>
+						{#if brst.stock}
+							<p class="hint">
+								Classic burst — editing a burst field converts it; it looks the same.
+							</p>
+						{/if}
+						{@render slider(
+							'Particles per burst',
+							brst.perBurst,
+							1,
+							Math.max(100, brst.perBurst),
+							1,
+							(v) => patchConfig(setBurstTiming(config, 'perBurst', v)),
+							'burst',
 						)}
-						{@render slider('Start angle (°)', brst.start, 0, 360, 1, (v) =>
-							patchConfig(setBurst(config, 'start', v)),
+						{@render slider(
+							'Bursts (0 = ∞)',
+							brst.bursts,
+							0,
+							Math.max(20, brst.bursts),
+							1,
+							(v) => patchConfig(setBurstTiming(config, 'bursts', v)),
+							'burst',
 						)}
-						{@render slider('Distance (px)', brst.distance, 0, 400, 1, (v) =>
-							patchConfig(setBurst(config, 'distance', v)),
+						{@render slider(
+							'Interval (s)',
+							brst.interval,
+							0.01,
+							Math.max(3, brst.interval),
+							0.01,
+							(v) => patchConfig(setBurstTiming(config, 'interval', v)),
+							'burst',
+						)}
+						{@render slider(
+							'Start angle (°)',
+							brst.start,
+							0,
+							360,
+							1,
+							(v) => patchConfig(setBurst(config, 'start', v)),
+							'burst',
+						)}
+						{#if brst.pattern === 'arc' || brst.pattern === 'random'}
+							{@render slider(
+								'Arc (°)',
+								brst.arc,
+								0,
+								360,
+								1,
+								(v) => patchConfig(setBurst(config, 'arc', v)),
+								'burst',
+							)}
+						{/if}
+						{#if brst.pattern === 'spacing'}
+							{@render slider(
+								'Spacing (°)',
+								brst.spacing,
+								0,
+								180,
+								1,
+								(v) => patchConfig(setBurst(config, 'spacing', v)),
+								'burst',
+							)}
+						{/if}
+						{@render slider(
+							'Jitter (±°)',
+							brst.jitter,
+							0,
+							180,
+							1,
+							(v) => patchConfig(setBurst(config, 'jitter', v)),
+							'burst',
+						)}
+						{@render slider(
+							'Spin per burst (°)',
+							brst.spin,
+							-180,
+							180,
+							1,
+							(v) => patchConfig(setBurst(config, 'spin', v)),
+							'burst',
+						)}
+						{@render slider(
+							'Radius (px)',
+							brst.radius,
+							0,
+							Math.max(400, brst.radius),
+							1,
+							(v) => patchConfig(setBurst(config, 'radius', v)),
+							'burst',
+						)}
+						{@render slider(
+							'Inner radius (px)',
+							brst.innerRadius,
+							0,
+							Math.max(400, brst.radius),
+							1,
+							(v) => patchConfig(setBurst(config, 'innerRadius', v)),
+							'burst',
+						)}
+						{@render slider(
+							'Squash X',
+							brst.scaleX,
+							0,
+							2,
+							0.01,
+							(v) => patchConfig(setBurst(config, 'scaleX', v)),
+							'burst',
+						)}
+						{@render slider(
+							'Squash Y',
+							brst.scaleY,
+							0,
+							2,
+							0.01,
+							(v) => patchConfig(setBurst(config, 'scaleY', v)),
+							'burst',
 						)}
 						<InfoTip label="Burst" alignEnd>
-							Fires particles in an even fan — one every Spacing° from the Start angle, spawned
-							Distance px out (0 = from the centre). Burst owns the launch direction, so the
-							Direction controls below step aside. Pair with a short emitter lifetime for a one-shot
-							explosion.
+							Each burst fires Particles per burst at once, Interval seconds apart, Bursts times (0
+							= until stopped; a trigger Duration overrides it). Ring spreads them evenly round the
+							circle, Arc evenly over Arc° from the Start angle, Fixed spacing one every Spacing° (0
+							= random), Random anywhere in the arc. Jitter scatters each angle; Spin per burst
+							turns each next burst (spirals). Particles start between Inner radius and Radius
+							(equal = a thin ring); Squash X / Y make it an ellipse. Burst owns the launch
+							direction, so the Direction controls below step aside.
 						</InfoTip>
 					{:else if shape?.kind === 'circle'}
 						{@render slider('Radius', shape.radius, 0, 400, 1, (v) =>
@@ -3031,7 +3172,7 @@
 					</div>
 					{#if spawnSel === 'burst'}
 						<p class="hint">
-							Burst owns the launch direction — set it with Spacing / Start angle above.
+							Burst owns the launch direction — set it with the Burst pattern above.
 						</p>
 					{:else if emission}
 						{@render slider('Direction (°)', emission.center, 0, 360, 1, (v) =>
