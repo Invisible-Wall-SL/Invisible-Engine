@@ -789,6 +789,29 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-04 — **Game info pages Phase 5 schema: pictures, page height, colours**
+  (`docs/design/game-info-pages.md` §7.1; branch `claude/fervent-feynman-frak4r`; runtime half in
+  [engine.md](engine.md)).
+  - **`gameInfo.ts`:** a block's `icon` (symbol id) is now `picture` — `{ kind: 'symbol', id }` |
+    `{ kind: 'art', key: '<manifest>::<region>' }`, and `{ kind: 'none' }` on an override to remove
+    a default — with `pictureSize` (small / medium / large) and `pictureSide` (left / right /
+    above) on overrides and author blocks. An old doc's `icon: 'S'` normalizes to the symbol
+    picture. Generated blocks get default pictures, only of symbols the board deals (wild, scatter,
+    the trigger on FREE SPINS / AWARD / RETRIGGER, the expanding symbol or the book, expanding /
+    growing wild, a coin on Hold and Win, the pot's symbol). `info.theme` gains `headingColor`,
+    `backgroundColor`, `backgroundAlpha` and `bottom` per coded layout kind (`INFO_LAYOUT_KINDS`;
+    defaults `INFO_PAGE_DEFAULT_BOTTOM`). Validator: alpha outside 0–1, a bottom over 900, an art
+    key that names no manifest (errors); a symbol picture naming no symbol (warning). Helpers:
+    `infoPictureLayout`, `infoPageBottom`, `parseInfoArtKey`, `gameInfoArtRefs`.
+  - **`/config` (`gameInfoDoc.ts`):** `setBlockIcon` → `setBlockPicture` + `setBlockPictureLayout`;
+    new `setInfoBackgroundAlpha`, `setInfoPageBottom`; `setInfoTheme` takes `headingColor` /
+    `backgroundColor`; `InfoBlockRow` has `picture` / `generatedPicture` / `pictureSize` /
+    `pictureSide`. The section's symbol dropdown writes a symbol picture and shows an art one;
+    ⏳ the art picker, size / side controls and the new theme fields are the `/config` follow-up.
+  - Gates: `check:game-info` §8 (pictures, theme, validator, migration), `check:game-info-config`
+    (the new setters), `check:game-info-art` (rule 8 through the real exporter); harvest unchanged
+    (pictures carry no text).
+
 - 2026-12-01 — **Game info pages: code-review fixes** (`docs/design/game-info-pages.md`; branch
   `claude/fervent-feynman-frak4r`). Ships in the runtime (engine status has the runtime half).
   - **`gameInfo.ts`:** default page order paytable → rules → author pages → paylines (INFO opens on

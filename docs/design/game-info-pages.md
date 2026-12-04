@@ -39,7 +39,7 @@ type GameInfoBlock = {
 	id: string;              // stable: generated id ('wild', 'freeSpins.award', …) or 'custom-<n>'
 	heading: string;         // source-as-key copy
 	body: string;            // source-as-key copy, figures already inlined
-	icon?: string;           // a config symbol id whose static art is drawn beside the block
+	picture?: GameInfoPictureRef; pictureSize?; pictureSide?; // §7.1 (was `icon`, a symbol id)
 	figure?: { value: string; unit?: string }; // only the pre-existing blocks (MAX WIN, RTP, …)
 	generated: boolean;      // false for an author block
 	original?: { heading: string; body: string }; // a reworded generated block's generated text
@@ -123,14 +123,14 @@ type GameInfoConfig = {
 		hidden?: true;
 		title?: string;
 		blocks?: Record<string, {
-			hidden?: true; heading?: string; body?: string; icon?: string;
+			hidden?: true; heading?: string; body?: string; picture?; pictureSize?; pictureSide?; // §7.1
 			basis?: string;                                // the generated text the reword was written against
 		}>;
 		blockOrder?: string[];
-		custom?: { id: string; heading: string; body: string; icon?: string }[];
+		custom?: { id: string; heading: string; body: string; picture?; pictureSize?; pictureSide? }[];
 	}>;
 	customSections?: { id: string; title: string }[];   // extra rules pages
-	theme?: { fontFamily?: string; titleColor?: string; textColor?: string; accentColor?: string };
+	theme?: { fontFamily?: string; titleColor?: string; textColor?: string; accentColor?: string /* + §7.1 */ };
 };
 ```
 
@@ -290,3 +290,61 @@ After seeing the pages live the owner asked for:
    page) and `headingColor` (the rule headings, separate from the page title's `titleColor`);
    `accentColor` stays for buttons and the scrollbar. Absent ⇒ today's values. Authored screens feed
    the same colours into their seeds and the `infoRuleBlock` defaults.
+
+### 7.1 Phase 5 schema and helpers (built 2026-12-04, engine half)
+
+What `/config` edits; every field is optional and absent ⇒ today's page. All of it is
+`game-config/src/gameInfo.ts`, normalized and validated with the rest of `info`.
+
+```ts
+type GameInfoPictureRef = { kind: 'symbol'; id: string } | { kind: 'art'; key: string };
+type GameInfoPicture = GameInfoPictureRef | { kind: 'none' };   // stored on an override only
+type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictureSide?: 'left' | 'right' | 'above' };
+// info.sections[id].blocks[blockId]: GameInfoPictureLayout & { …, picture?: GameInfoPicture }
+// info.sections[id].custom[i]:        GameInfoPictureLayout & { …, picture?: GameInfoPictureRef }
+// info.theme: { fontFamily?, titleColor?, textColor?, accentColor?,
+//               headingColor?, backgroundColor?, backgroundAlpha?: number,
+//               bottom?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>> }
+// GameInfoBlock (resolved): { …, picture?: GameInfoPictureRef, pictureSize?, pictureSide? }  — `icon` is gone
+```
+
+- **Pictures.** An `art` key is the scoped frame ref the region picker stores
+  (`<manifest key>.json::<region>`, `engine-layout` `scopedFrameRef`); the validator errors on any
+  other form (`parseInfoArtKey`), and warns on a symbol picture naming no dictionary symbol. An old
+  doc's `icon: 'S'` (override or author block) is read as `{ kind: 'symbol', id: 'S' }` and stored
+  that way on the next save. `none` removes a generated block's default picture; on an author block
+  it is simply no picture. Defaults: `DEFAULT_INFO_PICTURE_SIZE = 'medium'` (the coded page's icon
+  box; `INFO_PICTURE_SCALE` small 0.65 / large 1.6), `DEFAULT_INFO_PICTURE_SIDE = 'left'` (where the
+  coded page always drew it); `infoPictureLayout(block)` fills them. The `infoRuleBlock` card's
+  authored pose is now the same (medium, left — it was a right-hand column).
+- **Default pictures** (only a symbol the board deals, `ctx.symbolsInPlay` else the strips): WILD →
+  the wild; SCATTER → the scatter; FREE SPINS / AWARD / RETRIGGER → the trigger symbol; EXPANDING
+  SYMBOL → its one candidate, else the trigger (book); expanding / growing wild → their symbol;
+  Hold and Win → the first dealt `coin`-role symbol; POTS → the first meter's symbol; buy, ante,
+  how-wins-pay, the figures and MALFUNCTION → none.
+- **Theme.** `INFO_PAGE_DEFAULT_BOTTOM` = `{ desktop: 159, landscape: 189, tablet: 204, portrait:
+  222 }` (the coded bar heights + 24, the old `BAR_BASE`); `infoPageBottom(theme.bottom, kind)`.
+  The validator errors on `backgroundAlpha` outside 0–1 and a bottom above `INFO_PAGE_BOTTOM_MAX`
+  (900); the normalizer drops a negative or non-numeric bottom and unknown layout keys.
+  `INFO_PAGE_DEFAULT_BACKGROUND` / `_ALPHA` (`#000000`, 0.92) are the coded page's dim;
+  `headingColor` absent ⇒ `titleColor` ⇒ the accent. The layout keys are
+  `constants-shared` `CodedLayoutKind` (what `stateLayoutDerived.layoutKind()` answers).
+- **`/config` setters** (`config/gameInfoDoc.ts`, each stores what the normalizer keeps and a
+  default stores nothing): `setBlockPicture(doc, section, block, picture | undefined)`
+  (`undefined` ⇒ the generated picture / none), `setBlockPictureLayout(doc, section, block,
+  'pictureSize' | 'pictureSide', value | undefined)`, `setInfoTheme(doc, key, string)` (now also
+  `headingColor`, `backgroundColor`), `setInfoBackgroundAlpha(doc, number | undefined)`,
+  `setInfoPageBottom(doc, kind, number | undefined)`; `InfoBlockRow` carries `picture`,
+  `generatedPicture`, `pictureSize`, `pictureSide`. The current UI maps its symbol dropdown onto
+  `setBlockPicture`; the art picker, size / side and the theme fields are the `/config` follow-up.
+- **Ship chain.** `gameInfoArtRefs(doc)` lists every art picture as `{ assetKey, region }`;
+  `editorArtExport` adds them like a zone still (`check:game-info-art`), and the boot keeps the
+  sheet because the stored config names the key (`stockAssets.fixture.ts`).
+- **Runtime.** The coded overlay reads the theme and pictures as above. Authored screens: the HUD is
+  lifted over the engine top band while a screen is up (`Game.svelte` `hudZIndexEffective`), so it
+  draws over the screen; the seed's backdrop is pinned to the window's foot and raised per layout by
+  the page bottom, in the theme's background colour and opacity; `infoBlocks:*` items carry the
+  picture (`iconKey` / `iconRig` for a symbol, `pictureFrame` for an atlas region), its place
+  (`infoRuleBlockLayout`) and the theme `headingColor` when set. The round-start lock is
+  `state-shared` `isInfoOpen()`, read by `getSpinButtonKey`, `runSpinOrSlamStop`, the auto spin /
+  buy / ante buttons and actions (`engine-game/fixtures/infoRoundLock.fixture.ts`).

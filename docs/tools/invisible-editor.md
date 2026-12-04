@@ -622,7 +622,13 @@ many) adds one screen per page of the game's info: _Info — PAYTABLE_, _Info �
 _Info — GAME RULES_ and one per extra rules page. Each is a `canvas` screen with **Scale with the
 window** ticked, tagged with the role **info page** and the page it draws. It holds a dim backdrop,
 the page title, a page line (`2 / 3`), the page's list, and **‹**, **›** and **✕** buttons. The title
-and page line use the info font and title colour from Game Config when those are set.
+and page line use the info font and title colour from Game Config when those are set; the backdrop
+takes Game Config's background colour and opacity, and stops where the page does on each layout
+(Game Config's page bottom, else just above the bottom bar), so the bar stays in view.
+
+**The bottom bar stays usable.** While an info screen is up the game draws the HUD over it: the
+balance, bet −/+, menu, sound and fullscreen keep working, while spin (button and Space), auto spin,
+buy bonus and the ante switch are greyed until the page closes.
 
 **Which page a screen draws.** Properties → Screen → **role** _info page_ shows a **page** dropdown
 of the game's pages. The game shows the screen while the player is on that page, and draws the
@@ -635,7 +641,7 @@ is Game info's, not the Screens list's. Delete a screen and its page goes back t
 | --- | --- | --- |
 | _info — paytable (one per paying symbol)_ | paying symbol: its art and its pays at the player's bet (`payouts`, and `pay5` … `pay2` alone) | **Info Symbol Row** |
 | _info — paylines (one per line)_ | payline: its number, its cells and its colour | **Payline Grid** |
-| _info — the GAME RULES page's blocks_ (`infoBlocks:rules`) | rule: heading (with its figure, e.g. `MAX WIN — 5,000× BET`), text, icon | **Info Rule Block** |
+| _info — the GAME RULES page's blocks_ (`infoBlocks:rules`) | rule: heading (with its figure, e.g. `MAX WIN — 5,000× BET`), text, picture (a symbol or an atlas region, at the size and side set in Game Config) | **Info Rule Block** |
 
 An extra rules page's list reads `infoBlocks:<page id>` (the seed writes it for you). Everything the
 cards show is translated by the game and follows the bet. The canvas cannot run these lists, so it
@@ -645,7 +651,10 @@ the game).
 
 **Restyle the cards** on the Components side like any component — **Info Symbol Row**, **Info Rule
 Block** and **Payline Grid** each take a **font**, sizes and colours, and you can move, re-art or
-replace their nodes. A change there applies to every info screen.
+replace their nodes. A change there applies to every info screen. The **Info Rule Block** is drawn
+with a medium picture on the left; each rule moves and sizes its picture and text from there (its
+`pictureX` / `pictureY` / `pictureScale` / `textX` / `textY` / `textWidth` value bindings), so keep
+those bindings on a node you re-art, or every rule draws the picture where you left it.
 
 **Long pages scroll.** A seeded list sits in a scroll box (the repeater's `scroll` viewport, written
 by the seed — Properties has no control for it yet): the player scrolls it with the wheel or by

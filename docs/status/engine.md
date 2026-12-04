@@ -640,6 +640,43 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-04 — **Game info pages Phase 5, engine half: pictures per rule, authored page height
+  with the HUD visible and round starts locked, authored colours** (`docs/design/game-info-pages.md`
+  §7; branch `claude/fervent-feynman-frak4r`; a runtime release on merge). Schema in
+  [game-config.md](game-config.md).
+  - **Coded `InfoOverlay`:** stops at `infoPageBottom(theme.bottom, layoutKind())` (the old
+    `BAR_BASE` + 24 is `game-config` `INFO_PAGE_DEFAULT_BOTTOM`, so a doc without it draws as
+    before), dims in `theme.backgroundColor` / `backgroundAlpha`, draws rule headings in
+    `headingColor` (else the title colour), and draws each block's picture — a symbol's static art
+    (sprite or rig, the old icon path) or an atlas region (`<Sprite key=<manifest>::<region>
+    fallbackKey=<region>>`, the editor-art lookup) — at small / medium / large, left / right / above.
+    Paytable and paylines unchanged. Generated blocks now carry default pictures (intended).
+  - **Round starts locked while an info page is open:** `state-shared` `isInfoOpen()` (modal
+    `payTable` / `gameRules`). `getSpinButtonKey` turns `spin_default` into `spin_disabled` (coded
+    `ButtonBet`, the parametric `spin` action, both Space hotkeys, `EnableSpaceHold`);
+    `runSpinOrSlamStop` ignores an idle or held press (flow `spin`, intents); coded `ButtonAutoSpin` /
+    `ButtonBuyBonus` and the `autoSpin` / `buyBonus` / `ante` actions and bodies (`wager`) stand
+    down. A STOP mid-round and stopping a running auto spin stay live; bet −/+, menu, sound,
+    fullscreen untouched. Guard: `engine-game/fixtures/infoRoundLock.fixture.ts`
+    (`check:engine-game`).
+  - **HUD over authored info screens:** `Game.svelte` lifts `hudZIndexEffective` above
+    `LAYER_BAND_TOP` while an `infoPage` screen is mounted, so the bar draws over it and stays
+    clickable; nothing else changes layer (win line, flights, takeovers keep their bands).
+  - **Seeds and the card:** `defaultInfoPageScene` pins the backdrop to the window's foot raised by
+    the page bottom per layout (overrides), in the theme's background colour / opacity.
+    `infoRuleBlock` now draws a medium picture on the LEFT (it was a right-hand column) and moves it
+    per block through value bindings on `pictureX` / `pictureY` / `pictureScale` / `textX` /
+    `textY` and a new `style.wordWrapWidth` param binding (`LayoutNodeView` + the editor's
+    `EditorTextLayer`; absent ⇒ unchanged); `pictureFrame` binds the sprite's `region` for an atlas
+    picture. `infoBlockItems` computes them (`infoRuleBlockLayout`) and passes the theme
+    `headingColor` when set.
+  - **Rule 8:** `editorArtExport` ships the sheet of every `art` picture (`gameInfoArtRefs`);
+    `check:game-info-art` (chained into `check:game-info`) runs the real exporter over an in-memory
+    R2; `stockAssets.fixture.ts` pins that the boot keeps the sheet a config picture names.
+  - Gates: `check:info-figures` (game-info + info-screens + harvest + config + art),
+    `check-stock-asset-coverage`, `test-hold-and-win-template`, `check:engine-game` 13/13,
+    `check:svelte` at baseline for engine-layout / components-ui-pixi / lines / launcher-api.
+
 - 2026-12-04 — **current-games: "Re-run failed jobs" no longer renders from the aborted plan.**
   Run 47296821982 attempt 2 (PR #2059): `build` had failed in attempt 1 and still uploaded its
   ~1.9 KB aborted plan (`{ aborted, games: [] }`, no `units`); the re-run's build uploaded a second
