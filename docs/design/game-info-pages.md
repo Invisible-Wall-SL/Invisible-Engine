@@ -258,7 +258,35 @@ screens, seeded, then rebuilt by the author with their own art and fonts. Built 
 | 2 | Coded `InfoOverlay` renders `GameInfo`: pages from `sections`, scrolling rules page, block icons, `info.theme` font/colours | engine-pixi-svelte | Borut remake + a ways + a cluster game booted; `check:info-figures` still green |
 | 3 | `/config` Game info section + preview | invisible-game-config | browser click-through; `docs/tools/game-config.md` |
 | 4 | Scene Editor: `infoPage` role, sources, built-in cards, seeds, `<InfoScreens>` takeover, nav actions — built 2026-12-01 | invisible-components, engine-pixi-svelte | `check:info-screens` (in `check:game-info`); game without info screens byte-identical |
-| 5 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
+| 5 | Owner feedback 2026-12-04 (§7): a picture per rule, authored page height per layout with the HUD visible and round-starting buttons locked, authored background / heading colours | engine-pixi-svelte, invisible-game-config | `check:game-info`, `check:info-screens`, stock-asset + runtime-bytes gates |
+| 6 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
 
 Each phase is an engine/pipeline change: a branch, every current game builds and looks the same
 when it has no `info` and no info screens (parity), runtime release on merge.
+
+## 7. Phase 5 — pictures, page height, HUD, colours (owner feedback 2026-12-04)
+
+After seeing the pages live the owner asked for:
+
+1. **A picture for each explanation.** A rule block's `icon` (a symbol id) becomes a picture:
+   `{ kind: 'symbol', id }` (a symbol's static art, as today) or `{ kind: 'art', key }` (any region
+   from the project's atlases, picked in `/config`). Generated blocks get a **default picture** where
+   the config names one (WILD → the wild symbol, SCATTER / FREE SPINS / RETRIGGER → the trigger
+   symbol, EXPANDING SYMBOL → the expanding / book symbol, Hold and Win → a coin symbol, BUY FEATURE /
+   ANTE → none). The author can replace or remove (`none`) it per block, and choose its size
+   (small / medium / large) and side (left, right, above the text). Art pictures follow rule 8: every
+   `art` key an `info` doc names is collected onto the export → `deploy/` → bake → pull chain beside
+   the editor art, so a picture that shows in `/config` ships.
+2. **Authored page height, HUD visible.** `info.theme.bottom` — per layout bucket (desktop /
+   landscape / tablet / portrait), in design pixels from the bottom of the main layout — is where the
+   info page and its dim stop, so the bottom HUD stays visible. Absent ⇒ today's coded `BAR_BASE`
+   values. Authored Scene Editor info screens mount **below the HUD layer**, so the HUD draws over
+   them and stays usable; their seeds take the same bottom. **While any info page is open every
+   round-starting input is locked** — spin (button, Space and flow `spin`), auto spin, buy bonus and
+   the ante switch — while bet −/+, menu, sound and fullscreen stay live. One shared `isInfoOpen()`
+   read feeds the existing `disabled` sources, so the coded button, an authored button and the hotkey
+   agree.
+3. **Authored colours.** `info.theme` gains `backgroundColor` + `backgroundAlpha` (the dim behind the
+   page) and `headingColor` (the rule headings, separate from the page title's `titleColor`);
+   `accentColor` stays for buttons and the scrollbar. Absent ⇒ today's values. Authored screens feed
+   the same colours into their seeds and the `infoRuleBlock` defaults.
