@@ -138,6 +138,13 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-04 — **The test server's watch paths missed most of what its image copies.** Its
+  Dockerfile copies every `scripts/mock-*.mjs` and two `packages/engine-mechanics` files, but
+  Railway watched `scripts/mock-rgs-server*.mjs` only, so #2081 (`mock-holdandwin-engine.mjs`)
+  ended "No deployment needed" and never went live — and `deploy-drift.mjs` used the same narrow
+  list, so it could not see it. The list in `deploy-drift.mjs` and INFRA now matches the
+  Dockerfile (as draft-player's does). **Owner:** set the same Watch Paths on the
+  Invisible-test-Server service in Railway.
 - 2026-12-04 — **A change only the debug twin carries now releases.** Skip-unchanged compared the
   player bytes alone, so #2075 (search, folding and Big wins in the Force outcome window, all
   `__IE_DEBUG__` code) ended "unchanged" and its window never reached authors. The `twin` step now
