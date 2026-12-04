@@ -84,6 +84,7 @@
 		inDepthSlice,
 		instanceDef,
 		mergeSpreadBoxes,
+		type DepthArt,
 		type DepthSegment,
 		type DepthSlice,
 		type SpreadBox,
@@ -2448,6 +2449,33 @@
 	/** What a surface needs to draw one depth segment, `null` for a whole (unsplit) scene. Memoized
 	 * on the split, so the WebGL overlays see the same object until the split itself changes. */
 	const depthSliceCache: Record<string, { sig: string; slice: DepthSlice | null } | undefined> = {};
+	/** How the depth split tells which surface a bound node, a reel board or a repeater's cards draw
+	 * on: the same stand-in art and params the rig layer resolves (`collectNestedRigs`). */
+	const depthArt: DepthArt = {
+		get params() {
+			return componentParams ?? {};
+		},
+		instanceParams: (n, def, outer) =>
+			resolveComponentParams(
+				def,
+				forwardInstanceParams(n, n.params, outer),
+				componentDefaults[def.id],
+			),
+		anchorIsRig: (n, rigBundle) => {
+			const art = resolveAnchorPreviewArt(n, assets, undefined, rigBundle, layoutType);
+			return art?.kind === 'spine' && !!art.assetKey;
+		},
+		get reelRigs() {
+			return hasRigSymbol;
+		},
+		cardParams: (def) => resolveComponentParams(def, undefined, componentDefaults[def.id]),
+	};
+
+	/** A screen's depth segments — the one split the 2D pass and the overlay stacks share. */
+	function screenSegments(s: Scene): DepthSegment[] {
+		return depthSegments(s, componentMap, componentNest, depthArt);
+	}
+
 	function depthSliceFor(seg: DepthSegment): DepthSlice | null {
 		const hit = depthSliceCache[seg.key];
 		if (hit && hit.sig === seg.sig) return hit.slice;
@@ -2697,7 +2725,7 @@
 		// shared surface, which has to blend inline — is unaffected.
 		elementCarriesBlend = true;
 		for (const s of visibleGameScenes()) {
-			for (const seg of depthSegments(s, componentMap, componentNest)) {
+			for (const seg of screenSegments(s)) {
 				drawDepth = depthSliceFor(seg);
 				for (const run of blendRuns(seg)) {
 					const c = sceneCanvases.get(run.key);
@@ -7296,12 +7324,12 @@
 	     draw through two shared WebGL contexts (`sharedGl.client.ts`), never one each: past
 	     the browser's ~16 live contexts the oldest is dropped and paints white. -->
 	{#each visibleGameScenes() as s (s.id)}
-		{@const segs = depthSegments(s, componentMap, componentNest)}
+		{@const segs = screenSegments(s)}
 		{@const scrimKey = scrimSegmentKey(segs)}
 		<div class="scene-group" data-scene-id={s.id}>
 			<!-- One stack per DEPTH SEGMENT (usually exactly one — see `depthSegments`): a
-			     segment that starts after an FX draws above that FX, as later art does in the
-			     game. Every surface below reports under the segment's key. -->
+			     segment that starts after an FX, a rig or text draws above it, as later art does
+			     in the game. Every surface below reports under the segment's key. -->
 			{#each segs as seg (seg.key)}
 				<!-- One canvas per BLEND RUN (usually exactly one): consecutive top-level nodes that
 				     share a blend mode, with the mode on the element so the browser composites the run
