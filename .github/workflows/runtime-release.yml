@@ -188,6 +188,9 @@ jobs:
       # bundle for a merge that never reached this runtime (a docs-adjacent `packages/**` change, a
       # 3D-only one, a lockfile entry only another runtime uses). A dispatch always releases. The hash
       # is recorded on every release, so the first release after this lands has nothing to match.
+      # The debug twin is hashed the same way and must match too: a change only the twin carries
+      # (the Force outcome window, `__IE_DEBUG__` code) ships players nothing but must still reach
+      # authors, so it releases.
       - name: Build the ${{ matrix.runtime }} runtime reproducibly and compare with the live release
         id: twin
         env:
@@ -210,9 +213,13 @@ jobs:
           pnpm --filter lines build
           hash="$(node scripts/check-runtime-bytes.mjs --hash apps/lines/build)"
           rm -rf apps/lines/build
+          PUBLIC_IE_DEBUG=1 IE_SOURCEMAPS= pnpm --filter lines build
+          debug_hash="$(node scripts/check-runtime-bytes.mjs --hash apps/lines/build)"
+          rm -rf apps/lines/build
           echo "reproducible=$hash" >> "$GITHUB_OUTPUT"
+          echo "debug_reproducible=$debug_hash" >> "$GITHUB_OUTPUT"
           node apps/launcher-api/scripts/publish-runtime-bundle.mjs "$RUNTIME" --unchanged "$hash" \
-            | tee twin.log
+            --debug-unchanged "$debug_hash" | tee twin.log
           if [ "$EVENT" = push ] && grep -q ': unchanged' twin.log; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "::notice title=${RUNTIME} unchanged::This commit builds the bytes ${RUNTIME}'s live release already serves; nothing was released and its pointer stays."
@@ -342,6 +349,7 @@ jobs:
         run: |
           node apps/launcher-api/scripts/publish-runtime-bundle.mjs \
             "${{ env.RUNTIME }}" apps/lines/build --reproducible "${{ steps.twin.outputs.reproducible }}" \
+            --debug-reproducible "${{ steps.twin.outputs.debug_reproducible }}" \
             ${{ (github.event_name == 'workflow_dispatch' && !inputs.promote) && '--no-promote' || '' }}
 
       # The test server hydrates every bundle from R2 on boot and on POST /refresh — nowhere else,

@@ -31,8 +31,10 @@
 //   --unchanged <h>     upload nothing; print `unchanged=true` to $GITHUB_OUTPUT when the release the
 //                       pointer names recorded `h`, i.e. this commit would ship the very bytes players
 //                       already have. The release job then ends green without moving the pointer, so
-//                       a merge that does not reach a runtime costs its players no re-download. A live
-//                       release without a debug build is never unchanged: the next one carries it.
+//                       a merge that does not reach a runtime costs its players no re-download.
+//   --debug-reproducible <h>  record `h` as the debug twin's reproducible hash
+//   --debug-unchanged <h>     with --unchanged: the live release must also have recorded `h` for its
+//                       debug twin, so a change only the twin carries still releases (to authors).
 //
 // THE DEBUG BUILD. `<buildDir>/_debug/` is the same commit built with `PUBLIC_IE_DEBUG=1` (the
 // in-game Invisible Debug menu and its "Force outcome" window). It is uploaded with the release and
@@ -70,7 +72,15 @@ const statusFlag = flagValue('--status') ?? process.env.RELEASE_STATUS;
 const promoteAfterUpload = !args.includes('--no-promote');
 const reproducible = flagValue('--reproducible');
 const unchangedCheck = flagValue('--unchanged');
-const VALUED = new Set(['--status', '--reproducible', '--unchanged']);
+const debugReproducible = flagValue('--debug-reproducible');
+const debugUnchangedCheck = flagValue('--debug-unchanged');
+const VALUED = new Set([
+	'--status',
+	'--reproducible',
+	'--unchanged',
+	'--debug-reproducible',
+	'--debug-unchanged',
+]);
 
 // Positional args, skipping flags AND the values they consume.
 const positional = [];
@@ -121,16 +131,20 @@ if (unchangedCheck) {
 	const live = pointer
 		? (await readHistory(r2, runtimeId)).find((r) => r.version === pointer.version)
 		: undefined;
-	const unchanged =
-		Boolean(live?.reproducible) && live.reproducible === unchangedCheck && live.debug === true;
+	const sameBytes = Boolean(live?.reproducible) && live.reproducible === unchangedCheck;
+	const sameDebug =
+		live?.debug === true &&
+		Boolean(live.debugReproducible) &&
+		live.debugReproducible === debugUnchangedCheck;
+	const unchanged = sameBytes && sameDebug;
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(process.env.GITHUB_OUTPUT, `unchanged=${unchanged}\n`);
 	if (unchanged && commit !== 'unknown') await stampChecked(pointer.version);
 	console.info(
 		unchanged
 			? `${runtimeId}: unchanged — the live release ${pointer.version} is these bytes already.`
-			: live?.reproducible === unchangedCheck
-				? `${runtimeId}: the same bytes, but the live release ${pointer.version} has no debug build — releasing one that does.`
+			: sameBytes
+				? `${runtimeId}: the same player bytes, but the debug build differs from the live release ${pointer.version}'s — releasing it for authors.`
 				: `${runtimeId}: changed (live ${pointer?.version ?? 'none'} recorded ` +
 					`${live?.reproducible?.slice(0, 12) ?? 'no reproducible hash'}, this build ${unchangedCheck.slice(0, 12)}).`,
 	);
@@ -278,7 +292,9 @@ const release = {
 	runUrl,
 	rigReader: await rigReaderRevision(),
 	...(reproducible ? { reproducible } : {}),
-	...((await hasDebugBuild(buildDir)) ? { debug: true } : {}),
+	...((await hasDebugBuild(buildDir))
+		? { debug: true, ...(debugReproducible ? { debugReproducible } : {}) }
+		: {}),
 };
 const history = await readHistory(r2, runtimeId);
 await writeHistory(r2, runtimeId, [release, ...history.filter((r) => r.version !== version)]);
