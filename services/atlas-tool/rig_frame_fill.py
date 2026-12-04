@@ -42,10 +42,12 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    (`resume_orphans` at boot, `view` when a read finds the job orphaned). A pass that fails, is lost
    twice or outlives PART_TIMEOUT_SECONDS is `failed`: that part keeps its CPU fill.
 
-Where it runs is the project's ⚙ Run generation on (`target_of`): RunPod serverless (the job body
-carries the graph and its images) or a ComfyUI over HTTP — the author's own through the tunnel, or an
-R&D pod — whose installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
-model in a subfolder) and whose missing node or model fails the job before anything is spent.
+Where it runs is the Rigger's own pick (`RUN_ON`, `target_of`), RunPod serverless unless the author
+picks otherwise — never the project's ⚙ Run generation on, which is the Atlas Maker's: serverless (the
+job body carries the graph and its images), an R&D pod that is running (its ComfyUI over HTTP, found
+through RunPod's API and sent no Cloudflare token), or the author's own ComfyUI through the tunnel. An
+HTTP target's installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
+model in a subfolder) and its missing node or model fails the job before anything is spent.
 
     <client>/<project>/rig-from-frame/<job>/fill/<fill>/
         fill.json         where it runs, each part's pass, its state and the print of the canvas it
@@ -833,13 +835,71 @@ def after_of(img: np.ndarray, made: np.ndarray, result: bytes, remove: bool = Fa
 # --- where it runs ---------------------------------------------------------------------------------
 
 
+# Where 🎨 runs, as the Rigger offers it. Serverless by default: it needs no pod started or stopped,
+# and its workers mount the network volume the R&D pods do (the edit model is on it since
+# 2026-12-02). It used to follow the project's ⚙ Run generation on, which is the Atlas Maker's
+# setting: a project set to "My computer" for its renders sent 🎨's 20 GB edit model to a laptop.
+RUN_ON = ("serverless", "rndPod", "local")
+DEFAULT_RUN_ON = "serverless"
+# What an R&D pod is sent: never the shared tunnel's Cloudflare Access token, which belongs to our
+# own ComfyUI and must not reach RunPod's hosts.
+POD_HEADERS = {"User-Agent": comfy.USER_AGENT}
+POD_TIMEOUT = 10.0
+
+
 def target_of(run_on: str, user: str) -> dict:
-    """What `fill.json` records of where the passes run: the transport ⚙ Run generation on picks
-    and whose ComfyUI an HTTP one is. No address and no secret: those are read again when the job
-    runs (`transport_for`)."""
-    transport = "serverless" if run_on == "pod" else "http"
-    return {"transport": transport, "runOn": "pod" if transport == "serverless" else "local",
-            "user": user or ""}
+    """What `fill.json` records of where the passes run: the Rigger's pick (`RUN_ON`), and whose
+    ComfyUI an HTTP one is. No address and no secret: those are read again when the job runs
+    (`transport_for`). An R&D pod is picked now, by its id, among the pods RunPod reports running
+    whose ComfyUI answers on a GPU; ValueError when none does, before anything is made or spent."""
+    if run_on == "serverless":
+        return {"transport": "serverless", "runOn": "serverless", "user": user or ""}
+    if run_on == "rndPod":
+        pod = running_rnd_pod()
+        if not pod:
+            raise ValueError("No R&D pod is running with its ComfyUI up: start one on the ComfyUI "
+                             "page (/comfyui), or redraw on RunPod serverless.")
+        return {"transport": "http", "runOn": "rndPod", "pod": pod["id"], "user": user or ""}
+    if run_on == "local":
+        return {"transport": "http", "runOn": "local", "user": user or ""}
+    raise ValueError("runOn is " + ", ".join(RUN_ON) + ".")
+
+
+def from_project(run_on: str) -> str:
+    """The project's ⚙ Run generation on (the Atlas Maker's `run_on`: `pod` is RunPod serverless,
+    anything else the author's own ComfyUI) as a `RUN_ON`: for the cut's GPU background, which still
+    follows it."""
+    return "serverless" if run_on == "pod" else "local"
+
+
+def gpu_comfy(url: str) -> bool:
+    """A ComfyUI answering at `url` on a CUDA device: a pod with no GPU (a CPU volume reader) would
+    take the passes and crawl through them."""
+    try:
+        stats = comfy.get_json(f"{url}/system_stats", POD_HEADERS, POD_TIMEOUT)
+    except Exception:  # noqa: BLE001 — not answering = not a candidate
+        return False
+    devices = stats.get("devices") if isinstance(stats, dict) else None
+    return any(isinstance(d, dict) and str(d.get("type") or "").lower() == "cuda" for d in devices or [])
+
+
+def running_rnd_pod() -> dict | None:
+    """The first pod RunPod reports RUNNING whose ComfyUI answers on a GPU, as `{id, name, url}`.
+    Read-only: one GraphQL query and GETs (`runpod_control.running_pods`), never a resume."""
+    import runpod_control
+
+    for pod in runpod_control.running_pods():
+        for url in pod.get("urls") or [pod.get("url")]:
+            if url and gpu_comfy(str(url)):
+                return {"id": str(pod["id"]), "name": str(pod.get("name") or pod["id"]), "url": str(url)}
+    return None
+
+
+def pod_base(pod_id: str) -> str | None:
+    """Where the R&D pod `pod_id`'s ComfyUI answers now (its proxy port is probed, not assumed)."""
+    import runpod_control
+
+    return next((u for u in runpod_control.proxy_urls(pod_id) if gpu_comfy(u)), None)
 
 
 def installed_as(want: str, have: list) -> list[str]:
@@ -853,6 +913,13 @@ def transport_for(target: dict):
         raise RuntimeError("a patch fill runs on no GPU")
     if target.get("transport") == "serverless":
         return Serverless()
+    if target.get("runOn") == "rndPod":
+        pod = str(target.get("pod") or "")
+        base = pod_base(pod) if pod else None
+        if not base:
+            raise RuntimeError(f"The R&D pod {pod} is not answering (stopped?): redraw on RunPod "
+                               "serverless, or start it again on the ComfyUI page.")
+        return Http(base, dict(POD_HEADERS))
     env = user_comfy_env(str(target.get("user") or "")) or {}
     base = (str(env.get("COMFY_URL") or "").strip().rstrip("/") or comfy.comfy_url())
     if not base:
@@ -862,7 +929,7 @@ def transport_for(target: dict):
 
 
 class Http:
-    """A ComfyUI over HTTP: the author's own through the tunnel, or an R&D pod."""
+    """A ComfyUI over HTTP: the author's own through the tunnel, or an R&D pod (`POD_HEADERS`)."""
 
     kind = "http"
     TIMEOUT = 30.0
@@ -1157,17 +1224,20 @@ def check(payload: dict, *, prefix: str) -> dict:
     return {"redraw": REDRAW_VERSION, "parts": parts}
 
 
-def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = True) -> dict:
+def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
     """Queue the GPU redraw of a cut's parts. `payload` is the parts job's request without a sheet
     (the launcher's placement), plus `parts` (the parts to redraw, default every part that makes at
-    least MIN_MADE pixels), `seed` and `cutEtag` (the cut's `cut.json` ETag the page shows). The
-    canvases are made and stored at once (seconds of CPU); the passes run on a thread. ValueError for
-    anything the author can fix."""
+    least MIN_MADE pixels), `seed`, `cutEtag` (the cut's `cut.json` ETag the page shows) and `runOn`
+    (`RUN_ON`, default DEFAULT_RUN_ON). The canvases are made and stored at once (seconds of CPU); the
+    passes run on a thread. ValueError for anything the author can fix."""
     v = P.validate({k: x for k, x in payload.items()
-                    if k not in ("parts_to_redraw", "seed", "cutEtag", "quality")}, sheet=False)
+                    if k not in ("parts_to_redraw", "seed", "cutEtag", "quality", "runOn")}, sheet=False)
     quality = payload.get("quality", "standard")
     if quality not in QUALITIES:
         raise ValueError("quality is " + " or ".join(QUALITIES) + ".")
+    run_on = payload.get("runOn", DEFAULT_RUN_ON)
+    if run_on not in RUN_ON:
+        raise ValueError("runOn is " + ", ".join(RUN_ON) + ".")
     only = payload.get("parts_to_redraw")
     if only is not None and not (isinstance(only, list) and only and all(isinstance(n, str) for n in only)):
         raise ValueError("parts_to_redraw names the parts to redraw.")
@@ -1183,6 +1253,7 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     # answer would otherwise pay for the same passes twice. A patch fill (no GPU) has its own turn.
     if running_fill(prefix, v["job"], patch=quality == "patch"):
         raise ValueError("A redraw of this cut is still running: wait for it to finish.")
+    target = {"transport": "cpu", "user": user or ""} if quality == "patch" else target_of(run_on, user)
     made, cut = P.build(v, project_prefix=prefix, get=storage.get)
     hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
     unknown = sorted(set(only or []) - set(made["images"]))
@@ -1239,7 +1310,7 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         "by": user or "",
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "madeAt": _now(),
         "status": "queued", "quality": quality,
-        "target": {"transport": "cpu", "user": user or ""} if quality == "patch" else target_of(run_on, user),
+        "target": target,
         "parts": recs, "skipped": skipped,
     }
     storage.put(f"{root}/fill.json", json.dumps(doc, indent=1).encode(), "application/json",

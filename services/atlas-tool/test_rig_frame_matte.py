@@ -704,6 +704,25 @@ check("a GPU mask with nothing in it is the CPU's turn, and the cut says so",
       res["report"]["by"] == "cpu" and "GPU found no character" in res["report"].get("note", ""),
       res["report"])
 
+asked_targets: list[dict] = []
+
+
+def _record_target(target: dict):
+    asked_targets.append(target)
+    raise RuntimeError("recorded")
+
+
+real_transport_for, FILL.transport_for = FILL.transport_for, _record_target
+try:
+    M._GPU_ALPHA.clear()
+    M.gpu_alpha(frame[..., :3], user="u1", run_on="pod")
+    M.gpu_alpha(frame[..., :3], user="u1", run_on="local")
+finally:
+    FILL.transport_for = real_transport_for
+check("the GPU background follows the project's Run generation on: RunPod there is serverless, else "
+      "the author's own ComfyUI (no transport injected, as the cut calls it)",
+      [t.get("transport") for t in asked_targets] == ["serverless", "http"], asked_targets)
+
 _, why = M.gpu_alpha(frame[..., :3], user="", run_on="pod", transport=Transport(fail="no worker"))
 check("a GPU that fails says why, for the CPU to take it", why is not None and "no worker" in why, why)
 _, why = M.gpu_alpha(frame[..., :3], user="", run_on="local",
