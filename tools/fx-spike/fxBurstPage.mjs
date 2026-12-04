@@ -47,6 +47,7 @@ const DRIVER = `(() => {
 			if (!b) throw new Error('no layer ' + name);
 			b.click();
 		},
+		row,
 		has: (label) => !!row(label),
 		slide(label, value) {
 			const el = row(label)?.querySelector('input[type=number]');
@@ -128,8 +129,8 @@ try {
 	const hints = await ev(`burstDrive.hint()`);
 	const types = await ev(`burstDrive.types()`);
 	check(
-		'opens as a classic burst (pattern Fixed spacing, the classic note)',
-		pattern === 'spacing' && hints.some((h) => h.startsWith('Classic burst')),
+		'opens as an older burst: shown as the Ring it becomes, with the older-burst note',
+		pattern === 'ring' && hints.some((h) => h.startsWith('Older fixed-spacing burst')),
 		`pattern ${pattern}`,
 	);
 	check(
@@ -138,7 +139,7 @@ try {
 		JSON.stringify(types),
 	);
 	const rows = await ev(
-		`['Particles per burst', 'Bursts (0 = ∞)', 'Interval (s)', 'Start angle (°)', 'Spacing (°)', 'Jitter (±°)', 'Spin per burst (°)', 'Radius (px)', 'Inner radius (px)', 'Squash X', 'Squash Y'].filter((l) => !burstDrive.has(l))`,
+		`['Particles per burst', 'Bursts (0 = ∞)', 'Interval (s)', 'Ring rotation (°)', 'Jitter (±°)', 'Spin per burst (°)', 'Radius (px)', 'Inner radius (px)', 'Squash X', 'Squash Y'].filter((l) => !burstDrive.has(l))`,
 	);
 	check('every burst control is there', rows.length === 0, rows.join(', '));
 	check(
@@ -153,7 +154,14 @@ try {
 		'Pattern → Ring converts that one layer to fxBurst (the others stay stock)',
 		(await ev(`burstDrive.types()`)).filter((t) => t.includes('fxBurst')).length === 1,
 	);
-	check('the Spacing row steps aside for a ring', !(await ev(`burstDrive.has('Spacing (°)')`)));
+	check(
+		'Spacing and Start angle are gone, and Classic is not a pattern',
+		!(await ev(`burstDrive.has('Spacing (°)')`)) &&
+			!(await ev(`burstDrive.has('Start angle (°)')`)) &&
+			!(await ev(
+				`[...burstDrive.row('Pattern').querySelectorAll('option')].some((o) => o.value === 'spacing')`,
+			)),
+	);
 	await ev(`burstDrive.slide('Bursts (0 = ∞)', 1)`);
 	await ev(`burstDrive.slide('Interval (s)', 0.5)`);
 	await ev(`burstDrive.slide('Particles per burst', 12)`);
@@ -182,13 +190,31 @@ try {
 
 	console.log('4. rows follow the pattern');
 	await ev(`burstDrive.choose('Pattern', 'arc')`);
-	await browser.waitFor(`burstDrive.has('Arc (°)')`, 10_000);
-	check('Arc shows the Arc row', await ev(`burstDrive.has('Arc (°)')`));
-	await ev(`burstDrive.choose('Pattern', 'spacing')`);
-	await browser.waitFor(`burstDrive.has('Spacing (°)')`, 10_000);
+	await browser.waitFor(`burstDrive.has('Spread (±°)')`, 10_000);
 	check(
-		'Fixed spacing shows Spacing and hides Arc',
-		(await ev(`burstDrive.has('Spacing (°)')`)) && !(await ev(`burstDrive.has('Arc (°)')`)),
+		'Arc is aimed like Emission: Direction + Spread, no Start angle',
+		(await ev(`burstDrive.has('Direction (°)')`)) &&
+			!(await ev(`burstDrive.has('Start angle (°)')`)) &&
+			!(await ev(`burstDrive.has('Ring rotation (°)')`)),
+	);
+	await ev(`burstDrive.slide('Direction (°)', 270)`);
+	await ev(`burstDrive.slide('Spread (±°)', 30)`);
+	a = await ev(`(async () => {
+		for (let i = 0; i < 100 && burstDrive.angles()?.length; i++) {
+			await new Promise((r) => requestAnimationFrame(r));
+		}
+		return burstDrive.fullWave(7);
+	})()`);
+	check(
+		'Direction 270° ± 30°: 7 particles evenly from 240° to 300°',
+		!!a && a.length === 7 && a.every((d, i) => Math.abs(d - (240 + i * 10)) < 0.01),
+		JSON.stringify(a),
+	);
+	await ev(`burstDrive.choose('Pattern', 'ring')`);
+	await browser.waitFor(`burstDrive.has('Ring rotation (°)')`, 10_000);
+	check(
+		'Ring is turned by Ring rotation, not aimed',
+		!(await ev(`burstDrive.has('Spread (±°)')`)) && !(await ev(`burstDrive.has('Direction (°)')`)),
 	);
 
 	const errors = browser.pageLog.filter((l) => /^\[(error|uncaught)\]/.test(l));

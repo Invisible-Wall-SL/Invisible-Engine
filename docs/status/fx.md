@@ -185,6 +185,18 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
 - **Owner live-verify** of the WebGL pixels / Tier-C perf is the gate on marking those items done.
 
 ## Recent changes
+- 2026-12-04 — **Burst aimed like every other spawn: Direction + Spread** (owner: "I can't see
+  Spread in the burst"; Spacing was hard to read). Arc / Random now show **Direction (°)** and
+  **Spread (±°)** — the Emission section's controls and meaning — stored as `start = direction −
+  spread`, `arc = 2 × spread` (`setBurstAim`; `BurstModel.direction` / `.spread`). Ring shows **Ring
+  rotation (°)**. **Fixed spacing is gone from the editor** (owner's call, accepting that older
+  bursts change once edited): no Spacing / Start angle rows, no Classic pattern; `authoredBurst`
+  never writes `spacing`. An older burst (stock `spawnBurst`, or `fxBurst` pattern `spacing`) is
+  never rewritten on load and still plays its old fan in games (the runtime keeps both); `/fx` shows
+  it as the Ring it becomes, with a note, and its first burst-field edit converts it to an `fxBurst`
+  ring with the same start and radius. Guards: `check:fx-burst` (the aim maps and wraps, Spread
+  caps at ±180°, a converted burst drops its spacing) and `fx-burst-page` (Direction 270° ± 30° fires 7 particles 240°…300°; no Spacing row or Classic
+  pattern; an older burst opens unrewritten, shown as a Ring).
 - 2026-12-04 — **Real burst controls: the `fxBurst` behavior** (owner report: with Spawn = Burst,
   moving Spacing "broke" the burst into a plain emitter).
   - **Cause:** the stock `spawnBurst` gives particle *i* of a wave the angle `start + spacing·i`

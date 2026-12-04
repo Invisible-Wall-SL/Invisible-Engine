@@ -328,18 +328,19 @@ With a layer selected, the right **Inspector** edits it. Most rows end in a **�
   (outer + inner radius), **Rectangle** (width/height), or **Burst (ring)** — particles sent
   out together in a pattern:
   - **Pattern** — *Ring* (evenly round the circle; change the count and it stays a ring),
-    *Arc* (evenly over **Arc (°)**, both ends included), *Fixed spacing* (one every
-    **Spacing (°)**; 0 = random — how bursts made before this worked) or *Random* (anywhere in
-    the arc).
+    *Arc* (an even fan, both ends included) or *Random* (scattered within the fan).
   - **Particles per burst**, **Bursts (0 = ∞)** (how many times it fires; a trigger
     **Duration** overrides it) and **Interval (s)** (time between bursts).
-  - **Start angle (°)** (the first particle; 0° = right, 90° = down), **Jitter (±°)** (scatter
-    each angle), **Spin per burst (°)** (turn each next burst — spirals).
+  - Aim, per pattern: *Arc* and *Random* use **Direction (°)** + **Spread (±°)**, exactly like
+    the Direction section of the other spawn kinds (0° = right, 90° = down, 270° = up; Spread 180°
+    = all round). *Ring* has **Ring rotation (°)** (it has no direction, only a turn).
+  - **Jitter (±°)** (scatter each angle), **Spin per burst (°)** (turn each next burst — spirals).
   - **Radius (px)** and **Inner radius (px)** (particles start between the two; equal = a thin
     ring) and **Squash X / Y** (an ellipse).
-  A burst saved before these controls shows a *Classic burst* note: it plays exactly as it did
-  until you change one of its burst rows, which converts it without changing the look. Burst
-  owns the launch direction, so the Direction controls step aside while it's selected.
+  An older burst (made with the fixed-spacing fan) shows an *Older fixed-spacing burst* note: it
+  plays its old fan until you change one of its burst settings, then it becomes the Ring shown
+  (same rotation and radius; re-aim it from there). Burst owns the launch direction, so the
+  Direction controls step aside while it's selected.
   **Path** — particles are born on the layer's path (see **Path** below): **Distribution**
   *Even* (a wave spaced equally along it; one particle at a time is spread evenly over the
   path), *Random*, or *Sweep start → end* (walks the path over the Travel time); **Jitter (px)**

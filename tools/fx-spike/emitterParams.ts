@@ -139,10 +139,10 @@ assert(
 assert(emissionArc(bz) === undefined, 'no rotation behavior ⇒ Emission section hides during burst');
 assert(!!burst(bz), 'burst params readable after switch');
 assert(feeds(bz), 'burst config feeds upgradeConfig');
-const bz2 = setBurst(bz, 'spacing', 12);
-assert(burst(bz2)?.spacing === 12, 'burst spacing round-trips');
+const bz2 = setBurst(bz, 'jitter', 12);
+assert(burst(bz2)?.jitter === 12, 'burst jitter round-trips');
 const bz3 = setBurst(bz2, 'radius', 40);
-assert(burst(bz3)?.radius === 40 && burst(bz3)?.spacing === 12, 'burst radius set independently');
+assert(burst(bz3)?.radius === 40 && burst(bz3)?.jitter === 12, 'burst radius set independently');
 // setBurst on a non-burst config forces burst (strips spawnShape).
 const bzAuto = setBurst(base, 'start', 90);
 assert(
