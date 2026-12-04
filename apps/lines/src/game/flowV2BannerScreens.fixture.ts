@@ -178,10 +178,11 @@ const BEFORE_BANNERS = HW_SCENES.filter((s) => !bannersIn(HW_SCENES).includes(s.
 check('a layout scaffolded before the banner screens', decide(HW_SEED, BEFORE_BANNERS), []);
 const HW_DOC = getFullSceneSet('holdAndWin');
 if (!HW_DOC) throw new Error('no scene set for holdAndWin');
+const SCAFFOLD = engineOwnedOnly(HW_DOC).scenes;
 check(
-	'a new game’s scaffold (it carries no banner screen)',
-	decide(HW_SEED, engineOwnedOnly(HW_DOC).scenes),
-	[],
+	'a new game’s scaffold: the seed mounts every banner screen it carries',
+	ids(HW_SEED, SCAFFOLD),
+	bannersIn(SCAFFOLD),
 );
 check('a Book-of layout on its seed', decide(freshDrivenSeedDoc('bookOf'), scenesOf('bookOf')), []);
 
