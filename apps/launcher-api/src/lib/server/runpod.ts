@@ -1,6 +1,7 @@
 import { getRunpodIdleConfig, getRunpodPods } from './appSettings';
 import { ENV } from './env';
 import { leaseMinutesLeft } from './runpodActivity';
+import type { RunpodFailure, RunpodFailureCode } from '$lib/comfyui/podStatusReason';
 
 /**
  * RunPod on-demand pod lifecycle for the ComfyUI R&D FLEET.
@@ -79,6 +80,8 @@ export interface PodState extends FleetPod {
 	specs?: PodSpecs;
 	/** Is a GPU free to rent? Read only for a pod that isn't holding one — `podAvailability`. */
 	availability?: PodAvailability;
+	/** Why `status` is `'unknown'` — rendered as the chip's label + tooltip. */
+	statusReason?: RunpodFailure;
 }
 
 /**
@@ -182,7 +185,14 @@ export async function podControlConfigured(): Promise<boolean> {
 
 export interface GqlResult {
 	data?: unknown;
-	errors?: { message?: string }[];
+	errors?: { message?: string; extensions?: { code?: unknown } }[];
+}
+
+export interface GqlCall {
+	/** The parsed answer, or `null` when there is none to read (`failure` says why). */
+	result: GqlResult | null;
+	/** Why there is no answer: the request never produced one RunPod could read or send back. */
+	failure?: RunpodFailure;
 }
 
 /**
@@ -195,8 +205,103 @@ export interface GqlResult {
  * one authenticated transport instead of re-implementing the key handling and timeout.
  */
 export async function gql(query: string, timeoutMs = 15000): Promise<GqlResult | null> {
+	return (await gqlCall(query, timeoutMs)).result;
+}
+
+/**
+ * Hold every RunPod call for a while after a 429 or a refused key.
+ *
+ * The /comfyui panel polls every 5 s, and a failed read used to be retried on the very next poll
+ * with every fallback tier: two status queries per pod, five spec tiers for a pod with no cached
+ * specs, a stock query per stopped pod. So a 429 made the next poll send MORE calls than the one
+ * that tripped it, the limit never cleared, and every pod read 'unknown' for as long as a tab
+ * stayed open. A refused key is held too: asking again every 5 s cannot fix it.
+ */
+let pausedUntil = 0;
+let pauseFailure: RunpodFailure | undefined;
+const AUTH_PAUSE_MS = 60_000;
+const RATE_LIMIT_PAUSE_MS = 30_000;
+const RATE_LIMIT_PAUSE_MAX_MS = 5 * 60_000;
+
+function pause(failure: RunpodFailure, ms: number): void {
+	pausedUntil = Date.now() + ms;
+	pauseFailure = failure;
+}
+
+/** RunPod's `Retry-After` (seconds), else the default hold, never longer than the cap. */
+function retryAfterMs(header: string | null): number {
+	const seconds = Number(header);
+	if (Number.isFinite(seconds) && seconds > 0) {
+		return Math.min(seconds * 1000, RATE_LIMIT_PAUSE_MAX_MS);
+	}
+	return RATE_LIMIT_PAUSE_MS;
+}
+
+/**
+ * Logged once per change, so the launcher's log says when RunPod started failing, why, and when it
+ * recovered — without a line per call every 5 s.
+ */
+let lastLogged: RunpodFailureCode | 'ok' = 'ok';
+function logTransition(code: RunpodFailureCode | 'ok', detail?: string): void {
+	if (code === lastLogged) return;
+	lastLogged = code;
+	if (code === 'ok') console.info('[runpod] the API answers again');
+	else console.warn(`[runpod] ${code}: ${detail}`);
+}
+
+function failed(failure: RunpodFailure, logDetail = failure.detail): GqlCall {
+	logTransition(failure.code, logDetail);
+	return { result: null, failure };
+}
+
+/**
+ * An answer refused for its SHAPE — a field RunPod renamed or removed. RunPod validates a query
+ * before it authenticates it, so this is also what a key-less POST of the same query answers
+ * (`GRAPHQL_VALIDATION_FAILED`), which is how a schema change can be checked without the key.
+ */
+export function schemaError(result: GqlResult | null): boolean {
+	return !!result?.errors?.some((e) => {
+		const code = e.extensions?.code;
+		return (
+			code === 'GRAPHQL_VALIDATION_FAILED' ||
+			code === 'GRAPHQL_PARSE_FAILED' ||
+			/cannot query field|unknown argument|unknown type/i.test(e.message ?? '')
+		);
+	});
+}
+
+/** `UNAUTHORIZED` on a query — about THAT query's object unless the object is the account itself. */
+function unauthorized(result: GqlResult | null): boolean {
+	return !!result?.errors?.some(
+		(e) => e.extensions?.code === 'UNAUTHORIZED' || /^unauthori[sz]ed$/i.test(e.message ?? ''),
+	);
+}
+
+/**
+ * `gql` with the reason kept: why there is no answer, in the codes the panel shows. Only what
+ * happens to the REQUEST is classified here — no key, the key refused (401/403), rate limited
+ * (429), another HTTP error, an answer that is not JSON, no answer. What the answer SAYS is the
+ * caller's to read: a GraphQL "Unauthorized" on one pod is what a pod that is gone may answer,
+ * and taking it for a refused key would blank the whole fleet. Never throws.
+ */
+export async function gqlCall(query: string, timeoutMs = 15000): Promise<GqlCall> {
 	const key = ENV.RUNPOD_API_KEY;
-	if (!key) return null;
+	if (!key) {
+		return {
+			result: null,
+			failure: { code: 'no-key', detail: 'RUNPOD_API_KEY is not set on the launcher.' },
+		};
+	}
+	if (pauseFailure && Date.now() < pausedUntil) {
+		const secs = Math.ceil((pausedUntil - Date.now()) / 1000);
+		return {
+			result: null,
+			failure: {
+				code: pauseFailure.code,
+				detail: `${pauseFailure.detail} Asking again in ${secs} s.`,
+			},
+		};
+	}
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
@@ -206,10 +311,48 @@ export async function gql(query: string, timeoutMs = 15000): Promise<GqlResult |
 			body: JSON.stringify({ query }),
 			signal: controller.signal,
 		});
-		if (!res.ok) return null;
-		return (await res.json()) as GqlResult;
-	} catch {
-		return null;
+		if (res.status === 401 || res.status === 403) {
+			const failure: RunpodFailure = {
+				code: 'auth',
+				detail: `RunPod refused the API key (HTTP ${res.status}): it was revoked or rotated, or it lacks access to pods. Set a valid RUNPOD_API_KEY on the launcher.`,
+			};
+			pause(failure, AUTH_PAUSE_MS);
+			return failed(failure);
+		}
+		if (res.status === 429) {
+			const ms = retryAfterMs(res.headers.get('retry-after'));
+			const failure: RunpodFailure = {
+				code: 'rate-limited',
+				detail: 'RunPod is rate-limiting this API key (HTTP 429).',
+			};
+			pause(failure, ms);
+			return failed(
+				failure,
+				`${failure.detail} Holding every call for ${Math.round(ms / 1000)} s.`,
+			);
+		}
+		if (!res.ok) {
+			return failed({ code: 'api-error', detail: `RunPod's API answered HTTP ${res.status}.` });
+		}
+		let result: GqlResult;
+		try {
+			result = (await res.json()) as GqlResult;
+		} catch {
+			return failed({
+				code: 'api-error',
+				detail: `RunPod's API answered HTTP ${res.status} with something that is not JSON.`,
+			});
+		}
+		logTransition('ok');
+		return { result };
+	} catch (err) {
+		const aborted = err instanceof Error && err.name === 'AbortError';
+		return failed({
+			code: 'unreachable',
+			detail: aborted
+				? `RunPod's API did not answer within ${Math.round(timeoutMs / 1000)} s.`
+				: `Could not reach RunPod's API (${err instanceof Error ? err.message : 'network error'}).`,
+		});
 	} finally {
 		clearTimeout(timer);
 	}
@@ -227,50 +370,36 @@ function firstError(result: GqlResult | null): string | undefined {
  * - `desiredStatus === 'RUNNING'` with a live runtime → `'running'`
  * - `desiredStatus === 'RUNNING'` but no runtime yet → `'starting'` (resuming/booting)
  * - any other desired status (e.g. `'EXITED'`) → `'stopped'`
- * - API/network error, no key, or empty podId → `'unknown'`
+ * - anything that prevents reading it → `'unknown'`, and `podProbe` says why (`reason`)
  */
 export async function podStatus(podId: string): Promise<PodStatus> {
 	return (await podProbe(podId)).status;
 }
 
+export interface PodProbe {
+	status: PodStatus;
+	directUrl?: string;
+	/** Present only when `status` is `'unknown'`: why it could not be read. */
+	reason?: RunpodFailure;
+}
+
+interface ProbedPod {
+	id?: unknown;
+	desiredStatus?: unknown;
+	runtime?: { uptimeInSeconds?: number; ports?: RuntimePort[] } | null;
+}
+
 /**
- * `podStatus` plus the pod's live direct URL, from ONE GraphQL call — the fleet is
- * polled every few seconds, so asking twice per pod would double that traffic for a
- * field that arrives in the same `runtime` object.
+ * What a status read asks for, most first. `ports` is best-effort: if RunPod ever drops or renames
+ * it the whole query is refused, and status matters far more than the convenience link, so each
+ * read falls back to the minimal selection — but only on a refused SHAPE, never on a failed call.
  */
-export async function podProbe(podId: string): Promise<{ status: PodStatus; directUrl?: string }> {
-	if (!ENV.RUNPOD_API_KEY || !podId) return { status: 'unknown' };
+const POD_FIELDS = [
+	`id desiredStatus runtime { uptimeInSeconds ports { ip isIpPublic privatePort publicPort type } }`,
+	`id desiredStatus runtime { uptimeInSeconds }`,
+];
 
-	type PodData = {
-		pod?: {
-			desiredStatus?: string;
-			runtime?: { uptimeInSeconds?: number; ports?: RuntimePort[] } | null;
-		};
-	};
-	const read = (result: GqlResult | null): PodData['pod'] | undefined => {
-		const pod = (result?.data as PodData | undefined)?.pod;
-		return pod && typeof pod.desiredStatus === 'string' ? pod : undefined;
-	};
-
-	// `ports` is asked for on a best-effort basis. If RunPod's schema ever drops or
-	// renames it, the whole query fails and every pod would read 'unknown' — i.e. a
-	// running pod would render a "Start" button. Status matters far more than the
-	// convenience link, so fall back to the minimal query that has always worked.
-	let pod = read(
-		await gql(
-			`query { pod(input:{podId:"${podId}"}) { desiredStatus runtime { uptimeInSeconds ` +
-				`ports { ip isIpPublic privatePort publicPort type } } } }`,
-		),
-	);
-	if (!pod) {
-		pod = read(
-			await gql(
-				`query { pod(input:{podId:"${podId}"}) { desiredStatus runtime { uptimeInSeconds } } }`,
-			),
-		);
-	}
-	if (!pod) return { status: 'unknown' };
-
+function probeOf(pod: ProbedPod): PodProbe {
 	if (pod.desiredStatus === 'RUNNING') {
 		return {
 			status: pod.runtime ? 'running' : 'starting',
@@ -278,6 +407,144 @@ export async function podProbe(podId: string): Promise<{ status: PodStatus; dire
 		};
 	}
 	return { status: 'stopped' };
+}
+
+/**
+ * Every pod on the account, from ONE query (`myself { pods }`, the shape the Costs collector and
+ * Migrate already read). The panel used to send a status query per fleet entry per 5 s poll — two
+ * when the first failed — so a 13-pod fleet with two tabs open was ~300 calls a minute before
+ * anything went wrong. Shared in flight and cached for less than a poll, so the panel, the admin
+ * page and the idle watchdog asking at once cost one call.
+ */
+type FleetTable = { pods: Map<string, ProbedPod> } | { failure: RunpodFailure };
+let fleetTableCache: { at: number; table: FleetTable } | null = null;
+let fleetTableInflight: Promise<FleetTable> | null = null;
+/** Bumped by Start/Stop, so a read that was already in flight can't cache the old status. */
+let fleetTableGeneration = 0;
+const FLEET_TABLE_TTL_MS = 3000;
+
+async function fleetTable(): Promise<FleetTable> {
+	if (fleetTableCache && Date.now() - fleetTableCache.at < FLEET_TABLE_TTL_MS) {
+		return fleetTableCache.table;
+	}
+	fleetTableInflight ??= readFleetTable(fleetTableGeneration).finally(() => {
+		fleetTableInflight = null;
+	});
+	return fleetTableInflight;
+}
+
+const NO_ACCOUNT: RunpodFailure = {
+	code: 'auth',
+	detail:
+		'RunPod answered no account for this API key: it was revoked or rotated. Set a valid RUNPOD_API_KEY on the launcher.',
+};
+
+async function readFleetTable(generation: number): Promise<FleetTable> {
+	let table: FleetTable | undefined;
+	for (const fields of POD_FIELDS) {
+		const { result, failure } = await gqlCall(`query { myself { pods { ${fields} } } }`);
+		if (failure) {
+			table = { failure };
+			break;
+		}
+		if (schemaError(result)) continue;
+		const myself = (result?.data as { myself?: { pods?: ProbedPod[] | null } | null } | undefined)
+			?.myself;
+		if (myself && Array.isArray(myself.pods)) {
+			const byId = new Map<string, ProbedPod>();
+			for (const pod of myself.pods) if (typeof pod?.id === 'string') byId.set(pod.id, pod);
+			table = { pods: byId };
+		} else if (myself === null || unauthorized(result)) {
+			// The account itself, not one object in it: this IS the key.
+			table = { failure: NO_ACCOUNT };
+		} else {
+			const said = firstError(result);
+			table = {
+				failure: {
+					code: 'api-error',
+					detail: said ? `RunPod: ${said}` : 'RunPod answered without the pod list.',
+				},
+			};
+		}
+		break;
+	}
+	table ??= {
+		failure: {
+			code: 'schema',
+			detail:
+				"RunPod's API no longer accepts the pod list query — the fields in $lib/server/runpod.ts need updating.",
+		},
+	};
+	if (generation === fleetTableGeneration) fleetTableCache = { at: Date.now(), table };
+	return table;
+}
+
+/** Drop the cached fleet read so the answer to a Start/Stop reflects it. */
+function forgetFleetTable(): void {
+	fleetTableGeneration++;
+	fleetTableCache = null;
+	fleetTableInflight = null;
+}
+
+/**
+ * A fleet entry the account's pod list does not contain: read directly once before calling it
+ * gone (the list could in principle omit a pod the key can still read), then remembered for a
+ * minute, so a dead entry costs one call a minute instead of one per poll.
+ */
+const missingSince = new Map<string, number>();
+const MISSING_TTL_MS = 60_000;
+const NOT_FOUND: RunpodFailure = {
+	code: 'not-found',
+	detail:
+		'RunPod has no pod with this id: it was deleted, or migrated to a new id. Re-link the entry to its pod, or remove it.',
+};
+
+async function probeOne(podId: string): Promise<PodProbe> {
+	const seen = missingSince.get(podId);
+	if (seen !== undefined && Date.now() - seen < MISSING_TTL_MS) {
+		return { status: 'unknown', reason: NOT_FOUND };
+	}
+	for (const fields of POD_FIELDS) {
+		const { result, failure } = await gqlCall(
+			`query { pod(input:{podId:${JSON.stringify(podId)}}) { ${fields} } }`,
+		);
+		if (failure) return { status: 'unknown', reason: failure };
+		if (schemaError(result)) continue;
+		const pod = (result?.data as { pod?: ProbedPod | null } | undefined)?.pod;
+		if (pod && typeof pod.desiredStatus === 'string') {
+			missingSince.delete(podId);
+			return probeOf(pod);
+		}
+		missingSince.set(podId, Date.now());
+		return { status: 'unknown', reason: NOT_FOUND };
+	}
+	return {
+		status: 'unknown',
+		reason: {
+			code: 'schema',
+			detail:
+				"RunPod's API no longer accepts the pod status query — the fields in $lib/server/runpod.ts need updating.",
+		},
+	};
+}
+
+/**
+ * A pod's status, its live direct URL and, when the status can't be read, why. Reads the shared
+ * fleet table, so probing a whole fleet costs one RunPod call, not one per pod.
+ */
+export async function podProbe(podId: string): Promise<PodProbe> {
+	if (!podId) return { status: 'unknown', reason: NOT_FOUND };
+	const table = await fleetTable();
+	if ('pods' in table) {
+		const pod = table.pods.get(podId);
+		if (pod && typeof pod.desiredStatus === 'string') return probeOf(pod);
+		return probeOne(podId);
+	}
+	// The list's SHAPE was refused: a per-pod read may still be accepted. Every other failure (no
+	// key, a refused key, a rate limit, RunPod down) is the same for every pod, and asking again per
+	// pod would only repeat it once per fleet entry.
+	if (table.failure.code === 'schema') return probeOne(podId);
+	return { status: 'unknown', reason: table.failure };
 }
 
 /**
@@ -290,9 +557,11 @@ export async function podResume(podId: string): Promise<{ ok: boolean; error?: s
 	if (!ENV.RUNPOD_API_KEY || !podId) {
 		return { ok: false, error: 'Pod control is not configured.' };
 	}
-	const result = await gql(
+	const { result, failure } = await gqlCall(
 		`mutation { podResume(input:{podId:"${podId}", gpuCount:1}) { id desiredStatus } }`,
 	);
+	forgetFleetTable();
+	if (failure) return { ok: false, error: failure.detail };
 	if (!result) return { ok: false, error: 'RunPod did not respond — try again.' };
 	const err = firstError(result);
 	if (err) return { ok: false, error: err };
@@ -307,6 +576,7 @@ export async function podResume(podId: string): Promise<{ ok: boolean; error?: s
 export async function podStop(podId: string): Promise<void> {
 	if (!ENV.RUNPOD_API_KEY || !podId) return;
 	await gql(`mutation { podStop(input:{podId:"${podId}"}) { id desiredStatus } }`);
+	forgetFleetTable();
 }
 
 /** True if ComfyUI answers `/system_stats` at `url` (any 200 = ready). */
@@ -484,8 +754,16 @@ export async function podSpecs(podId: string): Promise<PodSpecs | undefined> {
 			pod = data;
 			break;
 		}
+		// Only a refused FIELD is worth the next, smaller tier. A pod RunPod doesn't know, or
+		// an API that isn't answering, fails every tier the same way — five calls per poll for
+		// one dead fleet entry was part of what kept the fleet rate-limited.
+		if (!schemaError(result)) break;
 	}
-	if (!pod) return cached?.specs;
+	if (!pod) {
+		// Remember the miss, so it is retried after SPECS_RETRY_MS rather than on every poll.
+		specsCache.set(podId, { at: Date.now(), specs: cached?.specs ?? {} });
+		return cached?.specs;
+	}
 
 	const gpu = text(pod.machine?.gpuDisplayName) ?? text(pod.machine?.gpuTypeId);
 	let vramGb: number | undefined;
@@ -739,7 +1017,24 @@ async function readAvailabilityTable(): Promise<Map<string, AvailabilityRow> | n
  * answer beats none — but it is tagged `price`, and the panel shows it only when it says
  * `None`. "Low" from this field is exactly what shipped the wrong badge.
  */
+const coarseCache = new Map<string, { at: number; value: PodAvailability | undefined }>();
+
 async function coarseStock(
+	gpuTypeId: string,
+	dataCenterId?: string,
+): Promise<PodAvailability | undefined> {
+	// Per card and region, cached like the table it stands in for: without it every stopped pod
+	// asked on every 5 s poll for as long as the table was failing — the fan-out that keeps a
+	// rate limit from clearing.
+	const key = availabilityKey(dataCenterId, gpuTypeId);
+	const hit = coarseCache.get(key);
+	if (hit && Date.now() - hit.at < AVAILABILITY_TTL_MS) return hit.value;
+	const value = await readCoarseStock(gpuTypeId, dataCenterId);
+	coarseCache.set(key, { at: Date.now(), value });
+	return value;
+}
+
+async function readCoarseStock(
 	gpuTypeId: string,
 	dataCenterId?: string,
 ): Promise<PodAvailability | undefined> {
@@ -842,6 +1137,7 @@ export async function probeFleet(): Promise<PodState[]> {
 				directUrl: probe.directUrl,
 				specs,
 				availability,
+				statusReason: probe.reason,
 			};
 		}),
 	);
@@ -869,6 +1165,7 @@ export interface FleetPayload {
 		directUrl?: string;
 		specs?: PodSpecs;
 		availability?: PodAvailability;
+		statusReason?: RunpodFailure;
 	}[];
 }
 
@@ -902,6 +1199,7 @@ export async function fleetPayload(): Promise<FleetPayload> {
 			directUrl: p.directUrl,
 			specs: p.specs,
 			availability: p.availability,
+			statusReason: p.statusReason,
 		})),
 	};
 }

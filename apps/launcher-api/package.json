@@ -74,6 +74,7 @@
 		"check:comfy-register": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-comfy-register.ts",
 		"check:pod-image": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-pod-image.ts",
 		"check:pod-migrate": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-pod-migrate.ts",
+		"check:runpod-status": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-runpod-status.ts",
 		"check:change-password": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-change-password.ts",
 		"check:login-throttle": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-login-throttle.ts",
 		"check:admin-guards": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-admin-guards.ts",
