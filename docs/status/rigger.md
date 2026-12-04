@@ -207,12 +207,15 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🎨 on the owner's frame through the
     live atlas-tool for the other parts (the head ran there on RunPod serverless with the remove
     graph, 2026-12-04, `fill-5f6883344faf`: done, no magenta left — how it reads is the owner's to
-    judge, it waits unpicked under 🎨);
+    judge, it waits unpicked under 🎨); 🔄 Update rig on frame 80 and its head redrawn again
+    once the 2026-12-04 page-and-fringe change is deployed;
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
     knees; a redraw can carry a faint magenta cast where a thin made area meets the silhouette (the
-    neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked.
+    neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked; where
+    glasses reach past the face nothing is made behind them (hidden, they leave a gap there); a
+    hidden area the model paints as background at the outline keeps its CPU fill.
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
     of regions mapped onto a template's parts, with the same fit and skin as a frame. **Built**
@@ -237,6 +240,49 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-04 — **🔄 Update rig packs a frame its parts once overflowed, and 🎨's head redraw keeps a
+  clean edge (atlas-tool).** The owner, after 🎨 with High detail on every part of NellyRigtest
+  frame 80: 🔄 Update rig said "The parts do not fit one 2048-px page"; the GPU head had white blobs
+  and slivers past the face and dark specks off its side. Measured on their cut and redraw
+  `fill-dbd17cbaeb00`, read through the launcher's routes:
+  - **The page.** Not the redraws: a redraw is taken only onto a canvas its own size, so High
+    detail never changes what is packed. Frame 80's 18 canvases (each centred on its bone, so a
+    limb's is twice its length: shin_r 232×810, lower_arm_l 598×618) cover half a 2048 page, but
+    placed largest-area first they took 2026×2114. `pack_sheet` now tries five orders (area,
+    height, longest side, width, perimeter) and keeps the smallest page: tallest first gives
+    2038×1242 on those sizes, and the fixture's sheet went 1142×1134 → 1156×754. Past 2048² the page
+    may grow to 4096 a side (every iPhone's texture limit, the launcher's KTX2 cap); past that the
+    error names the four largest parts and says what sizes them (the shoulders: drag the shoulder
+    joints out and re-cut, or cut a frame facing the camera).
+  - **The fringe** — 1954 px of the GPU head at 240+ on every channel against 21 (an earring) in
+    its CPU canvas, from four causes:
+    1. A prop's host was made whole under all of the prop: the head under the sunglasses' lens tip
+       past the cheek and the arm past the hair. Told to remove the glasses on white, the model
+       painted the white there. Now only within the host's hull (`hull_of`): 198 px of frame 80's
+       lens tip fall outside it, and on the fixture an earring hanging off the ear (118 px) and a
+       bracelet's edge (14 px) were made as head and forearm.
+    2. Nine specks of 1–6 px labelled head lay in the hood, up to 15 px past the cheek: the dark
+       specks, and they stretched the head's hull over the lens tip (85 px of it left outside). A
+       `NO_OVERLAP` part's specks of up to `SPECK_PX` (24) go to the label round them
+       (`despeckled`), and the head is made one piece with what shows of it (`joined`: four
+       detached made bits of 6–22 px went).
+    3. The warp's blur of a part's own soft outline (under half its own, nothing covering it) was
+       made: 495 px round the head, so its remove pass redrew and blended a 12 px band all round the
+       outline against white (the white jaw edge). They are its `rim` now, which 🎨 leaves as it is
+       (the canvases stay as they were, so no redraw stops fitting over this one). A part hiding
+       nothing is not redrawn any more (the fixture's hand_l: 716 px, all rim).
+    4. What is left of the white the model paints in from the outline (`leaked`: 240+, joined to
+       the outside through such white) keeps the canvas's pixels, the CPU fill or the frame's own.
+  Re-composited on the owner's real head redraw (picture in the session notes, a real likeness so
+  not in the repo): 1954 → 7 near-white px (the earring), no specks. `REDRAW_VERSION` 3: every
+  earlier redraw shows as an older redraw (still pickable). On frame 80 the head's canvas changed
+  (lens tip and specks off) and hand_r's and the neck's took the specks beside them, so those three
+  redraws no longer fit: ↻ them. Gates `test_rig_frame_parts.py`
+  (overhang, specks, rim: 6 new mutants; the host-whole and hood guards now read "within its
+  outline") and `test_rig_frame_fill.py` (leak, rim: 3 new mutants; High detail's stitch guard
+  needs three passes to see a wrong-pass stitch and now requires them). ⏳ Owed: 🔄 Update rig and
+  a 🎨 head on frame 80 on the deployed atlas-tool (no GPU pass ran this code: prod runs main).
 
 - 2026-12-04 — **🎨 runs on RunPod serverless by default, with an R&D pod as an option (Rigger +
   atlas-tool).** The owner, blocked again by pods that would not start, read "unknown" or had no
