@@ -245,6 +245,38 @@ for (const preset of Object.keys(HOLD_AND_WIN_PRESETS)) {
 			`holdAndWin ${preset}: the menu reports it held`,
 			(await api.menu('h')).body.held === 'trigger',
 		);
+		if (mock.coinBoard) return;
+		const symbolSpec = menu.find(
+			(spec) => spec.startsWith('symbol:') && spec.endsWith(`:${doc.numReels}`),
+		);
+		check(
+			`holdAndWin ${preset}: the menu offers symbol wins and win:1`,
+			Boolean(symbolSpec) && menu.includes('win:1'),
+		);
+		const [, symbol] = symbolSpec.split(':');
+		await api.hold('hs', symbolSpec);
+		const paid = await playRound(api, 'hs', [1, 10]);
+		check(
+			`holdAndWin ${preset}: ${symbolSpec} pays ${symbol} ${doc.numReels} of a kind in the base game`,
+			paid.events.some(
+				(e) =>
+					e.event === 'spinWin' && e.context.what === symbol && e.context.occurs === doc.numReels,
+			) &&
+				!paid.names.includes('enterBonus') &&
+				!paid.error,
+			JSON.stringify(paid.events.filter((e) => e.event === 'spinWin').map((e) => e.context)),
+		);
+		for (const x of menu
+			.filter((spec) => spec.startsWith('win:'))
+			.map((spec) => Number(spec.slice(4)))) {
+			await api.hold(`hw${x}`, `win:${x}`);
+			const big = await playRound(api, `hw${x}`, [1, 10]);
+			check(
+				`holdAndWin ${preset}: win:${x} pays at least ${x}× the stake, no feature`,
+				big.win >= x * big.stake && !big.names.includes('enterBonus') && !big.error,
+				`${big.win} / ${big.stake} ${big.error ?? ''}`,
+			);
+		}
 	});
 }
 

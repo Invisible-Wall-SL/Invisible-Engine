@@ -1176,6 +1176,15 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-04 — **The in-game Force outcome window offers base-game symbol wins and big wins on a
+  Hold and Win game** (owner: "I am still missing … the pic wins, … bigwin"). The engine's force
+  grammar gains `symbol:<S>:<n>` (S n of a kind on the first payline) and `win:<x>` (the line wins
+  pay at least x × the stake, via `boardPayingAtLeast`); both turn every coin, special and meter
+  cell into a line symbol first, so no trigger lands, and neither combines with a feature token.
+  `forceMenu` lists a "Symbol wins" entry per paying count and the `win:` steps up to what the
+  board can pay (`maxLineWinX`), which also makes the window show its "Big wins" tiers; a `win:`
+  above that maximum is refused with it. A coin board pays no line symbols, so it lists neither.
+  Gate: `check:debug-force` (each preset plays its top symbol win and every listed `win:` step).
 - 2026-12-02 — **One authored screen can switch its parts by which enhancement is on, and by the
   super bonus** (owner: "I am missing the signals to do this in the state machine"). The scoped
   `enhancementOn` / `Hit` / `Miss` signals cannot tell one unscoped component which enhancement
