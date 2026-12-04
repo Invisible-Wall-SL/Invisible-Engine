@@ -4,7 +4,7 @@
 	import {
 		LETTERS_STRIP_MOUNT,
 		MAX_COMPONENT_DEPTH,
-		resolveComponent,
+		getComponent,
 		type ComponentInstanceNode,
 	} from 'engine-layout';
 	import {
@@ -44,7 +44,7 @@
 		const value = instanceParams.tile ?? props.tile;
 		if (typeof value !== 'string' || !value) return undefined;
 		if (nest.depth >= MAX_COMPONENT_DEPTH || nest.visited.has(value)) return undefined;
-		return resolveComponent(value).def ? value : undefined;
+		return getComponent(value) ? value : undefined;
 	});
 	const letters = $derived(standIn ? [] : configuredLetters());
 

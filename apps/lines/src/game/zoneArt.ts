@@ -1,6 +1,6 @@
 import {
+	getComponent,
 	registerBoundComponents,
-	resolveComponent,
 	resolveFlipbook,
 	roomPropDef,
 	type ComponentDef,
@@ -20,7 +20,7 @@ import {
 } from 'game-config';
 
 import ZoneArtRig from '../components/ZoneArtRig.svelte';
-import { bakedGameConfig } from '../editor-scenes';
+import { bakedComponentVersions, bakedGameConfig } from '../editor-scenes';
 
 /**
  * ZONE ART, ON THE ARCADE RUNTIME (`docs/design/zone-art.md`): the stamps Game Config's
@@ -47,17 +47,19 @@ export const zoneSceneryOf = (key: ZoneArtScenery): ZoneArt | undefined =>
 
 /**
  * The prop component the room draws `family` with (`docs/design/arcade-prop-components.md` §6:
- * Salmons' `bridge#`): the one its adopted props were compiled from, at that version, as the bundle
- * registered it (`engine-layout` `roomPropDef`), so the art is the collider the room plays; none
- * ⇒ the game's seed prop. Never the device's own config's: a room may play another version.
+ * Salmons' `bridge#`): the one its adopted props were compiled from, at that version — the
+ * registered latest, or the bundle's pinned copy (`engine-layout` `roomPropDef`) — so the art is the
+ * collider the room plays; none ⇒ the game's seed prop. Never the device's own config's: a room may
+ * play another version.
  */
 export function zonePropOf(
 	props: Parameters<typeof roomPropDef>[0],
 	family: string,
 ): ComponentDef | undefined {
 	return roomPropDef(props, family, (id, version) => {
-		const resolved = resolveComponent(id, version);
-		return resolved.versionMismatch ? undefined : resolved.def;
+		const latest = getComponent(id);
+		if (latest?.version === version) return latest;
+		return bakedComponentVersions().find((def) => def.id === id && def.version === version);
 	});
 }
 

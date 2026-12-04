@@ -8,7 +8,6 @@ import {
 import { listComponents } from '$lib/server/componentStorage';
 import { loadDoc } from '$lib/server/editorStorage';
 import { loadFlowV2Doc } from '$lib/server/flowV2Storage';
-import { withPlacedComponentVersions } from '$lib/server/flowV2Validation';
 import { gate } from '$lib/server/toolScope';
 import type { RequestHandler } from './$types';
 
@@ -47,7 +46,7 @@ export const GET: RequestHandler = async ({ locals, cookies, url }) => {
 	const instances = projectFlowInstances(
 		doc.containers,
 		scenes,
-		instanceDefResolver(await withPlacedComponentVersions(projectKey, scenes, components)),
+		instanceDefResolver(components),
 	);
 	return json({ projectKey, instances });
 };

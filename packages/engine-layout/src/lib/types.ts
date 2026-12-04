@@ -846,7 +846,10 @@ export interface RectNode extends BaseNode {
 export interface ComponentInstanceNode extends BaseNode {
 	kind: 'componentInstance';
 	componentId: string;
-	/** Pin a specific {@link ComponentDef.version}; omit = latest. */
+	/**
+	 * @deprecated Ignored: every placement draws the latest def (§8.9, owner decision 2026-12-03).
+	 * Older saved docs carry it; the editor strips it on load so the next save drops it.
+	 */
 	componentVersion?: number;
 	/** Author-set overrides for the component's {@link ComponentParam}s. */
 	params?: Record<string, unknown>;
@@ -1878,7 +1881,7 @@ export interface ComponentDef {
 	/** Stable, unique id (e.g. `'baseGameOverlays'`). */
 	id: string;
 	name: string;
-	/** Bumped on edit; an instance pins a {@link ComponentInstanceNode.componentVersion}. */
+	/** Bumped on save; the Component Editor keeps each saved version as history. */
 	version: number;
 	scope: 'shared' | 'project';
 	category: ComponentCategory;

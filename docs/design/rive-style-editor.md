@@ -436,15 +436,13 @@ payload?: ParamDecl[]; note? }` with Flow's own `ParamDecl` (engine-layout impor
   decl on another screen ⇒ the base `[set, exec]` only, never guessed.
 - **The projection** is the launcher's (`flowV2Projection.ts` `projectFlowInstances`): every
   container's scene tree, each `componentInstance` node with a non-blank `label`, its def resolved
-  at the EXACT pinned version (`instanceDefResolver`; a built-in resolves any pin, as
-  `loadComponent` does); `withPlacedComponentVersions` loads the pinned snapshots the way the bundle
-  does (`collectComponentPins`) — only for a doc with an instance node, so a flow without one
-  makes no new read. The `/flow-v2` loader, the publish gate (`validateFlowV2Against`) and the
+  at the latest version (`instanceDefResolver`; since 2026-12-03 a placement pins no version, §8.9
+  of invisible-editor). The `/flow-v2` loader, the publish gate (`validateFlowV2Against`) and the
   localization harvest share it. `engine-layout` turns a def into the Flow shape
   (`flowInstanceInterface`).
 - **Validation** (errors, so Publish refuses): `instance-missing` (not placed with a name on that
-  screen; def or pinned version lost), `instance-pin-missing` (a wire or stored source to an input,
-  event or value the pinned interface lacks; a wait on a missing layer), `instance-state-unknown`,
+  screen; def lost), `instance-pin-missing` (a wire or stored source to an input,
+  event or value the interface lacks; a wait on a missing layer), `instance-state-unknown`,
   `instance-text-key` (a literal fed to a `text` input that is not a key),
   `instance-event-duplicate` (two nodes naming one instance wire the same event — the runtime walks
   the first wire only); a warning, `instance-text-wire`, when a `text` input is wired from a pin

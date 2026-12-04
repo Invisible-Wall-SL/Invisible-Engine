@@ -6,7 +6,7 @@ import type { SpawnProp } from '../arcadeProps.svelte';
 import { PROP_COMPONENTS, PROP_TIMELINES } from '../propComponents';
 import { drawPropGraphic, propScalar, type PropGraphicProps } from '../propGraphic';
 import { settledPropStates } from '../propPieces';
-import { resolveComponent } from '../registerComponents';
+import { getComponent } from '../registerComponents';
 import { stateMachineTimelines } from '../componentTimelines';
 import type { CinematicDoc, ComponentDef, LayoutNode } from '../types';
 
@@ -61,7 +61,7 @@ export function drawPropPiece(
 	project: (x: number, y: number) => { x: number; y: number },
 	pictures?: PropPictures,
 ): DrawnPropNode[] {
-	const def = resolveComponent(piece.componentId).def ?? (byId ??= defs()).get(piece.componentId);
+	const def = getComponent(piece.componentId) ?? (byId ??= defs()).get(piece.componentId);
 	if (!def) return [];
 	const registered = new Map(
 		stateMachineTimelines(def.stateMachine).docs.map((doc): [string, CinematicDoc] => [

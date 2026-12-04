@@ -15,6 +15,22 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-03 · Pipeline change · invisible-components (component placements follow the latest)
+- Did: component placements no longer pin a version (owner request; invisible-editor §8.9). In
+  Director's code only `ops/mathLock.ts` changed: `defLoader` / `componentClosure` read the latest
+  def, the one the game draws, so a placement with a legacy `componentVersion` is locked by what
+  its latest holds. `components.update_art` still re-pins legacy pins in the layout and reports
+  `pins` / `notReached` against snapshots; that is now inert and misleading (ADR-0011 §4).
+- Files: `apps/launcher-api/src/lib/server/director/ops/mathLock.ts`,
+  `apps/launcher-api/scripts/check-director-adapters.ts` (the `oldMeter` and `drift` cases).
+- Branch / PR: `claude/sweet-goodall-m33w5o`, not merged.
+- Tests: `check:director-adapters` 792/792.
+- Decisions: none new here; the owner's decision is recorded in invisible-editor §8.9.
+- Next: `director-backend` drops the re-pin from `components.update_art` / `get_def` and amends
+  ADR-0011.
+
+---
+
 ## 2026-11-27 · Phase 12 · coordinator (15B2 merged: Resolve conflict is live)
 - Did: merged `main`, with #1990, into 15B2; the prompt stops asking the model for each side of a
   hunk (the job reads both from git) and names the launcher's diff and the refusals for a written

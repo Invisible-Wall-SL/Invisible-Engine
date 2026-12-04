@@ -3,12 +3,12 @@
  *   pnpm --filter launcher-api check:flow-instance-nodes
  *
  *  1. the PROJECTION (`projectFlowInstances`): every placed, NAMED instance of a screen (nested in a
- *     container too), keyed by node id, with the interface of the EXACT version it pins — an unnamed
- *     instance and a repeater are not offered; a pin the store has lost is `missing: 'version'`, an
- *     unknown component `missing: 'def'`, a built-in resolves any pin;
+ *     container too), keyed by node id, with the interface of the LATEST def — a legacy
+ *     `componentVersion` changes nothing (§8.9) — an unnamed instance and a repeater are not
+ *     offered, an unknown component is `missing: 'def'`;
  *  2. the PUBLISH GATE (`validateFlowV2Against`, what Publish calls): a starter flow plus a wired
- *     instance node passes; a wire to a pin the pinned interface lacks, an unplaced instance and a
- *     lost version are refused;
+ *     instance node passes; a wire to a pin only an older version had, and an unplaced instance,
+ *     are refused;
  *  3. `text` inputs: the normalizer keeps the kind with a key default and drops a non-key default;
  *     a `text` row an older build kept unreadable (#1185) now reads; a state-machine condition on
  *     text is flagged and the runner never takes it;
@@ -20,8 +20,9 @@
  *     with its payload, and never consults the press ownership for it; and the game env's WAITS
  *     (`flowInstanceWaits.ts`): slammed before the hold, slammed during it, not on screen, mounting
  *     late, never mounting, placed on another screen;
- *  7. the SHIP CHAIN (rule 8): the placed pin is what the bundle walks, the runtime registry resolves
- *     that version, and its interface equals the projection's — plus the state timelines resolve;
+ *  7. the SHIP CHAIN (rule 8): the bundle ships the latest def of a placement with a legacy pin, the
+ *     runtime registry resolves it, and its interface equals the projection's — plus the state
+ *     timelines resolve;
  *  8. the Svelte and game wiring this gate cannot mount, source-scanned.
  */
 import { readFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ const { createInstanceWaits } = await import('../../lines/src/game/flowInstanceW
 const F = await import('../../../packages/engine-layout/src/lib/registerFlowPress.ts');
 const E = await import('../../../packages/engine-layout/src/lib/componentEvents.ts');
 const N = await import('../../../packages/engine-flow-v2/src/instanceNodes.ts');
-const { collectComponentPins, resolveComponentClosureWithPins } =
+const { resolveComponentClosure } =
 	await import('../../../packages/engine-layout/src/lib/collectComponentIds.ts');
 const { freshDrivenSeedDoc } =
 	await import('../../../packages/engine-flow-v2/src/reference/drivenSeed.ts');
@@ -87,11 +88,11 @@ const root = (): ComponentDef['root'] => ({
 	y: 0,
 	children: [text('n_a')],
 });
-/** v2 of the banner: `win` + `amount` + `title`; event `done(amount)`; layer `main`. */
-const BANNER_V2: ComponentDef = {
+/** The banner's latest (v3): `win` + `amount` + `title`; event `done(amount)`; layer `main`. */
+const BANNER: ComponentDef = {
 	id: 'banner',
 	name: 'Banner',
-	version: 2,
+	version: 3,
 	scope: 'project',
 	category: 'ui',
 	root: root(),
@@ -118,10 +119,10 @@ const BANNER_V2: ComponentDef = {
 		],
 	},
 };
-/** v3 renamed the event and dropped `title`: a flow pinned to v2 must be judged against v2. */
-const BANNER_V3: ComponentDef = {
-	...BANNER_V2,
-	version: 3,
+/** An older v2 had another event and no `title`: a placement pinned to it still draws the latest. */
+const BANNER_V2: ComponentDef = {
+	...BANNER,
+	version: 2,
 	inputs: [
 		{ id: 'win', kind: 'trigger' },
 		{ id: 'amount', kind: 'number' },
@@ -174,25 +175,25 @@ const CONTAINERS: FlowDoc['containers'] = [
 	{ id: 'basegame', sceneId: 'basegame', z: 10 },
 	{ id: 'hud', sceneId: 'hud', z: 20 },
 ];
-const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
+const DEFS = [BANNER, BUILTIN_COMPONENTS[0]];
 
 // ---- 1. projection -----------------------------------------------------------------------------
 {
 	const instances = P.projectFlowInstances(CONTAINERS, SCENES, P.instanceDefResolver(DEFS));
 	eq(
 		'1. every placed, named instance is projected under its node id, on its screen',
-		Object.values(instances).map((d) => [d.instance, d.container, d.name, d.version]),
+		Object.values(instances).map((d) => [d.instance, d.container, d.name]),
 		[
-			['c_banner', 'basegame', 'winBanner', 2],
-			['c_nested', 'basegame', 'nestedBanner', 3],
-			['c_lost', 'basegame', 'lostBanner', 9],
-			['c_gone', 'basegame', 'ghost', undefined],
-			['c_builtin', 'basegame', 'spin', 42],
-			['c_latest', 'hud', 'latestBanner', undefined],
+			['c_banner', 'basegame', 'winBanner'],
+			['c_nested', 'basegame', 'nestedBanner'],
+			['c_lost', 'basegame', 'lostBanner'],
+			['c_gone', 'basegame', 'ghost'],
+			['c_builtin', 'basegame', 'spin'],
+			['c_latest', 'hud', 'latestBanner'],
 		],
 	);
 	eq(
-		'1. the interface is the PINNED version’s (v2: title + done), not latest’s',
+		'1. a placement with a legacy v2 pin gets the LATEST interface (title + done)',
 		[
 			instances.c_banner.interface.inputs.map((i) => `${i.id}:${i.kind}`),
 			instances.c_banner.interface.events.map((e) => e.id),
@@ -205,14 +206,14 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 		],
 	);
 	eq(
-		'1. an unpinned instance follows latest (v3)',
-		instances.c_latest.interface.events.map((e) => e.id),
-		['finished'],
+		'1. every placement of the component, any legacy pin or none, gets the same interface',
+		[instances.c_latest.interface, instances.c_lost.interface, instances.c_nested.interface],
+		[instances.c_banner.interface, instances.c_banner.interface, instances.c_banner.interface],
 	);
 	eq(
-		'1. a lost version, an unknown component, a built-in with any pin',
+		'1. only an unknown component is missing; a built-in with any legacy pin resolves',
 		[instances.c_lost.missing, instances.c_gone.missing, instances.c_builtin.missing],
-		['version', 'def', undefined],
+		[undefined, 'def', undefined],
 	);
 	eq(
 		'1. no named instance ⇒ nothing projected',
@@ -266,7 +267,7 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 		[],
 	);
 	eq(
-		'2. a wire to the event latest has but the pinned v2 lacks is refused',
+		'2. a wire to an event only the older v2 the placement pinned had is refused',
 		errors(
 			withNodes(
 				[node('p7_i', 'c_banner'), ping],
@@ -276,12 +277,12 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 		['instance-pin-missing'],
 	);
 	eq(
-		'2. an unplaced instance and a lost pinned version are refused',
+		'2. an unplaced instance is refused; a placement with a lost legacy pin is not',
 		[
 			errors(withNodes([node('p7_a', 'c_nobody')], [])),
 			errors(withNodes([node('p7_b', 'c_lost')], [])),
 		],
-		[['instance-missing'], ['instance-missing']],
+		[['instance-missing'], []],
 	);
 	eq(
 		'2. without the defs (an unknown library) the placed instance reads as a lost def',
@@ -298,9 +299,9 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 // ---- 3. text inputs ----------------------------------------------------------------------------
 {
 	const saved = normalizeComponent({
-		...BANNER_V2,
+		...BANNER,
 		inputs: [
-			...BANNER_V2.inputs!,
+			...BANNER.inputs!,
 			{ id: 'bad', kind: 'text', default: '123' },
 			{ id: 'none', kind: 'text' },
 		],
@@ -320,8 +321,8 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 	// stored def carries it — which the first assertion reads. In THIS build the row is readable, so
 	// an author who removes it has deleted it: the save grafts nothing back.
 	const olderSave = withUnknownComponentFields(
-		{ ...BANNER_V2, inputs: BANNER_V2.inputs!.filter((i) => i.kind !== 'text') },
-		{ ...BANNER_V2, inputs: [...BANNER_V2.inputs!, { id: 'extra', kind: 'text', default: 'Hi' }] },
+		{ ...BANNER, inputs: BANNER.inputs!.filter((i) => i.kind !== 'text') },
+		{ ...BANNER, inputs: [...BANNER.inputs!, { id: 'extra', kind: 'text', default: 'Hi' }] },
 	);
 	eq(
 		'3. a text row is readable now: removing it is a deletion, never a lost row put back',
@@ -329,11 +330,11 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 		['win', 'amount'],
 	);
 	const conditioned: ComponentDef = {
-		...BANNER_V2,
+		...BANNER,
 		stateMachine: {
 			layers: [
 				{
-					...BANNER_V2.stateMachine!.layers[0],
+					...BANNER.stateMachine!.layers[0],
 					transitions: [
 						{ id: 't', from: 'idle', to: 'win', conditions: [{ input: 'title', op: '==' }] },
 					],
@@ -362,7 +363,7 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 	);
 	eq(
 		'3. the interface lists the text input as Flow sees it',
-		I.flowInstanceInterface(BANNER_V2).inputs,
+		I.flowInstanceInterface(BANNER).inputs,
 		[
 			{ id: 'win', kind: 'trigger' },
 			{ id: 'amount', kind: 'number' },
@@ -561,7 +562,6 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 	const { handle: h, notify } = HD.createFlowInstanceHandle({
 		instanceId: 'c_banner',
 		componentId: 'banner',
-		version: 2,
 		inputs: [
 			{ id: 'win', kind: 'trigger' },
 			{ id: 'lit', kind: 'bool' },
@@ -1112,41 +1112,24 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 // ---- 7. the ship chain -------------------------------------------------------------------------
 {
 	eq(
-		'7. the placed pin is what the bundle walks (`collectComponentPins`, as resolveReferencedDefs does)',
-		collectComponentPins(SCENES.flatMap((s) => s.nodes)).some(
-			(p) => p.id === 'banner' && p.version === 2,
-		),
-		true,
-	);
-	eq(
-		'7. runtimeBundle resolves its defs through the closure that loads every placed pin',
+		'7. runtimeBundle resolves its defs through the latest-only closure',
 		source('apps/launcher-api/src/lib/server/runtimeBundle.ts').includes(
-			'(id, version) => loadComponentForGame(id, projectKey, version)',
+			'return resolveComponentClosure(',
 		),
 		true,
 	);
-	const shipped = await resolveComponentClosureWithPins(
-		SCENES.flatMap((s) => s.nodes),
-		async (id) => (id === 'banner' ? BANNER_V3 : BUILTIN_COMPONENTS.find((d) => d.id === id)),
-		async (id, version) => (id === 'banner' && version === 2 ? BANNER_V2 : undefined),
+	const shipped = await resolveComponentClosure(SCENES.flatMap((s) => s.nodes), async (id) =>
+		id === 'banner' ? BANNER : BUILTIN_COMPONENTS.find((d) => d.id === id),
 	);
-	eq(
-		'7. …and it loads the placed pin at its version, beside latest',
-		[shipped.defs.banner?.version, shipped.versions.map((d) => `${d.id}@${d.version}`)],
-		[3, ['banner@2']],
-	);
+	eq('7. …which ships the latest def of a legacy-pinned placement', shipped.banner?.version, 3);
 	R.clearComponents();
 	R.registerComponents({ banner: BANNER_V2 });
-	R.registerComponents({ banner: BANNER_V3 });
-	const resolved = R.resolveComponent('banner', 2);
+	R.registerComponents({ banner: BANNER });
+	const resolved = R.getComponent('banner');
 	eq(
-		'7. the runtime registry resolves the pinned version, and its interface is the projection’s',
-		[resolved.def?.version, resolved.versionMismatch, I.flowInstanceInterface(resolved.def)],
-		[
-			2,
-			false,
-			P.projectFlowInstances(CONTAINERS, SCENES, P.instanceDefResolver(DEFS)).c_banner.interface,
-		],
+		'7. the runtime registry resolves the latest, and its interface is the projection’s',
+		[resolved?.version, I.flowInstanceInterface(resolved!)],
+		[3, P.projectFlowInstances(CONTAINERS, SCENES, P.instanceDefResolver(DEFS)).c_banner.interface],
 	);
 	R.clearComponents();
 	L.registerComponentTimelines([
@@ -1167,7 +1150,7 @@ const DEFS = [BANNER_V3, BANNER_V2, BUILTIN_COMPONENTS[0]];
 	] as never);
 	eq(
 		'7. the state timelines a placed instance plays resolve from the registered cinematics',
-		[...L.instanceTimelineDocs('banner', BANNER_V2.stateMachine).durations.keys()].sort(),
+		[...L.instanceTimelineDocs('banner', BANNER.stateMachine).durations.keys()].sort(),
 		['tl_idle', 'tl_win'],
 	);
 	L.registerComponentTimelines([]);

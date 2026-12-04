@@ -54,6 +54,14 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+- 2026-12-03 — **Instance nodes are judged against the latest component** (component placements no
+  longer pin a version; [component-editor](component-editor.md) 2026-12-03). `projectFlowInstances`
+  resolves every placement's latest def; `FlowInstanceDecl` lost `version`, `missing: 'version'`
+  and `unpinned`, and `withPlacedComponentVersions`, `unpinnedProjection` and `docNamesInstance`
+  are gone, so a flow naming no instance and one naming several load the same projection and no
+  node reads "loading pins…". The `/flow-v2` page still re-reads the projection when its tab is
+  shown again. Gates: `check:flow-instance-nodes` (63), `check:flow-instance-nodes-editor` (24),
+  `engine-flow-v2` `instanceNodes.fixture.ts`.
 - 2026-12-03 — **Autoplay countdown: `autoSpinsStart` / `autoSpinsEnd` lifecycle events**
   (branch `claude/brave-rubin-eug0d5`). The countdown number already existed: a text box bound to
   `autoSpinsRemaining` counts the picked N down to 0. What was missing was a moment to show it and a

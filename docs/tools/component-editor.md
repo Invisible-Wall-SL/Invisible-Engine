@@ -374,14 +374,12 @@ Save is disabled, and **Take over** moves editing to you.
 
 The server **bumps the component's `version`** automatically when the saved draft
 differs from the stored one (a re-save with no change keeps the version, and so does a change of
-the name alone; a brand-new component keeps its starting version). This is by design (§8.9, pin-by-default):
-existing scene instances keep the version they pinned and are never silently moved
-to your edit — they stay on their pinned version until you explicitly **update each
-one to latest** from its Properties panel in the Scene Editor (see §6). Every save
-also **retains the superseded def**: the server keeps each historical version (a
-`<id>.v<N>.json` snapshot beside the `<id>.json` latest pointer), so a pinned instance
-resolves the EXACT def it was authored against — in the editor preview, in the bake,
-and in the shipped game.
+the name alone; a brand-new component keeps its starting version). Every placed instance
+draws the **latest** saved version — on the screen's canvas, in the bake and in the game — so a
+save shows on every screen that places the component, with nothing to update per instance (a
+published game shows it after its next publish). Every save also **retains the superseded def**
+(a `<id>.v<N>.json` snapshot beside the `<id>.json` latest pointer): the history you browse
+below.
 
 **Browse older versions.** While a component is open, the editor bar has a **Version**
 dropdown listing every saved version (the latest is marked). Pick one and click
@@ -425,14 +423,8 @@ the left pane's **Components** list or the Library tab's Components panel. From 
   then edit its param overrides and per-layout transform in the screen's Properties.
 - **Edit it again** — double-click the placed instance, click **◇ Edit component in place** in
   its Properties, or click its row in a list.
-- **Update an outdated instance to latest.** When you bump a component here, any
-  placed instance still pinned to the older version shows an amber note in its
-  Properties panel — *"Component vN available (instance pinned vM)"* — with an
-  **↑ Update to latest** button. Clicking it re-pins **that one instance** to the new
-  version (never bulk/auto), keeping your param overrides where the param still
-  exists and dropping overrides for params the new version removed. Up-to-date
-  instances show no note. Until you update it, the outdated instance keeps drawing its pinned
-  version on the screen's canvas, as the game does, and its Outline row shows **↑ vN**.
+- **See your save everywhere.** Every placed instance draws the component's latest saved
+  version, so the screens show your change as soon as you save it here.
 
 You can also start a component from **◇ Edit as component** on a container: it is saved as a new
 component and opened here in place.
@@ -837,19 +829,14 @@ where the instance is placed, not on the board.
 These reflect the registered editor design (`docs/design/invisible-editor.md`
 §8.5–§8.10) and the current build:
 
-- **Versioning is pin-by-default with a true multi-version store (v2 landed).**
-  Saving bumps the `version` on a changed def AND retains every historical version, so
-  the engine resolves an instance's pin to the **exact** def it was authored against
-  (the bake ships each pinned version too). When a pinned version isn't available the
-  engine still renders the latest def and surfaces a `versionMismatch` warning rather
-  than silently passing it off as the pin — the pin is never mutated or auto-upgraded.
-  Outdated instances are **flagged** in the Scene Editor's Properties panel and can be
-  **updated to latest** per instance (§6). The version browser (§5) is read-only: there is
-  no "restore to this version" action yet (restoring would just be a normal save of the
-  inspected def, which bumps a new version on top — deliberately left out so browsing
-  stays purely non-destructive). One precise engine remainder: the bake walks only
-  top-level scene pins, not the transitive nested-pin closure — to be widened when a game
-  first nests a pinned instance (no game pins any version yet).
+- **Placements follow the latest version (since 2026-12-03).** Saving bumps the `version`
+  on a changed def and keeps every historical version as the component's history, but no
+  placement pins one: every instance, top-level or nested, draws the latest def in the
+  editor, the bake and the game. An older doc's `componentVersion` on a placement is
+  ignored and dropped by the Scene Editor's next save. The version browser (§5) is
+  read-only: there is no "restore to this version" action yet (restoring would just be a
+  normal save of the inspected def, which bumps a new version on top — deliberately left
+  out so browsing stays purely non-destructive).
 - **Nesting depth is capped at 3.** Components-inside-components expand to
   `MAX_COMPONENT_DEPTH = 3` (`engine-layout` `registerComponents.ts`), enough for a
   component holding a Segmented Counter (screen → your component → counter → segment). Every

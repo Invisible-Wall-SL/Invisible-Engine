@@ -71,7 +71,7 @@
 	} from 'utils-event-emitter';
 
 	import LayoutNodeView from './LayoutNodeView.svelte';
-	import { resolveComponent, warnPinNotHonoured } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import {
 		getComponentNestState,
 		setComponentNestState,
@@ -201,14 +201,8 @@
 	// below) are plain reads, not `$derived` (which would also be read at init by
 	// `setContext` and so never update anyway → Svelte's `state_referenced_locally`).
 	//
-	// `resolveComponent` honours a version pin EXACTLY when that version is registered
-	// (§8.9 v2 multi-version store, pin-by-default): the instance renders the precise
-	// def `node.componentVersion` was authored against. When the pinned version isn't
-	// registered it falls back to the latest def (parity — same as before history
-	// existed) and flags `versionMismatch` rather than pretending it is the pinned
-	// version. The pin is NEVER mutated here and the def is NEVER auto-upgraded.
-	const resolution = resolveComponent(node.componentId, node.componentVersion);
-	const def = resolution.def;
+	// Always the latest registered def (§8.9: placements follow the latest saved def).
+	const def = getComponent(node.componentId);
 
 	// Nesting guard (§8.9): cap depth at `MAX_COMPONENT_DEPTH` levels and refuse a transitive cycle
 	// (a component instancing itself). `parentNest` is a stable context value, so
@@ -219,7 +213,6 @@
 	const allowed = !!def && !isCycle && !depthExceeded;
 
 	$effect(() => {
-		warnPinNotHonoured(node.componentId, resolution);
 		if (!def) {
 			console.warn(`[engine-layout] no component registered for id '${node.componentId}'.`);
 		} else if (isCycle) {
@@ -1112,7 +1105,6 @@
 			? createFlowInstanceHandle({
 					instanceId: untrack(() => node.id),
 					componentId: untrack(() => node.componentId),
-					version: untrack(() => node.componentVersion),
 					sceneId: getSceneIdContext(),
 					inputs: componentInputs(def),
 					shown: () => untrack(() => selfVisible),
