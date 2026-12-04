@@ -10,7 +10,7 @@
 
 	let { data }: { data: PageData } = $props();
 
-	type Tab = 'view' | 'import' | 'generate' | 'swap';
+	type Tab = 'view' | 'upload' | 'import' | 'generate' | 'swap';
 	let tab = $state<Tab>('view');
 
 	// View-mode state.
@@ -94,6 +94,11 @@
 
 	<nav class="tabs">
 		<button class:active={tab === 'view'} onclick={() => (tab = 'view')}>View</button>
+		<button
+			class:active={tab === 'upload'}
+			title="Use a TTF/OTF/WOFF font as is — no bitmap"
+			onclick={() => (tab = 'upload')}>Upload font</button
+		>
 		<button class:active={tab === 'import'} onclick={() => (tab = 'import')}>Import</button>
 		<button class:active={tab === 'generate'} onclick={() => (tab = 'generate')}>Generate</button>
 		<button
@@ -105,7 +110,7 @@
 		>
 	</nav>
 
-	{#if tab !== 'import'}
+	{#if tab !== 'import' && tab !== 'upload'}
 		<div class="controls">
 			<label class="sample-field">
 				Sample text
@@ -126,7 +131,9 @@
 				<div class="empty">
 					<p class="empty-title">No fonts in this project yet.</p>
 					<p class="muted">
-						Use <button class="link" onclick={() => (tab = 'import')}>Import</button> to bring in an
+						<button class="link" onclick={() => (tab = 'upload')}>Upload font</button> to use a
+						TTF/OTF/WOFF as is,
+						<button class="link" onclick={() => (tab = 'import')}>Import</button> to bring in an
 						existing BMFont, or
 						<button class="link" onclick={() => (tab = 'generate')}>Generate</button> to bake one from
 						a TTF/OTF.
@@ -215,8 +222,16 @@
 				</ul>
 			{/if}
 		</section>
-	{:else if tab === 'import'}
-		<FontImport {sample} {size} canPublishShared={data.canPublishShared} onsaved={onImported} />
+	{:else if tab === 'upload' || tab === 'import'}
+		{#key tab}
+			<FontImport
+				variant={tab === 'upload' ? 'web' : 'bitmap'}
+				{sample}
+				{size}
+				canPublishShared={data.canPublishShared}
+				onsaved={onImported}
+			/>
+		{/key}
 	{:else if tab === 'swap'}
 		<FontSwap
 			{sample}

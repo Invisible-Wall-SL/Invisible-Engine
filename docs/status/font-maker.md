@@ -2,13 +2,14 @@
 
 > Design: [docs/design/invisible-font-maker.md](../design/invisible-font-maker.md) · Guide: [docs/tools/font-maker.md](../tools/font-maker.md) · Agent: `.claude/agents/launcher-studio.md`
 
-**One-line state:** shipped — the launcher-native `/fonts` route views, imports, generates (multi-stop gradients, kerning, multi-page) and saves bitmap/web fonts into the project catalog, and saved fonts travel the full export → bake → pull chain into games. Several flows are still owed a browser live-verify.
+**One-line state:** shipped — the launcher-native `/fonts` route views, uploads normal fonts (used as is, no bitmap), imports BMFonts, generates (multi-stop gradients, kerning, multi-page) and saves into the project catalog, and saved fonts travel the full export → bake → pull chain into games. Upload font is browser-verified end to end; the bitmap flows are still owed a live-verify.
 
 ## Current state
-Works today on `main` (code complete, most flows not yet browser-verified):
+Works today on `main` (code complete; Upload font browser-verified, the bitmap flows not yet):
 - **Launcher-native `/fonts`** — a real full-page `(app)` route (never an iframe/redirect), `ssr=false`, behind the `fontMaker` gate (`admin`, `developer`, `artist`, `pipelineTester` by default). Writes into the project R2 font catalog (`fonts.json`) that the engine already consumes; no new Railway/Python service.
 - **View** — lists the project's fonts + a `_shared` library fallback, live-rendered with PIXI `<BitmapText>` at an editable sample-text/size.
-- **Import** — a BMFont descriptor (`.xml`/`.fnt`/`.json`) + its page image(s), **or** a web font (`.woff2`/`.woff`/`.ttf`/`.otf`); preview → save.
+- **Upload font** — a normal font (`.ttf`/`.otf`/`.woff`/`.woff2`, several files per family) saved as a `kind: 'web'` entry and drawn by the game with `<Text>` + `FontFace`, no bitmap; preview → save. Listed by every picker that takes a normal font (Scene/Component Editor text, Game info, Rigger text); Symbols' win-amount list stays bitmap-only on purpose.
+- **Import** — a BMFont descriptor (`.xml`/`.fnt`/`.json`) + its page image(s); preview → save. A font file dropped here is refused with a pointer to Upload font / Generate.
 - **Generate** — upload a TTF/OTF (`opentype.js`) → charset preset (digits / currency / alphanumeric / ASCII / custom) + size + **effects** (fill — solid or a **multi-stop Photoshop-style gradient** — outline, drop-shadow) → bake a BMFont XML + page PNG **in the browser** (Canvas 2D + shelf packer), live-preview through the real game load path. Supports **kerning + multi-page** atlases; persists an authoring-only re-bake recipe for **Edit**.
 - **Save** — presigned-PUT direct-to-R2 (BMFont PNGs exceed adapter-node's body limit) then an **authoritative** `/api/fonts/save` that re-reads the uploaded descriptor, re-derives `name`/pages server-side, and upserts by `id === folder`.
 - **Delete** + **shared library** — delete removes entry + R2 files (confirm); saving/deleting a `_shared` font needs the separate admin-default `fontPublish` capability (`includeSharedFonts` only widens the READ allow-list).
@@ -19,7 +20,7 @@ Works today on `main` (code complete, most flows not yet browser-verified):
 - **Missing glyphs are dropped, not fatal** — `packages/pixi-svelte/src/lib/sanitizeBitmapText.ts` removes characters the bitmap font lacks before layout, so a narrow preset (e.g. `currency`) renders without them instead of blanking the screen.
 
 ## Open items / next
-1. **Browser live-verify** — Import / Generate / delete / web-import / shared-library all landed **code-only (2026-06-12)** and have not all been smoke-tested live.
+1. **Browser live-verify** — BMFont Import / Generate / delete / shared-library landed **code-only (2026-06-12)** and have not all been smoke-tested live. (Upload font: verified 2026-12-04.)
 2. **Rename deferred** — changing a font's `id` means moving its R2 objects; for now delete + re-save. Its own task.
 3. **Open a Director bake request** — `fonts.bake_from_ttf` stages a bake at `<client>/<project>/director/fonts/<folder>/request.json` (the recipe the Generate tab reopens, plus its source font), but the Font Maker cannot list or open one yet; the owner's approval step needs it (Director Phase 4).
 
@@ -27,6 +28,20 @@ Works today on `main` (code complete, most flows not yet browser-verified):
 - None.
 
 ## Recent changes
+- 2026-12-04 — **Upload font tab: use a normal TTF/OTF/WOFF font as is, no bitmap.** The
+  capability already existed but was hidden inside Import, which silently switched to a "web"
+  mode when a TTF was dropped (the Generate tab takes the same file to bake a bitmap). Now
+  `FontImport.svelte` takes a `variant` (`'web'` on the new **Upload font** tab, `'bitmap'` on
+  Import): each tab accepts only its own files and refuses the other kind with a pointer to the
+  right tab. The bitmap-vs-normal trade-offs and the embedding-licence warning live in an
+  `InfoTip` (rule 10). Swap and the View empty state link the new tab. No storage, export or
+  runtime change. **Verified end to end in a browser** against a local launcher (Postgres + an
+  in-memory S3 stand-in for R2): uploaded `EricaOne-Regular.ttf` → saved to `fonts.json` (`kind:
+  'web'`) → View renders it from R2 → Scene Editor's font picker lists `EricaOne-Regular [web]`
+  and draws a text node in it → `/api/editor/runtime` carries it in `fonts.catalog` (prefix
+  `editor-fonts`, so `fontExport.ts` ran) and `/api/deploy/f/…` serves the file byte-identical
+  with CORS → `apps/lines` in live-runtime mode against the local test server fetches it,
+  `document.fonts` reports it `loaded`, and the scene's text renders in the face.
 - 2026-10-30 — **Generate no longer bakes broken glyphs (missing strokes, filled counters).**
   The baker built each glyph's `Path2D` from opentype.js 2.0's `toPathData(3)`, whose rounding
   writes `NaN` for a coordinate whose fraction stringifies in exponent form (`1e-7` →

@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { Application, BitmapText, Container } from 'pixi.js';
 	import type { FontDescriptorFormat } from 'engine-layout';
+	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import {
 		fetchFontCatalog,
 		fitCanvasToObject,
@@ -17,6 +18,9 @@
 	} from './fonts.client';
 
 	interface Props {
+		/** `bitmap` = the Import tab (a BMFont descriptor + pages); `web` = the Upload font tab (a
+		 *  TTF/OTF/WOFF/WOFF2 the game draws with directly, no bitmap bake). */
+		variant: 'bitmap' | 'web';
 		/** Sample text to render in the live preview (shared with View). */
 		sample: string;
 		/** Render size in px. */
@@ -27,13 +31,13 @@
 		onsaved: () => void;
 	}
 
-	let { sample, size, canPublishShared, onsaved }: Props = $props();
+	let { variant, sample, size, canPublishShared, onsaved }: Props = $props();
 
 	let target = $state<FontTarget>('project');
 
 	const DESC_EXT: Record<string, FontDescriptorFormat> = { xml: 'xml', fnt: 'fnt', json: 'json' };
 	const IMAGE_EXT = new Set(['png', 'webp', 'jpg', 'jpeg']);
-	/** Web-font file extensions Import accepts as `kind: 'web'` (no BMFont contract). */
+	/** Font-file extensions the Upload font tab saves as `kind: 'web'` (no BMFont contract). */
 	const WEBFONT_EXT = new Set(['woff2', 'woff', 'ttf', 'otf']);
 	const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
@@ -84,9 +88,6 @@
 		style: string;
 	}
 
-	/** `bitmap` = BMFont descriptor + page; `web` = woff2/woff/ttf/otf files. */
-	let mode = $state<'bitmap' | 'web'>('bitmap');
-
 	let descriptor = $state<PickedDescriptor | null>(null);
 	let images = $state<PickedImage[]>([]);
 	let folder = $state('');
@@ -94,7 +95,7 @@
 	let overwrite = $state(false);
 	let existingIds = $state<Set<string>>(new Set());
 
-	// Web-font sub-mode state.
+	// Upload font (web) state.
 	let webFiles = $state<PickedWebFile[]>([]);
 	let family = $state('');
 	let familyTouched = $state(false);
@@ -151,7 +152,7 @@
 	const folderCollision = $derived(folderValid && existingIds.has(folder));
 	const familyValid = $derived(family.trim().length > 0);
 	const canSave = $derived(
-		(mode === 'web'
+		(variant === 'web'
 			? webFiles.length > 0 && familyValid && folderValid && !saving
 			: !!descriptor && folderValid && missingPages.length === 0 && !saving) &&
 			(!folderCollision || overwrite),
@@ -160,14 +161,14 @@
 	$effect(() => {
 		// The folder IS the catalog id — keep it tracking the (editable) web family name
 		// until the user edits the folder by hand, so a different name yields a different id.
-		if (mode === 'web' && !folderTouched) folder = slug(family);
+		if (variant === 'web' && !folderTouched) folder = slug(family);
 	});
 
 	/**
-	 * Sort dropped files into bitmap-import (descriptor + page images) or web-import
-	 * (woff2/woff/ttf/otf). The Import tab treats TTF/OTF as a WEB font (the Generate
-	 * tab bakes them to bitmap instead) — so dropping any web-font file switches this
-	 * panel into web sub-mode. The first web file dropped seeds the family + folder.
+	 * Sort dropped files for this tab. Import takes a BMFont descriptor + its page images; Upload
+	 * font takes woff2/woff/ttf/otf files. A file meant for the other tab is refused with a pointer
+	 * to it, so a TTF never silently becomes a web font on Import. The first font file dropped
+	 * seeds the family + folder.
 	 */
 	function classify(files: FileList | File[]): void {
 		errors = [];
@@ -178,7 +179,17 @@
 		for (const file of Array.from(files)) {
 			const e = ext(file.name);
 			if (WEBFONT_EXT.has(e)) {
-				addWebFile(file, e);
+				if (variant === 'web') addWebFile(file, e);
+				else
+					newErrors.push(
+						`"${file.name}" is a font file — use Upload font to use it as is, or Generate to bake it to a bitmap font.`,
+					);
+				continue;
+			}
+			if (variant === 'web') {
+				newErrors.push(
+					`"${file.name}" is not a font file (.ttf/.otf/.woff/.woff2). A BMFont goes on the Import tab.`,
+				);
 				continue;
 			}
 			if (DESC_EXT[e]) {
@@ -195,7 +206,6 @@
 	}
 
 	function addWebFile(file: File, e: string): void {
-		mode = 'web';
 		const dup = webFiles.find((w) => w.name === file.name);
 		if (dup) {
 			URL.revokeObjectURL(dup.url);
@@ -221,7 +231,6 @@
 		const hit = webFiles.find((w) => w.name === name);
 		if (hit) URL.revokeObjectURL(hit.url);
 		webFiles = webFiles.filter((w) => w.name !== name);
-		if (webFiles.length === 0) mode = 'bitmap';
 		previewToken += 1;
 	}
 
@@ -270,7 +279,6 @@
 		images = [];
 		for (const w of webFiles) URL.revokeObjectURL(w.url);
 		webFiles = [];
-		mode = 'bitmap';
 		family = '';
 		familyTouched = false;
 		folder = '';
@@ -323,7 +331,7 @@
 	$effect(() => {
 		// (Re)load the local BITMAP font whenever the descriptor or page set changes.
 		void previewToken;
-		if (mode !== 'bitmap') return;
+		if (variant !== 'bitmap') return;
 		const desc = descriptor;
 		previewError = null;
 		teardownFont();
@@ -368,7 +376,7 @@
 		// Register the dropped web-font files under a unique preview alias so the DOM
 		// span renders the real face (and never clobbers a same-named installed font).
 		void previewToken;
-		if (mode !== 'web') {
+		if (variant !== 'web') {
 			teardownWebFaces();
 			return;
 		}
@@ -436,7 +444,7 @@
 		saveError = null;
 		savedNote = null;
 		try {
-			const font = mode === 'web' ? await saveWeb() : await saveBitmap();
+			const font = variant === 'web' ? await saveWeb() : await saveBitmap();
 			savedNote = `Saved "${font.name}" as ${font.id}.`;
 			existingIds = new Set([...existingIds, font.id]);
 			onsaved();
@@ -515,20 +523,35 @@
 		ondragleave={() => (dragging = false)}
 		ondrop={onDrop}
 	>
-		<p class="drop-title">Drop a BMFont descriptor + page image(s), or a web font</p>
-		<p class="muted">
-			Accepts <code>.xml</code>/<code>.fnt</code>/<code>.json</code> + <code>.png</code>/<code
-				>.webp</code
-			>/<code>.jpg</code> (BMFont), or <code>.woff2</code>/<code>.woff</code>/<code>.ttf</code>/<code
-				>.otf</code
-			> (web font). TTF/OTF can also be baked to a bitmap on the Generate tab.
-		</p>
+		{#if variant === 'web'}
+			<p class="drop-title">
+				Drop a font file to use as is
+				<InfoTip label="How it works">
+					The game draws text with the font itself — no bitmap is baked. Saved fonts appear in every
+					font picker that takes normal fonts (Scene Editor text, Game info, Rigger text) and ship
+					with the game. Drop several files (Regular, Bold, Italic) under one family name. Best for
+					static text; for animated counters or baked-in gradients and outlines, bake a bitmap on
+					the Generate tab. The font's licence must allow embedding in an app or game.
+				</InfoTip>
+			</p>
+			<p class="muted">
+				<code>.ttf</code> · <code>.otf</code> · <code>.woff</code> · <code>.woff2</code>
+			</p>
+		{:else}
+			<p class="drop-title">Drop a BMFont descriptor + page image(s)</p>
+			<p class="muted">
+				<code>.xml</code>/<code>.fnt</code>/<code>.json</code> + <code>.png</code>/<code>.webp</code
+				>/<code>.jpg</code>
+			</p>
+		{/if}
 		<label class="file-btn">
 			Choose files…
 			<input
 				type="file"
 				multiple
-				accept=".xml,.fnt,.json,.png,.webp,.jpg,.jpeg,.woff2,.woff,.ttf,.otf"
+				accept={variant === 'web'
+					? '.woff2,.woff,.ttf,.otf'
+					: '.xml,.fnt,.json,.png,.webp,.jpg,.jpeg'}
 				onchange={onPick}
 			/>
 		</label>
@@ -542,12 +565,12 @@
 		</ul>
 	{/if}
 
-	{#if mode === 'web'}
+	{#if variant === 'web' && webFiles.length > 0}
 		<div class="grid">
 			<div class="panel meta-panel">
-				<h2>Web font</h2>
+				<h2>Font</h2>
 				<label class="folder-field">
-					Family name (the CSS family the game references)
+					Family name
 					<input
 						bind:value={family}
 						oninput={() => (familyTouched = true)}
@@ -571,13 +594,13 @@
 				</label>
 				{#if !folderValid}
 					<p class="warn small">
-						Use 1–64 chars: letters, digits, <code>-</code> or <code>_</code>, starting with a letter
-						or digit.
+						Use 1–64 chars: letters, digits, <code>-</code> or <code>_</code>, starting with a
+						letter or digit.
 					</p>
 				{:else if folderCollision}
 					<p class="warn small">
-						A font with id <code>{folder}</code> already exists. Change the folder/id to save a new
-						font, or confirm overwrite.
+						A font with id <code>{folder}</code> already exists. Change the folder/id to save a new font,
+						or confirm overwrite.
 					</p>
 					<label class="overwrite-toggle">
 						<input type="checkbox" bind:checked={overwrite} /> Overwrite the existing
@@ -592,7 +615,9 @@
 							<div class="webfile-head">
 								<span class="mono">{wf.name}</span>
 								<span class="badge-fmt">{wf.format}</span>
-								<button class="rm" type="button" onclick={() => removeWebFile(wf.name)}>Remove</button>
+								<button class="rm" type="button" onclick={() => removeWebFile(wf.name)}
+									>Remove</button
+								>
 							</div>
 							<div class="webfile-attrs">
 								<label class="attr">
@@ -692,8 +717,8 @@
 
 				{#if extraImages.length}
 					<p class="warn small">
-						Extra image{extraImages.length > 1 ? 's' : ''} not referenced by the descriptor
-						(ignored on save): {extraImages.join(', ')}
+						Extra image{extraImages.length > 1 ? 's' : ''} not referenced by the descriptor (ignored on
+						save): {extraImages.join(', ')}
 					</p>
 				{/if}
 
@@ -714,8 +739,8 @@
 					</p>
 				{:else if folderCollision}
 					<p class="warn small">
-						A font with id <code>{folder}</code> already exists. Change the folder/id to save a new
-						font, or confirm overwrite.
+						A font with id <code>{folder}</code> already exists. Change the folder/id to save a new font,
+						or confirm overwrite.
 					</p>
 					<label class="overwrite-toggle">
 						<input type="checkbox" bind:checked={overwrite} /> Overwrite the existing
@@ -740,7 +765,9 @@
 							<figure class="thumb-fig">
 								<img src={img.url} alt={img.name} />
 								<figcaption class="mono">{img.name}</figcaption>
-								<button class="rm" type="button" onclick={() => removeImage(img.name)}>Remove</button>
+								<button class="rm" type="button" onclick={() => removeImage(img.name)}
+									>Remove</button
+								>
 							</figure>
 						{/each}
 					</div>
