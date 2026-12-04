@@ -1,3 +1,5 @@
+import { stateBet } from './stateBet.svelte';
+
 type ModalEmpty = null;
 
 type ModalError = {
@@ -61,14 +63,32 @@ export const openBetMenu = (): void => {
 };
 
 /**
- * Whether an info page is open (the PAYTABLE or INFO modal, coded or authored). While it is, every
- * input that starts or arms a round stands down — spin (button, Space, a flow `spin`), auto spin,
- * buy bonus and the ante switch — and the bet −/+, menu, sound and fullscreen stay live
- * (`docs/design/game-info-pages.md` §7.2). ONE read, so the coded buttons, an authored button and
- * the hotkey agree.
+ * Whether an info page is open (the PAYTABLE or INFO modal, coded or authored). While it is, NO paid
+ * round starts (`docs/design/game-info-pages.md` §7.2):
+ *
+ *  - every input that starts or arms one stands down — spin (button, Space, a flow `spin`),
+ *    hold-to-spin, starting auto spin, buy bonus and the ante switch — and the game actor refuses a
+ *    `BET` / `AUTO_BET` that reaches it anyway;
+ *  - a running auto spin ENDS: {@link openInfoModal} zeroes its counter, the round already rolling
+ *    finishes, no further one starts, and it does not resume when the page closes (the auto-bet
+ *    machine reads this too, for a writer that sets the modal directly);
+ *  - a round already paid for plays on: its free spins and respins continue, a STOP still slams.
+ *
+ * The bet −/+, menu, sound and fullscreen stay live. ONE read, so the coded buttons, an authored
+ * button, the hotkey and the machines agree.
  */
 export const isInfoOpen = (): boolean =>
 	stateModal.modal?.name === 'payTable' || stateModal.modal?.name === 'gameRules';
+
+/**
+ * Open an info page — the one body behind the coded PAYTABLE / INFO buttons, the registered
+ * `payTable` / `gameRules` actions and a flow's intent. Opening it ends a running auto spin (see
+ * {@link isInfoOpen}): the player restarts autoplay themselves.
+ */
+export const openInfoModal = (name: 'payTable' | 'gameRules'): void => {
+	stateBet.autoSpinsCounter = 0;
+	stateModal.modal = { name };
+};
 
 /** Close whatever coded modal is open. Inert when none is. */
 export const closeModal = (): void => {

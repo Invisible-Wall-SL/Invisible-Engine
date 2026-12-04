@@ -720,8 +720,8 @@ function collectSymbolNames(
 			if (drawn) collectNames(states[drawn], names, `symbol ${name}.${drawn}`);
 		}
 	}
-	// A rules block's hand-picked picture (`info`) draws its symbol's static art whether or not the
-	// board deals it (`infoManifest.ts` `buildSymbols`).
+	// A rules block's picture (`info`: a default the config names, or a hand-picked one) draws its
+	// symbol's static art whether or not the board deals it (`infoManifest.ts` `buildSymbols`).
 	for (const name of gameInfoPictureSymbols(config)) {
 		const states = merged[name];
 		if (shown.has(name) || !states) continue;

@@ -3,7 +3,7 @@
 	import { FadeContainer } from 'components-pixi';
 	import { MainContainer } from 'components-layout';
 	import { getContextLayout } from 'utils-layout';
-	import { stateModal, stateI18nDerived } from 'state-shared';
+	import { openInfoModal, stateModal, stateI18nDerived } from 'state-shared';
 	import { buildPayTableRows } from 'utils-shared/paytable';
 	import {
 		INFO_PICTURE_SCALE,
@@ -48,7 +48,8 @@
 	$effect(() => {
 		if (!screenshotMode || typeof window === 'undefined') return;
 		(window as unknown as { __info?: unknown }).__info = {
-			open: (name: string | null) => (stateModal.modal = name ? { name } : null),
+			open: (name: 'payTable' | 'gameRules' | null) =>
+				name ? openInfoModal(name) : (stateModal.modal = null),
 			page: (n: number) => (page = n),
 			scroll: (y: number) => scrollTo(y),
 			scrollMax: () => rules?.max ?? 0,
@@ -104,7 +105,9 @@
 
 	const std = $derived(stateLayoutDerived.mainLayoutStandard());
 	// Where the page and its dim stop: `info.theme.bottom` for this layout, else just above the bar.
-	const pageBottom = $derived(infoPageBottom(t.bottom, stateLayoutDerived.layoutKind()));
+	const pageBottom = $derived(
+		infoPageBottom(t.bottom, stateLayoutDerived.layoutKind(), std.height),
+	);
 	const barTopStd = $derived(std.height - pageBottom);
 	const contentTop = $derived(std.height * 0.15);
 	const contentBottom = $derived(barTopStd - std.height * 0.01);

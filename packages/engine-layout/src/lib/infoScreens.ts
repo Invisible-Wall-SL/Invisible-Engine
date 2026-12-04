@@ -100,7 +100,7 @@ function seedBand(bucket: LayoutBucket, theme: InfoPageSeedTheme): InfoSeedBand 
 	const { height } = bucket.box;
 	const stacked = bucket.stacked === true;
 	const top = -height / 2;
-	const bottom = infoPageBottom(theme.bottom, codedLayoutKind(bucket, bucket.box));
+	const bottom = infoPageBottom(theme.bottom, codedLayoutKind(bucket, bucket.box), height);
 	const foot = Math.round(height / 2 - bottom - infoListFootInset(height, stacked));
 	const listY = top + (stacked ? INFO_SCREEN_STACKED_LIST_DROP : INFO_SCREEN_LIST_DROP);
 	const listHeight = Math.max(INFO_SCREEN_MIN_VIEW, foot - listY);
@@ -157,7 +157,7 @@ function backdrop(prefix: string, theme: InfoPageSeedTheme): LayoutNode {
 		width: 4000,
 		height: 4000,
 		color: theme.backgroundColor ?? 0x000000,
-		alpha: theme.backgroundAlpha ?? INFO_SEED_BACKDROP_ALPHA,
+		alpha: Math.max(0, Math.min(1, theme.backgroundAlpha ?? INFO_SEED_BACKDROP_ALPHA)),
 	};
 }
 

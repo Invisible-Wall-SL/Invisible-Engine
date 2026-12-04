@@ -41,6 +41,7 @@
 		setUiFeatures,
 		hasContinuePress,
 		isInfoOpen,
+		openInfoModal,
 		releaseSpinHold,
 		UI_FEATURES_UK,
 	} from 'state-shared';
@@ -268,6 +269,7 @@
 		respinModes,
 	} from '../game/activeRespinMode.svelte';
 	import { stateRespinPark } from '../game/respinHold.svelte';
+	import { infoLocksIntent, tapReleasesParkedRespin } from '../game/infoRoundLock';
 	import { publishRespinScreens } from '../game/respinScreens.svelte';
 	import { modeScreenFor, reservedModeCopies } from '../game/respinModes';
 	import {
@@ -1779,17 +1781,11 @@
 	// covers the line; a closed menu is byte-identical to before (parity). `Math.max` never
 	// LOWERS an already-pinned HUD, and the lift stays below the pinned takeover band + the
 	// engine top band, so a big-win takeover / always-on-top celebration still covers the menu.
-	// An authored info page screen (`<InfoScreens>`, in the engine top band) draws BELOW the HUD, so
-	// the bar stays visible and its bet −/+, menu and sound stay usable while the page is open
-	// (`docs/design/game-info-pages.md` §7.2; the round-starting buttons stand down on `isInfoOpen`).
-	// Lifting the chrome over the top band while — and only while — a screen is up keeps the win line,
-	// the flights and the takeovers where they were; the coded page already stops above the bar.
+	// An info page needs no lift: the coded page and an authored screen (`<InfoScreens>`) both stop at
+	// the page's foot, above the bar, so whichever HUD the game has — coded, authored `hud_*` screens
+	// or a flow's containers — stays visible and usable under it (`docs/design/game-info-pages.md` §7.2).
 	const hudZIndexEffective = $derived(
-		infoScreen
-			? Math.max(hudZIndex, LAYER_BAND_TOP + 1)
-			: stateUi.menuOpen
-				? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1)
-				: hudZIndex,
+		stateUi.menuOpen ? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1) : hudZIndex,
 	);
 	const basegameOverlaysZIndex = $derived(sceneLayerZIndex(editorDoc.scenes, 'basegameOverlays'));
 	// The engine-owned outro count-up driver mounts at the `freeSpinOutro` scene's OWN band (its
@@ -1986,14 +1982,13 @@
 	// A wager body runs only for a mechanic with a round to bet on (`engine-game` `runsIntent`):
 	// a free-play board ignores an authored Spin/bet button or a flow's `startSpin` rather than
 	// sending a bet. Every slot runs it, unchanged.
-	// An open info page locks the bodies that start or arm a round (`isInfoOpen`), so a flow intent
-	// or an authored press that bypasses a greyed button cannot start one either; stopping a running
-	// auto spin stays live. The spin body's own lock is `runSpinOrSlamStop`'s.
-	const ROUND_ARMING_INTENTS: ReadonlySet<string> = new Set(['buyBonus', 'ante']);
+	// An open info page locks the bodies that arm a stake or open the auto spin menu
+	// (`infoLocksIntent`), so a flow intent or an authored press that bypasses a greyed button runs
+	// none of them. That is the affordance half: what guarantees no paid round starts under the page
+	// is further down — `runSpinOrSlamStop`, `armAutoSpins`, `commitSelectedBetMode`, the machines'
+	// own reads and the game actor's guard on `BET` / `AUTO_BET` (`state-shared` `isInfoOpen`).
 	const wager = (intent: string, body: () => void) => (): void => {
-		if (!runsIntent(mechanic, intent)) return;
-		if (isInfoOpen() && ROUND_ARMING_INTENTS.has(intent)) return;
-		if (isInfoOpen() && intent === 'autoSpin' && !stateBetDerived.hasAutoBetCounter()) return;
+		if (!runsIntent(mechanic, intent) || infoLocksIntent(intent)) return;
 		body();
 	};
 	// The idle→bet / else→slam-stop decision — the SAME `runSpinOrSlamStop` the coded
@@ -2043,11 +2038,11 @@
 	};
 	const doOpenPayTable = (): void => {
 		stateUi.menuOpen = false;
-		stateModal.modal = { name: 'payTable' };
+		openInfoModal('payTable');
 	};
 	const doOpenGameRules = (): void => {
 		stateUi.menuOpen = false;
-		stateModal.modal = { name: 'gameRules' };
+		openInfoModal('gameRules');
 	};
 	const doOpenSettings = (): void => {
 		stateUi.menuOpen = false;
@@ -2815,8 +2810,9 @@
 		</Container>
 	{/if}
 	<!-- A Manual respin parked on SPIN: a tap anywhere (or Space) releases it too, so a mode whose HUD
-	     has no spin button never strands the player (`respinHold.svelte.ts`). -->
-	{#if stateRespinPark.parked}
+	     has no spin button never strands the player (`respinHold.svelte.ts`). Not while an info page
+	     is open: the respin stays parked (the SPIN press is locked too), and the page takes its taps. -->
+	{#if tapReleasesParkedRespin(stateRespinPark.parked)}
 		<PressToContinue hidePrompt onpress={releaseSpinHold} />
 	{/if}
 	<!--

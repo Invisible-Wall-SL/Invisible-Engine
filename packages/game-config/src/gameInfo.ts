@@ -113,8 +113,30 @@ export const INFO_PAGE_DEFAULT_BOTTOM: Record<InfoLayoutKind, number> = {
 	tablet: 204,
 	portrait: 222,
 };
-/** The highest `info.theme.bottom` the validator accepts: the page keeps room above it. */
+/** The highest `info.theme.bottom` any layout takes. A layout's own limit is
+ *  {@link infoPageBottomMax}, which is lower on a short one. */
 export const INFO_PAGE_BOTTOM_MAX = 900;
+/** The share of a layout's height the info page always keeps: its bottom never rises past it. */
+export const INFO_PAGE_MIN_SHARE = 0.5;
+/** The height of each layout's reference box (`constants-shared` `DEFAULT_LAYOUT_PROFILE`; this
+ *  package cannot import it — `scripts/verify-game-info.mts` holds the two together). What the
+ *  validator measures a bottom against; the runtime passes the height of the box on screen. */
+export const INFO_LAYOUT_HEIGHT: Record<InfoLayoutKind, number> = {
+	desktop: 1080,
+	landscape: 1080,
+	tablet: 1920,
+	portrait: 1920,
+};
+
+/**
+ * The highest page bottom layout `kind` takes: the page keeps {@link INFO_PAGE_MIN_SHARE} of the
+ * layout's `height`, and no layout goes past {@link INFO_PAGE_BOTTOM_MAX} — 540 on the 1080-high
+ * desktop and landscape boxes, 900 on tablet and portrait.
+ */
+export const infoPageBottomMax = (
+	kind: InfoLayoutKind,
+	height: number = INFO_LAYOUT_HEIGHT[kind],
+): number => Math.min(INFO_PAGE_BOTTOM_MAX, Math.floor(height * (1 - INFO_PAGE_MIN_SHARE)));
 
 /** The page's dim when `info.theme` sets none: the coded page's. */
 export const INFO_PAGE_DEFAULT_BACKGROUND = '#000000';
@@ -352,6 +374,13 @@ const block = (
 /** A generated block's default picture: `symbol`'s art, only when the board deals it. */
 type PictureOf = (symbol: string | undefined) => Pick<Generated, 'picture'>;
 
+/** `symbol`'s art as a default picture whatever the board on screen deals: for a block the CONFIG
+ *  puts on the page (a feature naming its symbol), which would otherwise lose its picture whenever
+ *  the in-play set is narrower than the config (a spins mode on top, a server-declared set). */
+const pictureOfSymbol = (symbol: string): Pick<Generated, 'picture'> => ({
+	picture: { kind: 'symbol', id: symbol },
+});
+
 /** The LINE WINS block's copy for a game of `lines` paylines. */
 export const lineWinsCopy = (lines: number): { heading: string; body: string } => ({
 	heading: 'LINE WINS',
@@ -424,20 +453,22 @@ function howWinsPay(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 	}
 }
 
+/** `scatter`: the symbol the SCATTER block pictures. When it is also the trigger, that block alone
+ *  carries the picture — AWARD and RETRIGGER under it would repeat the same symbol down the page. */
 function freeSpinsBlocks(
 	doc: GameConfigDoc,
 	free: ResolvedFreeSpins,
-	pictureOf: PictureOf,
+	scatter: string | undefined,
 ): Generated[] {
 	const symbol = free.triggerSymbol;
 	if (!free.enabled || !symbol) return [];
 	const out: Generated[] = [];
-	const picture = pictureOf(symbol);
+	const picture = symbol === scatter ? {} : pictureOfSymbol(symbol);
 	if (!freeSpinsTriggerIsDefault(doc)) {
 		const role = roleOf(doc, symbol);
 		out.push(
 			block('freeSpins', LEGACY_INFO_COPY.freeSpins, {
-				...picture,
+				...pictureOfSymbol(symbol),
 				figure: role
 					? { value: `${free.triggerCount}+`, unit: symbolLabel(doc, symbol) }
 					: { value: `${free.triggerCount}+ ${symbol}` },
@@ -500,7 +531,7 @@ function expandingSymbolBlocks(
 	return out;
 }
 
-function wildFeatureBlocks(doc: GameConfigDoc, pictureOf: PictureOf): Generated[] {
+function wildFeatureBlocks(doc: GameConfigDoc): Generated[] {
 	const out: Generated[] = [];
 	const expanding = resolveExpandingWilds(doc);
 	if (expanding) {
@@ -511,7 +542,7 @@ function wildFeatureBlocks(doc: GameConfigDoc, pictureOf: PictureOf): Generated[
 					heading: 'EXPANDING WILD',
 					body: 'When an expanding Wild lands, it fills its whole reel before any win is counted.',
 				},
-				pictureOf(expanding.symbols[0].symbol),
+				pictureOfSymbol(expanding.symbols[0].symbol),
 			),
 		);
 	}
@@ -528,7 +559,7 @@ function wildFeatureBlocks(doc: GameConfigDoc, pictureOf: PictureOf): Generated[
 					heading: 'GROWING WILD',
 					body: `When the growing Wild lands, it copies itself onto ${GROW_PATTERN[growing.pattern]} before any win is counted. It lands on ${reelsPhrase(growing.reels)}.${free}`,
 				},
-				pictureOf(growing.symbol),
+				pictureOfSymbol(growing.symbol),
 			),
 		);
 	}
@@ -589,7 +620,7 @@ function bonusBlocks(doc: GameConfigDoc, pictureOf: PictureOf, inPlay: Set<strin
 				return `Every ${meter.symbol} collected fills the ${meter.label ?? meter.id} pot; a full pot starts ${mode?.label ?? meter.bonus.mode}.`;
 			})
 			.join(' ');
-		out.push(block('pots', { heading: 'POTS', body }, pictureOf(meters[0].symbol)));
+		out.push(block('pots', { heading: 'POTS', body }, pictureOfSymbol(meters[0].symbol)));
 	}
 	return out;
 }
@@ -662,14 +693,14 @@ function generatedRules(doc: GameConfigDoc, ctx: GameInfoContext): Generated[] {
 				resolveWinModel(doc).type === 'lines' ? LEGACY_INFO_COPY.wild.body : WILD_COMBINATIONS_BODY;
 			out.push(block('wild', { heading: LEGACY_INFO_COPY.wild.heading, body }, pictureOf(wild)));
 		}
-		out.push(...wildFeatureBlocks(doc, pictureOf));
+		out.push(...wildFeatureBlocks(doc));
 		if (scatter) {
 			const body = scatterTriggers
 				? LEGACY_INFO_COPY.scatter.body
 				: LEGACY_INFO_COPY.scatterPaysOnly;
 			out.push(block('scatter', { heading: 'SCATTER', body }, pictureOf(scatter)));
 		}
-		out.push(...freeSpinsBlocks(doc, free, pictureOf));
+		out.push(...freeSpinsBlocks(doc, free, scatter));
 		out.push(...expandingSymbolBlocks(doc, free, pictureOf));
 		if (resolveCascade(doc)) {
 			out.push(
@@ -785,7 +816,7 @@ function applyBlockOverrides(
 		const body = over.body ?? b.body;
 		const reworded = heading !== b.heading || body !== b.body;
 		const { picture: _generated, ...rest } = b;
-		const picture = over.picture ? over.picture : b.picture;
+		const picture = over.picture ?? b.picture;
 		return [
 			{
 				...rest,
@@ -819,11 +850,20 @@ export const infoPictureLayout = (b: GameInfoPictureLayout): Required<GameInfoPi
 	pictureSide: b.pictureSide ?? DEFAULT_INFO_PICTURE_SIDE,
 });
 
-/** Where the info page stops on layout `kind`: `bottom`'s value, else {@link INFO_PAGE_DEFAULT_BOTTOM}. */
+/**
+ * Where the info page stops on layout `kind`: `bottom`'s value, else {@link INFO_PAGE_DEFAULT_BOTTOM},
+ * brought inside 0 – {@link infoPageBottomMax} — a stored value the validator refused (a pasted
+ * config) still leaves a page. `height` is the layout box on screen, when the caller has one.
+ */
 export const infoPageBottom = (
 	bottom: GameInfoTheme['bottom'] | undefined,
 	kind: InfoLayoutKind,
-): number => bottom?.[kind] ?? INFO_PAGE_DEFAULT_BOTTOM[kind];
+	height?: number,
+): number =>
+	Math.max(
+		0,
+		Math.min(infoPageBottomMax(kind, height), bottom?.[kind] ?? INFO_PAGE_DEFAULT_BOTTOM[kind]),
+	);
 
 /** A scoped frame ref (`<manifest key>::<region>`): the form an `art` picture's key must take, so
  *  the export can ship the sheet that packs it (mirrors `engine-layout` `parseScopedFrameRef`). */
@@ -837,41 +877,34 @@ export const parseInfoArtKey = (key: string): { assetKey: string; region: string
 		: undefined;
 };
 
-/** Every `art` picture `doc.info` names, as the sheet and the frame (rule 8: `editorArtExport`
- *  ships them though no scene places them). Distinct, in authored order; a malformed key is
- *  skipped (the validator reports it). */
-export function gameInfoArtRefs(doc: Pick<GameConfigDoc, 'info'>): {
-	assetKey: string;
-	region: string;
-}[] {
+/**
+ * Every picture the info pages can show: the blocks of the pages resolved under the most permissive
+ * context ({@link HARVEST_INFO_CTX}, what the harvest reads). A hidden block or page shows none, nor
+ * does an override no generated block answers.
+ */
+const shownInfoPictures = (doc: GameConfigDoc): GameInfoPictureRef[] =>
+	resolveGameInfo(doc, HARVEST_INFO_CTX).sections.flatMap((section) =>
+		section.blocks.flatMap((b) => (b.picture ? [b.picture] : [])),
+	);
+
+/** Every `art` picture the info pages show ({@link shownInfoPictures}), as the sheet and the frame
+ *  (rule 8: `editorArtExport` ships them though no scene places them). Distinct, in page order; a
+ *  malformed key is skipped (the validator reports it). */
+export function gameInfoArtRefs(doc: GameConfigDoc): { assetKey: string; region: string }[] {
 	const out: { assetKey: string; region: string }[] = [];
-	for (const section of Object.values(doc.info?.sections ?? {})) {
-		const pictures = [
-			...Object.values(section.blocks ?? {}).map((over) => over.picture),
-			...(section.custom ?? []).map((c) => c.picture),
-		];
-		for (const picture of pictures) {
-			const ref = picture?.kind === 'art' ? parseInfoArtKey(picture.key) : undefined;
-			if (ref && !out.some((r) => r.assetKey === ref.assetKey && r.region === ref.region))
-				out.push(ref);
-		}
+	for (const picture of doc.info ? shownInfoPictures(doc) : []) {
+		const ref = picture.kind === 'art' ? parseInfoArtKey(picture.key) : undefined;
+		if (ref && !out.some((r) => r.assetKey === ref.assetKey && r.region === ref.region))
+			out.push(ref);
 	}
 	return out;
 }
 
-/** Every symbol `doc.info` names as a block's picture — the hand-picked ones, which may be a
- *  symbol the board never deals (a generated default always is one it deals). The game draws each
- *  in its `static` art, so the stock-asset filter counts them as used. Distinct, in authored order. */
-export function gameInfoPictureSymbols(doc: Pick<GameConfigDoc, 'info'>): string[] {
-	const out = new Set<string>();
-	for (const section of Object.values(doc.info?.sections ?? {})) {
-		const pictures = [
-			...Object.values(section.blocks ?? {}).map((over) => over.picture),
-			...(section.custom ?? []).map((c) => c.picture),
-		];
-		for (const picture of pictures) if (picture?.kind === 'symbol') out.add(picture.id);
-	}
-	return [...out];
+/** Every symbol the info pages show as a block's picture ({@link shownInfoPictures}) — a generated
+ *  default or a hand-picked one, which may be a symbol the board never deals. The game draws each in
+ *  its `static` art, so the stock-asset filter counts them as used. Distinct, in page order. */
+export function gameInfoPictureSymbols(doc: GameConfigDoc): string[] {
+	return [...new Set(shownInfoPictures(doc).flatMap((p) => (p.kind === 'symbol' ? [p.id] : [])))];
 }
 
 /**
@@ -912,7 +945,8 @@ const compact = <T extends object>(o: T): T | undefined =>
 		: undefined;
 
 /** A stored picture: `{ kind: 'symbol', id }`, `{ kind: 'art', key }` or `{ kind: 'none' }`; a
- *  doc from before pictures carries `icon: '<symbol id>'`, read as the symbol picture. */
+ *  doc from before pictures carries `icon: '<symbol id>'`, read as the symbol picture — also when
+ *  the stored picture is unusable. */
 function normalizePicture(raw: Record<string, unknown>): GameInfoPicture | undefined {
 	const picture = raw.picture;
 	if (isObject(picture)) {
@@ -921,8 +955,8 @@ function normalizePicture(raw: Record<string, unknown>): GameInfoPicture | undef
 		if (picture.kind === 'symbol' && id) return { kind: 'symbol', id };
 		const key = text(picture.key)?.trim();
 		if (picture.kind === 'art' && key) return { kind: 'art', key };
-		return undefined;
 	}
+	// No usable picture (none stored, an unknown kind, an empty id or key): the old `icon`, if any.
 	const icon = text(raw.icon)?.trim();
 	return icon ? { kind: 'symbol', id: icon } : undefined;
 }
@@ -996,6 +1030,12 @@ function normalizeSectionConfig(id: string, raw: unknown): GameInfoSectionConfig
 	});
 }
 
+/** An opacity: a finite number, brought inside 0–1 (a seed bakes it into a scene as stored). */
+const unit = (v: unknown): number | undefined => {
+	const value = num(v);
+	return value === undefined ? undefined : Math.max(0, Math.min(1, value));
+};
+
 /** `theme.bottom`: a finite, non-negative number per known layout; unknown keys dropped. */
 function normalizeBottom(raw: unknown): GameInfoTheme['bottom'] {
 	if (!isObject(raw)) return undefined;
@@ -1039,7 +1079,7 @@ export function normalizeGameInfoConfig(raw: unknown): GameInfoConfig | undefine
 				accentColor: hexColor(raw.theme.accentColor),
 				headingColor: hexColor(raw.theme.headingColor),
 				backgroundColor: hexColor(raw.theme.backgroundColor),
-				backgroundAlpha: num(raw.theme.backgroundAlpha),
+				backgroundAlpha: unit(raw.theme.backgroundAlpha),
 				bottom: normalizeBottom(raw.theme.bottom),
 			})
 		: undefined;
@@ -1101,9 +1141,11 @@ function validateTheme(theme: GameInfoTheme | undefined): GameConfigIssue[] {
 	if (alpha !== undefined && (alpha < 0 || alpha > 1)) {
 		issues.push({ severity: 'error', path: 'info.theme.backgroundAlpha', message: `The info page background opacity must be between 0 and 1 (it is ${alpha}).` }); // prettier-ignore
 	}
-	for (const [kind, value] of Object.entries(theme?.bottom ?? {})) {
-		if (value > INFO_PAGE_BOTTOM_MAX) {
-			issues.push({ severity: 'error', path: `info.theme.bottom.${kind}`, message: `The info page on ${kind} stops ${value} px from the bottom — at most ${INFO_PAGE_BOTTOM_MAX}, or the page has no room left.` }); // prettier-ignore
+	for (const kind of INFO_LAYOUT_KINDS) {
+		const value = theme?.bottom?.[kind];
+		const max = infoPageBottomMax(kind);
+		if (value !== undefined && value > max) {
+			issues.push({ severity: 'error', path: `info.theme.bottom.${kind}`, message: `The info page on ${kind} stops ${value} px from the bottom — at most ${max} there, or the page has no room left.` }); // prettier-ignore
 		}
 	}
 	return issues;
@@ -1127,7 +1169,7 @@ function validatePictures(doc: GameConfigDoc): GameConfigIssue[] {
 			const path = `info.sections.${sectionId}.${at}.picture`;
 			if (picture?.kind === 'art' && !parseInfoArtKey(picture.key)) {
 				issues.push({ severity: 'error', path, message: `The picture "${picture.key}" names no atlas — pick it again so it carries its sheet (<manifest>.json::<region>), or it cannot ship.` }); // prettier-ignore
-			} else if (picture?.kind === 'symbol' && !doc.symbols[picture.id]) {
+			} else if (picture?.kind === 'symbol' && !Object.hasOwn(doc.symbols, picture.id)) {
 				issues.push({ severity: 'warning', path, message: `The picture names the symbol "${picture.id}", which this game does not have, so it draws nothing.` }); // prettier-ignore
 			}
 		}

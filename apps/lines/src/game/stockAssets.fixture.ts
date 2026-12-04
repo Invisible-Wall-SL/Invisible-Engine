@@ -1020,7 +1020,7 @@ check(
 				info: {
 					sections: {
 						rules: {
-							blocks: { wild: { picture: { kind: 'symbol', id: 'W' } } },
+							blocks: { malfunction: { picture: { kind: 'symbol', id: 'W' } } },
 							custom: [
 								{ id: 'custom-1', heading: 'A', body: 'B', picture: { kind: 'symbol', id: 'H1' } },
 							],
@@ -1031,6 +1031,28 @@ check(
 		}),
 	),
 	['symbolsStatic'],
+);
+
+check(
+	'…and a picture the pages never show keeps nothing: a hidden rule, an override no rule answers',
+	added(
+		input(authoredData(), {
+			config: {
+				...config,
+				info: {
+					sections: {
+						rules: {
+							blocks: {
+								lineWins: { hidden: true, picture: { kind: 'symbol', id: 'W' } },
+								wild: { picture: { kind: 'symbol', id: 'W' } },
+							},
+						},
+					},
+				},
+			} as GameConfigDoc,
+		}),
+	),
+	[],
 );
 
 console.log('\n12. a boardless game');

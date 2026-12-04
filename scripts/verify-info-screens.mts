@@ -391,16 +391,12 @@ check(
 check(
 	'the coded overlay: page bottom, heading colour and pictures from the theme and block',
 	[
-		'infoPageBottom(t.bottom, stateLayoutDerived.layoutKind())',
+		'infoPageBottom(t.bottom, stateLayoutDerived.layoutKind(), std.height)',
 		'fill: headingColor',
 		'infoPictureLayout(block)',
 		'INFO_PICTURE_SCALE[pictureSize]',
 		'fallbackKey=',
 	].every((n) => overlay.includes(n)) && !overlay.includes('BAR_BASE'),
-);
-check(
-	'the HUD draws over an authored info screen while one is up',
-	/infoScreen\s*\?\s*Math\.max\(hudZIndex, LAYER_BAND_TOP \+ 1\)/.test(game),
 );
 
 // ── 4. family sources ────────────────────────────────────────────────────────────────────────────
@@ -727,8 +723,15 @@ const gameFeed = read('../apps/lines/src/game/infoScreens.svelte.ts');
 check(
 	'one foot line: the coded overlay and the authored screens’ clip read `infoPageFootY`',
 	overlay.includes('infoPageFootY(ch, std, pageBottom)') &&
-		/infoPageFootY\(\s*stateLayoutDerived\.canvasSizes\(\)\.height,\s*stateLayoutDerived\.mainLayoutStandard\(\),\s*infoPageBottom\(bottom, stateLayoutDerived\.layoutKind\(\)\),/.test(
+		/infoPageFootY\(\s*stateLayoutDerived\.canvasSizes\(\)\.height,\s*standard,\s*infoPageBottom\(bottom, stateLayoutDerived\.layoutKind\(\), standard\.height\),/.test(
 			infoScreensView,
+		),
+);
+check(
+	'the HUD is not lifted over an info screen: the screen stops above it instead',
+	!game.includes('LAYER_BAND_TOP + 1') &&
+		game.includes(
+			'stateUi.menuOpen ? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1) : hudZIndex',
 		),
 );
 check(

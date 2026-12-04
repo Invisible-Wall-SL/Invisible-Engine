@@ -12,8 +12,8 @@
 		 */
 		scene: Scene | undefined;
 		/** Its z-index among its siblings. Games mount it inside the coded overlay's `LAYER_BAND_TOP`
-		 *  container, after the overlay, and lift their HUD above that band while a screen is up, so
-		 *  the HUD draws over the screen and stays usable. */
+		 *  container, after the overlay: above the game, as the coded page is, and clipped at the
+		 *  page's foot (`bottom`), so the HUD bar under the foot stays visible and usable. */
 		zIndex: number;
 		/** `info.theme.bottom`: where the page stops on each layout, read live — the screen is clipped
 		 *  there whatever its nodes say, as the coded overlay stops. Absent ⇒ the default per layout. */
@@ -35,13 +35,14 @@
 	// The page's foot in the window (the coded overlay's own line). The screen is masked to it — its
 	// dim, its cards and its buttons stop there, and nothing under it takes a press meant for the HUD
 	// — and a scroll viewport inside ends at it (`viewFloorContext.ts`).
+	const standard = $derived(stateLayoutDerived.mainLayoutStandard());
 	const foot = $derived(
 		Math.max(
 			0,
 			infoPageFootY(
 				stateLayoutDerived.canvasSizes().height,
-				stateLayoutDerived.mainLayoutStandard(),
-				infoPageBottom(bottom, stateLayoutDerived.layoutKind()),
+				standard,
+				infoPageBottom(bottom, stateLayoutDerived.layoutKind(), standard.height),
 			),
 		),
 	);
