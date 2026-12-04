@@ -29,6 +29,7 @@ import {
 	componentTimelinesFor,
 	registerComponentValues,
 	cueAnimationDurationMs,
+	componentSignalListeners,
 	cueHolds,
 	emitComponentSignal,
 	ENTER_SIGNAL,
@@ -100,12 +101,19 @@ import {
 	type TemplateVocabulary,
 	type TextMessageNode,
 } from 'engine-flow-v2';
+import { tick, untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { stateBetDerived } from 'state-shared';
 import { eventScope } from 'utils-event-emitter';
 import { roundSkip } from 'utils-shared/skipToken';
 
-import { bakedCinematic, bakedFlowV2Doc, bakedFlowV2Library } from '../editor-scenes';
+import {
+	bakedCinematic,
+	bakedCinematics,
+	bakedFlowV2Doc,
+	bakedFlowV2Library,
+} from '../editor-scenes';
+import { createCueRedelivery } from './cueRedelivery';
 import { recordDeterminismCue } from './determinism';
 import { eventEmitter } from './eventEmitter';
 import { stateApp } from './stateApp';
@@ -480,6 +488,16 @@ export const createLinesFlowV2 = (
 		(cinematicId) => playingCinematics.has(cinematicId),
 		enginePots ? [enginePots.scene.id] : [],
 	);
+	// A cue fired in the frame a screen timeline takes its screen is delivered again to that screen's
+	// remounted or restarted instances, which the takeover reset (`cueRedelivery.ts`).
+	const cueRedelivery = createCueRedelivery({
+		listeners: componentSignalListeners,
+		deliver: (listener, scope) => listener(scope),
+		nextFrame: (run) => requestAnimationFrame(() => run()),
+		settled: (run) => void tick().then(run),
+	});
+	const screenTimelinesShip = (): boolean =>
+		bakedCinematics().some((cinematic) => cinematic.host?.kind === 'screen');
 	// Scope the mount model's order-independent completion latch to the containers a
 	// `showContainer{awaitComplete}` node actually targets — so a tap that lands BEFORE the hold is
 	// registered (e.g. the free-spin outro: the driver arms `freeSpinOutroCountUpComplete` ~300ms
@@ -762,8 +780,13 @@ export const createLinesFlowV2 = (
 			// The author-named half: fire the cue NAME on the open component-signal bus too, so a
 			// rig whose `cues[]` names it plays its animation. Synchronous, and carrying only the
 			// node's `scope` pin (a `SignalSource` passes no other payload) — so only the instances
-			// scoped to it react, and a rig it drives can never report back that it finished.
-			emitComponentSignal(cue, eventScope(payload));
+			// scoped to it react, and a rig it drives can never report back that it finished. Where a
+			// screen timeline can take a screen, the fire is kept for its frame, so a takeover that
+			// resets the screen delivers it again (`cueRedelivery.ts`).
+			const scope = eventScope(payload);
+			if (isRegisteredComponentSignal(cue) || cue === ENTER_SIGNAL || !screenTimelinesShip())
+				emitComponentSignal(cue, scope);
+			else cueRedelivery.fire(cue, scope, () => emitComponentSignal(cue, scope));
 			// …which is exactly why "Wait for this cue to finish" is MEASURED for a scene cue rather
 			// than listened for. Awaiting the emitter alone returned in the same microtask (nothing
 			// subscribes an author-named cue there), so the tick was a silent no-op and the next node
@@ -1053,7 +1076,10 @@ export const createLinesFlowV2 = (
 		onStage: screenDrives.onStage,
 		screenDrive: screenDrives.drive,
 		screenHolding: screenDrives.holding,
-		driveScreen: screenDrives.driveScreen,
+		driveScreen: (sceneId, cinematicId, driver) => {
+			screenDrives.driveScreen(sceneId, cinematicId, driver);
+			if (untrack(() => screenDrives.onStage(sceneId))) cueRedelivery.takeover(sceneId);
+		},
 		engineScreenUp: screenDrives.setEngineScreen,
 		state,
 		runStateEntry,
