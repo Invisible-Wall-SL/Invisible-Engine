@@ -16,6 +16,9 @@
  *     fleet still reads and nothing is held;
  *  6. no key reads "no-key" and sends nothing; HTTP 5xx reads "api-error", a network failure
  *     "unreachable", and neither holds calls;
+ *  6b. a temporary failure clears itself: the first poll after RunPod answers again reads every pod
+ *     as it is (a refused key once its minute is over), a card keeps its hardware line through the
+ *     outage, and a pod RunPod lists again is read at once;
  *  7. a refused SHAPE (renamed field) falls back to the minimal selection; refused everywhere it
  *     reads "schema";
  *  8. a Start drops the cached read, so the next poll asks RunPod again;
@@ -303,6 +306,59 @@ handler = (query) => (kindOf(query) === 'list' ? 'network' : healthy(query));
 pods = await poll();
 assert.ok(pods.every((p) => p.statusReason?.code === 'unreachable'));
 
+// 6b. A temporary failure clears itself: the first poll after RunPod answers again reads every pod
+// as it is, with no reason left on any — a 5xx or a dropped connection at once, a refused key once
+// its hold is over — and the hardware line a card had is kept through the outage.
+const recovered = (got: Probed[]): boolean =>
+	statusOf(got).run1 === 'running' &&
+	statusOf(got).stop3 === 'stopped' &&
+	got.filter((p) => p.statusReason).every((p) => p.id === 'gone1');
+for (const [what, failing] of [
+	['a 5xx', { status: 502 }],
+	['a dropped connection', 'network'],
+] as const) {
+	fresh();
+	handler = healthy;
+	await poll();
+	// Past the specs' own refresh, so the outage takes every read RunPod is asked, specs too.
+	advance(11 * 60_000);
+	handler = () => failing;
+	const during = (await probeFleet()) as (Probed & { specs?: { gpu?: string } })[];
+	assert.ok(
+		during.every((p) => p.statusReason) && during.find((p) => p.id === 'stop3')?.specs?.gpu,
+		`${what}: every pod says why, and keeps its hardware line`,
+	);
+	handler = healthy;
+	advance(5000);
+	assert.ok(recovered(await poll()), `${what}: the next poll after RunPod answers reads every pod`);
+}
+fresh();
+handler = () => ({ status: 401, body: { error: {} } });
+await poll();
+handler = healthy;
+advance(30_000);
+assert.ok(
+	(await poll()).every((p) => p.statusReason?.code === 'auth'),
+	'a refused key is held for its minute',
+);
+advance(31_000);
+assert.ok(recovered(await poll()), 'a key that works again reads every pod once the hold is over');
+fresh();
+handler = (query) =>
+	kindOf(query) === 'list'
+		? {
+				body: {
+					data: { myself: { pods: [...ACCOUNT, { id: 'gone1', desiredStatus: 'EXITED' }] } },
+				},
+			}
+		: healthy(query);
+await poll();
+assert.equal(
+	statusOf(await poll()).gone1,
+	'stopped',
+	'a pod RunPod lists again is read at once, not after its "not found" minute',
+);
+
 // 7. A refused shape: ports dropped → the minimal selection still reads; refused everywhere → schema.
 const refused = {
 	body: {
@@ -379,4 +435,4 @@ assert.equal(
 	`the fallback is cached, asked ${count('coarse')} times on the next poll`,
 );
 
-console.log('check:runpod-status — 10 scenarios passed');
+console.log('check:runpod-status — 11 scenarios passed');
