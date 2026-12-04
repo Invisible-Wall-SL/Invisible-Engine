@@ -471,7 +471,6 @@ const readPlan = () => {
 };
 
 if (opt.phase === 'plan') {
-	if (process.env.GITHUB_RUN_ATTEMPT === '1') abort('TEMP test: forced plan abort on attempt 1');
 	const { thePlan, contracts, fromR2 } = await plan();
 	try {
 		writeContracts(out, contracts, { fromR2 });
