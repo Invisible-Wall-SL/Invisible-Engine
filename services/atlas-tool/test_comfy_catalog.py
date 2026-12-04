@@ -104,7 +104,11 @@ class FakeBatch:
     ComfyUI probes plus the endpoint constants `refresh()` reads."""
 
     COMFY_BASE = "http://comfy.test"
-    CF_HEADERS = {"User-Agent": "InvisibleAtlas/1.0"}
+    # Fake values standing for the shared tunnel's Access token, so a test can
+    # see which hosts it reaches.
+    CF_HEADERS = {"User-Agent": "InvisibleAtlas/1.0",
+                  "CF-Access-Client-Id": "tunnel-id",
+                  "CF-Access-Client-Secret": "tunnel-secret"}
 
     def __init__(self, *, alive: bool = False,
                  lists: dict[tuple[str, str], list[str]] | None = None):
@@ -302,10 +306,10 @@ def test_refresh_reads_the_configured_catalog_url() -> None:
         cc.os.environ.pop("COMFY_CATALOG_URL", None)
     check("an unprobed list is merged forward, not dropped",
           sorted(st2.doc(POD)["fields"]), sorted([CKPT_KEY, "RMBG|model"]))
-    # The CF Access / User-Agent headers must ride along or Cloudflare 403s the
-    # request as `Python-urllib` — the trap that cost hours once already.
-    check("every probe carried the CF headers",
-          all(h == FakeBatch.CF_HEADERS for h in sent_headers), True)
+    # A pinned reader is a RunPod host: the User-Agent rides along (a proxy 403s
+    # `Python-urllib`), the tunnel's Access token never does.
+    check("every pinned-reader probe carried the User-Agent and nothing else",
+          [h for h in sent_headers if h != UA_ONLY], [])
 
 
 def test_refresh_answering_but_listing_nothing_keeps_the_catalog() -> None:
@@ -481,6 +485,95 @@ def test_a_pinned_url_still_wins_and_no_pods_is_explained() -> None:
     check("a failed discovery never PUTs", st.puts, [])
 
 
+UA_ONLY = {"User-Agent": "InvisibleAtlas/1.0"}
+
+
+def _cf_access(headers: dict) -> list[str]:
+    return sorted(k for k in headers if k.lower().startswith("cf-access"))
+
+
+def test_the_tunnel_token_never_reaches_a_pod() -> None:
+    """`CF_HEADERS` carry the shared tunnel's Cloudflare Access token, issued for
+    our own tunnel. A RunPod pod, discovered or pinned, is a third party: every
+    read of it (the `/system_stats` probe, the `/object_info` lists, a
+    blueprint's node contracts) carries the User-Agent and no `CF-Access-*`
+    header. The tunnel itself still gets the token, or Cloudflare refuses it."""
+    import comfy_specs
+
+    class OnePod:
+        def running_pods(self):
+            return [{"id": "p1", "name": "RTX 4090",
+                     "urls": ["https://p1-8189.proxy.runpod.net",
+                              "https://p1-8188.proxy.runpod.net"]}]
+
+    sent: list[tuple[str, dict]] = []
+
+    def answer(url: str, headers: dict, timeout: float | None = None) -> dict:
+        sent.append((url, dict(headers)))
+        if url.startswith("https://p1-8189"):
+            raise OSError("no forwarder on this pod")  # so both ports are probed
+        if url.endswith("/system_stats"):
+            return {"system": {}}
+        node = url.rsplit("/", 1)[-1]
+        return {node: {"input": {"required": {"ckpt_name": [["m.safetensors"]]}}}}
+
+    real_rp, real_get, real_specs_batch = (cc.runpod_control, cc._http_get_json,
+                                           comfy_specs.batch_atlas)
+    batch = FakeBatch(alive=True)
+    install(FakeStorage(), batch)
+    # comfy_specs holds its own batch_atlas; offline its CF_HEADERS carry no
+    # token, so a leak through it would be invisible without the fake.
+    comfy_specs.batch_atlas = batch             # type: ignore[assignment]
+    cc.runpod_control = OnePod()                # type: ignore[assignment]
+    cc._http_get_json = answer                  # type: ignore[assignment]
+    cc.os.environ.pop("COMFY_CATALOG_URL", None)
+    comfy_specs._cache.clear()
+    try:
+        cc.refresh([CKPT], target="pod", http_get=answer)
+        comfy_specs.specs_for_classes(["CheckpointLoaderSimple"], target="pod")
+        discovered = list(sent)
+        sent.clear()
+        cc.os.environ["COMFY_CATALOG_URL"] = "https://pinned-8188.proxy.runpod.net"
+        comfy_specs._cache.clear()
+        cc.refresh([CKPT], target="pod", http_get=answer)
+        comfy_specs.specs_for_classes(["CheckpointLoaderSimple"], target="pod")
+        pinned = list(sent)
+        sent.clear()
+        cc.refresh([CKPT], target="local", alive=lambda: True, http_get=answer)
+        comfy_specs._read_class("http://comfy.test", "CheckpointLoaderSimple", "local")
+        local = list(sent)
+    finally:
+        cc.os.environ.pop("COMFY_CATALOG_URL", None)
+        cc.runpod_control, cc._http_get_json = real_rp, real_get  # type: ignore[assignment]
+        comfy_specs.batch_atlas = real_specs_batch
+        comfy_specs._cache.clear()
+        cc._pending.clear()
+
+    obj = "/object_info/CheckpointLoaderSimple"
+    check("the discovered pod was probed on both ports, then read for lists and contracts",
+          [url for url, _ in discovered],
+          ["https://p1-8189.proxy.runpod.net/system_stats",
+           "https://p1-8188.proxy.runpod.net/system_stats",
+           f"https://p1-8188.proxy.runpod.net{obj}",
+           "https://p1-8189.proxy.runpod.net/system_stats",
+           "https://p1-8188.proxy.runpod.net/system_stats",
+           f"https://p1-8188.proxy.runpod.net{obj}"])
+    check("the pinned reader was read for lists and contracts",
+          [url for url, _ in pinned if url.startswith("https://pinned")],
+          ["https://pinned-8188.proxy.runpod.net/system_stats",
+           f"https://pinned-8188.proxy.runpod.net{obj}",
+           "https://pinned-8188.proxy.runpod.net/system_stats",
+           f"https://pinned-8188.proxy.runpod.net{obj}"])
+    check("no request to a pod carried a CF-Access header",
+          [(url, _cf_access(h)) for url, h in discovered + pinned if _cf_access(h)], [])
+    check("every request to a pod carried the User-Agent and nothing else",
+          [url for url, h in discovered + pinned if h != UA_ONLY], [])
+    check("the tunnel was read for lists and contracts",
+          [url for url, _ in local], [f"http://comfy.test{obj}"] * 2)
+    check("and every request to the tunnel carried its token",
+          [url for url, h in local if h != FakeBatch.CF_HEADERS], [])
+
+
 def test_run_on_setting_maps_to_the_render_env() -> None:
     saved = cc.os.environ.get("COMFY_TRANSPORT")
     try:
@@ -584,6 +677,7 @@ if __name__ == "__main__":
                    test_targets_never_substitute_for_each_other,
                    test_a_running_pod_is_found_without_any_env_var,
                    test_a_pinned_url_still_wins_and_no_pods_is_explained,
+                   test_the_tunnel_token_never_reaches_a_pod,
                    test_run_on_setting_maps_to_the_render_env,
                    test_load_survives_a_broken_or_absent_catalog,
                    test_commit_live_is_content_gated,

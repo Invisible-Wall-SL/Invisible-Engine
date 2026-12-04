@@ -159,7 +159,7 @@ def _read_class(base: str, cls: str, target: str) -> dict | None:
         return hit[1]
     try:
         info = comfy_catalog._http_get_json(f"{base}/object_info/{cls}",
-                                            dict(batch_atlas.CF_HEADERS), _TIMEOUT)
+                                            comfy_catalog.probe_headers(target), _TIMEOUT)
         norm = normalize_class(info.get(cls) if isinstance(info, dict) else None)
     except (HTTPError, URLError, KeyError, ValueError, TypeError,
             ConnectionError, TimeoutError, OSError):
