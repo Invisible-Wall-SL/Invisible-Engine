@@ -19,8 +19,8 @@
 		projectKey: string;
 		/** Preselect the font to replace (the View tab's "Swap…" on a card). */
 		fromId?: string | null;
-		/** Open the Import / Generate tab, to make the replacement font first. */
-		onmake: (tab: 'import' | 'generate') => void;
+		/** Open the Upload font / Import / Generate tab, to make the replacement font first. */
+		onmake: (tab: 'upload' | 'import' | 'generate') => void;
 	}
 
 	let { sample, size, projectKey, fromId = null, onmake }: Props = $props();
@@ -88,7 +88,8 @@
 		<InfoTip label="Font swap">
 			Point every use of one font at another across this project: Scene Editor text and components,
 			project components and their defaults, Flow messages and Symbols. Need a new font to swap in?
-			Make it in <button class="link" onclick={() => onmake('import')}>Import</button> or
+			Make it in <button class="link" onclick={() => onmake('upload')}>Upload font</button>,
+			<button class="link" onclick={() => onmake('import')}>Import</button> or
 			<button class="link" onclick={() => onmake('generate')}>Generate</button> first.
 		</InfoTip>
 	</div>
