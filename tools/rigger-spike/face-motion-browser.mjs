@@ -23,6 +23,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { ESBUILD } from './esbuild.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -282,6 +283,7 @@ try {
 		document.getElementById("loadRigBtn").click();
 		return true;
 	})()`);
+	await evaluate(answerLeaveRig());
 	await waitFor(
 		'[...document.querySelectorAll("#list .item .nm")].some((n) => n.textContent === "face")',
 		30000,

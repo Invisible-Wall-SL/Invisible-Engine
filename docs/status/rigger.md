@@ -25,14 +25,14 @@ Online 4.2-format skeleton editor at `/rigger` (launcher-native, full-page, `rig
 - **Bounds** — the frame that fills a symbol cell, read where the header puts it (`authoredRigBox`) by `/symbols`, the Scene Editor and the game (`<RigProvider anchor={0.5}>`: a rig's anchor is a point of this frame). A carrier rig (bindings, no art) is sized from its bound clips' declared boxes, or seeded for hand-drawing.
 - **Origin** — a rig placed on a screen sits by its skeleton origin (the Scene Editor and the game put it on the node's x/y); fitting into a box (a symbol cell) is what reads the Bounds frame. The origin is the amber ⊕ on the stage with Bones or Bounds on, and **⊕ Centre origin** moves the root bone(s) so the frame's centre is the origin (`centreRigOrigin`), naming the root on an FX / clip binding with no bone or slot so the game keeps drawing it where the Rigger did.
 - **Atlas snapshot** — a bundle carries a frozen copy of its source sheet's geometry; `ensureBundleAtlasFresh` re-derives it on the read and bake paths when the source revision drifts, and **⟳ Re-sync atlas** forces it. Manifest geometry is reconciled against the TexturePacker JSON on read (never the trim). The bundle's page is the sheet page with each rotated region turned 180° (the Rigger and the editor read it); the game never downloads it: while the bundle is in sync with its sheet, `exportRigBundle` ships the sheet's own page through the page store with those regions read clockwise (`rotate:270`), so a rig and its sheet share one file and one texture.
-- **Save** — `.irig` saves are ETag-conditional (a colleague's newer save prompts; the retry is `If-Match` on the version shown), refused with 422 when the rig would not load again (`irigDocProblem`), backed up to `<client>/<project>/rigger-backups/<dir>/<stem>/` (20 kept) and restorable from **🕘**; the tab warns before closing with unsaved rig or cinematic edits, and opening another rig over unsaved edits asks first. A rig that fails to open leaves no rig open — the document, the selection and the save precondition change together — so nothing can be saved under its name, while 🕘 can still restore an earlier save of it. The rig and animation library saves create only (a taken name shows who saved it and when; the confirmed overwrite is `If-Match` on that entry), and the rig library refuses a rig that would not load (the tab's full parse, then `irigDocProblem`); applying or importing a library rig that would not load is refused too. `＋ New rig` / upload refuse a name that differs from an existing bundle only by case, even when both are created at once, and a create that died after its claim does not keep the name: its lone `.irig` (unlisted, no atlas, untouched for 10 minutes) is backed up to 🕘 and reclaimed. Every `skeletons.json` rebuild (save, new, upload, delete, the editor's reindex) goes through `reindexProjectSkeletons`, so an atlas-less rig is never dropped from the index.
+- **Save** — `.irig` saves are ETag-conditional (a colleague's newer save prompts; the retry is `If-Match` on the version shown), refused with 422 when the rig would not load again (`irigDocProblem`), backed up to `<client>/<project>/rigger-backups/<dir>/<stem>/` (20 kept) and restorable from **🕘**; the tab warns before closing with unsaved rig or cinematic edits, and opening, creating, importing or tweaking another rig over unsaved edits asks first in the page (💾 Save, then … / Don't save / Cancel; `confirmLeaveRig`). Unsaved means the open rig differs from its last save (`rigHist.saved`), not that an edit happened. A rig that fails to open leaves no rig open — the document, the selection and the save precondition change together — so nothing can be saved under its name, while 🕘 can still restore an earlier save of it. The rig and animation library saves create only (a taken name shows who saved it and when; the confirmed overwrite is `If-Match` on that entry), and the rig library refuses a rig that would not load (the tab's full parse, then `irigDocProblem`); applying or importing a library rig that would not load is refused too. `＋ New rig` / upload refuse a name that differs from an existing bundle only by case, even when both are created at once, and a create that died after its claim does not keep the name: its lone `.irig` (unlisted, no atlas, untouched for 10 minutes) is backed up to 🕘 and reclaimed. Every `skeletons.json` rebuild (save, new, upload, delete, the editor's reindex) goes through `reindexProjectSkeletons`, so an atlas-less rig is never dropped from the index.
 - **Undo / redo** — ↶ ↷ and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y over a bounded snapshot history of
   `rawDoc` plus the selection, skin on stage and open clip (`historyNote` / `historyFlush` /
   `historyStep` in `view.html`). A step is one user action, one pointer gesture, a burst of typing in
   one field (≤ 800 ms gaps), or a `historyStep` operation (delete cascades, convert, import,
   auto-weights, 🩹 Repair). Cinematic keeps its own history for its own document; the rig's takes the
   keys everywhere else, tweaking included. Local to the tab, never saves, an undo leaves the rig
-  unsaved; any open clears it. Capped at 100 steps and 64 MB.
+  unsaved unless it lands on the saved rig; any open clears it. Capped at 100 steps and 64 MB.
 - **Libraries** — cross-project rig + animation libraries (Postgres catalog rows); copy/paste or save/load a clip, save/apply/import a whole rig.
 - **Rig templates** — Bust with face, Half body, Full body and Full body with face, each a preset of
   pieces defined once (`rigTemplateBody.ts`: a two-bone neck, head and face, arms, hands, legs) with
@@ -235,6 +235,24 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-03 — **The "unsaved changes" prompt is the page's own, says which rig it means, and
+  offers 💾 first; only a real difference from the last save is unsaved (Rigger).** The owner
+  clicked 🦴 Create rig in 🎞 Frame to rig and got a browser `confirm()` naming
+  `rig_Nelly_Testv2`, the rig open behind the dialog. They read it as about the cut, which has no
+  💾 there. Now `confirmLeaveRig` is an in-page dialog (💾 Save, then create / Don't save /
+  Cancel) for every open, create, import and tweak. From 🎞 or 🗺 it says the rig is the one
+  behind the dialog and that the dialog's cut or mapping is not affected. A 💾 that fails says
+  why in the dialog and replaces nothing, and its Escape no longer also closes the dialog under it.
+  `dirty` was also set where nothing was left to save: an undo back to the saved rig, an edit
+  typed back, a 3D clip re-baked on view (`adoptBake3d`), the Bounds placeholder shown on a rig
+  with no art. And a save cleared it over edits made while it was on its way, or over a 🗺
+  mapping it could not store. The history now keeps the stored state (`rigHist.saved`: set on
+  open, by each save from what it sent and the mapping as stored, and carried by derived changes
+  through `historyDerived`), and `dirty` is "the open step differs from it". What the owner's rig
+  held is unknown (prod R2 not read). Gates: `rig-switch.mjs` (60 checks, 10 mutants),
+  `rig-undo.mjs` updated (92 checks, 13 mutants); the spikes that open rigs over edits answer the
+  dialog through `tools/rigger-spike/leave-rig.mjs`.
 
 - 2026-12-03 — **🎨 The head's redraw keeps the kept cut's outline, removes the hand and glasses
   instead of redrawing them, and leaves no seam (atlas-tool).** The owner, after #2049/#2050, on

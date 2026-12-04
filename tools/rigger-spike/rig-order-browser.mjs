@@ -23,6 +23,7 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, extname } from 'node:path';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { CLICK_SAVE } from './view-save.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -186,6 +187,7 @@ try {
 		await evaluate(
 			'window.confirm = () => true; window.alert = () => {}; window.prompt = () => "x"; true',
 		);
+		await evaluate(answerLeaveRig());
 		ok('the rig opens', await openRig('Wclash'));
 		ok(
 			'opening changes nothing: same orders, not unsaved',

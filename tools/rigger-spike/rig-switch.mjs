@@ -2,6 +2,7 @@
 // and what happens to the rig it replaces.
 //
 //   node tools/rigger-spike/rig-switch.mjs
+//   node tools/rigger-spike/rig-switch.mjs --mutants   # every planted mutant must fail the gate
 //
 // Drives the REAL `apps/launcher-api/static/rigger/view.html` in a REAL Chromium against a fake
 // launcher API serving three copies of the shipped `anticipation` rig: S, T and "S-broken", whose
@@ -13,7 +14,14 @@
 // `S-broken` with S-broken's own ETag, the precondition passed, and S-broken.irig was overwritten
 // with S; 📦 offered S to the library under S-broken's name. Checked here, the way an author gets
 // there:
-//   - opening another rig over unsaved edits asks first, and Cancel keeps them;
+//   - opening another rig over unsaved edits asks first, in the page (not a browser confirm), and
+//     Cancel keeps them; 💾 Save, then open saves them first, and a save that fails says why in the
+//     dialog and replaces nothing;
+//   - asked from 🎞 Frame to rig's 🦴 Create rig (reported 2026-12-03: the owner read the prompt as
+//     about the cut), the dialog says the rig is the one behind it and the cut is kept, shows above
+//     it, and its Escape cancels the prompt alone;
+//   - only a real difference from the last save asks: an edit undone or typed back does not, an
+//     edit made while a save was on its way does;
 //   - a failed open leaves NO rig open: no document, nothing on stage, ⤓ .irig / 💾 / 📦 disabled,
 //     and not a byte sent when they are called anyway; 🕘 History stays available for the rig that
 //     failed, and restoring an earlier save opens it again;
@@ -28,11 +36,91 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, extname } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
 const STATIC = fileURLToPath(new URL('apps/launcher-api/static/', ROOT));
 const RIG_DIR = fileURLToPath(new URL('apps/lines/static/assets/spines/anticipation/', ROOT));
+
+// ------------------------------------------------------------------ mutants ----
+// Each one breaks ONE guarantee of the unsaved-rig prompt; the gate must fail on every one of them.
+const MUTANTS = {
+	'a browser confirm again': [
+		'  if (!dirty) return true;\n  leaveRigDone(false);',
+		'  if (!dirty) return true;\n  return confirm("“" + rigLabel(selected) + "” has unsaved changes.\\n\\n" + doing + " discards them. Continue?");',
+	],
+	'no word of the rig behind the dialog': [
+		'(over ? "That is the rig open in the Rigger, behind this dialog. " : "")',
+		'""',
+	],
+	'💾 goes on without saving': ['try { await saveToR2(); } finally', 'try { } finally'],
+	'a failed save replaces the rig anyway': [
+		'  if (!dirty) return leaveRigDone(true);\n  const err = $("#err");',
+		'  return leaveRigDone(true);\n  const err = $("#err");',
+	],
+	'Escape reaches the dialog under it': ['    e.stopImmediatePropagation();\n', ''],
+	'an undo back to the saved rig is unsaved': [
+		'dirty = entry.doc !== rigHist.saved;',
+		'dirty = true;',
+	],
+	'an edit typed back is unsaved': [
+		'  dirty = rigHist.present.doc !== rigHist.saved;\n  rigHist.pendingSel = null;',
+		'  rigHist.pendingSel = null;',
+	],
+	'a save forgets the edits made on its way': [
+		'if (gen === rigGen) dirty = rigHist.pending || (!!rigHist.present && rigHist.present.doc !== rigHist.saved);',
+		'if (gen === rigGen) dirty = false;',
+	],
+	'a save does not record what it stored': [
+		'    if (gen === rigGen) rigHist.saved = historyStoredSheet(sentHist);\n',
+		'',
+	],
+	'a mapping the save could not store reads as saved': [
+		'p[4] = sheetSrc.text;',
+		'p[4] = sheetSrc.doc ? JSON.stringify(sheetSrc.doc) : "";',
+	],
+};
+
+if (process.argv.includes('--mutants')) {
+	let caught = 0;
+	const missed = [];
+	for (const name of Object.keys(MUTANTS)) {
+		const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+			env: { ...process.env, RIG_SWITCH_MUTANT: name },
+			encoding: 'utf8',
+		});
+		const verdict = r.stdout
+			.split('\n')
+			.filter((l) => l.startsWith('  ✗'))
+			.slice(0, 2);
+		if (r.status === 1) {
+			caught++;
+			console.log(`  ✓ caught: ${name}\n      ${verdict.join('\n      ')}`);
+		} else {
+			missed.push(name);
+			console.log(
+				`  ✗ NOT caught: ${name} (exit ${r.status})\n${r.stdout.slice(-600)}${r.stderr.slice(-400)}`,
+			);
+		}
+	}
+	console.log(
+		`\n${missed.length ? '✗ FAIL' : '✅ PASS'} — ${caught}/${caught + missed.length} mutants caught`,
+	);
+	process.exit(missed.length ? 1 : 0);
+}
+
+let html = readFileSync(join(STATIC, 'rigger/view.html'), 'utf8');
+const mutant = process.env.RIG_SWITCH_MUTANT;
+if (mutant) {
+	const [from, to] = MUTANTS[mutant] ?? [];
+	if (!from || !html.includes(from)) {
+		console.log(`mutant "${mutant}" no longer applies — update it to the code`);
+		process.exit(2);
+	}
+	html = html.replace(from, to);
+}
 
 // ------------------------------------------------------------------ the fake launcher ----
 
@@ -74,13 +162,18 @@ const ENTRIES = Object.entries(RIGS).map(([name, rig], id) => ({
 // The stored `.irig` ETag per stem (null = none yet). S-broken HAS one — its precondition passing is
 // what let the cross-rig save through.
 const etags = { S: null, 'S-broken': 'etag-B-1', T: null };
-const posted = { saves: [], library: [], restores: [], creates: 0 };
+const posted = { saves: [], library: [], restores: [], creates: 0, frameRigs: 0 };
 // Slow answers, to hold the page inside a window: a save in flight, a rig loading, a text document
 // still on its way.
 const delay = { save: 0, skeleton: 0, text: 0 };
+// A save the store refuses (its message), for the step where 💾 in the prompt fails.
+const refuse = { save: null };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // Rig text documents (localized art), by rig — given to S only for the step that checks one.
 const TEXT = {};
+// 🗺 sheet mappings (sheet.json), by rig — given to S only for the step that checks one. Storing one
+// fails: the save writes the rig and only says the mapping was not kept.
+const SHEET = {};
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -110,7 +203,7 @@ const server = createServer(async (req, res) => {
 	const jsonOut = (v, code = 200) => send(code, MIME['.json'], JSON.stringify(v));
 	const traced = (body) => body.skeleton?.skeleton?.hash ?? null;
 	try {
-		if (p === '/') return send(200, MIME['.html'], readFileSync(join(STATIC, 'rigger/view.html')));
+		if (p === '/') return send(200, MIME['.html'], html);
 		if (p === '/rig-viewer/skeletons')
 			return jsonOut({ client: 'c', project: 'p', root: 'c/p/spines', skeletons: ENTRIES });
 		if (p === '/rig-viewer/file') {
@@ -134,12 +227,14 @@ const server = createServer(async (req, res) => {
 		if (p === '/api/rigger/save') {
 			const body = JSON.parse(await readBody(req));
 			await wait(delay.save);
+			if (refuse.save) return jsonOut({ ok: false, message: refuse.save }, 500);
 			posted.saves.push({ stem: body.stem, baseEtag: body.baseEtag, doc: traced(body) });
 			const stored = etags[body.stem] ?? null;
 			if (body.baseEtag !== stored)
 				return jsonOut({ ok: false, error: 'conflict', etag: stored, message: 'stale' }, 409);
 			etags[body.stem] = `etag-${body.stem}-${posted.saves.length}`;
-			return jsonOut({ ok: true, saved: true, key: 'x', etag: etags[body.stem], count: 3 });
+			// As riggerIrigWrite answers a save that landed (`saved` is only on its atlas-missing 400).
+			return jsonOut({ ok: true, etag: etags[body.stem], count: 3 });
 		}
 		if (p === '/api/rigger/rigs/save') {
 			const body = JSON.parse(await readBody(req));
@@ -168,6 +263,18 @@ const server = createServer(async (req, res) => {
 		if (p === '/api/rigger/new') {
 			posted.creates++;
 			return send(500, 'text/plain', 'this gate creates no rigs');
+		}
+		if (p === '/api/rigger/from-frame/sheet') {
+			posted.frameRigs++;
+			return send(500, 'text/plain', 'this gate makes no frame rigs');
+		}
+		if (p === '/api/rigger/from-sheet') {
+			if (req.method !== 'GET')
+				return jsonOut({ ok: false, message: 'the mapping store is down' }, 500);
+			const name = Object.keys(RIGS).find((n) => b64(n) === url.searchParams.get('dir'));
+			return SHEET[name]
+				? jsonOut({ sheet: SHEET[name], etag: `sheet-${name}` })
+				: jsonOut({}, 404);
 		}
 		if (p === '/api/rigger/text' && req.method === 'GET') {
 			const name = Object.keys(RIGS).find((n) => b64(n) === url.searchParams.get('dir'));
@@ -225,7 +332,9 @@ async function step(title, fn) {
 const q = JSON.stringify;
 /**
  * Every confirm is recorded and answered with `__answer`, alerts are recorded (a native dialog would
- * block the page), and ⤓ downloads are recorded, not made.
+ * block the page), and ⤓ downloads are recorded, not made. The page's own unsaved-rig prompt is
+ * recorded as "dialog: title | message | kept note | 💾 button" and answered the same way, by its
+ * buttons: true = Don't save, false = Cancel, "save" = 💾 Save, then …, "none" = left open.
  */
 const stubDialogs = () =>
 	evaluate(`(() => {
@@ -239,8 +348,10 @@ const stubDialogs = () =>
 			return click.call(this);
 		};
 		return true;
-	})()`);
-const answer = (yes) => evaluate(`window.__asked = []; window.__answer = ${yes}; true`);
+	})()`).then(() => evaluate(answerLeaveRig('window.__answer')));
+const answer = (yes) => evaluate(`window.__asked = []; window.__answer = ${q(yes)}; true`);
+const leaveOpen = () =>
+	evaluate('document.getElementById("leaveRigModal").classList.contains("open")');
 /** What the tool holds and shows: selection, document, stage, precondition, buttons, outline. */
 const state = () =>
 	evaluate(`(() => {
@@ -273,6 +384,11 @@ const clickRig = (name) =>
 	})()`);
 async function openFromList(name) {
 	const found = await clickRig(name);
+	// A prompt answered 💾 saves first: the open starts once it closes.
+	await waitFor(
+		'!document.getElementById("leaveRigModal").classList.contains("open") || window.__answer === "none" || !!document.getElementById("leaveRigErr").textContent',
+		30000,
+	);
 	await settle();
 	return found;
 }
@@ -301,11 +417,16 @@ try {
 		await openFromList('S-broken');
 		const asked = await evaluate('window.__asked');
 		ok(
-			'opening another rig asks first, naming both',
+			'opening another rig asks first, in the page, naming both',
 			asked.length === 1 &&
-				/unsaved/.test(asked[0]) &&
-				asked[0].includes('“S”') &&
-				asked[0].includes('S-broken'),
+				asked[0].startsWith('dialog: “S” has unsaved changes') &&
+				asked[0].includes('Opening “S-broken” replaces it in the Rigger') &&
+				asked[0].includes('💾 Save, then open'),
+			q(asked),
+		);
+		ok(
+			'…and nothing in it speaks of a dialog behind',
+			!/behind|kept/.test(asked[0] ?? ''),
 			q(asked),
 		);
 		const s = await state();
@@ -445,7 +566,7 @@ try {
 		const asked = await evaluate('window.__asked');
 		ok(
 			'opening T over unsaved edits asks first',
-			asked.length === 1 && asked[0].includes('“S-broken”'),
+			asked.length === 1 && asked[0].startsWith('dialog: “S-broken”'),
 			q(asked),
 		);
 		// The switch drops the open document before anything is fetched, so there is no moment in
@@ -476,7 +597,13 @@ try {
 		await answer(false);
 		await evaluate('document.getElementById("newRigName").value = "fresh"; createNewRig()');
 		const asked = await evaluate('window.__asked');
-		ok('creating a rig asks first', asked.length === 1 && asked[0].includes('“T”'), q(asked));
+		ok(
+			'creating a rig asks first',
+			asked.length === 1 &&
+				asked[0].startsWith('dialog: “T”') &&
+				asked[0].includes('💾 Save, then create'),
+			q(asked),
+		);
 		ok('…and Cancel creates nothing', posted.creates === 0, posted.creates);
 		const s = await state();
 		ok(
@@ -486,7 +613,176 @@ try {
 		);
 	});
 
-	await step('10. a save still in flight when another rig opens', async () => {
+	await step("10. 🎞 Frame to rig's 🦴 Create rig over unsaved edits", async () => {
+		// T holds step 9's edits. The cut is the dialog's; the prompt is about T, the rig behind it.
+		await answer('none');
+		// The dialog opens (and lays out) empty; a stand-in cut is enough to reach 🦴's prompt.
+		await evaluate('document.getElementById("f2rModal").classList.add("open"); true');
+		await wait(300);
+		await evaluate(`(() => {
+			f2r.cut = { job: "job-80", etag: "cut-1", size: [10, 10], parts: [] };
+			document.getElementById("f2rName").value = "NellyRigtest_rigv3";
+			window.__created = f2rCreate();
+			return true;
+		})()`);
+		const asked = await evaluate('window.__asked');
+		const said = asked[0] ?? '';
+		ok(
+			'it asks in the page, about the rig open behind the dialog',
+			asked.length === 1 &&
+				said.startsWith('dialog: “T” has unsaved changes') &&
+				said.includes('That is the rig open in the Rigger, behind this dialog.') &&
+				said.includes('Creating “NellyRigtest_rigv3” replaces it in the Rigger.'),
+			q(asked),
+		);
+		ok(
+			'…says the cut and its touch-ups are kept',
+			said.includes('Frame to rig cut and its touch-ups are kept'),
+			said,
+		);
+		ok('…and offers to save T first', said.endsWith('💾 Save, then create'), said);
+		ok(
+			'it shows above Frame to rig',
+			await evaluate(`(() => {
+				const b = document.querySelector("#leaveRigModal .modal-box").getBoundingClientRect();
+				const el = document.elementFromPoint(b.left + b.width / 2, b.top + 12);
+				return !!el && !!el.closest("#leaveRigModal");
+			})()`),
+		);
+		await evaluate(
+			'document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); true',
+		);
+		await evaluate('window.__created.then(() => true)');
+		const open = await evaluate(
+			'({ leave: document.getElementById("leaveRigModal").classList.contains("open"), f2r: document.getElementById("f2rModal").classList.contains("open") })',
+		);
+		ok(
+			'Escape cancels the prompt alone: Frame to rig stays open',
+			!open.leave && open.f2r,
+			q(open),
+		);
+		ok('…nothing is made', posted.frameRigs === 0 && posted.creates === 0, q(posted));
+		const s = await state();
+		ok(
+			'…and T stays open, edits and all',
+			s.selected === 'T.json' && s.doc === 'rig-T' && s.dirty === true,
+			q(s),
+		);
+		await evaluate(
+			'f2r.cut = null; document.getElementById("f2rModal").classList.remove("open"); document.getElementById("f2rName").value = ""; true',
+		);
+	});
+
+	await step('11. 💾 Save, then open', async () => {
+		const n = posted.saves.length;
+		await answer('save');
+		await openFromList('S');
+		const asked = await evaluate('window.__asked');
+		ok('asked once, about T', asked.length === 1 && asked[0].startsWith('dialog: “T”'), q(asked));
+		const saved = posted.saves.slice(n);
+		ok(
+			"T's edits are saved as T first",
+			saved.length === 1 &&
+				saved[0].stem === 'T' &&
+				saved[0].doc === 'rig-T' &&
+				saved[0].baseEtag !== null,
+			q(saved),
+		);
+		const s = await state();
+		ok(
+			'…then S opens, clean',
+			!(await leaveOpen()) && s.selected === 'S.json' && s.doc === 'rig-S' && s.dirty === false,
+			q(s),
+		);
+	});
+
+	await step('12. a 💾 in the prompt that fails says why there, and replaces nothing', async () => {
+		await edit();
+		refuse.save = 'the store is full';
+		await answer('save');
+		await openFromList('T');
+		const err = await evaluate('document.getElementById("leaveRigErr").textContent');
+		ok(
+			'the prompt stays open and says why',
+			(await leaveOpen()) && err === 'Not saved: the store is full',
+			q(err),
+		);
+		let s = await state();
+		ok(
+			'…and S is still open, unsaved',
+			s.selected === 'S.json' && s.doc === 'rig-S' && s.dirty === true,
+			q(s),
+		);
+		refuse.save = null;
+		await evaluate('document.getElementById("leaveRigCancel").click(); true');
+		s = await state();
+		ok(
+			'Cancel then keeps S, edits and all',
+			!(await leaveOpen()) && s.selected === 'S.json' && s.dirty === true,
+			q(s),
+		);
+	});
+
+	await step('13. only a real difference from the last save is unsaved', async () => {
+		const tick = () => wait(60); // an edit's undo step closes on a 0 ms timer
+		await tick();
+		await evaluate('rigUndo(); true');
+		ok(
+			"an undo back to S as saved leaves nothing unsaved, and closing doesn't warn",
+			(await evaluate('dirty')) === false && !(await closeWarns()),
+		);
+		await answer(false);
+		ok(
+			'…so opening another rig does not ask',
+			(await evaluate('confirmLeaveRig("Opening “T”", "open")')) === true &&
+				(await evaluate('window.__asked')).length === 0,
+		);
+		await evaluate('rigRedo(); true');
+		ok('a redo of the edit is unsaved again', (await evaluate('dirty')) === true);
+		await evaluate('rigUndo(); true');
+		const x0 = await evaluate('rawDoc.bones[0].x ?? null');
+		await edit();
+		await tick();
+		await evaluate(
+			`(() => { const x0 = ${q(x0)}; if (x0 === null) delete rawDoc.bones[0].x; else rawDoc.bones[0].x = x0; markDirty(); return true; })()`,
+		);
+		await tick();
+		ok('an edit put back by hand leaves nothing unsaved', (await evaluate('dirty')) === false);
+		delay.save = 800;
+		await edit();
+		await evaluate('window.__saving = saveToR2(); true');
+		await wait(150);
+		await edit();
+		await evaluate('window.__saving.then(() => true)');
+		delay.save = 0;
+		await tick();
+		ok(
+			'an edit made while a save was on its way stays unsaved',
+			(await evaluate('dirty')) === true && (await closeWarns()),
+		);
+		await evaluate('saveToR2().then(() => true)');
+		ok('…until the next 💾', (await evaluate('dirty')) === false);
+
+		// A rig made from a sheet keeps its mapping beside it; a 💾 that stores the rig but not a
+		// changed mapping leaves the mapping unsaved.
+		SHEET.S = { template: 'half', parts: { head: 'h1' } };
+		await answer(true);
+		await openFromList('S');
+		await waitFor('!!sheetSrc.doc', 10000);
+		ok('S opens clean, with its mapping', (await evaluate('dirty')) === false);
+		const n = posted.saves.length;
+		await evaluate('sheetSrc.doc.parts.head = "h2"; markDirty(); true');
+		await tick();
+		await evaluate('saveToR2().then(() => true)');
+		delete SHEET.S;
+		ok(
+			'a 💾 that stores the rig but not its changed mapping leaves the rig unsaved',
+			posted.saves.length === n + 1 && (await evaluate('dirty')) === true,
+			q({ saves: posted.saves.length - n, dirty: await evaluate('dirty') }),
+		);
+	});
+
+	await step('14. a save still in flight when another rig opens', async () => {
 		await answer(true);
 		await openFromList('S');
 		await edit();
@@ -515,7 +811,7 @@ try {
 		);
 	});
 
-	await step("11. a rig's text document still on its way when another rig opens", async () => {
+	await step("15. a rig's text document still on its way when another rig opens", async () => {
 		TEXT.S = { elements: [{ id: 'title', key: 'FREE_SPINS', slot: 'text_title', variants: [] }] };
 		delay.text = 1500;
 		await openFromList('S');
@@ -533,7 +829,7 @@ try {
 		);
 	});
 
-	await step('12. the page threw nothing', async () => {
+	await step('16. the page threw nothing', async () => {
 		const thrown = pageLog.filter((l) => l.startsWith('[uncaught]'));
 		ok('no uncaught exception', thrown.length === 0, thrown.join(' | '));
 	});
