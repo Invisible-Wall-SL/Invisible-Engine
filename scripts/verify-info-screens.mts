@@ -19,8 +19,10 @@
 //      component they place is a built-in `collectComponentIds` collects (so they ship);
 //   6. the scroll, measured-column and payline-grid geometry;
 //   Phase 5: the rule card's picture (symbol art or an atlas frame) at its size and side through
-//   value bindings, the theme heading colour on the cards, the seed's dim stopping at the page
-//   bottom in the theme colour, the coded overlay reading the same, and the HUD lifted over a screen.
+//   value bindings, the theme heading colour on the cards (the title's, then the accent's, when it
+//   sets none — one helper for the cards, the seeds and the coded overlay), the HUD lifted over a
+//   screen, and THE PAGE'S FOOT: one line for the coded overlay and the clip `<InfoScreens>` puts on
+//   an authored screen, a scroll viewport ending at it, and the seeds laid out above it per layout.
 
 import { readFileSync } from 'node:fs';
 
@@ -39,7 +41,8 @@ import {
 	TEXT_SOURCE_KEYS,
 	VALUE_SOURCE_KEYS,
 } from '../packages/engine-layout/src/lib/componentCatalog.ts';
-import { INFO_PAGE_DEFAULT_BOTTOM } from '../packages/game-config/src/gameInfo.ts';
+import { DEFAULT_LAYOUT_PROFILE } from '../packages/constants-shared/layoutProfile.ts';
+import { infoPageBottom, type InfoLayoutKind } from '../packages/game-config/src/gameInfo.ts';
 import {
 	INFO_RULE_BLOCK_WIDTH,
 	INFO_RULE_ICON_SIZE,
@@ -50,8 +53,11 @@ import {
 	infoBlockItems,
 	infoRuleBlockLayout,
 	infoBlocksSource,
+	infoListFootInset,
 	infoModalOf,
 	infoPageAt,
+	infoPageColours,
+	infoPageFootY,
 	infoPageIndicator,
 	infoPagesFor,
 	infoPaylineItems,
@@ -73,9 +79,11 @@ import {
 } from '../packages/engine-layout/src/lib/registerRepeaterSources.ts';
 import {
 	clampRepeaterScroll,
+	clampRepeaterView,
 	columnStackOffsets,
 	repeaterScrollMax,
 	repeaterScrollThumb,
+	repeaterViewportSize,
 } from '../packages/engine-layout/src/lib/repeaterScroll.ts';
 import {
 	SCENE_ROLE_LABELS,
@@ -485,30 +493,125 @@ const missing = missingInfoPageScenes(scenes, sections);
 const dimOf = (scene: Scene) => scene.nodes.find((n) => n.id.endsWith('-dim'));
 const plainDim = dimOf(defaultInfoPageScene(sectionById('rules')));
 check(
-	'seed backdrop: pinned to the window foot, stopping above the bar per layout by default',
+	'seed backdrop: covers the window (the game clips the screen at the page foot)',
 	plainDim?.kind === 'rect' &&
-		same(plainDim.screenAnchor, { x: 0.5, y: 1 }) &&
-		plainDim.y === -INFO_PAGE_DEFAULT_BOTTOM.desktop &&
-		plainDim.overrides?.portrait?.y === -INFO_PAGE_DEFAULT_BOTTOM.portrait &&
-		plainDim.overrides?.landscape?.y === -INFO_PAGE_DEFAULT_BOTTOM.landscape &&
+		same(plainDim.screenAnchor, { x: 0.5, y: 0.5 }) &&
+		plainDim.y === 0 &&
+		plainDim.overrides === undefined &&
 		plainDim.color === 0x000000 &&
 		plainDim.alpha === 0.9,
 	plainDim,
 );
 const themedDim = dimOf(
-	defaultInfoPageScene(sectionById('rules'), {
-		backgroundColor: 0xff69b4,
-		backgroundAlpha: 0.7,
-		bottom: { portrait: 400 },
-	}),
+	defaultInfoPageScene(sectionById('rules'), { backgroundColor: 0xff69b4, backgroundAlpha: 0.7 }),
 );
 check(
-	'seed backdrop: the theme colour, opacity and bottom',
-	themedDim?.kind === 'rect' &&
-		themedDim.color === 0xff69b4 &&
-		themedDim.alpha === 0.7 &&
-		themedDim.overrides?.portrait?.y === -400 &&
-		themedDim.y === -INFO_PAGE_DEFAULT_BOTTOM.desktop,
+	'seed backdrop: the theme colour and opacity',
+	themedDim?.kind === 'rect' && themedDim.color === 0xff69b4 && themedDim.alpha === 0.7,
+);
+check(
+	'seed title: the theme title colour, else its accent, else gold',
+	[
+		[{ titleColor: 0x112233, accentColor: 0x445566 }, 0x112233],
+		[{ accentColor: 0x445566 }, 0x445566],
+		[{}, 0xffd24a],
+	].every(([seedTheme, fill]) => {
+		const title = defaultInfoPageScene(sectionById('rules'), seedTheme as object).nodes.find(
+			(n) => n.kind === 'text',
+		);
+		return title?.kind === 'text' && title.style?.fill === fill;
+	}),
+);
+
+// The seeds per layout: every node above the page's foot on that layout, in px from the window's
+// centre (where the layout's box is centred), and the list as tall as the room allows.
+const BUTTON_HALF = 75;
+const placedOn = (node: LayoutNode, layout: string) => ({
+	...node,
+	...(node.overrides?.[layout] ?? {}),
+});
+for (const bottoms of [{}, { desktop: 320, landscape: 300, tablet: 500, portrait: 600 }] as Partial<
+	Record<InfoLayoutKind, number>
+>[]) {
+	for (const kind of ['paytable', 'rules'] as const) {
+		const seed = defaultInfoPageScene(sectionById(kind), { bottom: bottoms });
+		for (const bucket of DEFAULT_LAYOUT_PROFILE.buckets) {
+			const layout = bucket.id as InfoLayoutKind;
+			const half = bucket.box.height / 2;
+			const footLine = half - infoPageBottom(bottoms, layout);
+			const listFoot = footLine - infoListFootInset(bucket.box.height, bucket.stacked === true);
+			const list = listOf(seed);
+			const view = repeaterViewportSize(list, layout);
+			const listTop = placedOn(list, layout).y;
+			const title = placedOn(
+				seed.nodes.find((n) => n.kind === 'text')!,
+				layout,
+			);
+			const page = placedOn(
+				seed.nodes.find((n) => n.id.endsWith('-page'))!,
+				layout,
+			);
+			const navs = ['prev', 'next'].map((side) =>
+				placedOn(
+					seed.nodes.find((n) => n.id.endsWith(`-${side}`))!,
+					layout,
+				),
+			);
+			const label = `seed ${kind} on ${layout}${bottoms.desktop ? ' (raised bottom)' : ''}`;
+			const listDrop = bucket.stacked ? 320 : 210;
+			check(
+				`${label}: title, page and list hang from the top of the box, the list hung by its top`,
+				title.y === -half + 110 &&
+					page.y === -half + (bucket.stacked ? 225 : 170) &&
+					listTop === -half + listDrop &&
+					same(list.anchor, { x: 0.5, y: 0 }),
+				{ title: title.y, page: page.y, listTop },
+			);
+			check(
+				`${label}: the list ends above the page foot, by the coded page's inset`,
+				!!view &&
+					view.height >= 120 &&
+					listTop + view.height <= listFoot + 0.5 &&
+					listTop + view.height > listFoot - 1,
+				{ listTop, height: view?.height, listFoot, footLine },
+			);
+			check(
+				bucket.stacked
+					? `${label}: ‹ page › in a row between the title and the list`
+					: `${label}: ‹ / › at the window's edges, level with the list`,
+				navs.every((nav) => nav.y + BUTTON_HALF <= footLine) &&
+					(bucket.stacked
+						? navs.every(
+								(nav) =>
+									nav.screenAnchor?.x === 0.5 &&
+									nav.y === page.y &&
+									nav.y - BUTTON_HALF >= title.y &&
+									nav.y + BUTTON_HALF <= listTop,
+							)
+						: navs[0].screenAnchor?.x === 0 &&
+							navs[1].screenAnchor?.x === 1 &&
+							navs.every((nav) => nav.y > listTop && nav.y < listTop + (view?.height ?? 0))),
+				navs.map((nav) => ({ at: nav.screenAnchor, x: nav.x, y: nav.y })),
+			);
+		}
+	}
+}
+const customProfile = {
+	fallbackBucketId: 'wide',
+	buckets: [
+		{ id: 'tall', label: 'Tall', box: { width: 900, height: 1600 }, rule: {}, stacked: true },
+		{ id: 'wide', label: 'Wide', box: { width: 2000, height: 1000 }, rule: {} },
+	],
+};
+const customSeed = defaultInfoPageScene(sectionById('rules'), {}, customProfile);
+check(
+	"seed on a project's own layouts: the fallback layout places, the others override",
+	listOf(customSeed).y === -500 + 210 &&
+		listOf(customSeed).overrides?.tall?.y === -800 + 320 &&
+		same(Object.keys(listOf(customSeed).overrides ?? {}), ['tall']) &&
+		(repeaterViewportSize(listOf(customSeed), 'tall')?.height ?? 0) >
+			(repeaterViewportSize(listOf(customSeed), 'wide')?.height ?? 0),
+	listOf(customSeed),
 );
 check(
 	'"Info pages" seeds only the uncovered pages',
@@ -565,6 +668,90 @@ check(
 	t0?.height === 320 && t0.y === 0 && t1?.y === 320,
 );
 check('scroll thumb: none when the content fits', repeaterScrollThumb(0, 600, 640) === null);
+
+// ── 7. the page's foot (Phase 5) ─────────────────────────────────────────────────────────────────
+const overridden = {
+	scroll: { height: 600, width: 960 },
+	overrides: { portrait: { height: 1200 }, tablet: { width: 800 } },
+};
+check(
+	'scroll viewport: a layout override of its width / height is that layout’s viewport',
+	same(repeaterViewportSize(overridden, 'desktop'), { width: 960, height: 600 }) &&
+		same(repeaterViewportSize(overridden, 'portrait'), { width: 960, height: 1200 }) &&
+		same(repeaterViewportSize(overridden, 'tablet'), { width: 800, height: 600 }) &&
+		same(repeaterViewportSize(overridden, undefined), { width: 960, height: 600 }) &&
+		repeaterViewportSize({}, 'desktop') === undefined &&
+		repeaterViewportSize({ ...overridden, count: { preview: 3 } }, 'desktop') === undefined,
+);
+check(
+	'scroll viewport under a floor: ends at the floor when it would cross it, else untouched',
+	clampRepeaterView(600, undefined) === 600 &&
+		clampRepeaterView(600, 900) === 600 &&
+		clampRepeaterView(600, 420) === 420 &&
+		clampRepeaterView(600, -30) === 0,
+);
+check(
+	'…so the last item is reached: the scroll range grows by what the floor cut off',
+	repeaterScrollMax(1000, clampRepeaterView(600, 420)) === 580 &&
+		repeaterScrollThumb(580, 1000, clampRepeaterView(600, 420))?.y ===
+			420 - (repeaterScrollThumb(580, 1000, 420)?.height ?? 0),
+);
+check(
+	'the page foot in the window: `bottom` design px up from the foot of the centred standard box',
+	infoPageFootY(1080, { height: 1080, scale: 1 }, 159) === 1080 - 159 &&
+		infoPageFootY(720, { height: 1080, scale: 720 / 1080 }, 300) === 520 &&
+		// A window taller than the box (a phone): the box is centred, so the foot is not the window's.
+		infoPageFootY(2254, { height: 1920, scale: 1 }, 600) === 1127 + 960 - 600 &&
+		infoPageFootY(860, { height: 1920, scale: 412 / 1080 }, 222) ===
+			430 + (960 - 222) * (412 / 1080),
+);
+check(
+	'the list inset above the foot: the coded rules page’s (readouts beside, a button row stacked)',
+	infoListFootInset(1080, false) === 1080 * 0.095 && infoListFootInset(1920, true) === 96,
+);
+check(
+	'theme colours: the title falls back to the accent, a heading to the title',
+	same(infoPageColours({ titleColor: 1, accentColor: 2, headingColor: 3 }), {
+		titleColor: 1,
+		headingColor: 3,
+	}) &&
+		same(infoPageColours({ titleColor: 1, accentColor: 2 }), { titleColor: 1, headingColor: 1 }) &&
+		same(infoPageColours({ accentColor: 2 }), { titleColor: 2, headingColor: 2 }) &&
+		infoPageColours({}).headingColor === undefined &&
+		infoPageColours(undefined).titleColor === undefined,
+);
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+const infoScreensView = read('../packages/engine-layout/src/lib/InfoScreens.svelte');
+const repeaterView = read('../packages/engine-layout/src/lib/Repeater.svelte');
+const gameFeed = read('../apps/lines/src/game/infoScreens.svelte.ts');
+check(
+	'one foot line: the coded overlay and the authored screens’ clip read `infoPageFootY`',
+	overlay.includes('infoPageFootY(ch, std, pageBottom)') &&
+		/infoPageFootY\(\s*stateLayoutDerived\.canvasSizes\(\)\.height,\s*stateLayoutDerived\.mainLayoutStandard\(\),\s*infoPageBottom\(bottom, stateLayoutDerived\.layoutKind\(\)\),/.test(
+			infoScreensView,
+		),
+);
+check(
+	'an authored screen is masked at the foot and hands it down as the scroll floor',
+	infoScreensView.includes('<Rectangle isMask width={stateLayoutDerived.canvasSizes().width} height={foot} />') && // prettier-ignore
+		infoScreensView.includes('setViewFloorContext(() => foot)') &&
+		game.includes('<InfoScreens scene={infoScreen} zIndex={0} bottom={infoScreenBottom} />') &&
+		game.includes('infoScreen ? infoManifest.theme?.bottom : undefined'),
+);
+check(
+	'a scroll viewport ends at the floor: its mask, scroll surface, range and thumb',
+	repeaterView.includes('clampRepeaterView(viewport.height, floorRoom)') &&
+		repeaterView.includes('<Rectangle isMask width={viewport.width} height={viewHeight} />') &&
+		repeaterView.includes('repeaterScrollMax(groupSize.height, viewHeight)') &&
+		repeaterView.includes('repeaterScrollThumb(scrollY, groupSize.height, viewHeight)') &&
+		!repeaterView.includes('height={viewport.height}'),
+);
+check(
+	'the cards and the coded overlay take their heading colour from one helper',
+	gameFeed.includes('const { headingColor } = infoPageColours(infoManifest.theme);') &&
+		overlay.includes('const colours = $derived(infoPageColours(t));') &&
+		overlay.includes('colours.headingColor ?? accent'),
+);
 const g = paylineGridGeometry('0,1,2,1,0', 3, 220, 110);
 check(
 	'payline grid: fitted inside the box, right of the label column',

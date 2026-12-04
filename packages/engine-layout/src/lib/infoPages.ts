@@ -63,6 +63,52 @@ export function stepInfoPage(page: number, delta: number, count: number): number
 	return clampInfoPage(page + delta, count);
 }
 
+// ─── The page's foot and colours ─────────────────────────────────────────────────────────────────
+
+/**
+ * The window y where the info page stops: `bottom` design px (`infoPageBottom`) up from the foot of
+ * the standard layout, which sits centred in a `canvasHeight`-tall window at `standard.scale`. ONE
+ * line for the coded overlay's dim and content and for the clip `<InfoScreens>` puts on an authored
+ * screen, so neither draws under the HUD band.
+ */
+export function infoPageFootY(
+	canvasHeight: number,
+	standard: { height: number; scale: number },
+	bottom: number,
+): number {
+	return canvasHeight / 2 + (standard.height / 2 - bottom) * standard.scale;
+}
+
+/**
+ * How far above the page's foot a rules list stops, in design px of a `height`-tall standard
+ * layout: the bar's readouts (side by side) and its top button row (`stacked`) rise above the foot.
+ * The coded rules page and the seeded screens' lists share it.
+ */
+export function infoListFootInset(height: number, stacked: boolean): number {
+	return height * (stacked ? 0.05 : 0.095);
+}
+
+/** The colours of `info.theme` the fallbacks below read, as numbers. */
+export interface InfoThemeColours {
+	titleColor?: number;
+	accentColor?: number;
+	headingColor?: number;
+}
+
+/**
+ * `info.theme`'s title and rule-heading colours with their fallbacks applied — the title falls back
+ * to the accent, a heading to the title — for the coded overlay, the `infoBlocks:*` items and the
+ * seeds alike. A colour still `undefined` is one the config sets nowhere: the reader's own default
+ * (the overlay's gold, the card's `headingColor` param).
+ */
+export function infoPageColours(theme: InfoThemeColours | undefined): {
+	titleColor?: number;
+	headingColor?: number;
+} {
+	const titleColor = theme?.titleColor ?? theme?.accentColor;
+	return { titleColor, headingColor: theme?.headingColor ?? titleColor };
+}
+
 /** `2 / 5` — the page indicator, empty for a single page (the coded overlay draws none then). */
 export function infoPageIndicator(page: number, count: number): string {
 	return count > 1 ? `${page + 1} / ${count}` : '';
@@ -232,7 +278,8 @@ export function infoRuleBlockLayout(
  * One page's blocks as items: `heading` (figure appended) and `body`, both translated; the picture
  * — a symbol's art as `iconKey` / `iconRig` + `iconAnimation`, an atlas region as `pictureFrame`
  * (its scoped `<manifest>::<region>` ref) — and where the card draws it ({@link infoRuleBlockLayout});
- * `info.theme.headingColor`, when set, as the card's `headingColor`.
+ * the theme's heading colour ({@link infoPageColours}), when it resolves to one, as the card's
+ * `headingColor`.
  */
 export function infoBlockItems(
 	blocks: readonly InfoBlockLike[],

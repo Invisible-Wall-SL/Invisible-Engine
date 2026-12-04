@@ -859,6 +859,21 @@ export function gameInfoArtRefs(doc: Pick<GameConfigDoc, 'info'>): {
 	return out;
 }
 
+/** Every symbol `doc.info` names as a block's picture — the hand-picked ones, which may be a
+ *  symbol the board never deals (a generated default always is one it deals). The game draws each
+ *  in its `static` art, so the stock-asset filter counts them as used. Distinct, in authored order. */
+export function gameInfoPictureSymbols(doc: Pick<GameConfigDoc, 'info'>): string[] {
+	const out = new Set<string>();
+	for (const section of Object.values(doc.info?.sections ?? {})) {
+		const pictures = [
+			...Object.values(section.blocks ?? {}).map((over) => over.picture),
+			...(section.custom ?? []).map((c) => c.picture),
+		];
+		for (const picture of pictures) if (picture?.kind === 'symbol') out.add(picture.id);
+	}
+	return [...out];
+}
+
 /**
  * The info pages this game shows: the generated pages with the author's `doc.info` applied. Pure —
  * the runtime, `/config`'s preview and the harvest all call it, each with its own `ctx`.

@@ -46,10 +46,14 @@
 	import { getRepeaterSource, type RepeaterItem } from './registerRepeaterSources';
 	import {
 		clampRepeaterScroll,
+		clampRepeaterView,
 		columnStackOffsets,
 		repeaterScrollMax,
 		repeaterScrollThumb,
+		repeaterViewportSize,
 	} from './repeaterScroll';
+	import ViewFloorProbe from './ViewFloorProbe.svelte';
+	import { getViewFloorContext } from './viewFloorContext';
 
 	const { node, space }: Props = $props();
 	const layoutContext = getContextLayout();
@@ -229,21 +233,26 @@
 	});
 	// SCROLL viewport (`node.scroll`, source lists only): the items are clipped to it, it is what the
 	// anchor centres, and a wheel or drag over it scrolls the items when they overflow it.
-	const viewport = $derived(
-		node.scroll && !countNode
-			? { width: node.scroll.width ?? groupSize.width, height: node.scroll.height }
-			: undefined,
-	);
+	// Its size is the layout's (`repeaterViewportSize`: a per-layout override of the authored one).
+	const viewport = $derived.by(() => {
+		const size = repeaterViewportSize(node, layoutContext.stateLayoutDerived.layoutType());
+		return size ? { width: size.width ?? groupSize.width, height: size.height } : undefined;
+	});
 	const placedSize = $derived(viewport ?? groupSize);
 	const groupOffset = $derived({
 		x: -(anchor.x * placedSize.width),
 		y: -(anchor.y * placedSize.height),
 	});
+	// Under a floor (an info screen's page foot, `viewFloorContext.ts`) the viewport ends at the floor
+	// when it would cross it: it keeps its place and top, and scrolls its items in what is left.
+	const viewFloor = getViewFloorContext();
+	let floorRoom = $state<number | undefined>(undefined);
+	const viewHeight = $derived(viewport ? clampRepeaterView(viewport.height, floorRoom) : 0);
 	let scroll = $state(0);
-	const scrollMax = $derived(viewport ? repeaterScrollMax(groupSize.height, viewport.height) : 0);
+	const scrollMax = $derived(viewport ? repeaterScrollMax(groupSize.height, viewHeight) : 0);
 	const scrollY = $derived(clampRepeaterScroll(scroll, scrollMax));
 	const thumb = $derived(
-		viewport ? repeaterScrollThumb(scrollY, groupSize.height, viewport.height) : null,
+		viewport ? repeaterScrollThumb(scrollY, groupSize.height, viewHeight) : null,
 	);
 	/** Screen pixels per node pixel, vertically — a wheel or drag in screen space moves the items by this. */
 	const scaleOf = (target: unknown): number =>
@@ -334,13 +343,16 @@
 		{/each}
 	{:else if viewport}
 		<Container>
-			<Rectangle isMask width={viewport.width} height={viewport.height} />
+			{#if viewFloor}
+				<ViewFloorProbe floor={viewFloor} onroom={(room) => (floorRoom = room)} />
+			{/if}
+			<Rectangle isMask width={viewport.width} height={viewHeight} />
 			<!-- The scroll surface, behind the items: live only while they overflow, so a list that fits
 				     is click-through like an unscrolled one. -->
 			<Rectangle
 				eventMode={scrollMax > 0 ? 'static' : 'none'}
 				width={viewport.width}
-				height={viewport.height}
+				height={viewHeight}
 				backgroundAlpha={0}
 				onwheel={(e) =>
 					(scroll = clampRepeaterScroll(scrollY + e.deltaY / scaleOf(e.currentTarget), scrollMax))}

@@ -26,6 +26,7 @@ import type { SymbolInfoMap } from 'engine-game/src/game/types';
 import {
 	FREE_SPINS_MODE,
 	builtinGameModes,
+	gameInfoPictureSymbols,
 	resolveBonusModes,
 	resolveFreeSpins,
 	resolveGameModes,
@@ -718,6 +719,14 @@ function collectSymbolNames(
 			const drawn = resolveSymbolState(states, state);
 			if (drawn) collectNames(states[drawn], names, `symbol ${name}.${drawn}`);
 		}
+	}
+	// A rules block's hand-picked picture (`info`) draws its symbol's static art whether or not the
+	// board deals it (`infoManifest.ts` `buildSymbols`).
+	for (const name of gameInfoPictureSymbols(config)) {
+		const states = merged[name];
+		if (shown.has(name) || !states) continue;
+		const drawn = resolveSymbolState(states, 'static');
+		if (drawn) collectNames(states[drawn], names, `info picture ${name}.${drawn}`);
 	}
 }
 

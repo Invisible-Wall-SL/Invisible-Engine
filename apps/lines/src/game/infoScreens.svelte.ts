@@ -9,6 +9,7 @@ import {
 	clampInfoPage,
 	infoBlockItems,
 	infoModalOf,
+	infoPageColours,
 	infoPageIndicator,
 	infoPagesFor,
 	infoPaylineItems,
@@ -86,7 +87,7 @@ export function registerInfoScreenSources(): void {
 	registerRepeaterSourceFamily(INFO_BLOCKS_SOURCE, (sectionId) =>
 		repeaterSource(() => {
 			const section = infoManifest.sections.find((s) => s.id === sectionId);
-			const headingColor = infoManifest.theme?.headingColor;
+			const { headingColor } = infoPageColours(infoManifest.theme);
 			return section ? infoBlockItems(section.blocks, tr, icons(), { headingColor }) : [];
 		}),
 	);

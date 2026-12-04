@@ -1733,6 +1733,9 @@
 		const current = infoPageAt(infoPagesNow(), infoPager.page);
 		return current ? infoSceneFor(infoScreenScenes, current.id) : undefined;
 	});
+	// Where the page stops (`info.theme.bottom`), live: a screen is clipped there whatever height it
+	// was authored for. Read only while one is up — the manifest resolves the whole game info.
+	const infoScreenBottom = $derived(infoScreen ? infoManifest.theme?.bottom : undefined);
 	// The author's NEW screens (custom ids, non-background space) the game would otherwise
 	// never mount. Empty for `apps/lines`' fallback doc (it reserves all its ids + ships no
 	// extra scene) ⇒ the `{#each}` renders nothing ⇒ byte-identical to `main` (parity).
@@ -2933,7 +2936,7 @@
 			<LayoutScene scene={fsCounterScene} />
 		{/if}
 		<InfoOverlay manifest={infoManifest} bind:page={infoPager.page} authored={authoredInfoPages} />
-		<InfoScreens scene={infoScreen} zIndex={0} />
+		<InfoScreens scene={infoScreen} zIndex={0} bottom={infoScreenBottom} />
 	</Container>
 	<!-- specialBook paints at its doc-list position (§11.5-C), interleaving with the HUD /
 			 overlays / extras band. Reference-layout order reproduces today's stacking. -->

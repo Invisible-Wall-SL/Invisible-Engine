@@ -1011,6 +1011,28 @@ check(
 	['R_Unused'],
 );
 
+check(
+	'an info page picture of a symbol the board never deals keeps that symbol’s static art only',
+	added(
+		input(authoredData(), {
+			config: {
+				...config,
+				info: {
+					sections: {
+						rules: {
+							blocks: { wild: { picture: { kind: 'symbol', id: 'W' } } },
+							custom: [
+								{ id: 'custom-1', heading: 'A', body: 'B', picture: { kind: 'symbol', id: 'H1' } },
+							],
+						},
+					},
+				},
+			} as GameConfigDoc,
+		}),
+	),
+	['symbolsStatic'],
+);
+
 console.log('\n12. a boardless game');
 {
 	const river = salmonsMapRiver(SALMONS_MAP_SEED, undefined, levelShape(SALMONS_LEVELS));

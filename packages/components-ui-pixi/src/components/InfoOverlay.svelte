@@ -9,8 +9,11 @@
 		INFO_PICTURE_SCALE,
 		clampInfoPage,
 		infoBlockHeading,
+		infoListFootInset,
 		infoModalOf,
 		infoPageBottom,
+		infoPageColours,
+		infoPageFootY,
 		infoPagesFor,
 		infoPictureLayout,
 		parseScopedFrameRef,
@@ -88,8 +91,9 @@
 	const t = $derived(props.manifest.theme ?? {});
 	const font = $derived(t.fontFamily ?? 'proxima-nova');
 	const accent = $derived(t.accentColor ?? 0xffd24a);
-	const titleColor = $derived(t.titleColor ?? accent);
-	const headingColor = $derived(t.headingColor ?? titleColor);
+	const colours = $derived(infoPageColours(t));
+	const titleColor = $derived(colours.titleColor ?? accent);
+	const headingColor = $derived(colours.headingColor ?? accent);
 	const textColor = $derived(t.textColor ?? 0xffffff);
 	const dimColor = $derived(t.dimColor ?? 0x000000);
 	const dimAlpha = $derived(t.dimAlpha ?? 0.92);
@@ -100,9 +104,8 @@
 
 	const std = $derived(stateLayoutDerived.mainLayoutStandard());
 	// Where the page and its dim stop: `info.theme.bottom` for this layout, else just above the bar.
-	const barTopStd = $derived(
-		std.height - infoPageBottom(t.bottom, stateLayoutDerived.layoutKind()),
-	);
+	const pageBottom = $derived(infoPageBottom(t.bottom, stateLayoutDerived.layoutKind()));
+	const barTopStd = $derived(std.height - pageBottom);
 	const contentTop = $derived(std.height * 0.15);
 	const contentBottom = $derived(barTopStd - std.height * 0.01);
 
@@ -169,9 +172,9 @@
 			return item;
 		});
 		const total = Math.max(0, y - gap);
-		// The bar's readouts (landscape) and its top button row (stacked) rise above `contentBottom`,
+		// The bar's readouts (landscape) and its top button row (stacked) rise above the page's foot,
 		// which the paytable and paylines grids leave room for; scrolled text must stop above them.
-		const view = contentBottom - contentTop - std.height * (stacked ? 0.04 : 0.085);
+		const view = barTopStd - infoListFootInset(std.height, stacked) - contentTop;
 		return { items, total, view, max: Math.max(0, total - view) };
 	});
 
@@ -192,7 +195,7 @@
 <FadeContainer {show}>
 	{@const ch = stateLayoutDerived.canvasSizes().height}
 	{@const cw = stateLayoutDerived.canvasSizes().width}
-	{@const barTopCanvas = ch / 2 + (barTopStd - std.height / 2) * std.scale}
+	{@const barTopCanvas = infoPageFootY(ch, std, pageBottom)}
 
 	<!-- Dim only down to the control bar; non-interactive so the bet controls
 	     underneath stay visible and usable while the info page is open. -->
