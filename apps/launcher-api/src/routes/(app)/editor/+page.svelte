@@ -27,6 +27,7 @@
 		findUnfilledRequiredSlots,
 		getFullSceneSet,
 		isSelfMountedBannerScreen,
+		withRemovedScreen,
 		mergeMissingScreens,
 		expandingBoardReserved,
 		reserveExpandingBoard,
@@ -203,6 +204,8 @@
 	);
 	/** Lower-resolution art copies to write at publish (`LayoutDoc.resolutionTiers`): a 4K game ticks
 	 * "half" to ship desktops and phones its art at half size. Saved with the doc; not an undo step. */
+	/** Deleted screens whose built-in stays off (`LayoutDoc.removedScreens`); one back drops out. */
+	let removedScreens = $state<string[]>(data.doc.removedScreens ?? []);
 	let resolutionTiers = $state<ResolutionTierId[]>(
 		normalizeResolutionTiers(data.doc.resolutionTiers) ?? [],
 	);
@@ -2260,6 +2263,7 @@
 		});
 		if (!ok) return;
 		const activeId = activeScene?.id;
+		removedScreens = withRemovedScreen(removedScreens, sc);
 		const next = scenes.filter((_, i) => i !== idx);
 		scenes = next;
 		if (next.length === 0) {
@@ -2848,6 +2852,7 @@
 			settings?: GameSettings;
 			layoutProfile?: LayoutProfile;
 			resolutionTiers?: StoredResolutionTierId[];
+			removedScreens?: string[];
 			updatedAt: string;
 		} = {
 			version: data.doc.version,
@@ -2868,6 +2873,8 @@
 		}
 		const tiers = [...resolutionTiers, ...modelOnlyTiers];
 		if (tiers.length > 0) payload.resolutionTiers = tiers;
+		const removed = removedScreens.filter((id) => !scenes.some((scene) => scene.id === id));
+		if (removed.length > 0) payload.removedScreens = removed;
 		return payload;
 	}
 

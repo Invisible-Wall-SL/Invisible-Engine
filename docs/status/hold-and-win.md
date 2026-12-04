@@ -1176,6 +1176,26 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-04 — **Deleting a banner screen removes the popup** (owner: "I removed a Total win and
+  its screen … the text still appears"). On Getting Hot the author deleted the **Feature total
+  banner** screen, and "BONUS WIN $X" came back as the coded banner, because a missing screen meant
+  "draw the built-in". The owner chose this rule: a screen you delete stays off, and a screen you
+  never added keeps its built-in, so existing games are unchanged.
+  - **The doc records it.** `LayoutDoc.removedScreens` lists deleted screens that have a built-in
+    twin (`screenHasBuiltIn`: every `HOLD_AND_WIN_BANNER_SCREENS` screen and its respin-mode copies).
+    The Scene Editor's delete writes it (`withRemovedScreen`). A save drops any id whose screen is
+    back, whether it was re-added or undone. `normalizeDoc` keeps the list sparse.
+  - **The game honours it.** `Game.svelte` publishes the list with the screens
+    (`publishRespinScreens`). `bannerRemoved()` (`bannerScreenRemoved`) keeps the coded banner off
+    for a kind whose screen was deleted. In a respin mode, a deleted `<screen>-<mode>` copy counts.
+    The beat keeps its timing. An info-bar placement still shows its line.
+  - **Getting Hot:** the screen was deleted before this change, so nothing was recorded. Add it back
+    (**＋ Add screen ▾ → Banner screen ▸ Feature total banner**), then delete it again.
+  - **Pinned:** `packages/engine-layout/removedScreens.fixture.ts`, in `check:holdandwin`.
+  - **Open:** the owner also wants every visual in the game template so nothing is coded. New games
+    still get no banner screens (the 2026-10-20 rule, kept because the template copies were not
+    exact). Other coded fallbacks with no screen of their own (respin counter, dials, pots, wheel,
+    letters) are components, not screens, so deleting one does not record it yet.
 - 2026-12-04 — **A Text Box can bind any Hold and Win source** (owner: "I do not see any
   enhancementsActive in the list"). On Getting Hot the **Active modifiers** Text Box always read
   "COLLECTOR": the collector respin wire's only special is the collector

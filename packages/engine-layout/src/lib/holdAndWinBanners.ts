@@ -120,3 +120,42 @@ export const isSelfMountedBannerScreen = (scene: { id: string; modeId?: string }
 	SELF_MOUNTED_BANNER_SCREENS.some(
 		(id) => scene.id === id || (scene.modeId !== undefined && scene.id === `${id}-${scene.modeId}`),
 	);
+
+/**
+ * Did the author delete every screen that draws a `kind` banner (`LayoutDoc.removedScreens`)? Then
+ * the built-in banner does not draw it either: the beat keeps its timing and shows nothing. `mode`
+ * is the respin mode playing now, whose copy of a screen is `<screen>-<mode>`. Ask it only when no
+ * screen for the kind is mounted ({@link bannerScreenFor}).
+ */
+export const bannerScreenRemoved = (
+	kind: HoldAndWinBannerKind,
+	removed: readonly string[],
+	mode?: string,
+): boolean => {
+	if (removed.length === 0) return false;
+	const screens: readonly string[] = HOLD_AND_WIN_BANNER_SCREENS[kind];
+	return screens.some(
+		(id) => removed.includes(id) || (mode !== undefined && removed.includes(`${id}-${mode}`)),
+	);
+};
+
+/**
+ * Does the engine draw a built-in in `scene`'s place when the layout lacks it? Deleting such a
+ * screen in the Scene Editor records it in `LayoutDoc.removedScreens`, so the built-in stays off.
+ */
+export const screenHasBuiltIn = (scene: { id: string; modeId?: string }): boolean =>
+	Object.values(HOLD_AND_WIN_BANNER_SCREENS).some((screens) =>
+		(screens as readonly string[]).some(
+			(id) =>
+				scene.id === id || (scene.modeId !== undefined && scene.id === `${id}-${scene.modeId}`),
+		),
+	);
+
+/** `removed` plus `deleted` when it has a built-in twin; the list a delete writes. */
+export const withRemovedScreen = (
+	removed: readonly string[],
+	deleted: { id: string; modeId?: string },
+): string[] =>
+	screenHasBuiltIn(deleted) && !removed.includes(deleted.id)
+		? [...removed, deleted.id]
+		: [...removed];

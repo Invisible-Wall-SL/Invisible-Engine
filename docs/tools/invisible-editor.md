@@ -363,6 +363,12 @@ screens.
 
 The first seven are feature screens, the next five base-game screens.
 
+**Remove a popup:** delete its banner screen. The game then shows nothing for that popup. The
+built-in banner does not come back, and the beat still waits its usual time. Add the screen again to
+bring the popup back. This only works for a screen you delete. A popup whose screen you never added
+still draws the built-in banner. To hide one of those, add its screen and delete it, or set its line
+to **Off** in [Win Text](win-text.md#where-each-feature-line-shows).
+
 A popup shows on its banner screen only while [Win Text](win-text.md#where-each-feature-line-shows)
 places its line on the **Board banner** (or **Both**). **Upgrade**, **Modifiers unlocked** and
 **Modifiers active** start in the info bar, so their screens draw nothing until you move the line to
