@@ -92,7 +92,6 @@
 		setBlendMode,
 		setBurst,
 		setBurstAim,
-		setBurstPattern,
 		setBurstTiming,
 		setColorEnabled,
 		setColorOverlayEnabled,
@@ -2763,7 +2762,7 @@
 							<option value="circle">Circle</option>
 							<option value="ring">Ring</option>
 							<option value="rectangle">Rectangle</option>
-							<option value="burst">Burst (ring)</option>
+							<option value="burst">Burst</option>
 							<option value="path">Path</option>
 						</select>
 					</label>
@@ -2823,27 +2822,10 @@
 							the Direction below relative to the path where each one is born.
 						</InfoTip>
 					{:else if spawnSel === 'burst' && brst}
-						<label class="row">
-							<span>Pattern</span>
-							<select
-								value={brst.pattern}
-								onchange={(e) =>
-									patchConfig(
-										setBurstPattern(
-											config,
-											(e.currentTarget as HTMLSelectElement).value as typeof brst.pattern,
-										),
-									)}
-							>
-								<option value="ring">Ring (even, 360°)</option>
-								<option value="arc">Arc (even fan)</option>
-								<option value="random">Random (within the spread)</option>
-							</select>
-						</label>
 						{#if brst.classic}
 							<p class="hint">
-								Older fixed-spacing burst: it plays its old fan until you change a burst setting,
-								then it becomes the Ring shown here.
+								Older burst: it plays its saved pattern until you change a burst setting, then it
+								fires at random within Direction ± Spread.
 							</p>
 						{/if}
 						{@render slider(
@@ -2873,43 +2855,22 @@
 							(v) => patchConfig(setBurstTiming(config, 'interval', v)),
 							'burst',
 						)}
-						{#if brst.pattern === 'arc' || brst.pattern === 'random'}
-							{@render slider(
-								'Direction (°)',
-								brst.direction,
-								0,
-								360,
-								1,
-								(v) => patchConfig(setBurstAim(config, v, brst.spread)),
-								'burst',
-							)}
-							{@render slider(
-								'Spread (±°)',
-								brst.spread,
-								0,
-								180,
-								1,
-								(v) => patchConfig(setBurstAim(config, brst.direction, v)),
-								'burst',
-							)}
-						{:else}
-							{@render slider(
-								'Ring rotation (°)',
-								brst.start,
-								0,
-								360,
-								1,
-								(v) => patchConfig(setBurst(config, 'start', v)),
-								'burst',
-							)}
-						{/if}
 						{@render slider(
-							'Jitter (±°)',
-							brst.jitter,
+							'Direction (°)',
+							brst.direction,
+							0,
+							360,
+							1,
+							(v) => patchConfig(setBurstAim(config, v, brst.spread)),
+							'burst',
+						)}
+						{@render slider(
+							'Spread (±°)',
+							brst.spread,
 							0,
 							180,
 							1,
-							(v) => patchConfig(setBurst(config, 'jitter', v)),
+							(v) => patchConfig(setBurstAim(config, brst.direction, v)),
 							'burst',
 						)}
 						{@render slider(
@@ -2959,12 +2920,11 @@
 						)}
 						<InfoTip label="Burst" alignEnd>
 							Each burst fires Particles per burst at once, Interval seconds apart, Bursts times (0
-							= until stopped; a trigger Duration overrides it). Ring spreads them evenly round the
-							circle (Ring rotation turns it). Arc fans them evenly and Random scatters them, both
-							aimed like the Direction section: Direction (0° = right, 90° = down, 270° = up) ±
-							Spread. Jitter scatters each angle; Spin per burst turns each next burst (spirals).
-							Particles start between Inner radius and Radius (equal = a thin ring); Squash X / Y
-							make it an ellipse.
+							= until stopped; a trigger Duration overrides it). Each particle flies at a random
+							angle within Direction (0° = right, 90° = down, 270° = up) ± Spread (180° = all
+							round). Spin per burst turns the Direction a step on each next burst (a rotating
+							sprinkler). Particles start between Inner radius and Radius (equal = a thin ring);
+							Squash X / Y make it an ellipse.
 						</InfoTip>
 					{:else if shape?.kind === 'circle'}
 						{@render slider('Radius', shape.radius, 0, 400, 1, (v) =>
@@ -3172,7 +3132,7 @@
 					</div>
 					{#if spawnSel === 'burst'}
 						<p class="hint">
-							Burst owns the launch direction — set it with the Burst pattern above.
+							Burst owns the launch direction — set it with Direction and Spread above.
 						</p>
 					{:else if emission}
 						{@render slider('Direction (°)', emission.center, 0, 360, 1, (v) =>
