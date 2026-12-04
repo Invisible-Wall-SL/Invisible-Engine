@@ -652,6 +652,9 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   `units` array with the reason (the aborted plan's own, or "no render units … re-run the whole
   workflow"); the compare still reports an aborted plan as before. Guard:
   `scripts/current-games/artifacts.fixture.mjs` (every upload overwrites; both stale-plan cases).
+  Proved on CI, run 47305068623 (a temporary commit, since reverted, aborted the plan on attempt 1
+  only): attempt 1 left the aborted 1,900-byte plan; "Re-run failed jobs" replaced it, every shard
+  downloaded attempt 2's 31,755-byte plan, all 10 rendered and the report passed.
   Harness only: no runtime change, no release; this PR's own `current-games` verdict fails by rule
   (it edits the harness).
 - 2026-12-03 — **In-game "Force outcome" debug window** (branch `claude/dreamy-bohr-yam4em`). A
