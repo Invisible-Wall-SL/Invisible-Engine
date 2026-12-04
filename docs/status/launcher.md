@@ -550,9 +550,9 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
       an effect placed on a math-locked node, including one inside a component.
     - `components.get_def` / `components.update_art` (builder): sprite, rig and flipbook refs
       inside a def. A shared or built-in def becomes the project's copy (same id and version).
-      Instances pinned to a version that differs only in art are re-pinned in the layout
-      (`saveDoc`, `layoutBaseEtag`, `saved_by`); the rest are listed `notReached`. A def any
-      math-locked instance holds is refused.
+      The write reaches every placed instance, and the layout is never written (the re-pin was
+      removed 2026-12-04, as placements follow the latest def). A def any math-locked instance
+      holds is refused.
   - **Gate:** `ADAPTER_TOOL_IDS` maps `sound → sound`, `fx → fx` and `components → editor`, so
     `not_for_family` applies. Only the `components` tool may also write
     `editor/<slug>/components/`. The math lock moved verbatim from `ops/scene.ts` to
