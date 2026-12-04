@@ -29,8 +29,6 @@ export interface FlowInstanceHandle {
 	/** The placed node id. */
 	instanceId: string;
 	componentId: string;
-	/** The pinned `ComponentDef.version` the placement renders. */
-	version?: number;
 	/** The screen it is placed on, when the scene provides it. */
 	sceneId?: string;
 	/** Is the instance drawn right now — its own gate and its screen's (`selfVisible`)? A mounted

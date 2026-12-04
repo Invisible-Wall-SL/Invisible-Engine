@@ -1081,7 +1081,7 @@
 		}
 	},
 	"packages/engine-layout": {
-		"errors": 290,
+		"errors": 289,
 		"byFile": {
 			"packages/engine-layout/scopedFrameRef.fixture.ts": {
 				"ts:2591": 1
@@ -1112,7 +1112,7 @@
 			"packages/engine-layout/scripts/test-cue-duration.mjs": {
 				"ts:1378": 4,
 				"ts:2591": 6,
-				"ts:7006": 11,
+				"ts:7006": 10,
 				"ts:7019": 1,
 				"ts:7053": 3
 			},

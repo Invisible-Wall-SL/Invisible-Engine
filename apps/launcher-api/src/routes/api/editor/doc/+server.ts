@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import {
 	applyHudGameNameDefault,
 	collectComponentIds,
-	resolveComponentClosureWithPins,
+	resolveComponentClosure,
 } from 'engine-layout';
 import type { ComponentDef, LayoutDoc } from 'engine-layout';
 import { getDeployToken } from '$lib/server/appSettings';
@@ -60,13 +60,11 @@ function resolveRigKeysForGame(doc: unknown, clientKey: string, projectKey: stri
  * Must mirror `lib/server/runtimeBundle.ts`.
  */
 function resolveRigKeysForComponentDefs(
-	resolved: { defs: Record<string, ComponentDef>; versions: ComponentDef[] } | undefined,
+	defs: readonly ComponentDef[],
 	clientKey: string,
 	projectKey: string,
 ): void {
-	if (!resolved) return;
-	for (const def of Object.values(resolved.defs)) rewriteRigKeys(def.root, clientKey, projectKey);
-	for (const def of resolved.versions) rewriteRigKeys(def.root, clientKey, projectKey);
+	for (const def of defs) rewriteRigKeys(def.root, clientKey, projectKey);
 }
 
 /**
@@ -77,25 +75,16 @@ function resolveRigKeysForComponentDefs(
  * so a project's EDITED `button` shadows the coded one. Used by the build-time
  * bake (`&components=1`) so a shipped game can `registerComponents(...)` the
  * custom defs that otherwise live only in R2 and never reach the bundle.
- *
- * `versions` (§8.9 v2): the EXACT historical defs any instance PINS to a
- * non-latest version, loaded from the multi-version store (`loadComponent(id,
- * projectKey, version)`). The game registers these BEFORE `defs` so each pinned
- * instance resolves the precise version it was authored against while latest still
- * wins for unpinned ones, and `defs` gains the components only those versions name. No non-latest
- * pin ⇒ `versions` is empty and the bundle is byte-identical to today (parity). The transitive
- * nested-pin closure is not walked (a nested instance's own pin is resolved against whatever the
- * parent def shipped, as the editor draws it) — see §8.9 for the scoped remainder.
+ * Always the latest def: a placement's legacy `componentVersion` is ignored (§8.9).
  */
 async function resolveReferencedDefs(
 	doc: LayoutDoc,
 	projectKey: string,
 	storedDefaults: Record<string, Record<string, unknown>>,
-): Promise<{ defs: Record<string, ComponentDef>; versions: ComponentDef[] }> {
-	return resolveComponentClosureWithPins(
+): Promise<Record<string, ComponentDef>> {
+	return resolveComponentClosure(
 		doc.scenes.flatMap((scene) => scene.nodes),
 		(id) => loadComponentForGame(id, projectKey),
-		(id, version) => loadComponentForGame(id, projectKey, version),
 		{ defaultsFor: (id) => componentDefaultsFor(storedDefaults, id) },
 	);
 }
@@ -150,23 +139,17 @@ export const GET: RequestHandler = async ({ url }) => {
 		const storedComponentDefaults = await listComponentDefaults(projectKey);
 		// `&components=1` (build-time bake): also bundle the referenced ComponentDefs so a
 		// shipped game can register the custom/edited ones (R2-only otherwise). Omitted by
-		// default so the runtime boot fetch stays lean. `componentVersions` carries the
-		// exact pinned non-latest defs (§8.9 v2) — empty (and so omitted) for every game
-		// with no non-latest pin, keeping the payload byte-identical.
+		// default so the runtime boot fetch stays lean.
 		const resolved =
 			url.searchParams.get('components') === '1'
 				? await resolveReferencedDefs(doc as LayoutDoc, projectKey, storedComponentDefaults)
 				: undefined;
 		// A placed component's OWN rig nodes need the same prefix→bundle-name rewrite as the
-		// scene tree, or their rigs never load in the built game (key mismatch).
-		resolveRigKeysForComponentDefs(resolved, clientKey, projectKey);
-		// The atlas-ref twin of that rewrite — `loadDoc` above already repaired the doc's own refs.
+		// scene tree, or their rigs never load in the built game (key mismatch); then the atlas-ref
+		// twin of that rewrite — `loadDoc` above already repaired the doc's own refs.
 		if (resolved) {
-			await repairComponentDefsAtlasRefs(
-				[...Object.values(resolved.defs), ...resolved.versions],
-				clientKey,
-				projectKey,
-			);
+			resolveRigKeysForComponentDefs(Object.values(resolved), clientKey, projectKey);
+			await repairComponentDefsAtlasRefs(Object.values(resolved), clientKey, projectKey);
 		}
 		// The sidecar LISTING is keyed by `r2Slug(id)` — the filename — while the runtime looks a
 		// component up by its real `ComponentDef.id` (`getComponentDefaults(node.componentId)`). A
@@ -175,7 +158,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		// this doc actually references (plus the resolved closure, which includes nested defs).
 		const componentDefaults = keyComponentDefaultsById(storedComponentDefaults, [
 			...collectComponentIds(doc.scenes.flatMap((scene) => scene.nodes)),
-			...(resolved ? Object.keys(resolved.defs) : []),
+			...(resolved ? Object.keys(resolved) : []),
 		]);
 		return json(
 			{
@@ -183,8 +166,7 @@ export const GET: RequestHandler = async ({ url }) => {
 				projectKey,
 				doc,
 				componentDefaults,
-				...(resolved ? { componentDefs: resolved.defs } : {}),
-				...(resolved && resolved.versions.length ? { componentVersions: resolved.versions } : {}),
+				...(resolved ? { componentDefs: resolved } : {}),
 			},
 			{ headers: CORS_HEADERS },
 		);

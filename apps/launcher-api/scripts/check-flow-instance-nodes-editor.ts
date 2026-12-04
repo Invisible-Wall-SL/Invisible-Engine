@@ -19,10 +19,8 @@
  */
 import { readFileSync } from 'node:fs';
 import type { FlowDoc, FlowInstanceDecl, Graph, Pin } from 'engine-flow-v2';
-import type { ComponentDef } from 'engine-layout';
 
 const U = await import('../src/lib/flowInstanceUi.ts');
-const P = await import('../src/lib/flowV2Projection.ts');
 const B = await import('../src/lib/flowStageBridge.ts');
 const G = await import('../src/routes/(app)/flow-v2/graphOps.ts');
 const { deriveInstancePins, instanceNodeRef } =
@@ -410,21 +408,15 @@ const at = { x: 0, y: 0 };
 			'if (wasReadOnly && !readOnly && saveState.dirty) saveState.rearmAutosave();',
 			'if (ok) await hopTo(editorHrefForComponent(data.projectKey, decl.componentId));',
 			'oneditcomponent={(instanceId) => void editComponentOf(instanceId)}',
-			'.filter((issue) => !touchesUnpinned(issue)),',
-			"n.kind === 'componentInstance' && !instances[n.instance]?.unpinned",
 			'instancesError = `Could not load the component pins (HTTP ${res.status}).`;',
 			'onclick={() => void refreshInstances()}',
 			'parseInstanceNodeRef(ref).instance === highlightInstance',
-			'if (names && !namedInstance) void refreshInstances();',
 			"class: broken ? 'v2-exec v2-bad' : 'v2-exec',",
 			'stalePinsOf(activeGraph, n.id, graphPins.pins.get(n.id) ?? [])',
 			'{instanceGroups}',
 			'<PreviewPanelV2\n\t\t\t\t\t{doc}\n\t\t\t\t\t{library}\n\t\t\t\t\t{vocab}\n\t\t\t\t\t{instances}\n\t\t\t\t\t{spawnLayers}\n\t\t\t\t\tprojectKey={data.projectKey}\n\t\t\t\t/>',
 		]),
 		[
-			true,
-			true,
-			true,
 			true,
 			true,
 			true,
@@ -458,85 +450,18 @@ const at = { x: 0, y: 0 };
 		]),
 		[true, true, true, true, true, true],
 	);
-	const iface = { inputs: [], events: [], values: [] };
 	eq(
-		'6. a projection read without the pinned snapshots marks a placement pinned below latest as unpinned, with the latest interface standing in, never lost',
-		P.unpinnedProjection(
-			{
-				a: {
-					container: 'c',
-					instance: 'a',
-					name: 'A',
-					componentId: 'x',
-					version: 1,
-					missing: 'version',
-					interface: iface,
-				},
-				b: {
-					container: 'c',
-					instance: 'b',
-					name: 'B',
-					componentId: 'y',
-					missing: 'def',
-					interface: iface,
-				},
-				c: {
-					container: 'c',
-					instance: 'c',
-					name: 'C',
-					componentId: 'z',
-					version: 2,
-					interface: iface,
-				},
-			},
-			(id) =>
-				id === 'x'
-					? ({
-							id: 'x',
-							name: 'X',
-							inputs: [{ id: 'lit', kind: 'bool' }],
-						} as unknown as ComponentDef)
-					: undefined,
-		),
-		{
-			a: {
-				container: 'c',
-				instance: 'a',
-				name: 'A',
-				componentId: 'x',
-				version: 1,
-				interface: { inputs: [{ id: 'lit', kind: 'bool' }], events: [], values: [] },
-				unpinned: true,
-			},
-			b: {
-				container: 'c',
-				instance: 'b',
-				name: 'B',
-				componentId: 'y',
-				missing: 'def',
-				interface: iface,
-			},
-			c: {
-				container: 'c',
-				instance: 'c',
-				name: 'C',
-				componentId: 'z',
-				version: 2,
-				interface: iface,
-			},
-		},
-	);
-	eq(
-		'6. the loader takes the unpinned projection for a flow naming no instance; the node and inspector say the pins are loading',
-		has(source('src/routes/(app)/flow-v2/+page.server.ts'), [
-			'const instances = docNamesInstance(doc)\n\t\t? projected\n\t\t: unpinnedProjection(projected, (id) => components.find((def) => def.id === id));',
-		]).concat(
-			has(source('src/routes/(app)/flow-v2/FlowV2Node.svelte'), [
-				'if (decl.unpinned) return `${decl.name} · ${at} · loading pins…`;',
+		'6. the loader projects every placement against the latest defs; no node or inspector waits on pins',
+		[
+			has(source('src/routes/(app)/flow-v2/+page.server.ts'), [
+				'const instances = projectFlowInstances(\n\t\tdoc.containers,\n\t\tlayout.scenes ?? [],\n\t\tinstanceDefResolver(components),\n\t);',
 			]),
-			has(inspector, ['{#if instanceDecl.unpinned}']),
-		),
-		[true, true, true],
+			[
+				/unpinned|loading pins/.test(source('src/routes/(app)/flow-v2/FlowV2Node.svelte')),
+				/unpinned|pinned version/.test(inspector),
+			],
+		],
+		[[true], [false, false]],
 	);
 	const props = source('src/routes/(app)/editor/EditorProperties.svelte');
 	const canvas = source('src/routes/(app)/editor/EditorCanvas.svelte');
@@ -581,7 +506,7 @@ const at = { x: 0, y: 0 };
 		has(endpoint, [
 			"tool: 'flow',",
 			'syncFlowContainers(doc, scenes);',
-			'withPlacedComponentVersions(projectKey, scenes, components)',
+			'instanceDefResolver(components),',
 			'throw error(409, `This tab is on "${pinned}" but your active project is "${projectKey}".`);',
 		]),
 		[true, true, true, true],

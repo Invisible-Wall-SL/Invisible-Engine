@@ -43,7 +43,6 @@
 import { SOUND_NAMES } from 'engine-flow-v2';
 import {
 	STOCK_SOUND_REACH_VERSION,
-	collectComponentPins,
 	cueSoundOf,
 	type SoundBindings,
 	type StockSoundReach,
@@ -51,18 +50,13 @@ import {
 import { SOUND_SLOTS } from 'game-config';
 import { flowSoundCues } from '../flowSoundCues';
 import { loadAuthoredCinematics, type AuthoredCinematics } from './cinematicExport';
-import { mapWithConcurrency } from './concurrency';
 import { listComponentDefaults } from './componentDefaultsStorage';
-import { listComponents, loadComponentForGame } from './componentStorage';
+import { listComponents } from './componentStorage';
 import { loadDoc } from './editorStorage';
 import { loadFlowV2Library } from './flowV2LibraryStorage';
 import { loadFlowV2Doc } from './flowV2Storage';
 import { loadGameConfigDoc } from './gameConfigStorage';
 import { loadSymbolsDoc } from './symbolsStorage';
-
-/** Width for loading the pinned component versions — the same family of numbers as the clip
- *  walk's, so an assemble's in-flight request count stays something a person can reason about. */
-const PIN_CONCURRENCY = 6;
 
 /** Names the engine's own code can play with no document naming them. */
 export const ENGINE_SOUND_NAMES: ReadonlySet<string> = new Set([
@@ -107,7 +101,7 @@ export interface SoundSources {
 	config?: unknown;
 	symbols?: unknown;
 	layout?: unknown;
-	/** Every component def the game can mount, latest and pinned versions. */
+	/** Every component def the game can mount. */
 	componentDefs?: readonly unknown[];
 	componentDefaults?: unknown;
 	flow?: unknown;
@@ -168,7 +162,7 @@ export async function collectNamedSoundNames(
 	preloaded: { bindings?: SoundBindings; cinematics?: Promise<AuthoredCinematics> } = {},
 ): Promise<Set<string> | null> {
 	try {
-		const [layout, latestDefs, componentDefaults, config, symbols, flow, flowLibrary, cinematics] =
+		const [layout, componentDefs, componentDefaults, config, symbols, flow, flowLibrary, cinematics] =
 			await Promise.all([
 				loadDoc(clientKey, projectKey),
 				listComponents({ projectKey }),
@@ -183,16 +177,12 @@ export async function collectNamedSoundNames(
 			console.log('[sounds] a cinematic could not be read — shipping every sound.');
 			return null;
 		}
-		const pins = collectComponentPins(layout.scenes.flatMap((scene) => scene.nodes));
-		const pinnedDefs = await mapWithConcurrency(pins, PIN_CONCURRENCY, (pin) =>
-			loadComponentForGame(pin.id, projectKey, pin.version),
-		);
 		return namedSoundNames({
 			bindings: preloaded.bindings,
 			config,
 			symbols,
 			layout,
-			componentDefs: [...latestDefs, ...pinnedDefs],
+			componentDefs,
 			componentDefaults,
 			flow,
 			flowLibrary,

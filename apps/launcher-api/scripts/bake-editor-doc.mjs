@@ -1190,11 +1190,8 @@ async function main() {
 		const placed = new Set();
 		for (const sc of Array.isArray(doc.scenes) ? doc.scenes : [])
 			collectEffectNodeIds(sc.nodes, placed);
-		const defs = [
-			...Object.values(data.componentDefs ?? {}),
-			...(Array.isArray(data.componentVersions) ? data.componentVersions : []),
-		];
-		for (const def of defs) collectEffectNodeIds(def?.root?.children, placed);
+		for (const def of Object.values(data.componentDefs ?? {}))
+			collectEffectNodeIds(def?.root?.children, placed);
 		const rigBound = new Set();
 		for (const binds of Object.values(rigFx ?? {})) {
 			for (const b of binds) if (b?.effectId) rigBound.add(b.effectId);
@@ -1268,13 +1265,6 @@ async function main() {
 		doc,
 		componentDefaults: data.componentDefaults ?? {},
 		componentDefs: data.componentDefs ?? {},
-		// Exact pinned non-latest ComponentDefs (§8.9 v2): the game registers these
-		// before componentDefs so a pinned instance renders its authored version.
-		// Omitted by the endpoint (and absent here) when no instance pins a non-latest
-		// version, keeping the baked bundle byte-identical for unpinned games (parity).
-		...(Array.isArray(data.componentVersions) && data.componentVersions.length
-			? { componentVersions: data.componentVersions }
-			: {}),
 		editorArt,
 		fonts,
 		localization,
@@ -1352,8 +1342,6 @@ async function main() {
 
 	const sceneCount = doc.scenes.length;
 	const defCount = Object.keys(bundle.componentDefs).length;
-	const pinnedVersionCount = bundle.componentVersions?.length ?? 0;
-	const pinnedNote = pinnedVersionCount ? ` (+${pinnedVersionCount} pinned versions)` : '';
 	const defaultCount = Object.keys(bundle.componentDefaults).length;
 	const artCount = editorArt.sheets.length + editorArt.images.length;
 	const fontCount = fonts.catalog.fonts.length;
@@ -1394,7 +1382,7 @@ async function main() {
 	if (dryRun) {
 		console.info(
 			`\nWould write ${(json.length / 1024).toFixed(1)} KB → ${dest.split(sep).join('/')}` +
-				` (${sceneCount} scenes, ${defCount} component defs${pinnedNote}, ${defaultCount} default sets,` +
+				` (${sceneCount} scenes, ${defCount} component defs, ${defaultCount} default sets,` +
 				` ${artCount} editor-art sheets, ${fontCount} fonts,` +
 				`${highlightNote}${winLineNote}${stackedNote}${settingsNote}${flowV2Note}${effectsNote}${flipbooksNote}${shadersNote} ${symbolCount} symbol overrides / ${symbolAssetCount} symbol assets).`,
 		);
@@ -1406,7 +1394,7 @@ async function main() {
 	writeBuildReport('bake.json', { project, bundle: dest });
 	console.info(
 		`\nBaked ${(json.length / 1024).toFixed(1)} KB → ${dest.split(sep).join('/')}` +
-			` (${sceneCount} scenes, ${defCount} component defs${pinnedNote}, ${defaultCount} default sets,` +
+			` (${sceneCount} scenes, ${defCount} component defs, ${defaultCount} default sets,` +
 			` ${artCount} editor-art sheets, ${fontCount} fonts, ${localeCount} locales,` +
 			`${highlightNote}${winLineNote}${stackedNote}${settingsNote}${flowV2Note} ${symbolCount} symbol overrides / ${symbolAssetCount} symbol assets).`,
 	);

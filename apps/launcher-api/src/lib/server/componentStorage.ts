@@ -123,11 +123,12 @@ function withoutPropPreview(def: ComponentDef): ComponentDef {
  * built-in) has a usable def for `id`.
  *
  * Versioning (§8.9 v2 multi-version store): when `version` is given, resolve the
- * EXACT historical snapshot a pinned instance was authored against. At each scope
+ * EXACT historical snapshot (the Component Editor's history, a zone art prop's config
+ * pin — never a placement, which draws the latest). At each scope
  * the versioned snapshot `<id>.v<N>.json` is preferred; if it is missing (the def
  * was authored before v2 history existed, or the requested version is the current
  * latest) the scope's `<id>.json` latest pointer is used — but ONLY when its
- * version actually matches the request, so a pin never silently resolves a
+ * version actually matches the request, so a version never silently resolves a
  * different-version def. Without `version` the latest pointer is returned exactly
  * as before (back-compat, byte-identical).
  */
@@ -152,9 +153,8 @@ export async function loadComponent(
 	if (shared) return mergeBuiltinCodedParams(shared);
 	const builtin = BUILTIN_LIBRARY_COMPONENTS.find((def) => def.id === id);
 	if (!builtin) return undefined;
-	// A built-in has no historical store (it is engine code): an unmatched pin still
-	// resolves the single coded def, exactly like a latest load — the engine's
-	// `resolveComponent` flags the mismatch separately.
+	// A built-in has no historical store (it is engine code): any version asked for
+	// resolves the single coded def, exactly like a latest load.
 	return builtin;
 }
 
@@ -189,7 +189,7 @@ export async function loadStoredProjectComponent(
  *
  * Deliberately has NO `version` param, unlike {@link loadComponent}: a save always writes
  * the `<id>.json` latest pointer, so the etag must be that pointer's, never a
- * `<id>.v<N>.json` snapshot's (re-pinning an old version still CAS-writes the latest). Uses
+ * `<id>.v<N>.json` snapshot's (restoring an old version still CAS-writes the latest). Uses
  * {@link readComponentForWrite}, so a transient R2 error fails LOUD rather than masquerading
  * as "absent" and inviting an overwrite. Returns `undefined` only when no scope (and no
  * built-in) has a def for `id`.
@@ -210,12 +210,12 @@ export async function loadComponentWithEtag(
 }
 
 /**
- * Read one scope's def, honouring a pinned `version` (§8.9 v2). With no version
+ * Read one scope's def, honouring a requested `version` (§8.9 v2). With no version
  * (or `versionKey` undefined) this is the plain latest-pointer read. With a
  * version: try the immutable `<id>.v<N>.json` snapshot first; on a miss fall back
  * to the latest `<id>.json` pointer ONLY when its version equals the request (a
- * pre-v2 doc whose single stored version IS the pinned one, or a pin at latest).
- * Returns `undefined` when this scope has no def matching the pin, so the caller
+ * pre-v2 doc whose single stored version IS the requested one, or the latest itself).
+ * Returns `undefined` when this scope has no def of that version, so the caller
  * falls through to the next (lower-precedence) scope.
  */
 async function readComponentAtScope(
@@ -383,21 +383,19 @@ async function healForeignRigRefs(def: ComponentDef, projectKey?: string): Promi
  * saved with no `projectKey`) goes to the shared key; a `scope: 'project'` def
  * with a `projectKey` goes to that project's key.
  *
- * Versioning (§8.9, pin-by-default): a CHANGED def's `version` is bumped past the
- * stored version so instances that pinned the old version stay distinguishable and
- * are never silently mutated/auto-upgraded (the engine resolves the pin SAFELY —
- * see `resolveComponent`). A no-op re-save keeps the stored version (no spurious
- * bump), and a brand-new component keeps the posted version (default 1). See
- * {@link reconcileVersion}.
+ * Versioning (§8.9): a CHANGED def's `version` is bumped past the stored version, so
+ * the Component Editor's history keeps each saved version apart (every placement draws
+ * the latest). A no-op re-save keeps the stored version (no spurious bump), and a
+ * brand-new component keeps the posted version (default 1). See {@link reconcileVersion}.
  *
  * v2 multi-version store (§8.9): the save writes the def to BOTH the `<id>.json`
  * latest pointer (read by `loadComponent` without a version, `listComponents` —
- * back-compat preserved) AND the immutable `<id>.v<N>.json` snapshot, so a pinned
- * instance can later resolve the EXACT version it was authored against. The latest
+ * back-compat preserved) AND the immutable `<id>.v<N>.json` snapshot, the history the
+ * Component Editor's Version menu inspects and restores. The latest
  * write is LAST: if the snapshot write fails, the latest pointer is unchanged.
  *
  * CONCURRENCY (Phase 1 of `docs/design/multi-user-concurrency.md`). `version` looks
- * like optimistic concurrency but is NOT: it is a *pin* mechanism, and two concurrent
+ * like optimistic concurrency but is NOT: it is a *history* mechanism, and two concurrent
  * saves both read N, both compute N+1, and both write `<id>.v<N+1>.json` — one edit
  * lost, and the "immutable" snapshot silently rewritten. Two guards:
  *

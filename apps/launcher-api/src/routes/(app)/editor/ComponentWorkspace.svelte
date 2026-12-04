@@ -2534,7 +2534,7 @@
 	 * the matching kind. Same wire format as a Library asset drag. */
 	function onElementDragStart(
 		e: DragEvent,
-		payload: { kind: string; key: string; name: string; version?: number },
+		payload: { kind: string; key: string; name: string },
 	): void {
 		if (!e.dataTransfer) return;
 		e.dataTransfer.setData('application/x-iw-asset', JSON.stringify(payload));
@@ -3206,7 +3206,6 @@
 						<EditorOutline
 							scene={componentScene}
 							template={undefined}
-							{componentMap}
 							{selectedId}
 							{selectedIds}
 							onSelect={(id, e) =>

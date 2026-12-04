@@ -265,7 +265,7 @@ const joinRel = (...parts: (string | undefined)[]) =>
 const INDEX_PATHS = ['editorArt', 'symbols.index', 'fonts.catalog.fonts', 'sounds.catalog.sounds'];
 
 const TOP_LABELS: Record<string, string> = {
-	componentVersions: 'pinned components',
+	componentVersions: 'pinned prop components',
 	componentDefaults: 'component defaults',
 	flowV2: 'flow',
 	flowV2Library: 'flow library',

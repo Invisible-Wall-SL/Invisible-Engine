@@ -147,12 +147,15 @@ export interface PodImageState {
 	ports?: string[];
 	volumeMountPath?: string;
 	networkVolumeId?: string;
+	/** The saved registry login the pod pulls its image with, if RunPod names it. */
+	containerRegistryAuthId?: string;
 }
 
 /** The v2 `Pod` fields read here (`GET /v2/pods/{id}`). */
 interface RunpodRestPod {
 	image?: unknown;
 	ports?: unknown;
+	containerRegistryAuthId?: unknown;
 	mounts?: {
 		network?: { volumeId?: unknown; path?: unknown }[];
 		persistent?: { path?: unknown };
@@ -169,6 +172,7 @@ function readPodImageState(pod: RunpodRestPod | null | undefined): PodImageState
 		ports,
 		volumeMountPath: text(network?.path) ?? text(pod?.mounts?.persistent?.path),
 		networkVolumeId: text(network?.volumeId),
+		containerRegistryAuthId: text(pod?.containerRegistryAuthId),
 	};
 }
 

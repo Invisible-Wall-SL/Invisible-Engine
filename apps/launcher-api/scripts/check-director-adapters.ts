@@ -3458,9 +3458,9 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			root: { id: 'root', kind: 'container', x: 0, y: 0, children: [] },
 			params: [{ key: 'source', kind: 'string', default: source }],
 		});
-	R2.set(paths.projectComponentKey('tools', 'meter'), { body: meter(2, 'win'), etag: etag() });
+	R2.set(paths.projectComponentKey('tools', 'meter'), { body: meter(2, 'bet'), etag: etag() });
 	R2.set(paths.projectComponentVersionKey('tools', 'meter', 1), {
-		body: meter(1, 'bet'),
+		body: meter(1, 'win'),
 		etag: etag(),
 	});
 	R2.set(paths.projectComponentKey('tools', 'readout'), {
@@ -3544,7 +3544,7 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 		(updated.body.refused as { node: string; reason: string }[]).find((r) => r.node === node)!
 			.reason;
 	check(
-		'...reading the component version a node pins, failing closed on a def it cannot read, and locking a per-layout action and a buy screen found by its id alone',
+		'...reading the latest def (not the version a legacy `componentVersion` names), failing closed on a def it cannot read, and locking a per-layout action and a buy screen found by its id alone',
 		[
 			reasonOf('oldMeter').includes('source defaults to "bet"'),
 			reasonOf('ghost').includes('could not be read'),
@@ -5812,7 +5812,8 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			],
 		);
 
-		// The def being written is checked itself: an unplaced def, and a latest the pins hide.
+		// The def being written is checked itself (an unplaced def), and a placement with a legacy pin
+		// to an older version is judged by the latest, which it draws (§8.9).
 		await saveComponent(
 			defOf('loose_bet', [
 				sprite('face'),
@@ -5839,7 +5840,10 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 		const driftLayout = stored(LAYOUT);
 		driftLayout.scenes[0].nodes.push(inst('drift_pin', 'drift', { componentVersion: 1 }));
 		seedDoc(LAYOUT, driftLayout);
-		for (const id of ['loose_bet', 'drift']) {
+		for (const [id, why] of [
+			['loose_bet', 'the def itself is bound to the math'],
+			['drift', '"drift_pin" on "base" holds it'],
+		] as const) {
 			const key = paths.projectComponentKey('comp', id);
 			const readDef = await ct('components.get_def', 'builder', { id });
 			const worldBefore = world();
@@ -5855,9 +5859,9 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 				true,
 			);
 			check(
-				`${id}: get_def shows the def itself bound to the math, and update_art refuses it`,
+				`${id}: get_def shows it bound to the math (${why}), and update_art refuses it`,
 				[
-					String(readDef.body.locked).startsWith('the def itself is bound to the math'),
+					String(readDef.body.locked).startsWith(why),
 					write.status,
 					write.body.error,
 					world(),

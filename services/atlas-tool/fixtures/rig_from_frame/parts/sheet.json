@@ -228,8 +228,8 @@
   },
   "head": {
    "visible_px": 9462,
-   "whole_px": 12652,
-   "overlap_px": 14,
+   "whole_px": 12638,
+   "overlap_px": 0,
    "occluded_px": 3176,
    "under_props_px": 3176,
    "seam_band_px": 2022,

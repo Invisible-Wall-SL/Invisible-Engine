@@ -79,7 +79,7 @@
 	} from './coverTransform';
 	import { componentDesignSize } from './componentDesignSize';
 	import { hostedComponentSpace } from './boundComponentCatalog';
-	import { resolveComponent } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import { resolveEffect } from './registerEffects';
 	import { foldFlipbookPlayback, resolveFlipbook } from './registerFlipbooks';
 	import { getComponentParams } from './componentParamsContext';
@@ -431,9 +431,7 @@
 	// space. Gated to a non-`game`/non-`background` host scene (a `game` scene already frames
 	// it; a `background` scene cover-fits) ⇒ every existing placement is byte-identical (parity).
 	const hostedDef = $derived(
-		node.kind === 'componentInstance'
-			? resolveComponent(node.componentId, node.componentVersion).def
-			: undefined,
+		node.kind === 'componentInstance' ? getComponent(node.componentId) : undefined,
 	);
 	const hostedSpace = $derived(hostedComponentSpace(hostedDef));
 	// A node something can hide keeps its place among its siblings in a slot that stays mounted
@@ -690,7 +688,7 @@
 		// before (parity).
 		const baked = node.coverBox;
 		if (baked && baked.width > 0 && baked.height > 0) return coverBoxTransform(baked);
-		const def = resolveComponent(node.componentId, node.componentVersion).def;
+		const def = getComponent(node.componentId);
 		if (!def) return undefined;
 		const assets = appContext.stateApp.loadedAssets;
 		// Intrinsic size of a leaf child. Sprite: the loaded texture's natural size,

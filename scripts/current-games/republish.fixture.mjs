@@ -125,7 +125,6 @@ await test("the head variant carries the branch's built-in, the base variant the
 		authored: ['hudReadout'],
 		merged: [],
 		changed: ['freeSpinCounter'],
-		versionsChanged: false,
 		affected: true,
 	});
 	assert.equal(
@@ -345,11 +344,9 @@ await test('a built-in the branch removed is dropped from the head variant', asy
 	assert.ok(made.base.componentDefs.loadingBar);
 });
 
-await test("pins ship as the bake's `resolveReferencedDefs` does: a satisfied pin nothing, another the exact def", async () => {
+await test('a placement carrying a legacy `componentVersion` re-bakes the latest def, and the snapshot’s `componentVersions` travel untouched', async () => {
 	const bundle = snapshot();
 	const [counter, readout] = bundle.doc.scenes[0].nodes;
-	// The readout is pinned at an older version the author shipped; the counter at the published
-	// built-in's version, which the snapshot also shipped as a pinned copy.
 	const olderReadout = {
 		...clone(base.hudReadout),
 		name: 'Older',
@@ -357,27 +354,15 @@ await test("pins ship as the bake's `resolveReferencedDefs` does: a satisfied pi
 	};
 	readout.componentVersion = olderReadout.version;
 	counter.componentVersion = base.freeSpinCounter.version;
-	bundle.componentVersions = [olderReadout, clone(base.freeSpinCounter)];
+	bundle.componentVersions = [olderReadout];
 	const head = headMoved();
 	head.freeSpinCounter.version += 1;
 	const made = await republish(bundle, base, head, base);
-	assert.deepEqual(
-		made.base.componentVersions,
-		[olderReadout],
-		"main's counter is at the pinned version, so the pin ships nothing; the authored pin ships",
-	);
-	assert.deepEqual(
-		made.head.componentVersions,
-		[olderReadout],
-		"the branch's counter is not at the pinned version and a built-in keeps no other, so that pin ships nothing: it draws the latest either way",
-	);
-	assert.equal(made.meta.versionsChanged, false);
-	assert.equal(made.meta.affected, true, 'the counter itself moved on the branch');
-	// A snapshot's shipped versions the doc no longer pins are not re-shipped, as the bake would not.
-	const unpinned = snapshot();
-	unpinned.componentVersions = [olderReadout];
-	const dropped = await republish(unpinned, base, clone(base), base);
-	assert.equal('componentVersions' in dropped.head, false);
+	assert.equal(made.head.componentDefs.hudReadout.name, 'My Readout', 'the latest authored def');
+	assert.equal(made.head.componentDefs.freeSpinCounter.version, head.freeSpinCounter.version);
+	assert.deepEqual(made.meta.changed, ['freeSpinCounter']);
+	assert.deepEqual(made.base.componentVersions, [olderReadout]);
+	assert.deepEqual(made.head.componentVersions, [olderReadout]);
 });
 
 await test('the CLI writes both variants and the classification', () => {

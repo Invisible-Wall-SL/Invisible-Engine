@@ -22,7 +22,6 @@
 	import {
 		addOnSceneIds,
 		buttonBindToInstance,
-		collectComponentPins,
 		componentOfferedForKind,
 		engineOwnedOnly,
 		findUnfilledRequiredSlots,
@@ -131,9 +130,13 @@
 	import { fetchClips } from './editorFlipbooks.client';
 	import { bindEditorProject } from './editorProject.client';
 	import { registerCustomElementFx } from '$lib/customElementFx.svelte';
-	import { findById, flattenSceneIds, genComponentId, removeNode } from './layoutTree.client';
-	import { pinnedDefKey } from './editorCanvas.helpers';
-	import { createPinnedVersionLoader } from './componentPins.client';
+	import {
+		findById,
+		flattenSceneIds,
+		genComponentId,
+		removeNode,
+		withoutComponentVersions,
+	} from './layoutTree.client';
 	import { setViewHidden } from './valuePreview.client.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isTypingTarget } from '$lib/editor/stageShortcuts';
@@ -159,7 +162,7 @@
 	 * doc has none — persistence is handled by the debounced autosave below. */
 	let scenes: Scene[] = $state(
 		data.doc.scenes.length > 0
-			? structuredClone(data.doc.scenes)
+			? withoutComponentVersions(structuredClone(data.doc.scenes))
 			: [{ id: 's_main', name: 'main', nodes: [] }],
 	);
 	let activeSceneIdx = $state(0);
@@ -790,32 +793,9 @@
 	let componentBusy = $state(false);
 	let componentStatus = $state<{ kind: 'ok' | 'error'; message: string } | null>(null);
 
-	/**
-	 * The older versions the screens' placements pin (§8.9), keyed {@link pinnedDefKey}. The game
-	 * draws a pinned placement from that exact def (the bake ships it), so the canvas resolves it
-	 * here too (`instanceDef`).
-	 */
-	let pinnedVersions = $state.raw<Record<string, ComponentDef>>({});
-	const requestPinnedVersion = createPinnedVersionLoader(loadedProjectKey, (def) => {
-		pinnedVersions = { ...pinnedVersions, [pinnedDefKey(def.id, def.version)]: def };
-	});
-	$effect(() => {
-		for (const pin of collectComponentPins(scenes.flatMap((s) => s.nodes))) {
-			const latest = storedComponents.find((c) => c.id === pin.id)?.version;
-			if (latest !== pin.version) requestPinnedVersion(pin.id, pin.version);
-		}
-	});
-
 	/** id → def map, so the canvas resolves a `componentInstance` without the engine
-	 * registry (the editor canvas is its own renderer). Holds each pinned older version beside the
-	 * latest; resolve a placement through `instanceDef`, never by its bare id. */
-	const componentMap = $derived.by(() => {
-		const m = new Map<string, ComponentDef>();
-		for (const c of components) m.set(c.id, c);
-		const pinned = withConfigWinTiers(Object.values(pinnedVersions));
-		for (const def of pinned) m.set(pinnedDefKey(def.id, def.version), def);
-		return m;
-	});
+	 * registry (the editor canvas is its own renderer). Resolve a placement through `instanceDef`. */
+	const componentMap = $derived(new Map<string, ComponentDef>(components.map((c) => [c.id, c])));
 
 	/** The project's component ids + names — feeds the `repeater` node's `componentId`
 	 * picker in Properties (reusing the SAME list the picker/canvas already resolve, not a
@@ -879,7 +859,6 @@
 			id: old.id,
 			kind: 'componentInstance',
 			componentId: def.id,
-			componentVersion: def.version,
 			x: old.x,
 			y: old.y,
 		};
@@ -1029,7 +1008,6 @@
 			kind: 'componentInstance',
 			label: def.name,
 			componentId: def.id,
-			componentVersion: def.version,
 			x: Math.round(main.width / 2),
 			y: Math.round(main.height / 2),
 			anchor: { x: 0.5, y: 0.5 },
@@ -1040,31 +1018,6 @@
 		if (def.defaultInstanceParams) node.params = { ...def.defaultInstanceParams };
 		onSpawn(node);
 		selectOnly(node.id);
-	}
-
-	/**
-	 * Explicit, per-instance "update to latest" (§8.9). Re-pins ONLY the selected
-	 * `componentInstance`'s `componentVersion` to the resolved def's current version and
-	 * reconciles its author param overrides: keep every override whose param key still
-	 * exists on the new def, drop overrides for params the new version removed (the new
-	 * def's defaults then fill any gap via `resolveComponentParams`). Never bulk/auto —
-	 * one node at a time — and persists through the normal save path via `markDirty()`.
-	 */
-	function updateInstanceToLatest(): void {
-		const sel = selectedNode;
-		if (!sel || sel.kind !== 'componentInstance') return;
-		const def = componentMap.get(sel.componentId);
-		if (!def) return;
-		if (sel.params) {
-			const valid = new Set((def.params ?? []).map((p) => p.key));
-			const next: Record<string, unknown> = {};
-			for (const [key, value] of Object.entries(sel.params)) {
-				if (valid.has(key)) next[key] = value;
-			}
-			sel.params = Object.keys(next).length ? next : undefined;
-		}
-		sel.componentVersion = def.version;
-		markDirty();
 	}
 
 	/**
@@ -1710,7 +1663,7 @@
 		if (!ok) return;
 		layoutLoads += 1;
 		pendingDestructiveSave = true;
-		scenes = structuredClone(doc.scenes);
+		scenes = withoutComponentVersions(structuredClone(doc.scenes));
 		if (doc.mainSizesMap) mainSizesMap = structuredClone(doc.mainSizesMap);
 		authoringGameType = gameType;
 		activeSceneIdx = 0;
@@ -3845,7 +3798,6 @@
 								{selectedIds}
 								onSelect={selectFromOutline}
 								{onFillSlot}
-								{componentMap}
 								onAddAnchor={onAddMountAnchor}
 								onRename={onRenameNode}
 								onToggleLock={animating ? undefined : toggleNodeLock}
@@ -4483,7 +4435,6 @@
 						}}
 						onOpenComponentEditor={(id) =>
 							openComponents(id, activeScene?.name || activeScene?.id || null)}
-						onUpdateInstanceToLatest={updateInstanceToLatest}
 						onShowInFlow={showInFlow}
 					/>
 
