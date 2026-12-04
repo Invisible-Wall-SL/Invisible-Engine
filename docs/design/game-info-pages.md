@@ -347,4 +347,5 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   picture (`iconKey` / `iconRig` for a symbol, `pictureFrame` for an atlas region), its place
   (`infoRuleBlockLayout`) and the theme `headingColor` when set. The round-start lock is
   `state-shared` `isInfoOpen()`, read by `getSpinButtonKey`, `runSpinOrSlamStop`, the auto spin /
-  buy / ante buttons and actions (`engine-game/fixtures/infoRoundLock.fixture.ts`).
+  buy / ante buttons and actions (`scripts/verify-info-round-lock.mts`, `pnpm
+  check:info-round-lock`).

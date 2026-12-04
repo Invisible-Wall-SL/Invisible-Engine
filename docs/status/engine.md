@@ -657,8 +657,8 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     `runSpinOrSlamStop` ignores an idle or held press (flow `spin`, intents); coded `ButtonAutoSpin` /
     `ButtonBuyBonus` and the `autoSpin` / `buyBonus` / `ante` actions and bodies (`wager`) stand
     down. A STOP mid-round and stopping a running auto spin stay live; bet −/+, menu, sound,
-    fullscreen untouched. Guard: `engine-game/fixtures/infoRoundLock.fixture.ts`
-    (`check:engine-game`).
+    fullscreen untouched. Guard: `scripts/verify-info-round-lock.mts` (`pnpm
+    check:info-round-lock`, chained into `check:game-info`).
   - **HUD over authored info screens:** `Game.svelte` lifts `hudZIndexEffective` above
     `LAYER_BAND_TOP` while an `infoPage` screen is mounted, so the bar draws over it and stays
     clickable; nothing else changes layer (win line, flights, takeovers keep their bands).

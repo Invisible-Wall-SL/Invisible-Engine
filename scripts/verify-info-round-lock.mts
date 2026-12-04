@@ -12,14 +12,17 @@
  * intent call), and the auto spin / buy / ante buttons and bodies. Svelte runes cannot run in Node,
  * so the key rule is modelled beside its source and the wiring is pinned on the source text.
  *
- * Run: node --experimental-strip-types packages/engine-game/fixtures/infoRoundLock.fixture.ts
+ * A root script, not an `engine-game` fixture: it reads source through Node, and that package has
+ * no Node types for svelte-check to read it with.
+ *
+ *   pnpm check:info-round-lock        (chained into `pnpm check:game-info`)
  */
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { lfReaderFrom } from '../../../scripts/lib/read-lf.mjs';
+import { lfReaderFrom } from './lib/read-lf.mjs';
 
-const read = lfReaderFrom(join(dirname(fileURLToPath(import.meta.url)), '../../..'));
+const read = lfReaderFrom(join(dirname(fileURLToPath(import.meta.url)), '..'));
 const modal = read('packages/state-shared/src/stateModal.svelte.ts');
 const spinStop = read('packages/utils-shared/spinStop.ts');
 const autoSpin = read('packages/components-ui-pixi/src/components/ButtonAutoSpin.svelte');
