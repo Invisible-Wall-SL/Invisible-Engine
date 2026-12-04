@@ -686,6 +686,9 @@
 	const restart = getContextRestart();
 	const restarted = (): unknown => restart?.();
 	onRestart(restart, restartInstance);
+	// The screen this instance is mounted in, which tags its open-bus subscriptions
+	// (`componentSignalListeners`).
+	const hostSceneId = getSceneIdContext();
 	// The tap surface arms once its gate signal has fired (or immediately when none is set). Reactive
 	// so the tap-registration `$effect` below re-runs when the arming signal fires (e.g. intro done).
 	const tapArmed = $derived(isTapArmed(tapArmSignal, firedSignals));
@@ -728,7 +731,7 @@
 						// Also record the fire on the per-instance bus so a `hiddenUntilSignal`/`tapArmAfterSignal`
 						// gate can key on a game signal (e.g. `win`), not only a rig `completeSignal`.
 						fireComponentSignal(signalKey);
-					}),
+					}, hostSceneId),
 				);
 			}
 			// Gate-only signals: a `hiddenUntilSignal`/`tapArmAfterSignal` keyed on a registered signal that
@@ -741,7 +744,7 @@
 				unsubs.push(
 					source.subscribe((scope) => {
 						if (hears(scope)) fireComponentSignal(signalKey);
-					}),
+					}, hostSceneId),
 				);
 			}
 			return () => {
@@ -962,7 +965,7 @@
 				unsubs.push(
 					getComponentSignal(signal).subscribe((scope) => {
 						if (hears(scope)) fireComponentSignal(signal);
-					}),
+					}, hostSceneId),
 				);
 			}
 			return () => {

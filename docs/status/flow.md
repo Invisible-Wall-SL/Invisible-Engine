@@ -54,6 +54,23 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+- 2026-12-04 — **A cue fired beside a screen timeline's play now shows.** A `parallel` firing an
+  author-named cue (`fireCue Light_Bonus`) and playing a SCREEN timeline started the rig's clip, and
+  the timeline's takeover (`driveScreen`: a remount on the new drive key, or a restart in place)
+  reset it a frame later, so the animation never showed; firing the cue alone worked. Open-bus
+  subscriptions now carry the screen they were made in (`SignalSource.subscribe(run, sceneId?)`,
+  tagged by `ComponentInstance`, `LayoutNodeView`'s scene-level cues and `ElementFxPlayer` from
+  `getSceneIdContext`; read back with `componentSignalListeners`). New
+  `apps/lines/src/game/cueRedelivery.ts`: an author-named cue (not a registered signal, not
+  `enter`) is kept for its frame with the subscriptions it reached; when a screen timeline takes
+  screen S that frame (only while S's own mount draws it, `onStage`), once the takeover has taken
+  effect (`tick()`) the cue is delivered again to S's subscriptions made since the fire — the
+  remounted or restarted ones — and to none other, so another screen and a subscription the
+  takeover kept never play twice. Either branch order works. Determinism, the emitter broadcast and
+  `fireCue{await}` timing are untouched, and a game shipping no screen timeline emits exactly as
+  before. Not covered: a NON-screen cinematic's own set copy mounts fresh after a cue that fired
+  earlier in the frame; nothing was reset there, so it is not this gap and is left as is. Gate:
+  `check:flow-cue-redelivery` (13). ⏳ Not browser-verified.
 - 2026-12-03 — **Instance nodes are judged against the latest component** (component placements no
   longer pin a version; [component-editor](component-editor.md) 2026-12-03). `projectFlowInstances`
   resolves every placement's latest def; `FlowInstanceDecl` lost `version`, `missing: 'version'`

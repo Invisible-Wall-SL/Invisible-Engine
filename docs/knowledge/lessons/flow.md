@@ -5,6 +5,16 @@ Current state lives in [status/flow.md](../../status/flow.md); this file only ke
 A kind change that shipped the old kind's flow (`flow-wrong-kind`):
 [game-maker.md](game-maker.md#a-kind-change-shipped-the-old-kinds-flow).
 
+### A cue fired beside a screen timeline's play never showed
+- **Symptom:** a `parallel` firing `fireCue Light_Bonus` and playing a screen-hosted timeline
+  (`s_6lxgu7rc_bonusintro`): the rig's cue animation never played. The cue alone worked.
+- **Cause:** the open-bus emit is synchronous with no replay; the play's `driveScreen` then gives the
+  screen a new drive key, which remounts it or restarts it in place, resetting the clip a frame later.
+- **Fix:** open-bus subscriptions carry their screen; `apps/lines/src/game/cueRedelivery.ts` delivers
+  a cue fired that frame again, after the takeover took effect, to the taken screen's subscriptions
+  made since the fire only.
+- **Guard:** `pnpm --filter launcher-api check:flow-cue-redelivery`. **PR:** not recorded (2026-12-04)
+
 ### A seeded feature screen never mounted under the starter flow
 - **Symptom:** a Game Maker project scaffolded with the Enhancements screen played the feature with
   the coded row of dials; `isComponentMounted('enhancementDial')` stayed false all feature.
