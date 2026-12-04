@@ -32,7 +32,7 @@ const bundled = await esbuild.build({
 			`export { reserveExpandingBoard, expandingBoardReserved, expandingBoardLiftRows } from '../src/lib/referenceLayouts/holdAndWin.ts';`,
 			`export { addedRowSeat } from '../../game-config/src/holdAndWin.ts';`,
 			`export { resolveReelGridFromNode } from '../src/lib/reelGrid.ts';`,
-			`export { HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, SELF_MOUNTED_BANNER_SCREENS, bannerScreenFor, bannerScreenShows, isSelfMountedBannerScreen } from '../src/lib/holdAndWinBanners.ts';`,
+			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, SELF_MOUNTED_BANNER_SCREENS, bannerScreenFor, bannerScreenShows, isSelfMountedBannerScreen } from '../src/lib/holdAndWinBanners.ts';`,
 			`export { engineOwnedOnly } from '../src/lib/engineOwnedOnly.ts';`,
 		].join('\n'),
 		resolveDir: HERE,
@@ -93,7 +93,7 @@ const PINNED = {
 	components: {
 		hudReadout: '89e8c935006c440a',
 		button: '1673e469e2732636',
-		textBox: 'fa7497117bed553e',
+		textBox: 'c7a596493c17425b',
 		freeSpinCounter: '558cdb2eef7db645',
 		infoBar: 'b9de4b51554077c8',
 		loadingIntro: '1a9a5010e5aebad6',
@@ -219,9 +219,8 @@ assert(hosts.length === 1 && hosts[0] === 'basegame', `one infoBar, in basegame 
 const builtinIds = new Set(mod.BUILTIN_COMPONENTS.map((def) => def.id));
 const scaffold = mod.engineOwnedOnly(doc);
 assert(
-	scaffold.scenes.length ===
-		doc.scenes.length - doc.scenes.filter((s) => mod.isSelfMountedBannerScreen(s)).length,
-	'the scaffold keeps every screen but the banner screens',
+	scaffold.scenes.length === doc.scenes.length,
+	'the scaffold keeps every screen, the banner screens included',
 );
 for (const id of ENHANCEMENT_SCREENS) {
 	assert(!sceneById.has(id), `${id} is in the set without enhancements`);
@@ -283,8 +282,9 @@ assert(
 	);
 }
 assert(
-	!scaffold.scenes.some((s) => mod.SELF_MOUNTED_BANNER_SCREENS.includes(s.id)),
-	'a new game carries a banner screen',
+	scaffold.scenes.filter((s) => mod.SELF_MOUNTED_BANNER_SCREENS.includes(s.id)).length ===
+		doc.scenes.filter((s) => mod.SELF_MOUNTED_BANNER_SCREENS.includes(s.id)).length,
+	'a new game lacks a banner screen',
 );
 for (const scene of doc.scenes.filter((s) => !mod.SELF_MOUNTED_BANNER_SCREENS.includes(s.id))) {
 	const kept = scaffold.scenes.find((s) => s.id === scene.id);
@@ -869,10 +869,17 @@ for (const id of mod.SELF_MOUNTED_BANNER_SCREENS) {
 			: scene?.role === undefined,
 		`${id} is on the wrong side of the feature`,
 	);
-	const plate = scene?.nodes[0];
+	const banner = scene?.nodes[0];
+	assert(
+		banner?.kind === 'container' &&
+			banner.elementFx?.[0]?.kind === 'popIn' &&
+			banner.elementFx[0].cue === mod.HOLD_AND_WIN_BANNER_CUE,
+		`${id}: its first node is not the coded banner, popping on every banner`,
+	);
+	const plate = banner?.kind === 'container' ? banner.children[0] : undefined;
 	assert(
 		plate?.kind === 'rect' && plate.anchor?.x === 0.5 && plate.borderColor === 0xffd24a,
-		`${id}: its first node is not the coded banner's plate`,
+		`${id}: its banner's first node is not the coded banner's plate`,
 	);
 	const sources = instancesIn(scene).map((n) => n.params?.source);
 	assert(sources[0] === 'holdAndWinBanner', `${id}: its first line is not the banner title`);
@@ -890,16 +897,21 @@ assert(
 	'a set without pots has a pot-full banner',
 );
 {
-	// A new game keeps the built-in banner: no scaffold carries a banner screen, not even one made
-	// from a custom kind saved off a project that authored one (or a respin mode's copy of it).
+	// A new game carries every banner screen, a respin mode's copy included, as the built-in banner:
+	// a custom kind saved off a project that put art on one keeps the banner but drops the art.
 	const coin = doc.scenes.find((s) => s.id === 'coinJackpotBanner');
+	const art = { id: 'coin-art', kind: 'sprite', x: 0, y: 0, assetKey: 'gold' };
 	const authored = {
 		...doc,
-		scenes: [...doc.scenes, { ...coin, id: 'coinJackpotBanner-super', modeId: 'super' }],
+		scenes: [
+			...doc.scenes,
+			{ ...coin, id: 'coinJackpotBanner-super', modeId: 'super', nodes: [...coin.nodes, art] },
+		],
 	};
+	const kept = mod.engineOwnedOnly(authored).scenes.find((s) => s.id === 'coinJackpotBanner-super');
 	assert(
-		!mod.engineOwnedOnly(authored).scenes.some((s) => s.id.startsWith('coinJackpotBanner')),
-		'a scaffold carries a banner screen',
+		JSON.stringify(kept?.nodes) === JSON.stringify(coin.nodes),
+		'a scaffold drops a banner screen, or keeps the art on it',
 	);
 }
 // Which screen draws a banner, and which sources show it. Nothing mounted ⇒ the coded banner. The
@@ -982,14 +994,14 @@ assert(
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
 	const HW_PINNED = {
-		plain: 'cc06fdad003f56bb',
-		maxRows6: '16c8d688cb9e209c',
-		hotfire: '70605b3c2065e229',
+		plain: '1b5ae2987aa4f297',
+		maxRows6: '244c16f7c376e0f1',
+		hotfire: '4df8bbdf384534d9',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: 'a130815c0015cad8',
-		maxRows6: '2204e761c5079882',
-		hotfire: 'a9c2ae9d0900f92b',
+		plain: '03aac91c9b1e75e7',
+		maxRows6: '65b7e2cd11ffa6bc',
+		hotfire: '929c940fb90f511b',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({

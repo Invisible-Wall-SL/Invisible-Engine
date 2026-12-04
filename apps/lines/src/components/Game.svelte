@@ -1160,7 +1160,7 @@
 	// docs).
 	const basegameScreenId = $derived(basegameSceneId(editorDoc.scenes));
 	// Which screen draws a respin mode's beat is found among these (`respinScreens.svelte.ts`).
-	$effect.pre(() => publishRespinScreens(editorDoc.scenes));
+	$effect.pre(() => publishRespinScreens(editorDoc.scenes, editorDoc.removedScreens));
 	const basegameScene = $derived(basegameSceneOf(editorDoc.scenes, fallbackEditorScenes));
 	// Reel z-order: the editor lets you order the `reelGrid` placeholder among the
 	// basegame layers, but the real <Board/> mounts in its OWN trailing MainContainer

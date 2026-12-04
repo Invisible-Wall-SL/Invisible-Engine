@@ -103,7 +103,7 @@
 	import { getComponentSignalScope } from './componentSignalScopeContext';
 	import { handsOffToIdle, isNodeRevealed } from './signalGates';
 	import { needsHideSlot } from './hideSlot';
-	import { resolveBoundValue } from './componentParams';
+	import { boundTextOutline, resolveBoundValue } from './componentParams';
 	import { groupSlotRiders, splitSlotRiders } from './rigSlotRiders';
 	import { attachedEffectDrives, createNodeFold } from './nodeFold.svelte';
 	import DrivenEffectPlayer from './DrivenEffectPlayer.svelte';
@@ -834,7 +834,7 @@
 			'style.verticalAlign',
 			componentParams,
 		);
-		const overrides: Partial<TextStyle> = {};
+		const overrides: Partial<TextStyle> = boundTextOutline(node.paramBindings, componentParams);
 		if (typeof fontFamily === 'string') overrides.fontFamily = fontFamily;
 		if (typeof fontSize === 'number') overrides.fontSize = fontSize;
 		if (typeof fill === 'number') overrides.fill = fill;

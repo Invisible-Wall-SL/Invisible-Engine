@@ -1812,6 +1812,12 @@ export interface LayoutDoc {
 	 * (2D art) or `publishedModelTiers` (3D models); a 3D project may also store `ultra` / `quarter`.
 	 */
 	resolutionTiers?: StoredResolutionTierId[];
+	/**
+	 * Screens the author deleted that the engine has a built-in twin for (`screenHasBuiltIn`): the
+	 * game draws nothing in their place. Written by the Scene Editor's delete and dropped when a
+	 * screen of that id is back. Absent ⇒ every missing screen keeps its built-in (parity).
+	 */
+	removedScreens?: string[];
 	updatedAt: string;
 }
 

@@ -13,7 +13,7 @@ import type {
 } from '../types';
 import { linesSelectorAnchor } from '../coinBoardLines';
 import { anteSwitchNode } from './hud';
-import { HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
+import { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
 import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton';
 
 /**
@@ -380,8 +380,15 @@ const DIALS = [
 	{ kind: 'extraRespins', label: 'Respin' },
 ] as const;
 
-/** The coded banner's title gold (`apps/lines` `HoldAndWinBanner.svelte`). */
+/** The coded banner's title gold and font (`apps/lines` `HoldAndWinBanner.svelte`). */
 const BANNER_FILL = 0xffd24a;
+const BANNER_FONT = 'Arial';
+
+/**
+ * The coded banner's pop: from 60%, fully opaque, over 450 ms on Svelte's `backOut` (overshoot
+ * 1.70158, which is Pop in's 0.1 × 17).
+ */
+const BANNER_POP = { from: 0.6, fade: false, overshoot: 0.1 };
 
 const tap = (id: string, armAfterSignal?: string): LayoutNode => ({
 	id,
@@ -469,16 +476,26 @@ export function holdAndWinReferenceLayout(
 
 	/**
 	 * A banner screen: always on top (over the coins in flight, as the coded banner is), shown while
-	 * its banner is up, laid out as the coded banner draws it — the plate, the title in gold, the
-	 * detail under it — at the coded sizes, fractions of the 120 px cell. The artist swaps the plate
-	 * for their art.
+	 * its banner is up, and drawn exactly as the coded banner draws it: the plate, the title in gold
+	 * and the detail in white under it, both Arial bold with a black outline, at the coded sizes
+	 * (fractions of the 120 px cell), popping in from 60% on every banner
+	 * (`HOLD_AND_WIN_BANNER_CUE`). The artist swaps the plate for their art.
 	 */
 	const bannerScene = (banner: BannerScreen): Scene => {
 		const cell = HOLD_AND_WIN_BOARD.cellSize;
-		const titleSize = Math.round(cell * (banner.large ? 0.55 : 0.28));
-		const detailSize = Math.round(cell * (banner.large ? 0.3 : 0.2));
-		const titleDy = banner.detail ? -Math.round(detailSize * 0.6) : 0;
-		const plateHeight = Math.round(banner.detail ? titleSize + detailSize * 1.9 : titleSize * 1.6);
+		// Unrounded, as the coded banner computes them.
+		const titleSize = cell * (banner.large ? 0.55 : 0.28);
+		const detailSize = cell * (banner.large ? 0.3 : 0.2);
+		const titleDy = banner.detail ? -detailSize * 0.6 : 0;
+		const plateHeight = banner.detail ? titleSize + detailSize * 1.9 : titleSize * 1.6;
+		const text = (fontSize: number, fill: number, strokeWidth: number) => ({
+			fontFamily: BANNER_FONT,
+			fontWeight: 'bold',
+			fontSize,
+			fill,
+			strokeColor: 0x000000,
+			strokeWidth,
+		});
 		return {
 			id: banner.id,
 			name: banner.name,
@@ -486,36 +503,63 @@ export function holdAndWinReferenceLayout(
 			visibleSource: HOLD_AND_WIN_BANNER_SHOW_SOURCES[banner.id],
 			nodes: [
 				{
-					id: `${banner.id}-plate`,
-					label: 'Plate',
-					kind: 'rect',
+					id: `${banner.id}-banner`,
+					label: 'Banner',
+					kind: 'container',
 					...place({ dx: 0, dy: 0 }),
-					anchor: { x: 0.5, y: 0.5 },
-					width: Math.round(cell * (banner.large ? 4.2 : 2.2)),
-					height: plateHeight,
-					color: 0x000000,
-					alpha: 0.72,
-					borderRadius: Math.round(plateHeight / 4),
-					borderWidth: banner.large ? 6 : 3,
-					borderColor: BANNER_FILL,
+					elementFx: [
+						{
+							id: 'efx1',
+							kind: 'popIn',
+							trigger: 'cue',
+							cue: HOLD_AND_WIN_BANNER_CUE,
+							params: BANNER_POP,
+						},
+					],
+					children: [
+						{
+							id: `${banner.id}-plate`,
+							label: 'Plate',
+							kind: 'rect',
+							x: 0,
+							y: 0,
+							anchor: { x: 0.5, y: 0.5 },
+							width: cell * (banner.large ? 4.2 : 2.2),
+							height: plateHeight,
+							color: 0x000000,
+							alpha: 0.72,
+							borderRadius: plateHeight / 4,
+							borderWidth: banner.large ? 6 : 3,
+							borderColor: BANNER_FILL,
+						},
+						instance(
+							`${banner.id}-title`,
+							'Title',
+							'textBox',
+							{ x: 0, y: titleDy },
+							{
+								text: banner.title,
+								source: 'holdAndWinBanner',
+								...text(titleSize, BANNER_FILL, banner.large ? 8 : 5),
+							},
+						),
+						...(banner.detail
+							? [
+									instance(
+										`${banner.id}-detail`,
+										'Detail',
+										'textBox',
+										{ x: 0, y: titleSize * 0.55 },
+										{
+											text: banner.detail,
+											source: 'holdAndWinBannerDetail',
+											...text(detailSize, 0xffffff, 5),
+										},
+									),
+								]
+							: []),
+					],
 				},
-				instance(`${banner.id}-title`, 'Title', 'textBox', place({ dx: 0, dy: titleDy }), {
-					text: banner.title,
-					source: 'holdAndWinBanner',
-					fontSize: titleSize,
-					fill: BANNER_FILL,
-				}),
-				...(banner.detail
-					? [
-							instance(
-								`${banner.id}-detail`,
-								'Detail',
-								'textBox',
-								place({ dx: 0, dy: Math.round(titleSize * 0.55) }),
-								{ text: banner.detail, source: 'holdAndWinBannerDetail', fontSize: detailSize },
-							),
-						]
-					: []),
 			],
 		};
 	};
