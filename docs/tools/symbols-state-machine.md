@@ -819,8 +819,10 @@ is no longer the case.)
 
 ### Coin value label
 
-Shown only on a project with **Hold and Win** (see [Hold and Win projects](#hold-and-win-projects)),
-or anywhere a label is already authored so it can be seen and reset. It styles the value a coin prints on itself — a
+Shown on a project with **Hold and Win** (see [Hold and Win projects](#hold-and-win-projects)), on
+any project whose Game Config gives a symbol a coin role (a coin overlay's coins print their value
+even when the bonus they start is not a respin mode), and anywhere a label is already authored so it
+can be seen and reset. It styles the value a coin prints on itself — a
 cash coin's amount, a collector's total, a payer's `+$4.00`, a multiplier's `×3` and a jackpot
 coin's tier. There is no on/off switch: every field you leave alone keeps the game's coded label
 (`gold`, 0.3 × the symbol, centred, no pops), and **Reset coin label** puts all of it back.
