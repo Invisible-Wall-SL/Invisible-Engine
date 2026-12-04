@@ -138,7 +138,8 @@ MADE, _ = P.build(P.validate(PLACE, sheet=False), project_prefix=PREFIX, get=R2.
 
 
 def made_mask(part: str) -> np.ndarray:
-    return (MADE["images"][part][..., 3] > 0) & ~MADE["known"][part]
+    """What a fill makes of a part (`rig_frame_fill.made_of`): its made pixels but for its soft rim."""
+    return F.made_of(MADE, part)
 
 
 # The two quickest parts that hide enough to fill: the job guards run in seconds.

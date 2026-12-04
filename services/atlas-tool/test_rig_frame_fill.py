@@ -13,7 +13,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   core), the edit node is shown the part with what it covers one flat HOLE colour its
   instruction names, and the latent starts from the CPU fill (the owner's frame: shown the CPU fill,
   the edit model gave it back);
-- inputs: the canvases are the parts job's own; what is redrawn is a part's made pixels; the model
+- inputs: the canvases are the parts job's own; what is redrawn is a part's made pixels but for its
+  soft rim (`made_of`: a part that hides nothing is not redrawn); the model
   is shown the part alone (white round it, what it covers HOLE, never the CPU fill, its own pixels as
   drawn) and its latent starts from it CPU-filled, its long side 1024 and a multiple of 16; a prop
   and a part that hides too little keep the CPU fill and say why; fill.json names no address and no
@@ -77,6 +78,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
 - detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE;
   the torso: what covers it) and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
   left between passes goes on from there; the quality round-trips and an unknown one is refused;
+- leak: where a redraw paints the white its part is shown on in from the outline (made or blended),
+  the canvas's pixels stay; a white it draws inside the part is taken;
 - a mutant planted per guard turns it red. Each guard runs its jobs under a deadline, so a mutant
   that hangs a job turns it red too instead of hanging the suite.
 
@@ -253,7 +256,8 @@ MADE, _ = P.build(P.validate(PLACE, sheet=False), project_prefix=PREFIX, get=R2.
 
 
 def made_mask(part: str) -> np.ndarray:
-    return (MADE["images"][part][..., 3] > 0) & ~MADE["known"][part]
+    """What a pass redraws of a part: its made pixels but for its soft rim."""
+    return (MADE["images"][part][..., 3] > 0) & ~MADE["known"][part] & ~MADE["rim"][part]
 
 
 # --- the fake ComfyUI and RunPod ---------------------------------------------------------------
@@ -1604,6 +1608,32 @@ def g_seam() -> bool:
             & check("… the own pixels farther off and the silhouette stay the canvas's", untouched))
 
 
+def g_leak() -> bool:
+    # The owner's NellyRigtest head (frame 80, High detail, 2026-12-04): shown its part on white, the
+    # model painted that white in where a hidden area met the outline — blobs where the sunglasses' arm
+    # and lens had been, a white edge down the jaw: 1026 made and 842 blended pixels at 250 or more.
+    h, w = 64, 96
+    img = np.dstack([np.full((h, w, 3), 100, np.uint8), np.full((h, w), 255, np.uint8)])
+    img[:, 90:, 3] = 0
+    img[:, 89, 3] = 100
+    m = np.zeros((h, w), bool)
+    m[10:50, 40:89] = True
+    rgb = img[..., :3].astype(np.float32) + 30
+    leak, inner, band = np.zeros((h, w), bool), np.zeros((h, w), bool), np.zeros((h, w), bool)
+    leak[20:40, 70:89] = True
+    inner[25:30, 50:56] = True
+    band[50:53, 75:89] = True
+    rgb[leak | inner | band] = 252
+    out = []
+    for remove in (False, True):
+        after = F.blended(img, m, rgb, remove)
+        rest = m & ~leak & ~inner
+        out.append(np.array_equal(after[leak | band], img[leak | band])
+                   and bool((after[inner][:, :3] == 252).all()) and bool((after[rest][:, :3] == 130).all()))
+    return check("the white a part is shown on, painted in from its outline (made or blended), keeps the "
+                 "canvas's pixels; a white the redraw draws inside the part is taken", all(out), out)
+
+
 def magenta_over(rgb: np.ndarray, img: np.ndarray, where: np.ndarray) -> float:
     """How much more magenta ((R+B)/2 − G) `rgb` has than the canvas `img` in `where`, on average."""
     def mg(x):
@@ -1645,7 +1675,9 @@ def g_cast() -> bool:
 def g_detail() -> bool:
     # Tiles small enough that a part is several passes (walked, then stitched), and model pictures
     # small enough that the fake answers them inside the deadline: the geometry is the same at any size.
-    small = {"TILE": 300, "DETAIL_AREA": 300 * 300, "MAX_AREA": 360_000, "MAX_SIDE": 900}
+    # Three passes or more for a part, or a stitch from the wrong pass's picture is not seen (the
+    # outputs kept are all but the last).
+    small = {"TILE": 240, "DETAIL_AREA": 240 * 240, "MAX_AREA": 360_000, "MAX_SIDE": 900}
     real = {k: getattr(F, k) for k in small}
     for k, v in small.items():
         setattr(F, k, v)
@@ -1666,7 +1698,7 @@ def detail_run() -> bool:
     fid, root = doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
     planned = all(doc["parts"][n]["crops"] == F.plan_crops(made_mask(n))
                   and doc["parts"][n]["passes"] == len(doc["parts"][n]["crops"]) for n in (A, B)
-                  ) and max(doc["parts"][n]["passes"] for n in (A, B)) > 1
+                  ) and max(doc["parts"][n]["passes"] for n in (A, B)) >= 3
     ran = run_job(fid)
     after_doc = job_doc(fid)
     first = R2.get(f"{root}/{A}.gpu.png")
@@ -1816,7 +1848,7 @@ GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_mode
           "target": g_target, "pod": g_pod, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
-          "detail": g_detail, "face": g_face, "remove": g_remove, "check": g_check}
+          "detail": g_detail, "face": g_face, "remove": g_remove, "check": g_check, "leak": g_leak}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -2006,6 +2038,13 @@ MUTANTS = [
     ("crops", "a fractional scale (the round trip that softens)",
      lambda: patched(F, "sized", lambda box: F.fitted(box))),
     ("match", "the made pixels' detail left unmatched", lambda: patched(F, "matched", lambda rgb, img, made, seed: rgb)),
+    ("leak", "the white a part is shown on taken into it (main)",
+     lambda: patched(F, "leaked", lambda img, rgb, take: np.zeros(take.shape, bool))),
+    ("leak", "every white the redraw paints kept off the part, inside it too",
+     lambda: patched(F, "leaked", lambda img, rgb, take: take & (rgb.min(axis=2) >= F.SURROUND_MIN))),
+    ("inputs", "a part's soft rim redrawn as made (main)",
+     lambda: patched(F, "made_of", lambda made, part: (made["images"][part][..., 3] > 0)
+                     & ~made["known"][part])),
     ("seam", "a hard seam: the redraw pasted onto its made pixels alone (main's)",
      lambda: patched(F, "blend_weight", lambda img, made, remove: made.astype(np.float32))),
     ("seam", "no rim: the occluder's outline round the hole kept and feathered in",
