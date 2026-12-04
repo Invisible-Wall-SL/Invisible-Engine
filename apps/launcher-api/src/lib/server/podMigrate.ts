@@ -58,6 +58,7 @@ function firstError(result: GqlResult | null): string | undefined {
  * least sure RunPod's `Pod` type carries.
  */
 const CONFIG_TIERS = [
+	`name imageName gpuCount containerDiskInGb volumeMountPath ports env dockerArgs templateId networkVolumeId containerRegistryAuthId machine { gpuTypeId dataCenterId }`,
 	`name imageName gpuCount containerDiskInGb volumeMountPath ports env dockerArgs templateId networkVolumeId machine { gpuTypeId dataCenterId }`,
 	`name imageName gpuCount containerDiskInGb volumeMountPath ports env dockerArgs machine { gpuTypeId dataCenterId }`,
 	`name imageName gpuCount containerDiskInGb volumeMountPath ports env dockerArgs machine { gpuTypeId }`,
@@ -72,6 +73,24 @@ async function readGqlConfig(podId: string): Promise<GqlPodConfig | undefined> {
 		if (pod) return pod;
 	}
 	return undefined;
+}
+
+/**
+ * The registry login a twin pulls its private image with when the old pod's own is not reported:
+ * `RUNPOD_REGISTRY_AUTH_ID`, else the account's saved credential when there is exactly one.
+ */
+async function fallbackRegistryAuthId(): Promise<string | undefined> {
+	const configured = ENV.RUNPOD_REGISTRY_AUTH_ID.trim();
+	if (configured) return configured;
+	const result = await gql('query { myself { containerRegistryCreds { id } } }');
+	const creds = (
+		result?.data as
+			{ myself?: { containerRegistryCreds?: { id?: unknown }[] | null } | null } | undefined
+	)?.myself?.containerRegistryCreds;
+	const ids = (creds ?? [])
+		.map((c) => c.id)
+		.filter((id): id is string => typeof id === 'string' && !!id);
+	return ids.length === 1 ? ids[0] : undefined;
 }
 
 /** Swap the id in the stored fleet by compare-and-set, re-reading on a concurrent edit. */
@@ -133,12 +152,15 @@ async function migrate(oldId: string, userId: string): Promise<MigrateResult> {
 
 	const label = (await getRunpodPods()).find((p) => p.id === oldId)?.label ?? oldId;
 	const [gqlConfig, rest] = await Promise.all([readGqlConfig(oldId), podImageState(oldId)]);
+	const ownLogin = gqlConfig?.containerRegistryAuthId ?? rest.state?.containerRegistryAuthId;
+	const registryAuthId = ownLogin ? undefined : await fallbackRegistryAuthId();
 	if (!gqlConfig)
 		return { ok: false, message: 'Could not read the pod from RunPod. Nothing was changed.' };
 	const planned = podConfigFrom(gqlConfig, rest.state, {
 		label,
 		volumeId: ENV.RUNPOD_VOLUME_ID,
 		volumeDataCenterId: ENV.RUNPOD_VOLUME_DATA_CENTER,
+		registryAuthId,
 	});
 	if ('error' in planned) return { ok: false, message: planned.error };
 	const config = planned.config;

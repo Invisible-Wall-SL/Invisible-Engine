@@ -23,6 +23,8 @@ export interface PodConfig {
 	dataCenterId?: string;
 	templateId?: string;
 	dockerArgs?: string;
+	/** The saved registry login that pulls a private image (our GHCR images are private). */
+	containerRegistryAuthId?: string;
 	env: { key: string; value: string }[];
 }
 
@@ -38,6 +40,7 @@ export interface GqlPodConfig {
 	dockerArgs?: unknown;
 	templateId?: unknown;
 	networkVolumeId?: unknown;
+	containerRegistryAuthId?: unknown;
 	machine?: { gpuTypeId?: unknown; dataCenterId?: unknown } | null;
 }
 
@@ -47,6 +50,7 @@ export interface RestPodConfig {
 	ports?: string[];
 	volumeMountPath?: string;
 	networkVolumeId?: string;
+	containerRegistryAuthId?: string;
 }
 
 /** Defaults for what a fleet pod always has: the shared Network Volume and its data centre. */
@@ -54,6 +58,8 @@ export interface ConfigFallbacks {
 	label: string;
 	volumeId: string;
 	volumeDataCenterId: string;
+	/** `RUNPOD_REGISTRY_AUTH_ID`, else the account's only saved registry login. */
+	registryAuthId?: string;
 }
 
 const str = (v: unknown): string | undefined =>
@@ -126,6 +132,17 @@ export function podConfigFrom(
 	if (!imageName || !gpuTypeId || !networkVolumeId) {
 		return { error: `RunPod did not report ${missing.join(', ')}, so no twin was made.` };
 	}
+	const containerRegistryAuthId =
+		str(rest?.containerRegistryAuthId) ??
+		str(gql?.containerRegistryAuthId) ??
+		str(fallbacks.registryAuthId);
+	if (!containerRegistryAuthId && isPrivateRegistry(imageName)) {
+		return {
+			error:
+				`${imageName} is a private image and no registry login was found to pull it, so no twin was made. ` +
+				'Set RUNPOD_REGISTRY_AUTH_ID on the launcher to the id of the RunPod registry credential (RunPod → Settings → Container Registry Credentials).',
+		};
+	}
 	const dataCenterId =
 		str(gql?.machine?.dataCenterId) ??
 		(networkVolumeId === fallbacks.volumeId ? str(fallbacks.volumeDataCenterId) : undefined);
@@ -147,7 +164,17 @@ export function podConfigFrom(
 	if (templateId) config.templateId = templateId;
 	const dockerArgs = str(gql?.dockerArgs);
 	if (dockerArgs) config.dockerArgs = dockerArgs;
+	if (containerRegistryAuthId) config.containerRegistryAuthId = containerRegistryAuthId;
 	return { config };
+}
+
+/**
+ * Our pod images live on GHCR and both packages are PRIVATE (docs/INFRA.md): a twin created
+ * without a registry login is stopped by RunPod with IMAGE_AUTH_ERROR, after the fleet already
+ * points at it. So a ghcr.io image without a login is refused before anything is created.
+ */
+export function isPrivateRegistry(imageName: string): boolean {
+	return /^ghcr\.io\//i.test(imageName);
 }
 
 /** A GraphQL string literal. JSON's escapes are a subset of GraphQL's, so this is exact. */
@@ -175,6 +202,9 @@ export function createPodMutation(c: PodConfig): string {
 	if (c.containerDiskInGb) fields.push(`containerDiskInGb:${c.containerDiskInGb}`);
 	if (c.templateId) fields.push(`templateId:${lit(c.templateId)}`);
 	if (c.dockerArgs) fields.push(`dockerArgs:${lit(c.dockerArgs)}`);
+	if (c.containerRegistryAuthId) {
+		fields.push(`containerRegistryAuthId:${lit(c.containerRegistryAuthId)}`);
+	}
 	if (c.env.length) {
 		fields.push(`env:[${c.env.map((e) => `{key:${lit(e.key)},value:${lit(e.value)}}`).join(',')}]`);
 	}

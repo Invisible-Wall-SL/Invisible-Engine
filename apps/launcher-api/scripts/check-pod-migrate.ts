@@ -49,6 +49,7 @@ mock.module(server('env.ts'), {
 			RUNPOD_POD_ID: '',
 			RUNPOD_VOLUME_ID: 'wvi855bwh8',
 			RUNPOD_VOLUME_DATA_CENTER: 'EU-RO-1',
+			RUNPOD_REGISTRY_AUTH_ID: '',
 		},
 	},
 });
@@ -109,6 +110,7 @@ const GQL_POD = {
 	volumeMountPath: '/workspace',
 	ports: '8189/http,8188/tcp',
 	env: ['HF_TOKEN=s3cr3t-value', 'RUNPOD_POD_ID=old1', 'A=b=c'],
+	containerRegistryAuthId: 'cred-ghcr',
 	machine: { gpuTypeId: 'NVIDIA GeForce RTX 4090', dataCenterId: 'EU-RO-1' },
 };
 
@@ -129,6 +131,7 @@ check('the twin keeps the old pod’s config', planned, {
 		ports: '8189/http,8188/tcp',
 		containerDiskInGb: 50,
 		dataCenterId: 'EU-RO-1',
+		containerRegistryAuthId: 'cred-ghcr',
 	},
 });
 check(
@@ -164,6 +167,7 @@ check(
 			ports: '8189/http,8188/tcp',
 			containerDiskInGb: 50,
 			dataCenterId: 'EU-RO-1',
+			containerRegistryAuthId: 'cred-ghcr',
 		},
 	},
 );
@@ -181,8 +185,9 @@ if ('config' in planned) {
 			'ports:"8189/http,8188/tcp"',
 			'gpuTypeId:"NVIDIA GeForce RTX 4090"',
 			'env:[{key:"HF_TOKEN",value:"s3cr3t-value"},{key:"A",value:"b=c"}]',
+			'containerRegistryAuthId:"cred-ghcr"',
 		].map((f) => m.includes(f)),
-		[true, true, true, true, true, true, true],
+		[true, true, true, true, true, true, true, true],
 	);
 	check(
 		'a quote in a value cannot break out of its string',
@@ -192,6 +197,26 @@ if ('config' in planned) {
 		true,
 	);
 }
+const { containerRegistryAuthId: _login, ...NO_LOGIN } = GQL_POD;
+check(
+	'a private GHCR image with no registry login is refused before anything is created',
+	'error' in plan.podConfigFrom(NO_LOGIN, undefined, FALLBACKS),
+	true,
+);
+check(
+	'the fallback registry login is used when RunPod does not report the old pod’s',
+	(() => {
+		const r = plan.podConfigFrom(NO_LOGIN, undefined, { ...FALLBACKS, registryAuthId: 'cred-env' });
+		return 'config' in r ? r.config.containerRegistryAuthId : r.error;
+	})(),
+	'cred-env',
+);
+check(
+	'a public image needs no login',
+	'config' in
+		plan.podConfigFrom({ ...NO_LOGIN, imageName: 'runpod/pytorch:2.4' }, undefined, FALLBACKS),
+	true,
+);
 check(
 	'RunPod’s sold-out wording is recognised',
 	[
