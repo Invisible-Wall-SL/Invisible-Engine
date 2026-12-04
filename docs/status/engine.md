@@ -657,6 +657,15 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   downloaded attempt 2's 31,755-byte plan, all 10 rendered and the report passed.
   Harness only: no runtime change, no release; this PR's own `current-games` verdict fails by rule
   (it edits the harness).
+- 2026-12-04 — **The "Force outcome" window in every online game, for authors** (branch
+  `claude/dreamy-bohr-yam4em`). Online games run the shared runtime, which is a player build, so
+  the window was compiled out of all of them. Each runtime release now also carries its **debug
+  twin** (the same commit built with `PUBLIC_IE_DEBUG=1`) as `_debug/`, and the test server sends
+  an authoring boot (`ie_authoring=1`, every launcher link) there; players load the release's own
+  files, unchanged (`check:runtime-bytes`). Serving and release detail: [infra](infra.md). The
+  window itself is now see-through (blurred, translucent backdrop, shadowed text so it reads over
+  any art) and folds to its title bar with the chevron (remembered per browser); `` ` `` still
+  shows and hides it.
 - 2026-12-03 — **In-game "Force outcome" debug window** (branch `claude/dreamy-bohr-yam4em`). A
   debug build of `apps/lines` (dev, or a `PUBLIC_IE_DEBUG=1` publish) toggles it with the key left
   of 1 (`` ` `` on US, `\` on IT), or from the DEBUG menu (RGS → Force outcome). It lists every win

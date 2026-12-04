@@ -107,6 +107,7 @@
 		"check:stock-ktx2": "node --experimental-strip-types --import ./scripts/ts-loader.mjs scripts/check-stock-ktx2.mjs",
 		"check:runtime-shell": "node scripts/check-runtime-shell.mjs",
 		"check:test-server-caching": "node services/test-server/immutableRetention.fixture.mjs",
+		"check:test-server-debug": "node services/test-server/debugRuntime.fixture.mjs",
 		"check:test-server-image": "node scripts/check-test-server-image.mjs",
 		"check:sentry-sourcemaps": "node scripts/sentry-sourcemaps.fixture.mjs && node scripts/sentry-sourcemaps-build.fixture.mjs",
 		"check:big-win-cue": "node scripts/check-big-win-cue.mjs",

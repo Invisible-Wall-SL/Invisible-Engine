@@ -300,6 +300,32 @@ jobs:
           SENTRY_URL: ${{ vars.SENTRY_URL }}
         run: node scripts/sentry-sourcemaps.mjs runtime apps/lines/build
 
+      # THE DEBUG TWIN, for authors only: the same commit built with PUBLIC_IE_DEBUG=1 (the in-game
+      # Invisible Debug menu and its "Force outcome" window, toggled with ` ), placed in the release
+      # as `_debug/`. The test server sends only an authoring boot (`ie_authoring=1`, every launcher
+      # link) to it, so players load the release's own files; forcing is refused on their channel
+      # anyway. No IE_SOURCEMAPS: it writes no maps. Built after the player build's gates and Sentry
+      # step so neither sees it, and before the map gate below so that gate covers it too.
+      - name: Build the ${{ matrix.runtime }} runtime's debug twin into _debug/
+        if: ${{ steps.twin.outputs.skip != 'true' }}
+        env:
+          PUBLIC_IE_FAMILIES: ${{ steps.families.outputs.families }}
+          PUBLIC_IE_3D: ${{ steps.families.outputs.view3d }}
+          PUBLIC_RGS_TRANSPORT: play4fun
+          PUBLIC_DELIVERY_PROFILES: '*'
+          PUBLIC_BUILD_SHA: ${{ github.sha }}
+          PUBLIC_SENTRY_DSN: ${{ secrets.PUBLIC_SENTRY_DSN }}
+          PUBLIC_SENTRY_SAMPLE_RATE: ${{ vars.PUBLIC_SENTRY_SAMPLE_RATE }}
+          PUBLIC_IE_DEBUG: '1'
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          set -e
+          mv apps/lines/build "$RUNNER_TEMP/runtime-build"
+          pnpm --filter lines build
+          mv apps/lines/build "$RUNNER_TEMP/runtime-build/_debug"
+          mv "$RUNNER_TEMP/runtime-build" apps/lines/build
+          test -f apps/lines/build/_debug/index.html
+
       - name: 'Gate: no source map or sourceMappingURL ships'
         if: ${{ steps.twin.outputs.skip != 'true' }}
         run: node scripts/sentry-sourcemaps.mjs verify apps/lines/build
