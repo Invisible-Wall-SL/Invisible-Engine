@@ -47,19 +47,12 @@ const DRIVER = `(() => {
 			if (!b) throw new Error('no layer ' + name);
 			b.click();
 		},
-		row,
 		has: (label) => !!row(label),
 		slide(label, value) {
 			const el = row(label)?.querySelector('input[type=number]');
 			if (!el) throw new Error('no slider ' + label);
 			el.value = String(value); fire(el, 'change');
 		},
-		choose(label, value) {
-			const el = row(label)?.querySelector('select');
-			if (!el) throw new Error('no select ' + label);
-			el.value = value; fire(el, 'change');
-		},
-		selectValue: (label) => row(label)?.querySelector('select')?.value ?? null,
 		hint: () => [...document.querySelectorAll('.inspector .hint')].map((h) => h.textContent.trim()),
 		types: () => fxPage.emitters.filter((e) => e.parent).map(typesOf),
 		fxEmitter: () => fxPage.emitters.find((e) => e.parent && typesOf(e).includes('fxBurst')),
@@ -96,15 +89,6 @@ const DRIVER = `(() => {
 	};
 })()`;
 
-/** Whether `angles` is exactly one wave of `n`, evenly spread round the circle from 0°. */
-const evenRing = (angles, n) =>
-	!!angles &&
-	angles.length === n &&
-	angles.every((a, i) => {
-		const want = (i * 360) / n;
-		return Math.abs(a - want) < 0.01 || Math.abs(a - want - 360) < 0.01;
-	});
-
 let browser;
 let failed = false;
 try {
@@ -125,13 +109,12 @@ try {
 	await ev(`burstDrive.pick('burst-b')`);
 	await browser.waitFor(`burstDrive.has('Particles per burst')`, 10_000);
 	await browser.waitFor(`burstDrive.types().length === 4`, 10_000);
-	const pattern = await ev(`burstDrive.selectValue('Pattern')`);
 	const hints = await ev(`burstDrive.hint()`);
 	const types = await ev(`burstDrive.types()`);
 	check(
-		'opens as an older burst: shown as the Ring it becomes, with the older-burst note',
-		pattern === 'ring' && hints.some((h) => h.startsWith('Older fixed-spacing burst')),
-		`pattern ${pattern}`,
+		'opens as an older burst, with the older-burst note',
+		hints.some((h) => h.startsWith('Older burst')),
+		JSON.stringify(hints),
 	);
 	check(
 		'opening never rewrites it: every live emitter still runs the stock spawnBurst',
@@ -139,33 +122,36 @@ try {
 		JSON.stringify(types),
 	);
 	const rows = await ev(
-		`['Particles per burst', 'Bursts (0 = ∞)', 'Interval (s)', 'Ring rotation (°)', 'Jitter (±°)', 'Spin per burst (°)', 'Radius (px)', 'Inner radius (px)', 'Squash X', 'Squash Y'].filter((l) => !burstDrive.has(l))`,
+		`['Particles per burst', 'Bursts (0 = ∞)', 'Interval (s)', 'Direction (°)', 'Spread (±°)', 'Spin per burst (°)', 'Radius (px)', 'Inner radius (px)', 'Squash X', 'Squash Y'].filter((l) => !burstDrive.has(l))`,
 	);
 	check('every burst control is there', rows.length === 0, rows.join(', '));
+	const gone = await ev(
+		`['Pattern', 'Spacing (°)', 'Start angle (°)', 'Ring rotation (°)', 'Arc (°)', 'Jitter (±°)'].filter((l) => burstDrive.has(l))`,
+	);
+	check(
+		'no Pattern, Spacing, Start angle, Ring rotation, Arc or Jitter row',
+		gone.length === 0,
+		gone.join(', '),
+	);
 	check(
 		'the Emitter section hands its Frequency to the burst Interval',
 		!(await ev(`burstDrive.has('Frequency (s)')`)),
 	);
 
-	console.log('2. ring of 12, one burst');
-	await ev(`burstDrive.choose('Pattern', 'ring')`);
-	await browser.waitFor(`!!burstDrive.fxEmitter()`, 10_000);
-	check(
-		'Pattern → Ring converts that one layer to fxBurst (the others stay stock)',
-		(await ev(`burstDrive.types()`)).filter((t) => t.includes('fxBurst')).length === 1,
-	);
-	check(
-		'Spacing and Start angle are gone, and Classic is not a pattern',
-		!(await ev(`burstDrive.has('Spacing (°)')`)) &&
-			!(await ev(`burstDrive.has('Start angle (°)')`)) &&
-			!(await ev(
-				`[...burstDrive.row('Pattern').querySelectorAll('option')].some((o) => o.value === 'spacing')`,
-			)),
-	);
+	console.log('2. timing');
 	await ev(`burstDrive.slide('Bursts (0 = ∞)', 1)`);
 	await ev(`burstDrive.slide('Interval (s)', 0.5)`);
+	check(
+		'the timing rows keep it stock',
+		(await ev(`burstDrive.types()`)).every((t) => !t.includes('fxBurst')),
+	);
 	await ev(`burstDrive.slide('Particles per burst', 12)`);
+	await ev(`burstDrive.slide('Spread (±°)', 180)`);
 	await browser.waitFor(`burstDrive.fxEmitter()?.particlesPerWave === 12`, 10_000);
+	check(
+		'the first aim edit converts that one layer to fxBurst (the others stay stock)',
+		(await ev(`burstDrive.types()`)).filter((t) => t.includes('fxBurst')).length === 1,
+	);
 	const em = await ev(
 		`(() => { const e = burstDrive.fxEmitter(); return { f: e.frequency, life: e.emitterLifetime }; })()`,
 	);
@@ -175,46 +161,23 @@ try {
 		JSON.stringify(em),
 	);
 	let a = await ev(`burstDrive.fullWave(12)`);
-	check('one wave of 12, exactly 30° apart', evenRing(a, 12), JSON.stringify(a));
+	check('one wave of 12', !!a && a.length === 12, JSON.stringify(a));
 
-	console.log('3. the count changes, the ring stays closed');
-	await ev(`burstDrive.slide('Particles per burst', 7)`);
-	await browser.waitFor(`burstDrive.fxEmitter()?.particlesPerWave === 7`, 10_000);
-	a = await ev(`(async () => {
-		for (let i = 0; i < 100 && burstDrive.angles()?.length; i++) {
-			await new Promise((r) => requestAnimationFrame(r));
-		}
-		return burstDrive.fullWave(7);
-	})()`);
-	check('7 per burst: one closed ring, 360/7° apart', evenRing(a, 7), JSON.stringify(a));
-
-	console.log('4. rows follow the pattern');
-	await ev(`burstDrive.choose('Pattern', 'arc')`);
-	await browser.waitFor(`burstDrive.has('Spread (±°)')`, 10_000);
-	check(
-		'Arc is aimed like Emission: Direction + Spread, no Start angle',
-		(await ev(`burstDrive.has('Direction (°)')`)) &&
-			!(await ev(`burstDrive.has('Start angle (°)')`)) &&
-			!(await ev(`burstDrive.has('Ring rotation (°)')`)),
-	);
+	console.log('3. aimed like Emission');
+	await ev(`burstDrive.slide('Particles per burst', 40)`);
 	await ev(`burstDrive.slide('Direction (°)', 270)`);
 	await ev(`burstDrive.slide('Spread (±°)', 30)`);
+	await browser.waitFor(`burstDrive.fxEmitter()?.particlesPerWave === 40`, 10_000);
 	a = await ev(`(async () => {
 		for (let i = 0; i < 100 && burstDrive.angles()?.length; i++) {
 			await new Promise((r) => requestAnimationFrame(r));
 		}
-		return burstDrive.fullWave(7);
+		return burstDrive.fullWave(40);
 	})()`);
 	check(
-		'Direction 270° ± 30°: 7 particles evenly from 240° to 300°',
-		!!a && a.length === 7 && a.every((d, i) => Math.abs(d - (240 + i * 10)) < 0.01),
-		JSON.stringify(a),
-	);
-	await ev(`burstDrive.choose('Pattern', 'ring')`);
-	await browser.waitFor(`burstDrive.has('Ring rotation (°)')`, 10_000);
-	check(
-		'Ring is turned by Ring rotation, not aimed',
-		!(await ev(`burstDrive.has('Spread (±°)')`)) && !(await ev(`burstDrive.has('Direction (°)')`)),
+		'Direction 270° ± 30°: a wave of 40, every particle within 240°…300°, not all the same',
+		!!a && a.length === 40 && a.every((d) => d >= 240 && d <= 300) && new Set(a).size > 20,
+		JSON.stringify(a?.slice(0, 8)),
 	);
 
 	const errors = browser.pageLog.filter((l) => /^\[(error|uncaught)\]/.test(l));

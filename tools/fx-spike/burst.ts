@@ -42,7 +42,6 @@ import {
 	newLayer,
 	setBurst,
 	setBurstAim,
-	setBurstPattern,
 	setBurstTiming,
 	setSpawnKind,
 	spawnKind,
@@ -248,12 +247,18 @@ const stockCfg = {
 const stockSnap = JSON.stringify(stockCfg);
 const read = burst(stockCfg);
 assert(
-	spawnKind(stockCfg) === 'burst' && !!read?.classic && read.pattern === 'ring',
-	'a stock spawnBurst reads as the burst kind, marked classic, shown as the Ring it becomes',
+	spawnKind(stockCfg) === 'burst' && !!read?.classic && !('pattern' in read),
+	'a stock spawnBurst reads as the burst kind, marked classic, with no pattern shown',
 );
 assert(
-	read?.start === 10 && read.radius === 30 && read.innerRadius === 30 && !('spacing' in read),
-	'its fields read through as start / radius = inner radius, and no spacing is shown',
+	read?.start === 10 &&
+		read.radius === 30 &&
+		read.innerRadius === 30 &&
+		read.direction === 190 &&
+		read.spread === 180 &&
+		!('spacing' in read) &&
+		!('jitter' in read),
+	'its fields read through: radius = inner radius, all round from 10°; no spacing or jitter shown',
 );
 const reselected = setSpawnKind(stockCfg, 'burst');
 const timed = setBurstTiming(stockCfg, 'bursts', 3);
@@ -278,33 +283,41 @@ assert(
 );
 const editedCfg = editedBursts[0].config;
 assert(
-	editedCfg.pattern === 'ring' &&
+	editedCfg.pattern === 'random' &&
 		!('spacing' in editedCfg) &&
+		!('jitter' in editedCfg) &&
 		editedCfg.start === 10 &&
+		editedCfg.arc === 360 &&
 		editedCfg.radius === 30,
-	'the conversion makes it a ring: spacing dropped, start and radius kept',
+	'the conversion makes it random all round: spacing and jitter dropped, start and radius kept',
 );
-const classicFx = setSpawnKind(
-	{
+const olderFx = (config: FxBurstConfig): EmitterConfigV3 =>
+	({
 		...stockCfg,
 		behaviors: behaviorsOf(stockCfg).map((b) =>
-			b.type === 'spawnBurst'
-				? { type: FX_BURST_BEHAVIOR_TYPE, config: fxBurstFromStock(b.config) }
-				: b,
+			b.type === 'spawnBurst' ? { type: FX_BURST_BEHAVIOR_TYPE, config } : b,
 		),
-	} as EmitterConfigV3,
-	'burst',
-);
-assert(
-	!!burst(classicFx)?.classic &&
-		burst(setBurstPattern(classicFx, 'arc'))?.classic === false &&
-		!(
-			'spacing' in
-			behaviorsOf(setBurstPattern(classicFx, 'arc')).find((b) => b.type === FX_BURST_BEHAVIOR_TYPE)!
-				.config
-		),
-	'an fxBurst with the spacing pattern is classic too, and its first edit drops the spacing',
-);
+	}) as EmitterConfigV3;
+for (const config of [
+	fxBurstFromStock({ spacing: 40, start: 10, distance: 30 }),
+	{ pattern: 'ring', start: 20, radius: 50 } as FxBurstConfig,
+	{ pattern: 'arc', start: 200, arc: 140, jitter: 5 } as FxBurstConfig,
+]) {
+	const older = olderFx(config);
+	const snap = JSON.stringify(older);
+	const converted = behaviorsOf(setBurst(older, 'radius', 12)).find(
+		(b) => b.type === FX_BURST_BEHAVIOR_TYPE,
+	)!.config;
+	assert(
+		!!burst(older)?.classic &&
+			JSON.stringify(older) === snap &&
+			converted.pattern === 'random' &&
+			!('spacing' in converted) &&
+			!('jitter' in converted) &&
+			burst(setBurst(older, 'radius', 12))?.classic === false,
+		`an fxBurst with the ${config.pattern} pattern is an older burst; its first edit makes it random`,
+	);
+}
 
 // ---------------------------------------------------------------------------
 console.log('');
@@ -425,8 +438,8 @@ assert(
 assert(emissionArc(bz) === undefined, 'no rotation behavior ⇒ the Emission section hides');
 const m = burst(bz);
 assert(
-	!!m && !m.classic && m.pattern === 'ring' && m.perBurst === 12 && m.interval === 1,
-	'a single-particle stream becomes a ring of 12 once a second',
+	!!m && !m.classic && m.spread === 180 && m.perBurst === 12 && m.interval === 1,
+	'a single-particle stream becomes 12 at random all round, once a second',
 );
 const t1 = setBurstTiming(bz, 'bursts', 4);
 assert(burst(t1)?.bursts === 4 && t1.emitterLifetime === 4.5, 'Bursts 4 at 1 s ⇒ lifetime 4.5 s');
@@ -450,7 +463,10 @@ assert(
 const r2 = setBurst(setBurst(r1, 'innerRadius', 20), 'radius', 90);
 assert(burst(r2)?.innerRadius === 20 && burst(r2)?.radius === 90, 'a band keeps its inner radius');
 assert(burst(setBurst(r2, 'innerRadius', 500))?.innerRadius === 90, 'inner radius ≤ radius');
-assert(burst(setBurstPattern(bz, 'arc'))?.pattern === 'arc', 'the pattern round-trips');
+assert(
+	behaviorsOf(bz).find((b) => b.type === FX_BURST_BEHAVIOR_TYPE)?.config.pattern === 'random',
+	'a new burst is the random pattern',
+);
 const auto = setBurst(base, 'spin', 15);
 assert(
 	spawnKind(auto) === 'burst' && burst(auto)?.spin === 15,
@@ -469,7 +485,7 @@ assert(
 	!behaviorsOf(toPath).some((b) => b.type === 'spawnBurst' || b.type === FX_BURST_BEHAVIOR_TYPE),
 	'switching to a path drops either burst',
 );
-const aimed = setBurstAim(setBurstPattern(bz, 'arc'), 10, 30);
+const aimed = setBurstAim(bz, 10, 30);
 const aimedRead = burst(aimed)!;
 assert(
 	aimedRead.start === 340 &&
@@ -488,17 +504,17 @@ assert(spawnKind(explosion) === 'burst', 'the Explosion preset still reads as a 
 const explosionBurst = burst(explosion);
 assert(
 	explosionBurst?.classic === false &&
-		explosionBurst.pattern === 'ring' &&
+		explosionBurst.spread === 180 &&
 		explosionBurst.perBurst === 24 &&
 		explosionBurst.bursts === 1,
-	'the Explosion preset is one ring of 24',
+	'the Explosion preset is one burst of 24, all round',
 );
 
 const doc: EffectDoc = {
 	version: 1,
 	id: 'burst',
 	name: 'burst',
-	layers: [{ ...newLayer('a'), config: setBurst(setBurstPattern(bz, 'random'), 'jitter', 4) }],
+	layers: [{ ...newLayer('a'), config: setBurst(bz, 'spin', 4) }],
 };
 const saved = normalizeEffectDoc(JSON.parse(JSON.stringify(doc)));
 const deployed = normalizeEffectDoc(JSON.parse(JSON.stringify(saved, null, '\t')), 'burst');

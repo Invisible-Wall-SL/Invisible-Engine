@@ -963,10 +963,10 @@ export function setParticleSpin(
 //
 // Two behaviors read as a burst. New bursts write `fxBurst` (engine-fx `burst.ts`), whose pattern
 // is laid over the wave it is handed, so the ring stays closed whatever the count. A saved stock
-// `spawnBurst` is never rewritten on load and keeps playing its old fixed-spacing fan (as does an
-// `fxBurst` with the `spacing` pattern — the runtime keeps both). The editor no longer authors fixed
-// spacing: it shows such a burst as the Ring it becomes, and the first burst-field edit converts it
-// to an `fxBurst` ring (same start, radius, timing; the spacing is dropped).
+// `spawnBurst` is never rewritten on load and keeps playing as saved (as does an `fxBurst` with the
+// `ring` / `arc` / `spacing` pattern — the runtime keeps them all). The editor authors ONE pattern,
+// `random` within Direction ± Spread: an older burst shows a note, and its first burst-field edit
+// converts it to an `fxBurst` random fan (same start, arc, radius, timing; the spacing is dropped).
 // Timing is the emitter's: particles per burst = `particlesPerWave`, interval = `frequency`, and
 // the burst count is `emitterLifetime` (`fxBurstLifetime` / `fxBurstCount`).
 // ---------------------------------------------------------------------------
@@ -981,26 +981,25 @@ const BURST_TYPES = [STOCK_BURST, FX_BURST_BEHAVIOR_TYPE];
 const NEW_BURST_PER_WAVE = 12;
 const NEW_BURST_INTERVAL = 1;
 
-/** The burst fields `setBurst` writes (all but `pattern` are numbers; fixed spacing is not authored). */
-export type BurstNumberField = Exclude<keyof FxBurst, 'pattern' | 'spacing'>;
+/** The burst fields `setBurst` writes (numbers; the editor authors no spacing or jitter). */
+export type BurstNumberField = Exclude<keyof FxBurst, 'pattern' | 'spacing' | 'jitter'>;
 
-/** The patterns the editor authors (the runtime also plays `spacing`, the older fixed-spacing fan). */
-export type BurstPattern = Exclude<FxBurst['pattern'], 'spacing'>;
+/** The one pattern the editor authors (the runtime also plays `ring`, `arc` and `spacing`). */
+const AUTHORED_PATTERN = 'random';
 
-/** An `fxBurst` config as the editor writes it: no `spacing`, and never the `spacing` pattern. */
+/** An `fxBurst` config as the editor writes it: the `random` pattern, no `spacing` or `jitter`. */
 function authoredBurst(config: FxBurstConfig): Record<string, unknown> {
-	const { spacing: _spacing, ...rest } = config;
-	return { ...rest, pattern: rest.pattern === 'spacing' ? 'ring' : rest.pattern };
+	const { spacing: _spacing, jitter: _jitter, ...rest } = config;
+	return { ...rest, pattern: AUTHORED_PATTERN };
 }
 
-/** A burst as the inspector shows it: the pattern, and the emitter fields that time it. */
 const wrapDeg = (deg: number): number => ((deg % 360) + 360) % 360;
 
-export interface BurstModel extends Omit<FxBurst, 'pattern' | 'spacing'> {
-	pattern: BurstPattern;
+/** A burst as the inspector shows it: its fields, its aim, and the emitter fields that time it. */
+export interface BurstModel extends Omit<FxBurst, 'pattern' | 'spacing' | 'jitter'> {
 	/**
-	 * An older fixed-spacing burst (a stock `spawnBurst`, or an `fxBurst` with the `spacing` pattern):
-	 * it still plays its old fan, and becomes the Ring shown on its first burst-field edit.
+	 * An older burst (a stock `spawnBurst`, or an `fxBurst` with a pattern other than `random`): it
+	 * still plays as saved, and becomes a random fan within Direction ± Spread on its first edit.
 	 */
 	classic: boolean;
 	perBurst: number;
@@ -1023,15 +1022,17 @@ export function burst(config: EmitterConfigV3): BurstModel | undefined {
 	if (!b) return undefined;
 	const stock = b.type === STOCK_BURST;
 	const count = fxBurstCount(config.emitterLifetime, config.frequency);
-	const { spacing: _spacing, ...fx } = readFxBurst(
-		stock ? fxBurstFromStock(b.config) : (b.config as FxBurstConfig),
-	);
+	const {
+		spacing: _spacing,
+		jitter: _jitter,
+		pattern,
+		...fx
+	} = readFxBurst(stock ? fxBurstFromStock(b.config) : (b.config as FxBurstConfig));
 	return {
 		...fx,
-		pattern: fx.pattern === 'spacing' ? 'ring' : fx.pattern,
 		direction: wrapDeg(fx.start + fx.arc / 2),
 		spread: fx.arc / 2,
-		classic: fx.pattern === 'spacing',
+		classic: stock || pattern !== AUTHORED_PATTERN,
 		perBurst: Math.max(1, Math.round(Number(config.particlesPerWave) || 1)),
 		bursts: Number.isFinite(count) ? count : 0,
 		interval: Number(config.frequency) || 0,
@@ -1103,8 +1104,8 @@ export function setSpawnKind(config: EmitterConfigV3, kind: SpawnKind): EmitterC
 }
 
 /**
- * The config with its burst as an authored `fxBurst` (a clone): an older fixed-spacing burst (stock
- * `spawnBurst` or the `spacing` pattern) is replaced in place by a ring with the same start and
+ * The config with its burst as an authored `fxBurst` (a clone): an older burst (stock `spawnBurst`,
+ * or any pattern but `random`) is replaced in place by a random fan with the same start, arc and
  * radius, spacing dropped; no burst at all switches to the burst kind first.
  */
 function withFxBurst(config: EmitterConfigV3): { next: EmitterConfigV3; entry: BehaviorEntry } {
@@ -1116,7 +1117,12 @@ function withFxBurst(config: EmitterConfigV3): { next: EmitterConfigV3; entry: B
 		current.type === STOCK_BURST
 			? fxBurstFromStock(current.config)
 			: (current.config as FxBurstConfig);
-	if (current.type === STOCK_BURST || 'spacing' in fx || fx.pattern === 'spacing') {
+	if (
+		current.type === STOCK_BURST ||
+		'spacing' in fx ||
+		'jitter' in fx ||
+		fx.pattern !== AUTHORED_PATTERN
+	) {
 		behaviors[i] = { type: FX_BURST_BEHAVIOR_TYPE, config: authoredBurst(fx) };
 	}
 	return { next: withBehaviors(seeded, behaviors), entry: behaviors[i] };
@@ -1147,9 +1153,6 @@ export function setBurst(
 		case 'arc':
 			c.arc = Math.min(360, Math.max(0, v));
 			break;
-		case 'jitter':
-			c.jitter = Math.min(180, Math.max(0, v));
-			break;
 		default:
 			c[field] = v;
 	}
@@ -1169,13 +1172,6 @@ export function setBurstAim(
 	const half = Math.min(180, Math.max(0, Number.isFinite(spread) ? spread : 0));
 	entry.config.start = wrapDeg((Number.isFinite(direction) ? direction : 0) - half);
 	entry.config.arc = half * 2;
-	return next;
-}
-
-/** Set the burst's pattern immutably (forces an `fxBurst`, converting an older burst first). */
-export function setBurstPattern(config: EmitterConfigV3, pattern: BurstPattern): EmitterConfigV3 {
-	const { next, entry } = withFxBurst(config);
-	entry.config.pattern = pattern;
 	return next;
 }
 
@@ -1527,7 +1523,7 @@ const moveSpeed = (start: number, end: number): BehaviorEntry => ({
 		minMult: 0.8,
 	},
 });
-const ringBurst = (radius: number): BehaviorEntry => ({
+const allRoundBurst = (radius: number): BehaviorEntry => ({
 	type: FX_BURST_BEHAVIOR_TYPE,
 	config: authoredBurst({ ...FX_BURST_DEFAULT, radius, innerRadius: radius }),
 });
@@ -1659,7 +1655,7 @@ export const FX_PRESETS: FxPreset[] = [
 					scale(0.6, 0.1),
 					colorList('#fff3c2', '#ff3b1d'),
 					accel(0, 400, 800, 1200, true),
-					ringBurst(4),
+					allRoundBurst(4),
 					blend('add'),
 				],
 			}),
