@@ -138,6 +138,13 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-04 — **A change only the debug twin carries now releases.** Skip-unchanged compared the
+  player bytes alone, so #2075 (search, folding and Big wins in the Force outcome window, all
+  `__IE_DEBUG__` code) ended "unchanged" and its window never reached authors. The `twin` step now
+  also builds the debug twin with `IE_REPRODUCIBLE=1` and hashes it; the release records it as
+  `debugReproducible` (`--debug-reproducible`), and a push is unchanged only when both hashes match
+  the live release's (`--debug-unchanged` in `publish-runtime-bundle.mjs`). No live release has the
+  debug hash yet, so the next push releases every runtime once.
 - 2026-12-04 — **Debug twin of each runtime release, served to authoring boots only.**
   `runtime-release.yml` builds the same commit again with `PUBLIC_IE_DEBUG=1` (no source maps) and
   uploads it inside the release as `_runtime/<id>@<version>/_debug/`; the release records
