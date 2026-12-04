@@ -490,6 +490,8 @@ Component variables → **Inputs** has a **from** dropdown listing what it can f
 your flow's variables of a matching type (a bool input a bool variable, a number input an int or
 float one), then every engine value (win amount, balance, a jackpot, an enhancement's state…), each
 shown with its name. A bool input switches on at 1 and off at 0, and ignores any other number.
+**In bonus** (`inBonus`) tells the base game from a bonus: 1 while free spins, a Hold and Win respin
+board or a bonus mode is on screen, else 0, so a bool input following it is on for the bonus.
 **(none — Flow sets it)** leaves it to Flow. **Custom…** opens a text box for a name the list does
 not offer (a templated `enhancement.{kind}.state`, say); a saved name that is not in the list shows
 there.
