@@ -238,6 +238,21 @@ the pickers are gone from `/config`, `/symbols` and the Scene Editor.
 
 ## Recent changes
 
+- 2026-12-04 — **No more click of a sound with the sound switched off** (`packages/utils-sound`,
+  branch `claude/sweet-meitner-r4ljsa`). Heard on desktop and mobile, and in the original Stake
+  SDK, which shares the code: a short click like a reel stop or a landing, even muted.
+  - **Cause:** howler suspends the audio context after 30 s without sound. A play while suspended
+    waits for the resume, and the volume set right after it (the mixer level, 0 when the sound is
+    off) is queued behind a `setTimeout`, so the sound started at the `Howl`'s level, 1. At the same
+    time `enableEffect` unmuted the master on the resume whatever the sound switch said.
+  - **Fix:** every `Howl` is built at `volume: 0`, so a sound starts silent and is raised to its
+    level; `enableEffect` keeps Howler muted while the master volume is 0. A music fade-in now fades
+    to the level `initSoundVolume` computes (it returns it) instead of reading it back off howler,
+    which during a deferred play would report the silent start.
+  - **Checked:** the race reproduced in headless Chromium on howler 2.2.4 (a deferred play starts
+    at gain 1 with volume 0 asked; at 0 with this change); `check:svelte` for `apps/lines` at its
+    baseline. Not yet heard in a game on a phone.
+
 - 2026-11-13 — **Draft sounds no longer stop a publish; every publish names them** (owner
   decision, design §6). `checkSoundsForPublish` is unchanged and still the one list; the online,
   bulk and desktop paths report it instead of refusing. Detail:

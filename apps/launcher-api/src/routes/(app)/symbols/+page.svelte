@@ -1958,10 +1958,11 @@
 	});
 
 	// ── Coin value label ───────────────────────────────────────────────────────
-	// How a Hold and Win coin prints its value or jackpot tier on itself. Shown for a kind with coin
-	// symbols (`kindCapabilities().coinSymbols`) — or wherever a label is already authored, so a
-	// project whose kind changed can still see and clear what it ships.
-	const coinLabelShown = $derived(caps.coinSymbols || !!doc.coinLabel);
+	// How a coin prints its value or jackpot tier on itself. Shown for a kind with coin symbols
+	// (`kindCapabilities().coinSymbols`), for any project whose config gives a symbol a coin role (a
+	// coin overlay's coins print their value without a respin mode) — or wherever a label is already
+	// authored, so a project whose kind changed can still see and clear what it ships.
+	const coinLabelShown = $derived(caps.coinSymbols || data.coinRoles || !!doc.coinLabel);
 	const cl = $derived(doc.coinLabel ?? {});
 	// The jackpot tiers listed are the respin mode being edited's: the primary first, a picker when
 	// the project declares several. A label is keyed by tier name, so modes sharing a tier share it.
@@ -5226,9 +5227,9 @@
 							<div class="wl-text">
 								<h2>
 									Coin value label <InfoTip>
-										The value a Hold and Win coin prints on itself — its cash, a payer's or an
-										upgrade's "+", a multiplier's "×", an add-respins' "+N", or its jackpot tier.
-										Every field left alone keeps the game's coded label.
+										The value a coin prints on itself — its cash, a payer's or an upgrade's "+", a
+										multiplier's "×", an add-respins' "+N", or its jackpot tier. Every field left
+										alone keeps the game's coded label.
 									</InfoTip>
 								</h2>
 							</div>

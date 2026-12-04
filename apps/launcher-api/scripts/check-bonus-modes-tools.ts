@@ -201,6 +201,24 @@ const linesHw = withOverlay(lines, 'threePots');
 	);
 }
 
+// ── 1b. the coin label section follows the coin roles, not the respin mode ──────────────────────
+{
+	const noRespin = clone(linesHw);
+	noRespin.modes = (noRespin.modes ?? []).filter((mode) => !mode.holdAndWin);
+	const page = symbolsPage('lines', normalize(noRespin));
+	check(
+		'1b. coins without a respin mode · the respin feature is off',
+		page.addOns.holdAndWin,
+		false,
+	);
+	check('1b. coins without a respin mode · /symbols offers the coin label', page.coinRoles, true);
+	check(
+		'1b. plain lines · /symbols offers no coin label',
+		symbolsPage('lines', lines).coinRoles,
+		false,
+	);
+}
+
 // ── 2. a second mode on the holdAndWin kind ─────────────────────────────────────────────────────
 {
 	const classic = normalize(clone(HOLD_AND_WIN_PRESETS.classic));

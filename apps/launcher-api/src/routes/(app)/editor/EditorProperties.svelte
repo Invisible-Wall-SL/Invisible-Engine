@@ -1189,6 +1189,12 @@
 	}
 
 	const hasRespin = $derived(kindCapabilities(gameType, addOns).holdAndWin);
+	/** The feeds a `source` dropdown offers beyond its own options: an info page screen's, and on a
+	 *  Hold and Win project every Hold and Win feed, so a plain Text Box can bind one. */
+	const screenSources = $derived([
+		...(infoPageScreen ? INFO_PAGE_VALUE_SOURCE_KEYS : []),
+		...(hasRespin ? HOLD_AND_WIN_VALUE_SOURCE_KEYS : []),
+	]);
 	const shownSpinProfiles = $derived(
 		hasRespin ? SPIN_PROFILES : SPIN_PROFILES.filter((p) => !p.profile.startsWith('respin')),
 	);
@@ -2037,8 +2043,8 @@
 	 * Dropdown options for a param with baked `options`. A Hold and Win panel's `source` (one whose
 	 * options carry a Hold and Win feed) also lists every Hold and Win feed from the LIVE catalog: a
 	 * copy saved off the built-in snapshots its options, and would never offer a feed added since.
-	 * `screenSources` are feeds only the active screen offers (an info page screen's), added to a
-	 * `source` dropdown. The current value is kept when it is in no list, so a hand-set source is not
+	 * `screenSources` are feeds the active screen or project offers (an info page screen's, a Hold and
+	 * Win project's), added to a `source` dropdown. The current value is kept when it is in no list, so a hand-set source is not
 	 * shown as unset.
 	 */
 	function paramOptions(
@@ -3264,7 +3270,7 @@
 								onchange={(e) => onSetInstanceParam?.(p.key, e.currentTarget.value || undefined)}
 							>
 								<option value="">(inherit default)</option>
-								{#each paramOptions(p, instanceParamValue(node, p.key), infoPageScreen ? INFO_PAGE_VALUE_SOURCE_KEYS : []) as opt (opt)}
+								{#each paramOptions(p, instanceParamValue(node, p.key), screenSources) as opt (opt)}
 									<option value={opt}>{opt}</option>
 								{/each}
 							</select>
