@@ -1176,6 +1176,32 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-04 — **New games carry every banner screen, drawn exactly as the coded banner** (owner:
+  "everything that we display is already built in the game template, so nothing get hardcoded").
+  This reverses the 2026-10-20 rule, which kept them out because the copies were not exact.
+  - **Exact copy.** `holdAndWinReferenceLayout`'s `bannerScene` puts a **Banner** container at the
+    board centre holding the Plate and the Title / Detail Text Boxes. The sizes are the coded
+    fractions of the 120 px cell, unrounded. The text is Arial bold with a black outline (title
+    gold, outline 8 large / 5 small; detail white, outline 5).
+  - **Text Box weight and outline.** The built-in `textBox` gains `fontWeight`, `strokeColor` and
+    `strokeWidth` (`TEXT_OUTLINE_PARAMS`). None has a default, so a Text Box that sets none draws as
+    before. They are resolved by `boundTextOutline` in the game (`LayoutNodeView`) and the editor
+    (`EditorTextLayer`).
+  - **The pop.** **Pop in** gains **Start size** (`from`, default 0) and **Fade in** (`fade`,
+    default on). At the defaults it draws as before. The Banner container plays Pop in from 0.6,
+    without the fade, at overshoot 0.1 (×17 = Svelte's `backOut` 1.70158 within 0.1%). It runs on
+    the cue `HOLD_AND_WIN_BANNER_CUE` (`holdAndWinBanner`), which `showHoldAndWinBanner` fires on
+    every banner. So it pops for a banner replacing one of its own kind too, as the coded banner
+    does; an `enter` trigger would play only at mount.
+  - **Scaffold.** `engineOwnedOnly` keeps banner screens, with their Banner, Plate and Text Boxes. It
+    still drops any other art on them, so a custom kind saved from a project carries none. Bulk adds
+    to an existing game still skip them; **＋ Banner screen…** adds one.
+  - **Known gap:** the coded banner draws inside `BoardContainer`, so it shrinks with a reel grid
+    reserved for an expanding board. The screen sits in the main box at the coded size.
+  - **Pins:** `removedScreens.fixture.ts` checks the title, detail and pop against the coded values
+    and the scaffold's kept nodes. `check:spins-modes-tools` banner and window-scale scene digests
+    are re-pinned; with banners left out they still equal main's. `check:add-bonus-mode` now expects
+    a new collector + enhancements game to have its banner screens rather than be offered them.
 - 2026-12-04 — **Deleting a banner screen removes the popup** (owner: "I removed a Total win and
   its screen … the text still appears"). On Getting Hot the author deleted the **Feature total
   banner** screen, and "BONUS WIN $X" came back as the coded banner, because a missing screen meant
@@ -1192,10 +1218,10 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
   - **Getting Hot:** the screen was deleted before this change, so nothing was recorded. Add it back
     (**＋ Add screen ▾ → Banner screen ▸ Feature total banner**), then delete it again.
   - **Pinned:** `packages/engine-layout/removedScreens.fixture.ts`, in `check:holdandwin`.
-  - **Open:** the owner also wants every visual in the game template so nothing is coded. New games
-    still get no banner screens (the 2026-10-20 rule, kept because the template copies were not
-    exact). Other coded fallbacks with no screen of their own (respin counter, dials, pots, wheel,
-    letters) are components, not screens, so deleting one does not record it yet.
+  - **Open:** the owner also wants every visual in the game template so nothing is coded. Banner
+    screens are done (next entry). Other coded fallbacks with no screen of their own (respin
+    counter, dials, pots, wheel, letters) are components, not screens, so deleting one does not
+    record it yet.
 - 2026-12-04 — **The in-game Force outcome window offers base-game symbol wins and big wins on a
   Hold and Win game** (owner: "I am still missing … the pic wins, … bigwin"). The engine's force
   grammar gains `symbol:<S>:<n>` (S n of a kind on the first payline) and `win:<x>` (the line wins

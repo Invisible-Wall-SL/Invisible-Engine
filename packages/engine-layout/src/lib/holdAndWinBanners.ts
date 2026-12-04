@@ -30,6 +30,13 @@ export const HOLD_AND_WIN_BANNER_SCREENS = {
 	featureOutro: ['featureOutro'],
 } as const satisfies Record<string, readonly string[]>;
 
+/**
+ * The cue the game fires each time a banner goes up, a banner replacing one still up included. A
+ * banner screen's entrance (the template's Pop in) plays on it, as the coded banner pops on every
+ * new banner.
+ */
+export const HOLD_AND_WIN_BANNER_CUE = 'holdAndWinBanner';
+
 /** Which beat put the banner up. */
 export type HoldAndWinBannerKind = keyof typeof HOLD_AND_WIN_BANNER_SCREENS;
 
@@ -112,9 +119,9 @@ export const bannerScreenShows = (
 };
 
 /**
- * Is `scene` a self-mounted banner screen, or a respin mode's copy of one? A layout gets one only
- * when an author adds it for its popup: a new game's scaffold and the bulk "add screens" actions
- * leave them out, so every popup keeps the built-in banner until then.
+ * Is `scene` a self-mounted banner screen, or a respin mode's copy of one? A new game's scaffold
+ * carries every one (each draws the built-in banner exactly); the bulk "add screens" actions leave
+ * them out, so an older game keeps the built-in banner until an author adds a popup's screen.
  */
 export const isSelfMountedBannerScreen = (scene: { id: string; modeId?: string }): boolean =>
 	SELF_MOUNTED_BANNER_SCREENS.some(

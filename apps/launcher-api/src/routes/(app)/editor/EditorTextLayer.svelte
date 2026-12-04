@@ -4,6 +4,7 @@
 		findFont,
 		getHudTextOverride,
 		forwardInstanceParams,
+		boundTextOutline,
 		resolveBoundValue,
 		resolveComponentParams,
 		resolveLayoutInstanceParams,
@@ -313,7 +314,7 @@
 		const fontFamily = resolveBoundValue(node.paramBindings, 'style.fontFamily', params);
 		const align = resolveBoundValue(node.paramBindings, 'style.align', params);
 		const verticalAlign = resolveBoundValue(node.paramBindings, 'style.verticalAlign', params);
-		const overrides: Partial<LayoutTextStyle> = {};
+		const overrides: Partial<LayoutTextStyle> = boundTextOutline(node.paramBindings, params);
 		if (typeof fill === 'number') overrides.fill = fill;
 		if (typeof fontSize === 'number') overrides.fontSize = fontSize;
 		if (typeof fontFamily === 'string') overrides.fontFamily = fontFamily;
