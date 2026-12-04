@@ -1,5 +1,6 @@
 import { DEFAULT_LAYOUT_PROFILE, parseScopedFrameRef, resolveBucketBox } from 'engine-layout';
 import {
+	INFO_PAGE_BOTTOM_MAX,
 	INFO_PAGE_DEFAULT_BACKGROUND,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PICTURE_SCALE,
@@ -150,6 +151,13 @@ export function infoColours(
 /** The opacity slider's place (0–100) for a stored opacity, the default when there is none. */
 export const infoAlphaPercent = (alpha: number | undefined): number =>
 	Math.round(Math.max(0, Math.min(1, alpha ?? INFO_PAGE_DEFAULT_BACKGROUND_ALPHA)) * 100);
+
+/** The highest page bottom a layout's field takes: the validator's limit, one for every layout. */
+export const infoPageBottomLimit = (_kind: InfoLayoutKind): number => INFO_PAGE_BOTTOM_MAX;
+
+/** A typed page bottom brought inside what the layout takes: 0 to {@link infoPageBottomLimit}. */
+export const clampInfoPageBottom = (kind: InfoLayoutKind, value: number): number =>
+	Math.max(0, Math.min(infoPageBottomLimit(kind), value));
 
 /**
  * One layout's screen as the page-height schematic draws it: the default reference screen

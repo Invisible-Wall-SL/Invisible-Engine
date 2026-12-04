@@ -18,9 +18,7 @@ export type SpriteHit = { set: RegionSet; region: EditorRegion };
  * extension or casing (`w.webp`, `h1.png`) — only for a stem unique within its sheet: one shared
  * by two regions (`w.png` + `w.webp`) is ambiguous and is skipped.
  *
- * Invisible Symbols' page still builds this same index inline (`+page.svelte`, the `spriteIndex`
- * effect) and is to call this instead: moving its two `Map`s out lowers that file's count in the
- * root `eslint-suppressions.json`, which has to be pruned in the same change.
+ * Built by Invisible Symbols' grid and by `/config`'s Game info pictures.
  */
 export function spriteIndexOf(
 	sheets: readonly { key: string }[],

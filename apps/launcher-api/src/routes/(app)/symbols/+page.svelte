@@ -55,13 +55,7 @@
 	import { askConfirm } from '$lib/dialogs.svelte';
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
 	import RegionPicker from '../editor/RegionPicker.svelte';
-	import {
-		clearRegionCache,
-		fetchRegions,
-		frameStem,
-		type EditorRegion,
-		type RegionSet,
-	} from '../editor/editorRegions.client';
+	import { clearRegionCache, fetchRegions } from '../editor/editorRegions.client';
 	import { builtinRigKey, hasBuiltinRig } from '../editor/editorRig.client';
 	import DocHistoryModal from '$lib/DocHistoryModal.svelte';
 	import {
@@ -77,6 +71,7 @@
 	import SymbolFxPreview from './SymbolFxPreview.svelte';
 	import SymbolRigPreview from './SymbolRigPreview.svelte';
 	import SymbolRigStage from './SymbolRigStage.svelte';
+	import { spriteIndexOf, type SpriteHit } from './spriteIndex';
 	import SymbolSpritePreview from './SymbolSpritePreview.svelte';
 	import { playOnPreview, previewCanvas } from './symbolFxPreview.client';
 	import {
@@ -616,47 +611,17 @@
 	// serialised (everyone blocked on sheet 1 before requesting sheet 2) — ~N heavy
 	// `/api/editor/regions` calls back-to-back. Now it's one parallel burst; cells are
 	// O(1) lookups. `null` while the first build is in flight → cells show a loading bar.
-	let spriteIndex = $state<Map<string, { set: RegionSet; region: EditorRegion }> | null>(null);
+	let spriteIndex = $state<Map<string, SpriteHit> | null>(null);
 	$effect(() => {
-		// Project sheets FIRST, built-ins appended — the `!idx.has` first-wins guards then let a
-		// project atlas packing the same name override the engine default, matching EditorCanvas.
+		// Project sheets FIRST, built-ins appended: the first sheet to pack a name wins
+		// (`spriteIndexOf`), so a project atlas overrides the engine default, matching EditorCanvas.
 		const list = [...pickSheets, ...builtinSheets];
 		let cancelled = false;
 		spriteIndex = null;
 		void (async () => {
 			const sets = await Promise.all(list.map((s) => fetchRegions(s.key)));
 			if (cancelled) return;
-			const idx = new Map<string, { set: RegionSet; region: EditorRegion }>();
-			list.forEach((s, i) => {
-				const set = sets[i];
-				// Stems that are UNIQUE within THIS sheet. A stem shared by two regions
-				// (e.g. `w.png` + `w.webp`) is ambiguous, so its key is skipped below rather
-				// than risk previewing the wrong frame.
-				const stemCount = new Map<string, number>();
-				for (const region of set.regions) {
-					const st = frameStem(region.name);
-					stemCount.set(st, (stemCount.get(st) ?? 0) + 1);
-				}
-				for (const region of set.regions) {
-					// Key by the resolved MANIFEST (`set.assetKey`, a `.json`), the picker's SOURCE key
-					// (`s.key` — a `.json` manifest OR a Sheet-Maker prefix `.../sheets/S_Lotus/`, which
-					// is exactly what a picked sprite cell stored), and the bare region. So a cell
-					// resolves whether it stored a manifest-scoped, sheet-prefix-scoped, or bare ref —
-					// no more blank preview for a sheet-prefix source.
-					const byManifest = scopedFrameRef(set.assetKey, region.name);
-					const bySource = scopedFrameRef(s.key, region.name);
-					if (!idx.has(byManifest)) idx.set(byManifest, { set, region });
-					if (!idx.has(bySource)) idx.set(bySource, { set, region });
-					if (!idx.has(region.name)) idx.set(region.name, { set, region });
-					// Extension/case-insensitive fallback so a coded default (`w.png`, `explodedW.png`,
-					// `H1`) resolves against a region synced under a different extension or casing
-					// (`w.webp`, `h1.png`). Only for stems unique in this sheet; first sheet wins across
-					// sheets, mirroring the bare-name rule above.
-					const st = frameStem(region.name);
-					if (stemCount.get(st) === 1 && !idx.has(st)) idx.set(st, { set, region });
-				}
-			});
-			spriteIndex = idx;
+			spriteIndex = spriteIndexOf(list, sets);
 		})();
 		return () => {
 			cancelled = true;

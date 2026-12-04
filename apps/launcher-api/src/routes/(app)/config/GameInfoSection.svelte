@@ -12,7 +12,6 @@
 		GAME_INFO_PICTURE_SIDES,
 		GAME_INFO_PICTURE_SIZES,
 		INFO_LAYOUT_KINDS,
-		INFO_PAGE_BOTTOM_MAX,
 		INFO_PAGE_DEFAULT_BOTTOM,
 		infoPictureLayout,
 		type GameConfigDoc,
@@ -53,9 +52,11 @@
 	} from './gameInfoDoc';
 	import InfoPicture from './InfoPicture.svelte';
 	import {
+		clampInfoPageBottom,
 		infoAlphaPercent,
 		infoColours,
 		infoDimCss,
+		infoPageBottomLimit,
 		infoPageFrame,
 		infoPictureBox,
 		infoPictureName,
@@ -126,8 +127,17 @@
 		if (!bodyShown) return;
 		const list = [...pickSheets, ...BUILTIN_PICK_SHEETS];
 		let cancelled = false;
-		void Promise.all(list.map((sheet) => fetchRegions(sheet.key))).then((sets) => {
-			if (!cancelled) spriteIndex = spriteIndexOf(list, sets);
+		// A sheet that cannot be read is left out: the others still resolve their frames.
+		void Promise.allSettled(list.map((sheet) => fetchRegions(sheet.key))).then((reads) => {
+			if (cancelled) return;
+			const read = list.flatMap((sheet, i) => {
+				const result = reads[i];
+				return result.status === 'fulfilled' ? [{ sheet, set: result.value }] : [];
+			});
+			spriteIndex = spriteIndexOf(
+				read.map((r) => r.sheet),
+				read.map((r) => r.set),
+			);
 		});
 		return () => {
 			cancelled = true;
@@ -201,6 +211,16 @@
 				),
 		),
 	);
+
+	/** The opacity while its slider is dragged (`drafts.alpha`, 0–100): the preview follows it, and
+	 *  the doc is written when the slider is let go. */
+	const ALPHA_DRAFT = 'alpha';
+	const shownTheme = $derived(
+		drafts[ALPHA_DRAFT] === undefined
+			? theme
+			: { ...theme, backgroundAlpha: Number(drafts[ALPHA_DRAFT]) / 100 },
+	);
+	const dim = $derived(infoDimCss(shownTheme));
 
 	/** The colours the page is drawn in, each theme field falling back as the game's does. */
 	const colours = $derived(infoColours(theme));
@@ -304,12 +324,14 @@
 				min="0"
 				max="100"
 				step="1"
-				value={infoAlphaPercent(theme.backgroundAlpha)}
-				oninput={(e) => setInfoBackgroundAlpha(doc, e.currentTarget.valueAsNumber / 100)}
+				value={infoAlphaPercent(shownTheme.backgroundAlpha)}
+				oninput={typed(ALPHA_DRAFT)}
+				onchange={() =>
+					commitDraft(ALPHA_DRAFT, (v) => setInfoBackgroundAlpha(doc, Number(v) / 100))}
 				aria-label="Background opacity"
 				disabled={readOnly}
 			/>
-			<span class="percent">{infoAlphaPercent(theme.backgroundAlpha)}%</span>
+			<span class="percent">{infoAlphaPercent(shownTheme.backgroundAlpha)}%</span>
 			{#if theme.backgroundAlpha !== undefined}
 				<IconButton
 					icon="reset"
@@ -329,8 +351,9 @@
 		<InfoTip label="Page bottom">
 			Where the info page and its background stop, in pixels up from the bottom of each layout's
 			reference screen, so the bottom HUD (balance, bet, spin) stays visible under it. Raise it when
-			your HUD is taller than the engine's; an empty field is the engine's default, shown in grey.
-			The frame under the preview draws it.
+			your HUD is taller than the engine's; an empty field is the engine's default, shown in grey. A
+			figure past what a layout takes is brought back to its limit. The frame under the preview
+			draws it.
 		</InfoTip>
 		{#each INFO_LAYOUT_KINDS as kind (kind)}
 			{@const stored = theme.bottom?.[kind]}
@@ -340,14 +363,18 @@
 					class="bottom"
 					type="number"
 					min="0"
-					max={INFO_PAGE_BOTTOM_MAX}
+					max={infoPageBottomLimit(kind)}
 					step="1"
 					value={draftOf(`bottom/${kind}`, stored === undefined ? '' : String(stored))}
 					placeholder={String(INFO_PAGE_DEFAULT_BOTTOM[kind])}
 					oninput={typed(`bottom/${kind}`)}
 					onchange={() =>
 						commitDraft(`bottom/${kind}`, (v) =>
-							setInfoPageBottom(doc, kind, v.trim() ? Number(v) : undefined),
+							setInfoPageBottom(
+								doc,
+								kind,
+								v.trim() ? clampInfoPageBottom(kind, Number(v)) : undefined,
+							),
 						)}
 					onfocus={() => (frameKind = kind)}
 					aria-label="Page bottom on {kind}, in pixels"
@@ -795,7 +822,7 @@
 				style:--heading={colours.heading}
 				style:--text={colours.text}
 				style:--accent={colours.accent}
-				style:--dim={infoDimCss(theme)}
+				style:--dim={dim}
 			>
 				{#if !shown}
 					<p class="pv-hidden">Hidden — the game skips this page.</p>
@@ -843,7 +870,7 @@
 					class="frame"
 					style:width="{Math.round(frame.width * frameScale)}px"
 					style:height="{Math.round(frame.height * frameScale)}px"
-					style:--dim={infoDimCss(theme)}
+					style:--dim={dim}
 				>
 					<div class="frame-page" style:bottom="{frame.hudShare * 100}%">
 						<span style:color={colours.title}>Info page</span>

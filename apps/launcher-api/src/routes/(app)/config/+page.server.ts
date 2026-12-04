@@ -23,7 +23,7 @@ import { resolveToolScope } from '$lib/server/toolScope';
 import { getToolOverrides } from '$lib/server/userToolAccess';
 import { configSectionsOf } from 'game-config';
 import type { PageServerLoad } from './$types';
-import { infoSymbolArt } from './infoPictures';
+import { infoSymbolArt, type InfoSymbolArt } from './infoPictures';
 import { pageIssues, screensProjection } from './pageDoc';
 
 /**
@@ -71,8 +71,29 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		() => [],
 	);
 
+	const configRead = resolveGameConfig(clientKey, projectKey, gameType);
+	// Each symbol's static art, for the Game info card's picture thumbnails (a rule's picture is a
+	// symbol or an atlas region): the symbols doc's static cell over the project's published
+	// defaults, else its kind's — what Invisible Symbols shows. Only a config with that card (the
+	// slots) pays the two reads, which start as soon as the config is read, beside the listings
+	// below; a failed read leaves the thumbnails as the symbols' ids.
+	const symbolArtRead = configRead
+		.then(async ({ doc: config }): Promise<Record<string, InfoSymbolArt>> => {
+			if (!config || !configSectionsOf(config).has('paylines')) return {};
+			const [authored, published] = await Promise.all([
+				loadSymbolsDoc(clientKey, projectKey),
+				loadPublishedSymbolDefaults(clientKey, projectKey),
+			]);
+			return infoSymbolArt(
+				Object.keys(config.symbols),
+				(published ?? symbolDefaultsFor(gameType)).symbols,
+				authored.symbols,
+			);
+		})
+		.catch((): Record<string, InfoSymbolArt> => ({}));
+
 	const [{ doc, source, etag }, name, components, assets] = await Promise.all([
-		resolveGameConfig(clientKey, projectKey, gameType),
+		configRead,
 		projectName(projectKey),
 		// The component palette (built-ins + shared + this project's, project shadowing shared) — the
 		// SAME source the Scene Editor lists, so the per-mode "Card" picker offers exactly the ids a
@@ -111,26 +132,6 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 				() => [],
 			)
 		: [];
-
-	// Each symbol's static art, for the Game info card's picture thumbnails (a rule's picture is a
-	// symbol or an atlas region): the symbols doc's static cell over the project's published
-	// defaults, else its kind's — what Invisible Symbols shows. Only a config with that card (the
-	// slots) pays the two reads; a failed read leaves the thumbnails as the symbols' ids.
-	const symbolArt =
-		doc && configSectionsOf(doc).has('paylines')
-			? await Promise.all([
-					loadSymbolsDoc(clientKey, projectKey),
-					loadPublishedSymbolDefaults(clientKey, projectKey),
-				]).then(
-					([authored, published]) =>
-						infoSymbolArt(
-							Object.keys(doc.symbols),
-							(published ?? symbolDefaultsFor(gameType)).symbols,
-							authored.symbols,
-						),
-					() => ({}),
-				)
-			: {};
 
 	// The template default the "Reset to template default" action restores. Sent even when the
 	// project is already on it (source === 'template') so the button works after any edit without a
@@ -203,7 +204,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		spines: assets.spines.map((s) => ({ name: s.name, key: s.key, shared: s.shared })),
 		clips,
 		infoFonts: await infoFontsRead,
-		symbolArt,
+		symbolArt: await symbolArtRead,
 		projection,
 		// Validate server-side too, so the page shows issues on FIRST paint (before any edit fires
 		// the client validator) — a pasted-in config that lies is visible immediately.

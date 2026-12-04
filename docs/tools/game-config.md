@@ -1413,13 +1413,16 @@ listed for translation.
   _Background_ (the dim drawn over the game behind the page). Each shows the colour the game draws
   with "default" until you pick one; the **reset** icon beside a picked colour goes back to the
   default. _Opacity_ (0–100%) is how much of the game the background hides: 100% hides it, 0%
-  leaves it in full view; the engine's is 92%.
+  leaves it in full view; the engine's is 92%, and setting it back to 92% stores nothing. The
+  preview follows the slider as you drag; the config changes when you let go.
 - **Page bottom** (second row) — one field per layout (_Desktop_, _Landscape_, _Tablet_,
   _Portrait_): where the info page and its background stop, in pixels up from the bottom of that
   layout's reference screen, so the bottom HUD (balance, bet, spin) stays visible under the page.
   An empty field is the engine's default, shown in grey (159 / 189 / 204 / 222); raise it when your
-  HUD is taller. The **reset** icon beside a filled field goes back to the default. More than 900
-  is refused (the page would have no room), with the reason in red under the row.
+  HUD is taller. The **reset** icon beside a filled field goes back to the default, and so does
+  typing the default itself. A figure typed past 900 is brought back to 900 when you leave the
+  field (a negative one to 0); one that still leaves the page no room on that layout is refused,
+  with the reason in red under the row.
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
   opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber

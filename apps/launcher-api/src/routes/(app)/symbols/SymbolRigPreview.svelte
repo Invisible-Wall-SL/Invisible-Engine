@@ -84,6 +84,8 @@
 	// (re-fetching the descriptor + skeleton + pages with the new `?v=`) for the
 	// SAME bundle key, exactly as a key change would.
 	let loadedKey = '';
+	/** Set on unmount: a load that lands afterwards is dropped, and reports nothing. */
+	let destroyed = false;
 	const wantKey = $derived(`${assetKey}\n${reloadToken}`);
 	async function ensure(): Promise<void> {
 		// Canvas/GL not ready yet → don't claim the key; retry next frame.
@@ -93,8 +95,8 @@
 		teardownInstance();
 		status = 'loading';
 		const inst = await loadRigInstance(assetKey, gl, reloadToken);
-		if (loadedKey !== wantKey) {
-			// A newer key won the race — drop this stale instance.
+		if (destroyed || loadedKey !== wantKey) {
+			// The preview went away, or a newer key won the race — drop this stale instance.
 			if (inst) disposeRigInstance(inst);
 			return;
 		}
@@ -218,6 +220,7 @@
 	onMount(() => {
 		raf = requestAnimationFrame(frame);
 		return () => {
+			destroyed = true;
 			if (raf) cancelAnimationFrame(raf);
 			teardownInstance();
 			try {

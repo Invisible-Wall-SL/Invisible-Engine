@@ -1,5 +1,7 @@
 import {
 	HARVEST_INFO_CTX,
+	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
+	INFO_PAGE_DEFAULT_BOTTOM,
 	MATH_SECTION_IDS,
 	REQUIRED_INFO_BLOCKS,
 	RULES_SECTION_ID,
@@ -526,27 +528,31 @@ export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: strin
 	});
 }
 
-/** The dim's opacity (0–1); `undefined` is the engine's default. Out of range is stored as typed,
- *  for the validator to report. */
+/** The dim's opacity (0–1); `undefined` — or the engine's own opacity — is the engine's default
+ *  and stores nothing. Out of range is stored as typed, for the validator to report. */
 export function setInfoBackgroundAlpha(doc: GameConfigDoc, value: number | undefined): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === INFO_PAGE_DEFAULT_BACKGROUND_ALPHA;
 	edit(doc, (info) => {
 		const theme = (info.theme ??= {});
-		if (value === undefined || !Number.isFinite(value)) delete theme.backgroundAlpha;
+		if (isDefault) delete theme.backgroundAlpha;
 		else theme.backgroundAlpha = value;
 	});
 }
 
-/** Where the page stops on one layout (design px up from the bottom); `undefined` is the coded
- *  default (`INFO_PAGE_DEFAULT_BOTTOM`). */
+/** Where the page stops on one layout (design px up from the bottom); `undefined` — or that
+ *  layout's coded stop (`INFO_PAGE_DEFAULT_BOTTOM`) — is the default and stores nothing. */
 export function setInfoPageBottom(
 	doc: GameConfigDoc,
 	kind: InfoLayoutKind,
 	value: number | undefined,
 ): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === INFO_PAGE_DEFAULT_BOTTOM[kind];
 	edit(doc, (info) => {
 		const theme = (info.theme ??= {});
 		const bottom = (theme.bottom ??= {});
-		if (value === undefined || !Number.isFinite(value)) delete bottom[kind];
+		if (isDefault) delete bottom[kind];
 		else bottom[kind] = value;
 	});
 }

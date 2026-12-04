@@ -17,7 +17,9 @@
 
 import { readFileSync } from 'node:fs';
 import {
+	INFO_LAYOUT_KINDS,
 	INFO_PAGE_BOTTOM_MAX,
+	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PAGE_DEFAULT_BOTTOM,
 	LEGACY_INFO_COPY,
 	bookOfThermopylaePreset,
@@ -318,9 +320,12 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		saved(doc).info?.theme,
 	);
 	info.setInfoBackgroundAlpha(doc, 1.5);
+	const alpha = saved(doc).info?.theme?.backgroundAlpha;
 	check(
-		'5. an opacity out of range is kept for the validator to report',
-		issuesAt(doc, 'info.theme.backgroundAlpha').length === 1,
+		'5. an opacity out of range is reported, or stored inside 0–1: never drawn as typed',
+		issuesAt(doc, 'info.theme.backgroundAlpha').length === 1 ||
+			(alpha !== undefined && alpha >= 0 && alpha <= 1),
+		alpha,
 	);
 	info.setInfoTheme(doc, 'fontFamily', '');
 	info.setInfoTheme(doc, 'titleColor', '');
@@ -332,6 +337,22 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'5. clearing returns to the engine default',
 		saved(doc).info === undefined,
 		saved(doc).info,
+	);
+	info.setInfoBackgroundAlpha(doc, 0.5);
+	info.setInfoBackgroundAlpha(doc, INFO_PAGE_DEFAULT_BACKGROUND_ALPHA);
+	for (const kind of INFO_LAYOUT_KINDS) {
+		info.setInfoPageBottom(doc, kind, 300);
+		info.setInfoPageBottom(doc, kind, INFO_PAGE_DEFAULT_BOTTOM[kind]);
+	}
+	check(
+		"5. the engine's own opacity and a layout's own bottom store nothing",
+		saved(doc).info === undefined,
+		saved(doc).info,
+	);
+	info.setInfoPageBottom(doc, 'desktop', INFO_PAGE_DEFAULT_BOTTOM.portrait);
+	check(
+		"5. another layout's default is a value like any other",
+		saved(doc).info?.theme?.bottom?.desktop === INFO_PAGE_DEFAULT_BOTTOM.portrait && stable(doc),
 	);
 }
 
@@ -460,10 +481,20 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 				INFO_PAGE_DEFAULT_BOTTOM.tablet,
 		{ desktop, portrait },
 	);
+	check(
+		'7. a typed page bottom is brought inside what the layout takes',
+		INFO_LAYOUT_KINDS.every(
+			(kind) =>
+				pictures.infoPageBottomLimit(kind) === INFO_PAGE_BOTTOM_MAX &&
+				pictures.clampInfoPageBottom(kind, INFO_PAGE_BOTTOM_MAX + 50) === INFO_PAGE_BOTTOM_MAX &&
+				pictures.clampInfoPageBottom(kind, -5) === 0 &&
+				pictures.clampInfoPageBottom(kind, 260) === 260,
+		),
+	);
 	const doc = fresh();
 	info.setInfoPageBottom(doc, 'tablet', INFO_PAGE_BOTTOM_MAX + 1);
 	check(
-		'7. a page bottom over the maximum is kept for the validator to report',
+		'7. a stored page bottom over the maximum (a pasted config) is kept for the validator to report',
 		issuesAt(doc, 'info.theme.bottom.tablet').length === 1 &&
 			pictures.infoPageFrame(saved(doc).info?.theme ?? {}, 'tablet').hudShare < 1,
 	);
@@ -510,7 +541,25 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	check(
 		'9. text fields buffer while typing and write on change (no snap-back mid-edit)',
 		!/oninput=\{\(e\) =>\s*set(PageTitle|BlockText|CustomBlockText)/.test(section) &&
-			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 6,
+			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 7,
+	);
+	check(
+		'9. the opacity slider and the page bottoms draft too: nothing writes the doc on input',
+		!/oninput=\{\(e\) =>\s*setInfo/.test(section) &&
+			/oninput=\{typed\(ALPHA_DRAFT\)\}/.test(section) &&
+			section.includes('clampInfoPageBottom(kind, Number(v))'),
+	);
+	check(
+		'9. a sheet that cannot be read does not hold the other thumbnails back',
+		section.includes('Promise.allSettled(') && !/Promise\.all\(/.test(section),
+	);
+	const symbolsPage = readFileSync(
+		new URL('../src/routes/(app)/symbols/+page.svelte', import.meta.url),
+		'utf8',
+	);
+	check(
+		'9. Invisible Symbols builds its frame index with the same function',
+		symbolsPage.includes('spriteIndexOf(list, sets)') && !symbolsPage.includes('stemCount'),
 	);
 	check(
 		'9. the page hands the section its symbol art and the atlas list, and the load reads them',

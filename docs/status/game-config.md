@@ -789,6 +789,44 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-04 — **Game info `/config` half, review follow-up** (same branch; launcher only, no
+  republish).
+  - **Rig stills** (`RigStills.svelte`, `SymbolRigPreview.svelte`): a preview's callbacks are tied
+    to the rig it was mounted for (a keyed block, not a read of "the next rig" at call time), and a
+    still is decided once, so a late answer from a preview that outlived its turn can neither be
+    read off the next rig's canvas nor blank a rig already drawn. `SymbolRigPreview` drops (and
+    disposes) a load that finishes after it was destroyed. The 20 s give-up clock stops while the
+    tab is hidden and starts over when it is shown: a background tab gets no animation frames, and
+    that used to time every rig out into an id chip for good.
+  - **Frame index** (`GameInfoSection.svelte`): `Promise.allSettled` over the sheets, so one
+    unreadable sheet no longer leaves every thumbnail loading; the index is built from the sheets
+    that did load.
+  - **Opacity**: the slider drafts while dragged (the preview and the frame follow the draft) and
+    writes the doc once on `change`, like the text fields — not once per pixel of drag.
+  - **A default stores nothing, here too**: `setInfoBackgroundAlpha` and `setInfoPageBottom` drop a
+    value equal to the engine's (0.92; the layout's own `INFO_PAGE_DEFAULT_BOTTOM`).
+  - **Page bottom**: a typed figure is clamped on commit (`infoPictures.ts` `clampInfoPageBottom`,
+    0 to `infoPageBottomLimit(kind)`). ⏳ The limit is `INFO_PAGE_BOTTOM_MAX` (900) for every
+    layout: `game-config` had no per-layout cap committed when this was written (the engine half
+    was adding `infoPageBottomMax(kind)`, lower on a short layout). `infoPageBottomLimit` is the
+    one place to point at it; until then a figure between that cap and 900 is stored and reported
+    in red by the validator rather than clamped. A stored value over the limit (a pasted config)
+    is reported, never rewritten.
+  - **`symbolArt`** (`+page.server.ts`): the symbols doc and the published defaults are read beside
+    the page's other listings (chained off the config read, slots only), not after them.
+  - **`/symbols`** builds its frame index with `spriteIndexOf`; its
+    `svelte/prefer-svelte-reactivity` count in the root `eslint-suppressions.json` dropped 4 → 2.
+  - **Verified:** `check:game-info-config` (57 checks; new: a default opacity / bottom stores
+    nothing, the clamp, no doc write on input, `allSettled`, `/symbols` on `spriteIndexOf`; the
+    out-of-range opacity check now passes whether the schema reports it or clamps it), the
+    gates of the entry below, and the same throwaway harness in Chromium: the card re-rendered; a
+    slider drag moves the readout, the preview and the frame with nothing stored until `change`;
+    92% and a layout's own bottom store nothing; 950 typed becomes 900 and -20 becomes 0; with one
+    project sheet's read aborted the other thumbnails still draw; with the tab reported hidden and
+    a rig read left hanging, the rig is still loading after 23 s, is given up on 20 s after the
+    tab is shown, and the next rig is then drawn. ⏳ Not exercised: a late callback from a preview
+    that outlived its turn, and a load finishing after destroy (neither can be staged reliably;
+    both are guards read off the code), and a real background tab (`document.hidden` was faked).
 - 2026-12-04 — **Game info pages Phase 5, the `/config` half: a picture per rule, the page look,
   the page bottom** (`docs/design/game-info-pages.md` §3, §7; branch
   `claude/fervent-feynman-frak4r`). How to use it: [tools/game-config](../tools/game-config.md)
@@ -827,11 +865,8 @@ with the accessor-based files), so a new game inherits the authored-config wirin
     (`DEFAULT_LAYOUT_PROFILE`) with the page above the HUD strip (`infoPageFrame`); the layout is
     picked on the frame or by focusing a bottom field.
   - **`symbols/spriteIndex.ts`** `spriteIndexOf` — the frame index as a pure function (first sheet
-    wins; manifest-scoped, source-scoped, bare and unique-stem keys).
-    ⏳ `/symbols/+page.svelte` still builds the same index inline: switching it to `spriteIndexOf`
-    removes two `Map`s from that file, so its `svelte/prefer-svelte-reactivity` count in the root
-    `eslint-suppressions.json` must drop 4 → 2 in the same change (not done here: that file was
-    outside this change's scope).
+    wins; manifest-scoped, source-scoped, bare and unique-stem keys). `/symbols/+page.svelte`
+    builds its index with it too (review follow-up below).
   - **Verified:** `check:game-info-config` (51 checks; new: symbol art, rig refs, picture state and
     name, picture boxes, an author rule's issues, colours, dim, opacity, page frame, the frame
     index, wiring), `pnpm check:game-info`, `check:game-config-family` (580),
