@@ -30,6 +30,10 @@
  *     FX overlay keys each placed copy of a component by it (a top-level node's key is its own id),
  *     and the placements of one part can land in different segments, each its own overlay, so the
  *     canvas folds their spread reports into one box per node id.
+ *  6. **HUD screens split like game screens.** The canvas draws every shown screen as its own
+ *     group through this split (`drawnScreenLayers`): the game screens, then the HUD screens above
+ *     them, each in layer-list order. A HUD sprite listed after a HUD rig or text draws over it, as
+ *     the game draws it; a separate HUD path once put every HUD rig and text over every HUD sprite.
  */
 import type { ComponentDef, LayoutNode, Scene } from 'engine-layout';
 
@@ -37,6 +41,7 @@ import {
 	depthKey,
 	depthSegmentOf,
 	depthSegments,
+	drawnScreenLayers,
 	inDepthSlice,
 	type DepthArt,
 	mergeSpreadBoxes,
@@ -384,6 +389,47 @@ check(
 	"…so the canvas folds each segment's report for that part into one box enclosing all three",
 	JSON.stringify(merged.get('glow')) === JSON.stringify({ x: -30, y: -20, w: 55, h: 55 }) &&
 		JSON.stringify(merged.get('other')) === JSON.stringify({ x: 0, y: 0, w: 1, h: 1 }),
+);
+
+// 6. HUD screens split like game screens, and the canvas draws them through the split.
+const hudScreen: Scene = {
+	id: 'hudBar',
+	name: 'HUD bar',
+	nodes: [sprite('plaque'), instance('spin', 'rigOnly'), text('readout'), sprite('crowd')],
+};
+const hudSegs = depthSegments(hudScreen, defs);
+check(
+	'a HUD sprite after a rig and text splits into a segment above them',
+	hudSegs.map((seg) => seg.nodes.map((n) => n.id).join(',')).join('|') ===
+		'plaque,spin,readout|crowd',
+);
+check(
+	'HUD segments are keyed like any screen',
+	hudSegs.map((seg) => seg.key).join(',') === 'hudBar,hudBar#seg1',
+);
+check(
+	'the rig inside the HUD component stays in the first segment, under the later sprite',
+	depthSegmentOf(hudSegs[0].segmentOf, ['spin', 'r']) === 0 &&
+		depthSegmentOf(hudSegs[0].segmentOf, ['crowd']) === 1,
+);
+const screenList: Scene[] = [
+	{ id: 'background', name: 'bg', nodes: [] },
+	hudScreen,
+	{ id: 'baseGame', name: 'base', nodes: [] },
+	{ id: 'hud_extra', name: 'extra', nodes: [rig('r'), sprite('top')] },
+	{ id: 'hudCorners', name: 'corners', nodes: [] },
+	{ id: 'hud_off', name: 'off', nodes: [] },
+	{ id: 'bonus', name: 'bonus', nodes: [] },
+];
+const layers = drawnScreenLayers(screenList, new Set(['hud_off', 'bonus']));
+check(
+	'the canvas draws the game screens, then the HUD screens above them, each in list order',
+	[...layers.game, ...layers.hud].map((s) => s.id).join(',') ===
+		'background,baseGame,hudBar,hud_extra,hudCorners',
+);
+check(
+	'every drawn HUD screen goes through the split',
+	layers.hud.map((s) => depthSegments(s, defs).length).join(',') === '2,2,1',
 );
 
 if (fails > 0) {

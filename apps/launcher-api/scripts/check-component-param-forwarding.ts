@@ -617,9 +617,9 @@ eq('3 … and on one that is not, its own value', c3.params, { lightAt: 1 });
 		2,
 	);
 	eq(
-		'7 both rig layers get the open component’s params',
+		'7 the rig layer every screen (HUD included) mounts gets the open component’s params',
 		(canvas.match(/\{componentDefaults\}\s*\{componentParams\}\s*\{rigPreview\}/g) ?? []).length,
-		2,
+		1,
 	);
 	const props = read('../src/routes/(app)/editor/EditorProperties.svelte');
 	const workspace = read('../src/routes/(app)/editor/ComponentWorkspace.svelte');
