@@ -1196,6 +1196,15 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
     still get no banner screens (the 2026-10-20 rule, kept because the template copies were not
     exact). Other coded fallbacks with no screen of their own (respin counter, dials, pots, wheel,
     letters) are components, not screens, so deleting one does not record it yet.
+- 2026-12-04 — **The in-game Force outcome window offers base-game symbol wins and big wins on a
+  Hold and Win game** (owner: "I am still missing … the pic wins, … bigwin"). The engine's force
+  grammar gains `symbol:<S>:<n>` (S n of a kind on the first payline) and `win:<x>` (the line wins
+  pay at least x × the stake, via `boardPayingAtLeast`); both turn every coin, special and meter
+  cell into a line symbol first, so no trigger lands, and neither combines with a feature token.
+  `forceMenu` lists a "Symbol wins" entry per paying count and the `win:` steps up to what the
+  board can pay (`maxLineWinX`), which also makes the window show its "Big wins" tiers; a `win:`
+  above that maximum is refused with it. A coin board pays no line symbols, so it lists neither.
+  Gate: `check:debug-force` (each preset plays its top symbol win and every listed `win:` step).
 - 2026-12-04 — **A Text Box can bind any Hold and Win source** (owner: "I do not see any
   enhancementsActive in the list"). On Getting Hot the **Active modifiers** Text Box always read
   "COLLECTOR": the collector respin wire's only special is the collector
