@@ -279,8 +279,11 @@ After seeing the pages live the owner asked for:
    the editor art, so a picture that shows in `/config` ships.
 2. **Authored page height, HUD visible.** `info.theme.bottom` — per layout bucket (desktop /
    landscape / tablet / portrait), in design pixels from the bottom of the main layout — is where the
-   info page and its dim stop, so the bottom HUD stays visible. Absent ⇒ today's coded `BAR_BASE`
-   values. An authored Scene Editor info screen **stops at the same line**: the bottom applies to
+   info page and its dim stop, so the bottom HUD stays visible. Absent ⇒ a default that already
+   clears the WHOLE stock HUD — its buttons and its Balance / Win / Bet readouts — so a game nobody
+   has themed shows its HUD undimmed under the page (owner: "make sure the bottom UI HUD is visible
+   during these screens"; the first default stopped above the button row only and left the readouts
+   under the dim). An authored Scene Editor info screen **stops at the same line**: the bottom applies to
    it **live** (the owner sets it after screens may exist), so the game clips a screen at the page's
    foot for the layout on screen and ends a scroll list there, and the seeds are laid out above it
    per layout. Nothing of a page draws or takes a press under its foot, so the HUD under it —
@@ -329,8 +332,20 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   RETRIGGER under it carry none, so one symbol is not repeated down the page. Buy, ante,
   how-wins-pay, the figures and MALFUNCTION → none. `normalizePicture` reads an old `icon` also
   when the stored picture is unusable (an unknown kind, an empty id or key).
-- **Theme.** `INFO_PAGE_DEFAULT_BOTTOM` = `{ desktop: 159, landscape: 189, tablet: 204, portrait:
-  222 }` (the coded bar heights + 24, the old `BAR_BASE`). The highest bottom is per layout —
+- **Theme.** `INFO_PAGE_DEFAULT_BOTTOM` = `{ desktop: 278, landscape: 297, tablet: 362, portrait:
+  714 }`: the top of the stock coded HUD (`INFO_STOCK_HUD_TOP` 254 / 273 / 338 / 690) + a 24 px
+  margin (`INFO_PAGE_HUD_MARGIN`). The tops are MEASURED on the lines dev game — the highest drawn
+  edge of the coded HUD along the bottom, in design px up from the standard layout's foot: the
+  readout boxes on desktop (253.5) and tablet (337.5), the MENU / BUY BONUS / − / + row on
+  landscape (272.5), the Win readout on portrait (690) — because `game-config` cannot import the
+  HUD and its geometry is inline in `components-ui-pixi`'s four `Layout*.svelte`;
+  `scripts/verify-game-info.mts` pins them, so a moved HUD layout means re-measuring. **Landscape's
+  AUTO SPIN / BET / TURBO column** stands beside the board, not along the bottom (it reaches 740,
+  past the 540 a landscape bottom may be), and stays under the page. The HUD is aligned to the
+  window's foot while the page's box is centred, so on a window taller than the box the page stops
+  higher above the HUD than the margin, never lower. With the foot above the whole HUD, a page's
+  content stops a breathing gap above it (`infoListFootInset(height)`, 1% of the box — it was 5–9.5%
+  to keep a rules list off the readouts that used to rise into the page). The highest bottom is per layout —
   `infoPageBottomMax(kind, height?)`: the page keeps half of the layout's height
   (`INFO_PAGE_MIN_SHARE`) and no layout goes past `INFO_PAGE_BOTTOM_MAX` (900), so 540 on the
   1080-high desktop / landscape boxes and 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT`, the
@@ -375,7 +390,7 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
 - **Seeds.** `defaultInfoPageScene(section, theme, profile)` lays out every layout of the profile
   between the top of its box and its page foot: title, page line and list hang from the top; the
   list (anchored by its top, a `height` override per layout — `repeaterViewportSize`) ends above the
-  foot by `infoListFootInset`, the coded rules page's inset; ‹ / › are at the window's edges level
+  foot by `infoListFootInset`, the coded page's own gap; ‹ / › are at the window's edges level
   with the list, or on a stacked layout a row above the list either side of the page line. The dim
   covers the window (theme colour and opacity) and the clip cuts it. Only the list reaches the
   foot, so a foot raised after seeding shortens the list and hides nothing else; a foot lowered

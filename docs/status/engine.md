@@ -640,6 +640,33 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-04 — **The info page's default foot is above the whole stock HUD** (owner: "make sure the
+  bottom UI HUD is visible during these screens"; same branch; a runtime release on merge — every
+  game without an authored `info.theme.bottom` gets a shorter info page). The default stopped the
+  page above the button row, so the Balance / Win / Bet readouts sat under the 92% dim. Figures and
+  how they were measured: [game-config.md](game-config.md) (278 / 297 / 362 / 714).
+  - **Content gap.** `engine-layout` `infoListFootInset(height)` is now a 1% breathing gap for
+    every layout (it was 9.5% / 5% stacked, to keep a rules list off the readouts and the top button
+    row that rose into the page — nothing of the HUD does any more). The coded `InfoOverlay`'s
+    grids and its rules list share one `contentBottom`; the seeds' lists use the same gap.
+  - **Coded pages at the new foot.** Paytable and paylines scale into the room (with the dev game's ten
+    symbols the paytable text is ~15% smaller on desktop and landscape and ~30% on portrait, the
+    same on tablet); the rules list scrolls, its last block
+    reached on every layout.
+  - **Authored screens.** New seeds lay out against the new foot. A screen seeded at the old
+    default is clipped at the new one live (`<InfoScreens>`): its list ends at the foot and still
+    scrolls to the last rule, its title and buttons are above it (re-seed to lay the list out for
+    the new height).
+  - **Not covered:** landscape's AUTO SPIN / BET / TURBO column beside the board stays under the
+    page (no page bottom can clear it). On a window taller than the layout box the page stops
+    higher than needed (the HUD is aligned to the window's foot, the page's box is centred):
+    412×860 leaves ~73 px between the foot and the Win readout.
+  - **Verified:** played on the dev game, stock config, the four layouts (1280×720, 844×390,
+    1024×1024, 412×860 and 412×732): no HUD element along the bottom above the foot; rules scrolled
+    to MALFUNCTION; no page text under the foot on paytable / paylines. The same with seeded
+    authored screens, new seeds and seeds made at the old default. `check:info-figures`, svelte-check
+    at baseline, `build --filter=lines...`, `check:runtime-bytes`. Not checked on a device.
+
 - 2026-12-04 — **Info pages Phase 5, review fixes: no paid round starts under an info page; the
   HUD is not re-layered; default pictures and the bottom limit** (`docs/design/game-info-pages.md`
   §7.1, §7.2; same branch; a runtime release on merge). An independent review found the round lock
@@ -762,9 +789,9 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   with the HUD visible and round starts locked, authored colours** (`docs/design/game-info-pages.md`
   §7; branch `claude/fervent-feynman-frak4r`; a runtime release on merge). Schema in
   [game-config.md](game-config.md).
-  - **Coded `InfoOverlay`:** stops at `infoPageBottom(theme.bottom, layoutKind())` (the old
-    `BAR_BASE` + 24 is `game-config` `INFO_PAGE_DEFAULT_BOTTOM`, so a doc without it draws as
-    before), dims in `theme.backgroundColor` / `backgroundAlpha`, draws rule headings in
+  - **Coded `InfoOverlay`:** stops at `infoPageBottom(theme.bottom, layoutKind())` (a doc
+    without it takes `game-config` `INFO_PAGE_DEFAULT_BOTTOM` — at first the old `BAR_BASE` + 24,
+    since raised above the whole HUD, the entry at the top), dims in `theme.backgroundColor` / `backgroundAlpha`, draws rule headings in
     `headingColor` (else the title colour), and draws each block's picture — a symbol's static art
     (sprite or rig, the old icon path) or an atlas region (`<Sprite key=<manifest>::<region>
     fallbackKey=<region>>`, the editor-art lookup) — at small / medium / large, left / right / above.

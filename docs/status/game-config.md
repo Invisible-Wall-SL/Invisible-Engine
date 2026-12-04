@@ -789,6 +789,26 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-04 — **The default page bottom clears the whole stock HUD** (`gameInfo.ts`; same branch;
+  `docs/design/game-info-pages.md` §7, §7.1 "Theme"; runtime half in [engine.md](engine.md)).
+  `INFO_PAGE_DEFAULT_BOTTOM` was the coded bar height + 24 (159 / 189 / 204 / 222), which stopped
+  the page above the button row and left the Balance / Win / Bet readouts under the dim. It is now
+  `INFO_STOCK_HUD_TOP` + `INFO_PAGE_HUD_MARGIN` (24): **278 / 297 / 362 / 714** for desktop /
+  landscape / tablet / portrait, each inside `infoPageBottomMax(kind)` (540 / 540 / 900 / 900).
+  - **The tops are measured, not derived** (254 / 273 / 338 / 690): `game-config` cannot import the
+    HUD, and its geometry is inline in `components-ui-pixi`'s four `Layout*.svelte`. Measured on the
+    lines dev game, stock config: the drawn bounds of every HUD element, the highest edge in design
+    px up from the standard layout's foot — the readout boxes on desktop (253.5) and tablet (337.5),
+    the MENU / BUY BONUS / − / + row on landscape (272.5), the Win readout on portrait (690).
+    `scripts/verify-game-info.mts` pins the tops, the margin and the four defaults; ⏳ nothing ties
+    them to the layout files, so a moved coded HUD means re-measuring.
+  - **Landscape's AUTO SPIN / BET / TURBO column** beside the board reaches 740 design px, past the
+    540 a landscape bottom may be, and stays under the page (TURBO is the one live control there).
+  - **One source still.** `/config` reads the constant symbolically — the field's placeholder, the
+    "engine default" label, `setInfoPageBottom` dropping a typed default, the preview's HUD share —
+    so it shows the new figures with no change (`check:game-info-config` re-run, green). A doc that
+    stored the OLD default as a figure (e.g. `desktop: 159`) keeps it: it is an authored value now.
+
 - 2026-12-04 — **Game info schema, review fixes** (`gameInfo.ts`; same branch; runtime half and the
   round lock in [engine.md](engine.md); `docs/design/game-info-pages.md` §7.1).
   - **Default pictures.** When the scatter is the free spins trigger, only SCATTER pictures it;
@@ -801,10 +821,8 @@ with the accessor-based files), so a new game inherits the authored-config wirin
     layout's height (`INFO_PAGE_MIN_SHARE`) and none goes past `INFO_PAGE_BOTTOM_MAX` (900) — 540 on
     desktop / landscape, 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT` mirrors the default
     profile's boxes). The validator errors above it, and `infoPageBottom(bottom, kind, height?)`
-    clamps the value every surface reads into 0 – that limit. ⏳ `/config`'s
-    `infoPageBottomLimit(kind)` still returns 900 for every layout: point it at
-    `infoPageBottomMax(kind)` (a desktop figure between 540 and 900 is stored, reported as an
-    error, and drawn at 540).
+    clamps the value every surface reads into 0 – that limit (`/config`'s
+    `infoPageBottomLimit(kind)` reads it too).
   - **Normalizer.** `backgroundAlpha` is clamped into 0–1 (the validator's range error now only
     fires on a doc that was never normalized, e.g. the unsaved one a setter just wrote); a stored
     picture that is unusable (unknown kind, empty id / key) falls back to the old `icon`.

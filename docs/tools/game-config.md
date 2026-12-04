@@ -1418,8 +1418,10 @@ listed for translation.
 - **Page bottom** (second row) — one field per layout (_Desktop_, _Landscape_, _Tablet_,
   _Portrait_): where the info page and its background stop, in pixels up from the bottom of that
   layout's reference screen, so the bottom HUD (balance, bet, spin) stays visible under the page.
-  An empty field is the engine's default, shown in grey (159 / 189 / 204 / 222); raise it when your
-  HUD is taller. The **reset** icon beside a filled field goes back to the default, and so does
+  An empty field is the engine's default, shown in grey (278 / 297 / 362 / 714): just above the
+  whole stock HUD, its Balance / Win / Bet readouts included, so you only need a figure when your
+  own HUD is taller or shorter. (On Landscape the stock AUTO SPIN / BET / TURBO column beside the
+  board is not part of the bottom HUD and stays under the page.) The **reset** icon beside a filled field goes back to the default, and so does
   typing the default itself. A figure typed past the layout's limit (540 on Desktop and
   Landscape, 900 on Tablet and Portrait) is brought back to it when you leave the field, and a
   negative one to 0.
