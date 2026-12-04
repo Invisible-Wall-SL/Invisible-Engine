@@ -3513,7 +3513,7 @@
 			return;
 		}
 		const def = componentMap.get(node.componentId);
-		const g = repeaterPlaceholderGrid(node, { count: repeaterItemCount(node), def });
+		const g = repeaterPlaceholderGrid(node, { count: repeaterItemCount(node), def, layoutType });
 		// Unset repeater anchor = extend-right (0), matching the runtime <Repeater> (parity); the
 		// seeded buy-feature scene carries an explicit {0.5,0.5} to centre.
 		const anchorX = t.anchor?.x ?? 0;

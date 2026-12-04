@@ -487,7 +487,7 @@
 				const def = componentMap.get(n.componentId);
 				if (!def || depth >= MAX_COMPONENT_DEPTH || stack.includes(def.id)) continue;
 				const src = repeaterSources?.[n.source];
-				const grid = repeaterPlaceholderGrid(n, { count: src?.count, def });
+				const grid = repeaterPlaceholderGrid(n, { count: src?.count, def, layoutType });
 				const rt = resolveTransform(n, layoutType);
 				const boxes = repeaterBoxes(
 					n,
