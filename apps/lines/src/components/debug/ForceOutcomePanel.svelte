@@ -5,8 +5,10 @@
 
 	import { getContext } from '../../game/context';
 	import { FORCE_TOOL_ID } from '../../game/debugForce';
+	import { activeBigTiers, getActiveGameConfig } from '../../game/gameConfig';
 
-	type ForceEntry = { spec: string; label: string; group: string };
+	/** `symbol`: the server name a symbol win pays, relabelled with this game's own name. */
+	type ForceEntry = { spec: string; label: string; group: string; symbol?: string };
 	type ForcesAnswer = {
 		ok?: boolean;
 		allowed?: boolean;
@@ -24,29 +26,77 @@
 	let status = $state('Loading…');
 	let busy = $state(false);
 
+	let query = $state('');
+
+	// What is folded, remembered per browser. Private mode or blocked storage: it still folds, it
+	// just forgets on reload.
 	const COLLAPSED_KEY = 'ie.debug.force.collapsed';
-	const readCollapsed = () => {
+	const FOLDED_GROUPS_KEY = 'ie.debug.force.folded';
+	const readStored = <T,>(key: string, fallback: T): T => {
 		try {
-			return localStorage.getItem(COLLAPSED_KEY) === '1';
+			const raw = localStorage.getItem(key);
+			return raw === null ? fallback : (JSON.parse(raw) as T);
 		} catch {
-			return false;
+			return fallback;
 		}
 	};
-	let collapsed = $state(readCollapsed());
+	const store = (key: string, value: unknown) => {
+		try {
+			localStorage.setItem(key, JSON.stringify(value));
+		} catch {
+			// See above.
+		}
+	};
+	let collapsed = $state(readStored(COLLAPSED_KEY, false));
+	let folded = $state<string[]>(readStored(FOLDED_GROUPS_KEY, []));
 	const toggleCollapsed = () => {
 		collapsed = !collapsed;
-		try {
-			localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
-		} catch {
-			// Private mode or blocked storage: the window still folds, it just forgets on reload.
-		}
+		store(COLLAPSED_KEY, collapsed);
+	};
+	const toggleGroup = (group: string) => {
+		folded = folded.includes(group) ? folded.filter((g) => g !== group) : [...folded, group];
+		store(FOLDED_GROUPS_KEY, folded);
 	};
 
+	/**
+	 * The game's own big-win tiers as forced wins of at least each tier's threshold, when the mock
+	 * forces a win multiple at all (`win:<x>`).
+	 */
+	const bigWinEntries = (offered: ForceEntry[]): ForceEntry[] =>
+		offered.some((e) => e.spec.startsWith('win:'))
+			? activeBigTiers().map((tier) => ({
+					spec: `win:${tier.threshold}`,
+					label: `${tier.name} (≥ ${tier.threshold}×)`,
+					group: 'Big wins',
+				}))
+			: [];
+
+	/** Server symbol name → this game's own name (`/config`'s H / M / L naming), when it has one. */
+	const ourSymbolName = (server: string): string => {
+		const names = getActiveGameConfig().serverSymbolNames ?? {};
+		return Object.entries(names).find(([, name]) => name === server)?.[0] ?? server;
+	};
+
+	const entries = $derived(
+		[...bigWinEntries(menu), ...menu].map((entry) =>
+			entry.symbol
+				? { ...entry, label: entry.label.replace(entry.symbol, ourSymbolName(entry.symbol)) }
+				: entry,
+		),
+	);
+	const terms = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+	const matches = (entry: ForceEntry) =>
+		terms.every((term) =>
+			`${entry.label} ${entry.spec} ${entry.group}`.toLowerCase().includes(term),
+		);
 	const groups = $derived(
-		[...new Set(menu.map((e) => e.group))].map((group) => ({
-			group,
-			entries: menu.filter((e) => e.group === group),
-		})),
+		[...new Set(entries.map((e) => e.group))]
+			.map((group) => ({
+				group,
+				all: entries.filter((e) => e.group === group).length,
+				shown: entries.filter((e) => e.group === group && matches(e)),
+			}))
+			.filter(({ shown }) => shown.length > 0),
 	);
 	const spec = $derived([...selected, ...(custom.trim() ? [custom.trim()] : [])].join(','));
 	const idle = $derived(context.stateXstateDerived.isIdle());
@@ -169,21 +219,43 @@
 	{/if}
 
 	{#if allowed && !collapsed}
+		<input
+			class="force__input force__search"
+			type="search"
+			placeholder="Search, e.g. PIC1 5, free spins, mega"
+			bind:value={query}
+		/>
 		<div class="force__list">
-			{#each groups as { group, entries } (group)}
-				<div class="force__group">{group}</div>
-				<div class="force__chips">
-					{#each entries as entry (entry.spec)}
-						<button
-							class="force__chip"
-							class:force__chip--on={selected.includes(entry.spec)}
-							title={entry.spec}
-							onclick={() => toggle(entry.spec)}>{entry.label}</button
-						>
-					{/each}
-				</div>
+			{#each groups as { group, all, shown } (group)}
+				{@const open = terms.length > 0 || !folded.includes(group)}
+				<button class="force__group" aria-expanded={open} onclick={() => toggleGroup(group)}>
+					<span class="force__chevron">{open ? '▾' : '▸'}</span>
+					{group}
+					<span class="force__count">{terms.length ? `${shown.length}/${all}` : all}</span>
+				</button>
+				{#if open}
+					<div class="force__chips">
+						{#each shown as entry (entry.spec)}
+							<button
+								class="force__chip"
+								class:force__chip--on={selected.includes(entry.spec)}
+								title={entry.spec}
+								onclick={() => toggle(entry.spec)}>{entry.label}</button
+							>
+						{/each}
+					</div>
+				{/if}
+			{:else}
+				<div class="force__status">Nothing matches “{query}”.</div>
 			{/each}
 		</div>
+
+		{#if selected.length}
+			<div class="force__picked">
+				Picked: <code>{selected.join(',')}</code>
+				<button class="force__link" onclick={() => (selected = [])}>clear</button>
+			</div>
+		{/if}
 
 		<input
 			class="force__input"
@@ -301,12 +373,35 @@
 	}
 
 	.force__group {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 100%;
 		padding: 8px 0 4px;
+		color: #cfe6ff;
+		background: none;
+		border: none;
+		font: inherit;
 		font-size: 11px;
 		font-weight: 700;
 		letter-spacing: 0.1em;
+		text-align: left;
 		text-transform: uppercase;
-		color: #cfe6ff;
+		text-shadow: inherit;
+		cursor: pointer;
+	}
+
+	.force__count {
+		margin-left: auto;
+		font-weight: 400;
+		letter-spacing: 0;
+		opacity: 0.75;
+	}
+
+	.force__picked {
+		padding: 4px 0;
+		font-size: 12px;
+		word-break: break-all;
 	}
 
 	.force__chips {

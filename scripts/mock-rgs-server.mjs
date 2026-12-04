@@ -53,7 +53,14 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-import { answerForceRoutes, parseBaseForce, winEntries } from './mock-force.mjs';
+import {
+	answerForceRoutes,
+	boardWithSymbolWin,
+	parseBaseForce,
+	symbolWinEntries,
+	symbolWinPath,
+	winEntries,
+} from './mock-force.mjs';
 import { createPlatformJackpot } from './mock-platform-jackpot.mjs';
 import { createWildRewrite } from './mock-wild-rewrite.mjs';
 
@@ -2427,12 +2434,14 @@ export function createMockRgs(opts = {}) {
 						freeSpinsOn && (turn?.hostFeature === true || pendingRound.force?.feature === true);
 					const entersAnyway =
 						pendingRound.isBuy || pendingRound.potsBought || forceTrigger || hostFeature;
-					const forcedX = entersAnyway
-						? undefined
-						: (pendingRound.force?.winX ?? winX[baseSpinsDealt++]);
+					const symbolWin = entersAnyway ? undefined : pendingRound.force?.symbolWin;
+					const forcedX =
+						entersAnyway || symbolWin
+							? undefined
+							: (pendingRound.force?.winX ?? winX[baseSpinsDealt++]);
 					const dealBase = () => (stackedDeal ? spinReelsStacked() : spinReels('basegame'));
 					const shuffled =
-						entersAnyway || forcedX !== undefined
+						entersAnyway || forcedX !== undefined || symbolWin
 							? dealBase()
 							: boostedBase(dealBase, pendingRound);
 					// The forced win must not open the feature, so the board it builds holds no trigger
@@ -2440,8 +2449,14 @@ export function createMockRgs(opts = {}) {
 					// the default 3+ SCAT rule that is exactly the scatter-free board it always built.
 					const nonTrigger = LINE_POOL.filter((symbol) => symbol !== triggerSymbol);
 					const forcedPool = nonTrigger.length ? nonTrigger : LINE_POOL;
-					const dealt =
-						forcedX === undefined
+					const dealt = symbolWin
+						? boardWithSymbolWin(shuffled, {
+								...symbolWin,
+								path: symbolWinPath(shuffled, { winModel, payline: paylines[0] }),
+								others: forcedPool,
+								clear: [triggerSymbol, ...WILD_SYMBOLS],
+							})
+						: forcedX === undefined
 							? shuffled
 							: boardPayingAtLeast(shuffled, {
 									symbols: forcedPool,
@@ -2616,7 +2631,31 @@ export function createMockRgs(opts = {}) {
 	};
 
 	/** The held force (`scripts/mock-force.mjs`): what this game can be forced to deal. */
-	const forceCan = { feature: freeSpinsOn, retrigger: freeSpinsOn, wilds: Boolean(wildRewrite) };
+	/** The symbols a forced symbol win may pay (never the trigger), each up to `symbolWinMax`. */
+	const symbolWinRows = LINE_POOL.filter((symbol) => symbol !== triggerSymbol).map((symbol) => [
+		symbol,
+		payRowOf(evalOpts, symbol),
+	]);
+	const symbolWinMax =
+		winModel === 'lines' || winModel === 'ways'
+			? reelCount
+			: rowHeights.reduce((sum, rows) => sum + rows, 0);
+	const symbolWinMin =
+		winModel === 'cluster'
+			? clusterOpts.minCluster
+			: winModel === 'scatter'
+				? Math.max(2, Math.round(Number(scatterPaysOpts.minCount)))
+				: 1;
+	const symbolWinMenu = symbolWinEntries(symbolWinRows, symbolWinMax, symbolWinMin);
+	const forceCan = {
+		feature: freeSpinsOn,
+		retrigger: freeSpinsOn,
+		wilds: Boolean(wildRewrite),
+		symbolWin: (symbol, count) =>
+			symbolWinMenu.some((entry) => entry.spec === `symbol:${symbol}:${count}`)
+				? null
+				: `the paytable prices no ${count} × ${symbol}`,
+	};
 	const forceRoutes = {
 		hold: (sid, spec) => {
 			const session = getSession(sid);
@@ -2631,6 +2670,7 @@ export function createMockRgs(opts = {}) {
 		},
 		menu: () => [
 			...winEntries(),
+			...symbolWinMenu,
 			...(forceCan.feature
 				? [
 						{ spec: 'feature', label: 'Free spins', group: 'Bonus' },

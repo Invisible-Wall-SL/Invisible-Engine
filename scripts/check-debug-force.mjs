@@ -114,6 +114,27 @@ for (const winModel of ['lines', 'ways', 'cluster', 'scatter']) {
 				);
 				check(`${winModel}: the round spends the held force`, round.held === null);
 			}
+			const symbolSpecs = specsOf(menu).filter((spec) => spec.startsWith('symbol:'));
+			check(`${winModel}: the menu offers symbol wins`, symbolSpecs.length > 0);
+			for (const spec of [symbolSpecs[0], symbolSpecs[symbolSpecs.length - 1]]) {
+				const [, symbol, count] = spec.split(':');
+				await api.hold(`sym-${spec}`, spec);
+				const round = await playRound(api, `sym-${spec}`, [5, 10]);
+				const wins = round.events.filter((e) => e.event === 'spinWin').map((e) => e.context);
+				check(
+					`${winModel}: ${spec} pays ${count} × ${symbol}`,
+					wins.some((w) => w.what === symbol && w.occurs === Number(count)),
+					JSON.stringify(wins.map((w) => [w.what, w.occurs])),
+				);
+			}
+			check(
+				`${winModel}: a count the paytable does not price is refused`,
+				(await api.hold('t', 'symbol:PIC1:99')).status === 400,
+			);
+			check(
+				`${winModel}: a symbol win cannot ride the feature`,
+				(await api.hold('t', `${symbolSpecs[0]},feature`)).status === 400,
+			);
 			await api.hold('fs', 'feature');
 			const fs = await playRound(api, 'fs', [5, 10]);
 			check(`${winModel}: feature enters the free spins`, fs.names.includes('enterBonus'));
@@ -124,6 +145,33 @@ for (const winModel of ['lines', 'ways', 'cluster', 'scatter']) {
 		},
 	);
 }
+
+// An authored, sparse cluster table on a stepped board: every row is offered and dealt.
+await withMock(
+	createLinesMock({
+		quiet: true,
+		seed: 'force-sparse',
+		winModel: 'cluster',
+		rowsPerReel: [3, 4, 5, 4, 3],
+		symbolPaytable: { PIC1: { 5: 1, 8: 5, 12: 20 } },
+	}),
+	async (api) => {
+		const specs = specsOf(await api.menu('s')).filter((spec) => spec.startsWith('symbol:PIC1:'));
+		check(
+			'sparse cluster: the authored rows are offered',
+			['5', '8', '12'].every((n) => specs.includes(`symbol:PIC1:${n}`)),
+			specs.join(' '),
+		);
+		await api.hold('s', 'symbol:PIC1:12');
+		const round = await playRound(api, 's', [5, 10]);
+		const wins = round.events.filter((e) => e.event === 'spinWin').map((e) => e.context);
+		check(
+			'sparse cluster: symbol:PIC1:12 pays a cluster of 12',
+			wins.some((w) => w.what === 'PIC1' && w.occurs === 12),
+			JSON.stringify(wins.map((w) => [w.what, w.occurs])),
+		);
+	},
+);
 
 await withMock(createLinesMock({ quiet: true, allowForce: false }), async (api) => {
 	const menu = await api.menu('p');
@@ -147,6 +195,19 @@ await withMock(createBookMock({ quiet: true, seed: 'force-book' }), async (api) 
 	await api.hold('fs', 'feature');
 	const fs = await playRound(api, 'fs', [0, 10]);
 	check('book: feature enters the free spins', fs.names.includes('enterBonus'));
+	const symbolSpecs = menu.filter((spec) => spec.startsWith('symbol:'));
+	check('book: the menu offers symbol wins', symbolSpecs.length > 0);
+	for (const spec of symbolSpecs) {
+		const [, symbol, count] = spec.split(':');
+		await api.hold(spec, spec);
+		const round = await playRound(api, spec, [0, 10]);
+		const wins = round.events.filter((e) => e.event === 'spinWin').map((e) => e.context);
+		check(
+			`book: ${spec} pays ${count} × ${symbol}`,
+			wins.some((w) => w.what === symbol && w.occurs === Number(count)),
+			JSON.stringify(wins.map((w) => [w.what, w.occurs])),
+		);
+	}
 	check(
 		'book: win:<x> cannot ride a feature',
 		(await api.hold('x', 'feature,win:10')).status === 400,
