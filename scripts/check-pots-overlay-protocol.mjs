@@ -36,6 +36,7 @@ import { createMockRgs as createBookMock } from './mock-rgs-server-book.mjs';
 import { startTestServer } from './current-games/lib/serve.mjs';
 import { withPotsOverlay } from './mock-pots-overlay.mjs';
 import { carrySession, createMockRgs as createLinesMock } from './mock-rgs-server.mjs';
+import { inTestServerImage } from './test-server-image.mjs';
 
 let failed = 0;
 const check = (ok, msg, extra = '') => {
@@ -1372,12 +1373,6 @@ console.log('10. coins only: no pots, 6+ value coins start the Classic Hold and 
 console.log('11. the test server ships it');
 {
 	const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-	const copied = new Set(
-		read('services/test-server/Dockerfile')
-			.split('\n')
-			.filter((line) => line.startsWith('COPY scripts/'))
-			.flatMap((line) => line.split(/\s+/).slice(1, -1)),
-	);
 	const imports = (rel) =>
 		[...read(rel).matchAll(/^import [\s\S]*? from '\.\/([^']+)'/gm)].map((m) => `scripts/${m[1]}`);
 	const needed = [
@@ -1385,7 +1380,7 @@ console.log('11. the test server ships it');
 		...imports('scripts/mock-pots-overlay.mjs'),
 		...imports('scripts/mock-holdandwin-engine.mjs'),
 	];
-	const missing = needed.filter((rel) => !copied.has(rel));
+	const missing = needed.filter((rel) => !inTestServerImage(rel));
 	// The server builds its mocks in `makeMock.mjs` (bonus-games Phase 7a), which it imports.
 	check(
 		read('services/test-server/server.mjs').includes("from './makeMock.mjs'") &&

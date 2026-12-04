@@ -32,6 +32,7 @@ import {
 import { createHoldAndWinEngine } from './mock-holdandwin-engine.mjs';
 import { createMockRgs } from './mock-rgs-server-holdandwin.mjs';
 import { carrySession } from './mock-rgs-server.mjs';
+import { inTestServerImage } from './test-server-image.mjs';
 
 let failed = 0;
 const check = (ok, msg, extra = '') => {
@@ -2579,12 +2580,6 @@ const coinBet = async (g, bet, play = null) => {
 	// server.mjs imports but the Dockerfile does not COPY crash-loops the deployed server and nothing
 	// local notices. The static imports of the mocks it ships must all be in the image.
 	const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-	const copied = new Set(
-		read('services/test-server/Dockerfile')
-			.split('\n')
-			.filter((line) => line.startsWith('COPY scripts/'))
-			.flatMap((line) => line.split(/\s+/).slice(1, -1)),
-	);
 	// The server and the module it builds its mocks in (`makeMock.mjs`, bonus-games Phase 7a).
 	const shipped = ['services/test-server/server.mjs', 'services/test-server/makeMock.mjs']
 		.flatMap((rel) => [...read(rel).matchAll(/from '\.\.\/\.\.\/(scripts\/[^']+)'/g)])
@@ -2592,7 +2587,7 @@ const coinBet = async (g, bet, play = null) => {
 	const mockImports = [
 		...read('scripts/mock-rgs-server-holdandwin.mjs').matchAll(/^import .* from '\.\/([^']+)'/gm),
 	].map((m) => `scripts/${m[1]}`);
-	const missing = [...shipped, ...mockImports].filter((rel) => !copied.has(rel));
+	const missing = [...shipped, ...mockImports].filter((rel) => !inTestServerImage(rel));
 	check(
 		shipped.includes('scripts/mock-rgs-server-holdandwin.mjs'),
 		'the test server imports the Hold and Win mock',

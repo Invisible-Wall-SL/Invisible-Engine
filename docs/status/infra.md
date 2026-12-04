@@ -138,6 +138,13 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-04 — **Invisible Test Server crashed at boot after #2056** (`ERR_MODULE_NOT_FOUND:
+  /app/scripts/mock-force.mjs`). The image copied a hand-kept list of `scripts/mock-*.mjs` files and
+  the new shared `mock-force.mjs` was not on it. `services/test-server/Dockerfile` now copies
+  `scripts/mock-*.mjs` by pattern, and `check:test-server-image` (new, run by `check:all`) walks
+  the server's static relative imports and fails on any file the Dockerfile does not copy. Verified:
+  the gate fails on the old Dockerfile with exactly this file and passes on the new one; a copy of
+  only what the image holds boots and answers `/healthz`.
 - 2026-11-27 — **Resolve conflict's workflow (ADR-0015 card 15B2), for the owner's hand merge.**
   `.github/workflows/merge-main.yml`: job `merge` holds nothing and runs no branch code (git and
   `main`'s `merge.mjs` only: no pnpm, no install, no build, no Actions cache), so a branch cannot
