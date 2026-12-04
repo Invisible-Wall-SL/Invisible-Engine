@@ -831,11 +831,8 @@ with the accessor-based files), so a new game inherits the authored-config wirin
   - **A default stores nothing, here too**: `setInfoBackgroundAlpha` and `setInfoPageBottom` drop a
     value equal to the engine's (0.92; the layout's own `INFO_PAGE_DEFAULT_BOTTOM`).
   - **Page bottom**: a typed figure is clamped on commit (`infoPictures.ts` `clampInfoPageBottom`,
-    0 to `infoPageBottomLimit(kind)`). ⏳ The limit is `INFO_PAGE_BOTTOM_MAX` (900) for every
-    layout: `game-config` had no per-layout cap committed when this was written (the engine half
-    was adding `infoPageBottomMax(kind)`, lower on a short layout). `infoPageBottomLimit` is the
-    one place to point at it; until then a figure between that cap and 900 is stored and reported
-    in red by the validator rather than clamped. A stored value over the limit (a pasted config)
+    0 to `infoPageBottomLimit(kind)`, which is `game-config`'s per-layout `infoPageBottomMax(kind)`:
+    540 on desktop and landscape, 900 on tablet and portrait). A stored value over the limit (a pasted config)
     is reported, never rewritten.
   - **`symbolArt`** (`+page.server.ts`): the symbols doc and the published defaults are read beside
     the page's other listings (chained off the config read, slots only), not after them.

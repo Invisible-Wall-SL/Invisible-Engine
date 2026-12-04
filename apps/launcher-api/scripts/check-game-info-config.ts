@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import {
 	INFO_LAYOUT_KINDS,
 	INFO_PAGE_BOTTOM_MAX,
+	infoPageBottomMax,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PAGE_DEFAULT_BOTTOM,
 	LEGACY_INFO_COPY,
@@ -485,11 +486,12 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'7. a typed page bottom is brought inside what the layout takes',
 		INFO_LAYOUT_KINDS.every(
 			(kind) =>
-				pictures.infoPageBottomLimit(kind) === INFO_PAGE_BOTTOM_MAX &&
-				pictures.clampInfoPageBottom(kind, INFO_PAGE_BOTTOM_MAX + 50) === INFO_PAGE_BOTTOM_MAX &&
+				pictures.infoPageBottomLimit(kind) === infoPageBottomMax(kind) &&
+				pictures.clampInfoPageBottom(kind, infoPageBottomMax(kind) + 50) ===
+					infoPageBottomMax(kind) &&
 				pictures.clampInfoPageBottom(kind, -5) === 0 &&
 				pictures.clampInfoPageBottom(kind, 260) === 260,
-		),
+		) && pictures.infoPageBottomLimit('desktop') < pictures.infoPageBottomLimit('portrait'),
 	);
 	const doc = fresh();
 	info.setInfoPageBottom(doc, 'tablet', INFO_PAGE_BOTTOM_MAX + 1);

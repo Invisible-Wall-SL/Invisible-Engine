@@ -1420,9 +1420,9 @@ listed for translation.
   layout's reference screen, so the bottom HUD (balance, bet, spin) stays visible under the page.
   An empty field is the engine's default, shown in grey (159 / 189 / 204 / 222); raise it when your
   HUD is taller. The **reset** icon beside a filled field goes back to the default, and so does
-  typing the default itself. A figure typed past 900 is brought back to 900 when you leave the
-  field (a negative one to 0); one that still leaves the page no room on that layout is refused,
-  with the reason in red under the row.
+  typing the default itself. A figure typed past the layout's limit (540 on Desktop and
+  Landscape, 900 on Tablet and Portrait) is brought back to it when you leave the field, and a
+  negative one to 0.
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
   opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber

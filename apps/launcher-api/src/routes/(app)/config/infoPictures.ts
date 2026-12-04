@@ -1,10 +1,10 @@
 import { DEFAULT_LAYOUT_PROFILE, parseScopedFrameRef, resolveBucketBox } from 'engine-layout';
 import {
-	INFO_PAGE_BOTTOM_MAX,
 	INFO_PAGE_DEFAULT_BACKGROUND,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PICTURE_SCALE,
 	infoPageBottom,
+	infoPageBottomMax,
 	type GameInfoPictureRef,
 	type GameInfoPictureSize,
 	type GameInfoTheme,
@@ -152,8 +152,8 @@ export function infoColours(
 export const infoAlphaPercent = (alpha: number | undefined): number =>
 	Math.round(Math.max(0, Math.min(1, alpha ?? INFO_PAGE_DEFAULT_BACKGROUND_ALPHA)) * 100);
 
-/** The highest page bottom a layout's field takes: the validator's limit, one for every layout. */
-export const infoPageBottomLimit = (_kind: InfoLayoutKind): number => INFO_PAGE_BOTTOM_MAX;
+/** The highest page bottom a layout's field takes: the validator's limit for that layout. */
+export const infoPageBottomLimit = (kind: InfoLayoutKind): number => infoPageBottomMax(kind);
 
 /** A typed page bottom brought inside what the layout takes: 0 to {@link infoPageBottomLimit}. */
 export const clampInfoPageBottom = (kind: InfoLayoutKind, value: number): number =>
