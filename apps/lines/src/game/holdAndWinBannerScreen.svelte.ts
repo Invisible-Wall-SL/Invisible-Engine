@@ -1,4 +1,10 @@
-import { bannerScreenFor, bannerScreenRemoved, bannerScreenShows } from 'engine-layout';
+import {
+	bannerScreenFor,
+	bannerScreenRemoved,
+	bannerScreenShows,
+	pieceScreenRemoved,
+	type HoldAndWinPiece,
+} from 'engine-layout';
 import { isComponentMounted, sceneMountKey } from 'engine-layout/svelte';
 
 import { stateHoldAndWinBanner } from './holdAndWinBanner.svelte';
@@ -35,3 +41,10 @@ export const bannerRemoved = (): boolean => {
 		? bannerScreenRemoved(current.kind, removedScreens(), activeRespinMode()?.mode)
 		: false;
 };
+
+/**
+ * Did the author delete the screen that carries `piece` — the respin counter or the enhancement
+ * dials (reactive)? Then the coded piece stays off too.
+ */
+export const pieceRemoved = (piece: HoldAndWinPiece): boolean =>
+	pieceScreenRemoved(piece, removedScreens(), activeRespinMode()?.mode);

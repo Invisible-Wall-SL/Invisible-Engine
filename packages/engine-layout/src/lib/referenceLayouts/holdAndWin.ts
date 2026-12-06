@@ -37,8 +37,8 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   base game; the jackpot table is always shown).
  * - the feature (`role: 'mode'`, `modeId: 'holdAndWin'` — mounted while the mode is on the stack):
  *   `respinBoard` (frame art over the coded respin board; its `respinCells` instance authors the
- *   cell tiles and gap), `respinCounter` (+ the active
- *   modifiers), `totalWinBar`, `letters`, `wheel`, `featureIntro`, `featureOutro`, `jackpotWin`,
+ *   cell tiles and gap), `respinCounter` (the coded counter and its active
+ *   modifiers, drawn exactly), `totalWinBar`, `letters`, `wheel`, `featureIntro`, `featureOutro`, `jackpotWin`,
  *   and the feature's banner screens (a coin jackpot, a jackpot upgrade, a wheel prize, a row
  *   unlocked, the feature total).
  * - `luckySpin` — the base-game Lucky Spin banner — and the base game's banner screens (an instant
@@ -390,6 +390,191 @@ const BANNER_FONT = 'Arial';
  */
 const BANNER_POP = { from: 0.6, fade: false, overshoot: 0.1 };
 
+/** The coded pieces' cell (`SYMBOL_SIZE`), which their sizes are fractions of. */
+const CODED_CELL = HOLD_AND_WIN_BOARD.cellSize;
+
+/** A text box's params for coded Arial-bold text with a black outline (none at width 0). */
+const codedText = (fontSize: number, fill: number, strokeWidth: number) => ({
+	fontFamily: BANNER_FONT,
+	fontWeight: 'bold',
+	fontSize,
+	fill,
+	strokeColor: 0x000000,
+	strokeWidth,
+});
+
+/**
+ * The respin counter, drawn exactly as the coded one (`apps/lines` `RespinCounterArt.svelte`):
+ * "RESPINS 3" (the `respinCounterText` source) inside the counter's part, which pulses it from 135%
+ * on every reset and "+N" and is where the "+N" flies, and the active modifiers under it.
+ */
+const respinCounterNode = (
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => ({
+	id: 'respin-counter',
+	label: 'Respin counter',
+	kind: 'container',
+	...spot,
+	children: [
+		{
+			id: 'respin-counter-part',
+			label: 'Counter (pulses, catches the "+N")',
+			kind: 'container',
+			x: 0,
+			y: 0,
+			bind: { component: 'RespinCounterPart', props: { pulseScale: 1.35 } },
+			children: [
+				instance(
+					'respin-counter-line',
+					'Respins left',
+					'textBox',
+					{ x: 0, y: 0 },
+					{
+						text: 'RESPINS 3',
+						source: 'respinCounterText',
+						...codedText(CODED_CELL * 0.3, 0xffffff, 6),
+					},
+				),
+			],
+		},
+		instance(
+			'respin-modifiers',
+			'Active modifiers',
+			'textBox',
+			{ x: 0, y: CODED_CELL * 0.22 },
+			{ text: '', source: 'activeModifiers', ...codedText(CODED_CELL * 0.1, 0xffe08a, 4) },
+		),
+	],
+});
+
+/** The coded dial's look per state (`apps/lines` `EnhancementDialArt.svelte`), Off to Miss. */
+const DIAL_LOOKS = [
+	{
+		state: 'Off',
+		fill: 0x1c1c1c,
+		fillAlpha: 0.6,
+		border: 0x555555,
+		borderWidth: 2,
+		text: 0x8a8a8a,
+		alpha: 0.55,
+	},
+	{
+		state: 'On',
+		fill: 0x6b3a00,
+		fillAlpha: 0.9,
+		border: 0xffd24a,
+		borderWidth: 4,
+		text: 0xffe08a,
+		alpha: 1,
+	},
+	{
+		state: 'Hit',
+		fill: 0xffe08a,
+		fillAlpha: 1,
+		border: 0xffffff,
+		borderWidth: 4,
+		text: 0x3a1f00,
+		alpha: 1,
+	},
+	{
+		state: 'Miss',
+		fill: 0x2a0b0b,
+		fillAlpha: 0.9,
+		border: 0xd23b3b,
+		borderWidth: 4,
+		text: 0x9a6a6a,
+		alpha: 1,
+	},
+] as const;
+
+/**
+ * One enhancement dial, drawn exactly as the coded one: a group per state, each shown while
+ * `enhancement.<kind>.state` is its index (0 off, 1 on, 2 hit, 3 miss), with the plate, the label
+ * (`enhancement.<kind>.label`: the name, or what the hit adds while hit) and on a miss the red X,
+ * all inside the dial's part, which pulses them from 125% on each light, hit and miss and is where
+ * a hit's beam leaves from.
+ */
+const dialNode = (
+	kind: string,
+	label: string,
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => {
+	const size = CODED_CELL * 0.62;
+	const stateSource = `enhancement.${kind}.state`;
+	return {
+		id: `enhancement-dial-${kind}`,
+		label: `${label} dial`,
+		kind: 'container',
+		...spot,
+		bind: { component: 'EnhancementDialPart', props: { kind, pulseScale: 1.25 } },
+		children: DIAL_LOOKS.map((look, index): LayoutNode => {
+			const hit = look.state === 'Hit';
+			return {
+				id: `enhancement-dial-${kind}-${look.state.toLowerCase()}`,
+				label: look.state,
+				kind: 'container',
+				x: 0,
+				y: 0,
+				...(look.alpha === 1 ? {} : { alpha: look.alpha }),
+				valueBindings: [
+					...(index > 0
+						? [{ target: 'visible' as const, source: stateSource, threshold: index }]
+						: []),
+					...(index < DIAL_LOOKS.length - 1
+						? [
+								{
+									target: 'visible' as const,
+									source: stateSource,
+									threshold: index + 1,
+									below: true,
+								},
+							]
+						: []),
+				],
+				children: [
+					{
+						id: `enhancement-dial-${kind}-${look.state.toLowerCase()}-plate`,
+						label: 'Plate',
+						kind: 'rect',
+						x: 0,
+						y: 0,
+						anchor: { x: 0.5, y: 0.5 },
+						width: size,
+						height: size,
+						color: look.fill,
+						...(look.fillAlpha === 1 ? {} : { fillAlpha: look.fillAlpha }),
+						borderRadius: size / 2,
+						borderWidth: look.borderWidth,
+						borderColor: look.border,
+					},
+					instance(
+						`enhancement-dial-${kind}-${look.state.toLowerCase()}-label`,
+						'Label',
+						'textBox',
+						{ x: 0, y: 0 },
+						{
+							text: label,
+							source: `enhancement.${kind}.label`,
+							...codedText(CODED_CELL * (hit ? 0.15 : 0.1), look.text, hit ? 0 : 3),
+						},
+					),
+					...(look.state === 'Miss'
+						? [
+								instance(
+									`enhancement-dial-${kind}-miss-x`,
+									'X',
+									'textBox',
+									{ x: 0, y: 0 },
+									{ text: '✕', ...codedText(size * 0.85, 0xff4a4a, 5) },
+								),
+							]
+						: []),
+				],
+			};
+		}),
+	};
+};
+
 const tap = (id: string, armAfterSignal?: string): LayoutNode => ({
 	id,
 	label: 'Tap to continue',
@@ -527,7 +712,7 @@ export function holdAndWinReferenceLayout(
 							width: cell * (banner.large ? 4.2 : 2.2),
 							height: plateHeight,
 							color: 0x000000,
-							alpha: 0.72,
+							fillAlpha: 0.72,
 							borderRadius: plateHeight / 4,
 							borderWidth: banner.large ? 6 : 3,
 							borderColor: BANNER_FILL,
@@ -659,21 +844,7 @@ export function holdAndWinReferenceLayout(
 		modeScene({
 			id: 'respinCounter',
 			name: 'Respin counter',
-			nodes: [
-				instance(
-					'respin-counter',
-					'Respin counter',
-					'respinCounter',
-					place({ dx: -470, dy: -40 }, { dx: -170, dy: -225, scale: 0.8 }),
-				),
-				instance(
-					'respin-modifiers',
-					'Active modifiers',
-					'textBox',
-					place({ dx: -470, dy: 40 }, { dx: 170, dy: -225 }),
-					{ text: '', source: 'activeModifiers', fontSize: 22 },
-				),
-			],
+			nodes: [respinCounterNode(place({ dx: -470, dy: -40 }, { dx: -170, dy: -225, scale: 0.8 }))],
 		}),
 		...(enhancements
 			? [
@@ -681,21 +852,18 @@ export function holdAndWinReferenceLayout(
 						id: 'enhancements',
 						name: 'Enhancements',
 						// A base screen: the dials stand above the board from the first spin, unlit until a
-						// feature draws them (the partner's game). They show once the game has loaded
-						// (`assetsLoaded`) rather than only in an enhanced feature (their default). The
+						// feature draws them (the partner's game), drawn as the coded dials (`dialNode`). The
 						// dials sit in a row just above the open board's top, the collectors' total under
 						// the counter, shown only while the respin board is up.
 						nodes: [
 							...DIALS.map(({ kind, label }, index) =>
-								instance(
-									`enhancement-dial-${kind}`,
-									`${label} dial`,
-									'enhancementDial',
+								dialNode(
+									kind,
+									label,
 									placeAround(
 										{ dx: (index - 1.5) * 92, dy: -(dialsAbove + 46) },
 										{ dx: (index - 1.5) * 92, dy: -(dialsAbove + 46) },
 									),
-									{ kind, visibleSource: 'assetsLoaded' },
 								),
 							),
 							{

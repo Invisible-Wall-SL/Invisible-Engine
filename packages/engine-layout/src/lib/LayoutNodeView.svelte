@@ -1060,8 +1060,14 @@
 	// rect hands `<Rectangle>` exactly the props it did (its defaults draw a square, borderless fill).
 	const rectShape = $derived.by(() => {
 		if (node.kind !== 'rect') return {};
-		const shape: { borderRadius?: number; borderWidth?: number; borderColor?: number } = {};
+		const shape: {
+			borderRadius?: number;
+			borderWidth?: number;
+			borderColor?: number;
+			backgroundAlpha?: number;
+		} = {};
 		if (node.borderRadius !== undefined) shape.borderRadius = node.borderRadius;
+		if (node.fillAlpha !== undefined) shape.backgroundAlpha = node.fillAlpha;
 		if (node.borderWidth !== undefined) {
 			shape.borderWidth = node.borderWidth;
 			shape.borderColor =

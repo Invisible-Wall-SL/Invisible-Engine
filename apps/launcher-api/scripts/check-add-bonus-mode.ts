@@ -1310,13 +1310,13 @@ await check("the Scene Editor's full set never puts back what the template left 
 
 	await check('Collector + enhancements: the dials, the total and the ante switch (14e)', () => {
 		const dials = (scene('enhancements')?.nodes ?? []).filter(
-			(n) => n.kind === 'componentInstance' && n.componentId === 'enhancementDial',
+			(n) => n.bind?.component === 'EnhancementDialPart',
 		);
-		same(dials.length, 4, 'four Enhancement Dials');
+		same(dials.length, 4, 'four Enhancement Dials, drawn as the coded dials');
 		same(
-			dials.map((n) => n.kind === 'componentInstance' && n.params?.visibleSource),
-			['assetsLoaded', 'assetsLoaded', 'assetsLoaded', 'assetsLoaded'],
-			'the dials show once the game has loaded, in the base game too',
+			dials.map((n) => n.bind?.props?.kind),
+			['extraRow', 'boost', 'multiply', 'extraRespins'],
+			'one dial per enhancement, Expand to Respin, standing in the base game too',
 		);
 		const total = scene('enhancements')?.nodes.find(
 			(n) => n.kind === 'componentInstance' && n.params?.source === 'collectorsTotal',

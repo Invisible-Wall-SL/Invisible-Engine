@@ -147,16 +147,40 @@ export const bannerScreenRemoved = (
 };
 
 /**
+ * The coded Hold and Win pieces that step aside for an authored twin, by the template screen that
+ * places the twin: the respin counter (a mode screen) and the enhancement dials (a base screen).
+ */
+export const HOLD_AND_WIN_PIECE_SCREENS = {
+	respinCounter: 'respinCounter',
+	enhancementDials: 'enhancements',
+} as const;
+
+export type HoldAndWinPiece = keyof typeof HOLD_AND_WIN_PIECE_SCREENS;
+
+/**
+ * Did the author delete the screen that carries `piece` (for a mode screen, its copy for respin
+ * mode `mode` or the original)? Then the coded piece stays off as well.
+ */
+export const pieceScreenRemoved = (
+	piece: HoldAndWinPiece,
+	removed: readonly string[],
+	mode?: string,
+): boolean => {
+	const id = HOLD_AND_WIN_PIECE_SCREENS[piece];
+	return removed.includes(id) || (mode !== undefined && removed.includes(`${id}-${mode}`));
+};
+
+const isScreen = (scene: { id: string; modeId?: string }, id: string): boolean =>
+	scene.id === id || (scene.modeId !== undefined && scene.id === `${id}-${scene.modeId}`);
+
+/**
  * Does the engine draw a built-in in `scene`'s place when the layout lacks it? Deleting such a
  * screen in the Scene Editor records it in `LayoutDoc.removedScreens`, so the built-in stays off.
  */
 export const screenHasBuiltIn = (scene: { id: string; modeId?: string }): boolean =>
 	Object.values(HOLD_AND_WIN_BANNER_SCREENS).some((screens) =>
-		(screens as readonly string[]).some(
-			(id) =>
-				scene.id === id || (scene.modeId !== undefined && scene.id === `${id}-${scene.modeId}`),
-		),
-	);
+		(screens as readonly string[]).some((id) => isScreen(scene, id)),
+	) || Object.values(HOLD_AND_WIN_PIECE_SCREENS).some((id) => isScreen(scene, id));
 
 /** `removed` plus `deleted` when it has a built-in twin; the list a delete writes. */
 export const withRemovedScreen = (

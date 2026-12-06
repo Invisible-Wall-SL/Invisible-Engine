@@ -1176,6 +1176,39 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-06 — **New games carry the respin counter and the enhancement dials, drawn exactly as the
+  coded ones; deleting their screen keeps the coded one off** (owner: "now do the respin counter
+  and dials in the template too"). Follows the 2026-12-04 banner screens, same PR
+  (Invisible-Wall-SL/Invisible-Engine#2084).
+  - **Counter:** the template's `respinCounter` screen no longer places a `respinCounter` instance
+    (the panel look: frame, "RESPINS" caption, number). It places a `respin-counter` group: a node
+    bound to `RespinCounterPart` (`bind.props.pulseScale` 1.35, the coded pulse) holding a Text Box
+    on `respinCounterText` (Arial bold, 36, white, outline 6), and the `activeModifiers` Text Box at
+    +26.4 (12, `0xffe08a`, outline 4) — `RespinCounterArt.svelte` to the pixel. Same placements as
+    before.
+  - **Dials:** the `enhancements` screen places four nodes bound to `EnhancementDialPart`
+    (`bind.props.kind`, `pulseScale` 1.25), each with an Off / On / Hit / Miss group gated by two
+    `visible` bindings on `enhancement.{kind}.state`: a round Rect (74.4, the coded fill, fill
+    opacity, border), a Text Box on the new `enhancement.{kind}.label` source (the name, or the hit's
+    caption while hit — `enhancementDialLabel`), and on Miss the red ✕. The coded dial's `alpha`
+    (0.55 off) sits on the group. They no longer carry `visibleSource: assetsLoaded`: a plain node
+    shows whenever its screen is up.
+  - **Engine:** the parts read `kind` / `pulseScale` from `bind.props` when no instance gives them,
+    and both are editable bind params (`BOUND_COMPONENT_PARAMS`). `EnhancementDialPart` is skinnable
+    in the editor (`BOUND_COMPONENT_DEFAULTS`). New `RectNode.fillAlpha` (the fill's own opacity,
+    border solid; absent = 1). The editor canvas now draws a Rect's radius, fill opacity and
+    outline, and Properties edits them. The banner plates switch from `alpha` to `fillAlpha` 0.72:
+    the 2026-12-04 copy faded the gold border too, which the coded banner does not.
+  - **Delete = off:** `HOLD_AND_WIN_PIECE_SCREENS` / `pieceScreenRemoved`. Deleting `respinCounter`
+    (or a mode copy) or `enhancements` records it in `removedScreens` (`screenHasBuiltIn`), and the
+    coded `RespinCounter` / `EnhancementDials` stay off (`pieceRemoved`). A "+N" with no counter flies
+    to the board's bottom centre, as before.
+  - **Gates:** `test-hold-and-win-template.mjs` checks both pieces' exact values and pins a hash
+    without the banner and counter screens, equal before and after. `check:spins-modes-tools` adds
+    `MAIN_WITHOUT_COUNTER`, measured on the template before the change. Also updated:
+    `check:add-bonus-mode`, `check:respin-counter-text`, `removedScreens.fixture.ts`, and the
+    runtime-bytes manifests.
+  - **Existing games are unchanged:** their saved layouts keep what they had.
 - 2026-12-04 — **New games carry every banner screen, drawn exactly as the coded banner** (owner:
   "everything that we display is already built in the game template, so nothing get hardcoded").
   This reverses the 2026-10-20 rule, which kept them out because the copies were not exact.

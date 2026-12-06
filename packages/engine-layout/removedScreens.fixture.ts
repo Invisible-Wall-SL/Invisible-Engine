@@ -5,14 +5,16 @@
  *
  * Pins: only a screen with a built-in twin is recorded, once; a removed screen turns off its kind's
  * built-in and no other kind's; a respin mode's copy counts for that mode only; nothing removed is
- * the old behaviour. And the template's banner screens are the coded banner
- * (`apps/lines` `HoldAndWinBanner.svelte`) drawn exactly, which a new game keeps.
+ * the old behaviour; the respin counter's and the dials' screens work the same way. And the
+ * template's banner screens are the coded banner (`apps/lines` `HoldAndWinBanner.svelte`) drawn
+ * exactly, which a new game keeps, its plate fading its fill only.
  */
 
 import { engineOwnedOnly } from './src/lib/engineOwnedOnly.ts';
 import {
 	bannerScreenRemoved,
 	HOLD_AND_WIN_BANNER_CUE,
+	pieceScreenRemoved,
 	screenHasBuiltIn,
 	withRemovedScreen,
 } from './src/lib/holdAndWinBanners.ts';
@@ -59,6 +61,38 @@ check(
 	'a mode copy removed leaves the base game',
 	bannerScreenRemoved('featureTotal', ['featureTotalBanner-gold']),
 	false,
+);
+
+check(
+	'the respin counter screen and its mode copy have a built-in',
+	[
+		screenHasBuiltIn({ id: 'respinCounter', modeId: 'holdAndWin' }),
+		screenHasBuiltIn({ id: 'respinCounter-gold', modeId: 'gold' }),
+		screenHasBuiltIn({ id: 'enhancements' }),
+	],
+	[true, true, true],
+);
+check(
+	'deleting the counter screen turns the coded counter off, and only it',
+	[
+		pieceScreenRemoved('respinCounter', ['respinCounter']),
+		pieceScreenRemoved('enhancementDials', ['respinCounter']),
+		pieceScreenRemoved('respinCounter', []),
+	],
+	[true, false, false],
+);
+check(
+	'a counter mode copy removed is off in that mode only',
+	[
+		pieceScreenRemoved('respinCounter', ['respinCounter-gold'], 'gold'),
+		pieceScreenRemoved('respinCounter', ['respinCounter-gold'], 'silver'),
+	],
+	[true, false],
+);
+check(
+	'deleting the Enhancements screen turns the coded dials off',
+	pieceScreenRemoved('enhancementDials', ['enhancements']),
+	true,
 );
 
 const nodesOf = (scene: Scene | undefined): LayoutNode[] => {
@@ -119,6 +153,12 @@ check(
 		? [detail.params?.fill, detail.params?.strokeWidth, detail.params?.fontWeight]
 		: undefined,
 	[0xffffff, 5, 'bold'],
+);
+const plate = nodesOf(total).find((node) => node.label === 'Plate');
+check(
+	'the plate fades its fill only, as the coded one: the gold border stays solid',
+	plate?.kind === 'rect' ? [plate.fillAlpha, plate.alpha, plate.borderColor] : undefined,
+	[0.72, undefined, 0xffd24a],
 );
 const art: LayoutNode = { id: 'art', kind: 'sprite', x: 0, y: 0, assetKey: 'gold' };
 const scaffold = engineOwnedOnly({

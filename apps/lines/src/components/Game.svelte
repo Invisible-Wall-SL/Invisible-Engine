@@ -241,6 +241,7 @@
 	import {
 		collectorsTotal,
 		dialStateValue,
+		enhancementDialLabel,
 		ENHANCEMENT_DIALS,
 		enhancementsActiveText,
 		enhancementsVisible,
@@ -865,6 +866,12 @@
 			ENHANCEMENT_DIALS.map((dial) => [
 				`enhancement.${dial}.state`,
 				valueSource(() => dialStateValue(dial)),
+			]),
+		),
+		...Object.fromEntries(
+			ENHANCEMENT_DIALS.map((dial) => [
+				`enhancement.${dial}.label`,
+				textSource(() => enhancementDialLabel(dial)),
 			]),
 		),
 		// 1 while any bonus is on screen — free spins, a Hold and Win respin board or a bonus mode —

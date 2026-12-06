@@ -300,11 +300,17 @@ outline. It shows:
 
 To replace all of it with your own look:
 
-1. **Open the Respin counter screen.** If your project has none, use **＋ Add missing screens**. A
-   project from the Hold and Win starter already has a **Respin counter** instance and an **Active
-   modifiers** Text Box on that screen. Otherwise, place a **Respin Counter** from the Components
-   list (under **UI**). While any Respin Counter is on screen, the built-in counter and its
-   modifiers line do not draw.
+1. **Open the Respin counter screen.** A game made from 2026-12-06 has one that draws the built-in
+   counter exactly: a **Respin counter** group holding the **Counter** part, and inside it a
+   **Respins left** Text Box (source `respinCounterText`, Arial bold, white, black outline), plus
+   an **Active modifiers** Text Box under it. The part pulses what is inside it from 135% on every
+   reset and "+N" (**Pulse on a reset or "+N"**, 1 = still), and the "+N" flies into it. Restyle
+   those Text Boxes, or put your own art inside the part. Older starter projects have a **Respin
+   counter** instance and an **Active modifiers** Text Box there instead. With no screen, use
+   **＋ Add missing screens**, or place a **Respin Counter** from the Components list (under
+   **UI**). While any counter is on screen, the built-in counter and its modifiers line do not
+   draw. **Delete the Respin counter screen** to show no counter at all: the built-in one does not
+   come back (as for a [banner screen](#banner-screens)).
 2. **Pick what it says** with its **source**:
    - **`respinCounterText`** shows exactly the built-in counter's words, every beat included. Then
      empty its **label** so no "RESPINS" caption sits over it. An untouched label field only _looks_
@@ -671,7 +677,9 @@ items whose name has all the words you type (an atlas or sheet whose regions are
 by region name, and shows only the matching regions), and the type picker shows one section only.
 It is grouped into:
 
-- **Elements** — drag in a **Text** node or a **Rect** fill, click
+- **Elements** — drag in a **Text** node or a **Rect** fill (its Properties set the colour, the
+  **fill opacity** — the outline stays solid —, the **corner radius** and an **outline** width and
+  colour), click
   **Reel** to insert the board/reel-grid placeholder (one per game; the item
   highlights and re-selects the existing reel if you already have one), or click
   **Repeater** to insert a data-driven list that stamps one component per item of a
@@ -2686,7 +2694,14 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   for a simple show/hide. **pulseScale** pulses it on each light, hit and miss. A cue on **Enhancement — on / hit / miss** inside it plays
   on its own dial only. A dial on screen is where a hit's beam leaves from, and the game's own row
   of dials above the board steps aside once one is placed, so place all four (one per kind),
-  usually on a Hold and Win screen of their own above the board. A **Text Box** with source
+  usually on a Hold and Win screen of their own above the board. A collector game made from
+  2026-12-06 starts with that screen (**Enhancements**), its four dials drawn exactly as the
+  built-in ones without a component copy: each is a **Dial** part (its **Enhancement** and
+  **Pulse** in Properties) holding an **Off**, **On**, **Hit** and **Miss** group. Each group shows
+  only while `enhancement.{kind}.state` is its value (two `visible` bindings), with its round plate
+  (a Rect), its label (a Text Box on `enhancement.{kind}.label`: the name, or what the hit adds
+  while it is hit) and, on a miss, the red X. Swap any piece for your art. Delete the screen to
+  show no dials: the built-in row does not come back. A **Text Box** with source
   `collectorsTotal` shows what the collectors hold together, climbing as each coin lands in one.
   Game Maker's **Lines game: collector + enhancements** places all of it on an **Enhancements**
   screen, a base screen (**role** none) so the dials stand unlit above the reels in the base game

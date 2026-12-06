@@ -835,6 +835,9 @@ export interface RectNode extends BaseNode {
 	borderWidth?: number;
 	/** Border colour (hex int). Absent ⇒ black. */
 	borderColor?: number;
+	/** The fill's own opacity, 0..1, the border staying solid (a coded plate's `backgroundAlpha`).
+	 *  Absent ⇒ 1 (parity). The node's `alpha` fades the whole rect, border included. */
+	fillAlpha?: number;
 }
 
 /**
