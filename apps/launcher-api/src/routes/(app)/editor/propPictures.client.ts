@@ -1,3 +1,4 @@
+import { spriteBoxFitSize } from 'engine-layout';
 import type { StagePicture } from '$lib/editor/propStage';
 import { clipFrameAt, fetchClips, type EditorClip } from './editorFlipbooks.client';
 import { fetchRegions, regionAssetUrl, type EditorRegion } from './editorRegions.client';
@@ -92,6 +93,11 @@ export function drawPicture(
 		const k = Math.min(picture.width / natW, picture.height / natH);
 		dw = natW * k;
 		dh = natH * k;
+	}
+	const fitted = spriteBoxFitSize(picture.boxFit, picture, { x: 1, y: 1 }, { w: natW, h: natH });
+	if (fitted) {
+		dw = fitted.width;
+		dh = fitted.height;
 	}
 	const sx = dw / natW;
 	const sy = dh / natH;

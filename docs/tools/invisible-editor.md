@@ -1356,6 +1356,24 @@ cover-fits by that box instead of by whatever rectangle the packer produced.
 > the next **art export** — the exporter writes it into the sheet the game loads, so
 > there is no extra publish step and nothing new to register.
 
+#### Fill X / Fill Y — which sides of the box the art fills
+
+A sprite node has two switches, **Fill X** and **Fill Y**, under its width and height. They
+pick which sides of the sprite's own **width × height** box the image fills:
+
+| Fill X | Fill Y | The image draws… |
+|---|---|---|
+| on | on | stretched to the whole box (the default, as before) |
+| on | off | as wide as the box, its height following the image's proportions |
+| off | on | as tall as the box, its width following the image's proportions |
+| off | off | at its original art size, whatever the box |
+
+The node's **scale** still applies on top, and a flip (negative scale) is kept. The
+selection box still shows the authored width × height, so you can keep resizing the box
+the image fills. **Keep image ratio** only applies with both switches on. A 9-slice sprite
+fills by its packed art the same way. A full-window cover (see **Background**) ignores the
+switches.
+
 #### 9-slice — panels and frames that resize without stretching their corners
 
 A sprite node has a **9-slice** select, under **Keep image ratio**: **Off** (the default),

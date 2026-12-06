@@ -78,6 +78,7 @@
 		isCoverFitKind,
 	} from './coverTransform';
 	import { componentDesignSize } from './componentDesignSize';
+	import { spriteBoxFitSize } from './spriteBoxFit';
 	import { hostedComponentSpace } from './boundComponentCatalog';
 	import { getComponent } from './registerComponents';
 	import { resolveEffect } from './registerEffects';
@@ -996,7 +997,9 @@
 	);
 	// `keepAspect`: the sized box is a BOUNDING box the frame fits inside (pixi-svelte `contain`),
 	// so a per-instance frame of another shape is not stretched. Unset ⇒ stretch (parity).
-	const spriteContain = $derived(node.kind === 'sprite' && node.keepAspect === true);
+	const spriteContain = $derived(
+		node.kind === 'sprite' && node.keepAspect === true && node.boxFit === undefined,
+	);
 
 	// A `rect` is a vector flat fill (pixi `Graphics` rect) — it scales losslessly,
 	// so a full-screen dim sized large stays crisp. Its size is the node's own
@@ -1218,6 +1221,21 @@
 		return tex?.width && tex.height ? { w: tex.width, h: tex.height } : undefined;
 	};
 
+	// A sprite's `boxFit` picks which axes of its box the art fills; absent ⇒ the box as before.
+	const spriteFit = $derived(
+		node.kind === 'sprite' && node.boxFit && !bg
+			? spriteBoxFitSize(
+					node.boxFit,
+					transform,
+					{ x: sizeScaleX, y: sizeScaleY },
+					textureSize(spriteKey, spriteFallbackKey),
+				)
+			: undefined,
+	);
+	const spriteWidth = $derived(spriteFit ? spriteFit.width : sizedWidth);
+	const spriteHeight = $derived(spriteFit ? spriteFit.height : sizedHeight);
+	const spriteScale = $derived(spriteFit ? undefined : sizedScale);
+
 	/**
 	 * The rect a live `fill` reveals, in the node's local space — measured from the size the branch
 	 * draws: its explicit width/height (scale folded in), else the art's natural size × scale. A
@@ -1253,8 +1271,10 @@
 				);
 			}
 		} else return undefined;
-		const width = sizedWidth ?? (natural ? natural.w * (sizedScale?.x ?? 1) : undefined);
-		const height = sizedHeight ?? (natural ? natural.h * (sizedScale?.y ?? 1) : undefined);
+		const boxWidth = node.kind === 'sprite' ? spriteWidth : sizedWidth;
+		const boxHeight = node.kind === 'sprite' ? spriteHeight : sizedHeight;
+		const width = boxWidth ?? (natural ? natural.w * (sizedScale?.x ?? 1) : undefined);
+		const height = boxHeight ?? (natural ? natural.h * (sizedScale?.y ?? 1) : undefined);
 		if (width === undefined || height === undefined) return undefined;
 		const ax = transform.anchor?.x ?? 0;
 		const ay = transform.anchor?.y ?? 0;
@@ -1478,9 +1498,9 @@
 							fallbackKey={spriteFallbackKey}
 							mode={node.slice}
 							anchor={transform.anchor}
-							scale={sizedScale}
-							width={sizedWidth}
-							height={sizedHeight}
+							scale={spriteScale}
+							width={spriteWidth}
+							height={spriteHeight}
 							tint={spriteTint}
 							{blendMode}
 						/>
@@ -1489,9 +1509,9 @@
 							key={spriteKey}
 							fallbackKey={spriteFallbackKey}
 							anchor={transform.anchor}
-							scale={sizedScale}
-							width={sizedWidth}
-							height={sizedHeight}
+							scale={spriteScale}
+							width={spriteWidth}
+							height={spriteHeight}
 							contain={spriteContain}
 							tint={spriteTint}
 							{blendMode}
@@ -1509,12 +1529,12 @@
 					x={posX}
 					y={posY}
 					anchor={transform.anchor}
-					scale={sizedScale}
+					scale={spriteScale}
 					rotation={transform.rotation}
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
-					width={sizedWidth}
-					height={sizedHeight}
+					width={spriteWidth}
+					height={spriteHeight}
 					tint={spriteTint}
 					{blendMode}
 				/>
@@ -1525,12 +1545,12 @@
 					x={bg ? bg.x : posX}
 					y={bg ? bg.y : posY}
 					anchor={bg ? { x: 0.5, y: 0.5 } : transform.anchor}
-					scale={bg ? bg.scale : sizedScale}
+					scale={bg ? bg.scale : spriteScale}
 					rotation={transform.rotation}
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
-					width={bg ? undefined : sizedWidth}
-					height={bg ? undefined : sizedHeight}
+					width={bg ? undefined : spriteWidth}
+					height={bg ? undefined : spriteHeight}
 					contain={bg ? undefined : spriteContain}
 					tint={spriteTint}
 					{blendMode}

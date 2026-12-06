@@ -13,6 +13,7 @@ import type { EffectParamValue } from 'engine-fx';
 
 import type { BlendMode } from './blendMode';
 import type { CoverFit } from './coverTransform';
+import type { SpriteBoxFit } from './spriteBoxFit';
 import type { KindCapabilities } from './kindCapabilities';
 import type { EditorGuideSet } from './editorGuides';
 import type { StoredResolutionTierId } from './resolutionTiers';
@@ -621,6 +622,13 @@ export interface SpriteNode extends BaseNode {
 	 * ratio draws exactly as before. Absent ⇒ stretch (parity).
 	 */
 	keepAspect?: boolean;
+	/**
+	 * Which axes of `width × height` the art fills (`spriteBoxFit.ts`): `'width'` / `'height'` fill
+	 * that axis and keep the art's ratio on the other, `'none'` draws the art at its natural size
+	 * (× `scale`) whatever the box. `keepAspect` applies only while both axes fill. Absent ⇒ both
+	 * axes stretch to the box (parity).
+	 */
+	boxFit?: SpriteBoxFit;
 	/**
 	 * Draw the frame as a 9-slice: its corners keep their art size and its edges and centre
 	 * `stretch` or `tile` to fill `width × height`. The insets are the ART's (the region's slice,

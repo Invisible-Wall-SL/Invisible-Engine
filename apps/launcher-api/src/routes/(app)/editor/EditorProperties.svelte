@@ -90,6 +90,8 @@
 		type TextStyle,
 		forwardedParams,
 		isSliceMode,
+		spriteBoxFitAxes,
+		spriteBoxFitOf,
 		lightOrderThresholds,
 		potPieces,
 		POT_PIECE_LIGHT_PARAM,
@@ -2171,6 +2173,15 @@
 		if (n.kind !== 'sprite') return;
 		if (isSliceMode(mode)) n.slice = mode;
 		else delete n.slice;
+		markDirty();
+	}
+
+	function setBoxFitAxis(n: LayoutNode, axis: 'x' | 'y', on: boolean): void {
+		if (n.kind !== 'sprite') return;
+		const axes = { ...spriteBoxFitAxes(n.boxFit), [axis]: on };
+		const boxFit = spriteBoxFitOf(axes.x, axes.y);
+		if (boxFit) n.boxFit = boxFit;
+		else delete n.boxFit;
 		markDirty();
 	}
 
@@ -4386,6 +4397,7 @@
 	{/if}
 
 	{#if node.kind === 'sprite'}
+		{@const boxFitAxes = spriteBoxFitAxes(node.boxFit)}
 		<section>
 			<h3>Sprite</h3>
 			<div class="row">
@@ -4426,18 +4438,43 @@
 					{/if}
 				</label>
 			</div>
+			<div class="row">
+				<label class="field check">
+					<input
+						type="checkbox"
+						checked={boxFitAxes.x}
+						onchange={(e) => setBoxFitAxis(node, 'x', e.currentTarget.checked)}
+					/>
+					<span>Fill X</span>
+				</label>
+				<label class="field check">
+					<input
+						type="checkbox"
+						checked={boxFitAxes.y}
+						onchange={(e) => setBoxFitAxis(node, 'y', e.currentTarget.checked)}
+					/>
+					<span>Fill Y</span>
+					<InfoTip
+						>Which sides of width × height the image fills. Both: it stretches to the box. One: that
+						side fills and the other keeps the image's proportions. Neither: the image draws at its
+						original size.</InfoTip
+					>
+				</label>
+			</div>
 			<label class="field check">
 				<input
 					type="checkbox"
 					checked={node.keepAspect === true}
+					disabled={node.boxFit !== undefined}
 					onchange={(e) => setKeepAspect(node, e.currentTarget.checked)}
 				/>
 				<span>Keep image ratio</span>
+				<InfoTip
+					>With Fill X and Fill Y on, the image fits inside width × height without stretching, so a
+					frame of another shape (picked per instance through an exposed image) keeps its own
+					proportions.</InfoTip
+				>
 			</label>
-			<p class="muted small">
-				The image fits inside width × height without stretching, so a frame of another shape (picked
-				per instance through an exposed image) keeps its own proportions.
-			</p>
 			<div class="row">
 				<label class="field wide">
 					<span>9-slice</span>

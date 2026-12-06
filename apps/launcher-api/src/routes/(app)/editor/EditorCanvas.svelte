@@ -65,6 +65,8 @@
 		type PlacementGeometry,
 		type ResolvedPreviewArt,
 		type ResolvedTransform,
+		spriteBoxFitSize,
+		type SpriteBoxFit,
 		type EditorGuides,
 		type SliceMode,
 		type Scene,
@@ -4324,16 +4326,44 @@
 	): void {
 		const assetKey = assetKeyOverride ?? node.assetKey;
 		const region = regionOverride ?? node.region ?? '';
-		if (node.slice && !cover && drawSlicedRegion(ctx, node.slice, assetKey, region, t, tint))
-			return;
+		const slice = cover ? undefined : node.slice;
+		const boxFit = cover ? undefined : node.boxFit;
+		// A slice sizes by its packed art, as the game's `SlicedSprite` does; a plain frame by its box.
+		const packed = boxFit && slice && region ? findRegion(assetKey, region)?.region : undefined;
+		const drawT = boxFit
+			? boxFitTransform(
+					t,
+					boxFit,
+					slice ? packed && { w: packed.w, h: packed.h } : frameNaturalSize(assetKey, region),
+				)
+			: t;
+		if (slice && drawSlicedRegion(ctx, slice, assetKey, region, drawT, tint)) return;
 		drawArtRegionSprite(
 			ctx,
 			assetKey,
 			region,
-			node.keepAspect ? keepAspectTransform(t, frameNaturalSize(assetKey, region)) : t,
+			node.keepAspect && !boxFit
+				? keepAspectTransform(t, frameNaturalSize(assetKey, region))
+				: drawT,
 			node.label,
 			tint,
 		);
+	}
+
+	/**
+	 * A `boxFit` sprite's box, as the game draws it (`spriteBoxFitSize`, in displayed px), divided
+	 * back by the scale the canvas transform applies. Unresolved art or a zero scale ⇒ unchanged.
+	 */
+	function boxFitTransform(
+		t: ResolvedTransform,
+		boxFit: SpriteBoxFit,
+		natural: { w: number; h: number } | null | undefined,
+	): ResolvedTransform {
+		const sx = t.scale?.x ?? 1;
+		const sy = t.scale?.y ?? 1;
+		if (sx === 0 || sy === 0) return t;
+		const fitted = spriteBoxFitSize(boxFit, t, { x: sx, y: sy }, natural);
+		return fitted ? { ...t, width: fitted.width / sx, height: fitted.height / sy } : t;
 	}
 
 	const NO_SLICE = { left: 0, top: 0, right: 0, bottom: 0 };
