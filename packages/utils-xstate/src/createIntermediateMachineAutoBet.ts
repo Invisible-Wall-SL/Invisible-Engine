@@ -1,5 +1,5 @@
 import { setup, fromPromise } from 'xstate';
-import { stateBet, stateBetDerived, stateModal } from 'state-shared';
+import { isInfoOpen, stateBet, stateBetDerived, stateModal } from 'state-shared';
 import { bookEventAmountToNormalisedAmount } from 'utils-shared/amount';
 
 import { context, type Context } from './machineContext';
@@ -46,7 +46,10 @@ const checkIfSingleWinLimit = fromPromise(async () => {
 	throw Error('End auto bet with singleWinLimitReached');
 });
 
+// The gate each auto round passes last. An open info page ENDS the run here — no round is placed
+// under it and the run does not come back when it closes (`state-shared` `isInfoOpen`).
 const checkAutoSpinsCounter = fromPromise(async () => {
+	if (isInfoOpen()) stateBet.autoSpinsCounter = 0;
 	if (stateBet.autoSpinsCounter > 0) return 'continue';
 
 	throw Error('End auto bet with autoSpinsCounter being 0');

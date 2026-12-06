@@ -1,15 +1,22 @@
 import {
 	HARVEST_INFO_CTX,
+	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
+	INFO_PAGE_DEFAULT_BOTTOM,
 	MATH_SECTION_IDS,
 	REQUIRED_INFO_BLOCKS,
 	RULES_SECTION_ID,
 	gameInfoBasis,
+	infoPictureLayout,
 	normalizeGameInfoConfig,
 	resolveGameInfo,
 	type GameConfigDoc,
 	type GameInfoBlock,
 	type GameInfoConfig,
 	type GameInfoContext,
+	type GameInfoPicture,
+	type GameInfoPictureLayout,
+	type GameInfoPictureRef,
+	type InfoLayoutKind,
 	type GameInfoSectionConfig,
 	type GameInfoSectionKind,
 	type GameInfoTheme,
@@ -47,12 +54,16 @@ export type InfoBlockRow = {
 	/** What the game shows: the author's wording when there is one. */
 	heading: string;
 	body: string;
-	icon?: string;
+	/** What the game draws beside the block (absent ⇒ none). */
+	picture?: GameInfoPictureRef;
+	/** Its size and side, defaults applied. */
+	pictureSize: NonNullable<GameInfoPictureLayout['pictureSize']>;
+	pictureSide: NonNullable<GameInfoPictureLayout['pictureSide']>;
 	/** A generated block's own text (what the reword is written against). */
 	generatedHeading: string;
 	generatedBody: string;
-	/** The icon the generator gives it, before an override. */
-	generatedIcon?: string;
+	/** The picture the generator gives it, before an override. */
+	generatedPicture?: GameInfoPictureRef;
 	/** The author's stored wording, field by field (absent ⇒ the generated text). */
 	reword: { heading?: string; body?: string };
 	hidden: boolean;
@@ -138,10 +149,11 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 			generated: b.generated,
 			heading: b.heading,
 			body: b.body,
-			...(b.icon ? { icon: b.icon } : {}),
+			...(b.picture ? { picture: b.picture } : {}),
+			...infoPictureLayout(b),
 			generatedHeading: gen?.heading ?? b.heading,
 			generatedBody: gen?.body ?? b.body,
-			...(gen?.icon ? { generatedIcon: gen.icon } : {}),
+			...(gen?.picture ? { generatedPicture: gen.picture } : {}),
 			reword: {
 				...(over?.heading !== undefined ? { heading: over.heading } : {}),
 				...(over?.body !== undefined ? { body: over.body } : {}),
@@ -155,7 +167,15 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 }
 
 /** The fields a block override stores — the only path segments an issue on it ends in. */
-const OVERRIDE_FIELDS = new Set(['hidden', 'heading', 'body', 'icon', 'basis']);
+const OVERRIDE_FIELDS = new Set([
+	'hidden',
+	'heading',
+	'body',
+	'picture',
+	'pictureSize',
+	'pictureSide',
+	'basis',
+]);
 
 /**
  * The issues on ONE block's override. Block ids hold dots (`freeSpins.award`), so a prefix match
@@ -173,6 +193,22 @@ export function infoBlockIssues<I extends { path: string }>(
 			i.path === at ||
 			(i.path.startsWith(`${at}.`) && OVERRIDE_FIELDS.has(i.path.slice(at.length + 1))),
 	);
+}
+
+/**
+ * The issues on ONE author rule. The validator names an author rule by its place in the page's
+ * `custom` list (`info.sections.<page>.custom.<index>…`), not by its id.
+ */
+export function infoCustomBlockIssues<I extends { path: string }>(
+	issues: readonly I[],
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+): I[] {
+	const index = doc.info?.sections?.[sectionId]?.custom?.findIndex((c) => c.id === blockId) ?? -1;
+	if (index < 0) return [];
+	const at = `info.sections.${sectionId}.custom.${index}`;
+	return issues.filter((i) => i.path === at || i.path.startsWith(`${at}.`));
 }
 
 /** What the game shows, under `ctx` (the preview passes {@link PREVIEW_INFO_CTX}). */
@@ -379,28 +415,54 @@ export function revertBlockText(doc: GameConfigDoc, sectionId: string, blockId: 
 	});
 }
 
-/** The symbol drawn beside a block. A generated block's blank or generated icon stores nothing; an
- *  author block's blank icon is none. */
-export function setBlockIcon(
+const samePicture = (a: GameInfoPicture | undefined, b: GameInfoPicture | undefined): boolean =>
+	JSON.stringify(a ?? { kind: 'none' }) === JSON.stringify(b ?? { kind: 'none' });
+
+/**
+ * The picture drawn beside a block: a symbol, an atlas region (`{ kind: 'art', key }`, the scoped
+ * `<manifest>::<region>` ref the region picker returns) or `{ kind: 'none' }`. `undefined` is the
+ * default: a generated block's generated picture, an author block's none. A generated block's
+ * generated picture stores nothing.
+ */
+export function setBlockPicture(
 	doc: GameConfigDoc,
 	sectionId: string,
 	blockId: string,
-	icon: string,
+	picture: GameInfoPicture | undefined,
 ): void {
 	const gen = generatedBlock(doc, sectionId, blockId);
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
 		const custom = section.custom?.find((c) => c.id === blockId);
 		if (custom) {
-			if (icon.trim()) custom.icon = icon.trim();
-			else delete custom.icon;
+			if (picture && picture.kind !== 'none') custom.picture = picture;
+			else delete custom.picture;
 			return;
 		}
 		if (!gen) return;
 		const blocks = (section.blocks ??= {});
 		const over = (blocks[blockId] ??= {});
-		if (!icon.trim() || icon === gen.icon) delete over.icon;
-		else over.icon = icon.trim();
+		if (!picture || samePicture(picture, gen.picture)) delete over.picture;
+		else over.picture = picture;
+	});
+}
+
+/** A block's picture size or side; `undefined` (or the default) stores nothing. */
+export function setBlockPictureLayout<K extends keyof GameInfoPictureLayout>(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	field: K,
+	value: GameInfoPictureLayout[K] | undefined,
+): void {
+	const gen = generatedBlock(doc, sectionId, blockId);
+	const isDefault = value === undefined || value === infoPictureLayout({})[field];
+	edit(doc, (info) => {
+		const section = sectionOf(info, sectionId);
+		const target = section.custom?.find((c) => c.id === blockId) ?? (gen ? ((section.blocks ??= {})[blockId] ??= {}) : undefined); // prettier-ignore
+		if (!target) return;
+		if (isDefault) delete target[field];
+		else target[field] = value;
 	});
 }
 
@@ -408,7 +470,7 @@ export function setBlockIcon(
 export function addCustomBlock(
 	doc: GameConfigDoc,
 	sectionId: string,
-	block: { heading?: string; body?: string; icon?: string } = {},
+	block: { heading?: string; body?: string; picture?: GameInfoPictureRef } = {},
 ): string {
 	const page = infoPageRows(doc).find((p) => p.id === sectionId);
 	const id = freeId(
@@ -423,7 +485,7 @@ export function addCustomBlock(
 				id,
 				heading: block.heading ?? 'NEW RULE',
 				body: block.body?.trim() ? block.body : 'Describe the rule here.',
-				...(block.icon?.trim() ? { icon: block.icon.trim() } : {}),
+				...(block.picture ? { picture: block.picture } : {}),
 			},
 		];
 	});
@@ -454,7 +516,8 @@ export function deleteCustomBlock(doc: GameConfigDoc, sectionId: string, blockId
 	});
 }
 
-export type InfoThemeKey = keyof GameInfoTheme;
+/** The theme's text fields: the font and the `#rrggbb` colours. */
+export type InfoThemeKey = Exclude<keyof GameInfoTheme, 'backgroundAlpha' | 'bottom'>;
 
 /** Set one theme field; blank is the engine's default. */
 export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: string): void {
@@ -462,5 +525,34 @@ export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: strin
 		const theme = (info.theme ??= {});
 		if (value.trim()) theme[key] = value.trim();
 		else delete theme[key];
+	});
+}
+
+/** The dim's opacity (0–1); `undefined` — or the engine's own opacity — is the engine's default
+ *  and stores nothing. Out of range is stored as typed, for the validator to report. */
+export function setInfoBackgroundAlpha(doc: GameConfigDoc, value: number | undefined): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === INFO_PAGE_DEFAULT_BACKGROUND_ALPHA;
+	edit(doc, (info) => {
+		const theme = (info.theme ??= {});
+		if (isDefault) delete theme.backgroundAlpha;
+		else theme.backgroundAlpha = value;
+	});
+}
+
+/** Where the page stops on one layout (design px up from the bottom); `undefined` — or that
+ *  layout's coded stop (`INFO_PAGE_DEFAULT_BOTTOM`) — is the default and stores nothing. */
+export function setInfoPageBottom(
+	doc: GameConfigDoc,
+	kind: InfoLayoutKind,
+	value: number | undefined,
+): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === INFO_PAGE_DEFAULT_BOTTOM[kind];
+	edit(doc, (info) => {
+		const theme = (info.theme ??= {});
+		const bottom = (theme.bottom ??= {});
+		if (isDefault) delete bottom[kind];
+		else bottom[kind] = value;
 	});
 }

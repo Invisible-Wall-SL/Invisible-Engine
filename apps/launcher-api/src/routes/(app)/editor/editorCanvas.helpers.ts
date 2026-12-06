@@ -20,6 +20,7 @@ import {
 	repeaterSegmentComponent,
 	repeaterSegmentSize,
 	repeaterSegmentValues,
+	repeaterViewportSize,
 	resolveTransform,
 	spawnLayerSpec,
 	type BoneRiderBinding,
@@ -426,10 +427,11 @@ export interface RepeaterPlaceholderGrid {
  * count) overrides the fixed sample count so the preview matches the live list; `opts.def` (the
  * repeated component) sizes each box to the real card footprint. Both fall back to the fixed
  * {@link REPEATER_PLACEHOLDER} when unresolved, so an unconfigured repeater is byte-identical.
+ * `opts.layoutType` is the layout a scroll viewport is sized for (its per-layout width / height).
  */
 export function repeaterPlaceholderGrid(
 	node: Extract<LayoutNode, { kind: 'repeater' }>,
-	opts?: { count?: number; def?: ComponentDef | null },
+	opts?: { count?: number; def?: ComponentDef | null; layoutType?: LayoutType },
 ): RepeaterPlaceholderGrid {
 	const footprint = opts?.def ? componentDefFootprint(opts.def) : null;
 	const itemW = footprint?.w ?? REPEATER_PLACEHOLDER.itemW;
@@ -452,8 +454,8 @@ export function repeaterPlaceholderGrid(
 	const w = cols * itemW + (cols - 1) * gap;
 	const h = rows * itemH + (rows - 1) * gap;
 	// A scroll viewport (`node.scroll`) is the footprint the anchor reads, as in game: the items start
-	// at its top, and the canvas clips them to it.
-	const view = node.scroll && !node.count ? node.scroll : undefined;
+	// at its top, and the canvas clips them to it. Its size is the layout's (`opts.layoutType`).
+	const view = repeaterViewportSize(node, opts?.layoutType);
 	return {
 		cols,
 		rows,
@@ -903,6 +905,7 @@ function ownBox(
 		const g = repeaterPlaceholderGrid(node, {
 			count: repeaterCount,
 			def: componentMap?.get(node.componentId),
+			layoutType,
 		});
 		return { w: g.w, h: g.h, ax, ay };
 	}

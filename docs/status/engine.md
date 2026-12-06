@@ -640,6 +640,179 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-04 — **The info page's default foot is above the whole stock HUD** (owner: "make sure the
+  bottom UI HUD is visible during these screens"; same branch; a runtime release on merge — every
+  game without an authored `info.theme.bottom` gets a shorter info page). The default stopped the
+  page above the button row, so the Balance / Win / Bet readouts sat under the 92% dim. Figures and
+  how they were measured: [game-config.md](game-config.md) (278 / 297 / 362 / 714).
+  - **Content gap.** `engine-layout` `infoListFootInset(height)` is now a 1% breathing gap for
+    every layout (it was 9.5% / 5% stacked, to keep a rules list off the readouts and the top button
+    row that rose into the page — nothing of the HUD does any more). The coded `InfoOverlay`'s
+    grids and its rules list share one `contentBottom`; the seeds' lists use the same gap.
+  - **Coded pages at the new foot.** Paytable and paylines scale into the room (with the dev game's ten
+    symbols the paytable text is ~15% smaller on desktop and landscape and ~30% on portrait, the
+    same on tablet); the rules list scrolls, its last block
+    reached on every layout.
+  - **Authored screens.** New seeds lay out against the new foot. A screen seeded at the old
+    default is clipped at the new one live (`<InfoScreens>`): its list ends at the foot and still
+    scrolls to the last rule, its title and buttons are above it (re-seed to lay the list out for
+    the new height).
+  - **Not covered:** landscape's AUTO SPIN / BET / TURBO column beside the board stays under the
+    page (no page bottom can clear it). On a window taller than the layout box the page stops
+    higher than needed (the HUD is aligned to the window's foot, the page's box is centred):
+    412×860 leaves ~73 px between the foot and the Win readout.
+  - **Verified:** played on the dev game, stock config, the four layouts (1280×720, 844×390,
+    1024×1024, 412×860 and 412×732): no HUD element along the bottom above the foot; rules scrolled
+    to MALFUNCTION; no page text under the foot on paytable / paylines. The same with seeded
+    authored screens, new seeds and seeds made at the old default. `check:info-figures`, svelte-check
+    at baseline, `build --filter=lines...`, `check:runtime-bytes`. Not checked on a device.
+
+- 2026-12-04 — **Info pages Phase 5, review fixes: no paid round starts under an info page; the
+  HUD is not re-layered; default pictures and the bottom limit** (`docs/design/game-info-pages.md`
+  §7.1, §7.2; same branch; a runtime release on merge). An independent review found the round lock
+  only greyed buttons: rounds still started through autoplay, hold-to-spin, a parked respin's tap
+  and three unguarded starters, and the guard regex-matched source so it could not see any of it.
+  - **The lock is where rounds start** (§7.2). `utils-xstate`: the game actor refuses `BET` /
+    `AUTO_BET` from idle while `isInfoOpen()`; `checkAutoSpinsCounter` ends a run under a page;
+    `checkSpaceHold` chains no round under one. `utils-shared` `startSpinHold` refuses (no forced
+    turbo, no zeroed counter). `state-shared`: `openInfoModal(name)` is the one body that opens
+    PAYTABLE / INFO (coded `ButtonPayTable` / `ButtonGameRules`, the registered actions, a flow
+    intent, the screenshot hook) and it ENDS a running auto spin — the round rolling finishes, none
+    follows, none resumes on close; `armAutoSpins()` returns false and arms nothing under a page
+    (its three callers — `AutoSpinsStartButton`, `registerHudMenus` `autoSpinStart`, the flow's
+    `startAutoSpins` — broadcast nothing; `autoSpinStart` also reads disabled).
+    `components-ui-html` `commitSelectedBetMode(broadcast)` is now the ONE buy commit
+    (`BuyBonusConfirm` and the flow's `commitBuyBonus` had two copies) and arms no stake under a
+    page. `apps/lines` `infoRoundLock.ts`: `infoLocksIntent` (the `wager` gate's rule) and
+    `tapReleasesParkedRespin` — a parked Manual respin's tap-anywhere `<PressToContinue>` is not
+    mounted under a page, so the respin stays parked and the page takes its taps. A round already
+    paid for plays on (free spins, respins, STOP).
+  - **Guard:** `packages/utils-xstate/infoRoundLock.fixture.mjs` replaces
+    `scripts/verify-info-round-lock.mts` (`pnpm check:info-round-lock`, chained from
+    `check:game-info`; also discovered by `check:all`). 18 checks through the real game actor,
+    machines, spin press, hold, autoplay arming, buy commit and intent lock, counting bet requests.
+    Each guard was removed in turn and the fixture failed every time.
+  - **The HUD is not lifted any more.** An authored screen is clipped at the page's foot (the entry
+    below), so the bar under it is visible and pressable as it stands; the lift over
+    `LAYER_BAND_TOP` covered only the coded `<UI>` (not authored `hud_*` screens or a flow's HUD
+    containers) and painted the corners and the menu drawer over the screen's title and ‹ / ›.
+    `hudZIndexEffective` is back to its menu-drawer lift alone. Open: the drawer opened while a page
+    is up is under the page above the foot — as it always was under the coded page.
+  - **`game-config` `gameInfo.ts`:** when the scatter is the trigger only SCATTER pictures it
+    (AWARD / RETRIGGER repeated it); the free spins trigger, expanding / growing wild and POTS
+    pictures no longer depend on the in-play set (a pot token is on no strip, and the set is narrower
+    under a spins mode or a server declaration — their `icon` was unconditional before pictures).
+    The bottom limit is per layout (`infoPageBottomMax`: half the box, at most 900 ⇒ 540 on desktop
+    / landscape) and `infoPageBottom(bottom, kind, height?)` clamps what every surface reads; the
+    normalizer clamps `backgroundAlpha` 0–1 (the seed too); an unusable stored picture falls back
+    to the old `icon`; `gameInfoArtRefs` / `gameInfoPictureSymbols` list only pictures the pages
+    show (not a hidden block's or page's, nor an override no block answers) and now take the whole
+    doc; the unknown-symbol warning uses an own-property check.
+  - **The built-in defs import their own package only, again.** The first Phase 5 pass gave
+    `engine-layout` `infoPages.ts` a value import of `game-config`, and `builtinComponents.ts` reads
+    the `infoRuleBlock` card's geometry from that file, so the current-games harness could no longer
+    read this engine's built-ins from a bare checkout of its commit (`republish.fixture.mjs`: "Cannot
+    find package 'game-config'") — every game published on it would have been an error in the
+    republish plan. The geometry constants moved to the leaf `infoRuleCard.ts` (no imports), which
+    `builtinComponents.ts` imports; `infoPages.ts` re-exports it. It was missed because the first
+    pass did not run `check:all`; `republish.fixture.mjs` is the guard.
+  - **Verified:** `check:info-figures` (whole chain), `check:engine-game`, stock-asset coverage +
+    fixture, `test-hold-and-win-template`, svelte-check at baseline (components-ui-html,
+    components-ui-pixi — one error fewer, baseline lowered —, engine-layout, apps/lines,
+    launcher-api), `build --filter=lines...`. `check:all`: 865 of 870 before the built-ins fix; the
+    republish fixture passes with it, and the other four (`tools/fx-spike` `baked-runtime` and
+    `nine-slice-parity`, `tools/rigger-spike` `rig-3d-stage-browser` and
+    `rig-control-shapes-browser`) fail the same way on a clean checkout of `origin/main` in the
+    agent sandbox (headless Chrome rendering), so they are not this branch's. Played
+    on the dev game (book mock, temporary config with a raised bottom and authored info screens;
+    desktop 1280×720, portrait 412×860) on three HUD paths — coded, an authored `hud_main`, and the
+    reference flow driving the HUD (`?flowV2=lines`): every HUD button under the foot is hit by its
+    own press and none by the screen's; Space, a held Space and each bar button under a page placed
+    0 bets; a held Space chained 2 rounds and stopped at the page; one Space after close placed 1.
+    Autoplay started from the menu, a page opened after 2 rounds: 0 further rounds in 15 s and 0
+    after close. Not checked on a device; a Manual respin parked under a page was not played (the
+    fixture covers the rule, not the mount).
+
+- 2026-12-04 — **Authored info screens stop at the page's foot, live** (game-info-pages Phase 5
+  follow-up, `docs/design/game-info-pages.md` §7.1 "Runtime"; same branch; a runtime release on
+  merge). The first pass applied `info.theme.bottom` only in the seed, and pinned the seed's dim to
+  the WINDOW's foot, so a rule straddled the page's edge and ran under the HUD band, and on a phone
+  taller than the layout box the dim sat lower than the coded page's.
+  - **One foot line.** `engine-layout` `infoPages.ts` `infoPageFootY(canvasHeight, standard,
+    bottom)` is the window y where the page stops (the standard box is centred in the window, so it
+    is not the window's foot); the coded `InfoOverlay` and `<InfoScreens>` both read it.
+    `<InfoScreens bottom>` (the game passes `infoManifest.theme.bottom`, read only while a screen is
+    up) masks the screen there on the current `layoutKind()` — dim, cards, buttons, and presses —
+    whatever height the screen was authored for.
+  - **A scroll list ends at the foot.** `<InfoScreens>` hands the line down as a floor
+    (`viewFloorContext.ts`); a `<Repeater>` scroll viewport that would cross it ends there
+    (`clampRepeaterView`: mask, scroll surface, range and thumb), keeping its place and top, so the
+    last item is reached. It reads its room off the live transform (`ViewFloorProbe.svelte`, one
+    matrix read a frame, only under a floor). No floor ⇒ the repeater is as it was.
+  - **A viewport per layout.** A layout's `overrides[layout].width` / `height` on a repeater are its
+    scroll viewport's on that layout (`repeaterViewportSize`, read by `<Repeater>` and the editor
+    canvas); none ⇒ `scroll`'s own, as before.
+  - **Seeds from the foot, per layout.** `defaultInfoPageScene(section, theme, profile)` lays each
+    layout of the project's profile out between the top of its box and the page's foot there: title,
+    page line and list hang from the top, and the list (hung by its top) ends above the foot by the
+    coded rules page's inset (`infoListFootInset`, shared with `InfoOverlay`). A stacked layout's
+    ‹ / › are a row above the list, either side of the page line (they were under it, where a
+    raised foot hid them); the others keep them at the window's edges, level with the list. The dim
+    covers the window and the clip cuts it. So only the list reaches the foot, and a foot raised
+    after seeding shortens the list and hides nothing else.
+  - **Heading colour.** `infoPageColours(theme)` (title ⇒ the accent, heading ⇒ the title) is read
+    by `InfoOverlay`, the `infoBlocks:*` feed, the seeds' title and the editor's sample list, so the
+    `infoRuleBlock` card's headings follow `titleColor` (then `accentColor`) when the config sets no
+    `headingColor`, as the coded page's always did.
+  - **A hand-picked symbol picture survives stock pruning.** `game-config`
+    `gameInfoPictureSymbols(doc)` lists the symbols `info` names as pictures; `stockAssets.ts`
+    `collectSymbolNames` keeps the `static` art of one the board never deals (the art the info page
+    draws). Fixture: `stockAssets.fixture.ts` §11.
+  - **CI:** the round-lock guard left `engine-game/fixtures/` — the package has no Node types and
+    svelte-check reads its fixtures, so its `node:` imports had put `packages/engine-game` three
+    errors over the baseline. (Where it lives now: the review-fix entry above.)
+  - **Verified:** `check:info-figures` (incl. `check:info-screens`: the foot, the clamp, the seeds on
+    every default layout with default and raised bottoms, a custom profile), `check:engine-game`,
+    stock-asset coverage + fixture, `test-hold-and-win-template`, svelte-check at baseline
+    (engine-layout, components-ui-pixi, engine-game, apps/lines, launcher-api), `build
+    --filter=lines...`. Rendered on the dev game (book mock, temporary config with raised bottoms and
+    authored screens, desktop 1280×720 and portrait 412×860): screens seeded BEFORE the bottom was
+    raised and seeded after — in both the screen stops at the coded page's line, nothing draws or
+    takes a press under it, and the last rule, payline and paytable row scroll fully into view; the
+    coded page with the same config draws where it did. Not checked on a device.
+  - **Open:** a foot LOWERED after seeding leaves the seeded list at its old, shorter height (the
+    author re-seeds; Properties has no control for a scroll viewport); a foot raised past a
+    non-stacked layout's ‹ / › (mid-list at the window's edges) clips them; the editor canvas shows
+    the dim over the whole frame, with no line for the page's foot; landscape and tablet are
+    covered by the fixture only.
+- 2026-12-04 — **Game info pages Phase 5, engine half: pictures per rule, authored page height
+  with the HUD visible and round starts locked, authored colours** (`docs/design/game-info-pages.md`
+  §7; branch `claude/fervent-feynman-frak4r`; a runtime release on merge). Schema in
+  [game-config.md](game-config.md).
+  - **Coded `InfoOverlay`:** stops at `infoPageBottom(theme.bottom, layoutKind())` (a doc
+    without it takes `game-config` `INFO_PAGE_DEFAULT_BOTTOM` — at first the old `BAR_BASE` + 24,
+    since raised above the whole HUD, the entry at the top), dims in `theme.backgroundColor` / `backgroundAlpha`, draws rule headings in
+    `headingColor` (else the title colour), and draws each block's picture — a symbol's static art
+    (sprite or rig, the old icon path) or an atlas region (`<Sprite key=<manifest>::<region>
+    fallbackKey=<region>>`, the editor-art lookup) — at small / medium / large, left / right / above.
+    Paytable and paylines unchanged. Generated blocks now carry default pictures (intended).
+  - **Round starts locked while an info page is open, and the HUD under an authored screen:**
+    both reworked in the review-fix entry above (`docs/design/game-info-pages.md` §7.2).
+  - **Seeds and the card:** `defaultInfoPageScene` draws its backdrop in the theme's background
+    colour / opacity (its place and the page's foot: the follow-up above).
+    `infoRuleBlock` now draws a medium picture on the LEFT (it was a right-hand column) and moves it
+    per block through value bindings on `pictureX` / `pictureY` / `pictureScale` / `textX` /
+    `textY` and a new `style.wordWrapWidth` param binding (`LayoutNodeView` + the editor's
+    `EditorTextLayer`; absent ⇒ unchanged); `pictureFrame` binds the sprite's `region` for an atlas
+    picture. `infoBlockItems` computes them (`infoRuleBlockLayout`) and passes the theme's heading
+    colour.
+  - **Rule 8:** `editorArtExport` ships the sheet of every `art` picture (`gameInfoArtRefs`);
+    `check:game-info-art` (chained into `check:game-info`) runs the real exporter over an in-memory
+    R2; `stockAssets.fixture.ts` pins that the boot keeps the sheet a config picture names.
+  - Gates: `check:info-figures` (game-info + info-screens + harvest + config + art),
+    `check-stock-asset-coverage`, `test-hold-and-win-template`, `check:engine-game` 13/13,
+    `check:svelte` at baseline for engine-layout / components-ui-pixi / lines / launcher-api.
+
 - 2026-12-04 — **current-games: "Re-run failed jobs" no longer renders from the aborted plan.**
   Run 47296821982 attempt 2 (PR #2059): `build` had failed in attempt 1 and still uploaded its
   ~1.9 KB aborted plan (`{ aborted, games: [] }`, no `units`); the re-run's build uploaded a second

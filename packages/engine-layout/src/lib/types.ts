@@ -1286,6 +1286,8 @@ export interface RepeaterLayout {
 /**
  * A repeater's SCROLL viewport: the laid-out items are clipped to `width` × `height` (the group the
  * node's anchor is read against) and scroll vertically by wheel and drag when they overflow it.
+ * A layout's {@link NodeOverride} `width` / `height` replace them on that layout
+ * (`repeaterViewportSize`).
  */
 export interface RepeaterScroll {
 	/** The viewport height (px, node space). */

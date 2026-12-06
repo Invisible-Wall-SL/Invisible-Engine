@@ -1,4 +1,21 @@
+import {
+	INFO_PICTURE_SCALE,
+	infoPictureLayout,
+	type GameInfoPictureLayout,
+	type GameInfoPictureRef,
+} from 'game-config';
+
+import {
+	INFO_RULE_BLOCK_WIDTH,
+	INFO_RULE_ICON_SIZE,
+	INFO_RULE_PICTURE_GAP,
+	INFO_RULE_TEXT_X,
+} from './infoRuleCard';
 import type { RepeaterItem } from './registerRepeaterSources';
+
+// The page's height and a picture's size and side are `game-config`'s (one home, read by `/config`
+// too); re-exported for the coded overlay, which reads the info pages through this module.
+export { INFO_PICTURE_SCALE, infoPageBottom, infoPictureLayout } from 'game-config';
 
 /**
  * The in-game info screen's PAGES — which pages each button opens, in what order, where it opens,
@@ -50,6 +67,53 @@ export function infoPageAt<S>(pages: readonly S[], page: number): S | undefined 
 /** `page` stepped by `delta`, kept on the `count` pages (prev on the first and next on the last stay). */
 export function stepInfoPage(page: number, delta: number, count: number): number {
 	return clampInfoPage(page + delta, count);
+}
+
+// ─── The page's foot and colours ─────────────────────────────────────────────────────────────────
+
+/**
+ * The window y where the info page stops: `bottom` design px (`infoPageBottom`) up from the foot of
+ * the standard layout, which sits centred in a `canvasHeight`-tall window at `standard.scale`. ONE
+ * line for the coded overlay's dim and content and for the clip `<InfoScreens>` puts on an authored
+ * screen, so neither draws under the HUD band.
+ */
+export function infoPageFootY(
+	canvasHeight: number,
+	standard: { height: number; scale: number },
+	bottom: number,
+): number {
+	return canvasHeight / 2 + (standard.height / 2 - bottom) * standard.scale;
+}
+
+/**
+ * How far above the page's foot the page's content stops, in design px of a `height`-tall standard
+ * layout: a breathing gap only — the page's default foot is already above the whole stock HUD
+ * (`game-config` `INFO_PAGE_DEFAULT_BOTTOM`), so nothing of the bar rises into the page. The coded
+ * page's grids and rules list and the seeded screens' lists share it.
+ */
+export function infoListFootInset(height: number): number {
+	return height * 0.01;
+}
+
+/** The colours of `info.theme` the fallbacks below read, as numbers. */
+export interface InfoThemeColours {
+	titleColor?: number;
+	accentColor?: number;
+	headingColor?: number;
+}
+
+/**
+ * `info.theme`'s title and rule-heading colours with their fallbacks applied — the title falls back
+ * to the accent, a heading to the title — for the coded overlay, the `infoBlocks:*` items and the
+ * seeds alike. A colour still `undefined` is one the config sets nowhere: the reader's own default
+ * (the overlay's gold, the card's `headingColor` param).
+ */
+export function infoPageColours(theme: InfoThemeColours | undefined): {
+	titleColor?: number;
+	headingColor?: number;
+} {
+	const titleColor = theme?.titleColor ?? theme?.accentColor;
+	return { titleColor, headingColor: theme?.headingColor ?? titleColor };
 }
 
 /** `2 / 5` — the page indicator, empty for a single page (the coded overlay draws none then). */
@@ -154,11 +218,11 @@ export function infoPaylineItems(
 }
 
 /** The block shape the rules items read (`game-config`'s `GameInfoBlock`). */
-export interface InfoBlockLike {
+export interface InfoBlockLike extends GameInfoPictureLayout {
 	id: string;
 	heading: string;
 	body: string;
-	icon?: string;
+	picture?: GameInfoPictureRef;
 	figure?: { value: string; unit?: string };
 }
 
@@ -173,18 +237,64 @@ export function infoBlockHeading(block: InfoBlockLike, tr: (text: string) => str
 		: tr(heading);
 }
 
-/** One page's blocks as items: `heading` (figure appended) and `body`, both translated, and the icon. */
+// ─── The `infoRuleBlock` card's geometry ─────────────────────────────────────────────────────────
+
+export * from './infoRuleCard';
+
+/**
+ * Where the card draws a block's picture and text, as OFFSETS from its authored pose (a medium
+ * picture on the left, the text right of it) — what its value bindings add: `pictureX` /
+ * `pictureY` / `pictureScale` move and size the picture, `textX` / `textY` move both texts and
+ * `textWidth` is their wrap width. No picture ⇒ the text takes the whole width.
+ */
+export function infoRuleBlockLayout(
+	block: GameInfoPictureLayout,
+	pictured: boolean,
+): Record<'pictureX' | 'pictureY' | 'pictureScale' | 'textX' | 'textY' | 'textWidth', number> {
+	const { pictureSize, pictureSide } = infoPictureLayout(block);
+	const scale = INFO_PICTURE_SCALE[pictureSize];
+	const box = INFO_RULE_ICON_SIZE * scale;
+	const rest = INFO_RULE_ICON_SIZE / 2;
+	if (!pictured) {
+		return { pictureX: 0, pictureY: 0, pictureScale: 1, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+	}
+	const beside = INFO_RULE_BLOCK_WIDTH - box - INFO_RULE_PICTURE_GAP;
+	const pictureY = box / 2 - rest;
+	if (pictureSide === 'above') {
+		return { pictureX: INFO_RULE_BLOCK_WIDTH / 2 - rest, pictureY, pictureScale: scale, textX: -INFO_RULE_TEXT_X, textY: box + INFO_RULE_PICTURE_GAP / 2, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+	}
+	if (pictureSide === 'right') {
+		return { pictureX: INFO_RULE_BLOCK_WIDTH - box / 2 - rest, pictureY, pictureScale: scale, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: beside }; // prettier-ignore
+	}
+	return { pictureX: box / 2 - rest, pictureY, pictureScale: scale, textX: box - INFO_RULE_ICON_SIZE, textY: 0, textWidth: beside }; // prettier-ignore
+}
+
+/**
+ * One page's blocks as items: `heading` (figure appended) and `body`, both translated; the picture
+ * — a symbol's art as `iconKey` / `iconRig` + `iconAnimation`, an atlas region as `pictureFrame`
+ * (its scoped `<manifest>::<region>` ref) — and where the card draws it ({@link infoRuleBlockLayout});
+ * the theme's heading colour ({@link infoPageColours}), when it resolves to one, as the card's
+ * `headingColor`.
+ */
 export function infoBlockItems(
 	blocks: readonly InfoBlockLike[],
 	tr: (text: string) => string,
 	icons: Record<string, InfoIconLike>,
+	look: { headingColor?: number } = {},
 ): RepeaterItem[] {
-	return blocks.map((block) => ({
-		key: block.id,
-		values: {
-			heading: infoBlockHeading(block, tr),
-			body: tr(block.body),
-			...iconValues(block.icon ? icons[block.icon] : undefined),
-		},
-	}));
+	return blocks.map((block) => {
+		const icon = block.picture?.kind === 'symbol' ? icons[block.picture.id] : undefined;
+		const frame = block.picture?.kind === 'art' ? block.picture.key : '';
+		return {
+			key: block.id,
+			values: {
+				heading: infoBlockHeading(block, tr),
+				body: tr(block.body),
+				...iconValues(icon),
+				pictureFrame: frame,
+				...infoRuleBlockLayout(block, !!icon || !!frame),
+				...(look.headingColor !== undefined ? { headingColor: look.headingColor } : {}),
+			},
+		};
+	});
 }

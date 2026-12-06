@@ -9,11 +9,19 @@
  * nothing; a reword records the generated text it was written against, the validator flags it
  * stale when that text moves, "Accept new text" clears that and "Revert" drops the wording; a
  * required block or the rules page cannot be hidden; author pages and blocks add and delete; the
- * operator-only blocks are tagged; the theme writes and clears; and the page wires the section.
+ * operator-only blocks are tagged; the theme writes and clears; a picture's thumbnail art, its
+ * state against the default and the preview's colours, picture boxes and page-height frame
+ * (`infoPictures.ts`); the frame index the thumbnails read (`symbols/spriteIndex.ts`); an author
+ * rule's own issues; and the page wires the section.
  */
 
 import { readFileSync } from 'node:fs';
 import {
+	INFO_LAYOUT_KINDS,
+	INFO_PAGE_BOTTOM_MAX,
+	infoPageBottomMax,
+	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
+	INFO_PAGE_DEFAULT_BOTTOM,
 	LEGACY_INFO_COPY,
 	bookOfThermopylaePreset,
 	normalizeGameConfigDoc,
@@ -21,6 +29,9 @@ import {
 	type GameConfigDoc,
 } from 'game-config';
 import * as info from '../src/routes/(app)/config/gameInfoDoc.ts';
+import * as pictures from '../src/routes/(app)/config/infoPictures.ts';
+import type { RegionSet } from '../src/routes/(app)/editor/editorRegions.client.ts';
+import { spriteIndexOf } from '../src/routes/(app)/symbols/spriteIndex.ts';
 import { liveState } from './lib/liveState.ts';
 
 let failures = 0;
@@ -168,7 +179,7 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	check('3. Revert and an unchanged text drop the override', saved(doc).info === undefined);
 }
 
-// 4. blocks: hide, reorder, icon, author block
+// 4. blocks: hide, reorder, picture, author block
 {
 	const doc = fresh();
 	info.setBlockHidden(doc, 'rules', 'maxWin', true);
@@ -192,24 +203,58 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		saved(doc).info?.sections?.rules?.blockOrder === undefined,
 	);
 	const symbol = Object.keys(doc.symbols)[0];
-	info.setBlockIcon(doc, 'rules', 'malfunction', symbol);
+	const pic = { kind: 'symbol', id: symbol } as const;
+	info.setBlockPicture(doc, 'rules', 'malfunction', pic);
 	const id = info.addCustomBlock(doc, 'rules');
 	info.setCustomBlockText(doc, 'rules', id, 'heading', 'ABOUT');
 	info.setCustomBlockText(doc, 'rules', id, 'body', '');
-	info.setBlockIcon(doc, 'rules', id, symbol);
+	info.setBlockPicture(doc, 'rules', id, pic);
 	const custom = rules()?.blocks.find((b) => b.id === id);
 	check(
-		'4. icon on a generated block; author block added on a live doc, a blank body not written',
-		saved(doc).info?.sections?.rules?.blocks?.malfunction?.icon === symbol &&
+		'4. picture on a generated block; author block added on a live doc, a blank body not written',
+		JSON.stringify(saved(doc).info?.sections?.rules?.blocks?.malfunction?.picture) ===
+			JSON.stringify(pic) &&
 			custom?.heading === 'ABOUT' &&
 			custom.body === 'Describe the rule here.' &&
-			custom.icon === symbol &&
+			JSON.stringify(custom.picture) === JSON.stringify(pic) &&
 			!custom.generated &&
 			stable(doc),
 		saved(doc).info,
 	);
+	const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin';
+	const wildRow = () => rules()?.blocks.find((b) => b.id === 'wild');
+	const generatedWild = wildRow()?.generatedPicture;
+	info.setBlockPicture(doc, 'rules', 'wild', { kind: 'art', key: ART });
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSize', 'large');
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSide', 'above');
+	check(
+		'4. an art picture with its size and side on a generated block',
+		wildRow()?.picture?.kind === 'art' &&
+			wildRow()?.pictureSize === 'large' &&
+			wildRow()?.pictureSide === 'above' &&
+			generatedWild?.kind === 'symbol' &&
+			stable(doc),
+		wildRow(),
+	);
+	info.setBlockPicture(doc, 'rules', 'scatter', { kind: 'none' });
+	check(
+		'4. none removes a generated picture and is stored',
+		!rules()?.blocks.find((b) => b.id === 'scatter')?.picture &&
+			saved(doc).info?.sections?.rules?.blocks?.scatter?.picture?.kind === 'none',
+	);
+	info.setBlockPicture(doc, 'rules', 'scatter', undefined);
+	info.setBlockPicture(doc, 'rules', 'wild', generatedWild);
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSize', 'medium');
+	info.setBlockPictureLayout(doc, 'rules', 'wild', 'pictureSide', undefined);
+	check(
+		'4. the generated picture and the default size and side store nothing',
+		saved(doc).info?.sections?.rules?.blocks?.wild?.picture === undefined &&
+			saved(doc).info?.sections?.rules?.blocks?.scatter === undefined &&
+			saved(doc).info?.sections?.rules?.blocks?.wild?.pictureSize === undefined,
+		saved(doc).info?.sections?.rules?.blocks,
+	);
 	info.deleteCustomBlock(doc, 'rules', id);
-	info.setBlockIcon(doc, 'rules', 'malfunction', '');
+	info.setBlockPicture(doc, 'rules', 'malfunction', undefined);
 	info.setBlockHidden(doc, 'rules', 'wild', false);
 	check('4. undoing everything removes info', saved(doc).info === undefined, saved(doc).info);
 }
@@ -264,26 +309,273 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 			saved(doc).info?.theme?.titleColor === '#ffcc00' &&
 			stable(doc),
 	);
+	info.setInfoTheme(doc, 'headingColor', '#00ff00');
+	info.setInfoTheme(doc, 'backgroundColor', '#ff69b4');
+	info.setInfoBackgroundAlpha(doc, 0.7);
+	info.setInfoPageBottom(doc, 'portrait', 400);
+	check(
+		'5. heading and background colours, opacity and a page bottom write',
+		JSON.stringify(saved(doc).info?.theme) ===
+			JSON.stringify({ fontFamily: 'Cinzel', titleColor: '#ffcc00', headingColor: '#00ff00', backgroundColor: '#ff69b4', backgroundAlpha: 0.7, bottom: { portrait: 400 } }) && // prettier-ignore
+			stable(doc),
+		saved(doc).info?.theme,
+	);
+	info.setInfoBackgroundAlpha(doc, 1.5);
+	const alpha = saved(doc).info?.theme?.backgroundAlpha;
+	check(
+		'5. an opacity out of range is reported, or stored inside 0–1: never drawn as typed',
+		issuesAt(doc, 'info.theme.backgroundAlpha').length === 1 ||
+			(alpha !== undefined && alpha >= 0 && alpha <= 1),
+		alpha,
+	);
 	info.setInfoTheme(doc, 'fontFamily', '');
 	info.setInfoTheme(doc, 'titleColor', '');
-	check('5. clearing returns to the engine default', saved(doc).info === undefined);
+	info.setInfoTheme(doc, 'headingColor', '');
+	info.setInfoTheme(doc, 'backgroundColor', '');
+	info.setInfoBackgroundAlpha(doc, undefined);
+	info.setInfoPageBottom(doc, 'portrait', undefined);
+	check(
+		'5. clearing returns to the engine default',
+		saved(doc).info === undefined,
+		saved(doc).info,
+	);
+	info.setInfoBackgroundAlpha(doc, 0.5);
+	info.setInfoBackgroundAlpha(doc, INFO_PAGE_DEFAULT_BACKGROUND_ALPHA);
+	for (const kind of INFO_LAYOUT_KINDS) {
+		info.setInfoPageBottom(doc, kind, 300);
+		info.setInfoPageBottom(doc, kind, INFO_PAGE_DEFAULT_BOTTOM[kind]);
+	}
+	check(
+		"5. the engine's own opacity and a layout's own bottom store nothing",
+		saved(doc).info === undefined,
+		saved(doc).info,
+	);
+	info.setInfoPageBottom(doc, 'desktop', INFO_PAGE_DEFAULT_BOTTOM.portrait);
+	check(
+		"5. another layout's default is a value like any other",
+		saved(doc).info?.theme?.bottom?.desktop === INFO_PAGE_DEFAULT_BOTTOM.portrait && stable(doc),
+	);
 }
 
-// 6. wiring
+// 6. pictures: thumbnail art, state against the default, an author rule's issues
+{
+	const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin';
+	const sprite = (assetKey: string) => ({ type: 'sprite', assetKey });
+	const art = pictures.infoSymbolArt(
+		['H1', 'W', 'S', 'M', 'F', 'X'],
+		{
+			H1: { static: sprite('h1.webp') },
+			W: { static: sprite('w.png') },
+			S: { static: { type: 'spine', assetKey: 'S', previewKey: 'symbols/s', animationName: 'idle' } }, // prettier-ignore
+			M: { static: { type: 'spine', assetKey: 'M' } },
+			F: { static: { type: 'flipbook', assetKey: 'a/b.json' } },
+			GONE: { static: sprite('gone.png') },
+		},
+		{ W: { static: sprite(ART) }, X: {} },
+	);
+	check(
+		'6. symbol art: the authored static over the default, a rig by its preview key, a flipbook told apart, no entry without art or outside the list',
+		JSON.stringify(art) ===
+			JSON.stringify({
+				H1: { type: 'sprite', frame: 'h1.webp' },
+				W: { type: 'sprite', frame: ART },
+				S: { type: 'rig', key: 'symbols/s', animationName: 'idle' },
+				M: { type: 'rig', key: 'M' },
+				F: { type: 'flipbook' },
+			}),
+		art,
+	);
+	const rigs = pictures.infoRigRefs({ ...art, S2: art.S, M2: { type: 'rig', key: 'M', animationName: 'win' } }); // prettier-ignore
+	check(
+		'6. each rig (bundle, animation) is drawn once',
+		rigs.map(pictures.rigStillKey).join('|') === 'symbols/s\nidle|M\n|M\nwin',
+		rigs,
+	);
+
+	const doc = fresh();
+	const row = (id: string) =>
+		info
+			.infoPageRows(doc)
+			.find((p) => p.id === 'rules')
+			?.blocks.find((b) => b.id === id);
+	const state = (id: string) => pictures.infoPictureState(row(id) ?? {});
+	const unpictured = info
+		.infoPageRows(doc)
+		.find((p) => p.id === 'rules')
+		?.blocks.find((b) => !b.generatedPicture)?.id;
+	const before = [state('wild'), state(unpictured ?? '')].join();
+	info.setBlockPicture(doc, 'rules', 'wild', { kind: 'art', key: ART });
+	info.setBlockPicture(doc, 'rules', 'scatter', { kind: 'none' });
+	check(
+		'6. a picture is default, own, removed or none',
+		before === 'default,none' && state('wild') === 'own' && state('scatter') === 'removed',
+		{ before, wild: state('wild'), scatter: state('scatter'), unpictured },
+	);
+	const wild = row('wild');
+	check(
+		'6. a picture is named by its symbol or its region',
+		!!wild?.picture &&
+			pictures.infoPictureName(wild.picture) === 'coin' &&
+			!!wild.generatedPicture &&
+			wild.generatedPicture.kind === 'symbol' &&
+			pictures.infoPictureName(wild.generatedPicture) === wild.generatedPicture.id,
+	);
+	check(
+		'6. picture boxes follow the game scale',
+		[
+			pictures.infoPictureBox('small', 40),
+			pictures.infoPictureBox('medium', 40),
+			pictures.infoPictureBox('large', 40),
+		].join() === '26,40,64',
+	);
+
+	const id = info.addCustomBlock(doc, 'rules');
+	const other = info.addCustomBlock(doc, 'rules');
+	info.setBlockPicture(doc, 'rules', other, { kind: 'symbol', id: 'NOPE' });
+	info.setBlockPicture(doc, 'rules', 'wild', { kind: 'art', key: 'coin' });
+	const issues = validateGameConfigDoc(saved(doc));
+	check(
+		'6. an unknown symbol warns on its author rule only; a bare art key errors on its rule',
+		info.infoCustomBlockIssues(issues, saved(doc), 'rules', other).map((i) => i.severity).join() === 'warning' && // prettier-ignore
+			info.infoCustomBlockIssues(issues, saved(doc), 'rules', id).length === 0 &&
+			info.infoCustomBlockIssues(issues, saved(doc), 'rules', 'custom-none').length === 0 &&
+			info.infoBlockIssues(issues, 'rules', 'wild').map((i) => i.severity).join() === 'error', // prettier-ignore
+		issues.filter((i) => i.path.startsWith('info')),
+	);
+}
+
+// 7. the page look as the preview states it
+{
+	check(
+		'7. colours fall back as the game does: title to accent, heading to title',
+		JSON.stringify(pictures.infoColours({})) ===
+			JSON.stringify({ accent: '#ffd24a', title: '#ffd24a', heading: '#ffd24a', text: '#ffffff', background: '#000000' }) && // prettier-ignore
+			pictures.infoColours({ accentColor: '#112233' }).heading === '#112233' &&
+			pictures.infoColours({ titleColor: '#445566' }).heading === '#445566' &&
+			pictures.infoColours({ titleColor: '#445566', headingColor: '#778899' }).heading ===
+				'#778899',
+	);
+	check(
+		'7. the dim is the theme background and opacity, the coded one by default, clamped when out of range',
+		pictures.infoDimCss({}) === 'rgba(0, 0, 0, 0.92)' &&
+			pictures.infoDimCss({ backgroundColor: '#ff69b4', backgroundAlpha: 0.5 }) ===
+				'rgba(255, 105, 180, 0.5)' &&
+			pictures.infoDimCss({ backgroundColor: 'pink', backgroundAlpha: 1.5 }) === 'rgba(0, 0, 0, 1)',
+	);
+	check(
+		'7. the opacity slider shows the stored opacity, the default without one',
+		[undefined, 0, 0.7, 1.5].map(pictures.infoAlphaPercent).join() === '92,0,70,100',
+	);
+	const desktop = pictures.infoPageFrame({}, 'desktop');
+	const portrait = pictures.infoPageFrame({ bottom: { portrait: 480 } }, 'portrait');
+	check(
+		'7. the page-height frame: the default bottom on the reference screen, an authored one per layout',
+		desktop.width === 1920 &&
+			desktop.height === 1080 &&
+			desktop.bottom === INFO_PAGE_DEFAULT_BOTTOM.desktop &&
+			desktop.hudShare === INFO_PAGE_DEFAULT_BOTTOM.desktop / 1080 &&
+			portrait.width === 1080 &&
+			portrait.height === 1920 &&
+			portrait.bottom === 480 &&
+			portrait.hudShare === 0.25 &&
+			pictures.infoPageFrame({ bottom: { portrait: 480 } }, 'tablet').bottom ===
+				INFO_PAGE_DEFAULT_BOTTOM.tablet,
+		{ desktop, portrait },
+	);
+	check(
+		'7. a typed page bottom is brought inside what the layout takes',
+		INFO_LAYOUT_KINDS.every(
+			(kind) =>
+				pictures.infoPageBottomLimit(kind) === infoPageBottomMax(kind) &&
+				pictures.clampInfoPageBottom(kind, infoPageBottomMax(kind) + 50) ===
+					infoPageBottomMax(kind) &&
+				pictures.clampInfoPageBottom(kind, -5) === 0 &&
+				pictures.clampInfoPageBottom(kind, 260) === 260,
+		) && pictures.infoPageBottomLimit('desktop') < pictures.infoPageBottomLimit('portrait'),
+	);
+	const doc = fresh();
+	info.setInfoPageBottom(doc, 'tablet', INFO_PAGE_BOTTOM_MAX + 1);
+	check(
+		'7. a stored page bottom over the maximum (a pasted config) is kept for the validator to report',
+		issuesAt(doc, 'info.theme.bottom.tablet').length === 1 &&
+			pictures.infoPageFrame(saved(doc).info?.theme ?? {}, 'tablet').hudShare < 1,
+	);
+}
+
+// 8. the frame index the thumbnails look a frame up in
+{
+	const set = (assetKey: string, names: string[]): RegionSet => ({
+		assetKey,
+		pageKey: `${assetKey}.png`,
+		pageVersion: '',
+		pageWidth: 64,
+		pageHeight: 64,
+		regions: names.map((name, i) => ({ name, x: i * 8, y: 0, w: 8, h: 8 })),
+	});
+	const sheets = [{ key: 'c/p/sheets/Mine/' }, { key: 'builtin:symbolsStatic' }];
+	const index = spriteIndexOf(sheets, [
+		set('c/p/sheets/Mine/atlas_manifest_Mine.json', ['h1.png', 'coin.png', 'coin.webp']),
+		set('builtin:symbolsStatic', ['h1.webp', 'w.png']),
+	]);
+	check(
+		'8. a frame resolves scoped by manifest or by source, or bare; the first sheet wins',
+		index.get('c/p/sheets/Mine/atlas_manifest_Mine.json::h1.png')?.region.name === 'h1.png' &&
+			index.get('c/p/sheets/Mine/::h1.png')?.region.name === 'h1.png' &&
+			index.get('h1.png')?.set.assetKey === 'c/p/sheets/Mine/atlas_manifest_Mine.json' &&
+			index.get('h1')?.set.assetKey === 'c/p/sheets/Mine/atlas_manifest_Mine.json' &&
+			index.get('h1.webp')?.set.assetKey === 'builtin:symbolsStatic' &&
+			index.get('w')?.region.name === 'w.png',
+	);
+	check('8. a stem two regions of one sheet share is not a key', !index.has('coin'));
+}
+
+// 9. wiring
 {
 	const page = readFileSync(
 		new URL('../src/routes/(app)/config/+page.svelte', import.meta.url),
 		'utf8',
 	);
-	check('6. /config renders the Game info section', page.includes('<GameInfoSection'));
+	check('9. /config renders the Game info section', page.includes('<GameInfoSection'));
 	const section = readFileSync(
 		new URL('../src/routes/(app)/config/GameInfoSection.svelte', import.meta.url),
 		'utf8',
 	);
 	check(
-		'6. text fields buffer while typing and write on change (no snap-back mid-edit)',
+		'9. text fields buffer while typing and write on change (no snap-back mid-edit)',
 		!/oninput=\{\(e\) =>\s*set(PageTitle|BlockText|CustomBlockText)/.test(section) &&
-			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 5,
+			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 7,
+	);
+	check(
+		'9. the opacity slider and the page bottoms draft too: nothing writes the doc on input',
+		!/oninput=\{\(e\) =>\s*setInfo/.test(section) &&
+			/oninput=\{typed\(ALPHA_DRAFT\)\}/.test(section) &&
+			section.includes('clampInfoPageBottom(kind, Number(v))'),
+	);
+	check(
+		'9. a sheet that cannot be read does not hold the other thumbnails back',
+		section.includes('Promise.allSettled(') && !/Promise\.all\(/.test(section),
+	);
+	const symbolsPage = readFileSync(
+		new URL('../src/routes/(app)/symbols/+page.svelte', import.meta.url),
+		'utf8',
+	);
+	check(
+		'9. Invisible Symbols builds its frame index with the same function',
+		symbolsPage.includes('spriteIndexOf(list, sets)') && !symbolsPage.includes('stemCount'),
+	);
+	check(
+		'9. the page hands the section its symbol art and the atlas list, and the load reads them',
+		/<GameInfoSection[^>]*symbolArt=\{data\.symbolArt\}[^>]*pickSheets=\{data\.pickSheets\}/s.test(
+			page,
+		) &&
+			readFileSync(
+				new URL('../src/routes/(app)/config/+page.server.ts', import.meta.url),
+				'utf8',
+			).includes('infoSymbolArt('),
+	);
+	check(
+		'9. art is picked with the shared region picker, scoped by its sheet',
+		/<RegionPicker[^>]*\bscoped\b/s.test(section) && !section.includes('class="icon-pick"'),
 	);
 }
 

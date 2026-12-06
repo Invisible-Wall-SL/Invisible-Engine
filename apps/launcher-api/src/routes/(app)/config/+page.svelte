@@ -3314,6 +3314,8 @@
 				readOnly={lease.readOnly}
 				fonts={data.infoFonts}
 				projectKey={data.projectKey}
+				symbolArt={data.symbolArt}
+				pickSheets={data.pickSheets}
 			/>
 		{/if}
 
