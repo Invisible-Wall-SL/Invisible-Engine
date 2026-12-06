@@ -18,20 +18,38 @@
 //   5. overrides reword, hide, reorder, add a block and a page — and never touch a figure; the
 //      normalizer keeps the block sparse and drops junk;
 //   6. a stale override is flagged and a required block (or the rules page) cannot be hidden;
-//   7. no generated string carries a `{placeholder}`.
+//   7. no generated string carries a `{placeholder}`;
+//   8. Phase 5: default pictures (only symbols the board deals), an old `icon` read as a symbol
+//      picture, art / none pictures with size and side, the theme's colours, opacity and bottom per
+//      layout, the validator's range and key checks, and the art keys the ship chain collects.
 
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
 	UI_TEXT,
 	type UiInfoRule,
 } from '../packages/engine-layout/src/lib/uiText.ts';
+import {
+	DEFAULT_LAYOUT_PROFILE,
+	resolveBucketBox,
+} from '../packages/constants-shared/layoutProfile.ts';
 import { bookOfThermopylaePreset } from '../packages/game-config/src/bookOfPresets.ts';
 import {
 	HARVEST_INFO_CTX,
 	LEGACY_INFO_COPY,
 	WILD_COMBINATIONS_BODY,
+	INFO_LAYOUT_HEIGHT,
+	INFO_LAYOUT_KINDS,
+	INFO_PAGE_BOTTOM_MAX,
+	INFO_PAGE_DEFAULT_BOTTOM,
+	INFO_PAGE_HUD_MARGIN,
+	INFO_STOCK_HUD_TOP,
+	gameInfoArtRefs,
 	gameInfoBasis,
 	gameInfoLineCounts,
+	gameInfoPictureSymbols,
+	infoPageBottom,
+	infoPageBottomMax,
+	infoPictureLayout,
 	lineWinsCopy,
 	normalizeGameInfoConfig,
 	resolveGameInfo,
@@ -286,7 +304,7 @@ const ADDITIVE = new Set([
 	const off = rules(make({ freeSpins: { enabled: false } }));
 	check('free spins off ⇒ no award or retrigger', !byId(off, 'freeSpins.award') && !byId(off, 'freeSpins.retrigger')); // prettier-ignore
 	const h1 = rules(make({ freeSpins: { triggerSymbol: 'H1', triggerCount: 4 } }));
-	check('a role-less trigger names its id', byId(h1, 'freeSpins.award')?.body === '4 or more H1 award 10 free spins.' && byId(h1, 'freeSpins.award')?.icon === 'H1', byId(h1, 'freeSpins.award')); // prettier-ignore
+	check('a role-less trigger names its id', byId(h1, 'freeSpins.award')?.body === '4 or more H1 award 10 free spins.' && same(byId(h1, 'freeSpins.award')?.picture, { kind: 'symbol', id: 'H1' }), byId(h1, 'freeSpins.award')); // prettier-ignore
 
 	const book = rules(make({}, bookOfThermopylaePreset()));
 	check('book: retrigger +10 from its table', byId(book, 'freeSpins.retrigger')?.body === 'During Free Spins, 3 or more SCATTER award 10 more free spins.'); // prettier-ignore
@@ -311,7 +329,7 @@ const ADDITIVE = new Set([
 			growingWild: { symbol: 'W', reels: [1, 2, 3], freeSpinReels: [2], pattern: 'vertical' },
 		}),
 	);
-	check('expanding wild block', byId(wilds, 'expandingWilds')?.icon === 'W');
+	check('expanding wild block', same(byId(wilds, 'expandingWilds')?.picture, { kind: 'symbol', id: 'W' })); // prettier-ignore
 	check(
 		'growing wild: pattern and reels',
 		byId(wilds, 'growingWild')?.body ===
@@ -410,9 +428,10 @@ const ADDITIVE = new Set([
 	check('a hidden block is gone', !byId(blocks, 'lineWins'));
 	const maxWin = byId(blocks, 'maxWin');
 	check('an override never changes a figure', maxWin?.heading === 'BIGGEST WIN' && same(maxWin?.figure, { value: '5,000×', unit: 'BET' })); // prettier-ignore
-	check('an icon override', byId(blocks, 'scatter')?.icon === 'H1');
+	check('an old doc\'s icon override reads as a symbol picture', same(byId(blocks, 'scatter')?.picture, { kind: 'symbol', id: 'H1' }), byId(blocks, 'scatter')); // prettier-ignore
+	check('…and is stored as one', same(doc.info?.sections?.rules.blocks?.scatter, { picture: { kind: 'symbol', id: 'H1' } }), doc.info?.sections?.rules.blocks?.scatter); // prettier-ignore
 	const story = info.sections.find((s) => s.id === 'custom-history');
-	check('a custom page with its blocks', story?.kind === 'rules' && story.title === 'STORY' && story.blocks[0]?.id === 'custom-a'); // prettier-ignore
+	check('a custom page with its blocks', story?.kind === 'rules' && story.title === 'STORY' && story.blocks[0]?.id === 'custom-a' && same(story.blocks[0]?.picture, { kind: 'symbol', id: 'H1' })); // prettier-ignore
 	check('theme: trimmed font, expanded colour, junk dropped', same(info.theme, { fontFamily: 'Cinzel', titleColor: '#ffcc00' }), info.theme); // prettier-ignore
 	check('math pages carry no text overrides', same(doc.info?.sections?.paytable, { title: 'PAYS' }), doc.info?.sections?.paytable); // prettier-ignore
 	check('no issue on a clean override set', validateGameInfo(doc).length === 0, validateGameInfo(doc)); // prettier-ignore
@@ -447,6 +466,125 @@ const ADDITIVE = new Set([
 	const shown = resolveGameInfo(hidden, ctx({ displayRTP: true }));
 	check('…and the resolver shows them anyway', ['maxWin', 'rtp', 'malfunction'].every((id) => shown.sections.find((s) => s.id === 'rules')?.blocks.some((b) => b.id === id))); // prettier-ignore
 	check('an unknown page warns', validateGameInfo(make({ info: { sections: { ghost: { title: 'X' } } } } as Partial<RawGameConfig>)).some((i) => i.path === 'info.sections.ghost')); // prettier-ignore
+}
+
+// --- 8. PICTURES AND THE PAGE'S LOOK (Phase 5) -------------------------------------------------
+{
+	const plain = rules(make());
+	const sym = (id: string) => ({ kind: 'symbol', id });
+	check('default pictures: wild and scatter', same([byId(plain, 'wild')?.picture, byId(plain, 'scatter')?.picture], [sym('W'), sym('S')]), plain.map((b) => [b.id, b.picture])); // prettier-ignore
+	check('the scatter triggers: SCATTER alone pictures it, not AWARD and RETRIGGER under it', !!byId(plain, 'freeSpins.award') && !!byId(plain, 'freeSpins.retrigger') && !byId(plain, 'freeSpins.award')?.picture && !byId(plain, 'freeSpins.retrigger')?.picture && plain.filter((b) => same(b.picture, sym('S'))).length === 1, plain.map((b) => [b.id, b.picture])); // prettier-ignore
+	const h1Trigger = rules(make({ freeSpins: { triggerSymbol: 'H1', triggerCount: 4 } }));
+	check('another trigger: FREE SPINS, AWARD and RETRIGGER picture it, SCATTER its own', same(['freeSpins', 'freeSpins.award', 'freeSpins.retrigger', 'scatter'].map((id) => byId(h1Trigger, id)?.picture), [sym('H1'), sym('H1'), sym('H1'), sym('S')]), h1Trigger.map((b) => [b.id, b.picture])); // prettier-ignore
+	check('no default picture on the text-only blocks', ['howWinsPay', 'lineWins', 'maxWin', 'malfunction'].every((id) => !byId(plain, id)?.picture)); // prettier-ignore
+	check(
+		'no size or side unless authored',
+		plain.every((b) => !b.pictureSize && !b.pictureSide),
+	);
+	const book = rules(make({}, bookOfThermopylaePreset()));
+	check('book: the expanding symbol pictures the book (several candidates)', !!byId(book, 'expandingSymbol')?.picture, byId(book, 'expandingSymbol')); // prettier-ignore
+	check('book: no picture on the buy', !byId(book, 'buyFeature')?.picture);
+	const classic = rules(make({}, HOLD_AND_WIN_PRESETS.classic));
+	const hw = classic.find((b) => b.id.startsWith('holdAndWin.'));
+	check('Hold and Win pictures a coin symbol', hw?.picture?.kind === 'symbol', hw?.picture);
+	const narrowed = rules(make(), ctx({ symbolsInPlay: ['H1', 'L1', 'S'] }));
+	check('a symbol the board does not deal is never a default picture', !byId(narrowed, 'wild') && !byId(narrowed, 'expandingWilds')); // prettier-ignore
+	const wildsOff = rules(make({ expandingWilds: { symbols: ['W'] } }), ctx({ symbolsInPlay: ['H1', 'L1', 'S'] })); // prettier-ignore
+	check('…but a feature the config names keeps its picture when the in-play set is narrower: expanding wild', same(byId(wildsOff, 'expandingWilds')?.picture, sym('W')), byId(wildsOff, 'expandingWilds')); // prettier-ignore
+	const growOff = rules(make({ growingWild: { symbol: 'W', reels: [1, 2, 3] } }), ctx({ symbolsInPlay: ['H1', 'L1', 'S'] })); // prettier-ignore
+	check('…growing wild', same(byId(growOff, 'growingWild')?.picture, sym('W')), byId(growOff, 'growingWild')); // prettier-ignore
+	const potsDoc = addPotsOverlay(make(), 'threePots');
+	if (!potsDoc.ok) throw new Error(potsDoc.reason);
+	const potToken = potsDoc.doc.coinOverlay?.meters?.[0]?.symbol ?? potsDoc.doc.coinOverlay?.pots?.[0]?.token; // prettier-ignore
+	const potsBlock = byId(
+		rules(potsDoc.doc, ctx({ symbolsInPlay: ['H1', 'L1', 'W', 'S'] })),
+		'pots',
+	);
+	check('…pots: a token no strip deals', potsBlock?.picture?.kind === 'symbol' && !['H1', 'L1', 'W', 'S'].includes(potsBlock.picture.id), [potToken, potsBlock?.picture]); // prettier-ignore
+	const h1Off = rules(make({ freeSpins: { triggerSymbol: 'H1', triggerCount: 4 } }), ctx({ symbolsInPlay: ['L1', 'W', 'S'] })); // prettier-ignore
+	check('…the free spins trigger', same(byId(h1Off, 'freeSpins.award')?.picture, sym('H1')), byId(h1Off, 'freeSpins.award')); // prettier-ignore
+
+	const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin_gold';
+	const doc = make({
+		info: {
+			sections: {
+				rules: {
+					blocks: {
+						wild: {
+							picture: { kind: 'art', key: ART },
+							pictureSize: 'large',
+							pictureSide: 'above',
+						},
+						scatter: { picture: { kind: 'none' } },
+						maxWin: { pictureSide: 'right', pictureSize: 'huge' },
+						malfunction: { picture: { kind: 'symbol', id: 'L1' } },
+					},
+					custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: { kind: 'art', key: ART }, pictureSize: 'small', pictureSide: 'left' }, { id: 'custom-2', heading: 'C', body: 'D', picture: { kind: 'none' } }], // prettier-ignore
+				},
+			},
+			theme: { headingColor: '#0f0', backgroundColor: '#FF69B4', backgroundAlpha: 0.7, bottom: { desktop: 240, portrait: 400, cinema: 5, tablet: -1, landscape: 'x' } }, // prettier-ignore
+		},
+	} as Partial<RawGameConfig>);
+	const blocks = rules(doc);
+	check('an art picture with its size and side', same(byId(blocks, 'wild')?.picture, { kind: 'art', key: ART }) && byId(blocks, 'wild')?.pictureSize === 'large' && byId(blocks, 'wild')?.pictureSide === 'above' && byId(blocks, 'wild')?.body === byId(plain, 'wild')?.body, byId(blocks, 'wild')); // prettier-ignore
+	check('none removes a default picture', !!byId(blocks, 'scatter') && !byId(blocks, 'scatter')?.picture); // prettier-ignore
+	const sided = rules(make({ info: { sections: { rules: { blocks: { wild: { pictureSide: 'right', pictureSize: 'huge' } } } } } } as Partial<RawGameConfig>)); // prettier-ignore
+	check('a side alone keeps the default picture; a junk size is dropped', same(byId(sided, 'wild')?.picture, sym('W')) && byId(sided, 'wild')?.pictureSide === 'right' && !byId(sided, 'wild')?.pictureSize, byId(sided, 'wild')); // prettier-ignore
+	check('a side on a block with no picture adds none', !byId(blocks, 'maxWin')?.picture && byId(blocks, 'maxWin')?.pictureSide === 'right'); // prettier-ignore
+	check('a custom block\'s picture; none on a custom block is dropped', same(byId(blocks, 'custom-1')?.picture, { kind: 'art', key: ART }) && byId(blocks, 'custom-1')?.pictureSize === 'small' && !byId(blocks, 'custom-2')?.picture); // prettier-ignore
+	const theme = resolveGameInfo(doc, ctx()).theme;
+	check('theme: heading and background colours, alpha, bottom per known layout', same(theme, { headingColor: '#00ff00', backgroundColor: '#ff69b4', backgroundAlpha: 0.7, bottom: { desktop: 240, portrait: 400 } }), theme); // prettier-ignore
+	check('infoPageBottom: authored, else the stop above the stock HUD', infoPageBottom(theme.bottom, 'desktop') === 240 && infoPageBottom(theme.bottom, 'landscape') === INFO_PAGE_DEFAULT_BOTTOM.landscape && infoPageBottom(undefined, 'portrait') === INFO_PAGE_DEFAULT_BOTTOM.portrait); // prettier-ignore
+	check('the bottom limit is per layout: half the box, and never past the ceiling', same(INFO_LAYOUT_KINDS.map((kind) => infoPageBottomMax(kind)), [540, 540, 900, 900]) && INFO_PAGE_BOTTOM_MAX === 900 && infoPageBottomMax('desktop', 1440) === 720 && infoPageBottomMax('portrait', 2400) === 900, INFO_LAYOUT_KINDS.map((kind) => infoPageBottomMax(kind))); // prettier-ignore
+	check('…measured against the default profile\'s boxes', INFO_LAYOUT_KINDS.every((kind) => INFO_LAYOUT_HEIGHT[kind] === resolveBucketBox(DEFAULT_LAYOUT_PROFILE, kind).height)); // prettier-ignore
+	check('every default bottom is inside its layout\'s limit', INFO_LAYOUT_KINDS.every((kind) => INFO_PAGE_DEFAULT_BOTTOM[kind] <= infoPageBottomMax(kind))); // prettier-ignore
+	check('infoPageBottom clamps a stored value: too high, negative, and against the box on screen', infoPageBottom({ desktop: 900 }, 'desktop') === 540 && infoPageBottom({ portrait: 5000 }, 'portrait') === 900 && infoPageBottom({ tablet: -40 }, 'tablet') === 0 && infoPageBottom({ desktop: 900 }, 'desktop', 1440) === 720 && infoPageBottom({ desktop: 300 }, 'desktop', 400) === 200); // prettier-ignore
+	// Measured on the lines dev game (stock config): the highest drawn edge of the coded HUD along the
+	// bottom, in design px up from the standard layout's foot — desktop 253.5 and tablet 337.5 (the
+	// readout boxes), landscape 272.5 (the MENU / BUY BONUS / − / + row), portrait 690 (the Win
+	// readout). Re-measure when a `components-ui-pixi` `Layout*.svelte` moves, then change both.
+	check('the stock HUD tops are the measured ones, rounded up', same(INFO_STOCK_HUD_TOP, { desktop: 254, landscape: 273, tablet: 338, portrait: 690 }), INFO_STOCK_HUD_TOP); // prettier-ignore
+	check('the default bottoms clear the whole stock HUD: its top + the margin', INFO_PAGE_HUD_MARGIN === 24 && same(INFO_PAGE_DEFAULT_BOTTOM, { desktop: 278, landscape: 297, tablet: 362, portrait: 714 }) && INFO_LAYOUT_KINDS.every((kind) => INFO_PAGE_DEFAULT_BOTTOM[kind] === INFO_STOCK_HUD_TOP[kind] + INFO_PAGE_HUD_MARGIN), INFO_PAGE_DEFAULT_BOTTOM); // prettier-ignore
+	check('…and leave the page more than half of every layout', INFO_LAYOUT_KINDS.every((kind) => INFO_LAYOUT_HEIGHT[kind] - INFO_PAGE_DEFAULT_BOTTOM[kind] > INFO_LAYOUT_HEIGHT[kind] * 0.6)); // prettier-ignore
+	check('infoPictureLayout fills the defaults', same(infoPictureLayout({}), { pictureSize: 'medium', pictureSide: 'left' }) && same(infoPictureLayout({ pictureSide: 'above' }), { pictureSize: 'medium', pictureSide: 'above' })); // prettier-ignore
+	check('normalize: idempotent with pictures and theme', same(normalizeGameInfoConfig(doc.info), doc.info)); // prettier-ignore
+	check('a clean picture set validates', validateGameInfo(doc).length === 0, validateGameInfo(doc)); // prettier-ignore
+	check('ship chain: every art picture, once, as sheet and frame', same(gameInfoArtRefs(doc), [{ assetKey: 'invisible_wall/demo/manifests/atlas_manifest_UI.json', region: 'coin_gold' }]), gameInfoArtRefs(doc)); // prettier-ignore
+	check('…none without info', same(gameInfoArtRefs(make()), []));
+	const art = (suffix: string) => ({ kind: 'art', key: `${ART}_${suffix}` });
+	const unshown = make({ info: { sections: { rules: { blocks: { wild: { picture: art('shown') }, lineWins: { hidden: true, picture: art('hidden') }, nope: { picture: art('orphan') }, maxWin: { hidden: true, picture: art('required') } } } } } } as Partial<RawGameConfig>); // prettier-ignore
+	check('…only what is shown: not a hidden block\'s, nor an override no block answers; a required block cannot hide', same(gameInfoArtRefs(unshown).map((r) => r.region).sort(), ['coin_gold_required', 'coin_gold_shown']), gameInfoArtRefs(unshown)); // prettier-ignore
+	const hiddenPage = make({
+		info: {
+			customSections: [{ id: 'custom-story', title: 'STORY' }, { id: 'custom-gone', title: 'GONE' }], // prettier-ignore
+			sections: {
+				'custom-story': { custom: [{ id: 'custom-a', heading: 'A', body: 'B', picture: { kind: 'art', key: `${ART}_story` } }] }, // prettier-ignore
+				'custom-gone': { hidden: true, custom: [{ id: 'custom-b', heading: 'A', body: 'B', picture: { kind: 'art', key: `${ART}_gone` } }, { id: 'custom-c', heading: 'A', body: 'B', picture: { kind: 'symbol', id: 'L1' } }] }, // prettier-ignore
+			},
+		},
+	} as Partial<RawGameConfig>);
+	check('…a hidden page ships none of its pictures', same(gameInfoArtRefs(hiddenPage).map((r) => r.region), ['coin_gold_story']), gameInfoArtRefs(hiddenPage)); // prettier-ignore
+	check('the symbols pictured: defaults and hand-picked ones shown, in page order', same(gameInfoPictureSymbols(doc), ['L1']) && same(gameInfoPictureSymbols(make()), ['W', 'S']) && same(gameInfoPictureSymbols(hiddenPage), ['W', 'S']), [gameInfoPictureSymbols(doc), gameInfoPictureSymbols(make()), gameInfoPictureSymbols(hiddenPage)]); // prettier-ignore
+
+	const bad = make({
+		info: {
+			sections: { rules: { blocks: { wild: { picture: { kind: 'art', key: 'coin_gold' } }, scatter: { picture: { kind: 'symbol', id: 'NOPE' } } } } }, // prettier-ignore
+			theme: { backgroundAlpha: 1.5, bottom: { desktop: 2000 } },
+		},
+	} as Partial<RawGameConfig>);
+	const issues = validateGameInfo(bad).map((i) => `${i.severity}:${i.path}`);
+	check('validator: bottom too high, an unscoped art key, an unknown symbol', same(issues, ['error:info.theme.bottom.desktop', 'error:info.sections.rules.blocks.wild.picture', 'warning:info.sections.rules.blocks.scatter.picture']), issues); // prettier-ignore
+	check('an unscoped art key is not shipped', same(gameInfoArtRefs(bad), []));
+	check('normalize: an opacity is brought inside 0–1', bad.info?.theme?.backgroundAlpha === 1 && normalizeGameInfoConfig({ theme: { backgroundAlpha: -3 } })?.theme?.backgroundAlpha === 0 && normalizeGameInfoConfig({ theme: { backgroundAlpha: 0.4 } })?.theme?.backgroundAlpha === 0.4 && normalizeGameInfoConfig({ theme: { backgroundAlpha: 'x' } }) === undefined); // prettier-ignore
+	const rawAlpha = { ...make(), info: { theme: { backgroundAlpha: 1.5 } } } as GameConfigDoc;
+	check('…and the validator still refuses one a doc that was never normalized carries', same(validateGameInfo(rawAlpha).map((i) => i.path), ['info.theme.backgroundAlpha'])); // prettier-ignore
+	const perLayout = (bottom: Record<string, number>) => validateGameInfo({ ...make(), info: { theme: { bottom } } } as GameConfigDoc).map((i) => i.path); // prettier-ignore
+	check('validator: the bottom limit is each layout\'s own', same(perLayout({ desktop: 541, landscape: 540, tablet: 900, portrait: 901 }), ['info.theme.bottom.desktop', 'info.theme.bottom.portrait']), perLayout({ desktop: 541, landscape: 540, tablet: 900, portrait: 901 })); // prettier-ignore
+	const legacy = (over: Record<string, unknown>) => normalizeGameInfoConfig({ sections: { rules: { blocks: { wild: over } } } })?.sections?.rules.blocks?.wild; // prettier-ignore
+	check('normalize: an unusable picture falls back to the old icon', same(legacy({ picture: { kind: 'video', id: 'x' }, icon: 'H1' }), { picture: sym('H1') }) && same(legacy({ picture: { kind: 'symbol', id: ' ' }, icon: 'H1' }), { picture: sym('H1') }) && same(legacy({ picture: { kind: 'art', key: '' }, icon: 'H1' }), { picture: sym('H1') }), legacy({ picture: { kind: 'video', id: 'x' }, icon: 'H1' })); // prettier-ignore
+	check('…a usable picture wins over the icon, none stays none, and junk with no icon is nothing', same(legacy({ picture: sym('L1'), icon: 'H1' }), { picture: sym('L1') }) && same(legacy({ picture: { kind: 'none' }, icon: 'H1' }), { picture: { kind: 'none' } }) && legacy({ picture: { kind: 'video' } }) === undefined); // prettier-ignore
+	const proto = make({ info: { sections: { rules: { blocks: { wild: { picture: { kind: 'symbol', id: 'toString' } }, scatter: { picture: { kind: 'symbol', id: 'constructor' } } } } } } } as Partial<RawGameConfig>); // prettier-ignore
+	check('validator: a prototype key is not a symbol', same(validateGameInfo(proto).map((i) => `${i.severity}:${i.path}`), ['warning:info.sections.rules.blocks.wild.picture', 'warning:info.sections.rules.blocks.scatter.picture']), validateGameInfo(proto)); // prettier-ignore
 }
 
 // --- 7. NO PLACEHOLDERS ---------------------------------------------------------

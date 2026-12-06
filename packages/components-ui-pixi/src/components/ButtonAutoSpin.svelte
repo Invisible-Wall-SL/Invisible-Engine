@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Container } from 'pixi-svelte';
-	import { stateBet, stateBetDerived, stateModal } from 'state-shared';
+	import { isInfoOpen, stateBet, stateBetDerived, stateModal } from 'state-shared';
 
 	import UiButton from './UiButton.svelte';
 	import { getContext } from '../context';
@@ -14,6 +14,8 @@
 	const active = $derived(stateBetDerived.hasAutoBetCounter());
 	const disabled = $derived.by(() => {
 		if (stateBet.isSpaceHold) return true;
+		// An open info page locks starting auto spin; a running one can still be stopped.
+		if (isInfoOpen() && !stateBetDerived.hasAutoBetCounter()) return true;
 		if (!context.stateXstateDerived.isIdle() && !stateBetDerived.hasAutoBetCounter()) return true;
 		if (!stateBetDerived.isBetCostAvailable()) return true;
 		return false;

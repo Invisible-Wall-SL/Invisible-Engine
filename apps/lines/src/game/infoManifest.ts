@@ -18,7 +18,7 @@ import { SYMBOL_SIZE } from 'engine-game';
 import type { SymbolName } from './types';
 
 // Build the symbol-id -> static icon map for the symbols shown in the paytable and beside a rules
-// block (its `icon`), from the game's own getSymbolInfo. This is the only game-specific glue; the shared <InfoOverlay>
+// block (its symbol `picture`), from the game's own getSymbolInfo. This is the only game-specific glue; the shared <InfoOverlay>
 // stays generic.
 //
 // LAZY by design: a `get symbols()` accessor, NOT a top-level loop. In live runtime mode
@@ -31,7 +31,8 @@ import type { SymbolName } from './types';
 function buildSymbols(): Record<string, InfoSymbolIcon> {
 	const names = new Set(paytable().map((entry) => entry.on.of));
 	for (const section of gameInfo().sections) {
-		for (const block of section.blocks) if (block.icon) names.add(block.icon);
+		for (const block of section.blocks)
+			if (block.picture?.kind === 'symbol') names.add(block.picture.id);
 	}
 	const symbols: Record<string, InfoSymbolIcon> = {};
 	for (const name of names) {
@@ -108,18 +109,28 @@ const gameInfo = (): GameInfo =>
 const colour = (hex: string | undefined): number | undefined =>
 	hex ? Number.parseInt(hex.slice(1), 16) : undefined;
 
-/** `info.theme`'s font and `#rrggbb` colours as the overlay's numeric theme; unset ⇒ its defaults. */
+/** `info.theme`'s font, `#rrggbb` colours, dim and page bottom as the overlay's numeric theme;
+ *  unset ⇒ its defaults. The opacity is clamped here: the validator reports one out of range, but
+ *  a stored one still draws. */
 const theme = ({
 	fontFamily,
 	titleColor,
 	textColor,
 	accentColor,
+	headingColor,
+	backgroundColor,
+	backgroundAlpha,
+	bottom,
 }: GameInfo['theme']): InfoTheme => {
 	const out: InfoTheme = {
 		fontFamily,
 		titleColor: colour(titleColor),
 		textColor: colour(textColor),
 		accentColor: colour(accentColor),
+		headingColor: colour(headingColor),
+		dimColor: colour(backgroundColor),
+		dimAlpha: backgroundAlpha === undefined ? undefined : Math.min(1, Math.max(0, backgroundAlpha)),
+		bottom,
 	};
 	return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 };

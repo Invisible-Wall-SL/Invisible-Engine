@@ -835,7 +835,14 @@
 			'style.verticalAlign',
 			componentParams,
 		);
+		const wordWrapWidth = resolveBoundValue(
+			node.paramBindings,
+			'style.wordWrapWidth',
+			componentParams,
+		);
 		const overrides: Partial<TextStyle> = boundTextOutline(node.paramBindings, componentParams);
+		if (typeof wordWrapWidth === 'number' && wordWrapWidth > 0)
+			overrides.wordWrapWidth = wordWrapWidth;
 		if (typeof fontFamily === 'string') overrides.fontFamily = fontFamily;
 		if (typeof fontSize === 'number') overrides.fontSize = fontSize;
 		if (typeof fill === 'number') overrides.fill = fill;

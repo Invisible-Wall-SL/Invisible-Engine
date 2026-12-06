@@ -10,10 +10,25 @@ import {
 	VISIBILITY_SOURCE_KEYS,
 	type SignalScopeKind,
 } from './componentCatalog';
+import {
+	INFO_RULE_BLOCK_HEIGHT,
+	INFO_RULE_BLOCK_WIDTH,
+	INFO_RULE_BODY_SIZE,
+	INFO_RULE_HEADING_SIZE,
+	INFO_RULE_ICON_SIZE,
+	INFO_RULE_TEXT_WIDTH,
+	INFO_RULE_TEXT_X,
+} from './infoRuleCard';
 import { kindCapabilities, type KindCapabilityConfig } from './kindCapabilities';
 import { POT_SKIN_PARAMS } from './potSkin';
 import { WHEEL_SKIN_PARAMS } from './wheelSkin';
-import { SM_ANY_STATE, type ComponentDef, type ComponentParam, type LayoutNode } from './types';
+import {
+	SM_ANY_STATE,
+	type ComponentDef,
+	type ComponentParam,
+	type LayoutNode,
+	type ValueBinding,
+} from './types';
 
 /**
  * Built-in component defs — the code path that makes a {@link ComponentDef}
@@ -2050,19 +2065,17 @@ const INFO_SYMBOL_ICON_SIZE = 104;
 /** A rig's bounds are tight to its art, so at an equal box it reads bigger than a padded sprite
  *  (the coded page's `RIG_ICON_FILL`). */
 const INFO_RIG_ICON_FILL = 0.55;
-export const INFO_RULE_BLOCK_WIDTH = 960;
-/** The rules block's design height — its stride until a measured column has drawn it. */
-export const INFO_RULE_BLOCK_HEIGHT = 90;
-const INFO_RULE_ICON_SIZE = 96;
-const INFO_RULE_HEADING_SIZE = 34;
-const INFO_RULE_BODY_SIZE = 26;
-/** The text column: the block's width less the icon column on its right. */
-const INFO_RULE_TEXT_WIDTH = INFO_RULE_BLOCK_WIDTH - INFO_RULE_ICON_SIZE - 40;
 export const PAYLINE_GRID_WIDTH = 220;
 export const PAYLINE_GRID_HEIGHT = 110;
 
 /** The rig twin of a card's icon sprite: a symbol whose static art is a rig plays it here. */
-const infoIconRig = (id: string, x: number, y: number, size: number): LayoutNode => ({
+const infoIconRig = (
+	id: string,
+	x: number,
+	y: number,
+	size: number,
+	valueBindings?: ValueBinding[],
+): LayoutNode => ({
 	id,
 	label: 'Icon rig',
 	kind: 'spine',
@@ -2074,7 +2087,27 @@ const infoIconRig = (id: string, x: number, y: number, size: number): LayoutNode
 	height: size * INFO_RIG_ICON_FILL,
 	loop: true,
 	paramBindings: { assetKey: 'iconRig', defaultAnimation: 'iconAnimation' },
+	...(valueBindings ? { valueBindings } : {}),
 });
+
+/** A number param added as it is (identity, unclamped) to `target`, or multiplied in (`scale`). */
+const byParam = (target: ValueBinding['target'], param: string): ValueBinding => ({
+	target,
+	param,
+	inMin: 0,
+	inMax: 1,
+	outMin: 0,
+	outMax: 1,
+	clamp: false,
+});
+/** The `infoRuleBlock` picture's place and size, fed per block (`infoRuleBlockLayout`). */
+const INFO_RULE_PICTURE_BINDINGS: ValueBinding[] = [
+	byParam('x', 'pictureX'),
+	byParam('y', 'pictureY'),
+	byParam('scale', 'pictureScale'),
+];
+/** The `infoRuleBlock` texts' offset beside or under the picture. */
+const INFO_RULE_TEXT_BINDINGS: ValueBinding[] = [byParam('x', 'textX'), byParam('y', 'textY')];
 
 /** The icon params every info card takes from its item — a sprite region, or a rig and animation. */
 const INFO_ICON_PARAMS: ComponentParam[] = [
@@ -2177,8 +2210,11 @@ export const INFO_SYMBOL_ROW_DEF: ComponentDef = {
 
 /**
  * One BLOCK of a rules page: its heading (the figure appended, as the coded page prints it), its
- * wrapping body, and the symbol it names drawn in a column on its right. Heights differ with the
- * text, so the seeded rules screen stacks these in a MEASURED, scrolling column — never shrunk.
+ * wrapping body, and its picture — a symbol's art or an atlas region — left, right or above the
+ * text at its authored size. The authored pose is a medium picture on the left; each block's
+ * `pictureX` / `pictureY` / `pictureScale` / `textX` / `textY` / `textWidth` move it from there
+ * (`infoPages.ts` `infoRuleBlockLayout`). Heights differ with the text, so the seeded rules screen
+ * stacks these in a MEASURED, scrolling column — never shrunk.
  */
 export const INFO_RULE_BLOCK_DEF: ComponentDef = {
 	id: 'infoRuleBlock',
@@ -2209,27 +2245,30 @@ export const INFO_RULE_BLOCK_DEF: ComponentDef = {
 			},
 			{
 				id: 'infoRuleBlock-icon',
-				label: 'Icon',
+				label: 'Picture',
 				kind: 'sprite',
-				x: INFO_RULE_BLOCK_WIDTH - INFO_RULE_ICON_SIZE * 0.5,
+				x: INFO_RULE_ICON_SIZE * 0.5,
 				y: INFO_RULE_ICON_SIZE * 0.5,
 				anchor: { x: 0.5, y: 0.5 },
 				assetKey: '',
 				width: INFO_RULE_ICON_SIZE,
 				height: INFO_RULE_ICON_SIZE,
-				paramBindings: { assetKey: 'iconKey' },
+				keepAspect: true,
+				paramBindings: { assetKey: 'iconKey', region: 'pictureFrame' },
+				valueBindings: INFO_RULE_PICTURE_BINDINGS,
 			},
 			infoIconRig(
 				'infoRuleBlock-rig',
-				INFO_RULE_BLOCK_WIDTH - INFO_RULE_ICON_SIZE * 0.5,
+				INFO_RULE_ICON_SIZE * 0.5,
 				INFO_RULE_ICON_SIZE * 0.5,
 				INFO_RULE_ICON_SIZE,
+				INFO_RULE_PICTURE_BINDINGS,
 			),
 			{
 				id: 'infoRuleBlock-heading',
 				label: 'Heading',
 				kind: 'text',
-				x: 0,
+				x: INFO_RULE_TEXT_X,
 				y: 0,
 				anchor: { x: 0, y: 0 },
 				text: 'HEADING',
@@ -2246,14 +2285,16 @@ export const INFO_RULE_BLOCK_DEF: ComponentDef = {
 					'style.fontFamily': 'fontFamily',
 					'style.fontSize': 'headingSize',
 					'style.fill': 'headingColor',
+					'style.wordWrapWidth': 'textWidth',
 				},
+				valueBindings: INFO_RULE_TEXT_BINDINGS,
 				preview: { style: 'text', textParam: 'heading' },
 			},
 			{
 				id: 'infoRuleBlock-body',
 				label: 'Body',
 				kind: 'text',
-				x: 0,
+				x: INFO_RULE_TEXT_X,
 				y: INFO_RULE_HEADING_SIZE * 1.6,
 				anchor: { x: 0, y: 0 },
 				text: 'The rule, in a sentence or two.',
@@ -2271,7 +2312,9 @@ export const INFO_RULE_BLOCK_DEF: ComponentDef = {
 					'style.fontFamily': 'fontFamily',
 					'style.fontSize': 'bodySize',
 					'style.fill': 'textColor',
+					'style.wordWrapWidth': 'textWidth',
 				},
+				valueBindings: INFO_RULE_TEXT_BINDINGS,
 				preview: { style: 'text', textParam: 'body' },
 			},
 		],
@@ -2285,6 +2328,10 @@ export const INFO_RULE_BLOCK_DEF: ComponentDef = {
 		{ key: 'heading', kind: 'string', engineProvided: true },
 		{ key: 'body', kind: 'string', engineProvided: true },
 		...INFO_ICON_PARAMS,
+		{ key: 'pictureFrame', kind: 'string', engineProvided: true },
+		...(['pictureX', 'pictureY', 'pictureScale', 'textX', 'textY', 'textWidth'] as const).map(
+			(key): ComponentParam => ({ key, kind: 'number', engineProvided: true }),
+		),
 	],
 };
 
