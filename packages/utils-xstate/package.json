@@ -9,12 +9,12 @@
 		"lint": "eslint *.ts*"
 	},
 	"devDependencies": {
-		"eslint": "10.15.0",
+		"eslint": "10.16.0",
 		"eslint-config-custom": "workspace:*"
 	},
 	"dependencies": {
 		"xstate": "5.33.4",
-		"svelte": "5.57.3",
+		"svelte": "5.60.1",
 		"utils-shared": "workspace:*",
 		"state-shared": "workspace:*",
 		"constants-shared": "workspace:*",
