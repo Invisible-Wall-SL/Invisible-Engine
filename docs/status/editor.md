@@ -170,6 +170,14 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-04 — **Sprites choose which axes of their box they fill.** A placed sprite always
+  stretched to its width × height. New sprite field `boxFit` (`'none' | 'width' | 'height'`,
+  absent ⇒ stretch both, so every existing game is unchanged), shown in Properties → Sprite as
+  **Fill X** / **Fill Y**: one axis on fills that side and keeps the art's ratio on the other,
+  both off draws the art at its natural size × scale. One rule, `spriteBoxFitSize`
+  (`engine-layout/spriteBoxFit.ts`), sizes it in the game (`LayoutNodeView`, the Salmons
+  `propDraw`) and in the editor (`boxFitTransform` in `EditorCanvas`, the prop stage pictures);
+  `keepAspect` applies only while both fill. Gate: `packages/engine-layout/spriteBoxFit.fixture.ts`.
 - 2026-12-04 — **Rigs and text draw at their own place in the layer order.** Inside one depth
   segment the editor stacks 2D → rig → text → FX, so a sprite after a rig or text, or a rig after
   text, drew under it although the game draws it on top. `depthSegments` now gives each node's art

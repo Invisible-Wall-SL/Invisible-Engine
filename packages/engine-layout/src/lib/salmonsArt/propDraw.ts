@@ -7,6 +7,7 @@ import { PROP_COMPONENTS, PROP_TIMELINES } from '../propComponents';
 import { drawPropGraphic, propScalar, type PropGraphicProps } from '../propGraphic';
 import { settledPropStates } from '../propPieces';
 import { getComponent } from '../registerComponents';
+import { spriteBoxFitSize, type SpriteBoxFit } from '../spriteBoxFit';
 import { stateMachineTimelines } from '../componentTimelines';
 import type { CinematicDoc, ComponentDef, LayoutNode } from '../types';
 
@@ -197,14 +198,20 @@ const boundNumber = (node: LayoutNode, field: string, scope: Scope): number | un
 };
 
 /** A sprite sized to its node's box, as `<LayoutNodeView>` sizes one: both sides, one keeping the
- *  frame's ratio, or inside the box with `keepAspect`. No box ⇒ the frame's own size. */
+ *  frame's ratio, or inside the box with `keepAspect`; a sprite's `boxFit` picks the axes it fills.
+ *  No box ⇒ the frame's own size. */
 function sized(
 	sprite: Sprite,
-	node: { width?: number; height?: number; keepAspect?: boolean },
+	node: { width?: number; height?: number; keepAspect?: boolean; boxFit?: SpriteBoxFit },
 ): void {
 	const { width, height } = node;
 	const w = sprite.texture.width || 1;
 	const h = sprite.texture.height || 1;
+	const fitted = spriteBoxFitSize(node.boxFit, node, { x: 1, y: 1 }, { w, h });
+	if (fitted) {
+		sprite.scale.set(fitted.width / w, fitted.height / h);
+		return;
+	}
 	if (width !== undefined && height !== undefined) {
 		if (node.keepAspect) sprite.scale.set(Math.min(width / w, height / h));
 		else sprite.scale.set(width / w, height / h);
