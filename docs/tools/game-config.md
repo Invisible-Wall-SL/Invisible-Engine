@@ -1444,8 +1444,36 @@ listed for translation.
   place of its symbol, large and above its text. A picture you pick for a rule, or removing its
   picture, still wins. Unticked, every rule goes back to its symbol; the captured images stay in
   the project (the **Images** tab) and ticking the box brings them back. Beside the box: how many
-  captured pictures the project holds (_2 captured_, or _None captured yet_). Nothing on this page
-  takes the captures yet; the row only uses the ones the project already has.
+  captured pictures the project holds (_2 captured_, or _None captured yet_).
+
+  **Capture feature pictures** (the camera button at the end of that row; hover its ⓘ for what it
+  does) takes them. The pipeline plays each feature of the game in a headless browser and keeps
+  one picture of the board per rule: the scatter, the free spins award and retrigger, line wins,
+  how wins pay, and — where the game has them — expanding or growing wilds, a Book-of expanding
+  symbol, Hold and Win respins and pots. It takes a few minutes and runs on the server, so you can keep editing, switch tools or close the
+  page; the row shows where it stands when you come back. A new capture replaces the earlier
+  picture of the same rule.
+
+  - **It plays the saved config.** Unsaved edits are not in the pictures, and capturing does not
+    save: press **Save** first if they should be. With unsaved edits the button's tooltip says so.
+  - **What the row says:**
+    - nothing — no capture has run for this project;
+    - _Preparing the capture…_, then _Capturing 5 pictures…_ — one is running. The button is off
+      until it ends: a project has one capture at a time, whoever started it;
+    - _5 captured, 1 skipped_ — the last capture's result. **Why**, beside it, lists each skipped
+      rule and the reason (a wait timed out, the game has no such feature in play…). The new
+      pictures show on their rules straight away, without a reload;
+    - _This game has no feature to picture_ — none of its rules has a capture;
+    - _Capture failed: …_ or _Capture timed out: …_, in red — nothing was taken, with the reason
+      (**Why** lists the rules when they failed for different reasons). The rules keep the
+      pictures they had. A capture is given up after 20 minutes. Press the button to try again;
+    - _Pictures are older than the game's art — capture again_, in amber — the symbol art, the
+      main layout, the grid or the engine version changed since the newest capture. The old
+      pictures still show; press the button to retake them. Text, paytable and RTP changes never
+      cause it;
+    - _Capture is not set up_ — this launcher has no capture service; the button is off. Images
+      you upload yourself (the **Images** tab) still work.
+  - The button is also off while another author holds the config (read-only).
 
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game

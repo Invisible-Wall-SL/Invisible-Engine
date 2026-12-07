@@ -341,6 +341,17 @@ callback URL. One play at a time; the rest queue in memory.
   `scripts/info-shots/`, so the service **must be redeployed** (its Watch Paths include it) before a
   launcher that sends `mode` can be used; an old image would ignore `mode` and play the regression
   screens. No new variable, no new credential.
+  - **Its callback** goes to `${ORIGIN}/api/game-config/info-shots/capture/callback?job=<jobRef>`,
+    signed and verified as the Director one is (the bearer token bound to that URL, plus
+    `X-Draft-Signature`, both with `DRAFT_PLAYER_SECRET`). The same `ORIGIN` rule applies. The
+    capture is started in `/config` → Game info (**Capture feature pictures**); its job is a row
+    of `info_shot_jobs` (`infoShotJobs.ts`).
+  - **Not configured:** with `DRAFT_PLAYER_URL` or `DRAFT_PLAYER_SECRET` unset the button is off
+    (_Capture is not set up_), the start answers 503 `no_player` and the callback route 503.
+  - **A lost callback** (the launcher was redeploying while the player called) is recovered by a
+    `/progress` read the next time someone reads that job's status, at most every 30 seconds;
+    nothing is re-armed at boot. A redeploy of the player loses the play: the job fails and the
+    capture is pressed again.
 
 **Owner set-up (once),** in the **existing** Railway project (as for the worker):
 
@@ -947,7 +958,8 @@ code default, so the dashboard need not set it):
 - **QA's draft play** (ADR-0010): `DRAFT_PLAYER_URL` (the private `draft-player` service, no code
   default) and `DRAFT_PLAYER_SECRET` (secret, the SAME value as the player's). It signs the launcher's
   `POST <url>/play` and `/progress`, and mints and verifies the callback to
-  `POST /api/director/drafts/callback`. `DRAFT_PLAYER_URL` unset → `build.play_draft` fails at once
+  `POST /api/director/drafts/callback`. The same two variables serve `/config`'s **Capture feature
+  pictures** (callback `POST /api/game-config/info-shots/capture/callback`); unset, that button is off. `DRAFT_PLAYER_URL` unset → `build.play_draft` fails at once
   as `no_player` and QA reports the draft as not played. The value is the private URL
   `http://draft-player.railway.internal:8080` (see "Invisible Director draft player").
 - **Admin → Costs** (all optional): `RAILWAY_API_TOKEN`, `RAILWAY_PROJECT_ID`, `CF_ACCOUNT_ID`,

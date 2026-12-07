@@ -789,6 +789,55 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Game info pages Phase 6B, the job half: Capture feature pictures in `/config`**
+  (`docs/design/game-info-pages.md` §8.2 "6B job half — built" for what differs from the plan;
+  same branch). How to use it: [tools/game-config](../tools/game-config.md) "Game info",
+  **Capture feature pictures**. ⏳ Built, fixture-checked and played end to end locally; not yet
+  run against the deployed draft player or real R2 (see _Not verified_). Publish does not call it
+  yet (§8.3, Phase 6C).
+  - **Table** `info_shot_jobs` (migration `0055_info_shot_jobs`): job ref, client, project,
+    source (`project` or `snapshot` + its id), reason (`manual` | `publish`), who asked, state,
+    basis, draft id, slot count, the result (`taken` / `unchanged` counts and each skipped slot's
+    reason), an error text, created / updated / finished times and the settle's claim.
+    `info_shot_jobs_project_idx` serves "the project's latest job"; `info_shot_jobs_active_idx`
+    (unique, partial) allows one active job per project.
+  - **Module** `src/lib/server/infoShotJobs.ts` (its statements: `infoShotJobsStore.ts`; the
+    states, the route's answer and the page's wording: `$lib/infoShotCapture.ts`). What Phase 6C
+    calls: `requestInfoShotCapture(scope, { source, reason, userId })`,
+    `infoShotCaptureStatus(scope)` (missing = `captured === 0`, or `stale`), `latestInfoShotJob`
+    and, to drive a job whose callback was lost, `resumeInfoShotCapture(scope)`.
+  - **Routes:** `GET` / `POST /api/game-config/info-shots/capture?project=` (the `/config` tool
+    gate, then the project scope) and `POST …/capture/callback?job=` (no session; the bearer token
+    and `X-Draft-Signature`, as Director's play callback).
+  - **`/config`:** `InfoShotCapture.svelte` in `GameInfoSection`'s `captureControls` seam;
+    `IconButton` gained a `capture` icon. It polls every 4 s only while a job is active and reads
+    the image list again when one lands.
+  - **Guard:** `check:info-shot-jobs` (125 checks, chained from the root `check:game-info`, found
+    by `check:all`): the real module, the real `infoShotPlay.ts` and the three route handlers over
+    an in-memory R2 and a signature-verifying stand-in for the player. The table is an in-memory
+    twin of the store, or the real statements when `INFO_SHOT_JOBS_DATABASE_URL` names a migrated
+    Postgres. `check:launcher-gates` lists the new session route among those that take a project.
+  - **Verified:** that gate on both stores (Postgres 16 in the sandbox); 20 planted mutants
+    (signature or token not checked, expiry or the one-job rule dropped, a gate swallowed, stale
+    judged wrongly…) each fail it; migration 0055 applied by the boot migrator to a database at
+    0054; `pnpm check:game-info`; `check:svelte` at the launcher's baseline (44); the build;
+    `check:launcher-gates`; `check:undefined-names`; eslint and prettier on the changed files.
+    **A local round trip:** the real `services/draft-player` service on a port, the real headless
+    shell, the `cg-lines` stand-in game on the working-tree runtime: the start answered in 36 ms,
+    the play ran 20 s, the signed callback reached the real route over http, and the job ended
+    `applied` with five 595 × 378 WebPs indexed at its basis and no staging left; a change of the
+    symbols doc then read as stale. **The button** in a throwaway harness (Chromium): every
+    state, no poll while idle, about one every 4 s while capturing, none after leaving the page
+    or after the job ended, one read of the image list when it landed and the pictures on their
+    rules without a reload.
+  - **Not verified:** the deployed draft player (it must be redeployed with `scripts/info-shots/`
+    first, `docs/INFRA.md`), real R2 presigned URLs, and the callback over the public internet;
+    the real draft freeze inside a capture (the round trip wrote the stand-in game in its place;
+    the freeze is the one Director's `request_draft` uses); migration 0055 on production; the
+    signed-in `/config` page against the live routes (the harness stubbed them; the handlers were
+    driven by the gate and the round trip); a real play of any kind but lines through the job.
+  - **Republish:** no — launcher only. No runtime file changed.
+
 - 2026-12-07 — **Game info pages Phase 6B, the applying half: a captured feature picture is its
   rule's default** (`docs/design/game-info-pages.md` §8.2 "Applying" / "Keys"; same branch). How to
   use it: [tools/game-config](../tools/game-config.md) "Game info", **Use captured pictures**.

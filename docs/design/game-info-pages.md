@@ -578,12 +578,46 @@ into `draftFreeze.ts`; `planInfoShotSlots`, `freezeInfoShotSource`, `startInfoSh
 `applyInfoShotReport`, `infoShotBasis`). **The crop happens in the player, at capture**, not in the launcher: the game's
 determinism probe reports the board rect and CDP clips + encodes WebP (no `sharp` round trip). The
 launcher still re-checks every file with the 6A upload checks. Applying is idempotent (an unchanged
-shot writes nothing). There is no jobs table or route yet: those belong to the job half. Not
+shot writes nothing). The jobs table and the routes are the job half, below. Not
 captured: the plain `wild` rule outside the expanding-wild scenario, jackpot (no info rule exists for
 it) and the buy-feature confirm panel. The crop shows the board only (HUD hidden), a pot rule's crop includes the pots, and the waits are
 state-based (`waitState`, see `services/draft-player/README.md`). Still weak: the stand-in fixtures
 have no respin cell art or frame, so a Hold and Win respin shot is coins on the stage; a held coin's
 value is kept in the picture (`keepText`), so it carries the test currency's symbol.
+
+**6B job half — built (2026-12-07).** Table `info_shot_jobs` (migration 0055), the module
+`apps/launcher-api/src/lib/server/infoShotJobs.ts` (statements in `infoShotJobsStore.ts`, the
+states and the page's wording in `$lib/infoShotCapture.ts`), the routes
+`/api/game-config/info-shots/capture` (GET, POST) and `…/capture/callback`, and the button
+(`InfoShotCapture.svelte`, in the `captureControls` seam). Where it differs from the plan above:
+
+- **States.** `queued` → `playing` → `applied` | `failed` | `expired`. `queued` is the row before
+  the play is handed over: the request answers as soon as the row exists, and the freeze and the
+  signed `/play` run after it. `playing` is once the player answered 202.
+- **The row holds no slot list and no draft.** It keeps the slot count, the draft id, the basis,
+  and at the end the counts and each skipped slot's reason. The slots travel in the `/play` body
+  and come back in the report.
+- **One active job per project**, enforced by a partial unique index, so two requests at once
+  cannot both start a play; the second is answered the running job. Publish (§8.3) and the button
+  share that one slot.
+- **Expiry.** A `playing` job is given up 20 minutes after it was created, a `queued` one (its
+  hand-over never recorded) after 5. It is expired by the next read or request, lazily; its
+  staging is deleted and the player is told to drop the play.
+- **The poll is not a timer.** Director arms an in-process watch and re-arms it at boot. Here the
+  fallback is one bounded `/progress` read made when someone reads the job's status
+  (`resumeInfoShotCapture`, at most every 30 seconds per job), so nothing is armed at boot. A job
+  whose callback was lost and whose status nobody reads stays `playing` until it is read; the
+  player keeps a result for an hour. A player that no longer knows the play fails the job; it is
+  not submitted again.
+- **Settled once.** The callback and the `/progress` read both go through
+  `completeInfoShotCapture`, which takes a claim on the row before applying the report. A
+  redelivery, or a play that outlived its job, changes nothing.
+- **A finished play that stored no picture ends `failed`**, with the slots' reasons kept.
+- **Stale** is read off the index, not the job: the newest captured entry's `basis` against
+  `infoShotBasis` now. A rule the game no longer has keeps its old picture, and that must not
+  read as stale for ever. It is not judged while a job is active.
+- **A kind with no script** and **a launcher with no capture service** are refused before a row
+  is written. Everything that stops a play after that is the job's `failed` reason.
 
 ### 8.3 Phase 6C — at Publish
 
