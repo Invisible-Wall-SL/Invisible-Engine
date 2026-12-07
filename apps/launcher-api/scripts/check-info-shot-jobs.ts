@@ -893,6 +893,58 @@ console.log('5. a hand-over that cannot go through');
 	);
 	check('and no staging is left', stagingOf(C, nothing.jobRef).length === 0);
 	seedProject('game_c');
+
+	// Publish's source: a published snapshot, played from its own files.
+	const snapshotId = '20261207T101530Z-3fa9';
+	const published = `${SUB.published('acme', 'game_c')}/${snapshotId}/`;
+	put(`${published}runtime.json`, JSON.stringify({ config: linesConfig() }));
+	put(`${published}deploy/a.png`, 'x');
+	const fromSnapshot = { kind: 'snapshot' as const, snapshotId };
+	const published1 = await jobs.requestInfoShotCapture(
+		C,
+		{ source: fromSnapshot, reason: 'publish', userId: null },
+		deps,
+	);
+	const snap = (await published1.submission)!;
+	const snapPlay = player.plays.get(snap.jobRef);
+	check(
+		'a capture of a published snapshot, asked by Publish: playing, the row says which',
+		snap.state === 'playing' &&
+			same([snap.source, snap.snapshotId, snap.reason], ['snapshot', snapshotId, 'publish']) &&
+			snap.draftId === snapshotId,
+		snap,
+	);
+	check(
+		'its play reads the snapshot’s own files; only draft.json is staged',
+		!!snapPlay &&
+			same(stagingOf(C, snap.jobRef), [`${infoShotCapturePrefix(C, snap.jobRef)}draft.json`]),
+		stagingOf(C, snap.jobRef),
+	);
+	await callBack(snap.jobRef, { status: 'finished', report: playOut(snap.jobRef) });
+	const snapDone = await store.getInfoShotJob(snap.jobRef);
+	check(
+		'and lands like any other, leaving the snapshot’s files alone',
+		snapDone?.state === 'applied' &&
+			snapDone.result?.taken === snapPlay?.put.shots.length &&
+			under(published).length === 2,
+		snapDone,
+	);
+	for (const key of under(`${SUB.infoShots('acme', 'game_c')}/`)) bucket.delete(key);
+	const missing = await jobs.requestInfoShotCapture(
+		C,
+		{
+			source: { kind: 'snapshot', snapshotId: '20260101T000000Z-0000' },
+			reason: 'publish',
+			userId: null,
+		},
+		deps,
+	);
+	const noSnapshot = (await missing.submission)!;
+	check(
+		'a snapshot that does not exist ⇒ failed with that reason',
+		noSnapshot.state === 'failed' && /snapshot/.test(noSnapshot.error ?? ''),
+		noSnapshot,
+	);
 }
 
 // ── 6. the callback ─────────────────────────────────────────────────────────────────────────────
