@@ -13,6 +13,7 @@
 		GAME_INFO_PICTURE_SIZES,
 		INFO_LAYOUT_KINDS,
 		INFO_PAGE_DEFAULT_BOTTOM,
+		INFO_PAGE_DEFAULT_RIGHT,
 		infoPictureLayout,
 		type GameConfigDoc,
 		type GameConfigIssue,
@@ -44,6 +45,7 @@
 		setCustomBlockText,
 		setInfoBackgroundAlpha,
 		setInfoPageBottom,
+		setInfoPageRight,
 		setInfoTheme,
 		setPageHidden,
 		setPageTitle,
@@ -53,11 +55,14 @@
 	import InfoPicture from './InfoPicture.svelte';
 	import {
 		clampInfoPageBottom,
+		clampInfoPageRight,
 		infoAlphaPercent,
 		infoColours,
 		infoDimCss,
 		infoPageBottomLimit,
 		infoPageFrame,
+		infoPageFrameCaption,
+		infoPageRightLimit,
 		infoPictureBox,
 		infoPictureName,
 		infoPictureState,
@@ -182,7 +187,48 @@
 					b.id,
 				);
 	};
+	/**
+	 * The page's two edges a layout can move, one row of fields each: what the row is called, the
+	 * `info.theme` key it stores under, and its defaults, limit, clamp and setter.
+	 */
+	const PAGE_EDGES = [
+		{
+			key: 'bottom',
+			label: 'Page bottom',
+			defaults: INFO_PAGE_DEFAULT_BOTTOM,
+			limit: infoPageBottomLimit,
+			clamp: clampInfoPageBottom,
+			set: setInfoPageBottom,
+			help:
+				'Where the info page and its background stop, in pixels up from the bottom of each ' +
+				"layout's reference screen, so the bottom HUD (balance, bet, spin) stays visible under " +
+				"it. Raise it when your HUD is taller than the engine's; an empty field is the engine's " +
+				'default, shown in grey. A figure past what a layout takes is brought back to its limit. ' +
+				'The frame under the preview draws it.',
+		},
+		{
+			key: 'right',
+			label: 'Page right',
+			defaults: INFO_PAGE_DEFAULT_RIGHT,
+			limit: infoPageRightLimit,
+			clamp: clampInfoPageRight,
+			set: setInfoPageRight,
+			help:
+				'Where the info page and its background stop, in pixels in from the right edge of each ' +
+				"layout's reference screen, so a HUD column beside the board stays visible. The engine's " +
+				'landscape HUD has one (auto spin, bet, turbo), so landscape keeps clear of it by ' +
+				'default; 0 is no right edge: the page fills the screen. An empty field is the ' +
+				"engine's default, shown in grey. A figure past what a layout takes is brought back to " +
+				'its limit. The frame under the preview draws it.',
+		},
+	] as const;
 	const themeIssues = $derived(issuesFor('info.theme'));
+	/** The theme's issues that belong to no page-edge row: shown under the colours. */
+	const lookIssues = $derived(
+		themeIssues.filter(
+			(i) => !PAGE_EDGES.some((edge) => i.path.startsWith(`info.theme.${edge.key}`)),
+		),
+	);
 
 	/**
 	 * What a text field shows while it is being typed in, by field key. A setter normalizes what it
@@ -231,12 +277,15 @@
 		{ key: 'accentColor', label: 'Accent', shows: 'accent' },
 		{ key: 'backgroundColor', label: 'Background', shows: 'background' },
 	];
-	/** The layout the page-height schematic draws; focusing a layout's bottom field picks it. */
+	/** The layout the page schematic and the preview draw; focusing a layout's page-edge field
+	 *  picks it. */
 	let frameKind = $state<InfoLayoutKind>('desktop');
 	const frame = $derived(infoPageFrame(theme, frameKind));
 	/** The schematic's longer side, in CSS px. */
 	const FRAME_SIDE = 190;
 	const frameScale = $derived(FRAME_SIDE / Math.max(frame.width, frame.height));
+	/** The narrowest side strip, in CSS px, that still fits its (upright) label. */
+	const SIDE_LABEL_MIN = 12;
 
 	/** Native drag between rows of one list: `kind` keeps a page from landing among blocks. */
 	let drag = $state<{ kind: 'page' | 'block'; id: string } | null>(null);
@@ -347,53 +396,49 @@
 			the game behind the page: 100% hides the game, 0% leaves it in full view.
 		</InfoTip>
 	</div>
-	<div class="theme">
-		<InfoTip label="Page bottom">
-			Where the info page and its background stop, in pixels up from the bottom of each layout's
-			reference screen, so the bottom HUD (balance, bet, spin) stays visible under it. Raise it when
-			your HUD is taller than the engine's; an empty field is the engine's default, shown in grey. A
-			figure past what a layout takes is brought back to its limit. The frame under the preview
-			draws it.
-		</InfoTip>
-		{#each INFO_LAYOUT_KINDS as kind (kind)}
-			{@const stored = theme.bottom?.[kind]}
-			<label>
-				<span>{capitalized(kind)}</span>
-				<input
-					class="bottom"
-					type="number"
-					min="0"
-					max={infoPageBottomLimit(kind)}
-					step="1"
-					value={draftOf(`bottom/${kind}`, stored === undefined ? '' : String(stored))}
-					placeholder={String(INFO_PAGE_DEFAULT_BOTTOM[kind])}
-					oninput={typed(`bottom/${kind}`)}
-					onchange={() =>
-						commitDraft(`bottom/${kind}`, (v) =>
-							setInfoPageBottom(
-								doc,
-								kind,
-								v.trim() ? clampInfoPageBottom(kind, Number(v)) : undefined,
-							),
-						)}
-					onfocus={() => (frameKind = kind)}
-					aria-label="Page bottom on {kind}, in pixels"
-					disabled={readOnly}
-				/>
-				<span class="muted">px</span>
-				{#if stored !== undefined}
-					<IconButton
-						icon="reset"
-						label="{capitalized(kind)}: engine default ({INFO_PAGE_DEFAULT_BOTTOM[kind]} px)"
-						onclick={() => setInfoPageBottom(doc, kind, undefined)}
+	{#each lookIssues as issue (issue.path + issue.message)}
+		<p class="inline-issue {issue.severity}">{issue.message}</p>
+	{/each}
+	{#each PAGE_EDGES as edge (edge.key)}
+		<div class="theme">
+			<InfoTip label={edge.label}>{edge.help}</InfoTip>
+			{#each INFO_LAYOUT_KINDS as kind (kind)}
+				{@const stored = theme[edge.key]?.[kind]}
+				{@const draft = `${edge.key}/${kind}`}
+				<label>
+					<span>{capitalized(kind)}</span>
+					<input
+						class="edge"
+						type="number"
+						min="0"
+						max={edge.limit(kind)}
+						step="1"
+						value={draftOf(draft, stored === undefined ? '' : String(stored))}
+						placeholder={String(edge.defaults[kind])}
+						oninput={typed(draft)}
+						onchange={() =>
+							commitDraft(draft, (v) =>
+								edge.set(doc, kind, v.trim() ? edge.clamp(kind, Number(v)) : undefined),
+							)}
+						onfocus={() => (frameKind = kind)}
+						aria-label="{edge.label} on {kind}, in pixels"
 						disabled={readOnly}
 					/>
-				{/if}
-			</label>
+					<span class="muted">px</span>
+					{#if stored !== undefined}
+						<IconButton
+							icon="reset"
+							label="{edge.label} on {kind}: engine default ({edge.defaults[kind]} px)"
+							onclick={() => edge.set(doc, kind, undefined)}
+							disabled={readOnly}
+						/>
+					{/if}
+				</label>
+			{/each}
+		</div>
+		{#each issuesFor(`info.theme.${edge.key}`) as issue (issue.path + issue.message)}
+			<p class="inline-issue {issue.severity}">{issue.message}</p>
 		{/each}
-	</div>
-	{#each themeIssues as issue (issue.path + issue.message)}
-		<p class="inline-issue {issue.severity}">{issue.message}</p>
 	{/each}
 	{#if rigRefs.length}<RigStills wanted={rigRefs} bind:stills={rigStills} />{/if}
 
@@ -824,38 +869,40 @@
 				style:--accent={colours.accent}
 				style:--dim={dim}
 			>
-				{#if !shown}
-					<p class="pv-hidden">Hidden — the game skips this page.</p>
-				{:else}
-					<h3 class="pv-title">{shown.title}</h3>
-					{#if shown.kind !== 'rules'}
-						<p class="pv-body muted">The {shown.kind} is drawn from the math.</p>
-					{/if}
-					{#each shown.blocks as block (block.id)}
-						{@const layout = infoPictureLayout(block)}
-						<div class="pv-block {layout.pictureSide}">
-							{#if block.picture}
-								<span class="pv-pic">
-									<InfoPicture
-										picture={block.picture}
-										size={infoPictureBox(layout.pictureSize, PREVIEW_PICTURE)}
-										{sources}
-									/>
-								</span>
-							{/if}
-							<div class="pv-text">
-								<div class="pv-head">
-									{block.heading}{#if block.figure}
-										— {block.figure.value}{block.figure.unit ? ` ${block.figure.unit}` : ''}{/if}
+				<div class="pv-page" style:margin-right="{frame.sideShare * 100}%">
+					{#if !shown}
+						<p class="pv-hidden">Hidden — the game skips this page.</p>
+					{:else}
+						<h3 class="pv-title">{shown.title}</h3>
+						{#if shown.kind !== 'rules'}
+							<p class="pv-body muted">The {shown.kind} is drawn from the math.</p>
+						{/if}
+						{#each shown.blocks as block (block.id)}
+							{@const layout = infoPictureLayout(block)}
+							<div class="pv-block {layout.pictureSide}">
+								{#if block.picture}
+									<span class="pv-pic">
+										<InfoPicture
+											picture={block.picture}
+											size={infoPictureBox(layout.pictureSize, PREVIEW_PICTURE)}
+											{sources}
+										/>
+									</span>
+								{/if}
+								<div class="pv-text">
+									<div class="pv-head">
+										{block.heading}{#if block.figure}
+											— {block.figure.value}{block.figure.unit ? ` ${block.figure.unit}` : ''}{/if}
+									</div>
+									<div class="pv-body">{block.body}</div>
 								</div>
-								<div class="pv-body">{block.body}</div>
 							</div>
-						</div>
-					{/each}
-				{/if}
+						{/each}
+					{/if}
+				</div>
 			</div>
 			<div class="frame-pick">
-				<div class="seg" role="radiogroup" aria-label="Layout the page height is drawn for">
+				<div class="seg" role="radiogroup" aria-label="Layout the page is drawn for">
 					{#each INFO_LAYOUT_KINDS as kind (kind)}
 						<button
 							type="button"
@@ -872,16 +919,27 @@
 					style:height="{Math.round(frame.height * frameScale)}px"
 					style:--dim={dim}
 				>
-					<div class="frame-page" style:bottom="{frame.hudShare * 100}%">
+					<div
+						class="frame-page"
+						style:bottom="{frame.hudShare * 100}%"
+						style:right="{frame.sideShare * 100}%"
+					>
 						<span style:color={colours.title}>Info page</span>
 					</div>
+					{#if frame.right > 0}
+						<div
+							class="frame-side"
+							style:bottom="{frame.hudShare * 100}%"
+							style:width="{frame.sideShare * 100}%"
+						>
+							{#if frame.right * frameScale >= SIDE_LABEL_MIN}<span>HUD</span>{/if}
+						</div>
+					{/if}
 					<div class="frame-hud" style:height="{frame.hudShare * 100}%">
 						{#if frame.hudShare >= 0.06}<span>HUD</span>{/if}
 					</div>
 				</div>
-				<span class="muted">
-					Stops {frame.bottom} px above the bottom of {frame.width} × {frame.height}
-				</span>
+				<span class="muted">{infoPageFrameCaption(frame)}</span>
 			</div>
 		{/snippet}
 
@@ -889,8 +947,9 @@
 			The page as the coded info screen states it, with every operator figure on (sample bet range
 			and credit value), in the chosen font and colours over a chequered stand-in for the game.
 			Pictures are drawn at their size and side; a rig symbol is a still of its static animation.
-			The frame below is one layout's default reference screen: the page's background above, the
-			strip left to the HUD under it.
+			The frame below is one layout's default reference screen: the page's background, the strip
+			left to the HUD under it and, where the page has a right edge, the strip left beside it. The
+			preview stops at the same right edge for the layout picked there.
 		{/snippet}
 	</EditorPreviewLayout>
 </SectionCard>
@@ -1038,7 +1097,7 @@
 		min-width: 34px;
 		font-variant-numeric: tabular-nums;
 	}
-	.bottom {
+	.edge {
 		width: 64px;
 	}
 	.picture-row {
@@ -1209,15 +1268,18 @@
 	.preview {
 		width: 320px;
 		max-width: 100%;
+		overflow: hidden;
+		border: 1px solid #1d1d26;
+		border-radius: 8px;
+		background: repeating-conic-gradient(#4a4a5c 0% 25%, #6c6c84 0% 50%) 0 0 / 20px 20px;
+		color: var(--text);
+	}
+	/* The page itself: it scrolls and carries the dim, so both stop at the page's right edge. */
+	.pv-page {
 		max-height: 560px;
 		overflow-y: auto;
 		padding: 14px 16px;
-		border: 1px solid #1d1d26;
-		border-radius: 8px;
-		background:
-			linear-gradient(var(--dim), var(--dim)),
-			repeating-conic-gradient(#4a4a5c 0% 25%, #6c6c84 0% 50%) 0 0 / 20px 20px;
-		color: var(--text);
+		background: var(--dim);
 	}
 	.pv-title {
 		margin: 0 0 10px;
@@ -1277,24 +1339,37 @@
 		background: repeating-conic-gradient(#4a4a5c 0% 25%, #6c6c84 0% 50%) 0 0 / 12px 12px;
 	}
 	.frame-page,
+	.frame-side,
 	.frame-hud {
 		position: absolute;
-		left: 0;
-		right: 0;
 		display: grid;
 		place-items: center;
 		font-size: 10px;
 	}
 	.frame-page {
 		top: 0;
+		left: 0;
 		background: var(--dim);
 	}
+	.frame-side,
 	.frame-hud {
-		bottom: 0;
 		box-sizing: border-box;
-		border-top: 1px dashed #7ee0c0;
 		background: rgba(10, 10, 16, 0.55);
 		color: #d8d8e2;
+	}
+	.frame-side {
+		top: 0;
+		right: 0;
+		border-left: 1px dashed #7ee0c0;
+	}
+	.frame-side span {
+		writing-mode: vertical-rl;
+	}
+	.frame-hud {
+		left: 0;
+		right: 0;
+		bottom: 0;
+		border-top: 1px dashed #7ee0c0;
 	}
 	.pv-hidden {
 		font-size: 12px;

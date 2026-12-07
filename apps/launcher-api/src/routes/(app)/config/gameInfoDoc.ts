@@ -2,6 +2,7 @@ import {
 	HARVEST_INFO_CTX,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PAGE_DEFAULT_BOTTOM,
+	INFO_PAGE_DEFAULT_RIGHT,
 	MATH_SECTION_IDS,
 	REQUIRED_INFO_BLOCKS,
 	RULES_SECTION_ID,
@@ -517,7 +518,7 @@ export function deleteCustomBlock(doc: GameConfigDoc, sectionId: string, blockId
 }
 
 /** The theme's text fields: the font and the `#rrggbb` colours. */
-export type InfoThemeKey = Exclude<keyof GameInfoTheme, 'backgroundAlpha' | 'bottom'>;
+export type InfoThemeKey = Exclude<keyof GameInfoTheme, 'backgroundAlpha' | 'bottom' | 'right'>;
 
 /** Set one theme field; blank is the engine's default. */
 export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: string): void {
@@ -540,6 +541,24 @@ export function setInfoBackgroundAlpha(doc: GameConfigDoc, value: number | undef
 	});
 }
 
+/** The page's two edges a layout can move, and where each stops when the config names none. */
+const PAGE_EDGE_DEFAULT = { bottom: INFO_PAGE_DEFAULT_BOTTOM, right: INFO_PAGE_DEFAULT_RIGHT };
+
+function setPageEdge(
+	doc: GameConfigDoc,
+	edge: keyof typeof PAGE_EDGE_DEFAULT,
+	kind: InfoLayoutKind,
+	value: number | undefined,
+): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === PAGE_EDGE_DEFAULT[edge][kind];
+	edit(doc, (info) => {
+		const stops = ((info.theme ??= {})[edge] ??= {});
+		if (isDefault) delete stops[kind];
+		else stops[kind] = value;
+	});
+}
+
 /** Where the page stops on one layout (design px up from the bottom); `undefined` — or that
  *  layout's coded stop (`INFO_PAGE_DEFAULT_BOTTOM`) — is the default and stores nothing. */
 export function setInfoPageBottom(
@@ -547,12 +566,16 @@ export function setInfoPageBottom(
 	kind: InfoLayoutKind,
 	value: number | undefined,
 ): void {
-	const isDefault =
-		value === undefined || !Number.isFinite(value) || value === INFO_PAGE_DEFAULT_BOTTOM[kind];
-	edit(doc, (info) => {
-		const theme = (info.theme ??= {});
-		const bottom = (theme.bottom ??= {});
-		if (isDefault) delete bottom[kind];
-		else bottom[kind] = value;
-	});
+	setPageEdge(doc, 'bottom', kind, value);
+}
+
+/** Where the page stops on its right on one layout (design px in from the right edge);
+ *  `undefined` — or that layout's coded stop (`INFO_PAGE_DEFAULT_RIGHT`) — is the default and
+ *  stores nothing. 0 where the default is not 0 is an authored value: no right edge. */
+export function setInfoPageRight(
+	doc: GameConfigDoc,
+	kind: InfoLayoutKind,
+	value: number | undefined,
+): void {
+	setPageEdge(doc, 'right', kind, value);
 }

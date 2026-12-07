@@ -1425,6 +1425,19 @@ listed for translation.
   typing the default itself. A figure typed past the layout's limit (540 on Desktop and
   Landscape, 900 on Tablet and Portrait) is brought back to it when you leave the field, and a
   negative one to 0.
+- **Page right** (third row) — the same four fields for the page's right edge: where the info
+  page, its background and its own buttons stop, in pixels in from the right edge of that layout's
+  reference screen, so a HUD column beside the board stays visible. The grey default is 0 on
+  _Desktop_, _Tablet_ and _Portrait_ (no right edge: the page fills the screen) and 227 on
+  _Landscape_, just left of the stock AUTO SPIN / BET / TURBO column. Type a larger figure when
+  your own HUD has a wider column, or 0 on _Landscape_ when it has none. The **reset** icon and
+  typing the default go back to the default, as for the bottom. A figure typed past the layout's
+  limit (768 on Desktop, Landscape and Tablet, 432 on Portrait — the page keeps 60% of the
+  width) is brought back to it when you leave the field, and a negative one to 0.
+
+  A config pasted in with a bottom or a right past the limit is not rewritten: the reason shows in
+  red under that row, and the config cannot save until the figure is fixed.
+
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
   opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber
@@ -1469,11 +1482,14 @@ listed for translation.
 - **Preview** (right) — the selected page as the coded info screen states it, with every operator
   figure on (a sample bet range and credit value), in the chosen font and colours, over a chequered
   stand-in for the game so the background's opacity reads. Pictures are drawn at their size and
-  side; a rig symbol is a still of its static animation. Under it, a small frame draws the page's
-  height on one layout — pick _Desktop_, _Landscape_, _Tablet_ or _Portrait_ (clicking into a
-  _Page bottom_ field picks that layout): the page's background above the dashed line, the strip
-  left to the HUD below it, and the figure under the frame. The frame is the layout's default
-  reference screen (1920 × 1080, 1920 × 1920 for tablet, 1080 × 1920 for portrait).
+  side; a rig symbol is a still of its static animation. Under it, a small frame draws the page
+  on one layout — pick _Desktop_, _Landscape_, _Tablet_ or _Portrait_ (clicking into a _Page
+  bottom_ or _Page right_ field picks that layout): the page's background, the strip left to the
+  HUD below the dashed line, a second strip on the right when the page has a right edge on that
+  layout, and the figures under the frame. The preview above stops at the same right edge, so on
+  _Landscape_ the page is narrower and the chequered game shows beside it. The frame is the
+  layout's default reference screen (1920 × 1080, 1920 × 1920 for tablet, 1080 × 1920 for
+  portrait).
 
 Your wording never changes a figure, and the generated text keeps following the config: change the
 award table and the generated sentence changes with it (your wording is flagged, not rewritten).

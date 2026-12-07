@@ -22,6 +22,8 @@ import {
 	infoPageBottomMax,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PAGE_DEFAULT_BOTTOM,
+	INFO_PAGE_DEFAULT_RIGHT,
+	infoPageRightMax,
 	LEGACY_INFO_COPY,
 	bookOfThermopylaePreset,
 	normalizeGameConfigDoc,
@@ -355,6 +357,36 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		"5. another layout's default is a value like any other",
 		saved(doc).info?.theme?.bottom?.desktop === INFO_PAGE_DEFAULT_BOTTOM.portrait && stable(doc),
 	);
+	info.setInfoPageBottom(doc, 'desktop', undefined);
+
+	info.setInfoPageRight(doc, 'desktop', 300);
+	info.setInfoPageRight(doc, 'landscape', 0);
+	check(
+		'5. a page right writes per layout; 0 where the engine keeps a column clear is a value',
+		JSON.stringify(saved(doc).info?.theme) ===
+			JSON.stringify({ right: { desktop: 300, landscape: 0 } }) && stable(doc),
+		saved(doc).info?.theme,
+	);
+	info.setInfoPageBottom(doc, 'portrait', 400);
+	info.setInfoPageRight(doc, 'desktop', undefined);
+	check(
+		'5. the page right and the page bottom are stored apart: clearing one leaves the other',
+		JSON.stringify(saved(doc).info?.theme) ===
+			JSON.stringify({ bottom: { portrait: 400 }, right: { landscape: 0 } }),
+		saved(doc).info?.theme,
+	);
+	info.setInfoPageBottom(doc, 'portrait', undefined);
+	for (const kind of INFO_LAYOUT_KINDS) {
+		info.setInfoPageRight(doc, kind, 120);
+		info.setInfoPageRight(doc, kind, INFO_PAGE_DEFAULT_RIGHT[kind]);
+	}
+	check(
+		"5. a layout's own page right stores nothing, and the emptied theme is dropped",
+		saved(doc).info === undefined,
+		saved(doc).info,
+	);
+	info.setInfoPageRight(doc, 'tablet', Number.NaN);
+	check('5. a page right that is no number stores nothing', saved(doc).info === undefined);
 }
 
 // 6. pictures: thumbnail art, state against the default, an author rule's issues
@@ -493,6 +525,52 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 				pictures.clampInfoPageBottom(kind, 260) === 260,
 		) && pictures.infoPageBottomLimit('desktop') < pictures.infoPageBottomLimit('portrait'),
 	);
+	check(
+		'7. a typed page right is brought inside what the layout takes',
+		INFO_LAYOUT_KINDS.every(
+			(kind) =>
+				pictures.infoPageRightLimit(kind) === infoPageRightMax(kind) &&
+				pictures.clampInfoPageRight(kind, infoPageRightMax(kind) + 50) === infoPageRightMax(kind) &&
+				pictures.clampInfoPageRight(kind, -5) === 0 &&
+				pictures.clampInfoPageRight(kind, 260) === 260,
+		) && pictures.infoPageRightLimit('portrait') < pictures.infoPageRightLimit('landscape'),
+	);
+	const landscape = pictures.infoPageFrame({}, 'landscape');
+	const authored = pictures.infoPageFrame({ right: { desktop: 480, landscape: 0 } }, 'desktop');
+	check(
+		"7. the frame has the page's right edge: the default per layout, an authored one, none at 0",
+		landscape.right === INFO_PAGE_DEFAULT_RIGHT.landscape &&
+			landscape.right > 0 &&
+			landscape.sideShare === INFO_PAGE_DEFAULT_RIGHT.landscape / 1920 &&
+			desktop.right === 0 &&
+			desktop.sideShare === 0 &&
+			authored.right === 480 &&
+			authored.sideShare === 0.25 &&
+			pictures.infoPageFrame({ right: { desktop: 480, landscape: 0 } }, 'landscape').right === 0,
+		{ landscape, authored },
+	);
+	check(
+		'7. the frame caption is one line, and names the right edge only when the page has one',
+		pictures.infoPageFrameCaption(desktop) ===
+			`Stops ${INFO_PAGE_DEFAULT_BOTTOM.desktop} px above the bottom of 1920 × 1080` &&
+			pictures.infoPageFrameCaption(
+				pictures.infoPageFrame({ bottom: { landscape: 260 } }, 'landscape'),
+			) ===
+				`Stops 260 px above the bottom and ${INFO_PAGE_DEFAULT_RIGHT.landscape} px left of the right edge of 1920 × 1080`,
+		[pictures.infoPageFrameCaption(desktop), pictures.infoPageFrameCaption(landscape)],
+	);
+	{
+		const pasted = fresh();
+		const over = infoPageRightMax('portrait') + 1;
+		info.setInfoPageRight(pasted, 'portrait', over);
+		check(
+			'7. a stored page right over the limit (a pasted config) is reported, not rewritten',
+			issuesAt(pasted, 'info.theme.right.portrait').length === 1 &&
+				saved(pasted).info?.theme?.right?.portrait === over &&
+				pictures.infoPageFrame(saved(pasted).info?.theme ?? {}, 'portrait').right ===
+					infoPageRightMax('portrait'),
+		);
+	}
 	const doc = fresh();
 	info.setInfoPageBottom(doc, 'tablet', INFO_PAGE_BOTTOM_MAX + 1);
 	check(
@@ -546,10 +624,42 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 			(section.match(/onchange=\{\(\) =>\s*commitDraft\(/g) ?? []).length === 7,
 	);
 	check(
-		'9. the opacity slider and the page bottoms draft too: nothing writes the doc on input',
-		!/oninput=\{\(e\) =>\s*setInfo/.test(section) &&
+		'9. the opacity slider and the page edges draft too: nothing writes the doc on input',
+		!/oninput=\{\(e\) =>\s*(setInfo|edge\.set)/.test(section) &&
 			/oninput=\{typed\(ALPHA_DRAFT\)\}/.test(section) &&
-			section.includes('clampInfoPageBottom(kind, Number(v))'),
+			/oninput=\{typed\(draft\)\}/.test(section) &&
+			/commitDraft\(draft, \(v\) =>\s*edge\.set\(doc, kind, v\.trim\(\) \? edge\.clamp\(kind, Number\(v\)\) : undefined\)/.test(
+				section,
+			),
+	);
+	const edgeRow = (key: string, names: string[]): boolean => {
+		const at = section.indexOf(`key: '${key}',`);
+		const row = at < 0 ? '' : section.slice(at, section.indexOf('},', at));
+		return names.every((name) => row.includes(name));
+	};
+	check(
+		'9. Page bottom and Page right are two rows of one list, each with its own defaults, limit, clamp and setter',
+		edgeRow('bottom', ["label: 'Page bottom'", 'INFO_PAGE_DEFAULT_BOTTOM', 'infoPageBottomLimit', 'clampInfoPageBottom', 'setInfoPageBottom']) && // prettier-ignore
+			edgeRow('right', [
+				"label: 'Page right'",
+				'INFO_PAGE_DEFAULT_RIGHT',
+				'infoPageRightLimit',
+				'clampInfoPageRight',
+				'setInfoPageRight',
+			]) && // prettier-ignore
+			section.includes('{#each PAGE_EDGES as edge (edge.key)}') &&
+			section.includes('<InfoTip label={edge.label}>{edge.help}</InfoTip>') &&
+			section.includes('placeholder={String(edge.defaults[kind])}') &&
+			section.includes('max={edge.limit(kind)}') &&
+			section.includes('onclick={() => edge.set(doc, kind, undefined)}'),
+	);
+	check(
+		"9. a page edge's issues show under its own row, and the frame and the preview draw the right edge",
+		section.includes('{#each issuesFor(`info.theme.${edge.key}`) as issue') &&
+			section.includes('style:margin-right="{frame.sideShare * 100}%"') &&
+			section.includes('style:right="{frame.sideShare * 100}%"') &&
+			section.includes('{#if frame.right > 0}') &&
+			section.includes('{infoPageFrameCaption(frame)}'),
 	);
 	check(
 		'9. a sheet that cannot be read does not hold the other thumbnails back',
