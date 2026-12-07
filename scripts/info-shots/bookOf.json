@@ -44,8 +44,12 @@
 					"maxFrames": 600
 				},
 				{
-					"op": "step",
-					"frames": 420
+					"op": "waitState",
+					"until": {
+						"changed": true,
+						"still": 40
+					},
+					"maxFrames": 1800
 				},
 				{
 					"op": "capture",
@@ -106,8 +110,12 @@
 					"maxFrames": 600
 				},
 				{
-					"op": "step",
-					"frames": 1380
+					"op": "waitState",
+					"until": {
+						"reelsFull": 2,
+						"still": 45
+					},
+					"maxFrames": 3000
 				},
 				{
 					"op": "capture",
@@ -148,8 +156,12 @@
 					"maxSpins": 20
 				},
 				{
-					"op": "step",
-					"frames": 15
+					"op": "waitState",
+					"until": {
+						"winAbove": 0,
+						"still": 15
+					},
+					"maxFrames": 600
 				},
 				{
 					"op": "capture",
@@ -198,14 +210,17 @@
 					"op": "space"
 				},
 				{
-					"op": "step",
-					"frames": 240
+					"op": "waitState",
+					"until": {
+						"potFull": true
+					},
+					"maxFrames": 1800
 				},
 				{
 					"op": "capture",
 					"screen": "pot-full",
 					"block": "pots",
-					"margin": 90
+					"include": ["pots"]
 				}
 			],
 			"requires": ["grid.potsOverlay"]

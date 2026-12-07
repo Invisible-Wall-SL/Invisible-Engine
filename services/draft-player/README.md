@@ -77,6 +77,22 @@ info rule the picture illustrates. A play without `mode` is Director's play, unc
   slots[] }`; a slot is `{ scenario, screen, block, ok, w, h, bytes, board }` or `{ …, ok: false,
   reason }` (the contract lacks the feature, the force was refused, a wait stalled, the boot was
   refused). Each ok slot's WebP is PUT as `image/webp`; the local `file` field is dropped first.
+- **The board only.** The capture hides the HUD for its one frame: the game's probe
+  (`infoShotProbe`, `apps/lines/src/game/boardRect.ts`) keeps the HUD containers (the authored
+  `hud_*` / `hudBar` / `hudCorners` scene nodes and the coded readouts' layer) on
+  `__IE_INFO_SHOT__`, and `shoot.mjs` hides them, so a panel never shows. Pixi text over the clip is
+  hidden too, with the wide plate it sat on (a banner's box); `keepText` on a capture leaves the
+  text that sits inside the board (a held coin's value) and hides the rest.
+- **Wider crops.** A capture's `include: ['pots']` (or `'respins'`) widens the crop to the pots'
+  or the respin counter's rect (read off the game's anchors), so a pot rule shows its pots.
+- **Settle-based waits.** A script step `waitState { until, maxFrames, batch? }` (this folder's own
+  op, `scripts/info-shots/wait.mjs`; the harness is untouched) steps until the game says so:
+  `respinHeld` / `respinSettled`, `potFull` / `potLevelAbove`, `reelsFull` (+ `reelSymbol`, a
+  regex, `{grid.…}` filled from the contract), `changed` + `still` (a spin landed and the reels
+  stood still), `winAbove`, `idle`. Only the retrigger scenario still waits a frame count: the
+  game exposes no state for "retriggered". Frames are the determinism clock's, so a slower machine
+  plays the same frames; the state waits also hold when the game's own timings change.
+
 - **Slots** are derived by `scripts/info-shots/slots.mjs` (pure; one shot per rule, `requires`
   checked against the contract), shared with the launcher so both sides agree.
 

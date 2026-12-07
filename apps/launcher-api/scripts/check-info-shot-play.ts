@@ -157,8 +157,8 @@ for (const kind of INFO_SHOT_KINDS) {
 		script.scenarios.flatMap((s: { steps: { op: string }[] }) => s.steps.map((o) => o.op)),
 	);
 	check(
-		`${kind}: every op is played by the harness`,
-		[...ops].every((op) => PLAYED_OPS.has(op)),
+		`${kind}: every op is the harness' or this folder's waitState`,
+		[...ops].every((op) => PLAYED_OPS.has(op) || op === 'waitState'),
 		[...ops],
 	);
 	check(

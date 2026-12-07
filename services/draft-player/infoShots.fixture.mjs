@@ -13,6 +13,8 @@ import { join } from 'node:path';
 
 import { boardClip } from '../../scripts/info-shots/crop.mjs';
 import { infoShotSlots, resolveBlock } from '../../scripts/info-shots/slots.mjs';
+import { subjectRect } from '../../scripts/info-shots/shoot.mjs';
+import { remember, splitAtWaits, stateMatches } from '../../scripts/info-shots/wait.mjs';
 import { loadInfoScript, playInfoShots, reasonFor } from './src/playInfoShots.mjs';
 import { createDraftPlayer } from './src/server.mjs';
 import { SIGNATURE_HEADER, signRequest } from './src/signing.mjs';
@@ -242,6 +244,71 @@ assert.equal(
 	const cb = store.callbacks.at(-1);
 	assert.deepEqual(cb.report.scenarios[0].shots, { idle: 'kd' });
 	assert.ok(!('mode' in cb.report));
+}
+
+// the crop widens to the pots only when the capture asks for them
+{
+	const state = {
+		boardRect: { x: 100, y: 200, w: 300, h: 200 },
+		infoShot: { pots: { x: 120, y: 80, w: 260, h: 60 } },
+	};
+	assert.deepEqual(subjectRect(state, {}), state.boardRect);
+	assert.deepEqual(subjectRect(state, { include: ['pots'] }), { x: 100, y: 80, w: 300, h: 320 });
+	assert.deepEqual(subjectRect(state, { include: ['respins'] }), state.boardRect);
+}
+
+// settle-based waits read the probe, never a frame count
+{
+	const full = (n) => ({
+		cells: [
+			['W', 'W', 'W'],
+			['A', 'W', 'B'],
+		].concat(n > 1 ? [['W', 'W', 'W']] : []),
+	});
+	assert.ok(stateMatches({ reelsFull: 1, reelSymbol: '^W$' }, { infoShot: full(1) }));
+	assert.ok(!stateMatches({ reelsFull: 2, reelSymbol: '^W$' }, { infoShot: full(1) }));
+	assert.ok(stateMatches({ reelsFull: 2 }, { infoShot: full(2) }));
+	assert.ok(!stateMatches({ reelsFull: 1, reelSymbol: '^X$' }, { infoShot: full(1) }));
+	const respin = (held, busy) => ({ infoShot: { respin: { shown: true, held, left: 2, busy } } });
+	assert.ok(stateMatches({ respinHeld: 6, respinSettled: true }, respin(6, false)));
+	assert.ok(!stateMatches({ respinHeld: 6, respinSettled: true }, respin(5, false)));
+	assert.ok(!stateMatches({ respinHeld: 6, respinSettled: true }, respin(6, true)));
+	assert.ok(!stateMatches({ respinHeld: 1 }, { infoShot: { respin: { shown: false, held: 3 } } }));
+	const pots = (level) => ({ infoShot: { meters: [{ id: 'a', level, max: 12 }] } });
+	assert.ok(stateMatches({ potFull: true }, pots(12)));
+	assert.ok(!stateMatches({ potFull: true }, pots(11)));
+	assert.ok(stateMatches({ potLevelAbove: 0 }, pots(1)));
+	assert.ok(!stateMatches({ potLevelAbove: 0 }, pots(0)));
+	// changed + still: a spin that landed and then stood for N frames
+	const memo = {};
+	const read = (frame, cells, rolling) => {
+		const state = { frame, infoShot: { cells, rolling } };
+		return stateMatches({ changed: true, still: 40 }, state, remember(memo, state));
+	};
+	assert.ok(!read(0, [['A']], false));
+	assert.ok(!read(5, [['A']], true));
+	assert.ok(!read(30, [['B']], false));
+	assert.ok(!read(60, [['B']], false));
+	assert.ok(read(75, [['B']], false));
+	assert.ok(!stateMatches({ winAbove: 0 }, { win: 0 }));
+	assert.ok(stateMatches({ winAbove: 0 }, { win: 3 }));
+	assert.deepEqual(
+		splitAtWaits([{ op: 'a' }, { op: 'waitState', until: {} }, { op: 'b' }, { op: 'c' }]).map(
+			(part) => (part.steps ? part.steps.map((st) => st.op).join('') : 'wait'),
+		),
+		['a', 'wait', 'bc'],
+	);
+}
+
+// no capture of any kind waits on a frame count after the feature starts, unless it names why
+for (const kind of ['lines', 'bookOf', 'holdAndWin', 'cluster', 'scatter', 'ways']) {
+	for (const sc of loadInfoScript(kind).scenarios) {
+		const long = sc.steps.filter((st) => st.op === 'step' && st.frames > 100);
+		assert.ok(
+			sc.id === 'retrigger' || long.length === 0,
+			`${kind}/${sc.id}: a long frame wait where a state wait belongs`,
+		);
+	}
 }
 
 await player.close();

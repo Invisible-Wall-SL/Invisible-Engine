@@ -44,8 +44,12 @@
 					"maxFrames": 600
 				},
 				{
-					"op": "step",
-					"frames": 160
+					"op": "waitState",
+					"until": {
+						"changed": true,
+						"still": 40
+					},
+					"maxFrames": 1800
 				},
 				{
 					"op": "capture",
@@ -148,8 +152,12 @@
 					"maxSpins": 20
 				},
 				{
-					"op": "step",
-					"frames": 15
+					"op": "waitState",
+					"until": {
+						"winAbove": 0,
+						"still": 15
+					},
+					"maxFrames": 600
 				},
 				{
 					"op": "capture",
@@ -205,8 +213,13 @@
 					"maxFrames": 600
 				},
 				{
-					"op": "step",
-					"frames": 200
+					"op": "waitState",
+					"until": {
+						"reelsFull": 1,
+						"reelSymbol": "^{grid.expandingWilds.symbols.0.symbol}$",
+						"still": 20
+					},
+					"maxFrames": 1500
 				},
 				{
 					"op": "capture",
@@ -263,8 +276,13 @@
 					"maxFrames": 600
 				},
 				{
-					"op": "step",
-					"frames": 200
+					"op": "waitState",
+					"until": {
+						"reelsFull": 1,
+						"reelSymbol": "^{grid.growingWild.symbol}$",
+						"still": 20
+					},
+					"maxFrames": 1500
 				},
 				{
 					"op": "capture",

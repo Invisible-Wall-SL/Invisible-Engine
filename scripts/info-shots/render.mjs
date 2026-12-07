@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { openPage } from '../current-games/lib/browser.mjs';
 import { at, safe } from '../current-games/lib/plan.mjs';
 import { playScenario } from '../current-games/lib/play.mjs';
+import { remember, splitAtWaits, stateMatches } from './wait.mjs';
 import { redactText } from '../current-games/lib/redact.mjs';
 import { serveSnapshot, startTestServer, testServerTree } from '../current-games/lib/serve.mjs';
 
@@ -93,7 +94,7 @@ export async function renderInfoScenario({
 			bootStopped = stopped.slice(stopped.indexOf(BOOT_STOPPED) + BOOT_STOPPED.length);
 			throw new Error(`the runtime refused to boot this snapshot: ${bootStopped}`);
 		}
-		await playScenario(scenario, {
+		const options = {
 			page,
 			draw,
 			note: () => {},
@@ -112,7 +113,27 @@ export async function renderInfoScenario({
 				const op = scenario.steps.find((s) => s.op === 'capture' && s.screen === screen);
 				screens[screen] = await shoot({ page, screen, state, draw, op });
 			},
-		});
+		};
+		for (const part of splitAtWaits(scenario.steps)) {
+			if (part.steps) {
+				await playScenario({ ...scenario, steps: part.steps }, options);
+				continue;
+			}
+			const { maxFrames = 1800, batch = 5, fallback } = part.wait;
+			const until = part.wait.until.reelSymbol
+				? { ...part.wait.until, reelSymbol: fillBeat(part.wait.until.reelSymbol, contract) }
+				: part.wait.until;
+			const memo = {};
+			let reached = false;
+			for (let ran = 0; ran <= maxFrames && !reached; ran += batch) {
+				const state = await page.evaluate('window.__IE_DETERMINISM__.state()');
+				reached = stateMatches(until, state, remember(memo, state));
+				if (!reached && ran < maxFrames)
+					await page.evaluate(`window.__IE_DETERMINISM__.step(${batch}, { draw: '${draw}' })`);
+			}
+			if (!reached && !fallback)
+				throw new Error(`waitState not reached in ${maxFrames} frames: ${JSON.stringify(until)}`);
+		}
 	};
 	try {
 		server = await startTestServer(tree, { SEED: seed, ...(scenario.env ?? {}) });
