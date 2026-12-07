@@ -789,6 +789,31 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Fix: on a game with a Hold and Win bonus, the Game info picture bin (and size,
+  side, reword, reorder, add rule, rename page) did nothing** (owner-reported; same branch;
+  launcher only, no republish). The section draws from `$state.snapshot(doc)`, but the setters in
+  `gameInfoDoc.ts` are handed the live `$state` proxy and read the generator off it
+  (`generatedBlock`, `infoPageRows`). With a pots overlay the generator reaches
+  `structuredClone` (`coinOverlay.ts` `triggerHalfFor`), which throws `DataCloneError` on a
+  proxy, so the click handler died: on EVERY rule of that game, not only the Hold and Win one.
+  The select still showed the new size because the browser had changed it; nothing was stored.
+  - **Fix:** no setter hands `doc` to the generator: they read through `rowsOf` (a plain copy
+    into `infoPageRows`) or `generatedBlock` (a plain copy into `resolveGameInfo`). `game-config`
+    is unchanged (the runtime passes plain docs).
+  - **Guard:** `check-game-info-config.ts` section 10 runs every exported setter on a live doc of
+    the Book of Thermopylae preset + `addHoldAndWinBonus(…, 'pots')`, each asserting no throw, the
+    row it changed and a save-stable doc; it asserts first that the generator does throw on that
+    proxy, and last that no exported setter was left out (a new setter fails the gate until it
+    joins). Run against the unfixed file it fails on the first `setBlockPicture`. 101 checks.
+  - **Elsewhere in `/config`:** every other call of a `game-config` function that clones
+    (`addRespinMode`, `removePotsOverlay`, `symbolUses`, `zeroPotsRefusal`, `validateGameConfigDoc`
+    through `pageIssues`, …) already takes the page's `snapshot`; none passes the live doc.
+  - **Verified:** the fixture; and real clicks in Chromium through the throwaway harness on that
+    doc: with the unfixed setters the bin, the size menu and Reword stored nothing and raised
+    `DataCloneError`; with the fix the size is stored, the bin stores `{ kind: 'none' }` and the
+    row reads "No picture", reset brings the default back, the reword is stored with its basis,
+    and a rule can be added. ⏳ Not verified on the owner's project (signed-in page).
+
 - 2026-12-07 — **`/config` Game info: a Page right field per layout** (same branch; launcher only,
   no republish; the schema is the entry below). How to use it:
   [tools/game-config](../tools/game-config.md) "Game info".

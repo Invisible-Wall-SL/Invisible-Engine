@@ -17,6 +17,7 @@
 
 import { readFileSync } from 'node:fs';
 import {
+	HARVEST_INFO_CTX,
 	INFO_LAYOUT_KINDS,
 	INFO_PAGE_BOTTOM_MAX,
 	infoPageBottomMax,
@@ -25,8 +26,10 @@ import {
 	INFO_PAGE_DEFAULT_RIGHT,
 	infoPageRightMax,
 	LEGACY_INFO_COPY,
+	addHoldAndWinBonus,
 	bookOfThermopylaePreset,
 	normalizeGameConfigDoc,
+	resolveGameInfo,
 	validateGameConfigDoc,
 	type GameConfigDoc,
 } from 'game-config';
@@ -687,6 +690,176 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'9. art is picked with the shared region picker, scoped by its sheet',
 		/<RegionPicker[^>]*\bscoped\b/s.test(section) && !section.includes('class="icon-pick"'),
 	);
+}
+
+// 10. every setter on a doc whose generated pages need a copy the generator makes itself. A game
+//     with a pots overlay (Hold and Win) has the generator `structuredClone` the overlay's trigger
+//     half, and `structuredClone` refuses a `$state` proxy: a setter that read the generator off
+//     the page's doc threw, and the click did nothing (the picture bin, on every rule of the game).
+{
+	const base = normalizeGameConfigDoc(bookOfThermopylaePreset());
+	const withBonus = base && normalizeGameConfigDoc(addHoldAndWinBonus(base, 'pots').doc);
+	if (!withBonus) throw new Error('the Hold and Win preset does not normalize');
+	const doc = live(withBonus);
+	const HW = 'holdAndWin.holdAndWin';
+
+	let threw = '';
+	try {
+		resolveGameInfo(doc, HARVEST_INFO_CTX);
+	} catch (e) {
+		threw = String(e);
+	}
+	check(
+		'10. premise: the generator cannot read this doc as a $state proxy (else pick a doc that still reaches structuredClone)',
+		threw.includes('could not be cloned'),
+		threw,
+	);
+
+	const ran = new Set<string>();
+	const rows = () => info.infoPageRows(saved(doc));
+	const page = (id: string) => rows().find((p) => p.id === id);
+	const row = (id: string, pageId = 'rules') => page(pageId)?.blocks.find((b) => b.id === id);
+	const stored = (id: string) => saved(doc).info?.sections?.rules?.blocks?.[id];
+	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+	/** Run one setter on the live doc: it must not throw, must leave what `then` states, and must
+	 *  leave a doc a save would store as it is. */
+	const run = <K extends keyof typeof info>(
+		name: K,
+		what: string,
+		call: (setter: (typeof info)[K]) => unknown,
+		then: (result: unknown) => boolean,
+	): unknown => {
+		ran.add(name);
+		let result: unknown;
+		let error = '';
+		try {
+			result = call(info[name]);
+		} catch (e) {
+			error = String(e);
+		}
+		check(`10. ${name}: ${what}`, !error && then(result) && stable(doc), error || saved(doc).info);
+		return result;
+	};
+
+	const generatedPicture = row(HW)?.generatedPicture;
+	check(
+		'10. the Hold and Win rule is on the page with a default picture',
+		generatedPicture?.kind === 'symbol' && same(row(HW)?.picture, generatedPicture),
+		row(HW),
+	);
+	run('setBlockPicture', 'the bin removes a default picture',
+		(set) => set(doc, 'rules', HW, { kind: 'none' }),
+		() => row(HW)?.picture === undefined && same(stored(HW)?.picture, { kind: 'none' })); // prettier-ignore
+	run('setBlockPicture', 'reset goes back to the default and stores nothing',
+		(set) => set(doc, 'rules', HW, undefined),
+		() => same(row(HW)?.picture, generatedPicture) && saved(doc).info === undefined); // prettier-ignore
+	run('setBlockPicture', 'a symbol is picked',
+		(set) => set(doc, 'rules', 'wild', { kind: 'symbol', id: 'H1' }),
+		() => same(row('wild')?.picture, { kind: 'symbol', id: 'H1' })); // prettier-ignore
+	run('setBlockPictureLayout', 'size',
+		(set) => set(doc, 'rules', HW, 'pictureSize', 'small'),
+		() => row(HW)?.pictureSize === 'small' && stored(HW)?.pictureSize === 'small'); // prettier-ignore
+	run('setBlockPictureLayout', 'side',
+		(set) => set(doc, 'rules', HW, 'pictureSide', 'right'),
+		() => row(HW)?.pictureSide === 'right'); // prettier-ignore
+	run('setBlockPictureLayout', 'the default size stores nothing',
+		(set) => set(doc, 'rules', HW, 'pictureSize', undefined),
+		() => same(stored(HW), { pictureSide: 'right' })); // prettier-ignore
+	info.setBlockPictureLayout(doc, 'rules', HW, 'pictureSide', undefined);
+	info.setBlockPicture(doc, 'rules', 'wild', undefined);
+
+	run('setBlockText', 'a reword',
+		(set) => set(doc, 'rules', HW, 'body', 'Six coins start the feature.'),
+		() => row(HW)?.body === 'Six coins start the feature.' && row(HW)?.reword.body !== undefined && stored(HW)?.basis !== undefined); // prettier-ignore
+	const basis = stored(HW)?.basis;
+	doc.info!.sections!.rules.blocks![HW].basis = 'OLD HEADING\nold body';
+	check('10. a wording written against other text is stale', row(HW)?.stale === true);
+	run('acceptGeneratedText', 'the wording is written against the current text again',
+		(accept) => accept(doc, 'rules', HW),
+		() => row(HW)?.stale === false && stored(HW)?.basis === basis && row(HW)?.body === 'Six coins start the feature.'); // prettier-ignore
+	run('revertBlockText', 'the generated text is back, nothing stored',
+		(revert) => revert(doc, 'rules', HW),
+		() => row(HW)?.body === row(HW)?.generatedBody && saved(doc).info === undefined); // prettier-ignore
+
+	run('setBlockHidden', 'hide',
+		(set) => set(doc, 'rules', HW, true),
+		() => row(HW)?.hidden === true); // prettier-ignore
+	run('setBlockHidden', 'show stores nothing',
+		(set) => set(doc, 'rules', HW, false),
+		() => row(HW)?.hidden === false && saved(doc).info === undefined); // prettier-ignore
+	const order = page('rules')?.blocks.map((b) => b.id) ?? [];
+	run('moveBlock', 'to the top',
+		(move) => move(doc, 'rules', HW, 0),
+		() => page('rules')?.blocks[0]?.id === HW); // prettier-ignore
+	run('moveBlock', 'back to its place stores nothing',
+		(move) => move(doc, 'rules', HW, order.indexOf(HW)),
+		() => same(page('rules')?.blocks.map((b) => b.id), order) && saved(doc).info === undefined); // prettier-ignore
+
+	doc.info = {
+		sections: { rules: { blocks: { gone: { body: 'A rule the game no longer has.' } } } },
+	};
+	check('10. an override of a rule the game does not generate is an orphan', same(page('rules')?.orphans, ['gone'])); // prettier-ignore
+	run('removeBlockOverride', 'the orphan is dropped',
+		(remove) => remove(doc, 'rules', 'gone'),
+		() => same(page('rules')?.orphans, []) && saved(doc).info === undefined); // prettier-ignore
+
+	const custom = run('addCustomBlock', 'a rule of the author\'s',
+		(add) => add(doc, 'rules'),
+		(id) => typeof id === 'string' && row(id)?.generated === false) as string; // prettier-ignore
+	run('setCustomBlockText', 'its body',
+		(set) => set(doc, 'rules', custom, 'body', 'Coins hold for the whole feature.'),
+		() => row(custom)?.body === 'Coins hold for the whole feature.'); // prettier-ignore
+	run('setBlockPicture', 'a picture on the author\'s rule',
+		(set) => set(doc, 'rules', custom, { kind: 'symbol', id: 'H2' }),
+		() => same(row(custom)?.picture, { kind: 'symbol', id: 'H2' })); // prettier-ignore
+	run('setBlockPictureLayout', 'its size',
+		(set) => set(doc, 'rules', custom, 'pictureSize', 'large'),
+		() => row(custom)?.pictureSize === 'large'); // prettier-ignore
+	run('deleteCustomBlock', 'the rule is gone, nothing stored',
+		(del) => del(doc, 'rules', custom),
+		() => row(custom) === undefined && saved(doc).info === undefined); // prettier-ignore
+
+	const pages = rows().map((p) => p.id);
+	run('movePage', 'the last page first',
+		(move) => move(doc, pages[pages.length - 1], 0),
+		() => rows()[0]?.id === pages[pages.length - 1]); // prettier-ignore
+	run('movePage', 'back to its place stores nothing',
+		(move) => move(doc, pages[pages.length - 1], pages.length - 1),
+		() => same(rows().map((p) => p.id), pages) && saved(doc).info === undefined); // prettier-ignore
+	run('setPageHidden', 'hide a page',
+		(set) => set(doc, 'paylines', true),
+		() => page('paylines')?.hidden === true); // prettier-ignore
+	info.setPageHidden(doc, 'paylines', false);
+	run('setPageTitle', 'rename a page',
+		(set) => set(doc, 'rules', 'HOUSE RULES'),
+		() => page('rules')?.title === 'HOUSE RULES'); // prettier-ignore
+	info.setPageTitle(doc, 'rules', '');
+	const customPage = run('addCustomPage', 'a page of the author\'s',
+		(add) => add(doc),
+		(id) => typeof id === 'string' && page(id)?.custom === true) as string; // prettier-ignore
+	run('deleteCustomPage', 'the page is gone, nothing stored',
+		(del) => del(doc, customPage),
+		() => page(customPage) === undefined && saved(doc).info === undefined); // prettier-ignore
+
+	run('setInfoTheme', 'a colour',
+		(set) => set(doc, 'headingColor', '#00ff00'),
+		() => saved(doc).info?.theme?.headingColor === '#00ff00'); // prettier-ignore
+	run('setInfoBackgroundAlpha', 'the opacity',
+		(set) => set(doc, 0.5),
+		() => saved(doc).info?.theme?.backgroundAlpha === 0.5); // prettier-ignore
+	run('setInfoPageBottom', 'a page bottom',
+		(set) => set(doc, 'desktop', 300),
+		() => saved(doc).info?.theme?.bottom?.desktop === 300); // prettier-ignore
+	run('setInfoPageRight', 'a page right',
+		(set) => set(doc, 'landscape', 300),
+		() => same(saved(doc).info?.theme, { headingColor: '#00ff00', backgroundAlpha: 0.5, bottom: { desktop: 300 }, right: { landscape: 300 } })); // prettier-ignore
+
+	// The views a setter may read; every other export of the module is a setter and ran above.
+	const VIEWS = ['infoPageRows', 'previewGameInfo', 'infoBlockIssues', 'infoCustomBlockIssues'];
+	const notRun = Object.entries(info)
+		.filter(([name, value]) => typeof value === 'function' && !VIEWS.includes(name) && !ran.has(name))
+		.map(([name]) => name); // prettier-ignore
+	check('10. every setter the module exports ran on this doc (a new one joins the list above)', notRun.length === 0, notRun); // prettier-ignore
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nall game-info config checks passed');

@@ -28,8 +28,10 @@ import {
  * Every setter ends by storing exactly what `normalizeGameInfoConfig` keeps (the info block is
  * re-normalized through a JSON copy — the page's doc is a `$state` proxy, which `structuredClone`
  * cannot copy), so the page never looks dirty for a value a save would drop. The views read the
- * REAL `resolveGameInfo`, so what the section lists is what the game shows. `check:game-info-config`
- * runs each setter on a live `$state` doc and re-normalizes.
+ * REAL `resolveGameInfo`, so what the section lists is what the game shows. A setter reads the
+ * generator off a plain copy as well (`rowsOf`, `generatedBlock`): the generator clones too.
+ * `check:game-info-config` runs every setter on a live `$state` doc, a game with a pots overlay
+ * among them, and re-normalizes.
  */
 
 /** The context an operator's strictest launch gives: no RTP, no figures. A block missing from it but
@@ -232,6 +234,14 @@ function edit(doc: GameConfigDoc, change: (info: GameInfoConfig) => void): void 
 	commit(doc, info);
 }
 
+/**
+ * The pages as a setter reads them: off a plain copy of the doc. A setter is handed the page's
+ * `$state` proxy, and the generator `structuredClone`s parts of some docs (a pots overlay's
+ * trigger half), which throws on a proxy — so no setter passes `doc` itself to the generator; it
+ * reads through this or {@link generatedBlock}.
+ */
+const rowsOf = (doc: GameConfigDoc): InfoPageRow[] => infoPageRows(plain(doc));
+
 function sectionOf(info: GameInfoConfig, id: string): GameInfoSectionConfig {
 	const sections = (info.sections ??= {});
 	return (sections[id] ??= {});
@@ -251,13 +261,13 @@ const moved = (ids: string[], id: string, to: number): string[] => {
 /** Move page `id` to position `to` of the listed pages. The default order stores nothing. */
 export function movePage(doc: GameConfigDoc, id: string, to: number): void {
 	const ids = moved(
-		infoPageRows(doc).map((p) => p.id),
+		rowsOf(doc).map((p) => p.id),
 		id,
 		to,
 	);
 	edit(doc, (info) => {
 		delete info.order;
-		const natural = infoPageRows({ ...doc, info }).map((p) => p.id);
+		const natural = rowsOf({ ...doc, info }).map((p) => p.id);
 		if (!sameList(ids, natural)) info.order = ids;
 	});
 }
@@ -275,7 +285,7 @@ export function setPageHidden(doc: GameConfigDoc, id: string, hidden: boolean): 
 /** Retitle a page. An author page's title is its own (a blank one is not written: a page needs a
  *  title); a generated page's blank or unchanged title goes back to the generated one. */
 export function setPageTitle(doc: GameConfigDoc, id: string, title: string): void {
-	const page = infoPageRows(doc).find((p) => p.id === id);
+	const page = rowsOf(doc).find((p) => p.id === id);
 	if (!page) return;
 	edit(doc, (info) => {
 		if (page.custom) {
@@ -299,7 +309,7 @@ const freeId = (taken: Iterable<string>, stem: string): string => {
 /** Add an author rules page after the others; returns its id. */
 export function addCustomPage(doc: GameConfigDoc, title = 'MORE RULES'): string {
 	const id = freeId(
-		infoPageRows(doc).map((p) => p.id),
+		rowsOf(doc).map((p) => p.id),
 		'page',
 	);
 	edit(doc, (info) => {
@@ -324,7 +334,7 @@ export function moveBlock(
 	blockId: string,
 	to: number,
 ): void {
-	const page = infoPageRows(doc).find((p) => p.id === sectionId);
+	const page = rowsOf(doc).find((p) => p.id === sectionId);
 	if (!page) return;
 	const ids = moved(
 		page.blocks.map((b) => b.id),
@@ -334,7 +344,7 @@ export function moveBlock(
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
 		delete section.blockOrder;
-		const natural = infoPageRows({ ...doc, info })
+		const natural = rowsOf({ ...doc, info })
 			.find((p) => p.id === sectionId)
 			?.blocks.map((b) => b.id);
 		if (!natural || !sameList(ids, natural)) section.blockOrder = ids;
@@ -357,8 +367,9 @@ export function setBlockHidden(
 	});
 }
 
+/** The block as the generator states it, before the author's `info` — read as {@link rowsOf} reads. */
 const generatedBlock = (doc: GameConfigDoc, sectionId: string, blockId: string) =>
-	resolveGameInfo(bare(doc), HARVEST_INFO_CTX)
+	resolveGameInfo(plain(bare(doc)), HARVEST_INFO_CTX)
 		.sections.find((s) => s.id === sectionId)
 		?.blocks.find((b) => b.id === blockId);
 
@@ -473,7 +484,7 @@ export function addCustomBlock(
 	sectionId: string,
 	block: { heading?: string; body?: string; picture?: GameInfoPictureRef } = {},
 ): string {
-	const page = infoPageRows(doc).find((p) => p.id === sectionId);
+	const page = rowsOf(doc).find((p) => p.id === sectionId);
 	const id = freeId(
 		(page?.blocks ?? []).map((b) => b.id),
 		'rule',
