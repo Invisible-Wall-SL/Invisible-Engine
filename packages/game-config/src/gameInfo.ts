@@ -1146,7 +1146,9 @@ export function gameInfoPictureSymbols(doc: GameConfigDoc, shots: GameInfoShots 
  *  export ships (rule 8). Distinct, in page order; a malformed key is skipped (the validator
  *  reports it). With `shots`, the feature shots shown rules default to are among them. */
 export function gameInfoImageRefs(doc: GameConfigDoc, shots: GameInfoShots = {}): string[] {
-	const pictures = doc.info || shots.featureShots ? shownInfoPictures(doc, shots) : [];
+	// No authored pages and no captured picture: every picture is a generated symbol default.
+	const captured = Object.keys(shots.featureShots ?? {}).length > 0;
+	const pictures = doc.info || captured ? shownInfoPictures(doc, shots) : [];
 	return [
 		...new Set(
 			pictures.flatMap((p) => (p.kind === 'image' && isInfoImageKey(p.key) ? [p.key] : [])),
