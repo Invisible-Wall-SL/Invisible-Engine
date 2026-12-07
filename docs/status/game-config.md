@@ -789,6 +789,12 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Partner RGS card, read-only.** `/config` shows the project's partner launch (profile,
+  partner game ID, delivery alias, player) from `projects.partner_launch`, plus the
+  `partnerRgsRefusal` reason for a game that cannot launch there, with a link to Game Maker, which
+  stays its only editor. It answers "does editing it in Game Maker reach the config?": it is not in
+  the config at all, and is read at every ▶ Partner click (no Publish). `PartnerRgsSection.svelte`;
+  data from `+page.server.ts` (`ConfigPartnerView`).
 - 2026-12-07 — **Fix: on a game with a Hold and Win bonus, the Game info picture bin (and size,
   side, reword, reorder, add rule, rename page) did nothing** (owner-reported; same branch;
   launcher only, no republish). The section draws from `$state.snapshot(doc)`, but the setters in
