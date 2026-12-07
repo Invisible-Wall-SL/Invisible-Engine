@@ -35,6 +35,8 @@
 		POT_PREVIEW_FILL_SHARE,
 		resolveAnchorPreviewArt,
 		resolveBoundValue,
+		trianglePoints,
+		wedgeGeometry,
 		forwardInstanceParams,
 		resolveComponentParams,
 		resolveLayoutInstanceParams,
@@ -3360,7 +3362,22 @@
 			const hex = (c: number) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
 			const r = Math.max(0, Math.min(node.borderRadius ?? 0, w / 2, h / 2));
 			ctx.beginPath();
-			ctx.roundRect(-w * ax, -h * ay, w, h, r);
+			if (node.shape === 'wedge') {
+				const slices = boundNumber(node.paramBindings, 'slices', instanceParams ?? componentParams);
+				const wedge = wedgeGeometry(w, h, slices ?? node.slices);
+				const cx = -w * ax + wedge.cx;
+				const cy = -h * ay + wedge.cy;
+				ctx.moveTo(cx, cy);
+				ctx.arc(cx, cy, wedge.radius, wedge.start, wedge.end);
+				ctx.lineTo(cx, cy);
+			} else if (node.shape === 'triangle') {
+				const [first, ...rest] = trianglePoints(w, h);
+				ctx.moveTo(-w * ax + first[0], -h * ay + first[1]);
+				for (const [px, py] of rest) ctx.lineTo(-w * ax + px, -h * ay + py);
+				ctx.closePath();
+			} else {
+				ctx.roundRect(-w * ax, -h * ay, w, h, r);
+			}
 			const outerAlpha = ctx.globalAlpha;
 			ctx.globalAlpha = outerAlpha * (node.fillAlpha ?? 1);
 			ctx.fillStyle = hex(node.color ?? 0xffffff);

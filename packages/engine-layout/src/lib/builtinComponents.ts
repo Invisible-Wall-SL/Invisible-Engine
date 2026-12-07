@@ -27,7 +27,9 @@ import {
 	SM_ANY_STATE,
 	type ComponentDef,
 	type ComponentParam,
+	type ContainerNode,
 	type LayoutNode,
+	type RectNode,
 	type ValueBinding,
 } from './types';
 
@@ -3235,6 +3237,270 @@ export const WHEEL_DEF: ComponentDef = {
 	standsFor: 'HoldAndWinWheelPart',
 };
 
+/** The coded wheel's radius (`HoldAndWinWheelPart`'s default), what the Prize Wheel is drawn at. */
+const WHEEL_RADIUS = 220;
+const WHEEL_SIZE = WHEEL_RADIUS * 2;
+/** The coded segment and pointer outline. */
+const WHEEL_EDGE = 0x1a1a1a;
+const WHEEL_GOLD = 0xffd24a;
+
+/** A Wheel Segment's nine looks, in `wheel.prize.<n>.look` order (`wheelPrizeLook`): the coded
+ *  wheel's colours. */
+const WHEEL_SEGMENT_LOOKS = [
+	{ id: 'prize', label: 'Prize (1st, 3rd…)', color: 0x2f8fd0 },
+	{ id: 'prizeAlt', label: 'Prize (2nd, 4th…)', color: 0x1f6fb0 },
+	{ id: 'boost', label: 'Coin boost (1st, 3rd…)', color: 0x9a5fe8 },
+	{ id: 'boostAlt', label: 'Coin boost (2nd, 4th…)', color: 0x7a3fd0 },
+	{ id: 'mini', label: 'MINI', color: 0x3fbf5a },
+	{ id: 'minor', label: 'MINOR', color: 0x2f7be0 },
+	{ id: 'major', label: 'MAJOR', color: 0xe0452f },
+	{ id: 'grand', label: 'GRAND', color: 0xe0b030 },
+	{ id: 'jackpot', label: 'Other jackpot', color: 0xb06030 },
+] as const;
+
+/** What a Prize Wheel hands each segment, label and outline: its 1-based place and the count. */
+const WHEEL_ITEM_PARAMS: ComponentParam[] = [
+	{ key: 'index', kind: 'number', default: 1, label: 'segment (1 = under the pointer at rest)' },
+	{ key: 'count', kind: 'number', default: 8, label: 'segments on the wheel' },
+];
+
+/** A slice of the wheel filling the item's box: its circle is the wheel, cut into `count`. */
+const wheelWedge = (
+	id: string,
+	label: string,
+	look: Pick<RectNode, 'color' | 'fillAlpha' | 'borderWidth' | 'borderColor'>,
+	valueBindings: ValueBinding[],
+): LayoutNode => ({
+	id,
+	label,
+	kind: 'rect',
+	x: WHEEL_RADIUS,
+	y: WHEEL_RADIUS,
+	anchor: { x: 0.5, y: 0.5 },
+	width: WHEEL_SIZE,
+	height: WHEEL_SIZE,
+	shape: 'wedge',
+	...look,
+	paramBindings: { slices: 'count' },
+	valueBindings,
+});
+
+/** A box the wheel's size, for a Prize Wheel's radial repeaters to turn about its centre. */
+const wheelItemRoot = (id: string, children: LayoutNode[]): ContainerNode => ({
+	id: `${id}-root`,
+	kind: 'container',
+	x: 0,
+	y: 0,
+	width: WHEEL_SIZE,
+	height: WHEEL_SIZE,
+	children,
+});
+
+/**
+ * One segment of a Prize Wheel, drawn as the coded wheel draws it: a slice in its prize's colour,
+ * outlined dark. Nine looks, one per kind of prize (`wheel.prize.{index}.look`), each shown by a
+ * `visible` binding, so a look can be restyled or swapped for art on its own.
+ */
+export const WHEEL_SEGMENT_DEF: ComponentDef = {
+	id: 'wheelSegment',
+	name: 'Wheel Segment',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: wheelItemRoot(
+		'wheelSegment',
+		WHEEL_SEGMENT_LOOKS.map((look, at) =>
+			wheelWedge(
+				`wheelSegment-${look.id}`,
+				look.label,
+				{ color: look.color, borderWidth: 4, borderColor: WHEEL_EDGE },
+				[
+					...(at > 0
+						? [{ target: 'visible', source: 'wheel.prize.{index}.look', threshold: at } as const]
+						: []),
+					{ target: 'visible', source: 'wheel.prize.{index}.look', threshold: at + 1, below: true },
+				],
+			),
+		),
+	),
+	params: WHEEL_ITEM_PARAMS,
+};
+
+/** The coded prize label's size: 0.09 of the radius. */
+const WHEEL_LABEL_SIZE = WHEEL_RADIUS * 0.09;
+
+/**
+ * One prize's label on a Prize Wheel, as the coded wheel writes it: white, outlined, 58% of the way
+ * out along its segment and turned with it. Its text is the prize's (`wheel.prize.{index}.label`,
+ * a long one broken at its last space: "COIN BOOST / ×2").
+ */
+export const WHEEL_LABEL_DEF: ComponentDef = {
+	id: 'wheelLabel',
+	name: 'Wheel Label',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: wheelItemRoot('wheelLabel', [
+		{
+			id: 'wheelLabel-text',
+			label: 'Label',
+			kind: 'text',
+			x: WHEEL_RADIUS,
+			y: WHEEL_RADIUS - WHEEL_RADIUS * 0.58,
+			anchor: { x: 0.5, y: 0.5 },
+			text: 'PRIZE',
+			style: {
+				align: 'center',
+				fontFamily: 'Arial',
+				fontWeight: 'bold',
+				fontSize: WHEEL_LABEL_SIZE,
+				fill: 0xffffff,
+				stroke: { color: 0x000000, width: 4 },
+			},
+			paramBindings: { text: 'text' },
+		},
+	]),
+	params: [
+		{ key: 'text', kind: 'string', default: 'PRIZE', label: 'text (the prize’s in game)' },
+		{
+			key: 'source',
+			kind: 'string',
+			default: 'wheel.prize.{index}.label',
+			label: 'live text source',
+		},
+		...WHEEL_ITEM_PARAMS,
+		{ key: 'value', kind: 'number', engineProvided: true },
+	],
+};
+
+/** The outline on the segment the wheel lands on (`wheel.prize.{index}.landed`), as coded. */
+export const WHEEL_LANDED_DEF: ComponentDef = {
+	id: 'wheelLanded',
+	name: 'Wheel Landed',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: wheelItemRoot('wheelLanded', [
+		wheelWedge(
+			'wheelLanded-outline',
+			'Landed',
+			{ color: 0xffffff, fillAlpha: 0.18, borderWidth: 8, borderColor: 0xffffff },
+			[{ target: 'visible', source: 'wheel.prize.{index}.landed' }],
+		),
+	]),
+	params: WHEEL_ITEM_PARAMS,
+};
+
+/** One ring of a Prize Wheel: `componentId` per segment, turned about the wheel's centre. */
+const wheelRing = (id: string, label: string, componentId: string): LayoutNode => ({
+	id: `prizeWheel-${id}`,
+	label,
+	kind: 'repeater',
+	x: 0,
+	y: 0,
+	anchor: { x: 0.5, y: 0.5 },
+	source: '',
+	componentId,
+	layout: { direction: 'radial', gap: 0 },
+	count: { source: 'wheelPrizes', preview: 8 },
+});
+
+/** A gold circle: the wheel's rim and hub, as coded. */
+const wheelCircle = (
+	id: string,
+	label: string,
+	radius: number,
+	look: Pick<RectNode, 'color' | 'fillAlpha' | 'borderWidth' | 'borderColor'>,
+): LayoutNode => ({
+	id: `prizeWheel-${id}`,
+	label,
+	kind: 'rect',
+	x: 0,
+	y: 0,
+	anchor: { x: 0.5, y: 0.5 },
+	width: radius * 2,
+	height: radius * 2,
+	borderRadius: radius,
+	...look,
+});
+
+/** The coded pointer's size (in radii) and where its centre sits, up from the wheel's centre. */
+const WHEEL_POINTER = WHEEL_RADIUS * 0.14 * 1.4;
+const WHEEL_POINTER_Y = -WHEEL_RADIUS - WHEEL_RADIUS * 0.14 * 0.2;
+
+/**
+ * THE PRE-FEATURE WHEEL AS PLAIN NODES (Super Hotfire Diamonds), drawn exactly as the coded wheel:
+ * inside the coded `Wheel` part, which spins them and lands on the server's segment, a ring of
+ * {@link WHEEL_SEGMENT_DEF}s (one per prize, `wheelPrizes`), the gold rim and hub, a ring of
+ * {@link WHEEL_LABEL_DEF}s and a ring of {@link WHEEL_LANDED_DEF}s; beside the part, fixed, the
+ * pointer, shown while a wheel is up. Every piece is the author's to restyle. It counts in as the
+ * wheel, so the coded one steps aside, and it `standsFor` the part, so it still does with the
+ * part taken out.
+ */
+export const PRIZE_WHEEL_DEF: ComponentDef = {
+	id: 'prizeWheel',
+	name: 'Prize Wheel',
+	version: 1,
+	scope: 'shared',
+	category: 'overlay',
+	capability: 'holdAndWin',
+	root: {
+		id: 'prizeWheel-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				...codedPart('prizeWheel-face', 'Wheel', 'HoldAndWinWheelPart', WHEEL_SIZE, WHEEL_SIZE),
+				bind: {
+					component: 'HoldAndWinWheelPart',
+					props: {
+						boundToInstance: true,
+						radius: WHEEL_RADIUS,
+						showLabels: false,
+						showLanded: false,
+						showPointer: false,
+					},
+				},
+				children: [
+					wheelRing('segments', 'Segments', WHEEL_SEGMENT_DEF.id),
+					wheelCircle('rim', 'Rim', WHEEL_RADIUS, {
+						fillAlpha: 0,
+						borderWidth: 10,
+						borderColor: WHEEL_GOLD,
+					}),
+					wheelCircle('hub', 'Hub', WHEEL_RADIUS * 0.16, {
+						color: WHEEL_GOLD,
+						borderWidth: 6,
+						borderColor: 0x7a3d00,
+					}),
+					wheelRing('labels', 'Labels', WHEEL_LABEL_DEF.id),
+					wheelRing('landed', 'Landed', WHEEL_LANDED_DEF.id),
+				],
+			},
+			{
+				id: 'prizeWheel-pointer',
+				label: 'Pointer',
+				kind: 'rect',
+				x: 0,
+				y: WHEEL_POINTER_Y,
+				anchor: { x: 0.5, y: 0.5 },
+				width: WHEEL_POINTER,
+				height: WHEEL_POINTER,
+				shape: 'triangle',
+				color: 0xffffff,
+				borderWidth: 4,
+				borderColor: WHEEL_EDGE,
+				valueBindings: [{ target: 'visible', source: 'wheelPrizes' }],
+			},
+		],
+	},
+	standsFor: 'HoldAndWinWheelPart',
+};
+
 /** A respin cell's design box: a Cell Tile is authored on one cell, and the board fits it to each. */
 export const CELL_TILE_SIZE = 120;
 
@@ -3513,6 +3779,10 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	LETTERS_STRIP_DEF,
 	LETTER_TILE_DEF,
 	WHEEL_DEF,
+	WHEEL_SEGMENT_DEF,
+	WHEEL_LABEL_DEF,
+	WHEEL_LANDED_DEF,
+	PRIZE_WHEEL_DEF,
 	RESPIN_CELLS_DEF,
 	CELL_TILE_DEF,
 	LOCKED_ROW_DEF,

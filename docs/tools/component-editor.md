@@ -79,8 +79,9 @@ Open the components home: the **Invisible Component Editor** card on the launche
     caption and **X OF Y** value), already wired to the engine. Swap the frame art,
     restyle the text or edit the label, then save.
   - **Pot Meter**, **Respin Counter**, **Jackpot Tile**, **Jackpot Bar**, **Total Win Bar**,
-    **Letters Strip**, **Letter Tile**, **Wheel**, **Respin Cell Tiles**, **Cell Tile (Hold and
-    Win)** and **Line Overlay (Hold and Win coin board)** — project copies of those built-ins. Put
+    **Letters Strip**, **Letter Tile**, **Wheel**, **Prize Wheel**, **Wheel Segment**, **Wheel
+    Label**, **Wheel Landed**, **Respin Cell Tiles**, **Cell Tile (Hold and Win)** and **Line
+    Overlay (Hold and Win coin board)** — project copies of those built-ins. Put
     your own nodes inside the coded part of the Pot Meter, Respin Counter, Jackpot Tile, Total Win
     Bar, Letter Tile, Wheel or Cell Tile (see [Skin a coded part](#skin-a-coded-part)). Offered in
     a Hold and Win project, or one whose Game Config has a Hold and Win bonus; the Pot Meter also
@@ -803,6 +804,29 @@ its params instead (on the placed instance, or as the defaults of your copy): **
 (Hold and Win coin board)** copy, delete its **Lines** part and add your own nodes: the game then
 draws no lines of its own while your copy is on screen. Nodes you add **inside** the Lines part draw
 where the instance is placed, not on the board.
+
+## The Prize Wheel
+
+The **Prize Wheel** is the coded wheel built from nodes you can edit. New Hold and Win games place
+it on their **Wheel** screen. Its **Wheel** part spins what is inside it and lands it on the
+server's prize. Inside, in drawing order:
+
+- **Segments**: a **Repeat (count)**, direction **radial**, of **Wheel Segment**s, one per prize
+  (**count from** `wheelPrizes`). A segment is a wedge in each of nine looks, one per kind of
+  prize, each shown by **Bind to value** on `wheel.prize.{index}.look`: 0 / 1 a prize on the 1st,
+  3rd… / 2nd, 4th… segment, 2 / 3 a coin boost on the same, 4 MINI, 5 MINOR, 6 MAJOR, 7 GRAND, 8
+  any other jackpot. Recolour a look, or hide its wedge and put art in its place.
+- **Rim** and **Hub**: two gold circles (rects with a corner radius of half their size).
+- **Labels**: a ring of **Wheel Label**s. Each reads its prize's text (**source**
+  `wheel.prize.{index}.label`), 58% of the way out and turned with its segment. Restyle the text in
+  the Wheel Label.
+- **Landed**: a ring of **Wheel Landed** outlines, each shown on `wheel.prize.{index}.landed` once
+  the wheel stops on its segment.
+
+The **Pointer** sits beside the part, so it does not turn. It is a triangle rect shown on
+`wheelPrizes` (while a wheel is up). To change the wheel, open a copy of the Prize Wheel (or of a
+segment, label or outline), edit it and save. Then point the **Wheel** screen's instance, or the
+ring's **segment**, at your copy.
 
 ## Traps
 

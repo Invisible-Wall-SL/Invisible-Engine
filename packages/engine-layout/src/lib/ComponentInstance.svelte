@@ -342,7 +342,13 @@
 	// returned unsubscribe is the effect cleanup). No source/provider ⇒ `liveValue`
 	// stays undefined and the provided params equal B1's static map exactly (parity
 	// — the `value` getter below then never appears).
-	const source = typeof staticParams['source'] === 'string' ? staticParams['source'] : undefined;
+	// A `{key}` in it reads the instance's params, else the enclosing one's, as an input's `source`
+	// does: a Wheel Label repeated per prize reads `wheel.prize.{index}.label`. No `{` ⇒ the name
+	// verbatim (parity).
+	const source =
+		typeof staticParams['source'] === 'string'
+			? expandSourceTemplate(staticParams['source'], sourceParams)
+			: undefined;
 	// Flow value dataflow (design doc §11.4): resolve the display's feed NAME through the Flow
 	// interpreter's authored value-binding overrides before the store lookup, so an authored value
 	// edge redirects which registered `ValueSource` this display subscribes to (a subscription

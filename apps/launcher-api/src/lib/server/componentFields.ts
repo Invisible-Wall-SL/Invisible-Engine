@@ -98,6 +98,8 @@ const layoutNodeFields: Record<AllKeys<LayoutNode>, true> = {
 	borderWidth: true,
 	borderColor: true,
 	fillAlpha: true,
+	shape: true,
+	slices: true,
 	componentId: true,
 	componentVersion: true,
 	params: true,

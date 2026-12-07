@@ -443,6 +443,20 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		needsParam: 'kind',
 	},
 	{
+		key: 'wheel.prize.{index}.look',
+		label: 'Wheel segment look',
+		group: 'Wheel segment (this one’s prize)',
+		note: '0 / 1 a prize on the 1st, 3rd… / 2nd, 4th… segment, 2 / 3 a coin boost on the same, 4 MINI, 5 MINOR, 6 MAJOR, 7 GRAND, 8 any other jackpot — gate each look with "show when = n".',
+		needsParam: 'index',
+	},
+	{
+		key: 'wheel.prize.{index}.landed',
+		label: 'Wheel segment landed',
+		group: 'Wheel segment (this one’s prize)',
+		note: '1 once the wheel has landed on this segment, else 0.',
+		needsParam: 'index',
+	},
+	{
 		key: 'respinsLeft',
 		label: 'Respins left',
 		group: 'Hold and Win',
@@ -483,6 +497,12 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		note: 'What the collectors in view hold together, climbing as each coin lands in one.',
 	},
 	{ key: 'lettersLit', label: 'Letters lit', group: 'Hold and Win' },
+	{
+		key: 'wheelPrizes',
+		label: 'Wheel segments',
+		group: 'Hold and Win',
+		note: 'How many segments the wheel has while it is up, else 0 — what a Prize Wheel repeats its segments by.',
+	},
 	{ key: 'featureTotal', label: 'Feature total', group: 'Hold and Win' },
 	{ key: 'featureWorth', label: 'Feature worth', group: 'Hold and Win', note: FEATURE_WORTH_NOTE },
 	{

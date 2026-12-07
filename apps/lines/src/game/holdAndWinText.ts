@@ -152,6 +152,14 @@ export const wheelPrizeText = (prize: HoldAndWinWheelPrize) => {
 	}
 };
 
+/** A wheel prize's label on its segment. Labels run along the rim (upright on the landed segment,
+ *  which ends under the pointer), so a long one breaks at its last space: "COIN BOOST / ×2". */
+export const wheelPrizeLines = (prize: HoldAndWinWheelPrize) => {
+	const label = wheelPrizeText(prize);
+	const cut = label.lastIndexOf(' ');
+	return cut > 0 ? `${label.slice(0, cut)}\n${label.slice(cut + 1)}` : label;
+};
+
 /** What a wheel prize's banner says under its label; `collectorLevel` is the level it raised to. A
  *  jackpot prize has no banner (the `jackpotWin` after it is the celebration). */
 export const wheelPrizeDetailText = (

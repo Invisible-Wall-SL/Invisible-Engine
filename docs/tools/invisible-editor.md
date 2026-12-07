@@ -705,7 +705,9 @@ It is grouped into:
 
 - **Elements** — drag in a **Text** node or a **Rect** fill (its Properties set the colour, the
   **fill opacity** — the outline stays solid —, the **corner radius** and an **outline** width and
-  colour), click
+  colour, and its **shape**: a rectangle, a **wedge** — a slice of the circle in its box, centred
+  straight up, as wide as one of its **slices in the circle** — or a **triangle** pointing down),
+  click
   **Reel** to insert the board/reel-grid placeholder (one per game; the item
   highlights and re-selects the existing reel if you already have one), or click
   **Repeater** to insert a data-driven list that stamps one component per item of a
@@ -2540,8 +2542,10 @@ gets the bar's `index` / `value`, and it nests one level deeper than the game dr
      (`respinsStart`) or **Free spins awarded** (`freeSpinsTotal`). Left on **— fixed: the preview
      count —**, the bar always draws the **preview count**. The editor always draws the preview
      count. **max** caps it (20 when empty, never more than 50).
-   - **Layout**: **direction** **row** / **column** / **grid** (with **columns**) and the **gap**
-     between segments. A row or column steps by each segment's own size, so wider end caps fit.
+   - **Layout**: **direction** **row** / **column** / **grid** (with **columns**) / **radial (a
+     wheel)** and the **gap** between segments. A row or column steps by each segment's own size,
+     so wider end caps fit. Radial centres every segment's box on one point and turns each its
+     share of a full circle about its centre, the first unturned; it has no gap.
      A segment's size is measured from the rects and sized sprites it draws. **A segment drawn only
      from rigs or text has no size the bar can measure, so set its box, or the segments stack on
      top of each other:** open the segment (and each end cap) and fill **Size** (W × H) in the
@@ -2668,7 +2672,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   keeping its position and params.
   The list shows only what your project's game kind and add-ons use: the Hold and Win pieces
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
-  Wheel, Respin Cell Tiles, Locked Row, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
+  Row, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a
@@ -2698,6 +2703,9 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   part holding one **Letter Tile** part per reel (its **Reel** and **Pulse when it lights**), each
   with a **Dim** and a **Lit** Text Box on `letter.<reel>.letter`, shown by `letter.<reel>.lit`.
   Delete the **Pots** or **Letters** screen and the game draws no pots or no letters.
+  Its **Wheel** screen holds a **Prize Wheel**: the coded wheel as plain nodes, each one yours to
+  restyle (see [the Component Editor guide](component-editor.md#the-prize-wheel)). Delete the
+  **Wheel** screen and the game draws no wheel.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter

@@ -60,6 +60,7 @@ export * from './coinBoardLines';
 export * from './sceneDuration';
 export * from './cueDuration';
 export * from './textBoxLayout';
+export * from './rectShape';
 export * from './componentParams';
 export * from './valueBindings';
 export * from './cinematicNodes';
