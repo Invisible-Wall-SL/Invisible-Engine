@@ -485,7 +485,11 @@ today. Phase 6 gives it a second caller.
 - **Schema.** `GameInfoPictureRef` gains `{ kind: 'image', key }`. `key` is a file name in the
   project's info-shots folder: `^[a-z0-9][a-z0-9_-]{0,62}\.(png|webp|jpg)$`. Size and side work as
   for every picture; an image picture with neither stored draws **large, above** (a screenshot is
-  unreadable as a thumbnail). `gameInfoImageRefs(doc)` lists the keys the pages show.
+  unreadable as a thumbnail) — `infoPictureLayout` reads the picture kind, so every surface agrees.
+  `gameInfoImageRefs(doc)` lists the keys the pages show. The normaliser drops a malformed key and
+  the validator errors on one; "this project has no such image" is `unknownInfoImages(doc, keys)`,
+  a warning the caller that knows the project's images adds (the config validator takes the doc
+  alone).
 - **Authoring storage.** `<C>/<P>/info-shots/<key>` and `<C>/<P>/info-shots/index.json`:
   `{ version: 1, shots: { [key]: { w, h, bytes, source: 'upload' | 'capture', block?, scenario?,
   screen?, capturedAt?, basis? } } }`. Limits: 24 images per project, 1 MB and 1600 px on the long
@@ -499,6 +503,18 @@ today. Phase 6 gives it a second caller.
   shows one opens; until then the slot is empty at its final size (w / h come from the index, so
   the page does not jump). Coded page and the `infoRuleBlock` card both draw them, fitted inside the
   picture box, never upscaled past 1×.
+  - **The box** (`engine-layout` `INFO_IMAGE_BOX_SHARE`: small 0.2, medium 0.3, large 0.45): that
+    share of the rules list's height, and — beside the text — of the rules column's width; above
+    the text the box is the whole column across. The card cannot see its list, so it measures
+    against `INFO_RULE_IMAGE_VIEW` (640, the seeded desktop list) and its own 960 width. 1× is one
+    file pixel to one design pixel, so an image shrinks with the page on a smaller window.
+  - **The room before the file.** Each registered image has a `loadedAssets` entry from the end of
+    the boot load: an empty texture of the file's size, swapped for the file when it arrives. The
+    card therefore needs no change — an image is its symbol-key sprite's texture, with
+    `pictureScale` sizing the card's square box to the fitted image's longer edge.
+  - **One trigger.** The game watches the info page on screen (the cursor the coded page and an
+    authored screen share) and requests that page's images once. A file that fails leaves its room
+    empty and is not retried.
 - **`/config`.** The picture picker gains an **Images** tab: the project's images as thumbnails, an
   upload button, and a bin on an image no rule uses.
 

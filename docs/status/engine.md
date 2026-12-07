@@ -640,6 +640,51 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-07 — **Info pages Phase 6A, engine half: a rule's picture can be an image file the game
+  ships** (`{ kind: 'image', key }`; owner: screenshots of a feature beside its rule; branch
+  `claude/fervent-feynman-frak4r`; a runtime release on merge). Plan, box numbers and the load
+  rule: `docs/design/game-info-pages.md` §8.1. The launcher half (storage, upload, the `infoShots`
+  exporter, bake, the `/config` picker) is in [game-config.md](game-config.md).
+  - **Schema** (`game-config/src/gameInfo.ts`): the picture kind, `INFO_IMAGE_KEY` /
+    `isInfoImageKey`, the limits (24 images, 1 MB, 1600 px), `gameInfoImageRefs` (shown blocks
+    only), `unknownInfoImages(doc, keys)` and `InfoShotsIndex` / `normalizeInfoShotsIndex`.
+    `infoPictureLayout` now reads the picture kind — an image with no stored size or side is large,
+    above; symbol, art and no picture are medium, left as before.
+  - **Ship chain, runtime end** (rule 8): `BakedBundle.infoShots` → `bakedInfoShots()` →
+    `registerInfoShots(index, infoShotSrc)` (`apps/lines` `editor-scenes.ts`,
+    `game/infoScreens.svelte.ts` `bindInfoShots`; registry `engine-layout/infoShots.ts`). A file's
+    URL is `info-shots/<key>` under `srcBase()` — the runtime bundle's `assetBase`, else the
+    build's own `assets/` — the base every shipped asset already resolves against.
+  - **Load and draw.** Not in the boot load: `bindInfoShots` watches the info page on screen and
+    requests its images once (`engine-layout/infoShotsLoad.ts`, mipmapped). From the end of the
+    boot load each registered image has an empty `loadedAssets` texture of the file's size, so the
+    coded page's and the card's `<Sprite contain>` hold the picture's room before the file lands.
+    The coded `InfoOverlay` fits an image in `infoImageBox`; the built-in `infoRuleBlock` card is
+    **unchanged** — an image is its symbol-key sprite's texture and `infoRuleBlockLayout` sizes the
+    card's square box to the fitted image. A key the index lacks draws nothing and takes no room.
+  - **A game with no image ships no index:** `bindInfoShots` then registers nothing and starts no
+    effect. The stock-asset filter leaves an image's key out of its name walk (`w.png` or
+    `freespins.png` is the project's own file, not the stock frame).
+  - **Verified:** the lines dev game in runtime mode (the bundle and `info-shots/*` answered by
+    the browser driver, the files held back until released), a 1280×720 PNG and a 400×300 WebP on
+    two rules plus one key missing from the index, large/above (default), medium/left and
+    small/right, at 1280×720, 844×390 and 412×860 (DPR 2), coded page; and the seeded authored
+    rules screen at 1280×720. Every case: no `info-shots/` request before the page opened, both
+    files requested on open and none on re-open; the slot empty at its size while the files were
+    held; no heading or body pixel moved when they landed; the list scrolled to MALFUNCTION; the
+    page's foot and landscape's right edge kept. A file that 404s: one console warning, its room
+    left empty. A bundle with no `infoShots`: no request, the symbol picture as before. The baked
+    path, by hand (a baked bundle carrying the index, the files under `static/assets/info-shots/`):
+    both files answered from `assets/info-shots/` on open only.
+    `check:info-figures` (whole chain), svelte-check at baseline, the stock-asset, hold-and-win
+    template, republish and engine-game gates, `build --filter=lines...`, `check:runtime-bytes`.
+  - **Not verified:** a real publish end to end (exporter → `deploy/info-shots/` → bundle → game)
+    and a desktop build's own `pull` into `static/assets/info-shots/` — both need the launcher half
+    live;
+    a device; tablet by play; an authored screen on landscape / portrait by play (fixtures only);
+    a hand-edited `infoRuleBlock` a project ships (it draws an image through the same `iconKey`,
+    not played).
+
 - 2026-12-07 — **The info page stops left of the landscape HUD's side column** (`info.theme.right`;
   owner: "make the landscape side column visible too"; branch `claude/fervent-feynman-frak4r`; a
   runtime release on merge — every game's LANDSCAPE info page gets narrower, the other three layouts
