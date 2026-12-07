@@ -15,6 +15,7 @@ comfyui:
   ipadapter: models/ipadapter
   insightface: models/insightface
   loras: models/loras
+  model_patches: models/model_patches
   pulid: models/pulid
   text_encoders: models/text_encoders
   unet: models/unet
