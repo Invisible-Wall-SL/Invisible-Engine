@@ -262,7 +262,11 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     the left arm over 1284 px of the left leg, the right upper arm over 5214 px of the lent right
     knee; the squatting fixture's neck over 760 px of a hand). A part a template brings of its own
     joins every part, as before. Frame 80's torso makes 84773 px, not 66704; the fixture's sheet
-    changed by 1 px.
+    changed by 1 px. **Not a stale cut** (the owner's guess: "my cut excludes it"): the torso
+    canvas of their redraw `fill-696baa89bd9a` is pixel for pixel the one their kept cut makes now
+    (0 px differ; their touch-ups moved 75046 label px, and a canvas made before them is another
+    size), and the cut's torso label is 47389 px; the leg was the 16248 px the parts step kept on
+    top of it.
   - **The arm and the hand: not fixed on the GPU.** No real serverless remove pass on the torso
     has given a clean chest. Of four on main's canvas (frames 80 and 77: the owner's three and one
     run here, seed 1001), three drew the arm back as they were shown it (`kept_of` 0.51–0.79) and
