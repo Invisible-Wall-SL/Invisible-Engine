@@ -12,7 +12,9 @@
  * operator-only blocks are tagged; the theme writes and clears; a picture's thumbnail art, its
  * state against the default and the preview's colours, picture boxes and page-height frame
  * (`infoPictures.ts`); the frame index the thumbnails read (`symbols/spriteIndex.ts`); an author
- * rule's own issues; and the page wires the section.
+ * rule's own issues; the page wires the section; and an image picture (§8.1): its row, its own
+ * default size and side, its size in the preview, the picker's list and refusals, and the warning
+ * for an image the project does not have.
  */
 
 import { readFileSync } from 'node:fs';
@@ -35,6 +37,7 @@ import {
 } from 'game-config';
 import * as info from '../src/routes/(app)/config/gameInfoDoc.ts';
 import * as pictures from '../src/routes/(app)/config/infoPictures.ts';
+import { pageIssues } from '../src/routes/(app)/config/pageDoc.ts';
 import type { RegionSet } from '../src/routes/(app)/editor/editorRegions.client.ts';
 import { spriteIndexOf } from '../src/routes/(app)/symbols/spriteIndex.ts';
 import { liveState } from './lib/liveState.ts';
@@ -690,6 +693,52 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'9. art is picked with the shared region picker, scoped by its sheet',
 		/<RegionPicker[^>]*\bscoped\b/s.test(section) && !section.includes('class="icon-pick"'),
 	);
+	const picker = readFileSync(
+		new URL('../src/routes/(app)/config/InfoImagePicker.svelte', import.meta.url),
+		'utf8',
+	);
+	const serverLoad = readFileSync(
+		new URL('../src/routes/(app)/config/+page.server.ts', import.meta.url),
+		'utf8',
+	);
+	check(
+		'9. the picker has a third tab, Images, which stores { kind: image, key } through setBlockPicture',
+		/PICK_TABS = \[[^\]]*id: 'symbols'[^\]]*id: 'art'[^\]]*id: 'images', label: 'Images'/s.test(section) &&
+			section.includes('{#each PICK_TABS as tab (tab.id)}') &&
+			/<InfoImagePicker\s+bind:images[\s\S]*?used=\{usedImages\}[\s\S]*?setBlockPicture\(doc, page\.id, b\.id, \{ kind: 'image', key \}\)/s.test(section), // prettier-ignore
+	);
+	check(
+		'9. the images in use are read off the snapshot, never the live doc',
+		section.includes('gameInfoImageRefs(snapshot)') && !/gameInfoImageRefs\(doc\b/.test(section),
+	);
+	check(
+		'9. the page holds the image list, hands it to the section and to the issues, and the load reads it',
+		page.includes('let infoImages = $state(data.infoImages)') &&
+			/<GameInfoSection[^>]*bind:images=\{infoImages\}/s.test(page) &&
+			/pageIssues\([^;]*infoImages: infoImages\?\.map\(/s.test(page) &&
+			serverLoad.includes('listInfoShots(clientKey, projectKey)') &&
+			/pageIssues\(doc, gameType, \{ projection, infoImages:/.test(serverLoad),
+	);
+	check(
+		'9. the Images tab uploads and deletes through the scoped endpoint, asks before deleting, and bins only an unused image',
+		picker.includes("resolve('/api/game-config/info-shots')") &&
+			picker.includes("method: 'POST'") &&
+			picker.includes("method: 'DELETE'") &&
+			picker.includes('askConfirm(') &&
+			picker.includes('{#if !used.has(image.key)}') &&
+			picker.includes('infoImageRefusal(res.status, body)'),
+	);
+	check(
+		'9. the Images tab says what it is in a tooltip, with icon buttons (no intro paragraph)',
+		picker.includes('<InfoTip label="Images">') &&
+			(picker.match(/<IconButton/g) ?? []).length === 3 &&
+			!/<button[^>]*>\s*(Upload|Delete)/.test(picker),
+	);
+	check(
+		"9. the preview sizes an image as the game does, from the list's own size",
+		section.includes('infoImagePreviewSize(image, layout, frame, previewColumn)') &&
+			section.includes('bind:clientWidth={previewColumn}'),
+	);
 }
 
 // 10. every setter on a doc whose generated pages need a copy the generator makes itself. A game
@@ -767,6 +816,23 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		() => same(stored(HW), { pictureSide: 'right' })); // prettier-ignore
 	info.setBlockPictureLayout(doc, 'rules', HW, 'pictureSide', undefined);
 	info.setBlockPicture(doc, 'rules', 'wild', undefined);
+	const SHOT = { kind: 'image', key: 'hold-and-win.webp' } as const;
+	run('setBlockPicture', 'an image is picked: large and above, only the picture stored',
+		(set) => set(doc, 'rules', HW, SHOT),
+		() => same(row(HW)?.picture, SHOT) && row(HW)?.pictureSize === 'large' && row(HW)?.pictureSide === 'above' && same(stored(HW), { picture: SHOT })); // prettier-ignore
+	run('setBlockPictureLayout', "an image's own default size (large) stores nothing",
+		(set) => set(doc, 'rules', HW, 'pictureSize', 'large'),
+		() => same(stored(HW), { picture: SHOT })); // prettier-ignore
+	run('setBlockPictureLayout', 'medium is a choice on an image, and is stored',
+		(set) => set(doc, 'rules', HW, 'pictureSize', 'medium'),
+		() => row(HW)?.pictureSize === 'medium' && same(stored(HW), { picture: SHOT, pictureSize: 'medium' })); // prettier-ignore
+	run('setBlockPictureLayout', "…as left is, and an image's own default side (above) stores nothing",
+		(set) => (set(doc, 'rules', HW, 'pictureSide', 'left'), set(doc, 'rules', HW, 'pictureSide', 'above')),
+		() => row(HW)?.pictureSide === 'above' && same(stored(HW), { picture: SHOT, pictureSize: 'medium' })); // prettier-ignore
+	info.setBlockPictureLayout(doc, 'rules', HW, 'pictureSize', undefined);
+	run('setBlockPicture', 'a key that is not an image file name is not stored',
+		(set) => set(doc, 'rules', HW, { kind: 'image', key: '../Config.JSON' }),
+		() => same(row(HW)?.picture, generatedPicture) && saved(doc).info === undefined); // prettier-ignore
 
 	run('setBlockText', 'a reword',
 		(set) => set(doc, 'rules', HW, 'body', 'Six coins start the feature.'),
@@ -860,6 +926,145 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		.filter(([name, value]) => typeof value === 'function' && !VIEWS.includes(name) && !ran.has(name))
 		.map(([name]) => name); // prettier-ignore
 	check('10. every setter the module exports ran on this doc (a new one joins the list above)', notRun.length === 0, notRun); // prettier-ignore
+}
+
+// 11. an image picture (`docs/design/game-info-pages.md` §8.1)
+{
+	const doc = fresh();
+	const SHOT = { kind: 'image', key: 'free-spins.webp' } as const;
+	const row = (id: string) =>
+		info
+			.infoPageRows(saved(doc))
+			.find((p) => p.id === 'rules')
+			?.blocks.find((b) => b.id === id);
+	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+	info.setBlockPicture(doc, 'rules', 'wild', SHOT);
+	const wild = row('wild');
+	check(
+		"11. an image picture is the rule's own, named by its file, large and above by default",
+		same(wild?.picture, SHOT) &&
+			pictures.infoPictureState(wild ?? {}) === 'own' &&
+			pictures.infoPictureName(SHOT) === 'free-spins.webp' &&
+			wild?.pictureSize === 'large' &&
+			wild.pictureSide === 'above' &&
+			stable(doc),
+		wild,
+	);
+	const shown = info.previewGameInfo(saved(doc)).sections.find((s) => s.id === 'rules');
+	check(
+		'11. the preview resolves the same picture',
+		same(shown?.blocks.find((b) => b.id === 'wild')?.picture, SHOT),
+	);
+	info.setBlockPictureLayout(doc, 'rules', 'scatter', 'pictureSize', 'large');
+	check(
+		'11. large is still a choice on a symbol picture (its default is medium)',
+		saved(doc).info?.sections?.rules?.blocks?.scatter?.pictureSize === 'large',
+	);
+	const custom = info.addCustomBlock(doc, 'rules');
+	info.setBlockPicture(doc, 'rules', custom, SHOT);
+	info.setBlockPictureLayout(doc, 'rules', custom, 'pictureSize', 'large');
+	info.setBlockPictureLayout(doc, 'rules', custom, 'pictureSide', 'right');
+	const mine = saved(doc).info?.sections?.rules?.custom?.find((c) => c.id === custom);
+	check(
+		"11. an author rule's image: large stores nothing, right is stored",
+		same(mine?.picture, SHOT) && mine?.pictureSize === undefined && mine?.pictureSide === 'right' && stable(doc), // prettier-ignore
+		mine,
+	);
+
+	const warnings = (keys?: string[]) =>
+		pageIssues(saved(doc), 'lines', { infoImages: keys }).filter((i) => i.message.includes('free-spins.webp')); // prettier-ignore
+	const missing = warnings([]);
+	check(
+		'11. an image the project does not have is a warning on each rule that names it',
+		same(
+			missing.map((i) => [i.severity, i.path]),
+			[
+				['warning', 'info.sections.rules.blocks.wild.picture'],
+				['warning', 'info.sections.rules.custom.0.picture'],
+			],
+		) &&
+			info.infoBlockIssues(missing, 'rules', 'wild').length === 1 &&
+			info.infoCustomBlockIssues(missing, saved(doc), 'rules', custom).length === 1,
+		missing,
+	);
+	check('11. …none when the project has it', warnings(['free-spins.webp']).length === 0);
+	check('11. …and none when the list could not be read', warnings(undefined).length === 0);
+
+	const listed = pictures.infoImagesFrom({
+		shots: [
+			{ key: 'a.png', w: 1280, h: 720, bytes: 214_000, source: 'upload' },
+			{ key: 'b.webp', w: 8, h: 4 },
+			{ key: 'no-size.png' },
+			'junk',
+		],
+	});
+	check(
+		"11. the picker reads the endpoint's list, leaving out what has no size",
+		same(listed, [
+			{ key: 'a.png', w: 1280, h: 720, bytes: 214_000 },
+			{ key: 'b.webp', w: 8, h: 4, bytes: 0 },
+		]) &&
+			pictures.infoImagesFrom({ error: 'x' }) === null &&
+			pictures.infoImagesFrom(null) === null,
+		listed,
+	);
+	const first = listed?.[0];
+	check(
+		'11. an image is read from the scoped route, stamped with its size',
+		!!first &&
+			pictures.infoImageSrc('/api/game-config/info-shots/file', 'my game', 'a.png', first) ===
+				'/api/game-config/info-shots/file?project=my+game&key=a.png&v=214000-1280x720' &&
+			pictures.infoImageSrc('/r', 'p', 'a.png') === '/r?project=p&key=a.png' &&
+			pictures.infoImageFacts(first) === '1280 × 720, 214 KB' &&
+			same(Object.keys(pictures.infoImagesByKey(listed) ?? {}), ['a.png', 'b.webp']) &&
+			pictures.infoImagesByKey(null) === null,
+	);
+	check(
+		"11. a refusal is the server's reason, else the status",
+		pictures.infoImageRefusal(413, { error: 'too_large', message: 'An info image is at most 1 MB; this one is 1.4 MB.' }) === 'An info image is at most 1 MB; this one is 1.4 MB.' && // prettier-ignore
+			pictures.infoImageRefusal(413, null) === 'The server refused it (HTTP 413).' &&
+			pictures.infoImageRefusal(500, { message: '  ' }) === 'The server refused it (HTTP 500).',
+	);
+
+	// The preview's size is the game's (`engine-layout` `fitInfoImage` in `infoImageBox`), brought
+	// to a 288 px column. Desktop: the rules column is 1536 of 1920, the list 629.2 tall.
+	const desktop = pictures.infoPageFrame({}, 'desktop');
+	const portrait = pictures.infoPageFrame({}, 'portrait');
+	const size = (
+		image: { w: number; h: number },
+		pictureSize: 'small' | 'medium' | 'large',
+		pictureSide: 'left' | 'right' | 'above',
+		frame = desktop,
+	) => pictures.infoImagePreviewSize(image, { pictureSize, pictureSide }, frame, 288);
+	const wide = { w: 1280, h: 720 };
+	check(
+		'11. a screenshot above its text is as tall as its share of the list allows',
+		same(size(wide, 'large', 'above'), { w: 94, h: 53 }) &&
+			same(size(wide, 'medium', 'above'), { w: 63, h: 35 }) &&
+			same(size(wide, 'small', 'above'), { w: 42, h: 24 }),
+		[size(wide, 'large', 'above'), size(wide, 'medium', 'above'), size(wide, 'small', 'above')],
+	);
+	check(
+		'11. beside its text it is at most its share of the column across',
+		size({ w: 1600, h: 200 }, 'large', 'left').w === Math.round(288 * 0.45) &&
+			size({ w: 1600, h: 200 }, 'small', 'right').w === Math.round(288 * 0.2),
+		[size({ w: 1600, h: 200 }, 'large', 'left'), size({ w: 1600, h: 200 }, 'small', 'right')],
+	);
+	check(
+		'11. a small file is never drawn larger than itself',
+		same(size({ w: 100, h: 50 }, 'large', 'above'), { w: 19, h: 9 }),
+		size({ w: 100, h: 50 }, 'large', 'above'),
+	);
+	check(
+		'11. the same picture takes more of the column on the portrait layout',
+		size(wide, 'large', 'above', portrait).w > 2 * size(wide, 'large', 'above').w &&
+			size(wide, 'large', 'above', portrait).w <= 288,
+		size(wide, 'large', 'above', portrait),
+	);
+	check(
+		'11. no column measured yet: no size',
+		same(pictures.infoImagePreviewSize(wide, { pictureSize: 'large', pictureSide: 'above' }, desktop, 0), { w: 0, h: 0 }), // prettier-ignore
+	);
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nall game-info config checks passed');

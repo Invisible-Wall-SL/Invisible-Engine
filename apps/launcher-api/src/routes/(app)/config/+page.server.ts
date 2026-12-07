@@ -5,6 +5,7 @@ import { SESSION_COOKIE } from '$lib/server/auth';
 import { listComponents } from '$lib/server/componentStorage';
 import { loadDocWithEtag } from '$lib/server/editorStorage';
 import { loadRenderableFonts } from '$lib/server/fonts';
+import { listInfoShots } from '$lib/server/infoShotsStorage';
 import { listClips } from '$lib/server/flipbookStorage';
 import {
 	gameConfigDefaultFor,
@@ -23,7 +24,7 @@ import { resolveToolScope } from '$lib/server/toolScope';
 import { getToolOverrides } from '$lib/server/userToolAccess';
 import { configSectionsOf } from 'game-config';
 import type { PageServerLoad } from './$types';
-import { infoSymbolArt, type InfoSymbolArt } from './infoPictures';
+import { infoSymbolArt, type InfoImage, type InfoSymbolArt } from './infoPictures';
 import { pageIssues, screensProjection } from './pageDoc';
 
 /**
@@ -91,6 +92,16 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			);
 		})
 		.catch((): Record<string, InfoSymbolArt> => ({}));
+	// The project's info images, for the same card's picture picker (its Images tab) and for the
+	// warning on a rule whose image is gone. One read of the folder's index, started with the
+	// reads above; `null` when it fails, so the page neither lists nor warns from a guess.
+	const infoImagesRead = configRead
+		.then(async ({ doc: config }): Promise<InfoImage[] | null> => {
+			if (!config || !configSectionsOf(config).has('paylines')) return [];
+			const shots = await listInfoShots(clientKey, projectKey);
+			return shots.map(({ key, w, h, bytes }) => ({ key, w, h, bytes }));
+		})
+		.catch((): InfoImage[] | null => null);
 
 	const [{ doc, source, etag }, name, components, assets] = await Promise.all([
 		configRead,
@@ -160,6 +171,8 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		serverPaylines = null;
 	}
 
+	const infoImages = await infoImagesRead;
+
 	return {
 		clientKey,
 		projectKey,
@@ -205,9 +218,12 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		clips,
 		infoFonts: await infoFontsRead,
 		symbolArt: await symbolArtRead,
+		infoImages,
 		projection,
 		// Validate server-side too, so the page shows issues on FIRST paint (before any edit fires
 		// the client validator) — a pasted-in config that lies is visible immediately.
-		issues: doc ? pageIssues(doc, gameType, { projection }) : [],
+		issues: doc
+			? pageIssues(doc, gameType, { projection, infoImages: infoImages?.map((i) => i.key) })
+			: [],
 	};
 };

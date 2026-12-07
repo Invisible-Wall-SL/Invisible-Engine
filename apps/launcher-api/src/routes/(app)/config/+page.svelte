@@ -135,6 +135,10 @@
 	/** The live doc as the game reads it. */
 	const snapshot = $derived($state.snapshot(doc) as GameConfigDoc);
 
+	/** The project's info images (a rule's picture can be one): the Game info card's picker uploads
+	 *  and deletes them, and a picture naming none of them is warned of. `null` ⇒ not read. */
+	let infoImages = $state(data.infoImages);
+
 	/** THE GATE, live: what the strips actually deal. Every "is X in play?" the page asks reads this,
 	 *  never the dictionary — the one rule the whole tool exists to hold. */
 	const inPlay = $derived(new Set(symbolsInPlay(snapshot)));
@@ -164,7 +168,10 @@
 
 	/** What a save would refuse or warn of, the character sheets included (`./pageDoc`). */
 	const issues = $derived(
-		pageIssues(withoutBookTrigger(snapshot), data.gameType, { projection: data.projection }),
+		pageIssues(withoutBookTrigger(snapshot), data.gameType, {
+			projection: data.projection,
+			infoImages: infoImages?.map((image) => image.key),
+		}),
 	);
 	const errors = $derived(issues.filter((i) => i.severity === 'error'));
 	const warnings = $derived(issues.filter((i) => i.severity === 'warning'));
@@ -3316,6 +3323,7 @@
 				projectKey={data.projectKey}
 				symbolArt={data.symbolArt}
 				pickSheets={data.pickSheets}
+				bind:images={infoImages}
 			/>
 		{/if}
 

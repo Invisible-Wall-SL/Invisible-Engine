@@ -5,16 +5,30 @@
 	import { rigStillKey, type InfoPictureSources } from './infoPictures';
 
 	/**
-	 * One rule's picture as a thumbnail: an atlas region, or a symbol's static art (a sprite frame
-	 * through the Symbols tool's `SymbolSpritePreview`, a rig as its still). A picture the game
-	 * would draw nothing for — a symbol with no static art, or whose static is a flipbook — shows
-	 * the symbol's id in a dashed box.
+	 * One rule's picture as a thumbnail: an atlas region, a symbol's static art (a sprite frame
+	 * through the Symbols tool's `SymbolSpritePreview`, a rig as its still) or one of the project's
+	 * info images, fitted in the square or, with `box`, drawn at that size. A picture the game
+	 * would draw nothing for — a symbol with no static art, or whose static is a flipbook, or an
+	 * image the project does not have — shows its name in a dashed box.
 	 */
 	let {
 		picture,
 		size,
 		sources,
-	}: { picture: GameInfoPictureRef; size: number; sources: InfoPictureSources } = $props();
+		box,
+	}: {
+		picture: GameInfoPictureRef;
+		size: number;
+		sources: InfoPictureSources;
+		/** An image picture's own width and height (the preview's); absent ⇒ the `size` square. */
+		box?: { w: number; h: number };
+	} = $props();
+
+	/** An image picture's key, and whether the project has it (unknown while the list is unread). */
+	const imageKey = $derived(picture.kind === 'image' ? picture.key : '');
+	const imageMissing = $derived(!!imageKey && !!sources.images && !sources.images[imageKey]);
+	/** Keys whose file did not load, so a broken image shows as a missing one. */
+	let failed = $state<Record<string, boolean>>({});
 
 	const art = $derived(picture.kind === 'symbol' ? sources.symbols[picture.id] : undefined);
 	const frame = $derived(
@@ -28,7 +42,26 @@
 	);
 </script>
 
-{#if frame}
+{#if imageKey && !imageMissing && !failed[imageKey]}
+	<img
+		class="shot"
+		src={sources.imageSrc(imageKey)}
+		alt=""
+		loading="lazy"
+		style:width="{box?.w ?? size}px"
+		style:height="{box?.h ?? size}px"
+		onerror={() => (failed[imageKey] = true)}
+	/>
+{:else if imageKey}
+	<span
+		class="ph"
+		style:width="{size}px"
+		style:height="{size}px"
+		title="This image is not in the project, so the game draws no picture."
+	>
+		<span class="ph-label">{imageKey}</span>
+	</span>
+{:else if frame}
 	<SymbolSpritePreview {frame} index={sources.index} {size} />
 {:else if art?.type === 'rig' && still}
 	<img class="still" src={still} alt="" style:width="{size}px" style:height="{size}px" />
@@ -50,6 +83,11 @@
 		display: block;
 		border-radius: 4px;
 		background: #0b0b10;
+		object-fit: contain;
+	}
+	.shot {
+		display: block;
+		border-radius: 3px;
 		object-fit: contain;
 	}
 	.ph {

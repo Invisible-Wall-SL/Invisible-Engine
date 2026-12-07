@@ -1,4 +1,11 @@
-import { DEFAULT_LAYOUT_PROFILE, parseScopedFrameRef, resolveBucketBox } from 'engine-layout';
+import {
+	DEFAULT_LAYOUT_PROFILE,
+	fitInfoImage,
+	infoImageBox,
+	infoListFootInset,
+	parseScopedFrameRef,
+	resolveBucketBox,
+} from 'engine-layout';
 import {
 	INFO_PAGE_DEFAULT_BACKGROUND,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
@@ -7,6 +14,7 @@ import {
 	infoPageBottomMax,
 	infoPageRight,
 	infoPageRightMax,
+	type GameInfoPictureLayout,
 	type GameInfoPictureRef,
 	type GameInfoPictureSize,
 	type GameInfoTheme,
@@ -67,6 +75,9 @@ export function infoSymbolArt(
 	return out;
 }
 
+/** One of the project's info images (`/api/game-config/info-shots`): its file name and size. */
+export type InfoImage = { key: string; w: number; h: number; bytes: number };
+
 /** What a rule's picture is drawn from, read once by the Game info section for all of them. */
 export type InfoPictureSources = {
 	/** Each symbol's static art ({@link infoSymbolArt}); a symbol with none has no entry. */
@@ -75,7 +86,88 @@ export type InfoPictureSources = {
 	index: Map<string, SpriteHit> | null;
 	/** Rig stills by {@link rigStillKey} (`RigStills.svelte`). */
 	stills: Record<string, string | null>;
+	/** The project's info images by key; `null` when their list could not be read. */
+	images: Record<string, InfoImage> | null;
+	/** Where an info image's bytes are read from ({@link infoImageSrc}). */
+	imageSrc: (key: string) => string;
 };
+
+/** The project's info images by key, as {@link InfoPictureSources} holds them. */
+export const infoImagesByKey = (images: readonly InfoImage[] | null) =>
+	images && Object.fromEntries(images.map((image) => [image.key, image]));
+
+/**
+ * Where an info image is read from: the scoped authoring route (`route`, its resolved path), never
+ * a public URL. `v` is the image's size from the list, so a file deleted and uploaded again under
+ * the same name is not answered from the browser's cache.
+ */
+export function infoImageSrc(route: string, projectKey: string, key: string, image?: InfoImage) {
+	const query = new URLSearchParams({ project: projectKey, key });
+	if (image) query.set('v', `${image.bytes}-${image.w}x${image.h}`);
+	return `${route}?${query}`;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+	typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The images an answer of `/api/game-config/info-shots` lists (`shots`), or `null` when it lists
+ *  none readable — the caller keeps the list it has. */
+export function infoImagesFrom(body: unknown): InfoImage[] | null {
+	if (!isRecord(body) || !Array.isArray(body.shots)) return null;
+	return body.shots.flatMap((shot): InfoImage[] => {
+		if (!isRecord(shot) || typeof shot.key !== 'string') return [];
+		const { key, w, h, bytes } = shot;
+		if (typeof w !== 'number' || typeof h !== 'number') return [];
+		return [{ key, w, h, bytes: typeof bytes === 'number' ? bytes : 0 }];
+	});
+}
+
+/** Why an upload or a delete was refused, for the picker to show: the server's own reason
+ *  (`{ message }`), else the status alone. */
+export function infoImageRefusal(status: number, body: unknown): string {
+	const message = isRecord(body) && typeof body.message === 'string' ? body.message.trim() : '';
+	return message || `The server refused it (HTTP ${status}).`;
+}
+
+/** An image's size for a person: `1280 × 720, 214 KB`. */
+export const infoImageFacts = (image: InfoImage): string =>
+	`${image.w} × ${image.h}, ${Math.max(1, Math.round(image.bytes / 1000))} KB`;
+
+/**
+ * The shares of a layout's screen the coded rules page lays its list out in
+ * (`components-ui-pixi` `InfoOverlay.svelte`: the list starts 15% down and its column is 80% of
+ * the page's width). The game states them inline, so they are repeated here for the preview.
+ */
+const RULES_LIST_TOP_SHARE = 0.15;
+const RULES_COLUMN_SHARE = 0.8;
+
+/**
+ * An image picture's size in the preview, in CSS px, for a preview column `column` px wide: the
+ * size the game draws it at on `frame`'s layout — fitted inside the picture's box
+ * (`engine-layout` `infoImageBox`: the whole rules column across when it stands above its text, a
+ * share of it beside; a share of the list's height either way) and never larger than the file —
+ * brought to the preview's scale, where the rules column is `column` px.
+ */
+export function infoImagePreviewSize(
+	image: { w: number; h: number },
+	layout: Required<GameInfoPictureLayout>,
+	frame: InfoPageFrame,
+	column: number,
+): { w: number; h: number } {
+	const rulesWidth = (frame.width - frame.right) * RULES_COLUMN_SHARE;
+	const view =
+		frame.height -
+		frame.bottom -
+		infoListFootInset(frame.height) -
+		frame.height * RULES_LIST_TOP_SHARE;
+	if (rulesWidth <= 0 || view <= 0 || column <= 0) return { w: 0, h: 0 };
+	const fitted = fitInfoImage(
+		image,
+		infoImageBox(layout.pictureSide, layout.pictureSize, rulesWidth, view),
+	);
+	const scale = column / rulesWidth;
+	return { w: Math.round(fitted.w * scale), h: Math.round(fitted.h * scale) };
+}
 
 export type InfoRigRef = { key: string; animationName?: string };
 
@@ -107,9 +199,14 @@ export function infoPictureState(row: {
 	return JSON.stringify(row.picture) === JSON.stringify(row.generatedPicture) ? 'default' : 'own';
 }
 
-/** A picture by name: the symbol's id, or the atlas region without its sheet. */
+/** A picture by name: the symbol's id, the atlas region without its sheet, or the image's file
+ *  name. */
 export const infoPictureName = (picture: GameInfoPictureRef): string =>
-	picture.kind === 'symbol' ? picture.id : parseScopedFrameRef(picture.key).region || picture.key;
+	picture.kind === 'symbol'
+		? picture.id
+		: picture.kind === 'image'
+			? picture.key
+			: parseScopedFrameRef(picture.key).region || picture.key;
 
 /** A picture's box in the preview, `medium` being `base` px (the game's `INFO_PICTURE_SCALE`). */
 export const infoPictureBox = (size: GameInfoPictureSize, base: number): number =>

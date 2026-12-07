@@ -432,9 +432,10 @@ const samePicture = (a: GameInfoPicture | undefined, b: GameInfoPicture | undefi
 
 /**
  * The picture drawn beside a block: a symbol, an atlas region (`{ kind: 'art', key }`, the scoped
- * `<manifest>::<region>` ref the region picker returns) or `{ kind: 'none' }`. `undefined` is the
- * default: a generated block's generated picture, an author block's none. A generated block's
- * generated picture stores nothing.
+ * `<manifest>::<region>` ref the region picker returns), one of the project's info images
+ * (`{ kind: 'image', key }`, its file name) or `{ kind: 'none' }`. `undefined` is the default: a
+ * generated block's generated picture, an author block's none. A generated block's generated
+ * picture stores nothing.
  */
 export function setBlockPicture(
 	doc: GameConfigDoc,
@@ -459,7 +460,11 @@ export function setBlockPicture(
 	});
 }
 
-/** A block's picture size or side; `undefined` (or the default) stores nothing. */
+/**
+ * A block's picture size or side; `undefined` (or the default) stores nothing. The default is the
+ * block's picture's: an image is large and above its text, any other picture medium and left
+ * (`infoPictureLayout`).
+ */
 export function setBlockPictureLayout<K extends keyof GameInfoPictureLayout>(
 	doc: GameConfigDoc,
 	sectionId: string,
@@ -468,12 +473,14 @@ export function setBlockPictureLayout<K extends keyof GameInfoPictureLayout>(
 	value: GameInfoPictureLayout[K] | undefined,
 ): void {
 	const gen = generatedBlock(doc, sectionId, blockId);
-	const isDefault = value === undefined || value === infoPictureLayout({})[field];
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
-		const target = section.custom?.find((c) => c.id === blockId) ?? (gen ? ((section.blocks ??= {})[blockId] ??= {}) : undefined); // prettier-ignore
+		const custom = section.custom?.find((c) => c.id === blockId);
+		const target = custom ?? (gen ? ((section.blocks ??= {})[blockId] ??= {}) : undefined);
 		if (!target) return;
-		if (isDefault) delete target[field];
+		const picture = target.picture ?? (custom ? undefined : gen?.picture);
+		if (value === undefined || value === infoPictureLayout({ picture })[field])
+			delete target[field];
 		else target[field] = value;
 	});
 }
