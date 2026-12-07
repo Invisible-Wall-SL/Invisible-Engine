@@ -118,6 +118,9 @@ const TIMEOUTS = {
 	// CI runner beside the other checks it took 260–310 s against the 300 s default, so it went red
 	// on unrelated changes and on main with every claim holding (2026-11-27).
 	'tools/fx-spike:screen-fx': 10 * 60_000,
+	// The frame-to-rig maths with its red-first claims, CPU-bound: 250–290 s on a CI runner beside the
+	// other checks, and past the 300 s default on an unrelated change with no claim failing.
+	'tools/rigger-spike/frame-rig.mjs': 10 * 60_000,
 };
 
 const argv = process.argv.slice(2);
