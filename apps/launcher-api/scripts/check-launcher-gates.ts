@@ -327,6 +327,7 @@ const FIXED = [
 	'game-config',
 	'game-config/backups',
 	'game-config/info-shots',
+	'game-config/info-shots/capture',
 	'game-config/info-shots/file',
 	'game-config/server-paytable',
 	'localization/backups',
