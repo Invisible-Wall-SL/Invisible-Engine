@@ -1438,6 +1438,15 @@ listed for translation.
   A config pasted in with a bottom or a right past the limit is not rewritten: the reason shows in
   red under that row, and the config cannot save until the figure is fixed.
 
+- **Use captured pictures** (fourth row, a tick box, on by default) — a _captured_ picture is a
+  screenshot of a rule's feature in play, taken by the pipeline in the game's own art and kept
+  with the project's images. While the box is ticked, a rule that has one shows it by default in
+  place of its symbol, large and above its text. A picture you pick for a rule, or removing its
+  picture, still wins. Unticked, every rule goes back to its symbol; the captured images stay in
+  the project (the **Images** tab) and ticking the box brings them back. Beside the box: how many
+  captured pictures the project holds (_2 captured_, or _None captured yet_). Nothing on this page
+  takes the captures yet; the row only uses the ones the project already has.
+
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
   opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber
@@ -1463,8 +1472,9 @@ listed for translation.
 - **A rule's picture** (the row under its heading) — the button shows the picture the game draws
   beside the rule: a thumbnail and its name, tagged _default_ when it is the one the game gives the
   rule by itself (the wild on WILD, the scatter on SCATTER, the trigger symbol on the free-spins
-  rules, a coin on Hold and Win…), or _No picture_. Click it to open the picker, which has three
-  sources:
+  rules, a coin on Hold and Win…), or _No picture_. A rule with a captured picture defaults to
+  that instead (see **Use captured pictures**): the button then reads `auto-<rule>.webp`, tagged
+  _default_ and _captured_. Click it to open the picker, which has three sources:
   - **Symbols** — every symbol of the dictionary, drawn in its static art from
     [Invisible Symbols](symbols-state-machine.md). Click one to use it. A symbol whose box shows
     only its id has no static art the info page can draw (none bound, or a flipbook).
@@ -1485,11 +1495,15 @@ listed for translation.
     the delete while the saved game info still shows it, and says so). Images are uploaded and
     deleted at once, not on Save; picking one for a rule is saved with the config. The game
     ships only the images its shown rules use, and loads one when its info page first opens.
+    A captured picture is listed here too, tagged _captured_ (hover names the rule it was taken
+    for), and any rule can pick it. It has no bin while a shown rule shows it by default: give
+    that rule another picture or none, or untick **Use captured pictures**, and **Save** first.
 
   While a rule has a picture, two menus beside the button set its **size** (_Small_, _Medium_,
   _Large_) and its **side** (_Left_, _Right_ of the text, or _Above_ it). The **bin** at the end
-  of the row removes the picture (also a default one); the **reset** icon, shown when the rule has
-  a default picture and is not showing it, brings that back. Problems show in the rule's card: a
+  of the row removes the picture (also a default one, captured or not); the **reset** icon, shown
+  when the rule has a default picture and is not showing it, brings that back — the captured one
+  when the rule has one and the box is ticked, else its symbol. Problems show in the rule's card: a
   picture naming a symbol the game does not have (amber — it draws nothing), an image the project
   does not have (amber — it draws nothing; upload it again or pick another), or an art picture
   that does not name its sheet (red — pick it again in the Art tab).

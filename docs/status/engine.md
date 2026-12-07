@@ -640,6 +640,13 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-07 — **Info pages Phase 6B, engine half: a captured feature picture is its rule's
+  default** (same branch; a runtime release on merge). `infoManifest.ts` gives `resolveGameInfo`
+  the feature-shot map it derives from the shipped info-shots index
+  (`featureShotsFromIndex(bakedInfoShots())`), and the stock-asset walk (`stockAssets.ts`,
+  `stockAssetData.ts`) reads the same map from the bundle. A bundle with no captured shot draws
+  and loads as before. The whole story, what was run and what is not verified:
+  [game-config.md](game-config.md), the 2026-12-07 Phase 6B entry.
 - 2026-12-07 — **Info pages Phase 6A, engine half: a rule's picture can be an image file the game
   ships** (`{ kind: 'image', key }`; owner: screenshots of a feature beside its rule; branch
   `claude/fervent-feynman-frak4r`; a runtime release on merge). Plan, box numbers and the load

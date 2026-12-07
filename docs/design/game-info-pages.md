@@ -539,9 +539,11 @@ today. Phase 6 gives it a second caller.
   Its report lists, per slot, `{ scenario, screen, block, ok, w, h, board?: { x, y, w, h } }` and a
   reason when a slot was not taken (the game has no such feature, the force was refused, a wait
   timed out). A play without `mode` is today's Director play, unchanged.
-- **Keys.** A captured shot is stored as `info-shots/auto-<slug>.webp`, `<slug>` =
-  `infoShotAutoSlug(blockId)` in `game-config` (lower case, anything outside `[a-z0-9_-]` to `-`).
-  Uploads can never take an `auto-` key.
+- **Keys.** A captured shot is stored as `info-shots/auto-<slug>.webp` = `infoShotAutoKey(blockId)`
+  in `game-config`; `<slug>` = `infoShotAutoSlug(blockId)` (lower case, each run outside
+  `[a-z0-9_-]` to one `-`, none at either end, cut to 58 characters so the key stays a valid image
+  key, `rule` when nothing is left). Two ids can share a slug, so a key never states its rule: the
+  index entry's `block` does. Uploads can never take an `auto-` key (`isInfoShotAutoKey`).
 - **The job.** Its own table (`info_shot_jobs`), not a loosened `director_draft_jobs`: project, the
   frozen draft, status, slots, who asked, `basis`. It reuses the draft freeze, the signed `/play`
   call, presigned PUTs and the callback-then-poll watch that Director plays use (queued and resumed,
@@ -550,9 +552,18 @@ today. Phase 6 gives it a second caller.
   edge), stores it, and writes its index entry with `source: 'capture'`, `block`, `scenario`,
   `screen`, `capturedAt`, `basis`.
 - **Applying.** A captured shot is the rule's **default** picture: `resolveGameInfo` takes
-  `ctx.featureShots` (`{ [blockId]: key }`, read from the index) and a generated rule with a shot
-  defaults to it instead of its symbol. An author's own pick or "no picture" still wins, and
-  `info.autoShots: false` turns the defaults off for a project.
+  `ctx.featureShots` (`{ [blockId]: key }`) and a generated rule with a shot defaults to it
+  instead of its symbol, drawn as any image is (large, above). An author's own pick or "no
+  picture" still wins, and `info.autoShots: false` (stored only when off) turns the defaults off
+  for a project. The map has one maker, `featureShotsFromIndex` in `game-config`: an index entry
+  counts when it names a `block` and, where it states a `source`, that is `capture`; of two for
+  one rule the newest `capturedAt` wins. The launcher runs it over the project's index. The game
+  runs it over the index it was shipped: the exporter ships every image a shown rule shows, a
+  defaulted shot included, and writes `block` on a captured entry of `deploy/info-shots/index.json`
+  (`{ w, h, block? }`), which the bake and the runtime bundle already carry. So the game defaults
+  only to a file it holds, and a bundle with no `block` draws as before. The stock-asset rules read
+  the same map, at boot and at build, so a symbol only a replaced default pictured is not kept. A
+  captured shot cannot be deleted while a shown rule of the saved config defaults to it.
 - **`/config`.** **Capture feature pictures** on the Game info card, with a status that survives a
   reload (queued, playing, n pictures, failed + why), and a "the art changed since these were taken"
   note when `basis` no longer matches.

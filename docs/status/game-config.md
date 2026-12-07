@@ -789,6 +789,71 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Game info pages Phase 6B, the applying half: a captured feature picture is its
+  rule's default** (`docs/design/game-info-pages.md` §8.2 "Applying" / "Keys"; same branch). How to
+  use it: [tools/game-config](../tools/game-config.md) "Game info", **Use captured pictures**.
+  The capture job, its button and the Publish wiring are a separate pass. ⏳ Built and
+  fixture-checked with hand-made index entries; no real capture has written one yet (see _Not
+  verified_).
+  - **Schema** (`packages/game-config/src/gameInfo.ts`): `infoShotAutoSlug` / `infoShotAutoKey` /
+    `INFO_SHOT_AUTO_PREFIX` / `isInfoShotAutoKey` (the key a capture writes);
+    `GameInfoContext.featureShots` (`{ [blockId]: key }`); `info.autoShots` (stored only when
+    `false`); `featureShotsFromIndex(shots)`, the one maker of that map. The default is applied in
+    one place (`withFeatureShot`, before the author's overrides), so a pick or "no picture" wins.
+    `gameInfoImageRefs` and `gameInfoPictureSymbols` take the same shots; `gameInfoArtRefs` does
+    not (art is always the author's own pick). `withoutInfoOverrides(doc)` is the "generated"
+    view every caller uses: it drops `info` but keeps the switch.
+  - **How the game learns the map.** The shipped index: the exporter writes `block` on a captured
+    entry of `deploy/info-shots/index.json`, the bake and the runtime bundle carry the index
+    verbatim as before, and `infoManifest.ts` runs `featureShotsFromIndex(bakedInfoShots())`. No
+    new bundle field and no second file, and the game can only default to an image it was
+    shipped. A bundle without `block` draws as before; an older runtime ignores `block`.
+  - **Who passes the shots to `resolveGameInfo`.** Yes: the game (`infoManifest.ts`), the
+    exporter (`infoShotsExport.ts`, through `gameInfoImageRefs`), the delete guard
+    (`infoShotsStorage.ts`), the stock-asset rules (`stockAssets.ts`, through
+    `gameInfoPictureSymbols`), and `/config` (rows, preview, ship list, every picture setter).
+    No, on purpose: the Localization harvest (text only: a shot moves no string), the art
+    exporter (`gameInfoArtRefs`), the Scene Editor's sample rule list (it draws no symbol or
+    image picture), and `unknownInfoImages` (stored pictures only).
+  - **Exporter** (`infoShotsExport.ts`): ships a captured shot a shown rule defaults to, like any
+    image a rule names. Nothing is written for a game with no image at all. A hidden rule, a rule
+    with another picture or none, and `autoShots: false` ship no shot.
+  - **Stock assets** (`stockAssets.ts`, `stockAssetData.ts`): the reachability walk reads the
+    feature-shot map from the bundle's `infoShots`, at boot and at build alike, so a symbol only
+    a replaced default pictured is skipped, and kept again once the default is the symbol.
+    `infoShots` joined `STOCK_DATA_READ_ELSEWHERE` (its keys are not asset names).
+  - **`/config`** (`GameInfoSection.svelte`, `InfoImagePicker.svelte`, `gameInfoDoc.ts`,
+    `infoPictures.ts`): the row and the preview resolve with the project's captures; a defaulted
+    rule is tagged _default_ + _captured_; reset returns to the capture, the bin stores
+    `{ kind: 'none' }`; the Images tab tags captures; the card has the **Use captured pictures**
+    switch (`setInfoAutoShots`) with its tooltip and a count. Every setter takes the shots and
+    reads the generator off plain copies, never the live `$state` doc.
+  - **Delete rule:** `DELETE /api/game-config/info-shots` also answers 409 `in_use` for a
+    captured shot a shown rule of the saved config defaults to, and the picker offers no bin on
+    it.
+  - **Seam for the capture button:** `GameInfoSection`'s optional `captureControls` snippet,
+    rendered at the end of the switch row. `/config`'s `+page.svelte` passes none today.
+  - **Guards:** `scripts/verify-game-info.mts` section 10; `check:game-info-shots` section 8 (the
+    exporter and the game derive the same map; 119 checks); `check:game-info-config` sections
+    9–11 (the live Hold and Win doc with a live `$state` image list; every exported setter
+    listed); `check:game-info-harvest` (a shot on every rule moves no string);
+    `stockAssets.fixture.ts`. Reverting the switch, the `source` test, the exporter's `block` or
+    the delete rule each fails one of them.
+  - **Verified:** those gates and `pnpm check:info-figures`; with no feature shots the resolver
+    answers as it did before, compared against the previous `gameInfo.ts` over 60 config and
+    context cases; `check:svelte` at its baselines (`apps/lines` 145, `apps/launcher-api` 44);
+    the Game info card in a throwaway harness (Chromium, a Hold and Win doc, two captures and one
+    upload: tags, bin, reset, the switch off and on, the Images tab); and the dev game booted on
+    a bundle whose index names a captured shot for SCATTER and FREE SPINS AWARD: both draw it
+    large and above, the two files are fetched only when the page opens, and an author's pick,
+    `autoShots: false`, an index with no `block` and no index each draw the symbols with no
+    image request.
+  - **Not verified:** a real capture writing the index; the signed-in `/config` against real R2;
+    a real Publish → bake → pull with a `block`-carrying index, online or desktop; an authored
+    info screen (`infoRuleBlock`) showing a defaulted shot.
+  - **Republish:** yes, runtime — `infoManifest.ts`, `stockAssets.ts` and `stockAssetData.ts`
+    changed; the runtime-bytes manifests are re-recorded in the same branch.
+
 - 2026-12-07 — **Game info pages Phase 6A, the launcher half: a rule's picture can be an image
   file** (`docs/design/game-info-pages.md` §8.1; same branch; the schema is `game-config`'s
   `{ kind: 'image', key }`, the runtime half is [engine.md](engine.md)). How to use it:
