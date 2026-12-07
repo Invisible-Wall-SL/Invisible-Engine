@@ -119,6 +119,10 @@ export type StockAssetData = {
 	/** Data that may name the project's art but never a stock key (its per-component param
 	 *  defaults, its shader effects): read only for {@link editorArtUnused}. */
 	artReferences?: readonly unknown[];
+	/** The captured feature shots the game ships, `{ [blockId]: imageKey }` (`game-config`
+	 *  `featureShotsFromIndex` over the bundle's `infoShots`, as `infoManifest.ts` reads it): a rule
+	 *  that defaults to one draws no symbol. Absent ⇒ none. */
+	featureShots?: Readonly<Record<string, string>>;
 };
 
 export type StockEditorArt = {
@@ -668,7 +672,7 @@ function reachable(input: StockAssetsInput, data: StockAssetData): StockAssetsAn
 
 	// A boardless game draws no symbol cell: a stock symbol rig it names is kept by that name.
 	const config = input.config;
-	if (!boardless) collectSymbolNames(input, symbols, names);
+	if (!boardless) collectSymbolNames(input, symbols, names, data.featureShots);
 
 	// The config names symbols by the same ids as the symbol rigs; the symbol rule decides those.
 	const configNames: Names = new Map();
@@ -731,6 +735,7 @@ function collectSymbolNames(
 	input: StockAssetsInput,
 	symbols: StockSymbolsDoc | undefined,
 	names: Names,
+	featureShots: StockAssetData['featureShots'],
 ): void {
 	const merged = createSymbolMap({
 		codedMap: SYMBOL_INFO_MAP as SymbolInfoMap,
@@ -753,8 +758,9 @@ function collectSymbolNames(
 		}
 	}
 	// A rules block's picture (`info`: a default the config names, or a hand-picked one) draws its
-	// symbol's static art whether or not the board deals it (`infoManifest.ts` `buildSymbols`).
-	for (const name of gameInfoPictureSymbols(config)) {
+	// symbol's static art whether or not the board deals it (`infoManifest.ts` `buildSymbols`) —
+	// unless the rule defaults to a feature shot the game ships, which is drawn in the symbol's place.
+	for (const name of gameInfoPictureSymbols(config, { featureShots })) {
 		const states = merged[name];
 		if (shown.has(name) || !states) continue;
 		const drawn = resolveSymbolState(states, 'static');
