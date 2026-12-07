@@ -886,19 +886,19 @@ const MAIN_DIGESTS: Record<string, string> = {
 /**
  * The facts the Hold and Win banner screens (2026-10-20; the upgrade, modifiers unlocked and
  * modifiers active screens 2026-10-26; drawn exactly as the coded banner 2026-12-04; the respin
- * counter drawn exactly as the coded one 2026-12-06; the jackpot bar, the total win bar, the pots and
- * the letters as plain nodes 2026-12-07) changed, as they are now. Each is also
+ * counter drawn exactly as the coded one 2026-12-06; the jackpot bar, the total win bar, the pots, the
+ * letters and the wheel as plain nodes 2026-12-07) changed, as they are now. Each is also
  * checked with the banner screens left out, against `MAIN_DIGESTS`.
  */
 const BANNER_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': 'c5dabea677707d2c',
-	'hw-classic-sample · scenes': 'c5dabea677707d2c',
-	'hw-collector-sample · scenes': 'c5dabea677707d2c',
-	'holdAndWin template on · scenes': 'c5dabea677707d2c',
-	'holdAndWin template off · scenes': 'a9d8d84f62923f97',
-	'lines + threePots · scenes': '95ab4b5121839bc9',
+	'hw-pots-sample · scenes': '5ebadbaceeea13c1',
+	'hw-classic-sample · scenes': '5ebadbaceeea13c1',
+	'hw-collector-sample · scenes': '5ebadbaceeea13c1',
+	'holdAndWin template on · scenes': '5ebadbaceeea13c1',
+	'holdAndWin template off · scenes': 'bd358dc682ec9b18',
+	'lines + threePots · scenes': '154fecec7a4c6a80',
 	'lines + potsToFreeSpins · scenes': '0f998d947d258c4d',
-	'borut-pots-sample · scenes': '9d281abf03f17a28',
+	'borut-pots-sample · scenes': 'a131c8c1e7ab4194',
 };
 /**
  * The `/symbols` facts the per-row states (2026-10-23) changed, as they are now: each row's `plays`
@@ -924,13 +924,13 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
  * they are now. Each is also checked with the tick taken off, against `BANNER_DIGESTS`.
  */
 const WINDOW_SCALE_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': '3cdf9c0aca681972',
-	'hw-classic-sample · scenes': '3cdf9c0aca681972',
-	'hw-collector-sample · scenes': '3cdf9c0aca681972',
-	'holdAndWin template on · scenes': '3cdf9c0aca681972',
-	'holdAndWin template off · scenes': 'c189bd134eab2bcd',
-	'lines + threePots · scenes': 'd5f6e00fe1191a9b',
-	'borut-pots-sample · scenes': '37ca85fe6e95fd51',
+	'hw-pots-sample · scenes': '53e5e797cdac3915',
+	'hw-classic-sample · scenes': '53e5e797cdac3915',
+	'hw-collector-sample · scenes': '53e5e797cdac3915',
+	'holdAndWin template on · scenes': '53e5e797cdac3915',
+	'holdAndWin template off · scenes': '6e6a92efb3e41b1a',
+	'lines + threePots · scenes': '4ad233d24918b40f',
+	'borut-pots-sample · scenes': '30ba1165e54ab2ed',
 };
 /** A screen as it was before new Hold and Win games seeded it scaled with the window. */
 const withoutWindowScale = (scene: Scene): Scene => {
@@ -939,26 +939,26 @@ const withoutWindowScale = (scene: Scene): Scene => {
 };
 /**
  * The facts of `MAIN_DIGESTS` the coded pieces' screens changed (the respin counter 2026-12-06, the
- * jackpot bar, the total win bar, the pots and the letters 2026-12-07, drawn as plain nodes), as main's are with those
- * screens left out too: measured on the template before each change, and the same after it, so
- * nothing else moved.
+ * jackpot bar, the total win bar, the pots, the letters and the wheel 2026-12-07, drawn as plain
+ * nodes), as main's are with those screens left out too: measured on the template before each
+ * change, and the same after it, so nothing else moved.
  */
 const MAIN_WITHOUT_PIECES: Record<string, string> = {
-	'hw-pots-sample · scenes': 'e93263cb739b8066',
-	'hw-classic-sample · scenes': 'e93263cb739b8066',
-	'hw-collector-sample · scenes': 'e93263cb739b8066',
-	'holdAndWin template on · scenes': 'e93263cb739b8066',
-	'holdAndWin template off · scenes': 'e93263cb739b8066',
-	'lines + threePots · scenes': '93c937076933e5c4',
-	'lines + threePots · addOnScreens': '51e00edec9499b38',
+	'hw-pots-sample · scenes': '954f3509ebfba536',
+	'hw-classic-sample · scenes': '954f3509ebfba536',
+	'hw-collector-sample · scenes': '954f3509ebfba536',
+	'holdAndWin template on · scenes': '954f3509ebfba536',
+	'holdAndWin template off · scenes': '954f3509ebfba536',
+	'lines + threePots · scenes': 'e62cc229e9362e2c',
+	'lines + threePots · addOnScreens': '0d8e449711e8cae0',
 	'lines + potsToFreeSpins · scenes': '5a0b7dfbcec7837b',
 	'lines + potsToFreeSpins · addOnScreens': '4f53cda18c2baa0c',
-	'borut-pots-sample · scenes': '160ba7dcb1f1becf',
-	'borut-pots-sample · addOnScreens': '51e00edec9499b38',
+	'borut-pots-sample · scenes': 'f40e299e3ade1f49',
+	'borut-pots-sample · addOnScreens': '0d8e449711e8cae0',
 };
 /** The screens the template draws as the coded pieces, exactly: the banners, the respin counter
- *  (2026-12-06), the jackpot bar and the total win bar, the pots and the letters (2026-12-07; the
- *  dials' screen is in no current doc). */
+ *  (2026-12-06), the jackpot bar and the total win bar, the pots, the letters and the wheel
+ *  (2026-12-07; the dials' screen is in no current doc). */
 const CODED_PIECE_SCREENS = [
 	...SELF_MOUNTED_BANNER_SCREENS,
 	'respinCounter',
@@ -966,6 +966,7 @@ const CODED_PIECE_SCREENS = [
 	'totalWinBar',
 	'pots',
 	'letters',
+	'wheel',
 ];
 /** A scene that is not a coded piece's screen, nor a respin mode's copy of one. */
 const notBanner = (sceneId: string): boolean =>

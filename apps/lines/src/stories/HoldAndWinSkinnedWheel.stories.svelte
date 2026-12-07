@@ -13,19 +13,31 @@
 	import { StoryLocale, StoryGameTemplate } from 'components-storybook';
 	import { isComponentMounted, LayoutScene } from 'engine-layout/svelte';
 	import {
+		PRIZE_WHEEL_DEF,
 		WHEEL_DEF,
+		WHEEL_LABEL_DEF,
+		WHEEL_LANDED_DEF,
 		WHEEL_MOUNT,
+		WHEEL_SEGMENT_DEF,
 		registerBoundComponents,
+		registerComponentValues,
 		registerComponents,
+		wheelPrizeLook,
 		type ComponentDef,
 		type LayoutNode,
 		type Scene,
 	} from 'engine-layout';
-	import type { HoldAndWinWheelPrize } from 'engine-game';
+	import { textSource, valueSource, type HoldAndWinWheelPrize } from 'engine-game';
 
 	import HoldAndWinWheelPart from '../components/HoldAndWinWheelPart.svelte';
 	import { setContext } from '../game/context';
-	import { showWheel, spinWheelTo, wheelRotation } from '../game/holdAndWinWheel.svelte';
+	import { wheelPrizeLines } from '../game/holdAndWinText';
+	import {
+		showWheel,
+		spinWheelTo,
+		stateWheel,
+		wheelRotation,
+	} from '../game/holdAndWinWheel.svelte';
 
 	setContext();
 
@@ -34,7 +46,9 @@
 	 * - the built-in as it ships: the coded wheel;
 	 * - a copy (`myWheel`) with art params: a face that turns, a rim and a pointer that stay put, the
 	 *   labels off;
-	 * - a copy with a "★" node inside the part, which must turn with the face.
+	 * - a copy with a "★" node inside the part, which must turn with the face;
+	 * - the Prize Wheel: the coded wheel as plain nodes (segments, rim, hub, labels, the landed
+	 *   outline and the pointer), which must draw what the first story draws.
 	 * `window.__spin(segment)` spins onto a segment; `window.__probe()` reads the rotation, whether the
 	 * coded wheel would step aside, the labels drawn, the drawn art (count and bounds) and where the
 	 * "★" is.
@@ -77,8 +91,39 @@
 		wheel: WHEEL_DEF,
 		myWheel: { ...WHEEL_DEF, id: 'myWheel' },
 		starWheel,
+		prizeWheel: PRIZE_WHEEL_DEF,
+		wheelSegment: WHEEL_SEGMENT_DEF,
+		wheelLabel: WHEEL_LABEL_DEF,
+		wheelLanded: WHEEL_LANDED_DEF,
 	});
 	registerBoundComponents({ HoldAndWinWheelPart });
+	// The Prize Wheel's sources, as `Game.svelte` registers them.
+	const prizeAt = (at: number) => stateWheel.current?.prizes[at];
+	registerComponentValues({
+		wheelPrizes: valueSource(() => stateWheel.current?.prizes.length ?? 0),
+		...Object.fromEntries(
+			PRIZES.flatMap((_, at) => [
+				[
+					`wheel.prize.${at + 1}.look`,
+					valueSource(() => {
+						const prize = prizeAt(at);
+						return prize ? wheelPrizeLook(prize, at) : 0;
+					}),
+				],
+				[
+					`wheel.prize.${at + 1}.label`,
+					textSource(() => {
+						const prize = prizeAt(at);
+						return prize ? wheelPrizeLines(prize) : '';
+					}),
+				],
+				[
+					`wheel.prize.${at + 1}.landed`,
+					valueSource(() => (stateWheel.current?.landed === at ? 1 : 0)),
+				],
+			]),
+		),
+	});
 
 	type Params = Record<string, unknown>;
 	const sceneOf = (componentId: string, params: Params = {}): Scene => ({
@@ -146,4 +191,8 @@
 
 <Story name="a node inside the part">
 	{@render stage('starWheel')}
+</Story>
+
+<Story name="the Prize Wheel (plain nodes)">
+	{@render stage('prizeWheel')}
 </Story>

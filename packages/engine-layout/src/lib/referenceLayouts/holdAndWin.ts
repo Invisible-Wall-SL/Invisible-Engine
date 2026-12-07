@@ -39,10 +39,10 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   base game; the jackpot table is always shown).
  * - the feature (`role: 'mode'`, `modeId: 'holdAndWin'` — mounted while the mode is on the stack):
  *   `respinBoard` (frame art over the coded respin board; its `respinCells` instance authors the
- *   cell tiles and gap), `respinCounter` (the coded counter and its active
- *   modifiers, drawn exactly), `totalWinBar`, `letters`, `wheel`, `featureIntro`, `featureOutro`, `jackpotWin`,
- *   and the feature's banner screens (a coin jackpot, a jackpot upgrade, a wheel prize, a row
- *   unlocked, the feature total).
+ *   cell tiles and gap), `respinCounter` (the coded counter and its active modifiers, drawn
+ *   exactly), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as plain nodes),
+ *   `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens (a coin
+ *   jackpot, a jackpot upgrade, a wheel prize, a row unlocked, the feature total).
  * - `luckySpin` — the base-game Lucky Spin banner — and the base game's banner screens (an instant
  *   win, a random metre, a pot full, the platform jackpot).
  *
@@ -1146,7 +1146,12 @@ export function holdAndWinReferenceLayout(
 			id: 'wheel',
 			name: 'Wheel',
 			nodes: [
-				instance('wheel', 'Wheel', 'wheel', place({ dx: 0, dy: 0 }, { dx: 0, dy: 0, scale: 0.9 })),
+				instance(
+					'wheel',
+					'Wheel',
+					'prizeWheel',
+					place({ dx: 0, dy: 0 }, { dx: 0, dy: 0, scale: 0.9 }),
+				),
 			],
 		}),
 		modeScene({

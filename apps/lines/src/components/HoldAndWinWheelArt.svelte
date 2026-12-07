@@ -5,7 +5,7 @@
 	import { CatalogText } from 'engine-layout/svelte';
 	import { Container, Graphics, Sprite, type GraphicsProps } from 'pixi-svelte';
 
-	import { wheelPrizeText } from '../game/holdAndWinText';
+	import { wheelPrizeLines } from '../game/holdAndWinText';
 	import { stateWheel, wheelRotation } from '../game/holdAndWinWheel.svelte';
 
 	/**
@@ -98,12 +98,6 @@
 	};
 
 	const labelSize = $derived(radius * 0.09 * look.labelScale);
-	/** Labels run along the rim (upright on the landed segment, which ends under the pointer), so a
-	 *  long one breaks at its last space: "COIN BOOST / ×2". */
-	const twoLines = (label: string) => {
-		const cut = label.lastIndexOf(' ');
-		return cut > 0 ? `${label.slice(0, cut)}\n${label.slice(cut + 1)}` : label;
-	};
 </script>
 
 <!-- One always-mounted container per layer: pixi-svelte appends a child when it MOUNTS, so a layer
@@ -137,7 +131,7 @@
 						y={Math.sin(angle) * radius * 0.58}
 						rotation={angle + Math.PI / 2}
 						anchor={0.5}
-						text={twoLines(wheelPrizeText(prize))}
+						text={wheelPrizeLines(prize)}
 						style={{
 							align: 'center',
 							fontFamily: look.labelFontFamily ?? 'Arial',
@@ -175,7 +169,7 @@
 				anchor={{ x: 0.5, y: 1 }}
 				y={POINTER_TIP * radius}
 			/>
-		{:else}
+		{:else if look.showPointer}
 			<Graphics draw={drawPointer} />
 		{/if}
 	</Container>

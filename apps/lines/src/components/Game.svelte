@@ -151,6 +151,7 @@
 		sceneInActiveModes,
 		hudScenesForMode,
 		potFillShare,
+		wheelPrizeLook,
 		HOLD_AND_WIN_BANNER_SHOW_SOURCES,
 		readPostFx,
 		readStageFxAntialias,
@@ -243,6 +244,8 @@
 	} from '../game/stateHoldAndWin.svelte';
 	import { configuredLetters, mostLetters, stateLetters } from '../game/holdAndWinLetters.svelte';
 	import { potActivatesLine, potLevelLine } from '../game/potLines';
+	import { wheelPrizeLines } from '../game/holdAndWinText';
+	import { stateWheel } from '../game/holdAndWinWheel.svelte';
 	import {
 		collectorsTotal,
 		dialStateValue,
@@ -938,6 +941,49 @@
 				textSource(() => configuredLetters()[reel] ?? ''),
 			]),
 		),
+		// The wheel's segments while it is up (`wheelPrizes`, else 0), and each one's look
+		// (`wheel.prize.<n>.look`, `wheelPrizeLook`), label and landed flag (1 once the wheel has
+		// landed on it), 1-based as a repeater numbers its segments: what the Prize Wheel draws by.
+		// For a game with a respin mode, as many as its longest configured wheel (at least the one
+		// segment a prize the config lacks lands on).
+		...(everyRespinRules().length > 0
+			? {
+					wheelPrizes: valueSource(() => stateWheel.current?.prizes.length ?? 0),
+					...Object.fromEntries(
+						Array.from(
+							{
+								length: Math.max(
+									1,
+									...everyRespinRules().map((rules) => rules.wheel?.prizes.length ?? 0),
+								),
+							},
+							(_, at) => {
+								const prize = () => stateWheel.current?.prizes[at];
+								return [
+									[
+										`wheel.prize.${at + 1}.look`,
+										valueSource(() => {
+											const shown = prize();
+											return shown ? wheelPrizeLook(shown, at) : 0;
+										}),
+									],
+									[
+										`wheel.prize.${at + 1}.label`,
+										textSource(() => {
+											const shown = prize();
+											return shown ? wheelPrizeLines(shown) : '';
+										}),
+									],
+									[
+										`wheel.prize.${at + 1}.landed`,
+										valueSource(() => (stateWheel.current?.landed === at ? 1 : 0)),
+									],
+								];
+							},
+						).flat(),
+					),
+				}
+			: {}),
 		// An expanding board's open rows and the most the active respin mode opens (design §7 11b).
 		// Only for a config with a respin mode whose board expands.
 		...(everyRespinRules().some((rules) => rules.expansion)
