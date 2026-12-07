@@ -88,13 +88,13 @@ check(
 );
 const borut = decide(BOOK_SEED, BORUT_SCENES);
 check(
-	'the game mounts the layout’s own pots scene, Pot Meters and all',
+	'the game mounts the layout’s own pots scene, pots and all',
 	borut?.scene === BORUT_SCENES.find((s) => s.id === POTS_SCREEN),
 	true,
 );
 check(
-	'its Pot Meters are the configured meters',
-	borut?.scene.nodes.map((n) => (n.kind === 'componentInstance' ? n.params?.meter : n.kind)),
+	'its pots are the configured meters',
+	borut?.scene.nodes.map((n) => (n.bind?.component === 'PotMeter' ? n.bind.props?.meter : n.kind)),
 	POT_IDS,
 );
 
