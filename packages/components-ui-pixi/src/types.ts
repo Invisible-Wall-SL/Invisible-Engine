@@ -57,6 +57,10 @@ export type InfoTheme = {
 	 *  standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_BOTTOM` (above the whole
 	 *  stock HUD). */
 	bottom?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
+	/** Per coded layout kind, where the page stops on its right, in design px in from the right edge
+	 *  of the standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_RIGHT` (left of the
+	 *  stock HUD's side column on landscape, none elsewhere). */
+	right?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
 };
 
 export type InfoManifest = {

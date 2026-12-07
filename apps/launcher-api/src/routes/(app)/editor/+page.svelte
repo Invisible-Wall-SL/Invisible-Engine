@@ -2091,6 +2091,7 @@
 				backgroundColor: hexNumber(data.infoTheme.backgroundColor),
 				backgroundAlpha: data.infoTheme.backgroundAlpha,
 				bottom: data.infoTheme.bottom,
+				right: data.infoTheme.right,
 			},
 			activeProfile,
 		),

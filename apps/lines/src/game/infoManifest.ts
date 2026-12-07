@@ -109,8 +109,8 @@ const gameInfo = (): GameInfo =>
 const colour = (hex: string | undefined): number | undefined =>
 	hex ? Number.parseInt(hex.slice(1), 16) : undefined;
 
-/** `info.theme`'s font, `#rrggbb` colours, dim and page bottom as the overlay's numeric theme;
- *  unset ⇒ its defaults. The opacity is clamped here: the validator reports one out of range, but
+/** `info.theme`'s font, `#rrggbb` colours, dim, page bottom and right edge as the overlay's numeric
+ *  theme; unset ⇒ its defaults. The opacity is clamped here: the validator reports one out of range, but
  *  a stored one still draws. */
 const theme = ({
 	fontFamily,
@@ -121,6 +121,7 @@ const theme = ({
 	backgroundColor,
 	backgroundAlpha,
 	bottom,
+	right,
 }: GameInfo['theme']): InfoTheme => {
 	const out: InfoTheme = {
 		fontFamily,
@@ -131,6 +132,7 @@ const theme = ({
 		dimColor: colour(backgroundColor),
 		dimAlpha: backgroundAlpha === undefined ? undefined : Math.min(1, Math.max(0, backgroundAlpha)),
 		bottom,
+		right,
 	};
 	return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 };

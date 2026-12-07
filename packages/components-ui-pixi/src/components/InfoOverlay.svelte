@@ -13,7 +13,9 @@
 		infoModalOf,
 		infoPageBottom,
 		infoPageColours,
+		infoPageEdgeX,
 		infoPageFootY,
+		infoPageRight,
 		infoPagesFor,
 		infoPictureLayout,
 		parseScopedFrameRef,
@@ -110,6 +112,12 @@
 		infoPageBottom(t.bottom, stateLayoutDerived.layoutKind(), std.height),
 	);
 	const barTopStd = $derived(std.height - pageBottom);
+	// Where the page stops on its right (`info.theme.right`; left of the stock HUD's side column on
+	// landscape, nowhere on the other layouts): the dim, the content and the page's own buttons all
+	// lay out in `pageWidth`, so what stands right of it shows and takes its own presses. Type and
+	// button SIZES stay the layout's, so a narrower page does not shrink them.
+	const pageRight = $derived(infoPageRight(t.right, stateLayoutDerived.layoutKind(), std.width));
+	const pageWidth = $derived(std.width - pageRight);
 	const contentTop = $derived(std.height * 0.15);
 	const contentBottom = $derived(barTopStd - infoListFootInset(std.height));
 
@@ -125,8 +133,8 @@
 	const headSize = $derived(std.width * (stacked ? 0.042 : 0.02));
 	const bodySize = $derived(std.width * (stacked ? 0.034 : 0.016));
 	const iconBox = $derived(headSize * 2.6);
-	const rulesLeft = $derived(std.width * 0.1);
-	const rulesWidth = $derived(std.width * 0.8);
+	const rulesLeft = $derived(pageWidth * 0.1);
+	const rulesWidth = $derived(pageWidth * 0.8);
 
 	/** Each Text's laid-out height (wrapping included), reported by the Text itself. */
 	const measured: Record<string, number> = $state({});
@@ -199,20 +207,22 @@
 	{@const cw = stateLayoutDerived.canvasSizes().width}
 	{@const barTopCanvas = infoPageFootY(ch, std, pageBottom)}
 
-	<!-- Dim only down to the control bar; non-interactive so the bet controls
-	     underneath stay visible and usable while the info page is open. -->
+	<!-- Dim only down to the control bar, and across to the page's right edge when it has one;
+	     non-interactive so the bet controls underneath stay visible and usable while the info page
+	     is open. -->
 	<Rectangle
 		eventMode="none"
 		x={0}
 		y={0}
-		width={cw}
+		width={Math.max(infoPageEdgeX(cw, std, pageRight), 0)}
 		height={Math.max(barTopCanvas, 0)}
 		backgroundColor={dimColor}
 		backgroundAlpha={dimAlpha}
 	/>
 
 	<MainContainer standard>
-		{@const W = std.width}
+		{@const W = pageWidth}
+		{@const S = std.width}
 
 		<Container eventMode="none">
 			<Text
@@ -222,7 +232,7 @@
 				text={current ? tr(current.title) : ''}
 				style={{
 					fontFamily: font,
-					fontSize: Math.min(W * 0.06, props.manifest.symbolSize * 0.6),
+					fontSize: Math.min(S * 0.06, props.manifest.symbolSize * 0.6),
 					fontWeight: '700',
 					fill: titleColor,
 				}}
@@ -233,7 +243,7 @@
 					y={std.height * 0.095}
 					anchor={0.5}
 					text={`${shownPage + 1} / ${pages.length}`}
-					style={{ fontFamily: font, fontSize: W * 0.02, fontWeight: '600', fill: 0xaaaaaa }}
+					style={{ fontFamily: font, fontSize: S * 0.02, fontWeight: '600', fill: 0xaaaaaa }}
 				/>
 			{/if}
 		</Container>
@@ -332,7 +342,7 @@
 		{:else if rules}
 			<!-- ===== RULES ===== -->
 			{@const barX = rulesLeft + rulesWidth + W * 0.025}
-			{@const barW = Math.max(4, W * 0.004)}
+			{@const barW = Math.max(4, S * 0.004)}
 
 			<Container y={contentTop}>
 				<Rectangle isMask width={W} height={rules.view} />
@@ -445,9 +455,9 @@
 		{/if}
 
 		{#if show}
-			{@const cb = Math.min(W * 0.05, 90)}
+			{@const cb = Math.min(S * 0.05, 90)}
 			{@const navY = (contentTop + contentBottom) / 2}
-			{@const navR = Math.min(W * 0.04, 70)}
+			{@const navR = Math.min(S * 0.04, 70)}
 
 			<!-- close -->
 			<Rectangle
