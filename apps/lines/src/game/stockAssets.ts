@@ -355,6 +355,38 @@ function collectNames(
 	}
 }
 
+/**
+ * `config` as the name walk reads it: without the info pages' `image` pictures. An image's key is a
+ * file of the project's own (`info-shots/<key>`, loaded when its page opens), so one called
+ * `w.png` or `freespins.png` names no stock frame and keeps no stock sheet.
+ */
+function withoutInfoImages(config: GameConfigDoc): unknown {
+	const sections = config.info?.sections;
+	if (!sections) return config;
+	const strip = <T extends { picture?: { kind: string } }>(entry: T): T =>
+		entry.picture?.kind === 'image' ? { ...entry, picture: undefined } : entry;
+	return {
+		...config,
+		info: {
+			...config.info,
+			sections: Object.fromEntries(
+				Object.entries(sections).map(([id, section]) => [
+					id,
+					{
+						...section,
+						blocks:
+							section.blocks &&
+							Object.fromEntries(
+								Object.entries(section.blocks).map(([b, over]) => [b, strip(over)]),
+							),
+						custom: section.custom?.map(strip),
+					},
+				]),
+			),
+		},
+	};
+}
+
 /** Every string anywhere in `value`, field names ignored — what a def can consume a param by. */
 function collectAllStrings(value: unknown, into: Set<string>, depth = 0): void {
 	if (depth > MAX_DATA_DEPTH) throw new KeepAll('a component def nests deeper than any def does');
@@ -640,7 +672,7 @@ function reachable(input: StockAssetsInput, data: StockAssetData): StockAssetsAn
 
 	// The config names symbols by the same ids as the symbol rigs; the symbol rule decides those.
 	const configNames: Names = new Map();
-	collectNames(config, configNames, 'game config');
+	collectNames(withoutInfoImages(config), configNames, 'game config');
 	for (const key of SYMBOL_RIG_KEYS) configNames.delete(key);
 
 	const reasons: Partial<Record<StockKey, string[]>> = {};

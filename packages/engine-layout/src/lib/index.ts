@@ -111,6 +111,8 @@ export * from './registerRepeaterSources';
 export * from './repeaterCount';
 export * from './repeaterScroll';
 export * from './infoPages';
+export * from './infoShots';
+export * from './infoShotsLoad';
 export * from './paylineGrid';
 export * from './infoScreens';
 export * from './registerInstanceValues';

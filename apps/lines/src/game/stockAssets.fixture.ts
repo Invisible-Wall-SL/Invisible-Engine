@@ -1055,6 +1055,33 @@ check(
 	[],
 );
 
+check(
+	'an info page IMAGE is the project’s own file: one named like a stock frame keeps no stock sheet',
+	added(
+		input(authoredData(), {
+			config: {
+				...config,
+				info: {
+					sections: {
+						rules: {
+							blocks: { malfunction: { picture: { kind: 'image', key: 'w.png' } } },
+							custom: [
+								{
+									id: 'custom-1',
+									heading: 'A',
+									body: 'B',
+									picture: { kind: 'image', key: 'freespins.png' },
+								},
+							],
+						},
+					},
+				},
+			} as GameConfigDoc,
+		}),
+	),
+	[],
+);
+
 console.log('\n12. a boardless game');
 {
 	const river = salmonsMapRiver(SALMONS_MAP_SEED, undefined, levelShape(SALMONS_LEVELS));
