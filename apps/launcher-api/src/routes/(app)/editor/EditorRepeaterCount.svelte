@@ -214,7 +214,7 @@
 				value={node.layout.direction}
 				onchange={(e) => {
 					const v = e.currentTarget.value;
-					const dir = v === 'grid' || v === 'column' ? v : 'row';
+					const dir = v === 'grid' || v === 'column' || v === 'radial' ? v : 'row';
 					node.layout.direction = dir;
 					if (dir === 'grid' && (node.layout.columns ?? 0) < 1) node.layout.columns = 3;
 					onChange();
@@ -223,24 +223,27 @@
 				<option value="row">row</option>
 				<option value="column">column</option>
 				<option value="grid">grid</option>
+				<option value="radial">radial (a wheel)</option>
 			</select>
 		</label>
-		<label class="field">
-			<span>gap</span>
-			<input
-				type="number"
-				step="1"
-				min="0"
-				value={node.layout.gap}
-				oninput={(e) => {
-					const v = e.currentTarget.valueAsNumber;
-					if (Number.isFinite(v)) {
-						node.layout.gap = Math.max(0, v);
-						onChange();
-					}
-				}}
-			/>
-		</label>
+		{#if node.layout.direction !== 'radial'}
+			<label class="field">
+				<span>gap</span>
+				<input
+					type="number"
+					step="1"
+					min="0"
+					value={node.layout.gap}
+					oninput={(e) => {
+						const v = e.currentTarget.valueAsNumber;
+						if (Number.isFinite(v)) {
+							node.layout.gap = Math.max(0, v);
+							onChange();
+						}
+					}}
+				/>
+			</label>
+		{/if}
 		{#if node.layout.direction === 'grid'}
 			<label class="field">
 				<span>columns</span>

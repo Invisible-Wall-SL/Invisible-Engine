@@ -7,7 +7,8 @@
  *  2. variants: the first / middle / last segment for N = 1, 2, 3, each unset one falling back, and
  *     one naming no def falling back the same way (a snapshot published before it was saved);
  *  3. geometry (`repeaterCountOffsets`, shared with the editor): a row and a column laid end to end
- *     by each segment's own size, a grid on the node's pitch, the footprint the anchor reads;
+ *     by each segment's own size, a grid on the node's pitch, a radial ring of turned segments,
+ *     the footprint the anchor reads;
  *  4. what each segment is handed: `index` (1-based) and `count`, as params;
  *  5. the starter's state machine, on the real runner, player and built-in timelines: for N = 3
  *     and 5 and every value left 0..N, segment k is Lit exactly when left >= k, and the pose the
@@ -275,6 +276,33 @@ const repeater = (over: Partial<RepeaterNode> = {}): RepeaterNode => ({
 		width: 170,
 		height: 122,
 	});
+	const radial = repeater({
+		layout: { direction: 'radial', gap: 0 },
+		variants: { first: 'capL' },
+	});
+	const turned = R.repeaterCountOffsets(radial, 4, sizeOf);
+	const round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+	eq(
+		'a radial layout centres every box on the largest, each turned its share about its centre',
+		{
+			...turned,
+			offsets: turned.offsets.map((o) => ({
+				x: round(o.x),
+				y: round(o.y),
+				rotation: round(o.rotation ?? 0),
+			})),
+		},
+		{
+			offsets: [
+				{ x: 0, y: 0, rotation: 0 },
+				{ x: 50 + 28, y: 30 - 40, rotation: round(Math.PI / 2) },
+				{ x: 50 + 40, y: 30 + 28, rotation: round(Math.PI) },
+				{ x: 50 - 28, y: 30 + 40, rotation: round((3 * Math.PI) / 2) },
+			],
+			width: 100,
+			height: 60,
+		},
+	);
 	eq('N = 0 draws nothing', R.repeaterCountOffsets(row, 0, sizeOf), {
 		offsets: [],
 		width: 0,

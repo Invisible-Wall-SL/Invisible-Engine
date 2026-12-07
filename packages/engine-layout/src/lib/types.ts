@@ -848,7 +848,23 @@ export interface RectNode extends BaseNode {
 	/** The fill's own opacity, 0..1, the border staying solid (a coded plate's `backgroundAlpha`).
 	 *  Absent ⇒ 1 (parity). The node's `alpha` fades the whole rect, border included. */
 	fillAlpha?: number;
+	/**
+	 * Draw another shape in the same box, with the same fill and border. `wedge`: a slice of the
+	 * circle filling the box (radius half its width), centred on straight up — one of
+	 * {@link slices} equal slices, a wheel segment. `triangle`: pointing down, its base along the
+	 * top edge and its tip at the bottom middle. Absent ⇒ the rectangle (parity); `borderRadius`
+	 * applies to the rectangle only.
+	 */
+	shape?: RectShape;
+	/** `wedge` only: how many equal slices make the whole circle. Absent or below 1 ⇒ 1, the disc. */
+	slices?: number;
 }
+
+/** The shapes a rect node can draw besides the rectangle ({@link RectNode.shape}). */
+export type RectShape = 'wedge' | 'triangle';
+
+/** {@link RectShape}, as a runtime list. */
+export const RECT_SHAPES = ['wedge', 'triangle'] as const satisfies readonly RectShape[];
 
 /**
  * A placement that references a {@link ComponentDef} (the prefab tier — see
@@ -1274,8 +1290,9 @@ export interface FlipbookNode extends BaseNode {
 /** How a {@link RepeaterNode} arranges its per-item instances. */
 export interface RepeaterLayout {
 	/** `row` lays every item out along +x; `column` along +y; `grid` wraps to a new row every
-	 *  `columns` items. */
-	direction: 'row' | 'column' | 'grid';
+	 *  `columns` items. `radial` (count mode only): every item on the group's centre, item k turned
+	 *  (k − 1) × 360 / N degrees clockwise, the first straight up — a wheel's segments. */
+	direction: 'row' | 'column' | 'grid' | 'radial';
 	/** Pixel gap ADDED between adjacent items (both axes for a grid). */
 	gap: number;
 	/** Grid only — items per row before wrapping to the next row. Ignored for `row` / `column`. */

@@ -26,6 +26,7 @@
 	import {
 		backgroundCoverAnchor,
 		isCountRepeater,
+		RECT_SHAPES,
 		backgroundCoverScale,
 		backgroundFit,
 		builtinRigMeta,
@@ -1829,14 +1830,28 @@
 	/** A rect's fill opacity, corner radius or outline width; its default clears the field. */
 	function setRectNumber(
 		n: LayoutNode,
-		key: 'fillAlpha' | 'borderRadius' | 'borderWidth',
+		key: 'fillAlpha' | 'borderRadius' | 'borderWidth' | 'slices',
 		value: number,
 		fallback: number,
 	): void {
 		if (n.kind !== 'rect' || !Number.isFinite(value)) return;
-		const v = key === 'fillAlpha' ? Math.min(1, Math.max(0, value)) : Math.max(0, value);
+		const v =
+			key === 'fillAlpha'
+				? Math.min(1, Math.max(0, value))
+				: key === 'slices'
+					? Math.max(1, Math.round(value))
+					: Math.max(0, value);
 		if (v === fallback) delete n[key];
 		else n[key] = v;
+		markDirty();
+	}
+
+	function setRectShape(n: LayoutNode, value: string): void {
+		if (n.kind !== 'rect') return;
+		const shape = RECT_SHAPES.find((each) => each === value);
+		if (shape) n.shape = shape;
+		else delete n.shape;
+		if (shape !== 'wedge') delete n.slices;
 		markDirty();
 	}
 
@@ -5951,6 +5966,45 @@
 					<span>colour</span>
 					<ColorField value={hexFrom(node.color)} onchange={(hex) => setRectColor(node, hex)} />
 				</label>
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>shape</span>
+					<select
+						value={node.shape ?? ''}
+						onchange={(e) => setRectShape(node, e.currentTarget.value)}
+					>
+						<option value="">rectangle</option>
+						<option value="wedge">wedge (a wheel slice)</option>
+						<option value="triangle">triangle (pointing down)</option>
+					</select>
+				</label>
+				{#if node.shape === 'wedge'}
+					<label class="field">
+						<span>slices in the circle</span>
+						<input
+							type="number"
+							step="1"
+							min="1"
+							value={node.slices ?? 1}
+							oninput={(e) => setRectNumber(node, 'slices', e.currentTarget.valueAsNumber, 1)}
+						/>
+					</label>
+					{#if componentMode && componentParams.length > 0}
+						<label class="field">
+							<span>slices ← param</span>
+							<select
+								value={node.paramBindings?.['slices'] ?? ''}
+								onchange={(e) => setParamBinding(node, 'slices', e.currentTarget.value)}
+							>
+								<option value="">(none)</option>
+								{#each paramsForKinds(['number']) as p (p.key)}
+									<option value={p.key}>{p.key}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+				{/if}
 			</div>
 			<div class="row">
 				<label class="field">

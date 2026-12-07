@@ -1176,6 +1176,39 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-07 — **The wheel is a component of plain nodes, the template uses it, and deleting its
+  screen keeps the coded wheel off** (owner: "now do the wheel too, and make it a component, so I
+  can author it").
+  - **Components** (`builtinComponents.ts`, Hold and Win only): **Prize Wheel** (`prizeWheel`) is
+    the coded `HoldAndWinWheelArt` at radius 220 as nodes. Inside the `Wheel` part (bound to
+    `HoldAndWinWheelPart` with `showLabels`, `showLanded` and `showPointer` off, so it only spins
+    and lands them) sit a radial ring of **Wheel Segment**s, the gold rim and hub, a ring of
+    **Wheel Label**s and a ring of **Wheel Landed** outlines. Beside the part, fixed, is the
+    pointer, shown by `wheelPrizes`. A segment has nine looks, one per kind of prize
+    (`wheel.prize.{index}.look`, numbered by `wheelPrizeLook` in `wheelSkin.ts`): the coded
+    colours, each a wedge outlined 4 px. The label reads `wheel.prize.{index}.label` in the coded
+    Arial bold 19.8, and the outline shows on `wheel.prize.{index}.landed`. It `standsFor` the
+    part, so the coded wheel steps aside even with the part taken out.
+  - **Engine:** rect nodes take a `shape` (`wedge`, a slice of the circle in the box, one of
+    `slices`; `triangle`, pointing down), drawn by `ShapedRect.svelte` in game and by the editor
+    canvas from one geometry (`rectShape.ts`). A count repeater can be `radial`: every box is
+    centred on one point, each turned its share of the circle about its centre. A component
+    instance's `source` param takes `{param}`s, so each label reads its own prize. New sources in
+    `Game.svelte`, registered for a game with a respin mode: `wheelPrizes` and, per segment
+    (1-based), `wheel.prize.<n>.look` / `.label` / `.landed`. `wheelPrizeLines` (the label broken
+    at its last space) is shared with the coded art. `wheel` joined
+    `HOLD_AND_WIN_PIECE_SCREENS`: `HoldAndWinWheel` stays off once the author deletes the Wheel
+    screen.
+  - **Template:** the `wheel` screen's instance is a `prizeWheel`, at the same placement.
+  - **Proof:** the story *skinned wheel (12c) → the Prize Wheel (plain nodes)* and *as it ships
+    (coded wheel)* screenshot identically: 0 of 864,000 pixels differ, at rest and landed.
+    `test-wheel-skin.mjs` checks that every segment, label and outline sits where the coded wheel
+    draws it (1, 3, 8 and 12 prizes), plus each prize's colour and the rim, hub and pointer
+    values. The template hash with the coded-piece screens (now with `wheel`) stripped is the
+    same before and after, in `test-hold-and-win-template.mjs` and in
+    `check:spins-modes-tools`' `MAIN_WITHOUT_PIECES` for every current doc.
+  - **Existing games are unchanged:** their stored layouts keep their `wheel` instance (the coded
+    part), which draws as before.
 - 2026-12-07 — **New games draw the pots and the column letters as plain nodes, and deleting their
   screen keeps the coded ones off** (owner: "now do the pots and letters too").
   - **Template:** each pot on `pots` is a `pot-<id>` container bound to `PotMeter`

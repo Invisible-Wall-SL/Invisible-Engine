@@ -7,7 +7,14 @@
 		readElementFxEntries,
 	} from 'constants-shared/elementFx';
 
-	import type { EffectNode, LayoutNode, ResolvedTransform, Scene, TextStyle } from './types';
+	import type {
+		EffectNode,
+		LayoutNode,
+		RectShape,
+		ResolvedTransform,
+		Scene,
+		TextStyle,
+	} from './types';
 
 	export type Props = {
 		node: LayoutNode;
@@ -51,6 +58,7 @@
 	import { getContextLayout } from 'utils-layout';
 
 	import CatalogText from './CatalogText.svelte';
+	import ShapedRect from './ShapedRect.svelte';
 	import TextBox from './TextBox.svelte';
 	import SlicedSprite from './SlicedSprite.svelte';
 	import Tilemap from './Tilemap.svelte';
@@ -1075,7 +1083,14 @@
 			borderWidth?: number;
 			borderColor?: number;
 			backgroundAlpha?: number;
+			shape?: RectShape;
+			slices?: number;
 		} = {};
+		if (node.shape !== undefined) {
+			shape.shape = node.shape;
+			const slices = resolveBoundValue(node.paramBindings, 'slices', componentParams);
+			shape.slices = typeof slices === 'number' ? slices : node.slices;
+		}
 		if (node.borderRadius !== undefined) shape.borderRadius = node.borderRadius;
 		if (node.fillAlpha !== undefined) shape.backgroundAlpha = node.fillAlpha;
 		if (node.borderWidth !== undefined) {
@@ -1583,7 +1598,7 @@
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
 				>
-					<Rectangle
+					<ShapedRect
 						anchor={transform.anchor ?? { x: 0.5, y: 0.5 }}
 						width={rectWidth}
 						height={rectHeight}
@@ -1593,7 +1608,7 @@
 					<Rectangle isMask={fillRect !== undefined} {...fillRect ?? NO_MASK} />
 				</Container>
 			{:else}
-				<Rectangle
+				<ShapedRect
 					x={rectCover ? rectCover.x : posX}
 					y={rectCover ? rectCover.y : posY}
 					anchor={rectCover ? { x: 0.5, y: 0.5 } : (transform.anchor ?? { x: 0.5, y: 0.5 })}

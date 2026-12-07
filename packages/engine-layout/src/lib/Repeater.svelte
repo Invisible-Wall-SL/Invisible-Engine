@@ -332,7 +332,7 @@
 <Container x={groupOffset.x} y={groupOffset.y}>
 	{#if countNode}
 		{#each segments as segment (segment.key)}
-			<Container x={segment.offset.x} y={segment.offset.y}>
+			<Container x={segment.offset.x} y={segment.offset.y} rotation={segment.offset.rotation}>
 				<ComponentInstance
 					node={segment.instance}
 					{space}

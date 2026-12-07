@@ -334,7 +334,7 @@ for (const scene of doc.scenes.filter((s) => !mod.SELF_MOUNTED_BANNER_SCREENS.in
 		`${scene.id}: the scaffold dropped an engine piece`,
 	);
 }
-const PLACED = ['wheel', 'respinCells', 'lockedRow'];
+const PLACED = ['prizeWheel', 'respinCells', 'lockedRow'];
 for (const id of PLACED) {
 	assert(
 		doc.scenes.some((scene) => instancesIn(scene).some((n) => n.componentId === id)),
@@ -482,6 +482,10 @@ for (const id of PLACED) {
 // them to any kind, and nothing else of the feature; a Hold and Win block offers all of it.
 const GATED = [
 	...PLACED,
+	'wheel',
+	'wheelSegment',
+	'wheelLabel',
+	'wheelLanded',
 	'potMeter',
 	'lettersStrip',
 	'respinCounter',
@@ -1139,8 +1143,8 @@ assert(
 		);
 }
 assert(
-	instancesIn(sceneById.get('wheel')).some((n) => n.componentId === 'wheel'),
-	'the wheel screen holds no wheel component',
+	instancesIn(sceneById.get('wheel')).some((n) => n.componentId === 'prizeWheel'),
+	'the wheel screen holds no Prize Wheel',
 );
 
 // ─── Add-on screens (pots overlay Phase 5b, docs/design/pots-overlay.md §4) ───────────────────
@@ -1167,14 +1171,14 @@ assert(
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
 	const HW_PINNED = {
-		plain: '3cdf9c0aca681972',
-		maxRows6: '457a0352aa5d8504',
-		hotfire: 'e979972ae0defe40',
+		plain: '53e5e797cdac3915',
+		maxRows6: '6d2186a05774d2b6',
+		hotfire: '86e355b56495ecf8',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: 'c5dabea677707d2c',
-		maxRows6: '5a38476a3132e279',
-		hotfire: '7abf61d240cad171',
+		plain: '5ebadbaceeea13c1',
+		maxRows6: '7cfcc1f2fa0582d6',
+		hotfire: 'a2478e14b79c7aa4',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({
@@ -1201,18 +1205,19 @@ assert(
 		})),
 	});
 	// The screens the template draws as the coded pieces, exactly: the banners, the respin counter,
-	// the jackpot bar, the total win bar, the pots and the letters (the dials' screen is in the `enhancements` set only).
+	// the jackpot bar, the total win bar, the pots, the letters and the wheel (the dials' screen is
+	// in the `enhancements` set only).
 	const BEFORE_CODED_PIECES = {
-		plain: 'e93263cb739b8066',
-		maxRows6: '3dbb14b8a2aec167',
-		hotfire: '02984423719587e7',
+		plain: '954f3509ebfba536',
+		maxRows6: '84eea0cde0b861fc',
+		hotfire: '459ca29e77488623',
 	};
 	const withoutCodedPieces = (d) => ({
 		...d,
 		scenes: d.scenes.filter(
 			(sc) =>
 				!mod.SELF_MOUNTED_BANNER_SCREENS.includes(sc.id) &&
-				!['respinCounter', 'jackpotBar', 'totalWinBar', 'pots', 'letters'].includes(sc.id),
+				!['respinCounter', 'jackpotBar', 'totalWinBar', 'pots', 'letters', 'wheel'].includes(sc.id),
 		),
 	});
 	const sets = {

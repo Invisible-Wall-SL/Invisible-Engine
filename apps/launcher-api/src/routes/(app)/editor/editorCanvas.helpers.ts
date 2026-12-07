@@ -670,6 +670,7 @@ export function repeaterCountBoxes(
 				kind: 'container',
 				x: left + offset.x,
 				y: top + offset.y,
+				...(offset.rotation ? { rotation: offset.rotation } : {}),
 				anchor: { x: 0, y: 0 },
 				children,
 			},

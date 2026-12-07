@@ -110,6 +110,21 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-07 — **Wedge and triangle rects, a radial repeater, and the wheel as components** (owner:
+  "make it a component, so I can author it").
+  - **Rect shape:** a rect's **shape** is a rectangle, a **wedge** (a slice of the circle in its
+    box, centred straight up; **slices in the circle** says how wide, and binds to a param such as
+    a repeater's `count`) or a **triangle** (pointing down). Fill, opacity and border as a rect's.
+    One geometry (`rectShape.ts`) for the game (`ShapedRect.svelte`) and the canvas.
+    `componentFields.ts` lists `shape` and `slices`.
+  - **Radial repeater:** a count repeater's direction can be **radial (a wheel)**: every segment's
+    box centred on the largest one's, each turned its share of a full circle about its centre
+    (`repeaterCountOffsets`; the canvas uses the same offsets). No gap.
+  - **Built-ins:** Prize Wheel, Wheel Segment, Wheel Label and Wheel Landed (Hold and Win only;
+    see `docs/status/hold-and-win.md`). A component instance's `source` param now fills `{param}`s
+    from its own params, else the enclosing instance's.
+  - **Sources:** `wheelPrizes`, `wheel.prize.{index}.look` and `wheel.prize.{index}.landed` are in
+    the binding catalog, so Bind to value and a repeater's **count from** offer them.
 - 2026-12-07 — **`visibleSource` can be turned off, and a re-fire keeps the state** (owner report on
   the Enhancement Dial, which defaults to `enhancementsShow`). (1) The `visibleSource` dropdown now
   offers **None — always visible** (`VISIBLE_SOURCE_NONE = 'none'`, `componentCatalog.ts`).
