@@ -184,6 +184,7 @@
 	import { syncBetModeMeta } from '../game/betModeMeta';
 	import { infoManifest } from '../game/infoManifest';
 	import {
+		bindInfoShots,
 		infoPagesNow,
 		infoPager,
 		registerInfoScreenSources,
@@ -221,6 +222,7 @@
 	import { freeSpinOutroState } from '../game/freeSpinOutroState.svelte';
 	import { winState } from '../game/winState.svelte';
 	import { registerDeterminismProbe } from '../game/determinism';
+	import { boardRectOnPage, infoShotProbe } from '../game/boardRect';
 	import {
 		rebuildBoard,
 		setBoardOverride,
@@ -775,6 +777,9 @@
 	// AFTER `registerFlipbooks` for readability only — a binding resolves its clip at render, not
 	// here. No-op when un-baked / no rig has a bound clip (parity).
 	registerRigFlipbooks(bakedRigFlipbooks());
+	// The info images the game ships: registered here, loaded when an info page showing one first
+	// opens (`game/infoScreens.svelte.ts`). No-op when the bundle ships none (parity).
+	bindInfoShots();
 	// Register the project's compiled shader graphs, so an Element FX entry naming `custom:<id>` plays
 	// it. The set is replaced, not added to, so a re-mounted game never keeps another boot's. Before
 	// the first render, so nothing an entry starts misses it; an effect that cannot play is left out.
@@ -1623,6 +1628,8 @@
 				playerIn: isPlayerIn,
 				winLevel: winState.winLevelData?.alias,
 				win: stateBet.winBookEventAmount,
+				boardRect: boardRectOnPage(),
+				infoShot: infoShotProbe(editorDoc.scenes),
 			}),
 			// `setTurbo` / `?ie_turbo=1`: the player's persistent turbo, so a screenshot harness can run the
 			// same book at `timeScale` 2.

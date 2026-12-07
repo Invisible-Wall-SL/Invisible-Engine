@@ -9,11 +9,15 @@
 //   GET  /health    open. { ok, busy, queued }
 //
 // /play body (JSON, every URL presigned, https only):
-//   { jobRef: "dp_<16 hex>", kind, contract, scenarios?: [id], seed?,
+//   { jobRef: "dp_<16 hex>", kind, contract, scenarios?: [id], seed?, mode?: 'infoShots',
 //     draft:   { files: [{ path, url }] }          the draft folder: runtime.json, draft.json, deploy/**
 //     runtime: { version, commit?, files: [{ path, url }] }   `_runtime/lines@<version>`, cached by version
 //     put:     { report: url, shots: [{ scenario, screen, key, url }] }   presigned PUTs, <= 40 shots
 //     callback: { url, token } }
+// `mode: 'infoShots'` (docs/design/game-info-pages.md §8.2) plays `scripts/info-shots/<kind>.json` instead
+// of the regression screens: each `put.shots[]` entry is `{ scenario, screen, block, key, url }`, one
+// WebP of the board per slot, and `report.slots[]` says per slot `{ ok, w, h, board?, reason? }`.
+// A body without `mode` is a Director play and behaves exactly as before.
 // The callback is `POST <url>` with `Authorization: Bearer <token>`, X-Draft-Signature, and
 // { jobRef, status: 'finished'|'failed', report?, error? }; `report.scenarios[].shots` maps a screen
 // to the `key` of the shot that was uploaded. A play that cannot reach the callback keeps its result
@@ -42,6 +46,7 @@ import { pathToFileURL } from 'node:url';
 import { findHeadlessShell } from '../../../scripts/playtest/headless-shell.mjs';
 import { redactText } from '../../../scripts/current-games/lib/redact.mjs';
 import { playDraft } from './playDraft.mjs';
+import { playInfoShots } from './playInfoShots.mjs';
 import { SIGNATURE_HEADER, signRequest, verifyRequest } from './signing.mjs';
 
 const MAX_BODY = 4 * 1024 * 1024;
@@ -86,6 +91,7 @@ export function createDraftPlayer({
 	secret,
 	workDir = join(tmpdir(), 'draft-player'),
 	play = playDraft,
+	playShots = playInfoShots,
 	chrome = findHeadlessShell(),
 	fetchImpl = fetch,
 	allowHttp = false,
@@ -123,6 +129,7 @@ export function createDraftPlayer({
 		if (!JOB_REF.test(body.jobRef ?? '')) throw bad('jobRef must be dp_<16 hex>');
 		if (!/^[A-Za-z0-9]{1,32}$/.test(body.kind ?? '')) throw bad('kind is missing');
 		if (!body.contract || typeof body.contract !== 'object') throw bad('contract is missing');
+		if (body.mode !== undefined && body.mode !== 'infoShots') throw bad('mode is not known');
 		if (
 			body.scenarios !== undefined &&
 			!(Array.isArray(body.scenarios) && body.scenarios.every((s) => typeof s === 'string'))
@@ -152,8 +159,15 @@ export function createDraftPlayer({
 		if (!Array.isArray(shots) || shots.length > MAX_SHOTS)
 			throw bad(`put.shots is at most ${MAX_SHOTS}`);
 		for (const s of shots)
-			if (!s?.scenario || !s?.screen || !s?.key || !urlOk(s.url))
+			if (
+				!s?.scenario ||
+				!s?.screen ||
+				!s?.key ||
+				!urlOk(s.url) ||
+				(body.mode === 'infoShots' && !(typeof s.block === 'string' && s.block))
+			)
 				throw bad('put.shots has a malformed entry');
+		if (body.mode === 'infoShots' && !shots.length) throw bad('put.shots is empty');
 		if (!urlOk(body.callback?.url) || !body.callback?.token)
 			throw bad('callback.url and callback.token are required');
 	}
@@ -263,6 +277,48 @@ export function createDraftPlayer({
 			const draftDir = join(dir, 'draft');
 			await downloadAll(request.draft.files, draftDir, budget);
 			const runtimeDir = await runtimeFor(request.runtime, budget);
+			if (request.mode === 'infoShots') {
+				const report = await playShots({
+					draftDir,
+					runtimeDir,
+					contract: request.contract,
+					kind: request.kind,
+					shots: request.put.shots,
+					seed: request.seed,
+					chrome,
+					out: join(dir, 'out'),
+					signal: job.abort.signal,
+				});
+				if (job.abort.signal.aborted) {
+					job.status = 'failed';
+					job.error = 'cancelled';
+					return;
+				}
+				const urls = new Map(request.put.shots.map((s) => [`${s.scenario}/${s.screen}`, s.url]));
+				for (const slot of report.slots) {
+					const { file } = slot;
+					delete slot.file;
+					if (!slot.ok) continue;
+					try {
+						await put(
+							urls.get(`${slot.scenario}/${slot.screen}`),
+							readFileSync(join(dir, 'out', file)),
+							'image/webp',
+						);
+					} catch (e) {
+						slot.ok = false;
+						slot.reason = `upload failed: ${redactText(e.message)}`;
+					}
+				}
+				try {
+					await put(request.put.report, JSON.stringify(report), 'application/json');
+				} catch (e) {
+					report.uploadErrors = [`report: ${redactText(e.message)}`];
+				}
+				job.report = report;
+				job.status = 'finished';
+				return;
+			}
 			const report = await play({
 				draftDir,
 				runtimeDir,

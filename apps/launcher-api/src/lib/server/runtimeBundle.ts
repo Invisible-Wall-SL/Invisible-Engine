@@ -48,6 +48,7 @@ import {
 	cardGameComponentIds,
 	characterComponentIds,
 	type GameConfigDoc,
+	type InfoShotsIndex,
 } from 'game-config';
 import {
 	componentDefaultsFor,
@@ -133,6 +134,9 @@ export interface RuntimeBundle {
 	shaderEffects?: CustomElementFx[];
 	/** The 3D models the game reaches, every published tier (`modelExport.ts`). Absent ⇒ none. */
 	models?: ModelExportIndex;
+	/** The info pages' image pictures that ship, each with its pixel size (`infoShotsExport.ts`);
+	 * the files are `info-shots/<key>` under the asset base. Absent ⇒ no rule shows an image. */
+	infoShots?: InfoShotsIndex;
 	/** The authored win-text templates (Invisible Win Text). Pure config, no assets, so it is read
 	 * straight from R2 with no export step — the live twin of the offline bake's
 	 * `/api/win-text/doc` fetch. Omitted when un-authored ⇒ `bakedWinText()` yields the coded
@@ -427,6 +431,7 @@ async function assembleRuntimeBundle(
 		clips: { index: clipIndex, rigFlipbooks },
 		shaders: shaderIndex,
 		models,
+		infoShots,
 	} = exported;
 	const winText = shippedWinText(winTextDoc);
 	// A Book-symbol VFX layer of kind 'fx' — and the explosion transition, when it is one — references
@@ -520,6 +525,9 @@ async function assembleRuntimeBundle(
 		// 3D models — omit when none ship so a 2D project's bundle stays byte-identical (parity).
 		// The `skipped` report is the export's, not the game's: only the index ships.
 		...(models.models.length ? { models: { prefix: models.prefix, models: models.models } } : {}),
+		// The info pages' image pictures — omit when no rule shows one (parity). The `missing` report
+		// is the export's: only the index ships.
+		...(Object.keys(infoShots.shots).length ? { infoShots: infoShots.shots } : {}),
 		// Invisible Win Text — omit when un-authored so the bundle stays byte-identical and
 		// `bakedWinText()` falls back to the coded defaults (parity), exactly as the offline bake does.
 		...(winText ? { winText } : {}),

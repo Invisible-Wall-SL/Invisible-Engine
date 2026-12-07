@@ -21,8 +21,10 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *   POST /api/game-maker/publish
  *     { "project": "<key>", "confirmRepairRun"?: true, "allowInvalidFlow"?: true,
  *       "allowPaytableDrift"?: true }
- *   → 200 { ok, key, url, playUrl, sounds, draftSounds, flow } — `draftSounds` names the shipped
- *     sounds still marked draft, a warning and never a refusal (owner, 2026-11-13)
+ *   → 200 { ok, key, url, playUrl, sounds, draftSounds, flow, featurePictures } — `draftSounds`
+ *     names the shipped sounds still marked draft, a warning and never a refusal (owner,
+ *     2026-11-13); `featurePictures` says whether a capture of the game's feature pictures was
+ *     queued (`InfoShotPublishCapture`), which the page then follows on `./feature-pictures`
  *   → 409 { error, reason: 'repair-run-live', details: { runId, bugNumber }, canOverride: true } — a
  *     Director game repair run is changing the project (ADR-0012): publishing would ship its
  *     half-done edits. Any publisher may confirm with `confirmRepairRun: true`; it only warns.
@@ -98,6 +100,7 @@ export const POST: RequestHandler = async ({ request, locals, url, cookies }) =>
 			allowInvalidFlow,
 			allowPaytableDrift,
 			by: locals.user.email,
+			userId: locals.user.id,
 		});
 		// Pin the session's active project to the one just published — publishing is an
 		// EXPLICIT action on a specific project, so the whole UI (top bar + home selector)

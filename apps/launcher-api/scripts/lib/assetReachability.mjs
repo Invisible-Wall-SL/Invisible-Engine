@@ -32,6 +32,8 @@ export const GENERATED_SUBTREES = [
 	'_boot',
 	// 3D models (`modelExport.ts`): every reached model's tier GLBs and their `_tex/` textures.
 	'models',
+	// The info pages' image pictures (`infoShotsExport.ts`): only the ones a shown rule names.
+	'info-shots',
 ];
 
 export const isGenerated = (rel) => GENERATED_SUBTREES.includes(rel.split('/')[0]);

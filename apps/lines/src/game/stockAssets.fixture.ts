@@ -1055,6 +1055,98 @@ check(
 	[],
 );
 
+check(
+	'an info page IMAGE is the project’s own file: one named like a stock frame keeps no stock sheet',
+	added(
+		input(authoredData(), {
+			config: {
+				...config,
+				info: {
+					sections: {
+						rules: {
+							blocks: { malfunction: { picture: { kind: 'image', key: 'w.png' } } },
+							custom: [
+								{
+									id: 'custom-1',
+									heading: 'A',
+									body: 'B',
+									picture: { kind: 'image', key: 'freespins.png' },
+								},
+							],
+						},
+					},
+				},
+			} as GameConfigDoc,
+		}),
+	),
+	[],
+);
+
+// Rules that picture a symbol the board never deals: free spins triggered by `W`, which the
+// FREE SPINS, AWARD and RETRIGGER rules each picture by default.
+const wildTrigger = (info?: GameConfigDoc['info']): GameConfigDoc =>
+	normalizeGameConfigDoc({
+		...clone(config),
+		freeSpins: { triggerSymbol: 'W', triggerCount: 3 },
+		info,
+	})!;
+const shotsFor = (...blocks: string[]): StockAssetData => ({
+	...authoredData(),
+	featureShots: Object.fromEntries(blocks.map((block, i) => [block, `auto-${i}.webp`])),
+});
+const TRIGGER_RULES = ['freeSpins', 'freeSpins.award', 'freeSpins.retrigger'];
+
+check(
+	'a rule’s default symbol picture keeps that symbol’s static art…',
+	added(input(authoredData(), { config: wildTrigger() })),
+	['symbolsStatic'],
+);
+
+check(
+	'…until every rule picturing it defaults to a captured feature shot the game ships',
+	[
+		added(input(shotsFor(...TRIGGER_RULES), { config: wildTrigger() })),
+		added(input(shotsFor('freeSpins', 'freeSpins.award'), { config: wildTrigger() })),
+	],
+	[[], ['symbolsStatic']],
+);
+
+check(
+	'…but not with `info.autoShots: false`, nor when the author picked the symbol back',
+	[
+		added(input(shotsFor(...TRIGGER_RULES), { config: wildTrigger({ autoShots: false }) })),
+		added(
+			input(shotsFor(...TRIGGER_RULES), {
+				config: wildTrigger({
+					sections: {
+						rules: { blocks: { 'freeSpins.award': { picture: { kind: 'symbol', id: 'W' } } } },
+					},
+				}),
+			}),
+		),
+	],
+	[['symbolsStatic'], ['symbolsStatic']],
+);
+
+const shotBundle = stockAssetDataOf({
+	doc: authoredDoc(),
+	infoShots: {
+		'auto-expandingwilds.webp': { w: 800, h: 450, block: 'expandingWilds' },
+		'bigwin.png': { w: 10, h: 10 },
+		'auto-x.webp': { w: 10, h: 10, block: 'bigwin' },
+	},
+} as Parameters<typeof stockAssetDataOf>[0]);
+check(
+	'the bundle’s info-image index is read for its feature shots, never for names',
+	[shotBundle.featureShots, shotBundle.other],
+	[{ expandingWilds: 'auto-expandingwilds.webp', bigwin: 'auto-x.webp' }, []],
+);
+check(
+	'…and a bundle with no index has none',
+	stockAssetDataOf({ doc: authoredDoc() } as Parameters<typeof stockAssetDataOf>[0]).featureShots,
+	{},
+);
+
 console.log('\n12. a boardless game');
 {
 	const river = salmonsMapRiver(SALMONS_MAP_SEED, undefined, levelShape(SALMONS_LEVELS));

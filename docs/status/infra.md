@@ -273,6 +273,12 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   failed its `/healthz` check. `services/game-server/Dockerfile` now also links both workspace
   packages under `/app/node_modules`. Verified on a copy of the image's file layout: boots,
   `/healthz` 200.
+- 2026-12-07 — **`draft-player` gains `mode: 'infoShots'`** (Phase 6B capture half; not deployed).
+  Plays `scripts/info-shots/<kind>.json` and returns board-cropped WebPs; the Dockerfile copies
+  `scripts/info-shots/` and Watch Paths include it. **Owner: the service needs a redeploy** from the
+  merge commit before the launcher's job half sends `mode`. Proven locally (real Chromium, signed
+  `/play` against a local store); the Railway service and real R2 are unproven. See INFRA.md and
+  `services/draft-player/README.md`.
 - 2026-10-28 — **`draft-player` is live** (owner): Railway service `draft-player`, private only
   (`draft-player.railway.internal:8080`), built from `services/draft-player/Dockerfile` on its first
   try. Its log printed `[draft-player] listening on :8080` with the headless shell found, and a

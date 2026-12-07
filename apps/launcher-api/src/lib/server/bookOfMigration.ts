@@ -638,7 +638,7 @@ export async function applyBookOfMigrationTo(
 		const failed: string[] = [];
 		for (const game of games) {
 			try {
-				await publishGame(game, opts.launcherOrigin, { by: opts.by });
+				await publishGame(game, opts.launcherOrigin, { by: opts.by, featurePictures: false });
 				steps.push(`republish ${game}: published`);
 			} catch (e) {
 				failed.push(game);

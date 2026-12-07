@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import ColorField from '$lib/ColorField.svelte';
 	import type { PickSheet } from '$lib/pickSheets';
@@ -14,6 +15,7 @@
 		INFO_LAYOUT_KINDS,
 		INFO_PAGE_DEFAULT_BOTTOM,
 		INFO_PAGE_DEFAULT_RIGHT,
+		gameInfoImageRefs,
 		infoPictureLayout,
 		type GameConfigDoc,
 		type GameConfigIssue,
@@ -43,6 +45,7 @@
 		setBlockPictureLayout,
 		setBlockText,
 		setCustomBlockText,
+		setInfoAutoShots,
 		setInfoBackgroundAlpha,
 		setInfoPageBottom,
 		setInfoPageRight,
@@ -52,6 +55,7 @@
 		type InfoBlockRow,
 		type InfoThemeKey,
 	} from './gameInfoDoc';
+	import InfoImagePicker from './InfoImagePicker.svelte';
 	import InfoPicture from './InfoPicture.svelte';
 	import {
 		clampInfoPageBottom,
@@ -59,14 +63,20 @@
 		infoAlphaPercent,
 		infoColours,
 		infoDimCss,
+		infoFeatureShots,
+		infoImagePreviewSize,
+		infoImageSrc,
+		infoImagesByKey,
 		infoPageBottomLimit,
 		infoPageFrame,
 		infoPageFrameCaption,
 		infoPageRightLimit,
 		infoPictureBox,
+		infoPictureCaptured,
 		infoPictureName,
 		infoPictureState,
 		infoRigRefs,
+		type InfoImage,
 		type InfoPictureSources,
 		type InfoSymbolArt,
 	} from './infoPictures';
@@ -86,6 +96,8 @@
 		projectKey,
 		symbolArt = {},
 		pickSheets = [],
+		images = $bindable(null),
+		captureControls,
 	}: {
 		doc: GameConfigDoc;
 		issuesFor: (prefix: string) => GameConfigIssue[];
@@ -97,13 +109,23 @@
 		symbolArt?: Record<string, InfoSymbolArt>;
 		/** The project's atlases and sheets: the region picker's list. */
 		pickSheets?: PickSheet[];
+		/** The project's info images (the picker's Images tab uploads and deletes them); `null`
+		 *  when their list could not be read. Its captures are the rules' default pictures. */
+		images?: InfoImage[] | null;
+		/** Drawn in the "Use captured pictures" row, after the switch: where the capture's button
+		 *  and its status go (`docs/design/game-info-pages.md` §8.2 "`/config`"). */
+		captureControls?: Snippet;
 	} = $props();
 
 	const snapshot = $derived($state.snapshot(doc) as GameConfigDoc);
-	const pages = $derived(infoPageRows(snapshot));
+	/** The project's captured feature shots: every resolver and picture setter here takes them, so
+	 *  a rule's default is the one the game ships. */
+	const shots = $derived(infoFeatureShots(images));
+	const capturedCount = $derived(images?.filter((image) => image.source === 'capture').length);
+	const pages = $derived(infoPageRows(snapshot, shots));
 	let selectedId = $state('rules');
 	const page = $derived(pages.find((p) => p.id === selectedId) ?? pages[0]);
-	const shown = $derived(previewGameInfo(snapshot).sections.find((s) => s.id === page?.id));
+	const shown = $derived(previewGameInfo(snapshot, shots).sections.find((s) => s.id === page?.id));
 	const symbols = $derived(Object.keys(doc.symbols));
 	const theme = $derived(doc.info?.theme ?? {});
 
@@ -150,20 +172,37 @@
 	});
 	let rigStills = $state<Record<string, string | null>>({});
 	const rigRefs = $derived(infoRigRefs(symbolArt));
+	const imagesByKey = $derived(infoImagesByKey(images));
+	const imageFileRoute = resolve('/api/game-config/info-shots/file');
 	const sources = $derived<InfoPictureSources>({
 		symbols: symbolArt,
 		index: spriteIndex,
 		stills: rigStills,
+		images: imagesByKey,
+		imageSrc: (key) => infoImageSrc(imageFileRoute, projectKey, key, imagesByKey?.[key]),
 	});
+	/** The images a rule the game SHOWS pictures (not a hidden rule's) — picked by hand, or the
+	 *  captured shot it defaults to: the export ships these, so the picker offers no bin on them.
+	 *  Read off the snapshot, as every resolver is. */
+	const usedImages = $derived(new Set(gameInfoImageRefs(snapshot, shots)));
 
 	/** The rule whose picture picker is open (one at a time), and the source it lists. */
+	const PICK_TABS = [
+		{ id: 'symbols', label: 'Symbols' },
+		{ id: 'art', label: 'Art' },
+		{ id: 'images', label: 'Images' },
+	] as const;
+	type PickTab = (typeof PICK_TABS)[number]['id'];
 	let picking = $state<string | null>(null);
-	let pickTab = $state<'symbols' | 'art'>('symbols');
+	let pickTab = $state<PickTab>('symbols');
 	function togglePicker(b: InfoBlockRow): void {
 		const key = keyOf(b);
 		picking = picking === key ? null : key;
-		pickTab = b.picture?.kind === 'art' ? 'art' : 'symbols';
+		pickTab =
+			b.picture?.kind === 'art' ? 'art' : b.picture?.kind === 'image' ? 'images' : 'symbols';
 	}
+	/** The preview's rules column, in CSS px: an image picture is sized against it. */
+	let previewColumn = $state(0);
 	const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 	/** The thumbnail boxes, in CSS px: on a rule's card, in the picker, and a `medium` picture in
 	 *  the preview. */
@@ -440,6 +479,27 @@
 			<p class="inline-issue {issue.severity}">{issue.message}</p>
 		{/each}
 	{/each}
+	<div class="theme">
+		<label class="check"
+			><input
+				type="checkbox"
+				checked={doc.info?.autoShots !== false}
+				onchange={(e) => setInfoAutoShots(doc, e.currentTarget.checked)}
+				disabled={readOnly}
+			/>Use captured pictures</label
+		>
+		<InfoTip label="Captured pictures">
+			A captured picture is a screenshot of a rule's feature in play, taken by the pipeline in the
+			game's own art. While this is on, a rule that has one shows it by default in place of its
+			symbol, large and above its text; the rule is tagged captured. A picture you pick for a rule,
+			or removing its picture, still wins, and the reset button brings the captured one back. Off,
+			every rule keeps its symbol; the captured images stay in the project, under Images.
+		</InfoTip>
+		{#if capturedCount !== undefined}
+			<span class="muted">{capturedCount ? `${capturedCount} captured` : 'None captured yet'}</span>
+		{/if}
+		{@render captureControls?.()}
+	</div>
 	{#if rigRefs.length}<RigStills wanted={rigRefs} bind:stills={rigStills} />{/if}
 
 	{#each orphanIssues as issue (issue.path + issue.message)}
@@ -613,6 +673,10 @@
 											<InfoPicture picture={b.picture} size={CARD_THUMB} {sources} />
 											<span class="pic-name">{infoPictureName(b.picture)}</span>
 											{#if pictureState === 'default'}<span class="tag">default</span>{/if}
+											{#if infoPictureCaptured(b.picture, imagesByKey)}<span
+													class="tag"
+													title="A screenshot of this feature, taken by the pipeline">captured</span
+												>{/if}
 										{:else}
 											<span class="pic-none"></span>
 											<span class="pic-name muted">No picture</span>
@@ -629,6 +693,7 @@
 													b.id,
 													'pictureSize',
 													e.currentTarget.value as GameInfoPictureSize,
+													shots,
 												)}
 											title="Picture size"
 											aria-label="Picture size"
@@ -647,6 +712,7 @@
 													b.id,
 													'pictureSide',
 													e.currentTarget.value as GameInfoPictureSide,
+													shots,
 												)}
 											title="Where the picture sits against the text"
 											aria-label="Picture side"
@@ -662,7 +728,7 @@
 										<IconButton
 											icon="trash"
 											label="Remove the picture"
-											onclick={() => setBlockPicture(doc, page.id, b.id, { kind: 'none' })}
+											onclick={() => setBlockPicture(doc, page.id, b.id, { kind: 'none' }, shots)}
 											disabled={readOnly}
 										/>
 									{/if}
@@ -670,7 +736,7 @@
 										<IconButton
 											icon="reset"
 											label="Back to the default picture ({infoPictureName(b.generatedPicture)})"
-											onclick={() => setBlockPicture(doc, page.id, b.id, undefined)}
+											onclick={() => setBlockPicture(doc, page.id, b.id, undefined, shots)}
 											disabled={readOnly}
 										/>
 									{/if}
@@ -678,20 +744,15 @@
 								{#if picking === keyOf(b)}
 									<div class="picker">
 										<div class="seg" role="tablist" aria-label="Picture source">
-											<button
-												type="button"
-												role="tab"
-												class:active={pickTab === 'symbols'}
-												aria-selected={pickTab === 'symbols'}
-												onclick={() => (pickTab = 'symbols')}>Symbols</button
-											>
-											<button
-												type="button"
-												role="tab"
-												class:active={pickTab === 'art'}
-												aria-selected={pickTab === 'art'}
-												onclick={() => (pickTab = 'art')}>Art</button
-											>
+											{#each PICK_TABS as tab (tab.id)}
+												<button
+													type="button"
+													role="tab"
+													class:active={pickTab === tab.id}
+													aria-selected={pickTab === tab.id}
+													onclick={() => (pickTab = tab.id)}>{tab.label}</button
+												>
+											{/each}
 										</div>
 										{#if pickTab === 'symbols'}
 											<div class="sym-grid">
@@ -702,7 +763,7 @@
 														class:sel={b.picture?.kind === 'symbol' && b.picture.id === s}
 														title={s}
 														onclick={() =>
-															setBlockPicture(doc, page.id, b.id, { kind: 'symbol', id: s })}
+															setBlockPicture(doc, page.id, b.id, { kind: 'symbol', id: s }, shots)}
 														disabled={readOnly}
 													>
 														<InfoPicture
@@ -714,6 +775,17 @@
 													</button>
 												{/each}
 											</div>
+										{:else if pickTab === 'images'}
+											<InfoImagePicker
+												bind:images
+												{projectKey}
+												value={b.picture?.kind === 'image' ? b.picture.key : ''}
+												used={usedImages}
+												{readOnly}
+												{sources}
+												onSelect={(key) =>
+													setBlockPicture(doc, page.id, b.id, { kind: 'image', key }, shots)}
+											/>
 										{:else}
 											<RegionPicker
 												sheets={pickSheets}
@@ -726,6 +798,7 @@
 														page.id,
 														b.id,
 														ref ? { kind: 'art', key: ref } : undefined,
+														shots,
 													)}
 											/>
 										{/if}
@@ -870,6 +943,7 @@
 				style:--dim={dim}
 			>
 				<div class="pv-page" style:margin-right="{frame.sideShare * 100}%">
+					<div class="pv-column" bind:clientWidth={previewColumn}></div>
 					{#if !shown}
 						<p class="pv-hidden">Hidden — the game skips this page.</p>
 					{:else}
@@ -881,10 +955,13 @@
 							{@const layout = infoPictureLayout(block)}
 							<div class="pv-block {layout.pictureSide}">
 								{#if block.picture}
+									{@const image =
+										block.picture.kind === 'image' ? imagesByKey?.[block.picture.key] : undefined}
 									<span class="pv-pic">
 										<InfoPicture
 											picture={block.picture}
 											size={infoPictureBox(layout.pictureSize, PREVIEW_PICTURE)}
+											box={image && infoImagePreviewSize(image, layout, frame, previewColumn)}
 											{sources}
 										/>
 									</span>
@@ -1280,6 +1357,10 @@
 		overflow-y: auto;
 		padding: 14px 16px;
 		background: var(--dim);
+	}
+	/* Measures the rules column (the page inside its padding) and takes no room. */
+	.pv-column {
+		height: 0;
 	}
 	.pv-title {
 		margin: 0 0 10px;

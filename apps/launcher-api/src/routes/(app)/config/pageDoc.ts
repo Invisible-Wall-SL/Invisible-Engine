@@ -7,6 +7,7 @@ import {
 	spinsModeKindIssues,
 	stripWidthFor,
 	undealtRouteWarnings,
+	unknownInfoImages,
 	withCharacterSheets,
 	withLevelsShape,
 	withOnlineCarry,
@@ -128,14 +129,17 @@ export const screensProjection = (
  * What is wrong with the live doc, as the page lists it: what a save would refuse or warn of
  * (`$lib/characters/sheetCore.ts` `savedIssues`, which Invisible Characters lists too), then the bonus warnings of the kind. `context.projection` is the
  * project's screens' ({@link screensProjection}); the save knows none, so with one the page also
- * warns of a view that does not fit the screen.
+ * warns of a view that does not fit the screen. `context.infoImages` is the project's info images
+ * by key: with it, a rule whose image picture names none of them is warned of (it draws nothing);
+ * without it (the list could not be read) no such warning is made.
  */
 export const pageIssues = (
 	doc: GameConfigDoc,
 	gameType: string,
-	context: { projection?: 'isometric' | 'flat' } = {},
+	context: { projection?: 'isometric' | 'flat'; infoImages?: readonly string[] } = {},
 ): GameConfigIssue[] => [
 	...savedIssues(doc, context.projection),
+	...(context.infoImages ? unknownInfoImages(doc, context.infoImages) : []),
 	// The bonus warnings belong to the slot's bonus sections, which another family hides.
 	...(configSectionsOf(doc).has('bonusModes')
 		? [...undealtRouteWarnings(doc, gameType), ...spinsModeKindIssues(doc, gameType)]

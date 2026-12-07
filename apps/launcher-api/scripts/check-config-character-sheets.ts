@@ -353,7 +353,7 @@ const SHEETED_STATE = {
 	same(
 		'1. the load and the page both list `pageIssues`, with the screens’ projection, and neither validates on its own',
 		['+page.server.ts', '+page.svelte'].map((name) => [
-			/pageIssues\([^;]*\{ projection/.test(source(name)),
+			/pageIssues\([^;]*\{\s*projection/.test(source(name)),
 			/validate(GameConfigDoc|CharacterSheets)\(/.test(source(name)),
 		]),
 		[

@@ -10,13 +10,16 @@
  * Pins: one "Game info" section, origin `gameConfig`; every page title, generated heading and body
  * is a row, the operator-gated ones too (the harvest reads the most permissive context); the
  * author's rewordings, custom blocks and custom pages are rows; a figure printed beside a heading
- * is not; and the section is wired into `harvestProjectSections` before the coded chrome.
+ * is not; a captured feature picture (§8.2) adds, moves and removes no row — the harvest takes no
+ * shots and needs none; and the section is wired into `harvestProjectSections` before the coded
+ * chrome.
  */
 
 import { readFileSync } from 'node:fs';
 import {
 	HARVEST_INFO_CTX,
 	LEGACY_INFO_COPY,
+	infoShotAutoKey,
 	lineWinsCopy,
 	resolveGameInfo,
 	bookOfThermopylaePreset,
@@ -118,6 +121,36 @@ check('a figure beside a heading is not a row', !keys.has('10,000×') && !keys.h
 check('keys are the source text', section?.items.every((i) => i.key === i.source) === true);
 check('each string once', section?.items.length === keys.size);
 check('no doc ⇒ nothing', harvestGameInfoText(null).length === 0);
+
+// Captured feature pictures carry no text: with a shot for every rule the pages hold the same
+// strings, in the same order, as the harvest read without any.
+const strings = (featureShots?: Record<string, string>) =>
+	resolveGameInfo(doc, { ...HARVEST_INFO_CTX, featureShots }).sections.flatMap((s) => [
+		s.title,
+		...s.blocks.flatMap((b) => [b.heading, b.body]),
+	]);
+const everyShot = Object.fromEntries(
+	resolveGameInfo(doc, HARVEST_INFO_CTX)
+		.sections.flatMap((s) => s.blocks)
+		.map((b) => [b.id, infoShotAutoKey(b.id)]),
+);
+const pictured = resolveGameInfo(doc, { ...HARVEST_INFO_CTX, featureShots: everyShot })
+	.sections.flatMap((s) => s.blocks)
+	.filter((b) => b.picture?.kind === 'image').length;
+check(
+	'a captured picture on every rule moves no string of the pages the harvest reads',
+	pictured > 5 && JSON.stringify(strings(everyShot)) === JSON.stringify(strings()),
+	pictured,
+);
+check(
+	'…and every row is still one of those strings: the harvest takes no shots',
+	harvestGameInfoText.length === 1 && [...keys].every((k) => strings(everyShot).includes(k)),
+);
+check(
+	'the "Use captured pictures" switch is not a row and changes none',
+	JSON.stringify(harvestGameInfoText({ ...doc, info: { ...doc.info, autoShots: false } })) ===
+		JSON.stringify(sections),
+);
 
 const spinsDoc = normalizeGameConfigDoc({
 	...bookOfThermopylaePreset(),

@@ -16,9 +16,15 @@
  *   6. upsert the `games` registry row so the game shows in the portal,
  *   7. best-effort POST the test server's `/refresh`.
  *
+ * Once the snapshot is live, on a deployment that has it switched on
+ * (`ENV.INFO_SHOT_PUBLISH_CAPTURE`), it also queues a capture of the game's feature pictures when
+ * they are missing or older than its art (`infoShotPublish.ts`) — one row, never a wait: the
+ * pictures reach the published game when the capture lands.
+ *
  * "Publish" is a DATA + MANIFEST operation: re-running it re-snapshots + re-registers,
  * never rebuilds. Players boot the snapshot; authors (launcher links) boot live data.
  */
+import type { InfoShotPublishCapture } from '$lib/infoShotCapture';
 import type { SoundLicenceSummary } from '$lib/soundUsage';
 import { resolveFixedBugs } from './bugReportsStore';
 import { ENV } from './env';
@@ -86,6 +92,11 @@ export interface PublishResult {
 	holdAndWinConfigMissing: boolean;
 	/** The immutable snapshot players now boot. */
 	snapshot: SnapshotMeta;
+	/** What this publish did about the game's feature pictures (`docs/design/game-info-pages.md`
+	 *  §8.3): queued a capture, found one running, found them current, or why none can be taken.
+	 *  Never blocking. Absent when the caller asked for none (`featurePictures: false`) and when
+	 *  this deployment has Publish captures off (`ENV.INFO_SHOT_PUBLISH_CAPTURE`). */
+	featurePictures?: InfoShotPublishCapture;
 }
 
 /**
@@ -231,6 +242,23 @@ export async function publishGateRefusal(
 }
 
 /**
+ * The feature pictures' part of a publish, loaded when a publish runs: `infoShotPlay.ts` imports
+ * this module (`hasOwnBuiltBundle`), so a static import would close a cycle. Null when it cannot
+ * be loaded — a publish never fails over the pictures.
+ */
+async function featurePicturesOf(clientKey: string, projectKey: string, gameType: string) {
+	try {
+		const { beginPublishCapture, queuePublishCapture } = await import('./infoShotPublish');
+		const start = beginPublishCapture({ clientKey, projectKey }, gameType);
+		return (published: Parameters<typeof queuePublishCapture>[1]) =>
+			queuePublishCapture(start, published);
+	} catch (e) {
+		console.warn(`[publish] ${projectKey}: the feature pictures were not looked at:`, e);
+		return null;
+	}
+}
+
+/**
  * Publish (or re-publish) a project as a playable test-server game. `projectKey` is
  * the BARE launcher project key; it is also used verbatim as the GAME key.
  */
@@ -241,6 +269,11 @@ export async function publishGame(
 		allowInvalidFlow?: boolean;
 		allowPaytableDrift?: boolean;
 		by?: string;
+		/** Who published, for the capture job it may queue. */
+		userId?: string | null;
+		/** `false`: queue no capture of the feature pictures. A bulk run publishes many games in a
+		 *  row, and the capture service plays one game at a time. */
+		featurePictures?: false;
 	} = {},
 ): Promise<PublishResult> {
 	const clientKey = await clientKeyOf(projectKey);
@@ -257,6 +290,11 @@ export async function publishGame(
 		const refusal = flowRefusal(check, gameType, options.allowInvalidFlow);
 		if (refusal) throw refusal;
 	};
+	// Started BEFORE the assemble: it reads what the pictures depend on as the snapshot will show it.
+	const queueFeaturePictures =
+		options.featurePictures === false || !ENV.INFO_SHOT_PUBLISH_CAPTURE
+			? null
+			: await featurePicturesOf(clientKey, projectKey, gameType);
 
 	// 2. Assemble once, gate what ships, freeze it. All under the project's deploy lock, so the
 	// `deploy/` tree the snapshot copies is exactly the one this assemble wrote. The snapshot is only
@@ -453,6 +491,14 @@ export async function publishGame(
 		// ignore — the test server re-hydrates on its own cadence too.
 	}
 
+	// The feature pictures: a capture of this snapshot is queued when they are missing or older
+	// than its art. A row at most — the play runs after this has returned, and never fails it.
+	const featurePictures = await queueFeaturePictures?.({
+		snapshotId: snapshot.id,
+		bundle,
+		userId: options.userId ?? null,
+	});
+
 	return {
 		key,
 		url,
@@ -465,5 +511,6 @@ export async function publishGame(
 		flowScreensMissing: flowScreensMissing(bundle.flowV2, bundle.doc.scenes, bundle.flowV2Library),
 		holdAndWinConfigMissing,
 		snapshot,
+		...(featurePictures ? { featurePictures } : {}),
 	};
 }
