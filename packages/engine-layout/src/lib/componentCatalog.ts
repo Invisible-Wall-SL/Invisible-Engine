@@ -507,6 +507,12 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 	},
 ];
 
+/**
+ * The `visibleSource` value that gates on nothing: the instance is always shown, whatever its def's
+ * default feed. "(inherit default)" can't say this — clearing the param falls back to the default.
+ */
+export const VISIBLE_SOURCE_NONE = 'none';
+
 /** `platformJackpotShow` — true once the operator's platform reports a jackpot. */
 export const PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS: string[] = ['platformJackpotShow'];
 
@@ -590,6 +596,7 @@ export const VISIBILITY_SOURCE_KEYS: string[] = [
  * renders these instead of the raw key. A key without an entry falls back to itself.
  */
 export const VISIBILITY_SOURCE_LABELS: Record<string, string> = {
+	[VISIBLE_SOURCE_NONE]: 'None — always visible',
 	freeSpinCounterShow: 'Free spins (counter active)',
 	messageShow: 'A message/toast is showing',
 	assetsLoading: 'Loading (boot)',

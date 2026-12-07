@@ -123,6 +123,7 @@
 	import { getComponentSignalScope, setComponentSignalScope } from './componentSignalScopeContext';
 	import { isTapArmed } from './signalGates';
 	import { isCompleteOnLoadedEnabled, loadedSignalOf } from './completeOnLoaded';
+	import { visibleSourceBindingOf } from './engineBindings';
 	import { getFlowComplete } from './registerFlowComplete';
 	import { getTapPortal } from './tapPortalContext';
 	import { ComponentTimelinePlayer, instanceTimelineDocs } from './componentTimelines';
@@ -442,16 +443,26 @@
 	// registered source changes and tears down on unmount. No source ⇒ `liveVisible`
 	// stays `true` and NO wrapper is added below — the output is byte-identical to
 	// today (parity, same discipline as `value`/`disabled`/`active`).
-	const visibleSourceKey =
-		typeof staticParams['visibleSource'] === 'string' ? staticParams['visibleSource'] : undefined;
+	// `none` reads as no key: always shown, whatever the def's default feed.
+	const visibleSourceKey = visibleSourceBindingOf(staticParams) || undefined;
 	const visibilitySource: BoolSource | undefined = visibleSourceKey
 		? getComponentVisibility(visibleSourceKey)
 		: undefined;
 	let liveVisible = $state(true);
+	// A source re-emits on every change to what it reads, often with the value it already had. Only a
+	// real change counts, and only a hidden → visible one puts a started state machine back on its
+	// entry states (inputs kept, so it lands at once on what they say); a repeat changes nothing.
 	$effect(() => {
 		if (!visibilitySource) return;
 		return visibilitySource.subscribe((value) => {
+			const was = untrack(() => liveVisible);
+			if (value === was) return;
 			liveVisible = value;
+			if (value && stateMachineRunner && stateMachineStarted) {
+				stateMachineRunner.reset();
+				applyStateMachine();
+				notifyFlowInstance();
+			}
 		});
 	});
 

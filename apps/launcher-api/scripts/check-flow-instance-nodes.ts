@@ -1118,8 +1118,9 @@ const DEFS = [BANNER, BUILTIN_COMPONENTS[0]];
 		),
 		true,
 	);
-	const shipped = await resolveComponentClosure(SCENES.flatMap((s) => s.nodes), async (id) =>
-		id === 'banner' ? BANNER : BUILTIN_COMPONENTS.find((d) => d.id === id),
+	const shipped = await resolveComponentClosure(
+		SCENES.flatMap((s) => s.nodes),
+		async (id) => (id === 'banner' ? BANNER : BUILTIN_COMPONENTS.find((d) => d.id === id)),
 	);
 	eq('7. …which ships the latest def of a legacy-pinned placement', shipped.banner?.version, 3);
 	R.clearComponents();
@@ -1160,7 +1161,7 @@ const DEFS = [BANNER, BUILTIN_COMPONENTS[0]];
 {
 	const instanceSvelte = source('packages/engine-layout/src/lib/ComponentInstance.svelte');
 	eq(
-		'8. ComponentInstance registers a top-level placement through the handle module, unregisters on destroy, and notifies on start, on fired transitions and on the visibility edge',
+		'8. ComponentInstance registers a top-level placement through the handle module, unregisters on destroy, and notifies on start, on fired transitions, on the visibility edge and on a re-show reset',
 		[
 			instanceSvelte.includes('allowed && def && parentNest.depth === 0'),
 			instanceSvelte.includes('? createFlowInstanceHandle({'),
@@ -1174,7 +1175,7 @@ const DEFS = [BANNER, BUILTIN_COMPONENTS[0]];
 			instanceSvelte.includes('if (selfVisible !== wasVisible) untrack(notifyFlowInstance);'),
 			instanceSvelte.includes('svelte/reactivity'),
 		],
-		[true, true, true, true, true, 2, true, true, false],
+		[true, true, true, true, true, 3, true, true, false],
 	);
 	eq(
 		'8. LayoutScene provides its id',
