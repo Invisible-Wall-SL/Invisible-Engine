@@ -446,7 +446,46 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
    devices and the `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY` Actions secrets; the lab
    script already takes a Playwright-shaped page, so the adapter is the only missing piece.
 
+10. **The nightly lab run has been red since its first night (2026-11-19).** Diagnosed 2026-12-07
+   from the run logs (18 nightlies, 11–13 of 15–17 games pass each night); nothing is fixed yet.
+   Five failures, four causes:
+   - **`lines`, `bookofborutpartner` — "not an online runtime game" (HTTP 404), every night.** The
+     workflow's list is `/api/pipeline/games` filtered on `projectKey` and `hasOwnBuiltBundle`, but
+     `openLabSession` also requires `isOnlineRuntimeGameUrl(game.url)` (`?runtime=1`), and the list
+     carries no URL to filter on. These two have a project but a card URL without `runtime=1`
+     (`bookofborutpartner` plays a partner's RGS and has no test-server entry,
+     `docs/design/book-feature.md` §2). Fix: add `onlineRuntime: boolean` to `PipelineGame`
+     (`pipelineGames.ts`) and filter on it in the workflow's `jq`, so the list and the session use one
+     rule. A workflow edit fails `current-games` by design and needs an admin merge (as #1739).
+   - **`3d-worker-test` — "the probe never reported a frame", since 2026-11-29.** It passed through
+     2026-11-27. P10 (#1964, 2026-11-27) split an arcade reading into `loading` / `lobby` / `play` /
+     `spectate`, but `lab-sequence.mjs`'s `PHASES` still sums `menu` + `play` (P8's names), so an
+     arcade game that never reaches `play` counts 0 frames forever. Fix: count every phase of
+     `PHASE_SETS.arcade` (and keep `menu` for an older runtime); `lab-run.mjs`'s `fps` line reads
+     `menu` too.
+   - **`salmons` — "the probe never reported a frame", since it was listed (2026-11-20).** The card URL
+     has `rooms_url` but no `rooms_character`, so the game shows its HTML start menu (#1792) and waits
+     for a person; the Pixi app draws nothing before the join. `lab-run.mjs` plays the slot sequence
+     (idle only for free play), never `playArcadeLabSequence`, which `salmons-lab.mjs` uses with
+     `rooms_character`, `rooms_name` and `room_size`. Fix: for an online arcade game with a room, add
+     those (`room_size` = a TEST room, so the lab never joins a public room with real players),
+     install `LAB_WS_HOOK` and play `playArcadeLabSequence`. The phase fix above is needed too.
+   - **`getting-hot` (3 of 18 nights), and once each `rocketreskintest1`, `commonoverlayproject`,
+     `overlay-wallstreet` — "a round never ended".** A spin round was not idle within `roundMs`
+     (240 s) — on the nights that failed, after 0–3 of the 10 spins; a passing night plays all 10 in
+     about 2 min 20 s. Likely a feature round (Hold and Win respins, a pots overlay bonus) that runs
+     past 240 s at SwiftShader's ~3 fps, or waits for a tap that Space does not give while its frames
+     count as `spinning` (`waitIdle` presses Space only when `round` frames grow). Not confirmed: the
+     run's `failed.png` and console lines are in the artifact, which this session could not download.
+     Fix: fail on a STALL (no phase counter moved for N s), not on a round's length, and log the
+     state machine's value and the phase deltas on failure.
+   - Also seen once each: the `list` job's `curl` timed out at 60 s (2026-11-28, the whole night lost)
+     and two GitHub API 502s while reading runs. A retry on the list call is cheap.
+
 ## Recent changes
+
+- 2026-12-07 — **Nightly lab run diagnosed** (open item 10): four causes for the five games that
+  fail every night or intermittently; fixes proposed, none applied.
 
 - 2026-11-27 — **Archive and delete, no duplicates, filed bugs leave the list** (owner request;
   `claude/profiler-archive-dedupe`; migration `0054_perf_archive.sql`, additive). Why the list was
