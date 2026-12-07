@@ -71,12 +71,20 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   pass is told to remove what covers it by name and show the face behind, naming them, from pure
   noise; a head job made before runs as it was made (#2045's hole, words and core); every other
   part's instruction is #2041's word for word;
-- remove: the torso is shown what covers it as the frame shows it (the arm folded over it), started
-  from that, told to remove it by name (a leg too) and redrawn from pure noise, its noise mask
-  reaching REDRAW_REACH px into its own pixels; every part but the head keeps its hole; a torso job
-  made before runs as it was made;
-- kept: what a remove pass kept of what covers the part is measured against the part as the frame
-  shows it, and what it left as the canvas (the white it is shown on painted in); a pass that drew it
+- remove (the edit model's remove pass, as the head and a torso job made before v5 run it): the torso
+  is shown what covers it as the frame shows it (the arm folded over it), started from that, told to
+  remove it by name (a leg too) and redrawn from pure noise, its noise mask reaching REDRAW_REACH px
+  into its own pixels; every part but the head keeps its hole; a torso job made before runs as it was
+  made;
+- inpaint: the torso is given its part with the hole (its made pixels and REDRAW_REACH round them)
+  black and the hole as its mask, never a picture of what covers it; plain Qwen-Image with DiffSynth's
+  inpaint ControlNet (the mask its keep-channel and its noise mask, from pure noise, no edit node),
+  told the whole picture; taken as a remove pass's and retried as one; a target without the patch
+  fails the torso alone, naming the file; a torso job made before (no `inpaints`) runs the edit
+  model's remove pass; on RunPod the body carries its two pictures;
+- kept (the edit model's remove pass): what a remove pass kept of what covers the part is measured
+  against the part as the frame shows it, and what it left as the canvas (the white it is shown on
+  painted in); a pass that drew it
   back, or painted the background where the part goes on, is made again from another seed, up to
   REMOVE_TRIES, the best that removed it taken (what it left is the CPU fill); a part each of whose
   passes drew it back fails, naming it, on its CPU fill; a job made before is taken as it comes, and
@@ -144,6 +152,9 @@ RUNPOD_RUN_CAP = 10_000_000
 WANT_DENOISE, WANT_CORE = 0.75, 0.95
 # A remove pass that keeps what covers the part is made again until it has been made this many times.
 WANT_TRIES = 3
+# The torso's inpaint: plain Qwen-Image and DiffSynth's inpaint ControlNet, as ComfyUI's model patch.
+WANT_INPAINT = {"unet_name": "qwen_image_fp8_e4m3fn.safetensors",
+                "name": "qwen_image_inpaint_diffsynth_controlnet.safetensors"}
 
 
 def patched(obj, name, value):
@@ -272,7 +283,7 @@ def made_mask(part: str) -> np.ndarray:
 
 CORE = {"LoadImage", "ImageToMask", "UNETLoader", "CLIPLoader", "VAELoader", F.EDIT_NODE, "VAEEncode",
         "SetLatentNoiseMask", "ModelSamplingAuraFlow", "CFGNorm", "DifferentialDiffusion", "KSampler",
-        "VAEDecode", "SaveImage"}
+        "VAEDecode", "SaveImage", "ModelPatchLoader", F.INPAINT_NODE, "CLIPTextEncode"}
 
 
 def paint(image: bytes, mask: bytes, colour=PAINT) -> bytes:
@@ -418,15 +429,18 @@ class Fake:
     def object_info(self, node: str) -> dict:
         if node in self.missing:
             return {}
-        fields = {f: n for (cls, f), n in F.MODELS.items() if cls == node}
-        if node == F.EDIT_NODE:
+        fields: dict[str, list[str]] = {}
+        for (cls, f), n in [*F.MODELS.items(), *F.INPAINT_MODELS.items()]:
+            if cls == node and n not in fields.setdefault(f, []):
+                fields[f].append(n)
+        if node in (F.EDIT_NODE, F.INPAINT_NODE):
             return {node: {"input": {"required": {"prompt": ["STRING", {}]}}}}
         if not fields:
             return {}
         sub = "qwen-image-edit/" if self.subfolder else ""
         return {node: {"input": {"required": {
-            f: [["other.safetensors", *([] if n in self.missing else [sub + n])], {}]
-            for f, n in fields.items()}}}}
+            f: [["other.safetensors", *(sub + n for n in ns if n not in self.missing)], {}]
+            for f, ns in fields.items()}}}}
 
     @staticmethod
     def multipart(body: bytes, ctype: str) -> tuple[str, bytes]:
@@ -710,21 +724,26 @@ def g_inputs() -> bool:
 
         made, outside = core(made_mask(n)), core(cpu[..., 3] == 0)
         own = core(MADE["known"][n] & (cpu[..., 3] == 255))
+        if F.inpaints(n):
+            # The hole an inpaint is given reaches REDRAW_REACH past the made pixels, both ways.
+            outside &= ~near(made_mask(n), P.REDRAW_REACH + 2)
+            own &= ~near(made_mask(n), P.REDRAW_REACH + 2)
 
         def off(where, want):
             return round(float(np.abs(back[where] - want).mean()), 2) if where.any() else 0.0
 
         covered = MADE["seen"][n][..., :3][made].astype(np.int16)
-        seen[n] = (int(made.sum()), off(made, covered if F.removes(n) else np.array(F.HOLE)),
-                   off(outside, 255), off(own, cpu[..., :3][own]),
-                   off(made, cpu[..., :3][made]), bool(doc["parts"][n].get("removes")))
+        hole = (np.zeros(3) if F.inpaints(n) else covered) if F.removes(n) else np.array(F.HOLE)
+        seen[n] = (int(made.sum()), off(made, hole), off(outside, 255), off(own, cpu[..., :3][own]),
+                   off(made, cpu[..., :3][made]), bool(doc["parts"][n].get("removes")),
+                   bool(doc["parts"][n].get("inpaints")))
     holed = {n: s for n, s in seen.items() if not F.removes(n)}
     alone = (any(s[0] for s in holed.values())
-             and all(s[1] < 1 and s[2] < 3 and s[3] < 8 and not s[5] for s in holed.values()))
+             and all(s[1] < 1 and s[2] < 3 and s[3] < 8 and not s[5] and not s[6] for s in holed.values()))
     removing = {n: s for n, s in seen.items() if F.removes(n)}
     covers = (set(removing) == {"torso", "head"}
               and all(s[0] > 1000 and s[1] < 8 and s[2] < 3 and s[3] < 8 and s[4] > 20 and s[5]
-                      for s in removing.values()))
+                      and s[6] == (n == "torso") for n, s in removing.items()))
     secret = json.dumps(doc["target"])
     return (check("every part that hides enough is queued; a prop and a part hiding too little keep "
                   "the CPU fill and say why", queued == want and told, (sorted(queued), doc["skipped"]))
@@ -732,9 +751,9 @@ def g_inputs() -> bool:
                     same and mask_ok)
             & check("the model is shown the part alone: white round it, what it covers one flat HOLE "
                     "colour (never the CPU fill), its own pixels as drawn", alone, seen)
-            & check("…but the torso and the head are shown what covers them as the frame shows it (the "
-                    "arm folded over the torso, the glasses on the face: the parts job's `seen`), never "
-                    "the CPU fill, and their records say so", covers, removing)
+            & check("…but the head is shown what covers it as the frame shows it (the glasses on the "
+                    "face: the parts job's `seen`), and the torso its hole black (inpainted: never what "
+                    "covers it), never the CPU fill, and their records say so", covers, removing)
             & check("… its long side 1024, each side a multiple of 16", sized)
             & check("fill.json says where it runs, and names no address and no secret",
                     doc["target"] == {"transport": "http", "runOn": "local", "user": "u-author"}
@@ -811,6 +830,15 @@ def g_face() -> bool:
 
 
 def g_remove() -> bool:
+    # The edit model's remove pass, as a torso job made before the torso was inpainted (v5) runs it.
+    undo = patched(F, "INPAINTS", ())
+    try:
+        return remove_pass()
+    finally:
+        undo()
+
+
+def remove_pass() -> bool:
     # The owner's NellyRigtest frame 10: shown a hole the shape of the arm folded over it, every graph
     # drew the torso's arm back (a sleeve, a forearm and hand); shown the arm and told to remove it,
     # the model drew the hoodie's front.
@@ -871,6 +899,15 @@ def g_remove() -> bool:
 
 
 def g_kept() -> bool:
+    # The edit model's remove pass, as a torso job made before the torso was inpainted (v5) runs it.
+    undo = patched(F, "INPAINTS", ())
+    try:
+        return kept_passes()
+    finally:
+        undo()
+
+
+def kept_passes() -> bool:
     # The owner's NellyRigtest torso (frames 80 and 77, High detail, serverless, 2026-12-04/07): three
     # passes of four drew the arm across the chest and the hand at the collar back as they were shown
     # them. The fake model's "echo" answers what it was shown: everything kept.
@@ -974,7 +1011,11 @@ def g_http() -> bool:
                  and np.array_equal(after[far], cpu[far])
                  and np.array_equal(after, AFTER_OF(cpu, made, FAKE.result(g, FAKE.uploads), F.removes(n)))
                  and float(np.abs(after[made][:, :3].astype(np.int16) - PAINT).max()) <= 2)
-    sent = {n: (uploaded_rgb(f"ftr_{fid}_{n}.png"), uploaded_rgb(f"ftr_{fid}_{n}_start.png")) for n in (A, B)}
+    graphs = {n: next((g for g in FAKE.submitted if g["save"]["inputs"]["filename_prefix"] == f"ftr_{fid}_{n}"),
+                      None) for n in (A, B)}
+    sent = {n: (uploaded_rgb(f"ftr_{fid}_{n}.png"),
+                uploaded_rgb(g[g["enc"]["inputs"]["pixels"][0]]["inputs"]["image"]) if g else None)
+            for n, g in graphs.items()}
     both = all(
         shown is not None and start is not None
         and np.array_equal(shown, np.array(Image.open(io.BytesIO(R2.get(f"{root}/{n}.in.png"))).convert("RGB")))
@@ -985,7 +1026,7 @@ def g_http() -> bool:
     return (check("each part's pass runs once on a ComfyUI over HTTP, under the fill's own names",
                   ran and done and once, (ran, {n: doc["parts"][n].get("error") for n in (A, B)}))
             & check("… shown its in.png (the hole) and started from the part CPU-filled (the torso: from "
-                    "its in.png, what covers it)", both)
+                    "its in.png, its hole black)", both)
             & check("the redraw goes into the made pixels, blended into the frame's own pixels round "
                     "them (`after_of` of what the model answered): the own pixels farther than "
                     "REDRAW_REACH and the silhouette are the canvas's", kept)
@@ -995,9 +1036,9 @@ def g_http() -> bool:
 
 def g_models() -> bool:
     FAKE.reset(subfolder=True)
-    fid, _ = started([A])
+    fid, _ = started([HOLED])
     run_job(fid)
-    sub = (job_doc(fid)["parts"][A]["status"] == "done" and FAKE.submitted
+    sub = (job_doc(fid)["parts"][HOLED]["status"] == "done" and FAKE.submitted
            and FAKE.submitted[0]["unet"]["inputs"]["unet_name"]
            == "qwen-image-edit/qwen_image_edit_2509_fp8_e4m3fn.safetensors")
     FAKE.reset(missing=(F.EDIT_NODE,))
@@ -1245,6 +1286,7 @@ def g_deferred() -> bool:
 
 
 def g_serverless() -> bool:
+    A = HOLED
     FAKE.reset()
     fid, root = started([A], run_on="serverless")
     run_job(fid)
@@ -1853,7 +1895,8 @@ def detail_run() -> bool:
         start = uploaded_rgb(g[g["enc"]["inputs"]["pixels"][0]]["inputs"]["image"])
         remove = F.removes(part)
         seen = MADE["seen"][part] if remove else None
-        sizes &= (np.array_equal(shown, F.pass_input(MADE["images"][part], made_mask(part), crop, seen))
+        sizes &= (np.array_equal(shown, F.pass_input(MADE["images"][part], made_mask(part), crop, seen,
+                                                     F.inpaints(part)))
                   and start is not None
                   and np.array_equal(start, shown if remove
                                      else F.crop_start(MADE["images"][part], made_mask(part), crop)))
@@ -1953,12 +1996,112 @@ def g_check() -> bool:
                     and hand["made_px"] > parts["hand_l"]["made_px"], sorted(moved)))
 
 
+def g_inpaint() -> bool:
+    # NellyRigtest frame 80 on an R&D pod (2026-12-07, 45 passes): told to remove the arm it was shown,
+    # the edit model drew it back, drew a new sleeve, or gave back the smear it was shown instead. The
+    # torso is given no picture of what covers it: its hole black, inpainted.
+    FAKE.reset()
+    fid, root = started(["torso", "head"])
+    recs = job_doc(fid)["parts"]
+    ran = run_job(fid)
+    doc = job_doc(fid)
+    sent = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]: g for g in FAKE.submitted}
+    t, h = sent.get("torso"), sent.get("head")
+    cpu, made, seen = MADE["images"]["torso"], made_mask("torso"), MADE["seen"]["torso"]
+    mask = F.model_mask(made, grow=P.REDRAW_REACH)
+    want = F.blacked(F.start_input(cpu, made), mask)
+    patch_file = WANT_INPAINT["name"]
+
+    def node(g: dict, cls: str) -> dict:
+        return next((n for n in g.values() if n["class_type"] == cls), {"inputs": {}})
+
+    pictures = [] if t is None else [FAKE.uploads.get(n["inputs"]["image"])
+                                     for n in t.values() if n["class_type"] == "LoadImage"]
+    given = None if t is None else uploaded_rgb(t["load"]["inputs"]["image"])
+    blank = (given is not None and np.array_equal(given, want) and bool((want[mask > 0] == 0).all())
+             and bool((cv2.resize(made.astype(np.uint8), mask.shape[::-1], interpolation=cv2.INTER_NEAREST)
+                       <= (mask > 0)).all())
+             and R2.get(f"{root}/torso.in.png") == FAKE.uploads.get(t["load"]["inputs"]["image"])
+             and len(pictures) == 2)
+    cn = node(t, F.INPAINT_NODE) if t else {"inputs": {}}
+    wired = t is not None and (
+        not any(n["class_type"] == F.EDIT_NODE for n in t.values())
+        and cn["inputs"].get("image") == ["load", 0] and cn["inputs"].get("mask") == ["mask", 0]
+        and cn["inputs"].get("strength") == 1.0
+        and node(t, "ModelPatchLoader")["inputs"].get("name") == patch_file
+        and node(t, "UNETLoader")["inputs"].get("unet_name") == WANT_INPAINT["unet_name"]
+        and t["sample"]["inputs"]["model"] == ["cnet", 0] and t["sample"]["inputs"]["denoise"] == 1.0
+        and t["enc"]["inputs"]["pixels"] == ["load", 0] and t["noise_mask"]["inputs"]["mask"] == ["mask", 0]
+        and t["pos"]["inputs"]["text"] == F.inpaint_prompt("torso")
+        and t["neg"]["inputs"]["text"] == F.INPAINT_NEG and t["shift"]["inputs"]["shift"] == F.INPAINT_SHIFT
+        and np.array_equal(np.array(Image.open(io.BytesIO(FAKE.uploads[t["mask_img"]["inputs"]["image"]]))),
+                           mask))
+    told = F.inpaint_prompt("torso")
+    words = "shirt and body" in told and "no head, arms, sleeves, hands or legs" in told
+    marked = (recs["torso"].get("inpaints") is True and recs["torso"].get("removes") is True
+              and "inpaints" not in recs["head"] and recs["head"].get("removes") is True
+              and h is not None and any(n["class_type"] == F.EDIT_NODE for n in h.values()))
+    gpu = R2.get(f"{root}/torso.gpu.png")
+    done = (ran and doc["parts"]["torso"]["status"] == "done" and gpu is not None and t is not None
+            and np.array_equal(rgba(gpu), AFTER_OF(cpu, made, FAKE.result(t, FAKE.uploads), True)))
+    FAKE.reset(missing=(patch_file,))
+    fid2, _ = started(["torso", HOLED])
+    run_job(fid2)
+    d2 = job_doc(fid2)["parts"]
+    alone = (d2["torso"]["status"] == "failed" and patch_file in (d2["torso"].get("error") or "")
+             and d2[HOLED]["status"] == "done"
+             and not any(F.INPAINT_NODE in json.dumps(g) for g in FAKE.submitted))
+    FAKE.reset(modes={"_torso": "white1"})
+    fid3, _ = started(["torso"])
+    run_job(fid3)
+    r3 = job_doc(fid3)["parts"]["torso"]
+    retried = (r3["status"] == "done" and len(FAKE.submitted) == 2 and r3.get("best") == 1
+               and all(F.INPAINT_NODE in json.dumps(g) for g in FAKE.submitted))
+    FAKE.reset()
+    old, old_root = started(["torso"])
+    R2.put(f"{old_root}/torso.in.png", png(F.start_input(seen, made)))
+    put_doc(old, lambda d: {**d, "parts": {"torso": {k: x for k, x in d["parts"]["torso"].items()
+                                                     if k != "inpaints"}}})
+    ran_old = run_job(old)
+    g = FAKE.submitted[0] if FAKE.submitted else {}
+    before = (ran_old and any(n["class_type"] == F.EDIT_NODE for n in g.values())
+              and g["pos"]["inputs"].get("prompt", "").startswith("Remove "))
+    FAKE.reset()
+    fid4, _ = started(["torso"], run_on="serverless")
+    run_job(fid4)
+    body = FAKE.submitted[0] if FAKE.submitted else {"input": {}}
+    g4 = body["input"].get("workflow") or {}
+    names = {n["inputs"]["image"] for n in g4.values() if n["class_type"] == "LoadImage"}
+    carried = ({im["name"] for im in body["input"].get("images") or []} == names and len(names) == 2
+               and job_doc(fid4)["parts"]["torso"]["status"] == "done")
+    return (check("the torso's pass is given its part with the hole black, and the hole as its mask "
+                  "(made pixels and the occluder's outline round them): no picture of what covers it",
+                  blank, given is not None and int((given[mask > 0] != 0).any(axis=1).sum()))
+            & check("…plain Qwen-Image with DiffSynth's inpaint ControlNet, the mask its keep-channel and "
+                    "its noise mask, from pure noise there, no edit node", wired,
+                    t and {k: n["class_type"] for k, n in t.items()})
+            & check("…told the whole picture: the part alone with nothing in front of it", words, told)
+            & check("the torso's record says it is inpainted; the head still removes what covers it with "
+                    "the edit model", marked, (recs["torso"].get("inpaints"), recs["head"].get("inpaints")))
+            & check("the inpaint is taken as a remove pass's (`after_of`, blended)", done,
+                    doc["parts"]["torso"].get("error"))
+            & check("a target without the inpaint patch fails the torso alone, naming the file; the others "
+                    "are redrawn", alone, (d2["torso"].get("error"), d2[HOLED]["status"]))
+            & check("an inpaint that paints the white it is given where the part goes on is made again "
+                    "and a fuller one taken", retried, (r3["status"], r3.get("ended"), r3.get("best")))
+            & check("a torso job made before (v4: no `inpaints`) runs the edit model's remove pass", before)
+            & check("on RunPod the job body carries the inpaint graph and its two pictures", carried)
+            & check("the redraw version is 5: every torso redraw made before shows as out of date",
+                    F.REDRAW_VERSION == 5))
+
+
 GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_models,
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
           "target": g_target, "pod": g_pod, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
-          "detail": g_detail, "face": g_face, "remove": g_remove, "kept": g_kept, "check": g_check, "leak": g_leak}
+          "detail": g_detail, "face": g_face, "remove": g_remove, "kept": g_kept, "check": g_check, "leak": g_leak,
+          "inpaint": g_inpaint}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -2052,6 +2195,13 @@ real_prompt_for = F.prompt_for
 
 
 real_pass_input = F.pass_input
+real_inpaint_graph, real_models = F.inpaint_graph, F._models
+
+
+def cnet_unmasked(*a, **kw):
+    g = real_inpaint_graph(*a, **kw)
+    del g["cnet"]["inputs"]["mask"]
+    return g
 
 
 def main_prompt_for(part: str, quality: str = "standard", hides=(), remove=None, covers=()) -> str:
@@ -2213,8 +2363,22 @@ MUTANTS = [
     ("remove", "the torso noised 0.9 of the way (the arm it was shown stayed)",
      lambda: patched(F, "REMOVE_DENOISE", 0.9)),
     ("remove", "the torso shown its CPU fill, not what covers it",
-     lambda: patched(F, "pass_input", lambda img, made, crop, seen=None: real_pass_input(
-         img, made, crop, img if seen is not None else None))),
+     lambda: patched(F, "pass_input", lambda img, made, crop, seen=None, inpaint=False: real_pass_input(
+         img, made, crop, img if seen is not None else None, inpaint))),
+    ("inpaint", "the torso edited as before, shown what covers it (#2053's remove pass)",
+     lambda: patched(F, "INPAINTS", ())),
+    ("inpaint", "the hole given as the CPU filled it, not black", lambda: patched(F, "blacked", lambda rgb, mask: rgb.copy())),
+    ("inpaint", "the torso given what covers it, as the frame shows it",
+     lambda: patched(F, "pass_input", lambda img, made, crop, seen=None, inpaint=False: real_pass_input(
+         img, made, crop, seen, False))),
+    ("inpaint", "the ControlNet not given the mask (it is told nothing is hidden)",
+     lambda: patched(F, "inpaint_graph", cnet_unmasked)),
+    ("inpaint", "the edit model loaded for the inpaint", lambda: patched(F, "INPAINT_MODELS", {
+        **F.INPAINT_MODELS, ("UNETLoader", "unet_name"): F.MODELS[("UNETLoader", "unet_name")]})),
+    ("inpaint", "the inpaint's files never looked up",
+     lambda: patched(F, "_models", lambda transport, *want: real_models(transport))),
+    ("inpaint", "an inpaint taken as it comes, never checked",
+     lambda: patched(F, "_seen_of", lambda root, part: None)),
     ("remove", "a torso job made before told to remove what it is not shown",
      lambda: patched(F, "prompt_for", lambda part, quality="standard", hides=(), remove=None, covers=():
                      real_prompt_for(part, quality, hides, None, covers))),

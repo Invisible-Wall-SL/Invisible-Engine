@@ -25,8 +25,12 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    occluder's outline left round the hole with it (REMOVE_REACH). A remove pass that draws back what
    it was told to remove (`kept_of`), or paints the background where the part goes on (`ended_of`),
    is made again from another seed, up to REMOVE_TRIES passes, the best that removed it taken; a
-   part each of whose passes draws it back fails, on its CPU fill. Every redraw is `blended` into the
-   frame's own pixels round what it makes, never pasted onto the made pixels alone.
+   part each of whose passes draws it back fails, on its CPU fill. The torso is shown no picture of
+   what covers it at all (`inpaints`): told to remove the arm it sees, the edit model drew it back or
+   drew a new sleeve, so its pass is plain Qwen-Image with DiffSynth's inpaint ControlNet, given the
+   part with its hole black and the hole as its mask (`inpaint_graph`), checked and retried as a
+   remove pass. Every redraw is `blended` into the frame's own pixels round what it makes, never
+   pasted onto the made pixels alone.
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -50,16 +54,18 @@ picks otherwise — never the project's ⚙ Run generation on, which is the Atla
 job body carries the graph and its images), an R&D pod that is running (its ComfyUI over HTTP, found
 through RunPod's API and sent no Cloudflare token), or the author's own ComfyUI through the tunnel. An
 HTTP target's installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
-model in a subfolder) and its missing node or model fails the job before anything is spent.
+model in a subfolder) and its missing node or model fails the job before anything is spent; the
+inpaint's (INPAINT_MODELS: the base model and the ControlNet patch, under the network volume's
+`models/model_patches/`) fail only the parts it would inpaint.
 
     <client>/<project>/rig-from-frame/<job>/fill/<fill>/
         fill.json         where it runs, each part's pass, its state and the print of the canvas it
                           was made on (`canvas_print`), the cut's ETag, the REDRAW_VERSION (`redraw`)
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
-        <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso and
-                          the head: as the frame shows it), scaled (High detail: its first crop;
-                          <part>.in<k>.png the rest)
+        <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the head: as
+                          the frame shows it; the torso: black, `inpaint_input`), scaled (High
+                          detail: its first crop; <part>.in<k>.png the rest)
         <part>.seen.png   the torso and the head: the part as the frame shows it, at the canvas's
                           size, which a pass's picture is checked against (`kept_of`)
         <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
@@ -167,6 +173,30 @@ KEPT_MAX = 0.4
 ENDED_MAX = 0.4
 REMOVE_TRIES = 3
 RESEED = 104729
+# The torso is not edited but inpainted (INPAINTS): no picture its pass is given shows what covers it.
+# Qwen-Image-Edit redraws inside the mask what its reference shows there, from pure noise too: on
+# NellyRigtest frame 80 (an R&D pod, 2026-12-07, 45 passes of the remove pass) it gave back the arm it
+# was shown, the CPU smear when shown that instead, or a new sleeve, and no instruction, background,
+# reference picture or mask gave a clean chest on more than one seed of six. So the torso's pass is
+# plain Qwen-Image with DiffSynth's inpaint ControlNet (Apache-2.0, a ComfyUI model patch), given the
+# part with its hole black and the hole as its mask, as DiffSynth trains it (the masked pixels zeroed,
+# the mask a channel of its own), and told in words what the part is. It keeps the remove pass's
+# reach, blend and retry (`removes`).
+INPAINTS = ("torso",)
+INPAINT_NODE = "QwenImageDiffsynthControlnet"
+INPAINT_MODELS = {
+    ("UNETLoader", "unet_name"): "qwen_image_fp8_e4m3fn.safetensors",
+    ("CLIPLoader", "clip_name"): MODELS[("CLIPLoader", "clip_name")],
+    ("VAELoader", "vae_name"): MODELS[("VAELoader", "vae_name")],
+    ("ModelPatchLoader", "name"): "qwen_image_inpaint_diffsynth_controlnet.safetensors",
+}
+# ComfyUI's own Qwen-Image ControlNet patch template (`image_qwen_image_controlnet_patch`): shift 3.1,
+# 20 steps, CFG 2.5, the patch at full strength.
+INPAINT_SHIFT = 3.1
+INPAINT_ASK = ("A character's {noun}, alone and whole on a white background, with no head, arms, "
+               "sleeves, hands or legs and nothing in front of it: the same {stuff}, colours, lighting "
+               "and shading all over it.")
+INPAINT_NEG = "arm, sleeve, elbow, forearm, hand, fingers, leg, knee"
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
@@ -187,8 +217,9 @@ QUALITIES = ("standard", "detail", "patch")
 # the head removing what covers it and every redraw blended into the frame's own pixels; 3 is a
 # part's soft outline (`rim`) never redrawn and the white it is shown on never painted in (`leaked`);
 # 4 is the torso told by name what covers it, legs too, and a remove pass that draws it back or
-# paints the background in its place made again (`kept_of`, `ended_of`).
-REDRAW_VERSION = 4
+# paints the background in its place made again (`kept_of`, `ended_of`); 5 is the torso inpainted
+# (INPAINTS), never shown what covers it.
+REDRAW_VERSION = 5
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -333,6 +364,17 @@ def kind_of(part: str) -> str:
 def removes(part: str) -> bool:
     """Whether a part's pass is shown what covers it and told to remove that (REMOVES), not a hole."""
     return kind_of(part) in REMOVES
+
+
+def inpaints(part: str) -> bool:
+    """Whether a part's pass is inpainted (INPAINTS): given no picture of what covers it."""
+    return kind_of(part) in INPAINTS
+
+
+def inpaint_prompt(part: str) -> str:
+    """What an inpaint pass is told: the whole picture, the part alone with nothing in front of it."""
+    noun, _end, stuff, _front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
+    return INPAINT_ASK.format(noun=noun, stuff=stuff)
 
 
 def said_covers(covers: list[str] | tuple) -> str:
@@ -644,11 +686,29 @@ def crop_mask(made: np.ndarray, crop: dict, core: float = DENOISE, grow: int = G
     return _sized(_cut(strength(made, core, grow), crop["box"], 0), crop["size"], core)
 
 
+def blacked(rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """`rgb` with the pixels its noise mask (`mask`, at its size) takes black: the hole an inpaint
+    pass is given, as DiffSynth zeroes it for its inpaint ControlNet."""
+    out = rgb.copy()
+    out[mask > 0] = 0
+    return out
+
+
+def inpaint_input(img: np.ndarray, made: np.ndarray, crop: dict | None) -> np.ndarray:
+    """What an inpaint pass is given, and starts its latent from (a Standard pass with no `crop`): the
+    part alone on white, its made pixels and REMOVE_REACH round them black (`blacked`)."""
+    if crop:
+        return blacked(crop_start(img, made, crop), crop_mask(made, crop, DENOISE, REMOVE_REACH))
+    return blacked(start_input(img, made), model_mask(made, DENOISE, REMOVE_REACH))
+
+
 def pass_input(img: np.ndarray, made: np.ndarray, crop: dict | None,
-               seen: np.ndarray | None = None) -> np.ndarray:
+               seen: np.ndarray | None = None, inpaint: bool = False) -> np.ndarray:
     """What a pass is shown (a Standard pass with no `crop`): the part with what it covers HOLE; or,
     given `seen` (a part that `removes` what covers it), the part as the frame shows it there, which
-    its latent also starts from."""
+    its latent also starts from; or, to `inpaint` it, the part with that black (`inpaint_input`)."""
+    if inpaint:
+        return inpaint_input(img, made, crop)
     if seen is not None:
         return crop_start(seen, made, crop) if crop else start_input(seen, made)
     return crop_input(img, made, crop) if crop else model_input(img, made)
@@ -878,6 +938,41 @@ def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dic
     return g
 
 
+def inpaint_graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: str) -> dict:
+    """One inpaint pass as a ComfyUI API prompt, ComfyUI core nodes only: plain Qwen-Image with
+    DiffSynth's inpaint ControlNet (INPAINT_MODELS' patch) given the part with its hole black
+    (`image`, `inpaint_input`) and the hole as its mask, the latent started from that picture with the
+    mask as its noise mask, from pure noise there; told `prompt` (`inpaint_prompt`), INPAINT_NEG its
+    negative. No edit node: nothing the model is given shows what covers the part. The decode saved."""
+    return {
+        "load": {"class_type": "LoadImage", "inputs": {"image": image}},
+        "mask_img": {"class_type": "LoadImage", "inputs": {"image": mask}},
+        "mask": {"class_type": "ImageToMask", "inputs": {"image": ["mask_img", 0], "channel": "red"}},
+        "unet": {"class_type": "UNETLoader",
+                 "inputs": {"unet_name": models["unet_name"], "weight_dtype": "default"}},
+        "clip": {"class_type": "CLIPLoader",
+                 "inputs": {"clip_name": models["clip_name"], "type": "qwen_image", "device": "default"}},
+        "vae": {"class_type": "VAELoader", "inputs": {"vae_name": models["vae_name"]}},
+        "patch": {"class_type": "ModelPatchLoader", "inputs": {"name": models["name"]}},
+        "shift": {"class_type": "ModelSamplingAuraFlow",
+                  "inputs": {"model": ["unet", 0], "shift": INPAINT_SHIFT}},
+        "cnet": {"class_type": INPAINT_NODE, "inputs": {
+            "model": ["shift", 0], "model_patch": ["patch", 0], "vae": ["vae", 0], "image": ["load", 0],
+            "strength": 1.0, "mask": ["mask", 0]}},
+        "pos": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": prompt}},
+        "neg": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["clip", 0], "text": INPAINT_NEG}},
+        "enc": {"class_type": "VAEEncode", "inputs": {"pixels": ["load", 0], "vae": ["vae", 0]}},
+        "noise_mask": {"class_type": "SetLatentNoiseMask",
+                       "inputs": {"samples": ["enc", 0], "mask": ["mask", 0]}},
+        "sample": {"class_type": "KSampler", "inputs": {
+            "model": ["cnet", 0], "positive": ["pos", 0], "negative": ["neg", 0],
+            "latent_image": ["noise_mask", 0], "seed": int(seed), "steps": STEPS, "cfg": CFG,
+            "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}},
+        "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
+        "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
+    }
+
+
 def after_of(img: np.ndarray, made: np.ndarray, result: bytes, remove: bool = False) -> np.ndarray:
     """The canvas with the model's picture `blended` in, HOLE's cast taken out first (a pass shown a
     hole; one that removes what covers the part was shown no HOLE)."""
@@ -1021,16 +1116,16 @@ class Http:
     def _post(self, path: str, body: object) -> dict:
         return comfy.post_json(f"{self.base}{path}", body, self.headers, self.TIMEOUT)
 
-    def models(self) -> dict:
-        """The model files as this ComfyUI names them (a file installed in a subfolder is named with
-        it), after checking the edit node is installed. `Missing` naming what is missing (never the
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
+        """The model `files` as this ComfyUI names them (a file installed in a subfolder is named with
+        it), after checking `node_needed` is installed. `Missing` naming what is missing (never the
         address: it is stored with the job, and an author's quick tunnel URL is their only key); a
         ComfyUI that does not answer raises as urllib does, to be asked again."""
         try:
-            if not self._get(f"/object_info/{EDIT_NODE}").get(EDIT_NODE):
-                raise Missing(f"This ComfyUI has no {EDIT_NODE} node: update ComfyUI.")
+            if not self._get(f"/object_info/{node_needed}").get(node_needed):
+                raise Missing(f"This ComfyUI has no {node_needed} node: update ComfyUI.")
             out = {}
-            for (node, field), want in MODELS.items():
+            for (node, field), want in files.items():
                 info = self._get(f"/object_info/{node}")
                 hit = installed_as(want, info[node]["input"]["required"][field][0])
                 if not hit:
@@ -1138,9 +1233,9 @@ class Serverless:
 
     kind = "serverless"
 
-    def models(self) -> dict:
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
         # A serverless worker cannot be asked for its files; a missing one fails the job there.
-        return {field: name for (_node, field), name in MODELS.items()}
+        return {field: name for (_node, field), name in files.items()}
 
     def submit(self, g: dict, images: dict) -> dict:
         import batch_atlas
@@ -1384,17 +1479,22 @@ def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
         if quality == "patch":
             recs[n].update(estSeconds=0)
             continue
+        inpaint = seen is not None and inpaints(n)
         if seen is not None:
             recs[n]["removes"] = True
             storage.put(f"{root}/{n}.seen.png", _png(seen), "image/png")
+        if inpaint:
+            recs[n]["inpaints"] = True
         if quality == "detail":
             crops = plan_crops(mask)
             for k, crop in enumerate(crops):
-                storage.put(input_key(root, n, k), _png(pass_input(img, mask, crop, seen)), "image/png")
+                storage.put(input_key(root, n, k), _png(pass_input(img, mask, crop, seen, inpaint)),
+                            "image/png")
             recs[n].update(crops=crops, crop=0, passes=len(crops),
                            estSeconds=round(sum(pass_seconds(c["size"]) for c in crops)))
         else:
-            storage.put(input_key(root, n, 0), _png(pass_input(img, mask, None, seen)), "image/png")
+            storage.put(input_key(root, n, 0), _png(pass_input(img, mask, None, seen, inpaint)),
+                        "image/png")
     doc = {
         "version": 1, "redraw": REDRAW_VERSION, "fill": fid, "job": v["job"], "cutEtag": cut_etag,
         "by": user or "",
@@ -1507,6 +1607,8 @@ def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
             if isinstance(models, str):
                 _fail_queued(key, models)
                 return
+            if any(r.get("inpaints") for r in doc["parts"].values()):
+                models = {**models, "inpaint": _models(transport, INPAINT_MODELS, INPAINT_NODE)}
             for n in list(doc["parts"]):
                 if hold.lost:
                     return
@@ -1544,13 +1646,14 @@ def _patch_part(key: str, root: str, part: str) -> None:
     _set_part(key, part, status="done", seconds=round(_now() - t0, 1))
 
 
-def _models(transport) -> "dict | str":
-    """The model files on the target, or why no pass can run there: a missing node or file at once;
-    a target that does not answer, after MODEL_TRIES asks, backing off."""
+def _models(transport, *want) -> "dict | str":
+    """The model files on the target (the edit model's, or `want`: the files and the node an inpaint
+    pass needs), or why no pass can run there: a missing node or file at once; a target that does not
+    answer, after MODEL_TRIES asks, backing off."""
     last: Exception | None = None
     for i in range(MODEL_TRIES):
         try:
-            return transport.models()
+            return transport.models(*want)
         except Missing as e:
             return str(e)[:400]
         except Exception as e:  # noqa: BLE001 — a blip is asked again; the reason is kept
@@ -1615,15 +1718,24 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             core = DENOISE if remove else core_of(part)
             grow = reach_of(remove)
             shown = _get(input_key(root, part, k))
-            images = {f"{prefix}.png": shown,
-                      f"{prefix}_start.png": shown if remove else _png(
-                          crop_start(img, made, crops[k]) if crops else start_input(img, made)),
-                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k], core, grow) if crops
-                                                 else model_mask(made, core, grow))}
-            g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
-                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (), remove,
-                                 rec.get("covers") or ()),
-                      rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE)
+            mask = _png(crop_mask(made, crops[k], core, grow) if crops else model_mask(made, core, grow))
+            if rec.get("inpaints"):
+                use = models.get("inpaint")
+                if not isinstance(use, dict):
+                    _set_part(key, part, status="failed", error=str(use or "no inpaint model")[:400])
+                    return
+                images = {f"{prefix}.png": shown, f"{prefix}_mask.png": mask}
+                g = inpaint_graph(f"{prefix}.png", f"{prefix}_mask.png", inpaint_prompt(part),
+                                  rec["seed"] + k, use, prefix)
+            else:
+                images = {f"{prefix}.png": shown,
+                          f"{prefix}_start.png": shown if remove else _png(
+                              crop_start(img, made, crops[k]) if crops else start_input(img, made)),
+                          f"{prefix}_mask.png": mask}
+                g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
+                          prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (),
+                                     remove, rec.get("covers") or ()),
+                          rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE)
             try:
                 ref = transport.submit(g, images)
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill
