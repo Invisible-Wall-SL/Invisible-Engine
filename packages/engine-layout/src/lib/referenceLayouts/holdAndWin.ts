@@ -11,6 +11,7 @@ import type {
 	ReelGridNode,
 	Scene,
 } from '../types';
+import { HOLD_AND_WIN_PANEL_STYLE, JACKPOT_TIERS, JACKPOT_TILE_PITCH } from '../builtinComponents';
 import { linesSelectorAnchor } from '../coinBoardLines';
 import { anteSwitchNode } from './hud';
 import { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
@@ -447,6 +448,61 @@ const respinCounterNode = (
 	],
 });
 
+/** The built-in panels' box height (the Jackpot Tile and the Total Win Bar). */
+const PANEL_HEIGHT = 96;
+
+/**
+ * A Hold and Win panel drawn as the built-in one draws it (`builtinComponents.ts`
+ * `holdAndWinPanel`), as plain nodes the author edits: the caption over the live value, inside the
+ * panel's coded part (`component`, fed `props`). The part keeps the behaviour (a tile's pulse on its
+ * tier's win, the bar's coin catch); the frame is the author's art, put inside the part.
+ */
+const panelNode = (
+	id: string,
+	label: string,
+	component: string,
+	props: Record<string, unknown>,
+	caption: string,
+	source: string,
+	sample: string,
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => ({
+	id,
+	label,
+	kind: 'container',
+	...spot,
+	bind: { component, props },
+	children: [
+		{
+			id: `${id}-caption`,
+			label: 'Caption',
+			kind: 'text',
+			x: 0,
+			y: PANEL_HEIGHT * HOLD_AND_WIN_PANEL_STYLE.captionY,
+			anchor: { x: 0.5, y: 0.5 },
+			text: caption,
+			style: {
+				fontFamily: HOLD_AND_WIN_PANEL_STYLE.fontFamily,
+				fontSize: HOLD_AND_WIN_PANEL_STYLE.captionSize,
+				fill: HOLD_AND_WIN_PANEL_STYLE.captionFill,
+			},
+		},
+		instance(
+			`${id}-value`,
+			'Value',
+			'textBox',
+			{ x: 0, y: PANEL_HEIGHT * HOLD_AND_WIN_PANEL_STYLE.valueY },
+			{
+				text: sample,
+				source,
+				fontFamily: HOLD_AND_WIN_PANEL_STYLE.fontFamily,
+				fontSize: HOLD_AND_WIN_PANEL_STYLE.valueSize,
+				fill: HOLD_AND_WIN_PANEL_STYLE.valueFill,
+			},
+		),
+	],
+});
+
 /** The coded dial's look per state (`apps/lines` `EnhancementDialArt.svelte`), Off to Miss. */
 const DIAL_LOOKS = [
 	{
@@ -784,13 +840,27 @@ export function holdAndWinReferenceLayout(
 		{
 			id: 'jackpotBar',
 			name: 'Jackpot bar',
+			// The built-in Jackpot Bar drawn as plain nodes: MINI · MINOR · MAJOR · GRAND, each the
+			// jackpot's name over its value at the current bet.
 			nodes: [
-				instance(
-					'jackpot-bar',
-					'Jackpot bar',
-					'jackpotBar',
-					place({ dx: 0, dy: -330 }, { dx: 0, dy: -400, scale: 0.75 }),
-				),
+				{
+					id: 'jackpot-bar',
+					label: 'Jackpot bar',
+					kind: 'container',
+					...place({ dx: 0, dy: -330 }, { dx: 0, dy: -400, scale: 0.75 }),
+					children: JACKPOT_TIERS.map((tier, index) =>
+						panelNode(
+							`jackpot-bar-${tier}`,
+							tier.toUpperCase(),
+							'JackpotTilePart',
+							{ source: `jackpot.${tier}` },
+							tier.toUpperCase(),
+							`jackpot.${tier}`,
+							'$2,000.00',
+							{ x: (index - (JACKPOT_TIERS.length - 1) / 2) * JACKPOT_TILE_PITCH, y: 0 },
+						),
+					),
+				},
 			],
 		},
 	];
@@ -883,11 +953,18 @@ export function holdAndWinReferenceLayout(
 		modeScene({
 			id: 'totalWinBar',
 			name: 'Total win bar',
+			// The built-in Total Win Bar drawn as plain nodes: "TOTAL WIN" over the feature's total,
+			// shown for the whole feature, as the built-in's `visibleSource` shows it.
+			visibleSource: 'respinCounterShow',
 			nodes: [
-				instance(
+				panelNode(
 					'total-win-bar',
 					'Total win bar',
-					'totalWinBar',
+					'TotalWinBarPart',
+					{},
+					'TOTAL WIN',
+					'featureTotal',
+					'$12.50',
 					place({ dx: 490, dy: 0 }, { dx: 0, dy: 250, scale: 0.85 }),
 				),
 			],

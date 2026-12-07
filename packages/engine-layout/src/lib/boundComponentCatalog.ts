@@ -442,10 +442,23 @@ const TILE_PARAMS: EditableParam[] = [
  * component here (+ wire it to read the prop) to make it editor-configurable.
  */
 export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
-	// Placed straight on a screen (the Hold and Win template's counter and dials), these parts read
-	// their pulse — and a dial its enhancement — from `bind.props`; inside an instance its params win.
+	// Placed straight on a screen (the Hold and Win template's counter, dials, jackpot tiles and total
+	// win bar), these parts read their settings from `bind.props`; inside an instance its params win.
 	RespinCounterPart: [
 		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a reset or "+N"', placeholder: '1' },
+	],
+	JackpotTilePart: [
+		{ key: 'source', kind: 'string', label: 'Jackpot (e.g. jackpot.grand)', placeholder: '' },
+		{ key: 'winPulseScale', kind: 'number', label: 'Pulse when its tier is won', placeholder: '1' },
+	],
+	TotalWinBarPart: [
+		{ key: 'catchesCoins', kind: 'boolean', label: 'Coins fly here at the feature end' },
+		{
+			key: 'landPulseScale',
+			kind: 'number',
+			label: 'Pulse on each coin that lands',
+			placeholder: '1',
+		},
 	],
 	EnhancementDialPart: [
 		{
