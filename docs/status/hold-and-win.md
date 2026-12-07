@@ -1176,6 +1176,35 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-07 — **Getting Hot's Force outcome window offers symbol wins and big wins too.** #2081
+  added them to the generic Hold and Win engine, but Getting Hot runs on the partner collector wire
+  (`mock-rgs-server-holdandwin-partner.mjs`), which kept its own menu. `parsePartnerForce` gains
+  `symbol:<PIC>:<3|4|5>` (that run on the middle line) and `win:<x>` (up to
+  `PARTNER_MAX_LINE_WIN_X`, 500×); both turn every coin, collector and blank into a picture first,
+  so no trigger lands, and stand alone. `forceMenu` lists them, which shows the window's Big wins.
+  Seeded rounds are unchanged (`check:holdandwin-partner`). Gate: `check:debug-force`.
+- 2026-12-07 — **New games draw the jackpot bar and the total win bar as plain nodes** (owner: "now
+  do the jackpot bar and total win bar too"). Neither had a coded fallback (no screen, nothing
+  drawn), so delete = off already held. What was built in was their look: the template placed
+  `jackpotBar` / `totalWinBar` instances, whose frame, caption and value live in
+  `builtinComponents.ts` and can only be restyled by params.
+  - **Template:** `jackpotBar` now holds a `jackpot-bar` group with four `jackpot-bar-<tier>`
+    nodes, 256 apart, each bound to `JackpotTilePart` (`bind.props.source` `jackpot.<tier>`). The
+    `totalWinBar` screen holds `total-win-bar`, bound to `TotalWinBarPart`, and carries the
+    built-in's gate as the screen's `visibleSource: respinCounterShow`. Each part holds a Caption
+    text node and a Value Text Box on the same source. Same font, sizes, fills and offsets as
+    `holdAndWinPanel`, read from the new `HOLD_AND_WIN_PANEL_STYLE` (the def now reads its offsets
+    from it too, byte-identical). Same placements. The empty frame sprite is not copied: it drew
+    nothing, and art goes inside the part.
+  - **Engine:** `JackpotTilePart` reads `source` / `winPulseScale`, and `TotalWinBarPart` reads
+    `catchesCoins` / `landPulseScale`, from `bind.props` when no instance gives them. These are
+    editable bind params (`BOUND_COMPONENT_PARAMS`). `JACKPOT_TIERS` and `JACKPOT_TILE_PITCH` are
+    exported.
+  - **Gates:** `test-hold-and-win-template.mjs` checks both screens' exact values. Its hash with the
+    banner, counter and bar screens stripped is the same before and after. `check:spins-modes-tools`'
+    `MAIN_WITHOUT_PIECES` likewise strips the bar screens, measured on the old template. Runtime-bytes
+    manifests re-recorded.
+  - **Existing games are unchanged.**
 - 2026-12-06 — **New games carry the respin counter and the enhancement dials, drawn exactly as the
   coded ones; deleting their screen keeps the coded one off** (owner: "now do the respin counter
   and dials in the template too"). Follows the 2026-12-04 banner screens, same PR
