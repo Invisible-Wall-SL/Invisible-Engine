@@ -54,6 +54,7 @@ import { mechanicFor } from 'engine-game/src/game/mechanic';
 import { publishedOnline } from '$lib/server/gameLinks';
 import { gameServerLink } from '$lib/server/onlineLaunch';
 import { listGames } from '$lib/server/games';
+import { capturingProjects } from '$lib/server/infoShotJobs';
 import { currentPointer } from '$lib/server/publishedRuntime';
 import { ProjectFolderTakenError, UNASSIGNED_CLIENT, editorDocKey } from '$lib/server/projectPaths';
 import {
@@ -189,6 +190,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		manifest,
 		roleOverrides,
 		toolOverrides,
+		capturing,
 	] = await Promise.all([
 		listClients(),
 		clientGrantsOf(locals.user.id),
@@ -198,6 +200,9 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		loadTestServerManifest(),
 		getRoleOverrides(locals.user.role),
 		getToolOverrides(locals.user.id),
+		// The games a capture of feature pictures is running for: their card follows it. A list
+		// that cannot be read costs that line, not the page.
+		capturingProjects().catch(() => new Set<string>()),
 	]);
 
 	// The "purge edge cache" fallback lever lives in /admin — only surface the link
@@ -325,6 +330,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 					at: i.importedFrom.at,
 				})),
 				published: Boolean(game),
+				capturingPictures: capturing.has(p.key),
 				url: link?.url ?? null,
 				launchRefusal: link?.refusal ?? null,
 				partner: p.partnerLaunch,

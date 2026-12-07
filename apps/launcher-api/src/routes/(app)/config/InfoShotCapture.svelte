@@ -1,13 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import {
-		infoShotCaptureRefusal,
-		infoShotCaptureStatusFrom,
-		infoShotCaptureView,
-		isInfoShotJobActive,
-		type InfoShotCaptureStatus,
-	} from '$lib/infoShotCapture';
+	import { infoShotCaptureRefusal, infoShotCaptureView } from '$lib/infoShotCapture';
+	import { InfoShotCaptureWatch } from '$lib/infoShotCaptureWatch.svelte';
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import { infoImagesFrom, type InfoImage } from './infoPictures';
@@ -15,9 +10,10 @@
 	/**
 	 * CAPTURE FEATURE PICTURES, in the Game info card's "Use captured pictures" row
 	 * (`docs/design/game-info-pages.md` §8.2): the button that starts a capture and the status of
-	 * the project's latest one. The job runs on the server and outlives the page; this reads its
-	 * status when the card opens and, only while a job is active, again every few seconds. When a
-	 * job ends the project's image list is read again, so its pictures show without a reload.
+	 * the project's latest one. The job runs on the server and outlives the page; its status is
+	 * read when the card opens and, only while a job is active, again every few seconds
+	 * (`InfoShotCaptureWatch`). When a job ends the project's image list is read again, so its
+	 * pictures show without a reload.
 	 */
 	let {
 		projectKey,
@@ -33,20 +29,21 @@
 		images: InfoImage[] | null;
 	} = $props();
 
-	const POLL_MS = 4000;
-	const RETRY_MS = 15_000;
 	const query = $derived(`?project=${encodeURIComponent(projectKey)}`);
 	const route = $derived(`${resolve('/api/game-config/info-shots/capture')}${query}`);
 	const imagesRoute = $derived(`${resolve('/api/game-config/info-shots')}${query}`);
 
-	let status = $state<InfoShotCaptureStatus | null>(null);
-	let unread = $state('');
 	let refused = $state('');
 	let starting = $state(false);
-	let timer: ReturnType<typeof setTimeout> | undefined;
 	let gone = false;
+	const watch = new InfoShotCaptureWatch(
+		() => route,
+		() => void refreshImages(),
+	);
 
-	const view = $derived(infoShotCaptureView(status, { readOnly, starting, unread, refused }));
+	const view = $derived(
+		infoShotCaptureView(watch.status, { readOnly, starting, unread: watch.unread, refused }),
+	);
 	const label = $derived(
 		view.blocked
 			? `Capture feature pictures: ${view.blocked}`
@@ -55,14 +52,6 @@
 				: 'Capture feature pictures',
 	);
 
-	const activeJob = (of: InfoShotCaptureStatus | null): string | null =>
-		of?.job && isInfoShotJobActive(of.job.state) ? of.job.jobRef : null;
-
-	function readLater(ms: number): void {
-		clearTimeout(timer);
-		if (!gone) timer = setTimeout(() => void read(), ms);
-	}
-
 	async function refreshImages(): Promise<void> {
 		try {
 			const res = await fetch(imagesRoute);
@@ -70,32 +59,6 @@
 		} catch {
 			// The list stays as it is; the next capture or a reload reads it again.
 		}
-	}
-
-	/** Read the status. While a job is active it is read again in a few seconds, and never
-	 *  otherwise; a job seen active and now ended has landed. */
-	async function read(): Promise<void> {
-		let next: InfoShotCaptureStatus | null = null;
-		let why = 'The capture status did not reach this page.';
-		try {
-			const res = await fetch(route);
-			const body: unknown = await res.json().catch(() => null);
-			if (res.ok) next = infoShotCaptureStatusFrom(body);
-			if (!next) why = infoShotCaptureRefusal(res.status, body);
-		} catch {
-			// `why` already says it.
-		}
-		if (gone) return;
-		if (!next) {
-			if (!status) unread = why;
-			readLater(status ? POLL_MS : RETRY_MS);
-			return;
-		}
-		const was = activeJob(status);
-		status = next;
-		unread = '';
-		if (was && activeJob(next) !== was) void refreshImages();
-		if (activeJob(next)) readLater(POLL_MS);
 	}
 
 	async function start(): Promise<void> {
@@ -108,14 +71,14 @@
 		} catch {
 			refused = 'The request did not reach the server.';
 		}
-		await read();
+		await watch.read();
 		starting = false;
 	}
 
-	onMount(() => void read());
+	onMount(() => void watch.read());
 	onDestroy(() => {
 		gone = true;
-		clearTimeout(timer);
+		watch.stop();
 	});
 </script>
 
