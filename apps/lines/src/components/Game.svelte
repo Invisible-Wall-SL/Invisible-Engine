@@ -221,6 +221,7 @@
 	import { freeSpinOutroState } from '../game/freeSpinOutroState.svelte';
 	import { winState } from '../game/winState.svelte';
 	import { registerDeterminismProbe } from '../game/determinism';
+	import { boardRectOnPage } from '../game/boardRect';
 	import {
 		rebuildBoard,
 		setBoardOverride,
@@ -1557,6 +1558,7 @@
 				playerIn: isPlayerIn,
 				winLevel: winState.winLevelData?.alias,
 				win: stateBet.winBookEventAmount,
+				boardRect: boardRectOnPage(),
 			}),
 			// `setTurbo` / `?ie_turbo=1`: the player's persistent turbo, so a screenshot harness can run the
 			// same book at `timeScale` 2.
