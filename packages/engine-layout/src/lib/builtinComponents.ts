@@ -3628,12 +3628,12 @@ export const RESPIN_CELLS_DEF: ComponentDef = {
 
 /**
  * What every LOCKED cell of an expanding respin board shows (design §7 11b) — the rows below the
- * open ones, until a beat unlocks them. Placed in the `respinBoard` scene; like the cell tiles, WHERE
- * it sits does not matter — the coded `RespinLockedRows` hands its art to the respin board, which
- * stamps it at each locked cell's seat. Not placed, or no image ⇒ the coded overlay (a dark panel
- * marked LOCKED), unless the author deleted the template's Locked rows screen, which keeps it off.
- * New games place it on that screen drawing the {@link LOCKED_CELL_DEF}, the overlay as plain nodes.
- * Draws nothing on a board that never grows.
+ * open ones, until a beat unlocks them. New games place it on the template's Locked rows screen,
+ * drawing the {@link LOCKED_CELL_DEF} (the coded overlay as plain nodes); older ones in the
+ * `respinBoard` scene. Like the cell tiles, WHERE it sits does not matter — the coded
+ * `RespinLockedRows` hands its look to the respin board, which stamps it at each locked cell's seat.
+ * Not placed, or no image ⇒ the coded overlay (a dark panel marked LOCKED), unless the author
+ * deleted the Locked rows screen, which keeps it off. Draws nothing on a board that never grows.
  *
  * SKINNABLE: `lockedComponent` names a component each locked cell draws as instead of
  * `lockedImage` (sized to the cell, fed its `reel` and `row`), so a locked plate can carry its own
