@@ -4,7 +4,8 @@
 # Lab runs card compares it with the game's previous lab reading on counts, never on fps (SwiftShader
 # on a shared runner swings ~2× run to run).
 #
-# Nightly over every live online game (the current-games harness's own list, `/api/pipeline/games`),
+# Nightly over every live online runtime game (the current-games harness's own list,
+# `/api/pipeline/games`, filtered on the rule a lab session opens on),
 # and on demand for one game (`game`) or all (empty).
 #
 # The Salmons lab (`salmons`): Salmons' room, played headless for a minute (scripts/playtest/salmons-lab.mjs),
@@ -60,8 +61,11 @@ jobs:
           if [ -n "$GAME" ]; then
             jq -cn --arg g "$GAME" '[$g]' > games.json
           else
-            curl -fsS --max-time 60 -H "Authorization: Bearer $PIPELINE_CI_TOKEN" "$PIPELINE_GAMES_URL" \
-              | jq -c '[.games[] | select(.projectKey != null and (.hasOwnBuiltBundle | not)) | .key]' > games.json
+            # The rule a lab session opens on (`openLabSession`): a project, a `?runtime=1` card
+            # (`onlineRuntime`; absent from a launcher older than it, then kept), no own bundle.
+            curl -fsS --max-time 60 --retry 3 --retry-all-errors --retry-delay 20 \
+              -H "Authorization: Bearer $PIPELINE_CI_TOKEN" "$PIPELINE_GAMES_URL" \
+              | jq -c '[.games[] | select(.projectKey != null and .onlineRuntime != false and (.hasOwnBuiltBundle | not)) | .key]' > games.json
           fi
           echo "games=$(cat games.json)" >> "$GITHUB_OUTPUT"
           echo "lab run over $(jq length games.json) game(s)"
