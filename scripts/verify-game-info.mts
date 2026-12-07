@@ -24,7 +24,8 @@
 //      layout, the validator's range and key checks, and the art keys the ship chain collects;
 //   9. Phase 6A: the `image` picture kind — its file-name key, its own default size and side, the
 //      keys the ship chain collects (shown blocks only), the shipped index as read, and the
-//      unknown-image warning `/config` adds.
+//      unknown-image warning `/config` adds;
+//  10. Phase 6B: a captured feature shot's key (`auto-<slug>.webp`) and the slug of a block id.
 
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
@@ -54,6 +55,7 @@ import {
 	INFO_IMAGE_MAX_BYTES,
 	INFO_IMAGE_MAX_COUNT,
 	INFO_IMAGE_MAX_EDGE,
+	INFO_SHOT_AUTO_PREFIX,
 	gameInfoArtRefs,
 	gameInfoBasis,
 	gameInfoImageRefs,
@@ -64,7 +66,10 @@ import {
 	infoPageRight,
 	infoPageRightMax,
 	infoPictureLayout,
+	infoShotAutoKey,
+	infoShotAutoSlug,
 	isInfoImageKey,
+	isInfoShotAutoKey,
 	lineWinsCopy,
 	normalizeGameInfoConfig,
 	normalizeInfoShotsIndex,
@@ -676,6 +681,19 @@ const ADDITIVE = new Set([
 	const index = normalizeInfoShotsIndex({ 'a.png': { w: 1280, h: 720 }, 'b.webp': { w: 400.4, h: 300, bytes: 9 }, 'BAD.png': { w: 1, h: 1 }, 'c.png': { w: 0, h: 10 }, 'd.png': { w: '10', h: 10 }, 'e.png': null, 'f.png': { w: -5, h: 5 } }); // prettier-ignore
 	check('the shipped index as read: well-formed keys with a positive size, nothing else', same(index, { 'a.png': { w: 1280, h: 720 }, 'b.webp': { w: 400, h: 300 } }), index); // prettier-ignore
 	check('…and nothing at all from an empty or malformed one', normalizeInfoShotsIndex({}) === undefined && normalizeInfoShotsIndex(null) === undefined && normalizeInfoShotsIndex([]) === undefined && normalizeInfoShotsIndex({ 'x.png': {} }) === undefined); // prettier-ignore
+}
+
+// --- 10. FEATURE SHOTS (Phase 6B) ---------------------------------------------------------------
+{
+	const slugs: [string, string][] = [['freeSpins.award', 'freespins-award'], ['holdAndWin.holdAndWin', 'holdandwin-holdandwin'], ['wild', 'wild'], ['pots', 'pots'], ['holdAndWin.Hold & Win!', 'holdandwin-hold-win'], ['..a..b..', 'a-b'], ['a--b', 'a-b'], ['snake_case-id', 'snake_case-id'], ['ÉCLAT.bonus', 'clat-bonus']]; // prettier-ignore
+	check('a block id slugs to lower case, - for anything else, no repeats, none at the ends', slugs.every(([id, slug]) => infoShotAutoSlug(id) === slug), slugs.map(([id]) => infoShotAutoSlug(id))); // prettier-ignore
+	check('the key is auto-<slug>.webp', INFO_SHOT_AUTO_PREFIX === 'auto-' && infoShotAutoKey('freeSpins.award') === 'auto-freespins-award.webp' && infoShotAutoKey('holdAndWin.holdAndWin') === 'auto-holdandwin-holdandwin.webp'); // prettier-ignore
+	const odd = ['', '...', '-', `holdAndWin.${'x'.repeat(200)}`, `${'a'.repeat(57)}.b`, `${'a'.repeat(56)}..bc`, 'İ', '日本語', '_', 'a\nb', '../../etc']; // prettier-ignore
+	check('…always a valid image key, whatever the id: empty, all punctuation, far too long', [...slugs.map(([id]) => id), ...odd].every((id) => INFO_IMAGE_KEY.test(infoShotAutoKey(id)) && isInfoShotAutoKey(infoShotAutoKey(id))), odd.map(infoShotAutoKey).filter((k) => !INFO_IMAGE_KEY.test(k))); // prettier-ignore
+	check('…a long id is cut to the 58 the key leaves a slug, with no - left at the cut', infoShotAutoSlug('x'.repeat(200)).length === 58 && infoShotAutoSlug(`${'a'.repeat(57)}.b`) === 'a'.repeat(57) && infoShotAutoKey('x'.repeat(200)).length === 5 + 58 + 5, [infoShotAutoSlug('x'.repeat(200)).length, infoShotAutoSlug(`${'a'.repeat(57)}.b`)]); // prettier-ignore
+	check('…and an id with no usable character slugs to rule', ['', '...', '-', '日本語'].every((id) => infoShotAutoSlug(id) === 'rule') && infoShotAutoSlug('_') === '_'); // prettier-ignore
+	check('slugging is idempotent', [...slugs.map(([id]) => id), ...odd].every((id) => infoShotAutoSlug(infoShotAutoSlug(id)) === infoShotAutoSlug(id))); // prettier-ignore
+	check('isInfoShotAutoKey: a well-formed key under the prefix, nothing else', isInfoShotAutoKey('auto-wild.webp') && isInfoShotAutoKey('auto-wild.png') && !isInfoShotAutoKey('wild.webp') && !isInfoShotAutoKey('automatic.png') && !isInfoShotAutoKey('auto-Wild.webp') && !isInfoShotAutoKey('auto-wild.gif') && !isInfoShotAutoKey('x/auto-wild.webp') && !isInfoShotAutoKey(undefined) && !isInfoShotAutoKey(7)); // prettier-ignore
 }
 
 // --- 7. NO PLACEHOLDERS ---------------------------------------------------------

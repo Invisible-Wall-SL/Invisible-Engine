@@ -81,6 +81,35 @@ export const INFO_PICTURE_SCALE: Record<GameInfoPictureSize, number> = {
 export const INFO_IMAGE_KEY = /^[a-z0-9][a-z0-9_-]{0,62}\.(png|webp|jpg)$/;
 export const isInfoImageKey = (key: unknown): key is string =>
 	typeof key === 'string' && INFO_IMAGE_KEY.test(key);
+/** A captured feature shot's key starts with this; an upload never takes it. */
+export const INFO_SHOT_AUTO_PREFIX = 'auto-';
+/** The longest slug {@link INFO_IMAGE_KEY} leaves room for after the prefix. */
+const INFO_SHOT_SLUG_MAX = 63 - INFO_SHOT_AUTO_PREFIX.length;
+
+/**
+ * A rule's block id as the slug of its captured shot's file name: lower case, every character
+ * outside `[a-z0-9_-]` a `-`, runs of `-` collapsed, none at either end — `freeSpins.award` ⇒
+ * `freespins-award`. Cut to what the key takes; an id with no usable character slugs to `rule`.
+ * Two ids can share a slug (`a.b` and `a-b`): the file name is only where a shot is stored — the
+ * index entry's `block` says which rule it pictures.
+ */
+export const infoShotAutoSlug = (blockId: string): string =>
+	blockId
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, '-')
+		.replace(/-{2,}/g, '-')
+		.replace(/^-+|-+$/g, '')
+		.slice(0, INFO_SHOT_SLUG_MAX)
+		.replace(/-+$/, '') || 'rule';
+
+/** The key the capture stores block `blockId`'s shot under: `auto-<slug>.webp`, always a valid
+ *  {@link INFO_IMAGE_KEY}. */
+export const infoShotAutoKey = (blockId: string): string =>
+	`${INFO_SHOT_AUTO_PREFIX}${infoShotAutoSlug(blockId)}.webp`;
+
+export const isInfoShotAutoKey = (key: unknown): key is string =>
+	isInfoImageKey(key) && key.startsWith(INFO_SHOT_AUTO_PREFIX);
+
 /** What a project's info-shots folder holds at most, and each image in it. */
 export const INFO_IMAGE_MAX_COUNT = 24;
 export const INFO_IMAGE_MAX_BYTES = 1_000_000;
