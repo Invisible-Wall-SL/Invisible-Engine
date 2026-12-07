@@ -279,7 +279,7 @@ start, holding the **Respin Cell Tiles** and a **Line Overlay**. **Base game (co
 the reel grid, which only places and sizes the board (no reels ever draw), and the **Messages** info
 bar. The **Jackpot bar** is always up. The **Respin counter**, **Total win bar**, **Respin
 background**, **Letters** and the feature banners stay feature screens. There is no **Pots** screen
-and no **Locked Row** (a coin board neither has pots nor grows). The **HUD — bottom bar** gets a
+and no **Locked rows** screen (a coin board neither has pots nor grows). The **HUD — bottom bar** gets a
 **Lines selector (when the player picks the lines)** node, an empty box: move and scale it per
 layout to place the player's **Lines** panel (Game Config → Coin board → Who picks the lines:
 Player). It starts where the game drew the panel before (right of **Bet**, or above it where there
@@ -2673,7 +2673,7 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   The list shows only what your project's game kind and add-ons use: the Hold and Win pieces
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
   Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
-  Row, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Row, Locked Cell, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a
@@ -2706,6 +2706,10 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   Its **Wheel** screen holds a **Prize Wheel**: the coded wheel as plain nodes, each one yours to
   restyle (see [the Component Editor guide](component-editor.md#the-prize-wheel)). Delete the
   **Wheel** screen and the game draws no wheel.
+  Its **Locked rows** screen holds the **Locked Row**, drawing every locked cell as a **Locked
+  Cell**: the LOCKED plate as plain nodes (see
+  [the Component Editor guide](component-editor.md#the-locked-cell)). Delete the **Locked rows**
+  screen and the game draws no plate on the locked cells.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter
@@ -2722,15 +2726,17 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   cell to draw on instead of the **tileImage**. It lists the components with a `reel`, a `row` and
   a `held`. The preview still shows the **tileImage**.
   **Locked Row** is what an **expanding** respin board (Game Config → Board expansion) draws over
-  every cell of a row that has not opened yet (**lockedImage**, **lockedTint**). Without an image the
-  game draws its own dark panel marked LOCKED. Its **lockedComponent** picks a component each locked
+  every cell of a row that has not opened yet (**lockedImage**, **lockedTint**). Without an image or a
+  **lockedComponent** the game draws its own dark panel marked LOCKED, unless you deleted the
+  **Locked rows** screen. Its **lockedComponent** picks a component each locked
   cell draws as instead (sized to the cell, fed its `reel` and `row`), so a locked plate can carry
   its own idle; with Game Config's **A row opens with: the Locked Row component's open**, a row opens
   by playing that component's `open` on each of its cells, row by row. Give the component a trigger
   input named `open` (its state machine moves to an `open` state) or a timeline that plays on `open`;
   tick that timeline's **holds the cue** and the round waits for its end, otherwise for the longest
   `open` timeline it has, never more than 4 s. The preview still shows the **lockedImage**. Like the
-  tiles, where you drop it doesn't matter; the template puts one on the **Respin board** screen.
+  tiles, where you drop it doesn't matter; the template puts one on its own **Locked rows** screen
+  (older games have it on the **Respin board** screen).
   **Select it** to preview one locked row next to the reel grid. The extra rows grow **below** the
   base grid (or **above** it, when Game Config → Respins → **Rows added** is *Above the board*, as
   Getting Hot's template sets, or alternately below and above for *Alternating*), so an expanding

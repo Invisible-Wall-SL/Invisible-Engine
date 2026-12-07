@@ -148,8 +148,8 @@ export const bannerScreenRemoved = (
 
 /**
  * The coded Hold and Win pieces that step aside for an authored twin, by the template screen that
- * places the twin: the respin counter, the column letters and the wheel (mode screens), the
- * enhancement dials and the pots (base screens).
+ * places the twin: the respin counter, the column letters, the wheel and the locked cells' plate
+ * (mode screens), the enhancement dials and the pots (base screens).
  */
 export const HOLD_AND_WIN_PIECE_SCREENS = {
 	respinCounter: 'respinCounter',
@@ -157,6 +157,7 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 	pots: 'pots',
 	letters: 'letters',
 	wheel: 'wheel',
+	lockedRows: 'lockedRows',
 } as const;
 
 export type HoldAndWinPiece = keyof typeof HOLD_AND_WIN_PIECE_SCREENS;

@@ -28,6 +28,7 @@ const HOLD_AND_WIN_SCENES: TemplateScene[] = [
 		name: 'Respin board',
 		slots: [sprite('respinBoardFrame', 'Respin board frame')],
 	},
+	{ id: 'lockedRows', name: 'Locked rows', slots: [] },
 	{ id: 'respinCounter', name: 'Respin counter', slots: [] },
 	// A collector bonus's dials and its collectors' total (Phase 14b) — Enhancement Dial instances, so
 	// the slot is the frame behind the row.

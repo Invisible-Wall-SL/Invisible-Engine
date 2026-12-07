@@ -163,9 +163,9 @@ assert(
 assert(
 	same(
 		coin.scenes.map((s) => s.id),
-		plain.scenes.map((s) => s.id),
+		plain.scenes.map((s) => s.id).filter((id) => id !== 'lockedRows'),
 	),
-	'the same screens, in the same order, as a plain set without pots',
+	'the same screens, in the same order, as a plain set without pots, but the Locked rows (a coin board never grows)',
 );
 const scaffolded = mod.engineOwnedOnly(coin);
 assert(
