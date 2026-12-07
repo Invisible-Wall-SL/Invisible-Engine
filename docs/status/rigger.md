@@ -209,8 +209,8 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     graph, 2026-12-04, `fill-5f6883344faf`: done, no magenta left — how it reads is the owner's to
     judge, it waits unpicked under 🎨); 🔄 Update rig on frame 80 and its head redrawn again
     once the 2026-12-04 page-and-fringe change is deployed; frame 80's torso and arms redrawn (↻)
-    once the 2026-12-07 joints-and-retry change is deployed, the torso's passes' `kept` / `ended`
-    read off its fill.json;
+    once the 2026-12-07 joints-and-retry change is deployed, the torso's passes' `kept` / `ended` /
+    `armed` read off its fill.json (with the SAM check it is expected to fail on its CPU fill);
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
@@ -218,10 +218,11 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked; where
     glasses reach past the face nothing is made behind them (hidden, they leave a gap there); a
     hidden area the model paints as background at the outline keeps its CPU fill; the torso's
-    remove pass where an arm hangs at its side draws the arm back (as shown, or a new sleeve, which
-    `kept_of` does not see) or the background in its place: 0 of 6 real passes on frames 80 and 77
-    gave a clean chest, so 🎨 is no fix there yet (Patch fill has no arm but clones the chain and
-    print into the gap); the rig posed as a crouch draws the torso over the knee (the template draws
+    remove pass where an arm crosses it draws the arm back (as shown, or a new sleeve; SAM now
+    catches both and the torso keeps its CPU fill) or the background in its place: 0 of 6 real
+    passes on frames 80 and 77 gave a clean chest, nor did ~75 passes of other graphs (inpainting
+    included), so 🎨 is no fix there (Patch fill has no arm but clones the chain and print into the
+    gap; lending the torso from a frame where it shows is the next idea); the rig posed as a crouch draws the torso over the knee (the template draws
     legs behind it: put the leg's slots in front of the torso to show it).
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
@@ -247,6 +248,37 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-07 — **🎨 checks the torso's redraw for an arm or a sleeve with SAM 3.1, and makes it
+  again when it finds one (atlas-tool).** `kept_of` sees what covers the torso drawn back as it was
+  shown, not one drawn afresh: on frame 80 it took a pass that kept the forearm folded across the
+  belly (0.15) and one that drew a new sleeve (0.20).
+  - **How:** the torso's pass now checks its own picture in the same graph. SAM 3.1 (ComfyUI core's
+    `SAM3_Detect`, `sam3.1_multiplex_fp16` already on the network volume; Meta's SAM License,
+    commercial use allowed) is asked for "arm" and "sleeve", and what it finds comes back as the
+    saved picture's alpha (`JoinImageWithAlpha`). So neither transport changes.
+  - **The measure:** `armed_of` is the share of the made pixels that the pass both painted and SAM
+    found. What it left as the CPU fill does not count, because SAM reads that gold smear as an arm.
+    Past `ARM_MAX` (0.05) the pass drew the arm back: it is made again like one `kept_of` catches
+    (up to 3), and a torso every pass of which drew one fails on its CPU fill. `armed` goes in
+    fill.json beside `kept` and `ended`. High detail stitches each crop's find as it stitches the
+    crops. A target without SAM runs the pass unchecked. Only the torso is checked; the head keeps
+    `kept_of` alone. REDRAW_VERSION 5.
+  - **Calibrated** on 15 passes judged by eye (frame 80, an R&D pod):
+    - an arm kept, copied or drawn new read 0.21–0.64;
+    - every clean front, the smear and the CPU fill read 0.000;
+    - `kept_of` had passed two of them.
+    - The branch's own graph on the pod read 0.641 for the arm copied and 0.000 for a clean front, at
+      62 s a pass (no slower).
+  - **Expect frame 80's torso to fail on its CPU fill now:** 0 of the 6 seeds of today's graph
+    there were clean by this check.
+  - **Tried, not shipped** (branch `claude/f2r-torso-ab`, ~75 passes):
+    - every Qwen graph that sees the garment round the arm-shaped hole fills it with an arm. That
+      held for the edit model shown the arm, for the edit model with DiffSynth's inpaint ControlNet
+      shown only the hole, and for plain Qwen-Image told "black hoodie";
+    - plain Qwen-Image with generic words leaves the arm out but paints a different garment (satin
+      drapes).
+  - **Next for a torso crossed by an arm:** lend it from a frame of the clip where it shows.
 
 - 2026-12-07 — **A part keeps no other part it is not joined to, and 🎨 stops taking a torso that
   kept the arm (atlas-tool).** The owner, on NellyRigtest frame 80 (a crouch): the torso's redraw
