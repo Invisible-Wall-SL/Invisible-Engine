@@ -13,11 +13,12 @@
 import {
 	addPotsOverlay,
 	normalizeGameConfigDoc,
+	potColour,
 	setOverlayPotCount,
 	type GameConfigDoc,
 } from 'game-config';
 
-import { potColour, symbolPlaceholder } from './symbolPlaceholder.ts';
+import { symbolPlaceholder } from './symbolPlaceholder.ts';
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {

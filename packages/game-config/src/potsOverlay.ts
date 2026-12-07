@@ -104,6 +104,19 @@ export const MAX_OVERLAY_POTS = 5;
 /** The ids pots take in order, each with its own colour in the coded pots. */
 export const OVERLAY_POT_IDS = ['red', 'blue', 'green', 'gold', 'purple'] as const;
 
+/** One colour per {@link OVERLAY_POT_IDS} id, in its order. */
+const OVERLAY_POT_COLOURS = [0xe0452f, 0x2f7be0, 0x3fbf5a, 0xe0b030, 0x9a4fe0];
+const POT_PALETTE = [0xe0b030, 0x30b0e0, 0xb060e0, 0x60c070];
+
+/**
+ * A pot's colour, shared by the coded pot, its token and the Hold and Win template's pot: its id's
+ * own (a clash-renamed `red_2` is still red), else by its position.
+ */
+export const potColour = (id: string, index: number): number => {
+	const named = OVERLAY_POT_IDS.findIndex((potId) => potId === id.replace(/_\d+$/, ''));
+	return named === -1 ? POT_PALETTE[index % POT_PALETTE.length] : OVERLAY_POT_COLOURS[named];
+};
+
 export const isCoinDrop = (
 	entry: OverlayDropEntry,
 ): entry is Extract<OverlayDropEntry, { coin: true }> => 'coin' in entry;

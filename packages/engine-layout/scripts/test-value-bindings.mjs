@@ -242,6 +242,29 @@ assert(
 		false,
 	'a binding cannot show a node its layout hides',
 );
+{
+	const bar = { x: 0, y: 0, visible: true, width: 96 };
+	const grown = mod.foldBoundTransform(bar, [{ target: 'width' }], [24]);
+	assert(grown.width === 24, 'width: sets a rect’s width in px');
+	assert(
+		mod.foldBoundTransform(bar, [{ target: 'width' }], [-5]).width === 0,
+		'width: never below 0',
+	);
+	assert(
+		mod.foldBoundTransform(bar, [{ target: 'width' }], [undefined]) === bar,
+		'width: no value ⇒ the authored width',
+	);
+	assert(
+		mod.bindingTargetsForKind('rect').includes('width') &&
+			!mod.bindingTargetsForKind('sprite').includes('width'),
+		'width is offered on a rect only',
+	);
+	assert(
+		mod.evaluateBinding({ target: 'width', inMin: 0, inMax: 1, outMin: 0, outMax: 96 }, 0.25) ===
+			24,
+		'width: maps the value onto the out range',
+	);
+}
 const unscaled = mod.foldBoundTransform({ x: 0, y: 0, visible: true }, [{ target: 'scaleX' }], [2]);
 assert(unscaled.scale.x === 2 && unscaled.scale.y === 1, 'scaling an unscaled node starts from 1');
 

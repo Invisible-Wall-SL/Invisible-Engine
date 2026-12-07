@@ -5,6 +5,7 @@
 
 	import HoldAndWinPot from './HoldAndWinPot.svelte';
 	import { boardDimensions } from '../game/gameConfig';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { configuredMeters, potMeterMountKey } from '../game/holdAndWinMeters.svelte';
 	import { cellWindow, getSymbolX } from '../game/stateGame.svelte';
 
@@ -15,7 +16,8 @@
 	 * itself in per meter), the same pot under the same `meter:<id>` anchor wherever the author put
 	 * it — so a pot the author did not place, or placed for an unknown meter id, still draws here.
 	 *
-	 * A game whose config declares no meters mounts nothing here. The container takes a zIndex seat
+	 * Deleting the Pots screen in the Scene Editor keeps them off. A game whose config declares no
+	 * meters mounts nothing here. The container takes a zIndex seat
 	 * above the respin board it shares a parent with, so its paint order never depends on which of
 	 * the two mounted first.
 	 */
@@ -36,7 +38,7 @@
 	};
 </script>
 
-{#if meters.length > 0}
+{#if meters.length > 0 && !pieceRemoved('pots')}
 	<Container zIndex={1}>
 		<BoardContainer>
 			{#each meters as meter, index (meter.id)}

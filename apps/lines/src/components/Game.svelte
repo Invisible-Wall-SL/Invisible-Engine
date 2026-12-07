@@ -239,7 +239,8 @@
 		shownCollectorLevel,
 		stateHoldAndWin,
 	} from '../game/stateHoldAndWin.svelte';
-	import { mostLetters, stateLetters } from '../game/holdAndWinLetters.svelte';
+	import { configuredLetters, mostLetters, stateLetters } from '../game/holdAndWinLetters.svelte';
+	import { potActivatesLine, potLevelLine } from '../game/potLines';
 	import {
 		collectorsTotal,
 		dialStateValue,
@@ -914,6 +915,22 @@
 				[`meter.${id}.stage`, valueSource(() => meterStageShown(id))],
 				[`meter.${id}.full`, valueSource(() => (meterFullShown(id) ? 1 : 0))],
 				[`meter.${id}.share`, valueSource(() => potFillShare(meterLevelShown(id), meterMax(id)))],
+			]),
+		),
+		// …and each pot's two lines as the coded pot says them ("RED 3/10" over the bar, what a full
+		// pot activates under it), what the template's pots show.
+		...Object.fromEntries(
+			configuredMeters().flatMap((meter) => [
+				[`meter.${meter.id}.label`, textSource(() => potLevelLine(meter))],
+				[`meter.${meter.id}.activates`, textSource(() => potActivatesLine(meter))],
+			]),
+		),
+		// …and each column's letter (`letter.<reel>.letter`, empty past the active mode's letters),
+		// what the template's letters show.
+		...Object.fromEntries(
+			Array.from({ length: mostLetters() }, (_, reel) => [
+				`letter.${reel}.letter`,
+				textSource(() => configuredLetters()[reel] ?? ''),
 			]),
 		),
 		// An expanding board's open rows and the most the active respin mode opens (design §7 11b).
