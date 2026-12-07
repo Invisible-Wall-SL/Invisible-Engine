@@ -33,6 +33,12 @@ current state — a warning, a "cannot use" note — stays on the page. The fold
 Respin and spins modes inside **Bonus modes** fold the same way, and a **bin** icon on a card's
 header removes it (it always asks first).
 
+- **Partner RGS** — read-only: which game on a partner's RGS the project's ▶ Partner buttons play
+  it as (**Partner**, **Partner game ID**, **Delivery alias**, **Player**), or _Not set_. It is set
+  with **Partner…** on the project's Game Maker card (**Edit in Game Maker →**), is not part of the
+  saved config, and applies on the next launch without a Publish. A game that cannot be launched on
+  a partner (free play, or not a slot) says why under it. Shown only when the launcher has a partner
+  configured (`PARTNER_RGS`) or the project has one set.
 - **Return to player** — the declared RTP. The Game Maker card renders it as the
   game's `97% RTP` chip, and the in-game info page's rules add an **RTP — 97.00%**
   rule — but only where the operator allows RTP display (`showTheoreticalPayback`);

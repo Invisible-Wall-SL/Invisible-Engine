@@ -1,19 +1,24 @@
 import { error, redirect } from '@sveltejs/kit';
+import { defaultPartnerAlias, type PartnerLaunch } from '$lib/partnerLaunch';
 import { pickSheetsFrom } from '$lib/pickSheets';
 import { roleHasTool } from '$lib/roles';
 import { SESSION_COOKIE } from '$lib/server/auth';
 import { listComponents } from '$lib/server/componentStorage';
 import { loadDocWithEtag } from '$lib/server/editorStorage';
+import { ENV } from '$lib/server/env';
+import { partnerRgsRefusal } from '$lib/server/familyGate';
 import { loadRenderableFonts } from '$lib/server/fonts';
 import { listClips } from '$lib/server/flipbookStorage';
+import { getGame } from '$lib/server/games';
 import {
 	gameConfigDefaultFor,
 	gameConfigPresetsFor,
 	resolveGameConfig,
 	templateIsBuiltIn,
 } from '$lib/server/gameConfigDefaults';
+import { partnerProfileIds } from '$lib/server/partnerRgs';
 import { listProjectAssets } from '$lib/server/projectAssets';
-import { projectGameType, projectName } from '$lib/server/projects';
+import { getPartnerLaunch, projectGameType, projectName } from '$lib/server/projects';
 import { fetchServerPaylines, projectServerGameKeys } from '$lib/server/rgsConfig';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
 import { loadPublishedSymbolDefaults, symbolDefaultsFor } from '$lib/server/symbolDefaults';
@@ -23,6 +28,18 @@ import { resolveToolScope } from '$lib/server/toolScope';
 import { getToolOverrides } from '$lib/server/userToolAccess';
 import { configSectionsOf } from 'game-config';
 import type { PageServerLoad } from './$types';
+
+/** The project's partner launch as `/config` shows it, read-only: the Game Maker card owns it. */
+export interface ConfigPartnerView {
+	/** The stored launch, or null when the project is not set to play on a partner. */
+	launch: PartnerLaunch | null;
+	/** The `PARTNER_RGS` profile a launch uses: the stored one, else the only one configured. */
+	profile: string | null;
+	/** The delivery alias `on=partner` looks up: the stored one, else the card's name. */
+	alias: string;
+	/** Why a ▶ Partner launch of this config is refused, or null. */
+	refusal: string | null;
+}
 import { infoSymbolArt, type InfoSymbolArt } from './infoPictures';
 import { pageIssues, screensProjection } from './pageDoc';
 
@@ -92,7 +109,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		})
 		.catch((): Record<string, InfoSymbolArt> => ({}));
 
-	const [{ doc, source, etag }, name, components, assets] = await Promise.all([
+	const [{ doc, source, etag }, name, components, assets, partnerLaunch, card] = await Promise.all([
 		configRead,
 		projectName(projectKey),
 		// The component palette (built-ins + shared + this project's, project shadowing shared) — the
@@ -105,7 +122,24 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		// params (atlas-manifest + sheet frames) and a rig-bundle picker for `spine` params. The R2
 		// reads are the shared `listProjectAssets` helper; we slim the result to what the pickers need.
 		listProjectAssets(clientKey, projectKey),
+		// The partner launch is read at every ▶ Partner click, never baked, so a failed read only
+		// hides the card here.
+		getPartnerLaunch(projectKey).catch(() => null),
+		// The game card's key IS the project key (`publishGame.ts`); its name is the default alias.
+		getGame(projectKey).catch(() => undefined),
 	]);
+
+	const partnerProfiles = partnerProfileIds(ENV.PARTNER_RGS);
+	const partner: ConfigPartnerView | null =
+		partnerLaunch || partnerProfiles.length
+			? {
+					launch: partnerLaunch,
+					profile:
+						partnerLaunch?.profile ?? (partnerProfiles.length === 1 ? partnerProfiles[0] : null),
+					alias: partnerLaunch?.alias ?? defaultPartnerAlias(card?.name ?? name ?? projectKey),
+					refusal: partnerRgsRefusal(doc),
+				}
+			: null;
 
 	// What a character sheet's view is checked against: the projection of the project's screens,
 	// read as Invisible Characters reads it (`/api/characters/whole`). Only an arcade config can
@@ -179,6 +213,9 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		// no mock / the RGS was unreachable — the page renders the saved doc's lines in that case.
 		serverPaylines,
 		serverGameKeys,
+		// Read-only here: which partner game ▶ Partner plays this project as (set on Game Maker's
+		// card). Null when no partner is configured on this launcher and none is stored.
+		partner,
 		// id/name/category + PARAMS — the dropdown needs id/name/category; the per-mode card-param editor
 		// needs each component's declared params (key/kind/label/group/options/default/engineProvided) so
 		// it can render a typed input per authorable param and write chosen values into `cardParams`. The

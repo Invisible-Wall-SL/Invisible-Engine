@@ -311,6 +311,10 @@ each opening a new tab with a fresh session on the partner:
   alias (📦 Deliver in the desktop launcher). Disabled, with the reason on hover, until something
   has been delivered.
 
+The setting lives on the project, not in its game config, and is read at every ▶ Partner click, so a
+change applies on the next launch with no Publish. It also shows, read-only, as the **Partner RGS**
+card in Invisible Game Config, and as a second **partner** card for the game on the launcher home.
+
 When the partner refuses, the tab says why and what to do rather than showing raw JSON — for
 example _"The partner has banned your test player"_, naming the player and the fix: ask the
 partner to unban it, or add another of their pre-created players to `PARTNER_RGS.players`.
