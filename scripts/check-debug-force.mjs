@@ -288,6 +288,35 @@ await withMock(createPartnerMock({ quiet: true, seed: 'force-partner' }), async 
 	);
 	await api.hold('p', 'jackpot:GRAND');
 	check('partner: the menu reports it held', (await api.menu('p')).body.held === 'jackpot:GRAND');
+	check(
+		'partner: the menu offers symbol wins and the win steps',
+		menu.includes('symbol:PIC1:5') && menu.includes('symbol:PIC9:3') && menu.includes('win:120'),
+	);
+	for (const spec of ['symbol:PIC1:5', 'symbol:PIC9:3']) {
+		const [, symbol, count] = spec.split(':');
+		await api.hold(`ps${symbol}`, spec);
+		const paid = await playRound(api, `ps${symbol}`, [0, 1]);
+		check(
+			`partner: ${spec} pays ${symbol} ${count} long, no bonus`,
+			paid.events.some(
+				(e) =>
+					e.event === 'spinWin' && e.context.what === symbol && e.context.occurs === Number(count),
+			) &&
+				!paid.names.includes('surpriseTrigger') &&
+				!paid.names.some((n) => n.startsWith('enterBonus')) &&
+				!paid.error,
+			JSON.stringify(paid.names),
+		);
+	}
+	for (const x of [20, 120]) {
+		await api.hold(`pw${x}`, `win:${x}`);
+		const big = await playRound(api, `pw${x}`, [0, 1]);
+		check(
+			`partner: win:${x} pays at least ${x}× the stake, no bonus`,
+			big.win >= x * big.stake && !big.names.includes('surpriseTrigger') && !big.error,
+			`${big.win} / ${big.stake} ${big.error ?? ''}`,
+		);
+	}
 });
 
 // ---- the pots overlay over a lines host: its beats and its host's, held together ----
