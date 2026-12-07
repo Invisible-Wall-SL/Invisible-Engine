@@ -293,6 +293,19 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		label: `Enhancement ${name} — state`,
 		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
 	})),
+	...(
+		[
+			['extraRow', 'Expand'],
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+			['extraRespins', 'Respin'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.label`,
+		kind: 'string',
+		label: `Enhancement ${name} — label`,
+		note: `What the coded ${name} dial says: its name (Win Text \`enhancementNames\`), and what the hit adds ("+$5.00", "×3") while it is hit.`,
+	})),
 	{
 		key: 'inBonus',
 		kind: 'number',

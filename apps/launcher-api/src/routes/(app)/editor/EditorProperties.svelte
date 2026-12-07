@@ -1826,6 +1826,28 @@
 		markDirty();
 	}
 
+	/** A rect's fill opacity, corner radius or outline width; its default clears the field. */
+	function setRectNumber(
+		n: LayoutNode,
+		key: 'fillAlpha' | 'borderRadius' | 'borderWidth',
+		value: number,
+		fallback: number,
+	): void {
+		if (n.kind !== 'rect' || !Number.isFinite(value)) return;
+		const v = key === 'fillAlpha' ? Math.min(1, Math.max(0, value)) : Math.max(0, value);
+		if (v === fallback) delete n[key];
+		else n[key] = v;
+		markDirty();
+	}
+
+	function setRectBorderColor(n: LayoutNode, hex: string): void {
+		if (n.kind !== 'rect') return;
+		const value = parseHex(hex);
+		if (value === undefined) return;
+		n.borderColor = value;
+		markDirty();
+	}
+
 	function hexFrom(value: number | undefined): string {
 		if (value === undefined) return '#ffffff';
 		return '#' + value.toString(16).padStart(6, '0');
@@ -5928,6 +5950,48 @@
 				<label class="field wide">
 					<span>colour</span>
 					<ColorField value={hexFrom(node.color)} onchange={(hex) => setRectColor(node, hex)} />
+				</label>
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>fill opacity</span>
+					<input
+						type="number"
+						step="0.05"
+						min="0"
+						max="1"
+						value={node.fillAlpha ?? 1}
+						oninput={(e) => setRectNumber(node, 'fillAlpha', e.currentTarget.valueAsNumber, 1)}
+					/>
+				</label>
+				<label class="field">
+					<span>corner radius</span>
+					<input
+						type="number"
+						step="1"
+						min="0"
+						value={node.borderRadius ?? 0}
+						oninput={(e) => setRectNumber(node, 'borderRadius', e.currentTarget.valueAsNumber, 0)}
+					/>
+				</label>
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>outline width</span>
+					<input
+						type="number"
+						step="1"
+						min="0"
+						value={node.borderWidth ?? 0}
+						oninput={(e) => setRectNumber(node, 'borderWidth', e.currentTarget.valueAsNumber, 0)}
+					/>
+				</label>
+				<label class="field">
+					<span>outline colour</span>
+					<ColorField
+						value={hexFrom(node.borderColor ?? 0)}
+						onchange={(hex) => setRectBorderColor(node, hex)}
+					/>
 				</label>
 			</div>
 			<p class="muted small">

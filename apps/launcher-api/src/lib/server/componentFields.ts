@@ -97,6 +97,7 @@ const layoutNodeFields: Record<AllKeys<LayoutNode>, true> = {
 	borderRadius: true,
 	borderWidth: true,
 	borderColor: true,
+	fillAlpha: true,
 	componentId: true,
 	componentVersion: true,
 	params: true,

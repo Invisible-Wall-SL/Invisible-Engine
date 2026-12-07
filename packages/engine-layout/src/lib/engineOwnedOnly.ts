@@ -13,15 +13,13 @@ import type { ContainerNode, LayoutDoc, LayoutNode, Scene } from './types';
  * empty-`GameTemplate` seeding).
  *
  * Pure: never mutates the input. Returns a fresh `LayoutDoc` preserving the
- * doc-level header verbatim; every input scene but a Hold and Win banner screen
- * is still emitted (the screen exists even when it ends up unfurnished).
+ * doc-level header verbatim; every input scene is still emitted (the screen
+ * exists even when it ends up unfurnished).
  */
 export function engineOwnedOnly(doc: LayoutDoc): LayoutDoc {
 	return {
 		...doc,
-		// A new game carries no Hold and Win banner screen: every popup draws the built-in banner
-		// until an author adds the screen for it.
-		scenes: doc.scenes.filter((scene) => !isSelfMountedBannerScreen(scene)).map(filterScene),
+		scenes: doc.scenes.map(filterScene),
 		mainSizesMap: { ...doc.mainSizesMap },
 	};
 }
@@ -31,13 +29,15 @@ function filterScene(scene: Scene): Scene {
 	if (isHudScene(scene)) {
 		return { ...scene, nodes: scene.nodes.map(cloneNode) };
 	}
-	return { ...scene, nodes: filterNodes(scene.nodes) };
+	// A Hold and Win banner screen is the built-in banner drawn exactly, so its plate (a rect)
+	// stays with its text boxes; any art an author put on it drops like art anywhere else.
+	return { ...scene, nodes: filterNodes(scene.nodes, isSelfMountedBannerScreen(scene)) };
 }
 
-function filterNodes(nodes: LayoutNode[]): LayoutNode[] {
+function filterNodes(nodes: LayoutNode[], keepRects = false): LayoutNode[] {
 	const kept: LayoutNode[] = [];
 	for (const node of nodes) {
-		const filtered = filterNode(node);
+		const filtered = filterNode(node, keepRects);
 		if (filtered) kept.push(filtered);
 	}
 	return kept;
@@ -57,8 +57,9 @@ function filterNodes(nodes: LayoutNode[]): LayoutNode[] {
  * Otherwise: a plain `container` recurses (kept only if it still has surviving
  * children); a plain `sprite`/`spine`/`text` is artist art and is dropped.
  */
-function filterNode(node: LayoutNode): LayoutNode | undefined {
+function filterNode(node: LayoutNode, keepRects: boolean): LayoutNode | undefined {
 	if (node.bind) return cloneNode(node);
+	if (keepRects && node.kind === 'rect') return cloneNode(node);
 	if (
 		node.kind === 'reelGrid' ||
 		node.kind === 'componentInstance' ||
@@ -70,7 +71,7 @@ function filterNode(node: LayoutNode): LayoutNode | undefined {
 	}
 
 	if (node.kind === 'container') {
-		const children = filterNodes(node.children);
+		const children = filterNodes(node.children, keepRects);
 		if (children.length === 0) return undefined;
 		const cloned = cloneNode(node) as ContainerNode;
 		cloned.children = children;

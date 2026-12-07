@@ -10,11 +10,20 @@ import { modeScreenFor } from './respinModes';
  */
 
 let scenes = $state.raw<readonly Scene[]>([]);
+let removed = $state.raw<readonly string[]>([]);
 
-/** The game's screens, published by `Game.svelte` whenever its layout doc changes. */
-export const publishRespinScreens = (next: readonly Scene[]): void => {
+/** The game's screens and the ones its author deleted (`LayoutDoc.removedScreens`), published by
+ *  `Game.svelte` whenever its layout doc changes. */
+export const publishRespinScreens = (
+	next: readonly Scene[],
+	removedScreens: readonly string[] = [],
+): void => {
 	scenes = next;
+	removed = removedScreens;
 };
+
+/** The screens the author deleted, whose built-in draws nothing in their place (reactive). */
+export const removedScreens = (): readonly string[] => removed;
 
 /** The id of the screen that draws `screen`'s beat for the active respin mode (reactive). */
 export const activeModeScreen = (screen: string): string =>

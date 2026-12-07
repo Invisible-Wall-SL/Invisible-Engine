@@ -885,18 +885,19 @@ const MAIN_DIGESTS: Record<string, string> = {
 };
 /**
  * The facts the Hold and Win banner screens (2026-10-20; the upgrade, modifiers unlocked and
- * modifiers active screens 2026-10-26) changed, as they are now. Each is also
+ * modifiers active screens 2026-10-26; drawn exactly as the coded banner 2026-12-04; the respin
+ * counter drawn exactly as the coded one 2026-12-06) changed, as they are now. Each is also
  * checked with the banner screens left out, against `MAIN_DIGESTS`.
  */
 const BANNER_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': 'a130815c0015cad8',
-	'hw-classic-sample · scenes': 'a130815c0015cad8',
-	'hw-collector-sample · scenes': 'a130815c0015cad8',
-	'holdAndWin template on · scenes': 'a130815c0015cad8',
-	'holdAndWin template off · scenes': 'd950c24bb412cbff',
-	'lines + threePots · scenes': '3ca99fa4a11d2616',
-	'lines + potsToFreeSpins · scenes': 'ff69a6076e328bcb',
-	'borut-pots-sample · scenes': 'c14438f1623ff939',
+	'hw-pots-sample · scenes': 'a191783ba9b86fa3',
+	'hw-classic-sample · scenes': 'a191783ba9b86fa3',
+	'hw-collector-sample · scenes': 'a191783ba9b86fa3',
+	'holdAndWin template on · scenes': 'a191783ba9b86fa3',
+	'holdAndWin template off · scenes': 'c87e1c35ca6e6cda',
+	'lines + threePots · scenes': '4f1c65dcd215c112',
+	'lines + potsToFreeSpins · scenes': 'ae56fee4d5df8448',
+	'borut-pots-sample · scenes': '9e36a39c417555b3',
 };
 /**
  * The `/symbols` facts the per-row states (2026-10-23) changed, as they are now: each row's `plays`
@@ -922,22 +923,41 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
  * they are now. Each is also checked with the tick taken off, against `BANNER_DIGESTS`.
  */
 const WINDOW_SCALE_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': 'cc06fdad003f56bb',
-	'hw-classic-sample · scenes': 'cc06fdad003f56bb',
-	'hw-collector-sample · scenes': 'cc06fdad003f56bb',
-	'holdAndWin template on · scenes': 'cc06fdad003f56bb',
-	'holdAndWin template off · scenes': '67846aa0adb759e1',
-	'lines + threePots · scenes': 'ba9284f24b5a1949',
-	'borut-pots-sample · scenes': '6368513097b7d465',
+	'hw-pots-sample · scenes': '54a2eceb1c4df245',
+	'hw-classic-sample · scenes': '54a2eceb1c4df245',
+	'hw-collector-sample · scenes': '54a2eceb1c4df245',
+	'holdAndWin template on · scenes': '54a2eceb1c4df245',
+	'holdAndWin template off · scenes': '373f9df7a488dba2',
+	'lines + threePots · scenes': 'a73fa97a9b80245b',
+	'borut-pots-sample · scenes': '1cfe92dc30539bfa',
 };
 /** A screen as it was before new Hold and Win games seeded it scaled with the window. */
 const withoutWindowScale = (scene: Scene): Scene => {
 	const { scaleWithWindow: _tick, ...rest } = scene;
 	return rest;
 };
-/** A scene that is not a banner screen, nor a respin mode's copy of one. */
+/**
+ * The facts of `MAIN_DIGESTS` the respin counter's screen changed (2026-12-06, drawn exactly as the
+ * coded counter), as main's are with that screen left out too: measured on the template before the
+ * change, and the same after it, so nothing else moved.
+ */
+const MAIN_WITHOUT_COUNTER: Record<string, string> = {
+	'hw-pots-sample · scenes': '8ecf07f721b6ecbb',
+	'hw-classic-sample · scenes': '8ecf07f721b6ecbb',
+	'hw-collector-sample · scenes': '8ecf07f721b6ecbb',
+	'holdAndWin template on · scenes': '8ecf07f721b6ecbb',
+	'holdAndWin template off · scenes': '6edf8f4077c7ab0e',
+	'lines + threePots · scenes': 'b949675d2141123f',
+	'lines + threePots · addOnScreens': '07c2f29c955cd011',
+	'borut-pots-sample · scenes': '47c81ae6f97d9394',
+	'borut-pots-sample · addOnScreens': '07c2f29c955cd011',
+};
+/** The screens the template draws as the coded pieces, exactly: the banners and the respin counter
+ *  (2026-12-06; the dials' screen is in no current doc). */
+const CODED_PIECE_SCREENS = [...SELF_MOUNTED_BANNER_SCREENS, 'respinCounter'];
+/** A scene that is not a coded piece's screen, nor a respin mode's copy of one. */
 const notBanner = (sceneId: string): boolean =>
-	!SELF_MOUNTED_BANNER_SCREENS.some((id) => sceneId === id || sceneId.startsWith(`${id}-`));
+	!CODED_PIECE_SCREENS.some((id) => sceneId === id || sceneId.startsWith(`${id}-`));
 const printed: Record<string, string> = {};
 for (const [name, kind, doc] of currentDocs()) {
 	const withoutBanners: Record<string, string> = {
@@ -954,11 +974,8 @@ for (const [name, kind, doc] of currentDocs()) {
 		const key = `${name} · ${fact}`;
 		printed[key] = value;
 		const asMain = withoutBanners[fact] ?? value;
-		check(
-			`6. ${key} · main's`,
-			MAIN_DIGESTS[key] === asMain,
-			`main ${MAIN_DIGESTS[key]} · now ${asMain}`,
-		);
+		const main = MAIN_WITHOUT_COUNTER[key] ?? MAIN_DIGESTS[key];
+		check(`6. ${key} · main's`, main === asMain, `main ${main} · now ${asMain}`);
 		const expected =
 			WINDOW_SCALE_DIGESTS[key] ??
 			BANNER_DIGESTS[key] ??

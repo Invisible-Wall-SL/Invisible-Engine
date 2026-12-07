@@ -1248,7 +1248,9 @@ await check("the Scene Editor's full set never puts back what the template left 
 		const full = getFullSceneSet('holdAndWin', {
 			...(maxRows ? { maxRows } : {}),
 			...(noJackpotTiers(modes) ? { jackpotBar: false as const } : {}),
-			...(sceneSetOptionsFor('holdAndWin', cfg).enhancements ? { enhancements: true as const } : {}),
+			...(sceneSetOptionsFor('holdAndWin', cfg).enhancements
+				? { enhancements: true as const }
+				: {}),
 			respinModes: modes.map(({ id, label, maxRows: rows }) => ({
 				id,
 				label,
@@ -1308,13 +1310,13 @@ await check("the Scene Editor's full set never puts back what the template left 
 
 	await check('Collector + enhancements: the dials, the total and the ante switch (14e)', () => {
 		const dials = (scene('enhancements')?.nodes ?? []).filter(
-			(n) => n.kind === 'componentInstance' && n.componentId === 'enhancementDial',
+			(n) => n.bind?.component === 'EnhancementDialPart',
 		);
-		same(dials.length, 4, 'four Enhancement Dials');
+		same(dials.length, 4, 'four Enhancement Dials, drawn as the coded dials');
 		same(
-			dials.map((n) => n.kind === 'componentInstance' && n.params?.visibleSource),
-			['assetsLoaded', 'assetsLoaded', 'assetsLoaded', 'assetsLoaded'],
-			'the dials show once the game has loaded, in the base game too',
+			dials.map((n) => n.bind?.props?.kind),
+			['extraRow', 'boost', 'multiply', 'extraRespins'],
+			'one dial per enhancement, Expand to Respin, standing in the base game too',
 		);
 		const total = scene('enhancements')?.nodes.find(
 			(n) => n.kind === 'componentInstance' && n.params?.source === 'collectorsTotal',
@@ -1342,8 +1344,9 @@ await check("the Scene Editor's full set never puts back what the template left 
 		same(respinModesOf(config)[0]?.maxRows, 5, 'the board reserves the 5 rows Expand opens');
 		const { screens, banners } = offers(layout, config);
 		same(screens, [], '"Add missing screens" offers');
+		same(banners, [], 'the banner screens a new game lacks');
 		for (const id of ['enhancementsBanner', 'superBonusBanner']) {
-			assert(banners.includes(id), `the ${id} popup is not offered`);
+			assert(scene(id), `a new game has no ${id} screen`);
 		}
 	});
 
