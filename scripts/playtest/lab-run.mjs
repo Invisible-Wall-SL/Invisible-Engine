@@ -21,6 +21,11 @@
 // leave a second reading). P7 swaps `openLabPage` for a remote Playwright browser; the sequence and
 // the post stay as they are.
 //
+// An online arcade game whose room waits for a person (Salmons' start menu asks a class before the
+// join, and nothing is drawn before it) is named in `ROOM_LABS`: its lab joins a TEST room with a
+// class and a name of its own and plays `playArcadeLabSequence` (the Salmons lab's minute of
+// scripted input). Any other free-play game idles on its boot screen.
+//
 // Output: <out>/<game>.json (the run, the counts, the post outcome) and <out>/<game>.report.json
 // (the reading). Exit 1 when any game failed.
 
@@ -38,7 +43,13 @@ import { openPage } from '../current-games/lib/browser.mjs';
 import { listGames } from '../current-games/lib/games.mjs';
 import { serveSnapshot, startTestServer, testServerTree } from '../current-games/lib/serve.mjs';
 import { headlessShell } from './headless-shell.mjs';
-import { LAB_DEFAULTS, LabRunError, playLabSequence } from './lab-sequence.mjs';
+import {
+	LAB_DEFAULTS,
+	LAB_WS_HOOK,
+	LabRunError,
+	playArcadeLabSequence,
+	playLabSequence,
+} from './lab-sequence.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const { values: opt } = parseArgs({
@@ -67,6 +78,12 @@ mkdirSync(out, { recursive: true });
 const CHROME = headlessShell(opt.chrome);
 /** The beat a kind's mock forces into a feature (`/force?beat=`), where its mock has one. */
 const FEATURE_BEAT = { holdAndWin: 'trigger' };
+/**
+ * Online arcade games played in a room, by game key: the class the lab joins as (`rooms_character`,
+ * which skips a start menu) and the TEST room's size (`room_size`, inside the game's test range), so
+ * the lab never takes a place in a public room beside real players. `salmons-lab.mjs`'s defaults.
+ */
+const ROOM_LABS = { salmons: { character: 'salmon', size: 21 } };
 
 /**
  * The local browser as the lab sequence drives it: the current-games harness's headless-shell page
@@ -82,8 +99,9 @@ const answered = (promise) =>
 		),
 	]);
 
-async function openLabPage(profile) {
+async function openLabPage(profile, { socketHook = false } = {}) {
 	const page = await openPage(CHROME, profile);
+	if (socketHook) await page.page('Page.addScriptToEvaluateOnNewDocument', { source: LAB_WS_HOOK });
 	return {
 		goto: async (url) => {
 			const { result } = await page.navigate(url);
@@ -91,9 +109,17 @@ async function openLabPage(profile) {
 		},
 		evaluate: (expression) => answered(page.evaluate(expression)),
 		keyboard: {
+			down: (key) => page.key('keyDown', key),
+			up: (key) => page.key('keyUp', key),
 			press: async (key) => {
 				await page.key('keyDown', key);
 				await page.key('keyUp', key);
+			},
+		},
+		mouse: {
+			click: async (x, y) => {
+				await page.mouse('mousePressed', x, y);
+				await page.mouse('mouseReleased', x, y);
 			},
 		},
 		screenshot: () => answered(page.screenshot()),
@@ -132,10 +158,15 @@ async function openLabSession(base, game) {
 }
 
 /** The game URL a lab run opens: the probe on, and a session of its own on the mock. */
-function labUrl(cardUrl) {
+function labUrl(cardUrl, room) {
 	const url = new URL(cardUrl);
 	url.searchParams.set('perf', '1');
 	url.searchParams.set('sessionID', `lab-${randomUUID().slice(0, 8)}`);
+	if (room) {
+		url.searchParams.set('rooms_character', room.character);
+		url.searchParams.set('rooms_name', 'Lab');
+		url.searchParams.set('room_size', String(room.size));
+	}
 	return url;
 }
 
@@ -226,27 +257,35 @@ async function playOne(key, listedKind, base) {
 			session = await openLabSession(base, key);
 			cardUrl = session.game.url;
 		}
-		const url = labUrl(cardUrl);
-		console.log(`▶ ${key} (${kind ?? 'kind?'}) ${redact(cardUrl)}`);
-		page = await openLabPage(join(work, 'profile'));
+		const room = new URL(cardUrl).searchParams.has('rooms_url') ? ROOM_LABS[key] : undefined;
+		const url = labUrl(cardUrl, room);
+		console.log(`▶ ${key} (${kind ?? 'kind?'}) ${redact(cardUrl)}${room ? ' · test room' : ''}`);
+		page = await openLabPage(join(work, 'profile'), { socketHook: !!room });
 		await page.goto(url.toString());
-		const { text, run } = await playLabSequence(page, {
-			// Only a slot plays rounds; free play (arcade, match-3, card) idles only.
-			rounds: familyOfKind(kind) === 'slot',
-			spins: Number(opt.spins),
-			idleSeconds: Number(opt.idle),
-			force: forcer(url, kind),
-			log: (line) => console.log(`  ${key}: ${line}`),
-		});
+		const log = (line) => console.log(`  ${key}: ${line}`);
+		const { text, run } = room
+			? await playArcadeLabSequence(page, { log })
+			: await playLabSequence(page, {
+					// Only a slot plays rounds; free play (arcade, match-3, card) idles only.
+					rounds: familyOfKind(kind) === 'slot',
+					spins: Number(opt.spins),
+					idleSeconds: Number(opt.idle),
+					force: forcer(url, kind),
+					log,
+				});
 		const report = JSON.parse(text);
 		result.run = run;
+		const fpsPhases =
+			report.kind === 'arcade'
+				? ['loading', 'lobby', 'menu', 'play', 'spectate']
+				: ['idle', 'spinning', 'round'];
 		result.fps = {
 			note: 'not comparable: a shared runner swings ~2× run to run',
-			...(report.kind === 'arcade'
-				? { menu: report.menu?.fps, play: report.play?.fps }
-				: { idle: report.idle?.fps, spinning: report.spinning?.fps }),
+			...Object.fromEntries(
+				fpsPhases.filter((p) => report[p]?.frames).map((p) => [p, report[p].fps]),
+			),
 		};
-		result.counts = perfCounts(report);
+		result.counts = perfCounts(report, report.kind === 'arcade' ? 'arcade' : 'slot');
 		writeFileSync(join(out, `${key}.report.json`), text);
 		if (session && !opt['no-post']) {
 			const sent = await perfSenderTo(base, session.token).send(text);
@@ -278,7 +317,9 @@ const base = opt.local ? null : await launcherBase();
 let targets;
 if (opt.local) targets = [{ key: opt.local, kind: undefined }];
 else {
-	const live = (await listGames({})).filter((g) => g.projectKey && !g.hasOwnBuiltBundle);
+	const live = (await listGames({})).filter(
+		(g) => g.projectKey && g.onlineRuntime !== false && !g.hasOwnBuiltBundle,
+	);
 	const kindOf = (key) => live.find((g) => g.key === key)?.gameType;
 	targets = opt.all
 		? live.map((g) => ({ key: g.key, kind: g.gameType }))
@@ -295,8 +336,10 @@ const fmt = (c) =>
 for (const r of results) {
 	console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.game}${r.error ? ` — ${r.error}` : ''}`);
 	if (r.counts) {
-		console.log(`  idle      ${fmt(r.counts.idle)}`);
-		console.log(`  spinning  ${fmt(r.counts.spinning)}`);
+		for (const [phase, c] of Object.entries(r.counts)) {
+			if (phase !== 'textureMb' && (c || phase === 'idle' || phase === 'spinning'))
+				console.log(`  ${phase.padEnd(9)} ${fmt(c)}`);
+		}
 		console.log(`  texture   ${r.counts.textureMb} MB · run ${JSON.stringify(r.run)}`);
 	}
 }

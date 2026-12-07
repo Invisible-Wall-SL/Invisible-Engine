@@ -3,7 +3,7 @@ import { bearerToken } from '$lib/launcherGates';
 import { mapWithConcurrency } from './concurrency';
 import { tokensMatch } from './tokensMatch';
 import type { Game, Project } from './db/schema';
-import { listGames } from './games';
+import { isOnlineRuntimeGameUrl, listGames } from './games';
 import { publishedPointerKey, UNASSIGNED_CLIENT } from './projectPaths';
 import { listProjects } from './projects';
 import { hasOwnBuiltBundle } from './publishGame';
@@ -35,6 +35,8 @@ export interface PipelineGame {
 	/** Where the project's published-snapshot pointer lives, computed, not probed: a never-published
 	 *  project's key names no object yet. Null for a global game. */
 	publishedPointerKey: string | null;
+	/** Its card boots the shared runtime (`?runtime=1`): the rule a Profiler lab session opens on. */
+	onlineRuntime: boolean;
 	/** A desktop build serves its own bundle (`test_server/<key>/`), not the shared runtime. */
 	hasOwnBuiltBundle: boolean;
 }
@@ -82,6 +84,7 @@ export function joinPipelineGames(
 			gameType: project ? project.gameType || DEFAULT_GAME_KIND : null,
 			version: game.version,
 			builtAt: game.builtAt ? game.builtAt.toISOString() : null,
+			onlineRuntime: isOnlineRuntimeGameUrl(game.url),
 			publishedPointerKey: project
 				? publishedPointerKey(project.clientKey ?? UNASSIGNED_CLIENT, project.key)
 				: null,

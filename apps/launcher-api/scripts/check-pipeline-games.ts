@@ -46,7 +46,11 @@ const PROJECTS: Project[] = [
 	project('gone', { clientKey: 'eagaming', deletedAt: new Date('2026-09-01T00:00:00Z') }),
 ];
 const GAMES: Game[] = [
-	game('hotfruits', 'hotfruits', { version: '7', builtAt: new Date('2026-09-30T12:00:00Z') }),
+	game('hotfruits', 'hotfruits', {
+		version: '7',
+		builtAt: new Date('2026-09-30T12:00:00Z'),
+		url: 'https://games.example/hotfruits/?runtime=1&project=hotfruits',
+	}),
 	game('bookofborut', 'bookofborut', { version: '42' }),
 	game('sandboxgame', 'sandbox'),
 	game('globalgame', null),
@@ -177,9 +181,15 @@ check('a client project row', row('hotfruits'), {
 	gameType: 'ways',
 	version: '7',
 	builtAt: '2026-09-30T12:00:00.000Z',
+	onlineRuntime: true,
 	publishedPointerKey: 'eagaming/hotfruits/published/pointer.json',
 	hasOwnBuiltBundle: false,
 });
+check(
+	'a card without runtime=1 is not an online runtime game (a lab session refuses it)',
+	row('sandboxgame')?.onlineRuntime,
+	false,
+);
 check('a desktop-built game says so', row('bookofborut')?.hasOwnBuiltBundle, true);
 check('an unassigned project row', row('sandboxgame'), {
 	key: 'sandboxgame',
@@ -189,6 +199,7 @@ check('an unassigned project row', row('sandboxgame'), {
 	gameType: 'lines',
 	version: '',
 	builtAt: null,
+	onlineRuntime: false,
 	publishedPointerKey: 'unassigned/sandbox/published/pointer.json',
 	hasOwnBuiltBundle: false,
 });
@@ -200,6 +211,7 @@ check('a global game has no project fields', row('globalgame'), {
 	gameType: null,
 	version: '',
 	builtAt: null,
+	onlineRuntime: false,
 	publishedPointerKey: null,
 	hasOwnBuiltBundle: false,
 });

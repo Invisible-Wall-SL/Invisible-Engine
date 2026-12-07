@@ -12,12 +12,18 @@
 //   3. Reset (`__IE_PERF__('reset')`, which sends nothing);
 //   4. idle `idleSeconds`;
 //   5. `spins` rounds: press Space, wait for idle, pressing Space again when a round has shown no
-//      idle frame for `holdMs` (a big win waiting for Spin, a feature intro waiting for a tap);
+//      idle frame for `holdMs` (a big win waiting for Spin, a feature intro waiting for a tap), and
+//      tapping the middle of the page every other time where the page can (`mouse.click`);
 //   6. a forced feature, when the caller's `force()` says the mock took the beat;
 //   7. `__IE_PERF__('take')`: the reading (the probe's Copy JSON).
 // A game with no rounds (free play: arcade, match-3, card) plays steps 1, 3, 4 and 7 only. An ONLINE
 // arcade game with a room is played by `playArcadeLabSequence` at the end of this file instead
 // (`salmons-lab.mjs`).
+//
+// A round fails when it STALLS — no reel moved and no idle frame for `stallMs`, Space and taps
+// notwithstanding — not for being long: a Hold and Win or pots bonus on a shared runner's
+// SwiftShader (~3 fps) can run for minutes, its respins counted as spinning frames. `roundMs` is
+// only the ceiling past which a moving round is given up on too.
 //
 // Idle is read from the probe itself: `__IE_PERF__()` (no action) is the reading so far, whose
 // phases count frames as the game is idle, spinning or presenting a round. Idle = two polls in a row
@@ -26,8 +32,10 @@
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// An arcade game's reading (`perf: 8`, `kind: 'arcade'`) has `menu` and `play` in place of the
-// slot's phases; it plays no rounds, so its frames only need counting at boot.
+// An arcade game's reading has its own phases in place of the slot's — `loading`, `lobby`, `play`
+// and `spectate` (`perf: 10`), `menu` and `play` before it (`perf: 8`); it plays no rounds, so its
+// frames only need counting at boot, in whichever phase they fall.
+const ARCADE_PHASES = ['loading', 'lobby', 'menu', 'play', 'spectate'];
 const PHASES = `(() => {
 	if (typeof window.__IE_PERF__ !== 'function') return null;
 	const r = JSON.parse(window.__IE_PERF__());
@@ -35,7 +43,7 @@ const PHASES = `(() => {
 		idle: r.idle?.frames ?? 0,
 		spinning: r.spinning?.frames ?? 0,
 		round: r.round?.frames ?? 0,
-		free: (r.menu?.frames ?? 0) + (r.play?.frames ?? 0),
+		free: ${JSON.stringify(ARCADE_PHASES)}.reduce((n, p) => n + (r[p]?.frames ?? 0), 0),
 	};
 })()`;
 
@@ -43,8 +51,10 @@ export const LAB_DEFAULTS = {
 	idleSeconds: 20,
 	spins: 10,
 	bootMs: 240_000,
-	/** A round (or the warm-up) that is not idle again after this long fails the run. */
-	roundMs: 240_000,
+	/** A round (or the warm-up) where no reel moved and no idle frame came for this long fails. */
+	stallMs: 150_000,
+	/** A round still moving but not idle again after this long fails the run too. */
+	roundMs: 900_000,
 	/** Press Space again after this long without idle: a hold waiting for Spin. */
 	holdMs: 25_000,
 	pollMs: 1000,
@@ -61,6 +71,8 @@ export async function playLabSequence(page, options = {}) {
 	const o = { ...LAB_DEFAULTS, rounds: true, log: () => {}, ...options };
 	const phases = () => page.evaluate(PHASES);
 	const press = () => page.keyboard.press('Space');
+	/** A tap in the middle of the page, for a screen that waits for a tap and ignores Space. */
+	const tap = page.mouse?.click ? () => page.mouse.click(640, 360) : null;
 	const run = { holds: 0, spins: 0, feature: 'not tried', presses: 0 };
 
 	const booted = Date.now();
@@ -91,23 +103,44 @@ export async function playLabSequence(page, options = {}) {
 		}
 		return false;
 	};
-	/** Until only idle frames grow, twice in a row; Space past a hold every `holdMs`. */
+	/**
+	 * Until only idle frames grow, twice in a row; past a hold every `holdMs`, Space and a tap in
+	 * turn. Fails when the round stalls (`stallMs` with no reel moving and no idle frame) or
+	 * outlasts `roundMs`, saying what the probe saw.
+	 */
 	const waitIdle = async () => {
 		const started = Date.now();
 		let pressed = Date.now();
+		let moved = Date.now();
 		let quiet = 0;
-		let last = await phases();
+		let holds = 0;
+		const first = await phases();
+		let last = first;
+		const seen = (now) =>
+			`${Math.round((Date.now() - started) / 1000)} s in, frames since its start: ` +
+			`spinning +${now.spinning - first.spinning}, round +${now.round - first.round}, ` +
+			`idle +${now.idle - first.idle}; ${holds} hold press(es)`;
 		while (quiet < 2) {
 			await sleep(o.pollMs);
 			const now = await phases();
 			const busy = now.spinning > last.spinning || now.round > last.round;
-			// A hold: the round goes on with no idle frame at all (a round just ending shows both).
-			const held = now.round > last.round && now.idle === last.idle;
+			// A hold: the round goes on with no reel moving and no idle frame (a round just ending
+			// shows both).
+			const held =
+				now.round > last.round && now.idle === last.idle && now.spinning === last.spinning;
 			quiet = !busy && now.idle > last.idle ? quiet + 1 : 0;
+			if (now.spinning > last.spinning || now.idle > last.idle) moved = Date.now();
 			last = now;
-			if (Date.now() - started > o.roundMs) throw new LabRunError('a round never ended');
+			if (Date.now() - moved > o.stallMs) {
+				throw new LabRunError(`a round stalled: no reel moved and no idle frame (${seen(now)})`);
+			}
+			if (Date.now() - started > o.roundMs) {
+				throw new LabRunError(`a round never ended (${seen(now)})`);
+			}
 			if (held && Date.now() - pressed > o.holdMs) {
-				await press();
+				if (tap && holds % 2 === 1) await tap();
+				else await press();
+				holds++;
 				run.holds++;
 				pressed = Date.now();
 			}
