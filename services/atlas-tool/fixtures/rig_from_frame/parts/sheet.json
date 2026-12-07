@@ -351,13 +351,13 @@
   },
   "lower_arm_r": {
    "visible_px": 3718,
-   "whole_px": 5152,
-   "overlap_px": 64,
+   "whole_px": 5151,
+   "overlap_px": 63,
    "occluded_px": 1370,
    "under_props_px": 688,
-   "seam_band_px": 425,
-   "interior_px": 945,
-   "deepest_px": 35.0,
+   "seam_band_px": 321,
+   "interior_px": 1049,
+   "deepest_px": 38.6,
    "filled": "cpu",
    "outline": "profile",
    "size": [

@@ -16,8 +16,11 @@ attachment's matrix, rig units, y up). Per part this makes:
    one piece with what shows of it (`joined`), the cut's specks of it given to the part they lie in
    (`despeckled`). Nothing is made outside that outline. Of what is hidden, the
    pixels under a part drawn IN FRONT are *occluded*: revealed when that part moves, so they are
-   made. The ones over a part drawn behind are the *overlap*: the part is drawn on top there, so the
-   frame's own pixels are right. The soft edge of the outline (alpha 1–127, in no part) joins the
+   made. The ones over a part drawn behind that it is joined to (`joins`: a joint they share) are the
+   *overlap*: the part is drawn on top there, so the frame's own pixels are right. Over a part drawn
+   behind that it is not joined to, the torso goes on, made (`GOES_ON`: a limb inside the body's
+   outline is in front of it, the knee of a crouch), and any other part ends. The soft edge of the
+   outline (alpha 1–127, in no part) joins the
    part beside it. Taken glasses take their frame from the head first (`glasses_frame`: the rims
    round the lenses, which the cut leaves in the head), and the head reports which of the face's
    features it hides (`face_hidden`), for its GPU redraw to name.
@@ -144,6 +147,27 @@ CHEEKS = (234, 454)
 # a dark wedge its outline does not have in the kept cut (the owner's NellyRigtest frame 10); and a
 # strip the owner painted off the face onto the torso came back in the head (2026-12-03).
 NO_OVERLAP = ("head",)
+# The joints each part has in the templates' skeleton: two parts that share one are joined there, and
+# a part keeps the frame's pixels of a part drawn behind it (§4.4's overlap) only over one it is
+# joined to (its round end over the joint it bends at). The owner's NellyRigtest torso (frame 80, a
+# crouch, 2026-12-07) kept 10070 px of the left shin and 4171 of its thigh, the knee drawn up in
+# front of the belly, as its own: drawn behind it in the template's order, a part it shares no joint
+# with. A torso in a template with no pelvis takes the hips (`joints_of`).
+JOINTS = {
+    "torso": ("neck", "shoulder_l", "shoulder_r", "waist"),
+    "neck": ("neck", "jaw"),
+    "head": ("jaw",),
+    "pelvis": ("waist", "hip_l", "hip_r"),
+    **{f"{k}_{s}": tuple(f"{j}_{s}" for j in js) for s in "lr" for k, js in (
+        ("upper_arm", ("shoulder", "elbow")), ("lower_arm", ("elbow", "wrist")), ("hand", ("wrist",)),
+        ("thigh", ("hip", "knee")), ("shin", ("knee", "ankle")), ("foot", ("ankle",)))},
+}
+# What another part drawn behind it that it is not joined to leaves of a part: the torso goes on under
+# it, made (a limb inside the body's outline is in front of the body, whatever the template's order),
+# so the owner's torso is a torso, the knee removed; any other part ends where it begins (a limb's
+# outline reaching onto a part it is not joined to reaches past it: an arm resting on a knee, the
+# owner's left arm over 1284 px of the left leg).
+GOES_ON = ("torso",)
 # A piece of a NO_OVERLAP part this small, apart from the rest of it, is the cut's noise: the part it
 # lies in takes it (`despeckled`). Nine specks of 1–6 px labelled head lay in the hood round the
 # owner's NellyRigtest head (frame 80, 2026-12-04), out to 15 px past its cheek: drawn as dark specks
@@ -628,12 +652,29 @@ def cut_off(part: str, j: dict, w: int, h: int) -> float:
     return float(out.mean())
 
 
+def joins(a: str, b: str, parts) -> bool:
+    """Whether parts `a` and `b` share a joint (JOINTS); with no pelvis among `parts` the torso takes
+    the hips, so the thighs hang from it. A part JOINTS does not know (a template's own) joins every
+    part, as every part did before there were joints."""
+    if a not in JOINTS or b not in JOINTS:
+        return True
+
+    def of(n: str) -> set:
+        got = set(JOINTS.get(n, ()))
+        if n == "torso" and "pelvis" not in parts:
+            got |= {"hip_l", "hip_r"}
+        return got
+
+    return bool(of(a) & of(b))
+
+
 def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarray,
            off: dict | None = None) -> dict:
     """Per part and taken prop: its visible pixels, the whole shape, what in it is occluded (under a
-    part drawn in front: made) and what is overlap (over a part drawn behind: the frame's own). `off`
-    (`not_own`): per part, pixels that are never its own though the part behind them is drawn behind
-    it; where its whole reaches them they are made."""
+    part drawn in front: made) and what is overlap (over a part drawn behind that it `joins`: the
+    frame's own). Over a part drawn behind that it does not join, a part GOES_ON (made there) or ends.
+    `off` (`not_own`): per part, pixels that are never its own though the part behind them is drawn
+    behind it; where its whole reaches them they are made. A prop counts as its host."""
     inside = alpha > 127
     rank = {n: i for i, n in enumerate(order)}
     vis = {n: m & inside for n, m in masks.items()}
@@ -655,10 +696,17 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
                 for m in worn_here:
                     whole |= m & reach
         front = np.zeros_like(v)
+        apart = np.zeros_like(v)
         for o in masks:
             if rank[o] > rank[n]:
                 front |= vis[o]
+            elif o != n and n not in hosts and hosts.get(o) != n and not joins(n, hosts.get(o, o), masks):
+                apart |= vis[o]
         made = front | off[n] if off and n in off else front
+        if n in GOES_ON:
+            made = made | apart
+        elif apart.any():
+            whole = joined(v, whole & ~apart)
         if n in NO_OVERLAP:
             whole = joined(v, whole & front)
         hidden = whole & ~v
@@ -894,7 +942,6 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha, off)
-    rank = {x: i for i, x in enumerate(v["order"])}
     images, known, seen, rim, report, hides, covers = {}, {}, {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
@@ -907,7 +954,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
-        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if rank[o] > rank[n]})
+        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if o != n})
         own = layer["vis"] | layer["overlap"]
         dist = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, 5)
         occ = layer["occluded"]
