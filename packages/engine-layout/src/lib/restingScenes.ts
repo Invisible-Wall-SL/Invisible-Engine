@@ -31,6 +31,9 @@ const TRANSIENT_SCENE_IDS: ReadonlySet<string> = new Set([
 /** Of {@link TRANSIENT_SCENE_IDS}, the ones a mode keeps on screen for its whole run, not a beat. */
 const MODE_LONG_LIVED_IDS: ReadonlySet<string> = new Set(['freeSpinCounter']);
 
+/** Visibility sources that are on for a mode's whole run, so a mode screen they gate stays drawn. */
+const MODE_LONG_LIVED_SOURCES: ReadonlySet<string> = new Set(['respinCounterShow']);
+
 /** Roles whose screens mount only when their moment comes (a mode screen while its mode runs). */
 const TRANSIENT_ROLES: ReadonlySet<SceneRole> = new Set([
 	'loading',
@@ -86,7 +89,8 @@ export function inGameViewSceneIds(
 		for (const scene of modeScenes(scenes, mode)) {
 			const id = referenceId(scene);
 			const beat = TRANSIENT_SCENE_IDS.has(id) && !MODE_LONG_LIVED_IDS.has(id);
-			if (!beat && !scene.visibleSource) ids.add(scene.id);
+			const gated = scene.visibleSource && !MODE_LONG_LIVED_SOURCES.has(scene.visibleSource);
+			if (!beat && !gated) ids.add(scene.id);
 		}
 	}
 	if (active) ids.add(active.id);
