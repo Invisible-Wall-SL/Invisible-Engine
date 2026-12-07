@@ -463,6 +463,10 @@ async function main() {
 	// `deploy/models/`, mirrored by the pull; the index rides the bundle. A project with no model
 	// leaves it undefined (parity).
 	let models;
+	// The info pages' image pictures (`infoShotsExport.ts`): the files are in R2
+	// `deploy/info-shots/`, mirrored by the pull; the index (each image's pixel size) rides the
+	// bundle. A game with no image picture leaves it undefined (parity).
+	let infoShots;
 
 	// Export the project's Invisible Flipbook clips into R2 `deploy/clips/` so the deploy mirror
 	// pulls them, and embed them so the game registers each clip (`registerFlipbooks`). A clip
@@ -931,6 +935,13 @@ async function main() {
 			if (Array.isArray(m?.models) && m.models.length)
 				models = { prefix: m.prefix ?? 'models', models: m.models };
 		},
+		infoShots: (s) => {
+			// The export's report of images that did not ship: printed, never embedded.
+			for (const key of Array.isArray(s?.missing) ? s.missing : [])
+				console.warn(`⚠ info image "${key}" is not in the project: its rule draws no picture.`);
+			if (s?.shots && typeof s.shots === 'object' && Object.keys(s.shots).length)
+				infoShots = s.shots;
+		},
 		clips: (cl) => {
 			const list = Array.isArray(cl?.clips) ? cl.clips : [];
 			// Only embed when the project authored at least one clip, keeping the bundle
@@ -1308,6 +1319,7 @@ async function main() {
 		// `resolveRigFlipbooks()` yields [] and nothing new mounts (parity).
 		...(rigFlipbooks ? { rigFlipbooks } : {}),
 		...(models ? { models } : {}),
+		...(infoShots ? { infoShots } : {}),
 	};
 
 	// Ship only the shader effects the game names (an entry's kind, a Flow parameter), as Publish

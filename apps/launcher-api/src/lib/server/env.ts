@@ -374,6 +374,14 @@ export const ENV = {
 	get DRAFT_PLAYER_SECRET() {
 		return (env.DRAFT_PLAYER_SECRET ?? '').trim();
 	},
+	/** Publish queues a capture of a game's feature pictures and gives them to the published game
+	 *  when they land (`docs/design/game-info-pages.md` §8.3). OFF by default: a callback nobody
+	 *  watches then moves a game's published pointer, so it is turned on only once one real project
+	 *  has been captured and re-staged on this deployment. `/config`'s capture button does not
+	 *  depend on it. Set `INFO_SHOT_PUBLISH_CAPTURE=1` to enable. */
+	get INFO_SHOT_PUBLISH_CAPTURE() {
+		return env.INFO_SHOT_PUBLISH_CAPTURE === '1' || env.INFO_SHOT_PUBLISH_CAPTURE === 'true';
+	},
 	// GitHub read-only token the desktop launcher uses to clone PRIVATE game repos
 	// (and their submodules) on any machine with no per-user GitHub login. Served by
 	// GET /api/launcher/git-credentials to launchers signed in with `gamePublish`. Use a fine-grained

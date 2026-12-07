@@ -5,6 +5,19 @@ Current state lives in [status/game-maker.md](../../status/game-maker.md); this 
 traps. How the runtime ships: [status/engine.md](../../status/engine.md) ("How the runtime ships")
 and [design/games-deploy.md](../../design/games-deploy.md).
 
+### A cleanup after a failed conditional write deleted what the write had stored
+
+- **Symptom:** a feature picture (or a staged successor snapshot) was listed but its file was
+  gone, right after an upload or a re-stage reported an error.
+- **Cause:** the rollback ran on ANY error from the compare-and-swap, including one whose write
+  had landed and only its answer was lost; a delete and a capture each did two non-atomic steps on
+  the same key.
+- **Fix:** re-read before deleting: remove a file only when the re-read index (or pointer) does
+  not name it, and each side re-checks after its last step (`infoShotsStorage.ts`,
+  `infoShotPlay.ts`, `infoShotsRestage.ts`).
+- **Guard:** `check:game-info-shots`, `check:info-shot-jobs`, `check:info-shot-publish`.
+- **PR:** #2093
+
 ### A desktop build of an online game never joined a room
 
 - **Symptom:** Salmons published with the desktop launcher's ☁ Publish (`salmonsbuild`) loaded on

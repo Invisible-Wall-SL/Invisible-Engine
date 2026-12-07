@@ -23,6 +23,10 @@
 //   sets none — one helper for the cards, the seeds and the coded overlay), the HUD lifted over a
 //   screen, and THE PAGE'S FOOT: one line for the coded overlay and the clip `<InfoScreens>` puts on
 //   an authored screen, a scroll viewport ending at it, and the seeds laid out above it per layout.
+//   Phase 6A: info IMAGES — the registry the game fills from its bundle, the box an image is fitted
+//   in (never larger than the file), the rule card drawing one through its symbol-key sprite at the
+//   fitted size with no change to the card, an image the game does not ship drawing nothing, and
+//   the coded overlay laying one out from the index.
 
 import { readFileSync } from 'node:fs';
 
@@ -49,8 +53,11 @@ import {
 	type InfoLayoutKind,
 } from '../packages/game-config/src/gameInfo.ts';
 import {
+	INFO_IMAGE_BOX_SHARE,
 	INFO_RULE_BLOCK_WIDTH,
 	INFO_RULE_ICON_SIZE,
+	INFO_RULE_IMAGE_VIEW,
+	INFO_RULE_PICTURE_GAP,
 	INFO_RULE_TEXT_WIDTH,
 	INFO_RULE_TEXT_X,
 	clampInfoPage,
@@ -70,6 +77,17 @@ import {
 	infoPaytableItems,
 	stepInfoPage,
 } from '../packages/engine-layout/src/lib/infoPages.ts';
+import {
+	clearInfoShots,
+	fitInfoImage,
+	infoImageBox,
+	infoImageKeys,
+	infoShot,
+	infoShotAssetKey,
+	infoShotUrl,
+	registerInfoShots,
+	registeredInfoShots,
+} from '../packages/engine-layout/src/lib/infoShots.ts';
 import {
 	INFO_SCREEN_CONTROL_HALF,
 	defaultInfoPageScene,
@@ -388,6 +406,135 @@ check(
 		(k) => (INFO_RULE_BLOCK_DEF.params ?? []).find((p) => p.key === k)?.engineProvided || k === 'headingColor', // prettier-ignore
 	),
 );
+
+// ── 3c. info images (Phase 6A) ───────────────────────────────────────────────────────────────────
+check(
+	'no info image is registered until the game registers its index',
+	registeredInfoShots().length === 0 && infoShot('wide.png') === undefined && infoShotUrl('wide.png') === undefined, // prettier-ignore
+);
+registerInfoShots(
+	{ 'wide.png': { w: 1280, h: 720 }, 'small.webp': { w: 400, h: 300 }, 'tall.jpg': { w: 600, h: 1500 }, 'bad.png': { w: 0, h: 10 } }, // prettier-ignore
+	(key) => `https://cdn.example/game/info-shots/${key}`,
+);
+check(
+	'the registry: each shipped image by key, with its size, its loadedAssets key and its URL',
+	same(infoShot('wide.png'), { key: 'wide.png', w: 1280, h: 720, assetKey: 'info-shots/wide.png' }) &&
+		infoShotAssetKey('small.webp') === 'info-shots/small.webp' &&
+		infoShotUrl('small.webp') === 'https://cdn.example/game/info-shots/small.webp' &&
+		infoShot('bad.png') === undefined &&
+		infoShot('gone.png') === undefined &&
+		infoShotUrl('gone.png') === undefined &&
+		registeredInfoShots().length === 3, // prettier-ignore
+	registeredInfoShots(),
+);
+check(
+	'the box shares: small 20%, medium 30%, large 45% — of the list height, and beside the text of the column',
+	same(INFO_IMAGE_BOX_SHARE, { small: 0.2, medium: 0.3, large: 0.45 }) &&
+		INFO_RULE_IMAGE_VIEW === 640 &&
+		same(infoImageBox('above', 'large', 1536, 600), { w: 1536, h: 270 }) &&
+		same(infoImageBox('left', 'medium', 1000, 600), { w: 300, h: 180 }) &&
+		same(infoImageBox('right', 'small', 1000, 600), { w: 200, h: 120 }),
+);
+check(
+	'an image is fitted inside its box at its own aspect, and never drawn larger than the file',
+	same(fitInfoImage({ w: 1280, h: 720 }, { w: 1536, h: 270 }), { w: 480, h: 270 }) &&
+		same(fitInfoImage({ w: 1280, h: 720 }, { w: 320, h: 600 }), { w: 320, h: 180 }) &&
+		same(fitInfoImage({ w: 400, h: 300 }, { w: 1536, h: 900 }), { w: 400, h: 300 }),
+);
+const imaged = infoBlockItems(
+	[
+		{ id: 'a', heading: 'A', body: 'a', picture: { kind: 'image', key: 'wide.png' } },
+		{ id: 'b', heading: 'B', body: 'b', picture: { kind: 'image', key: 'wide.png' }, pictureSize: 'medium', pictureSide: 'left' }, // prettier-ignore
+		{ id: 'c', heading: 'C', body: 'c', picture: { kind: 'image', key: 'small.webp' }, pictureSize: 'small', pictureSide: 'right' }, // prettier-ignore
+		{ id: 'd', heading: 'D', body: 'd', picture: { kind: 'image', key: 'gone.png' } },
+		{ id: 'e', heading: 'E', body: 'e', picture: { kind: 'image', key: 'tall.jpg' } },
+	],
+	tr,
+	{},
+);
+const iv = (i: number) => imaged[i].values as Record<string, number | string>;
+/** The picture as the card's sprite draws it: a square box of the icon size × `pictureScale`
+ *  centred on the authored pose + the offsets, the image contained in it at `aspect`. */
+const drawn = (i: number, aspect: number) => {
+	const side = INFO_RULE_ICON_SIZE * (iv(i).pictureScale as number);
+	const w = aspect >= 1 ? side : side * aspect;
+	const h = aspect >= 1 ? side / aspect : side;
+	const cx = INFO_RULE_ICON_SIZE / 2 + (iv(i).pictureX as number);
+	const cy = INFO_RULE_ICON_SIZE / 2 + (iv(i).pictureY as number);
+	return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2, w, h };
+};
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const large = INFO_RULE_IMAGE_VIEW * INFO_IMAGE_BOX_SHARE.large;
+check(
+	"card: an image is the symbol-key sprite's texture (its loadedAssets key), no frame, no rig",
+	iv(0).iconKey === 'info-shots/wide.png' && iv(0).pictureFrame === '' && iv(0).iconRig === '' && iv(2).iconKey === 'info-shots/small.webp', // prettier-ignore
+	imaged[0].values,
+);
+check(
+	'card: with no size or side it is large, above — centred, as tall as the box allows, the text under it at full width',
+	near(drawn(0, 16 / 9).h, large) &&
+		near(drawn(0, 16 / 9).w, (large * 16) / 9) &&
+		near(drawn(0, 16 / 9).top, 0) &&
+		near((drawn(0, 16 / 9).left + drawn(0, 16 / 9).right) / 2, INFO_RULE_BLOCK_WIDTH / 2) &&
+		near(iv(0).textY as number, large + INFO_RULE_PICTURE_GAP / 2) &&
+		iv(0).textWidth === INFO_RULE_BLOCK_WIDTH &&
+		iv(0).textX === -INFO_RULE_TEXT_X,
+	[imaged[0].values, drawn(0, 16 / 9)],
+);
+check(
+	'card: medium, left — at the left edge inside its share of the column, the text beside it',
+	near(drawn(1, 16 / 9).left, 0) &&
+		near(drawn(1, 16 / 9).top, 0) &&
+		near(drawn(1, 16 / 9).w, INFO_RULE_BLOCK_WIDTH * INFO_IMAGE_BOX_SHARE.medium) &&
+		near(INFO_RULE_TEXT_X + (iv(1).textX as number), drawn(1, 16 / 9).w + INFO_RULE_PICTURE_GAP) &&
+		near(iv(1).textWidth as number, INFO_RULE_BLOCK_WIDTH - drawn(1, 16 / 9).w - INFO_RULE_PICTURE_GAP) &&
+		iv(1).textY === 0, // prettier-ignore
+	[imaged[1].values, drawn(1, 16 / 9)],
+);
+check(
+	'card: small, right — at the right edge, the text from the left and narrower',
+	near(drawn(2, 4 / 3).right, INFO_RULE_BLOCK_WIDTH) &&
+		near(drawn(2, 4 / 3).top, 0) &&
+		near(drawn(2, 4 / 3).h, INFO_RULE_IMAGE_VIEW * INFO_IMAGE_BOX_SHARE.small) &&
+		iv(2).textX === -INFO_RULE_TEXT_X &&
+		near(iv(2).textWidth as number, INFO_RULE_BLOCK_WIDTH - drawn(2, 4 / 3).w - INFO_RULE_PICTURE_GAP), // prettier-ignore
+	[imaged[2].values, drawn(2, 4 / 3)],
+);
+check(
+	'card: an image the game does not ship is no picture — nothing drawn, no room taken',
+	same(imaged[3].values, infoBlockItems([{ id: 'd', heading: 'D', body: 'd' }], tr, {})[0].values),
+	imaged[3].values,
+);
+check(
+	'card: a tall image is held by the height of its box',
+	near(drawn(4, 600 / 1500).h, large) && drawn(4, 600 / 1500).w < drawn(4, 600 / 1500).h,
+	drawn(4, 600 / 1500),
+);
+check(
+	'card: every image item value is an engineProvided param of the unchanged card',
+	Object.keys(imaged[0].values).every(
+		(k) => (INFO_RULE_BLOCK_DEF.params ?? []).find((p) => p.key === k)?.engineProvided,
+	),
+);
+check(
+	'the images a page shows: registered ones only, once each',
+	same(
+		infoImageKeys([
+			{ picture: { kind: 'image', key: 'wide.png' } },
+			{ picture: { kind: 'image', key: 'gone.png' } },
+			{ picture: { kind: 'symbol' } },
+			{ picture: { kind: 'art', key: 'small.webp' } },
+			{},
+			{ picture: { kind: 'image', key: 'small.webp' } },
+			{ picture: { kind: 'image', key: 'wide.png' } },
+		]),
+		['wide.png', 'small.webp'],
+	),
+);
+registerInfoShots(undefined, () => '');
+check('an index of none registers nothing', registeredInfoShots().length === 0);
+clearInfoShots();
+
 const nodeView = readFileSync(
 	new URL('../packages/engine-layout/src/lib/LayoutNodeView.svelte', import.meta.url),
 	'utf8',
@@ -405,6 +552,15 @@ check(
 		'INFO_PICTURE_SCALE[pictureSize]',
 		'fallbackKey=',
 	].every((n) => overlay.includes(n)) && !overlay.includes('BAR_BASE'),
+);
+check(
+	'the coded overlay: an image picture from the registry, fitted in the shared box',
+	[
+		'infoShot(picture.key)',
+		'fitInfoImage(image, infoImageBox(pictureSide, pictureSize, rulesWidth, view))',
+		'width={item.boxW}',
+		'height={item.boxH}',
+	].every((n) => overlay.includes(n)),
 );
 
 // ── 4. family sources ────────────────────────────────────────────────────────────────────────────

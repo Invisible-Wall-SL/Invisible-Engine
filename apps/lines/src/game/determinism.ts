@@ -64,6 +64,12 @@ export type DeterminismProbeState = {
 	winLevel: string | undefined;
 	/** The round's win so far, in book units (`stateBet.winBookEventAmount`, the HUD's Win). */
 	win: number;
+	/** The board's visible cells as one rectangle on the page, CSS px, while a board is on stage;
+	 *  what the info-shot capture crops to (`scripts/info-shots`). */
+	boardRect?: { x: number; y: number; w: number; h: number };
+	/** The rest of what an info shot reads (`infoShotProbe`): HUD containers, pot and respin-counter
+	 *  rects, the visible symbols, the respin board and the pots' levels. */
+	infoShot?: import('./boardRect').InfoShotProbe;
 	/** A board that takes input (match-3), while its session runs; absent for every slot. */
 	board?: DeterminismBoardState;
 	/** An arcade play field, while it is mounted; absent for every slot. */

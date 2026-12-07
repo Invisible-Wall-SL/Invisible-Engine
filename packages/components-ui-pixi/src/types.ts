@@ -23,14 +23,17 @@ export type InfoSymbolIcon = {
 };
 
 /** One block of a rules page (`game-config`'s `GameInfoBlock`): its `picture` — a symbol (its
- *  static art from {@link InfoManifest.symbols}) or an atlas region (`key`, the scoped
- *  `<manifest>::<region>` ref) — drawn at `pictureSize` on `pictureSide` (absent ⇒ medium, left);
- *  `figure` printed after the heading — `value` as given, `unit` translated. */
+ *  static art from {@link InfoManifest.symbols}), an atlas region (`key`, the scoped
+ *  `<manifest>::<region>` ref) or an info image the game ships (`key`, its file name; registered
+ *  with `engine-layout` `registerInfoShots`) — drawn at `pictureSize` on `pictureSide` (absent ⇒
+ *  medium, left; large, above for an image); `figure` printed after the heading — `value` as
+ *  given, `unit` translated. */
 export type InfoBlock = {
 	id: string;
 	heading: string;
 	body: string;
-	picture?: { kind: 'symbol'; id: string } | { kind: 'art'; key: string };
+	picture?:
+		{ kind: 'symbol'; id: string } | { kind: 'art'; key: string } | { kind: 'image'; key: string };
 	pictureSize?: 'small' | 'medium' | 'large';
 	pictureSide?: 'left' | 'right' | 'above';
 	figure?: { value: string; unit?: string };

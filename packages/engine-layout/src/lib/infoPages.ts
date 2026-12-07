@@ -8,9 +8,11 @@ import {
 import {
 	INFO_RULE_BLOCK_WIDTH,
 	INFO_RULE_ICON_SIZE,
+	INFO_RULE_IMAGE_VIEW,
 	INFO_RULE_PICTURE_GAP,
 	INFO_RULE_TEXT_X,
 } from './infoRuleCard';
+import { fitInfoImage, infoImageBox, infoShot, type InfoImageSize } from './infoShots';
 import type { RepeaterItem } from './registerRepeaterSources';
 
 // The page's height and width and a picture's size and side are `game-config`'s (one home, read by
@@ -260,35 +262,49 @@ export * from './infoRuleCard';
  * picture on the left, the text right of it) — what its value bindings add: `pictureX` /
  * `pictureY` / `pictureScale` move and size the picture, `textX` / `textY` move both texts and
  * `textWidth` is their wrap width. No picture ⇒ the text takes the whole width.
+ *
+ * `pictured` is `true` for a symbol's art or an atlas region — a square box of the picture's size —
+ * or an info image's file size: the image is fitted in its own box ({@link infoImageBox}, against
+ * the card's width and `INFO_RULE_IMAGE_VIEW`), and `pictureScale` makes the card's square picture
+ * box as long as the fitted image's longer edge, so the card's aspect-keeping sprite draws exactly
+ * that.
  */
 export function infoRuleBlockLayout(
-	block: GameInfoPictureLayout,
-	pictured: boolean,
+	block: GameInfoPictureLayout & { picture?: GameInfoPictureRef },
+	pictured: boolean | InfoImageSize,
 ): Record<'pictureX' | 'pictureY' | 'pictureScale' | 'textX' | 'textY' | 'textWidth', number> {
-	const { pictureSize, pictureSide } = infoPictureLayout(block);
-	const scale = INFO_PICTURE_SCALE[pictureSize];
-	const box = INFO_RULE_ICON_SIZE * scale;
-	const rest = INFO_RULE_ICON_SIZE / 2;
 	if (!pictured) {
 		return { pictureX: 0, pictureY: 0, pictureScale: 1, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
 	}
-	const beside = INFO_RULE_BLOCK_WIDTH - box - INFO_RULE_PICTURE_GAP;
-	const pictureY = box / 2 - rest;
+	const { pictureSize, pictureSide } = infoPictureLayout(block);
+	const scale = INFO_PICTURE_SCALE[pictureSize];
+	const box =
+		pictured === true
+			? { w: INFO_RULE_ICON_SIZE * scale, h: INFO_RULE_ICON_SIZE * scale }
+			: fitInfoImage(
+					pictured,
+					infoImageBox(pictureSide, pictureSize, INFO_RULE_BLOCK_WIDTH, INFO_RULE_IMAGE_VIEW),
+				);
+	const pictureScale = pictured === true ? scale : Math.max(box.w, box.h) / INFO_RULE_ICON_SIZE;
+	const rest = INFO_RULE_ICON_SIZE / 2;
+	const beside = INFO_RULE_BLOCK_WIDTH - box.w - INFO_RULE_PICTURE_GAP;
+	const pictureY = box.h / 2 - rest;
 	if (pictureSide === 'above') {
-		return { pictureX: INFO_RULE_BLOCK_WIDTH / 2 - rest, pictureY, pictureScale: scale, textX: -INFO_RULE_TEXT_X, textY: box + INFO_RULE_PICTURE_GAP / 2, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+		return { pictureX: INFO_RULE_BLOCK_WIDTH / 2 - rest, pictureY, pictureScale, textX: -INFO_RULE_TEXT_X, textY: box.h + INFO_RULE_PICTURE_GAP / 2, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
 	}
 	if (pictureSide === 'right') {
-		return { pictureX: INFO_RULE_BLOCK_WIDTH - box / 2 - rest, pictureY, pictureScale: scale, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: beside }; // prettier-ignore
+		return { pictureX: INFO_RULE_BLOCK_WIDTH - box.w / 2 - rest, pictureY, pictureScale, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: beside }; // prettier-ignore
 	}
-	return { pictureX: box / 2 - rest, pictureY, pictureScale: scale, textX: box - INFO_RULE_ICON_SIZE, textY: 0, textWidth: beside }; // prettier-ignore
+	return { pictureX: box.w / 2 - rest, pictureY, pictureScale, textX: box.w - INFO_RULE_ICON_SIZE, textY: 0, textWidth: beside }; // prettier-ignore
 }
 
 /**
  * One page's blocks as items: `heading` (figure appended) and `body`, both translated; the picture
  * — a symbol's art as `iconKey` / `iconRig` + `iconAnimation`, an atlas region as `pictureFrame`
- * (its scoped `<manifest>::<region>` ref) — and where the card draws it ({@link infoRuleBlockLayout});
- * the theme's heading colour ({@link infoPageColours}), when it resolves to one, as the card's
- * `headingColor`.
+ * (its scoped `<manifest>::<region>` ref), an info image as `iconKey` (its `loadedAssets` key,
+ * `infoShots.ts`; an image the game does not ship is no picture) — and where the card draws it
+ * ({@link infoRuleBlockLayout}); the theme's heading colour ({@link infoPageColours}), when it
+ * resolves to one, as the card's `headingColor`.
  */
 export function infoBlockItems(
 	blocks: readonly InfoBlockLike[],
@@ -299,14 +315,15 @@ export function infoBlockItems(
 	return blocks.map((block) => {
 		const icon = block.picture?.kind === 'symbol' ? icons[block.picture.id] : undefined;
 		const frame = block.picture?.kind === 'art' ? block.picture.key : '';
+		const image = block.picture?.kind === 'image' ? infoShot(block.picture.key) : undefined;
 		return {
 			key: block.id,
 			values: {
 				heading: infoBlockHeading(block, tr),
 				body: tr(block.body),
-				...iconValues(icon),
+				...iconValues(image ? { type: 'sprite', assetKey: image.assetKey } : icon),
 				pictureFrame: frame,
-				...infoRuleBlockLayout(block, !!icon || !!frame),
+				...infoRuleBlockLayout(block, image ?? (!!icon || !!frame)),
 				...(look.headingColor !== undefined ? { headingColor: look.headingColor } : {}),
 			},
 		};

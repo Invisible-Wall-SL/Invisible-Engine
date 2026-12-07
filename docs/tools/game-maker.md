@@ -671,6 +671,45 @@ Validation panel marks each step that uses one). A **Hold and Win** game whose G
 no Hold and Win block (a project created before its config was seeded) gets **⚠ dealt plain
 lines** — open Game Config, save, and publish again.
 
+**Feature pictures.** A _feature picture_ is a screenshot of one of the game's features in play,
+shown beside its rule on the info pages (see
+[Game Config](./game-config.md), **Use captured pictures**). Where the launcher has this switched
+on (it is off until an admin turns it on — `INFO_SHOT_PUBLISH_CAPTURE`, see
+[INFRA](../INFRA.md); until then Publish takes no pictures and shows no line, and Game Config's
+**Capture feature pictures** button is the way to take them), Publish takes them when a rule that
+shows one has none, or when the game's art has changed since they were taken. A new engine
+release does not count as a change. It does not wait
+for them: the game is published at once with the pictures it had, the capture runs on the server
+for a few minutes, and the published game gets the pictures when they land. One quiet line beside
+the publish notes says where that stands (hover its ⓘ for the reason or the detail):
+
+- _Capturing feature pictures…_ — a capture is running. You can leave the page; the line is there
+  again when you come back, for as long as the capture runs.
+- _5 feature pictures captured_ — they are in the published game. The row reloads on its own:
+  **Published versions** now has one more entry, tagged **+ feature pictures** (below). **Why**
+  lists any rule that could not be pictured, with the reason.
+- _5 feature pictures, up to date_ — nothing needed capturing.
+- _5 feature pictures, 2 could not be captured_, in amber — the last capture ran on this art and
+  could not picture those rules, so Publish did not start another. It tries again when the game's
+  art changes; **Capture feature pictures** in Game Config tries now.
+- _5 feature pictures captured for an earlier version_, in amber — they landed after players had
+  moved to another version (you rolled back, or published other art meanwhile). They are kept
+  with the project: publish again to ship them.
+- _5 feature pictures captured in Game Config_, in amber — a capture someone started from Game
+  Config was already running, so Publish started none. Its pictures are not in the published
+  game yet: publish again to ship them.
+- _Feature pictures not captured_, in red — the capture failed, timed out or could not be queued;
+  **Why** has the reason, and says what happens next: a capture that never ran (the service was
+  down or is an old build, it timed out) is tried again by the next publish; one that ran and
+  could take no picture is tried again when the game's art changes. The game is published and
+  keeps the pictures it had.
+- _Feature pictures: capture is not set up_, in grey — this launcher has no capture service.
+
+No line means there is nothing to capture: capturing at Publish is not switched on for this
+launcher, the game's kind has no automatic pictures (arcade, match-3, card), **Use captured
+pictures** is off in Game Config, or no rule would show one. A
+project has one capture at a time, shared with Game Config's **Capture feature pictures** button.
+
 When it finishes, the page reloads the row to show the new state: a **Play ↗**
 link that opens the game exactly as players get it (the published version), a
 **Live ↗** link that opens the same game on your **current, unpublished** authoring
@@ -709,7 +748,9 @@ publish to ship them** when the scene layout has been saved after that version.
 When the game has more than one retained version, **Published versions (n)** opens
 the list: date, who published it, **engine <commit>** (the engine release that was
 live when it was published), a red **flow errors** tag on one an admin published
-past the flow check, and **live** on the one players get. **Make live**
+past the flow check, **+ feature pictures** on a version the launcher made itself (the version
+published at that time, with the feature pictures that were captured after it — nothing else in
+it differs from the entry below it), and **live** on the one players get. **Make live**
 on any other version switches players back to it after a confirmation. Nothing is
 rebuilt — it takes effect on each player's next load (the mock RGS deals players that
 version's math too), and you can switch forward again the same way. Making a version live changes the game's DATA only: the game
@@ -718,7 +759,9 @@ version was published on. Taking the engine back is a separate step — the
 **Runtime rollback** workflow (see [games-deploy](../design/games-deploy.md)).
 Publishing always creates a new version and makes it live.
 Five versions are kept: the newest ones, except that the live one is always among
-them even when you have rolled back further than that. A version tagged **flow
+them even when you have rolled back further than that. A version and its **+ feature
+pictures** entry count as one of the five, so the list can show up to ten entries and
+captured pictures never cost you a version to go back to. A version tagged **flow
 errors** can be made live again only by an admin — the same rule as publishing
 past the flow check.
 
@@ -838,6 +881,10 @@ draft is **republished**, and its row says **shipped with N draft sounds** (hove
 names). While a bulk run is
 going, the per-project Publish buttons are disabled: publishes are deliberately
 serialised, because a publish is the launcher's most memory-hungry operation.
+
+A bulk run captures no feature pictures (the capture service plays one game at a time): each
+game is republished with the pictures its project holds. Publish a game on its own to retake
+them.
 
 Only one bulk run exists at a time; a second admin pressing the button gets told
 one is already going, and sees the same panel.

@@ -789,6 +789,232 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Feature pictures after review: what changed in `/config`** (the whole entry is
+  in [status/game-maker](game-maker.md) "Recent changes"). ⏳ Fixture-checked only.
+  - **Publish capture is off by default** (`INFO_SHOT_PUBLISH_CAPTURE`), so until it is turned on
+    the **Capture feature pictures** button here is the only way to take them.
+  - **An engine release no longer makes the pictures stale** (the basis is the symbols doc, the
+    main layout, the grid and the art manifests). Pictures captured before this read as _older
+    than the game's art_ once.
+  - **An uploaded JPEG is stored without its EXIF, XMP, IPTC and comment segments**
+    (`stripImageMetadata` in `infoShotImage.ts`): a segment walk, so nothing is re-encoded; an
+    orientation other than upright is written back as the only EXIF entry. PNG and WebP are
+    stored as uploaded (their metadata chunks are not stripped).
+  - **A corrupt `info-shots/index.json` is no longer replaced by an empty one.** The next upload
+    or capture rebuilds it from the image files in the folder (sizes from their bytes; a captured
+    picture comes back without its rule until it is captured again), keeps the unreadable text as
+    `info-shots/index.corrupt.json` and logs both. A failed upload deletes its file only when the
+    index does not list it.
+  - **A capture whose report names no picture** fails with _the capture service is probably an
+    old build_ instead of reading _Up to date_.
+  - `{#each}` blocks keyed on display text (`InfoShotCapture`, `FeaturePicturesLine`, the
+    picker's refusals) are keyed by index: two identical lines threw `each_key_duplicate`.
+  - **Engine (`game-config`, `apps/lines`):** `resolveGameInfo`'s no-picture fast path looks at
+    whether any feature shot exists, not at the map being present; `boardRectOnPage()` answers
+    `undefined` instead of throwing when the stage is mid-teardown. Neither has a fixture of its
+    own. Runtime bytes re-recorded.
+  - **Verified:** `check:game-info-shots` (140: the strip on a real EXIF + GPS JPEG, sideways and
+    upright, the scan bytes and decoded pixels unchanged; the rebuild; the rollback),
+    `check:info-shot-jobs` (156, twin and Postgres). **Not verified:** the signed-in page.
+
+- 2026-12-07 — **Game info pages Phase 6C: Publish captures the feature pictures** — built in
+  Game Maker; the whole entry is in [status/game-maker](game-maker.md) "Recent changes". What
+  changed here:
+  - **The row says the count once.** After a capture it read _5 captured_ beside the tick box and
+    again beside the button. The button's result is now _Up to date_ (or _Up to date, 1
+    skipped_, with **Why**); the count stays beside the tick box.
+  - **The row shows a Publish capture too**, as it shows its own: a project has one capture at a
+    time, whoever started it. `GET /api/game-config/info-shots/capture` now answers through
+    `readInfoShotCapture`, shared with Game Maker's status route, and `InfoShotCapture.svelte`
+    polls through `InfoShotCaptureWatch`, shared with Game Maker's line.
+  - **Verified:** `check:info-shot-jobs` (the wording, 132 checks) and the row in a throwaway
+    harness (Chromium): idle, capturing, done, done with a skip, stale — the count shown once in
+    each. **Not verified:** the signed-in `/config` page on the deployed launcher.
+
+- 2026-12-07 — **Game info pages Phase 6B, the job half: Capture feature pictures in `/config`**
+  (`docs/design/game-info-pages.md` §8.2 "6B job half — built" for what differs from the plan;
+  same branch). How to use it: [tools/game-config](../tools/game-config.md) "Game info",
+  **Capture feature pictures**. ⏳ Built, fixture-checked and played end to end locally; not yet
+  run against the deployed draft player or real R2 (see _Not verified_). Publish does not call it
+  yet (§8.3, Phase 6C).
+  - **Table** `info_shot_jobs` (migration `0055_info_shot_jobs`): job ref, client, project,
+    source (`project` or `snapshot` + its id), reason (`manual` | `publish`), who asked, state,
+    basis, draft id, slot count, the result (`taken` / `unchanged` counts and each skipped slot's
+    reason), an error text, created / updated / finished times and the settle's claim.
+    `info_shot_jobs_project_idx` serves "the project's latest job"; `info_shot_jobs_active_idx`
+    (unique, partial) allows one active job per project.
+  - **Module** `src/lib/server/infoShotJobs.ts` (its statements: `infoShotJobsStore.ts`; the
+    states, the route's answer and the page's wording: `$lib/infoShotCapture.ts`). What Phase 6C
+    calls: `requestInfoShotCapture(scope, { source, reason, userId })`,
+    `infoShotCaptureStatus(scope)` (missing = `captured === 0`, or `stale`), `latestInfoShotJob`
+    and, to drive a job whose callback was lost, `resumeInfoShotCapture(scope)`.
+  - **Routes:** `GET` / `POST /api/game-config/info-shots/capture?project=` (the `/config` tool
+    gate, then the project scope) and `POST …/capture/callback?job=` (no session; the bearer token
+    and `X-Draft-Signature`, as Director's play callback).
+  - **`/config`:** `InfoShotCapture.svelte` in `GameInfoSection`'s `captureControls` seam;
+    `IconButton` gained a `capture` icon. It polls every 4 s only while a job is active and reads
+    the image list again when one lands.
+  - **Guard:** `check:info-shot-jobs` (125 checks, chained from the root `check:game-info`, found
+    by `check:all`): the real module, the real `infoShotPlay.ts` and the three route handlers over
+    an in-memory R2 and a signature-verifying stand-in for the player. The table is an in-memory
+    twin of the store, or the real statements when `INFO_SHOT_JOBS_DATABASE_URL` names a migrated
+    Postgres. `check:launcher-gates` lists the new session route among those that take a project.
+  - **Verified:** that gate on both stores (Postgres 16 in the sandbox); 20 planted mutants
+    (signature or token not checked, expiry or the one-job rule dropped, a gate swallowed, stale
+    judged wrongly…) each fail it; migration 0055 applied by the boot migrator to a database at
+    0054; `pnpm check:game-info`; `check:svelte` at the launcher's baseline (44); the build;
+    `check:launcher-gates`; `check:undefined-names`; eslint and prettier on the changed files.
+    **A local round trip:** the real `services/draft-player` service on a port, the real headless
+    shell, the `cg-lines` stand-in game on the working-tree runtime: the start answered in 36 ms,
+    the play ran 20 s, the signed callback reached the real route over http, and the job ended
+    `applied` with five 595 × 378 WebPs indexed at its basis and no staging left; a change of the
+    symbols doc then read as stale. **The button** in a throwaway harness (Chromium): every
+    state, no poll while idle, about one every 4 s while capturing, none after leaving the page
+    or after the job ended, one read of the image list when it landed and the pictures on their
+    rules without a reload.
+  - **Not verified:** the deployed draft player (it must be redeployed with `scripts/info-shots/`
+    first, `docs/INFRA.md`), real R2 presigned URLs, and the callback over the public internet;
+    the real draft freeze inside a capture (the round trip wrote the stand-in game in its place;
+    the freeze is the one Director's `request_draft` uses); migration 0055 on production; the
+    signed-in `/config` page against the live routes (the harness stubbed them; the handlers were
+    driven by the gate and the round trip); a real play of any kind but lines through the job.
+  - **Republish:** no — launcher only. No runtime file changed.
+
+- 2026-12-07 — **Game info pages Phase 6B, the applying half: a captured feature picture is its
+  rule's default** (`docs/design/game-info-pages.md` §8.2 "Applying" / "Keys"; same branch). How to
+  use it: [tools/game-config](../tools/game-config.md) "Game info", **Use captured pictures**.
+  The capture job, its button and the Publish wiring are a separate pass. ⏳ Built and
+  fixture-checked with hand-made index entries; no real capture has written one yet (see _Not
+  verified_).
+  - **Schema** (`packages/game-config/src/gameInfo.ts`): `infoShotAutoSlug` / `infoShotAutoKey` /
+    `INFO_SHOT_AUTO_PREFIX` / `isInfoShotAutoKey` (the key a capture writes);
+    `GameInfoContext.featureShots` (`{ [blockId]: key }`); `info.autoShots` (stored only when
+    `false`); `featureShotsFromIndex(shots)`, the one maker of that map. The default is applied in
+    one place (`withFeatureShot`, before the author's overrides), so a pick or "no picture" wins.
+    `gameInfoImageRefs` and `gameInfoPictureSymbols` take the same shots; `gameInfoArtRefs` does
+    not (art is always the author's own pick). `withoutInfoOverrides(doc)` is the "generated"
+    view every caller uses: it drops `info` but keeps the switch.
+  - **How the game learns the map.** The shipped index: the exporter writes `block` on a captured
+    entry of `deploy/info-shots/index.json`, the bake and the runtime bundle carry the index
+    verbatim as before, and `infoManifest.ts` runs `featureShotsFromIndex(bakedInfoShots())`. No
+    new bundle field and no second file, and the game can only default to an image it was
+    shipped. A bundle without `block` draws as before; an older runtime ignores `block`.
+  - **Who passes the shots to `resolveGameInfo`.** Yes: the game (`infoManifest.ts`), the
+    exporter (`infoShotsExport.ts`, through `gameInfoImageRefs`), the delete guard
+    (`infoShotsStorage.ts`), the stock-asset rules (`stockAssets.ts`, through
+    `gameInfoPictureSymbols`), and `/config` (rows, preview, ship list, every picture setter).
+    No, on purpose: the Localization harvest (text only: a shot moves no string), the art
+    exporter (`gameInfoArtRefs`), the Scene Editor's sample rule list (it draws no symbol or
+    image picture), and `unknownInfoImages` (stored pictures only).
+  - **Exporter** (`infoShotsExport.ts`): ships a captured shot a shown rule defaults to, like any
+    image a rule names. Nothing is written for a game with no image at all. A hidden rule, a rule
+    with another picture or none, and `autoShots: false` ship no shot.
+  - **Stock assets** (`stockAssets.ts`, `stockAssetData.ts`): the reachability walk reads the
+    feature-shot map from the bundle's `infoShots`, at boot and at build alike, so a symbol only
+    a replaced default pictured is skipped, and kept again once the default is the symbol.
+    `infoShots` joined `STOCK_DATA_READ_ELSEWHERE` (its keys are not asset names).
+  - **`/config`** (`GameInfoSection.svelte`, `InfoImagePicker.svelte`, `gameInfoDoc.ts`,
+    `infoPictures.ts`): the row and the preview resolve with the project's captures; a defaulted
+    rule is tagged _default_ + _captured_; reset returns to the capture, the bin stores
+    `{ kind: 'none' }`; the Images tab tags captures; the card has the **Use captured pictures**
+    switch (`setInfoAutoShots`) with its tooltip and a count. Every setter takes the shots and
+    reads the generator off plain copies, never the live `$state` doc.
+  - **Delete rule:** `DELETE /api/game-config/info-shots` also answers 409 `in_use` for a
+    captured shot a shown rule of the saved config defaults to, and the picker offers no bin on
+    it.
+  - **Seam for the capture button:** `GameInfoSection`'s optional `captureControls` snippet,
+    rendered at the end of the switch row. `/config`'s `+page.svelte` passes none today.
+  - **Guards:** `scripts/verify-game-info.mts` section 10; `check:game-info-shots` section 8 (the
+    exporter and the game derive the same map; 119 checks); `check:game-info-config` sections
+    9–11 (the live Hold and Win doc with a live `$state` image list; every exported setter
+    listed); `check:game-info-harvest` (a shot on every rule moves no string);
+    `stockAssets.fixture.ts`. Reverting the switch, the `source` test, the exporter's `block` or
+    the delete rule each fails one of them.
+  - **Verified:** those gates and `pnpm check:info-figures`; with no feature shots the resolver
+    answers as it did before, compared against the previous `gameInfo.ts` over 60 config and
+    context cases; `check:svelte` at its baselines (`apps/lines` 145, `apps/launcher-api` 44);
+    the Game info card in a throwaway harness (Chromium, a Hold and Win doc, two captures and one
+    upload: tags, bin, reset, the switch off and on, the Images tab); and the dev game booted on
+    a bundle whose index names a captured shot for SCATTER and FREE SPINS AWARD: both draw it
+    large and above, the two files are fetched only when the page opens, and an author's pick,
+    `autoShots: false`, an index with no `block` and no index each draw the symbols with no
+    image request.
+  - **Not verified:** a real capture writing the index; the signed-in `/config` against real R2;
+    a real Publish → bake → pull with a `block`-carrying index, online or desktop; an authored
+    info screen (`infoRuleBlock`) showing a defaulted shot.
+  - **Republish:** yes, runtime — `infoManifest.ts`, `stockAssets.ts` and `stockAssetData.ts`
+    changed; the runtime-bytes manifests are re-recorded in the same branch.
+
+- 2026-12-07 — **Game info pages Phase 6A, the launcher half: a rule's picture can be an image
+  file** (`docs/design/game-info-pages.md` §8.1; same branch; the schema is `game-config`'s
+  `{ kind: 'image', key }`, the runtime half is [engine.md](engine.md)). How to use it:
+  [tools/game-config](../tools/game-config.md) "Game info", the **Images** tab. ⏳ Built and
+  fixture-checked; not run against real R2 or in a published game (see _Not verified_).
+  - **Storage** (`infoShotsStorage.ts`, `projectPaths.ts`): `<client>/<project>/info-shots/<key>`
+    and `…/info-shots/index.json` = `{ version: 1, shots: { [key]: { w, h, bytes, source, … } } }`.
+    The index is shared, so every write is an ETag compare-and-swap, re-read and retried
+    (`updateInfoShots`); a missing index is created and a corrupt one replaced, on opposite
+    preconditions. `source` is `upload` here; `capture` and its `block` / `scenario` / `screen` /
+    `capturedAt` / `basis` are read and kept for Phase 6B, which writes them.
+  - **Upload checks** (`infoShotImage.ts`, pure): the type is the file's magic bytes, never its
+    name or the browser's type; the pixel size is read off the header (PNG `IHDR`, JPEG `SOFn`
+    with the EXIF quarter-turn applied, WebP `VP8 ` / `VP8L` / `VP8X`). Refused with a reason:
+    empty, over `INFO_IMAGE_MAX_BYTES`, not PNG / WebP / JPEG, animated (APNG, animated WebP),
+    longer edge over `INFO_IMAGE_MAX_EDGE`, a 25th image. The key is made on the server from the
+    file name's stem and the detected type, numbered past a taken one, written create-only;
+    `auto-` is kept for 6B's captures, so an upload never takes a key a capture rewrites.
+  - **Endpoints** (session + Game Config access + project scope, all `no-store`):
+    `GET / POST / DELETE /api/game-config/info-shots?project=` (POST is multipart `file`; DELETE
+    takes `&key=`) and `GET /api/game-config/info-shots/file?project=&key=` for the thumbnails.
+    A refusal is `{ error, message }` at 400 / 404 / 409 / 413 / 415; a lost index race is the
+    JSON 409 of `conflictResponse`. **Delete is refused (409 `in_use`) while a rule the SAVED game
+    info shows pictures the key** (`gameInfoImageRefs`); a hidden rule does not hold it.
+  - **Ship chain (rule 8):** exporter `infoShots` (`infoShotsExport.ts`, last in `EXPORTERS`)
+    copies only the images the saved game info's SHOWN rules use to `deploy/info-shots/<key>` and
+    writes `deploy/info-shots/index.json` = `{ [key]: { w, h } }`; with no image picture it writes
+    nothing and prunes the subtree. `bakeExports.mjs` (policy `optional`) and
+    `bake-editor-doc.mjs` embed the index as the bundle's `infoShots`; `RuntimeBundle.infoShots`
+    carries the same for an online game; both omit the field when empty, so a game with no image
+    picture is byte-identical. `info-shots` joined `GENERATED_SUBTREES`, so the version snapshot
+    and the pull carry the files. An image the saved config names but the project lacks is a
+    warning on the export and on the bake, never a failure.
+  - **`/config`** (`InfoImagePicker.svelte`, `GameInfoSection.svelte`, `InfoPicture.svelte`,
+    `infoPictures.ts`): the picker's third tab; the page load reads the image list beside its
+    other reads (`null` when unreadable — the tab then says so and offers a re-read, and no
+    missing-image warning is raised on a list nobody read). `pageIssues` adds
+    `unknownInfoImages`, so a rule naming an image the project lacks warns in its card and on
+    the server load. The preview sizes an image with the game's own `infoImageBox` /
+    `fitInfoImage` on the layout picked under it (`infoImagePreviewSize`).
+  - **Fix found on the way:** `setBlockPictureLayout` compared a new size / side against the
+    symbol defaults whatever the picture, so _Medium_ or _Left_ could never be stored for an
+    image (they read as "the default" and were dropped, leaving _Large_ / _Above_). It now asks
+    `infoPictureLayout` with the block's picture.
+  - **Guards:** new `check:game-info-shots` (104 checks over an in-memory R2 with ETags: header
+    parsing against `sharp`'s own reading of generated files, each refusal, key derivation, two
+    uploads racing on the index, a corrupt index, the 24 limit, delete rules, the export with
+    and without image pictures, `versionFiles`); `check:game-info-config` §9–§11 (the tab's
+    wiring, the setters on a live doc, the missing-image warning, the preview's sizes);
+    `check:exporter-registry` §7 (route → deploy → bundle → bake); the two routes in
+    `check:launcher-gates`. All chained from `pnpm check:game-info`.
+  - **Verified:** those gates; `check:svelte` at its baseline (44); and the Game info card in
+    Chromium through a throwaway harness with the endpoints mocked by the real checks
+    (`checkInfoShot`, `infoShotKeyFor`): two uploads, pick one, the preview on Desktop / Portrait
+    and at Medium / Left, delete an unused image (confirm, then gone), an oversized file refused
+    by name with the server's reason, a delete refused, a missing image's dashed box and amber
+    warning, an unread list.
+  - **Not verified:** the signed-in page against real R2 (a real multipart upload through
+    `adapter-node`, the thumbnail route, a real delete); a real Publish → bake → pull carrying
+    the files; the game drawing the image (the runtime half). Owner check: upload a screenshot
+    on a project, give a rule that picture, Save, Publish, open INFO in the game.
+  - **Open:** (a) a `setup` duplicate of a project (`projectDuplicate.ts` `SETUP_SUBFOLDERS`)
+    copies its config but not `info-shots/` (a `full` one copies both), so a copied rule's image
+    warns "not found" until one is uploaded — right for a reskin, whose screenshots are of the
+    old art, but not decided; (b) the preview repeats two
+    shares the coded page states inline in `InfoOverlay.svelte` (the list's top, 15%, and the
+    rules column, 80%) — they move to `engine-layout` when that page next changes; (c)
+    `buildBreakdown` counts `info-shots` under _other_; (d) `IconButton` has no upload glyph, so
+    the upload is the **+** icon.
+
 - 2026-12-07 — **Partner RGS card, read-only.** `/config` shows the project's partner launch (profile,
   partner game ID, delivery alias, player) from `projects.partner_launch`, plus the
   `partnerRgsRefusal` reason for a game that cannot launch there, with a link to Game Maker, which
