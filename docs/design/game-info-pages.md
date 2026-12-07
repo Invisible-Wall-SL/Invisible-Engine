@@ -529,13 +529,26 @@ today. Phase 6 gives it a second caller.
   pots, buy feature (its confirm panel), line wins. Rules with no state to show (RTP, max win,
   malfunction, bet range) get none.
 - **The shot.** Cropped to the board plus a margin, taken at a moment with no text banner or amount
-  on it, so one picture serves every language and currency. The draft-player crops (it reads the
-  board's rect from the page) and encodes WebP; the launcher has no image library.
+  on it, so one picture serves every language and currency. The crop and the WebP encode happen
+  where they need no harness edit: at capture if the player can clip and encode, else in the
+  launcher on the callback (`sharp` is already a launcher dependency) from the board rect the play
+  reports.
+- **The play (the contract between the launcher and the draft-player).** The signed `/play` body
+  gains `mode: 'infoShots'`: the player then reads `scripts/info-shots/<kind>.json` instead of the
+  regression screens, and each `put.shots[]` entry carries `{ scenario, screen, block, key, url }`.
+  Its report lists, per slot, `{ scenario, screen, block, ok, w, h, board?: { x, y, w, h } }` and a
+  reason when a slot was not taken (the game has no such feature, the force was refused, a wait
+  timed out). A play without `mode` is today's Director play, unchanged.
+- **Keys.** A captured shot is stored as `info-shots/auto-<slug>.webp`, `<slug>` =
+  `infoShotAutoSlug(blockId)` in `game-config` (lower case, anything outside `[a-z0-9_-]` to `-`).
+  Uploads can never take an `auto-` key.
 - **The job.** Its own table (`info_shot_jobs`), not a loosened `director_draft_jobs`: project, the
   frozen draft, status, slots, who asked, `basis`. It reuses the draft freeze, the signed `/play`
   call, presigned PUTs and the callback-then-poll watch that Director plays use (queued and resumed,
-  never waited on). On the callback the launcher checks each file, stores it under
-  `info-shots/auto-<block>.webp`, and writes its index entry with `source: 'capture'`.
+  never waited on), through one launcher module (`infoShotPlay.ts`) so neither caller copies the
+  other. On the callback the launcher checks each file (the upload checks: type by bytes, size,
+  edge), stores it, and writes its index entry with `source: 'capture'`, `block`, `scenario`,
+  `screen`, `capturedAt`, `basis`.
 - **Applying.** A captured shot is the rule's **default** picture: `resolveGameInfo` takes
   `ctx.featureShots` (`{ [blockId]: key }`, read from the index) and a generated rule with a shot
   defaults to it instead of its symbol. An author's own pick or "no picture" still wins, and
