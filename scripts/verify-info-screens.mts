@@ -42,7 +42,12 @@ import {
 	VALUE_SOURCE_KEYS,
 } from '../packages/engine-layout/src/lib/componentCatalog.ts';
 import { DEFAULT_LAYOUT_PROFILE } from '../packages/constants-shared/layoutProfile.ts';
-import { infoPageBottom, type InfoLayoutKind } from '../packages/game-config/src/gameInfo.ts';
+import {
+	INFO_PAGE_DEFAULT_RIGHT,
+	infoPageBottom,
+	infoPageRight,
+	type InfoLayoutKind,
+} from '../packages/game-config/src/gameInfo.ts';
 import {
 	INFO_RULE_BLOCK_WIDTH,
 	INFO_RULE_ICON_SIZE,
@@ -57,6 +62,7 @@ import {
 	infoModalOf,
 	infoPageAt,
 	infoPageColours,
+	infoPageEdgeX,
 	infoPageFootY,
 	infoPageIndicator,
 	infoPagesFor,
@@ -65,7 +71,9 @@ import {
 	stepInfoPage,
 } from '../packages/engine-layout/src/lib/infoPages.ts';
 import {
+	INFO_SCREEN_CONTROL_HALF,
 	defaultInfoPageScene,
+	infoScreenClearsRight,
 	missingInfoPageScenes,
 } from '../packages/engine-layout/src/lib/infoScreens.ts';
 import { paylineGridGeometry } from '../packages/engine-layout/src/lib/paylineGrid.ts';
@@ -554,6 +562,9 @@ for (const bottoms of [{}, { desktop: 320, landscape: 300, tablet: 500, portrait
 				),
 			);
 			const label = `seed ${kind} on ${layout}${bottoms.desktop ? ' (raised bottom)' : ''}`;
+			// The page's right edge on this layout, in px right of the window's centre (none ⇒ undefined).
+			const right = infoPageRight(undefined, layout, bucket.box.width);
+			const edge = right > 0 ? bucket.box.width / 2 - right : undefined;
 			const listDrop = bucket.stacked ? 320 : 210;
 			check(
 				`${label}: title, page and list hang from the top of the box, the list hung by its top`,
@@ -585,13 +596,104 @@ for (const bottoms of [{}, { desktop: 320, landscape: 300, tablet: 500, portrait
 									nav.y + BUTTON_HALF <= listTop,
 							)
 						: navs[0].screenAnchor?.x === 0 &&
-							navs[1].screenAnchor?.x === 1 &&
+							(edge === undefined
+								? navs[1].screenAnchor?.x === 1 && navs[1].x === -110
+								: navs[1].screenAnchor?.x === 0.5 && navs[1].x === edge - 110) &&
 							navs.every((nav) => nav.y > listTop && nav.y < listTop + (view?.height ?? 0))),
 				navs.map((nav) => ({ at: nav.screenAnchor, x: nav.x, y: nav.y })),
+			);
+			const close = placedOn(
+				seed.nodes.find((n) => n.id.endsWith('-close'))!,
+				layout,
+			);
+			const listX = placedOn(list, layout).x;
+			check(
+				edge === undefined
+					? `${label}: no right edge — centred on the window, close at its right`
+					: `${label}: laid out left of the page's right edge — centred in the page, close and › inside it`,
+				edge === undefined
+					? title.x === 0 && page.x === 0 && listX === 0 && close.screenAnchor?.x === 1 && close.x === -110
+					: title.x === -right / 2 &&
+						page.x === -right / 2 &&
+						listX === -right / 2 &&
+						listX + (view?.width ?? 0) / 2 <= edge &&
+						close.screenAnchor?.x === 0.5 &&
+						close.x + BUTTON_HALF <= edge &&
+						navs[1].x + BUTTON_HALF <= edge, // prettier-ignore
+				{ right, title: title.x, list: listX, width: view?.width, close: close.x },
 			);
 		}
 	}
 }
+// ── the page's right edge (`info.theme.right`) ───────────────────────────────────────────────────
+// One line across for the coded overlay and the clip on an authored screen; a screen is clipped
+// there only when every control of its own stays left of it.
+const LANDSCAPE = DEFAULT_LAYOUT_PROFILE.buckets.find((b) => b.id === 'landscape')!;
+const windowOf = (width: number, height: number, box = LANDSCAPE.box) => ({
+	width,
+	height,
+	scale: Math.min(width / box.width, height / box.height),
+});
+const edgeOf = (window: { width: number; scale: number }, right: number, box = LANDSCAPE.box) =>
+	infoPageEdgeX(window.width, { width: box.width, scale: window.scale }, right);
+const LANDSCAPE_WINDOWS = [windowOf(844, 390), windowOf(932, 380), windowOf(640, 470)];
+check(
+	'the right edge in the window: `right` px in from the centred box’s right; 0 is the window’s own edge',
+	infoPageEdgeX(1920, { width: 1920, scale: 1 }, 227) === 1920 - 227 &&
+		infoPageEdgeX(2400, { width: 1920, scale: 1 }, 227) === 1200 + 960 - 227 &&
+		Math.abs(edgeOf(windowOf(844, 390), 227) - (422 + (960 - 227) * (390 / 1080))) < 1e-9 &&
+		infoPageEdgeX(2400, { width: 1920, scale: 1 }, 0) === 2400,
+);
+check(
+	'only landscape has a right edge by default',
+	same(INFO_PAGE_DEFAULT_RIGHT, { desktop: 0, landscape: 227, tablet: 0, portrait: 0 }),
+	INFO_PAGE_DEFAULT_RIGHT,
+);
+check('a control reaches half the built-in button', INFO_SCREEN_CONTROL_HALF === BUTTON_HALF);
+for (const kind of ['paytable', 'paylines', 'rules'] as const) {
+	const fresh = defaultInfoPageScene(sectionById(kind));
+	check(
+		`a new ${kind} seed is clipped at the right edge on every landscape window`,
+		LANDSCAPE_WINDOWS.every((window) =>
+			infoScreenClearsRight(fresh, 'landscape', window, edgeOf(window, 227)),
+		),
+	);
+	// Seeded before pages had a right edge: what `right: 0` on every layout still lays out.
+	const old = defaultInfoPageScene(sectionById(kind), { right: { landscape: 0 } });
+	check(
+		`an old ${kind} seed (close and › at the window’s right) is left whole`,
+		same(placedOn(old.nodes.find((n) => n.id.endsWith('-close'))!, 'landscape').screenAnchor, { x: 1, y: 0 }) &&
+			LANDSCAPE_WINDOWS.every(
+				(window) => !infoScreenClearsRight(old, 'landscape', window, edgeOf(window, 227)),
+			), // prettier-ignore
+	);
+}
+{
+	const window = windowOf(844, 390);
+	const edge = edgeOf(window, 227);
+	const fresh = defaultInfoPageScene(sectionById('rules'));
+	const withNode = (node: LayoutNode): Scene => ({ ...fresh, nodes: [...fresh.nodes, node] });
+	const extra = (x: number, more: Partial<LayoutNode> = {}): LayoutNode =>
+		({ id: 'extra', kind: 'componentInstance', componentId: 'button', screenAnchor: { x: 0.5, y: 0.5 }, anchor: { x: 0.5, y: 0.5 }, x, y: 0, params: { action: 'close' }, ...more }) as LayoutNode; // prettier-ignore
+	const inside = 960 - 227 - BUTTON_HALF;
+	check(
+		'the rule: a control touching the edge fits, one a pixel past it does not',
+		infoScreenClearsRight(withNode(extra(inside)), 'landscape', window, edge) &&
+			!infoScreenClearsRight(withNode(extra(inside + 4)), 'landscape', window, edge),
+	);
+	check(
+		'the rule: a control hidden on this layout, or with no action, does not count',
+		infoScreenClearsRight(withNode(extra(900, { overrides: { landscape: { visible: false } } })), 'landscape', window, edge) &&
+			infoScreenClearsRight(withNode(extra(900, { params: { label: 'art' } })), 'landscape', window, edge) &&
+			!infoScreenClearsRight(withNode(extra(900)), 'landscape', window, edge), // prettier-ignore
+	);
+	check(
+		'the rule: a control inside a container is placed by it, at its scale',
+		!infoScreenClearsRight(withNode({ id: 'box', kind: 'container', screenAnchor: { x: 0.5, y: 0.5 }, x: 600, y: 0, children: [{ ...extra(100), screenAnchor: undefined }] } as LayoutNode), 'landscape', window, edge) &&
+			infoScreenClearsRight(withNode({ id: 'box', kind: 'container', screenAnchor: { x: 0.5, y: 0.5 }, x: 500, y: 0, scale: { x: 0.5, y: 0.5 }, children: [{ ...extra(100), screenAnchor: undefined }] } as LayoutNode), 'landscape', window, edge), // prettier-ignore
+	);
+}
+
 const customProfile = {
 	fallbackBucketId: 'wide',
 	buckets: [
@@ -736,10 +838,30 @@ check(
 );
 check(
 	'an authored screen is masked at the foot and hands it down as the scroll floor',
-	infoScreensView.includes('<Rectangle isMask width={stateLayoutDerived.canvasSizes().width} height={foot} />') && // prettier-ignore
+	infoScreensView.includes('<Rectangle isMask width={clipWidth} height={foot} />') &&
 		infoScreensView.includes('setViewFloorContext(() => foot)') &&
-		game.includes('<InfoScreens scene={infoScreen} zIndex={0} bottom={infoScreenBottom} />') &&
+		game.includes(
+			'<InfoScreens scene={infoScreen} zIndex={0} bottom={infoScreenBottom} right={infoScreenRight} />',
+		) && // prettier-ignore
 		game.includes('infoScreen ? infoManifest.theme?.bottom : undefined'),
+);
+check(
+	'…and at the page’s right edge, only when its own controls stay left of it',
+	infoScreensView.includes('infoPageRight(right, stateLayoutDerived.layoutKind(), standard.width)') &&
+		infoScreensView.includes('if (!scene || edge >= canvas.width) return canvas.width;') &&
+		/infoScreenClearsRight\(scene, stateLayoutDerived\.layoutType\(\), view, edge\)\s*\? Math\.max\(0, edge\)\s*: canvas\.width/.test(infoScreensView) &&
+		game.includes('infoScreen ? infoManifest.theme?.right : undefined'), // prettier-ignore
+);
+check(
+	'the coded overlay lays out inside the right edge: its dim, its width, its list',
+	[
+		'infoPageRight(t.right, stateLayoutDerived.layoutKind(), std.width)',
+		'const pageWidth = $derived(std.width - pageRight);',
+		'width={Math.max(infoPageEdgeX(cw, std, pageRight), 0)}',
+		'{@const W = pageWidth}',
+		'const rulesLeft = $derived(pageWidth * 0.1);',
+		'const rulesWidth = $derived(pageWidth * 0.8);',
+	].every((n) => overlay.includes(n)) && !/\bW = std\.width\b/.test(overlay),
 );
 check(
 	'a scroll viewport ends at the floor: its mask, scroll surface, range and thumb',

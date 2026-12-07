@@ -789,6 +789,80 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Fix: on a game with a Hold and Win bonus, the Game info picture bin (and size,
+  side, reword, reorder, add rule, rename page) did nothing** (owner-reported; same branch;
+  launcher only, no republish). The section draws from `$state.snapshot(doc)`, but the setters in
+  `gameInfoDoc.ts` are handed the live `$state` proxy and read the generator off it
+  (`generatedBlock`, `infoPageRows`). With a pots overlay the generator reaches
+  `structuredClone` (`coinOverlay.ts` `triggerHalfFor`), which throws `DataCloneError` on a
+  proxy, so the click handler died: on EVERY rule of that game, not only the Hold and Win one.
+  The select still showed the new size because the browser had changed it; nothing was stored.
+  - **Fix:** no setter hands `doc` to the generator: they read through `rowsOf` (a plain copy
+    into `infoPageRows`) or `generatedBlock` (a plain copy into `resolveGameInfo`). `game-config`
+    is unchanged (the runtime passes plain docs).
+  - **Guard:** `check-game-info-config.ts` section 10 runs every exported setter on a live doc of
+    the Book of Thermopylae preset + `addHoldAndWinBonus(…, 'pots')`, each asserting no throw, the
+    row it changed and a save-stable doc; it asserts first that the generator does throw on that
+    proxy, and last that no exported setter was left out (a new setter fails the gate until it
+    joins). Run against the unfixed file it fails on the first `setBlockPicture`. 101 checks.
+  - **Elsewhere in `/config`:** every other call of a `game-config` function that clones
+    (`addRespinMode`, `removePotsOverlay`, `symbolUses`, `zeroPotsRefusal`, `validateGameConfigDoc`
+    through `pageIssues`, …) already takes the page's `snapshot`; none passes the live doc.
+  - **Verified:** the fixture; and real clicks in Chromium through the throwaway harness on that
+    doc: with the unfixed setters the bin, the size menu and Reword stored nothing and raised
+    `DataCloneError`; with the fix the size is stored, the bin stores `{ kind: 'none' }` and the
+    row reads "No picture", reset brings the default back, the reword is stored with its basis,
+    and a rule can be added. ⏳ Not verified on the owner's project (signed-in page).
+
+- 2026-12-07 — **`/config` Game info: a Page right field per layout** (same branch; launcher only,
+  no republish; the schema is the entry below). How to use it:
+  [tools/game-config](../tools/game-config.md) "Game info".
+  - **Row** (`GameInfoSection.svelte`): Page bottom and Page right are two rows of ONE list
+    (`PAGE_EDGES`: label, `info.theme` key, defaults, limit, clamp, setter, InfoTip text), so the
+    two cannot drift: grey placeholder = the layout's default, drafted while typed, clamped on
+    commit, reset icon when filled, focusing a field picks that layout in the frame. Each row's
+    validator issues (`info.theme.bottom.*` / `info.theme.right.*`) show under its own row; the
+    opacity issue shows under the colours.
+  - **Setter** (`gameInfoDoc.ts`): `setInfoPageRight(doc, kind, value)`, sharing `setPageEdge`
+    with `setInfoPageBottom` — a value equal to the layout's default stores nothing; 0 on
+    landscape (default 227) is an authored value, "no right edge". `InfoThemeKey` excludes `right`.
+  - **Helpers** (`infoPictures.ts`): `infoPageRightLimit` / `clampInfoPageRight` over
+    `infoPageRightMax`; `infoPageFrame` returns `right` and `sideShare` beside `bottom` and
+    `hudShare`; `infoPageFrameCaption` is the frame's one line ("Stops 297 px above the bottom and
+    227 px left of the right edge of 1920 × 1080"; the right edge is named only when > 0).
+  - **Preview**: the frame draws a second dashed strip on the right when the layout has a right
+    edge, and the preview pane's page (its dim and its scroll) stops at the same share of its
+    width for the layout tab selected.
+  - **Verified:** `check:game-info-config` (67 checks; new: the setter, the limit and clamp, the
+    frame and caption, a pasted over-limit value reported and not rewritten, the row's wiring;
+    four of them mutation-tested), `pnpm check:game-info`, `check:game-config-family`,
+    `check:svelte --only apps/launcher-api` at 44, `check:undefined-names`, eslint + prettier,
+    launcher build. In Chromium through the throwaway harness (Book of Thermopylae preset):
+    placeholders 0 / 227 / 0 / 0 and limits 768 / 768 / 768 / 432; Landscape default draws the
+    page 282 of 320 px wide and a side strip in the frame; 480 typed is stored and drawn; 227
+    typed stores nothing; 5000 becomes 768 (432 on portrait); 0 on landscape is stored and
+    removes the strip; a pasted 900 is reported under the Page right row and left as stored.
+    ⏳ Not verified: the signed-in page and a save; a game with a custom layout profile (the
+    frame and the limits use the default reference boxes, as the validator does).
+
+- 2026-12-07 — **`info.theme.right`: the info page stops left of a side HUD column** (`gameInfo.ts`;
+  branch `claude/fervent-feynman-frak4r`; `docs/design/game-info-pages.md` §7, §7.1 "Theme, the
+  right edge"; runtime half in [engine.md](engine.md)). Schema twin of `info.theme.bottom`:
+  `right?: Partial<Record<InfoLayoutKind, number>>`, design px in from the right edge of the
+  layout's box where the page, its dim and its controls stop; 0 = no right edge.
+  - **Default** `INFO_PAGE_DEFAULT_RIGHT` = **0 / 227 / 0 / 0** (desktop / landscape / tablet /
+    portrait) = `INFO_STOCK_HUD_SIDE` (0 / 203 / 0 / 0) + `INFO_PAGE_HUD_MARGIN` (24) where there is
+    a column. Measured as the tops were (lines dev game, stock config, drawn bounds): the landscape
+    AUTO SPIN / BET / TURBO column's left edge is 202.5 design px in from the standard box's right
+    edge at 844×390, 932×380, 640×470 and 740×480 alike — the column lives in the standard box,
+    centred across the window as the page's box is, so the figure does not move with the aspect.
+  - **Limit** `infoPageRightMax(kind, width?)`: the page keeps 60% of the layout's width
+    (`INFO_PAGE_MIN_WIDTH_SHARE`) — 768 on the 1920-wide boxes, 432 on portrait
+    (`INFO_LAYOUT_WIDTH`). `infoPageRight(right, kind, width?)` clamps into 0 – limit; the
+    validator errors above it at `info.theme.right.<kind>`; the normalizer keeps a non-negative
+    number per known layout, as for `bottom`. `scripts/verify-game-info.mts` pins all of it.
+  - `/config`'s field for it is the entry above.
+
 - 2026-12-04 — **The default page bottom clears the whole stock HUD** (`gameInfo.ts`; same branch;
   `docs/design/game-info-pages.md` §7, §7.1 "Theme"; runtime half in [engine.md](engine.md)).
   `INFO_PAGE_DEFAULT_BOTTOM` was the coded bar height + 24 (159 / 189 / 204 / 222), which stopped
@@ -803,7 +877,8 @@ with the accessor-based files), so a new game inherits the authored-config wirin
     `scripts/verify-game-info.mts` pins the tops, the margin and the four defaults; ⏳ nothing ties
     them to the layout files, so a moved coded HUD means re-measuring.
   - **Landscape's AUTO SPIN / BET / TURBO column** beside the board reaches 740 design px, past the
-    540 a landscape bottom may be, and stays under the page (TURBO is the one live control there).
+    540 a landscape bottom may be, so no bottom clears it (cleared 2026-12-07 above by a right
+    edge instead).
   - **One source still.** `/config` reads the constant symbolically — the field's placeholder, the
     "engine default" label, `setInfoPageBottom` dropping a typed default, the preview's HUD share —
     so it shows the new figures with no change (`check:game-info-config` re-run, green). A doc that

@@ -5,7 +5,7 @@ import {
 	type LayoutBucket,
 	type LayoutProfile,
 } from 'constants-shared/layoutProfile';
-import { infoPageBottom, type InfoLayoutKind } from 'game-config';
+import { infoPageBottom, infoPageRight, type InfoLayoutKind } from 'game-config';
 
 import {
 	infoBlocksSource,
@@ -14,6 +14,7 @@ import {
 	INFO_PAYLINES_SOURCE,
 	INFO_PAYTABLE_SOURCE,
 } from './infoPages';
+import { anchoredPosition, resolveTransform } from './resolveTransform';
 import type { LayoutNode, NodeOverride, Point2D, RepeaterNode, Scene } from './types';
 
 /**
@@ -34,7 +35,9 @@ import type { LayoutNode, NodeOverride, Point2D, RepeaterNode, Scene } from './t
  * on that layout (`info.theme.bottom`), and each list scrolls rather than shrinking. The foot the
  * seed is laid out for is the one the config had then; the game clips the screen at the live one
  * (`<InfoScreens>`), so a foot raised later cuts the screen short rather than letting it under the
- * HUD.
+ * HUD. A layout whose page has a right edge (`info.theme.right` — landscape, by default, for the
+ * HUD's side column) is laid out left of it: the content centred in what is left, close and › just
+ * inside the edge.
  */
 
 /** The page a seed is made for — `game-config`'s `GameInfoSection`, its id, kind and title. */
@@ -54,6 +57,7 @@ export interface InfoPageSeedTheme {
 	backgroundColor?: number;
 	backgroundAlpha?: number;
 	bottom?: Partial<Record<InfoLayoutKind, number>>;
+	right?: Partial<Record<InfoLayoutKind, number>>;
 }
 
 /** The rules column's width — the `infoRuleBlock` width, inside the portrait design width. */
@@ -68,6 +72,10 @@ const INFO_SCREEN_STACKED_NAV_DROP = 225;
 const INFO_SCREEN_STACKED_LIST_DROP = 320;
 /** The shortest list a seed lays out, when the page's foot leaves less room than this. */
 const INFO_SCREEN_MIN_VIEW = 120;
+/** How far inside the page's edge a seeded button's centre sits. */
+const INFO_SCREEN_EDGE_INSET = 110;
+/** A control's reach either side of its place: half the built-in button. */
+export const INFO_SCREEN_CONTROL_HALF = 75;
 const INFO_SEED_FONT = 'proxima-nova';
 const INFO_SEED_TITLE_FILL = 0xffd24a;
 /** The seeds' dim when `info.theme` sets none (the coded page's is 0.92). */
@@ -87,38 +95,56 @@ const centred = { screenAnchor: { x: 0.5, y: 0.5 }, anchor: { x: 0.5, y: 0.5 } }
  * the screen was made cuts the list short (`<InfoScreens>`), never the title or a button. A stacked
  * layout has no room beside its list, so its ‹ / › sit in a row above it, either side of the page
  * indicator; the others keep them at the window's edges, level with the middle of the list.
+ *
+ * A layout whose page has a right edge (`infoPageRight` > 0) keeps everything left of it: the
+ * title, the page line and the list are centred in the page (`centreX`, half the edge's width left
+ * of the box's centre), and close and › hang from the box's centre just inside the edge instead of
+ * from the window's right edge. No right edge ⇒ the numbers above, unchanged.
  */
 interface InfoSeedBand {
+	centreX: number;
 	titleY: number;
 	pageY: number;
 	listY: number;
 	listHeight: number;
-	nav: Record<'prev' | 'next', { screenAnchor: Point2D; x: number; y: number }>;
+	nav: Record<'prev' | 'next', InfoSeedPlace>;
+	close: InfoSeedPlace;
 }
+type InfoSeedPlace = { screenAnchor: Point2D; x: number; y: number };
 
 function seedBand(bucket: LayoutBucket, theme: InfoPageSeedTheme): InfoSeedBand {
-	const { height } = bucket.box;
+	const { width, height } = bucket.box;
 	const stacked = bucket.stacked === true;
+	const kind = codedLayoutKind(bucket, bucket.box);
 	const top = -height / 2;
-	const bottom = infoPageBottom(theme.bottom, codedLayoutKind(bucket, bucket.box), height);
+	const bottom = infoPageBottom(theme.bottom, kind, height);
+	const right = infoPageRight(theme.right, kind, width);
+	const centreX = right > 0 ? -right / 2 : 0;
 	const foot = Math.round(height / 2 - bottom - infoListFootInset(height));
 	const listY = top + (stacked ? INFO_SCREEN_STACKED_LIST_DROP : INFO_SCREEN_LIST_DROP);
 	const listHeight = Math.max(INFO_SCREEN_MIN_VIEW, foot - listY);
 	const navY = stacked ? top + INFO_SCREEN_STACKED_NAV_DROP : Math.round(listY + listHeight / 2);
+	// Just inside the page's right side: its own edge, from the box's centre, else the window's.
+	const atRight = (screenY: number, y: number): InfoSeedPlace =>
+		right > 0
+			? { screenAnchor: { x: 0.5, y: screenY }, x: width / 2 - right - INFO_SCREEN_EDGE_INSET, y }
+			: { screenAnchor: { x: 1, y: screenY }, x: -INFO_SCREEN_EDGE_INSET, y };
 	return {
+		centreX,
 		titleY: top + INFO_SCREEN_TITLE_DROP,
 		pageY: stacked ? navY : top + INFO_SCREEN_PAGE_DROP,
 		listY,
 		listHeight,
 		nav: stacked
 			? {
-					prev: { screenAnchor: { x: 0.5, y: 0.5 }, x: -220, y: navY },
-					next: { screenAnchor: { x: 0.5, y: 0.5 }, x: 220, y: navY },
+					prev: { screenAnchor: { x: 0.5, y: 0.5 }, x: centreX - 220, y: navY },
+					next: { screenAnchor: { x: 0.5, y: 0.5 }, x: centreX + 220, y: navY },
 				}
 			: {
-					prev: { screenAnchor: { x: 0, y: 0.5 }, x: 110, y: navY },
-					next: { screenAnchor: { x: 1, y: 0.5 }, x: -110, y: navY },
+					prev: { screenAnchor: { x: 0, y: 0.5 }, x: INFO_SCREEN_EDGE_INSET, y: navY },
+					next: atRight(0.5, navY),
 				},
+		close: atRight(0, INFO_SCREEN_EDGE_INSET),
 	};
 }
 
@@ -168,13 +194,17 @@ function pageList(
 	prefix: string,
 	bands: { base: InfoSeedBand; others: [string, InfoSeedBand][] },
 ): RepeaterNode {
-	const placed = perLayout(bands, (band) => ({ y: band.listY, height: band.listHeight }));
+	const placed = perLayout(bands, (band) => ({
+		x: band.centreX,
+		y: band.listY,
+		height: band.listHeight,
+	}));
 	const base = {
 		id: `${prefix}-list`,
 		kind: 'repeater' as const,
 		screenAnchor: { x: 0.5, y: 0.5 },
 		anchor: { x: 0.5, y: 0 },
-		x: 0,
+		x: placed.x,
 		y: placed.y,
 		...(placed.overrides ? { overrides: placed.overrides } : {}),
 	};
@@ -262,8 +292,7 @@ export function defaultInfoPageScene(
 				label: 'Title',
 				kind: 'text',
 				...centred,
-				x: 0,
-				...perLayout(bands, (band) => ({ y: band.titleY })),
+				...perLayout(bands, (band) => ({ x: band.centreX, y: band.titleY })),
 				// Source-as-key: the page title IS its localization key, harvested with the screen.
 				text: section.title,
 				style: {
@@ -279,8 +308,7 @@ export function defaultInfoPageScene(
 				label: 'Page',
 				kind: 'componentInstance',
 				...centred,
-				x: 0,
-				...perLayout(bands, (band) => ({ y: band.pageY })),
+				...perLayout(bands, (band) => ({ x: band.centreX, y: band.pageY })),
 				componentId: 'textBox',
 				params: {
 					source: 'infoPageIndicator',
@@ -311,7 +339,7 @@ export function defaultInfoPageScene(
 				`${prefix}-close`,
 				'Close',
 				'close',
-				{ screenAnchor: { x: 1, y: 0 }, x: -110, y: 110 },
+				perLayout(bands, (band) => band.close),
 				'✕',
 				font,
 			),
@@ -336,4 +364,41 @@ export function missingInfoPageScenes(
 	return sections
 		.filter((section) => !covered.has(section.id) && !ids.has(infoPageSceneId(section.id)))
 		.map((section) => defaultInfoPageScene(section, theme, profile));
+}
+
+/** A control an info screen is pressed by: a component placed with a registered `action` (the
+ *  seeds' close / ‹ / › buttons, and any button an author adds). */
+const isControl = (node: LayoutNode): boolean =>
+	node.kind === 'componentInstance' &&
+	typeof node.params?.action === 'string' &&
+	node.params.action !== '';
+
+/**
+ * Whether `<InfoScreens>` may clip `scene` at the page's right edge (`edgeX`, a window x —
+ * `infoPageEdgeX`) on layout `layoutType`: only when every control of the screen stays left of it.
+ * A screen seeded before pages had a right edge keeps close and › at the WINDOW's right; clipping
+ * it there would cut away the only way off the page, so such a screen is left whole and the HUD's
+ * side column stays under it, as it was. A control reaches {@link INFO_SCREEN_CONTROL_HALF} either
+ * side of its place, at its own scale; one inside a container is placed by it.
+ */
+export function infoScreenClearsRight(
+	scene: Scene,
+	layoutType: string,
+	view: { width: number; height: number; scale: number },
+	edgeX: number,
+): boolean {
+	// A screen that scales with the window is laid out in a window shrunk by that scale.
+	const unit = scene.space === 'canvas' && scene.scaleWithWindow === true ? view.scale : 1;
+	const fits = (nodes: readonly LayoutNode[], offsetX: number, scale: number): boolean =>
+		nodes.every((node) => {
+			const transform = resolveTransform(node, layoutType);
+			if (!transform.visible) return true;
+			const place = anchoredPosition(transform, scene.space, view.width / unit, view.height / unit);
+			const x = offsetX + place.x * scale;
+			const own = scale * Math.abs(transform.scale?.x ?? 1);
+			if (isControl(node) && (x + INFO_SCREEN_CONTROL_HALF * own) * unit > edgeX + 0.5)
+				return false;
+			return node.kind === 'container' ? fits(node.children, x, own) : true;
+		});
+	return fits(scene.nodes, 0, 1);
 }

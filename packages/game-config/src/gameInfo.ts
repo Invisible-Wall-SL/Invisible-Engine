@@ -112,7 +112,8 @@ export type InfoLayoutKind = (typeof INFO_LAYOUT_KINDS)[number];
  *  - desktop 253.5 — the readout boxes, above the button row (whose top is 137.5);
  *  - landscape 272.5 — the MENU / BUY BONUS / − / + row, above the readouts (138.5). Its
  *    AUTO SPIN / BET / TURBO column beside the board is not along the bottom (it reaches 740, past
- *    any page bottom a 1080-high layout takes) and stays under the page;
+ *    any page bottom a 1080-high layout takes): the page stops LEFT of it instead
+ *    ({@link INFO_STOCK_HUD_SIDE});
  *  - tablet 337.5 — the readout boxes, above the button row (172.5);
  *  - portrait 690 — the Win readout, the top of the stacked rows (the button row's top is 475).
  *
@@ -164,6 +165,58 @@ export const infoPageBottomMax = (
 	height: number = INFO_LAYOUT_HEIGHT[kind],
 ): number => Math.min(INFO_PAGE_BOTTOM_MAX, Math.floor(height * (1 - INFO_PAGE_MIN_SHARE)));
 
+/**
+ * How far the stock coded HUD reaches in from the RIGHT edge of the main (standard) layout, in
+ * design pixels, per layout — the left edge of what it draws beside the board. Only landscape has
+ * such a column (AUTO SPIN / BET / TURBO): 202.5, MEASURED like {@link INFO_STOCK_HUD_TOP} and
+ * rounded up. The column sits in the standard box, which is centred across the window as the page
+ * is, so the figure is the same on every landscape window (measured at 844×390, 932×380, 640×470
+ * and 740×480). 0 ⇒ nothing beside the board. `scripts/verify-game-info.mts` pins the figures.
+ */
+export const INFO_STOCK_HUD_SIDE: Record<InfoLayoutKind, number> = {
+	desktop: 0,
+	landscape: 203,
+	tablet: 0,
+	portrait: 0,
+};
+const sideDefault = (kind: InfoLayoutKind): number =>
+	INFO_STOCK_HUD_SIDE[kind] > 0 ? INFO_STOCK_HUD_SIDE[kind] + INFO_PAGE_HUD_MARGIN : 0;
+
+/**
+ * Where the info page stops on its RIGHT, in design pixels in from the right edge of the main
+ * (standard) layout, per layout — `info.theme.bottom`'s twin across: the page's dim, its content
+ * and its own controls all stay left of the line, and the strip right of it is undimmed and takes
+ * its own presses. Default: left of the stock HUD's side column ({@link INFO_STOCK_HUD_SIDE} + the
+ * margin) on landscape, and 0 elsewhere — no right edge: the page fills the window, as it always
+ * did. `info.theme.right` overrides it per layout.
+ */
+export const INFO_PAGE_DEFAULT_RIGHT: Record<InfoLayoutKind, number> = {
+	desktop: sideDefault('desktop'),
+	landscape: sideDefault('landscape'),
+	tablet: sideDefault('tablet'),
+	portrait: sideDefault('portrait'),
+};
+/** The share of a layout's width the info page always keeps: its right edge never comes in past it. */
+export const INFO_PAGE_MIN_WIDTH_SHARE = 0.6;
+/** The width of each layout's reference box (`constants-shared` `DEFAULT_LAYOUT_PROFILE`, held to
+ *  it by `scripts/verify-game-info.mts`, as {@link INFO_LAYOUT_HEIGHT} is). */
+export const INFO_LAYOUT_WIDTH: Record<InfoLayoutKind, number> = {
+	desktop: 1920,
+	landscape: 1920,
+	tablet: 1920,
+	portrait: 1080,
+};
+
+/**
+ * The furthest in a page's right edge may come on layout `kind`: the page keeps
+ * {@link INFO_PAGE_MIN_WIDTH_SHARE} of the layout's `width` — 768 on the 1920-wide desktop,
+ * landscape and tablet boxes, 432 on portrait.
+ */
+export const infoPageRightMax = (
+	kind: InfoLayoutKind,
+	width: number = INFO_LAYOUT_WIDTH[kind],
+): number => Math.floor(width * (1 - INFO_PAGE_MIN_WIDTH_SHARE));
+
 /** The page's dim when `info.theme` sets none: the coded page's. */
 export const INFO_PAGE_DEFAULT_BACKGROUND = '#000000';
 export const INFO_PAGE_DEFAULT_BACKGROUND_ALPHA = 0.92;
@@ -182,6 +235,8 @@ export type GameInfoTheme = {
 	backgroundAlpha?: number;
 	/** Per layout, where the page stops (see {@link INFO_PAGE_DEFAULT_BOTTOM}). */
 	bottom?: Partial<Record<InfoLayoutKind, number>>;
+	/** Per layout, where the page stops on its right (see {@link INFO_PAGE_DEFAULT_RIGHT}). */
+	right?: Partial<Record<InfoLayoutKind, number>>;
 };
 
 export type GameInfo = { sections: GameInfoSection[]; theme: GameInfoTheme };
@@ -891,6 +946,22 @@ export const infoPageBottom = (
 		Math.min(infoPageBottomMax(kind, height), bottom?.[kind] ?? INFO_PAGE_DEFAULT_BOTTOM[kind]),
 	);
 
+/**
+ * Where the info page stops on its right on layout `kind`: `right`'s value, else
+ * {@link INFO_PAGE_DEFAULT_RIGHT}, brought inside 0 – {@link infoPageRightMax}, as
+ * {@link infoPageBottom} does for the foot. `width` is the layout box on screen, when the caller
+ * has one. 0 ⇒ the page has no right edge.
+ */
+export const infoPageRight = (
+	right: GameInfoTheme['right'] | undefined,
+	kind: InfoLayoutKind,
+	width?: number,
+): number =>
+	Math.max(
+		0,
+		Math.min(infoPageRightMax(kind, width), right?.[kind] ?? INFO_PAGE_DEFAULT_RIGHT[kind]),
+	);
+
 /** A scoped frame ref (`<manifest key>::<region>`): the form an `art` picture's key must take, so
  *  the export can ship the sheet that packs it (mirrors `engine-layout` `parseScopedFrameRef`). */
 export const parseInfoArtKey = (key: string): { assetKey: string; region: string } | undefined => {
@@ -1062,8 +1133,9 @@ const unit = (v: unknown): number | undefined => {
 	return value === undefined ? undefined : Math.max(0, Math.min(1, value));
 };
 
-/** `theme.bottom`: a finite, non-negative number per known layout; unknown keys dropped. */
-function normalizeBottom(raw: unknown): GameInfoTheme['bottom'] {
+/** `theme.bottom` / `theme.right`: a finite, non-negative number per known layout; unknown keys
+ *  dropped. */
+function normalizePerLayout(raw: unknown): Partial<Record<InfoLayoutKind, number>> | undefined {
 	if (!isObject(raw)) return undefined;
 	return compact(
 		Object.fromEntries(
@@ -1106,7 +1178,8 @@ export function normalizeGameInfoConfig(raw: unknown): GameInfoConfig | undefine
 				headingColor: hexColor(raw.theme.headingColor),
 				backgroundColor: hexColor(raw.theme.backgroundColor),
 				backgroundAlpha: unit(raw.theme.backgroundAlpha),
-				bottom: normalizeBottom(raw.theme.bottom),
+				bottom: normalizePerLayout(raw.theme.bottom),
+				right: normalizePerLayout(raw.theme.right),
 			})
 		: undefined;
 	return compact<GameInfoConfig>({
@@ -1172,6 +1245,13 @@ function validateTheme(theme: GameInfoTheme | undefined): GameConfigIssue[] {
 		const max = infoPageBottomMax(kind);
 		if (value !== undefined && value > max) {
 			issues.push({ severity: 'error', path: `info.theme.bottom.${kind}`, message: `The info page on ${kind} stops ${value} px from the bottom — at most ${max} there, or the page has no room left.` }); // prettier-ignore
+		}
+	}
+	for (const kind of INFO_LAYOUT_KINDS) {
+		const value = theme?.right?.[kind];
+		const max = infoPageRightMax(kind);
+		if (value !== undefined && value > max) {
+			issues.push({ severity: 'error', path: `info.theme.right.${kind}`, message: `The info page on ${kind} stops ${value} px from the right — at most ${max} there, or the page has no room left.` }); // prettier-ignore
 		}
 	}
 	return issues;

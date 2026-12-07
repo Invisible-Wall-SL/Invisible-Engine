@@ -208,14 +208,21 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     live atlas-tool for the other parts (the head ran there on RunPod serverless with the remove
     graph, 2026-12-04, `fill-5f6883344faf`: done, no magenta left — how it reads is the owner's to
     judge, it waits unpicked under 🎨); 🔄 Update rig on frame 80 and its head redrawn again
-    once the 2026-12-04 page-and-fringe change is deployed;
+    once the 2026-12-04 page-and-fringe change is deployed; frame 80's torso and arms redrawn (↻)
+    once the 2026-12-07 joints-and-retry change is deployed, the torso's passes' `kept` / `ended`
+    read off its fill.json;
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
     knees; a redraw can carry a faint magenta cast where a thin made area meets the silhouette (the
     neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked; where
     glasses reach past the face nothing is made behind them (hidden, they leave a gap there); a
-    hidden area the model paints as background at the outline keeps its CPU fill.
+    hidden area the model paints as background at the outline keeps its CPU fill; the torso's
+    remove pass where an arm hangs at its side draws the arm back (as shown, or a new sleeve, which
+    `kept_of` does not see) or the background in its place: 0 of 6 real passes on frames 80 and 77
+    gave a clean chest, so 🎨 is no fix there yet (Patch fill has no arm but clones the chain and
+    print into the gap); the rig posed as a crouch draws the torso over the knee (the template draws
+    legs behind it: put the leg's slots in front of the torso to show it).
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
     of regions mapped onto a template's parts, with the same fit and skin as a frame. **Built**
@@ -241,6 +248,42 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-07 — **A part keeps no other part it is not joined to, and 🎨 stops taking a torso that
+  kept the arm (atlas-tool).** The owner, on NellyRigtest frame 80 (a crouch): the torso's redraw
+  "is still drawing the hand and the arm, but also a part of the leg". Measured on a copy of their
+  cut rebuilt with the launcher's own planner (every canvas print matching the live one but
+  hand_l's):
+  - **The leg.** The template draws the legs behind the torso, so where the torso's outline runs
+    behind the knee drawn up in front of its belly, the frame's pixels were kept as the torso's own
+    (§4.4's overlap): 10070 px of the left shin, 4171 of its thigh. Overlap is now kept only over a
+    part the part is joined to (`joins`, `JOINTS`: a round end over the joint it bends at). Over a
+    part drawn behind that it is not joined to, the torso goes on, made (`GOES_ON`: the knee is
+    removed and the torso continued under it), and any other part ends where it begins (frame 80:
+    the left arm over 1284 px of the left leg, the right upper arm over 5214 px of the lent right
+    knee; the squatting fixture's neck over 760 px of a hand). A part a template brings of its own
+    joins every part, as before. Frame 80's torso makes 84773 px, not 66704; the fixture's sheet
+    changed by 1 px. **Not a stale cut** (the owner's guess: "my cut excludes it"): the torso
+    canvas of their redraw `fill-696baa89bd9a` is pixel for pixel the one their kept cut makes now
+    (0 px differ; their touch-ups moved 75046 label px, and a canvas made before them is another
+    size), and the cut's torso label is 47389 px; the leg was the 16248 px the parts step kept on
+    top of it.
+  - **The arm and the hand: not fixed on the GPU.** No real serverless remove pass on the torso
+    has given a clean chest. Of four on main's canvas (frames 80 and 77: the owner's three and one
+    run here, seed 1001), three drew the arm back as they were shown it (`kept_of` 0.51–0.79) and
+    one drew a new sleeve in its place (0.28), a quarter of the area white. Shown the branch's
+    canvas on frame 80 (made on the live code with the legs ordered in front: the same canvas
+    print), one took the arm, hand and knee off and painted 86 % of the area as background
+    (`leaked`, so the CPU fill); the other (seed 2002) drew a new sleeve (0.20), 42 % left as the
+    CPU fill at the knee. What changed: a remove pass whose picture keeps what it was shown
+    (`kept_of` > 0.4) or leaves over 40 % of what it makes as the canvas (`ended_of`) is made again
+    from another seed, up to 3 passes, and the one that removed it leaving the least is taken (what
+    it left is the CPU fill); a part each of whose passes drew it back fails on its CPU fill, naming
+    it, rather than handing the author the arm (`<part>.seen.png` holds what each pass is checked
+    against; `kept`, `ended` and `best` go in fill.json). The torso is told by name what covers it,
+    a leg too, as the head was. A new sleeve drawn where the arm was reads as removed.
+  - `REDRAW_VERSION` 4. On frame 80 the torso's canvas changes, and so do the limbs that ended at
+    a leg or a knee (upper_arm_l, lower_arm_l, upper_arm_r, lower_arm_r, hand_l, hand_r): their
+    redraws need ↻.
 - 2026-12-04 — **🔄 Update rig packs a frame its parts once overflowed, and 🎨's head redraw keeps a
   clean edge (atlas-tool).** The owner, after 🎨 with High detail on every part of NellyRigtest
   frame 80: 🔄 Update rig said "The parts do not fit one 2048-px page"; the GPU head had white blobs

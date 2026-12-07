@@ -287,7 +287,12 @@ After seeing the pages live the owner asked for:
    it **live** (the owner sets it after screens may exist), so the game clips a screen at the page's
    foot for the layout on screen and ends a scroll list there, and the seeds are laid out above it
    per layout. Nothing of a page draws or takes a press under its foot, so the HUD under it —
-   coded, authored or a flow's — stays visible and usable with no change to its layer. **While any
+   coded, authored or a flow's — stays visible and usable with no change to its layer.
+   **`info.theme.right`** is the same rule for a HUD that stands BESIDE the board: per layout, design
+   pixels in from the right edge of the main layout where the page stops — its dim, its content and
+   its own controls all live left of it, and the strip to the right is undimmed and takes presses.
+   Absent ⇒ 0 (no right edge) everywhere but landscape, where the default clears the stock AUTO
+   SPIN / BET / TURBO column (owner: "make the landscape side column visible too"). **While any
    info page is open no paid round starts** (§7.2), while bet −/+, menu, sound and fullscreen stay
    live.
 3. **Authored colours.** `info.theme` gains `backgroundColor` + `backgroundAlpha` (the dim behind the
@@ -341,7 +346,8 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   HUD and its geometry is inline in `components-ui-pixi`'s four `Layout*.svelte`;
   `scripts/verify-game-info.mts` pins them, so a moved HUD layout means re-measuring. **Landscape's
   AUTO SPIN / BET / TURBO column** stands beside the board, not along the bottom (it reaches 740,
-  past the 540 a landscape bottom may be), and stays under the page. The HUD is aligned to the
+  past the 540 a landscape bottom may be), so the page stops LEFT of it instead — the right edge
+  below. The HUD is aligned to the
   window's foot while the page's box is centred, so on a window taller than the box the page stops
   higher above the HUD than the margin, never lower. With the foot above the whole HUD, a page's
   content stops a breathing gap above it (`infoListFootInset(height)`, 1% of the box — it was 5–9.5%
@@ -355,6 +361,19 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   seeds), so a pasted config still leaves a page. The normalizer clamps `backgroundAlpha` into 0–1
   (a seed bakes it into a scene; the validator still refuses one on a doc that was never
   normalized) and drops a negative or non-numeric bottom and unknown layout keys.
+- **Theme, the right edge.** `INFO_PAGE_DEFAULT_RIGHT` = `{ desktop: 0, landscape: 227, tablet: 0,
+  portrait: 0 }`: `INFO_STOCK_HUD_SIDE` (0 / 203 / 0 / 0) + the same 24 px margin where there is a
+  column, and no edge where there is none. The 203 is MEASURED like the tops: the column's left
+  drawn edge is 202.5 design px in from the standard layout's right edge (it spans 340–740 above
+  the foot) — the same at 844×390, 932×380, 640×470 and 740×480, because the column sits in the
+  standard box, which is centred across the window exactly as the page's box is; one figure
+  clears it at every landscape aspect, and nothing is computed live. `infoPageRightMax(kind,
+  width?)` is the limit: the page keeps 60% of the layout's width (`INFO_PAGE_MIN_WIDTH_SHARE`),
+  so 768 on the 1920-wide boxes and 432 on portrait (`INFO_LAYOUT_WIDTH`) — the landscape default
+  uses under a third of it. `infoPageRight(theme.right, kind, width?)` clamps a stored value into
+  0 – that limit, the validator errors above it (`info.theme.right.<kind>`), and the normalizer
+  treats `right` as it treats `bottom`. **0 means no right edge**: the page runs to the window's
+  own right edge, pixel for pixel what it drew before the field existed.
   `INFO_PAGE_DEFAULT_BACKGROUND` / `_ALPHA` (`#000000`, 0.92) are the coded page's dim;
   `headingColor` absent ⇒ `titleColor` ⇒ the accent. The layout keys are
   `constants-shared` `CodedLayoutKind` (what `stateLayoutDerived.layoutKind()` answers).
@@ -387,11 +406,26 @@ type GameInfoPictureLayout = { pictureSize?: 'small' | 'medium' | 'large'; pictu
   line for the current layout kind — nothing of it draws or takes a press below — and hands the line
   down as a floor (`viewFloorContext.ts`): a repeater's scroll viewport that would cross it ends
   there (`clampRepeaterView`), keeping its top, so the last item is still reached.
+- **The page's right edge.** `infoPageEdgeX(canvasWidth, standard, right)` is the window x where
+  the page stops: `right` design px in from the right edge of the centred standard box, or the
+  window's own width when `right` is 0. The coded overlay lays out inside `[0, width − right]` of
+  its box — title and page line centred on it, the rules list, scrollbar, paytable and paylines
+  grids, close and ‹ › — with positions and widths following the page and type and button sizes
+  staying the layout's, and its dim ends at the edge. `<InfoScreens right={info.theme.right}>`
+  clips an authored screen at the same edge, **unless a control of that screen lies right of it**
+  (`infoScreenClearsRight`: a visible component instance with an `action`, reach = half the
+  built-in button at its scale): a screen seeded before the field existed has its close and › at
+  the window's right, and clipping them away would strand the player on the page — that screen is
+  left whole, the column under it as before, until it is re-seeded or its controls are moved in.
+  A hand-authored screen whose controls are inside but whose art crosses the edge is cut there.
 - **Seeds.** `defaultInfoPageScene(section, theme, profile)` lays out every layout of the profile
   between the top of its box and its page foot: title, page line and list hang from the top; the
   list (anchored by its top, a `height` override per layout — `repeaterViewportSize`) ends above the
   foot by `infoListFootInset`, the coded page's own gap; ‹ / › are at the window's edges level
-  with the list, or on a stacked layout a row above the list either side of the page line. The dim
+  with the list, or on a stacked layout a row above the list either side of the page line. On a
+  layout with a right edge (landscape by default) the title, page line and list are centred on the
+  page instead of the window (x = −right / 2), and close and › hang from the window's centre at
+  the page's edge (`width / 2 − right − 110`), so they follow the standard box as the column does. The dim
   covers the window (theme colour and opacity) and the clip cuts it. Only the list reaches the
   foot, so a foot raised after seeding shortens the list and hides nothing else; a foot lowered
   later leaves the list at its seeded height until the screens are re-seeded.
