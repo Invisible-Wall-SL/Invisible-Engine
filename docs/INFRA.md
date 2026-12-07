@@ -89,7 +89,7 @@ GitHub Releases during install. Two consequences for a deploy:
 | **sheet-tool**            | `/services/sheet-tool/**`, `/services/_shared/**`           |
 | **Invisible-test-Server** | `/services/test-server/**`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
 | **director-worker**       | `/services/director-worker/**`, `/packages/director-costs/**` |
-| **draft-player** | `/services/draft-player/**`, `/services/test-server/**`, `/scripts/current-games/lib/**`, `/scripts/current-games/screens/**`, `/scripts/current-games/costs.json`, `/scripts/playtest/headless-shell.mjs`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
+| **draft-player** | `/services/draft-player/**`, `/services/test-server/**`, `/scripts/current-games/lib/**`, `/scripts/current-games/screens/**`, `/scripts/current-games/costs.json`, `/scripts/info-shots/**`, `/scripts/playtest/headless-shell.mjs`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
 | **game-server**           | `/services/game-server/**`, `/packages/engine-mechanics/**`, `/packages/game-config/**`, `/scripts/ts-loader.mjs` |
 
 Each list is exactly what that service's Dockerfile `COPY`s, so **a new build input needs a new watch path** or the service will quietly keep deploying the old code. The same lists live in `scripts/deploy-drift.mjs` (`deploy-drift.fixture.mjs` fails when the two differ), so change both. The **launcher** deliberately has none: it builds from the whole pnpm workspace (`apps/`, `packages/`, the lockfile, turbo config), and a partial list there would strand a real change.
@@ -331,6 +331,16 @@ callback URL. One play at a time; the rest queue in memory.
   domain list refuses the local play origin shows up as stalled waits or console errors in the
   report, which QA would read as findings.
 - **Cost:** ~$0.01 per play at Railway's usage rates, ~$1–2/month idle (ADR-0010 §2).
+- **Second caller, `mode: 'infoShots'` (Phase 6B, game-info-pages §8.2):** the same `/play` with a
+  `mode` runs `scripts/info-shots/<kind>.json` instead of the regression screens and returns one
+  board-cropped WebP per feature rule, plus the report. The launcher module
+  `apps/launcher-api/src/lib/server/infoShotPlay.ts` freezes a project draft (`draftFreeze.ts`,
+  shared with `build.request_draft`) and POSTs it. Load: a kind's play is 9–15 s of Chromium locally
+  (4–5 scenarios of 4–6 s each, one boot per scenario; the Railway figure is unmeasured), on the
+  same one-job-at-a-time queue as Director plays. The Dockerfile now also copies
+  `scripts/info-shots/`, so the service **must be redeployed** (its Watch Paths include it) before a
+  launcher that sends `mode` can be used; an old image would ignore `mode` and play the regression
+  screens. No new variable, no new credential.
 
 **Owner set-up (once),** in the **existing** Railway project (as for the worker):
 

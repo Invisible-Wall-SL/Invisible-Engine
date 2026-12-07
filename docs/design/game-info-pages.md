@@ -570,6 +570,18 @@ today. Phase 6 gives it a second caller.
 - **`basis`.** A hash of what a shot depends on: the symbols doc, the art manifests' versions, the
   main layout, the grid and the runtime version.
 
+**6B capture half — built (2026-12-07).** What exists, and where it differs from the plan above:
+`scripts/info-shots/{lines,bookOf,holdAndWin,cluster,scatter,ways}.json` + `slots.mjs`;
+draft-player `mode: 'infoShots'` (`services/draft-player/src/playInfoShots.mjs`); the launcher module
+`apps/launcher-api/src/lib/server/infoShotPlay.ts` (`freezeDraft` extracted from `request_draft`
+into `draftFreeze.ts`; `planInfoShotSlots`, `freezeInfoShotSource`, `startInfoShotPlay`,
+`applyInfoShotReport`, `infoShotBasis`). **The crop happens in the player, at capture**, not in the launcher: the game's
+determinism probe reports the board rect and CDP clips + encodes WebP (no `sharp` round trip). The
+launcher still re-checks every file with the 6A upload checks. Applying is idempotent (an unchanged
+shot writes nothing). There is no jobs table or route yet: those belong to the job half. Not
+captured: the plain `wild` rule outside the expanding-wild scenario, jackpot (no info rule exists for
+it) and the buy-feature confirm panel. The pots and Hold and Win respin shots are weak (see HISTORY).
+
 ### 8.3 Phase 6C — at Publish
 
 Publish stages its snapshot as today and never waits. If `autoShots` is on and the shots are missing
