@@ -1176,6 +1176,32 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-07 — **New games draw the pots and the column letters as plain nodes, and deleting their
+  screen keeps the coded ones off** (owner: "now do the pots and letters too").
+  - **Template:** each pot on `pots` is a `pot-<id>` container bound to `PotMeter`
+    (`bind.props.meter`), holding the coded `HoldAndWinPot` look: the plate (96×19.2, black at 0.6,
+    ringed 3 px in `potColour`), the level bar (from the left end, its `width` bound to
+    `meter.<id>.share` 0..96, shown from the first level) and two Text Boxes, `meter.<id>.label`
+    bottom-aligned and `meter.<id>.activates` top-aligned, 2.88 px off the bar as the coded
+    anchors sit. `letters` is `letters-strip`, bound to `LettersStrip`, holding `letter-<reel>`
+    per board reel bound to `LetterTilePart` (`reel`, `pulseScale` 1.6), each with a Dim and a Lit
+    Text Box on `letter.<reel>.letter` shown by `letter.<reel>.lit`. Same placements as the
+    instances they replace.
+  - **Engine:** a new `width` value-binding target (rect only, px, corners kept round).
+    `potColour` moved to `game-config` (`potsOverlay.ts`), shared by the game and the template.
+    New text sources `meter.<id>.label`, `meter.<id>.activates` (`potLines.ts`, also what the coded
+    pot draws) and `letter.<reel>.letter`. `LettersStrip` draws its own nodes in place of the
+    generated letters while the config has letters; `LetterTilePart` reads `reel` / `letter` /
+    `pulseScale` from `bind.props`. `pots` and `letters` joined `HOLD_AND_WIN_PIECE_SCREENS`:
+    `HoldAndWinPots` / `HoldAndWinLetters` stay off once the author deletes that screen. The pots
+    add-on recognises a bound pot as a pot's meter. Bind params for `PotMeter` and
+    `LetterTilePart`.
+  - **Gates:** `test-hold-and-win-template.mjs` checks the pots' and letters' exact values; its
+    hash with the coded-piece screens (now with `pots` and `letters`) stripped is the same before
+    and after. `check:spins-modes-tools`' `MAIN_WITHOUT_PIECES` likewise, measured on the old
+    template.
+  - **Existing games are unchanged:** their stored layouts keep their Pot Meter and Letters Strip
+    instances, which draw as before.
 - 2026-12-07 — **Getting Hot's Force outcome window offers symbol wins and big wins too.** #2081
   added them to the generic Hold and Win engine, but Getting Hot runs on the partner collector wire
   (`mock-rgs-server-holdandwin-partner.mjs`), which kept its own menu. `parsePartnerForce` gains

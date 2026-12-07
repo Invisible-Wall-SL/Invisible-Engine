@@ -90,6 +90,7 @@
 	import GameInfoSection from './GameInfoSection.svelte';
 	import InfoShotCapture from './InfoShotCapture.svelte';
 	import GameModesSection from './GameModesSection.svelte';
+	import PartnerRgsSection from './PartnerRgsSection.svelte';
 	import WildsSections from './WildsSections.svelte';
 	import {
 		adoptSaved,
@@ -1806,6 +1807,10 @@
 				rigs={zoneArtRigs}
 				props={data.props}
 			/>
+		{/if}
+
+		{#if data.partner}
+			<PartnerRgsSection partner={data.partner} />
 		{/if}
 
 		<!-- Return to player --------------------------------------------------------->

@@ -1122,7 +1122,8 @@ cue name typed here, or on a node inside a placed component, is offered in Invis
 
 **Bind to value**, near the bottom of Properties (above **Element FX**), makes an item follow a
 live game number. It can
-move, scale, rotate, fade or show the item, fill a sprite / flipbook / rect from one edge, hold
+move, scale, rotate, fade or show the item, fill a sprite / flipbook / rect from one edge, set a
+rect's width, hold
 a flipbook frame, scrub a rig animation, offset a rig bone, or set one of a placed effect's
 **exposed parameters** (**⚡ intensity** in **drives** — see below). On a screen the number is an
 engine value: respins left (÷ the cap), cells held, rows open, collector level, letters lit, the
@@ -2688,6 +2689,15 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   bar's **Coins fly here at the feature end** and **Pulse on each coin that lands**. The Total win
   bar screen shows for the whole feature (its **visibleSource** `respinCounterShow`). Delete
   either screen and the game draws no jackpot bar or no total win bar, as before.
+  It places no Pot Meter or Letters Strip either. Each pot on its **Pots** screen is a **Pot
+  Meter** part holding the coded pot as plain nodes: a **Plate** rect ringed in the pot's colour, a
+  **Level bar** rect whose **Width** follows `meter.<id>.share`, a **Level** Text Box
+  (`meter.<id>.label`, "RED 3/10") above it and an **Activates** Text Box (`meter.<id>.activates`)
+  under it. The part keeps the pot's behaviour: its **Meter id**, the pulse as it fills, the growth
+  per size stage, and the anchor the specials fly to. Its **Letters** screen is a **Letters Strip**
+  part holding one **Letter Tile** part per reel (its **Reel** and **Pulse when it lights**), each
+  with a **Dim** and a **Lit** Text Box on `letter.<reel>.letter`, shown by `letter.<reel>.lit`.
+  Delete the **Pots** or **Letters** screen and the game draws no pots or no letters.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter

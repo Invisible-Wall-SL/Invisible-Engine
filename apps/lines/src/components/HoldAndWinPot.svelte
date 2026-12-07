@@ -2,7 +2,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { Tween } from 'svelte/motion';
 	import { backOut } from 'svelte/easing';
-	import type { ResolvedMeter } from 'game-config';
+	import { potColour, type ResolvedMeter } from 'game-config';
 	import {
 		Anchor,
 		Container,
@@ -24,15 +24,8 @@
 	} from 'engine-layout';
 	import { CatalogText } from 'engine-layout/svelte';
 
-	import { potActivatesText, potLabelText } from '../game/holdAndWinText';
-	import { potColour } from '../game/symbolPlaceholder';
-	import {
-		meterAnchor,
-		meterLevelShown,
-		meterMax,
-		meterStage,
-		stateMeterDisplay,
-	} from '../game/holdAndWinMeters.svelte';
+	import { potActivatesLine, potLevel, potLevelLine, potMax } from '../game/potLines';
+	import { meterAnchor, meterStage, stateMeterDisplay } from '../game/holdAndWinMeters.svelte';
 
 	type Props = {
 		meter: ResolvedMeter;
@@ -67,8 +60,8 @@
 
 	const look = $derived(props.look ?? CODED_LOOK);
 	const colour = $derived(potColour(props.meter.id, props.index));
-	const max = $derived(meterMax(props.meter.id) || props.meter.maxLevel);
-	const level = $derived(Math.max(0, Math.min(max, meterLevelShown(props.meter.id))));
+	const max = $derived(potMax(props.meter));
+	const level = $derived(potLevel(props.meter));
 	const stage = $derived(meterStage(props.meter, level));
 
 	const hasArt = $derived(potHasArt(look));
@@ -214,7 +207,7 @@
 			<CatalogText
 				anchor={{ x: 0.5, y: 1 }}
 				y={-(boxHeight / 2 + LABEL_GAP)}
-				text={potLabelText(props.meter.id, Math.round(level), max)}
+				text={potLevelLine(props.meter)}
 				style={textStyle(SYMBOL_SIZE * 0.14)}
 			/>
 		{/if}
@@ -222,7 +215,7 @@
 			<CatalogText
 				anchor={{ x: 0.5, y: 0 }}
 				y={boxHeight / 2 + LABEL_GAP}
-				text={props.meter.bonus.activates ? potActivatesText(props.meter.bonus.activates) : ''}
+				text={potActivatesLine(props.meter)}
 				style={textStyle(SYMBOL_SIZE * 0.1)}
 			/>
 		{/if}

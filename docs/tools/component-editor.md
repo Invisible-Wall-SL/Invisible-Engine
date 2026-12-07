@@ -257,6 +257,9 @@ binding; a node can carry several. Each binding has these parts:
   - **Fill (reveal)** — sprite, flipbook and rect only. Shows the node from one edge
     (**left → right**, **bottom → top**, …): 0 is hidden, 1 is whole. This is how a bar or a
     pot's liquid fills.
+  - **Width** — rect only. Sets the rect's width in pixels, the number mapped onto the **out**
+    range; the left edge stays put (with a left anchor) and the rounded corners stay round. This is
+    how a rounded level bar grows, where a fill would cut its end square.
   - **Clip frame** — flipbook only. Holds the clip on one frame instead of playing it; the
     frame counts the clip as authored, first frame = 0.
   - **Scrub animation** — rig only. Holds one of the rig's animations at a point: 0 is its

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { Container } from 'pixi-svelte';
 	import {
 		LETTERS_STRIP_MOUNT,
@@ -29,11 +29,19 @@
 	 * nested too deep, or a cycle), draws the coded letter (`HoldAndWinLetter`: dim until its column
 	 * completes, then lit with a pulse), so the strip is never empty while the coded row steps aside.
 	 *
+	 * The author's own nodes inside it (the Hold and Win template's letters, one Letter Tile part per
+	 * reel) arrive as `skin` and draw in place of the generated letters, only while the config has
+	 * letters; it still counts in.
+	 *
 	 * A STAND-IN (`standIn`, mounted by `<ComponentInstance>` for a strip whose def no longer binds
 	 * this part) draws nothing: the def's own nodes are the letters. It still counts in.
 	 */
 	// The instance's params, else the bind's own props (a bare scene `bind` sets them there).
-	const { standIn = false, ...props }: Record<string, unknown> & { standIn?: boolean } = $props();
+	const {
+		standIn = false,
+		skin,
+		...props
+	}: Record<string, unknown> & { standIn?: boolean; skin?: Snippet } = $props();
 	const instanceParams = getComponentParams();
 	const nest = getComponentNestState();
 	const spacing = $derived.by(() => {
@@ -46,7 +54,7 @@
 		if (nest.depth >= MAX_COMPONENT_DEPTH || nest.visited.has(value)) return undefined;
 		return getComponent(value) ? value : undefined;
 	});
-	const letters = $derived(standIn ? [] : configuredLetters());
+	const letters = $derived(standIn || skin ? [] : configuredLetters());
 
 	// Untracked: counting in reads the count it writes, which would re-run this effect forever.
 	$effect(() => untrack(() => trackComponentMount(LETTERS_STRIP_MOUNT)));
@@ -61,6 +69,9 @@
 	});
 </script>
 
+{#if skin && !standIn && configuredLetters().length > 0}
+	{@render skin()}
+{/if}
 <Container>
 	{#each letters as letter, reel (`${tile ?? ''}:${reel}`)}
 		{@const x = (reel - (letters.length - 1) / 2) * spacing}

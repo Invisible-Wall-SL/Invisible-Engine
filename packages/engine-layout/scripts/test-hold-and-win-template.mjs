@@ -334,11 +334,82 @@ for (const scene of doc.scenes.filter((s) => !mod.SELF_MOUNTED_BANNER_SCREENS.in
 		`${scene.id}: the scaffold dropped an engine piece`,
 	);
 }
-const PLACED = ['potMeter', 'lettersStrip', 'wheel', 'respinCells', 'lockedRow'];
+const PLACED = ['wheel', 'respinCells', 'lockedRow'];
 for (const id of PLACED) {
 	assert(
 		doc.scenes.some((scene) => instancesIn(scene).some((n) => n.componentId === id)),
 		`the template places no ${id}`,
+	);
+}
+// The pots and the column letters are the coded ones drawn as plain nodes, exactly, inside their
+// parts (`HoldAndWinPot.svelte`, `HoldAndWinLetter.svelte`).
+{
+	const json = (value) => JSON.stringify(value);
+	const pots = doc.scenes.find((s) => s.id === 'pots').nodes;
+	assert(
+		json(pots.map((n) => n.bind?.component === 'PotMeter' && n.bind.props.meter)) ===
+			json(['red', 'blue', 'green']),
+		'the pots screen draws one Pot Meter part per pot',
+	);
+	const [plate, bar, level, activates] = pots[0].children;
+	assert(
+		plate.kind === 'rect' &&
+			plate.width === 96 &&
+			plate.height === 19.2 &&
+			plate.borderRadius === 9.6 &&
+			plate.color === 0 &&
+			plate.fillAlpha === 0.6 &&
+			plate.borderWidth === 3 &&
+			plate.borderColor === 0xe0452f,
+		'a pot plate is the coded one, ringed in the pot colour',
+	);
+	assert(
+		bar.kind === 'rect' &&
+			bar.x === -48 &&
+			bar.anchor.x === 0 &&
+			bar.color === 0xe0452f &&
+			json(bar.valueBindings[0]) ===
+				json({
+					target: 'width',
+					source: 'meter.red.share',
+					inMin: 0,
+					inMax: 1,
+					outMin: 0,
+					outMax: 96,
+				}),
+		'a pot level bar grows from the left end with the share',
+	);
+	assert(
+		level.params.source === 'meter.red.label' &&
+			level.params.verticalAlign === 'bottom' &&
+			level.params.fontSize === 120 * 0.14 &&
+			level.y + level.params.boxHeight / 2 === -(9.6 + 19.2 * 0.15) &&
+			activates.params.source === 'meter.red.activates' &&
+			activates.params.verticalAlign === 'top' &&
+			activates.params.fontSize === 12 &&
+			activates.y - activates.params.boxHeight / 2 === 9.6 + 19.2 * 0.15,
+		'a pot label sits off the bar as the coded label does',
+	);
+	const strip = doc.scenes.find((s) => s.id === 'letters').nodes[0];
+	assert(strip.bind?.component === 'LettersStrip', 'the letters sit inside the Letters Strip part');
+	assert(
+		json(strip.children.map((n) => [n.x, n.bind.props.reel])) ===
+			json([-240, -120, 0, 120, 240].map((x, reel) => [x, reel])),
+		'one letter per reel, over its reel',
+	);
+	const [dim, lit] = strip.children[0].children;
+	assert(
+		dim.params.source === 'letter.0.letter' &&
+			dim.params.fill === 0x6b6b6b &&
+			dim.params.strokeColor === 0 &&
+			dim.alpha === 0.45 &&
+			dim.valueBindings[0].below === true &&
+			lit.params.fill === 0xffd24a &&
+			lit.params.strokeColor === 0x7a3d00 &&
+			lit.alpha === undefined &&
+			lit.valueBindings[0].source === 'letter.0.lit' &&
+			lit.params.fontSize === 120 * 0.36,
+		'a letter is dim grey until its column completes, then gold',
 	);
 }
 // The jackpot bar and the total win bar are the built-in panels drawn as plain nodes: the caption
@@ -411,6 +482,8 @@ for (const id of PLACED) {
 // them to any kind, and nothing else of the feature; a Hold and Win block offers all of it.
 const GATED = [
 	...PLACED,
+	'potMeter',
+	'lettersStrip',
 	'respinCounter',
 	'jackpotBar',
 	'totalWinBar',
@@ -508,7 +581,7 @@ const SIZE = {
 	'total-win-bar': [360, 96],
 	totalWinBar: [360, 96],
 	jackpotBar: [1008, 96],
-	potMeter: [120, 70],
+	PotMeter: [120, 70],
 	infoBar: [504, 86],
 	textBox: [260, 30],
 };
@@ -898,15 +971,15 @@ for (const [board, options] of [
 		]) {
 			for (const node of layout.scenes
 				.find((s) => s.id === id)
-				.nodes.filter((n) => n.kind === 'componentInstance' || n.id in SIZE)) {
+				.nodes.filter((n) => n.kind === 'componentInstance' || n.id in SIZE || n.bind)) {
 				const o = type === 'desktop' ? {} : (node.overrides?.[type] ?? {});
 				const x = o.x ?? node.x;
 				const y = o.y ?? node.y;
 				const scale = (o.scale ?? node.scale)?.x ?? 1;
 				const [w, h] =
-					node.componentId === 'lettersStrip'
-						? [board.reels * node.params.spacing, 70]
-						: SIZE[node.componentId ?? node.id];
+					node.bind?.component === 'LettersStrip'
+						? [board.reels * grid.cellSize, 70]
+						: (SIZE[node.id] ?? SIZE[node.componentId ?? node.bind?.component]);
 				const left = x - (w * scale) / 2;
 				const right = x + (w * scale) / 2;
 				const top = y - (h * scale) / 2;
@@ -1094,14 +1167,14 @@ assert(
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
 	const HW_PINNED = {
-		plain: 'e03c3ebdaf986de5',
-		maxRows6: 'dd8f6f4a6eda8b33',
-		hotfire: 'abe3083075292f38',
+		plain: '3cdf9c0aca681972',
+		maxRows6: '457a0352aa5d8504',
+		hotfire: 'e979972ae0defe40',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: 'adcb8737d35674a5',
-		maxRows6: '1b907cf9b385d6df',
-		hotfire: '63f1b75c12deb3a2',
+		plain: 'c5dabea677707d2c',
+		maxRows6: '5a38476a3132e279',
+		hotfire: '7abf61d240cad171',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({
@@ -1128,18 +1201,18 @@ assert(
 		})),
 	});
 	// The screens the template draws as the coded pieces, exactly: the banners, the respin counter,
-	// the jackpot bar and the total win bar (the dials' screen is in the `enhancements` set only).
+	// the jackpot bar, the total win bar, the pots and the letters (the dials' screen is in the `enhancements` set only).
 	const BEFORE_CODED_PIECES = {
-		plain: 'd44a580db70370bc',
-		maxRows6: 'b31121f6f231675e',
-		hotfire: '7dfa71d5d6b201f6',
+		plain: 'e93263cb739b8066',
+		maxRows6: '3dbb14b8a2aec167',
+		hotfire: '02984423719587e7',
 	};
 	const withoutCodedPieces = (d) => ({
 		...d,
 		scenes: d.scenes.filter(
 			(sc) =>
 				!mod.SELF_MOUNTED_BANNER_SCREENS.includes(sc.id) &&
-				!['respinCounter', 'jackpotBar', 'totalWinBar'].includes(sc.id),
+				!['respinCounter', 'jackpotBar', 'totalWinBar', 'pots', 'letters'].includes(sc.id),
 		),
 	});
 	const sets = {
@@ -1162,7 +1235,7 @@ assert(
 		);
 		assert(
 			hash(withoutCodedPieces(withPxLift(withoutWindowScale(set)))) === BEFORE_CODED_PIECES[name],
-			`the Hold and Win set (${name}) changed beyond its banner, counter and bar screens`,
+			`the Hold and Win set (${name}) changed beyond its coded-piece screens`,
 		);
 	}
 	assert(
@@ -1256,7 +1329,7 @@ assert(
 	assert(ids(withPots)[potsAt - 1] === 'basegame', 'the pots screen sits right after basegame');
 	const pots = withPots.scenes[potsAt];
 	assert(
-		json(pots.nodes.filter((n) => n.componentId === 'potMeter').map((n) => n.params.meter)) ===
+		json(pots.nodes.map((n) => n.bind?.component === 'PotMeter' && n.bind.props.meter)) ===
 			json(['gold', 'jade']),
 		'the pots screen holds the config pots in order',
 	);

@@ -195,6 +195,8 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 	EnhancementDialPart: { skin: { layers: [] } },
 	// A Letter Tile's coded part: the dim and lit art and letter, inside it.
 	LetterTilePart: { skin: { layers: [] } },
+	// The Letters Strip's coded part: the template's letters, one Letter Tile part each, inside it.
+	LettersStrip: { skin: { layers: [] } },
 	// A Cell Tile's coded part: the tile and its held overlay, inside it.
 	CellTilePart: { skin: { layers: [] } },
 	// The Wheel's coded part: the turning face under the fixed rim, at the wheel's size. The pointer
@@ -442,8 +444,9 @@ const TILE_PARAMS: EditableParam[] = [
  * component here (+ wire it to read the prop) to make it editor-configurable.
  */
 export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
-	// Placed straight on a screen (the Hold and Win template's counter, dials, jackpot tiles and total
-	// win bar), these parts read their settings from `bind.props`; inside an instance its params win.
+	// Placed straight on a screen (the Hold and Win template's counter, dials, jackpot tiles, total
+	// win bar, pots and letters), these parts read their settings from `bind.props`; inside an
+	// instance its params win.
 	RespinCounterPart: [
 		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a reset or "+N"', placeholder: '1' },
 	],
@@ -459,6 +462,16 @@ export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
 			label: 'Pulse on each coin that lands',
 			placeholder: '1',
 		},
+	],
+	PotMeter: [
+		{ key: 'meter', kind: 'string', label: 'Meter id (from Game Config)', placeholder: '' },
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse when it fills', placeholder: '1.3' },
+		{ key: 'pulseOnCollect', kind: 'boolean', label: 'Pulse as each special lands' },
+		{ key: 'stageGrowth', kind: 'number', label: 'Growth per size stage', placeholder: '0.1' },
+	],
+	LetterTilePart: [
+		{ key: 'reel', kind: 'number', label: 'Reel (0 = first)', placeholder: '0' },
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse when it lights', placeholder: '1.6' },
 	],
 	EnhancementDialPart: [
 		{
