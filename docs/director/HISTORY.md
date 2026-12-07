@@ -15,6 +15,24 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-07 · Pipeline change · director-backend (Phase 6B quality pass on the captured shots)
+- Did: the capture hides the HUD (panels too) for its frame, and a text's wide plate with its text;
+  `include: ['pots']` widens the crop to the pots; `keepText` keeps a held coin's value;
+  `waitState` replaces frame offsets (respin coins held and settled, a pot full, reels full of the
+  expanding symbol, a spin landed and still); the determinism probe gains `infoShot` (HUD
+  containers, pot / respin-counter rects, visible symbols, respin board, pot levels). Also fixed
+  two eslint errors in `scripts/info-shots/render.mjs`.
+- Files: `scripts/info-shots/{shoot,render,wait}.mjs`, `scripts/info-shots/*.json`,
+  `services/draft-player/{README.md,infoShots.fixture.mjs}`, `apps/lines/src/game/{boardRect,determinism}.ts`,
+  `apps/lines/src/components/Game.svelte`, `apps/launcher-api/scripts/check-info-shot-play.ts`,
+  `scripts/runtime-bytes/*.json`, `docs/design/game-info-pages.md`.
+- Branch / PR: `claude/fervent-feynman-frak4r`, #2093.
+- Tests: draft-player fixtures 3/3; `check:info-shot-play` 102; svelte-check lines 145 (baseline 145);
+  `check:undefined-names` ok; real Chromium plays for lines, bookOf, holdAndWin (pots and classic),
+  cluster, scatter, ways. The play body, report shape, key naming and `infoShotPlay.ts` are unchanged.
+- Decisions: HUD is hidden, not cropped around; a held coin's value stays in a respin shot.
+- Next: retrigger still waits a frame count; fixtures lack respin cell art and a frame.
+
 ## 2026-12-07 · Pipeline change · director-backend (Phase 6B capture half: info-shot plays)
 
 - Did: draft-player `mode: 'infoShots'` plays `scripts/info-shots/<kind>.json` (six kinds) and

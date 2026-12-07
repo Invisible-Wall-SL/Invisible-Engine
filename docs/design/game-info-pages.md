@@ -580,7 +580,10 @@ determinism probe reports the board rect and CDP clips + encodes WebP (no `sharp
 launcher still re-checks every file with the 6A upload checks. Applying is idempotent (an unchanged
 shot writes nothing). There is no jobs table or route yet: those belong to the job half. Not
 captured: the plain `wild` rule outside the expanding-wild scenario, jackpot (no info rule exists for
-it) and the buy-feature confirm panel. The pots and Hold and Win respin shots are weak (see HISTORY).
+it) and the buy-feature confirm panel. The crop shows the board only (HUD hidden), a pot rule's crop includes the pots, and the waits are
+state-based (`waitState`, see `services/draft-player/README.md`). Still weak: the stand-in fixtures
+have no respin cell art or frame, so a Hold and Win respin shot is coins on the stage; a held coin's
+value is kept in the picture (`keepText`), so it carries the test currency's symbol.
 
 ### 8.3 Phase 6C — at Publish
 
