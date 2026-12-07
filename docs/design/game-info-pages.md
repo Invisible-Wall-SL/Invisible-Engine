@@ -259,7 +259,10 @@ screens, seeded, then rebuilt by the author with their own art and fonts. Built 
 | 3 | `/config` Game info section + preview | invisible-game-config | browser click-through; `docs/tools/game-config.md` |
 | 4 | Scene Editor: `infoPage` role, sources, built-in cards, seeds, `<InfoScreens>` takeover, nav actions — built 2026-12-01 | invisible-components, engine-pixi-svelte | `check:info-screens` (in `check:game-info`); game without info screens byte-identical |
 | 5 | Owner feedback 2026-12-04 (§7): a picture per rule, authored page height per layout with the HUD visible and round-starting buttons locked, authored background / heading colours | engine-pixi-svelte, invisible-game-config | `check:game-info`, `check:info-screens`, stock-asset + runtime-bytes gates |
-| 6 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
+| 6A | Feature screenshots (§8.1): picture kind `image`, upload in `/config`, the `info-shots` ship chain, lazy load + draw in the game | engine-pixi-svelte, invisible-game-config | `check:game-info` (+ an info-shots chain check), stock-asset + runtime-bytes gates; a game with no image picture byte-identical |
+| 6B | Automatic capture (§8.2): `scripts/info-shots/<kind>.json`, the draft-player info-shot play, the launcher job + **Capture feature pictures** in `/config` | infra-railway, invisible-game-config, the kind agents | job fixture (queue → callback → index), one real play per kind |
+| 6C | Capture at Publish when shots are missing or stale, re-stage when they land (§8.3) | invisible-game-maker | publish fixture: publish never waits; no capture loop |
+| 7 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
 
 Each phase is an engine/pipeline change: a branch, every current game builds and looks the same
 when it has no `info` and no info screens (parity), runtime release on merge.
@@ -463,3 +466,82 @@ authored) no paid round starts.** One read, at every place a round can start:
 Guard: `packages/utils-xstate/infoRoundLock.fixture.mjs` (`pnpm check:info-round-lock`, chained
 into `check:game-info`, and discovered by `check:all`) drives the REAL game actor, machines, spin
 press, hold, autoplay arming, buy commit and intent lock, and counts the bet requests placed.
+
+## 8. Phase 6 — feature screenshots as rule pictures (owner 2026-12-07)
+
+The owner wants the picture beside a rule to be a screenshot of that feature in play, in the game's
+own art, made by the pipeline rather than by hand. A rule's picture can only be a symbol or an atlas
+region today, and nothing ships a plain image file into a game.
+
+Where a capture can run decides the design. The launcher has no browser; CI's R2 key is read-only
+and its captures are 1–3 day artifacts; a launcher tab cannot read the game's canvas (cross-origin,
+no extract hook). **`services/draft-player`** is the one browser in production: headless Chromium on
+Railway that boots a snapshot-shaped folder on the released runtime, deals from the authoring mock
+with forced beats, and PUTs PNGs to presigned R2 keys. It is only reachable through a Director run
+today. Phase 6 gives it a second caller.
+
+### 8.1 Phase 6A — the `image` picture kind (works by hand on its own)
+
+- **Schema.** `GameInfoPictureRef` gains `{ kind: 'image', key }`. `key` is a file name in the
+  project's info-shots folder: `^[a-z0-9][a-z0-9_-]{0,62}\.(png|webp|jpg)$`. Size and side work as
+  for every picture; an image picture with neither stored draws **large, above** (a screenshot is
+  unreadable as a thumbnail). `gameInfoImageRefs(doc)` lists the keys the pages show.
+- **Authoring storage.** `<C>/<P>/info-shots/<key>` and `<C>/<P>/info-shots/index.json`:
+  `{ version: 1, shots: { [key]: { w, h, bytes, source: 'upload' | 'capture', block?, scenario?,
+  screen?, capturedAt?, basis? } } }`. Limits: 24 images per project, 1 MB and 1600 px on the long
+  edge each, PNG / WebP / JPEG. Uploads go through one endpoint that checks the type by its bytes.
+- **Ship chain (rule 8).** Exporter `infoShots` in `EXPORTERS`: copies only the keys
+  `gameInfoImageRefs` names to `deploy/info-shots/<key>` and writes `deploy/info-shots/index.json`
+  (`{ [key]: { w, h } }`); bake embeds that index in the bundle; pull mirrors the subtree
+  (`GENERATED_SUBTREES`); the runtime registers it (`bakedInfoShots()`). A key the index lacks is a
+  validator warning in `/config` and draws nothing in the game.
+- **Runtime.** Info images are NOT in the boot load. They load the first time an info page that
+  shows one opens; until then the slot is empty at its final size (w / h come from the index, so
+  the page does not jump). Coded page and the `infoRuleBlock` card both draw them, fitted inside the
+  picture box, never upscaled past 1×.
+- **`/config`.** The picture picker gains an **Images** tab: the project's images as thumbnails, an
+  upload button, and a bin on an image no rule uses.
+
+### 8.2 Phase 6B — automatic capture
+
+- **Scripts.** `scripts/info-shots/<kind>.json`, one per slot kind, in the screen-script grammar the
+  regression harness plays (`scripts/current-games/lib/play.mjs` ops, unchanged). They are their own
+  files: the regression screens stay untouched, so this is not a harness edit. A capture names the
+  rule it illustrates: `{ "op": "capture", "screen": "fs-trigger", "block": "freeSpins.award" }`.
+  Starting set, each only where the game has the feature: scatter / free spins award (forced
+  trigger), retrigger, expanding symbol, wild (a forced wild win), Hold and Win respins, jackpot,
+  pots, buy feature (its confirm panel), line wins. Rules with no state to show (RTP, max win,
+  malfunction, bet range) get none.
+- **The shot.** Cropped to the board plus a margin, taken at a moment with no text banner or amount
+  on it, so one picture serves every language and currency. The draft-player crops (it reads the
+  board's rect from the page) and encodes WebP; the launcher has no image library.
+- **The job.** Its own table (`info_shot_jobs`), not a loosened `director_draft_jobs`: project, the
+  frozen draft, status, slots, who asked, `basis`. It reuses the draft freeze, the signed `/play`
+  call, presigned PUTs and the callback-then-poll watch that Director plays use (queued and resumed,
+  never waited on). On the callback the launcher checks each file, stores it under
+  `info-shots/auto-<block>.webp`, and writes its index entry with `source: 'capture'`.
+- **Applying.** A captured shot is the rule's **default** picture: `resolveGameInfo` takes
+  `ctx.featureShots` (`{ [blockId]: key }`, read from the index) and a generated rule with a shot
+  defaults to it instead of its symbol. An author's own pick or "no picture" still wins, and
+  `info.autoShots: false` turns the defaults off for a project.
+- **`/config`.** **Capture feature pictures** on the Game info card, with a status that survives a
+  reload (queued, playing, n pictures, failed + why), and a "the art changed since these were taken"
+  note when `basis` no longer matches.
+- **`basis`.** A hash of what a shot depends on: the symbols doc, the art manifests' versions, the
+  main layout, the grid and the runtime version.
+
+### 8.3 Phase 6C — at Publish
+
+Publish stages its snapshot as today and never waits. If `autoShots` is on and the shots are missing
+or stale, it queues a capture against that snapshot; when the shots land, the snapshot is re-staged
+(a data-only republish, which finds the basis current and queues nothing). Game Maker shows
+"feature pictures: capturing…" on the game until then. A failed capture leaves the published game as
+it was, with its symbol pictures.
+
+### 8.4 Costs and limits
+
+- A play is 2–11 minutes and about $0.01 on the draft-player (`docs/INFRA.md`), one at a time.
+- Kinds with no script (arcade, match-3, card) get no automatic pictures; images by hand still work.
+- A game whose art changes needs a recapture; Publish does it, `/config` says so.
+- Each shown image adds to what the info page downloads on first open (not to boot).
+
