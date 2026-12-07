@@ -155,6 +155,17 @@ export const dialStateValue = (dial: EnhancementDial): number =>
 	enhancementsVisible() ? DIAL_STATE_VALUES[stateEnhancements.dials[dial]] : 0;
 
 /**
+ * What a dial says, as the coded dial (`EnhancementDialArt`) says it: what the hit adds while it is
+ * hit ("+$5.00", "×3"), else the enhancement's name — the `enhancement.<kind>.label` source.
+ */
+export const enhancementDialLabel = (dial: EnhancementDial): string => {
+	const caption = stateEnhancements.captions[dial];
+	return dialStateValue(dial) === DIAL_STATE_VALUES.hit && caption
+		? caption
+		: enhancementName(dial);
+};
+
+/**
  * What the collectors in view hold together (× total bet) — each collector's label as it reads now,
  * so it climbs with every coin a collect lands in one. 0 with no collector held, and for every
  * feature but a collector one.

@@ -293,6 +293,19 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		label: `Enhancement ${name} — state`,
 		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
 	})),
+	...(
+		[
+			['extraRow', 'Expand'],
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+			['extraRespins', 'Respin'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.label`,
+		kind: 'string',
+		label: `Enhancement ${name} — label`,
+		note: `What the coded ${name} dial says: its name (Win Text \`enhancementNames\`), and what the hit adds ("+$5.00", "×3") while it is hit.`,
+	})),
 	{
 		key: 'inBonus',
 		kind: 'number',
@@ -494,6 +507,12 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 	},
 ];
 
+/**
+ * The `visibleSource` value that gates on nothing: the instance is always shown, whatever its def's
+ * default feed. "(inherit default)" can't say this — clearing the param falls back to the default.
+ */
+export const VISIBLE_SOURCE_NONE = 'none';
+
 /** `platformJackpotShow` — true once the operator's platform reports a jackpot. */
 export const PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS: string[] = ['platformJackpotShow'];
 
@@ -577,6 +596,7 @@ export const VISIBILITY_SOURCE_KEYS: string[] = [
  * renders these instead of the raw key. A key without an entry falls back to itself.
  */
 export const VISIBILITY_SOURCE_LABELS: Record<string, string> = {
+	[VISIBLE_SOURCE_NONE]: 'None — always visible',
 	freeSpinCounterShow: 'Free spins (counter active)',
 	messageShow: 'A message/toast is showing',
 	assetsLoading: 'Loading (boot)',

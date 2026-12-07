@@ -21,9 +21,12 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    cast of HOLE the model leaves is taken out after the pass (`decast`). The torso and the head are
    the exception (`removes`): shown a hole the shape of the arm folded over the torso, or of the hand
    at the chin, the model drew the arm and a finger back, so each is shown what covers it as the
-   frame shows it, told to remove it (the head by name: `covers`) and redrawn there from pure noise,
-   the occluder's outline left round the hole with it (REMOVE_REACH). Every redraw is `blended` into
-   the frame's own pixels round what it makes, never pasted onto the made pixels alone.
+   frame shows it, told to remove it by name (`covers`) and redrawn there from pure noise, the
+   occluder's outline left round the hole with it (REMOVE_REACH). A remove pass that draws back what
+   it was told to remove (`kept_of`), or paints the background where the part goes on (`ended_of`),
+   is made again from another seed, up to REMOVE_TRIES passes, the best that removed it taken; a
+   part each of whose passes draws it back fails, on its CPU fill. Every redraw is `blended` into the
+   frame's own pixels round what it makes, never pasted onto the made pixels alone.
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -57,6 +60,8 @@ model in a subfolder) and its missing node or model fails the job before anythin
         <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso and
                           the head: as the frame shows it), scaled (High detail: its first crop;
                           <part>.in<k>.png the rest)
+        <part>.seen.png   the torso and the head: the part as the frame shows it, at the canvas's
+                          size, which a pass's picture is checked against (`kept_of`)
         <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
         <part>.gpu.png    the canvas with the redraw in its made pixels and blended into the own
                           pixels round them (a patch fill: its made pixels) (the "after"), once done
@@ -143,6 +148,25 @@ CAST_SIGMA, CAST_MIN = 1.5, 4.0
 # #2045, 2026-12-03). It is told what covers it by name (`covers`: the hand, the glasses, …).
 REMOVES = ("torso", "head")
 REMOVE_DENOISE = 1.0
+# …and a remove pass may draw back what it is told to remove: the owner's NellyRigtest torso (frames
+# 80 and 77, High detail, serverless, 2026-12-04) came back from two passes of three with the arm
+# across the chest and the hand at the collar as it was shown them. What a pass kept (`kept_of`: the
+# correlation of its picture's luminance with what it was shown, over the made pixels) was 0.51 and
+# 0.63 there, against 0.28 for the pass that removed them and 0.05–0.29 for four heads that took the
+# glasses and the hand off. Or it removes it and paints the white the part is shown on there, the
+# figure ending where the part goes on: shown the torso with its knee to remove too (2026-12-07), the
+# pass took the arm, hand and knee off and painted 86 % of what it makes white (`leaked`, so the CPU
+# fill), against 0.1–5 % on the passes above and 25 % white on the one that removed the arm. Past
+# KEPT_MAX, or with more than ENDED_MAX of what it makes left as the canvas (`ended_of`), the part's
+# passes are made again from another seed, up to REMOVE_TRIES times in all, and the one that removed
+# what covers it and left the least as the canvas is taken (what it left is the CPU fill, never
+# worse than no redraw); a part each of whose passes drew it back fails, keeping its CPU fill.
+# `kept_of` sees what covers the part drawn back as it was shown, not one drawn afresh in its place:
+# on frame 80 two passes drew a new sleeve where the arm was (0.20 and 0.28).
+KEPT_MAX = 0.4
+ENDED_MAX = 0.4
+REMOVE_TRIES = 3
+RESEED = 104729
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
@@ -161,8 +185,10 @@ QUALITIES = ("standard", "detail", "patch")
 # than showing it as the current redraw (the owner read the glasses and the folded sleeve of redraws
 # made before #2045 / #2046 as today's, 2026-12-03). A fill with no `redraw` is older than 1; 2 is
 # the head removing what covers it and every redraw blended into the frame's own pixels; 3 is a
-# part's soft outline (`rim`) never redrawn and the white it is shown on never painted in (`leaked`).
-REDRAW_VERSION = 3
+# part's soft outline (`rim`) never redrawn and the white it is shown on never painted in (`leaked`);
+# 4 is the torso told by name what covers it, legs too, and a remove pass that draws it back or
+# paints the background in its place made again (`kept_of`, `ended_of`).
+REDRAW_VERSION = 4
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -262,6 +288,7 @@ NO_EYEWEAR = (" The face wears no glasses, sunglasses or other eyewear and nothi
 # What covers a part, as a remove instruction names it (`rig_frame_parts.covered_by`): by its kind, a
 # prop by its name without `prop_` and its side.
 COVERS_SAID = {"hand": "hand and fingers", "lower_arm": "forearm", "upper_arm": "arm",
+               "thigh": "leg", "shin": "leg", "foot": "foot", "pelvis": "hips",
                "glasses": "glasses", "earring": "earring", "chain": "chain",
                "wrist": "watch or bracelet", "ring": "ring"}
 DETAIL_ASK = (" Match the sharpness, fine texture and line detail of the surrounding painted areas: "
@@ -326,8 +353,8 @@ def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = 
     """The pass's instruction: paint the HOLE colour (where the part is hidden) as the part going on,
     never what was in front of it; keep the rest. The head's names the face's features `hides`. With
     `remove` (default: whether the part `removes` what covers it; a job keeps what it was made with)
-    it is told to remove what covers it and show the part behind: the head names what does
-    (`covers`)."""
+    it is told to remove what covers it, named (`covers`; the kinds it may be when none is), and show
+    the part behind."""
     remove = removes(part) if remove is None else remove
     if remove and kind_of(part) == "head":
         said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
@@ -338,9 +365,9 @@ def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = 
                + (" The face wears no glasses or other eyewear." if "glasses" in front else ""))
     elif remove:
         noun, _end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
-        ask = (f"Remove the {front} in front of this {noun}, with any sleeves, watches or bracelets on "
-               f"them, and show the {noun} behind them: the same {stuff}, colours, lighting and shading "
-               "as round it.")
+        ask = (f"Remove {said_covers(covers) or 'the ' + front} in front of this {noun}, with any "
+               f"sleeves, watches or bracelets on them, and show the {noun} behind them: the same "
+               f"{stuff}, colours, lighting and shading as round it.")
     elif kind_of(part) == "head":
         said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
         ask = (f"The flat {HOLE_NAME} areas are where this head and face are hidden. Paint all of them "
@@ -859,6 +886,29 @@ def after_of(img: np.ndarray, made: np.ndarray, result: bytes, remove: bool = Fa
     return blended(img, made, full if remove else decast(full, img, made), remove)
 
 
+def kept_of(after: np.ndarray, seen: np.ndarray, made: np.ndarray) -> float:
+    """How much of what covers a part a remove pass drew back: the correlation of the redrawn
+    canvas's luminance (`after`) with the part as the frame shows it (`seen`, what the pass was shown)
+    over the made pixels; 0 where either is flat."""
+    if int(made.sum()) < 16:
+        return 0.0
+    a = _lum(after[..., :3].astype(np.float32))[made]
+    b = _lum(seen[..., :3].astype(np.float32))[made]
+    sa, sb = float(a.std()), float(b.std())
+    if sa < 1e-3 or sb < 1e-3:
+        return 0.0
+    return float(((a - a.mean()) * (b - b.mean())).mean() / (sa * sb))
+
+
+def ended_of(img: np.ndarray, after: np.ndarray, made: np.ndarray) -> float:
+    """The share of a part's made pixels a pass left as the canvas (`img`) in the redrawn canvas
+    (`after`): the white it painted in from round the part (`leaked`), the figure ended there."""
+    n = int(made.sum())
+    if not n:
+        return 0.0
+    return float((made & (after[..., :3] == img[..., :3]).all(axis=2)).sum()) / n
+
+
 # --- where it runs ---------------------------------------------------------------------------------
 
 
@@ -1336,6 +1386,7 @@ def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
             continue
         if seen is not None:
             recs[n]["removes"] = True
+            storage.put(f"{root}/{n}.seen.png", _png(seen), "image/png")
         if quality == "detail":
             crops = plan_crops(mask)
             for k, crop in enumerate(crops):
@@ -1599,10 +1650,8 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             continue
         if state == "stop":
             return
-        extra = {"usage": usage} if usage else {}
+        extra = {"usage": _summed(rec.get("usage"), usage)} if usage else {}
         crops, k = rec.get("crops"), int(rec.get("crop") or 0)
-        if usage and crops:
-            extra = {"usage": _summed(rec.get("usage"), usage)}
         seconds = round(float(rec.get("seconds") or 0) + _now() - float(rec["submittedAt"]), 1)
         if state == "done" and crops and k + 1 < len(crops):
             storage.put(output_key(root, part, k), got, "image/png")
@@ -1616,14 +1665,34 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
                 remove = bool(rec.get("removes"))
                 if crops:
                     pictures = [picture(_get(output_key(root, part, i))) for i in range(k)] + [picture(got)]
-                    after = _png(detail_after(img, made, crops, pictures, int(rec["seed"]), remove))
+                    after = detail_after(img, made, crops, pictures, int(rec["seed"]), remove)
                 else:
-                    after = _png(after_of(img, made, got, remove))
+                    after = after_of(img, made, got, remove)
+                seen = _seen_of(root, part) if remove else None
             except Exception as e:  # noqa: BLE001 — an unreadable picture fails this part only
                 _set_part(key, part, status="failed", error=f"the picture could not be read: {e}", **extra)
                 return
-            storage.put(f"{root}/{part}.gpu.png", after, "image/png")
-            _set_part(key, part, status="done", seconds=seconds, **extra)
+            if seen is None:
+                storage.put(f"{root}/{part}.gpu.png", _png(after), "image/png")
+                _set_part(key, part, status="done", seconds=seconds, **extra)
+                return
+            kept = [*(rec.get("kept") or []), round(kept_of(after, seen, made), 3)]
+            ended = [*(rec.get("ended") or []), round(ended_of(img, after, made), 3)]
+            best = rec.get("best")
+            if kept[-1] <= KEPT_MAX and (best is None or ended[-1] < ended[best]):
+                storage.put(f"{root}/{part}.gpu.png", _png(after), "image/png")
+                best = len(kept) - 1
+            extra.update(kept=kept, ended=ended, **({} if best is None else {"best": best}))
+            if (best == len(kept) - 1 and ended[-1] <= ENDED_MAX) or len(kept) >= REMOVE_TRIES:
+                if best is None:
+                    _set_part(key, part, status="failed", seconds=seconds, **extra,
+                              error=redrew_covers(rec.get("covers") or ()))
+                else:
+                    _set_part(key, part, status="done", seconds=seconds, **extra)
+                return
+            _set_part(key, part, status="queued", crop=0, ref=None, attempts=0,
+                      seed=(int(rec["seed"]) + RESEED) % 2 ** 53, seconds=seconds, **extra)
+            continue
         else:
             _set_part(key, part, status="failed", error=str(got)[:400], **extra)
         return
@@ -1663,6 +1732,22 @@ def _mask_of(root: str, part: str) -> np.ndarray:
 def _canvas_of(root: str, part: str) -> np.ndarray:
     """The part's canvas as the CPU filled it (`<part>.cpu.png`), RGBA."""
     return np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
+
+
+def _seen_of(root: str, part: str) -> np.ndarray | None:
+    """The part as the frame shows it (`<part>.seen.png`, a remove pass's), RGBA; None for a job made
+    before it was kept, or one it cannot be read for: that pass is taken as it comes."""
+    try:
+        blob = storage.get(f"{root}/{part}.seen.png")
+    except Exception:  # noqa: BLE001 — a paid pass is not failed for its check
+        return None
+    return np.array(Image.open(io.BytesIO(blob)).convert("RGBA")) if blob else None
+
+
+def redrew_covers(covers: list[str] | tuple) -> str:
+    """Why a part each of whose REMOVE_TRIES passes drew back what covers it keeps its CPU fill."""
+    return (f"each of its {REMOVE_TRIES} passes drew {said_covers(covers) or 'what covers it'} back "
+            "instead of removing it: the CPU fill stays. ↻ tries new seeds")
 
 
 def lost_for_good(since: float, lost_since: float) -> bool:

@@ -110,6 +110,18 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-07 — **`visibleSource` can be turned off, and a re-fire keeps the state** (owner report on
+  the Enhancement Dial, which defaults to `enhancementsShow`). (1) The `visibleSource` dropdown now
+  offers **None — always visible** (`VISIBLE_SOURCE_NONE = 'none'`, `componentCatalog.ts`).
+  "(inherit default)" could not do this: clearing the param falls back to the def default. The
+  option is on every Hold and Win `visibleSource` (`HW_VISIBILITY_OPTIONS`), and the editor adds it to
+  any `visibleSource` dropdown, so a copy saved before it existed offers it too. The runtime reads the
+  param through `visibleSourceBindingOf`, which maps `none` to ungated. (2) The instance gate in
+  `ComponentInstance.svelte` ignores a source that re-emits the value it already had. Only a real
+  hidden → visible change puts a started state machine back on its entry states. Inputs are kept, so
+  the machine moves straight to the state they select. Pinned by `check:component-param-forwarding` §10.
+  The dial's `state` input is still 0 (Off) outside an enhanced feature, because that is the game's
+  feed, not the gate.
 - 2026-12-04 — **`inBonus` engine value** (owner request: "a way to understand if I am in the normal
   game or the bonus game"). A new number source, 1 while any bonus is on screen — a free-spin game
   type (`isFreeGameType`), a mode on the stack other than `basegame`, or the Hold and Win respin

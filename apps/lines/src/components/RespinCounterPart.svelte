@@ -14,17 +14,23 @@
 	 * inside it — the built-in's frame, caption and value — arrive as `skin` and draw at its origin,
 	 * scaled by the counter's pulse on every reset and "+N" (`pulseScale`; 1, the default, keeps the
 	 * authored counter still, as it always was). With nothing inside, it draws the coded counter.
-	 * Either way it registers the `respinCounter` anchor the "+N" flies into and counts itself in
+	 * Placed straight on a screen (a node bound to this part, as the Hold and Win template's counter
+	 * is), its own `pulseScale` prop stands in for the instance's param.
+	 * Wherever it is placed, it registers the `respinCounter` anchor the "+N" flies into and counts itself in
 	 * under that name, so the coded default steps aside for any copy of the counter, whatever its id.
 	 *
 	 * A STAND-IN (`standIn`, mounted by `<ComponentInstance>` for a def that `standsFor` this part but
 	 * no longer binds it — a counter saved before the part existed) draws nothing: the def's own nodes
 	 * are the counter. It still counts in and anchors the "+N" on the instance.
 	 */
-	const { skin, standIn = false }: { skin?: Snippet; standIn?: boolean } = $props();
+	const {
+		skin,
+		standIn = false,
+		pulseScale: ownPulseScale,
+	}: { skin?: Snippet; standIn?: boolean; pulseScale?: number } = $props();
 	const params = getComponentParams();
 	const pulseScale = $derived.by(() => {
-		const value = params.pulseScale;
+		const value = params.pulseScale ?? ownPulseScale;
 		return typeof value === 'number' && value > 0 ? value : 1;
 	});
 

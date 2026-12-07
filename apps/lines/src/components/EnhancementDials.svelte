@@ -6,6 +6,7 @@
 
 	import EnhancementDialArt from './EnhancementDialArt.svelte';
 	import { boardDimensions } from '../game/gameConfig';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import {
 		createDialPulse,
 		ENHANCEMENT_DIALS,
@@ -19,7 +20,8 @@
 	 * THE CODED ENHANCEMENT DIALS (Phase 14b) — Expand, Boost, Multiply and Respin in a row above the
 	 * respin board, over the coded counter's line, while a feature that drew enhancements is up. The
 	 * default for a project that placed none: it steps aside while an authored `enhancementDial` is
-	 * mounted. A feature with no enhancements never shows it.
+	 * mounted, and stays off once the author deleted the screen that carried their dials. A feature
+	 * with no enhancements never shows it.
 	 */
 	const PULSE_SCALE = 1.25;
 	const SPACING = SYMBOL_SIZE * 0.78;
@@ -37,7 +39,7 @@
 	) as Record<EnhancementDial, ReturnType<typeof createDialPulse>>;
 </script>
 
-{#if enhancementsVisible() && !isComponentMounted(ENHANCEMENT_DIAL_COMPONENT)}
+{#if enhancementsVisible() && !isComponentMounted(ENHANCEMENT_DIAL_COMPONENT) && !pieceRemoved('enhancementDials')}
 	<Container {x} {y}>
 		{#each ENHANCEMENT_DIALS as kind, i (kind)}
 			<Container x={(i - (ENHANCEMENT_DIALS.length - 1) / 2) * SPACING}>

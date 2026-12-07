@@ -1183,6 +1183,107 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
   `PARTNER_MAX_LINE_WIN_X`, 500×); both turn every coin, collector and blank into a picture first,
   so no trigger lands, and stand alone. `forceMenu` lists them, which shows the window's Big wins.
   Seeded rounds are unchanged (`check:holdandwin-partner`). Gate: `check:debug-force`.
+- 2026-12-07 — **New games draw the jackpot bar and the total win bar as plain nodes** (owner: "now
+  do the jackpot bar and total win bar too"). Neither had a coded fallback (no screen, nothing
+  drawn), so delete = off already held. What was built in was their look: the template placed
+  `jackpotBar` / `totalWinBar` instances, whose frame, caption and value live in
+  `builtinComponents.ts` and can only be restyled by params.
+  - **Template:** `jackpotBar` now holds a `jackpot-bar` group with four `jackpot-bar-<tier>`
+    nodes, 256 apart, each bound to `JackpotTilePart` (`bind.props.source` `jackpot.<tier>`). The
+    `totalWinBar` screen holds `total-win-bar`, bound to `TotalWinBarPart`, and carries the
+    built-in's gate as the screen's `visibleSource: respinCounterShow`. Each part holds a Caption
+    text node and a Value Text Box on the same source. Same font, sizes, fills and offsets as
+    `holdAndWinPanel`, read from the new `HOLD_AND_WIN_PANEL_STYLE` (the def now reads its offsets
+    from it too, byte-identical). Same placements. The empty frame sprite is not copied: it drew
+    nothing, and art goes inside the part.
+  - **Engine:** `JackpotTilePart` reads `source` / `winPulseScale`, and `TotalWinBarPart` reads
+    `catchesCoins` / `landPulseScale`, from `bind.props` when no instance gives them. These are
+    editable bind params (`BOUND_COMPONENT_PARAMS`). `JACKPOT_TIERS` and `JACKPOT_TILE_PITCH` are
+    exported.
+  - **Gates:** `test-hold-and-win-template.mjs` checks both screens' exact values. Its hash with the
+    banner, counter and bar screens stripped is the same before and after. `check:spins-modes-tools`'
+    `MAIN_WITHOUT_PIECES` likewise strips the bar screens, measured on the old template. Runtime-bytes
+    manifests re-recorded.
+  - **Existing games are unchanged.**
+- 2026-12-06 — **New games carry the respin counter and the enhancement dials, drawn exactly as the
+  coded ones; deleting their screen keeps the coded one off** (owner: "now do the respin counter
+  and dials in the template too"). Follows the 2026-12-04 banner screens, same PR
+  (Invisible-Wall-SL/Invisible-Engine#2084).
+  - **Counter:** the template's `respinCounter` screen no longer places a `respinCounter` instance
+    (the panel look: frame, "RESPINS" caption, number). It places a `respin-counter` group: a node
+    bound to `RespinCounterPart` (`bind.props.pulseScale` 1.35, the coded pulse) holding a Text Box
+    on `respinCounterText` (Arial bold, 36, white, outline 6), and the `activeModifiers` Text Box at
+    +26.4 (12, `0xffe08a`, outline 4) — `RespinCounterArt.svelte` to the pixel. Same placements as
+    before.
+  - **Dials:** the `enhancements` screen places four nodes bound to `EnhancementDialPart`
+    (`bind.props.kind`, `pulseScale` 1.25), each with an Off / On / Hit / Miss group gated by two
+    `visible` bindings on `enhancement.{kind}.state`: a round Rect (74.4, the coded fill, fill
+    opacity, border), a Text Box on the new `enhancement.{kind}.label` source (the name, or the hit's
+    caption while hit — `enhancementDialLabel`), and on Miss the red ✕. The coded dial's `alpha`
+    (0.55 off) sits on the group. They no longer carry `visibleSource: assetsLoaded`: a plain node
+    shows whenever its screen is up.
+  - **Engine:** the parts read `kind` / `pulseScale` from `bind.props` when no instance gives them,
+    and both are editable bind params (`BOUND_COMPONENT_PARAMS`). `EnhancementDialPart` is skinnable
+    in the editor (`BOUND_COMPONENT_DEFAULTS`). New `RectNode.fillAlpha` (the fill's own opacity,
+    border solid; absent = 1). The editor canvas now draws a Rect's radius, fill opacity and
+    outline, and Properties edits them. The banner plates switch from `alpha` to `fillAlpha` 0.72:
+    the 2026-12-04 copy faded the gold border too, which the coded banner does not.
+  - **Delete = off:** `HOLD_AND_WIN_PIECE_SCREENS` / `pieceScreenRemoved`. Deleting `respinCounter`
+    (or a mode copy) or `enhancements` records it in `removedScreens` (`screenHasBuiltIn`), and the
+    coded `RespinCounter` / `EnhancementDials` stay off (`pieceRemoved`). A "+N" with no counter flies
+    to the board's bottom centre, as before.
+  - **Gates:** `test-hold-and-win-template.mjs` checks both pieces' exact values and pins a hash
+    without the banner and counter screens, equal before and after. `check:spins-modes-tools` adds
+    `MAIN_WITHOUT_COUNTER`, measured on the template before the change. Also updated:
+    `check:add-bonus-mode`, `check:respin-counter-text`, `removedScreens.fixture.ts`, and the
+    runtime-bytes manifests.
+  - **Existing games are unchanged:** their saved layouts keep what they had.
+- 2026-12-04 — **New games carry every banner screen, drawn exactly as the coded banner** (owner:
+  "everything that we display is already built in the game template, so nothing get hardcoded").
+  This reverses the 2026-10-20 rule, which kept them out because the copies were not exact.
+  - **Exact copy.** `holdAndWinReferenceLayout`'s `bannerScene` puts a **Banner** container at the
+    board centre holding the Plate and the Title / Detail Text Boxes. The sizes are the coded
+    fractions of the 120 px cell, unrounded. The text is Arial bold with a black outline (title
+    gold, outline 8 large / 5 small; detail white, outline 5).
+  - **Text Box weight and outline.** The built-in `textBox` gains `fontWeight`, `strokeColor` and
+    `strokeWidth` (`TEXT_OUTLINE_PARAMS`). None has a default, so a Text Box that sets none draws as
+    before. They are resolved by `boundTextOutline` in the game (`LayoutNodeView`) and the editor
+    (`EditorTextLayer`).
+  - **The pop.** **Pop in** gains **Start size** (`from`, default 0) and **Fade in** (`fade`,
+    default on). At the defaults it draws as before. The Banner container plays Pop in from 0.6,
+    without the fade, at overshoot 0.1 (×17 = Svelte's `backOut` 1.70158 within 0.1%). It runs on
+    the cue `HOLD_AND_WIN_BANNER_CUE` (`holdAndWinBanner`), which `showHoldAndWinBanner` fires on
+    every banner. So it pops for a banner replacing one of its own kind too, as the coded banner
+    does; an `enter` trigger would play only at mount.
+  - **Scaffold.** `engineOwnedOnly` keeps banner screens, with their Banner, Plate and Text Boxes. It
+    still drops any other art on them, so a custom kind saved from a project carries none. Bulk adds
+    to an existing game still skip them; **＋ Banner screen…** adds one.
+  - **Known gap:** the coded banner draws inside `BoardContainer`, so it shrinks with a reel grid
+    reserved for an expanding board. The screen sits in the main box at the coded size.
+  - **Pins:** `removedScreens.fixture.ts` checks the title, detail and pop against the coded values
+    and the scaffold's kept nodes. `check:spins-modes-tools` banner and window-scale scene digests
+    are re-pinned; with banners left out they still equal main's. `check:add-bonus-mode` now expects
+    a new collector + enhancements game to have its banner screens rather than be offered them.
+- 2026-12-04 — **Deleting a banner screen removes the popup** (owner: "I removed a Total win and
+  its screen … the text still appears"). On Getting Hot the author deleted the **Feature total
+  banner** screen, and "BONUS WIN $X" came back as the coded banner, because a missing screen meant
+  "draw the built-in". The owner chose this rule: a screen you delete stays off, and a screen you
+  never added keeps its built-in, so existing games are unchanged.
+  - **The doc records it.** `LayoutDoc.removedScreens` lists deleted screens that have a built-in
+    twin (`screenHasBuiltIn`: every `HOLD_AND_WIN_BANNER_SCREENS` screen and its respin-mode copies).
+    The Scene Editor's delete writes it (`withRemovedScreen`). A save drops any id whose screen is
+    back, whether it was re-added or undone. `normalizeDoc` keeps the list sparse.
+  - **The game honours it.** `Game.svelte` publishes the list with the screens
+    (`publishRespinScreens`). `bannerRemoved()` (`bannerScreenRemoved`) keeps the coded banner off
+    for a kind whose screen was deleted. In a respin mode, a deleted `<screen>-<mode>` copy counts.
+    The beat keeps its timing. An info-bar placement still shows its line.
+  - **Getting Hot:** the screen was deleted before this change, so nothing was recorded. Add it back
+    (**＋ Add screen ▾ → Banner screen ▸ Feature total banner**), then delete it again.
+  - **Pinned:** `packages/engine-layout/removedScreens.fixture.ts`, in `check:holdandwin`.
+  - **Open:** the owner also wants every visual in the game template so nothing is coded. Banner
+    screens are done (next entry). Other coded fallbacks with no screen of their own (respin
+    counter, dials, pots, wheel, letters) are components, not screens, so deleting one does not
+    record it yet.
 - 2026-12-04 — **The in-game Force outcome window offers base-game symbol wins and big wins on a
   Hold and Win game** (owner: "I am still missing … the pic wins, … bigwin"). The engine's force
   grammar gains `symbol:<S>:<n>` (S n of a kind on the first payline) and `win:<x>` (the line wins

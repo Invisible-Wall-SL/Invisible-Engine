@@ -208,8 +208,8 @@ check(
 	),
 );
 check(
-	'the coded default draws only while no authored counter is mounted',
-	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\)\}/.test(
+	'the coded default draws only while no authored counter is mounted, nor its screen deleted',
+	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\) && !pieceRemoved\('respinCounter'\)\}/.test(
 		read(CODED),
 	),
 );

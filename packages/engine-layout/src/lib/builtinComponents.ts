@@ -8,6 +8,7 @@ import {
 	TEXT_SOURCE_KEYS,
 	VALUE_SOURCE_KEYS,
 	VISIBILITY_SOURCE_KEYS,
+	VISIBLE_SOURCE_NONE,
 	type SignalScopeKind,
 } from './componentCatalog';
 import {
@@ -339,6 +340,23 @@ const TEXT_BOX_LAYOUT_BINDINGS: Record<string, string> = {
 };
 
 /**
+ * A text node's weight and outline as per-instance params. None has a default, so a Text Box that
+ * sets none draws exactly as before; the Hold and Win banner screens set all three to match the
+ * coded banner (Arial bold, black outline).
+ */
+const TEXT_OUTLINE_BINDINGS: Record<string, string> = {
+	'style.fontWeight': 'fontWeight',
+	'style.stroke.color': 'strokeColor',
+	'style.stroke.width': 'strokeWidth',
+};
+
+const TEXT_OUTLINE_PARAMS: ComponentParam[] = [
+	{ key: 'fontWeight', kind: 'string', options: ['normal', 'bold'], label: 'font weight' },
+	{ key: 'strokeColor', kind: 'color', label: 'outline colour' },
+	{ key: 'strokeWidth', kind: 'number', label: 'outline width (blank = none)' },
+];
+
+/**
  * The editor controls for {@link TEXT_BOX_LAYOUT_BINDINGS}. Unset `boxWidth` ⇒ no box ⇒ the text
  * auto-sizes exactly as it did before (parity), so these are additive on any component.
  *
@@ -415,6 +433,7 @@ export const TEXT_BOX_DEF: ComponentDef = {
 					'style.fontFamily': 'fontFamily',
 					'style.fontSize': 'fontSize',
 					'style.fill': 'fill',
+					...TEXT_OUTLINE_BINDINGS,
 					// Text-box layout (§text-box model): a boxWidth turns the node into a fixed box
 					// the glyphs align inside (H via align across width, V via verticalAlign across
 					// height), auto-shrinking the font when autoFit — per instance. Unset boxWidth ⇒
@@ -431,6 +450,7 @@ export const TEXT_BOX_DEF: ComponentDef = {
 		{ key: 'fontSize', kind: 'number', default: TEXT_BOX_FONT_SIZE },
 		{ key: 'fill', kind: 'color', default: HUD_FILL },
 		{ key: 'countUp', kind: 'boolean', default: false },
+		...TEXT_OUTLINE_PARAMS,
 		// No alignment defaults: a Text Box is placed by its own anchor, and its historical
 		// unset-align behaviour is the parity baseline for every already-authored instance.
 		...textBoxLayoutParams(),
@@ -2614,12 +2634,28 @@ const HW_CAPTION_SIZE = 22;
 /** Gold — the jackpot / total figures. */
 const HW_VALUE_FILL = 0xffd35c;
 
+/**
+ * How a Hold and Win panel (the Jackpot Tile, the Total Win Bar) draws its caption and value: the
+ * Hold and Win template copies it to draw the same panels as plain nodes.
+ */
+export const HOLD_AND_WIN_PANEL_STYLE = {
+	fontFamily: HUD_FONT_FAMILY,
+	captionSize: HW_CAPTION_SIZE,
+	captionFill: HUD_FILL,
+	valueSize: HW_FONT_SIZE,
+	valueFill: HW_VALUE_FILL,
+	/** The caption's and the value's y, as fractions of the panel's height. */
+	captionY: -0.2,
+	valueY: 0.18,
+} as const;
+
 const HW_SOURCE_PARAM_OPTIONS = [
 	...HOLD_AND_WIN_VALUE_SOURCE_KEYS,
 	...PLATFORM_JACKPOT_VALUE_SOURCE_KEYS,
 	...VALUE_SOURCE_KEYS,
 ];
 const HW_VISIBILITY_OPTIONS = [
+	VISIBLE_SOURCE_NONE,
 	...HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS,
 	...PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS,
 	...VISIBILITY_SOURCE_KEYS,
@@ -2680,7 +2716,7 @@ const holdAndWinPanel = (panel: HoldAndWinPanel): ComponentDef => ({
 				label: 'Caption',
 				kind: 'text',
 				x: 0,
-				y: -panel.height * 0.2,
+				y: panel.height * HOLD_AND_WIN_PANEL_STYLE.captionY,
 				anchor: { x: 0.5, y: 0.5 },
 				text: panel.caption,
 				style: { fontFamily: HUD_FONT_FAMILY, fontSize: HW_CAPTION_SIZE, fill: HUD_FILL },
@@ -2696,7 +2732,7 @@ const holdAndWinPanel = (panel: HoldAndWinPanel): ComponentDef => ({
 				label: 'Value',
 				kind: 'text',
 				x: 0,
-				y: panel.height * 0.18,
+				y: panel.height * HOLD_AND_WIN_PANEL_STYLE.valueY,
 				anchor: { x: 0.5, y: 0.5 },
 				text: panel.sample,
 				style: { fontFamily: HUD_FONT_FAMILY, fontSize: HW_FONT_SIZE, fill: HW_VALUE_FILL },
@@ -2889,9 +2925,9 @@ export const TOTAL_WIN_BAR_DEF: ComponentDef = {
 	standsFor: 'TotalWinBarPart',
 };
 
-const JACKPOT_TIERS = ['mini', 'minor', 'major', 'grand'] as const;
+export const JACKPOT_TIERS = ['mini', 'minor', 'major', 'grand'] as const;
 /** Tile pitch in the bar — a tile plus a 16px gap. */
-const JACKPOT_TILE_PITCH = 256;
+export const JACKPOT_TILE_PITCH = 256;
 
 /**
  * MINI · MINOR · MAJOR · GRAND, each a nested {@link JACKPOT_TILE_DEF} fed `jackpot.<tier>` — the
