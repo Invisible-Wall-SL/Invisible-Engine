@@ -1176,6 +1176,13 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-07 — **Getting Hot's Force outcome window offers symbol wins and big wins too.** #2081
+  added them to the generic Hold and Win engine, but Getting Hot runs on the partner collector wire
+  (`mock-rgs-server-holdandwin-partner.mjs`), which kept its own menu. `parsePartnerForce` gains
+  `symbol:<PIC>:<3|4|5>` (that run on the middle line) and `win:<x>` (up to
+  `PARTNER_MAX_LINE_WIN_X`, 500×); both turn every coin, collector and blank into a picture first,
+  so no trigger lands, and stand alone. `forceMenu` lists them, which shows the window's Big wins.
+  Seeded rounds are unchanged (`check:holdandwin-partner`). Gate: `check:debug-force`.
 - 2026-12-04 — **The in-game Force outcome window offers base-game symbol wins and big wins on a
   Hold and Win game** (owner: "I am still missing … the pic wins, … bigwin"). The engine's force
   grammar gains `symbol:<S>:<n>` (S n of a kind on the first payline) and `win:<x>` (the line wins
