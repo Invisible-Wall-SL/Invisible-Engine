@@ -78,7 +78,9 @@ export function startPublishAllJob(options: {
 	};
 	current = job;
 	void runPublishAll(job, (key) =>
-		publishGame(key, options.launcherOrigin, { by: options.startedBy }),
+		// No capture of feature pictures: the capture service plays one game at a time, so a run of
+		// many would queue behind itself past the job ceiling and hold up every other play.
+		publishGame(key, options.launcherOrigin, { by: options.startedBy, featurePictures: false }),
 	);
 	return job;
 }

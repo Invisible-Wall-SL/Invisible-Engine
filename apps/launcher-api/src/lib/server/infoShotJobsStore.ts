@@ -25,6 +25,8 @@ export interface NewInfoShotJob {
 	snapshotId: string | null;
 	reason: InfoShotJobReason;
 	requestedBy: string | null;
+	/** Set when the caller already knows the art the pictures are taken on (Publish, §8.3). */
+	basis?: string | null;
 }
 
 /** Insert a `queued` job, or `null` when the project already has an active one (the partial
@@ -57,6 +59,41 @@ export async function latestInfoShotJobRow(projectKey: string): Promise<InfoShot
 		.where(eq(infoShotJobs.projectKey, projectKey))
 		.orderBy(desc(infoShotJobs.createdAt))
 		.limit(1);
+	return job ?? null;
+}
+
+/** The projects that have an active job. */
+export async function activeInfoShotJobProjects(): Promise<string[]> {
+	const found = await getDb()
+		.select({ projectKey: infoShotJobs.projectKey })
+		.from(infoShotJobs)
+		.where(active);
+	return found.map((row) => row.projectKey);
+}
+
+/**
+ * Point an active Publish capture at a newer snapshot of the same art: the one its pictures are
+ * for when it lands. Only a job whose `basis` is `basis` moves; answers the row when it did.
+ * `updated_at` is left alone: it is the clock of the `/progress` turn ({@link touchInfoShotJob}).
+ */
+export async function retargetInfoShotJob(
+	jobRef: string,
+	snapshotId: string,
+	basis: string,
+): Promise<InfoShotJob | null> {
+	const [job] = await getDb()
+		.update(infoShotJobs)
+		.set({ snapshotId })
+		.where(
+			and(
+				eq(infoShotJobs.jobRef, jobRef),
+				active,
+				eq(infoShotJobs.reason, 'publish'),
+				eq(infoShotJobs.source, 'snapshot'),
+				eq(infoShotJobs.basis, basis),
+			),
+		)
+		.returning();
 	return job ?? null;
 }
 

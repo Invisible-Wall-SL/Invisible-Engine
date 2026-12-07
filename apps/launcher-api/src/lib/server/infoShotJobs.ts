@@ -11,6 +11,7 @@ import { createHttpDraftPlayer } from './director/draftJobs';
 import { newDraftJobRef } from './director/drafts';
 import { ENV } from './env';
 import {
+	activeInfoShotJobProjects,
 	claimInfoShotJob,
 	expireInfoShotJobs,
 	finishInfoShotJob,
@@ -19,6 +20,7 @@ import {
 	latestInfoShotJobRow,
 	markInfoShotJobPlaying,
 	releaseInfoShotJob,
+	retargetInfoShotJob,
 	touchInfoShotJob,
 } from './infoShotJobsStore';
 import {
@@ -32,6 +34,7 @@ import {
 	type InfoShotScope,
 	type InfoShotSource,
 } from './infoShotPlay';
+import { restageInfoShots } from './infoShotsRestage';
 import { listInfoShots } from './infoShotsStorage';
 import { projectGameType } from './projects';
 import { invalidateRuntimeBundle } from './runtimeBundleCache';
@@ -43,10 +46,12 @@ import { invalidateRuntimeBundle } from './runtimeBundleCache';
  * reads a request or waits for a play:
  *
  *   requestInfoShotCapture    start one (or answer the one already running)
- *   completeInfoShotCapture   the play's outcome in, from the player's callback or a `/progress` read
+ *   completeInfoShotCapture   the play's outcome in, from the player's callback or a `/progress` read;
+ *                             a Publish capture's pictures then reach the published game
  *   resumeInfoShotCapture     ask the player about a play whose callback has not come
  *   latestInfoShotJob         the project's newest job, expired first when it is too old
  *   infoShotCaptureStatus     that job, whether a capture can run, and whether the pictures are stale
+ *   readInfoShotCapture       the status a page polls: the one above, after a resume
  *
  *   queued ──► playing ──► applied | failed
  *      └──────────┴──────► expired            (too old; its staging is deleted)
@@ -119,17 +124,16 @@ export function infoShotJobView(job: InfoShotJob): InfoShotJobView {
 }
 
 /** Drop a play that is no longer wanted: its staged files, and the play itself on the player.
- *  Best-effort on both; neither failure may keep the job from ending. */
+ *  Best-effort on both; neither failure may keep the job from ending. The player is told without
+ *  waiting for its answer, so a player that does not answer delays no reader and no publish. */
 async function abandon(job: InfoShotJob, deps: InfoShotCaptureDeps): Promise<void> {
 	await discardInfoShotStaging(scopeOf(job), job.jobRef).catch((e) =>
 		console.error(`info-shot job ${job.jobRef}: its staging was not deleted:`, e),
 	);
 	if (!infoShotCaptureConfigured(deps)) return;
-	try {
-		await createHttpDraftPlayer(readerOf(deps)).cancel?.(job.jobRef);
-	} catch (e) {
-		console.error(`info-shot job ${job.jobRef}: the player's /cancel failed:`, e);
-	}
+	void Promise.resolve()
+		.then(() => createHttpDraftPlayer(readerOf(deps)).cancel?.(job.jobRef))
+		.catch((e) => console.error(`info-shot job ${job.jobRef}: the player's /cancel failed:`, e));
 }
 
 /** The player for the short reads (`/progress`, `/cancel`): bounded, so a status read never hangs
@@ -202,7 +206,17 @@ export interface InfoShotCaptureRequest {
  */
 export async function requestInfoShotCapture(
 	scope: InfoShotScope,
-	input: { source: InfoShotSource; reason: InfoShotJobReason; userId: string | null },
+	input: {
+		source: InfoShotSource;
+		reason: InfoShotJobReason;
+		userId: string | null;
+		/**
+		 * The art the pictures are taken on, when the caller read it before the source was made:
+		 * Publish reads `infoShotBasis` before it assembles the snapshot, so an edit made while it
+		 * assembled reads as stale. Without it the basis is the project's at the hand-over.
+		 */
+		basis?: string;
+	},
 	deps: InfoShotCaptureDeps = {},
 ): Promise<InfoShotCaptureRequest> {
 	if (!infoShotCaptureConfigured(deps)) {
@@ -225,6 +239,7 @@ export async function requestInfoShotCapture(
 			snapshotId: input.source.kind === 'snapshot' ? input.source.snapshotId : null,
 			reason: input.reason,
 			requestedBy: input.userId,
+			basis: input.basis ?? null,
 		},
 		nowOf(deps),
 	);
@@ -261,18 +276,14 @@ async function handOver(
 		const error = refused ? e.message : 'The capture could not be started. Try again.';
 		return (await finishInfoShotJob(job.jobRef, { state: 'failed', error }, nowOf(deps))) ?? job;
 	}
+	const basis = job.basis ?? started.basis;
 	if (!started.submitted) {
-		const end = {
-			state: 'applied' as const,
-			result: NOTHING_TAKEN,
-			basis: started.basis,
-			slots: 0,
-		};
+		const end = { state: 'applied' as const, result: NOTHING_TAKEN, basis, slots: 0 };
 		return (await finishInfoShotJob(job.jobRef, end, nowOf(deps))) ?? job;
 	}
 	const playing = await markInfoShotJobPlaying(
 		job.jobRef,
-		{ basis: started.basis, draftId: started.draftId, slots: started.plan.slots.length },
+		{ basis, draftId: started.draftId, slots: started.plan.slots.length },
 		nowOf(deps),
 	);
 	if (playing) return playing;
@@ -318,6 +329,10 @@ function nothingStored(result: InfoShotJobResult): string {
  * `failed` and its staging is deleted. A job that is unknown or already final changes nothing and
  * touches no file, so a redelivered callback is harmless. Of two settles at once, the one that
  * takes the claim applies the report.
+ *
+ * A Publish capture that stored a picture then gives it to the published game
+ * (`restageInfoShots`, §8.3), before the job ends: a failure there leaves the job `playing` and
+ * the claim free, so the player's next delivery, or the next status read, tries again.
  */
 export async function completeInfoShotCapture(
 	jobRef: string,
@@ -357,6 +372,9 @@ export async function completeInfoShotCapture(
 			};
 			if (result.taken) invalidateRuntimeBundle(job.projectKey);
 			const stored = result.taken + result.unchanged > 0;
+			if (stored && job.reason === 'publish' && job.snapshotId) {
+				result.restage = await restageInfoShots(scope, job.snapshotId);
+			}
 			end =
 				stored || !result.skipped.length
 					? { state: 'applied', result }
@@ -435,4 +453,42 @@ export async function infoShotCaptureStatus(
 		captured: captures.length,
 		stale: captures.length > 0 && !running && infoShotsStale(captures, await infoShotBasis(scope)),
 	};
+}
+
+/**
+ * The status a page polls (`/config`, Game Maker): {@link infoShotCaptureStatus}, and while a job
+ * is playing the player is asked about it first ({@link resumeInfoShotCapture}), so a callback
+ * that never came still lands for whoever is watching.
+ */
+export async function readInfoShotCapture(
+	scope: InfoShotScope,
+	deps: InfoShotCaptureDeps = {},
+): Promise<InfoShotCaptureStatus> {
+	const status = await infoShotCaptureStatus(scope, deps);
+	if (status.job?.state !== 'playing') return status;
+	const job = await resumeInfoShotCapture(scope, deps).catch((e) => {
+		console.error(`info-shot job ${status.job?.jobRef}: not resumed:`, e);
+		return null;
+	});
+	return job !== null && job.state !== 'playing' ? infoShotCaptureStatus(scope, deps) : status;
+}
+
+/** The projects with a capture running now: Game Maker shows its line on these when it opens. */
+export async function capturingProjects(): Promise<Set<string>> {
+	return new Set(await activeInfoShotJobProjects());
+}
+
+/**
+ * A publish found `job` running. When it is a Publish capture of the same art (`basis`), its
+ * pictures are as right for the new snapshot as for the one being played, so the job is pointed
+ * at `snapshotId` and gives ITS game the pictures when it lands. Any other job is left as it is:
+ * its pictures ship with the next publish. Answers whether the job was adopted.
+ */
+export async function adoptInfoShotCapture(
+	job: InfoShotJob,
+	snapshotId: string,
+	basis: string,
+): Promise<boolean> {
+	if (job.reason !== 'publish') return false;
+	return (await retargetInfoShotJob(job.jobRef, snapshotId, basis)) !== null;
 }

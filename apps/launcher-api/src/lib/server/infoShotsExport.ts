@@ -1,4 +1,10 @@
-import { featureShotsFromIndex, gameInfoImageRefs, type InfoShotsIndex } from 'game-config';
+import {
+	featureShotsFromIndex,
+	gameInfoImageRefs,
+	type FeatureShotEntry,
+	type GameConfigDoc,
+	type InfoShotsIndex,
+} from 'game-config';
 import { mapWithConcurrency } from './concurrency';
 import { DEPLOY_WRITE_CONCURRENCY, DeployMirror } from './deployMirror';
 import { loadGameConfigDoc } from './gameConfigStorage';
@@ -36,6 +42,22 @@ export interface InfoShotsExport {
 
 export const INFO_SHOTS_SUBTREE = 'info-shots';
 
+/**
+ * The images a game of `config` shows, given the project's index (`shots`): the keys in page
+ * order, and for each captured feature shot among them the rule it pictures. The one selection
+ * the export and the re-stage of a published snapshot (`infoShotsRestage.ts`) both ship by.
+ */
+export function shownInfoShots(
+	config: GameConfigDoc,
+	shots: Readonly<Record<string, FeatureShotEntry>>,
+): { keys: string[]; blockOf: Map<string, string> } {
+	const featureShots = featureShotsFromIndex(shots);
+	return {
+		keys: gameInfoImageRefs(config, { featureShots }),
+		blockOf: new Map(Object.entries(featureShots).map(([block, key]) => [key, block])),
+	};
+}
+
 export async function exportInfoShots(
 	clientKey: string,
 	projectKey: string,
@@ -51,11 +73,9 @@ export async function exportInfoShots(
 	if (!config) return nothing();
 	// The project's index is read before the keys are known: its captures are the rules' defaults.
 	const { doc } = await loadInfoShots(clientKey, projectKey);
-	const featureShots = featureShotsFromIndex(doc.shots);
-	const keys = gameInfoImageRefs(config, { featureShots });
+	const { keys, blockOf } = shownInfoShots(config, doc.shots);
 	if (!keys.length) return nothing();
 
-	const blockOf = new Map(Object.entries(featureShots).map(([block, key]) => [key, block]));
 	const copied = await mapWithConcurrency(keys, DEPLOY_WRITE_CONCURRENCY, async (key) => {
 		// Listed first: a file the index does not know has no size to ship, so the game could not
 		// lay the picture out.

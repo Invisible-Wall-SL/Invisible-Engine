@@ -172,7 +172,7 @@ const twin: Twin = {
 		rows.set(row.jobRef, {
 			...row,
 			state: 'queued',
-			basis: null,
+			basis: row.basis ?? null,
 			draftId: null,
 			slots: null,
 			result: null,
@@ -223,6 +223,18 @@ const twin: Twin = {
 		move(jobRef, (job) => job.state === 'playing' && job.updatedAt < idleBefore, {
 			updatedAt: now,
 		}),
+	activeInfoShotJobProjects: async () =>
+		[...rows.values()].filter((job) => isInfoShotJobActive(job.state)).map((job) => job.projectKey),
+	retargetInfoShotJob: async (jobRef, snapshotId, basis) =>
+		move(
+			jobRef,
+			(job) =>
+				isInfoShotJobActive(job.state) &&
+				job.reason === 'publish' &&
+				job.source === 'snapshot' &&
+				job.basis === basis,
+			{ snapshotId },
+		),
 };
 const storeUrl = src('lib/server/infoShotJobsStore.ts');
 const store: Twin = DATABASE_URL ? await import(storeUrl) : twin;
@@ -566,17 +578,17 @@ console.log('1. what the page says of each status');
 		job: job('applied', { result: { taken: 4, unchanged: 1, skipped } }),
 	});
 	check(
-		'done: "5 captured, 1 skipped", the reason behind it',
+		'done: "Up to date, 1 skipped", the reason behind it',
 		done.tone === 'done' &&
-			done.text === '5 captured, 1 skipped' &&
+			done.text === 'Up to date, 1 skipped' &&
 			same(done.details, ['wild: a wait timed out']) &&
 			done.blocked === '',
 		done,
 	);
 	check(
-		'done with nothing skipped names only the captured',
+		'done states no count: the card shows how many the project holds, once',
 		of({ ...base, job: job('applied', { result: { taken: 3, unchanged: 0, skipped: [] } }) })
-			.text === '3 captured',
+			.text === 'Up to date',
 	);
 	check(
 		'done with nothing to take says so',
@@ -1081,11 +1093,11 @@ console.log('6. the callback');
 		status.body,
 	);
 	check(
-		'which the page reads as "<n> captured, 1 skipped"',
+		'which the page reads as "Up to date, 1 skipped"',
 		view.infoShotCaptureView(view.infoShotCaptureStatusFrom(status.body), {
 			readOnly: false,
 			starting: false,
-		}).text === `${N - 1} captured, 1 skipped`,
+		}).text === 'Up to date, 1 skipped',
 	);
 
 	// The other project's play fails on the player.
@@ -1407,6 +1419,64 @@ console.log('10. the gates');
 	);
 	check('nor the client key or who asked', !/acme|requestedBy|clientKey/.test(answers), answers);
 	await callBack(running.body.job.jobRef, { status: 'failed', error: 'cancelled' });
+}
+
+// ── 11. What Publish asks of the table (§8.3; its behaviour is `check:info-shot-publish`) ────────
+console.log("11. Publish's statements");
+{
+	const snapshotId = '20261207T101530Z-3fa9';
+	const scope = C;
+	const first = await jobs.requestInfoShotCapture(
+		scope,
+		{
+			source: { kind: 'snapshot', snapshotId },
+			reason: 'publish',
+			userId: null,
+			basis: 'AT-PUBLISH',
+		},
+		deps,
+	);
+	check(
+		'a basis the caller read is on the row from the start',
+		first.started && first.job.basis === 'AT-PUBLISH' && first.job.state === 'queued',
+		first.job,
+	);
+	const playing = (await first.submission)!;
+	check(
+		"and stays the job's after the hand-over, which read the project's own",
+		playing.state === 'playing' && playing.basis === 'AT-PUBLISH',
+		[playing.state, playing.basis, playing.error],
+	);
+	check('the project counts as capturing', (await jobs.capturingProjects()).has('game_c'));
+	const newer = '20261207T111111Z-0a0b';
+	check(
+		'a publish of other art does not adopt the job',
+		(await jobs.adoptInfoShotCapture(playing, newer, 'OTHER-ART')) === false &&
+			(await store.getInfoShotJob(playing.jobRef))?.snapshotId === snapshotId,
+	);
+	const adopted = await jobs.adoptInfoShotCapture(playing, newer, 'AT-PUBLISH');
+	const row = await store.getInfoShotJob(playing.jobRef);
+	check(
+		'one of the same art does: the row names the newer snapshot, and its /progress clock is not reset',
+		adopted === true &&
+			row?.snapshotId === newer &&
+			row.draftId === snapshotId &&
+			row.updatedAt.getTime() === playing.updatedAt.getTime(),
+		row,
+	);
+	await callBack(playing.jobRef, { status: 'failed', error: 'cancelled' });
+	check(
+		'a job that has ended is not adopted, and the project no longer counts as capturing',
+		(await jobs.adoptInfoShotCapture(playing, snapshotId, 'AT-PUBLISH')) === false &&
+			!(await jobs.capturingProjects()).has('game_c'),
+	);
+	const byHand = await startPlaying(C);
+	check(
+		'a capture started in /config is never adopted',
+		(await jobs.adoptInfoShotCapture(byHand, newer, byHand.basis ?? '')) === false &&
+			(await store.getInfoShotJob(byHand.jobRef))?.snapshotId === null,
+	);
+	await callBack(byHand.jobRef, { status: 'failed', error: 'cancelled' });
 }
 
 console.log(`\n${checks} checks, ${failures} failed`);

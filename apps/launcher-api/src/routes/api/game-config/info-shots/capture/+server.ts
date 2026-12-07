@@ -1,10 +1,9 @@
 import { error, json } from '@sveltejs/kit';
 import { requireGameConfigAccess } from '$lib/server/gameConfigAccess';
 import {
-	infoShotCaptureStatus,
 	infoShotJobView,
+	readInfoShotCapture,
 	requestInfoShotCapture,
-	resumeInfoShotCapture,
 } from '$lib/server/infoShotJobs';
 import { InfoShotPlayRefusal } from '$lib/server/infoShotPlay';
 import { requireProjectScope } from '$lib/server/toolScope';
@@ -30,14 +29,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	const user = await requireGameConfigAccess(locals);
 	const scope = await requireProjectScope(user, url.searchParams.get('project'));
 	try {
-		const status = await infoShotCaptureStatus(scope);
-		if (status.job?.state !== 'playing') return json(status, { headers: NO_STORE });
-		const job = await resumeInfoShotCapture(scope).catch((e) => {
-			console.error(`info-shot job ${status.job?.jobRef}: not resumed:`, e);
-			return null;
-		});
-		const settled = job !== null && job.state !== 'playing';
-		return json(settled ? await infoShotCaptureStatus(scope) : status, { headers: NO_STORE });
+		return json(await readInfoShotCapture(scope), { headers: NO_STORE });
 	} catch {
 		throw error(502, 'Failed to read the capture status.');
 	}

@@ -116,6 +116,12 @@ export interface SnapshotMeta {
 	/** Objects + bytes copied from `deploy/`. */
 	files: number;
 	bytes: number;
+	/**
+	 * Set on a snapshot that is another one's files with its info pages' images refreshed — the
+	 * feature pictures a capture took after that publish (`infoShotsRestage.ts`): the id it copies.
+	 * Everything else in it, `createdAt` and `by` included, is that snapshot's.
+	 */
+	infoShotsOf?: string;
 }
 
 export interface PublishedPointer {
@@ -313,6 +319,73 @@ export async function stageSnapshot(
 	}
 }
 
+/** One object of a snapshot's frozen `deploy/` copy. */
+export interface SnapshotFile {
+	/** Deploy-relative path. */
+	rel: string;
+	key: string;
+	size: number;
+	etag: string | null;
+}
+
+/** Every object of a snapshot's frozen `deploy/` copy. */
+export async function listSnapshotDeploy(
+	client: string,
+	project: string,
+	id: string,
+): Promise<SnapshotFile[]> {
+	const prefix = `${snapshotPrefix(client, project, id)}deploy/`;
+	return (await listAllObjects(prefix))
+		.filter((o) => !o.key.endsWith('/'))
+		.map((o) => ({
+			rel: o.key.slice(prefix.length),
+			key: o.key,
+			size: o.size,
+			etag: o.etag ?? null,
+		}));
+}
+
+/**
+ * Freeze a new, NOT YET LIVE snapshot out of objects that already exist: each of `files` is
+ * copied server-side to `deploy/<rel>`, `texts` are written beside them, and `bundle` becomes its
+ * `runtime.json`, last. For a snapshot derived from another one (`infoShotsRestage.ts`); Publish
+ * freezes the live `deploy/` tree with {@link stageSnapshot}. On failure the partial copy is
+ * removed and the error rethrown.
+ */
+export async function stageSnapshotFrom(
+	client: string,
+	project: string,
+	bundle: RuntimeBundle,
+	files: { rel: string; from: string; size: number }[],
+	texts: { rel: string; text: string }[],
+	meta: Omit<SnapshotMeta, 'id' | 'files' | 'bytes'>,
+): Promise<SnapshotMeta> {
+	const id = newSnapshotId();
+	const prefix = snapshotPrefix(client, project, id);
+	try {
+		await mapWithConcurrency(files, COPY_CONCURRENCY, async (file) => {
+			if (!(await copyObject(file.from, `${prefix}deploy/${file.rel}`))) {
+				throw new Error(`${file.from} vanished while being snapshotted`);
+			}
+		});
+		for (const { rel, text } of texts) {
+			await putObjectText(`${prefix}deploy/${rel}`, text, 'application/json');
+		}
+		await putObjectText(`${prefix}runtime.json`, JSON.stringify(bundle), 'application/json');
+		return {
+			...meta,
+			id,
+			files: files.length + texts.length,
+			bytes:
+				files.reduce((sum, file) => sum + file.size, 0) +
+				texts.reduce((sum, { text }) => sum + Buffer.byteLength(text), 0),
+		};
+	} catch (e) {
+		await deletePrefix(prefix).catch(() => undefined);
+		throw e;
+	}
+}
+
 /**
  * The retention rule, pure so it can be checked offline: newest first, capped at
  * {@link RETAINED_SNAPSHOTS}, and never dropping `current` — a game rolled back to an old snapshot
@@ -403,6 +476,36 @@ export async function commitSnapshot(
 		console.warn(`[published] ${project}: snapshot sweep failed (storage only):`, e),
 	);
 	return pointer;
+}
+
+class SupersededSnapshot extends Error {}
+
+/**
+ * {@link commitSnapshot}, but only while players are still on `over`: a publish or a rollback
+ * since then wins, and this answers null having changed nothing (the caller discards what it
+ * staged). The check is inside the pointer's compare-and-swap, so a publish racing it cannot be
+ * overwritten.
+ */
+export async function commitSnapshotOver(
+	client: string,
+	project: string,
+	meta: SnapshotMeta,
+	over: string,
+): Promise<PublishedPointer | null> {
+	let committed: Awaited<ReturnType<typeof updatePointer>>;
+	try {
+		committed = await updatePointer(client, project, (prev) => {
+			if (prev?.current !== over) throw new SupersededSnapshot();
+			return { version: 1, current: meta.id, snapshots: [meta, ...prev.snapshots] };
+		});
+	} catch (e) {
+		if (e instanceof SupersededSnapshot) return null;
+		throw e;
+	}
+	await sweep(client, project, committed.pointer, committed.dropped).catch((e) =>
+		console.warn(`[published] ${project}: snapshot sweep failed (storage only):`, e),
+	);
+	return committed.pointer;
 }
 
 export class UnknownSnapshotError extends Error {

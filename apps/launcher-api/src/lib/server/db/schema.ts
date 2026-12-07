@@ -1627,15 +1627,18 @@ export const infoShotJobs = pgTable(
 		projectKey: text('project_key')
 			.notNull()
 			.references(() => projects.key, { onDelete: 'cascade' }),
-		/** What was played: the project as saved, or the published snapshot `snapshotId` names. */
+		/** What was played: the project as saved, or a published snapshot. */
 		source: text('source').$type<'project' | 'snapshot'>().notNull(),
+		/** The published snapshot the pictures are for (§8.3): the one played (`draftId`), or a
+		 *  newer publish of the same art that found this job running. */
 		snapshotId: text('snapshot_id'),
 		reason: text('reason').$type<InfoShotJobReason>().notNull(),
 		requestedBy: text('requested_by').references(() => users.id, { onDelete: 'set null' }),
 		state: text('state').$type<InfoShotJobState>().notNull(),
-		/** `infoShotBasis` when the play was handed over: what its pictures are recorded at. */
+		/** What its pictures are recorded at: `infoShotBasis` when the play was handed over, or, for
+		 *  a Publish capture, as read before that publish assembled its snapshot. */
 		basis: text('basis'),
-		/** The frozen draft's id, or the snapshot's. */
+		/** The frozen draft's id, or the id of the snapshot that was played. */
 		draftId: text('draft_id'),
 		/** How many pictures the play was asked for. */
 		slots: integer('slots'),

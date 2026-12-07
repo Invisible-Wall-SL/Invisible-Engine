@@ -341,6 +341,7 @@ const FIXED = [
 	'editor/component-defaults',
 	'editor/component-defaults/backups',
 	'editor/components',
+	'game-maker/feature-pictures',
 	'game-maker/publish',
 	'launcher/register-game',
 	'launcher/publish-check',

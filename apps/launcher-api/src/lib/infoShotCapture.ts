@@ -1,7 +1,8 @@
 /**
  * A CAPTURE OF FEATURE PICTURES as its callers read it (`docs/design/game-info-pages.md` §8.2):
- * the job's states, what `/api/game-config/info-shots/capture` answers, and what `/config` says of
- * it. Pure and dependency-free: the server module, the page and the fixture share it.
+ * the job's states, what `/api/game-config/info-shots/capture` answers, what `/config` says of it,
+ * and what Publish decides and Game Maker says (§8.3). Pure and dependency-free: the server
+ * modules, the pages and the fixtures share it.
  */
 
 export const INFO_SHOT_JOB_STATES = ['queued', 'playing', 'applied', 'failed', 'expired'] as const;
@@ -23,12 +24,20 @@ export interface InfoShotJobSkip {
 	reason: string;
 }
 
+/**
+ * What became of a Publish capture's pictures in the published game (§8.3): `live` — players now
+ * boot a copy of that version with them; `unchanged` — the version already shipped these exact
+ * files; `superseded` — players are on another version by now, so they ship with the next publish.
+ */
+export type InfoShotRestage = 'live' | 'unchanged' | 'superseded';
+
 /** What a finished job did. `unchanged` are pictures an earlier reading of the same report had
- *  already stored, so they are this job's too. */
+ *  already stored, so they are this job's too. `restage` is on a Publish capture that stored one. */
 export interface InfoShotJobResult {
 	taken: number;
 	unchanged: number;
 	skipped: InfoShotJobSkip[];
+	restage?: InfoShotRestage;
 }
 
 /** A job as a caller sees it: no key, no URL, no secret. */
@@ -95,6 +104,12 @@ export interface InfoShotCaptureView {
 const pictures = (n: number): string => `${n} picture${n === 1 ? '' : 's'}`;
 const skipLines = (result: InfoShotJobResult | null): string[] =>
 	(result?.skipped ?? []).map((skip) => `${skip.block}: ${skip.reason}`);
+/** A failed job's skipped slots, unless its error already gives the one reason they share. */
+function unsaidSkipLines(job: InfoShotJobView): string[] {
+	const reasons = new Set(job.result?.skipped.map((skip) => skip.reason));
+	const said = reasons.size === 1 && job.error?.includes([...reasons][0]);
+	return said ? [] : skipLines(job.result);
+}
 
 /**
  * The button's state from the status the server answered and the page's own: read-only, a start
@@ -140,12 +155,10 @@ export function infoShotCaptureView(
 	if (job?.state === 'failed' || job?.state === 'expired') {
 		const why = job.error?.trim();
 		const head = job.state === 'expired' ? 'Capture timed out' : 'Capture failed';
-		const reasons = new Set(job.result?.skipped.map((skip) => skip.reason));
-		const said = reasons.size === 1 && why?.includes([...reasons][0]);
 		return {
 			tone: 'error',
 			text: why ? `${head}: ${why}` : head,
-			details: said ? [] : details,
+			details: unsaidSkipLines(job),
 			blocked,
 		};
 	}
@@ -158,11 +171,11 @@ export function infoShotCaptureView(
 		};
 	}
 	if (job?.state === 'applied') {
-		const captured = infoShotJobCaptured(job.result);
+		// How many the project holds is the card's own count, beside this: it is not said twice.
 		const skipped = job.result?.skipped.length ?? 0;
 		const text =
-			captured || skipped
-				? `${captured} captured${skipped ? `, ${skipped} skipped` : ''}`
+			infoShotJobCaptured(job.result) || skipped
+				? `Up to date${skipped ? `, ${skipped} skipped` : ''}`
 				: 'This game has no feature to picture';
 		return { tone: 'done', text, details, blocked };
 	}
@@ -203,5 +216,186 @@ export function infoShotCaptureStatusFrom(body: unknown): InfoShotCaptureStatus 
 		job: known && job ? { ...job, result: isResult(job.result) ? job.result : null } : null,
 		captured: typeof raw.captured === 'number' ? raw.captured : 0,
 		stale: raw.stale === true,
+	};
+}
+
+/** The job a status names as running, or null. */
+export const infoShotActiveJob = (status: InfoShotCaptureStatus | null): string | null =>
+	status?.job && isInfoShotJobActive(status.job.state) ? status.job.jobRef : null;
+
+export const INFO_SHOT_POLL_MS = 4000;
+export const INFO_SHOT_RETRY_MS = 15_000;
+
+/**
+ * What a page watching a capture does with one reading of its status (`next`, null when it could
+ * not be read) after the one it held: whether a job it saw running has ended (`landed`), and in
+ * how long to read again — only while a job is active, or until a first reading succeeds.
+ */
+export function infoShotWatchStep(
+	held: InfoShotCaptureStatus | null,
+	next: InfoShotCaptureStatus | null,
+): { landed: boolean; again: number | null } {
+	if (!next) return { landed: false, again: held ? INFO_SHOT_POLL_MS : INFO_SHOT_RETRY_MS };
+	const was = infoShotActiveJob(held);
+	const now = infoShotActiveJob(next);
+	return { landed: was !== null && now !== was, again: now ? INFO_SHOT_POLL_MS : null };
+}
+
+// ── Publish (§8.3) ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What a publish did about the game's feature pictures:
+ *  - `unsupported` — the kind has no capture script; `off` — the game has "Use captured pictures"
+ *    off; `nothing` — no shown rule would take a captured picture;
+ *  - `not-configured` — no capture service is deployed for this launcher;
+ *  - `fresh` — every picture the game would take is there, taken on this art;
+ *  - `started` — a capture of the published version was queued (`why`: pictures were missing, or
+ *    older than the art); `attached` — one was already running, and none was added;
+ *  - `not-started` — the capture could not be queued. The publish itself is not affected.
+ */
+export type InfoShotPublishCapture =
+	| { state: 'unsupported' | 'off' | 'nothing' | 'not-configured' }
+	| { state: 'fresh'; captured: number }
+	| { state: 'started'; jobRef: string; why: 'missing' | 'stale' }
+	| { state: 'attached'; jobRef: string }
+	| { state: 'not-started'; message: string };
+
+const PUBLISH_CAPTURE_STATES = [
+	'unsupported',
+	'off',
+	'nothing',
+	'not-configured',
+	'fresh',
+	'started',
+	'attached',
+	'not-started',
+] as const;
+
+/** The decision a publish answer carries (`featurePictures`), or null when it carries none. */
+export function infoShotPublishCaptureFrom(body: unknown): InfoShotPublishCapture | null {
+	if (body === null || typeof body !== 'object') return null;
+	const raw = body as { state?: unknown; jobRef?: unknown; captured?: unknown; message?: unknown };
+	const state = PUBLISH_CAPTURE_STATES.find((known) => known === raw.state);
+	if (!state) return null;
+	const jobRef = typeof raw.jobRef === 'string' ? raw.jobRef : '';
+	if (state === 'fresh') {
+		return { state, captured: typeof raw.captured === 'number' ? raw.captured : 0 };
+	}
+	if (state === 'started') {
+		return { state, jobRef, why: (raw as { why?: unknown }).why === 'stale' ? 'stale' : 'missing' };
+	}
+	if (state === 'attached') return { state, jobRef };
+	if (state === 'not-started') {
+		return { state, message: typeof raw.message === 'string' ? raw.message : '' };
+	}
+	return { state };
+}
+
+/**
+ * Whether a publish must capture: `stale` when the newest captured picture was taken on other art
+ * than `basis`; `missing` when a rule that would take a captured picture (`wanted`) has none —
+ * unless the project's last play already tried that rule on this art and could not take it
+ * (`lastJob`: its basis and the slots it skipped), so a picture that cannot be taken is not asked
+ * for again at every publish; else `fresh`. A play that failed outright, or expired, tried nothing.
+ */
+export function infoShotPublishNeed(input: {
+	wanted: readonly string[];
+	shots: readonly { source?: string; block?: string; basis?: string; capturedAt?: string }[];
+	basis: string;
+	lastJob: { basis: string | null; result: InfoShotJobResult | null } | null;
+}): 'fresh' | 'missing' | 'stale' {
+	const captures = input.shots.filter((shot) => shot.source === 'capture');
+	if (infoShotsStale(captures, input.basis)) return 'stale';
+	const pictured = new Set(captures.map((shot) => shot.block));
+	const tried = new Set(
+		input.lastJob?.basis === input.basis
+			? input.lastJob.result?.skipped.map((skip) => skip.block)
+			: [],
+	);
+	return input.wanted.some((block) => !pictured.has(block) && !tried.has(block))
+		? 'missing'
+		: 'fresh';
+}
+
+/** What Game Maker says of a game's feature pictures, under its publish result. */
+export interface InfoShotPublishLine {
+	tone: InfoShotCaptureTone;
+	/** `''` when there is nothing to say. */
+	text: string;
+	/** The reason behind a failure, or the pictures not taken and why: a tooltip, one line each. */
+	details: string[];
+}
+
+const NO_LINE: InfoShotPublishLine = { tone: 'idle', text: '', details: [] };
+const featurePictures = (n: number): string => `${n} feature picture${n === 1 ? '' : 's'}`;
+
+/**
+ * The line from what the publish decided (`decision`, null on a page that did not publish — it
+ * then follows a capture found running) and the capture's status as last read (`status`).
+ */
+export function infoShotPublishLine(
+	decision: InfoShotPublishCapture | null,
+	status: InfoShotCaptureStatus | null,
+): InfoShotPublishLine {
+	if (decision?.state === 'not-configured') {
+		return {
+			tone: 'off',
+			text: 'Feature pictures: capture is not set up',
+			details: [
+				'The capture service is not set up on this launcher, so the game was published with the pictures it already had.',
+			],
+		};
+	}
+	if (decision?.state === 'not-started') {
+		return {
+			tone: 'error',
+			text: 'Feature pictures not captured',
+			details: [decision.message || 'The capture could not be queued.', 'The game is published.'],
+		};
+	}
+	if (decision?.state === 'fresh') {
+		return { tone: 'done', text: `${featurePictures(decision.captured)}, up to date`, details: [] };
+	}
+	if (decision && decision.state !== 'started' && decision.state !== 'attached') return NO_LINE;
+	const job = status?.job;
+	if (!job)
+		return decision ? { tone: 'busy', text: 'Capturing feature pictures…', details: [] } : NO_LINE;
+	if (isInfoShotJobActive(job.state)) {
+		return { tone: 'busy', text: 'Capturing feature pictures…', details: [] };
+	}
+	const details = skipLines(job.result);
+	if (job.state === 'applied') {
+		const captured = infoShotJobCaptured(job.result);
+		if (!captured) return NO_LINE;
+		// A capture Game Config started is of the project: nothing published was given its pictures.
+		if (job.reason !== 'publish') {
+			return {
+				tone: 'warn',
+				text: `${featurePictures(captured)} captured in Game Config`,
+				details: ['The published game does not have them yet. Publish to ship them.', ...details],
+			};
+		}
+		return job.result?.restage === 'superseded'
+			? {
+					tone: 'warn',
+					text: `${featurePictures(captured)} captured for an earlier version`,
+					details: [
+						'Players are on another version by now. Publish again to ship them.',
+						...details,
+					],
+				}
+			: { tone: 'done', text: `${featurePictures(captured)} captured`, details };
+	}
+	const why = job.error?.trim();
+	// A play that ran and took nothing is not asked for again on the same art (`infoShotPublishNeed`).
+	const next = job.result ? '' : ' The next publish tries again.';
+	return {
+		tone: 'error',
+		text: 'Feature pictures not captured',
+		details: [
+			...(why ? [why] : []),
+			...unsaidSkipLines(job),
+			`The published game keeps the pictures it had.${next}`,
+		],
 	};
 }
