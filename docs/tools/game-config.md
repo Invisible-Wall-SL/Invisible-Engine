@@ -1463,7 +1463,7 @@ listed for translation.
 - **A rule's picture** (the row under its heading) — the button shows the picture the game draws
   beside the rule: a thumbnail and its name, tagged _default_ when it is the one the game gives the
   rule by itself (the wild on WILD, the scatter on SCATTER, the trigger symbol on the free-spins
-  rules, a coin on Hold and Win…), or _No picture_. Click it to open the picker, which has two
+  rules, a coin on Hold and Win…), or _No picture_. Click it to open the picker, which has three
   sources:
   - **Symbols** — every symbol of the dictionary, drawn in its static art from
     [Invisible Symbols](symbols-state-machine.md). Click one to use it. A symbol whose box shows
@@ -1471,18 +1471,46 @@ listed for translation.
   - **Art** — any region of the project's atlases and sheets, through the same region picker the
     Scene Editor uses: open a sheet, click a frame. Its **×** goes back to the default. A picked
     region ships with the game on the next publish even if no scene places it.
+  - **Images** — image files kept with this project, for a screenshot of the feature a rule
+    explains. The **+** icon uploads (several files at once), and so does dropping files on the
+    tab; the count beside it is how many the project holds, of 24. A file must be a PNG, WebP or
+    JPEG, at most 1 MB and 1600 px on its longer side, and not an animation. What is refused is
+    listed under the bar, by file, with the reason ("An info image is at most 1 MB; this one is
+    2.4 MB."); the other files of the same upload still go in. The name is made from your file's
+    name (lower case, spaces to `-`, numbered when taken — `Free Spins.PNG` becomes
+    `free-spins.png`), and the extension is the file's real type, whatever it was called. Click a
+    thumbnail to use it; hover for its pixel size and weight. An image no shown rule uses has a
+    **bin** on its thumbnail: it asks first, then removes the file from the project. An image a
+    rule shows has no bin — give that rule another picture and **Save** first (the server refuses
+    the delete while the saved game info still shows it, and says so). Images are uploaded and
+    deleted at once, not on Save; picking one for a rule is saved with the config. The game
+    ships only the images its shown rules use, and loads one when its info page first opens.
 
   While a rule has a picture, two menus beside the button set its **size** (_Small_, _Medium_,
   _Large_) and its **side** (_Left_, _Right_ of the text, or _Above_ it). The **bin** at the end
   of the row removes the picture (also a default one); the **reset** icon, shown when the rule has
   a default picture and is not showing it, brings that back. Problems show in the rule's card: a
-  picture naming a symbol the game does not have (amber — it draws nothing), or an art picture
+  picture naming a symbol the game does not have (amber — it draws nothing), an image the project
+  does not have (amber — it draws nothing; upload it again or pick another), or an art picture
   that does not name its sheet (red — pick it again in the Art tab).
+
+  **Size and side for an image.** A symbol or art picture is a small square beside its text, so
+  it starts _Medium_, _Left_. A screenshot starts **_Large_, _Above_**: it stands over its text,
+  as wide as the rules column allows. For an image the size is how much of the rules list's
+  height the picture may take — _Small_ 20%, _Medium_ 30%, _Large_ 45% — and, when it stands
+  _Left_ or _Right_ of the text, the same share of the column's width; _Above_ it may use the
+  whole column. The image is fitted inside that box at its own proportions and is never drawn
+  larger than the file, so a small file stays small: on Desktop a 1280 × 720 screenshot at
+  _Large_, _Above_ is about 503 × 283 of the 1920 × 1080 screen, and a 400 × 225 one stays
+  400 × 225. The box follows the layout (a taller page gives a taller picture), so check each
+  one in the preview.
 
 - **Preview** (right) — the selected page as the coded info screen states it, with every operator
   figure on (a sample bet range and credit value), in the chosen font and colours, over a chequered
   stand-in for the game so the background's opacity reads. Pictures are drawn at their size and
-  side; a rig symbol is a still of its static animation. Under it, a small frame draws the page
+  side; a rig symbol is a still of its static animation; an image is drawn at the share of the
+  rules column the game gives it on the layout picked under the preview, so switching the layout
+  resizes it. Under it, a small frame draws the page
   on one layout — pick _Desktop_, _Landscape_, _Tablet_ or _Portrait_ (clicking into a _Page
   bottom_ or _Page right_ field picks that layout): the page's background, the strip left to the
   HUD below the dashed line, a second strip on the right when the page has a right edge on that

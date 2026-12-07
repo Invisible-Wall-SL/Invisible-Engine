@@ -789,6 +789,76 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Game info pages Phase 6A, the launcher half: a rule's picture can be an image
+  file** (`docs/design/game-info-pages.md` §8.1; same branch; the schema is `game-config`'s
+  `{ kind: 'image', key }`, the runtime half is [engine.md](engine.md)). How to use it:
+  [tools/game-config](../tools/game-config.md) "Game info", the **Images** tab. ⏳ Built and
+  fixture-checked; not run against real R2 or in a published game (see _Not verified_).
+  - **Storage** (`infoShotsStorage.ts`, `projectPaths.ts`): `<client>/<project>/info-shots/<key>`
+    and `…/info-shots/index.json` = `{ version: 1, shots: { [key]: { w, h, bytes, source, … } } }`.
+    The index is shared, so every write is an ETag compare-and-swap, re-read and retried
+    (`updateInfoShots`); a missing index is created and a corrupt one replaced, on opposite
+    preconditions. `source` is `upload` here; `capture` and its `block` / `scenario` / `screen` /
+    `capturedAt` / `basis` are read and kept for Phase 6B, which writes them.
+  - **Upload checks** (`infoShotImage.ts`, pure): the type is the file's magic bytes, never its
+    name or the browser's type; the pixel size is read off the header (PNG `IHDR`, JPEG `SOFn`
+    with the EXIF quarter-turn applied, WebP `VP8 ` / `VP8L` / `VP8X`). Refused with a reason:
+    empty, over `INFO_IMAGE_MAX_BYTES`, not PNG / WebP / JPEG, animated (APNG, animated WebP),
+    longer edge over `INFO_IMAGE_MAX_EDGE`, a 25th image. The key is made on the server from the
+    file name's stem and the detected type, numbered past a taken one, written create-only;
+    `auto-` is kept for 6B's captures, so an upload never takes a key a capture rewrites.
+  - **Endpoints** (session + Game Config access + project scope, all `no-store`):
+    `GET / POST / DELETE /api/game-config/info-shots?project=` (POST is multipart `file`; DELETE
+    takes `&key=`) and `GET /api/game-config/info-shots/file?project=&key=` for the thumbnails.
+    A refusal is `{ error, message }` at 400 / 404 / 409 / 413 / 415; a lost index race is the
+    JSON 409 of `conflictResponse`. **Delete is refused (409 `in_use`) while a rule the SAVED game
+    info shows pictures the key** (`gameInfoImageRefs`); a hidden rule does not hold it.
+  - **Ship chain (rule 8):** exporter `infoShots` (`infoShotsExport.ts`, last in `EXPORTERS`)
+    copies only the images the saved game info's SHOWN rules use to `deploy/info-shots/<key>` and
+    writes `deploy/info-shots/index.json` = `{ [key]: { w, h } }`; with no image picture it writes
+    nothing and prunes the subtree. `bakeExports.mjs` (policy `optional`) and
+    `bake-editor-doc.mjs` embed the index as the bundle's `infoShots`; `RuntimeBundle.infoShots`
+    carries the same for an online game; both omit the field when empty, so a game with no image
+    picture is byte-identical. `info-shots` joined `GENERATED_SUBTREES`, so the version snapshot
+    and the pull carry the files. An image the saved config names but the project lacks is a
+    warning on the export and on the bake, never a failure.
+  - **`/config`** (`InfoImagePicker.svelte`, `GameInfoSection.svelte`, `InfoPicture.svelte`,
+    `infoPictures.ts`): the picker's third tab; the page load reads the image list beside its
+    other reads (`null` when unreadable — the tab then says so and offers a re-read, and no
+    missing-image warning is raised on a list nobody read). `pageIssues` adds
+    `unknownInfoImages`, so a rule naming an image the project lacks warns in its card and on
+    the server load. The preview sizes an image with the game's own `infoImageBox` /
+    `fitInfoImage` on the layout picked under it (`infoImagePreviewSize`).
+  - **Fix found on the way:** `setBlockPictureLayout` compared a new size / side against the
+    symbol defaults whatever the picture, so _Medium_ or _Left_ could never be stored for an
+    image (they read as "the default" and were dropped, leaving _Large_ / _Above_). It now asks
+    `infoPictureLayout` with the block's picture.
+  - **Guards:** new `check:game-info-shots` (104 checks over an in-memory R2 with ETags: header
+    parsing against `sharp`'s own reading of generated files, each refusal, key derivation, two
+    uploads racing on the index, a corrupt index, the 24 limit, delete rules, the export with
+    and without image pictures, `versionFiles`); `check:game-info-config` §9–§11 (the tab's
+    wiring, the setters on a live doc, the missing-image warning, the preview's sizes);
+    `check:exporter-registry` §7 (route → deploy → bundle → bake); the two routes in
+    `check:launcher-gates`. All chained from `pnpm check:game-info`.
+  - **Verified:** those gates; `check:svelte` at its baseline (44); and the Game info card in
+    Chromium through a throwaway harness with the endpoints mocked by the real checks
+    (`checkInfoShot`, `infoShotKeyFor`): two uploads, pick one, the preview on Desktop / Portrait
+    and at Medium / Left, delete an unused image (confirm, then gone), an oversized file refused
+    by name with the server's reason, a delete refused, a missing image's dashed box and amber
+    warning, an unread list.
+  - **Not verified:** the signed-in page against real R2 (a real multipart upload through
+    `adapter-node`, the thumbnail route, a real delete); a real Publish → bake → pull carrying
+    the files; the game drawing the image (the runtime half). Owner check: upload a screenshot
+    on a project, give a rule that picture, Save, Publish, open INFO in the game.
+  - **Open:** (a) a `setup` duplicate of a project (`projectDuplicate.ts` `SETUP_SUBFOLDERS`)
+    copies its config but not `info-shots/` (a `full` one copies both), so a copied rule's image
+    warns "not found" until one is uploaded — right for a reskin, whose screenshots are of the
+    old art, but not decided; (b) the preview repeats two
+    shares the coded page states inline in `InfoOverlay.svelte` (the list's top, 15%, and the
+    rules column, 80%) — they move to `engine-layout` when that page next changes; (c)
+    `buildBreakdown` counts `info-shots` under _other_; (d) `IconButton` has no upload glyph, so
+    the upload is the **+** icon.
+
 - 2026-12-07 — **Fix: on a game with a Hold and Win bonus, the Game info picture bin (and size,
   side, reword, reorder, add rule, rename page) did nothing** (owner-reported; same branch;
   launcher only, no republish). The section draws from `$state.snapshot(doc)`, but the setters in
