@@ -74,6 +74,7 @@ export const SERVICES = [
 			'scripts/current-games/lib/**',
 			'scripts/current-games/screens/**',
 			'scripts/current-games/costs.json',
+			'scripts/info-shots/**',
 			'scripts/playtest/headless-shell.mjs',
 			'scripts/mock-*.mjs',
 			'packages/engine-mechanics/package.json',
