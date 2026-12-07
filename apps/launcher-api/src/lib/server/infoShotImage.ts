@@ -1,4 +1,4 @@
-import { INFO_IMAGE_MAX_BYTES, INFO_IMAGE_MAX_EDGE } from 'game-config';
+import { INFO_IMAGE_MAX_BYTES, INFO_IMAGE_MAX_EDGE, INFO_SHOT_AUTO_PREFIX } from 'game-config';
 
 /**
  * What an info image upload is checked by, from its BYTES alone (`docs/design/game-info-pages.md`
@@ -223,7 +223,7 @@ const STEM_MAX = 63;
  * Keys starting `auto-` are the captured pictures' (`auto-<block>.webp`, §8.2), which a capture
  * rewrites in place; an upload never takes one, so a capture never overwrites an author's file.
  */
-export const CAPTURE_KEY_PREFIX = 'auto-';
+export const CAPTURE_KEY_PREFIX = INFO_SHOT_AUTO_PREFIX;
 
 /**
  * An upload's name as a key stem: the file name alone (no folder, no extension), accents dropped,

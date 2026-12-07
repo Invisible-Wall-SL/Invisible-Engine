@@ -1,4 +1,9 @@
-import { INFO_IMAGE_MAX_COUNT, gameInfoImageRefs, isInfoImageKey } from 'game-config';
+import {
+	INFO_IMAGE_MAX_COUNT,
+	featureShotsFromIndex,
+	gameInfoImageRefs,
+	isInfoImageKey,
+} from 'game-config';
 import { loadGameConfigDoc } from './gameConfigStorage';
 import {
 	InfoShotRefusal,
@@ -214,8 +219,10 @@ export async function addInfoShot(input: {
 
 /**
  * Delete one image. Refused while a rule the SAVED game info shows still pictures it
- * (`gameInfoImageRefs`): the game would ship a rule with an empty picture. A hidden rule's picture
- * does not hold it. The index entry goes first, so the list never names a file that is gone.
+ * (`gameInfoImageRefs`): the game would ship a rule with an empty picture. A captured feature
+ * shot is held the same way while a shown rule defaults to it — not once that rule has another
+ * picture or none, or the game has `info.autoShots` off. A hidden rule's picture does not hold it.
+ * The index entry goes first, so the list never names a file that is gone.
  */
 export async function removeInfoShot(
 	clientKey: string,
@@ -225,13 +232,26 @@ export async function removeInfoShot(
 	const unknown = () => new InfoShotRefusal(404, 'unknown_image', 'No such info image.');
 	if (!isInfoImageKey(key)) throw unknown();
 	const config = await loadGameConfigDoc(clientKey, projectKey);
-	if (config && gameInfoImageRefs(config).includes(key)) {
-		throw new InfoShotRefusal(
-			409,
-			'in_use',
-			`A rule of the saved game info shows "${key}". Give that rule another picture and save, ` +
-				'then delete the image.',
-		);
+	if (config) {
+		const { doc: index } = await loadInfoShots(clientKey, projectKey);
+		const featureShots = featureShotsFromIndex(index.shots);
+		if (gameInfoImageRefs(config).includes(key)) {
+			throw new InfoShotRefusal(
+				409,
+				'in_use',
+				`A rule of the saved game info shows "${key}". Give that rule another picture and ` +
+					'save, then delete the image.',
+			);
+		}
+		if (gameInfoImageRefs(config, { featureShots }).includes(key)) {
+			throw new InfoShotRefusal(
+				409,
+				'in_use',
+				`"${key}" is the captured picture a rule of the saved game info shows by default. ` +
+					'Give that rule another picture or none, or turn "Use captured pictures" off, and ' +
+					'save, then delete the image.',
+			);
+		}
 	}
 	const { doc } = await updateInfoShots(clientKey, projectKey, (shots) => {
 		if (!(key in shots)) throw unknown();

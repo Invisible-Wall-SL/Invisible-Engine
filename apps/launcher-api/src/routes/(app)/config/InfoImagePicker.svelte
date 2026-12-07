@@ -7,6 +7,7 @@
 	import InfoPicture from './InfoPicture.svelte';
 	import {
 		infoImageFacts,
+		infoImageOrigin,
 		infoImageRefusal,
 		infoImagesFrom,
 		type InfoImage,
@@ -16,8 +17,9 @@
 	/**
 	 * The picture picker's Images tab (`docs/design/game-info-pages.md` §8.1): the project's info
 	 * images as thumbnails, an upload (the + button, or files dropped on the tab) and a bin on an
-	 * image no shown rule uses. The server decides what an upload is and what it is stored as; what
-	 * it refuses is said here, by file.
+	 * image no shown rule uses. A captured feature shot (§8.2) is tagged, and has no bin while a
+	 * shown rule defaults to it. The server decides what an upload is and what it is stored as;
+	 * what it refuses is said here, by file.
 	 */
 	let {
 		images = $bindable(),
@@ -33,7 +35,7 @@
 		projectKey: string;
 		/** The key the rule shows now (`''` ⇒ not an image). */
 		value: string;
-		/** Keys a rule the game shows pictures: those keep their file. */
+		/** Keys a rule the game shows pictures, by hand or by default: those keep their file. */
 		used: ReadonlySet<string>;
 		readOnly: boolean;
 		sources: InfoPictureSources;
@@ -146,7 +148,8 @@
 			PNG, WebP or JPEG, up to {INFO_IMAGE_MAX_BYTES / 1_000_000} MB and {INFO_IMAGE_MAX_EDGE} px on the
 			longer side, {INFO_IMAGE_MAX_COUNT} per project; an animation is not taken. Use + or drop files
 			here. The game ships only the images its shown rules use, and loads one when its info page first
-			opens. An image no shown rule uses has a bin.
+			opens. An image no shown rule uses has a bin. One tagged captured was taken by the pipeline for
+			a rule, which shows it by default: it has a bin once that rule has another picture or none.
 		</InfoTip>
 		{#if busy}<span class="count">Working…</span>{/if}
 	</div>
@@ -165,7 +168,7 @@
 					<button
 						type="button"
 						class="pick"
-						title="{image.key} — {infoImageFacts(image)}"
+						title="{image.key} — {infoImageFacts(image)}{infoImageOrigin(image)}"
 						aria-pressed={value === image.key}
 						onclick={() => onSelect(image.key)}
 						disabled={readOnly}
@@ -177,6 +180,7 @@
 							{sources}
 						/>
 						<span class="name">{image.key}</span>
+						{#if image.source === 'capture'}<span class="captured">captured</span>{/if}
 					</button>
 					{#if !used.has(image.key)}
 						<span class="bin">
@@ -267,6 +271,13 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-size: 10px;
+	}
+	.captured {
+		padding: 0 5px;
+		border-radius: 4px;
+		background: #23232d;
+		font-size: 10px;
+		color: #9a9aa8;
 	}
 	.bin {
 		position: absolute;

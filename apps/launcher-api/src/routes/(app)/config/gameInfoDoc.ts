@@ -10,6 +10,7 @@ import {
 	infoPictureLayout,
 	normalizeGameInfoConfig,
 	resolveGameInfo,
+	withoutInfoOverrides,
 	type GameConfigDoc,
 	type GameInfoBlock,
 	type GameInfoConfig,
@@ -20,6 +21,7 @@ import {
 	type InfoLayoutKind,
 	type GameInfoSectionConfig,
 	type GameInfoSectionKind,
+	type GameInfoShots,
 	type GameInfoTheme,
 } from 'game-config';
 
@@ -32,6 +34,11 @@ import {
  * generator off a plain copy as well (`rowsOf`, `generatedBlock`): the generator clones too.
  * `check:game-info-config` runs every setter on a live `$state` doc, a game with a pots overlay
  * among them, and re-normalizes.
+ *
+ * A rule's DEFAULT picture is its captured feature shot where the project has one (§8.2), so
+ * whatever reads or writes a picture takes the project's shots (`shots`, `infoPictures.ts`
+ * `infoFeatureShots`): the listing, the preview and the two picture setters. Without them a
+ * setter would take the symbol for the default and store nothing when the author picks it.
  */
 
 /** The context an operator's strictest launch gives: no RTP, no figures. A block missing from it but
@@ -97,11 +104,11 @@ export type InfoPageRow = {
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** The doc without its author's `info`: the generated pages. */
-const bare = (doc: GameConfigDoc): GameConfigDoc => {
-	const { info: _authored, ...rest } = doc;
-	return rest;
-};
+/** The most permissive context with the project's feature shots: what the listing resolves under. */
+const listingCtx = (shots: GameInfoShots): GameInfoContext => ({
+	...HARVEST_INFO_CTX,
+	featureShots: shots.featureShots,
+});
 
 /** The doc with every hidden page and block shown, so the section lists them all, in place. */
 function unhidden(doc: GameConfigDoc): GameConfigDoc {
@@ -114,14 +121,17 @@ function unhidden(doc: GameConfigDoc): GameConfigDoc {
 }
 
 /** Every page, hidden ones too, in the game's order, each with every block that can appear. */
-export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
+export function infoPageRows(doc: GameConfigDoc, shots: GameInfoShots = {}): InfoPageRow[] {
 	const info = doc.info;
-	const generated = resolveGameInfo(bare(doc), HARVEST_INFO_CTX).sections;
+	const ctx = listingCtx(shots);
+	const generated = resolveGameInfo(withoutInfoOverrides(doc), ctx).sections;
 	const bareIds = new Set(
-		resolveGameInfo(bare(doc), BARE_CTX).sections.flatMap((s) => s.blocks.map((b) => b.id)),
+		resolveGameInfo(withoutInfoOverrides(doc), BARE_CTX).sections.flatMap((s) =>
+			s.blocks.map((b) => b.id),
+		),
 	);
 	const customIds = new Set((info?.customSections ?? []).map((s) => s.id));
-	return resolveGameInfo(unhidden(doc), HARVEST_INFO_CTX).sections.map((section) => {
+	return resolveGameInfo(unhidden(doc), ctx).sections.map((section) => {
 		const config = info?.sections?.[section.id];
 		const gen = generated.find((s) => s.id === section.id);
 		const genBlocks = new Map((gen?.blocks ?? []).map((b) => [b.id, b]));
@@ -214,9 +224,10 @@ export function infoCustomBlockIssues<I extends { path: string }>(
 	return issues.filter((i) => i.path === at || i.path.startsWith(`${at}.`));
 }
 
-/** What the game shows, under `ctx` (the preview passes {@link PREVIEW_INFO_CTX}). */
-export const previewGameInfo = (doc: GameConfigDoc, ctx: GameInfoContext = PREVIEW_INFO_CTX) =>
-	resolveGameInfo(doc, ctx);
+/** What the game shows with the project's feature shots, every operator figure on
+ *  ({@link PREVIEW_INFO_CTX}). */
+export const previewGameInfo = (doc: GameConfigDoc, shots: GameInfoShots = {}) =>
+	resolveGameInfo(doc, { ...PREVIEW_INFO_CTX, featureShots: shots.featureShots });
 
 // ─── writes ──────────────────────────────────────────────────────────────────────────────────
 
@@ -367,9 +378,15 @@ export function setBlockHidden(
 	});
 }
 
-/** The block as the generator states it, before the author's `info` — read as {@link rowsOf} reads. */
-const generatedBlock = (doc: GameConfigDoc, sectionId: string, blockId: string) =>
-	resolveGameInfo(plain(bare(doc)), HARVEST_INFO_CTX)
+/** The block as the generator states it, before the author's overrides — read as {@link rowsOf}
+ *  reads. Its picture is the default: with `shots`, the rule's feature shot where it has one. */
+const generatedBlock = (
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	shots: GameInfoShots = {},
+) =>
+	resolveGameInfo(plain(withoutInfoOverrides(doc)), listingCtx(shots))
 		.sections.find((s) => s.id === sectionId)
 		?.blocks.find((b) => b.id === blockId);
 
@@ -434,16 +451,17 @@ const samePicture = (a: GameInfoPicture | undefined, b: GameInfoPicture | undefi
  * The picture drawn beside a block: a symbol, an atlas region (`{ kind: 'art', key }`, the scoped
  * `<manifest>::<region>` ref the region picker returns), one of the project's info images
  * (`{ kind: 'image', key }`, its file name) or `{ kind: 'none' }`. `undefined` is the default: a
- * generated block's generated picture, an author block's none. A generated block's generated
- * picture stores nothing.
+ * generated block's generated picture — its feature shot (`shots`) where it has one, else its
+ * symbol — an author block's none. A generated block's generated picture stores nothing.
  */
 export function setBlockPicture(
 	doc: GameConfigDoc,
 	sectionId: string,
 	blockId: string,
 	picture: GameInfoPicture | undefined,
+	shots: GameInfoShots = {},
 ): void {
-	const gen = generatedBlock(doc, sectionId, blockId);
+	const gen = generatedBlock(doc, sectionId, blockId, shots);
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
 		const custom = section.custom?.find((c) => c.id === blockId);
@@ -471,8 +489,9 @@ export function setBlockPictureLayout<K extends keyof GameInfoPictureLayout>(
 	blockId: string,
 	field: K,
 	value: GameInfoPictureLayout[K] | undefined,
+	shots: GameInfoShots = {},
 ): void {
-	const gen = generatedBlock(doc, sectionId, blockId);
+	const gen = generatedBlock(doc, sectionId, blockId, shots);
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
 		const custom = section.custom?.find((c) => c.id === blockId);
@@ -532,6 +551,15 @@ export function deleteCustomBlock(doc: GameConfigDoc, sectionId: string, blockId
 		if (!section) return;
 		section.custom = (section.custom ?? []).filter((c) => c.id !== blockId);
 		if (section.blockOrder) section.blockOrder = section.blockOrder.filter((x) => x !== blockId);
+	});
+}
+
+/** "Use captured pictures": on is the default and stores nothing; off stores `autoShots: false`,
+ *  and every rule goes back to its symbol default (a picture picked by hand is kept). */
+export function setInfoAutoShots(doc: GameConfigDoc, on: boolean): void {
+	edit(doc, (info) => {
+		if (on) delete info.autoShots;
+		else info.autoShots = false;
 	});
 }
 

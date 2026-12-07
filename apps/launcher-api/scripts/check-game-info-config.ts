@@ -14,7 +14,10 @@
  * (`infoPictures.ts`); the frame index the thumbnails read (`symbols/spriteIndex.ts`); an author
  * rule's own issues; the page wires the section; and an image picture (§8.1): its row, its own
  * default size and side, its size in the preview, the picker's list and refusals, and the warning
- * for an image the project does not have.
+ * for an image the project does not have; and a captured feature shot (§8.2): it is its rule's
+ * default picture in the rows and the preview, tagged, removed by the bin and brought back by
+ * reset, turned off for the game by "Use captured pictures", and kept from the Images tab's bin
+ * while a shown rule defaults to it.
  */
 
 import { readFileSync } from 'node:fs';
@@ -30,6 +33,8 @@ import {
 	LEGACY_INFO_COPY,
 	addHoldAndWinBonus,
 	bookOfThermopylaePreset,
+	gameInfoImageRefs,
+	infoShotAutoKey,
 	normalizeGameConfigDoc,
 	resolveGameInfo,
 	validateGameConfigDoc,
@@ -705,11 +710,34 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 		'9. the picker has a third tab, Images, which stores { kind: image, key } through setBlockPicture',
 		/PICK_TABS = \[[^\]]*id: 'symbols'[^\]]*id: 'art'[^\]]*id: 'images', label: 'Images'/s.test(section) &&
 			section.includes('{#each PICK_TABS as tab (tab.id)}') &&
-			/<InfoImagePicker\s+bind:images[\s\S]*?used=\{usedImages\}[\s\S]*?setBlockPicture\(doc, page\.id, b\.id, \{ kind: 'image', key \}\)/s.test(section), // prettier-ignore
+			/<InfoImagePicker\s+bind:images[\s\S]*?used=\{usedImages\}[\s\S]*?setBlockPicture\(doc, page\.id, b\.id, \{ kind: 'image', key \}, shots\)/s.test(section), // prettier-ignore
 	);
 	check(
 		'9. the images in use are read off the snapshot, never the live doc',
-		section.includes('gameInfoImageRefs(snapshot)') && !/gameInfoImageRefs\(doc\b/.test(section),
+		section.includes('gameInfoImageRefs(snapshot, shots)') &&
+			!/gameInfoImageRefs\(doc\b/.test(section),
+	);
+	const calls = (name: string) => [...section.matchAll(new RegExp(`\\b${name}\\(([^;]*?)\\)\\}`, 'gs'))].map((m) => m[1]); // prettier-ignore
+	check(
+		"9. the project's captured shots reach every resolver and every picture setter of the section",
+		section.includes('const shots = $derived(infoFeatureShots(images))') &&
+			section.includes('infoPageRows(snapshot, shots)') &&
+			section.includes('previewGameInfo(snapshot, shots)') &&
+			calls('setBlockPicture').length === 5 &&
+			calls('setBlockPictureLayout').length === 2 &&
+			[...calls('setBlockPicture'), ...calls('setBlockPictureLayout')].every((args) => /,\s*shots,?\s*$/.test(args)), // prettier-ignore
+		[calls('setBlockPicture'), calls('setBlockPictureLayout')],
+	);
+	check(
+		'9. "Use captured pictures" is a switch on the card with its help in a tooltip, and the capture controls have their place beside it',
+		/<input\s+type="checkbox"\s+checked=\{doc\.info\?\.autoShots !== false\}\s+onchange=\{\(e\) => setInfoAutoShots\(doc, e\.currentTarget\.checked\)\}[\s\S]{0,80}Use captured pictures<\/label/.test(section) && // prettier-ignore
+			section.includes('<InfoTip label="Captured pictures">') &&
+			section.includes('{@render captureControls?.()}') &&
+			section.includes('captureControls?: Snippet;'),
+	);
+	check(
+		'9. a rule showing a captured picture is tagged, beside the default tag',
+		/\{#if pictureState === 'default'\}<span class="tag">default<\/span>\{\/if\}\s*\{#if infoPictureCaptured\(b\.picture, imagesByKey\)\}<span[^>]*class="tag"[^>]*>captured<\/span/s.test(section), // prettier-ignore
 	);
 	check(
 		'9. the page holds the image list, hands it to the section and to the issues, and the load reads it',
@@ -727,6 +755,14 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 			picker.includes('askConfirm(') &&
 			picker.includes('{#if !used.has(image.key)}') &&
 			picker.includes('infoImageRefusal(res.status, body)'),
+	);
+	check(
+		'9. the Images tab tags a captured image, and the load keeps where each image came from',
+		picker.includes(
+			`{#if image.source === 'capture'}<span class="captured">captured</span>{/if}`,
+		) &&
+			picker.includes('{infoImageFacts(image)}{infoImageOrigin(image)}') &&
+			serverLoad.includes('infoImageOf(shot)'),
 	);
 	check(
 		'9. the Images tab says what it is in a tooltip, with icon buttons (no intro paragraph)',
@@ -833,6 +869,97 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	run('setBlockPicture', 'a key that is not an image file name is not stored',
 		(set) => set(doc, 'rules', HW, { kind: 'image', key: '../Config.JSON' }),
 		() => same(row(HW)?.picture, generatedPicture) && saved(doc).info === undefined); // prettier-ignore
+
+	// A captured feature shot is the rule's default (§8.2). The project's images are held as the
+	// page holds them — a `$state` list — and read as the section reads them.
+	const HW_SHOT = { kind: 'image', key: infoShotAutoKey(HW) } as const;
+	const WILD_SHOT = { kind: 'image', key: infoShotAutoKey('wild') } as const;
+	const images = live<pictures.InfoImage[]>([
+		{ key: HW_SHOT.key, w: 1280, h: 720, bytes: 90_000, source: 'capture', block: HW, capturedAt: '2026-12-07T10:00:00.000Z' }, // prettier-ignore
+		{ key: 'auto-holdandwin-old.webp', w: 1280, h: 720, bytes: 90_000, source: 'capture', block: HW, capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		{ key: WILD_SHOT.key, w: 1280, h: 720, bytes: 80_000, source: 'capture', block: 'wild', capturedAt: '2026-12-07T10:00:00.000Z' }, // prettier-ignore
+		{ key: 'mine.png', w: 640, h: 360, bytes: 20_000, source: 'upload', block: 'scatter' },
+	]);
+	const shots = pictures.infoFeatureShots(images);
+	const byKey = pictures.infoImagesByKey(images);
+	const shotRow = (id: string) =>
+		info
+			.infoPageRows(saved(doc), shots)
+			.find((p) => p.id === 'rules')
+			?.blocks.find((b) => b.id === id);
+	const previewed = (id: string) =>
+		info
+			.previewGameInfo(saved(doc), shots)
+			.sections.find((s) => s.id === 'rules')
+			?.blocks.find((b) => b.id === id);
+	const tags = (id: string) => {
+		const b = shotRow(id);
+		return [pictures.infoPictureState(b ?? {}), pictures.infoPictureCaptured(b?.picture, byKey)];
+	};
+	const used = () => gameInfoImageRefs(saved(doc), shots);
+	check(
+		"10. the project's shots: the newest capture of each rule, never an upload",
+		same(shots, { featureShots: { [HW]: HW_SHOT.key, wild: WILD_SHOT.key } }),
+		shots,
+	);
+	check(
+		'10. a rule with a captured shot shows it by default: tagged default and captured, large and above',
+		same(shotRow(HW)?.picture, HW_SHOT) &&
+			same(shotRow(HW)?.generatedPicture, HW_SHOT) &&
+			same(tags(HW), ['default', true]) &&
+			shotRow(HW)?.pictureSize === 'large' &&
+			shotRow(HW)?.pictureSide === 'above' &&
+			same(previewed(HW)?.picture, HW_SHOT) &&
+			saved(doc).info === undefined,
+		shotRow(HW),
+	);
+	check(
+		'10. …a rule without one keeps its symbol, untagged; and without the shots every row is as before',
+		same(tags('scatter'), ['default', false]) &&
+			shotRow('scatter')?.picture?.kind === 'symbol' &&
+			same(row(HW)?.picture, generatedPicture),
+		shotRow('scatter'),
+	);
+	check('10. both captured defaults ship, and so keep their file', same(used(), [WILD_SHOT.key, HW_SHOT.key]), used()); // prettier-ignore
+	run('setBlockPicture', 'the bin removes a captured default for that rule',
+		(set) => set(doc, 'rules', HW, { kind: 'none' }, shots),
+		() => shotRow(HW)?.picture === undefined && same(stored(HW), { picture: { kind: 'none' } }) && same(tags(HW), ['removed', false]) && previewed(HW)?.picture === undefined); // prettier-ignore
+	check('10. …and its image is no longer in use, so the Images tab offers its bin', same(used(), [WILD_SHOT.key]), used()); // prettier-ignore
+	run('setBlockPicture', 'reset goes back to the captured picture and stores nothing',
+		(set) => set(doc, 'rules', HW, undefined, shots),
+		() => same(shotRow(HW)?.picture, HW_SHOT) && saved(doc).info === undefined); // prettier-ignore
+	run('setBlockPicture', "the rule's symbol is a choice over its captured default, and is stored",
+		(set) => set(doc, 'rules', HW, generatedPicture, shots),
+		() => same(shotRow(HW)?.picture, generatedPicture) && same(stored(HW), { picture: generatedPicture }) && same(tags(HW), ['own', false]) && shotRow(HW)?.pictureSize === 'medium'); // prettier-ignore
+	run('setBlockPicture', 'picking the captured picture by hand is the default again: nothing stored',
+		(set) => set(doc, 'rules', HW, HW_SHOT, shots),
+		() => same(tags(HW), ['default', true]) && saved(doc).info === undefined); // prettier-ignore
+	run('setBlockPicture', "another rule's captured picture is an own picture, still tagged captured",
+		(set) => set(doc, 'rules', 'scatter', WILD_SHOT, shots),
+		() => same(tags('scatter'), ['own', true]) && same(stored('scatter'), { picture: WILD_SHOT })); // prettier-ignore
+	info.setBlockPicture(doc, 'rules', 'scatter', undefined, shots);
+	run('setBlockPictureLayout', "a captured default's own size (large) stores nothing",
+		(set) => set(doc, 'rules', HW, 'pictureSize', 'large', shots),
+		() => saved(doc).info === undefined); // prettier-ignore
+	run('setBlockPictureLayout', '…medium is a choice on it, and is stored',
+		(set) => set(doc, 'rules', HW, 'pictureSize', 'medium', shots),
+		() => shotRow(HW)?.pictureSize === 'medium' && same(stored(HW), { pictureSize: 'medium' }) && same(shotRow(HW)?.picture, HW_SHOT)); // prettier-ignore
+	info.setBlockPictureLayout(doc, 'rules', HW, 'pictureSize', undefined, shots);
+	run('setInfoAutoShots', 'off: every rule is back on its symbol, and only the switch is stored',
+		(set) => set(doc, false),
+		() => same(saved(doc).info, { autoShots: false }) && same(shotRow(HW)?.picture, generatedPicture) && same(shotRow(HW)?.generatedPicture, generatedPicture) && same(tags(HW), ['default', false]) && shotRow('wild')?.picture?.kind === 'symbol' && same(previewed(HW)?.picture, generatedPicture) && used().length === 0); // prettier-ignore
+	run('setBlockPicture', 'off: a captured picture can still be picked by hand, and is then stored',
+		(set) => set(doc, 'rules', HW, HW_SHOT, shots),
+		() => same(tags(HW), ['own', true]) && same(stored(HW), { picture: HW_SHOT }) && same(used(), [HW_SHOT.key])); // prettier-ignore
+	info.setBlockPicture(doc, 'rules', HW, undefined, shots);
+	run('setInfoAutoShots', 'on again stores nothing',
+		(set) => set(doc, true),
+		() => saved(doc).info === undefined && same(shotRow(HW)?.picture, HW_SHOT)); // prettier-ignore
+	check(
+		'10. no image list (it could not be read): no shots, every rule on its symbol',
+		same(pictures.infoFeatureShots(null), { featureShots: {} }) &&
+			same(info.infoPageRows(saved(doc), pictures.infoFeatureShots(null)), rows()),
+	);
 
 	run('setBlockText', 'a reword',
 		(set) => set(doc, 'rules', HW, 'body', 'Six coins start the feature.'),
@@ -1001,12 +1128,31 @@ const issuesAt = (doc: GameConfigDoc, path: string) =>
 	check(
 		"11. the picker reads the endpoint's list, leaving out what has no size",
 		same(listed, [
-			{ key: 'a.png', w: 1280, h: 720, bytes: 214_000 },
-			{ key: 'b.webp', w: 8, h: 4, bytes: 0 },
+			{ key: 'a.png', w: 1280, h: 720, bytes: 214_000, source: 'upload' },
+			{ key: 'b.webp', w: 8, h: 4, bytes: 0, source: 'upload' },
 		]) &&
 			pictures.infoImagesFrom({ error: 'x' }) === null &&
 			pictures.infoImagesFrom(null) === null,
 		listed,
+	);
+	const captured = pictures.infoImagesFrom({
+		shots: [
+			{ key: 'auto-wild.webp', w: 1280, h: 720, bytes: 90_000, source: 'capture', block: 'wild', scenario: 'lines', screen: 'wild-win', capturedAt: '2026-12-07T10:00:00.000Z', basis: 'abc' }, // prettier-ignore
+			{ key: 'odd.png', w: 8, h: 4, bytes: 9, source: 'generated', block: '', capturedAt: 7 },
+		],
+	});
+	check(
+		'11. …and keeps where an image came from: a capture with its rule and its time, anything else an upload',
+		same(captured, [
+			{ key: 'auto-wild.webp', w: 1280, h: 720, bytes: 90_000, source: 'capture', block: 'wild', capturedAt: '2026-12-07T10:00:00.000Z' }, // prettier-ignore
+			{ key: 'odd.png', w: 8, h: 4, bytes: 9, source: 'upload' },
+		]) &&
+			same(pictures.infoFeatureShots(captured), { featureShots: { wild: 'auto-wild.webp' } }) &&
+			pictures.infoImageOrigin(captured![0]) === ', captured for wild' &&
+			pictures.infoImageOrigin(captured![1]) === '' &&
+			pictures.infoImageSrc('/r', 'p', 'auto-wild.webp', captured![0]) ===
+				'/r?project=p&key=auto-wild.webp&v=90000-1280x720-2026-12-07T10%3A00%3A00.000Z',
+		captured,
 	);
 	const first = listed?.[0];
 	check(

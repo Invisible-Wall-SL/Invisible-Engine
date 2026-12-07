@@ -15,7 +15,12 @@
  *   6. the export — only the images shown rules name ship to `deploy/info-shots/` with
  *      `index.json` = `{ [key]: { w, h } }`; a key the project lacks ships nothing and does not
  *      throw; with no image picture nothing is written and a previous export is pruned;
- *   7. the published snapshot keeps the shipped images (`versionFiles`).
+ *   7. the published snapshot keeps the shipped images (`versionFiles`);
+ *   8. a captured feature shot (§8.2 "Applying") — it ships as its rule's default picture with
+ *      that rule's `block` in the shipped index, from which the game derives the launcher's own
+ *      map; not for a rule the author gave another picture or none, a hidden rule or a game with
+ *      `info.autoShots` off; an upload's entry is `{ w, h }` as before; and it cannot be deleted
+ *      while a shown rule defaults to it.
  *
  *   pnpm --filter launcher-api check:game-info-shots   (run by the root `pnpm check:game-info`)
  *
@@ -92,10 +97,14 @@ const {
 	INFO_IMAGE_MAX_BYTES,
 	INFO_IMAGE_MAX_COUNT,
 	INFO_IMAGE_MAX_EDGE,
+	HARVEST_INFO_CTX,
 	bookOfThermopylaePreset,
+	featureShotsFromIndex,
 	gameInfoImageRefs,
+	infoShotAutoKey,
 	normalizeGameConfigDoc,
 	normalizeInfoShotsIndex,
+	resolveGameInfo,
 } = await import('game-config');
 const { InfoShotRefusal, checkInfoShot, infoShotKeyFor, infoShotStem, readImageHeader } =
 	await import('../src/lib/server/infoShotImage.ts');
@@ -674,6 +683,134 @@ check(
 		!kept.includes('sprites/unused/unused.png'),
 	kept,
 );
+
+// ── 8. captured feature shots ───────────────────────────────────────────────────────────────────
+console.log("8. a captured feature shot ships as its rule's default picture");
+const AUTO = 'info_auto';
+const autoFolder = `${SUB.infoShots(CLIENT, AUTO)}/`;
+const autoDeploy = `${SUB.deploy(CLIENT, AUTO)}/info-shots/`;
+/** A capture as the pipeline stores one: the file, then its index entry. */
+const capture = async (block: string, capturedAt: string, key = infoShotAutoKey(block)) => {
+	bucket.set(`${autoFolder}${key}`, { body: shotA, contentType: 'image/webp', rev: ++revision });
+	await updateInfoShots(CLIENT, AUTO, (shots) => {
+		shots[key] = { w: 1280, h: 720, bytes: shotA.length, source: 'capture', block, scenario: 'lines', screen: block, capturedAt, basis: 'b1' }; // prettier-ignore
+	});
+	return key;
+};
+const WILD = await capture('wild', '2026-12-07T10:00:00.000Z');
+const WILD_OLD = await capture('wild', '2026-12-01T10:00:00.000Z', 'auto-wild-old.webp');
+const AWARD = await capture('freeSpins.award', '2026-12-07T10:00:00.000Z');
+const GHOST = await capture('holdAndWin.gone', '2026-12-07T10:00:00.000Z');
+const OWN = (await upload('own.png', shotB, AUTO)).key;
+// An upload's entry never makes a default, whatever it carries.
+await updateInfoShots(CLIENT, AUTO, (shots) => {
+	shots[OWN].block = 'scatter';
+});
+const projectShots = async () => featureShotsFromIndex((await loadInfoShots(CLIENT, AUTO)).doc.shots); // prettier-ignore
+check(
+	"the project's shots: the newest capture of each rule, never an upload",
+	same(await projectShots(), { 'freeSpins.award': AWARD, 'holdAndWin.gone': GHOST, wild: WILD }),
+	await projectShots(),
+);
+const SHOT_SIZE = { w: 1280, h: 720 };
+const autoIndex = () => JSON.parse(text(`${autoDeploy}index.json`));
+const savedAuto = () => normalizeGameConfigDoc(JSON.parse(text(gameConfigDocKey(CLIENT, AUTO)))) as GameConfigDoc; // prettier-ignore
+/** The rules page as resolved with one map of shots: every block's id and picture. */
+const picturesWith = (featureShots: Record<string, string>) =>
+	resolveGameInfo(savedAuto(), { ...HARVEST_INFO_CTX, featureShots })
+		.sections.flatMap((s) => s.blocks)
+		.map((b) => [b.id, b.picture ?? null]);
+/** The game reads the shipped index; the launcher the project's. Both must draw the same pages. */
+const gameAgrees = async () =>
+	same(
+		picturesWith(featureShotsFromIndex(normalizeInfoShotsIndex(autoIndex()))),
+		picturesWith(await projectShots()),
+	);
+
+saveConfig(undefined, AUTO);
+const defaults = await exportInfoShots(CLIENT, AUTO);
+check(
+	'a game with no info block ships the shots its shown rules default to, each with its rule',
+	same(defaults, { shots: { [WILD]: { ...SHOT_SIZE, block: 'wild' }, [AWARD]: { ...SHOT_SIZE, block: 'freeSpins.award' } }, missing: [] }), // prettier-ignore
+	defaults,
+);
+check(
+	'…the files and the index, nothing else: not an older capture, one for a rule the game lacks, or an unused upload',
+	same(under(autoDeploy), [`${autoDeploy}${AWARD}`, `${autoDeploy}${WILD}`, `${autoDeploy}index.json`]) && same(autoIndex(), defaults.shots), // prettier-ignore
+	under(autoDeploy),
+);
+check(
+	'the game derives the same shots from the shipped index, and draws the same pictures',
+	same(featureShotsFromIndex(normalizeInfoShotsIndex(autoIndex())), { 'freeSpins.award': AWARD, wild: WILD }) && // prettier-ignore
+		(await gameAgrees()) &&
+		same(picturesWith(featureShotsFromIndex(normalizeInfoShotsIndex(autoIndex()))).filter(([, p]) => (p as { kind?: string } | null)?.kind === 'image').map(([id]) => id), ['wild', 'freeSpins.award']), // prettier-ignore
+);
+
+saveConfig({ sections: { rules: { blocks: { wild: { picture: { kind: 'none' } }, scatter: { picture: image(OWN) } } } } }, AUTO); // prettier-ignore
+const overridden = await exportInfoShots(CLIENT, AUTO);
+check(
+	"a rule the author gave no picture ships no shot; an upload's entry is { w, h } as before",
+	same(overridden, { shots: { [OWN]: { w: 600, h: 800 }, [AWARD]: { ...SHOT_SIZE, block: 'freeSpins.award' } }, missing: [] }) && // prettier-ignore
+		same(Object.keys(autoIndex()[OWN]), ['w', 'h']) &&
+		!bucket.has(`${autoDeploy}${WILD}`) &&
+		(await gameAgrees()),
+	overridden,
+);
+
+saveConfig({ sections: { rules: { blocks: { wild: { picture: { kind: 'none' } }, scatter: { picture: image(WILD) } } } } }, AUTO); // prettier-ignore
+const byHand = await exportInfoShots(CLIENT, AUTO);
+check(
+	'a shot picked by hand for another rule ships once, and the game still draws what the launcher does',
+	same(Object.keys(byHand.shots), [WILD, AWARD]) && byHand.shots[WILD].block === 'wild' && (await gameAgrees()) && same(picturesWith(featureShotsFromIndex(normalizeInfoShotsIndex(autoIndex()))).filter(([id]) => id === 'wild' || id === 'scatter'), [['wild', null], ['scatter', image(WILD)]]), // prettier-ignore
+	byHand,
+);
+
+saveConfig({ sections: { rules: { blocks: { wild: { hidden: true } } } } }, AUTO);
+check("a hidden rule's shot does not ship", same(Object.keys((await exportInfoShots(CLIENT, AUTO)).shots), [AWARD]) && (await gameAgrees())); // prettier-ignore
+
+// A captured file R2 lost: reported, its rule falls back to its symbol in the game.
+saveConfig(undefined, AUTO);
+bucket.delete(`${autoFolder}${AWARD}`);
+console.warn = () => {};
+let lostShot: Awaited<ReturnType<typeof exportInfoShots>>;
+try {
+	lostShot = await exportInfoShots(CLIENT, AUTO);
+} finally {
+	console.warn = realWarn;
+}
+check(
+	'a captured shot whose file is gone is reported and left out of the index',
+	same(lostShot, { shots: { [WILD]: { ...SHOT_SIZE, block: 'wild' } }, missing: [AWARD] }) &&
+		same(featureShotsFromIndex(normalizeInfoShotsIndex(autoIndex())), { wild: WILD }),
+	lostShot,
+);
+bucket.set(`${autoFolder}${AWARD}`, { body: shotA, contentType: 'image/webp', rev: ++revision });
+
+// Delete: a default a shown rule draws keeps its file.
+let defaultMessage = '';
+try {
+	await removeInfoShot(CLIENT, AUTO, WILD);
+} catch (e) {
+	if (e instanceof InfoShotRefusal && e.code === 'in_use') defaultMessage = e.message;
+}
+check(
+	'deleting a captured shot a shown rule defaults to is refused, saying how to free it',
+	defaultMessage.includes(WILD) && defaultMessage.includes('by default') && defaultMessage.includes('Use captured pictures') && bucket.has(`${autoFolder}${WILD}`), // prettier-ignore
+	defaultMessage,
+);
+check('…an older capture of the same rule is not held', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, WILD_OLD))) === 'ok' && !bucket.has(`${autoFolder}${WILD_OLD}`)); // prettier-ignore
+check('…nor one for a rule the game does not have', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, GHOST))) === 'ok'); // prettier-ignore
+check('…nor the upload (its entry names a rule, but an upload is no default)', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, OWN))) === 'ok'); // prettier-ignore
+
+saveConfig({ autoShots: false }, AUTO);
+check(
+	'with "Use captured pictures" off nothing ships: the registry\'s emptyResult, and the earlier export is pruned',
+	same(await exportInfoShots(CLIENT, AUTO), emptyResult) && under(autoDeploy).length === 0,
+	under(autoDeploy),
+);
+check('…and its shots can be deleted', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, AWARD))) === 'ok'); // prettier-ignore
+saveConfig({ sections: { rules: { blocks: { wild: { picture: { kind: 'symbol', id: 'S' } } } } } }, AUTO); // prettier-ignore
+check('a rule given another picture frees its shot too', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, WILD))) === 'ok' && same((await loadInfoShots(CLIENT, AUTO)).doc.shots, {})); // prettier-ignore
 
 console.log(
 	failures ? `\n${failures} of ${checks} FAILED` : `\nall ${checks} game-info shots checks passed`,

@@ -24,7 +24,7 @@ import { resolveToolScope } from '$lib/server/toolScope';
 import { getToolOverrides } from '$lib/server/userToolAccess';
 import { configSectionsOf } from 'game-config';
 import type { PageServerLoad } from './$types';
-import { infoSymbolArt, type InfoImage, type InfoSymbolArt } from './infoPictures';
+import { infoImageOf, infoSymbolArt, type InfoImage, type InfoSymbolArt } from './infoPictures';
 import { pageIssues, screensProjection } from './pageDoc';
 
 /**
@@ -92,14 +92,14 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			);
 		})
 		.catch((): Record<string, InfoSymbolArt> => ({}));
-	// The project's info images, for the same card's picture picker (its Images tab) and for the
-	// warning on a rule whose image is gone. One read of the folder's index, started with the
+	// The project's info images, for the same card's picture picker (its Images tab), for the
+	// captured feature shots its rules default to and for the warning on a rule whose image is gone. One read of the folder's index, started with the
 	// reads above; `null` when it fails, so the page neither lists nor warns from a guess.
 	const infoImagesRead = configRead
 		.then(async ({ doc: config }): Promise<InfoImage[] | null> => {
 			if (!config || !configSectionsOf(config).has('paylines')) return [];
 			const shots = await listInfoShots(clientKey, projectKey);
-			return shots.map(({ key, w, h, bytes }) => ({ key, w, h, bytes }));
+			return shots.flatMap((shot) => infoImageOf(shot) ?? []);
 		})
 		.catch((): InfoImage[] | null => null);
 

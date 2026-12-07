@@ -10,6 +10,7 @@ import {
 	INFO_PAGE_DEFAULT_BACKGROUND,
 	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
 	INFO_PICTURE_SCALE,
+	featureShotsFromIndex,
 	infoPageBottom,
 	infoPageBottomMax,
 	infoPageRight,
@@ -28,6 +29,9 @@ import type { SpriteHit } from '../symbols/spriteIndex';
  * against its default, and the page's colours and height as the preview states them. Pure — the
  * doc edits are `./gameInfoDoc`; `check:game-info-config` runs these.
  */
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+	typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The static binding of a symbols doc or of the coded defaults, as far as a thumbnail reads it. */
 type StaticCell = {
@@ -75,8 +79,37 @@ export function infoSymbolArt(
 	return out;
 }
 
-/** One of the project's info images (`/api/game-config/info-shots`): its file name and size. */
-export type InfoImage = { key: string; w: number; h: number; bytes: number };
+/**
+ * One of the project's info images (`/api/game-config/info-shots`): its file name and size, and
+ * where it came from — an author's `upload`, or a `capture` the pipeline took of the rule `block`
+ * (`docs/design/game-info-pages.md` §8.2), which is that rule's default picture.
+ */
+export type InfoImage = {
+	key: string;
+	w: number;
+	h: number;
+	bytes: number;
+	source: 'upload' | 'capture';
+	block?: string;
+	capturedAt?: string;
+};
+
+/** One row of the project's index as the page holds it; `undefined` for one with no size. An
+ *  unknown source reads as `upload`, the one that claims nothing. */
+export function infoImageOf(row: unknown): InfoImage | undefined {
+	if (!isRecord(row) || typeof row.key !== 'string') return undefined;
+	const { key, w, h, bytes, source, block, capturedAt } = row;
+	if (typeof w !== 'number' || typeof h !== 'number') return undefined;
+	return {
+		key,
+		w,
+		h,
+		bytes: typeof bytes === 'number' ? bytes : 0,
+		source: source === 'capture' ? 'capture' : 'upload',
+		...(typeof block === 'string' && block ? { block } : {}),
+		...(typeof capturedAt === 'string' && capturedAt ? { capturedAt } : {}),
+	};
+}
 
 /** What a rule's picture is drawn from, read once by the Game info section for all of them. */
 export type InfoPictureSources = {
@@ -97,28 +130,48 @@ export const infoImagesByKey = (images: readonly InfoImage[] | null) =>
 	images && Object.fromEntries(images.map((image) => [image.key, image]));
 
 /**
+ * The project's captured feature shots as the resolver takes them (`ctx.featureShots`,
+ * `{ [blockId]: imageKey }`): the reading the export and the game make of the same index
+ * (`game-config` `featureShotsFromIndex`). None while the list could not be read.
+ */
+export const infoFeatureShots = (images: readonly InfoImage[] | null) => ({
+	featureShots: featureShotsFromIndex(infoImagesByKey(images)),
+});
+
+/** Whether `picture` is one of the project's captured feature shots — a rule's default one, or
+ *  one picked by hand for another rule. */
+export const infoPictureCaptured = (
+	picture: GameInfoPictureRef | undefined,
+	images: Record<string, InfoImage> | null,
+): boolean => picture?.kind === 'image' && images?.[picture.key]?.source === 'capture';
+
+/** What a captured image adds to its facts in the picker (`, captured for wild`); nothing for an
+ *  upload. */
+export const infoImageOrigin = (image: InfoImage): string =>
+	image.source === 'capture' ? `, captured${image.block ? ` for ${image.block}` : ''}` : '';
+
+/**
  * Where an info image is read from: the scoped authoring route (`route`, its resolved path), never
- * a public URL. `v` is the image's size from the list, so a file deleted and uploaded again under
- * the same name is not answered from the browser's cache.
+ * a public URL. `v` is the image's size from the list — and a capture's time, a recapture being
+ * written over the same name — so a file replaced under its name is not answered from the
+ * browser's cache.
  */
 export function infoImageSrc(route: string, projectKey: string, key: string, image?: InfoImage) {
 	const query = new URLSearchParams({ project: projectKey, key });
-	if (image) query.set('v', `${image.bytes}-${image.w}x${image.h}`);
+	if (image) {
+		const taken = image.capturedAt ? `-${image.capturedAt}` : '';
+		query.set('v', `${image.bytes}-${image.w}x${image.h}${taken}`);
+	}
 	return `${route}?${query}`;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-	typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The images an answer of `/api/game-config/info-shots` lists (`shots`), or `null` when it lists
  *  none readable — the caller keeps the list it has. */
 export function infoImagesFrom(body: unknown): InfoImage[] | null {
 	if (!isRecord(body) || !Array.isArray(body.shots)) return null;
 	return body.shots.flatMap((shot): InfoImage[] => {
-		if (!isRecord(shot) || typeof shot.key !== 'string') return [];
-		const { key, w, h, bytes } = shot;
-		if (typeof w !== 'number' || typeof h !== 'number') return [];
-		return [{ key, w, h, bytes: typeof bytes === 'number' ? bytes : 0 }];
+		const image = infoImageOf(shot);
+		return image ? [image] : [];
 	});
 }
 
