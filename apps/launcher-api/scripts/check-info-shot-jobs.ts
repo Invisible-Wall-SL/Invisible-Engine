@@ -600,6 +600,27 @@ console.log('1. what the page says of each status');
 			failed.blocked === '',
 		failed,
 	);
+	const boot = 'the game refused to boot';
+	const sameReason = of({
+		...base,
+		job: job('failed', {
+			error: `No picture was taken: ${boot}`,
+			result: {
+				taken: 0,
+				unchanged: 0,
+				skipped: [
+					{ ...skipped[0], reason: boot },
+					{ ...skipped[0], block: 'scatter', reason: boot },
+				],
+			},
+		}),
+	});
+	check(
+		'failed for one reason every slot shares: said once, not once a slot',
+		sameReason.text === `Capture failed: No picture was taken: ${boot}` &&
+			sameReason.details.length === 0,
+		sameReason,
+	);
 	check(
 		'expired reads as timed out',
 		/^Capture timed out/.test(

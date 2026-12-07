@@ -88,6 +88,7 @@
 	import FamilySection from './FamilySection.svelte';
 	import type { ZoneArtRigs } from './zoneArtDoc';
 	import GameInfoSection from './GameInfoSection.svelte';
+	import InfoShotCapture from './InfoShotCapture.svelte';
 	import GameModesSection from './GameModesSection.svelte';
 	import WildsSections from './WildsSections.svelte';
 	import {
@@ -3324,7 +3325,16 @@
 				symbolArt={data.symbolArt}
 				pickSheets={data.pickSheets}
 				bind:images={infoImages}
-			/>
+			>
+				{#snippet captureControls()}
+					<InfoShotCapture
+						projectKey={data.projectKey}
+						readOnly={lease.readOnly}
+						{dirty}
+						bind:images={infoImages}
+					/>
+				{/snippet}
+			</GameInfoSection>
 		{/if}
 
 		<!-- Testing: slots only, the families `paylines` shows for (not in `CONFIG_SECTIONS`, which

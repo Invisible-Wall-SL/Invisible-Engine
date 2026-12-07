@@ -140,7 +140,14 @@ export function infoShotCaptureView(
 	if (job?.state === 'failed' || job?.state === 'expired') {
 		const why = job.error?.trim();
 		const head = job.state === 'expired' ? 'Capture timed out' : 'Capture failed';
-		return { tone: 'error', text: why ? `${head}: ${why}` : head, details, blocked };
+		const reasons = new Set(job.result?.skipped.map((skip) => skip.reason));
+		const said = reasons.size === 1 && why?.includes([...reasons][0]);
+		return {
+			tone: 'error',
+			text: why ? `${head}: ${why}` : head,
+			details: said ? [] : details,
+			blocked,
+		};
 	}
 	if (status.stale) {
 		return {
