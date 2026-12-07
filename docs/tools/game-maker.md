@@ -667,6 +667,35 @@ Validation panel marks each step that uses one). A **Hold and Win** game whose G
 no Hold and Win block (a project created before its config was seeded) gets **⚠ dealt plain
 lines** — open Game Config, save, and publish again.
 
+**Feature pictures.** A _feature picture_ is a screenshot of one of the game's features in play,
+shown beside its rule on the info pages (see
+[Game Config](./game-config.md), **Use captured pictures**). Publish takes them when a rule that
+shows one has none, or when the game's art has changed since they were taken. It does not wait
+for them: the game is published at once with the pictures it had, the capture runs on the server
+for a few minutes, and the published game gets the pictures when they land. One quiet line beside
+the publish notes says where that stands (hover its ⓘ for the reason or the detail):
+
+- _Capturing feature pictures…_ — a capture is running. You can leave the page; the line is there
+  again when you come back, for as long as the capture runs.
+- _5 feature pictures captured_ — they are in the published game. The row reloads on its own:
+  **Published versions** now has one more entry, tagged **+ feature pictures** (below). **Why**
+  lists any rule that could not be pictured, with the reason.
+- _5 feature pictures, up to date_ — nothing needed capturing.
+- _5 feature pictures captured for an earlier version_, in amber — they landed after players had
+  moved to another version (you rolled back, or published other art meanwhile). They are kept
+  with the project: publish again to ship them.
+- _5 feature pictures captured in Game Config_, in amber — a capture someone started from Game
+  Config was already running, so Publish started none. Its pictures are not in the published
+  game yet: publish again to ship them.
+- _Feature pictures not captured_, in red — the capture failed, timed out or could not be queued;
+  **Why** has the reason. The game is published and keeps the pictures it had. The next publish
+  tries again, unless the play ran and simply found nothing to picture.
+- _Feature pictures: capture is not set up_, in grey — this launcher has no capture service.
+
+No line means there is nothing to capture: the game's kind has no automatic pictures (arcade,
+match-3, card), **Use captured pictures** is off in Game Config, or no rule would show one. A
+project has one capture at a time, shared with Game Config's **Capture feature pictures** button.
+
 When it finishes, the page reloads the row to show the new state: a **Play ↗**
 link that opens the game exactly as players get it (the published version), a
 **Live ↗** link that opens the same game on your **current, unpublished** authoring
@@ -705,7 +734,9 @@ publish to ship them** when the scene layout has been saved after that version.
 When the game has more than one retained version, **Published versions (n)** opens
 the list: date, who published it, **engine <commit>** (the engine release that was
 live when it was published), a red **flow errors** tag on one an admin published
-past the flow check, and **live** on the one players get. **Make live**
+past the flow check, **+ feature pictures** on a version the launcher made itself (the version
+published at that time, with the feature pictures that were captured after it — nothing else in
+it differs from the entry below it), and **live** on the one players get. **Make live**
 on any other version switches players back to it after a confirmation. Nothing is
 rebuilt — it takes effect on each player's next load (the mock RGS deals players that
 version's math too), and you can switch forward again the same way. Making a version live changes the game's DATA only: the game
@@ -834,6 +865,10 @@ draft is **republished**, and its row says **shipped with N draft sounds** (hove
 names). While a bulk run is
 going, the per-project Publish buttons are disabled: publishes are deliberately
 serialised, because a publish is the launcher's most memory-hungry operation.
+
+A bulk run captures no feature pictures (the capture service plays one game at a time): each
+game is republished with the pictures its project holds. Publish a game on its own to retake
+them.
 
 Only one bulk run exists at a time; a second admin pressing the button gets told
 one is already going, and sees the same panel.

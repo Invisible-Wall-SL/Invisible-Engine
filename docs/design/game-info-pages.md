@@ -259,9 +259,9 @@ screens, seeded, then rebuilt by the author with their own art and fonts. Built 
 | 3 | `/config` Game info section + preview | invisible-game-config | browser click-through; `docs/tools/game-config.md` |
 | 4 | Scene Editor: `infoPage` role, sources, built-in cards, seeds, `<InfoScreens>` takeover, nav actions — built 2026-12-01 | invisible-components, engine-pixi-svelte | `check:info-screens` (in `check:game-info`); game without info screens byte-identical |
 | 5 | Owner feedback 2026-12-04 (§7): a picture per rule, authored page height per layout with the HUD visible and round-starting buttons locked, authored background / heading colours | engine-pixi-svelte, invisible-game-config | `check:game-info`, `check:info-screens`, stock-asset + runtime-bytes gates |
-| 6A | Feature screenshots (§8.1): picture kind `image`, upload in `/config`, the `info-shots` ship chain, lazy load + draw in the game | engine-pixi-svelte, invisible-game-config | `check:game-info` (+ an info-shots chain check), stock-asset + runtime-bytes gates; a game with no image picture byte-identical |
-| 6B | Automatic capture (§8.2): `scripts/info-shots/<kind>.json`, the draft-player info-shot play, the launcher job + **Capture feature pictures** in `/config` | infra-railway, invisible-game-config, the kind agents | job fixture (queue → callback → index), one real play per kind |
-| 6C | Capture at Publish when shots are missing or stale, re-stage when they land (§8.3) | invisible-game-maker | publish fixture: publish never waits; no capture loop |
+| 6A | Feature screenshots (§8.1): picture kind `image`, upload in `/config`, the `info-shots` ship chain, lazy load + draw in the game — built 2026-12-07 | engine-pixi-svelte, invisible-game-config | `check:game-info` (+ an info-shots chain check), stock-asset + runtime-bytes gates; a game with no image picture byte-identical |
+| 6B | Automatic capture (§8.2): `scripts/info-shots/<kind>.json`, the draft-player info-shot play, the launcher job + **Capture feature pictures** in `/config` — built 2026-12-07 | infra-railway, invisible-game-config, the kind agents | job fixture (queue → callback → index), one real play per kind |
+| 6C | Capture at Publish when shots are missing or stale, re-stage when they land (§8.3) — built 2026-12-07 | invisible-game-maker | publish fixture (`check:info-shot-publish`, in `check:game-info`): publish never waits; no capture loop |
 | 7 | Optional: an HTML/PDF rules document export from the same `GameInfo` for certification | invisible-game-config | — |
 
 Each phase is an engine/pipeline change: a branch, every current game builds and looks the same
@@ -626,6 +626,56 @@ or stale, it queues a capture against that snapshot; when the shots land, the sn
 (a data-only republish, which finds the basis current and queues nothing). Game Maker shows
 "feature pictures: capturing…" on the game until then. A failed capture leaves the published game as
 it was, with its symbol pictures.
+
+**6C — built (2026-12-07).** `infoShotPublish.ts` (the decision), `infoShotsRestage.ts` (the
+re-stage), the route `/api/game-maker/feature-pictures` and Game Maker's `FeaturePicturesLine`.
+Where it differs from the plan above:
+
+- **What Publish waits for.** Before the assemble it starts reading the project's basis; after the
+  snapshot is live it reads the image index and the latest job and writes at most one job row. The
+  freeze, the `/play`, an old job's `/cancel` and everything after run once it has answered. A
+  capture that cannot be queued is said in the publish's answer (`featurePictures`) and on the
+  game's row; it never fails the publish.
+- **When it starts one.** Only for a kind with a script, with the capture service set up, with
+  "Use captured pictures" on, and with at least one rule that would show a captured picture (a
+  rule the author gave a picture or removed one from is not counted). Then: a counted rule with no
+  captured picture is _missing_; the newest captured picture carrying another basis is _stale_.
+  A rule the last play could not picture, on the same basis, is not asked for again, so a game
+  with one feature the script cannot reach does not capture at every publish. A play that failed
+  outright or expired is tried again by the next publish.
+- **Basis, per source.** A `/config` capture plays the project and records the project's basis
+  when it starts. A Publish capture plays the snapshot and records the basis read before that
+  snapshot was assembled, so art saved while it assembled, or since, reads as newer than the
+  pictures. Nothing a publish, a capture or a re-stage writes is in the basis, so the next publish
+  of unchanged art starts none.
+- **The re-stage is a new snapshot, not new files in the old one.** A snapshot is served as
+  immutable: its bundle answers under an ETag that is its id (a returning player would be told 304
+  and keep the bundle without the pictures), and its files are cached for a year by URL. So when a
+  Publish capture lands, the launcher stages the snapshot's successor — the snapshot's own
+  `deploy/` objects copied server-side, each captured picture its published config shows copied
+  from the project, `info-shots/index.json`, and the same bundle with `infoShots` set — and moves
+  the pointer to it only if players are still on the snapshot it was made from (a compare-and-swap
+  on the pointer). Nothing is assembled or exported; the config is the published one; an uploaded
+  image stays the file that was published; the manifest, the game's row and its URL are not
+  written. The first snapshot stays in the version list (the successor is tagged _+ feature
+  pictures_), so a landed capture uses one of the five retained versions. Pictures that are
+  already what the snapshot ships make no successor.
+- **A snapshot players have left is not re-staged** (a rollback, or a publish of other art): the
+  pictures stay in the project and ship with the next publish, and Game Maker says so. A publish
+  of the same art that finds a Publish capture still running re-points that job at its own
+  snapshot, so the newer version gets the pictures.
+- **No loop.** The re-stage calls nothing that starts a capture, and a publish that finds the
+  pictures current starts none.
+- **A capture started in `/config`** that Publish finds running is left to finish and is not
+  doubled. Its pictures are of the project, so nothing published is re-staged; the next publish
+  ships them.
+- **Bulk publishes take no pictures.** Republish all / Republish stale and the Book-of migration
+  publish many games in a row, and the player plays one game at a time.
+- **A lost callback.** There is still no timer. Game Maker reads a game's capture status while a
+  capture is active on its row (the same read as `/config`'s, which asks the player at most every
+  30 seconds), and a publish that finds a job running asks too. With nobody on either page the job
+  stays `playing` until the next read or publish, which expires it at its ceiling (§8.2), deletes
+  its staging and, if it is a publish, starts another.
 
 ### 8.4 Costs and limits
 

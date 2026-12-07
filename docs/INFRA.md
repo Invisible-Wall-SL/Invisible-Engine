@@ -346,6 +346,12 @@ callback URL. One play at a time; the rest queue in memory.
     `X-Draft-Signature`, both with `DRAFT_PLAYER_SECRET`). The same `ORIGIN` rule applies. The
     capture is started in `/config` → Game info (**Capture feature pictures**); its job is a row
     of `info_shot_jobs` (`infoShotJobs.ts`).
+  - **Publish starts it too (Phase 6C, §8.3):** a single Publish in Game Maker queues one play of
+    the snapshot it just made when the game's feature pictures are missing or older than its art,
+    and returns without waiting. The play reads the published snapshot's files (no draft is
+    frozen). Bulk republishes and the Book-of migration queue none, so an engine release does not
+    line up one play per game. No new variable; with the service not configured a publish is as
+    it was.
   - **Not configured:** with `DRAFT_PLAYER_URL` or `DRAFT_PLAYER_SECRET` unset the button is off
     (_Capture is not set up_), the start answers 503 `no_player` and the callback route 503.
   - **A lost callback** (the launcher was redeploying while the player called) is recovered by a

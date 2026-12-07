@@ -1460,7 +1460,8 @@ listed for translation.
     - nothing — no capture has run for this project;
     - _Preparing the capture…_, then _Capturing 5 pictures…_ — one is running. The button is off
       until it ends: a project has one capture at a time, whoever started it;
-    - _5 captured, 1 skipped_ — the last capture's result. **Why**, beside it, lists each skipped
+    - _Up to date_, or _Up to date, 1 skipped_ — the last capture's result (the number of
+      pictures is the count beside the tick box). **Why**, beside it, lists each skipped
       rule and the reason (a wait timed out, the game has no such feature in play…). The new
       pictures show on their rules straight away, without a reload;
     - _This game has no feature to picture_ — none of its rules has a capture;
@@ -1474,6 +1475,10 @@ listed for translation.
     - _Capture is not set up_ — this launcher has no capture service; the button is off. Images
       you upload yourself (the **Images** tab) still work.
   - The button is also off while another author holds the config (read-only).
+  - **Publish takes them too.** Publishing from [Invisible Game Maker](./game-maker.md) captures
+    the pictures when a rule has none or the art has changed, after the game is live, and the
+    row here shows that capture the same way. You only need the button to see the pictures
+    before you publish.
 
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game

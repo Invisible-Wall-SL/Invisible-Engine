@@ -789,6 +789,20 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Game info pages Phase 6C: Publish captures the feature pictures** — built in
+  Game Maker; the whole entry is in [status/game-maker](game-maker.md) "Recent changes". What
+  changed here:
+  - **The row says the count once.** After a capture it read _5 captured_ beside the tick box and
+    again beside the button. The button's result is now _Up to date_ (or _Up to date, 1
+    skipped_, with **Why**); the count stays beside the tick box.
+  - **The row shows a Publish capture too**, as it shows its own: a project has one capture at a
+    time, whoever started it. `GET /api/game-config/info-shots/capture` now answers through
+    `readInfoShotCapture`, shared with Game Maker's status route, and `InfoShotCapture.svelte`
+    polls through `InfoShotCaptureWatch`, shared with Game Maker's line.
+  - **Verified:** `check:info-shot-jobs` (the wording, 132 checks) and the row in a throwaway
+    harness (Chromium): idle, capturing, done, done with a skip, stale — the count shown once in
+    each. **Not verified:** the signed-in `/config` page on the deployed launcher.
+
 - 2026-12-07 — **Game info pages Phase 6B, the job half: Capture feature pictures in `/config`**
   (`docs/design/game-info-pages.md` §8.2 "6B job half — built" for what differs from the plan;
   same branch). How to use it: [tools/game-config](../tools/game-config.md) "Game info",
