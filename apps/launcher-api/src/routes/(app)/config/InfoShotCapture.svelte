@@ -95,7 +95,7 @@
 	{/if}
 	{#if view.details.length}
 		<InfoTip label="Why">
-			{#each view.details as line (line)}
+			{#each view.details as line, i (i)}
 				<span class="line">{line}</span>
 			{/each}
 		</InfoTip>

@@ -153,7 +153,7 @@
 		</InfoTip>
 		{#if busy}<span class="count">Working…</span>{/if}
 	</div>
-	{#each refusals as refusal (refusal)}
+	{#each refusals as refusal, i (i)}
 		<p class="refusal">{refusal}</p>
 	{/each}
 	{#if images === null}

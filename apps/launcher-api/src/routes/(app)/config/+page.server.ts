@@ -93,8 +93,9 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		})
 		.catch((): Record<string, InfoSymbolArt> => ({}));
 	// The project's info images, for the same card's picture picker (its Images tab), for the
-	// captured feature shots its rules default to and for the warning on a rule whose image is gone. One read of the folder's index, started with the
-	// reads above; `null` when it fails, so the page neither lists nor warns from a guess.
+	// captured feature shots its rules default to and for the warning on a rule whose image is
+	// gone. One read of the folder's index, started with the reads above; `null` when it fails,
+	// so the page neither lists nor warns from a guess.
 	const infoImagesRead = configRead
 		.then(async ({ doc: config }): Promise<InfoImage[] | null> => {
 			if (!config || !configSectionsOf(config).has('paylines')) return [];

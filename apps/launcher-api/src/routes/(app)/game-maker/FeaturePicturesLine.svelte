@@ -55,7 +55,7 @@
 		<span class="status {line.tone}" role="status">{line.text}</span>
 		{#if line.details.length}
 			<InfoTip label="Why">
-				{#each line.details as detail (detail)}
+				{#each line.details as detail, i (i)}
 					<span class="line">{detail}</span>
 				{/each}
 			</InfoTip>
