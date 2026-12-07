@@ -16,9 +16,10 @@
  *   6. upsert the `games` registry row so the game shows in the portal,
  *   7. best-effort POST the test server's `/refresh`.
  *
- * Once the snapshot is live it also queues a capture of the game's feature pictures when they are
- * missing or older than its art (`infoShotPublish.ts`) — one row, never a wait: the pictures reach
- * the published game when the capture lands.
+ * Once the snapshot is live, on a deployment that has it switched on
+ * (`ENV.INFO_SHOT_PUBLISH_CAPTURE`), it also queues a capture of the game's feature pictures when
+ * they are missing or older than its art (`infoShotPublish.ts`) — one row, never a wait: the
+ * pictures reach the published game when the capture lands.
  *
  * "Publish" is a DATA + MANIFEST operation: re-running it re-snapshots + re-registers,
  * never rebuilds. Players boot the snapshot; authors (launcher links) boot live data.
@@ -93,7 +94,8 @@ export interface PublishResult {
 	snapshot: SnapshotMeta;
 	/** What this publish did about the game's feature pictures (`docs/design/game-info-pages.md`
 	 *  §8.3): queued a capture, found one running, found them current, or why none can be taken.
-	 *  Never blocking. Absent when the caller asked for none (`featurePictures: false`). */
+	 *  Never blocking. Absent when the caller asked for none (`featurePictures: false`) and when
+	 *  this deployment has Publish captures off (`ENV.INFO_SHOT_PUBLISH_CAPTURE`). */
 	featurePictures?: InfoShotPublishCapture;
 }
 
@@ -290,7 +292,7 @@ export async function publishGame(
 	};
 	// Started BEFORE the assemble: it reads what the pictures depend on as the snapshot will show it.
 	const queueFeaturePictures =
-		options.featurePictures === false
+		options.featurePictures === false || !ENV.INFO_SHOT_PUBLISH_CAPTURE
 			? null
 			: await featurePicturesOf(clientKey, projectKey, gameType);
 

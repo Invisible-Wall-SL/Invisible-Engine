@@ -72,24 +72,28 @@ export async function activeInfoShotJobProjects(): Promise<string[]> {
 }
 
 /**
- * Point an active Publish capture at a newer snapshot of the same art: the one its pictures are
- * for when it lands. Only a job whose `basis` is `basis` moves; answers the row when it did.
- * `updated_at` is left alone: it is the clock of the `/progress` turn ({@link touchInfoShotJob}).
+ * Point an active Publish capture at another snapshot of the same art: the one its pictures are
+ * for when it lands. A compare-and-swap on the snapshot it names now (`from`), so of two publishes
+ * the one that read the row first cannot undo the other's; only a job whose `basis` is `basis`
+ * moves. Answers the row when it did. `updated_at` is left alone: it is the clock of the
+ * `/progress` turn ({@link touchInfoShotJob}).
  */
 export async function retargetInfoShotJob(
 	jobRef: string,
-	snapshotId: string,
+	from: string,
+	to: string,
 	basis: string,
 ): Promise<InfoShotJob | null> {
 	const [job] = await getDb()
 		.update(infoShotJobs)
-		.set({ snapshotId })
+		.set({ snapshotId: to })
 		.where(
 			and(
 				eq(infoShotJobs.jobRef, jobRef),
 				active,
 				eq(infoShotJobs.reason, 'publish'),
 				eq(infoShotJobs.source, 'snapshot'),
+				eq(infoShotJobs.snapshotId, from),
 				eq(infoShotJobs.basis, basis),
 			),
 		)
@@ -135,7 +139,29 @@ export async function claimInfoShotJob(
 	return job ?? null;
 }
 
-/** An active job → a final state, once. */
+/** What a settle holds while it finishes a job: its claim, and the snapshot it re-staged for. */
+export interface InfoShotJobHold {
+	/** The `claimed_at` its {@link claimInfoShotJob} set: the row must still carry it. */
+	claimedAt: Date;
+	/** With it, the row must still name this snapshot (a publish may have re-pointed the job). */
+	snapshotId?: string | null;
+}
+
+const held = (hold: InfoShotJobHold) =>
+	and(
+		eq(infoShotJobs.claimedAt, hold.claimedAt),
+		hold.snapshotId === undefined
+			? undefined
+			: hold.snapshotId === null
+				? isNull(infoShotJobs.snapshotId)
+				: eq(infoShotJobs.snapshotId, hold.snapshotId),
+	);
+
+/**
+ * An active job → a final state, once. With `hold`, only while the row still carries the caller's
+ * claim: a settle that outlived its claim's lapse, and whose job another settle has since taken,
+ * moves nothing.
+ */
 export async function finishInfoShotJob(
 	jobRef: string,
 	end: {
@@ -146,31 +172,46 @@ export async function finishInfoShotJob(
 		slots?: number;
 	},
 	now: Date,
+	hold?: InfoShotJobHold,
 ): Promise<InfoShotJob | null> {
 	const [job] = await getDb()
 		.update(infoShotJobs)
 		.set({ ...end, updatedAt: now, finishedAt: now })
-		.where(and(eq(infoShotJobs.jobRef, jobRef), active))
+		.where(and(eq(infoShotJobs.jobRef, jobRef), active, hold && held(hold)))
 		.returning();
 	return job ?? null;
 }
 
-/** Give a claim back, so a settle that could not finish can be tried again at once. */
-export async function releaseInfoShotJob(jobRef: string, now: Date): Promise<void> {
+/** Give the caller's claim back, so a settle that could not finish can be tried again at once. */
+export async function releaseInfoShotJob(
+	jobRef: string,
+	now: Date,
+	claimedAt: Date,
+): Promise<void> {
 	await getDb()
 		.update(infoShotJobs)
 		.set({ claimedAt: null, updatedAt: now })
-		.where(and(eq(infoShotJobs.jobRef, jobRef), eq(infoShotJobs.state, 'playing')));
+		.where(
+			and(
+				eq(infoShotJobs.jobRef, jobRef),
+				eq(infoShotJobs.state, 'playing'),
+				eq(infoShotJobs.claimedAt, claimedAt),
+			),
+		);
 }
 
-/** Expire the project's job in `state` when it was created before `before`. Answers what it
- *  expired. */
+/**
+ * Expire the project's job in `state` when it was created before `before`. A job a settle holds
+ * (claimed since `lapsedBefore`) is left to that settle: expiring it would delete the staging it
+ * is reading. Answers what it expired.
+ */
 export async function expireInfoShotJobs(
 	projectKey: string,
 	state: (typeof INFO_SHOT_ACTIVE_STATES)[number],
 	before: Date,
 	error: string,
 	now: Date,
+	lapsedBefore: Date,
 ): Promise<InfoShotJob[]> {
 	return getDb()
 		.update(infoShotJobs)
@@ -180,6 +221,7 @@ export async function expireInfoShotJobs(
 				eq(infoShotJobs.projectKey, projectKey),
 				eq(infoShotJobs.state, state),
 				lt(infoShotJobs.createdAt, before),
+				or(isNull(infoShotJobs.claimedAt), lt(infoShotJobs.claimedAt, lapsedBefore)),
 			),
 		)
 		.returning();

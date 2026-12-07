@@ -13,7 +13,9 @@ import {
 	resumeInfoShotCapture,
 	type InfoShotCaptureDeps,
 } from './infoShotJobs';
+import { getInfoShotJob } from './infoShotJobsStore';
 import { infoShotBasis, planInfoShotSlots, type InfoShotScope } from './infoShotPlay';
+import { restageInfoShots } from './infoShotsRestage';
 import { listInfoShots } from './infoShotsStorage';
 import { mockContractOfBundle } from './mockContract';
 import { protocolFor } from './mockProtocol';
@@ -24,7 +26,8 @@ import type { RuntimeBundle } from './runtimeBundle';
  * for a capture: it reads what the pictures depend on before it assembles
  * ({@link beginPublishCapture}), and once its snapshot is live it decides and, at most, writes
  * one job row ({@link queuePublishCapture}). The play, its callback and the re-stage of the
- * published game (`infoShotsRestage.ts`) all happen after the publish has answered.
+ * published game (`infoShotsRestage.ts`) all happen after the publish has answered. `publishGame`
+ * calls none of this unless the deployment has it switched on (`ENV.INFO_SHOT_PUBLISH_CAPTURE`).
  *
  * BASIS. A picture's `basis` is the hash of the art it shows (`infoShotBasis`). A capture started
  * in `/config` plays the project as it is and records the project's basis at that moment. A
@@ -124,33 +127,46 @@ async function decide(
 	const basis = await start.basis;
 	if (!basis) throw new Error('What the pictures depend on could not be read.');
 
-	const last = await latestInfoShotJob(scope, deps);
-	if (last && isInfoShotJobActive(last.state)) {
-		await adoptInfoShotCapture(last, published.snapshotId, basis);
-		// A play whose callback was lost is asked about now, after this has answered.
-		void resumeInfoShotCapture(scope, deps).catch(() => undefined);
-		return { state: 'attached', jobRef: last.jobRef };
+	// Twice at most: a job that ends while this looks at it is decided on again, by what it left.
+	for (let pass = 0; ; pass++) {
+		const last = await latestInfoShotJob(scope, deps);
+		if (last && isInfoShotJobActive(last.state)) {
+			const adopted = await adoptInfoShotCapture(scope, last, published.snapshotId, basis);
+			const still = adopted || pass > 0 ? last : await getInfoShotJob(last.jobRef);
+			if (!still || !isInfoShotJobActive(still.state)) continue;
+			// A play whose callback was lost is asked about now, after this has answered.
+			void resumeInfoShotCapture(scope, deps).catch(() => undefined);
+			return { state: 'attached', jobRef: last.jobRef, adopted };
+		}
+		const shots = await listInfoShots(scope.clientKey, scope.projectKey);
+		const { need, untaken } = infoShotPublishNeed({ wanted, shots, basis, lastJob: last });
+		if (need === 'fresh') {
+			// The snapshot shipped the pictures its export read. A capture that landed while it
+			// assembled is in the project and not in it: it is given them now, after this has
+			// answered (nothing is written when it already ships them).
+			void restageInfoShots(scope, published.snapshotId).catch((e) =>
+				console.warn(`[publish] ${scope.projectKey}: its feature pictures were not checked:`, e),
+			);
+			const captured = new Set(wanted);
+			return {
+				state: 'fresh',
+				captured: shots.filter((s) => s.source === 'capture' && captured.has(s.block ?? '')).length,
+				untaken: untaken.length,
+			};
+		}
+		const { started, job } = await requestInfoShotCapture(
+			scope,
+			{
+				source: { kind: 'snapshot', snapshotId: published.snapshotId },
+				reason: 'publish',
+				userId: published.userId,
+				basis,
+			},
+			deps,
+		);
+		if (started) return { state: 'started', jobRef: job.jobRef, why: need };
+		// Another request's job took the project's one slot between the read above and the insert.
+		const adopted = await adoptInfoShotCapture(scope, job, published.snapshotId, basis);
+		return { state: 'attached', jobRef: job.jobRef, adopted };
 	}
-	const shots = await listInfoShots(scope.clientKey, scope.projectKey);
-	const need = infoShotPublishNeed({ wanted, shots, basis, lastJob: last });
-	if (need === 'fresh') {
-		const captured = new Set(wanted);
-		return {
-			state: 'fresh',
-			captured: shots.filter((s) => s.source === 'capture' && captured.has(s.block ?? '')).length,
-		};
-	}
-	const { started, job } = await requestInfoShotCapture(
-		scope,
-		{
-			source: { kind: 'snapshot', snapshotId: published.snapshotId },
-			reason: 'publish',
-			userId: published.userId,
-			basis,
-		},
-		deps,
-	);
-	return started
-		? { state: 'started', jobRef: job.jobRef, why: need }
-		: { state: 'attached', jobRef: job.jobRef };
 }

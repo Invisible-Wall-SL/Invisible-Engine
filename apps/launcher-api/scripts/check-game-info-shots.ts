@@ -48,7 +48,17 @@ let afterRead: { key: string; run: () => void } | null = null;
 const r2Url = new URL('../src/lib/server/r2.ts', import.meta.url).href;
 const realR2 = await import(r2Url);
 type Cond = { ifMatch?: string; ifNoneMatch?: string } | undefined;
+/** While it names a way to fail for a key, a write to that key fails that way. */
+let failWrite: ((key: string) => 'refused' | 'answer lost' | null) | null = null;
+/** Run before every server-side copy: where a check changes a source under the copier. */
+let onCopy: ((from: string) => void) | null = null;
 const write = (key: string, body: Uint8Array, contentType: string, cond: Cond) => {
+	const fail = failWrite?.(key);
+	if (fail === 'refused') throw new Error('fixture: R2 refused the write');
+	if (fail === 'answer lost') {
+		bucket.set(key, { body, contentType, rev: ++revision });
+		throw new Error('fixture: the write landed and its answer was lost');
+	}
 	const current = bucket.get(key);
 	if (cond?.ifNoneMatch === '*' && current) throw new realR2.ConflictError(key);
 	if (cond?.ifMatch && (!current || etagOf(current) !== cond.ifMatch)) {
@@ -80,14 +90,27 @@ mock.module(r2Url, {
 			write(key, new TextEncoder().encode(body), contentType, cond),
 		putObjectBytes: async (key: string, body: Uint8Array, contentType: string, cond: Cond) =>
 			write(key, body, contentType, cond),
-		copyObject: async (from: string, to: string, contentType?: string) => {
+		copyObject: async (from: string, to: string, contentType?: string, sourceEtag?: string) => {
+			onCopy?.(from);
 			const o = bucket.get(from);
-			if (o) bucket.set(to, { ...o, contentType: contentType ?? o.contentType, rev: ++revision });
-			return !!o;
+			if (!o || (sourceEtag && etagOf(o) !== sourceEtag)) return false;
+			bucket.set(to, { ...o, contentType: contentType ?? o.contentType, rev: ++revision });
+			return true;
 		},
 		deleteObject: async (key: string) => void bucket.delete(key),
 		deleteObjects: async (keys: string[]) => keys.forEach((key) => bucket.delete(key)),
 		listAllKeys: async (prefix: string) => under(prefix),
+		listAllObjects: async (prefix: string) =>
+			under(prefix).map((key) => ({
+				key,
+				size: bucket.get(key)!.body.length,
+				lastModified: 0,
+				etag: etagOf(bucket.get(key)!).replace(/"/g, ''),
+			})),
+		listObjects: async (prefix: string) => ({
+			keys: under(prefix).filter((key) => !key.slice(prefix.length).includes('/')),
+			prefixes: [],
+		}),
 		objectExists: async (key: string) => bucket.has(key),
 	},
 });
@@ -106,8 +129,14 @@ const {
 	normalizeInfoShotsIndex,
 	resolveGameInfo,
 } = await import('game-config');
-const { InfoShotRefusal, checkInfoShot, infoShotKeyFor, infoShotStem, readImageHeader } =
-	await import('../src/lib/server/infoShotImage.ts');
+const {
+	InfoShotRefusal,
+	checkInfoShot,
+	infoShotKeyFor,
+	infoShotStem,
+	readImageHeader,
+	stripImageMetadata,
+} = await import('../src/lib/server/infoShotImage.ts');
 const { addInfoShot, listInfoShots, loadInfoShots, removeInfoShot, updateInfoShots, readInfoShot } =
 	await import('../src/lib/server/infoShotsStorage.ts');
 const { exportInfoShots } = await import('../src/lib/server/infoShotsExport.ts');
@@ -456,9 +485,105 @@ bucket.set(infoShotsIndexKey(CLIENT, CORRUPT), {
 	contentType: 'application/json',
 	rev: ++revision,
 });
-check('a corrupt index reads as empty', same((await loadInfoShots(CLIENT, CORRUPT)).doc.shots, {}));
-const afterCorrupt = await upload('a.png', TINY.png, CORRUPT);
+/** Run with the server log caught: what an unreadable index is reported as. */
+const logged = async <T>(run: () => Promise<T>): Promise<{ value: T; log: string }> => {
+	const realError = console.error;
+	let log = '';
+	console.error = (...args: unknown[]) => void (log += `${args.join(' ')}\n`);
+	try {
+		return { value: await run(), log };
+	} finally {
+		console.error = realError;
+	}
+};
+const corruptRead = await logged(() => loadInfoShots(CLIENT, CORRUPT));
+check(
+	'a corrupt index reads as empty, and the log says so',
+	same(corruptRead.value.doc.shots, {}) && /does not parse/.test(corruptRead.log),
+	corruptRead.log,
+);
+const afterCorrupt = (await logged(() => upload('a.png', TINY.png, CORRUPT))).value;
 check('…and the next upload replaces it', same(afterCorrupt.shots.map((s) => s.key), ['a.png'])); // prettier-ignore
+
+// What the folder still holds is carried over: replacing the index drops no image.
+const REBUILT = 'info_rebuilt';
+const rebuiltFolder = `${SUB.infoShots(CLIENT, REBUILT)}/`;
+const keptKey = (await upload('kept one.png', shotB, REBUILT)).key;
+const wide = await bytesOf(flat(1280, 720).webp({ quality: 60 }));
+bucket.set(`${rebuiltFolder}auto-wild.webp`, { body: wide, contentType: 'image/webp', rev: ++revision }); // prettier-ignore
+await updateInfoShots(CLIENT, REBUILT, (shots) => {
+	shots['auto-wild.webp'] = { w: 1280, h: 720, bytes: wide.length, source: 'capture', block: 'wild', scenario: 'lines', screen: 'wild', capturedAt: '2026-12-07T10:00:00.000Z', basis: 'b1' }; // prettier-ignore
+});
+// Not images, and a capture's staging: none of them is an entry.
+for (const name of ['notes.txt', 'captures/dp_1/shot.webp']) {
+	bucket.set(`${rebuiltFolder}${name}`, { body: wide, contentType: 'x', rev: ++revision });
+}
+bucket.set(`${rebuiltFolder}broken.png`, { body: ascii('not a png'), contentType: 'image/png', rev: ++revision }); // prettier-ignore
+const TRUNCATED = '{"version":1,"shots":{"kept-one.png":{"w":600';
+bucket.set(infoShotsIndexKey(CLIENT, REBUILT), {
+	body: ascii(TRUNCATED),
+	contentType: 'application/json',
+	rev: ++revision,
+});
+const rebuilt = await logged(() => upload('new.png', TINY.png, REBUILT));
+check(
+	'an upload over a corrupt index keeps every image the folder holds, sized from its own bytes',
+	same(
+		rebuilt.value.shots.map((s) => [s.key, s.w, s.h, s.bytes, s.source]),
+		[
+			['auto-wild.webp', 1280, 720, wide.length, 'capture'],
+			[keptKey, 600, 800, shotB.length, 'upload'],
+			['new.png', 3, 2, TINY.png.length, 'upload'],
+		],
+	),
+	rebuilt.value.shots,
+);
+check(
+	'the text that did not parse is kept beside it, and the log names both',
+	text(`${rebuiltFolder}index.corrupt.json`) === TRUNCATED &&
+		/rebuilt from the folder with 3 image/.test(rebuilt.log) &&
+		JSON.parse(text(infoShotsIndexKey(CLIENT, REBUILT))).version === 1,
+	rebuilt.log,
+);
+check(
+	'the kept text is not an image: it is not listed, and not addressable as one',
+	!(await listInfoShots(CLIENT, REBUILT)).some((s) => s.key.includes('corrupt')) &&
+		(await readInfoShot(CLIENT, REBUILT, 'index.corrupt.json')) === null,
+);
+check(
+	'a rebuilt capture no longer names a rule (only the index knew it), and the next one of its rule replaces it',
+	same(featureShotsFromIndex((await loadInfoShots(CLIENT, REBUILT)).doc.shots), {}),
+);
+
+// A recording that fails takes the file back — unless the index turns out to list it.
+const ROLLBACK = 'info_rollback';
+const rollbackIndex = infoShotsIndexKey(CLIENT, ROLLBACK);
+const fails = async (run: () => Promise<unknown>) =>
+	run().then(
+		() => false,
+		() => true,
+	);
+failWrite = (key) => (key === rollbackIndex ? 'refused' : null);
+const refusedUpload = await fails(() => upload('refused.png', TINY.png, ROLLBACK));
+failWrite = null;
+check(
+	'the index write is refused: the upload fails and leaves no file',
+	refusedUpload && under(`${SUB.infoShots(CLIENT, ROLLBACK)}/`).length === 0,
+	under(`${SUB.infoShots(CLIENT, ROLLBACK)}/`),
+);
+failWrite = (key) => (key === rollbackIndex ? 'answer lost' : null);
+const lostAnswer = await fails(() => upload('landed.png', TINY.png, ROLLBACK));
+failWrite = null;
+check(
+	'the index write landed and its answer was lost: the file the index now lists is not deleted',
+	lostAnswer &&
+		bucket.has(`${SUB.infoShots(CLIENT, ROLLBACK)}/landed.png`) &&
+		same(
+			(await listInfoShots(CLIENT, ROLLBACK)).map((s) => s.key),
+			['landed.png'],
+		),
+	under(`${SUB.infoShots(CLIENT, ROLLBACK)}/`),
+);
 // An index a newer build wrote: unknown fields are dropped, an unknown source claims nothing.
 bucket.set(infoShotsIndexKey(CLIENT, CORRUPT), {
 	body: ascii(
@@ -811,6 +936,194 @@ check(
 check('…and its shots can be deleted', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, AWARD))) === 'ok'); // prettier-ignore
 saveConfig({ sections: { rules: { blocks: { wild: { picture: { kind: 'symbol', id: 'S' } } } } } }, AUTO); // prettier-ignore
 check('a rule given another picture frees its shot too', (await refusalOf(() => removeInfoShot(CLIENT, AUTO, WILD))) === 'ok' && same((await loadInfoShots(CLIENT, AUTO)).doc.shots, {})); // prettier-ignore
+
+// ── 9. what a camera wrote about a photo ────────────────────────────────────────────────────────
+console.log('9. an uploaded photo is stored without what its camera wrote about it');
+{
+	const photo = (orientation?: number) =>
+		bytesOf(
+			sharp({
+				create: {
+					width: 40,
+					height: 24,
+					channels: 3,
+					noise: { type: 'gaussian', mean: 128, sigma: 40 },
+				},
+			})
+				.jpeg({ quality: 90 })
+				.withExif({
+					IFD0: { Copyright: 'Fixture Owner', Make: 'PhoneCo', ImageDescription: 'at home' },
+					IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '51/1 30/1 0/1' },
+				})
+				.withMetadata(orientation ? { orientation } : {}),
+		);
+	const has = (bytes: Uint8Array, word: string) => Buffer.from(bytes).includes(word);
+	const pixels = async (bytes: Uint8Array) => [...(await sharp(bytes).raw().toBuffer())];
+	const upright = await photo();
+	const stripped = stripImageMetadata(upright);
+	const meta = await sharp(stripped).metadata();
+	check(
+		'the fixture photo carries an owner, a camera and a GPS position',
+		has(upright, 'Fixture Owner') && has(upright, 'PhoneCo') && has(upright, 'Exif'),
+	);
+	check(
+		'stripped, it carries none of them: no EXIF at all',
+		!has(stripped, 'Fixture Owner') &&
+			!has(stripped, 'PhoneCo') &&
+			!has(stripped, 'Exif') &&
+			meta.exif === undefined,
+		meta,
+	);
+	const scan = (bytes: Uint8Array) => {
+		const at = Buffer.from(bytes).indexOf(Buffer.from([0xff, 0xda]));
+		return Buffer.from(bytes.subarray(at)).toString('base64');
+	};
+	check(
+		"nothing is re-encoded: the scan is byte for byte the upload's, and it decodes to the same pixels",
+		stripped.length < upright.length &&
+			scan(stripped) === scan(upright) &&
+			same(await pixels(stripped), await pixels(upright)),
+		[upright.length, stripped.length],
+	);
+	check(
+		'it still passes the byte-sniffed checks, at the same size',
+		same(checkInfoShot(stripped), checkInfoShot(upright)) && checkInfoShot(stripped).type === 'jpg',
+		checkInfoShot(stripped),
+	);
+
+	const turned = await photo(6);
+	const turnedOut = stripImageMetadata(turned);
+	const turnedMeta = await sharp(turnedOut).metadata();
+	check(
+		'a photo held sideways keeps how it is turned, and nothing else',
+		turnedMeta.orientation === 6 &&
+			!has(turnedOut, 'Fixture Owner') &&
+			!has(turnedOut, 'PhoneCo') &&
+			same(checkInfoShot(turnedOut), { ...checkInfoShot(turned) }) &&
+			checkInfoShot(turnedOut).w === 24 &&
+			checkInfoShot(turnedOut).h === 40,
+		[turnedMeta.orientation, checkInfoShot(turnedOut)],
+	);
+	check(
+		'…and shows the same picture once turned',
+		same(
+			await pixels(await bytesOf(sharp(turnedOut).rotate())),
+			await pixels(await bytesOf(sharp(turned).rotate())),
+		),
+	);
+	check(
+		'stripping twice changes nothing more',
+		same([...stripImageMetadata(turnedOut)], [...turnedOut]) &&
+			stripImageMetadata(stripped) === stripped,
+	);
+
+	// A comment and an XMP packet are dropped the same way; the colour profile is not.
+	const segment = (marker: number, body: string) =>
+		Uint8Array.from([0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...Buffer.from(body, 'latin1')]); // prettier-ignore
+	const withExtras = new Uint8Array(
+		Buffer.concat([
+			TINY.jpg.subarray(0, 2),
+			segment(0xfe, 'shot on my phone'),
+			segment(0xe1, 'http://ns.adobe.com/xap/1.0/\0<x:xmpmeta author="me"/>'),
+			segment(0xed, 'Photoshop 3.0\0caption'),
+			segment(0xe2, 'ICC_PROFILE\0\x01\x01profile-bytes'),
+			TINY.jpg.subarray(2),
+		]),
+	);
+	const extrasOut = stripImageMetadata(withExtras);
+	check(
+		'a comment, an XMP packet and an IPTC block go; the colour profile stays',
+		!has(extrasOut, 'shot on my phone') &&
+			!has(extrasOut, 'xmpmeta') &&
+			!has(extrasOut, 'caption') &&
+			has(extrasOut, 'profile-bytes') &&
+			same(readImageHeader(extrasOut), readImageHeader(TINY.jpg)),
+		extrasOut.length,
+	);
+	check(
+		'a JPEG with nothing to drop, a PNG and a WebP come back as they were',
+		stripImageMetadata(TINY.jpg) === TINY.jpg &&
+			stripImageMetadata(TINY.png) === TINY.png &&
+			stripImageMetadata(TINY.webpExtended) === TINY.webpExtended,
+	);
+	const cut = upright.subarray(0, 40);
+	check(
+		'a JPEG cut short is left to the checks to refuse, not guessed at',
+		stripImageMetadata(cut) === cut && stripImageMetadata(new Uint8Array()).length === 0,
+	);
+
+	const EXIF = 'info_exif';
+	const stored = await upload('holiday.jpg', turned, EXIF);
+	const storedBytes = bucket.get(`${SUB.infoShots(CLIENT, EXIF)}/${stored.key}`)!.body;
+	check(
+		'an upload is stored stripped, and listed at the size of what is stored',
+		!has(storedBytes, 'Fixture Owner') &&
+			same([...storedBytes], [...turnedOut]) &&
+			same(
+				stored.shots.map((s) => [s.key, s.w, s.h, s.bytes]),
+				[['holiday.jpg', 24, 40, turnedOut.length]],
+			),
+		stored.shots,
+	);
+}
+
+// ── 10. a picture that is not the one the index describes ───────────────────────────────────────
+console.log('10. the export ships a picture at the size of the bytes it copied');
+{
+	const SIZED = 'info_sized';
+	const sizedFolder = `${SUB.infoShots(CLIENT, SIZED)}/`;
+	const sizedDeploy = `${SUB.deploy(CLIENT, SIZED)}/info-shots/`;
+	const KEY = infoShotAutoKey('wild');
+	const small = await bytesOf(flat(1280, 720).webp({ quality: 60 }));
+	const large = await bytesOf(flat(1600, 900).webp({ quality: 60 }));
+	const other = await bytesOf(flat(800, 450).webp({ quality: 60 }));
+	saveConfig(undefined, SIZED);
+	bucket.set(`${sizedFolder}${KEY}`, { body: small, contentType: 'image/webp', rev: ++revision });
+	await updateInfoShots(CLIENT, SIZED, (shots) => {
+		shots[KEY] = { w: 1280, h: 720, bytes: small.length, source: 'capture', block: 'wild', scenario: 'lines', screen: 'wild', capturedAt: '2026-12-07T10:00:00.000Z', basis: 'b1' }; // prettier-ignore
+	});
+	check(
+		"a file the index describes ships at the index's size",
+		same((await exportInfoShots(CLIENT, SIZED)).shots[KEY], { w: 1280, h: 720, block: 'wild' }),
+	);
+	// A capture has put its new file and not yet written the entry.
+	bucket.set(`${sizedFolder}${KEY}`, { body: large, contentType: 'image/webp', rev: ++revision });
+	const mid = await exportInfoShots(CLIENT, SIZED);
+	check(
+		'a file replaced ahead of its entry ships at the size its own bytes have',
+		same(mid.shots[KEY], { w: 1600, h: 900, block: 'wild' }) &&
+			same([...bucket.get(`${sizedDeploy}${KEY}`)!.body], [...large]) &&
+			same(JSON.parse(text(`${sizedDeploy}index.json`))[KEY], { w: 1600, h: 900, block: 'wild' }),
+		mid.shots,
+	);
+	// Replaced between being sized and being copied.
+	onCopy = (from) => {
+		if (from !== `${sizedFolder}${KEY}`) return;
+		onCopy = null;
+		bucket.set(from, { body: other, contentType: 'image/webp', rev: ++revision });
+	};
+	const realWarn2 = console.warn;
+	console.warn = () => {};
+	let raced: Awaited<ReturnType<typeof exportInfoShots>>;
+	try {
+		raced = await exportInfoShots(CLIENT, SIZED);
+	} finally {
+		console.warn = realWarn2;
+		onCopy = null;
+	}
+	check(
+		"a file replaced under the copy is left out, not shipped under the other one's size",
+		same(raced.missing, [KEY]) && !(KEY in raced.shots) && !bucket.has(`${sizedDeploy}${KEY}`),
+		raced,
+	);
+	const settled = await exportInfoShots(CLIENT, SIZED);
+	check(
+		'the next export ships what is there by then',
+		same(settled.shots[KEY], { w: 800, h: 450, block: 'wild' }) &&
+			same([...bucket.get(`${sizedDeploy}${KEY}`)!.body], [...other]),
+		settled.shots,
+	);
+}
 
 console.log(
 	failures ? `\n${failures} of ${checks} FAILED` : `\nall ${checks} game-info shots checks passed`,

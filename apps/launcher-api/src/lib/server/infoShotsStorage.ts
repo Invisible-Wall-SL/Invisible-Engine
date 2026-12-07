@@ -6,17 +6,21 @@ import {
 } from 'game-config';
 import { loadGameConfigDoc } from './gameConfigStorage';
 import {
+	CAPTURE_KEY_PREFIX,
 	InfoShotRefusal,
 	checkInfoShot,
 	infoShotContentType,
 	infoShotKeyFor,
+	stripImageMetadata,
 } from './infoShotImage';
-import { infoShotKey, infoShotsIndexKey } from './projectPaths';
+import { SUB, infoShotKey, infoShotsIndexKey } from './projectPaths';
 import {
 	ConflictError,
 	deleteObject,
 	getObjectBytes,
 	getObjectTextWithEtag,
+	listObjects,
+	objectExists,
 	precondition,
 	putObjectBytes,
 	putObjectText,
@@ -99,18 +103,60 @@ export function normalizeInfoShotsDoc(raw: unknown): InfoShotsDoc {
  * The index with its ETag. `etag` is the stored object's even when its text does not parse: a
  * missing index is created (`If-None-Match: *`) and a corrupt one replaced (`If-Match`), which a
  * single "no doc" answer could not tell apart — the corrupt one would refuse every write for good.
+ * A corrupt one reads as empty and comes back as `corrupt`, its text: the next write rebuilds the
+ * index from the folder before it replaces it ({@link updateInfoShots}).
  */
 export async function loadInfoShots(
 	clientKey: string,
 	projectKey: string,
-): Promise<{ doc: InfoShotsDoc; etag: string | null }> {
+): Promise<{ doc: InfoShotsDoc; etag: string | null; corrupt?: string }> {
 	const stored = await getObjectTextWithEtag(infoShotsIndexKey(clientKey, projectKey));
 	if (!stored) return { doc: normalizeInfoShotsDoc(null), etag: null };
 	try {
 		return { doc: normalizeInfoShotsDoc(JSON.parse(stored.text)), etag: stored.etag };
 	} catch {
-		return { doc: normalizeInfoShotsDoc(null), etag: stored.etag };
+		console.error(
+			`[info-shots] "${projectKey}": info-shots/index.json does not parse; it reads as empty ` +
+				'until the next upload or capture rebuilds it from the folder',
+		);
+		return { doc: normalizeInfoShotsDoc(null), etag: stored.etag, corrupt: stored.text };
 	}
+}
+
+/** Beside the index: the text of one that did not parse, kept when it is replaced. */
+const corruptIndexKey = (clientKey: string, projectKey: string): string =>
+	`${SUB.infoShots(clientKey, projectKey)}/index.corrupt.json`;
+
+/**
+ * The entries of an index that no longer parses, as far as the folder can give them back: every
+ * image in it, sized from its own bytes. What only the index knew is gone — a captured picture
+ * comes back as its file under an `auto-` key, with no rule, so it is listed and no longer a
+ * rule's default until it is captured again.
+ */
+async function entriesFromFolder(
+	clientKey: string,
+	projectKey: string,
+): Promise<Record<string, InfoShotEntry>> {
+	const prefix = `${SUB.infoShots(clientKey, projectKey)}/`;
+	const shots: Record<string, InfoShotEntry> = {};
+	for (const objectKey of (await listObjects(prefix)).keys.sort()) {
+		const key = objectKey.slice(prefix.length);
+		if (!isInfoImageKey(key) || Object.keys(shots).length >= INFO_IMAGE_MAX_COUNT) continue;
+		const stored = await getObjectBytes(objectKey);
+		if (!stored) continue;
+		try {
+			const header = checkInfoShot(stored.body);
+			shots[key] = {
+				w: header.w,
+				h: header.h,
+				bytes: stored.body.length,
+				source: key.startsWith(CAPTURE_KEY_PREFIX) ? 'capture' : 'upload',
+			};
+		} catch (e) {
+			if (!(e instanceof InfoShotRefusal)) throw e;
+		}
+	}
+	return shots;
 }
 
 export const infoShotRows = (doc: InfoShotsDoc): InfoShotRow[] =>
@@ -127,7 +173,8 @@ const CAS_ATTEMPTS = 4;
 
 /**
  * Read, change and CAS-save the index, re-reading on a lost race. `mutate` sees the CURRENT index
- * on each attempt, so a limit it checks holds against what others saved meanwhile.
+ * on each attempt, so a limit it checks holds against what others saved meanwhile. An index that
+ * does not parse is rebuilt from the folder first, so replacing it drops no image.
  */
 export async function updateInfoShots<T = void>(
 	clientKey: string,
@@ -135,7 +182,16 @@ export async function updateInfoShots<T = void>(
 	mutate: (shots: Record<string, InfoShotEntry>) => T,
 ): Promise<{ doc: InfoShotsDoc; value: T }> {
 	for (let attempt = 1; ; attempt++) {
-		const { doc, etag } = await loadInfoShots(clientKey, projectKey);
+		const { doc, etag, corrupt } = await loadInfoShots(clientKey, projectKey);
+		if (corrupt !== undefined) {
+			// About to be replaced: keep its text, and carry over every image the folder still holds.
+			await putObjectText(corruptIndexKey(clientKey, projectKey), corrupt, 'application/json');
+			doc.shots = await entriesFromFolder(clientKey, projectKey);
+			console.error(
+				`[info-shots] "${projectKey}": index.json rebuilt from the folder with ` +
+					`${Object.keys(doc.shots).length} image(s); the unreadable one is index.corrupt.json`,
+			);
+		}
 		const value = mutate(doc.shots);
 		try {
 			await putObjectText(
@@ -162,10 +218,13 @@ const tooMany = () =>
 const KEY_ATTEMPTS = 6;
 
 /**
- * Store one uploaded image: check its bytes (`checkInfoShot`), write it create-only under a key
- * derived from `name` (`infoShotKeyFor`), then record it in the index. A recording that fails (the
- * 25th image that won another upload's race, a CAS lost every time) deletes the object again, so
- * nothing is left that the index does not list.
+ * Store one uploaded image: drop what its camera wrote about it (`stripImageMetadata`), check its
+ * bytes (`checkInfoShot`), write it create-only under a key derived from `name`
+ * (`infoShotKeyFor`), then record it in the index. A recording that fails (the 25th image that
+ * won another upload's race, a CAS lost every time) deletes the object again, so nothing is left
+ * that the index does not list — unless the index turns out to list it after all (a write whose
+ * answer was lost), or cannot be read to tell: an unlisted file costs storage, a listed key with
+ * no file is a rule with an empty picture.
  */
 export async function addInfoShot(input: {
 	clientKey: string;
@@ -174,7 +233,8 @@ export async function addInfoShot(input: {
 	name: string;
 	bytes: Uint8Array;
 }): Promise<{ key: string; shots: InfoShotRow[] }> {
-	const { clientKey, projectKey, name, bytes } = input;
+	const { clientKey, projectKey, name } = input;
+	const bytes = stripImageMetadata(input.bytes);
 	const header = checkInfoShot(bytes);
 	const { doc: current } = await loadInfoShots(clientKey, projectKey);
 	if (Object.keys(current.shots).length >= INFO_IMAGE_MAX_COUNT) throw tooMany();
@@ -212,7 +272,11 @@ export async function addInfoShot(input: {
 		});
 		return { key, shots: infoShotRows(doc) };
 	} catch (e) {
-		await deleteObject(infoShotKey(clientKey, projectKey, key)).catch(() => undefined);
+		const listed = await loadInfoShots(clientKey, projectKey).then(
+			({ doc }) => key in doc.shots,
+			() => true,
+		);
+		if (!listed) await deleteObject(infoShotKey(clientKey, projectKey, key)).catch(() => undefined);
 		throw e;
 	}
 }
@@ -222,7 +286,9 @@ export async function addInfoShot(input: {
  * (`gameInfoImageRefs`): the game would ship a rule with an empty picture. A captured feature
  * shot is held the same way while a shown rule defaults to it — not once that rule has another
  * picture or none, or the game has `info.autoShots` off. A hidden rule's picture does not hold it.
- * The index entry goes first, so the list never names a file that is gone.
+ * The index entry goes first, so the list never names a file that is gone. A capture landing on
+ * the same key meanwhile writes its entry back: when the delete then took that capture's file,
+ * the entry it left is removed too (`applyInfoShotReport` covers the other order).
  */
 export async function removeInfoShot(
 	clientKey: string,
@@ -257,8 +323,14 @@ export async function removeInfoShot(
 		if (!(key in shots)) throw unknown();
 		delete shots[key];
 	});
-	await deleteObject(infoShotKey(clientKey, projectKey, key)).catch(() => undefined);
-	return infoShotRows(doc);
+	const objectKey = infoShotKey(clientKey, projectKey, key);
+	await deleteObject(objectKey).catch(() => undefined);
+	const after = await loadInfoShots(clientKey, projectKey);
+	if (!(key in after.doc.shots) || (await objectExists(objectKey))) return infoShotRows(doc);
+	const again = await updateInfoShots(clientKey, projectKey, (shots) => {
+		delete shots[key];
+	});
+	return infoShotRows(again.doc);
 }
 
 /** One image's bytes for a thumbnail, or null when the folder has no such file. */

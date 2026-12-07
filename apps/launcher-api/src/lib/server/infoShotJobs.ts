@@ -22,6 +22,7 @@ import {
 	releaseInfoShotJob,
 	retargetInfoShotJob,
 	touchInfoShotJob,
+	type InfoShotJobHold,
 } from './infoShotJobsStore';
 import {
 	InfoShotPlayRefusal,
@@ -37,6 +38,7 @@ import {
 import { restageInfoShots } from './infoShotsRestage';
 import { listInfoShots } from './infoShotsStorage';
 import { projectGameType } from './projects';
+import { livePointer } from './publishedRuntime';
 import { invalidateRuntimeBundle } from './runtimeBundleCache';
 
 /**
@@ -72,6 +74,10 @@ export const INFO_SHOT_PROGRESS_EVERY_MS = 30_000;
 /** A settle that has not finished in this long died; its claim can be taken again. */
 export const INFO_SHOT_CLAIM_LAPSE_MS = 2 * 60_000;
 const PLAYER_READ_TIMEOUT_MS = 5_000;
+/** Times a settle re-stages for the snapshot a publish has just re-pointed its job at. */
+const RESTAGE_ROUNDS = 3;
+/** Times a publish tries to take a running job for its snapshot (`adoptInfoShotCapture`). */
+const ADOPT_ATTEMPTS = 3;
 
 export interface InfoShotPlayer {
 	url: string;
@@ -98,6 +104,9 @@ export function infoShotCaptureConfigured(deps: InfoShotCaptureDeps = {}): boole
 	const player = playerOf(deps);
 	return Boolean(player.url && player.secret);
 }
+
+/** Whether Publish captures, and a landed capture moves a published pointer (`ENV`'s flag). */
+export const infoShotPublishCaptureOn = (): boolean => ENV.INFO_SHOT_PUBLISH_CAPTURE;
 
 /** The one URL a job's play calls back. The token binds it, so the job ref is signed too. */
 export function infoShotCallbackUrl(jobRef: string): string {
@@ -151,8 +160,11 @@ function readerOf(deps: InfoShotCaptureDeps): InfoShotPlayer {
 	};
 }
 
+/** A job whose settle is under way (claimed, and the claim has not lapsed) is not expired: the
+ *  settle is reading the staging an expiry deletes. */
 async function expireOldJobs(projectKey: string, deps: InfoShotCaptureDeps): Promise<void> {
 	const at = nowOf(deps);
+	const lapsedBefore = new Date(at.getTime() - INFO_SHOT_CLAIM_LAPSE_MS);
 	const expired = [
 		...(await expireInfoShotJobs(
 			projectKey,
@@ -160,6 +172,7 @@ async function expireOldJobs(projectKey: string, deps: InfoShotCaptureDeps): Pro
 			new Date(at.getTime() - INFO_SHOT_QUEUED_CEILING_MS),
 			'It was never handed to the capture service.',
 			at,
+			lapsedBefore,
 		)),
 		...(await expireInfoShotJobs(
 			projectKey,
@@ -167,6 +180,7 @@ async function expireOldJobs(projectKey: string, deps: InfoShotCaptureDeps): Pro
 			new Date(at.getTime() - INFO_SHOT_JOB_CEILING_MS),
 			`It did not finish within ${INFO_SHOT_JOB_CEILING_MS / 60_000} minutes.`,
 			at,
+			lapsedBefore,
 		)),
 	];
 	for (const job of expired) await abandon(job, deps);
@@ -272,7 +286,11 @@ async function handOver(
 		);
 	} catch (e) {
 		const refused = e instanceof InfoShotPlayRefusal;
-		if (!refused) console.error(`info-shot job ${job.jobRef}: not started:`, e);
+		if (!refused) {
+			console.error(`info-shot job ${job.jobRef}: not started:`, e);
+			// A submit that timed out or lost its answer may have reached the player all the same.
+			await abandon(job, deps);
+		}
 		const error = refused ? e.message : 'The capture could not be started. Try again.';
 		return (await finishInfoShotJob(job.jobRef, { state: 'failed', error }, nowOf(deps))) ?? job;
 	}
@@ -281,11 +299,23 @@ async function handOver(
 		const end = { state: 'applied' as const, result: NOTHING_TAKEN, basis, slots: 0 };
 		return (await finishInfoShotJob(job.jobRef, end, nowOf(deps))) ?? job;
 	}
-	const playing = await markInfoShotJobPlaying(
-		job.jobRef,
-		{ basis, draftId: started.draftId, slots: started.plan.slots.length },
-		nowOf(deps),
-	);
+	const play = { basis, draftId: started.draftId, slots: started.plan.slots.length };
+	let playing: InfoShotJob | null;
+	try {
+		playing = await markInfoShotJobPlaying(job.jobRef, play, nowOf(deps)).catch(() =>
+			markInfoShotJobPlaying(job.jobRef, play, nowOf(deps)),
+		);
+	} catch (e) {
+		// The player took the play and the row could not say so: its callback would be refused as
+		// `not_playing` until the job expired. Drop the play instead, and say why on the row.
+		await abandon(job, deps);
+		await finishInfoShotJob(
+			job.jobRef,
+			{ state: 'failed', error: 'The capture was started but could not be recorded. Try again.' },
+			nowOf(deps),
+		).catch(() => undefined);
+		throw e;
+	}
 	if (playing) return playing;
 	// The job ended while it was being handed over: nobody will read this play.
 	await abandon(job, deps);
@@ -322,17 +352,25 @@ function nothingStored(result: InfoShotJobResult): string {
 	return reasons.size === 1 ? `No picture was taken: ${[...reasons][0]}` : 'No picture was taken.';
 }
 
+/** A play that was given slots and reported on none: what a capture service built before it knew
+ *  this capture answers (it plays its regression screens instead). */
+const NO_SLOT_REPORTED =
+	'The capture service reported on no picture. It is probably an old build that does not know ' +
+	'this capture: redeploy the draft player, then capture again.';
+
 /**
  * Settle a `playing` job with its play's outcome, once. A finished play has its report applied
  * (`applyInfoShotReport`: each picture checked, stored and indexed at the job's basis, the staging
  * deleted) and ends `applied` — or `failed` when no picture came of it; a failed play ends
  * `failed` and its staging is deleted. A job that is unknown or already final changes nothing and
  * touches no file, so a redelivered callback is harmless. Of two settles at once, the one that
- * takes the claim applies the report.
+ * takes the claim applies the report, and only the claim's holder can end the job: a settle that
+ * outlived its claim, and whose job another has taken since, moves nothing.
  *
  * A Publish capture that stored a picture then gives it to the published game
- * (`restageInfoShots`, §8.3), before the job ends: a failure there leaves the job `playing` and
- * the claim free, so the player's next delivery, or the next status read, tries again.
+ * (`restageInfoShots`, §8.3), before the job ends: a failure there, or in ending the job, leaves
+ * it `playing` and the claim free, so the player's next delivery, or the next status read, tries
+ * again.
  */
 export async function completeInfoShotCapture(
 	jobRef: string,
@@ -345,21 +383,20 @@ export async function completeInfoShotCapture(
 	if (known.state !== 'playing') return { recorded: false, reason: 'not_playing' };
 	const at = nowOf(deps);
 	const job = await claimInfoShotJob(jobRef, at, new Date(at.getTime() - INFO_SHOT_CLAIM_LAPSE_MS));
-	if (!job) {
+	if (!job?.claimedAt) {
 		const again = await getInfoShotJob(jobRef);
 		return { recorded: false, reason: again?.state === 'playing' ? 'claimed' : 'finished' };
 	}
+	const hold: InfoShotJobHold = { claimedAt: job.claimedAt };
 
 	const scope = scopeOf(job);
-	let end: Parameters<typeof finishInfoShotJob>[1];
+	let finished: InfoShotJob | null;
 	try {
 		if (outcome.status === 'failed') {
 			await discardInfoShotStaging(scope, jobRef);
 			const why = typeof outcome.error === 'string' ? outcome.error.trim().slice(0, 300) : '';
-			end = {
-				state: 'failed',
-				error: `The capture service could not play the game${why ? `: ${why}` : '.'}`,
-			};
+			const error = `The capture service could not play the game${why ? `: ${why}` : '.'}`;
+			finished = await finishInfoShotJob(jobRef, { state: 'failed', error }, nowOf(deps), hold);
 		} else {
 			const summary = await applyInfoShotReport(scope, jobRef, reportOf(outcome.report), {
 				basis: job.basis ?? '',
@@ -372,20 +409,55 @@ export async function completeInfoShotCapture(
 			};
 			if (result.taken) invalidateRuntimeBundle(job.projectKey);
 			const stored = result.taken + result.unchanged > 0;
-			if (stored && job.reason === 'publish' && job.snapshotId) {
-				result.restage = await restageInfoShots(scope, job.snapshotId);
+			if (stored && job.reason === 'publish' && infoShotPublishCaptureOn()) {
+				finished = await finishRestaged(job, result, hold, deps);
+			} else if (stored) {
+				finished = await finishInfoShotJob(jobRef, { state: 'applied', result }, nowOf(deps), hold);
+			} else if (result.skipped.length) {
+				const end = { state: 'failed' as const, result, error: nothingStored(result) };
+				finished = await finishInfoShotJob(jobRef, end, nowOf(deps), hold);
+			} else {
+				const end = job.slots
+					? { state: 'failed' as const, error: NO_SLOT_REPORTED }
+					: { state: 'applied' as const, result };
+				finished = await finishInfoShotJob(jobRef, end, nowOf(deps), hold);
 			}
-			end =
-				stored || !result.skipped.length
-					? { state: 'applied', result }
-					: { state: 'failed', result, error: nothingStored(result) };
 		}
 	} catch (e) {
-		await releaseInfoShotJob(jobRef, nowOf(deps)).catch(() => undefined);
+		await releaseInfoShotJob(jobRef, nowOf(deps), hold.claimedAt).catch(() => undefined);
 		throw e;
 	}
-	const finished = await finishInfoShotJob(jobRef, end, nowOf(deps));
-	return finished ? { recorded: true, job: finished } : { recorded: false, reason: 'finished' };
+	if (finished) return { recorded: true, job: finished };
+	const again = await getInfoShotJob(jobRef);
+	return { recorded: false, reason: again?.state === 'playing' ? 'claimed' : 'finished' };
+}
+
+/**
+ * Give a Publish capture's pictures to the published game and end the job `applied`. The snapshot
+ * is the one the row names NOW, not the one read with the claim: a publish of the same art may
+ * have taken the job for its own snapshot since (`adoptInfoShotCapture`). The finish is pinned to
+ * the snapshot that was re-staged, so one that takes the job between the two is re-staged for in
+ * the next round rather than told its pictures landed.
+ */
+async function finishRestaged(
+	job: InfoShotJob,
+	result: InfoShotJobResult,
+	hold: InfoShotJobHold,
+	deps: InfoShotCaptureDeps,
+): Promise<InfoShotJob | null> {
+	const holds = (row: InfoShotJob | null): row is InfoShotJob =>
+		row?.state === 'playing' && row.claimedAt?.getTime() === hold.claimedAt.getTime();
+	let row = await getInfoShotJob(job.jobRef);
+	for (let round = 0; holds(row) && row.snapshotId && round < RESTAGE_ROUNDS; round++) {
+		const snapshotId = row.snapshotId;
+		result.restage = await restageInfoShots(scopeOf(job), snapshotId);
+		const end = { state: 'applied' as const, result };
+		const finished = await finishInfoShotJob(job.jobRef, end, nowOf(deps), { ...hold, snapshotId });
+		if (finished) return finished;
+		row = await getInfoShotJob(job.jobRef);
+	}
+	if (!holds(row)) return null;
+	return finishInfoShotJob(job.jobRef, { state: 'applied', result }, nowOf(deps), hold);
 }
 
 /**
@@ -416,15 +488,24 @@ export async function resumeInfoShotCapture(
 	if (view.status === 'finished' || view.status === 'failed') {
 		await completeInfoShotCapture(job.jobRef, { ...view, status: view.status }, deps);
 	} else if (view.status === 'unknown') {
-		await discardInfoShotStaging(scope, job.jobRef);
-		await finishInfoShotJob(
+		// Under the settle's claim: a callback that is applying this play now keeps its staging.
+		const held = await claimInfoShotJob(
 			job.jobRef,
-			{
-				state: 'failed',
-				error: 'The capture service restarted and lost the play. Capture again.',
-			},
-			nowOf(deps),
+			at,
+			new Date(at.getTime() - INFO_SHOT_CLAIM_LAPSE_MS),
 		);
+		if (held?.claimedAt) {
+			await discardInfoShotStaging(scope, job.jobRef);
+			await finishInfoShotJob(
+				job.jobRef,
+				{
+					state: 'failed',
+					error: 'The capture service restarted and lost the play. Capture again.',
+				},
+				nowOf(deps),
+				{ claimedAt: held.claimedAt },
+			);
+		}
 	}
 	return latestInfoShotJobRow(scope.projectKey);
 }
@@ -481,14 +562,26 @@ export async function capturingProjects(): Promise<Set<string>> {
 /**
  * A publish found `job` running. When it is a Publish capture of the same art (`basis`), its
  * pictures are as right for the new snapshot as for the one being played, so the job is pointed
- * at `snapshotId` and gives ITS game the pictures when it lands. Any other job is left as it is:
- * its pictures ship with the next publish. Answers whether the job was adopted.
+ * at `snapshotId` and gives ITS game the pictures when it lands. Only the snapshot players are on
+ * takes a job, and by a compare-and-swap on the one it names: an older publish that gets here
+ * later cannot take it back. Any other job is left as it is, and its pictures ship with the next
+ * publish. Answers whether the job now names `snapshotId`.
  */
 export async function adoptInfoShotCapture(
+	scope: InfoShotScope,
 	job: InfoShotJob,
 	snapshotId: string,
 	basis: string,
 ): Promise<boolean> {
 	if (job.reason !== 'publish') return false;
-	return (await retargetInfoShotJob(job.jobRef, snapshotId, basis)) !== null;
+	let row: InfoShotJob | null = job;
+	for (let attempt = 0; row && attempt < ADOPT_ATTEMPTS; attempt++) {
+		if (!isInfoShotJobActive(row.state) || !row.snapshotId || row.basis !== basis) return false;
+		if (row.snapshotId === snapshotId) return true;
+		const pointer = await livePointer(scope.clientKey, scope.projectKey);
+		if (pointer?.current !== snapshotId) return false;
+		if (await retargetInfoShotJob(row.jobRef, row.snapshotId, snapshotId, basis)) return true;
+		row = await getInfoShotJob(row.jobRef);
+	}
+	return false;
 }

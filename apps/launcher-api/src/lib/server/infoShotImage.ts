@@ -164,6 +164,75 @@ export function readImageHeader(bytes: Uint8Array): ImageHeader | null {
 	return readPng(bytes) ?? readJpeg(bytes) ?? readWebp(bytes);
 }
 
+/** JPEG segments that only describe the photo: `APP1` (EXIF: the camera, the time, a GPS position,
+ *  a thumbnail; and XMP), `APP13` (IPTC) and comments. The colour profile (`APP2`) is not one. */
+const isJpegMetadata = (marker: number): boolean =>
+	marker === 0xe1 || marker === 0xed || marker === 0xfe;
+
+/** An EXIF `APP1` segment that says only how the image is turned: one big-endian directory with
+ *  the orientation entry. */
+const orientationSegment = (orientation: number): Uint8Array =>
+	Uint8Array.from([
+		...[0xff, 0xe1, 0x00, 0x22],
+		...[0x45, 0x78, 0x69, 0x66, 0x00, 0x00],
+		...[0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08],
+		...[0x00, 0x01],
+		...[0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation, 0x00, 0x00],
+		...[0x00, 0x00, 0x00, 0x00],
+	]);
+
+/**
+ * An upload without what its camera wrote about it: a JPEG's EXIF, XMP, IPTC and comment segments
+ * are dropped (a phone's photo carries where and when it was taken, and the game would serve the
+ * file to every player). Lossless: the picture's own segments are kept byte for byte, and an
+ * orientation other than upright is written back as the only EXIF entry, so the image displays as
+ * it did. Anything that is not a well-formed JPEG is returned as it came.
+ */
+export function stripImageMetadata(bytes: Uint8Array): Uint8Array {
+	const b = bytes;
+	if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return bytes;
+	const kept: Uint8Array[] = [b.subarray(0, 2)];
+	let orientation = 1;
+	let dropped = false;
+	let at = 2;
+	while (at + 4 <= b.length) {
+		if (b[at] !== 0xff) return bytes;
+		const marker = b[at + 1];
+		if (marker === 0xff) {
+			at += 1;
+			continue;
+		}
+		// The scan, or the end: from here on it is the picture.
+		if (marker === 0xda || marker === 0xd9) break;
+		if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+			kept.push(b.subarray(at, at + 2));
+			at += 2;
+			continue;
+		}
+		const end = at + 2 + u16be(b, at + 2);
+		if (end < at + 4 || end > b.length) return bytes;
+		if (isJpegMetadata(marker)) {
+			if (marker === 0xe1) orientation = exifOrientation(b, at + 4, end) ?? orientation;
+			dropped = true;
+		} else kept.push(b.subarray(at, end));
+		at = end;
+	}
+	if (!dropped) return bytes;
+	kept.push(b.subarray(at));
+	if (orientation !== 1) {
+		// After a leading JFIF header, which a reader expects first.
+		const afterJfif = kept[1]?.[1] === 0xe0 ? 2 : 1;
+		kept.splice(afterJfif, 0, orientationSegment(orientation));
+	}
+	const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
+	let offset = 0;
+	for (const part of kept) {
+		out.set(part, offset);
+		offset += part.length;
+	}
+	return out;
+}
+
 /** A refusal the info-shots endpoints answer with `{ error: code, message }` at `status`. */
 export class InfoShotRefusal extends Error {
 	constructor(

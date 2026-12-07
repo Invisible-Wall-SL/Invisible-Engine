@@ -6,9 +6,9 @@ import { loadInfoShots } from './infoShotsStorage';
 import { SUB, infoShotKey } from './projectPaths';
 import {
 	commitSnapshotOver,
-	currentPointer,
 	discardSnapshot,
 	listSnapshotDeploy,
+	livePointer,
 	readSnapshotBundle,
 	stageSnapshotFrom,
 } from './publishedRuntime';
@@ -37,8 +37,10 @@ import type { RuntimeBundle } from './runtimeBundle';
  * was published, and the test-server manifest, the game's row and its URL are not written. The
  * snapshot it was made from stays in the version list, so a rollback returns to it.
  *
- * It starts no capture and is safe to repeat: once players are on the successor, or on any other
- * version, a second call finds the snapshot superseded and does nothing.
+ * It starts no capture and is safe to repeat: with players on the successor a second call answers
+ * `live` and writes nothing (a settle that died after the swap is told what it did), and with
+ * players on any other version it answers `superseded`. Who is live is read past the pointer
+ * cache, which on a second process may be half a minute behind.
  */
 
 const SUBTREE = `${INFO_SHOTS_SUBTREE}/`;
@@ -49,7 +51,9 @@ export async function restageInfoShots(
 	snapshotId: string,
 ): Promise<InfoShotRestage> {
 	const { clientKey, projectKey } = scope;
-	const pointer = await currentPointer(clientKey, projectKey);
+	const pointer = await livePointer(clientKey, projectKey);
+	const live = pointer?.snapshots.find((snapshot) => snapshot.id === pointer.current);
+	if (live?.infoShotsOf === snapshotId) return 'live';
 	const from = pointer?.snapshots.find((snapshot) => snapshot.id === snapshotId);
 	if (!pointer || pointer.current !== snapshotId || !from) return 'superseded';
 	const bundle = await readSnapshotBundle(clientKey, projectKey, snapshotId);
@@ -71,7 +75,11 @@ export async function restageInfoShots(
 	const index: InfoShotsIndex = {};
 	const files = frozen
 		.filter((f) => !f.rel.startsWith(SUBTREE))
-		.map((f) => ({ rel: f.rel, from: f.key, size: f.size }));
+		.map((f): { rel: string; from: string; size: number; etag?: string } => ({
+			rel: f.rel,
+			from: f.key,
+			size: f.size,
+		}));
 	let changed = false;
 	// Page order first, then whatever else that snapshot shipped: nothing it had is dropped.
 	for (const key of new Set([...keys, ...Object.keys(bundle.infoShots ?? {})])) {
@@ -81,8 +89,15 @@ export async function restageInfoShots(
 		const had = shipped.get(key);
 		if (entry?.source === 'capture' && block && keys.includes(key) && etagOf.has(source)) {
 			index[key] = { w: entry.w, h: entry.h, block };
-			files.push({ rel: `${SUBTREE}${key}`, from: source, size: entry.bytes });
 			const etag = etagOf.get(source);
+			// Pinned to the bytes that were listed: a picture replaced or deleted meanwhile fails the
+			// copy, and the settle is tried again, rather than shipping a file its size does not fit.
+			files.push({
+				rel: `${SUBTREE}${key}`,
+				from: source,
+				size: entry.bytes,
+				...(etag ? { etag: `"${etag}"` } : {}),
+			});
 			changed ||=
 				!had || !etag || had.etag !== etag || !sameEntry(bundle.infoShots?.[key], index[key]);
 		} else if (had && bundle.infoShots?.[key]) {
@@ -108,15 +123,25 @@ export async function restageInfoShots(
 			infoShotsOf: snapshotId,
 		},
 	);
-	if (await commitSnapshotOver(clientKey, projectKey, staged, snapshotId)) {
-		console.info(
-			`[publish] ${projectKey}: snapshot ${staged.id} is live — ${snapshotId} with ` +
-				`${Object.keys(index).length} info image(s) after its capture`,
-		);
-		return 'live';
+	const discard = () => discardSnapshot(clientKey, projectKey, staged.id).catch(() => undefined);
+	const committed = await commitSnapshotOver(clientKey, projectKey, staged, snapshotId).catch(
+		async (e) => {
+			// A pointer write that failed may still have landed: only a snapshot the pointer is seen
+			// not to name is deleted. Left behind otherwise, the next commit's sweep takes it.
+			const now = await livePointer(clientKey, projectKey).catch(() => undefined);
+			if (now !== undefined && !now?.snapshots.some((s) => s.id === staged.id)) await discard();
+			throw e;
+		},
+	);
+	if (!committed) {
+		await discard();
+		return 'superseded';
 	}
-	await discardSnapshot(clientKey, projectKey, staged.id).catch(() => undefined);
-	return 'superseded';
+	console.info(
+		`[publish] ${projectKey}: snapshot ${staged.id} is live — ${snapshotId} with ` +
+			`${Object.keys(index).length} info image(s) after its capture`,
+	);
+	return 'live';
 }
 
 const sameEntry = (a: InfoShotsIndex[string] | undefined, b: InfoShotsIndex[string]): boolean =>

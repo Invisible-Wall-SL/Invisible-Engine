@@ -111,6 +111,12 @@ export function infoShotsIndexKey(client: string, project: string): string {
 	return `${SUB.infoShots(client, project)}/index.json`;
 }
 
+/** `<client>/<project>/info-shots/captures/` — what the capture plays stage, one folder per job
+ *  (`infoShotPlay.ts`): a frozen draft and pictures not yet checked. Never part of the project. */
+export function infoShotCapturesPrefix(client: string, project: string): string {
+	return `${SUB.infoShots(client, project)}/captures/`;
+}
+
 /**
  * `<client>/<project>/info-shots/<key>` — one info image. The key is checked here as well as by
  * every caller (`isInfoImageKey`: a bare lower-case file name), so no request can address an

@@ -31,7 +31,7 @@ import { checkInfoShot, InfoShotRefusal } from './infoShotImage';
 import { loadInfoShots, updateInfoShots, type InfoShotEntry } from './infoShotsStorage';
 import { mockContractOfBundle } from './mockContract';
 import { protocolFor } from './mockProtocol';
-import { SUB, infoShotKey } from './projectPaths';
+import { SUB, infoShotCapturesPrefix, infoShotKey } from './projectPaths';
 import { projectGameType } from './projects';
 import { hasOwnBuiltBundle } from './publishGame';
 import { isSnapshotId, newSnapshotId, readSnapshotBundle } from './publishedRuntime';
@@ -120,7 +120,7 @@ const assertJobRef = (jobRef: string) => {
 /** `<client>/<project>/info-shots/captures/<jobRef>/`: everything one play stages. */
 export function infoShotCapturePrefix(scope: InfoShotScope, jobRef: string): string {
 	assertJobRef(jobRef);
-	return `${SUB.infoShots(scope.clientKey, scope.projectKey)}/captures/${jobRef}/`;
+	return `${infoShotCapturesPrefix(scope.clientKey, scope.projectKey)}${jobRef}/`;
 }
 
 /** Where the player PUTs one slot's picture. */
@@ -148,8 +148,6 @@ export interface InfoShotBasisParts {
 	grid: { numReels: number | null; numRows: unknown };
 	/** `<key>:<etag>` of every object under `manifests/`: the atlas / sheet manifests, i.e. the art. */
 	art: string[];
-	/** `<runtime id>@<version>` the game is served on, or null when none is released. */
-	runtime: string | null;
 }
 
 /** The hash of {@link InfoShotBasisParts}, 16 hex digits. Pure, so a fixture holds it. */
@@ -161,7 +159,6 @@ export function infoShotBasisOf(parts: InfoShotBasisParts): string {
 				layout: parts.layout,
 				grid: parts.grid,
 				art: [...parts.art].sort(),
-				runtime: parts.runtime,
 			}),
 		)
 		.digest('hex')
@@ -174,10 +171,11 @@ export function infoShotBasisOf(parts: InfoShotBasisParts): string {
  *   - the symbols doc's ETag (which art each symbol draws),
  *   - the main layout's ETag (where the board sits, its frame and backdrop),
  *   - the grid's `numReels` and `numRows` (Game Config),
- *   - the ETag of every object under `manifests/` (the art itself: an atlas re-export changes it),
- *   - the runtime release the game is served on (`<id>@<version>`: the engine draws the board).
+ *   - the ETag of every object under `manifests/` (the art itself: an atlas re-export changes it).
  * Text, math, bet modes, rule copy and the pictures' own settings are NOT in it: they cannot
- * change what the board looks like. Reads heads and one listing; no bodies but the config's.
+ * change what the board looks like. Nor is the engine release the game runs on: every game
+ * would read as stale after each release, and every next publish would capture again. Reads heads
+ * and one listing; no bodies but the config's.
  */
 export async function infoShotBasis(scope: InfoShotScope): Promise<string> {
 	const { clientKey, projectKey } = scope;
@@ -188,13 +186,11 @@ export async function infoShotBasis(scope: InfoShotScope): Promise<string> {
 		listAllObjects(`${SUB.manifests(clientKey, projectKey)}/`),
 		loadGameConfigDocWithEtag(clientKey, projectKey),
 	]);
-	const chosen = await chooseRuntime(config.doc, runtimePointer);
 	return infoShotBasisOf({
 		symbols: symbols?.etag ?? '',
 		layout: layout?.etag ?? '',
 		grid: { numReels: config.doc?.numReels ?? null, numRows: config.doc?.numRows ?? null },
 		art: manifests.filter((o) => !o.key.endsWith('/')).map((o) => `${o.key}:${o.etag ?? o.size}`),
-		runtime: chosen.pointer ? `${chosen.id}@${chosen.pointer.version}` : null,
 	});
 }
 
@@ -430,7 +426,11 @@ export async function buildInfoShotPlayBody(
 	});
 }
 
-/** POST the body to the player's `/play`, signed as Director's plays are. Resolves on its 202. */
+/** The player answers `/play` once it has queued the play: longer than this and it will not. */
+const SUBMIT_TIMEOUT_MS = 30_000;
+
+/** POST the body to the player's `/play`, signed as Director's plays are. Resolves on its 202;
+ *  a player that has not answered in {@link SUBMIT_TIMEOUT_MS} rejects. */
 export async function submitInfoShotPlay(
 	body: string,
 	player: { url: string; secret: string; fetch?: typeof fetch },
@@ -442,6 +442,7 @@ export async function submitInfoShotPlay(
 			[SIGNATURE_HEADER]: signDraftRequest(player.secret, 'POST', '/play', body),
 		},
 		body,
+		signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS),
 	});
 	if (res.status !== 202) throw new Error(`the draft player answered ${res.status} to /play`);
 }
@@ -576,6 +577,7 @@ export async function applyInfoShotReport(
 		row: InfoShotApplySummary['taken'][number];
 	}[] = [];
 	const seen = new Set<string>();
+	const written = new Map<string, Uint8Array>();
 
 	for (const slot of report.slots ?? []) {
 		const scenario = text(slot.scenario, 64);
@@ -622,6 +624,7 @@ export async function applyInfoShotReport(
 				throw new InfoShotRefusal(415, 'not_webp', 'A captured picture is a WebP.');
 			}
 			await putObjectBytes(infoShotKey(clientKey, projectKey, key), staged.body, 'image/webp');
+			written.set(key, staged.body);
 			stored.push({
 				key,
 				entry: {
@@ -654,6 +657,14 @@ export async function applyInfoShotReport(
 		});
 		for (const { key, row } of stored) {
 			if (!refused.has(key)) {
+				// An author deleting this picture meanwhile removes its entry, then its file: when the
+				// entry was written back after that, the file the index now names is put back too
+				// (`removeInfoShot` covers the other order).
+				const objectKey = infoShotKey(clientKey, projectKey, key);
+				const bytes = written.get(key);
+				if (bytes && !(await headObject(objectKey))) {
+					await putObjectBytes(objectKey, bytes, 'image/webp');
+				}
 				summary.taken.push(row);
 				continue;
 			}

@@ -36,7 +36,15 @@
  *     player's `/progress`; a player that lost the play fails it; an unanswered read changes nothing;
  *  9. stale: the newest capture's basis against the project's now, never while a job is active;
  * 10. both session routes refuse without the tool or the project, before any read; no answer
- *     carries the secret, a token or a presigned URL.
+ *     carries the secret, a token or a presigned URL;
+ * 11. what Publish asks of the table: a basis kept from the insert, and a job that moves to
+ *     another snapshot only forwards — by the pointer, not by the ids;
+ * 12. a settle's claim: a job being applied is neither expired at its ceiling nor failed as
+ *     lost; a settle that outlived its claim ends nothing and frees nothing of another's;
+ * 13. a play that reports on no slot fails as an old capture service; the hand-over waits a
+ *     bounded time, and one the row could not record drops the play;
+ * 14. a captured picture deleted while a capture lands on it leaves the index and the folder
+ *     agreeing, in either order.
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -88,7 +96,14 @@ const bucketState = () => JSON.stringify([...bucket.entries()].map(([k, v]) => [
 
 const realR2 = await import(src('lib/server/r2.ts'));
 type Cond = { ifMatch?: string; ifNoneMatch?: string } | undefined;
+const r2 = {
+	/** Run before an operation on a key: where a fixture holds one writer and lets another in. */
+	before: null as ((op: string, key: string) => Promise<void> | void) | null,
+	/** While set, a write to a key it accepts throws. */
+	failPut: null as ((key: string) => boolean) | null,
+};
 const write = (key: string, body: Uint8Array, contentType: string, cond: Cond) => {
+	if (r2.failPut?.(key)) throw new Error('fixture: R2 refused the write');
 	const current = bucket.get(key);
 	if (cond?.ifNoneMatch === '*' && current) throw new realR2.ConflictError(key);
 	if (cond?.ifMatch && (!current || etagOf(current) !== cond.ifMatch)) {
@@ -122,14 +137,20 @@ mock.module(src('lib/server/r2.ts'), {
 					return o ? { text: text(key), etag: etagOf(o) } : null;
 				},
 				getObjectBytes: async (key: string) => {
+					await r2.before?.('getObjectBytes', key);
 					const o = bucket.get(key);
 					return o ? { body: o.body, contentType: o.contentType, etag: etagOf(o) } : null;
 				},
-				putObjectText: async (key: string, body: string, contentType: string, cond: Cond) =>
-					write(key, new TextEncoder().encode(body), contentType, cond),
+				putObjectText: async (key: string, body: string, contentType: string, cond: Cond) => {
+					await r2.before?.('putObjectText', key);
+					return write(key, new TextEncoder().encode(body), contentType, cond);
+				},
 				putObjectBytes: async (key: string, body: Uint8Array, contentType: string, cond: Cond) =>
 					write(key, body, contentType, cond),
-				deleteObject: async (key: string) => void bucket.delete(key),
+				deleteObject: async (key: string) => {
+					await r2.before?.('deleteObject', key);
+					bucket.delete(key);
+				},
 				deleteObjects: async (keys: string[]) => keys.forEach((key) => bucket.delete(key)),
 				listAllKeys: async (prefix: string) => under(prefix),
 				listAllObjects: async (prefix: string) =>
@@ -142,6 +163,10 @@ mock.module(src('lib/server/r2.ts'), {
 					return o ? { etag: etagOf(o), size: o.body.length, lastModified: 0 } : null;
 				},
 				objectExists: async (key: string) => bucket.has(key),
+				listObjects: async (prefix: string) => ({
+					keys: under(prefix).filter((key) => !key.slice(prefix.length).includes('/')),
+					prefixes: [],
+				}),
 				presignGet: async (key: string) => `https://r2.test/get/${key}?sig=g`,
 				presignPut: async (key: string, contentType: string) =>
 					`https://r2.test/put/${key}?sig=p&type=${encodeURIComponent(contentType)}`,
@@ -199,25 +224,35 @@ const twin: Twin = {
 			(job) => job.state === 'playing' && (!job.claimedAt || job.claimedAt < lapsedBefore),
 			{ claimedAt: now, updatedAt: now },
 		),
-	finishInfoShotJob: async (jobRef, end, now) =>
-		move(jobRef, (job) => isInfoShotJobActive(job.state), {
-			...end,
-			updatedAt: now,
-			finishedAt: now,
-		}),
-	releaseInfoShotJob: async (jobRef, now) =>
-		void move(jobRef, (job) => job.state === 'playing', { claimedAt: null, updatedAt: now }),
-	expireInfoShotJobs: async (projectKey, state, before, why, now) =>
+	finishInfoShotJob: async (jobRef, end, now, hold) =>
+		move(
+			jobRef,
+			(job) =>
+				isInfoShotJobActive(job.state) &&
+				(!hold ||
+					(job.claimedAt?.getTime() === hold.claimedAt.getTime() &&
+						(hold.snapshotId === undefined || job.snapshotId === hold.snapshotId))),
+			{ ...end, updatedAt: now, finishedAt: now },
+		),
+	releaseInfoShotJob: async (jobRef, now, claimedAt) =>
+		void move(
+			jobRef,
+			(job) => job.state === 'playing' && job.claimedAt?.getTime() === claimedAt.getTime(),
+			{ claimedAt: null, updatedAt: now },
+		),
+	expireInfoShotJobs: async (projectKey, state, before, why, now, lapsedBefore) =>
 		[...rows.values()]
 			.filter((job) => job.projectKey === projectKey)
 			.flatMap(
 				(job) =>
-					move(job.jobRef, (j) => j.state === state && j.createdAt < before, {
-						state: 'expired',
-						error: why,
-						updatedAt: now,
-						finishedAt: now,
-					}) ?? [],
+					move(
+						job.jobRef,
+						(j) =>
+							j.state === state &&
+							j.createdAt < before &&
+							(!j.claimedAt || j.claimedAt < lapsedBefore),
+						{ state: 'expired', error: why, updatedAt: now, finishedAt: now },
+					) ?? [],
 			),
 	touchInfoShotJob: async (jobRef, now, idleBefore) =>
 		move(jobRef, (job) => job.state === 'playing' && job.updatedAt < idleBefore, {
@@ -225,23 +260,38 @@ const twin: Twin = {
 		}),
 	activeInfoShotJobProjects: async () =>
 		[...rows.values()].filter((job) => isInfoShotJobActive(job.state)).map((job) => job.projectKey),
-	retargetInfoShotJob: async (jobRef, snapshotId, basis) =>
+	retargetInfoShotJob: async (jobRef, from, to, basis) =>
 		move(
 			jobRef,
 			(job) =>
 				isInfoShotJobActive(job.state) &&
 				job.reason === 'publish' &&
 				job.source === 'snapshot' &&
+				job.snapshotId === from &&
 				job.basis === basis,
-			{ snapshotId },
+			{ snapshotId: to },
 		),
 };
 const storeUrl = src('lib/server/infoShotJobsStore.ts');
 const store: Twin = DATABASE_URL ? await import(storeUrl) : twin;
+/** How many of the next `markInfoShotJobPlaying` calls throw: the database not answering. */
+const table = { markFails: 0 };
 mock.module(storeUrl, {
-	namedExports: counted(store as unknown as Record<string, () => unknown>, () => (dbCalls += 1)),
+	namedExports: counted(
+		{
+			...store,
+			markInfoShotJobPlaying: async (...args: Parameters<Twin['markInfoShotJobPlaying']>) => {
+				if (table.markFails > 0) {
+					table.markFails -= 1;
+					throw new Error('fixture: the database did not answer');
+				}
+				return store.markInfoShotJobPlaying(...args);
+			},
+		} as unknown as Record<string, () => unknown>,
+		() => (dbCalls += 1),
+	),
 });
-const PROJECTS = ['game_a', 'game_b', 'game_c', 'game_m3'];
+const PROJECTS = ['game_a', 'game_b', 'game_c', 'game_d', 'game_m3'];
 const USER = { id: 'info-shot-fixture-user', role: 'developer', email: 'fixture@info-shots.test' };
 if (DATABASE_URL) {
 	const postgres = (await import('postgres')).default;
@@ -327,6 +377,8 @@ interface PlayBody {
 const player = {
 	calls: [] as string[],
 	plays: new Map<string, PlayBody>(),
+	/** Whether the last `/play` was sent with an abort signal: a bounded wait. */
+	playBounded: false,
 	playStatus: 202,
 	progress: new Map<string, { status: string; report?: unknown; error?: string }>(),
 	down: false,
@@ -342,6 +394,7 @@ const playerFetch = (async (input: string | URL, init?: RequestInit) => {
 	if (player.down) throw new Error('the player does not answer');
 	if (!signed) return new Response('{}', { status: 401 });
 	if (url.pathname === '/play') {
+		player.playBounded = init?.signal instanceof AbortSignal;
 		if (player.playStatus !== 202) return new Response('{}', { status: player.playStatus });
 		const play = JSON.parse(body) as PlayBody;
 		player.plays.set(play.jobRef, play);
@@ -358,12 +411,16 @@ const asked = (what: string) => player.calls.filter((call) => call === what).len
 
 const { normalizeGameConfigDoc, resolveGameInfo, HARVEST_INFO_CTX, infoShotAutoKey } =
 	await import('game-config');
-const { SUB, gameConfigDocKey, infoShotKey } = await import(src('lib/server/projectPaths.ts'));
-const { loadInfoShots } = await import(src('lib/server/infoShotsStorage.ts'));
+const { SUB, gameConfigDocKey, infoShotKey, infoShotsIndexKey, publishedPointerKey } = await import(
+	src('lib/server/projectPaths.ts')
+);
+const { loadInfoShots, removeInfoShot } = await import(src('lib/server/infoShotsStorage.ts'));
 const { infoShotCapturePrefix, InfoShotPlayRefusal, planInfoShotSlots } = await import(
 	src('lib/server/infoShotPlay.ts')
 );
-const { setBlockHidden } = await import(src('routes/(app)/config/gameInfoDoc.ts'));
+const { setBlockHidden, setInfoAutoShots } = await import(
+	src('routes/(app)/config/gameInfoDoc.ts')
+);
 const view = await import(src('lib/infoShotCapture.ts'));
 const jobs = await import(src('lib/server/infoShotJobs.ts'));
 const captureRoute = await import(src('routes/api/game-config/info-shots/capture/+server.ts'));
@@ -393,6 +450,37 @@ for (const key of ['game_a', 'game_b', 'game_c']) seedProject(key);
 const A = { clientKey: 'acme', projectKey: 'game_a' };
 const B = { clientKey: 'acme', projectKey: 'game_b' };
 const C = { clientKey: 'acme', projectKey: 'game_c' };
+const D = { clientKey: 'acme', projectKey: 'game_d' };
+{
+	// "Use captured pictures" off: no rule holds a captured picture, so an author can delete one.
+	const config = linesConfig();
+	setInfoAutoShots(config, false);
+	seedProject('game_d', normalizeGameConfigDoc(config));
+}
+/** A promise a fixture holds a writer at, and lets go of. */
+function holdPoint() {
+	let open = () => {};
+	let arrive = () => {};
+	const opened = new Promise<void>((resolve) => (open = resolve));
+	const reached = new Promise<void>((resolve) => (arrive = resolve));
+	return {
+		open,
+		reached,
+		/** What the writer awaits: it says it got here, then waits to be let through. */
+		wait: () => {
+			arrive();
+			return opened;
+		},
+	};
+}
+/** Hold the next read of a staged picture at `at`: a settle that has claimed and begun to apply. */
+const holdNextStagedRead = (at: ReturnType<typeof holdPoint>) => {
+	r2.before = (op, key) => {
+		if (op !== 'getObjectBytes' || !key.includes('/captures/')) return;
+		r2.before = null;
+		return at.wait();
+	};
+};
 
 let clock = Date.now();
 const MIN = 60_000;
@@ -1449,12 +1537,25 @@ console.log("11. Publish's statements");
 	);
 	check('the project counts as capturing', (await jobs.capturingProjects()).has('game_c'));
 	const newer = '20261207T111111Z-0a0b';
+	const newest = '20261207T111111Z-0001';
+	/** Who players are on: what a publish that wants the job is checked against. */
+	const live = (current: string) =>
+		put(
+			publishedPointerKey('acme', 'game_c'),
+			JSON.stringify({ version: 1, current, snapshots: [{ id: current }] }),
+		);
+	live(newer);
 	check(
 		'a publish of other art does not adopt the job',
-		(await jobs.adoptInfoShotCapture(playing, newer, 'OTHER-ART')) === false &&
+		(await jobs.adoptInfoShotCapture(scope, playing, newer, 'OTHER-ART')) === false &&
 			(await store.getInfoShotJob(playing.jobRef))?.snapshotId === snapshotId,
 	);
-	const adopted = await jobs.adoptInfoShotCapture(playing, newer, 'AT-PUBLISH');
+	check(
+		'the statement moves the job only from the snapshot the caller saw it name',
+		(await store.retargetInfoShotJob(playing.jobRef, newest, newer, 'AT-PUBLISH')) === null &&
+			(await store.getInfoShotJob(playing.jobRef))?.snapshotId === snapshotId,
+	);
+	const adopted = await jobs.adoptInfoShotCapture(scope, playing, newer, 'AT-PUBLISH');
 	const row = await store.getInfoShotJob(playing.jobRef);
 	check(
 		'one of the same art does: the row names the newer snapshot, and its /progress clock is not reset',
@@ -1464,19 +1565,307 @@ console.log("11. Publish's statements");
 			row.updatedAt.getTime() === playing.updatedAt.getTime(),
 		row,
 	);
+	// Two publishes, the second of which went live last; the first gets here after it. Its id
+	// sorts AFTER the live one's (same second, a random suffix): the order is the pointer's.
+	live(newest);
+	const second = await jobs.adoptInfoShotCapture(scope, playing, newest, 'AT-PUBLISH');
+	const late = await jobs.adoptInfoShotCapture(scope, playing, newer, 'AT-PUBLISH');
+	check(
+		'a publish players have already left cannot take the job back, whatever its id',
+		second === true &&
+			late === false &&
+			newer > newest &&
+			(await store.getInfoShotJob(playing.jobRef))?.snapshotId === newest,
+		[second, late, (await store.getInfoShotJob(playing.jobRef))?.snapshotId],
+	);
+	check(
+		'a publish that asks again for the snapshot the job already names is told it has it',
+		(await jobs.adoptInfoShotCapture(scope, playing, newest, 'AT-PUBLISH')) === true,
+	);
 	await callBack(playing.jobRef, { status: 'failed', error: 'cancelled' });
 	check(
 		'a job that has ended is not adopted, and the project no longer counts as capturing',
-		(await jobs.adoptInfoShotCapture(playing, snapshotId, 'AT-PUBLISH')) === false &&
+		(await jobs.adoptInfoShotCapture(scope, playing, newest, 'AT-PUBLISH')) === false &&
 			!(await jobs.capturingProjects()).has('game_c'),
 	);
 	const byHand = await startPlaying(C);
 	check(
 		'a capture started in /config is never adopted',
-		(await jobs.adoptInfoShotCapture(byHand, newer, byHand.basis ?? '')) === false &&
+		(await jobs.adoptInfoShotCapture(scope, byHand, newer, byHand.basis ?? '')) === false &&
 			(await store.getInfoShotJob(byHand.jobRef))?.snapshotId === null,
 	);
 	await callBack(byHand.jobRef, { status: 'failed', error: 'cancelled' });
+}
+
+// ── 12. A settle's claim ────────────────────────────────────────────────────────────────────────
+console.log("12. a settle's claim");
+{
+	// The callback arrives just before the ceiling, and is applying when a status read passes it.
+	const job = await startPlaying(C);
+	const report = playOut(job.jobRef);
+	clock += 19 * MIN + 50_000;
+	const applying = holdPoint();
+	holdNextStagedRead(applying);
+	const settle = jobs.completeInfoShotCapture(job.jobRef, { status: 'finished', report }, deps);
+	await applying.reached;
+	clock += 20_000;
+	const atCeiling = await jobs.latestInfoShotJob(C, deps);
+	check(
+		'a job a settle is applying is not expired at its ceiling, and keeps its staging',
+		atCeiling?.state === 'playing' && stagingOf(C, job.jobRef).length > 0,
+		atCeiling?.state,
+	);
+	clock += 31_000;
+	player.progress.delete(job.jobRef);
+	const resumed = await quietly(() => jobs.resumeInfoShotCapture(C, deps));
+	check(
+		'nor failed as lost by a /progress read the player answers "unknown" to',
+		resumed?.state === 'playing' && stagingOf(C, job.jobRef).length > 0,
+		resumed?.state,
+	);
+	applying.open();
+	const landed = await settle;
+	check(
+		'the settle then lands whole: applied, every picture stored',
+		landed.recorded &&
+			landed.job.state === 'applied' &&
+			landed.job.result?.taken === N &&
+			Object.keys(await shotsOf(C)).length === N,
+		landed,
+	);
+
+	// A settle that died (its claim lapses) no longer protects the job.
+	const dead = await startPlaying(C);
+	const deadReport = playOut(dead.jobRef);
+	const never = holdPoint();
+	holdNextStagedRead(never);
+	const died = jobs.completeInfoShotCapture(
+		dead.jobRef,
+		{ status: 'finished', report: deadReport },
+		deps,
+	);
+	await never.reached;
+	clock += 21 * MIN;
+	const expired = await jobs.latestInfoShotJob(C, deps);
+	check(
+		'a job whose settle died is expired at its ceiling once the claim has lapsed',
+		expired?.state === 'expired' && stagingOf(C, dead.jobRef).length === 0,
+		expired?.state,
+	);
+	never.open();
+	const tooLate = await died;
+	check(
+		'and what that settle does when it wakes ends nothing',
+		tooLate.recorded === false && (await store.getInfoShotJob(dead.jobRef))?.state === 'expired',
+		tooLate,
+	);
+
+	// Two settles: the first outlives its claim, the second takes the job and is still applying.
+	const twice = await startPlaying(C);
+	const twiceReport = playOut(twice.jobRef);
+	const first = holdPoint();
+	holdNextStagedRead(first);
+	const slow = jobs.completeInfoShotCapture(
+		twice.jobRef,
+		{ status: 'finished', report: twiceReport },
+		deps,
+	);
+	await first.reached;
+	clock += 3 * MIN;
+	const second = holdPoint();
+	holdNextStagedRead(second);
+	const taker = jobs.completeInfoShotCapture(
+		twice.jobRef,
+		{ status: 'finished', report: twiceReport },
+		deps,
+	);
+	await second.reached;
+	const takersClaim = (await store.getInfoShotJob(twice.jobRef))?.claimedAt?.getTime();
+	first.open();
+	const outlived = await slow;
+	const between = await store.getInfoShotJob(twice.jobRef);
+	check(
+		'a settle that outlived its claim cannot end the job another settle has taken',
+		outlived.recorded === false &&
+			between?.state === 'playing' &&
+			between.claimedAt?.getTime() === takersClaim,
+		[outlived, between?.state],
+	);
+	second.open();
+	const took = await taker;
+	check(
+		'the one that holds the claim ends it',
+		took.recorded && took.job.state === 'applied',
+		took,
+	);
+
+	// The same, with the first settle failing: giving its claim back must not free the other's.
+	const thrice = await startPlaying(C);
+	const thriceReport = playOut(thrice.jobRef);
+	const failing = holdPoint();
+	holdNextStagedRead(failing);
+	const fails = jobs.completeInfoShotCapture(
+		thrice.jobRef,
+		{ status: 'finished', report: thriceReport },
+		deps,
+	);
+	await failing.reached;
+	clock += 3 * MIN;
+	const holding = holdPoint();
+	holdNextStagedRead(holding);
+	const holder = jobs.completeInfoShotCapture(
+		thrice.jobRef,
+		{ status: 'finished', report: thriceReport },
+		deps,
+	);
+	await holding.reached;
+	const holdersClaim = (await store.getInfoShotJob(thrice.jobRef))?.claimedAt?.getTime();
+	r2.failPut = (key) => key.includes('/info-shots/auto-');
+	failing.open();
+	const threw = await fails.then(
+		() => false,
+		() => true,
+	);
+	r2.failPut = null;
+	check(
+		"a settle that fails after its claim was taken gives back nothing of the other's",
+		threw && (await store.getInfoShotJob(thrice.jobRef))?.claimedAt?.getTime() === holdersClaim,
+		[threw, (await store.getInfoShotJob(thrice.jobRef))?.claimedAt],
+	);
+	holding.open();
+	check('and that one ends the job', (await holder).recorded === true);
+}
+
+// ── 13. A play that answers nothing, and a hand-over half made ──────────────────────────────────
+console.log('13. an old capture service, and a hand-over half made');
+{
+	const job = await startPlaying(C);
+	const old = await callBack(job.jobRef, { status: 'finished', report: { screens: [] } });
+	const row = await store.getInfoShotJob(job.jobRef);
+	check(
+		'a finished play that reports on no slot fails, and says the service is probably an old build',
+		old.body.recorded === true &&
+			row?.state === 'failed' &&
+			row.slots === N &&
+			row.result === null &&
+			/old build/.test(row.error ?? '') &&
+			/redeploy/i.test(row.error ?? ''),
+		row,
+	);
+	check('its staging is deleted', stagingOf(C, job.jobRef).length === 0);
+
+	const bounded = await startPlaying(C);
+	check('the hand-over waits a bounded time for the player', player.playBounded === true);
+	await callBack(bounded.jobRef, { status: 'failed', error: 'cancelled' });
+
+	// The player took the play; the row could not be marked.
+	table.markFails = 1;
+	const retried = await startPlaying(C);
+	check(
+		'a mark that fails once is tried again: the job is playing',
+		retried.state === 'playing' && table.markFails === 0,
+		retried.state,
+	);
+	await callBack(retried.jobRef, { status: 'failed', error: 'cancelled' });
+	const cancels = asked('POST /cancel');
+	table.markFails = 2;
+	const asking = await jobs.requestInfoShotCapture(C, manual, deps);
+	await quietly(async () => void (await asking.submission));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	const unmarked = await store.getInfoShotJob(asking.job.jobRef);
+	check(
+		'one that keeps failing drops the play: failed with why, no staging, the player told',
+		unmarked?.state === 'failed' &&
+			/could not be recorded/.test(unmarked.error ?? '') &&
+			stagingOf(C, asking.job.jobRef).length === 0 &&
+			asked('POST /cancel') === cancels + 1,
+		[unmarked?.state, unmarked?.error, asked('POST /cancel') - cancels],
+	);
+	check(
+		'and the project is free for the next capture',
+		(await jobs.requestInfoShotCapture(C, manual, deps)).started === true,
+	);
+	const again = await jobs.latestInfoShotJob(C, deps);
+	await leaves(again!.jobRef, 'queued');
+	await callBack(again!.jobRef, { status: 'failed', error: 'cancelled' });
+
+	// A submit whose answer was lost may have reached the player: it is told to drop the play.
+	const before = asked('POST /cancel');
+	player.down = true;
+	const lost = await quietly(() => startPlaying(C));
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	player.down = false;
+	check(
+		'a /play that did not answer is followed by a /cancel',
+		lost.state === 'failed' && asked('POST /cancel') === before + 1,
+		[lost.state, asked('POST /cancel') - before],
+	);
+}
+
+// ── 14. An author deletes a captured picture while a capture lands on it ────────────────────────
+console.log('14. a picture deleted while a capture lands on it');
+{
+	const KEY = infoShotAutoKey(PLANNED[0]);
+	const objectKey = infoShotKey('acme', 'game_d', KEY);
+	const indexKey = infoShotsIndexKey('acme', 'game_d');
+	const consistent = async () => {
+		const listed = KEY in (await shotsOf(D));
+		return { listed, stored: bucket.has(objectKey), ok: listed === bucket.has(objectKey) };
+	};
+	const first = await startPlaying(D);
+	await callBack(first.jobRef, { status: 'finished', report: playOut(first.jobRef) });
+	check('the project holds the picture', (await consistent()).listed === true);
+
+	// The capture has put its file; the delete runs whole before the capture writes its entry.
+	const second = await startPlaying(D);
+	const report = playOut(second.jobRef);
+	let deleted: unknown = null;
+	r2.before = async (op, key) => {
+		if (op !== 'putObjectText' || key !== indexKey) return;
+		r2.before = null;
+		deleted = await removeInfoShot('acme', 'game_d', KEY);
+	};
+	const landed = await callBack(second.jobRef, { status: 'finished', report });
+	const afterFirst = await consistent();
+	check(
+		'deleted between the file and the entry: the index names it, and the file is there',
+		landed.body.recorded === true &&
+			Array.isArray(deleted) &&
+			afterFirst.listed &&
+			afterFirst.stored,
+		afterFirst,
+	);
+	check(
+		'the job says it took every picture',
+		(await store.getInfoShotJob(second.jobRef))?.result?.taken === N,
+	);
+
+	// The delete has removed the entry; the capture lands whole before the delete takes the file.
+	const third = await startPlaying(D);
+	const thirdReport = playOut(third.jobRef);
+	let settled: { body: { recorded?: boolean } } | null = null;
+	r2.before = async (op, key) => {
+		if (op !== 'deleteObject' || key !== objectKey) return;
+		r2.before = null;
+		settled = await callBack(third.jobRef, { status: 'finished', report: thirdReport });
+	};
+	await removeInfoShot('acme', 'game_d', KEY);
+	const afterSecond = await consistent();
+	check(
+		'landed between the entry and the file: the index does not name a file that is gone',
+		(settled as { body: { recorded?: boolean } } | null)?.body.recorded === true &&
+			afterSecond.ok &&
+			!afterSecond.listed,
+		afterSecond,
+	);
+	check(
+		'every other picture of that capture is listed and stored',
+		PLANNED.slice(1).every(
+			(block) =>
+				bucket.has(infoShotKey('acme', 'game_d', infoShotAutoKey(block))) &&
+				infoShotAutoKey(block) in JSON.parse(text(indexKey)).shots,
+		),
+	);
 }
 
 console.log(`\n${checks} checks, ${failures} failed`);

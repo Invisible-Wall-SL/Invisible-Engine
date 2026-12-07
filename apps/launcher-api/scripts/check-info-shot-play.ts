@@ -770,7 +770,6 @@ const parts = {
 	layout: 'l1',
 	grid: { numReels: 5, numRows: [3, 3, 3, 3, 3] },
 	art: ['m/a.json:1', 'm/b.json:2'],
-	runtime: 'lines@1.2.3',
 };
 const basis = play.infoShotBasisOf(parts);
 check('16 hex digits', /^[0-9a-f]{16}$/.test(basis), basis);
@@ -783,12 +782,15 @@ for (const [name, change] of Object.entries({
 	layout: { layout: 'l2' },
 	grid: { grid: { numReels: 6, numRows: parts.grid.numRows } },
 	art: { art: ['m/a.json:1', 'm/b.json:3'] },
-	runtime: { runtime: 'lines@1.2.4' },
 }))
 	check(
 		`a change of the ${name} moves it`,
 		play.infoShotBasisOf({ ...parts, ...change }) !== basis,
 	);
+check(
+	'the engine is not one of its parts: it is the art and the board, nothing else',
+	play.infoShotBasisOf({ ...parts, runtime: 'lines@1.2.4' } as typeof parts) === basis,
+);
 {
 	for (const k of under('')) bucket.delete(k);
 	const lines = configOf('lines');
@@ -815,7 +817,10 @@ for (const [name, change] of Object.entries({
 		'test_server/_runtime/lines/current.json',
 		JSON.stringify({ runtimeId: 'lines', version: '1.2.4', commit: 'def' }),
 	);
-	check('a runtime release moves it', (await play.infoShotBasis(scope)) !== b2);
+	check(
+		'a runtime release does not: pictures of the same art stay current across an engine release',
+		(await play.infoShotBasis(scope)) === b2,
+	);
 	const before = await play.infoShotBasis(scope);
 	put(
 		gameConfigDocKey('acme', 'game_a'),

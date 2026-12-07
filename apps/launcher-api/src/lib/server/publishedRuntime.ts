@@ -60,7 +60,11 @@ import {
 	putObjectText,
 } from './r2';
 
-/** Snapshots kept per project: the current one plus four to roll back to. */
+/**
+ * Published versions kept per project: the current one plus four to roll back to. A snapshot and
+ * the one made from it when its feature pictures landed (`infoShotsOf`) are one version, kept or
+ * dropped together.
+ */
 export const RETAINED_SNAPSHOTS = 5;
 
 /** Parallel `CopyObject`s while staging. Server-side copies, so this bounds request fan-out only. */
@@ -128,7 +132,7 @@ export interface PublishedPointer {
 	version: 1;
 	/** The snapshot players boot. Always one of {@link snapshots}. */
 	current: string;
-	/** Newest first, at most {@link RETAINED_SNAPSHOTS}. */
+	/** Newest first, at most {@link RETAINED_SNAPSHOTS} versions ({@link retain}). */
 	snapshots: SnapshotMeta[];
 }
 
@@ -200,6 +204,18 @@ export async function currentPointer(
 		pointerCache.set(key, { pointer, at: Date.now() });
 	}
 	return pointer;
+}
+
+/**
+ * The pointer as R2 holds it now, read past the cache: for a writer deciding by who is live (the
+ * re-stage of a snapshot, a publish taking a running capture), which on a second process must not
+ * act on what {@link currentPointer} cached up to {@link POINTER_TTL_MS} ago.
+ */
+export async function livePointer(
+	client: string,
+	project: string,
+): Promise<PublishedPointer | null> {
+	return (await readPointer(client, project))?.pointer ?? null;
 }
 
 /** Whether the pointer OBJECT exists, read past the cache: {@link currentPointer} answers null
@@ -347,8 +363,8 @@ export async function listSnapshotDeploy(
 
 /**
  * Freeze a new, NOT YET LIVE snapshot out of objects that already exist: each of `files` is
- * copied server-side to `deploy/<rel>`, `texts` are written beside them, and `bundle` becomes its
- * `runtime.json`, last. For a snapshot derived from another one (`infoShotsRestage.ts`); Publish
+ * copied server-side to `deploy/<rel>` (only while it is still the bytes `etag` names, when one is
+ * given), `texts` are written beside them, and `bundle` becomes its `runtime.json`, last. For a snapshot derived from another one (`infoShotsRestage.ts`); Publish
  * freezes the live `deploy/` tree with {@link stageSnapshot}. On failure the partial copy is
  * removed and the error rethrown.
  */
@@ -356,7 +372,7 @@ export async function stageSnapshotFrom(
 	client: string,
 	project: string,
 	bundle: RuntimeBundle,
-	files: { rel: string; from: string; size: number }[],
+	files: { rel: string; from: string; size: number; etag?: string }[],
 	texts: { rel: string; text: string }[],
 	meta: Omit<SnapshotMeta, 'id' | 'files' | 'bytes'>,
 ): Promise<SnapshotMeta> {
@@ -364,8 +380,9 @@ export async function stageSnapshotFrom(
 	const prefix = snapshotPrefix(client, project, id);
 	try {
 		await mapWithConcurrency(files, COPY_CONCURRENCY, async (file) => {
-			if (!(await copyObject(file.from, `${prefix}deploy/${file.rel}`))) {
-				throw new Error(`${file.from} vanished while being snapshotted`);
+			const to = `${prefix}deploy/${file.rel}`;
+			if (!(await copyObject(file.from, to, undefined, file.etag))) {
+				throw new Error(`${file.from} vanished or changed while being snapshotted`);
 			}
 		});
 		for (const { rel, text } of texts) {
@@ -388,17 +405,21 @@ export async function stageSnapshotFrom(
 
 /**
  * The retention rule, pure so it can be checked offline: newest first, capped at
- * {@link RETAINED_SNAPSHOTS}, and never dropping `current` — a game rolled back to an old snapshot
- * keeps it even when newer ones would otherwise push it out.
+ * {@link RETAINED_SNAPSHOTS} published versions, and never dropping `current` — a game rolled back
+ * to an old snapshot keeps it even when newer ones would otherwise push it out. A snapshot made
+ * from another when its feature pictures landed (`infoShotsOf`) is the same version as that one:
+ * the two count once and stay or go together, so a landed capture costs no rollback depth.
  */
 export function retain(snapshots: SnapshotMeta[], current: string): SnapshotMeta[] {
+	const versionOf = (s: SnapshotMeta) => s.infoShotsOf ?? s.id;
 	const sorted = [...snapshots].sort((a, b) => b.id.localeCompare(a.id));
-	const kept = sorted.slice(0, RETAINED_SNAPSHOTS);
-	if (!kept.some((s) => s.id === current)) {
-		const cur = sorted.find((s) => s.id === current);
-		if (cur) kept.splice(RETAINED_SNAPSHOTS - 1, 1, cur);
+	const versions = [...new Set(sorted.map(versionOf))].sort((a, b) => b.localeCompare(a));
+	const kept = versions.slice(0, RETAINED_SNAPSHOTS);
+	const live = sorted.find((s) => s.id === current);
+	if (live && !kept.includes(versionOf(live))) {
+		kept.splice(RETAINED_SNAPSHOTS - 1, 1, versionOf(live));
 	}
-	return kept;
+	return sorted.filter((s) => kept.includes(versionOf(s)));
 }
 
 /**

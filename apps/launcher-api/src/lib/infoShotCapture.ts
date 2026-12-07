@@ -248,16 +248,18 @@ export function infoShotWatchStep(
  *  - `unsupported` — the kind has no capture script; `off` — the game has "Use captured pictures"
  *    off; `nothing` — no shown rule would take a captured picture;
  *  - `not-configured` — no capture service is deployed for this launcher;
- *  - `fresh` — every picture the game would take is there, taken on this art;
+ *  - `fresh` — nothing to capture: every picture the game would take is there, taken on this
+ *    art, but for `untaken` rules the last play on this art could not picture;
  *  - `started` — a capture of the published version was queued (`why`: pictures were missing, or
- *    older than the art); `attached` — one was already running, and none was added;
+ *    older than the art); `attached` — one was already running, and none was added (`adopted`:
+ *    it now captures for this version, so this version gets its pictures);
  *  - `not-started` — the capture could not be queued. The publish itself is not affected.
  */
 export type InfoShotPublishCapture =
 	| { state: 'unsupported' | 'off' | 'nothing' | 'not-configured' }
-	| { state: 'fresh'; captured: number }
+	| { state: 'fresh'; captured: number; untaken: number }
 	| { state: 'started'; jobRef: string; why: 'missing' | 'stale' }
-	| { state: 'attached'; jobRef: string }
+	| { state: 'attached'; jobRef: string; adopted: boolean }
 	| { state: 'not-started'; message: string };
 
 const PUBLISH_CAPTURE_STATES = [
@@ -274,17 +276,18 @@ const PUBLISH_CAPTURE_STATES = [
 /** The decision a publish answer carries (`featurePictures`), or null when it carries none. */
 export function infoShotPublishCaptureFrom(body: unknown): InfoShotPublishCapture | null {
 	if (body === null || typeof body !== 'object') return null;
-	const raw = body as { state?: unknown; jobRef?: unknown; captured?: unknown; message?: unknown };
+	const raw = body as Record<string, unknown>;
 	const state = PUBLISH_CAPTURE_STATES.find((known) => known === raw.state);
 	if (!state) return null;
 	const jobRef = typeof raw.jobRef === 'string' ? raw.jobRef : '';
+	const count = (v: unknown): number => (typeof v === 'number' ? v : 0);
 	if (state === 'fresh') {
-		return { state, captured: typeof raw.captured === 'number' ? raw.captured : 0 };
+		return { state, captured: count(raw.captured), untaken: count(raw.untaken) };
 	}
 	if (state === 'started') {
-		return { state, jobRef, why: (raw as { why?: unknown }).why === 'stale' ? 'stale' : 'missing' };
+		return { state, jobRef, why: raw.why === 'stale' ? 'stale' : 'missing' };
 	}
-	if (state === 'attached') return { state, jobRef };
+	if (state === 'attached') return { state, jobRef, adopted: raw.adopted === true };
 	if (state === 'not-started') {
 		return { state, message: typeof raw.message === 'string' ? raw.message : '' };
 	}
@@ -292,29 +295,39 @@ export function infoShotPublishCaptureFrom(body: unknown): InfoShotPublishCaptur
 }
 
 /**
- * Whether a publish must capture: `stale` when the newest captured picture was taken on other art
- * than `basis`; `missing` when a rule that would take a captured picture (`wanted`) has none —
- * unless the project's last play already tried that rule on this art and could not take it
- * (`lastJob`: its basis and the slots it skipped), so a picture that cannot be taken is not asked
- * for again at every publish; else `fresh`. A play that failed outright, or expired, tried nothing.
+ * Whether a publish must capture, rule by rule over the ones that would take a captured picture
+ * (`wanted`): a rule with no picture is `missing`, one whose picture was taken on other art than
+ * `basis` is `stale` (`missing` wins when both occur) — unless the project's last play already
+ * tried that rule on this art and could not take it (`lastJob`: its basis and the slots it
+ * skipped). Those are `untaken`, and are not asked for again until the art changes, so a picture
+ * that cannot be taken does not start a capture at every publish. A play that failed outright,
+ * or expired, tried nothing.
  */
 export function infoShotPublishNeed(input: {
 	wanted: readonly string[];
-	shots: readonly { source?: string; block?: string; basis?: string; capturedAt?: string }[];
+	shots: readonly { source?: string; block?: string; basis?: string }[];
 	basis: string;
 	lastJob: { basis: string | null; result: InfoShotJobResult | null } | null;
-}): 'fresh' | 'missing' | 'stale' {
-	const captures = input.shots.filter((shot) => shot.source === 'capture');
-	if (infoShotsStale(captures, input.basis)) return 'stale';
-	const pictured = new Set(captures.map((shot) => shot.block));
+}): { need: 'fresh' | 'missing' | 'stale'; untaken: string[] } {
+	const taken = new Map(
+		input.shots.flatMap((shot) =>
+			shot.source === 'capture' && shot.block ? [[shot.block, shot.basis] as const] : [],
+		),
+	);
 	const tried = new Set(
 		input.lastJob?.basis === input.basis
 			? input.lastJob.result?.skipped.map((skip) => skip.block)
 			: [],
 	);
-	return input.wanted.some((block) => !pictured.has(block) && !tried.has(block))
-		? 'missing'
-		: 'fresh';
+	const untaken: string[] = [];
+	let need: 'fresh' | 'missing' | 'stale' = 'fresh';
+	for (const block of input.wanted) {
+		if (taken.get(block) === input.basis) continue;
+		if (tried.has(block)) untaken.push(block);
+		else if (!taken.has(block)) need = 'missing';
+		else if (need === 'fresh') need = 'stale';
+	}
+	return { need, untaken };
 }
 
 /** What Game Maker says of a game's feature pictures, under its publish result. */
@@ -327,6 +340,8 @@ export interface InfoShotPublishLine {
 }
 
 const NO_LINE: InfoShotPublishLine = { tone: 'idle', text: '', details: [] };
+const NOT_UNTIL_ART_CHANGES =
+	'Publish tries again when the game\'s art changes. "Capture feature pictures" in Game Config tries now.';
 const featurePictures = (n: number): string => `${n} feature picture${n === 1 ? '' : 's'}`;
 
 /**
@@ -354,7 +369,21 @@ export function infoShotPublishLine(
 		};
 	}
 	if (decision?.state === 'fresh') {
-		return { tone: 'done', text: `${featurePictures(decision.captured)}, up to date`, details: [] };
+		if (!decision.untaken) {
+			return {
+				tone: 'done',
+				text: `${featurePictures(decision.captured)}, up to date`,
+				details: [],
+			};
+		}
+		return {
+			tone: 'warn',
+			text: `${featurePictures(decision.captured)}, ${decision.untaken} could not be captured`,
+			details: [
+				`The last capture could not picture ${decision.untaken === 1 ? 'one rule' : `${decision.untaken} rules`} on this art, so none was started.`,
+				NOT_UNTIL_ART_CHANGES,
+			],
+		};
 	}
 	if (decision && decision.state !== 'started' && decision.state !== 'attached') return NO_LINE;
 	const job = status?.job;
@@ -387,15 +416,16 @@ export function infoShotPublishLine(
 			: { tone: 'done', text: `${featurePictures(captured)} captured`, details };
 	}
 	const why = job.error?.trim();
-	// A play that ran and took nothing is not asked for again on the same art (`infoShotPublishNeed`).
-	const next = job.result ? '' : ' The next publish tries again.';
 	return {
 		tone: 'error',
 		text: 'Feature pictures not captured',
 		details: [
 			...(why ? [why] : []),
 			...unsaidSkipLines(job),
-			`The published game keeps the pictures it had.${next}`,
+			'The published game keeps the pictures it had.',
+			// A play that ran and could take nothing is not repeated on the same art
+			// (`infoShotPublishNeed`); one that never ran is.
+			job.result ? NOT_UNTIL_ART_CHANGES : 'The next publish tries again.',
 		],
 	};
 }
