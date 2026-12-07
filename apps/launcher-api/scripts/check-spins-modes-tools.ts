@@ -886,19 +886,21 @@ const MAIN_DIGESTS: Record<string, string> = {
 /**
  * The facts the Hold and Win banner screens (2026-10-20; the upgrade, modifiers unlocked and
  * modifiers active screens 2026-10-26; drawn exactly as the coded banner 2026-12-04; the respin
- * counter drawn exactly as the coded one 2026-12-06; the jackpot bar, the total win bar, the pots, the
- * letters and the wheel as plain nodes 2026-12-07) changed, as they are now. Each is also
- * checked with the banner screens left out, against `MAIN_DIGESTS`.
+ * counter drawn exactly as the coded one 2026-12-06; the jackpot bar, the total win bar, the pots,
+ * the letters, the wheel and the locked cells as plain nodes 2026-12-07) changed, as they are now.
+ * Each is also checked with the banner screens left out, against `MAIN_DIGESTS`.
  */
 const BANNER_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': '5ebadbaceeea13c1',
-	'hw-classic-sample · scenes': '5ebadbaceeea13c1',
-	'hw-collector-sample · scenes': '5ebadbaceeea13c1',
-	'holdAndWin template on · scenes': '5ebadbaceeea13c1',
-	'holdAndWin template off · scenes': 'bd358dc682ec9b18',
-	'lines + threePots · scenes': '154fecec7a4c6a80',
+	'hw-pots-sample · scenes': '1c630970ae03ae6e',
+	'hw-classic-sample · scenes': '1c630970ae03ae6e',
+	'hw-collector-sample · scenes': '1c630970ae03ae6e',
+	'holdAndWin template on · scenes': '1c630970ae03ae6e',
+	'holdAndWin template off · scenes': '9874854bc49b6509',
+	'lines + threePots · scenes': 'f62f1bc1d67bd939',
+	'lines + threePots · addOnScreens': '5a47a31b75cb75ab',
 	'lines + potsToFreeSpins · scenes': '0f998d947d258c4d',
-	'borut-pots-sample · scenes': 'a131c8c1e7ab4194',
+	'borut-pots-sample · scenes': '35e1a628d57498b1',
+	'borut-pots-sample · addOnScreens': '5a47a31b75cb75ab',
 };
 /**
  * The `/symbols` facts the per-row states (2026-10-23) changed, as they are now: each row's `plays`
@@ -924,13 +926,13 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
  * they are now. Each is also checked with the tick taken off, against `BANNER_DIGESTS`.
  */
 const WINDOW_SCALE_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': '53e5e797cdac3915',
-	'hw-classic-sample · scenes': '53e5e797cdac3915',
-	'hw-collector-sample · scenes': '53e5e797cdac3915',
-	'holdAndWin template on · scenes': '53e5e797cdac3915',
-	'holdAndWin template off · scenes': '6e6a92efb3e41b1a',
-	'lines + threePots · scenes': '4ad233d24918b40f',
-	'borut-pots-sample · scenes': '30ba1165e54ab2ed',
+	'hw-pots-sample · scenes': 'f27de8a6bacc781d',
+	'hw-classic-sample · scenes': 'f27de8a6bacc781d',
+	'hw-collector-sample · scenes': 'f27de8a6bacc781d',
+	'holdAndWin template on · scenes': 'f27de8a6bacc781d',
+	'holdAndWin template off · scenes': 'e90c70999cd3edee',
+	'lines + threePots · scenes': '9b787b36d7893f3e',
+	'borut-pots-sample · scenes': 'c8373aec99134222',
 };
 /** A screen as it was before new Hold and Win games seeded it scaled with the window. */
 const withoutWindowScale = (scene: Scene): Scene => {
@@ -939,26 +941,26 @@ const withoutWindowScale = (scene: Scene): Scene => {
 };
 /**
  * The facts of `MAIN_DIGESTS` the coded pieces' screens changed (the respin counter 2026-12-06, the
- * jackpot bar, the total win bar, the pots, the letters and the wheel 2026-12-07, drawn as plain
- * nodes), as main's are with those screens left out too: measured on the template before each
- * change, and the same after it, so nothing else moved.
+ * jackpot bar, the total win bar, the pots, the letters, the wheel and the locked cells 2026-12-07,
+ * drawn as plain nodes), as main's are with those screens and the Locked rows left out too:
+ * measured on the template before each change, and the same after it, so nothing else moved.
  */
 const MAIN_WITHOUT_PIECES: Record<string, string> = {
-	'hw-pots-sample · scenes': '954f3509ebfba536',
-	'hw-classic-sample · scenes': '954f3509ebfba536',
-	'hw-collector-sample · scenes': '954f3509ebfba536',
-	'holdAndWin template on · scenes': '954f3509ebfba536',
-	'holdAndWin template off · scenes': '954f3509ebfba536',
-	'lines + threePots · scenes': 'e62cc229e9362e2c',
+	'hw-pots-sample · scenes': 'fd3c11a9d6543df6',
+	'hw-classic-sample · scenes': 'fd3c11a9d6543df6',
+	'hw-collector-sample · scenes': 'fd3c11a9d6543df6',
+	'holdAndWin template on · scenes': 'fd3c11a9d6543df6',
+	'holdAndWin template off · scenes': 'fd3c11a9d6543df6',
+	'lines + threePots · scenes': '4eb085438e9ada2c',
 	'lines + threePots · addOnScreens': '0d8e449711e8cae0',
 	'lines + potsToFreeSpins · scenes': '5a0b7dfbcec7837b',
 	'lines + potsToFreeSpins · addOnScreens': '4f53cda18c2baa0c',
-	'borut-pots-sample · scenes': 'f40e299e3ade1f49',
+	'borut-pots-sample · scenes': '7668d6434652b37b',
 	'borut-pots-sample · addOnScreens': '0d8e449711e8cae0',
 };
 /** The screens the template draws as the coded pieces, exactly: the banners, the respin counter
- *  (2026-12-06), the jackpot bar and the total win bar, the pots, the letters and the wheel
- *  (2026-12-07; the dials' screen is in no current doc). */
+ *  (2026-12-06), the jackpot bar and the total win bar, the pots, the letters, the wheel and the
+ *  locked cells (2026-12-07; the dials' screen is in no current doc). */
 const CODED_PIECE_SCREENS = [
 	...SELF_MOUNTED_BANNER_SCREENS,
 	'respinCounter',
@@ -967,14 +969,22 @@ const CODED_PIECE_SCREENS = [
 	'pots',
 	'letters',
 	'wheel',
+	'lockedRows',
 ];
 /** A scene that is not a coded piece's screen, nor a respin mode's copy of one. */
 const notBanner = (sceneId: string): boolean =>
 	!CODED_PIECE_SCREENS.some((id) => sceneId === id || sceneId.startsWith(`${id}-`));
+/** A screen without the Locked rows, which sat on the Respin board screen until they got their own
+ *  (2026-12-07), and without the window-scale tick. */
+const asBeforePieces = (scene: Scene): Scene =>
+	withoutWindowScale({
+		...scene,
+		nodes: scene.nodes.filter((node) => !node.id.startsWith('locked-rows')),
+	});
 const printed: Record<string, string> = {};
 for (const [name, kind, doc] of currentDocs()) {
 	const withoutBanners: Record<string, string> = {
-		...sceneFactsOf(kind, doc, notBanner, withoutWindowScale),
+		...sceneFactsOf(kind, doc, notBanner, asBeforePieces),
 		symbols: symbolsFactAsMain(kind, doc),
 	};
 	const withoutTick: Record<string, string> = sceneFactsOf(

@@ -1176,6 +1176,30 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-07 — **New games draw the locked cells' LOCKED plate as plain nodes, and deleting their
+  screen keeps the coded plate off** (owner: "yes, do the locked plate too"). The plate an expanding
+  board shows on each row not yet open was the coded fallback in `RespinLockedCell.svelte`, drawn
+  whenever the Locked Row had no `lockedImage` and no `lockedComponent` (the template set neither,
+  and deleting the Locked rows brought it back).
+  - **Component** (`builtinComponents.ts`, Hold and Win only): **Locked Cell** (`lockedCell`) is
+    that plate on one cell's box (120 square, centred): a rect 94% of the cell, black at 0.55,
+    rounded 12, ringed 2 px white, at 0.9, and a LOCKED text, Arial bold 18, white. The board fits
+    it to each cell like a Cell Tile, so on a square cell it draws what the coded plate draws; on
+    a non-square cell it stretches with the cell, where the coded plate keeps its ring and corners.
+    `LOCKED_PLATE_INSET` is shared with the coded plate.
+  - **Template:** the Locked rows moved off the Respin board screen to their own mode screen,
+    **Locked rows** (`lockedRows`; none on a coin board, which never grows), at the same placement,
+    with `lockedComponent: 'lockedCell'`. `lockedRows` joined `HOLD_AND_WIN_PIECE_SCREENS`: once the
+    author deletes it (or a respin mode's copy), `RespinLockedCell` draws no coded plate.
+  - **Proof:** the story *locked cell → the Locked Cell (plain nodes)* and *as it ships (coded
+    plate)* screenshot identically: 0 of 864,000 pixels differ. The template hash with the
+    coded-piece screens (now with `lockedRows`) and the Locked rows instance stripped is the same
+    before and after, in `test-hold-and-win-template.mjs` and in `check:spins-modes-tools`'
+    `MAIN_WITHOUT_PIECES` for every current doc. The instance's placement is unchanged in every
+    set, respin-mode copies and the bonus on another kind included.
+  - **Existing games are unchanged:** their stored layouts keep their Locked rows (or none), which
+    draw the coded plate as before. To author it there, set the Locked rows' **lockedComponent** to
+    Locked Cell (or a copy) in the Scene Editor.
 - 2026-12-07 — **The wheel is a component of plain nodes, the template uses it, and deleting its
   screen keeps the coded wheel off** (owner: "now do the wheel too, and make it a component, so I
   can author it").

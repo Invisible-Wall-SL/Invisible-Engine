@@ -80,8 +80,8 @@ Open the components home: the **Invisible Component Editor** card on the launche
     restyle the text or edit the label, then save.
   - **Pot Meter**, **Respin Counter**, **Jackpot Tile**, **Jackpot Bar**, **Total Win Bar**,
     **Letters Strip**, **Letter Tile**, **Wheel**, **Prize Wheel**, **Wheel Segment**, **Wheel
-    Label**, **Wheel Landed**, **Respin Cell Tiles**, **Cell Tile (Hold and Win)** and **Line
-    Overlay (Hold and Win coin board)** — project copies of those built-ins. Put
+    Label**, **Wheel Landed**, **Respin Cell Tiles**, **Cell Tile (Hold and Win)**, **Locked Cell**
+    and **Line Overlay (Hold and Win coin board)** — project copies of those built-ins. Put
     your own nodes inside the coded part of the Pot Meter, Respin Counter, Jackpot Tile, Total Win
     Bar, Letter Tile, Wheel or Cell Tile (see [Skin a coded part](#skin-a-coded-part)). Offered in
     a Hold and Win project, or one whose Game Config has a Hold and Win bonus; the Pot Meter also
@@ -827,6 +827,15 @@ The **Pointer** sits beside the part, so it does not turn. It is a triangle rect
 `wheelPrizes` (while a wheel is up). To change the wheel, open a copy of the Prize Wheel (or of a
 segment, label or outline), edit it and save. Then point the **Wheel** screen's instance, or the
 ring's **segment**, at your copy.
+
+## The Locked Cell
+
+The **Locked Cell** is the plate an expanding respin board shows on each cell of a row that has not
+opened yet: a **Plate** rect (black at 0.55, rounded, ringed white) and a **Text** reading LOCKED.
+New Hold and Win games draw every locked cell as it: their **Locked rows** screen's Locked Row has
+**lockedComponent** set to Locked Cell. It is drawn on one cell's box, 120 square around its
+centre, and the board fits it to each cell. To change the plate, open a copy of the Locked Cell,
+edit it and save, then set the Locked Row's **lockedComponent** to your copy.
 
 ## Traps
 

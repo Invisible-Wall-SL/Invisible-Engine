@@ -3628,10 +3628,12 @@ export const RESPIN_CELLS_DEF: ComponentDef = {
 
 /**
  * What every LOCKED cell of an expanding respin board shows (design §7 11b) — the rows below the
- * open ones, until a beat unlocks them. Placed in the `respinBoard` scene; like the cell tiles, WHERE
- * it sits does not matter — the coded `RespinLockedRows` hands its art to the respin board, which
- * stamps it at each locked cell's seat. Not placed, or no image ⇒ the coded overlay (a dark panel
- * marked LOCKED). Draws nothing on a board that never grows.
+ * open ones, until a beat unlocks them. New games place it on the template's Locked rows screen,
+ * drawing the {@link LOCKED_CELL_DEF} (the coded overlay as plain nodes); older ones in the
+ * `respinBoard` scene. Like the cell tiles, WHERE it sits does not matter — the coded
+ * `RespinLockedRows` hands its look to the respin board, which stamps it at each locked cell's seat.
+ * Not placed, or no image ⇒ the coded overlay (a dark panel marked LOCKED), unless the author
+ * deleted the Locked rows screen, which keeps it off. Draws nothing on a board that never grows.
  *
  * SKINNABLE: `lockedComponent` names a component each locked cell draws as instead of
  * `lockedImage` (sized to the cell, fed its `reel` and `row`), so a locked plate can carry its own
@@ -3670,6 +3672,67 @@ export const LOCKED_ROW_DEF: ComponentDef = {
 /** The signal a locked cell's component hears when its row opens (`openStyle: 'component'`): a
  *  trigger input or a timeline's "Plays on" named `open`. */
 export const LOCKED_CELL_OPEN_SIGNAL = 'open';
+
+/** The locked plate's inset: it covers all but this share of its cell (the coded overlay and the
+ *  Locked Cell alike). */
+export const LOCKED_PLATE_INSET = 0.06;
+
+/**
+ * The coded locked overlay (`RespinLockedCell`) as plain nodes: a dark rounded plate, ringed in
+ * white, marked LOCKED. New games' Locked Row draws every locked cell as it (`lockedComponent`).
+ * Authored on one cell's box ({@link CELL_TILE_SIZE} square, centred), which the board fits to each
+ * cell, so on a square cell it draws what the coded overlay draws.
+ */
+export const LOCKED_CELL_DEF: ComponentDef = {
+	id: 'lockedCell',
+	name: 'Locked Cell',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'lockedCell-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'lockedCell-plate',
+				label: 'Plate',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				width: CELL_TILE_SIZE * (1 - LOCKED_PLATE_INSET),
+				height: CELL_TILE_SIZE * (1 - LOCKED_PLATE_INSET),
+				color: 0x000000,
+				fillAlpha: 0.55,
+				borderRadius: 12,
+				borderWidth: 2,
+				borderColor: 0xffffff,
+				alpha: 0.9,
+			},
+			{
+				id: 'lockedCell-text',
+				label: 'Text',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				anchor: { x: 0.5, y: 0.5 },
+				text: 'LOCKED',
+				style: {
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: Math.round(CELL_TILE_SIZE * 0.15),
+					fill: 0xffffff,
+				},
+			},
+		],
+	},
+	params: [
+		{ key: 'reel', kind: 'number', default: 0, label: 'column (the board sets it)' },
+		{ key: 'row', kind: 'number', default: 0, label: 'row (the board sets it)' },
+	],
+};
 
 /** The signal-scope kind a locked cell listens under — `row:<data row>`. */
 export const LOCKED_CELL_SCOPE_KIND = 'row';
@@ -3786,6 +3849,7 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	RESPIN_CELLS_DEF,
 	CELL_TILE_DEF,
 	LOCKED_ROW_DEF,
+	LOCKED_CELL_DEF,
 	LINE_OVERLAY_DEF,
 	ENHANCEMENT_DIAL_DEF,
 ];

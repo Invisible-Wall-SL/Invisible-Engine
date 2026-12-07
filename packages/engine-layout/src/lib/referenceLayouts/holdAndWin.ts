@@ -39,7 +39,8 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   base game; the jackpot table is always shown).
  * - the feature (`role: 'mode'`, `modeId: 'holdAndWin'` — mounted while the mode is on the stack):
  *   `respinBoard` (frame art over the coded respin board; its `respinCells` instance authors the
- *   cell tiles and gap), `respinCounter` (the coded counter and its active modifiers, drawn
+ *   cell tiles and gap), `lockedRows` (an expanding board's locked cells, each a Locked Cell: the
+ *   coded plate as plain nodes), `respinCounter` (the coded counter and its active modifiers, drawn
  *   exactly), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as plain nodes),
  *   `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens (a coin
  *   jackpot, a jackpot upgrade, a wheel prize, a row unlocked, the feature total).
@@ -65,8 +66,9 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
  *
  * An EXPANDING board (design §7 11b) passes its `maxRows`: the template then reserves the
- * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two arrangements: wide (desktop/landscape) puts the counter and the total either side of
- * the board, tall (tablet/portrait) stacks them above and below.
+ * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two
+ * arrangements: wide (desktop/landscape) puts the counter and the total either side of the board,
+ * tall (tablet/portrait) stacks them above and below.
  */
 
 /** The 5×3 board of Grand and 3 Pots of Egypt (`SYMBOL_SIZE = 120`, `REEL_PADDING = 0.53`). */
@@ -1040,19 +1042,31 @@ export function holdAndWinReferenceLayout(
 							'respinCells',
 							place({ dx: 0, dy: 0 }),
 						),
-						// An expanding board's locked cells (draws nothing on a board that never grows). Its
-						// handle sits over the reserved rows, on the side of the base grid they open on.
-						instance(
-							'locked-rows',
-							'Locked rows',
-							'lockedRow',
-							placeAround({
-								dx: 0,
-								dy: ((addRowsAt === 'above' ? -1 : 1) * (baseBoard.rows * cellSize)) / 2,
-							}),
-						),
 					],
 				}),
+		...(coinBoard
+			? []
+			: [
+					modeScene({
+						id: 'lockedRows',
+						name: 'Locked rows',
+						// An expanding board's locked cells, each drawn as a Locked Cell (draws nothing on a
+						// board that never grows). Its handle sits over the reserved rows, on the side of
+						// the base grid they open on.
+						nodes: [
+							instance(
+								'locked-rows',
+								'Locked rows',
+								'lockedRow',
+								placeAround({
+									dx: 0,
+									dy: ((addRowsAt === 'above' ? -1 : 1) * (baseBoard.rows * cellSize)) / 2,
+								}),
+								{ lockedComponent: 'lockedCell' },
+							),
+						],
+					}),
+				]),
 		modeScene({
 			id: 'respinCounter',
 			name: 'Respin counter',
