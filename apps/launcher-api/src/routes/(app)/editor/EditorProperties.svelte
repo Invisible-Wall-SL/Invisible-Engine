@@ -45,6 +45,8 @@
 		ENGINE_SIGNAL_CATALOG,
 		engineSignalsForKind,
 		HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+		VISIBILITY_SOURCE_LABELS,
+		VISIBLE_SOURCE_NONE,
 		INFO_PAGE_VALUE_SOURCE_KEYS,
 		SIGNAL_SCOPE_KINDS,
 		REPEATER_SOURCE_CATALOG,
@@ -2046,7 +2048,8 @@
 	 * options carry a Hold and Win feed) also lists every Hold and Win feed from the LIVE catalog: a
 	 * copy saved off the built-in snapshots its options, and would never offer a feed added since.
 	 * `screenSources` are feeds the active screen or project offers (an info page screen's, a Hold and
-	 * Win project's), added to a `source` dropdown. The current value is kept when it is in no list, so a hand-set source is not
+	 * Win project's), added to a `source` dropdown. A `visibleSource` always offers `none` (always
+	 * visible), which a copy saved before it existed lacks. The current value is kept when it is in no list, so a hand-set source is not
 	 * shown as unset.
 	 */
 	function paramOptions(
@@ -2058,13 +2061,20 @@
 		const feeds =
 			p.key === 'source' && baked.some((o) => HOLD_AND_WIN_VALUE_SOURCE_KEYS.includes(o))
 				? [...new Set([...HOLD_AND_WIN_VALUE_SOURCE_KEYS, ...baked])]
-				: baked;
+				: p.key === 'visibleSource'
+					? [...new Set([VISIBLE_SOURCE_NONE, ...baked])]
+					: baked;
 		const options =
 			p.key === 'source' && feeds.length && screenSources.length
 				? [...new Set([...feeds, ...screenSources])]
 				: feeds;
 		const v = typeof current === 'string' ? current : '';
 		return v && !options.includes(v) ? [...options, v] : options;
+	}
+
+	/** What a dropdown option reads as: a `visibleSource` feed by its label, anything else as is. */
+	function optionLabel(p: ComponentParam, opt: string): string {
+		return p.key === 'visibleSource' ? (VISIBILITY_SOURCE_LABELS[opt] ?? opt) : opt;
 	}
 
 	/** Dropdown options for a repeater's `source`: the catalog of registered lists, plus the node's
@@ -2967,7 +2977,7 @@
 						>
 							<option value="">{inheritHint(p)}</option>
 							{#each paramOptions(p, projectDefaultOf(p.key)) as opt (opt)}
-								<option value={opt}>{opt}</option>
+								<option value={opt}>{optionLabel(p, opt)}</option>
 							{/each}
 						</select>
 					{:else if p.kind === 'boolean'}
@@ -3282,7 +3292,7 @@
 							>
 								<option value="">(inherit default)</option>
 								{#each paramOptions(p, instanceParamValue(node, p.key), screenSources) as opt (opt)}
-									<option value={opt}>{opt}</option>
+									<option value={opt}>{optionLabel(p, opt)}</option>
 								{/each}
 							</select>
 						{:else if p.kind === 'boolean'}
