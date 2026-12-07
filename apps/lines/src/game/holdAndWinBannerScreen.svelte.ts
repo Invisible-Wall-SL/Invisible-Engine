@@ -43,8 +43,8 @@ export const bannerRemoved = (): boolean => {
 };
 
 /**
- * Did the author delete the screen that carries `piece` — the respin counter or the enhancement
- * dials (reactive)? Then the coded piece stays off too.
+ * Did the author delete the screen that carries `piece` — the respin counter, the enhancement
+ * dials, the pots or the column letters (reactive)? Then the coded piece stays off too.
  */
 export const pieceRemoved = (piece: HoldAndWinPiece): boolean =>
 	pieceScreenRemoved(piece, removedScreens(), activeRespinMode()?.mode);

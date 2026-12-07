@@ -14,12 +14,16 @@
 	 * dim and lit art and letter — arrive as `skin` and draw at its origin, pulsed each time the
 	 * tile's letter lights (`pulseScale`, the coded letter's 1.6 by default). The tile's `reel` says
 	 * which letter it is. With nothing inside, it draws the coded letter, which pulses on its own.
+	 * Placed straight on a screen (a node bound to this part, as the Hold and Win template's letters
+	 * are), its own `reel`, `letter` and `pulseScale` props stand in for the instance's params.
 	 */
-	const { skin }: { skin?: Snippet } = $props();
+	const props: { skin?: Snippet; reel?: number; letter?: string; pulseScale?: number } = $props();
 	const params = getComponentParams();
 	// Fixed for the tile's life: the strip remounts a tile rather than re-pointing it.
-	const reel = typeof params.reel === 'number' ? params.reel : 0;
-	const letter = typeof params.letter === 'string' ? params.letter : '';
+	const ownReel = params.reel ?? props.reel;
+	const reel = typeof ownReel === 'number' ? ownReel : 0;
+	const ownLetter = params.letter ?? props.letter;
+	const letter = typeof ownLetter === 'string' ? ownLetter : '';
 
 	const pulse = new Tween(1);
 	let seenPulses = stateLetters.pulses[reel] ?? 0;
@@ -27,15 +31,16 @@
 		const pulses = stateLetters.pulses[reel] ?? 0;
 		if (pulses === seenPulses) return;
 		seenPulses = pulses;
-		const peak = typeof params.pulseScale === 'number' ? params.pulseScale : 1.6;
+		const ownPeak = params.pulseScale ?? props.pulseScale;
+		const peak = typeof ownPeak === 'number' ? ownPeak : 1.6;
 		if (!(peak > 0) || peak === 1) return;
 		pulse.set(peak, { duration: 0 }).then(() => pulse.set(1, { duration: 600, easing: backOut }));
 	});
 </script>
 
-{#if skin}
+{#if props.skin}
 	<Container scale={pulse.current}>
-		{@render skin()}
+		{@render props.skin()}
 	</Container>
 {:else}
 	<HoldAndWinLetter {reel} {letter} x={0} y={0} />

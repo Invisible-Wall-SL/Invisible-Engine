@@ -11,6 +11,7 @@ import type {
 	ReelGridNode,
 	Scene,
 } from '../types';
+import { potColour } from 'game-config';
 import { HOLD_AND_WIN_PANEL_STYLE, JACKPOT_TIERS, JACKPOT_TILE_PITCH } from '../builtinComponents';
 import { linesSelectorAnchor } from '../coinBoardLines';
 import { anteSwitchNode } from './hud';
@@ -631,6 +632,153 @@ const dialNode = (
 	};
 };
 
+/** The coded pot's bar (`apps/lines` `HoldAndWinPot.svelte`) and the gap to its labels. */
+const POT_WIDTH = CODED_CELL * 0.8;
+const POT_HEIGHT = CODED_CELL * 0.16;
+const POT_LABEL_GAP = POT_HEIGHT * 0.15;
+
+/**
+ * A pot label: a text box whose bottom (`above`) or top edge sits `gap` px off the bar, as the
+ * coded label's anchor does, in a box as wide as the bar.
+ */
+const potLabel = (
+	id: string,
+	label: string,
+	source: string,
+	sample: string,
+	fontSize: number,
+	above: boolean,
+): LayoutNode => {
+	const boxHeight = Math.ceil(fontSize * 1.5);
+	const edge = POT_HEIGHT / 2 + POT_LABEL_GAP;
+	return instance(
+		id,
+		label,
+		'textBox',
+		{ x: 0, y: above ? -edge - boxHeight / 2 : edge + boxHeight / 2 },
+		{
+			text: sample,
+			source,
+			...codedText(fontSize, 0xffffff, 4),
+			align: 'center',
+			verticalAlign: above ? 'bottom' : 'top',
+			boxWidth: POT_WIDTH,
+			boxHeight,
+		},
+	);
+};
+
+/**
+ * One pot, drawn exactly as the coded one: the dark plate ringed in the pot's colour, the level
+ * bar growing from its left end (`meter.<id>.share`, shown from the first level), "<ID> level/max"
+ * over it and what a full pot activates under it — inside the pot's part, which grows it a step
+ * per size stage, pulses it as it fills and is where the specials fly.
+ */
+const potNode = (
+	meter: string,
+	index: number,
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => {
+	const colour = potColour(meter, index);
+	const share = `meter.${meter}.share`;
+	const bar = { anchor: { x: 0.5, y: 0.5 }, width: POT_WIDTH, height: POT_HEIGHT };
+	return {
+		id: `pot-${meter}`,
+		label: `Pot (${meter})`,
+		kind: 'container',
+		...spot,
+		bind: { component: 'PotMeter', props: { meter } },
+		children: [
+			{
+				id: `pot-${meter}-plate`,
+				label: 'Plate',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				...bar,
+				color: 0x000000,
+				fillAlpha: 0.6,
+				borderRadius: POT_HEIGHT / 2,
+				borderWidth: 3,
+				borderColor: colour,
+			},
+			{
+				id: `pot-${meter}-level-bar`,
+				label: 'Level bar',
+				kind: 'rect',
+				x: -POT_WIDTH / 2,
+				y: 0,
+				...bar,
+				anchor: { x: 0, y: 0.5 },
+				color: colour,
+				borderRadius: POT_HEIGHT / 2,
+				valueBindings: [
+					{ target: 'width', source: share, inMin: 0, inMax: 1, outMin: 0, outMax: POT_WIDTH },
+					{ target: 'visible', source: share, threshold: 0.001 },
+				],
+			},
+			potLabel(
+				`pot-${meter}-level`,
+				'Level',
+				`meter.${meter}.label`,
+				`${meter.toUpperCase()} 0/10`,
+				CODED_CELL * 0.14,
+				true,
+			),
+			potLabel(
+				`pot-${meter}-activates`,
+				'Activates',
+				`meter.${meter}.activates`,
+				'',
+				CODED_CELL * 0.1,
+				false,
+			),
+		],
+	};
+};
+
+/** The coded column letter's look per state (`apps/lines` `HoldAndWinLetter.svelte`). */
+const LETTER_LOOKS = [
+	{ state: 'Dim', fill: 0x6b6b6b, stroke: 0x000000, alpha: 0.45 },
+	{ state: 'Lit', fill: 0xffd24a, stroke: 0x7a3d00, alpha: 1 },
+] as const;
+
+/**
+ * One column letter, drawn exactly as the coded one: dim grey until its column completes
+ * (`letter.<reel>.lit`), then gold, inside the letter's part, which pulses it from 160% as it
+ * lights. Its letter is the config's (`letter.<reel>.letter`, empty past the mode's letters).
+ */
+const letterNode = (reel: number, x: number): LayoutNode => ({
+	id: `letter-${reel}`,
+	label: `Letter ${reel + 1}`,
+	kind: 'container',
+	x,
+	y: 0,
+	bind: { component: 'LetterTilePart', props: { reel, pulseScale: 1.6 } },
+	children: LETTER_LOOKS.map((look, lit): LayoutNode => ({
+		...instance(
+			`letter-${reel}-${look.state.toLowerCase()}`,
+			look.state,
+			'textBox',
+			{ x: 0, y: 0 },
+			{
+				text: 'GRAND'[reel] ?? '',
+				source: `letter.${reel}.letter`,
+				fontFamily: BANNER_FONT,
+				fontWeight: 'bold',
+				fontSize: CODED_CELL * 0.36,
+				fill: look.fill,
+				strokeColor: look.stroke,
+				strokeWidth: 6,
+			},
+		),
+		...(look.alpha === 1 ? {} : { alpha: look.alpha }),
+		valueBindings: [
+			{ target: 'visible', source: `letter.${reel}.lit`, ...(lit ? {} : { below: true }) },
+		],
+	})),
+});
+
 const tap = (id: string, armAfterSignal?: string): LayoutNode => ({
 	id,
 	label: 'Tap to continue',
@@ -826,13 +974,7 @@ export function holdAndWinReferenceLayout(
 		id: POTS_SCREEN,
 		name: 'Pots',
 		nodes: potIds.map((meter, index) =>
-			instance(
-				`pot-${meter}`,
-				`Pot (${meter})`,
-				'potMeter',
-				place({ dx: potDx(index), dy: -235 }, { dx: potDx(index), dy: -300 }),
-				{ meter },
-			),
+			potNode(meter, index, place({ dx: potDx(index), dy: -235 }, { dx: potDx(index), dy: -300 })),
 		),
 	};
 
@@ -973,13 +1115,16 @@ export function holdAndWinReferenceLayout(
 			id: 'letters',
 			name: 'Letters',
 			nodes: [
-				instance(
-					'letters-strip',
-					'Letters',
-					'lettersStrip',
-					place({ dx: 0, dy: -235 }, { dx: 0, dy: -300 }),
-					{ spacing: cellSize },
-				),
+				{
+					id: 'letters-strip',
+					label: 'Letters',
+					kind: 'container',
+					...place({ dx: 0, dy: -235 }, { dx: 0, dy: -300 }),
+					bind: { component: 'LettersStrip', props: {} },
+					children: Array.from({ length: baseBoard.reels }, (_, reel) =>
+						letterNode(reel, (reel - (baseBoard.reels - 1) / 2) * cellSize),
+					),
+				},
 			],
 		}),
 	];

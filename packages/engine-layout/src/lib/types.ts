@@ -484,7 +484,8 @@ export const EVENT_CUE_PREFIX = 'event:';
  * `frame` holds a flipbook on one frame. `animTime` holds a rig animation at a point (0 = first
  * frame, 1 = last), over whatever the rig is playing, firing none of its events. `bone` offsets one
  * bone of a rig on top of whatever it is playing. `fxParam` sets one exposed parameter of a placed
- * effect (Invisible FX Step 2, `fxNodeParams.ts`): absolute, not relative to anything.
+ * effect (Invisible FX Step 2, `fxNodeParams.ts`): absolute, not relative to anything. `width` sets
+ * a rect's width in px, absolute too, its corners kept round (a level bar that grows as a coded one).
  */
 export const VALUE_BINDING_TARGETS = [
 	'x',
@@ -500,6 +501,7 @@ export const VALUE_BINDING_TARGETS = [
 	'animTime',
 	'bone',
 	'fxParam',
+	'width',
 ] as const;
 export type ValueBindingTarget = (typeof VALUE_BINDING_TARGETS)[number];
 
