@@ -300,11 +300,17 @@ outline. It shows:
 
 To replace all of it with your own look:
 
-1. **Open the Respin counter screen.** If your project has none, use **＋ Add missing screens**. A
-   project from the Hold and Win starter already has a **Respin counter** instance and an **Active
-   modifiers** Text Box on that screen. Otherwise, place a **Respin Counter** from the Components
-   list (under **UI**). While any Respin Counter is on screen, the built-in counter and its
-   modifiers line do not draw.
+1. **Open the Respin counter screen.** A game made from 2026-12-06 has one that draws the built-in
+   counter exactly: a **Respin counter** group holding the **Counter** part, and inside it a
+   **Respins left** Text Box (source `respinCounterText`, Arial bold, white, black outline), plus
+   an **Active modifiers** Text Box under it. The part pulses what is inside it from 135% on every
+   reset and "+N" (**Pulse on a reset or "+N"**, 1 = still), and the "+N" flies into it. Restyle
+   those Text Boxes, or put your own art inside the part. Older starter projects have a **Respin
+   counter** instance and an **Active modifiers** Text Box there instead. With no screen, use
+   **＋ Add missing screens**, or place a **Respin Counter** from the Components list (under
+   **UI**). While any counter is on screen, the built-in counter and its modifiers line do not
+   draw. **Delete the Respin counter screen** to show no counter at all: the built-in one does not
+   come back (as for a [banner screen](#banner-screens)).
 2. **Pick what it says** with its **source**:
    - **`respinCounterText`** shows exactly the built-in counter's words, every beat included. Then
      empty its **label** so no "RESPINS" caption sits over it. An untouched label field only _looks_
@@ -334,12 +340,13 @@ look again. Keep at least one node inside the part.
 #### Banner screens
 
 Every popup the Hold and Win feature announces over the board ("MINI" and its amount, "BONUS WIN",
-"PAYER ACTIVATED", …) can have a screen of its own. Until you add one, the game draws its built-in
-banner for that popup, a dark rounded plate with a gold border. A game starts with none, so every
-popup looks exactly as the built-in banner draws it. Once a popup's screen is in your layout, that
-screen draws the popup, so its art is yours. The words are not authored here: they are the
+"PAYER ACTIVATED", …) has a screen of its own. A new game starts with all of them, each drawing its
+popup exactly as the built-in banner does: a dark rounded plate with a gold border, the title in
+gold and the detail in white, Arial bold with a black outline, popping in from 60% on every popup.
+The screen draws the popup, so its art is yours. The words are not authored here: they are the
 project's [Win Text](win-text.md) templates, filled in by the game.
 
+A game made before 2026-12-04 has none, and the game draws its built-in banner for each popup.
 **Add one:** in the Screens panel, open **＋ Add screen ▾ → Banner screen ▸** and pick the popup.
 It adds that one screen, and only that popup changes. **Add missing screens** never adds banner
 screens.
@@ -363,6 +370,12 @@ screens.
 
 The first seven are feature screens, the next five base-game screens.
 
+**Remove a popup:** delete its banner screen. The game then shows nothing for that popup. The
+built-in banner does not come back, and the beat still waits its usual time. Add the screen again to
+bring the popup back. This only works for a screen you delete. A popup whose screen you never added
+still draws the built-in banner. To hide one of those, add its screen and delete it, or set its line
+to **Off** in [Win Text](win-text.md#where-each-feature-line-shows).
+
 A popup shows on its banner screen only while [Win Text](win-text.md#where-each-feature-line-shows)
 places its line on the **Board banner** (or **Both**). **Upgrade**, **Modifiers unlocked** and
 **Modifiers active** start in the info bar, so their screens draw nothing until you move the line to
@@ -370,18 +383,17 @@ the board there. A line set to **Info bar** or **Off** shows no banner at all.
 
 **Author one:**
 
-1. Open the screen you added. It starts as a copy of the built-in banner: a **Plate** (the dark
-   rounded rectangle) under two text boxes, **Title** and **Detail** (title only where the popup has
-   one line). The text boxes read the popup's own lines (live sources `holdAndWinBanner` and
-   `holdAndWinBannerDetail`); the text you see in the editor is only a sample. The copy is close
-   but not exact: its font is the text box's, not the built-in banner's, and it has no pop-in until
-   you give it one (step 3).
-2. Drop your art onto the screen, move it under the text boxes in the outline, and delete the
-   **Plate** (or recolour it). Restyle the text boxes (font, size, fill) or move them.
-3. For an entrance (a pop, a glow), make your banner a component, give it a timeline that **Plays
-   on: enter** ([Animate a component](#animate-a-component)), and place it here. It plays each time
-   the screen appears. A popup that replaces one of its own kind still up (two jackpot upgrades
-   back to back) changes the lines without a new entrance.
+1. Open the popup's screen. It is the built-in banner: a **Banner** container holding a **Plate**
+   (the dark rounded rectangle) under two text boxes, **Title** and **Detail** (title only where the
+   popup has one line). The text boxes read the popup's own lines (live sources `holdAndWinBanner`
+   and `holdAndWinBannerDetail`); the text you see in the editor is only a sample.
+2. Drop your art into the **Banner** container, move it under the text boxes in the outline, and
+   delete the **Plate** (or recolour it). Restyle the text boxes (font, size, fill, font weight,
+   outline) or move them.
+3. The **Banner** container's Element FX is a **Pop in** on the cue `holdAndWinBanner`, which the
+   game fires each time a popup goes up, a popup replacing one of its own kind included. Change it,
+   or add another effect on the same cue (a glow, a shake). For a longer entrance, make your banner
+   a component with a timeline that plays on that cue ([Animate a component](#animate-a-component)).
 4. To give each jackpot tier its own look in ONE banner component, add a **number** input to the
    component's state machine (Animate → State machine → Inputs), set its **from** to
    `holdAndWinBannerTier`, and branch on it: **1** MINI, **2** MINOR, **3** MAJOR, **4** GRAND, **0**
@@ -394,8 +406,8 @@ so coins flying to the total pass under it as they pass under the built-in banne
 to wire anything in `/flow-v2`: the game shows these screens itself. If you do show one from a
 flow, the flow owns it from then on.
 
-Delete a popup's screen to bring the built-in banner back for it. A new game, or a game kind saved
-from a project, starts without banner screens, whatever the project had.
+A game kind saved from a project keeps every banner screen's Banner, Plate and text boxes, and
+drops any art you added to them.
 
 **Jackpot win** and **Lucky Spin intro** are older: they appear only when the flow shows them
 around their beat. The Hold and Win starter flow does. A flow scaffolded on the Book-of starter
@@ -691,7 +703,9 @@ items whose name has all the words you type (an atlas or sheet whose regions are
 by region name, and shows only the matching regions), and the type picker shows one section only.
 It is grouped into:
 
-- **Elements** — drag in a **Text** node or a **Rect** fill, click
+- **Elements** — drag in a **Text** node or a **Rect** fill (its Properties set the colour, the
+  **fill opacity** — the outline stays solid —, the **corner radius** and an **outline** width and
+  colour), click
   **Reel** to insert the board/reel-grid placeholder (one per game; the item
   highlights and re-selects the existing reel if you already have one), or click
   **Repeater** to insert a data-driven list that stamps one component per item of a
@@ -1250,7 +1264,7 @@ hidden and ends at rest; _exit_ = ends hidden. The rest play once and return to 
 |                | **Spin**                               | Turns on itself in the screen plane.                                                                                                                                                                                                                                                                                                                                                                                                     |
 |                | **Swing**                              | Swings like a sign hanging from its top edge.                                                                                                                                                                                                                                                                                                                                                                                            |
 |                | **Float** (loop)                       | Hovers gently up and down.                                                                                                                                                                                                                                                                                                                                                                                                               |
-|                | **Pop in** (entrance)                  | Grows from nothing with an overshoot.                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                | **Pop in** (entrance)                  | Grows from nothing with an overshoot. **Start size** grows it from a fraction of its size instead, and **Fade in** off shows it opaque from the start.                                                                                                                                                                                                                                                                                                                                                                                                    |
 |                | **Pop out** (exit)                     | Swells, then shrinks away to nothing.                                                                                                                                                                                                                                                                                                                                                                                                    |
 |                | **Slam in** (entrance)                 | Drops in from above and lands hard: squash and a rattle.                                                                                                                                                                                                                                                                                                                                                                                 |
 |                | **Fade in** (entrance)                 | Fades up from invisible.                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -2724,7 +2738,14 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   for a simple show/hide. **pulseScale** pulses it on each light, hit and miss. A cue on **Enhancement — on / hit / miss** inside it plays
   on its own dial only. A dial on screen is where a hit's beam leaves from, and the game's own row
   of dials above the board steps aside once one is placed, so place all four (one per kind),
-  usually on a Hold and Win screen of their own above the board. A **Text Box** with source
+  usually on a Hold and Win screen of their own above the board. A collector game made from
+  2026-12-06 starts with that screen (**Enhancements**), its four dials drawn exactly as the
+  built-in ones without a component copy: each is a **Dial** part (its **Enhancement** and
+  **Pulse** in Properties) holding an **Off**, **On**, **Hit** and **Miss** group. Each group shows
+  only while `enhancement.{kind}.state` is its value (two `visible` bindings), with its round plate
+  (a Rect), its label (a Text Box on `enhancement.{kind}.label`: the name, or what the hit adds
+  while it is hit) and, on a miss, the red X. Swap any piece for your art. Delete the screen to
+  show no dials: the built-in row does not come back. A **Text Box** with source
   `collectorsTotal` shows what the collectors hold together, climbing as each coin lands in one.
   Game Maker's **Lines game: collector + enhancements** places all of it on an **Enhancements**
   screen, a base screen (**role** none) so the dials stand unlit above the reels in the base game

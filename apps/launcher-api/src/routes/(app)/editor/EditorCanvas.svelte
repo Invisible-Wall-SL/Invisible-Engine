@@ -3352,13 +3352,25 @@
 		} else if (node.kind === 'rect') {
 			// Flat colour fill — lossless at any size (no art). The transform (translate/
 			// scale/rotate/alpha) is already applied above, so draw the box in local space
-			// honouring the anchor. `color` defaults to white; opacity is the transform alpha.
+			// honouring the anchor, with the game's corner radius, fill opacity and outline.
 			const w = t.width ?? node.width;
 			const h = t.height ?? node.height;
 			const ax = t.anchor?.x ?? 0.5;
 			const ay = t.anchor?.y ?? 0.5;
-			ctx.fillStyle = '#' + ((node.color ?? 0xffffff) & 0xffffff).toString(16).padStart(6, '0');
-			ctx.fillRect(-w * ax, -h * ay, w, h);
+			const hex = (c: number) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+			const r = Math.max(0, Math.min(node.borderRadius ?? 0, w / 2, h / 2));
+			ctx.beginPath();
+			ctx.roundRect(-w * ax, -h * ay, w, h, r);
+			const outerAlpha = ctx.globalAlpha;
+			ctx.globalAlpha = outerAlpha * (node.fillAlpha ?? 1);
+			ctx.fillStyle = hex(node.color ?? 0xffffff);
+			ctx.fill();
+			ctx.globalAlpha = outerAlpha;
+			if (node.borderWidth) {
+				ctx.lineWidth = node.borderWidth;
+				ctx.strokeStyle = hex(node.borderColor ?? 0);
+				ctx.stroke();
+			}
 		} else if (node.kind === 'container') {
 			for (const child of node.children)
 				drawNode(

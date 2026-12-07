@@ -17,17 +17,23 @@
 	 * arrive as `skin` and draw at its origin, pulsed on each light, hit and miss (`pulseScale`; 1 keeps
 	 * them still) — their art switches state by the `enhancement.<kind>.state` value and the scoped
 	 * `enhancementOn` / `enhancementHit` / `enhancementMiss` signals. With nothing inside, it draws the
-	 * coded dial. Either way it registers the dial's anchor (a hit's beam leaves from it) and counts the
+	 * coded dial. Placed straight on a screen (a node bound to this part, as the Hold and Win
+	 * template's dials are), its own `kind` and `pulseScale` props stand in for the instance's params.
+	 * Wherever it is placed, it registers the dial's anchor (a hit's beam leaves from it) and counts the
 	 * instance in, so the coded dials row steps aside.
 	 */
-	const { skin }: { skin?: Snippet } = $props();
+	const {
+		skin,
+		kind: ownKind,
+		pulseScale: ownPulseScale,
+	}: { skin?: Snippet; kind?: string; pulseScale?: number } = $props();
 	const params = getComponentParams();
 	const kind = $derived.by((): EnhancementDial => {
-		const value = params.kind;
+		const value = params.kind ?? ownKind;
 		return typeof value === 'string' && isEnhancementDial(value) ? value : 'boost';
 	});
 	const pulseScale = $derived.by(() => {
-		const value = params.pulseScale;
+		const value = params.pulseScale ?? ownPulseScale;
 		return typeof value === 'number' && value > 0 ? value : 1;
 	});
 
