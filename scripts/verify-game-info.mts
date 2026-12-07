@@ -25,7 +25,11 @@
 //   9. Phase 6A: the `image` picture kind — its file-name key, its own default size and side, the
 //      keys the ship chain collects (shown blocks only), the shipped index as read, and the
 //      unknown-image warning `/config` adds;
-//  10. Phase 6B: a captured feature shot's key (`auto-<slug>.webp`) and the slug of a block id.
+//  10. Phase 6B: a captured feature shot's key (`auto-<slug>.webp`) and the slug of a block id; a
+//      shot as its rule's DEFAULT picture (`ctx.featureShots`) — the author's own picture or none
+//      still wins, `info.autoShots: false` turns it off, and without shots in the context every
+//      preset resolves exactly as before; the keys and symbols the ship chain then collects; and
+//      the one reading of a project's and of a shipped index (`featureShotsFromIndex`).
 
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
@@ -56,6 +60,7 @@ import {
 	INFO_IMAGE_MAX_COUNT,
 	INFO_IMAGE_MAX_EDGE,
 	INFO_SHOT_AUTO_PREFIX,
+	featureShotsFromIndex,
 	gameInfoArtRefs,
 	gameInfoBasis,
 	gameInfoImageRefs,
@@ -76,6 +81,7 @@ import {
 	resolveGameInfo,
 	unknownInfoImages,
 	validateGameInfo,
+	withoutInfoOverrides,
 	type GameInfoBlock,
 	type GameInfoContext,
 } from '../packages/game-config/src/gameInfo.ts';
@@ -694,6 +700,100 @@ const ADDITIVE = new Set([
 	check('…and an id with no usable character slugs to rule', ['', '...', '-', '日本語'].every((id) => infoShotAutoSlug(id) === 'rule') && infoShotAutoSlug('_') === '_'); // prettier-ignore
 	check('slugging is idempotent', [...slugs.map(([id]) => id), ...odd].every((id) => infoShotAutoSlug(infoShotAutoSlug(id)) === infoShotAutoSlug(id))); // prettier-ignore
 	check('isInfoShotAutoKey: a well-formed key under the prefix, nothing else', isInfoShotAutoKey('auto-wild.webp') && isInfoShotAutoKey('auto-wild.png') && !isInfoShotAutoKey('wild.webp') && !isInfoShotAutoKey('automatic.png') && !isInfoShotAutoKey('auto-Wild.webp') && !isInfoShotAutoKey('auto-wild.gif') && !isInfoShotAutoKey('x/auto-wild.webp') && !isInfoShotAutoKey(undefined) && !isInfoShotAutoKey(7)); // prettier-ignore
+
+	// A shot is its rule's default picture.
+	const img = (key: string) => ({ kind: 'image', key });
+	const sym = (id: string) => ({ kind: 'symbol', id });
+	const SHOTS = { wild: infoShotAutoKey('wild'), lineWins: infoShotAutoKey('lineWins'), 'freeSpins.award': infoShotAutoKey('freeSpins.award'), ghost: 'auto-ghost.webp', scatter: 'Bad Key.PNG', toString: 'auto-tostring.webp' }; // prettier-ignore
+	const shot = ctx({ featureShots: SHOTS });
+	const plain = rules(make());
+	const shown = rules(make(), shot);
+	check('a rule with a shot defaults to it: in place of its symbol, and where it had no picture', same(['wild', 'lineWins', 'freeSpins.award'].map((id) => byId(shown, id)?.picture), [img('auto-wild.webp'), img('auto-linewins.webp'), img('auto-freespins-award.webp')]), shown.map((b) => [b.id, b.picture])); // prettier-ignore
+	check('…drawn large, above, with no size or side stored', ['wild', 'lineWins'].every((id) => { const b = byId(shown, id); return !!b && !b.pictureSize && !b.pictureSide && same(infoPictureLayout(b), { pictureSize: 'large', pictureSide: 'above' }); })); // prettier-ignore
+	check('…a rule without one keeps its default, a malformed key is no shot, and a shot for a rule the game lacks adds none', same(byId(shown, 'scatter')?.picture, sym('S')) && !byId(shown, 'maxWin')?.picture && !byId(shown, 'ghost') && shown.length === plain.length, shown.map((b) => [b.id, b.picture])); // prettier-ignore
+	const strip = (blocks: GameInfoBlock[]) => blocks.map(({ picture: _picture, ...rest }) => rest);
+	check('…and nothing but the picture moves: ids, order, text and figures', same(strip(shown), strip(plain))); // prettier-ignore
+	check('a shot keyed by an inherited name is not picked up', !byId(rules(make(), ctx({ featureShots: Object.create({ wild: 'auto-wild.webp' }) })), 'wild')?.picture?.kind.startsWith('image')); // prettier-ignore
+
+	const over = (blocks: Record<string, unknown>, info: Record<string, unknown> = {}) => make({ info: { ...info, sections: { rules: { blocks } } } } as Partial<RawGameConfig>); // prettier-ignore
+	const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin_gold';
+	const authored = over({ wild: { picture: sym('L1') }, lineWins: { picture: { kind: 'none' } }, 'freeSpins.award': { picture: { kind: 'art', key: ART } } }); // prettier-ignore
+	const won = rules(authored, shot);
+	check('the author\'s own picture wins over the shot: a symbol, an art region', same(byId(won, 'wild')?.picture, sym('L1')) && same(byId(won, 'freeSpins.award')?.picture, { kind: 'art', key: ART }), won.map((b) => [b.id, b.picture])); // prettier-ignore
+	check('…and so does "no picture"', !!byId(won, 'lineWins') && !byId(won, 'lineWins')?.picture);
+	check('…resolving exactly as it does without shots', same(['wild', 'lineWins', 'freeSpins.award'].map((id) => byId(won, id)), ['wild', 'lineWins', 'freeSpins.award'].map((id) => byId(rules(authored), id)))); // prettier-ignore
+	const sized = rules(over({ wild: { pictureSize: 'small', pictureSide: 'right' }, lineWins: { heading: 'LINES' } }), shot); // prettier-ignore
+	check('a stored size and side, or a rewording, keep the shot', same(byId(sized, 'wild')?.picture, img('auto-wild.webp')) && same(infoPictureLayout(byId(sized, 'wild')!), { pictureSize: 'small', pictureSide: 'right' }) && same(byId(sized, 'lineWins')?.picture, img('auto-linewins.webp')) && byId(sized, 'lineWins')?.heading === 'LINES', [byId(sized, 'wild'), byId(sized, 'lineWins')]); // prettier-ignore
+	const picked = rules(over({ scatter: { picture: img('auto-wild.webp') } }), shot);
+	check('a shot can be picked by hand for another rule', same(byId(picked, 'scatter')?.picture, img('auto-wild.webp')) && same(byId(picked, 'wild')?.picture, img('auto-wild.webp'))); // prettier-ignore
+
+	const off = make({ info: { autoShots: false } } as Partial<RawGameConfig>);
+	check('info.autoShots: false — every rule keeps its symbol default', off.info?.autoShots === false && same(rules(off, shot), plain), rules(off, shot).map((b) => [b.id, b.picture])); // prettier-ignore
+	const offPicked = rules(over({ scatter: { picture: img('auto-wild.webp') } }, { autoShots: false }), shot); // prettier-ignore
+	check('…a shot picked by hand still shows', same(byId(offPicked, 'scatter')?.picture, img('auto-wild.webp')) && same(byId(offPicked, 'wild')?.picture, sym('W'))); // prettier-ignore
+	const norm = (raw: unknown) => normalizeGameInfoConfig(raw);
+	check('normalize: autoShots is stored only when false', same(norm({ autoShots: false }), { autoShots: false }) && [true, 0, 'false', null, 'no', {}].every((v) => norm({ autoShots: v }) === undefined) && same(norm({ autoShots: true, theme: { titleColor: '#fff' } }), { theme: { titleColor: '#ffffff' } }) && same(norm(norm({ autoShots: false, order: ['rules'] })), { order: ['rules'], autoShots: false })); // prettier-ignore
+	check('validator: a clean switch says nothing; a value that is no boolean is an error', validateGameInfo(off).length === 0 && same(validateGameInfo({ ...make(), info: { autoShots: 'no' } } as unknown as GameConfigDoc).map((i) => `${i.severity}:${i.path}`), ['error:info.autoShots'])); // prettier-ignore
+	const stripped = withoutInfoOverrides(over({ wild: { heading: 'JOKER', picture: sym('L1') } }, { autoShots: false, theme: { titleColor: '#ffffff' } })); // prettier-ignore
+	check('withoutInfoOverrides: the generator\'s doc — no override, the switch kept', same(stripped.info, { autoShots: false }) && same(rules(stripped, shot), plain) && !('info' in withoutInfoOverrides(over({ wild: { heading: 'JOKER' } }))) && withoutInfoOverrides(make()).info === undefined); // prettier-ignore
+
+	// Without shots in the context nothing changes, for every preset this fixture resolves.
+	const presets: [string, GameConfigDoc][] = [
+		['lines', make()],
+		['lines + overrides', authored],
+		['book', make({}, bookOfThermopylaePreset())],
+		...Object.entries(HOLD_AND_WIN_PRESETS).map(([name, raw]): [string, GameConfigDoc] => [`holdAndWin ${name}`, make({}, raw)]), // prettier-ignore
+		...Object.entries(HOLD_AND_WIN_TEST_FIXTURES).map(([name, raw]): [string, GameConfigDoc] => [`holdAndWin fixture ${name}`, make({}, raw)]), // prettier-ignore
+		['ways', make({ winModel: { type: 'ways', minKind: 3 } })],
+		['cluster', make({ winModel: { type: 'cluster', minCluster: 5, adjacency: 'orthogonal' } })],
+		['scatter', make({ winModel: { type: 'scatter', minCount: 8 } })],
+	];
+	const contexts = [ctx(), ctx({ displayRTP: true }), HARVEST_INFO_CTX];
+	const resolved = (doc: GameConfigDoc, c: GameInfoContext) => JSON.stringify(resolveGameInfo(doc, c)); // prettier-ignore
+	const moved = presets.flatMap(([name, doc]) =>
+		contexts.flatMap(
+			(c, i) =>
+			[{}, { featureShots: undefined }, { featureShots: {} }, { featureShots: { ghost: 'auto-ghost.webp' } }].some((extra) => resolved(doc, { ...c, ...extra }) !== resolved(doc, c)) ? [`${name}#${i}`] : [], // prettier-ignore
+		),
+	);
+	check(`no shots in the context ⇒ the same pages, on ${presets.length} presets × ${contexts.length} contexts`, presets.length >= 8 && moved.length === 0, moved); // prettier-ignore
+	const everyShot = (doc: GameConfigDoc) => Object.fromEntries(rules(doc, HARVEST_INFO_CTX).map((b) => [b.id, infoShotAutoKey(b.id)])); // prettier-ignore
+	const text = (doc: GameConfigDoc, c: GameInfoContext) => JSON.stringify(resolveGameInfo(doc, c).sections.map((s) => [s.id, s.title, s.blocks.map((b) => [b.id, b.heading, b.body, b.figure, b.original])])); // prettier-ignore
+	check('…and a shot for every rule moves no text on any of them (pictures carry no text)', presets.every(([, doc]) => text(doc, { ...HARVEST_INFO_CTX, featureShots: everyShot(doc) }) === text(doc, HARVEST_INFO_CTX))); // prettier-ignore
+	check('…while every generated rule the author left alone then shows its shot', presets.every(([, doc]) => rules(doc, { ...HARVEST_INFO_CTX, featureShots: everyShot(doc) }).every((b) => !b.generated || !!doc.info?.sections?.rules?.blocks?.[b.id]?.picture || same(b.picture, img(infoShotAutoKey(b.id)))))); // prettier-ignore
+
+	// What ships.
+	const shots = { featureShots: SHOTS };
+	check('ship chain: with the shots, the keys shown rules default to — in page order, on a game with no info at all', same(gameInfoImageRefs(make(), shots), ['auto-wild.webp', 'auto-freespins-award.webp', 'auto-linewins.webp']) && same(gameInfoImageRefs(make()), []) && same(gameInfoImageRefs(make(), {}), []), gameInfoImageRefs(make(), shots)); // prettier-ignore
+	check('…not a rule\'s whose picture the author replaced or removed', same(gameInfoImageRefs(authored, shots), []) && same(gameInfoImageRefs(authored), []), gameInfoImageRefs(authored, shots)); // prettier-ignore
+	const hid = over({ wild: { hidden: true }, lineWins: { hidden: true, picture: img('own.png') }, maxWin: { picture: img('max.png') } }); // prettier-ignore
+	check('…nor a hidden rule\'s; a hand-picked image ships beside the defaults', same(gameInfoImageRefs(hid, shots), ['auto-freespins-award.webp', 'max.png']) && same(gameInfoImageRefs(hid), ['max.png']), gameInfoImageRefs(hid, shots)); // prettier-ignore
+	check('…none with the switch off, bar what a rule picks by hand', same(gameInfoImageRefs(off, shots), []) && same(gameInfoImageRefs(over({ scatter: { picture: img('auto-wild.webp') } }, { autoShots: false }), shots), ['auto-wild.webp'])); // prettier-ignore
+	check('…a shot two rules show ships once', same(gameInfoImageRefs(over({ scatter: { picture: img('auto-wild.webp') } }), shots), ['auto-wild.webp', 'auto-freespins-award.webp', 'auto-linewins.webp'])); // prettier-ignore
+	check('the symbols pictured: a rule that defaults to its shot no longer pictures its symbol', same(gameInfoPictureSymbols(make()), ['W', 'S']) && same(gameInfoPictureSymbols(make(), shots), ['S']) && same(gameInfoPictureSymbols(off, shots), ['W', 'S']) && same(gameInfoPictureSymbols(authored, shots), ['L1', 'S']), [gameInfoPictureSymbols(make(), shots), gameInfoPictureSymbols(off, shots), gameInfoPictureSymbols(authored, shots)]); // prettier-ignore
+	check('…and the art refs are the author\'s alone', same(gameInfoArtRefs(authored).map((r) => r.region), ['coin_gold']) && same(gameInfoArtRefs(make()), [])); // prettier-ignore
+
+	// The one reading of an index.
+	const index = {
+		'auto-wild.webp': { w: 800, h: 450, bytes: 9, source: 'capture', block: 'wild', capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		'auto-wild-old.webp': { w: 800, h: 450, bytes: 9, source: 'capture', block: 'wild', capturedAt: '2026-11-01T10:00:00.000Z' }, // prettier-ignore
+		'auto-wild-undated.webp': { w: 800, h: 450, bytes: 9, source: 'capture', block: 'wild' },
+		'upload.png': { w: 10, h: 10, bytes: 9, source: 'upload', block: 'scatter' },
+		'auto-loose.webp': { w: 10, h: 10, bytes: 9, source: 'capture' },
+		'auto-b.webp': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'pots', capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		'auto-a.webp': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'pots', capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		'Bad.PNG': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'lineWins' },
+		'auto-fs.webp': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'freeSpins.award', capturedAt: 'yesterday' }, // prettier-ignore
+	};
+	const map = featureShotsFromIndex(index);
+	check('featureShotsFromIndex: a capture naming its block; never an upload, a capture with no block or a malformed key', same(Object.keys(map).sort(), ['freeSpins.award', 'pots', 'wild']) && map['freeSpins.award'] === 'auto-fs.webp', map); // prettier-ignore
+	check('…two captures of one rule: the newest wins, an undated one loses, the lower key breaks a tie', map.wild === 'auto-wild.webp' && map.pots === 'auto-a.webp', map); // prettier-ignore
+	const reversed = Object.fromEntries(Object.entries(index).reverse());
+	check('…whatever order the index lists them in', same(featureShotsFromIndex(reversed), map) && same(Object.keys(featureShotsFromIndex(reversed)), Object.keys(map))); // prettier-ignore
+	check('…nothing from no index', same(featureShotsFromIndex(undefined), {}) && same(featureShotsFromIndex(null), {}) && same(featureShotsFromIndex({}), {}) && same(featureShotsFromIndex({ 'a.png': null } as never), {})); // prettier-ignore
+	const shipped = normalizeInfoShotsIndex({ 'auto-wild.webp': { w: 800, h: 450, block: 'wild' }, 'own.png': { w: 10, h: 10 }, 'x.png': { w: 10, h: 10, block: '' }, 'y.png': { w: 10, h: 10, block: 7 } }); // prettier-ignore
+	check('the shipped index keeps a shot\'s block, and an entry without one exactly as it was', same(shipped, { 'auto-wild.webp': { w: 800, h: 450, block: 'wild' }, 'own.png': { w: 10, h: 10 }, 'x.png': { w: 10, h: 10 }, 'y.png': { w: 10, h: 10 } }), shipped); // prettier-ignore
+	check('…and reads back as the same map: a shipped entry states no source, its block is the claim', same(featureShotsFromIndex(shipped), { wild: 'auto-wild.webp' }) && same(byId(rules(make(), ctx({ featureShots: featureShotsFromIndex(shipped) })), 'wild')?.picture, img('auto-wild.webp'))); // prettier-ignore
 }
 
 // --- 7. NO PLACEHOLDERS ---------------------------------------------------------
