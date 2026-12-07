@@ -23,7 +23,8 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    at the chin, the model drew the arm and a finger back, so each is shown what covers it as the
    frame shows it, told to remove it by name (`covers`) and redrawn there from pure noise, the
    occluder's outline left round the hole with it (REMOVE_REACH). A remove pass that draws back what
-   it was told to remove (`kept_of`), or paints the background where the part goes on (`ended_of`),
+   it was told to remove (`kept_of`; the torso's: an arm or a sleeve SAM 3.1 finds in what it painted,
+   checked in the same graph, `armed_of`), or paints the background where the part goes on (`ended_of`),
    is made again from another seed, up to REMOVE_TRIES passes, the best that removed it taken; a
    part each of whose passes draws it back fails, on its CPU fill. Every redraw is `blended` into the
    frame's own pixels round what it makes, never pasted onto the made pixels alone.
@@ -50,7 +51,8 @@ picks otherwise — never the project's ⚙ Run generation on, which is the Atla
 job body carries the graph and its images), an R&D pod that is running (its ComfyUI over HTTP, found
 through RunPod's API and sent no Cloudflare token), or the author's own ComfyUI through the tunnel. An
 HTTP target's installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
-model in a subfolder) and its missing node or model fails the job before anything is spent.
+model in a subfolder) and its missing node or model fails the job before anything is spent; one
+without SAM (SAM_FILES) runs the torso's pass unchecked.
 
     <client>/<project>/rig-from-frame/<job>/fill/<fill>/
         fill.json         where it runs, each part's pass, its state and the print of the canvas it
@@ -167,6 +169,22 @@ KEPT_MAX = 0.4
 ENDED_MAX = 0.4
 REMOVE_TRIES = 3
 RESEED = 104729
+# So the torso's pass also looks at its own picture (ARM_CHECKED): SAM 3.1 (ComfyUI core's
+# `SAM3_Detect`; Meta's SAM License, commercial use allowed) is asked for ARM_WORDS in the decoded
+# picture, in the same graph, and what it finds comes back as that picture's alpha
+# (`JoinImageWithAlpha`: 0 where found, `found_of`). A pass with more than ARM_MAX of its made pixels
+# both painted by it and found drew what covers the part back (`armed_of`), and is made again like one
+# `kept_of` catches. On 15 passes judged by eye (frame 80, an R&D pod, 2026-12-07) an arm kept, copied
+# or drawn new read 0.21–0.64 and every clean front 0.000, where `kept_of` had taken the forearm kept
+# folded across the belly (0.15) and a new sleeve (0.20); the CPU fill a pass leaves, which SAM reads
+# as an arm, is not counted. The same graph on a pod read 0.642 for the arm copied and 0.000 for a
+# clean front. A target without SAM runs the pass unchecked.
+ARM_CHECKED = ("torso",)
+ARM_WORDS = ("arm", "sleeve")
+ARM_MAX = 0.05
+SAM_NODE = "SAM3_Detect"
+SAM_FILES = {("CheckpointLoaderSimple", "ckpt_name"): "sam3.1_multiplex_fp16.safetensors"}
+SAM_THRESHOLD = 0.3
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
@@ -187,8 +205,9 @@ QUALITIES = ("standard", "detail", "patch")
 # the head removing what covers it and every redraw blended into the frame's own pixels; 3 is a
 # part's soft outline (`rim`) never redrawn and the white it is shown on never painted in (`leaked`);
 # 4 is the torso told by name what covers it, legs too, and a remove pass that draws it back or
-# paints the background in its place made again (`kept_of`, `ended_of`).
-REDRAW_VERSION = 4
+# paints the background in its place made again (`kept_of`, `ended_of`); 5 is the torso's pass made
+# again when SAM finds an arm or a sleeve it painted (`armed_of`).
+REDRAW_VERSION = 5
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -838,14 +857,66 @@ def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures:
     return blended(img, made, rgb if remove else decast(rgb, img, made), remove)
 
 
+def checked(g: dict, sam: dict) -> dict:
+    """`g` with its decoded picture checked for what covered the part (ARM_WORDS, SAM 3.1 as `sam`
+    names its checkpoint): what SAM finds comes back as the saved picture's alpha, 0 where found."""
+    g["sam"] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": sam["ckpt_name"]}}
+    found: list | None = None
+    for w in ARM_WORDS:
+        g[f"sam_{w}_text"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["sam", 1], "text": w}}
+        g[f"sam_{w}"] = {"class_type": SAM_NODE, "inputs": {
+            "model": ["sam", 0], "image": ["decode", 0], "conditioning": [f"sam_{w}_text", 0],
+            "threshold": SAM_THRESHOLD, "refine_iterations": 2, "individual_masks": False}}
+        if found is None:
+            found = [f"sam_{w}", 0]
+        else:
+            g[f"sam_or_{w}"] = {"class_type": "MaskComposite", "inputs": {
+                "destination": found, "source": [f"sam_{w}", 0], "x": 0, "y": 0, "operation": "or"}}
+            found = [f"sam_or_{w}", 0]
+    g["sam_join"] = {"class_type": "JoinImageWithAlpha", "inputs": {"image": ["decode", 0], "alpha": found}}
+    g["save"]["inputs"]["images"] = ["sam_join", 0]
+    return g
+
+
+def found_of(blob: bytes) -> np.ndarray | None:
+    """What SAM found in a checked pass's picture (`checked`: its alpha, 0 where found), at the
+    picture's size; None for a picture that was not checked."""
+    im = Image.open(io.BytesIO(blob))
+    return np.array(im)[..., 3] < 128 if im.mode == "RGBA" else None
+
+
+def found_at(img: np.ndarray, crops: list[dict] | None, founds: list) -> np.ndarray | None:
+    """What SAM found, at the canvas's size: a Standard pass's, or a High detail pass's crops'
+    stitched as their pictures are; None when a picture was not checked."""
+    if not founds or any(f is None for f in founds):
+        return None
+    h, w = img.shape[:2]
+    if not crops:
+        return cv2.resize(founds[0].astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+    pics = [np.repeat(f[..., None].astype(np.float32) * 255.0, 3, axis=2) for f in founds]
+    return stitched(np.zeros((h, w, 4), np.uint8), crops, pics)[..., 0] > 127.5
+
+
+def armed_of(img: np.ndarray, after: np.ndarray, made: np.ndarray, found: np.ndarray) -> float:
+    """How much of what covers a part a pass drew, as SAM sees it: the share of the made pixels that
+    the pass painted (`after` differs from the canvas `img` there) and SAM `found`. What it left as the
+    CPU fill does not count."""
+    n = int(made.sum())
+    if not n:
+        return 0.0
+    drawn = made & (after[..., :3] != img[..., :3]).any(axis=2)
+    return float((drawn & found).sum()) / n
+
+
 def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dict, prefix: str,
-          core: float = DENOISE, denoise: float = DENOISE) -> dict:
+          core: float = DENOISE, denoise: float = DENOISE, check: dict | None = None) -> dict:
     """One masked pass as a ComfyUI API prompt, ComfyUI core nodes only: Qwen-Image-Edit-2509 shown
     the part with what it covers HOLE (`image`) and told to paint the part there, the latent started
     from the CPU fill (`start`) with the mask as its noise mask, denoised `denoise` of the way; with
     a `core` past DENOISE, the mask is Differential Diffusion's strength map, `core` in a hidden
     area's core (`strength`). A part that `removes` what covers it is shown it and started from it
-    (`image` and `start` the same), at REMOVE_DENOISE. The decode saved."""
+    (`image` and `start` the same), at REMOVE_DENOISE. The decode saved; given `check` (SAM's
+    checkpoint as the target names it), with what SAM finds in it as its alpha (`checked`)."""
     g = {
         "load": {"class_type": "LoadImage", "inputs": {"image": image}},
         "start": {"class_type": "LoadImage", "inputs": {"image": start}},
@@ -875,7 +946,7 @@ def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dic
     if core > DENOISE:
         g["dd"] = {"class_type": "DifferentialDiffusion", "inputs": {"model": ["norm", 0]}}
         g["sample"]["inputs"].update(model=["dd", 0], denoise=core)
-    return g
+    return checked(g, check) if check else g
 
 
 def after_of(img: np.ndarray, made: np.ndarray, result: bytes, remove: bool = False) -> np.ndarray:
@@ -1021,16 +1092,16 @@ class Http:
     def _post(self, path: str, body: object) -> dict:
         return comfy.post_json(f"{self.base}{path}", body, self.headers, self.TIMEOUT)
 
-    def models(self) -> dict:
-        """The model files as this ComfyUI names them (a file installed in a subfolder is named with
-        it), after checking the edit node is installed. `Missing` naming what is missing (never the
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
+        """The model `files` as this ComfyUI names them (a file installed in a subfolder is named with
+        it), after checking `node_needed` is installed. `Missing` naming what is missing (never the
         address: it is stored with the job, and an author's quick tunnel URL is their only key); a
         ComfyUI that does not answer raises as urllib does, to be asked again."""
         try:
-            if not self._get(f"/object_info/{EDIT_NODE}").get(EDIT_NODE):
-                raise Missing(f"This ComfyUI has no {EDIT_NODE} node: update ComfyUI.")
+            if not self._get(f"/object_info/{node_needed}").get(node_needed):
+                raise Missing(f"This ComfyUI has no {node_needed} node: update ComfyUI.")
             out = {}
-            for (node, field), want in MODELS.items():
+            for (node, field), want in files.items():
                 info = self._get(f"/object_info/{node}")
                 hit = installed_as(want, info[node]["input"]["required"][field][0])
                 if not hit:
@@ -1138,9 +1209,9 @@ class Serverless:
 
     kind = "serverless"
 
-    def models(self) -> dict:
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
         # A serverless worker cannot be asked for its files; a missing one fails the job there.
-        return {field: name for (_node, field), name in MODELS.items()}
+        return {field: name for (_node, field), name in files.items()}
 
     def submit(self, g: dict, images: dict) -> dict:
         import batch_atlas
@@ -1507,6 +1578,12 @@ def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
             if isinstance(models, str):
                 _fail_queued(key, models)
                 return
+            if any(r.get("removes") and kind_of(n) in ARM_CHECKED for n, r in doc["parts"].items()):
+                sam = _models(transport, SAM_FILES, SAM_NODE)
+                if isinstance(sam, dict):
+                    models = {**models, "sam": sam}
+                else:
+                    print(f"[rig-fill] {fid}: the torso's pass runs unchecked ({sam[:200]})", flush=True)
             for n in list(doc["parts"]):
                 if hold.lost:
                     return
@@ -1544,13 +1621,14 @@ def _patch_part(key: str, root: str, part: str) -> None:
     _set_part(key, part, status="done", seconds=round(_now() - t0, 1))
 
 
-def _models(transport) -> "dict | str":
-    """The model files on the target, or why no pass can run there: a missing node or file at once;
-    a target that does not answer, after MODEL_TRIES asks, backing off."""
+def _models(transport, *want) -> "dict | str":
+    """The model files on the target (the edit model's, or `want`: other files and the node they need),
+    or why they cannot be had there: a missing node or file at once; a target that does not answer,
+    after MODEL_TRIES asks, backing off."""
     last: Exception | None = None
     for i in range(MODEL_TRIES):
         try:
-            return transport.models()
+            return transport.models(*want)
         except Missing as e:
             return str(e)[:400]
         except Exception as e:  # noqa: BLE001 — a blip is asked again; the reason is kept
@@ -1623,7 +1701,8 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
                       prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (), remove,
                                  rec.get("covers") or ()),
-                      rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE)
+                      rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE,
+                      models.get("sam") if remove and kind_of(part) in ARM_CHECKED else None)
             try:
                 ref = transport.submit(g, images)
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill
@@ -1664,11 +1743,14 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
                 made = _mask_of(root, part)
                 remove = bool(rec.get("removes"))
                 if crops:
-                    pictures = [picture(_get(output_key(root, part, i))) for i in range(k)] + [picture(got)]
-                    after = detail_after(img, made, crops, pictures, int(rec["seed"]), remove)
+                    blobs = [_get(output_key(root, part, i)) for i in range(k)] + [got]
+                    after = detail_after(img, made, crops, [picture(b) for b in blobs], int(rec["seed"]),
+                                         remove)
                 else:
+                    blobs = [got]
                     after = after_of(img, made, got, remove)
                 seen = _seen_of(root, part) if remove else None
+                found = found_at(img, crops, [found_of(b) for b in blobs]) if seen is not None else None
             except Exception as e:  # noqa: BLE001 — an unreadable picture fails this part only
                 _set_part(key, part, status="failed", error=f"the picture could not be read: {e}", **extra)
                 return
@@ -1678,11 +1760,14 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
                 return
             kept = [*(rec.get("kept") or []), round(kept_of(after, seen, made), 3)]
             ended = [*(rec.get("ended") or []), round(ended_of(img, after, made), 3)]
+            armed = [*(rec.get("armed") or []),
+                     None if found is None else round(armed_of(img, after, made, found), 3)]
             best = rec.get("best")
-            if kept[-1] <= KEPT_MAX and (best is None or ended[-1] < ended[best]):
+            removed = kept[-1] <= KEPT_MAX and (armed[-1] is None or armed[-1] <= ARM_MAX)
+            if removed and (best is None or ended[-1] < ended[best]):
                 storage.put(f"{root}/{part}.gpu.png", _png(after), "image/png")
                 best = len(kept) - 1
-            extra.update(kept=kept, ended=ended, **({} if best is None else {"best": best}))
+            extra.update(kept=kept, ended=ended, armed=armed, **({} if best is None else {"best": best}))
             if (best == len(kept) - 1 and ended[-1] <= ENDED_MAX) or len(kept) >= REMOVE_TRIES:
                 if best is None:
                     _set_part(key, part, status="failed", seconds=seconds, **extra,
