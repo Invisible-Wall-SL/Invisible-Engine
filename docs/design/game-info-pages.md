@@ -567,8 +567,10 @@ today. Phase 6 gives it a second caller.
 - **`/config`.** **Capture feature pictures** on the Game info card, with a status that survives a
   reload (queued, playing, n pictures, failed + why), and a "the art changed since these were taken"
   note when `basis` no longer matches.
-- **`basis`.** A hash of what a shot depends on: the symbols doc, the art manifests' versions, the
-  main layout, the grid and the runtime version.
+- **`basis`.** A hash of what a shot depends on, the art and the board: the symbols doc, the art
+  manifests' versions, the main layout and the grid. The engine release is not in it (decided after
+  review, 2026-12-07): every game would read as stale after each release and capture again at its
+  next publish. The pictures taken before that change read as stale once.
 
 **6B capture half — built (2026-12-07).** What exists, and where it differs from the plan above:
 `scripts/info-shots/{lines,bookOf,holdAndWin,cluster,scatter,ways}.json` + `slots.mjs`;
@@ -602,7 +604,13 @@ states and the page's wording in `$lib/infoShotCapture.ts`), the routes
   share that one slot.
 - **Expiry.** A `playing` job is given up 20 minutes after it was created, a `queued` one (its
   hand-over never recorded) after 5. It is expired by the next read or request, lazily; its
-  staging is deleted and the player is told to drop the play.
+  staging is deleted and the player is told to drop the play. A job a settle holds (below) is not
+  expired until that claim lapses: expiring it would delete the staging the settle is reading.
+- **A hand-over that goes wrong.** The signed `/play` is given 30 seconds. When it fails for any
+  reason but a refusal, the player is sent `/cancel` (the request may have reached it) and the job
+  fails. When the player took the play and the row cannot be moved to `playing`, the write is tried
+  once more; if that fails too the play is cancelled and the job fails, rather than sitting
+  `queued` (its callback refused) until it expires.
 - **The poll is not a timer.** Director arms an in-process watch and re-arms it at boot. Here the
   fallback is one bounded `/progress` read made when someone reads the job's status
   (`resumeInfoShotCapture`, at most every 30 seconds per job), so nothing is armed at boot. A job
@@ -611,8 +619,21 @@ states and the page's wording in `$lib/infoShotCapture.ts`), the routes
   not submitted again.
 - **Settled once.** The callback and the `/progress` read both go through
   `completeInfoShotCapture`, which takes a claim on the row before applying the report. A
-  redelivery, or a play that outlived its job, changes nothing.
-- **A finished play that stored no picture ends `failed`**, with the slots' reasons kept.
+  redelivery, or a play that outlived its job, changes nothing. The claim lapses after 2 minutes
+  (a settle that died), and it is a fencing token: the finish and the release are conditional on
+  the `claimed_at` the settle set, so one that outlived its claim cannot end, or free, a job
+  another settle has taken since. The "player lost the play" answer takes the same claim before it
+  deletes the staging and fails the job.
+- **A finished play that stored no picture ends `failed`**, with the slots' reasons kept. One
+  whose report names no slot at all, for a play that was sent slots, fails too, and says the
+  capture service is probably an old build (a draft-player from before `mode: 'infoShots'` plays
+  the regression screens and reports none). It keeps no result, so the next publish tries again
+  once the service is redeployed.
+- **A picture deleted while it is captured.** A delete removes the index entry, then the file; a
+  capture puts the file, then writes the entry. Either can run between the other's two steps, so
+  each checks after its last one: the capture puts a file it finds missing back, and the delete
+  removes an entry it finds written back over a missing file. The index never names a file that is
+  not there.
 - **Stale** is read off the index, not the job: the newest captured entry's `basis` against
   `infoShotBasis` now. A rule the game no longer has keeps its old picture, and that must not
   read as stale for ever. It is not judged while a job is active.
@@ -627,6 +648,13 @@ or stale, it queues a capture against that snapshot; when the shots land, the sn
 "feature pictures: capturing…" on the game until then. A failed capture leaves the published game as
 it was, with its symbol pictures.
 
+**Off by default.** The whole of this section runs only where the launcher has
+`INFO_SHOT_PUBLISH_CAPTURE` set to `1` or `true` (`docs/INFRA.md`). Without it Publish reads and
+writes exactly what it did before Phase 6C: no basis read, no job row, no line in Game Maker, and a
+Publish capture that lands is stored in the project and re-stages nothing. The `/config` button
+(§8.2) does not depend on it. It is turned on after one real project has been captured and
+re-staged on Railway.
+
 **6C — built (2026-12-07).** `infoShotPublish.ts` (the decision), `infoShotsRestage.ts` (the
 re-stage), the route `/api/game-maker/feature-pictures` and Game Maker's `FeaturePicturesLine`.
 Where it differs from the plan above:
@@ -639,10 +667,13 @@ Where it differs from the plan above:
 - **When it starts one.** Only for a kind with a script, with the capture service set up, with
   "Use captured pictures" on, and with at least one rule that would show a captured picture (a
   rule the author gave a picture or removed one from is not counted). Then: a counted rule with no
-  captured picture is _missing_; the newest captured picture carrying another basis is _stale_.
-  A rule the last play could not picture, on the same basis, is not asked for again, so a game
-  with one feature the script cannot reach does not capture at every publish. A play that failed
-  outright or expired is tried again by the next publish.
+  captured picture is _missing_; one whose picture carries another basis is _stale_. The decision
+  is per rule (`infoShotPublishNeed`). A rule the last play could not picture, on the same basis,
+  is not asked for again whether it has an older picture or none, so neither a feature the script
+  cannot reach nor stale pictures that cannot be retaken capture at every publish: Publish tries
+  again when the art changes, and its answer counts those rules (`untaken`) so Game Maker says
+  "could not be captured" rather than "up to date". A play that failed with no per-rule result (the
+  service down or an old build, an expiry) is tried again by the next publish.
 - **Basis, per source.** A `/config` capture plays the project and records the project's basis
   when it starts. A Publish capture plays the snapshot and records the basis read before that
   snapshot was assembled, so art saved while it assembled, or since, reads as newer than the
@@ -658,12 +689,31 @@ Where it differs from the plan above:
   on the pointer). Nothing is assembled or exported; the config is the published one; an uploaded
   image stays the file that was published; the manifest, the game's row and its URL are not
   written. The first snapshot stays in the version list (the successor is tagged _+ feature
-  pictures_), so a landed capture uses one of the five retained versions. Pictures that are
-  already what the snapshot ships make no successor.
+  pictures_), and the two count as ONE of the five retained versions (`retain` groups a snapshot
+  with the one it was made from), so a landed capture costs no rollback depth: with five kept, the
+  four publishes before the live one are still there. Pictures that are already what the snapshot
+  ships make no successor. Each captured picture is copied pinned to the ETag it was listed with
+  (the export pins its copies the same way, and sizes a file that is not the one the index
+  describes from its own bytes), so a picture replaced meanwhile fails the copy instead of shipping
+  under another one's size. Who is live is read past the 30-second pointer cache. A snapshot staged
+  for a pointer write that then fails is deleted, unless the pointer turns out to name it (a write
+  whose answer was lost).
+- **Safe to repeat.** With players on the successor of the snapshot it is asked about, the
+  re-stage answers `live` and writes nothing, so a settle that died after the pointer moved is
+  recorded as having landed when it is tried again.
+- **A capture that lands while the next publish assembles** is in the project but not in that
+  publish's snapshot, whose export read the index before it. The publish finds the pictures
+  current and starts nothing, so it re-stages its own snapshot, after it has answered; that writes
+  nothing when the snapshot already ships them.
 - **A snapshot players have left is not re-staged** (a rollback, or a publish of other art): the
   pictures stay in the project and ship with the next publish, and Game Maker says so. A publish
   of the same art that finds a Publish capture still running re-points that job at its own
-  snapshot, so the newer version gets the pictures.
+  snapshot, so the newer version gets the pictures (`adoptInfoShotCapture`), also when it only
+  found the job by losing the insert to it. Only the snapshot the pointer names takes a job, by a
+  compare-and-swap on the snapshot the row names, so an older publish that gets there later cannot
+  take it back; the publish's answer says whether it took it (`adopted`). The settle re-stages the
+  snapshot the row names when it gets there, not the one it read with its claim, and its finish is
+  conditional on that snapshot: a publish that takes the job between the two sends it round again.
 - **No loop.** The re-stage calls nothing that starts a capture, and a publish that finds the
   pictures current starts none.
 - **A capture started in `/config`** that Publish finds running is left to finish and is not

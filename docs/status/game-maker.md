@@ -10,8 +10,8 @@ Closes the "author online → play" gap without a per-game repo, CLI, or desktop
 
 - **Scaffold** — the `gameMaker` tool at `/game-maker` (full-page; `admin`, `developer`, `pipelineTester` by default). "Create a game" seeds the launcher project + its cloud scaffold (`editor/scenes.json`, `atlas_config.json`, `manifests/`, `input/refs/`, `sheet_config.json`, `localization/strings.json`) — same scaffold as the `/admin` create action. Any tool holder can create; you then author with the existing online tools (editor / atlas / sheet / fonts / symbols / localization).
 - **Publish** (Phase 1, `/api/game-maker/publish`, `gamePublish` capability) — assembles the runtime bundle ONCE, re-checks the flow it actually ships, and freezes bundle + a copy of `deploy/` as an immutable **published snapshot** (`publishedRuntime.ts`; R2 `<client>/<project>/published/`), then mints/reuses a per-project **read-only token** for the runtime's public live fetches (never exposes the shared deploy token), read-modify-writes `test_server/games.json` with `{ protocol, name, runtime }`, upserts the portal `games` row with a runtime-pointed launch URL, best-effort refreshes the test server, and only then points players at the new snapshot. Result plays at `https://games.invisiblewall.org/<key>/` against the mock RGS. **Refusals** (409, before anything is written): flow validation errors (#833) and paytable drift against a stored partner reference (#855) — only the admin role may override them, and bulk skips them; a desktop-built game is final. **Draft sounds never refuse** (owner, 2026-11-13): the result's `draftSounds` names the shipped drafts. A desktop ☁ Publish / 📦 Deliver runs the same sound (a warning), flow and family checks through `publishChecks.ts` ([launcher.md](launcher.md), 2026-11-12). Non-blocking post-publish notes: draft sounds shipped, sound licences, a missing flow, and rig bundles that resolved to nothing (#839).
-- **Published snapshots + rollback** (2026-09-29) — player boots (`/api/editor/runtime` without `authoring=1`) read the pointer's snapshot: no exporters, two cached R2 reads, `ETag` = snapshot id (reload → 304), `assetBase` = `/api/published/f/<token>/<project>/<id>/` served `immutable`. Five snapshots retained; the Game Maker card shows the live one and **Published versions → Make live** flips the pointer (`POST /api/game-maker/rollback`; reviving a flow-override version is owner-only). **Play ↗** opens the published version, **Live ↗** the current authoring data. A game published before snapshots falls back to the live assemble (logged `no published snapshot`) until republished. Design + the full-copy-vs-hashed-names decision: [live-assets.md § Published snapshots](../design/live-assets.md).
-- **Feature pictures at Publish** (2026-12-07, game info pages Phase 6C) — a single Publish queues a capture of the snapshot it just made when the game's feature pictures are missing or older than its art, and returns without waiting; when the capture lands the published game gets them as a successor snapshot (the same version plus the pictures, tagged **+ feature pictures** in Published versions). One line on the row says where it stands. What was built and why: [design/game-info-pages §8.3](../design/game-info-pages.md#83-phase-6c--at-publish). Bulk republishes take none.
+- **Published snapshots + rollback** (2026-09-29) — player boots (`/api/editor/runtime` without `authoring=1`) read the pointer's snapshot: no exporters, two cached R2 reads, `ETag` = snapshot id (reload → 304), `assetBase` = `/api/published/f/<token>/<project>/<id>/` served `immutable`. Five versions retained (a snapshot and the **+ feature pictures** one made from it count as one, 2026-12-07); the Game Maker card shows the live one and **Published versions → Make live** flips the pointer (`POST /api/game-maker/rollback`; reviving a flow-override version is owner-only). **Play ↗** opens the published version, **Live ↗** the current authoring data. A game published before snapshots falls back to the live assemble (logged `no published snapshot`) until republished. Design + the full-copy-vs-hashed-names decision: [live-assets.md § Published snapshots](../design/live-assets.md).
+- **Feature pictures at Publish** (2026-12-07, game info pages Phase 6C) — **OFF by default**: it runs only where the launcher has `INFO_SHOT_PUBLISH_CAPTURE=1` ([INFRA](../INFRA.md); turn it on after one real project has been captured and re-staged on Railway), and without it Publish is byte for byte what it was and the row shows no line. On, a single Publish queues a capture of the snapshot it just made when the game's feature pictures are missing or older than its art, and returns without waiting; when the capture lands the published game gets them as a successor snapshot (the same version plus the pictures, tagged **+ feature pictures** in Published versions). One line on the row says where it stands. What was built and why: [design/game-info-pages §8.3](../design/game-info-pages.md#83-phase-6c--at-publish). Bulk republishes take none.
 - **Publish pins the session** — after a successful publish the endpoint `setActiveProjectKey(session, project)` so the top bar + home selector land on the just-built project (fixed the "selection jumps to another client on Re-publish" footgun).
 - **Generic runtime (Phase 0)** — `GET /api/editor/runtime?project=&k=` (`runtimeBundle.ts`) serves a project's full `BakedBundle` live; `apps/lines` boots it via opt-in `?runtime=1`, parity-guaranteed byte-identical when off. Assets served via the **path-form** `/api/deploy/f/<token>/<client>/<project>/<...rel>` route so rig/spritesheet/bitmap-font sub-pages resolve relative to their parent URL.
 - **The live (authoring) assemble is single-flighted + briefly cached** (`runtimeBundleCache.ts`). A game-side retry (`fetchRuntimeWithRetry`) JOINS the in-flight assemble rather than starting another cold one; the two only work as a pair. Publish and a `/config` save invalidate it; TTL rules are in open item 4.
@@ -58,7 +58,7 @@ Closes the "author online → play" gap without a per-game repo, CLI, or desktop
 ## ⏳ Live-verify
 - Published snapshots on a second launcher replica or across a Railway deploy overlap (two processes): the pointer is CAS-written and the sweep leaves unreferenced folders younger than 1h alone, but the per-project deploy lock is in-process only. Verified offline (`check:published-runtime`), not with two live processes.
 - Bulk republish against real projects: the progress panel (bar, per-game states), a desktop-built game reported as *skipped*, **Stop after this game**, re-attach after navigating away, and the stale badges clearing when the run finishes. The walk's semantics (order, skip-vs-fail, cancel, timing) are covered offline over the real `publishAllRunner` module.
-- Feature pictures at Publish (2026-12-07): a real Publish of a lines game on the deployed launcher with the draft player redeployed — the row's line going _Capturing feature pictures…_ → _n feature pictures captured_, the **+ feature pictures** version appearing and **Play ↗** showing the pictures on the info pages; then a second Publish reading _up to date_. Verified offline and in a local round trip with the real player (see Recent changes), not on the deployed services.
+- Feature pictures at Publish (2026-12-07): **first** a `/config` capture of one real project on the deployed launcher (draft player redeployed), **then** `INFO_SHOT_PUBLISH_CAPTURE=1` on the launcher service and a real Publish of a lines game — the row's line going _Capturing feature pictures…_ → _n feature pictures captured_, the **+ feature pictures** version appearing and **Play ↗** showing the pictures on the info pages; then a second Publish reading _up to date_. Verified offline and in a local round trip with the real player (see Recent changes), not on the deployed services.
 - On-screen Pixi render / boot-order timing for the runtime boot is owner-confirm only (headless gate PASSED).
 - Publish pin fix: rebuild a non-active project → selection lands on it (owner verify owed).
 - A `full` Duplicate against real R2 (the `borut-pots-sample` copy of the Borut remake): under the
@@ -66,6 +66,57 @@ Closes the "author online → play" gap without a per-game repo, CLI, or desktop
   Verified offline (`check:project-duplicate`), not live.
 
 ## Recent changes
+- 2026-12-07 — **Feature pictures at Publish: off by default, and the gaps two reviews found**
+  (code + concurrency review of the entry below, same branch; the rules are in
+  `docs/design/game-info-pages.md` §8.2 and §8.3). ⏳ Fixture-checked; nothing here has run on the
+  deployed services.
+  - **A switch, off by default.** `ENV.INFO_SHOT_PUBLISH_CAPTURE` (`1` / `true`). Off, `publishGame`
+    reads no basis and calls nothing of `infoShotPublish.ts`, its answer has no `featurePictures`,
+    the page load asks for no running captures, and a Publish capture that lands re-stages nothing.
+    `/config`'s button is independent of it.
+  - **The basis is the art and the board only** — the engine release is out of it, so a release no
+    longer makes every game's pictures stale. Pictures taken before this read as stale once.
+  - **Retention counts a version once.** `retain` groups a snapshot with its `infoShotsOf`
+    successor: five versions kept means up to ten snapshots, and the four publishes before the
+    live one are still there.
+  - **A capture that landed while the publish assembled** (its export had already read the index)
+    used to be answered `fresh` and never shipped. A `fresh` publish now re-stages its own
+    snapshot, after it has answered; nothing is written when the snapshot already ships them.
+  - **Taking a running capture** (`adoptInfoShotCapture`): also when the publish only met the job
+    by losing the insert to it; only the snapshot the pointer names takes it, by a
+    compare-and-swap on the snapshot the row names (an older publish that is slow between its
+    commit and its decision no longer takes the job back); the settle re-stages the snapshot the
+    row names when it gets there and pins its finish to it. The answer carries `adopted`.
+  - **Re-stage:** with players already on the successor it answers `live` (a settle that died
+    after the pointer moved was recorded _superseded_); who is live is read past the 30-second
+    pointer cache (`livePointer`); captured pictures are copied pinned to the ETag they were
+    listed with; a staged successor is deleted when its pointer write throws, unless the pointer
+    turns out to name it.
+  - **Stale pictures that cannot be retaken** no longer queue a capture at every publish: the
+    decision is per rule, the answer counts the rules the last play could not picture on this art
+    (`untaken`), and the line reads _n feature pictures, k could not be captured_ with what will
+    happen next. The failed line's last sentence now depends on whether the play ran.
+  - **Jobs** (`infoShotJobs.ts`, `infoShotJobsStore.ts`): expiry and the "player lost the play"
+    answer respect a settle's claim; the finish and the release are conditional on the claim they
+    were made under; a `/play` gets 30 seconds and a failed hand-over cancels the play; a row that
+    cannot be marked `playing` is retried once, then failed; a finished play that names no slot
+    fails as "probably an old build" instead of ending `applied`.
+  - **Storage:** a capture and a delete of the same `auto-….webp` can no longer leave the index
+    naming a missing file (each checks after its last step); the export sizes a file the index
+    does not describe from its own bytes and pins its copy; a duplicate no longer copies
+    `info-shots/captures/`.
+  - **Guard:** `check:info-shot-publish` 114 → 165 (the switch off ⇒ the same writes, reads and
+    answer as a publish that looks at no picture; an engine release; retention through six real
+    publishes; the capture landing inside the assemble; the lost insert; the claimed job; the
+    slow older publish; the settle that dies after the swap; the stale pointer cache; untakeable
+    stale pictures; a refused and a lost-answer pointer write; a picture replaced under each
+    copy — the interleavings held open with controllable promises), `check:info-shot-jobs`
+    132 → 156 on the twin and on Postgres 16, `check:game-info-shots` (140),
+    `check:info-shot-play` (the basis), `check:project-duplicate`, `check:published-runtime`.
+    40 planted mutants, one per fix, each fails a gate.
+  - **Not verified:** anything on the deployed launcher, draft player or real R2
+    (`CopySourceIfMatch` on a server-side copy is exercised against the in-memory bucket only);
+    the 26 mutants of the entry below were not planted again after these changes.
 - 2026-12-07 — **Game info pages Phase 6C: Publish captures the feature pictures, and the
   published game gets them when they land** (`docs/design/game-info-pages.md` §8.3 "6C — built"
   for the rules and where it differs from the plan; same branch as 6A and 6B). How to use it:

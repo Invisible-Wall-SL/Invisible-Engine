@@ -1467,18 +1467,21 @@ listed for translation.
     - _This game has no feature to picture_ — none of its rules has a capture;
     - _Capture failed: …_ or _Capture timed out: …_, in red — nothing was taken, with the reason
       (**Why** lists the rules when they failed for different reasons). The rules keep the
-      pictures they had. A capture is given up after 20 minutes. Press the button to try again;
+      pictures they had. A capture is given up after 20 minutes. Press the button to try again.
+      A reason that says the capture service is _probably an old build_ is one for an admin: the
+      service has to be redeployed before a capture can take anything;
     - _Pictures are older than the game's art — capture again_, in amber — the symbol art, the
-      main layout, the grid or the engine version changed since the newest capture. The old
-      pictures still show; press the button to retake them. Text, paytable and RTP changes never
-      cause it;
+      main layout or the grid changed since the newest capture. The old pictures still show;
+      press the button to retake them. Text, paytable and RTP changes never cause it, and
+      neither does a new engine release;
     - _Capture is not set up_ — this launcher has no capture service; the button is off. Images
       you upload yourself (the **Images** tab) still work.
   - The button is also off while another author holds the config (read-only).
-  - **Publish takes them too.** Publishing from [Invisible Game Maker](./game-maker.md) captures
-    the pictures when a rule has none or the art has changed, after the game is live, and the
-    row here shows that capture the same way. You only need the button to see the pictures
-    before you publish.
+  - **Publish can take them too.** Where an admin has switched it on for this launcher (it is
+    off by default), publishing from [Invisible Game Maker](./game-maker.md) captures the
+    pictures when a rule has none or the art has changed, after the game is live, and the row
+    here shows that capture the same way. You then only need the button to see the pictures
+    before you publish. Until it is switched on, this button is the only way to take them.
 
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
@@ -1521,7 +1524,10 @@ listed for translation.
     listed under the bar, by file, with the reason ("An info image is at most 1 MB; this one is
     2.4 MB."); the other files of the same upload still go in. The name is made from your file's
     name (lower case, spaces to `-`, numbered when taken — `Free Spins.PNG` becomes
-    `free-spins.png`), and the extension is the file's real type, whatever it was called. Click a
+    `free-spins.png`), and the extension is the file's real type, whatever it was called. A
+    JPEG photo is stored without what its camera wrote into it (where and when it was taken, the
+    device, comments); the picture itself is not re-encoded, and it stays turned the way it was.
+    Click a
     thumbnail to use it; hover for its pixel size and weight. An image no shown rule uses has a
     **bin** on its thumbnail: it asks first, then removes the file from the project. An image a
     rule shows has no bin — give that rule another picture and **Save** first (the server refuses

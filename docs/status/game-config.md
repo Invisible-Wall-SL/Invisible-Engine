@@ -789,6 +789,34 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Feature pictures after review: what changed in `/config`** (the whole entry is
+  in [status/game-maker](game-maker.md) "Recent changes"). ⏳ Fixture-checked only.
+  - **Publish capture is off by default** (`INFO_SHOT_PUBLISH_CAPTURE`), so until it is turned on
+    the **Capture feature pictures** button here is the only way to take them.
+  - **An engine release no longer makes the pictures stale** (the basis is the symbols doc, the
+    main layout, the grid and the art manifests). Pictures captured before this read as _older
+    than the game's art_ once.
+  - **An uploaded JPEG is stored without its EXIF, XMP, IPTC and comment segments**
+    (`stripImageMetadata` in `infoShotImage.ts`): a segment walk, so nothing is re-encoded; an
+    orientation other than upright is written back as the only EXIF entry. PNG and WebP are
+    stored as uploaded (their metadata chunks are not stripped).
+  - **A corrupt `info-shots/index.json` is no longer replaced by an empty one.** The next upload
+    or capture rebuilds it from the image files in the folder (sizes from their bytes; a captured
+    picture comes back without its rule until it is captured again), keeps the unreadable text as
+    `info-shots/index.corrupt.json` and logs both. A failed upload deletes its file only when the
+    index does not list it.
+  - **A capture whose report names no picture** fails with _the capture service is probably an
+    old build_ instead of reading _Up to date_.
+  - `{#each}` blocks keyed on display text (`InfoShotCapture`, `FeaturePicturesLine`, the
+    picker's refusals) are keyed by index: two identical lines threw `each_key_duplicate`.
+  - **Engine (`game-config`, `apps/lines`):** `resolveGameInfo`'s no-picture fast path looks at
+    whether any feature shot exists, not at the map being present; `boardRectOnPage()` answers
+    `undefined` instead of throwing when the stage is mid-teardown. Neither has a fixture of its
+    own. Runtime bytes re-recorded.
+  - **Verified:** `check:game-info-shots` (140: the strip on a real EXIF + GPS JPEG, sideways and
+    upright, the scan bytes and decoded pixels unchanged; the rebuild; the rollback),
+    `check:info-shot-jobs` (156, twin and Postgres). **Not verified:** the signed-in page.
+
 - 2026-12-07 — **Game info pages Phase 6C: Publish captures the feature pictures** — built in
   Game Maker; the whole entry is in [status/game-maker](game-maker.md) "Recent changes". What
   changed here:

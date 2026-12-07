@@ -346,12 +346,18 @@ callback URL. One play at a time; the rest queue in memory.
     `X-Draft-Signature`, both with `DRAFT_PLAYER_SECRET`). The same `ORIGIN` rule applies. The
     capture is started in `/config` → Game info (**Capture feature pictures**); its job is a row
     of `info_shot_jobs` (`infoShotJobs.ts`).
-  - **Publish starts it too (Phase 6C, §8.3):** a single Publish in Game Maker queues one play of
-    the snapshot it just made when the game's feature pictures are missing or older than its art,
-    and returns without waiting. The play reads the published snapshot's files (no draft is
-    frozen). Bulk republishes and the Book-of migration queue none, so an engine release does not
-    line up one play per game. No new variable; with the service not configured a publish is as
-    it was.
+  - **Publish starts it too (Phase 6C, §8.3) — OFF until `INFO_SHOT_PUBLISH_CAPTURE` is set on
+    the launcher** (`1` or `true`; anything else, or unset, is off). On, a single Publish in Game
+    Maker queues one play of the snapshot it just made when the game's feature pictures are
+    missing or older than its art, and returns without waiting. The play reads the published
+    snapshot's files (no draft is frozen). Bulk republishes and the Book-of migration queue none,
+    and an engine release makes no picture stale, so a release does not line up one play per game.
+    Off, or with the service not configured, a publish reads and writes exactly what it did before
+    and Game Maker shows no feature-pictures line.
+    **Turn it on after one real project has been captured (the `/config` button) and its publish
+    re-staged on Railway**: set the variable on the `launcher` service, apply the staged change
+    and let it redeploy. Turning it off again needs nothing else: a Publish capture already
+    running lands in the project and re-stages nothing.
   - **Not configured:** with `DRAFT_PLAYER_URL` or `DRAFT_PLAYER_SECRET` unset the button is off
     (_Capture is not set up_), the start answers 503 `no_player` and the callback route 503.
   - **A lost callback** (the launcher was redeploying while the player called) is recovered by a
@@ -965,7 +971,10 @@ code default, so the dashboard need not set it):
   default) and `DRAFT_PLAYER_SECRET` (secret, the SAME value as the player's). It signs the launcher's
   `POST <url>/play` and `/progress`, and mints and verifies the callback to
   `POST /api/director/drafts/callback`. The same two variables serve `/config`'s **Capture feature
-  pictures** (callback `POST /api/game-config/info-shots/capture/callback`); unset, that button is off. `DRAFT_PLAYER_URL` unset → `build.play_draft` fails at once
+  pictures** (callback `POST /api/game-config/info-shots/capture/callback`); unset, that button is off.
+  `INFO_SHOT_PUBLISH_CAPTURE` (flag, default OFF; `1` or `true` turns it on) lets a Publish in Game
+  Maker start that capture too — see "Publish starts it too" under the draft player for when to
+  turn it on. `DRAFT_PLAYER_URL` unset → `build.play_draft` fails at once
   as `no_player` and QA reports the draft as not played. The value is the private URL
   `http://draft-player.railway.internal:8080` (see "Invisible Director draft player").
 - **Admin → Costs** (all optional): `RAILWAY_API_TOKEN`, `RAILWAY_PROJECT_ID`, `CF_ACCOUNT_ID`,
