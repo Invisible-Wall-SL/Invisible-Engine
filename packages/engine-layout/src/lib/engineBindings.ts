@@ -1,5 +1,5 @@
 import type { ComponentParam } from './types';
-import { ENGINE_ACTION_CATALOG } from './componentCatalog';
+import { ENGINE_ACTION_CATALOG, VISIBLE_SOURCE_NONE } from './componentCatalog';
 
 /**
  * Universal engine bindings — the per-instance bindings any `componentInstance` can carry
@@ -55,8 +55,10 @@ export function actionBindingOf(params: Record<string, unknown>): string {
 	return typeof value === 'string' ? value.trim() : '';
 }
 
-/** Read the visibility feed an instance's resolved params gate on (trimmed; '' ⇒ ungated). */
+/** Read the visibility feed an instance's resolved params gate on (trimmed; '' ⇒ ungated, as is
+ *  {@link VISIBLE_SOURCE_NONE}). */
 export function visibleSourceBindingOf(params: Record<string, unknown>): string {
 	const value = params[VISIBLE_SOURCE_PARAM];
-	return typeof value === 'string' ? value.trim() : '';
+	const key = typeof value === 'string' ? value.trim() : '';
+	return key === VISIBLE_SOURCE_NONE ? '' : key;
 }

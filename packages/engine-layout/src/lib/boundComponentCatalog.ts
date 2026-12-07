@@ -191,6 +191,8 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 	JackpotTilePart: { skin: { layers: [] } },
 	// The Total Win Bar's coded part, the same shape again.
 	TotalWinBarPart: { skin: { layers: [] } },
+	// An Enhancement Dial's coded part: the author's per-state art, inside it.
+	EnhancementDialPart: { skin: { layers: [] } },
 	// A Letter Tile's coded part: the dim and lit art and letter, inside it.
 	LetterTilePart: { skin: { layers: [] } },
 	// A Cell Tile's coded part: the tile and its held overlay, inside it.
@@ -440,6 +442,20 @@ const TILE_PARAMS: EditableParam[] = [
  * component here (+ wire it to read the prop) to make it editor-configurable.
  */
 export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
+	// Placed straight on a screen (the Hold and Win template's counter and dials), these parts read
+	// their pulse — and a dial its enhancement — from `bind.props`; inside an instance its params win.
+	RespinCounterPart: [
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a reset or "+N"', placeholder: '1' },
+	],
+	EnhancementDialPart: [
+		{
+			key: 'kind',
+			kind: 'string',
+			label: 'Enhancement (extraRow, boost, multiply, extraRespins)',
+			placeholder: 'boost',
+		},
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a light, hit or miss', placeholder: '1' },
+	],
 	// Free-spin intro VISUAL — swap the coded rig bundle + animation names + the
 	// number slot the count is injected into. The component reads these as $props()
 	// with the coded values as defaults, so an unauthored game renders identically.

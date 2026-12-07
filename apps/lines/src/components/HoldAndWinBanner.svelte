@@ -21,7 +21,7 @@
 
 	import { stateGameDerived } from '../game/stateGame.svelte';
 	import { stateHoldAndWinBanner } from '../game/holdAndWinBanner.svelte';
-	import { bannerScreen } from '../game/holdAndWinBannerScreen.svelte';
+	import { bannerRemoved, bannerScreen } from '../game/holdAndWinBannerScreen.svelte';
 
 	/**
 	 * THE CODED HOLD AND WIN BANNER — every Hold and Win beat's announcement, centred on the board
@@ -31,9 +31,10 @@
 	 *
 	 * Nothing is mounted until a banner is up, so a game that never receives a Hold and Win event pays
 	 * nothing for it. A banner steps aside while an authored screen for its beat is mounted
-	 * (`bannerScreen()`), which draws it instead.
+	 * (`bannerScreen()`), which draws it instead, and stays off when the author deleted that screen
+	 * (`bannerRemoved()`).
 	 */
-	const banner = $derived(bannerScreen() ? null : stateHoldAndWinBanner.current);
+	const banner = $derived(bannerScreen() || bannerRemoved() ? null : stateHoldAndWinBanner.current);
 	const centre = $derived.by(() => {
 		const { width, height } = stateGameDerived.boardLayout();
 		return { x: width / 2, y: height / 2 };

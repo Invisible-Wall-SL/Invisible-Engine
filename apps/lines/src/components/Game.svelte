@@ -245,6 +245,7 @@
 	import {
 		collectorsTotal,
 		dialStateValue,
+		enhancementDialLabel,
 		ENHANCEMENT_DIALS,
 		enhancementsActiveText,
 		enhancementsVisible,
@@ -875,6 +876,12 @@
 				valueSource(() => dialStateValue(dial)),
 			]),
 		),
+		...Object.fromEntries(
+			ENHANCEMENT_DIALS.map((dial) => [
+				`enhancement.${dial}.label`,
+				textSource(() => enhancementDialLabel(dial)),
+			]),
+		),
 		// 1 while any bonus is on screen — free spins, a Hold and Win respin board or a bonus mode —
 		// else 0: the base game / bonus switch a component reads.
 		inBonus: valueSource(() =>
@@ -1168,7 +1175,7 @@
 	// docs).
 	const basegameScreenId = $derived(basegameSceneId(editorDoc.scenes));
 	// Which screen draws a respin mode's beat is found among these (`respinScreens.svelte.ts`).
-	$effect.pre(() => publishRespinScreens(editorDoc.scenes));
+	$effect.pre(() => publishRespinScreens(editorDoc.scenes, editorDoc.removedScreens));
 	const basegameScene = $derived(basegameSceneOf(editorDoc.scenes, fallbackEditorScenes));
 	// Reel z-order: the editor lets you order the `reelGrid` placeholder among the
 	// basegame layers, but the real <Board/> mounts in its OWN trailing MainContainer

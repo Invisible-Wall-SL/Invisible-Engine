@@ -843,6 +843,9 @@ export interface RectNode extends BaseNode {
 	borderWidth?: number;
 	/** Border colour (hex int). Absent ⇒ black. */
 	borderColor?: number;
+	/** The fill's own opacity, 0..1, the border staying solid (a coded plate's `backgroundAlpha`).
+	 *  Absent ⇒ 1 (parity). The node's `alpha` fades the whole rect, border included. */
+	fillAlpha?: number;
 }
 
 /**
@@ -1822,6 +1825,12 @@ export interface LayoutDoc {
 	 * (2D art) or `publishedModelTiers` (3D models); a 3D project may also store `ultra` / `quarter`.
 	 */
 	resolutionTiers?: StoredResolutionTierId[];
+	/**
+	 * Screens the author deleted that the engine has a built-in twin for (`screenHasBuiltIn`): the
+	 * game draws nothing in their place. Written by the Scene Editor's delete and dropped when a
+	 * screen of that id is back. Absent ⇒ every missing screen keeps its built-in (parity).
+	 */
+	removedScreens?: string[];
 	updatedAt: string;
 }
 

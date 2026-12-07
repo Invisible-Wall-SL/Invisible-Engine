@@ -104,7 +104,7 @@
 	import { getComponentSignalScope } from './componentSignalScopeContext';
 	import { handsOffToIdle, isNodeRevealed } from './signalGates';
 	import { needsHideSlot } from './hideSlot';
-	import { resolveBoundValue } from './componentParams';
+	import { boundTextOutline, resolveBoundValue } from './componentParams';
 	import { groupSlotRiders, splitSlotRiders } from './rigSlotRiders';
 	import { attachedEffectDrives, createNodeFold } from './nodeFold.svelte';
 	import DrivenEffectPlayer from './DrivenEffectPlayer.svelte';
@@ -840,7 +840,7 @@
 			'style.wordWrapWidth',
 			componentParams,
 		);
-		const overrides: Partial<TextStyle> = {};
+		const overrides: Partial<TextStyle> = boundTextOutline(node.paramBindings, componentParams);
 		if (typeof wordWrapWidth === 'number' && wordWrapWidth > 0)
 			overrides.wordWrapWidth = wordWrapWidth;
 		if (typeof fontFamily === 'string') overrides.fontFamily = fontFamily;
@@ -1070,8 +1070,14 @@
 	// rect hands `<Rectangle>` exactly the props it did (its defaults draw a square, borderless fill).
 	const rectShape = $derived.by(() => {
 		if (node.kind !== 'rect') return {};
-		const shape: { borderRadius?: number; borderWidth?: number; borderColor?: number } = {};
+		const shape: {
+			borderRadius?: number;
+			borderWidth?: number;
+			borderColor?: number;
+			backgroundAlpha?: number;
+		} = {};
 		if (node.borderRadius !== undefined) shape.borderRadius = node.borderRadius;
+		if (node.fillAlpha !== undefined) shape.backgroundAlpha = node.fillAlpha;
 		if (node.borderWidth !== undefined) {
 			shape.borderWidth = node.borderWidth;
 			shape.borderColor =

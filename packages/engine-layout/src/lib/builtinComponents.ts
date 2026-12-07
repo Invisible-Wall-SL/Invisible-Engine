@@ -8,6 +8,7 @@ import {
 	TEXT_SOURCE_KEYS,
 	VALUE_SOURCE_KEYS,
 	VISIBILITY_SOURCE_KEYS,
+	VISIBLE_SOURCE_NONE,
 	type SignalScopeKind,
 } from './componentCatalog';
 import {
@@ -339,6 +340,23 @@ const TEXT_BOX_LAYOUT_BINDINGS: Record<string, string> = {
 };
 
 /**
+ * A text node's weight and outline as per-instance params. None has a default, so a Text Box that
+ * sets none draws exactly as before; the Hold and Win banner screens set all three to match the
+ * coded banner (Arial bold, black outline).
+ */
+const TEXT_OUTLINE_BINDINGS: Record<string, string> = {
+	'style.fontWeight': 'fontWeight',
+	'style.stroke.color': 'strokeColor',
+	'style.stroke.width': 'strokeWidth',
+};
+
+const TEXT_OUTLINE_PARAMS: ComponentParam[] = [
+	{ key: 'fontWeight', kind: 'string', options: ['normal', 'bold'], label: 'font weight' },
+	{ key: 'strokeColor', kind: 'color', label: 'outline colour' },
+	{ key: 'strokeWidth', kind: 'number', label: 'outline width (blank = none)' },
+];
+
+/**
  * The editor controls for {@link TEXT_BOX_LAYOUT_BINDINGS}. Unset `boxWidth` ⇒ no box ⇒ the text
  * auto-sizes exactly as it did before (parity), so these are additive on any component.
  *
@@ -415,6 +433,7 @@ export const TEXT_BOX_DEF: ComponentDef = {
 					'style.fontFamily': 'fontFamily',
 					'style.fontSize': 'fontSize',
 					'style.fill': 'fill',
+					...TEXT_OUTLINE_BINDINGS,
 					// Text-box layout (§text-box model): a boxWidth turns the node into a fixed box
 					// the glyphs align inside (H via align across width, V via verticalAlign across
 					// height), auto-shrinking the font when autoFit — per instance. Unset boxWidth ⇒
@@ -431,6 +450,7 @@ export const TEXT_BOX_DEF: ComponentDef = {
 		{ key: 'fontSize', kind: 'number', default: TEXT_BOX_FONT_SIZE },
 		{ key: 'fill', kind: 'color', default: HUD_FILL },
 		{ key: 'countUp', kind: 'boolean', default: false },
+		...TEXT_OUTLINE_PARAMS,
 		// No alignment defaults: a Text Box is placed by its own anchor, and its historical
 		// unset-align behaviour is the parity baseline for every already-authored instance.
 		...textBoxLayoutParams(),
@@ -2620,6 +2640,7 @@ const HW_SOURCE_PARAM_OPTIONS = [
 	...VALUE_SOURCE_KEYS,
 ];
 const HW_VISIBILITY_OPTIONS = [
+	VISIBLE_SOURCE_NONE,
 	...HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS,
 	...PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS,
 	...VISIBILITY_SOURCE_KEYS,
