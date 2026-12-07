@@ -87,7 +87,7 @@ GitHub Releases during install. Two consequences for a deploy:
 | ------------------------- | ----------------------------------------------------------- |
 | **atlas-tool**            | `/services/atlas-tool/**`, `/services/_shared/**`           |
 | **sheet-tool**            | `/services/sheet-tool/**`, `/services/_shared/**`           |
-| **Invisible-test-Server** | `/services/test-server/**`, `/scripts/mock-rgs-server*.mjs` |
+| **Invisible-test-Server** | `/services/test-server/**`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
 | **director-worker**       | `/services/director-worker/**`, `/packages/director-costs/**` |
 | **draft-player** | `/services/draft-player/**`, `/services/test-server/**`, `/scripts/current-games/lib/**`, `/scripts/current-games/screens/**`, `/scripts/current-games/costs.json`, `/scripts/playtest/headless-shell.mjs`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
 | **game-server**           | `/services/game-server/**`, `/packages/engine-mechanics/**`, `/packages/game-config/**`, `/scripts/ts-loader.mjs` |
