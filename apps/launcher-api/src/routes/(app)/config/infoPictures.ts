@@ -5,6 +5,8 @@ import {
 	INFO_PICTURE_SCALE,
 	infoPageBottom,
 	infoPageBottomMax,
+	infoPageRight,
+	infoPageRightMax,
 	type GameInfoPictureRef,
 	type GameInfoPictureSize,
 	type GameInfoTheme,
@@ -159,16 +161,45 @@ export const infoPageBottomLimit = (kind: InfoLayoutKind): number => infoPageBot
 export const clampInfoPageBottom = (kind: InfoLayoutKind, value: number): number =>
 	Math.max(0, Math.min(infoPageBottomLimit(kind), value));
 
+/** The furthest in a layout's page-right field takes: the validator's limit for that layout. */
+export const infoPageRightLimit = (kind: InfoLayoutKind): number => infoPageRightMax(kind);
+
+/** A typed page right brought inside what the layout takes: 0 to {@link infoPageRightLimit}. */
+export const clampInfoPageRight = (kind: InfoLayoutKind, value: number): number =>
+	Math.max(0, Math.min(infoPageRightLimit(kind), value));
+
+/** One layout's screen as the page schematic draws it — see {@link infoPageFrame}. */
+export type InfoPageFrame = {
+	width: number;
+	height: number;
+	bottom: number;
+	hudShare: number;
+	right: number;
+	sideShare: number;
+};
+
 /**
- * One layout's screen as the page-height schematic draws it: the default reference screen
+ * One layout's screen as the page schematic draws it: the default reference screen
  * (`DEFAULT_LAYOUT_PROFILE`'s box for that layout), where the page stops (`bottom`, design px up
- * from the foot of the screen) and the share of the height left to the HUD under it.
+ * from the foot of the screen; `right`, design px in from its right edge, 0 for no right edge) and
+ * the shares of the height and of the width left outside the page.
  */
-export function infoPageFrame(
-	theme: GameInfoTheme,
-	kind: InfoLayoutKind,
-): { width: number; height: number; bottom: number; hudShare: number } {
+export function infoPageFrame(theme: GameInfoTheme, kind: InfoLayoutKind): InfoPageFrame {
 	const { width, height } = resolveBucketBox(DEFAULT_LAYOUT_PROFILE, kind);
 	const bottom = infoPageBottom(theme.bottom, kind);
-	return { width, height, bottom, hudShare: Math.max(0, Math.min(1, bottom / height)) };
+	const right = infoPageRight(theme.right, kind);
+	return {
+		width,
+		height,
+		bottom,
+		hudShare: Math.max(0, Math.min(1, bottom / height)),
+		right,
+		sideShare: Math.max(0, Math.min(1, right / width)),
+	};
 }
+
+/** The schematic's one-line caption; the right edge is named only when the page has one. */
+export const infoPageFrameCaption = (frame: InfoPageFrame): string =>
+	`Stops ${frame.bottom} px above the bottom` +
+	(frame.right > 0 ? ` and ${frame.right} px left of the right edge` : '') +
+	` of ${frame.width} × ${frame.height}`;

@@ -640,6 +640,43 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-07 — **The info page stops left of the landscape HUD's side column** (`info.theme.right`;
+  owner: "make the landscape side column visible too"; branch `claude/fervent-feynman-frak4r`; a
+  runtime release on merge — every game's LANDSCAPE info page gets narrower, the other three layouts
+  draw what they drew). The AUTO SPIN / BET / TURBO column beside the board was under the page's
+  92% dim. Figures, limit and how they were measured: [game-config.md](game-config.md) (default
+  right 0 / 227 / 0 / 0); the rule: `docs/design/game-info-pages.md` §7.1 "The page's right edge".
+  - **Coded `InfoOverlay`.** Lays out inside `[0, width − right]` of its box: title and page line
+    centred on the page, rules list + scrollbar, paytable and paylines grids, close and ‹ ›; the
+    dim ends at `infoPageEdgeX` (`engine-layout/infoPages.ts`). Positions and widths follow the
+    page, type and button sizes stay the layout's. With right = 0 the edge is the window's own
+    width and every expression reduces to what it was.
+  - **Authored screens.** `<InfoScreens right>` (the game passes `infoManifest.theme.right`) clips
+    a screen at the same edge — unless one of its controls is right of it
+    (`infoScreenClearsRight`, `engine-layout/infoScreens.ts`): a landscape screen seeded before
+    this has close and › at the window's right, so it is left whole and the column stays under it
+    until it is re-seeded. New seeds centre title / page line / list on the page and hang close and
+    › from the window's centre at the page's edge; the Scene Editor's seed call passes
+    `info.theme.right`.
+  - **Round lock unchanged.** Under an open page the column's AUTO SPIN and BET draw disabled and
+    start nothing; TURBO toggles.
+  - **Not covered:** an authored `hud_*` / flow HUD of another shape needs its own
+    `info.theme.right` (and `bottom`); `/config` has no field for `right` yet (⏳ follow-up, another
+    agent — a doc edited by hand or pasted is honoured meanwhile); a hand-authored screen whose art
+    (not its controls) crosses the edge is cut there.
+  - **Verified:** played on the dev game, stock config, at 844×390, 932×380 and 640×470: every
+    drawn element of the column is right of the page's edge (8–9 px on screen = the 24 margin), the
+    strip right of the edge is the same picture open as closed apart from the two disabled
+    buttons, nothing the page adds reaches past the edge; › and close pressed with the mouse;
+    rules scrolled to MALFUNCTION; paytable and paylines inside the page. AUTO SPIN / BET / TURBO
+    pressed under the page: 0 bets, TURBO toggles; BET after close: 1 bet. Desktop 1280×720 against
+    the 2026-12-04 screenshots: the page is the same (the clock and the background's sparkles
+    differ). Seeded authored screens on 844×390: a new seed is clipped at the edge with the column
+    clear, an old-style seed (controls at the window's right) is whole and closes.
+    `check:info-figures`, svelte-check at baseline, `build --filter=lines...`,
+    `check:runtime-bytes`. Not checked on a device, nor on tablet / portrait by play (right = 0
+    there; covered by the fixtures and the desktop comparison).
+
 - 2026-12-04 — **The info page's default foot is above the whole stock HUD** (owner: "make sure the
   bottom UI HUD is visible during these screens"; same branch; a runtime release on merge — every
   game without an authored `info.theme.bottom` gets a shorter info page). The default stopped the
@@ -657,8 +694,8 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     default is clipped at the new one live (`<InfoScreens>`): its list ends at the foot and still
     scrolls to the last rule, its title and buttons are above it (re-seed to lay the list out for
     the new height).
-  - **Not covered:** landscape's AUTO SPIN / BET / TURBO column beside the board stays under the
-    page (no page bottom can clear it). On a window taller than the layout box the page stops
+  - **Not covered:** landscape's AUTO SPIN / BET / TURBO column beside the board (no page bottom
+    can clear it — closed 2026-12-07 above, by a right edge). On a window taller than the layout box the page stops
     higher than needed (the HUD is aligned to the window's foot, the page's box is centred):
     412×860 leaves ~73 px between the foot and the Win readout.
   - **Verified:** played on the dev game, stock config, the four layouts (1280×720, 844×390,

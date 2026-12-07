@@ -13,9 +13,9 @@ import {
 } from './infoRuleCard';
 import type { RepeaterItem } from './registerRepeaterSources';
 
-// The page's height and a picture's size and side are `game-config`'s (one home, read by `/config`
-// too); re-exported for the coded overlay, which reads the info pages through this module.
-export { INFO_PICTURE_SCALE, infoPageBottom, infoPictureLayout } from 'game-config';
+// The page's height and width and a picture's size and side are `game-config`'s (one home, read by
+// `/config` too); re-exported for the coded overlay, which reads the info pages through this module.
+export { INFO_PICTURE_SCALE, infoPageBottom, infoPageRight, infoPictureLayout } from 'game-config';
 
 /**
  * The in-game info screen's PAGES — which pages each button opens, in what order, where it opens,
@@ -83,6 +83,20 @@ export function infoPageFootY(
 	bottom: number,
 ): number {
 	return canvasHeight / 2 + (standard.height / 2 - bottom) * standard.scale;
+}
+
+/**
+ * The window x where the info page stops on its right: `right` design px (`infoPageRight`) in from
+ * the right edge of the standard layout, which sits centred in a `canvasWidth`-wide window at
+ * `standard.scale` — {@link infoPageFootY}'s twin across. `right` 0 is NO right edge: the window's
+ * own, so the page reaches over any room beside the layout exactly as it did before there was one.
+ */
+export function infoPageEdgeX(
+	canvasWidth: number,
+	standard: { width: number; scale: number },
+	right: number,
+): number {
+	return right > 0 ? canvasWidth / 2 + (standard.width / 2 - right) * standard.scale : canvasWidth;
 }
 
 /**
