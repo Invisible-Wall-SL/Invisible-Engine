@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { openPage } from '../current-games/lib/browser.mjs';
-import { at, loadScript, safe } from '../current-games/lib/plan.mjs';
+import { at, safe } from '../current-games/lib/plan.mjs';
 import { playScenario } from '../current-games/lib/play.mjs';
 import { redactText } from '../current-games/lib/redact.mjs';
 import { serveSnapshot, startTestServer, testServerTree } from '../current-games/lib/serve.mjs';
@@ -61,7 +61,7 @@ export async function renderInfoScenario({
 	let error;
 	let bootStopped;
 	let final;
-	let consoleLines = [];
+	let consoleLines;
 	const play = async () => {
 		const sid = `is-${game.key}-${scenario.id}`;
 		const rgs = `${server.origin}/api/${game.key}/authoring`;
