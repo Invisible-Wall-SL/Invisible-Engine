@@ -49,9 +49,12 @@ export type GameInfoSectionKind = 'paytable' | 'paylines' | 'rules';
  *  module carry one (so their copy, and its translations, stayed unchanged); new blocks inline. */
 export type GameInfoFigure = { value: string; unit?: string };
 
-/** What a block's picture shows: a config symbol's static art, or one region of the project's
- *  atlases — `key` is the scoped frame ref `<manifest key>::<region>` the region picker stores. */
-export type GameInfoPictureRef = { kind: 'symbol'; id: string } | { kind: 'art'; key: string };
+/** What a block's picture shows: a config symbol's static art, one region of the project's
+ *  atlases — `key` is the scoped frame ref `<manifest key>::<region>` the region picker stores — or
+ *  a plain image file shipped with the game (a screenshot), `key` its file name
+ *  ({@link INFO_IMAGE_KEY}) in the project's info-shots folder. */
+export type GameInfoPictureRef =
+	{ kind: 'symbol'; id: string } | { kind: 'art'; key: string } | { kind: 'image'; key: string };
 /** A stored picture: a ref, or `none` — the author removed a generated block's default picture. */
 export type GameInfoPicture = GameInfoPictureRef | { kind: 'none' };
 
@@ -63,12 +66,45 @@ export type GameInfoPictureSide = (typeof GAME_INFO_PICTURE_SIDES)[number];
 /** Absent size / side ⇒ these: the picture the coded rules page always drew beside a block. */
 export const DEFAULT_INFO_PICTURE_SIZE: GameInfoPictureSize = 'medium';
 export const DEFAULT_INFO_PICTURE_SIDE: GameInfoPictureSide = 'left';
+/** …but an `image` picture draws large and above its text: a screenshot is unreadable as a
+ *  thumbnail beside it. */
+export const DEFAULT_INFO_IMAGE_SIZE: GameInfoPictureSize = 'large';
+export const DEFAULT_INFO_IMAGE_SIDE: GameInfoPictureSide = 'above';
 /** Each size against `medium` (the coded page's and the `infoRuleBlock` card's icon box). */
 export const INFO_PICTURE_SCALE: Record<GameInfoPictureSize, number> = {
 	small: 0.65,
 	medium: 1,
 	large: 1.6,
 };
+
+/** An `image` picture's key: a file name in the project's info-shots folder. */
+export const INFO_IMAGE_KEY = /^[a-z0-9][a-z0-9_-]{0,62}\.(png|webp|jpg)$/;
+export const isInfoImageKey = (key: unknown): key is string =>
+	typeof key === 'string' && INFO_IMAGE_KEY.test(key);
+/** What a project's info-shots folder holds at most, and each image in it. */
+export const INFO_IMAGE_MAX_COUNT = 24;
+export const INFO_IMAGE_MAX_BYTES = 1_000_000;
+/** An image's longer edge, in pixels. */
+export const INFO_IMAGE_MAX_EDGE = 1600;
+
+/** The info images a game ships, by key, each with its pixel size — `deploy/info-shots/index.json`
+ *  and the runtime bundle's `infoShots`. The size is what lets a page reserve the picture's room
+ *  before the file has loaded. */
+export type InfoShotsIndex = Record<string, { w: number; h: number }>;
+
+/** A shipped index as read: only well-formed keys with a positive whole size; `undefined` when it
+ *  holds none. */
+export function normalizeInfoShotsIndex(raw: unknown): InfoShotsIndex | undefined {
+	if (!isObject(raw)) return undefined;
+	const out: InfoShotsIndex = {};
+	for (const [key, entry] of Object.entries(raw)) {
+		if (!isInfoImageKey(key) || !isObject(entry)) continue;
+		const w = num(entry.w);
+		const h = num(entry.h);
+		if (w && h && w > 0 && h > 0) out[key] = { w: Math.round(w), h: Math.round(h) };
+	}
+	return Object.keys(out).length ? out : undefined;
+}
 
 export type GameInfoBlock = {
 	/** Stable: a generated id (`wild`, `freeSpins.award`, …) or an author block's `custom-<n>`. */
@@ -77,9 +113,9 @@ export type GameInfoBlock = {
 	body: string;
 	/** Drawn beside (or above) the block; absent ⇒ none. */
 	picture?: GameInfoPictureRef;
-	/** Absent ⇒ {@link DEFAULT_INFO_PICTURE_SIZE}. */
+	/** Absent ⇒ the picture kind's default ({@link infoPictureLayout}). */
 	pictureSize?: GameInfoPictureSize;
-	/** Absent ⇒ {@link DEFAULT_INFO_PICTURE_SIDE}. */
+	/** Absent ⇒ the picture kind's default ({@link infoPictureLayout}). */
 	pictureSide?: GameInfoPictureSide;
 	figure?: GameInfoFigure;
 	/** `false` for an author block. A reworded generated block is still generated. */
@@ -925,11 +961,20 @@ const pictureLayoutOf = (from: GameInfoPictureLayout): GameInfoPictureLayout => 
 	...(from.pictureSide ? { pictureSide: from.pictureSide } : {}),
 });
 
-/** A block's picture size and side, defaults applied — what every surface draws it by. */
-export const infoPictureLayout = (b: GameInfoPictureLayout): Required<GameInfoPictureLayout> => ({
-	pictureSize: b.pictureSize ?? DEFAULT_INFO_PICTURE_SIZE,
-	pictureSide: b.pictureSide ?? DEFAULT_INFO_PICTURE_SIDE,
-});
+/**
+ * A block's picture size and side, defaults applied — what every surface draws it by. The defaults
+ * are the picture kind's: an `image` is large and above its text, every other picture (and a block
+ * with none) medium and left.
+ */
+export const infoPictureLayout = (
+	b: GameInfoPictureLayout & { picture?: GameInfoPicture },
+): Required<GameInfoPictureLayout> => {
+	const image = b.picture?.kind === 'image';
+	return {
+		pictureSize: b.pictureSize ?? (image ? DEFAULT_INFO_IMAGE_SIZE : DEFAULT_INFO_PICTURE_SIZE),
+		pictureSide: b.pictureSide ?? (image ? DEFAULT_INFO_IMAGE_SIDE : DEFAULT_INFO_PICTURE_SIDE),
+	};
+};
 
 /**
  * Where the info page stops on layout `kind`: `bottom`'s value, else {@link INFO_PAGE_DEFAULT_BOTTOM},
@@ -1004,6 +1049,18 @@ export function gameInfoPictureSymbols(doc: GameConfigDoc): string[] {
 	return [...new Set(shownInfoPictures(doc).flatMap((p) => (p.kind === 'symbol' ? [p.id] : [])))];
 }
 
+/** Every `image` picture the info pages show ({@link shownInfoPictures}), by key — the files the
+ *  export ships (rule 8). Distinct, in page order; a malformed key is skipped (the validator
+ *  reports it). */
+export function gameInfoImageRefs(doc: GameConfigDoc): string[] {
+	const pictures = doc.info ? shownInfoPictures(doc) : [];
+	return [
+		...new Set(
+			pictures.flatMap((p) => (p.kind === 'image' && isInfoImageKey(p.key) ? [p.key] : [])),
+		),
+	];
+}
+
 /**
  * The info pages this game shows: the generated pages with the author's `doc.info` applied. Pure —
  * the runtime, `/config`'s preview and the harvest all call it, each with its own `ctx`.
@@ -1041,9 +1098,9 @@ const compact = <T extends object>(o: T): T | undefined =>
 		? (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T)
 		: undefined;
 
-/** A stored picture: `{ kind: 'symbol', id }`, `{ kind: 'art', key }` or `{ kind: 'none' }`; a
- *  doc from before pictures carries `icon: '<symbol id>'`, read as the symbol picture — also when
- *  the stored picture is unusable. */
+/** A stored picture: `{ kind: 'symbol', id }`, `{ kind: 'art', key }`, `{ kind: 'image', key }`
+ *  (a well-formed file name only) or `{ kind: 'none' }`; a doc from before pictures carries
+ *  `icon: '<symbol id>'`, read as the symbol picture — also when the stored picture is unusable. */
 function normalizePicture(raw: Record<string, unknown>): GameInfoPicture | undefined {
 	const picture = raw.picture;
 	if (isObject(picture)) {
@@ -1052,8 +1109,10 @@ function normalizePicture(raw: Record<string, unknown>): GameInfoPicture | undef
 		if (picture.kind === 'symbol' && id) return { kind: 'symbol', id };
 		const key = text(picture.key)?.trim();
 		if (picture.kind === 'art' && key) return { kind: 'art', key };
+		if (picture.kind === 'image' && isInfoImageKey(key)) return { kind: 'image', key };
 	}
-	// No usable picture (none stored, an unknown kind, an empty id or key): the old `icon`, if any.
+	// No usable picture (none stored, an unknown kind, an empty id or key, a malformed image file
+	// name): the old `icon`, if any.
 	const icon = text(raw.icon)?.trim();
 	return icon ? { kind: 'symbol', id: icon } : undefined;
 }
@@ -1257,12 +1316,11 @@ function validateTheme(theme: GameInfoTheme | undefined): GameConfigIssue[] {
 	return issues;
 }
 
-/** An `art` picture must name its sheet (`<manifest key>::<region>`), or it cannot ship; a symbol
- *  picture should name a symbol of the dictionary. */
-function validatePictures(doc: GameConfigDoc): GameConfigIssue[] {
-	const issues: GameConfigIssue[] = [];
-	for (const [sectionId, section] of Object.entries(doc.info?.sections ?? {})) {
-		const pictures: [string, GameInfoPicture | undefined][] = [
+/** Every picture the `info` block stores — on an override and on an author block, shown or not —
+ *  with the path an issue about it is reported at. */
+function storedPictures(doc: GameConfigDoc): { path: string; picture: GameInfoPicture }[] {
+	return Object.entries(doc.info?.sections ?? {}).flatMap(([sectionId, section]) =>
+		[
 			...Object.entries(section.blocks ?? {}).map(
 				([id, over]): [string, GameInfoPicture | undefined] => [`blocks.${id}`, over.picture],
 			),
@@ -1270,15 +1328,40 @@ function validatePictures(doc: GameConfigDoc): GameConfigIssue[] {
 				`custom.${i}`,
 				c.picture,
 			]),
-		];
-		for (const [at, picture] of pictures) {
-			const path = `info.sections.${sectionId}.${at}.picture`;
-			if (picture?.kind === 'art' && !parseInfoArtKey(picture.key)) {
-				issues.push({ severity: 'error', path, message: `The picture "${picture.key}" names no atlas — pick it again so it carries its sheet (<manifest>.json::<region>), or it cannot ship.` }); // prettier-ignore
-			} else if (picture?.kind === 'symbol' && !Object.hasOwn(doc.symbols, picture.id)) {
-				issues.push({ severity: 'warning', path, message: `The picture names the symbol "${picture.id}", which this game does not have, so it draws nothing.` }); // prettier-ignore
-			}
+		].flatMap(([at, picture]) =>
+			picture ? [{ path: `info.sections.${sectionId}.${at}.picture`, picture }] : [],
+		),
+	);
+}
+
+/** An `art` picture must name its sheet (`<manifest key>::<region>`) and an `image` picture a
+ *  well-formed file name, or neither can ship; a symbol picture should name a symbol of the
+ *  dictionary. */
+function validatePictures(doc: GameConfigDoc): GameConfigIssue[] {
+	const issues: GameConfigIssue[] = [];
+	for (const { path, picture } of storedPictures(doc)) {
+		if (picture.kind === 'art' && !parseInfoArtKey(picture.key)) {
+			issues.push({ severity: 'error', path, message: `The picture "${picture.key}" names no atlas — pick it again so it carries its sheet (<manifest>.json::<region>), or it cannot ship.` }); // prettier-ignore
+		} else if (picture.kind === 'image' && !isInfoImageKey(picture.key)) {
+			issues.push({ severity: 'error', path, message: `The picture "${picture.key}" is not an info image file name (lower-case letters, digits, - and _, ending .png, .webp or .jpg), so it cannot ship.` }); // prettier-ignore
+		} else if (picture.kind === 'symbol' && !Object.hasOwn(doc.symbols, picture.id)) {
+			issues.push({ severity: 'warning', path, message: `The picture names the symbol "${picture.id}", which this game does not have, so it draws nothing.` }); // prettier-ignore
 		}
 	}
 	return issues;
+}
+
+/**
+ * A warning for every stored `image` picture whose file is not among `keys` — the project's info
+ * images, which only the caller knows (`/config` reads the project's index; the config validator
+ * takes the doc alone). Such a picture draws nothing in the game. A malformed key is
+ * {@link validateGameInfo}'s error, not repeated here.
+ */
+export function unknownInfoImages(doc: GameConfigDoc, keys: Iterable<string>): GameConfigIssue[] {
+	const known = new Set(keys);
+	return storedPictures(doc).flatMap(({ path, picture }): GameConfigIssue[] =>
+		picture.kind === 'image' && isInfoImageKey(picture.key) && !known.has(picture.key)
+			? [{ severity: 'warning', path, message: `The image "${picture.key}" is not found in this project, so the picture draws nothing — upload it again or pick another.` }] // prettier-ignore
+			: [],
+	);
 }

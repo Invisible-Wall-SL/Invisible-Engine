@@ -21,7 +21,10 @@
 //   7. no generated string carries a `{placeholder}`;
 //   8. Phase 5: default pictures (only symbols the board deals), an old `icon` read as a symbol
 //      picture, art / none pictures with size and side, the theme's colours, opacity and bottom per
-//      layout, the validator's range and key checks, and the art keys the ship chain collects.
+//      layout, the validator's range and key checks, and the art keys the ship chain collects;
+//   9. Phase 6A: the `image` picture kind — its file-name key, its own default size and side, the
+//      keys the ship chain collects (shown blocks only), the shipped index as read, and the
+//      unknown-image warning `/config` adds.
 
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
@@ -47,8 +50,13 @@ import {
 	INFO_PAGE_MIN_WIDTH_SHARE,
 	INFO_STOCK_HUD_SIDE,
 	INFO_STOCK_HUD_TOP,
+	INFO_IMAGE_KEY,
+	INFO_IMAGE_MAX_BYTES,
+	INFO_IMAGE_MAX_COUNT,
+	INFO_IMAGE_MAX_EDGE,
 	gameInfoArtRefs,
 	gameInfoBasis,
+	gameInfoImageRefs,
 	gameInfoLineCounts,
 	gameInfoPictureSymbols,
 	infoPageBottom,
@@ -56,9 +64,12 @@ import {
 	infoPageRight,
 	infoPageRightMax,
 	infoPictureLayout,
+	isInfoImageKey,
 	lineWinsCopy,
 	normalizeGameInfoConfig,
+	normalizeInfoShotsIndex,
 	resolveGameInfo,
+	unknownInfoImages,
 	validateGameInfo,
 	type GameInfoBlock,
 	type GameInfoContext,
@@ -603,6 +614,68 @@ const ADDITIVE = new Set([
 	check('…a usable picture wins over the icon, none stays none, and junk with no icon is nothing', same(legacy({ picture: sym('L1'), icon: 'H1' }), { picture: sym('L1') }) && same(legacy({ picture: { kind: 'none' }, icon: 'H1' }), { picture: { kind: 'none' } }) && legacy({ picture: { kind: 'video' } }) === undefined); // prettier-ignore
 	const proto = make({ info: { sections: { rules: { blocks: { wild: { picture: { kind: 'symbol', id: 'toString' } }, scatter: { picture: { kind: 'symbol', id: 'constructor' } } } } } } } as Partial<RawGameConfig>); // prettier-ignore
 	check('validator: a prototype key is not a symbol', same(validateGameInfo(proto).map((i) => `${i.severity}:${i.path}`), ['warning:info.sections.rules.blocks.wild.picture', 'warning:info.sections.rules.blocks.scatter.picture']), validateGameInfo(proto)); // prettier-ignore
+}
+
+// --- 9. IMAGE PICTURES (Phase 6A) ---------------------------------------------------------------
+{
+	const img = (key: string) => ({ kind: 'image', key });
+	const good = ['shot.png', 'fs-trigger_2.webp', '0.jpg', `${'a'.repeat(63)}.png`];
+	const bad = ['', 'Shot.png', 'shot.jpeg', 'shot.gif', '-shot.png', '_shot.png', 'a/b.png', '../b.png', 'shot.png ', 'shot', '.png', `${'a'.repeat(64)}.png`, 'shot.PNG', 'a b.png']; // prettier-ignore
+	check('an image key is a plain lower-case file name: png, webp or jpg', good.every(isInfoImageKey) && !bad.some(isInfoImageKey) && !isInfoImageKey(7) && !isInfoImageKey(undefined) && INFO_IMAGE_KEY.test('shot.png'), [good.filter((k) => !isInfoImageKey(k)), bad.filter(isInfoImageKey)]); // prettier-ignore
+	check('the limits: 24 images, 1 MB and 1600 px on the long edge each', INFO_IMAGE_MAX_COUNT === 24 && INFO_IMAGE_MAX_BYTES === 1_000_000 && INFO_IMAGE_MAX_EDGE === 1600); // prettier-ignore
+
+	const doc = make({
+		info: {
+			customSections: [{ id: 'custom-story', title: 'STORY' }, { id: 'custom-gone', title: 'GONE' }], // prettier-ignore
+			sections: {
+				rules: {
+					blocks: {
+						wild: { picture: img('wild.png') },
+						scatter: { picture: img('scatter.webp'), pictureSize: 'small', pictureSide: 'right' },
+						lineWins: { hidden: true, picture: img('hidden.png') },
+						nope: { picture: img('orphan.png') },
+						maxWin: { hidden: true, picture: img('required.jpg') },
+					},
+					custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: img('wild.png'), pictureSide: 'left' }], // prettier-ignore
+				},
+				'custom-story': { custom: [{ id: 'custom-a', heading: 'A', body: 'B', picture: img('story.png') }] }, // prettier-ignore
+				'custom-gone': { hidden: true, custom: [{ id: 'custom-b', heading: 'A', body: 'B', picture: img('gone.png') }] }, // prettier-ignore
+			},
+		},
+	} as Partial<RawGameConfig>);
+	const blocks = rules(doc);
+	const wild = byId(blocks, 'wild');
+	const scatter = byId(blocks, 'scatter');
+	check('an image picture replaces a default one, with no size or side stored', same(wild?.picture, img('wild.png')) && !wild?.pictureSize && !wild?.pictureSide, wild); // prettier-ignore
+	check('…and draws large, above', !!wild && same(infoPictureLayout(wild), { pictureSize: 'large', pictureSide: 'above' }), wild && infoPictureLayout(wild)); // prettier-ignore
+	check('…a stored size and side win', !!scatter && same(infoPictureLayout(scatter), { pictureSize: 'small', pictureSide: 'right' }), scatter && infoPictureLayout(scatter)); // prettier-ignore
+	const custom = byId(blocks, 'custom-1');
+	check('…each alone keeps the other default', !!custom && same(infoPictureLayout(custom), { pictureSize: 'large', pictureSide: 'left' }) && same(infoPictureLayout({ picture: { kind: 'image', key: 'a.png' }, pictureSize: 'medium' }), { pictureSize: 'medium', pictureSide: 'above' }), custom && infoPictureLayout(custom)); // prettier-ignore
+	check('symbol, art and no picture keep medium, left', [{ kind: 'symbol', id: 'W' } as const, { kind: 'art', key: 'a.json::b' } as const, { kind: 'none' } as const, undefined].every((picture) => same(infoPictureLayout({ picture }), { pictureSize: 'medium', pictureSide: 'left' }))); // prettier-ignore
+	check('normalize: idempotent with image pictures', same(normalizeGameInfoConfig(doc.info), doc.info)); // prettier-ignore
+	check('a clean image set validates', validateGameInfo(doc).filter((i) => i.path.endsWith('.picture')).length === 0, validateGameInfo(doc)); // prettier-ignore
+	check('ship chain: the image keys shown, once each, in page order — not a hidden block\'s or page\'s, nor an orphan override\'s', same(gameInfoImageRefs(doc), ['wild.png', 'scatter.webp', 'required.jpg', 'story.png']), gameInfoImageRefs(doc)); // prettier-ignore
+	check('…none without info, none on a game with symbol and art pictures only', same(gameInfoImageRefs(make()), []) && same(gameInfoImageRefs(make({ info: { sections: { rules: { blocks: { wild: { picture: { kind: 'art', key: 'x/y.json::z' } } } } } } } as Partial<RawGameConfig>)), [])); // prettier-ignore
+	check('…and an image is neither an art ref nor a pictured symbol', same(gameInfoArtRefs(doc), []) && same(gameInfoPictureSymbols(doc), [])); // prettier-ignore
+
+	const legacy = (over: Record<string, unknown>) => normalizeGameInfoConfig({ sections: { rules: { blocks: { wild: over } } } })?.sections?.rules.blocks?.wild; // prettier-ignore
+	check('normalize: a malformed image key is dropped, falling back to the old icon', legacy({ picture: img('Shot.PNG') }) === undefined && legacy({ picture: img('../a.png') }) === undefined && legacy({ picture: { kind: 'image' } }) === undefined && same(legacy({ picture: img('a.gif'), icon: 'H1' }), { picture: { kind: 'symbol', id: 'H1' } })); // prettier-ignore
+	check('…a well-formed one is kept, trimmed', same(legacy({ picture: img(' shot.png '), icon: 'H1' }), { picture: img('shot.png') })); // prettier-ignore
+	const customRaw = normalizeGameInfoConfig({ sections: { rules: { custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: img('BAD.png') }, { id: 'custom-2', heading: 'A', body: 'B', picture: img('ok.jpg') }] } } })?.sections?.rules.custom; // prettier-ignore
+	check('…on an author block too', !customRaw?.[0].picture && same(customRaw?.[1].picture, img('ok.jpg')), customRaw); // prettier-ignore
+
+	const raw = { ...make(), info: { sections: { rules: { blocks: { wild: { picture: img('Shot.PNG') } }, custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: img('a/b.png') }] } } } } as GameConfigDoc; // prettier-ignore
+	const issues = validateGameInfo(raw).map((i) => `${i.severity}:${i.path}`);
+	check('validator: a malformed image key on a doc never normalized is an error at the picture', same(issues, ['error:info.sections.rules.blocks.wild.picture', 'error:info.sections.rules.custom.0.picture']), issues); // prettier-ignore
+	check('…and is not shipped', same(gameInfoImageRefs(raw), []));
+
+	const unknown = unknownInfoImages(doc, ['wild.png', 'story.png', 'unused.png']);
+	check('unknownInfoImages: a warning at each stored image picture the project lacks', same(unknown.map((i) => `${i.severity}:${i.path}`), ['warning:info.sections.rules.blocks.scatter.picture', 'warning:info.sections.rules.blocks.lineWins.picture', 'warning:info.sections.rules.blocks.nope.picture', 'warning:info.sections.rules.blocks.maxWin.picture', 'warning:info.sections.custom-gone.custom.0.picture']) && unknown.every((i) => i.message.includes('not found in this project')), unknown); // prettier-ignore
+	check('…none when every image is there, none for a malformed key, a symbol or an art picture', unknownInfoImages(doc, new Set(['wild.png', 'scatter.webp', 'hidden.png', 'orphan.png', 'required.jpg', 'story.png', 'gone.png'])).length === 0 && unknownInfoImages(raw, []).length === 0 && unknownInfoImages(make(), []).length === 0); // prettier-ignore
+
+	const index = normalizeInfoShotsIndex({ 'a.png': { w: 1280, h: 720 }, 'b.webp': { w: 400.4, h: 300, bytes: 9 }, 'BAD.png': { w: 1, h: 1 }, 'c.png': { w: 0, h: 10 }, 'd.png': { w: '10', h: 10 }, 'e.png': null, 'f.png': { w: -5, h: 5 } }); // prettier-ignore
+	check('the shipped index as read: well-formed keys with a positive size, nothing else', same(index, { 'a.png': { w: 1280, h: 720 }, 'b.webp': { w: 400, h: 300 } }), index); // prettier-ignore
+	check('…and nothing at all from an empty or malformed one', normalizeInfoShotsIndex({}) === undefined && normalizeInfoShotsIndex(null) === undefined && normalizeInfoShotsIndex([]) === undefined && normalizeInfoShotsIndex({ 'x.png': {} }) === undefined); // prettier-ignore
 }
 
 // --- 7. NO PLACEHOLDERS ---------------------------------------------------------
