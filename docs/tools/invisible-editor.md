@@ -2679,6 +2679,15 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   A **Total Win Bar** draws the feature total. Turn on its **catchesCoins** and the feature end's
   coins fly into it instead of the win meter; **landPulseScale** pulses it on each one. Both are
   off by default.
+  A Hold and Win game made from 2026-12-07 places neither component. Its **Jackpot bar** screen
+  draws the four tiles as plain nodes, and its **Total win bar** screen draws the bar the same way.
+  Each tile and the bar is a part (**Jackpot Tile** or **Total Win Bar**) holding a **Caption**
+  text and a **Value** Text Box, at the built-in look. The Value's source is `jackpot.<tier>` or
+  `featureTotal`. Edit the text, restyle it, or put your frame art inside the part. The part's
+  Properties keep the behaviour: a tile's **Jackpot** and **Pulse when its tier is won**, and the
+  bar's **Coins fly here at the feature end** and **Pulse on each coin that lands**. The Total win
+  bar screen shows for the whole feature (its **visibleSource** `respinCounterShow`). Delete
+  either screen and the game draws no jackpot bar or no total win bar, as before.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter

@@ -334,20 +334,52 @@ for (const scene of doc.scenes.filter((s) => !mod.SELF_MOUNTED_BANNER_SCREENS.in
 		`${scene.id}: the scaffold dropped an engine piece`,
 	);
 }
-const PLACED = [
-	'jackpotBar',
-	'totalWinBar',
-	'potMeter',
-	'lettersStrip',
-	'wheel',
-	'respinCells',
-	'lockedRow',
-];
+const PLACED = ['potMeter', 'lettersStrip', 'wheel', 'respinCells', 'lockedRow'];
 for (const id of PLACED) {
 	assert(
 		doc.scenes.some((scene) => instancesIn(scene).some((n) => n.componentId === id)),
 		`the template places no ${id}`,
 	);
+}
+// The jackpot bar and the total win bar are the built-in panels drawn as plain nodes: the caption
+// over the live value, at the built-in's sizes, inside the panel's part.
+{
+	const panel = (node, caption, source) =>
+		node?.children?.[0]?.kind === 'text' &&
+		node.children[0].text === caption &&
+		node.children[0].y === 96 * -0.2 &&
+		node.children[0].style.fontFamily === 'proxima-nova' &&
+		node.children[0].style.fontSize === 22 &&
+		node.children[0].style.fill === 0xffffff &&
+		node.children[1]?.params.source === source &&
+		node.children[1].y === 96 * 0.18 &&
+		node.children[1].params.fontFamily === 'proxima-nova' &&
+		node.children[1].params.fontSize === 34 &&
+		node.children[1].params.fill === 0xffd35c;
+	const bar = doc.scenes.find((s) => s.id === 'jackpotBar')?.nodes[0];
+	const tiers = ['mini', 'minor', 'major', 'grand'];
+	assert(bar?.children?.length === 4, 'the jackpot bar has four tiles');
+	tiers.forEach((tier, index) => {
+		const tile = bar?.children?.[index];
+		assert(
+			tile?.bind?.component === 'JackpotTilePart' &&
+				tile.bind.props.source === `jackpot.${tier}` &&
+				tile.x === (index - 1.5) * 256,
+			`the ${tier} tile is a Jackpot Tile part, 256 apart`,
+		);
+		assert(
+			panel(tile, tier.toUpperCase(), `jackpot.${tier}`),
+			`the ${tier} tile is drawn as built`,
+		);
+	});
+	const totalScene = doc.scenes.find((s) => s.id === 'totalWinBar');
+	const total = totalScene?.nodes[0];
+	assert(
+		total?.bind?.component === 'TotalWinBarPart' &&
+			totalScene.visibleSource === 'respinCounterShow',
+		'the total win bar is its part, shown for the whole feature',
+	);
+	assert(panel(total, 'TOTAL WIN', 'featureTotal'), 'the total win bar is drawn as built');
 }
 // The respin counter is the coded one drawn exactly: its line inside the counter's part (which
 // pulses it and catches the "+N"), the active modifiers under it.
@@ -380,6 +412,8 @@ for (const id of PLACED) {
 const GATED = [
 	...PLACED,
 	'respinCounter',
+	'jackpotBar',
+	'totalWinBar',
 	'jackpotTile',
 	'letterTile',
 	'cellTile',
@@ -470,6 +504,8 @@ assert(
 // and clear of the board. (The wheel and the beat screens cover the board on purpose.)
 const SIZE = {
 	'respin-counter': [240, 96],
+	'jackpot-bar': [1008, 96],
+	'total-win-bar': [360, 96],
 	totalWinBar: [360, 96],
 	jackpotBar: [1008, 96],
 	potMeter: [120, 70],
@@ -862,7 +898,7 @@ for (const [board, options] of [
 		]) {
 			for (const node of layout.scenes
 				.find((s) => s.id === id)
-				.nodes.filter((n) => n.kind === 'componentInstance' || n.id === 'respin-counter')) {
+				.nodes.filter((n) => n.kind === 'componentInstance' || n.id in SIZE)) {
 				const o = type === 'desktop' ? {} : (node.overrides?.[type] ?? {});
 				const x = o.x ?? node.x;
 				const y = o.y ?? node.y;
@@ -1058,14 +1094,14 @@ assert(
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
 	const HW_PINNED = {
-		plain: '54a2eceb1c4df245',
-		maxRows6: 'f9555e80783b1c19',
-		hotfire: '4747c31ea798f8e5',
+		plain: 'e03c3ebdaf986de5',
+		maxRows6: 'dd8f6f4a6eda8b33',
+		hotfire: 'abe3083075292f38',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: 'a191783ba9b86fa3',
-		maxRows6: '67aad3d3544e89af',
-		hotfire: '81aaf2bc21f92881',
+		plain: 'adcb8737d35674a5',
+		maxRows6: '1b907cf9b385d6df',
+		hotfire: '63f1b75c12deb3a2',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({
@@ -1091,17 +1127,19 @@ assert(
 			}),
 		})),
 	});
-	// The screens the template draws as the coded pieces, exactly: the banners, and the respin
-	// counter (the dials' screen is in the `enhancements` set only).
+	// The screens the template draws as the coded pieces, exactly: the banners, the respin counter,
+	// the jackpot bar and the total win bar (the dials' screen is in the `enhancements` set only).
 	const BEFORE_CODED_PIECES = {
-		plain: '8ecf07f721b6ecbb',
-		maxRows6: '1add92f5237cf256',
-		hotfire: '98410ca83ba146c5',
+		plain: 'd44a580db70370bc',
+		maxRows6: 'b31121f6f231675e',
+		hotfire: '7dfa71d5d6b201f6',
 	};
 	const withoutCodedPieces = (d) => ({
 		...d,
 		scenes: d.scenes.filter(
-			(sc) => !mod.SELF_MOUNTED_BANNER_SCREENS.includes(sc.id) && sc.id !== 'respinCounter',
+			(sc) =>
+				!mod.SELF_MOUNTED_BANNER_SCREENS.includes(sc.id) &&
+				!['respinCounter', 'jackpotBar', 'totalWinBar'].includes(sc.id),
 		),
 	});
 	const sets = {
@@ -1124,7 +1162,7 @@ assert(
 		);
 		assert(
 			hash(withoutCodedPieces(withPxLift(withoutWindowScale(set)))) === BEFORE_CODED_PIECES[name],
-			`the Hold and Win set (${name}) changed beyond its banner and counter screens`,
+			`the Hold and Win set (${name}) changed beyond its banner, counter and bar screens`,
 		);
 	}
 	assert(
