@@ -789,6 +789,27 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **`info.theme.right`: the info page stops left of a side HUD column** (`gameInfo.ts`;
+  branch `claude/fervent-feynman-frak4r`; `docs/design/game-info-pages.md` §7, §7.1 "Theme, the
+  right edge"; runtime half in [engine.md](engine.md)). Schema twin of `info.theme.bottom`:
+  `right?: Partial<Record<InfoLayoutKind, number>>`, design px in from the right edge of the
+  layout's box where the page, its dim and its controls stop; 0 = no right edge.
+  - **Default** `INFO_PAGE_DEFAULT_RIGHT` = **0 / 227 / 0 / 0** (desktop / landscape / tablet /
+    portrait) = `INFO_STOCK_HUD_SIDE` (0 / 203 / 0 / 0) + `INFO_PAGE_HUD_MARGIN` (24) where there is
+    a column. Measured as the tops were (lines dev game, stock config, drawn bounds): the landscape
+    AUTO SPIN / BET / TURBO column's left edge is 202.5 design px in from the standard box's right
+    edge at 844×390, 932×380, 640×470 and 740×480 alike — the column lives in the standard box,
+    centred across the window as the page's box is, so the figure does not move with the aspect.
+  - **Limit** `infoPageRightMax(kind, width?)`: the page keeps 60% of the layout's width
+    (`INFO_PAGE_MIN_WIDTH_SHARE`) — 768 on the 1920-wide boxes, 432 on portrait
+    (`INFO_LAYOUT_WIDTH`). `infoPageRight(right, kind, width?)` clamps into 0 – limit; the
+    validator errors above it at `info.theme.right.<kind>`; the normalizer keeps a non-negative
+    number per known layout, as for `bottom`. `scripts/verify-game-info.mts` pins all of it.
+  - ⏳ **`/config` has no field for it yet** (next, another agent): the exports it needs are
+    `INFO_PAGE_DEFAULT_RIGHT`, `infoPageRight`, `infoPageRightMax` (also `INFO_STOCK_HUD_SIDE`,
+    `INFO_LAYOUT_WIDTH`, `INFO_PAGE_MIN_WIDTH_SHARE`), all from `game-config`. A setter
+    (`setInfoPageRight`) and the tool guide's field text come with it.
+
 - 2026-12-04 — **The default page bottom clears the whole stock HUD** (`gameInfo.ts`; same branch;
   `docs/design/game-info-pages.md` §7, §7.1 "Theme"; runtime half in [engine.md](engine.md)).
   `INFO_PAGE_DEFAULT_BOTTOM` was the coded bar height + 24 (159 / 189 / 204 / 222), which stopped
@@ -803,7 +824,8 @@ with the accessor-based files), so a new game inherits the authored-config wirin
     `scripts/verify-game-info.mts` pins the tops, the margin and the four defaults; ⏳ nothing ties
     them to the layout files, so a moved coded HUD means re-measuring.
   - **Landscape's AUTO SPIN / BET / TURBO column** beside the board reaches 740 design px, past the
-    540 a landscape bottom may be, and stays under the page (TURBO is the one live control there).
+    540 a landscape bottom may be, so no bottom clears it (cleared 2026-12-07 above by a right
+    edge instead).
   - **One source still.** `/config` reads the constant symbolically — the field's placeholder, the
     "engine default" label, `setInfoPageBottom` dropping a typed default, the preview's HUD share —
     so it shows the new figures with no change (`check:game-info-config` re-run, green). A doc that
