@@ -42,8 +42,9 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   cell tiles and gap), `lockedRows` (an expanding board's locked cells, each a Locked Cell: the
  *   coded plate as plain nodes), `respinCounter` (the coded counter and its active modifiers, drawn
  *   exactly), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as plain nodes),
- *   `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens (a coin
- *   jackpot, a jackpot upgrade, a wheel prize, a row unlocked, the feature total).
+ *   `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens (the intro and
+ *   outro lines, a coin jackpot, a jackpot upgrade, a wheel prize, a row unlocked, the feature
+ *   total).
  * - `luckySpin` — the base-game Lucky Spin banner — and the base game's banner screens (an instant
  *   win, a random metre, a pot full, the platform jackpot).
  *
@@ -51,8 +52,9 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * around their beat (`showContainer` … `showContainer{awaitComplete}` … `hideContainer`). The Lucky
  * Spin and jackpot-win screens follow the coded banner instead (`luckySpinShow` / `jackpotWinShow`),
  * which the same beat sets whichever path presents it. The banner screens follow it too, and the
- * game mounts them itself (`SELF_MOUNTED_BANNER_SCREENS`): each starts as the coded banner's plate
- * and lines, for the artist to replace.
+ * game mounts them itself (`SELF_MOUNTED_BANNER_SCREENS`). Every one of them, the Lucky Spin and
+ * jackpot-win screens included, starts as the coded banner's plate and lines, drawn exactly, for the
+ * artist to replace.
  *
  * Everything is placed AROUND the board, never on it (but the banner screens, centred on it as the
  * coded banner is), and the board's rows (3) are the same in every preset — so the 3×3 Hotfire
@@ -374,6 +376,37 @@ const TOP_UP_BANNER: BannerScreen = {
 	id: 'featureTopUpBanner',
 	name: 'Surprise top-up banner',
 	title: 'SURPRISE!',
+};
+
+/**
+ * The beat banners, all large: the Lucky Spin and jackpot-win screens a flow shows around their
+ * beat, and the intro's and outro's banner screens, which draw the Win Text intro and outro lines
+ * (empty by default, so no banner) while no flow shows the tap screens.
+ */
+const LUCKY_SPIN_BANNER: BannerScreen = {
+	id: 'luckySpin',
+	name: 'Lucky Spin intro',
+	title: 'LUCKY SPIN',
+	large: true,
+};
+const JACKPOT_WIN_BANNER: BannerScreen = {
+	id: 'jackpotWin',
+	name: 'Jackpot win',
+	title: 'GRAND JACKPOT',
+	detail: '$2,000.00',
+	large: true,
+};
+const FEATURE_INTRO_BANNER: BannerScreen = {
+	id: 'featureIntroBanner',
+	name: 'Feature intro banner',
+	title: 'HOLD AND WIN',
+	large: true,
+};
+const FEATURE_OUTRO_BANNER: BannerScreen = {
+	id: 'featureOutroBanner',
+	name: 'Feature outro banner',
+	title: 'TOTAL WIN $20.00',
+	large: true,
 };
 
 /** The four dials, Expand to Respin, as the Enhancements screen places them. */
@@ -1144,17 +1177,7 @@ export function holdAndWinReferenceLayout(
 	];
 
 	const beatScenes: Scene[] = [
-		{
-			id: 'luckySpin',
-			name: 'Lucky Spin intro',
-			visibleSource: 'luckySpinShow',
-			nodes: [
-				instance('lucky-spin-title', 'Lucky Spin', 'textBox', place({ dx: 0, dy: 0 }), {
-					...HEADLINE('LUCKY SPIN'),
-					source: 'holdAndWinBanner',
-				}),
-			],
-		},
+		bannerScene(LUCKY_SPIN_BANNER),
 		...baseBanners,
 		modeScene({
 			id: 'wheel',
@@ -1189,23 +1212,8 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
-		modeScene({
-			id: 'jackpotWin',
-			name: 'Jackpot win',
-			alwaysOnTop: true,
-			visibleSource: 'jackpotWinShow',
-			nodes: [
-				instance('jackpot-win-title', 'Jackpot', 'textBox', place({ dx: 0, dy: -40 }), {
-					...HEADLINE('GRAND JACKPOT'),
-					source: 'holdAndWinBanner',
-				}),
-				instance('jackpot-win-amount', 'Amount', 'textBox', place({ dx: 0, dy: 50 }), {
-					text: '',
-					source: 'holdAndWinBannerDetail',
-					fontSize: 48,
-				}),
-			],
-		}),
+		modeScene(bannerScene(FEATURE_INTRO_BANNER)),
+		modeScene(bannerScene(JACKPOT_WIN_BANNER)),
 		...featureBanners,
 		modeScene({
 			id: 'featureOutro',
@@ -1223,6 +1231,7 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
+		modeScene(bannerScene(FEATURE_OUTRO_BANNER)),
 	];
 
 	const scenes: Scene[] = [];

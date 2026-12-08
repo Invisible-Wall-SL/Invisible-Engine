@@ -260,7 +260,8 @@ set on the primary respin mode only.
 **Where the respin lines show:** the counter, award, reset and last-respin lines are what
 the built-in respin counter says, and what an authored Respin Counter says when its source is
 `respinCounterText` (see [Author the respin counter text](invisible-editor.md#author-the-respin-counter-text-count-respins-reset-last-respin-modifiers)).
-The intro and outro draw nothing until you write them.
+The intro and outro draw nothing until you write them. Then a new game draws them on its
+**Feature intro banner** and **Feature outro banner** screens.
 
 #### Several respin modes
 
