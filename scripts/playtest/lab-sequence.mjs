@@ -265,6 +265,20 @@ const PROBE = `(() => {
 	};
 })()`;
 
+/** The page's visible text, for a failure line: what screen a player would see. */
+const PAGE_TEXT = `(document.body?.innerText ?? '').replace(/\\s+/g, ' ').trim().slice(0, 240)`;
+
+/** Frames per phase of a probe reading (JSON text), for a log line. */
+const phaseFrames = (text) => {
+	const r = JSON.parse(text);
+	return (
+		Object.entries(r)
+			.filter(([, v]) => v && typeof v === 'object' && typeof v.frames === 'number' && v.frames > 0)
+			.map(([phase, v]) => `${phase} ${v.frames}`)
+			.join(', ') || 'none'
+	);
+};
+
 /** What the room says of itself: its phase and the own player's status (Flow variables). */
 const ROOM = `(() => {
 	const read = (id) => window.__IE_FLOW_V2__?.state?.read?.(id) ?? null;
@@ -285,7 +299,23 @@ const ROOM = `(() => {
  */
 export async function playArcadeLabSequence(page, options = {}) {
 	const o = { ...ARCADE_LAB_DEFAULTS, input: SALMONS_INPUT_LOOP, log: () => {}, ...options };
-	const run = { phases: {}, statuses: {}, taps: 0, mounted: false };
+	const run = { phases: {}, statuses: {}, taps: 0, mounted: false, room: [] };
+	const t0 = Date.now();
+	let lastRoom = '';
+	/** Each change of the room's phase or the own player's status, with its second since boot. */
+	const note = (r) => {
+		const now = `${r?.phase}/${r?.status}`;
+		if (now === lastRoom) return;
+		lastRoom = now;
+		run.room.push(`${Math.round((Date.now() - t0) / 1000)} s ${now}`);
+	};
+	/** Space, and every other time a tap in the middle of the page where the page can: a start
+	 *  screen may wait for a tap and ignore the key. */
+	let nudges = 0;
+	const nudge = async () => {
+		if (page.mouse?.click && nudges++ % 2 === 1) await page.mouse.click(640, 360);
+		else await page.keyboard.press('Space');
+	};
 
 	const booted = Date.now();
 	for (;;) {
@@ -303,10 +333,11 @@ export async function playArcadeLabSequence(page, options = {}) {
 	const waited = Date.now();
 	for (;;) {
 		const r = await page.evaluate(ROOM).catch(() => null);
+		note(r);
 		if (r?.phase === 'running' && r.status !== 'out') break;
 		if (Date.now() - waited > o.runningMs)
 			throw new LabRunError(`the room never ran (phase ${r?.phase}, status ${r?.status})`);
-		await page.keyboard.press('Space');
+		await nudge();
 		await sleep(o.pollMs);
 	}
 	o.log(`room running after ${Math.round((Date.now() - waited) / 1000)} s`);
@@ -318,7 +349,8 @@ export async function playArcadeLabSequence(page, options = {}) {
 		if (p && p.createdSprites >= o.mountCreated && quiet < 0) quiet = 0;
 		else if (quiet >= 0) quiet++;
 		// The level draws once a tap has passed the start screen (the first tap), as for a player.
-		else await page.keyboard.press('Space');
+		else await nudge();
+		note(await page.evaluate(ROOM).catch(() => null));
 		if (quiet >= o.mountQuiet) {
 			run.mounted = true;
 			break;
@@ -331,6 +363,11 @@ export async function playArcadeLabSequence(page, options = {}) {
 	);
 
 	const mount = await page.evaluate("window.__IE_PERF__('take')");
+	if (!run.mounted) {
+		const text = await page.evaluate(PAGE_TEXT).catch(() => '');
+		o.log(`  frames by phase: ${phaseFrames(mount)}; room: ${run.room.join(' → ')}`);
+		o.log(`  page text: ${text || '(none)'}`);
+	}
 	await page.evaluate("window.__IE_PERF__('reset')");
 	await page.evaluate('window.__IE_LAB_WS__?.reset()');
 
@@ -353,6 +390,7 @@ export async function playArcadeLabSequence(page, options = {}) {
 	const sampler = (async () => {
 		while (playing) {
 			const r = await page.evaluate(ROOM).catch(() => null);
+			note(r);
 			if (r) {
 				run.phases[r.phase] = (run.phases[r.phase] ?? 0) + 1;
 				run.statuses[r.status] = (run.statuses[r.status] ?? 0) + 1;
@@ -383,5 +421,13 @@ export async function playArcadeLabSequence(page, options = {}) {
 	o.log(`played ${Math.round((Date.now() - started) / 1000)} s`);
 	const text = await page.evaluate("window.__IE_PERF__('take')");
 	const ws = await page.evaluate('window.__IE_LAB_WS__?.take() ?? null');
+	// A play with the room never running, or with no frame the probe counted as play, measured a
+	// lobby or an end screen: no reading.
+	if (!run.phases.running || !(JSON.parse(text).play?.frames > 0)) {
+		throw new LabRunError(
+			`the play measured no play (frames by phase: ${phaseFrames(text)}; ` +
+				`room: ${run.room.join(' → ')})`,
+		);
+	}
 	return { mount, text, ws, run };
 }
