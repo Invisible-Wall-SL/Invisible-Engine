@@ -1176,6 +1176,32 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-08 — **New games draw the Lucky Spin, jackpot-win, intro and outro banners exactly, and
+  each has a screen whose delete keeps the coded banner off** (owner: "Go", after the audit of what
+  was still coded). The coded banner (`HoldAndWinBanner.svelte`, `size: 'large'` for all four) drew
+  them in a new game: the template's Lucky Spin and Jackpot win screens, which the starter flow
+  shows around their beat, were text only; the starter flow never shows the Feature intro and
+  outro tap screens, so the Win Text intro and outro lines (empty by default) had no screen at all.
+  - **Template:** **Lucky Spin intro** and **Jackpot win** are now the coded large banner, built by
+    the same `bannerScene` as the other banner screens (Banner container popping in on
+    `holdAndWinBanner`, Plate, Title, and Detail on the jackpot). Two new self-mounted mode
+    screens, **Feature intro banner** (`featureIntroBanner`) and **Feature outro banner**
+    (`featureOutroBanner`), draw the intro and outro lines the same way. The tap screens stay for
+    authors who want a tap: each kind lists its tap screen first, so a flow that shows it keeps
+    drawing the line there.
+  - **Engine** (`holdAndWinBanners.ts`): the two screens joined `HOLD_AND_WIN_BANNER_SCREENS`,
+    `HOLD_AND_WIN_BANNER_SHOW_SOURCES` (`featureIntroBannerShow` / `featureOutroBannerShow`) and
+    `SELF_MOUNTED_BANNER_SCREENS`, so deleting one is recorded and the coded banner stays off. The
+    scaffold (`engineOwnedOnly`) keeps the plates of every screen with a built-in twin
+    (`screenHasBuiltIn`), so Lucky Spin's and Jackpot win's survive into a new game.
+  - **Proof:** the story *beat banners → the template's screens* and *as it ships (coded banner)*
+    screenshot identically for all four banners: 0 of 864,000 pixels differ each, and both pop
+    alike. The template hash with the banner screens and the Lucky Spin and Jackpot win screens
+    stripped is the same before and after, in `test-hold-and-win-template.mjs` and in
+    `check:spins-modes-tools`' `MAIN_WITHOUT_PIECES` for every current doc.
+  - **Existing games are unchanged:** their stored Lucky Spin and Jackpot win screens keep their
+    text, and without the two new screens the coded banner draws the intro and outro lines as
+    before. The Scene Editor's **＋ Add screen ▾ → Banner screen ▸** adds either one.
 - 2026-12-07 — **New games draw the locked cells' LOCKED plate as plain nodes, and deleting their
   screen keeps the coded plate off** (owner: "yes, do the locked plate too"). The plate an expanding
   board shows on each row not yet open was the coded fallback in `RespinLockedCell.svelte`, drawn
