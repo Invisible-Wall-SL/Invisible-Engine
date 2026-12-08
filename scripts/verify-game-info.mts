@@ -21,7 +21,15 @@
 //   7. no generated string carries a `{placeholder}`;
 //   8. Phase 5: default pictures (only symbols the board deals), an old `icon` read as a symbol
 //      picture, art / none pictures with size and side, the theme's colours, opacity and bottom per
-//      layout, the validator's range and key checks, and the art keys the ship chain collects.
+//      layout, the validator's range and key checks, and the art keys the ship chain collects;
+//   9. Phase 6A: the `image` picture kind — its file-name key, its own default size and side, the
+//      keys the ship chain collects (shown blocks only), the shipped index as read, and the
+//      unknown-image warning `/config` adds;
+//  10. Phase 6B: a captured feature shot's key (`auto-<slug>.webp`) and the slug of a block id; a
+//      shot as its rule's DEFAULT picture (`ctx.featureShots`) — the author's own picture or none
+//      still wins, `info.autoShots: false` turns it off, and without shots in the context every
+//      preset resolves exactly as before; the keys and symbols the ship chain then collects; and
+//      the one reading of a project's and of a shipped index (`featureShotsFromIndex`).
 
 import {
 	UI_INFO_EXPANDING_SYMBOL_RULE,
@@ -47,8 +55,15 @@ import {
 	INFO_PAGE_MIN_WIDTH_SHARE,
 	INFO_STOCK_HUD_SIDE,
 	INFO_STOCK_HUD_TOP,
+	INFO_IMAGE_KEY,
+	INFO_IMAGE_MAX_BYTES,
+	INFO_IMAGE_MAX_COUNT,
+	INFO_IMAGE_MAX_EDGE,
+	INFO_SHOT_AUTO_PREFIX,
+	featureShotsFromIndex,
 	gameInfoArtRefs,
 	gameInfoBasis,
+	gameInfoImageRefs,
 	gameInfoLineCounts,
 	gameInfoPictureSymbols,
 	infoPageBottom,
@@ -56,10 +71,17 @@ import {
 	infoPageRight,
 	infoPageRightMax,
 	infoPictureLayout,
+	infoShotAutoKey,
+	infoShotAutoSlug,
+	isInfoImageKey,
+	isInfoShotAutoKey,
 	lineWinsCopy,
 	normalizeGameInfoConfig,
+	normalizeInfoShotsIndex,
 	resolveGameInfo,
+	unknownInfoImages,
 	validateGameInfo,
+	withoutInfoOverrides,
 	type GameInfoBlock,
 	type GameInfoContext,
 } from '../packages/game-config/src/gameInfo.ts';
@@ -603,6 +625,175 @@ const ADDITIVE = new Set([
 	check('…a usable picture wins over the icon, none stays none, and junk with no icon is nothing', same(legacy({ picture: sym('L1'), icon: 'H1' }), { picture: sym('L1') }) && same(legacy({ picture: { kind: 'none' }, icon: 'H1' }), { picture: { kind: 'none' } }) && legacy({ picture: { kind: 'video' } }) === undefined); // prettier-ignore
 	const proto = make({ info: { sections: { rules: { blocks: { wild: { picture: { kind: 'symbol', id: 'toString' } }, scatter: { picture: { kind: 'symbol', id: 'constructor' } } } } } } } as Partial<RawGameConfig>); // prettier-ignore
 	check('validator: a prototype key is not a symbol', same(validateGameInfo(proto).map((i) => `${i.severity}:${i.path}`), ['warning:info.sections.rules.blocks.wild.picture', 'warning:info.sections.rules.blocks.scatter.picture']), validateGameInfo(proto)); // prettier-ignore
+}
+
+// --- 9. IMAGE PICTURES (Phase 6A) ---------------------------------------------------------------
+{
+	const img = (key: string) => ({ kind: 'image', key });
+	const good = ['shot.png', 'fs-trigger_2.webp', '0.jpg', `${'a'.repeat(63)}.png`];
+	const bad = ['', 'Shot.png', 'shot.jpeg', 'shot.gif', '-shot.png', '_shot.png', 'a/b.png', '../b.png', 'shot.png ', 'shot', '.png', `${'a'.repeat(64)}.png`, 'shot.PNG', 'a b.png']; // prettier-ignore
+	check('an image key is a plain lower-case file name: png, webp or jpg', good.every(isInfoImageKey) && !bad.some(isInfoImageKey) && !isInfoImageKey(7) && !isInfoImageKey(undefined) && INFO_IMAGE_KEY.test('shot.png'), [good.filter((k) => !isInfoImageKey(k)), bad.filter(isInfoImageKey)]); // prettier-ignore
+	check('the limits: 24 images, 1 MB and 1600 px on the long edge each', INFO_IMAGE_MAX_COUNT === 24 && INFO_IMAGE_MAX_BYTES === 1_000_000 && INFO_IMAGE_MAX_EDGE === 1600); // prettier-ignore
+
+	const doc = make({
+		info: {
+			customSections: [{ id: 'custom-story', title: 'STORY' }, { id: 'custom-gone', title: 'GONE' }], // prettier-ignore
+			sections: {
+				rules: {
+					blocks: {
+						wild: { picture: img('wild.png') },
+						scatter: { picture: img('scatter.webp'), pictureSize: 'small', pictureSide: 'right' },
+						lineWins: { hidden: true, picture: img('hidden.png') },
+						nope: { picture: img('orphan.png') },
+						maxWin: { hidden: true, picture: img('required.jpg') },
+					},
+					custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: img('wild.png'), pictureSide: 'left' }], // prettier-ignore
+				},
+				'custom-story': { custom: [{ id: 'custom-a', heading: 'A', body: 'B', picture: img('story.png') }] }, // prettier-ignore
+				'custom-gone': { hidden: true, custom: [{ id: 'custom-b', heading: 'A', body: 'B', picture: img('gone.png') }] }, // prettier-ignore
+			},
+		},
+	} as Partial<RawGameConfig>);
+	const blocks = rules(doc);
+	const wild = byId(blocks, 'wild');
+	const scatter = byId(blocks, 'scatter');
+	check('an image picture replaces a default one, with no size or side stored', same(wild?.picture, img('wild.png')) && !wild?.pictureSize && !wild?.pictureSide, wild); // prettier-ignore
+	check('…and draws large, above', !!wild && same(infoPictureLayout(wild), { pictureSize: 'large', pictureSide: 'above' }), wild && infoPictureLayout(wild)); // prettier-ignore
+	check('…a stored size and side win', !!scatter && same(infoPictureLayout(scatter), { pictureSize: 'small', pictureSide: 'right' }), scatter && infoPictureLayout(scatter)); // prettier-ignore
+	const custom = byId(blocks, 'custom-1');
+	check('…each alone keeps the other default', !!custom && same(infoPictureLayout(custom), { pictureSize: 'large', pictureSide: 'left' }) && same(infoPictureLayout({ picture: { kind: 'image', key: 'a.png' }, pictureSize: 'medium' }), { pictureSize: 'medium', pictureSide: 'above' }), custom && infoPictureLayout(custom)); // prettier-ignore
+	check('symbol, art and no picture keep medium, left', [{ kind: 'symbol', id: 'W' } as const, { kind: 'art', key: 'a.json::b' } as const, { kind: 'none' } as const, undefined].every((picture) => same(infoPictureLayout({ picture }), { pictureSize: 'medium', pictureSide: 'left' }))); // prettier-ignore
+	check('normalize: idempotent with image pictures', same(normalizeGameInfoConfig(doc.info), doc.info)); // prettier-ignore
+	check('a clean image set validates', validateGameInfo(doc).filter((i) => i.path.endsWith('.picture')).length === 0, validateGameInfo(doc)); // prettier-ignore
+	check('ship chain: the image keys shown, once each, in page order — not a hidden block\'s or page\'s, nor an orphan override\'s', same(gameInfoImageRefs(doc), ['wild.png', 'scatter.webp', 'required.jpg', 'story.png']), gameInfoImageRefs(doc)); // prettier-ignore
+	check('…none without info, none on a game with symbol and art pictures only', same(gameInfoImageRefs(make()), []) && same(gameInfoImageRefs(make({ info: { sections: { rules: { blocks: { wild: { picture: { kind: 'art', key: 'x/y.json::z' } } } } } } } as Partial<RawGameConfig>)), [])); // prettier-ignore
+	check('…and an image is neither an art ref nor a pictured symbol', same(gameInfoArtRefs(doc), []) && same(gameInfoPictureSymbols(doc), [])); // prettier-ignore
+
+	const legacy = (over: Record<string, unknown>) => normalizeGameInfoConfig({ sections: { rules: { blocks: { wild: over } } } })?.sections?.rules.blocks?.wild; // prettier-ignore
+	check('normalize: a malformed image key is dropped, falling back to the old icon', legacy({ picture: img('Shot.PNG') }) === undefined && legacy({ picture: img('../a.png') }) === undefined && legacy({ picture: { kind: 'image' } }) === undefined && same(legacy({ picture: img('a.gif'), icon: 'H1' }), { picture: { kind: 'symbol', id: 'H1' } })); // prettier-ignore
+	check('…a well-formed one is kept, trimmed', same(legacy({ picture: img(' shot.png '), icon: 'H1' }), { picture: img('shot.png') })); // prettier-ignore
+	const customRaw = normalizeGameInfoConfig({ sections: { rules: { custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: img('BAD.png') }, { id: 'custom-2', heading: 'A', body: 'B', picture: img('ok.jpg') }] } } })?.sections?.rules.custom; // prettier-ignore
+	check('…on an author block too', !customRaw?.[0].picture && same(customRaw?.[1].picture, img('ok.jpg')), customRaw); // prettier-ignore
+
+	const raw = { ...make(), info: { sections: { rules: { blocks: { wild: { picture: img('Shot.PNG') } }, custom: [{ id: 'custom-1', heading: 'A', body: 'B', picture: img('a/b.png') }] } } } } as GameConfigDoc; // prettier-ignore
+	const issues = validateGameInfo(raw).map((i) => `${i.severity}:${i.path}`);
+	check('validator: a malformed image key on a doc never normalized is an error at the picture', same(issues, ['error:info.sections.rules.blocks.wild.picture', 'error:info.sections.rules.custom.0.picture']), issues); // prettier-ignore
+	check('…and is not shipped', same(gameInfoImageRefs(raw), []));
+
+	const unknown = unknownInfoImages(doc, ['wild.png', 'story.png', 'unused.png']);
+	check('unknownInfoImages: a warning at each stored image picture the project lacks', same(unknown.map((i) => `${i.severity}:${i.path}`), ['warning:info.sections.rules.blocks.scatter.picture', 'warning:info.sections.rules.blocks.lineWins.picture', 'warning:info.sections.rules.blocks.nope.picture', 'warning:info.sections.rules.blocks.maxWin.picture', 'warning:info.sections.custom-gone.custom.0.picture']) && unknown.every((i) => i.message.includes('not found in this project')), unknown); // prettier-ignore
+	check('…none when every image is there, none for a malformed key, a symbol or an art picture', unknownInfoImages(doc, new Set(['wild.png', 'scatter.webp', 'hidden.png', 'orphan.png', 'required.jpg', 'story.png', 'gone.png'])).length === 0 && unknownInfoImages(raw, []).length === 0 && unknownInfoImages(make(), []).length === 0); // prettier-ignore
+
+	const index = normalizeInfoShotsIndex({ 'a.png': { w: 1280, h: 720 }, 'b.webp': { w: 400.4, h: 300, bytes: 9 }, 'BAD.png': { w: 1, h: 1 }, 'c.png': { w: 0, h: 10 }, 'd.png': { w: '10', h: 10 }, 'e.png': null, 'f.png': { w: -5, h: 5 } }); // prettier-ignore
+	check('the shipped index as read: well-formed keys with a positive size, nothing else', same(index, { 'a.png': { w: 1280, h: 720 }, 'b.webp': { w: 400, h: 300 } }), index); // prettier-ignore
+	check('…and nothing at all from an empty or malformed one', normalizeInfoShotsIndex({}) === undefined && normalizeInfoShotsIndex(null) === undefined && normalizeInfoShotsIndex([]) === undefined && normalizeInfoShotsIndex({ 'x.png': {} }) === undefined); // prettier-ignore
+}
+
+// --- 10. FEATURE SHOTS (Phase 6B) ---------------------------------------------------------------
+{
+	const slugs: [string, string][] = [['freeSpins.award', 'freespins-award'], ['holdAndWin.holdAndWin', 'holdandwin-holdandwin'], ['wild', 'wild'], ['pots', 'pots'], ['holdAndWin.Hold & Win!', 'holdandwin-hold-win'], ['..a..b..', 'a-b'], ['a--b', 'a-b'], ['snake_case-id', 'snake_case-id'], ['ÉCLAT.bonus', 'clat-bonus']]; // prettier-ignore
+	check('a block id slugs to lower case, - for anything else, no repeats, none at the ends', slugs.every(([id, slug]) => infoShotAutoSlug(id) === slug), slugs.map(([id]) => infoShotAutoSlug(id))); // prettier-ignore
+	check('the key is auto-<slug>.webp', INFO_SHOT_AUTO_PREFIX === 'auto-' && infoShotAutoKey('freeSpins.award') === 'auto-freespins-award.webp' && infoShotAutoKey('holdAndWin.holdAndWin') === 'auto-holdandwin-holdandwin.webp'); // prettier-ignore
+	const odd = ['', '...', '-', `holdAndWin.${'x'.repeat(200)}`, `${'a'.repeat(57)}.b`, `${'a'.repeat(56)}..bc`, 'İ', '日本語', '_', 'a\nb', '../../etc']; // prettier-ignore
+	check('…always a valid image key, whatever the id: empty, all punctuation, far too long', [...slugs.map(([id]) => id), ...odd].every((id) => INFO_IMAGE_KEY.test(infoShotAutoKey(id)) && isInfoShotAutoKey(infoShotAutoKey(id))), odd.map(infoShotAutoKey).filter((k) => !INFO_IMAGE_KEY.test(k))); // prettier-ignore
+	check('…a long id is cut to the 58 the key leaves a slug, with no - left at the cut', infoShotAutoSlug('x'.repeat(200)).length === 58 && infoShotAutoSlug(`${'a'.repeat(57)}.b`) === 'a'.repeat(57) && infoShotAutoKey('x'.repeat(200)).length === 5 + 58 + 5, [infoShotAutoSlug('x'.repeat(200)).length, infoShotAutoSlug(`${'a'.repeat(57)}.b`)]); // prettier-ignore
+	check('…and an id with no usable character slugs to rule', ['', '...', '-', '日本語'].every((id) => infoShotAutoSlug(id) === 'rule') && infoShotAutoSlug('_') === '_'); // prettier-ignore
+	check('slugging is idempotent', [...slugs.map(([id]) => id), ...odd].every((id) => infoShotAutoSlug(infoShotAutoSlug(id)) === infoShotAutoSlug(id))); // prettier-ignore
+	check('isInfoShotAutoKey: a well-formed key under the prefix, nothing else', isInfoShotAutoKey('auto-wild.webp') && isInfoShotAutoKey('auto-wild.png') && !isInfoShotAutoKey('wild.webp') && !isInfoShotAutoKey('automatic.png') && !isInfoShotAutoKey('auto-Wild.webp') && !isInfoShotAutoKey('auto-wild.gif') && !isInfoShotAutoKey('x/auto-wild.webp') && !isInfoShotAutoKey(undefined) && !isInfoShotAutoKey(7)); // prettier-ignore
+
+	// A shot is its rule's default picture.
+	const img = (key: string) => ({ kind: 'image', key });
+	const sym = (id: string) => ({ kind: 'symbol', id });
+	const SHOTS = { wild: infoShotAutoKey('wild'), lineWins: infoShotAutoKey('lineWins'), 'freeSpins.award': infoShotAutoKey('freeSpins.award'), ghost: 'auto-ghost.webp', scatter: 'Bad Key.PNG', toString: 'auto-tostring.webp' }; // prettier-ignore
+	const shot = ctx({ featureShots: SHOTS });
+	const plain = rules(make());
+	const shown = rules(make(), shot);
+	check('a rule with a shot defaults to it: in place of its symbol, and where it had no picture', same(['wild', 'lineWins', 'freeSpins.award'].map((id) => byId(shown, id)?.picture), [img('auto-wild.webp'), img('auto-linewins.webp'), img('auto-freespins-award.webp')]), shown.map((b) => [b.id, b.picture])); // prettier-ignore
+	check('…drawn large, above, with no size or side stored', ['wild', 'lineWins'].every((id) => { const b = byId(shown, id); return !!b && !b.pictureSize && !b.pictureSide && same(infoPictureLayout(b), { pictureSize: 'large', pictureSide: 'above' }); })); // prettier-ignore
+	check('…a rule without one keeps its default, a malformed key is no shot, and a shot for a rule the game lacks adds none', same(byId(shown, 'scatter')?.picture, sym('S')) && !byId(shown, 'maxWin')?.picture && !byId(shown, 'ghost') && shown.length === plain.length, shown.map((b) => [b.id, b.picture])); // prettier-ignore
+	const strip = (blocks: GameInfoBlock[]) => blocks.map(({ picture: _picture, ...rest }) => rest);
+	check('…and nothing but the picture moves: ids, order, text and figures', same(strip(shown), strip(plain))); // prettier-ignore
+	check('a shot keyed by an inherited name is not picked up', !byId(rules(make(), ctx({ featureShots: Object.create({ wild: 'auto-wild.webp' }) })), 'wild')?.picture?.kind.startsWith('image')); // prettier-ignore
+
+	const over = (blocks: Record<string, unknown>, info: Record<string, unknown> = {}) => make({ info: { ...info, sections: { rules: { blocks } } } } as Partial<RawGameConfig>); // prettier-ignore
+	const ART = 'invisible_wall/demo/manifests/atlas_manifest_UI.json::coin_gold';
+	const authored = over({ wild: { picture: sym('L1') }, lineWins: { picture: { kind: 'none' } }, 'freeSpins.award': { picture: { kind: 'art', key: ART } } }); // prettier-ignore
+	const won = rules(authored, shot);
+	check('the author\'s own picture wins over the shot: a symbol, an art region', same(byId(won, 'wild')?.picture, sym('L1')) && same(byId(won, 'freeSpins.award')?.picture, { kind: 'art', key: ART }), won.map((b) => [b.id, b.picture])); // prettier-ignore
+	check('…and so does "no picture"', !!byId(won, 'lineWins') && !byId(won, 'lineWins')?.picture);
+	check('…resolving exactly as it does without shots', same(['wild', 'lineWins', 'freeSpins.award'].map((id) => byId(won, id)), ['wild', 'lineWins', 'freeSpins.award'].map((id) => byId(rules(authored), id)))); // prettier-ignore
+	const sized = rules(over({ wild: { pictureSize: 'small', pictureSide: 'right' }, lineWins: { heading: 'LINES' } }), shot); // prettier-ignore
+	check('a stored size and side, or a rewording, keep the shot', same(byId(sized, 'wild')?.picture, img('auto-wild.webp')) && same(infoPictureLayout(byId(sized, 'wild')!), { pictureSize: 'small', pictureSide: 'right' }) && same(byId(sized, 'lineWins')?.picture, img('auto-linewins.webp')) && byId(sized, 'lineWins')?.heading === 'LINES', [byId(sized, 'wild'), byId(sized, 'lineWins')]); // prettier-ignore
+	const picked = rules(over({ scatter: { picture: img('auto-wild.webp') } }), shot);
+	check('a shot can be picked by hand for another rule', same(byId(picked, 'scatter')?.picture, img('auto-wild.webp')) && same(byId(picked, 'wild')?.picture, img('auto-wild.webp'))); // prettier-ignore
+
+	const off = make({ info: { autoShots: false } } as Partial<RawGameConfig>);
+	check('info.autoShots: false — every rule keeps its symbol default', off.info?.autoShots === false && same(rules(off, shot), plain), rules(off, shot).map((b) => [b.id, b.picture])); // prettier-ignore
+	const offPicked = rules(over({ scatter: { picture: img('auto-wild.webp') } }, { autoShots: false }), shot); // prettier-ignore
+	check('…a shot picked by hand still shows', same(byId(offPicked, 'scatter')?.picture, img('auto-wild.webp')) && same(byId(offPicked, 'wild')?.picture, sym('W'))); // prettier-ignore
+	const norm = (raw: unknown) => normalizeGameInfoConfig(raw);
+	check('normalize: autoShots is stored only when false', same(norm({ autoShots: false }), { autoShots: false }) && [true, 0, 'false', null, 'no', {}].every((v) => norm({ autoShots: v }) === undefined) && same(norm({ autoShots: true, theme: { titleColor: '#fff' } }), { theme: { titleColor: '#ffffff' } }) && same(norm(norm({ autoShots: false, order: ['rules'] })), { order: ['rules'], autoShots: false })); // prettier-ignore
+	check('validator: a clean switch says nothing; a value that is no boolean is an error', validateGameInfo(off).length === 0 && same(validateGameInfo({ ...make(), info: { autoShots: 'no' } } as unknown as GameConfigDoc).map((i) => `${i.severity}:${i.path}`), ['error:info.autoShots'])); // prettier-ignore
+	const stripped = withoutInfoOverrides(over({ wild: { heading: 'JOKER', picture: sym('L1') } }, { autoShots: false, theme: { titleColor: '#ffffff' } })); // prettier-ignore
+	check('withoutInfoOverrides: the generator\'s doc — no override, the switch kept', same(stripped.info, { autoShots: false }) && same(rules(stripped, shot), plain) && !('info' in withoutInfoOverrides(over({ wild: { heading: 'JOKER' } }))) && withoutInfoOverrides(make()).info === undefined); // prettier-ignore
+
+	// Without shots in the context nothing changes, for every preset this fixture resolves.
+	const presets: [string, GameConfigDoc][] = [
+		['lines', make()],
+		['lines + overrides', authored],
+		['book', make({}, bookOfThermopylaePreset())],
+		...Object.entries(HOLD_AND_WIN_PRESETS).map(([name, raw]): [string, GameConfigDoc] => [`holdAndWin ${name}`, make({}, raw)]), // prettier-ignore
+		...Object.entries(HOLD_AND_WIN_TEST_FIXTURES).map(([name, raw]): [string, GameConfigDoc] => [`holdAndWin fixture ${name}`, make({}, raw)]), // prettier-ignore
+		['ways', make({ winModel: { type: 'ways', minKind: 3 } })],
+		['cluster', make({ winModel: { type: 'cluster', minCluster: 5, adjacency: 'orthogonal' } })],
+		['scatter', make({ winModel: { type: 'scatter', minCount: 8 } })],
+	];
+	const contexts = [ctx(), ctx({ displayRTP: true }), HARVEST_INFO_CTX];
+	const resolved = (doc: GameConfigDoc, c: GameInfoContext) => JSON.stringify(resolveGameInfo(doc, c)); // prettier-ignore
+	const moved = presets.flatMap(([name, doc]) =>
+		contexts.flatMap(
+			(c, i) =>
+			[{}, { featureShots: undefined }, { featureShots: {} }, { featureShots: { ghost: 'auto-ghost.webp' } }].some((extra) => resolved(doc, { ...c, ...extra }) !== resolved(doc, c)) ? [`${name}#${i}`] : [], // prettier-ignore
+		),
+	);
+	check(`no shots in the context ⇒ the same pages, on ${presets.length} presets × ${contexts.length} contexts`, presets.length >= 8 && moved.length === 0, moved); // prettier-ignore
+	const everyShot = (doc: GameConfigDoc) => Object.fromEntries(rules(doc, HARVEST_INFO_CTX).map((b) => [b.id, infoShotAutoKey(b.id)])); // prettier-ignore
+	const text = (doc: GameConfigDoc, c: GameInfoContext) => JSON.stringify(resolveGameInfo(doc, c).sections.map((s) => [s.id, s.title, s.blocks.map((b) => [b.id, b.heading, b.body, b.figure, b.original])])); // prettier-ignore
+	check('…and a shot for every rule moves no text on any of them (pictures carry no text)', presets.every(([, doc]) => text(doc, { ...HARVEST_INFO_CTX, featureShots: everyShot(doc) }) === text(doc, HARVEST_INFO_CTX))); // prettier-ignore
+	check('…while every generated rule the author left alone then shows its shot', presets.every(([, doc]) => rules(doc, { ...HARVEST_INFO_CTX, featureShots: everyShot(doc) }).every((b) => !b.generated || !!doc.info?.sections?.rules?.blocks?.[b.id]?.picture || same(b.picture, img(infoShotAutoKey(b.id)))))); // prettier-ignore
+
+	// What ships.
+	const shots = { featureShots: SHOTS };
+	check('ship chain: with the shots, the keys shown rules default to — in page order, on a game with no info at all', same(gameInfoImageRefs(make(), shots), ['auto-wild.webp', 'auto-freespins-award.webp', 'auto-linewins.webp']) && same(gameInfoImageRefs(make()), []) && same(gameInfoImageRefs(make(), {}), []), gameInfoImageRefs(make(), shots)); // prettier-ignore
+	check('…not a rule\'s whose picture the author replaced or removed', same(gameInfoImageRefs(authored, shots), []) && same(gameInfoImageRefs(authored), []), gameInfoImageRefs(authored, shots)); // prettier-ignore
+	const hid = over({ wild: { hidden: true }, lineWins: { hidden: true, picture: img('own.png') }, maxWin: { picture: img('max.png') } }); // prettier-ignore
+	check('…nor a hidden rule\'s; a hand-picked image ships beside the defaults', same(gameInfoImageRefs(hid, shots), ['auto-freespins-award.webp', 'max.png']) && same(gameInfoImageRefs(hid), ['max.png']), gameInfoImageRefs(hid, shots)); // prettier-ignore
+	check('…none with the switch off, bar what a rule picks by hand', same(gameInfoImageRefs(off, shots), []) && same(gameInfoImageRefs(over({ scatter: { picture: img('auto-wild.webp') } }, { autoShots: false }), shots), ['auto-wild.webp'])); // prettier-ignore
+	check('…a shot two rules show ships once', same(gameInfoImageRefs(over({ scatter: { picture: img('auto-wild.webp') } }), shots), ['auto-wild.webp', 'auto-freespins-award.webp', 'auto-linewins.webp'])); // prettier-ignore
+	check('the symbols pictured: a rule that defaults to its shot no longer pictures its symbol', same(gameInfoPictureSymbols(make()), ['W', 'S']) && same(gameInfoPictureSymbols(make(), shots), ['S']) && same(gameInfoPictureSymbols(off, shots), ['W', 'S']) && same(gameInfoPictureSymbols(authored, shots), ['L1', 'S']), [gameInfoPictureSymbols(make(), shots), gameInfoPictureSymbols(off, shots), gameInfoPictureSymbols(authored, shots)]); // prettier-ignore
+	check('…and the art refs are the author\'s alone', same(gameInfoArtRefs(authored).map((r) => r.region), ['coin_gold']) && same(gameInfoArtRefs(make()), [])); // prettier-ignore
+
+	// The one reading of an index.
+	const index = {
+		'auto-wild.webp': { w: 800, h: 450, bytes: 9, source: 'capture', block: 'wild', capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		'auto-wild-old.webp': { w: 800, h: 450, bytes: 9, source: 'capture', block: 'wild', capturedAt: '2026-11-01T10:00:00.000Z' }, // prettier-ignore
+		'auto-wild-undated.webp': { w: 800, h: 450, bytes: 9, source: 'capture', block: 'wild' },
+		'upload.png': { w: 10, h: 10, bytes: 9, source: 'upload', block: 'scatter' },
+		'auto-loose.webp': { w: 10, h: 10, bytes: 9, source: 'capture' },
+		'auto-b.webp': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'pots', capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		'auto-a.webp': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'pots', capturedAt: '2026-12-01T10:00:00.000Z' }, // prettier-ignore
+		'Bad.PNG': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'lineWins' },
+		'auto-fs.webp': { w: 10, h: 10, bytes: 9, source: 'capture', block: 'freeSpins.award', capturedAt: 'yesterday' }, // prettier-ignore
+	};
+	const map = featureShotsFromIndex(index);
+	check('featureShotsFromIndex: a capture naming its block; never an upload, a capture with no block or a malformed key', same(Object.keys(map).sort(), ['freeSpins.award', 'pots', 'wild']) && map['freeSpins.award'] === 'auto-fs.webp', map); // prettier-ignore
+	check('…two captures of one rule: the newest wins, an undated one loses, the lower key breaks a tie', map.wild === 'auto-wild.webp' && map.pots === 'auto-a.webp', map); // prettier-ignore
+	const reversed = Object.fromEntries(Object.entries(index).reverse());
+	check('…whatever order the index lists them in', same(featureShotsFromIndex(reversed), map) && same(Object.keys(featureShotsFromIndex(reversed)), Object.keys(map))); // prettier-ignore
+	check('…nothing from no index', same(featureShotsFromIndex(undefined), {}) && same(featureShotsFromIndex(null), {}) && same(featureShotsFromIndex({}), {}) && same(featureShotsFromIndex({ 'a.png': null } as never), {})); // prettier-ignore
+	const shipped = normalizeInfoShotsIndex({ 'auto-wild.webp': { w: 800, h: 450, block: 'wild' }, 'own.png': { w: 10, h: 10 }, 'x.png': { w: 10, h: 10, block: '' }, 'y.png': { w: 10, h: 10, block: 7 } }); // prettier-ignore
+	check('the shipped index keeps a shot\'s block, and an entry without one exactly as it was', same(shipped, { 'auto-wild.webp': { w: 800, h: 450, block: 'wild' }, 'own.png': { w: 10, h: 10 }, 'x.png': { w: 10, h: 10 }, 'y.png': { w: 10, h: 10 } }), shipped); // prettier-ignore
+	check('…and reads back as the same map: a shipped entry states no source, its block is the claim', same(featureShotsFromIndex(shipped), { wild: 'auto-wild.webp' }) && same(byId(rules(make(), ctx({ featureShots: featureShotsFromIndex(shipped) })), 'wild')?.picture, img('auto-wild.webp'))); // prettier-ignore
 }
 
 // --- 7. NO PLACEHOLDERS ---------------------------------------------------------

@@ -1,4 +1,4 @@
-import { isSelfMountedBannerScreen } from './holdAndWinBanners';
+import { screenHasBuiltIn } from './holdAndWinBanners';
 import { isHudScene } from './referenceLayouts/hud';
 import type { ContainerNode, LayoutDoc, LayoutNode, Scene } from './types';
 
@@ -29,9 +29,9 @@ function filterScene(scene: Scene): Scene {
 	if (isHudScene(scene)) {
 		return { ...scene, nodes: scene.nodes.map(cloneNode) };
 	}
-	// A Hold and Win banner screen is the built-in banner drawn exactly, so its plate (a rect)
-	// stays with its text boxes; any art an author put on it drops like art anywhere else.
-	return { ...scene, nodes: filterNodes(scene.nodes, isSelfMountedBannerScreen(scene)) };
+	// A Hold and Win screen with a built-in twin (a banner's, say) draws it exactly, so its plates
+	// (rects) stay with its text boxes; any art an author put on it drops like art anywhere else.
+	return { ...scene, nodes: filterNodes(scene.nodes, screenHasBuiltIn(scene)) };
 }
 
 function filterNodes(nodes: LayoutNode[], keepRects = false): LayoutNode[] {

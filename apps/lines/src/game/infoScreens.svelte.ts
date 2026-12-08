@@ -8,16 +8,22 @@ import {
 	INFO_PAYTABLE_SOURCE,
 	clampInfoPage,
 	infoBlockItems,
+	infoImageKeys,
 	infoModalOf,
+	infoPageAt,
 	infoPageColours,
 	infoPageIndicator,
 	infoPagesFor,
 	infoPaylineItems,
 	infoPaytableItems,
+	loadInfoShots,
 	registerComponentValues,
 	registerComponents,
+	registerInfoShots,
 	registerRepeaterSourceFamily,
 	registerRepeaterSources,
+	registeredInfoShots,
+	seatInfoShots,
 	stepInfoPage,
 	type InfoIconLike,
 } from 'engine-layout';
@@ -26,8 +32,11 @@ import type { InfoSection } from 'components-ui-pixi';
 import { textSource } from 'engine-game';
 import { stateI18nDerived, stateModal } from 'state-shared';
 import { buildPayTableRows } from 'utils-shared/paytable';
+import { untrack } from 'svelte';
 
+import { bakedInfoShots, infoShotSrc } from '../editor-scenes';
 import { infoManifest } from './infoManifest';
+import { stateApp } from './stateApp';
 
 /**
  * The feeds the authored INFO PAGE screens draw from (`docs/design/game-info-pages.md` §4) — the
@@ -96,5 +105,26 @@ export function registerInfoScreenSources(): void {
 			const count = infoPagesNow().length;
 			return infoPageIndicator(clampInfoPage(infoPager.page, count), count);
 		}),
+	});
+}
+
+/**
+ * The info images the game ships (`engine-layout` `infoShots.ts`; rule 8's last step): register the
+ * bundle's index, then — only when it holds one — keep each image's room in `loadedAssets` once the
+ * boot load is done, and fetch the files of the info page on screen the first time it opens (the
+ * coded page and an authored screen share the cursor, so one watch serves both). Never part of the
+ * boot load. Call during the game component's init. A game that ships no info image registers
+ * nothing and starts no effect.
+ */
+export function bindInfoShots(): void {
+	registerInfoShots(bakedInfoShots(), infoShotSrc);
+	if (!registeredInfoShots().length) return;
+	const loadedAssets = () => stateApp.loadedAssets as Record<string, unknown>;
+	$effect(() => {
+		if (stateApp.loaded) untrack(() => seatInfoShots(loadedAssets));
+	});
+	$effect(() => {
+		const keys = infoImageKeys(infoPageAt(infoPagesNow(), infoPager.page)?.blocks ?? []);
+		if (keys.length) untrack(() => loadInfoShots(keys, loadedAssets));
 	});
 }

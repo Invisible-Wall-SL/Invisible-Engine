@@ -14,7 +14,10 @@
  *      the bundle it bakes from the routes' empty bodies is byte-identical to one baked from `{}`;
  *   6. a rig no scene places but a cinematic casts ships on every path: the art route (and its
  *      legacy stub) lists it and writes its bundle into `deploy/editor-art/`, the runtime pass
- *      lists it, and the bake registers it in the bundle's `editorArt`.
+ *      lists it, and the bake registers it in the bundle's `editorArt`;
+ *   7. an image a rule of the info pages shows ships on every path: the `infoShots` route answers
+ *      its size and writes it into `deploy/info-shots/`, the runtime pass and the bake embed the
+ *      same index as the bundle's `infoShots`, and a published version keeps the file.
  *
  *   pnpm --filter launcher-api check:exporter-registry
  */
@@ -234,7 +237,7 @@ const portal = (exportBodies: (id: string) => unknown) =>
 		const posted: string[] = [];
 		const server = createServer((req, res) => {
 			const path = (req.url ?? '').split('?')[0];
-			const asset = /^\/api\/editor\/export\/([a-z]+)$/.exec(path)?.[1];
+			const asset = /^\/api\/editor\/export\/([A-Za-z]+)$/.exec(path)?.[1];
 			if (asset) posted.push(`${req.method} ${asset}`);
 			res.writeHead(200, { 'content-type': 'application/json' });
 			if (path === '/api/editor/doc') {
@@ -381,6 +384,100 @@ const baked = cineBake.out
 	: null;
 check('the bake succeeds', cineBake.code === 0);
 check('the baked bundle registers the cast rig', hasRig(baked?.editorArt?.spines));
+
+// ── 7. an info image ships on the route, the pass and the bake ──────────────────────────────────
+console.log('7. an image a rule of the info pages shows ships on the route, the pass and the bake');
+const SHOTS = 'shots';
+const { bookOfThermopylaePreset, normalizeGameConfigDoc } = await import('game-config');
+const { gameConfigDocKey, infoShotKey, infoShotsIndexKey } =
+	await import('../src/lib/server/projectPaths.ts');
+const { versionFiles } = (await import('./lib/assetReachability.mjs')) as {
+	versionFiles: (
+		rels: string[],
+		bundle: unknown,
+		readText: (rel: string) => Promise<string | null>,
+	) => Promise<string[]>;
+};
+const SHOT = 'free-spins.webp';
+const SHOT_INDEX = { [SHOT]: { w: 1280, h: 720 } };
+R2.set(
+	editorDocKey(CLIENT, SHOTS),
+	JSON.stringify({ scenes: [{ id: 's', name: 'S', nodes: [] }] }),
+);
+R2.set(
+	gameConfigDocKey(CLIENT, SHOTS),
+	JSON.stringify({
+		...normalizeGameConfigDoc(bookOfThermopylaePreset()),
+		info: { sections: { rules: { blocks: { wild: { picture: { kind: 'image', key: SHOT } } } } } },
+	}),
+);
+R2.set(infoShotKey(CLIENT, SHOTS, SHOT), 'webp-bytes');
+R2.set(infoShotKey(CLIENT, SHOTS, 'unused.png'), 'png-bytes');
+R2.set(
+	infoShotsIndexKey(CLIENT, SHOTS),
+	JSON.stringify({
+		version: 1,
+		shots: {
+			[SHOT]: { w: 1280, h: 720, bytes: 10, source: 'upload' },
+			'unused.png': { w: 8, h: 8, bytes: 9, source: 'upload' },
+		},
+	}),
+);
+const shotsDeploy = `${SUB.deploy(CLIENT, SHOTS)}/`;
+const shotsRoute = await post(
+	dynamicRoute.POST as Post,
+	'/api/editor/export/infoShots',
+	{ asset: 'infoShots' },
+	SHOTS,
+);
+check(
+	'export/infoShots answers the shown image with its size',
+	shotsRoute.status === 200 && sameJson(shotsRoute.body.shots, SHOT_INDEX),
+	JSON.stringify(shotsRoute),
+);
+check(
+	'…and writes it and its index into deploy/info-shots/, the unused upload left behind',
+	under(`${shotsDeploy}info-shots/`).join(',') ===
+		[`${shotsDeploy}info-shots/${SHOT}`, `${shotsDeploy}info-shots/index.json`].join(','),
+	under(`${shotsDeploy}info-shots/`).join(','),
+);
+console.info = console.warn = console.log = () => {};
+let shotsBundle: Awaited<ReturnType<typeof buildRuntimeBundle>>;
+try {
+	shotsBundle = await buildRuntimeBundle(SHOTS);
+} finally {
+	Object.assign(console, quiet);
+}
+check(
+	'the runtime bundle embeds the index as `infoShots`',
+	sameJson(shotsBundle.infoShots, SHOT_INDEX),
+	JSON.stringify(shotsBundle.infoShots),
+);
+const frozen = await versionFiles(
+	under(shotsDeploy).map((k) => k.slice(shotsDeploy.length)),
+	shotsBundle,
+	async (rel) => R2.get(`${shotsDeploy}${rel}`) ?? null,
+);
+check(
+	'a published version keeps the image and its index',
+	frozen.includes(`info-shots/${SHOT}`) && frozen.includes('info-shots/index.json'),
+	frozen.join(','),
+);
+const shotsBake = await bake((id) =>
+	id === 'infoShots' ? shotsRoute.body : (routeBodies[id] ?? {}),
+);
+check('the bake succeeds', shotsBake.code === 0);
+check(
+	'the baked bundle embeds the same index as `infoShots`',
+	sameJson((JSON.parse(shotsBake.out ?? '{}') as { infoShots?: unknown }).infoShots, SHOT_INDEX),
+);
+const missingBake = await bake((id) =>
+	id === 'infoShots' ? { shots: {}, missing: ['lost.png'] } : (routeBodies[id] ?? {}),
+);
+check(
+	'an export that shipped none (its image missing) bakes no `infoShots` section',
+	missingBake.code === 0 && missingBake.out === fromRoutes.out,
+);
 
 console.log();
 if (failures) {

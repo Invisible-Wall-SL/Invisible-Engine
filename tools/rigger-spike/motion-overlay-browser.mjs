@@ -216,8 +216,12 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const PORT = server.address().port;
 
-/** Step 7's one call (encode a video, then read 73 frames back): longer than the 30 s default. */
-const VIDEO_STEP_MS = 120_000;
+/**
+ * Step 7's one call (encode a video, then read 73 frames back): longer than the 30 s default. It
+ * takes under a minute alone and went past two minutes beside two 190 s rigger checks on the
+ * 2-core CI runner, with every claim before it holding.
+ */
+const VIDEO_STEP_MS = 240_000;
 
 const browser = await launchChrome({
 	name: 'motion-overlay',

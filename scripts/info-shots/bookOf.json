@@ -1,0 +1,229 @@
+{
+	"gameType": "bookOf",
+	"about": "Book-of games (expanding special in free spins), dealt by the book mock, with the pots overlay where the game has one.",
+	"scenarios": [
+		{
+			"id": "fs-trigger",
+			"about": "A forced free-spins trigger, the frame the scatters have landed and are lit: before any banner, count or amount. Pictures the scatter and the free spins award rules.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "feature"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"changed": true,
+						"still": 40
+					},
+					"maxFrames": 1800
+				},
+				{
+					"op": "capture",
+					"screen": "scatters",
+					"block": "scatter"
+				},
+				{
+					"op": "capture",
+					"screen": "fs-award",
+					"block": "freeSpins.award"
+				},
+				{
+					"op": "capture",
+					"screen": "fs-trigger",
+					"block": "freeSpins"
+				}
+			]
+		},
+		{
+			"id": "expanding",
+			"about": "A forced free spin on which the book's special symbol expands over its reels.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "feature"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"reelsFull": 2,
+						"still": 45
+					},
+					"maxFrames": 3000
+				},
+				{
+					"op": "capture",
+					"screen": "expanded",
+					"block": "expandingSymbol"
+				}
+			]
+		},
+		{
+			"id": "line-win",
+			"about": "The seed's first winning spin with its win drawn, a few frames after it lands (amounts are hidden by the capture).",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "spinUntilWin",
+					"maxSpins": 20
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"winAbove": 0,
+						"still": 15
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "capture",
+					"screen": "line-win",
+					"block": "lineWins"
+				},
+				{
+					"op": "capture",
+					"screen": "how-wins-pay",
+					"block": "howWinsPay"
+				}
+			]
+		},
+		{
+			"id": "pots",
+			"about": "Pots (only a game whose contract has the overlay): the first pot forced full.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "pot:{grid.potsOverlay.pots.0.id}"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"potFull": true
+					},
+					"maxFrames": 1800
+				},
+				{
+					"op": "capture",
+					"screen": "pot-full",
+					"block": "pots",
+					"include": ["pots"]
+				}
+			],
+			"requires": ["grid.potsOverlay"]
+		}
+	]
+}

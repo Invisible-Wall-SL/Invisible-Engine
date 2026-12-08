@@ -15,6 +15,52 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-07 · Pipeline change · director-backend (Phase 6B quality pass on the captured shots)
+- Did: the capture hides the HUD (panels too) for its frame, and a text's wide plate with its text;
+  `include: ['pots']` widens the crop to the pots; `keepText` keeps a held coin's value;
+  `waitState` replaces frame offsets (respin coins held and settled, a pot full, reels full of the
+  expanding symbol, a spin landed and still); the determinism probe gains `infoShot` (HUD
+  containers, pot / respin-counter rects, visible symbols, respin board, pot levels). Also fixed
+  two eslint errors in `scripts/info-shots/render.mjs`.
+- Files: `scripts/info-shots/{shoot,render,wait}.mjs`, `scripts/info-shots/*.json`,
+  `services/draft-player/{README.md,infoShots.fixture.mjs}`, `apps/lines/src/game/{boardRect,determinism}.ts`,
+  `apps/lines/src/components/Game.svelte`, `apps/launcher-api/scripts/check-info-shot-play.ts`,
+  `scripts/runtime-bytes/*.json`, `docs/design/game-info-pages.md`.
+- Branch / PR: `claude/fervent-feynman-frak4r`, #2093.
+- Tests: draft-player fixtures 3/3; `check:info-shot-play` 102; svelte-check lines 145 (baseline 145);
+  `check:undefined-names` ok; real Chromium plays for lines, bookOf, holdAndWin (pots and classic),
+  cluster, scatter, ways. The play body, report shape, key naming and `infoShotPlay.ts` are unchanged.
+- Decisions: HUD is hidden, not cropped around; a held coin's value stays in a respin shot.
+- Next: retrigger still waits a frame count; fixtures lack respin cell art and a frame.
+
+## 2026-12-07 · Pipeline change · director-backend (Phase 6B capture half: info-shot plays)
+
+- Did: draft-player `mode: 'infoShots'` plays `scripts/info-shots/<kind>.json` (six kinds) and
+  returns board-cropped WebPs per info rule; crop + WebP happen at capture in the player (the game's
+  determinism probe reports the board rect; CDP clips). Launcher `infoShotPlay.ts`: freeze a project
+  draft (`draftFreeze.ts`, extracted from `request_draft`, behaviour kept) or take a published
+  snapshot, derive slots, sign and POST `/play`, `applyInfoShotReport` (idempotent, 6A checks and
+  index helper, keys via `infoShotAutoKey`), `infoShotBasis`. No table, no routes. A `/play` without
+  `mode` is unchanged.
+- Files: `scripts/info-shots/**`, `services/draft-player/{Dockerfile,README.md,infoShots.fixture.mjs,src/server.mjs,src/playInfoShots.mjs}`,
+  `apps/lines/src/game/{boardRect,determinism}.ts`, `apps/lines/src/components/Game.svelte`,
+  `apps/launcher-api/src/lib/server/{draftFreeze,infoShotPlay}.ts`, `.../director/ops/build.ts`,
+  `apps/launcher-api/scripts/check-info-shot-play.ts`, `apps/launcher-api/package.json`,
+  `docs/{INFRA.md,design/game-info-pages.md,status/infra.md}`, `scripts/runtime-bytes/*.json`.
+- Branch / PR: `claude/fervent-feynman-frak4r`, #2093 (draft), not merged.
+- Tests: draft-player fixtures 3/3 ok; `check:game-info-shots` 119 + 102 checks; director-adapters
+  789/789, director-runs 547, director-events 38, director-mockups 162, director-costs 13;
+  check:undefined-names ok; svelte-check launcher 44 (baseline 44), lines 145 (145); launcher build ok.
+  Real local Chromium plays (lines, Book-of, Hold and Win, cluster, scatter, ways) and a signed
+  `/play` round trip against a local store: 9-15 s per kind, 14.5 s end to end. Not run: the
+  Railway service, real R2.
+- Decisions: crop at capture in the player; one shot per rule; shots stored as `auto-<slug>.webp`
+  with `source: 'capture'`.
+- Weak shots: pots (no meters on the board; shows a line win), Hold and Win respins (coins on an
+  empty stage, bottom clipped), expanding wild (a glowing wild, not an expansion). The plain
+  `wild`, jackpot and buy-feature rules have no capture. Frame-offset timing is fragile.
+- Next: the job half (table, routes, `/config` button, callback), redeploy of draft-player.
+
 ## 2026-12-04 · Pipeline change · director-backend (retire the component re-pin, ADR-0011 #4)
 - Did: removed the dead re-pin from the component adapters. A write to a def reaches every placed
   instance. `components.get_def` returns `instances` (no `pins`); `components.update_art` drops

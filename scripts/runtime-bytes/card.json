@@ -18,6 +18,7 @@
 			"sha256": "9640022d3dac1f8e958d516b08548062d6f4e16ea23be2f2c8ba613ced4b3716",
 			"gzip": 48529
 		},
+<<<<<<< HEAD
 		"_app/immutable/bundle.BAtYuWEc.js": {
 			"sha256": "0c5ac56ad82629161ca03d3a84cba19f82a1f2275891be4b22237783f43b7dbf",
 			"gzip": 762620
@@ -25,25 +26,49 @@
 		"_app/immutable/chunks/BnL6agA3.js": {
 			"sha256": "52c6c07a8fc65eaa3264aebc5a3beedd6f4caf4337cbb741f5c815f174f75d4a",
 			"gzip": 1054
+=======
+		"_app/immutable/bundle.BofdK_Kl.js": {
+			"sha256": "5ccf4e62d5b0fa250fe5df877e2c952bfc65007e1dbfc2a5eeffa7879cf7b3c0",
+			"gzip": 765072
+>>>>>>> origin/main
 		},
 		"_app/immutable/chunks/BpvSowo9.js": {
 			"sha256": "01eb799309d82b6a9d3bcc8745be70232065c27fc214d0fb370228f87e0a217f",
 			"gzip": 280
 		},
+<<<<<<< HEAD
 		"_app/immutable/chunks/DG_aguwQ.js": {
 			"sha256": "b76c73e7521825ee709d7f617ce03f6b5435060cba5bfd53d3b1d62a2d800afc",
 			"gzip": 18896
+=======
+		"_app/immutable/chunks/C7a4QZK3.js": {
+			"sha256": "56ddf6f651ab1c02d8fc28d1e8746f7474a3e98c18e170c5768c607a18480899",
+			"gzip": 1053
+		},
+		"_app/immutable/chunks/DO9VeUa0.js": {
+			"sha256": "d8a52aaeb9244401a8a07d9650f2dcd846ed27fed15c03fb11735e115064deca",
+			"gzip": 6083
+>>>>>>> origin/main
 		},
 		"_app/immutable/chunks/DP-9x1d6.js": {
 			"sha256": "6564863f61d29b12549d3db02a09eb2d81f908feafc7c54dbe88a19127bb7098",
 			"gzip": 30955
 		},
+<<<<<<< HEAD
 		"_app/immutable/chunks/DqRbyBfj.js": {
 			"sha256": "0e3c4696c572885ab516802374327244bad7159d08e198aeef9f00ff829031b6",
 			"gzip": 6083
 		},
 		"index.html": {
 			"sha256": "458fa4e664f77df94e582a0ef1e256e63c4089c32b067dd78053b3492b98f1fb",
+=======
+		"_app/immutable/chunks/P2yESa8p.js": {
+			"sha256": "441fd82e141b44e9dd0acc43a28f84a571aae78ea15ede2c3bf1851d9407d37e",
+			"gzip": 18899
+		},
+		"index.html": {
+			"sha256": "6c07b8f94d6b860ff0bed1cd34dc19c5b9423a587993c8efe8821c240f0ecacc",
+>>>>>>> origin/main
 			"gzip": 4117
 		}
 	},
@@ -1056,6 +1081,10 @@
 	},
 	"total": {
 		"files": 11,
+<<<<<<< HEAD
 		"gzip": 1196578
+=======
+		"gzip": 1199032
+>>>>>>> origin/main
 	}
 }

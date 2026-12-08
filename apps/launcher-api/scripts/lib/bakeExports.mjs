@@ -30,4 +30,8 @@ export const BAKE_EXPORTS = [
 	// failed export stops the bake rather than shipping a 3D build with no models at all. One
 	// model's failure no longer fails the export (it is skipped and reported).
 	{ asset: 'models', label: 'model export', policy: 'optional' },
+	// 'optional' for the same reason: a launcher that predates it is skipped, a failed export stops
+	// the bake rather than shipping rules with empty pictures. An image missing from the project
+	// does not fail the export (it is left out and reported).
+	{ asset: 'infoShots', label: 'info image export', policy: 'optional' },
 ];

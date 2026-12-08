@@ -106,6 +106,7 @@ const TWO_MODES = scenesOf('holdAndWin', {
 });
 const copies = ids(HW_SEED, TWO_MODES).filter((id) => id.endsWith('-superRespins'));
 check('the second mode’s feature banners', copies, [
+	'featureIntroBanner-superRespins',
 	'coinJackpotBanner-superRespins',
 	'jackpotUpgradeBanner-superRespins',
 	'upgradeBanner-superRespins',
@@ -113,6 +114,7 @@ check('the second mode’s feature banners', copies, [
 	'wheelPrizeBanner-superRespins',
 	'rowUnlockedBanner-superRespins',
 	'featureTotalBanner-superRespins',
+	'featureOutroBanner-superRespins',
 ]);
 check(
 	'each copy is tagged with its mode',
@@ -198,6 +200,7 @@ check('its banners, on the Book-of seed', ids(freshDrivenSeedDoc('bookOf'), HOST
 	'potFullBanner',
 	'modifiersActiveBanner',
 	'platformJackpotBanner',
+	'featureIntroBanner',
 	'coinJackpotBanner',
 	'jackpotUpgradeBanner',
 	'upgradeBanner',
@@ -205,6 +208,7 @@ check('its banners, on the Book-of seed', ids(freshDrivenSeedDoc('bookOf'), HOST
 	'wheelPrizeBanner',
 	'rowUnlockedBanner',
 	'featureTotalBanner',
+	'featureOutroBanner',
 ]);
 check(
 	'no Lucky Spin',

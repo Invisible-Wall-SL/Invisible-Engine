@@ -1444,6 +1444,51 @@ listed for translation.
   A config pasted in with a bottom or a right past the limit is not rewritten: the reason shows in
   red under that row, and the config cannot save until the figure is fixed.
 
+- **Use captured pictures** (fourth row, a tick box, on by default) — a _captured_ picture is a
+  screenshot of a rule's feature in play, taken by the pipeline in the game's own art and kept
+  with the project's images. While the box is ticked, a rule that has one shows it by default in
+  place of its symbol, large and above its text. A picture you pick for a rule, or removing its
+  picture, still wins. Unticked, every rule goes back to its symbol; the captured images stay in
+  the project (the **Images** tab) and ticking the box brings them back. Beside the box: how many
+  captured pictures the project holds (_2 captured_, or _None captured yet_).
+
+  **Capture feature pictures** (the camera button at the end of that row; hover its ⓘ for what it
+  does) takes them. The pipeline plays each feature of the game in a headless browser and keeps
+  one picture of the board per rule: the scatter, the free spins award and retrigger, line wins,
+  how wins pay, and — where the game has them — expanding or growing wilds, a Book-of expanding
+  symbol, Hold and Win respins and pots. It takes a few minutes and runs on the server, so you can keep editing, switch tools or close the
+  page; the row shows where it stands when you come back. A new capture replaces the earlier
+  picture of the same rule.
+
+  - **It plays the saved config.** Unsaved edits are not in the pictures, and capturing does not
+    save: press **Save** first if they should be. With unsaved edits the button's tooltip says so.
+  - **What the row says:**
+    - nothing — no capture has run for this project;
+    - _Preparing the capture…_, then _Capturing 5 pictures…_ — one is running. The button is off
+      until it ends: a project has one capture at a time, whoever started it;
+    - _Up to date_, or _Up to date, 1 skipped_ — the last capture's result (the number of
+      pictures is the count beside the tick box). **Why**, beside it, lists each skipped
+      rule and the reason (a wait timed out, the game has no such feature in play…). The new
+      pictures show on their rules straight away, without a reload;
+    - _This game has no feature to picture_ — none of its rules has a capture;
+    - _Capture failed: …_ or _Capture timed out: …_, in red — nothing was taken, with the reason
+      (**Why** lists the rules when they failed for different reasons). The rules keep the
+      pictures they had. A capture is given up after 20 minutes. Press the button to try again.
+      A reason that says the capture service is _probably an old build_ is one for an admin: the
+      service has to be redeployed before a capture can take anything;
+    - _Pictures are older than the game's art — capture again_, in amber — the symbol art, the
+      main layout or the grid changed since the newest capture. The old pictures still show;
+      press the button to retake them. Text, paytable and RTP changes never cause it, and
+      neither does a new engine release;
+    - _Capture is not set up_ — this launcher has no capture service; the button is off. Images
+      you upload yourself (the **Images** tab) still work.
+  - The button is also off while another author holds the config (read-only).
+  - **Publish can take them too.** Where an admin has switched it on for this launcher (it is
+    off by default), publishing from [Invisible Game Maker](./game-maker.md) captures the
+    pictures when a rule has none or the art has changed, after the game is live, and the row
+    here shows that capture the same way. You then only need the button to see the pictures
+    before you publish. Until it is switched on, this button is the only way to take them.
+
 - **Pages** (left list) — every page in the order the game shows them, hidden ones too (greyed,
   tagged _hidden_). By default: PAYTABLE, GAME RULES, your own pages, PAYLINES. **INFO** in the game
   opens on the first page after the paytable (GAME RULES unless you move another above it). Click one to edit it; drag a row, or use its **↑ / ↓**, to reorder. An amber
@@ -1469,26 +1514,62 @@ listed for translation.
 - **A rule's picture** (the row under its heading) — the button shows the picture the game draws
   beside the rule: a thumbnail and its name, tagged _default_ when it is the one the game gives the
   rule by itself (the wild on WILD, the scatter on SCATTER, the trigger symbol on the free-spins
-  rules, a coin on Hold and Win…), or _No picture_. Click it to open the picker, which has two
-  sources:
+  rules, a coin on Hold and Win…), or _No picture_. A rule with a captured picture defaults to
+  that instead (see **Use captured pictures**): the button then reads `auto-<rule>.webp`, tagged
+  _default_ and _captured_. Click it to open the picker, which has three sources:
   - **Symbols** — every symbol of the dictionary, drawn in its static art from
     [Invisible Symbols](symbols-state-machine.md). Click one to use it. A symbol whose box shows
     only its id has no static art the info page can draw (none bound, or a flipbook).
   - **Art** — any region of the project's atlases and sheets, through the same region picker the
     Scene Editor uses: open a sheet, click a frame. Its **×** goes back to the default. A picked
     region ships with the game on the next publish even if no scene places it.
+  - **Images** — image files kept with this project, for a screenshot of the feature a rule
+    explains. The **+** icon uploads (several files at once), and so does dropping files on the
+    tab; the count beside it is how many the project holds, of 24. A file must be a PNG, WebP or
+    JPEG, at most 1 MB and 1600 px on its longer side, and not an animation. What is refused is
+    listed under the bar, by file, with the reason ("An info image is at most 1 MB; this one is
+    2.4 MB."); the other files of the same upload still go in. The name is made from your file's
+    name (lower case, spaces to `-`, numbered when taken — `Free Spins.PNG` becomes
+    `free-spins.png`), and the extension is the file's real type, whatever it was called. A
+    JPEG photo is stored without what its camera wrote into it (where and when it was taken, the
+    device, comments); the picture itself is not re-encoded, and it stays turned the way it was.
+    Click a
+    thumbnail to use it; hover for its pixel size and weight. An image no shown rule uses has a
+    **bin** on its thumbnail: it asks first, then removes the file from the project. An image a
+    rule shows has no bin — give that rule another picture and **Save** first (the server refuses
+    the delete while the saved game info still shows it, and says so). Images are uploaded and
+    deleted at once, not on Save; picking one for a rule is saved with the config. The game
+    ships only the images its shown rules use, and loads one when its info page first opens.
+    A captured picture is listed here too, tagged _captured_ (hover names the rule it was taken
+    for), and any rule can pick it. It has no bin while a shown rule shows it by default: give
+    that rule another picture or none, or untick **Use captured pictures**, and **Save** first.
 
   While a rule has a picture, two menus beside the button set its **size** (_Small_, _Medium_,
   _Large_) and its **side** (_Left_, _Right_ of the text, or _Above_ it). The **bin** at the end
-  of the row removes the picture (also a default one); the **reset** icon, shown when the rule has
-  a default picture and is not showing it, brings that back. Problems show in the rule's card: a
-  picture naming a symbol the game does not have (amber — it draws nothing), or an art picture
+  of the row removes the picture (also a default one, captured or not); the **reset** icon, shown
+  when the rule has a default picture and is not showing it, brings that back — the captured one
+  when the rule has one and the box is ticked, else its symbol. Problems show in the rule's card: a
+  picture naming a symbol the game does not have (amber — it draws nothing), an image the project
+  does not have (amber — it draws nothing; upload it again or pick another), or an art picture
   that does not name its sheet (red — pick it again in the Art tab).
+
+  **Size and side for an image.** A symbol or art picture is a small square beside its text, so
+  it starts _Medium_, _Left_. A screenshot starts **_Large_, _Above_**: it stands over its text,
+  as wide as the rules column allows. For an image the size is how much of the rules list's
+  height the picture may take — _Small_ 20%, _Medium_ 30%, _Large_ 45% — and, when it stands
+  _Left_ or _Right_ of the text, the same share of the column's width; _Above_ it may use the
+  whole column. The image is fitted inside that box at its own proportions and is never drawn
+  larger than the file, so a small file stays small: on Desktop a 1280 × 720 screenshot at
+  _Large_, _Above_ is about 503 × 283 of the 1920 × 1080 screen, and a 400 × 225 one stays
+  400 × 225. The box follows the layout (a taller page gives a taller picture), so check each
+  one in the preview.
 
 - **Preview** (right) — the selected page as the coded info screen states it, with every operator
   figure on (a sample bet range and credit value), in the chosen font and colours, over a chequered
   stand-in for the game so the background's opacity reads. Pictures are drawn at their size and
-  side; a rig symbol is a still of its static animation. Under it, a small frame draws the page
+  side; a rig symbol is a still of its static animation; an image is drawn at the share of the
+  rules column the game gives it on the layout picked under the preview, so switching the layout
+  resizes it. Under it, a small frame draws the page
   on one layout — pick _Desktop_, _Landscape_, _Tablet_ or _Portrait_ (clicking into a _Page
   bottom_ or _Page right_ field picks that layout): the page's background, the strip left to the
   HUD below the dashed line, a second strip on the right when the page has a right edge on that

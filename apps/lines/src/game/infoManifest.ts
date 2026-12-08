@@ -1,9 +1,15 @@
 import type { InfoManifest, InfoSymbolIcon, InfoTheme } from 'components-ui-pixi';
-import { resolveGameInfo, type GameConfigDoc, type GameInfo } from 'game-config';
+import {
+	featureShotsFromIndex,
+	resolveGameInfo,
+	type GameConfigDoc,
+	type GameInfo,
+} from 'game-config';
 import { DEFAULT_DENOM } from 'delivery-profile';
 import { stateConfig, stateI18n, stateOperator } from 'state-shared';
 import { numberToCurrencyString } from 'utils-shared/amount';
 
+import { bakedInfoShots } from '../editor-scenes';
 import {
 	activePaytableInputs,
 	activeWaysCount,
@@ -92,7 +98,9 @@ const playedDoc = (): GameConfigDoc => ({
  * symbols the rules name are the ones the board on screen deals (`activePaytableInputs`: the
  * server's declared set when it is authoritative, a spins bonus mode's own strips while it is on
  * top), as the paytable's are, and the ways count is the board's (`activeWaysCount`: the grid the
- * RGS declares), as the paytable's per-way stake is.
+ * RGS declares), as the paytable's per-way stake is. A rule's default picture is its captured
+ * feature shot where the game ships one: the shipped info-image index names the rule each shot
+ * pictures (`featureShotsFromIndex`, the reading `/config` and the export make of the project's).
  */
 const gameInfo = (): GameInfo =>
 	resolveGameInfo(playedDoc(), {
@@ -103,6 +111,7 @@ const gameInfo = (): GameInfo =>
 		formatNumber: (n) => stateI18n.i18n.number(n),
 		symbolsInPlay: activePaytableInputs().inPlay,
 		waysCount: activeWaysCount(),
+		featureShots: featureShotsFromIndex(bakedInfoShots()),
 		...operatorFigures(),
 	});
 

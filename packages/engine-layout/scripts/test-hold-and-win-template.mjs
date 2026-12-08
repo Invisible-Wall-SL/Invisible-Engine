@@ -26,13 +26,13 @@ const bundled = await esbuild.build({
 		contents: [
 			`export { getFullSceneSet, holdAndWinReferenceLayout, HOLD_AND_WIN_BOARD, HOLD_AND_WIN_HOTFIRE_BOARD, addOnSceneIds, mergeMissingScreens } from '../src/lib/referenceLayouts/index.ts';`,
 			`export { getTemplate } from '../src/lib/templates/index.ts';`,
-			`export { BUILTIN_COMPONENTS, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
+			`export { BUILTIN_COMPONENTS, CELL_TILE_SIZE, LOCKED_PLATE_INSET, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
 			`export { BUILTIN_LIBRARY_COMPONENTS } from '../src/lib/builtinLibrary.ts';`,
 			`export { isComponentMounted, sceneMountKey, trackComponentMount } from '../src/lib/mountedComponents.ts';`,
 			`export { reserveExpandingBoard, expandingBoardReserved, expandingBoardLiftRows } from '../src/lib/referenceLayouts/holdAndWin.ts';`,
 			`export { addedRowSeat } from '../../game-config/src/holdAndWin.ts';`,
 			`export { resolveReelGridFromNode } from '../src/lib/reelGrid.ts';`,
-			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, SELF_MOUNTED_BANNER_SCREENS, bannerScreenFor, bannerScreenShows, isSelfMountedBannerScreen } from '../src/lib/holdAndWinBanners.ts';`,
+			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, HOLD_AND_WIN_PIECE_SCREENS, SELF_MOUNTED_BANNER_SCREENS, bannerScreenFor, bannerScreenRemoved, bannerScreenShows, isSelfMountedBannerScreen, pieceScreenRemoved, withRemovedScreen } from '../src/lib/holdAndWinBanners.ts';`,
 			`export { engineOwnedOnly } from '../src/lib/engineOwnedOnly.ts';`,
 		].join('\n'),
 		resolveDir: HERE,
@@ -179,6 +179,7 @@ const instancesIn = (scene) => walk(scene.nodes).filter((n) => n.kind === 'compo
 const FEATURE = [
 	'respinBackground',
 	'respinBoard',
+	'lockedRows',
 	'respinCounter',
 	'totalWinBar',
 	'letters',
@@ -482,6 +483,7 @@ for (const id of PLACED) {
 // them to any kind, and nothing else of the feature; a Hold and Win block offers all of it.
 const GATED = [
 	...PLACED,
+	'lockedCell',
 	'wheel',
 	'wheelSegment',
 	'wheelLabel',
@@ -902,7 +904,7 @@ const SIZE = {
 	const gridOf = (d) =>
 		walk(d.scenes.find((sc) => sc.id === 'basegame').nodes).find((n) => n.kind === 'reelGrid');
 	const handleOf = (d) =>
-		walk(d.scenes.find((sc) => sc.id === 'respinBoard').nodes).find((n) => n.id === 'locked-rows');
+		walk(d.scenes.find((sc) => sc.id === 'lockedRows').nodes).find((n) => n.id === 'locked-rows');
 	const below = mod.holdAndWinReferenceLayout(mod.HOLD_AND_WIN_BOARD, { maxRows: 6 });
 	const aboveLayout = mod.holdAndWinReferenceLayout(mod.HOLD_AND_WIN_BOARD, {
 		maxRows: 6,
@@ -1024,9 +1026,11 @@ for (const [kind, ids] of Object.entries(mod.HOLD_AND_WIN_BANNER_SCREENS)) {
 		assert(enhancedById.get(id)?.visibleSource === GATE[id], `${id} is not gated on ${GATE[id]}`);
 	}
 }
-// The banner screens the game mounts itself: always on top (over the coins in flight, as the coded
-// banner), the title and detail lines fed by the banner, a feature beat's a feature screen.
+// The banner screens the game mounts itself, and the Lucky Spin and jackpot-win screens a flow shows
+// around their beat: always on top (over the coins in flight, as the coded banner), the title and
+// detail lines fed by the banner, a feature beat's a feature screen.
 const FEATURE_BANNERS = [
+	'featureIntroBanner',
 	'coinJackpotBanner',
 	'jackpotUpgradeBanner',
 	'upgradeBanner',
@@ -1036,12 +1040,14 @@ const FEATURE_BANNERS = [
 	'enhancementsBanner',
 	'superBonusBanner',
 	'featureTotalBanner',
+	'featureOutroBanner',
 ];
-for (const id of mod.SELF_MOUNTED_BANNER_SCREENS) {
+const BEAT_BANNERS = ['luckySpin', 'jackpotWin'];
+for (const id of [...mod.SELF_MOUNTED_BANNER_SCREENS, ...BEAT_BANNERS]) {
 	const scene = enhancedById.get(id);
 	assert(scene?.alwaysOnTop === true, `${id} is not always on top`);
 	assert(
-		FEATURE_BANNERS.includes(id)
+		FEATURE_BANNERS.includes(id) || id === 'jackpotWin'
 			? scene?.role === 'mode' && scene.modeId === 'holdAndWin'
 			: scene?.role === undefined,
 		`${id} is on the wrong side of the feature`,
@@ -1142,10 +1148,143 @@ assert(
 			`${source} shows for no banner`,
 		);
 }
+// The beat banners (2026-12-08): the Lucky Spin, the jackpot win and the feature intro's and outro's
+// lines are the coded LARGE banner (`HoldAndWinBanner.svelte`, every one `size: 'large'`), drawn
+// exactly: a 4.2-cell plate ringed 6 px, the title at 0.55 of a cell outlined 8 px, the jackpot's
+// amount at 0.3 outlined 5. The scaffold keeps their plates. A flow that shows the intro's or
+// outro's tap screen keeps drawing the line there; otherwise its banner screen draws it.
+{
+	const json = (value) => JSON.stringify(value);
+	const cell = mod.HOLD_AND_WIN_BOARD.cellSize;
+	const title = cell * 0.55;
+	const detail = cell * 0.3;
+	for (const [id, withDetail] of [
+		['luckySpin', false],
+		['jackpotWin', true],
+		['featureIntroBanner', false],
+		['featureOutroBanner', false],
+	]) {
+		const scene = sceneById.get(id);
+		const [banner] = scene.nodes;
+		const [plate, ...lines] = banner.children;
+		const height = withDetail ? title + detail * 1.9 : title * 1.6;
+		assert(
+			plate.width === cell * 4.2 &&
+				plate.height === height &&
+				plate.borderRadius === height / 4 &&
+				plate.borderWidth === 6 &&
+				plate.fillAlpha === 0.72,
+			`${id}: not the coded large plate`,
+		);
+		assert(
+			json(lines.map((n) => [n.y, n.params.fontSize, n.params.strokeWidth, n.params.fill])) ===
+				json([
+					[withDetail ? -detail * 0.6 : 0, title, 8, 0xffd24a],
+					...(withDetail ? [[title * 0.55, detail, 5, 0xffffff]] : []),
+				]),
+			`${id}: not the coded large lines`,
+		);
+		assert(
+			scene.visibleSource === mod.HOLD_AND_WIN_BANNER_SHOW_SOURCES[id],
+			`${id}: not gated on its banner`,
+		);
+		assert(
+			json(scaffold.scenes.find((s) => s.id === id)?.nodes) === json(scene.nodes),
+			`${id}: the scaffold drops its plate`,
+		);
+	}
+	const only =
+		(...screens) =>
+		(screen) =>
+			screens.includes(screen);
+	for (const [kind, tap, banner] of [
+		['featureIntro', 'featureIntro', 'featureIntroBanner'],
+		['featureOutro', 'featureOutro', 'featureOutroBanner'],
+	]) {
+		assert(
+			mod.bannerScreenFor(kind, only(banner)) === banner &&
+				mod.bannerScreenShows(kind, banner, only(banner)),
+			`${kind}: its banner screen does not draw it`,
+		);
+		assert(
+			mod.bannerScreenFor(kind, only(tap, banner)) === tap &&
+				!mod.bannerScreenShows(kind, banner, only(tap, banner)),
+			`${kind}: a tap screen a flow shows does not win over the banner screen`,
+		);
+		assert(
+			mod.bannerScreenRemoved(kind, [banner]) &&
+				mod.bannerScreenRemoved(kind, [`${banner}-force`], 'force'),
+			`${kind}: deleting its banner screen keeps the coded banner on`,
+		);
+		assert(
+			json(mod.withRemovedScreen([], { id: banner, modeId: 'holdAndWin' })) === json([banner]),
+			`${kind}: a delete of its banner screen is not recorded`,
+		);
+	}
+}
 assert(
 	instancesIn(sceneById.get('wheel')).some((n) => n.componentId === 'prizeWheel'),
 	'the wheel screen holds no Prize Wheel',
 );
+// The locked cells: the Locked rows screen draws each as a Locked Cell, the coded plate
+// (`RespinLockedCell.svelte`) as plain nodes on a cell's box, exactly.
+{
+	const json = (value) => JSON.stringify(value);
+	const lockedRows = sceneById.get('lockedRows');
+	assert(
+		lockedRows.role === 'mode' &&
+			json(lockedRows.nodes.map((n) => [n.id, n.componentId, n.params])) ===
+				json([['locked-rows', 'lockedRow', { lockedComponent: 'lockedCell' }]]),
+		'the Locked rows screen draws every locked cell as a Locked Cell',
+	);
+	assert(
+		!instancesIn(sceneById.get('respinBoard')).some((n) => n.componentId === 'lockedRow'),
+		'the Respin board screen no longer holds the Locked rows',
+	);
+	assert(
+		!mod
+			.getFullSceneSet('holdAndWin', { coinBoard: true })
+			.scenes.some((sc) => sc.id === 'lockedRows'),
+		'a coin board, which never grows, has no Locked rows screen',
+	);
+	const cell = mod.BUILTIN_COMPONENTS.find((def) => def.id === 'lockedCell');
+	const [plate, text] = cell.root.children;
+	const side = mod.CELL_TILE_SIZE * (1 - mod.LOCKED_PLATE_INSET);
+	assert(
+		json(cell.root.children.map((n) => n.kind)) === json(['rect', 'text']) &&
+			plate.x === 0 &&
+			plate.y === 0 &&
+			plate.anchor === undefined &&
+			plate.width === side &&
+			plate.height === side &&
+			plate.color === 0x000000 &&
+			plate.fillAlpha === 0.55 &&
+			plate.borderRadius === 12 &&
+			plate.borderWidth === 2 &&
+			plate.borderColor === 0xffffff &&
+			plate.alpha === 0.9,
+		'the Locked Cell plate is the coded plate (94% of the cell, black at 0.55, white ring 2, 0.9)',
+	);
+	assert(
+		text.text === 'LOCKED' &&
+			text.x === 0 &&
+			text.y === 0 &&
+			json(text.anchor) === json({ x: 0.5, y: 0.5 }) &&
+			json(text.style) ===
+				json({ fontFamily: 'Arial', fontWeight: 'bold', fontSize: 18, fill: 0xffffff }),
+		'the Locked Cell text is the coded LOCKED (Arial bold, 15% of the cell, white)',
+	);
+	const deleted = mod.withRemovedScreen([], lockedRows);
+	const deletedCopy = mod.withRemovedScreen([], { id: 'lockedRows-force', modeId: 'force' });
+	assert(
+		json(deleted) === json(['lockedRows']) &&
+			mod.pieceScreenRemoved('lockedRows', deleted) &&
+			mod.pieceScreenRemoved('lockedRows', deletedCopy, 'force') &&
+			!mod.pieceScreenRemoved('lockedRows', deletedCopy, 'holdAndWin') &&
+			!mod.pieceScreenRemoved('lockedRows', []),
+		"deleting the Locked rows screen (or a respin mode's copy) keeps the coded plate off",
+	);
+}
 
 // ─── Add-on screens (pots overlay Phase 5b, docs/design/pots-overlay.md §4) ───────────────────
 // The add-on flags merge the overlay's screens into another kind's set; with none set every set is
@@ -1160,6 +1299,7 @@ assert(
 	const MODE_SCREENS = [
 		'respinBackground',
 		'respinBoard',
+		'lockedRows',
 		'respinCounter',
 		'totalWinBar',
 		'letters',
@@ -1171,14 +1311,14 @@ assert(
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
 	const HW_PINNED = {
-		plain: '53e5e797cdac3915',
-		maxRows6: '6d2186a05774d2b6',
-		hotfire: '86e355b56495ecf8',
+		plain: '12c839ee2e2c2423',
+		maxRows6: '435829c57e06bd28',
+		hotfire: '8267c4c3363780ec',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: '5ebadbaceeea13c1',
-		maxRows6: '7cfcc1f2fa0582d6',
-		hotfire: 'a2478e14b79c7aa4',
+		plain: '24e266aa6e5e817d',
+		maxRows6: '3632f716a9e23a7c',
+		hotfire: '07c659613f925aa8',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({
@@ -1204,21 +1344,35 @@ assert(
 			}),
 		})),
 	});
-	// The screens the template draws as the coded pieces, exactly: the banners, the respin counter,
-	// the jackpot bar, the total win bar, the pots, the letters and the wheel (the dials' screen is
-	// in the `enhancements` set only).
+	// The screens the template draws as the coded pieces, exactly: the banners (the Lucky Spin and
+	// jackpot-win screens included), the respin counter, the jackpot bar, the total win bar, the
+	// pots, the letters, the wheel and the locked cells (the dials' screen is in the `enhancements`
+	// set only).
 	const BEFORE_CODED_PIECES = {
-		plain: '954f3509ebfba536',
-		maxRows6: '84eea0cde0b861fc',
-		hotfire: '459ca29e77488623',
+		plain: 'f023d2c4d38563b3',
+		maxRows6: '94cf5c8c29a41503',
+		hotfire: '38d18c885b82f138',
 	};
 	const withoutCodedPieces = (d) => ({
 		...d,
-		scenes: d.scenes.filter(
-			(sc) =>
-				!mod.SELF_MOUNTED_BANNER_SCREENS.includes(sc.id) &&
-				!['respinCounter', 'jackpotBar', 'totalWinBar', 'pots', 'letters', 'wheel'].includes(sc.id),
-		),
+		scenes: d.scenes
+			.filter(
+				(sc) =>
+					!mod.SELF_MOUNTED_BANNER_SCREENS.includes(sc.id) &&
+					![
+						'respinCounter',
+						'jackpotBar',
+						'totalWinBar',
+						'pots',
+						'letters',
+						'wheel',
+						'lockedRows',
+						'luckySpin',
+						'jackpotWin',
+					].includes(sc.id),
+			)
+			// The Locked rows sat on the Respin board screen until they got their own (2026-12-07).
+			.map((sc) => ({ ...sc, nodes: sc.nodes.filter((n) => n.id !== 'locked-rows') })),
 	});
 	const sets = {
 		plain: mod.getFullSceneSet('holdAndWin'),

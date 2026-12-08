@@ -8,7 +8,9 @@
 	import {
 		INFO_PICTURE_SCALE,
 		clampInfoPage,
+		fitInfoImage,
 		infoBlockHeading,
+		infoImageBox,
 		infoListFootInset,
 		infoModalOf,
 		infoPageBottom,
@@ -18,6 +20,7 @@
 		infoPageRight,
 		infoPagesFor,
 		infoPictureLayout,
+		infoShot,
 		parseScopedFrameRef,
 		stepInfoPage,
 	} from 'engine-layout';
@@ -55,6 +58,10 @@
 			page: (n: number) => (page = n),
 			scroll: (y: number) => scrollTo(y),
 			scrollMax: () => rules?.max ?? 0,
+			// Each rule's place in the list and its picture's room, in design px.
+			rules: () =>
+				rules?.items.map(({ key, y, height, boxW, boxH }) => ({ key, y, height, boxW, boxH })) ??
+				[],
 		};
 	});
 
@@ -144,47 +151,62 @@
 			measured[key] = height;
 		};
 
-	/** A block's picture as the overlay draws it: a symbol's static art, or an atlas region looked up
-	 *  by its scoped key with the bare region as the fallback (as a layout sprite resolves one). */
-	type Picture = InfoSymbolIcon | { type: 'sprite'; assetKey: string; fallbackKey: string };
+	/** A block's picture as the overlay draws it: a symbol's static art; an atlas region looked up by
+	 *  its scoped key with the bare region as the fallback (as a layout sprite resolves one); or an
+	 *  info image the game ships, with its file's size (one it does not ship is no picture). */
+	type Picture =
+		| InfoSymbolIcon
+		| { type: 'sprite'; assetKey: string; fallbackKey?: string; image?: { w: number; h: number } };
 	const pictureOf = (block: InfoBlock): Picture | undefined => {
 		const picture = block.picture;
 		if (picture?.kind === 'symbol') return symbols[picture.id];
+		if (picture?.kind === 'image') {
+			const shot = infoShot(picture.key);
+			return shot && { type: 'sprite', assetKey: shot.assetKey, image: shot };
+		}
 		if (picture?.kind !== 'art') return undefined;
 		return { type: 'sprite', assetKey: picture.key, fallbackKey: parseScopedFrameRef(picture.key).region }; // prettier-ignore
 	};
 
-	type RuleItem = { block: InfoBlock; key: string; y: number; textX: number; textY: number; wrap: number; head: number; height: number; picture?: Picture; box: number; picX: number; picY: number }; // prettier-ignore
+	type RuleItem = { block: InfoBlock; key: string; y: number; textX: number; textY: number; wrap: number; head: number; height: number; picture?: Picture; boxW: number; boxH: number; picX: number; picY: number }; // prettier-ignore
 	const rules = $derived.by(() => {
 		if (current?.kind !== 'rules') return null;
 		const gap = bodySize * 1.4;
+		const view = contentBottom - contentTop;
 		let y = 0;
 		const items = current.blocks.map((block): RuleItem => {
 			const key = `${current.id}/${block.id}`;
 			const picture = pictureOf(block);
 			const { pictureSize, pictureSide } = infoPictureLayout(block);
-			const box = picture ? iconBox * INFO_PICTURE_SCALE[pictureSize] : 0;
+			// A symbol or an atlas region fills a square of the picture's size; an image its own box,
+			// from the file's size in the index — the same before and after the file loads.
+			const square = picture ? iconBox * INFO_PICTURE_SCALE[pictureSize] : 0;
+			const image = picture && 'image' in picture ? picture.image : undefined;
+			const fitted = image
+				? fitInfoImage(image, infoImageBox(pictureSide, pictureSize, rulesWidth, view))
+				: { w: square, h: square };
+			const boxW = fitted.w;
+			const boxH = fitted.h;
 			const above = pictureSide === 'above';
-			const indent = picture && !above ? box + headSize * 0.8 : 0;
+			const indent = picture && !above ? boxW + headSize * 0.8 : 0;
 			const wrap = rulesWidth - indent;
 			const head = measured[`${key}/h`] ?? headSize * 1.25;
 			const estimatedBody = Math.ceil((block.body.length * bodySize * 0.5) / wrap) * bodySize * 1.3;
 			const body = measured[`${key}/b`] ?? estimatedBody;
 			const text = head + headSize * 0.35 + body;
-			const lift = picture && above ? box + headSize * 0.4 : 0;
-			const height = above ? lift + text : Math.max(box, text);
+			const lift = picture && above ? boxH + headSize * 0.4 : 0;
+			const height = above ? lift + text : Math.max(boxH, text);
 			const picX = above
 				? rulesLeft + rulesWidth / 2
 				: pictureSide === 'right'
-					? rulesLeft + rulesWidth - box / 2
-					: rulesLeft + box / 2;
+					? rulesLeft + rulesWidth - boxW / 2
+					: rulesLeft + boxW / 2;
 			const textX = pictureSide === 'left' ? rulesLeft + indent : rulesLeft;
-			const item = { block, key, y, textX, textY: y + lift, wrap, head, height, picture, box, picX, picY: y + box / 2 }; // prettier-ignore
+			const item = { block, key, y, textX, textY: y + lift, wrap, head, height, picture, boxW, boxH, picX, picY: y + boxH / 2 }; // prettier-ignore
 			y += height + gap;
 			return item;
 		});
 		const total = Math.max(0, y - gap);
-		const view = contentBottom - contentTop;
 		return { items, total, view, max: Math.max(0, total - view) };
 	});
 
@@ -371,8 +393,8 @@
 									anchor={0.5}
 									x={item.picX}
 									y={item.picY}
-									width={item.box}
-									height={item.box}
+									width={item.boxW}
+									height={item.boxH}
 									contain
 								/>
 							{:else}
@@ -381,8 +403,8 @@
 									anchor={0.5}
 									x={item.picX}
 									y={item.picY}
-									width={item.box * RIG_ICON_FILL}
-									height={item.box * RIG_ICON_FILL}
+									width={item.boxW * RIG_ICON_FILL}
+									height={item.boxH * RIG_ICON_FILL}
 									fit="contain"
 								>
 									<RigTrack

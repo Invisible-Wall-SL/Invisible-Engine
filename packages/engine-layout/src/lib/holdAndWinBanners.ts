@@ -25,9 +25,10 @@ export const HOLD_AND_WIN_BANNER_SCREENS = {
 	enhancementsActive: ['enhancementsBanner'],
 	superBonus: ['superBonusBanner'],
 	featureTopUp: ['featureTopUpBanner'],
-	featureIntro: ['featureIntro'],
+	/** The tap screen while a flow shows it, else the banner screen the game mounts itself. */
+	featureIntro: ['featureIntro', 'featureIntroBanner'],
 	featureTotal: ['featureTotalBanner'],
-	featureOutro: ['featureOutro'],
+	featureOutro: ['featureOutro', 'featureOutroBanner'],
 } as const satisfies Record<string, readonly string[]>;
 
 /**
@@ -42,8 +43,8 @@ export type HoldAndWinBannerKind = keyof typeof HOLD_AND_WIN_BANNER_SCREENS;
 
 /**
  * Each banner screen's visibility source: true while a banner it draws is up and no screen that
- * kind prefers over it is mounted to draw it. The feature intro and outro have none — they are tap
- * screens a flow holds the round on.
+ * kind prefers over it is mounted to draw it. The feature intro and outro tap screens have none —
+ * a flow holds the round on them — but their banner screens do.
  */
 export const HOLD_AND_WIN_BANNER_SHOW_SOURCES = {
 	luckySpin: 'luckySpinShow',
@@ -62,16 +63,18 @@ export const HOLD_AND_WIN_BANNER_SHOW_SOURCES = {
 	enhancementsBanner: 'enhancementsBannerShow',
 	superBonusBanner: 'superBonusBannerShow',
 	featureTopUpBanner: 'featureTopUpBannerShow',
+	featureIntroBanner: 'featureIntroBannerShow',
 	featureTotalBanner: 'featureTotalBannerShow',
+	featureOutroBanner: 'featureOutroBannerShow',
 } as const satisfies Record<string, string>;
 
 /**
  * The banner screens the game mounts ITSELF whenever the layout has them — on the coded path like
  * any author screen, and under a driven flow that never shows one (a flow that shows it owns it).
  * Each is gated on its own source, so it draws exactly while its banner is up: putting art on one is
- * the whole job, with no flow wiring. The Lucky Spin, jackpot-win, intro and outro screens are not
- * here: they stay a flow's to show around their beat, so a project that has one its flow never
- * shows keeps the coded banner it plays today.
+ * the whole job, with no flow wiring. The Lucky Spin and jackpot-win screens and the intro and
+ * outro tap screens are not here: they stay a flow's to show around their beat, so a project that
+ * has one its flow never shows keeps the coded banner it plays today.
  */
 export const SELF_MOUNTED_BANNER_SCREENS: readonly string[] = [
 	'platformJackpotBanner',
@@ -88,7 +91,9 @@ export const SELF_MOUNTED_BANNER_SCREENS: readonly string[] = [
 	'enhancementsBanner',
 	'superBonusBanner',
 	'featureTopUpBanner',
+	'featureIntroBanner',
 	'featureTotalBanner',
+	'featureOutroBanner',
 ];
 
 /**
@@ -148,8 +153,8 @@ export const bannerScreenRemoved = (
 
 /**
  * The coded Hold and Win pieces that step aside for an authored twin, by the template screen that
- * places the twin: the respin counter, the column letters and the wheel (mode screens), the
- * enhancement dials and the pots (base screens).
+ * places the twin: the respin counter, the column letters, the wheel and the locked cells' plate
+ * (mode screens), the enhancement dials and the pots (base screens).
  */
 export const HOLD_AND_WIN_PIECE_SCREENS = {
 	respinCounter: 'respinCounter',
@@ -157,6 +162,7 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 	pots: 'pots',
 	letters: 'letters',
 	wheel: 'wheel',
+	lockedRows: 'lockedRows',
 } as const;
 
 export type HoldAndWinPiece = keyof typeof HOLD_AND_WIN_PIECE_SCREENS;

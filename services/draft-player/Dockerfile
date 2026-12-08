@@ -18,6 +18,8 @@ WORKDIR /app
 COPY scripts/current-games/lib/ ./scripts/current-games/lib/
 COPY scripts/current-games/screens/ ./scripts/current-games/screens/
 COPY scripts/current-games/costs.json ./scripts/current-games/costs.json
+# The info-shot scripts, the slot rules and the board capture (mode `infoShots`).
+COPY scripts/info-shots/ ./scripts/info-shots/
 COPY scripts/playtest/headless-shell.mjs ./scripts/playtest/headless-shell.mjs
 # play.mjs imports the match-3 board rules (with the package.json that makes board.js an ES module).
 COPY packages/engine-mechanics/package.json ./packages/engine-mechanics/

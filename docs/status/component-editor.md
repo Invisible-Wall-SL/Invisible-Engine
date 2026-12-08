@@ -110,6 +110,10 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-07 — **Locked Cell built-in** (Hold and Win only): the coded LOCKED plate as plain nodes
+  (a rect and a text on one 120-square cell box), which new games' Locked rows draw every locked
+  cell as. Edit a copy to restyle the plate; the board fits it to each cell. Detail:
+  [hold-and-win.md](hold-and-win.md) Recent changes, 2026-12-07.
 - 2026-12-07 — **Wedge and triangle rects, a radial repeater, and the wheel as components** (owner:
   "make it a component, so I can author it").
   - **Rect shape:** a rect's **shape** is a rectangle, a **wedge** (a slice of the circle in its
