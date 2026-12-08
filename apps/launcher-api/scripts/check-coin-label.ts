@@ -22,7 +22,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lfReaderFrom } from '../../../scripts/lib/read-lf.mjs';
 import { ZodError } from 'zod';
-import { COIN_LABEL_BOUNDS, COIN_LABEL_DEFAULTS, type CoinLabelConfig } from 'engine-layout';
+import {
+	COIN_LABEL_BOUNDS,
+	COIN_LABEL_DEFAULTS,
+	resolveCoinLabelLook,
+	type CoinLabelConfig,
+} from 'engine-layout';
 import { emptySymbolsDoc, normalizeSymbolsDoc } from '../src/lib/server/symbolsStorage.ts';
 import {
 	clearCoinLabel,
@@ -82,6 +87,7 @@ const AUTHORED: CoinLabelConfig = {
 	cash: { format: 'betMultiple', decimals: 2, trimZeros: true },
 	jackpots: { MINI: { text: 'Mini', style: { font: 'silver' } }, GRAND: { style: { size: 0.5 } } },
 	placement: { x: 0.1, y: -0.2, scale: 1.2, maxWidth: 0.8 },
+	symbols: { COL: { placement: { y: 0.25, scale: 0.9 } } },
 	animation: {
 		landPop: { enabled: true, scale: 1.4, ms: 300 },
 		countMs: 900,
@@ -90,6 +96,57 @@ const AUTHORED: CoinLabelConfig = {
 		hitMs: 300,
 	},
 };
+
+// 1c. A SYMBOL'S OWN PLACEMENT — over the shared one, field by field
+{
+	const placed = label({
+		placement: { y: 0.2 },
+		symbols: {
+			COL: { placement: { y: -0.3, x: 0.2 } },
+			// Equal to what it inherits (the shared y, the coded scale): nothing of its own is left.
+			CN: { placement: { y: 0.2, scale: COIN_LABEL_DEFAULTS.scale } },
+			' ': { placement: { y: 0.5 } },
+		},
+	});
+	check('a symbol keeps only what differs from what it inherits', placed, {
+		placement: { y: 0.2 },
+		symbols: { COL: { placement: { x: 0.2, y: -0.3 } } },
+	});
+	check(
+		'a symbol back at the coded default still differs from a moved shared placement',
+		label({ placement: { y: 0.2 }, symbols: { COL: { placement: { y: 0 } } } }),
+		{ placement: { y: 0.2 }, symbols: { COL: { placement: { y: 0 } } } },
+	);
+	check(
+		'a symbol offset is clamped like the shared one',
+		label({ symbols: { COL: { placement: { x: 5 } } } }),
+		{ symbols: { COL: { placement: { x: COIN_LABEL_BOUNDS.offset[1] } } } },
+	);
+	const config = placed!;
+	check(
+		'the symbol resolves to its own field, the shared one under it',
+		resolveCoinLabelLook(config, undefined, 'COL'),
+		{
+			...resolveCoinLabelLook(config),
+			x: 0.2,
+			y: -0.3,
+		},
+	);
+	check(
+		'another symbol resolves to the shared placement',
+		resolveCoinLabelLook(config, undefined, 'CN').y,
+		0.2,
+	);
+	check('the bake carries a symbol placement', bakeCoinLabel(config), config);
+	check(
+		'the bake drops a symbol placement of the wrong type',
+		bakeCoinLabel({ symbols: { COL: { placement: { x: 'left' } }, CN: 3 } }),
+		undefined,
+	);
+	rejects('a symbol placement of the wrong type fails the save', {
+		coinLabel: { symbols: { COL: { placement: { x: 'left' } } } },
+	});
+}
 
 // 1. PARITY
 {
@@ -303,6 +360,7 @@ rejects('a non-object block', { coinLabel: 'gold' });
 		docSignature(
 			setCoinLabel(base, {
 				animation: AUTHORED.animation,
+				symbols: AUTHORED.symbols,
 				placement: AUTHORED.placement,
 				jackpots: { GRAND: AUTHORED.jackpots!.GRAND, MINI: AUTHORED.jackpots!.MINI },
 				cash: AUTHORED.cash,
