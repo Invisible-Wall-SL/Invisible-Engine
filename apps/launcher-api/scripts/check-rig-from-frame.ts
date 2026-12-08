@@ -32,6 +32,13 @@
  *     and run in a VM) opens a cut with the settings it was cut with and sends them again on a re-cut
  *     (✂ Edit cut, then 🔄 Update rig's cut), a frame not cut yet with the last ones but no click
  *     points, a part's other frame without them; a click adds a point, and on a point takes it off.
+ * 10. Character sheets (§12 F2m): a sheet's cut has one folder per template and names the sheet as
+ *     no clip's frame; a sheet resolves to its whole picture, and a bad name, a picture gone, one
+ *     outside the project or past 4096 px is refused; a cut takes a part from its own clip's frames
+ *     or any character sheet, never another clip's, and a sheet's cut takes none; a part from a sheet
+ *     has no frame; and the page (its functions, run in a VM) puts the sheets after the clip's
+ *     frames, cuts a sheet by its name, lets a sheet's kept cut lend in a new rig's dialog, and not
+ *     once its picture is replaced.
  */
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
@@ -142,6 +149,7 @@ for (const key of [RIG_SHEET_A, RIG_SHEET_B])
 		regions: [{ name: 'torso', x: 0, y: 0, w: 9, h: 9 }],
 	};
 const store = new Map<string, { text: string; etag: string }>();
+const bytes = new Map<string, Uint8Array>();
 const remade = new Map<string, number>();
 const synced: { bundle: string; atlas: string; manifestKey?: string }[] = [];
 let syncFails = false;
@@ -149,9 +157,19 @@ mock.module(server('r2.ts'), {
 	namedExports: {
 		getObjectText: async (k: string) => store.get(k)?.text ?? null,
 		getObjectTextWithEtag: async (k: string) => store.get(k) ?? null,
-		getObjectBytes: async () => null,
+		getObjectBytes: async (k: string) => (bytes.has(k) ? { body: bytes.get(k), etag: null } : null),
+		getObjectBytesBounded: async (k: string, max: number, ifMatch?: string) => {
+			const b = bytes.get(k);
+			if (!b) return null;
+			if (ifMatch !== undefined && ifMatch !== `"${k}@${b.length}"`) return 'changed';
+			return b.length > max ? 'large' : b;
+		},
 		headObject: async (k: string) =>
-			store.has(k) ? { etag: store.get(k)!.etag, size: 1, lastModified: 0 } : null,
+			bytes.has(k)
+				? { etag: `"${k}@${bytes.get(k)!.length}"`, size: bytes.get(k)!.length, lastModified: 0 }
+				: store.has(k)
+					? { etag: store.get(k)!.etag, size: 1, lastModified: 0 }
+					: null,
 		listAllKeys: async (p: string) => [...store.keys()].filter((k) => k.startsWith(p)),
 	},
 });
@@ -197,6 +215,14 @@ const {
 	partsSheetName,
 	applyCutEdits,
 	labelCounts,
+	CHARACTER_SHEET_NAME,
+	characterSheetClip,
+	characterSheetJob,
+	characterSheetOf,
+	partSourceProblem,
+	resolveCharacterSheet,
+	characterSheetCutStale,
+	bareEtag,
 } = await import('../src/lib/server/rigFromFrame');
 type StoredCut = import('../src/lib/server/rigFromFrame').StoredCut;
 
@@ -1079,6 +1105,268 @@ check(
 			.map(([k]) => k);
 		check(
 			`9. mutant: ${label} fails '${fails}'`,
+			broken.some((k) => k.includes(fails)),
+			broken.join(' | '),
+		);
+	}
+}
+
+// 10. Character sheets (§12 F2m).
+const sheetJob = characterSheetJob('nelly.png', 'full-body-face');
+check(
+	'10. a sheet is cut into one folder per template, a job the cut takes, under the project',
+	JOB_ID.test(sheetJob) &&
+		sheetJob === characterSheetJob('nelly.png', 'full-body-face') &&
+		sheetJob !== characterSheetJob('nelly.png', 'half-body') &&
+		sheetJob !== characterSheetJob('nelly-b.png', 'full-body-face') &&
+		jobRoot('acme', 'game1', sheetJob).startsWith(`${PREFIX}/rig-from-frame/`),
+	sheetJob,
+);
+check(
+	"10. a sheet's cut names the sheet as no clip's frame; a clip's cut names no sheet",
+	characterSheetOf({ clip: characterSheetClip('nelly.png') }) === 'nelly.png' &&
+		characterSheetOf({ clip: { id: 'walk', frame: 3 } }) === null &&
+		characterSheetOf({}) === null,
+);
+check(
+	'10. a sheet is a PNG named in lower case',
+	['nelly.png', 'nelly-sheet_2.png'].every((n) => CHARACTER_SHEET_NAME.test(n)) &&
+		!['Nelly.png', '../x.png', 'a/b.png', 'a.jpg', '.png', '-a.png'].some((n) =>
+			CHARACTER_SHEET_NAME.test(n),
+		),
+);
+const sheetKey = `${PREFIX}/rig-character-sheets/nelly.png`;
+const blankPng = (width: number, height: number) =>
+	sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+		.png()
+		.toBuffer();
+bytes.set(sheetKey, new Uint8Array(await blankPng(30, 40)));
+bytes.set(`${PREFIX}/rig-character-sheets/huge.png`, new Uint8Array(await blankPng(5000, 2)));
+const sheetAt = await resolveCharacterSheet('nelly.png', scope);
+check(
+	'10. a sheet resolves to its whole picture, on a canvas its own size',
+	sheetAt.ok &&
+		sheetAt.value.pageKey === sheetKey &&
+		JSON.stringify(sheetAt.value.region) ===
+			JSON.stringify({ x: 0, y: 0, w: 30, h: 40, rotated: false, offX: 0, offY: 0 }) &&
+		sheetAt.value.canvas.join() === '30,40',
+	JSON.stringify(sheetAt),
+);
+const sheetRefused = async (name: string, s = scope) => {
+	const r = await resolveCharacterSheet(name, s);
+	return r.ok ? 0 : r.status;
+};
+check(
+	"10. a bad name, a picture gone, one outside the project's scope, one past 4096 px",
+	(await sheetRefused('../nelly.png')) === 400 &&
+		(await sheetRefused('gone.png')) === 404 &&
+		(await sheetRefused('nelly.png', { ...scope, prefixes: ['other/'] })) === 403 &&
+		(await sheetRefused('huge.png')) === 422,
+);
+const sheetVersion = sheetAt.ok ? sheetAt.value.version : '';
+const replacedSince = await resolveCharacterSheet('nelly.png', scope, 'an-older-picture');
+check(
+	"10. a sheet's version is its picture's ETag, bare; a cut of a picture replaced since the page read it is a 409",
+	sheetVersion === bareEtag(`"${sheetKey}@${bytes.get(sheetKey)!.length}"`) &&
+		!sheetVersion.includes('"') &&
+		(await resolveCharacterSheet('nelly.png', scope, sheetVersion)).ok &&
+		!replacedSince.ok &&
+		replacedSince.status === 409,
+	JSON.stringify({ sheetVersion, replacedSince }),
+);
+const staleRoot = `${PREFIX}/rig-from-frame/cs-stale-1`;
+const staleBefore = await characterSheetCutStale(staleRoot, sheetKey, sheetVersion);
+store.set(`${staleRoot}/picture.json`, {
+	text: JSON.stringify({ etag: `"${sheetVersion}"` }),
+	etag: '"p1"',
+});
+const staleSame = await characterSheetCutStale(staleRoot, sheetKey, sheetVersion);
+const staleRead = await characterSheetCutStale(staleRoot, sheetKey);
+const staleAfter = await characterSheetCutStale(staleRoot, sheetKey, 'a-new-picture');
+const staleGone = await characterSheetCutStale(
+	staleRoot,
+	`${PREFIX}/rig-character-sheets/gone.png`,
+);
+check(
+	"10. a sheet's cut is stale once its picture is replaced: not before the record, nor of a picture removed",
+	!staleBefore && !staleSame && !staleRead && staleAfter && !staleGone,
+	JSON.stringify({ staleBefore, staleSame, staleRead, staleAfter, staleGone }),
+);
+const walk = { template: 'full-body-face', clip: { id: 'walk', frame: 0 } };
+const lender = (clip: { id: string; frame: number }, names = ['torso']) => ({
+	template: 'full-body-face',
+	names,
+	clip,
+});
+check(
+	"10. a part from a frame of the cut's own clip, or from any character sheet",
+	partSourceProblem(walk, lender({ id: 'walk', frame: 46 }), 'torso') === null &&
+		partSourceProblem(walk, lender(characterSheetClip('nelly.png')), 'torso') === null &&
+		partSourceProblem(
+			{ ...walk, clip: { id: 'run', frame: 2 } },
+			lender(characterSheetClip('nelly.png')),
+			'torso',
+		) === null,
+);
+check(
+	"10. never from another clip's frame, another template's cut, one without the part or one gone",
+	partSourceProblem(walk, lender({ id: 'run', frame: 3 }), 'torso') !== null &&
+		partSourceProblem(
+			walk,
+			{ ...lender(characterSheetClip('nelly.png')), template: 'half-body' },
+			'torso',
+		) !== null &&
+		partSourceProblem(walk, lender(characterSheetClip('nelly.png'), ['head']), 'torso') !== null &&
+		partSourceProblem(walk, null, 'torso') !== null,
+);
+check(
+	"10. a sheet's cut takes no part, not even from another sheet",
+	partSourceProblem(
+		{ template: 'full-body-face', clip: characterSheetClip('nelly.png') },
+		lender(characterSheetClip('nelly-b.png')),
+		'torso',
+	) !== null,
+);
+store.set(`${PREFIX}/rig-from-frame/${sheetJob}/cut.json`, {
+	text: JSON.stringify({
+		job: sheetJob,
+		template: 'full-body-face',
+		clip: characterSheetClip('nelly.png'),
+	}),
+	etag: '"s1"',
+});
+store.set(`${PREFIX}/rig-from-frame/f2r-frame-46/cut.json`, {
+	text: JSON.stringify({
+		job: 'f2r-frame-46',
+		template: 'full-body-face',
+		clip: { id: 'walk', frame: 46 },
+	}),
+	etag: '"f46"',
+});
+const sheetFrames = await F.cutFrames('acme', 'game1', {
+	sources: { torso: sheetJob, thigh_r: 'f2r-frame-46' },
+});
+check(
+	'10. a part from a sheet has no frame; one from a frame keeps its number',
+	sheetFrames.torso === null && sheetFrames.thigh_r === 46,
+	JSON.stringify(sheetFrames),
+);
+{
+	const html = readFileSync(
+		fileURLToPath(new URL('../static/rigger/view.html', import.meta.url)),
+		'utf8',
+	);
+	const src = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+		.map((m) => m[1])
+		.join('\n');
+	const pull = (name: string): string => {
+		const m = new RegExp(`\\nfunction ${name}\\(`).exec(src);
+		if (!m) throw new Error(`view.html has no function ${name}`);
+		let depth = 0;
+		let j = src.indexOf('{', m.index);
+		for (; j < src.length; j++) {
+			if (src[j] === '{') depth++;
+			else if (src[j] === '}' && --depth === 0) break;
+		}
+		return src.slice(m.index, j + 1);
+	};
+	const code = [
+		'f2rClipCount',
+		'f2rSheetAt',
+		'f2rSheetFrame',
+		'f2rSheetLabel',
+		'f2rFrameName',
+		'f2rFrameBody',
+		'f2rSheetEtag',
+		'f2rUsable',
+	]
+		.map(pull)
+		.join('\n');
+	const sheetGuards = (code: string): Record<string, boolean> => {
+		const box = vm.createContext({
+			f2r: {
+				track: { frames: [{}, {}, {}] },
+				sheets: [
+					{ name: 'nelly.png', version: 'v1' },
+					{ name: 'pose-b.png', version: 'v2' },
+				],
+				clip: { id: 'walk' },
+				tpl: { id: 'full-body-face' },
+				cut: null,
+				saved: [
+					{ characterSheet: 'nelly.png', template: 'half-body', etag: '"other-template"' },
+					{ characterSheet: 'nelly.png', template: 'full-body-face', etag: '"e1"' },
+				],
+				fresh: true,
+				cutHere: new Set(['f2r-here']),
+			},
+		});
+		vm.runInContext(code, box, { filename: 'view.html' });
+		const run = (expr: string): unknown =>
+			JSON.parse(vm.runInContext(`JSON.stringify(${expr})`, box, { timeout: 1000 }) as string);
+		return {
+			'10. the page puts the sheets after the clip’s frames':
+				run('f2rSheetFrame("pose-b.png")') === 4 &&
+				run('f2rSheetAt(2)') === null &&
+				run('f2rFrameName(3)') === 'the character sheet nelly',
+			'10. …cuts a sheet by its name, and a clip’s frame by its clip and number':
+				alike(run('f2rFrameBody(3)'), {
+					characterSheet: 'nelly.png',
+					expect: '"e1"',
+					picture: 'v1',
+				}) && alike(run('f2rFrameBody(1)'), { clipId: 'walk', frame: 1 }),
+			"10. …saying which of the sheet's cuts it holds, this template's (none: null), and its picture":
+				alike(run('f2rFrameBody(4)'), {
+					characterSheet: 'pose-b.png',
+					expect: null,
+					picture: 'v2',
+				}) && run('f2rSheetEtag("nelly.png")') === '"e1"',
+			"10. …a sheet's kept cut lends in a new rig's dialog, as a cut made there does, and no other":
+				run('f2rUsable({ job: "cs-1", characterSheet: "nelly.png" })') === true &&
+				run('f2rUsable({ job: "f2r-here" })') === true &&
+				run('f2rUsable({ job: "f2r-old" })') === false,
+			"10. …but not once the sheet's picture is replaced":
+				run('f2rUsable({ job: "cs-1", characterSheet: "nelly.png", stale: true })') === false,
+		};
+	};
+	for (const [label, ok] of Object.entries(sheetGuards(code))) check(label, ok);
+	const mutants: [string, string, string, string][] = [
+		[
+			'the sheets placed over the clip’s frames',
+			': f2rClipCount() + k;',
+			': k;',
+			'after the clip’s frames',
+		],
+		[
+			'a sheet cut as a frame of the clip',
+			's ? { characterSheet: s.name, expect: f2rSheetEtag(s.name), picture: s.version } : ',
+			'',
+			'cuts a sheet by its name',
+		],
+		[
+			"a sheet's kept cut not lent in a new rig's dialog",
+			' || !!c.characterSheet',
+			'',
+			"a sheet's kept cut lends",
+		],
+		["a replaced sheet's cut still lent", '!c.stale && ', '', 'once the sheet'],
+		[
+			"another template's sheet cut taken as the one replaced",
+			' && x.template === f2r.tpl.id);',
+			');',
+			'this template',
+		],
+	];
+	for (const [label, from, to, fails] of mutants) {
+		if (!code.includes(from)) {
+			check(`10. mutant: ${label} (its code is in view.html)`, false, from);
+			continue;
+		}
+		const broken = Object.entries(sheetGuards(code.replace(from, to)))
+			.filter(([, ok]) => !ok)
+			.map(([k]) => k);
+		check(
+			`10. mutant: ${label} fails '${fails}'`,
 			broken.some((k) => k.includes(fails)),
 			broken.join(' | '),
 		);
