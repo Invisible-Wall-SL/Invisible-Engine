@@ -1576,6 +1576,22 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      **that part's** score, the ones near its best lit, the rest dimmed; click one to cut the part
      from it, this frame to take it back, or Esc (✕ on the status line) to stop. ✕ on a row takes it
      back too.
+   - **📎 A character sheet** lends a part no frame of the clip shows whole (a torso every frame has
+     an arm across). The **📎** at the end of the strip adds a picture of the character from your
+     computer: one figure facing the camera, ideally a PNG with its background taken off. It's kept
+     with the project, turned upright and made at most 2048 px a side. Every clip's dialog shows it
+     after the clip's frames, with its name for a number. Click it to open it like a frame: its joints
+     are tracked (drag any the tracker got wrong), then **✂ Cut** it, touch it up and **💾 Keep** it.
+     🧽 Background takes an opaque scene off it as it does a frame's. Then, on a clip's frame, click a
+     part's chip and click the sheet in the strip: the part comes from the sheet, at its own scale,
+     and 🦴 Create rig, 🔄 Update rig and 🎨 work on it as they do on a part from another frame.
+     A sheet is cut once per template, in place, so ✂ Re-cut on it changes the part in every rig
+     that takes one from it (✂ Re-cut asks first, and ↶ can't bring the old cut back). If someone
+     else cut the sheet since your page read it, your cut is refused with a note, and the sheet opens
+     as they left it. A sheet lends and never takes: no rig is made from it, and its parts can't come
+     from a frame. **🗑** on a sheet removes its picture from the project, and its cut stays, so a rig
+     taking a part from it still updates. Adding a picture under a name already in the project asks
+     before it replaces it. The old cut then stops lending until you cut the sheet again.
    - **A kept cut** made before the plan opens with every part on its own frame: once the clip is
      tracked, **★ N** on a row takes that part from frame N, the plan's, and ★ on the Parts header
      takes every such part.

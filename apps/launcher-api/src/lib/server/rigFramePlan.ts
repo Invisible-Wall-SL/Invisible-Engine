@@ -8,7 +8,7 @@ import {
 	type PartsRequest,
 	type TrackFrame,
 } from '$lib/server/rigFrameFit';
-import { jobRoot, rawLabels, type StoredCut } from '$lib/server/rigFromFrame';
+import { characterSheetOf, jobRoot, rawLabels, type StoredCut } from '$lib/server/rigFromFrame';
 import { bundlePrefixOf } from '$lib/server/rigFrameSourceStore';
 import type { IrigTarget } from '$lib/server/riggerIrigWrite';
 import { requestModules } from '$lib/server/riggerNewRig';
@@ -51,6 +51,11 @@ export async function planCutParts(o: {
 	if (typeof o.etag !== 'string' || o.etag !== read.etag)
 		throw error(409, 'The cut changed since it was opened (re-cut or saved elsewhere).');
 	const cut = JSON.parse(read.text) as StoredCut;
+	if (characterSheetOf(cut))
+		throw error(
+			400,
+			"A character sheet lends parts to a clip's cut; a rig is made from a clip's frame.",
+		);
 	const trackText = await getObjectText(`${root}/track.json`);
 	if (!trackText) throw error(404, "That cut's joints are gone: cut the frame again.");
 	const whole = await rigTemplateForNewRig(cut.template);
@@ -66,7 +71,8 @@ export async function planCutParts(o: {
 	const labelsPng = await getObjectBytes(`${root}/labels.png`);
 	if (!labelsPng) throw error(404, "That cut's label map is gone: cut the frame again.");
 	const labels = await rawLabels(labelsPng.body);
-	// Per-part frames: each part the author took from another frame, from that frame's kept cut.
+	// Per-part frames: each part the author took from another frame, from that frame's kept cut, or
+	// from a character sheet's (§12 F2m), which has no frame.
 	const sources: Record<string, PartSource> = {};
 	const frames: Record<string, number | null> = {};
 	for (const [part, other] of Object.entries(cut.sources ?? {})) {
@@ -80,8 +86,13 @@ export async function planCutParts(o: {
 		const them = JSON.parse(theirCut) as StoredCut;
 		if (them.template !== cut.template)
 			throw error(422, `The frame ${part} is taken from was cut for another template.`);
-		sources[part] = { job: other, cut: them, track: JSON.parse(theirTrack) as TrackFrame };
-		frames[part] = them.clip?.frame ?? null;
+		const sheet = characterSheetOf(them);
+		sources[part] = {
+			job: other,
+			cut: sheet ? { ...them, clip: null, characterSheet: sheet } : them,
+			track: JSON.parse(theirTrack) as TrackFrame,
+		};
+		frames[part] = sheet ? null : (them.clip?.frame ?? null);
 	}
 	const planned = refuseOnThrow('The rig cannot be fitted to this cut', () =>
 		framePartsRequest(

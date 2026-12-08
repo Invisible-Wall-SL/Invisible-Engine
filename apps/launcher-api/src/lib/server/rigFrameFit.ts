@@ -237,8 +237,13 @@ function meanOf(pts: readonly P[]): P {
 }
 
 /** Why the head cannot be cut from the frame (`cut`'s clip frame): it has no face tracked. */
-function noFace(frame: number | undefined): string {
-	return `the head is cut from ${frame === undefined ? 'this frame' : `frame ${frame}`}, where no face is tracked: click the head's frame chip in the Parts list, then a frame where the face shows`;
+function noFace(frame: number | undefined, sheet?: string): string {
+	const from = sheet
+		? `the character sheet ${sheet}`
+		: frame === undefined
+			? 'this frame'
+			: `frame ${frame}`;
+	return `the head is cut from ${from}, where no face is tracked: click the head's frame chip in the Parts list, then a frame where the face shows`;
 }
 
 /**
@@ -760,7 +765,13 @@ export interface CutProp extends RigFitProp {
 /** Another frame's kept cut a part is taken from (per-part frames): its job, cut and joints. */
 export interface PartSource {
 	job: string;
-	cut: { names: string[]; size: [number, number]; clip?: { frame: number } | null };
+	/** A character sheet's cut (§12 F2m) names the sheet, and no clip. */
+	cut: {
+		names: string[];
+		size: [number, number];
+		clip?: { frame: number } | null;
+		characterSheet?: string;
+	};
 	track: TrackFrame;
 }
 
@@ -1191,7 +1202,8 @@ export function framePartsRequest(
 		};
 		if (part === 'head') {
 			const theirs = j2.value.face;
-			if (!theirs) return { ok: false, problem: noFace(src.cut.clip?.frame) };
+			if (!theirs)
+				return { ok: false, problem: noFace(src.cut.clip?.frame, src.cut.characterSheet) };
 			// The face drawn on that frame's head, carried into this frame's world as its image is.
 			const here = framePlacements(t, lengthened, ['head']);
 			if (!here.ok) return here;
