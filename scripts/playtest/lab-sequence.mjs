@@ -222,9 +222,13 @@ export const LAB_WS_HOOK = `(() => {
 export const ARCADE_LAB_DEFAULTS = {
 	/** Play (the room `running`, the own player in it) this long between Reset and the reading. */
 	playSeconds: 60,
-	/** The level mount is one frame creating this many objects; Reset waits for it to have passed. */
+	/**
+	 * The level has mounted once the probe counts `play` frames (`perf: 10`: the frames after the
+	 * level's first tick and its loading tail), or once one frame created this many objects (the
+	 * mount frame of a runtime before it). Reset waits for it to have passed.
+	 */
 	mountCreated: 5000,
-	/** Quiet polls after the mount frame before Reset. */
+	/** Quiet polls after the mount before Reset. */
 	mountQuiet: 2,
 	/** A level that has not mounted after this long is played from anyway, and the run says so. */
 	mountMs: 120_000,
@@ -262,6 +266,7 @@ const PROBE = `(() => {
 	return {
 		frames: work.reduce((n, w) => n + (w?.frames ?? 0), 0),
 		createdSprites: Math.max(0, ...work.map((w) => w?.perFrame?.createdSprites?.max ?? 0)),
+		play: r.play?.frames ?? 0,
 	};
 })()`;
 
@@ -289,8 +294,8 @@ const ROOM = `(() => {
  * Plays an ARCADE online lab on `page` (booting or booted with `?perf=1` and a room to join):
  *   1. boot: the probe reports frames; a runtime that fell back to stale data stops the run;
  *   2. wait for the room `running` with the own player in it;
- *   3. press Space (the start screen's tap) until the level mounts (a frame creating
- *      `mountCreated` objects) and `mountQuiet` quiet polls have passed; take the MOUNT reading
+ *   3. press Space (the start screen's tap) until the level mounts (`play` frames counted, or a
+ *      frame creating `mountCreated` objects) and `mountQuiet` quiet polls have passed; take the MOUNT reading
  *      (boot to the mount, no Reset before it), then Reset (probe and socket counts);
  *   4. play `input` for `playSeconds` on the real frame clock, sampling the room each second;
  *   5. take the PLAY reading and the socket counts.
@@ -346,7 +351,7 @@ export async function playArcadeLabSequence(page, options = {}) {
 	while (Date.now() - mountStart < o.mountMs) {
 		await sleep(o.pollMs);
 		const p = await page.evaluate(PROBE).catch(() => null);
-		if (p && p.createdSprites >= o.mountCreated && quiet < 0) quiet = 0;
+		if (p && (p.play > 0 || p.createdSprites >= o.mountCreated) && quiet < 0) quiet = 0;
 		else if (quiet >= 0) quiet++;
 		// The level draws once a tap has passed the start screen (the first tap), as for a player.
 		else await nudge();
