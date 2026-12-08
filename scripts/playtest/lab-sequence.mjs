@@ -1,8 +1,8 @@
 // The Invisible Profiler lab sequence (P6, docs/design/invisible-profiler.md §6): what a lab run
 // plays on a game opened with `?perf=1`, ending in the probe's reading. Written against a SUBSET of
 // Playwright's `Page` — `evaluate(expression: string)` and `keyboard.press(key)` — so the same
-// sequence runs on the local headless shell (`lab-run.mjs`'s CDP adapter) and, in P7, on a real
-// phone on BrowserStack Automate (`browserstack.mjs`, a remote Playwright page).
+// sequence runs on the local headless shell (`lab-run.mjs`'s CDP adapter) and, in P7, on a remote
+// browser (BrowserStack Automate's real phones) by handing it a real Playwright page.
 //
 // The sequence, on the real frame clock (never `?ie_determinism`: its clock is virtual, so JS ms
 // would read 0):
@@ -71,11 +71,8 @@ export async function playLabSequence(page, options = {}) {
 	const o = { ...LAB_DEFAULTS, rounds: true, log: () => {}, ...options };
 	const phases = () => page.evaluate(PHASES);
 	const press = () => page.keyboard.press('Space');
-	/**
-	 * A tap in the middle of the page, for a screen that waits for a tap and ignores Space. The page
-	 * names its middle (`centre`, a phone's own viewport) or is the local shell's 1280×720.
-	 */
-	const tap = page.mouse?.click ? () => page.mouse.click(...(page.centre?.() ?? [640, 360])) : null;
+	/** A tap in the middle of the page, for a screen that waits for a tap and ignores Space. */
+	const tap = page.mouse?.click ? () => page.mouse.click(640, 360) : null;
 	const run = { holds: 0, spins: 0, feature: 'not tried', presses: 0 };
 
 	const booted = Date.now();

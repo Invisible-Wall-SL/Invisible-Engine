@@ -12,15 +12,9 @@
 # on demand only. It builds the runtime itself, runs three times and compares with the committed baseline
 # (scripts/playtest/fixtures/salmons-lab-baseline.json); it posts nothing and needs no secret.
 #
-# Cloud phones (P7, `cloud`): the same sequence on real phones on BrowserStack Automate
-# (scripts/playtest/browserstack.mjs), on demand only — device minutes cost money, and cloud numbers
-# are not judged against a budget until calibrated against an owned phone. Each reading is labelled
-# with the phone and compared only with that phone's earlier lab readings.
-#
-# SECRETS: the current-games harness's own two — PIPELINE_GAMES_URL (the launcher is its origin) and
-# PIPELINE_CI_TOKEN (opens each game's 2-hour lab session) — and, for `cloud` only,
-# BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY (an Automate plan with real mobile devices). It
-# reads nothing from R2 and posts only readings.
+# SECRETS: the current-games harness's own two, no new one — PIPELINE_GAMES_URL (the launcher is its
+# origin) and PIPELINE_CI_TOKEN (opens each game's 2-hour lab session). It reads nothing from R2 and
+# posts only readings.
 
 name: Profiler lab run
 
@@ -37,13 +31,9 @@ on:
         description: Run the Salmons lab (local game server, three runs) instead of the games
         type: boolean
         default: false
-      cloud:
-        description: "Real phones on BrowserStack instead of the runner, '<device>@<OS version>' comma-separated (e.g. Samsung Galaxy S24@14.0,iPhone 15@17)"
-        type: string
-        default: ''
 
 concurrency:
-  group: profiler-lab-${{ inputs.game || 'all' }}${{ inputs.cloud && '-cloud' || '' }}
+  group: profiler-lab-${{ inputs.game || 'all' }}
   cancel-in-progress: false
 
 permissions:
@@ -82,7 +72,7 @@ jobs:
 
   run:
     needs: list
-    if: needs.list.outputs.games != '[]' && !inputs.cloud
+    if: needs.list.outputs.games != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -131,46 +121,6 @@ jobs:
         if: always()
         with:
           name: profiler-lab-${{ matrix.game }}
-          retention-days: 7
-          path: lab
-
-  # One game at a time, its phones in turn: an Automate plan runs as many sessions at once as it
-  # has parallels, and a queued session waits rather than fails.
-  cloud:
-    needs: list
-    if: needs.list.outputs.games != '[]' && inputs.cloud
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        game: ${{ fromJSON(needs.list.outputs.games) }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Cloud lab run ${{ matrix.game }}
-        timeout-minutes: 110
-        env:
-          PIPELINE_GAMES_URL: ${{ secrets.PIPELINE_GAMES_URL }}
-          PIPELINE_CI_TOKEN: ${{ secrets.PIPELINE_CI_TOKEN }}
-          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
-          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-          GAME: ${{ matrix.game }}
-          CLOUD: ${{ inputs.cloud }}
-        run: |
-          for name in BROWSERSTACK_USERNAME BROWSERSTACK_ACCESS_KEY; do
-            [ -n "${!name}" ] || { echo "::error::missing secret $name"; exit 1; }
-          done
-          node --experimental-strip-types --no-warnings --import ./scripts/ts-loader.mjs \
-            scripts/playtest/lab-run.mjs --game "$GAME" --cloud "$CLOUD" --out lab
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: profiler-lab-cloud-${{ matrix.game }}
           retention-days: 7
           path: lab
 

@@ -20,9 +20,8 @@ project's readings and builds give a ranked list of what to cut — severity, a 
 "unmeasured"), the owner, the evidence — on a **Findings** tab, and **Compare** puts any two
 readings side by side. Step **P5 "File as bug" built 2026-11-18**: each finding opens Bug Reports'
 own form filled in — a game or a pipeline bug, its area from the owner — once per finding, and the
-readings and builds it cites are kept while the bug exists. **P7 "Cloud phones" built 2026-12-08,
-unverified** (was parked 2026-11-25 on Live only): the lab run plays on real BrowserStack Automate
-phones on demand (`lab-run.mjs --cloud`), each phone's lab readings compared only with its own. Step **P8
+readings and builds it cites are kept while the bug exists. **P7 parked 2026-11-25**: the owner
+tests cloud phones by hand on BrowserStack Live, through an ordinary capture session. Step **P8
 "Arcade phases" built 2026-11-26** (#1933): an arcade game's reading (`perf: 8`, `kind:
 'arcade'`) is split into `menu` and `play` with what its sim and room did per frame, and the
 launcher shows, budgets and judges it so; a slot reading is unchanged. Step **P9 "Network" built
@@ -441,21 +440,11 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
    its finding. Left open: a filed bug is a snapshot (its text is not updated, and it is not resolved
    when the finding drops out); a deleted bug leaves its evidence kept; there is still no "dismissed"
    state for a finding nobody will fix.
-9. **P7 — Cloud phones: built 2026-12-08, never run against BrowserStack.** Owner steps: confirm the
-   account's plan includes Automate with real mobile devices (Live alone cannot run a script), and
-   add the `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY` Actions secrets. Then dispatch
-   "Profiler lab run" with `cloud` = one Android phone and one iPhone on one game. Unverified:
-   - **iOS connects through `chromium.connect`** on the Playwright endpoint, as BrowserStack's own
-     non-Chromium samples do; their iOS docs show only their SDK runner. If the first iPhone run
-     refuses the connection, this is the line to change (`browserstack.mjs`).
-   - **The Playwright pin** (`playwright-core` 1.57.0, the version BrowserStack's sample repo pins):
-     if Automate refuses the client version, move the pin.
-   - **Space on a phone.** The sequence presses Space (CDP key events on Android, Playwright's on
-     iOS, both listed as supported) and taps the middle of the phone's own viewport for a hold.
-   - **Calibration** (design, "What to trust") is not done: cloud readings are `lab`, so no budget,
-     Devices group or fps rule reads them. A `source: cloud` judged on fps waits for it.
-   - **Nightly** cloud runs are not scheduled; add a schedule (a default matrix) once a run is
-     verified and the plan's minutes are known.
+9. **P7 — Cloud phones (parked 2026-11-25).** The owner chose BrowserStack **Live** (manual, one
+   user) over Automate: phones are tested by hand through a capture session's **Copy link** (see
+   the guide, "Capture on a cloud phone"). The scripted run needs an Automate plan with mobile
+   devices and the `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY` Actions secrets; the lab
+   script already takes a Playwright-shaped page, so the adapter is the only missing piece.
 
 10. **The nightly lab run has been red since its first night (2026-11-19) — fixed on
     `claude/project-thread-n4j1ys`, unverified on CI.** Diagnosed 2026-12-07 from the run logs (18
@@ -492,23 +481,6 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
   holds test rooms; widen `LAB_TOLERANCE` (item 1) as the arcade readings come in.
 
 ## Recent changes
-
-- 2026-12-08 — **P7 "Cloud phones" built** (branch `claude/project-thread-3xurgo`, unverified on
-  BrowserStack): `scripts/playtest/browserstack.mjs` opens a session on a real phone on BrowserStack
-  Automate (`_android.connect` + Chrome on Android, `chromium.connect` + Safari caps on iOS, video
-  off, session marked passed / failed, credentials scrubbed from every line it returns) and hands
-  `lab-sequence.mjs` the page; `lab-run.mjs --cloud '<device>@<OS>[,…]'` plays each game on each
-  phone and labels the lab session `cloud · BrowserStack · <phone> · <OS>`. The sequence's hold tap
-  uses the page's own centre (`page.centre()`). Launcher: `labRig` (`profilerLab.ts`) tells the
-  runner from each phone by that label, and `previousLabReading`, the **Lab runs** card (the phone
-  named, "fps: not calibrated") and the **Regression** rule's lab counts pair readings only within
-  one rig (a phone's finding id carries the phone; the runner's is unchanged). Workflow: a `cloud`
-  input and a `cloud` job (one game at a time, its phones in turn, secrets
-  `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY`) — a workflow edit fails `current-games` by
-  design, so it needs an admin merge as #1739 did. `playwright-core` 1.57.0 joins the root
-  devDependencies. Gates: `check:profiler` 126/126 (rig pairing), `check-profiler-findings` 26/26
-  (15b: a phone is never paired with the runner), `check:playtest-teardown`, `check:svelte` at its
-  baseline.
 
 - 2026-12-07 — **Nightly lab run fixed** (open item 10, branch `claude/project-thread-n4j1ys`): the
   CI list carries `onlineRuntime` and the workflow filters on it (and retries); the lab counts every

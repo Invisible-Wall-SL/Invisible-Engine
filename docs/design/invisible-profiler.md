@@ -297,10 +297,6 @@ Each step is one PR, usable on its own.
    Automate. Cloud phones are tested by hand through an ordinary capture session, so their
    readings land in the Profiler like any phone's. The scripted plan below waits for an Automate
    plan with mobile devices.
-7. **P7 unparked (owner, 2026-12-08):** the studio has a BrowserStack account for the scripted run.
-   The adapter lives in `scripts/playtest/browserstack.mjs` (the lab runs from CI, not from the
-   launcher), and until calibration a cloud reading is a `lab` reading labelled with its phone, not
-   a `source: cloud` one, so nothing judges its fps.
 
 ## Cloud phones — real devices from an online service (P7)
 

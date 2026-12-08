@@ -154,22 +154,6 @@ refuses forcing today, so that step is skipped.
 - Fps is never compared ("fps: not comparable"): the runner draws without a real graphics chip and
   its fps swings about 2× from run to run, while the counts stay steady. Judge fps on a phone.
 
-#### Lab runs on cloud phones (BrowserStack Automate)
-
-The same run can play on real phones on BrowserStack Automate. Open **Profiler lab run** → **Run
-workflow**, type the game key (empty runs every live game) and, under **cloud**, the phones as
-`<device>@<OS version>`, comma-separated, as BrowserStack lists them for Playwright, e.g.
-`Samsung Galaxy S24@14.0,iPhone 15@17`. It runs on demand only: phone minutes cost money.
-
-- Each phone's reading arrives as `lab`, with the device label
-  `cloud · BrowserStack · <phone> · <OS>`.
-- **Lab runs** lists it apart from the runner's, with the phone named beside the game key, and
-  compares it only with the previous lab run of the same game **on the same phone**.
-- Its fps reads "fps: not calibrated": it is a real phone, but it is not judged against a budget
-  until the service has been checked against a phone we own.
-- It needs the `BROWSERSTACK_USERNAME` and `BROWSERSTACK_ACCESS_KEY` repository secrets and an
-  Automate plan with real mobile devices (BrowserStack **Live** alone is not enough).
-
 ### Read the list
 
 8. **Readings (`<n>`)** lists every reading of the project, newest first. The columns:
