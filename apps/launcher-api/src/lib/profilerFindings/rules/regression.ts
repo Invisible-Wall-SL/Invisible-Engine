@@ -15,7 +15,7 @@
 import { MIN_PHASE_FRAMES } from '../../profilerBudgets';
 import { PERF_PHASES, type PerfReportListItem } from '../../profiler';
 import { buildDiff, previousBuild, readingOnBuild } from '../../profilerBuilds';
-import { labComparison } from '../../profilerLab';
+import { labComparison, labRig } from '../../profilerLab';
 import { mbOf } from '../facts';
 import {
 	BUILD_CHANGES,
@@ -114,10 +114,14 @@ export const regression: Rule = (ctx) => {
 			readings.filter((r) => r.source !== 'lab'),
 			ctx.builds,
 		);
-		const labs = stampsNewestFirst(
-			readings.filter((r) => r.source === 'lab' && r.counts),
-			ctx.builds,
-		);
+		// Per rig (the shared runner, each cloud phone): a phone's counts are never paired with the
+		// runner's.
+		const labsByRig = [
+			...groupBy(
+				readings.filter((r) => r.source === 'lab' && r.counts),
+				(r) => labRig(r),
+			),
+		].map(([rig, rs]) => [rig, stampsNewestFirst(rs, ctx.builds)] as const);
 		const fpsNow = groupBy(phones[0]?.readings ?? [], deviceOf);
 		const fpsBefore = groupBy(phones[1]?.readings ?? [], deviceOf);
 		for (const [device, list] of fpsNow) {
@@ -157,40 +161,44 @@ export const regression: Rule = (ctx) => {
 		}
 		const newest = (rs: PerfReportListItem[] | undefined) =>
 			rs && [...rs].sort((x, y) => y.capturedAt.localeCompare(x.capturedAt))[0];
-		const labNow = newest(labs[0]?.readings);
-		const labBefore = newest(labs[1]?.readings);
-		if (labNow?.counts && labBefore?.counts) {
-			const up = labComparison(labNow.counts, labBefore.counts).filter(
-				(row) => row.changed && (row.delta ?? 0) > 0,
-			);
-			if (up.length) {
-				const draws =
-					up.find(
-						(row) => row.key === 'draws' && (row.phase === 'spinning' || row.phase === 'play'),
-					) ?? up.find((row) => row.key === 'draws');
-				const g = grown(ctx, labNow, labBefore);
-				out.push({
-					id: `regression:counts:${game}:${labBefore.buildVersion}>${labNow.buildVersion}`,
-					subject: `regression:counts:${game}`,
-					rule: 'regression',
-					severity: 'medium',
-					title: `Lab counts up in ${stampLabel(labNow)} over ${stampLabel(labBefore)}${game ? ` (${game})` : ''}`,
-					detail: [
-						...up.map((row) => `${row.phase} ${row.label}: ${row.previous} → ${row.value}`),
-						...(g.length ? [`Grew: ${g.join(', ')}.`] : []),
-					],
-					evidence: [readingRef(labNow), readingRef(labBefore)],
-					estimate: draws
-						? {
-								value: draws.delta ?? 0,
-								unit: 'draws',
-								basis: `${draws.phase} draws a frame added since ${stampLabel(labBefore)}`,
-							}
-						: null,
-					owner: BUILD_CHANGES,
-					deviceClass: labNow.deviceClass,
-					gameKey: game || null,
-				});
+		for (const [rig, labs] of labsByRig) {
+			// The runner's ids are unchanged (a bug filed on one still matches); a phone's carry it.
+			const rigPart = rig ? `:${rig.toLowerCase().replace(/[^a-z0-9.]+/g, '-')}` : '';
+			const labNow = newest(labs[0]?.readings);
+			const labBefore = newest(labs[1]?.readings);
+			if (labNow?.counts && labBefore?.counts) {
+				const up = labComparison(labNow.counts, labBefore.counts).filter(
+					(row) => row.changed && (row.delta ?? 0) > 0,
+				);
+				if (up.length) {
+					const draws =
+						up.find(
+							(row) => row.key === 'draws' && (row.phase === 'spinning' || row.phase === 'play'),
+						) ?? up.find((row) => row.key === 'draws');
+					const g = grown(ctx, labNow, labBefore);
+					out.push({
+						id: `regression:counts:${game}${rigPart}:${labBefore.buildVersion}>${labNow.buildVersion}`,
+						subject: `regression:counts:${game}${rigPart}`,
+						rule: 'regression',
+						severity: 'medium',
+						title: `Lab counts up in ${stampLabel(labNow)} over ${stampLabel(labBefore)}${game ? ` (${game}${rig ? ` · ${rig}` : ''})` : ''}`,
+						detail: [
+							...up.map((row) => `${row.phase} ${row.label}: ${row.previous} → ${row.value}`),
+							...(g.length ? [`Grew: ${g.join(', ')}.`] : []),
+						],
+						evidence: [readingRef(labNow), readingRef(labBefore)],
+						estimate: draws
+							? {
+									value: draws.delta ?? 0,
+									unit: 'draws',
+									basis: `${draws.phase} draws a frame added since ${stampLabel(labBefore)}`,
+								}
+							: null,
+						owner: BUILD_CHANGES,
+						deviceClass: labNow.deviceClass,
+						gameKey: game || null,
+					});
+				}
 			}
 		}
 	}

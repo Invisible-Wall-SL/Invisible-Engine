@@ -5,7 +5,7 @@
 //
 //   node --experimental-strip-types --no-warnings --import ./scripts/ts-loader.mjs \
 //     scripts/playtest/lab-run.mjs (--game <key>[,<key>…] | --all) [--out <dir>] [--chrome <exe>] \
-//     [--spins 10] [--idle 20] [--no-post]
+//     [--spins 10] [--idle 20] [--no-post] [--cloud '<device>@<OS version>[,…]']
 //
 // Env (the current-games harness's own, no new secret): PIPELINE_GAMES_URL
 // (https://<launcher>/api/pipeline/games — the launcher is its origin) and PIPELINE_CI_TOKEN, the
@@ -18,8 +18,12 @@
 //
 // The reading is posted from here with the session token, not by the probe: the game URL carries
 // no `perfsession`, so the probe never sends on its own (a page hidden as the browser closes would
-// leave a second reading). P7 swaps `openLabPage` for a remote Playwright browser; the sequence and
-// the post stay as they are.
+// leave a second reading).
+//
+// `--cloud` (P7) plays each game on each named real phone on BrowserStack Automate instead
+// (`browserstack.mjs`, env BROWSERSTACK_USERNAME / BROWSERSTACK_ACCESS_KEY): the same sequence and
+// post, the session labelled `cloud · BrowserStack · <device> · <OS>` so the Profiler compares a
+// phone's lab readings only with that phone's (`labRig`), never with the shared runner's.
 //
 // An online arcade game whose room waits for a person (Salmons' start menu asks a class before the
 // join, and nothing is drawn before it) is named in `ROOM_LABS`: its lab joins a TEST room with a
@@ -27,7 +31,8 @@
 // scripted input). Any other free-play game idles on its boot screen.
 //
 // Output: <out>/<game>.json (the run, the counts, the post outcome) and <out>/<game>.report.json
-// (the reading). Exit 1 when any game failed.
+// (the reading); on a cloud phone <out>/<game>@<device>.json and .report.json. Exit 1 when any
+// game failed.
 
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -42,6 +47,7 @@ import { perfSenderTo } from '../../apps/lines/src/game/perfSendCore.ts';
 import { openPage } from '../current-games/lib/browser.mjs';
 import { listGames } from '../current-games/lib/games.mjs';
 import { serveSnapshot, startTestServer, testServerTree } from '../current-games/lib/serve.mjs';
+import { cloudLabel, openCloudPage, parseCloudDevice } from './browserstack.mjs';
 import { headlessShell } from './headless-shell.mjs';
 import {
 	LAB_DEFAULTS,
@@ -63,6 +69,7 @@ const { values: opt } = parseArgs({
 		spins: { type: 'string', default: String(LAB_DEFAULTS.spins) },
 		idle: { type: 'string', default: String(LAB_DEFAULTS.idleSeconds) },
 		'no-post': { type: 'boolean', default: false },
+		cloud: { type: 'string' },
 	},
 });
 if (!opt.game && !opt.all && !opt.local) {
@@ -73,9 +80,25 @@ if (opt.local && !opt.runtime) {
 	console.error('--local needs --runtime <built apps/lines>');
 	process.exit(2);
 }
+const cloudDevices = opt.cloud
+	? opt.cloud
+			.split(',')
+			.map((d) => d.trim())
+			.filter(Boolean)
+			.map((d) => parseCloudDevice(d) ?? d)
+	: [];
+const notDevices = cloudDevices.filter((d) => typeof d === 'string');
+if (notDevices.length || (opt.cloud !== undefined && !cloudDevices.length)) {
+	console.error(`--cloud takes '<device>@<OS version>[,…]', e.g. 'Samsung Galaxy S24@14.0'`);
+	process.exit(2);
+}
+if (cloudDevices.length && opt.local) {
+	console.error('--cloud plays published games: it needs --game or --all, not --local');
+	process.exit(2);
+}
 const out = resolve(opt.out);
 mkdirSync(out, { recursive: true });
-const CHROME = headlessShell(opt.chrome);
+const CHROME = cloudDevices.length ? null : headlessShell(opt.chrome);
 /** The beat a kind's mock forces into a feature (`/force?beat=`), where its mock has one. */
 const FEATURE_BEAT = { holdAndWin: 'trigger' };
 /**
@@ -139,7 +162,7 @@ async function launcherBase() {
 	return new URL(games).origin;
 }
 
-async function openLabSession(base, game) {
+async function openLabSession(base, game, cloud) {
 	const res = await fetch(`${base}/api/pipeline/profiler-lab`, {
 		method: 'POST',
 		headers: {
@@ -148,7 +171,9 @@ async function openLabSession(base, game) {
 		},
 		body: JSON.stringify({
 			game,
-			label: `lab · ${process.env.GITHUB_ACTIONS ? 'CI' : hostname()}`,
+			label: cloud
+				? `cloud · ${cloudLabel(cloud)}`
+				: `lab · ${process.env.GITHUB_ACTIONS ? 'CI' : hostname()}`,
 		}),
 		signal: AbortSignal.timeout(60_000),
 	});
@@ -239,10 +264,20 @@ async function localGame(key, work) {
 	};
 }
 
-async function playOne(key, listedKind, base) {
+/** `Samsung Galaxy S24@14.0` → `samsung-galaxy-s24-14.0`, for the run's file names. */
+const deviceSlug = (d) => `${d.name}-${d.osVersion}`.toLowerCase().replace(/[^a-z0-9.]+/g, '-');
+
+async function playOne(key, listedKind, base, cloud) {
 	let kind = listedKind;
 	const work = mkdtempSync(join(tmpdir(), 'lab-run-'));
-	const result = { game: key, kind, startedAt: new Date().toISOString(), ok: false };
+	const file = cloud ? `${key}@${deviceSlug(cloud)}` : key;
+	const result = {
+		game: key,
+		...(cloud ? { device: cloudLabel(cloud) } : {}),
+		kind,
+		startedAt: new Date().toISOString(),
+		ok: false,
+	};
 	let local;
 	let page;
 	try {
@@ -254,15 +289,25 @@ async function playOne(key, listedKind, base) {
 			kind = local.game.gameType ?? kind;
 			result.kind = kind;
 		} else {
-			session = await openLabSession(base, key);
+			session = await openLabSession(base, key, cloud);
 			cardUrl = session.game.url;
 		}
 		const room = new URL(cardUrl).searchParams.has('rooms_url') ? ROOM_LABS[key] : undefined;
 		const url = labUrl(cardUrl, room);
-		console.log(`▶ ${key} (${kind ?? 'kind?'}) ${redact(cardUrl)}${room ? ' · test room' : ''}`);
-		page = await openLabPage(join(work, 'profile'), { socketHook: !!room });
+		console.log(
+			`▶ ${key} (${kind ?? 'kind?'}) ${redact(cardUrl)}${room ? ' · test room' : ''}${cloud ? ` · ${cloudLabel(cloud)}` : ''}`,
+		);
+		page = cloud
+			? await openCloudPage(cloud, {
+					build: `Profiler lab ${new Date().toISOString().slice(0, 10)}`,
+					name: key,
+					socketHook: room ? LAB_WS_HOOK : null,
+					LabRunError,
+				})
+			: await openLabPage(join(work, 'profile'), { socketHook: !!room });
+		if (page.details) result.session = await page.details();
 		await page.goto(url.toString());
-		const log = (line) => console.log(`  ${key}: ${line}`);
+		const log = (line) => console.log(`  ${file}: ${line}`);
 		const { text, run } = room
 			? await playArcadeLabSequence(page, { log })
 			: await playLabSequence(page, {
@@ -280,13 +325,15 @@ async function playOne(key, listedKind, base) {
 				? ['loading', 'lobby', 'menu', 'play', 'spectate']
 				: ['idle', 'spinning', 'round'];
 		result.fps = {
-			note: 'not comparable: a shared runner swings ~2× run to run',
+			note: cloud
+				? 'a real phone: comparable with this phone only, until calibrated'
+				: 'not comparable: a shared runner swings ~2× run to run',
 			...Object.fromEntries(
 				fpsPhases.filter((p) => report[p]?.frames).map((p) => [p, report[p].fps]),
 			),
 		};
 		result.counts = perfCounts(report, report.kind === 'arcade' ? 'arcade' : 'slot');
-		writeFileSync(join(out, `${key}.report.json`), text);
+		writeFileSync(join(out, `${file}.report.json`), text);
 		if (session && !opt['no-post']) {
 			const sent = await perfSenderTo(base, session.token).send(text);
 			result.posted = sent;
@@ -297,19 +344,21 @@ async function playOne(key, listedKind, base) {
 		result.error = scrub(e instanceof Error ? e.message : String(e));
 		if (page) result.console = page.consoleLines.slice(-10).map(scrub);
 		if (page)
-			writeFileSync(join(out, `${key}.failed.png`), await page.screenshot().catch(() => ''));
+			writeFileSync(join(out, `${file}.failed.png`), await page.screenshot().catch(() => ''));
 	} finally {
-		await page?.close().catch(() => undefined);
+		await (
+			page?.finish ? page.finish(result.ok, result.error ?? 'lab sequence played') : page?.close()
+		)?.catch(() => undefined);
 		await local?.close();
 		// Windows can hold the shell's profile a moment after it exits: a leftover temp dir is harmless.
 		try {
 			rmSync(work, { recursive: true, force: true, maxRetries: 5 });
 		} catch {
-			console.warn(`  ${key}: could not remove ${work}`);
+			console.warn(`  ${file}: could not remove ${work}`);
 		}
 	}
 	result.endedAt = new Date().toISOString();
-	writeFileSync(join(out, `${key}.json`), JSON.stringify(result, null, '\t'));
+	writeFileSync(join(out, `${file}.json`), JSON.stringify(result, null, '\t'));
 	return result;
 }
 
@@ -327,14 +376,19 @@ else {
 }
 
 const results = [];
-for (const t of targets) results.push(await playOne(t.key, t.kind, base));
+for (const t of targets) {
+	if (!cloudDevices.length) results.push(await playOne(t.key, t.kind, base));
+	for (const d of cloudDevices) results.push(await playOne(t.key, t.kind, base, d));
+}
 
 const fmt = (c) =>
 	c
 		? `draws ${c.draws} · passes ${c.passes} · uploads ${c.textureUploads} · GL calls ${c.calls} · JS ${c.jsMs} ms`
 		: '—';
 for (const r of results) {
-	console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.game}${r.error ? ` — ${r.error}` : ''}`);
+	console.log(
+		`${r.ok ? 'PASS' : 'FAIL'}  ${r.game}${r.device ? ` · ${r.device}` : ''}${r.error ? ` — ${r.error}` : ''}`,
+	);
 	if (r.counts) {
 		for (const [phase, c] of Object.entries(r.counts)) {
 			if (phase !== 'textureMb' && (c || phase === 'idle' || phase === 'spinning'))

@@ -68,6 +68,7 @@ import {
 	ARCADE_COUNT_KEYS,
 	LAB_TOLERANCE,
 	labComparison,
+	labRig,
 	perfCounts,
 	previousLabReading,
 	withinLabTolerance,
@@ -1443,6 +1444,18 @@ test('13. a lab reading compares with the previous lab reading of its game and s
 	assert.equal(previousLabReading(items, items[0])?.id, 'before');
 	assert.equal(previousLabReading(items, items[5]), null, 'the first has none');
 	assert.equal(previousLabReading(items, items[1]), null, 'a phone reading is not compared');
+	const phone = 'cloud · BrowserStack · iPhone 15 · iOS 17';
+	assert.equal(labRig({ label: phone }), 'BrowserStack · iPhone 15 · iOS 17');
+	assert.equal(labRig({ label: 'lab · CI' }), '', 'CI and a local shell are one rig');
+	assert.equal(labRig({ label: null }), '');
+	const rigs = [
+		r('cloud-now', 6, { label: phone }),
+		r('runner', 5, { label: 'lab · CI' }),
+		r('cloud-before', 2, { label: phone }),
+		r('other-phone', 4, { label: 'cloud · BrowserStack · Pixel 9 · Android 15.0' }),
+	];
+	assert.equal(previousLabReading(rigs, rigs[0])?.id, 'cloud-before', 'the same phone only');
+	assert.equal(previousLabReading(rigs, rigs[1]), null, 'the runner is never paired with a phone');
 	const rows = labComparison(counts(95, 7), counts(80, 5));
 	const draws = rows.find((x) => x.phase === 'spinning' && x.key === 'draws');
 	assert.deepEqual([draws?.delta, draws?.changed], [15, true]);

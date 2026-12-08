@@ -6,6 +6,7 @@
 		LAB_COUNT_LABELS,
 		LAB_PHASES,
 		labComparison,
+		labRig,
 		previousLabReading,
 		type LabCountRow,
 		type PerfCounts,
@@ -13,8 +14,9 @@
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 
 	/**
-	 * Invisible Profiler lab runs (P6): per game, the newest `lab` reading's counts beside the
-	 * previous lab reading of the same game and switches. Fps is never compared here.
+	 * Invisible Profiler lab runs (P6, P7): per game and rig (the shared runner or a cloud phone), the
+	 * newest `lab` reading's counts beside the previous lab reading of the same game, rig and
+	 * switches. Fps is never compared here.
 	 */
 	const { readings }: { readings: PerfReportListItem[] } = $props();
 
@@ -22,9 +24,11 @@
 	const lab = $derived(
 		readings.filter((r): r is LabItem => r.source === 'lab' && r.counts !== null),
 	);
-	/** The newest lab reading of each game, newest first (`readings` is newest first). */
+	/** The newest lab reading of each game and rig, newest first (`readings` is newest first). */
 	const newest = $derived(
-		lab.filter((r, i) => lab.findIndex((o) => o.gameKey === r.gameKey) === i),
+		lab.filter(
+			(r, i) => lab.findIndex((o) => o.gameKey === r.gameKey && labRig(o) === labRig(r)) === i,
+		),
 	);
 
 	const when = (iso: string) =>
@@ -46,8 +50,9 @@
 			A scripted headless run of each live game, nightly and on demand (GitHub Actions "Profiler lab
 			run"): 20 s idle, then 10 spins. Each game's newest lab reading is shown beside the previous
 			one of the same game, per frame. Compared on counts only: lab fps is not comparable, as a
-			shared runner renders in software and swings about 2× run to run. A change past the run-to-run
-			tolerance is marked.
+			shared runner renders in software and swings about 2× run to run. A cloud phone's runs
+			(BrowserStack) are listed apart, named by the phone, and compared only with that phone's. A
+			change past the run-to-run tolerance is marked.
 		</p>
 	{/snippet}
 	{#if !newest.length}
@@ -56,15 +61,17 @@
 		{#each newest as r (r.id)}
 			{@const before = previousLabReading(lab, r)}
 			{@const rows = labComparison(r.counts, before?.counts ?? null)}
+			{@const rig = labRig(r)}
 			<div class="run">
 				<p class="head">
 					<strong>{r.gameKey ?? 'game?'}</strong>
+					{#if rig}<span class="rig">{rig}</span>{/if}
 					{#if r.buildVersion}<span>v{r.buildVersion}</span>{/if}
 					<span title={r.capturedAt}>{when(r.capturedAt)}</span>
 					<span class="muted"
 						>{before
 							? `vs ${when(before.capturedAt)}`
-							: 'no earlier lab run with these switches'}</span
+							: `no earlier lab run ${rig ? 'on this phone ' : ''}with these switches`}</span
 					>
 					{#if r.counts.textureMb !== null}
 						{@const t = cell(rows, 'all', 'textureMb')}
@@ -72,9 +79,19 @@
 							>{fmt(t?.value ?? null)} texture MB {signed(t?.delta ?? null)}</span
 						>
 					{/if}
-					<span class="muted" title="A shared runner renders in software and swings ~2× run to run"
-						>fps: not comparable</span
-					>
+					{#if rig}
+						<span
+							class="muted"
+							title="A real phone, driven remotely: its fps is not judged against a budget until the service is calibrated against an owned phone"
+							>fps: not calibrated</span
+						>
+					{:else}
+						<span
+							class="muted"
+							title="A shared runner renders in software and swings ~2× run to run"
+							>fps: not comparable</span
+						>
+					{/if}
 					<a
 						href={resolve('/api/profiler/reports/[id]', { id: r.id })}
 						target="_blank"
@@ -130,6 +147,12 @@
 	}
 	.muted {
 		opacity: 0.65;
+	}
+	.rig {
+		font-size: 0.85em;
+		padding: 0 0.4em;
+		border-radius: 0.25em;
+		background: var(--surface-2, rgba(127, 127, 127, 0.15));
 	}
 	table {
 		border-collapse: collapse;

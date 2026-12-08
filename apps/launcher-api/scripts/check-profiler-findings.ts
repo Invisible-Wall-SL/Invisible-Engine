@@ -814,6 +814,48 @@ const mapArcade = (m: ReadonlyMap<string, ReportFacts>, fn: (a: ArcadeFacts) => 
 const swapMenuPlay = (m: ReadonlyMap<string, ReportFacts>) =>
 	mapArcade(m, (a) => ({ ...a, menu: a.play, play: a.menu }));
 
+test('15b. lab counts are paired within one rig: the runner, or one cloud phone', () => {
+	const phone = 'cloud · BrowserStack · Samsung Galaxy S24 · Android 14.0';
+	const lab = (id: string, over: Partial<PerfReportListItem>) =>
+		reading(id, { source: 'lab', spinning: phase(300, 9), ...over });
+	const ctx = ctxOf({
+		builds: [
+			build('b11', { build: '11', registeredAt: at(1) }),
+			build('b12', { registeredAt: at(9) }),
+		],
+		readings: [
+			lab('runner-old', { buildVersion: '11', capturedAt: at(2), counts: counts(40) }),
+			lab('phone-new', { capturedAt: at(10), label: phone, counts: counts(90) }),
+		],
+	});
+	assert.deepEqual(
+		RULES.regression(ctx).filter((f) => f.rule === 'regression'),
+		[],
+		'a phone on the new build is not a regression of the runner on the old one',
+	);
+	const both = RULES.regression(
+		ctxOf({
+			builds: ctx.builds,
+			readings: [
+				...ctx.readings,
+				lab('phone-old', {
+					buildVersion: '11',
+					capturedAt: at(3),
+					label: phone,
+					counts: counts(40),
+				}),
+				lab('runner-new', { capturedAt: at(11), counts: counts(41) }),
+			],
+		}),
+	);
+	assert.deepEqual(
+		both.map((f) => f.id),
+		['regression:counts:slots:browserstack-samsung-galaxy-s24-android-14.0:11>12'],
+		'the phone pair only: the runner stayed within tolerance; the runner keeps its old id form',
+	);
+	assert.ok(both[0].title.includes('Samsung Galaxy S24'));
+});
+
 test('14. an arcade report: menu / play timing and spikes, the sim and room work, lateness', () => {
 	const f = reportFacts({
 		perf: 8,

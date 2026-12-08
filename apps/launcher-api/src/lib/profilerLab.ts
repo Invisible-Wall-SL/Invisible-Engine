@@ -180,7 +180,20 @@ export interface LabReadingLike {
 	gameKey: string | null;
 	flags: Record<string, string>;
 	counts: PerfCounts | null;
+	/** The session's label: a cloud phone's names it (`lab-run.mjs --cloud`). */
+	label?: string | null;
 }
+
+/** How `lab-run.mjs --cloud` labels a real phone's lab session (P7). */
+export const CLOUD_LAB_LABEL_PREFIX = 'cloud · ';
+
+/**
+ * Which machine took a lab reading: `''` for the shared runner (CI or a local shell), else the cloud
+ * phone's label. Lab readings are compared only within one: a phone's counts and a software
+ * renderer's are different measurements, not a change.
+ */
+export const labRig = (r: Pick<LabReadingLike, 'label'>): string =>
+	r.label?.startsWith(CLOUD_LAB_LABEL_PREFIX) ? r.label.slice(CLOUD_LAB_LABEL_PREFIX.length) : '';
 
 const sameFlags = (a: Record<string, string>, b: Record<string, string>) => {
 	const ka = Object.keys(a).sort();
@@ -189,14 +202,16 @@ const sameFlags = (a: Record<string, string>, b: Record<string, string>) => {
 };
 
 /**
- * The lab reading taken just before `reading` on the same game with the same test switches; null
- * when there is none (or `reading` is not a lab reading).
+ * The lab reading taken just before `reading` on the same game, the same rig ({@link labRig}) and
+ * the same test switches; null when there is none (or `reading` is not a lab reading).
  */
 export function previousLabReading<T extends LabReadingLike>(items: T[], reading: T): T | null {
 	if (reading.source !== 'lab' || !reading.gameKey) return null;
+	const rig = labRig(reading);
 	let best: T | null = null;
 	for (const r of items) {
 		if (r.id === reading.id || r.source !== 'lab' || r.gameKey !== reading.gameKey) continue;
+		if (labRig(r) !== rig) continue;
 		if (r.capturedAt >= reading.capturedAt || !sameFlags(r.flags, reading.flags)) continue;
 		if (!best || r.capturedAt > best.capturedAt) best = r;
 	}
