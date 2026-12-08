@@ -190,6 +190,7 @@
 					duration={b.duration}
 					speed={b.speed}
 					continuous={b.continuous}
+					stopWithAnimation={b.stopWithAnimation}
 				/>
 			{/each}
 			{#each bound.flipbooks as b (b.key)}

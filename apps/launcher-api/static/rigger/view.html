@@ -22847,6 +22847,10 @@ function setEventKeyField(evtObj, field, raw){
     // Sparse: one-shot is the default, so only the opt-IN is written.
     if (!evtObj.fx) return;
     if (raw) evtObj.fx.continuous = true; else delete evtObj.fx.continuous;
+  } else if (field === "fx.stopWithAnimation"){
+    // Sparse like `continuous`: only the opt-IN is written.
+    if (!evtObj.fx) return;
+    if (raw) evtObj.fx.stopWithAnimation = true; else delete evtObj.fx.stopWithAnimation;
   } else if (field === "fx.slot"){
     // Draw depth: render the burst at this slot's place in the draw order instead of over the rig.
     if (!evtObj.fx) return;
@@ -23111,20 +23115,23 @@ function renderEventDetail(){
     det.appendChild(note);
   };
 
-  // Continuous: start on the first beat and keep going, instead of restarting each lap.
-  const appendContinuousRow = (binding, field, kind, onHint, offHint) => {
-    const wrap = fieldRow("Playback");
+  // A playback tick (Continuous, Stop with the animation): one checkbox bound to one boolean key.
+  const appendPlaybackTick = (binding, key, field, kind, title, onHint, offHint, heading) => {
+    const wrap = fieldRow(heading);
     const label = document.createElement("label");
     label.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;color:var(--txt);cursor:pointer;";
     const box = document.createElement("input");
-    box.type = "checkbox"; box.checked = !!binding.continuous;
+    box.type = "checkbox"; box.checked = !!binding[key];
     box.style.cssText = "width:14px;height:14px;accent-color:var(--accent2);cursor:pointer;";
     box.onchange = () => { setEventKeyField(selEvent, field, box.checked); renderEventDetail(); fxFirePreview(selEvent, kind); };
     label.appendChild(box);
-    const text = document.createElement("span"); text.textContent = "Continuous"; label.appendChild(text);
+    const text = document.createElement("span"); text.textContent = title; label.appendChild(text);
     wrap.appendChild(label); det.appendChild(wrap);
-    hintLine(binding.continuous ? onHint : offHint);
+    hintLine(binding[key] ? onHint : offHint);
   };
+  // Continuous: start on the first beat and keep going, instead of restarting each lap.
+  const appendContinuousRow = (binding, field, kind, onHint, offHint) =>
+    appendPlaybackTick(binding, "continuous", field, kind, "Continuous", onHint, offHint, "Playback");
 
   // Per-binding numeric overrides — adjust THIS use without forking the doc it came from.
   const appendNumericRow = (binding, specs, prefix, kind) => {
@@ -23178,6 +23185,12 @@ function renderEventDetail(){
       selEvent.fx, "fx.continuous", "fx",
       "Starts on the first beat and keeps running — a looping animation will not restart it. Stops when the rig unmounts, or after Duration below.",
       "Restarts from the beginning on every beat. On a looping animation that means once per lap — right for an impact, a stutter for anything ambient.",
+    );
+    appendPlaybackTick(
+      selEvent.fx, "stopWithAnimation", "fx.stopWithAnimation", "fx", "Stop with the animation",
+      "Stops emitting as soon as the rig leaves this animation (e.g. a button's ON state turning off); particles in flight still finish.",
+      "Keeps emitting after the rig moves to another animation, until Duration or the effect's own lifetime ends it.",
+      "",
     );
     appendNumericRow(selEvent.fx, FX_NUM_FIELDS, "fx", "fx");
   }

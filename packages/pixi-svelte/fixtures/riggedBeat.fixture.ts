@@ -11,7 +11,11 @@
  */
 import assert from 'node:assert/strict';
 
-import { riggedBeatMatches, type RiggedBeatBinding } from '../src/lib/riggedBeat.ts';
+import {
+	endsWithAnimation,
+	riggedBeatMatches,
+	type RiggedBeatBinding,
+} from '../src/lib/riggedBeat.ts';
 
 /** What the rig runtime hands a listener on one keyframe crossing. */
 const fire = (animation: string, time: number, name = 'event') => ({ name, animation, time });
@@ -78,6 +82,30 @@ const mounts = (bindings: RiggedBeatBinding[]) => {
 		'the next authorable key is 1e-4 away',
 	);
 	assert.equal(riggedBeatMatches(b, { name: 'event', animation: 'win', time: undefined }), false);
+}
+
+// ── stopWithAnimation: the arming track moving to another clip ends the emission ──────────────
+{
+	const b = { animation: 'ON', stopWithAnimation: true };
+	const start = (trackIndex: number | undefined, animation: string | undefined) => ({
+		trackIndex,
+		animation,
+	});
+	assert.equal(endsWithAnimation(b, 0, start(0, 'Idle')), true, 'ON → Idle stops it');
+	assert.equal(endsWithAnimation(b, 0, start(0, '<empty>')), true, 'the empty hand-off stops it');
+	assert.equal(endsWithAnimation(b, 0, start(0, 'ON')), false, 'ON restarting keeps it');
+	assert.equal(endsWithAnimation(b, 0, start(1, 'Idle')), false, 'another track is not its state');
+	assert.equal(endsWithAnimation(b, undefined, start(0, 'Idle')), false, 'not armed by a track');
+	assert.equal(
+		endsWithAnimation({ animation: 'ON' }, 0, start(0, 'Idle')),
+		false,
+		'off unless ticked',
+	);
+	assert.equal(
+		endsWithAnimation({ stopWithAnimation: true }, 0, start(0, 'Idle')),
+		false,
+		'a legacy binding with no animation has nothing to follow',
+	);
 }
 
 console.log('riggedBeat fixture: all assertions passed');

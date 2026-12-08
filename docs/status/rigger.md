@@ -249,6 +249,15 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-08 — **An effect bound to a keyframe can stop with its animation.** New **Stop with the
+  animation** tick on an event's FX binding (`fx.stopWithAnimation`). The game stops the effect's
+  emission when the rig's own track starts another clip (`<RiggedEffect>`'s `start` listener,
+  rule `endsWithAnimation` in `pixi-svelte/riggedBeat.ts`); particles in flight still finish. Before,
+  a looping emitter keyed on a state clip (Getting Hot's turbo button: Lightning on `R_Turbo` ON)
+  kept emitting after the button went back to Idle. Read through `readRigFxOverrides`, so it bakes
+  like `continuous`; irig schema revision 3 → 4. Flipbook bindings don't have the tick yet.
+  Checked against the real `R_Turbo` rig in the engine-rig runtime (ON's beat arms it, the next
+  clip's start ends it); not played in a browser.
 - 2026-12-07 — **🎨 checks the torso's redraw for an arm or a sleeve with SAM 3.1, and makes it
   again when it finds one (atlas-tool).** `kept_of` sees what covers the torso drawn back as it was
   shown, not one drawn afresh: on frame 80 it took a pass that kept the forearm folded across the

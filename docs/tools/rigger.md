@@ -301,6 +301,12 @@ With an effect bound, the rest of the panel appears:
   beats are ignored, so it runs unbroken. It keeps running until the rig goes away (or until
   **Duration** below stops it) — including across a change of animation, because a binding
   belongs to the rig, not to one clip.
+- **Stop with the animation** — off by default. Tick it and the effect stops emitting as soon as
+  the rig leaves the animation this keyframe is in; particles already in flight still finish.
+  Use it for an effect that belongs to a state: a button's sparks on its **ON** clip stop when
+  the button goes back to **Idle**. It works with **Continuous** (run unbroken while the clip
+  loops, stop when it ends) and without it. The preview already clears effects when you switch
+  clips, so the difference shows in the game.
 - **Opacity**, **Size**, **Delay**, **Duration**, **Speed** — per-binding
   overrides. They adjust *this* use of the effect without touching its definition
   in `/fx`, so two rigs can fire the same effect dimmer, slower or deeper without
