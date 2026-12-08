@@ -18,7 +18,6 @@
 // is scrubbed of them first (the run's files are uploaded as a CI artifact).
 
 import { createRequire } from 'node:module';
-import { stripVTControlCharacters } from 'node:util';
 
 const ENDPOINT = 'wss://cdp.browserstack.com/playwright';
 const CONNECT_MS = 5 * 60_000;
@@ -62,7 +61,9 @@ export function cloudCapabilities(device, credentials, { build, name, playwright
 
 /** Drops the endpoint's capabilities and the access key from a line that leaves this file. */
 export const cloudScrub = (line, credentials) => {
-	let out = stripVTControlCharacters(String(line)).replace(/([?&]caps=)[^\s"'`]+/g, '$1…');
+	let out = String(line)
+		.replace(/\x1b\[[0-9;]*m/g, '')
+		.replace(/([?&]caps=)[^\s"'`]+/g, '$1…');
 	if (credentials?.accessKey) out = out.split(credentials.accessKey).join('…');
 	return out;
 };
