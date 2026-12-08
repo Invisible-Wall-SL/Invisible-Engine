@@ -1202,8 +1202,9 @@ export function framePartsRequest(
 		};
 		if (part === 'head') {
 			const theirs = j2.value.face;
-			if (!theirs)
-				return { ok: false, problem: noFace(src.cut.clip?.frame, src.cut.characterSheet) };
+			if (!theirs && src.cut.characterSheet)
+				return { ok: false, problem: noFace(undefined, src.cut.characterSheet) };
+			if (!theirs) return { ok: false, problem: noFace(src.cut.clip?.frame) };
 			// The face drawn on that frame's head, carried into this frame's world as its image is.
 			const here = framePlacements(t, lengthened, ['head']);
 			if (!here.ok) return here;
