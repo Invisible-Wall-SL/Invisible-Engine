@@ -10,7 +10,7 @@
 //                                   until a harness-side test holds — adds `winLevelIn: [..]`,
 //                                   `winAbove: n`, `cue: name` (a Flow v2 cue the probe records
 //                                   after this op starts; the cue's own frame becomes the anchor),
-//                                   `anyOf: [..]`, `tapHeld: true` (a tap-held screen is up, below).
+//                                   `anyOf: [..]`.
 //                                   `fallback: true` carries on at `maxFrames` instead of failing
 //                                   (a project whose win ladder has other aliases): still the same
 //                                   frame on both sides, and for a `cue` that frame is the anchor
@@ -93,7 +93,6 @@ const matches = (until, s) =>
 	(until.winLevelIn === undefined || until.winLevelIn.includes(s.winLevel)) &&
 	(until.winAbove === undefined || s.win > until.winAbove) &&
 	(until.cue === undefined || s.fresh.some((c) => c.cue === until.cue)) &&
-	(until.tapHeld === undefined || (s.tapHeld !== undefined) === until.tapHeld) &&
 	(until.boardBusy === undefined || (s.board?.busy ?? false) === until.boardBusy) &&
 	(until.boardMoves === undefined || (s.board?.moves ?? 0) >= until.boardMoves);
 
@@ -164,10 +163,10 @@ export async function playScenario(
 		for (let ran = 0; ; ran += batch) {
 			const s = ran ? await state() : since;
 			s.fresh = cuesSince(since, s);
-			s.tapHeld = untapped(s);
 			if (matches(test, s)) return s;
 			if (ran >= maxFrames) return null;
-			if (tapping && s.tapHeld) await tapHeld(s.tapHeld);
+			const held = tapping ? untapped(s) : undefined;
+			if (held) await tapHeld(held);
 			await step(batch);
 		}
 	};

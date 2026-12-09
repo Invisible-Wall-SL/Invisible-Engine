@@ -152,7 +152,7 @@ list of steps. The ops are listed at the top of
 | Op | What it does |
 |---|---|
 | `waitFor` | Waits for a state the page reports: `screen`, `inSet`, `idle`, `loaded`, `playerIn`, `winLevel` or `boardBusy` (a match-3 board is playing a move). |
-| `until` | The same, checked by the harness, with `winAbove`, `winLevelIn`, `cue`, `tapHeld` and `anyOf` as well. `cue` waits for a Flow v2 cue the probe records after the op starts and anchors on the frame the cue fired on. With `tapHeld: true` it taps each tap-held screen once while it waits (see the rule below). |
+| `until` | The same, checked by the harness, with `winAbove`, `winLevelIn`, `cue` and `anyOf` as well. `cue` waits for a Flow v2 cue the probe records after the op starts and anchors on the frame the cue fired on. With `tapHeld: true` it taps each tap-held screen once while it waits (see the rule below). |
 | `step` | Runs N frames. With `from: 'cue'`, runs to the last `cue` anchor + N, and fails if that frame has already passed. With `tapHeld: true` it taps each tap-held screen once within those N frames. |
 | `space` | Taps Space for two frames. |
 | `hold` | Holds a key (`ArrowLeft`, `ArrowRight`) down for N frames, then lets go: an arcade game steers while it is down. |
