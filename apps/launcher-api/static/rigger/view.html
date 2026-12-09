@@ -226,6 +226,10 @@
   .f2rThumb.sel { border-color:var(--accent); color:var(--txt); }
   .f2rThumb.best b { color:var(--accent2); }
   .f2rThumb canvas { width:64px; height:64px; border-radius:3px; background:#808080; }
+  #f2rStrip .f2rThumb.sheet b { max-width:64px; overflow:hidden; text-overflow:ellipsis; font-weight:400; }
+  #f2rStrip .f2rThumb.gone canvas { opacity:.45; }
+  #f2rStrip .f2rThumb button { position:absolute; top:2px; right:2px; padding:0 3px; font-size:10px; line-height:1.2; }
+  #f2rStrip .f2rThumb.add { justify-content:center; width:64px; min-height:78px; font-size:22px; border:2px dashed var(--line); }
   .f2rRow { display:flex; align-items:center; gap:6px; margin:6px 0 2px; }
   .f2rKnob input[type=range] { flex:1; min-width:0; margin:0; }
   .f2rKnob span { min-width:40px; text-align:right; color:var(--dim); }
@@ -1102,8 +1106,9 @@
         <div class="wsSide" id="f2rSide">
           <div class="wsSel" id="f2rSel" title="The joint picked last: the arrow keys move it a pixel of the frame (Shift: ten); type where it goes."></div>
           <details class="wsSec" open>
-            <summary title="Each frame and its score: 1 = every arm segment in the picture plane, nothing covered, everything found. ★ the best. A frame a part is cut from carries that part's colour in its corner and its own colour round it.">Frames</summary>
+            <summary title="Each frame and its score: 1 = every arm segment in the picture plane, nothing covered, everything found. ★ the best. A frame a part is cut from carries that part's colour in its corner and its own colour round it. After the clip's frames, the project's character sheets: pictures of the character any cut may take a part from (📎 adds one).">Frames</summary>
             <div id="f2rStrip"></div>
+            <input type="file" id="f2rSheetFile" accept="image/png,image/jpeg,image/webp" hidden>
           </details>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button id="f2rCut" title="Cut the frame into the template's parts and props. The first cut on the service loads the models (up to a minute); a re-cut after dragging a joint takes seconds. A frame drawn on an opaque background has it taken off first: the hatching on ▣ This frame is what was taken off, for the brush to fix.">✂ Cut</button>
@@ -10869,7 +10874,7 @@ function wsSnapTo(c, p, others, r){
 
 // 🎞: the handles by name, the one under a point, the selection (`f2r.pick`), its nudge and the loupe.
 const F2R_JOINT_NAMES = { 11: "shoulder_r", 12: "shoulder_l", 13: "elbow_r", 14: "elbow_l", 15: "wrist_r", 16: "wrist_l", 23: "hip_r", 24: "hip_l" };
-function f2rSize(){ return f2r.cut ? f2r.cut.size : f2r.src ? [f2r.src.width, f2r.src.height] : [1, 1]; }
+function f2rSize(){ return f2r.cut ? f2r.cut.size : f2rFrameDims(f2r.sel); }
 function f2rHandleName(h){
   if (h.kind !== "hand") return h.kind === "face" ? "face" : F2R_JOINT_NAMES[h.k];
   const P = f2r.frame.pose.landmarks, d = (k) => (P[k] ? Math.hypot(P[k][0] - h.at[0], P[k][1] - h.at[1]) : Infinity);
@@ -10899,7 +10904,7 @@ function f2rNudge(dx, dy){
   return true;
 }
 function f2rLoupe(){
-  const d = f2r.drag, img = d && ((f2rMatted() && f2r.sourceImg) || f2r.frameImg || (f2r.src && f2r.src.draw(f2r.sel)));
+  const d = f2r.drag, img = d && ((f2rMatted() && f2r.sourceImg) || f2r.frameImg || f2rFramePic(f2r.sel));
   if (!img) return null;
   const [w, h] = f2rSize();
   return { at: [d.h.at[0] * w, d.h.at[1] * h], imgs: [img, f2r.overlay].filter(Boolean) };
@@ -11121,6 +11126,8 @@ const f2r = {
   // 🧽 Background: the settings shown (and sent), the cut they were read from, the pending re-cut,
   // and ◑ Cut-out's picture (made again when the labels change).
   matte: { ...F2R_MATTE }, matteFor: null, matteTimer: 0, afterImg: null,
+  // The project's character sheets, after the clip's frames in the strip (f2rSheetAt), once read.
+  sheets: [], sheetsRead: false,
 };
 function f2rDirty(){ return f2r.brushDirty || f2r.propsDirty || f2r.sourcesDirty; }
 // The open cut has touch-ups a re-cut would replace: some not kept yet, or some 💾 kept with it
@@ -11206,6 +11213,8 @@ function openFrameToRig(){
     if (work) f2rNote("started over on the best frame: ↶ brings back what was open");
     f2rRenderStrip(); f2rRenderCut();
     f2rLoadSaved(f2r.clip, f2r.gen);
+    // The sheets' cuts are the template's: read again for another.
+    if (!same) f2rSheetsRefresh();
   }
   f2rDraw();
 }
@@ -11224,8 +11233,9 @@ function f2rFresh(){
 }
 
 // A cut that may open or lend a part: any while editing a rig's or once ↺ Reuse opened one, else only
-// those made here.
-function f2rUsable(c){ return !f2r.fresh || f2r.cutHere.has(c.job); }
+// those made here; a character sheet's always (it lends to every cut), unless its picture was replaced
+// since it was cut (`stale`).
+function f2rUsable(c){ return !c.stale && (!f2r.fresh || f2r.cutHere.has(c.job) || !!c.characterSheet); }
 
 // ↺ Reuse: the cut kept before for the rig being edited, else for the picked frame, else the newest.
 function f2rReuseOf(){
@@ -11573,7 +11583,9 @@ async function f2rDraftOffer(c){
 }
 // A clip picked: the newest copy of one of its cuts offered, opening that cut — listed, or read by
 // job (a cut re-cut beside it is no longer its frame's newest).
-async function f2rDraftListed(gen){
+// `sheets`: only a sheet cut's copy, once the sheets are read (they stand after the clip's frames);
+// else only a frame's.
+async function f2rDraftListed(gen, sheets = false){
   const all = (await f2rDraftDo("readonly", (st) => st.getAll())) || [];
   const old = Date.now() - F2R_DRAFT_DAYS * 864e5;
   for (const d of all) if (d.at < old) f2rDraftDo("readwrite", (st) => st.delete(d.key));
@@ -11586,13 +11598,14 @@ async function f2rDraftListed(gen){
       c = r && r.ok ? (await r.json()).cut : null;
       if (gen !== f2r.gen) return;
     }
-    if (!c || c.template !== f2r.tpl.id) continue;
+    if (!c || c.template !== f2r.tpl.id || !!c.characterSheet !== sheets) continue;
+    if (sheets && (c.frame = f2rSheetFrame(c.characterSheet)) === null) continue;
     if (!f2rDraftFits(d, c)) continue;
     if (f2r.busy || f2r.cut || f2rDirty() || f2r.moved) return;
     if (!f2rDraftAsk(d, c, true)){ f2rDraftDrop(d.job); return; }
     f2r.fresh = false;
     for (const k of [...f2r.kept, c]) if (!f2r.saved.some((x) => x.job === k.job)) f2r.saved.push(k);
-    await f2rOpenSaved(c, { label: "frame " + c.frame + "'s kept cut", draft: d });
+    await f2rOpenSaved(c, { label: f2rFrameName(c.frame) + "'s kept cut", draft: d });
     return;
   }
 }
@@ -11685,7 +11698,7 @@ async function f2rPickClip(id){
   const clip = (projectClips || []).find((c) => c.id === id);
   f2rDraftFlush();
   if (f2r.src) f2r.src.close();
-  Object.assign(f2r, { clip, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, saved: [], sourceCuts: {}, partScores: null, fresh: !f2r.edit, kept: [], cutHere: new Set(), records: new Map() });
+  Object.assign(f2r, { clip, src: null, scores: null, plan: null, thumbs: [], sel: -1, track: null, frame: null, cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN, saved: [], sourceCuts: {}, partScores: null, fresh: !f2r.edit, kept: [], cutHere: new Set(), records: new Map(), sheets: [], sheetsRead: false });
   f2rHistClear();
   const gen = ++f2r.gen;
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
@@ -11707,14 +11720,9 @@ async function f2rPickClip(id){
     f2r.src = await M.clipFrames(clip);
     f2r.track = track;
     f2r.scores = M.scoreFrames(track);
-    f2r.thumbs = track.frames.map((_, i) => {
-      const c = document.createElement("canvas");
-      const im = f2r.src.draw(i);
-      const k = 64 / Math.max(im.width, im.height);
-      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
-      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-      return c;
-    });
+    f2r.thumbs = track.frames.map((_, i) => f2rThumbOfPic(f2r.src.draw(i)));
+    await f2rLoadSheets(gen);
+    if (gen !== f2r.gen) return;
     const best = f2r.scores.best;
     if (f2r.cut){
       // A kept cut opened while the clip was tracked: it stays, and its parts are scored now (★ takes
@@ -11743,6 +11751,246 @@ async function f2rPickClip(id){
   }
 }
 
+// ---- Character sheets (frame-to-rig §12 F2m) -------------------------------------------------------
+// A picture of the character the author adds (📎 in the strip), kept with the project: any cut, of any
+// clip, may take a part from it — a torso no frame of the clip shows whole. It stands in the strip after
+// the clip's frames, as frame N + k (N the clip's frames, k its place; one added here goes last): it is
+// opened, its joints tracked and dragged, ✂ cut (always into its one folder for the template), touched
+// up and 💾 kept like a frame, but it lends parts and takes none, and no rig is made from it. A sheet
+// whose picture was removed stays while a kept cut of it is known, drawn from that cut.
+const F2R_SHEET_MAX = 2048;
+function f2rClipCount(){ return f2r.track ? f2r.track.frames.length : 0; }
+function f2rSheetAt(i){ const n = f2rClipCount(); return n && i >= n ? f2r.sheets[i - n] || null : null; }
+function f2rSheetFrame(name){ const k = f2r.sheets.findIndex((s) => s.name === name); return k < 0 || !f2r.track ? null : f2rClipCount() + k; }
+function f2rSheetLabel(s){ return s.name.replace(/\.png$/, ""); }
+// Frame i as the dialog names it, and as a part's chip tags it.
+function f2rFrameName(i){ const s = i === null ? null : f2rSheetAt(i); return s ? "the character sheet " + f2rSheetLabel(s) : "frame " + i; }
+function f2rFrameTag(i){ return i === null ? "?" : f2rSheetAt(i) ? "📎" : String(i); }
+function f2rTrackOf(i){ const s = f2rSheetAt(i); return s ? s.track : f2r.track.frames[i]; }
+function f2rFrameDims(i){ const s = f2rSheetAt(i); return s ? [s.w, s.h] : f2r.src ? [f2r.src.width, f2r.src.height] : [1, 1]; }
+function f2rFramePic(i){ const s = f2rSheetAt(i); return s ? s.pic : f2r.src ? f2r.src.draw(i) : null; }
+// What the cut is sent for frame i: the clip's frame, or the sheet by its name.
+// A sheet's says which of its cuts and pictures the page holds: one changed since is refused (a 409).
+function f2rFrameBody(i){ const s = f2rSheetAt(i); return s ? { characterSheet: s.name, expect: f2rSheetEtag(s.name), picture: s.version } : { clipId: f2r.clip.id, frame: i }; }
+function f2rThumbOf(i){ const s = f2rSheetAt(i); return s ? s.thumb : f2r.thumbs[i]; }
+function f2rThumbOfPic(im){
+  const c = document.createElement("canvas"), k = 64 / Math.max(im.width, im.height);
+  c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+  c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+  return c;
+}
+async function f2rSheetPic(url){
+  const im = await f2rLoadFresh(url);
+  const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+  c.getContext("2d").drawImage(im, 0, 0);
+  im.close();
+  return c;
+}
+// `version`: the picture's, as the list says it (a cut sends it, refused once the picture is replaced).
+function f2rSheetEntry(name, pic, version){ return { name, pic, version, w: pic.width, h: pic.height, thumb: f2rThumbOfPic(pic), track: null, tracking: null, noBody: false, gone: false }; }
+
+// The project's character sheets, in the order they were added, each with its kept cut for the
+// template (`stale` once its picture is replaced).
+async function f2rSheetsList(){
+  try {
+    const r = await fetch("/api/rigger/from-frame/character-sheets?templateId=" + encodeURIComponent(f2r.tpl.id), { cache: "no-store" });
+    return r.ok ? ((await r.json()).sheets || []).sort((a, b) => a.saved - b.saved) : [];
+  } catch { return []; }
+}
+
+// The sheets as listed: each keeps its place in the strip, one new goes last, a picture replaced is
+// drawn and tracked again; the sheets' kept cuts are the list's, the template's.
+async function f2rSheetsMerge(listed, gen){
+  const pics = await Promise.all(listed.map((s) => {
+    const had = f2r.sheets.find((x) => x.name === s.name);
+    return had && had.version === s.version ? null : f2rSheetPic(s.url).catch(() => false);
+  }));
+  if (gen !== f2r.gen) return;
+  const shown = listed.filter((s, k) => {
+    if (pics[k] === false) return false;
+    const had = f2r.sheets.find((x) => x.name === s.name);
+    if (pics[k]){ const e = f2rSheetEntry(s.name, pics[k], s.version); if (had) Object.assign(had, e); else f2r.sheets.push(e); }
+    return true;
+  });
+  const names = new Set(shown.map((s) => s.name));
+  f2r.saved = f2r.saved.filter((c) => !c.characterSheet || (c.template === f2r.tpl.id && !names.has(c.characterSheet)));
+  for (const s of shown) if (s.cut){ f2r.saved.push(s.cut); f2r.records.set(s.cut.job, s.cut); }
+  f2r.sheetsRead = true;
+  await f2rSheetsPlace(gen);
+}
+
+// Read once the clip's frames are tracked, as the sheets' place in the strip follows them; then a copy
+// of a sheet cut's unkept touch-ups is offered, as a frame's is.
+async function f2rLoadSheets(gen){
+  const listed = await f2rSheetsList();
+  if (gen !== f2r.gen) return;
+  await f2rSheetsMerge(listed, gen);
+  if (gen === f2r.gen) f2rDraftListed(gen, true);
+}
+
+// Read again: for another template, or once a sheet was cut or replaced elsewhere.
+async function f2rSheetsRefresh(gen = f2r.gen){
+  if (!f2r.sheetsRead) return;
+  const listed = await f2rSheetsList();
+  if (gen === f2r.gen) await f2rSheetsMerge(listed, gen);
+}
+
+// What a cut of a sheet says it replaces: the sheet's cut this page holds (its ETag), or none.
+function f2rSheetEtag(name){
+  const c = f2r.cut && f2r.cut.characterSheet === name ? f2r.cut : f2r.saved.find((x) => x.characterSheet === name && x.template === f2r.tpl.id);
+  return (c && c.etag) || null;
+}
+
+// A part the opened cut takes from a sheet this page has no cut of (a sheet removed since): its cut is
+// read, so the sheet stands in the strip and the part on the stage.
+async function f2rSourcesFetch(c, gen){
+  const missing = [...new Set(Object.values(c.sources || {}))].filter((job) => !f2r.saved.some((x) => x.job === job));
+  let found = false;
+  for (const job of missing){
+    const r = await fetch("/api/rigger/from-frame?clipId=" + encodeURIComponent(f2r.clip.id) + "&job=" + encodeURIComponent(job)).catch(() => null);
+    const got = r && r.ok ? (await r.json()).cut : null;
+    if (gen !== f2r.gen) return;
+    if (got && got.characterSheet && got.template === f2r.tpl.id && !f2r.saved.some((x) => x.job === job)){
+      f2r.saved.push(got); f2r.records.set(got.job, got); found = true;
+    }
+  }
+  if (!found) return;
+  await f2rSheetsPlace(gen);
+  f2r.composite = null;
+  f2rRenderCut(); f2rDraw();
+}
+
+// Each kept sheet cut stands for its sheet in the strip; one whose picture was removed brings the
+// sheet back, drawn from the cut's own frame.
+async function f2rSheetsPlace(gen = f2r.gen){
+  if (!f2r.sheetsRead) return;
+  for (const c of f2r.saved.filter((x) => x.characterSheet && f2rSheetFrame(x.characterSheet) === null && x.urls)){
+    let pic;
+    try { pic = await f2rSheetPic(c.urls.frame); } catch { continue; }
+    if (gen !== f2r.gen) return;
+    if (f2rSheetFrame(c.characterSheet) === null) f2r.sheets.push({ ...f2rSheetEntry(c.characterSheet, pic), gone: true });
+  }
+  for (const c of f2r.saved) if (c.characterSheet) c.frame = f2rSheetFrame(c.characterSheet);
+  f2rRenderStrip();
+}
+
+// A sheet's joints, tracked the first time it is opened or lends a part. False (why in the note) when
+// the tracker finds no body on it.
+async function f2rSheetTracked(s){
+  if (s.track) return true;
+  if (!s.noBody){
+    const unwait = f2rWait("finding the joints on the character sheet " + f2rSheetLabel(s) + "…");
+    try {
+      const M = window.RiggerMotion;
+      s.tracking = s.tracking || M.track(["face", "body", "hand"], { width: s.w, height: s.h, frames: (async function* (){ yield { t: 0, image: s.pic }; })() });
+      const t = await s.tracking;
+      const f = t.frames && t.frames[0];
+      if (f && f.pose) s.track = f; else s.noBody = true;
+    } catch (e){
+      f2rNote("could not track the character sheet " + f2rSheetLabel(s) + ": " + (e && e.message ? e.message : e));
+      return false;
+    } finally { s.tracking = null; unwait(); }
+  }
+  if (!s.track) f2rNote("the tracker found no body on the character sheet " + f2rSheetLabel(s) + ": a picture of the whole character, facing the camera, cuts best");
+  return !!s.track;
+}
+
+// 📎: the picture, upright and at most F2R_SHEET_MAX px a side, as a PNG (its transparency kept),
+// sent straight to R2; then opened, its joints to check before ✂ Cut. A name in the project already
+// (this page's or another's) is replaced only once asked: its cut stays as cut, `stale`, until the
+// sheet is cut again.
+async function f2rSheetUpload(file){
+  if (!file || f2r.busy || !f2r.tpl || !f2r.track) return;
+  const base = file.name.replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 76);
+  const name = (base || "sheet") + ".png", label = name.replace(/\.png$/, ""), gen = f2r.gen;
+  const unwait = f2rWait("adding the character sheet " + label + "…");
+  let replaced = false;
+  try {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch { throw new Error("that file is not a picture this browser can read"); }
+    const k = Math.min(1, F2R_SHEET_MAX / Math.max(bmp.width, bmp.height));
+    const pic = document.createElement("canvas");
+    pic.width = Math.max(1, Math.round(bmp.width * k)); pic.height = Math.max(1, Math.round(bmp.height * k));
+    pic.getContext("2d").drawImage(bmp, 0, 0, pic.width, pic.height);
+    bmp.close();
+    const blob = await new Promise((ok) => pic.toBlob(ok, "image/png"));
+    const ask = (replace) => fetch("/api/rigger/from-frame/character-sheets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, replace }) });
+    let r = await ask(false);
+    if (r.status === 409){
+      if (!confirm("The character sheet " + label + " is in the project already. Replace its picture?\n\nIts cut stays as it was cut, and lends no more until the sheet is cut again.")) return;
+      replaced = true;
+      r = await ask(true);
+    }
+    if (!r.ok) throw new Error(await respErr(r));
+    const put = await fetch((await r.json()).url, { method: "PUT", headers: { "content-type": "image/png" }, body: blob });
+    if (!put.ok) throw new Error("the upload answered " + put.status);
+    await f2rSheetsRefresh(gen);
+    if (gen !== f2r.gen) return;
+    // ↶ steps may hold the old picture's cut at this sheet's place.
+    if (replaced) f2rHistClear();
+    f2rNote("the character sheet " + label + " is added: check its joints, then ✂ Cut it");
+  } catch (e){
+    showAlert("Couldn't add the character sheet:\n\n" + (e && e.message ? e.message : e), "Upload failed");
+    return;
+  } finally { unwait(); }
+  const i = f2rSheetFrame(name);
+  if (i !== null) f2rSelect(i);
+}
+
+// 🗑 on a sheet: its picture leaves the project; its cuts stay, so a rig taking a part from it still
+// updates and a cut open here still shows it.
+async function f2rSheetRemove(s){
+  if (f2r.busy || !confirm("Remove the character sheet " + f2rSheetLabel(s) + " from the project?\n\nIts cuts stay: a rig that takes a part from it still updates.")) return;
+  const r = await fetch("/api/rigger/from-frame/character-sheets?name=" + encodeURIComponent(s.name), { method: "DELETE" }).catch(() => null);
+  if (!r || !r.ok){ showAlert("Couldn't remove the character sheet:\n\n" + (r ? await respErr(r) : "the launcher is not answering"), "Remove failed"); return; }
+  s.gone = true;
+  f2rNote("the character sheet " + f2rSheetLabel(s) + " is removed from the project");
+  f2rRenderStrip();
+}
+
+// A part's colours in a frame's corner, for each part the cut takes from it.
+function f2rBadge(parts){
+  const badge = document.createElement("span"); badge.className = "f2rBadge";
+  for (const p of parts){
+    const sw = document.createElement("i"); sw.dataset.part = p;
+    sw.style.background = "rgb(" + (F2R_COLOURS[p] || [128, 128, 128]).join(",") + ")";
+    badge.appendChild(sw);
+  }
+  return badge;
+}
+
+// A sheet in the strip, after the clip's frames: as a frame is, its name for its number, and 🗑.
+function f2rSheetTile(s, i, lends){
+  const d = document.createElement("div"), parts = lends.get(i) || [], colour = f2rColourOf(lends, i), pick = f2r.pickFor;
+  const kept = f2r.saved.some((c) => c.frame === i && !c.stale);
+  d.className = "f2rThumb sheet" + (i === f2r.sel ? " sel" : "") + (colour ? " from" : "") + (s.gone ? " gone" : "") + (pick ? " cand" + (i === f2rFrameOf(pick) ? " cur" : "") : "");
+  if (colour){ d.style.borderColor = colour; d.append(s.thumb, f2rBadge(parts)); }
+  else d.appendChild(s.thumb);
+  if (kept && !pick){ const marks = document.createElement("span"); marks.className = "f2rMarks"; marks.textContent = "✂"; d.appendChild(marks); }
+  const b = document.createElement("b"), num = document.createElement("span");
+  num.className = "f2rNum" + (i === f2r.sel ? " sel" : "") + (colour && i !== f2r.sel ? " lent" : "");
+  if (colour) num.style.background = colour;
+  num.textContent = "📎";
+  b.append(num, " " + f2rSheetLabel(s));
+  d.appendChild(b);
+  d.title = [
+    "📎 the character sheet " + f2rSheetLabel(s) + (s.gone ? ": removed from the project, its cut kept" : ""),
+    kept ? "✂ cut for this template" : "not cut yet: open it, check its joints, ✂ Cut",
+    ...(parts.length ? ["◧ the cut takes " + parts.join(", ") + " from it (its colour)"] : []),
+    pick ? "Click: cut " + pick + " from this sheet" : "Click: open it — its joints, ✂ Cut, touch-ups. It lends parts to every cut; no rig is made from it.",
+  ].join("\n");
+  if (!s.gone){
+    const del = document.createElement("button"); del.textContent = "🗑"; del.title = "Remove this character sheet from the project (its cuts stay)";
+    del.setAttribute("aria-label", "Remove the character sheet " + f2rSheetLabel(s));
+    del.disabled = f2r.busy;
+    del.onclick = (e) => { e.stopPropagation(); f2rSheetRemove(s); };
+    d.appendChild(del);
+  }
+  d.onclick = () => (pick ? f2rTakePartFrom(i) : f2rSelect(i));
+  return d;
+}
+
 // The clip's kept cuts, newest first (each frame's newest), offered by ↺ Reuse; the ones made here
 // since stay with them.
 async function f2rLoadSaved(clip, gen){
@@ -11754,7 +12002,7 @@ async function f2rLoadSaved(clip, gen){
     const listed = (j.cuts || []).filter((c) => c.template === f2r.tpl.id);
     f2r.kept = listed.filter((c) => !f2r.cutHere.has(c.job));
     for (const c of listed) if (!f2r.records.has(c.job)) f2r.records.set(c.job, c);
-    f2r.saved = [...f2r.saved.filter((c) => f2r.cutHere.has(c.job)), ...f2r.kept];
+    f2r.saved = [...f2r.saved.filter((c) => f2r.cutHere.has(c.job) || (c.characterSheet && c.template === f2r.tpl.id)), ...f2r.kept];
     if (f2r.edit){ await f2rLoadEditCuts(clip, gen); return; }
     f2rRenderStrip();
     await f2rDraftListed(gen);
@@ -11773,10 +12021,13 @@ async function f2rLoadEditCuts(clip, gen){
   const cuts = await Promise.all(jobs.map(one));
   if (gen !== f2r.gen) return;
   for (const c of cuts) if (c && c.template === f2r.tpl.id){
-    f2r.saved = [c, ...f2r.saved.filter((x) => x.frame !== c.frame && x.job !== c.job)];
+    // A character sheet's cut stands for its sheet in the strip once the sheets are read.
+    if (c.characterSheet) c.frame = f2rSheetFrame(c.characterSheet);
+    f2r.saved = [c, ...f2r.saved.filter((x) => x.job !== c.job && (c.characterSheet || x.frame !== c.frame))];
     if (!f2r.records.has(c.job)) f2r.records.set(c.job, c);
   }
-  f2r.kept = f2r.saved.slice();
+  f2r.kept = f2r.saved.filter((c) => !c.characterSheet);
+  f2rSheetsPlace();
   f2rRenderStrip();
   const mine = cuts[0];
   if (!mine){
@@ -11799,7 +12050,7 @@ async function f2rOpenSaved(c, o = {}){
   const gen = f2r.gen, before = o.before || f2rState();
   let opened = false;
   f2r.busy = true;
-  const unwait = f2rWait("opening frame " + c.frame + "'s kept cut…");
+  const unwait = f2rWait("opening " + f2rFrameName(c.frame) + "'s kept cut…");
   try {
     const [frameImg, labelsImg, track, sourceImg] = await Promise.all([
       f2rLoadFresh(c.urls.frame), f2rLoadFresh(c.urls.labels, true),
@@ -11811,8 +12062,8 @@ async function f2rOpenSaved(c, o = {}){
     f2r.records.set(c.job, c);
     f2r.plan = f2rPlanFor(c.frame);
     f2rBuildOverlay();
-    $("#f2rWhy").textContent = "frame " + c.frame + ": the cut kept " + new Date(c.saved).toLocaleString() + " — " + (f2r.edit ? "touch it up, then 🔄 Update rig" : "🦴 Create rig, or touch it up and re-cut");
-    f2rHistSwap(o.label || "frame " + c.frame + "'s kept cut", before);
+    $("#f2rWhy").textContent = f2rFrameName(c.frame) + ": the cut kept " + new Date(c.saved).toLocaleString() + " — " + (c.characterSheet ? "touch it up and 💾 keep it; a clip's cut takes a part from it" : f2r.edit ? "touch it up, then 🔄 Update rig" : "🦴 Create rig, or touch it up and re-cut");
+    f2rHistSwap(o.label || f2rFrameName(c.frame) + "'s kept cut", before);
     f2rHist.kept[c.job] = f2rHistTop();
     opened = true;
     f2rRenderStrip(); f2rRenderCut(); f2rDraw();
@@ -11822,6 +12073,7 @@ async function f2rOpenSaved(c, o = {}){
     if (o.before && gen === f2r.gen) f2rHistSwap("frame " + f2r.sel, o.before);
   } finally { f2r.busy = false; unwait(); f2rRenderCut(); }
   if (opened && gen === f2r.gen){
+    f2rSourcesFetch(c, gen);
     if (o.draft) f2rDraftApply(o.draft);
     else await f2rDraftOffer(c);
   }
@@ -11839,19 +12091,26 @@ function f2rLabelsOf(labelsImg){
 }
 
 function f2rSelect(i){
-  if (f2r.busy) return;
-  if (f2rDirty() && !confirm(i === f2r.sel ? "Opening frame " + i + " again drops the touch-ups you did not 💾 keep (↶ brings them back). Go on?" : "Another frame drops this cut's touch-ups (↶ brings them back). Go on?")) return;
+  if (f2r.busy || i === null) return;
+  const sheet = f2rSheetAt(i), kept = f2r.saved.find((c) => c.frame === i && f2rUsable(c));
+  // A sheet not cut yet is tracked first (its kept cut opens with the joints it was cut with).
+  if (sheet && !kept && !sheet.track){
+    if (!sheet.gone) f2rSheetTracked(sheet).then((ok) => { if (ok) f2rSelect(i); });
+    else f2rNote(f2rFrameName(i) + " was removed from the project, and has no cut to open");
+    return;
+  }
+  if (f2rDirty() && !confirm(i === f2r.sel ? "Opening " + f2rFrameName(i) + " again drops the touch-ups you did not 💾 keep (↶ brings them back). Go on?" : "Another frame drops this cut's touch-ups (↶ brings them back). Go on?")) return;
   const before = f2rState();
   f2r.sel = i;
-  f2r.frame = JSON.parse(JSON.stringify(f2r.track.frames[i]));
+  f2r.frame = JSON.parse(JSON.stringify(f2rTrackOf(i) || null));
   Object.assign(f2r, { cut: null, labels: null, overlay: null, frameImg: null, sourceImg: null, moved: false, ...F2R_CLEAN });
   f2r.plan = f2rPlanFor(i);
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
-  const row = f2r.scores.rows[i];
-  $("#f2rWhy").textContent = "frame " + i + (row.score === null ? ": no body found" : ": " + row.score.toFixed(2) + (row.reasons.length ? " — " + row.reasons.join("; ") : " — every limb in the picture plane"));
-  const kept = f2r.saved.find((c) => c.frame === i);
-  if (kept && f2rUsable(kept)) f2rOpenSaved(kept, { before, label: "frame " + i + "'s kept cut" });
-  else f2rHistSwap("frame " + i, before);
+  const row = sheet ? null : f2r.scores.rows[i];
+  $("#f2rWhy").textContent = sheet ? f2rFrameName(i) + ": it lends parts to every cut — ✂ Cut it; then, on a clip's frame, click a part, then 📎 " + f2rSheetLabel(sheet)
+    : "frame " + i + (row.score === null ? ": no body found" : ": " + row.score.toFixed(2) + (row.reasons.length ? " — " + row.reasons.join("; ") : " — every limb in the picture plane"));
+  if (kept) f2rOpenSaved(kept, { before, label: f2rFrameName(i) + "'s kept cut" });
+  else f2rHistSwap(f2rFrameName(i), before);
 }
 
 // The strip: each frame, its number, its score and what it gives. A frame a part is cut from carries
@@ -11879,15 +12138,7 @@ function f2rRenderStrip(){
       (rows ? (ps && ps.score >= top - F2R_CANDIDATE ? " cand" : " dim") + (i === cur ? " cur" : "") : "");
     if (parts.length) d.style.borderColor = colour;
     d.appendChild(f2r.thumbs[i]);
-    if (parts.length){
-      const badge = document.createElement("span"); badge.className = "f2rBadge";
-      for (const p of parts){
-        const sw = document.createElement("i"); sw.dataset.part = p;
-        sw.style.background = "rgb(" + (F2R_COLOURS[p] || [128, 128, 128]).join(",") + ")";
-        badge.appendChild(sw);
-      }
-      d.appendChild(badge);
-    }
+    if (parts.length) d.appendChild(f2rBadge(parts));
     const kept = f2r.saved.some((c) => c.frame === i), best = i === f2r.scores.best;
     const tip = rows
       ? [pick + " on frame " + i + (ps ? ": " + ps.score.toFixed(2) : ": no body"), ...(ps ? ps.reasons : [])]
@@ -11913,6 +12164,14 @@ function f2rRenderStrip(){
     d.onclick = () => (f2r.pickFor ? f2rTakePartFrom(i) : f2rSelect(i));
     strip.appendChild(d);
   });
+  f2r.sheets.forEach((s, k) => strip.appendChild(f2rSheetTile(s, f2rClipCount() + k, lends)));
+  if (f2r.sheetsRead){
+    const add = document.createElement("div"); add.className = "f2rThumb add"; add.textContent = "📎";
+    add.title = "Add a character sheet: a picture of this character, kept with the project, that every cut of every clip may take a part from — a torso no frame shows whole. One figure, facing the camera; a PNG with its background taken off cuts cleanest.";
+    add.setAttribute("role", "button"); add.setAttribute("aria-label", "Add a character sheet");
+    add.onclick = () => { if (!f2r.busy) $("#f2rSheetFile").click(); };
+    strip.appendChild(add);
+  }
   const sel = strip.children[f2r.sel];
   if (sel) sel.scrollIntoView({ block: "nearest", inline: "center" });
 }
@@ -11969,7 +12228,7 @@ function f2rDraw(){
   wsSelSync("f2r");
   g.fillStyle = "#808080"; g.fillRect(0, 0, cv.width, cv.height);
   f2rRenderView();
-  if (f2r.sel < 0 || (!f2r.src && !f2r.frameImg)) return;
+  if (f2r.sel < 0 || (!f2r.src && !f2r.frameImg && !f2rSheetAt(f2r.sel))) return;
   const b = f2rBox();
   const assembled = f2rAssembled() ? f2rComposite() : null;
   // Zoomed in past 200%, each pixel of the frame is drawn as a square (where a joint goes on it shows).
@@ -11984,7 +12243,7 @@ function f2rDraw(){
     g.drawImage(f2rAfterImage(), b.x, b.y, b.w, b.h);
   }
   else if (f2r.frameImg) g.drawImage(f2rMatted() && f2r.sourceImg ? f2r.sourceImg : f2r.frameImg, b.x, b.y, b.w, b.h);
-  else g.drawImage(f2r.src.draw(f2r.sel), b.x, b.y, b.w, b.h);
+  else g.drawImage(f2rFramePic(f2r.sel), b.x, b.y, b.w, b.h);
   if (f2r.overlay && !assembled && !after){ g.imageSmoothingEnabled = false; g.drawImage(f2r.overlay, b.x, b.y, b.w, b.h); }
   if (!assembled) f2rDrawPoints(g, b);
   if (f2r.lasso && f2r.lasso.length > 1){
@@ -11992,7 +12251,7 @@ function f2rDraw(){
     f2r.lasso.forEach(([x, y], k) => (k ? g.lineTo(b.x + x * b.k, b.y + y * b.k) : g.moveTo(b.x + x * b.k, b.y + y * b.k)));
     g.closePath(); g.stroke(); g.setLineDash([]);
   }
-  const segs = f2r.cut ? null : f2rSegments(f2r.frame, f2r.src ? f2r.src.width : 1, f2r.src ? f2r.src.height : 1);
+  const segs = f2r.cut ? null : f2rSegments(f2r.frame, ...f2rFrameDims(f2r.sel));
   f2rDrawTags(g, b, (part) => {
     if (assembled) return assembled.centres[part] || (f2r.centres && f2r.centres[part]) || null;
     if (f2r.cut) return (f2r.centres && f2r.centres[part]) || null;
@@ -12487,7 +12746,13 @@ function f2rBrushedPixels(frameImg, sourceImg, labels, w, h){
 async function f2rCut(auto){
   if (f2r.busy || f2r.sel < 0 || !f2r.clip) return;
   if (auto === true && f2rTouched()) return;
-  if (auto !== true && f2rTouched() && !confirm(f2rDirty() ? "Re-cutting replaces the touch-ups you did not 💾 keep (↶ brings them back). Go on?" : "Re-cutting replaces the touch-ups kept with this cut (the kept cut stays kept, and ↶ goes back to it). Go on?")) return;
+  const sheet = f2rSheetAt(f2r.sel);
+  if (sheet && sheet.gone){ f2rNote(f2rFrameName(f2r.sel) + " was removed from the project: its cut stays as kept, and is cut no more"); return; }
+  // A sheet is cut again in place: every rig taking a part from it takes the new cut, and ↶ cannot
+  // bring the one it replaces back.
+  if (sheet && f2r.cut){
+    if (auto !== true && !confirm("Re-cutting " + f2rFrameName(f2r.sel) + " replaces its cut for every cut that takes a part from it (↶ cannot bring it back). Go on?")) return;
+  } else if (auto !== true && f2rTouched() && !confirm(f2rDirty() ? "Re-cutting replaces the touch-ups you did not 💾 keep (↶ brings them back). Go on?" : "Re-cutting replaces the touch-ups kept with this cut (the kept cut stays kept, and ↶ goes back to it). Go on?")) return;
   clearTimeout(f2r.matteTimer);
   const gen = f2r.gen, sel = f2r.sel, background = f2rBackground(), matte = f2rMatteBody(f2r.matte, true);
   const into = auto === true && f2r.cut ? f2r.cut.job : undefined;
@@ -12497,13 +12762,20 @@ async function f2rCut(auto){
   const unwait = f2rWait(background === "gpu" ? "taking the background off on the GPU, then cutting…" : "cutting the frame (an opaque background is taken off first)…", $("#f2rCut"));
   // The touch-up controls off while it cuts.
   f2rRenderCut();
+  let reopen = false;
   try {
     const r = await fetch("/api/rigger/from-frame", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clipId: f2r.clip.id, frame: sel, track: f2r.frame, templateId: f2r.tpl.id, job: into, background, matte }),
+      body: JSON.stringify({ ...f2rFrameBody(sel), track: f2r.frame, templateId: f2r.tpl.id, job: into, background, matte }),
     });
-    if (!r.ok) throw new Error(await respErr(r));
+    if (!r.ok){
+      const why = await respErr(r);
+      // Cut or replaced elsewhere since: the sheets are read again, and the sheet opened as it is now.
+      if (sheet && r.status === 409){ await f2rSheetsRefresh(gen); reopen = true; }
+      throw new Error(why);
+    }
     const cut = await r.json();
+    if (sheet) cut.frame = sel;
     const [frameImg, labelsImg, sourceImg] = await Promise.all([f2rLoadFresh(cut.urls.frame), f2rLoadFresh(cut.urls.labels, true), f2rSourceOf(cut)]);
     if (gen !== f2r.gen || sel !== f2r.sel) return;
     const before = f2rState();
@@ -12517,6 +12789,7 @@ async function f2rCut(auto){
     if (JSON.stringify(f2rMatteBody(f2r.matte, true)) !== JSON.stringify(matte)) f2rMatteChanged();
     f2rBuildOverlay();
     if (into){ f2rHistClear(); f2rDraftDrop(cut.job); }
+    else if (sheet && before.cut){ f2rHistClear(); f2rDraftDrop(cut.job); }
     else f2rHistSwap(before.cut ? "✂ Re-cut" : "✂ Cut", before);
     f2rHist.kept[cut.job] = f2rHistTop();
     f2r.records.set(cut.job, f2r.saved[0]);
@@ -12536,6 +12809,7 @@ async function f2rCut(auto){
     // What was disabled while it cut (🦴 Create rig, 🎨) is enabled again.
     f2rRenderCut(); f2rFillRender();
   }
+  if (reopen && gen === f2r.gen && f2r.sel === sel) f2rSelect(sel);
 }
 
 // Per-part frames: a part cut from another frame of the clip (its kept cut, or one cut for it now),
@@ -12544,6 +12818,7 @@ async function f2rCut(auto){
 function f2rPickFrameFor(part){
   if (f2r.busy) return;
   if (!f2r.scores){ f2rNote("the clip is still tracking: its frames can be picked once it is"); return; }
+  if (f2rSheetAt(f2r.sel)){ f2rNote("a character sheet lends parts and takes none: open a clip's frame to take a part from it"); return; }
   f2r.pickFor = f2r.pickFor === part ? null : part;
   f2rRenderStrip(); f2rRenderCut();
   if (f2r.pickFor) f2rGotoFrame(f2rFrameOf(part));
@@ -12569,6 +12844,7 @@ async function f2rTakePartFrom(i){
   const part = f2r.pickFor, cut = f2r.cut;
   f2r.pickFor = null;
   if (!part){ f2rRenderStrip(); f2rRenderCut(); return; }
+  if (!cut && f2rSheetAt(i)){ f2rNote("✂ Cut the frame first: then " + part + " can come from " + f2rFrameName(i)); f2rRenderStrip(); f2rRenderCut(); return; }
   if (!cut){ f2rPlanPart(part, i); return; }
   if (i === f2r.sel){ f2rSetSource(part, null); return; }
   f2r.busy = true; f2rRenderStrip(); f2rRenderCut();
@@ -12578,28 +12854,38 @@ async function f2rTakePartFrom(i){
 // Cut `part` from frame i: its kept cut (one made here, on a new rig), or one cut for it now. False
 // (and why, in the note) when not.
 async function f2rSourceFrom(part, i){
+  const sheet = f2rSheetAt(i);
   let kept = f2r.saved.find((c) => c.frame === i && f2rUsable(c));
+  // A sheet's kept cut is cut again only from the sheet itself (it replaces the cut in place).
+  if (sheet && kept && !kept.names.includes(part)){ f2rNote(f2rFrameName(i) + "'s cut has no " + part + ": open it, and ✂ Re-cut it"); return false; }
   if (!kept || !kept.names.includes(part)){
-    f2rNote("cutting frame " + i + " for " + part + "…");
-    const unwait = f2rWait("cutting frame " + i + " for " + part + "…");
+    if (sheet && sheet.gone){ f2rNote(f2rFrameName(i) + " was removed from the project, and has no cut with " + part); return false; }
+    if (sheet && !(await f2rSheetTracked(sheet))) return false;
+    f2rNote("cutting " + f2rFrameName(i) + " for " + part + "…");
+    const unwait = f2rWait("cutting " + f2rFrameName(i) + " for " + part + "…");
     try {
       const r = await fetch("/api/rigger/from-frame", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ clipId: f2r.clip.id, frame: i, track: f2r.track.frames[i], templateId: f2r.tpl.id, background: f2rBackground(), matte: f2rMatteBody(f2r.matte, false) }),
+        body: JSON.stringify({ ...f2rFrameBody(i), track: f2rTrackOf(i), templateId: f2r.tpl.id, background: f2rBackground(), matte: f2rMatteBody(f2r.matte, false) }),
       });
-      if (!r.ok) throw new Error(await respErr(r));
+      if (!r.ok){
+        const why = await respErr(r);
+        if (sheet && r.status === 409) await f2rSheetsRefresh();
+        throw new Error(why);
+      }
       kept = await r.json();
+      if (sheet){ kept.frame = i; delete f2r.sourceCuts[kept.job]; }
       kept.saved = Date.now();
       f2r.saved = [kept, ...f2r.saved.filter((c) => c.frame !== i)];
       f2r.records.set(kept.job, kept);
       f2r.cutHere.add(kept.job);
       f2rNote("");
     } catch (e){
-      f2rNote("could not cut frame " + i + ": " + (e && e.message ? e.message : e));
+      f2rNote("could not cut " + f2rFrameName(i) + ": " + (e && e.message ? e.message : e));
       return false;
     } finally { unwait(); }
   }
-  if (!kept.names.includes(part)){ f2rNote("frame " + i + "'s cut has no " + part); return false; }
+  if (!kept.names.includes(part)){ f2rNote(f2rFrameName(i) + "'s cut has no " + part); return false; }
   f2rSetSource(part, kept.job);
   return true;
 }
@@ -12610,7 +12896,7 @@ async function f2rSourceFrom(part, i){
 // each part's frame, score and why, and a part clicked, then a frame, overrides it.
 function f2rPlanFor(i){
   const M = window.RiggerMotion;
-  if (!f2r.track || i < 0 || !M || !M.bestPartFrames) return null;
+  if (!f2r.track || i < 0 || f2rSheetAt(i) || !M || !M.bestPartFrames) return null;
   // The parts the template is cut into: a whole body's legs and pelvis too.
   const parts = f2r.tpl && M.scoredFor ? M.scoredFor(f2r.tpl.parts.map((p) => p.name)) : undefined;
   return M.bestPartFrames(f2r.track, i, parts);
@@ -12674,9 +12960,11 @@ function f2rSetSource(part, job){
   if (job) sources[part] = job; else delete sources[part];
   cut.sources = sources;
   f2r.sourcesDirty = true;
-  f2rHistEnd(t, part + " from frame " + (job ? f2rFrameOfJob(job) : f2r.sel));
+  const at = job ? f2rFrameOfJob(job) : f2r.sel, from = f2rFrameName(at);
+  if (f2rSheetAt(at)) f2rHistEnd(t, part + " from " + from);
+  else f2rHistEnd(t, part + " from frame " + at);
   f2r.composite = null;
-  $("#f2rWhy").textContent = part + " is cut from frame " + (job ? f2rFrameOfJob(job) : f2r.sel) + "; 💾 keeps it with the cut";
+  $("#f2rWhy").textContent = part + " is cut from " + from + "; 💾 keeps it with the cut";
   f2rRenderStrip(); f2rRenderCut(); f2rDraw();
 }
 
@@ -12842,7 +13130,7 @@ function f2rPartRow(part, sw, px){
   d.appendChild(sw);
   const nm = document.createElement("span"); nm.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
   const other = pick.frame !== null && pick.frame !== f2r.sel;
-  nm.textContent = part + (px === null ? "" : " · " + px.toLocaleString() + " px") + " · " + (other ? "◧ " : "") + "frame " + (pick.frame === null ? "?" : pick.frame) + (pick.score === null ? "" : " · " + pick.score.toFixed(2));
+  nm.textContent = part + (px === null ? "" : " · " + px.toLocaleString() + " px") + " · " + (other ? "◧ " : "") + (pick.frame === null ? "frame ?" : f2rFrameName(pick.frame)) + (pick.score === null ? "" : " · " + pick.score.toFixed(2));
   d.appendChild(nm);
   if (pick.reasons.length){
     const why = document.createElement("span"); why.className = "f2rReason";
@@ -12861,21 +13149,21 @@ function f2rPartRow(part, sw, px){
   }
   const chip = document.createElement("button"); chip.className = "f2rSrc";
   if (other) chip.style.borderColor = f2rColourOf(lends, pick.frame);
-  const th = pick.frame !== null && f2r.thumbs[pick.frame];
+  const th = pick.frame !== null && f2rThumbOf(pick.frame);
   if (th){
     const c = document.createElement("canvas"); c.width = c.height = 40;
     const s = Math.min(40 / th.width, 40 / th.height);
     c.getContext("2d").drawImage(th, (40 - th.width * s) / 2, (40 - th.height * s) / 2, th.width * s, th.height * s);
     chip.appendChild(c);
   } else chip.style.paddingLeft = "4px";
-  chip.appendChild(document.createTextNode(pick.frame === null ? "?" : String(pick.frame)));
+  chip.appendChild(document.createTextNode(f2rFrameTag(pick.frame)));
   chip.title = f2r.pickFor === part ? "Stop picking (Esc)"
-    : "Cut from frame " + pick.frame + (other ? ", its number on this colour in the strip" : pick.frame === f2r.sel ? ", the picked frame" : "") + ". Click: the strip goes to it; then click a frame there to cut " + part + " from that frame";
+    : "Cut from " + f2rFrameName(pick.frame) + (other ? ", its number on this colour in the strip" : pick.frame === f2r.sel ? ", the picked frame" : "") + ". Click: the strip goes to it; then click a frame or a character sheet there to cut " + part + " from it";
   chip.setAttribute("aria-label", "Pick the frame to cut " + part + " from");
   chip.disabled = f2r.busy;
   chip.onclick = (e) => { e.stopPropagation(); f2rPickFrameFor(part); };
   d.appendChild(chip);
-  d.title = part + " from frame " + pick.frame + (pick.reasons.length ? ": " + pick.reasons.join("; ") : "");
+  d.title = part + " from " + f2rFrameName(pick.frame) + (pick.reasons.length ? ": " + pick.reasons.join("; ") : "");
   return d;
 }
 
@@ -12886,7 +13174,8 @@ function f2rRenderCut(){
   $("#f2rCut").textContent = f2r.cut ? (f2r.moved ? "✂ Re-cut (joints moved)" : "✂ Re-cut") : "✂ Cut";
   $("#f2rCut").disabled = f2r.busy;
   $("#f2rSave").disabled = !(f2r.cut && f2rDirty()) || $("#f2rSave").classList.contains("waiting");
-  $("#f2rCreate").disabled = !f2r.cut || f2r.busy;
+  // A character sheet lends parts: no rig is made from it.
+  $("#f2rCreate").disabled = !f2r.cut || f2r.busy || !!f2rSheetAt(f2r.sel);
   f2rPaintModeUi();
   const paint = $("#f2rPaint"), parts = $("#f2rParts"), props = $("#f2rProps"), more = $("#f2rMore");
   const painting = paint.value;
@@ -13229,7 +13518,7 @@ function f2rFillOutOfDate(){
 
 // The cut open now: its redraws read when it changes, and the section drawn again.
 function f2rFillSync(){
-  const job = f2r.cut ? f2r.cut.job : null;
+  const job = f2r.cut && !f2rSheetAt(f2r.sel) ? f2r.cut.job : null;
   if (job !== f2rFill.job){
     f2rFillReset(job);
     if (job) f2rFillLoad();
@@ -13365,6 +13654,13 @@ const F2R_PATCH_STATE = { queued: "patching…", done: "patched", failed: "patch
 
 function f2rFillRender(){
   const box = $("#f2rRedrawBody"); if (!box) return;
+  if (f2rSheetAt(f2r.sel)){
+    box.innerHTML = "";
+    const note = document.createElement("div"); note.style.color = "var(--dim)";
+    note.textContent = "A character sheet's parts are redrawn with the cut that takes them.";
+    box.appendChild(note);
+    return;
+  }
   // The parts as the cut stands, made again once the kept cut or the module set changed.
   if (f2r.cut && (f2rFill.fills.length || $("#f2rRedraw").open) && f2rFillNowKey() !== f2rFill.nowKey) f2rFillCheck();
   box.innerHTML = "";
@@ -13948,6 +14244,7 @@ function wireFrameToRig(){
   $("#f2rAfter").onchange = () => f2rDraw();
   $("#f2rSave").onclick = f2rSave;
   $("#f2rCreate").onclick = () => (f2r.edit ? f2rUpdate() : f2rCreate());
+  $("#f2rSheetFile").onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; f2rSheetUpload(f); };
   $("#editCutBtn").onclick = openEditCut;
   $("#editMapBtn").onclick = () => openSheetToRig(true);
   $("#modulesBtn").onclick = openModules;

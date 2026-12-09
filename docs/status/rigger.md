@@ -211,7 +211,10 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     once the 2026-12-04 page-and-fringe change is deployed; frame 80's torso and arms redrawn (↻)
     once the 2026-12-07 joints-and-retry change is deployed, the torso's passes' `kept` / `ended` /
     `armed` read off its fill.json (with the SAM check it is expected to fail on its CPU fill);
-    the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
+    the opaque-background matte prompting SAM with the legs too (it reads the upper body only);
+    📎 character sheets on the authed page against R2 and the live atlas-tool (the owner's sheet
+    added, tracked, cut with 🧽 Background, frame 80's torso taken from it, 🔄 Update rig, the rig
+    posed at frame 80: a front view lent to a ¾ crouch may look turned against the head and arms).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
     knees; a redraw can carry a faint magenta cast where a thin made area meets the silhouette (the
@@ -222,7 +225,8 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     catches both and the torso keeps its CPU fill) or the background in its place: 0 of 6 real
     passes on frames 80 and 77 gave a clean chest, nor did ~75 passes of other graphs (inpainting
     included), so 🎨 is no fix there (Patch fill has no arm but clones the chain and print into the
-    gap; lending the torso from a frame where it shows is the next idea); the rig posed as a crouch draws the torso over the knee (the template draws
+    gap; no frame of NellyRigtest shows the torso uncovered, so it now comes from a 📎 character
+    sheet, owed below); the rig posed as a crouch draws the torso over the knee (the template draws
     legs behind it: put the leg's slots in front of the torso to show it).
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
@@ -258,6 +262,56 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
   like `continuous`; irig schema revision 3 → 4. Flipbook bindings don't have the tick yet.
   Checked against the real `R_Turbo` rig in the engine-rig runtime (ON's beat arms it, the next
   clip's start ends it); not played in a browser.
+- 2026-12-08 — **📎 Character sheets: a picture of the character any cut may take a part from
+  (launcher).** No frame of NellyRigtest shows the torso uncovered, and no GPU graph gives a clean
+  one where an arm crosses it. The owner wants to upload a sheet themselves and use it for every
+  cut.
+  - **The page:** 📎 at the end of the frame strip adds a picture from the author's computer. It is
+    turned upright, made at most 2048 px a side and sent as a PNG, by a presigned PUT, to
+    `<project>/rig-character-sheets/<name>.png`. Every clip's dialog lists the project's sheets after
+    the clip's frames, as frames N + k, so the strip, the part chips, the colours and ◧ Assembled
+    work unchanged. A sheet opens like a frame: tracked once (one picture through the tracker), its
+    joints dragged, ✂ cut with 🧽 Background, touched up and 💾 kept. Then a clip cut's part chip,
+    then the sheet, takes the part from it. A sheet lends and never takes, so 🦴 Create rig and 🎨
+    are off while one is open. 🗑 removes the picture and keeps its cuts.
+  - **The cut:** `POST /api/rigger/from-frame` takes `characterSheet` in place of `clipId` and
+    `frame`. It resolves the whole picture as the frame (`resolveCharacterSheet`) and always cuts into
+    the sheet's one folder per template (`characterSheetJob`). That folder lists the sheet's cut with
+    no scan, and a re-cut reaches every rig that takes a part from it. The cut names
+    `character-sheet:<name>` as its clip. atlas-tool is unchanged.
+  - **The rules:** `partSourceProblem` lets a cut take a part from a frame of its own clip or from
+    any character sheet, never another clip's frame, and a sheet's cut takes none. `planCutParts`
+    refuses to make a rig from a sheet's cut, and a part from a sheet has no frame (`frames[part]`
+    null).
+  - **`/api/rigger/from-frame/character-sheets`:**
+    - GET lists the sheets, each with its version (the picture's ETag) and its kept cut for the
+      template. A cut records the picture it was cut from (`picture.json`), so a cut of a picture
+      replaced since is `stale`, and neither opens nor lends;
+    - POST presigns an upload, and refuses a name in the project already unless the page asked
+      (`replace`);
+    - DELETE removes a picture.
+  - **No blind overwrite of a sheet.**
+    - A sheet's cut says which cut of the sheet the page holds (`expect`, its ETag or null) and which
+      picture it tracked (`picture`). The launcher refuses either changed since with a 409, and the
+      page reads the sheets again and opens the sheet as it is now.
+    - The picture is read bounded (64 MB) and on its ETag.
+    - Still open: two cuts of one sheet started within one cut's few seconds, and a rig made from
+      the sheet's folder while it is being cut again, which may read it half old, half new.
+  - **Also:**
+    - a clip's cut of a frame the clip no longer has (trimmed since) is no frame of it;
+    - a sheet's cuts no longer take a place among the 40 newest a clip's list reads;
+    - a sheet cut's unkept touch-ups are offered once the sheets are read;
+    - a new rig on another template reads the sheets' cuts again.
+  - **Gates:**
+    - `check:rig-from-frame` §10: 16 checks and 5 page mutants;
+    - a new browser gate, `frame-rig-sheet-browser.mjs`, on the shipped page. It covers adding a
+      sheet, cutting it, a part taken from it and kept, the page opened again, a cut made elsewhere,
+      a name taken, a template switch, and a sheet's unkept touch-ups. It has 16 checks and 13
+      mutants, and `frame-rig-fake.mjs` now serves sheets;
+    - the other frame-to-rig browser gates pass. The sheet's strip tile is worded apart from a
+      frame's, because their mutants replace the first match.
+  - **Owed:** the owner's sheet on the authed page (open item 23).
+
 - 2026-12-07 — **🎨 checks the torso's redraw for an arm or a sleeve with SAM 3.1, and makes it
   again when it finds one (atlas-tool).** `kept_of` sees what covers the torso drawn back as it was
   shown, not one drawn afresh: on frame 80 it took a pass that kept the forearm folded across the
