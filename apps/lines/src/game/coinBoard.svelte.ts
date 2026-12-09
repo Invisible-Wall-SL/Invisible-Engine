@@ -15,6 +15,7 @@ import {
 	coinBoardLadder,
 	coinBoardResumedLines,
 	coinBoardStake,
+	coinBoardStepLines,
 } from './coinBoardStake';
 import { getActiveGameConfig } from './gameConfig';
 import { getSymbolSeat } from './stateGame.svelte';
@@ -86,6 +87,14 @@ export const setCoinBoardLineCount = (count: number): void => {
 	// Raw, as the bet menu writes it: the balance clamp would leave a stake that is no multiple of
 	// the lines. A stake the balance cannot cover greys the spin button instead.
 	stateBet.betAmount = coinBoardStake(betPerLine, count);
+};
+
+/** The line count one step through the board's choices from the count played now (`-1` fewer, `1`
+ *  more): what the lines selector's − / + pick, `undefined` past either end. */
+export const coinBoardLinesStep = (step: 1 | -1): number | undefined => {
+	const board = coinBoardConfig();
+	const choices = board?.lines.selection === 'player' ? board.lines.choices : [];
+	return coinBoardStepLines(choices, stateCoinBoard.lineCount ?? 0, step);
 };
 
 /**

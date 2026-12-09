@@ -1176,12 +1176,41 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-09 — **A new coin board draws its lines selector as plain nodes on its own screen, and
+  deleting that screen keeps the coded selector off** (owner: "do the rest too"). The last coded
+  Hold and Win piece: `CoinBoardLinesSelector.svelte` drew the − / count / + panel at the HUD bar's
+  `hud-lines` anchor, an empty node, so an author could move it but not restyle or remove it.
+  - **Components** (`builtinComponents.ts`, Hold and Win only): **Lines Selector**
+    (`linesSelector`: the black Panel 200 × 135 rounded 35, the "Lines" Caption, a **Lines Step**
+    each side and a Text Box on the new `coinBoardLines` feed, "Lines Played") and **Lines Step**
+    (`linesStep`: an art button whose **On** and **Off** looks follow its live `disabled`, its
+    `action` `linesFewer` / `linesMore`, its `label` the sign). `LINES_SELECTOR_PANEL` moved here
+    from `coinBoardLines.ts`, which keeps the coded selector's placement.
+  - **Template:** a coin board gets a **Lines selector** base screen (`linesSelectorScene`) right
+    after the HUD bar, standard space bottom-framed like the bar and gated on `linesSelectorShow`,
+    its instance placed per layout where the coded selector drew. The HUD bar no longer gets
+    `hud-lines`.
+  - **Game** (`Game.svelte`): registers `coinBoardLines`, `linesSelectorShow` (the player picks the
+    lines, the base game is up, the portrait HUD drawer is open, as the coded one shows) and the
+    two actions (sound, step through the choices; greyed out while a round plays or at the end of
+    the ladder). The coded selector steps aside while a Lines Selector is mounted
+    (`isComponentMounted`) and stays off with the screen deleted (`pieceRemoved('linesSelector')`).
+    The game mounts the screen itself under a driven flow (`SELF_MOUNTED_PIECE_SCREENS`).
+  - **One difference:** while the HUD menu is open the coded selector rises with the HUD over the
+    win line; the screen stays at its own Screens-list z, under the menu, as every authored screen.
+  - **Proof:** the story *lines selector* draws the panel playing 1 of 1 / 5 / 10 lines (− greyed
+    out, + live). *As it ships (coded)* and *the Lines selector screen (plain nodes)* differ by 0 of
+    864,000 pixels, and still 0 after −, +, +, − (lines 1, 5, 10, 5 in both).
+    `test-coin-board-template.mjs` pins the screen, its placement per layout and the look;
+    `check:add-bonus-mode` the screen in a Game Maker coin board.
+  - **Existing games are unchanged:** no current doc is a coin board, and a coin board made before
+    keeps its `hud-lines` anchor and the coded selector.
 - 2026-12-09 — **New games draw a coin's "×N", a flight's "+N" and a coin board's inactive cells as
   plain nodes, and deleting their screen keeps the coded piece off; deleting the Coin board screen
   keeps the coded lines off** (owner: "do the rest too"). These three were coded in
   `RespinHeldSymbol.svelte`, `FlightLayer.svelte` and `CoinBoardLockedCells.svelte`, drawn in every
   game with no screen to restyle or delete them. The line overlay's coded look came back when its
-  screen was deleted. The lines selector is the one piece left (its own PR).
+  screen was deleted. The lines selector is the one piece left (the entry above).
   - **Components** (`builtinComponents.ts`, Hold and Win only), on the Locked Row's claim model:
     a placer is placed once and names a component; the game stamps that component wherever the
     piece goes, fed `fedParams`. **Line Multiples** → **Line Multiple** (`mark`: Arial bold 24,

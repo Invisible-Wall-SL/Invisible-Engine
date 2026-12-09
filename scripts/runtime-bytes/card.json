@@ -18,37 +18,37 @@
 			"sha256": "9640022d3dac1f8e958d516b08548062d6f4e16ea23be2f2c8ba613ced4b3716",
 			"gzip": 48529
 		},
-		"_app/immutable/bundle.yAbQTVUI.js": {
-			"sha256": "afc9e29c83a8a2e8bade8ccf5c115dcce64f1eddaa6a7d5463e160ae17036438",
-			"gzip": 766639
-		},
-		"_app/immutable/chunks/2Nj7nMkJ.js": {
-			"sha256": "58cf8f774f41b4dfcbabb8aaee4656715b093b67eac2087364cce437fc4cf06c",
-			"gzip": 1055
+		"_app/immutable/bundle.V307c5o-.js": {
+			"sha256": "8af9259d4ed495abc68c5b1aa5951ea8887730cfba5435285427638bbfb329e3",
+			"gzip": 766986
 		},
 		"_app/immutable/chunks/BpvSowo9.js": {
 			"sha256": "01eb799309d82b6a9d3bcc8745be70232065c27fc214d0fb370228f87e0a217f",
 			"gzip": 280
 		},
+		"_app/immutable/chunks/CTzEvU7i.js": {
+			"sha256": "42ae13d819911abb14289811c35b792afd4c09f2c2255abd1d479bc78ccd13bd",
+			"gzip": 6084
+		},
 		"_app/immutable/chunks/CwFBpYCV.js": {
 			"sha256": "c700d1aacb32de8d90d6ec94b023c9aceb3e0e9c43a0381b48ddccd46cbae045",
 			"gzip": 2047
+		},
+		"_app/immutable/chunks/D2Fqqqbt.js": {
+			"sha256": "91dadc0d67eb1921df65dae044c5f982a060044bf853e76f5b70a35252caaceb",
+			"gzip": 1053
 		},
 		"_app/immutable/chunks/DP-9x1d6.js": {
 			"sha256": "6564863f61d29b12549d3db02a09eb2d81f908feafc7c54dbe88a19127bb7098",
 			"gzip": 30955
 		},
-		"_app/immutable/chunks/lIpMOEkW.js": {
-			"sha256": "39a62d9cafb734a19dfd1c04a90c1f10fb506c0d8c1a149cc5e778099d4cdaf6",
-			"gzip": 6084
-		},
-		"_app/immutable/chunks/p7lNydfX.js": {
-			"sha256": "3e4d0532898ce6ba2dfebc708913088148f36be08c5f4797e88a0a2d57d8e980",
+		"_app/immutable/chunks/Dg4E58N1.js": {
+			"sha256": "fefd4f354213c69c20cb2006e13da9d5f904a5bd6d656300430ebf351b007721",
 			"gzip": 19069
 		},
 		"index.html": {
-			"sha256": "f952e1426f03d67698dbcde1f3cab4b49cae3fb6cc7703caad0afebcbc601f76",
-			"gzip": 4119
+			"sha256": "bb9926de75263ecf07f611dafc985ab9f1b0bfe4aa22e91aa43f0118bc063559",
+			"gzip": 4117
 		}
 	},
 	"other": {
@@ -1060,6 +1060,6 @@
 	},
 	"total": {
 		"files": 12,
-		"gzip": 1202821
+		"gzip": 1203164
 	}
 }

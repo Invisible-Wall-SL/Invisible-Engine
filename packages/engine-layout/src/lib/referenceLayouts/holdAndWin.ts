@@ -13,7 +13,7 @@ import type {
 } from '../types';
 import { potColour } from 'game-config';
 import { HOLD_AND_WIN_PANEL_STYLE, JACKPOT_TIERS, JACKPOT_TILE_PITCH } from '../builtinComponents';
-import { linesSelectorAnchor } from '../coinBoardLines';
+import { linesSelectorScene } from '../coinBoardLines';
 import { anteSwitchNode } from './hud';
 import { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
 import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton';
@@ -67,8 +67,9 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * `basegame` screen keeps only the board's position (no reels draw), the message host and nothing
  * else; two more base screens draw its cells no paying line crosses (`inactiveCells`, each an
  * Inactive Cell) and the ×N a `perLine` tally marks on a coin (`lineMultiples`, each a Line
- * Multiple), the coded looks as plain nodes; it has no pots and no locked rows; and the HUD bar gains
- * the `hud-lines` anchor the lines selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
+ * Multiple), the coded looks as plain nodes; it has no pots and no locked rows; and a **Lines
+ * selector** screen follows the HUD bar, the coded selector as plain nodes where it drew. The counter,
+ * the Total Win bar and the rest of the feature stay mode screens.
  *
  * An EXPANDING board (design §7 11b) passes its `maxRows`: the template then reserves the
  * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two
@@ -1288,14 +1289,10 @@ export function holdAndWinReferenceLayout(
 		} else if (scene.id === 'basegameOverlays') {
 			scenes.push(scene, ...beatScenes);
 		} else if ((coinBoard || enhancements) && scene.id === 'hudBar') {
-			scenes.push({
-				...scene,
-				nodes: [
-					...scene.nodes,
-					...(coinBoard ? [linesSelectorAnchor(scene)] : []),
-					...(enhancements ? [anteSwitchNode()] : []),
-				],
-			});
+			scenes.push(
+				enhancements ? { ...scene, nodes: [...scene.nodes, anteSwitchNode()] } : scene,
+				...(coinBoard ? [linesSelectorScene(scene)] : []),
+			);
 		} else {
 			scenes.push(scene);
 		}
