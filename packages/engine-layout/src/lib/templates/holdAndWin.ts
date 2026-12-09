@@ -30,6 +30,7 @@ const HOLD_AND_WIN_SCENES: TemplateScene[] = [
 	},
 	{ id: 'lockedRows', name: 'Locked rows', slots: [] },
 	{ id: 'respinCounter', name: 'Respin counter', slots: [] },
+	{ id: 'flightLabels', name: 'Flight labels', slots: [] },
 	// A collector bonus's dials and its collectors' total (Phase 14b) — Enhancement Dial instances, so
 	// the slot is the frame behind the row.
 	{

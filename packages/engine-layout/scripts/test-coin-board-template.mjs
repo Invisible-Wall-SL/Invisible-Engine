@@ -163,9 +163,11 @@ assert(
 assert(
 	same(
 		coin.scenes.map((s) => s.id),
-		plain.scenes.map((s) => s.id).filter((id) => id !== 'lockedRows'),
+		plain.scenes
+			.map((s) => s.id)
+			.flatMap((id) => (id === 'lockedRows' ? ['inactiveCells', 'lineMultiples'] : [id])),
 	),
-	'the same screens, in the same order, as a plain set without pots, but the Locked rows (a coin board never grows)',
+	'the same screens, in the same order, as a plain set without pots, but the Locked rows (a coin board never grows) give way to its Inactive cells and Line multiples',
 );
 const scaffolded = mod.engineOwnedOnly(coin);
 assert(

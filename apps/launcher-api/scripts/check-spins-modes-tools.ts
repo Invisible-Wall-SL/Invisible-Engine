@@ -888,20 +888,21 @@ const MAIN_DIGESTS: Record<string, string> = {
  * modifiers active screens 2026-10-26; drawn exactly as the coded banner 2026-12-04; the respin
  * counter drawn exactly as the coded one 2026-12-06; the jackpot bar, the total win bar, the pots,
  * the letters, the wheel and the locked cells as plain nodes 2026-12-07; the Lucky Spin, jackpot
- * win, intro and outro banners 2026-12-08) changed, as they are now.
+ * win, intro and outro banners 2026-12-08; the flights' "+N" label 2026-12-09) changed, as they
+ * are now.
  * Each is also checked with the banner screens left out, against `MAIN_DIGESTS`.
  */
 const BANNER_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': '24e266aa6e5e817d',
-	'hw-classic-sample · scenes': '24e266aa6e5e817d',
-	'hw-collector-sample · scenes': '24e266aa6e5e817d',
-	'holdAndWin template on · scenes': '24e266aa6e5e817d',
-	'holdAndWin template off · scenes': '1773fcf56d002a1d',
-	'lines + threePots · scenes': 'bf043aca14391ef3',
-	'lines + threePots · addOnScreens': '5a47a31b75cb75ab',
+	'hw-pots-sample · scenes': 'ecfe8b4773381a62',
+	'hw-classic-sample · scenes': 'ecfe8b4773381a62',
+	'hw-collector-sample · scenes': 'ecfe8b4773381a62',
+	'holdAndWin template on · scenes': 'ecfe8b4773381a62',
+	'holdAndWin template off · scenes': '2f2886c99d1298ba',
+	'lines + threePots · scenes': '0074c1e8387f390e',
+	'lines + threePots · addOnScreens': '323cd538ebe8013f',
 	'lines + potsToFreeSpins · scenes': '0f998d947d258c4d',
-	'borut-pots-sample · scenes': '23d3e8a0545355d1',
-	'borut-pots-sample · addOnScreens': '5a47a31b75cb75ab',
+	'borut-pots-sample · scenes': 'baa0493ab7c7bc5b',
+	'borut-pots-sample · addOnScreens': '323cd538ebe8013f',
 };
 /**
  * The `/symbols` facts the per-row states (2026-10-23) changed, as they are now: each row's `plays`
@@ -927,13 +928,13 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
  * they are now. Each is also checked with the tick taken off, against `BANNER_DIGESTS`.
  */
 const WINDOW_SCALE_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': '12c839ee2e2c2423',
-	'hw-classic-sample · scenes': '12c839ee2e2c2423',
-	'hw-collector-sample · scenes': '12c839ee2e2c2423',
-	'holdAndWin template on · scenes': '12c839ee2e2c2423',
-	'holdAndWin template off · scenes': '0a4d8e6b7de9668e',
-	'lines + threePots · scenes': '66492c6ffd9c3061',
-	'borut-pots-sample · scenes': '6f7718d6a470e5fe',
+	'hw-pots-sample · scenes': '4c878424a614351b',
+	'hw-classic-sample · scenes': '4c878424a614351b',
+	'hw-collector-sample · scenes': '4c878424a614351b',
+	'holdAndWin template on · scenes': '4c878424a614351b',
+	'holdAndWin template off · scenes': '01a72ac41d30e4f0',
+	'lines + threePots · scenes': 'b42d4df5bb338efa',
+	'borut-pots-sample · scenes': '4aec581ba5aca467',
 };
 /** A screen as it was before new Hold and Win games seeded it scaled with the window. */
 const withoutWindowScale = (scene: Scene): Scene => {
@@ -944,7 +945,8 @@ const withoutWindowScale = (scene: Scene): Scene => {
  * The facts of `MAIN_DIGESTS` the coded pieces' screens changed (the respin counter 2026-12-06, the
  * jackpot bar, the total win bar, the pots, the letters, the wheel and the locked cells 2026-12-07,
  * drawn as plain nodes; the Lucky Spin and jackpot-win screens drawn as the coded banner
- * 2026-12-08), as main's are with those screens and the Locked rows left out too: measured on the
+ * 2026-12-08; the flights' "+N" label 2026-12-09), as main's are with those screens and the
+ * Locked rows left out too: measured on the
  * template before each change, and the same after it, so nothing else moved.
  */
 const MAIN_WITHOUT_PIECES: Record<string, string> = {
@@ -963,7 +965,8 @@ const MAIN_WITHOUT_PIECES: Record<string, string> = {
 /** The screens the template draws as the coded pieces, exactly: the banners, the respin counter
  *  (2026-12-06), the jackpot bar and the total win bar, the pots, the letters, the wheel and the
  *  locked cells (2026-12-07; the dials' screen is in no current doc), the Lucky Spin and jackpot-win
- *  screens (2026-12-08). */
+ *  screens (2026-12-08), the flights' "+N" label and a coin board's inactive cells and ×N marks
+ *  (2026-12-09; no current doc is a coin board). */
 const CODED_PIECE_SCREENS = [
 	...SELF_MOUNTED_BANNER_SCREENS,
 	'respinCounter',
@@ -975,6 +978,9 @@ const CODED_PIECE_SCREENS = [
 	'lockedRows',
 	'luckySpin',
 	'jackpotWin',
+	'flightLabels',
+	'inactiveCells',
+	'lineMultiples',
 ];
 /** A scene that is not a coded piece's screen, nor a respin mode's copy of one. */
 const notBanner = (sceneId: string): boolean =>

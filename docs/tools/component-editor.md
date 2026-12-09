@@ -80,8 +80,9 @@ Open the components home: the **Invisible Component Editor** card on the launche
     restyle the text or edit the label, then save.
   - **Pot Meter**, **Respin Counter**, **Jackpot Tile**, **Jackpot Bar**, **Total Win Bar**,
     **Letters Strip**, **Letter Tile**, **Wheel**, **Prize Wheel**, **Wheel Segment**, **Wheel
-    Label**, **Wheel Landed**, **Respin Cell Tiles**, **Cell Tile (Hold and Win)**, **Locked Cell**
-    and **Line Overlay (Hold and Win coin board)** — project copies of those built-ins. Put
+    Label**, **Wheel Landed**, **Respin Cell Tiles**, **Cell Tile (Hold and Win)**, **Locked Cell**,
+    **Line Multiple**, **Inactive Cell**, **Flight Label** and **Line Overlay (Hold and Win coin
+    board)** — project copies of those built-ins. Put
     your own nodes inside the coded part of the Pot Meter, Respin Counter, Jackpot Tile, Total Win
     Bar, Letter Tile, Wheel or Cell Tile (see [Skin a coded part](#skin-a-coded-part)). Offered in
     a Hold and Win project, or one whose Game Config has a Hold and Win bonus; the Pot Meter also
@@ -843,6 +844,23 @@ New Hold and Win games draw every locked cell as it: their **Locked rows** scree
 **lockedComponent** set to Locked Cell. It is drawn on one cell's box, 120 square around its
 centre, and the board fits it to each cell. To change the plate, open a copy of the Locked Cell,
 edit it and save, then set the Locked Row's **lockedComponent** to your copy.
+
+## Line Multiple, Inactive Cell and Flight Label
+
+Three more pieces the game stamps where it needs them, each placed once by a component of the same
+name in the plural (**Line Multiples**, **Inactive Cells**, **Flight Labels**) whose **component**
+picks what each one draws as. Blank, or nothing placed, keeps the game's own look.
+
+- **Line Multiple**: the gold "×3" a coin board puts on a held coin's corner, a **Text** whose text
+  is its `mark` param. It sits at the top right of one cell's box, 120 square.
+- **Inactive Cell**: a coin board's cell that no active line crosses, a **Fill** rect 120 square
+  whose colour is its `color` param and opacity its `alpha` param. The game feeds both from Game
+  Config → Coin board → the inactive overlay, and fits the rect to each cell.
+- **Flight Label**: the "+2" an add-respins special carries to the counter, a white **Text** with a
+  black outline, centred on the flight's head, whose text is its `label` param.
+
+New Hold and Win games place the three, each on its own screen. To change one, open a copy, edit
+it and save, then point the placer's **component** at your copy.
 
 ## Traps
 
