@@ -88,7 +88,9 @@
 	import FamilySection from './FamilySection.svelte';
 	import type { ZoneArtRigs } from './zoneArtDoc';
 	import GameInfoSection from './GameInfoSection.svelte';
+	import InfoShotCapture from './InfoShotCapture.svelte';
 	import GameModesSection from './GameModesSection.svelte';
+	import PartnerRgsSection from './PartnerRgsSection.svelte';
 	import WildsSections from './WildsSections.svelte';
 	import {
 		adoptSaved,
@@ -135,6 +137,10 @@
 	/** The live doc as the game reads it. */
 	const snapshot = $derived($state.snapshot(doc) as GameConfigDoc);
 
+	/** The project's info images (a rule's picture can be one): the Game info card's picker uploads
+	 *  and deletes them, and a picture naming none of them is warned of. `null` ⇒ not read. */
+	let infoImages = $state(data.infoImages);
+
 	/** THE GATE, live: what the strips actually deal. Every "is X in play?" the page asks reads this,
 	 *  never the dictionary — the one rule the whole tool exists to hold. */
 	const inPlay = $derived(new Set(symbolsInPlay(snapshot)));
@@ -164,7 +170,10 @@
 
 	/** What a save would refuse or warn of, the character sheets included (`./pageDoc`). */
 	const issues = $derived(
-		pageIssues(withoutBookTrigger(snapshot), data.gameType, { projection: data.projection }),
+		pageIssues(withoutBookTrigger(snapshot), data.gameType, {
+			projection: data.projection,
+			infoImages: infoImages?.map((image) => image.key),
+		}),
 	);
 	const errors = $derived(issues.filter((i) => i.severity === 'error'));
 	const warnings = $derived(issues.filter((i) => i.severity === 'warning'));
@@ -1800,6 +1809,10 @@
 			/>
 		{/if}
 
+		{#if data.partner}
+			<PartnerRgsSection partner={data.partner} />
+		{/if}
+
 		<!-- Return to player --------------------------------------------------------->
 		<!--
 			`providerName` / `gameName` / `gameID` USED TO BE EDITABLE HERE, under an "Identity"
@@ -3314,7 +3327,19 @@
 				readOnly={lease.readOnly}
 				fonts={data.infoFonts}
 				projectKey={data.projectKey}
-			/>
+				symbolArt={data.symbolArt}
+				pickSheets={data.pickSheets}
+				bind:images={infoImages}
+			>
+				{#snippet captureControls()}
+					<InfoShotCapture
+						projectKey={data.projectKey}
+						readOnly={lease.readOnly}
+						{dirty}
+						bind:images={infoImages}
+					/>
+				{/snippet}
+			</GameInfoSection>
 		{/if}
 
 		<!-- Testing: slots only, the families `paylines` shows for (not in `CONFIG_SECTIONS`, which

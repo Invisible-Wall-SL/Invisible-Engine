@@ -69,6 +69,7 @@
 		animTime: 'Scrub animation',
 		bone: 'Rig bone',
 		fxParam: 'Effect parameter',
+		width: 'Width',
 	};
 	/** What the OUT range means for a target — the unit the author types. */
 	const OUT_UNITS: Record<ValueBindingTarget, string> = {
@@ -85,6 +86,7 @@
 		animTime: 'share of the animation, 0–1',
 		bone: '',
 		fxParam: 'the parameter’s value (blank = its own range)',
+		width: 'px wide',
 	};
 	const BONE_UNITS: Record<ValueBindingBoneProperty, string> = {
 		x: 'px added',
@@ -325,6 +327,7 @@
 		animTime: 'of the animation',
 		bone: '',
 		fxParam: '',
+		width: 'px',
 	};
 
 	function formatOutput(b: ValueBinding, input: number): string {

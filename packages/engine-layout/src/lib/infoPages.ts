@@ -1,4 +1,23 @@
+import {
+	INFO_PICTURE_SCALE,
+	infoPictureLayout,
+	type GameInfoPictureLayout,
+	type GameInfoPictureRef,
+} from 'game-config';
+
+import {
+	INFO_RULE_BLOCK_WIDTH,
+	INFO_RULE_ICON_SIZE,
+	INFO_RULE_IMAGE_VIEW,
+	INFO_RULE_PICTURE_GAP,
+	INFO_RULE_TEXT_X,
+} from './infoRuleCard';
+import { fitInfoImage, infoImageBox, infoShot, type InfoImageSize } from './infoShots';
 import type { RepeaterItem } from './registerRepeaterSources';
+
+// The page's height and width and a picture's size and side are `game-config`'s (one home, read by
+// `/config` too); re-exported for the coded overlay, which reads the info pages through this module.
+export { INFO_PICTURE_SCALE, infoPageBottom, infoPageRight, infoPictureLayout } from 'game-config';
 
 /**
  * The in-game info screen's PAGES — which pages each button opens, in what order, where it opens,
@@ -50,6 +69,67 @@ export function infoPageAt<S>(pages: readonly S[], page: number): S | undefined 
 /** `page` stepped by `delta`, kept on the `count` pages (prev on the first and next on the last stay). */
 export function stepInfoPage(page: number, delta: number, count: number): number {
 	return clampInfoPage(page + delta, count);
+}
+
+// ─── The page's foot and colours ─────────────────────────────────────────────────────────────────
+
+/**
+ * The window y where the info page stops: `bottom` design px (`infoPageBottom`) up from the foot of
+ * the standard layout, which sits centred in a `canvasHeight`-tall window at `standard.scale`. ONE
+ * line for the coded overlay's dim and content and for the clip `<InfoScreens>` puts on an authored
+ * screen, so neither draws under the HUD band.
+ */
+export function infoPageFootY(
+	canvasHeight: number,
+	standard: { height: number; scale: number },
+	bottom: number,
+): number {
+	return canvasHeight / 2 + (standard.height / 2 - bottom) * standard.scale;
+}
+
+/**
+ * The window x where the info page stops on its right: `right` design px (`infoPageRight`) in from
+ * the right edge of the standard layout, which sits centred in a `canvasWidth`-wide window at
+ * `standard.scale` — {@link infoPageFootY}'s twin across. `right` 0 is NO right edge: the window's
+ * own, so the page reaches over any room beside the layout exactly as it did before there was one.
+ */
+export function infoPageEdgeX(
+	canvasWidth: number,
+	standard: { width: number; scale: number },
+	right: number,
+): number {
+	return right > 0 ? canvasWidth / 2 + (standard.width / 2 - right) * standard.scale : canvasWidth;
+}
+
+/**
+ * How far above the page's foot the page's content stops, in design px of a `height`-tall standard
+ * layout: a breathing gap only — the page's default foot is already above the whole stock HUD
+ * (`game-config` `INFO_PAGE_DEFAULT_BOTTOM`), so nothing of the bar rises into the page. The coded
+ * page's grids and rules list and the seeded screens' lists share it.
+ */
+export function infoListFootInset(height: number): number {
+	return height * 0.01;
+}
+
+/** The colours of `info.theme` the fallbacks below read, as numbers. */
+export interface InfoThemeColours {
+	titleColor?: number;
+	accentColor?: number;
+	headingColor?: number;
+}
+
+/**
+ * `info.theme`'s title and rule-heading colours with their fallbacks applied — the title falls back
+ * to the accent, a heading to the title — for the coded overlay, the `infoBlocks:*` items and the
+ * seeds alike. A colour still `undefined` is one the config sets nowhere: the reader's own default
+ * (the overlay's gold, the card's `headingColor` param).
+ */
+export function infoPageColours(theme: InfoThemeColours | undefined): {
+	titleColor?: number;
+	headingColor?: number;
+} {
+	const titleColor = theme?.titleColor ?? theme?.accentColor;
+	return { titleColor, headingColor: theme?.headingColor ?? titleColor };
 }
 
 /** `2 / 5` — the page indicator, empty for a single page (the coded overlay draws none then). */
@@ -154,11 +234,11 @@ export function infoPaylineItems(
 }
 
 /** The block shape the rules items read (`game-config`'s `GameInfoBlock`). */
-export interface InfoBlockLike {
+export interface InfoBlockLike extends GameInfoPictureLayout {
 	id: string;
 	heading: string;
 	body: string;
-	icon?: string;
+	picture?: GameInfoPictureRef;
 	figure?: { value: string; unit?: string };
 }
 
@@ -173,18 +253,79 @@ export function infoBlockHeading(block: InfoBlockLike, tr: (text: string) => str
 		: tr(heading);
 }
 
-/** One page's blocks as items: `heading` (figure appended) and `body`, both translated, and the icon. */
+// ─── The `infoRuleBlock` card's geometry ─────────────────────────────────────────────────────────
+
+export * from './infoRuleCard';
+
+/**
+ * Where the card draws a block's picture and text, as OFFSETS from its authored pose (a medium
+ * picture on the left, the text right of it) — what its value bindings add: `pictureX` /
+ * `pictureY` / `pictureScale` move and size the picture, `textX` / `textY` move both texts and
+ * `textWidth` is their wrap width. No picture ⇒ the text takes the whole width.
+ *
+ * `pictured` is `true` for a symbol's art or an atlas region — a square box of the picture's size —
+ * or an info image's file size: the image is fitted in its own box ({@link infoImageBox}, against
+ * the card's width and `INFO_RULE_IMAGE_VIEW`), and `pictureScale` makes the card's square picture
+ * box as long as the fitted image's longer edge, so the card's aspect-keeping sprite draws exactly
+ * that.
+ */
+export function infoRuleBlockLayout(
+	block: GameInfoPictureLayout & { picture?: GameInfoPictureRef },
+	pictured: boolean | InfoImageSize,
+): Record<'pictureX' | 'pictureY' | 'pictureScale' | 'textX' | 'textY' | 'textWidth', number> {
+	if (!pictured) {
+		return { pictureX: 0, pictureY: 0, pictureScale: 1, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+	}
+	const { pictureSize, pictureSide } = infoPictureLayout(block);
+	const scale = INFO_PICTURE_SCALE[pictureSize];
+	const box =
+		pictured === true
+			? { w: INFO_RULE_ICON_SIZE * scale, h: INFO_RULE_ICON_SIZE * scale }
+			: fitInfoImage(
+					pictured,
+					infoImageBox(pictureSide, pictureSize, INFO_RULE_BLOCK_WIDTH, INFO_RULE_IMAGE_VIEW),
+				);
+	const pictureScale = pictured === true ? scale : Math.max(box.w, box.h) / INFO_RULE_ICON_SIZE;
+	const rest = INFO_RULE_ICON_SIZE / 2;
+	const beside = INFO_RULE_BLOCK_WIDTH - box.w - INFO_RULE_PICTURE_GAP;
+	const pictureY = box.h / 2 - rest;
+	if (pictureSide === 'above') {
+		return { pictureX: INFO_RULE_BLOCK_WIDTH / 2 - rest, pictureY, pictureScale, textX: -INFO_RULE_TEXT_X, textY: box.h + INFO_RULE_PICTURE_GAP / 2, textWidth: INFO_RULE_BLOCK_WIDTH }; // prettier-ignore
+	}
+	if (pictureSide === 'right') {
+		return { pictureX: INFO_RULE_BLOCK_WIDTH - box.w / 2 - rest, pictureY, pictureScale, textX: -INFO_RULE_TEXT_X, textY: 0, textWidth: beside }; // prettier-ignore
+	}
+	return { pictureX: box.w / 2 - rest, pictureY, pictureScale, textX: box.w - INFO_RULE_ICON_SIZE, textY: 0, textWidth: beside }; // prettier-ignore
+}
+
+/**
+ * One page's blocks as items: `heading` (figure appended) and `body`, both translated; the picture
+ * — a symbol's art as `iconKey` / `iconRig` + `iconAnimation`, an atlas region as `pictureFrame`
+ * (its scoped `<manifest>::<region>` ref), an info image as `iconKey` (its `loadedAssets` key,
+ * `infoShots.ts`; an image the game does not ship is no picture) — and where the card draws it
+ * ({@link infoRuleBlockLayout}); the theme's heading colour ({@link infoPageColours}), when it
+ * resolves to one, as the card's `headingColor`.
+ */
 export function infoBlockItems(
 	blocks: readonly InfoBlockLike[],
 	tr: (text: string) => string,
 	icons: Record<string, InfoIconLike>,
+	look: { headingColor?: number } = {},
 ): RepeaterItem[] {
-	return blocks.map((block) => ({
-		key: block.id,
-		values: {
-			heading: infoBlockHeading(block, tr),
-			body: tr(block.body),
-			...iconValues(block.icon ? icons[block.icon] : undefined),
-		},
-	}));
+	return blocks.map((block) => {
+		const icon = block.picture?.kind === 'symbol' ? icons[block.picture.id] : undefined;
+		const frame = block.picture?.kind === 'art' ? block.picture.key : '';
+		const image = block.picture?.kind === 'image' ? infoShot(block.picture.key) : undefined;
+		return {
+			key: block.id,
+			values: {
+				heading: infoBlockHeading(block, tr),
+				body: tr(block.body),
+				...iconValues(image ? { type: 'sprite', assetKey: image.assetKey } : icon),
+				pictureFrame: frame,
+				...infoRuleBlockLayout(block, image ?? (!!icon || !!frame)),
+				...(look.headingColor !== undefined ? { headingColor: look.headingColor } : {}),
+			},
+		};
+	});
 }

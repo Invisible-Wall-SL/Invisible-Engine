@@ -140,7 +140,7 @@ def _next_pow2(n: int) -> int:
 
 
 def pack(items: list[dict], *, width: int = 2048, height: int = 0, padding: int = 2,
-         allow_rotation: bool = False, power_of_two: bool = False) -> dict:
+         allow_rotation: bool = False, power_of_two: bool = False, key=None) -> dict:
     """Pack items into a sheet.
 
     items: [{name, w, h}, ...] — w/h are the (already-trimmed) pixel sizes.
@@ -150,6 +150,8 @@ def pack(items: list[dict], *, width: int = 2048, height: int = 0, padding: int 
         sprite is wider); the sheet height is cropped to what the layout uses.
       * height  > 0  -> FIXED: the sheet is exactly `width` x `height`; sprites
         are packed into that bin and a ValueError is raised if they don't fit.
+
+    `key`: the order items are placed in, largest first (default: by area).
 
     Returns {width, height, regions:[...]} with normalized region dicts.
     """
@@ -170,8 +172,8 @@ def pack(items: list[dict], *, width: int = 2048, height: int = 0, padding: int 
         bin_h = sum(it["h"] + padding for it in items) + padding
 
     # Pack largest-area first for a tighter layout.
-    order = sorted(range(len(items)),
-                   key=lambda i: items[i]["w"] * items[i]["h"], reverse=True)
+    by = key or (lambda it: it["w"] * it["h"])
+    order = sorted(range(len(items)), key=lambda i: by(items[i]), reverse=True)
 
     mr = _MaxRects(sheet_w, bin_h, allow_rotation)
     placed: dict[int, tuple] = {}

@@ -133,8 +133,9 @@ export function sceneFactsOf(
 
 /**
  * The `/symbols` fact of `doc` without what the per-row states (2026-10-23) added — each row's
- * `plays`, the `holdAndWinRows` group and that group's place at the end of `symbols` — so the rest is
- * still compared with `main`.
+ * `plays`, the `holdAndWinRows` group and that group's place at the end of `symbols` — and without
+ * `coinLabelSymbols` (2026-12-04, pinned by `check:bonus-modes-tools`), so the rest is still compared with
+ * `main`.
  */
 export function symbolsFactAsMain(kind: string, doc: GameConfigDoc | null): string {
 	const defaults = symbolDefaultsFor(kind);
@@ -142,6 +143,7 @@ export function symbolsFactAsMain(kind: string, doc: GameConfigDoc | null): stri
 		spinsModes: _spins,
 		plays: _plays,
 		holdAndWinRows: _rows,
+		coinLabelSymbols: _coinLabelSymbols,
 		...page
 	} = symbolsPageConfig(kind, defaults, { doc, source: 'authored', etag: null });
 	return digest({ ...page, symbols: symbolGrid(defaults, doc).symbols });
@@ -183,8 +185,13 @@ const withoutEnhancementText = (feature: Record<string, unknown>) =>
 export function factsOf(kind: string, doc: GameConfigDoc | null): Record<string, string> {
 	const addOns = flowAddOnsOf(doc);
 	const seed = graftAddOnSteps(freshDrivenSeedDoc(kind), addOns).doc;
-	// `spinsModes` is Phase 8c's own key (always empty here, pinned by the gate); the rest is main's.
-	const { spinsModes: _spins, ...symbols } = symbolsPageConfig(kind, symbolDefaultsFor(kind), {
+	// `spinsModes` is Phase 8c's own key (always empty here, pinned by the gate) and `coinLabelSymbols`
+	// (2026-12-04) is pinned by `check:bonus-modes-tools`; the rest is main's.
+	const {
+		spinsModes: _spins,
+		coinLabelSymbols: _coinLabelSymbols,
+		...symbols
+	} = symbolsPageConfig(kind, symbolDefaultsFor(kind), {
 		doc,
 		source: 'authored',
 		etag: null,

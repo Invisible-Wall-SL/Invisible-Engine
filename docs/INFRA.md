@@ -87,9 +87,9 @@ GitHub Releases during install. Two consequences for a deploy:
 | ------------------------- | ----------------------------------------------------------- |
 | **atlas-tool**            | `/services/atlas-tool/**`, `/services/_shared/**`           |
 | **sheet-tool**            | `/services/sheet-tool/**`, `/services/_shared/**`           |
-| **Invisible-test-Server** | `/services/test-server/**`, `/scripts/mock-rgs-server*.mjs` |
+| **Invisible-test-Server** | `/services/test-server/**`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
 | **director-worker**       | `/services/director-worker/**`, `/packages/director-costs/**` |
-| **draft-player** | `/services/draft-player/**`, `/services/test-server/**`, `/scripts/current-games/lib/**`, `/scripts/current-games/screens/**`, `/scripts/current-games/costs.json`, `/scripts/playtest/headless-shell.mjs`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
+| **draft-player** | `/services/draft-player/**`, `/services/test-server/**`, `/scripts/current-games/lib/**`, `/scripts/current-games/screens/**`, `/scripts/current-games/costs.json`, `/scripts/info-shots/**`, `/scripts/playtest/headless-shell.mjs`, `/scripts/mock-*.mjs`, `/packages/engine-mechanics/package.json`, `/packages/engine-mechanics/src/board.js` |
 | **game-server**           | `/services/game-server/**`, `/packages/engine-mechanics/**`, `/packages/game-config/**`, `/scripts/ts-loader.mjs` |
 
 Each list is exactly what that service's Dockerfile `COPY`s, so **a new build input needs a new watch path** or the service will quietly keep deploying the old code. The same lists live in `scripts/deploy-drift.mjs` (`deploy-drift.fixture.mjs` fails when the two differ), so change both. The **launcher** deliberately has none: it builds from the whole pnpm workspace (`apps/`, `packages/`, the lockfile, turbo config), and a partial list there would strand a real change.
@@ -331,6 +331,39 @@ callback URL. One play at a time; the rest queue in memory.
   domain list refuses the local play origin shows up as stalled waits or console errors in the
   report, which QA would read as findings.
 - **Cost:** ~$0.01 per play at Railway's usage rates, ~$1–2/month idle (ADR-0010 §2).
+- **Second caller, `mode: 'infoShots'` (Phase 6B, game-info-pages §8.2):** the same `/play` with a
+  `mode` runs `scripts/info-shots/<kind>.json` instead of the regression screens and returns one
+  board-cropped WebP per feature rule, plus the report. The launcher module
+  `apps/launcher-api/src/lib/server/infoShotPlay.ts` freezes a project draft (`draftFreeze.ts`,
+  shared with `build.request_draft`) and POSTs it. Load: a kind's play is 9–15 s of Chromium locally
+  (4–5 scenarios of 4–6 s each, one boot per scenario; the Railway figure is unmeasured), on the
+  same one-job-at-a-time queue as Director plays. The Dockerfile now also copies
+  `scripts/info-shots/`, so the service **must be redeployed** (its Watch Paths include it) before a
+  launcher that sends `mode` can be used; an old image would ignore `mode` and play the regression
+  screens. No new variable, no new credential.
+  - **Its callback** goes to `${ORIGIN}/api/game-config/info-shots/capture/callback?job=<jobRef>`,
+    signed and verified as the Director one is (the bearer token bound to that URL, plus
+    `X-Draft-Signature`, both with `DRAFT_PLAYER_SECRET`). The same `ORIGIN` rule applies. The
+    capture is started in `/config` → Game info (**Capture feature pictures**); its job is a row
+    of `info_shot_jobs` (`infoShotJobs.ts`).
+  - **Publish starts it too (Phase 6C, §8.3) — OFF until `INFO_SHOT_PUBLISH_CAPTURE` is set on
+    the launcher** (`1` or `true`; anything else, or unset, is off). On, a single Publish in Game
+    Maker queues one play of the snapshot it just made when the game's feature pictures are
+    missing or older than its art, and returns without waiting. The play reads the published
+    snapshot's files (no draft is frozen). Bulk republishes and the Book-of migration queue none,
+    and an engine release makes no picture stale, so a release does not line up one play per game.
+    Off, or with the service not configured, a publish reads and writes exactly what it did before
+    and Game Maker shows no feature-pictures line.
+    **Turn it on after one real project has been captured (the `/config` button) and its publish
+    re-staged on Railway**: set the variable on the `launcher` service, apply the staged change
+    and let it redeploy. Turning it off again needs nothing else: a Publish capture already
+    running lands in the project and re-stages nothing.
+  - **Not configured:** with `DRAFT_PLAYER_URL` or `DRAFT_PLAYER_SECRET` unset the button is off
+    (_Capture is not set up_), the start answers 503 `no_player` and the callback route 503.
+  - **A lost callback** (the launcher was redeploying while the player called) is recovered by a
+    `/progress` read the next time someone reads that job's status, at most every 30 seconds;
+    nothing is re-armed at boot. A redeploy of the player loses the play: the job fails and the
+    capture is pressed again.
 
 **Owner set-up (once),** in the **existing** Railway project (as for the worker):
 
@@ -937,7 +970,11 @@ code default, so the dashboard need not set it):
 - **QA's draft play** (ADR-0010): `DRAFT_PLAYER_URL` (the private `draft-player` service, no code
   default) and `DRAFT_PLAYER_SECRET` (secret, the SAME value as the player's). It signs the launcher's
   `POST <url>/play` and `/progress`, and mints and verifies the callback to
-  `POST /api/director/drafts/callback`. `DRAFT_PLAYER_URL` unset → `build.play_draft` fails at once
+  `POST /api/director/drafts/callback`. The same two variables serve `/config`'s **Capture feature
+  pictures** (callback `POST /api/game-config/info-shots/capture/callback`); unset, that button is off.
+  `INFO_SHOT_PUBLISH_CAPTURE` (flag, default OFF; `1` or `true` turns it on) lets a Publish in Game
+  Maker start that capture too — see "Publish starts it too" under the draft player for when to
+  turn it on. `DRAFT_PLAYER_URL` unset → `build.play_draft` fails at once
   as `no_player` and QA reports the draft as not played. The value is the private URL
   `http://draft-player.railway.internal:8080` (see "Invisible Director draft player").
 - **Admin → Costs** (all optional): `RAILWAY_API_TOKEN`, `RAILWAY_PROJECT_ID`, `CF_ACCOUNT_ID`,

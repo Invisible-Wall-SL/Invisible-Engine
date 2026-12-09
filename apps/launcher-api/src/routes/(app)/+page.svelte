@@ -453,6 +453,36 @@
 						<span class="tag games">launch</span>
 					</div>
 				{/if}
+				{@const partner = data.partnerCards[game.key]}
+				{#if partner}
+					<!-- A server endpoint that answers with a redirect or a refusal page, not a route. -->
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<a
+						class="tool"
+						href={withCurrency(withLocale(partner.href, launchLocale), launchCurrency)}
+						target="_blank"
+						rel="noopener noreferrer"
+						title="Our published game on the partner's RGS: a fresh partner session each launch"
+					>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+						<span class="ico"
+							><svg
+								viewBox="0 0 24 24"
+								width="22"
+								height="22"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.6"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg
+							></span
+						>
+						<strong>{game.name}</strong>
+						<span class="muted">On {partner.profile} as game {partner.gameId}</span>
+						<span class="tag partner">partner</span>
+					</a>
+				{/if}
 			{:else}
 				<p class="muted">No games yet — add them in Admin.</p>
 			{/each}
@@ -808,6 +838,10 @@
 	.tag.games {
 		background: #16302a;
 		color: #7ee0c0;
+	}
+	.tag.partner {
+		background: #1a2440;
+		color: #9db8ff;
 	}
 	/* Configured local tool: a saved install path exists. Greener badge + the saved
 	   path promoted to the primary line; download de-emphasized to "re-download". */

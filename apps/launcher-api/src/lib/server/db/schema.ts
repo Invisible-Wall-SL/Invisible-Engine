@@ -26,6 +26,7 @@ import type {
 	FixRunStatus,
 } from '$lib/bugFixRuns';
 import type { BugKind, BugPriority, BugStatus, LinkState } from '$lib/bugReports';
+import type { InfoShotJobReason, InfoShotJobResult, InfoShotJobState } from '$lib/infoShotCapture';
 import type { MergeRunExplanation, MergeRunFile, MergeRunStatus } from '$lib/mergeMainRuns';
 import type { PartnerLaunch } from '$lib/partnerLaunch';
 import type { ArcadePhaseSummaries } from '$lib/profiler';
@@ -1607,3 +1608,66 @@ export const perfFindingBugs = pgTable(
 );
 
 export type PerfFindingBug = typeof perfFindingBugs.$inferSelect;
+
+/**
+ * A capture of a project's feature pictures (`docs/design/game-info-pages.md` §8.2): one play of
+ * the game on the draft player in `mode: 'infoShots'`, asked for in `/config` (`manual`) or by
+ * Publish (`publish`). `infoShotJobs.ts` is the only writer. `queued` is the row before the play is
+ * handed over, `playing` once the player took it; `applied`, `failed` and `expired` are final.
+ *
+ * One job per project is active at a time: `info_shot_jobs_active_idx` refuses a second one, so
+ * two requests at once cannot both start a play. `claimed_at` is the settle's claim: of the
+ * player's callback and the `/progress` read, the one that sets it applies the report.
+ */
+export const infoShotJobs = pgTable(
+	'info_shot_jobs',
+	{
+		jobRef: text('job_ref').primaryKey(),
+		clientKey: text('client_key').notNull(),
+		projectKey: text('project_key')
+			.notNull()
+			.references(() => projects.key, { onDelete: 'cascade' }),
+		/** What was played: the project as saved, or a published snapshot. */
+		source: text('source').$type<'project' | 'snapshot'>().notNull(),
+		/** The published snapshot the pictures are for (§8.3): the one played (`draftId`), or a
+		 *  newer publish of the same art that found this job running. */
+		snapshotId: text('snapshot_id'),
+		reason: text('reason').$type<InfoShotJobReason>().notNull(),
+		requestedBy: text('requested_by').references(() => users.id, { onDelete: 'set null' }),
+		state: text('state').$type<InfoShotJobState>().notNull(),
+		/** What its pictures are recorded at: `infoShotBasis` when the play was handed over, or, for
+		 *  a Publish capture, as read before that publish assembled its snapshot. */
+		basis: text('basis'),
+		/** The frozen draft's id, or the id of the snapshot that was played. */
+		draftId: text('draft_id'),
+		/** How many pictures the play was asked for. */
+		slots: integer('slots'),
+		result: jsonb('result').$type<InfoShotJobResult>(),
+		error: text('error'),
+		claimedAt: timestamp('claimed_at', { withTimezone: true }),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+		finishedAt: timestamp('finished_at', { withTimezone: true }),
+	},
+	(table) => [
+		index('info_shot_jobs_project_idx').on(table.projectKey, table.createdAt.desc()),
+		uniqueIndex('info_shot_jobs_active_idx')
+			.on(table.projectKey)
+			.where(sql`${table.state} in ('queued', 'playing')`),
+		check(
+			'info_shot_jobs_state_check',
+			sql`${table.state} in ('queued', 'playing', 'applied', 'failed', 'expired')`,
+		),
+		check('info_shot_jobs_reason_check', sql`${table.reason} in ('manual', 'publish')`),
+		check(
+			'info_shot_jobs_source_check',
+			sql`${table.source} in ('project', 'snapshot') and (${table.source} = 'snapshot') = (${table.snapshotId} is not null)`,
+		),
+		check(
+			'info_shot_jobs_finished_check',
+			sql`(${table.state} in ('queued', 'playing')) = (${table.finishedAt} is null)`,
+		),
+	],
+);
+
+export type InfoShotJob = typeof infoShotJobs.$inferSelect;

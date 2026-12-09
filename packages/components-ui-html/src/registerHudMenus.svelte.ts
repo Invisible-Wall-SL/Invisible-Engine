@@ -13,6 +13,7 @@ import {
 	stateBetDerived,
 	stateConfig,
 	closeModal,
+	isInfoOpen,
 	openBetMenu,
 	armAutoSpins,
 	setAutoSpinsOption,
@@ -99,15 +100,16 @@ export function registerHudMenus(): void {
 		},
 		// Start an autoplay run from the picked options — the state commit plus the `autoBet`
 		// broadcast that actually starts the machine, the same pair `AutoSpinsStartButton` fires.
-		// Disabled while the stake is unaffordable, mirroring that button.
+		// Disabled while the stake is unaffordable, mirroring that button, and while an info page is
+		// open (`armAutoSpins` arms nothing under one, so the press does nothing and closes nothing).
 		autoSpinStart: {
 			onpress: () => {
-				armAutoSpins();
+				if (!armAutoSpins()) return;
 				eventEmitter.broadcast({ type: 'soundPressGeneral' });
 				eventEmitter.broadcast({ type: 'autoBet' });
 				closeModal();
 			},
-			disabled: boolSource(() => !stateBetDerived.isBetCostAvailable()),
+			disabled: boolSource(() => !stateBetDerived.isBetCostAvailable() || isInfoOpen()),
 		},
 		// A generic dismiss, so a screen's ✕ / CANCEL tile is pressable and projects a pin an author
 		// wires to `Hide`. Coded fallback: close whatever HTML modal is open.

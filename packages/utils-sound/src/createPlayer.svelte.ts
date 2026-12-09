@@ -26,7 +26,7 @@ function createPlayer<TSoundName extends string, TPlay extends Function>(playerO
 		howlFor: (soundName: TSoundName) => Howl | undefined;
 		newSound: (value: TSoundName) => GetSound<TSoundName>;
 		getSoundMap: () => GetSoundMap<TSoundName>;
-		initSoundVolume: (soundName: TSoundName) => void;
+		initSoundVolume: (soundName: TSoundName) => number | undefined;
 	}) => {
 		play: TPlay;
 		/** Ends `sound` itself, later (true), or leaves it to the player's own stop (false). */
@@ -49,16 +49,13 @@ function createPlayer<TSoundName extends string, TPlay extends Function>(playerO
 			soundVolume: 1,
 		}) as Sound;
 
+	/** Apply the sound's mixer level and return it (`undefined` when the name is not playing). */
 	const initSoundVolume = (soundName: TSoundName) => {
 		const existingSound = soundMap[soundName];
-		if (existingSound) {
-			playerOptions
-				.howlFor(existingSound.soundName)
-				?.volume(
-					playerVolume * existingSound.soundVolume * existingSound.soundConfig.volume,
-					existingSound.soundId,
-				);
-		}
+		if (!existingSound) return undefined;
+		const level = playerVolume * existingSound.soundVolume * existingSound.soundConfig.volume;
+		playerOptions.howlFor(existingSound.soundName)?.volume(level, existingSound.soundId);
+		return level;
 	};
 
 	const { play, release } = playerOptions.createPlay({

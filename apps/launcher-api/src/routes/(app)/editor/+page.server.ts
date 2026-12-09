@@ -7,6 +7,7 @@ import {
 	getFullSceneSet,
 	infoBlockItems,
 	infoBlocksSource,
+	infoPageColours,
 	infoPaylineItems,
 	infoPaytableItems,
 	reelGridWarnings,
@@ -319,9 +320,17 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			INFO_ACCENT_FILL,
 		);
 		repeaterSources.infoPaylines = { count: paylines.length, items: paylines.map((i) => i.values) };
+		// The cards' heading colour as the game feeds it: the theme's, else its title's, else its accent.
+		const hex = (colour: string | undefined): number | undefined =>
+			colour ? Number.parseInt(colour.slice(1), 16) : undefined;
+		const { headingColor } = infoPageColours({
+			titleColor: hex(infoTheme.titleColor),
+			accentColor: hex(infoTheme.accentColor),
+			headingColor: hex(infoTheme.headingColor),
+		});
 		for (const section of gameInfo.sections) {
 			if (section.kind !== 'rules') continue;
-			const blocks = infoBlockItems(section.blocks, (text) => text, {});
+			const blocks = infoBlockItems(section.blocks, (text) => text, {}, { headingColor });
 			repeaterSources[infoBlocksSource(section.id)] = {
 				count: blocks.length,
 				items: blocks.map((i) => i.values),

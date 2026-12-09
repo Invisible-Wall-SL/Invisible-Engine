@@ -43,9 +43,10 @@ export const coinLabelFor = (symbol: RawSymbol): string | null => {
 	);
 };
 
-/** How a symbol's label draws: its jackpot tier's style over the shared one over the coded look. */
+/** How a symbol's label draws: its jackpot tier's style and its own placement, each over the shared
+ *  one over the coded look. */
 export const coinLabelLookFor = (symbol: RawSymbol): CoinLabelLook =>
-	resolveCoinLabelLook(bakedCoinLabel(), symbol.jackpot);
+	resolveCoinLabelLook(bakedCoinLabel(), symbol.jackpot, symbol.name);
 
 /**
  * A count-up length under the authored `coinLabel.animation.countMs`, else `coded`. `countMs` is

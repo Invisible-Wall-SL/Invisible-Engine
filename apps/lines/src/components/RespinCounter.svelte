@@ -8,6 +8,7 @@
 	import { isComponentMounted } from 'engine-layout/svelte';
 
 	import { boardDimensions } from '../game/gameConfig';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { getContext } from '../game/context';
 	import { cellWindow, getSymbolX, stateGameDerived } from '../game/stateGame.svelte';
 	import { respinTopSeatRow, stateRespinBoard } from '../game/stateRespinBoard.svelte';
@@ -20,7 +21,7 @@
 	 * mystery unlock since; a collector the wheel raised reads "DOUBLE COLLECTOR"). The default for a
 	 * project that authored none: it steps aside while an authored counter is mounted — its part
 	 * (`RespinCounterPart`, fed the same state through `respinsLeft`) counts itself in under the
-	 * counter's anchor name.
+	 * counter's anchor name. Deleting the screen that carried an authored counter keeps it off.
 	 */
 	const PULSE_SCALE = 1.35;
 	const pulse = new Tween(1);
@@ -65,7 +66,7 @@
 	});
 </script>
 
-{#if stateRespinBoard.counter.show && !isComponentMounted(RESPIN_COUNTER_ANCHOR)}
+{#if stateRespinBoard.counter.show && !isComponentMounted(RESPIN_COUNTER_ANCHOR) && !pieceRemoved('respinCounter')}
 	<Container {x} {y}>
 		<RespinCounterArt scale={pulse.current} />
 	</Container>

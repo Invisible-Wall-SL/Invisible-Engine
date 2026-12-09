@@ -170,6 +170,25 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-04 — **Info page seeds are laid out per layout, from the page's foot** (game-info-pages
+  Phase 5 follow-up; engine detail in [engine.md](engine.md)). **＋ Add screen ▾ → Info pages** now
+  seeds for every layout of the project's profile (`missingInfoPageScenes(…, activeProfile)`): the
+  title, page line and list hang from the top of each layout's box and the list ends above Game
+  Config's page bottom there; a stacked layout gets ‹ page › as a row above the list. A repeater's
+  scroll box is sized per layout by the layout's `width` / `height` override
+  (`repeaterPlaceholderGrid({ layoutType })` in the canvas, the selection box and the text layer),
+  so portrait shows its taller list. The sample rules list takes the heading colour the game feeds
+  (heading ⇒ title ⇒ accent). The game clips an info screen at the live page bottom; the canvas
+  does not draw that line, and the seeded dim covers the whole frame. Gates: `check:info-screens`,
+  `check:game-info-harvest`; svelte-check at baseline. Canvas not re-rendered in a browser.
+- 2026-12-04 — **Sprites choose which axes of their box they fill.** A placed sprite always
+  stretched to its width × height. New sprite field `boxFit` (`'none' | 'width' | 'height'`,
+  absent ⇒ stretch both, so every existing game is unchanged), shown in Properties → Sprite as
+  **Fill X** / **Fill Y**: one axis on fills that side and keeps the art's ratio on the other,
+  both off draws the art at its natural size × scale. One rule, `spriteBoxFitSize`
+  (`engine-layout/spriteBoxFit.ts`), sizes it in the game (`LayoutNodeView`, the Salmons
+  `propDraw`) and in the editor (`boxFitTransform` in `EditorCanvas`, the prop stage pictures);
+  `keepAspect` applies only while both fill. Gate: `packages/engine-layout/spriteBoxFit.fixture.ts`.
 - 2026-12-04 — **Rigs and text draw at their own place in the layer order.** Inside one depth
   segment the editor stacks 2D → rig → text → FX, so a sprite after a rig or text, or a rig after
   text, drew under it although the game draws it on top. `depthSegments` now gives each node's art

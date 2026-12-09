@@ -110,6 +110,37 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-07 — **Locked Cell built-in** (Hold and Win only): the coded LOCKED plate as plain nodes
+  (a rect and a text on one 120-square cell box), which new games' Locked rows draw every locked
+  cell as. Edit a copy to restyle the plate; the board fits it to each cell. Detail:
+  [hold-and-win.md](hold-and-win.md) Recent changes, 2026-12-07.
+- 2026-12-07 — **Wedge and triangle rects, a radial repeater, and the wheel as components** (owner:
+  "make it a component, so I can author it").
+  - **Rect shape:** a rect's **shape** is a rectangle, a **wedge** (a slice of the circle in its
+    box, centred straight up; **slices in the circle** says how wide, and binds to a param such as
+    a repeater's `count`) or a **triangle** (pointing down). Fill, opacity and border as a rect's.
+    One geometry (`rectShape.ts`) for the game (`ShapedRect.svelte`) and the canvas.
+    `componentFields.ts` lists `shape` and `slices`.
+  - **Radial repeater:** a count repeater's direction can be **radial (a wheel)**: every segment's
+    box centred on the largest one's, each turned its share of a full circle about its centre
+    (`repeaterCountOffsets`; the canvas uses the same offsets). No gap.
+  - **Built-ins:** Prize Wheel, Wheel Segment, Wheel Label and Wheel Landed (Hold and Win only;
+    see `docs/status/hold-and-win.md`). A component instance's `source` param now fills `{param}`s
+    from its own params, else the enclosing instance's.
+  - **Sources:** `wheelPrizes`, `wheel.prize.{index}.look` and `wheel.prize.{index}.landed` are in
+    the binding catalog, so Bind to value and a repeater's **count from** offer them.
+- 2026-12-07 — **`visibleSource` can be turned off, and a re-fire keeps the state** (owner report on
+  the Enhancement Dial, which defaults to `enhancementsShow`). (1) The `visibleSource` dropdown now
+  offers **None — always visible** (`VISIBLE_SOURCE_NONE = 'none'`, `componentCatalog.ts`).
+  "(inherit default)" could not do this: clearing the param falls back to the def default. The
+  option is on every Hold and Win `visibleSource` (`HW_VISIBILITY_OPTIONS`), and the editor adds it to
+  any `visibleSource` dropdown, so a copy saved before it existed offers it too. The runtime reads the
+  param through `visibleSourceBindingOf`, which maps `none` to ungated. (2) The instance gate in
+  `ComponentInstance.svelte` ignores a source that re-emits the value it already had. Only a real
+  hidden → visible change puts a started state machine back on its entry states. Inputs are kept, so
+  the machine moves straight to the state they select. Pinned by `check:component-param-forwarding` §10.
+  The dial's `state` input is still 0 (Off) outside an enhanced feature, because that is the game's
+  feed, not the gate.
 - 2026-12-04 — **`inBonus` engine value** (owner request: "a way to understand if I am in the normal
   game or the bonus game"). A new number source, 1 while any bonus is on screen — a free-spin game
   type (`isFreeGameType`), a mode on the stack other than `basegame`, or the Hold and Win respin

@@ -21,7 +21,7 @@ import {
 	listAllKeys,
 } from './r2';
 import { bundleRevision, ensureBundleAtlasFresh } from './rigBundleSync';
-import { jobRoot, partsSheetName } from './rigFrameKeys';
+import { characterSheetOf, jobRoot, partsSheetName } from './rigFrameKeys';
 import type { StoredCut } from './rigFromFrame';
 import type { AlphaImage } from './rigFrameUpdate';
 import { sidecarOwner, type IrigTarget, type SidecarPlan } from './riggerIrigWrite';
@@ -97,15 +97,18 @@ export async function readCut(
 	}
 }
 
-/** The frame each part taken from another kept cut comes from (null when that cut names none). */
+/** The frame each part taken from another kept cut comes from (null when that cut names none, or is
+ * a character sheet's). */
 export async function cutFrames(
 	clientKey: string,
 	projectKey: string,
 	cut: Pick<StoredCut, 'sources'>,
 ): Promise<Record<string, number | null>> {
 	const out: Record<string, number | null> = {};
-	for (const [part, job] of Object.entries(cut.sources ?? {}))
-		out[part] = (await readCut(clientKey, projectKey, job))?.cut.clip?.frame ?? null;
+	for (const [part, job] of Object.entries(cut.sources ?? {})) {
+		const them = (await readCut(clientKey, projectKey, job))?.cut;
+		out[part] = them && !characterSheetOf(them) ? (them.clip?.frame ?? null) : null;
+	}
 	return out;
 }
 

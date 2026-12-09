@@ -10,7 +10,8 @@
 	 * section is empty without: Make a prop). `archive` / `unarchive`: put a row away out of the
 	 * lists / bring it back. `translate`: open the strings in Invisible Localization. `migrate`: move
 	 * a thing to somewhere else (a fleet pod to a machine with a free GPU). `link`: point an entry at
-	 * something that already exists (re-link a fleet pod).
+	 * something that already exists (re-link a fleet pod). `capture`: take pictures (a game's
+	 * feature screenshots).
 	 */
 	interface Props {
 		icon:
@@ -31,7 +32,8 @@
 			| 'unarchive'
 			| 'translate'
 			| 'migrate'
-			| 'link';
+			| 'link'
+			| 'capture';
 		label: string;
 		onclick: () => void;
 		/** For a chevron: points down when expanded, right when folded. */
@@ -103,6 +105,12 @@
 		<svg viewBox="0 0 16 16" aria-hidden="true"
 			><path
 				d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.7.7M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.7-.7"
+			/></svg
+		>
+	{:else if icon === 'capture'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path
+				d="M2.5 5.5h2.3l1-1.5h4.4l1 1.5h2.3v7h-11zM8 11a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"
 			/></svg
 		>
 	{:else if icon === 'up'}

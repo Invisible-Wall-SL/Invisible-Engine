@@ -34,6 +34,7 @@ import { exportClips, type FlipbookExportIndex } from './flipbookExport';
 import { exportEditorFlowV2, type FlowV2ExportIndex } from './flowV2Export';
 import { checkFlowV2ForPublish, describeFlowErrors, flowGateRefusal } from './flowV2Validation';
 import { exportEditorFonts, type FontExportIndex } from './fontExport';
+import { exportInfoShots, type InfoShotsExport } from './infoShotsExport';
 import { EMPTY_MODEL_INDEX, exportModels } from './modelExport';
 import { PageStore } from './pageStore';
 import { SUB } from './projectPaths';
@@ -381,6 +382,20 @@ const models = define({
 	emptyResult: EMPTY_MODEL_INDEX satisfies ModelExportIndex,
 });
 
+/**
+ * The info pages' image pictures (`docs/design/game-info-pages.md` §8.1): the images the saved
+ * game info shows, into `deploy/info-shots/` with their sizes. A game with no image picture
+ * exports nothing and writes nothing (parity).
+ */
+const infoShots = define({
+	id: 'infoShots',
+	label: 'infoShots',
+	notConfigured: 'Info image export is not configured.',
+	failed: 'Failed to export the info page images.',
+	run: ({ clientKey, projectKey }) => exportInfoShots(clientKey, projectKey),
+	emptyResult: { shots: {}, missing: [] } satisfies InfoShotsExport,
+});
+
 /** Every exporter, in the order the bake runs them. */
 export const EXPORTERS = [
 	art,
@@ -394,6 +409,7 @@ export const EXPORTERS = [
 	shaders,
 	clips,
 	models,
+	infoShots,
 ] as const;
 
 type AnyExporter = (typeof EXPORTERS)[number];

@@ -15,22 +15,35 @@
 	 * every head that lands in the total (`landPulseScale`; 1, the default, keeps the bar still, as it
 	 * always was). With `catchesCoins` on it registers `TOTAL_WIN_BAR_ANCHOR`, so those heads land on
 	 * this bar instead of the HUD's win meter; off, the default, they fly where they always did. With
-	 * nothing inside, it draws nothing and a catch lands on its origin.
+	 * nothing inside, it draws nothing and a catch lands on its origin. Placed straight on a screen
+	 * (a node bound to this part, as the Hold and Win template's bar is), its own `catchesCoins` and
+	 * `landPulseScale` props stand in for the instance's params.
 	 *
 	 * A STAND-IN (`standIn`, mounted by `<ComponentInstance>` for a def that `standsFor` this part but
 	 * no longer binds it) draws nothing and still catches the coins on the instance when asked to. It
 	 * does not pulse: the def's own nodes are not inside it.
 	 */
-	const { skin, standIn = false }: { skin?: Snippet; standIn?: boolean } = $props();
+	const {
+		skin,
+		standIn = false,
+		catchesCoins,
+		landPulseScale,
+	}: {
+		skin?: Snippet;
+		standIn?: boolean;
+		catchesCoins?: boolean;
+		landPulseScale?: number;
+	} = $props();
 	const params = getComponentParams();
 	const context = getContext();
-	const catches = $derived(params.catchesCoins === true);
+	const catches = $derived((params.catchesCoins ?? catchesCoins) === true);
 
 	const pulse = new Tween(1);
 	context.eventEmitter.subscribeOnMount({
 		flightArrive: (event) => {
 			if (event.target !== FLIGHT_TARGET_TOTAL) return;
-			const peak = typeof params.landPulseScale === 'number' ? params.landPulseScale : 1;
+			const ownPeak = params.landPulseScale ?? landPulseScale;
+			const peak = typeof ownPeak === 'number' ? ownPeak : 1;
 			if (!(peak > 0) || peak === 1) return;
 			pulse.set(peak, { duration: 0 }).then(() => pulse.set(1, { duration: 450, easing: backOut }));
 		},

@@ -1,11 +1,13 @@
 import { normalizeHudScenes, type ComponentDef, type LayoutDoc } from 'engine-layout';
+import { featureShotsFromIndex, normalizeInfoShotsIndex } from 'game-config';
 
 import type { StockAssetData } from './stockAssets';
 
 /** Bundle sections the stock-asset walk reads in their own right (the doc, the defs through the
- *  component registry, the config through `getActiveGameConfig`, the symbols), or that only index
- *  the project's own files and text (art, fonts, sounds, localization). Every OTHER section is read
- *  for names, so one added later counts without anyone remembering this list. */
+ *  component registry, the config through `getActiveGameConfig`, the symbols, the info images'
+ *  feature shots), or that only index the project's own files and text (art, fonts, sounds,
+ *  localization, info images). Every OTHER section is read for names, so one added later counts
+ *  without anyone remembering this list. */
 const STOCK_DATA_READ_ELSEWHERE = new Set([
 	'doc',
 	'componentDefs',
@@ -20,6 +22,7 @@ const STOCK_DATA_READ_ELSEWHERE = new Set([
 	'fonts',
 	'sounds',
 	'localization',
+	'infoShots',
 	'assetBase',
 	'name',
 ]);
@@ -36,6 +39,7 @@ export type StockAssetSource = {
 	componentDefaults?: unknown;
 	shaderEffects?: unknown;
 	config?: unknown;
+	infoShots?: unknown;
 };
 
 /** Whether `source` carries a layout the game mounts (`editor-scenes.ts` `hasBakedDoc`). */
@@ -63,5 +67,6 @@ export function stockAssetDataOf(source: StockAssetSource): StockAssetData {
 			...(source.componentVersions ?? []),
 		],
 		artReferences: [source.componentDefaults, source.shaderEffects],
+		featureShots: featureShotsFromIndex(normalizeInfoShotsIndex(source.infoShots)),
 	};
 }

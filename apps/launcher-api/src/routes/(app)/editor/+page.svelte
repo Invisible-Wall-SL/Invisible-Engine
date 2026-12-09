@@ -27,6 +27,7 @@
 		findUnfilledRequiredSlots,
 		getFullSceneSet,
 		isSelfMountedBannerScreen,
+		withRemovedScreen,
 		mergeMissingScreens,
 		expandingBoardReserved,
 		reserveExpandingBoard,
@@ -58,7 +59,6 @@
 		type LayoutProfile,
 		type ResolutionTierId,
 		type StoredResolutionTierId,
-		withStateAnimOption,
 	} from 'engine-layout';
 	import { modelOnlyResolutionTiers } from '$lib/resolutionTierIds';
 	import ColorField from '$lib/ColorField.svelte';
@@ -94,7 +94,6 @@
 		Scene,
 		SceneSetOptions,
 		SlotKind,
-		RigRestOverride,
 		TemplateSlot,
 	} from 'engine-layout';
 	import { onMount, untrack } from 'svelte';
@@ -106,6 +105,12 @@
 	import EditorComponentPanel from './EditorComponentPanel.svelte';
 	import ComponentList from './ComponentList.svelte';
 	import ComponentWorkspace from './ComponentWorkspace.svelte';
+	import {
+		setInstanceCueSignal,
+		setInstanceRigRest,
+		setInstanceStateAnim,
+		setInstanceStateAnimOption,
+	} from './instanceOverrides';
 	import type { ComponentOpenRequest } from './componentWorkspace';
 	import EditorElementsPalette from './EditorElementsPalette.svelte';
 	import EditorOutline from './EditorOutline.svelte';
@@ -203,6 +208,8 @@
 	);
 	/** Lower-resolution art copies to write at publish (`LayoutDoc.resolutionTiers`): a 4K game ticks
 	 * "half" to ship desktops and phones its art at half size. Saved with the doc; not an undo step. */
+	/** Deleted screens whose built-in stays off (`LayoutDoc.removedScreens`); one back drops out. */
+	let removedScreens = $state<string[]>(data.doc.removedScreens ?? []);
 	let resolutionTiers = $state<ResolutionTierId[]>(
 		normalizeResolutionTiers(data.doc.resolutionTiers) ?? [],
 	);
@@ -2077,14 +2084,24 @@
 		markDirty();
 	}
 
+	const hexNumber = (hex: string | undefined): number | undefined =>
+		hex ? Number.parseInt(hex.slice(1), 16) : undefined;
 	/** The info page screens this layout lacks — one per page of the project's game info. */
 	const missingInfoScreens = $derived(
-		missingInfoPageScenes(scenes, data.infoSections, {
-			fontFamily: data.infoTheme.fontFamily,
-			titleColor: data.infoTheme.titleColor
-				? Number.parseInt(data.infoTheme.titleColor.slice(1), 16)
-				: undefined,
-		}),
+		missingInfoPageScenes(
+			scenes,
+			data.infoSections,
+			{
+				fontFamily: data.infoTheme.fontFamily,
+				titleColor: hexNumber(data.infoTheme.titleColor),
+				accentColor: hexNumber(data.infoTheme.accentColor),
+				backgroundColor: hexNumber(data.infoTheme.backgroundColor),
+				backgroundAlpha: data.infoTheme.backgroundAlpha,
+				bottom: data.infoTheme.bottom,
+				right: data.infoTheme.right,
+			},
+			activeProfile,
+		),
 	);
 
 	/** Add a screen per info page not yet authored (`role: 'infoPage'`), each seeded with the engine
@@ -2260,6 +2277,7 @@
 		});
 		if (!ok) return;
 		const activeId = activeScene?.id;
+		removedScreens = withRemovedScreen(removedScreens, sc);
 		const next = scenes.filter((_, i) => i !== idx);
 		scenes = next;
 		if (next.length === 0) {
@@ -2848,6 +2866,7 @@
 			settings?: GameSettings;
 			layoutProfile?: LayoutProfile;
 			resolutionTiers?: StoredResolutionTierId[];
+			removedScreens?: string[];
 			updatedAt: string;
 		} = {
 			version: data.doc.version,
@@ -2868,6 +2887,8 @@
 		}
 		const tiers = [...resolutionTiers, ...modelOnlyTiers];
 		if (tiers.length > 0) payload.resolutionTiers = tiers;
+		const removed = removedScreens.filter((id) => !scenes.some((scene) => scene.id === id));
+		if (removed.length > 0) payload.removedScreens = removed;
 		return payload;
 	}
 
@@ -4381,56 +4402,21 @@
 						onPreviewRig={(preview) => (rigPreview = preview)}
 						onSetInstanceStateAnim={(nodeId, state, animation) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							const map = { ...(all[nodeId] ?? {}) };
-							const trimmed = animation.trim();
-							if (trimmed) map[state] = { ...map[state], animation: trimmed };
-							else delete map[state];
-							if (Object.keys(map).length) all[nodeId] = map;
-							else delete all[nodeId];
-							selectedNode.stateAnimationOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceStateAnim(selectedNode, nodeId, state, animation);
 							markDirty();
 						}}
 						onSetInstanceStateAnimOption={(nodeId, state, option, on) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const cur = selectedNode.stateAnimationOverrides?.[nodeId]?.[state];
-							if (!cur) return;
-							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							all[nodeId] = { ...all[nodeId], [state]: withStateAnimOption(cur, option, on) };
-							selectedNode.stateAnimationOverrides = all;
-							markDirty();
+							if (setInstanceStateAnimOption(selectedNode, nodeId, state, option, on)) markDirty();
 						}}
 						onSetInstanceRigRest={(nodeId, patch) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.spineRestOverrides ?? {}) };
-							const cur: RigRestOverride = { ...(all[nodeId] ?? {}) };
-							if ('defaultAnimation' in patch) {
-								if (patch.defaultAnimation) cur.defaultAnimation = patch.defaultAnimation;
-								else delete cur.defaultAnimation;
-							}
-							if ('loop' in patch) {
-								if (patch.loop === undefined) delete cur.loop;
-								else cur.loop = patch.loop;
-							}
-							if ('skin' in patch) {
-								if (patch.skin) cur.skin = patch.skin;
-								else delete cur.skin;
-							}
-							if (Object.keys(cur).length) all[nodeId] = cur;
-							else delete all[nodeId];
-							selectedNode.spineRestOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceRigRest(selectedNode, nodeId, patch);
 							markDirty();
 						}}
 						onSetInstanceCueSignal={(nodeId, origSignal, signal) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.cueSignalOverrides ?? {}) };
-							const map = { ...(all[nodeId] ?? {}) };
-							const trimmed = signal.trim();
-							if (trimmed) map[origSignal] = trimmed;
-							else delete map[origSignal];
-							if (Object.keys(map).length) all[nodeId] = map;
-							else delete all[nodeId];
-							selectedNode.cueSignalOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceCueSignal(selectedNode, nodeId, origSignal, signal);
 							markDirty();
 						}}
 						onOpenComponentEditor={(id) =>

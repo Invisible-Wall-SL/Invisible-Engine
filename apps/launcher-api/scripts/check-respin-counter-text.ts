@@ -15,7 +15,8 @@
  *  2. **Nothing coded on top.** An authored counter part with content of its own draws only that: no
  *     coded count line, no coded modifiers line; the coded default steps aside for any authored
  *     counter. Only an empty part draws the coded look (parity for projects that author none).
- *     The editor offers the new feeds on a counter saved before they existed, too.
+ *     The editor offers the new feeds on a counter saved before they existed, too, and on a Hold and
+ *     Win project offers every Hold and Win feed to any `source` dropdown (a plain Text Box).
  *  3. **The signals.** `respinReset` fires once per reset and `respinAward` once per award, from the
  *     beats that set the counter's note.
  *  4. **The enhancement feeds.** Each enhancement's state (`enhancement.<kind>.state`) and the super
@@ -207,8 +208,8 @@ check(
 	),
 );
 check(
-	'the coded default draws only while no authored counter is mounted',
-	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\)\}/.test(
+	'the coded default draws only while no authored counter is mounted, nor its screen deleted',
+	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\) && !pieceRemoved\('respinCounter'\)\}/.test(
 		read(CODED),
 	),
 );
@@ -233,6 +234,7 @@ return paramOptions;`,
 })(HOLD_AND_WIN_VALUE_SOURCE_KEYS) as (
 	p: { key: string; options?: string[] },
 	current: unknown,
+	screenSources?: readonly string[],
 ) => string[];
 const oldCopy = { key: 'source', options: ['respinsLeft', 'activeModifiers', 'bet'] };
 check(
@@ -254,6 +256,18 @@ eq(
 	'both of the panel’s dropdowns read it',
 	properties.match(/\{#each paramOptions\(p, /g)?.length,
 	2,
+);
+check(
+	'a Text Box on a Hold and Win project offers every Hold and Win feed (e.g. enhancementsActive)',
+	paramOptions(
+		{ key: 'source', options: ['bet', 'win'] },
+		'',
+		HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+	).includes('enhancementsActive') &&
+		/const screenSources = \$derived\(\[[\s\S]*?hasRespin \? HOLD_AND_WIN_VALUE_SOURCE_KEYS : \[\]/.test(
+			properties,
+		) &&
+		/paramOptions\(p, instanceParamValue\(node, p\.key\), screenSources\)/.test(properties),
 );
 
 // --- 3. the signals ---

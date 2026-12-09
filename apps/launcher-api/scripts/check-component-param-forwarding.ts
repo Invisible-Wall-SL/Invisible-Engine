@@ -825,6 +825,31 @@ eq('3 … and on one that is not, its own value', c3.params, { lightAt: 1 });
 	);
 }
 
+// ---- 10. an instance's visibility gate can be turned off ---------------------------------------
+// `none` ungates a placement whose def defaults to a feed (the Enhancement Dial's `enhancementsShow`),
+// and a source re-emitting the value it had never puts the state machine back on its entry.
+{
+	const L = await import('../../../packages/engine-layout/src/lib/index.ts');
+	const dialGate = L.ENHANCEMENT_DIAL_DEF.params?.find((p) => p.key === 'visibleSource');
+	ok('10 the dial offers none', dialGate?.options?.includes(L.VISIBLE_SOURCE_NONE) === true);
+	eq('10 none ⇒ ungated', L.visibleSourceBindingOf({ visibleSource: L.VISIBLE_SOURCE_NONE }), '');
+	eq(
+		'10 a feed stays a feed',
+		L.visibleSourceBindingOf({ visibleSource: ' enhancementsShow ' }),
+		'enhancementsShow',
+	);
+	ok('10 none has a label', !!L.VISIBILITY_SOURCE_LABELS[L.VISIBLE_SOURCE_NONE]);
+	const src = read('../../../packages/engine-layout/src/lib/ComponentInstance.svelte');
+	ok('10 the gate reads the binding', /visibleSourceBindingOf\(staticParams\)/.test(src));
+	ok('10 a repeat of the same value is ignored', /if \(value === was\) return;/.test(src));
+	ok(
+		'10 only a hidden → visible edge resets a started machine',
+		/if \(value && stateMachineRunner && stateMachineStarted\) \{\s*stateMachineRunner\.reset\(\);/.test(
+			src,
+		),
+	);
+}
+
 console.log(
 	failures === 0
 		? `component param forwarding: ${passes} checks passed`

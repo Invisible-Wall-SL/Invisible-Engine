@@ -7,15 +7,20 @@ attachment's matrix, rig units, y up). Per part this makes:
 
 1. **Whole, occluded, overlap** (§4.4). The whole part is its visible pixels plus the shape it
    continues in behind what covers it, inside the character, with the pixels of the props worn on
-   it. A limb or the neck goes on hidden as its own outline does (`profile`: its drawn edges
+   it within its hull (`hull_of`: not where they reach past it). A limb or the neck goes on hidden
+   as its own outline does (`profile`: its drawn edges
    carried on from where they show, mirrored, or its twin limb's width), with round ends (the
    overlap a joint bends over); the torso as its hull through the shoulders and hips held to the
    mirror of the side that shows; a hand with its wrist's round end; the head as its hull with the
-   face, held to the face below its cheeks and never over a part drawn behind it (`NO_OVERLAP`).
-   Nothing is made outside that outline. Of what is hidden, the
+   face, held to the face below its cheeks and never over a part drawn behind it (`NO_OVERLAP`),
+   one piece with what shows of it (`joined`), the cut's specks of it given to the part they lie in
+   (`despeckled`). Nothing is made outside that outline. Of what is hidden, the
    pixels under a part drawn IN FRONT are *occluded*: revealed when that part moves, so they are
-   made. The ones over a part drawn behind are the *overlap*: the part is drawn on top there, so the
-   frame's own pixels are right. The soft edge of the outline (alpha 1–127, in no part) joins the
+   made. The ones over a part drawn behind that it is joined to (`joins`: a joint they share) are the
+   *overlap*: the part is drawn on top there, so the frame's own pixels are right. Over a part drawn
+   behind that it is not joined to, the torso goes on, made (`GOES_ON`: a limb inside the body's
+   outline is in front of it, the knee of a crouch), and any other part ends. The soft edge of the
+   outline (alpha 1–127, in no part) joins the
    part beside it. Taken glasses take their frame from the head first (`glasses_frame`: the rims
    round the lenses, which the cut leaves in the head), and the head reports which of the face's
    features it hides (`face_hidden`), for its GPU redraw to name.
@@ -30,9 +35,10 @@ attachment's matrix, rig units, y up). Per part this makes:
    pixels are never touched. Marked `cpu` in the report. A part the author took the GPU redraw for
    (`gpu`: phase F3, `rig_frame_fill.py`) gets that redraw instead, while the canvas it was redrawn
    on is still the one this request makes (else it keeps the CPU fill and says the redraw is stale).
-4. **One sheet named by part**, the props among them, packed and written to the project as any
-   sheet is (page, TexturePacker JSON and manifest: `video_to_clip.write_page`), so ＋ New rig
-   attaches each image to the template part of its name.
+4. **One sheet named by part**, the props among them, packed on the smallest page that holds them
+   (`pack_sheet`: 2048 px a side, else up to 4096) and written to the project as any sheet is
+   (page, TexturePacker JSON and manifest: `video_to_clip.write_page`), so ＋ New rig attaches each
+   image to the template part of its name.
 
 A part the author took from another frame (per-part frames) is made the same way from that
 frame's kept cut, placed there by its own matrix, scale and origin (`from_other_cut`), and
@@ -71,7 +77,21 @@ FILL_INSET = 3
 MIN_FILL_SOURCE = 200
 SHEET = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_CANVAS = 2048
+# The sheet's page: at most PAGE_MAX a side, else at most PAGE_LIMIT, every iPhone GPU's largest
+# texture (the launcher's KTX2 cap, `ktx2Dimensions.DEFAULT_MAX_DIMENSION`). A canvas is centred on
+# its bone, so a limb's is twice its length; placed largest-area first they took 2026×2114 px on the
+# owner's NellyRigtest frame 80 while covering half a 2048 page, and tallest first 2038×1242.
 PAGE_MAX = 2048
+PAGE_LIMIT = 4096
+PACK_ORDERS = {
+    "area": lambda it: it["w"] * it["h"],
+    "height": lambda it: (it["h"], it["w"]),
+    "side": lambda it: (max(it["w"], it["h"]), min(it["w"], it["h"])),
+    "width": lambda it: (it["w"], it["h"]),
+    "perimeter": lambda it: it["w"] + it["h"],
+}
+# The largest parts a sheet too large for PAGE_LIMIT names.
+NAMED_PARTS = 4
 PADDING = 2
 # Below this many rig units per frame pixel the frame is averaged down before the warp, so a large
 # frame is not sampled sparsely.
@@ -127,6 +147,32 @@ CHEEKS = (234, 454)
 # a dark wedge its outline does not have in the kept cut (the owner's NellyRigtest frame 10); and a
 # strip the owner painted off the face onto the torso came back in the head (2026-12-03).
 NO_OVERLAP = ("head",)
+# The joints each part has in the templates' skeleton: two parts that share one are joined there, and
+# a part keeps the frame's pixels of a part drawn behind it (§4.4's overlap) only over one it is
+# joined to (its round end over the joint it bends at). The owner's NellyRigtest torso (frame 80, a
+# crouch, 2026-12-07) kept 10070 px of the left shin and 4171 of its thigh, the knee drawn up in
+# front of the belly, as its own: drawn behind it in the template's order, a part it shares no joint
+# with. A torso in a template with no pelvis takes the hips (`joints_of`).
+JOINTS = {
+    "torso": ("neck", "shoulder_l", "shoulder_r", "waist"),
+    "neck": ("neck", "jaw"),
+    "head": ("jaw",),
+    "pelvis": ("waist", "hip_l", "hip_r"),
+    **{f"{k}_{s}": tuple(f"{j}_{s}" for j in js) for s in "lr" for k, js in (
+        ("upper_arm", ("shoulder", "elbow")), ("lower_arm", ("elbow", "wrist")), ("hand", ("wrist",)),
+        ("thigh", ("hip", "knee")), ("shin", ("knee", "ankle")), ("foot", ("ankle",)))},
+}
+# What another part drawn behind it that it is not joined to leaves of a part: the torso goes on under
+# it, made (a limb inside the body's outline is in front of the body, whatever the template's order),
+# so the owner's torso is a torso, the knee removed; any other part ends where it begins (a limb's
+# outline reaching onto a part it is not joined to reaches past it: an arm resting on a knee, the
+# owner's left arm over 1284 px of the left leg).
+GOES_ON = ("torso",)
+# A piece of a NO_OVERLAP part this small, apart from the rest of it, is the cut's noise: the part it
+# lies in takes it (`despeckled`). Nine specks of 1–6 px labelled head lay in the hood round the
+# owner's NellyRigtest head (frame 80, 2026-12-04), out to 15 px past its cheek: drawn as dark specks
+# off the face, and stretching its hull over the sunglasses' lens tip.
+SPECK_PX = 24
 # A part or prop covering fewer of a part's occluded pixels than this is not named to its redraw.
 MIN_COVER_PX = 24
 # How far past what a part makes a GPU redraw may change its own pixels (`rig_frame_fill`'s blend
@@ -222,6 +268,38 @@ def validate(payload: dict, *, sheet: bool = True) -> dict:
 
 
 # --- which pixels are whose -----------------------------------------------------------------------
+
+
+def despeckled(labels: np.ndarray, cut: dict) -> np.ndarray:
+    """The label map with each NO_OVERLAP part's specks (SPECK_PX or fewer pixels, apart from its
+    largest piece) given to the label most of the pixels round each one have; one with only background
+    round it stays."""
+    out = labels
+    for n in NO_OVERLAP:
+        if n not in cut["names"]:
+            continue
+        i = cut["names"].index(n)
+        k, lab, stats, _ = cv2.connectedComponentsWithStats((labels == i).astype(np.uint8), connectivity=8)
+        if k <= 2:
+            continue
+        body = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        for c in range(1, k):
+            if c == body or stats[c, cv2.CC_STAT_AREA] > SPECK_PX:
+                continue
+            x, y, w, h = (int(stats[c, s]) for s in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP,
+                                                     cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+            y0, x0 = max(0, y - 1), max(0, x - 1)
+            win = (slice(y0, y + h + 1), slice(x0, x + w + 1))
+            speck = lab[win] == c
+            ring = cv2.dilate(speck.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~speck
+            round_it = labels[win][ring]
+            round_it = round_it[(round_it != R.BACKGROUND) & (round_it != i)]
+            if not round_it.size:
+                continue
+            if out is labels:
+                out = labels.copy()
+            out[win][speck] = np.bincount(round_it).argmax()
+    return out
 
 
 def with_edges(labels: np.ndarray, alpha: np.ndarray) -> np.ndarray:
@@ -574,12 +652,29 @@ def cut_off(part: str, j: dict, w: int, h: int) -> float:
     return float(out.mean())
 
 
+def joins(a: str, b: str, parts) -> bool:
+    """Whether parts `a` and `b` share a joint (JOINTS); with no pelvis among `parts` the torso takes
+    the hips, so the thighs hang from it. A part JOINTS does not know (a template's own) joins every
+    part, as every part did before there were joints."""
+    if a not in JOINTS or b not in JOINTS:
+        return True
+
+    def of(n: str) -> set:
+        got = set(JOINTS.get(n, ()))
+        if n == "torso" and "pelvis" not in parts:
+            got |= {"hip_l", "hip_r"}
+        return got
+
+    return bool(of(a) & of(b))
+
+
 def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarray,
            off: dict | None = None) -> dict:
     """Per part and taken prop: its visible pixels, the whole shape, what in it is occluded (under a
-    part drawn in front: made) and what is overlap (over a part drawn behind: the frame's own). `off`
-    (`not_own`): per part, pixels that are never its own though the part behind them is drawn behind
-    it; where its whole reaches them they are made."""
+    part drawn in front: made) and what is overlap (over a part drawn behind that it `joins`: the
+    frame's own). Over a part drawn behind that it does not join, a part GOES_ON (made there) or ends.
+    `off` (`not_own`): per part, pixels that are never its own though the part behind them is drawn
+    behind it; where its whole reaches them they are made. A prop counts as its host."""
     inside = alpha > 127
     rank = {n: i for i, n in enumerate(order)}
     vis = {n: m & inside for n, m in masks.items()}
@@ -595,20 +690,52 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
         else:
             got = shape_of(n, vis, j, inside, alpha, hosts)
             whole, pr = got["whole"], got["profile"]
-            for prop, host in hosts.items():
-                if host == n:
-                    whole |= vis[prop]
+            worn_here = [vis[p] for p, host in hosts.items() if host == n]
+            if worn_here:
+                reach = hull_of(whole)
+                for m in worn_here:
+                    whole |= m & reach
         front = np.zeros_like(v)
+        apart = np.zeros_like(v)
         for o in masks:
             if rank[o] > rank[n]:
                 front |= vis[o]
+            elif o != n and n not in hosts and hosts.get(o) != n and not joins(n, hosts.get(o, o), masks):
+                apart |= vis[o]
         made = front | off[n] if off and n in off else front
+        if n in GOES_ON:
+            made = made | apart
+        elif apart.any():
+            whole = joined(v, whole & ~apart)
         if n in NO_OVERLAP:
-            whole = v | (whole & front)
+            whole = joined(v, whole & front)
         hidden = whole & ~v
         out[n] = {"vis": v, "whole": whole, "occluded": hidden & made, "overlap": hidden & ~made,
                   "under_props": hidden & front & worn, "profile": pr}
     return out
+
+
+def hull_of(m: np.ndarray) -> np.ndarray:
+    """The convex hull of a mask's pixels, filled: how far a prop's host is whole under it. Sunglasses
+    stick out past a turned face (the lens past the cheek, the temple arm past the hair), and the head
+    was made under all of them, where the GPU redraw, told to remove the glasses, painted the white
+    it is shown on (the owner's NellyRigtest frame 80, 2026-12-04)."""
+    if not m.any():
+        return m.copy()
+    out = np.zeros(m.shape, np.uint8)
+    cv2.fillPoly(out, [cv2.convexHull(np.argwhere(m)[:, ::-1].astype(np.int32))], 1)
+    return out.astype(bool) | m
+
+
+def joined(v: np.ndarray, extra: np.ndarray) -> np.ndarray:
+    """`v` with the pieces of `extra` that touch it: a part is made whole as one piece with what shows
+    of it. A hull reaches what is drawn in front of the part past a gap (a fingertip, a lens tip), and
+    those detached bits were made as specks off the part (the same head: four, 6–22 px)."""
+    n, lab = cv2.connectedComponents((v | extra).astype(np.uint8), connectivity=8)
+    keep = np.zeros(n, bool)
+    keep[np.unique(lab[v])] = True
+    keep[0] = False
+    return v | (extra & keep[lab])
 
 
 def not_own(masks: dict, original: dict | None, elsewhere=frozenset()) -> dict:
@@ -698,9 +825,10 @@ FILL = {"cpu": cpu_fill}
 def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin, fill: str):
     """The part's image: its own pixels and overlap from the frame, its occluded pixels filled, on a
     canvas centred on its attachment and turned to rest; its size; which of its pixels are the
-    frame's own (the rest of what it covers is made); and the image with its occluded pixels as the
-    frame shows them (what covers it there: a GPU redraw that removes it starts from that). Warped
-    premultiplied, so a soft edge keeps its colour."""
+    frame's own (the rest of what it covers is made); the image with its occluded pixels as the
+    frame shows them (what covers it there: a GPU redraw that removes it starts from that); and its
+    `rim`: made pixels nothing covers, the warp's blur of its own soft outline (their own share under
+    half), which a redraw leaves as they are. Warped premultiplied, so a soft edge keeps its colour."""
     own = layer["vis"] | layer["edge"] | layer["overlap"]
     occ = layer["occluded"]
     a_src = np.where(own, rgba[..., 3], 0).astype(np.float32) / 255.0
@@ -722,7 +850,8 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
         guide = np.dstack([ex.astype(np.float32) * got[..., None], got.astype(np.float32)])
     size = canvas_size(layer["whole"] | layer["edge"], m, k, origin)
     A = canvas_map(m, k, origin, size)
-    src_a, src_b = np.dstack([pre, a_src]), np.dstack([own.astype(np.float32), whole_a])
+    src_a = np.dstack([pre, a_src])
+    src_b = np.dstack([own.astype(np.float32), whole_a, occ.astype(np.float32)])
     if k < AREA_BELOW:
         h, w = rgba.shape[:2]
         nw, nh = max(1, round(w * k)), max(1, round(h * k))
@@ -762,7 +891,8 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
     shown = (wo[..., 3] > 0.5) & ~known & (alpha > 0)
     seen = rgb.copy()
     seen[shown] = np.clip(np.rint(wo[..., :3][shown] / wo[..., 3:4][shown]), 0, 255).astype(np.uint8)
-    return np.dstack([rgb, alpha]), size, known, np.dstack([seen, alpha])
+    rim = (alpha > 0) & ~known & (wb[..., 2] < 1e-6)
+    return np.dstack([rgb, alpha]), size, known, np.dstack([seen, alpha]), rim
 
 
 # --- the job --------------------------------------------------------------------------------------
@@ -777,14 +907,18 @@ def _png(arr) -> bytes:
 def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: dict,
                elsewhere=frozenset(), original: np.ndarray | None = None) -> dict:
     """Every placed part's image, which of its pixels are the frame's own (`known`), the image as the
-    frame shows its made pixels (`seen`: what covers it there), and the report, from the frame, its
-    cut and the request. The parts `elsewhere` are made from another
+    frame shows its made pixels (`seen`: what covers it there), its made pixels nothing covers
+    (`rim`), and the report, from the frame, its cut and the request. The parts `elsewhere` are made
+    from another
     frame: placed or not here, none is made. `original`: the cut's own label map, before the author's
     touch-ups (`original_labels`), for what they took off each part (`not_own`). The head is made
     only from a frame with its face tracked (`need_face`); every other part from any."""
     h, w = labels.shape
     alpha = rgba[..., 3]
     j = R.joints_of(track, w, h, R.has_legs(cut["names"]))
+    labels = despeckled(labels, cut)
+    if original is not None:
+        original = despeckled(original, cut)
     edged = with_edges(labels, alpha)
     masks, hosts = part_masks(labels, cut)
     edge_masks, _ = part_masks(edged, cut)
@@ -808,20 +942,19 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
     if "head" in placed:
         R.need_face(j, (cut.get("clip") or {}).get("frame"))
     lay = layers(masks, hosts, v["order"], j, alpha, off)
-    rank = {x: i for i, x in enumerate(v["order"])}
-    images, known, seen, report, hides, covers = {}, {}, {}, {}, {}, {}
+    images, known, seen, rim, report, hides, covers = {}, {}, {}, {}, {}, {}, {}
     for n in [x for x in v["order"] if x in placed]:
         layer = lay[n]
         layer["edge"] = edge_masks[n] & ~layer["vis"] & ~(alpha > 127)
         if not layer["vis"].any():
             report[n] = {"visible_px": 0, "skipped": "not in the frame"}
             continue
-        img, size, known[n], seen[n] = part_canvas(rgba, layer, placed[n], v["scale"], v["origin"],
-                                                   v["fill"])
+        img, size, known[n], seen[n], rim[n] = part_canvas(rgba, layer, placed[n], v["scale"],
+                                                           v["origin"], v["fill"])
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
-        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if rank[o] > rank[n]})
+        covers[n] = covered_by(layer["occluded"], {o: lay[o]["vis"] for o in lay if o != n})
         own = layer["vis"] | layer["overlap"]
         dist = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, 5)
         occ = layer["occluded"]
@@ -844,8 +977,8 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }
-    return {"images": images, "known": known, "seen": seen, "report": report, "hides": hides,
-            "covers": covers}
+    return {"images": images, "known": known, "seen": seen, "rim": rim, "report": report,
+            "hides": hides, "covers": covers}
 
 
 def covered_by(occluded: np.ndarray, vis: dict) -> list[str]:
@@ -855,12 +988,24 @@ def covered_by(occluded: np.ndarray, vis: dict) -> list[str]:
     return sorted((o for o, n in px.items() if n >= MIN_COVER_PX), key=lambda o: (-px[o], o))
 
 
-def pack_sheet(images: dict) -> dict:
+def pack_sheet(images: dict, scale: float | None = None) -> dict:
+    """The parts on the smallest page any of PACK_ORDERS packs them on within PAGE_MAX a side, else
+    within PAGE_LIMIT. ValueError naming the largest parts when not even that holds them; `scale`
+    (rig units per frame pixel) says how large the frame draws them."""
     items = [{"name": n, "w": int(im.shape[1]), "h": int(im.shape[0])} for n, im in images.items()]
-    packed = packer.pack(items, width=PAGE_MAX, height=0, padding=PADDING, allow_rotation=False)
-    if packed["width"] > PAGE_MAX or packed["height"] > PAGE_MAX:
-        raise ValueError(f"The parts do not fit one {PAGE_MAX}-px page.")
-    return packed
+    for side in (PAGE_MAX, PAGE_LIMIT):
+        fits = [p for p in (packer.pack(items, width=side, height=0, padding=PADDING,
+                                        allow_rotation=False, key=k) for k in PACK_ORDERS.values())
+                if p["width"] <= side and p["height"] <= side]
+        if fits:
+            return min(fits, key=lambda p: p["width"] * p["height"])
+    big = sorted(items, key=lambda it: -it["w"] * it["h"])[:NAMED_PARTS]
+    raise ValueError(
+        f"The parts do not fit one {PAGE_LIMIT}-px page, the largest a phone draws: "
+        + ", ".join(f"{it['name']} {it['w']}×{it['h']}" for it in big)
+        + (f" px, each drawn at {scale:.2f}× the frame" if scale else " px")
+        + ". The rig is sized by the template's shoulders over the frame's: drag the shoulder joints "
+          "out to the shoulders and re-cut, or cut a frame that faces the camera.")
 
 
 def _cut_files(root: str, get) -> tuple[dict, np.ndarray, np.ndarray, dict]:
@@ -987,7 +1132,7 @@ def build(v: dict, *, project_prefix: str, get) -> tuple[dict, dict]:
     for sjob in sorted({s["job"] for s in sourced.values()}):
         theirs = from_other_cut(sjob, [n for n, s in sourced.items() if s["job"] == sjob], v,
                                 project_prefix, get)
-        for k in ("images", "known", "seen", "report", "hides", "covers"):
+        for k in ("images", "known", "seen", "rim", "report", "hides", "covers"):
             made[k].update(theirs[k])
     if not made["images"]:
         raise ValueError("No part of the cut is in the frame.")
@@ -1028,14 +1173,18 @@ def _mask(blob: bytes | None) -> np.ndarray | None:
 
 
 def redraw_problem(img: np.ndarray, known: np.ndarray, before: np.ndarray | None,
-                   after: np.ndarray | None, old_made: np.ndarray | None) -> str:
+                   after: np.ndarray | None, old_made: np.ndarray | None,
+                   rim: np.ndarray | None = None) -> str:
     """Why the GPU redraw (`after`, made on the canvas `before`, where it redrew `old_made`) cannot be
-    put on the part's canvas made now (`img`, the frame's own pixels `known`), or "" when it can."""
+    put on the part's canvas made now (`img`, the frame's own pixels `known`, its `rim` never
+    redrawn), or "" when it can."""
     if before is None or after is None or old_made is None:
         return "missing"
     if before.shape != img.shape or after.shape != img.shape or old_made.shape != img.shape[:2]:
         return "stale"
     made_now = (img[..., 3] > 0) & ~known
+    if rim is not None:
+        made_now &= ~rim
     if int((made_now & ~old_made).sum()) > max(MADE_SLIVER_PX, MADE_SLIVER * int(made_now.sum())):
         return "stale"
     da = np.abs(before[..., 3].astype(np.int16) - img[..., 3])
@@ -1088,7 +1237,7 @@ def take_redraws(made: dict, v: dict, root: str, get) -> dict:
         at = f"{root}/fill/{fid}/{part}"
         before, after = _rgba(get(f"{at}.cpu.png")), _rgba(get(f"{at}.gpu.png"))
         old_made = _mask(get(f"{at}.mask.png"))
-        why = redraw_problem(img, made["known"][part], before, after, old_made)
+        why = redraw_problem(img, made["known"][part], before, after, old_made, made["rim"][part])
         if why:
             rep["redraw"] = {"fill": fid, "taken": False, "why": why}
             continue
@@ -1116,7 +1265,7 @@ def run(payload: dict, *, project_prefix: str, get=None, put=None, write_page=No
     root = f"{project_prefix}/rig-from-frame/{v['job']}"
     made, cut = build(v, project_prefix=project_prefix, get=get)
     taken = take_redraws(made, v, root, get)
-    packed = pack_sheet(made["images"])
+    packed = pack_sheet(made["images"], v["scale"])
     tiles = {n: Image.fromarray(im) for n, im in made["images"].items()}
     trims = {n: (0, 0, int(im.shape[1]), int(im.shape[0])) for n, im in made["images"].items()}
     stamp = {"rig_from_frame": {"job": v["job"], "template": cut.get("template"),

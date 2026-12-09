@@ -50,12 +50,17 @@ the readout gets a **Send** button and the reading goes straight to the project'
    nothing published yet reads "This project has no published game yet — publish it from Game
    Maker first."
 3. The section shows "Session open until `<date and time>`" and, for each of the project's
-   published games, four QR codes, each with **Open** and **Copy link**:
+   published games, five QR codes, each with **Open** and **Copy link**:
    - **As shipped** (the large one): the game exactly as players get it.
    - **Particles off**, **Element FX off**, **Antialias off**: the same game with one cost turned
      off (`particles=off`, `fx=0`, `aa=0`). A reading from one of these beside an **As shipped**
      reading on the same phone shows what that feature costs there, and becomes a **Feature
      cost** finding (see **Findings** below).
+   - **Autoplay**: the game as shipped, playing itself. It runs the same script as a lab run: one
+     warm-up round, then 20 s idle and 10 spins (a free-play game only idles). Then it sends the
+     reading on its own. The readout's top line shows its progress ("autoplay: spin 3 of 10"), then
+     "autoplay done (10 spins) · sent". Don't touch the game while it plays. A big win or a
+     feature that waits for a tap gets Space and a tap in the middle of the screen after 25 s.
 4. Scan a QR code with the phone's camera (or send yourself the copied link). The game opens with
    the readout at the top. Tap the readout to open it: under the figures are **Copy**, **Send** and
    **Reset**.
@@ -92,6 +97,9 @@ the team owns. A cloud phone cannot scan a QR code, so the Profiler opens the li
 - Click **BrowserStack Live** under **As shipped** (or under a variant). A new tab starts that
   phone in BrowserStack Live, in Chrome on Android or Safari on iPhone, with the capture link
   already open.
+- Or click **BrowserStack Live** under **Autoplay**: the phone plays itself and sends its reading
+  in about 3 minutes, with nothing to do but keep the tab open. This is the easiest way to measure
+  a phone.
 - Play as in steps 4–5 with the mouse, then tap **Send**. The reading arrives in **Readings**.
   **Copy does not work on a cloud phone**: it copies to the cloud phone's own clipboard, and
   nothing brings that back. Always use **Send** there.
@@ -555,11 +563,11 @@ them, so a project with many old readings shows its full list after a few visits
 
 The Profiler is built in steps; P1 ("Capture and keep"), P2 ("Builds"), P3 ("Devices and
 budgets"), P4 ("Findings" and "Compare"), P5 ("File as bug"), P6 ("Lab runs"), P8 ("Arcade
-phases") and P9 ("Network") are done.
+phases"), P9 ("Network") and P7 ("Cloud phones", as the **Autoplay** link) are done.
 Planned in [the design](../design/invisible-profiler.md), not built yet:
 
-- **Scripted cloud phones** (P7), parked: they need a BrowserStack Automate plan. Cloud phones
-  are tested by hand today (see **Capture on a cloud phone** above).
+- **Unattended cloud phones** (nightly, no click): they need a BrowserStack Automate plan. Today a
+  cloud phone plays itself through the **Autoplay** link, but someone opens it.
 
 Today:
 

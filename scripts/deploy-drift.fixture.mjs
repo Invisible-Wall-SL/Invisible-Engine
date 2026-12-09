@@ -66,6 +66,7 @@ try {
 	commit('services/_shared/iw_common/x.py', 'shared');
 	commit('services/atlas-tool/ui_server.py', 'atlas');
 	commit('scripts/mock-rgs-server-book.mjs', 'mock');
+	commit('scripts/mock-holdandwin-engine.mjs', 'hold and win mock');
 	commit('scripts/other.mjs', 'other script');
 	process.chdir(repo);
 	const watchOf = (name) => SERVICES.find((s) => s.name === name).watch;
@@ -76,8 +77,8 @@ try {
 	ok('sheet-tool waits on services/_shared only', () => {
 		assert.deepEqual(subjects('sheet-tool'), ['shared']);
 	});
-	ok('the test server waits on the mock RGS scripts, not every script', () => {
-		assert.deepEqual(subjects('Invisible-test-Server'), ['mock']);
+	ok('the test server waits on every mock script it copies, not every script', () => {
+		assert.deepEqual(subjects('Invisible-test-Server'), ['mock', 'hold and win mock']);
 	});
 	ok('the launcher (no watch paths) waits on every commit', () => {
 		assert.deepEqual(subjects('launcher'), [
@@ -85,6 +86,7 @@ try {
 			'shared',
 			'atlas',
 			'mock',
+			'hold and win mock',
 			'other script',
 		]);
 	});

@@ -101,6 +101,12 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-07 — **Home: a partner card per game set up on a partner.** Beside a game's card, the Games grid
+  shows a second card (tag **partner**, _On 2complex as game 8_) that opens
+  `/api/partner-session?key=…` like Game Maker's ▶ Partner (published snapshot, picked
+  language/currency). Built from `partnerButtons` in `$lib/partnerLaunch`, so the two cannot drift.
+  Only the active project's games, as for the rest of the grid. Game Config shows the same setting
+  read-only ([status/game-config](game-config.md)).
 - 2026-12-03 — **Admin → ComfyUI R&D pod fleet: Migrate and Re-link.** A per-row Migrate moves a
   stopped pod to a machine with a free GPU and keeps the fleet entry; Re-link adopts a pod migrated
   in the RunPod console. Detail, and the live verification still owed, in

@@ -585,11 +585,10 @@ export const KINDS: Record<ElementFxKind, KindImpl> = {
 	},
 	popIn: {
 		motion(frame) {
-			const s = Math.max(
-				1e-4,
-				easeOutBack(frame.t, num(frame, 'overshoot') * 17 * frame.intensity),
-			);
-			return { scaleX: s, scaleY: s, alpha: clamp01(frame.t * 5) };
+			const from = num(frame, 'from');
+			const grow = easeOutBack(frame.t, num(frame, 'overshoot') * 17 * frame.intensity);
+			const s = Math.max(1e-4, from + (1 - from) * grow);
+			return { scaleX: s, scaleY: s, alpha: flag(frame, 'fade') ? clamp01(frame.t * 5) : 1 };
 		},
 	},
 	popOut: {

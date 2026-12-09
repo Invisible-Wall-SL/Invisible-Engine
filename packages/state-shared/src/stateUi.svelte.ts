@@ -5,6 +5,7 @@ import {
 	SINGLE_WIN_LIMIT_TEXT_OPTIONS,
 } from 'constants-shared/autoSpins';
 import { stateBet, stateBetDerived } from './stateBet.svelte';
+import { isInfoOpen } from './stateModal.svelte';
 import { stateOperator } from './stateOperator.svelte';
 
 /**
@@ -288,14 +289,19 @@ export const setAutoSpinsSingleWinLimitOption = (option: string): void => {
  * `betCost()` — matching the coded button), and a one-shot `buy` mode dropped back to BASE so the
  * run doesn't repeat a bought bonus. The caller then broadcasts `autoBet`, which is what actually
  * starts the machine.
+ *
+ * False — nothing armed, and the caller broadcasts nothing — while an info page is open
+ * (`isInfoOpen`): no run starts under it, whichever of the callers asked.
  */
-export const armAutoSpins = (): void => {
+export const armAutoSpins = (): boolean => {
+	if (isInfoOpen()) return false;
 	stateBet.autoSpinsCounter = autoSpinsOptionValue(selectedAutoSpinsOption());
 	stateBet.autoSpinsLossLimitAmount = limitAmount(autoSpinsOptionValue(selectedLossLimitOption()));
 	stateBet.autoSpinsSingleWinLimitAmount = limitAmount(
 		autoSpinsOptionValue(selectedSingleWinLimitOption()),
 	);
 	if (stateBetDerived.activeBetMode().type === 'buy') stateBetDerived.endBuy();
+	return true;
 };
 
 /**

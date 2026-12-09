@@ -1,5 +1,5 @@
 import {
-	OVERLAY_POT_IDS,
+	potColour,
 	resolveMeters,
 	respinModeBlocks,
 	symbolHoldAndWinRoles,
@@ -17,19 +17,6 @@ import {
  */
 
 export type SymbolPlaceholder = { fill: number; text: string };
-
-/** One colour per {@link OVERLAY_POT_IDS} id, in its order. */
-const OVERLAY_POT_COLOURS = [0xe0452f, 0x2f7be0, 0x3fbf5a, 0xe0b030, 0x9a4fe0];
-const POT_PALETTE = [0xe0b030, 0x30b0e0, 0xb060e0, 0x60c070];
-
-/**
- * A pot's colour, shared by the coded pot and its token: its id's own (a clash-renamed `red_2` is
- * still red), else by its position.
- */
-export const potColour = (id: string, index: number): number => {
-	const named = OVERLAY_POT_IDS.findIndex((potId) => potId === id.replace(/_\d+$/, ''));
-	return named === -1 ? POT_PALETTE[index % POT_PALETTE.length] : OVERLAY_POT_COLOURS[named];
-};
 
 /** A coin's or a jackpot's value is its label (`CoinLabel`), drawn over the disc, so no text. */
 const ROLE_LOOKS: Partial<Record<HoldAndWinSymbolRole, SymbolPlaceholder>> = {

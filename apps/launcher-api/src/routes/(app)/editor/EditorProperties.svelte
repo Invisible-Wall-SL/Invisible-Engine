@@ -26,6 +26,7 @@
 	import {
 		backgroundCoverAnchor,
 		isCountRepeater,
+		RECT_SHAPES,
 		backgroundCoverScale,
 		backgroundFit,
 		builtinRigMeta,
@@ -45,6 +46,8 @@
 		ENGINE_SIGNAL_CATALOG,
 		engineSignalsForKind,
 		HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+		VISIBILITY_SOURCE_LABELS,
+		VISIBLE_SOURCE_NONE,
 		INFO_PAGE_VALUE_SOURCE_KEYS,
 		SIGNAL_SCOPE_KINDS,
 		REPEATER_SOURCE_CATALOG,
@@ -90,6 +93,8 @@
 		type TextStyle,
 		forwardedParams,
 		isSliceMode,
+		spriteBoxFitAxes,
+		spriteBoxFitOf,
 		lightOrderThresholds,
 		potPieces,
 		POT_PIECE_LIGHT_PARAM,
@@ -1189,6 +1194,12 @@
 	}
 
 	const hasRespin = $derived(kindCapabilities(gameType, addOns).holdAndWin);
+	/** The feeds a `source` dropdown offers beyond its own options: an info page screen's, and on a
+	 *  Hold and Win project every Hold and Win feed, so a plain Text Box can bind one. */
+	const screenSources = $derived([
+		...(infoPageScreen ? INFO_PAGE_VALUE_SOURCE_KEYS : []),
+		...(hasRespin ? HOLD_AND_WIN_VALUE_SOURCE_KEYS : []),
+	]);
 	const shownSpinProfiles = $derived(
 		hasRespin ? SPIN_PROFILES : SPIN_PROFILES.filter((p) => !p.profile.startsWith('respin')),
 	);
@@ -1816,6 +1827,42 @@
 		markDirty();
 	}
 
+	/** A rect's fill opacity, corner radius or outline width; its default clears the field. */
+	function setRectNumber(
+		n: LayoutNode,
+		key: 'fillAlpha' | 'borderRadius' | 'borderWidth' | 'slices',
+		value: number,
+		fallback: number,
+	): void {
+		if (n.kind !== 'rect' || !Number.isFinite(value)) return;
+		const v =
+			key === 'fillAlpha'
+				? Math.min(1, Math.max(0, value))
+				: key === 'slices'
+					? Math.max(1, Math.round(value))
+					: Math.max(0, value);
+		if (v === fallback) delete n[key];
+		else n[key] = v;
+		markDirty();
+	}
+
+	function setRectShape(n: LayoutNode, value: string): void {
+		if (n.kind !== 'rect') return;
+		const shape = RECT_SHAPES.find((each) => each === value);
+		if (shape) n.shape = shape;
+		else delete n.shape;
+		if (shape !== 'wedge') delete n.slices;
+		markDirty();
+	}
+
+	function setRectBorderColor(n: LayoutNode, hex: string): void {
+		if (n.kind !== 'rect') return;
+		const value = parseHex(hex);
+		if (value === undefined) return;
+		n.borderColor = value;
+		markDirty();
+	}
+
 	function hexFrom(value: number | undefined): string {
 		if (value === undefined) return '#ffffff';
 		return '#' + value.toString(16).padStart(6, '0');
@@ -2037,8 +2084,9 @@
 	 * Dropdown options for a param with baked `options`. A Hold and Win panel's `source` (one whose
 	 * options carry a Hold and Win feed) also lists every Hold and Win feed from the LIVE catalog: a
 	 * copy saved off the built-in snapshots its options, and would never offer a feed added since.
-	 * `screenSources` are feeds only the active screen offers (an info page screen's), added to a
-	 * `source` dropdown. The current value is kept when it is in no list, so a hand-set source is not
+	 * `screenSources` are feeds the active screen or project offers (an info page screen's, a Hold and
+	 * Win project's), added to a `source` dropdown. A `visibleSource` always offers `none` (always
+	 * visible), which a copy saved before it existed lacks. The current value is kept when it is in no list, so a hand-set source is not
 	 * shown as unset.
 	 */
 	function paramOptions(
@@ -2050,13 +2098,20 @@
 		const feeds =
 			p.key === 'source' && baked.some((o) => HOLD_AND_WIN_VALUE_SOURCE_KEYS.includes(o))
 				? [...new Set([...HOLD_AND_WIN_VALUE_SOURCE_KEYS, ...baked])]
-				: baked;
+				: p.key === 'visibleSource'
+					? [...new Set([VISIBLE_SOURCE_NONE, ...baked])]
+					: baked;
 		const options =
 			p.key === 'source' && feeds.length && screenSources.length
 				? [...new Set([...feeds, ...screenSources])]
 				: feeds;
 		const v = typeof current === 'string' ? current : '';
 		return v && !options.includes(v) ? [...options, v] : options;
+	}
+
+	/** What a dropdown option reads as: a `visibleSource` feed by its label, anything else as is. */
+	function optionLabel(p: ComponentParam, opt: string): string {
+		return p.key === 'visibleSource' ? (VISIBILITY_SOURCE_LABELS[opt] ?? opt) : opt;
 	}
 
 	/** Dropdown options for a repeater's `source`: the catalog of registered lists, plus the node's
@@ -2165,6 +2220,15 @@
 		if (n.kind !== 'sprite') return;
 		if (isSliceMode(mode)) n.slice = mode;
 		else delete n.slice;
+		markDirty();
+	}
+
+	function setBoxFitAxis(n: LayoutNode, axis: 'x' | 'y', on: boolean): void {
+		if (n.kind !== 'sprite') return;
+		const axes = { ...spriteBoxFitAxes(n.boxFit), [axis]: on };
+		const boxFit = spriteBoxFitOf(axes.x, axes.y);
+		if (boxFit) n.boxFit = boxFit;
+		else delete n.boxFit;
 		markDirty();
 	}
 
@@ -2950,7 +3014,7 @@
 						>
 							<option value="">{inheritHint(p)}</option>
 							{#each paramOptions(p, projectDefaultOf(p.key)) as opt (opt)}
-								<option value={opt}>{opt}</option>
+								<option value={opt}>{optionLabel(p, opt)}</option>
 							{/each}
 						</select>
 					{:else if p.kind === 'boolean'}
@@ -3264,8 +3328,8 @@
 								onchange={(e) => onSetInstanceParam?.(p.key, e.currentTarget.value || undefined)}
 							>
 								<option value="">(inherit default)</option>
-								{#each paramOptions(p, instanceParamValue(node, p.key), infoPageScreen ? INFO_PAGE_VALUE_SOURCE_KEYS : []) as opt (opt)}
-									<option value={opt}>{opt}</option>
+								{#each paramOptions(p, instanceParamValue(node, p.key), screenSources) as opt (opt)}
+									<option value={opt}>{optionLabel(p, opt)}</option>
 								{/each}
 							</select>
 						{:else if p.kind === 'boolean'}
@@ -4380,6 +4444,7 @@
 	{/if}
 
 	{#if node.kind === 'sprite'}
+		{@const boxFitAxes = spriteBoxFitAxes(node.boxFit)}
 		<section>
 			<h3>Sprite</h3>
 			<div class="row">
@@ -4420,18 +4485,43 @@
 					{/if}
 				</label>
 			</div>
+			<div class="row">
+				<label class="field check">
+					<input
+						type="checkbox"
+						checked={boxFitAxes.x}
+						onchange={(e) => setBoxFitAxis(node, 'x', e.currentTarget.checked)}
+					/>
+					<span>Fill X</span>
+				</label>
+				<label class="field check">
+					<input
+						type="checkbox"
+						checked={boxFitAxes.y}
+						onchange={(e) => setBoxFitAxis(node, 'y', e.currentTarget.checked)}
+					/>
+					<span>Fill Y</span>
+					<InfoTip
+						>Which sides of width × height the image fills. Both: it stretches to the box. One: that
+						side fills and the other keeps the image's proportions. Neither: the image draws at its
+						original size.</InfoTip
+					>
+				</label>
+			</div>
 			<label class="field check">
 				<input
 					type="checkbox"
 					checked={node.keepAspect === true}
+					disabled={node.boxFit !== undefined}
 					onchange={(e) => setKeepAspect(node, e.currentTarget.checked)}
 				/>
 				<span>Keep image ratio</span>
+				<InfoTip
+					>With Fill X and Fill Y on, the image fits inside width × height without stretching, so a
+					frame of another shape (picked per instance through an exposed image) keeps its own
+					proportions.</InfoTip
+				>
 			</label>
-			<p class="muted small">
-				The image fits inside width × height without stretching, so a frame of another shape (picked
-				per instance through an exposed image) keeps its own proportions.
-			</p>
 			<div class="row">
 				<label class="field wide">
 					<span>9-slice</span>
@@ -5875,6 +5965,87 @@
 				<label class="field wide">
 					<span>colour</span>
 					<ColorField value={hexFrom(node.color)} onchange={(hex) => setRectColor(node, hex)} />
+				</label>
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>shape</span>
+					<select
+						value={node.shape ?? ''}
+						onchange={(e) => setRectShape(node, e.currentTarget.value)}
+					>
+						<option value="">rectangle</option>
+						<option value="wedge">wedge (a wheel slice)</option>
+						<option value="triangle">triangle (pointing down)</option>
+					</select>
+				</label>
+				{#if node.shape === 'wedge'}
+					<label class="field">
+						<span>slices in the circle</span>
+						<input
+							type="number"
+							step="1"
+							min="1"
+							value={node.slices ?? 1}
+							oninput={(e) => setRectNumber(node, 'slices', e.currentTarget.valueAsNumber, 1)}
+						/>
+					</label>
+					{#if componentMode && componentParams.length > 0}
+						<label class="field">
+							<span>slices ← param</span>
+							<select
+								value={node.paramBindings?.['slices'] ?? ''}
+								onchange={(e) => setParamBinding(node, 'slices', e.currentTarget.value)}
+							>
+								<option value="">(none)</option>
+								{#each paramsForKinds(['number']) as p (p.key)}
+									<option value={p.key}>{p.key}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+				{/if}
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>fill opacity</span>
+					<input
+						type="number"
+						step="0.05"
+						min="0"
+						max="1"
+						value={node.fillAlpha ?? 1}
+						oninput={(e) => setRectNumber(node, 'fillAlpha', e.currentTarget.valueAsNumber, 1)}
+					/>
+				</label>
+				<label class="field">
+					<span>corner radius</span>
+					<input
+						type="number"
+						step="1"
+						min="0"
+						value={node.borderRadius ?? 0}
+						oninput={(e) => setRectNumber(node, 'borderRadius', e.currentTarget.valueAsNumber, 0)}
+					/>
+				</label>
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>outline width</span>
+					<input
+						type="number"
+						step="1"
+						min="0"
+						value={node.borderWidth ?? 0}
+						oninput={(e) => setRectNumber(node, 'borderWidth', e.currentTarget.valueAsNumber, 0)}
+					/>
+				</label>
+				<label class="field">
+					<span>outline colour</span>
+					<ColorField
+						value={hexFrom(node.borderColor ?? 0)}
+						onchange={(hex) => setRectBorderColor(node, hex)}
+					/>
 				</label>
 			</div>
 			<p class="muted small">

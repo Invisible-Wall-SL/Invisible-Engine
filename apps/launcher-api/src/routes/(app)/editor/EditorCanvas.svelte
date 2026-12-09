@@ -34,6 +34,8 @@
 		POT_PREVIEW_FILL_SHARE,
 		resolveAnchorPreviewArt,
 		resolveBoundValue,
+		trianglePoints,
+		wedgeGeometry,
 		forwardInstanceParams,
 		resolveComponentParams,
 		resolveLayoutInstanceParams,
@@ -64,6 +66,8 @@
 		type PlacementGeometry,
 		type ResolvedPreviewArt,
 		type ResolvedTransform,
+		spriteBoxFitSize,
+		type SpriteBoxFit,
 		type EditorGuides,
 		type SliceMode,
 		type Scene,
@@ -3274,13 +3278,40 @@
 		} else if (node.kind === 'rect') {
 			// Flat colour fill — lossless at any size (no art). The transform (translate/
 			// scale/rotate/alpha) is already applied above, so draw the box in local space
-			// honouring the anchor. `color` defaults to white; opacity is the transform alpha.
+			// honouring the anchor, with the game's corner radius, fill opacity and outline.
 			const w = t.width ?? node.width;
 			const h = t.height ?? node.height;
 			const ax = t.anchor?.x ?? 0.5;
 			const ay = t.anchor?.y ?? 0.5;
-			ctx.fillStyle = '#' + ((node.color ?? 0xffffff) & 0xffffff).toString(16).padStart(6, '0');
-			ctx.fillRect(-w * ax, -h * ay, w, h);
+			const hex = (c: number) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+			const r = Math.max(0, Math.min(node.borderRadius ?? 0, w / 2, h / 2));
+			ctx.beginPath();
+			if (node.shape === 'wedge') {
+				const slices = boundNumber(node.paramBindings, 'slices', instanceParams ?? componentParams);
+				const wedge = wedgeGeometry(w, h, slices ?? node.slices);
+				const cx = -w * ax + wedge.cx;
+				const cy = -h * ay + wedge.cy;
+				ctx.moveTo(cx, cy);
+				ctx.arc(cx, cy, wedge.radius, wedge.start, wedge.end);
+				ctx.lineTo(cx, cy);
+			} else if (node.shape === 'triangle') {
+				const [first, ...rest] = trianglePoints(w, h);
+				ctx.moveTo(-w * ax + first[0], -h * ay + first[1]);
+				for (const [px, py] of rest) ctx.lineTo(-w * ax + px, -h * ay + py);
+				ctx.closePath();
+			} else {
+				ctx.roundRect(-w * ax, -h * ay, w, h, r);
+			}
+			const outerAlpha = ctx.globalAlpha;
+			ctx.globalAlpha = outerAlpha * (node.fillAlpha ?? 1);
+			ctx.fillStyle = hex(node.color ?? 0xffffff);
+			ctx.fill();
+			ctx.globalAlpha = outerAlpha;
+			if (node.borderWidth) {
+				ctx.lineWidth = node.borderWidth;
+				ctx.strokeStyle = hex(node.borderColor ?? 0);
+				ctx.stroke();
+			}
 		} else if (node.kind === 'container') {
 			for (const child of node.children)
 				drawNode(
@@ -3437,7 +3468,7 @@
 			return;
 		}
 		const def = componentMap.get(node.componentId);
-		const g = repeaterPlaceholderGrid(node, { count: repeaterItemCount(node), def });
+		const g = repeaterPlaceholderGrid(node, { count: repeaterItemCount(node), def, layoutType });
 		// Unset repeater anchor = extend-right (0), matching the runtime <Repeater> (parity); the
 		// seeded buy-feature scene carries an explicit {0.5,0.5} to centre.
 		const anchorX = t.anchor?.x ?? 0;
@@ -4248,16 +4279,44 @@
 	): void {
 		const assetKey = assetKeyOverride ?? node.assetKey;
 		const region = regionOverride ?? node.region ?? '';
-		if (node.slice && !cover && drawSlicedRegion(ctx, node.slice, assetKey, region, t, tint))
-			return;
+		const slice = cover ? undefined : node.slice;
+		const boxFit = cover ? undefined : node.boxFit;
+		// A slice sizes by its packed art, as the game's `SlicedSprite` does; a plain frame by its box.
+		const packed = boxFit && slice && region ? findRegion(assetKey, region)?.region : undefined;
+		const drawT = boxFit
+			? boxFitTransform(
+					t,
+					boxFit,
+					slice ? packed && { w: packed.w, h: packed.h } : frameNaturalSize(assetKey, region),
+				)
+			: t;
+		if (slice && drawSlicedRegion(ctx, slice, assetKey, region, drawT, tint)) return;
 		drawArtRegionSprite(
 			ctx,
 			assetKey,
 			region,
-			node.keepAspect ? keepAspectTransform(t, frameNaturalSize(assetKey, region)) : t,
+			node.keepAspect && !boxFit
+				? keepAspectTransform(t, frameNaturalSize(assetKey, region))
+				: drawT,
 			node.label,
 			tint,
 		);
+	}
+
+	/**
+	 * A `boxFit` sprite's box, as the game draws it (`spriteBoxFitSize`, in displayed px), divided
+	 * back by the scale the canvas transform applies. Unresolved art or a zero scale ⇒ unchanged.
+	 */
+	function boxFitTransform(
+		t: ResolvedTransform,
+		boxFit: SpriteBoxFit,
+		natural: { w: number; h: number } | null | undefined,
+	): ResolvedTransform {
+		const sx = t.scale?.x ?? 1;
+		const sy = t.scale?.y ?? 1;
+		if (sx === 0 || sy === 0) return t;
+		const fitted = spriteBoxFitSize(boxFit, t, { x: sx, y: sy }, natural);
+		return fitted ? { ...t, width: fitted.width / sx, height: fitted.height / sy } : t;
 	}
 
 	const NO_SLICE = { left: 0, top: 0, right: 0, bottom: 0 };

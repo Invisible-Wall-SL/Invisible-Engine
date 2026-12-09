@@ -1,0 +1,301 @@
+{
+	"gameType": "lines",
+	"about": "lines games: the pictures of the rules a lines game's info page states, dealt by the lines mock with forced beats. Each capture names the rule it pictures (`block`); the capture hides text over the board.",
+	"scenarios": [
+		{
+			"id": "fs-trigger",
+			"about": "A forced free-spins trigger, the frame the scatters have landed and are lit: before any banner, count or amount. Pictures the scatter and the free spins award rules.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "feature"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"changed": true,
+						"still": 40
+					},
+					"maxFrames": 1800
+				},
+				{
+					"op": "capture",
+					"screen": "scatters",
+					"block": "scatter"
+				},
+				{
+					"op": "capture",
+					"screen": "fs-award",
+					"block": "freeSpins.award"
+				},
+				{
+					"op": "capture",
+					"screen": "fs-trigger",
+					"block": "freeSpins"
+				}
+			]
+		},
+		{
+			"id": "retrigger",
+			"about": "A forced retrigger: the first free spin lands the trigger symbols again.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "feature,retrigger"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "step",
+					"frames": 380
+				},
+				{
+					"op": "capture",
+					"screen": "retrigger",
+					"block": "freeSpins.retrigger"
+				}
+			]
+		},
+		{
+			"id": "line-win",
+			"about": "The seed's first winning spin with its win drawn, a few frames after it lands (amounts are hidden by the capture).",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "spinUntilWin",
+					"maxSpins": 20
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"winAbove": 0,
+						"still": 15
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "capture",
+					"screen": "line-win",
+					"block": "lineWins"
+				},
+				{
+					"op": "capture",
+					"screen": "how-wins-pay",
+					"block": "howWinsPay"
+				}
+			]
+		},
+		{
+			"id": "expanding-wilds",
+			"about": "Forced feature wilds: an expanding wild fills its reel. Only a game whose contract has expanding wilds.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "wilds"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"reelsFull": 1,
+						"reelSymbol": "^{grid.expandingWilds.symbols.0.symbol}$",
+						"still": 20
+					},
+					"maxFrames": 1500
+				},
+				{
+					"op": "capture",
+					"screen": "expanding-wild",
+					"block": "expandingWilds"
+				},
+				{
+					"op": "capture",
+					"screen": "wild",
+					"block": "wild"
+				}
+			],
+			"requires": ["grid.expandingWilds"]
+		},
+		{
+			"id": "growing-wild",
+			"about": "Forced feature wilds: a growing wild copies itself. Only a game whose contract has a growing wild.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "wilds"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"reelsFull": 1,
+						"reelSymbol": "^{grid.growingWild.symbol}$",
+						"still": 20
+					},
+					"maxFrames": 1500
+				},
+				{
+					"op": "capture",
+					"screen": "growing-wild",
+					"block": "growingWild"
+				},
+				{
+					"op": "capture",
+					"screen": "wild-grown",
+					"block": "wild"
+				}
+			],
+			"requires": ["grid.growingWild"]
+		}
+	]
+}

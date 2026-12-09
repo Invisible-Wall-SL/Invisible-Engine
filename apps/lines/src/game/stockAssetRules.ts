@@ -254,6 +254,7 @@ export const PART_NEEDS: Record<string, PartNeeds> = {
 	RespinCellTiles: none,
 	RespinLockedRows: none,
 	LineOverlayPart: none,
+	BoardStamp: none,
 	// `engine-layout` `PaylineGridPart.svelte`: rectangles and a Text, no texture.
 	PaylineGrid: none,
 };

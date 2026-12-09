@@ -40,6 +40,8 @@
 		isFullscreenSupported,
 		setUiFeatures,
 		hasContinuePress,
+		isInfoOpen,
+		openInfoModal,
 		releaseSpinHold,
 		UI_FEATURES_UK,
 	} from 'state-shared';
@@ -149,6 +151,7 @@
 		sceneInActiveModes,
 		hudScenesForMode,
 		potFillShare,
+		wheelPrizeLook,
 		HOLD_AND_WIN_BANNER_SHOW_SOURCES,
 		readPostFx,
 		readStageFxAntialias,
@@ -181,6 +184,7 @@
 	import { syncBetModeMeta } from '../game/betModeMeta';
 	import { infoManifest } from '../game/infoManifest';
 	import {
+		bindInfoShots,
 		infoPagesNow,
 		infoPager,
 		registerInfoScreenSources,
@@ -218,6 +222,7 @@
 	import { freeSpinOutroState } from '../game/freeSpinOutroState.svelte';
 	import { winState } from '../game/winState.svelte';
 	import { registerDeterminismProbe } from '../game/determinism';
+	import { boardRectOnPage, infoShotProbe } from '../game/boardRect';
 	import {
 		rebuildBoard,
 		setBoardOverride,
@@ -237,10 +242,14 @@
 		shownCollectorLevel,
 		stateHoldAndWin,
 	} from '../game/stateHoldAndWin.svelte';
-	import { mostLetters, stateLetters } from '../game/holdAndWinLetters.svelte';
+	import { configuredLetters, mostLetters, stateLetters } from '../game/holdAndWinLetters.svelte';
+	import { potActivatesLine, potLevelLine } from '../game/potLines';
+	import { wheelPrizeLines } from '../game/holdAndWinText';
+	import { stateWheel } from '../game/holdAndWinWheel.svelte';
 	import {
 		collectorsTotal,
 		dialStateValue,
+		enhancementDialLabel,
 		ENHANCEMENT_DIALS,
 		enhancementsActiveText,
 		enhancementsVisible,
@@ -267,6 +276,7 @@
 		respinModes,
 	} from '../game/activeRespinMode.svelte';
 	import { stateRespinPark } from '../game/respinHold.svelte';
+	import { infoLocksIntent, tapReleasesParkedRespin } from '../game/infoRoundLock';
 	import { publishRespinScreens } from '../game/respinScreens.svelte';
 	import { modeScreenFor, reservedModeCopies } from '../game/respinModes';
 	import {
@@ -372,6 +382,7 @@
 	import RespinCellTiles from './RespinCellTiles.svelte';
 	import LineOverlayPart from './LineOverlayPart.svelte';
 	import RespinLockedRows from './RespinLockedRows.svelte';
+	import BoardStamp from './BoardStamp.svelte';
 	import { bannerTierIndex, stateHoldAndWinBanner } from '../game/holdAndWinBanner.svelte';
 	import { bannerShows } from '../game/holdAndWinBannerScreen.svelte';
 	import FreeSpinIntroSymbolReveal from './FreeSpinIntroSymbolReveal.svelte';
@@ -632,10 +643,11 @@
 		TapToContinue,
 		// The Hold and Win components' coded parts (`potMeter`, `respinCounter`, `jackpotTile`,
 		// `totalWinBar`, `lettersStrip`, `letterTile`, `wheel`, `respinCells`, `cellTile`,
-		// `lockedRow` and `lineOverlay` defs): live pots, the counter's pulse and "+N" anchor, a tile's
-		// pulse on its tier's win, the bar's coin catch, the config's letters and a letter's pulse as it
-		// lights, the config's wheel, the respin cells' tiles and a cell's pulse as a coin lands, an
-		// expanding board's locked cells, and a coin board's paying lines, which the static node model
+		// `lockedRow`, `lineOverlay` and stamp defs): live pots, the counter's pulse and "+N" anchor, a
+		// tile's pulse on its tier's win, the bar's coin catch, the config's letters and a letter's pulse
+		// as it lights, the config's wheel, the respin cells' tiles and a cell's pulse as a coin lands,
+		// an expanding board's locked cells, a coin board's paying lines, and the components drawn at
+		// many spots (a coin's ×N, an inactive cell, a flight's label), which the static node model
 		// can't express.
 		PotMeter,
 		RespinCounterPart,
@@ -648,6 +660,7 @@
 		RespinCellTiles,
 		RespinLockedRows,
 		LineOverlayPart,
+		BoardStamp,
 		EnhancementDialPart,
 	});
 	// The pot meter starts again by itself on a screen restarted in place (`HoldAndWinPot`), so its
@@ -767,6 +780,9 @@
 	// AFTER `registerFlipbooks` for readability only — a binding resolves its clip at render, not
 	// here. No-op when un-baked / no rig has a bound clip (parity).
 	registerRigFlipbooks(bakedRigFlipbooks());
+	// The info images the game ships: registered here, loaded when an info page showing one first
+	// opens (`game/infoScreens.svelte.ts`). No-op when the bundle ships none (parity).
+	bindInfoShots();
 	// Register the project's compiled shader graphs, so an Element FX entry naming `custom:<id>` plays
 	// it. The set is replaced, not added to, so a re-mounted game never keeps another boot's. Before
 	// the first render, so nothing an entry starts misses it; an effect that cannot play is left out.
@@ -867,6 +883,12 @@
 				valueSource(() => dialStateValue(dial)),
 			]),
 		),
+		...Object.fromEntries(
+			ENHANCEMENT_DIALS.map((dial) => [
+				`enhancement.${dial}.label`,
+				textSource(() => enhancementDialLabel(dial)),
+			]),
+		),
 		// 1 while any bonus is on screen — free spins, a Hold and Win respin board or a bonus mode —
 		// else 0: the base game / bonus switch a component reads.
 		inBonus: valueSource(() =>
@@ -906,6 +928,65 @@
 				[`meter.${id}.share`, valueSource(() => potFillShare(meterLevelShown(id), meterMax(id)))],
 			]),
 		),
+		// …and each pot's two lines as the coded pot says them ("RED 3/10" over the bar, what a full
+		// pot activates under it), what the template's pots show.
+		...Object.fromEntries(
+			configuredMeters().flatMap((meter) => [
+				[`meter.${meter.id}.label`, textSource(() => potLevelLine(meter))],
+				[`meter.${meter.id}.activates`, textSource(() => potActivatesLine(meter))],
+			]),
+		),
+		// …and each column's letter (`letter.<reel>.letter`, empty past the active mode's letters),
+		// what the template's letters show.
+		...Object.fromEntries(
+			Array.from({ length: mostLetters() }, (_, reel) => [
+				`letter.${reel}.letter`,
+				textSource(() => configuredLetters()[reel] ?? ''),
+			]),
+		),
+		// The wheel's segments while it is up (`wheelPrizes`, else 0), and each one's look
+		// (`wheel.prize.<n>.look`, `wheelPrizeLook`), label and landed flag (1 once the wheel has
+		// landed on it), 1-based as a repeater numbers its segments: what the Prize Wheel draws by.
+		// For a game with a respin mode, as many as its longest configured wheel (at least the one
+		// segment a prize the config lacks lands on).
+		...(everyRespinRules().length > 0
+			? {
+					wheelPrizes: valueSource(() => stateWheel.current?.prizes.length ?? 0),
+					...Object.fromEntries(
+						Array.from(
+							{
+								length: Math.max(
+									1,
+									...everyRespinRules().map((rules) => rules.wheel?.prizes.length ?? 0),
+								),
+							},
+							(_, at) => {
+								const prize = () => stateWheel.current?.prizes[at];
+								return [
+									[
+										`wheel.prize.${at + 1}.look`,
+										valueSource(() => {
+											const shown = prize();
+											return shown ? wheelPrizeLook(shown, at) : 0;
+										}),
+									],
+									[
+										`wheel.prize.${at + 1}.label`,
+										textSource(() => {
+											const shown = prize();
+											return shown ? wheelPrizeLines(shown) : '';
+										}),
+									],
+									[
+										`wheel.prize.${at + 1}.landed`,
+										valueSource(() => (stateWheel.current?.landed === at ? 1 : 0)),
+									],
+								];
+							},
+						).flat(),
+					),
+				}
+			: {}),
 		// An expanding board's open rows and the most the active respin mode opens (design §7 11b).
 		// Only for a config with a respin mode whose board expands.
 		...(everyRespinRules().some((rules) => rules.expansion)
@@ -1160,7 +1241,7 @@
 	// docs).
 	const basegameScreenId = $derived(basegameSceneId(editorDoc.scenes));
 	// Which screen draws a respin mode's beat is found among these (`respinScreens.svelte.ts`).
-	$effect.pre(() => publishRespinScreens(editorDoc.scenes));
+	$effect.pre(() => publishRespinScreens(editorDoc.scenes, editorDoc.removedScreens));
 	const basegameScene = $derived(basegameSceneOf(editorDoc.scenes, fallbackEditorScenes));
 	// Reel z-order: the editor lets you order the `reelGrid` placeholder among the
 	// basegame layers, but the real <Board/> mounts in its OWN trailing MainContainer
@@ -1430,9 +1511,10 @@
 	// mounts it with the board, so an authored Pot Meter draws where it was placed. `undefined`
 	// without such a flow, meters or Pots screen ⇒ nothing renders (parity).
 	let flowV2EnginePots = $state<EnginePotsScreen | undefined>(undefined);
-	// The banner screens a driven v2 flow never shows (`engineBannerScreens`): the game mounts them
-	// itself — a mode's only while it is on screen — each gated on its banner, so the artist's banner
-	// replaces the coded one with no flow wiring. Empty without such a flow or screens (parity).
+	// The banner and stamp-placer screens a driven v2 flow never shows (`engineBannerScreens`): the
+	// game mounts them itself — a mode's only while it is on screen — a banner gated on its banner, so
+	// the artist's banner or stamped piece replaces the coded one with no flow wiring. Empty without
+	// such a flow or screens (parity).
 	let flowV2EngineBanners = $state.raw<EngineBannerScreen[]>([]);
 	const engineBanners = $derived(flowV2EngineBanners.filter(({ scene }) => inActiveModes(scene)));
 	// Authored background scenes (§ persistent-bg-scene). An author's "New background screen"
@@ -1550,6 +1632,8 @@
 				playerIn: isPlayerIn,
 				winLevel: winState.winLevelData?.alias,
 				win: stateBet.winBookEventAmount,
+				boardRect: boardRectOnPage(),
+				infoShot: infoShotProbe(editorDoc.scenes),
 			}),
 			// `setTurbo` / `?ie_turbo=1`: the player's persistent turbo, so a screenshot harness can run the
 			// same book at `timeScale` 2.
@@ -1732,6 +1816,10 @@
 		const current = infoPageAt(infoPagesNow(), infoPager.page);
 		return current ? infoSceneFor(infoScreenScenes, current.id) : undefined;
 	});
+	// Where the page stops (`info.theme.bottom` and `.right`), live: a screen is clipped there whatever
+	// size it was authored for. Read only while one is up — the manifest resolves the whole game info.
+	const infoScreenBottom = $derived(infoScreen ? infoManifest.theme?.bottom : undefined);
+	const infoScreenRight = $derived(infoScreen ? infoManifest.theme?.right : undefined);
 	// The author's NEW screens (custom ids, non-background space) the game would otherwise
 	// never mount. Empty for `apps/lines`' fallback doc (it reserves all its ids + ships no
 	// extra scene) ⇒ the `{#each}` renders nothing ⇒ byte-identical to `main` (parity).
@@ -1775,6 +1863,9 @@
 	// covers the line; a closed menu is byte-identical to before (parity). `Math.max` never
 	// LOWERS an already-pinned HUD, and the lift stays below the pinned takeover band + the
 	// engine top band, so a big-win takeover / always-on-top celebration still covers the menu.
+	// An info page needs no lift: the coded page and an authored screen (`<InfoScreens>`) both stop at
+	// the page's foot, above the bar, so whichever HUD the game has — coded, authored `hud_*` screens
+	// or a flow's containers — stays visible and usable under it (`docs/design/game-info-pages.md` §7.2).
 	const hudZIndexEffective = $derived(
 		stateUi.menuOpen ? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1) : hudZIndex,
 	);
@@ -1973,8 +2064,14 @@
 	// A wager body runs only for a mechanic with a round to bet on (`engine-game` `runsIntent`):
 	// a free-play board ignores an authored Spin/bet button or a flow's `startSpin` rather than
 	// sending a bet. Every slot runs it, unchanged.
+	// An open info page locks the bodies that arm a stake or open the auto spin menu
+	// (`infoLocksIntent`), so a flow intent or an authored press that bypasses a greyed button runs
+	// none of them. That is the affordance half: what guarantees no paid round starts under the page
+	// is further down — `runSpinOrSlamStop`, `armAutoSpins`, `commitSelectedBetMode`, the machines'
+	// own reads and the game actor's guard on `BET` / `AUTO_BET` (`state-shared` `isInfoOpen`).
 	const wager = (intent: string, body: () => void) => (): void => {
-		if (runsIntent(mechanic, intent)) body();
+		if (!runsIntent(mechanic, intent) || infoLocksIntent(intent)) return;
+		body();
 	};
 	// The idle→bet / else→slam-stop decision — the SAME `runSpinOrSlamStop` the coded
 	// `ButtonBetProvider` presses, so an authored Spin pin runs exactly what the hard-coded button
@@ -2023,11 +2120,11 @@
 	};
 	const doOpenPayTable = (): void => {
 		stateUi.menuOpen = false;
-		stateModal.modal = { name: 'payTable' };
+		openInfoModal('payTable');
 	};
 	const doOpenGameRules = (): void => {
 		stateUi.menuOpen = false;
-		stateModal.modal = { name: 'gameRules' };
+		openInfoModal('gameRules');
 	};
 	const doOpenSettings = (): void => {
 		stateUi.menuOpen = false;
@@ -2195,7 +2292,10 @@
 				routeActionThroughFlow('buyBonus', codedOpenBuyModal);
 			},
 			disabled: boolSource(
-				() => !context.stateXstateDerived.isIdle() || !stateMetaDerived.hasFeatureBetModes(),
+				() =>
+					!context.stateXstateDerived.isIdle() ||
+					!stateMetaDerived.hasFeatureBetModes() ||
+					isInfoOpen(),
 			),
 			active: boolSource(isMenuAnteArmed),
 		},
@@ -2208,7 +2308,9 @@
 			},
 			disabled: boolSource(
 				() =>
-					!context.stateXstateDerived.isIdle() || stateMetaDerived.anteToggleMode() === undefined,
+					!context.stateXstateDerived.isIdle() ||
+					stateMetaDerived.anteToggleMode() === undefined ||
+					isInfoOpen(),
 			),
 			active: boolSource(isAnteSwitchOn),
 		},
@@ -2221,6 +2323,7 @@
 			},
 			disabled: boolSource(() => {
 				if (stateBet.isSpaceHold) return true;
+				if (isInfoOpen() && !stateBetDerived.hasAutoBetCounter()) return true;
 				if (!context.stateXstateDerived.isIdle() && !stateBetDerived.hasAutoBetCounter())
 					return true;
 				if (!stateBetDerived.isBetCostAvailable()) return true;
@@ -2789,8 +2892,9 @@
 		</Container>
 	{/if}
 	<!-- A Manual respin parked on SPIN: a tap anywhere (or Space) releases it too, so a mode whose HUD
-	     has no spin button never strands the player (`respinHold.svelte.ts`). -->
-	{#if stateRespinPark.parked}
+	     has no spin button never strands the player (`respinHold.svelte.ts`). Not while an info page
+	     is open: the respin stays parked (the SPIN press is locked too), and the page takes its taps. -->
+	{#if tapReleasesParkedRespin(stateRespinPark.parked)}
 		<PressToContinue hidePrompt onpress={releaseSpinHold} />
 	{/if}
 	<!--
@@ -2843,8 +2947,8 @@
 			</Container>
 		{/each}
 	{:else}
-		<!-- …except the banner screens that flow never shows, which the game mounts itself
-				 (`engineBannerScreens`) at their own Screens-list z, as the generic mount above would. -->
+		<!-- …except the banner and stamp-placer screens that flow never shows, which the game mounts
+				 itself (`engineBannerScreens`) at their own Screens-list z, as the generic mount above would. -->
 		{#each engineBanners as banner (banner.scene.id)}
 			<Container zIndex={banner.z}>
 				<LayoutScene scene={banner.scene} />
@@ -2910,7 +3014,7 @@
 			<LayoutScene scene={fsCounterScene} />
 		{/if}
 		<InfoOverlay manifest={infoManifest} bind:page={infoPager.page} authored={authoredInfoPages} />
-		<InfoScreens scene={infoScreen} zIndex={0} />
+		<InfoScreens scene={infoScreen} zIndex={0} bottom={infoScreenBottom} right={infoScreenRight} />
 	</Container>
 	<!-- specialBook paints at its doc-list position (§11.5-C), interleaving with the HUD /
 			 overlays / extras band. Reference-layout order reproduces today's stacking. -->

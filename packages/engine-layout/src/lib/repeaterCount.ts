@@ -120,8 +120,9 @@ export function repeaterSegmentSize(
 }
 
 export interface RepeaterCountLayout {
-	/** Each segment's origin, before the group anchor. */
-	offsets: { x: number; y: number }[];
+	/** Each segment's origin, before the group anchor, and its turn (radians clockwise; `radial`
+	 *  only). */
+	offsets: { x: number; y: number; rotation?: number }[];
 	/** The whole group's footprint, which the node's `anchor` is read against. */
 	width: number;
 	height: number;
@@ -130,8 +131,9 @@ export interface RepeaterCountLayout {
 /**
  * Where `n` segments of `node` sit. `row` / `column` lay them end to end along +x / +y, each by ITS
  * own size (`sizeOf` its component — an end cap may be wider than a middle segment), with
- * `layout.gap` between; the cross axis is the tallest / widest. `grid` keeps the source-list
- * repeater's uniform pitch, the size of the node's `componentId`. An unsizable component counts as
+ * `layout.gap` between; the cross axis is the tallest / widest. `radial` centres every box on the
+ * largest one's, each turned about its centre by its share of a full circle (the first unturned).
+ * `grid` keeps the source-list repeater's uniform pitch, the size of the node's `componentId`. An unsizable component counts as
  * 0 × 0. `has`: as {@link repeaterSegmentComponent}, so a missing end cap is sized as what draws.
  */
 export function repeaterCountOffsets(
@@ -142,6 +144,28 @@ export function repeaterCountOffsets(
 ): RepeaterCountLayout {
 	const gap = node.layout.gap;
 	if (n <= 0) return { offsets: [], width: 0, height: 0 };
+	if (node.layout.direction === 'radial') {
+		// Every segment's box centred on the largest one's, so the anchor reads against one item;
+		// the origin is the box's top-left corner turned about that centre.
+		const sizes = Array.from({ length: n }, (_, i) =>
+			sizeOf(repeaterSegmentComponent(node, i, n, has)),
+		);
+		const width = Math.max(...sizes.map((size) => size?.width ?? 0));
+		const height = Math.max(...sizes.map((size) => size?.height ?? 0));
+		const offsets = sizes.map((size, i) => {
+			const rotation = (i * 2 * Math.PI) / n;
+			const cos = Math.cos(rotation);
+			const sin = Math.sin(rotation);
+			const dx = -(size?.width ?? 0) / 2;
+			const dy = -(size?.height ?? 0) / 2;
+			return {
+				x: width / 2 + dx * cos - dy * sin,
+				y: height / 2 + dx * sin + dy * cos,
+				rotation,
+			};
+		});
+		return { offsets, width, height };
+	}
 	if (node.layout.direction === 'grid') {
 		const size = sizeOf(node.componentId);
 		const w = size?.width ?? 0;

@@ -13,7 +13,8 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   core), the edit node is shown the part with what it covers one flat HOLE colour its
   instruction names, and the latent starts from the CPU fill (the owner's frame: shown the CPU fill,
   the edit model gave it back);
-- inputs: the canvases are the parts job's own; what is redrawn is a part's made pixels; the model
+- inputs: the canvases are the parts job's own; what is redrawn is a part's made pixels but for its
+  soft rim (`made_of`: a part that hides nothing is not redrawn); the model
   is shown the part alone (white round it, what it covers HOLE, never the CPU fill, its own pixels as
   drawn) and its latent starts from it CPU-filled, its long side 1024 and a multiple of 16; a prop
   and a part that hides too little keep the CPU fill and say why; fill.json names no address and no
@@ -71,12 +72,26 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   noise; a head job made before runs as it was made (#2045's hole, words and core); every other
   part's instruction is #2041's word for word;
 - remove: the torso is shown what covers it as the frame shows it (the arm folded over it), started
-  from that, told to remove it and redrawn from pure noise, its noise mask reaching REDRAW_REACH px
-  into its own pixels; every part but the head keeps its hole; a torso job made before runs as it was
-  made;
+  from that, told to remove it by name (a leg too) and redrawn from pure noise, its noise mask
+  reaching REDRAW_REACH px into its own pixels; every part but the head keeps its hole; a torso job
+  made before runs as it was made;
+- kept: what a remove pass kept of what covers the part is measured against the part as the frame
+  shows it, and what it left as the canvas (the white it is shown on painted in); a pass that drew it
+  back, or painted the background where the part goes on, is made again from another seed, up to
+  REMOVE_TRIES, the best that removed it taken (what it left is the CPU fill); a part each of whose
+  passes drew it back fails, naming it, on its CPU fill; a job made before is taken as it comes, and
+  a part shown a hole is never made again;
+- armed: the torso's pass checks its own decoded picture in the same graph (SAM 3.1 asked for an arm
+  and a sleeve, what it finds the saved picture's alpha); what it drew of them counts only the pixels
+  it painted, not what it left as the CPU fill; a pass SAM finds one in is made again though
+  `kept_of` passes it, then fails on the CPU fill; one that drew none is taken; only the torso is
+  checked; a target without SAM runs it unchecked; on RunPod and in High detail (the crops' finds
+  stitched) alike;
 - detail: a High detail job runs a pass per crop, each shown exactly its crop (what it covers HOLE;
   the torso: what covers it) and started from it CPU-filled, stitched at the canvas's size into its made pixels only; a part
   left between passes goes on from there; the quality round-trips and an unknown one is refused;
+- leak: where a redraw paints the white its part is shown on in from the outline (made or blended),
+  the canvas's pixels stay; a white it draws inside the part is taken;
 - a mutant planted per guard turns it red. Each guard runs its jobs under a deadline, so a mutant
   that hangs a job turns it red too instead of hanging the suite.
 
@@ -133,6 +148,12 @@ RUNPOD_RUN_CAP = 10_000_000
 # model kept the HOLE colour; at 0.75 it painted the part there, but kept the CPU fill's shapes where a
 # hole is wide (one eye behind the glasses, no lips under a hand) until the core went to 0.95.
 WANT_DENOISE, WANT_CORE = 0.75, 0.95
+# A remove pass that keeps what covers the part is made again until it has been made this many times.
+WANT_TRIES = 3
+# The torso's pass checked for an arm or a sleeve it painted: SAM 3.1, as calibrated on 15 passes judged
+# by eye on frame 80 (2026-12-07).
+WANT_ARM_WORDS, WANT_ARM_MAX, WANT_SAM_THRESHOLD = ("arm", "sleeve"), 0.05, 0.3
+WANT_SAM_CKPT = "sam3.1_multiplex_fp16.safetensors"
 
 
 def patched(obj, name, value):
@@ -253,22 +274,24 @@ MADE, _ = P.build(P.validate(PLACE, sheet=False), project_prefix=PREFIX, get=R2.
 
 
 def made_mask(part: str) -> np.ndarray:
-    return (MADE["images"][part][..., 3] > 0) & ~MADE["known"][part]
+    """What a pass redraws of a part: its made pixels but for its soft rim."""
+    return (MADE["images"][part][..., 3] > 0) & ~MADE["known"][part] & ~MADE["rim"][part]
 
 
 # --- the fake ComfyUI and RunPod ---------------------------------------------------------------
 
 CORE = {"LoadImage", "ImageToMask", "UNETLoader", "CLIPLoader", "VAELoader", F.EDIT_NODE, "VAEEncode",
         "SetLatentNoiseMask", "ModelSamplingAuraFlow", "CFGNorm", "DifferentialDiffusion", "KSampler",
-        "VAEDecode", "SaveImage"}
+        "VAEDecode", "SaveImage", "CheckpointLoaderSimple", "CLIPTextEncode", F.SAM_NODE, "MaskComposite",
+        "JoinImageWithAlpha"}
 
 
-def paint(image: bytes, mask: bytes) -> bytes:
-    """The fake model: the masked area of the latent's start picture painted PAINT, the rest as it
-    was (a noise mask keeps the latent there)."""
+def paint(image: bytes, mask: bytes, colour=PAINT) -> bytes:
+    """The fake model: the masked area of the latent's start picture painted PAINT (`colour`), the
+    rest as it was (a noise mask keeps the latent there)."""
     img = np.array(Image.open(io.BytesIO(image)).convert("RGB"))
     m = np.array(Image.open(io.BytesIO(mask)).convert("L")) > 127
-    img[m] = PAINT
+    img[m] = colour
     return png(img)
 
 
@@ -287,7 +310,10 @@ def graph_problem(g: dict, have: set[str]) -> str:
 class Fake:
     """A ComfyUI (/object_info, /upload/image, /prompt, /history, /queue, /view, /interrupt) and a
     RunPod endpoint (/v2/<id>/run, /status, /cancel). `modes` per SaveImage prefix substring:
-    "echo" (the model answers its start picture), "fail" (an execution error), "nofile" (RunPod: the
+    "armed" (SAM finds what it painted: a checked picture's alpha 0 there; "armed1": the first pass
+    only), "echo" (the model answers its start picture), "echo1" (echo the first pass under that name, paint
+    the ones after), "white" (paint the masked area white; "white1": the first pass only), "fail"
+    (an execution error), "nofile" (RunPod: the
     worker's ComfyUI refused the graph for a model file), "hang" (never ends), "reject" (/prompt answers 500), "forget"
     (taken, then never known again), "race" (it finishes as a history read finds it not finished:
     that read and the queue after it both miss it), "flaky404" (RunPod 404s it twice, then answers).
@@ -391,6 +417,7 @@ class Fake:
         self.headers: list[dict] = []
         self.submitted: list[dict] = []
         self.interrupts: list[dict] = []
+        self.echoed: set[str] = set()
         self.down = False
         self.info_fail = 0
         self.device = "cuda"
@@ -403,8 +430,8 @@ class Fake:
     def object_info(self, node: str) -> dict:
         if node in self.missing:
             return {}
-        fields = {f: n for (cls, f), n in F.MODELS.items() if cls == node}
-        if node == F.EDIT_NODE:
+        fields = {f: n for (cls, f), n in [*F.MODELS.items(), *F.SAM_FILES.items()] if cls == node}
+        if node in (F.EDIT_NODE, F.SAM_NODE):
             return {node: {"input": {"required": {"prompt": ["STRING", {}]}}}}
         if not fields:
             return {}
@@ -423,14 +450,34 @@ class Fake:
                 return m.group(1).decode(), data[:-2] if data.endswith(b"\r\n") else data
         raise ValueError("no image part")
 
-    def result(self, g: dict, images: dict) -> bytes:
+    def taken_mode(self, g: dict) -> str:
+        """The mode a pass is taken in: "echo1" / "white1" echo / paint white the first pass under its
+        name and paint PAINT the ones after."""
+        mode = self.mode_of(g)
+        if mode not in ("echo1", "white1", "armed1"):
+            return mode
+        prefix = g["save"]["inputs"]["filename_prefix"]
+        first = prefix not in self.echoed
+        self.echoed.add(prefix)
+        return mode[:-1] if first else ""
+
+    def result(self, g: dict, images: dict, mode: str | None = None) -> bytes:
+        """The picture the fake model answers; a checked graph's (`sam_join`) with what SAM "found" as
+        its alpha, 0 where found: the painted area in "armed" mode, nothing otherwise."""
+        m = self.mode_of(g) if mode is None else mode
         start = images[g[g["enc"]["inputs"]["pixels"][0]]["inputs"]["image"]]
-        if self.mode_of(g) == "echo":
-            return start
-        return paint(start, images[g["mask_img"]["inputs"]["image"]])
+        mask = images[g["mask_img"]["inputs"]["image"]]
+        out = start if m == "echo" else paint(start, mask, (255, 255, 255) if m == "white" else PAINT)
+        if "sam_join" not in g:
+            return out
+        rgb = np.array(Image.open(io.BytesIO(out)).convert("RGB"))
+        alpha = np.full(rgb.shape[:2], 255, np.uint8)
+        if m == "armed":
+            alpha[np.array(Image.open(io.BytesIO(mask)).convert("L")) > 127] = 0
+        return png(np.dstack([rgb, alpha]))
 
     def prompt(self, h, g: dict) -> None:
-        mode = self.mode_of(g)
+        mode = self.taken_mode(g)
         bad = graph_problem(g, set(self.uploads))
         if bad or mode == "reject":
             return h._json(400 if bad else 500, {"error": {"type": "invalid_prompt", "message": bad or "no"}})
@@ -456,7 +503,7 @@ class Fake:
                                      "exception_type": "torch.OutOfMemoryError",
                                      "exception_message": "CUDA out of memory"}]]}, "outputs": {}}}
         name = f"{p['g']['save']['inputs']['filename_prefix']}_00001_.png"
-        self.outputs[name] = self.result(p["g"], p["images"])
+        self.outputs[name] = self.result(p["g"], p["images"], p["mode"])
         return {pid: {"status": {"status_str": "success", "completed": True, "messages": []},
                       "outputs": {"save": {"images": [{"filename": name, "subfolder": "", "type": "output"}]}}}}
 
@@ -472,7 +519,7 @@ class Fake:
         self.n += 1
         jid = f"rp{self.n}"
         self.submitted.append(copy.deepcopy(job))
-        self.runs[jid] = {"g": g, "images": images, "mode": self.mode_of(g), "seen": 0}
+        self.runs[jid] = {"g": g, "images": images, "mode": self.taken_mode(g), "seen": 0}
         h._json(200, {"id": jid, "status": "IN_QUEUE"})
 
     def runpod_status(self, h, jid: str) -> None:
@@ -495,7 +542,7 @@ class Fake:
             return h._json(200, {"id": jid, "status": "COMPLETED", "executionTime": 100,
                                  "output": {"error": graph_problem(r["g"], set(r["images"]))}})
         name = f"{r['g']['save']['inputs']['filename_prefix']}_00001_.png"
-        out = base64.b64encode(self.result(r["g"], r["images"])).decode()
+        out = base64.b64encode(self.result(r["g"], r["images"], r["mode"])).decode()
         h._json(200, {"id": jid, "status": "COMPLETED", "executionTime": 5000, "delayTime": 1000,
                       "output": {"images": [{"filename": name, "image": out}]}})
 
@@ -796,13 +843,15 @@ def g_remove() -> bool:
     t, o = sent.get("torso"), sent.get(other)
     shown = R2.get(f"{root}/torso.in.png")
     covered = F.start_input(MADE["seen"]["torso"], made)
+    covers = job_doc(fid)["parts"]["torso"].get("covers") or []
+    said = F.prompt_for("torso", "standard", (), True, covers)
 
     def upload(g: dict, node: str) -> bytes | None:
         return FAKE.uploads.get(g[node]["inputs"]["image"])
 
     removed = t is not None and (
         t["sample"]["inputs"]["denoise"] == 1.0 and "dd" not in t
-        and t["pos"]["inputs"]["prompt"] == F.prompt_for("torso")
+        and t["pos"]["inputs"]["prompt"] == said
         and upload(t, "load") == upload(t, "start") == shown
         and np.array_equal(np.array(Image.open(io.BytesIO(shown)).convert("RGB")), covered)
         and np.array_equal(np.array(Image.open(io.BytesIO(upload(t, "mask_img")))),
@@ -825,15 +874,97 @@ def g_remove() -> bool:
         and g["pos"]["inputs"]["prompt"] == TORSO_SAID + F.KEEP
         and np.array_equal(np.array(Image.open(io.BytesIO(upload(g, "start"))).convert("RGB")),
                            F.start_input(cpu, made)))
+    named = (len(covers) >= 2 and said.startswith("Remove " + F.said_covers(covers) + " in front of")
+             and F.prompt_for("torso", remove=True).startswith("Remove the arms, hands or fingers")
+             and "the leg" in F.prompt_for("torso", remove=True, covers=["upper_arm_l", "shin_l", "thigh_l"]))
     return (check("the torso's pass is shown what covers it (its in.png, the arm as the frame shows it), "
                   "started from it, told to remove it and redrawn there from pure noise (1.0, no "
                   "Differential Diffusion), its noise mask reaching REDRAW_REACH px into its own pixels "
                   "(the occluder's outline round the hole)", ran and removed and done,
                   t and (t["sample"]["inputs"]["denoise"], t["pos"]["inputs"]["prompt"][:60]))
+            & check("…told by name what covers it (`covers`), a leg too; the kinds it may be when none "
+                    "is named", named, said[:80])
             & check("…every other part's pass keeps its hole at 0.75", holed,
                     o and o["sample"]["inputs"]["denoise"])
             & check("…and a torso job made before runs as it was made: the hole, 0.75, #2041's words",
                     ran_old and kept, g and g["sample"]["inputs"]["denoise"]))
+
+
+def g_kept() -> bool:
+    # The owner's NellyRigtest torso (frames 80 and 77, High detail, serverless, 2026-12-04/07): three
+    # passes of four drew the arm across the chest and the hand at the collar back as they were shown
+    # them. The fake model's "echo" answers what it was shown: everything kept.
+    made = made_mask("torso")
+    seen = MADE["seen"]["torso"]
+    cpu = MADE["images"]["torso"]
+    flat = cpu.copy()
+    flat[made, :3] = PAINT
+    noisy = np.clip(seen[..., :3].astype(np.float32)
+                    + np.random.default_rng(3).normal(0, 8, seen[..., :3].shape), 0, 255)
+    white = F.blended(cpu, made, np.full(cpu.shape[:2] + (3,), 255.0, np.float32), True)
+    measured = {"seen": F.kept_of(seen, seen, made), "noisy": F.kept_of(noisy, seen, made),
+                "flat": F.kept_of(flat, seen, made), "cpu fill": F.kept_of(cpu, seen, made),
+                "ended white": F.ended_of(cpu, white, made), "ended flat": F.ended_of(cpu, flat, made)}
+    unit = (measured["seen"] > 0.99 and measured["noisy"] > F.KEPT_MAX and measured["flat"] == 0.0
+            and measured["cpu fill"] < F.KEPT_MAX and measured["ended white"] > 0.99
+            and measured["ended flat"] == 0.0)
+
+    def passes(mode: str, parts=("torso",), drop_seen: bool = False):
+        FAKE.reset(modes={f"_{n}": mode for n in parts})
+        fid, root = started(list(parts))
+        if drop_seen:
+            R2.delete(f"{root}/torso.seen.png")
+        ran = run_job(fid)
+        seeds = [g["sample"]["inputs"]["seed"] for g in FAKE.submitted]
+        return ran, job_doc(fid)["parts"], root, seeds
+
+    ran_a, always, root_a, seeds_a = passes("echo")
+    rec = always["torso"]
+    failed = (ran_a and rec["status"] == "failed" and len(seeds_a) == WANT_TRIES
+              and len(set(seeds_a)) == WANT_TRIES and len(rec.get("kept") or []) == WANT_TRIES
+              and all(k > F.KEPT_MAX for k in rec["kept"]) and R2.get(f"{root_a}/torso.gpu.png") is None
+              and F.said_covers(rec.get("covers") or []) in (rec.get("error") or "")
+              and "CPU fill" in (rec.get("error") or ""))
+    ran_b, once, root_b, seeds_b = passes("echo1")
+    rec_b = once["torso"]
+    second = (ran_b and rec_b["status"] == "done" and len(seeds_b) == 2 and seeds_b[0] != seeds_b[1]
+              and len(rec_b.get("kept") or []) == 2 and rec_b["kept"][0] > F.KEPT_MAX >= rec_b["kept"][1]
+              and R2.get(f"{root_b}/torso.gpu.png") is not None)
+    ran_c, old, _, seeds_c = passes("echo", drop_seen=True)
+    taken = ran_c and old["torso"]["status"] == "done" and len(seeds_c) == 1 and "kept" not in old["torso"]
+    ran_d, holed, _, seeds_d = passes("echo", parts=(HOLED,))
+    alone = ran_d and holed[HOLED]["status"] == "done" and len(seeds_d) == 1
+    ran_e, painted, root_e, seeds_e = passes("white")
+    rec_e = painted["torso"]
+    gpu_e = R2.get(f"{root_e}/torso.gpu.png")
+    ended = (ran_e and rec_e["status"] == "done" and len(seeds_e) == WANT_TRIES
+             and all(e > F.ENDED_MAX for e in rec_e.get("ended") or [0]) and rec_e.get("best") == 0
+             and gpu_e is not None and np.array_equal(rgba(gpu_e)[made], cpu[made]))
+    ran_f, then, root_f, seeds_f = passes("white1")
+    rec_f = then["torso"]
+    gpu_f = R2.get(f"{root_f}/torso.gpu.png")
+    fuller = (ran_f and rec_f["status"] == "done" and len(seeds_f) == 2 and rec_f.get("best") == 1
+              and (rec_f.get("ended") or [0])[0] > F.ENDED_MAX >= (rec_f.get("ended") or [0, 1])[-1]
+              and gpu_f is not None
+              and float(np.abs(rgba(gpu_f)[made][:, :3].astype(np.int16) - PAINT).max()) <= 2)
+    return (check("what a remove pass kept of what covers the part is measured: all of it for what it was "
+                  "shown (noise and all), none for one colour, little for the CPU fill; and what it left "
+                  "as the canvas, all of it for white painted in from round the part", unit,
+                  {k: round(v, 3) for k, v in measured.items()})
+            & check("a torso pass that draws back what covers it is made again from another seed, "
+                    "REMOVE_TRIES passes in all, then fails naming what it drew back: the CPU fill "
+                    "stays", failed, (rec["status"], seeds_a, rec.get("kept"), (rec.get("error") or "")[:80]))
+            & check("…one that removes it on another seed is taken, each pass's measure kept", second,
+                    (rec_b["status"], seeds_b, rec_b.get("kept")))
+            & check("…one that paints the background where the part goes on (the white it is shown on) "
+                    "is made again too, and a fuller one taken", fuller,
+                    (rec_f["status"], seeds_f, rec_f.get("ended"), rec_f.get("best")))
+            & check("…but past REMOVE_TRIES the best pass that removed it is taken, what it left the "
+                    "CPU fill: never worse than no redraw", ended,
+                    (rec_e["status"], seeds_e, rec_e.get("ended"), rec_e.get("best")))
+            & check("…a job made before it kept the part as the frame shows it is taken as it comes",
+                    taken, (old["torso"]["status"], seeds_c))
+            & check("…and a part shown a hole is never made again", alone, (holed[HOLED]["status"], seeds_d)))
 
 
 def uploaded_rgb(name: str) -> np.ndarray | None:
@@ -1604,6 +1735,32 @@ def g_seam() -> bool:
             & check("… the own pixels farther off and the silhouette stay the canvas's", untouched))
 
 
+def g_leak() -> bool:
+    # The owner's NellyRigtest head (frame 80, High detail, 2026-12-04): shown its part on white, the
+    # model painted that white in where a hidden area met the outline — blobs where the sunglasses' arm
+    # and lens had been, a white edge down the jaw: 1026 made and 842 blended pixels at 250 or more.
+    h, w = 64, 96
+    img = np.dstack([np.full((h, w, 3), 100, np.uint8), np.full((h, w), 255, np.uint8)])
+    img[:, 90:, 3] = 0
+    img[:, 89, 3] = 100
+    m = np.zeros((h, w), bool)
+    m[10:50, 40:89] = True
+    rgb = img[..., :3].astype(np.float32) + 30
+    leak, inner, band = np.zeros((h, w), bool), np.zeros((h, w), bool), np.zeros((h, w), bool)
+    leak[20:40, 70:89] = True
+    inner[25:30, 50:56] = True
+    band[50:53, 75:89] = True
+    rgb[leak | inner | band] = 252
+    out = []
+    for remove in (False, True):
+        after = F.blended(img, m, rgb, remove)
+        rest = m & ~leak & ~inner
+        out.append(np.array_equal(after[leak | band], img[leak | band])
+                   and bool((after[inner][:, :3] == 252).all()) and bool((after[rest][:, :3] == 130).all()))
+    return check("the white a part is shown on, painted in from its outline (made or blended), keeps the "
+                 "canvas's pixels; a white the redraw draws inside the part is taken", all(out), out)
+
+
 def magenta_over(rgb: np.ndarray, img: np.ndarray, where: np.ndarray) -> float:
     """How much more magenta ((R+B)/2 − G) `rgb` has than the canvas `img` in `where`, on average."""
     def mg(x):
@@ -1645,7 +1802,9 @@ def g_cast() -> bool:
 def g_detail() -> bool:
     # Tiles small enough that a part is several passes (walked, then stitched), and model pictures
     # small enough that the fake answers them inside the deadline: the geometry is the same at any size.
-    small = {"TILE": 300, "DETAIL_AREA": 300 * 300, "MAX_AREA": 360_000, "MAX_SIDE": 900}
+    # Three passes or more for a part, or a stitch from the wrong pass's picture is not seen (the
+    # outputs kept are all but the last).
+    small = {"TILE": 240, "DETAIL_AREA": 240 * 240, "MAX_AREA": 360_000, "MAX_SIDE": 900}
     real = {k: getattr(F, k) for k in small}
     for k, v in small.items():
         setattr(F, k, v)
@@ -1666,7 +1825,7 @@ def detail_run() -> bool:
     fid, root = doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
     planned = all(doc["parts"][n]["crops"] == F.plan_crops(made_mask(n))
                   and doc["parts"][n]["passes"] == len(doc["parts"][n]["crops"]) for n in (A, B)
-                  ) and max(doc["parts"][n]["passes"] for n in (A, B)) > 1
+                  ) and max(doc["parts"][n]["passes"] for n in (A, B)) >= 3
     ran = run_job(fid)
     after_doc = job_doc(fid)
     first = R2.get(f"{root}/{A}.gpu.png")
@@ -1691,6 +1850,9 @@ def detail_run() -> bool:
         own &= np.array_equal(rgba(got), want)
 
     def between(d: dict) -> dict:
+        # Mid-way through its passes: no verdict on them yet (`kept`, `ended`, `best` are a try's).
+        for k in ("kept", "ended", "armed", "best"):
+            d["parts"][A].pop(k, None)
         d["parts"][A].update(status="queued", crop=d["parts"][A]["passes"] - 1, ref=None, attempts=0)
         return {**d, "status": "running"}
 
@@ -1811,12 +1973,101 @@ def g_check() -> bool:
                     and hand["made_px"] > parts["hand_l"]["made_px"], sorted(moved)))
 
 
+def g_armed() -> bool:
+    # NellyRigtest frame 80 (an R&D pod, 2026-12-07): `kept_of` took a pass that kept the forearm folded
+    # across the belly (0.15) and one that drew a new sleeve (0.20); SAM 3.1 found the arm in both, and
+    # nothing in the clean fronts.
+    made, cpu = made_mask("torso"), MADE["images"]["torso"]
+    painted = cpu.copy()
+    painted[made, :3] = PAINT
+    top = made.copy()
+    top[top.shape[0] // 2:] = False
+    unit = (F.armed_of(cpu, painted, made, made) == 1.0 and F.armed_of(cpu, cpu, made, made) == 0.0
+            and abs(F.armed_of(cpu, painted, made, top) - top.sum() / made.sum()) < 1e-9
+            and F.armed_of(cpu, painted, made, np.zeros_like(made)) == 0.0)
+    marked = np.zeros((8, 8, 4), np.uint8)
+    marked[..., 3] = 255
+    marked[:4, :, 3] = 0
+    got = F.found_of(png(marked))
+    read = (F.found_of(png(np.zeros((8, 8, 3), np.uint8))) is None and got is not None
+            and bool(got[:4].all()) and not got[4:].any())
+
+    def run(mode: str, parts=("torso",), missing=(), run_on: str = "local"):
+        FAKE.reset(modes={f"_{n}": mode for n in parts} if mode else None, missing=missing)
+        fid, root = started(list(parts), run_on=run_on)
+        ran = run_job(fid)
+        sent = [b["input"]["workflow"] if "input" in b else b for b in FAKE.submitted]
+        by = {g["save"]["inputs"]["filename_prefix"].rsplit(f"{fid}_", 1)[-1]: g for g in sent}
+        return ran, job_doc(fid)["parts"], root, sent, by
+
+    ran_a, a, root_a, sent_a, _ = run("armed")
+    rec = a["torso"]
+    g = sent_a[0] if sent_a else {}
+    words = {g[k]["inputs"]["text"] for k in g if k.startswith("sam_") and k.endswith("_text")}
+    wired = (bool(g) and g.get("sam_join", {}).get("inputs", {}).get("image") == ["decode", 0]
+             and g["save"]["inputs"]["images"] == ["sam_join", 0] and words == set(WANT_ARM_WORDS)
+             and all(g[f"sam_{w}"]["inputs"]["image"] == ["decode", 0]
+                     and g[f"sam_{w}"]["inputs"]["threshold"] == WANT_SAM_THRESHOLD for w in WANT_ARM_WORDS)
+             and g["sam"]["inputs"]["ckpt_name"] == WANT_SAM_CKPT)
+    armed = rec.get("armed") or []
+    failed = (ran_a and rec["status"] == "failed" and len(sent_a) == WANT_TRIES and len(armed) == WANT_TRIES
+              and all(x is not None and x > WANT_ARM_MAX for x in armed)
+              and all(k <= F.KEPT_MAX for k in rec.get("kept") or [1])
+              and R2.get(f"{root_a}/torso.gpu.png") is None and "CPU fill" in (rec.get("error") or ""))
+    ran_b, b, root_b, sent_b, _ = run("armed1")
+    rb = b["torso"]
+    second = (ran_b and rb["status"] == "done" and len(sent_b) == 2 and rb.get("best") == 1
+              and (rb.get("armed") or [0])[0] > WANT_ARM_MAX >= (rb.get("armed") or [0, 1])[-1]
+              and R2.get(f"{root_b}/torso.gpu.png") is not None)
+    ran_c, c, _, _, by_c = run("", parts=("torso", "head", HOLED))
+    only = (ran_c and "sam_join" in by_c.get("torso", {}) and "head" in by_c and HOLED in by_c
+            and "sam_join" not in by_c["head"] and "sam_join" not in by_c[HOLED]
+            and c["torso"]["status"] == "done" and c["torso"].get("armed") == [0.0])
+    ran_d, d, _, sent_d, _ = run("", missing=(WANT_SAM_CKPT,))
+    unchecked = (ran_d and d["torso"]["status"] == "done" and bool(sent_d) and "sam_join" not in sent_d[0]
+                 and d["torso"].get("armed") == [None])
+    ran_e, e, _, _, _ = run("armed", run_on="serverless")
+    re_ = e["torso"]
+    serverless = (ran_e and re_["status"] == "failed" and len(re_.get("armed") or []) == WANT_TRIES
+                  and all(x is not None and x > WANT_ARM_MAX for x in re_["armed"]))
+    FAKE.reset(modes={"_torso": "armed"})
+    install(CUT_FILES)
+    doc = F.start({**PLACE, "runOn": "local", "parts_to_redraw": ["torso"], "seed": 7, "cutEtag": '"cut-1"',
+                   "quality": "detail"}, prefix=PREFIX, user="u-author", run=False)
+    ran_f = run_job(doc["fill"])
+    rf = job_doc(doc["fill"])["parts"]["torso"]
+    detail = (ran_f and rf["status"] == "failed" and len(rf.get("armed") or []) == WANT_TRIES
+              and all(x is not None and x > WANT_ARM_MAX for x in rf["armed"]))
+    return (check("what a pass drew of what covers the part, as SAM sees it, counts only what it painted: "
+                  "what SAM finds over what it left as the CPU fill does not count", unit)
+            & check("…read off the picture's alpha (0 where found); a picture with no alpha was not checked",
+                    read)
+            & check("the torso's pass checks its own decoded picture in the same graph: SAM 3.1 asked for an "
+                    "arm and a sleeve, what it finds joined to the saved picture as its alpha", wired,
+                    sorted(k for k in g if k.startswith("sam")))
+            & check("a torso pass SAM finds an arm or sleeve in is made again, though `kept_of` passes it, "
+                    "then fails on the CPU fill", failed, (rec["status"], armed, rec.get("kept")))
+            & check("…one that drew none on another seed is taken, each pass's measure kept", second,
+                    (rb["status"], rb.get("armed"), rb.get("best")))
+            & check("only the torso is checked; the head and a part shown a hole run as before", only,
+                    sorted(by_c))
+            & check("a target without SAM runs the torso's pass unchecked (taken by `kept_of`)", unchecked,
+                    (d["torso"]["status"], d["torso"].get("armed")))
+            & check("on RunPod the check runs in the job and its answer is read", serverless,
+                    (re_["status"], re_.get("armed")))
+            & check("High detail stitches what SAM found in each crop as it stitches the crops", detail,
+                    (rf["status"], rf.get("armed")))
+            & check("the redraw version is 5: every torso redraw made before shows as out of date",
+                    F.REDRAW_VERSION == 5))
+
+
 GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_models,
           "fallback": g_fallback, "resume": g_resume, "serverless": g_serverless, "take": g_take,
           "target": g_target, "pod": g_pod, "refused": g_refused, "route": g_route, "race": g_race,
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
-          "detail": g_detail, "face": g_face, "remove": g_remove, "check": g_check}
+          "detail": g_detail, "face": g_face, "remove": g_remove, "kept": g_kept, "check": g_check, "leak": g_leak,
+          "armed": g_armed}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -1910,6 +2161,12 @@ real_prompt_for = F.prompt_for
 
 
 real_pass_input = F.pass_input
+real_found_at = F.found_at
+
+
+def found_flipped(blob: bytes):
+    im = Image.open(io.BytesIO(blob))
+    return np.array(im)[..., 3] >= 128 if im.mode == "RGBA" else None
 
 
 def main_prompt_for(part: str, quality: str = "standard", hides=(), remove=None, covers=()) -> str:
@@ -2006,6 +2263,28 @@ MUTANTS = [
     ("crops", "a fractional scale (the round trip that softens)",
      lambda: patched(F, "sized", lambda box: F.fitted(box))),
     ("match", "the made pixels' detail left unmatched", lambda: patched(F, "matched", lambda rgb, img, made, seed: rgb)),
+    ("remove", "the torso told only the kinds that may cover it (main's words)",
+     lambda: patched(F, "prompt_for", lambda part, quality="standard", hides=(), remove=None, covers=(): real_prompt_for(
+         part, quality, hides, remove, covers if F.kind_of(part) == "head" else ()))),
+    ("remove", "a leg named as its part, not as a leg",
+     lambda: patched(F, "COVERS_SAID", {k: w for k, w in F.COVERS_SAID.items() if k not in ("thigh", "shin")})),
+    ("kept", "a pass that draws back what covers the part taken as it comes (main)",
+     lambda: patched(F, "KEPT_MAX", 2.0)),
+    ("kept", "nothing measured: every pass taken", lambda: patched(F, "kept_of", lambda after, seen, made: 0.0)),
+    ("kept", "made again one time fewer", lambda: patched(F, "REMOVE_TRIES", F.REMOVE_TRIES - 1)),
+    ("kept", "made again from the same seed", lambda: patched(F, "RESEED", 0)),
+    ("kept", "a pass that paints the background where the part goes on taken as it comes",
+     lambda: patched(F, "ENDED_MAX", 2.0)),
+    ("kept", "nothing left as the canvas counted", lambda: patched(F, "ended_of", lambda img, after, made: 0.0)),
+    ("kept", "a part shown a hole checked against its canvas and made again too",
+     lambda: patched(F, "_seen_of", lambda root, part: F._canvas_of(root, part))),
+    ("leak", "the white a part is shown on taken into it (main)",
+     lambda: patched(F, "leaked", lambda img, rgb, take: np.zeros(take.shape, bool))),
+    ("leak", "every white the redraw paints kept off the part, inside it too",
+     lambda: patched(F, "leaked", lambda img, rgb, take: take & (rgb.min(axis=2) >= F.SURROUND_MIN))),
+    ("inputs", "a part's soft rim redrawn as made (main)",
+     lambda: patched(F, "made_of", lambda made, part: (made["images"][part][..., 3] > 0)
+                     & ~made["known"][part])),
     ("seam", "a hard seam: the redraw pasted onto its made pixels alone (main's)",
      lambda: patched(F, "blend_weight", lambda img, made, remove: made.astype(np.float32))),
     ("seam", "no rim: the occluder's outline round the hole kept and feathered in",
@@ -2051,6 +2330,16 @@ MUTANTS = [
     ("remove", "the torso shown its CPU fill, not what covers it",
      lambda: patched(F, "pass_input", lambda img, made, crop, seen=None: real_pass_input(
          img, made, crop, img if seen is not None else None))),
+    ("armed", "the torso's picture never checked (main: `kept_of` alone)", lambda: patched(F, "ARM_CHECKED", ())),
+    ("armed", "a pass SAM finds an arm in taken", lambda: patched(F, "ARM_MAX", 2.0)),
+    ("armed", "what SAM finds over the CPU fill counted too",
+     lambda: patched(F, "armed_of", lambda img, after, made, found: float((made & found).sum())
+                     / max(1, int(made.sum())))),
+    ("armed", "the picture's alpha read the wrong way round", lambda: patched(F, "found_of", found_flipped)),
+    ("armed", "SAM asked for the sleeve only", lambda: patched(F, "ARM_WORDS", ("sleeve",))),
+    ("armed", "SAM's own score threshold", lambda: patched(F, "SAM_THRESHOLD", 0.5)),
+    ("armed", "High detail's crops not checked",
+     lambda: patched(F, "found_at", lambda img, crops, founds: None if crops else real_found_at(img, crops, founds))),
     ("remove", "a torso job made before told to remove what it is not shown",
      lambda: patched(F, "prompt_for", lambda part, quality="standard", hides=(), remove=None, covers=():
                      real_prompt_for(part, quality, hides, None, covers))),

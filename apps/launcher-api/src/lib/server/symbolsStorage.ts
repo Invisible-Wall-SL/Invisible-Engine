@@ -756,6 +756,14 @@ const coinLabelPopSchema = z
 	})
 	.strict();
 
+const coinLabelPlacementSchema = z
+	.object({
+		x: z.number().finite().optional(),
+		y: z.number().finite().optional(),
+		scale: z.number().finite().optional(),
+		maxWidth: z.number().finite().optional(),
+	})
+	.strict();
 const coinLabelSchema = z
 	.object({
 		style: coinLabelStyleSchema.optional(),
@@ -773,14 +781,9 @@ const coinLabelSchema = z
 				z.object({ text: z.string().optional(), style: coinLabelStyleSchema.optional() }).strict(),
 			)
 			.optional(),
-		placement: z
-			.object({
-				x: z.number().finite().optional(),
-				y: z.number().finite().optional(),
-				scale: z.number().finite().optional(),
-				maxWidth: z.number().finite().optional(),
-			})
-			.strict()
+		placement: coinLabelPlacementSchema.optional(),
+		symbols: z
+			.record(z.string(), z.object({ placement: coinLabelPlacementSchema.optional() }).strict())
 			.optional(),
 		animation: z
 			.object({

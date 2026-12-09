@@ -47,10 +47,9 @@ import {
 	setAutoSpinsLossLimitOption,
 	setAutoSpinsSingleWinLimitOption,
 	stopAutoSpins,
-	INFINITY_MARK,
 	type GameMessageKind,
 } from 'state-shared';
-import { stateBonus, stateBonusDerived } from 'components-ui-html';
+import { commitSelectedBetMode, stateBonus } from 'components-ui-html';
 import { waitForTimeout } from 'utils-shared/wait';
 import { roundSkip } from 'utils-shared/skipToken';
 import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
@@ -1866,11 +1865,11 @@ const effects: Record<string, FlowV2Effect> = {
 	 * Guarded on affordability, which the two BUTTON paths get from their `disabled` flag: an
 	 * `autoSpinStart` button is inert when the stake is unpayable, but an author may wire this off
 	 * any pin at all (a tile's `onSelect`, a `close` press), and nothing else would stop a run being
-	 * armed against a stake the wallet can't cover.
+	 * armed against a stake the wallet can't cover. Nor is one armed while an info page is open
+	 * (`armAutoSpins` refuses).
 	 */
 	startAutoSpins: () => {
-		if (!stateBetDerived.isBetCostAvailable()) return;
-		armAutoSpins();
+		if (!stateBetDerived.isBetCostAvailable() || !armAutoSpins()) return;
 		eventEmitter.broadcast({ type: 'autoBet' });
 	},
 
@@ -1881,25 +1880,17 @@ const effects: Record<string, FlowV2Effect> = {
 	},
 
 	/**
-	 * Commit the picked buy-bonus bet mode (`commitBuyBonus`) — the VERBATIM confirm body of
-	 * `BuyBonusConfirm.svelte`: activate the armed mode, then a `buy` mode fires a bet (broadcast
-	 * `{ type: 'bet' }`, the SAME emitter path the coded confirm uses → `EnableGameActor` sends
-	 * `BET`; XState is never touched here) while an `activate` mode raises the auto-spin limits to
-	 * infinity. The mode is armed and the bet fired SYNCHRONOUSLY in one action — never two wired
-	 * nodes — so `activeBetModeKey` is set before `BET` reads it (a `buy` mode must be armed first).
-	 * The press sound + modal close stay with the confirm dialog; this is only the state commit.
+	 * Commit the picked buy-bonus bet mode (`commitBuyBonus`) — the confirm body of
+	 * `BuyBonusConfirm.svelte`, the shared `commitSelectedBetMode`: activate the armed mode, then a
+	 * `buy` mode fires a bet (broadcast `{ type: 'bet' }`, the SAME emitter path the coded confirm
+	 * uses → `EnableGameActor` sends `BET`; XState is never touched here) while an `activate` mode
+	 * raises the auto-spin limits to infinity. The mode is armed and the bet fired SYNCHRONOUSLY in
+	 * one action — never two wired nodes — so `activeBetModeKey` is set before `BET` reads it (a
+	 * `buy` mode must be armed first). Nothing is armed or bought while an info page is open. The
+	 * press sound + modal close stay with the confirm dialog; this is only the state commit.
 	 */
 	commitBuyBonus: () => {
-		stateBetDerived.armBetMode(stateBonus.selectedBetModeKey);
-
-		const data = stateBonusDerived.selectedBetModeData();
-		if (data.type === 'buy') {
-			eventEmitter.broadcast({ type: 'bet' });
-		}
-		if (data.type === 'activate') {
-			stateUi.autoSpinsLossLimitText = INFINITY_MARK;
-			stateUi.autoSpinsSingleWinLimitText = INFINITY_MARK;
-		}
+		commitSelectedBetMode(eventEmitter.broadcast);
 	},
 };
 

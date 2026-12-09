@@ -293,6 +293,19 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		label: `Enhancement ${name} — state`,
 		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
 	})),
+	...(
+		[
+			['extraRow', 'Expand'],
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+			['extraRespins', 'Respin'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.label`,
+		kind: 'string',
+		label: `Enhancement ${name} — label`,
+		note: `What the coded ${name} dial says: its name (Win Text \`enhancementNames\`), and what the hit adds ("+$5.00", "×3") while it is hit.`,
+	})),
 	{
 		key: 'inBonus',
 		kind: 'number',
@@ -430,6 +443,20 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		needsParam: 'kind',
 	},
 	{
+		key: 'wheel.prize.{index}.look',
+		label: 'Wheel segment look',
+		group: 'Wheel segment (this one’s prize)',
+		note: '0 / 1 a prize on the 1st, 3rd… / 2nd, 4th… segment, 2 / 3 a coin boost on the same, 4 MINI, 5 MINOR, 6 MAJOR, 7 GRAND, 8 any other jackpot — gate each look with "show when = n".',
+		needsParam: 'index',
+	},
+	{
+		key: 'wheel.prize.{index}.landed',
+		label: 'Wheel segment landed',
+		group: 'Wheel segment (this one’s prize)',
+		note: '1 once the wheel has landed on this segment, else 0.',
+		needsParam: 'index',
+	},
+	{
 		key: 'respinsLeft',
 		label: 'Respins left',
 		group: 'Hold and Win',
@@ -470,6 +497,12 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		note: 'What the collectors in view hold together, climbing as each coin lands in one.',
 	},
 	{ key: 'lettersLit', label: 'Letters lit', group: 'Hold and Win' },
+	{
+		key: 'wheelPrizes',
+		label: 'Wheel segments',
+		group: 'Hold and Win',
+		note: 'How many segments the wheel has while it is up, else 0 — what a Prize Wheel repeats its segments by.',
+	},
 	{ key: 'featureTotal', label: 'Feature total', group: 'Hold and Win' },
 	{ key: 'featureWorth', label: 'Feature worth', group: 'Hold and Win', note: FEATURE_WORTH_NOTE },
 	{
@@ -493,6 +526,12 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		note: 'The free spins awarded this session.',
 	},
 ];
+
+/**
+ * The `visibleSource` value that gates on nothing: the instance is always shown, whatever its def's
+ * default feed. "(inherit default)" can't say this — clearing the param falls back to the default.
+ */
+export const VISIBLE_SOURCE_NONE = 'none';
 
 /** `platformJackpotShow` — true once the operator's platform reports a jackpot. */
 export const PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS: string[] = ['platformJackpotShow'];
@@ -577,6 +616,7 @@ export const VISIBILITY_SOURCE_KEYS: string[] = [
  * renders these instead of the raw key. A key without an entry falls back to itself.
  */
 export const VISIBILITY_SOURCE_LABELS: Record<string, string> = {
+	[VISIBLE_SOURCE_NONE]: 'None — always visible',
 	freeSpinCounterShow: 'Free spins (counter active)',
 	messageShow: 'A message/toast is showing',
 	assetsLoading: 'Loading (boot)',
