@@ -31,7 +31,14 @@ trigger) are next.
 
 ## Open items
 
-1. R2 — `PackMesh` (bent, crinkled wrapper), the slice gesture and the tear, the light burst.
+1. R2 — **half-done (WIP, 2026-12-09):** `PackMesh` + `packShader.ts` are written and type-check
+   but have never been rendered: a pillow-bent foil wrapper (crinkle, shine, breathing) split on a
+   zigzag tear line into body and strip; `setSlice(guide, progress)` draws the dotted guide and the
+   glowing cut, `tear` 0..1 peels the strip off its right end and flies it away, `setOpen` pours
+   light from the opening. Still to do: a story, the slice gesture (pointer drag along the line →
+   `setSlice` progress, complete past ~85%), the spark burst and flash, the card rising out, then a
+   browser check. `pose.ts` (shared rotation / perspective) was factored out of `CardMesh`; the card
+   story was not re-run after that refactor.
 2. R3 — the sequence as a built-in component + Flow vocabulary; skip, turbo, multi-pack.
 3. R4 — Scene Editor authoring. R5 — the slot trigger (book event + test-server mock).
 4. Gyro tilt on phones is not wired (the spring takes it; nothing feeds it yet).

@@ -1,6 +1,7 @@
 import { Buffer, BufferUsage, Geometry, Mesh, Shader, Texture, UniformGroup } from 'pixi.js';
 
 import { CARD_FRAGMENT, CARD_VERTEX } from './cardShader';
+import { perspectiveScale, rotation } from './pose';
 
 /** How the front's foil is drawn. */
 export type FoilStyle = 'none' | 'holo' | 'glitter' | 'metal';
@@ -256,25 +257,9 @@ export class CardMesh extends Mesh<Geometry, Shader> {
 	/** Re-project the box for the current `pose` and `focal`. Call once per frame while it moves. */
 	update(): void {
 		const { rotX, rotY, rotZ, lift } = this.pose;
-		const cx = Math.cos(rotX);
-		const sx = Math.sin(rotX);
-		const cy = Math.cos(rotY);
-		const sy = Math.sin(rotY);
-		const cz = Math.cos(rotZ);
-		const sz = Math.sin(rotZ);
-		// R = Rz · Ry · Rx
-		const m00 = cz * cy;
-		const m01 = cz * sy * sx - sz * cx;
-		const m02 = cz * sy * cx + sz * sx;
-		const m10 = sz * cy;
-		const m11 = sz * sy * sx + cz * cx;
-		const m12 = sz * sy * cx - cz * sx;
-		const m20 = -sy;
-		const m21 = cy * sx;
-		const m22 = cy * cx;
+		const [m00, m01, m02, m10, m11, m12, m20, m21, m22] = rotation(rotX, rotY, rotZ);
 
 		const focal = this.focal * Math.max(this.cardWidth, this.cardHeight);
-		const near = focal * 0.05;
 		const { local, localNormals, positions, uvq, normals, eyes, baseUv } = this;
 
 		for (let i = 0; i < VERTICES; i++) {
@@ -284,7 +269,7 @@ export class CardMesh extends Mesh<Geometry, Shader> {
 			const wx = m00 * x + m01 * y + m02 * z;
 			const wy = m10 * x + m11 * y + m12 * z;
 			const wz = m20 * x + m21 * y + m22 * z - lift;
-			const q = focal / Math.max(near, focal + wz);
+			const q = perspectiveScale(focal, wz);
 			positions[i * 2] = wx * q;
 			positions[i * 2 + 1] = wy * q;
 			uvq[i * 3] = baseUv[i * 2] * q;
