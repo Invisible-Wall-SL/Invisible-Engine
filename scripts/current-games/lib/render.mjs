@@ -4,13 +4,13 @@
 // (`assemble.mjs`) pairs the two sides. A unit of the `republished` variant serves the snapshot's
 // republished `runtime.json` (`bundleFile`, from `builtins.mjs`) over the same deploy files.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { openPage } from './browser.mjs';
 import { at, loadScript, safe } from './plan.mjs';
-import { playScenario } from './play.mjs';
+import { playScenario, tapHeldScreens } from './play.mjs';
 import { redactText } from './redact.mjs';
 import { serveSnapshot, startTestServer, testServerTree } from './serve.mjs';
 
@@ -111,6 +111,9 @@ export async function renderUnit({
 		await playScenario(scenario, {
 			page,
 			draw,
+			held: tapHeldScreens(
+				JSON.parse(readFileSync(bundleFile ?? join(snapshotDir, 'runtime.json'), 'utf8')).flowV2,
+			),
 			note: (text) => notes.push(text),
 			force: async (spec) => {
 				const beat = fillBeat(spec, contract);

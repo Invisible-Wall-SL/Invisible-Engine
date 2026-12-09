@@ -640,6 +640,32 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-09 — **current-games: the harness taps a feature intro the game's Flow holds for a tap.**
+  From the first 2026-12-09 republish on, `getting-hot` failed `current-games` on `main` and on
+  every PR (#2108, #2110: `line-win: step 5 (spinUntilWin): not reached`, `featureIntro` on top,
+  `idle: false`). The game's contract and seeded deal had not changed. The partner mock's deal
+  reads only the seed, and the third seeded spin triggers the feature, on 12-04's snapshot too. That
+  republish (snapshot `20261209T151127Z-9706`, and both after it) added a `featureIntro` and a
+  `featureOutro` to the Hold and Win mode's Flow as `showContainer{awaitComplete}`, which only a tap
+  releases. `spinUntilWin` tapped once per spin, so `line-win` waited 3600 frames behind the
+  intro. `hold-and-win` and `jackpot` "passed" while capturing the intro on every screen and
+  ran 7200 frames to their fallback (545 s and 333 s, from 45 s and 92 s).
+  The harness now reads the snapshot's tap-held containers (`tapHeldScreens`, every graph's
+  `showContainer{awaitComplete}` refs, as `awaitCompleteContainerIds`) and taps one as a player
+  does. `spinUntilWin` always taps, and `step` / `until` tap with `tapHeld: true`, which the
+  `holdAndWin` feature waits carry. Each screen is tapped once, at the 10-frame check after it
+  shows. A game whose Flow holds nothing steps as before.
+  - Played locally (this checkout's runtime on both sides, the two snapshots served as local
+    fixtures): before the fix, 12-04's `line-win` captured the first collect on the respins board
+    at frame 2000, and 12-09's stalled at frame 3980 behind `featureIntro`, as on CI. With the fix,
+    12-09's `line-win` reaches the same collect at frame 1992. `hold-and-win` captures the intro as
+    `hw-trigger`, then the respins board, and reaches its `superwin` total with no fallback.
+    `jackpot` captures the `jackpotWin` banner on the respins board and reaches `epic`.
+  - Guard: `play.fixture.mjs` (an intro tapped once and the win behind it reached, a stall without
+    the hold known, a screen the Flow does not hold never tapped, `step` keeping its frame count,
+    a Flow that holds nothing stepping in one call); planted mutations caught.
+  - Harness only: no runtime change, no release. This PR's own `current-games` verdict fails by
+    rule, because it edits the harness. `main` passes once it merges.
 - 2026-12-07 — **Info pages Phase 6B, engine half: a captured feature picture is its rule's
   default** (same branch; a runtime release on merge). `infoManifest.ts` gives `resolveGameInfo`
   the feature-shot map it derives from the shipped info-shots index
