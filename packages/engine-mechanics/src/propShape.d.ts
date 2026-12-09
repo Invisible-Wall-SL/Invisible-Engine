@@ -14,6 +14,8 @@ export const PROP_MAX_CHARACTERS: 8;
 export const PROP_MAX_ID: 32;
 /** The most footprints a prop's collider holds. */
 export const PROP_MAX_FOOTPRINTS: 4;
+/** The most grass cells a tree prop keeps clear before the forest's wall. */
+export const PROP_MAX_FOREST_CLEAR: 4;
 
 export type PropZoneKind = (typeof PROP_ZONE_KINDS)[number];
 export type PropShapeHole = (typeof PROP_HOLES)[number];
@@ -73,6 +75,8 @@ export type PropShapeInput = {
 			solids?: readonly PropShapeSolid[];
 			sideExit?: boolean;
 			footprints?: readonly PropShapeFootprintInput[];
+			/** A tree's own: the grass cells before the forest's wall no tree stands on. */
+			forestClear?: number;
 		};
 	};
 };
@@ -95,6 +99,8 @@ export type PropShape = {
 	sideExit?: true;
 	/** Solid boxes at the feet of the prop's pieces (present only when there are some). */
 	footprints?: PropShapeFootprint[];
+	/** A tree's: the grass cells before the forest's wall no tree stands on (present when not 1). */
+	forestClear?: number;
 };
 
 export const PROP_SHAPE_DEFAULTS: Readonly<{
@@ -106,7 +112,7 @@ export const PROP_SHAPE_DEFAULTS: Readonly<{
 		hole: PropShapeHole;
 		sideExit: false;
 	}>;
-	tree: Readonly<{ characters: readonly string[] }>;
+	tree: Readonly<{ characters: readonly string[]; forestClear: number }>;
 }>;
 
 export class PropShapeError extends Error {

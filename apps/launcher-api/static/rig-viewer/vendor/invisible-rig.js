@@ -5308,6 +5308,7 @@ var invisibleRig = (function(exports) {
     bone: str,
     slot: str,
     continuous: bool,
+    stopWithAnimation: bool,
     alpha: num,
     scale: num,
     delay: num,

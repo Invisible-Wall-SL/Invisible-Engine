@@ -22,6 +22,8 @@ export type SalmonsBiome = {
 	/** The share of its waterfalls kept, 0–1. */
 	waterfalls: number;
 	bridges: boolean;
+	/** Cells from the water's edge bears and fishermen may walk; none: `SALMONS_BIOME_WALK`. */
+	walk?: number;
 };
 /** One entry of a biome sequence: the biome from river column `from` down. */
 export type SalmonsBiomeStart = { from: number; biome: string };
@@ -47,6 +49,7 @@ export const SALMONS_BIOME_PLAY: Readonly<
 	Pick<SalmonsBiome, 'rocks' | 'whirlpools' | 'sand' | 'waterfalls' | 'bridges'>
 >;
 export const SALMONS_BIOMES: readonly SalmonsBiome[];
+export const SALMONS_BIOME_WALK: 12;
 export const SALMONS_BIOME_CYCLE: 35;
 export const SALMONS_BIOME_LIMITS: Readonly<
 	Record<
@@ -55,6 +58,7 @@ export const SALMONS_BIOME_LIMITS: Readonly<
 		| 'treeChance'
 		| 'grass'
 		| 'forest'
+		| 'walk'
 		| 'riverbed'
 		| 'rocks'
 		| 'whirlpools'
@@ -76,6 +80,8 @@ export function biomeStretchAt(
 	gx: number,
 ): { stretch: number; kind: SalmonsBiome };
 export function biomeAt(biomes: SalmonsBiomes, gx: number): SalmonsBiome;
+/** Each river row's walk limit, cells, from the source; `undefined` when no kind sets one. */
+export function biomeWalks(biomes: SalmonsBiomes | undefined, rows: number): number[] | undefined;
 export function biomeStretches(
 	biomes: SalmonsBiomes,
 	from: number,
