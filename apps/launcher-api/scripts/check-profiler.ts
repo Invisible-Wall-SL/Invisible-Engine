@@ -457,7 +457,12 @@ test('3. capture links set the probe on the published URL, once each', () => {
 	const links = captureLinks(game, 'TOKEN');
 	assert.deepEqual(
 		links.map((l) => l.id),
-		['plain', 'particles', 'fx', 'aa'],
+		['plain', 'particles', 'fx', 'aa', 'auto'],
+	);
+	assert.deepEqual(new URL(links[4].url).searchParams.getAll('perfauto'), ['1']);
+	assert.ok(
+		links.every((l) => l.id === 'auto' || !new URL(l.url).searchParams.has('perfauto')),
+		'only the Autoplay link plays itself',
 	);
 	for (const link of links) {
 		const url = new URL(link.url);
