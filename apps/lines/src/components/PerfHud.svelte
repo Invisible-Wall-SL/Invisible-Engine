@@ -95,6 +95,8 @@
 	let info = $state<RendererInfo>();
 	let textures = $state<TextureFormatSummary[]>([]);
 	let open = $state(false);
+	/** `?perfauto=1`: the lab sequence playing on this page, then sent (`perfAutoplay.ts`). */
+	let autoplay = $state<{ ok: boolean; text: string }>();
 	let copied = $state<'yes' | 'no'>();
 	let copyText = $state('');
 	let sender: PerfSender | undefined;
@@ -237,10 +239,25 @@
 	};
 
 	onMount(() => {
-		if (query.get('perfsession')) {
-			void import('../game/perfSend').then(({ createPerfSender }) => {
-				sender = createPerfSender(query);
-				canSend = !!sender;
+		const sending = query.get('perfsession')
+			? import('../game/perfSend').then(({ createPerfSender }) => {
+					sender = createPerfSender(query);
+					canSend = !!sender;
+				})
+			: Promise.resolve();
+		if (query.get('perfauto') === '1') {
+			void import('../game/perfAutoplay').then(async ({ runAutoplay }) => {
+				// Only a slot plays rounds; free play idles, as a lab run does.
+				const outcome = await runAutoplay(kind === 'slot', (line) => {
+					autoplay = { ok: true, text: line };
+				});
+				await sending;
+				if (!outcome.ok) {
+					autoplay = { ok: false, text: `autoplay stopped: ${outcome.error}` };
+					return;
+				}
+				autoplay = { ok: true, text: `autoplay done (${outcome.spins} spins)` };
+				await send();
 			});
 		}
 		arcadePerf.on = arcade;
@@ -699,6 +716,8 @@
 			{#if quality?.level.index}<b class="warn"> · quality L{quality.level.index}</b>{/if}
 			{#if top}<b class="warn"> · spikes: {top[0]} ({top[1]})</b>{/if}
 			{#if particlesOff}<b class="warn"> · particles off</b>{/if}
+			{#if autoplay}<b class:warn={!autoplay.ok}> · {autoplay.text}</b>{/if}
+			{#if autoplay && sent}<b class:warn={!sent.ok}> · {sent.text}</b>{/if}
 			<span class="toggle">{open ? '▾' : '▸'}</span>
 		</button>
 		{#if open}

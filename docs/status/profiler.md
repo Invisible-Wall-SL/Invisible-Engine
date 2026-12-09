@@ -20,8 +20,10 @@ project's readings and builds give a ranked list of what to cut — severity, a 
 "unmeasured"), the owner, the evidence — on a **Findings** tab, and **Compare** puts any two
 readings side by side. Step **P5 "File as bug" built 2026-11-18**: each finding opens Bug Reports'
 own form filled in — a game or a pipeline bug, its area from the owner — once per finding, and the
-readings and builds it cites are kept while the bug exists. **P7 parked 2026-11-25**: the owner
-tests cloud phones by hand on BrowserStack Live, through an ordinary capture session. Step **P8
+readings and builds it cites are kept while the bug exists. **P7 "Cloud phones" built 2026-12-08
+as Autoplay** (the owner has BrowserStack Live, not Automate): a capture link with `perfauto=1`
+plays the lab sequence on the phone itself and sends the reading, so a Live phone is one click and
+about 3 minutes, unattended once open. Step **P8
 "Arcade phases" built 2026-11-26** (#1933): an arcade game's reading (`perf: 8`, `kind:
 'arcade'`) is split into `menu` and `play` with what its sim and room did per frame, and the
 launcher shows, budgets and judges it so; a slot reading is unchanged. Step **P9 "Network" built
@@ -42,8 +44,8 @@ sample, GPU time and the room's bytes by kind — and an arcade game is judged o
 - **Page.** `src/routes/(app)/profiler/+page.svelte` + `+page.server.ts`: project picker
   (`resolveToolScope`, `?project=`), four tabs (**Readings**, **Devices**, **Builds**, **Budgets**;
   `?tab=devices|builds|budgets`; the tab bar is copied from Pipeline Changes). Readings has three `SectionCard`s — **New capture** (device
-  label, Open capture → per published game four QR codes: As shipped, Particles off, Element FX
-  off, Antialias off), **Paste a reading** (textarea + device label + **Game** picker → Keep
+  label, Open capture → per published game five QR codes: As shipped, Particles off, Element FX
+  off, Antialias off, Autoplay), **Paste a reading** (textarea + device label + **Game** picker → Keep
   reading) and **Readings** (newest 500; the game under the device, per-phase fps / p95 / >33 ms,
   draws, texture MB, a Keep checkbox with the days left, a JSON link).
   The list re-reads every 10 s while a session is open and the tab is visible.
@@ -440,11 +442,17 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
    its finding. Left open: a filed bug is a snapshot (its text is not updated, and it is not resolved
    when the finding drops out); a deleted bug leaves its evidence kept; there is still no "dismissed"
    state for a finding nobody will fix.
-9. **P7 — Cloud phones (parked 2026-11-25).** The owner chose BrowserStack **Live** (manual, one
-   user) over Automate: phones are tested by hand through a capture session's **Copy link** (see
-   the guide, "Capture on a cloud phone"). The scripted run needs an Automate plan with mobile
-   devices and the `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY` Actions secrets; the lab
-   script already takes a Playwright-shaped page, so the adapter is the only missing piece.
+9. **P7 — Cloud phones: Autoplay built 2026-12-08, not yet run on a real phone.** The owner has
+   BrowserStack Live (manual), not Automate, so the lab sequence runs INSIDE the game instead of
+   from a script: the **Autoplay** capture link (`perfauto=1`). To verify: open it on one Live
+   Android phone and one Live iPhone and check a reading arrives. Unverified: that Live's phones
+   take the synthetic Space (`KeyboardEvent` on `document.body`, which the game's `EnableHotkey`
+   reads on `window`) and the synthetic tap (`PointerEvent` on the element in the middle of the
+   screen). Both are untrusted events: anything in a game that insists on a trusted gesture (audio
+   unlock, full screen) will not get one. Nightly unattended phones still need Automate; the
+   adapter for it was written and closed unmerged (#2102), to restore if a plan is bought. An
+   autoplay reading is an ordinary `capture` reading (judged against budgets like a hand-played
+   one); nothing marks it as autoplayed yet.
 
 10. **The nightly lab run has been red since its first night (2026-11-19) — fixed (#2099 and the
     Salmons follow-up); the three games pass by hand on CI, the nightly list is unverified.** Diagnosed 2026-12-07 from the run logs (18
@@ -500,6 +508,20 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
 - 2026-12-08 — **Salmons lab measures play again** (open item 10): mounted = the probe counts `play`
   frames; a play without the room running or a `play` frame fails without posting; the room's
   trail and the page's text in the log. Live and local Salmons labs pass on CI.
+- 2026-12-08 — **P7 "Cloud phones" as Autoplay** (branch `claude/project-thread-3xurgo`): the slot
+  lab sequence moved into the runtime (`apps/lines/src/game/labSequence.ts`, typed;
+  `scripts/playtest/lab-sequence.mjs` re-exports it beside the arcade lab) with `LAB_EXPR`, the
+  expressions it evaluates, and a per-spin log line. `perfAutoplay.ts` drives it from inside the
+  page (`inPageLabPage`: the expressions answered by calling `__IE_PERF__` directly, Space a key
+  event, a tap a pointer press in the middle of the viewport, the final read without a reset), and
+  `PerfHud` starts it on `perfauto=1`, shows its progress in the readout's top line and sends the
+  reading when it is done (nothing when it stopped). `CAPTURE_SWITCHES` gains **Autoplay**
+  (`perfauto=1`), so New capture shows a fifth QR and its BrowserStack Live button. Verified in a
+  local headless Chromium at 390×844 on the `cg-lines` stand-in (Play4Fun build, test server): the
+  warm-up, idle and all 10 spins played by themselves (no session, so no send). Gates:
+  `check:profiler` (the Autoplay link), `check:svelte` for `apps/lines` at baseline,
+  `check:playtest-teardown`. A runtime change: it ships with the next runtime release. A first
+  draft for BrowserStack Automate (#2102) was closed unmerged: the plan has no Automate.
 
 - 2026-12-07 — **Nightly lab run fixed** (open item 10, branch `claude/project-thread-n4j1ys`): the
   CI list carries `onlineRuntime` and the workflow filters on it (and retries); the lab counts every

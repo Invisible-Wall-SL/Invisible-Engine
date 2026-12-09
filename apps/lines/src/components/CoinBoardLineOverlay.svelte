@@ -11,6 +11,7 @@
 		coinBoardPaylineIds,
 		lineOverlayLook,
 	} from '../game/coinBoard.svelte';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { stateGameDerived } from '../game/stateGame.svelte';
 
 	/**
@@ -21,14 +22,19 @@
 	 *
 	 * Drawn on the board in the coded look for a project that placed no Line Overlay component. While
 	 * one is mounted the coded look steps aside and the board draws the look that component hands over
-	 * (`LineOverlayPart`); a stand-in hands over none, so nothing draws.
+	 * (`LineOverlayPart`); a stand-in hands over none, so nothing draws. Once the author deleted the
+	 * Coin board screen that places it, nothing draws either.
 	 */
 	const TAB_RADIUS = SYMBOL_SIZE * 0.11;
 	/** How far from a cell's centre the path stops — just outside a coin's disc. */
 	const CELL_CLEAR = SYMBOL_SIZE * 0.36;
 
 	const look = $derived(
-		isComponentMounted(LINE_OVERLAY_MOUNT) ? lineOverlayLook() : CODED_LINE_OVERLAY_LOOK,
+		isComponentMounted(LINE_OVERLAY_MOUNT)
+			? lineOverlayLook()
+			: pieceRemoved('lineOverlay')
+				? undefined
+				: CODED_LINE_OVERLAY_LOOK,
 	);
 	const tabRadius = $derived(TAB_RADIUS * (look?.tabScale ?? 1));
 	const columnPitch = $derived(SYMBOL_SIZE + stateGameDerived.boardGeometry().columnExtraLocal);

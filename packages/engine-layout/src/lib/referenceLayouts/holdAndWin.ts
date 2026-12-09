@@ -41,9 +41,11 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   `respinBoard` (frame art over the coded respin board; its `respinCells` instance authors the
  *   cell tiles and gap), `lockedRows` (an expanding board's locked cells, each a Locked Cell: the
  *   coded plate as plain nodes), `respinCounter` (the coded counter and its active modifiers, drawn
- *   exactly), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as plain nodes),
- *   `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens (a coin
- *   jackpot, a jackpot upgrade, a wheel prize, a row unlocked, the feature total).
+ *   exactly), `flightLabels` (the "+N" riding an add-respins flight, a Flight Label: the coded
+ *   label as plain nodes), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as
+ *   plain nodes), `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens
+ *   (the intro and outro lines, a coin jackpot, a jackpot upgrade, a wheel prize, a row unlocked,
+ *   the feature total).
  * - `luckySpin` — the base-game Lucky Spin banner — and the base game's banner screens (an instant
  *   win, a random metre, a pot full, the platform jackpot).
  *
@@ -51,8 +53,9 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * around their beat (`showContainer` … `showContainer{awaitComplete}` … `hideContainer`). The Lucky
  * Spin and jackpot-win screens follow the coded banner instead (`luckySpinShow` / `jackpotWinShow`),
  * which the same beat sets whichever path presents it. The banner screens follow it too, and the
- * game mounts them itself (`SELF_MOUNTED_BANNER_SCREENS`): each starts as the coded banner's plate
- * and lines, for the artist to replace.
+ * game mounts them itself (`SELF_MOUNTED_BANNER_SCREENS`). Every one of them, the Lucky Spin and
+ * jackpot-win screens included, starts as the coded banner's plate and lines, drawn exactly, for the
+ * artist to replace.
  *
  * Everything is placed AROUND the board, never on it (but the banner screens, centred on it as the
  * coded banner is), and the board's rows (3) are the same in every preset — so the 3×3 Hotfire
@@ -62,8 +65,10 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * board is the base game. Its `respinBoard` screen is a base screen (up in the base game and the
  * feature alike) named "Coin board", holding the cell tiles and a placed **Line Overlay**; the
  * `basegame` screen keeps only the board's position (no reels draw), the message host and nothing
- * else; it has no pots and no locked rows; and the HUD bar gains the `hud-lines` anchor the lines
- * selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
+ * else; two more base screens draw its cells no paying line crosses (`inactiveCells`, each an
+ * Inactive Cell) and the ×N a `perLine` tally marks on a coin (`lineMultiples`, each a Line
+ * Multiple), the coded looks as plain nodes; it has no pots and no locked rows; and the HUD bar gains
+ * the `hud-lines` anchor the lines selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
  *
  * An EXPANDING board (design §7 11b) passes its `maxRows`: the template then reserves the
  * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two
@@ -374,6 +379,37 @@ const TOP_UP_BANNER: BannerScreen = {
 	id: 'featureTopUpBanner',
 	name: 'Surprise top-up banner',
 	title: 'SURPRISE!',
+};
+
+/**
+ * The beat banners, all large: the Lucky Spin and jackpot-win screens a flow shows around their
+ * beat, and the intro's and outro's banner screens, which draw the Win Text intro and outro lines
+ * (empty by default, so no banner) while no flow shows the tap screens.
+ */
+const LUCKY_SPIN_BANNER: BannerScreen = {
+	id: 'luckySpin',
+	name: 'Lucky Spin intro',
+	title: 'LUCKY SPIN',
+	large: true,
+};
+const JACKPOT_WIN_BANNER: BannerScreen = {
+	id: 'jackpotWin',
+	name: 'Jackpot win',
+	title: 'GRAND JACKPOT',
+	detail: '$2,000.00',
+	large: true,
+};
+const FEATURE_INTRO_BANNER: BannerScreen = {
+	id: 'featureIntroBanner',
+	name: 'Feature intro banner',
+	title: 'HOLD AND WIN',
+	large: true,
+};
+const FEATURE_OUTRO_BANNER: BannerScreen = {
+	id: 'featureOutroBanner',
+	name: 'Feature outro banner',
+	title: 'TOTAL WIN $20.00',
+	large: true,
 };
 
 /** The four dials, Expand to Respin, as the Enhancements screen places them. */
@@ -1045,7 +1081,38 @@ export function holdAndWinReferenceLayout(
 					],
 				}),
 		...(coinBoard
-			? []
+			? [
+					// The coin board's stamps: what its cells no paying line crosses draw (an Inactive
+					// Cell, the Game Config's colour) and the ×N a `perLine` tally puts on each coin (a
+					// Line Multiple). Like the cell tiles, their spot is only where the editor shows
+					// the handle.
+					{
+						id: 'inactiveCells',
+						name: 'Inactive cells',
+						nodes: [
+							instance(
+								'inactive-cells',
+								'Inactive cells',
+								'inactiveCells',
+								place({ dx: 0, dy: 0 }),
+								{ component: 'inactiveCell' },
+							),
+						],
+					},
+					{
+						id: 'lineMultiples',
+						name: 'Line multiples',
+						nodes: [
+							instance(
+								'line-multiples',
+								'Line multiples',
+								'lineMultiples',
+								place({ dx: 0, dy: 0 }),
+								{ component: 'lineMultiple' },
+							),
+						],
+					},
+				]
 			: [
 					modeScene({
 						id: 'lockedRows',
@@ -1071,6 +1138,17 @@ export function holdAndWinReferenceLayout(
 			id: 'respinCounter',
 			name: 'Respin counter',
 			nodes: [respinCounterNode(place({ dx: -470, dy: -40 }, { dx: -170, dy: -225, scale: 0.8 }))],
+		}),
+		modeScene({
+			id: 'flightLabels',
+			name: 'Flight labels',
+			// The "+N" an add-respins special flies into the counter, drawn as a Flight Label on each
+			// flight's head; the handle sits on the board.
+			nodes: [
+				instance('flight-labels', 'Flight labels', 'flightLabels', place({ dx: 0, dy: 0 }), {
+					component: 'flightLabel',
+				}),
+			],
 		}),
 		...(enhancements
 			? [
@@ -1144,17 +1222,7 @@ export function holdAndWinReferenceLayout(
 	];
 
 	const beatScenes: Scene[] = [
-		{
-			id: 'luckySpin',
-			name: 'Lucky Spin intro',
-			visibleSource: 'luckySpinShow',
-			nodes: [
-				instance('lucky-spin-title', 'Lucky Spin', 'textBox', place({ dx: 0, dy: 0 }), {
-					...HEADLINE('LUCKY SPIN'),
-					source: 'holdAndWinBanner',
-				}),
-			],
-		},
+		bannerScene(LUCKY_SPIN_BANNER),
 		...baseBanners,
 		modeScene({
 			id: 'wheel',
@@ -1189,23 +1257,8 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
-		modeScene({
-			id: 'jackpotWin',
-			name: 'Jackpot win',
-			alwaysOnTop: true,
-			visibleSource: 'jackpotWinShow',
-			nodes: [
-				instance('jackpot-win-title', 'Jackpot', 'textBox', place({ dx: 0, dy: -40 }), {
-					...HEADLINE('GRAND JACKPOT'),
-					source: 'holdAndWinBanner',
-				}),
-				instance('jackpot-win-amount', 'Amount', 'textBox', place({ dx: 0, dy: 50 }), {
-					text: '',
-					source: 'holdAndWinBannerDetail',
-					fontSize: 48,
-				}),
-			],
-		}),
+		modeScene(bannerScene(FEATURE_INTRO_BANNER)),
+		modeScene(bannerScene(JACKPOT_WIN_BANNER)),
 		...featureBanners,
 		modeScene({
 			id: 'featureOutro',
@@ -1223,6 +1276,7 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
+		modeScene(bannerScene(FEATURE_OUTRO_BANNER)),
 	];
 
 	const scenes: Scene[] = [];

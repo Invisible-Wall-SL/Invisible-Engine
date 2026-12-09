@@ -185,34 +185,51 @@ export async function frameRigHarness({ name, pages }) {
 	const store = new Map();
 	let etagN = 0;
 	let matted = false;
-	const seen = { cuts: [], edits: [] };
+	const seen = { cuts: [], edits: [], uploads: [] };
 	const put = (key, body, type) => {
 		const etag = `"e${++etagN}"`;
 		store.set(key, { body: Buffer.isBuffer(body) ? body : Buffer.from(body), type, etag });
 		return etag;
 	};
 	const rootOf = (job) => `c/p/rig-from-frame/${job}`;
-	const writeCut = (job, frame, track) => {
+	/**
+	 * A character sheet's picture, and its cut's one folder per template; the picture's version is its
+	 * ETag, bare, which the cut records it was cut from (`picture.json`).
+	 */
+	const SHEETS = 'c/p/rig-character-sheets/';
+	const sheetJob = (name, template) => `cs-${name.replace(/\.png$/, '')}-${template}`;
+	const bare = (etag) => String(etag ?? '').replace(/"/g, '');
+	const versionOf = (name) => bare(store.get(SHEETS + name)?.etag);
+	const writeCut = (job, frame, track, sheet = null, template = CUT.template) => {
 		const root = rootOf(job);
 		put(`${root}/frame.png`, readFileSync(join(FIX, 'frame.png')), 'image/png');
 		if (matted) put(`${root}/source.png`, readFileSync(join(FIX, 'frame.png')), 'image/png');
 		put(`${root}/labels.png`, readFileSync(join(FIX, 'parts/labels.png')), 'image/png');
 		put(`${root}/track.json`, JSON.stringify(track), 'application/json');
-		const cut = { ...CUT, job, clip: { id: CLIP.id, frame }, ...(matted ? { matte: MATTE } : {}) };
+		const clip = sheet ? { id: `character-sheet:${sheet}`, frame: 0 } : { id: CLIP.id, frame };
+		const cut = { ...CUT, job, clip, template, ...(matted ? { matte: MATTE } : {}) };
 		put(`${root}/cut.json`, JSON.stringify(cut), 'application/json');
+		if (sheet)
+			put(`${root}/picture.json`, JSON.stringify({ etag: versionOf(sheet) }), 'application/json');
 	};
-	/** A cut as the launcher answers it: cut.json, its ETag, when R2 last wrote it, its URLs. */
+	/** A cut as the launcher answers it: cut.json, its ETag, when R2 last wrote it, its URLs; a sheet's
+	 * `stale` once its picture is replaced. */
 	const answerOf = (job) => {
 		const root = rootOf(job);
 		const c = store.get(`${root}/cut.json`);
 		const cut = JSON.parse(c.body.toString());
 		const v = Date.now().toString(36);
 		const u = (n) => `/api/editor/asset?key=${encodeURIComponent(`${root}/${n}`)}&v=${v}`;
+		const sheet = cut.clip.id.startsWith('character-sheet:') ? cut.clip.id.slice(16) : null;
+		const cutFrom =
+			sheet && JSON.parse(store.get(`${root}/picture.json`)?.body.toString() ?? '{}').etag;
+		const stale = !!sheet && store.has(SHEETS + sheet) && cutFrom !== versionOf(sheet);
 		return {
 			...cut,
 			root,
-			clipId: CLIP.id,
-			frame: cut.clip.frame,
+			...(sheet
+				? { clipId: null, frame: null, characterSheet: sheet, ...(stale ? { stale } : {}) }
+				: { clipId: CLIP.id, frame: cut.clip.frame }),
 			etag: c.etag,
 			saved: c.at,
 			urls: {
@@ -232,6 +249,7 @@ export async function frameRigHarness({ name, pages }) {
 		matted = m;
 		seen.cuts.length = 0;
 		seen.edits.length = 0;
+		seen.uploads.length = 0;
 		writeCut(CUT.job, KEPT, TRACK);
 		stamp(`${rootOf(CUT.job)}/cut.json`);
 	};
@@ -272,9 +290,30 @@ export async function frameRigHarness({ name, pages }) {
 			if (p === '/api/rigger/from-frame' && req.method === 'POST') {
 				const body = await readBody(req);
 				await slow();
-				const job = body.job ?? `f2r-new-${String(++jobN).padStart(4, '0')}`;
-				seen.cuts.push({ sent: body.job ?? null, job, frame: body.frame });
-				writeCut(job, body.frame, body.track);
+				const sheet = body.characterSheet ?? null;
+				if (sheet && !store.has(SHEETS + sheet)) return json({ message: 'gone' }, 404);
+				// A sheet is cut into its one folder, whatever job the page sends, only when the page holds
+				// the cut there and the picture as they are.
+				const job = sheet
+					? sheetJob(sheet, body.templateId)
+					: (body.job ?? `f2r-new-${String(++jobN).padStart(4, '0')}`);
+				if (sheet && bare(body.expect) !== bare(store.get(`${rootOf(job)}/cut.json`)?.etag)) {
+					seen.refusedCuts = (seen.refusedCuts ?? 0) + 1;
+					return json(
+						{ message: 'The character sheet was cut elsewhere since this page read it.' },
+						409,
+					);
+				}
+				if (sheet && body.picture !== versionOf(sheet))
+					return json({ message: "The character sheet's picture was replaced since." }, 409);
+				seen.cuts.push({
+					sent: body.job ?? null,
+					job,
+					frame: body.frame,
+					clipId: body.clipId,
+					sheet,
+				});
+				writeCut(job, body.frame, body.track, sheet, sheet ? body.templateId : CUT.template);
 				stamp(`${rootOf(job)}/cut.json`);
 				return json(answerOf(job));
 			}
@@ -286,6 +325,7 @@ export async function frameRigHarness({ name, pages }) {
 				const cuts = [...store.keys()]
 					.filter((k) => k.endsWith('/cut.json'))
 					.map((k) => answerOf(k.split('/')[3]))
+					.filter((c) => !c.characterSheet)
 					.sort((a, b) => b.saved - a.saved)
 					.filter((c) => !seenFrames.has(c.frame) && seenFrames.add(c.frame));
 				return json({ cuts });
@@ -315,7 +355,11 @@ export async function frameRigHarness({ name, pages }) {
 				cut.edited = new Date().toISOString();
 				const etag = put(`${root}/cut.json`, JSON.stringify(cut), 'application/json');
 				stamp(`${root}/cut.json`);
-				seen.edits.push({ job: body.job, labels: typeof body.labels === 'string' });
+				seen.edits.push({
+					job: body.job,
+					labels: typeof body.labels === 'string',
+					sources: body.sources ?? null,
+				});
 				return json({
 					ok: true,
 					etag,
@@ -326,6 +370,45 @@ export async function frameRigHarness({ name, pages }) {
 				});
 			}
 			if (p === '/api/rigger/from-frame/fill') return json({ fills: [], current: {} });
+			if (p === '/api/rigger/from-frame/character-sheets') {
+				if (req.method === 'POST') {
+					const { name, replace } = await readBody(req);
+					if (store.has(SHEETS + name) && replace !== true)
+						return json({ message: `A character sheet ${name} is in the project already.` }, 409);
+					return json({ name, url: `/__r2/${SHEETS}${name}` });
+				}
+				if (req.method === 'DELETE') {
+					store.delete(SHEETS + url.searchParams.get('name'));
+					return json({ ok: true });
+				}
+				const asset = (k) => `/api/editor/asset?key=${encodeURIComponent(k)}`;
+				const sheets = [...store.keys()]
+					.filter((k) => k.startsWith(SHEETS))
+					.map((k) => {
+						const name = k.slice(SHEETS.length);
+						const job = sheetJob(name, url.searchParams.get('templateId'));
+						const cut = store.has(`${rootOf(job)}/cut.json`) ? answerOf(job) : null;
+						const version = versionOf(name);
+						return {
+							name,
+							url: `${asset(k)}&v=${version}`,
+							saved: store.get(k).at ?? 0,
+							version,
+							cut,
+						};
+					});
+				return json({ sheets });
+			}
+			// A presigned PUT, straight to the fake R2.
+			if (p.startsWith('/__r2/') && req.method === 'PUT') {
+				const parts = [];
+				for await (const c of req) parts.push(c);
+				const key = decodeURIComponent(p.slice('/__r2/'.length));
+				put(key, Buffer.concat(parts), req.headers['content-type'] ?? '');
+				stamp(key);
+				seen.uploads.push({ key, type: req.headers['content-type'] ?? '' });
+				return send(200, 'text/plain', '');
+			}
 			if (p === '/api/rigger/save' && req.method === 'GET')
 				return json({ ok: true, projectKey: 'p', etag: null });
 			if (p === '/api/rigger/text' && req.method === 'GET') return send(404, 'text/plain', 'none');

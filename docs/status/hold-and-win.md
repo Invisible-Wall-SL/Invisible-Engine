@@ -1176,6 +1176,65 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-09 — **New games draw a coin's "×N", a flight's "+N" and a coin board's inactive cells as
+  plain nodes, and deleting their screen keeps the coded piece off; deleting the Coin board screen
+  keeps the coded lines off** (owner: "do the rest too"). These three were coded in
+  `RespinHeldSymbol.svelte`, `FlightLayer.svelte` and `CoinBoardLockedCells.svelte`, drawn in every
+  game with no screen to restyle or delete them. The line overlay's coded look came back when its
+  screen was deleted. The lines selector is the one piece left (its own PR).
+  - **Components** (`builtinComponents.ts`, Hold and Win only), on the Locked Row's claim model:
+    a placer is placed once and names a component; the game stamps that component wherever the
+    piece goes, fed `fedParams`. **Line Multiples** → **Line Multiple** (`mark`: Arial bold 24,
+    gold `0xffe14d`, black 4 px outline, at the cell's top right). **Inactive Cells** → **Inactive
+    Cell** (a 120 square rect whose `color` and `alpha` are fed from Game Config's inactive overlay,
+    fitted to each cell). **Flight Labels** → **Flight Label** (`label`: Arial bold 36, white, black
+    6 px outline, scaled with the flight's head). The placer's part is the bound `BoardStamp`; the
+    game reads the claim (`boardStamps.svelte.ts`) and draws each stamp through `BoardStampView`.
+  - **Template:** a coin board gets two base screens, **Inactive cells** and **Line multiples**,
+    after the Coin board screen. Every Hold and Win set gets a **Flight labels** mode screen after
+    the Respin counter. Each holds its placer pointed at the coded look.
+  - **Delete = off:** `HOLD_AND_WIN_PIECE_SCREENS` maps `flightLabels`, `inactiveCells`,
+    `lineMultiples`, and `lineOverlay` → `respinBoard`. With the screen deleted, `pieceRemoved`
+    keeps the coded piece off.
+  - **Mounted by the game:** the starter flow shows none of these screens, nor the Locked rows
+    screen of 2026-12-07, so under it a placer never mounted and an author's component never drew
+    (the coded piece did). `engineBannerScreens` now also mounts the `STAMP_PLACER_SCREENS`
+    (Locked rows, Flight labels, Inactive cells, Line multiples, and a mode's copies) that the flow
+    never shows, as it mounts the banner screens; a flow that shows one owns it
+    (`flowV2BannerScreens.fixture.ts` claim 7).
+  - **Proof:** the story *board stamps* draws ten inactive cells (side by side and stacked), a held
+    coin's "×3" and a "+2" in flight. *As it ships (coded)* and *the stamps (plain nodes)* differ by 0
+    of 864,000 pixels: separate cell rects draw no seam against the coded single fill. The template
+    hash with the new screens stripped is unchanged, in `test-hold-and-win-template.mjs` and in
+    `check:spins-modes-tools`' `MAIN_WITHOUT_PIECES` for every current doc.
+  - **Existing games are unchanged:** with no placer on screen the coded pieces draw as before.
+    **＋ Add missing screens** adds the new screens.
+- 2026-12-08 — **New games draw the Lucky Spin, jackpot-win, intro and outro banners exactly, and
+  each has a screen whose delete keeps the coded banner off** (owner: "Go", after the audit of what
+  was still coded). The coded banner (`HoldAndWinBanner.svelte`, `size: 'large'` for all four) drew
+  them in a new game: the template's Lucky Spin and Jackpot win screens, which the starter flow
+  shows around their beat, were text only; the starter flow never shows the Feature intro and
+  outro tap screens, so the Win Text intro and outro lines (empty by default) had no screen at all.
+  - **Template:** **Lucky Spin intro** and **Jackpot win** are now the coded large banner, built by
+    the same `bannerScene` as the other banner screens (Banner container popping in on
+    `holdAndWinBanner`, Plate, Title, and Detail on the jackpot). Two new self-mounted mode
+    screens, **Feature intro banner** (`featureIntroBanner`) and **Feature outro banner**
+    (`featureOutroBanner`), draw the intro and outro lines the same way. The tap screens stay for
+    authors who want a tap: each kind lists its tap screen first, so a flow that shows it keeps
+    drawing the line there.
+  - **Engine** (`holdAndWinBanners.ts`): the two screens joined `HOLD_AND_WIN_BANNER_SCREENS`,
+    `HOLD_AND_WIN_BANNER_SHOW_SOURCES` (`featureIntroBannerShow` / `featureOutroBannerShow`) and
+    `SELF_MOUNTED_BANNER_SCREENS`, so deleting one is recorded and the coded banner stays off. The
+    scaffold (`engineOwnedOnly`) keeps the plates of every screen with a built-in twin
+    (`screenHasBuiltIn`), so Lucky Spin's and Jackpot win's survive into a new game.
+  - **Proof:** the story *beat banners → the template's screens* and *as it ships (coded banner)*
+    screenshot identically for all four banners: 0 of 864,000 pixels differ each, and both pop
+    alike. The template hash with the banner screens and the Lucky Spin and Jackpot win screens
+    stripped is the same before and after, in `test-hold-and-win-template.mjs` and in
+    `check:spins-modes-tools`' `MAIN_WITHOUT_PIECES` for every current doc.
+  - **Existing games are unchanged:** their stored Lucky Spin and Jackpot win screens keep their
+    text, and without the two new screens the coded banner draws the intro and outro lines as
+    before. The Scene Editor's **＋ Add screen ▾ → Banner screen ▸** adds either one.
 - 2026-12-07 — **New games draw the locked cells' LOCKED plate as plain nodes, and deleting their
   screen keeps the coded plate off** (owner: "yes, do the locked plate too"). The plate an expanding
   board shows on each row not yet open was the coded fallback in `RespinLockedCell.svelte`, drawn

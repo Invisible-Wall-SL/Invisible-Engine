@@ -90,12 +90,16 @@ export function symbolsPageConfig(
 			clears: reel.clearBoard,
 		},
 		holdAndWinRoles,
-		// Does any dictionary symbol carry a coin role? Those are the symbols that print a value or a
-		// jackpot tier (`coinLabelFor`), on a Hold and Win board or as a coin overlay's coins whose
-		// bonus is no respin mode — so the coin label section shows wherever a value can draw.
-		coinRoles: doc
-			? Object.values(doc.symbols).some((symbol) => symbolHoldAndWinRoles(symbol).length > 0)
-			: false,
+		// The dictionary symbols with a coin role, sorted: those print a value or a jackpot tier
+		// (`coinLabelFor`), on a Hold and Win board or as a coin overlay's coins whose bonus is no
+		// respin mode — so the coin label section shows wherever a value can draw, and each can be
+		// given its own label placement.
+		coinLabelSymbols: doc
+			? Object.entries(doc.symbols)
+					.filter(([, symbol]) => symbolHoldAndWinRoles(symbol).length > 0)
+					.map(([name]) => name)
+					.sort()
+			: [],
 		// A Hold and Win coin board (`docs/design/hold-and-win-coin-board.md`): no reels and no line
 		// wins, so the page hides the sections only those play (each comes back once authored). Absent
 		// on every other project, so their page data is unchanged.

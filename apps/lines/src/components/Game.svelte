@@ -382,6 +382,7 @@
 	import RespinCellTiles from './RespinCellTiles.svelte';
 	import LineOverlayPart from './LineOverlayPart.svelte';
 	import RespinLockedRows from './RespinLockedRows.svelte';
+	import BoardStamp from './BoardStamp.svelte';
 	import { bannerTierIndex, stateHoldAndWinBanner } from '../game/holdAndWinBanner.svelte';
 	import { bannerShows } from '../game/holdAndWinBannerScreen.svelte';
 	import FreeSpinIntroSymbolReveal from './FreeSpinIntroSymbolReveal.svelte';
@@ -642,10 +643,11 @@
 		TapToContinue,
 		// The Hold and Win components' coded parts (`potMeter`, `respinCounter`, `jackpotTile`,
 		// `totalWinBar`, `lettersStrip`, `letterTile`, `wheel`, `respinCells`, `cellTile`,
-		// `lockedRow` and `lineOverlay` defs): live pots, the counter's pulse and "+N" anchor, a tile's
-		// pulse on its tier's win, the bar's coin catch, the config's letters and a letter's pulse as it
-		// lights, the config's wheel, the respin cells' tiles and a cell's pulse as a coin lands, an
-		// expanding board's locked cells, and a coin board's paying lines, which the static node model
+		// `lockedRow`, `lineOverlay` and stamp defs): live pots, the counter's pulse and "+N" anchor, a
+		// tile's pulse on its tier's win, the bar's coin catch, the config's letters and a letter's pulse
+		// as it lights, the config's wheel, the respin cells' tiles and a cell's pulse as a coin lands,
+		// an expanding board's locked cells, a coin board's paying lines, and the components drawn at
+		// many spots (a coin's ×N, an inactive cell, a flight's label), which the static node model
 		// can't express.
 		PotMeter,
 		RespinCounterPart,
@@ -658,6 +660,7 @@
 		RespinCellTiles,
 		RespinLockedRows,
 		LineOverlayPart,
+		BoardStamp,
 		EnhancementDialPart,
 	});
 	// The pot meter starts again by itself on a screen restarted in place (`HoldAndWinPot`), so its
@@ -1508,9 +1511,10 @@
 	// mounts it with the board, so an authored Pot Meter draws where it was placed. `undefined`
 	// without such a flow, meters or Pots screen ⇒ nothing renders (parity).
 	let flowV2EnginePots = $state<EnginePotsScreen | undefined>(undefined);
-	// The banner screens a driven v2 flow never shows (`engineBannerScreens`): the game mounts them
-	// itself — a mode's only while it is on screen — each gated on its banner, so the artist's banner
-	// replaces the coded one with no flow wiring. Empty without such a flow or screens (parity).
+	// The banner and stamp-placer screens a driven v2 flow never shows (`engineBannerScreens`): the
+	// game mounts them itself — a mode's only while it is on screen — a banner gated on its banner, so
+	// the artist's banner or stamped piece replaces the coded one with no flow wiring. Empty without
+	// such a flow or screens (parity).
 	let flowV2EngineBanners = $state.raw<EngineBannerScreen[]>([]);
 	const engineBanners = $derived(flowV2EngineBanners.filter(({ scene }) => inActiveModes(scene)));
 	// Authored background scenes (§ persistent-bg-scene). An author's "New background screen"
@@ -2943,8 +2947,8 @@
 			</Container>
 		{/each}
 	{:else}
-		<!-- …except the banner screens that flow never shows, which the game mounts itself
-				 (`engineBannerScreens`) at their own Screens-list z, as the generic mount above would. -->
+		<!-- …except the banner and stamp-placer screens that flow never shows, which the game mounts
+				 itself (`engineBannerScreens`) at their own Screens-list z, as the generic mount above would. -->
 		{#each engineBanners as banner (banner.scene.id)}
 			<Container zIndex={banner.z}>
 				<LayoutScene scene={banner.scene} />

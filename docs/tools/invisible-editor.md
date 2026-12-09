@@ -254,8 +254,8 @@ presets (Grand, Super Hotfire Diamonds, 3 Pots of Egypt): the **Jackpot bar** an
 the base game and the feature; the feature's screens (**Respin background**, **Respin board**,
 **Respin counter**, **Total win bar**, **Letters**, **Wheel**, **Feature intro**, **Jackpot win**,
 **Feature outro**) carry the role _game mode_ `holdAndWin`, so they show only while the feature
-runs; **Lucky Spin intro** is a base-game banner. Its other popups get a screen only when you add
-one ([Banner screens](#banner-screens) below). A piece your preset does not use
+runs; **Lucky Spin intro** is a base-game banner. Its other popups each have a banner screen of
+their own ([Banner screens](#banner-screens) below). A piece your preset does not use
 draws nothing in the game (a pot whose meter the Game Config lacks, letters without a
 column-letters board end, a wheel without prizes), so leave it or delete its screen. The base
 game's **Messages** info bar is where the game's toasts ("UNLOCKED: PAYER", jackpot amounts)
@@ -279,7 +279,8 @@ start, holding the **Respin Cell Tiles** and a **Line Overlay**. **Base game (co
 the reel grid, which only places and sizes the board (no reels ever draw), and the **Messages** info
 bar. The **Jackpot bar** is always up. The **Respin counter**, **Total win bar**, **Respin
 background**, **Letters** and the feature banners stay feature screens. There is no **Pots** screen
-and no **Locked rows** screen (a coin board neither has pots nor grows). The **HUD — bottom bar** gets a
+and no **Locked rows** screen (a coin board neither has pots nor grows). Two more base screens
+stamp the board's cells: **Inactive cells** and **Line multiples** (below). The **HUD — bottom bar** gets a
 **Lines selector (when the player picks the lines)** node, an empty box: move and scale it per
 layout to place the player's **Lines** panel (Game Config → Coin board → Who picks the lines:
 Player). It starts where the game drew the panel before (right of **Bet**, or above it where there
@@ -353,6 +354,7 @@ screens.
 
 | Screen                        | It shows when                                                           | Its lines                    |
 | ----------------------------- | ----------------------------------------------------------------------- | ---------------------------- |
+| **Feature intro banner**      | the feature opens, once Win Text has an intro line (none by default)    | your intro line              |
 | **Coin jackpot banner**       | the feature's end counts a jackpot coin                                 | the tier · the amount        |
 | **Jackpot upgrade banner**    | an upgrade steps a jackpot coin up a tier                               | "MINOR UPGRADE"              |
 | **Wheel prize banner**        | the wheel lands on a prize that is not a jackpot                        | the prize · what it does     |
@@ -360,6 +362,7 @@ screens.
 | **Feature total banner**      | the feature's total, once the coins have landed                         | "BONUS WIN $20.00"           |
 | **Upgrade banner**            | an upgrade special raises coins                                         | "UPGRADE"                    |
 | **Modifiers unlocked banner** | a mystery unlocks modifiers mid-feature                                 | "UNLOCKED: PAYER"            |
+| **Feature outro banner**      | the feature ends, once Win Text has an outro line (none by default)     | your outro line              |
 | **Instant win banner**        | a base-game instant collect                                             | "INSTANT WIN" · the amount   |
 | **Random metre banner**       | a random metre fires                                                    | the metre's name             |
 | **Pot full banner**           | a pot fills (only where the game has pots)                              | "PAYER ACTIVATED"            |
@@ -368,7 +371,8 @@ screens.
 | **Jackpot win**               | a banked jackpot: full board, letters or the wheel                      | "GRAND JACKPOT" · the amount |
 | **Lucky Spin intro**          | a Lucky Spin starts                                                     | "LUCKY SPIN"                 |
 
-The first seven are feature screens, the next five base-game screens.
+The first nine are feature screens, the next five base-game screens. A game made before 2026-12-08
+lacks the two intro and outro banner screens; add them the same way.
 
 **Remove a popup:** delete its banner screen. The game then shows nothing for that popup. The
 built-in banner does not come back, and the beat still waits its usual time. Add the screen again to
@@ -411,9 +415,15 @@ drops any art you added to them.
 
 **Jackpot win** and **Lucky Spin intro** are older: they appear only when the flow shows them
 around their beat. The Hold and Win starter flow does. A flow scaffolded on the Book-of starter
-needs a **Show container** before the beat and a **Hide container** after it. The platform
-jackpot uses its own banner screen when it has one, else the **Jackpot win** screen while the flow
-shows it.
+needs a **Show container** before the beat and a **Hide container** after it. A game made since
+2026-12-08 starts them as the built-in banner too (Banner, Plate, Title and, on Jackpot win,
+Detail), so author them as above; an older game keeps the text it had. The platform jackpot uses
+its own banner screen when it has one, else the **Jackpot win** screen while the flow shows it.
+
+**Feature intro** and **Feature outro** are not banners but tap screens: a flow can show one to
+hold the round until the player taps. While a flow shows one, it draws the intro or outro instead
+of the **Feature intro banner** or **Feature outro banner**. The starter flow shows neither, so a
+new game's intro and outro lines draw on their banner screens.
 
 ### Generated level (an online arcade field made from a seed)
 
@@ -2673,7 +2683,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   The list shows only what your project's game kind and add-ons use: the Hold and Win pieces
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
   Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
-  Row, Locked Cell, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Row, Locked Cell, Line Multiples, Line Multiple, Inactive Cells, Inactive Cell, Flight Labels,
+  Flight Label, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a
@@ -2710,6 +2721,18 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   Cell**: the LOCKED plate as plain nodes (see
   [the Component Editor guide](component-editor.md#the-locked-cell)). Delete the **Locked rows**
   screen and the game draws no plate on the locked cells.
+  Its **Flight labels** screen (one per Hold and Win mode) holds the **Flight Labels**, drawing the
+  "+2" an add-respins special carries to the counter as a **Flight Label**: white Arial with a black
+  outline, as plain nodes. A coin board game also has an **Inactive cells** screen, whose
+  **Inactive Cells** draws each cell no active line crosses as an **Inactive Cell** (a rect fed Game
+  Config's inactive overlay colour and opacity), and a **Line multiples** screen, whose **Line
+  Multiples** draws a coin's "×3" as a **Line Multiple** (gold Arial). Where you drop them doesn't
+  matter: the game stamps each piece where it belongs (see
+  [the Component Editor guide](component-editor.md#line-multiple-inactive-cell-and-flight-label)).
+  The game mounts these three screens and **Locked rows** itself, so they need no Flow wiring; a
+  flow that shows one takes it over. Delete one of the three screens and the game draws no "+2"
+  labels, no inactive overlay or no "×3". Delete the **Coin board** screen and the game draws no
+  lines on the board either.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter

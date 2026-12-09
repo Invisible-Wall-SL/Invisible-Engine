@@ -1869,6 +1869,40 @@ read `labels.png` through the page's image cache under its old URL and showed th
 **Owed.** The owner's NellyRigtest on the authed page against R2: touch up, 💾, a 🧽 change, then ↶;
 reload over unkept touch-ups and take the copy back.
 
+### F2m — A character sheet lends parts to every cut (2026-12-08)
+
+No frame of NellyRigtest shows the torso: an arm crosses it in all 81. No GPU graph gave a clean
+chest (about 95 passes, among them the owner's character sheet as a reference picture). So the
+owner uploads a sheet and any cut takes a part from it, as a part is taken from another frame
+(F2d).
+
+- **A sheet is a frame of no clip.** The picture is kept at `<c>/<p>/rig-character-sheets/<name>.png`
+  (a PNG, at most 2048 px a side, made upright in the page). It is cut whole, on a canvas its own
+  size, and its `cut.json` names `character-sheet:<name>` as its clip. Every clip's dialog shows the
+  project's sheets after the clip's frames, as frames N + k, so per-part frames, ◧ Assembled and
+  the planner take it with no change. Its own fit scale places it, so its size does not matter.
+- **One cut per sheet and template, cut again in place** (`characterSheetJob`). A rig taking a part
+  from it follows the sheet's cut as it is now, and the sheet's cuts are found with no scan of
+  `rig-from-frame/`.
+- **Never cut over blind.** A sheet's cut sends the ETag of the sheet's cut the page holds (`expect`)
+  and the picture's version it tracked (`picture`). Either changed since is a 409, and the page reads
+  the sheets again. A cut records the picture it is of (`picture.json`): once the picture is
+  replaced, the cut is `stale`, and opens and lends no more until the sheet is cut again.
+- **Still open:**
+  - two cuts of one sheet started within one cut's few seconds both pass the check;
+  - a rig made from the sheet's folder while it is being cut again may read it half old, half new.
+
+  A folder per cut, with a pointer moved by compare-and-swap, closes both if they ever bite.
+- **It lends and never takes.** No rig is made from a sheet's cut, its parts come from nowhere else,
+  and 🎨 redraws a lent part with the cut that takes it.
+- **Rule 8:** the picture is authoring scratch, like `rig-from-frame/<job>/`, and never baked. The part
+  reaches the game in the rig's own `_parts` sheet.
+- **Not done:** sheets are not scored or offered by ★ (the best-frame plan stays within the clip),
+  and a sheet with several figures is not split (one figure per picture).
+
+**Owed.** The owner's sheet on the authed page: added, cut, frame 80's torso taken from it, the rig
+posed at frame 80.
+
 ## 13. From my sheet — an artist's own sheet mapped to the template
 
 The owner, 2026-11-24: "a new option, where I can select my own image sheet with regions, and be

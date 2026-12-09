@@ -19,6 +19,7 @@ const pick = (v, fields) => {
 };
 
 const STYLE = { font: 'string', size: 'number', tint: 'string' };
+const PLACEMENT = { x: 'number', y: 'number', scale: 'number', maxWidth: 'number' };
 const POP = { enabled: 'boolean', scale: 'number', ms: 'number' };
 
 /** The `coinLabel` an export result carries, or undefined when there is none to bake. */
@@ -41,13 +42,16 @@ export function bakeCoinLabel(c) {
 		}
 		if (Object.keys(jackpots).length) out.jackpots = jackpots;
 	}
-	const placement = pick(c.placement, {
-		x: 'number',
-		y: 'number',
-		scale: 'number',
-		maxWidth: 'number',
-	});
+	const placement = pick(c.placement, PLACEMENT);
 	if (placement) out.placement = placement;
+	if (isObj(c.symbols)) {
+		const symbols = {};
+		for (const [symbol, entry] of Object.entries(c.symbols)) {
+			const own = isObj(entry) ? pick(entry.placement, PLACEMENT) : undefined;
+			if (own) symbols[symbol] = { placement: own };
+		}
+		if (Object.keys(symbols).length) out.symbols = symbols;
+	}
 	if (isObj(c.animation)) {
 		const animation = {};
 		const landPop = pick(c.animation.landPop, POP);
