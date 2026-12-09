@@ -114,25 +114,27 @@
 		{vacant}
 		oncomplete={() => completeHeldBeat(key)}
 	/>
-	{#if mark && !vacant && markStamp}
-		<BoardStampView
-			component={markStamp}
-			id={`lineMultiple-${key}`}
-			params={{ reel: props.cell.reel, row: props.cell.row, mark }}
-		/>
-	{:else if mark && !vacant && !pieceRemoved('lineMultiples')}
-		<Container x={SYMBOL_SIZE * 0.32} y={-SYMBOL_SIZE * 0.32}>
-			<Text
-				anchor={0.5}
-				text={mark}
-				style={{
-					fontFamily: 'Arial',
-					fontWeight: 'bold',
-					fontSize: Math.round(SYMBOL_SIZE * 0.2),
-					fill: 0xffe14d,
-					stroke: { color: 0x000000, width: 4 },
-				}}
+	{#if mark && !vacant}
+		{#if markStamp}
+			<BoardStampView
+				component={markStamp}
+				id={`lineMultiple-${key}`}
+				params={{ reel: props.cell.reel, row: props.cell.row, mark }}
 			/>
-		</Container>
+		{:else if !pieceRemoved('lineMultiples')}
+			<Container x={SYMBOL_SIZE * 0.32} y={-SYMBOL_SIZE * 0.32}>
+				<Text
+					anchor={0.5}
+					text={mark}
+					style={{
+						fontFamily: 'Arial',
+						fontWeight: 'bold',
+						fontSize: Math.round(SYMBOL_SIZE * 0.2),
+						fill: 0xffe14d,
+						stroke: { color: 0x000000, width: 4 },
+					}}
+				/>
+			</Container>
+		{/if}
 	{/if}
 </Container>

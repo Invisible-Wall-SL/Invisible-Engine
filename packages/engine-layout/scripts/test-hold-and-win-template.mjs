@@ -31,6 +31,7 @@ const bundled = await esbuild.build({
 			`export { isComponentMounted, sceneMountKey, trackComponentMount } from '../src/lib/mountedComponents.ts';`,
 			`export { reserveExpandingBoard, expandingBoardReserved, expandingBoardLiftRows } from '../src/lib/referenceLayouts/holdAndWin.ts';`,
 			`export { addedRowSeat } from '../../game-config/src/holdAndWin.ts';`,
+			`export { DEFAULT_INACTIVE_OVERLAY } from '../../game-config/src/coinBoard.ts';`,
 			`export { resolveReelGridFromNode } from '../src/lib/reelGrid.ts';`,
 			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, HOLD_AND_WIN_PIECE_SCREENS, SELF_MOUNTED_BANNER_SCREENS, bannerScreenFor, bannerScreenRemoved, bannerScreenShows, isSelfMountedBannerScreen, pieceScreenRemoved, withRemovedScreen } from '../src/lib/holdAndWinBanners.ts';`,
 			`export { engineOwnedOnly } from '../src/lib/engineOwnedOnly.ts';`,
@@ -1386,10 +1387,11 @@ assert(
 			json(fill.valueBindings) === json([{ target: 'alpha', param: 'alpha' }]) &&
 			json(inactive.params.map((p) => [p.key, p.default])) ===
 				json([
-					['color', 0],
-					['alpha', 0.6],
-				]),
-		'the Inactive Cell fills the cell in the Game Config colour (black at 0.6 by default)',
+					['color', parseInt(mod.DEFAULT_INACTIVE_OVERLAY.color.slice(1), 16)],
+					['alpha', mod.DEFAULT_INACTIVE_OVERLAY.alpha],
+				]) &&
+			fill.color === inactive.params[0].default,
+		'the Inactive Cell fills the cell in the Game Config colour (its default overlay, black at 0.6)',
 	);
 	const [label] = byId('flightLabel').root.children;
 	assert(

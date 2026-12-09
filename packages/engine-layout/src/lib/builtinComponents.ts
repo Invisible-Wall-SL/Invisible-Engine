@@ -1,5 +1,3 @@
-import { DEFAULT_INACTIVE_OVERLAY } from 'game-config';
-
 import { BUILTIN_REGION } from './builtinRegions';
 import { BUTTON_STATE_IMAGE_PARAMS } from './buttonStateImage';
 import {
@@ -3845,8 +3843,13 @@ export const INACTIVE_CELLS_DEF = stampDef(
 	'each inactive cell drawn as (blank = the coded colour)',
 );
 
-/** {@link DEFAULT_INACTIVE_OVERLAY} as a hex int. */
-const INACTIVE_COLOR = parseInt(DEFAULT_INACTIVE_OVERLAY.color.slice(1), 16);
+/**
+ * Game Config's default inactive overlay (`game-config` `DEFAULT_INACTIVE_OVERLAY`), restated: this
+ * file imports only within the package, as the current-games check reads it from a bare checkout.
+ * `test-hold-and-win-template.mjs` holds the two equal.
+ */
+const INACTIVE_COLOR = 0x000000;
+const INACTIVE_ALPHA = 0.6;
 
 /**
  * The coded colour over a coin board's inactive cell as plain nodes: one rect filling the cell, in
@@ -3886,7 +3889,7 @@ export const INACTIVE_CELL_DEF: ComponentDef = {
 		{
 			key: 'alpha',
 			kind: 'number',
-			default: DEFAULT_INACTIVE_OVERLAY.alpha,
+			default: INACTIVE_ALPHA,
 			label: 'opacity 0–1 (the Game Config’s)',
 		},
 	],
