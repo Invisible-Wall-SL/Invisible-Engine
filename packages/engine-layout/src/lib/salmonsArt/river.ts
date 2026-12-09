@@ -37,7 +37,7 @@ import type { SalmonsTextures } from './load';
 import { compassTile } from './regions';
 import { drawPropPiece, type DrawnPropNode } from './propDraw';
 import { seededRandom } from './random';
-import { CELL, K } from './scale';
+import { CELL, K, TREE_W } from './scale';
 import { TINT_ALPHA, tintOf, wetAt, type Wet } from './water';
 import { zoneFrames, type RiverZoneArt, type ZoneFrames } from './zoneArt';
 
@@ -119,7 +119,6 @@ const UNTINTED = '#ffffff';
 const colour = (hex: string) => parseInt(hex.slice(1), 16);
 /** The last cell out of a biome's forest wall (17, the original's). */
 const forestTo = (kind: SalmonsBiome) => kind.grass + kind.forest;
-const TREE_W = 96 * K;
 /** Rows of forest past the source and past the sea's margin (the old client's end caps). */
 const FOREST_CAP = 12;
 /** P10.16's band river (not the original's grid): cells of forest round its grass world. */
