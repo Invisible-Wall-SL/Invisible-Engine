@@ -54,6 +54,43 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+- 2026-12-04 — **A cue fired beside a screen timeline's play now shows.** A `parallel` firing an
+  author-named cue (`fireCue Light_Bonus`) and playing a SCREEN timeline started the rig's clip, and
+  the timeline's takeover (`driveScreen`: a remount on the new drive key, or a restart in place)
+  reset it a frame later, so the animation never showed; firing the cue alone worked. Open-bus
+  subscriptions now carry the screen they were made in (`SignalSource.subscribe(run, sceneId?)`,
+  tagged by `ComponentInstance`, `LayoutNodeView`'s scene-level cues and `ElementFxPlayer` from
+  `getSceneIdContext`; read back with `componentSignalListeners`). New
+  `apps/lines/src/game/cueRedelivery.ts`: an author-named cue (not a registered signal, not
+  `enter`) is kept for its frame with the subscriptions it reached; when a screen timeline takes
+  screen S that frame (only while S's own mount draws it, `onStage`), once the takeover has taken
+  effect (`tick()`) the cue is delivered again to S's subscriptions made since the fire — the
+  remounted or restarted ones — and to none other, so another screen and a subscription the
+  takeover kept never play twice. Either branch order works. Determinism, the emitter broadcast and
+  `fireCue{await}` timing are untouched, and a game shipping no screen timeline emits exactly as
+  before. Not covered: a NON-screen cinematic's own set copy mounts fresh after a cue that fired
+  earlier in the frame; nothing was reset there, so it is not this gap and is left as is. Gate:
+  `check:flow-cue-redelivery` (13). ⏳ Not browser-verified.
+- 2026-12-03 — **Instance nodes are judged against the latest component** (component placements no
+  longer pin a version; [component-editor](component-editor.md) 2026-12-03). `projectFlowInstances`
+  resolves every placement's latest def; `FlowInstanceDecl` lost `version`, `missing: 'version'`
+  and `unpinned`, and `withPlacedComponentVersions`, `unpinnedProjection` and `docNamesInstance`
+  are gone, so a flow naming no instance and one naming several load the same projection and no
+  node reads "loading pins…". The `/flow-v2` page still re-reads the projection when its tab is
+  shown again. Gates: `check:flow-instance-nodes` (63), `check:flow-instance-nodes-editor` (24),
+  `engine-flow-v2` `instanceNodes.fixture.ts`.
+- 2026-12-03 — **Autoplay countdown: `autoSpinsStart` / `autoSpinsEnd` lifecycle events**
+  (branch `claude/brave-rubin-eug0d5`). The countdown number already existed: a text box bound to
+  `autoSpinsRemaining` counts the picked N down to 0. What was missing was a moment to show it and a
+  moment to hide it. Per-instance "Shows during" is retired, so a new visibility gate was the wrong
+  tool; a first attempt added one and was reverted (it also changed three built-in defs' option lists,
+  which `test-hold-and-win-template` pins). Now `standardVocab` declares `autoSpinsStart` (payload
+  `count`, FLOAT, Infinity for `∞`) and `autoSpinsEnd`. `apps/lines` `Game.svelte` dispatches them
+  from an effect on `stateBet.autoSpinsCounter` leaving / returning to 0. The counter goes to 0 after
+  the last round (`updateAutoSpinsCounter` runs after `bet`), on `stopAutoSpins`, and on every limit,
+  so one edge covers every way a run ends. Neither event has a coded twin, so owning them suppresses
+  nothing. Recipe: `docs/tools/flow.md` (bet / auto-spin worked example). Guard: `check:hud-menu-pins`
+  asserts both are declared. ⏳ Not browser-verified in a running game.
 
 - 2026-11-09 — **The Flow v1 interpreter is retired; the default boot is a direct loading →
   basegame switch** (branch `engine-retire-flow-v1`, on `engine-playbook-single-dispatch`).

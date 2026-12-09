@@ -112,7 +112,7 @@ export function createWildRewrite(o) {
 	 * Deal the feature wilds onto a dealt board, in place: every one the draw put there is refilled
 	 * (the draw knows nothing of their reels), then each lands at its own rate, on its own reels.
 	 */
-	const land = (board, freeSpins) => {
+	const land = (board, freeSpins, forced) => {
 		for (const column of board)
 			column.forEach((cell, row) => {
 				if (names.includes(cell)) column[row] = pick();
@@ -122,11 +122,11 @@ export function createWildRewrite(o) {
 			for (const reel of wild.reels) {
 				if (rand() < EXPAND_RATE) landed = landOn(board, reel, wild.symbol) || landed;
 			}
-			if (force && !landed)
+			if (forced && !landed)
 				landOn(board, wild.reels[Math.floor(rand() * wild.reels.length)], wild.symbol);
 		}
 		const reels = growing ? (freeSpins ? growing.freeSpinReels : growing.reels) : [];
-		if (reels.length && (force || rand() < GROW_RATE)) {
+		if (reels.length && (forced || rand() < GROW_RATE)) {
 			landOn(board, reels[Math.floor(rand() * reels.length)], growing.symbol);
 		}
 	};
@@ -136,9 +136,9 @@ export function createWildRewrite(o) {
 	 * the FINAL board (for the count) and the wire events, which go before the spin's wins. Every
 	 * landed expanding wild expands, win or not, as the reference game's server does.
 	 */
-	const rewrite = (dealt, { freeSpins = false } = {}) => {
+	const rewrite = (dealt, { freeSpins = false, force: forceOnce = false } = {}) => {
 		const landed = dealt.map((column) => [...column]);
-		land(landed, freeSpins);
+		land(landed, freeSpins, force || forceOnce);
 		const board = landed.map((column) => [...column]);
 		const events = [];
 		const set = (reel, row, symbol) => {

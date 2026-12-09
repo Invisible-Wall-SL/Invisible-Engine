@@ -22,7 +22,6 @@ import {
 	spinsTabIssues,
 	usedContainerIds,
 	startupTapIssues,
-	docNamesInstance,
 	validateFlowDoc,
 	type FlowAddOns,
 	type FlowDoc,
@@ -30,7 +29,6 @@ import {
 	type FunctionLibraryDoc,
 } from 'engine-flow-v2';
 import {
-	collectComponentPins,
 	type ComponentDef,
 	type GameSettings,
 	type Scene,
@@ -49,7 +47,7 @@ import { composeFlowV2Vocab } from '$lib/flowV2Vocab';
 import { collectElementFxTargets } from '$lib/elementFxTargets';
 import { collectSceneCueNames } from '$lib/sceneCues';
 import { soundOptionsFor } from '$lib/soundOptions';
-import { listComponents, loadComponent } from './componentStorage';
+import { listComponents } from './componentStorage';
 import { loadDoc } from './editorStorage';
 import { isAuthoredFlowV2 } from './flowV2Export';
 import { loadFlowV2Library } from './flowV2LibraryStorage';
@@ -68,8 +66,7 @@ export type FlowPublishCheck =
 /**
  * Validate a v2 FlowDoc against a project's scenes, sound library and function library — pure, so
  * an offline check can run it over scaffold scenes. The doc is cloned before the container sync.
- * `components` are the defs the scenes place (latest, plus the pinned versions the caller loaded —
- * `withPlacedComponentVersions`), whose own cue names a flow may fire too and whose interfaces the
+ * `components` are the (latest) defs the scenes place, whose own cue names a flow may fire too and whose interfaces the
  * placed instances' Flow nodes are judged against (§6.3). `addOns` are the project's Game Config
  * add-ons (`flowAddOnsOf`); absent ⇒ the kind's vocabulary alone. `customFxKinds` are the custom
  * Element FX the game ships (`custom:<id>`), for the kind dropdown's list.
@@ -123,33 +120,6 @@ export function validateFlowV2Against(
 	];
 }
 
-/**
- * The project's defs plus the exact VERSIONS its placements pin (`collectComponentPins`), so an
- * instance node is judged against the interface the placement actually renders, not latest — the
- * bundle ships those versions the same way (`resolveReferencedDefs`). A pin the store has lost loads
- * nothing, and the projection then reports it (`instance-missing`).
- */
-export async function withPlacedComponentVersions(
-	projectKey: string,
-	scenes: readonly Scene[],
-	components: readonly ComponentDef[],
-	doc?: FlowDoc,
-): Promise<ComponentDef[]> {
-	// A flow with no instance node judges no interface: no extra read, no new way to fail (the
-	// no-instance path stays byte-for-byte the pre-7a one). The editor's loader passes its doc too,
-	// and re-reads the projection through `/api/flow-v2/instances` (no doc ⇒ every pin resolved)
-	// once the first instance node is placed, so a placement pinned below latest gets its exact
-	// interface before its first wire.
-	if (doc && !docNamesInstance(doc)) return [...components];
-	const pins = collectComponentPins(scenes.flatMap((s) => s.nodes ?? [])).filter(
-		(pin) => !components.some((def) => def.id === pin.id && def.version === pin.version),
-	);
-	const pinned = await Promise.all(
-		pins.map((pin) => loadComponent(pin.id, projectKey, pin.version)),
-	);
-	return [...components, ...pinned.filter((def): def is ComponentDef => def !== undefined)];
-}
-
 /** {@link validateFlowV2Against} with the project's stored scenes, sounds, Game Config add-ons and
  *  the shipped library. `config` stands in for the stored Game Config when given. */
 export async function validateFlowV2ForProject(
@@ -171,7 +141,7 @@ export async function validateFlowV2ForProject(
 		layout.scenes ?? [],
 		sounds,
 		library ?? { version: 2, functions: [] },
-		await withPlacedComponentVersions(projectKey, layout.scenes ?? [], components, doc),
+		components,
 		flowAddOnsOf(stored),
 		[],
 		resolveOutcome(stored),

@@ -138,7 +138,8 @@ MADE, _ = P.build(P.validate(PLACE, sheet=False), project_prefix=PREFIX, get=R2.
 
 
 def made_mask(part: str) -> np.ndarray:
-    return (MADE["images"][part][..., 3] > 0) & ~MADE["known"][part]
+    """What a fill makes of a part (`rig_frame_fill.made_of`): its made pixels but for its soft rim."""
+    return F.made_of(MADE, part)
 
 
 # The two quickest parts that hide enough to fill: the job guards run in seconds.
@@ -262,8 +263,8 @@ def g_capped() -> bool:
 
 
 def started(parts: list[str], quality: str = "patch") -> tuple[str, str]:
-    doc = F.start({**PLACE, "parts_to_redraw": parts, "seed": 3, "cutEtag": '"cut-1"', "quality": quality},
-                  prefix=PREFIX, user="u-author", run_on="local", run=False)
+    doc = F.start({**PLACE, "parts_to_redraw": parts, "seed": 3, "cutEtag": '"cut-1"', "quality": quality,
+                   "runOn": "local"}, prefix=PREFIX, user="u-author", run=False)
     return doc["fill"], F.fill_root(PREFIX, JOB, doc["fill"])
 
 

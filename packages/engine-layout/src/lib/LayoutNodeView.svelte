@@ -7,7 +7,14 @@
 		readElementFxEntries,
 	} from 'constants-shared/elementFx';
 
-	import type { EffectNode, LayoutNode, ResolvedTransform, Scene, TextStyle } from './types';
+	import type {
+		EffectNode,
+		LayoutNode,
+		RectShape,
+		ResolvedTransform,
+		Scene,
+		TextStyle,
+	} from './types';
 
 	export type Props = {
 		node: LayoutNode;
@@ -51,6 +58,7 @@
 	import { getContextLayout } from 'utils-layout';
 
 	import CatalogText from './CatalogText.svelte';
+	import ShapedRect from './ShapedRect.svelte';
 	import TextBox from './TextBox.svelte';
 	import SlicedSprite from './SlicedSprite.svelte';
 	import Tilemap from './Tilemap.svelte';
@@ -78,8 +86,9 @@
 		isCoverFitKind,
 	} from './coverTransform';
 	import { componentDesignSize } from './componentDesignSize';
+	import { spriteBoxFitSize } from './spriteBoxFit';
 	import { hostedComponentSpace } from './boundComponentCatalog';
-	import { resolveComponent } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import { resolveEffect } from './registerEffects';
 	import { foldFlipbookPlayback, resolveFlipbook } from './registerFlipbooks';
 	import { getComponentParams } from './componentParamsContext';
@@ -96,13 +105,14 @@
 		type ComponentSignalAnim,
 	} from './componentSignalContext';
 	import { getComponentSignal } from './registerComponentSignals';
+	import { getSceneIdContext } from './sceneIdContext';
 	import { getComponentStateAnims } from './componentStateAnimContext';
 	import { getComponentRigRest } from './componentRigRestContext';
 	import { getComponentFiredSignals } from './componentFiredSignalsContext';
 	import { getComponentSignalScope } from './componentSignalScopeContext';
 	import { handsOffToIdle, isNodeRevealed } from './signalGates';
 	import { needsHideSlot } from './hideSlot';
-	import { resolveBoundValue } from './componentParams';
+	import { boundTextOutline, resolveBoundValue } from './componentParams';
 	import { groupSlotRiders, splitSlotRiders } from './rigSlotRiders';
 	import { attachedEffectDrives, createNodeFold } from './nodeFold.svelte';
 	import DrivenEffectPlayer from './DrivenEffectPlayer.svelte';
@@ -253,6 +263,8 @@
 	// its subscriptions made again (they re-seed), its clocks (effects, flipbooks, Element FX, a coded
 	// part that does not restart itself) mounted afresh. Off such a screen it never changes.
 	const restart = getContextRestart();
+	// The screen this node is mounted in, which tags its cue subscriptions (`componentSignalListeners`).
+	const hostSceneId = getSceneIdContext();
 	// A screen mounted ahead of its first show (`<LayoutScene dormant>`): its coded parts and Element
 	// FX mount at that show, as they would with the screen.
 	const dormant = getContextDormant();
@@ -290,7 +302,7 @@
 						// why re-firing the clip already playing does not restart it (see `FlipbookCue`).
 						sceneFire += 1;
 						sceneSigAnim = { ...payload, loop, fire: sceneFire };
-					}),
+					}, hostSceneId),
 				);
 			}
 			return () => {
@@ -431,9 +443,7 @@
 	// space. Gated to a non-`game`/non-`background` host scene (a `game` scene already frames
 	// it; a `background` scene cover-fits) ⇒ every existing placement is byte-identical (parity).
 	const hostedDef = $derived(
-		node.kind === 'componentInstance'
-			? resolveComponent(node.componentId, node.componentVersion).def
-			: undefined,
+		node.kind === 'componentInstance' ? getComponent(node.componentId) : undefined,
 	);
 	const hostedSpace = $derived(hostedComponentSpace(hostedDef));
 	// A node something can hide keeps its place among its siblings in a slot that stays mounted
@@ -690,7 +700,7 @@
 		// before (parity).
 		const baked = node.coverBox;
 		if (baked && baked.width > 0 && baked.height > 0) return coverBoxTransform(baked);
-		const def = resolveComponent(node.componentId, node.componentVersion).def;
+		const def = getComponent(node.componentId);
 		if (!def) return undefined;
 		const assets = appContext.stateApp.loadedAssets;
 		// Intrinsic size of a leaf child. Sprite: the loaded texture's natural size,
@@ -833,7 +843,14 @@
 			'style.verticalAlign',
 			componentParams,
 		);
-		const overrides: Partial<TextStyle> = {};
+		const wordWrapWidth = resolveBoundValue(
+			node.paramBindings,
+			'style.wordWrapWidth',
+			componentParams,
+		);
+		const overrides: Partial<TextStyle> = boundTextOutline(node.paramBindings, componentParams);
+		if (typeof wordWrapWidth === 'number' && wordWrapWidth > 0)
+			overrides.wordWrapWidth = wordWrapWidth;
 		if (typeof fontFamily === 'string') overrides.fontFamily = fontFamily;
 		if (typeof fontSize === 'number') overrides.fontSize = fontSize;
 		if (typeof fill === 'number') overrides.fill = fill;
@@ -988,7 +1005,9 @@
 	);
 	// `keepAspect`: the sized box is a BOUNDING box the frame fits inside (pixi-svelte `contain`),
 	// so a per-instance frame of another shape is not stretched. Unset ⇒ stretch (parity).
-	const spriteContain = $derived(node.kind === 'sprite' && node.keepAspect === true);
+	const spriteContain = $derived(
+		node.kind === 'sprite' && node.keepAspect === true && node.boxFit === undefined,
+	);
 
 	// A `rect` is a vector flat fill (pixi `Graphics` rect) — it scales losslessly,
 	// so a full-screen dim sized large stays crisp. Its size is the node's own
@@ -1059,8 +1078,21 @@
 	// rect hands `<Rectangle>` exactly the props it did (its defaults draw a square, borderless fill).
 	const rectShape = $derived.by(() => {
 		if (node.kind !== 'rect') return {};
-		const shape: { borderRadius?: number; borderWidth?: number; borderColor?: number } = {};
+		const shape: {
+			borderRadius?: number;
+			borderWidth?: number;
+			borderColor?: number;
+			backgroundAlpha?: number;
+			shape?: RectShape;
+			slices?: number;
+		} = {};
+		if (node.shape !== undefined) {
+			shape.shape = node.shape;
+			const slices = resolveBoundValue(node.paramBindings, 'slices', componentParams);
+			shape.slices = typeof slices === 'number' ? slices : node.slices;
+		}
 		if (node.borderRadius !== undefined) shape.borderRadius = node.borderRadius;
+		if (node.fillAlpha !== undefined) shape.backgroundAlpha = node.fillAlpha;
 		if (node.borderWidth !== undefined) {
 			shape.borderWidth = node.borderWidth;
 			shape.borderColor =
@@ -1210,6 +1242,21 @@
 		return tex?.width && tex.height ? { w: tex.width, h: tex.height } : undefined;
 	};
 
+	// A sprite's `boxFit` picks which axes of its box the art fills; absent ⇒ the box as before.
+	const spriteFit = $derived(
+		node.kind === 'sprite' && node.boxFit && !bg
+			? spriteBoxFitSize(
+					node.boxFit,
+					transform,
+					{ x: sizeScaleX, y: sizeScaleY },
+					textureSize(spriteKey, spriteFallbackKey),
+				)
+			: undefined,
+	);
+	const spriteWidth = $derived(spriteFit ? spriteFit.width : sizedWidth);
+	const spriteHeight = $derived(spriteFit ? spriteFit.height : sizedHeight);
+	const spriteScale = $derived(spriteFit ? undefined : sizedScale);
+
 	/**
 	 * The rect a live `fill` reveals, in the node's local space — measured from the size the branch
 	 * draws: its explicit width/height (scale folded in), else the art's natural size × scale. A
@@ -1245,8 +1292,10 @@
 				);
 			}
 		} else return undefined;
-		const width = sizedWidth ?? (natural ? natural.w * (sizedScale?.x ?? 1) : undefined);
-		const height = sizedHeight ?? (natural ? natural.h * (sizedScale?.y ?? 1) : undefined);
+		const boxWidth = node.kind === 'sprite' ? spriteWidth : sizedWidth;
+		const boxHeight = node.kind === 'sprite' ? spriteHeight : sizedHeight;
+		const width = boxWidth ?? (natural ? natural.w * (sizedScale?.x ?? 1) : undefined);
+		const height = boxHeight ?? (natural ? natural.h * (sizedScale?.y ?? 1) : undefined);
 		if (width === undefined || height === undefined) return undefined;
 		const ax = transform.anchor?.x ?? 0;
 		const ay = transform.anchor?.y ?? 0;
@@ -1470,9 +1519,9 @@
 							fallbackKey={spriteFallbackKey}
 							mode={node.slice}
 							anchor={transform.anchor}
-							scale={sizedScale}
-							width={sizedWidth}
-							height={sizedHeight}
+							scale={spriteScale}
+							width={spriteWidth}
+							height={spriteHeight}
 							tint={spriteTint}
 							{blendMode}
 						/>
@@ -1481,9 +1530,9 @@
 							key={spriteKey}
 							fallbackKey={spriteFallbackKey}
 							anchor={transform.anchor}
-							scale={sizedScale}
-							width={sizedWidth}
-							height={sizedHeight}
+							scale={spriteScale}
+							width={spriteWidth}
+							height={spriteHeight}
 							contain={spriteContain}
 							tint={spriteTint}
 							{blendMode}
@@ -1501,12 +1550,12 @@
 					x={posX}
 					y={posY}
 					anchor={transform.anchor}
-					scale={sizedScale}
+					scale={spriteScale}
 					rotation={transform.rotation}
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
-					width={sizedWidth}
-					height={sizedHeight}
+					width={spriteWidth}
+					height={spriteHeight}
 					tint={spriteTint}
 					{blendMode}
 				/>
@@ -1517,12 +1566,12 @@
 					x={bg ? bg.x : posX}
 					y={bg ? bg.y : posY}
 					anchor={bg ? { x: 0.5, y: 0.5 } : transform.anchor}
-					scale={bg ? bg.scale : sizedScale}
+					scale={bg ? bg.scale : spriteScale}
 					rotation={transform.rotation}
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
-					width={bg ? undefined : sizedWidth}
-					height={bg ? undefined : sizedHeight}
+					width={bg ? undefined : spriteWidth}
+					height={bg ? undefined : spriteHeight}
 					contain={bg ? undefined : spriteContain}
 					tint={spriteTint}
 					{blendMode}
@@ -1549,7 +1598,7 @@
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
 				>
-					<Rectangle
+					<ShapedRect
 						anchor={transform.anchor ?? { x: 0.5, y: 0.5 }}
 						width={rectWidth}
 						height={rectHeight}
@@ -1559,7 +1608,7 @@
 					<Rectangle isMask={fillRect !== undefined} {...fillRect ?? NO_MASK} />
 				</Container>
 			{:else}
-				<Rectangle
+				<ShapedRect
 					x={rectCover ? rectCover.x : posX}
 					y={rectCover ? rectCover.y : posY}
 					anchor={rectCover ? { x: 0.5, y: 0.5 } : (transform.anchor ?? { x: 0.5, y: 0.5 })}

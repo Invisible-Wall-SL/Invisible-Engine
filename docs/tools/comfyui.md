@@ -63,6 +63,14 @@ The panel has two shapes depending on how the launcher is configured:
      "low" on all of them in a region where most were not rentable — a vague badge is
      worse than none, because it looks like an answer.)
 
+   - **When RunPod can't say**, an orange chip names why instead of a status — hover it for
+     the full sentence and what to do: **no API key**, **key refused** (the key was revoked
+     or rotated), **rate limited** (the launcher waits as long as RunPod asks, then reads
+     again), **RunPod error**, **RunPod unreachable**, **API changed** (RunPod renamed a
+     field the launcher reads) or **pod not found** (that pod was deleted or migrated:
+     **Re-link** or remove it in Admin → Settings). A pod that is gone, or a refused key,
+     shows no **Start**, since it could only fail.
+
    Under the badge each row shows the card's **Cost/hr**, **VRAM** and **Processor**,
    read live from RunPod — so you pick by what the job needs (does the model fit? what
    does an hour cost?) rather than by the label alone. A figure RunPod doesn't report is
@@ -190,9 +198,20 @@ Settings → "ComfyUI R&D pod fleet"**. There an admin can:
 - **Add / remove pods** — each pod is a **pod id** (the RunPod pod id) plus a **label**
   (e.g. "RTX 4090"). The ComfyUI URL is derived from the id automatically, so there's
   no per-pod URL to enter. "Save fleet" persists the list; a live status badge next to
-  each row reflects the last probe. The fleet is stored in the launcher's settings
+  each row reflects the last probe, and names why when RunPod can't say (hover it). The fleet is stored in the launcher's settings
   (`app_settings` key `runpodPods`); a legacy single `RUNPOD_POD_ID` env still shows up
   as a synthesized "Default" pod when the list is empty.
+- **Migrate a pod** that will not start ("not enough free GPUs") — the arrow icon on a
+  saved, **stopped** row. It makes a new pod with the same image, GPU type, ports, env and
+  Network Volume on a machine with a free GPU, moves the fleet entry (same label, same place)
+  to the new pod id, and deletes the old pod. Everything on the volume (`/workspace`: models,
+  custom nodes) is kept; anything installed only inside the old pod's container is not. The
+  new pod starts running, and idle auto-stop stops it later as usual. If the card is sold out
+  in the volume's data centre too, nothing changes and the message says so.
+- **Re-link a pod** that was migrated in the RunPod console — the link icon on a saved row.
+  It lists the account's pods that are not already in the fleet (a pod with the same name is
+  offered first). Pick one to point the entry at it. Re-link creates and deletes no pod; if
+  the old pod still exists, delete it in the RunPod console.
 - **Configure idle auto-stop** — the enable toggle + idle minutes (default 20) for the
   watchdog described below.
 

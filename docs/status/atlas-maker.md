@@ -117,6 +117,18 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-04 — **The tunnel's Cloudflare Access token no longer goes to RunPod pods.** With ⚙ Run
+  generation on = RunPod, ⟳ Refresh model lists probed each running pod
+  (`https://<podId>-8189.proxy.runpod.net`, or a pinned `COMFY_CATALOG_URL`) with `CF_HEADERS`, the
+  shared tunnel's `CF-Access-Client-Id` / `-Secret`, then read its `/object_info` with them; the
+  blueprint importers' node-contract reads (`comfy_specs._read_class`) did the same. That token
+  belongs to our own tunnel and reached a third-party host over HTTPS. Now
+  `comfy_catalog.probe_headers(target)` decides the headers: "pod" (pinned or discovered) gets the
+  User-Agent only (`POD_HEADERS`), "local" (the tunnel) keeps `CF_HEADERS`. All three reads use it.
+  `test_comfy_catalog.py` 108 assertions (was 102): the fake tunnel headers now carry a fake token,
+  and a guard sees every request to a pod carry the UA and no `CF-Access-*` header, and every
+  request to the tunnel carry the token. Five planted mutants, each putting the token back at one
+  site (or taking it off the tunnel), all go red.
 - 2026-11-21 — **`POST /rig-from-frame`: the Rigger's frame-to-rig cut** (`rig_from_frame.py`,
   [frame-to-rig §12](../design/frame-to-rig.md)). A CPU job inline like `/lipsync`, called by the
   launcher's `/api/rigger/from-frame` with an `api` token: SAM 2.1 small and MediaPipe's multiclass

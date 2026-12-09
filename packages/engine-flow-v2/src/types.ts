@@ -757,7 +757,7 @@ export interface ContainerEventDecl {
 
 // ---------------------------------------------------------------------------
 // §6.3 — placed component instances (Rive plan §6.2, Phase 7). A `componentInstance` node's pins
-// come from the INTERFACE of the instance's pinned `ComponentDef` version: what Flow can set or
+// come from the INTERFACE of the instance's `ComponentDef` (the latest, the one it draws): what Flow can set or
 // fire (inputs), what the component tells Flow (events) and what Flow can read (values). The
 // shape is structural — engine-layout derives it from the def (`componentInterface`) and the
 // launcher projects it per placed instance; this package never reads a `ComponentDef`.
@@ -802,17 +802,10 @@ export interface FlowInstanceDecl extends InstanceRef {
 	/** The author's name for the placement (the node's label) — the palette caption. */
 	name: string;
 	componentId: string;
-	/** The pinned `ComponentDef.version`; absent ⇒ latest. */
-	version?: number;
 	interface: InstanceInterface;
-	/** Set when the def (or the exact pinned version) could not be resolved: the pins are then
-	 *  derived from nothing and the validator reports `instance-missing`. */
-	missing?: 'def' | 'version';
-	/** The interface is the LATEST version's, standing in for the pinned one's: the projection was
-	 *  taken without the pinned snapshots (a flow naming no instance loads none). The editor shows
-	 *  no version warning, marks no wire or pin stale, and re-reads the exact pins once a node names
-	 *  the placement. */
-	unpinned?: true;
+	/** Set when the def could not be resolved: the pins are then derived from nothing and the
+	 *  validator reports `instance-missing`. */
+	missing?: 'def';
 }
 
 /** One component a spawn layer may spawn, as Flow sees it. */

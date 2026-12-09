@@ -696,15 +696,9 @@
 			{#if instanceDecl}
 				<p class="hint">
 					<strong>{instanceDecl.name}</strong> on screen <code>{node.container}</code> — component
-					<code>{instanceDecl.componentId}</code>{instanceDecl.version !== undefined
-						? ` v${instanceDecl.version}`
-						: ' (latest)'}.
-					{#if instanceDecl.unpinned}
-						<strong>Loading the pinned version's pins…</strong>
-					{:else if instanceDecl.missing === 'def'}
+					<code>{instanceDecl.componentId}</code>.
+					{#if instanceDecl.missing}
 						<strong>Its component is not in this project</strong> — restore it in the Scene Editor.
-					{:else if instanceDecl.missing === 'version'}
-						<strong>Its pinned version no longer exists</strong> — update the instance in the Scene Editor.
 					{/if}
 				</p>
 				<button

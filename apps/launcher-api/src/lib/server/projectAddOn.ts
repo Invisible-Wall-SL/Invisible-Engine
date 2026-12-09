@@ -113,11 +113,12 @@ async function guarded(write: () => Promise<AddOnPart>): Promise<AddOnPart> {
 	}
 }
 
-/** The pot a node draws, if it is a Pot Meter. */
-const meterOf = (node: LayoutNode): unknown =>
-	node.kind === 'componentInstance' && node.componentId === 'potMeter'
-		? node.params?.meter
-		: undefined;
+/** The pot a node draws: a Pot Meter's, or that of a node bound to its part (the template's pots). */
+const meterOf = (node: LayoutNode): unknown => {
+	if (node.kind === 'componentInstance' && node.componentId === 'potMeter')
+		return node.params?.meter;
+	return node.bind?.component === 'PotMeter' ? node.bind.props?.meter : undefined;
+};
 
 /** Every node of `nodes`, containers' children included. */
 function* allNodes(nodes: readonly LayoutNode[]): Generator<LayoutNode> {

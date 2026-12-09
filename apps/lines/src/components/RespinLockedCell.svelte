@@ -4,12 +4,14 @@
 	import {
 		CELL_TILE_SIZE,
 		LOCKED_CELL_SCOPE_KIND,
+		LOCKED_PLATE_INSET,
 		type ComponentInstanceNode,
 	} from 'engine-layout';
 	import { ComponentInstance, setComponentSignalScope } from 'engine-layout/svelte';
 	import { scopeOf } from 'utils-event-emitter';
 
 	import { getContext } from '../game/context';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { cellWindow, getSymbolSeat } from '../game/stateGame.svelte';
 	import {
 		markInsideRespinLockedCell,
@@ -28,9 +30,10 @@
 	 * ONE LOCKED cell of an expanding respin board (design §7 11b) — a row not yet open. It holds
 	 * nothing and never spins; it shows the authored `lockedRow` look (`respinLockedLook`): its
 	 * `lockedComponent` drawn on the cell, else its art, else the coded overlay — a dark panel marked
-	 * LOCKED. Sized to the cell's own box, at its seat (`respinSeatRow`, so a row added above the
-	 * base rows sits there), like a respin cell's tile. While its row fades open
-	 * (`stateRespinBoard.unlockingTo`) it fades out.
+	 * LOCKED — unless the author deleted the template's Locked rows screen (`pieceRemoved`). Sized to
+	 * the cell's own box, at its seat (`respinSeatRow`, so a row added above the base rows sits there),
+	 * like a respin cell's tile. While its row fades open (`stateRespinBoard.unlockingTo`) it fades
+	 * out.
 	 *
 	 * The component hears signals scoped `row:<data row>` (the cell's own row, as the wire numbers it),
 	 * so a component opening plays the `open` of that row's cells only.
@@ -46,7 +49,6 @@
 	const scale = $derived(seat.scale === 1 ? undefined : seat.scale);
 	const look = $derived(respinLockedLook());
 	const alpha = $derived(props.row < stateRespinBoard.unlockingTo ? respinUnlockFade.current : 1);
-	const INSET = 0.06;
 	const fit = $derived({ x: columnPitch / CELL_TILE_SIZE, y: cellHeight / CELL_TILE_SIZE });
 
 	const lockedNode = (componentId: string): ComponentInstanceNode => ({
@@ -75,11 +77,11 @@
 			height={cellHeight}
 			tint={look.tint ?? 0xffffff}
 		/>
-	{:else}
+	{:else if !pieceRemoved('lockedRows')}
 		<Rectangle
 			anchor={0.5}
-			width={columnPitch * (1 - INSET)}
-			height={cellHeight * (1 - INSET)}
+			width={columnPitch * (1 - LOCKED_PLATE_INSET)}
+			height={cellHeight * (1 - LOCKED_PLATE_INSET)}
 			borderRadius={12}
 			backgroundColor={0x000000}
 			backgroundAlpha={0.55}

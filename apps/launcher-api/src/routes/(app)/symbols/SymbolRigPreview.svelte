@@ -23,11 +23,13 @@
 		size: number;
 		/** Reports the bundle's animation names once loaded (drives the cell editor). */
 		onAnimations?: (names: string[]) => void;
+		/** Reports a bundle that could not be loaded (the preview then says "no rig"). */
+		onFailed?: () => void;
 		/** Bumped by the page's "Reload from R2" — re-fetches the skeleton + pages
 		 *  (with a fresh `?v=`) so a re-exported bundle refreshes without a reload. */
 		reloadToken?: number;
 	}
-	let { assetKey, animationName, size, onAnimations, reloadToken = 0 }: Props = $props();
+	let { assetKey, animationName, size, onAnimations, onFailed, reloadToken = 0 }: Props = $props();
 
 	let canvas: HTMLCanvasElement | null = $state(null);
 	let gl: WebGLRenderingContext | null = null;
@@ -82,6 +84,8 @@
 	// (re-fetching the descriptor + skeleton + pages with the new `?v=`) for the
 	// SAME bundle key, exactly as a key change would.
 	let loadedKey = '';
+	/** Set on unmount: a load that lands afterwards is dropped, and reports nothing. */
+	let destroyed = false;
 	const wantKey = $derived(`${assetKey}\n${reloadToken}`);
 	async function ensure(): Promise<void> {
 		// Canvas/GL not ready yet → don't claim the key; retry next frame.
@@ -91,13 +95,14 @@
 		teardownInstance();
 		status = 'loading';
 		const inst = await loadRigInstance(assetKey, gl, reloadToken);
-		if (loadedKey !== wantKey) {
-			// A newer key won the race — drop this stale instance.
+		if (destroyed || loadedKey !== wantKey) {
+			// The preview went away, or a newer key won the race — drop this stale instance.
 			if (inst) disposeRigInstance(inst);
 			return;
 		}
 		if (!inst) {
 			status = 'error';
+			onFailed?.();
 			return;
 		}
 		if (!renderer && canvas) renderer = createSceneRenderer(canvas, gl);
@@ -215,6 +220,7 @@
 	onMount(() => {
 		raf = requestAnimationFrame(frame);
 		return () => {
+			destroyed = true;
 			if (raf) cancelAnimationFrame(raf);
 			teardownInstance();
 			try {

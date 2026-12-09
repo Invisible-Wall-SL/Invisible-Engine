@@ -22,14 +22,20 @@ export type InfoSymbolIcon = {
 	sizeRatios: { width: number; height: number };
 };
 
-/** One block of a rules page (`game-config`'s `GameInfoBlock`): `icon` a symbol id drawn beside it
- *  (its static art from {@link InfoManifest.symbols}); `figure` printed after the heading — `value`
- *  as given, `unit` translated. */
+/** One block of a rules page (`game-config`'s `GameInfoBlock`): its `picture` — a symbol (its
+ *  static art from {@link InfoManifest.symbols}), an atlas region (`key`, the scoped
+ *  `<manifest>::<region>` ref) or an info image the game ships (`key`, its file name; registered
+ *  with `engine-layout` `registerInfoShots`) — drawn at `pictureSize` on `pictureSide` (absent ⇒
+ *  medium, left; large, above for an image); `figure` printed after the heading — `value` as
+ *  given, `unit` translated. */
 export type InfoBlock = {
 	id: string;
 	heading: string;
 	body: string;
-	icon?: string;
+	picture?:
+		{ kind: 'symbol'; id: string } | { kind: 'art'; key: string } | { kind: 'image'; key: string };
+	pictureSize?: 'small' | 'medium' | 'large';
+	pictureSide?: 'left' | 'right' | 'above';
 	figure?: { value: string; unit?: string };
 };
 
@@ -46,8 +52,18 @@ export type InfoTheme = {
 	titleColor?: number;
 	textColor?: number;
 	accentColor?: number;
+	/** The rule headings; absent ⇒ the title colour. */
+	headingColor?: number;
 	dimColor?: number;
 	dimAlpha?: number;
+	/** Per coded layout kind, where the page and its dim stop, in design px up from the bottom of the
+	 *  standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_BOTTOM` (above the whole
+	 *  stock HUD). */
+	bottom?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
+	/** Per coded layout kind, where the page stops on its right, in design px in from the right edge
+	 *  of the standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_RIGHT` (left of the
+	 *  stock HUD's side column on landscape, none elsewhere). */
+	right?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
 };
 
 export type InfoManifest = {

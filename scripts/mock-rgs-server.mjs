@@ -53,6 +53,14 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
+import {
+	answerForceRoutes,
+	boardWithSymbolWin,
+	parseBaseForce,
+	symbolWinEntries,
+	symbolWinPath,
+	winEntries,
+} from './mock-force.mjs';
 import { createPlatformJackpot } from './mock-platform-jackpot.mjs';
 import { createWildRewrite } from './mock-wild-rewrite.mjs';
 
@@ -937,6 +945,9 @@ export function createMockRgs(opts = {}) {
 	const forceRetrigger =
 		freeSpinsOn && (opts.forceRetrigger ?? process.env.FORCE_RETRIGGER === '1');
 	const label = opts.label ?? 'mock';
+	/** Whether a client may hold a forced round (`…/force`, `scripts/mock-force.mjs`). The test server
+	 *  allows it on an authoring mock only, never on the one a runtime game's players use. */
+	const allowForce = opts.allowForce !== false;
 	/** Silence the per-request line. For gates, which spin hundreds of rounds and bury their own
 	 *  output under it — never for the CLI or the test server, where it is the only trace there is. */
 	const quiet = opts.quiet === true;
@@ -1472,7 +1483,8 @@ export function createMockRgs(opts = {}) {
 	};
 
 	/** The wild rewrite of one spin's dealt board (`wildRewrite`), or null on a game without it. */
-	const rewriteWilds = (dealt, freeSpins) => wildRewrite?.rewrite(dealt, { freeSpins }) ?? null;
+	const rewriteWilds = (dealt, freeSpins, force = false) =>
+		wildRewrite?.rewrite(dealt, { freeSpins, force }) ?? null;
 
 	/**
 	 * The cells a win list actually paid on, in the mock's own VISIBLE-grid coordinates (the client
@@ -2195,12 +2207,16 @@ export function createMockRgs(opts = {}) {
 						});
 					}
 					session.balance -= total;
+					const heldForce = session.force;
+					session.force = null;
 					pendingRound = {
 						id: makeRoundId(),
 						betPerLine,
 						total,
 						/** What every win is priced on — `total` less any premium the option carried. */
 						baseTotal,
+						/** The session's held force (`…/force`), spent on this round. */
+						force: heldForce?.force ?? null,
 						/** A bought option: this round's play enters the feature. */
 						isBuy: table ? table.buys[option] : false,
 						/** The `betModes` key the option sells — the overlay's buy routes read it. */
@@ -2273,12 +2289,16 @@ export function createMockRgs(opts = {}) {
 								: stackedDeal
 									? spinReelsStacked()
 									: spinReels('freegame');
-						if (forceRetrigger && !game && !strips && pendingRound.bonus.played === 0)
+						const retrigger = forceRetrigger || pendingRound.force?.retrigger === true;
+						if (retrigger && !game && !strips && pendingRound.bonus.played === 0)
 							forceTriggerSymbols(fsReels);
 						const special = pendingRound.bonus.special;
 						// The host's own free spins land, expand and grow like a base spin; an imported
 						// mode and the Book-of special play by their own rules.
-						const fsRewritten = game || strips || special ? null : rewriteWilds(fsReels, true);
+						const fsRewritten =
+							game || strips || special
+								? null
+								: rewriteWilds(fsReels, true, pendingRound.force?.wilds === true);
 						if (fsRewritten) fsRewritten.landed.forEach((reel, i) => (fsReels[i] = reel));
 						pendingRound.reels = fsReels;
 						// During the feature the special pays scatter-style too, as the book mock declares it.
@@ -2409,13 +2429,19 @@ export function createMockRgs(opts = {}) {
 					// A round that enters the feature anyway (bought, `FORCE_TRIGGER`) is never forced to pay,
 					// and does not use up a `WIN_X` entry.
 					// The add-on's `feature` force enters it like `FORCE_TRIGGER`.
-					const hostFeature = freeSpinsOn && turn?.hostFeature === true;
+					// The debug window's held `feature` enters it the same way.
+					const hostFeature =
+						freeSpinsOn && (turn?.hostFeature === true || pendingRound.force?.feature === true);
 					const entersAnyway =
 						pendingRound.isBuy || pendingRound.potsBought || forceTrigger || hostFeature;
-					const forcedX = entersAnyway ? undefined : winX[baseSpinsDealt++];
+					const symbolWin = entersAnyway ? undefined : pendingRound.force?.symbolWin;
+					const forcedX =
+						entersAnyway || symbolWin
+							? undefined
+							: (pendingRound.force?.winX ?? winX[baseSpinsDealt++]);
 					const dealBase = () => (stackedDeal ? spinReelsStacked() : spinReels('basegame'));
 					const shuffled =
-						entersAnyway || forcedX !== undefined
+						entersAnyway || forcedX !== undefined || symbolWin
 							? dealBase()
 							: boostedBase(dealBase, pendingRound);
 					// The forced win must not open the feature, so the board it builds holds no trigger
@@ -2423,8 +2449,14 @@ export function createMockRgs(opts = {}) {
 					// the default 3+ SCAT rule that is exactly the scatter-free board it always built.
 					const nonTrigger = LINE_POOL.filter((symbol) => symbol !== triggerSymbol);
 					const forcedPool = nonTrigger.length ? nonTrigger : LINE_POOL;
-					const dealt =
-						forcedX === undefined
+					const dealt = symbolWin
+						? boardWithSymbolWin(shuffled, {
+								...symbolWin,
+								path: symbolWinPath(shuffled, { winModel, payline: paylines[0] }),
+								others: forcedPool,
+								clear: [triggerSymbol, ...WILD_SYMBOLS],
+							})
+						: forcedX === undefined
 							? shuffled
 							: boardPayingAtLeast(shuffled, {
 									symbols: forcedPool,
@@ -2445,7 +2477,7 @@ export function createMockRgs(opts = {}) {
 							? forceTriggerSymbols(dealt)
 							: dealt;
 					// Land → expand → grow: `reels` is the landed board, the wins are the final board's.
-					const rewritten = rewriteWilds(triggered, false);
+					const rewritten = rewriteWilds(triggered, false, pendingRound.force?.wilds === true);
 					const reels = rewritten?.landed ?? triggered;
 					pendingRound.reels = reels;
 					const lineWins = evaluatePayWins(rewritten?.board ?? reels, pendingRound);
@@ -2598,6 +2630,60 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 200, { events, platform });
 	};
 
+	/** The held force (`scripts/mock-force.mjs`): what this game can be forced to deal. */
+	/** The symbols a forced symbol win may pay (never the trigger), each up to `symbolWinMax`. */
+	const symbolWinRows = LINE_POOL.filter((symbol) => symbol !== triggerSymbol).map((symbol) => [
+		symbol,
+		payRowOf(evalOpts, symbol),
+	]);
+	const symbolWinMax =
+		winModel === 'lines' || winModel === 'ways'
+			? reelCount
+			: rowHeights.reduce((sum, rows) => sum + rows, 0);
+	const symbolWinMin =
+		winModel === 'cluster'
+			? clusterOpts.minCluster
+			: winModel === 'scatter'
+				? Math.max(2, Math.round(Number(scatterPaysOpts.minCount)))
+				: 1;
+	const symbolWinMenu = symbolWinEntries(symbolWinRows, symbolWinMax, symbolWinMin);
+	const forceCan = {
+		feature: freeSpinsOn,
+		retrigger: freeSpinsOn,
+		wilds: Boolean(wildRewrite),
+		symbolWin: (symbol, count) =>
+			symbolWinMenu.some((entry) => entry.spec === `symbol:${symbol}:${count}`)
+				? null
+				: `the paytable prices no ${count} × ${symbol}`,
+	};
+	const forceRoutes = {
+		hold: (sid, spec) => {
+			const session = getSession(sid);
+			if (!spec) {
+				session.force = null;
+				return { status: 200, body: { ok: true, sid, force: null } };
+			}
+			const parsed = parseBaseForce(spec, forceCan);
+			if (parsed.errors) return { status: 400, body: { ok: false, errors: parsed.errors } };
+			session.force = { spec, force: parsed.force };
+			return { status: 200, body: { ok: true, sid, force: parsed.force } };
+		},
+		menu: () => [
+			...winEntries(),
+			...symbolWinMenu,
+			...(forceCan.feature
+				? [
+						{ spec: 'feature', label: 'Free spins', group: 'Bonus' },
+						{ spec: 'feature,retrigger', label: 'Free spins + retrigger', group: 'Bonus' },
+					]
+				: []),
+			...(forceCan.wilds
+				? [{ spec: 'wilds', label: 'Feature wilds land', group: 'Specials' }]
+				: []),
+		],
+		held: (sid) => getSession(sid).force?.spec ?? null,
+	};
+
 	/** Path-agnostic dispatcher. `url` is a parsed URL; routes match by suffix. */
 	const handle = async (req, res, url) => {
 		if (req.method === 'OPTIONS') return sendCorsPreflight(req, res);
@@ -2612,6 +2698,8 @@ export function createMockRgs(opts = {}) {
 			return sendJson(req, res, 200, getSession(sid));
 		}
 
+		if (answerForceRoutes({ req, res, url, send: sendJson, allowForce, ...forceRoutes })) return;
+
 		if (req.method === 'POST' && pathEndsWith(url.pathname, '/rgs/engine')) {
 			try {
 				return await handleEngine(req, res, url);
@@ -2624,7 +2712,7 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 404, { error: 'not found' });
 	};
 
-	return { handle, sessions, startBalance, seed };
+	return { handle, sessions, startBalance, seed, forceRoutes };
 }
 
 // ---------- standalone CLI entry (local dev) ----------

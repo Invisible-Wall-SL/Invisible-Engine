@@ -143,7 +143,6 @@ Shipped capabilities on `main`:
      Update re-opens on v2; Detach turns it into an editable timeline. A non-admin sees no Promote.
      A link opened in `/rigger` and saved there is refused ("detach it first"). Publish a project
      with a placed starter and see it play in the game.
-   - **Badge.** A placed shared component pinned below its latest shows **↑ vN** on its Outline row.
    - **Data tab** (Components side): inputs, signals, events, params and bound values match the
      component; clicking a bound value selects its node.
    - **Library.** The search narrows every section (an open atlas also by region name); the type
@@ -171,6 +170,48 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-04 — **Info page seeds are laid out per layout, from the page's foot** (game-info-pages
+  Phase 5 follow-up; engine detail in [engine.md](engine.md)). **＋ Add screen ▾ → Info pages** now
+  seeds for every layout of the project's profile (`missingInfoPageScenes(…, activeProfile)`): the
+  title, page line and list hang from the top of each layout's box and the list ends above Game
+  Config's page bottom there; a stacked layout gets ‹ page › as a row above the list. A repeater's
+  scroll box is sized per layout by the layout's `width` / `height` override
+  (`repeaterPlaceholderGrid({ layoutType })` in the canvas, the selection box and the text layer),
+  so portrait shows its taller list. The sample rules list takes the heading colour the game feeds
+  (heading ⇒ title ⇒ accent). The game clips an info screen at the live page bottom; the canvas
+  does not draw that line, and the seeded dim covers the whole frame. Gates: `check:info-screens`,
+  `check:game-info-harvest`; svelte-check at baseline. Canvas not re-rendered in a browser.
+- 2026-12-04 — **Sprites choose which axes of their box they fill.** A placed sprite always
+  stretched to its width × height. New sprite field `boxFit` (`'none' | 'width' | 'height'`,
+  absent ⇒ stretch both, so every existing game is unchanged), shown in Properties → Sprite as
+  **Fill X** / **Fill Y**: one axis on fills that side and keeps the art's ratio on the other,
+  both off draws the art at its natural size × scale. One rule, `spriteBoxFitSize`
+  (`engine-layout/spriteBoxFit.ts`), sizes it in the game (`LayoutNodeView`, the Salmons
+  `propDraw`) and in the editor (`boxFitTransform` in `EditorCanvas`, the prop stage pictures);
+  `keepAspect` applies only while both fill. Gate: `packages/engine-layout/spriteBoxFit.fixture.ts`.
+- 2026-12-04 — **Rigs and text draw at their own place in the layer order.** Inside one depth
+  segment the editor stacks 2D → rig → text → FX, so a sprite after a rig or text, or a rig after
+  text, drew under it although the game draws it on top. `depthSegments` now gives each node's art
+  a surface rank and starts a new segment whenever art comes on a lower surface than art already in
+  the segment (the FX rule is one case of this). The rank comes from the art the renderers resolve:
+  a coded text anchor is text, a bound anchor or part whose stand-in is a rig is a rig (the canvas
+  passes `DepthArt`, which resolves it the way `EditorRigLayer` does), a reel board with rig
+  symbols spans 2D and rig, and a repeater spans 2D up to the top of its cards (text when a card
+  def holds text, rig when a count repeater's card holds a rig). Both the Screens and Components
+  sides use the one split (`screenSegments` in `EditorCanvas.svelte`); a screen already in surface
+  order stays one segment keyed by its id, and no new WebGL context opens. Gate:
+  `check:depth-segments` (new cases for rig/text splits, nested components, a rig-skinned part, a
+  bone rider, repeater cards). NOT browser-verified.
+- 2026-12-03 — **A placed component always draws its latest saved version** (owner request;
+  reverses the 2026-10-22 "draws the version it pins" and the outdated flag). The canvas, its rig,
+  text and effect layers, the selection box and the depth split resolve every placement to the
+  latest def (`instanceDef`); the page no longer loads older versions (`componentPins.client.ts`
+  and `pinnedDefKey` are gone). Properties shows the component's version with no "pinned" text,
+  amber note or **↑ Update to latest**; the Outline's **↑ vN** badge is gone. Placing a component
+  (drop, palette, *Link to component*) writes no `componentVersion`, and loading a doc drops the
+  legacy ones (`withoutComponentVersions`, `layoutTree.client.ts`) so the next save cleans them.
+  The game and the bake follow the same rule; detail in [component-editor](component-editor.md).
+  Gate: `check:editor-instance-parity` (27).
 - 2026-12-01 — **Info page screens: catalog and kind-gate fixes** (game-info-pages; branch
   `claude/fervent-feynman-frak4r`). `infoPageIndicator` moved out of `ENGINE_PARAM_CATALOG` into
   `INFO_PAGE_PARAM_CATALOG` (`componentCatalog.ts`): appending it there had changed the `source`

@@ -26,31 +26,31 @@
  "parts": [
   {
    "name": "hand_r",
-   "px": 4649
+   "px": 4807
   },
   {
    "name": "lower_arm_r",
-   "px": 3512
+   "px": 3718
   },
   {
    "name": "upper_arm_r",
-   "px": 5851
+   "px": 5795
   },
   {
    "name": "hand_l",
-   "px": 4760
+   "px": 4794
   },
   {
    "name": "lower_arm_l",
-   "px": 4838
+   "px": 4849
   },
   {
    "name": "upper_arm_l",
-   "px": 5070
+   "px": 5166
   },
   {
    "name": "head",
-   "px": 10386
+   "px": 10415
   },
   {
    "name": "neck",
@@ -58,7 +58,7 @@
   },
   {
    "name": "torso",
-   "px": 40495
+   "px": 40051
   }
  ],
  "props": [
@@ -68,11 +68,11 @@
    "before": "hair_front",
    "host": "head",
    "segmenter_px": 1798,
-   "px": 2075,
+   "px": 2046,
    "take": true,
    "motion": "rides",
    "from": {
-    "head": 2075
+    "head": 2048
    }
   },
   {
@@ -107,13 +107,12 @@
    "after": "thumb_3_r",
    "host": "lower_arm_r",
    "segmenter_px": 469,
-   "px": 707,
+   "px": 702,
    "take": true,
    "motion": "rides",
    "from": {
-    "hand_r": 188,
-    "lower_arm_r": 466,
-    "torso": 53
+    "hand_r": 192,
+    "lower_arm_r": 515
    }
   }
  ],
@@ -131,8 +130,10 @@
  ],
  "not_cut": [],
  "stats": {
-  "unclaimed_px": 4566,
   "visible_px": 85204,
-  "reassigned_px": 148
- }
+  "unclaimed_px": 3115,
+  "face_px": 0,
+  "reassigned_px": 75
+ },
+ "despecked_px": 46
 }

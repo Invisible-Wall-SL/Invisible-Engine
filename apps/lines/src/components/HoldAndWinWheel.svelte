@@ -6,6 +6,7 @@
 	import { Container } from 'pixi-svelte';
 
 	import HoldAndWinWheelArt from './HoldAndWinWheelArt.svelte';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { stateGameDerived } from '../game/stateGame.svelte';
 	import { stateWheel } from '../game/holdAndWinWheel.svelte';
 
@@ -14,7 +15,8 @@
 	 * (`HoldAndWinWheelArt`) centred on the board. Mounted in the flights band at a zIndex seat between
 	 * the flight layer and the banner (the prize banner reads over it). It steps aside while an
 	 * authored Wheel is mounted (`HoldAndWinWheelPart` counts itself in whatever the copy's id), which
-	 * draws the same beat where the author put it.
+	 * draws the same beat where the author put it, and stays off once the author deletes the
+	 * template's Wheel screen (`pieceRemoved`).
 	 *
 	 * Nothing is mounted until a wheel is up, so a game that never receives `holdAndWinWheel` pays
 	 * nothing for it.
@@ -23,7 +25,7 @@
 	const radius = $derived(Math.min(layout.width, layout.height) * 0.46);
 </script>
 
-{#if stateWheel.current && !isComponentMounted(WHEEL_MOUNT)}
+{#if stateWheel.current && !isComponentMounted(WHEEL_MOUNT) && !pieceRemoved('wheel')}
 	<Container zIndex={1}>
 		<MainContainer>
 			<BoardContainer>

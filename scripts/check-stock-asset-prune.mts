@@ -179,8 +179,8 @@ const keeps = (bundle: unknown, key: string): boolean =>
 	!stockAssetBuildPlan(bundle).skipped.includes(key);
 check('a project def is expanded', keeps(withPanel(), 'payFrame'), true);
 check(
-	'a pinned version resolves to that version',
-	[keeps(withPanel(1), 'globalMultiplier'), keeps(withPanel(1), 'payFrame')],
+	'a legacy `componentVersion` resolves to the latest def, not the older one the bundle carries',
+	[keeps(withPanel(1), 'payFrame'), keeps(withPanel(1), 'globalMultiplier')],
 	[true, false],
 );
 

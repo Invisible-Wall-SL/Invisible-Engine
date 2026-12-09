@@ -254,8 +254,8 @@ presets (Grand, Super Hotfire Diamonds, 3 Pots of Egypt): the **Jackpot bar** an
 the base game and the feature; the feature's screens (**Respin background**, **Respin board**,
 **Respin counter**, **Total win bar**, **Letters**, **Wheel**, **Feature intro**, **Jackpot win**,
 **Feature outro**) carry the role _game mode_ `holdAndWin`, so they show only while the feature
-runs; **Lucky Spin intro** is a base-game banner. Its other popups get a screen only when you add
-one ([Banner screens](#banner-screens) below). A piece your preset does not use
+runs; **Lucky Spin intro** is a base-game banner. Its other popups each have a banner screen of
+their own ([Banner screens](#banner-screens) below). A piece your preset does not use
 draws nothing in the game (a pot whose meter the Game Config lacks, letters without a
 column-letters board end, a wheel without prizes), so leave it or delete its screen. The base
 game's **Messages** info bar is where the game's toasts ("UNLOCKED: PAYER", jackpot amounts)
@@ -279,7 +279,8 @@ start, holding the **Respin Cell Tiles** and a **Line Overlay**. **Base game (co
 the reel grid, which only places and sizes the board (no reels ever draw), and the **Messages** info
 bar. The **Jackpot bar** is always up. The **Respin counter**, **Total win bar**, **Respin
 background**, **Letters** and the feature banners stay feature screens. There is no **Pots** screen
-and no **Locked Row** (a coin board neither has pots nor grows). The **HUD — bottom bar** gets a
+and no **Locked rows** screen (a coin board neither has pots nor grows). Two more base screens
+stamp the board's cells: **Inactive cells** and **Line multiples** (below). The **HUD — bottom bar** gets a
 **Lines selector (when the player picks the lines)** node, an empty box: move and scale it per
 layout to place the player's **Lines** panel (Game Config → Coin board → Who picks the lines:
 Player). It starts where the game drew the panel before (right of **Bet**, or above it where there
@@ -300,11 +301,17 @@ outline. It shows:
 
 To replace all of it with your own look:
 
-1. **Open the Respin counter screen.** If your project has none, use **＋ Add missing screens**. A
-   project from the Hold and Win starter already has a **Respin counter** instance and an **Active
-   modifiers** Text Box on that screen. Otherwise, place a **Respin Counter** from the Components
-   list (under **UI**). While any Respin Counter is on screen, the built-in counter and its
-   modifiers line do not draw.
+1. **Open the Respin counter screen.** A game made from 2026-12-06 has one that draws the built-in
+   counter exactly: a **Respin counter** group holding the **Counter** part, and inside it a
+   **Respins left** Text Box (source `respinCounterText`, Arial bold, white, black outline), plus
+   an **Active modifiers** Text Box under it. The part pulses what is inside it from 135% on every
+   reset and "+N" (**Pulse on a reset or "+N"**, 1 = still), and the "+N" flies into it. Restyle
+   those Text Boxes, or put your own art inside the part. Older starter projects have a **Respin
+   counter** instance and an **Active modifiers** Text Box there instead. With no screen, use
+   **＋ Add missing screens**, or place a **Respin Counter** from the Components list (under
+   **UI**). While any counter is on screen, the built-in counter and its modifiers line do not
+   draw. **Delete the Respin counter screen** to show no counter at all: the built-in one does not
+   come back (as for a [banner screen](#banner-screens)).
 2. **Pick what it says** with its **source**:
    - **`respinCounterText`** shows exactly the built-in counter's words, every beat included. Then
      empty its **label** so no "RESPINS" caption sits over it. An untouched label field only _looks_
@@ -318,9 +325,11 @@ To replace all of it with your own look:
 4. **The modifiers line** is never part of a Respin Counter.
    - On a starter screen it is the **Active modifiers** Text Box (source `activeModifiers`). Style
      it, or delete it to show no modifiers.
-   - Without one, place a **Jackpot Tile**, set its source to `activeModifiers`, empty its label as
-     above, and set its font size and fill: its default is the large gold jackpot figure.
-   - A Jackpot Tile used this way never pulses, and never hears jackpot signals.
+   - Without one, place a **Text Box** and set its **live value source** to `activeModifiers`. On
+     a Hold and Win project a Text Box's source list offers every Hold and Win source.
+   - A collector bonus (Getting Hot) has only the collector special, so `activeModifiers` always
+     reads "COLLECTOR". To show the enhancements the feature drew ("BOOST · MULTIPLY"), use
+     `enhancementsActive` instead.
 
 The words are set in [Invisible Win Text](win-text.md), under **Respins** (the special names are
 under **Hold and Win feature**), and translated from there. The `respinCounterNote` source is
@@ -332,18 +341,20 @@ look again. Keep at least one node inside the part.
 #### Banner screens
 
 Every popup the Hold and Win feature announces over the board ("MINI" and its amount, "BONUS WIN",
-"PAYER ACTIVATED", …) can have a screen of its own. Until you add one, the game draws its built-in
-banner for that popup, a dark rounded plate with a gold border. A game starts with none, so every
-popup looks exactly as the built-in banner draws it. Once a popup's screen is in your layout, that
-screen draws the popup, so its art is yours. The words are not authored here: they are the
+"PAYER ACTIVATED", …) has a screen of its own. A new game starts with all of them, each drawing its
+popup exactly as the built-in banner does: a dark rounded plate with a gold border, the title in
+gold and the detail in white, Arial bold with a black outline, popping in from 60% on every popup.
+The screen draws the popup, so its art is yours. The words are not authored here: they are the
 project's [Win Text](win-text.md) templates, filled in by the game.
 
+A game made before 2026-12-04 has none, and the game draws its built-in banner for each popup.
 **Add one:** in the Screens panel, open **＋ Add screen ▾ → Banner screen ▸** and pick the popup.
 It adds that one screen, and only that popup changes. **Add missing screens** never adds banner
 screens.
 
 | Screen                        | It shows when                                                           | Its lines                    |
 | ----------------------------- | ----------------------------------------------------------------------- | ---------------------------- |
+| **Feature intro banner**      | the feature opens, once Win Text has an intro line (none by default)    | your intro line              |
 | **Coin jackpot banner**       | the feature's end counts a jackpot coin                                 | the tier · the amount        |
 | **Jackpot upgrade banner**    | an upgrade steps a jackpot coin up a tier                               | "MINOR UPGRADE"              |
 | **Wheel prize banner**        | the wheel lands on a prize that is not a jackpot                        | the prize · what it does     |
@@ -351,6 +362,7 @@ screens.
 | **Feature total banner**      | the feature's total, once the coins have landed                         | "BONUS WIN $20.00"           |
 | **Upgrade banner**            | an upgrade special raises coins                                         | "UPGRADE"                    |
 | **Modifiers unlocked banner** | a mystery unlocks modifiers mid-feature                                 | "UNLOCKED: PAYER"            |
+| **Feature outro banner**      | the feature ends, once Win Text has an outro line (none by default)     | your outro line              |
 | **Instant win banner**        | a base-game instant collect                                             | "INSTANT WIN" · the amount   |
 | **Random metre banner**       | a random metre fires                                                    | the metre's name             |
 | **Pot full banner**           | a pot fills (only where the game has pots)                              | "PAYER ACTIVATED"            |
@@ -359,7 +371,14 @@ screens.
 | **Jackpot win**               | a banked jackpot: full board, letters or the wheel                      | "GRAND JACKPOT" · the amount |
 | **Lucky Spin intro**          | a Lucky Spin starts                                                     | "LUCKY SPIN"                 |
 
-The first seven are feature screens, the next five base-game screens.
+The first nine are feature screens, the next five base-game screens. A game made before 2026-12-08
+lacks the two intro and outro banner screens; add them the same way.
+
+**Remove a popup:** delete its banner screen. The game then shows nothing for that popup. The
+built-in banner does not come back, and the beat still waits its usual time. Add the screen again to
+bring the popup back. This only works for a screen you delete. A popup whose screen you never added
+still draws the built-in banner. To hide one of those, add its screen and delete it, or set its line
+to **Off** in [Win Text](win-text.md#where-each-feature-line-shows).
 
 A popup shows on its banner screen only while [Win Text](win-text.md#where-each-feature-line-shows)
 places its line on the **Board banner** (or **Both**). **Upgrade**, **Modifiers unlocked** and
@@ -368,18 +387,17 @@ the board there. A line set to **Info bar** or **Off** shows no banner at all.
 
 **Author one:**
 
-1. Open the screen you added. It starts as a copy of the built-in banner: a **Plate** (the dark
-   rounded rectangle) under two text boxes, **Title** and **Detail** (title only where the popup has
-   one line). The text boxes read the popup's own lines (live sources `holdAndWinBanner` and
-   `holdAndWinBannerDetail`); the text you see in the editor is only a sample. The copy is close
-   but not exact: its font is the text box's, not the built-in banner's, and it has no pop-in until
-   you give it one (step 3).
-2. Drop your art onto the screen, move it under the text boxes in the outline, and delete the
-   **Plate** (or recolour it). Restyle the text boxes (font, size, fill) or move them.
-3. For an entrance (a pop, a glow), make your banner a component, give it a timeline that **Plays
-   on: enter** ([Animate a component](#animate-a-component)), and place it here. It plays each time
-   the screen appears. A popup that replaces one of its own kind still up (two jackpot upgrades
-   back to back) changes the lines without a new entrance.
+1. Open the popup's screen. It is the built-in banner: a **Banner** container holding a **Plate**
+   (the dark rounded rectangle) under two text boxes, **Title** and **Detail** (title only where the
+   popup has one line). The text boxes read the popup's own lines (live sources `holdAndWinBanner`
+   and `holdAndWinBannerDetail`); the text you see in the editor is only a sample.
+2. Drop your art into the **Banner** container, move it under the text boxes in the outline, and
+   delete the **Plate** (or recolour it). Restyle the text boxes (font, size, fill, font weight,
+   outline) or move them.
+3. The **Banner** container's Element FX is a **Pop in** on the cue `holdAndWinBanner`, which the
+   game fires each time a popup goes up, a popup replacing one of its own kind included. Change it,
+   or add another effect on the same cue (a glow, a shake). For a longer entrance, make your banner
+   a component with a timeline that plays on that cue ([Animate a component](#animate-a-component)).
 4. To give each jackpot tier its own look in ONE banner component, add a **number** input to the
    component's state machine (Animate → State machine → Inputs), set its **from** to
    `holdAndWinBannerTier`, and branch on it: **1** MINI, **2** MINOR, **3** MAJOR, **4** GRAND, **0**
@@ -392,14 +410,20 @@ so coins flying to the total pass under it as they pass under the built-in banne
 to wire anything in `/flow-v2`: the game shows these screens itself. If you do show one from a
 flow, the flow owns it from then on.
 
-Delete a popup's screen to bring the built-in banner back for it. A new game, or a game kind saved
-from a project, starts without banner screens, whatever the project had.
+A game kind saved from a project keeps every banner screen's Banner, Plate and text boxes, and
+drops any art you added to them.
 
 **Jackpot win** and **Lucky Spin intro** are older: they appear only when the flow shows them
 around their beat. The Hold and Win starter flow does. A flow scaffolded on the Book-of starter
-needs a **Show container** before the beat and a **Hide container** after it. The platform
-jackpot uses its own banner screen when it has one, else the **Jackpot win** screen while the flow
-shows it.
+needs a **Show container** before the beat and a **Hide container** after it. A game made since
+2026-12-08 starts them as the built-in banner too (Banner, Plate, Title and, on Jackpot win,
+Detail), so author them as above; an older game keeps the text it had. The platform jackpot uses
+its own banner screen when it has one, else the **Jackpot win** screen while the flow shows it.
+
+**Feature intro** and **Feature outro** are not banners but tap screens: a flow can show one to
+hold the round until the player taps. While a flow shows one, it draws the intro or outro instead
+of the **Feature intro banner** or **Feature outro banner**. The starter flow shows neither, so a
+new game's intro and outro lines draw on their banner screens.
 
 ### Generated level (an online arcade field made from a seed)
 
@@ -587,6 +611,11 @@ text box or message bar gained `autoSpins`, `autoSpinsLossLimit` and `autoSpinsW
 `0` when autoplay isn't running). The option tiles offer the operator's own ladder when their
 page declares one, and the defaults otherwise.
 
+**An autoplay countdown.** Put a **text box** with **source** **Auto Spins Remaining** on a screen
+of its own. It starts at the number the player picked, drops by one each round, and reads `∞` for an
+unlimited run. Show and hide that screen from Invisible Flow's **Game Signals**
+`onAutoSpinsStart` / `onAutoSpinsEnd` pins; see [the Flow guide](flow.md#the-bet-menu-and-the-auto-spin-menu--a-worked-example).
+
 **Operator chrome — clock, session time, home, history.** These show only when the operator's
 page declares them (`clock`, `elapsedTime`, `home`, `externalHistoryUrl`). With no authoring, every
 game draws them in a thin strip at the top edge. To place them in your own HUD instead:
@@ -621,7 +650,29 @@ many) adds one screen per page of the game's info: _Info — PAYTABLE_, _Info �
 _Info — GAME RULES_ and one per extra rules page. Each is a `canvas` screen with **Scale with the
 window** ticked, tagged with the role **info page** and the page it draws. It holds a dim backdrop,
 the page title, a page line (`2 / 3`), the page's list, and **‹**, **›** and **✕** buttons. The title
-and page line use the info font and title colour from Game Config when those are set.
+and page line use the info font and title colour from Game Config when those are set (the accent
+colour when it sets no title colour); the backdrop takes Game Config's background colour and
+opacity.
+
+**Each layout is laid out for its own page height.** The title, the page line and the list hang
+from the top of the layout's box, and the list ends a little above Game Config's page bottom for
+that layout (else just above the bottom bar). Desktop, landscape and tablet keep **‹** / **›** at
+the window's edges beside the list; a stacked layout (portrait) puts them in a row above the list,
+either side of the page line. Switch the device bar to see each one.
+
+**The game stops the screen at the page bottom.** Whatever you place, the game clips an info screen
+at Game Config's page bottom for the layout on screen — the backdrop, the cards and the buttons —
+and a list that would reach past it ends there and scrolls in what is left. So raising the page
+bottom after the screens exist shortens the lists; it never puts a rule under the bottom bar. The
+canvas does not draw that line, and shows the backdrop over the whole frame. If you lower the page
+bottom later, the lists keep the height they were seeded with: delete the screens and add **Info
+pages** again to lay them out for the new height.
+
+**The bottom bar stays usable.** An info screen stops at the page bottom, so the bar under it is
+never covered: the balance, bet −/+, menu, sound and fullscreen keep working. No round starts while
+a page is up — spin (button, Space, hold to spin), auto spin, buy bonus and the ante switch do
+nothing until it closes — and opening a page ends a running auto spin: the round already rolling
+finishes, and the player starts auto spin again themselves.
 
 **Which page a screen draws.** Properties → Screen → **role** _info page_ shows a **page** dropdown
 of the game's pages. The game shows the screen while the player is on that page, and draws the
@@ -634,7 +685,7 @@ is Game info's, not the Screens list's. Delete a screen and its page goes back t
 | --- | --- | --- |
 | _info — paytable (one per paying symbol)_ | paying symbol: its art and its pays at the player's bet (`payouts`, and `pay5` … `pay2` alone) | **Info Symbol Row** |
 | _info — paylines (one per line)_ | payline: its number, its cells and its colour | **Payline Grid** |
-| _info — the GAME RULES page's blocks_ (`infoBlocks:rules`) | rule: heading (with its figure, e.g. `MAX WIN — 5,000× BET`), text, icon | **Info Rule Block** |
+| _info — the GAME RULES page's blocks_ (`infoBlocks:rules`) | rule: heading (with its figure, e.g. `MAX WIN — 5,000× BET`), text, picture (a symbol or an atlas region, at the size and side set in Game Config) | **Info Rule Block** |
 
 An extra rules page's list reads `infoBlocks:<page id>` (the seed writes it for you). Everything the
 cards show is translated by the game and follows the bet. The canvas cannot run these lists, so it
@@ -644,10 +695,14 @@ the game).
 
 **Restyle the cards** on the Components side like any component — **Info Symbol Row**, **Info Rule
 Block** and **Payline Grid** each take a **font**, sizes and colours, and you can move, re-art or
-replace their nodes. A change there applies to every info screen.
+replace their nodes. A change there applies to every info screen. The **Info Rule Block** is drawn
+with a medium picture on the left; each rule moves and sizes its picture and text from there (its
+`pictureX` / `pictureY` / `pictureScale` / `textX` / `textY` / `textWidth` value bindings), so keep
+those bindings on a node you re-art, or every rule draws the picture where you left it.
 
 **Long pages scroll.** A seeded list sits in a scroll box (the repeater's `scroll` viewport, written
-by the seed — Properties has no control for it yet): the player scrolls it with the wheel or by
+by the seed with a height per layout — Properties has no control for it yet): the player scrolls it
+with the wheel or by
 dragging, and a thumb shows where they are. The rules list stacks each rule at the height its text
 really takes, so text is never shrunk to fit. The canvas draws the box and clips the sample to it.
 
@@ -662,7 +717,11 @@ items whose name has all the words you type (an atlas or sheet whose regions are
 by region name, and shows only the matching regions), and the type picker shows one section only.
 It is grouped into:
 
-- **Elements** — drag in a **Text** node or a **Rect** fill, click
+- **Elements** — drag in a **Text** node or a **Rect** fill (its Properties set the colour, the
+  **fill opacity** — the outline stays solid —, the **corner radius** and an **outline** width and
+  colour, and its **shape**: a rectangle, a **wedge** — a slice of the circle in its box, centred
+  straight up, as wide as one of its **slices in the circle** — or a **triangle** pointing down),
+  click
   **Reel** to insert the board/reel-grid placeholder (one per game; the item
   highlights and re-selects the existing reel if you already have one), or click
   **Repeater** to insert a data-driven list that stamps one component per item of a
@@ -899,10 +958,9 @@ container, so it moves with its new container. You can't drop a container into i
 that fills a template slot or binds an engine component reorders at the top level only (that is
 where the editor and the game look it up). Dragging is off in Animate.
 
-**↑ vN** on a placed component's row means the placement is pinned to an older version of its
-component, shared or the project's own. The canvas draws the version it pins, which is the one the
-game draws, so a component you have edited since keeps its old look on that screen until you select
-the placement and use **Update to latest** in Properties.
+A placed component always draws the latest version saved in the Components side, on the canvas
+and in the game. There is nothing to update per placement: save the component, and every screen
+that places it shows the change (a published game shows it after its next publish).
 
 **Right-click a row** for: Copy, Paste, Delete (on the selection when the row is in it), Lock,
 Hide, Isolate, **◇ Create component** (containers; the same as Properties' _Edit as component_) and
@@ -1080,7 +1138,8 @@ cue name typed here, or on a node inside a placed component, is offered in Invis
 
 **Bind to value**, near the bottom of Properties (above **Element FX**), makes an item follow a
 live game number. It can
-move, scale, rotate, fade or show the item, fill a sprite / flipbook / rect from one edge, hold
+move, scale, rotate, fade or show the item, fill a sprite / flipbook / rect from one edge, set a
+rect's width, hold
 a flipbook frame, scrub a rig animation, offset a rig bone, or set one of a placed effect's
 **exposed parameters** (**⚡ intensity** in **drives** — see below). On a screen the number is an
 engine value: respins left (÷ the cap), cells held, rows open, collector level, letters lit, the
@@ -1222,7 +1281,7 @@ hidden and ends at rest; _exit_ = ends hidden. The rest play once and return to 
 |                | **Spin**                               | Turns on itself in the screen plane.                                                                                                                                                                                                                                                                                                                                                                                                     |
 |                | **Swing**                              | Swings like a sign hanging from its top edge.                                                                                                                                                                                                                                                                                                                                                                                            |
 |                | **Float** (loop)                       | Hovers gently up and down.                                                                                                                                                                                                                                                                                                                                                                                                               |
-|                | **Pop in** (entrance)                  | Grows from nothing with an overshoot.                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                | **Pop in** (entrance)                  | Grows from nothing with an overshoot. **Start size** grows it from a fraction of its size instead, and **Fade in** off shows it opaque from the start.                                                                                                                                                                                                                                                                                                                                                                                                    |
 |                | **Pop out** (exit)                     | Swells, then shrinks away to nothing.                                                                                                                                                                                                                                                                                                                                                                                                    |
 |                | **Slam in** (entrance)                 | Drops in from above and lands hard: squash and a rattle.                                                                                                                                                                                                                                                                                                                                                                                 |
 |                | **Fade in** (entrance)                 | Fades up from invisible.                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1327,6 +1386,24 @@ cover-fits by that box instead of by whatever rectangle the packer produced.
 > of the layout doc, so the page's Save doesn't cover it), and it reaches the game with
 > the next **art export** — the exporter writes it into the sheet the game loads, so
 > there is no extra publish step and nothing new to register.
+
+#### Fill X / Fill Y — which sides of the box the art fills
+
+A sprite node has two switches, **Fill X** and **Fill Y**, under its width and height. They
+pick which sides of the sprite's own **width × height** box the image fills:
+
+| Fill X | Fill Y | The image draws… |
+|---|---|---|
+| on | on | stretched to the whole box (the default, as before) |
+| on | off | as wide as the box, its height following the image's proportions |
+| off | on | as tall as the box, its width following the image's proportions |
+| off | off | at its original art size, whatever the box |
+
+The node's **scale** still applies on top, and a flip (negative scale) is kept. The
+selection box still shows the authored width × height, so you can keep resizing the box
+the image fills. **Keep image ratio** only applies with both switches on. A 9-slice sprite
+fills by its packed art the same way. A full-window cover (see **Background**) ignores the
+switches.
 
 #### 9-slice — panels and frames that resize without stretching their corners
 
@@ -2215,8 +2292,8 @@ renamed in place, so rename your ⧉ copy instead.
   The dialog says why and lets you try again.
 - **Only the name changes.** The component keeps its id, so every screen placement, component
   nested in another, repeater first / middle / last variant, timeline and published game keeps
-  finding it. It also keeps its version: a rename is not a new version, so placements pinned to
-  it get no **↑ vN** badge. (Inspecting that version later shows the name it was saved under.)
+  finding it. It also keeps its version: a rename is not a new version. (Inspecting that version
+  later shows the name it was saved under.)
 - It is saved straight away, on top of the component as it is stored now, so any change saved by
   someone else is kept. Only a save landing in the instant between its read and its write refuses
   it (nothing changes; try again). If someone else has the component open, their next save asks
@@ -2479,8 +2556,10 @@ gets the bar's `index` / `value`, and it nests one level deeper than the game dr
      (`respinsStart`) or **Free spins awarded** (`freeSpinsTotal`). Left on **— fixed: the preview
      count —**, the bar always draws the **preview count**. The editor always draws the preview
      count. **max** caps it (20 when empty, never more than 50).
-   - **Layout**: **direction** **row** / **column** / **grid** (with **columns**) and the **gap**
-     between segments. A row or column steps by each segment's own size, so wider end caps fit.
+   - **Layout**: **direction** **row** / **column** / **grid** (with **columns**) / **radial (a
+     wheel)** and the **gap** between segments. A row or column steps by each segment's own size,
+     so wider end caps fit. Radial centres every segment's box on one point and turns each its
+     share of a full circle about its centre, the first unturned; it has no gap.
      A segment's size is measured from the rects and sized sprites it draws. **A segment drawn only
      from rigs or text has no size the bar can measure, so set its box, or the segments stack on
      top of each other:** open the segment (and each end cap) and fill **Size** (W × H) in the
@@ -2607,7 +2686,9 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   keeping its position and params.
   The list shows only what your project's game kind and add-ons use: the Hold and Win pieces
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
-  Wheel, Respin Cell Tiles, Locked Row, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
+  Row, Locked Cell, Line Multiples, Line Multiple, Inactive Cells, Inactive Cell, Flight Labels,
+  Flight Label, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a
@@ -2619,6 +2700,43 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   A **Total Win Bar** draws the feature total. Turn on its **catchesCoins** and the feature end's
   coins fly into it instead of the win meter; **landPulseScale** pulses it on each one. Both are
   off by default.
+  A Hold and Win game made from 2026-12-07 places neither component. Its **Jackpot bar** screen
+  draws the four tiles as plain nodes, and its **Total win bar** screen draws the bar the same way.
+  Each tile and the bar is a part (**Jackpot Tile** or **Total Win Bar**) holding a **Caption**
+  text and a **Value** Text Box, at the built-in look. The Value's source is `jackpot.<tier>` or
+  `featureTotal`. Edit the text, restyle it, or put your frame art inside the part. The part's
+  Properties keep the behaviour: a tile's **Jackpot** and **Pulse when its tier is won**, and the
+  bar's **Coins fly here at the feature end** and **Pulse on each coin that lands**. The Total win
+  bar screen shows for the whole feature (its **visibleSource** `respinCounterShow`). Delete
+  either screen and the game draws no jackpot bar or no total win bar, as before.
+  It places no Pot Meter or Letters Strip either. Each pot on its **Pots** screen is a **Pot
+  Meter** part holding the coded pot as plain nodes: a **Plate** rect ringed in the pot's colour, a
+  **Level bar** rect whose **Width** follows `meter.<id>.share`, a **Level** Text Box
+  (`meter.<id>.label`, "RED 3/10") above it and an **Activates** Text Box (`meter.<id>.activates`)
+  under it. The part keeps the pot's behaviour: its **Meter id**, the pulse as it fills, the growth
+  per size stage, and the anchor the specials fly to. Its **Letters** screen is a **Letters Strip**
+  part holding one **Letter Tile** part per reel (its **Reel** and **Pulse when it lights**), each
+  with a **Dim** and a **Lit** Text Box on `letter.<reel>.letter`, shown by `letter.<reel>.lit`.
+  Delete the **Pots** or **Letters** screen and the game draws no pots or no letters.
+  Its **Wheel** screen holds a **Prize Wheel**: the coded wheel as plain nodes, each one yours to
+  restyle (see [the Component Editor guide](component-editor.md#the-prize-wheel)). Delete the
+  **Wheel** screen and the game draws no wheel.
+  Its **Locked rows** screen holds the **Locked Row**, drawing every locked cell as a **Locked
+  Cell**: the LOCKED plate as plain nodes (see
+  [the Component Editor guide](component-editor.md#the-locked-cell)). Delete the **Locked rows**
+  screen and the game draws no plate on the locked cells.
+  Its **Flight labels** screen (one per Hold and Win mode) holds the **Flight Labels**, drawing the
+  "+2" an add-respins special carries to the counter as a **Flight Label**: white Arial with a black
+  outline, as plain nodes. A coin board game also has an **Inactive cells** screen, whose
+  **Inactive Cells** draws each cell no active line crosses as an **Inactive Cell** (a rect fed Game
+  Config's inactive overlay colour and opacity), and a **Line multiples** screen, whose **Line
+  Multiples** draws a coin's "×3" as a **Line Multiple** (gold Arial). Where you drop them doesn't
+  matter: the game stamps each piece where it belongs (see
+  [the Component Editor guide](component-editor.md#line-multiple-inactive-cell-and-flight-label)).
+  The game mounts these three screens and **Locked rows** itself, so they need no Flow wiring; a
+  flow that shows one takes it over. Delete one of the three screens and the game draws no "+2"
+  labels, no inactive overlay or no "×3". Delete the **Coin board** screen and the game draws no
+  lines on the board either.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter
@@ -2635,15 +2753,17 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   cell to draw on instead of the **tileImage**. It lists the components with a `reel`, a `row` and
   a `held`. The preview still shows the **tileImage**.
   **Locked Row** is what an **expanding** respin board (Game Config → Board expansion) draws over
-  every cell of a row that has not opened yet (**lockedImage**, **lockedTint**). Without an image the
-  game draws its own dark panel marked LOCKED. Its **lockedComponent** picks a component each locked
+  every cell of a row that has not opened yet (**lockedImage**, **lockedTint**). Without an image or a
+  **lockedComponent** the game draws its own dark panel marked LOCKED, unless you deleted the
+  **Locked rows** screen. Its **lockedComponent** picks a component each locked
   cell draws as instead (sized to the cell, fed its `reel` and `row`), so a locked plate can carry
   its own idle; with Game Config's **A row opens with: the Locked Row component's open**, a row opens
   by playing that component's `open` on each of its cells, row by row. Give the component a trigger
   input named `open` (its state machine moves to an `open` state) or a timeline that plays on `open`;
   tick that timeline's **holds the cue** and the round waits for its end, otherwise for the longest
   `open` timeline it has, never more than 4 s. The preview still shows the **lockedImage**. Like the
-  tiles, where you drop it doesn't matter; the template puts one on the **Respin board** screen.
+  tiles, where you drop it doesn't matter; the template puts one on its own **Locked rows** screen
+  (older games have it on the **Respin board** screen).
   **Select it** to preview one locked row next to the reel grid. The extra rows grow **below** the
   base grid (or **above** it, when Game Config → Respins → **Rows added** is *Above the board*, as
   Getting Hot's template sets, or alternately below and above for *Alternating*), so an expanding
@@ -2678,7 +2798,14 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   for a simple show/hide. **pulseScale** pulses it on each light, hit and miss. A cue on **Enhancement — on / hit / miss** inside it plays
   on its own dial only. A dial on screen is where a hit's beam leaves from, and the game's own row
   of dials above the board steps aside once one is placed, so place all four (one per kind),
-  usually on a Hold and Win screen of their own above the board. A **Text Box** with source
+  usually on a Hold and Win screen of their own above the board. A collector game made from
+  2026-12-06 starts with that screen (**Enhancements**), its four dials drawn exactly as the
+  built-in ones without a component copy: each is a **Dial** part (its **Enhancement** and
+  **Pulse** in Properties) holding an **Off**, **On**, **Hit** and **Miss** group. Each group shows
+  only while `enhancement.{kind}.state` is its value (two `visible` bindings), with its round plate
+  (a Rect), its label (a Text Box on `enhancement.{kind}.label`: the name, or what the hit adds
+  while it is hit) and, on a miss, the red X. Swap any piece for your art. Delete the screen to
+  show no dials: the built-in row does not come back. A **Text Box** with source
   `collectorsTotal` shows what the collectors hold together, climbing as each coin lands in one.
   Game Maker's **Lines game: collector + enhancements** places all of it on an **Enhancements**
   screen, a base screen (**role** none) so the dials stand unlit above the reels in the base game

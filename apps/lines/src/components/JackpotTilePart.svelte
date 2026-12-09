@@ -14,17 +14,21 @@
 	 * when the tile's OWN tier is won (`winPulseScale`; 1, the default, keeps the tile still, as it
 	 * always was). The tier comes from the tile's `source`: `jackpot.<tier>` pulses on a Hold and Win
 	 * jackpot win of that tier, `platformJackpot.<tier>` on the operator platform's. With nothing
-	 * inside, the tile is whatever else its def draws.
+	 * inside, the tile is whatever else its def draws. Placed straight on a screen (a node bound to
+	 * this part, as the Hold and Win template's tiles are), its own `source` and `winPulseScale` props
+	 * stand in for the instance's params.
 	 */
-	const { skin }: { skin?: Snippet } = $props();
+	const props: { skin?: Snippet; source?: string; winPulseScale?: number } = $props();
 	const params = getComponentParams();
 	const context = getContext();
 
 	const pulse = new Tween(1);
 	const pulseOnWin = (family: string, tier: string) => {
-		const source = typeof params.source === 'string' ? params.source : '';
+		const ownSource = params.source ?? props.source;
+		const source = typeof ownSource === 'string' ? ownSource : '';
 		if (source.split('.')[0] !== family || scopeKey(source) !== scopeKey(tier)) return;
-		const peak = typeof params.winPulseScale === 'number' ? params.winPulseScale : 1;
+		const ownPeak = params.winPulseScale ?? props.winPulseScale;
+		const peak = typeof ownPeak === 'number' ? ownPeak : 1;
 		if (!(peak > 0) || peak === 1) return;
 		pulse.set(peak, { duration: 0 }).then(() => pulse.set(1, { duration: 450, easing: backOut }));
 	};
@@ -34,8 +38,8 @@
 	});
 </script>
 
-{#if skin}
+{#if props.skin}
 	<Container scale={pulse.current}>
-		{@render skin()}
+		{@render props.skin()}
 	</Container>
 {/if}

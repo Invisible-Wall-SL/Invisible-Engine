@@ -1,17 +1,27 @@
 import {
 	HARVEST_INFO_CTX,
+	INFO_PAGE_DEFAULT_BACKGROUND_ALPHA,
+	INFO_PAGE_DEFAULT_BOTTOM,
+	INFO_PAGE_DEFAULT_RIGHT,
 	MATH_SECTION_IDS,
 	REQUIRED_INFO_BLOCKS,
 	RULES_SECTION_ID,
 	gameInfoBasis,
+	infoPictureLayout,
 	normalizeGameInfoConfig,
 	resolveGameInfo,
+	withoutInfoOverrides,
 	type GameConfigDoc,
 	type GameInfoBlock,
 	type GameInfoConfig,
 	type GameInfoContext,
+	type GameInfoPicture,
+	type GameInfoPictureLayout,
+	type GameInfoPictureRef,
+	type InfoLayoutKind,
 	type GameInfoSectionConfig,
 	type GameInfoSectionKind,
+	type GameInfoShots,
 	type GameInfoTheme,
 } from 'game-config';
 
@@ -20,8 +30,15 @@ import {
  * Every setter ends by storing exactly what `normalizeGameInfoConfig` keeps (the info block is
  * re-normalized through a JSON copy — the page's doc is a `$state` proxy, which `structuredClone`
  * cannot copy), so the page never looks dirty for a value a save would drop. The views read the
- * REAL `resolveGameInfo`, so what the section lists is what the game shows. `check:game-info-config`
- * runs each setter on a live `$state` doc and re-normalizes.
+ * REAL `resolveGameInfo`, so what the section lists is what the game shows. A setter reads the
+ * generator off a plain copy as well (`rowsOf`, `generatedBlock`): the generator clones too.
+ * `check:game-info-config` runs every setter on a live `$state` doc, a game with a pots overlay
+ * among them, and re-normalizes.
+ *
+ * A rule's DEFAULT picture is its captured feature shot where the project has one (§8.2), so
+ * whatever reads or writes a picture takes the project's shots (`shots`, `infoPictures.ts`
+ * `infoFeatureShots`): the listing, the preview and the two picture setters. Without them a
+ * setter would take the symbol for the default and store nothing when the author picks it.
  */
 
 /** The context an operator's strictest launch gives: no RTP, no figures. A block missing from it but
@@ -47,12 +64,16 @@ export type InfoBlockRow = {
 	/** What the game shows: the author's wording when there is one. */
 	heading: string;
 	body: string;
-	icon?: string;
+	/** What the game draws beside the block (absent ⇒ none). */
+	picture?: GameInfoPictureRef;
+	/** Its size and side, defaults applied. */
+	pictureSize: NonNullable<GameInfoPictureLayout['pictureSize']>;
+	pictureSide: NonNullable<GameInfoPictureLayout['pictureSide']>;
 	/** A generated block's own text (what the reword is written against). */
 	generatedHeading: string;
 	generatedBody: string;
-	/** The icon the generator gives it, before an override. */
-	generatedIcon?: string;
+	/** The picture the generator gives it, before an override. */
+	generatedPicture?: GameInfoPictureRef;
 	/** The author's stored wording, field by field (absent ⇒ the generated text). */
 	reword: { heading?: string; body?: string };
 	hidden: boolean;
@@ -83,11 +104,11 @@ export type InfoPageRow = {
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** The doc without its author's `info`: the generated pages. */
-const bare = (doc: GameConfigDoc): GameConfigDoc => {
-	const { info: _authored, ...rest } = doc;
-	return rest;
-};
+/** The most permissive context with the project's feature shots: what the listing resolves under. */
+const listingCtx = (shots: GameInfoShots): GameInfoContext => ({
+	...HARVEST_INFO_CTX,
+	featureShots: shots.featureShots,
+});
 
 /** The doc with every hidden page and block shown, so the section lists them all, in place. */
 function unhidden(doc: GameConfigDoc): GameConfigDoc {
@@ -100,14 +121,17 @@ function unhidden(doc: GameConfigDoc): GameConfigDoc {
 }
 
 /** Every page, hidden ones too, in the game's order, each with every block that can appear. */
-export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
+export function infoPageRows(doc: GameConfigDoc, shots: GameInfoShots = {}): InfoPageRow[] {
 	const info = doc.info;
-	const generated = resolveGameInfo(bare(doc), HARVEST_INFO_CTX).sections;
+	const ctx = listingCtx(shots);
+	const generated = resolveGameInfo(withoutInfoOverrides(doc), ctx).sections;
 	const bareIds = new Set(
-		resolveGameInfo(bare(doc), BARE_CTX).sections.flatMap((s) => s.blocks.map((b) => b.id)),
+		resolveGameInfo(withoutInfoOverrides(doc), BARE_CTX).sections.flatMap((s) =>
+			s.blocks.map((b) => b.id),
+		),
 	);
 	const customIds = new Set((info?.customSections ?? []).map((s) => s.id));
-	return resolveGameInfo(unhidden(doc), HARVEST_INFO_CTX).sections.map((section) => {
+	return resolveGameInfo(unhidden(doc), ctx).sections.map((section) => {
 		const config = info?.sections?.[section.id];
 		const gen = generated.find((s) => s.id === section.id);
 		const genBlocks = new Map((gen?.blocks ?? []).map((b) => [b.id, b]));
@@ -138,10 +162,11 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 			generated: b.generated,
 			heading: b.heading,
 			body: b.body,
-			...(b.icon ? { icon: b.icon } : {}),
+			...(b.picture ? { picture: b.picture } : {}),
+			...infoPictureLayout(b),
 			generatedHeading: gen?.heading ?? b.heading,
 			generatedBody: gen?.body ?? b.body,
-			...(gen?.icon ? { generatedIcon: gen.icon } : {}),
+			...(gen?.picture ? { generatedPicture: gen.picture } : {}),
 			reword: {
 				...(over?.heading !== undefined ? { heading: over.heading } : {}),
 				...(over?.body !== undefined ? { body: over.body } : {}),
@@ -155,7 +180,15 @@ export function infoPageRows(doc: GameConfigDoc): InfoPageRow[] {
 }
 
 /** The fields a block override stores — the only path segments an issue on it ends in. */
-const OVERRIDE_FIELDS = new Set(['hidden', 'heading', 'body', 'icon', 'basis']);
+const OVERRIDE_FIELDS = new Set([
+	'hidden',
+	'heading',
+	'body',
+	'picture',
+	'pictureSize',
+	'pictureSide',
+	'basis',
+]);
 
 /**
  * The issues on ONE block's override. Block ids hold dots (`freeSpins.award`), so a prefix match
@@ -175,9 +208,26 @@ export function infoBlockIssues<I extends { path: string }>(
 	);
 }
 
-/** What the game shows, under `ctx` (the preview passes {@link PREVIEW_INFO_CTX}). */
-export const previewGameInfo = (doc: GameConfigDoc, ctx: GameInfoContext = PREVIEW_INFO_CTX) =>
-	resolveGameInfo(doc, ctx);
+/**
+ * The issues on ONE author rule. The validator names an author rule by its place in the page's
+ * `custom` list (`info.sections.<page>.custom.<index>…`), not by its id.
+ */
+export function infoCustomBlockIssues<I extends { path: string }>(
+	issues: readonly I[],
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+): I[] {
+	const index = doc.info?.sections?.[sectionId]?.custom?.findIndex((c) => c.id === blockId) ?? -1;
+	if (index < 0) return [];
+	const at = `info.sections.${sectionId}.custom.${index}`;
+	return issues.filter((i) => i.path === at || i.path.startsWith(`${at}.`));
+}
+
+/** What the game shows with the project's feature shots, every operator figure on
+ *  ({@link PREVIEW_INFO_CTX}). */
+export const previewGameInfo = (doc: GameConfigDoc, shots: GameInfoShots = {}) =>
+	resolveGameInfo(doc, { ...PREVIEW_INFO_CTX, featureShots: shots.featureShots });
 
 // ─── writes ──────────────────────────────────────────────────────────────────────────────────
 
@@ -194,6 +244,14 @@ function edit(doc: GameConfigDoc, change: (info: GameInfoConfig) => void): void 
 	change(info);
 	commit(doc, info);
 }
+
+/**
+ * The pages as a setter reads them: off a plain copy of the doc. A setter is handed the page's
+ * `$state` proxy, and the generator `structuredClone`s parts of some docs (a pots overlay's
+ * trigger half), which throws on a proxy — so no setter passes `doc` itself to the generator; it
+ * reads through this or {@link generatedBlock}.
+ */
+const rowsOf = (doc: GameConfigDoc): InfoPageRow[] => infoPageRows(plain(doc));
 
 function sectionOf(info: GameInfoConfig, id: string): GameInfoSectionConfig {
 	const sections = (info.sections ??= {});
@@ -214,13 +272,13 @@ const moved = (ids: string[], id: string, to: number): string[] => {
 /** Move page `id` to position `to` of the listed pages. The default order stores nothing. */
 export function movePage(doc: GameConfigDoc, id: string, to: number): void {
 	const ids = moved(
-		infoPageRows(doc).map((p) => p.id),
+		rowsOf(doc).map((p) => p.id),
 		id,
 		to,
 	);
 	edit(doc, (info) => {
 		delete info.order;
-		const natural = infoPageRows({ ...doc, info }).map((p) => p.id);
+		const natural = rowsOf({ ...doc, info }).map((p) => p.id);
 		if (!sameList(ids, natural)) info.order = ids;
 	});
 }
@@ -238,7 +296,7 @@ export function setPageHidden(doc: GameConfigDoc, id: string, hidden: boolean): 
 /** Retitle a page. An author page's title is its own (a blank one is not written: a page needs a
  *  title); a generated page's blank or unchanged title goes back to the generated one. */
 export function setPageTitle(doc: GameConfigDoc, id: string, title: string): void {
-	const page = infoPageRows(doc).find((p) => p.id === id);
+	const page = rowsOf(doc).find((p) => p.id === id);
 	if (!page) return;
 	edit(doc, (info) => {
 		if (page.custom) {
@@ -262,7 +320,7 @@ const freeId = (taken: Iterable<string>, stem: string): string => {
 /** Add an author rules page after the others; returns its id. */
 export function addCustomPage(doc: GameConfigDoc, title = 'MORE RULES'): string {
 	const id = freeId(
-		infoPageRows(doc).map((p) => p.id),
+		rowsOf(doc).map((p) => p.id),
 		'page',
 	);
 	edit(doc, (info) => {
@@ -287,7 +345,7 @@ export function moveBlock(
 	blockId: string,
 	to: number,
 ): void {
-	const page = infoPageRows(doc).find((p) => p.id === sectionId);
+	const page = rowsOf(doc).find((p) => p.id === sectionId);
 	if (!page) return;
 	const ids = moved(
 		page.blocks.map((b) => b.id),
@@ -297,7 +355,7 @@ export function moveBlock(
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
 		delete section.blockOrder;
-		const natural = infoPageRows({ ...doc, info })
+		const natural = rowsOf({ ...doc, info })
 			.find((p) => p.id === sectionId)
 			?.blocks.map((b) => b.id);
 		if (!natural || !sameList(ids, natural)) section.blockOrder = ids;
@@ -320,8 +378,15 @@ export function setBlockHidden(
 	});
 }
 
-const generatedBlock = (doc: GameConfigDoc, sectionId: string, blockId: string) =>
-	resolveGameInfo(bare(doc), HARVEST_INFO_CTX)
+/** The block as the generator states it, before the author's overrides — read as {@link rowsOf}
+ *  reads. Its picture is the default: with `shots`, the rule's feature shot where it has one. */
+const generatedBlock = (
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	shots: GameInfoShots = {},
+) =>
+	resolveGameInfo(plain(withoutInfoOverrides(doc)), listingCtx(shots))
 		.sections.find((s) => s.id === sectionId)
 		?.blocks.find((b) => b.id === blockId);
 
@@ -379,28 +444,63 @@ export function revertBlockText(doc: GameConfigDoc, sectionId: string, blockId: 
 	});
 }
 
-/** The symbol drawn beside a block. A generated block's blank or generated icon stores nothing; an
- *  author block's blank icon is none. */
-export function setBlockIcon(
+const samePicture = (a: GameInfoPicture | undefined, b: GameInfoPicture | undefined): boolean =>
+	JSON.stringify(a ?? { kind: 'none' }) === JSON.stringify(b ?? { kind: 'none' });
+
+/**
+ * The picture drawn beside a block: a symbol, an atlas region (`{ kind: 'art', key }`, the scoped
+ * `<manifest>::<region>` ref the region picker returns), one of the project's info images
+ * (`{ kind: 'image', key }`, its file name) or `{ kind: 'none' }`. `undefined` is the default: a
+ * generated block's generated picture — its feature shot (`shots`) where it has one, else its
+ * symbol — an author block's none. A generated block's generated picture stores nothing.
+ */
+export function setBlockPicture(
 	doc: GameConfigDoc,
 	sectionId: string,
 	blockId: string,
-	icon: string,
+	picture: GameInfoPicture | undefined,
+	shots: GameInfoShots = {},
 ): void {
-	const gen = generatedBlock(doc, sectionId, blockId);
+	const gen = generatedBlock(doc, sectionId, blockId, shots);
 	edit(doc, (info) => {
 		const section = sectionOf(info, sectionId);
 		const custom = section.custom?.find((c) => c.id === blockId);
 		if (custom) {
-			if (icon.trim()) custom.icon = icon.trim();
-			else delete custom.icon;
+			if (picture && picture.kind !== 'none') custom.picture = picture;
+			else delete custom.picture;
 			return;
 		}
 		if (!gen) return;
 		const blocks = (section.blocks ??= {});
 		const over = (blocks[blockId] ??= {});
-		if (!icon.trim() || icon === gen.icon) delete over.icon;
-		else over.icon = icon.trim();
+		if (!picture || samePicture(picture, gen.picture)) delete over.picture;
+		else over.picture = picture;
+	});
+}
+
+/**
+ * A block's picture size or side; `undefined` (or the default) stores nothing. The default is the
+ * block's picture's: an image is large and above its text, any other picture medium and left
+ * (`infoPictureLayout`).
+ */
+export function setBlockPictureLayout<K extends keyof GameInfoPictureLayout>(
+	doc: GameConfigDoc,
+	sectionId: string,
+	blockId: string,
+	field: K,
+	value: GameInfoPictureLayout[K] | undefined,
+	shots: GameInfoShots = {},
+): void {
+	const gen = generatedBlock(doc, sectionId, blockId, shots);
+	edit(doc, (info) => {
+		const section = sectionOf(info, sectionId);
+		const custom = section.custom?.find((c) => c.id === blockId);
+		const target = custom ?? (gen ? ((section.blocks ??= {})[blockId] ??= {}) : undefined);
+		if (!target) return;
+		const picture = target.picture ?? (custom ? undefined : gen?.picture);
+		if (value === undefined || value === infoPictureLayout({ picture })[field])
+			delete target[field];
+		else target[field] = value;
 	});
 }
 
@@ -408,9 +508,9 @@ export function setBlockIcon(
 export function addCustomBlock(
 	doc: GameConfigDoc,
 	sectionId: string,
-	block: { heading?: string; body?: string; icon?: string } = {},
+	block: { heading?: string; body?: string; picture?: GameInfoPictureRef } = {},
 ): string {
-	const page = infoPageRows(doc).find((p) => p.id === sectionId);
+	const page = rowsOf(doc).find((p) => p.id === sectionId);
 	const id = freeId(
 		(page?.blocks ?? []).map((b) => b.id),
 		'rule',
@@ -423,7 +523,7 @@ export function addCustomBlock(
 				id,
 				heading: block.heading ?? 'NEW RULE',
 				body: block.body?.trim() ? block.body : 'Describe the rule here.',
-				...(block.icon?.trim() ? { icon: block.icon.trim() } : {}),
+				...(block.picture ? { picture: block.picture } : {}),
 			},
 		];
 	});
@@ -454,7 +554,17 @@ export function deleteCustomBlock(doc: GameConfigDoc, sectionId: string, blockId
 	});
 }
 
-export type InfoThemeKey = keyof GameInfoTheme;
+/** "Use captured pictures": on is the default and stores nothing; off stores `autoShots: false`,
+ *  and every rule goes back to its symbol default (a picture picked by hand is kept). */
+export function setInfoAutoShots(doc: GameConfigDoc, on: boolean): void {
+	edit(doc, (info) => {
+		if (on) delete info.autoShots;
+		else info.autoShots = false;
+	});
+}
+
+/** The theme's text fields: the font and the `#rrggbb` colours. */
+export type InfoThemeKey = Exclude<keyof GameInfoTheme, 'backgroundAlpha' | 'bottom' | 'right'>;
 
 /** Set one theme field; blank is the engine's default. */
 export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: string): void {
@@ -463,4 +573,55 @@ export function setInfoTheme(doc: GameConfigDoc, key: InfoThemeKey, value: strin
 		if (value.trim()) theme[key] = value.trim();
 		else delete theme[key];
 	});
+}
+
+/** The dim's opacity (0–1); `undefined` — or the engine's own opacity — is the engine's default
+ *  and stores nothing. Out of range is stored as typed, for the validator to report. */
+export function setInfoBackgroundAlpha(doc: GameConfigDoc, value: number | undefined): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === INFO_PAGE_DEFAULT_BACKGROUND_ALPHA;
+	edit(doc, (info) => {
+		const theme = (info.theme ??= {});
+		if (isDefault) delete theme.backgroundAlpha;
+		else theme.backgroundAlpha = value;
+	});
+}
+
+/** The page's two edges a layout can move, and where each stops when the config names none. */
+const PAGE_EDGE_DEFAULT = { bottom: INFO_PAGE_DEFAULT_BOTTOM, right: INFO_PAGE_DEFAULT_RIGHT };
+
+function setPageEdge(
+	doc: GameConfigDoc,
+	edge: keyof typeof PAGE_EDGE_DEFAULT,
+	kind: InfoLayoutKind,
+	value: number | undefined,
+): void {
+	const isDefault =
+		value === undefined || !Number.isFinite(value) || value === PAGE_EDGE_DEFAULT[edge][kind];
+	edit(doc, (info) => {
+		const stops = ((info.theme ??= {})[edge] ??= {});
+		if (isDefault) delete stops[kind];
+		else stops[kind] = value;
+	});
+}
+
+/** Where the page stops on one layout (design px up from the bottom); `undefined` — or that
+ *  layout's coded stop (`INFO_PAGE_DEFAULT_BOTTOM`) — is the default and stores nothing. */
+export function setInfoPageBottom(
+	doc: GameConfigDoc,
+	kind: InfoLayoutKind,
+	value: number | undefined,
+): void {
+	setPageEdge(doc, 'bottom', kind, value);
+}
+
+/** Where the page stops on its right on one layout (design px in from the right edge);
+ *  `undefined` — or that layout's coded stop (`INFO_PAGE_DEFAULT_RIGHT`) — is the default and
+ *  stores nothing. 0 where the default is not 0 is an authored value: no right edge. */
+export function setInfoPageRight(
+	doc: GameConfigDoc,
+	kind: InfoLayoutKind,
+	value: number | undefined,
+): void {
+	setPageEdge(doc, 'right', kind, value);
 }

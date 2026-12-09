@@ -11,9 +11,11 @@ import type {
 	ReelGridNode,
 	Scene,
 } from '../types';
+import { potColour } from 'game-config';
+import { HOLD_AND_WIN_PANEL_STYLE, JACKPOT_TIERS, JACKPOT_TILE_PITCH } from '../builtinComponents';
 import { linesSelectorAnchor } from '../coinBoardLines';
 import { anteSwitchNode } from './hud';
-import { HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
+import { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
 import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton';
 
 /**
@@ -37,10 +39,13 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   base game; the jackpot table is always shown).
  * - the feature (`role: 'mode'`, `modeId: 'holdAndWin'` — mounted while the mode is on the stack):
  *   `respinBoard` (frame art over the coded respin board; its `respinCells` instance authors the
- *   cell tiles and gap), `respinCounter` (+ the active
- *   modifiers), `totalWinBar`, `letters`, `wheel`, `featureIntro`, `featureOutro`, `jackpotWin`,
- *   and the feature's banner screens (a coin jackpot, a jackpot upgrade, a wheel prize, a row
- *   unlocked, the feature total).
+ *   cell tiles and gap), `lockedRows` (an expanding board's locked cells, each a Locked Cell: the
+ *   coded plate as plain nodes), `respinCounter` (the coded counter and its active modifiers, drawn
+ *   exactly), `flightLabels` (the "+N" riding an add-respins flight, a Flight Label: the coded
+ *   label as plain nodes), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as
+ *   plain nodes), `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens
+ *   (the intro and outro lines, a coin jackpot, a jackpot upgrade, a wheel prize, a row unlocked,
+ *   the feature total).
  * - `luckySpin` — the base-game Lucky Spin banner — and the base game's banner screens (an instant
  *   win, a random metre, a pot full, the platform jackpot).
  *
@@ -48,8 +53,9 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * around their beat (`showContainer` … `showContainer{awaitComplete}` … `hideContainer`). The Lucky
  * Spin and jackpot-win screens follow the coded banner instead (`luckySpinShow` / `jackpotWinShow`),
  * which the same beat sets whichever path presents it. The banner screens follow it too, and the
- * game mounts them itself (`SELF_MOUNTED_BANNER_SCREENS`): each starts as the coded banner's plate
- * and lines, for the artist to replace.
+ * game mounts them itself (`SELF_MOUNTED_BANNER_SCREENS`). Every one of them, the Lucky Spin and
+ * jackpot-win screens included, starts as the coded banner's plate and lines, drawn exactly, for the
+ * artist to replace.
  *
  * Everything is placed AROUND the board, never on it (but the banner screens, centred on it as the
  * coded banner is), and the board's rows (3) are the same in every preset — so the 3×3 Hotfire
@@ -59,12 +65,15 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * board is the base game. Its `respinBoard` screen is a base screen (up in the base game and the
  * feature alike) named "Coin board", holding the cell tiles and a placed **Line Overlay**; the
  * `basegame` screen keeps only the board's position (no reels draw), the message host and nothing
- * else; it has no pots and no locked rows; and the HUD bar gains the `hud-lines` anchor the lines
- * selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
+ * else; two more base screens draw its cells no paying line crosses (`inactiveCells`, each an
+ * Inactive Cell) and the ×N a `perLine` tally marks on a coin (`lineMultiples`, each a Line
+ * Multiple), the coded looks as plain nodes; it has no pots and no locked rows; and the HUD bar gains
+ * the `hud-lines` anchor the lines selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
  *
  * An EXPANDING board (design §7 11b) passes its `maxRows`: the template then reserves the
- * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two arrangements: wide (desktop/landscape) puts the counter and the total either side of
- * the board, tall (tablet/portrait) stacks them above and below.
+ * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two
+ * arrangements: wide (desktop/landscape) puts the counter and the total either side of the board,
+ * tall (tablet/portrait) stacks them above and below.
  */
 
 /** The 5×3 board of Grand and 3 Pots of Egypt (`SYMBOL_SIZE = 120`, `REEL_PADDING = 0.53`). */
@@ -372,6 +381,37 @@ const TOP_UP_BANNER: BannerScreen = {
 	title: 'SURPRISE!',
 };
 
+/**
+ * The beat banners, all large: the Lucky Spin and jackpot-win screens a flow shows around their
+ * beat, and the intro's and outro's banner screens, which draw the Win Text intro and outro lines
+ * (empty by default, so no banner) while no flow shows the tap screens.
+ */
+const LUCKY_SPIN_BANNER: BannerScreen = {
+	id: 'luckySpin',
+	name: 'Lucky Spin intro',
+	title: 'LUCKY SPIN',
+	large: true,
+};
+const JACKPOT_WIN_BANNER: BannerScreen = {
+	id: 'jackpotWin',
+	name: 'Jackpot win',
+	title: 'GRAND JACKPOT',
+	detail: '$2,000.00',
+	large: true,
+};
+const FEATURE_INTRO_BANNER: BannerScreen = {
+	id: 'featureIntroBanner',
+	name: 'Feature intro banner',
+	title: 'HOLD AND WIN',
+	large: true,
+};
+const FEATURE_OUTRO_BANNER: BannerScreen = {
+	id: 'featureOutroBanner',
+	name: 'Feature outro banner',
+	title: 'TOTAL WIN $20.00',
+	large: true,
+};
+
 /** The four dials, Expand to Respin, as the Enhancements screen places them. */
 const DIALS = [
 	{ kind: 'extraRow', label: 'Expand' },
@@ -380,8 +420,402 @@ const DIALS = [
 	{ kind: 'extraRespins', label: 'Respin' },
 ] as const;
 
-/** The coded banner's title gold (`apps/lines` `HoldAndWinBanner.svelte`). */
+/** The coded banner's title gold and font (`apps/lines` `HoldAndWinBanner.svelte`). */
 const BANNER_FILL = 0xffd24a;
+const BANNER_FONT = 'Arial';
+
+/**
+ * The coded banner's pop: from 60%, fully opaque, over 450 ms on Svelte's `backOut` (overshoot
+ * 1.70158, which is Pop in's 0.1 × 17).
+ */
+const BANNER_POP = { from: 0.6, fade: false, overshoot: 0.1 };
+
+/** The coded pieces' cell (`SYMBOL_SIZE`), which their sizes are fractions of. */
+const CODED_CELL = HOLD_AND_WIN_BOARD.cellSize;
+
+/** A text box's params for coded Arial-bold text with a black outline (none at width 0). */
+const codedText = (fontSize: number, fill: number, strokeWidth: number) => ({
+	fontFamily: BANNER_FONT,
+	fontWeight: 'bold',
+	fontSize,
+	fill,
+	strokeColor: 0x000000,
+	strokeWidth,
+});
+
+/**
+ * The respin counter, drawn exactly as the coded one (`apps/lines` `RespinCounterArt.svelte`):
+ * "RESPINS 3" (the `respinCounterText` source) inside the counter's part, which pulses it from 135%
+ * on every reset and "+N" and is where the "+N" flies, and the active modifiers under it.
+ */
+const respinCounterNode = (
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => ({
+	id: 'respin-counter',
+	label: 'Respin counter',
+	kind: 'container',
+	...spot,
+	children: [
+		{
+			id: 'respin-counter-part',
+			label: 'Counter (pulses, catches the "+N")',
+			kind: 'container',
+			x: 0,
+			y: 0,
+			bind: { component: 'RespinCounterPart', props: { pulseScale: 1.35 } },
+			children: [
+				instance(
+					'respin-counter-line',
+					'Respins left',
+					'textBox',
+					{ x: 0, y: 0 },
+					{
+						text: 'RESPINS 3',
+						source: 'respinCounterText',
+						...codedText(CODED_CELL * 0.3, 0xffffff, 6),
+					},
+				),
+			],
+		},
+		instance(
+			'respin-modifiers',
+			'Active modifiers',
+			'textBox',
+			{ x: 0, y: CODED_CELL * 0.22 },
+			{ text: '', source: 'activeModifiers', ...codedText(CODED_CELL * 0.1, 0xffe08a, 4) },
+		),
+	],
+});
+
+/** The built-in panels' box height (the Jackpot Tile and the Total Win Bar). */
+const PANEL_HEIGHT = 96;
+
+/**
+ * A Hold and Win panel drawn as the built-in one draws it (`builtinComponents.ts`
+ * `holdAndWinPanel`), as plain nodes the author edits: the caption over the live value, inside the
+ * panel's coded part (`component`, fed `props`). The part keeps the behaviour (a tile's pulse on its
+ * tier's win, the bar's coin catch); the frame is the author's art, put inside the part.
+ */
+const panelNode = (
+	id: string,
+	label: string,
+	component: string,
+	props: Record<string, unknown>,
+	caption: string,
+	source: string,
+	sample: string,
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => ({
+	id,
+	label,
+	kind: 'container',
+	...spot,
+	bind: { component, props },
+	children: [
+		{
+			id: `${id}-caption`,
+			label: 'Caption',
+			kind: 'text',
+			x: 0,
+			y: PANEL_HEIGHT * HOLD_AND_WIN_PANEL_STYLE.captionY,
+			anchor: { x: 0.5, y: 0.5 },
+			text: caption,
+			style: {
+				fontFamily: HOLD_AND_WIN_PANEL_STYLE.fontFamily,
+				fontSize: HOLD_AND_WIN_PANEL_STYLE.captionSize,
+				fill: HOLD_AND_WIN_PANEL_STYLE.captionFill,
+			},
+		},
+		instance(
+			`${id}-value`,
+			'Value',
+			'textBox',
+			{ x: 0, y: PANEL_HEIGHT * HOLD_AND_WIN_PANEL_STYLE.valueY },
+			{
+				text: sample,
+				source,
+				fontFamily: HOLD_AND_WIN_PANEL_STYLE.fontFamily,
+				fontSize: HOLD_AND_WIN_PANEL_STYLE.valueSize,
+				fill: HOLD_AND_WIN_PANEL_STYLE.valueFill,
+			},
+		),
+	],
+});
+
+/** The coded dial's look per state (`apps/lines` `EnhancementDialArt.svelte`), Off to Miss. */
+const DIAL_LOOKS = [
+	{
+		state: 'Off',
+		fill: 0x1c1c1c,
+		fillAlpha: 0.6,
+		border: 0x555555,
+		borderWidth: 2,
+		text: 0x8a8a8a,
+		alpha: 0.55,
+	},
+	{
+		state: 'On',
+		fill: 0x6b3a00,
+		fillAlpha: 0.9,
+		border: 0xffd24a,
+		borderWidth: 4,
+		text: 0xffe08a,
+		alpha: 1,
+	},
+	{
+		state: 'Hit',
+		fill: 0xffe08a,
+		fillAlpha: 1,
+		border: 0xffffff,
+		borderWidth: 4,
+		text: 0x3a1f00,
+		alpha: 1,
+	},
+	{
+		state: 'Miss',
+		fill: 0x2a0b0b,
+		fillAlpha: 0.9,
+		border: 0xd23b3b,
+		borderWidth: 4,
+		text: 0x9a6a6a,
+		alpha: 1,
+	},
+] as const;
+
+/**
+ * One enhancement dial, drawn exactly as the coded one: a group per state, each shown while
+ * `enhancement.<kind>.state` is its index (0 off, 1 on, 2 hit, 3 miss), with the plate, the label
+ * (`enhancement.<kind>.label`: the name, or what the hit adds while hit) and on a miss the red X,
+ * all inside the dial's part, which pulses them from 125% on each light, hit and miss and is where
+ * a hit's beam leaves from.
+ */
+const dialNode = (
+	kind: string,
+	label: string,
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => {
+	const size = CODED_CELL * 0.62;
+	const stateSource = `enhancement.${kind}.state`;
+	return {
+		id: `enhancement-dial-${kind}`,
+		label: `${label} dial`,
+		kind: 'container',
+		...spot,
+		bind: { component: 'EnhancementDialPart', props: { kind, pulseScale: 1.25 } },
+		children: DIAL_LOOKS.map((look, index): LayoutNode => {
+			const hit = look.state === 'Hit';
+			return {
+				id: `enhancement-dial-${kind}-${look.state.toLowerCase()}`,
+				label: look.state,
+				kind: 'container',
+				x: 0,
+				y: 0,
+				...(look.alpha === 1 ? {} : { alpha: look.alpha }),
+				valueBindings: [
+					...(index > 0
+						? [{ target: 'visible' as const, source: stateSource, threshold: index }]
+						: []),
+					...(index < DIAL_LOOKS.length - 1
+						? [
+								{
+									target: 'visible' as const,
+									source: stateSource,
+									threshold: index + 1,
+									below: true,
+								},
+							]
+						: []),
+				],
+				children: [
+					{
+						id: `enhancement-dial-${kind}-${look.state.toLowerCase()}-plate`,
+						label: 'Plate',
+						kind: 'rect',
+						x: 0,
+						y: 0,
+						anchor: { x: 0.5, y: 0.5 },
+						width: size,
+						height: size,
+						color: look.fill,
+						...(look.fillAlpha === 1 ? {} : { fillAlpha: look.fillAlpha }),
+						borderRadius: size / 2,
+						borderWidth: look.borderWidth,
+						borderColor: look.border,
+					},
+					instance(
+						`enhancement-dial-${kind}-${look.state.toLowerCase()}-label`,
+						'Label',
+						'textBox',
+						{ x: 0, y: 0 },
+						{
+							text: label,
+							source: `enhancement.${kind}.label`,
+							...codedText(CODED_CELL * (hit ? 0.15 : 0.1), look.text, hit ? 0 : 3),
+						},
+					),
+					...(look.state === 'Miss'
+						? [
+								instance(
+									`enhancement-dial-${kind}-miss-x`,
+									'X',
+									'textBox',
+									{ x: 0, y: 0 },
+									{ text: '✕', ...codedText(size * 0.85, 0xff4a4a, 5) },
+								),
+							]
+						: []),
+				],
+			};
+		}),
+	};
+};
+
+/** The coded pot's bar (`apps/lines` `HoldAndWinPot.svelte`) and the gap to its labels. */
+const POT_WIDTH = CODED_CELL * 0.8;
+const POT_HEIGHT = CODED_CELL * 0.16;
+const POT_LABEL_GAP = POT_HEIGHT * 0.15;
+
+/**
+ * A pot label: a text box whose bottom (`above`) or top edge sits `gap` px off the bar, as the
+ * coded label's anchor does, in a box as wide as the bar.
+ */
+const potLabel = (
+	id: string,
+	label: string,
+	source: string,
+	sample: string,
+	fontSize: number,
+	above: boolean,
+): LayoutNode => {
+	const boxHeight = Math.ceil(fontSize * 1.5);
+	const edge = POT_HEIGHT / 2 + POT_LABEL_GAP;
+	return instance(
+		id,
+		label,
+		'textBox',
+		{ x: 0, y: above ? -edge - boxHeight / 2 : edge + boxHeight / 2 },
+		{
+			text: sample,
+			source,
+			...codedText(fontSize, 0xffffff, 4),
+			align: 'center',
+			verticalAlign: above ? 'bottom' : 'top',
+			boxWidth: POT_WIDTH,
+			boxHeight,
+		},
+	);
+};
+
+/**
+ * One pot, drawn exactly as the coded one: the dark plate ringed in the pot's colour, the level
+ * bar growing from its left end (`meter.<id>.share`, shown from the first level), "<ID> level/max"
+ * over it and what a full pot activates under it — inside the pot's part, which grows it a step
+ * per size stage, pulses it as it fills and is where the specials fly.
+ */
+const potNode = (
+	meter: string,
+	index: number,
+	spot: Pick<LayoutNode, 'x' | 'y' | 'scale' | 'overrides'>,
+): LayoutNode => {
+	const colour = potColour(meter, index);
+	const share = `meter.${meter}.share`;
+	const bar = { anchor: { x: 0.5, y: 0.5 }, width: POT_WIDTH, height: POT_HEIGHT };
+	return {
+		id: `pot-${meter}`,
+		label: `Pot (${meter})`,
+		kind: 'container',
+		...spot,
+		bind: { component: 'PotMeter', props: { meter } },
+		children: [
+			{
+				id: `pot-${meter}-plate`,
+				label: 'Plate',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				...bar,
+				color: 0x000000,
+				fillAlpha: 0.6,
+				borderRadius: POT_HEIGHT / 2,
+				borderWidth: 3,
+				borderColor: colour,
+			},
+			{
+				id: `pot-${meter}-level-bar`,
+				label: 'Level bar',
+				kind: 'rect',
+				x: -POT_WIDTH / 2,
+				y: 0,
+				...bar,
+				anchor: { x: 0, y: 0.5 },
+				color: colour,
+				borderRadius: POT_HEIGHT / 2,
+				valueBindings: [
+					{ target: 'width', source: share, inMin: 0, inMax: 1, outMin: 0, outMax: POT_WIDTH },
+					{ target: 'visible', source: share, threshold: 0.001 },
+				],
+			},
+			potLabel(
+				`pot-${meter}-level`,
+				'Level',
+				`meter.${meter}.label`,
+				`${meter.toUpperCase()} 0/10`,
+				CODED_CELL * 0.14,
+				true,
+			),
+			potLabel(
+				`pot-${meter}-activates`,
+				'Activates',
+				`meter.${meter}.activates`,
+				'',
+				CODED_CELL * 0.1,
+				false,
+			),
+		],
+	};
+};
+
+/** The coded column letter's look per state (`apps/lines` `HoldAndWinLetter.svelte`). */
+const LETTER_LOOKS = [
+	{ state: 'Dim', fill: 0x6b6b6b, stroke: 0x000000, alpha: 0.45 },
+	{ state: 'Lit', fill: 0xffd24a, stroke: 0x7a3d00, alpha: 1 },
+] as const;
+
+/**
+ * One column letter, drawn exactly as the coded one: dim grey until its column completes
+ * (`letter.<reel>.lit`), then gold, inside the letter's part, which pulses it from 160% as it
+ * lights. Its letter is the config's (`letter.<reel>.letter`, empty past the mode's letters).
+ */
+const letterNode = (reel: number, x: number): LayoutNode => ({
+	id: `letter-${reel}`,
+	label: `Letter ${reel + 1}`,
+	kind: 'container',
+	x,
+	y: 0,
+	bind: { component: 'LetterTilePart', props: { reel, pulseScale: 1.6 } },
+	children: LETTER_LOOKS.map((look, lit): LayoutNode => ({
+		...instance(
+			`letter-${reel}-${look.state.toLowerCase()}`,
+			look.state,
+			'textBox',
+			{ x: 0, y: 0 },
+			{
+				text: 'GRAND'[reel] ?? '',
+				source: `letter.${reel}.letter`,
+				fontFamily: BANNER_FONT,
+				fontWeight: 'bold',
+				fontSize: CODED_CELL * 0.36,
+				fill: look.fill,
+				strokeColor: look.stroke,
+				strokeWidth: 6,
+			},
+		),
+		...(look.alpha === 1 ? {} : { alpha: look.alpha }),
+		valueBindings: [
+			{ target: 'visible', source: `letter.${reel}.lit`, ...(lit ? {} : { below: true }) },
+		],
+	})),
+});
 
 const tap = (id: string, armAfterSignal?: string): LayoutNode => ({
 	id,
@@ -469,16 +903,26 @@ export function holdAndWinReferenceLayout(
 
 	/**
 	 * A banner screen: always on top (over the coins in flight, as the coded banner is), shown while
-	 * its banner is up, laid out as the coded banner draws it — the plate, the title in gold, the
-	 * detail under it — at the coded sizes, fractions of the 120 px cell. The artist swaps the plate
-	 * for their art.
+	 * its banner is up, and drawn exactly as the coded banner draws it: the plate, the title in gold
+	 * and the detail in white under it, both Arial bold with a black outline, at the coded sizes
+	 * (fractions of the 120 px cell), popping in from 60% on every banner
+	 * (`HOLD_AND_WIN_BANNER_CUE`). The artist swaps the plate for their art.
 	 */
 	const bannerScene = (banner: BannerScreen): Scene => {
 		const cell = HOLD_AND_WIN_BOARD.cellSize;
-		const titleSize = Math.round(cell * (banner.large ? 0.55 : 0.28));
-		const detailSize = Math.round(cell * (banner.large ? 0.3 : 0.2));
-		const titleDy = banner.detail ? -Math.round(detailSize * 0.6) : 0;
-		const plateHeight = Math.round(banner.detail ? titleSize + detailSize * 1.9 : titleSize * 1.6);
+		// Unrounded, as the coded banner computes them.
+		const titleSize = cell * (banner.large ? 0.55 : 0.28);
+		const detailSize = cell * (banner.large ? 0.3 : 0.2);
+		const titleDy = banner.detail ? -detailSize * 0.6 : 0;
+		const plateHeight = banner.detail ? titleSize + detailSize * 1.9 : titleSize * 1.6;
+		const text = (fontSize: number, fill: number, strokeWidth: number) => ({
+			fontFamily: BANNER_FONT,
+			fontWeight: 'bold',
+			fontSize,
+			fill,
+			strokeColor: 0x000000,
+			strokeWidth,
+		});
 		return {
 			id: banner.id,
 			name: banner.name,
@@ -486,36 +930,63 @@ export function holdAndWinReferenceLayout(
 			visibleSource: HOLD_AND_WIN_BANNER_SHOW_SOURCES[banner.id],
 			nodes: [
 				{
-					id: `${banner.id}-plate`,
-					label: 'Plate',
-					kind: 'rect',
+					id: `${banner.id}-banner`,
+					label: 'Banner',
+					kind: 'container',
 					...place({ dx: 0, dy: 0 }),
-					anchor: { x: 0.5, y: 0.5 },
-					width: Math.round(cell * (banner.large ? 4.2 : 2.2)),
-					height: plateHeight,
-					color: 0x000000,
-					alpha: 0.72,
-					borderRadius: Math.round(plateHeight / 4),
-					borderWidth: banner.large ? 6 : 3,
-					borderColor: BANNER_FILL,
+					elementFx: [
+						{
+							id: 'efx1',
+							kind: 'popIn',
+							trigger: 'cue',
+							cue: HOLD_AND_WIN_BANNER_CUE,
+							params: BANNER_POP,
+						},
+					],
+					children: [
+						{
+							id: `${banner.id}-plate`,
+							label: 'Plate',
+							kind: 'rect',
+							x: 0,
+							y: 0,
+							anchor: { x: 0.5, y: 0.5 },
+							width: cell * (banner.large ? 4.2 : 2.2),
+							height: plateHeight,
+							color: 0x000000,
+							fillAlpha: 0.72,
+							borderRadius: plateHeight / 4,
+							borderWidth: banner.large ? 6 : 3,
+							borderColor: BANNER_FILL,
+						},
+						instance(
+							`${banner.id}-title`,
+							'Title',
+							'textBox',
+							{ x: 0, y: titleDy },
+							{
+								text: banner.title,
+								source: 'holdAndWinBanner',
+								...text(titleSize, BANNER_FILL, banner.large ? 8 : 5),
+							},
+						),
+						...(banner.detail
+							? [
+									instance(
+										`${banner.id}-detail`,
+										'Detail',
+										'textBox',
+										{ x: 0, y: titleSize * 0.55 },
+										{
+											text: banner.detail,
+											source: 'holdAndWinBannerDetail',
+											...text(detailSize, 0xffffff, 5),
+										},
+									),
+								]
+							: []),
+					],
 				},
-				instance(`${banner.id}-title`, 'Title', 'textBox', place({ dx: 0, dy: titleDy }), {
-					text: banner.title,
-					source: 'holdAndWinBanner',
-					fontSize: titleSize,
-					fill: BANNER_FILL,
-				}),
-				...(banner.detail
-					? [
-							instance(
-								`${banner.id}-detail`,
-								'Detail',
-								'textBox',
-								place({ dx: 0, dy: Math.round(titleSize * 0.55) }),
-								{ text: banner.detail, source: 'holdAndWinBannerDetail', fontSize: detailSize },
-							),
-						]
-					: []),
 			],
 		};
 	};
@@ -541,13 +1012,7 @@ export function holdAndWinReferenceLayout(
 		id: POTS_SCREEN,
 		name: 'Pots',
 		nodes: potIds.map((meter, index) =>
-			instance(
-				`pot-${meter}`,
-				`Pot (${meter})`,
-				'potMeter',
-				place({ dx: potDx(index), dy: -235 }, { dx: potDx(index), dy: -300 }),
-				{ meter },
-			),
+			potNode(meter, index, place({ dx: potDx(index), dy: -235 }, { dx: potDx(index), dy: -300 })),
 		),
 	};
 
@@ -555,13 +1020,27 @@ export function holdAndWinReferenceLayout(
 		{
 			id: 'jackpotBar',
 			name: 'Jackpot bar',
+			// The built-in Jackpot Bar drawn as plain nodes: MINI · MINOR · MAJOR · GRAND, each the
+			// jackpot's name over its value at the current bet.
 			nodes: [
-				instance(
-					'jackpot-bar',
-					'Jackpot bar',
-					'jackpotBar',
-					place({ dx: 0, dy: -330 }, { dx: 0, dy: -400, scale: 0.75 }),
-				),
+				{
+					id: 'jackpot-bar',
+					label: 'Jackpot bar',
+					kind: 'container',
+					...place({ dx: 0, dy: -330 }, { dx: 0, dy: -400, scale: 0.75 }),
+					children: JACKPOT_TIERS.map((tier, index) =>
+						panelNode(
+							`jackpot-bar-${tier}`,
+							tier.toUpperCase(),
+							'JackpotTilePart',
+							{ source: `jackpot.${tier}` },
+							tier.toUpperCase(),
+							`jackpot.${tier}`,
+							'$2,000.00',
+							{ x: (index - (JACKPOT_TIERS.length - 1) / 2) * JACKPOT_TILE_PITCH, y: 0 },
+						),
+					),
+				},
 			],
 		},
 	];
@@ -599,36 +1078,76 @@ export function holdAndWinReferenceLayout(
 							'respinCells',
 							place({ dx: 0, dy: 0 }),
 						),
-						// An expanding board's locked cells (draws nothing on a board that never grows). Its
-						// handle sits over the reserved rows, on the side of the base grid they open on.
-						instance(
-							'locked-rows',
-							'Locked rows',
-							'lockedRow',
-							placeAround({
-								dx: 0,
-								dy: ((addRowsAt === 'above' ? -1 : 1) * (baseBoard.rows * cellSize)) / 2,
-							}),
-						),
 					],
 				}),
+		...(coinBoard
+			? [
+					// The coin board's stamps: what its cells no paying line crosses draw (an Inactive
+					// Cell, the Game Config's colour) and the ×N a `perLine` tally puts on each coin (a
+					// Line Multiple). Like the cell tiles, their spot is only where the editor shows
+					// the handle.
+					{
+						id: 'inactiveCells',
+						name: 'Inactive cells',
+						nodes: [
+							instance(
+								'inactive-cells',
+								'Inactive cells',
+								'inactiveCells',
+								place({ dx: 0, dy: 0 }),
+								{ component: 'inactiveCell' },
+							),
+						],
+					},
+					{
+						id: 'lineMultiples',
+						name: 'Line multiples',
+						nodes: [
+							instance(
+								'line-multiples',
+								'Line multiples',
+								'lineMultiples',
+								place({ dx: 0, dy: 0 }),
+								{ component: 'lineMultiple' },
+							),
+						],
+					},
+				]
+			: [
+					modeScene({
+						id: 'lockedRows',
+						name: 'Locked rows',
+						// An expanding board's locked cells, each drawn as a Locked Cell (draws nothing on a
+						// board that never grows). Its handle sits over the reserved rows, on the side of
+						// the base grid they open on.
+						nodes: [
+							instance(
+								'locked-rows',
+								'Locked rows',
+								'lockedRow',
+								placeAround({
+									dx: 0,
+									dy: ((addRowsAt === 'above' ? -1 : 1) * (baseBoard.rows * cellSize)) / 2,
+								}),
+								{ lockedComponent: 'lockedCell' },
+							),
+						],
+					}),
+				]),
 		modeScene({
 			id: 'respinCounter',
 			name: 'Respin counter',
+			nodes: [respinCounterNode(place({ dx: -470, dy: -40 }, { dx: -170, dy: -225, scale: 0.8 }))],
+		}),
+		modeScene({
+			id: 'flightLabels',
+			name: 'Flight labels',
+			// The "+N" an add-respins special flies into the counter, drawn as a Flight Label on each
+			// flight's head; the handle sits on the board.
 			nodes: [
-				instance(
-					'respin-counter',
-					'Respin counter',
-					'respinCounter',
-					place({ dx: -470, dy: -40 }, { dx: -170, dy: -225, scale: 0.8 }),
-				),
-				instance(
-					'respin-modifiers',
-					'Active modifiers',
-					'textBox',
-					place({ dx: -470, dy: 40 }, { dx: 170, dy: -225 }),
-					{ text: '', source: 'activeModifiers', fontSize: 22 },
-				),
+				instance('flight-labels', 'Flight labels', 'flightLabels', place({ dx: 0, dy: 0 }), {
+					component: 'flightLabel',
+				}),
 			],
 		}),
 		...(enhancements
@@ -637,21 +1156,18 @@ export function holdAndWinReferenceLayout(
 						id: 'enhancements',
 						name: 'Enhancements',
 						// A base screen: the dials stand above the board from the first spin, unlit until a
-						// feature draws them (the partner's game). They show once the game has loaded
-						// (`assetsLoaded`) rather than only in an enhanced feature (their default). The
+						// feature draws them (the partner's game), drawn as the coded dials (`dialNode`). The
 						// dials sit in a row just above the open board's top, the collectors' total under
 						// the counter, shown only while the respin board is up.
 						nodes: [
 							...DIALS.map(({ kind, label }, index) =>
-								instance(
-									`enhancement-dial-${kind}`,
-									`${label} dial`,
-									'enhancementDial',
+								dialNode(
+									kind,
+									label,
 									placeAround(
 										{ dx: (index - 1.5) * 92, dy: -(dialsAbove + 46) },
 										{ dx: (index - 1.5) * 92, dy: -(dialsAbove + 46) },
 									),
-									{ kind, visibleSource: 'assetsLoaded' },
 								),
 							),
 							{
@@ -671,11 +1187,18 @@ export function holdAndWinReferenceLayout(
 		modeScene({
 			id: 'totalWinBar',
 			name: 'Total win bar',
+			// The built-in Total Win Bar drawn as plain nodes: "TOTAL WIN" over the feature's total,
+			// shown for the whole feature, as the built-in's `visibleSource` shows it.
+			visibleSource: 'respinCounterShow',
 			nodes: [
-				instance(
+				panelNode(
 					'total-win-bar',
 					'Total win bar',
-					'totalWinBar',
+					'TotalWinBarPart',
+					{},
+					'TOTAL WIN',
+					'featureTotal',
+					'$12.50',
 					place({ dx: 490, dy: 0 }, { dx: 0, dy: 250, scale: 0.85 }),
 				),
 			],
@@ -684,35 +1207,33 @@ export function holdAndWinReferenceLayout(
 			id: 'letters',
 			name: 'Letters',
 			nodes: [
-				instance(
-					'letters-strip',
-					'Letters',
-					'lettersStrip',
-					place({ dx: 0, dy: -235 }, { dx: 0, dy: -300 }),
-					{ spacing: cellSize },
-				),
+				{
+					id: 'letters-strip',
+					label: 'Letters',
+					kind: 'container',
+					...place({ dx: 0, dy: -235 }, { dx: 0, dy: -300 }),
+					bind: { component: 'LettersStrip', props: {} },
+					children: Array.from({ length: baseBoard.reels }, (_, reel) =>
+						letterNode(reel, (reel - (baseBoard.reels - 1) / 2) * cellSize),
+					),
+				},
 			],
 		}),
 	];
 
 	const beatScenes: Scene[] = [
-		{
-			id: 'luckySpin',
-			name: 'Lucky Spin intro',
-			visibleSource: 'luckySpinShow',
-			nodes: [
-				instance('lucky-spin-title', 'Lucky Spin', 'textBox', place({ dx: 0, dy: 0 }), {
-					...HEADLINE('LUCKY SPIN'),
-					source: 'holdAndWinBanner',
-				}),
-			],
-		},
+		bannerScene(LUCKY_SPIN_BANNER),
 		...baseBanners,
 		modeScene({
 			id: 'wheel',
 			name: 'Wheel',
 			nodes: [
-				instance('wheel', 'Wheel', 'wheel', place({ dx: 0, dy: 0 }, { dx: 0, dy: 0, scale: 0.9 })),
+				instance(
+					'wheel',
+					'Wheel',
+					'prizeWheel',
+					place({ dx: 0, dy: 0 }, { dx: 0, dy: 0, scale: 0.9 }),
+				),
 			],
 		}),
 		modeScene({
@@ -736,23 +1257,8 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
-		modeScene({
-			id: 'jackpotWin',
-			name: 'Jackpot win',
-			alwaysOnTop: true,
-			visibleSource: 'jackpotWinShow',
-			nodes: [
-				instance('jackpot-win-title', 'Jackpot', 'textBox', place({ dx: 0, dy: -40 }), {
-					...HEADLINE('GRAND JACKPOT'),
-					source: 'holdAndWinBanner',
-				}),
-				instance('jackpot-win-amount', 'Amount', 'textBox', place({ dx: 0, dy: 50 }), {
-					text: '',
-					source: 'holdAndWinBannerDetail',
-					fontSize: 48,
-				}),
-			],
-		}),
+		modeScene(bannerScene(FEATURE_INTRO_BANNER)),
+		modeScene(bannerScene(JACKPOT_WIN_BANNER)),
 		...featureBanners,
 		modeScene({
 			id: 'featureOutro',
@@ -770,6 +1276,7 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
+		modeScene(bannerScene(FEATURE_OUTRO_BANNER)),
 	];
 
 	const scenes: Scene[] = [];

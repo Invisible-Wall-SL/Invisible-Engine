@@ -13,7 +13,7 @@
  *  2. EVENTS HAVE THEIR OWN PIN FORM. `event:confirm` is never `containerEventDeclId`'s
  *     `<id>.onConfirm`, and the id helpers round-trip (an event id may carry a `.`).
  *  3. THE VALIDATOR JUDGES EVERY WIRE against the interface: a stale exec wire, data wire or stored
- *     source is `instance-pin-missing`; an unplaced instance, a lost def or version is
+ *     source is `instance-pin-missing`; an unplaced instance or a lost def is
  *     `instance-missing`; a wait on a missing layer / unknown state; a text literal that is not a
  *     key; an event payload data-out wired off its own chain (`signal-cross-event`). A clean doc
  *     has no error, and its unfed inputs raise no `unfilled-data-in`.
@@ -31,7 +31,6 @@
 import {
 	collectInstanceTextKeys,
 	deriveInstancePins,
-	docNamesInstance,
 	instanceEventFieldOf,
 	instanceEventFieldPin,
 	instanceEventOf,
@@ -111,7 +110,6 @@ async function main(): Promise<void> {
 		instance: 'c_banner',
 		name: 'winBanner',
 		componentId: 'banner',
-		version: 3,
 		interface: {
 			inputs: [
 				{ id: 'win', kind: 'trigger' },
@@ -286,87 +284,6 @@ async function main(): Promise<void> {
 			'2. event "a.b" and field "b" of event "a" never share a pin',
 			instanceEventPin('a.b') === instanceEventFieldPin('a', 'b'),
 			false,
-		);
-		eq(
-			'2. docNamesInstance sees a component node or a wait, in a group body or a mode, and nothing else',
-			[
-				docNamesInstance(doc({ nodes: [], exec: [], data: [] })),
-				docNamesInstance(
-					doc({
-						nodes: [{ id: 'ev', kind: 'event', pos: at, ref: 'winInfo' }],
-						exec: [],
-						data: [],
-					}),
-				),
-				docNamesInstance(
-					doc({
-						nodes: [
-							{
-								id: 'w',
-								kind: 'waitForState',
-								pos: at,
-								container: 'basegame',
-								instance: 'c_banner',
-								layer: 'main',
-								state: 'idle',
-							},
-						],
-						exec: [],
-						data: [],
-					}),
-				),
-				docNamesInstance(
-					doc({
-						nodes: [
-							{
-								id: 'g',
-								kind: 'group',
-								pos: at,
-								label: 'g',
-								body: {
-									nodes: [
-										{
-											id: 'n1',
-											kind: 'componentInstance',
-											pos: at,
-											container: 'basegame',
-											instance: 'c_banner',
-										},
-									],
-									exec: [],
-									data: [],
-								},
-								boundary: [],
-							},
-						],
-						exec: [],
-						data: [],
-					}),
-				),
-				docNamesInstance(
-					doc(
-						{ nodes: [], exec: [], data: [] },
-						{
-							bonus: {
-								graph: {
-									nodes: [
-										{
-											id: 'm1',
-											kind: 'componentInstance',
-											pos: at,
-											container: 'basegame',
-											instance: 'c_banner',
-										},
-									],
-									exec: [],
-									data: [],
-								},
-							},
-						},
-					),
-				),
-			],
-			[false, false, true, true, true],
 		);
 		eq('2. the palette ref round-trips', parseInstanceNodeRef(instanceNodeRef('hud_1', 'c_2')), {
 			container: 'hud_1',
@@ -590,7 +507,7 @@ async function main(): Promise<void> {
 			['instance-missing'],
 		);
 		eq(
-			'3. a lost pinned version is instance-missing and says so',
+			'3. a lost def says which component, and to restore it',
 			validateFlowDoc(
 				doc({ nodes: [banner()], exec: [], data: [] }),
 				VOCAB,
@@ -598,8 +515,8 @@ async function main(): Promise<void> {
 				undefined,
 				undefined,
 				undefined,
-				{ c_banner: { ...BANNER, missing: 'version' } },
-			).map((i) => [i.code, i.message.includes('version 3')]),
+				{ c_banner: { ...BANNER, missing: 'def' } },
+			).map((i) => [i.code, i.message.includes("component 'banner'")]),
 			[['instance-missing', true]],
 		);
 		const wait = (layer: string, state: string): Graph => ({

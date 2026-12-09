@@ -130,7 +130,7 @@ assert(burst(base) === undefined, 'default has no burst behavior');
 const bz = setSpawnKind(base, 'burst');
 assert(JSON.stringify(base) === baseSnap, 'setSpawnKind does not mutate the source');
 assert(spawnKind(bz) === 'burst', 'switched to the burst kind');
-assert(count(bz, 'spawnBurst') === 1, 'exactly one spawnBurst behavior');
+assert(count(bz, 'fxBurst') === 1, 'exactly one fxBurst behavior');
 assert(count(bz, 'spawnShape') === 0, 'burst removes the spawnShape behavior');
 assert(
 	count(bz, 'rotation') === 0 && count(bz, 'rotationStatic') === 0,
@@ -139,13 +139,10 @@ assert(
 assert(emissionArc(bz) === undefined, 'no rotation behavior ⇒ Emission section hides during burst');
 assert(!!burst(bz), 'burst params readable after switch');
 assert(feeds(bz), 'burst config feeds upgradeConfig');
-const bz2 = setBurst(bz, 'spacing', 12);
-assert(burst(bz2)?.spacing === 12, 'burst spacing round-trips');
-const bz3 = setBurst(bz2, 'distance', 40);
-assert(
-	burst(bz3)?.distance === 40 && burst(bz3)?.spacing === 12,
-	'burst distance set independently',
-);
+const bz2 = setBurst(bz, 'spin', 12);
+assert(burst(bz2)?.spin === 12, 'burst spin round-trips');
+const bz3 = setBurst(bz2, 'radius', 40);
+assert(burst(bz3)?.radius === 40 && burst(bz3)?.spin === 12, 'burst radius set independently');
 // setBurst on a non-burst config forces burst (strips spawnShape).
 const bzAuto = setBurst(base, 'start', 90);
 assert(
@@ -154,7 +151,7 @@ assert(
 );
 // Switching back to a shape drops burst AND restores a rotation behavior (so movement has direction).
 const backToCircle = setSpawnKind(bz3, 'circle');
-assert(count(backToCircle, 'spawnBurst') === 0, 'shape kind removes the burst behavior');
+assert(count(backToCircle, 'fxBurst') === 0, 'shape kind removes the burst behavior');
 assert(spawnKind(backToCircle) === 'circle', 'back to the circle spawn kind');
 assert(
 	count(backToCircle, 'rotation') + count(backToCircle, 'rotationStatic') === 1,
@@ -262,7 +259,8 @@ for (const p of FX_PRESETS) {
 	// No preset may carry two of a mutually-exclusive behavior pair.
 	const rotOk = count(cfg, 'rotation') + count(cfg, 'rotationStatic') <= 1;
 	const moveOk = count(cfg, 'moveAcceleration') === 0 || count(cfg, 'moveSpeed') === 0;
-	const spawnOk = count(cfg, 'spawnShape') === 0 || count(cfg, 'spawnBurst') === 0;
+	const spawnOk =
+		count(cfg, 'spawnShape') === 0 || count(cfg, 'spawnBurst') + count(cfg, 'fxBurst') === 0;
 	const oneAlpha = count(cfg, 'alpha') <= 1;
 	assert(
 		okFeeds && rotOk && moveOk && spawnOk && oneAlpha,

@@ -30,8 +30,9 @@
  *     and Win Phase 14a enhancements (`enhancementHit` / `enhancementMiss`, the
  *     `HoldAndWinEnhancement` enum, the `run` cause, `enhancements` on the entry and snapshot), and
  *     its Phase 14b presentation (the `hitEnhancement` / `missEnhancement` actions, four cues and
- *     the `enhancements` value) and an expanding board's `rowOpening` / `rowOpened` cues are pinned
- *     on their own and left out of the vocabulary hash.
+ *     the `enhancements` value), an expanding board's `rowOpening` / `rowOpened` cues and the
+ *     autoplay run events (`autoSpinsStart` / `autoSpinsEnd`) are pinned on their own and left out of
+ *     the vocabulary hash.
  *
  * `--print` prints the digests instead of checking them.
  */
@@ -368,11 +369,13 @@ const ENHANCEMENT_VALUE = 'enhancements';
 const TOP_UP = { event: 'featureTopUp', action: 'topUpFeature', cue: 'respinTopUp' };
 /** An expanding board's per-row opening cues (expanding-board authoring item 4), added after 14b. */
 const ROW_OPEN_CUES = ['rowOpening', 'rowOpened'];
+/** The autoplay run's two edges (the countdown's show / hide), added to every slot kind after 14b. */
+const AUTOPLAY_EVENTS = ['autoSpinsStart', 'autoSpinsEnd'];
 /** `coinInstantCollect`'s optional `collectors` (every collector takes every coin), added after 14b. */
 const INSTANT_COLLECTORS = 'collectors';
 /** `vocab` as `main` had it: without the Element FX and screen transition additions, the award cue,
- *  the wild rewrites, the Phase 14a / 14b enhancements, the surprise top-up and the instant
- *  collect's `collectors`. */
+ *  the wild rewrites, the Phase 14a / 14b enhancements, the surprise top-up, the instant
+ *  collect's `collectors` and the autoplay run events. */
 const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 	...vocab,
 	events: vocab.events
@@ -380,6 +383,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 			(e) =>
 				!WILD_REWRITES.includes(e.name) &&
 				!ENHANCEMENT_EVENTS.includes(e.name) &&
+				!AUTOPLAY_EVENTS.includes(e.name) &&
 				e.name !== TOP_UP.event,
 		)
 		.map((e) =>
@@ -576,6 +580,16 @@ for (const [name, kind, doc] of currentDocs()) {
 			[...WILD_REWRITES, ...WILD_REWRITES],
 		);
 	}
+	same(
+		`5. ${name} · the autoplay run events are there, lifecycle, Start carrying its count`,
+		docVocab.events
+			.filter((e) => AUTOPLAY_EVENTS.includes(e.name))
+			.map((e) => [e.name, e.category, e.payload.map((field) => field.name)]),
+		[
+			['autoSpinsStart', 'lifecycle', ['count']],
+			['autoSpinsEnd', 'lifecycle', []],
+		],
+	);
 	if (docVocab.cues.some((cue) => cue.name === 'respinBoardShow')) {
 		same(
 			`5. ${name} · the award cue is there`,

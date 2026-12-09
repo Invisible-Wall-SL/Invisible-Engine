@@ -41,15 +41,19 @@
 	} from './repeaterCount';
 	import { expandSourceTemplate } from './valueBindings';
 	import { getFlowPress } from './registerFlowPress';
-	import { resolveComponent } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import { resolveTransform } from './resolveTransform';
 	import { getRepeaterSource, type RepeaterItem } from './registerRepeaterSources';
 	import {
 		clampRepeaterScroll,
+		clampRepeaterView,
 		columnStackOffsets,
 		repeaterScrollMax,
 		repeaterScrollThumb,
+		repeaterViewportSize,
 	} from './repeaterScroll';
+	import ViewFloorProbe from './ViewFloorProbe.svelte';
+	import { getViewFloorContext } from './viewFloorContext';
 
 	const { node, space }: Props = $props();
 	const layoutContext = getContextLayout();
@@ -71,7 +75,7 @@
 	// def's sized leaves (the same box the editor previews); a def with only explicit
 	// sizes needs no loaded textures, so a `null` intrinsic getter suffices. Unsizable ⇒
 	// stride from the gap alone (items stack at the gap pitch).
-	const def = resolveComponent(node.componentId).def;
+	const def = getComponent(node.componentId);
 	const box = $derived(
 		def
 			? componentDesignSize(def, () => null, layoutContext.stateLayoutDerived.layoutType())
@@ -154,7 +158,7 @@
 		: undefined;
 	// A variant naming no registered def (a snapshot published before it was saved) draws the middle
 	// segment in its place, as an unset variant does; the registry is filled at boot, so init-stable.
-	const hasComponent = (componentId: string): boolean => !!resolveComponent(componentId).def;
+	const hasComponent = (componentId: string): boolean => !!getComponent(componentId);
 	if (countNode) {
 		// What a middle segment draws: the one a missing variant falls back to.
 		const middle = repeaterSegmentComponent(countNode, 1, 3, hasComponent);
@@ -175,7 +179,7 @@
 		const sizes: Record<string, RepeaterItemSize | null> = {};
 		const sizeOf = (componentId: string): RepeaterItemSize | null => {
 			if (!(componentId in sizes)) {
-				const segmentDef = resolveComponent(componentId).def;
+				const segmentDef = getComponent(componentId);
 				sizes[componentId] = segmentDef ? repeaterSegmentSize(segmentDef, layoutType) : null;
 			}
 			return sizes[componentId];
@@ -229,21 +233,26 @@
 	});
 	// SCROLL viewport (`node.scroll`, source lists only): the items are clipped to it, it is what the
 	// anchor centres, and a wheel or drag over it scrolls the items when they overflow it.
-	const viewport = $derived(
-		node.scroll && !countNode
-			? { width: node.scroll.width ?? groupSize.width, height: node.scroll.height }
-			: undefined,
-	);
+	// Its size is the layout's (`repeaterViewportSize`: a per-layout override of the authored one).
+	const viewport = $derived.by(() => {
+		const size = repeaterViewportSize(node, layoutContext.stateLayoutDerived.layoutType());
+		return size ? { width: size.width ?? groupSize.width, height: size.height } : undefined;
+	});
 	const placedSize = $derived(viewport ?? groupSize);
 	const groupOffset = $derived({
 		x: -(anchor.x * placedSize.width),
 		y: -(anchor.y * placedSize.height),
 	});
+	// Under a floor (an info screen's page foot, `viewFloorContext.ts`) the viewport ends at the floor
+	// when it would cross it: it keeps its place and top, and scrolls its items in what is left.
+	const viewFloor = getViewFloorContext();
+	let floorRoom = $state<number | undefined>(undefined);
+	const viewHeight = $derived(viewport ? clampRepeaterView(viewport.height, floorRoom) : 0);
 	let scroll = $state(0);
-	const scrollMax = $derived(viewport ? repeaterScrollMax(groupSize.height, viewport.height) : 0);
+	const scrollMax = $derived(viewport ? repeaterScrollMax(groupSize.height, viewHeight) : 0);
 	const scrollY = $derived(clampRepeaterScroll(scroll, scrollMax));
 	const thumb = $derived(
-		viewport ? repeaterScrollThumb(scrollY, groupSize.height, viewport.height) : null,
+		viewport ? repeaterScrollThumb(scrollY, groupSize.height, viewHeight) : null,
 	);
 	/** Screen pixels per node pixel, vertically — a wheel or drag in screen space moves the items by this. */
 	const scaleOf = (target: unknown): number =>
@@ -323,7 +332,7 @@
 <Container x={groupOffset.x} y={groupOffset.y}>
 	{#if countNode}
 		{#each segments as segment (segment.key)}
-			<Container x={segment.offset.x} y={segment.offset.y}>
+			<Container x={segment.offset.x} y={segment.offset.y} rotation={segment.offset.rotation}>
 				<ComponentInstance
 					node={segment.instance}
 					{space}
@@ -334,13 +343,16 @@
 		{/each}
 	{:else if viewport}
 		<Container>
-			<Rectangle isMask width={viewport.width} height={viewport.height} />
+			{#if viewFloor}
+				<ViewFloorProbe floor={viewFloor} onroom={(room) => (floorRoom = room)} />
+			{/if}
+			<Rectangle isMask width={viewport.width} height={viewHeight} />
 			<!-- The scroll surface, behind the items: live only while they overflow, so a list that fits
 				     is click-through like an unscrolled one. -->
 			<Rectangle
 				eventMode={scrollMax > 0 ? 'static' : 'none'}
 				width={viewport.width}
-				height={viewport.height}
+				height={viewHeight}
 				backgroundAlpha={0}
 				onwheel={(e) =>
 					(scroll = clampRepeaterScroll(scrollY + e.deltaY / scaleOf(e.currentTarget), scrollMax))}

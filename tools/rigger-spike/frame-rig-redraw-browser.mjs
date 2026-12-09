@@ -3,11 +3,16 @@
 // the routes do: the clip's kept cut is atlas-tool's committed fixture cut, `/api/rigger/from-frame/fill`
 // keeps the redraws (a POST queues one; each GET moves the running ones on a step, as atlas-tool's job
 // would: queued → submitted → done, the upper arm's first pass failing), the sheet answers the shipped
-// fit with the committed sheet and says which redraws it took, and `/api/rigger/new` makes the rig with
-// `templateRig`. The job itself is `test_rig_frame_fill.py`; the routes, `check:rig-from-frame`.
+// fit with the committed sheet and says which redraws it took, `/api/rigger/from-frame/fill/check` answers
+// the parts as the kept cut stands (each one's canvas print, the redraw version, its CPU picture) as
+// atlas-tool does, and `/api/rigger/new` makes the rig with `templateRig`. The job itself is
+// `test_rig_frame_fill.py`; the routes, `check:rig-from-frame`; a redraw that no longer fits the cut,
+// `frame-rig-stale-browser.mjs`.
 // Checked:
-//  - with no cut open the section says to cut first and 🎨 is off; on the kept cut, 🎨 queues a redraw
-//    of every part on the cut's ETag (the module set with it), and the rows show each part queued;
+//  - with no cut open the section says to cut first and 🎨 is off; on the kept cut, each part that
+//    hides enough shows its CPU fill as the cut stands; 🎨 queues a redraw of every part on the cut's
+//    ETag (the module set with it) on RunPod serverless unless Runs on says otherwise, and the rows
+//    show each part queued; a Runs on pick goes with the next redraw and is remembered;
 //  - the page reads the redraw again by itself while it runs, and stops once it is done;
 //  - every part starts on its CPU fill, a redrawn one with both shown and GPU offered; a part whose
 //    pass failed keeps its CPU fill, its GPU button off, and says so;
@@ -40,6 +45,12 @@ const SELF = fileURLToPath(import.meta.url);
 
 /** Page mutants: each must turn this gate red. */
 const PAGE_MUTANTS = [
+	['🎨 sent without where it runs', 'if (kind !== "patch") body.runOn = f2rFill.runOn;', ''],
+	[
+		'the Runs on pick not remembered',
+		'try { localStorage.setItem(F2R_FILL_RUN_ON_KEY, v); }',
+		'try { }',
+	],
 	[
 		"🎨 sent without the cut's ETag",
 		'const body = { job: cut.job, etag: cut.etag };',
@@ -57,8 +68,8 @@ const PAGE_MUTANTS = [
 	],
 	[
 		"a failed part's GPU redraw offered",
-		'gpu.disabled = f2r.busy || (l.rec.status !== "done" && !earlier);',
-		'gpu.disabled = f2r.busy;',
+		'b.disabled = f2r.busy || ((!x || x.rec.status !== "done" || fit === "cut") && !earlier);',
+		'b.disabled = f2r.busy || ((!x || fit === "cut") && !earlier);',
 	],
 	[
 		'a running redraw never read again',
@@ -182,6 +193,13 @@ const PAGE = 'Painted_parts.png';
 const RIG = 'Painted';
 /** The parts a redraw of every part makes, as atlas-tool would pick them off the fixture. */
 const REDRAWN = ['torso', 'upper_arm_l'];
+/** A part's canvas print, as atlas-tool's check and each redraw of the kept cut record it. */
+const printOf = (part) => Buffer.from(part).toString('hex').padEnd(16, '0').slice(0, 16);
+/** atlas-tool's redraw version (`rig_frame_fill.REDRAW_VERSION`). */
+const REDRAW = 1;
+/** The CPU picture the page shows: the check's, the cut as it stands (its URL's pathname). */
+const NOW_PIC = 'image/png;base64,';
+const CPU_NOW = `data:image/png;base64,${readFileSync(join(FIX, 'parts/labels.png')).toString('base64')}`;
 const URLS = {
 	frame: '/fx/frame.png',
 	labels: '/fx/labels.png',
@@ -301,13 +319,37 @@ const server = createServer(async (req, res) => {
 				job: body.job,
 				status: 'queued',
 				cutEtag: body.etag,
-				parts: Object.fromEntries(parts.map((n) => [n, { status: 'queued', made_px: 4000 }])),
+				redraw: REDRAW,
+				parts: Object.fromEntries(
+					parts.map((n) => [n, { status: 'queued', made_px: 4000, canvas: printOf(n) }]),
+				),
 				skipped: body.parts ? {} : { hand_l: 'hides 12 px: the CPU fill paints a seam that thin' },
 				step: 0,
 				n: seen.posts.length,
 			};
 			fills.unshift(doc);
 			return json({ fill: withUrls(doc) });
+		}
+		if (p === '/api/rigger/from-frame/fill/check') {
+			const body = await readBody(req);
+			if (body.job !== CUT.job || body.etag !== ETAG)
+				return json({ message: 'The cut changed since it was opened.' }, 409);
+			return json({
+				job: body.job,
+				etag: body.etag,
+				redraw: REDRAW,
+				parts: {
+					...Object.fromEntries(
+						REDRAWN.map((n) => [n, { canvas: printOf(n), made_px: 4000, cpu: CPU_NOW }]),
+					),
+					hand_l: {
+						canvas: printOf('hand_l'),
+						made_px: 12,
+						skipped: 'hides 12 px: the CPU fill paints a seam that thin',
+						cpu: CPU_NOW,
+					},
+				},
+			});
 		}
 		if (p === '/api/rigger/from-frame/fill') {
 			seen.gets.push(url.search);
@@ -451,8 +493,8 @@ const q = JSON.stringify;
 /** Each part's row: its state, which of CPU / GPU is on, whether GPU can be taken, its pictures. */
 const ROWS = `Object.fromEntries([...document.querySelectorAll("#f2rRedrawBody .f2rFill")].map((r) => {
 	const [cpu, gpu] = r.querySelectorAll(".seg button");
-	return [r.dataset.part, { state: r.querySelector(".f2rFillState").textContent, on: cpu.classList.contains("on") ? "cpu" : gpu.classList.contains("on") ? "gpu" : "",
-		gpuOff: gpu.disabled, pics: [...r.querySelectorAll(".f2rFillPics img")].map((i) => new URL(i.src).pathname) }];
+	return [r.dataset.part, { state: r.querySelector(".f2rFillState").textContent, on: cpu.classList.contains("on") ? "cpu" : gpu && gpu.classList.contains("on") ? "gpu" : "",
+		gpuOff: gpu ? gpu.disabled : true, pics: [...r.querySelectorAll(".f2rFillPics img")].map((i) => new URL(i.src).pathname) }];
 }))`;
 const click = (sel) =>
 	evaluate(
@@ -502,32 +544,45 @@ try {
 		q(before),
 	);
 	await evaluate('document.getElementById("f2rReuse").click(); true');
-	await waitFor('!!f2r.cut && !f2r.busy && f2rFill.job === f2r.cut.job', 15000);
+	await waitFor(
+		'!!f2r.cut && !f2r.busy && f2rFill.job === f2r.cut.job && !!f2rFillNowCur() && !f2rFill.nowWait',
+		15000,
+	);
 	const open = await evaluate(`({
 		text: document.querySelector("#f2rRedrawBody").textContent,
 		off: document.querySelector('#f2rRedrawBody button[aria-label^="Redraw what every part"]').disabled,
 	})`);
+	const unredrawn = await evaluate(ROWS);
 	ok(
-		'on the kept cut 🎨 is on, nothing redrawn yet',
-		!open.off && /CPU fill only/.test(open.text),
-		q(open),
+		'on the kept cut 🎨 is on, nothing redrawn yet: each part that hides enough shows its CPU fill as the cut stands, CPU only',
+		!open.off &&
+			/CPU fill only: hand_l/.test(open.text) &&
+			REDRAWN.every(
+				(n) =>
+					unredrawn[n] &&
+					/CPU fill/.test(unredrawn[n].state) &&
+					unredrawn[n].on === 'cpu' &&
+					unredrawn[n].pics.length === 1,
+			),
+		q({ open, unredrawn }),
 	);
 
 	hold = true;
 	await click('#f2rRedrawBody button[aria-label^="Redraw what every part"]');
 	await waitFor(
-		`document.querySelectorAll("#f2rRedrawBody .f2rFill").length === ${REDRAWN.length}`,
+		`f2rFill.fills.length === 1 && document.querySelectorAll("#f2rRedrawBody .f2rFill").length === ${REDRAWN.length}`,
 		15000,
 	);
 	const queued = await evaluate(ROWS);
 	const post = seen.posts[0] ?? {};
 	ok(
-		"🎨 queues a redraw of every part on the cut's ETag, with the module set",
+		"🎨 queues a redraw of every part on the cut's ETag, with the module set, on RunPod serverless",
 		seen.posts.length === 1 &&
 			post.job === CUT.job &&
 			post.etag === ETAG &&
 			post.parts === undefined &&
 			post.seed === undefined &&
+			post.runOn === 'serverless' &&
 			typeof post.modules === 'object',
 		q(post),
 	);
@@ -558,7 +613,9 @@ try {
 			done.torso.on === 'cpu' &&
 			!done.torso.gpuOff &&
 			/redrawn/.test(done.torso.state) &&
-			q(done.torso.pics) === q(['/fx/before.png', '/fx/after.png']),
+			done.torso.pics.length === 2 &&
+			done.torso.pics[0].startsWith(NOW_PIC) &&
+			done.torso.pics[1] === '/fx/after.png',
 		q(done.torso),
 	);
 	ok(
@@ -589,11 +646,15 @@ try {
 	})`);
 	ok(
 		'the thumbnails open the CPU fill and the GPU redraw side by side over the stage',
-		peek.open && q(peek.pics) === q(['/fx/before.png', '/fx/after.png']),
+		peek.open &&
+			peek.pics.length === 2 &&
+			peek.pics[0].startsWith(NOW_PIC) &&
+			peek.pics[1] === '/fx/after.png',
 		q(peek),
 	);
 	ok('Esc closes the comparison, not the dialog', !shut.compare && shut.dialog, q(shut));
 
+	await click('#f2rRedrawBody .f2rRunOn button:nth-child(2)');
 	await click(
 		'#f2rRedrawBody .f2rFill[data-part="upper_arm_l"] button[aria-label^="Redraw upper_arm_l again"]',
 	);
@@ -607,6 +668,12 @@ try {
 		'↻ redraws one part again with a new seed',
 		q(again.parts) === q(['upper_arm_l']) && Number.isInteger(again.seed),
 		q(again),
+	);
+	const remembered = await evaluate('localStorage.getItem("iw.rigger.f2rFillRunOn")');
+	ok(
+		'… where Runs on was switched to (an R&D pod), and the pick is remembered',
+		again.runOn === 'rndPod' && remembered === 'rndPod',
+		q({ runOn: again.runOn, remembered }),
 	);
 	ok(
 		'… and its new redraw can be picked once done (still on the CPU fill until it is)',
@@ -648,7 +715,9 @@ try {
 			kept.on === 'gpu' &&
 			!kept.gpuOff &&
 			/↻ failed/.test(kept.state) &&
-			q(kept.pics) === q(['/fx/before.png', '/fx/after.png']) &&
+			kept.pics.length === 2 &&
+			kept.pics[0].startsWith(NOW_PIC) &&
+			kept.pics[1] === '/fx/after.png' &&
 			q(await evaluate('f2rFillPicks()')) === q(both),
 		q(kept),
 	);

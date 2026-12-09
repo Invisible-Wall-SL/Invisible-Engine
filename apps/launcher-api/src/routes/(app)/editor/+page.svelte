@@ -22,12 +22,12 @@
 	import {
 		addOnSceneIds,
 		buttonBindToInstance,
-		collectComponentPins,
 		componentOfferedForKind,
 		engineOwnedOnly,
 		findUnfilledRequiredSlots,
 		getFullSceneSet,
 		isSelfMountedBannerScreen,
+		withRemovedScreen,
 		mergeMissingScreens,
 		expandingBoardReserved,
 		reserveExpandingBoard,
@@ -59,7 +59,6 @@
 		type LayoutProfile,
 		type ResolutionTierId,
 		type StoredResolutionTierId,
-		withStateAnimOption,
 	} from 'engine-layout';
 	import { modelOnlyResolutionTiers } from '$lib/resolutionTierIds';
 	import ColorField from '$lib/ColorField.svelte';
@@ -95,7 +94,6 @@
 		Scene,
 		SceneSetOptions,
 		SlotKind,
-		RigRestOverride,
 		TemplateSlot,
 	} from 'engine-layout';
 	import { onMount, untrack } from 'svelte';
@@ -107,6 +105,12 @@
 	import EditorComponentPanel from './EditorComponentPanel.svelte';
 	import ComponentList from './ComponentList.svelte';
 	import ComponentWorkspace from './ComponentWorkspace.svelte';
+	import {
+		setInstanceCueSignal,
+		setInstanceRigRest,
+		setInstanceStateAnim,
+		setInstanceStateAnimOption,
+	} from './instanceOverrides';
 	import type { ComponentOpenRequest } from './componentWorkspace';
 	import EditorElementsPalette from './EditorElementsPalette.svelte';
 	import EditorOutline from './EditorOutline.svelte';
@@ -131,9 +135,13 @@
 	import { fetchClips } from './editorFlipbooks.client';
 	import { bindEditorProject } from './editorProject.client';
 	import { registerCustomElementFx } from '$lib/customElementFx.svelte';
-	import { findById, flattenSceneIds, genComponentId, removeNode } from './layoutTree.client';
-	import { pinnedDefKey } from './editorCanvas.helpers';
-	import { createPinnedVersionLoader } from './componentPins.client';
+	import {
+		findById,
+		flattenSceneIds,
+		genComponentId,
+		removeNode,
+		withoutComponentVersions,
+	} from './layoutTree.client';
 	import { setViewHidden } from './valuePreview.client.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isTypingTarget } from '$lib/editor/stageShortcuts';
@@ -159,7 +167,7 @@
 	 * doc has none — persistence is handled by the debounced autosave below. */
 	let scenes: Scene[] = $state(
 		data.doc.scenes.length > 0
-			? structuredClone(data.doc.scenes)
+			? withoutComponentVersions(structuredClone(data.doc.scenes))
 			: [{ id: 's_main', name: 'main', nodes: [] }],
 	);
 	let activeSceneIdx = $state(0);
@@ -200,6 +208,8 @@
 	);
 	/** Lower-resolution art copies to write at publish (`LayoutDoc.resolutionTiers`): a 4K game ticks
 	 * "half" to ship desktops and phones its art at half size. Saved with the doc; not an undo step. */
+	/** Deleted screens whose built-in stays off (`LayoutDoc.removedScreens`); one back drops out. */
+	let removedScreens = $state<string[]>(data.doc.removedScreens ?? []);
 	let resolutionTiers = $state<ResolutionTierId[]>(
 		normalizeResolutionTiers(data.doc.resolutionTiers) ?? [],
 	);
@@ -790,32 +800,9 @@
 	let componentBusy = $state(false);
 	let componentStatus = $state<{ kind: 'ok' | 'error'; message: string } | null>(null);
 
-	/**
-	 * The older versions the screens' placements pin (§8.9), keyed {@link pinnedDefKey}. The game
-	 * draws a pinned placement from that exact def (the bake ships it), so the canvas resolves it
-	 * here too (`instanceDef`).
-	 */
-	let pinnedVersions = $state.raw<Record<string, ComponentDef>>({});
-	const requestPinnedVersion = createPinnedVersionLoader(loadedProjectKey, (def) => {
-		pinnedVersions = { ...pinnedVersions, [pinnedDefKey(def.id, def.version)]: def };
-	});
-	$effect(() => {
-		for (const pin of collectComponentPins(scenes.flatMap((s) => s.nodes))) {
-			const latest = storedComponents.find((c) => c.id === pin.id)?.version;
-			if (latest !== pin.version) requestPinnedVersion(pin.id, pin.version);
-		}
-	});
-
 	/** id → def map, so the canvas resolves a `componentInstance` without the engine
-	 * registry (the editor canvas is its own renderer). Holds each pinned older version beside the
-	 * latest; resolve a placement through `instanceDef`, never by its bare id. */
-	const componentMap = $derived.by(() => {
-		const m = new Map<string, ComponentDef>();
-		for (const c of components) m.set(c.id, c);
-		const pinned = withConfigWinTiers(Object.values(pinnedVersions));
-		for (const def of pinned) m.set(pinnedDefKey(def.id, def.version), def);
-		return m;
-	});
+	 * registry (the editor canvas is its own renderer). Resolve a placement through `instanceDef`. */
+	const componentMap = $derived(new Map<string, ComponentDef>(components.map((c) => [c.id, c])));
 
 	/** The project's component ids + names — feeds the `repeater` node's `componentId`
 	 * picker in Properties (reusing the SAME list the picker/canvas already resolve, not a
@@ -879,7 +866,6 @@
 			id: old.id,
 			kind: 'componentInstance',
 			componentId: def.id,
-			componentVersion: def.version,
 			x: old.x,
 			y: old.y,
 		};
@@ -1029,7 +1015,6 @@
 			kind: 'componentInstance',
 			label: def.name,
 			componentId: def.id,
-			componentVersion: def.version,
 			x: Math.round(main.width / 2),
 			y: Math.round(main.height / 2),
 			anchor: { x: 0.5, y: 0.5 },
@@ -1040,31 +1025,6 @@
 		if (def.defaultInstanceParams) node.params = { ...def.defaultInstanceParams };
 		onSpawn(node);
 		selectOnly(node.id);
-	}
-
-	/**
-	 * Explicit, per-instance "update to latest" (§8.9). Re-pins ONLY the selected
-	 * `componentInstance`'s `componentVersion` to the resolved def's current version and
-	 * reconciles its author param overrides: keep every override whose param key still
-	 * exists on the new def, drop overrides for params the new version removed (the new
-	 * def's defaults then fill any gap via `resolveComponentParams`). Never bulk/auto —
-	 * one node at a time — and persists through the normal save path via `markDirty()`.
-	 */
-	function updateInstanceToLatest(): void {
-		const sel = selectedNode;
-		if (!sel || sel.kind !== 'componentInstance') return;
-		const def = componentMap.get(sel.componentId);
-		if (!def) return;
-		if (sel.params) {
-			const valid = new Set((def.params ?? []).map((p) => p.key));
-			const next: Record<string, unknown> = {};
-			for (const [key, value] of Object.entries(sel.params)) {
-				if (valid.has(key)) next[key] = value;
-			}
-			sel.params = Object.keys(next).length ? next : undefined;
-		}
-		sel.componentVersion = def.version;
-		markDirty();
 	}
 
 	/**
@@ -1710,7 +1670,7 @@
 		if (!ok) return;
 		layoutLoads += 1;
 		pendingDestructiveSave = true;
-		scenes = structuredClone(doc.scenes);
+		scenes = withoutComponentVersions(structuredClone(doc.scenes));
 		if (doc.mainSizesMap) mainSizesMap = structuredClone(doc.mainSizesMap);
 		authoringGameType = gameType;
 		activeSceneIdx = 0;
@@ -2124,14 +2084,24 @@
 		markDirty();
 	}
 
+	const hexNumber = (hex: string | undefined): number | undefined =>
+		hex ? Number.parseInt(hex.slice(1), 16) : undefined;
 	/** The info page screens this layout lacks — one per page of the project's game info. */
 	const missingInfoScreens = $derived(
-		missingInfoPageScenes(scenes, data.infoSections, {
-			fontFamily: data.infoTheme.fontFamily,
-			titleColor: data.infoTheme.titleColor
-				? Number.parseInt(data.infoTheme.titleColor.slice(1), 16)
-				: undefined,
-		}),
+		missingInfoPageScenes(
+			scenes,
+			data.infoSections,
+			{
+				fontFamily: data.infoTheme.fontFamily,
+				titleColor: hexNumber(data.infoTheme.titleColor),
+				accentColor: hexNumber(data.infoTheme.accentColor),
+				backgroundColor: hexNumber(data.infoTheme.backgroundColor),
+				backgroundAlpha: data.infoTheme.backgroundAlpha,
+				bottom: data.infoTheme.bottom,
+				right: data.infoTheme.right,
+			},
+			activeProfile,
+		),
 	);
 
 	/** Add a screen per info page not yet authored (`role: 'infoPage'`), each seeded with the engine
@@ -2307,6 +2277,7 @@
 		});
 		if (!ok) return;
 		const activeId = activeScene?.id;
+		removedScreens = withRemovedScreen(removedScreens, sc);
 		const next = scenes.filter((_, i) => i !== idx);
 		scenes = next;
 		if (next.length === 0) {
@@ -2895,6 +2866,7 @@
 			settings?: GameSettings;
 			layoutProfile?: LayoutProfile;
 			resolutionTiers?: StoredResolutionTierId[];
+			removedScreens?: string[];
 			updatedAt: string;
 		} = {
 			version: data.doc.version,
@@ -2915,6 +2887,8 @@
 		}
 		const tiers = [...resolutionTiers, ...modelOnlyTiers];
 		if (tiers.length > 0) payload.resolutionTiers = tiers;
+		const removed = removedScreens.filter((id) => !scenes.some((scene) => scene.id === id));
+		if (removed.length > 0) payload.removedScreens = removed;
 		return payload;
 	}
 
@@ -3845,7 +3819,6 @@
 								{selectedIds}
 								onSelect={selectFromOutline}
 								{onFillSlot}
-								{componentMap}
 								onAddAnchor={onAddMountAnchor}
 								onRename={onRenameNode}
 								onToggleLock={animating ? undefined : toggleNodeLock}
@@ -4429,61 +4402,25 @@
 						onPreviewRig={(preview) => (rigPreview = preview)}
 						onSetInstanceStateAnim={(nodeId, state, animation) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							const map = { ...(all[nodeId] ?? {}) };
-							const trimmed = animation.trim();
-							if (trimmed) map[state] = { ...map[state], animation: trimmed };
-							else delete map[state];
-							if (Object.keys(map).length) all[nodeId] = map;
-							else delete all[nodeId];
-							selectedNode.stateAnimationOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceStateAnim(selectedNode, nodeId, state, animation);
 							markDirty();
 						}}
 						onSetInstanceStateAnimOption={(nodeId, state, option, on) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const cur = selectedNode.stateAnimationOverrides?.[nodeId]?.[state];
-							if (!cur) return;
-							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							all[nodeId] = { ...all[nodeId], [state]: withStateAnimOption(cur, option, on) };
-							selectedNode.stateAnimationOverrides = all;
-							markDirty();
+							if (setInstanceStateAnimOption(selectedNode, nodeId, state, option, on)) markDirty();
 						}}
 						onSetInstanceRigRest={(nodeId, patch) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.spineRestOverrides ?? {}) };
-							const cur: RigRestOverride = { ...(all[nodeId] ?? {}) };
-							if ('defaultAnimation' in patch) {
-								if (patch.defaultAnimation) cur.defaultAnimation = patch.defaultAnimation;
-								else delete cur.defaultAnimation;
-							}
-							if ('loop' in patch) {
-								if (patch.loop === undefined) delete cur.loop;
-								else cur.loop = patch.loop;
-							}
-							if ('skin' in patch) {
-								if (patch.skin) cur.skin = patch.skin;
-								else delete cur.skin;
-							}
-							if (Object.keys(cur).length) all[nodeId] = cur;
-							else delete all[nodeId];
-							selectedNode.spineRestOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceRigRest(selectedNode, nodeId, patch);
 							markDirty();
 						}}
 						onSetInstanceCueSignal={(nodeId, origSignal, signal) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.cueSignalOverrides ?? {}) };
-							const map = { ...(all[nodeId] ?? {}) };
-							const trimmed = signal.trim();
-							if (trimmed) map[origSignal] = trimmed;
-							else delete map[origSignal];
-							if (Object.keys(map).length) all[nodeId] = map;
-							else delete all[nodeId];
-							selectedNode.cueSignalOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceCueSignal(selectedNode, nodeId, origSignal, signal);
 							markDirty();
 						}}
 						onOpenComponentEditor={(id) =>
 							openComponents(id, activeScene?.name || activeScene?.id || null)}
-						onUpdateInstanceToLatest={updateInstanceToLatest}
 						onShowInFlow={showInFlow}
 					/>
 

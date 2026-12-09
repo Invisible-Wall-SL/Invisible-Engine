@@ -461,8 +461,10 @@ async function scenario(m) {
 		q(gpu),
 	);
 
+	// 🦴 asks about the open rig first (`await confirmLeaveRig`, answered at once here, none being
+	// open), so its spinner starts a microtask after the click: read it a task later.
 	const creating = await evaluate(
-		`(document.getElementById("f2rName").value = "Taken", document.getElementById("f2rCreate").click(), ${WAITS})`,
+		`(async () => { document.getElementById("f2rName").value = "Taken"; document.getElementById("f2rCreate").click(); await new Promise((r) => setTimeout(r)); return ${WAITS}; })()`,
 	);
 	await waitFor('!f2r.busy', 15000);
 	const created = await evaluate(WAITS);

@@ -21,14 +21,12 @@ import {
 	projectFlowInstances,
 	projectSpawnLayers,
 	syncFlowContainers,
-	unpinnedProjection,
 } from '$lib/flowV2Projection';
-import { withPlacedComponentVersions, wrongKindFlowMessage } from '$lib/server/flowV2Validation';
+import { wrongKindFlowMessage } from '$lib/server/flowV2Validation';
 import { listCinematics, loadCinematic } from '$lib/server/cinematicStorage';
 import { resolveProjectCinematic } from '$lib/server/sharedCinematics';
 import { compileProjectShadersWithCosts } from '$lib/server/shaderStorage';
 import { cinematicPickerOptions, type CinematicPickerOption } from '$lib/timeline/screenTimeline';
-import { docNamesInstance } from 'engine-flow-v2';
 import {
 	transitionCueStatus,
 	validateNodeActors,
@@ -156,19 +154,12 @@ export const load: PageServerLoad = async ({ locals, cookies, url, parent }) => 
 	const containerEvents = projectContainerEvents(doc.containers, layout.scenes ?? []);
 
 	// §6.3 — the placed, named component instances (Rive plan §6.2): what a `componentInstance` node
-	// derives its pins from, judged against the def version each placement pins.
-	const projected = projectFlowInstances(
+	// derives its pins from, judged against the latest def each placement draws.
+	const instances = projectFlowInstances(
 		doc.containers,
 		layout.scenes ?? [],
-		instanceDefResolver(
-			await withPlacedComponentVersions(projectKey, layout.scenes ?? [], components, doc),
-		),
+		instanceDefResolver(components),
 	);
-	// A flow naming no instance read no pinned snapshot: a placement pinned below latest is
-	// `unpinned`, not lost (`unpinnedProjection`); the page re-reads the exact pins on the first node.
-	const instances = docNamesInstance(doc)
-		? projected
-		: unpinnedProjection(projected, (id) => components.find((def) => def.id === id));
 
 	// §3.3 (game-families) — the spawn layers on the flow's screens, with their spawnables' latest
 	// interfaces: what the spawn nodes, an Instance ref and a `$live` read are typed and judged by.

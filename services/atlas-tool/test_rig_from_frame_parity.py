@@ -105,10 +105,10 @@ for k, p in enumerate(prm):
 
 j = R.joints_of(track, W, H)
 parts = list(ref["names"])
-geo = R.geometry_logits(j, (H, W), parts)
 by = {p["name"]: k for k, p in enumerate(prm)}
-mo, _ = R.partition({n: onnx_l[by[n]] for n in parts}, rgba[..., 3], parts, fallback=geo)
-mt, _ = R.partition({n: torch_l[by[n]] for n in parts}, rgba[..., 3], parts, fallback=geo)
+boxes = {n: prm[by[n]]["box"] for n in parts}
+mo, _ = R.partition({n: onnx_l[by[n]] for n in parts}, rgba[..., 3], parts, j, boxes, rgb)
+mt, _ = R.partition({n: torch_l[by[n]] for n in parts}, rgba[..., 3], parts, j, boxes, rgb)
 for n in parts:
     check(f"{n}: the cut from ONNX against the cut from torch, IoU ≥ {IOU_MIN}", iou(mo[n], mt[n]) >= IOU_MIN,
           f"{iou(mo[n], mt[n]):.4f}")

@@ -191,8 +191,12 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 	JackpotTilePart: { skin: { layers: [] } },
 	// The Total Win Bar's coded part, the same shape again.
 	TotalWinBarPart: { skin: { layers: [] } },
+	// An Enhancement Dial's coded part: the author's per-state art, inside it.
+	EnhancementDialPart: { skin: { layers: [] } },
 	// A Letter Tile's coded part: the dim and lit art and letter, inside it.
 	LetterTilePart: { skin: { layers: [] } },
+	// The Letters Strip's coded part: the template's letters, one Letter Tile part each, inside it.
+	LettersStrip: { skin: { layers: [] } },
 	// A Cell Tile's coded part: the tile and its held overlay, inside it.
 	CellTilePart: { skin: { layers: [] } },
 	// The Wheel's coded part: the turning face under the fixed rim, at the wheel's size. The pointer
@@ -440,6 +444,44 @@ const TILE_PARAMS: EditableParam[] = [
  * component here (+ wire it to read the prop) to make it editor-configurable.
  */
 export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
+	// Placed straight on a screen (the Hold and Win template's counter, dials, jackpot tiles, total
+	// win bar, pots and letters), these parts read their settings from `bind.props`; inside an
+	// instance its params win.
+	RespinCounterPart: [
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a reset or "+N"', placeholder: '1' },
+	],
+	JackpotTilePart: [
+		{ key: 'source', kind: 'string', label: 'Jackpot (e.g. jackpot.grand)', placeholder: '' },
+		{ key: 'winPulseScale', kind: 'number', label: 'Pulse when its tier is won', placeholder: '1' },
+	],
+	TotalWinBarPart: [
+		{ key: 'catchesCoins', kind: 'boolean', label: 'Coins fly here at the feature end' },
+		{
+			key: 'landPulseScale',
+			kind: 'number',
+			label: 'Pulse on each coin that lands',
+			placeholder: '1',
+		},
+	],
+	PotMeter: [
+		{ key: 'meter', kind: 'string', label: 'Meter id (from Game Config)', placeholder: '' },
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse when it fills', placeholder: '1.3' },
+		{ key: 'pulseOnCollect', kind: 'boolean', label: 'Pulse as each special lands' },
+		{ key: 'stageGrowth', kind: 'number', label: 'Growth per size stage', placeholder: '0.1' },
+	],
+	LetterTilePart: [
+		{ key: 'reel', kind: 'number', label: 'Reel (0 = first)', placeholder: '0' },
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse when it lights', placeholder: '1.6' },
+	],
+	EnhancementDialPart: [
+		{
+			key: 'kind',
+			kind: 'string',
+			label: 'Enhancement (extraRow, boost, multiply, extraRespins)',
+			placeholder: 'boost',
+		},
+		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a light, hit or miss', placeholder: '1' },
+	],
 	// Free-spin intro VISUAL — swap the coded rig bundle + animation names + the
 	// number slot the count is injected into. The component reads these as $props()
 	// with the coded values as defaults, so an unauthored game renders identically.

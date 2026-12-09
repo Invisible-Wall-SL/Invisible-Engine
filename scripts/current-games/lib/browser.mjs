@@ -8,7 +8,7 @@ import { TYPEKIT_HOSTS } from './typekit.mjs';
 
 const VIEWPORT = { width: 1280, height: 720, deviceScaleFactor: 1 };
 /** The keys a script presses, by DOM `code`, with their virtual key codes. */
-const KEYS = { Space: 32, ArrowLeft: 37, ArrowRight: 39 };
+const KEYS = { Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 
 /** Console errors and uncaught exceptions are kept (the last 50) for the report. */
 export async function openPage(chromePath, profile, { intercept } = {}) {

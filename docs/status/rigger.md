@@ -25,14 +25,14 @@ Online 4.2-format skeleton editor at `/rigger` (launcher-native, full-page, `rig
 - **Bounds** — the frame that fills a symbol cell, read where the header puts it (`authoredRigBox`) by `/symbols`, the Scene Editor and the game (`<RigProvider anchor={0.5}>`: a rig's anchor is a point of this frame). A carrier rig (bindings, no art) is sized from its bound clips' declared boxes, or seeded for hand-drawing.
 - **Origin** — a rig placed on a screen sits by its skeleton origin (the Scene Editor and the game put it on the node's x/y); fitting into a box (a symbol cell) is what reads the Bounds frame. The origin is the amber ⊕ on the stage with Bones or Bounds on, and **⊕ Centre origin** moves the root bone(s) so the frame's centre is the origin (`centreRigOrigin`), naming the root on an FX / clip binding with no bone or slot so the game keeps drawing it where the Rigger did.
 - **Atlas snapshot** — a bundle carries a frozen copy of its source sheet's geometry; `ensureBundleAtlasFresh` re-derives it on the read and bake paths when the source revision drifts, and **⟳ Re-sync atlas** forces it. Manifest geometry is reconciled against the TexturePacker JSON on read (never the trim). The bundle's page is the sheet page with each rotated region turned 180° (the Rigger and the editor read it); the game never downloads it: while the bundle is in sync with its sheet, `exportRigBundle` ships the sheet's own page through the page store with those regions read clockwise (`rotate:270`), so a rig and its sheet share one file and one texture.
-- **Save** — `.irig` saves are ETag-conditional (a colleague's newer save prompts; the retry is `If-Match` on the version shown), refused with 422 when the rig would not load again (`irigDocProblem`), backed up to `<client>/<project>/rigger-backups/<dir>/<stem>/` (20 kept) and restorable from **🕘**; the tab warns before closing with unsaved rig or cinematic edits, and opening another rig over unsaved edits asks first. A rig that fails to open leaves no rig open — the document, the selection and the save precondition change together — so nothing can be saved under its name, while 🕘 can still restore an earlier save of it. The rig and animation library saves create only (a taken name shows who saved it and when; the confirmed overwrite is `If-Match` on that entry), and the rig library refuses a rig that would not load (the tab's full parse, then `irigDocProblem`); applying or importing a library rig that would not load is refused too. `＋ New rig` / upload refuse a name that differs from an existing bundle only by case, even when both are created at once, and a create that died after its claim does not keep the name: its lone `.irig` (unlisted, no atlas, untouched for 10 minutes) is backed up to 🕘 and reclaimed. Every `skeletons.json` rebuild (save, new, upload, delete, the editor's reindex) goes through `reindexProjectSkeletons`, so an atlas-less rig is never dropped from the index.
+- **Save** — `.irig` saves are ETag-conditional (a colleague's newer save prompts; the retry is `If-Match` on the version shown), refused with 422 when the rig would not load again (`irigDocProblem`), backed up to `<client>/<project>/rigger-backups/<dir>/<stem>/` (20 kept) and restorable from **🕘**; the tab warns before closing with unsaved rig or cinematic edits, and opening, creating, importing or tweaking another rig over unsaved edits asks first in the page (💾 Save, then … / Don't save / Cancel; `confirmLeaveRig`). Unsaved means the open rig differs from its last save (`rigHist.saved`), not that an edit happened. A rig that fails to open leaves no rig open — the document, the selection and the save precondition change together — so nothing can be saved under its name, while 🕘 can still restore an earlier save of it. The rig and animation library saves create only (a taken name shows who saved it and when; the confirmed overwrite is `If-Match` on that entry), and the rig library refuses a rig that would not load (the tab's full parse, then `irigDocProblem`); applying or importing a library rig that would not load is refused too. `＋ New rig` / upload refuse a name that differs from an existing bundle only by case, even when both are created at once, and a create that died after its claim does not keep the name: its lone `.irig` (unlisted, no atlas, untouched for 10 minutes) is backed up to 🕘 and reclaimed. Every `skeletons.json` rebuild (save, new, upload, delete, the editor's reindex) goes through `reindexProjectSkeletons`, so an atlas-less rig is never dropped from the index.
 - **Undo / redo** — ↶ ↷ and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y over a bounded snapshot history of
   `rawDoc` plus the selection, skin on stage and open clip (`historyNote` / `historyFlush` /
   `historyStep` in `view.html`). A step is one user action, one pointer gesture, a burst of typing in
   one field (≤ 800 ms gaps), or a `historyStep` operation (delete cascades, convert, import,
   auto-weights, 🩹 Repair). Cinematic keeps its own history for its own document; the rig's takes the
   keys everywhere else, tweaking included. Local to the tab, never saves, an undo leaves the rig
-  unsaved; any open clears it. Capped at 100 steps and 64 MB.
+  unsaved unless it lands on the saved rig; any open clears it. Capped at 100 steps and 64 MB.
 - **Libraries** — cross-project rig + animation libraries (Postgres catalog rows); copy/paste or save/load a clip, save/apply/import a whole rig.
 - **Rig templates** — Bust with face, Half body, Full body and Full body with face, each a preset of
   pieces defined once (`rigTemplateBody.ts`: a two-bone neck, head and face, arms, hands, legs) with
@@ -119,8 +119,7 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     T6 (two Qwen blueprints + the part cutter `rig_parts.py`) had its first real run on
     2026-12-01: all 21 parts of a Qwen pirate cut and attach (Recent changes). ⏳ Owed: stronger
     brow expressions (the reworded prompts keep the edit local, but raised and angry brows read
-    weakly), and the edit model on the network volume — it is full, so the run's copy lived on
-    the pod's own disk.
+    weakly). The edit model is on the network volume since 2026-12-02 (grown to 450 GB, #2037).
     T8 is built (2026-11-18): **📐 Save as template** turns any rig into a shared, versioned template
     with no code change ([§7](../design/rig-templates.md)). ⏳ Owed: a save in the authed Rigger
     against real R2, then a ＋ New rig from it on new art.
@@ -200,16 +199,35 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     modules (a part left out is drawn into the one above), **opaque backgrounds** taken off in the
     cut (CPU key + SAM by default, BiRefNet on the GPU on request) with the **🧽 Background**
     precision controls and a brushable mask, **F2k** (a whole, squatting body on Full body with
-    face), **F3** (🎨 the per-part Qwen-Image-Edit-2509 redraw, Standard or High detail) and **🧵
+    face), **F3** (🎨 the per-part Qwen-Image-Edit-2509 redraw, Standard or High detail, on RunPod
+    serverless unless Runs on picks an R&D pod or My computer) and **🧵
     Patch fill** — each part picks CPU (Telea, the default) | Patch | GPU — and the round spinner on
     every wait. Next: F5 (T6's face edits on the cut head, hand poses, turn drawings).
     ⏳ Owed: the owner's NellyRigtest clip on the authed page against R2 and the live atlas-tool
-    (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; an F3 run on the owner's frame;
-    the opaque-background matte prompting SAM with the legs too (it reads the upper body only).
+    (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🎨 on the owner's frame through the
+    live atlas-tool for the other parts (the head ran there on RunPod serverless with the remove
+    graph, 2026-12-04, `fill-5f6883344faf`: done, no magenta left — how it reads is the owner's to
+    judge, it waits unpicked under 🎨); 🔄 Update rig on frame 80 and its head redrawn again
+    once the 2026-12-04 page-and-fringe change is deployed; frame 80's torso and arms redrawn (↻)
+    once the 2026-12-07 joints-and-retry change is deployed, the torso's passes' `kept` / `ended` /
+    `armed` read off its fill.json (with the SAM check it is expected to fail on its CPU fill);
+    the opaque-background matte prompting SAM with the legs too (it reads the upper body only);
+    📎 character sheets on the authed page against R2 and the live atlas-tool (the owner's sheet
+    added, tracked, cut with 🧽 Background, frame 80's torso taken from it, 🔄 Update rig, the rig
+    posed at frame 80: a front view lent to a ¾ crouch may look turned against the head and arms).
     Known limits: white clothes on white can keep a pocket of background, dark-on-dark a gap or
     strip (− clicks or a higher threshold); a squat's straightened setup folds 68 triangles at the
-    knees; High detail brings back little structure the CPU seed lost. The edit model lives on one
-    pod's disk until the RunPod network volume is freed or grown (`docs/STATUS.md` owner blocker).
+    knees; a redraw can carry a faint magenta cast where a thin made area meets the silhouette (the
+    neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked; where
+    glasses reach past the face nothing is made behind them (hidden, they leave a gap there); a
+    hidden area the model paints as background at the outline keeps its CPU fill; the torso's
+    remove pass where an arm crosses it draws the arm back (as shown, or a new sleeve; SAM now
+    catches both and the torso keeps its CPU fill) or the background in its place: 0 of 6 real
+    passes on frames 80 and 77 gave a clean chest, nor did ~75 passes of other graphs (inpainting
+    included), so 🎨 is no fix there (Patch fill has no arm but clones the chain and print into the
+    gap; no frame of NellyRigtest shows the torso uncovered, so it now comes from a 📎 character
+    sheet, owed below); the rig posed as a crouch draws the torso over the knee (the template draws
+    legs behind it: put the leg's slots in front of the torso to show it).
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
     of regions mapped onto a template's parts, with the same fit and skin as a frame. **Built**
@@ -234,6 +252,302 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 - **No lossless round-trip to the desktop editor's project file** — the external editor's limitation (it can only _import_ our JSON).
 
 ## Recent changes
+
+- 2026-12-08 — **📎 Character sheets: a picture of the character any cut may take a part from
+  (launcher).** No frame of NellyRigtest shows the torso uncovered, and no GPU graph gives a clean
+  one where an arm crosses it. The owner wants to upload a sheet themselves and use it for every
+  cut.
+  - **The page:** 📎 at the end of the frame strip adds a picture from the author's computer. It is
+    turned upright, made at most 2048 px a side and sent as a PNG, by a presigned PUT, to
+    `<project>/rig-character-sheets/<name>.png`. Every clip's dialog lists the project's sheets after
+    the clip's frames, as frames N + k, so the strip, the part chips, the colours and ◧ Assembled
+    work unchanged. A sheet opens like a frame: tracked once (one picture through the tracker), its
+    joints dragged, ✂ cut with 🧽 Background, touched up and 💾 kept. Then a clip cut's part chip,
+    then the sheet, takes the part from it. A sheet lends and never takes, so 🦴 Create rig and 🎨
+    are off while one is open. 🗑 removes the picture and keeps its cuts.
+  - **The cut:** `POST /api/rigger/from-frame` takes `characterSheet` in place of `clipId` and
+    `frame`. It resolves the whole picture as the frame (`resolveCharacterSheet`) and always cuts into
+    the sheet's one folder per template (`characterSheetJob`). That folder lists the sheet's cut with
+    no scan, and a re-cut reaches every rig that takes a part from it. The cut names
+    `character-sheet:<name>` as its clip. atlas-tool is unchanged.
+  - **The rules:** `partSourceProblem` lets a cut take a part from a frame of its own clip or from
+    any character sheet, never another clip's frame, and a sheet's cut takes none. `planCutParts`
+    refuses to make a rig from a sheet's cut, and a part from a sheet has no frame (`frames[part]`
+    null).
+  - **`/api/rigger/from-frame/character-sheets`:**
+    - GET lists the sheets, each with its version (the picture's ETag) and its kept cut for the
+      template. A cut records the picture it was cut from (`picture.json`), so a cut of a picture
+      replaced since is `stale`, and neither opens nor lends;
+    - POST presigns an upload, and refuses a name in the project already unless the page asked
+      (`replace`);
+    - DELETE removes a picture.
+  - **No blind overwrite of a sheet.**
+    - A sheet's cut says which cut of the sheet the page holds (`expect`, its ETag or null) and which
+      picture it tracked (`picture`). The launcher refuses either changed since with a 409, and the
+      page reads the sheets again and opens the sheet as it is now.
+    - The picture is read bounded (64 MB) and on its ETag.
+    - Still open: two cuts of one sheet started within one cut's few seconds, and a rig made from
+      the sheet's folder while it is being cut again, which may read it half old, half new.
+  - **Also:**
+    - a clip's cut of a frame the clip no longer has (trimmed since) is no frame of it;
+    - a sheet's cuts no longer take a place among the 40 newest a clip's list reads;
+    - a sheet cut's unkept touch-ups are offered once the sheets are read;
+    - a new rig on another template reads the sheets' cuts again.
+  - **Gates:**
+    - `check:rig-from-frame` §10: 16 checks and 5 page mutants;
+    - a new browser gate, `frame-rig-sheet-browser.mjs`, on the shipped page. It covers adding a
+      sheet, cutting it, a part taken from it and kept, the page opened again, a cut made elsewhere,
+      a name taken, a template switch, and a sheet's unkept touch-ups. It has 16 checks and 13
+      mutants, and `frame-rig-fake.mjs` now serves sheets;
+    - the other frame-to-rig browser gates pass. The sheet's strip tile is worded apart from a
+      frame's, because their mutants replace the first match.
+  - **Owed:** the owner's sheet on the authed page (open item 23).
+
+- 2026-12-07 — **🎨 checks the torso's redraw for an arm or a sleeve with SAM 3.1, and makes it
+  again when it finds one (atlas-tool).** `kept_of` sees what covers the torso drawn back as it was
+  shown, not one drawn afresh: on frame 80 it took a pass that kept the forearm folded across the
+  belly (0.15) and one that drew a new sleeve (0.20).
+  - **How:** the torso's pass now checks its own picture in the same graph. SAM 3.1 (ComfyUI core's
+    `SAM3_Detect`, `sam3.1_multiplex_fp16` already on the network volume; Meta's SAM License,
+    commercial use allowed) is asked for "arm" and "sleeve", and what it finds comes back as the
+    saved picture's alpha (`JoinImageWithAlpha`). So neither transport changes.
+  - **The measure:** `armed_of` is the share of the made pixels that the pass both painted and SAM
+    found. What it left as the CPU fill does not count, because SAM reads that gold smear as an arm.
+    Past `ARM_MAX` (0.05) the pass drew the arm back: it is made again like one `kept_of` catches
+    (up to 3), and a torso every pass of which drew one fails on its CPU fill. `armed` goes in
+    fill.json beside `kept` and `ended`. High detail stitches each crop's find as it stitches the
+    crops. A target without SAM runs the pass unchecked. Only the torso is checked; the head keeps
+    `kept_of` alone. REDRAW_VERSION 5.
+  - **Calibrated** on 15 passes judged by eye (frame 80, an R&D pod):
+    - an arm kept, copied or drawn new read 0.21–0.64;
+    - every clean front, the smear and the CPU fill read 0.000;
+    - `kept_of` had passed two of them.
+    - The branch's own graph on the pod read 0.641 for the arm copied and 0.000 for a clean front, at
+      62 s a pass (no slower).
+  - **Expect frame 80's torso to fail on its CPU fill now:** 0 of the 6 seeds of today's graph
+    there were clean by this check.
+  - **Tried, not shipped** (branch `claude/f2r-torso-ab`, ~75 passes):
+    - every Qwen graph that sees the garment round the arm-shaped hole fills it with an arm. That
+      held for the edit model shown the arm, for the edit model with DiffSynth's inpaint ControlNet
+      shown only the hole, and for plain Qwen-Image told "black hoodie";
+    - plain Qwen-Image with generic words leaves the arm out but paints a different garment (satin
+      drapes).
+  - **Next for a torso crossed by an arm:** lend it from a frame of the clip where it shows.
+
+- 2026-12-07 — **A part keeps no other part it is not joined to, and 🎨 stops taking a torso that
+  kept the arm (atlas-tool).** The owner, on NellyRigtest frame 80 (a crouch): the torso's redraw
+  "is still drawing the hand and the arm, but also a part of the leg". Measured on a copy of their
+  cut rebuilt with the launcher's own planner (every canvas print matching the live one but
+  hand_l's):
+  - **The leg.** The template draws the legs behind the torso, so where the torso's outline runs
+    behind the knee drawn up in front of its belly, the frame's pixels were kept as the torso's own
+    (§4.4's overlap): 10070 px of the left shin, 4171 of its thigh. Overlap is now kept only over a
+    part the part is joined to (`joins`, `JOINTS`: a round end over the joint it bends at). Over a
+    part drawn behind that it is not joined to, the torso goes on, made (`GOES_ON`: the knee is
+    removed and the torso continued under it), and any other part ends where it begins (frame 80:
+    the left arm over 1284 px of the left leg, the right upper arm over 5214 px of the lent right
+    knee; the squatting fixture's neck over 760 px of a hand). A part a template brings of its own
+    joins every part, as before. Frame 80's torso makes 84773 px, not 66704; the fixture's sheet
+    changed by 1 px. **Not a stale cut** (the owner's guess: "my cut excludes it"): the torso
+    canvas of their redraw `fill-696baa89bd9a` is pixel for pixel the one their kept cut makes now
+    (0 px differ; their touch-ups moved 75046 label px, and a canvas made before them is another
+    size), and the cut's torso label is 47389 px; the leg was the 16248 px the parts step kept on
+    top of it.
+  - **The arm and the hand: not fixed on the GPU.** No real serverless remove pass on the torso
+    has given a clean chest. Of four on main's canvas (frames 80 and 77: the owner's three and one
+    run here, seed 1001), three drew the arm back as they were shown it (`kept_of` 0.51–0.79) and
+    one drew a new sleeve in its place (0.28), a quarter of the area white. Shown the branch's
+    canvas on frame 80 (made on the live code with the legs ordered in front: the same canvas
+    print), one took the arm, hand and knee off and painted 86 % of the area as background
+    (`leaked`, so the CPU fill); the other (seed 2002) drew a new sleeve (0.20), 42 % left as the
+    CPU fill at the knee. What changed: a remove pass whose picture keeps what it was shown
+    (`kept_of` > 0.4) or leaves over 40 % of what it makes as the canvas (`ended_of`) is made again
+    from another seed, up to 3 passes, and the one that removed it leaving the least is taken (what
+    it left is the CPU fill); a part each of whose passes drew it back fails on its CPU fill, naming
+    it, rather than handing the author the arm (`<part>.seen.png` holds what each pass is checked
+    against; `kept`, `ended` and `best` go in fill.json). The torso is told by name what covers it,
+    a leg too, as the head was. A new sleeve drawn where the arm was reads as removed.
+  - `REDRAW_VERSION` 4. On frame 80 the torso's canvas changes, and so do the limbs that ended at
+    a leg or a knee (upper_arm_l, lower_arm_l, upper_arm_r, lower_arm_r, hand_l, hand_r): their
+    redraws need ↻.
+- 2026-12-04 — **🔄 Update rig packs a frame its parts once overflowed, and 🎨's head redraw keeps a
+  clean edge (atlas-tool).** The owner, after 🎨 with High detail on every part of NellyRigtest
+  frame 80: 🔄 Update rig said "The parts do not fit one 2048-px page"; the GPU head had white blobs
+  and slivers past the face and dark specks off its side. Measured on their cut and redraw
+  `fill-dbd17cbaeb00`, read through the launcher's routes:
+  - **The page.** Not the redraws: a redraw is taken only onto a canvas its own size, so High
+    detail never changes what is packed. Frame 80's 18 canvases (each centred on its bone, so a
+    limb's is twice its length: shin_r 232×810, lower_arm_l 598×618) cover half a 2048 page, but
+    placed largest-area first they took 2026×2114. `pack_sheet` now tries five orders (area,
+    height, longest side, width, perimeter) and keeps the smallest page: tallest first gives
+    2038×1242 on those sizes, and the fixture's sheet went 1142×1134 → 1156×754. Past 2048² the page
+    may grow to 4096 a side (every iPhone's texture limit, the launcher's KTX2 cap); past that the
+    error names the four largest parts and says what sizes them (the shoulders: drag the shoulder
+    joints out and re-cut, or cut a frame facing the camera).
+  - **The fringe** — 1954 px of the GPU head at 240+ on every channel against 21 (an earring) in
+    its CPU canvas, from four causes:
+    1. A prop's host was made whole under all of the prop: the head under the sunglasses' lens tip
+       past the cheek and the arm past the hair. Told to remove the glasses on white, the model
+       painted the white there. Now only within the host's hull (`hull_of`): 198 px of frame 80's
+       lens tip fall outside it, and on the fixture an earring hanging off the ear (118 px) and a
+       bracelet's edge (14 px) were made as head and forearm.
+    2. Nine specks of 1–6 px labelled head lay in the hood, up to 15 px past the cheek: the dark
+       specks, and they stretched the head's hull over the lens tip (85 px of it left outside). A
+       `NO_OVERLAP` part's specks of up to `SPECK_PX` (24) go to the label round them
+       (`despeckled`), and the head is made one piece with what shows of it (`joined`: four
+       detached made bits of 6–22 px went).
+    3. The warp's blur of a part's own soft outline (under half its own, nothing covering it) was
+       made: 495 px round the head, so its remove pass redrew and blended a 12 px band all round the
+       outline against white (the white jaw edge). They are its `rim` now, which 🎨 leaves as it is
+       (the canvases stay as they were, so no redraw stops fitting over this one). A part hiding
+       nothing is not redrawn any more (the fixture's hand_l: 716 px, all rim).
+    4. What is left of the white the model paints in from the outline (`leaked`: 240+, joined to
+       the outside through such white) keeps the canvas's pixels, the CPU fill or the frame's own.
+  Re-composited on the owner's real head redraw (picture in the session notes, a real likeness so
+  not in the repo): 1954 → 7 near-white px (the earring), no specks. `REDRAW_VERSION` 3: every
+  earlier redraw shows as an older redraw (still pickable). On frame 80 the head's canvas changed
+  (lens tip and specks off) and hand_r's and the neck's took the specks beside them, so those three
+  redraws no longer fit: ↻ them. Gates `test_rig_frame_parts.py`
+  (overhang, specks, rim: 6 new mutants; the host-whole and hood guards now read "within its
+  outline") and `test_rig_frame_fill.py` (leak, rim: 3 new mutants; High detail's stitch guard
+  needs three passes to see a wrong-pass stitch and now requires them). ⏳ Owed: 🔄 Update rig and
+  a 🎨 head on frame 80 on the deployed atlas-tool (no GPU pass ran this code: prod runs main).
+
+- 2026-12-04 — **🎨 runs on RunPod serverless by default, with an R&D pod as an option (Rigger +
+  atlas-tool).** The owner, blocked again by pods that would not start, read "unknown" or had no
+  ComfyUI: "this is becoming impossible for me to work with". 🎨 never needed a pod: it went where
+  the project's ⚙ Run generation on (the Atlas Maker's setting) said, and every GPU redraw on the
+  owner's cut has run on serverless (7 on 2026-12-02, all done); the pod passes were sessions' A/B
+  runs by hand, and the product had no way to send 🎨 to a pod at all. Now 🎨 has its own **Runs on:
+  Serverless | R&D pod | My computer** beside Standard | High detail (remembered per browser),
+  sent as `runOn` and checked by the launcher (`fillRunOn`) and atlas-tool
+  (`rig_frame_fill.RUN_ON`); **Serverless** when it names none, whatever ⚙ Run generation on says.
+  **R&D pod** picks the first pod RunPod reports running whose ComfyUI answers on a GPU
+  (`/system_stats`: a CUDA device), records it by id, sends it no Cloudflare Access token, and is
+  refused with nothing made when none is running; a pod stopped before its job runs fails the
+  parts, which keep their CPU fill. Measured on the owner's own redraws (one part a pass,
+  2026-12-02 and 2026-12-04): a worker already up bills **36.5 s** a pass (1.9 s queue + 34.7 s);
+  one that has to load the edit model bills **142–195 s** (16–55 s queue + 121–173 s execution,
+  the 20 GB model loaded from the network volume), 40–206 s wall a part. Cost = billed seconds ×
+  the endpoint's per-second GPU price (`RUNPOD_ENDPOINT_GPU`; at `pricing.json`'s placeholder L40S
+  $0.00053/s: about $0.02 a warm pass, $0.08–0.10 a cold one, ~$0.4 for 16 passes on one worker
+  with one cold start). Nothing bills between redraws, while an R&D pod bills $0.57/h (RTX PRO
+  4000) to $8.99/h (B200) for as long as it is up, and idle auto-stop was off on 2026-12-04. A
+  pass's pictures travel base64 under RunPod's 10 MB `/run` cap (the biggest real pass picture is
+  0.69 MB, about a 2 MB body; now guarded). Proven live before the change (it routes nothing new
+  for this project): one real serverless redraw of the owner's head on today's graph,
+  `fill-5f6883344faf` — 167.3 s billed (23.1 s queue + 144.1 s, a cold worker), 175.6 s wall, done
+  on the first attempt, 52 % of the head's pixels redrawn (mean 62 levels) with no magenta left
+  and the outline kept. Gates: `test_rig_frame_fill.py` (the R&D pod guard, the route's default,
+  the /run cap; 4 new mutants), `check:rig-from-frame` 8b, `frame-rig-redraw-browser.mjs` (🎨 sends
+  `serverless`; a Runs on pick goes with ↻ and is remembered; 2 page mutants, and the one gone
+  vacuous since #2028 — a failed part's GPU offered — re-anchored, 14/14). The cut's GPU
+  background (BiRefNet) still follows ⚙ Run generation on, now through
+  `rig_frame_fill.from_project` (`target_of` no longer reads the Atlas Maker's `pod`; a new matte
+  check calls it with no transport injected, which is how its tests had hidden that). ⏳ Owed: 🎨
+  with Runs on = R&D pod against a real pod (none was running; no pod is started by a session).
+
+- 2026-12-03 — **The "unsaved changes" prompt is the page's own, says which rig it means, and
+  offers 💾 first; only a real difference from the last save is unsaved (Rigger).** The owner
+  clicked 🦴 Create rig in 🎞 Frame to rig and got a browser `confirm()` naming
+  `rig_Nelly_Testv2`, the rig open behind the dialog. They read it as about the cut, which has no
+  💾 there. Now `confirmLeaveRig` is an in-page dialog (💾 Save, then create / Don't save /
+  Cancel) for every open, create, import and tweak. From 🎞 or 🗺 it says the rig is the one
+  behind the dialog and that the dialog's cut or mapping is not affected. A 💾 that fails says
+  why in the dialog and replaces nothing, and its Escape no longer also closes the dialog under it.
+  `dirty` was also set where nothing was left to save: an undo back to the saved rig, an edit
+  typed back, a 3D clip re-baked on view (`adoptBake3d`), the Bounds placeholder shown on a rig
+  with no art. And a save cleared it over edits made while it was on its way, or over a 🗺
+  mapping it could not store. The history now keeps the stored state (`rigHist.saved`: set on
+  open, by each save from what it sent and the mapping as stored, and carried by derived changes
+  through `historyDerived`), and `dirty` is "the open step differs from it". What the owner's rig
+  held is unknown (prod R2 not read). Gates: `rig-switch.mjs` (60 checks, 10 mutants),
+  `rig-undo.mjs` updated (92 checks, 13 mutants); the spikes that open rigs over edits answer the
+  dialog through `tools/rigger-spike/leave-rig.mjs`.
+
+- 2026-12-03 — **🎨 The head's redraw keeps the kept cut's outline, removes the hand and glasses
+  instead of redrawing them, and leaves no seam (atlas-tool).** The owner, after #2049/#2050, on
+  their NellyRigtest head: "not usable at all": a different outline from the kept cut (the jaw,
+  a wedge where the hand was), a finger back on the cheek, hard seams and the glasses outline
+  traced. Measured on their frame 10 cut (offline, the cut as of 2026-12-02):
+  - **Not a stale cut.** 🎨 keeps unkept touch-ups first (`f2rFillStart` → `f2rSave`), the launcher
+    refuses an ETag that isn't the kept `cut.json` (`planCutParts`), and atlas-tool reads
+    `labels.png` from R2 on every request (no cache). The outline came from the head made whole
+    as the convex hull of what shows and the face mesh: under a hand at the cheek it ran straight
+    from the cheek past the knuckles to the chin (the wedge), and where the mesh is wider than a
+    face turned into the hood it kept the hood's black as the head's own (1488 px on frame 10,
+    the dark wedge in every head redraw since #2041); a strip the owner painted off the face onto the
+    torso came back too (kept as the head's own, or made again as `not_own`'s touch-up pixels). Now
+    the hull stops at the face mesh below its cheeks (`below_cheeks`), and the head is made whole
+    only under what is drawn in front of it (`NO_OVERLAP`): its outline is the kept cut's, touch-ups
+    and all, but where the glasses and hand hide it.
+  - **The hand.** Shown a magenta hole the hand's shape, the model completed the hand; the hand's
+    outline and shadow left round the hole as the head's own (the cheek 45 → 82 over the 6 px next
+    to the hand, against 88 beyond) cued it. The head now removes what covers it, as the torso
+    does (#2046): shown as the frame shows it, told what to remove by name (`covers` off the cut:
+    "Remove the glasses and the hand and fingers in front of this face…"), redrawn from pure noise
+    with the noise mask reaching `REDRAW_REACH` (12 px) into its own pixels, the 6 px rim taken
+    whole. A head job queued before runs as it was made.
+  - **The seams.** A redraw was pasted onto the made pixels alone. Now it is blended into the
+    frame's own round them (`blended`: GROW px for a hole pass, the rim then a feather to
+    `REDRAW_REACH` for a remove pass), and the parts job takes that band with it (`redrawn`). On
+    five real Qwen passes of the owner's head (#2045's A/B), re-composited: main's traced glasses
+    outline and the line down the chin are gone; the gradient on the old hole's edge over 4–7 px
+    either side 1.00–1.04 → 0.76–0.88. No light is matched: past 2 px into the band the model's
+    pixels were the frame's within a level (median), and a pull-push light match carried the
+    outline's darkness into the hole as smears round the eyes (tried, dropped).
+  `REDRAW_VERSION` 2: every earlier redraw shows as out of date (↻). Gates `test_rig_frame_parts.py`
+  (`jaw`: 5 mutants) and `test_rig_frame_fill.py` (face, remove, http, take, seam: 9 new mutants);
+  the fixture sheet changed only by the head's 14 overlap px. ⏳ Owed: the remove pass on the head
+  is unproven on a GPU (no pod ran; the five passes were #2045's hole graph): 🎨 on the owner's
+  head once deployed, or an R&D pod A/B; limbs keep their hole graph.
+
+- 2026-12-02 — **◧ Assembled draws a leg taken from another frame (Rigger).** On the owner's
+  NellyRigtest cut (frame 10, `shin_r` and `thigh_r` from frame 44) the stage showed only the
+  hatching where frame 10's leg was. `f2rAssembly` placed the torso, neck, head and the arm chains
+  only, and `f2rComposite` skips a lent part with no placement. Now `F2R_LIMBS` chains each leg
+  thigh → shin → foot as the arms are chained (joint onto joint, turned, scaled by the shoulders as
+  each frame's fit is, the joints down the leg moving with a lent segment's length), the pelvis
+  turns with the hips' line, and a lent part either frame has no joints for moves unturned, its
+  middle onto this frame's part's, instead of drawing nothing. A lent part drawing under ¼ of what
+  this frame draws of it (`F2R_SLIVER`: a 7 px neck under that frame's chin) shows this frame's
+  pixels rather than a stray patch over a hatched hole. 🦴 Create rig had no such gap: the parts
+  request places every lent part by its own frame's fit, a lent leg keeping that frame's length,
+  now guarded by `frame-rig-squat.mjs`'s `lent` (pelvis, thigh, shin and foot from a frame turned
+  12° at 0.85 its size: read off it, every joint within 0.5 px; 3 mutants). The stage's gate is the
+  new `tools/rigger-spike/frame-rig-assembled-browser.mjs` (Full body with face on the squat
+  fixture; main's page shows the legs 100 % hatched; 6 page mutants). ⏳ Owed: the owner's cut on
+  the deployed page.
+
+- 2026-12-02 — **🎨 The GPU redraw repaints what a part hides instead of handing the CPU fill back
+  (atlas-tool).** The owner: "I have generated using GPU, but it seems like I get the same result as
+  the CPU". Measured on their cut (NellyRigtest frame 10): every finished redraw differed from its CPU
+  fill by 2.4–6.2 / 255 over the made pixels, while the job's plumbing was right (each `in.png`
+  recomputed byte for byte, the mask the whole made area, the worker answering its SaveImage). Cause:
+  Qwen-Image-Edit copies its reference picture inside the noise mask, and the graph showed it the CPU
+  fill, both as the edit node's picture and as the latent's start. Now the edit node is shown the
+  made pixels as one flat magenta (`HOLE`), the instruction per kind of part names that colour as
+  where the part is hidden (the head's also says not to draw glasses), and only the latent starts
+  from the CPU fill (a second LoadImage), noised 0.75 of the way; whatever cast of the magenta
+  is left is moved into green at the same luminance after the pass (`decast`). Standard and High
+  detail alike. Real passes on an R&D pod (RTX PRO 4500), the owner's canvases:
+  - main's graph vs this one at 0.75, Standard, mean change from the CPU fill over the made pixels:
+    torso 2.0 → 22.2, shin_l 8.4 → 40.2, neck 3.6 → 14.2, head 6.3 → 40.1. At 0.9 and 1.0 the
+    model kept the magenta (pink lenses, a pink neck); the edit node with no reference picture
+    (0.8) came back blotchy; 0.7 and 0.8 landed within ±2 of 0.75 on the cast.
+  - High detail at 0.75, all 16 parts: 16 done, none failed, one pass each, 49–119 s a part
+    (19.4 min). Change from the CPU fill 13.6–42.0 (the owner's own redraws of torso, thigh_l,
+    shin_l and neck: 2.6–5.8); fine detail up where there is any to measure (head 2.24 → 6.04, torso
+    0.73 → 1.66, upper_arm_r 1.36 → 3.02); magenta left in at most 2.1 % of a part's made pixels
+    (shin_r was 20 % before `decast`). By eye: hoodie folds where the forearm crossed the torso,
+    an eye behind the glasses, skin and shadow under the chin.
+  The 12 parts that showed "failed: CPU fill kept" all came from one job, at 08:37Z: it ran before
+  the edit model was on the network volume (10:01Z), and RunPod refused every pass for the missing
+  `unet_name`. Nothing has failed since. That error is now stored naming the file the worker lacks
+  (`worker_error`; the old 300-character cut ended just before it). Gate `test_rig_frame_fill.py`
+  (48 mutants: main's graph back, the hole left out, the latent from the hole, the cast left in, a
+  cut error). ⏳ Owed: 🎨 again on the owner's cut once deployed: the parts redrawn earlier today
+  were made by the old graph.
 
 - 2026-12-01 — **🧵 Patch fill: frame to rig picks CPU | Patch | GPU per part (#2026 atlas-tool,
   #2028 Rigger).** Redraw quality `"patch"` fills what a part hides on the CPU with patches of the

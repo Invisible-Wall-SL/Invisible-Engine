@@ -9,11 +9,25 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    made whole on its canvas, turned to its bone's rest. Its made pixels — what it covers that the
    frame does not show — are what the redraw paints; the frame's own pixels and the silhouette stay.
 2. **One pass per part, the part alone** (§4.4: with the frame around a hole the model draws the
-   occluder back into it): the part on white with what it covers as the CPU filled it, scaled to
-   LONG_SIDE, that area grown GROW px as the latent noise mask, denoised DENOISE of the way, and an
-   instruction per kind of part to repaint the smear. The model refines the CPU fill rather than
-   inventing on a blank hole: shown a grey hole beside the white round the part, it left a limb's
-   joint end grey or painted it white (§12 F3, the first real run).
+   occluder back into it): the part on white scaled to LONG_SIDE, what it covers shown as one flat
+   HOLE colour, the latent started from the CPU fill there, that area grown GROW px as the latent
+   noise mask, denoised DENOISE of the way, and an instruction per kind of part naming the HOLE
+   colour as where the part is hidden. The head is a face drawn, not a part continued: its
+   instruction says it wears no eyewear and names the features the cut says it hides (kept in its
+   record as `hides`), and its hidden areas are noised deeper in their core (`core_of`). The edit
+   model copies its reference picture inside the mask: shown a grey hole it gave the grey back (the
+   first real run), shown the CPU fill it gave the CPU fill back (the owner's frame, 2026-12-02). So
+   the reference shows nothing there to copy, and only the latent carries the CPU fill's colours; a
+   cast of HOLE the model leaves is taken out after the pass (`decast`). The torso and the head are
+   the exception (`removes`): shown a hole the shape of the arm folded over the torso, or of the hand
+   at the chin, the model drew the arm and a finger back, so each is shown what covers it as the
+   frame shows it, told to remove it by name (`covers`) and redrawn there from pure noise, the
+   occluder's outline left round the hole with it (REMOVE_REACH). A remove pass that draws back what
+   it was told to remove (`kept_of`; the torso's: an arm or a sleeve SAM 3.1 finds in what it painted,
+   checked in the same graph, `armed_of`), or paints the background where the part goes on (`ended_of`),
+   is made again from another seed, up to REMOVE_TRIES passes, the best that removed it taken; a
+   part each of whose passes draws it back fails, on its CPU fill. Every redraw is `blended` into the
+   frame's own pixels round what it makes, never pasted onto the made pixels alone.
    **High detail** (`quality: "detail"`, 🎨's choice; Standard stays the default): a pass per padded
    crop round each hidden area (`plan_crops`) rather than one per part, each scaled up a whole number
    of times to about 1 MP, stitched back at the part's own size and matched to its detail
@@ -32,20 +46,27 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
    (`resume_orphans` at boot, `view` when a read finds the job orphaned). A pass that fails, is lost
    twice or outlives PART_TIMEOUT_SECONDS is `failed`: that part keeps its CPU fill.
 
-Where it runs is the project's ⚙ Run generation on (`target_of`): RunPod serverless (the job body
-carries the graph and its images) or a ComfyUI over HTTP — the author's own through the tunnel, or an
-R&D pod — whose installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
-model in a subfolder) and whose missing node or model fails the job before anything is spent.
+Where it runs is the Rigger's own pick (`RUN_ON`, `target_of`), RunPod serverless unless the author
+picks otherwise — never the project's ⚙ Run generation on, which is the Atlas Maker's: serverless (the
+job body carries the graph and its images), an R&D pod that is running (its ComfyUI over HTTP, found
+through RunPod's API and sent no Cloudflare token), or the author's own ComfyUI through the tunnel. An
+HTTP target's installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
+model in a subfolder) and its missing node or model fails the job before anything is spent; one
+without SAM (SAM_FILES) runs the torso's pass unchecked.
 
     <client>/<project>/rig-from-frame/<job>/fill/<fill>/
-        fill.json         where it runs, each part's pass and its state, the cut's ETag it was made on
+        fill.json         where it runs, each part's pass, its state and the print of the canvas it
+                          was made on (`canvas_print`), the cut's ETag, the REDRAW_VERSION (`redraw`)
         <part>.cpu.png    the part's canvas as the CPU filled it (the "before")
         <part>.mask.png   its made pixels on that canvas (white): what is redrawn
-        <part>.in.png     what the model is shown: the part alone, CPU-filled, scaled (High detail:
-                          its first crop; <part>.in<k>.png the rest)
+        <part>.in.png     what the model is shown: the part alone, what it covers HOLE (the torso and
+                          the head: as the frame shows it), scaled (High detail: its first crop;
+                          <part>.in<k>.png the rest)
+        <part>.seen.png   the torso and the head: the part as the frame shows it, at the canvas's
+                          size, which a pass's picture is checked against (`kept_of`)
         <part>.out<k>.png High detail: pass k's picture, kept until the last is stitched
-        <part>.gpu.png    the canvas with the redraw (or the patch fill) in its made pixels (the
-                          "after"), once done
+        <part>.gpu.png    the canvas with the redraw in its made pixels and blended into the own
+                          pixels round them (a patch fill: its made pixels) (the "after"), once done
     <client>/<project>/_jobs/rigfill/<fill>.json   `{job}` while the job runs: what the boot sweep reads
 
 Authoring scratch, like the cut: never baked. A redraw ships only through the parts job's sheet.
@@ -53,10 +74,12 @@ Authoring scratch, like the cut: never baked. A redraw ships only through the pa
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import math
 import os
+import re
 import threading
 import time
 import urllib.parse
@@ -86,9 +109,82 @@ MODELS = {
 EDIT_NODE = "TextEncodeQwenImageEditPlus"
 # T6's sampler settings: ComfyUI's own Image Edit (Qwen 2509) template without its 4-step LoRA.
 STEPS, CFG, SHIFT = 20, 2.5, 3.0
-# How far the made pixels are noised before they are redrawn: enough to repaint the CPU fill's smear,
-# little enough to keep its colours and the outline it was made to (1.0 would draw them from nothing).
-DENOISE = 0.65
+# What the model is shown where a part is hidden: one flat colour its instruction names, never the CPU
+# fill (Qwen-Image-Edit copies its reference inside the mask: shown the CPU fill at 0.65 it moved the
+# made pixels 1.9–5.7 / 255 off it, the smear kept). The latent starts from the CPU fill (its colours)
+# noised DENOISE of the way: at 0.9 and 1.0 the model kept the HOLE colour (pink lenses where the
+# glasses were, a pink neck); at 0.75 it painted the parts there (eyes, a beard, hoodie folds), no
+# HOLE left (the owner's frame on an R&D pod, 2026-12-02).
+HOLE = (255, 0, 255)
+HOLE_NAME = "magenta"
+DENOISE = 0.75
+# The head's hidden areas are noised more in their core (ComfyUI core's Differential Diffusion: the
+# noise mask is the strength map, DENOISE at the grown area's edge rising to CORE_DENOISE CORE_DEPTH
+# canvas px in): a face is drawn there, not continued. At 0.75 throughout the model kept the CPU
+# fill's shapes: the eyes behind the glasses came back as one eye and smooth skin, the lips under a
+# hand as a cheek; with the core at 0.95 both eyes, the brows and the lips were drawn on five seeds
+# of five.
+# Every other part keeps 0.75 throughout: the torso's core at 0.95 grew a forearm and a hand where
+# the arm had been (the owner's frame on an R&D pod, 2026-12-02). The head now removes what covers it
+# (REMOVES); a head job queued before that still runs as it was made, with this core.
+CORE_DENOISE, CORE_DEPTH = 0.95, 12
+# …but a cast of HOLE stays where a hidden area is thin or deep under a joint (the owner's shin_r: a
+# fifth of its made pixels pink). It is taken out after the pass (`decast`): the redraw's magenta,
+# (R+B)/2 − G, above the CPU fill's, both blurred CAST_SIGMA px over the made pixels, is moved into
+# green at the same luminance past CAST_MIN, so what the model drew stays (shin_r 20 % pink → 0.3 %,
+# its fine detail unchanged).
+CAST_SIGMA, CAST_MIN = 1.5, 4.0
+# The torso is not shown a hole: it is shown what covers it as the frame shows it (the arms folded
+# over it: `rig_frame_parts`' `seen`), told to remove that, and redrawn there from pure noise
+# (REMOVE_DENOISE). Shown a hole the shape of an arm, every graph drew the arm back as a hoodie
+# sleeve folded across the body, or a bare forearm and hand: at 0.75, 0.85 and 0.95; with the hole
+# shown as its convex hull; started from a blur, from the Patch fill; with the background round the
+# part filled so no outline of a body showed; cut into four crops (one drew a woman's face); with an
+# instruction or a negative prompt naming no arm. Told to remove the arm it sees, the model drew the
+# hoodie's front: its print, folds and the chain going on, no arm, sleeve or hand, on three seeds of
+# three (the owner's NellyRigtest frame 10 on an R&D pod, 2026-12-02). At 0.9 the arm it was shown
+# stayed.
+# The head too: shown a hole the shape of the hand at its chin, it drew a finger back on the cheek,
+# and the hand's outline and shadow left round the hole as the head's own (6 px darker than the
+# cheek on the owner's frame 10) were traced as a line round it (the owner's NellyRigtest head after
+# #2045, 2026-12-03). It is told what covers it by name (`covers`: the hand, the glasses, …).
+REMOVES = ("torso", "head")
+REMOVE_DENOISE = 1.0
+# …and a remove pass may draw back what it is told to remove: the owner's NellyRigtest torso (frames
+# 80 and 77, High detail, serverless, 2026-12-04) came back from two passes of three with the arm
+# across the chest and the hand at the collar as it was shown them. What a pass kept (`kept_of`: the
+# correlation of its picture's luminance with what it was shown, over the made pixels) was 0.51 and
+# 0.63 there, against 0.28 for the pass that removed them and 0.05–0.29 for four heads that took the
+# glasses and the hand off. Or it removes it and paints the white the part is shown on there, the
+# figure ending where the part goes on: shown the torso with its knee to remove too (2026-12-07), the
+# pass took the arm, hand and knee off and painted 86 % of what it makes white (`leaked`, so the CPU
+# fill), against 0.1–5 % on the passes above and 25 % white on the one that removed the arm. Past
+# KEPT_MAX, or with more than ENDED_MAX of what it makes left as the canvas (`ended_of`), the part's
+# passes are made again from another seed, up to REMOVE_TRIES times in all, and the one that removed
+# what covers it and left the least as the canvas is taken (what it left is the CPU fill, never
+# worse than no redraw); a part each of whose passes drew it back fails, keeping its CPU fill.
+# `kept_of` sees what covers the part drawn back as it was shown, not one drawn afresh in its place:
+# on frame 80 two passes drew a new sleeve where the arm was (0.20 and 0.28).
+KEPT_MAX = 0.4
+ENDED_MAX = 0.4
+REMOVE_TRIES = 3
+RESEED = 104729
+# So the torso's pass also looks at its own picture (ARM_CHECKED): SAM 3.1 (ComfyUI core's
+# `SAM3_Detect`; Meta's SAM License, commercial use allowed) is asked for ARM_WORDS in the decoded
+# picture, in the same graph, and what it finds comes back as that picture's alpha
+# (`JoinImageWithAlpha`: 0 where found, `found_of`). A pass with more than ARM_MAX of its made pixels
+# both painted by it and found drew what covers the part back (`armed_of`), and is made again like one
+# `kept_of` catches. On 15 passes judged by eye (frame 80, an R&D pod, 2026-12-07) an arm kept, copied
+# or drawn new read 0.21–0.64 and every clean front 0.000, where `kept_of` had taken the forearm kept
+# folded across the belly (0.15) and a new sleeve (0.20); the CPU fill a pass leaves, which SAM reads
+# as an arm, is not counted. The same graph on a pod read 0.642 for the arm copied and 0.000 for a
+# clean front. A target without SAM runs the pass unchecked.
+ARM_CHECKED = ("torso",)
+ARM_WORDS = ("arm", "sleeve")
+ARM_MAX = 0.05
+SAM_NODE = "SAM3_Detect"
+SAM_FILES = {("CheckpointLoaderSimple", "ckpt_name"): "sam3.1_multiplex_fp16.safetensors"}
+SAM_THRESHOLD = 0.3
 
 # A part making fewer pixels than this keeps the CPU fill: a seam that thin is what Telea paints well.
 MIN_MADE = 200
@@ -101,6 +197,17 @@ MAX_PARTS = 24
 # part's own pixels (`rig_frame_fill_patch`), in this process's job thread, each part stopped at
 # PATCH_TIMEOUT_SECONDS; a part that fails keeps its CPU fill.
 QUALITIES = ("standard", "detail", "patch")
+# What a redraw or a patch fill paints on a given canvas, as a number each one records (`redraw` in
+# its fill.json): raise it with any change to that (the graph, its prompts, denoise or masks, the
+# stitch, `decast`, the patch fill), so the page marks every one made before as out of date rather
+# than showing it as the current redraw (the owner read the glasses and the folded sleeve of redraws
+# made before #2045 / #2046 as today's, 2026-12-03). A fill with no `redraw` is older than 1; 2 is
+# the head removing what covers it and every redraw blended into the frame's own pixels; 3 is a
+# part's soft outline (`rim`) never redrawn and the white it is shown on never painted in (`leaked`);
+# 4 is the torso told by name what covers it, legs too, and a remove pass that draws it back or
+# paints the background in its place made again (`kept_of`, `ended_of`); 5 is the torso's pass made
+# again when SAM finds an arm or a sleeve it painted (`armed_of`).
+REDRAW_VERSION = 5
 PATCH_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PATCH_TIMEOUT") or 60)
 # What a pass takes on the GPU, for the page to quote: SECONDS_PER_PASS for a STANDARD_PASS-sized
 # picture, in proportion to its tokens — its picture's, 16 px each, and the edit node's 1 MP
@@ -123,7 +230,7 @@ PAD_MIN, PAD_SHARE = 32, 0.35
 CROP_FEATHER = 12
 MAX_PASSES = 6
 # The made pixels' detail matching: HF is what a HF_SIGMA blur takes off; the part's own pixels it is
-# matched to are those within RING px of them; their edge takes the redraw over SEAM px.
+# matched to are those within RING px of them.
 HF_SIGMA = 1.0
 RING = 24
 # Grain is the noise floor: the GRAIN_PERCENTILE of HF's local RMS over GRAIN_WINDOW px; less than
@@ -132,7 +239,25 @@ GRAIN_WINDOW, GRAIN_PERCENTILE, GRAIN_MIN = 5, 20, 0.3
 SHARPEN_MAX = 1.0
 # …and only where they have less than this share of their surroundings' (the rest is the art's own).
 SHARPEN_BELOW = 0.85
-SEAM = 3
+# The redraw is blended into the frame's own pixels round what it makes (`blended`), never pasted onto
+# the made pixels alone: pasted, its edge was a hard line and a step in colour and light against the
+# kept pixels, and its glasses outline traced (the owner's NellyRigtest head, 2026-12-03). A pass's
+# noise mask reaches `reach_of` px into them (GROW; REMOVE_REACH for a pass that removes what covers
+# the part); the RIM px nearest the made pixels are taken whole (the occluder's outline and shadow
+# left there: 5-6 px of the cheek darker than the rest next to the hand on frame 10), the rest
+# feathered to the frame's own. No light is matched: on five real passes over the owner's head, past
+# 2 px into the band the model's pixels were the frame's within a level (median), so the break was
+# the paste and the outline, never a shift; matching the light to that band (a pull-push membrane)
+# carried the outline's darkness into the hole as smears round the eyes.
+REMOVE_REACH = P.REDRAW_REACH
+RIM = 6
+# A part is shown on white (`on_white`), and where a hidden area meets its outline the model may paint
+# that white in as background: on the owner's NellyRigtest head (frame 80, High detail, 2026-12-04)
+# 1026 made and 842 blended pixels came back with every channel 250 or more — white blobs where the
+# sunglasses' arm and lens had been, a white edge down the jaw — against 21 such pixels (an earring)
+# in the frame's own. Pixels the redraw paints that white from outside the part (`leaked`) keep the
+# canvas's: the CPU fill, or the frame's own.
+SURROUND_MIN = 240
 PART_TIMEOUT_SECONDS = float(os.environ.get("RIG_FILL_PART_TIMEOUT") or 1800)
 POLL_FIRST, POLL_MAX = 3.0, 15.0
 # A target that does not know a pass just submitted may not have filed it yet.
@@ -152,39 +277,41 @@ DEFER_RECHECKS = 40
 
 KEEP = (" Keep everything else exactly as it is: the same character, outline, style, colours, "
         "lighting and line work. Do not draw anything in the white background.")
-PROMPTS = {
-    "torso": "Repaint the smeared, blurry patches of this shirt and body so they look like the rest of "
-             "the body and its clothing continuing behind where the arms and hands were: the same "
-             "fabric, folds, print, colours and shading. Do not draw arms, hands or fingers.",
-    "neck": "Repaint the smeared, blurry patches of this neck so they look like the rest of it: the "
-            "same skin, collar or jewellery and shading. Do not draw a chin, a hand or fingers.",
-    "head": "Repaint the smeared, blurry patches of this head so they look like the rest of it: the "
-            "same skin, hair and shading. Do not draw a hand or fingers.",
-    "upper_arm": "Repaint the smeared, blurry patches of this upper arm so they look like the rest of "
-                 "it, ending in a rounded elbow: the same skin or sleeve, muscles, tattoos and shading. "
-                 "Do not draw a forearm, a hand or fingers.",
-    "lower_arm": "Repaint the smeared, blurry patches of this forearm so they look like the rest of it, "
-                 "up to the wrist: the same skin or sleeve, jewellery and shading. Do not draw a hand "
-                 "or fingers.",
-    "hand": "Repaint the smeared, blurry patches of this hand so they look like the rest of it: the "
-            "same skin, fingers, rings and shading.",
-    "pelvis": "Repaint the smeared, blurry patches of these hips so they look like the rest of them: "
-              "the same trousers or skirt, belt, folds and shading. Do not draw legs, arms, hands or "
-              "fingers.",
-    "thigh": "Repaint the smeared, blurry patches of this thigh so they look like the rest of it, "
-             "ending in a rounded knee: the same trousers or skin, folds and shading. Do not draw a "
-             "shin, a foot, an arm, a hand or fingers.",
-    "shin": "Repaint the smeared, blurry patches of this lower leg so they look like the rest of it, "
-            "down to the ankle: the same trousers or skin, folds and shading. Do not draw a foot, an "
-            "arm, a hand or fingers.",
-    "foot": "Repaint the smeared, blurry patches of this foot so they look like the rest of it: the "
-            "same shoe or skin, laces and shading.",
+# Each kind of part as its instruction names it: what it is, how it ends, what it is made of and what
+# was in front of it (never to be drawn back into it).
+PARTS_SAID = {
+    "torso": ("shirt and body", " behind where the arms and hands were", "fabric, folds, print",
+              "arms, hands or fingers"),
+    "neck": ("neck", "", "skin, collar or jewellery", "a chin, a hand or fingers"),
+    "upper_arm": ("upper arm", ", ending in a rounded elbow", "skin or sleeve, muscles, tattoos",
+                  "a forearm, a hand or fingers"),
+    "lower_arm": ("forearm", ", up to the wrist", "skin or sleeve, jewellery", "a hand or fingers"),
+    "hand": ("hand", "", "skin, fingers, rings", ""),
+    "pelvis": ("hips", "", "trousers or skirt, belt, folds", "legs, arms, hands or fingers"),
+    "thigh": ("thigh", ", ending in a rounded knee", "trousers or skin, folds",
+              "a shin, a foot, an arm, a hand or fingers"),
+    "shin": ("lower leg", ", down to the ankle", "trousers or skin, folds",
+             "a foot, an arm, a hand or fingers"),
+    "foot": ("foot", "", "shoe or skin, laces", ""),
 }
+OTHER_SAID = ("part of the character", "", "material", "anything that was in front of it")
+# The head is told it is a face with nothing worn on it or in front of it, and which of its features
+# the hidden areas hold (`rig_frame_parts.face_hidden`): told only "head … skin, eyes, hair" and "do not
+# draw glasses", the model drew eyes inside the lenses' outline, completed the rims left round them
+# as glasses frames and painted the mouth under a hand as a cheek with no lips (the owner's NellyRigtest
+# frame 10, 2026-12-02).
+FACE_SAID = {"eyes": "both eyes, open", "brows": "the eyebrows", "nose": "the nose",
+             "mouth": "the whole mouth with both lips", "chin": "the chin"}
+NO_EYEWEAR = (" The face wears no glasses, sunglasses or other eyewear and nothing is in front of it: "
+              "draw no frames, lenses, hand or fingers.")
+# What covers a part, as a remove instruction names it (`rig_frame_parts.covered_by`): by its kind, a
+# prop by its name without `prop_` and its side.
+COVERS_SAID = {"hand": "hand and fingers", "lower_arm": "forearm", "upper_arm": "arm",
+               "thigh": "leg", "shin": "leg", "foot": "foot", "pelvis": "hips",
+               "glasses": "glasses", "earring": "earring", "chain": "chain",
+               "wrist": "watch or bracelet", "ring": "ring"}
 DETAIL_ASK = (" Match the sharpness, fine texture and line detail of the surrounding painted areas: "
               "no blur, no smoothing.")
-OTHER = ("Repaint the smeared, blurry patches so they look like the rest of this part of the "
-         "character: the same material, colours and shading. Do not draw anything that was in front "
-         "of it.")
 
 FILL_ID = P.FILL_ID
 LEASE_TOOL = "rigFill"
@@ -222,8 +349,56 @@ def kind_of(part: str) -> str:
     return part[:-2] if part[-2:] in ("_l", "_r") else part
 
 
-def prompt_for(part: str, quality: str = "standard") -> str:
-    return PROMPTS.get(kind_of(part), OTHER) + KEEP + (DETAIL_ASK if quality == "detail" else "")
+def removes(part: str) -> bool:
+    """Whether a part's pass is shown what covers it and told to remove that (REMOVES), not a hole."""
+    return kind_of(part) in REMOVES
+
+
+def said_covers(covers: list[str] | tuple) -> str:
+    """What covers a part, named (COVERS_SAID): "the glasses and the hand and fingers"; "" for
+    nothing."""
+    words: list[str] = []
+    for o in covers:
+        k = kind_of(o[len("prop_"):] if o.startswith("prop_") else o)
+        w = COVERS_SAID.get(k, k.replace("_", " "))
+        if w not in words:
+            words.append(w)
+    said = ["the " + w for w in words]
+    return ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said)
+
+
+def prompt_for(part: str, quality: str = "standard", hides: list[str] | tuple = (),
+               remove: bool | None = None, covers: list[str] | tuple = ()) -> str:
+    """The pass's instruction: paint the HOLE colour (where the part is hidden) as the part going on,
+    never what was in front of it; keep the rest. The head's names the face's features `hides`. With
+    `remove` (default: whether the part `removes` what covers it; a job keeps what it was made with)
+    it is told to remove what covers it, named (`covers`; the kinds it may be when none is), and show
+    the part behind."""
+    remove = removes(part) if remove is None else remove
+    if remove and kind_of(part) == "head":
+        said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
+        front = said_covers(covers)
+        ask = (f"Remove {front or 'everything'} in front of this face and show the face and head behind "
+               "them" + (": " + ", ".join(said) if said else "") + ", with the same skin, hair, colours, "
+               "lighting and shading as round them."
+               + (" The face wears no glasses or other eyewear." if "glasses" in front else ""))
+    elif remove:
+        noun, _end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
+        ask = (f"Remove {said_covers(covers) or 'the ' + front} in front of this {noun}, with any "
+               f"sleeves, watches or bracelets on them, and show the {noun} behind them: the same "
+               f"{stuff}, colours, lighting and shading as round it.")
+    elif kind_of(part) == "head":
+        said = [FACE_SAID[f] for f in FACE_SAID if f in hides]
+        ask = (f"The flat {HOLE_NAME} areas are where this head and face are hidden. Paint all of them "
+               "as the face and head continuing there" + (": " + ", ".join(said) if said else "")
+               + f", with the same skin, hair, colours, lighting and shading as round them, so no "
+               f"{HOLE_NAME} is left." + NO_EYEWEAR)
+    else:
+        noun, end, stuff, front = PARTS_SAID.get(kind_of(part), OTHER_SAID)
+        ask = (f"The flat {HOLE_NAME} area is where this {noun} is hidden. Paint all of it as the {noun} "
+               f"continuing there{end}: the same {stuff}, colours, lighting and shading as round it, so "
+               f"no {HOLE_NAME} is left." + (f" Do not draw {front}." if front else ""))
+    return ask + KEEP + (DETAIL_ASK if quality == "detail" else "")
 
 
 def scaled_size(w: int, h: int) -> tuple[int, int]:
@@ -247,22 +422,66 @@ def _resized(a: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return cv2.resize(a, size, interpolation=cv2.INTER_CUBIC if up else cv2.INTER_AREA)
 
 
-def model_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
-    """What a Standard pass is shown: `on_white` at `scaled_size` (RGB)."""
+def start_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """What a Standard pass's latent starts from: `on_white` at `scaled_size` (RGB)."""
     size = scaled_size(img.shape[1], img.shape[0])
     rgb = cv2.resize(on_white(img, made), size, interpolation=cv2.INTER_CUBIC)
     return np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
 
 
-def _grown(made: np.ndarray) -> np.ndarray:
-    grow = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * GROW + 1,) * 2)
-    return cv2.dilate(made.astype(np.uint8), grow) * 255
+def holed(rgb: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """`rgb` with the made pixels (`made` at any size, taken nearest) one flat HOLE colour."""
+    at = cv2.resize(made.astype(np.uint8), (rgb.shape[1], rgb.shape[0]),
+                    interpolation=cv2.INTER_NEAREST).astype(bool)
+    out = rgb.copy()
+    out[at] = HOLE
+    return out
 
 
-def model_mask(made: np.ndarray) -> np.ndarray:
-    """The made pixels grown GROW px (the redraw blends into the part's own), at `scaled_size`."""
-    size = scaled_size(made.shape[1], made.shape[0])
-    return cv2.resize(_grown(made), size, interpolation=cv2.INTER_NEAREST)
+def model_input(img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """What a Standard pass is shown: `start_input` with what the part covers HOLE (RGB)."""
+    return holed(start_input(img, made), made)
+
+
+def _grown(made: np.ndarray, grow: int = GROW) -> np.ndarray:
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1,) * 2)
+    return cv2.dilate(made.astype(np.uint8), k) * 255
+
+
+def reach_of(remove: bool) -> int:
+    """How far into the part's own pixels a pass redraws: GROW, or REMOVE_REACH for one that removes
+    what covers the part (the occluder's outline and shadow round the hole are redrawn too)."""
+    return REMOVE_REACH if remove else GROW
+
+
+def core_of(part: str) -> float:
+    """How far the core of a part's hidden areas is noised: CORE_DENOISE for the head, DENOISE (as
+    their edge) for every other part."""
+    return CORE_DENOISE if kind_of(part) == "head" else DENOISE
+
+
+def strength(made: np.ndarray, core: float = DENOISE, grow: int = GROW) -> np.ndarray:
+    """The noise mask at the canvas's size: the made pixels grown `grow` px (the redraw blends into
+    the part's own, `blended`). With a `core` past DENOISE it is Differential Diffusion's strength map
+    (255 = `core`): DENOISE at the grown area's edge rising to `core` CORE_DEPTH px in, 0 elsewhere."""
+    if core <= DENOISE:
+        return _grown(made, grow)
+    grown = _grown(made, grow) > 0
+    depth = cv2.distanceTransform(grown.astype(np.uint8), cv2.DIST_L2, 5)
+    edge = DENOISE / core
+    v = np.where(grown, edge + (1 - edge) * np.clip(depth / CORE_DEPTH, 0.0, 1.0), 0.0)
+    return np.clip(np.rint(v * 255), 0, 255).astype(np.uint8)
+
+
+def _sized(mask: np.ndarray, size, core: float) -> np.ndarray:
+    """A noise mask at the model's `size`: a strength map resized smoothly, a plain mask nearest."""
+    smooth = core > DENOISE
+    return cv2.resize(mask, tuple(size), interpolation=cv2.INTER_LINEAR if smooth else cv2.INTER_NEAREST)
+
+
+def model_mask(made: np.ndarray, core: float = DENOISE, grow: int = GROW) -> np.ndarray:
+    """The made pixels' `strength`, at `scaled_size`."""
+    return _sized(strength(made, core, grow), scaled_size(made.shape[1], made.shape[0]), core)
 
 
 # --- High detail: crop and stitch ------------------------------------------------------------------
@@ -278,7 +497,7 @@ def model_mask(made: np.ndarray) -> np.ndarray:
 # scaled up a whole number of times (×2–4) to about the model's 1 MP and never below the part's own
 # resolution (a hidden area longer than TILE is tiled), and stitches each crop into its own area at the
 # part's own size; then the made pixels' sharpness and grain are matched to the part's own pixels round
-# them, and their edge feathered into the CPU fill's seam, so the redraw does not read as a soft patch.
+# them, and the redraw is `blended` into those, so it does not read as a soft patch.
 
 
 def scale_for(bw: int, bh: int) -> int:
@@ -424,9 +643,9 @@ def _cut(a: np.ndarray, box: list[int], fill: float) -> np.ndarray:
     return out
 
 
-def crop_input(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
-    """What a High detail pass is shown: `on_white` cut to the crop, at its model size (RGB):
-    Lanczos up (a shade sharper than cubic), area down for the fallback."""
+def crop_start(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
+    """What a High detail pass's latent starts from: `on_white` cut to the crop, at its model size
+    (RGB): Lanczos up (a shade sharper than cubic), area down for the fallback."""
     part = _cut(on_white(img, made), crop["box"], 255.0)
     size = tuple(crop["size"])
     up = size[0] >= part.shape[1]
@@ -434,10 +653,24 @@ def crop_input(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
     return np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
 
 
-def crop_mask(made: np.ndarray, crop: dict) -> np.ndarray:
-    """The made pixels grown GROW px, cut to the crop, at its model size."""
-    return cv2.resize(_cut(_grown(made), crop["box"], 0), tuple(crop["size"]),
-                      interpolation=cv2.INTER_NEAREST)
+def crop_input(img: np.ndarray, made: np.ndarray, crop: dict) -> np.ndarray:
+    """What a High detail pass is shown: `crop_start` with what the part covers HOLE (RGB)."""
+    return holed(crop_start(img, made, crop), _cut(made, crop["box"], False))
+
+
+def crop_mask(made: np.ndarray, crop: dict, core: float = DENOISE, grow: int = GROW) -> np.ndarray:
+    """The made pixels' `strength`, cut to the crop, at its model size."""
+    return _sized(_cut(strength(made, core, grow), crop["box"], 0), crop["size"], core)
+
+
+def pass_input(img: np.ndarray, made: np.ndarray, crop: dict | None,
+               seen: np.ndarray | None = None) -> np.ndarray:
+    """What a pass is shown (a Standard pass with no `crop`): the part with what it covers HOLE; or,
+    given `seen` (a part that `removes` what covers it), the part as the frame shows it there, which
+    its latent also starts from."""
+    if seen is not None:
+        return crop_start(seen, made, crop) if crop else start_input(seen, made)
+    return crop_input(img, made, crop) if crop else model_input(img, made)
 
 
 def _ramp(a: int, b: int, n: int) -> np.ndarray:
@@ -550,34 +783,143 @@ def matched(rgb: np.ndarray, img: np.ndarray, made: np.ndarray, seed: int) -> np
     return rgb
 
 
-def seam_weight(img: np.ndarray, made: np.ndarray) -> np.ndarray:
-    """How much of the redraw each made pixel takes: rising over SEAM px from the part's own pixels
-    (the CPU fill's seam there is the part's own colours continued), 1 deeper in and along the
-    silhouette; 0 off the made pixels."""
-    own = (img[..., 3] > 0) & ~made
-    d = cv2.distanceTransform((~own).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
-    return np.where(made, np.clip(d / (SEAM + 1), 0.0, 1.0), 0.0).astype(np.float32)
+def blend_weight(img: np.ndarray, made: np.ndarray, remove: bool) -> np.ndarray:
+    """How much of the redraw each pixel takes: 1 on the made pixels and on the part's opaque own
+    pixels within RIM px of them (a remove pass: the occluder's outline there is redrawn), falling to
+    0 at `reach_of` px (the feather into the frame's own); 0 farther off, on a soft edge and off the
+    part."""
+    reach, rim = reach_of(remove), RIM if remove else 0
+    d = cv2.distanceTransform((~made).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    band = ~made & (img[..., 3] == 255) & (d <= reach)
+    ramp = np.clip((reach + 1 - d) / (reach + 1 - rim), 0.0, 1.0)
+    return np.where(made, 1.0, np.where(band, ramp, 0.0)).astype(np.float32)
 
 
-def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures: list[np.ndarray],
-                 seed: int) -> np.ndarray:
-    """The canvas with a High detail redraw in its made pixels: the crops stitched, matched to the
-    part's own detail, feathered into the seam. The frame's own pixels and the silhouette (alpha)
-    stay the canvas's."""
-    rgb = matched(stitched(img, crops, pictures), img, made, seed)
-    a = seam_weight(img, made)[..., None]
-    mixed = a * rgb + (1 - a) * img[..., :3].astype(np.float32)
+def leaked(img: np.ndarray, rgb: np.ndarray, take: np.ndarray) -> np.ndarray:
+    """The pixels of `take` the redraw (`rgb`, float RGB) painted as the white its part is shown on
+    (`on_white`), reaching in from outside the part — joined to its transparent pixels or the canvas's
+    edge through such white and the soft outline not taken: the background drawn into the part, not
+    the part."""
+    white = take & (rgb.min(axis=2) >= SURROUND_MIN)
+    if not white.any():
+        return white
+    outside = np.pad(img[..., 3] == 0, 1, constant_values=True)
+    path = np.pad(white | (~take & (img[..., 3] < 255)), 1, constant_values=True) | outside
+    _, lab = cv2.connectedComponents(path.astype(np.uint8), connectivity=8)
+    out = np.zeros(int(lab.max()) + 1, bool)
+    out[np.unique(lab[outside])] = True
+    out[0] = False
+    return white & out[lab[1:-1, 1:-1]]
+
+
+def blended(img: np.ndarray, made: np.ndarray, rgb: np.ndarray, remove: bool) -> np.ndarray:
+    """The canvas with the redraw (`rgb`, float RGB at its size) blended in (`blend_weight`): neither
+    a hard edge nor the occluder's outline shows. The silhouette (alpha), the own pixels farther off
+    and what the redraw `leaked` in from round the part stay the canvas's."""
+    wt = blend_weight(img, made, remove)
+    wt[leaked(img, rgb, wt > 0)] = 0.0
+    wt = wt[..., None]
+    mix = wt * rgb + (1 - wt) * img[..., :3].astype(np.float32)
     after = img.copy()
-    after[made, :3] = np.clip(np.rint(mixed[made]), 0, 255).astype(np.uint8)
+    take = wt[..., 0] > 0
+    after[take, :3] = np.clip(np.rint(mix[take]), 0, 255).astype(np.uint8)
     return after
 
 
-def graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: str) -> dict:
-    """One masked pass as a ComfyUI API prompt, ComfyUI core nodes only: the part image, its mask
-    as the latent noise mask (denoised DENOISE of the way), Qwen-Image-Edit-2509 told to repaint
-    the smear there, the decode saved."""
-    return {
+def _magenta(rgb: np.ndarray) -> np.ndarray:
+    return (rgb[..., 0] + rgb[..., 2]) / 2 - rgb[..., 1]
+
+
+def decast(rgb: np.ndarray, img: np.ndarray, made: np.ndarray) -> np.ndarray:
+    """`rgb` (float RGB at the canvas's size) with what is left of HOLE taken out of the made pixels:
+    its magenta above the CPU fill's (`img`), both blurred CAST_SIGMA px over the made pixels, past
+    CAST_MIN, moved into green at the same luminance (R and B down 0.587, G up 0.413 a level)."""
+    w = made.astype(np.float32)
+
+    def low(a: np.ndarray) -> np.ndarray:
+        return (cv2.GaussianBlur(a * w, (0, 0), CAST_SIGMA)
+                / np.maximum(cv2.GaussianBlur(w, (0, 0), CAST_SIGMA), 1e-3))
+
+    over = low(_magenta(rgb)) - low(_magenta(img[..., :3].astype(np.float32))) - CAST_MIN
+    excess = np.where(made, np.maximum(over, 0.0), 0.0).astype(np.float32)
+    out = rgb.astype(np.float32).copy()
+    out[..., 0] -= 0.587 * excess
+    out[..., 1] += 0.413 * excess
+    out[..., 2] -= 0.587 * excess
+    return out
+
+
+def detail_after(img: np.ndarray, made: np.ndarray, crops: list[dict], pictures: list[np.ndarray],
+                 seed: int, remove: bool = False) -> np.ndarray:
+    """The canvas with a High detail redraw: the crops stitched, matched to the part's own detail,
+    HOLE's cast taken out (a pass shown a hole), `blended` into the frame's own pixels round it."""
+    rgb = matched(stitched(img, crops, pictures), img, made, seed)
+    return blended(img, made, rgb if remove else decast(rgb, img, made), remove)
+
+
+def checked(g: dict, sam: dict) -> dict:
+    """`g` with its decoded picture checked for what covered the part (ARM_WORDS, SAM 3.1 as `sam`
+    names its checkpoint): what SAM finds comes back as the saved picture's alpha, 0 where found."""
+    g["sam"] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": sam["ckpt_name"]}}
+    found: list | None = None
+    for w in ARM_WORDS:
+        g[f"sam_{w}_text"] = {"class_type": "CLIPTextEncode", "inputs": {"clip": ["sam", 1], "text": w}}
+        g[f"sam_{w}"] = {"class_type": SAM_NODE, "inputs": {
+            "model": ["sam", 0], "image": ["decode", 0], "conditioning": [f"sam_{w}_text", 0],
+            "threshold": SAM_THRESHOLD, "refine_iterations": 2, "individual_masks": False}}
+        if found is None:
+            found = [f"sam_{w}", 0]
+        else:
+            g[f"sam_or_{w}"] = {"class_type": "MaskComposite", "inputs": {
+                "destination": found, "source": [f"sam_{w}", 0], "x": 0, "y": 0, "operation": "or"}}
+            found = [f"sam_or_{w}", 0]
+    g["sam_join"] = {"class_type": "JoinImageWithAlpha", "inputs": {"image": ["decode", 0], "alpha": found}}
+    g["save"]["inputs"]["images"] = ["sam_join", 0]
+    return g
+
+
+def found_of(blob: bytes) -> np.ndarray | None:
+    """What SAM found in a checked pass's picture (`checked`: its alpha, 0 where found), at the
+    picture's size; None for a picture that was not checked."""
+    im = Image.open(io.BytesIO(blob))
+    return np.array(im)[..., 3] < 128 if im.mode == "RGBA" else None
+
+
+def found_at(img: np.ndarray, crops: list[dict] | None, founds: list) -> np.ndarray | None:
+    """What SAM found, at the canvas's size: a Standard pass's, or a High detail pass's crops'
+    stitched as their pictures are; None when a picture was not checked."""
+    if not founds or any(f is None for f in founds):
+        return None
+    h, w = img.shape[:2]
+    if not crops:
+        return cv2.resize(founds[0].astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+    pics = [np.repeat(f[..., None].astype(np.float32) * 255.0, 3, axis=2) for f in founds]
+    return stitched(np.zeros((h, w, 4), np.uint8), crops, pics)[..., 0] > 127.5
+
+
+def armed_of(img: np.ndarray, after: np.ndarray, made: np.ndarray, found: np.ndarray) -> float:
+    """How much of what covers a part a pass drew, as SAM sees it: the share of the made pixels that
+    the pass painted (`after` differs from the canvas `img` there) and SAM `found`. What it left as the
+    CPU fill does not count."""
+    n = int(made.sum())
+    if not n:
+        return 0.0
+    drawn = made & (after[..., :3] != img[..., :3]).any(axis=2)
+    return float((drawn & found).sum()) / n
+
+
+def graph(image: str, start: str, mask: str, prompt: str, seed: int, models: dict, prefix: str,
+          core: float = DENOISE, denoise: float = DENOISE, check: dict | None = None) -> dict:
+    """One masked pass as a ComfyUI API prompt, ComfyUI core nodes only: Qwen-Image-Edit-2509 shown
+    the part with what it covers HOLE (`image`) and told to paint the part there, the latent started
+    from the CPU fill (`start`) with the mask as its noise mask, denoised `denoise` of the way; with
+    a `core` past DENOISE, the mask is Differential Diffusion's strength map, `core` in a hidden
+    area's core (`strength`). A part that `removes` what covers it is shown it and started from it
+    (`image` and `start` the same), at REMOVE_DENOISE. The decode saved; given `check` (SAM's
+    checkpoint as the target names it), with what SAM finds in it as its alpha (`checked`)."""
+    g = {
         "load": {"class_type": "LoadImage", "inputs": {"image": image}},
+        "start": {"class_type": "LoadImage", "inputs": {"image": start}},
         "mask_img": {"class_type": "LoadImage", "inputs": {"image": mask}},
         "mask": {"class_type": "ImageToMask", "inputs": {"image": ["mask_img", 0], "channel": "red"}},
         "unet": {"class_type": "UNETLoader",
@@ -589,7 +931,7 @@ def graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: s
                                                     "image1": ["load", 0], "prompt": prompt}},
         "neg": {"class_type": EDIT_NODE, "inputs": {"clip": ["clip", 0], "vae": ["vae", 0],
                                                     "image1": ["load", 0], "prompt": ""}},
-        "enc": {"class_type": "VAEEncode", "inputs": {"pixels": ["load", 0], "vae": ["vae", 0]}},
+        "enc": {"class_type": "VAEEncode", "inputs": {"pixels": ["start", 0], "vae": ["vae", 0]}},
         "noise_mask": {"class_type": "SetLatentNoiseMask",
                        "inputs": {"samples": ["enc", 0], "mask": ["mask", 0]}},
         "shift": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["unet", 0], "shift": SHIFT}},
@@ -597,32 +939,115 @@ def graph(image: str, mask: str, prompt: str, seed: int, models: dict, prefix: s
         "sample": {"class_type": "KSampler", "inputs": {
             "model": ["norm", 0], "positive": ["pos", 0], "negative": ["neg", 0],
             "latent_image": ["noise_mask", 0], "seed": int(seed), "steps": STEPS, "cfg": CFG,
-            "sampler_name": "euler", "scheduler": "simple", "denoise": DENOISE}},
+            "sampler_name": "euler", "scheduler": "simple", "denoise": denoise}},
         "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
         "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
     }
+    if core > DENOISE:
+        g["dd"] = {"class_type": "DifferentialDiffusion", "inputs": {"model": ["norm", 0]}}
+        g["sample"]["inputs"].update(model=["dd", 0], denoise=core)
+    return checked(g, check) if check else g
 
 
-def after_of(img: np.ndarray, made: np.ndarray, result: bytes) -> np.ndarray:
-    """The canvas with the model's picture in its made pixels: the frame's own pixels and the
-    silhouette (alpha) stay the canvas's."""
+def after_of(img: np.ndarray, made: np.ndarray, result: bytes, remove: bool = False) -> np.ndarray:
+    """The canvas with the model's picture `blended` in, HOLE's cast taken out first (a pass shown a
+    hole; one that removes what covers the part was shown no HOLE)."""
     out = np.array(Image.open(io.BytesIO(result)).convert("RGB"))
-    full = cv2.resize(out, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
-    after = img.copy()
-    after[made, :3] = full[made]
-    return after
+    full = cv2.resize(out, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return blended(img, made, full if remove else decast(full, img, made), remove)
+
+
+def kept_of(after: np.ndarray, seen: np.ndarray, made: np.ndarray) -> float:
+    """How much of what covers a part a remove pass drew back: the correlation of the redrawn
+    canvas's luminance (`after`) with the part as the frame shows it (`seen`, what the pass was shown)
+    over the made pixels; 0 where either is flat."""
+    if int(made.sum()) < 16:
+        return 0.0
+    a = _lum(after[..., :3].astype(np.float32))[made]
+    b = _lum(seen[..., :3].astype(np.float32))[made]
+    sa, sb = float(a.std()), float(b.std())
+    if sa < 1e-3 or sb < 1e-3:
+        return 0.0
+    return float(((a - a.mean()) * (b - b.mean())).mean() / (sa * sb))
+
+
+def ended_of(img: np.ndarray, after: np.ndarray, made: np.ndarray) -> float:
+    """The share of a part's made pixels a pass left as the canvas (`img`) in the redrawn canvas
+    (`after`): the white it painted in from round the part (`leaked`), the figure ended there."""
+    n = int(made.sum())
+    if not n:
+        return 0.0
+    return float((made & (after[..., :3] == img[..., :3]).all(axis=2)).sum()) / n
 
 
 # --- where it runs ---------------------------------------------------------------------------------
 
 
+# Where 🎨 runs, as the Rigger offers it. Serverless by default: it needs no pod started or stopped,
+# and its workers mount the network volume the R&D pods do (the edit model is on it since
+# 2026-12-02). It used to follow the project's ⚙ Run generation on, which is the Atlas Maker's
+# setting: a project set to "My computer" for its renders sent 🎨's 20 GB edit model to a laptop.
+RUN_ON = ("serverless", "rndPod", "local")
+DEFAULT_RUN_ON = "serverless"
+# What an R&D pod is sent: never the shared tunnel's Cloudflare Access token, which belongs to our
+# own ComfyUI and must not reach RunPod's hosts.
+POD_HEADERS = {"User-Agent": comfy.USER_AGENT}
+POD_TIMEOUT = 10.0
+
+
 def target_of(run_on: str, user: str) -> dict:
-    """What `fill.json` records of where the passes run: the transport ⚙ Run generation on picks
-    and whose ComfyUI an HTTP one is. No address and no secret: those are read again when the job
-    runs (`transport_for`)."""
-    transport = "serverless" if run_on == "pod" else "http"
-    return {"transport": transport, "runOn": "pod" if transport == "serverless" else "local",
-            "user": user or ""}
+    """What `fill.json` records of where the passes run: the Rigger's pick (`RUN_ON`), and whose
+    ComfyUI an HTTP one is. No address and no secret: those are read again when the job runs
+    (`transport_for`). An R&D pod is picked now, by its id, among the pods RunPod reports running
+    whose ComfyUI answers on a GPU; ValueError when none does, before anything is made or spent."""
+    if run_on == "serverless":
+        return {"transport": "serverless", "runOn": "serverless", "user": user or ""}
+    if run_on == "rndPod":
+        pod = running_rnd_pod()
+        if not pod:
+            raise ValueError("No R&D pod is running with its ComfyUI up: start one on the ComfyUI "
+                             "page (/comfyui), or redraw on RunPod serverless.")
+        return {"transport": "http", "runOn": "rndPod", "pod": pod["id"], "user": user or ""}
+    if run_on == "local":
+        return {"transport": "http", "runOn": "local", "user": user or ""}
+    raise ValueError("runOn is " + ", ".join(RUN_ON) + ".")
+
+
+def from_project(run_on: str) -> str:
+    """The project's ⚙ Run generation on (the Atlas Maker's `run_on`: `pod` is RunPod serverless,
+    anything else the author's own ComfyUI) as a `RUN_ON`: for the cut's GPU background, which still
+    follows it."""
+    return "serverless" if run_on == "pod" else "local"
+
+
+def gpu_comfy(url: str) -> bool:
+    """A ComfyUI answering at `url` on a CUDA device: a pod with no GPU (a CPU volume reader) would
+    take the passes and crawl through them."""
+    try:
+        stats = comfy.get_json(f"{url}/system_stats", POD_HEADERS, POD_TIMEOUT)
+    except Exception:  # noqa: BLE001 — not answering = not a candidate
+        return False
+    devices = stats.get("devices") if isinstance(stats, dict) else None
+    return any(isinstance(d, dict) and str(d.get("type") or "").lower() == "cuda" for d in devices or [])
+
+
+def running_rnd_pod() -> dict | None:
+    """The first pod RunPod reports RUNNING whose ComfyUI answers on a GPU, as `{id, name, url}`.
+    Read-only: one GraphQL query and GETs (`runpod_control.running_pods`), never a resume."""
+    import runpod_control
+
+    for pod in runpod_control.running_pods():
+        for url in pod.get("urls") or [pod.get("url")]:
+            if url and gpu_comfy(str(url)):
+                return {"id": str(pod["id"]), "name": str(pod.get("name") or pod["id"]), "url": str(url)}
+    return None
+
+
+def pod_base(pod_id: str) -> str | None:
+    """Where the R&D pod `pod_id`'s ComfyUI answers now (its proxy port is probed, not assumed)."""
+    import runpod_control
+
+    return next((u for u in runpod_control.proxy_urls(pod_id) if gpu_comfy(u)), None)
 
 
 def installed_as(want: str, have: list) -> list[str]:
@@ -636,6 +1061,13 @@ def transport_for(target: dict):
         raise RuntimeError("a patch fill runs on no GPU")
     if target.get("transport") == "serverless":
         return Serverless()
+    if target.get("runOn") == "rndPod":
+        pod = str(target.get("pod") or "")
+        base = pod_base(pod) if pod else None
+        if not base:
+            raise RuntimeError(f"The R&D pod {pod} is not answering (stopped?): redraw on RunPod "
+                               "serverless, or start it again on the ComfyUI page.")
+        return Http(base, dict(POD_HEADERS))
     env = user_comfy_env(str(target.get("user") or "")) or {}
     base = (str(env.get("COMFY_URL") or "").strip().rstrip("/") or comfy.comfy_url())
     if not base:
@@ -645,7 +1077,7 @@ def transport_for(target: dict):
 
 
 class Http:
-    """A ComfyUI over HTTP: the author's own through the tunnel, or an R&D pod."""
+    """A ComfyUI over HTTP: the author's own through the tunnel, or an R&D pod (`POD_HEADERS`)."""
 
     kind = "http"
     TIMEOUT = 30.0
@@ -660,16 +1092,16 @@ class Http:
     def _post(self, path: str, body: object) -> dict:
         return comfy.post_json(f"{self.base}{path}", body, self.headers, self.TIMEOUT)
 
-    def models(self) -> dict:
-        """The model files as this ComfyUI names them (a file installed in a subfolder is named with
-        it), after checking the edit node is installed. `Missing` naming what is missing (never the
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
+        """The model `files` as this ComfyUI names them (a file installed in a subfolder is named with
+        it), after checking `node_needed` is installed. `Missing` naming what is missing (never the
         address: it is stored with the job, and an author's quick tunnel URL is their only key); a
         ComfyUI that does not answer raises as urllib does, to be asked again."""
         try:
-            if not self._get(f"/object_info/{EDIT_NODE}").get(EDIT_NODE):
-                raise Missing(f"This ComfyUI has no {EDIT_NODE} node: update ComfyUI.")
+            if not self._get(f"/object_info/{node_needed}").get(node_needed):
+                raise Missing(f"This ComfyUI has no {node_needed} node: update ComfyUI.")
             out = {}
-            for (node, field), want in MODELS.items():
+            for (node, field), want in files.items():
                 info = self._get(f"/object_info/{node}")
                 hit = installed_as(want, info[node]["input"]["required"][field][0])
                 if not hit:
@@ -754,15 +1186,32 @@ class Http:
             print(f"[rig-fill] could not cancel prompt {pid} ({e})", flush=True)
 
 
+# A worker whose ComfyUI refuses the graph for a model file it does not have answers ComfyUI's own
+# validation error (`value_not_in_list`): the loader's field and the file come after ~280 characters
+# of JSON, past where the stored error used to be cut (2026-12-02: 16 parts "failed" on
+# `…unet_name: 'qwen_image_edit_25`, the edit model not yet on the network volume).
+_NO_FILE = re.compile(r"(\w+_name): '([^']+)' not in")
+
+
+def worker_error(raw: str) -> str:
+    """A serverless pass's error as the author reads it: a model file the worker lacks named first,
+    else the worker's own words, cut to 300 characters."""
+    hit = _NO_FILE.search(raw) if "value_not_in_list" in raw else None
+    if hit:
+        return (f"the GPU worker has no {hit.group(2)} ({hit.group(1)}): add it to the network "
+                "volume, then redraw again")
+    return raw[:300]
+
+
 class Serverless:
     """The RunPod serverless endpoint: the job body carries the graph and its images; the worker
     answers the saved picture base64 (services/atlas-serverless)."""
 
     kind = "serverless"
 
-    def models(self) -> dict:
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
         # A serverless worker cannot be asked for its files; a missing one fails the job there.
-        return {field: name for (_node, field), name in MODELS.items()}
+        return {field: name for (_node, field), name in files.items()}
 
     def submit(self, g: dict, images: dict) -> dict:
         import batch_atlas
@@ -784,12 +1233,12 @@ class Serverless:
         status = str(st.get("status") or "").upper()
         usage = batch_atlas.runpod_usage(st)
         if status in ("FAILED", "CANCELLED", "TIMED_OUT"):
-            return "failed", f"RunPod job {status}: {str(st.get('error') or '')[:300]}", usage
+            return "failed", f"RunPod job {status}: {worker_error(str(st.get('error') or ''))}", usage
         if status != "COMPLETED":
             return "running", None, None
         out = st.get("output") or {}
         if isinstance(out, dict) and out.get("error"):
-            return "failed", str(out.get("error"))[:300], usage
+            return "failed", worker_error(str(out.get("error"))), usage
         images = (out or {}).get("images") or []
         mine = [im for im in images if str(im.get("filename", "")).startswith(ref.get("prefix", ""))]
         chosen = (mine or images or [None])[0]
@@ -879,17 +1328,76 @@ def _set_part(key: str, part: str, **changes) -> dict | None:
 # --- starting a job --------------------------------------------------------------------------------
 
 
-def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = True) -> dict:
+def made_of(made: dict, part: str) -> np.ndarray:
+    """What a pass redraws of a part (`rig_frame_parts.build`'s): the pixels it covers that are not
+    the frame's own, but for its `rim` (made only by the warp's blur of its own soft outline: nothing
+    covers them). Taken as made, a part's whole outline was redrawn and blended up to `reach_of` px
+    deep against the white it is shown on: 495 px of it round the owner's NellyRigtest head (frame
+    80, 2026-12-04), a light fringe down its jaw."""
+    img, known = made["images"][part], made["known"][part]
+    return (img[..., 3] > 0) & ~known & ~made["rim"][part]
+
+
+def _not_redrawn(part: str, hosts: set, count: int) -> str:
+    """Why 🎨 leaves a part on its CPU fill, or "" when it redraws it."""
+    if part in hosts:
+        return "a prop: nothing behind it is made"
+    if not count:
+        return "hides nothing"
+    if count < MIN_MADE:
+        return f"hides {count} px: the CPU fill paints a seam that thin"
+    return ""
+
+
+def canvas_print(img: np.ndarray, known: np.ndarray) -> str:
+    """A part's canvas as a redraw is made on it — its pixels, CPU fill and all, and which of them are
+    the frame's own — as a short hash. Each redraw records its part's (`canvas`); `check` gives the
+    canvas made now, so the page tells a redraw that still fits the part from one made on an earlier
+    cut (a touch-up, a re-cut, another frame, a joint or a module set changed it since)."""
+    h = hashlib.sha256(np.asarray(img.shape, np.int64).tobytes())
+    h.update(np.ascontiguousarray(img).tobytes())
+    h.update(np.packbits(known).tobytes())
+    return h.hexdigest()[:16]
+
+
+def check(payload: dict, *, prefix: str) -> dict:
+    """The open cut's parts as a redraw would be made on them now — the parts job's request without a
+    sheet, as `start` takes it — for the page to show each part's CPU fill as the cut stands and to
+    tell which of its redraws still fit: per part its canvas's print (`canvas`), the pixels it makes
+    (`made_px`), why 🎨 would leave it on its CPU fill (`skipped`), and its canvas as a PNG data URL
+    (`cpu`) when it makes any; with the redraw's REDRAW_VERSION. Seconds of CPU; nothing is
+    written. ValueError for anything the author can fix."""
+    v = P.validate({k: x for k, x in payload.items() if k != "cutEtag"}, sheet=False)
+    made, cut = P.build(v, project_prefix=prefix, get=storage.get)
+    hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
+    parts = {}
+    for n in [x for x in v["order"] if x in made["images"]]:
+        img, known = made["images"][n], made["known"][n]
+        count = int(made_of(made, n).sum())
+        rec = {"canvas": canvas_print(img, known), "made_px": count}
+        why = _not_redrawn(n, hosts, count)
+        if why:
+            rec["skipped"] = why
+        if count:
+            rec["cpu"] = "data:image/png;base64," + base64.b64encode(_png(img)).decode("ascii")
+        parts[n] = rec
+    return {"redraw": REDRAW_VERSION, "parts": parts}
+
+
+def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
     """Queue the GPU redraw of a cut's parts. `payload` is the parts job's request without a sheet
     (the launcher's placement), plus `parts` (the parts to redraw, default every part that makes at
-    least MIN_MADE pixels), `seed` and `cutEtag` (the cut's `cut.json` ETag the page shows). The
-    canvases are made and stored at once (seconds of CPU); the passes run on a thread. ValueError for
-    anything the author can fix."""
+    least MIN_MADE pixels), `seed`, `cutEtag` (the cut's `cut.json` ETag the page shows) and `runOn`
+    (`RUN_ON`, default DEFAULT_RUN_ON). The canvases are made and stored at once (seconds of CPU); the
+    passes run on a thread. ValueError for anything the author can fix."""
     v = P.validate({k: x for k, x in payload.items()
-                    if k not in ("parts_to_redraw", "seed", "cutEtag", "quality")}, sheet=False)
+                    if k not in ("parts_to_redraw", "seed", "cutEtag", "quality", "runOn")}, sheet=False)
     quality = payload.get("quality", "standard")
     if quality not in QUALITIES:
         raise ValueError("quality is " + " or ".join(QUALITIES) + ".")
+    run_on = payload.get("runOn", DEFAULT_RUN_ON)
+    if run_on not in RUN_ON:
+        raise ValueError("runOn is " + ", ".join(RUN_ON) + ".")
     only = payload.get("parts_to_redraw")
     if only is not None and not (isinstance(only, list) and only and all(isinstance(n, str) for n in only)):
         raise ValueError("parts_to_redraw names the parts to redraw.")
@@ -905,6 +1413,7 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     # answer would otherwise pay for the same passes twice. A patch fill (no GPU) has its own turn.
     if running_fill(prefix, v["job"], patch=quality == "patch"):
         raise ValueError("A redraw of this cut is still running: wait for it to finish.")
+    target = {"transport": "cpu", "user": user or ""} if quality == "patch" else target_of(run_on, user)
     made, cut = P.build(v, project_prefix=prefix, get=storage.get)
     hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
     unknown = sorted(set(only or []) - set(made["images"]))
@@ -912,15 +1421,14 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
         raise ValueError("No part " + ", ".join(unknown) + " is made from this cut.")
     parts, skipped = {}, {}
     for n in [x for x in v["order"] if x in made["images"]]:
-        img, known = made["images"][n], made["known"][n]
-        mask = (img[..., 3] > 0) & ~known
+        img = made["images"][n]
+        mask = made_of(made, n)
         count = int(mask.sum())
         if only is not None and n not in only:
             continue
-        if n in hosts:
-            skipped[n] = "a prop: nothing behind it is made"
-        elif count < MIN_MADE:
-            skipped[n] = f"hides {count} px: the CPU fill paints a seam that thin"
+        why = _not_redrawn(n, hosts, count)
+        if why:
+            skipped[n] = why
         else:
             parts[n] = (img, mask, count)
     if not parts:
@@ -931,28 +1439,39 @@ def start(payload: dict, *, prefix: str, user: str, run_on: str, run: bool = Tru
     root = fill_root(prefix, v["job"], fid)
     recs = {}
     for i, (n, (img, mask, count)) in enumerate(parts.items()):
+        seen = made["seen"][n] if removes(n) else None
         storage.put(f"{root}/{n}.cpu.png", _png(img), "image/png")
         storage.put(f"{root}/{n}.mask.png", _png(mask.astype(np.uint8) * 255), "image/png")
         w, h = img.shape[1], img.shape[0]
         standard = round(pass_seconds(scaled_size(w, h)))
         recs[n] = {"status": "queued", "seed": (seed + i) % 2 ** 53, "made_px": count,
+                   "canvas": canvas_print(img, made["known"][n]),
                    "size": [w, h], "scaled": list(scaled_size(w, h)), "attempts": 0, "passes": 1,
                    "estSeconds": standard, "standardSeconds": standard}
+        if n in made["hides"]:
+            recs[n]["hides"] = made["hides"][n]
+        if made["covers"].get(n):
+            recs[n]["covers"] = made["covers"][n]
         if quality == "patch":
             recs[n].update(estSeconds=0)
-        elif quality == "detail":
+            continue
+        if seen is not None:
+            recs[n]["removes"] = True
+            storage.put(f"{root}/{n}.seen.png", _png(seen), "image/png")
+        if quality == "detail":
             crops = plan_crops(mask)
             for k, crop in enumerate(crops):
-                storage.put(input_key(root, n, k), _png(crop_input(img, mask, crop)), "image/png")
+                storage.put(input_key(root, n, k), _png(pass_input(img, mask, crop, seen)), "image/png")
             recs[n].update(crops=crops, crop=0, passes=len(crops),
                            estSeconds=round(sum(pass_seconds(c["size"]) for c in crops)))
         else:
-            storage.put(input_key(root, n, 0), _png(model_input(img, mask)), "image/png")
+            storage.put(input_key(root, n, 0), _png(pass_input(img, mask, None, seen)), "image/png")
     doc = {
-        "version": 1, "fill": fid, "job": v["job"], "cutEtag": cut_etag, "by": user or "",
+        "version": 1, "redraw": REDRAW_VERSION, "fill": fid, "job": v["job"], "cutEtag": cut_etag,
+        "by": user or "",
         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(_now())), "madeAt": _now(),
         "status": "queued", "quality": quality,
-        "target": {"transport": "cpu", "user": user or ""} if quality == "patch" else target_of(run_on, user),
+        "target": target,
         "parts": recs, "skipped": skipped,
     }
     storage.put(f"{root}/fill.json", json.dumps(doc, indent=1).encode(), "application/json",
@@ -1059,6 +1578,12 @@ def _work(prefix: str, job: str, fid: str, hold: Hold) -> None:
             if isinstance(models, str):
                 _fail_queued(key, models)
                 return
+            if any(r.get("removes") and kind_of(n) in ARM_CHECKED for n, r in doc["parts"].items()):
+                sam = _models(transport, SAM_FILES, SAM_NODE)
+                if isinstance(sam, dict):
+                    models = {**models, "sam": sam}
+                else:
+                    print(f"[rig-fill] {fid}: the torso's pass runs unchecked ({sam[:200]})", flush=True)
             for n in list(doc["parts"]):
                 if hold.lost:
                     return
@@ -1084,7 +1609,7 @@ def _patch_part(key: str, root: str, part: str) -> None:
         return
     t0 = _now()
     try:
-        img = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
+        img = _canvas_of(root, part)
         made = _mask_of(root, part)
         rgb = patch.capped(img[..., :3], made, img[..., 3] == 255, PATCH_TIMEOUT_SECONDS)
     except (patch.Failed, RuntimeError, OSError, ValueError) as e:
@@ -1096,13 +1621,14 @@ def _patch_part(key: str, root: str, part: str) -> None:
     _set_part(key, part, status="done", seconds=round(_now() - t0, 1))
 
 
-def _models(transport) -> "dict | str":
-    """The model files on the target, or why no pass can run there: a missing node or file at once;
-    a target that does not answer, after MODEL_TRIES asks, backing off."""
+def _models(transport, *want) -> "dict | str":
+    """The model files on the target (the edit model's, or `want`: other files and the node they need),
+    or why they cannot be had there: a missing node or file at once; a target that does not answer,
+    after MODEL_TRIES asks, backing off."""
     last: Exception | None = None
     for i in range(MODEL_TRIES):
         try:
-            return transport.models()
+            return transport.models(*want)
         except Missing as e:
             return str(e)[:400]
         except Exception as e:  # noqa: BLE001 — a blip is asked again; the reason is kept
@@ -1162,11 +1688,21 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
                 return
             crops, k = rec.get("crops"), int(rec.get("crop") or 0)
             prefix = f"ftr_{doc['fill']}_{part}" + (f"_c{k}" if crops else "")
-            made = _mask_of(root, part)
-            images = {f"{prefix}.png": _get(input_key(root, part, k)),
-                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k]) if crops else model_mask(made))}
-            g = graph(f"{prefix}.png", f"{prefix}_mask.png",
-                      prompt_for(part, "detail" if crops else "standard"), rec["seed"] + k, models, prefix)
+            made, img = _mask_of(root, part), _canvas_of(root, part)
+            remove = bool(rec.get("removes"))
+            core = DENOISE if remove else core_of(part)
+            grow = reach_of(remove)
+            shown = _get(input_key(root, part, k))
+            images = {f"{prefix}.png": shown,
+                      f"{prefix}_start.png": shown if remove else _png(
+                          crop_start(img, made, crops[k]) if crops else start_input(img, made)),
+                      f"{prefix}_mask.png": _png(crop_mask(made, crops[k], core, grow) if crops
+                                                 else model_mask(made, core, grow))}
+            g = graph(f"{prefix}.png", f"{prefix}_start.png", f"{prefix}_mask.png",
+                      prompt_for(part, "detail" if crops else "standard", rec.get("hides") or (), remove,
+                                 rec.get("covers") or ()),
+                      rec["seed"] + k, models, prefix, core, REMOVE_DENOISE if remove else DENOISE,
+                      models.get("sam") if remove and kind_of(part) in ARM_CHECKED else None)
             try:
                 ref = transport.submit(g, images)
             except Exception as e:  # noqa: BLE001 — the part keeps its CPU fill
@@ -1193,10 +1729,8 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             continue
         if state == "stop":
             return
-        extra = {"usage": usage} if usage else {}
+        extra = {"usage": _summed(rec.get("usage"), usage)} if usage else {}
         crops, k = rec.get("crops"), int(rec.get("crop") or 0)
-        if usage and crops:
-            extra = {"usage": _summed(rec.get("usage"), usage)}
         seconds = round(float(rec.get("seconds") or 0) + _now() - float(rec["submittedAt"]), 1)
         if state == "done" and crops and k + 1 < len(crops):
             storage.put(output_key(root, part, k), got, "image/png")
@@ -1205,18 +1739,45 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
             continue
         if state == "done":
             try:
-                img = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
+                img = _canvas_of(root, part)
                 made = _mask_of(root, part)
+                remove = bool(rec.get("removes"))
                 if crops:
-                    pictures = [picture(_get(output_key(root, part, i))) for i in range(k)] + [picture(got)]
-                    after = _png(detail_after(img, made, crops, pictures, int(rec["seed"])))
+                    blobs = [_get(output_key(root, part, i)) for i in range(k)] + [got]
+                    after = detail_after(img, made, crops, [picture(b) for b in blobs], int(rec["seed"]),
+                                         remove)
                 else:
-                    after = _png(after_of(img, made, got))
+                    blobs = [got]
+                    after = after_of(img, made, got, remove)
+                seen = _seen_of(root, part) if remove else None
+                found = found_at(img, crops, [found_of(b) for b in blobs]) if seen is not None else None
             except Exception as e:  # noqa: BLE001 — an unreadable picture fails this part only
                 _set_part(key, part, status="failed", error=f"the picture could not be read: {e}", **extra)
                 return
-            storage.put(f"{root}/{part}.gpu.png", after, "image/png")
-            _set_part(key, part, status="done", seconds=seconds, **extra)
+            if seen is None:
+                storage.put(f"{root}/{part}.gpu.png", _png(after), "image/png")
+                _set_part(key, part, status="done", seconds=seconds, **extra)
+                return
+            kept = [*(rec.get("kept") or []), round(kept_of(after, seen, made), 3)]
+            ended = [*(rec.get("ended") or []), round(ended_of(img, after, made), 3)]
+            armed = [*(rec.get("armed") or []),
+                     None if found is None else round(armed_of(img, after, made, found), 3)]
+            best = rec.get("best")
+            removed = kept[-1] <= KEPT_MAX and (armed[-1] is None or armed[-1] <= ARM_MAX)
+            if removed and (best is None or ended[-1] < ended[best]):
+                storage.put(f"{root}/{part}.gpu.png", _png(after), "image/png")
+                best = len(kept) - 1
+            extra.update(kept=kept, ended=ended, armed=armed, **({} if best is None else {"best": best}))
+            if (best == len(kept) - 1 and ended[-1] <= ENDED_MAX) or len(kept) >= REMOVE_TRIES:
+                if best is None:
+                    _set_part(key, part, status="failed", seconds=seconds, **extra,
+                              error=redrew_covers(rec.get("covers") or ()))
+                else:
+                    _set_part(key, part, status="done", seconds=seconds, **extra)
+                return
+            _set_part(key, part, status="queued", crop=0, ref=None, attempts=0,
+                      seed=(int(rec["seed"]) + RESEED) % 2 ** 53, seconds=seconds, **extra)
+            continue
         else:
             _set_part(key, part, status="failed", error=str(got)[:400], **extra)
         return
@@ -1251,6 +1812,27 @@ def needs_submit(rec: dict) -> bool:
 def _mask_of(root: str, part: str) -> np.ndarray:
     m = np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.mask.png"))))
     return (m[..., 0] if m.ndim == 3 else m) > 127
+
+
+def _canvas_of(root: str, part: str) -> np.ndarray:
+    """The part's canvas as the CPU filled it (`<part>.cpu.png`), RGBA."""
+    return np.array(Image.open(io.BytesIO(_get(f"{root}/{part}.cpu.png"))).convert("RGBA"))
+
+
+def _seen_of(root: str, part: str) -> np.ndarray | None:
+    """The part as the frame shows it (`<part>.seen.png`, a remove pass's), RGBA; None for a job made
+    before it was kept, or one it cannot be read for: that pass is taken as it comes."""
+    try:
+        blob = storage.get(f"{root}/{part}.seen.png")
+    except Exception:  # noqa: BLE001 — a paid pass is not failed for its check
+        return None
+    return np.array(Image.open(io.BytesIO(blob)).convert("RGBA")) if blob else None
+
+
+def redrew_covers(covers: list[str] | tuple) -> str:
+    """Why a part each of whose REMOVE_TRIES passes drew back what covers it keeps its CPU fill."""
+    return (f"each of its {REMOVE_TRIES} passes drew {said_covers(covers) or 'what covers it'} back "
+            "instead of removing it: the CPU fill stays. ↻ tries new seeds")
 
 
 def lost_for_good(since: float, lost_since: float) -> bool:

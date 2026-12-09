@@ -1,9 +1,15 @@
 import type { InfoManifest, InfoSymbolIcon, InfoTheme } from 'components-ui-pixi';
-import { resolveGameInfo, type GameConfigDoc, type GameInfo } from 'game-config';
+import {
+	featureShotsFromIndex,
+	resolveGameInfo,
+	type GameConfigDoc,
+	type GameInfo,
+} from 'game-config';
 import { DEFAULT_DENOM } from 'delivery-profile';
 import { stateConfig, stateI18n, stateOperator } from 'state-shared';
 import { numberToCurrencyString } from 'utils-shared/amount';
 
+import { bakedInfoShots } from '../editor-scenes';
 import {
 	activePaytableInputs,
 	activeWaysCount,
@@ -18,7 +24,7 @@ import { SYMBOL_SIZE } from 'engine-game';
 import type { SymbolName } from './types';
 
 // Build the symbol-id -> static icon map for the symbols shown in the paytable and beside a rules
-// block (its `icon`), from the game's own getSymbolInfo. This is the only game-specific glue; the shared <InfoOverlay>
+// block (its symbol `picture`), from the game's own getSymbolInfo. This is the only game-specific glue; the shared <InfoOverlay>
 // stays generic.
 //
 // LAZY by design: a `get symbols()` accessor, NOT a top-level loop. In live runtime mode
@@ -31,7 +37,8 @@ import type { SymbolName } from './types';
 function buildSymbols(): Record<string, InfoSymbolIcon> {
 	const names = new Set(paytable().map((entry) => entry.on.of));
 	for (const section of gameInfo().sections) {
-		for (const block of section.blocks) if (block.icon) names.add(block.icon);
+		for (const block of section.blocks)
+			if (block.picture?.kind === 'symbol') names.add(block.picture.id);
 	}
 	const symbols: Record<string, InfoSymbolIcon> = {};
 	for (const name of names) {
@@ -91,7 +98,9 @@ const playedDoc = (): GameConfigDoc => ({
  * symbols the rules name are the ones the board on screen deals (`activePaytableInputs`: the
  * server's declared set when it is authoritative, a spins bonus mode's own strips while it is on
  * top), as the paytable's are, and the ways count is the board's (`activeWaysCount`: the grid the
- * RGS declares), as the paytable's per-way stake is.
+ * RGS declares), as the paytable's per-way stake is. A rule's default picture is its captured
+ * feature shot where the game ships one: the shipped info-image index names the rule each shot
+ * pictures (`featureShotsFromIndex`, the reading `/config` and the export make of the project's).
  */
 const gameInfo = (): GameInfo =>
 	resolveGameInfo(playedDoc(), {
@@ -102,24 +111,37 @@ const gameInfo = (): GameInfo =>
 		formatNumber: (n) => stateI18n.i18n.number(n),
 		symbolsInPlay: activePaytableInputs().inPlay,
 		waysCount: activeWaysCount(),
+		featureShots: featureShotsFromIndex(bakedInfoShots()),
 		...operatorFigures(),
 	});
 
 const colour = (hex: string | undefined): number | undefined =>
 	hex ? Number.parseInt(hex.slice(1), 16) : undefined;
 
-/** `info.theme`'s font and `#rrggbb` colours as the overlay's numeric theme; unset ⇒ its defaults. */
+/** `info.theme`'s font, `#rrggbb` colours, dim, page bottom and right edge as the overlay's numeric
+ *  theme; unset ⇒ its defaults. The opacity is clamped here: the validator reports one out of range, but
+ *  a stored one still draws. */
 const theme = ({
 	fontFamily,
 	titleColor,
 	textColor,
 	accentColor,
+	headingColor,
+	backgroundColor,
+	backgroundAlpha,
+	bottom,
+	right,
 }: GameInfo['theme']): InfoTheme => {
 	const out: InfoTheme = {
 		fontFamily,
 		titleColor: colour(titleColor),
 		textColor: colour(textColor),
 		accentColor: colour(accentColor),
+		headingColor: colour(headingColor),
+		dimColor: colour(backgroundColor),
+		dimAlpha: backgroundAlpha === undefined ? undefined : Math.min(1, Math.max(0, backgroundAlpha)),
+		bottom,
+		right,
 	};
 	return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 };

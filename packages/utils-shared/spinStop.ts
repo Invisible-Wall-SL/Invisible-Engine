@@ -3,6 +3,7 @@ import {
 	hasContinuePress,
 	hasSpinHold,
 	hasUnskippablePresentation,
+	isInfoOpen,
 	releaseSpinHold,
 	stateBet,
 	stateBetDerived,
@@ -42,6 +43,13 @@ export type SpinButtonKey = 'spin_default' | 'spin_disabled' | 'stop_default' | 
  * so both presses render as STOP.
  */
 export const getSpinButtonKey = ({ isIdle }: { isIdle: boolean }): SpinButtonKey => {
+	const key = spinButtonKey(isIdle);
+	// An open info page locks every press that would START a round (an idle spin, a held free spin);
+	// a STOP mid-round stays as it is.
+	return key === 'spin_default' && isInfoOpen() ? 'spin_disabled' : key;
+};
+
+const spinButtonKey = (isIdle: boolean): SpinButtonKey => {
 	// A SPIN HOLD outranks every other mid-round state: the round is deliberately parked on its
 	// winning board waiting for the player to start the next free spin, so the button reads SPIN and
 	// is live. Never affordability-gated — the bonus book was paid for by the bet that triggered it,
@@ -126,6 +134,9 @@ export const runSpinOrSlamStop = ({
 	// already paid for) and before the slam branch (the player asked to resume at full pace, not to
 	// fast-forward the rest of the feature). Handled here rather than in the button so the Space
 	// hotkey, the flow `spin` action and an invoked intent all release it too.
+	// An open info page: the press would start a round — inert, as the button reads (`spin_disabled`).
+	if (isInfoOpen() && (isIdle || hasSpinHold())) return;
+
 	if (hasSpinHold()) {
 		releaseSpinHold();
 		return;

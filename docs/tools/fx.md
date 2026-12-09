@@ -321,12 +321,23 @@ With a layer selected, the right **Inspector** edits it. Most rows end in a **�
   replaces the layer's emitter numbers; its art, placement and trigger are kept. **Banknotes** and
   **Embers** are made for a payline trail (Invisible Symbols → Payline style → Trail): they emit
   steadily from a moving point. Banknotes need a banknote picture as the layer's art.
-- **Emitter** — the core emitter numbers: **Frequency (s)** (seconds between spawns),
-  **Max particles**, **Lifetime min/max (s)**.
+- **Emitter** — the core emitter numbers: **Frequency (s)** (seconds between spawns) and
+  **Particles per wave** (both hidden for a burst, whose own rows time it), **Max particles**,
+  **Lifetime min/max (s)**.
 - **Spawn** — where particles are born: **Point**, **Circle** (radius), **Ring**
-  (outer + inner radius), **Rectangle** (width/height), or **Burst (ring)** — an even fan,
-  one particle every *Spacing°* from a *Start angle*, spawned *Distance* px out. Burst
-  owns the launch direction, so the Direction controls step aside while it's selected.
+  (outer + inner radius), **Rectangle** (width/height), or **Burst** — particles sent out
+  together, each at a random angle:
+  - **Particles per burst**, **Bursts (0 = ∞)** (how many times it fires; a trigger
+    **Duration** overrides it) and **Interval (s)** (time between bursts).
+  - **Direction (°)** + **Spread (±°)**, exactly like the Direction section of the other spawn
+    kinds (0° = right, 90° = down, 270° = up; Spread 180° = all round). **Spin per burst (°)**
+    turns the Direction a step on each next burst (a rotating sprinkler).
+  - **Radius (px)** and **Inner radius (px)** (particles start between the two; equal = a thin
+    ring) and **Squash X / Y** (an ellipse).
+  An older burst (a ring, arc or fixed-spacing pattern) shows an *Older burst* note: it plays its
+  saved pattern until you change one of its burst settings, then it fires at random within
+  Direction ± Spread. Burst owns the launch direction, so the Direction controls step aside while
+  it's selected.
   **Path** — particles are born on the layer's path (see **Path** below): **Distribution**
   *Even* (a wave spaced equally along it; one particle at a time is spread evenly over the
   path), *Random*, or *Sweep start → end* (walks the path over the Travel time); **Jitter (px)**

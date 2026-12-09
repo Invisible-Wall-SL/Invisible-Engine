@@ -6,6 +6,16 @@ only keeps the traps. It covers `ComponentDef`s, the built-ins (`engine-layout`
 `builtinComponents.ts`), the Components side of `/editor` and the ship chain (closure → bake →
 runtime bundle). Screen-side traps: [editor.md](editor.md).
 
+### Every component edit needed an "update to latest" on each screen
+- **Symptom:** after saving a component, the Scene Editor and the game kept showing the old one
+  until each placement was updated by hand, so tests ran against stale components.
+- **Cause:** pin-by-default (§8.9, 2026-06-05): a placement stored `componentVersion` and the
+  editor, bake and game all drew that pinned version.
+- **Fix:** placements always draw the latest def (owner, 2026-12-03); no pins written or shipped,
+  legacy `componentVersion` ignored and dropped on load. Do not reintroduce a per-placement pin.
+- **Guard:** `test-component-closure.mjs`, `check:editor-instance-parity`, `check:flow-instance-nodes`.
+- **PR:** not recorded (2026-12-03) · source: `docs/status/component-editor.md`
+
 ### A component field written by an export vanished in the launcher
 - **Symptom:** once `characterClips` was listed in `componentFields.ts` with no normalizer, the
   field written by `scripts/salmons/export.mjs` was dropped on read as well as on save, so the
@@ -22,8 +32,8 @@ runtime bundle). Screen-side traps: [editor.md](editor.md).
 - **Symptom:** the editor drew a counter's first segment; the game drew the default one.
 - **Cause:** the closure walked latest defs only, so a component only an older pinned version
   names (`segmentedCounter` v4 → `c_55h9isri`) never reached the bundle.
-- **Fix:** `resolveComponentClosureWithPins` (`engine-layout`), called by the bake, the runtime
-  bundle and the art export alike. Still open: nested pins draw the latest (status item 2).
+- **Fix:** `resolveComponentClosureWithPins` (`engine-layout`), shared by the three paths.
+  Superseded 2026-12-03: placements draw the latest def, so no pinned version ships.
 - **Guard:** `packages/engine-layout/scripts/test-component-closure.mjs`.
 - **PR:** not recorded (2026-10-25) · source: `docs/status/component-editor.md`
 
@@ -42,7 +52,7 @@ runtime bundle). Screen-side traps: [editor.md](editor.md).
   nested instance never got the repeater's `index` / `count`.
 - **Fix:** depth raised to 3; all three renderers cut at the same depth (the Component Editor
   counts the open one as a level). Widen it only when a game needs it; the cap is cycle-guarded.
-- **Guard:** `check:component-repeat-segments`. A 1-2-3 in game can be an old pin, not the counter.
+- **Guard:** `check:component-repeat-segments`. A 1-2-3 in game can be an old publish, not the counter.
 - **PR:** not recorded (2026-10-23) · status/component-editor.md · session 01PRe8zNYgJiF1wLW4Xm3vfA
 
 ### A ticked game default turns off every time

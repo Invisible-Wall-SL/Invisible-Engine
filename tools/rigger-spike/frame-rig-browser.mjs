@@ -32,7 +32,8 @@
 //    (no job sent), a part taken from another frame is cut there anew rather than read off the cut
 //    kept before; ↺ Reuse still opens the kept cut, touch-ups and all;
 //  - ↺ Start over on it, a touch-up not kept: asked first, then the best frame with no cut open and
-//    the cut offered again; ↶ brings the cut back as it was, the touch-up with it;
+//    the cut offered again; ↶ (the dialog's undo) brings the cut back as it was, the touch-up with
+//    it, and ↷ holds ↺ Start over;
 //  - ✕ and ＋ New rig again: after ↺ Start over its ↶ stays; over dragged joints and a part's frame
 //    picked by hand, ↶ brings them back; mid-cut the dialog is left as it is and the cut lands; over a
 //    cut made here, ↶ brings it back with the part it takes from a cut made here too, and ↺ Reuse
@@ -66,24 +67,28 @@ const PAGE_MUTANTS = [
 	],
 	[
 		'a picked frame opening the cut kept before',
-		'if (kept && f2rUsable(kept)) f2rOpenSaved(kept);',
-		'if (kept) f2rOpenSaved(kept);',
+		'if (kept && f2rUsable(kept)) f2rOpenSaved(kept, {',
+		'if (kept) f2rOpenSaved(kept, {',
 	],
 	[
 		'a part on a new rig read off the cut kept before',
 		'let kept = f2r.saved.find((c) => c.frame === i && f2rUsable(c));',
 		'let kept = f2r.saved.find((c) => c.frame === i);',
 	],
-	["＋ New rig keeping the dialog's cut", 'f2rFresh(); f2r.undo = undo;', 'f2r.undo = undo;'],
+	[
+		"＋ New rig keeping the dialog's cut",
+		'    if (!same) f2rHistClear();\n    f2rFresh();\n',
+		'    if (!same) f2rHistClear();\n',
+	],
 	[
 		'＋ New rig dropping what was open, no ↶ for it',
-		'const undo = !same ? null : work ? f2rSnapshot() : f2r.undo;',
-		'const undo = !same ? null : f2r.undo;',
+		'if (before) f2rHistSwap("＋ New rig: started over", before);',
+		'void before;',
 	],
 	[
 		"＋ New rig dropping ↺ Start over's ↶",
-		'const undo = !same ? null : work ? f2rSnapshot() : f2r.undo;',
-		'const undo = !same ? null : work ? f2rSnapshot() : null;',
+		'    if (!same) f2rHistClear();\n    f2rFresh();\n',
+		'    if (!same || !work) f2rHistClear();\n    f2rFresh();\n',
 	],
 	['＋ New rig starting over mid-cut', 'if (f2r.clip && !f2r.busy){', 'if (f2r.clip){'],
 	[
@@ -98,26 +103,34 @@ const PAGE_MUTANTS = [
 	],
 	[
 		"＋ New rig on another template keeping ↶ to the last one's cut",
-		'const undo = !same ? null : work ? f2rSnapshot() : f2r.undo;',
-		'const undo = work || !same ? f2rSnapshot() : f2r.undo;',
+		'const before = same ? f2rState() : null;\n    if (!same) f2rHistClear();',
+		'const before = f2rState();\n    if (false) f2rHistClear();',
 	],
 	['↺ Reuse never offered', 'b.style.display = c ? "" : "none";', 'b.style.display = "none";'],
-	['↺ Reuse opening nothing', '  await f2rOpenSaved(c);\n}', '  void c;\n}'],
+	[
+		'↺ Reuse opening nothing',
+		'  await f2rOpenSaved(c, { label: "↺ Reuse',
+		'  void (c, { label: "↺ Reuse',
+	],
 	[
 		'↺ Start over not asking first',
 		'if ((f2rDirty() || f2r.moved || f2rByHand()) && !confirm(',
 		'if (false && !confirm(',
 	],
-	['↺ Start over keeping the cut', '  f2rFresh();\n  f2r.undo = undo;', '  f2r.undo = undo;'],
+	[
+		'↺ Start over keeping the cut',
+		'  f2rFresh();\n  f2rHistSwap("↺ Start over", before);',
+		'  f2rHistSwap("↺ Start over", before);',
+	],
 	[
 		'↶ not bringing the cut back',
-		'Object.assign(f2r, state, { undo: null, composite: null });',
-		'Object.assign(f2r, { undo: null, composite: null });',
+		'Object.assign(f2r, state, { cutHere: new Set(cutHere),',
+		'Object.assign(f2r, { cutHere: new Set(cutHere),',
 	],
 	[
 		'↶ forgetting the touch-ups are not kept',
-		'"moved", "fresh", ...Object.keys(F2R_CLEAN)];',
-		'"moved", "fresh"];',
+		'clean = !cut || f2rHist.kept[cut.job] === f2rHistTop();',
+		'clean = true;',
 	],
 ];
 if (process.argv.includes('--mutants')) {
@@ -614,14 +627,16 @@ try {
 	await waitFor('!!(f2r.cut.sources && f2r.cut.sources.upper_arm_l) && !f2r.busy', 15000);
 	const shown = await evaluate(`({
 		part: document.querySelector('#f2rParts [data-part="upper_arm_l"]').textContent,
-		strip: document.getElementById("f2rStrip").children[2].textContent,
+		strip: document.getElementById("f2rStrip").children[2].querySelector("b").textContent,
+		lent: document.getElementById("f2rStrip").children[2].querySelector(".f2rNum").classList.contains("lent"),
 		names: f2r.cut.names.slice(),
 		save: !document.getElementById("f2rSave").disabled,
 	})`);
 	ok(
 		'the props are edited and a part taken from frame 2 without cutting again; the list and the strip show it',
 		/◧ frame 2/.test(shown.part) &&
-			shown.strip.startsWith('◧') &&
+			shown.strip === '2 · 0.90' &&
+			shown.lent &&
 			shown.names.includes('prop_watch') &&
 			!shown.names.includes('prop_glasses') &&
 			shown.save &&
@@ -923,7 +938,7 @@ try {
 		picked.during.row &&
 			picked.during.bar &&
 			/lower_arm_r/.test(picked.during.text) &&
-			q(picked.during.scores) === q(['0.30', '▣ 0.30', '1.00']) &&
+			q(picked.during.scores) === q(['0 · 0.30', '1 · 0.30', '2 · 1.00']) &&
 			q(picked.during.cand) === q([false, false, true]),
 		q(picked.during),
 	);
@@ -937,7 +952,7 @@ try {
 			!picked.esc.bar &&
 			picked.esc.open &&
 			!picked.esc.taken &&
-			!picked.esc.scores.includes('1.00'),
+			!picked.esc.scores.some((s) => s.endsWith('1.00')),
 		q(picked.esc),
 	);
 	Object.assign(
@@ -1169,7 +1184,7 @@ try {
 	const over = await evaluate(`({
 		cut: !!f2r.cut, sel: f2r.sel, confirms: window.__confirms.slice(), create: !document.getElementById("f2rCreate").disabled,
 		reuse: document.getElementById("f2rReuse").style.display !== "none" && document.getElementById("f2rReuse").textContent,
-		undo: document.getElementById("f2rUndoStart").style.display !== "none",
+		undo: !document.getElementById("f2rUndo").disabled,
 	})`);
 	ok(
 		'↺ Start over asks first (a touch-up not kept), then the best frame with no cut open; ↺ Reuse offers the cut again, ↶ the step back',
@@ -1182,15 +1197,15 @@ try {
 			over.undo,
 		q(over),
 	);
-	await evaluate('document.getElementById("f2rUndoStart").click(); true');
+	await evaluate('document.getElementById("f2rUndo").click(); true');
 	const undone = await evaluate(`({
 		job: f2r.cut && f2r.cut.job, sources: f2r.cut && { ...f2r.cut.sources }, sel: f2r.sel, labels: f2r.labels && ${sum},
 		earring: f2r.cut && f2r.cut.props.find((p) => p.name === "prop_earring_l").take, save: !document.getElementById("f2rSave").disabled,
-		why: document.getElementById("f2rWhy").textContent, undo: document.getElementById("f2rUndoStart").style.display !== "none",
+		why: document.getElementById("f2rWhy").textContent, redo: !document.getElementById("f2rRedo").disabled,
 		reuse: document.getElementById("f2rReuse").style.display !== "none",
 	})`);
 	ok(
-		'↶ brings the cut back as it was: its frame, label map and sources, the touch-up still to keep',
+		'↶ brings the cut back as it was: its frame, label map and sources, the touch-up still to keep; ↷ holds ↺ Start over',
 		undone.job === touched.job &&
 			q(undone.sources) === q(touched.sources) &&
 			undone.sel === touched.sel &&
@@ -1198,7 +1213,7 @@ try {
 			undone.earring === true &&
 			undone.save &&
 			undone.why === touched.why &&
-			!undone.undo &&
+			undone.redo &&
 			!undone.reuse,
 		q({ undone, touched }),
 	);
@@ -1223,12 +1238,12 @@ try {
 			15000,
 		);
 	};
-	const undoShown = 'document.getElementById("f2rUndoStart").style.display !== "none"';
+	const undoShown = '!document.getElementById("f2rUndo").disabled';
 	// ↺ Start over, ✕ and opened again: its ↶ is still there and still brings the cut back.
 	await evaluate('document.getElementById("f2rStartOver").click(); true');
 	await reopenF2r();
 	const overShut = await evaluate(`({ cut: !!f2r.cut, sel: f2r.sel, undo: ${undoShown} })`);
-	await evaluate('document.getElementById("f2rUndoStart").click(); true');
+	await evaluate('document.getElementById("f2rUndo").click(); true');
 	const overBack = await evaluate(
 		`({ job: f2r.cut && f2r.cut.job, sel: f2r.sel, earring: f2r.cut && f2r.cut.props.find((p) => p.name === "prop_earring_l").take })`,
 	);
@@ -1280,7 +1295,7 @@ try {
 	const handShut = await evaluate(
 		`({ moved: f2r.moved, undo: ${undoShown}, arm: f2r.plan && f2r.plan.upper_arm_l && !!f2r.plan.upper_arm_l.byHand, note: document.getElementById("f2rNote").textContent })`,
 	);
-	await evaluate('document.getElementById("f2rUndoStart").click(); true');
+	await evaluate('document.getElementById("f2rUndo").click(); true');
 	const handBack = await evaluate(`({
 		sel: f2r.sel, moved: f2r.moved, pose: JSON.parse(JSON.stringify(f2r.frame.pose.landmarks)),
 		arm: f2r.plan && f2r.plan.upper_arm_l && { frame: f2r.plan.upper_arm_l.frame, byHand: !!f2r.plan.upper_arm_l.byHand },
@@ -1340,7 +1355,7 @@ try {
 	const hereShut = await evaluate(
 		`({ cut: !!f2r.cut, undo: ${undoShown}, listed: f2r.saved.some((c) => c.job === ${q(hereCut.arm ?? '')}) })`,
 	);
-	await evaluate('document.getElementById("f2rUndoStart").click(); true');
+	await evaluate('document.getElementById("f2rUndo").click(); true');
 	const hereBack = await evaluate(`({
 		job: f2r.cut && f2r.cut.job, armFrame: f2rFrameOf("upper_arm_l"),
 		kept: document.getElementById("f2rStrip").children[0].title,
@@ -1364,7 +1379,7 @@ try {
 	const listedShut = await evaluate(
 		`({ cut: !!f2r.cut, undo: ${undoShown}, listed: f2r.kept.some((c) => c.job === ${q(hereCut.job)}) })`,
 	);
-	await evaluate('document.getElementById("f2rUndoStart").click(); true');
+	await evaluate('document.getElementById("f2rUndo").click(); true');
 	const listedBack = await evaluate(`({
 		job: f2r.cut && f2r.cut.job, here: f2r.kept.filter((c) => f2r.cutHere.has(c.job)).map((c) => c.job),
 		reuse: document.getElementById("f2rReuse").style.display !== "none" && document.getElementById("f2rReuse").textContent,

@@ -33,7 +33,7 @@ import {
 	applyHudGameNameDefault,
 	flightEffectIds,
 	normalizeResolutionTiers,
-	resolveComponentClosureWithPins,
+	resolveComponentClosure,
 	winLineEffectIds,
 	type ComponentDef,
 	type FontCatalog,
@@ -48,6 +48,7 @@ import {
 	cardGameComponentIds,
 	characterComponentIds,
 	type GameConfigDoc,
+	type InfoShotsIndex,
 } from 'game-config';
 import {
 	componentDefaultsFor,
@@ -87,8 +88,9 @@ import type { SymbolExportResult } from './symbolExport';
 export interface RuntimeBundle {
 	doc: LayoutDoc;
 	componentDefs: Record<string, ComponentDef>;
-	/** Exact pinned non-latest defs (§8.9 v2). Registered before `componentDefs` so a
-	 * pinned instance resolves its authored version; absent/empty for unpinned games. */
+	/** The zone art's prop components at the version the game config pins, when that is not the
+	 * latest (`zoneArtPropSeeds`): `zonePropOf` draws the room's version. Never a placement's — a
+	 * placement draws the latest def. Absent when there is none. */
 	componentVersions?: ComponentDef[];
 	componentDefaults: Record<string, Record<string, unknown>>;
 	editorArt: EditorArtIndex;
@@ -132,6 +134,9 @@ export interface RuntimeBundle {
 	shaderEffects?: CustomElementFx[];
 	/** The 3D models the game reaches, every published tier (`modelExport.ts`). Absent ⇒ none. */
 	models?: ModelExportIndex;
+	/** The info pages' image pictures that ship, each with its pixel size (`infoShotsExport.ts`);
+	 * the files are `info-shots/<key>` under the asset base. Absent ⇒ no rule shows an image. */
+	infoShots?: InfoShotsIndex;
 	/** The authored win-text templates (Invisible Win Text). Pure config, no assets, so it is read
 	 * straight from R2 with no export step — the live twin of the offline bake's
 	 * `/api/win-text/doc` fetch. Omitted when un-authored ⇒ `bakedWinText()` yields the coded
@@ -191,13 +196,11 @@ function resolveRigKeysForGame(doc: unknown, clientKey: string, projectKey: stri
  * Must mirror `routes/api/editor/doc/+server.ts`.
  */
 function resolveRigKeysForComponentDefs(
-	resolved: { defs: Record<string, ComponentDef>; versions: ComponentDef[] } | undefined,
+	defs: readonly ComponentDef[],
 	clientKey: string,
 	projectKey: string,
 ): void {
-	if (!resolved) return;
-	for (const def of Object.values(resolved.defs)) rewriteRigKeys(def.root, clientKey, projectKey);
-	for (const def of resolved.versions) rewriteRigKeys(def.root, clientKey, projectKey);
+	for (const def of defs) rewriteRigKeys(def.root, clientKey, projectKey);
 }
 
 /**
@@ -205,9 +208,8 @@ function resolveRigKeysForComponentDefs(
  * as `routes/api/editor/doc/+server.ts#resolveReferencedDefs`; this one also logs a
  * referenced id that has no def, so the boot log and Publish name it. Each id resolves
  * through the built-in → shared → project precedence (`loadComponent`), so a
- * project's EDITED def shadows the coded one. `versions` carries the EXACT pinned
- * non-latest defs (§8.9 v2) so a shipped game renders the authored version, and `defs` the
- * components only those versions name; both add nothing for a game with no non-latest pin (parity).
+ * project's EDITED def shadows the coded one. Always the latest def: a placement's legacy
+ * `componentVersion` is ignored (§8.9).
  *
  * `extraSeedIds` are component ids referenced from OUTSIDE the scene doc — the config-assigned
  * buy-feature card ids (`betModeCardIds`), which a bet mode names at RUNTIME, so the static scene
@@ -224,11 +226,10 @@ async function resolveReferencedDefs(
 	storedDefaults: Record<string, Record<string, unknown>>,
 	cardIds: string[] = [],
 	characterIds: string[] = [],
-): Promise<{ defs: Record<string, ComponentDef>; versions: ComponentDef[] }> {
-	return resolveComponentClosureWithPins(
+): Promise<Record<string, ComponentDef>> {
+	return resolveComponentClosure(
 		doc.scenes.flatMap((scene) => scene.nodes),
 		(id) => loadComponentForGame(id, projectKey),
-		(id, version) => loadComponentForGame(id, projectKey, version),
 		{
 			extraSeedIds: characterIds.length ? [...cardIds, ...characterIds] : cardIds,
 			defaultsFor: (id) => componentDefaultsFor(storedDefaults, id),
@@ -365,7 +366,7 @@ async function assembleRuntimeBundle(
 	const characterIds = gameConfig
 		? [...characterComponentIds(gameConfig), ...cardGameComponentIds(gameConfig), ...props.ids]
 		: [];
-	const { defs: componentDefs, versions: componentVersions } = await step(
+	const componentDefs = await step(
 		'componentDefs',
 		timings,
 		() =>
@@ -377,16 +378,13 @@ async function assembleRuntimeBundle(
 				characterIds,
 			),
 	);
-	for (const def of props.pinned)
-		if (
-			componentDefs[def.id]?.version !== def.version &&
-			!componentVersions.some((v) => v.id === def.id && v.version === def.version)
-		)
-			componentVersions.push(def);
+	const componentVersions = props.pinned.filter(
+		(def) => componentDefs[def.id]?.version !== def.version,
+	);
 	// A placed component's OWN rig nodes need the same prefix→bundle-name rewrite as the
 	// scene tree, or their rigs never load in the built game (key mismatch).
 	resolveRigKeysForComponentDefs(
-		{ defs: componentDefs, versions: componentVersions },
+		[...Object.values(componentDefs), ...componentVersions],
 		clientKey,
 		projectKey,
 	);
@@ -433,6 +431,7 @@ async function assembleRuntimeBundle(
 		clips: { index: clipIndex, rigFlipbooks },
 		shaders: shaderIndex,
 		models,
+		infoShots,
 	} = exported;
 	const winText = shippedWinText(winTextDoc);
 	// A Book-symbol VFX layer of kind 'fx' — and the explosion transition, when it is one — references
@@ -496,7 +495,6 @@ async function assembleRuntimeBundle(
 	const bundle: RuntimeBundle = {
 		doc,
 		componentDefs,
-		// Omit when empty so an unpinned project's bundle stays byte-identical (parity).
 		...(componentVersions.length ? { componentVersions } : {}),
 		componentDefaults,
 		editorArt,
@@ -527,6 +525,9 @@ async function assembleRuntimeBundle(
 		// 3D models — omit when none ship so a 2D project's bundle stays byte-identical (parity).
 		// The `skipped` report is the export's, not the game's: only the index ships.
 		...(models.models.length ? { models: { prefix: models.prefix, models: models.models } } : {}),
+		// The info pages' image pictures — omit when no rule shows one (parity). The `missing` report
+		// is the export's: only the index ships.
+		...(Object.keys(infoShots.shots).length ? { infoShots: infoShots.shots } : {}),
 		// Invisible Win Text — omit when un-authored so the bundle stays byte-identical and
 		// `bakedWinText()` falls back to the coded defaults (parity), exactly as the offline bake does.
 		...(winText ? { winText } : {}),

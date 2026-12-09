@@ -9,9 +9,9 @@
  * texts. In the editor every frame looked alike and sat round its value; in the game each frame had
  * its tier's colours and parts, and sat about 15 px lower, under the value. Two causes:
  *  - the screen's placement pinned the component at v1 (rigs at y 19.5), while it had since been
- *    saved at v3 (rigs moved up to y 4 after the rig's origin was centred). The game draws the
- *    version a placement pins (`resolveComponent`, the bake ships it); every editor renderer
- *    resolved the instance by its bare id, so the latest def;
+ *    saved at v3 (rigs moved up to y 4 after the rig's origin was centred): the game drew v1 and
+ *    the editor v3. Since 2026-12-03 every placement draws the latest def, in both (§8.9), and a
+ *    legacy `componentVersion` changes nothing;
  *  - the rig layer held a rig that was not playing on its SETUP pose. The game never shows that
  *    pose for a rig with a resting animation: it plays it, and the tier animations key the frame's
  *    colours and which parts show. The rig layer also ignored a placement's `spineRestOverrides`
@@ -19,22 +19,19 @@
  *
  * Load-bearing rules:
  *
- *  1. **A pinned placement resolves its pinned version** (`instanceDef`) when the map holds it; a
- *     pin at the latest, no pin, or a pin the map lacks resolves the latest (the game's fallback).
- *  2. **The selection box and the depth split measure the pinned version** (`nodeBox`,
- *     `depthSegments`): the reported Jackpots frame at v1's rig, not v3's.
- *  3. **No renderer resolves a placement by its bare id** (source-scanned): every
+ *  1. **A placement resolves the latest def** (`instanceDef`), a legacy `componentVersion` or not.
+ *  2. **The selection box and the depth split measure the latest def** (`nodeBox`,
+ *     `depthSegments`): the reported Jackpots frame at v3's rig, whatever it pinned.
+ *  3. **Every renderer resolves a placement through `instanceDef`** (source-scanned): every
  *     `componentMap.get(<node>.componentId)` left in the editor's renderers is a repeater's.
- *  4. **The page loads each older pinned version into the map**: the loader reads a pin once,
- *     hands on only the exact version, never asks again for one the store lacks and retries one
- *     whose read failed; the page asks for every older pin and maps it (source-scanned).
+ *  4. **The page keeps no older version and writes no pin** (source-scanned): a placement is
+ *     made with no `componentVersion`, and a loaded doc's legacy ones are dropped
+ *     (`withoutComponentVersions`, run here), so the next save leaves them out.
  *  5. **A rig rests on the game's animation** (`restingRigPose`): the placement's rest wins, then
  *     a param-bound one, then the node's; an empty or wrongly typed bound value falls through.
  *  6. **A still rig draws its resting pose** (`applyRestingPose`, over the real `engine-rig`): a
  *     loop at its first frame, a one-shot at its last; an unknown or absent animation leaves the
  *     setup pose; the undo returns the setup pose.
- *  7. **An outdated placement is flagged whatever its scope** (`componentUpdateAvailable`): the
- *     project's own components draw their pinned version too.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -44,15 +41,13 @@ import { AtlasAttachmentLoader, Skeleton, SkeletonJson, TextureAtlas } from 'eng
 
 import { rigOriginAnchor, type RigBox } from 'constants-shared/rig';
 
-import { componentUpdateAvailable } from '../src/lib/timeline/sharedTimelines';
-import { createPinnedVersionLoader } from '../src/routes/(app)/editor/componentPins.client';
+import { withoutComponentVersions } from '../src/routes/(app)/editor/layoutTree.client';
 import {
 	applyRestingPose,
 	depthSegments,
 	instanceDef,
 	nodeBox,
 	nodeCornersWorld,
-	pinnedDefKey,
 	restingRigPose,
 	type NaturalSize,
 } from '../src/routes/(app)/editor/editorCanvas.helpers';
@@ -93,7 +88,6 @@ const def = (id: string, version: number, children: LayoutNode[]): ComponentDef 
 	category: 'ui',
 	root: { id: `${id}-root`, kind: 'container', x: 0, y: 0, children },
 });
-const V1 = def('c_crg7s0zv', 1, [frameRig(19.51)]);
 const V3 = def('c_crg7s0zv', 3, [frameRig(3.9697142527484175)]);
 const placement = (
 	componentVersion?: number,
@@ -108,28 +102,19 @@ const placement = (
 	scale: { x: 0.7714226919794315, y: 0.7714226919794315 },
 });
 
-/** The map the page builds: the latest under the bare id, each older pin beside it. */
-const pinnedMap = new Map<string, ComponentDef>([
-	[V3.id, V3],
-	[pinnedDefKey(V1.id, V1.version), V1],
-]);
-const latestOnly = new Map<string, ComponentDef>([[V3.id, V3]]);
+/** The map the page builds: the latest under the bare id. */
+const map = new Map<string, ComponentDef>([[V3.id, V3]]);
 
 // 1 ─ resolution
-check('a v1 pin resolves v1 when the map holds it', instanceDef(pinnedMap, placement(1)) === V1);
-check('a pin at the latest resolves the latest', instanceDef(pinnedMap, placement(3)) === V3);
-check('an unpinned placement resolves the latest', instanceDef(pinnedMap, placement()) === V3);
-check(
-	'a pin the map lacks resolves the latest, as the game falls back',
-	instanceDef(latestOnly, placement(1)) === V3 && instanceDef(pinnedMap, placement(2)) === V3,
-);
+check('a legacy v1 pin resolves the latest', instanceDef(map, placement(1)) === V3);
+check('a placement with no version resolves the latest', instanceDef(map, placement()) === V3);
 check(
 	'an unknown component resolves nothing',
-	instanceDef(pinnedMap, { componentId: 'nope', componentVersion: 1 }) === undefined,
+	instanceDef(map, { componentId: 'nope' }) === undefined,
 );
 check('no map resolves nothing', instanceDef(undefined, placement(1)) === undefined);
 
-// 2 ─ the box and the depth split measure the pinned def
+// 2 ─ the box and the depth split measure the latest def
 /** R_Widget's authored box, centred on its origin. */
 const WIDGET_BOX: RigBox = { x: -487.46, y: -255.8, width: 974.92, height: 511.61 };
 const naturalSize = (node: LayoutNode): NaturalSize | null =>
@@ -147,20 +132,13 @@ const boxTop = (node: LayoutNode, map: Map<string, ComponentDef>): number => {
 const rigTop = (rigY: number): number =>
 	556.1752710587708 + 0.7714226919794315 * (rigY - 0.2527039347315686 * (WIDGET_BOX.height / 2));
 check(
-	`the v1 placement selects at v1's rig (top ${boxTop(placement(1), pinnedMap).toFixed(2)}, want ${rigTop(19.51).toFixed(2)})`,
-	nearPx(boxTop(placement(1), pinnedMap), rigTop(19.51)),
+	`a legacy v1 placement selects at v3's rig (top ${boxTop(placement(1), map).toFixed(2)}, want ${rigTop(3.9697142527484175).toFixed(2)})`,
+	nearPx(boxTop(placement(1), map), rigTop(3.9697142527484175)) &&
+		nearPx(boxTop(placement(), map), boxTop(placement(1), map)),
 );
-check(
-	`an updated placement selects at v3's rig (top ${boxTop(placement(3), pinnedMap).toFixed(2)}, want ${rigTop(3.9697142527484175).toFixed(2)})`,
-	nearPx(boxTop(placement(3), pinnedMap), rigTop(3.9697142527484175)),
-);
-// v1 drew an effect under its art, which splits the screen's depth; v2 dropped it.
-const sparkle: LayoutNode = { id: 'fx', kind: 'effect', effectId: 'sparkle', x: 0, y: 0 };
+// v1 drew an effect under its art, which splits the screen's depth; v2, the latest, dropped it.
 const art: LayoutNode = { id: 'art', kind: 'sprite', assetKey: 'ui', x: 0, y: 0 };
-const splitMap = new Map<string, ComponentDef>([
-	['glow', def('glow', 2, [art])],
-	[pinnedDefKey('glow', 1), def('glow', 1, [sparkle, art])],
-]);
+const splitMap = new Map<string, ComponentDef>([['glow', def('glow', 2, [art])]]);
 const segments = (componentVersion: number): number =>
 	depthSegments(
 		{
@@ -173,8 +151,8 @@ const segments = (componentVersion: number): number =>
 		splitMap,
 	).length;
 check(
-	`the depth split walks the pinned def (v1 ${segments(1)} segments, v2 ${segments(2)})`,
-	segments(1) === 2 && segments(2) === 1,
+	`the depth split walks the latest def (legacy v1 ${segments(1)} segment, v2 ${segments(2)})`,
+	segments(1) === 1 && segments(2) === 1,
 );
 
 // 3 ─ no renderer resolves a placement by its bare id
@@ -205,60 +183,29 @@ for (const file of RENDERERS) {
 	);
 }
 
-// 4 ─ the page loads the pins into the map
-/** A stand-in store: v1 of the Jackpots, a v2 it no longer holds, and one read that fails. */
-const asked: string[] = [];
-let failNext = false;
-globalThis.fetch = (async (input: string | URL | Request) => {
-	const url = new URL(String(input), 'http://launcher');
-	asked.push(`${url.pathname}?${url.searchParams}`);
-	const version = Number(url.searchParams.get('version'));
-	if (failNext) {
-		failNext = false;
-		throw new TypeError('network');
-	}
-	if (version === 1) return Response.json(V1);
-	if (version === 7) return Response.json(V3);
-	return new Response('not found', { status: 404 });
-}) as typeof fetch;
-const loaded: ComponentDef[] = [];
-const request = createPinnedVersionLoader('commonoverlayproject', (d) => loaded.push(d));
-const settle = () => new Promise((r) => setTimeout(r, 0));
-request('c_crg7s0zv', 1);
-request('c_crg7s0zv', 1);
-await settle();
-check(
-	`a pin is read once, from the project's store (${asked.join(', ')})`,
-	asked.length === 1 &&
-		asked[0] === '/api/editor/component?id=c_crg7s0zv&version=1&project=commonoverlayproject' &&
-		loaded.length === 1 &&
-		loaded[0].id === V1.id &&
-		loaded[0].version === 1,
-);
-request('c_crg7s0zv', 2);
-await settle();
-request('c_crg7s0zv', 2);
-await settle();
-check('a version the store lacks is not asked again', asked.length === 2 && loaded.length === 1);
-request('c_crg7s0zv', 7);
-await settle();
-check('a def that is not the version asked for is not handed on', loaded.length === 1);
-failNext = true;
-request('c_crg7s0zv', 5);
-await settle();
-request('c_crg7s0zv', 5);
-await settle();
-check('a read that failed is asked again', asked.length === 5);
-
+// 4 ─ the page keeps no older version and writes no pin
 const page = readFileSync(EDITOR + '+page.svelte', 'utf8');
 check(
-	'the page asks for every pin older than the latest',
-	/collectComponentPins\(scenes/.test(page) &&
-		/if \(latest !== pin\.version\) requestPinnedVersion\(pin\.id, pin\.version\)/.test(page),
+	'the page places a component with no componentVersion, and keeps only the latest in its map',
+	!/componentVersion:/.test(page) && !/pinnedDefKey|collectComponentPins/.test(page),
 );
 check(
-	'the page keeps each pinned version in the component map under pinnedDefKey',
-	/m\.set\(pinnedDefKey\(def\.id, def\.version\), def\)/.test(page),
+	'the page drops a loaded doc’s legacy componentVersions',
+	(page.match(/withoutComponentVersions\(structuredClone\(/g) ?? []).length === 2,
+);
+const legacy = [
+	{
+		id: 's',
+		nodes: [
+			placement(1),
+			{ id: 'box', kind: 'container', x: 0, y: 0, children: [placement(3)] } as LayoutNode,
+		],
+	},
+];
+const cleaned = JSON.stringify(withoutComponentVersions(legacy));
+check(
+	'withoutComponentVersions drops every placement’s componentVersion, nested ones too',
+	!cleaned.includes('componentVersion') && cleaned.includes('"componentId":"c_crg7s0zv"'),
 );
 
 // 5 ─ the resting animation
@@ -366,17 +313,6 @@ check(
 check(
 	'an animation the rig lacks leaves the setup pose and undoes nothing',
 	applyRestingPose(skeleton, 'Grand', true).length === 0 && border().a === 1,
-);
-
-// 7 ─ the outdated flag
-check(
-	'a component pinned below its latest is flagged, whatever its scope',
-	componentUpdateAvailable(1, { version: 3 }),
-);
-check(
-	'a placement at the latest, or unpinned, is not',
-	!componentUpdateAvailable(3, { version: 3 }) &&
-		!componentUpdateAvailable(undefined, { version: 3 }),
 );
 
 console.log(`check:editor-instance-parity — ${passes} passed, ${fails} failed`);

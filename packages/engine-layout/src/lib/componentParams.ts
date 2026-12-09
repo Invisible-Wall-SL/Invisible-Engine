@@ -1,4 +1,10 @@
-import type { ComponentDef, ComponentInstanceNode, LayoutNode, LayoutType } from './types';
+import type {
+	ComponentDef,
+	ComponentInstanceNode,
+	LayoutNode,
+	LayoutType,
+	TextStyle,
+} from './types';
 
 /**
  * Resolve a `componentInstance`'s effective params (§13.2 "param threading").
@@ -170,6 +176,27 @@ export function resolveBoundValue(
 	const paramKey = paramBindings?.[fieldPath];
 	if (paramKey === undefined) return undefined;
 	return params[paramKey];
+}
+
+/**
+ * The weight and outline a text node takes from its bound params (`style.fontWeight`,
+ * `style.stroke.color`, `style.stroke.width`): only what is set, so a node binding none, or an
+ * instance setting none, keeps its own style. An outline needs a width above 0; its colour defaults
+ * to black.
+ */
+export function boundTextOutline(
+	paramBindings: Record<string, string> | undefined,
+	params: Record<string, unknown>,
+): Pick<TextStyle, 'fontWeight' | 'stroke'> {
+	const out: Pick<TextStyle, 'fontWeight' | 'stroke'> = {};
+	const weight = resolveBoundValue(paramBindings, 'style.fontWeight', params);
+	if (typeof weight === 'string' && weight) out.fontWeight = weight;
+	const width = resolveBoundValue(paramBindings, 'style.stroke.width', params);
+	if (typeof width === 'number' && width > 0) {
+		const color = resolveBoundValue(paramBindings, 'style.stroke.color', params);
+		out.stroke = { color: typeof color === 'number' ? color : 0x000000, width };
+	}
+	return out;
 }
 
 /**

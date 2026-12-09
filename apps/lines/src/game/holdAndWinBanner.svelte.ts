@@ -1,4 +1,8 @@
-import type { HoldAndWinBannerKind } from 'engine-layout';
+import {
+	emitComponentSignal,
+	HOLD_AND_WIN_BANNER_CUE,
+	type HoldAndWinBannerKind,
+} from 'engine-layout';
 
 /**
  * THE HOLD AND WIN BANNER — the coded default for the beats that announce something over the board:
@@ -37,10 +41,12 @@ export const bannerTierIndex = (): number =>
 
 let nextId = 1;
 
-/** Put a banner up; returns its id for {@link hideHoldAndWinBanner}. */
+/** Put a banner up and fire {@link HOLD_AND_WIN_BANNER_CUE}; returns its id for
+ *  {@link hideHoldAndWinBanner}. */
 export const showHoldAndWinBanner = (banner: Omit<HoldAndWinBannerView, 'id'>): number => {
 	const id = nextId++;
 	stateHoldAndWinBanner.current = { ...banner, id };
+	emitComponentSignal(HOLD_AND_WIN_BANNER_CUE);
 	return id;
 };
 

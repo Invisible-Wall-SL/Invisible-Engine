@@ -15,9 +15,13 @@
  *  2. **Nothing coded on top.** An authored counter part with content of its own draws only that: no
  *     coded count line, no coded modifiers line; the coded default steps aside for any authored
  *     counter. Only an empty part draws the coded look (parity for projects that author none).
- *     The editor offers the new feeds on a counter saved before they existed, too.
+ *     The editor offers the new feeds on a counter saved before they existed, too, and on a Hold and
+ *     Win project offers every Hold and Win feed to any `source` dropdown (a plain Text Box).
  *  3. **The signals.** `respinReset` fires once per reset and `respinAward` once per award, from the
  *     beats that set the counter's note.
+ *  4. **The enhancement feeds.** Each enhancement's state (`enhancement.<kind>.state`) and the super
+ *     bonus flag (`superBonus`, `superBonusShow`) are offered to a state machine's number input and
+ *     registered by the game, so one authored screen can switch its parts by which bonus is on.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,8 +30,10 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'svelte/compiler';
 import {
 	ENGINE_SIGNAL_CATALOG,
+	ENHANCEMENT_DIAL_KINDS,
 	HOLD_AND_WIN_PARAM_CATALOG,
 	HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+	HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS,
 	RESPIN_COUNTER_DEF,
 	WIN_TEXT_DEFAULTS,
 	formatWinText,
@@ -42,6 +48,7 @@ import {
 import { featureComponentSignals } from '../../lines/src/game/featureSignals.ts';
 import { LINES_EMITTER_VOCABULARY } from '../../lines/src/game/emitterVocabulary.ts';
 import { compileSlice, stripSliceTypes } from '../../../scripts/lib/compile-slice.mjs';
+import { engineNumberSources } from '../src/routes/(app)/editor/valueSourceOptions.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
@@ -201,8 +208,8 @@ check(
 	),
 );
 check(
-	'the coded default draws only while no authored counter is mounted',
-	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\)\}/.test(
+	'the coded default draws only while no authored counter is mounted, nor its screen deleted',
+	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\) && !pieceRemoved\('respinCounter'\)\}/.test(
 		read(CODED),
 	),
 );
@@ -227,6 +234,7 @@ return paramOptions;`,
 })(HOLD_AND_WIN_VALUE_SOURCE_KEYS) as (
 	p: { key: string; options?: string[] },
 	current: unknown,
+	screenSources?: readonly string[],
 ) => string[];
 const oldCopy = { key: 'source', options: ['respinsLeft', 'activeModifiers', 'bet'] };
 check(
@@ -248,6 +256,18 @@ eq(
 	'both of the panel’s dropdowns read it',
 	properties.match(/\{#each paramOptions\(p, /g)?.length,
 	2,
+);
+check(
+	'a Text Box on a Hold and Win project offers every Hold and Win feed (e.g. enhancementsActive)',
+	paramOptions(
+		{ key: 'source', options: ['bet', 'win'] },
+		'',
+		HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+	).includes('enhancementsActive') &&
+		/const screenSources = \$derived\(\[[\s\S]*?hasRespin \? HOLD_AND_WIN_VALUE_SOURCE_KEYS : \[\]/.test(
+			properties,
+		) &&
+		/paramOptions\(p, instanceParamValue\(node, p\.key\), screenSources\)/.test(properties),
 );
 
 // --- 3. the signals ---
@@ -319,6 +339,25 @@ eq(
 	],
 	[2, 1],
 );
+
+// 4. The enhancement feeds: offered to a number input's "from" list, and registered by the game.
+const enhancementFeeds = [
+	...ENHANCEMENT_DIAL_KINDS.map((kind) => `enhancement.${kind}.state`),
+	'superBonus',
+	'inBonus',
+];
+const inputSources = engineNumberSources().map((o) => o.value);
+for (const key of enhancementFeeds) {
+	check(`a number input can follow ${key}`, inputSources.includes(key));
+}
+check(
+	'superBonusShow is a Hold and Win visibility feed',
+	HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS.includes('superBonusShow'),
+);
+check('the game registers each enhancement state', game.includes('`enhancement.${dial}.state`'));
+check('the game registers superBonus', /\bsuperBonus: valueSource\(/.test(game));
+check('the game registers superBonusShow', /\bsuperBonusShow: boolSource\(/.test(game));
+check('the game registers inBonus', /\binBonus: valueSource\(/.test(game));
 
 if (fails > 0) {
 	console.error(`\nrespin counter text: ${fails} check(s) failed`);

@@ -164,6 +164,7 @@ FLUX.2 needs **no custom node** — it is native in ComfyUI core from the `v0.33
 | `flux2-dev-turbo` | 2.8 GB | inherits dev's non-commercial terms | Add-on for `flux2-dev` |
 | `qwen-image` | 30.1 GB | **apache-2.0** (model + encoder + VAE) | Yes — loads in sequence, so peak VRAM ~20 GB |
 | `qwen-toon` | 0.6 GB | **apache-2.0** | Add-on for `qwen-image` |
+| `qwen-image-edit` | 30.1 GB | **apache-2.0** (model + encoder + VAE) | **Required by production** — the Rigger's GPU redraw and the Qwen edit blueprints; sha256-pinned |
 | `pulid-flux2` | 2.7 GB | MIT weights + node, but **non-commercial** in practice (antelopev2) | Yes — tiny; needs `flux2-klein` **and** the baked custom node |
 | `wan22-t2v` | 35.6 GB | **apache-2.0** | Yes — two-expert MoE loads one at a time, peak ~14 GB |
 | `wan22-i2v` | 35.6 GB | **apache-2.0** | Yes — shares encoder + VAE with `wan22-t2v` |
@@ -172,8 +173,8 @@ FLUX.2 needs **no custom node** — it is native in ComfyUI core from the `v0.33
 | `rmbg` | 0.9 GB | **non-commercial** (BRIA RMBG-2.0, CC BY-NC) | **Required by production** — the default cutout; sha256-pinned |
 | `birefnet` | 6.7 GB | per variant (see `model_licences.json`) | **Required by production** — all 12 BiRefNet variants; sha256-pinned |
 
-`rmbg` and `birefnet` are checksummed: verify what is on the volume, offline, with
-`python /fetch-models.py --verify --set rmbg --set birefnet`.
+`rmbg`, `birefnet` and `qwen-image-edit` are checksummed: verify what is on the volume,
+offline, with `python /fetch-models.py --verify --set rmbg --set birefnet --set qwen-image-edit`.
 
 **Start with `flux2-klein`.** It is the only FLUX.2 variant that is both Apache-2.0 (so it
 could ever ship in a game, unlike FLUX.1-dev/PuLID which are R&D-only) and small enough to

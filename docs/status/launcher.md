@@ -101,6 +101,16 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-07 — **Home: a partner card per game set up on a partner.** Beside a game's card, the Games grid
+  shows a second card (tag **partner**, _On 2complex as game 8_) that opens
+  `/api/partner-session?key=…` like Game Maker's ▶ Partner (published snapshot, picked
+  language/currency). Built from `partnerButtons` in `$lib/partnerLaunch`, so the two cannot drift.
+  Only the active project's games, as for the rest of the grid. Game Config shows the same setting
+  read-only ([status/game-config](game-config.md)).
+- 2026-12-03 — **Admin → ComfyUI R&D pod fleet: Migrate and Re-link.** A per-row Migrate moves a
+  stopped pod to a machine with a free GPU and keeps the fleet entry; Re-link adopts a pod migrated
+  in the RunPod console. Detail, and the live verification still owed, in
+  [status/comfyui](comfyui.md) (2026-12-03, open item 20).
 - 2026-11-29 — **Ask the AI says why it failed.** An expired `ANTHROPIC_API_KEY` showed only "The
   AI could not answer just now". `askAiFailure` maps the Anthropic SDK's error (HTTP status, or the
   body's `type` for an error mid-answer) to the cause and who fixes it; the Atlas / Sheet Maker
@@ -546,9 +556,9 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
       an effect placed on a math-locked node, including one inside a component.
     - `components.get_def` / `components.update_art` (builder): sprite, rig and flipbook refs
       inside a def. A shared or built-in def becomes the project's copy (same id and version).
-      Instances pinned to a version that differs only in art are re-pinned in the layout
-      (`saveDoc`, `layoutBaseEtag`, `saved_by`); the rest are listed `notReached`. A def any
-      math-locked instance holds is refused.
+      The write reaches every placed instance, and the layout is never written (the re-pin was
+      removed 2026-12-04, as placements follow the latest def). A def any math-locked instance
+      holds is refused.
   - **Gate:** `ADAPTER_TOOL_IDS` maps `sound → sound`, `fx → fx` and `components → editor`, so
     `not_for_family` applies. Only the `components` tool may also write
     `editor/<slug>/components/`. The math lock moved verbatim from `ops/scene.ts` to

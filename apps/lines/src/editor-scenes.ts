@@ -2,7 +2,7 @@ import type { FlowDoc as FlowDocV2, FunctionLibraryDoc as FlowV2LibraryDoc } fro
 import type { EffectDoc } from 'engine-fx';
 import type { CustomElementFx } from 'constants-shared/elementFx';
 import type { ModelExportIndex } from 'constants-shared/models';
-import type { GameConfigDoc } from 'game-config';
+import { normalizeInfoShotsIndex, type GameConfigDoc, type InfoShotsIndex } from 'game-config';
 import type {
 	CoinLabelConfig,
 	ComponentDef,
@@ -164,10 +164,9 @@ type BakedBundle = {
 	doc: LayoutDoc | null;
 	componentDefaults?: Record<string, Record<string, unknown>>;
 	componentDefs?: Record<string, ComponentDef>;
-	/** Exact pinned NON-LATEST ComponentDefs (§8.9 v2 multi-version store). Registered
-	 * BEFORE `componentDefs` so a `componentInstance` that pins an older version resolves
-	 * the precise def it was authored against while latest still wins for unpinned ones.
-	 * Absent/empty for every game with no non-latest pin — bundle byte-identical (parity). */
+	/** The zone art's prop components at the version the game config pins, when that is not the
+	 * latest (`zoneArtPropSeeds`): read only by `zonePropOf`, never registered — a placement draws
+	 * the latest def. An older bundle's pinned placement snapshots ride here too, unread. */
 	componentVersions?: ComponentDef[];
 	/** Art exported from the doc's references (`deploy/editor-art/`), mirrored
 	 * into `static/assets/` by the deploy pull. `json`/`file` are relative to
@@ -563,6 +562,12 @@ type BakedBundle = {
 	/** The project's Invisible Cinematic documents. Absent ⇒ `bakedCinematics()` is `[]` and the
 	 *  `<Cinematic>` component finds nothing to play (parity). */
 	cinematics?: CinematicDoc[];
+	/** The info images the game ships (`deploy/info-shots/index.json`, embedded verbatim): each
+	 *  file's pixel size by key — the pictures the info pages name as `{ kind: 'image', key }`. The
+	 *  files themselves stay at `info-shots/<key>` under the asset base and load when an info page
+	 *  showing one first opens. Absent ⇒ {@link bakedInfoShots} is `undefined`: nothing is
+	 *  registered or loaded (parity). */
+	infoShots?: InfoShotsIndex;
 };
 const bakedBundle = bakedBundleJson as unknown as BakedBundle;
 
@@ -645,15 +650,6 @@ export function registerBakedComponents(): void {
 		// register, so a built-in def the fallback doc places still has its timeline.
 		registerGameTimelines(undefined);
 		return;
-	}
-	// Pinned non-latest versions FIRST (§8.9 v2): each is retained in the registry's
-	// per-version map so a pinned instance resolves it, then `componentDefs` sets the
-	// id's `latest` last so unpinned instances follow latest. Register one at a time so
-	// two pins of the SAME id at DIFFERENT versions are both retained (a single map keyed
-	// by id would collapse them). Empty/absent for unpinned games ⇒ no-op ⇒ byte-identical
-	// to before history existed (parity).
-	for (const def of source.componentVersions ?? []) {
-		registerComponents({ [def.id]: def });
 	}
 	if (source.componentDefs) registerComponents(source.componentDefs);
 	if (source.componentDefaults) registerComponentDefaults(source.componentDefaults);
@@ -980,6 +976,22 @@ export function bakedShaderEffects(): CustomElementFx[] {
 }
 
 /**
+ * The info images the game ships (`docs/design/game-info-pages.md` §8.1), registered at boot with
+ * `registerInfoShots(bakedInfoShots(), infoShotSrc)`. Runtime → baked → none, as
+ * {@link bakedEffects}; read through `normalizeInfoShotsIndex`, so a malformed entry is no image.
+ */
+export function bakedInfoShots(): InfoShotsIndex | undefined {
+	const source = hasRuntimeBundle() ? runtimeBundle! : hasBakedDoc() ? bakedBundle : null;
+	return normalizeInfoShotsIndex(source?.infoShots);
+}
+
+/** Where info image `key` loads from: `info-shots/<key>` under the base every shipped asset
+ *  resolves against ({@link srcBase}). */
+export function infoShotSrc(key: string): string {
+	return `${srcBase()}info-shots/${key}`;
+}
+
+/**
  * The effect ids PLACED as `effect` nodes in the baked layout's scenes and shipped component defs
  * (`collectPlacedEffectIds`). `components/Effects.svelte` skips these when auto-mounting free
  * effects — a placed EffectNode already mounts the effect at its position via `LayoutNodeView`, so
@@ -1076,6 +1088,12 @@ export function bakedGameConfig(): GameConfigDoc | undefined {
 	if (hasRuntimeBundle()) return runtimeBundle!.config;
 	if (!hasBakedDoc()) return undefined;
 	return bakedBundle.config;
+}
+
+/** The bundle's `componentVersions`: the zone art's props at the version the config pins. */
+export function bakedComponentVersions(): readonly ComponentDef[] {
+	const source = hasRuntimeBundle() ? runtimeBundle! : hasBakedDoc() ? bakedBundle : null;
+	return source?.componentVersions ?? [];
 }
 
 /**

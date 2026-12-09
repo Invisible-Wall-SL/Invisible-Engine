@@ -21,8 +21,8 @@
  *  4. The STOCK list (`catalog.stock`): exactly the engine's stock sounds the data names, a cue's
  *     included, and none when a name is built at run time (the runtime then loads every bank).
  *  5. Through the REAL `exportProjectSounds` over mocked storage: `deploy/sounds/` and the catalog
- *     hold exactly the played sounds, a previously exported unplayed file is pruned, the pinned
- *     version is read by its number, the runtime pass's cinematics are used rather than re-read, an
+ *     hold exactly the played sounds, a previously exported unplayed file is pruned, a placement's
+ *     legacy `componentVersion` reads no older version (the latest def ships), the runtime pass's cinematics are used rather than re-read, an
  *     unreadable source or a partly read cinematic list ships everything and lists no stock, and a
  *     game with no library of its own still gets its stock list.
  *  6. The rule's two "not a source" claims still hold in the code: no FX effect plays a sound, and
@@ -105,8 +105,8 @@ mock.module(server('editorStorage.ts'), {
 });
 mock.module(server('componentStorage.ts'), {
 	namedExports: {
-		listComponents: read('componentDefs', () => [SOURCES.componentDefs?.[0]]),
-		loadComponentForGame: read('pinned', () => SOURCES.componentDefs?.[1]),
+		listComponents: read('componentDefs', () => SOURCES.componentDefs),
+		loadComponentForGame: read('pinned', () => undefined),
 	},
 });
 mock.module(server('componentDefaultsStorage.ts'), {
@@ -179,7 +179,6 @@ const PLAYED: Record<string, string> = {
 	win_param: "a win instance's <alias>Sfx param",
 	grid_tease: "a reel grid's anticipation sound",
 	def_cue: "a component def's timeline cue",
-	pinned_cue: 'a pinned component version only',
 	default_param: 'a per-project component param default',
 	flow_once: 'a flow cue',
 	mode_flow: "a flow mode's graph",
@@ -232,7 +231,6 @@ const SOURCES: SoundSources = {
 	},
 	componentDefs: [
 		{ id: 'banner', version: 4, timelines: [timeline([{ time: 0, cue: 'sfx:def_cue' }])] },
-		{ id: 'banner', version: 3, timelines: [timeline([{ time: 0, cue: 'sfx:pinned_cue' }])] },
 	],
 	componentDefaults: { win: { megaBgm: 'default_param' } },
 	flow: {
@@ -341,8 +339,6 @@ const MUTANTS: Record<string, Rule> = {
 	'without the legacy config and symbols docs': without('config', 'symbols'),
 	'without the layout': without('layout'),
 	'without the component defs': without('componentDefs'),
-	'latest component defs only (no pinned version)': (entries, sources) =>
-		real(entries, { ...sources, componentDefs: [sources.componentDefs?.[0]] }),
 	'without the component param defaults': without('componentDefaults'),
 	'without the flow': without('flow'),
 	"the flow's top-level graph only": (entries, sources) => {
@@ -452,7 +448,7 @@ R2.set(`${OUT}${fileOf('unused_take')}`, 'exported by an older export');
 		(JSON.parse(R2.get(`${OUT}index.json`) ?? '{}').sounds as { name: string }[]).map((s) => s.name).sort(), // prettier-ignore
 		[...PLAYED_NAMES].sort(),
 	);
-	check('export: the pinned version is read by its number', reads.includes(`pinned(banner,${PROJECT},3)`), true); // prettier-ignore
+	check('export: a legacy `componentVersion` reads no older version', reads.some((r) => r.startsWith('pinned')), false); // prettier-ignore
 	check('export: a route call reads the cinematics itself', reads.includes(`cinematics(${CLIENT},${PROJECT})`), true); // prettier-ignore
 	check('export: the catalog lists the stock sounds the data names', out.stock, STOCK_NAMED);
 }
@@ -462,7 +458,7 @@ R2.set(`${OUT}${fileOf('unused_take')}`, 'exported by an older export');
 	check('export: the runtime pass hands its cinematics over', reads.some((r) => r.startsWith('cinematics')), false); // prettier-ignore
 	check('export: …and a cinematic-only sound still ships', out.catalog.includes('cine_hit'), true);
 }
-for (const source of ['layout', 'componentDefs', 'pinned', 'flow', 'cinematics', 'config']) {
+for (const source of ['layout', 'componentDefs', 'flow', 'cinematics', 'config']) {
 	failSource = source;
 	const out = await exportNow();
 	failSource = null;

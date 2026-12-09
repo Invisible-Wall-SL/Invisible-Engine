@@ -326,6 +326,9 @@ for (const file of handlers) {
 const FIXED = [
 	'game-config',
 	'game-config/backups',
+	'game-config/info-shots',
+	'game-config/info-shots/capture',
+	'game-config/info-shots/file',
 	'game-config/server-paytable',
 	'localization/backups',
 	'win-text',
@@ -338,6 +341,7 @@ const FIXED = [
 	'editor/component-defaults',
 	'editor/component-defaults/backups',
 	'editor/components',
+	'game-maker/feature-pictures',
 	'game-maker/publish',
 	'launcher/register-game',
 	'launcher/publish-check',

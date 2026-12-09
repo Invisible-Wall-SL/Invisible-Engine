@@ -9,7 +9,6 @@
 		expandGroup,
 		derivePins,
 		deriveGraphPins,
-		docNamesInstance,
 		flowGraphs,
 		parseInstanceNodeRef,
 		graftAddOnSteps,
@@ -24,7 +23,6 @@
 		type FlowComment,
 		type FlowDoc,
 		type FlowInstanceDecl,
-		type FlowIssue,
 		type FunctionDef,
 		type FunctionLibraryDoc,
 		type Graph,
@@ -196,7 +194,7 @@
 	// a component edited in `/editor` meanwhile updates the pins here (a wire to a pin that is gone
 	// turns red) without a reload.
 	let instances = $state<Record<string, FlowInstanceDecl>>(data.instances ?? {});
-	// A failed re-read is said out loud (with a retry), or a node would read "loading pins…" for ever.
+	// A failed re-read is said out loud (with a retry), or the pins would silently go stale.
 	let instancesError = $state('');
 	async function refreshInstances(): Promise<void> {
 		try {
@@ -220,28 +218,6 @@
 			instancesError = 'Could not load the component pins (offline?).';
 		}
 	}
-	// The nodes whose placement is still `unpinned` (its exact interface not read yet): nothing on
-	// them is judged stale until it is — no red pins, no red wires, no issue in the list.
-	const unpinnedNodeIds = $derived(
-		new Set(
-			flowGraphs(doc).flatMap(({ graph }) =>
-				graph.nodes
-					.filter(
-						(n) =>
-							(n.kind === 'componentInstance' || n.kind === 'waitForState') &&
-							instances[n.instance]?.unpinned,
-					)
-					.map((n) => n.id),
-			),
-		),
-	);
-	const touchesUnpinned = (issue: FlowIssue): boolean =>
-		issue.at.on === 'variable'
-			? false
-			: issue.at.on === 'node' || issue.at.on === 'pin'
-				? unpinnedNodeIds.has(issue.at.node)
-				: unpinnedNodeIds.has(issue.at.from.node) || unpinnedNodeIds.has(issue.at.to.node);
-
 	// The project's Scene-Editor screen ids (the keys of `sceneNames`), so Validation can flag a Show /
 	// Hide of a screen the layout no longer has (`container-scene-missing`). An unsaved project has
 	// none, and that check stays silent.
@@ -562,7 +538,7 @@
 						instances,
 						data.outcome,
 						data.spawnLayers ?? {},
-					).filter((issue) => !touchesUnpinned(issue)),
+					),
 					...respinTabIssues(doc, data.addOns),
 					...spinsTabIssues(doc, data.addOns, sceneIds),
 					...startupTapIssues(doc, library, data.armedTaps ?? {}),
@@ -633,7 +609,7 @@
 				// A placed instance's wires to pins its component no longer has: drawn as red pins so
 				// the wire stays visible and reads as broken (the validator lists it too).
 				stalePins:
-					(n.kind === 'componentInstance' && !instances[n.instance]?.unpinned) ||
+					n.kind === 'componentInstance' ||
 					n.kind === 'instanceRef' ||
 					n.kind === 'spawn'
 						? stalePinsOf(activeGraph, n.id, graphPins.pins.get(n.id) ?? [])
@@ -751,15 +727,6 @@
 		}
 		highlightInstance = link.instance;
 	}
-	// The loader resolves the placed, PINNED interfaces only for a flow that already names an
-	// instance; the first node naming one — dropped, pasted, imported, grafted or undone back in —
-	// re-reads them, so a placement pinned below latest shows its exact pins before its first wire.
-	let namedInstance = untrack(() => docNamesInstance(doc));
-	$effect(() => {
-		const names = docNamesInstance(doc);
-		if (names && !namedInstance) void refreshInstances();
-		namedInstance = names;
-	});
 	// A component edited in `/editor` while this tab was away: re-read the projection on return.
 	function onVisible(): void {
 		if (document.visibilityState === 'visible') void refreshInstances();

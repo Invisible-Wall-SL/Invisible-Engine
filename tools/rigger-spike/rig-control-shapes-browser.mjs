@@ -25,6 +25,7 @@ import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, extname } from 'node:path';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { CLICK_SAVE } from './view-save.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -270,6 +271,7 @@ try {
 	await step('1. the stored control layer opens with the rig', async () => {
 		await waitFor('typeof skeletons !== "undefined" && skeletons.length === 2');
 		await evaluate('window.confirm = () => true; window.alert = () => {}; true');
+		await evaluate(answerLeaveRig());
 		await evaluate('document.querySelectorAll(".iw-crt").forEach((e) => e.remove()); true');
 		ok('Arm opens', await openRig('Arm'));
 		await setMode('setup');

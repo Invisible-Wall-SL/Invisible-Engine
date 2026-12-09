@@ -46,11 +46,15 @@ via `registerComponents`. Today there are **9** built-ins:
 - **Signals are declared names only** (enter/exit/win/…); the game wires book events
   to them. Declare ≠ implement.
 - **A `category`** (`ui` / `overlay` / `scenery`) groups it in the library.
-- **`version` is a positive integer; instances pin a version.** Bump it on a
-  breaking change. The **v2 multi-version store shipped (2026-06-24)** — storage +
-  resolution + bake resolve the EXACT def an instance pinned
-  (`loadComponent(id, projectKey?, version?)` → `<id>.v<N>.json`; no version ⇒ latest).
-  See design §8.9 / [status/component-editor](../../docs/status/component-editor.md).
+- **Placements always draw the latest def — there are no version pins** (owner decision
+  2026-12-03). The registry holds one def per id (`getComponent(id)`), and the bake ships the
+  latest closure (`resolveComponentClosure`). `componentVersion` on a placement is a deprecated
+  field that nothing reads; the editor strips it on load. Never reintroduce a per-instance pin or
+  an "update to vN" step. `version` still bumps on a changed save and keeps `<id>.v<N>.json`
+  snapshots, but only for the Component Editor's history (Version dropdown, Inspect, restore).
+  The one exact-version path is zone-art props (`bakedComponentVersions()`), where the room
+  collider must match the art. See design §8.9 /
+  [status/component-editor](../../docs/status/component-editor.md).
 
 ## Two authoring paths — know which a component uses
 Mirror the existing built-ins; don't invent a third pattern without reason:

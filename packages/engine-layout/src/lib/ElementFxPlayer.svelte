@@ -32,6 +32,7 @@
 
 	import { getComponentFiredSignals } from './componentFiredSignalsContext';
 	import { getComponentSignal } from './registerComponentSignals';
+	import { getSceneIdContext } from './sceneIdContext';
 
 	/**
 	 * Plays an element's authored Element FX on the container it is mounted in (the node's, the
@@ -45,6 +46,7 @@
 	const parentContext = getContextParent();
 	const appContext = getContextApp();
 	const fired = getComponentFiredSignals();
+	const hostSceneId = getSceneIdContext();
 	const instanceCues = untrack(() => props.entries)
 		.flatMap((e) => (e.disabled ? [] : [e.trigger === 'cue' ? e.cue : undefined, e.stopCue]))
 		.filter((cue, i, all): cue is string => !!cue && all.indexOf(cue) === i);
@@ -88,7 +90,7 @@
 				unsubs.push(
 					getComponentSignal(cue).subscribe((scope) => {
 						if (scopeMatches(props.scope, scope)) run();
-					}),
+					}, hostSceneId),
 				);
 			};
 			for (const entry of props.entries) {

@@ -3458,9 +3458,9 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			root: { id: 'root', kind: 'container', x: 0, y: 0, children: [] },
 			params: [{ key: 'source', kind: 'string', default: source }],
 		});
-	R2.set(paths.projectComponentKey('tools', 'meter'), { body: meter(2, 'win'), etag: etag() });
+	R2.set(paths.projectComponentKey('tools', 'meter'), { body: meter(2, 'bet'), etag: etag() });
 	R2.set(paths.projectComponentVersionKey('tools', 'meter', 1), {
-		body: meter(1, 'bet'),
+		body: meter(1, 'win'),
 		etag: etag(),
 	});
 	R2.set(paths.projectComponentKey('tools', 'readout'), {
@@ -3544,7 +3544,7 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 		(updated.body.refused as { node: string; reason: string }[]).find((r) => r.node === node)!
 			.reason;
 	check(
-		'...reading the component version a node pins, failing closed on a def it cannot read, and locking a per-layout action and a buy screen found by its id alone',
+		'...reading the latest def (not the version a legacy `componentVersion` names), failing closed on a def it cannot read, and locking a per-layout action and a buy screen found by its id alone',
 		[
 			reasonOf('oldMeter').includes('source defaults to "bet"'),
 			reasonOf('ghost').includes('could not be read'),
@@ -5158,11 +5158,7 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 		// Both ops: token, scope, agent allow-list, family gate.
 		const specs: [string, string, object][] = [
 			['components', 'get_def', {}],
-			[
-				'components',
-				'update_art',
-				{ id: 'frame', changes: [], baseEtag: 'new', layoutBaseEtag: 'new' },
-			],
+			['components', 'update_art', { id: 'frame', changes: [], baseEtag: 'new' }],
 		];
 		for (const [t, o, input] of specs) {
 			const id = `${t}.${o}`;
@@ -5346,30 +5342,25 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			],
 		);
 		check(
-			'...each pin and whether a write reaches it',
-			(got.body.pins as { node: string; pin: number | null; reached: boolean }[]).map((p) => [
-				p.node,
-				p.pin,
-				p.reached,
-			]),
+			'...every top-level instance, a legacy componentVersion on a placement being irrelevant: a write reaches all',
+			got.body.instances,
 			[
-				['f_latest', null, true],
-				['f_pin3', 3, true],
-				['f_pin2', 2, true],
-				['f_pin1', 1, false],
+				{ screen: 'base', node: 'f_latest' },
+				{ screen: 'base', node: 'f_pin3' },
+				{ screen: 'base', node: 'f_pin2' },
+				{ screen: 'base', node: 'f_pin1' },
 			],
+		);
+		check(
+			'...and no pins or layout token any more',
+			[got.body.pins, got.body.layoutBaseEtag],
+			[undefined, undefined],
 		);
 		const FRAME = paths.projectComponentKey('comp', 'frame');
 		check(
-			'...with the stored tokens of the def and the layout',
-			[
-				got.body.baseEtag,
-				got.body.layoutBaseEtag,
-				got.body.locked,
-				got.body.version,
-				got.body.scope,
-			],
-			[R2.get(FRAME)!.etag, R2.get(LAYOUT)!.etag, null, 3, 'project'],
+			'...with the stored token of the def',
+			[got.body.baseEtag, got.body.locked, got.body.version, got.body.scope],
+			[R2.get(FRAME)!.etag, null, 3, 'project'],
 		);
 		const sharedGot = await ct('components.get_def', 'builder', { id: 'shared_badge' });
 		check(
@@ -5386,7 +5377,6 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 					id,
 					changes,
 					baseEtag: R2.get(FRAME)!.etag,
-					layoutBaseEtag: R2.get(LAYOUT)!.etag,
 					...over,
 				},
 				true,
@@ -5446,15 +5436,8 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			);
 		}
 		check(
-			'a def or a layout token must be sent',
-			(
-				await ct(
-					'components.update_art',
-					'builder',
-					{ id: 'frame', changes: [], baseEtag: 'new' },
-					true,
-				)
-			).body.error,
+			'a def token must be sent',
+			(await ct('components.update_art', 'builder', { id: 'frame', changes: [] }, true)).body.error,
 			'invalid_input',
 		);
 		check(
@@ -5483,7 +5466,6 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 						},
 					],
 					baseEtag: R2.get(key)!.etag,
-					layoutBaseEtag: R2.get(LAYOUT)!.etag,
 				},
 				true,
 			);
@@ -5503,24 +5485,15 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			(b) => update(change, { baseEtag: b }),
 			staleDef,
 		);
-		const worldAfterStaleDef = world();
-		const staleLayout = String(R2.get(LAYOUT)!.etag);
-		personSaves(LAYOUT);
-		const layoutStale = world();
-		const staleLayoutAnswer = await update(change, { layoutBaseEtag: staleLayout });
-		check(
-			'a stale layoutBaseEtag is a conflict, and the def is not saved either',
-			[staleLayoutAnswer.status, staleLayoutAnswer.body.error, world()],
-			[409, 'conflict', layoutStale],
-		);
-		void worldAfterStaleDef;
 
 		// The write: the three art fields on three kinds, the rest deep-equal.
 		const before = stored(FRAME);
 		const snapshotsBefore = keysUnder(paths.projectComponentsPrefix('comp')).filter((k) =>
 			k.includes('.v'),
 		);
-		const layoutBefore = stored(LAYOUT);
+		// A person's layout save since get_def is no conflict: the write needs no layout token.
+		personSaves(LAYOUT);
+		const layoutBytes = R2.get(LAYOUT);
 		const input = {
 			id: 'frame',
 			changes: [
@@ -5531,7 +5504,6 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 				{ node: 't', assetKey: 'nope' },
 			],
 			baseEtag: R2.get(FRAME)!.etag,
-			layoutBaseEtag: R2.get(LAYOUT)!.etag,
 		};
 		const envelope = { runId: 'rc', agent: 'builder', opId: 'rc:c9:900', input };
 		const ok = await call('components', 'update_art', envelope);
@@ -5570,50 +5542,27 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			{ node: 'fb', clipId: 'c1' },
 			{ node: 'bound', assetKey: 'old::a' },
 		]);
-		check(
-			'...the pinned instances that differ in art only are re-pinned; the one that differs in structure is listed',
-			[ok.body.repinned, ok.body.notReached],
-			[
-				[
-					{ screen: 'base', node: 'f_pin3', from: 3, to: 4 },
-					{ screen: 'base', node: 'f_pin2', from: 2, to: 4 },
-				],
-				[
-					{
-						screen: 'base',
-						node: 'f_pin1',
-						pin: 1,
-						reason: 'version 1 also differs in more than art; a person updates this instance',
-					},
-				],
-			],
-		);
 		const nodes = (doc: { scenes: { nodes: { id: string; componentVersion?: number }[] }[] }) =>
 			doc.scenes.flatMap((sc) => sc.nodes).map((n) => [n.id, n.componentVersion ?? null]);
-		const repinnedLayout = structuredClone(layoutBefore);
-		repinnedLayout.scenes[0].nodes[1].componentVersion = 4;
-		repinnedLayout.scenes[0].nodes[2].componentVersion = 4;
 		check(
-			'...and the layout is otherwise as the person left it',
-			[nodes(stored(LAYOUT)), stored(LAYOUT).scenes.map((sc: { nodes: unknown[] }) => sc.nodes)],
-			[nodes(repinnedLayout), repinnedLayout.scenes.map((sc: { nodes: unknown[] }) => sc.nodes)],
+			'...a write reaches every instance: no pin, re-pin or notReached is reported, whatever legacy componentVersion a placement carries',
+			[ok.body.repinned, ok.body.notReached, ok.body.layoutBaseEtag],
+			[undefined, undefined, undefined],
 		);
 		check(
-			'...saved with the Director stamp and a backup of the layout before it',
+			'...and no layout write happens: the layout bytes and legacy componentVersions are as the person left them',
+			[R2.get(LAYOUT), nodes(stored(LAYOUT)).slice(0, 4)],
 			[
-				stored(LAYOUT).saved_by?.tool,
-				stored(LAYOUT).saved_by?.agent,
-				keysUnder(`${CP}/editor/backups/`).length +
-					keysUnder(paths.editorDocBackupTarget(C, 'comp').prefix).length >
-					0,
+				layoutBytes,
+				[
+					['f_latest', null],
+					['f_pin3', 3],
+					['f_pin2', 2],
+					['f_pin1', 1],
+				],
 			],
-			['director', 'builder', true],
 		);
-		check(
-			'...with fresh tokens handed back',
-			[ok.body.baseEtag, ok.body.layoutBaseEtag],
-			[R2.get(FRAME)!.etag, R2.get(LAYOUT)!.etag],
-		);
+		check('...with a fresh def token handed back', ok.body.baseEtag, R2.get(FRAME)!.etag);
 
 		const afterOk = world();
 		const replayed = await call('components', 'update_art', envelope);
@@ -5623,56 +5572,18 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			[true, ok.body, afterOk],
 		);
 
-		// Retry after the layout write was lost: the def is saved, the pins are not.
-		const lostLayout = structuredClone(stored(LAYOUT));
-		lostLayout.scenes[0].nodes[1].componentVersion = 3;
-		lostLayout.scenes[0].nodes[2].componentVersion = 2;
-		seedDoc(LAYOUT, lostLayout);
-		const defBytes = R2.get(FRAME)!;
-		const snapshots = keysUnder(paths.projectComponentsPrefix('comp')).map((k) => [k, R2.get(k)]);
+		// Resending the same changes with the fresh token finds nothing to change and writes nothing.
+		const idle = world();
 		const retry = await ct(
 			'components.update_art',
 			'builder',
-			{ ...input, baseEtag: R2.get(FRAME)!.etag, layoutBaseEtag: R2.get(LAYOUT)!.etag },
+			{ ...input, baseEtag: R2.get(FRAME)!.etag },
 			true,
 		);
 		check(
-			'resending the same changes after a lost layout write does not bump the def again',
-			[
-				retry.status,
-				retry.body.applied,
-				retry.body.unchanged,
-				retry.body.version,
-				R2.get(FRAME),
-				keysUnder(paths.projectComponentsPrefix('comp')).map((k) => [k, R2.get(k)]),
-			],
-			[200, [], ['icon', 'rig', 'fb', 'bound'], 4, defBytes, snapshots],
-		);
-		check(
-			'...and runs the re-pin',
-			[retry.body.repinned, nodes(stored(LAYOUT)).slice(1, 3)],
-			[
-				[
-					{ screen: 'base', node: 'f_pin3', from: 3, to: 4 },
-					{ screen: 'base', node: 'f_pin2', from: 2, to: 4 },
-				],
-				[
-					['f_pin3', 4],
-					['f_pin2', 4],
-				],
-			],
-		);
-		const idle = world();
-		const nothing = await ct(
-			'components.update_art',
-			'builder',
-			{ ...input, baseEtag: R2.get(FRAME)!.etag, layoutBaseEtag: R2.get(LAYOUT)!.etag },
-			true,
-		);
-		check(
-			'...and once nothing is left to re-pin, a repeat writes nothing',
-			[nothing.status, nothing.body.repinned, world()],
-			[200, [], idle],
+			'resending the same changes does not bump the def again and writes nothing',
+			[retry.status, retry.body.applied, retry.body.unchanged, retry.body.version, world()],
+			[200, [], ['icon', 'rig', 'fb', 'bound'], 4, idle],
 		);
 
 		// A shared def becomes the project's copy.
@@ -5686,7 +5597,6 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 					id: 'shared_badge',
 					changes: [{ node: 'logo', assetKey: 'badge::new', region: 'l_new' }],
 					baseEtag: 'new',
-					layoutBaseEtag: R2.get(LAYOUT)!.etag,
 					...over,
 				},
 				true,
@@ -5710,13 +5620,14 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 		);
 		check('...leaving the shared library untouched', R2.get(SHARED), sharedBefore);
 		check(
-			'...and the instance pinned at that version follows the copy without a re-pin',
+			'...and every instance follows the copy, the layout being untouched',
 			[
 				copied.body.repinned,
 				copied.body.notReached,
 				nodes(stored(LAYOUT)).filter(([id]) => id === 'badge1'),
+				R2.get(LAYOUT),
 			],
-			[[], [], [['badge1', 1]]],
+			[undefined, undefined, [['badge1', 1]], layoutBytes],
 		);
 		check(
 			'...a second copy with baseEtag new is a conflict now that the project has one',
@@ -5749,7 +5660,6 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 				id: 'rigged',
 				changes: [{ node: 'hero', assetKey: 'acme/other_game/spines/Cage/' }],
 				baseEtag: R2.get(RIGGED)!.etag,
-				layoutBaseEtag: R2.get(LAYOUT)!.etag,
 			},
 			true,
 		);
@@ -5759,8 +5669,8 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			[400, 'invalid_input', foreignWorld],
 		);
 
-		// A shared def's first project copy re-pins an instance pinned to an older SHARED version
-		// that differs in art only (the snapshot says scope shared, the copy says project).
+		// A shared def's first project copy reaches every instance, a legacy pin to an older SHARED
+		// version included, and writes no layout.
 		const PAIR = paths.editorComponentKey('shared_pair');
 		const pairDef = (version: number, region: string) =>
 			defOf('shared_pair', [sprite('logo', { region })], { scope: 'shared', version });
@@ -5782,18 +5692,16 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 				id: 'shared_pair',
 				changes: [{ node: 'logo', region: 'p_three' }],
 				baseEtag: 'new',
-				layoutBaseEtag: R2.get(LAYOUT)!.etag,
 			},
 			true,
 		);
 		check(
-			'the first project copy of a shared def re-pins an instance pinned to an older art-only shared version',
+			'the first project copy of a shared def reaches every instance and rewrites no pin',
 			[
 				pairCopy.status,
 				pairCopy.body.scope,
 				pairCopy.body.version,
 				pairCopy.body.repinned,
-				pairCopy.body.notReached,
 				nodes(stored(LAYOUT)).filter(([id]) => String(id).startsWith('pair')),
 				R2.get(PAIR),
 			],
@@ -5801,10 +5709,9 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 				200,
 				'project',
 				2,
-				[{ screen: 'base', node: 'pair1', from: 1, to: 2 }],
-				[],
+				undefined,
 				[
-					['pair1', 2],
+					['pair1', 1],
 					['pair2', 2],
 					['pairLatest', null],
 				],
@@ -5812,7 +5719,8 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			],
 		);
 
-		// The def being written is checked itself: an unplaced def, and a latest the pins hide.
+		// The def being written is checked itself (an unplaced def), and a placement with a legacy pin
+		// to an older version is judged by the latest, which it draws (§8.9).
 		await saveComponent(
 			defOf('loose_bet', [
 				sprite('face'),
@@ -5839,7 +5747,10 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 		const driftLayout = stored(LAYOUT);
 		driftLayout.scenes[0].nodes.push(inst('drift_pin', 'drift', { componentVersion: 1 }));
 		seedDoc(LAYOUT, driftLayout);
-		for (const id of ['loose_bet', 'drift']) {
+		for (const [id, why] of [
+			['loose_bet', 'the def itself is bound to the math'],
+			['drift', '"drift_pin" on "base" holds it'],
+		] as const) {
 			const key = paths.projectComponentKey('comp', id);
 			const readDef = await ct('components.get_def', 'builder', { id });
 			const worldBefore = world();
@@ -5850,18 +5761,12 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 					id,
 					changes: [{ node: 'face', assetKey: 'new::a' }],
 					baseEtag: R2.get(key)!.etag,
-					layoutBaseEtag: R2.get(LAYOUT)!.etag,
 				},
 				true,
 			);
 			check(
-				`${id}: get_def shows the def itself bound to the math, and update_art refuses it`,
-				[
-					String(readDef.body.locked).startsWith('the def itself is bound to the math'),
-					write.status,
-					write.body.error,
-					world(),
-				],
+				`${id}: get_def shows it bound to the math (${why}), and update_art refuses it`,
+				[String(readDef.body.locked).startsWith(why), write.status, write.body.error, world()],
 				[true, 403, 'locked', worldBefore],
 			);
 		}

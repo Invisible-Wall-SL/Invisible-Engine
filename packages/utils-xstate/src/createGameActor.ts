@@ -1,6 +1,8 @@
 import { setup, createActor } from 'xstate';
 // import { inspect } from '@xstate/inspect';
 
+import { isInfoOpen } from 'state-shared';
+
 import type { IntermediateMachines } from './types';
 import { context, type Context } from './machineContext';
 import {
@@ -20,6 +22,10 @@ const stateRendering = {
 	},
 };
 
+// Where every paid round starts. None does while an info page is open, whatever sent the event — a
+// button, a hotkey, a flow effect (`state-shared` `isInfoOpen`). A resumed round is already paid.
+const noInfoPageOpen = () => !isInfoOpen();
+
 const stateIdle = {
 	on: {
 		RESUME_BET: {
@@ -27,9 +33,11 @@ const stateIdle = {
 		},
 		BET: {
 			target: 'bet',
+			guard: noInfoPageOpen,
 		},
 		AUTO_BET: {
 			target: 'autoBet',
+			guard: noInfoPageOpen,
 		},
 	},
 };

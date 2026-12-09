@@ -26,6 +26,9 @@
 //    toward the camera (their poles in front);
 //  - IK: the leg IK made 3D with its knee poles in front of the knees; 👣 Plant feet on that import
 //    finds each foot planted through the clip and holds it where it landed while the body sways;
+//  - lent: legs and the pelvis taken from another frame (per-part frames) are read off that frame by
+//    their place there and sent with its cut, a lent leg keeps that frame's length, and the rig still
+//    poses as this frame, every other part where this frame's cut puts it;
 //  - every guard is mutation-checked: a planted mutant of the shipped code turns its check red.
 //   node tools/rigger-spike/frame-rig-squat.mjs [--only <guard>] [--no-mutants]
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -139,9 +142,40 @@ const JOINT = {
 const HEEL = { l: 30, r: 29 };
 const TOE = { l: 32, r: 31 };
 
-/** The parts request for the cut on template `t` (`whole`: the template before its modules). */
-const requestOf = (M, t = M.FULL_BODY_FACE, track = TRACK, whole = M.FULL_BODY_FACE) =>
-	M.framePartsRequest(t, CUT, track, {}, {}, M.drawnInto(whole, t));
+/**
+ * The parts request for the cut on template `t` (`whole`: the template before its modules; `sources`:
+ * the parts taken from other frames).
+ */
+const requestOf = (
+	M,
+	t = M.FULL_BODY_FACE,
+	track = TRACK,
+	whole = M.FULL_BODY_FACE,
+	sources = {},
+) => M.framePartsRequest(t, CUT, track, {}, sources, M.drawnInto(whole, t));
+
+/**
+ * The squat as another frame of the clip draws it: turned `deg`° about the picture's middle at `k` its
+ * size, the right leg's knee `reach` times as far from its hip (the shin and foot carried along), its
+ * 3D points as they are.
+ */
+function otherTrack(deg, k, reach = 1) {
+	const out = structuredClone(TRACK);
+	const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+	const turn = ([x, y, ...z]) => {
+		const [dx, dy] = [x * W - W / 2, y * H - H / 2];
+		return [(W / 2 + k * (c * dx - s * dy)) / W, (H / 2 + k * (s * dx + c * dy)) / H, ...z];
+	};
+	const P = out.pose.landmarks;
+	const hip = P[JOINT.hip.r];
+	const by = [0, 1].map((n) => (P[JOINT.knee.r][n] - hip[n]) * (reach - 1));
+	for (const j of [JOINT.knee.r, JOINT.ankle.r, HEEL.r, TOE.r])
+		P[j] = [P[j][0] + by[0], P[j][1] + by[1], ...P[j].slice(2)];
+	out.pose.landmarks = P.map(turn);
+	out.face = { ...out.face, landmarks: out.face.landmarks.map(turn) };
+	out.hands = out.hands.map((h) => ({ ...h, landmarks: h.landmarks.map(turn) }));
+	return out;
+}
 
 /** Each part's image as the parts job sizes its canvas: its pixels' farthest reach from its place. */
 function regionsOf(r) {
@@ -1021,6 +1055,86 @@ const GUARDS = {
 			)
 		);
 	},
+	/**
+	 * Legs and the pelvis taken from another frame (per-part frames, the ◧ chips): frame 44 draws the
+	 * squat turned 12° at 0.85 its size, its right knee 1.3 times as far from the hip. Each part is read
+	 * off that frame by its place there and sent with that cut, a lent leg keeps that frame's length,
+	 * and the rig still poses as this frame with every other part where this frame's cut puts it.
+	 */
+	lent(M, log) {
+		const LENT = ['pelvis', 'thigh_r', 'shin_r', 'foot_r'];
+		const other = otherTrack(12, 0.85, 1.3);
+		const from = {
+			job: 'f2r-squat-0044',
+			cut: { ...CUT, clip: { id: 'squat', frame: 44 } },
+			track: other,
+		};
+		const alone = requestOf(M);
+		const there = requestOf(M, M.FULL_BODY_FACE, other);
+		const got = requestOf(
+			M,
+			M.FULL_BODY_FACE,
+			TRACK,
+			M.FULL_BODY_FACE,
+			Object.fromEntries(LENT.map((p) => [p, from])),
+		);
+		if (!ok('the parts request fits with legs from another frame', got.ok, got.problem))
+			return false;
+		const r = got.value;
+		const matrixOf = (req, n) => req.parts.find((p) => p.name === n).matrix;
+		const near = (a, b, e) => a.every((v, i) => Math.abs(v - b[i]) < e);
+		const read = LENT.filter((n) => {
+			const p = r.parts.find((x) => x.name === n);
+			return (
+				p.source?.job === from.job &&
+				Math.abs(p.source.scale - there.value.scale) < 1e-9 &&
+				near(p.matrix, matrixOf(there.value, n), 1e-6) &&
+				!near(p.matrix, matrixOf(alone.value, n), 1)
+			);
+		});
+		const rest = r.parts
+			.filter((p) => !LENT.includes(p.name))
+			.filter((p) => p.source || !near(p.matrix, matrixOf(alone.value, p.name), 1e-6))
+			.map((p) => p.name);
+		const length = (req, b) => Math.hypot(req.fit.bones[b].x, req.fit.bones[b].y);
+		const rig = made(M, r);
+		const of = (bone) => toFrame(r, ...boneAt(rig.skel, bone));
+		const err = {};
+		for (const s of SIDES) {
+			err[`shoulder_${s}`] = dist(of(`upper_arm_${s}`), POSE[JOINT.shoulder[s]]);
+			err[`elbow_${s}`] = dist(of(`lower_arm_${s}`), POSE[JOINT.elbow[s]]);
+			err[`hip_${s}`] = dist(of(`thigh_${s}`), POSE[JOINT.hip[s]]);
+			err[`knee_${s}`] = dist(of(`shin_${s}`), POSE[JOINT.knee[s]]);
+			err[`ankle_${s}`] = dist(of(`foot_${s}`), POSE[JOINT.ankle[s]]);
+		}
+		const worst = Object.entries(err).sort((a, b) => b[1] - a[1])[0];
+		const [mine, theirs, lent] = [alone.value, there.value, r].map((q) => length(q, 'shin_r'));
+		log(
+			`${LENT.join(', ')} from frame 44: ${read.length}/${LENT.length} read off it; the right thigh ${lent.toFixed(2)} long (this frame ${mine.toFixed(2)}, frame 44 ${theirs.toFixed(2)}); worst joint ${worst[0]} ${worst[1].toFixed(4)} px`,
+		);
+		return (
+			ok(
+				'each lent part is read off frame 44 by its place there, and sent with that cut',
+				read.length === LENT.length,
+				`read: ${read.join(', ')}`,
+			) &
+			ok(
+				"a lent thigh keeps frame 44's length, not this frame's",
+				Math.abs(lent - theirs) < 1e-6 && Math.abs(theirs - mine) > 1,
+				`${lent} vs ${theirs} (this frame ${mine})`,
+			) &
+			ok(
+				'the rig still poses as this frame: every arm and leg joint within 0.5 px',
+				worst[1] <= 0.5,
+				`${worst[0]} ${worst[1]} px`,
+			) &
+			ok(
+				"every other part comes back where this frame's own cut puts it",
+				rest.length === 0,
+				rest.join(', '),
+			)
+		);
+	},
 };
 
 /** A planted mutant of the shipped code per guard: each must turn its guard red. */
@@ -1115,6 +1229,27 @@ const MUTANTS = [
 		'server/rigTemplates.ts',
 		'const FULL_FACE_IK = builtinIk(true);',
 		'const FULL_FACE_IK = builtinIk(false);',
+	],
+	[
+		'lent',
+		"a lent part placed by this frame's fit",
+		'server/rigFrameFit.ts',
+		'const there = framePlacements(t, f2.value.fit, [part]);',
+		'const there = framePlacements(t, base, [part]);',
+	],
+	[
+		'lent',
+		"a lent leg keeping this frame's length",
+		'server/rigFrameFit.ts',
+		'\t\t[`thigh_${s}`, `shin_${s}`],\n\t\t[`shin_${s}`, `foot_${s}`],\n',
+		'',
+	],
+	[
+		'lent',
+		"the frame clip not bringing a lent leg's knee in to where this frame draws it",
+		'server/rigFrameFit.ts',
+		'lengthened.frame![lb] = { ...at, x: L.x * (f - 1), y: L.y * (f - 1) };',
+		'',
 	],
 ];
 

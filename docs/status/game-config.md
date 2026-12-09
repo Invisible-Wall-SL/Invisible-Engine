@@ -789,6 +789,469 @@ with the accessor-based files), so a new game inherits the authored-config wirin
 
 ## Recent changes
 
+- 2026-12-07 — **Feature pictures after review: what changed in `/config`** (the whole entry is
+  in [status/game-maker](game-maker.md) "Recent changes"). ⏳ Fixture-checked only.
+  - **Publish capture is off by default** (`INFO_SHOT_PUBLISH_CAPTURE`), so until it is turned on
+    the **Capture feature pictures** button here is the only way to take them.
+  - **An engine release no longer makes the pictures stale** (the basis is the symbols doc, the
+    main layout, the grid and the art manifests). Pictures captured before this read as _older
+    than the game's art_ once.
+  - **An uploaded JPEG is stored without its EXIF, XMP, IPTC and comment segments**
+    (`stripImageMetadata` in `infoShotImage.ts`): a segment walk, so nothing is re-encoded; an
+    orientation other than upright is written back as the only EXIF entry. PNG and WebP are
+    stored as uploaded (their metadata chunks are not stripped).
+  - **A corrupt `info-shots/index.json` is no longer replaced by an empty one.** The next upload
+    or capture rebuilds it from the image files in the folder (sizes from their bytes; a captured
+    picture comes back without its rule until it is captured again), keeps the unreadable text as
+    `info-shots/index.corrupt.json` and logs both. A failed upload deletes its file only when the
+    index does not list it.
+  - **A capture whose report names no picture** fails with _the capture service is probably an
+    old build_ instead of reading _Up to date_.
+  - `{#each}` blocks keyed on display text (`InfoShotCapture`, `FeaturePicturesLine`, the
+    picker's refusals) are keyed by index: two identical lines threw `each_key_duplicate`.
+  - **Engine (`game-config`, `apps/lines`):** `resolveGameInfo`'s no-picture fast path looks at
+    whether any feature shot exists, not at the map being present; `boardRectOnPage()` answers
+    `undefined` instead of throwing when the stage is mid-teardown. Neither has a fixture of its
+    own. Runtime bytes re-recorded.
+  - **Verified:** `check:game-info-shots` (140: the strip on a real EXIF + GPS JPEG, sideways and
+    upright, the scan bytes and decoded pixels unchanged; the rebuild; the rollback),
+    `check:info-shot-jobs` (156, twin and Postgres). **Not verified:** the signed-in page.
+
+- 2026-12-07 — **Game info pages Phase 6C: Publish captures the feature pictures** — built in
+  Game Maker; the whole entry is in [status/game-maker](game-maker.md) "Recent changes". What
+  changed here:
+  - **The row says the count once.** After a capture it read _5 captured_ beside the tick box and
+    again beside the button. The button's result is now _Up to date_ (or _Up to date, 1
+    skipped_, with **Why**); the count stays beside the tick box.
+  - **The row shows a Publish capture too**, as it shows its own: a project has one capture at a
+    time, whoever started it. `GET /api/game-config/info-shots/capture` now answers through
+    `readInfoShotCapture`, shared with Game Maker's status route, and `InfoShotCapture.svelte`
+    polls through `InfoShotCaptureWatch`, shared with Game Maker's line.
+  - **Verified:** `check:info-shot-jobs` (the wording, 132 checks) and the row in a throwaway
+    harness (Chromium): idle, capturing, done, done with a skip, stale — the count shown once in
+    each. **Not verified:** the signed-in `/config` page on the deployed launcher.
+
+- 2026-12-07 — **Game info pages Phase 6B, the job half: Capture feature pictures in `/config`**
+  (`docs/design/game-info-pages.md` §8.2 "6B job half — built" for what differs from the plan;
+  same branch). How to use it: [tools/game-config](../tools/game-config.md) "Game info",
+  **Capture feature pictures**. ⏳ Built, fixture-checked and played end to end locally; not yet
+  run against the deployed draft player or real R2 (see _Not verified_). Publish does not call it
+  yet (§8.3, Phase 6C).
+  - **Table** `info_shot_jobs` (migration `0055_info_shot_jobs`): job ref, client, project,
+    source (`project` or `snapshot` + its id), reason (`manual` | `publish`), who asked, state,
+    basis, draft id, slot count, the result (`taken` / `unchanged` counts and each skipped slot's
+    reason), an error text, created / updated / finished times and the settle's claim.
+    `info_shot_jobs_project_idx` serves "the project's latest job"; `info_shot_jobs_active_idx`
+    (unique, partial) allows one active job per project.
+  - **Module** `src/lib/server/infoShotJobs.ts` (its statements: `infoShotJobsStore.ts`; the
+    states, the route's answer and the page's wording: `$lib/infoShotCapture.ts`). What Phase 6C
+    calls: `requestInfoShotCapture(scope, { source, reason, userId })`,
+    `infoShotCaptureStatus(scope)` (missing = `captured === 0`, or `stale`), `latestInfoShotJob`
+    and, to drive a job whose callback was lost, `resumeInfoShotCapture(scope)`.
+  - **Routes:** `GET` / `POST /api/game-config/info-shots/capture?project=` (the `/config` tool
+    gate, then the project scope) and `POST …/capture/callback?job=` (no session; the bearer token
+    and `X-Draft-Signature`, as Director's play callback).
+  - **`/config`:** `InfoShotCapture.svelte` in `GameInfoSection`'s `captureControls` seam;
+    `IconButton` gained a `capture` icon. It polls every 4 s only while a job is active and reads
+    the image list again when one lands.
+  - **Guard:** `check:info-shot-jobs` (125 checks, chained from the root `check:game-info`, found
+    by `check:all`): the real module, the real `infoShotPlay.ts` and the three route handlers over
+    an in-memory R2 and a signature-verifying stand-in for the player. The table is an in-memory
+    twin of the store, or the real statements when `INFO_SHOT_JOBS_DATABASE_URL` names a migrated
+    Postgres. `check:launcher-gates` lists the new session route among those that take a project.
+  - **Verified:** that gate on both stores (Postgres 16 in the sandbox); 20 planted mutants
+    (signature or token not checked, expiry or the one-job rule dropped, a gate swallowed, stale
+    judged wrongly…) each fail it; migration 0055 applied by the boot migrator to a database at
+    0054; `pnpm check:game-info`; `check:svelte` at the launcher's baseline (44); the build;
+    `check:launcher-gates`; `check:undefined-names`; eslint and prettier on the changed files.
+    **A local round trip:** the real `services/draft-player` service on a port, the real headless
+    shell, the `cg-lines` stand-in game on the working-tree runtime: the start answered in 36 ms,
+    the play ran 20 s, the signed callback reached the real route over http, and the job ended
+    `applied` with five 595 × 378 WebPs indexed at its basis and no staging left; a change of the
+    symbols doc then read as stale. **The button** in a throwaway harness (Chromium): every
+    state, no poll while idle, about one every 4 s while capturing, none after leaving the page
+    or after the job ended, one read of the image list when it landed and the pictures on their
+    rules without a reload.
+  - **Not verified:** the deployed draft player (it must be redeployed with `scripts/info-shots/`
+    first, `docs/INFRA.md`), real R2 presigned URLs, and the callback over the public internet;
+    the real draft freeze inside a capture (the round trip wrote the stand-in game in its place;
+    the freeze is the one Director's `request_draft` uses); migration 0055 on production; the
+    signed-in `/config` page against the live routes (the harness stubbed them; the handlers were
+    driven by the gate and the round trip); a real play of any kind but lines through the job.
+  - **Republish:** no — launcher only. No runtime file changed.
+
+- 2026-12-07 — **Game info pages Phase 6B, the applying half: a captured feature picture is its
+  rule's default** (`docs/design/game-info-pages.md` §8.2 "Applying" / "Keys"; same branch). How to
+  use it: [tools/game-config](../tools/game-config.md) "Game info", **Use captured pictures**.
+  The capture job, its button and the Publish wiring are a separate pass. ⏳ Built and
+  fixture-checked with hand-made index entries; no real capture has written one yet (see _Not
+  verified_).
+  - **Schema** (`packages/game-config/src/gameInfo.ts`): `infoShotAutoSlug` / `infoShotAutoKey` /
+    `INFO_SHOT_AUTO_PREFIX` / `isInfoShotAutoKey` (the key a capture writes);
+    `GameInfoContext.featureShots` (`{ [blockId]: key }`); `info.autoShots` (stored only when
+    `false`); `featureShotsFromIndex(shots)`, the one maker of that map. The default is applied in
+    one place (`withFeatureShot`, before the author's overrides), so a pick or "no picture" wins.
+    `gameInfoImageRefs` and `gameInfoPictureSymbols` take the same shots; `gameInfoArtRefs` does
+    not (art is always the author's own pick). `withoutInfoOverrides(doc)` is the "generated"
+    view every caller uses: it drops `info` but keeps the switch.
+  - **How the game learns the map.** The shipped index: the exporter writes `block` on a captured
+    entry of `deploy/info-shots/index.json`, the bake and the runtime bundle carry the index
+    verbatim as before, and `infoManifest.ts` runs `featureShotsFromIndex(bakedInfoShots())`. No
+    new bundle field and no second file, and the game can only default to an image it was
+    shipped. A bundle without `block` draws as before; an older runtime ignores `block`.
+  - **Who passes the shots to `resolveGameInfo`.** Yes: the game (`infoManifest.ts`), the
+    exporter (`infoShotsExport.ts`, through `gameInfoImageRefs`), the delete guard
+    (`infoShotsStorage.ts`), the stock-asset rules (`stockAssets.ts`, through
+    `gameInfoPictureSymbols`), and `/config` (rows, preview, ship list, every picture setter).
+    No, on purpose: the Localization harvest (text only: a shot moves no string), the art
+    exporter (`gameInfoArtRefs`), the Scene Editor's sample rule list (it draws no symbol or
+    image picture), and `unknownInfoImages` (stored pictures only).
+  - **Exporter** (`infoShotsExport.ts`): ships a captured shot a shown rule defaults to, like any
+    image a rule names. Nothing is written for a game with no image at all. A hidden rule, a rule
+    with another picture or none, and `autoShots: false` ship no shot.
+  - **Stock assets** (`stockAssets.ts`, `stockAssetData.ts`): the reachability walk reads the
+    feature-shot map from the bundle's `infoShots`, at boot and at build alike, so a symbol only
+    a replaced default pictured is skipped, and kept again once the default is the symbol.
+    `infoShots` joined `STOCK_DATA_READ_ELSEWHERE` (its keys are not asset names).
+  - **`/config`** (`GameInfoSection.svelte`, `InfoImagePicker.svelte`, `gameInfoDoc.ts`,
+    `infoPictures.ts`): the row and the preview resolve with the project's captures; a defaulted
+    rule is tagged _default_ + _captured_; reset returns to the capture, the bin stores
+    `{ kind: 'none' }`; the Images tab tags captures; the card has the **Use captured pictures**
+    switch (`setInfoAutoShots`) with its tooltip and a count. Every setter takes the shots and
+    reads the generator off plain copies, never the live `$state` doc.
+  - **Delete rule:** `DELETE /api/game-config/info-shots` also answers 409 `in_use` for a
+    captured shot a shown rule of the saved config defaults to, and the picker offers no bin on
+    it.
+  - **Seam for the capture button:** `GameInfoSection`'s optional `captureControls` snippet,
+    rendered at the end of the switch row. `/config`'s `+page.svelte` passes none today.
+  - **Guards:** `scripts/verify-game-info.mts` section 10; `check:game-info-shots` section 8 (the
+    exporter and the game derive the same map; 119 checks); `check:game-info-config` sections
+    9–11 (the live Hold and Win doc with a live `$state` image list; every exported setter
+    listed); `check:game-info-harvest` (a shot on every rule moves no string);
+    `stockAssets.fixture.ts`. Reverting the switch, the `source` test, the exporter's `block` or
+    the delete rule each fails one of them.
+  - **Verified:** those gates and `pnpm check:info-figures`; with no feature shots the resolver
+    answers as it did before, compared against the previous `gameInfo.ts` over 60 config and
+    context cases; `check:svelte` at its baselines (`apps/lines` 145, `apps/launcher-api` 44);
+    the Game info card in a throwaway harness (Chromium, a Hold and Win doc, two captures and one
+    upload: tags, bin, reset, the switch off and on, the Images tab); and the dev game booted on
+    a bundle whose index names a captured shot for SCATTER and FREE SPINS AWARD: both draw it
+    large and above, the two files are fetched only when the page opens, and an author's pick,
+    `autoShots: false`, an index with no `block` and no index each draw the symbols with no
+    image request.
+  - **Not verified:** a real capture writing the index; the signed-in `/config` against real R2;
+    a real Publish → bake → pull with a `block`-carrying index, online or desktop; an authored
+    info screen (`infoRuleBlock`) showing a defaulted shot.
+  - **Republish:** yes, runtime — `infoManifest.ts`, `stockAssets.ts` and `stockAssetData.ts`
+    changed; the runtime-bytes manifests are re-recorded in the same branch.
+
+- 2026-12-07 — **Game info pages Phase 6A, the launcher half: a rule's picture can be an image
+  file** (`docs/design/game-info-pages.md` §8.1; same branch; the schema is `game-config`'s
+  `{ kind: 'image', key }`, the runtime half is [engine.md](engine.md)). How to use it:
+  [tools/game-config](../tools/game-config.md) "Game info", the **Images** tab. ⏳ Built and
+  fixture-checked; not run against real R2 or in a published game (see _Not verified_).
+  - **Storage** (`infoShotsStorage.ts`, `projectPaths.ts`): `<client>/<project>/info-shots/<key>`
+    and `…/info-shots/index.json` = `{ version: 1, shots: { [key]: { w, h, bytes, source, … } } }`.
+    The index is shared, so every write is an ETag compare-and-swap, re-read and retried
+    (`updateInfoShots`); a missing index is created and a corrupt one replaced, on opposite
+    preconditions. `source` is `upload` here; `capture` and its `block` / `scenario` / `screen` /
+    `capturedAt` / `basis` are read and kept for Phase 6B, which writes them.
+  - **Upload checks** (`infoShotImage.ts`, pure): the type is the file's magic bytes, never its
+    name or the browser's type; the pixel size is read off the header (PNG `IHDR`, JPEG `SOFn`
+    with the EXIF quarter-turn applied, WebP `VP8 ` / `VP8L` / `VP8X`). Refused with a reason:
+    empty, over `INFO_IMAGE_MAX_BYTES`, not PNG / WebP / JPEG, animated (APNG, animated WebP),
+    longer edge over `INFO_IMAGE_MAX_EDGE`, a 25th image. The key is made on the server from the
+    file name's stem and the detected type, numbered past a taken one, written create-only;
+    `auto-` is kept for 6B's captures, so an upload never takes a key a capture rewrites.
+  - **Endpoints** (session + Game Config access + project scope, all `no-store`):
+    `GET / POST / DELETE /api/game-config/info-shots?project=` (POST is multipart `file`; DELETE
+    takes `&key=`) and `GET /api/game-config/info-shots/file?project=&key=` for the thumbnails.
+    A refusal is `{ error, message }` at 400 / 404 / 409 / 413 / 415; a lost index race is the
+    JSON 409 of `conflictResponse`. **Delete is refused (409 `in_use`) while a rule the SAVED game
+    info shows pictures the key** (`gameInfoImageRefs`); a hidden rule does not hold it.
+  - **Ship chain (rule 8):** exporter `infoShots` (`infoShotsExport.ts`, last in `EXPORTERS`)
+    copies only the images the saved game info's SHOWN rules use to `deploy/info-shots/<key>` and
+    writes `deploy/info-shots/index.json` = `{ [key]: { w, h } }`; with no image picture it writes
+    nothing and prunes the subtree. `bakeExports.mjs` (policy `optional`) and
+    `bake-editor-doc.mjs` embed the index as the bundle's `infoShots`; `RuntimeBundle.infoShots`
+    carries the same for an online game; both omit the field when empty, so a game with no image
+    picture is byte-identical. `info-shots` joined `GENERATED_SUBTREES`, so the version snapshot
+    and the pull carry the files. An image the saved config names but the project lacks is a
+    warning on the export and on the bake, never a failure.
+  - **`/config`** (`InfoImagePicker.svelte`, `GameInfoSection.svelte`, `InfoPicture.svelte`,
+    `infoPictures.ts`): the picker's third tab; the page load reads the image list beside its
+    other reads (`null` when unreadable — the tab then says so and offers a re-read, and no
+    missing-image warning is raised on a list nobody read). `pageIssues` adds
+    `unknownInfoImages`, so a rule naming an image the project lacks warns in its card and on
+    the server load. The preview sizes an image with the game's own `infoImageBox` /
+    `fitInfoImage` on the layout picked under it (`infoImagePreviewSize`).
+  - **Fix found on the way:** `setBlockPictureLayout` compared a new size / side against the
+    symbol defaults whatever the picture, so _Medium_ or _Left_ could never be stored for an
+    image (they read as "the default" and were dropped, leaving _Large_ / _Above_). It now asks
+    `infoPictureLayout` with the block's picture.
+  - **Guards:** new `check:game-info-shots` (104 checks over an in-memory R2 with ETags: header
+    parsing against `sharp`'s own reading of generated files, each refusal, key derivation, two
+    uploads racing on the index, a corrupt index, the 24 limit, delete rules, the export with
+    and without image pictures, `versionFiles`); `check:game-info-config` §9–§11 (the tab's
+    wiring, the setters on a live doc, the missing-image warning, the preview's sizes);
+    `check:exporter-registry` §7 (route → deploy → bundle → bake); the two routes in
+    `check:launcher-gates`. All chained from `pnpm check:game-info`.
+  - **Verified:** those gates; `check:svelte` at its baseline (44); and the Game info card in
+    Chromium through a throwaway harness with the endpoints mocked by the real checks
+    (`checkInfoShot`, `infoShotKeyFor`): two uploads, pick one, the preview on Desktop / Portrait
+    and at Medium / Left, delete an unused image (confirm, then gone), an oversized file refused
+    by name with the server's reason, a delete refused, a missing image's dashed box and amber
+    warning, an unread list.
+  - **Not verified:** the signed-in page against real R2 (a real multipart upload through
+    `adapter-node`, the thumbnail route, a real delete); a real Publish → bake → pull carrying
+    the files; the game drawing the image (the runtime half). Owner check: upload a screenshot
+    on a project, give a rule that picture, Save, Publish, open INFO in the game.
+  - **Open:** (a) a `setup` duplicate of a project (`projectDuplicate.ts` `SETUP_SUBFOLDERS`)
+    copies its config but not `info-shots/` (a `full` one copies both), so a copied rule's image
+    warns "not found" until one is uploaded — right for a reskin, whose screenshots are of the
+    old art, but not decided; (b) the preview repeats two
+    shares the coded page states inline in `InfoOverlay.svelte` (the list's top, 15%, and the
+    rules column, 80%) — they move to `engine-layout` when that page next changes; (c)
+    `buildBreakdown` counts `info-shots` under _other_; (d) `IconButton` has no upload glyph, so
+    the upload is the **+** icon.
+
+- 2026-12-07 — **Partner RGS card, read-only.** `/config` shows the project's partner launch (profile,
+  partner game ID, delivery alias, player) from `projects.partner_launch`, plus the
+  `partnerRgsRefusal` reason for a game that cannot launch there, with a link to Game Maker, which
+  stays its only editor. It answers "does editing it in Game Maker reach the config?": it is not in
+  the config at all, and is read at every ▶ Partner click (no Publish). `PartnerRgsSection.svelte`;
+  data from `+page.server.ts` (`ConfigPartnerView`).
+- 2026-12-07 — **Fix: on a game with a Hold and Win bonus, the Game info picture bin (and size,
+  side, reword, reorder, add rule, rename page) did nothing** (owner-reported; same branch;
+  launcher only, no republish). The section draws from `$state.snapshot(doc)`, but the setters in
+  `gameInfoDoc.ts` are handed the live `$state` proxy and read the generator off it
+  (`generatedBlock`, `infoPageRows`). With a pots overlay the generator reaches
+  `structuredClone` (`coinOverlay.ts` `triggerHalfFor`), which throws `DataCloneError` on a
+  proxy, so the click handler died: on EVERY rule of that game, not only the Hold and Win one.
+  The select still showed the new size because the browser had changed it; nothing was stored.
+  - **Fix:** no setter hands `doc` to the generator: they read through `rowsOf` (a plain copy
+    into `infoPageRows`) or `generatedBlock` (a plain copy into `resolveGameInfo`). `game-config`
+    is unchanged (the runtime passes plain docs).
+  - **Guard:** `check-game-info-config.ts` section 10 runs every exported setter on a live doc of
+    the Book of Thermopylae preset + `addHoldAndWinBonus(…, 'pots')`, each asserting no throw, the
+    row it changed and a save-stable doc; it asserts first that the generator does throw on that
+    proxy, and last that no exported setter was left out (a new setter fails the gate until it
+    joins). Run against the unfixed file it fails on the first `setBlockPicture`. 101 checks.
+  - **Elsewhere in `/config`:** every other call of a `game-config` function that clones
+    (`addRespinMode`, `removePotsOverlay`, `symbolUses`, `zeroPotsRefusal`, `validateGameConfigDoc`
+    through `pageIssues`, …) already takes the page's `snapshot`; none passes the live doc.
+  - **Verified:** the fixture; and real clicks in Chromium through the throwaway harness on that
+    doc: with the unfixed setters the bin, the size menu and Reword stored nothing and raised
+    `DataCloneError`; with the fix the size is stored, the bin stores `{ kind: 'none' }` and the
+    row reads "No picture", reset brings the default back, the reword is stored with its basis,
+    and a rule can be added. ⏳ Not verified on the owner's project (signed-in page).
+
+- 2026-12-07 — **`/config` Game info: a Page right field per layout** (same branch; launcher only,
+  no republish; the schema is the entry below). How to use it:
+  [tools/game-config](../tools/game-config.md) "Game info".
+  - **Row** (`GameInfoSection.svelte`): Page bottom and Page right are two rows of ONE list
+    (`PAGE_EDGES`: label, `info.theme` key, defaults, limit, clamp, setter, InfoTip text), so the
+    two cannot drift: grey placeholder = the layout's default, drafted while typed, clamped on
+    commit, reset icon when filled, focusing a field picks that layout in the frame. Each row's
+    validator issues (`info.theme.bottom.*` / `info.theme.right.*`) show under its own row; the
+    opacity issue shows under the colours.
+  - **Setter** (`gameInfoDoc.ts`): `setInfoPageRight(doc, kind, value)`, sharing `setPageEdge`
+    with `setInfoPageBottom` — a value equal to the layout's default stores nothing; 0 on
+    landscape (default 227) is an authored value, "no right edge". `InfoThemeKey` excludes `right`.
+  - **Helpers** (`infoPictures.ts`): `infoPageRightLimit` / `clampInfoPageRight` over
+    `infoPageRightMax`; `infoPageFrame` returns `right` and `sideShare` beside `bottom` and
+    `hudShare`; `infoPageFrameCaption` is the frame's one line ("Stops 297 px above the bottom and
+    227 px left of the right edge of 1920 × 1080"; the right edge is named only when > 0).
+  - **Preview**: the frame draws a second dashed strip on the right when the layout has a right
+    edge, and the preview pane's page (its dim and its scroll) stops at the same share of its
+    width for the layout tab selected.
+  - **Verified:** `check:game-info-config` (67 checks; new: the setter, the limit and clamp, the
+    frame and caption, a pasted over-limit value reported and not rewritten, the row's wiring;
+    four of them mutation-tested), `pnpm check:game-info`, `check:game-config-family`,
+    `check:svelte --only apps/launcher-api` at 44, `check:undefined-names`, eslint + prettier,
+    launcher build. In Chromium through the throwaway harness (Book of Thermopylae preset):
+    placeholders 0 / 227 / 0 / 0 and limits 768 / 768 / 768 / 432; Landscape default draws the
+    page 282 of 320 px wide and a side strip in the frame; 480 typed is stored and drawn; 227
+    typed stores nothing; 5000 becomes 768 (432 on portrait); 0 on landscape is stored and
+    removes the strip; a pasted 900 is reported under the Page right row and left as stored.
+    ⏳ Not verified: the signed-in page and a save; a game with a custom layout profile (the
+    frame and the limits use the default reference boxes, as the validator does).
+
+- 2026-12-07 — **`info.theme.right`: the info page stops left of a side HUD column** (`gameInfo.ts`;
+  branch `claude/fervent-feynman-frak4r`; `docs/design/game-info-pages.md` §7, §7.1 "Theme, the
+  right edge"; runtime half in [engine.md](engine.md)). Schema twin of `info.theme.bottom`:
+  `right?: Partial<Record<InfoLayoutKind, number>>`, design px in from the right edge of the
+  layout's box where the page, its dim and its controls stop; 0 = no right edge.
+  - **Default** `INFO_PAGE_DEFAULT_RIGHT` = **0 / 227 / 0 / 0** (desktop / landscape / tablet /
+    portrait) = `INFO_STOCK_HUD_SIDE` (0 / 203 / 0 / 0) + `INFO_PAGE_HUD_MARGIN` (24) where there is
+    a column. Measured as the tops were (lines dev game, stock config, drawn bounds): the landscape
+    AUTO SPIN / BET / TURBO column's left edge is 202.5 design px in from the standard box's right
+    edge at 844×390, 932×380, 640×470 and 740×480 alike — the column lives in the standard box,
+    centred across the window as the page's box is, so the figure does not move with the aspect.
+  - **Limit** `infoPageRightMax(kind, width?)`: the page keeps 60% of the layout's width
+    (`INFO_PAGE_MIN_WIDTH_SHARE`) — 768 on the 1920-wide boxes, 432 on portrait
+    (`INFO_LAYOUT_WIDTH`). `infoPageRight(right, kind, width?)` clamps into 0 – limit; the
+    validator errors above it at `info.theme.right.<kind>`; the normalizer keeps a non-negative
+    number per known layout, as for `bottom`. `scripts/verify-game-info.mts` pins all of it.
+  - `/config`'s field for it is the entry above.
+
+- 2026-12-04 — **The default page bottom clears the whole stock HUD** (`gameInfo.ts`; same branch;
+  `docs/design/game-info-pages.md` §7, §7.1 "Theme"; runtime half in [engine.md](engine.md)).
+  `INFO_PAGE_DEFAULT_BOTTOM` was the coded bar height + 24 (159 / 189 / 204 / 222), which stopped
+  the page above the button row and left the Balance / Win / Bet readouts under the dim. It is now
+  `INFO_STOCK_HUD_TOP` + `INFO_PAGE_HUD_MARGIN` (24): **278 / 297 / 362 / 714** for desktop /
+  landscape / tablet / portrait, each inside `infoPageBottomMax(kind)` (540 / 540 / 900 / 900).
+  - **The tops are measured, not derived** (254 / 273 / 338 / 690): `game-config` cannot import the
+    HUD, and its geometry is inline in `components-ui-pixi`'s four `Layout*.svelte`. Measured on the
+    lines dev game, stock config: the drawn bounds of every HUD element, the highest edge in design
+    px up from the standard layout's foot — the readout boxes on desktop (253.5) and tablet (337.5),
+    the MENU / BUY BONUS / − / + row on landscape (272.5), the Win readout on portrait (690).
+    `scripts/verify-game-info.mts` pins the tops, the margin and the four defaults; ⏳ nothing ties
+    them to the layout files, so a moved coded HUD means re-measuring.
+  - **Landscape's AUTO SPIN / BET / TURBO column** beside the board reaches 740 design px, past the
+    540 a landscape bottom may be, so no bottom clears it (cleared 2026-12-07 above by a right
+    edge instead).
+  - **One source still.** `/config` reads the constant symbolically — the field's placeholder, the
+    "engine default" label, `setInfoPageBottom` dropping a typed default, the preview's HUD share —
+    so it shows the new figures with no change (`check:game-info-config` re-run, green). A doc that
+    stored the OLD default as a figure (e.g. `desktop: 159`) keeps it: it is an authored value now.
+
+- 2026-12-04 — **Game info schema, review fixes** (`gameInfo.ts`; same branch; runtime half and the
+  round lock in [engine.md](engine.md); `docs/design/game-info-pages.md` §7.1).
+  - **Default pictures.** When the scatter is the free spins trigger, only SCATTER pictures it;
+    AWARD and RETRIGGER carry none (they repeated the same symbol). The free spins trigger,
+    expanding / growing wild and POTS pictures no longer need the symbol in the in-play set (as
+    their `icon` before pictures): a pot token is on no strip, and the set is narrower than the
+    config under a spins mode or a server declaration. WILD, SCATTER, EXPANDING SYMBOL and the Hold
+    and Win coin are still pictured only when dealt.
+  - **Page bottom limit per layout.** `infoPageBottomMax(kind, height?)`: the page keeps half of the
+    layout's height (`INFO_PAGE_MIN_SHARE`) and none goes past `INFO_PAGE_BOTTOM_MAX` (900) — 540 on
+    desktop / landscape, 900 on tablet / portrait (`INFO_LAYOUT_HEIGHT` mirrors the default
+    profile's boxes). The validator errors above it, and `infoPageBottom(bottom, kind, height?)`
+    clamps the value every surface reads into 0 – that limit (`/config`'s
+    `infoPageBottomLimit(kind)` reads it too).
+  - **Normalizer.** `backgroundAlpha` is clamped into 0–1 (the validator's range error now only
+    fires on a doc that was never normalized, e.g. the unsaved one a setter just wrote); a stored
+    picture that is unusable (unknown kind, empty id / key) falls back to the old `icon`.
+  - **Only what is shown ships.** `gameInfoArtRefs(doc)` and `gameInfoPictureSymbols(doc)` read the
+    pages resolved under `HARVEST_INFO_CTX` and take the whole doc: a hidden block's or hidden
+    page's picture and an override no generated block answers are left out. The unknown-symbol
+    warning uses an own-property check (`toString` is not a symbol).
+  - **Guard:** `scripts/verify-game-info.mts` (135 checks), `stockAssets.fixture.ts`.
+
+- 2026-12-04 — **Game info `/config` half, review follow-up** (same branch; launcher only, no
+  republish).
+  - **Rig stills** (`RigStills.svelte`, `SymbolRigPreview.svelte`): a preview's callbacks are tied
+    to the rig it was mounted for (a keyed block, not a read of "the next rig" at call time), and a
+    still is decided once, so a late answer from a preview that outlived its turn can neither be
+    read off the next rig's canvas nor blank a rig already drawn. `SymbolRigPreview` drops (and
+    disposes) a load that finishes after it was destroyed. The 20 s give-up clock stops while the
+    tab is hidden and starts over when it is shown: a background tab gets no animation frames, and
+    that used to time every rig out into an id chip for good.
+  - **Frame index** (`GameInfoSection.svelte`): `Promise.allSettled` over the sheets, so one
+    unreadable sheet no longer leaves every thumbnail loading; the index is built from the sheets
+    that did load.
+  - **Opacity**: the slider drafts while dragged (the preview and the frame follow the draft) and
+    writes the doc once on `change`, like the text fields — not once per pixel of drag.
+  - **A default stores nothing, here too**: `setInfoBackgroundAlpha` and `setInfoPageBottom` drop a
+    value equal to the engine's (0.92; the layout's own `INFO_PAGE_DEFAULT_BOTTOM`).
+  - **Page bottom**: a typed figure is clamped on commit (`infoPictures.ts` `clampInfoPageBottom`,
+    0 to `infoPageBottomLimit(kind)`, which is `game-config`'s per-layout `infoPageBottomMax(kind)`:
+    540 on desktop and landscape, 900 on tablet and portrait). A stored value over the limit (a pasted config)
+    is reported, never rewritten.
+  - **`symbolArt`** (`+page.server.ts`): the symbols doc and the published defaults are read beside
+    the page's other listings (chained off the config read, slots only), not after them.
+  - **`/symbols`** builds its frame index with `spriteIndexOf`; its
+    `svelte/prefer-svelte-reactivity` count in the root `eslint-suppressions.json` dropped 4 → 2.
+  - **Verified:** `check:game-info-config` (57 checks; new: a default opacity / bottom stores
+    nothing, the clamp, no doc write on input, `allSettled`, `/symbols` on `spriteIndexOf`; the
+    out-of-range opacity check now passes whether the schema reports it or clamps it), the
+    gates of the entry below, and the same throwaway harness in Chromium: the card re-rendered; a
+    slider drag moves the readout, the preview and the frame with nothing stored until `change`;
+    92% and a layout's own bottom store nothing; 950 typed becomes 900 and -20 becomes 0; with one
+    project sheet's read aborted the other thumbnails still draw; with the tab reported hidden and
+    a rig read left hanging, the rig is still loading after 23 s, is given up on 20 s after the
+    tab is shown, and the next rig is then drawn. ⏳ Not exercised: a late callback from a preview
+    that outlived its turn, and a load finishing after destroy (neither can be staged reliably;
+    both are guards read off the code), and a real background tab (`document.hidden` was faked).
+- 2026-12-04 — **Game info pages Phase 5, the `/config` half: a picture per rule, the page look,
+  the page bottom** (`docs/design/game-info-pages.md` §3, §7; branch
+  `claude/fervent-feynman-frak4r`). How to use it: [tools/game-config](../tools/game-config.md)
+  "Game info". Launcher only — the runtime half is the entry below and [engine.md](engine.md); no
+  republish for this half.
+  - **Picture per rule** (`GameInfoSection.svelte`, generated and author rules): the symbol-id
+    dropdown is a picture row — a button with the picture's thumbnail and name (_default_ tag for
+    the generated one, _No picture_), size and side menus while the rule has a picture, a bin
+    (`{ kind: 'none' }`) and a reset (shown when a default exists and is not showing). The button
+    opens a picker with two sources: **Symbols** (every dictionary symbol as a thumbnail) and
+    **Art** (the shared `RegionPicker`, `scoped`, over `data.pickSheets` — the list `/config`
+    already loads for card graphics; its × is the default).
+  - **Thumbnails** (`InfoPicture.svelte`): an art picture or a sprite symbol goes through Invisible
+    Symbols' `SymbolSpritePreview` over a frame index of the project's sheets, then the engine's
+    built-in ones, read when the card's body is on screen (a folded card reads nothing). A rig
+    symbol is a still: `RigStills.svelte` draws each wanted (bundle, animation) once through ONE
+    hidden `SymbolRigPreview` and keeps the image, so the picker never opens a WebGL context per
+    tile (the ~16-context cap); `SymbolRigPreview` gained an optional `onFailed`. A symbol with no
+    static art, a flipbook static (the game's `infoManifest` draws only a sprite or a rig) or a
+    rig that cannot be read shows its id in a dashed box.
+  - **Symbol art** (`+page.server.ts` `symbolArt`, slots only — two more reads: the symbols doc and
+    the published symbol defaults, a failed read ⇒ ids): `infoPictures.ts` `infoSymbolArt` = the
+    symbols doc's `static` cell over the published defaults, else the kind's committed ones, a
+    default rig by its `previewKey` — the rule `/symbols` `effectiveCell` and the Scene Editor's
+    reel preview follow.
+  - **Page look**: the theme row has Heading and Background colours beside Title / Text / Accent
+    (each shows the colour the game falls back to; opening a picker and closing it unchanged stores
+    nothing) and an Opacity slider (0–100%). A second row, **Page bottom**, has one number field
+    per `INFO_LAYOUT_KINDS` entry (placeholder `INFO_PAGE_DEFAULT_BOTTOM`, reset icon, InfoTip),
+    buffered like the text fields. `info.theme` issues (opacity range, a bottom over 900) show
+    under the rows; a rule's picture issues show on its card — an author rule's too
+    (`infoCustomBlockIssues`: the validator names it by its `custom` index).
+  - **Preview**: pictures at their size and side (`infoPictureBox`, `INFO_PICTURE_SCALE`), heading
+    colour, the background colour and opacity over a chequered stand-in for the game
+    (`infoDimCss`), and under it a frame of one layout's default reference screen
+    (`DEFAULT_LAYOUT_PROFILE`) with the page above the HUD strip (`infoPageFrame`); the layout is
+    picked on the frame or by focusing a bottom field.
+  - **`symbols/spriteIndex.ts`** `spriteIndexOf` — the frame index as a pure function (first sheet
+    wins; manifest-scoped, source-scoped, bare and unique-stem keys). `/symbols/+page.svelte`
+    builds its index with it too (review follow-up below).
+  - **Verified:** `check:game-info-config` (51 checks; new: symbol art, rig refs, picture state and
+    name, picture boxes, an author rule's issues, colours, dim, opacity, page frame, the frame
+    index, wiring), `pnpm check:game-info`, `check:game-config-family` (580),
+    `check:svelte --only apps/launcher-api` at baseline 44, `check:undefined-names`, eslint +
+    prettier on changed files, `pnpm --filter launcher-api build`. In Chromium (DPR 2) through a throwaway Vite harness
+    mounting the real `GameInfoSection` on the Book of Thermopylae preset — not the signed-in page,
+    which needs a DB; the project's two atlases were MOCKED from the engine's vendored sheets and
+    one symbol's static was pointed at the vendored `reelhouse` rig: pick a symbol, pick an atlas
+    region, size / side, remove, reset, a rule with no default, an author rule, heading and
+    background colours, opacity, page bottoms, the four validation messages, read-only; no console
+    error. The signed-in page, a real project's atlases and rigs, and a save are owner-verify-owed.
+  - **Gaps:** rig thumbnails need `/api/editor/rig`, which is gated to the Editor tool only (every
+    role with Game Config has it today; a user granted Game Config alone sees ids). A rig whose
+    static animation is invisible at its first frame gives an empty still. The frame uses the
+    default reference screens, not a project's authored layout profile.
+
+- 2026-12-04 — **Game info pages Phase 5 schema: pictures, page height, colours**
+  (`docs/design/game-info-pages.md` §7.1; branch `claude/fervent-feynman-frak4r`; runtime half in
+  [engine.md](engine.md)).
+  - **`gameInfo.ts`:** a block's `icon` (symbol id) is now `picture` — `{ kind: 'symbol', id }` |
+    `{ kind: 'art', key: '<manifest>::<region>' }`, and `{ kind: 'none' }` on an override to remove
+    a default — with `pictureSize` (small / medium / large) and `pictureSide` (left / right /
+    above) on overrides and author blocks. An old doc's `icon: 'S'` normalizes to the symbol
+    picture. Generated blocks get default pictures (wild, scatter, the trigger on FREE SPINS /
+    AWARD / RETRIGGER, the expanding symbol or the book, expanding / growing wild, a coin on Hold
+    and Win, the pot's symbol; which of them need the symbol dealt: the review-fix entry above). `info.theme` gains `headingColor`,
+    `backgroundColor`, `backgroundAlpha` and `bottom` per coded layout kind (`INFO_LAYOUT_KINDS`;
+    defaults `INFO_PAGE_DEFAULT_BOTTOM`). Validator: alpha outside 0–1, a bottom over the layout's limit, an art
+    key that names no manifest (errors); a symbol picture naming no symbol (warning). Helpers:
+    `infoPictureLayout`, `infoPageBottom`, `parseInfoArtKey`, `gameInfoArtRefs`.
+  - **`/config` (`gameInfoDoc.ts`):** `setBlockIcon` → `setBlockPicture` + `setBlockPictureLayout`;
+    new `setInfoBackgroundAlpha`, `setInfoPageBottom`; `setInfoTheme` takes `headingColor` /
+    `backgroundColor`; `InfoBlockRow` has `picture` / `generatedPicture` / `pictureSize` /
+    `pictureSide`. The UI for all of it is the entry above.
+  - Gates: `check:game-info` §8 (pictures, theme, validator, migration), `check:game-info-config`
+    (the new setters), `check:game-info-art` (rule 8 through the real exporter); harvest unchanged
+    (pictures carry no text).
+
 - 2026-12-01 — **Game info pages: code-review fixes** (`docs/design/game-info-pages.md`; branch
   `claude/fervent-feynman-frak4r`). Ships in the runtime (engine status has the runtime half).
   - **`gameInfo.ts`:** default page order paytable → rules → author pages → paylines (INFO opens on

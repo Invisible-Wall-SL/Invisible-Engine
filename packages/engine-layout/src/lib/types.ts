@@ -13,6 +13,7 @@ import type { EffectParamValue } from 'engine-fx';
 
 import type { BlendMode } from './blendMode';
 import type { CoverFit } from './coverTransform';
+import type { SpriteBoxFit } from './spriteBoxFit';
 import type { KindCapabilities } from './kindCapabilities';
 import type { EditorGuideSet } from './editorGuides';
 import type { StoredResolutionTierId } from './resolutionTiers';
@@ -483,7 +484,8 @@ export const EVENT_CUE_PREFIX = 'event:';
  * `frame` holds a flipbook on one frame. `animTime` holds a rig animation at a point (0 = first
  * frame, 1 = last), over whatever the rig is playing, firing none of its events. `bone` offsets one
  * bone of a rig on top of whatever it is playing. `fxParam` sets one exposed parameter of a placed
- * effect (Invisible FX Step 2, `fxNodeParams.ts`): absolute, not relative to anything.
+ * effect (Invisible FX Step 2, `fxNodeParams.ts`): absolute, not relative to anything. `width` sets
+ * a rect's width in px, absolute too, its corners kept round (a level bar that grows as a coded one).
  */
 export const VALUE_BINDING_TARGETS = [
 	'x',
@@ -499,6 +501,7 @@ export const VALUE_BINDING_TARGETS = [
 	'animTime',
 	'bone',
 	'fxParam',
+	'width',
 ] as const;
 export type ValueBindingTarget = (typeof VALUE_BINDING_TARGETS)[number];
 
@@ -621,6 +624,13 @@ export interface SpriteNode extends BaseNode {
 	 * ratio draws exactly as before. Absent ⇒ stretch (parity).
 	 */
 	keepAspect?: boolean;
+	/**
+	 * Which axes of `width × height` the art fills (`spriteBoxFit.ts`): `'width'` / `'height'` fill
+	 * that axis and keep the art's ratio on the other, `'none'` draws the art at its natural size
+	 * (× `scale`) whatever the box. `keepAspect` applies only while both axes fill. Absent ⇒ both
+	 * axes stretch to the box (parity).
+	 */
+	boxFit?: SpriteBoxFit;
 	/**
 	 * Draw the frame as a 9-slice: its corners keep their art size and its edges and centre
 	 * `stretch` or `tile` to fill `width × height`. The insets are the ART's (the region's slice,
@@ -835,7 +845,26 @@ export interface RectNode extends BaseNode {
 	borderWidth?: number;
 	/** Border colour (hex int). Absent ⇒ black. */
 	borderColor?: number;
+	/** The fill's own opacity, 0..1, the border staying solid (a coded plate's `backgroundAlpha`).
+	 *  Absent ⇒ 1 (parity). The node's `alpha` fades the whole rect, border included. */
+	fillAlpha?: number;
+	/**
+	 * Draw another shape in the same box, with the same fill and border. `wedge`: a slice of the
+	 * circle filling the box (radius half its width), centred on straight up — one of
+	 * {@link slices} equal slices, a wheel segment. `triangle`: pointing down, its base along the
+	 * top edge and its tip at the bottom middle. Absent ⇒ the rectangle (parity); `borderRadius`
+	 * applies to the rectangle only.
+	 */
+	shape?: RectShape;
+	/** `wedge` only: how many equal slices make the whole circle. Absent or below 1 ⇒ 1, the disc. */
+	slices?: number;
 }
+
+/** The shapes a rect node can draw besides the rectangle ({@link RectNode.shape}). */
+export type RectShape = 'wedge' | 'triangle';
+
+/** {@link RectShape}, as a runtime list. */
+export const RECT_SHAPES = ['wedge', 'triangle'] as const satisfies readonly RectShape[];
 
 /**
  * A placement that references a {@link ComponentDef} (the prefab tier — see
@@ -846,7 +875,10 @@ export interface RectNode extends BaseNode {
 export interface ComponentInstanceNode extends BaseNode {
 	kind: 'componentInstance';
 	componentId: string;
-	/** Pin a specific {@link ComponentDef.version}; omit = latest. */
+	/**
+	 * @deprecated Ignored: every placement draws the latest def (§8.9, owner decision 2026-12-03).
+	 * Older saved docs carry it; the editor strips it on load so the next save drops it.
+	 */
 	componentVersion?: number;
 	/** Author-set overrides for the component's {@link ComponentParam}s. */
 	params?: Record<string, unknown>;
@@ -1258,8 +1290,9 @@ export interface FlipbookNode extends BaseNode {
 /** How a {@link RepeaterNode} arranges its per-item instances. */
 export interface RepeaterLayout {
 	/** `row` lays every item out along +x; `column` along +y; `grid` wraps to a new row every
-	 *  `columns` items. */
-	direction: 'row' | 'column' | 'grid';
+	 *  `columns` items. `radial` (count mode only): every item on the group's centre, item k turned
+	 *  (k − 1) × 360 / N degrees clockwise, the first straight up — a wheel's segments. */
+	direction: 'row' | 'column' | 'grid' | 'radial';
 	/** Pixel gap ADDED between adjacent items (both axes for a grid). */
 	gap: number;
 	/** Grid only — items per row before wrapping to the next row. Ignored for `row` / `column`. */
@@ -1275,6 +1308,8 @@ export interface RepeaterLayout {
 /**
  * A repeater's SCROLL viewport: the laid-out items are clipped to `width` × `height` (the group the
  * node's anchor is read against) and scroll vertically by wheel and drag when they overflow it.
+ * A layout's {@link NodeOverride} `width` / `height` replace them on that layout
+ * (`repeaterViewportSize`).
  */
 export interface RepeaterScroll {
 	/** The viewport height (px, node space). */
@@ -1809,6 +1844,12 @@ export interface LayoutDoc {
 	 * (2D art) or `publishedModelTiers` (3D models); a 3D project may also store `ultra` / `quarter`.
 	 */
 	resolutionTiers?: StoredResolutionTierId[];
+	/**
+	 * Screens the author deleted that the engine has a built-in twin for (`screenHasBuiltIn`): the
+	 * game draws nothing in their place. Written by the Scene Editor's delete and dropped when a
+	 * screen of that id is back. Absent ⇒ every missing screen keeps its built-in (parity).
+	 */
+	removedScreens?: string[];
 	updatedAt: string;
 }
 
@@ -1878,7 +1919,7 @@ export interface ComponentDef {
 	/** Stable, unique id (e.g. `'baseGameOverlays'`). */
 	id: string;
 	name: string;
-	/** Bumped on edit; an instance pins a {@link ComponentInstanceNode.componentVersion}. */
+	/** Bumped on save; the Component Editor keeps each saved version as history. */
 	version: number;
 	scope: 'shared' | 'project';
 	category: ComponentCategory;

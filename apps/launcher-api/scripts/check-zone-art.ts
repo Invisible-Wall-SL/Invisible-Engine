@@ -1662,8 +1662,8 @@ mock.module('pixi-svelte', { namedExports: { getRigLoadScale: () => 1 } });
 	const shippedProps = await exportEditorArt(CLIENT, project);
 	ok('13. the export walks it with the rest (no art of its own to ship)', !!shippedProps);
 
-	// A pinned root's own pinned pieces ship at their versions, not at their latest: the project's
-	// slope, v1 placed by myBridge v2 while the slope's latest is v2.
+	// A pinned root's pieces draw their latest, as a placement does (§8.9): the project's slope,
+	// placed with a legacy v1 pin by myBridge v2 while the slope's latest is v2, ships no v1.
 	const slope = (version: number, color: number) => ({
 		...structuredClone(BRIDGE_PROP_DEF),
 		id: 'mySlope',
@@ -1697,11 +1697,10 @@ mock.module('pixi-svelte', { namedExports: { getRigLoadScale: () => 1 } });
 		loadComponentForGame(id, project, version),
 	);
 	ok(
-		'13. a piece the pinned root pins ships at that version beside the root (rule 8)',
+		'13. a piece the pinned root places rides the closure at its latest; only the root ships pinned',
 		withPieces.ids.includes('mySlope') &&
-			withPieces.pinned.some((d) => d.id === 'myBridge' && d.version === 2) &&
-			withPieces.pinned.some((d) => d.id === 'mySlope' && d.version === 1) &&
-			!withPieces.pinned.some((d) => d.id === 'mySlope' && d.version === 2),
+			withPieces.pinned.length === 1 &&
+			withPieces.pinned.some((d) => d.id === 'myBridge' && d.version === 2),
 		JSON.stringify(withPieces.pinned.map((d) => `${d.id}@${d.version}`)),
 	);
 

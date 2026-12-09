@@ -2,9 +2,12 @@
 	import { Container, Text } from 'pixi-svelte';
 	import { respinCellKey, SYMBOL_SIZE, type HoldAndWinCell } from 'engine-game';
 
+	import BoardStampView from './BoardStampView.svelte';
 	import Symbol from './Symbol.svelte';
+	import { boardStamp } from '../game/boardStamps.svelte';
 	import { coinLabelPops, type CoinLabelPopCue } from '../game/coinLabel';
 	import { boardDimensions } from '../game/gameConfig';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { respinHeldState } from '../game/respinLanding';
 	import { getSymbolSeat } from '../game/stateGame.svelte';
 	import {
@@ -61,10 +64,15 @@
 	const drawnState = $derived(
 		respinHeldState(cellState, props.cell.symbol.name, stateRespinBoard.landed.includes(key)),
 	);
-	/** A coin board's tally: a coin that pays nothing dims, and a `perLine` coin shows its ×N. */
+	/**
+	 * A coin board's tally: a coin that pays nothing dims, and a `perLine` coin shows its ×N — as the
+	 * Line Multiples' component (`boardStamp`), else the coded mark, unless the author deleted the
+	 * Line multiples screen.
+	 */
 	const DIMMED_ALPHA = 0.35;
 	const alpha = $derived(stateRespinBoard.dimmed.includes(key) ? DIMMED_ALPHA : 1);
 	const mark = $derived(stateRespinBoard.marks[key]);
+	const markStamp = $derived(boardStamp('lineMultiple'));
 
 	/**
 	 * The authored label pops (`coinLabel.animation`): one as the coin sticks (`coinStick`), one each
@@ -107,18 +115,26 @@
 		oncomplete={() => completeHeldBeat(key)}
 	/>
 	{#if mark && !vacant}
-		<Container x={SYMBOL_SIZE * 0.32} y={-SYMBOL_SIZE * 0.32}>
-			<Text
-				anchor={0.5}
-				text={mark}
-				style={{
-					fontFamily: 'Arial',
-					fontWeight: 'bold',
-					fontSize: Math.round(SYMBOL_SIZE * 0.2),
-					fill: 0xffe14d,
-					stroke: { color: 0x000000, width: 4 },
-				}}
+		{#if markStamp}
+			<BoardStampView
+				component={markStamp}
+				id={`lineMultiple-${key}`}
+				params={{ reel: props.cell.reel, row: props.cell.row, mark }}
 			/>
-		</Container>
+		{:else if !pieceRemoved('lineMultiples')}
+			<Container x={SYMBOL_SIZE * 0.32} y={-SYMBOL_SIZE * 0.32}>
+				<Text
+					anchor={0.5}
+					text={mark}
+					style={{
+						fontFamily: 'Arial',
+						fontWeight: 'bold',
+						fontSize: Math.round(SYMBOL_SIZE * 0.2),
+						fill: 0xffe14d,
+						stroke: { color: 0x000000, width: 4 },
+					}}
+				/>
+			</Container>
+		{/if}
 	{/if}
 </Container>

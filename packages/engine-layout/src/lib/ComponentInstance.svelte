@@ -71,7 +71,7 @@
 	} from 'utils-event-emitter';
 
 	import LayoutNodeView from './LayoutNodeView.svelte';
-	import { resolveComponent, warnPinNotHonoured } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import {
 		getComponentNestState,
 		setComponentNestState,
@@ -123,6 +123,7 @@
 	import { getComponentSignalScope, setComponentSignalScope } from './componentSignalScopeContext';
 	import { isTapArmed } from './signalGates';
 	import { isCompleteOnLoadedEnabled, loadedSignalOf } from './completeOnLoaded';
+	import { visibleSourceBindingOf } from './engineBindings';
 	import { getFlowComplete } from './registerFlowComplete';
 	import { getTapPortal } from './tapPortalContext';
 	import { ComponentTimelinePlayer, instanceTimelineDocs } from './componentTimelines';
@@ -201,14 +202,8 @@
 	// below) are plain reads, not `$derived` (which would also be read at init by
 	// `setContext` and so never update anyway → Svelte's `state_referenced_locally`).
 	//
-	// `resolveComponent` honours a version pin EXACTLY when that version is registered
-	// (§8.9 v2 multi-version store, pin-by-default): the instance renders the precise
-	// def `node.componentVersion` was authored against. When the pinned version isn't
-	// registered it falls back to the latest def (parity — same as before history
-	// existed) and flags `versionMismatch` rather than pretending it is the pinned
-	// version. The pin is NEVER mutated here and the def is NEVER auto-upgraded.
-	const resolution = resolveComponent(node.componentId, node.componentVersion);
-	const def = resolution.def;
+	// Always the latest registered def (§8.9: placements follow the latest saved def).
+	const def = getComponent(node.componentId);
 
 	// Nesting guard (§8.9): cap depth at `MAX_COMPONENT_DEPTH` levels and refuse a transitive cycle
 	// (a component instancing itself). `parentNest` is a stable context value, so
@@ -219,7 +214,6 @@
 	const allowed = !!def && !isCycle && !depthExceeded;
 
 	$effect(() => {
-		warnPinNotHonoured(node.componentId, resolution);
 		if (!def) {
 			console.warn(`[engine-layout] no component registered for id '${node.componentId}'.`);
 		} else if (isCycle) {
@@ -348,7 +342,13 @@
 	// returned unsubscribe is the effect cleanup). No source/provider ⇒ `liveValue`
 	// stays undefined and the provided params equal B1's static map exactly (parity
 	// — the `value` getter below then never appears).
-	const source = typeof staticParams['source'] === 'string' ? staticParams['source'] : undefined;
+	// A `{key}` in it reads the instance's params, else the enclosing one's, as an input's `source`
+	// does: a Wheel Label repeated per prize reads `wheel.prize.{index}.label`. No `{` ⇒ the name
+	// verbatim (parity).
+	const source =
+		typeof staticParams['source'] === 'string'
+			? expandSourceTemplate(staticParams['source'], sourceParams)
+			: undefined;
 	// Flow value dataflow (design doc §11.4): resolve the display's feed NAME through the Flow
 	// interpreter's authored value-binding overrides before the store lookup, so an authored value
 	// edge redirects which registered `ValueSource` this display subscribes to (a subscription
@@ -449,16 +449,26 @@
 	// registered source changes and tears down on unmount. No source ⇒ `liveVisible`
 	// stays `true` and NO wrapper is added below — the output is byte-identical to
 	// today (parity, same discipline as `value`/`disabled`/`active`).
-	const visibleSourceKey =
-		typeof staticParams['visibleSource'] === 'string' ? staticParams['visibleSource'] : undefined;
+	// `none` reads as no key: always shown, whatever the def's default feed.
+	const visibleSourceKey = visibleSourceBindingOf(staticParams) || undefined;
 	const visibilitySource: BoolSource | undefined = visibleSourceKey
 		? getComponentVisibility(visibleSourceKey)
 		: undefined;
 	let liveVisible = $state(true);
+	// A source re-emits on every change to what it reads, often with the value it already had. Only a
+	// real change counts, and only a hidden → visible one puts a started state machine back on its
+	// entry states (inputs kept, so it lands at once on what they say); a repeat changes nothing.
 	$effect(() => {
 		if (!visibilitySource) return;
 		return visibilitySource.subscribe((value) => {
+			const was = untrack(() => liveVisible);
+			if (value === was) return;
 			liveVisible = value;
+			if (value && stateMachineRunner && stateMachineStarted) {
+				stateMachineRunner.reset();
+				applyStateMachine();
+				notifyFlowInstance();
+			}
 		});
 	});
 
@@ -693,6 +703,9 @@
 	const restart = getContextRestart();
 	const restarted = (): unknown => restart?.();
 	onRestart(restart, restartInstance);
+	// The screen this instance is mounted in, which tags its open-bus subscriptions
+	// (`componentSignalListeners`).
+	const hostSceneId = getSceneIdContext();
 	// The tap surface arms once its gate signal has fired (or immediately when none is set). Reactive
 	// so the tap-registration `$effect` below re-runs when the arming signal fires (e.g. intro done).
 	const tapArmed = $derived(isTapArmed(tapArmSignal, firedSignals));
@@ -735,7 +748,7 @@
 						// Also record the fire on the per-instance bus so a `hiddenUntilSignal`/`tapArmAfterSignal`
 						// gate can key on a game signal (e.g. `win`), not only a rig `completeSignal`.
 						fireComponentSignal(signalKey);
-					}),
+					}, hostSceneId),
 				);
 			}
 			// Gate-only signals: a `hiddenUntilSignal`/`tapArmAfterSignal` keyed on a registered signal that
@@ -748,7 +761,7 @@
 				unsubs.push(
 					source.subscribe((scope) => {
 						if (hears(scope)) fireComponentSignal(signalKey);
-					}),
+					}, hostSceneId),
 				);
 			}
 			return () => {
@@ -969,7 +982,7 @@
 				unsubs.push(
 					getComponentSignal(signal).subscribe((scope) => {
 						if (hears(scope)) fireComponentSignal(signal);
-					}),
+					}, hostSceneId),
 				);
 			}
 			return () => {
@@ -1112,7 +1125,6 @@
 			? createFlowInstanceHandle({
 					instanceId: untrack(() => node.id),
 					componentId: untrack(() => node.componentId),
-					version: untrack(() => node.componentVersion),
 					sceneId: getSceneIdContext(),
 					inputs: componentInputs(def),
 					shown: () => untrack(() => selfVisible),

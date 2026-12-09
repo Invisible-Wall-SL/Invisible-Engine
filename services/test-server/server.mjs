@@ -136,6 +136,42 @@ let refreshPending = false;
  *  whatever the previous good pass built — nothing at all after a failed boot. `at` = epoch ms. */
 let lastHydrate = { succeeded: false, at: 0, error: 'not hydrated yet' };
 
+/**
+ * The DEBUG build of a runtime release (`__IE_DEBUG__` on: the in-game Invisible Debug menu and its
+ * "Force outcome" window), stored inside the release as `_runtime/<id>@<version>/_debug/`. Only an
+ * AUTHORING boot (`ie_authoring=1`) is sent to it (`/<gameKey>/_debug/`); players are served the
+ * release itself, so the bundle they load is byte-for-byte what it was. Not hydrated with the
+ * release: it is read the first time an author opens a game on it, so a release nobody authors
+ * costs no memory. runtimeKey -> Promise of its files map (empty for a release built without one).
+ */
+const DEBUG_DIR = '_debug';
+let debugRuntimeBundles = new Map();
+/** The last hydrate's reader, which the lazy debug read goes through. */
+let runtimeSource = null;
+
+const debugRuntimeFor = (runtimeKey) => {
+	if (!runtimeSource) return Promise.resolve({});
+	let load = debugRuntimeBundles.get(runtimeKey);
+	if (!load) {
+		load = runtimeSource
+			.readFiles(`_runtime/${runtimeKey}/${DEBUG_DIR}`)
+			.then((entries) => {
+				const files = Object.fromEntries(entries);
+				console.info(
+					`[test-server] loaded the debug build of '_runtime/${runtimeKey}' — ${entries.length} file(s)`,
+				);
+				return files;
+			})
+			.catch((e) => {
+				console.error(`[test-server] reading the debug build of '${runtimeKey}' failed:`, e);
+				debugRuntimeBundles.delete(runtimeKey);
+				return {};
+			});
+		debugRuntimeBundles.set(runtimeKey, load);
+	}
+	return load;
+};
+
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'text/javascript; charset=utf-8',
@@ -448,7 +484,8 @@ async function* walkLocal(dir) {
 /** Read manifest JSON + per-game files. Returns { games, readJson(key), readFiles(key, previous) }
  *  where readFiles yields [relPath, { body, contentType, etag }] for a game's bundle. `previous` is
  *  the files map already in memory for that key: in R2 mode an object whose ETag is unchanged is
- *  reused instead of downloaded, so a refresh costs LIST calls plus whatever actually changed. */
+ *  reused instead of downloaded, so a refresh costs LIST calls plus whatever actually changed.
+ *  `skip` leaves out every file whose relPath starts with it (a release's `_debug/` build). */
 async function loadSource() {
 	if (LOCAL_DIR) {
 		const manifest = JSON.parse(await readFile(join(LOCAL_DIR, 'games.json'), 'utf8'));
@@ -462,12 +499,13 @@ async function loadSource() {
 					throw e;
 				}
 			},
-			readFiles: async (key) => {
+			readFiles: async (key, _previous, skip) => {
 				const out = [];
 				const base = join(LOCAL_DIR, key);
 				try {
 					for await (const file of walkLocal(base)) {
 						const rel = relative(base, file).split(sep).join('/');
+						if (skip && rel.startsWith(skip)) continue;
 						out.push([rel, { body: await readFile(file), contentType: mimeFor(rel) }]);
 					}
 				} catch (e) {
@@ -497,7 +535,7 @@ async function loadSource() {
 				throw e;
 			}
 		},
-		readFiles: async (key, previous = {}) => {
+		readFiles: async (key, previous = {}, skip) => {
 			const listed = [];
 			const prefix = `${BUNDLE_PREFIX}${key}/`;
 			let token;
@@ -506,7 +544,9 @@ async function loadSource() {
 					new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
 				);
 				for (const obj of list.Contents ?? []) {
-					if (!obj.Key.endsWith('/')) listed.push(obj);
+					if (obj.Key.endsWith('/')) continue;
+					if (skip && obj.Key.slice(prefix.length).startsWith(skip)) continue;
+					listed.push(obj);
 				}
 				token = list.IsTruncated ? list.NextContinuationToken : undefined;
 			} while (token);
@@ -683,7 +723,11 @@ async function hydrateOnce() {
 			continue;
 		}
 		nextRuntimeBundles[runtimeKey] = Object.fromEntries(
-			await source.readFiles(`_runtime/${runtimeKey}`, own(runtimeBundles, runtimeKey)),
+			await source.readFiles(
+				`_runtime/${runtimeKey}`,
+				own(runtimeBundles, runtimeKey),
+				`${DEBUG_DIR}/`,
+			),
 		);
 		const n = Object.keys(nextRuntimeBundles[runtimeKey]).length;
 		if (n === 0)
@@ -750,6 +794,13 @@ async function hydrateOnce() {
 	registry = nextRegistry;
 	bundles = nextBundles;
 	runtimeBundles = nextRuntimeBundles;
+	runtimeSource = source;
+	// A versioned release is immutable, so its debug build stays read; the flat layout is re-read.
+	debugRuntimeBundles = new Map(
+		[...debugRuntimeBundles].filter(
+			([runtimeKey]) => own(nextRuntimeBundles, runtimeKey) && runtimeKey.includes('@'),
+		),
+	);
 	runtimePointers = nextPointers;
 	retiredImmutable = nextRetired;
 	retiredGameImmutable = nextRetiredGames;
@@ -979,23 +1030,45 @@ const handleRequest = async (req, res) => {
 		// A game with a `runtime` is served from the shared generic bundle; otherwise
 		// from its own per-key files. Resolving via the registry keeps an unknown key 404.
 		const meta = own(registry, gameKey);
-		const files = meta
+		const releaseFiles = meta
 			? meta.runtime
 				? own(runtimeBundles, meta.runtimeKey)
 				: own(bundles, gameKey)
 			: undefined;
+		// `/<gameKey>/_debug/…` is the release's debug build (see `DEBUG_DIR`); a release built
+		// without one serves its own files there, so the game still boots, without the debug menu.
+		const debugPath = Boolean(meta?.runtime) && segments[1] === DEBUG_DIR;
+		const debugFiles = debugPath ? await debugRuntimeFor(meta.runtimeKey) : undefined;
+		const debug = Boolean(debugFiles && own(debugFiles, 'index.html'));
+		const files = debug ? debugFiles : releaseFiles;
 		if (files) {
 			// The shell's URLs are relative (`./_app/…`), so `/<gameKey>` without the slash would
 			// resolve them against `/` and load nothing. Send it to the folder, query and all.
-			if (segments.length === 1) {
-				res.writeHead(301, { Location: `/${gameKey}/${url.search}`, 'Content-Length': 0 });
+			if (segments.length === (debugPath ? 2 : 1)) {
+				const folder = debugPath ? `/${gameKey}/${DEBUG_DIR}/` : `/${gameKey}/`;
+				res.writeHead(301, { Location: `${folder}${url.search}`, 'Content-Length': 0 });
 				return res.end();
 			}
-			const rel = segments.slice(1).join('/') || 'index.html';
+			const rel = segments.slice(debugPath ? 2 : 1).join('/') || 'index.html';
+			// An authoring boot of a runtime game plays the release's debug build, when it has one.
+			if (
+				meta.runtime &&
+				!debugPath &&
+				rel === 'index.html' &&
+				url.searchParams.get('ie_authoring') === '1' &&
+				own(await debugRuntimeFor(meta.runtimeKey), 'index.html')
+			) {
+				res.writeHead(302, {
+					Location: `/${gameKey}/${DEBUG_DIR}/${url.search}`,
+					'Cache-Control': 'no-store',
+					'Content-Length': 0,
+				});
+				return res.end();
+			}
 			const file =
 				own(files, rel) ??
 				(rel.endsWith('/') ? own(files, `${rel}index.html`) : undefined) ??
-				(rel.startsWith('_app/immutable/')
+				(rel.startsWith('_app/immutable/') && !debug
 					? own(
 							(meta.runtime
 								? own(retiredImmutable, meta.runtime)
@@ -1023,7 +1096,9 @@ const handleRequest = async (req, res) => {
 						? 'public, max-age=31536000, immutable'
 						: 'no-store, must-revalidate',
 					// Which runtime release answered — what the release/rollback checks compare.
-					...(meta.runtime ? { 'X-Runtime-Release': meta.runtimeKey } : {}),
+					...(meta.runtime
+						? { 'X-Runtime-Release': debug ? `${meta.runtimeKey}/${DEBUG_DIR}` : meta.runtimeKey }
+						: {}),
 				};
 				if (req.method === 'HEAD') {
 					res.writeHead(200, headers);

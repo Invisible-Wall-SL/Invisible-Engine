@@ -4,7 +4,7 @@
 >
 > Companion tool: [Scene Editor status](./editor.md) — since Rive plan Phase 4a (2026-10-13) this tool **is** the Scene Editor's Components side: `/editor` places instances on screens and authors the `ComponentDef`s on the same stage. This file keeps the component-authoring story; navigation between the two sides is in the editor status.
 
-**One-line state:** Built, now the **Components side of `/editor`** (`/editor?view=components`; the old `/components` redirect route is removed) — authoring (instances/params/signals), per-project "This game's defaults" with version history, and pin-by-default multi-version defs are on `main`. **Component timelines** (Animate mode on the Components side, Rive plan Phase 4b) are on `main`. The per-component **state machine** (Phase 5) is built: **5a** (2026-10-13, in review) adds `inputs` + `stateMachine` to the `ComponentDef`, folds `signals` into trigger inputs, and runs one interpreter per placed instance; **5b** (2026-10-13, in review, stacked on 5a) is the State Machine panel in Animate, the Inputs block and the stage preview — ⏳ not browser-verified.
+**One-line state:** Built, now the **Components side of `/editor`** (`/editor?view=components`; the old `/components` redirect route is removed) — authoring (instances/params/signals), per-project "This game's defaults" with version history, and multi-version def history are on `main`; since 2026-12-03 every placement draws the latest saved def (no pins). **Component timelines** (Animate mode on the Components side, Rive plan Phase 4b) are on `main`. The per-component **state machine** (Phase 5) is built: **5a** (2026-10-13, in review) adds `inputs` + `stateMachine` to the `ComponentDef`, folds `signals` into trigger inputs, and runs one interpreter per placed instance; **5b** (2026-10-13, in review, stacked on 5a) is the State Machine panel in Animate, the Inputs block and the stage preview — ⏳ not browser-verified.
 
 ## Current state
 Authoring for **components** (prefabs), mounted inside `/editor` as its Components side (`routes/(app)/editor/ComponentWorkspace.svelte`) — launcher-native, full-page, SSR off, gated on the **`editor`** tool (the `componentEditor` registry entry is kept: its card opens `/editor?view=components`, doc slug `component-editor`, lease key `componentEditor`). `/editor?component=<id>` opens one component; the old `/components` route is a 307 redirect (`routes/(app)/components/+server.ts` via `$lib/componentLinks.ts`) that keeps every other query param. Storage, versioning and format are unchanged (`componentStorage.ts`). Components load for the active client/project (project shadows shared shadows built-in); **Save** always writes a project-scoped component: a shared or built-in draft saves as the project's copy under the same id (`componentSave.client.ts`); only **Promote to shared** writes `_shared/`.
@@ -19,7 +19,7 @@ Shipped capabilities on `main`:
 - **Declare the engine contract** (the "Component variables" block) — **Engine params** (curated catalog: bet/win/balance/…), **Your params** (custom author inputs: string/image/number/color/boolean, with per-param defaults, bound to a node's image/tint/text/font/size/colour), and **Signals** (the kind's engine signals, grouped by family, or any Flow cue name; declare-only, since cue fields are free text). **scoped by** names the param a placement's signal scope comes from (Phase 12a). Text nodes have an **Expose as params** shortcut.
 - **Per-instance engine bindings** (Flow-driven-game Phase 6, 2026-06-30) — any placed instance can be made clickable (`action`) or lifecycle-gated (`visibleSource`) without the def declaring the param (shared `engineBindings.ts` + an "Engine bindings" tray in `EditorProperties`); UI for `visibleFor` / `screenAnchor` / custom-param `options`; and **per-instance signal rebinding** (`cueSignalOverrides` — override which engine signal drives a rig cue, e.g. `win` vs `bigWin`).
 - **Button-state-driven rig animations** (2026-06-25) — `RigNode.stateAnimations` (hover/pressed/selected/disabled/spinning cascade), authored via "Plays on button state"; blank-default rig = a state-only overlay over a resting button image. A state can be ticked **play to end** (2026-11-30): its clip plays in full on every entry, even after the state ends.
-- **Versioning** — pin-by-default with a **true multi-version store** (v2): a changed save bumps `version` AND retains every historical `<id>.v<N>.json` snapshot, so an instance resolves the EXACT def it pinned (editor preview, bake, and shipped game); a missing pin renders latest + a `versionMismatch` warning, never a silent upgrade. Outdated instances are **flagged** in the Scene Editor and updated per instance (never bulk). A **version browser** (top-bar `Version` dropdown + **Inspect** read-only + **Back to latest**) browses retained snapshots non-destructively.
+- **Versioning** — a changed save bumps `version` AND keeps every historical `<id>.v<N>.json` snapshot, as the component's history: the top-bar **Version** dropdown, **Inspect** (read-only) and **Back to latest** browse and restore them. A placement does NOT pin a version: since 2026-12-03 it always draws the latest saved def, in the Scene Editor, the bake and the game (owner decision; it reverses the 2026-06-05 pin-by-default rule, design §8.9). A placement's legacy `componentVersion` is ignored and dropped when the Scene Editor loads the doc. The one exact-version read left is the zone art's config pin (Salmons' `bridge#`, [arcade-prop-components](../design/arcade-prop-components.md) §6), shipped as the bundle's `componentVersions`.
 - **Promote to shared** (2026-06-24) — holders of the `componentPublish` capability (admin by default) get a top-bar button writing a `_shared/editor-components/<id>.json` snapshot; enforced server-side. The kept draft stays project-scoped and still shadows the shared copy.
 - **Skinnable coded parts** (2026-10-02, Hold and Win 12c, #1006). A coded part whose catalog entry
   declares a `skin` takes the author's own nodes inside it: the Pot, the Respin Counter, the Jackpot
@@ -51,7 +51,7 @@ Shipped capabilities on `main`:
 
 ## Open items / next
 1. **Behaviour layer — per [rive-style-editor.md](../design/rive-style-editor.md)** (approved 2026-10-13; it supersedes the `BehaviorTrack`/`TweenStep` design in invisible-editor §8.5–8.7). Phase 4a (components in place) and Phase 4b (component timelines) are on `main`; Phase 5a (the state-machine format + runtime) and 5b (the State Machine panel) are on `main`; Phase 6a (listeners + events: format, runtime, validation, normalizer) is on `main`; 6b (the editor: Listeners, Events, On enter, the pointer preview and Events log) is in review; **next is Phase 7** (Flow instance nodes: the event pins — with their own pin id form, not the press pins' `containerEventDeclId`, plan §6.2). Open from 5b: the preview samples a state's timeline as last saved (an unsaved Timeline-tab edit shows after Save); conditions pick inputs by id (no picker for engine value sources yet — the **from** field is typed). Open from 4b: a component's own timelines are still project-scoped; since Phase 9d a timeline can be promoted to the shared library and placed on any component as a link, and the panel keys text, visibility and cues (see [editor status](editor.md) 2026-10-20, 9d). Anything needing branching/RGS math/stateful logic stays a coded `mount`.
-2. **Nesting depth capped at 3** (`MAX_COMPONENT_DEPTH`, cycle-guarded; 2 until 2026-10-23, when a counter inside a component needed 3) — widen only when a game needs it; the bake walks only top-level scene pins, not the transitive nested-pin closure: a nested pin draws the latest in the editor and the game alike (`commonoverlayproject`'s `potMeter` pins `c_xoq2r4ee` v4/v7 and `c_0jd2016q` v2 that way). Honouring them needs both the bake and the editor's pin loader to walk defs, and changes how such a game looks — an owner call.
+2. **Nesting depth capped at 3** (`MAX_COMPONENT_DEPTH`, cycle-guarded; 2 until 2026-10-23, when a counter inside a component needed 3) — widen only when a game needs it. A nested instance, like a placed one, draws the latest def (no pins since 2026-12-03).
 3. **Authoring gaps** — no autosave (unsaved drafts are in-memory only, discarded on close with a warning; "This game's defaults" is a second, separate manual save); authoring a SHARED component as its only copy, and a promote-from-Library-row affordance, are not built.
 4. **A per-project default only reaches a built game on its next publish/bake** — the bundle carries the map, so changing a default in the tool does not retroactively change an already-published game.
 5. **A scale value binding back at rest leaves the node at its last scale** — `foldBoundTransform`
@@ -110,6 +110,82 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-07 — **Locked Cell built-in** (Hold and Win only): the coded LOCKED plate as plain nodes
+  (a rect and a text on one 120-square cell box), which new games' Locked rows draw every locked
+  cell as. Edit a copy to restyle the plate; the board fits it to each cell. Detail:
+  [hold-and-win.md](hold-and-win.md) Recent changes, 2026-12-07.
+- 2026-12-07 — **Wedge and triangle rects, a radial repeater, and the wheel as components** (owner:
+  "make it a component, so I can author it").
+  - **Rect shape:** a rect's **shape** is a rectangle, a **wedge** (a slice of the circle in its
+    box, centred straight up; **slices in the circle** says how wide, and binds to a param such as
+    a repeater's `count`) or a **triangle** (pointing down). Fill, opacity and border as a rect's.
+    One geometry (`rectShape.ts`) for the game (`ShapedRect.svelte`) and the canvas.
+    `componentFields.ts` lists `shape` and `slices`.
+  - **Radial repeater:** a count repeater's direction can be **radial (a wheel)**: every segment's
+    box centred on the largest one's, each turned its share of a full circle about its centre
+    (`repeaterCountOffsets`; the canvas uses the same offsets). No gap.
+  - **Built-ins:** Prize Wheel, Wheel Segment, Wheel Label and Wheel Landed (Hold and Win only;
+    see `docs/status/hold-and-win.md`). A component instance's `source` param now fills `{param}`s
+    from its own params, else the enclosing instance's.
+  - **Sources:** `wheelPrizes`, `wheel.prize.{index}.look` and `wheel.prize.{index}.landed` are in
+    the binding catalog, so Bind to value and a repeater's **count from** offer them.
+- 2026-12-07 — **`visibleSource` can be turned off, and a re-fire keeps the state** (owner report on
+  the Enhancement Dial, which defaults to `enhancementsShow`). (1) The `visibleSource` dropdown now
+  offers **None — always visible** (`VISIBLE_SOURCE_NONE = 'none'`, `componentCatalog.ts`).
+  "(inherit default)" could not do this: clearing the param falls back to the def default. The
+  option is on every Hold and Win `visibleSource` (`HW_VISIBILITY_OPTIONS`), and the editor adds it to
+  any `visibleSource` dropdown, so a copy saved before it existed offers it too. The runtime reads the
+  param through `visibleSourceBindingOf`, which maps `none` to ungated. (2) The instance gate in
+  `ComponentInstance.svelte` ignores a source that re-emits the value it already had. Only a real
+  hidden → visible change puts a started state machine back on its entry states. Inputs are kept, so
+  the machine moves straight to the state they select. Pinned by `check:component-param-forwarding` §10.
+  The dial's `state` input is still 0 (Off) outside an enhanced feature, because that is the game's
+  feed, not the gate.
+- 2026-12-04 — **`inBonus` engine value** (owner request: "a way to understand if I am in the normal
+  game or the bonus game"). A new number source, 1 while any bonus is on screen — a free-spin game
+  type (`isFreeGameType`), a mode on the stack other than `basegame`, or the Hold and Win respin
+  board / counter — else 0. Registered in `apps/lines` `Game.svelte`, listed in
+  `ENGINE_PARAM_CATALOG` (so the input **from** dropdown and Bind to value offer it), pinned by
+  `check:respin-counter-text`. The signals for the moment of the switch already existed
+  (`freeSpinStart` / `freeSpinEnd`, `featureEnter` / `featureExit`).
+- 2026-12-04 — **Input "from" is a dropdown** (owner request: "impossible to know what variables are
+  available"). Component variables → Inputs: a bool / number input's **from** was a free-text box
+  with a datalist that, for a bool, listed only bool Flow variables (none in most projects), so it
+  suggested nothing. It is now a `<select>`: *(none — Flow sets it)*, the matching Flow variables,
+  every engine number value (`engineNumberSources()`, for bool inputs too, since
+  `coerceInstanceInput` takes 1 / 0), and **Custom…** for a typed name; an unlisted saved name
+  opens as Custom. `EditorProperties.svelte` only; the saved `ComponentInput.source` is unchanged.
+- 2026-12-03 — **Placements always draw the latest saved component** (owner request: "the Scene
+  Editor, and therefore the game, should always use the latest version saved in the Component
+  Editor"; reverses the 2026-06-05 pin-by-default decision, design §8.9).
+  - Engine: the registry (`registerComponents.ts`) keeps one def per id (the built-in-precedence
+    rule unchanged); `getComponent(id)` is the one lookup. `resolveComponent`,
+    `ComponentResolution`, `warnPinNotHonoured`, `collectComponentPins` and
+    `resolveComponentClosureWithPins` are gone; `ComponentInstance`, `LayoutNodeView`, the cue
+    walk and the Flow instance handle no longer read `componentVersion`.
+  - Ship chain: the doc bake (`/api/editor/doc`), the runtime bundle, the art export, the sound
+    reachability and the localization harvest resolve the latest closure only. The baked bundle
+    no longer carries `componentVersions`; the runtime bundle keeps the field for the zone art's
+    config-pinned prop versions only (`zoneArtPropSeeds`, read by `apps/lines` `zonePropOf`, never
+    registered). An older published bundle's pinned snapshots are ignored, so a republish is not
+    needed for a game to draw its latest defs — but a game only shows a def saved since its last
+    publish after it is republished.
+  - Scene Editor: no "pinned vN", no amber "Component vN available" note, no **↑ Update to
+    latest**, no outline "↑ vN" badge, no older versions loaded into the canvas map. A new
+    placement writes no `componentVersion`; a loaded doc's legacy ones are dropped
+    (`withoutComponentVersions`), so the next save cleans them. The type keeps the field as
+    `@deprecated` so older docs still read.
+  - Flow v2: an instance node is judged against the latest def (`FlowInstanceDecl` lost
+    `version`, `missing: 'version'` and `unpinned`; `withPlacedComponentVersions`,
+    `unpinnedProjection` and `docNamesInstance` are gone).
+  - Director: `mathLock` judges a placement by the latest def. The `components.update_art`
+    re-pin was removed on 2026-12-04 (ADR-0011 amendment): a def write reaches every instance.
+  - Kept: the Component Editor's version history and restore, `reconcileVersion`.
+  - Gates updated to the new rule (a legacy `componentVersion` resolves, ships and draws the
+    latest): `test-component-closure`, `test-cue-duration`, `check:editor-instance-parity`,
+    `check:flow-instance-nodes(-editor)`, `check:sound-reachability`, `check:art-scope`,
+    `check:zone-art`, `check:director-adapters`, `check-stock-asset-prune`, the current-games
+    republish fixture, `instanceNodes.fixture`.
 - 2026-11-30 — **Button state rig clips: "play to end"**.
   - The problem: **pressed** and **stop pressed** last only while the pointer is down (about
     100 ms). The spin starts on release, so **spinning** replaced the press clip a few frames

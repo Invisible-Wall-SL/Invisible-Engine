@@ -153,6 +153,7 @@ import {
 	setAppSetting,
 } from '$lib/server/appSettings';
 import { getEffectiveFleet, podControlConfigured, podStop, probeFleet } from '$lib/server/runpod';
+import { migrateFleetPod, relinkFleetPod, relinkOptions } from '$lib/server/podMigrate';
 import {
 	LAYOUT_PROFILE_DEFAULT_KEY,
 	getGlobalLayoutProfile,
@@ -253,7 +254,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	// ComfyUI R&D pod FLEET (RunPod): the admin-editable pod list + idle config + a live
 	// per-pod status readout. The fleet is probed only when pod control is configured
 	// (key present + non-empty fleet). Best-effort: the RunPod helpers are fail-safe, so
-	// a hiccup just shows 'unknown'. `storedPods` is the raw `runpodPods` list the editor
+	// an unreadable status carries its reason (`statusReason`). `storedPods` is the raw `runpodPods` list the editor
 	// binds to (empty when a legacy single-pod env is in use).
 	const runpodConfigured = await podControlConfigured();
 	const runpodIdle = await getRunpodIdleConfig();
@@ -368,6 +369,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				label: p.label,
 				status: p.status,
 				ready: p.ready,
+				statusReason: p.statusReason,
 			})),
 		},
 		director: {
@@ -1353,6 +1355,53 @@ export const actions = withAdminGuards({
 
 		await podStop(podId);
 		return { action: 'stopRunpodPod', ok: 'Pod stop requested.' };
+	},
+
+	/**
+	 * Move a STOPPED fleet pod to a machine with a free GPU: a twin on the same Network Volume,
+	 * the fleet entry re-pointed at it, then the old pod deleted (`$lib/server/podMigrate.ts`).
+	 */
+	migrateRunpodPod: async ({ request, locals }) => {
+		const admin = await requireAdminPanel(locals, 'page');
+		const data = await request.formData();
+		const podId = String(data.get('podId') ?? '').trim();
+		if (!podId) return fail(400, { action: 'migrateRunpodPod', error: 'Missing pod.' });
+		const result = await migrateFleetPod(podId, admin.id);
+		if (!result.ok && !result.newId) {
+			return fail(409, { action: 'migrateRunpodPod', error: result.message });
+		}
+		return { action: 'migrateRunpodPod', ...result };
+	},
+
+	/** The account pods a fleet entry could be re-linked to (after a migrate in the RunPod console). */
+	relinkCandidates: async ({ request, locals }) => {
+		await requireAdminPanel(locals, 'page');
+		const data = await request.formData();
+		const podId = String(data.get('podId') ?? '').trim();
+		if (!podId) return fail(400, { action: 'relinkCandidates', error: 'Missing pod.' });
+		const options = await relinkOptions(podId);
+		if (!options.ok) {
+			return fail(409, { action: 'relinkCandidates', error: options.error ?? 'Failed.' });
+		}
+		return {
+			action: 'relinkCandidates',
+			oldPodExists: options.oldPodExists ?? false,
+			candidates: options.candidates ?? [],
+		};
+	},
+
+	/** Point a fleet entry at an existing account pod. Creates and deletes no pod. */
+	relinkRunpodPod: async ({ request, locals }) => {
+		const admin = await requireAdminPanel(locals, 'page');
+		const data = await request.formData();
+		const podId = String(data.get('podId') ?? '').trim();
+		const newPodId = String(data.get('newPodId') ?? '').trim();
+		if (!podId || !newPodId) {
+			return fail(400, { action: 'relinkRunpodPod', error: 'Pick the pod to re-link to.' });
+		}
+		const result = await relinkFleetPod(podId, newPodId, admin.id);
+		if (!result.ok) return fail(409, { action: 'relinkRunpodPod', error: result.message });
+		return { action: 'relinkRunpodPod', ...result };
 	},
 
 	// --- Invisible Director ---

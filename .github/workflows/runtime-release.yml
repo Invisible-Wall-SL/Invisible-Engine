@@ -188,6 +188,9 @@ jobs:
       # bundle for a merge that never reached this runtime (a docs-adjacent `packages/**` change, a
       # 3D-only one, a lockfile entry only another runtime uses). A dispatch always releases. The hash
       # is recorded on every release, so the first release after this lands has nothing to match.
+      # The debug twin is hashed the same way and must match too: a change only the twin carries
+      # (the Force outcome window, `__IE_DEBUG__` code) ships players nothing but must still reach
+      # authors, so it releases.
       - name: Build the ${{ matrix.runtime }} runtime reproducibly and compare with the live release
         id: twin
         env:
@@ -210,9 +213,13 @@ jobs:
           pnpm --filter lines build
           hash="$(node scripts/check-runtime-bytes.mjs --hash apps/lines/build)"
           rm -rf apps/lines/build
+          PUBLIC_IE_DEBUG=1 IE_SOURCEMAPS= pnpm --filter lines build
+          debug_hash="$(node scripts/check-runtime-bytes.mjs --hash apps/lines/build)"
+          rm -rf apps/lines/build
           echo "reproducible=$hash" >> "$GITHUB_OUTPUT"
+          echo "debug_reproducible=$debug_hash" >> "$GITHUB_OUTPUT"
           node apps/launcher-api/scripts/publish-runtime-bundle.mjs "$RUNTIME" --unchanged "$hash" \
-            | tee twin.log
+            --debug-unchanged "$debug_hash" | tee twin.log
           if [ "$EVENT" = push ] && grep -q ': unchanged' twin.log; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "::notice title=${RUNTIME} unchanged::This commit builds the bytes ${RUNTIME}'s live release already serves; nothing was released and its pointer stays."
@@ -300,6 +307,32 @@ jobs:
           SENTRY_URL: ${{ vars.SENTRY_URL }}
         run: node scripts/sentry-sourcemaps.mjs runtime apps/lines/build
 
+      # THE DEBUG TWIN, for authors only: the same commit built with PUBLIC_IE_DEBUG=1 (the in-game
+      # Invisible Debug menu and its "Force outcome" window, toggled with ` ), placed in the release
+      # as `_debug/`. The test server sends only an authoring boot (`ie_authoring=1`, every launcher
+      # link) to it, so players load the release's own files; forcing is refused on their channel
+      # anyway. No IE_SOURCEMAPS: it writes no maps. Built after the player build's gates and Sentry
+      # step so neither sees it, and before the map gate below so that gate covers it too.
+      - name: Build the ${{ matrix.runtime }} runtime's debug twin into _debug/
+        if: ${{ steps.twin.outputs.skip != 'true' }}
+        env:
+          PUBLIC_IE_FAMILIES: ${{ steps.families.outputs.families }}
+          PUBLIC_IE_3D: ${{ steps.families.outputs.view3d }}
+          PUBLIC_RGS_TRANSPORT: play4fun
+          PUBLIC_DELIVERY_PROFILES: '*'
+          PUBLIC_BUILD_SHA: ${{ github.sha }}
+          PUBLIC_SENTRY_DSN: ${{ secrets.PUBLIC_SENTRY_DSN }}
+          PUBLIC_SENTRY_SAMPLE_RATE: ${{ vars.PUBLIC_SENTRY_SAMPLE_RATE }}
+          PUBLIC_IE_DEBUG: '1'
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          set -e
+          mv apps/lines/build "$RUNNER_TEMP/runtime-build"
+          pnpm --filter lines build
+          mv apps/lines/build "$RUNNER_TEMP/runtime-build/_debug"
+          mv "$RUNNER_TEMP/runtime-build" apps/lines/build
+          test -f apps/lines/build/_debug/index.html
+
       - name: 'Gate: no source map or sourceMappingURL ships'
         if: ${{ steps.twin.outputs.skip != 'true' }}
         run: node scripts/sentry-sourcemaps.mjs verify apps/lines/build
@@ -316,6 +349,7 @@ jobs:
         run: |
           node apps/launcher-api/scripts/publish-runtime-bundle.mjs \
             "${{ env.RUNTIME }}" apps/lines/build --reproducible "${{ steps.twin.outputs.reproducible }}" \
+            --debug-reproducible "${{ steps.twin.outputs.debug_reproducible }}" \
             ${{ (github.event_name == 'workflow_dispatch' && !inputs.promote) && '--no-promote' || '' }}
 
       # The test server hydrates every bundle from R2 on boot and on POST /refresh — nowhere else,

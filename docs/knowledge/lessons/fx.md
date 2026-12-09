@@ -11,6 +11,15 @@ a torn BiRefNet file: [comfyui.md](comfyui.md#every-background-cutout-failed-for
 
 ## Invisible FX, Element FX and particles
 
+### Moving a burst's Spacing turned it into a plain emitter
+- **Symptom:** in `/fx`, Spawn = Burst, moving Spacing "broke" the burst; it looked like a stream.
+- **Cause:** the stock `spawnBurst` angles particle *i* at `start + spacing·i` (0 = random); the fan
+  closes only when `particlesPerWave × spacing = 360`, and the count lived in no Burst control.
+- **Fix:** `engine-fx` `fxBurst` lays its pattern over the wave it gets; the panel owns per-burst
+  count, bursts (`emitterLifetime = (N+½)·interval`) and interval. A saved `spawnBurst` converts
+  only on edit, to a bit-identical `spacing` pattern. Couple knobs the library multiplies together.
+- **Guard:** `check:fx-burst`, `fx-spike` `fx-burst-page`. **PR:** not recorded (2026-12-04)
+
 ### A path drag that never saw pointerup wrote one layer's points into another
 - **Symptom:** in `/fx`, a path-point drag interrupted mid-way (touch cancel, a layer switch, an
   undo) left the stage drawing the old curve on another layer, the live emitter on the preview,
