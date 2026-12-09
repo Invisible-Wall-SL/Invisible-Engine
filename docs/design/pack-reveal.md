@@ -1,6 +1,6 @@
 # Pack reveal: opening a card pack in 2D, with a 3D look
 
-> Status: **PLAN, R1 in progress (2026-12-09).** Asked by the owner on 2026-12-09: the
+> Status: **R1–R3 built, in review (2026-12-09); R4–R5 planned.** Asked by the owner on 2026-12-09: the
 > pack-opening moment of a gacha "pack rip" product (reference studied: a public pack-opening demo,
 > played in demo mode), **front end only** — the prize pool, the outcome, the player's collection
 > and the wallet belong to a backend someone else builds. Must run **inside our slot games**, so it
@@ -60,8 +60,9 @@ state machine + Flow for the sequence.
 | `CardMesh` — the thin card box, its pose, light, tint, foil | `packages/pixi-svelte/src/lib/packReveal/` (`pixi-svelte/packReveal`) | R1 |
 | `TiltSpring` — pointer / gyro → pose, idle sway | same | R1 |
 | `PackMesh` + the tear | same | R2 |
-| The sequence as a built-in component (states `idle → armed → torn → back → tease → flipped → done`, params for pack art, the backs per rarity, foil per rarity, signals) | `engine-layout` built-in components | R3 |
-| Flow actions / events: `packReveal.open { cards }`, `packReveal.skip`; `sliced`, `teased`, `revealed`, `done` | `engine-flow-v2` standard vocabulary | R3 |
+| `PackRevealStage` — the whole moment as one Pixi container (`enter → armed → tearing → rising → settle → tease → ready → flipping → shown → leaving`), `<PackReveal>` | same | R2–R3 |
+| The built-in component `packReveal` (params: name, area, pack art, card back, sizes, five rarity slots) and its coded part `PackRevealPart`, which fetches the drawing as a lazy chunk on the first opening | `engine-layout` built-in components, `apps/lines/src/components` | R3 |
+| Flow actions `packRevealOpen { target, cards, auto, holdOnReveal, blocking }`, `packRevealNext`, `packRevealSkip`; events `packRevealSliced`, `packRevealTeased`, `packRevealRevealed`, `packRevealDone` (no dots: a dot in a Flow name splits an event from its field) | `engine-flow-v2` standard vocabulary, `apps/lines/src/game/packReveals.ts` | R3 |
 | Authoring: place and tune it in the Scene Editor, preview a rarity | launcher `/editor` | R4 |
 | A slot trigger: a book event that opens a pack, its mock in the test server | `apps/lines`, `services/test-server` | R5 |
 
@@ -94,7 +95,8 @@ sample pool.
   placeholder art that flips, tilts with the pointer and switches rarity. Gate: the story renders
   on WebGL1 and WebGL2 with no GL errors.
 - **R2 — the pack and the tear.** `PackMesh`, the slice gesture, the strip flying off, the burst.
-- **R3 — the sequence.** The component + state machine, Flow vocabulary, skip, turbo, multi-pack.
+- **R3 — the sequence.** The stage and its state machine, the built-in component, the Flow
+  vocabulary, skip, turbo, multi-pack, auto.
 - **R4 — authoring** in the Scene Editor.
 - **R5 — in a slot**: the book event, the mock, a sample game, a playtest playbook.
 

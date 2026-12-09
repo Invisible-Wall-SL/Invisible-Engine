@@ -2,12 +2,12 @@
 
 > Design: [docs/design/pack-reveal.md](../design/pack-reveal.md) · Agent: _none yet — closest is `engine-pixi-svelte`_
 
-**One-line state (2026-12-09):** R1 (the card) and R2 (the pack, the slice and the tear) are built
-on branch `claude/project-thread-eiwuxf`, in review, and the whole moment already plays end to end
-as one Pixi container, `PackRevealStage`: slice, tear, light and sparks, the card rising out, the
-rarity tease, the flip, several packs in a row, auto, turbo speed and skip. Shown in Storybook
-(`PACK_REVEAL/sequence`, `PACK_REVEAL/card`). Not used by any game yet; R3's remaining half (the
-built-in component + Flow vocabulary), R4 and R5 are next.
+**One-line state (2026-12-09):** R1 (the card), R2 (the pack, the slice and the tear) and R3 (the
+sequence, the built-in `packReveal` component and its Flow actions) are built on branch
+`claude/project-thread-eiwuxf`, in review. A slot game can place the component and open packs from
+Flow; no game does yet, and it has not run inside a live game, only in Storybook
+(`PACK_REVEAL/component`, `PACK_REVEAL/sequence`, `PACK_REVEAL/card`). R4 (authoring) and R5 (the
+slot trigger: a book event and its mock) are next.
 
 ## Current state
 
@@ -53,17 +53,40 @@ built-in component + Flow vocabulary), R4 and R5 are next.
   dragged slice, each tease step, the flip, four packs on auto with turbo and a skip all ran, the
   event log matched, 60 fps. The card story still renders after the `pose.ts` refactor.
 
+- **The component** `packReveal` (`engine-layout` `PACK_REVEAL_DEF`, params and their reader in
+  `packRevealLook.ts`): `name` (what Flow opens it by), the area, the wrapper and card-back art,
+  sizes, the light colour and five rarity slots (id, colour, amount, glow, foil; a cleared id
+  leaves the ladder). Its coded part `apps/lines/src/components/PackRevealPart.svelte` registers
+  under the name (`game/packReveals.ts`), draws nothing until opened, then imports
+  `pixi-svelte/packReveal` (a lazy chunk), loads the faces (`image` as a URL through `Assets.load`,
+  else an art key; a missing or failed one draws a stand-in, as unset pack and back art do), plays,
+  raises the Flow events, follows the game's turbo (`particleTimeScale`) and cuts to the card on
+  the stop press (`roundSkip`).
+- **Flow** (`standardVocab.ts`, `flowEffects.ts`): `packRevealOpen`, `packRevealNext`,
+  `packRevealSkip`; `packRevealSliced`, `packRevealTeased`, `packRevealRevealed`,
+  `packRevealDone`; the `RevealCard` struct. See [tools/flow](../tools/flow.md).
+- **Checked (R3)** in Storybook's `PACK_REVEAL/component`, through the seam the Flow handlers call:
+  the drawing loads on the first opening, stand-in art, faces from URLs, a broken URL falling back,
+  skip, next, five packs on auto, and the blocking promise resolving. The Flow handlers themselves
+  and the events reaching a flow have NOT run: that needs a game with the component in a screen.
+
 ## Open items
 
-1. R3, second half — the sequence as a built-in component + Flow vocabulary (`packReveal.open`,
-   `packReveal.skip`; `sliced`, `teased`, `revealed`, `done`), turbo from the game's own clock.
-2. R4 — Scene Editor authoring. R5 — the slot trigger (book event + test-server mock).
+1. Run it inside a real slot game: place the component in a screen, open it from a flow, see the
+   events arrive. Nothing has exercised `flowEffects.ts`'s three handlers or `dispatch` yet.
+2. R4 — Scene Editor authoring: the def is a runtime built-in; whether the editor's New menu offers
+   it and previews it well is unchecked. R5 — the slot trigger (book event + test-server mock).
 3. The sparks and the flash are built in; an `/fx` effect and an Element FX flash could replace
-   them per game once the component exists.
+   them per game.
 4. Gyro tilt on phones is not wired (the spring takes it; nothing feeds it yet).
-5. Not checked on a real GPU or a phone.
+5. Not checked on a real GPU or a phone. Card faces from another origin need CORS headers.
 
 ## Recent changes
+
+- **2026-12-09 — R3.** The built-in component, its part, the Flow vocabulary and handlers, the
+  texture helpers (`packReveal/art.ts`), `PackRevealStage.timeScale`, the component story.
+  `flowEffects.ts` cannot be imported into a story alone (it initialises with the book-event map),
+  so the story drives the seam.
 
 - **2026-12-09 — R2 and the sequence.** `PackMesh` rendered for the first time and tuned (softer
   crinkle, a shorter light pour), `LightBurst`, `Sparks`, `PackRevealStage`, `<PackReveal>` and the

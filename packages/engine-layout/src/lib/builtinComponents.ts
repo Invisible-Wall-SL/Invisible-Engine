@@ -23,6 +23,7 @@ import {
 import { kindCapabilities, type KindCapabilityConfig } from './kindCapabilities';
 import { POT_SKIN_PARAMS } from './potSkin';
 import { WHEEL_SKIN_PARAMS } from './wheelSkin';
+import { PACK_REVEAL_DEFAULTS, PACK_REVEAL_PARAMS } from './packRevealLook';
 import {
 	SM_ANY_STATE,
 	type ComponentDef,
@@ -3237,6 +3238,37 @@ export const WHEEL_DEF: ComponentDef = {
 	standsFor: 'HoldAndWinWheelPart',
 };
 
+/**
+ * The PACK REVEAL (`docs/design/pack-reveal.md`): a card pack the player slices open, the card
+ * rising out back first, a rarity tease on its back, the flip and the foil. One coded part
+ * (`PackRevealPart`), whose drawing is a lazy chunk only a game that places it fetches. It draws
+ * nothing until a Flow `packRevealOpen` names it (`name`) and hands it cards; `packRevealSliced`,
+ * `packRevealTeased`, `packRevealRevealed` and `packRevealDone` come back. Any slot kind can place it.
+ */
+export const PACK_REVEAL_DEF: ComponentDef = {
+	id: 'packReveal',
+	name: 'Pack Reveal',
+	version: 1,
+	scope: 'shared',
+	category: 'overlay',
+	root: {
+		id: 'packReveal-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			codedPart(
+				'packReveal-art',
+				'Pack Reveal',
+				'PackRevealPart',
+				PACK_REVEAL_DEFAULTS.packWidth,
+				PACK_REVEAL_DEFAULTS.packHeight,
+			),
+		],
+	},
+	params: PACK_REVEAL_PARAMS,
+};
+
 /** The coded wheel's radius (`HoldAndWinWheelPart`'s default), what the Prize Wheel is drawn at. */
 const WHEEL_RADIUS = 220;
 const WHEEL_SIZE = WHEEL_RADIUS * 2;
@@ -4101,6 +4133,7 @@ export const RUNTIME_BUILTIN_COMPONENTS: ComponentDef[] = [
 	SEGMENTED_COUNTER_DEF,
 	SEGMENTED_COUNTER_SEGMENT_DEF,
 	...HOLD_AND_WIN_COMPONENTS,
+	PACK_REVEAL_DEF,
 ];
 
 /** Every built-in component def a layout doc can place (what a publish bakes copies of); the

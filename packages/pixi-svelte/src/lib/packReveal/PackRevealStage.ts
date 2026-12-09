@@ -102,6 +102,8 @@ const bell = (t: number) => Math.sin(clamp01(t) * Math.PI);
 export class PackRevealStage extends Container {
 	/** Every beat is divided by this: 1 normal, 2–3 turbo. */
 	speed = 1;
+	/** The host's own time scale (a game's turbo clock), multiplied into `speed` every frame. */
+	timeScale: (() => number) | undefined;
 	/** Slice, flip and move on without the player. */
 	auto = false;
 	/** Stay on a revealed card until the host calls `next()` (its own Keep / Sell buttons). */
@@ -230,7 +232,7 @@ export class PackRevealStage extends Container {
 
 	/** Advance the moment by `dtSeconds` of real time. */
 	update(dtSeconds: number): void {
-		const dt = Math.min(dtSeconds, 1 / 15) * this.speed;
+		const dt = Math.min(dtSeconds, 1 / 15) * this.speed * (this.timeScale?.() ?? 1);
 		this.clock += dt;
 		this.t += dt;
 		const sway = this.tilt.step(dt);
