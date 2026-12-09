@@ -1927,8 +1927,20 @@
 	// (`kindCapabilities().coinSymbols`), for any project whose config gives a symbol a coin role (a
 	// coin overlay's coins print their value without a respin mode) — or wherever a label is already
 	// authored, so a project whose kind changed can still see and clear what it ships.
-	const coinLabelShown = $derived(caps.coinSymbols || data.coinRoles || !!doc.coinLabel);
+	const coinLabelShown = $derived(
+		caps.coinSymbols || data.coinLabelSymbols.length > 0 || !!doc.coinLabel,
+	);
 	const cl = $derived(doc.coinLabel ?? {});
+	// Whose placement the sliders edit: every coin's (undefined) or one symbol's own, over it. The
+	// symbols offered are the config's coin-role ones, plus any already placed so it can be reset.
+	let clPlaceSymbol = $state<string | undefined>(undefined);
+	const clPlaceSymbols = $derived([
+		...new Set([...data.coinLabelSymbols, ...Object.keys(cl.symbols ?? {})]),
+	]);
+	const clOwnPlacement = $derived(
+		clPlaceSymbol === undefined ? undefined : cl.symbols?.[clPlaceSymbol]?.placement,
+	);
+	const clPlacement = $derived({ ...cl.placement, ...clOwnPlacement });
 	// The jackpot tiers listed are the respin mode being edited's: the primary first, a picker when
 	// the project declares several. A label is keyed by tier name, so modes sharing a tier share it.
 	let clModeId = $state<string | undefined>(undefined);
@@ -1955,6 +1967,24 @@
 	}
 	function patchCoinLabelStyle(patch: NonNullable<CoinLabelConfig['style']>): void {
 		patchCoinLabel((d) => (d.style = { ...d.style, ...patch }));
+	}
+	/** Set placement fields on the target the picker names: every coin's, or one symbol's own. */
+	function patchCoinLabelPlacement(patch: NonNullable<CoinLabelConfig['placement']>): void {
+		const symbol = clPlaceSymbol;
+		patchCoinLabel((d) => {
+			if (symbol === undefined) {
+				d.placement = { ...d.placement, ...patch };
+				return;
+			}
+			const own = d.symbols?.[symbol]?.placement;
+			d.symbols = { ...d.symbols, [symbol]: { placement: { ...own, ...patch } } };
+		});
+	}
+	function resetCoinLabelSymbolPlacement(symbol: string): void {
+		patchCoinLabel((d) => {
+			const { [symbol]: _dropped, ...rest } = d.symbols ?? {};
+			d.symbols = rest;
+		});
 	}
 	function patchCoinLabelTier(
 		tier: string,
@@ -5383,47 +5413,72 @@
 
 							<div class="wl-group">
 								<h3>Placement</h3>
+								{#if clPlaceSymbols.length}
+									<div class="wl-fields">
+										<label class="field">
+											<span class="label">Placement for</span>
+											<select
+												value={clPlaceSymbol ?? ''}
+												onchange={(e) => (clPlaceSymbol = e.currentTarget.value || undefined)}
+											>
+												<option value="">Every coin</option>
+												{#each clPlaceSymbols as name (name)}
+													<option value={name}
+														>{name}{cl.symbols?.[name] ? ' (own placement)' : ''}</option
+													>
+												{/each}
+											</select>
+										</label>
+										{#if clPlaceSymbol !== undefined && clOwnPlacement}
+											{@const placed = clPlaceSymbol}
+											<IconButton
+												icon="reset"
+												label={`Use every coin's placement for ${placed}`}
+												onclick={() => resetCoinLabelSymbolPlacement(placed)}
+											/>
+										{/if}
+									</div>
+									<InfoTip label="Placement for">
+										<strong>Every coin</strong> places the label on every coin symbol. Pick a symbol to
+										give it its own placement — a collector whose art puts the value's plate elsewhere.
+										A field you leave alone there follows every coin's.
+									</InfoTip>
+								{/if}
 								<div class="wl-fields">
 									{#each CL_AXES as axis (axis.key)}
 										<label class="field">
 											<span class="label"
 												>{axis.label}
-												{(cl.placement?.[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]).toFixed(
-													2,
-												)}</span
+												{(clPlacement[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]).toFixed(2)}</span
 											>
 											<input
 												type="range"
 												min={COIN_LABEL_BOUNDS.offset[0]}
 												max={COIN_LABEL_BOUNDS.offset[1]}
 												step="0.01"
-												value={cl.placement?.[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]}
-												oninput={(e) => {
-													const v = Number(e.currentTarget.value);
-													patchCoinLabel((d) => (d.placement = { ...d.placement, [axis.key]: v }));
-												}}
+												value={clPlacement[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]}
+												oninput={(e) =>
+													patchCoinLabelPlacement({ [axis.key]: Number(e.currentTarget.value) })}
 											/>
 										</label>
 									{/each}
 									<label class="field">
 										<span class="label"
-											>Scale {(cl.placement?.scale ?? COIN_LABEL_DEFAULTS.scale).toFixed(2)}</span
+											>Scale {(clPlacement.scale ?? COIN_LABEL_DEFAULTS.scale).toFixed(2)}</span
 										>
 										<input
 											type="range"
 											min={COIN_LABEL_BOUNDS.scale[0]}
 											max="2"
 											step="0.05"
-											value={cl.placement?.scale ?? COIN_LABEL_DEFAULTS.scale}
-											oninput={(e) => {
-												const scale = Number(e.currentTarget.value);
-												patchCoinLabel((d) => (d.placement = { ...d.placement, scale }));
-											}}
+											value={clPlacement.scale ?? COIN_LABEL_DEFAULTS.scale}
+											oninput={(e) =>
+												patchCoinLabelPlacement({ scale: Number(e.currentTarget.value) })}
 										/>
 									</label>
 									<label class="field">
 										<span class="label"
-											>Max width {(cl.placement?.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth).toFixed(
+											>Max width {(clPlacement.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth).toFixed(
 												2,
 											)}</span
 										>
@@ -5432,11 +5487,9 @@
 											min={COIN_LABEL_BOUNDS.maxWidth[0]}
 											max={COIN_LABEL_BOUNDS.maxWidth[1]}
 											step="0.05"
-											value={cl.placement?.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth}
-											oninput={(e) => {
-												const maxWidth = Number(e.currentTarget.value);
-												patchCoinLabel((d) => (d.placement = { ...d.placement, maxWidth }));
-											}}
+											value={clPlacement.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth}
+											oninput={(e) =>
+												patchCoinLabelPlacement({ maxWidth: Number(e.currentTarget.value) })}
 										/>
 									</label>
 								</div>

@@ -51,6 +51,12 @@ export interface CoinLabelPlacement {
 	maxWidth?: number;
 }
 
+/** One symbol's own label placement — its art puts the value's plate elsewhere (a collector's). */
+export interface CoinLabelSymbol {
+	/** Overrides the shared placement field by field for this symbol. */
+	placement?: CoinLabelPlacement;
+}
+
 export interface CoinLabelPop {
 	enabled?: boolean;
 	/** Peak scale of the pop. */
@@ -83,6 +89,8 @@ export interface CoinLabelConfig {
 	/** Keyed by the jackpot tier name as the Game Config declares it (`MINI`). */
 	jackpots?: Record<string, CoinLabelJackpot>;
 	placement?: CoinLabelPlacement;
+	/** Keyed by symbol name (`COL`). */
+	symbols?: Record<string, CoinLabelSymbol>;
 	animation?: CoinLabelAnimation;
 }
 
@@ -159,6 +167,33 @@ function prunePop(pop: CoinLabelPop | undefined, on = false): CoinLabelPop | und
 	return on && Object.keys(next).length === 1 ? undefined : next;
 }
 
+/** A placement's sparse form: each field clamped, and dropped where it equals what it would inherit
+ *  — `inherited`'s field, else the coded default. */
+function prunePlacement(
+	p: CoinLabelPlacement | undefined,
+	inherited: CoinLabelPlacement = {},
+): CoinLabelPlacement | undefined {
+	if (!p) return undefined;
+	const placement: CoinLabelPlacement = {};
+	const x = authored(p.x, COIN_LABEL_BOUNDS.offset, inherited.x ?? COIN_LABEL_DEFAULTS.x);
+	if (x !== undefined) placement.x = x;
+	const y = authored(p.y, COIN_LABEL_BOUNDS.offset, inherited.y ?? COIN_LABEL_DEFAULTS.y);
+	if (y !== undefined) placement.y = y;
+	const scale = authored(
+		p.scale,
+		COIN_LABEL_BOUNDS.scale,
+		inherited.scale ?? COIN_LABEL_DEFAULTS.scale,
+	);
+	if (scale !== undefined) placement.scale = scale;
+	const maxWidth = authored(
+		p.maxWidth,
+		COIN_LABEL_BOUNDS.maxWidth,
+		inherited.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth,
+	);
+	if (maxWidth !== undefined) placement.maxWidth = maxWidth;
+	return compact(placement);
+}
+
 /**
  * The sparse form of a coin label block: out-of-range numbers clamped, a non-hex tint or blank font
  * dropped, every default pruned, every empty object removed. Undefined when nothing authored is
@@ -195,20 +230,19 @@ export function pruneCoinLabel(config: CoinLabelConfig | undefined): CoinLabelCo
 	const keptJackpots = compact(jackpots);
 	if (keptJackpots) next.jackpots = keptJackpots;
 
-	if (config.placement) {
-		const p = config.placement;
-		const placement: CoinLabelPlacement = {};
-		const x = authored(p.x, COIN_LABEL_BOUNDS.offset, COIN_LABEL_DEFAULTS.x);
-		if (x !== undefined) placement.x = x;
-		const y = authored(p.y, COIN_LABEL_BOUNDS.offset, COIN_LABEL_DEFAULTS.y);
-		if (y !== undefined) placement.y = y;
-		const scale = authored(p.scale, COIN_LABEL_BOUNDS.scale, COIN_LABEL_DEFAULTS.scale);
-		if (scale !== undefined) placement.scale = scale;
-		const maxWidth = authored(p.maxWidth, COIN_LABEL_BOUNDS.maxWidth, COIN_LABEL_DEFAULTS.maxWidth);
-		if (maxWidth !== undefined) placement.maxWidth = maxWidth;
-		const kept = compact(placement);
-		if (kept) next.placement = kept;
+	const placement = prunePlacement(config.placement);
+	if (placement) next.placement = placement;
+
+	const symbols: Record<string, CoinLabelSymbol> = {};
+	for (const [symbol, entry] of Object.entries(config.symbols ?? {})) {
+		const name = symbol.trim();
+		if (!name || !entry) continue;
+		// A symbol's field equal to the SHARED value (not the coded one) is what it inherits anyway.
+		const own = prunePlacement(entry.placement, placement);
+		if (own) symbols[name] = { placement: own };
 	}
+	const keptSymbols = compact(symbols);
+	if (keptSymbols) next.symbols = keptSymbols;
 
 	if (config.animation) {
 		const a = config.animation;
@@ -230,7 +264,8 @@ export function pruneCoinLabel(config: CoinLabelConfig | undefined): CoinLabelCo
 	return compact(next);
 }
 
-/** The look one label resolves to: the tier's style over the shared one over the coded default. */
+/** The look one label resolves to: the tier's style over the shared one over the coded default, and
+ *  the symbol's own placement over the shared one over the coded default. */
 export interface CoinLabelLook {
 	font: string;
 	size: number;
@@ -244,10 +279,12 @@ export interface CoinLabelLook {
 export function resolveCoinLabelLook(
 	config: CoinLabelConfig | undefined,
 	jackpot?: string,
+	symbol?: string,
 ): CoinLabelLook {
 	const tier = jackpot === undefined ? undefined : config?.jackpots?.[jackpot]?.style;
 	const style = config?.style;
-	const placement = config?.placement;
+	const own = symbol === undefined ? undefined : config?.symbols?.[symbol]?.placement;
+	const placement = { ...config?.placement, ...own };
 	const tint = tier?.tint ?? style?.tint;
 	return {
 		font: tier?.font ?? style?.font ?? COIN_LABEL_DEFAULTS.font,

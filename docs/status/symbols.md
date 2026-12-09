@@ -110,7 +110,7 @@ story of each feature is in [symbols-history.md](symbols-history.md) ("Build det
   - `bookVfx` (layers behind / in front of the book symbol during free spins), `symbolSounds` (the
     cue one symbol plays entering `land` / `clearReel`), `names`.
   - `coinLabel` (gated on `kindCapabilities().coinSymbols` OR any config symbol with a coin role —
-    `symbolsPageConfig().coinRoles`) — the value a coin prints:
+    `symbolsPageConfig().coinLabelSymbols`) — the value a coin prints:
     style, cash format, per-tier jackpot text + style, placement, land / count pops, count length.
     Shape, defaults and prune live once in `engine-layout/coinLabel.ts`; the bake's rebuild is
     `scripts/lib/bakeCoinLabel.mjs`.
@@ -200,13 +200,22 @@ or the effect is pruned as an orphan.
 
 ## Recent changes
 
+- 2026-12-08 — **A coin symbol can place its value label on its own.** Owner: the collector's art
+  puts the value's plate elsewhere than the other coins', and the label had one placement for every
+  coin. `coinLabel.symbols.<name>.placement` (x, y, scale, max width) overrides the shared placement
+  field by field for that symbol; a field equal to what it inherits is pruned. The page's Placement
+  group gains **Placement for** (Every coin / each coin-role symbol, `coinLabelSymbols`) driving the
+  same sliders, with a reset icon for a symbol's own placement. Chain: `engine-layout` prune +
+  `resolveCoinLabelLook(config, jackpot, symbol)` → server schema → `bakeCoinLabel.mjs` →
+  `coinLabelLookFor` passes `symbol.name`. Absent ⇒ byte-identical. Guard: `check:coin-label` 1c.
+  ⏳ owner visual-verify on the collector project.
 - 2026-12-04 — **The coin value label is authorable on a coin overlay without a respin mode.** Owner:
   the values on special symbols drew in the coded `gold` font with no way to change font, size or
   position. The **Coin value label** section was gated on `kindCapabilities().coinSymbols`, which
   follows the respin feature alone, but `coinLabelFor` prints a value for any symbol with a coin
   role — so a coin overlay (Classic / Pots / Collector) whose bonus is a spins mode drew labels the
   tool hid. The page now also shows it when any dictionary symbol carries a coin role
-  (`symbolsPageConfig().coinRoles`). Runtime and bake unchanged. Guard: `check:bonus-modes-tools` 1b.
+  (now `symbolsPageConfig().coinLabelSymbols`). Runtime and bake unchanged. Guard: `check:bonus-modes-tools` 1b.
   ⏳ owner visual-verify on the reporting project.
 - 2026-11-27 — **An authored win frame fits its Rigger Bounds to the cell.** Owner: the fire-ring
   frame only fit the symbol in game when its Bounds were drawn much smaller than the art, and off

@@ -59,6 +59,9 @@ export const CAPTURE_SWITCHES: readonly { id: string; label: string; params: str
 	{ id: 'particles', label: 'Particles off', params: 'particles=off' },
 	{ id: 'fx', label: 'Element FX off', params: 'fx=0' },
 	{ id: 'aa', label: 'Antialias off', params: 'aa=0' },
+	// As shipped, played by the game itself (`perfAutoplay.ts`): a phone nobody can script, such as a
+	// BrowserStack Live one, plays the lab run's warm-up, 20 s idle and 10 spins, then sends.
+	{ id: 'auto', label: 'Autoplay', params: 'perfauto=1' },
 ];
 
 export const PERF_REPORT_SOURCES = ['capture', 'paste', 'lab'] as const;

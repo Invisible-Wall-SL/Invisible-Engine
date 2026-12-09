@@ -18,32 +18,36 @@
 			"sha256": "9640022d3dac1f8e958d516b08548062d6f4e16ea23be2f2c8ba613ced4b3716",
 			"gzip": 48529
 		},
-		"_app/immutable/bundle.1GhQGav8.js": {
-			"sha256": "ffa3b2f089ea952a0d19283174fa0ed64648c4f594bba87e273ed65082d0e070",
-			"gzip": 760925
+		"_app/immutable/bundle.hF-UfTVh.js": {
+			"sha256": "3ab95ed3ec0a970125056dea35de0d69e97f8a2d6b58e4ff6e824bd4449617bd",
+			"gzip": 761986
 		},
-		"_app/immutable/chunks/Bo9WlQi4.js": {
-			"sha256": "cf3b8f09c9b0be7bec5010978897e230a2b45ad33c905b75e546c8bba80025ec",
-			"gzip": 1054
+		"_app/immutable/chunks/BO1NOA70.js": {
+			"sha256": "bcd7b3773b0a9dfebad86804e1a657c6bad0838658f170a0ea7dedfc6331e68d",
+			"gzip": 6084
 		},
 		"_app/immutable/chunks/BpvSowo9.js": {
 			"sha256": "01eb799309d82b6a9d3bcc8745be70232065c27fc214d0fb370228f87e0a217f",
 			"gzip": 280
 		},
-		"_app/immutable/chunks/CZggxixT.js": {
-			"sha256": "b17ed39038871b6e6a7db9f01febaa282ab6ab97876f3e06f1d9b0dbe9763b66",
-			"gzip": 6084
+		"_app/immutable/chunks/CWHobQyx.js": {
+			"sha256": "faa7928e4b7b1d3c7ea01382a76bd5cbf101f58adc1fe04e88d52c5343daea09",
+			"gzip": 1054
+		},
+		"_app/immutable/chunks/CwFBpYCV.js": {
+			"sha256": "c700d1aacb32de8d90d6ec94b023c9aceb3e0e9c43a0381b48ddccd46cbae045",
+			"gzip": 2047
 		},
 		"_app/immutable/chunks/DP-9x1d6.js": {
 			"sha256": "6564863f61d29b12549d3db02a09eb2d81f908feafc7c54dbe88a19127bb7098",
 			"gzip": 30955
 		},
-		"_app/immutable/chunks/cVQSqjCl.js": {
-			"sha256": "f72a5bda444df54885117cf1f4e0e1dd5d983d3c27d1f3056f42fe4f3b673f48",
-			"gzip": 18897
+		"_app/immutable/chunks/M3wVB1XN.js": {
+			"sha256": "7676d4a8ae1e3a75a29f0082662e742840534fe0383379a73652a82f221e97f4",
+			"gzip": 19067
 		},
 		"index.html": {
-			"sha256": "f7d2b5143b4b660f137e8bdc37910d93860c53eeb2947e21dca070bbd478fcf5",
+			"sha256": "b45fd15abff6339f32b850e6337659b28f3ed368e9f8ba453bad6096ce9ee090",
 			"gzip": 4117
 		}
 	},
@@ -1055,7 +1059,7 @@
 		}
 	},
 	"total": {
-		"files": 11,
-		"gzip": 1194885
+		"files": 12,
+		"gzip": 1198163
 	}
 }

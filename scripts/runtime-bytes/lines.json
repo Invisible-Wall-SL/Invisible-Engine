@@ -18,33 +18,37 @@
 			"sha256": "9640022d3dac1f8e958d516b08548062d6f4e16ea23be2f2c8ba613ced4b3716",
 			"gzip": 48529
 		},
-		"_app/immutable/bundle.6Ks4Avbd.js": {
-			"sha256": "82e87616683e3066b0fa25b12560ad0e0adcd8339f5d0cf2c81d3034c5116324",
-			"gzip": 752929
+		"_app/immutable/bundle.B37rapRh.js": {
+			"sha256": "99667d442ecdd7c9f8cb6cb3d3454b3b5ae45316941c4a59f4994430bedb20a5",
+			"gzip": 753801
 		},
-		"_app/immutable/chunks/BeOyJWef.js": {
-			"sha256": "15a3f9fe2387da07fcb9ec0a738857d0b001d33206b5e3dae3f530c17720d56d",
-			"gzip": 6084
+		"_app/immutable/chunks/BNY_PhOt.js": {
+			"sha256": "646bba88ec0feb197297613d3d3069a7091d9fc0b64920bda0c7d77ecf4b81a5",
+			"gzip": 6083
+		},
+		"_app/immutable/chunks/BdzvK1gI.js": {
+			"sha256": "2fa1a010472d6c9f9ecf35db43bbf9c171a768364f22ae122495099dcf2277e3",
+			"gzip": 19068
 		},
 		"_app/immutable/chunks/BpvSowo9.js": {
 			"sha256": "01eb799309d82b6a9d3bcc8745be70232065c27fc214d0fb370228f87e0a217f",
 			"gzip": 280
 		},
-		"_app/immutable/chunks/CW7z-w1j.js": {
-			"sha256": "1659decc7a7ad419540ade975905d617db776eb6f5a4ec7352414202b5114482",
+		"_app/immutable/chunks/Bv4XN5n2.js": {
+			"sha256": "028004d0fd91cad91d3d3fc0eb9b0b8f9babe8658cc8c7c90b3b92ec94b26070",
 			"gzip": 1053
+		},
+		"_app/immutable/chunks/CwFBpYCV.js": {
+			"sha256": "c700d1aacb32de8d90d6ec94b023c9aceb3e0e9c43a0381b48ddccd46cbae045",
+			"gzip": 2047
 		},
 		"_app/immutable/chunks/DP-9x1d6.js": {
 			"sha256": "6564863f61d29b12549d3db02a09eb2d81f908feafc7c54dbe88a19127bb7098",
 			"gzip": 30955
 		},
-		"_app/immutable/chunks/Pt3rrId1.js": {
-			"sha256": "184aeb28204ba3b173abe901ba55ad8655234e59ff05ae584925c5431ccf9db4",
-			"gzip": 18898
-		},
 		"index.html": {
-			"sha256": "f102fb802749c3d090040d6bf509885269fca3e7d5aece50a5c812cc0bf5ee54",
-			"gzip": 4117
+			"sha256": "297869b445dcb90b9c0795ff430124ecde72984091d744cdad5662e3347bc53f",
+			"gzip": 4116
 		}
 	},
 	"other": {
@@ -1055,7 +1059,7 @@
 		}
 	},
 	"total": {
-		"files": 11,
-		"gzip": 1186889
+		"files": 12,
+		"gzip": 1189976
 	}
 }

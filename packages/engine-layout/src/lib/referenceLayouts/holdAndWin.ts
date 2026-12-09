@@ -41,10 +41,11 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  *   `respinBoard` (frame art over the coded respin board; its `respinCells` instance authors the
  *   cell tiles and gap), `lockedRows` (an expanding board's locked cells, each a Locked Cell: the
  *   coded plate as plain nodes), `respinCounter` (the coded counter and its active modifiers, drawn
- *   exactly), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as plain nodes),
- *   `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens (the intro and
- *   outro lines, a coin jackpot, a jackpot upgrade, a wheel prize, a row unlocked, the feature
- *   total).
+ *   exactly), `flightLabels` (the "+N" riding an add-respins flight, a Flight Label: the coded
+ *   label as plain nodes), `totalWinBar`, `letters`, `wheel` (a Prize Wheel: the coded wheel as
+ *   plain nodes), `featureIntro`, `featureOutro`, `jackpotWin`, and the feature's banner screens
+ *   (the intro and outro lines, a coin jackpot, a jackpot upgrade, a wheel prize, a row unlocked,
+ *   the feature total).
  * - `luckySpin` — the base-game Lucky Spin banner — and the base game's banner screens (an instant
  *   win, a random metre, a pot full, the platform jackpot).
  *
@@ -64,8 +65,10 @@ import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton
  * board is the base game. Its `respinBoard` screen is a base screen (up in the base game and the
  * feature alike) named "Coin board", holding the cell tiles and a placed **Line Overlay**; the
  * `basegame` screen keeps only the board's position (no reels draw), the message host and nothing
- * else; it has no pots and no locked rows; and the HUD bar gains the `hud-lines` anchor the lines
- * selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
+ * else; two more base screens draw its cells no paying line crosses (`inactiveCells`, each an
+ * Inactive Cell) and the ×N a `perLine` tally marks on a coin (`lineMultiples`, each a Line
+ * Multiple), the coded looks as plain nodes; it has no pots and no locked rows; and the HUD bar gains
+ * the `hud-lines` anchor the lines selector sits at. The counter, the Total Win bar and the rest of the feature stay mode screens.
  *
  * An EXPANDING board (design §7 11b) passes its `maxRows`: the template then reserves the
  * grown board's area ({@link reserveExpandingBoard}) and places the `lockedRow` handle over it. Two
@@ -1078,7 +1081,38 @@ export function holdAndWinReferenceLayout(
 					],
 				}),
 		...(coinBoard
-			? []
+			? [
+					// The coin board's stamps: what its cells no paying line crosses draw (an Inactive
+					// Cell, the Game Config's colour) and the ×N a `perLine` tally puts on each coin (a
+					// Line Multiple). Like the cell tiles, their spot is only where the editor shows
+					// the handle.
+					{
+						id: 'inactiveCells',
+						name: 'Inactive cells',
+						nodes: [
+							instance(
+								'inactive-cells',
+								'Inactive cells',
+								'inactiveCells',
+								place({ dx: 0, dy: 0 }),
+								{ component: 'inactiveCell' },
+							),
+						],
+					},
+					{
+						id: 'lineMultiples',
+						name: 'Line multiples',
+						nodes: [
+							instance(
+								'line-multiples',
+								'Line multiples',
+								'lineMultiples',
+								place({ dx: 0, dy: 0 }),
+								{ component: 'lineMultiple' },
+							),
+						],
+					},
+				]
 			: [
 					modeScene({
 						id: 'lockedRows',
@@ -1104,6 +1138,17 @@ export function holdAndWinReferenceLayout(
 			id: 'respinCounter',
 			name: 'Respin counter',
 			nodes: [respinCounterNode(place({ dx: -470, dy: -40 }, { dx: -170, dy: -225, scale: 0.8 }))],
+		}),
+		modeScene({
+			id: 'flightLabels',
+			name: 'Flight labels',
+			// The "+N" an add-respins special flies into the counter, drawn as a Flight Label on each
+			// flight's head; the handle sits on the board.
+			nodes: [
+				instance('flight-labels', 'Flight labels', 'flightLabels', place({ dx: 0, dy: 0 }), {
+					component: 'flightLabel',
+				}),
+			],
 		}),
 		...(enhancements
 			? [

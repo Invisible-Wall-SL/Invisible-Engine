@@ -839,7 +839,11 @@ coin's tier. There is no on/off switch: every field you leave alone keeps the ga
   respin mode's tiers show first; a project with more than one respin mode gets a **Mode** picker
   above the rows. A label is kept by tier name, so a tier two modes share shares its label.
 - **Placement** — **Offset X / Y** from the cell centre (in symbol sizes, Y down), **Scale**, and
-  **Max width** — a label wider than that shrinks to fit (coded 0.9).
+  **Max width** — a label wider than that shrinks to fit (coded 0.9). **Placement for** picks whose
+  placement the sliders set: _Every coin_, or one coin symbol (a collector whose art puts the
+  value's plate elsewhere) — a field you leave alone on a symbol follows every coin's, the list marks
+  a symbol with its own placement, and the reset icon beside the picker hands it back to every
+  coin's.
 - **Animation** — **Pop as the coin sticks** (the label pops when the coin lands and sticks on the
   respin board), **Pop when a count lands** (each time a payer, a multiplier or a collect finishes
   counting a label up), each with a pop scale and length; **Count-up length** (ms) replaces the

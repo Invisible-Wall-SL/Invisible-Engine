@@ -59,7 +59,6 @@
 		type LayoutProfile,
 		type ResolutionTierId,
 		type StoredResolutionTierId,
-		withStateAnimOption,
 	} from 'engine-layout';
 	import { modelOnlyResolutionTiers } from '$lib/resolutionTierIds';
 	import ColorField from '$lib/ColorField.svelte';
@@ -95,7 +94,6 @@
 		Scene,
 		SceneSetOptions,
 		SlotKind,
-		RigRestOverride,
 		TemplateSlot,
 	} from 'engine-layout';
 	import { onMount, untrack } from 'svelte';
@@ -107,6 +105,12 @@
 	import EditorComponentPanel from './EditorComponentPanel.svelte';
 	import ComponentList from './ComponentList.svelte';
 	import ComponentWorkspace from './ComponentWorkspace.svelte';
+	import {
+		setInstanceCueSignal,
+		setInstanceRigRest,
+		setInstanceStateAnim,
+		setInstanceStateAnimOption,
+	} from './instanceOverrides';
 	import type { ComponentOpenRequest } from './componentWorkspace';
 	import EditorElementsPalette from './EditorElementsPalette.svelte';
 	import EditorOutline from './EditorOutline.svelte';
@@ -4398,56 +4402,21 @@
 						onPreviewRig={(preview) => (rigPreview = preview)}
 						onSetInstanceStateAnim={(nodeId, state, animation) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							const map = { ...(all[nodeId] ?? {}) };
-							const trimmed = animation.trim();
-							if (trimmed) map[state] = { ...map[state], animation: trimmed };
-							else delete map[state];
-							if (Object.keys(map).length) all[nodeId] = map;
-							else delete all[nodeId];
-							selectedNode.stateAnimationOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceStateAnim(selectedNode, nodeId, state, animation);
 							markDirty();
 						}}
 						onSetInstanceStateAnimOption={(nodeId, state, option, on) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const cur = selectedNode.stateAnimationOverrides?.[nodeId]?.[state];
-							if (!cur) return;
-							const all = { ...(selectedNode.stateAnimationOverrides ?? {}) };
-							all[nodeId] = { ...all[nodeId], [state]: withStateAnimOption(cur, option, on) };
-							selectedNode.stateAnimationOverrides = all;
-							markDirty();
+							if (setInstanceStateAnimOption(selectedNode, nodeId, state, option, on)) markDirty();
 						}}
 						onSetInstanceRigRest={(nodeId, patch) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.spineRestOverrides ?? {}) };
-							const cur: RigRestOverride = { ...(all[nodeId] ?? {}) };
-							if ('defaultAnimation' in patch) {
-								if (patch.defaultAnimation) cur.defaultAnimation = patch.defaultAnimation;
-								else delete cur.defaultAnimation;
-							}
-							if ('loop' in patch) {
-								if (patch.loop === undefined) delete cur.loop;
-								else cur.loop = patch.loop;
-							}
-							if ('skin' in patch) {
-								if (patch.skin) cur.skin = patch.skin;
-								else delete cur.skin;
-							}
-							if (Object.keys(cur).length) all[nodeId] = cur;
-							else delete all[nodeId];
-							selectedNode.spineRestOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceRigRest(selectedNode, nodeId, patch);
 							markDirty();
 						}}
 						onSetInstanceCueSignal={(nodeId, origSignal, signal) => {
 							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
-							const all = { ...(selectedNode.cueSignalOverrides ?? {}) };
-							const map = { ...(all[nodeId] ?? {}) };
-							const trimmed = signal.trim();
-							if (trimmed) map[origSignal] = trimmed;
-							else delete map[origSignal];
-							if (Object.keys(map).length) all[nodeId] = map;
-							else delete all[nodeId];
-							selectedNode.cueSignalOverrides = Object.keys(all).length ? all : undefined;
+							setInstanceCueSignal(selectedNode, nodeId, origSignal, signal);
 							markDirty();
 						}}
 						onOpenComponentEditor={(id) =>
