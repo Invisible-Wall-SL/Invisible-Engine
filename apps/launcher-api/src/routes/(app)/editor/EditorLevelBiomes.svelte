@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SALMONS_BIOME_LOOK, SALMONS_BIOME_PLAY } from 'engine-mechanics';
+	import { SALMONS_BIOME_LOOK, SALMONS_BIOME_PLAY, SALMONS_BIOME_WALK } from 'engine-mechanics';
 	import {
 		LEVELS_BIOME_LIMITS,
 		type LevelsBiome,
@@ -35,9 +35,10 @@
 
 	/**
 	 * A GENERATED LEVEL'S BIOMES (`docs/design/salmons-levels.md` §6): the kinds an author defines
-	 * (their trees, grass, floor and riverbed, and their rocks', whirlpools', sand's, waterfalls'
-	 * and bridges' density) and the sequence they take along the river, by seed or for every level,
-	 * on a strip from the source to the sea whose boundaries drag. Each edit is handed up as the
+	 * (their trees, grass, floor and riverbed, how far from the water bears and fishermen walk, and
+	 * their rocks', whirlpools', sand's, waterfalls' and bridges' density) and the sequence they
+	 * take along the river, by seed or for every level, on a strip from the source to the sea whose
+	 * boundaries drag. Each edit is handed up as the
 	 * levels it makes; the Generated level card redraws the stage and saves them.
 	 */
 	type Props = {
@@ -480,6 +481,23 @@
 					{disabled}
 					onset={(v) => patch({ forest: v })}
 				/>
+				<LevelParamField
+					label="Walk (cells)"
+					help="How far from the water's edge bears and fishermen may walk on this biome's rows; where biomes meet, the limit steps a cell a row."
+					value={authoredKind.walk}
+					fallback={SALMONS_BIOME_WALK}
+					limit={B.walk}
+					step={1}
+					whole
+					{disabled}
+					onset={(v) => patch({ walk: v })}
+				/>
+				{#if (current.walk ?? SALMONS_BIOME_WALK) > current.grass + current.forest}
+					<p class="warn">
+						Walk is past the forest wall ({current.grass + current.forest} cells): bears and fishermen
+						walk on the floor beyond it.
+					</p>
+				{/if}
 				<div class="rule"></div>
 				<LevelParamField
 					label="Rocks ×"
@@ -536,6 +554,11 @@
 </SectionCard>
 
 <style>
+	.warn {
+		margin: 2px 0;
+		color: #f0c878;
+		font-size: 0.9em;
+	}
 	.tick,
 	.row,
 	.kinds,

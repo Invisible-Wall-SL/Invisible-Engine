@@ -404,7 +404,7 @@ const throws = (fn: () => unknown, what: string): void => {
 // fails: add 1 to IRIG_SCHEMA_REVISION (schema.ts) and set both values here.
 {
 	const fingerprint = createHash('sha1').update(JSON.stringify(IRIG_V1)).digest('hex');
-	const recorded = { revision: 3, fingerprint: 'c96741aa9f62a31fa2b726470781723526cc6ad8' }; // pragma: allowlist secret — a hash of the schema, not a credential
+	const recorded = { revision: 4, fingerprint: '7d41c0c31fb98ce62539f7218a82c9b301fe3b5b' }; // pragma: allowlist secret — a hash of the schema, not a credential
 	check(
 		IRIG_SCHEMA_REVISION === recorded.revision && fingerprint === recorded.fingerprint,
 		`the irig fields changed (fingerprint ${fingerprint}) without a new IRIG_SCHEMA_REVISION (${IRIG_SCHEMA_REVISION})`,
