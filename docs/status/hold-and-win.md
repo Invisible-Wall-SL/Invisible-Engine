@@ -1196,6 +1196,12 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
   - **Delete = off:** `HOLD_AND_WIN_PIECE_SCREENS` maps `flightLabels`, `inactiveCells`,
     `lineMultiples`, and `lineOverlay` → `respinBoard`. With the screen deleted, `pieceRemoved`
     keeps the coded piece off.
+  - **Mounted by the game:** the starter flow shows none of these screens, nor the Locked rows
+    screen of 2026-12-07, so under it a placer never mounted and an author's component never drew
+    (the coded piece did). `engineBannerScreens` now also mounts the `STAMP_PLACER_SCREENS`
+    (Locked rows, Flight labels, Inactive cells, Line multiples, and a mode's copies) that the flow
+    never shows, as it mounts the banner screens; a flow that shows one owns it
+    (`flowV2BannerScreens.fixture.ts` claim 7).
   - **Proof:** the story *board stamps* draws ten inactive cells (side by side and stacked), a held
     coin's "×3" and a "+2" in flight. *As it ships (coded)* and *the stamps (plain nodes)* differ by 0
     of 864,000 pixels: separate cell rects draw no seam against the coded single fill. The template

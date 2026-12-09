@@ -1511,9 +1511,10 @@
 	// mounts it with the board, so an authored Pot Meter draws where it was placed. `undefined`
 	// without such a flow, meters or Pots screen ⇒ nothing renders (parity).
 	let flowV2EnginePots = $state<EnginePotsScreen | undefined>(undefined);
-	// The banner screens a driven v2 flow never shows (`engineBannerScreens`): the game mounts them
-	// itself — a mode's only while it is on screen — each gated on its banner, so the artist's banner
-	// replaces the coded one with no flow wiring. Empty without such a flow or screens (parity).
+	// The banner and stamp-placer screens a driven v2 flow never shows (`engineBannerScreens`): the
+	// game mounts them itself — a mode's only while it is on screen — a banner gated on its banner, so
+	// the artist's banner or stamped piece replaces the coded one with no flow wiring. Empty without
+	// such a flow or screens (parity).
 	let flowV2EngineBanners = $state.raw<EngineBannerScreen[]>([]);
 	const engineBanners = $derived(flowV2EngineBanners.filter(({ scene }) => inActiveModes(scene)));
 	// Authored background scenes (§ persistent-bg-scene). An author's "New background screen"
@@ -2946,8 +2947,8 @@
 			</Container>
 		{/each}
 	{:else}
-		<!-- …except the banner screens that flow never shows, which the game mounts itself
-				 (`engineBannerScreens`) at their own Screens-list z, as the generic mount above would. -->
+		<!-- …except the banner and stamp-placer screens that flow never shows, which the game mounts
+				 itself (`engineBannerScreens`) at their own Screens-list z, as the generic mount above would. -->
 		{#each engineBanners as banner (banner.scene.id)}
 			<Container zIndex={banner.z}>
 				<LayoutScene scene={banner.scene} />

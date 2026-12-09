@@ -2729,8 +2729,10 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   Multiples** draws a coin's "×3" as a **Line Multiple** (gold Arial). Where you drop them doesn't
   matter: the game stamps each piece where it belongs (see
   [the Component Editor guide](component-editor.md#line-multiple-inactive-cell-and-flight-label)).
-  Delete one of the three screens and the game draws no "+2" labels, no inactive overlay or no
-  "×3". Delete the **Coin board** screen and the game draws no lines on the board either.
+  The game mounts these three screens and **Locked rows** itself, so they need no Flow wiring; a
+  flow that shows one takes it over. Delete one of the three screens and the game draws no "+2"
+  labels, no inactive overlay or no "×3". Delete the **Coin board** screen and the game draws no
+  lines on the board either.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter

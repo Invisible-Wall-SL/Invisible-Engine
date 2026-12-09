@@ -173,6 +173,19 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 export type HoldAndWinPiece = keyof typeof HOLD_AND_WIN_PIECE_SCREENS;
 
 /**
+ * The piece screens that only PLACE a piece the board stamps cell by cell (a Locked Row, Line
+ * Multiples, Inactive Cells, Flight Labels): their placers draw nothing where they stand. The game
+ * mounts them itself, like the self-mounted banner screens, so a component an author points one at
+ * draws in play with no flow wiring; a flow that shows one owns it.
+ */
+export const STAMP_PLACER_SCREENS: readonly string[] = [
+	HOLD_AND_WIN_PIECE_SCREENS.lockedRows,
+	HOLD_AND_WIN_PIECE_SCREENS.flightLabels,
+	HOLD_AND_WIN_PIECE_SCREENS.lineMultiples,
+	HOLD_AND_WIN_PIECE_SCREENS.inactiveCells,
+];
+
+/**
  * Did the author delete the screen that carries `piece` (for a mode screen, its copy for respin
  * mode `mode` or the original)? Then the coded piece stays off as well.
  */
