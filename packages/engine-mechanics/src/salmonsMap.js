@@ -22,6 +22,7 @@ import {
 	biomeAt,
 	biomeStretchAt,
 	biomeStretches,
+	biomeWalks,
 	resolveBiomes,
 	seedBiomes,
 } from './salmonsBiomes.js';
@@ -897,8 +898,23 @@ const CATCHER_FALLBACK = Object.freeze({ gx: 200, past: 5 });
  * place is its first of `catcherTries` tries at least `catcherApart` cells from the places before
  * it, `catcherEnds` columns clear of each end and `catcherPast` + up to `catcherSpread` cells past
  * the water's edge, else the list ends (the original's fallback when there is none). Grid cells.
+ * With `walks` (the biomes' walk limits by row, `salmonsBiomes.js` `biomeWalks`) each is drawn in
+ * to half a cell inside the limit of its row and of the rows either side, which a body stands
+ * over, but never onto the water of its own row.
  */
-function catcherPlaces(key, course, P) {
+function catcherPlaces(key, course, P, walks) {
+	const last = P.riverLength - 1;
+	const held = (gx, side, gy) => {
+		if (!walks) return gy;
+		const row = Math.min(last, Math.max(0, Math.floor(gx + 0.5)));
+		const own = side < 0 ? course.lo(row) : course.hi(row);
+		let at = gy;
+		for (let r = Math.max(0, row - 1); r <= Math.min(last, row + 1); r++) {
+			const limit = side < 0 ? course.lo(r) - walks[r] + 0.5 : course.hi(r) + walks[r] - 0.5;
+			at = side < 0 ? Math.max(at, limit) : Math.min(at, limit);
+		}
+		return side < 0 ? Math.min(at, own - 1) : Math.max(at, own + 1);
+	};
 	const rng = seedRandom(`${key}_catchers`);
 	const places = [];
 	while (places.length < P.catcherPlaces) {
@@ -906,7 +922,7 @@ function catcherPlaces(key, course, P) {
 		for (let t = 0; t < P.catcherTries && !found; t++) {
 			const gx = P.catcherEnds + rng() * (P.riverLength - 2 * P.catcherEnds);
 			const side = rng() < 0.5 ? -1 : 1;
-			const gy = course.past(gx, side, P.catcherPast, rng() * P.catcherSpread);
+			const gy = held(gx, side, course.past(gx, side, P.catcherPast, rng() * P.catcherSpread));
 			if (places.every((p) => (p.gx - gx) ** 2 + (p.gy - gy) ** 2 >= P.catcherApart ** 2))
 				found = { gx, gy };
 		}
@@ -915,7 +931,7 @@ function catcherPlaces(key, course, P) {
 	}
 	if (!places.length) {
 		const gx = Math.min(CATCHER_FALLBACK.gx, P.riverLength - 1);
-		places.push({ gx, gy: course.edge(gx, 1) + CATCHER_FALLBACK.past });
+		places.push({ gx, gy: held(gx, 1, course.edge(gx, 1) + CATCHER_FALLBACK.past) });
 	}
 	return places;
 }
@@ -937,6 +953,9 @@ export function salmonsBeachAt(gx, riverRows) {
 /** Cells round a bear's or fisherman's start that no tree stands on: the widest of them (a bear,
  *  92 px) on a cell next to a trunk's would stand in it. */
 const TREE_CLEAR = 1;
+/** The grass cells before the forest's wall no tree stands on when a tree prop names none
+ *  (`propShape.js` `PROP_SHAPE_DEFAULTS.tree.forestClear`, which `check:prop-shape` holds equal). */
+export const TREE_FOREST_CLEAR = 1;
 /** Cells kept clear past a bridge's ramp ends and either side of its row, so the way onto it is
  *  open. */
 const TREE_RAMP_CLEAR = 1;
@@ -951,7 +970,10 @@ const RAMP_CELLS = 2;
  * stream (`<seed>_trees`) at its biome's `treeChance`, and a tree takes one of the biome's `trees`
  * by a second draw, row by row from the source. No tree stands within {@link TREE_CLEAR} cells
  * of a bear's or fisherman's start, nor on a bridge's ramps and the cells round them, so no one
- * starts in a trunk and every bridge can be walked onto. Each is `{ x, y, w, h, variant }`, its
+ * starts in a trunk and every bridge can be walked onto; nor on the last `forestClear` grass cells
+ * before the forest's wall (the shape's, else 1; owner, 2026-12-01), so a trunk never stands in
+ * front of the forest and reads as the forest stopping a player. A cell left out still makes its
+ * draws, so the trees nearer the water are where they were. Each is `{ x, y, w, h, variant }`, its
  * cell, world px; `undefined` for a game without the prop.
  */
 function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, props }) {
@@ -974,6 +996,7 @@ function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, 
 		for (let dr = -TREE_RAMP_CLEAR; dr <= TREE_RAMP_CLEAR; dr++)
 			for (let c = from; c <= to; c++) keep(c, r + dr);
 	}
+	const forestClear = shape.forestClear ?? TREE_FOREST_CLEAR;
 	const rng = seedRandom(`${key}_trees`);
 	const trees = [];
 	for (let gx = -P.sourceRows; gx < P.riverLength; gx++) {
@@ -988,7 +1011,7 @@ function riverTrees(key, P, { columns, gyMin, cols, biomes, botSpawns, bridges, 
 			if (!out || (beach && out <= beach)) continue;
 			if (!(rng() < kind.treeChance)) continue;
 			const variant = kind.trees[Math.floor(rng() * kind.trees.length)];
-			if (clear.has(`${c},${r}`)) continue;
+			if (out > kind.grass - forestClear || clear.has(`${c},${r}`)) continue;
 			trees.push({ x: c * CELL, y: r * CELL, w: CELL, h: CELL, variant });
 		}
 	}
@@ -1075,7 +1098,8 @@ export function salmonsMapRiver(seed = SALMONS_MAP_SEED, overlay, shape, props) 
 		x: Math.round(xOf(gy) + CELL / 2),
 		y: Math.round(yOf(gx) + CELL / 2),
 	});
-	const botSpawns = catcherPlaces(key, course, P).map(at);
+	const walks = biomeWalks(shape?.biomes, P.riverLength);
+	const botSpawns = catcherPlaces(key, course, P, walks).map(at);
 	const spread = Math.floor(P.salmonSpread * riverHalfWidth(spawnGx, P));
 	const salmonSpawns = [];
 	for (let k = -spread; k <= spread; k++)

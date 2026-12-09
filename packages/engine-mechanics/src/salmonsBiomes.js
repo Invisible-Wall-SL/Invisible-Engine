@@ -40,7 +40,7 @@ export const SALMONS_BIOME_LOOK = Object.freeze({
 
 /** What a biome plays: its rocks', whirlpools' and sand's density as a multiple of the
  *  generator's (1: the generator's own), the share of its waterfalls kept (1: all), and whether a
- *  bridge may cross it. */
+ *  bridge may cross it. Also, only when authored, `walk` ({@link SALMONS_BIOME_WALK}). */
 export const SALMONS_BIOME_PLAY = Object.freeze({
 	rocks: 1,
 	whirlpools: 1,
@@ -48,6 +48,11 @@ export const SALMONS_BIOME_PLAY = Object.freeze({
 	waterfalls: 1,
 	bridges: true,
 });
+
+/** How far from the water's edge bears and fishermen may walk on a biome's rows when it says no
+ *  `walk`, cells: the original's bound (`salmons.js` `SALMONS_BOUNDS.bank`). A biome carries
+ *  `walk` only when it is authored, so a level whose biomes set none is the level without. */
+export const SALMONS_BIOME_WALK = 12;
 
 /** A built-in biome: two trees, the original's looks, the generator's densities. Spelled out, not
  *  spread from the two above, so a bundle that never draws a river drops it. */
@@ -88,6 +93,7 @@ export const SALMONS_BIOME_LIMITS = Object.freeze({
 	treeChance: Object.freeze([0, 1]),
 	grass: Object.freeze([0, 12]),
 	forest: Object.freeze([0, 24]),
+	walk: Object.freeze([2, 40]),
 	riverbed: Object.freeze([1, 9]),
 	rocks: Object.freeze([0, 3]),
 	whirlpools: Object.freeze([0, 3]),
@@ -130,6 +136,7 @@ function kindOf(raw) {
 	const trees = Array.isArray(raw.trees)
 		? [...new Set(raw.trees.filter((t) => Number.isInteger(t) && t >= L.tree[0] && t <= L.tree[1]))]
 		: [];
+	const walk = clampTo(L.walk, raw.walk, base.walk, true);
 	const beds = Array.isArray(raw.riverbed)
 		? raw.riverbed.map((c) => colourOf(c, undefined)).filter((c) => c !== undefined)
 		: [];
@@ -148,6 +155,7 @@ function kindOf(raw) {
 		sand: clampTo(L.sand, raw.sand, base.sand),
 		waterfalls: clampTo(L.waterfalls, raw.waterfalls, base.waterfalls),
 		bridges: typeof raw.bridges === 'boolean' ? raw.bridges : base.bridges,
+		...(walk === undefined ? {} : { walk }),
 	};
 }
 
@@ -208,6 +216,23 @@ export function biomeStretchAt(biomes, gx) {
 
 /** The kind of biome at river column `gx` ({@link biomeStretchAt}). */
 export const biomeAt = (biomes, gx) => biomeStretchAt(biomes, gx).kind;
+
+/**
+ * How far from the water bears and fishermen may walk on each of the river's first `rows` columns
+ * from the source, cells: the row's biome's `walk` (none: {@link SALMONS_BIOME_WALK}), but never
+ * more than a cell past either neighbouring row's, so where biomes of different walks meet the
+ * limit steps a cell a row (as the banks themselves do) and one walking along the bank is turned
+ * aside rather than walled in. A biome's own rows hold its walk whole where it is the narrower.
+ * `undefined` when no kind sets a walk: every row the original's.
+ */
+export function biomeWalks(biomes, rows) {
+	if (!biomes?.kinds.some((k) => k.walk !== undefined)) return undefined;
+	const walks = [];
+	for (let gx = 0; gx < rows; gx++) walks.push(biomeAt(biomes, gx).walk ?? SALMONS_BIOME_WALK);
+	for (let gx = 1; gx < rows; gx++) walks[gx] = Math.min(walks[gx], walks[gx - 1] + 1);
+	for (let gx = rows - 2; gx >= 0; gx--) walks[gx] = Math.min(walks[gx], walks[gx + 1] + 1);
+	return walks;
+}
 
 /** Biomes' stretches over columns `from` to `to` (exclusive): `{ from, to, kind }`, in order. */
 export function biomeStretches(biomes, from, to) {

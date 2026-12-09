@@ -6,9 +6,16 @@
 // - each tree stands on a grass cell of its row's biome strip, off the water, the beach and the
 //   world's edge, and never in the way of a bear's or fisherman's start or of a bridge's ramps: no
 //   land character starting at any start overlaps a trunk;
-// - a trunk is solid to the prop's characters: a bear or a fisherman walking at one never stands in
-//   it, whether stopped or carried round it by the slide; a salmon (not one of them) passes it; a
-//   character id added to the shape's `characters` (or a footprint's) makes it stop that one too;
+// - a trunk is solid to the prop's characters' FEET (owner, 2026-12-01: "only the feet hit
+//   trunks"; half a cell square at a character's place, `salmons.js` `FOOTPRINT_FEET`): a bear's
+//   or a fisherman's foot never stands in one, whether stopped or carried round it by the slide; a
+//   salmon (not one of them) passes it; a character id added to the shape's `characters` (or a
+//   footprint's) makes it stop that one too;
+// - the forest is not walled off by them (the regression of 2026-12-01, "now also added collision
+//   to the forest"): walking straight out from the water on every row, a bear and a fisherman are
+//   stopped by a trunk only where it is under the foot, never by one beside them, and reach as far
+//   as with no trees but where a trunk stands in their own row; and no tree stands on the last
+//   `forestClear` grass cells before the forest's wall, by the art's own reading of the rows;
 // - the room and the device play the same trunks (the device's level from the room's state has
 //   the room's fingerprint and solids);
 // - the land bots of a room with trees never stand in a trunk and keep moving: the longest a bot
@@ -30,7 +37,11 @@ import {
 	roomLevelState,
 } from '../packages/engine-mechanics/src/onlineGenerators.js';
 import { compilePropShape } from '../packages/engine-mechanics/src/propShape.js';
-import { SALMONS_LEVELS, salmonsConfig } from '../packages/engine-mechanics/src/salmons.js';
+import {
+	FOOTPRINT_FEET,
+	SALMONS_LEVELS,
+	salmonsConfig,
+} from '../packages/engine-mechanics/src/salmons.js';
 import {
 	SALMONS_BIOMES,
 	SALMONS_BIOME_CYCLE,
@@ -62,6 +73,8 @@ const TREE = compilePropShape(TREE_PROP_DEF);
 const TREES = { 'tree#': TREE };
 /** The land characters' boxes, half sizes (`salmons.js` `BODIES`: a bear's circle as its square). */
 const HALF = { bear: { x: 46, y: 46 }, fisherman: { x: 28, y: 44 } };
+/** What a trunk stops: a character's foot, half a cell square at its place. */
+const FOOT = { x: FOOTPRINT_FEET / 2, y: FOOTPRINT_FEET / 2 };
 
 /** Salmons on the level of `seed` (with `levels`), its config carrying `props`. */
 const gameOf = (seed, props, levels) => {
@@ -177,10 +190,9 @@ const lonelyTrunk = (sim, trunks, character) => {
 	});
 };
 
-check('a bear or a fisherman walking at a trunk never stands in it', () => {
+check("a bear's or a fisherman's foot walking at a trunk never stands in it", () => {
 	for (const character of ['bear', 'fisherman']) {
 		const room = roomBy(TREES, character);
-		const half = HALF[character];
 		const trunk = lonelyTrunk(room.sim, room.trunks, character);
 		assert.ok(trunk, 'a trunk in the open');
 		const cx = trunk.x + trunk.w / 2;
@@ -197,16 +209,162 @@ check('a bear or a fisherman walking at a trunk never stands in it', () => {
 			const path = room.run(40, move);
 			for (const at of path)
 				assert.ok(
-					!overlaps(boxAt(at, half), trunk),
-					`${character} in ${trunk.id} at ${at.x},${at.y}`,
+					!overlaps(boxAt(at, FOOT), trunk),
+					`${character}'s foot in ${trunk.id} at ${at.x},${at.y}`,
 				);
 		}
-		// Head on, a step short of it, held: it is stopped there, short of the trunk.
-		Object.assign(room.p.body, { x: cx - half.x - trunk.w / 2 - 2, y: cy, vx: 0, vy: 0 });
+		// Head on, a step short of it, held: its foot is stopped at the trunk, its body past it.
+		Object.assign(room.p.body, { x: cx - FOOT.x - trunk.w / 2 - 2, y: cy, vx: 0, vy: 0 });
 		room.run(1, { moveX: MOVE_SCALE, moveY: 0 });
-		assert.ok(room.p.body.x + half.x <= trunk.x + 1e-6, `${character} stopped at the trunk`);
+		assert.ok(
+			Math.abs(room.p.body.x + FOOT.x - trunk.x) < 1e-6,
+			`${character} stopped with its foot at the trunk (${room.p.body.x + FOOT.x} vs ${trunk.x})`,
+		);
 	}
 });
+
+/**
+ * Each row of the level of `seed` (with `levels`) walked straight out from the water by one
+ * `character` of a room whose config carries `props`, on both banks, as a player holding the stick
+ * sideways (`walk.mjs` of the 2026-12-01 measurement): `{ gx, side, reach, x, y }` per walk, `reach`
+ * the cells past the water's edge it stood still at. `pinned` holds it on its row (no slide up or
+ * down), what shows a trunk that stops it; free, the slide carries it round what it meets.
+ */
+const walksOut = (seed, levels, props, character, pinned) => {
+	const game = gameOf(seed, props, levels);
+	const sim = createRoomSim(game, { seed });
+	const p = sim.join('p', { character });
+	const made = salmonsMapRiver(seed, undefined, levelShape(levels, seed));
+	const { sourceRows } = made.grid;
+	const riverRows = Math.round(made.sea.y / CELL) - sourceRows;
+	const half = HALF[character].x;
+	const walks = [];
+	let seq = 0;
+	for (let gx = 6; gx < riverRows - 6; gx += 1) {
+		const y = (gx + sourceRows) * CELL + CELL / 2;
+		const band = made.bands.find((b) => y >= b.y && y < b.y + b.h);
+		for (const dir of [-1, 1]) {
+			const x0 = dir < 0 ? band.left - half - 2 : band.right + half + 2;
+			Object.assign(p.body, { x: x0, y, vx: 0, vy: 0 });
+			let last = null;
+			let still = 0;
+			for (let i = 0; i < 600 && still < 15; i++) {
+				seq += 1;
+				const moveX = dir * MOVE_SCALE;
+				sim.step(() => [clampInput({ seq, view: sim.steps, moveX, moveY: 0 }, sim.game.field)]);
+				if (pinned) Object.assign(p.body, { y, vy: 0 });
+				still = last !== null && Math.abs(p.body.x - last) < 0.01 ? still + 1 : 0;
+				last = p.body.x;
+			}
+			const reach = (dir < 0 ? band.left - p.body.x : p.body.x - band.right) / CELL;
+			walks.push({ gx, dir, reach, x: p.body.x, y: p.body.y });
+		}
+	}
+	return { walks, trunks: trunksOf(sim.game) };
+};
+const meanOf = (walks) => walks.reduce((sum, w) => sum + w.reach, 0) / walks.length;
+
+check(
+	'walking out from the water: a trunk stops only the foot it is under, the forest is open',
+	() => {
+		const lines = [];
+		for (const levels of LEVELS)
+			for (const seed of [1, 2])
+				for (const character of ['bear', 'fisherman']) {
+					const none = walksOut(seed, levels, undefined, character, true).walks;
+					const treed = walksOut(seed, levels, TREES, character, true);
+					let byTrunk = 0;
+					treed.walks.forEach((w, i) => {
+						const was = none[i];
+						assert.ok(w.reach <= was.reach + 0.01, `gx ${w.gx}: further with trees`);
+						if (Math.abs(w.reach - was.reach) <= 0.01) return;
+						const foot = boxAt(w, FOOT);
+						const lead = w.dir > 0 ? foot.x + foot.w : foot.x;
+						const under = treed.trunks.find(
+							(t) =>
+								Math.abs((w.dir > 0 ? t.x : t.x + t.w) - lead) < 1e-6 &&
+								t.y < foot.y + foot.h - EPS &&
+								foot.y < t.y + t.h - EPS,
+						);
+						assert.ok(
+							under,
+							`${character} seed ${seed} gx ${w.gx}: stopped at ${w.reach.toFixed(2)} cells (${was.reach.toFixed(2)} without), no trunk under its foot`,
+						);
+						byTrunk += 1;
+					});
+					assert.ok(byTrunk > 0, 'a trunk ahead on its own row still stops it');
+					const free = meanOf(walksOut(seed, levels, TREES, character, false).walks);
+					const freeNone = meanOf(walksOut(seed, levels, undefined, character, false).walks);
+					assert.ok(
+						Math.abs(free - freeNone) <= 1,
+						`${character} seed ${seed}: reach ${free.toFixed(2)} cells, ${freeNone.toFixed(2)} without`,
+					);
+					lines.push(
+						`${levels ? 'levels' : 'default'} ${seed} ${character}: held on its row ${meanOf(treed.walks).toFixed(2)} (${meanOf(none).toFixed(2)} without, ${byTrunk}/${none.length} at a trunk under the foot); free ${free.toFixed(2)} (${freeNone.toFixed(2)})`,
+					);
+				}
+		console.log(lines.map((l) => `      ${l}`).join('\n'));
+	},
+);
+
+/** The art's reading of a row (`river.ts` `spanOf` and `kindOf`): its water's cells and biome. */
+const artRowOf = (made, biomes, r) => {
+	const y = (r + 0.5) * CELL;
+	const band =
+		made.bands.find((b) => y >= b.y && y < b.y + b.h) ??
+		(y < made.bands[0].y ? made.bands[0] : made.bands.at(-1));
+	const lo = Math.round(band.left / CELL);
+	const hi = Math.round(band.right / CELL) - 1;
+	return { lo, hi, kind: biomeAt(made.biomes ?? biomes, r - made.grid.sourceRows) };
+};
+
+check(
+	"no tree on the last `forestClear` grass cells before the forest's wall, by the art's rows",
+	() => {
+		const biomes = { kinds: SALMONS_BIOMES, cycle: SALMONS_BIOME_CYCLE };
+		const authored = {
+			...SALMONS_LEVELS,
+			biomes: {
+				kinds: [
+					{ id: 'birch', trees: [4], grass: 2, forest: 4, treeChance: 0.6 },
+					{ id: 'forest1' },
+				],
+				sequences: {
+					'*': [
+						{ from: 0, biome: 'birch' },
+						{ from: 120, biome: 'forest1' },
+					],
+				},
+			},
+		};
+		let counted = 0;
+		for (const levels of [...LEVELS, authored])
+			for (const clear of [undefined, 0, 2])
+				for (const seed of [1, 7]) {
+					const shape = clear === undefined ? TREE : { ...TREE, forestClear: clear };
+					const made = generatedOnlineGame(gameOf(seed, { 'tree#': shape }, levels), seed).made;
+					const edge = clear ?? 1;
+					let atEdge = 0;
+					for (const t of made.trees) {
+						const c = t.x / CELL;
+						const { lo, hi, kind } = artRowOf(made, biomes, t.y / CELL);
+						const out = c < lo ? lo - c : c > hi ? c - hi : 0;
+						assert.ok(
+							out >= 1 && out <= kind.grass - edge,
+							`seed ${seed}, clear ${edge}: a tree ${out} out of ${kind.grass} grass at ${c},${t.y / CELL}`,
+						);
+						if (out === kind.grass - edge) atEdge += 1;
+					}
+					if (levels === authored && edge === 1) {
+						const birch = made.trees.filter((t) => t.variant === 4);
+						assert.ok(birch.length > 20, `the authored stretch grows its trees (${birch.length})`);
+					}
+					assert.ok(edge === 0 || atEdge > 0 || made.trees.length === 0, 'trees up to the edge');
+					counted += made.trees.length;
+				}
+		assert.ok(counted > 1000, `${counted} trees`);
+	},
+);
 
 check('a salmon passes a trunk; named in the characters, it is stopped too', () => {
 	const field = { w: 20 * CELL, h: 20 * CELL };
@@ -250,10 +408,17 @@ check('a salmon passes a trunk; named in the characters, it is stopped too', () 
 		for (let i = 0; i < 30; i++) moveAgainstSolids(body, 1 / 30, level.solids, field);
 		return body;
 	};
-	const free = walk([{ zone: 't', solid: true, characters: ['bear', 'fisherman'] }]);
+	const feet = FOOTPRINT_FEET;
+	const free = walk([{ zone: 't', solid: true, feet, characters: ['bear', 'fisherman'] }]);
 	assert.ok(free.x > trunk.x + trunk.w + 45, `the salmon swims through (${free.x})`);
-	const stopped = walk([{ zone: 't', solid: true, characters: ['bear', 'fisherman', 'salmon'] }]);
-	assert.ok(stopped.x + 45 <= trunk.x + 1e-6, `named, it is stopped (${stopped.x})`);
+	const named = ['bear', 'fisherman', 'salmon'];
+	const stopped = walk([{ zone: 't', solid: true, feet, characters: named }]);
+	assert.ok(
+		Math.abs(stopped.x + FOOT.x - trunk.x) < 1e-6,
+		`named, its foot is stopped at the trunk (${stopped.x})`,
+	);
+	const whole = walk([{ zone: 't', solid: true, characters: named }]);
+	assert.ok(whole.x + 45 <= trunk.x + 1e-6, `a solid with no feet stops its body (${whole.x})`);
 });
 
 check('the device plays the room’s trunks: its level from the room’s state is the room’s', () => {
@@ -265,6 +430,9 @@ check('the device plays the room’s trunks: its level from the room’s state i
 	assert.ok(!('refused' in device), 'not refused');
 	assert.equal(device.levelHash, said.levelHash);
 	assert.deepEqual(trunksOf(device.game), trunksOf(sim.game));
+	const footRules = (g) => g.online.rules.zones.filter((r) => r.feet);
+	assert.ok(footRules(sim.game).length > 100, "the room's trunks stop the feet");
+	assert.deepEqual(footRules(device.game), footRules(sim.game), "and the device's the same");
 	// A device whose config draws no trees plays the room's trees all the same.
 	const bare = roomLevelGame(gameOf(SEED), SEED, said);
 	assert.ok(!('refused' in bare) && bare.differs.includes('trees'), JSON.stringify(bare.differs));
@@ -280,9 +448,12 @@ check('the device plays the room’s trunks: its level from the room’s state i
 
 /**
  * A room of bots on the level of seed 1 for 90 s, `props` its config's: how long the land bot held
- * longest stood within half a cell of one place, s, and (with trees) asserting none ever stands in
- * a trunk. A brain is told of no wall, so a bot pushing at one stays until it turns: that the
- * trees add little to the longest such hold is what shows they do not catch the bots.
+ * longest stood within half a cell of one place, s (`longest`), and the longest such hold during
+ * which its foot touched a trunk (`atTrunk`), asserting none ever stands in one. A brain is told of
+ * no wall, so a bot pushing at one stays until it turns: that a hold at a trunk is no longer than
+ * the longest hold with no trees at all is what shows they do not catch the bots. (Not the longest
+ * hold anywhere: the trees change where the bots go, and a bot pressed into a bridge's railing far
+ * from any trunk holds as long as it does with or without them.)
  */
 const longestHold = (props) => {
 	const raw = salmonsConfig(salmonsMapRiver(SEED));
@@ -295,33 +466,40 @@ const longestHold = (props) => {
 	assert.ok(land().length >= 4, `${land().length} bears and fishermen`);
 	const anchor = new Map();
 	let longest = 0;
+	let atTrunk = 0;
+	const near = { x: FOOT.x + 1, y: FOOT.y + 1 };
 	for (let i = 0; i < 90 * tickHz; i++) {
 		sim.step(() => [clampInput({ seq: sim.steps + 1 }, sim.game.field)]);
 		for (const bot of land()) {
-			const half = HALF[bot.character.id];
 			for (const t of trunks)
 				assert.ok(
-					!overlaps(boxAt(bot.body, half), t),
+					!overlaps(boxAt(bot.body, FOOT), t),
 					`${bot.id} in ${t.id} at ${bot.body.x},${bot.body.y}`,
 				);
+			const touching = trunks.some((t) => overlaps(boxAt(bot.body, near), t));
 			const was = anchor.get(bot.id);
 			if (!was || Math.hypot(bot.body.x - was.x, bot.body.y - was.y) > CELL / 2)
-				anchor.set(bot.id, { x: bot.body.x, y: bot.body.y, n: 0 });
-			else longest = Math.max(longest, ++was.n);
+				anchor.set(bot.id, { x: bot.body.x, y: bot.body.y, n: 0, trunk: touching });
+			else {
+				was.n += 1;
+				was.trunk ||= touching;
+				longest = Math.max(longest, was.n);
+				if (was.trunk) atTrunk = Math.max(atTrunk, was.n);
+			}
 		}
 	}
-	return longest / tickHz;
+	return { longest: longest / tickHz, atTrunk: atTrunk / tickHz };
 };
 
 check('the land bots of a room with trees keep moving: the trees do not catch them', () => {
-	const plain = longestHold(undefined);
+	const plain = longestHold(undefined).longest;
 	const treed = longestHold(TREES);
 	assert.ok(
-		treed <= plain + 2,
-		`held ${treed.toFixed(2)} s with trees, ${plain.toFixed(2)} s without`,
+		treed.atTrunk <= plain + 2,
+		`held ${treed.atTrunk.toFixed(2)} s at a trunk, ${plain.toFixed(2)} s longest without trees`,
 	);
 	console.log(
-		`      90 s of bots: the longest hold in place ${treed.toFixed(2)} s with trees, ${plain.toFixed(2)} s without`,
+		`      90 s of bots: the longest hold at a trunk ${treed.atTrunk.toFixed(2)} s (anywhere ${treed.longest.toFixed(2)} s) with trees, ${plain.toFixed(2)} s anywhere without`,
 	);
 });
 

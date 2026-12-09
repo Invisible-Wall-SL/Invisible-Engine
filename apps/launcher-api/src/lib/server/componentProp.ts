@@ -112,7 +112,7 @@ function bridgeFields(c: Record<string, unknown>): PropCollider | undefined {
  * `withUnknownComponentFields`). Another kind (a tree) keeps a bridge's fields only when it has
  * them all. The values are kept as authored: what the rules can play is the compile's to say. A
  * zone kind this build does not know is kept, like an input's `source`; malformed solids,
- * footprints, characters and preview entries drop.
+ * footprints, characters and preview entries drop, and a clear edge that is no whole number.
  */
 export function normalizeProp(input: unknown): ArcadeProp | undefined {
 	if (!isRecord(input) || typeof input.zoneKind !== 'string' || !input.zoneKind) return undefined;
@@ -131,6 +131,8 @@ export function normalizeProp(input: unknown): ArcadeProp | undefined {
 			.filter((f): f is PropFootprint => !!f);
 		if (footprints.length) collider.footprints = footprints;
 	}
+	if (Number.isInteger(c.forestClear) && (c.forestClear as number) >= 0)
+		collider.forestClear = c.forestClear as number;
 	const prop: ArcadeProp = {
 		zoneKind: input.zoneKind,
 		fromZone:

@@ -61,6 +61,8 @@ export type OnlineSolid = StaticShape & {
 	from: 'any' | 'below' | 'above' | 'left' | 'right';
 	box: { x0: number; y0: number; x1: number; y1: number };
 	body: Body & { solid: true };
+	/** px: it stops only a player's foot, a square this wide at its place (a prop's footprint). */
+	feet?: number;
 };
 
 export function stepPlayer<B extends Body>(
@@ -90,6 +92,7 @@ export function onlineLevel(
 				zone: string;
 				force?: { x: number; y: number };
 				solid?: OnlineSolidSide;
+				feet?: number;
 				characters?: string[];
 		  }[]
 		| undefined,

@@ -35,6 +35,7 @@ export const ONLINE_PROP_MAX_SOLIDS = 8;
 export const ONLINE_PROP_MAX_CHARACTERS = 8;
 export const ONLINE_PROP_MAX_ID = 32;
 export const ONLINE_PROP_MAX_FOOTPRINTS = 4;
+export const ONLINE_PROP_MAX_FOREST_CLEAR = 4;
 export const ONLINE_PROP_DEFAULTS = Object.freeze({
 	bridge: Object.freeze({
 		characters: Object.freeze(['fisherman']),
@@ -44,7 +45,7 @@ export const ONLINE_PROP_DEFAULTS = Object.freeze({
 		hole: 'deckAndRamps',
 		sideExit: false,
 	}),
-	tree: Object.freeze({ characters: Object.freeze(['bear', 'fisherman']) }),
+	tree: Object.freeze({ characters: Object.freeze(['bear', 'fisherman']), forestClear: 1 }),
 });
 
 /** `arcade.online.props`: a compiled collider per zone family. */
@@ -139,6 +140,15 @@ export function normalizePropShape(raw: unknown): PropShape | undefined {
 		if (solids.length) shape.solids = solids.slice(0, ONLINE_PROP_MAX_SOLIDS);
 		if (raw.sideExit === true) shape.sideExit = true;
 	}
+	const clear = raw.forestClear;
+	if (
+		zoneKind === 'tree' &&
+		Number.isInteger(clear) &&
+		(clear as number) >= 0 &&
+		(clear as number) <= ONLINE_PROP_MAX_FOREST_CLEAR &&
+		clear !== ONLINE_PROP_DEFAULTS.tree.forestClear
+	)
+		shape.forestClear = clear as number;
 	const footprints = (Array.isArray(raw.footprints) ? raw.footprints : []).flatMap((f) => {
 		const footprint = normalizeFootprint(f);
 		return footprint ? [footprint] : [];
