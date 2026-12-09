@@ -2087,8 +2087,11 @@ export interface PropCollider {
 	/** A body moving across the row is not put back on it, so `solids` stop it and with none it
 	 *  steps off the side (owner, 2026-11-26). Absent / false ⇒ today's: held on the row. */
 	sideExit?: boolean;
-	/** Solid boxes at the feet of its pieces, opt-in (none ⇒ nothing stands solid). */
+	/** Solid boxes at the feet of its pieces, opt-in (none ⇒ nothing stands solid). A footprint
+	 *  stops a character's foot (half a cell square at its place), not its whole body. */
 	footprints?: PropFootprint[];
+	/** A tree's: the grass cells before the forest's wall no tree stands on, 0 to 4. Absent ⇒ 1. */
+	forestClear?: number;
 }
 
 /** A bridge's collider: the fields the deck, ramps and holes read, all present. */
