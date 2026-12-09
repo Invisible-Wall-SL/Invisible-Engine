@@ -50,7 +50,7 @@ export class PackMesh extends Mesh<Geometry, Shader> {
 	focal = 2.6;
 	/** How far the strip has flown off, 0 (attached) … 1 (gone). */
 	tear = 0;
-	/** Seconds: the wrapper's breathing and the guide's march. */
+	/** Seconds: the wrapper's breathing and the guide's march and pulse. */
 	time = 0;
 
 	private readonly packWidth: number;
@@ -134,6 +134,7 @@ export class PackMesh extends Mesh<Geometry, Shader> {
 			uArtUv: { value: new Float32Array([uvs.x0, uvs.y0, uvs.x2, uvs.y2]), type: 'vec4<f32>' },
 			uLight: { value: new Float32Array([-0.35, -0.55, -0.76]), type: 'vec3<f32>' },
 			uSlice: { value: new Float32Array([1, 0, width, 0]), type: 'vec4<f32>' },
+			uCut: { value: new Float32Array([0, 0, 1, 0]), type: 'vec4<f32>' },
 			uGlowColor: { value: new Float32Array([1, 0.92, 0.75, 0]), type: 'vec4<f32>' },
 			uPack: { value: new Float32Array([1, 0.5, 1, height]), type: 'vec4<f32>' },
 		});
@@ -158,11 +159,18 @@ export class PackMesh extends Mesh<Geometry, Shader> {
 		this.update();
 	}
 
-	/** The dotted guide's strength (0..1) and how far the slice has cut across (0..1). */
-	setSlice(guide: number, progress: number): void {
-		const value = this.uniforms.uniforms.uSlice as Float32Array;
-		value[0] = Math.max(0, Math.min(1, guide));
-		value[1] = Math.max(0, Math.min(1, progress));
+	/** The dotted guide's strength (0..1) and the span the slice has cut so far (0..1 across). */
+	setSlice(guide: number, from: number, to: number): void {
+		const clamp = (v: number) => Math.max(0, Math.min(1, v));
+		(this.uniforms.uniforms.uSlice as Float32Array)[0] = clamp(guide);
+		const cut = this.uniforms.uniforms.uCut as Float32Array;
+		cut[0] = clamp(from);
+		cut[1] = clamp(to);
+	}
+
+	/** The whole pack's opacity, 0..1 (the mesh draws with its own program, so not `alpha`). */
+	setFade(opacity: number): void {
+		(this.uniforms.uniforms.uCut as Float32Array)[2] = Math.max(0, Math.min(1, opacity));
 	}
 
 	/** The light pouring out of the opening, `strength` 0..1, and the cut's glow colour. */

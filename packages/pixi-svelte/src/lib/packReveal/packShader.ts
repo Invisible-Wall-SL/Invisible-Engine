@@ -56,7 +56,8 @@ uniform sampler2D uArt;
 
 uniform vec4 uArtUv;     // the art's frame in its source: u0, v0, u1, v1
 uniform vec3 uLight;     // direction the light comes FROM, normalised
-uniform vec4 uSlice;     // guide on (0..1), slice progress across (0..1), pack width px, time s
+uniform vec4 uSlice;     // guide on (0..1), unused, pack width px, time s
+uniform vec4 uCut;       // the slice so far as a span across the pack: from, to (0..1); the pack's alpha
 uniform vec4 uGlowColor; // rgb, opening strength 0..1
 uniform vec4 uPack;      // strip alpha, crinkle 0..1, shine 0..1, pack height px
 
@@ -90,28 +91,30 @@ void main(void)
     }
     vec3 base = color.rgb / color.a;
 
-    vec2 crinkleAt = uv * vec2(9.0, 14.0);
-    vec2 bump = vec2(noise(crinkleAt) - 0.5, noise(crinkleAt + 17.0) - 0.5) * uPack.y * 0.9;
+    vec2 crinkleAt = uv * vec2(7.0, 10.0);
+    vec2 bump = vec2(noise(crinkleAt) - 0.5, noise(crinkleAt + 17.0) - 0.5) * 0.3;
+    bump += vec2(noise(crinkleAt * 3.1 + 5.0) - 0.5, noise(crinkleAt * 3.1 + 31.0) - 0.5) * 0.12;
+    bump *= uPack.y;
     vec3 n = normalize(vNormal + vec3(bump, 0.0));
     vec3 v = normalize(vEye);
     vec3 l = normalize(uLight);
     vec3 r = reflect(-v, n);
     float diffuse = 0.55 + 0.45 * max(dot(n, l), 0.0);
-    float spec = pow(max(dot(r, l), 0.0), 18.0);
+    float spec = pow(max(dot(r, l), 0.0), 9.0);
     float streak = pow(max(0.0, 1.0 - abs(r.x * 1.4 + uv.y * 0.6 - 0.35) * 3.0), 4.0);
-    base = base * diffuse + (spec * 0.7 + streak * 0.18) * uPack.z;
+    base = base * diffuse + (spec * 0.42 + streak * 0.2) * uPack.z;
 
-    float progress = uSlice.y;
     float guide = uSlice.x;
+    bool cutHere = uCut.y > uCut.x && vU >= uCut.x && vU <= uCut.y;
     float cutDist = abs(vCut);
-    if (guide > 0.0 && vU > progress)
+    if (guide > 0.0 && !cutHere)
     {
         float dash = step(0.5, fract(vU * uSlice.z / 12.0 - uSlice.w * 0.8));
         float line = (1.0 - smoothstep(1.0, 2.2, cutDist)) * dash;
         float pulse = 0.65 + 0.35 * sin(uSlice.w * 5.0);
         base = mix(base, vec3(1.0), line * guide * pulse);
     }
-    if (progress > 0.0 && vU <= progress)
+    if (cutHere)
     {
         float edge = 1.0 - smoothstep(0.0, 6.0, cutDist);
         float halo = exp(-cutDist / 10.0) * 0.6;
@@ -121,11 +124,11 @@ void main(void)
     float open = uGlowColor.a;
     if (open > 0.0 && vPart < 0.5)
     {
-        float pour = exp(-max(vCut, 0.0) / (uPack.w * 0.18));
-        base += uGlowColor.rgb * pour * open * 1.6;
+        float pour = exp(-max(vCut, 0.0) / (uPack.w * 0.06));
+        base += uGlowColor.rgb * pour * open * 0.9;
     }
 
-    float alpha = color.a * (vPart > 0.5 ? uPack.x : 1.0);
+    float alpha = color.a * uCut.z * (vPart > 0.5 ? uPack.x : 1.0);
     finalColor = vec4(min(base, vec3(1.0)) * alpha, alpha);
 }
 `;
