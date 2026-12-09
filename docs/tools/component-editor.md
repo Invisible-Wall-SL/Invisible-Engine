@@ -540,7 +540,7 @@ inputs stay.
 
 | Field | What it sets |
 |---|---|
-| **Zone kind** | The kind of zone it stands on: `bridge` or `tree`. A tree shows only the rows below that every prop has (Preview length, Characters, Footprints). Making a tree a bridge gives it today's deck. |
+| **Zone kind** | The kind of zone it stands on: `bridge` or `tree`. A tree shows only the rows below that every prop has (Preview length, Characters, Footprints), and its own Forest clear. Making a tree a bridge gives it today's deck. |
 | **Preview length** / **Preview height** | The zone the stage previews it on, in whole cells. Editor only; never shipped. |
 | **Snap** | Cells either side of the deck's row within which a character is put on the deck (at most 1). |
 | **Near ramp** / **Far ramp** | Cells each slope runs onto its bank. **param** makes it a param of the component (`nearRamp` / `farRamp`, made at the value shown). Unticked, it is a number again and the param goes. |
@@ -549,7 +549,8 @@ inputs stay.
 | **Side exit** | The owner's switch, off by default. On, a character walking across the deck's row steps off its side, unless a solid stops it. |
 | **Solid N** | A solid's box in the deck's cells (x, y, w, h). It stops a character from every side, or from one side only. The bin removes it. |
 | **Characters** | Who the prop carries (a bridge) or who its footprints stop, as character ids separated by commas (`bear, fisherman, salmon`). Empty: the zone kind's own (a bridge's fisherman, a tree's bear and fisherman). Adding an id here is how a new character kind collides with the prop. |
-| **Footprints** | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. |
+| **Footprints** | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A footprint stops a character's feet (half a cell square at where it stands), not its whole body, so a trunk does not stop one walking past it on the next row. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. |
+| **Forest clear** | A tree only (ⓘ). The grass cells before the forest's edge that no tree grows on, 0 to 4; 1 when unset. Keeps a trunk from standing right in front of the forest wall. |
 
 The card lists every problem with the collider in an amber box, live: a ramp of 0, a deck that
 does not span its zone, a bad solid, a footprint on no piece. A collider with a problem cannot be played; Zone art then

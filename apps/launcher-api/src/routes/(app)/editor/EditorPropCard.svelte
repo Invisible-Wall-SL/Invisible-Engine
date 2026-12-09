@@ -32,6 +32,7 @@
 		setPropCharacters,
 		setPropFootprint,
 		setPropFootprintBox,
+		setPropForestClear,
 		setPropHole,
 		setPropLength,
 		setPropPreview,
@@ -306,7 +307,8 @@
 			<span class="small"
 				>Footprints <InfoTip
 					>Solid boxes at the foot of a piece (a root child), in cells from the middle of the cell
-					it stands on: x, y, w, h. A piece on every cell gets one per cell. Empty characters: the
+					it stands on: x, y, w, h. A piece on every cell gets one per cell. They stop a character's
+					feet (half a cell square at where it stands), not its whole body. Empty characters: the
 					collider's.</InfoTip
 				></span
 			>
@@ -364,6 +366,25 @@
 					</li>
 				{/each}
 			</ul>
+		{/if}
+		{#if prop.zoneKind === 'tree'}
+			<label class="field">
+				<span
+					>Forest clear <InfoTip
+						>Grass cells before the forest's edge that no tree grows on, so a trunk never stands in
+						front of the forest wall. 0 to 4; 1 when unset.</InfoTip
+					></span
+				>
+				<input
+					type="number"
+					min="0"
+					max="4"
+					step="1"
+					value={c.forestClear ?? 1}
+					disabled={readOnly}
+					onchange={(e) => edit(() => setPropForestClear(def, num(e)))}
+				/>
+			</label>
 		{/if}
 		{#if errors.length}
 			<ul class="errors" aria-label="Collider problems">

@@ -784,12 +784,14 @@ differs does.
 The room picks a trunk two or three cells from the water, with no other solid on his way past it
 and no other tree within two cells. He is stood two cells in front of it and walks up the river
 into it (ArrowUp). Then he is stood two cells behind it and walks down into it (ArrowDown). After
-each walk he is stood against the trunk, on his side of it, along the depth's diagonal, and the
+each walk he is stood with his foot against the trunk, on his side of it, along the depth's
+diagonal, and the
 page is screenshot (`tree-prop-front.png`, `tree-prop-behind.png`). 4 verdicts:
 
 - the room grows its trees, each trunk solid to fishermen;
-- walking into the trunk from the front and from behind, the room never has him in it. The slide
-  carries him round it;
+- walking into the trunk from the front and from behind, the room never has his foot in it (half
+  a cell square at where he stands: a trunk stops the feet, not the 56×88 body). The slide carries
+  him round it;
 - in front of the trunk he is drawn over the tree, and behind it under it. This is read off the
   spawn layer's own order on the page's stage: his zIndex and child index against the tree's, both
   by their place raised with the ground (the level is upstream of a waterfall there);
