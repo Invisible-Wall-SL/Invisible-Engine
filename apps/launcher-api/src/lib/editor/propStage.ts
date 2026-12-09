@@ -7,6 +7,7 @@ import {
 	type LayoutNode,
 	type PropGraphicProps,
 	type PropGraphicShape,
+	type SpriteBoxFit,
 } from 'engine-layout';
 import { aloftDepth, placeSalmonsProp } from 'engine-layout/prop-placement';
 
@@ -35,6 +36,7 @@ export type StagePicture = {
 	width?: number;
 	height?: number;
 	keepAspect?: boolean;
+	boxFit?: SpriteBoxFit;
 	scale: { x: number; y: number };
 	rotation: number;
 	alpha: number;
@@ -163,6 +165,7 @@ function drawnNodes(node: LayoutNode, scope: Scope, ox: number, oy: number): Dra
 				width: node.width,
 				height: node.height,
 				keepAspect: node.kind === 'sprite' ? node.keepAspect : undefined,
+				boxFit: node.kind === 'sprite' ? node.boxFit : undefined,
 				scale: { x: node.scale?.x ?? 1, y: node.scale?.y ?? 1 },
 				rotation: node.rotation ?? 0,
 				alpha: node.alpha ?? 1,

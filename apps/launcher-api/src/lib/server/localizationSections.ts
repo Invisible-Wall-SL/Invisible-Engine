@@ -9,12 +9,12 @@ import { listComponents, loadComponent } from './componentStorage';
 import { loadDoc as loadEditorDoc } from './editorStorage';
 import { loadFlowV2Doc } from './flowV2Storage';
 import { resolveGameConfig } from './gameConfigDefaults';
-import { withPlacedComponentVersions } from './flowV2Validation';
 import {
 	harvestBetModeText,
 	harvestCardText,
 	harvestFlowInstanceText,
 	harvestFlowMessages,
+	harvestGameInfoText,
 	harvestSceneText,
 	harvestSymbolNames,
 	harvestProjectWinText,
@@ -33,7 +33,7 @@ import { loadWinTextDoc } from './winTextStorage';
  * Invisible Flow's `textMessage` node text (one "Flow messages" section), the strings cinematic
  * timelines switch text nodes to (one "Timelines" section), Invisible Game Config's
  * bet-mode copy (one "Bet modes" section — the buy-feature cards, which live in the config and so
- * are invisible to the scene walk), and the engine's own coded UI strings (one "Game UI" section,
+ * are invisible to the scene walk) and its info pages (one "Game info" section), and the engine's own coded UI strings (one "Game UI" section,
  * project-independent). A missing doc on any side harvests nothing.
  *
  * One function for every reader that folds them into the stored doc with `reconcileWithEditor`:
@@ -64,13 +64,7 @@ export async function harvestProjectSections(
 			? projectFlowInstances(
 					flowV2Doc.containers,
 					editorDoc.scenes ?? [],
-					instanceDefResolver(
-						await withPlacedComponentVersions(
-							projectKey,
-							editorDoc.scenes ?? [],
-							await projectComponents(),
-						),
-					),
+					instanceDefResolver(await projectComponents()),
 				)
 			: undefined;
 	// …and the spawn layers, for the keys an Instance ref feeds a spawnable's `text` inputs — only
@@ -84,13 +78,16 @@ export async function harvestProjectSections(
 				)
 			: undefined;
 	const sections = [
-		...(await harvestSceneText(editorDoc, (id, version) => loadComponent(id, projectKey, version))),
+		...(await harvestSceneText(editorDoc, (id) => loadComponent(id, projectKey))),
 		...harvestProjectWinText(winTextDoc, gameType, gameConfig.doc),
 		...harvestSymbolNames(symbolsDoc),
 		...harvestFlowMessages(flowV2Doc ?? undefined),
 		...harvestFlowInstanceText(flowV2Doc ?? undefined, instances, spawnLayers),
 		...harvestBetModeText(gameConfig.doc),
 		...harvestCardText(gameConfig.doc),
+		// The info pages (paytable / paylines / rules) generated from the config, with the author's
+		// rewordings — before the coded chrome, which still lists the rules copy it shares.
+		...harvestGameInfoText(gameConfig.doc),
 		// The engine's own coded chrome (HUD captions, menus, modals, info-page rules) — the same
 		// registry the runtime renders from, so the shipped UI is translatable per project instead of
 		// being stuck on the two languages the code catalogs happen to ship.

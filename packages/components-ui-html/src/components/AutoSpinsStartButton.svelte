@@ -13,7 +13,7 @@
 	const startAutoBet = () => {
 		// The four state writes live in `armAutoSpins` (state-shared), shared with the authored Pixi
 		// auto-spin screen and the flow's `startAutoSpins` action, so the three cannot drift.
-		armAutoSpins();
+		if (!armAutoSpins()) return;
 		eventEmitter.broadcast({ type: 'soundPressGeneral' });
 		eventEmitter.broadcast({ type: 'autoBet' });
 		stateModal.modal = null;

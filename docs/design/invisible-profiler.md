@@ -297,6 +297,10 @@ Each step is one PR, usable on its own.
    Automate. Cloud phones are tested by hand through an ordinary capture session, so their
    readings land in the Profiler like any phone's. The scripted plan below waits for an Automate
    plan with mobile devices.
+7. **P7 as Autoplay (owner, 2026-12-08):** still Live only, so the game plays the lab sequence on
+   itself (`perfauto=1`, the **Autoplay** capture link) and sends the reading: a cloud phone is one
+   click, with no service API. The plan below (sessions opened by an adapter, nightly) still needs
+   Automate.
 
 ## Cloud phones — real devices from an online service (P7)
 

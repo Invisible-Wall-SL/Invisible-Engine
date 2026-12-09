@@ -1,22 +1,11 @@
 import { error, json } from '@sveltejs/kit';
 import { ENV } from '$lib/server/env';
 import { jsonObjectOrNull } from '$lib/server/http';
-import { refuseOnThrow } from '$lib/server/refuseOnThrow';
 import { SUB } from '$lib/server/projectPaths';
-import { getObjectBytes, getObjectText, getObjectTextWithEtag, headObject } from '$lib/server/r2';
-import {
-	framePartsRequest,
-	propPivots,
-	type PartSource,
-	type TrackFrame,
-} from '$lib/server/rigFrameFit';
-import {
-	JOB_ID,
-	jobRoot,
-	partsSheetName,
-	rawLabels,
-	type StoredCut,
-} from '$lib/server/rigFromFrame';
+import { headObject } from '$lib/server/r2';
+import { currentRedraws, redrawPicks } from '$lib/server/rigFrameFill';
+import { planCutParts } from '$lib/server/rigFramePlan';
+import { JOB_ID, partsSheetName } from '$lib/server/rigFromFrame';
 import {
 	bundlePrefixOf,
 	liveArtKey,
@@ -26,14 +15,7 @@ import {
 } from '$lib/server/rigFrameSourceStore';
 import { irigTarget } from '$lib/server/riggerIrigWrite';
 import { rigBundleNameTaken } from '$lib/server/rigIndex';
-import { requestModules } from '$lib/server/riggerNewRig';
-import {
-	drawnInto,
-	moduleChoiceProblem,
-	offDefault,
-	templateWithModules,
-} from '$lib/server/rigTemplateModules';
-import { bundleModules, rigTemplateForNewRig } from '$lib/server/rigTemplateStore';
+import { offDefault } from '$lib/server/rigTemplateModules';
 import { toolHandoff } from '$lib/server/toolLaunch';
 import { gate } from '$lib/server/toolScope';
 import type { RequestHandler } from './$types';
@@ -51,7 +33,10 @@ const TIMEOUT_MS = 120_000;
  * fitted to the cut's joints (`rigFrameFit.ts`) and atlas-tool makes each part whole, fills what it
  * hides on the CPU, turns it to its bone's rest and packs the sheet `<name>_parts` into this
  * project. `modules` is the rig's module set (docs/design/rig-modules.md §5): a part it leaves out is
- * drawn into the part above it (a hand into its forearm). The answer is what ＋ New rig takes (`manifestKey`, `templateId`, `fit`) with the parts'
+ * drawn into the part above it (a hand into its forearm). `gpu` (`{ part: fill }`, frame to rig F3)
+ * names the GPU redraws the author took: each goes in place of its part's CPU fill while it was
+ * made on the canvas made now (`gpu` in the answer: the ones taken); a pick for a part this cut no
+ * longer places is dropped, and an update's `gpu: null` (the page has not read them) keeps the rig's own. The answer is what ＋ New rig takes (`manifestKey`, `templateId`, `fit`) with the parts'
  * report (and the frame each part taken from another frame came from: `frames`); the page then
  * creates the rig through `/api/rigger/new`. Gated by `rigger`.
  *
@@ -107,55 +92,22 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		sheet = partsSheetName(name);
 	}
 
-	const root = jobRoot(clientKey, projectKey, job);
-	const read = await getObjectTextWithEtag(`${root}/cut.json`);
-	if (!read) throw error(404, 'That cut is gone: cut the frame again.');
-	if (typeof body.etag !== 'string' || body.etag !== read.etag)
-		throw error(409, 'The cut changed since it was opened (re-cut or saved elsewhere).');
-	const cut = JSON.parse(read.text) as StoredCut;
-	const trackText = await getObjectText(`${root}/track.json`);
-	if (!trackText) throw error(404, "That cut's joints are gone: cut the frame again.");
-	const whole = await rigTemplateForNewRig(cut.template);
-	if (!whole) throw error(404, `The cut's template "${cut.template}" is gone.`);
-	// The module set (docs/design/rig-modules.md §5): the page's (＋ New rig's, or ✂ Edit cut's for an
-	// update), else an updated rig's own. A part it leaves out is drawn into another (a hand: its forearm).
-	const modules =
-		requestModules(body.modules) ?? (rig ? await bundleModules(bundlePrefixOf(rig)) : {});
-	const unchosen = moduleChoiceProblem(whole, modules);
-	if (unchosen) throw error(400, unchosen);
-	const template = templateWithModules(whole, modules);
-	// Each taken prop hangs from a bone of its own at its pivot, read off the label map.
-	const labelsPng = await getObjectBytes(`${root}/labels.png`);
-	if (!labelsPng) throw error(404, "That cut's label map is gone: cut the frame again.");
-	const labels = await rawLabels(labelsPng.body);
-	// Per-part frames: each part the author took from another frame, from that frame's kept cut.
-	const sources: Record<string, PartSource> = {};
-	const frames: Record<string, number | null> = {};
-	for (const [part, other] of Object.entries(cut.sources ?? {})) {
-		const at = jobRoot(clientKey, projectKey, other);
-		const [theirCut, theirTrack] = await Promise.all([
-			getObjectText(`${at}/cut.json`),
-			getObjectText(`${at}/track.json`),
-		]);
-		if (!theirCut || !theirTrack)
-			throw error(404, `The frame ${part} is taken from has no kept cut any more: pick it again.`);
-		const them = JSON.parse(theirCut) as StoredCut;
-		if (them.template !== cut.template)
-			throw error(422, `The frame ${part} is taken from was cut for another template.`);
-		sources[part] = { job: other, cut: them, track: JSON.parse(theirTrack) as TrackFrame };
-		frames[part] = them.clip?.frame ?? null;
-	}
-	const planned = refuseOnThrow('The rig cannot be fitted to this cut', () =>
-		framePartsRequest(
-			template,
-			cut,
-			JSON.parse(trackText) as TrackFrame,
-			propPivots(labels.data, labels.width, cut),
-			sources,
-			drawnInto(whole, template),
-		),
+	const { whole, template, modules, planned, frames } = await planCutParts({
+		clientKey,
+		projectKey,
+		job,
+		etag: body.etag,
+		modules: body.modules,
+		rig,
+	});
+	// The GPU redraws the author took (frame to rig F3), each in place of its part's CPU fill. An
+	// update whose page has not read them (`gpu: null`) keeps the ones the rig is drawn with now.
+	const placed = new Set(planned.parts.map((p) => p.name));
+	const gpu = redrawPicks(
+		body.gpu === null && rig ? await currentRedraws(bundlePrefixOf(rig)) : body.gpu,
+		placed,
 	);
-	if (!planned.ok) throw error(422, `The rig cannot be fitted to this cut: ${planned.problem}.`);
+	if (!gpu) throw error(400, 'gpu maps a part this cut places to a GPU redraw of it.');
 
 	const base = ENV.ATLAS_TOOL_URL.replace(/\/$/, '');
 	if (!base) throw error(503, 'The Atlas Maker service is not configured (ATLAS_TOOL_URL).');
@@ -167,7 +119,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		via: 'header',
 		withPublish: false,
 	});
-	const { fit, scale, origin, parts, order, foreshortened, face, merge } = planned.value;
+	const { fit, scale, origin, parts, order, foreshortened, face, merge } = planned;
 	let res: Response;
 	try {
 		res = await fetch(`${base}/rig-from-frame/parts`, {
@@ -182,6 +134,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 				order,
 				...(merge ? { merge } : {}),
 				fill: 'cpu',
+				...(Object.keys(gpu).length ? { gpu } : {}),
 				...(rig ? { replace: true, replace_etag: replaceEtag } : {}),
 			}),
 			signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -195,6 +148,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		manifestKey?: string;
 		parts?: Record<string, unknown>;
 		fill?: string;
+		gpu?: Record<string, string>;
 	};
 	if (out.error) throw error(422, out.error);
 	if (out.manifestKey !== sheetManifestKey(clientKey, projectKey, sheet))
@@ -205,6 +159,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		modules: offDefault(whole, modules),
 		fit,
 		fill: out.fill,
+		gpu: out.gpu ?? {},
 		parts: out.parts,
 		foreshortened,
 		face,

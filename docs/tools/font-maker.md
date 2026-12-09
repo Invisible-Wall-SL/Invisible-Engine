@@ -1,24 +1,34 @@
 # Invisible Font Maker
 
-Create, view, and save the bitmap (and web) fonts your games use. Import an
-existing BMFont, bake a fresh one from a TTF/OTF in the browser, or register a
-web font — all writing into the project's R2 font catalog that the engine reads.
+Create, view, and save the fonts your games use. Upload a normal TTF/OTF/WOFF font
+the game draws with as is, import an existing BMFont, or bake a fresh bitmap font from a
+TTF/OTF in the browser — all writing into the project's R2 font catalog that the engine reads.
 
 ## What it is
 
 A launcher-native authoring UI for the project font catalog (`fonts.json` in the
-shared `invisibleassets` R2 bucket). It has four tabs:
+shared `invisibleassets` R2 bucket). It has five tabs:
 
 - **View** — lists the project's fonts (with a `_shared` library fallback) and
   live-renders each one with PIXI so you can read it before you commit to it.
-- **Import** — upload an existing **BMFont** descriptor + page image(s), or a
-  **web font** (`.woff2`/`.woff`/`.ttf`/`.otf`), preview it, and save.
+- **Upload font** — upload a normal font file (`.ttf`/`.otf`/`.woff`/`.woff2`) and use
+  it **as is**, with no bitmap: the game draws text with the font itself. Saved as a `web`
+  font.
+- **Import** — upload an existing **BMFont** descriptor + page image(s), preview it,
+  and save.
 - **Generate** — upload a **TTF/OTF**, pick a character set + size + effects, and
   bake a BMFont (XML descriptor + page PNG) entirely in the browser, then save.
 - **Swap** — replace one font with another **everywhere in the project**: make the
-  new font in Import or Generate, then point every use of the old one at it.
+  new font in Upload font, Import or Generate, then point every use of the old one at it.
 
-The output is byte-compatible with what the games already load: a BMFont `.xml`
+**Bitmap or normal font?** A bitmap font (Import / Generate) is pictures of each letter, so
+gradients, outlines and shadows are baked in and a counting win amount stays cheap to redraw;
+it only has the characters it was baked with. A normal font (Upload font) has every character
+the font file has and stays sharp at any size, but effects come only from the text node's own
+style, and the game re-renders the text each time it changes — fine for titles, labels and
+info pages, not the best choice for an animated counter.
+
+Bitmap output is byte-compatible with what the games already load: a BMFont `.xml`
 descriptor + page PNG. Games and the Scene Editor pick a font by its catalog **id**
 (the Folder / id you set when saving), so two fonts that share a typeface name — say,
 two gradient variants of one family — stay separate.
@@ -57,20 +67,29 @@ a **Size** slider — drive every live preview across the View, Generate and Swa
    `fontPublish`.
 4. **Swap…** opens the Swap tab with that font picked as the one to replace.
 
-### Import — bring in an existing font
+### Upload font — use a normal font as is
 
-1. Open the **Import** tab and drop (or choose) files. Two sub-modes are detected
-   automatically:
-   - **Bitmap**: a BMFont descriptor (`.xml`/`.fnt`/`.json`) **plus** every page
-     image it references (`.png`/`.webp`/`.jpg`). The panel lists the detected
-     face name, glyph count, and each declared page, flagging any page you
-     haven't supplied — you must supply **every** declared page before saving.
-   - **Web**: any `.woff2`/`.woff`/`.ttf`/`.otf` file switches the panel to web
-     mode. Enter the **family name** the game will reference and set each file's
-     weight/style. (Note: on the Import tab a TTF/OTF is treated as a *web* font;
-     to bake it to a bitmap instead, use the Generate tab.)
-2. Preview it live (bitmap → PIXI `BitmapText`; web → a real `FontFace` rendered
-   in a DOM span).
+1. Open the **Upload font** tab and drop (or choose) one or more `.ttf`/`.otf`/`.woff`/`.woff2`
+   files. Several files (Regular, Bold, Italic) can go under one family. Anything else is
+   refused with a pointer to the right tab. The ⓘ **How it works** tip sums up the trade-offs. Switching
+   to another tab before saving clears the dropped files.
+2. Set the **Family name** (defaults to the first file's name) and each file's **Weight** /
+   **Style**. The live preview renders your Sample text with the real face.
+3. Set the **Folder / id** and save, as for Import below.
+4. The font now appears in every picker that takes a normal font: Scene Editor and Component
+   Editor text (`name [web]`), Game Config's Game info pages, and Rigger text. It ships with
+   the game through the same export as bitmap fonts. Symbols' win-amount font list is
+   bitmap-only on purpose (the counter is bitmap text).
+
+### Import — bring in an existing BMFont
+
+1. Open the **Import** tab and drop (or choose) a BMFont descriptor
+   (`.xml`/`.fnt`/`.json`) **plus** every page image it references
+   (`.png`/`.webp`/`.jpg`). The panel lists the detected face name, glyph count, and
+   each declared page, flagging any page you haven't supplied — you must supply
+   **every** declared page before saving. A TTF/OTF dropped here is refused with a
+   pointer to Upload font (use as is) or Generate (bake to bitmap).
+2. Preview it live with PIXI `BitmapText`.
 3. Set the **Folder / id** (1–64 chars: letters, digits, `-`/`_`, starting with a
    letter or digit). It defaults to a slug of the face/family name.
 4. Pick the **Save target** (Project, or Shared library if you can publish) and
@@ -117,7 +136,7 @@ a **Size** slider — drive every live preview across the View, Generate and Swa
 
 ### Swap — replace a font everywhere in the project
 
-1. Make the replacement first (Import or Generate) if the project does not have it yet.
+1. Make the replacement first (Upload font, Import or Generate) if the project does not have it yet.
 2. Open **Swap** (or **Swap…** on a View card). Pick the font to **Replace** and the
    font to swap in **With**. Both lists hold every font the game renders: the
    project's own and the `_shared` library's. Each pick live-previews.
@@ -160,7 +179,7 @@ Not swapped, by design:
 
 ### Saving (how it lands in R2)
 
-Save is a three-step sequence shared by Import and Generate: the browser mints
+Save is a three-step sequence shared by Upload font, Import and Generate: the browser mints
 presigned PUT URLs (`/api/fonts/upload-urls`), PUTs each file straight to R2
 (BMFont PNGs exceed the adapter-node body limit, so direct-to-R2 is required),
 then calls `/api/fonts/save`, which is **authoritative** — for a bitmap font it
@@ -169,6 +188,10 @@ re-reads the uploaded descriptor from R2, re-derives the `name`/pages itself
 `fonts.json` entry keyed by `id === folder`.
 
 ## Traps
+
+- **An uploaded font ships inside the game.** Use only a font whose licence allows embedding it
+  in an app or game (many desktop licences don't). Open-licence fonts (SIL OFL, Apache) are
+  safe. A baked bitmap font ships only pictures of the letters.
 
 - **Letters or symbols are missing from in-game text.** The game draws only the characters the
   font was baked with and silently drops the rest — so `5 FREE SPINS` in a font baked from the
@@ -195,6 +218,6 @@ re-reads the uploaded descriptor from R2, re-derives the `name`/pages itself
 - **Generate baker scope:** kerning and multi-page atlases are supported; **rename**
   (moving a font's R2 objects under a new id) is deferred — change the id by
   deleting + re-saving for now.
-- **Browser-verification pending.** The Import/Generate/delete/web-import/shared
-  flows landed code-only (2026-06-12) and have not all been smoke-tested live in
-  the browser.
+- **Browser-verification partly done.** Upload font was verified end to end on 2026-12-04
+  (upload → Scene Editor picker → runtime export → the game renders the face). The BMFont
+  Import, Generate, delete and shared-library flows have not all been smoke-tested live.

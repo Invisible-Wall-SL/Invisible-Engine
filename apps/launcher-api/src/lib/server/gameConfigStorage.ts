@@ -20,6 +20,7 @@ import {
 	type BetModePresentationMap,
 	type GameConfigDoc,
 	type GameConfigIssue,
+	withTesting,
 } from 'game-config';
 import { putDocWithBackup, type BackupMode } from './docBackups';
 import { gameConfig3dBlocksOf, gameConfig3dErrors, withGameConfig3dBlocks } from './gameConfig3d';
@@ -129,19 +130,22 @@ export function prepareGameConfigDoc(input: unknown): {
 
 /** `doc`, normalized from `raw`, with the blocks of `raw` the normalizer drops put back: the 3D
  *  blocks, the character sheets, the touch control schemes, the rules' `carry` and `stains`, the
- *  slide, the levels' shape, the zone art and the prop colliders. `doc` itself when `raw` has
- *  none. */
+ *  slide, the levels' shape, the zone art, the prop colliders and the Testing block. `doc` itself
+ *  when `raw` has none. */
 const withStoredBlocks = (
 	doc: GameConfigDoc,
 	raw: unknown,
 	blocks = gameConfig3dBlocksOf(raw),
 ): GameConfigDoc =>
-	withProps(
-		withZoneArt(
-			withLevelsShape(
-				withSlide(
-					withOnlineCarry(
-						withTouchSchemes(withCharacterSheets(withGameConfig3dBlocks(doc, blocks), raw), raw),
+	withTesting(
+		withProps(
+			withZoneArt(
+				withLevelsShape(
+					withSlide(
+						withOnlineCarry(
+							withTouchSchemes(withCharacterSheets(withGameConfig3dBlocks(doc, blocks), raw), raw),
+							raw,
+						),
 						raw,
 					),
 					raw,

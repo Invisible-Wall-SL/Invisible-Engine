@@ -338,10 +338,14 @@ jobs:
           cp -r .cache/current-games/plan-out/. .cache/current-games/plan/
           exit $code
 
+      # Every upload a re-run can repeat replaces the earlier attempt's (`overwrite`): a run keeps
+      # each name's artifacts, so "Re-run failed jobs" after a failed build left two plans, and the
+      # renders downloaded the aborted one (run 47296821982). artifacts.fixture.mjs pins this.
       - uses: actions/upload-artifact@v7
         with:
           name: current-games-runtimes
           retention-days: 1
+          overwrite: true
           path: |
             .cache/current-games/runtimes/${{ needs.prepare.outputs.base }}
             .cache/current-games/runtimes/working-tree
@@ -352,6 +356,7 @@ jobs:
         with:
           name: current-games-plan
           retention-days: 1
+          overwrite: true
           path: .cache/current-games/plan
 
   # Every game type's `check:*` gates, once, beside the build: they test the branch's source, not
@@ -375,6 +380,7 @@ jobs:
         with:
           name: current-games-gates
           retention-days: 1
+          overwrite: true
           path: gates
 
   # A render unit is one side of one scenario of one game; the plan balances the units across the
@@ -450,6 +456,7 @@ jobs:
         with:
           name: current-games-part-${{ matrix.shard }}
           retention-days: 1
+          overwrite: true
           path: part-${{ matrix.shard }}
 
   report:

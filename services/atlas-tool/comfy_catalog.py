@@ -236,6 +236,20 @@ def _http_get_json(url: str, headers: dict, timeout: float = PROBE_TIMEOUT) -> d
     return comfy.get_json(url, headers, timeout)
 
 
+# What a RunPod pod is sent: the User-Agent and nothing else.
+POD_HEADERS = {"User-Agent": comfy.USER_AGENT}
+
+
+def probe_headers(target: str) -> dict:
+    """The headers a read of `target`'s ComfyUI carries. "local" is the tunnel,
+    which Cloudflare Access refuses without `CF_HEADERS`. "pod" is a RunPod proxy
+    host, pinned or discovered — a third party, so it gets `POD_HEADERS`: the
+    shared tunnel's Access token must never leave for another origin."""
+    if _target(target) == "pod":
+        return dict(POD_HEADERS)
+    return dict(batch_atlas.CF_HEADERS)
+
+
 def catalog_url() -> str:
     """OPTIONAL override for the RunPod side's list source. Normally unset —
     `pod_candidates()` finds a running pod on its own. Set it only to pin a
@@ -319,7 +333,7 @@ def _probe_sources(target: str, alive: Callable[[], bool],
     if _target(target) == "pod":
         for base, label in pod_candidates():
             try:
-                http_get(f"{base}/system_stats", dict(batch_atlas.CF_HEADERS))
+                http_get(f"{base}/system_stats", probe_headers("pod"))
                 return (base, label)
             except Exception:  # noqa: BLE001 — not answering = try the next
                 continue
@@ -395,7 +409,7 @@ def refresh(pairs: Iterable[Sequence[str]], *, target: str = "local",
     if src is None:
         return _untouched(target, "", _unreachable_note(target))
     base, label = src
-    headers = dict(batch_atlas.CF_HEADERS)
+    headers = probe_headers(target)
     found: dict[str, list[str]] = {}
     for pair in pairs:
         node, field = str(pair[0]), str(pair[1])

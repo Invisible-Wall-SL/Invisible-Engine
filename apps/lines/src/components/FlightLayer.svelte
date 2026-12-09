@@ -5,6 +5,7 @@
 	import { onDestroy } from 'svelte';
 
 	import { bakedEffects, type BookVfxLayer } from '../editor-scenes';
+	import { boardStamp } from '../game/boardStamps.svelte';
 	import { coinLabelFor, coinLabelLookFor } from '../game/coinLabel';
 	import {
 		arrivalPlayed,
@@ -14,6 +15,8 @@
 		tickFlights,
 		type ActiveFlight,
 	} from '../game/flights.svelte';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
+	import BoardStampView from './BoardStampView.svelte';
 	import CoinLabel from './CoinLabel.svelte';
 	import Symbol from './Symbol.svelte';
 	import SymbolLayer from './SymbolLayer.svelte';
@@ -61,7 +64,12 @@
 
 	onDestroy(detach);
 
-	/** A head's label (an add-respins "+2"), in board units — scaled by the flight like its head. */
+	/**
+	 * A head's label (an add-respins "+2"), in board units — scaled by the flight like its head. Drawn
+	 * as the Flight Labels' component (`boardStamp`), else in this style, unless the author deleted
+	 * the Flight labels screen.
+	 */
+	const labelStamp = $derived(boardStamp('flightLabel'));
 	const LABEL_STYLE = {
 		fontFamily: 'Arial',
 		fontWeight: 'bold',
@@ -160,7 +168,19 @@
 				</Container>
 			{/if}
 		{/if}
-		{#if flight.phase === 'flying' && flight.label}
+		{#if flight.phase === 'flying' && flight.label && labelStamp}
+			<Container
+				x={flight.head.x}
+				y={flight.head.y}
+				scale={flight.scale * flight.size * flight.pose.scale}
+			>
+				<BoardStampView
+					component={labelStamp}
+					id={`flightLabel-${flight.id}`}
+					params={{ label: flight.label }}
+				/>
+			</Container>
+		{:else if flight.phase === 'flying' && flight.label && !pieceRemoved('flightLabels')}
 			<Text
 				x={flight.head.x}
 				y={flight.head.y}

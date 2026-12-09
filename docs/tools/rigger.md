@@ -72,7 +72,12 @@ character, and Characters shows the count beside the rig.
    left **Inspector** populates with the rig's structure under collapsible
    sections: **Bone hierarchy**, **Slots (draw order)**, **Skins**,
    **Animations**, and **Constraints**. If the rig already open has unsaved
-   changes, you are asked first — opening another rig discards them.
+   changes, a small dialog asks first: **💾 Save, then open** keeps them, **Don't
+   save** drops them, **Cancel** stays. Opening, creating (＋ New rig, 🎞 Frame to rig,
+   🗺 From my sheet), importing or tweaking a rig all ask this way. If the save fails,
+   the dialog says why and nothing is replaced. Asked from 🎞 Frame to rig or 🗺 From
+   my sheet, it is about the rig open behind that dialog: the dialog's own cut,
+   touch-ups or mapping are not affected by the answer.
 
 > **A rig that fails to load** (the red bar says why, e.g. "Parent mesh not found")
 > leaves **no rig open**: the stage is empty, the Inspector names the rig as not
@@ -242,9 +247,10 @@ it casts rigs from the project rather than editing the one on the stage.)
   its original shape) and importing a rig from the library are one step each.
 - An undo brings back the selection, the skin on stage and the open animation
   that went with that step.
-- Undo stays in this tab and **never saves**: after an undo the rig is unsaved, and
-  the next 💾 Save stores whatever is on screen (with the usual "someone saved
-  since" check). Opening another rig — or reopening this one (⟳ Refresh, 🕘
+- Undo stays in this tab and **never saves**: after an undo the rig is unsaved —
+  unless it lands back on the rig as last saved (or opened), which is then not
+  unsaved at all — and the next 💾 Save stores whatever is on screen (with the
+  usual "someone saved since" check). Opening another rig — or reopening this one (⟳ Refresh, 🕘
   Restore, a text bake, ⟳ Re-sync atlas) — starts an empty history.
 - The last 100 steps are kept, fewer on a very large rig (the history holds up to
   64 MB: about 59 steps of a 1 MB rig).
@@ -1321,6 +1327,11 @@ template** below), listed as `<name> (template v<n>)`.
 - **Full body** (`full-body`), drawn facing you or facing right: `torso`*, `head`*, `pelvis`,
   `neck`, per side `upper_arm_l`* / `lower_arm_l`* / `hand_l_open`* / `hand_l_fist` /
   `hand_l_point` and `thigh_l`* / `shin_l`* / `foot_l`* (and `_r`). The face is part of `head`.
+- **Full body with face** (`full-body-face`), a whole character whose face talks: **Half body** (its
+  head and face, its arms from the collarbones, its hands with fingers, every part and name below)
+  standing on Full body's legs (`thigh_l`* / `shin_l`* / `foot_l`*, and `_r`) at Half body's size,
+  the root on the ground between the feet. A face clip, lip-sync or face import made for Half body
+  plays on it. **🎞 From a Flipbook frame** makes it from a whole-body clip, standing or squatting.
 - **Half body** (`half-body`), drawn facing you, cut at the waist: `torso`*, `head`*, `pelvis`,
   `neck`, per side `shoulder_l`, `upper_arm_l`* / `lower_arm_l`* / `hand_l`*, one image per finger
   segment (`thumb_1_l` … `thumb_3_l`, `index_1_l` … `index_3_l`, then `middle`, `ring` and
@@ -1338,7 +1349,7 @@ template** below), listed as `<name> (template v<n>)`.
   of pickers. **Hands** — Half body **With fingers** (as above), **Simple (one bone)** (the hand
   image and its drawn poses, no finger bones) or **None** (no hand drawn or rigged: the arm ends
   at the wrist, where its IK control stays, so 🎥 Motion still reaches the tracked wrist); Full body
-  **Simple** or **None**. Hover an option for the parts it leaves out. The row applies to
+  with face the same three; Full body **Simple** or **None**. Hover an option for the parts it leaves out. The row applies to
   **Create**, **🗺 From my sheet** (its parts list drops what the choice leaves out) and **🎞 From
   a Flipbook frame** (the frame is still cut into every part; a part the choice leaves out is drawn
   into the one above it — with no hands, each hand joins its forearm's image, so the arm still ends
@@ -1414,15 +1425,21 @@ An arranged part has no size of its own to set: every drawing keeps the size it 
 #### Make a rig from a Flipbook frame (🎞 From a Flipbook frame)
 
 A character that already exists as a Flipbook clip can be split into the template's parts and made
-into a rig, instead of drawn part by part. Pick **Half body** (or a template saved from it) in
+into a rig, instead of drawn part by part. Pick **Half body** (or a template saved from it) — or
+**Full body with face** for a whole body, its legs, feet and pelvis cut too — in
 **＋ New rig → Apply saved rig or template**, then click **🎞 From a Flipbook frame…** at the bottom
-of the panel. What each step does is the tooltip on the dialog's title.
+of the panel. What each step does is the tooltip on the dialog's title. While anything runs — the
+clip's frames tracked and scored, a cut (and the background taken off before it), a part's frame
+cut, a kept cut opened, the touch-ups kept, the rig made or updated, a redraw queued, ✂ Edit cut
+opening — the round spinner shows what it waits for in the dialog's bar, and on the button that
+started it, which is disabled until it ends; the strip and the Parts list show it while the frames
+are read, and each part of 🎨 Redraw hidden areas while its pass runs.
 
 1. **Pick the clip.** Its frames are tracked in this browser (face, body and hands, as 🎥 Motion
-   does), and the **Frames** section of the side panel (the strip) shows every frame with a score:
-   1 means every arm segment lies flat in the picture, nothing covers the body and everything was
-   found. The best frame (★) is picked; hover a
-   frame for why it scores lower — `right forearm at 0.27 of its length` (pointing at the camera, so
+   does), and the **Frames** section of the side panel (the strip) shows every frame with its number
+   and its score, `80 · 0.79`: 1 means every arm segment lies flat in the picture, nothing covers the
+   body and everything was found. The picked frame's number is on the accent. The best frame (★ in
+   its picture's corner) is picked; hover a frame for why it scores lower — `right forearm at 0.27 of its length` (pointing at the camera, so
    the part would be cut short), `right upper arm, right forearm out of the picture` (a joint past
    the frame's edge: that part is not in the frame to cut), `a hand over the body (8%)`, `a hand over
    the face`, `an arm joint hard to see`, `no face found`, `one hand not found`. Click another frame
@@ -1441,6 +1458,23 @@ of the panel. What each step does is the tooltip on the dialog's title.
      frame, no cut open. It asks first when you have touch-ups you did not 💾 keep, dragged joints or
      picked a part's frame; **↶** brings back what it replaced. The cut that was open stays kept,
      for ↺ Reuse.
+   - **↶ Undo / ↷ Redo** (the icons after ↺; **Ctrl+Z**, **Ctrl+Shift+Z** or **Ctrl+Y**) step
+     through everything you did in the dialog. That covers each brush stroke and lasso fill (⌫ Erase
+     and ✚ Restore too), each joint dragged (nudges with the arrow keys count as one), each prop
+     added, removed, ticked or changed, and each part's frame. It also covers whatever replaced the
+     cut that was open: ✂ Re-cut, another frame, ↺ Reuse, ↺ Start over, ＋ New rig again. Hover either
+     icon for the step it takes. The keys work on the dialog, never on the rig behind it. After ↶ past
+     a 💾, the cut has touch-ups to keep again, and 💾 keeps what is shown. The history holds the last
+     300 steps for the clip; another clip or template starts a new one. A 🧽 Background change
+     re-cuts an untouched cut in place, and the history starts again there: that older cut is gone.
+   - **Nothing is replaced unasked.** A frame, the open frame clicked again, another clip, ✂ Edit
+     cut or a new rig over touch-ups you did not 💾 keep ask first, and ↶ brings them back.
+   - **This browser keeps a copy** of touch-ups (and dragged joints) you have not kept, a moment
+     after each change. If the page reloads or the browser closes, the copy is offered when you open
+     that cut again (or pick its clip, even when a re-cut has replaced it there): OK puts it back,
+     Cancel drops it. If the cut was kept elsewhere since, the question says so: OK then means your
+     copy replaces that version when you 💾. 💾 drops the copy, and closing the tab over unkept
+     touch-ups asks first.
    - **✂ Edit cut** on a frame-made rig opens the cut it was made from (see below).
 2. **Check the joints.** The frame shows what the tracker found: yellow dots on the shoulders,
    elbows, wrists and hips, a cyan dot per hand (drags the whole hand) and a red dot on the face
@@ -1451,6 +1485,34 @@ of the panel. What each step does is the tooltip on the dialog's title.
    before has none and says so under the lists — **✂ Re-cut** gives it one. The first cut after the
    service has been idle loads its models (up to a minute); after dragging a joint, **✂ Re-cut** takes
    seconds.
+   - **A frame on a solid background** (a clip a video model made) is cut too: ✂ Cut takes the
+     background off first. On the CPU it keys out the border's colour (a gradient or a vignette
+     too), keeps whites inside the character (a shirt, teeth, eye whites), keeps dark clothes, their
+     shadows and the drawn outlines a few shades off a dark background, and takes off gaps such as
+     the one between an arm and the body. On **▣ This frame** what was taken off is **hatched** over
+     the frame as drawn. The **🧽 Background** section under ✂ Cut says how (hover each control for
+     what it does); a change cuts the frame again by itself, in seconds, while the cut has no
+     touch-ups. Once it has some, kept with 💾 or not, the change waits for **✂ Re-cut**, which asks
+     first:
+     - **Remover**: **CPU key + SAM** (the default), **SAM only** (for a busy background), or
+       **GPU (BiRefNet)** on ⚙ Run generation on; if the GPU fails or does not answer within 100 s
+       the CPU does it, and the note says why.
+     - **Tolerance**: how close to the background's colour counts as background, times the key's
+       own (the note says it in ΔE). Lower it when dark clothes or shadows are taken off; raise it
+       when a haze of background is left.
+     - **SAM threshold**: raise it to drop background SAM wrongly kept (a gap it fills); lower it to
+       keep faint details. **Refine SAM's edge** puts SAM's outline on the picture's where SAM's
+       outline is the cut.
+     - **Grow** moves the outline out (or, below 0, in) by its pixels; **Feather** softens it.
+     - **＋ Keep** / **− Take off**: tick one and click the frame. ＋ on a hatched area gives back the
+       region SAM finds there (a shadow, a dark sleeve); − on the character takes off the piece of
+       the background's colour under it (the gap between an arm and the body). Click a point again to
+       remove it; 🗑 clears them. The note says what a click did not do, and why.
+     - **◑ Cut-out** shows the cut on its own on a checkerboard (with your touch-ups), against the
+       hatched frame: before and after.
+     The settings are kept with the cut: ✂ Edit cut opens it with them, and 🔄 Update rig keeps the
+     cut they made. Fix the rest with the brush or the lasso (step 5). Every frame cut for a part
+     (step 6) gets the same settings, but not the click points (those are the picked frame's).
 4. **Props.** Worn things the cut found — glasses, a chain, a watch, a bracelet, a ring, an earring —
    are cut out of the part under them, each named for where it sits (`prop_glasses` on the head,
    `prop_chain` on the chest, drawn over the neck, `prop_wrist_l` on that forearm, `prop_ring_l`
@@ -1471,8 +1533,19 @@ of the panel. What each step does is the tooltip on the dialog's title.
    part (or prop) to paint as and the brush's size (a size on the screen: zoom in to paint finer;
    **[** and **]** change it), and paint on the frame: the pixels under the brush move to that
    part. Or tick **◌ Lasso** and draw a loop: every pixel inside it moves. Both only move pixels
-   between parts, never past the character's outline, and work on **▣ This frame** (step 6). With
-   both off, the joints drag again.
+   between parts, never past the character's outline, and work on **▣ This frame** (step 6). On a
+   frame whose background the cut took off, the outline is yours too, with the two icons beside
+   ◌ Lasso:
+   - **⌫ Erase** (**E**) makes the brush or the lasso take pixels off the character: they become
+     background, transparent in the rig, shown hatched. The brush ring and the lasso's line turn red.
+   - **✚ Restore** (**R**, or **Shift** held as a stroke or a loop starts) gives background pixels
+     back to the part picked in the list, never a pixel of another part. Its ring and line turn green.
+   - Click the icon or press its key again to turn it off. With neither on, a stroke stays inside
+     the character, so a loose loop round a hand never pulls background into it.
+   - On a frame drawn on transparency both are off: the cut took no background off.
+
+   Each stroke and loop is a ↶ step. 💾 keeps the outline, and 🦴 Create rig, ✂ Edit cut and
+   🔄 Update rig use it as you left it. With both the brush and the lasso off, the joints drag again.
 6. **Each part from its best frame.** Every part is scored on every frame of the clip too: whole
    (not pointing at the camera), not covered by a hand or the other arm, facing the camera, its
    joints sure. The **Parts** list is that table: each part, the frame it is cut from, its score
@@ -1485,35 +1558,61 @@ of the panel. What each step does is the tooltip on the dialog's title.
    is: pick the clip, ✂ Cut, 🦴 Create rig. The neck goes with the head; a hand stays on this frame
    unless you pick otherwise (its finger bones are this frame's).
    - **Where each part comes from shows everywhere.** Each frame a part is cut from gets a colour:
-     the chip on that part's row is outlined in it, the frame in the strip is framed in it with the
-     parts' own colours in its corner, and the stage shows the cut **◧ Assembled** — every part
+     the chip on that part's row is outlined in it, the frame in the strip is framed in it with its
+     number on it and the parts' own colours in its corner, and the stage shows the cut **◧ Assembled** — every part
      drawn from its own frame, at its own length, turned as this frame draws it, outlined in its
-     frame's colour and tagged with its number; hatched where this frame drew a part another frame
-     now gives (the fill makes what is behind it). **▣ This frame** shows the picked frame alone
-     with the cut's colours over it; the joints, the brush and the lasso work there (ticking either
-     switches to it). Before the cut the stage tags each planned part with its frame.
+     frame's colour and tagged with its number; hatched (**▨ uncovered**, its key beside the view
+     toggle) where this frame drew a part another frame now gives and that frame's part does not
+     reach — expected when the two frames' poses differ: the rig never draws those pixels of this
+     frame, and shows what is behind there (a part's fill where its outline reaches, else nothing).
+     A part's round end over a part another frame gives is made, never this frame's pixels of
+     it (a foot in front of a lent shin no longer carries this frame's trouser hem). A part its frame shows only a sliver of (a neck
+     under that frame's chin) is drawn from this frame instead. **▣ This frame** shows the picked
+     frame alone with the cut's colours over it; the joints, the brush and the lasso work there
+     (ticking either switches to it). Before the cut the stage tags each planned part with its frame.
    - **Pick a part's frame yourself** (before or after the cut): click its chip (or its row). The
-     row lights, a status line above the strip names the part, and each frame in the strip shows
+     row lights, the strip scrolls to the frame the part is cut from now and flashes it, a status
+     line above the strip names the part, and each frame in the strip shows
      **that part's** score, the ones near its best lit, the rest dimmed; click one to cut the part
      from it, this frame to take it back, or Esc (✕ on the status line) to stop. ✕ on a row takes it
      back too.
+   - **📎 A character sheet** lends a part no frame of the clip shows whole (a torso every frame has
+     an arm across). The **📎** at the end of the strip adds a picture of the character from your
+     computer: one figure facing the camera, ideally a PNG with its background taken off. It's kept
+     with the project, turned upright and made at most 2048 px a side. Every clip's dialog shows it
+     after the clip's frames, with its name for a number. Click it to open it like a frame: its joints
+     are tracked (drag any the tracker got wrong), then **✂ Cut** it, touch it up and **💾 Keep** it.
+     🧽 Background takes an opaque scene off it as it does a frame's. Then, on a clip's frame, click a
+     part's chip and click the sheet in the strip: the part comes from the sheet, at its own scale,
+     and 🦴 Create rig, 🔄 Update rig and 🎨 work on it as they do on a part from another frame.
+     A sheet is cut once per template, in place, so ✂ Re-cut on it changes the part in every rig
+     that takes one from it (✂ Re-cut asks first, and ↶ can't bring the old cut back). If someone
+     else cut the sheet since your page read it, your cut is refused with a note, and the sheet opens
+     as they left it. A sheet lends and never takes: no rig is made from it, and its parts can't come
+     from a frame. **🗑** on a sheet removes its picture from the project, and its cut stays, so a rig
+     taking a part from it still updates. Adding a picture under a name already in the project asks
+     before it replaces it. The old cut then stops lending until you cut the sheet again.
    - **A kept cut** made before the plan opens with every part on its own frame: once the clip is
      tracked, **★ N** on a row takes that part from frame N, the plan's, and ★ on the Parts header
      takes every such part.
    - 🦴 Create rig makes that part from its frame and takes an arm segment's length from it; the rig
      still poses as this frame.
 7. **💾 Keep touch-ups** saves the brush and lasso strokes, the props (added, removed, ✓ / ✗,
-   motion, bone) and each part's frame with the cut. Re-cutting replaces the brush strokes, and
-   picking another frame drops them; both ask first.
+   motion, bone) and each part's frame with the cut. Re-cutting replaces the touch-ups, kept or
+   not, and picking another frame drops the ones not kept; both ask first, and ↶ brings them back.
+   ✂ Re-cut makes a cut of its own beside the one open, which stays as you kept it.
 8. **🦴 Create rig.** Name the rig (the New-rig name, or the clip's name with `_rig`) and click
-   **🦴 Create rig**; unsaved touch-ups are kept first. Each part is made whole inside its own
+   **🦴 Create rig**; unsaved touch-ups are kept first. The new rig opens in place of the rig open
+   behind this dialog: if that one has unsaved changes you are asked first (💾 Save, then create /
+   Don't save / Cancel), and your cut is kept whatever you answer. Each part is made whole inside its own
    outline — a limb or the neck goes on behind what covers it as its drawn edges do (carried on from
    where they show, mirrored, or as wide as its other arm), with a round end at each joint; the torso
    behind the arms, held to the mirror of the side that shows; the head behind the glasses — and
    what it hides is **filled on the CPU**: the drawn edge carried along the made outline, inside it a
    smear (right for a seam's few pixels, a smear across a big hole behind a hand over the chest).
-   Nothing is filled outside the outline and the part's own pixels are never touched. The GPU fill
-   that redraws those is not built yet. Each part is turned to its bone's rest (arms hanging down)
+   Nothing is filled outside the outline and the part's own pixels are never touched. A part you
+   picked a GPU redraw for under **🎨 Redraw hidden areas** (below) takes that instead. Each part is
+   turned to its bone's rest (arms hanging down)
    on the project sheet `<name>_parts`, named as the template names it, the props among them, and
    never stretched to the template's length. Each **hand** is one mesh over its finger bones, which
    sit on the frame's fingers, so the hand's curl, spread and thumb controls bend the drawn fingers.
@@ -1537,7 +1636,14 @@ of the panel. What each step does is the tooltip on the dialog's title.
    does not draw a closed eye, and a mouth shape moves the jaw, lips and corners rather than drawing
    a mouth; drawn closed eyes and mouth shapes wait for the GPU face edits. The rig is the template with the character's own limb lengths and the frame's pose as its clip
    **frame**, so every control and starter clip plays from the template's rest; it opens when made.
-   The report lists what was filled on the CPU, any part the frame's edge cut off, any arm segment the
+   **A whole body** (Full body with face) stands at rest, its legs straight at their length — a thigh
+   pointing at the camera in a squat keeps its length, its art stretched at most 1.5× — and its
+   feet on the root's ground; the frame's squat is the clip **frame** (the hips drop, the thighs
+   drawn short), its legs skinned at the hip, the knee and the ankle and the torso and the pelvis at
+   the waist. **🎥 Motion** in **3D** with **📍 Follow positions** keys a squatting clip onto it, and
+   **👣 Plant feet** holds its feet. Straight-legged (the setup, a starter clip with no legs keyed), a
+   drawn squat's knees fold on their outsides: make a standing rig from a standing frame.
+   The report lists what was filled on the CPU and what was redrawn on the GPU, any part the frame's edge cut off, any arm segment the
    frame draws short (pointing at the camera: it stays short; take it from a frame showing it
    side-on), the parts taken from other frames, what of the drawn face moves, and the template parts no frame makes (the face block's shapes, hand poses, angles), as a
    template create does. **⤢ Fit rig to the capture** later stretches a limb's art at most ×1.5 and
@@ -1546,10 +1652,13 @@ of the panel. What each step does is the tooltip on the dialog's title.
 The line under the lists counts the template parts a frame cannot make (hover it for the list): the
 face shapes, the fingers and the angle drawings, which other tools make. Each cut is kept in the
 project as authoring scratch (`rig-from-frame/<job>/`: the frame, its joints, the parts map,
-`cut.json` and, once a rig is made, `parts.json`); it is never shipped. The sheet and the rig are
+`cut.json`, the frame as drawn when the cut took its background off, and, once a rig is made,
+`parts.json`); it is never shipped. The sheet and the rig are
 ordinary ones and ship as any rig does. A sheet named like another of the project's is never
-overwritten: pick another rig name. Only templates with the Half body parts can be cut for, and the
-clip's frames must be drawn on transparency.
+overwritten: pick another rig name. Only templates with the Half body parts and a face can be cut
+for (Full body, which has no face, is refused before the cut: pick Full body with face). A frame
+whose background neither the CPU nor the GPU can find the character on is refused with what to do:
+pick **GPU (BiRefNet)** under 🧽 Background, or remove the clip's background in the Flipbook.
 
 #### Re-edit the cut of a rig you made (✂ Edit cut, 🔄 Update rig)
 
@@ -1581,6 +1690,76 @@ the rig's cut again. **🔄 Update rig** takes 🦴 Create rig's place:
   new rig has it, and the report says what moved. The choice is recorded once the rig is saved.
 - It is **one ↶ undo** (the rig, its source and its art together) and is saved straight away through
   💾 Save, under the same conflict check. ↶ then 💾 puts the rig back on the art it had.
+- The parts take the GPU redraws picked under **🎨 Redraw hidden areas**; a part its sheet already
+  drew with a redraw starts picked, so an update keeps it unless you pick CPU.
+
+#### Redraw what the parts hide on the GPU (🎨 Redraw hidden areas)
+
+What a part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on
+the CPU at 🦴 Create rig: the outline is right, the inside a smear. The **🎨 Redraw hidden areas
+(GPU)** section in the dialog's side panel (hover its header for the details) redraws it with
+Qwen-Image-Edit, one pass per part with the part shown alone, and changes only those hidden pixels:
+never what the frame shows, never the part's outline. It works the same before 🦴 Create rig and in
+✂ Edit cut.
+
+1. **🎨** (the section's icon) queues the redraw of every part that hides enough where **Runs on**
+   says. Touch-ups not kept yet are kept first. It takes
+   minutes; the section shows each part queued, redrawing, redrawn or failed, and you can close the
+   dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut. One
+   redraw of a cut runs at a time (🎨 and ↻ wait for it).
+
+   **Runs on: Serverless | R&D pod | My computer** (the page remembers your choice; hover each).
+   **Serverless** is the default and needs nothing from you: RunPod runs the passes and bills only
+   while they run (a worker that has to load the model takes 2–3 min for its first pass, then under a
+   minute a pass). **R&D pod** runs them on a pod you started on the ComfyUI page (refused if none
+   is running); **My computer** on your own ComfyUI, which needs the 20 GB edit model and a GPU that
+   holds it.
+
+   Beside 🎨, **Standard | High detail** picks how (the page remembers your choice; hover each for
+   what it does). **Standard** is one pass per part, the part shown whole. **High detail** is for a
+   redraw that reads soft or low-res beside the part's own pixels: it redraws a crop round each hidden
+   area, scaled up 2–4× so the model gives it more pixels, stitches it back at the part's own size,
+   matches its sharpness and grain to the part's own pixels round it and feathers it into the seam.
+   It sharpens and textures what was hidden; it does not bring back structure the smear lost (an
+   eye, a print's lines), since the redraw still repaints the CPU fill rather than drawing anew. It
+   costs about a quarter to a third more GPU time (some +10–20 s a part); once queued, the note and
+   the status's tooltip say how many passes and about how long (and how much more than Standard). A
+   High detail part's row counts its passes while it runs. ↻ uses the choice too.
+
+   **🧵 Patch fill** (beside 🎨) is the crisp option, and costs nothing. It fills what every part
+   hides with patches of that part's own pixels, on atlas-tool's CPU with no GPU, in seconds a part.
+   Where the CPU fill smears and a GPU redraw keeps the smear's softness, a patch fill keeps the
+   art's own clean colours and line work. Now and then it copies a piece from the wrong place (hair
+   on a cheek), so compare each part before you pick it. It runs on its own: it does not wait for a
+   GPU redraw of the cut, nor one for it. A part whose patch fill fails or takes over a minute keeps
+   its CPU fill, and its row says why.
+2. Each part that hides enough has a row: its **CPU fill as the kept cut stands now** — remade (in
+   seconds) whenever you 💾 keep touch-ups, change a part's frame or the modules — and, once done,
+   its **patch fill** and its **GPU redraw**; click the pictures to compare them large over the stage
+   (✕ or Esc closes it). A failed part says why and keeps its CPU fill; parts that hide almost
+   nothing, and props, are listed as CPU fill only.
+
+   A redraw is of the part as it was when it was made. One that no longer fits the part is marked
+   in amber and dimmed: **⚠ earlier cut** (made before a touch-up, a re-cut, another frame, a moved
+   joint or another module set changed this part: it can no longer be taken) or **⚠ older redraw**
+   (made by an earlier version of 🎨 or 🧵, before a fix to what it paints, on the part as it is now:
+   taken only if you pick it). The part's **↻** turns amber, and **↻ N** beside 🎨 redraws every part
+   out of date at once (🧵 turns amber when a patch fill is). Hover a mark for why.
+3. Pick **CPU**, **Patch** or **GPU** per part after comparing them: every part starts on its CPU
+   fill (on a rig already drawn with a redraw or a patch fill, that part starts on it while it still
+   fits). **↻** redraws one part again on the GPU with a new seed;
+   if that fails, the part keeps its earlier redraw (its row says the ↻ failed). The redraw repaints
+   the CPU fill's smear rather than drawing it anew, so it is never far from it: it helps most where
+   the smear is worst (a limb's rounded joint end), and on a flat-shaded character it can add shading
+   or a highlight the art does not have — keep the CPU fill there.
+4. **🦴 Create rig** or **🔄 Update rig** keeps your touch-ups first, then takes your picks that fit
+   the cut as kept — never a redraw marked ⚠ earlier cut, an older one only if you picked it; the
+   report says which parts were patch-filled and which redrawn. Every part, those taken from other
+   frames too, is made from each cut's kept label map: a patch you painted off a part onto the part
+   behind it is made on that part (its fill paints it), never kept as its pixels.
+
+The redraws are kept beside the cut (`rig-from-frame/<job>/fill/`), never shipped; the redraw you take
+goes into the rig's sheet and ships with it.
 
 A rig made from a frame before rigs remembered their cut shows ✂ too. While its cut is still kept,
 clicking it finds the cut and links the rig to it (each part's mesh is then compared with today's
@@ -2036,7 +2215,9 @@ its own Controls and starter animations. Anyone who can open the Rigger can save
   unsaved edits in the tab are discarded; the version it replaces is kept in History
   too, so a restore can be undone).
 - Closing or reloading the tab with unsaved rig or cinematic changes asks first —
-  an undo counts as a change.
+  an undo counts as a change, unless it is back to the saved rig. Only a real
+  difference from the last save counts: an edit typed back, or a 3D clip baked
+  again when you view it, is not one; an edit made while a save was on its way is.
 - **⤓ .irig** downloads the skeleton locally as 4.2-format JSON under the `.irig`
   extension.
 

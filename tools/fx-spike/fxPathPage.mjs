@@ -316,15 +316,19 @@ try {
 	const p0 = anchors[0];
 	await touch('touchStart', p0.x, p0.y);
 	for (let i = 1; i <= 5; i++) await touch('touchMove', p0.x + i * 10, p0.y + i * 8);
-	await sleep(300);
-	const midLive = await ev(`pathDrive.livePoints()`);
+	const dragged = (live) => live[0]?.[0] === rowsA[0][0] + 50 && live[0]?.[1] === rowsA[0][1] + 40;
+	let midLive = await ev(`pathDrive.livePoints()`);
+	for (const stop = Date.now() + 3000; !dragged(midLive) && Date.now() < stop;) {
+		await sleep(100);
+		midLive = await ev(`pathDrive.livePoints()`);
+	}
 	const midAnchor = (await ev(`pathDrive.anchors()`))[0];
 	await touch('touchCancel');
 	await sleep(500);
 	const afterLive = await ev(`pathDrive.livePoints()`);
 	check(
 		'mid-drag, the live emitter previews the dragged point',
-		midLive[0][0] === rowsA[0][0] + 50 && midLive[0][1] === rowsA[0][1] + 40,
+		dragged(midLive),
 		`${JSON.stringify(midLive)} (doc ${rowsA[0].slice(0, 2)}), anchor ${midAnchor.x.toFixed(0)},${midAnchor.y.toFixed(0)}`,
 	);
 	check(

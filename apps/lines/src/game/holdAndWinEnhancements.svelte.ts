@@ -143,12 +143,27 @@ export const createDialPulse = (kind: () => EnhancementDial, scale: () => number
 	return pulse;
 };
 
+/** The super bonus is on screen: an enhanced feature that drew every enhancement as one. */
+export const superBonusVisible = (): boolean =>
+	enhancementsVisible() && stateEnhancements.superBonus;
+
 const DIAL_STATE_VALUES: Record<EnhancementDialState, number> = { off: 0, on: 1, hit: 2, miss: 3 };
 
 /** A dial's state as a number, what a value binding gates each state's art on: 0 off, 1 on, 2 hit,
  *  3 miss — and 0 while no enhanced feature is up. */
 export const dialStateValue = (dial: EnhancementDial): number =>
 	enhancementsVisible() ? DIAL_STATE_VALUES[stateEnhancements.dials[dial]] : 0;
+
+/**
+ * What a dial says, as the coded dial (`EnhancementDialArt`) says it: what the hit adds while it is
+ * hit ("+$5.00", "×3"), else the enhancement's name — the `enhancement.<kind>.label` source.
+ */
+export const enhancementDialLabel = (dial: EnhancementDial): string => {
+	const caption = stateEnhancements.captions[dial];
+	return dialStateValue(dial) === DIAL_STATE_VALUES.hit && caption
+		? caption
+		: enhancementName(dial);
+};
 
 /**
  * What the collectors in view hold together (× total bet) — each collector's label as it reads now,

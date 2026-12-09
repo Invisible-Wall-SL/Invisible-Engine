@@ -13,6 +13,7 @@ import type { EffectParamValue } from 'engine-fx';
 
 import type { BlendMode } from './blendMode';
 import type { CoverFit } from './coverTransform';
+import type { SpriteBoxFit } from './spriteBoxFit';
 import type { KindCapabilities } from './kindCapabilities';
 import type { EditorGuideSet } from './editorGuides';
 import type { StoredResolutionTierId } from './resolutionTiers';
@@ -483,7 +484,8 @@ export const EVENT_CUE_PREFIX = 'event:';
  * `frame` holds a flipbook on one frame. `animTime` holds a rig animation at a point (0 = first
  * frame, 1 = last), over whatever the rig is playing, firing none of its events. `bone` offsets one
  * bone of a rig on top of whatever it is playing. `fxParam` sets one exposed parameter of a placed
- * effect (Invisible FX Step 2, `fxNodeParams.ts`): absolute, not relative to anything.
+ * effect (Invisible FX Step 2, `fxNodeParams.ts`): absolute, not relative to anything. `width` sets
+ * a rect's width in px, absolute too, its corners kept round (a level bar that grows as a coded one).
  */
 export const VALUE_BINDING_TARGETS = [
 	'x',
@@ -499,6 +501,7 @@ export const VALUE_BINDING_TARGETS = [
 	'animTime',
 	'bone',
 	'fxParam',
+	'width',
 ] as const;
 export type ValueBindingTarget = (typeof VALUE_BINDING_TARGETS)[number];
 
@@ -622,6 +625,13 @@ export interface SpriteNode extends BaseNode {
 	 */
 	keepAspect?: boolean;
 	/**
+	 * Which axes of `width × height` the art fills (`spriteBoxFit.ts`): `'width'` / `'height'` fill
+	 * that axis and keep the art's ratio on the other, `'none'` draws the art at its natural size
+	 * (× `scale`) whatever the box. `keepAspect` applies only while both axes fill. Absent ⇒ both
+	 * axes stretch to the box (parity).
+	 */
+	boxFit?: SpriteBoxFit;
+	/**
 	 * Draw the frame as a 9-slice: its corners keep their art size and its edges and centre
 	 * `stretch` or `tile` to fill `width × height`. The insets are the ART's (the region's slice,
 	 * shipped as the frame's `borders`), not this node's — see `nineSlice.ts`. Absent ⇒ a plain
@@ -654,6 +664,11 @@ export interface RigStateAnimation {
 	 * cascade falls back to a neighbour, ultimately `defaultAnimation`). */
 	animation: string;
 	loop?: boolean;
+	/** Play the clip once, from its first frame, every time the state is entered, and finish
+	 * it even when the state ends first — a press is over in about 100 ms, so a pressed clip
+	 * would otherwise be cut a few frames in by the spinning state. Never loops. Absent ⇒ the
+	 * clip plays only while its state lasts (parity). */
+	playToEnd?: boolean;
 }
 
 /** Button-INTERACTION-state → rig animation map (the state-driven analogue of the
@@ -830,7 +845,26 @@ export interface RectNode extends BaseNode {
 	borderWidth?: number;
 	/** Border colour (hex int). Absent ⇒ black. */
 	borderColor?: number;
+	/** The fill's own opacity, 0..1, the border staying solid (a coded plate's `backgroundAlpha`).
+	 *  Absent ⇒ 1 (parity). The node's `alpha` fades the whole rect, border included. */
+	fillAlpha?: number;
+	/**
+	 * Draw another shape in the same box, with the same fill and border. `wedge`: a slice of the
+	 * circle filling the box (radius half its width), centred on straight up — one of
+	 * {@link slices} equal slices, a wheel segment. `triangle`: pointing down, its base along the
+	 * top edge and its tip at the bottom middle. Absent ⇒ the rectangle (parity); `borderRadius`
+	 * applies to the rectangle only.
+	 */
+	shape?: RectShape;
+	/** `wedge` only: how many equal slices make the whole circle. Absent or below 1 ⇒ 1, the disc. */
+	slices?: number;
 }
+
+/** The shapes a rect node can draw besides the rectangle ({@link RectNode.shape}). */
+export type RectShape = 'wedge' | 'triangle';
+
+/** {@link RectShape}, as a runtime list. */
+export const RECT_SHAPES = ['wedge', 'triangle'] as const satisfies readonly RectShape[];
 
 /**
  * A placement that references a {@link ComponentDef} (the prefab tier — see
@@ -841,7 +875,10 @@ export interface RectNode extends BaseNode {
 export interface ComponentInstanceNode extends BaseNode {
 	kind: 'componentInstance';
 	componentId: string;
-	/** Pin a specific {@link ComponentDef.version}; omit = latest. */
+	/**
+	 * @deprecated Ignored: every placement draws the latest def (§8.9, owner decision 2026-12-03).
+	 * Older saved docs carry it; the editor strips it on load so the next save drops it.
+	 */
 	componentVersion?: number;
 	/** Author-set overrides for the component's {@link ComponentParam}s. */
 	params?: Record<string, unknown>;
@@ -1253,12 +1290,34 @@ export interface FlipbookNode extends BaseNode {
 /** How a {@link RepeaterNode} arranges its per-item instances. */
 export interface RepeaterLayout {
 	/** `row` lays every item out along +x; `column` along +y; `grid` wraps to a new row every
-	 *  `columns` items. */
-	direction: 'row' | 'column' | 'grid';
+	 *  `columns` items. `radial` (count mode only): every item on the group's centre, item k turned
+	 *  (k − 1) × 360 / N degrees clockwise, the first straight up — a wheel's segments. */
+	direction: 'row' | 'column' | 'grid' | 'radial';
 	/** Pixel gap ADDED between adjacent items (both axes for a grid). */
 	gap: number;
 	/** Grid only — items per row before wrapping to the next row. Ignored for `row` / `column`. */
 	columns?: number;
+	/**
+	 * Column only — stack each item by its OWN drawn height (measured once it renders) instead of the
+	 * component's design height, for items whose height varies (wrapping text). Absent ⇒ the fixed
+	 * stride, byte-identical to before.
+	 */
+	measure?: boolean;
+}
+
+/**
+ * A repeater's SCROLL viewport: the laid-out items are clipped to `width` × `height` (the group the
+ * node's anchor is read against) and scroll vertically by wheel and drag when they overflow it.
+ * A layout's {@link NodeOverride} `width` / `height` replace them on that layout
+ * (`repeaterViewportSize`).
+ */
+export interface RepeaterScroll {
+	/** The viewport height (px, node space). */
+	height: number;
+	/** The viewport width; absent ⇒ the items' width. */
+	width?: number;
+	/** The scroll thumb's colour, drawn only while the items overflow; absent ⇒ white. */
+	barColor?: number;
 }
 
 /**
@@ -1282,6 +1341,8 @@ export interface RepeaterNode extends BaseNode {
 	componentId: string;
 	/** How the per-item instances are arranged. */
 	layout: RepeaterLayout;
+	/** Clip the items to a viewport and scroll them (source lists only). Absent ⇒ no viewport. */
+	scroll?: RepeaterScroll;
 	/**
 	 * COUNT MODE (segmented counters): repeat `componentId` N times, N read from a number, instead of
 	 * one instance per item of the registered `source` list (which is then ignored — the editor writes
@@ -1500,18 +1561,36 @@ export interface Scene {
 	 * - `mode` — a screen that belongs to a GAME MODE (free spins, Hold and Win, a wheel…): the
 	 *   engine mounts it while the mode named by {@link Scene.modeId} is on the mode stack and
 	 *   unmounts it when the mode exits. Many per doc, and per mode (`docs/design/hold-and-win.md` §4.5).
+	 * - `infoPage` — one page of the in-game info screen (paytable / paylines / a rules page), the
+	 *   page named by {@link Scene.infoSection}. Mounted by the game's `<InfoScreens>` takeover while
+	 *   the PAYTABLE / INFO modal shows that page; a page with no screen draws the coded one
+	 *   (`docs/design/game-info-pages.md` §4).
 	 * Resolution order at boot: the flow's `initial`/`start` node (when a FlowDoc is loaded)
 	 * → the scene with this `role` → the legacy scene whose `id` equals the role name
 	 * (parity for un-migrated docs). Absent ⇒ falls back to the legacy id match, so a doc
 	 * with no roles boots byte-identically to today. Additive.
 	 */
-	role?: 'loading' | 'basegame' | 'buyFeature' | 'buyConfirm' | 'betMenu' | 'autoSpin' | 'mode';
+	role?:
+		| 'loading'
+		| 'basegame'
+		| 'buyFeature'
+		| 'buyConfirm'
+		| 'betMenu'
+		| 'autoSpin'
+		| 'mode'
+		| 'infoPage';
 	/**
 	 * The game mode a `role: 'mode'` screen belongs to — a mode id from the project's Game Config
 	 * (`resolveGameModes`: `freeSpins`, `holdAndWin`, …). Meaningless on any other role, and the save
 	 * whitelist drops it there.
 	 */
 	modeId?: string;
+	/**
+	 * The info page an `infoPage` screen draws — a section id of the project's resolved game info
+	 * (`paytable`, `paylines`, `rules`, `custom-<n>`; `game-config` `resolveGameInfo`). Meaningless on
+	 * any other role, and the save whitelist drops it there.
+	 */
+	infoSection?: string;
 	/**
 	 * Which coordinate space this scene authors into. `<LayoutScene>` reads this
 	 * and **self-wraps** in the matching container, so a scene renders identically
@@ -1765,6 +1844,12 @@ export interface LayoutDoc {
 	 * (2D art) or `publishedModelTiers` (3D models); a 3D project may also store `ultra` / `quarter`.
 	 */
 	resolutionTiers?: StoredResolutionTierId[];
+	/**
+	 * Screens the author deleted that the engine has a built-in twin for (`screenHasBuiltIn`): the
+	 * game draws nothing in their place. Written by the Scene Editor's delete and dropped when a
+	 * screen of that id is back. Absent ⇒ every missing screen keeps its built-in (parity).
+	 */
+	removedScreens?: string[];
 	updatedAt: string;
 }
 
@@ -1834,7 +1919,7 @@ export interface ComponentDef {
 	/** Stable, unique id (e.g. `'baseGameOverlays'`). */
 	id: string;
 	name: string;
-	/** Bumped on edit; an instance pins a {@link ComponentInstanceNode.componentVersion}. */
+	/** Bumped on save; the Component Editor keeps each saved version as history. */
 	version: number;
 	scope: 'shared' | 'project';
 	category: ComponentCategory;

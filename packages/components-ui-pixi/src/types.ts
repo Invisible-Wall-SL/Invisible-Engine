@@ -22,16 +22,48 @@ export type InfoSymbolIcon = {
 	sizeRatios: { width: number; height: number };
 };
 
-/** `figure` prints after the heading: `value` as given, `unit` translated (see `engine-layout`'s `UiInfoRule`). */
-export type InfoRule = { heading: string; body: string; figure?: { value: string; unit?: string } };
+/** One block of a rules page (`game-config`'s `GameInfoBlock`): its `picture` — a symbol (its
+ *  static art from {@link InfoManifest.symbols}), an atlas region (`key`, the scoped
+ *  `<manifest>::<region>` ref) or an info image the game ships (`key`, its file name; registered
+ *  with `engine-layout` `registerInfoShots`) — drawn at `pictureSize` on `pictureSide` (absent ⇒
+ *  medium, left; large, above for an image); `figure` printed after the heading — `value` as
+ *  given, `unit` translated. */
+export type InfoBlock = {
+	id: string;
+	heading: string;
+	body: string;
+	picture?:
+		{ kind: 'symbol'; id: string } | { kind: 'art'; key: string } | { kind: 'image'; key: string };
+	pictureSize?: 'small' | 'medium' | 'large';
+	pictureSide?: 'left' | 'right' | 'above';
+	figure?: { value: string; unit?: string };
+};
+
+/** One info page, in page order: `paytable` / `paylines` are drawn from the math (no blocks). */
+export type InfoSection = {
+	id: string;
+	kind: 'paytable' | 'paylines' | 'rules';
+	title: string;
+	blocks: InfoBlock[];
+};
 
 export type InfoTheme = {
 	fontFamily?: string;
 	titleColor?: number;
 	textColor?: number;
 	accentColor?: number;
+	/** The rule headings; absent ⇒ the title colour. */
+	headingColor?: number;
 	dimColor?: number;
 	dimAlpha?: number;
+	/** Per coded layout kind, where the page and its dim stop, in design px up from the bottom of the
+	 *  standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_BOTTOM` (above the whole
+	 *  stock HUD). */
+	bottom?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
+	/** Per coded layout kind, where the page stops on its right, in design px in from the right edge
+	 *  of the standard layout; a kind absent ⇒ `game-config`'s `INFO_PAGE_DEFAULT_RIGHT` (left of the
+	 *  stock HUD's side column on landscape, none elsewhere). */
+	right?: Partial<Record<'desktop' | 'landscape' | 'tablet' | 'portrait', number>>;
 };
 
 export type InfoManifest = {
@@ -45,9 +77,11 @@ export type InfoManifest = {
 	paylineColors?: (string | undefined)[];
 	numRows: number;
 	symbolSize: number;
-	// symbol id -> static icon descriptor (resolved from the game's getSymbolInfo)
+	/** symbol id -> static icon descriptor (from the game's getSymbolInfo): every paytable symbol
+	 *  and every block `icon`. */
 	symbols: Record<string, InfoSymbolIcon>;
-	rules: InfoRule[];
+	/** The pages, in their resolved order (`game-config`'s `resolveGameInfo`), hidden ones absent. */
+	sections: InfoSection[];
 	theme?: InfoTheme;
 };
 

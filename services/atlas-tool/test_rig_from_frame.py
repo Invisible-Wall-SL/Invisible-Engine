@@ -6,11 +6,14 @@ The fixture (`fixtures/rig_from_frame/`, made by `tools/frame-to-rig/make_fixtur
 half-body character with fixed joints and torch SAM 2.1 small's mask for every prompt. Here SAM
 answers those masks, so the job runs end to end without its models: the prompts are the ones the
 reference was made with; the partition gives every visible pixel exactly one part, front to back,
-the capsules taking what SAM left, then the neck cut off the head and the torso by geometry
+weighed against the joints, then the neck cut off the head and the torso by geometry
 (below the jaw, above the shoulders, within its width; not prompted); the props are named by where they sit and the
 hair cap on top of the head is not taken; a clip frame packed turned comes back upright; the job
 refuses a sheet outside its project and a model that is not the pinned one, and writes its five
-files under `rig-from-frame/<job>/`. ONNX against torch is `test_rig_from_frame_parity.py`.
+files under `rig-from-frame/<job>/`. A frame whose face the tracker lost (a hand over the chin,
+sunglasses) is cut all the same, its head stood in from the pose's head points, but the head is
+never cut from it (each of these guards proven live by a planted mutant). ONNX against torch is
+`test_rig_from_frame_parity.py`.
 """
 from __future__ import annotations
 
@@ -24,16 +27,20 @@ import cv2
 import numpy as np
 from PIL import Image
 
+import rig_frame_parts as P
 import rig_from_frame as R
 
 FAILED: list[str] = []
 FIX = Path(__file__).resolve().parent / "fixtures" / "rig_from_frame"
+QUIET = [False]
 
 
-def check(label: str, cond: bool, detail: str = "") -> None:
-    print(f"{'ok  ' if cond else 'FAIL'} {label}{'' if cond else '  ' + detail}")
-    if not cond:
-        FAILED.append(label)
+def check(label: str, cond: bool, detail: str = "") -> bool:
+    if not QUIET[0]:
+        print(f"{'ok  ' if cond else 'FAIL'} {label}{'' if cond else '  ' + detail}")
+        if not cond:
+            FAILED.append(label)
+    return bool(cond)
 
 
 rgba = np.array(Image.open(FIX / "frame.png").convert("RGBA"))
@@ -53,11 +60,17 @@ def key(pos, neg, box) -> tuple:
 
 
 MASK = {key(p["pos"], p["neg"], p["box"]): (bits >> k) & 1 for k, p in enumerate(stored)}
+# A part's prompt whose negatives or box moved with the face (a stand-in face: the torso's box
+# reaches its nape) is answered by its points along the part.
+BY_POINTS = {key(p["pos"], [], []): (bits >> k) & 1 for k, p in enumerate(stored)
+             if not p["name"].startswith("prop:")}
+SURE = float(ref["mask_logit"])
 
 
 class StubSam:
-    """SAM as the reference recorded it; any other prompt (the props step's) grows to the drawn
-    prop it points into, inside its box."""
+    """SAM as the reference recorded it, as sure of each mask as SAM is of a drawn part (a prompt
+    for the same points with other negatives or another box answered as it); any other prompt (the
+    props step's) grows to the drawn prop it points into, inside its box."""
 
     def __init__(self):
         self.calls = []
@@ -69,10 +82,12 @@ class StubSam:
         self.calls.append((pos, neg, box))
         m = MASK.get(key(pos, neg, box))
         if m is None:
+            m = BY_POINTS.get(key(pos, [], []))
+        if m is None:
             m = np.zeros((H, W), np.int64)
             x0, y0, x1, y1 = (int(v) for v in box)
             m[y0:y1 + 1, x0:x1 + 1] = drawn[y0:y1 + 1, x0:x1 + 1]
-        return np.where(m > 0, 1.0, -1.0).astype(np.float32)
+        return np.where(m > 0, SURE, -SURE).astype(np.float32)
 
 
 # --- the prompts the reference was made with ------------------------------------------------------
@@ -93,7 +108,11 @@ def _far(frame: dict, where: str) -> bool:
 
 check("a body tracked far outside the picture is refused (its outline would size to it)",
       _far(track, "pose"))
-check("a face tracked far outside the picture is refused", _far(track, "face"))
+_far_face = json.loads(json.dumps(track))
+_far_face["face"]["landmarks"][0] = [1e7, -1e7]
+check("a face tracked far outside the picture is not read: the frame is cut with its stand-in",
+      not _far(track, "face") and not R.joints_of(_far_face, W, H)["face_tracked"]
+      and R.joints_of(track, W, H)["face_tracked"])
 _legs = json.loads(json.dumps(track))
 for _i in range(R.POSE_USED, 33):
     _legs["pose"]["landmarks"][_i] = [0.5, 6.0, *_legs["pose"]["landmarks"][_i][2:]]
@@ -104,7 +123,7 @@ except ValueError:
     _legs_ok = False
 check("legs guessed far below a half-body picture do not refuse the frame (the cut never reads "
       "them)", _legs_ok)
-parts = [p for p in R.CUT_PARTS if p in slots and p != "neck"]
+parts = [p for p in R.cut_parts(slots) if p != "neck"]
 prm = R.prompts(j, (H, W), parts)
 same = all(key(*prm[p["name"]]) == key(p["pos"], p["neg"], p["box"])
            for p in stored if not p["name"].startswith("prop:"))
@@ -115,6 +134,12 @@ check("every part the template has is prompted but the neck (cut by geometry)",
 check("an arm is prompted along its bone and kept off its neighbours",
       len(prm["upper_arm_l"][0]) == 3 and len(prm["upper_arm_l"][1]) == 3
       and all(prm["upper_arm_l"][2][0] <= x <= prm["upper_arm_l"][2][2] for x, _ in prm["upper_arm_l"][0]))
+_sh_w = float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))
+_box = prm["upper_arm_l"][2]
+_reach = min(min(j["shoulder_l"][0], j["elbow_l"][0]) - _box[0], _box[2] - max(j["shoulder_l"][0], j["elbow_l"][0]))
+check("an arm's box takes in its widest sleeve (SAM keeps inside its box: a tight one cut a baggy "
+      "sleeve square)", _reach >= 0.29 * _sh_w or _box[0] <= 0 or _box[2] >= W - 1,
+      f"{_reach:.0f} px past its joints of a {_sh_w:.0f} px shoulder width")
 check("front to back follows the template's draw order (the `_r` arm over the `_l`, the head over "
       "the torso)", R.front_to_back(slots, parts) == ref["names"], str(R.front_to_back(slots, parts)))
 
@@ -130,9 +155,11 @@ exp_names = R.front_to_back(slots, [*ref["names"], "neck"])
 exp = np.full((H, W), R.BACKGROUND, np.uint8)
 for i, n in enumerate(exp_names):
     exp[neck_ref if n == "neck" else ref_masks[n] & ~neck_ref] = i
+R.despeck(exp, len(exp_names), int(vis.sum()))
 check("the cut's parts are the reference's and the neck, in the draw order",
       res["names"] == exp_names, str(res["names"]))
-check("the cut equals the partition of torch's masks, the neck split off it", np.array_equal(lab, exp),
+check("the cut equals the partition of torch's masks, the neck split off it, its slivers joined to "
+      "their neighbours", np.array_equal(lab, exp),
       f"{int((lab != exp).sum())} px differ")
 top, base, r_neck = R.neck_axis(j)
 ab = base - top
@@ -152,15 +179,9 @@ check("no neck showing, none is cut (the head and the torso keep their pixels)",
       not R.split_neck(tiny, j).any())
 check("every visible pixel is in exactly one part, nothing outside the character",
       bool(((lab != R.BACKGROUND) == vis).all()))
-check("the capsules took what SAM left, the islands joined a neighbour",
-      res["report"]["stats"] == ref["stats"], f"{res['report']['stats']} vs {ref['stats']}")
-claimed = [((bits >> k) & 1).astype(bool) & vis for k in range(len(ref["names"]))]
-pairs = [(f, b, claimed[f] & claimed[b]) for f in range(len(claimed)) for b in range(f + 1, len(claimed))]
-pairs = [(f, b, m) for f, b, m in pairs if m.any()]
-check("a pixel two parts claim goes to the front one (a hand over its forearm, a forearm over its "
-      "upper arm)", len(pairs) >= 3
-      and all(bool((lab[m & ~neck_ref] == exp_names.index(ref["names"][f])).all()) for f, _, m in pairs),
-      str([(ref["names"][f], ref["names"][b], int(m.sum())) for f, b, m in pairs]))
+check("the partition's account (what no mask claimed, the face given to the head, the specks moved) "
+      "is the reference's", res["report"]["stats"] == ref["stats"],
+      f"{res['report']['stats']} vs {ref['stats']}")
 check("no part is left out", not res["report"]["not_cut"], str(res["report"]["not_cut"]))
 
 # --- props --------------------------------------------------------------------------------------
@@ -255,22 +276,133 @@ check("a sheet outside the project is refused",
 check("a bad job id is refused", refused({**good, "job": "../x"}) and refused({**good, "job": "A"}))
 check("a canvas past 4096 is refused", refused({**good, "frame": {**good["frame"], "canvas": [5000, 10]}}))
 try:
-    R.cut(rgba, {**track, "face": None}, slots, sam=StubSam())
-    check("a frame with no face tracked is refused, saying so", False)
-except ValueError as e:
-    check("a frame with no face tracked is refused, saying so", "face" in str(e))
-try:
     R.cut(rgba, track, [s for s in slots if not s.startswith("upper_arm")], sam=StubSam())
     check("a template without the Half body parts is refused", False)
 except ValueError as e:
     check("a template without the Half body parts is refused", "upper_arm" in str(e))
-opaque = rgba.copy()
-opaque[..., 3] = 255
-try:
-    R.cut(opaque, track, slots, sam=StubSam())
-    check("a frame with its background painted in is refused, saying so", False)
-except ValueError as e:
-    check("a frame with its background painted in is refused, saying so", "transparen" in str(e))
+
+# --- a frame whose face the tracker lost (a hand over the chin, sunglasses) -----------------------
+
+# Its pose's head points where a tracker puts them on this face (the fixture's eyes and mouth all
+# lie at one point): the nose, each eye's corners and middle, the mouth's corners; the ears as
+# they are.
+HEAD_POSE = {0: (1,), 1: (362,), 2: (386, 374), 3: (263,), 4: (133,), 5: (159, 145), 6: (33,),
+             9: (291,), 10: (61,)}
+faceless = json.loads(json.dumps(track))
+for _k, _idx in HEAD_POSE.items():
+    _q = j["face"][list(_idx)].mean(axis=0)
+    faceless["pose"]["landmarks"][_k] = [_q[0] / W, _q[1] / H,
+                                         *faceless["pose"]["landmarks"][_k][2:]]
+faceless["face"] = None
+# The stand-in covers the face it stands for at least this much (IoU of their outlines); the arms
+# and hands a faceless frame gives are its tracked cut's at least ARMS_IOU.
+STAND_IN_IOU = 0.6
+ARMS_IOU = 0.95
+
+
+def hull_of(pts) -> np.ndarray:
+    m = np.zeros((H, W), np.uint8)
+    cv2.fillPoly(m, [cv2.convexHull(np.asarray(pts, np.float32)).astype(np.int32)], 1)
+    return m.astype(bool)
+
+
+def g_stand_in() -> bool:
+    js = R.joints_of(faceless, W, H)
+    a, b = hull_of(j["face"]), hull_of(js["face"])
+    iou = float((a & b).sum() / (a | b).sum())
+    glasses = (R.classify(blob(*js["face"][33], 6), js, slots) or {}).get("name") == "prop_glasses"
+    return check("a frame with no face tracked has its head stood in from the pose's head points: "
+                 f"the face's outline (IoU ≥ {STAND_IN_IOU}), its eyes where glasses sit",
+                 not js["face_tracked"] and js["face"].shape == (R.FACE_POINTS, 2)
+                 and iou >= STAND_IN_IOU and glasses, f"IoU {iou:.2f}, glasses {glasses}")
+
+
+def g_faceless_cut() -> bool:
+    label = ("a frame with no face tracked is cut all the same: every part (the neck too), every "
+             f"visible pixel in one, its arms and hands its tracked cut's (IoU ≥ {ARMS_IOU})")
+    try:
+        got = R.cut(rgba, faceless, slots, sam=StubSam(), seg=None)
+    except ValueError as e:
+        return check(label, False, str(e))
+    lf = got["labels"]
+    ious = {}
+    for n in got["names"]:
+        if "_arm_" in n or n.startswith("hand_"):
+            a, b = lf == got["names"].index(n), lab == res["names"].index(n)
+            ious[n] = round(float((a & b).sum() / max(1, (a | b).sum())), 3)
+    return check(label, got["names"] == res["names"] and bool(((lf != R.BACKGROUND) == vis).all())
+                 and len(ious) == 6 and min(ious.values()) >= ARMS_IOU, str(ious))
+
+
+def g_head_needs_face() -> bool:
+    try:
+        R.need_face(R.joints_of(faceless, W, H), 7)
+        said = ""
+    except ValueError as e:
+        said = str(e)
+    try:
+        R.need_face(j, 7)
+        tracked_ok = True
+    except ValueError:
+        tracked_ok = False
+    return check("…but the head is never cut from it: refused naming the head, the frame and how "
+                 "to pick another (a frame with its face tracked gives it)",
+                 "head" in said and "frame 7" in said and "frame chip" in said and tracked_ok, said)
+
+
+def g_no_slivers() -> bool:
+    """What the props and the neck leave of a part (the skin between a chain's links) and a prop's
+    crumbs join their neighbours: no part or prop keeps a piece but its biggest under a speck."""
+    R.accessories = lambda rgb, seg: drawn.astype(np.float32)
+    try:
+        got = R.cut(rgba, track, slots, sam=StubSam(), seg=object())
+    finally:
+        R.accessories = real_accessories
+    small = max(R.SPECK_PX, int(R.SPECK * int(vis.sum())))
+    left = {}
+    for i, n in enumerate(got["names"]):
+        _, _, st, _ = cv2.connectedComponentsWithStats((got["labels"] == i).astype(np.uint8), connectivity=8)
+        areas = sorted(st[1:, cv2.CC_STAT_AREA].tolist(), reverse=True)
+        if any(a < small for a in areas[1:]):
+            left[n] = [a for a in areas[1:] if a < small]
+    return check("what the props and the neck leave of a part, and a prop's crumbs, join their "
+                 "neighbours", not left and got["report"]["despecked_px"] > 0, str(left))
+
+
+FACE_GUARDS = {"stand_in": g_stand_in, "faceless_cut": g_faceless_cut, "head": g_head_needs_face,
+               "slivers": g_no_slivers}
+for _g in FACE_GUARDS.values():
+    _g()
+
+_joints = R.joints_of
+
+
+def _face_required(frame, w, h, legs=False):
+    out = _joints(frame, w, h, legs)
+    if not out["face_tracked"]:
+        raise ValueError("The frame has no face tracked: pick another frame.")
+    return out
+
+
+def mutant(label: str, attr: str, fake, guard: str) -> None:
+    real = getattr(R, attr)
+    setattr(R, attr, fake)
+    QUIET[0] = True
+    try:
+        red = not FACE_GUARDS[guard]()
+    except Exception:  # noqa: BLE001 — a mutant that breaks the cut is caught too
+        red = True
+    finally:
+        QUIET[0] = False
+        setattr(R, attr, real)
+    check(f"mutant caught by {guard}: {label}", red)
+
+
+mutant("the face required of every frame cut", "joints_of", _face_required, "faceless_cut")
+mutant("the stand-in a point on the nose", "stand_in_face",
+       lambda P, sh_w: np.repeat(np.array([P[0][:2]], float), R.FACE_POINTS, 0), "stand_in")
+mutant("the head cut from a frame with no face", "need_face", lambda jj, frame: None, "head")
+mutant("slivers left where the props cut them", "despeck", lambda labels, count, visible_px: 0, "slivers")
 
 # --- the models ----------------------------------------------------------------------------------
 
@@ -359,11 +491,28 @@ try:
 finally:
     R.accessories = real_accessories
 root = f"{PREFIX}/rig-from-frame/f2r-test-01"
-check("the job writes frame, joints, labels, overlay and cut.json under rig-from-frame/<job>/",
-      sorted(store) == sorted(f"{root}/{n}" for n in
-                              ("frame.png", "track.json", "labels.png", "overlay.png", "cut.json")))
+check("the job writes frame, joints, labels (and the same map as cut), overlay and cut.json under "
+      "rig-from-frame/<job>/",
+      sorted(store) == sorted(f"{root}/{n}" for n in ("frame.png", "track.json", "labels.png",
+                                                      "labels.cut.png", "overlay.png", "cut.json"))
+      and store[f"{root}/labels.cut.png"] == store[f"{root}/labels.png"])
 saved = json.loads(store[f"{root}/cut.json"])
 lab_saved = np.array(Image.open(io.BytesIO(store[f"{root}/labels.png"])))
+# A cut made before `labels.cut.png` has its own map read back off its overlay.
+over = np.array(Image.open(io.BytesIO(store[f"{root}/overlay.png"])).convert("RGB"))
+back = P.from_overlay(over, R.composite_grey(rgba), saved, lab_saved)
+n_parts = sum(1 for n in saved["names"] if n not in {p["name"] for p in saved.get("props") or []})
+part_px, prop_px = (lab_saved < n_parts), (lab_saved >= n_parts) & (lab_saved != 255)
+check("a cut's own label map reads back off its overlay: each part's pixels as cut but a few on a "
+      "rim, a prop's as a prop, the rest as no part",
+      back is not None and back.shape == lab_saved.shape and prop_px.any()
+      and float((back[part_px] == lab_saved[part_px]).mean()) > 0.97
+      and float((back[prop_px] == P.PROP_READ).mean()) > 0.9
+      and float((back[lab_saved == 255] == 255).mean()) > 0.99,
+      None if back is None else (float((back[part_px] == lab_saved[part_px]).mean()),
+                                 float((back[prop_px] == P.PROP_READ).mean())))
+check("an overlay that is not of this picture is not read",
+      P.from_overlay(over, 255 - R.composite_grey(rgba), saved, lab_saved) is None)
 check("labels.png indexes cut.json's names, background 255",
       saved["names"][: len(exp_names)] == exp_names and saved["background"] == 255
       and int(lab_saved.max(initial=0)) == 255 and set(np.unique(lab_saved)) <= set(range(len(saved["names"]))) | {255})

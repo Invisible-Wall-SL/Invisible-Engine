@@ -1,13 +1,12 @@
-import { createHash } from 'node:crypto';
 import { unplayableFamilyMessage } from '../../familyGate';
-import { checkShippedFlowV2, describeFlowErrors } from '../../flowV2Validation';
+import { contractHashOf, freezeDraft } from '../../draftFreeze';
+import { describeFlowErrors } from '../../flowV2Validation';
 import { loadGameConfigDocWithEtag } from '../../gameConfigStorage';
 import { mockContractOfBundle } from '../../mockContract';
 import { protocolFor } from '../../mockProtocol';
 import { projectGameType } from '../../projects';
 import { hasOwnBuiltBundle } from '../../publishGame';
 import {
-	copyDeployTree,
 	currentPointer,
 	isSnapshotId,
 	newSnapshotId,
@@ -20,10 +19,7 @@ import {
 	listAllKeys,
 	listFolder,
 	objectExists,
-	putObjectText,
 } from '../../r2';
-import { buildRuntimeBundle } from '../../runtimeBundle';
-import { withDeployWrite } from '../../runtimeBundleCache';
 import { chooseRuntime } from '../../runtimeChoice';
 import { runtimePointer } from '../../testServerManifest';
 import { SUB } from '../../projectPaths';
@@ -67,10 +63,6 @@ async function draftFolders(client: string, project: string): Promise<string[]> 
 	} while (token);
 	return ids.sort().reverse();
 }
-
-/** The contract's hash as `draft.json` records it, and as the template's snapshot is compared. */
-const contractHashOf = (contract: unknown) =>
-	createHash('sha256').update(JSON.stringify(contract)).digest('hex');
 
 /**
  * ADR-0010 §1, third refusal: when the run's template is published, its snapshot's contract must be
@@ -165,48 +157,16 @@ export const requestDraft = defineOp<Record<string, never>, RequestDraftResult>(
 		const draftId = newSnapshotId();
 		const prefix = draftPrefix(clientKey, projectKey, draftId);
 		try {
-			const outcome = await withDeployWrite(projectKey, async () => {
-				const assembled = await buildRuntimeBundle(projectKey, false);
-				const shipped = await checkShippedFlowV2(clientKey, projectKey, {
-					flowV2: assembled.flowV2,
-					flowV2Library: assembled.flowV2Library,
-					scenes: assembled.doc.scenes,
-					settings: assembled.doc.settings,
-					components: [
-						...Object.values(assembled.componentDefs),
-						...(assembled.componentVersions ?? []),
-					],
-					config: assembled.config,
-					shaderEffects: assembled.shaderEffects,
-				});
-				const contract = mockContractOfBundle(
-					protocolFor(gameType),
-					assembled,
-					projectKey,
-					gameType,
-				);
-				const contractHash = contractHashOf(contract);
-				await assertTemplateContract(run.templateProjectKey, contractHash);
-				const objects = await copyDeployTree(
-					`${SUB.deploy(clientKey, projectKey)}/`,
-					`${prefix}deploy/`,
-					assembled,
-				);
-				const meta: DraftMeta = {
-					draftId,
-					runId: run.id,
-					runtime: { id: chosen.id, version: engine.version, commit: engine.commit },
-					contractHash,
-					contract,
-					projectConfigEtag: config.etag,
-					flow: shipped.status,
-					createdAt: new Date().toISOString(),
-				};
-				await putObjectText(`${prefix}draft.json`, JSON.stringify(meta), 'application/json');
-				// Written LAST: a draft without its `runtime.json` is never played, so a crash mid-copy
-				// leaves an orphan, never a half-populated draft.
-				await putObjectText(`${prefix}runtime.json`, JSON.stringify(assembled), 'application/json');
-				return { meta, shipped, objects };
+			const outcome = await freezeDraft({
+				clientKey,
+				projectKey,
+				gameType,
+				runtime: { id: chosen.id, version: engine.version, commit: engine.commit },
+				draftId,
+				prefix,
+				projectConfigEtag: config.etag,
+				extraMeta: { runId: run.id },
+				verifyContract: (hash) => assertTemplateContract(run.templateProjectKey, hash),
 			});
 			// A draft a queued play references is never deleted under it.
 			const playing = new Set((await queuedDraftJobs()).map((j) => j.draftId));

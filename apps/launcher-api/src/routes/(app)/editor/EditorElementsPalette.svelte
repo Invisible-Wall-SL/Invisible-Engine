@@ -13,7 +13,7 @@
 	 * component boundary, so the parent pages' `.name`/`.tag`/`li` rules wouldn't
 	 * otherwise apply here.
 	 */
-	type DragPayload = { kind: string; key: string; name: string; version?: number };
+	type DragPayload = { kind: string; key: string; name: string };
 
 	const {
 		onElementDragStart,
@@ -35,7 +35,7 @@
 		tilemap?: { onAdd: () => void };
 		/** The Components side's "Repeat (count)" row: a segmented counter of `componentId`. */
 		segments?: { componentId: string };
-		components?: { id: string; name: string; version: number }[];
+		components?: { id: string; name: string }[];
 	} = $props();
 </script>
 
@@ -49,7 +49,6 @@
 					kind: 'component',
 					key: def.id,
 					name: def.name,
-					version: def.version,
 				})}
 		>
 			<span class="name">{def.name}</span>

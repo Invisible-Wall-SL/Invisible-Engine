@@ -1047,6 +1047,8 @@ const HEADINGS: Record<string, ConfigSection> = {
 	Sounds: 'sounds',
 	Paylines: 'paylines',
 	'Big win tiers': 'winLevels',
+	Testing: 'paylines',
+	'Game info': 'paylines',
 	'Match-3': 'match3',
 	Arcade: 'arcade',
 	'Zone art': 'arcade',

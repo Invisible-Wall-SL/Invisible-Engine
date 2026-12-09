@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import {
 	createMockRgs as createLinesMock,
 	MAX_ROUND_FREE_SPINS,
+	MAX_WIN_BOOST,
 } from '../../scripts/mock-rgs-server.mjs';
 import { createMockRgs as createBookMock } from '../../scripts/mock-rgs-server-book.mjs';
 import { createMockRgs as createHoldAndWinMock } from '../../scripts/mock-rgs-server-holdandwin.mjs';
@@ -189,19 +190,19 @@ const makeBookMock = (label, grid, gameKey, runtime, twin) => {
 	// composes over this same host, so it is passed through `withPotsOverlay` too.
 	const opts = {
 		label,
+		// Forcing a beat (the in-game debug window) is an authoring tool, as on the Hold and Win mock.
+		allowForce: twin || !runtime,
 		symbolPaytable: grid?.symbolPaytable,
 		symbols: grid?.symbols,
 		...(grid?.freeSpins === false ? { freeSpins: false } : {}),
 		...(grid?.freeSpinsTrigger ? { freeSpinsTrigger: grid.freeSpinsTrigger } : {}),
 		...(grid?.freeSpinsAwards ? { freeSpinsAwards: grid.freeSpinsAwards } : {}),
+		...(grid?.winBoost ? { winBoost: grid.winBoost } : {}),
 	};
 	if (!grid?.potsOverlay) return createBookMock(opts);
 	try {
 		// Forcing a beat is an authoring tool, as on the Hold and Win mock.
-		return withPotsOverlay(
-			createBookMock,
-			grid.potsOverlay,
-		)({ ...opts, allowForce: twin || !runtime });
+		return withPotsOverlay(createBookMock, grid.potsOverlay)(opts);
 	} catch (e) {
 		if (!potsOverlayFallbackWarned.has(gameKey)) {
 			potsOverlayFallbackWarned.add(gameKey);
@@ -304,6 +305,8 @@ export const makeMock = (
 	const tumble = cascadeEnabledFor(gameKey, protocol, cascade);
 	const opts = {
 		label,
+		// Forcing a beat (the in-game debug window) is an authoring tool, as on the Hold and Win mock.
+		allowForce: twin || !runtime,
 		winModel,
 		// Explicit boolean either way — an absent value would let the mock fall back to the
 		// process-wide `CASCADE` env and cascade every game on this server.
@@ -317,10 +320,7 @@ export const makeMock = (
 	// that cannot be built deals the plain game and says so once.
 	if (!grid?.potsOverlay) return createLinesMock(opts);
 	try {
-		return withPotsOverlay(
-			createLinesMock,
-			grid.potsOverlay,
-		)({ ...opts, allowForce: twin || !runtime });
+		return withPotsOverlay(createLinesMock, grid.potsOverlay)(opts);
 	} catch (e) {
 		if (!potsOverlayFallbackWarned.has(gameKey)) {
 			potsOverlayFallbackWarned.add(gameKey);
@@ -417,6 +417,12 @@ export const validGrid = (grid) => {
 	// contiguous tall-symbol runs — incl. guaranteed edge cutoffs — so the stacked-picture reel mode has
 	// data to render. Absent/false ⇒ the normal weighted deal. See mock-rgs-server `spinReelsStacked`.
 	const stacked = grid.stacked === true;
+	// `winBoost` (`/config` Testing "Win chance"): how many deals a base spin that pays nothing gets.
+	// Only an integer 2..MAX_WIN_BOOST rides; 1 is the absence of it, anything else is dropped.
+	const winBoost =
+		Number.isInteger(grid.winBoost) && grid.winBoost > 1 && grid.winBoost <= MAX_WIN_BOOST
+			? grid.winBoost
+			: null;
 	// `symbols` (set at publish from the project's in-play Game Config) is the allowed line-symbol pool
 	// in the mock's SERVER vocabulary (PIC*/SCAT). The mock draws its board ONLY from it, so a symbol the
 	// user marked UNUSED never lands. Accepted only as a non-empty array of strings; absent/malformed ⇒
@@ -766,6 +772,7 @@ export const validGrid = (grid) => {
 		...(wild ? { wild } : {}),
 		...(multiplier ? { multiplier: true } : {}),
 		...(stacked ? { stacked: true } : {}),
+		...(winBoost ? { winBoost } : {}),
 		...(symbols ? { symbols } : {}),
 		...(minCluster ? { minCluster } : {}),
 		...(adjacency ? { adjacency } : {}),

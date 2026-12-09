@@ -202,6 +202,23 @@ export const VALUE_SOURCE_KEYS: string[] = [
  */
 export const TEXT_SOURCE_KEYS: string[] = ENGINE_PARAM_CATALOG.map((p) => p.key);
 
+/**
+ * The INFO PAGE screens' feeds (`docs/design/game-info-pages.md` §4). Kept OUT of
+ * {@link ENGINE_PARAM_CATALOG} like the Hold and Win feeds, so the source dropdowns of every existing
+ * component stay exactly as they were; the Scene Editor offers them on an `infoPage` screen, and a
+ * Text Box keeps one as its value all the same (a custom source is preserved as an option).
+ */
+export const INFO_PAGE_PARAM_CATALOG: EngineParamEntry[] = [
+	{
+		key: 'infoPageIndicator',
+		kind: 'string',
+		label: 'Info Page (n / total)',
+		note: 'The info page on screen as "2 / 5" — empty when the button opens a single page. Bind a Text Box on an info page screen.',
+	},
+];
+
+export const INFO_PAGE_VALUE_SOURCE_KEYS: string[] = INFO_PAGE_PARAM_CATALOG.map((p) => p.key);
+
 /** One line for both pickers: the unit is what a tier threshold is typed in. */
 const FEATURE_WORTH_NOTE =
 	'What the feature is worth so far, moving every respin — 100 = 1× total bet (1000 = 10×).';
@@ -262,6 +279,44 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		kind: 'number',
 		label: 'Collectors Total',
 		note: "What the collectors in view hold together, climbing as each coin lands in one — a collector bonus's running total (Phase 14b). 0 with no collector held.",
+	},
+	...(
+		[
+			['extraRow', 'Expand'],
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+			['extraRespins', 'Respin'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.state`,
+		kind: 'number',
+		label: `Enhancement ${name} — state`,
+		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
+	})),
+	...(
+		[
+			['extraRow', 'Expand'],
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+			['extraRespins', 'Respin'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.label`,
+		kind: 'string',
+		label: `Enhancement ${name} — label`,
+		note: `What the coded ${name} dial says: its name (Win Text \`enhancementNames\`), and what the hit adds ("+$5.00", "×3") while it is hit.`,
+	})),
+	{
+		key: 'inBonus',
+		kind: 'number',
+		label: 'In bonus',
+		note: 'A bonus is on screen — free spins, a Hold and Win respin board or a bonus mode: 1, else 0 (the base game). As a bool input: on in the bonus, off in the base game.',
+	},
+	{
+		key: 'superBonus',
+		kind: 'number',
+		label: 'Super Bonus',
+		note: 'The open feature is the super bonus (every enhancement on, e.g. Force 5): 1, else 0. Back to 0 when the bonus board closes.',
 	},
 	{
 		key: 'enhancementsActive',
@@ -388,6 +443,20 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		needsParam: 'kind',
 	},
 	{
+		key: 'wheel.prize.{index}.look',
+		label: 'Wheel segment look',
+		group: 'Wheel segment (this one’s prize)',
+		note: '0 / 1 a prize on the 1st, 3rd… / 2nd, 4th… segment, 2 / 3 a coin boost on the same, 4 MINI, 5 MINOR, 6 MAJOR, 7 GRAND, 8 any other jackpot — gate each look with "show when = n".',
+		needsParam: 'index',
+	},
+	{
+		key: 'wheel.prize.{index}.landed',
+		label: 'Wheel segment landed',
+		group: 'Wheel segment (this one’s prize)',
+		note: '1 once the wheel has landed on this segment, else 0.',
+		needsParam: 'index',
+	},
+	{
 		key: 'respinsLeft',
 		label: 'Respins left',
 		group: 'Hold and Win',
@@ -428,6 +497,12 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		note: 'What the collectors in view hold together, climbing as each coin lands in one.',
 	},
 	{ key: 'lettersLit', label: 'Letters lit', group: 'Hold and Win' },
+	{
+		key: 'wheelPrizes',
+		label: 'Wheel segments',
+		group: 'Hold and Win',
+		note: 'How many segments the wheel has while it is up, else 0 — what a Prize Wheel repeats its segments by.',
+	},
 	{ key: 'featureTotal', label: 'Feature total', group: 'Hold and Win' },
 	{ key: 'featureWorth', label: 'Feature worth', group: 'Hold and Win', note: FEATURE_WORTH_NOTE },
 	{
@@ -452,17 +527,25 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 	},
 ];
 
+/**
+ * The `visibleSource` value that gates on nothing: the instance is always shown, whatever its def's
+ * default feed. "(inherit default)" can't say this — clearing the param falls back to the default.
+ */
+export const VISIBLE_SOURCE_NONE = 'none';
+
 /** `platformJackpotShow` — true once the operator's platform reports a jackpot. */
 export const PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS: string[] = ['platformJackpotShow'];
 
 /** The Hold and Win visibility feeds: `respinCounterShow` is true for the whole feature; the next two
  *  while the Lucky Spin intro / a banked jackpot's celebration is up; `enhancementsShow` for the
- *  whole of a feature that drew enhancements (Phase 14b — the dials' gate). */
+ *  whole of a feature that drew enhancements (Phase 14b — the dials' gate); `superBonusShow` for the
+ *  whole of a super bonus. */
 export const HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS: string[] = [
 	'respinCounterShow',
 	'luckySpinShow',
 	'jackpotWinShow',
 	'enhancementsShow',
+	'superBonusShow',
 ];
 
 /**
@@ -533,6 +616,7 @@ export const VISIBILITY_SOURCE_KEYS: string[] = [
  * renders these instead of the raw key. A key without an entry falls back to itself.
  */
 export const VISIBILITY_SOURCE_LABELS: Record<string, string> = {
+	[VISIBLE_SOURCE_NONE]: 'None — always visible',
 	freeSpinCounterShow: 'Free spins (counter active)',
 	messageShow: 'A message/toast is showing',
 	assetsLoading: 'Loading (boot)',
@@ -583,6 +667,8 @@ export const ENGINE_ACTION_CATALOG: string[] = [
 	'fullscreen',
 	'home',
 	'history',
+	'infoNext',
+	'infoPrev',
 ];
 
 /**
@@ -611,6 +697,8 @@ export const ENGINE_ACTION_LABELS: Record<string, string> = {
 	fullscreen: 'fullscreen on/off',
 	home: 'home (operator lobby)',
 	history: 'history (operator page, new tab)',
+	infoNext: 'info — next page',
+	infoPrev: 'info — previous page',
 };
 
 /**
@@ -627,6 +715,9 @@ export const REPEATER_SOURCE_CATALOG: string[] = [
 	'autoSpinOptions',
 	'autoSpinLossLimitOptions',
 	'autoSpinWinLimitOptions',
+	'infoPaytable',
+	'infoPaylines',
+	'infoBlocks:rules',
 ];
 
 /** Friendly DISPLAY labels for {@link REPEATER_SOURCE_CATALOG} — the stored value stays the stable
@@ -637,6 +728,9 @@ export const REPEATER_SOURCE_LABELS: Record<string, string> = {
 	autoSpinOptions: 'auto spin counts (10 … ∞)',
 	autoSpinLossLimitOptions: 'auto spin loss limits (5× … ∞)',
 	autoSpinWinLimitOptions: 'auto spin single-win limits (5× … ∞)',
+	infoPaytable: 'info — paytable (one per paying symbol)',
+	infoPaylines: 'info — paylines (one per line)',
+	'infoBlocks:rules': 'info — the GAME RULES page’s blocks (infoBlocks:<page id> for another page)',
 };
 
 /**

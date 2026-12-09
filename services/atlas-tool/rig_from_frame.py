@@ -4,11 +4,16 @@ docs/design/frame-to-rig.md §4.3 and §4.3a. The Rigger has tracked the frame (
 MediaPipe pass) and the author has picked it and moved any joint the tracker missed; this cuts it:
 
 1. **SAM 2.1 hiera small**, prompted from the joints one part at a time (points along the part's
-   bone, points on its neighbours as negatives, a box round its joints), through onnxruntime — the
-   service has no torch. The graphs are exported by `tools/frame-to-rig/export_models.py`.
-2. **One partition**: a pixel inside the character goes to the front-most part (the template's draw
-   order) whose mask claims it; an unclaimed one to the part whose capsule (joints alone) claims it
-   most; a stray island to the neighbour it touches most. Every pixel ends in exactly one part.
+   bone, points on its neighbours as negatives, a box round its joints wide enough for baggy
+   clothes), through onnxruntime — the service has no torch. The graphs are exported by
+   `tools/frame-to-rig/export_models.py`.
+2. **One partition** (`partition`): each pixel inside the character goes to the part it costs least,
+   SAM's certainty weighed against how far the pixel lies from the part's shape from the joints (a
+   bone, the face's hull), the costs filtered by the frame so the seams follow its edges. Black on
+   black (a hoodie's sleeve on its body) SAM cannot tell apart, so the joints decide there; SAM's
+   mask is never trusted at its own prompt box's edge. Two parts meeting at a joint split along it
+   where SAM cannot tell them apart; the face is the head's; specks and holes join their neighbours.
+   Every pixel ends in exactly one part.
    The **neck** is not prompted (SAM took the chain for it): it is the head's and the torso's skin
    below the jaw, above the shoulders and within the neck's width, cut off them by geometry, so the
    head turns on its own bone and the neck on the neck bone.
@@ -16,11 +21,17 @@ MediaPipe pass) and the author has picked it and moved any joint the tracker mis
    worn things, each named by where it sits on the joints, grown by SAM and cut out of the parts
    under it, to ride a bone of its own. One on top of the head (hair or a hat) is never taken.
 
+A frame drawn on an opaque background (a clip a video model made) has it taken off first
+(`rig_frame_matte`: a key of the border's colour and SAM prompted with the pose on the CPU, or
+BiRefNet on the GPU when the author asks), so the artist never cuts a clip out by hand.
+
 Output, authoring scratch (never baked, rule 8), under `<client>/<project>/rig-from-frame/<job>/`:
 `frame.png` (the frame at full size, with alpha), `track.json` (the joints as cut), `labels.png`
-(8-bit, each pixel the index of its part or prop in `cut.json`'s `names`, 255 = not the character),
-`overlay.png` and `cut.json`. Filling what each part hides and packing the sheet is
-`rig_frame_parts.py` (F2b); the rig is the launcher's.
+(8-bit, each pixel the index of its part or prop in `cut.json`'s `names`, 255 = not the character;
+the author's touch-ups rewrite it), `labels.cut.png` (the same map as cut, never rewritten: what a
+touch-up took off a part, `rig_frame_parts.not_own`), `overlay.png` and `cut.json`; for a frame whose background was taken off, `source.png` (the frame as
+drawn, which the Rigger shows under the mask it brushes) and `cut.json`'s `matte`. Filling what each
+part hides and packing the sheet is `rig_frame_parts.py` (F2b); the rig is the launcher's.
 
 The models are not in the image (it stays lean): they are fetched once from R2
 `_shared/models/rig-from-frame/<sha12>/` into the staging disk and refused unless their SHA-256 is
@@ -43,6 +54,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
+import rig_frame_matte as M
+
 MODEL_PREFIX = "_shared/models/rig-from-frame"
 MODELS = {
     "encoder": ("sam2.1-hiera-small.encoder.onnx",
@@ -61,10 +74,35 @@ POSE = {
     "l": {"shoulder": 12, "elbow": 14, "wrist": 16, "hip": 24},
     "r": {"shoulder": 11, "elbow": 13, "wrist": 15, "hip": 23},
 }
+# The legs (MediaPipe 25–32), read only for a template that has them, by the same picture sides.
+LEG_POSE = {
+    "l": {"knee": 26, "ankle": 28, "heel": 30, "toe": 32},
+    "r": {"knee": 25, "ankle": 27, "heel": 29, "toe": 31},
+}
+LEGS = ("thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r")
+# Cut only for a template with legs: Half body's pelvis slot stays in its torso, as it always was.
+LEG_PARTS = ("pelvis", *LEGS)
 # What the cut makes. A template names these as slots; front to back comes from its draw order.
 CUT_PARTS = ("torso", "neck", "head", "upper_arm_l", "lower_arm_l", "hand_l",
-             "upper_arm_r", "lower_arm_r", "hand_r")
+             "upper_arm_r", "lower_arm_r", "hand_r", *LEG_PARTS)
 REQUIRED_PARTS = ("torso", "head", "upper_arm_l", "lower_arm_l", "upper_arm_r", "lower_arm_r")
+# The pelvis is the body below the waist, this share of the way from the shoulders to the hips; the
+# torso stops there when the template has a pelvis to cut.
+WAIST = 0.72
+# A leg segment with less than this share of its bone inside the picture is not cut (a half-body
+# picture's legs are guessed below its edge).
+LEG_IN_PICTURE = 0.5
+# Half widths of the legs' capsules, shares of the shoulders' width: a thigh (trousers) is about
+# twice an upper arm, a shin between.
+LEG_WIDTH = {"thigh": 0.22, "shin": 0.16}
+# How far each part's box reaches past its joints, shares of the shoulders' width. SAM keeps inside
+# its box: one as tight as the bone's capsule gave a baggy sleeve or trouser leg cut square down the
+# box's edge, so a limb's box takes in its widest clothes (the partition distrusts the box's edge).
+PAD = {"arm": 0.3, "thigh": 0.32, "shin": 0.3, "foot": 0.22, "torso": 0.15}
+# Where along a limb segment its positive points may go, nearest the middle first: those inside a
+# part drawn over it (an elbow on a knee, a forearm across a thigh or folded over its upper arm, a
+# hand) are passed over.
+ALONG = (0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85)
 FINGERS = [(1, 2, 3, 4), (5, 6, 7, 8), (9, 10, 11, 12), (13, 14, 15, 16), (17, 18, 19, 20)]
 # The neck is cut by geometry, not prompted: on a frame its skin is a sliver under the chin, often
 # under a collar or a chain (the proof's neck prompt took the chain). Its half width is NECK_WIDTH
@@ -79,15 +117,22 @@ ACCESSORY = 5
 SEGMENTER_SIZE = 256
 ACCESSORY_THRESHOLD = 0.3
 MIN_PROP_PX = 60
+EYE_BAND_UP = 0.6
+EYE_BAND_SIDE = 0.15
 BACKGROUND = 255
-# A frame this much opaque has its background painted in: every pixel would be cut into a part.
-OPAQUE_SHARE = 0.98
 MAX_SIDE = 4096
 JOB = re.compile(r"^[a-z0-9][a-z0-9-]{5,63}$")
+# How an opaque frame's background is taken off, as an earlier Rigger asks: on the CPU, or by
+# BiRefNet on the GPU (the CPU's when the GPU does not answer). The author's settings (`matte`,
+# rig_frame_matte.settings_of) say it now, and more. A frame on transparency is cut as it is.
+BACKGROUNDS = ("cpu", "gpu")
 COLOURS = {
     "torso": (240, 200, 40), "neck": (255, 120, 0), "head": (40, 200, 255),
     "upper_arm_l": (60, 220, 60), "lower_arm_l": (30, 120, 255), "hand_l": (255, 60, 200),
     "upper_arm_r": (140, 255, 120), "lower_arm_r": (120, 170, 255), "hand_r": (255, 140, 230),
+    "pelvis": (200, 120, 60), "thigh_l": (170, 60, 220), "shin_l": (60, 200, 190),
+    "foot_l": (230, 230, 90), "thigh_r": (210, 140, 255), "shin_r": (140, 235, 220),
+    "foot_r": (250, 250, 170),
 }
 PROP_COLOUR = (255, 255, 255)
 
@@ -257,8 +302,24 @@ def accessories(rgb: np.ndarray, seg) -> np.ndarray:
 # a joint past the edge a little, but one far past it would size every part's outline to it.
 LANDMARK_REACH = (-1.0, 2.0)
 # The pose landmarks the cut reads: face, arms, hands and hips (MediaPipe 0–24). The legs (25–32)
-# are guessed far below a half-body picture on every frame, so they are neither read nor checked.
+# are guessed far below a half-body picture on every frame, so they are neither read nor checked
+# unless the template has legs (`legs`).
 POSE_USED = 25
+# A frame whose face the tracker lost (a hand over the chin, sunglasses) still gives every other
+# part: its head is stood in (`stand_in_face`) from the pose's own head points (MediaPipe 0–10: the
+# nose, eyes, ears and mouth corners), in eye-to-mouth lengths along the face from the eyes' middle,
+# as the face mesh lies on a tracked frame: its forehead (mesh 10) FACE_TOP above, its chin (152)
+# FACE_CHIN below, each jaw corner (172, 397) JAW_BELOW under its ear, its cheeks FACE_SIDE beyond
+# the ears. Only the frame the head is cut from needs the face itself (`need_face`).
+FACE_POINTS = 468
+FACE_TOP = 0.8
+FACE_CHIN = 1.75
+JAW_BELOW = 0.9
+FACE_SIDE = 0.25
+# Eyes and mouth tracked closer than this share of the shoulders' width are the tracker's collapse:
+# the head is stood in upright, its eye-to-mouth length FACE_UPRIGHT of the shoulders.
+FACE_COLLAPSED = 0.05
+FACE_UPRIGHT = 0.2
 
 
 def _in_reach(*xy) -> bool:
@@ -266,17 +327,74 @@ def _in_reach(*xy) -> bool:
     return all(isinstance(c, (int, float)) and math.isfinite(c) and lo <= c <= hi for c in xy)
 
 
-def joints_of(frame: dict, w: int, h: int) -> dict:
-    """The frame's joints in pixels, by template side, from one 🎥 Motion track frame."""
+def has_legs(names) -> bool:
+    """Whether a template's slots (or a cut's parts) include a leg: the legs are read and cut then."""
+    return any(n in LEGS for n in names)
+
+
+def cut_parts(slots) -> list[str]:
+    """The parts the cut makes for a template's slots: those of CUT_PARTS it names, the pelvis and the
+    legs only when it has legs."""
+    legs = has_legs(slots)
+    return [p for p in CUT_PARTS if p in slots and (legs or p not in LEG_PARTS)]
+
+
+def stand_in_face(P, sh_w: float) -> np.ndarray:
+    """A face mesh's stand-in on a frame whose face is not tracked, from the pose's head points `P`
+    (pixels): the points the cut reads by index where the pose puts them (the nose, the eyes'
+    corners and lids, the jaw), the rest round the head's outline (forehead, cheeks, jaw corners,
+    chin). `sh_w` is the shoulders' width."""
+    p = {k: np.array(P[k][:2], float) for k in range(11)}
+    eyes = (p[2] + p[5]) / 2
+    d = (p[9] + p[10]) / 2 - eyes
+    n = float(np.linalg.norm(d))
+    L, u = (FACE_UPRIGHT * sh_w, np.array([0.0, 1.0])) if n < FACE_COLLAPSED * sh_w else (n, d / n)
+    # Across the face, toward the performer's right ear (pose 8; the left is 7).
+    a = np.array([-u[1], u[0]])
+
+    def cheek(ear: int, toward: float):
+        r = p[ear] - eyes
+        c = float(r @ a)
+        return eyes + (c + (np.sign(c) or toward) * FACE_SIDE * L) * a + float(r @ u) * u
+
+    top, chin = eyes - FACE_TOP * L * u, eyes + FACE_CHIN * L * u
+    jaw_r, jaw_l = p[8] + JAW_BELOW * L * u, p[7] + JAW_BELOW * L * u
+    ring = np.array([top, cheek(8, 1.0), jaw_r, chin, jaw_l, cheek(7, -1.0), top])
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))])
+    t = np.linspace(0.0, s[-1], FACE_POINTS, endpoint=False)
+    F = np.stack([np.interp(t, s, ring[:, 0]), np.interp(t, s, ring[:, 1])], axis=1)
+    lid = 0.1 * L * u
+    for i, q in {1: p[0], 168: eyes, 10: top, 152: chin, 172: jaw_r, 397: jaw_l,
+                 33: p[6], 133: p[4], 159: p[5] - lid, 145: p[5] + lid,
+                 263: p[3], 362: p[1], 386: p[2] - lid, 374: p[2] + lid}.items():
+        F[i] = q
+    return F
+
+
+def need_face(j: dict, frame) -> None:
+    """The head carries the face (its eyes, mouth and brows are placed on it): the frame it is cut
+    from needs the face tracked, not stood in. Refused naming that frame (its clip index `frame`,
+    None when not known) and how to pick another."""
+    if not j["face_tracked"]:
+        at = f"frame {frame}" if isinstance(frame, int) else "this frame"
+        raise ValueError(f"The head is cut from {at}, where no face is tracked: click the head's "
+                         "frame chip in the Parts list, then a frame where the face shows.")
+
+
+def joints_of(frame: dict, w: int, h: int, legs: bool = False) -> dict:
+    """The frame's joints in pixels, by template side, from one 🎥 Motion track frame; with `legs`,
+    the knees, ankles, heels and toes too (checked in reach as the rest are). The face is the
+    tracked mesh, or on a frame without one (or with one tracked far outside the picture) its
+    stand-in (`face_tracked` False): such a frame gives every part but the head."""
     pose = (frame.get("pose") or {}).get("landmarks") or []
     if len(pose) != 33 or any(p is None for p in pose):
         raise ValueError("The frame has no body tracked: pick another frame.")
-    pose = pose[:POSE_USED]
+    pose = pose if legs else pose[:POSE_USED]
     if not all(_in_reach(p[0], p[1]) for p in pose):
         raise ValueError("The frame's body is tracked far outside the picture: pick another frame.")
     P = [(float(x) * w, float(y) * h, float(v)) for x, y, v in pose]
     j: dict = {"pose": P}
-    for s, ids in POSE.items():
+    for s, ids in (*POSE.items(), *(LEG_POSE.items() if legs else ())):
         for name, i in ids.items():
             j[f"{name}_{s}"] = np.array(P[i][:2])
     hands = {}
@@ -291,11 +409,10 @@ def joints_of(frame: dict, w: int, h: int) -> dict:
             hands[side] = {"pts": pts}
     j["hands"] = hands
     face = (frame.get("face") or {}).get("landmarks") or []
-    if len(face) < 468 or any(p is None for p in face):
-        raise ValueError("The frame has no face tracked: pick another frame.")
-    if not all(_in_reach(p[0], p[1]) for p in face):
-        raise ValueError("The frame's face is tracked far outside the picture: pick another frame.")
-    j["face"] = np.array([(float(p[0]) * w, float(p[1]) * h) for p in face])
+    j["face_tracked"] = (len(face) >= FACE_POINTS and all(p is not None for p in face)
+                         and all(_in_reach(p[0], p[1]) for p in face))
+    j["face"] = (np.array([(float(p[0]) * w, float(p[1]) * h) for p in face]) if j["face_tracked"]
+                 else stand_in_face(P, float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))))
     return j
 
 
@@ -307,6 +424,119 @@ def expand(pts, pad: float, w: int, h: int):
 
 def wrist(j: dict, s: str):
     return j["hands"][s]["pts"][0] if s in j["hands"] else j[f"wrist_{s}"]
+
+
+def in_picture(a, b, w: int, h: int) -> float:
+    """The share of segment a → b inside the picture."""
+    pts = np.asarray(a, float) + (np.asarray(b, float) - a) * np.linspace(0, 1, 21)[:, None]
+    return float(((pts[:, 0] >= 0) & (pts[:, 0] < w) & (pts[:, 1] >= 0) & (pts[:, 1] < h)).mean())
+
+
+def _seg_dists(p: np.ndarray, a, b) -> np.ndarray:
+    """Each point's (rows of `p`) distance from segment a → b."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    ab = b - a
+    t = np.clip(((p - a) @ ab) / max(1e-6, float(ab @ ab)), 0, 1)
+    return np.linalg.norm(p - (a + t[:, None] * ab), axis=1)
+
+
+def _seg_dist(p, a, b) -> float:
+    ab = np.asarray(b, float) - a
+    t = float(np.clip(((p - a) @ ab) / max(1e-6, float(ab @ ab)), 0, 1))
+    return float(np.linalg.norm(p - (a + t * ab)))
+
+
+def arm_pieces(j: dict, sh_w: float, sides: str = "lr") -> list[tuple]:
+    """The arms and hands as capsules `(a, b, r)` (a hand a disc round its points): what may be drawn
+    over a leg or the pelvis. Per side: its upper arm, its forearm, its hand when tracked."""
+    out = []
+    for s in sides:
+        S, E, Wr = j[f"shoulder_{s}"], j[f"elbow_{s}"], wrist(j, s)
+        out += [(S, E, 0.13 * sh_w), (E, Wr, 0.1 * sh_w)]
+        if s in j["hands"]:
+            pts = j["hands"][s]["pts"]
+            c = pts.mean(axis=0)
+            out.append((c, c, float(np.linalg.norm(pts - c, axis=1).max())))
+    return out
+
+
+def _clear(p, pieces) -> bool:
+    return all(_seg_dist(p, a, b) > r for a, b, r in pieces)
+
+
+def along_clear(a, b, pieces, n: int = 3) -> list:
+    """Up to `n` points along a → b (ALONG, the middle first) outside every piece; the middle
+    when none is."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    pts = [a + (b - a) * t for t in ALONG]
+    clear = [p for p in pts if _clear(p, pieces)][:n]
+    return clear or [pts[0]]
+
+
+def crossing(a, b, half: float, pieces) -> list:
+    """A negative point on each piece drawn across segment a → b (within `half` of it, plus the
+    piece's own half width): the piece's axis point nearest the segment, so SAM keeps it out."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    seg = a + (b - a) * np.linspace(0, 1, 21)[:, None]
+    out = []
+    for pa, pb, r in pieces:
+        ax = np.asarray(pa, float) + (np.asarray(pb, float) - pa) * np.linspace(0, 1, 21)[:, None]
+        d = np.linalg.norm(ax[:, None, :] - seg[None, :, :], axis=2)
+        k = np.unravel_index(int(np.argmin(d)), d.shape)
+        if d[k] <= half + r:
+            out.append(ax[k[0]])
+    return out
+
+
+def leg_capsules(j: dict, sh_w: float) -> dict:
+    """Each thigh and shin as a capsule `(a, b, r)` round its bone."""
+    return {f"{k}_{s}": (j[f"{a}_{s}"], j[f"{b}_{s}"], LEG_WIDTH[k] * sh_w)
+            for s in "lr" for k, a, b in (("thigh", "hip", "knee"), ("shin", "knee", "ankle"))}
+
+
+def leg_prompts(j: dict, shape, parts, sh_w: float, torso_c) -> dict:
+    """The legs' and the pelvis's prompts: each segment's positive points along its bone, clear of
+    an arm or a hand drawn over it, that arm's or hand's axis as a negative; a box round its joints
+    padded by the leg's width. A segment mostly outside the picture is not prompted."""
+    h, w = shape
+    pieces = arm_pieces(j, sh_w)
+    capsules = leg_capsules(j, sh_w)
+
+    def others(seg):
+        """What may be drawn over leg segment `seg`: the arms and hands, and the other leg segments
+        (a knee's end over its shin's top, a crossed leg)."""
+        return pieces + [c for n, c in capsules.items() if n != seg]
+
+    out = {}
+    for s in "lr":
+        Hp, K, A = j[f"hip_{s}"], j[f"knee_{s}"], j[f"ankle_{s}"]
+        T, He = j[f"toe_{s}"], j[f"heel_{s}"]
+        th = along_clear(Hp, K, others(f"thigh_{s}"))
+        sn = along_clear(K, A, others(f"shin_{s}"))
+        foot_c = A + (T - A) * 0.55
+        if f"thigh_{s}" in parts and in_picture(Hp, K, w, h) >= LEG_IN_PICTURE:
+            out[f"thigh_{s}"] = (th, [sn[0], torso_c, *crossing(Hp, K, LEG_WIDTH["thigh"] * sh_w, pieces)],
+                                 expand(np.array([Hp, K]), PAD["thigh"] * sh_w, w, h))
+        if f"shin_{s}" in parts and in_picture(K, A, w, h) >= LEG_IN_PICTURE:
+            out[f"shin_{s}"] = (sn, [th[0], foot_c, *crossing(K, A, LEG_WIDTH["shin"] * sh_w, pieces)],
+                                expand(np.array([K, A]), PAD["shin"] * sh_w, w, h))
+        if f"foot_{s}" in parts and in_picture(A, T, w, h) >= LEG_IN_PICTURE:
+            out[f"foot_{s}"] = ([foot_c, A + (T - A) * 0.85, He], [K + (A - K) * 0.6],
+                                expand(np.array([A, T, He]), PAD["foot"] * sh_w, w, h))
+    if "pelvis" in parts:
+        hip_mid = (j["hip_l"] + j["hip_r"]) / 2
+        sh_mid = (j["shoulder_l"] + j["shoulder_r"]) / 2
+        waist = sh_mid + (hip_mid - sh_mid) * WAIST
+        thighs = [capsules[f"thigh_{s}"] for s in "lr"]
+        pos = along_clear(waist + (hip_mid - waist) * 0.1, hip_mid, pieces + thighs)
+        ends = [j["hip_l"] + (j["hip_r"] - j["hip_l"]) * t for t in (0.0, 1.0)]
+        if in_picture(waist, hip_mid, w, h) >= LEG_IN_PICTURE:
+            out["pelvis"] = (pos, [torso_c, *(j[f"hip_{s}"] + (j[f"knee_{s}"] - j[f"hip_{s}"]) * 0.6
+                                               for s in "lr")],
+                             expand(np.array([waist + (j["shoulder_l"] - sh_mid) * 0.6,
+                                              waist + (j["shoulder_r"] - sh_mid) * 0.6, *ends]),
+                                    0.15 * sh_w, w, h))
+    return out
 
 
 def prompts(j: dict, shape, parts) -> dict:
@@ -321,102 +551,354 @@ def prompts(j: dict, shape, parts) -> dict:
     hip_mid[1] = min(hip_mid[1], h - 2)
     torso_c = sh_mid + (hip_mid - sh_mid) * 0.45
     hand_c = {s: hd["pts"][[0, 5, 9, 13, 17]].mean(axis=0) for s, hd in j["hands"].items()}
-    out = {}
-    pad = 0.12 * sh_w
+    legs = has_legs(parts)
+    out = leg_prompts(j, shape, parts, sh_w, torso_c) if legs else {}
+    pad = PAD["arm"] * sh_w
+
+    capsules = leg_capsules(j, sh_w) if legs else {}
+
+    def under(a, b, r):
+        """The legs an arm segment lies over, each a negative at its own clear point (an elbow on a
+        knee, a forearm across it): SAM keeps the arm off the trousers under it."""
+        return [out[n][0][0] for n, (p, q, half) in capsules.items() if n in out
+                and _seg_dist(out[n][0][0], a, b) > r and crossing(p, q, half, [(a, b, r)])]
+
+    # An arm's points are kept off what is drawn over it, as a leg's are: its own forearm folded
+    # across it (an elbow on a knee, the fist at the chin), a hand, the other arm.
+    hands = [p for s in "lr" for p in arm_pieces(j, sh_w, s)[2:]]
     for s in "lr":
         S, E, Wr = j[f"shoulder_{s}"], j[f"elbow_{s}"], wrist(j, s)
         hc = hand_c.get(s, Wr)
-        ua = [S + (E - S) * t for t in (0.3, 0.55, 0.8)]
-        la = [E + (Wr - E) * t for t in (0.25, 0.5, 0.75)]
-        out[f"upper_arm_{s}"] = (ua, [la[1], hc, torso_c], expand(np.array([S, E]), pad, w, h))
-        out[f"lower_arm_{s}"] = (la, [ua[1], hc, torso_c], expand(np.array([E, Wr]), pad, w, h))
+        fore = (E, Wr, 0.1 * sh_w)
+        other = arm_pieces(j, sh_w, "r" if s == "l" else "l")[:2]
+        ua = along_clear(S, E, [fore, *hands, *other])
+        la = along_clear(E, Wr, [*hands, *other])
+        bare = [p for p in ua if _clear(p, [fore])][:1]
+        out[f"upper_arm_{s}"] = (ua, [la[0], hc, torso_c, *under(S, E, 0.13 * sh_w)],
+                                 expand(np.array([S, E]), pad, w, h))
+        out[f"lower_arm_{s}"] = (la, [*bare, hc, torso_c, *under(E, Wr, 0.1 * sh_w)],
+                                 expand(np.array([E, Wr]), pad, w, h))
         if s in j["hands"]:
             pts = j["hands"][s]["pts"]
             pos = [hc, pts[6], pts[10], pts[14], pts[3]]
-            out[f"hand_{s}"] = (pos, [la[1], torso_c], expand(pts, 0.1 * sh_w, w, h))
+            out[f"hand_{s}"] = (pos, [la[0], torso_c], expand(pts, 0.1 * sh_w, w, h))
     out["head"] = (
         [F[1], F[168], F[10], head_top, F[152] + (F[1] - F[152]) * 0.2],
         [sh_mid + (hip_mid - sh_mid) * 0.15, *hand_c.values()],
         expand(np.vstack([F, head_top[None]]), 0.15 * sh_w, w, h),
     )
+    # With a pelvis cut the torso stops at the waist, the pelvis below it kept out.
+    pelvis = [out["pelvis"][0][0]] if "pelvis" in out else []
+    low = ([j[f"shoulder_{s}"] + (j[f"hip_{s}"] - j[f"shoulder_{s}"]) * WAIST for s in "lr"]
+           if pelvis else [j["hip_l"], j["hip_r"]])
     out["torso"] = (
-        [torso_c, sh_mid + (hip_mid - sh_mid) * 0.75, sh_mid + (hip_mid - sh_mid) * 0.2],
-        [F[1], *hand_c.values(), *(j[f"elbow_{s}"] for s in "lr")],
-        expand(np.array([j["shoulder_l"], j["shoulder_r"], j["hip_l"], j["hip_r"]]), 0.1 * sh_w, w, h),
+        [torso_c, sh_mid + (hip_mid - sh_mid) * (0.6 if pelvis else 0.75), sh_mid + (hip_mid - sh_mid) * 0.2],
+        [F[1], *hand_c.values(), *(j[f"elbow_{s}"] for s in "lr"), *pelvis],
+        expand(np.array([j["shoulder_l"], j["shoulder_r"], *low, nape(j)]), PAD["torso"] * sh_w, w, h),
     )
     return {k: v for k, v in out.items() if k in parts}
 
 
-def geometry_logits(j: dict, shape, parts) -> dict:
-    """A cut from the joints alone: each part a soft capsule (or the face's hull) round its points."""
+# --- the partition ------------------------------------------------------------------------------
+
+# A pixel's cost for a part: how unsure SAM is that it is the part's (-log P of its logit), plus
+# GEO_WEIGHT per reach (REACH, of the shoulders' width) it lies past the part's own shape from the
+# joints (its bone, the face's hull), less FRONT_BONUS for the front-most part (graded down the draw
+# order: an arm over the body keeps what both claim). Each pixel goes to the part it costs least.
+# Black on black (a hoodie's sleeve on its body) SAM cannot tell apart: the joints decide there.
+GEO_WEIGHT = 1.5
+FRONT_BONUS = 0.3
+REACH = {"upper_arm": 0.17, "lower_arm": 0.14, "hand": 0.04, "thigh": 0.24, "shin": 0.2,
+         "foot": 0.12, "torso": 0.1, "pelvis": 0.15, "head": 0.06}
+ROOT_REACH = 0.5
+COST_CAP = 8.0
+# SAM keeps inside the box it is prompted with, so its mask's edge within BOX_BAND (of the shoulders'
+# width) of that box is the box's, not the picture's: unknown there, and outside it.
+BOX_BAND = 0.04
+# Where SAM is unsure (|logit| under JOINT_SURE, weighed by its square) the costs are filtered by the
+# frame itself (He, Sun and Tang's guided filter over GUIDE_RADIUS of its longer side, GUIDE_EPS): a
+# seam SAM draws on its 256² grid follows the picture's edges.
+GUIDE_RADIUS = 0.012
+GUIDE_EPS = 2e-3
+# Two parts meeting at a joint are split by the joints where SAM's logits for them lie within
+# JOINT_SURE: it cannot tell one sleeve or one trouser leg apart (real SAM is ±5–15 where sure).
+JOINT_SURE = 4.0
+# A piece of a part off its biggest joins the neighbour it touches most (a speck, a hole in another
+# part), but one a part drawn in front of it cuts off (a forearm laid across a thigh) stays the part's
+# when it is no speck (SPLIT_MIN_PX) and SPLIT_INSIDE of it lies within the part's reach: that is the
+# limb going on behind, not a stray island.
+SPLIT_INSIDE = 0.6
+SPLIT_MIN_PX = 150
+# After the props and the neck are cut out of the parts: what they leave of a part, or a prop's crumb,
+# under SPECK of the character (SPECK_PX at least) joins its neighbour.
+SPECK = 0.0004
+SPECK_PX = 24
+
+
+def nape(j: dict) -> np.ndarray:
+    """Halfway up the neck: the torso reaches this far (the slope from the neck to a shoulder, a
+    collar, a hood are the body's; the neck is cut off it after)."""
+    jaw, base, _ = neck_axis(j)
+    return base + (jaw - base) * 0.5
+
+
+def reaches(j: dict, shape, parts) -> dict:
+    """Per part, a function giving each pixel's distance from the part's shape from the joints
+    alone, in the part's reaches (REACH; made one part at a time, as the partition needs them): a
+    limb's bone (an upper arm or a thigh reaching ROOT_REACH as far past its
+    shoulder or hip on the body's side: a collar, a hood, the slope to the neck, the crotch are the
+    body's, a deltoid's cap the arm's), a hand's or a foot's points, the face's hull
+    with the crown above it, the torso's and the pelvis's outline through the shoulders, the nape,
+    the waist and the hips."""
     h, w = shape
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     sh_w = float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))
-    out = {}
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) + np.float32(0.5)
 
-    def capsule(a, b, r):
+    def bone(a, b, twin=None):
+        """Distance from bone a → b; past its root `a` toward its `twin` joint (the other shoulder or
+        hip) ROOT_REACH as far."""
+        a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
         ab = b - a
-        t = np.clip(((xx - a[0]) * ab[0] + (yy - a[1]) * ab[1]) / max(1e-6, float(ab @ ab)), 0, 1)
-        d = np.hypot(xx - (a[0] + t * ab[0]), yy - (a[1] + t * ab[1]))
-        return (r - d) / r
+        t = ((xx - a[0]) * ab[0] + (yy - a[1]) * ab[1]) / max(1e-6, float(ab @ ab))
+        tc = np.clip(t, 0, 1)
+        d = np.hypot(xx - (a[0] + tc * ab[0]), yy - (a[1] + tc * ab[1]))
+        if twin is None:
+            return d
+        m = np.asarray(twin, np.float32) - a
+        inward = (xx - a[0]) * m[0] + (yy - a[1]) * m[1] > 0
+        return np.where((t < 0) & inward, d / ROOT_REACH, d)
 
+    def hull(pts):
+        m = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(m, [cv2.convexHull(np.asarray(pts, np.float32)).astype(np.int32)], 1)
+        return cv2.distanceTransform(1 - m, cv2.DIST_L2, 5)
+
+    F = j["face"]
+    crown = F[10] + (F[10] - F[152]) * 0.35
+    hip_mid = (j["hip_l"] + j["hip_r"]) / 2
+    waist = {s: j[f"shoulder_{s}"] + (j[f"hip_{s}"] - j[f"shoulder_{s}"]) * WAIST for s in "lr"}
+    low = waist if "pelvis" in parts else {s: j[f"hip_{s}"] for s in "lr"}
+    shape_of = {
+        "head": ("head", lambda: hull(np.vstack([F, crown[None]]))),
+        "torso": ("torso", lambda: hull([j["shoulder_l"], j["shoulder_r"], low["r"], low["l"], nape(j)])),
+        "pelvis": ("pelvis", lambda: hull([waist["l"], waist["r"], j["hip_r"], j["hip_l"], hip_mid])),
+    }
+    for s in "lr":
+        o = "r" if s == "l" else "l"
+        S, E = j[f"shoulder_{s}"], j[f"elbow_{s}"]
+        shape_of[f"upper_arm_{s}"] = ("upper_arm", lambda S=S, E=E, o=o: bone(S, E, j[f"shoulder_{o}"]))
+        shape_of[f"lower_arm_{s}"] = ("lower_arm", lambda E=E, s=s: bone(E, wrist(j, s)))
+        if s in j["hands"]:
+            shape_of[f"hand_{s}"] = ("hand", lambda s=s: hull(j["hands"][s]["pts"]))
+        if "knee_l" in j:
+            Hp, K, A = j[f"hip_{s}"], j[f"knee_{s}"], j[f"ankle_{s}"]
+            shape_of[f"thigh_{s}"] = ("thigh", lambda Hp=Hp, K=K, o=o: bone(Hp, K, j[f"hip_{o}"]))
+            shape_of[f"shin_{s}"] = ("shin", lambda K=K, A=A: bone(K, A))
+            shape_of[f"foot_{s}"] = ("foot", lambda s=s, A=A: hull([A, j[f"heel_{s}"], j[f"toe_{s}"]]))
+    return {n: (lambda make=make, r=max(1.0, REACH[kind] * sh_w): make() / r)
+            for n, (kind, make) in shape_of.items() if n in parts}
+
+
+def box_trust(box, shape, band: float) -> np.ndarray:
+    """1 inside the prompt's box, falling to 0 over `band` px to its edges and 0 outside: there
+    SAM's mask ends because the box does. An edge on the picture's own edge cuts nothing."""
+    h, w = shape
+    x0, y0, x1, y1 = (float(v) for v in box)
+    xs = np.arange(w, dtype=np.float32) + 0.5
+    ys = np.arange(h, dtype=np.float32) + 0.5
+    dx = np.full(w, np.inf, np.float32)
+    dy = np.full(h, np.inf, np.float32)
+    if x0 > 0.5:
+        dx = np.minimum(dx, xs - x0)
+    if x1 < w - 1.5:
+        dx = np.minimum(dx, x1 + 1 - xs)
+    if y0 > 0.5:
+        dy = np.minimum(dy, ys - y0)
+    if y1 < h - 1.5:
+        dy = np.minimum(dy, y1 + 1 - ys)
+    return np.clip(np.minimum(dy[:, None], dx[None, :]) / band, 0, 1).astype(np.float32)
+
+
+def guided(I: np.ndarray, p: np.ndarray, r: int, eps: float) -> np.ndarray:
+    """`p` filtered by the guide `I` (He, Sun and Tang): locally a linear function of the guide, so
+    a step in `p` lands on the guide's edge."""
+    k = (2 * r + 1, 2 * r + 1)
+
+    def box(x):
+        return cv2.boxFilter(x, -1, k, borderType=cv2.BORDER_REFLECT)
+
+    mI, mp = box(I), box(p)
+    a = (box(I * p) - mI * mp) / (box(I * I) - mI * mI + eps)
+    return box(a) * I + box(mp - a * mI)
+
+
+def joint_cuts(label: np.ndarray, names: list[str], j: dict, trusted: dict) -> None:
+    """Two parts that meet at a joint (upper arm and forearm at the elbow, forearm and hand at the
+    wrist, thigh and shin at the knee, shin and foot at the ankle, torso and pelvis at the waist)
+    split what of them shows by the nearer of their bones: across a straight limb at the joint, along
+    a bent one's crease, and a bone folded back along the other (a squat's thigh drawn over its shin)
+    keeps no more than its own length; past the bend, where both bones are as near, the line through
+    the joint halving their angle decides. Only where SAM cannot tell them apart (their logits
+    within JOINT_SURE, or neither claims the pixel): a pixel SAM gives one of them surely (a knee's
+    end over its shin's top in a squat, a shoe under its trouser) stays as SAM says. In place."""
+    pairs = []
     for s in "lr":
         S, E, Wr = j[f"shoulder_{s}"], j[f"elbow_{s}"], wrist(j, s)
-        out[f"upper_arm_{s}"] = capsule(S, E, 0.13 * sh_w)
-        out[f"lower_arm_{s}"] = capsule(E, Wr, 0.1 * sh_w)
+        pairs.append((f"upper_arm_{s}", f"lower_arm_{s}", E, S, Wr))
         if s in j["hands"]:
-            pts = j["hands"][s]["pts"]
-            best = None
-            for f in FINGERS:
-                for a_, b_ in zip((0, *f[:-1]), f):
-                    c = capsule(pts[a_], pts[b_], 0.035 * sh_w)
-                    best = c if best is None else np.maximum(best, c)
-            out[f"hand_{s}"] = best
-    hull = cv2.convexHull(j["face"].astype(np.float32)).reshape(-1, 2)
-    face_mask = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(face_mask, [hull.astype(np.int32)], 1)
-    dist = cv2.distanceTransform(1 - face_mask, cv2.DIST_L2, 5)
-    out["head"] = (0.12 * sh_w - dist) / (0.12 * sh_w)
-    poly = np.array([j["shoulder_l"], j["shoulder_r"], j["hip_r"], j["hip_l"]], np.float32)
-    tm = np.zeros((h, w), np.uint8)
-    cv2.fillPoly(tm, [poly.astype(np.int32)], 1)
-    dist = cv2.distanceTransform(1 - tm, cv2.DIST_L2, 5)
-    out["torso"] = (0.15 * sh_w - dist) / (0.15 * sh_w)
-    return {k: v for k, v in out.items() if k in parts}
+            pairs.append((f"lower_arm_{s}", f"hand_{s}", Wr, E, j["hands"][s]["pts"][9]))
+        if "knee_l" in j:
+            K, A = j[f"knee_{s}"], j[f"ankle_{s}"]
+            pairs.append((f"thigh_{s}", f"shin_{s}", K, j[f"hip_{s}"], A))
+            pairs.append((f"shin_{s}", f"foot_{s}", A, K, j[f"toe_{s}"]))
+    if "pelvis" in names:
+        sh_mid = (j["shoulder_l"] + j["shoulder_r"]) / 2
+        hip_mid = (j["hip_l"] + j["hip_r"]) / 2
+        pairs.append(("torso", "pelvis", sh_mid + (hip_mid - sh_mid) * WAIST, sh_mid, hip_mid))
+    for a, b, J, to_a, to_b in pairs:
+        if a not in names or b not in names:
+            continue
+        da, db = np.asarray(to_a, float) - J, np.asarray(to_b, float) - J
+        na, nb = float(np.linalg.norm(da)), float(np.linalg.norm(db))
+        if na < 1e-6 or nb < 1e-6:
+            continue
+        n = da / na - db / nb
+        if float(np.linalg.norm(n)) < 1e-3:
+            continue
+        ia, ib = names.index(a), names.index(b)
+        ta, tb = trusted[a], trusted[b]
+        ys, xs = np.nonzero(((label == ia) | (label == ib))
+                            & ((np.abs(ta - tb) <= JOINT_SURE) | ((ta <= 0) & (tb <= 0))))
+        p = np.stack([xs + 0.5, ys + 0.5], axis=1)
+        near = _seg_dists(p, J, np.asarray(to_a, float)) - _seg_dists(p, J, np.asarray(to_b, float))
+        side = (p - J) @ n > 0
+        label[ys, xs] = np.where(near < -0.5, ia, np.where(near > 0.5, ib, np.where(side, ia, ib)))
 
 
-def partition(logits: dict, alpha: np.ndarray, order: list[str], fallback: dict | None = None):
-    """Every visible pixel to exactly one part: the front-most (`order` is front to back) that
-    claims it (logit > 0), else the part claiming it most (or the fallback's). Each part keeps its
-    connected pieces that touch its biggest one; the rest go to the neighbour they touch most."""
-    vis = alpha > 127
-    names = [n for n in order if n in logits]
-    label = np.full(alpha.shape, -1, np.int16)
-    for i in range(len(names) - 1, -1, -1):
-        label[(logits[names[i]] > 0) & vis] = i
-    rest = vis & (label < 0)
-    src = fallback if fallback is not None else logits
-    label[rest] = np.argmax(np.stack([src[n] for n in names]), axis=0)[rest]
-    stats = {"unclaimed_px": int(rest.sum()), "visible_px": int(vis.sum())}
+def face_first(label: np.ndarray, names: list[str], j: dict, trusted: dict, vis: np.ndarray) -> int:
+    """The face is the head's, never split: inside its hull a part drawn behind the head (the hood,
+    the neck, the torso) gives its pixels to the head, and one drawn in front (a hand at the chin)
+    keeps only those SAM says are its own. In place; returns the pixels given."""
+    if "head" not in names:
+        return 0
+    h, w = label.shape
+    sh_w = float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))
+    core = np.zeros((h, w), np.uint8)
+    cv2.fillPoly(core, [cv2.convexHull(j["face"].astype(np.float32)).astype(np.int32)], 1)
+    # The mesh's hull is the face; a stand-in's (no face tracked) is a guess, kept well inside.
+    e = 2 if j["face_tracked"] else max(2, int(0.04 * sh_w))
+    core = cv2.erode(core, np.ones((2 * e + 1, 2 * e + 1), np.uint8)).astype(bool) & vis
+    ih = names.index("head")
+    take = core & (label > ih)
+    for i in range(ih):
+        on = core & (label == i)
+        if on.any():
+            take |= on & (trusted[names[i]] <= 0)
+    label[take] = ih
+    return int(take.sum())
+
+
+def tidy(label: np.ndarray, names: list[str], within: dict) -> int:
+    """Each part keeps its biggest piece, and a big one a part in front of it cuts off it within its
+    reach (`within`); every other piece (a speck, a hole) joins the neighbour it touches most. In
+    place; returns the pixels moved."""
     moved = 0
     for i, n in enumerate(names):
-        m = (label == i).astype(np.uint8)
-        k, comp, st, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+        k, comp, st, _ = cv2.connectedComponentsWithStats((label == i).astype(np.uint8), connectivity=8)
         if k <= 2:
             continue
         keep = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
         for c in range(1, k):
             if c == keep:
                 continue
-            piece = comp == c
+            x, y, bw, bh, area = (int(v) for v in st[c])
+            y0, y1, x0, x1 = max(0, y - 1), y + bh + 1, max(0, x - 1), x + bw + 1
+            piece = comp[y0:y1, x0:x1] == c
             ring = cv2.dilate(piece.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~piece
-            nb = label[ring]
+            sub = label[y0:y1, x0:x1]
+            nb = sub[ring]
             nb = nb[(nb >= 0) & (nb != i)]
-            if nb.size:
-                label[piece] = np.bincount(nb).argmax()
-                moved += int(piece.sum())
-    stats["reassigned_px"] = moved
+            if not nb.size:
+                continue
+            if (area >= SPLIT_MIN_PX and bool((nb < i).any())
+                    and float(within[n][y0:y1, x0:x1][piece].mean()) >= SPLIT_INSIDE):
+                continue
+            sub[piece] = np.bincount(nb).argmax()
+            moved += area
+    return moved
+
+
+def partition(logits: dict, alpha: np.ndarray, order: list[str], j: dict, boxes: dict,
+              picture: np.ndarray) -> tuple[dict, dict]:
+    """Every visible pixel to exactly one part (`order` is front to back): the part it costs least,
+    SAM's logits (trusted inside each prompt's box) weighed against the joints' shapes, the costs
+    filtered by the picture so seams follow its edges; then the joints cut each limb, the face is
+    the head's, and specks and holes join their neighbours."""
+    vis = alpha > 127
+    h, w = alpha.shape
+    names = [n for n in order if n in logits]
+    sh_w = float(np.linalg.norm(j["shoulder_l"] - j["shoulder_r"]))
+    band = max(2.0, BOX_BAND * sh_w)
+    reach_of = reaches(j, (h, w), names)
+    guide = cv2.cvtColor(picture, cv2.COLOR_RGB2GRAY).astype(np.float32) / 255.0
+    radius = max(2, int(round(GUIDE_RADIUS * max(h, w))))
+    best = np.full((h, w), np.inf, np.float32)
+    label = np.full((h, w), -1, np.int16)
+    trusted, within = {}, {}
+    claimed = np.zeros((h, w), bool)
+    for n in names:
+        trusted[n] = (logits[n] * box_trust(boxes[n], (h, w), band)).astype(np.float32)
+        claimed |= trusted[n] > 0
+    for i, n in enumerate(names):
+        t = trusted[n]
+        reach = reach_of[n]()
+        within[n] = reach <= 1
+        geo = GEO_WEIGHT * np.minimum(np.maximum(reach - 1, 0), COST_CAP)
+        # A pixel no mask claims (an outline every mask left out) goes by the joints alone.
+        cost = np.where(claimed, np.minimum(np.logaddexp(0, -t), COST_CAP) + geo
+                        - FRONT_BONUS * (len(names) - 1 - i) / max(1, len(names) - 1),
+                        geo).astype(np.float32)
+        # The picture shapes a seam where SAM is unsure; where it is sure its mask stands (with the
+        # part's drawn outline, which the picture's edges alone would give the darker neighbour).
+        sure = np.minimum(np.abs(t) / JOINT_SURE, 1) ** 2
+        cost = sure * cost + (1 - sure) * guided(guide, cost, radius, GUIDE_EPS)
+        take = cost < best
+        best[take] = cost[take]
+        label[take] = i
+    label[~vis] = -1
+    joint_cuts(label, names, j, trusted)
+    faced = face_first(label, names, j, trusted, vis)
+    moved = tidy(label, names, within)
+    stats = {"visible_px": int(vis.sum()), "unclaimed_px": int((vis & ~claimed).sum()),
+             "face_px": faced, "reassigned_px": moved}
     return {n: label == i for i, n in enumerate(names)}, stats
+
+
+def despeck(labels: np.ndarray, count: int, visible_px: int) -> int:
+    """Every label's pieces but its biggest that are under SPECK of the character (SPECK_PX at least)
+    join the neighbour they touch most: the slivers a prop or the neck leaves of a part (the skin
+    between a chain's links), a prop's stray crumb. In place; returns the pixels moved."""
+    small = max(SPECK_PX, int(SPECK * visible_px))
+    moved = 0
+    for i in range(count):
+        k, comp, st, _ = cv2.connectedComponentsWithStats((labels == i).astype(np.uint8), connectivity=8)
+        if k <= 2:
+            continue
+        keep = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+        for c in range(1, k):
+            x, y, bw, bh, area = (int(v) for v in st[c])
+            if c == keep or area >= small:
+                continue
+            y0, y1, x0, x1 = max(0, y - 1), y + bh + 1, max(0, x - 1), x + bw + 1
+            piece = comp[y0:y1, x0:x1] == c
+            ring = cv2.dilate(piece.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~piece
+            sub = labels[y0:y1, x0:x1]
+            nb = sub[ring]
+            nb = nb[(nb != BACKGROUND) & (nb != i)]
+            if nb.size:
+                sub[piece] = np.bincount(nb).argmax()
+                moved += area
+    return moved
 
 
 def neck_axis(j: dict) -> tuple[np.ndarray, np.ndarray, float]:
@@ -499,6 +981,26 @@ def classify(comp: np.ndarray, j: dict, slots: list[str]) -> dict | None:
     return None
 
 
+def eye_band(j: dict, shape) -> np.ndarray:
+    """Where glasses can be: across the face from above its brows (from mesh 168 EYE_BAND_UP of the
+    way to 10) down to its nose's tip (1), out past its widest point by EYE_BAND_SIDE. Grown by SAM
+    from the lenses, or found blobby by the segmenter, glasses took the hair above them."""
+    h, w = shape
+    F = j["face"]
+    up = F[168] - F[1]
+    n = float(np.linalg.norm(up))
+    if n < 1e-6:
+        return np.ones((h, w), bool)
+    u = up / n
+    a = np.array([-u[1], u[0]])
+    top = float((F[168] + (F[10] - F[168]) * EYE_BAND_UP - F[1]) @ u)
+    side = np.abs((F - F[1]) @ a).max() * (1 + EYE_BAND_SIDE)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    t = (xx + 0.5 - F[1][0]) * u[0] + (yy + 0.5 - F[1][1]) * u[1]
+    s = (xx + 0.5 - F[1][0]) * a[0] + (yy + 0.5 - F[1][1]) * a[1]
+    return (t >= 0) & (t <= top) & (np.abs(s) <= side)
+
+
 def find_props(acc: np.ndarray, alpha: np.ndarray, j: dict, slots: list[str], sam: Sam,
                emb: Embedding) -> tuple[dict, dict, list]:
     """Each accessory piece named and grown by SAM: a box round it (a chain's reaches down for its
@@ -528,6 +1030,8 @@ def find_props(acc: np.ndarray, alpha: np.ndarray, j: dict, slots: list[str], sa
         inbox = np.zeros_like(comp)
         inbox[int(box[1]): int(box[3]) + 1, int(box[0]): int(box[2]) + 1] = True
         m = ((grown & inbox) | comp) & (alpha > 127)
+        if kind["name"] == "prop_glasses":
+            m &= eye_band(j, (h, w))
         name = kind["name"]
         props[name] = props.get(name, np.zeros_like(m)) | m
         meta[name] = {**kind, "segmenter_px": int(comp.sum()) + meta.get(name, {}).get("segmenter_px", 0)}
@@ -547,21 +1051,21 @@ def composite_grey(rgba: np.ndarray) -> np.ndarray:
     return (rgba[..., :3] * a + 128 * (1 - a)).astype(np.uint8)
 
 
-def cut(rgba: np.ndarray, frame: dict, slots: list[str], *, sam: Sam, seg=None) -> dict:
-    """The parts and props of one frame. Returns the label map, the names it indexes and the report."""
+def cut(rgba: np.ndarray, frame: dict, slots: list[str], *, sam: Sam, seg=None,
+        picture: np.ndarray | None = None) -> dict:
+    """The parts and props of one frame. Returns the label map, the names it indexes and the report.
+    `picture` is what SAM and the segmenter see when it is not the frame on grey: a frame whose
+    background was taken off is seen as drawn (the embedding the matte used)."""
     alpha = rgba[..., 3]
     if (alpha > 127).sum() < 500:
         raise ValueError("The frame is empty (no character on it).")
-    if (alpha > 127).mean() > OPAQUE_SHARE:
-        raise ValueError("The frame has no transparent background: the cut needs the character "
-                         "drawn on transparency.")
     h, w = alpha.shape
-    rgb = composite_grey(rgba)
-    parts = [p for p in CUT_PARTS if p in slots]
+    rgb = composite_grey(rgba) if picture is None else picture
+    parts = cut_parts(slots)
     missing = [p for p in REQUIRED_PARTS if p not in parts]
     if missing:
         raise ValueError("This template has no " + ", ".join(missing) + ": the cut makes Half body parts.")
-    j = joints_of(frame, w, h)
+    j = joints_of(frame, w, h, has_legs(slots))
     order = front_to_back(slots, parts)
     t: dict = {}
     t0 = time.perf_counter()
@@ -571,9 +1075,9 @@ def cut(rgba: np.ndarray, frame: dict, slots: list[str], *, sam: Sam, seg=None) 
     prm = prompts(j, (h, w), parts)
     logits = {n: sam.logits(emb, *prm[n]) for n in order if n in prm}
     t["prompts_s"] = time.perf_counter() - t0
-    geo = geometry_logits(j, (h, w), parts)
-    geo = {n: geo[n] for n in logits}
-    masks, stats = partition(logits, alpha, order, fallback=geo)
+    t0 = time.perf_counter()
+    masks, stats = partition(logits, alpha, order, j, {n: prm[n][2] for n in logits}, rgb)
+    t["partition_s"] = time.perf_counter() - t0
     props, meta, rejected = {}, {}, []
     if seg is not None:
         t0 = time.perf_counter()
@@ -603,13 +1107,16 @@ def cut(rgba: np.ndarray, frame: dict, slots: list[str], *, sam: Sam, seg=None) 
     labels = np.full(alpha.shape, BACKGROUND, np.uint8)
     for i, n in enumerate(names):
         labels[masks[n] if n in masks else props[n]] = i
+    specks = despeck(labels, len(names), int((alpha > 127).sum()))
+    px = {n: int((labels == i).sum()) for i, n in enumerate(names)}
     report = {
-        "parts": [{"name": n, "px": int(masks[n].sum())} for n in masks],
-        "props": [{**meta[n], "px": int(props[n].sum()), "take": True, "motion": "rides",
+        "parts": [{"name": n, "px": px[n]} for n in masks],
+        "props": [{**meta[n], "px": px[n], "take": True, "motion": "rides",
                    "from": taken_from[n]} for n in props],
         "rejected": rejected,
         "not_cut": [p for p in parts if p not in masks],
         "stats": stats,
+        "despecked_px": specks,
         "timings": {k: round(v, 2) for k, v in t.items()},
     }
     return {"labels": labels, "names": names, "report": report, "joints": j}
@@ -626,8 +1133,11 @@ def overlay(rgb: np.ndarray, labels: np.ndarray, names: list[str], j: dict) -> I
         out[edge.astype(bool)] = (255, 255, 255)
     im = Image.fromarray(out)
     d = ImageDraw.Draw(im)
-    for s in "lr":
-        pts = [tuple(j[f"shoulder_{s}"]), tuple(j[f"elbow_{s}"]), tuple(wrist(j, s))]
+    chains = [[j[f"shoulder_{s}"], j[f"elbow_{s}"], wrist(j, s)] for s in "lr"]
+    if "knee_l" in j:
+        chains += [[j[f"{n}_{s}"] for n in ("hip", "knee", "ankle", "toe")] for s in "lr"]
+    for chain in chains:
+        pts = [tuple(p) for p in chain]
         d.line(pts, fill=(255, 255, 0), width=2)
         for p in pts:
             d.ellipse([p[0] - 4, p[1] - 4, p[0] + 4, p[1] + 4], outline=(255, 255, 0), width=2)
@@ -681,6 +1191,13 @@ def validate(payload: dict, project_prefix: str) -> dict:
     template = payload.get("template")
     if not isinstance(template, dict) or not isinstance(template.get("slots"), list):
         raise ValueError("No template was named.")
+    background = payload.get("background") or "cpu"
+    if background not in BACKGROUNDS:
+        raise ValueError("Unknown background removal: " + str(background)[:40] + ".")
+    raw = payload.get("matte")
+    matte = M.settings_of(raw)
+    if background == "gpu" and not (isinstance(raw, dict) and "remover" in raw):
+        matte["remover"] = "gpu"
     clip = payload.get("clip")
     if clip is not None and not (isinstance(clip, dict) and isinstance(clip.get("id"), str)
                                  and 0 < len(clip["id"]) <= 200 and isinstance(clip.get("frame"), int)
@@ -689,39 +1206,70 @@ def validate(payload: dict, project_prefix: str) -> dict:
     return {"job": job, "pageKey": page_key, "region": region, "canvas": (canvas[0], canvas[1]),
             "track": track, "slots": [str(s) for s in template["slots"]],
             "templateId": str(template.get("id") or ""),
-            "clip": {"id": clip["id"], "frame": clip["frame"]} if clip else None}
+            "clip": {"id": clip["id"], "frame": clip["frame"]} if clip else None,
+            "background": "gpu" if matte["remover"] == "gpu" else "cpu", "matte": matte}
 
 
 def run(payload: dict, *, project_prefix: str, get=None, put=None, sam: Sam | None = None,
-        seg=None) -> dict:
-    """`{job, frame: {pageKey, region, canvas}, track, template: {id, slots}}` → the cut, written to
-    `<project>/rig-from-frame/<job>/`. ValueError for anything the author can fix."""
+        seg=None, user: str = "", run_on: str = "", gpu=None) -> dict:
+    """`{job, frame: {pageKey, region, canvas}, track, template: {id, slots}, matte?}` → the cut,
+    written to `<project>/rig-from-frame/<job>/`. ValueError for anything the author can fix. An
+    opaque frame the author asked the GPU for goes to it before the cut takes its turn (the GPU's
+    wait is not the cut's to hold): `gpu` (`rig_frame_matte.gpu_alpha`'s shape) on `user`'s ⚙ Run
+    generation on."""
     v = validate(payload, project_prefix)
+    get, put = _io(get, put)
+    rgba = load_frame(v, get)
+    gpu_alpha = gpu_note = None
+    gpu_s = 0.0
+    if v["background"] == "gpu" and M.opaque(rgba):
+        joints_of(v["track"], rgba.shape[1], rgba.shape[0], has_legs(v["slots"]))
+        t0 = time.perf_counter()
+        gpu_alpha, gpu_note = (gpu or M.gpu_alpha)(rgba[..., :3], user=user, run_on=run_on)
+        gpu_s = time.perf_counter() - t0
     if not _RUN.acquire(timeout=RUN_WAIT_S):
         raise ValueError("Another cut is running on the service; try again in a moment.")
     try:
-        return _run(v, project_prefix, get, put, sam, seg)
+        return _run(v, rgba, project_prefix, put, sam, seg, gpu_alpha, gpu_note, gpu_s)
     finally:
         _RUN.release()
         release_when_idle()
 
 
-def _run(v: dict, project_prefix: str, get, put, sam: Sam | None, seg) -> dict:
+def _io(get, put):
     if get is None or put is None:
         import storage
 
         get = get or storage.get
         put = put or storage.put
-    started = time.perf_counter()
+    return get, put
+
+
+def load_frame(v: dict, get) -> np.ndarray:
     body = get(v["pageKey"])
     if body is None:
         raise ValueError("The frame's sheet image is gone.")
-    page = Image.open(io.BytesIO(body))
-    rgba = frame_from_page(page, v["region"], v["canvas"])
+    return frame_from_page(Image.open(io.BytesIO(body)), v["region"], v["canvas"])
+
+
+def _run(v: dict, rgba: np.ndarray, project_prefix: str, put, sam: Sam | None, seg,
+         gpu_alpha: np.ndarray | None, gpu_note: str | None, gpu_s: float = 0.0) -> dict:
+    started = time.perf_counter()
     if sam is None:
         sam = default_sam()
         seg = session("segmenter")
-    res = cut(rgba, v["track"], v["slots"], sam=sam, seg=seg)
+    source = matte = None
+    if M.opaque(rgba):
+        t0 = time.perf_counter()
+        source = rgba[..., :3]
+        taken = M.remove(rgba, joints_of(v["track"], rgba.shape[1], rgba.shape[0]), sam=sam,
+                         emb=sam.embed(source), gpu=gpu_alpha, gpu_note=gpu_note,
+                         settings=v["matte"])
+        rgba, matte = taken["rgba"], taken["report"]
+        matte["s"] = round(time.perf_counter() - t0, 2)
+        if v["background"] == "gpu":
+            matte["gpu_s"] = round(gpu_s, 2)
+    res = cut(rgba, v["track"], v["slots"], sam=sam, seg=seg, picture=source)
     root = f"{project_prefix}/rig-from-frame/{v['job']}"
     doc = {
         "version": 1,
@@ -730,16 +1278,20 @@ def _run(v: dict, project_prefix: str, get, put, sam: Sam | None, seg) -> dict:
         "size": [int(rgba.shape[1]), int(rgba.shape[0])],
         "source": {"pageKey": v["pageKey"], "region": v["region"], "canvas": list(v["canvas"])},
         **({"clip": v["clip"]} if v["clip"] else {}),
+        **({"matte": matte} if matte else {}),
         "names": res["names"],
         "background": BACKGROUND,
         "neck": "neck" in res["names"],
         **res["report"],
     }
-    rgb = composite_grey(rgba)
+    rgb = composite_grey(rgba) if source is None else source
     put(f"{root}/frame.png", png(rgba), "image/png")
+    if source is not None:
+        put(f"{root}/source.png", png(source), "image/png")
     put(f"{root}/track.json", json.dumps(v["track"]).encode(), "application/json")
     put(f"{root}/labels.png", png(res["labels"]), "image/png")
+    put(f"{root}/labels.cut.png", png(res["labels"]), "image/png")
     put(f"{root}/overlay.png", png(overlay(rgb, res["labels"], res["names"], res["joints"])), "image/png")
-    doc["timings"]["total_s"] = round(time.perf_counter() - started, 2)
+    doc["timings"]["total_s"] = round(time.perf_counter() - started + gpu_s, 2)
     put(f"{root}/cut.json", json.dumps(doc, indent=1).encode(), "application/json")
     return {**doc, "root": root}

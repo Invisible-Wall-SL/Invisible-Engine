@@ -323,10 +323,8 @@
 										onDragStart(ev, 'componentInstance', instanceNodeRef(g.container, i.instance))}
 									onclick={() =>
 										onadd('componentInstance', instanceNodeRef(g.container, i.instance))}
-									title="componentInstance · {i.name} ({i.componentId}{i.version !== undefined
-										? ` v${i.version}`
-										: ''}){i.missing
-										? ` — ${i.missing === 'def' ? 'component missing' : 'pinned version missing'}`
+									title="componentInstance · {i.name} ({i.componentId}){i.missing
+										? ' — component missing'
 										: ''}"
 								>
 									{i.name}<span class="cat">{i.componentId}</span>

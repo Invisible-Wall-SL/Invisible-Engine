@@ -138,6 +138,38 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-04 — **The test server's watch paths missed most of what its image copies.** Its
+  Dockerfile copies every `scripts/mock-*.mjs` and two `packages/engine-mechanics` files, but
+  Railway watched `scripts/mock-rgs-server*.mjs` only, so #2081 (`mock-holdandwin-engine.mjs`)
+  ended "No deployment needed" and never went live — and `deploy-drift.mjs` used the same narrow
+  list, so it could not see it. The list in `deploy-drift.mjs` and INFRA now matches the
+  Dockerfile (as draft-player's does). **Owner:** set the same Watch Paths on the
+  Invisible-test-Server service in Railway.
+- 2026-12-04 — **A change only the debug twin carries now releases.** Skip-unchanged compared the
+  player bytes alone, so #2075 (search, folding and Big wins in the Force outcome window, all
+  `__IE_DEBUG__` code) ended "unchanged" and its window never reached authors. The `twin` step now
+  also builds the debug twin with `IE_REPRODUCIBLE=1` and hashes it; the release records it as
+  `debugReproducible` (`--debug-reproducible`), and a push is unchanged only when both hashes match
+  the live release's (`--debug-unchanged` in `publish-runtime-bundle.mjs`). No live release has the
+  debug hash yet, so the next push releases every runtime once.
+- 2026-12-04 — **Debug twin of each runtime release, served to authoring boots only.**
+  `runtime-release.yml` builds the same commit again with `PUBLIC_IE_DEBUG=1` (no source maps) and
+  uploads it inside the release as `_runtime/<id>@<version>/_debug/`; the release records
+  `debug: true`, and a live release without one is never "unchanged", so the first push after this
+  releases every runtime once. The test server leaves `_debug/` out of the hydrate and reads it the
+  first time an author opens a game on that release (`DEBUG_DIR`, `debugRuntimeFor` in
+  `services/test-server/server.mjs`); a runtime game's `index.html` with `ie_authoring=1` answers
+  302 to `/<gameKey>/_debug/` (query kept), which serves the twin (`X-Runtime-Release:
+  <id>@<version>/_debug`). A release without a twin keeps every boot on the release. Players never
+  get the redirect, and their channel refuses forcing regardless. Gate: `check:test-server-debug`
+  (`services/test-server/debugRuntime.fixture.mjs`).
+- 2026-12-04 — **Invisible Test Server crashed at boot after #2056** (`ERR_MODULE_NOT_FOUND:
+  /app/scripts/mock-force.mjs`). The image copied a hand-kept list of `scripts/mock-*.mjs` files and
+  the new shared `mock-force.mjs` was not on it. `services/test-server/Dockerfile` now copies
+  `scripts/mock-*.mjs` by pattern, and `check:test-server-image` (new, run by `check:all`) walks
+  the server's static relative imports and fails on any file the Dockerfile does not copy. Verified:
+  the gate fails on the old Dockerfile with exactly this file and passes on the new one; a copy of
+  only what the image holds boots and answers `/healthz`.
 - 2026-11-27 — **Resolve conflict's workflow (ADR-0015 card 15B2), for the owner's hand merge.**
   `.github/workflows/merge-main.yml`: job `merge` holds nothing and runs no branch code (git and
   `main`'s `merge.mjs` only: no pnpm, no install, no build, no Actions cache), so a branch cannot
@@ -241,6 +273,12 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   failed its `/healthz` check. `services/game-server/Dockerfile` now also links both workspace
   packages under `/app/node_modules`. Verified on a copy of the image's file layout: boots,
   `/healthz` 200.
+- 2026-12-07 — **`draft-player` gains `mode: 'infoShots'`** (Phase 6B capture half; not deployed).
+  Plays `scripts/info-shots/<kind>.json` and returns board-cropped WebPs; the Dockerfile copies
+  `scripts/info-shots/` and Watch Paths include it. **Owner: the service needs a redeploy** from the
+  merge commit before the launcher's job half sends `mode`. Proven locally (real Chromium, signed
+  `/play` against a local store); the Railway service and real R2 are unproven. See INFRA.md and
+  `services/draft-player/README.md`.
 - 2026-10-28 — **`draft-player` is live** (owner): Railway service `draft-player`, private only
   (`draft-player.railway.internal:8080`), built from `services/draft-player/Dockerfile` on its first
   try. Its log printed `[draft-player] listening on :8080` with the headless shell found, and a

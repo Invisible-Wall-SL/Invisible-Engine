@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Container, Text } from 'pixi-svelte';
 	import { Button } from 'components-pixi';
-	import { stateModal, stateBet, stateBetDerived } from 'state-shared';
+	import { isInfoOpen, stateModal, stateBet, stateBetDerived } from 'state-shared';
 
 	import UiSprite from './UiSprite.svelte';
 	import { UI_BASE_FONT_SIZE, UI_BASE_SIZE } from '../constants';
@@ -12,7 +12,7 @@
 	const { tint, ...props }: UiButtonArgs = $props();
 	const { stateXstateDerived, eventEmitter } = getContext();
 	const sizes = { width: UI_BASE_SIZE, height: UI_BASE_SIZE };
-	const disabled = $derived(!stateXstateDerived.isIdle());
+	const disabled = $derived(!stateXstateDerived.isIdle() || isInfoOpen());
 	// An ante that is the HUD's own switch (`toggle`) is not this button's to disable.
 	const active = $derived(
 		stateBetDerived.activeBetMode()?.type === 'activate' &&

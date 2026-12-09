@@ -221,7 +221,7 @@ export const ELEMENT_FX = [
 		category: 'motion',
 		phase: 'enter',
 		durationMs: 450,
-		description: 'Grows from nothing with an overshoot.',
+		description: 'Grows from nothing (or from its start size) with an overshoot.',
 		params: [
 			{
 				id: 'overshoot',
@@ -232,6 +232,17 @@ export const ELEMENT_FX = [
 				max: 0.6,
 				step: 0.01,
 			},
+			{
+				id: 'from',
+				label: 'Start size',
+				kind: 'number',
+				default: 0,
+				min: 0,
+				max: 1,
+				step: 0.05,
+				note: 'The size it grows from, as a fraction of its own.',
+			},
+			{ id: 'fade', label: 'Fade in', kind: 'bool', default: true },
 		],
 	},
 	{

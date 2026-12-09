@@ -41,6 +41,7 @@
 		renameNames,
 		renameSymbols,
 		REEL_BEHAVIOUR_MAX_COLUMN_STAGGER_MS,
+		resolveWinBoost,
 		SWAP_STYLES,
 		swapStyleUsesColumnStagger,
 		symbolHoldAndWinRoles,
@@ -48,6 +49,7 @@
 		symbolsUsed,
 		symbolUses,
 		spinsGamesRefusal,
+		WIN_BOOST_STEPS,
 		stripWidthFor,
 		stripsToWidth,
 		type BetModeKind,
@@ -85,7 +87,10 @@
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import FamilySection from './FamilySection.svelte';
 	import type { ZoneArtRigs } from './zoneArtDoc';
+	import GameInfoSection from './GameInfoSection.svelte';
+	import InfoShotCapture from './InfoShotCapture.svelte';
 	import GameModesSection from './GameModesSection.svelte';
+	import PartnerRgsSection from './PartnerRgsSection.svelte';
 	import WildsSections from './WildsSections.svelte';
 	import {
 		adoptSaved,
@@ -132,6 +137,10 @@
 	/** The live doc as the game reads it. */
 	const snapshot = $derived($state.snapshot(doc) as GameConfigDoc);
 
+	/** The project's info images (a rule's picture can be one): the Game info card's picker uploads
+	 *  and deletes them, and a picture naming none of them is warned of. `null` ⇒ not read. */
+	let infoImages = $state(data.infoImages);
+
 	/** THE GATE, live: what the strips actually deal. Every "is X in play?" the page asks reads this,
 	 *  never the dictionary — the one rule the whole tool exists to hold. */
 	const inPlay = $derived(new Set(symbolsInPlay(snapshot)));
@@ -161,7 +170,10 @@
 
 	/** What a save would refuse or warn of, the character sheets included (`./pageDoc`). */
 	const issues = $derived(
-		pageIssues(withoutBookTrigger(snapshot), data.gameType, { projection: data.projection }),
+		pageIssues(withoutBookTrigger(snapshot), data.gameType, {
+			projection: data.projection,
+			infoImages: infoImages?.map((image) => image.key),
+		}),
 	);
 	const errors = $derived(issues.filter((i) => i.severity === 'error'));
 	const warnings = $derived(issues.filter((i) => i.severity === 'warning'));
@@ -1254,6 +1266,15 @@
 	const clearBoard = $derived(doc.reelBehaviour?.clearBoard === true);
 	const columnStaggerMs = $derived(doc.reelBehaviour?.columnStaggerMs);
 
+	const winBoost = $derived(resolveWinBoost(doc));
+
+	/** Off (×1) is stored as no `testing` block at all, so a project that never boosted is unchanged. */
+	function setWinBoost(raw: string): void {
+		const next = Number(raw);
+		if (Number.isInteger(next) && next > 1) doc.testing = { ...doc.testing, winBoost: next };
+		else delete doc.testing;
+	}
+
 	/** Write the block back, dropping it entirely once nothing is left switched on. */
 	function writeReelBehaviour(next: NonNullable<GameConfigDoc['reelBehaviour']>): void {
 		if (Object.keys(next).length) doc.reelBehaviour = next;
@@ -1786,6 +1807,10 @@
 				rigs={zoneArtRigs}
 				props={data.props}
 			/>
+		{/if}
+
+		{#if data.partner}
+			<PartnerRgsSection partner={data.partner} />
 		{/if}
 
 		<!-- Return to player --------------------------------------------------------->
@@ -3291,6 +3316,67 @@
 				{#each issuesFor('escalateTiers') as issue (issue.path + issue.message)}
 					<p class="inline-issue {issue.severity}"><code>{issue.path}</code> — {issue.message}</p>
 				{/each}
+			</SectionCard>
+		{/if}
+
+		<!-- Game info: the info pages a slot's coded info screen shows -------------------->
+		{#if sections.has('paylines')}
+			<GameInfoSection
+				bind:doc
+				{issuesFor}
+				readOnly={lease.readOnly}
+				fonts={data.infoFonts}
+				projectKey={data.projectKey}
+				symbolArt={data.symbolArt}
+				pickSheets={data.pickSheets}
+				bind:images={infoImages}
+			>
+				{#snippet captureControls()}
+					<InfoShotCapture
+						projectKey={data.projectKey}
+						readOnly={lease.readOnly}
+						{dirty}
+						bind:images={infoImages}
+					/>
+				{/snippet}
+			</GameInfoSection>
+		{/if}
+
+		<!-- Testing: slots only, the families `paylines` shows for (not in `CONFIG_SECTIONS`, which
+		     every runtime bundles) ------------------------------------------------------>
+		{#if sections.has('paylines')}
+			<SectionCard scope="config" id="testing" title="Testing">
+				{#snippet info()}
+					<p>
+						Aids for playing this game on the <strong>Invisible Test Server</strong>. They change
+						only what its mock server deals — never the pays, the strips or the RTP, and never a
+						delivered game or a real game server.
+					</p>
+				{/snippet}
+				<div class="fields">
+					<label
+						><span>Win chance</span><select
+							value={String(winBoost)}
+							onchange={(e) => setWinBoost(e.currentTarget.value)}
+							disabled={lease.readOnly}
+						>
+							{#each WIN_BOOST_STEPS as step (step)}
+								<option value={String(step)}>{step === 1 ? 'Off (×1)' : `×${step}`}</option>
+							{/each}
+						</select></label
+					>
+				</div>
+				<InfoTip label="Win chance">
+					A base spin that pays nothing is dealt again, up to this many times, for a board that pays
+					a win without triggering the bonus, so you get more line wins while the bonus keeps its
+					own rate. Bought rounds, forced rounds and free spins are never boosted. An authoring link
+					plays it once you save; the published game, once you publish.
+				</InfoTip>
+				{#if data.gameType === 'holdAndWin'}
+					<p class="inline-issue warning">
+						A Hold and Win game is dealt by its own mock, which does not boost wins.
+					</p>
+				{/if}
 			</SectionCard>
 		{/if}
 	</div>

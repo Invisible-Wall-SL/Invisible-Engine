@@ -14,7 +14,8 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Container } from 'pixi-svelte';
+	import type * as PIXI from 'pixi.js';
+	import { Container, Rectangle } from 'pixi-svelte';
 	import { getContextLayout } from 'utils-layout';
 	import {
 		REPEATER_SELECT_EVENT,
@@ -24,6 +25,7 @@
 	} from 'constants-shared/repeater';
 
 	import ComponentInstance from './ComponentInstance.svelte';
+	import MeasuredBox from './MeasuredBox.svelte';
 	import { componentDesignSize } from './componentDesignSize';
 	import { getComponentParams } from './componentParamsContext';
 	import { getComponentValueSource } from './registerComponentValues';
@@ -39,9 +41,19 @@
 	} from './repeaterCount';
 	import { expandSourceTemplate } from './valueBindings';
 	import { getFlowPress } from './registerFlowPress';
-	import { resolveComponent } from './registerComponents';
+	import { getComponent } from './registerComponents';
 	import { resolveTransform } from './resolveTransform';
 	import { getRepeaterSource, type RepeaterItem } from './registerRepeaterSources';
+	import {
+		clampRepeaterScroll,
+		clampRepeaterView,
+		columnStackOffsets,
+		repeaterScrollMax,
+		repeaterScrollThumb,
+		repeaterViewportSize,
+	} from './repeaterScroll';
+	import ViewFloorProbe from './ViewFloorProbe.svelte';
+	import { getViewFloorContext } from './viewFloorContext';
 
 	const { node, space }: Props = $props();
 	const layoutContext = getContextLayout();
@@ -63,7 +75,7 @@
 	// def's sized leaves (the same box the editor previews); a def with only explicit
 	// sizes needs no loaded textures, so a `null` intrinsic getter suffices. Unsizable ⇒
 	// stride from the gap alone (items stack at the gap pitch).
-	const def = resolveComponent(node.componentId).def;
+	const def = getComponent(node.componentId);
 	const box = $derived(
 		def
 			? componentDesignSize(def, () => null, layoutContext.stateLayoutDerived.layoutType())
@@ -73,7 +85,23 @@
 	const itemHeight = $derived(box?.height ?? 0);
 	const columns = $derived(Math.max(1, node.layout.columns ?? 1));
 
+	// MEASURED column (`layout.measure`): each item stacks by the height it really draws (wrapping
+	// text), reported by its `<MeasuredBox>`; until it has drawn, its design height stands in.
+	const measured = $derived(node.layout.direction === 'column' && node.layout.measure === true);
+	const heights: Record<string, number> = $state({});
+	const itemKey = (item: RepeaterItem, index: number): string => item.key ?? String(index);
+	const column = $derived(
+		measured
+			? columnStackOffsets(
+					items.map((item, index) => heights[itemKey(item, index)]),
+					itemHeight,
+					node.layout.gap,
+				)
+			: undefined,
+	);
+
 	const offsetOf = (index: number): { x: number; y: number } => {
+		if (column) return { x: 0, y: column.offsets[index] ?? 0 };
 		if (node.layout.direction === 'grid') {
 			const col = index % columns;
 			const row = Math.floor(index / columns);
@@ -130,7 +158,7 @@
 		: undefined;
 	// A variant naming no registered def (a snapshot published before it was saved) draws the middle
 	// segment in its place, as an unset variant does; the registry is filled at boot, so init-stable.
-	const hasComponent = (componentId: string): boolean => !!resolveComponent(componentId).def;
+	const hasComponent = (componentId: string): boolean => !!getComponent(componentId);
 	if (countNode) {
 		// What a middle segment draws: the one a missing variant falls back to.
 		const middle = repeaterSegmentComponent(countNode, 1, 3, hasComponent);
@@ -151,7 +179,7 @@
 		const sizes: Record<string, RepeaterItemSize | null> = {};
 		const sizeOf = (componentId: string): RepeaterItemSize | null => {
 			if (!(componentId in sizes)) {
-				const segmentDef = resolveComponent(componentId).def;
+				const segmentDef = getComponent(componentId);
 				sizes[componentId] = segmentDef ? repeaterSegmentSize(segmentDef, layoutType) : null;
 			}
 			return sizes[componentId];
@@ -197,15 +225,39 @@
 				height: rows * itemHeight + (rows - 1) * gap,
 			};
 		}
+		if (column) return { width: itemWidth, height: column.total };
 		if (node.layout.direction === 'column') {
 			return { width: itemWidth, height: count * itemHeight + (count - 1) * gap };
 		}
 		return { width: count * itemWidth + (count - 1) * gap, height: itemHeight };
 	});
-	const groupOffset = $derived({
-		x: -(anchor.x * groupSize.width),
-		y: -(anchor.y * groupSize.height),
+	// SCROLL viewport (`node.scroll`, source lists only): the items are clipped to it, it is what the
+	// anchor centres, and a wheel or drag over it scrolls the items when they overflow it.
+	// Its size is the layout's (`repeaterViewportSize`: a per-layout override of the authored one).
+	const viewport = $derived.by(() => {
+		const size = repeaterViewportSize(node, layoutContext.stateLayoutDerived.layoutType());
+		return size ? { width: size.width ?? groupSize.width, height: size.height } : undefined;
 	});
+	const placedSize = $derived(viewport ?? groupSize);
+	const groupOffset = $derived({
+		x: -(anchor.x * placedSize.width),
+		y: -(anchor.y * placedSize.height),
+	});
+	// Under a floor (an info screen's page foot, `viewFloorContext.ts`) the viewport ends at the floor
+	// when it would cross it: it keeps its place and top, and scrolls its items in what is left.
+	const viewFloor = getViewFloorContext();
+	let floorRoom = $state<number | undefined>(undefined);
+	const viewHeight = $derived(viewport ? clampRepeaterView(viewport.height, floorRoom) : 0);
+	let scroll = $state(0);
+	const scrollMax = $derived(viewport ? repeaterScrollMax(groupSize.height, viewHeight) : 0);
+	const scrollY = $derived(clampRepeaterScroll(scroll, scrollMax));
+	const thumb = $derived(
+		viewport ? repeaterScrollThumb(scrollY, groupSize.height, viewHeight) : null,
+	);
+	/** Screen pixels per node pixel, vertically — a wheel or drag in screen space moves the items by this. */
+	const scaleOf = (target: unknown): number =>
+		Math.abs((target as PIXI.Container | null)?.worldTransform?.d ?? 1) || 1;
+	let drag: { from: number; scroll: number } | null = null;
 
 	// A synthetic instance node per item: the wrapping <Container> below applies the
 	// per-item offset, so the instance renders at its own local origin (x/y 0) and its
@@ -244,12 +296,43 @@
 		if (routed) routed();
 		else item.onSelect?.();
 	};
+	// In a scroll viewport an item with no press of its own (an info page's cards) is left inert, so
+	// the wheel and drag reach the scroll surface behind it rather than a whole-card press target.
+	const pressHandler = (item: RepeaterItem): (() => void) | undefined =>
+		viewport && !item.onSelect ? undefined : selectHandler(item);
 </script>
+
+{#snippet itemView(item: RepeaterItem, index: number)}
+	{@const off = offsetOf(index)}
+	{#if measured}
+		<MeasuredBox
+			x={off.x}
+			y={off.y}
+			onmeasure={(height) => (heights[itemKey(item, index)] = height)}
+		>
+			<ComponentInstance
+				node={itemNode(item, index)}
+				{space}
+				engineValues={item.values}
+				onSelect={pressHandler(item)}
+			/>
+		</MeasuredBox>
+	{:else}
+		<Container x={off.x} y={off.y}>
+			<ComponentInstance
+				node={itemNode(item, index)}
+				{space}
+				engineValues={item.values}
+				onSelect={pressHandler(item)}
+			/>
+		</Container>
+	{/if}
+{/snippet}
 
 <Container x={groupOffset.x} y={groupOffset.y}>
 	{#if countNode}
 		{#each segments as segment (segment.key)}
-			<Container x={segment.offset.x} y={segment.offset.y}>
+			<Container x={segment.offset.x} y={segment.offset.y} rotation={segment.offset.rotation}>
 				<ComponentInstance
 					node={segment.instance}
 					{space}
@@ -258,17 +341,53 @@
 				/>
 			</Container>
 		{/each}
+	{:else if viewport}
+		<Container>
+			{#if viewFloor}
+				<ViewFloorProbe floor={viewFloor} onroom={(room) => (floorRoom = room)} />
+			{/if}
+			<Rectangle isMask width={viewport.width} height={viewHeight} />
+			<!-- The scroll surface, behind the items: live only while they overflow, so a list that fits
+				     is click-through like an unscrolled one. -->
+			<Rectangle
+				eventMode={scrollMax > 0 ? 'static' : 'none'}
+				width={viewport.width}
+				height={viewHeight}
+				backgroundAlpha={0}
+				onwheel={(e) =>
+					(scroll = clampRepeaterScroll(scrollY + e.deltaY / scaleOf(e.currentTarget), scrollMax))}
+				onpointerdown={(e) => (drag = { from: e.global.y, scroll: scrollY })}
+				onglobalpointermove={(e) => {
+					if (drag)
+						scroll = clampRepeaterScroll(
+							drag.scroll - (e.global.y - drag.from) / scaleOf(e.currentTarget),
+							scrollMax,
+						);
+				}}
+				onpointerup={() => (drag = null)}
+				onpointerupoutside={() => (drag = null)}
+			/>
+			<Container y={-scrollY}>
+				{#each items as item, index (item.key ?? index)}
+					{@render itemView(item, index)}
+				{/each}
+			</Container>
+		</Container>
+		{#if thumb}
+			<Rectangle
+				eventMode="none"
+				x={viewport.width + 12}
+				y={thumb.y}
+				width={6}
+				height={thumb.height}
+				borderRadius={3}
+				backgroundColor={node.scroll?.barColor ?? 0xffffff}
+				backgroundAlpha={0.8}
+			/>
+		{/if}
 	{:else}
 		{#each items as item, index (item.key ?? index)}
-			{@const off = offsetOf(index)}
-			<Container x={off.x} y={off.y}>
-				<ComponentInstance
-					node={itemNode(item, index)}
-					{space}
-					engineValues={item.values}
-					onSelect={selectHandler(item)}
-				/>
-			</Container>
+			{@render itemView(item, index)}
 		{/each}
 	{/if}
 </Container>

@@ -40,13 +40,7 @@ export interface ButtonStateFlags {
 /** The non-resting button states the cascade resolves, in priority order. The
  * resting state (`image` / `defaultAnimation`) is the caller's fallback, not a key. */
 export type ButtonVisualState =
-	| 'spinning'
-	| 'spinningHover'
-	| 'spinningPressed'
-	| 'disabled'
-	| 'pressed'
-	| 'hover'
-	| 'selected';
+	'spinning' | 'spinningHover' | 'spinningPressed' | 'disabled' | 'pressed' | 'hover' | 'selected';
 
 /**
  * The shared button-state cascade, parameterised over the looked-up value type so
@@ -153,22 +147,96 @@ export function resolveButtonStateImage(
 	return resolveButtonState((s) => imageParam(params, IMAGE_KEY[s]), state);
 }
 
+/** A state's authored rig animation, with the state it resolved from. */
+export interface ResolvedStateAnimation {
+	state: ButtonVisualState;
+	entry: RigStateAnimation;
+}
+
 /**
  * The rig-animation sibling of {@link resolveButtonStateImage}: resolve the current
- * interaction state to a `{ animation, loop }` from the node's `stateAnimations` map,
- * through the SAME cascade. An entry with an empty `animation` normalises to unset (a
+ * interaction state to its `{ animation, loop }` from the node's `stateAnimations` map,
+ * through the SAME cascade, along with the state it came from (so entering a state can be
+ * told from staying in it). An entry with an empty `animation` normalises to unset (a
  * cleared editor field behaves like an absent state). Returns `undefined` when the
  * current state maps to nothing — the caller falls back to `defaultAnimation`.
  */
 export function resolveButtonStateAnimation(
 	anims: ButtonStateAnimations | undefined,
 	state: ButtonStateFlags,
-): RigStateAnimation | undefined {
+): ResolvedStateAnimation | undefined {
 	if (!anims) return undefined;
 	return resolveButtonState((s) => {
 		const entry = anims[s];
-		return entry && entry.animation ? entry : undefined;
+		return entry && entry.animation ? { state: s, entry } : undefined;
 	}, state);
+}
+
+/** What a button's rig plays for its state: the animation, whether it loops, and — while a
+ * "play to end" clip is held — that play's fire token, so a repeat press restarts it. */
+export interface StateAnimPlayback {
+	animation: string;
+	loop?: boolean;
+	replay?: number;
+}
+
+/** One rig's memory across state changes: the state resolved last, and the "play to end"
+ * clip being held until it completes. */
+export interface StateAnimLatch {
+	state?: ButtonVisualState;
+	held?: { animation: string; replay: number };
+}
+
+/**
+ * Step one rig's state animation. Entering a state whose entry is `playToEnd` starts its clip
+ * once (a fresh token from `nextReplay`) and HOLDS it, whatever the state does next, until
+ * {@link releaseStateAnimLatch} reports the clip complete; entering another `playToEnd` state
+ * restarts the hold with that clip. Without a hold the resolved entry plays as authored (a
+ * `playToEnd` clip still in its state stays one-shot, so it rests on its last frame). A map
+ * with no `playToEnd` entry is the plain cascade (parity).
+ */
+export function stepStateAnimLatch(
+	latch: StateAnimLatch,
+	resolved: ResolvedStateAnimation | undefined,
+	nextReplay: () => number,
+): StateAnimPlayback | undefined {
+	const entered = resolved?.state !== latch.state;
+	latch.state = resolved?.state;
+	if (entered && resolved?.entry.playToEnd) {
+		latch.held = { animation: resolved.entry.animation, replay: nextReplay() };
+	}
+	if (latch.held)
+		return { animation: latch.held.animation, loop: false, replay: latch.held.replay };
+	if (!resolved) return undefined;
+	const { animation, loop, playToEnd } = resolved.entry;
+	return { animation, loop: playToEnd ? false : loop };
+}
+
+/** The held clip with token `replay` completed: drop the hold. False when a newer press has
+ * already replaced it (that one's completion releases it instead). */
+export function releaseStateAnimLatch(latch: StateAnimLatch, replay: number): boolean {
+	if (latch.held?.replay !== replay) return false;
+	latch.held = undefined;
+	return true;
+}
+
+/** A per-state playback tick an author can set. */
+export type StateAnimOption = 'loop' | 'playToEnd';
+
+/** `entry` with one tick set or cleared. `loop` and `playToEnd` exclude each other (a clip held
+ * to its end plays once), so ticking one clears the other; a cleared tick is dropped. */
+export function withStateAnimOption(
+	entry: RigStateAnimation,
+	option: StateAnimOption,
+	on: boolean,
+): RigStateAnimation {
+	const next: RigStateAnimation = { ...entry };
+	delete next[option];
+	if (on) {
+		next[option] = true;
+		delete next[option === 'loop' ? 'playToEnd' : 'loop'];
+	}
+	return next;
 }
 
 /**

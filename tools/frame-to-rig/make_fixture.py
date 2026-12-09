@@ -11,7 +11,8 @@ they are fixed; its reference is SAM 2.1 small through transformers on torch, th
 Writes `frame.png`, `track.json`, `slots.json` (the Half body template's slot names in draw
 order), `prompts.json` (each SAM prompt: the parts' from the job's `prompts()`, and three prop
 prompts as the props step makes them), `reference.png` (16-bit: bit k = torch's mask for prompt k,
-logit > 0), `labels.png` + `reference.json` (the job's partition of torch's masks) and
+logit > 0), `labels.png` + `reference.json` (the job's partition of torch's masks, each read back
+as SAM sure of it: `mask_logit`) and
 `accessories.png` (the drawn props and the hair cap: what a perfect segmenter would answer).
 Needs numpy, opencv-python-headless, pillow, torch, transformers.
 """
@@ -263,6 +264,9 @@ def torch_masks(rgb: np.ndarray, prm: list) -> np.ndarray:
 
 
 R_SAM_ID = "facebook/sam2.1-hiera-small"
+# How sure the gates' stand-in SAM is of each recorded mask (`reference.json`'s `mask_logit`): real
+# SAM 2.1 answers a drawn part with logits of about ±5–15.
+MASK_LOGIT = 8.0
 
 
 def main() -> None:
@@ -281,7 +285,7 @@ def main() -> None:
         slots = json.loads((out / "slots.json").read_text(encoding="utf8"))
     rgb = R.composite_grey(rgba)
     j = R.joints_of(tr, W, H)
-    parts = [p for p in R.CUT_PARTS if p in slots and p != "neck"]
+    parts = [p for p in R.cut_parts(slots) if p != "neck"]
     order = R.front_to_back(slots, parts)
     pp = R.prompts(j, (H, W), parts)
     prm = [{"name": n, "pos": [[float(v) for v in q] for q in pp[n][0]],
@@ -291,9 +295,10 @@ def main() -> None:
     bits = np.zeros((H, W), np.uint16)
     for k in range(len(prm)):
         bits |= ((logits[k] > 0).astype(np.uint16) << k)
-    geo = R.geometry_logits(j, (H, W), parts)
-    masks, stats = R.partition({p["name"]: logits[k] for k, p in enumerate(prm) if p["name"] in pp},
-                               rgba[..., 3], order, fallback={n: geo[n] for n in order})
+    # The gates replay torch's masks, not its logits: each as sure as SAM is of a drawn part.
+    sure = {p["name"]: np.where(logits[k] > 0, MASK_LOGIT, -MASK_LOGIT).astype(np.float32)
+            for k, p in enumerate(prm) if p["name"] in pp}
+    masks, stats = R.partition(sure, rgba[..., 3], order, j, {n: pp[n][2] for n in sure}, rgb)
     labels = np.full((H, W), R.BACKGROUND, np.uint8)
     for i, n in enumerate(masks):
         labels[masks[n]] = i
@@ -308,7 +313,7 @@ def main() -> None:
     (out / "slots.json").write_text(json.dumps(slots), encoding="utf8")
     (out / "prompts.json").write_text(json.dumps(prm, indent=1), encoding="utf8")
     (out / "reference.json").write_text(json.dumps({
-        "model": R_SAM_ID, "names": list(masks), "stats": stats,
+        "model": R_SAM_ID, "names": list(masks), "stats": stats, "mask_logit": MASK_LOGIT,
         "px": {n: int(masks[n].sum()) for n in masks},
     }, indent=1), encoding="utf8")
     print(json.dumps({"names": list(masks), "stats": stats}, indent=1))

@@ -61,9 +61,9 @@ export interface CueDurationResolvers {
 		clipId: string,
 		directionOverride?: 'forward' | 'reverse' | 'pingpong',
 	): number | undefined;
-	/** Resolve a `componentInstance`'s def id (+ its pinned `version`, threaded so the walk measures
-	 *  the same def the renderer draws) → its root subtree. `undefined` for an unknown def (skipped). */
-	resolveComponent(defId: string, version?: number): { root: LayoutNode } | undefined;
+	/** Resolve a `componentInstance`'s def id → its root subtree (the latest def, the one the renderer
+	 *  draws). `undefined` for an unknown def (skipped). */
+	resolveComponent(defId: string): { root: LayoutNode } | undefined;
 	/**
 	 * The layout the game is currently drawing. Supplied ⇒ a node hidden for it is skipped, because
 	 * `<LayoutNodeView>` will not render it and its clip therefore never plays: a cued rig authored
@@ -161,7 +161,7 @@ export const cueAnimationDurationMs = (
 				// `MAX_COMPONENT_DEPTH`, so a cue named down there is never subscribed and must not be
 				// measured.
 				if (expanding.has(node.componentId) || depth >= MAX_COMPONENT_DEPTH) break;
-				const def = resolvers.resolveComponent(node.componentId, node.componentVersion);
+				const def = resolvers.resolveComponent(node.componentId);
 				if (!def) break;
 				expanding.add(node.componentId);
 				// The instance's OWN overrides take over inside its expansion — a nested instance's

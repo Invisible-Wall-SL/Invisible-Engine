@@ -1976,13 +1976,14 @@ for (const hold of ['before', 'after'] as const) {
 		[
 			['bust-face', 4, 'builtin', null],
 			['full-body', 3, 'builtin', null],
+			['full-body-face', 1, 'builtin', null],
 			['half-body', 3, 'builtin', null],
 			['my_bust', 1, 'user', 'p1'],
 		],
 	);
 	check(
 		'template list: a saved template carries its own clip as timelines',
-		list[3].clips.map((c) => c.name),
+		list.find((t) => t.id === 'my_bust')!.clips.map((c) => c.name),
 		['wave'],
 	);
 
@@ -2190,7 +2191,7 @@ for (const hold of ['before', 'after'] as const) {
 			((await get(tplList.GET)).templates as Summary[]).map((t) => t.id),
 			(await call(newRig.POST, { noAtlas: true, name: 'Late', templateId: 'my_bust' })).status,
 		],
-		[['bust-face', 'full-body', 'half-body'], 404],
+		[['bust-face', 'full-body', 'full-body-face', 'half-body'], 404],
 	);
 	seedStore(`${RIGS}/Kid/template.json`, JSON.stringify({ id: 'my_bust', version: 2 }));
 	check(
@@ -2207,7 +2208,7 @@ for (const hold of ['before', 'after'] as const) {
 			((await get(tplList.GET)).templates as Summary[]).map((t) => t.origin),
 			(await call(newRig.POST, { noAtlas: true, name: 'Later', templateId: 'my_bust' })).status,
 		],
-		[null, ['builtin', 'builtin', 'builtin'], 404],
+		[null, ['builtin', 'builtin', 'builtin', 'builtin'], 404],
 	);
 
 	// Two first saves of one name that both list before either writes: both pick version 1, and

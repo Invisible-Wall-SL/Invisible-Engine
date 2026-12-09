@@ -26,6 +26,7 @@ import type { SymbolInfoMap } from 'engine-game/src/game/types';
 import {
 	FREE_SPINS_MODE,
 	builtinGameModes,
+	gameInfoPictureSymbols,
 	resolveBonusModes,
 	resolveFreeSpins,
 	resolveGameModes,
@@ -112,12 +113,16 @@ export type StockAssetData = {
 	other?: readonly unknown[];
 	/** The project's exported art (`bakedEditorArtAssets`): what {@link editorArtUnused} judges. */
 	editorArt?: StockEditorArt;
-	/** Every def the bundle carries, latest and pinned versions: a def the walk never expands keeps
-	 *  every name it holds, since code may mount it. */
+	/** Every def the bundle carries, the zone art's pinned prop versions included: a def the walk
+	 *  never expands keeps every name it holds, since code may mount it. */
 	componentDefs?: readonly ComponentDef[];
 	/** Data that may name the project's art but never a stock key (its per-component param
 	 *  defaults, its shader effects): read only for {@link editorArtUnused}. */
 	artReferences?: readonly unknown[];
+	/** The captured feature shots the game ships, `{ [blockId]: imageKey }` (`game-config`
+	 *  `featureShotsFromIndex` over the bundle's `infoShots`, as `infoManifest.ts` reads it): a rule
+	 *  that defaults to one draws no symbol. Absent ⇒ none. */
+	featureShots?: Readonly<Record<string, string>>;
 };
 
 export type StockEditorArt = {
@@ -149,8 +154,8 @@ export type StockAssetsInput = {
 	data: StockAssetData | undefined;
 	/** The reference layout the game falls back to (`fallbackLayout.ts`). */
 	fallbackDoc: LayoutDoc;
-	/** The def an instance renders (`resolveComponent`, with the built-ins registered later). */
-	resolveDef: (id: string, version?: number) => ComponentDef | undefined;
+	/** The def an instance renders (`getComponent`, with the built-ins registered later). */
+	resolveDef: (id: string) => ComponentDef | undefined;
 	/** The project's per-component param defaults (`getComponentDefaults`). */
 	componentDefaults: (id: string) => Record<string, unknown> | undefined;
 	/** Whether a `bind` name resolves to a registered coded part (`getBoundComponent`). */
@@ -354,6 +359,38 @@ function collectNames(
 	}
 }
 
+/**
+ * `config` as the name walk reads it: without the info pages' `image` pictures. An image's key is a
+ * file of the project's own (`info-shots/<key>`, loaded when its page opens), so one called
+ * `w.png` or `freespins.png` names no stock frame and keeps no stock sheet.
+ */
+function withoutInfoImages(config: GameConfigDoc): unknown {
+	const sections = config.info?.sections;
+	if (!sections) return config;
+	const strip = <T extends { picture?: { kind: string } }>(entry: T): T =>
+		entry.picture?.kind === 'image' ? { ...entry, picture: undefined } : entry;
+	return {
+		...config,
+		info: {
+			...config.info,
+			sections: Object.fromEntries(
+				Object.entries(sections).map(([id, section]) => [
+					id,
+					{
+						...section,
+						blocks:
+							section.blocks &&
+							Object.fromEntries(
+								Object.entries(section.blocks).map(([b, over]) => [b, strip(over)]),
+							),
+						custom: section.custom?.map(strip),
+					},
+				]),
+			),
+		},
+	};
+}
+
 /** Every string anywhere in `value`, field names ignored — what a def can consume a param by. */
 function collectAllStrings(value: unknown, into: Set<string>, depth = 0): void {
 	if (depth > MAX_DATA_DEPTH) throw new KeepAll('a component def nests deeper than any def does');
@@ -519,8 +556,7 @@ function reachable(input: StockAssetsInput, data: StockAssetData): StockAssetsAn
 	): void => {
 		const id = (node as { componentId?: unknown }).componentId;
 		if (typeof id !== 'string' || !id || stack.includes(id)) return;
-		const version = (node as { componentVersion?: unknown }).componentVersion;
-		const def = input.resolveDef(id, typeof version === 'number' ? version : undefined);
+		const def = input.resolveDef(id);
 		// `ComponentInstance.svelte`: an unregistered id renders nothing.
 		if (def === undefined) return;
 		if (!isWellFormedDef(def)) throw new KeepAll(`component '${id}' is not a readable def`);
@@ -636,11 +672,11 @@ function reachable(input: StockAssetsInput, data: StockAssetData): StockAssetsAn
 
 	// A boardless game draws no symbol cell: a stock symbol rig it names is kept by that name.
 	const config = input.config;
-	if (!boardless) collectSymbolNames(input, symbols, names);
+	if (!boardless) collectSymbolNames(input, symbols, names, data.featureShots);
 
 	// The config names symbols by the same ids as the symbol rigs; the symbol rule decides those.
 	const configNames: Names = new Map();
-	collectNames(config, configNames, 'game config');
+	collectNames(withoutInfoImages(config), configNames, 'game config');
 	for (const key of SYMBOL_RIG_KEYS) configNames.delete(key);
 
 	const reasons: Partial<Record<StockKey, string[]>> = {};
@@ -699,6 +735,7 @@ function collectSymbolNames(
 	input: StockAssetsInput,
 	symbols: StockSymbolsDoc | undefined,
 	names: Names,
+	featureShots: StockAssetData['featureShots'],
 ): void {
 	const merged = createSymbolMap({
 		codedMap: SYMBOL_INFO_MAP as SymbolInfoMap,
@@ -719,6 +756,15 @@ function collectSymbolNames(
 			const drawn = resolveSymbolState(states, state);
 			if (drawn) collectNames(states[drawn], names, `symbol ${name}.${drawn}`);
 		}
+	}
+	// A rules block's picture (`info`: a default the config names, or a hand-picked one) draws its
+	// symbol's static art whether or not the board deals it (`infoManifest.ts` `buildSymbols`) —
+	// unless the rule defaults to a feature shot the game ships, which is drawn in the symbol's place.
+	for (const name of gameInfoPictureSymbols(config, { featureShots })) {
+		const states = merged[name];
+		if (shown.has(name) || !states) continue;
+		const drawn = resolveSymbolState(states, 'static');
+		if (drawn) collectNames(states[drawn], names, `info picture ${name}.${drawn}`);
 	}
 }
 

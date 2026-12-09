@@ -22,7 +22,8 @@
  * selected per request with `setLivePools`).
  */
 
-import { evaluatePaylines } from './mock-rgs-server.mjs';
+import { symbolWinEntries, winEntries } from './mock-force.mjs';
+import { boardPayingAtLeast, evaluatePaylines } from './mock-rgs-server.mjs';
 
 /** Wire version, sent in the boot config so a facade can refuse a wire it was not written for. */
 export const HOLD_AND_WIN_WIRE_VERSION = 1;
@@ -663,6 +664,10 @@ export function createHoldAndWinEngine(opts = {}) {
 	 *                                         the feature and exits, empty, as it ends — the generic
 	 *                                         `modeEnter`/`modeExit` pair, no gameplay of its own
 	 *   instant                               a base-game instant collect, no feature
+	 *   symbol:<S>:<n>                        the base spin pays line symbol S n of a kind on the
+	 *                                         first payline, with no coin, special or meter landed
+	 *   win:<x>                               the base spin's line wins pay at least x × the stake,
+	 *                                         with no coin, special or meter landed
 	 *
 	 * Any feature token implies `trigger`. Returns `{ force }` or `{ errors }` — a typo is refused,
 	 * never quietly dealt as a normal round.
@@ -769,6 +774,33 @@ export function createHoldAndWinEngine(opts = {}) {
 						errors.push(`${token}: this game has no column letters`);
 					force[name] = true;
 					break;
+				case 'symbol': {
+					const [symbol, raw] = args;
+					const count = Number(raw);
+					if (coinBoard) errors.push(`${token}: a coin board pays no line symbols`);
+					else if (!symbolPaytable[symbol] || symbol === wildName)
+						errors.push(`${token}: "${symbol}" is not a paying line symbol`);
+					else if (!(
+						Number.isInteger(count) &&
+						count <= reelCount &&
+						symbolPaytable[symbol][count] > 0
+					))
+						errors.push(`${token}: ${symbol} pays no ${raw} of a kind`);
+					force.symbolWin = { symbol, count };
+					break;
+				}
+				case 'win': {
+					const x = Number(args[0]);
+					if (coinBoard) errors.push(`${token}: a coin board pays no line wins`);
+					else if (!(Number.isFinite(x) && x > 0))
+						errors.push(`${token}: a positive multiple of the stake`);
+					else if (x > maxLineWinX())
+						errors.push(
+							`${token}: this game's line wins pay at most ${Math.floor(maxLineWinX())}× the stake`,
+						);
+					force.winX = x;
+					break;
+				}
 				case 'fullBoard':
 				case 'chain':
 				case 'dead':
@@ -812,6 +844,23 @@ export function createHoldAndWinEngine(opts = {}) {
 		) {
 			errors.push('instant is a base-game win without the feature — it cannot combine with one');
 		}
+		const lineWin = force.symbolWin || force.winX !== undefined;
+		if (
+			lineWin &&
+			(force.instant ||
+				tokens.some(
+					(t) =>
+						t.startsWith('trigger') ||
+						t.startsWith('lucky') ||
+						t.startsWith('meter') ||
+						FEATURE_TOKENS.has(t.split(':')[0]),
+				))
+		)
+			errors.push(
+				'symbol:<S>:<n> and win:<x> are base-game line wins: they cannot combine with a feature',
+			);
+		if (force.symbolWin && force.winX !== undefined)
+			errors.push('symbol:<S>:<n> and win:<x> cannot combine');
 		if (force.instant) {
 			const instant = SPECIALS.filter(
 				(k) => specialsCfg[k]?.instantCollectInBaseGame && specialSymbol[k],
@@ -1838,6 +1887,49 @@ export function createHoldAndWinEngine(opts = {}) {
 		return amount;
 	};
 
+	/**
+	 * A forced base-game line win (`symbol:<S>:<n>`, `win:<x>`): every coin, special and meter cell
+	 * becomes a line symbol, so nothing but the line wins pays and no trigger lands, then the win is
+	 * drawn — S on the first payline's first n reels, or the smallest win reaching x × the stake.
+	 */
+	const forceLineWin = (board, force, round) => {
+		const plainSymbols = lineSymbols.filter((n) => n !== wildName);
+		eachCell(board, (cell, reel, row) => {
+			if (cell?.kind !== 'line' || cell.symbol === wildName)
+				board[reel][row] = { symbol: pick(plainSymbols), kind: 'line' };
+		});
+		if (force.symbolWin) {
+			const { symbol, count } = force.symbolWin;
+			const others = plainSymbols.filter((n) => n !== symbol);
+			let next = 0;
+			eachCell(board, (cell, reel, row) => {
+				if (cell.symbol === symbol)
+					board[reel][row] = { symbol: others[next++ % others.length], kind: 'line' };
+			});
+			for (let reel = 0; reel < count; reel++) {
+				const row = Math.min(paylines[0][reel], rowHeights[reel] - 1);
+				board[reel][row] = { symbol, kind: 'line' };
+			}
+			return;
+		}
+		const toCells = (strings) =>
+			strings.map((column) => column.map((symbol) => ({ symbol, kind: 'line' })));
+		const best = boardPayingAtLeast(
+			board.map((column) => column.map((cell) => cell.symbol)),
+			{
+				symbols: plainSymbols,
+				filler: plainSymbols[plainSymbols.length - 1],
+				target: force.winX,
+				multipleOf: (strings) =>
+					evaluateLines(toCells(strings), round).reduce((sum, w) => sum + w.pay, 0) /
+					round.baseTotal,
+			},
+		);
+		toCells(best).forEach((column, reel) => {
+			board[reel] = column;
+		});
+	};
+
 	const playBase = (events, round, session, context) => {
 		const force = round.force ?? {};
 		const lines = round.coinBoard;
@@ -1876,6 +1968,7 @@ export function createHoldAndWinEngine(opts = {}) {
 		} else if (metre) {
 			metreCells = satisfyTrigger(board, keepMeter, lines);
 		}
+		if (force.symbolWin || force.winX !== undefined) forceLineWin(board, force, round);
 		if (force.instant) {
 			// A clean instant collect: one instant special and up to two coins, none of which may
 			// complete a trigger (Hotfire's coin–collector–coin IS its trigger pattern).
@@ -2024,6 +2117,83 @@ export function createHoldAndWinEngine(opts = {}) {
 		router = fn;
 	};
 
+	/**
+	 * Every force this game can be dealt, for the in-game debug window (`scripts/mock-force.mjs`):
+	 * the grammar's candidates, kept where `parseForce` accepts them.
+	 */
+	/** The most the base game's line wins can pay, in stakes: every cell the best-paying symbol. */
+	const maxLineWinX = () => {
+		const round = { betPerLine: 1000, baseTotal: 1000 * paylines.length };
+		return Math.max(
+			0,
+			...Object.keys(symbolPaytable)
+				.filter((n) => n !== wildName)
+				.map(
+					(symbol) =>
+						evaluateLines(
+							rowHeights.map((rows) =>
+								Array.from({ length: rows }, () => ({ symbol, kind: 'line' })),
+							),
+							round,
+						).reduce((sum, w) => sum + w.pay, 0) / round.baseTotal,
+				),
+		);
+	};
+	const forceMenu = () => {
+		const tiers = Object.keys(jackpotTable);
+		const prizes = list(block.wheel?.prizes);
+		const candidates = [
+			['Bonus', 'trigger', 'Hold and Win (any trigger)'],
+			['Bonus', 'trigger:count', 'Hold and Win by coin count'],
+			['Bonus', 'trigger:pattern', 'Hold and Win by pattern'],
+			['Bonus', 'lucky', 'Lucky Spin'],
+			['Bonus', 'trigger:randomMetre', 'Random metre'],
+			...meters.map((m) => ['Bonus', `meter:${m.id}`, `Meter ${m.id} fills`]),
+			['Bonus', 'instant', 'Instant collect (base game)'],
+			...tiers.map((t) => ['Jackpots', `jackpot:${t}`, `Jackpot ${t}`]),
+			...SPECIALS.map((k) => ['Specials', `special:${k}`, `Special: ${k}`]),
+			...['all', 'adjacent', 'jackpotTier'].map((r) => [
+				'Specials',
+				`special:upgrade:${r}`,
+				`Upgrade (${r})`,
+			]),
+			['Specials', 'mystery:coin', 'Mystery → coin'],
+			...tiers.map((t) => ['Specials', `mystery:jackpot:${t}`, `Mystery → jackpot ${t}`]),
+			...SPECIALS.map((k) => ['Specials', `unlock:${k}`, `Mystery unlocks ${k}`]),
+			['Board', 'letter', 'Light the next letter'],
+			['Board', 'letters', 'Light every letter'],
+			['Board', 'fullBoard', 'Full board'],
+			['Board', 'unlock:1', 'Unlock a row'],
+			['Board', 'expandFull', 'Expand to full'],
+			['Board', 'chain', 'Longest reset chain'],
+			['Board', 'dead', 'Dead feature (nothing lands)'],
+			...(coinBoard
+				? []
+				: [
+						...symbolWinEntries(
+							Object.entries(symbolPaytable).filter(([n]) => n !== wildName),
+							reelCount,
+						).map((e) => [e.group, e.spec, e.label, e.symbol]),
+						...winEntries()
+							.filter((e) => Number(e.spec.slice('win:'.length)) <= maxLineWinX())
+							.map((e) => [e.group, e.spec, e.label]),
+					]),
+			...prizes.map((p, i) => [
+				'Wheel',
+				`wheel:${i}`,
+				`Wheel: ${p.type}${p.jackpot ? ` ${p.jackpot}` : ''}${p.count ? ` ×${p.count}` : ''}`,
+			]),
+		];
+		return candidates
+			.filter(([, spec]) => !parseForce(spec).errors)
+			.map(([group, spec, label, symbol]) => ({
+				spec,
+				label,
+				group,
+				...(symbol ? { symbol } : {}),
+			}));
+	};
+
 	return {
 		mode,
 		bonus: bonusKey,
@@ -2045,6 +2215,7 @@ export function createHoldAndWinEngine(opts = {}) {
 		cellInfo,
 		emptyBoard,
 		parseForce,
+		forceMenu,
 		configContext,
 		holdAndWinConfig,
 		featureState,

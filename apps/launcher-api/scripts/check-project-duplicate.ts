@@ -145,6 +145,10 @@ const PROJECT_FILES: Record<string, string> = {
 	'deploy/sprites/reels.json': '{"meta":{"image":"reels.webp"}}',
 	'deploy/editor-art/index.json': '{"sheets":[]}',
 	'storybook/index.html': '<html></html>',
+	'info-shots/index.json': '{"version":1,"shots":{"auto-scatter.webp":{"w":4,"h":3}}}',
+	'info-shots/auto-scatter.webp': 'PICTURE-bytes',
+	'info-shots/captures/dp_0123456789abcdef/draft/runtime.json': '{"frozen":true}',
+	'info-shots/captures/dp_0123456789abcdef/fs-trigger--scatters.webp': 'STAGED-bytes',
 	'published/pointer.json': JSON.stringify({
 		version: 1,
 		current: SNAPSHOT,
@@ -182,7 +186,8 @@ const SETUP_FOLDERS = ['editor/', 'config/', 'symbols/', 'win-text/', 'localizat
 const SETUP_ROOT_FILES = ['atlas_config.json', 'sheet_config.json'];
 const takesSetup = (rel: string) =>
 	SETUP_FOLDERS.some((f) => rel.startsWith(f)) || SETUP_ROOT_FILES.includes(rel);
-const takesFull = (rel: string) => !rel.startsWith('published/');
+const takesFull = (rel: string) =>
+	!rel.startsWith('published/') && !rel.startsWith('info-shots/captures/');
 
 /** A copy's keys, split by root and made relative so they compare against the source tree. */
 function copiedTree(root: string, components: string) {
@@ -248,6 +253,7 @@ await check('full: the whole project, deploy/ and storybook/ included', async ()
 			'fonts/',
 			'glow.fx.json',
 			'glow.fx.meta.json',
+			'info-shots/',
 			'input/',
 			'localization/',
 			'manifests/',
@@ -265,10 +271,16 @@ await check('full: the whole project, deploy/ and storybook/ included', async ()
 	same(result.copied, tree.project.length + tree.components.length, 'copied count');
 });
 
-await check('neither scope copies published/ or a backup', () => {
+await check("neither scope copies published/, a capture play's staging, or a backup", () => {
 	for (const root of ['other/borut_setup/', 'other/borut_pots_sample/']) {
 		same(sortedKeys(`${root}published/`), [], `${root} published/`);
+		same(sortedKeys(`${root}info-shots/captures/`), [], `${root} info-shots/captures/`);
 	}
+	same(
+		sortedKeys('other/borut_pots_sample/info-shots/').length,
+		2,
+		'a full copy takes the info images and their index',
+	);
 	const backups = [...R2.keys()].filter((k) => k.startsWith('other/') || /^editor\/borut_/.test(k));
 	same(backups.filter(isBackup), [], 'backups in a copy');
 });

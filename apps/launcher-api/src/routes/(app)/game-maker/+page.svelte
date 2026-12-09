@@ -35,6 +35,7 @@
 		asAuthoringLaunch,
 	} from '$lib/gameLaunch';
 	import type { BonusImportOutcome, BonusImportParts } from '$lib/bonusImport';
+	import { infoShotPublishCaptureFrom, type InfoShotPublishCapture } from '$lib/infoShotCapture';
 	import { partnerButtons } from '$lib/partnerLaunch';
 	import {
 		DEFAULT_SHARE_EXPIRY_DAYS,
@@ -51,6 +52,7 @@
 		type AddOnPartStatus,
 		type AddOnSeedReport,
 	} from '$lib/potsOverlayAddOn';
+	import FeaturePicturesLine from './FeaturePicturesLine.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -96,6 +98,9 @@
 	let publishErr = $state<Record<string, string>>({});
 	/** A non-blocking note left by the last publish — today, what its sounds are licensed as. */
 	let publishNote = $state<Record<string, string>>({});
+	/** What the last publish made here decided about the game's feature pictures, and which
+	 *  publish that was: a new one remounts the line, so it follows the new capture. */
+	let publishPictures = $state<Record<string, { n: number; decision: InfoShotPublishCapture }>>({});
 	/** Project key → the snapshot id a rollback is switching to, while it runs. */
 	let rollingBack = $state<Record<string, string>>({});
 	let copied = $state<string>('');
@@ -826,6 +831,9 @@
 		publishing = { ...publishing, [projectKey]: true };
 		publishErr = { ...publishErr, [projectKey]: '' };
 		publishNote = { ...publishNote, [projectKey]: '' };
+		publishPictures = Object.fromEntries(
+			Object.entries(publishPictures).filter(([key]) => key !== projectKey),
+		);
 		try {
 			const res = await fetch('/api/game-maker/publish', {
 				method: 'POST',
@@ -993,6 +1001,13 @@
 						`${publishNote[projectKey] ? `${publishNote[projectKey]} ` : ''}` +
 						'⚠ This Hold and Win game has no Hold and Win block in its Game Config, so it is ' +
 						'dealt plain lines. Open Invisible Game Config, save, and re-publish.',
+				};
+			}
+			const pictures = infoShotPublishCaptureFrom(out?.featurePictures);
+			if (pictures) {
+				publishPictures = {
+					...publishPictures,
+					[projectKey]: { n: (publishPictures[projectKey]?.n ?? 0) + 1, decision: pictures },
 				};
 			}
 			// Reload so the project row shows the new play URL + "published" state.
@@ -1625,6 +1640,15 @@
 											{/each}
 											{#if publishErr[p.key]}<span class="err">{publishErr[p.key]}</span>{/if}
 											{#if publishNote[p.key]}<span class="note">{publishNote[p.key]}</span>{/if}
+											{#if publishPictures[p.key] || p.capturingPictures}
+												{#key publishPictures[p.key]?.n}
+													<FeaturePicturesLine
+														projectKey={p.key}
+														decision={publishPictures[p.key]?.decision ?? null}
+														onlive={() => void invalidateAll()}
+													/>
+												{/key}
+											{/if}
 										</div>
 
 										{#if p.published && p.engineStale}
@@ -1693,6 +1717,11 @@
 																			>engine {v.engine.shortCommit}</span
 																		>{/if}
 																	{#if v.flow === 'overridden'}<span class="vflag">flow errors</span
+																		>{/if}
+																	{#if v.infoShotsOf}<span
+																			class="vengine"
+																			title="The version published at this time, with the feature pictures captured after it"
+																			>+ feature pictures</span
 																		>{/if}
 																	<a
 																		class="vbreakdown"

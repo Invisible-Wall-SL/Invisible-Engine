@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { resolveComponent, resolveFrameArt } from 'engine-layout';
+	import { getComponent, resolveFrameArt } from 'engine-layout';
 	import { getComponentNestState, getComponentParams } from 'engine-layout/svelte';
 
 	import { claimRespinLockedLook, insideRespinLockedCell } from '../game/stateRespinBoard.svelte';
@@ -20,7 +20,7 @@
 	const lockedComponent = (): string | undefined => {
 		const value = param('lockedComponent');
 		if (typeof value !== 'string' || !value || nest.visited.has(value)) return undefined;
-		return resolveComponent(value).def ? value : undefined;
+		return getComponent(value) ? value : undefined;
 	};
 
 	const HEX = /^#[0-9a-f]{6}$/i;

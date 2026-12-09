@@ -26,6 +26,7 @@
 	import {
 		backgroundCoverAnchor,
 		isCountRepeater,
+		RECT_SHAPES,
 		backgroundCoverScale,
 		backgroundFit,
 		builtinRigMeta,
@@ -35,6 +36,8 @@
 		BUILTIN_RIG_NAMES,
 		BUTTON_STATE_PARAMS,
 		BUTTON_VISUAL_STATES,
+		withStateAnimOption,
+		type StateAnimOption,
 		defaultHudText,
 		ENGINE_ACTION_CATALOG,
 		ENGINE_ACTION_LABELS,
@@ -43,6 +46,9 @@
 		ENGINE_SIGNAL_CATALOG,
 		engineSignalsForKind,
 		HOLD_AND_WIN_VALUE_SOURCE_KEYS,
+		VISIBILITY_SOURCE_LABELS,
+		VISIBLE_SOURCE_NONE,
+		INFO_PAGE_VALUE_SOURCE_KEYS,
 		SIGNAL_SCOPE_KINDS,
 		REPEATER_SOURCE_CATALOG,
 		REPEATER_SOURCE_LABELS,
@@ -87,6 +93,8 @@
 		type TextStyle,
 		forwardedParams,
 		isSliceMode,
+		spriteBoxFitAxes,
+		spriteBoxFitOf,
 		lightOrderThresholds,
 		potPieces,
 		POT_PIECE_LIGHT_PARAM,
@@ -158,6 +166,9 @@
 		 * `canvas` scenes surface the per-node `screenAnchor` control (it's the window-edge
 		 * anchor the runtime honours for canvas space; ignored elsewhere). */
 		sceneSpace?: Scene['space'];
+		/** The active screen is an info page screen (`role: 'infoPage'`): a Text Box's `source` also
+		 *  offers the info page feeds (`INFO_PAGE_VALUE_SOURCE_KEYS`). */
+		infoPageScreen?: boolean;
 		/** The active screen draws through a world camera (`hasWorldCamera`, game-families P10.12). */
 		worldCamera?: boolean;
 		/** The active screen's projection (`sceneProjection`, P11.4): an isometric screen's tilemaps
@@ -347,9 +358,14 @@
 		 * node (by id) of the selected instance's def (scene mode). Empty `animation`
 		 * clears that state's override (it inherits the def). */
 		onSetInstanceStateAnim?: (nodeId: string, state: ButtonAnimState, animation: string) => void;
-		/** Toggle loop on a per-instance state-animation override (no-op until the state
-		 * has an override animation). */
-		onSetInstanceStateAnimLoop?: (nodeId: string, state: ButtonAnimState, loop: boolean) => void;
+		/** Toggle loop / play-to-end on a per-instance state-animation override (no-op until
+		 * the state has an override animation). */
+		onSetInstanceStateAnimOption?: (
+			nodeId: string,
+			state: ButtonAnimState,
+			option: StateAnimOption,
+			on: boolean,
+		) => void;
 		/** Patch a rig node's per-instance RESTING override (default animation / loop /
 		 * skin) for the selected instance (scene mode). Only the fields present in `patch`
 		 * change; a field set to `undefined`/`''` clears that override (inherits the def). */
@@ -361,11 +377,6 @@
 		/** "Edit component in place": open the selected instance's def (`componentId`) on the
 		 * Components side of `/editor`. componentInstance only. */
 		onOpenComponentEditor?: (componentId: string) => void;
-		/** Re-pin the selected instance's `componentVersion` to the resolved def's current
-		 * version (§8.9 explicit, per-instance "update to latest"). Shown only when the
-		 * instance is outdated (its pin < the def's version). The page reconciles params
-		 * (keeps still-valid overrides, drops ones the new version removed) + persists. */
-		onUpdateInstanceToLatest?: () => void;
 		/** *Show in Flow* (Rive plan §6.2): open Invisible Flow on the node naming this placement, or
 		 * on its palette entry. componentInstance only. */
 		onShowInFlow?: (nodeId: string) => void;
@@ -377,6 +388,7 @@
 		layoutTypeIds = ['desktop', 'tablet', 'landscape', 'portrait'],
 		onDirty,
 		sceneSpace,
+		infoPageScreen = false,
 		worldCamera = false,
 		projection,
 		mirrored = false,
@@ -443,11 +455,10 @@
 		onUnlinkInstanceParam,
 		onPreviewRig,
 		onSetInstanceStateAnim,
-		onSetInstanceStateAnimLoop,
+		onSetInstanceStateAnimOption,
 		onSetInstanceRigRest,
 		onSetInstanceCueSignal,
 		onOpenComponentEditor,
-		onUpdateInstanceToLatest,
 		onShowInFlow,
 		gameType,
 		addOns,
@@ -565,26 +576,6 @@
 		const declared = new Set((instanceComponent?.params ?? []).map((p) => p.key));
 		return ENGINE_BINDING_PARAMS.filter((p) => !declared.has(p.key));
 	});
-
-	/** The version the selected instance currently renders against (its pin, falling back
-	 * to the resolved def's version when the node carries no explicit pin — an un-pinned
-	 * instance always tracks the def, so it is never outdated). */
-	const instancePinnedVersion = $derived(
-		node?.kind === 'componentInstance'
-			? (node.componentVersion ?? instanceComponent?.version)
-			: undefined,
-	);
-	/** True when the selected instance pins a version BELOW the resolved def's current
-	 * version (§8.9 outdated flag). Reuses the same version data `resolveComponent`
-	 * compares — a pin equal to (or, defensively, above) the def shows no flag, so an
-	 * up-to-date instance is byte-identical. Only meaningful in scene mode. */
-	const instanceOutdated = $derived(
-		!componentMode &&
-			node?.kind === 'componentInstance' &&
-			instanceComponent != null &&
-			node.componentVersion !== undefined &&
-			node.componentVersion < instanceComponent.version,
-	);
 
 	/** Resolve a rig BUNDLE NAME (what a `spine`-kind param stores, e.g. `fsIntroNumber`)
 	 * to the `assetKey` the `rigMeta` map is keyed by. The map's key === `RigAsset.key`
@@ -1034,15 +1025,31 @@
 	};
 	const variablesFor = (kind: string): { id: string; type: string }[] =>
 		flowVariables.filter((v) => (VARIABLE_TYPES_FOR[kind] ?? []).includes(v.type));
-	/** The engine values a number input's "from" list offers beside the Flow variables. */
+	/** The engine values an input's "from" list offers beside the Flow variables: a number follows
+	 *  any of them, a bool too (1 turns it on, 0 off — `coerceInstanceInput`). */
 	const engineInputSources = engineNumberSources();
 	const inputSourcesFor = (kind: string) => ({
 		variables: variablesFor(kind),
-		engine: kind === 'number' ? engineInputSources : [],
+		engine: kind === 'number' || kind === 'bool' ? engineInputSources : [],
 	});
-	/** This panel's own datalist ids, so two mounted panels never share one. */
-	const panelId = $props.id();
-	const variableListId = `flow-variable-sources-${panelId}`;
+	/** The inputs whose "from" is being typed by hand (the dropdown's "Custom…"). */
+	let customSourceInputs = $state<string[]>([]);
+	const isListedSource = (kind: string, source: string): boolean => {
+		const sources = inputSourcesFor(kind);
+		return (
+			sources.variables.some((v) => `var:${v.id}` === source) ||
+			sources.engine.some((e) => e.value === source)
+		);
+	};
+	const CUSTOM_SOURCE = '__custom__';
+	function pickInputSource(id: string, value: string): void {
+		if (value === CUSTOM_SOURCE) {
+			if (!customSourceInputs.includes(id)) customSourceInputs = [...customSourceInputs, id];
+			return;
+		}
+		customSourceInputs = customSourceInputs.filter((c) => c !== id);
+		onSetInputSource?.(id, value);
+	}
 	let newInputKey = $state('');
 	let newInputKind = $state<'bool' | 'number'>('bool');
 	function addValueInput(): void {
@@ -1187,6 +1194,12 @@
 	}
 
 	const hasRespin = $derived(kindCapabilities(gameType, addOns).holdAndWin);
+	/** The feeds a `source` dropdown offers beyond its own options: an info page screen's, and on a
+	 *  Hold and Win project every Hold and Win feed, so a plain Text Box can bind one. */
+	const screenSources = $derived([
+		...(infoPageScreen ? INFO_PAGE_VALUE_SOURCE_KEYS : []),
+		...(hasRespin ? HOLD_AND_WIN_VALUE_SOURCE_KEYS : []),
+	]);
 	const shownSpinProfiles = $derived(
 		hasRespin ? SPIN_PROFILES : SPIN_PROFILES.filter((p) => !p.profile.startsWith('respin')),
 	);
@@ -1814,6 +1827,42 @@
 		markDirty();
 	}
 
+	/** A rect's fill opacity, corner radius or outline width; its default clears the field. */
+	function setRectNumber(
+		n: LayoutNode,
+		key: 'fillAlpha' | 'borderRadius' | 'borderWidth' | 'slices',
+		value: number,
+		fallback: number,
+	): void {
+		if (n.kind !== 'rect' || !Number.isFinite(value)) return;
+		const v =
+			key === 'fillAlpha'
+				? Math.min(1, Math.max(0, value))
+				: key === 'slices'
+					? Math.max(1, Math.round(value))
+					: Math.max(0, value);
+		if (v === fallback) delete n[key];
+		else n[key] = v;
+		markDirty();
+	}
+
+	function setRectShape(n: LayoutNode, value: string): void {
+		if (n.kind !== 'rect') return;
+		const shape = RECT_SHAPES.find((each) => each === value);
+		if (shape) n.shape = shape;
+		else delete n.shape;
+		if (shape !== 'wedge') delete n.slices;
+		markDirty();
+	}
+
+	function setRectBorderColor(n: LayoutNode, hex: string): void {
+		if (n.kind !== 'rect') return;
+		const value = parseHex(hex);
+		if (value === undefined) return;
+		n.borderColor = value;
+		markDirty();
+	}
+
 	function hexFrom(value: number | undefined): string {
 		if (value === undefined) return '#ffffff';
 		return '#' + value.toString(16).padStart(6, '0');
@@ -2035,16 +2084,34 @@
 	 * Dropdown options for a param with baked `options`. A Hold and Win panel's `source` (one whose
 	 * options carry a Hold and Win feed) also lists every Hold and Win feed from the LIVE catalog: a
 	 * copy saved off the built-in snapshots its options, and would never offer a feed added since.
-	 * The current value is kept when it is in neither list, so a hand-set source is not shown as unset.
+	 * `screenSources` are feeds the active screen or project offers (an info page screen's, a Hold and
+	 * Win project's), added to a `source` dropdown. A `visibleSource` always offers `none` (always
+	 * visible), which a copy saved before it existed lacks. The current value is kept when it is in no list, so a hand-set source is not
+	 * shown as unset.
 	 */
-	function paramOptions(p: ComponentParam, current: unknown): string[] {
+	function paramOptions(
+		p: ComponentParam,
+		current: unknown,
+		screenSources: readonly string[] = [],
+	): string[] {
 		const baked = p.options ?? [];
-		const options =
+		const feeds =
 			p.key === 'source' && baked.some((o) => HOLD_AND_WIN_VALUE_SOURCE_KEYS.includes(o))
 				? [...new Set([...HOLD_AND_WIN_VALUE_SOURCE_KEYS, ...baked])]
-				: baked;
+				: p.key === 'visibleSource'
+					? [...new Set([VISIBLE_SOURCE_NONE, ...baked])]
+					: baked;
+		const options =
+			p.key === 'source' && feeds.length && screenSources.length
+				? [...new Set([...feeds, ...screenSources])]
+				: feeds;
 		const v = typeof current === 'string' ? current : '';
 		return v && !options.includes(v) ? [...options, v] : options;
+	}
+
+	/** What a dropdown option reads as: a `visibleSource` feed by its label, anything else as is. */
+	function optionLabel(p: ComponentParam, opt: string): string {
+		return p.key === 'visibleSource' ? (VISIBILITY_SOURCE_LABELS[opt] ?? opt) : opt;
 	}
 
 	/** Dropdown options for a repeater's `source`: the catalog of registered lists, plus the node's
@@ -2153,6 +2220,15 @@
 		if (n.kind !== 'sprite') return;
 		if (isSliceMode(mode)) n.slice = mode;
 		else delete n.slice;
+		markDirty();
+	}
+
+	function setBoxFitAxis(n: LayoutNode, axis: 'x' | 'y', on: boolean): void {
+		if (n.kind !== 'sprite') return;
+		const axes = { ...spriteBoxFitAxes(n.boxFit), [axis]: on };
+		const boxFit = spriteBoxFitOf(axes.x, axes.y);
+		if (boxFit) n.boxFit = boxFit;
+		else delete n.boxFit;
 		markDirty();
 	}
 
@@ -2275,21 +2351,36 @@
 	 * variable) — only then do button-state rig animations apply at runtime. */
 	const isInteractiveComponent = $derived(componentParams.some((p) => p.key === 'action'));
 
+	/** The per-state playback ticks, shown after each state's animation picker. */
+	const STATE_ANIM_OPTIONS: readonly { key: StateAnimOption; label: string; tip: string }[] = [
+		{ key: 'loop', label: 'loop', tip: 'Repeat the clip for as long as the state lasts.' },
+		{
+			key: 'playToEnd',
+			label: 'play to end',
+			tip: 'Play the clip once, in full, every time the state starts — even when the state ends first (a press lasts about 100 ms). Turns loop off.',
+		},
+	];
+
 	function stateAnimOf(n: RigNode, key: ButtonAnimState) {
 		return n.stateAnimations?.[key];
 	}
 	function setStateAnim(n: RigNode, key: ButtonAnimState, animation: string): void {
 		const map: ButtonStateAnimations = { ...(n.stateAnimations ?? {}) };
 		const trimmed = animation.trim();
-		if (trimmed) map[key] = { animation: trimmed, loop: map[key]?.loop };
+		if (trimmed) map[key] = { ...map[key], animation: trimmed };
 		else delete map[key];
 		n.stateAnimations = Object.keys(map).length ? map : undefined;
 		markDirty();
 	}
-	function setStateAnimLoop(n: RigNode, key: ButtonAnimState, loop: boolean): void {
+	function setStateAnimOption(
+		n: RigNode,
+		key: ButtonAnimState,
+		option: StateAnimOption,
+		on: boolean,
+	): void {
 		const cur = n.stateAnimations?.[key];
 		if (!cur) return;
-		n.stateAnimations = { ...n.stateAnimations, [key]: { ...cur, loop: loop || undefined } };
+		n.stateAnimations = { ...n.stateAnimations, [key]: withStateAnimOption(cur, option, on) };
 		markDirty();
 	}
 </script>
@@ -2714,6 +2805,11 @@
 					</li>
 				{/each}
 				{#each valueInputRows as input (input.id)}
+					{@const sources = inputSourcesFor(input.kind)}
+					{@const source = input.source ?? ''}
+					{@const custom =
+						customSourceInputs.includes(input.id) ||
+						(!!source && !isListedSource(input.kind, source))}
 					<li class="var-row">
 						<div class="var-row-head">
 							<span class="var-icon" aria-hidden="true">{input.kind === 'bool' ? '◐' : '#'}</span>
@@ -2763,36 +2859,50 @@
 							{/if}
 							<label
 								class="input-default"
-								title="An engine value this input follows in game (winAmount, balance…), the same names Bind to value offers, or a Flow variable (var:score). Empty: Flow sets it."
+								title={input.kind === 'bool'
+									? 'The game value this input follows in game: a Flow variable, or an engine value (1 turns it on, 0 off). None: Flow sets it.'
+									: 'The game value this input follows in game: a Flow variable or an engine value. None: Flow sets it.'}
 							>
 								from
-								<input
-									type="text"
-									value={input.source ?? ''}
-									placeholder="engine value or var:…"
-									list={variablesFor(input.kind).length || input.kind === 'number'
-										? `${variableListId}-${input.kind}`
-										: undefined}
-									onchange={(e) => onSetInputSource?.(input.id, e.currentTarget.value)}
-								/>
+								<select
+									class="input-source"
+									value={custom ? CUSTOM_SOURCE : source}
+									onchange={(e) => pickInputSource(input.id, e.currentTarget.value)}
+								>
+									<option value="">(none — Flow sets it)</option>
+									{#if sources.variables.length}
+										<optgroup label="Flow variables">
+											{#each sources.variables as v (v.id)}
+												<option value={`var:${v.id}`}>{v.id} ({v.type})</option>
+											{/each}
+										</optgroup>
+									{/if}
+									{#if sources.engine.length}
+										<optgroup label="Engine values">
+											{#each sources.engine as option (option.value)}
+												<option value={option.value} title={option.note}
+													>{option.label} · {option.value}</option
+												>
+											{/each}
+										</optgroup>
+									{/if}
+									<option value={CUSTOM_SOURCE}>Custom…</option>
+								</select>
 							</label>
+							{#if custom}
+								<input
+									class="input-source-custom"
+									type="text"
+									value={source}
+									placeholder="engine value or var:…"
+									aria-label="Custom source"
+									onchange={(e) => onSetInputSource?.(input.id, e.currentTarget.value.trim())}
+								/>
+							{/if}
 						</div>
 					</li>
 				{/each}
 			</ul>
-			{#each ['number', 'bool', 'text'] as kind (kind)}
-				{@const sources = inputSourcesFor(kind)}
-				{#if sources.variables.length || sources.engine.length}
-					<datalist id={`${variableListId}-${kind}`}>
-						{#each sources.variables as v (v.id)}
-							<option value={`var:${v.id}`}>{v.id} ({v.type})</option>
-						{/each}
-						{#each sources.engine as source (source.value)}
-							<option value={source.value}>{source.label}</option>
-						{/each}
-					</datalist>
-				{/if}
-			{/each}
 		{/if}
 		<div class="row">
 			<label class="field">
@@ -2904,7 +3014,7 @@
 						>
 							<option value="">{inheritHint(p)}</option>
 							{#each paramOptions(p, projectDefaultOf(p.key)) as opt (opt)}
-								<option value={opt}>{opt}</option>
+								<option value={opt}>{optionLabel(p, opt)}</option>
 							{/each}
 						</select>
 					{:else if p.kind === 'boolean'}
@@ -3166,7 +3276,7 @@
 			{#if componentDefs.length > 0}
 				<!-- Swap the component this placement draws — a Pot Meter for the project's own Pot copy,
 				     a bar's tile for the project's Jackpot Tile (Phase 12c) — keeping its position and
-				     params. The pin is dropped, so it draws the new component's latest version. -->
+				     params. -->
 				<div class="row">
 					<label
 						class="field wide"
@@ -3178,7 +3288,6 @@
 							onchange={(e) => {
 								if (node.kind !== 'componentInstance') return;
 								node.componentId = e.currentTarget.value;
-								delete node.componentVersion;
 								markDirty();
 							}}
 						>
@@ -3194,23 +3303,8 @@
 			{/if}
 			{#if instanceComponent}
 				<p class="muted small">
-					<strong>{instanceComponent.name}</strong> · {instanceComponent.scope} · pinned v{node.componentVersion ??
-						instanceComponent.version}
+					<strong>{instanceComponent.name}</strong> · {instanceComponent.scope} · v{instanceComponent.version}
 				</p>
-				{#if instanceOutdated}
-					<div class="outdated">
-						<p class="outdated-msg">
-							Component v{instanceComponent.version} available (instance pinned v{node.componentVersion})
-						</p>
-						<button
-							class="ghost-sm"
-							onclick={() => onUpdateInstanceToLatest?.()}
-							title="Re-pin THIS instance to the component's latest version. Keeps your param overrides where the param still exists; drops overrides for params the new version removed. Per-instance only — never affects other instances."
-						>
-							↑ Update to latest (v{instanceComponent.version})
-						</button>
-					</div>
-				{/if}
 				{#snippet paramField(p: ComponentParam)}
 					<label class="field wide">
 						<span>{p.label ?? `${p.key} (${p.kind})`}</span>
@@ -3234,8 +3328,8 @@
 								onchange={(e) => onSetInstanceParam?.(p.key, e.currentTarget.value || undefined)}
 							>
 								<option value="">(inherit default)</option>
-								{#each paramOptions(p, instanceParamValue(node, p.key)) as opt (opt)}
-									<option value={opt}>{opt}</option>
+								{#each paramOptions(p, instanceParamValue(node, p.key), screenSources) as opt (opt)}
+									<option value={opt}>{optionLabel(p, opt)}</option>
 								{/each}
 							</select>
 						{:else if p.kind === 'boolean'}
@@ -3656,16 +3750,24 @@
 													/>
 												{/if}
 											</label>
-											<label class="field check">
-												<input
-													type="checkbox"
-													checked={ov?.loop ?? false}
-													disabled={!ov}
-													onchange={(e) =>
-														onSetInstanceStateAnimLoop?.(sp.id, st.key, e.currentTarget.checked)}
-												/>
-												<span>loop</span>
-											</label>
+											{#each STATE_ANIM_OPTIONS as opt (opt.key)}
+												<label class="field check">
+													<input
+														type="checkbox"
+														checked={ov?.[opt.key] ?? false}
+														disabled={!ov}
+														onchange={(e) =>
+															onSetInstanceStateAnimOption?.(
+																sp.id,
+																st.key,
+																opt.key,
+																e.currentTarget.checked,
+															)}
+													/>
+													<span>{opt.label}</span>
+													<InfoTip>{opt.tip}</InfoTip>
+												</label>
+											{/each}
 										</div>
 									{/each}
 								{/if}
@@ -4342,6 +4444,7 @@
 	{/if}
 
 	{#if node.kind === 'sprite'}
+		{@const boxFitAxes = spriteBoxFitAxes(node.boxFit)}
 		<section>
 			<h3>Sprite</h3>
 			<div class="row">
@@ -4382,18 +4485,43 @@
 					{/if}
 				</label>
 			</div>
+			<div class="row">
+				<label class="field check">
+					<input
+						type="checkbox"
+						checked={boxFitAxes.x}
+						onchange={(e) => setBoxFitAxis(node, 'x', e.currentTarget.checked)}
+					/>
+					<span>Fill X</span>
+				</label>
+				<label class="field check">
+					<input
+						type="checkbox"
+						checked={boxFitAxes.y}
+						onchange={(e) => setBoxFitAxis(node, 'y', e.currentTarget.checked)}
+					/>
+					<span>Fill Y</span>
+					<InfoTip
+						>Which sides of width × height the image fills. Both: it stretches to the box. One: that
+						side fills and the other keeps the image's proportions. Neither: the image draws at its
+						original size.</InfoTip
+					>
+				</label>
+			</div>
 			<label class="field check">
 				<input
 					type="checkbox"
 					checked={node.keepAspect === true}
+					disabled={node.boxFit !== undefined}
 					onchange={(e) => setKeepAspect(node, e.currentTarget.checked)}
 				/>
 				<span>Keep image ratio</span>
+				<InfoTip
+					>With Fill X and Fill Y on, the image fits inside width × height without stretching, so a
+					frame of another shape (picked per instance through an exposed image) keeps its own
+					proportions.</InfoTip
+				>
 			</label>
-			<p class="muted small">
-				The image fits inside width × height without stretching, so a frame of another shape (picked
-				per instance through an exposed image) keeps its own proportions.
-			</p>
 			<div class="row">
 				<label class="field wide">
 					<span>9-slice</span>
@@ -4907,16 +5035,19 @@
 									/>
 								{/if}
 							</label>
-							<label class="field check">
-								<input
-									type="checkbox"
-									checked={cur?.loop ?? false}
-									disabled={!cur}
-									onchange={(e) =>
-										setStateAnimLoop(node as RigNode, st.key, e.currentTarget.checked)}
-								/>
-								<span>loop</span>
-							</label>
+							{#each STATE_ANIM_OPTIONS as opt (opt.key)}
+								<label class="field check">
+									<input
+										type="checkbox"
+										checked={cur?.[opt.key] ?? false}
+										disabled={!cur}
+										onchange={(e) =>
+											setStateAnimOption(node as RigNode, st.key, opt.key, e.currentTarget.checked)}
+									/>
+									<span>{opt.label}</span>
+									<InfoTip>{opt.tip}</InfoTip>
+								</label>
+							{/each}
 						</div>
 					{/each}
 				{:else}
@@ -5836,6 +5967,87 @@
 					<ColorField value={hexFrom(node.color)} onchange={(hex) => setRectColor(node, hex)} />
 				</label>
 			</div>
+			<div class="row">
+				<label class="field">
+					<span>shape</span>
+					<select
+						value={node.shape ?? ''}
+						onchange={(e) => setRectShape(node, e.currentTarget.value)}
+					>
+						<option value="">rectangle</option>
+						<option value="wedge">wedge (a wheel slice)</option>
+						<option value="triangle">triangle (pointing down)</option>
+					</select>
+				</label>
+				{#if node.shape === 'wedge'}
+					<label class="field">
+						<span>slices in the circle</span>
+						<input
+							type="number"
+							step="1"
+							min="1"
+							value={node.slices ?? 1}
+							oninput={(e) => setRectNumber(node, 'slices', e.currentTarget.valueAsNumber, 1)}
+						/>
+					</label>
+					{#if componentMode && componentParams.length > 0}
+						<label class="field">
+							<span>slices ← param</span>
+							<select
+								value={node.paramBindings?.['slices'] ?? ''}
+								onchange={(e) => setParamBinding(node, 'slices', e.currentTarget.value)}
+							>
+								<option value="">(none)</option>
+								{#each paramsForKinds(['number']) as p (p.key)}
+									<option value={p.key}>{p.key}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+				{/if}
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>fill opacity</span>
+					<input
+						type="number"
+						step="0.05"
+						min="0"
+						max="1"
+						value={node.fillAlpha ?? 1}
+						oninput={(e) => setRectNumber(node, 'fillAlpha', e.currentTarget.valueAsNumber, 1)}
+					/>
+				</label>
+				<label class="field">
+					<span>corner radius</span>
+					<input
+						type="number"
+						step="1"
+						min="0"
+						value={node.borderRadius ?? 0}
+						oninput={(e) => setRectNumber(node, 'borderRadius', e.currentTarget.valueAsNumber, 0)}
+					/>
+				</label>
+			</div>
+			<div class="row">
+				<label class="field">
+					<span>outline width</span>
+					<input
+						type="number"
+						step="1"
+						min="0"
+						value={node.borderWidth ?? 0}
+						oninput={(e) => setRectNumber(node, 'borderWidth', e.currentTarget.valueAsNumber, 0)}
+					/>
+				</label>
+				<label class="field">
+					<span>outline colour</span>
+					<ColorField
+						value={hexFrom(node.borderColor ?? 0)}
+						onchange={(hex) => setRectBorderColor(node, hex)}
+					/>
+				</label>
+			</div>
 			<p class="muted small">
 				Opacity is the <strong>Transform → alpha</strong> above (0 = transparent, 1 = solid).
 			</p>
@@ -6450,21 +6662,6 @@
 		color: #f0c878;
 		border-color: #3a3020;
 	}
-	.outdated {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		margin: 6px 0 4px;
-		padding: 8px;
-		border: 1px solid #4a3a1a;
-		border-radius: 4px;
-		background: #2a2210;
-	}
-	.outdated-msg {
-		margin: 0;
-		font-size: 11px;
-		color: #f0c878;
-	}
 	.kind.role {
 		text-transform: none;
 		letter-spacing: 0;
@@ -6921,8 +7118,11 @@
 		color: #8b93a1;
 	}
 	.input-default input[type='number'],
-	.input-default input[type='text'] {
+	.input-source-custom {
 		width: 90px;
+	}
+	.input-source {
+		max-width: 180px;
 	}
 	.add-param {
 		display: flex;

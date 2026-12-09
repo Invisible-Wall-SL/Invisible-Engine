@@ -8,12 +8,30 @@ import {
 	TEXT_SOURCE_KEYS,
 	VALUE_SOURCE_KEYS,
 	VISIBILITY_SOURCE_KEYS,
+	VISIBLE_SOURCE_NONE,
 	type SignalScopeKind,
 } from './componentCatalog';
+import {
+	INFO_RULE_BLOCK_HEIGHT,
+	INFO_RULE_BLOCK_WIDTH,
+	INFO_RULE_BODY_SIZE,
+	INFO_RULE_HEADING_SIZE,
+	INFO_RULE_ICON_SIZE,
+	INFO_RULE_TEXT_WIDTH,
+	INFO_RULE_TEXT_X,
+} from './infoRuleCard';
 import { kindCapabilities, type KindCapabilityConfig } from './kindCapabilities';
 import { POT_SKIN_PARAMS } from './potSkin';
 import { WHEEL_SKIN_PARAMS } from './wheelSkin';
-import { SM_ANY_STATE, type ComponentDef, type ComponentParam, type LayoutNode } from './types';
+import {
+	SM_ANY_STATE,
+	type ComponentDef,
+	type ComponentParam,
+	type ContainerNode,
+	type LayoutNode,
+	type RectNode,
+	type ValueBinding,
+} from './types';
 
 /**
  * Built-in component defs — the code path that makes a {@link ComponentDef}
@@ -324,6 +342,23 @@ const TEXT_BOX_LAYOUT_BINDINGS: Record<string, string> = {
 };
 
 /**
+ * A text node's weight and outline as per-instance params. None has a default, so a Text Box that
+ * sets none draws exactly as before; the Hold and Win banner screens set all three to match the
+ * coded banner (Arial bold, black outline).
+ */
+const TEXT_OUTLINE_BINDINGS: Record<string, string> = {
+	'style.fontWeight': 'fontWeight',
+	'style.stroke.color': 'strokeColor',
+	'style.stroke.width': 'strokeWidth',
+};
+
+const TEXT_OUTLINE_PARAMS: ComponentParam[] = [
+	{ key: 'fontWeight', kind: 'string', options: ['normal', 'bold'], label: 'font weight' },
+	{ key: 'strokeColor', kind: 'color', label: 'outline colour' },
+	{ key: 'strokeWidth', kind: 'number', label: 'outline width (blank = none)' },
+];
+
+/**
  * The editor controls for {@link TEXT_BOX_LAYOUT_BINDINGS}. Unset `boxWidth` ⇒ no box ⇒ the text
  * auto-sizes exactly as it did before (parity), so these are additive on any component.
  *
@@ -400,6 +435,7 @@ export const TEXT_BOX_DEF: ComponentDef = {
 					'style.fontFamily': 'fontFamily',
 					'style.fontSize': 'fontSize',
 					'style.fill': 'fill',
+					...TEXT_OUTLINE_BINDINGS,
 					// Text-box layout (§text-box model): a boxWidth turns the node into a fixed box
 					// the glyphs align inside (H via align across width, V via verticalAlign across
 					// height), auto-shrinking the font when autoFit — per instance. Unset boxWidth ⇒
@@ -416,6 +452,7 @@ export const TEXT_BOX_DEF: ComponentDef = {
 		{ key: 'fontSize', kind: 'number', default: TEXT_BOX_FONT_SIZE },
 		{ key: 'fill', kind: 'color', default: HUD_FILL },
 		{ key: 'countUp', kind: 'boolean', default: false },
+		...TEXT_OUTLINE_PARAMS,
 		// No alignment defaults: a Text Box is placed by its own anchor, and its historical
 		// unset-align behaviour is the parity baseline for every already-authored instance.
 		...textBoxLayoutParams(),
@@ -2016,6 +2053,349 @@ export const OPTION_CARD_DEF: ComponentDef = {
 	signals: [{ key: 'select', note: 'Fired when the tile is pressed (pick this option).' }],
 };
 
+// ─── Info page cards (`docs/design/game-info-pages.md` §4) ────────────────────────────────────────
+//
+// The item cards the seeded info screens (`infoScreens.ts`) repeat: a paying symbol, a rules block,
+// a payline. PLAIN nodes (the payline's mini board aside), each text bound to a font, size and
+// colour param so an author restyles the cards on the Components side; every value is fed per item
+// by the `infoPaytable` / `infoBlocks:<page>` / `infoPaylines` sources, already translated.
+
+/** The info cards' gold: the coded info page's default accent (`InfoOverlay`'s `0xffd24a`). */
+export const INFO_ACCENT_FILL = 0xffd24a;
+export const INFO_SYMBOL_ROW_WIDTH = 330;
+export const INFO_SYMBOL_ROW_HEIGHT = 130;
+const INFO_SYMBOL_ICON_SIZE = 104;
+/** A rig's bounds are tight to its art, so at an equal box it reads bigger than a padded sprite
+ *  (the coded page's `RIG_ICON_FILL`). */
+const INFO_RIG_ICON_FILL = 0.55;
+export const PAYLINE_GRID_WIDTH = 220;
+export const PAYLINE_GRID_HEIGHT = 110;
+
+/** The rig twin of a card's icon sprite: a symbol whose static art is a rig plays it here. */
+const infoIconRig = (
+	id: string,
+	x: number,
+	y: number,
+	size: number,
+	valueBindings?: ValueBinding[],
+): LayoutNode => ({
+	id,
+	label: 'Icon rig',
+	kind: 'spine',
+	x,
+	y,
+	anchor: { x: 0.5, y: 0.5 },
+	assetKey: '',
+	width: size * INFO_RIG_ICON_FILL,
+	height: size * INFO_RIG_ICON_FILL,
+	loop: true,
+	paramBindings: { assetKey: 'iconRig', defaultAnimation: 'iconAnimation' },
+	...(valueBindings ? { valueBindings } : {}),
+});
+
+/** A number param added as it is (identity, unclamped) to `target`, or multiplied in (`scale`). */
+const byParam = (target: ValueBinding['target'], param: string): ValueBinding => ({
+	target,
+	param,
+	inMin: 0,
+	inMax: 1,
+	outMin: 0,
+	outMax: 1,
+	clamp: false,
+});
+/** The `infoRuleBlock` picture's place and size, fed per block (`infoRuleBlockLayout`). */
+const INFO_RULE_PICTURE_BINDINGS: ValueBinding[] = [
+	byParam('x', 'pictureX'),
+	byParam('y', 'pictureY'),
+	byParam('scale', 'pictureScale'),
+];
+/** The `infoRuleBlock` texts' offset beside or under the picture. */
+const INFO_RULE_TEXT_BINDINGS: ValueBinding[] = [byParam('x', 'textX'), byParam('y', 'textY')];
+
+/** The icon params every info card takes from its item — a sprite region, or a rig and animation. */
+const INFO_ICON_PARAMS: ComponentParam[] = [
+	{ key: 'iconKey', kind: 'string', engineProvided: true },
+	{ key: 'iconRig', kind: 'string', engineProvided: true },
+	{ key: 'iconAnimation', kind: 'string', engineProvided: true },
+];
+
+/**
+ * One PAYING SYMBOL of the paytable page: its static art and its pays at the current bet, one line
+ * per count (`x5   $10.00`), as the coded page lists them. `pay5`…`pay2` carry each count's amount
+ * alone, for an author who lays the counts out in their own text boxes.
+ */
+export const INFO_SYMBOL_ROW_DEF: ComponentDef = {
+	id: 'infoSymbolRow',
+	name: 'Info Symbol Row',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	// Kind-gated: a paytable row, offered with the info screens to a kind with a board of paying
+	// symbols (every slot kind, match-3). Palette only: the info page seeds place it on any kind.
+	capability: 'board',
+	root: {
+		id: 'infoSymbolRow-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'infoSymbolRow-plate',
+				label: 'Plate',
+				kind: 'rect',
+				x: INFO_SYMBOL_ROW_WIDTH * 0.5,
+				y: INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				width: INFO_SYMBOL_ROW_WIDTH,
+				height: INFO_SYMBOL_ROW_HEIGHT,
+				color: 0x000000,
+				alpha: 0.25,
+				borderRadius: 16,
+				paramBindings: { color: 'plateColor' },
+			},
+			{
+				id: 'infoSymbolRow-icon',
+				label: 'Icon',
+				kind: 'sprite',
+				x: 20 + INFO_SYMBOL_ICON_SIZE * 0.5,
+				y: INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				assetKey: '',
+				width: INFO_SYMBOL_ICON_SIZE,
+				height: INFO_SYMBOL_ICON_SIZE,
+				paramBindings: { assetKey: 'iconKey' },
+			},
+			infoIconRig(
+				'infoSymbolRow-rig',
+				20 + INFO_SYMBOL_ICON_SIZE * 0.5,
+				INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				INFO_SYMBOL_ICON_SIZE,
+			),
+			{
+				id: 'infoSymbolRow-payouts',
+				label: 'Payouts',
+				kind: 'text',
+				x: 40 + INFO_SYMBOL_ICON_SIZE,
+				y: INFO_SYMBOL_ROW_HEIGHT * 0.5,
+				anchor: { x: 0, y: 0.5 },
+				text: 'x5   0.00\nx4   0.00\nx3   0.00',
+				style: {
+					fontFamily: HUD_FONT_FAMILY,
+					fontSize: 26,
+					fontWeight: '600',
+					fill: HUD_FILL,
+					lineHeight: 34,
+				},
+				paramBindings: {
+					text: 'payouts',
+					'style.fontFamily': 'fontFamily',
+					'style.fontSize': 'fontSize',
+					'style.fill': 'textColor',
+				},
+				preview: { style: 'text', textParam: 'payouts' },
+			},
+		],
+	},
+	params: [
+		{ key: 'fontFamily', kind: 'string', default: HUD_FONT_FAMILY, label: 'font' },
+		{ key: 'fontSize', kind: 'number', default: 26 },
+		{ key: 'textColor', kind: 'color', default: HUD_FILL, label: 'text colour' },
+		{ key: 'plateColor', kind: 'color', default: 0x000000, label: 'plate colour' },
+		{ key: 'symbol', kind: 'string', engineProvided: true },
+		...INFO_ICON_PARAMS,
+		{ key: 'payouts', kind: 'string', engineProvided: true },
+		{ key: 'pay5', kind: 'string', engineProvided: true },
+		{ key: 'pay4', kind: 'string', engineProvided: true },
+		{ key: 'pay3', kind: 'string', engineProvided: true },
+		{ key: 'pay2', kind: 'string', engineProvided: true },
+	],
+};
+
+/**
+ * One BLOCK of a rules page: its heading (the figure appended, as the coded page prints it), its
+ * wrapping body, and its picture — a symbol's art or an atlas region — left, right or above the
+ * text at its authored size. The authored pose is a medium picture on the left; each block's
+ * `pictureX` / `pictureY` / `pictureScale` / `textX` / `textY` / `textWidth` move it from there
+ * (`infoPages.ts` `infoRuleBlockLayout`). Heights differ with the text, so the seeded rules screen
+ * stacks these in a MEASURED, scrolling column — never shrunk.
+ */
+export const INFO_RULE_BLOCK_DEF: ComponentDef = {
+	id: 'infoRuleBlock',
+	name: 'Info Rule Block',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	// Kind-gated: a rules card, offered with the info screens to a kind with a board (every slot
+	// kind, match-3). Palette only: the info page seeds place it on any kind.
+	capability: 'board',
+	root: {
+		id: 'infoRuleBlock-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'infoRuleBlock-spacer',
+				label: 'Width',
+				kind: 'rect',
+				x: INFO_RULE_BLOCK_WIDTH * 0.5,
+				y: INFO_RULE_BLOCK_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				width: INFO_RULE_BLOCK_WIDTH,
+				height: INFO_RULE_BLOCK_HEIGHT,
+				color: 0x000000,
+				alpha: 0,
+			},
+			{
+				id: 'infoRuleBlock-icon',
+				label: 'Picture',
+				kind: 'sprite',
+				x: INFO_RULE_ICON_SIZE * 0.5,
+				y: INFO_RULE_ICON_SIZE * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				assetKey: '',
+				width: INFO_RULE_ICON_SIZE,
+				height: INFO_RULE_ICON_SIZE,
+				keepAspect: true,
+				paramBindings: { assetKey: 'iconKey', region: 'pictureFrame' },
+				valueBindings: INFO_RULE_PICTURE_BINDINGS,
+			},
+			infoIconRig(
+				'infoRuleBlock-rig',
+				INFO_RULE_ICON_SIZE * 0.5,
+				INFO_RULE_ICON_SIZE * 0.5,
+				INFO_RULE_ICON_SIZE,
+				INFO_RULE_PICTURE_BINDINGS,
+			),
+			{
+				id: 'infoRuleBlock-heading',
+				label: 'Heading',
+				kind: 'text',
+				x: INFO_RULE_TEXT_X,
+				y: 0,
+				anchor: { x: 0, y: 0 },
+				text: 'HEADING',
+				style: {
+					fontFamily: HUD_FONT_FAMILY,
+					fontSize: INFO_RULE_HEADING_SIZE,
+					fontWeight: '700',
+					fill: INFO_ACCENT_FILL,
+					wordWrap: true,
+					wordWrapWidth: INFO_RULE_TEXT_WIDTH,
+				},
+				paramBindings: {
+					text: 'heading',
+					'style.fontFamily': 'fontFamily',
+					'style.fontSize': 'headingSize',
+					'style.fill': 'headingColor',
+					'style.wordWrapWidth': 'textWidth',
+				},
+				valueBindings: INFO_RULE_TEXT_BINDINGS,
+				preview: { style: 'text', textParam: 'heading' },
+			},
+			{
+				id: 'infoRuleBlock-body',
+				label: 'Body',
+				kind: 'text',
+				x: INFO_RULE_TEXT_X,
+				y: INFO_RULE_HEADING_SIZE * 1.6,
+				anchor: { x: 0, y: 0 },
+				text: 'The rule, in a sentence or two.',
+				style: {
+					fontFamily: HUD_FONT_FAMILY,
+					fontSize: INFO_RULE_BODY_SIZE,
+					fontWeight: '500',
+					fill: HUD_FILL,
+					wordWrap: true,
+					wordWrapWidth: INFO_RULE_TEXT_WIDTH,
+					lineHeight: INFO_RULE_BODY_SIZE * 1.3,
+				},
+				paramBindings: {
+					text: 'body',
+					'style.fontFamily': 'fontFamily',
+					'style.fontSize': 'bodySize',
+					'style.fill': 'textColor',
+					'style.wordWrapWidth': 'textWidth',
+				},
+				valueBindings: INFO_RULE_TEXT_BINDINGS,
+				preview: { style: 'text', textParam: 'body' },
+			},
+		],
+	},
+	params: [
+		{ key: 'fontFamily', kind: 'string', default: HUD_FONT_FAMILY, label: 'font' },
+		{ key: 'headingSize', kind: 'number', default: INFO_RULE_HEADING_SIZE, label: 'heading size' },
+		{ key: 'bodySize', kind: 'number', default: INFO_RULE_BODY_SIZE, label: 'body size' },
+		{ key: 'headingColor', kind: 'color', default: INFO_ACCENT_FILL, label: 'heading colour' },
+		{ key: 'textColor', kind: 'color', default: HUD_FILL, label: 'body colour' },
+		{ key: 'heading', kind: 'string', engineProvided: true },
+		{ key: 'body', kind: 'string', engineProvided: true },
+		...INFO_ICON_PARAMS,
+		{ key: 'pictureFrame', kind: 'string', engineProvided: true },
+		...(['pictureX', 'pictureY', 'pictureScale', 'textX', 'textY', 'textWidth'] as const).map(
+			(key): ComponentParam => ({ key, kind: 'number', engineProvided: true }),
+		),
+	],
+};
+
+/**
+ * One PAYLINE: the line's cell in each reel lit on a mini board, in the line's colour, its number
+ * beside it. The board is the coded `PaylineGrid` part (a board of any reels × rows is not a fixed
+ * node tree), fitted inside the card's `width` × `height`.
+ */
+export const PAYLINE_GRID_DEF: ComponentDef = {
+	id: 'paylineGrid',
+	name: 'Payline Grid',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	// Kind-gated (a payline diagram: offered with the info screens, to a kind with a board — every
+	// slot kind, as the kind's win model can change in the config). Palette only.
+	capability: 'board',
+	root: {
+		id: 'paylineGrid-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'paylineGrid-plate',
+				label: 'Plate',
+				kind: 'rect',
+				x: PAYLINE_GRID_WIDTH * 0.5,
+				y: PAYLINE_GRID_HEIGHT * 0.5,
+				anchor: { x: 0.5, y: 0.5 },
+				width: PAYLINE_GRID_WIDTH,
+				height: PAYLINE_GRID_HEIGHT,
+				color: 0x000000,
+				alpha: 0,
+				paramBindings: { color: 'plateColor' },
+			},
+			{
+				id: 'paylineGrid-board',
+				label: 'Board',
+				kind: 'container',
+				x: 0,
+				y: 0,
+				bind: { component: 'PaylineGrid' },
+				preview: { w: PAYLINE_GRID_WIDTH, h: PAYLINE_GRID_HEIGHT, style: 'tile' },
+				children: [],
+			},
+		],
+	},
+	params: [
+		{ key: 'width', kind: 'number', default: PAYLINE_GRID_WIDTH, label: 'board box width' },
+		{ key: 'height', kind: 'number', default: PAYLINE_GRID_HEIGHT, label: 'board box height' },
+		{ key: 'offColor', kind: 'color', default: 0x3a3a3a, label: 'unlit cell colour' },
+		{ key: 'plateColor', kind: 'color', default: 0x000000, label: 'plate colour' },
+		{ key: 'fontFamily', kind: 'string', default: HUD_FONT_FAMILY, label: 'font' },
+		{ key: 'index', kind: 'string', engineProvided: true },
+		{ key: 'pattern', kind: 'string', engineProvided: true },
+		{ key: 'rows', kind: 'number', engineProvided: true },
+		{ key: 'color', kind: 'color', default: INFO_ACCENT_FILL, engineProvided: true },
+	],
+};
+
 // ─── Segmented counter (a count-mode repeater, `RepeaterNode.count`) ─────────────────────────────
 //
 // One segment per spin of a count the engine feeds (respins, free spins), lit while the spins left
@@ -2256,12 +2636,28 @@ const HW_CAPTION_SIZE = 22;
 /** Gold — the jackpot / total figures. */
 const HW_VALUE_FILL = 0xffd35c;
 
+/**
+ * How a Hold and Win panel (the Jackpot Tile, the Total Win Bar) draws its caption and value: the
+ * Hold and Win template copies it to draw the same panels as plain nodes.
+ */
+export const HOLD_AND_WIN_PANEL_STYLE = {
+	fontFamily: HUD_FONT_FAMILY,
+	captionSize: HW_CAPTION_SIZE,
+	captionFill: HUD_FILL,
+	valueSize: HW_FONT_SIZE,
+	valueFill: HW_VALUE_FILL,
+	/** The caption's and the value's y, as fractions of the panel's height. */
+	captionY: -0.2,
+	valueY: 0.18,
+} as const;
+
 const HW_SOURCE_PARAM_OPTIONS = [
 	...HOLD_AND_WIN_VALUE_SOURCE_KEYS,
 	...PLATFORM_JACKPOT_VALUE_SOURCE_KEYS,
 	...VALUE_SOURCE_KEYS,
 ];
 const HW_VISIBILITY_OPTIONS = [
+	VISIBLE_SOURCE_NONE,
 	...HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS,
 	...PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS,
 	...VISIBILITY_SOURCE_KEYS,
@@ -2322,7 +2718,7 @@ const holdAndWinPanel = (panel: HoldAndWinPanel): ComponentDef => ({
 				label: 'Caption',
 				kind: 'text',
 				x: 0,
-				y: -panel.height * 0.2,
+				y: panel.height * HOLD_AND_WIN_PANEL_STYLE.captionY,
 				anchor: { x: 0.5, y: 0.5 },
 				text: panel.caption,
 				style: { fontFamily: HUD_FONT_FAMILY, fontSize: HW_CAPTION_SIZE, fill: HUD_FILL },
@@ -2338,7 +2734,7 @@ const holdAndWinPanel = (panel: HoldAndWinPanel): ComponentDef => ({
 				label: 'Value',
 				kind: 'text',
 				x: 0,
-				y: panel.height * 0.18,
+				y: panel.height * HOLD_AND_WIN_PANEL_STYLE.valueY,
 				anchor: { x: 0.5, y: 0.5 },
 				text: panel.sample,
 				style: { fontFamily: HUD_FONT_FAMILY, fontSize: HW_FONT_SIZE, fill: HW_VALUE_FILL },
@@ -2531,9 +2927,9 @@ export const TOTAL_WIN_BAR_DEF: ComponentDef = {
 	standsFor: 'TotalWinBarPart',
 };
 
-const JACKPOT_TIERS = ['mini', 'minor', 'major', 'grand'] as const;
+export const JACKPOT_TIERS = ['mini', 'minor', 'major', 'grand'] as const;
 /** Tile pitch in the bar — a tile plus a 16px gap. */
-const JACKPOT_TILE_PITCH = 256;
+export const JACKPOT_TILE_PITCH = 256;
 
 /**
  * MINI · MINOR · MAJOR · GRAND, each a nested {@link JACKPOT_TILE_DEF} fed `jackpot.<tier>` — the
@@ -2841,6 +3237,270 @@ export const WHEEL_DEF: ComponentDef = {
 	standsFor: 'HoldAndWinWheelPart',
 };
 
+/** The coded wheel's radius (`HoldAndWinWheelPart`'s default), what the Prize Wheel is drawn at. */
+const WHEEL_RADIUS = 220;
+const WHEEL_SIZE = WHEEL_RADIUS * 2;
+/** The coded segment and pointer outline. */
+const WHEEL_EDGE = 0x1a1a1a;
+const WHEEL_GOLD = 0xffd24a;
+
+/** A Wheel Segment's nine looks, in `wheel.prize.<n>.look` order (`wheelPrizeLook`): the coded
+ *  wheel's colours. */
+const WHEEL_SEGMENT_LOOKS = [
+	{ id: 'prize', label: 'Prize (1st, 3rd…)', color: 0x2f8fd0 },
+	{ id: 'prizeAlt', label: 'Prize (2nd, 4th…)', color: 0x1f6fb0 },
+	{ id: 'boost', label: 'Coin boost (1st, 3rd…)', color: 0x9a5fe8 },
+	{ id: 'boostAlt', label: 'Coin boost (2nd, 4th…)', color: 0x7a3fd0 },
+	{ id: 'mini', label: 'MINI', color: 0x3fbf5a },
+	{ id: 'minor', label: 'MINOR', color: 0x2f7be0 },
+	{ id: 'major', label: 'MAJOR', color: 0xe0452f },
+	{ id: 'grand', label: 'GRAND', color: 0xe0b030 },
+	{ id: 'jackpot', label: 'Other jackpot', color: 0xb06030 },
+] as const;
+
+/** What a Prize Wheel hands each segment, label and outline: its 1-based place and the count. */
+const WHEEL_ITEM_PARAMS: ComponentParam[] = [
+	{ key: 'index', kind: 'number', default: 1, label: 'segment (1 = under the pointer at rest)' },
+	{ key: 'count', kind: 'number', default: 8, label: 'segments on the wheel' },
+];
+
+/** A slice of the wheel filling the item's box: its circle is the wheel, cut into `count`. */
+const wheelWedge = (
+	id: string,
+	label: string,
+	look: Pick<RectNode, 'color' | 'fillAlpha' | 'borderWidth' | 'borderColor'>,
+	valueBindings: ValueBinding[],
+): LayoutNode => ({
+	id,
+	label,
+	kind: 'rect',
+	x: WHEEL_RADIUS,
+	y: WHEEL_RADIUS,
+	anchor: { x: 0.5, y: 0.5 },
+	width: WHEEL_SIZE,
+	height: WHEEL_SIZE,
+	shape: 'wedge',
+	...look,
+	paramBindings: { slices: 'count' },
+	valueBindings,
+});
+
+/** A box the wheel's size, for a Prize Wheel's radial repeaters to turn about its centre. */
+const wheelItemRoot = (id: string, children: LayoutNode[]): ContainerNode => ({
+	id: `${id}-root`,
+	kind: 'container',
+	x: 0,
+	y: 0,
+	width: WHEEL_SIZE,
+	height: WHEEL_SIZE,
+	children,
+});
+
+/**
+ * One segment of a Prize Wheel, drawn as the coded wheel draws it: a slice in its prize's colour,
+ * outlined dark. Nine looks, one per kind of prize (`wheel.prize.{index}.look`), each shown by a
+ * `visible` binding, so a look can be restyled or swapped for art on its own.
+ */
+export const WHEEL_SEGMENT_DEF: ComponentDef = {
+	id: 'wheelSegment',
+	name: 'Wheel Segment',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: wheelItemRoot(
+		'wheelSegment',
+		WHEEL_SEGMENT_LOOKS.map((look, at) =>
+			wheelWedge(
+				`wheelSegment-${look.id}`,
+				look.label,
+				{ color: look.color, borderWidth: 4, borderColor: WHEEL_EDGE },
+				[
+					...(at > 0
+						? [{ target: 'visible', source: 'wheel.prize.{index}.look', threshold: at } as const]
+						: []),
+					{ target: 'visible', source: 'wheel.prize.{index}.look', threshold: at + 1, below: true },
+				],
+			),
+		),
+	),
+	params: WHEEL_ITEM_PARAMS,
+};
+
+/** The coded prize label's size: 0.09 of the radius. */
+const WHEEL_LABEL_SIZE = WHEEL_RADIUS * 0.09;
+
+/**
+ * One prize's label on a Prize Wheel, as the coded wheel writes it: white, outlined, 58% of the way
+ * out along its segment and turned with it. Its text is the prize's (`wheel.prize.{index}.label`,
+ * a long one broken at its last space: "COIN BOOST / ×2").
+ */
+export const WHEEL_LABEL_DEF: ComponentDef = {
+	id: 'wheelLabel',
+	name: 'Wheel Label',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: wheelItemRoot('wheelLabel', [
+		{
+			id: 'wheelLabel-text',
+			label: 'Label',
+			kind: 'text',
+			x: WHEEL_RADIUS,
+			y: WHEEL_RADIUS - WHEEL_RADIUS * 0.58,
+			anchor: { x: 0.5, y: 0.5 },
+			text: 'PRIZE',
+			style: {
+				align: 'center',
+				fontFamily: 'Arial',
+				fontWeight: 'bold',
+				fontSize: WHEEL_LABEL_SIZE,
+				fill: 0xffffff,
+				stroke: { color: 0x000000, width: 4 },
+			},
+			paramBindings: { text: 'text' },
+		},
+	]),
+	params: [
+		{ key: 'text', kind: 'string', default: 'PRIZE', label: 'text (the prize’s in game)' },
+		{
+			key: 'source',
+			kind: 'string',
+			default: 'wheel.prize.{index}.label',
+			label: 'live text source',
+		},
+		...WHEEL_ITEM_PARAMS,
+		{ key: 'value', kind: 'number', engineProvided: true },
+	],
+};
+
+/** The outline on the segment the wheel lands on (`wheel.prize.{index}.landed`), as coded. */
+export const WHEEL_LANDED_DEF: ComponentDef = {
+	id: 'wheelLanded',
+	name: 'Wheel Landed',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: wheelItemRoot('wheelLanded', [
+		wheelWedge(
+			'wheelLanded-outline',
+			'Landed',
+			{ color: 0xffffff, fillAlpha: 0.18, borderWidth: 8, borderColor: 0xffffff },
+			[{ target: 'visible', source: 'wheel.prize.{index}.landed' }],
+		),
+	]),
+	params: WHEEL_ITEM_PARAMS,
+};
+
+/** One ring of a Prize Wheel: `componentId` per segment, turned about the wheel's centre. */
+const wheelRing = (id: string, label: string, componentId: string): LayoutNode => ({
+	id: `prizeWheel-${id}`,
+	label,
+	kind: 'repeater',
+	x: 0,
+	y: 0,
+	anchor: { x: 0.5, y: 0.5 },
+	source: '',
+	componentId,
+	layout: { direction: 'radial', gap: 0 },
+	count: { source: 'wheelPrizes', preview: 8 },
+});
+
+/** A gold circle: the wheel's rim and hub, as coded. */
+const wheelCircle = (
+	id: string,
+	label: string,
+	radius: number,
+	look: Pick<RectNode, 'color' | 'fillAlpha' | 'borderWidth' | 'borderColor'>,
+): LayoutNode => ({
+	id: `prizeWheel-${id}`,
+	label,
+	kind: 'rect',
+	x: 0,
+	y: 0,
+	anchor: { x: 0.5, y: 0.5 },
+	width: radius * 2,
+	height: radius * 2,
+	borderRadius: radius,
+	...look,
+});
+
+/** The coded pointer's size (in radii) and where its centre sits, up from the wheel's centre. */
+const WHEEL_POINTER = WHEEL_RADIUS * 0.14 * 1.4;
+const WHEEL_POINTER_Y = -WHEEL_RADIUS - WHEEL_RADIUS * 0.14 * 0.2;
+
+/**
+ * THE PRE-FEATURE WHEEL AS PLAIN NODES (Super Hotfire Diamonds), drawn exactly as the coded wheel:
+ * inside the coded `Wheel` part, which spins them and lands on the server's segment, a ring of
+ * {@link WHEEL_SEGMENT_DEF}s (one per prize, `wheelPrizes`), the gold rim and hub, a ring of
+ * {@link WHEEL_LABEL_DEF}s and a ring of {@link WHEEL_LANDED_DEF}s; beside the part, fixed, the
+ * pointer, shown while a wheel is up. Every piece is the author's to restyle. It counts in as the
+ * wheel, so the coded one steps aside, and it `standsFor` the part, so it still does with the
+ * part taken out.
+ */
+export const PRIZE_WHEEL_DEF: ComponentDef = {
+	id: 'prizeWheel',
+	name: 'Prize Wheel',
+	version: 1,
+	scope: 'shared',
+	category: 'overlay',
+	capability: 'holdAndWin',
+	root: {
+		id: 'prizeWheel-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				...codedPart('prizeWheel-face', 'Wheel', 'HoldAndWinWheelPart', WHEEL_SIZE, WHEEL_SIZE),
+				bind: {
+					component: 'HoldAndWinWheelPart',
+					props: {
+						boundToInstance: true,
+						radius: WHEEL_RADIUS,
+						showLabels: false,
+						showLanded: false,
+						showPointer: false,
+					},
+				},
+				children: [
+					wheelRing('segments', 'Segments', WHEEL_SEGMENT_DEF.id),
+					wheelCircle('rim', 'Rim', WHEEL_RADIUS, {
+						fillAlpha: 0,
+						borderWidth: 10,
+						borderColor: WHEEL_GOLD,
+					}),
+					wheelCircle('hub', 'Hub', WHEEL_RADIUS * 0.16, {
+						color: WHEEL_GOLD,
+						borderWidth: 6,
+						borderColor: 0x7a3d00,
+					}),
+					wheelRing('labels', 'Labels', WHEEL_LABEL_DEF.id),
+					wheelRing('landed', 'Landed', WHEEL_LANDED_DEF.id),
+				],
+			},
+			{
+				id: 'prizeWheel-pointer',
+				label: 'Pointer',
+				kind: 'rect',
+				x: 0,
+				y: WHEEL_POINTER_Y,
+				anchor: { x: 0.5, y: 0.5 },
+				width: WHEEL_POINTER,
+				height: WHEEL_POINTER,
+				shape: 'triangle',
+				color: 0xffffff,
+				borderWidth: 4,
+				borderColor: WHEEL_EDGE,
+				valueBindings: [{ target: 'visible', source: 'wheelPrizes' }],
+			},
+		],
+	},
+	standsFor: 'HoldAndWinWheelPart',
+};
+
 /** A respin cell's design box: a Cell Tile is authored on one cell, and the board fits it to each. */
 export const CELL_TILE_SIZE = 120;
 
@@ -2968,10 +3628,12 @@ export const RESPIN_CELLS_DEF: ComponentDef = {
 
 /**
  * What every LOCKED cell of an expanding respin board shows (design §7 11b) — the rows below the
- * open ones, until a beat unlocks them. Placed in the `respinBoard` scene; like the cell tiles, WHERE
- * it sits does not matter — the coded `RespinLockedRows` hands its art to the respin board, which
- * stamps it at each locked cell's seat. Not placed, or no image ⇒ the coded overlay (a dark panel
- * marked LOCKED). Draws nothing on a board that never grows.
+ * open ones, until a beat unlocks them. New games place it on the template's Locked rows screen,
+ * drawing the {@link LOCKED_CELL_DEF} (the coded overlay as plain nodes); older ones in the
+ * `respinBoard` scene. Like the cell tiles, WHERE it sits does not matter — the coded
+ * `RespinLockedRows` hands its look to the respin board, which stamps it at each locked cell's seat.
+ * Not placed, or no image ⇒ the coded overlay (a dark panel marked LOCKED), unless the author
+ * deleted the Locked rows screen, which keeps it off. Draws nothing on a board that never grows.
  *
  * SKINNABLE: `lockedComponent` names a component each locked cell draws as instead of
  * `lockedImage` (sized to the cell, fed its `reel` and `row`), so a locked plate can carry its own
@@ -3011,8 +3673,279 @@ export const LOCKED_ROW_DEF: ComponentDef = {
  *  trigger input or a timeline's "Plays on" named `open`. */
 export const LOCKED_CELL_OPEN_SIGNAL = 'open';
 
+/** The locked plate's inset: it covers all but this share of its cell (the coded overlay and the
+ *  Locked Cell alike). */
+export const LOCKED_PLATE_INSET = 0.06;
+
+/**
+ * The coded locked overlay (`RespinLockedCell`) as plain nodes: a dark rounded plate, ringed in
+ * white, marked LOCKED. New games' Locked Row draws every locked cell as it (`lockedComponent`).
+ * Authored on one cell's box ({@link CELL_TILE_SIZE} square, centred), which the board fits to each
+ * cell, so on a square cell it draws what the coded overlay draws.
+ */
+export const LOCKED_CELL_DEF: ComponentDef = {
+	id: 'lockedCell',
+	name: 'Locked Cell',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'lockedCell-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'lockedCell-plate',
+				label: 'Plate',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				width: CELL_TILE_SIZE * (1 - LOCKED_PLATE_INSET),
+				height: CELL_TILE_SIZE * (1 - LOCKED_PLATE_INSET),
+				color: 0x000000,
+				fillAlpha: 0.55,
+				borderRadius: 12,
+				borderWidth: 2,
+				borderColor: 0xffffff,
+				alpha: 0.9,
+			},
+			{
+				id: 'lockedCell-text',
+				label: 'Text',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				anchor: { x: 0.5, y: 0.5 },
+				text: 'LOCKED',
+				style: {
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: Math.round(CELL_TILE_SIZE * 0.15),
+					fill: 0xffffff,
+				},
+			},
+		],
+	},
+	params: [
+		{ key: 'reel', kind: 'number', default: 0, label: 'column (the board sets it)' },
+		{ key: 'row', kind: 'number', default: 0, label: 'row (the board sets it)' },
+	],
+};
+
 /** The signal-scope kind a locked cell listens under — `row:<data row>`. */
 export const LOCKED_CELL_SCOPE_KIND = 'row';
+
+/**
+ * The places a stamp component draws its component, one per coded piece: `lineMultiple` on each
+ * coin of a coin board's `perLine` tally (its ×N), `inactiveCell` on each coin-board cell no paying
+ * line crosses, `flightLabel` on the head of each flight that carries a label (an add-respins "+N").
+ */
+export const BOARD_STAMP_KINDS = ['lineMultiple', 'inactiveCell', 'flightLabel'] as const;
+export type BoardStampKind = (typeof BOARD_STAMP_KINDS)[number];
+
+export const isBoardStampKind = (value: unknown): value is BoardStampKind =>
+	(BOARD_STAMP_KINDS as readonly unknown[]).includes(value);
+
+/**
+ * A STAMP: the Locked Row's pattern for a piece the game draws at many spots. WHERE it sits does
+ * not matter — its coded `BoardStamp` part hands `component` to the game, which draws it at every
+ * spot of the part's `stamp` kind, fed that spot's params (`fedParams`). Not placed, or a blank
+ * component ⇒ the coded piece, unless the author deleted the screen it sits on, which keeps it off.
+ */
+const stampDef = (
+	id: string,
+	name: string,
+	stamp: BoardStampKind,
+	fedParams: string[],
+	label: string,
+): ComponentDef => ({
+	id,
+	name,
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: `${id}-root`,
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				...codedPart(`${id}-part`, name, 'BoardStamp', CELL_TILE_SIZE, CELL_TILE_SIZE),
+				bind: { component: 'BoardStamp', props: { boundToInstance: true, stamp } },
+			},
+		],
+	},
+	params: [{ key: 'component', kind: 'component', default: '', label, fedParams }],
+});
+
+/** A coin board's `perLine` tally: each coin that pays on several lines draws its ×N as `component`. */
+export const LINE_MULTIPLES_DEF = stampDef(
+	'lineMultiples',
+	'Line Multiples',
+	'lineMultiple',
+	['mark'],
+	'each coin’s ×N drawn as (blank = the coded mark)',
+);
+
+/**
+ * The coded ×N mark of a coin board's `perLine` tally as plain nodes: Arial bold, gold, outlined
+ * black, at the coin's top-right. Authored on one cell's box ({@link CELL_TILE_SIZE} square,
+ * centred), in the coin's own scale. Its text is the cell's mark (`mark`, "×3"), fed by the board.
+ */
+export const LINE_MULTIPLE_DEF: ComponentDef = {
+	id: 'lineMultiple',
+	name: 'Line Multiple',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'lineMultiple-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'lineMultiple-text',
+				label: 'Mark',
+				kind: 'text',
+				x: CELL_TILE_SIZE * 0.32,
+				y: -CELL_TILE_SIZE * 0.32,
+				anchor: { x: 0.5, y: 0.5 },
+				text: '×2',
+				style: {
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: Math.round(CELL_TILE_SIZE * 0.2),
+					fill: 0xffe14d,
+					stroke: { color: 0x000000, width: 4 },
+				},
+				paramBindings: { text: 'mark' },
+				preview: { style: 'text', textParam: 'mark' },
+			},
+		],
+	},
+	params: [
+		{ key: 'mark', kind: 'string', default: '×2', label: 'the coin’s ×N (the board sets it)' },
+	],
+};
+
+/** A coin board's cells no paying line crosses: each draws as `component`. */
+export const INACTIVE_CELLS_DEF = stampDef(
+	'inactiveCells',
+	'Inactive Cells',
+	'inactiveCell',
+	['color', 'alpha'],
+	'each inactive cell drawn as (blank = the coded colour)',
+);
+
+/**
+ * Game Config's default inactive overlay (`game-config` `DEFAULT_INACTIVE_OVERLAY`), restated: this
+ * file imports only within the package, as the current-games check reads it from a bare checkout.
+ * `test-hold-and-win-template.mjs` holds the two equal.
+ */
+const INACTIVE_COLOR = 0x000000;
+const INACTIVE_ALPHA = 0.6;
+
+/**
+ * The coded colour over a coin board's inactive cell as plain nodes: one rect filling the cell, in
+ * the Game Config's `inactiveOverlay` colour and opacity, which the board feeds as `color` and
+ * `alpha`. Authored on one cell's box ({@link CELL_TILE_SIZE} square, centred), which the board fits
+ * to each cell.
+ */
+export const INACTIVE_CELL_DEF: ComponentDef = {
+	id: 'inactiveCell',
+	name: 'Inactive Cell',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'inactiveCell-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'inactiveCell-fill',
+				label: 'Fill',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				width: CELL_TILE_SIZE,
+				height: CELL_TILE_SIZE,
+				color: INACTIVE_COLOR,
+				paramBindings: { color: 'color' },
+				valueBindings: [{ target: 'alpha', param: 'alpha' }],
+			},
+		],
+	},
+	params: [
+		{ key: 'color', kind: 'color', default: INACTIVE_COLOR, label: 'colour (the Game Config’s)' },
+		{
+			key: 'alpha',
+			kind: 'number',
+			default: INACTIVE_ALPHA,
+			label: 'opacity 0–1 (the Game Config’s)',
+		},
+	],
+};
+
+/** A flight's label — the "+N" an add-respins special sends to the counter — drawn as `component`. */
+export const FLIGHT_LABELS_DEF = stampDef(
+	'flightLabels',
+	'Flight Labels',
+	'flightLabel',
+	['label'],
+	'each flight’s label drawn as (blank = the coded label)',
+);
+
+/**
+ * The coded label riding a flight's head (an add-respins "+2") as plain nodes: Arial bold, white,
+ * outlined black, centred on the head, in the flight's own scale. Its text is the flight's
+ * (`label`), fed by the flight.
+ */
+export const FLIGHT_LABEL_DEF: ComponentDef = {
+	id: 'flightLabel',
+	name: 'Flight Label',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'flightLabel-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'flightLabel-text',
+				label: 'Label',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				anchor: { x: 0.5, y: 0.5 },
+				text: '+2',
+				style: {
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: CELL_TILE_SIZE * 0.3,
+					fill: 0xffffff,
+					stroke: { color: 0x000000, width: 6 },
+				},
+				paramBindings: { text: 'label' },
+				preview: { style: 'text', textParam: 'label' },
+			},
+		],
+	},
+	params: [
+		{ key: 'label', kind: 'string', default: '+2', label: 'the label (the flight sets it)' },
+	],
+};
 
 /** What a mounted Enhancement Dial counts in under, whatever its id, so the coded dials row steps
  *  aside. */
@@ -3119,10 +4052,21 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	LETTERS_STRIP_DEF,
 	LETTER_TILE_DEF,
 	WHEEL_DEF,
+	WHEEL_SEGMENT_DEF,
+	WHEEL_LABEL_DEF,
+	WHEEL_LANDED_DEF,
+	PRIZE_WHEEL_DEF,
 	RESPIN_CELLS_DEF,
 	CELL_TILE_DEF,
 	LOCKED_ROW_DEF,
+	LOCKED_CELL_DEF,
 	LINE_OVERLAY_DEF,
+	LINE_MULTIPLES_DEF,
+	LINE_MULTIPLE_DEF,
+	INACTIVE_CELLS_DEF,
+	INACTIVE_CELL_DEF,
+	FLIGHT_LABELS_DEF,
+	FLIGHT_LABEL_DEF,
 	ENHANCEMENT_DIAL_DEF,
 ];
 
@@ -3150,6 +4094,9 @@ export const RUNTIME_BUILTIN_COMPONENTS: ComponentDef[] = [
 	FEATURE_CARD_DEF,
 	CONFIRM_DIALOG_DEF,
 	OPTION_CARD_DEF,
+	INFO_SYMBOL_ROW_DEF,
+	INFO_RULE_BLOCK_DEF,
+	PAYLINE_GRID_DEF,
 	PLATFORM_JACKPOT_BAR_DEF,
 	SEGMENTED_COUNTER_DEF,
 	SEGMENTED_COUNTER_SEGMENT_DEF,

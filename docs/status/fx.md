@@ -40,7 +40,7 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
   game.
 - **All three tiers ship** (`/fx`, `fx` tool scope): **A** sprite/flipbook particles from project atlas regions, **B** an emitter pinned onto a bone of a playing rig backdrop (`RigBoneAttach`), and **C** whole rig clips *as* the particles (pooled `RigParticleBehavior`). The `skeletonKey` key-stability seam for Tier-C shipping is closed.
 - **Event trigger end-to-end.** A `trigger.on:'event'` layer fires when a matching cue crosses the runtime event bus (a Flow v1 Broadcast / v2 `fireCue`), with an optional **Stop event** and **Duration**. The full author→ship→fire chain (export → `deploy/effects/` → bake → pull → `bakedEffects()` register) is wired.
-- **Pro `/fx` inspector knobs:** emission **direction (centre °) + spread (±°)**, particle **spin min/max + accel**, a **rotation lock** (`noRotation` — travel along the arc without facing it), and a **Sprite** section — a fixed art **rotation offset** + a **pivot** (anchor) grid (see the 2026-10-14 entry); a **movement** toggle (eased `moveSpeed` vs **acceleration** — up-direction + a downward pull = a fountain); a stackable **Forces** section (gravity at any angle, wind with gusts, vortex with swirl + centrifugal/centripetal radial, attractor/repulsor with an absorb sink, turbulence, drag — see the 2026-10-13 entry); **colour** start/end tint **plus a colour overlay with a per-particle intensity min/max**; **blend mode** (Normal/Add/Screen/Multiply); five **spawn kinds** — point / circle / ring / rectangle / **burst** (even fan). Alpha, Scale and the eased Speed each carry an **On** switch (a config with no such behavior can grow one instead of the section silently vanishing) and a **Min / Max** switch that splits each end into a per-particle range — four INDEPENDENT bounds (see the 2026-08-28 fix entry). All are live sliders + number boxes that re-tune the preview verbatim.
+- **Pro `/fx` inspector knobs:** emission **direction (centre °) + spread (±°)**, particle **spin min/max + accel**, a **rotation lock** (`noRotation` — travel along the arc without facing it), and a **Sprite** section — a fixed art **rotation offset** + a **pivot** (anchor) grid (see the 2026-10-14 entry); a **movement** toggle (eased `moveSpeed` vs **acceleration** — up-direction + a downward pull = a fountain); a stackable **Forces** section (gravity at any angle, wind with gusts, vortex with swirl + centrifugal/centripetal radial, attractor/repulsor with an absorb sink, turbulence, drag — see the 2026-10-13 entry); **colour** start/end tint **plus a colour overlay with a per-particle intensity min/max**; **blend mode** (Normal/Add/Screen/Multiply); five **spawn kinds** — point / circle / ring / rectangle / **burst** (`fxBurst`: random within Direction ± Spread, its own count, burst count and interval, spin per burst, a radius band and a squash — see the 2026-12-04 entries). Alpha, Scale and the eased Speed each carry an **On** switch (a config with no such behavior can grow one instead of the section silently vanishing) and a **Min / Max** switch that splits each end into a per-particle range — four INDEPENDENT bounds (see the 2026-08-28 fix entry). All are live sliders + number boxes that re-tune the preview verbatim.
 - **Layer stack ops** — ▲/▼ reorder (list order IS draw order; `FxStage` re-appends the emitter containers in doc order each rebuild so the preview restacks), ⧉ duplicate, and a `localStorage`-backed **⧉ Copy / 📋 Paste** that survives navigation, so a layer moves **between effects**.
 - **Flipbook playback is authorable** — an `animated` layer chooses **Match particle lifetime** (`framerate: -1`, the long-standing default) or an explicit **fps + loop**, carried on `art.framerate`/`art.loop` through `bindArt` at all four render sites.
 - **Preset library** — per-layer "Apply preset…" (Fountain, Fire, Smoke, Sparks, Explosion-burst, Rain, Snow, Confetti, Magic glow) preserving art/placement/trigger.
@@ -71,6 +71,11 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
 ⏳ **Still open (live-verify):** Tier-C rig-particle **GPU/perf ceiling** in a published game (expect tens, not hundreds); owner pixel-verify of the rig-bound FX size/rotation on live WebGL across `/symbols`, `/rigger`, and the game. The rotation was wrong in the game until the 2026-10-15 fix. The best check is a bone keyed through 90°, where the old code drew the FX upside down.
 
 ## Open items / next
+- **Owner pass over the Burst controls** (2026-12-04) — in `/fx`: Spawn → Burst (ring) on a fresh
+  layer, move Particles per burst, Bursts, Interval, Spin per burst, Inner radius and Squash; open
+  a saved burst effect (Buffalo Duel's `explosion`) and confirm it looks as before until a burst
+  field is touched. Gated headlessly (the behavior on the real library, the real page); not yet
+  clicked in an authed `/fx` or watched in a published game.
 - **Owner pass over particles on paths** (2026-11-16) — in `/fx`: Spawn → Path on a layer, drag
   its points and handles on the stage, try Even / Random / Sweep; Movement → Follow path with
   Orient; a Circle spawn with *Move the emitter along a path*; a material layer (a 3D coin) on a
@@ -180,6 +185,65 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
 - **Owner live-verify** of the WebGL pixels / Tier-C perf is the gate on marking those items done.
 
 ## Recent changes
+- 2026-12-04 — **One burst pattern: random within Direction ± Spread** (owner: Ring and Arc
+  "gain nothing" and feel buggy). `/fx` drops the Pattern select, Ring rotation and Jitter (which
+  only widened the spread once every angle is random); a burst is Particles per burst / Bursts /
+  Interval, Direction + Spread, Spin per burst, Radius / Inner radius, Squash. `authoredBurst`
+  always writes `pattern: 'random'` and no `spacing` / `jitter`; new bursts and the Explosion preset
+  fire all round (Spread 180°). An older burst (stock `spawnBurst`, or `fxBurst` ring / arc /
+  spacing) is never rewritten on load and still plays its pattern in games (the runtime keeps every
+  pattern); `/fx` notes it, and its first burst-field edit converts it to random with the same
+  start, arc and radius. The "buggy" Ring / Arc report was not chased: they leave the editor.
+  Guards: `check:fx-burst` (older ring / arc / spacing convert to random, spacing + jitter
+  dropped) and `fx-burst-page` (no Pattern / Spacing / Ring rotation / Jitter rows; 270° ± 30°
+  keeps all 40 of a wave inside 240°…300°).
+- 2026-12-04 — **Burst aimed like every other spawn: Direction + Spread** (owner: "I can't see
+  Spread in the burst"; Spacing was hard to read). Arc / Random now show **Direction (°)** and
+  **Spread (±°)** — the Emission section's controls and meaning — stored as `start = direction −
+  spread`, `arc = 2 × spread` (`setBurstAim`; `BurstModel.direction` / `.spread`). Ring shows **Ring
+  rotation (°)**. **Fixed spacing is gone from the editor** (owner's call, accepting that older
+  bursts change once edited): no Spacing / Start angle rows, no Classic pattern; `authoredBurst`
+  never writes `spacing`. An older burst (stock `spawnBurst`, or `fxBurst` pattern `spacing`) is
+  never rewritten on load and still plays its old fan in games (the runtime keeps both); `/fx` shows
+  it as the Ring it becomes, with a note, and its first burst-field edit converts it to an `fxBurst`
+  ring with the same start and radius. Guards: `check:fx-burst` (the aim maps and wraps, Spread
+  caps at ±180°, a converted burst drops its spacing) and `fx-burst-page` (Direction 270° ± 30° fires 7 particles 240°…300°; no Spacing row or Classic
+  pattern; an older burst opens unrewritten, shown as a Ring).
+- 2026-12-04 — **Real burst controls: the `fxBurst` behavior** (owner report: with Spawn = Burst,
+  moving Spacing "broke" the burst into a plain emitter).
+  - **Cause:** the stock `spawnBurst` gives particle *i* of a wave the angle `start + spacing·i`
+    (0 = random) and the fan only closes when `particlesPerWave × spacing = 360`. The per-wave
+    count, the frequency and the lifetime lived in other sections (the count nowhere at all), so a
+    Spacing change opened, overlapped or (at 0) randomised the ring.
+  - **Fix:** `engine-fx` `burst.ts` — `fxBurst` (order Spawn, registered by `registerFxBehaviors`,
+    in `FX_BEHAVIOR_TYPES`) counts the wave it is handed and lays a pattern over it: **ring** (even
+    over 360°), **arc** (even over Arc°, both ends), **spacing** (the stock maths), **random** (in
+    the arc); **jitter** (± °), **spin** (° per successive burst; the counter lives on the emitter,
+    restarts with emission / `init` / `rewindFxBurst`, survives a parameter rebuild); spawn
+    **radius** with an **inner radius** band and an ellipse **squash** (`scaleX` / `scaleY`).
+  - **Timing** is the emitter's: Particles per burst = `particlesPerWave`, Interval = `frequency`,
+    Bursts N = `emitterLifetime = (N + ½) × interval` (`fxBurstLifetime`; 0 = endless, -1). The
+    library subtracts `frequency` before each wave and stops at ≤ 0, so N waves need
+    `N·f < L ≤ (N+1)·f`; the midpoint keeps float drift from adding or dropping one.
+    `fxBurstCount` reads any lifetime back by stepping the library's loop.
+  - **Back-compat:** a saved `spawnBurst` is never rewritten on load. The first burst-field edit in
+    `/fx` swaps it in place for `fxBurstFromStock` (`spacing` pattern, same start / spacing, radius =
+    inner = distance), which renders bit-identical particles; the timing rows only touch emitter
+    fields, so they keep it stock. New bursts write `fxBurst` and turn a single-particle stream into
+    12 a wave, once a second.
+  - **Explosion (burst) preset** (owner's call): was a stream — no `particlesPerWave` (so 1) at
+    0.001 s, so the stock `spawnBurst` put ~119 particles in a line to the right. Now a real ring:
+    `fxBurst` ring, 24 per burst, 1 burst (interval 0.1 s), radius 4. Effects already made from the
+    old preset keep their saved config and their look.
+  - `/fx`: the Burst panel has Pattern, Particles per burst, Bursts (0 = ∞), Interval, Start angle,
+    Arc / Spacing (per pattern), Jitter, Spin per burst, Radius, Inner radius, Squash X / Y; the
+    Emitter section hides Frequency for a burst and gained **Particles per wave** otherwise. The
+    Rigger overlay bundle (`rigger-fx.js`) is rebuilt.
+  - **Guards:** `check:fx-burst` (`tools/fx-spike/burst.ts`: N waves exactly for 10 counts × 10
+    intervals × 4 frame steps on the real `Emitter`; stock vs converted bit-identical for 8 combos
+    incl. spacing 0; every pattern; the model) and `fx-spike` `fx-burst-page` (the real page: a
+    stock layer opens unchanged; Ring at 12 then 7 per burst stays a closed ring — red before).
+  - Not yet seen in an authed `/fx` or a game.
 - 2026-11-26 — **Banknotes and Embers presets** for the styled payline's trail (`winLine.line.trailFx`,
   #1946). Both run continuously (`emitterLifetime -1`), so they emit for as long as the tip moves.
   `FlightView` leaves each particle where it was born.

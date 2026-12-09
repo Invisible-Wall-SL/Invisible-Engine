@@ -20,8 +20,10 @@ project's readings and builds give a ranked list of what to cut — severity, a 
 "unmeasured"), the owner, the evidence — on a **Findings** tab, and **Compare** puts any two
 readings side by side. Step **P5 "File as bug" built 2026-11-18**: each finding opens Bug Reports'
 own form filled in — a game or a pipeline bug, its area from the owner — once per finding, and the
-readings and builds it cites are kept while the bug exists. **P7 parked 2026-11-25**: the owner
-tests cloud phones by hand on BrowserStack Live, through an ordinary capture session. Step **P8
+readings and builds it cites are kept while the bug exists. **P7 "Cloud phones" built 2026-12-08
+as Autoplay** (the owner has BrowserStack Live, not Automate): a capture link with `perfauto=1`
+plays the lab sequence on the phone itself and sends the reading, so a Live phone is one click and
+about 3 minutes, unattended once open. Step **P8
 "Arcade phases" built 2026-11-26** (#1933): an arcade game's reading (`perf: 8`, `kind:
 'arcade'`) is split into `menu` and `play` with what its sim and room did per frame, and the
 launcher shows, budgets and judges it so; a slot reading is unchanged. Step **P9 "Network" built
@@ -42,8 +44,8 @@ sample, GPU time and the room's bytes by kind — and an arcade game is judged o
 - **Page.** `src/routes/(app)/profiler/+page.svelte` + `+page.server.ts`: project picker
   (`resolveToolScope`, `?project=`), four tabs (**Readings**, **Devices**, **Builds**, **Budgets**;
   `?tab=devices|builds|budgets`; the tab bar is copied from Pipeline Changes). Readings has three `SectionCard`s — **New capture** (device
-  label, Open capture → per published game four QR codes: As shipped, Particles off, Element FX
-  off, Antialias off), **Paste a reading** (textarea + device label + **Game** picker → Keep
+  label, Open capture → per published game five QR codes: As shipped, Particles off, Element FX
+  off, Antialias off, Autoplay), **Paste a reading** (textarea + device label + **Game** picker → Keep
   reading) and **Readings** (newest 500; the game under the device, per-phase fps / p95 / >33 ms,
   draws, texture MB, a Keep checkbox with the days left, a JSON link).
   The list re-reads every 10 s while a session is open and the tab is visible.
@@ -440,13 +442,75 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
    its finding. Left open: a filed bug is a snapshot (its text is not updated, and it is not resolved
    when the finding drops out); a deleted bug leaves its evidence kept; there is still no "dismissed"
    state for a finding nobody will fix.
-9. **P7 — Cloud phones (parked 2026-11-25).** The owner chose BrowserStack **Live** (manual, one
-   user) over Automate: phones are tested by hand through a capture session's **Copy link** (see
-   the guide, "Capture on a cloud phone"). The scripted run needs an Automate plan with mobile
-   devices and the `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY` Actions secrets; the lab
-   script already takes a Playwright-shaped page, so the adapter is the only missing piece.
+9. **P7 — Cloud phones: Autoplay built 2026-12-08, not yet run on a real phone.** The owner has
+   BrowserStack Live (manual), not Automate, so the lab sequence runs INSIDE the game instead of
+   from a script: the **Autoplay** capture link (`perfauto=1`). To verify: open it on one Live
+   Android phone and one Live iPhone and check a reading arrives. Unverified: that Live's phones
+   take the synthetic Space (`KeyboardEvent` on `document.body`, which the game's `EnableHotkey`
+   reads on `window`) and the synthetic tap (`PointerEvent` on the element in the middle of the
+   screen). Both are untrusted events: anything in a game that insists on a trusted gesture (audio
+   unlock, full screen) will not get one. Nightly unattended phones still need Automate; the
+   adapter for it was written and closed unmerged (#2102), to restore if a plan is bought. An
+   autoplay reading is an ordinary `capture` reading (judged against budgets like a hand-played
+   one); nothing marks it as autoplayed yet.
+
+10. **The nightly lab run has been red since its first night (2026-11-19) — fixed on
+    `claude/project-thread-n4j1ys`, unverified on CI.** Diagnosed 2026-12-07 from the run logs (18
+    nightlies, 11–13 of 15–17 games passing). Five failing games, four causes, each fixed:
+
+- **`lines`, `bookofborutpartner` — "not an online runtime game" (HTTP 404), every night.** The
+  list was `/api/pipeline/games` filtered on `projectKey` and `hasOwnBuiltBundle`, but
+  `openLabSession` also requires a `?runtime=1` card (`isOnlineRuntimeGameUrl`), and the list said
+  nothing of it (`bookofborutpartner` plays a partner's RGS, `docs/design/book-feature.md` §2).
+  Now `PipelineGame.onlineRuntime` carries that rule (`pipelineGames.ts`, `check:pipeline-games`)
+  and the workflow and `lab-run.mjs --all` filter on it (a launcher without the field keeps the
+  old filter). The list's `curl` also retries 3 times (2026-11-28 lost the night to a 60 s
+  timeout). The workflow edit fails `current-games` by design: admin merge, as #1739.
+- **`3d-worker-test` — "the probe never reported a frame", since 2026-11-29.** P10 (#1964) split
+  an arcade reading into `loading` / `lobby` / `play` / `spectate`; `lab-sequence.mjs`'s `PHASES`
+  still summed P8's `menu` + `play`, so a game on its lobby counted 0 frames. It now sums every
+  arcade phase (`menu` kept for an older runtime); `lab-run.mjs`'s fps line and local counts read
+  the arcade phase set too.
+- **`salmons` — "the probe never reported a frame", since it was listed (2026-11-20).** Its card
+  has `rooms_url` but no `rooms_character`, so it showed its HTML start menu (#1792) and drew
+  nothing. `lab-run.mjs`'s `ROOM_LABS` now names it (class `salmon`, test room of 21, the Salmons
+  lab's defaults): the lab joins a TEST room as `Lab` — never a public room beside players — with
+  `LAB_WS_HOOK` installed, and plays `playArcadeLabSequence`. A new start-menu game adds a row.
+- **`getting-hot` (3 of 18 nights), and once each `rocketreskintest1`, `commonoverlayproject`,
+  `overlay-wallstreet` — "a round never ended".** A round not idle within 240 s failed, after 0–3
+  of the 10 spins; a passing night plays all 10 in about 2 min 20 s. Likely a Hold and Win or pots
+  bonus running past 240 s at SwiftShader's ~3 fps (its respins count as spinning frames), or a
+  screen waiting for a tap Space does not give — not confirmed, the artifact could not be
+  downloaded from the session. A round now fails only on a STALL (`stallMs` 150 s with no
+  spinning and no idle frame) or past a 15-minute ceiling, a hold is answered by Space and a tap
+  in the middle of the page in turn, and the failure says the frames seen per phase and the presses.
+- **To verify:** dispatch "Profiler lab run" for `salmons`, `3d-worker-test` and `getting-hot`
+  once merged; confirm `room_size=21` is inside Salmons' live test range and the game server
+  holds test rooms; widen `LAB_TOLERANCE` (item 1) as the arcade readings come in.
 
 ## Recent changes
+
+- 2026-12-08 — **P7 "Cloud phones" as Autoplay** (branch `claude/project-thread-3xurgo`): the slot
+  lab sequence moved into the runtime (`apps/lines/src/game/labSequence.ts`, typed;
+  `scripts/playtest/lab-sequence.mjs` re-exports it beside the arcade lab) with `LAB_EXPR`, the
+  expressions it evaluates, and a per-spin log line. `perfAutoplay.ts` drives it from inside the
+  page (`inPageLabPage`: the expressions answered by calling `__IE_PERF__` directly, Space a key
+  event, a tap a pointer press in the middle of the viewport, the final read without a reset), and
+  `PerfHud` starts it on `perfauto=1`, shows its progress in the readout's top line and sends the
+  reading when it is done (nothing when it stopped). `CAPTURE_SWITCHES` gains **Autoplay**
+  (`perfauto=1`), so New capture shows a fifth QR and its BrowserStack Live button. Verified in a
+  local headless Chromium at 390×844 on the `cg-lines` stand-in (Play4Fun build, test server): the
+  warm-up, idle and all 10 spins played by themselves (no session, so no send). Gates:
+  `check:profiler` (the Autoplay link), `check:svelte` for `apps/lines` at baseline,
+  `check:playtest-teardown`. A runtime change: it ships with the next runtime release. A first
+  draft for BrowserStack Automate (#2102) was closed unmerged: the plan has no Automate.
+
+- 2026-12-07 — **Nightly lab run fixed** (open item 10, branch `claude/project-thread-n4j1ys`): the
+  CI list carries `onlineRuntime` and the workflow filters on it (and retries); the lab counts every
+  P10 arcade phase; Salmons joins a test room with a class and plays the arcade sequence; a round
+  fails on a stall, not on its length. Gates: `check:pipeline-games` 36/36, `check:profiler`,
+  `check:launcher-gates` 882/882, `check:playtest-teardown`; the stall rule against a fake page
+  (a long round passes, a tap ends a hold, a stuck round fails with its frames).
 
 - 2026-11-27 — **Archive and delete, no duplicates, filed bugs leave the list** (owner request;
   `claude/profiler-archive-dedupe`; migration `0054_perf_archive.sql`, additive). Why the list was
@@ -474,8 +538,8 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
     Devices, Budgets, Findings and Compare follow. The purge holds an archived row 90 days from
     `archived_at` (`purgeJob.ts` `expired`; `retentionEnd` in `profiler.ts` is the pure twin) and
     counts only live builds as "a newer build" for the newest-of-line rule. `POST
-    /api/profiler/manage` `{ project, type, action: archive | unarchive | delete | count, ids |
-    before | perfBefore }`, gated like opening a capture (the tool and `requireProjectScope`).
+/api/profiler/manage` `{ project, type, action: archive | unarchive | delete | count, ids |
+before | perfBefore }`, gated like opening a capture (the tool and `requireProjectScope`).
   - **Delete** = the purge's path (`purge.ts` `removeClaimed`: claim, file, row). The claim's SQL
     (`deletableReport` / `deletableBuild`) refuses a row an open or working bug cites and a kept row
     unless a closed bug cites it; it runs in a transaction after `SELECT … FOR UPDATE` on the
@@ -519,7 +583,7 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
   the countdown, spectating and the level mount, and nothing named what costs.
   - **Busy time.** `perfStats.ts` reports, per phase over the WHOLE reading (a log histogram, within
     ~2%; the old frame-time percentiles are the last 600 frames), the p50 / p95 / max of `lateMs +
-    tickMs + afterMs`, and `budgetMs`, the display's frame period (60 Hz at least; 30 Hz's when the
+tickMs + afterMs`, and `budgetMs`, the display's frame period (60 Hz at least; 30 Hz's when the
     browser caps). The HUD header reads "spin busy p95 11 / 16.7 ms · 60 fps". The launcher keeps it
     in `counts.timing` (no migration: `counts` is jsonb), judges it with a new **p95 busy time**
     budget (warn 14, fail 16.7 ms; lobby, play, spectate; every class) and a `fpsBelowBudget`

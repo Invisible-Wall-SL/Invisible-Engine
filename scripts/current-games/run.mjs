@@ -459,7 +459,15 @@ function compare(thePlan, unitDirs) {
 const readPlan = () => {
 	if (!opt.plan) abort('--plan <plan.json> is required for this phase');
 	if (!existsSync(resolve(opt.plan))) abort('no plan was made (the build job did not finish)');
-	return JSON.parse(readFileSync(resolve(opt.plan), 'utf8'));
+	const thePlan = JSON.parse(readFileSync(resolve(opt.plan), 'utf8'));
+	if (Array.isArray(thePlan.units)) return thePlan;
+	// The compare reports an aborted plan's reason; a render has nothing to render from it.
+	if (thePlan.aborted && opt.phase === 'compare') return thePlan;
+	abort(
+		thePlan.aborted
+			? `the plan was aborted, so there is nothing to render: ${thePlan.aborted}`
+			: 'the plan has no render units (a plan from another attempt?): re-run the whole workflow',
+	);
 };
 
 if (opt.phase === 'plan') {

@@ -30,18 +30,17 @@
 // defs those nest and the components their `component`-kind params name — so a built-in that newly
 // nests another def ships it. The same `resolveComponentClosure` runs here, loading an authored id
 // from the snapshot and any other from the side's built-ins, seeded with every id the snapshot
-// shipped (the bake's config-assigned card ids among them). Pins follow `resolveReferencedDefs`: a
-// pin the latest def's version satisfies ships nothing; any other ships the exact pinned def — the
-// snapshot's authored one (merged like a latest load), else the side's built-in, which
-// `loadComponent` returns for a built-in at any version. Per-project param defaults stay as baked:
-// they are project data, which the harness does not read.
+// shipped (the bake's config-assigned card ids among them). A placement draws the latest def, so a
+// `componentVersion` an older doc carries changes nothing here. Per-project param defaults and the
+// snapshot's `componentVersions` (the zone art's config-pinned props) stay as baked: they are project
+// data, which the harness does not read.
 
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { mergeCodedParams } from '../../../packages/engine-layout/src/lib/builtinComponents.ts';
-import { resolveComponentClosureWithPins } from '../../../packages/engine-layout/src/lib/collectComponentIds.ts';
+import { resolveComponentClosure } from '../../../packages/engine-layout/src/lib/collectComponentIds.ts';
 import { canonical } from './builtins.mjs';
 
 /** `BUILTIN_COMPONENTS` of `source` (a `builtinComponents.ts`), keyed by id. */
@@ -78,7 +77,7 @@ const bakeAuthored = (def, sideBuiltins) =>
 /**
  * `bundle` as a republish on the side whose built-ins are `sideBuiltins` would bake it: the copies
  * of the published engine's built-ins (`publishedBuiltins`) replaced, the authored defs merged with
- * the side's coded params, the closure and the pins re-resolved.
+ * the side's coded params, the closure re-resolved.
  */
 export async function republishWith(bundle, publishedBuiltins, sideBuiltins) {
 	const { copies, authored } = classifyBaked(bundle, publishedBuiltins);
@@ -87,24 +86,11 @@ export async function republishWith(bundle, publishedBuiltins, sideBuiltins) {
 	);
 	const load = (id) => kept[id] ?? sideBuiltins[id];
 	const nodes = (bundle.doc?.scenes ?? []).flatMap((scene) => scene.nodes ?? []);
-	// The same closure `resolveReferencedDefs` runs: a pinned version loads as the snapshot's authored
-	// def at that version, else the side's built-in (which ships only when it is that version).
-	const loadVersion = (id, version) => {
-		const shipped = (bundle.componentVersions ?? []).find(
-			(def) => def.id === id && def.version === version,
-		);
-		return shipped && !isCopyOf(shipped, publishedBuiltins)
-			? bakeAuthored(shipped, sideBuiltins)
-			: sideBuiltins[id];
-	};
-	const { defs: componentDefs, versions: componentVersions } =
-		await resolveComponentClosureWithPins(nodes, load, loadVersion, {
-			extraSeedIds: Object.keys(bundle.componentDefs ?? {}),
-			defaultsFor: (id) => bundle.componentDefaults?.[id],
-		});
+	const componentDefs = await resolveComponentClosure(nodes, load, {
+		extraSeedIds: Object.keys(bundle.componentDefs ?? {}),
+		defaultsFor: (id) => bundle.componentDefaults?.[id],
+	});
 	const variant = { ...bundle, componentDefs };
-	delete variant.componentVersions;
-	if (componentVersions.length) variant.componentVersions = componentVersions;
 	return { variant, copies, authored };
 }
 
@@ -139,9 +125,6 @@ export async function republish(bundle, baseBuiltins, headBuiltins, publishedBui
 			),
 		)
 		.sort();
-	const versionsChanged =
-		canonical(base.variant.componentVersions ?? []) !==
-		canonical(head.variant.componentVersions ?? []);
 	return {
 		base: base.variant,
 		head: head.variant,
@@ -150,8 +133,7 @@ export async function republish(bundle, baseBuiltins, headBuiltins, publishedBui
 			authored: base.authored,
 			merged,
 			changed,
-			versionsChanged,
-			affected: changed.length > 0 || versionsChanged,
+			affected: changed.length > 0,
 		},
 	};
 }

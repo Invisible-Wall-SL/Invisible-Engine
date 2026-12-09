@@ -104,10 +104,10 @@ and win text as the game draws it ([win-text](../../status/win-text.md)). Compon
 ### A placed component looks different in the editor than in game
 
 - **Symptom:** frames looked alike and sat higher in the editor; each tier had its own look in game.
-- **Cause:** editor renderers resolved instances by bare id (latest def) while the game draws the
-  pinned version; a still rig drew its setup pose, the game its state machine's rest state. Check
-  the pin first: a v1 pin under a v5 save looks old in Scene Editor and game alike.
-- **Fix:** `instanceDef` + `componentPins.client.ts`; `applyRestingPose`, `restingStateStrip`.
+- **Cause:** editor renderers resolved instances by bare id (latest def) while the game drew the
+  pinned version; a still rig drew its setup pose, the game its state machine's rest state.
+- **Fix:** `instanceDef` (since 2026-12-03 both draw the latest; pins are gone);
+  `applyRestingPose`, `restingStateStrip`.
 - **Guard:** `check:editor-instance-parity`. When editor and game disagree, suspect the editor.
 - **PR:** #1296 (2026-10-22) · source: `docs/status/editor.md` · session 01PRe8zNYgJiF1wLW4Xm3vfA
 

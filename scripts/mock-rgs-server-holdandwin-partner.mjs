@@ -52,7 +52,9 @@
  * `multiplyHit`, `superBonus` (Force 5, through a surprise), `twoCollectors`, `trigger`,
  * `jackpot:<TIER>` (a jackpot
  * coin of that tier in the trigger run), `baseCollect` (alone, or `baseCollect,twoCollectors`: two
- * collectors each take the coin) ({@link parsePartnerForce}).
+ * collectors each take the coin), `symbol:<PIC>:<3|4|5>` (that run on the middle line, no coin or
+ * collector on the board) and `win:<x>` (the base lines pay at least x × the stake, no coin or
+ * collector) ({@link parsePartnerForce}).
  *
  * The test server deals a game with it when its Game Config marks the partner's collector game
  * (`holdAndWin.enhancements`; services/test-server/makeMock.mjs). CLI:
@@ -62,6 +64,8 @@
 
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { symbolWinEntries, winEntries } from './mock-force.mjs';
+import { boardPayingAtLeast } from './mock-rgs-server.mjs';
 
 // ---------- the partner's game, as their boot `config` describes it ----------
 
@@ -284,6 +288,12 @@ const FORCE_FLAGS = [
 /** The tokens `baseCollect` combines with: `twoCollectors` makes both collectors take the coin. */
 const BASE_COLLECT_FLAGS = ['baseCollect', 'twoCollectors'];
 
+/** The most the base lines pay, in stakes: every line its top symbol five long. */
+export const PARTNER_MAX_LINE_WIN_X =
+	(PARTNER_GAME.paylines.length *
+		Math.max(...Object.values(PARTNER_GAME.paytable).map((p) => p[2]))) /
+	PARTNER_GAME.gameCost;
+
 /**
  * `enhancements:<bits>,boostHit,…` → `{ force }` or `{ errors }`. Every token but `baseCollect`
  * starts the bonus; `baseCollect` pays a collect with no trigger.
@@ -297,8 +307,22 @@ export function parsePartnerForce(spec) {
 		.filter(Boolean);
 	if (!tokens.length) errors.push('an empty force');
 	for (const token of tokens) {
-		const [name, arg] = token.split(':');
-		if (name === 'enhancements') {
+		const [name, arg, extra] = token.split(':');
+		if (name === 'symbol') {
+			const count = Number(extra);
+			if (!PARTNER_GAME.lineSymbols.includes(arg ?? '') || ![3, 4, 5].includes(count)) {
+				errors.push(`symbol:<PIC>:<3|4|5> takes one of ${PARTNER_GAME.lineSymbols.join(', ')}`);
+				continue;
+			}
+			force.symbolWin = { symbol: arg, count };
+		} else if (name === 'win') {
+			const x = Number(arg);
+			if (!(Number.isFinite(x) && x > 0 && x <= PARTNER_MAX_LINE_WIN_X)) {
+				errors.push(`win:<x> takes a multiple of the stake up to ${PARTNER_MAX_LINE_WIN_X}`);
+				continue;
+			}
+			force.winX = x;
+		} else if (name === 'enhancements') {
 			if (!/^[01]{5}$/.test(arg ?? '')) {
 				errors.push(`enhancements:<bits> takes five 0/1 flags (${ENHANCEMENT_BITS.join(', ')})`);
 				continue;
@@ -327,7 +351,10 @@ export function parsePartnerForce(spec) {
 	}
 	if (force.baseCollect && Object.keys(force).some((k) => !BASE_COLLECT_FLAGS.includes(k)))
 		errors.push('baseCollect pays a collect with no bonus; it takes only twoCollectors');
-	force.bonus = !force.baseCollect;
+	const lineWin = Boolean(force.symbolWin) || force.winX !== undefined;
+	if (lineWin && tokens.length > 1)
+		errors.push('symbol:<PIC>:<n> and win:<x> are base-game line wins, alone');
+	force.bonus = !force.baseCollect && !lineWin;
 	return errors.length ? { errors } : { force };
 }
 
@@ -619,9 +646,45 @@ export function createPartnerCollectorEngine(opts = {}) {
 	 * The base spin of a round (`round`: betPerLine, base, option, stripsKey, isBuy, force, win). Adds
 	 * what it pays to `round.win`; starts `round.feature` on a trigger.
 	 */
+	/** A forced line win: every coin, collector and blank becomes a picture, then the win is drawn —
+	 *  the run on the middle line, or the smallest board paying at least x × the stake. */
+	const forceLineWin = (board, force) => {
+		const symbols = G.lineSymbols;
+		const set = (strings) =>
+			strings.forEach((reel, r) => reel.forEach((symbol, row) => (board[r][row] = { symbol })));
+		const plain = board.map((reel) =>
+			reel.map((c) => (c.symbol && c.symbol !== 'BLANK' ? c.symbol : pick(symbols))),
+		);
+		if (force.symbolWin) {
+			const { symbol, count } = force.symbolWin;
+			const others = symbols.filter((n) => n !== symbol);
+			let next = 0;
+			const cleared = plain.map((reel) =>
+				reel.map((n) => (n === symbol ? others[next++ % others.length] : n)),
+			);
+			G.paylines[0].forEach((row, reel) => {
+				if (reel < count) cleared[reel][row] = symbol;
+			});
+			return set(cleared);
+		}
+		set(
+			boardPayingAtLeast(plain, {
+				symbols,
+				filler: symbols[symbols.length - 1],
+				target: force.winX,
+				multipleOf: (strings) =>
+					evaluateLines(
+						strings.map((reel) => reel.map((symbol) => ({ symbol }))),
+						1,
+					).reduce((sum, win) => sum + win.pay, 0) / G.gameCost,
+			}),
+		);
+	};
+
 	const playBase = (events, round) => {
 		const force = round.force;
 		const board = dealBoard(round.stripsKey);
+		if (force?.symbolWin || force?.winX !== undefined) forceLineWin(board, force);
 		if (force?.baseCollect) {
 			for (let reel = 0; reel < G.reels; reel++)
 				for (let row = 0; row < G.rows; row++)
@@ -1182,8 +1245,45 @@ export function createMockRgs(opts = {}) {
 		const parsed = parsePartnerForce(spec);
 		if (parsed.errors) return sendJson(req, res, 400, { ok: false, errors: parsed.errors });
 		session.force = parsed.force;
+		session.forceSpec = spec;
 		return sendJson(req, res, 200, { ok: true, sid, force: parsed.force });
 	};
+
+	/** Every force this wire deals, for the in-game debug window (`scripts/mock-force.mjs`). */
+	const forceMenu = () =>
+		[
+			['Bonus', 'trigger', 'Hold and Win'],
+			['Bonus', 'superBonus', 'Super bonus'],
+			['Bonus', 'surprise', 'Surprise'],
+			['Bonus', 'baseCollect', 'Base-game collect'],
+			['Bonus', 'baseCollect,twoCollectors', 'Base-game collect, both collectors'],
+			['Specials', 'enhancements:10000', 'Expand'],
+			['Specials', 'enhancements:01000,boostHit', 'Boost hits'],
+			['Specials', 'enhancements:00010,multiplyHit', 'Multiply hits'],
+			['Specials', 'enhancements:00001', 'Extra respins'],
+			['Specials', 'twoCollectors', 'Two collectors'],
+			['Specials', `enhancements:${FORCE_FIVE_BITS}`, 'Force 5'],
+			...Object.keys(PARTNER_GAME.jackpots).map((t) => [
+				'Jackpots',
+				`jackpot:${t}`,
+				`Jackpot ${t}`,
+			]),
+			...symbolWinEntries(
+				Object.entries(PARTNER_GAME.paytable).map(([symbol, pays]) => [
+					symbol,
+					{ 3: pays[0], 4: pays[1], 5: pays[2] },
+				]),
+				PARTNER_GAME.reels,
+			).map((e) => [e.group, e.spec, e.label, e.symbol]),
+			...winEntries().map((e) => [e.group, e.spec, e.label]),
+		]
+			.filter(([, spec]) => !parsePartnerForce(spec).errors)
+			.map(([group, spec, label, symbol]) => ({
+				spec,
+				label,
+				group,
+				...(symbol ? { symbol } : {}),
+			}));
 
 	const handle = async (req, res, url) => {
 		if (req.method === 'OPTIONS') {
@@ -1196,6 +1296,17 @@ export function createMockRgs(opts = {}) {
 				sessions: sessions.size,
 				protocol: 'holdAndWinPartner',
 			});
+		if (req.method === 'GET' && pathEndsWith(url.pathname, '/forces')) {
+			const sid = url.searchParams.get('sid');
+			if (!sid) return sendJson(req, res, 400, { error: 'missing sid' });
+			const session = getSession(sid);
+			return sendJson(req, res, 200, {
+				ok: true,
+				allowed: allowForce,
+				menu: allowForce ? forceMenu() : [],
+				held: allowForce && session.force ? (session.forceSpec ?? null) : null,
+			});
+		}
 		if (req.method === 'GET' && pathEndsWith(url.pathname, '/state')) {
 			const sid = url.searchParams.get('sid');
 			if (!sid) return sendJson(req, res, 400, { error: 'missing sid' });

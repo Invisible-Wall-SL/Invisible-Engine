@@ -35,6 +35,8 @@
 		POT_PREVIEW_FILL_SHARE,
 		resolveAnchorPreviewArt,
 		resolveBoundValue,
+		trianglePoints,
+		wedgeGeometry,
 		forwardInstanceParams,
 		resolveComponentParams,
 		resolveLayoutInstanceParams,
@@ -65,6 +67,8 @@
 		type PlacementGeometry,
 		type ResolvedPreviewArt,
 		type ResolvedTransform,
+		spriteBoxFitSize,
+		type SpriteBoxFit,
 		type EditorGuides,
 		type SliceMode,
 		type Scene,
@@ -84,6 +88,7 @@
 		inDepthSlice,
 		instanceDef,
 		mergeSpreadBoxes,
+		type DepthArt,
 		type DepthSegment,
 		type DepthSlice,
 		type SpreadBox,
@@ -268,7 +273,6 @@
 			| 'segments';
 		key: string;
 		name: string;
-		version?: number;
 	}
 	type DragPayload = AssetDragPayload | RegionDragPayload;
 
@@ -2449,6 +2453,33 @@
 	/** What a surface needs to draw one depth segment, `null` for a whole (unsplit) scene. Memoized
 	 * on the split, so the WebGL overlays see the same object until the split itself changes. */
 	const depthSliceCache: Record<string, { sig: string; slice: DepthSlice | null } | undefined> = {};
+	/** How the depth split tells which surface a bound node, a reel board or a repeater's cards draw
+	 * on: the same stand-in art and params the rig layer resolves (`collectNestedRigs`). */
+	const depthArt: DepthArt = {
+		get params() {
+			return componentParams ?? {};
+		},
+		instanceParams: (n, def, outer) =>
+			resolveComponentParams(
+				def,
+				forwardInstanceParams(n, n.params, outer),
+				componentDefaults[def.id],
+			),
+		anchorIsRig: (n, rigBundle) => {
+			const art = resolveAnchorPreviewArt(n, assets, undefined, rigBundle, layoutType);
+			return art?.kind === 'spine' && !!art.assetKey;
+		},
+		get reelRigs() {
+			return hasRigSymbol;
+		},
+		cardParams: (def) => resolveComponentParams(def, undefined, componentDefaults[def.id]),
+	};
+
+	/** A screen's depth segments — the one split the 2D pass and the overlay stacks share. */
+	function screenSegments(s: Scene): DepthSegment[] {
+		return depthSegments(s, componentMap, componentNest, depthArt);
+	}
+
 	function depthSliceFor(seg: DepthSegment): DepthSlice | null {
 		const hit = depthSliceCache[seg.key];
 		if (hit && hit.sig === seg.sig) return hit.slice;
@@ -2698,7 +2729,7 @@
 		// shared surface, which has to blend inline — is unaffected.
 		elementCarriesBlend = true;
 		for (const s of visibleGameScenes()) {
-			for (const seg of depthSegments(s, componentMap, componentNest)) {
+			for (const seg of screenSegments(s)) {
 				drawDepth = depthSliceFor(seg);
 				for (const run of blendRuns(seg)) {
 					const c = sceneCanvases.get(run.key);
@@ -3323,13 +3354,40 @@
 		} else if (node.kind === 'rect') {
 			// Flat colour fill — lossless at any size (no art). The transform (translate/
 			// scale/rotate/alpha) is already applied above, so draw the box in local space
-			// honouring the anchor. `color` defaults to white; opacity is the transform alpha.
+			// honouring the anchor, with the game's corner radius, fill opacity and outline.
 			const w = t.width ?? node.width;
 			const h = t.height ?? node.height;
 			const ax = t.anchor?.x ?? 0.5;
 			const ay = t.anchor?.y ?? 0.5;
-			ctx.fillStyle = '#' + ((node.color ?? 0xffffff) & 0xffffff).toString(16).padStart(6, '0');
-			ctx.fillRect(-w * ax, -h * ay, w, h);
+			const hex = (c: number) => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
+			const r = Math.max(0, Math.min(node.borderRadius ?? 0, w / 2, h / 2));
+			ctx.beginPath();
+			if (node.shape === 'wedge') {
+				const slices = boundNumber(node.paramBindings, 'slices', instanceParams ?? componentParams);
+				const wedge = wedgeGeometry(w, h, slices ?? node.slices);
+				const cx = -w * ax + wedge.cx;
+				const cy = -h * ay + wedge.cy;
+				ctx.moveTo(cx, cy);
+				ctx.arc(cx, cy, wedge.radius, wedge.start, wedge.end);
+				ctx.lineTo(cx, cy);
+			} else if (node.shape === 'triangle') {
+				const [first, ...rest] = trianglePoints(w, h);
+				ctx.moveTo(-w * ax + first[0], -h * ay + first[1]);
+				for (const [px, py] of rest) ctx.lineTo(-w * ax + px, -h * ay + py);
+				ctx.closePath();
+			} else {
+				ctx.roundRect(-w * ax, -h * ay, w, h, r);
+			}
+			const outerAlpha = ctx.globalAlpha;
+			ctx.globalAlpha = outerAlpha * (node.fillAlpha ?? 1);
+			ctx.fillStyle = hex(node.color ?? 0xffffff);
+			ctx.fill();
+			ctx.globalAlpha = outerAlpha;
+			if (node.borderWidth) {
+				ctx.lineWidth = node.borderWidth;
+				ctx.strokeStyle = hex(node.borderColor ?? 0);
+				ctx.stroke();
+			}
 		} else if (node.kind === 'container') {
 			for (const child of node.children)
 				drawNode(
@@ -3486,7 +3544,7 @@
 			return;
 		}
 		const def = componentMap.get(node.componentId);
-		const g = repeaterPlaceholderGrid(node, { count: repeaterItemCount(node), def });
+		const g = repeaterPlaceholderGrid(node, { count: repeaterItemCount(node), def, layoutType });
 		// Unset repeater anchor = extend-right (0), matching the runtime <Repeater> (parity); the
 		// seeded buy-feature scene carries an explicit {0.5,0.5} to centre.
 		const anchorX = t.anchor?.x ?? 0;
@@ -3497,6 +3555,13 @@
 		// Group backdrop so the repeated set still reads as one node.
 		ctx.fillStyle = 'rgba(200, 163, 255, 0.06)';
 		ctx.fillRect(left, top, g.w, g.h);
+		// A scroll viewport clips the items to it, as the game's mask does (unscrolled: the first ones).
+		ctx.save();
+		if (node.scroll) {
+			ctx.beginPath();
+			ctx.rect(left, top, g.w, g.h);
+			ctx.clip();
+		}
 
 		if (def && !(componentDepth >= MAX_COMPONENT_DEPTH || componentStack.includes(def.id))) {
 			// Expand the REAL component per box. The bind-rig preview bundle is resolved from the
@@ -3540,11 +3605,12 @@
 				ctx.strokeRect(x, y, g.itemW, g.itemH);
 			}
 		}
+		ctx.restore();
 
 		ctx.fillStyle = '#e8e8ee';
 		ctx.font = '14px sans-serif';
 		ctx.fillText(
-			`⧉ ${node.label ?? 'Repeater'} · ${node.componentId} ×${g.count}`,
+			`⧉ ${node.label ?? 'Repeater'} · ${node.componentId} ×${g.count}${node.scroll ? ' · scrolls' : ''}`,
 			left + 8,
 			top + 20,
 		);
@@ -4289,16 +4355,44 @@
 	): void {
 		const assetKey = assetKeyOverride ?? node.assetKey;
 		const region = regionOverride ?? node.region ?? '';
-		if (node.slice && !cover && drawSlicedRegion(ctx, node.slice, assetKey, region, t, tint))
-			return;
+		const slice = cover ? undefined : node.slice;
+		const boxFit = cover ? undefined : node.boxFit;
+		// A slice sizes by its packed art, as the game's `SlicedSprite` does; a plain frame by its box.
+		const packed = boxFit && slice && region ? findRegion(assetKey, region)?.region : undefined;
+		const drawT = boxFit
+			? boxFitTransform(
+					t,
+					boxFit,
+					slice ? packed && { w: packed.w, h: packed.h } : frameNaturalSize(assetKey, region),
+				)
+			: t;
+		if (slice && drawSlicedRegion(ctx, slice, assetKey, region, drawT, tint)) return;
 		drawArtRegionSprite(
 			ctx,
 			assetKey,
 			region,
-			node.keepAspect ? keepAspectTransform(t, frameNaturalSize(assetKey, region)) : t,
+			node.keepAspect && !boxFit
+				? keepAspectTransform(t, frameNaturalSize(assetKey, region))
+				: drawT,
 			node.label,
 			tint,
 		);
+	}
+
+	/**
+	 * A `boxFit` sprite's box, as the game draws it (`spriteBoxFitSize`, in displayed px), divided
+	 * back by the scale the canvas transform applies. Unresolved art or a zero scale ⇒ unchanged.
+	 */
+	function boxFitTransform(
+		t: ResolvedTransform,
+		boxFit: SpriteBoxFit,
+		natural: { w: number; h: number } | null | undefined,
+	): ResolvedTransform {
+		const sx = t.scale?.x ?? 1;
+		const sy = t.scale?.y ?? 1;
+		if (sx === 0 || sy === 0) return t;
+		const fitted = spriteBoxFitSize(boxFit, t, { x: sx, y: sy }, natural);
+		return fitted ? { ...t, width: fitted.width / sx, height: fitted.height / sy } : t;
 	}
 
 	const NO_SLICE = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -6183,12 +6277,7 @@
 			case 'segments':
 				return newCountRepeater(base, p.key);
 			case 'component':
-				return {
-					...base,
-					kind: 'componentInstance',
-					componentId: p.key,
-					...(p.version !== undefined ? { componentVersion: p.version } : {}),
-				};
+				return { ...base, kind: 'componentInstance', componentId: p.key };
 			// Blank elements (the Library's "Elements" palette) — a default text node
 			// (edited via Properties → Text).
 			case 'text':
@@ -7294,12 +7383,12 @@
 	     draw through two shared WebGL contexts (`sharedGl.client.ts`), never one each: past
 	     the browser's ~16 live contexts the oldest is dropped and paints white. -->
 	{#each visibleGameScenes() as s (s.id)}
-		{@const segs = depthSegments(s, componentMap, componentNest)}
+		{@const segs = screenSegments(s)}
 		{@const scrimKey = scrimSegmentKey(segs)}
 		<div class="scene-group" data-scene-id={s.id}>
 			<!-- One stack per DEPTH SEGMENT (usually exactly one — see `depthSegments`): a
-			     segment that starts after an FX draws above that FX, as later art does in the
-			     game. Every surface below reports under the segment's key. -->
+			     segment that starts after an FX, a rig or text draws above it, as later art does
+			     in the game. Every surface below reports under the segment's key. -->
 			{#each segs as seg (seg.key)}
 				<!-- One canvas per BLEND RUN (usually exactly one): consecutive top-level nodes that
 				     share a blend mode, with the mode on the element so the browser composites the run

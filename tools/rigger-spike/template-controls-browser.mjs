@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { ESBUILD } from './esbuild.mjs';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -43,7 +44,7 @@ await esbuild.build({
 });
 const { RIG_TEMPLATES, templateRig, rigTemplateFromSidecar } = await import(pathToFileURL(out).href);
 
-const NAMES = { 'bust-face': 'Bust', 'full-body': 'Body', 'half-body': 'Half' };
+const NAMES = { 'bust-face': 'Bust', 'full-body': 'Body', 'full-body-face': 'Whole', 'half-body': 'Half' };
 const RIGS = {};
 for (const t of RIG_TEMPLATES) {
 	const name = NAMES[t.id];
@@ -197,8 +198,9 @@ const layoutOf = (board, sel) =>
 	})()`);
 
 try {
-	await waitFor('typeof skeletons !== "undefined" && skeletons.length === 3', 30000);
+	await waitFor(`typeof skeletons !== "undefined" && skeletons.length === ${RIG_TEMPLATES.length}`, 30000);
 	await evaluate('window.confirm = () => true; window.alert = () => {}; document.querySelectorAll(".iw-crt").forEach((e) => e.remove()); true');
+	await evaluate(answerLeaveRig());
 	for (const [name, R] of Object.entries(RIGS)) {
 		await step(`${R.t.label} (${name})`, async () => {
 			ok('＋ New rig’s controls.json opens with the rig', await openRig(name));

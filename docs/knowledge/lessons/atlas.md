@@ -7,6 +7,26 @@ Atlas Maker (`services/atlas-tool`), the Sheet Maker (`services/sheet-tool`), ma
 regions. Generation traps (ComfyUI, RunPod) live in [comfyui.md](comfyui.md), rig-side rotation
 in [rigger.md](rigger.md), and `editorArtExport` (art shown in the editor, missing in the game;
 region-name collisions) in [editor.md](editor.md#art-picked-in-the-editor-is-blank-in-the-game).
+Frame-to-rig cut, matte and fill traps live in [rigger-frame.md](rigger-frame.md).
+
+### A 1 s subprocess cap returned only after the child's full 8 s (Windows)
+- **Symptom:** the patch fill's time cap (`rig_frame_fill_patch.py` `capped`) let a child run on.
+- **Cause:** `communicate(input)` writes stdin in the caller's thread before its timeout starts, so
+  a child that does not read blocks it; a venv's `python.exe` is a stub that starts the real
+  interpreter as a grandchild, which keeps the pipes open after the stub is killed.
+- **Fix:** pass data through files (`.npz` in a temp folder), not pipes; on timeout kill the whole
+  tree (process group with `start_new_session` on POSIX, `taskkill /T` on Windows).
+- **Guard:** `test_rig_frame_fill_patch.py` "capped" (stopped within 4 s of a 1 s cap).
+- **PR:** #2026 (2026-12-01)
+
+### A resume check failed on CI now and then
+- **Symptom:** `test_video_runner.py` passed locally and failed on CI at random: "the one slot …
+  re-attached".
+- **Cause:** the test hard-coded which job a slot would hold; the job a tile is dealt depends on a
+  concurrent first wave's submit order.
+- **Fix:** read the identity off the stored state, assert the count (exactly one), not a name, and
+  force the racy order in the fixture so the bad case runs every time.
+- **Guard:** `test_video_runner.py` with the `_LaxCap` mutant. **PR:** #2029 (2026-12-01)
 
 ### Two people saved the same atlas and one edit vanished
 - **Symptom:** two users on one atlas or sheet overwrote each other with no warning.

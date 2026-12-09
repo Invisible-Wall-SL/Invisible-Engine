@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { join, extname } from 'node:path';
 import vm from 'node:vm';
 import { launchChrome } from './chrome.mjs';
+import { answerLeaveRig } from './leave-rig.mjs';
 import { CLICK_SAVE } from './view-save.mjs';
 import { RIG_CORE } from './rig.mjs';
 
@@ -344,6 +345,7 @@ try {
 	await step('1. Body, Setup: ⧉ R from L builds the right side; ↶ / ↷', async () => {
 		await waitFor('typeof skeletons !== "undefined" && skeletons.length === 2');
 		await evaluate('window.confirm = () => true; window.alert = () => {}; true');
+		await evaluate(answerLeaveRig());
 		await evaluate('document.querySelectorAll(".iw-crt").forEach((e) => e.remove()); true');
 		ok('Body opens with its stored controls', (await openRig('Body')) && (await evaluate('!!controlsDoc && !!controlsDoc.limbs.arm_l')));
 		await setMode('setup');

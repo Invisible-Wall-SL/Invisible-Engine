@@ -10,7 +10,6 @@
 	import type { PropDepth } from 'engine-layout';
 	import { PROP_DEPTH_CHIPS, PROP_DEPTH_LABELS } from './propDepthLabels';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
-	import { componentUpdateAvailable } from '$lib/timeline/sharedTimelines';
 	import type { GameTemplate, LayoutNode, Scene } from 'engine-layout';
 	import { tick } from 'svelte';
 	import {
@@ -60,9 +59,6 @@
 		onDelete?: (id: string) => void;
 		onCreateComponent?: (id: string) => void;
 		onShowInFlow?: (id: string) => void;
-		/** Resolved component defs by id: a placed component pinned below its latest version shows an
-		 *  "update available" badge on its row (Rive plan Phase 9d). */
-		componentMap?: ReadonlyMap<string, { version?: number }>;
 		/** A prop's band per node (its own or inherited, `propEdit.ts` `propBandOf`): a chip on the
 		 *  row. Absent off a prop. */
 		bandOf?: (id: string) => PropDepth | undefined;
@@ -89,16 +85,8 @@
 		onDelete,
 		onCreateComponent,
 		onShowInFlow,
-		componentMap,
 		bandOf,
 	}: Props = $props();
-
-	/** The newer version a placed component could update to, or null. */
-	function updateOf(node: LayoutNode): number | null {
-		if (node.kind !== 'componentInstance') return null;
-		const def = componentMap?.get(node.componentId);
-		return componentUpdateAvailable(node.componentVersion, def) ? (def?.version ?? null) : null;
-	}
 
 	let treeEl = $state<HTMLUListElement | undefined>();
 
@@ -376,15 +364,6 @@
 				>
 					<span class="glyph">{kindGlyph(node.kind)}</span>
 					<span class="label">{node.label ?? node.id}</span>
-					{#if updateOf(node) !== null}
-						<span
-							class="upd"
-							title="The component has a newer version (v{updateOf(
-								node,
-							)}). This placement draws the version it pins, here and in the game: select it and use Update to latest in Properties."
-							>↑ v{updateOf(node)}</span
-						>
-					{/if}
 					{#if bandOf}
 						{@const band = bandOf(node.id)}
 						{#if band}
@@ -885,14 +864,6 @@
 	}
 	.status.missing {
 		color: #ff9a9a;
-	}
-	.upd {
-		flex: none;
-		padding: 0 4px;
-		border-radius: 3px;
-		font-size: 9px;
-		color: #0c0f14;
-		background: #ffd24a;
 	}
 	.band {
 		font-size: 9px;

@@ -43,7 +43,12 @@ export const SERVICES = [
 	{
 		name: 'Invisible-test-Server',
 		health: 'https://games.invisiblewall.org/healthz',
-		watch: ['services/test-server/**', 'scripts/mock-rgs-server*.mjs'],
+		watch: [
+			'services/test-server/**',
+			'scripts/mock-*.mjs',
+			'packages/engine-mechanics/package.json',
+			'packages/engine-mechanics/src/board.js',
+		],
 	},
 	{
 		name: 'game-server',
@@ -69,6 +74,7 @@ export const SERVICES = [
 			'scripts/current-games/lib/**',
 			'scripts/current-games/screens/**',
 			'scripts/current-games/costs.json',
+			'scripts/info-shots/**',
 			'scripts/playtest/headless-shell.mjs',
 			'scripts/mock-*.mjs',
 			'packages/engine-mechanics/package.json',

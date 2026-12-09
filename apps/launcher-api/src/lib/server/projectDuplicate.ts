@@ -53,6 +53,7 @@ import {
 	flowV2DocBackupTarget,
 	fxBackupsPrefix,
 	gameConfigDocBackupTarget,
+	infoShotCapturesPrefix,
 	localizationDocBackupTarget,
 	projectPrefix,
 	r2Slug,
@@ -156,7 +157,8 @@ export async function planDuplicate(
 	// doc); carrying `published/` would hand the copy the source's live version (see the header).
 	// Director's `director/` subtree (mockups, their ownership check, a run's crops) describes the
 	// source's own Director runs and is not an asset the game ships (ADR-0005). Profiler readings
-	// (`perf/`) were measured on the source's builds.
+	// (`perf/`) were measured on the source's builds. A capture play's staging
+	// (`info-shots/captures/`) is a frozen draft of the source and pictures nobody has checked.
 	const excluded = [
 		editorDocBackupTarget,
 		flowV2DocBackupTarget,
@@ -173,6 +175,7 @@ export async function planDuplicate(
 			`${SUB.published(source.clientKey, source.projectKey)}/`,
 			`${SUB.director(source.clientKey, source.projectKey)}/`,
 			`${SUB.perf(source.clientKey, source.projectKey)}/`,
+			infoShotCapturesPrefix(source.clientKey, source.projectKey),
 		);
 
 	const entries: DuplicatePlanEntry[] = [];

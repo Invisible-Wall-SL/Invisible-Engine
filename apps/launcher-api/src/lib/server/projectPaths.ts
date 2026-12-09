@@ -14,6 +14,7 @@
  */
 
 import { isValidSoundFile } from 'engine-layout';
+import { isInfoImageKey } from 'game-config';
 import { BUNDLE_SEGMENT_RE } from '$lib/rigBundleKey';
 
 export const UNASSIGNED_CLIENT = 'unassigned';
@@ -100,7 +101,31 @@ export const SUB = {
 	// Invisible Profiler readings and build records (`docs/design/invisible-profiler.md` §3). Kept 15
 	// days unless pinned; not an asset a game ships, and a duplicated project starts without them.
 	perf: (c: string, p: string) => `${projectPrefix(c, p)}/perf`,
+	// The info pages' image pictures (`docs/design/game-info-pages.md` §8.1): the files and their
+	// `index.json`. The ones a shown rule names ship into `deploy/info-shots/` (`infoShotsExport.ts`).
+	infoShots: (c: string, p: string) => `${projectPrefix(c, p)}/info-shots`,
 } as const;
+
+/** `<client>/<project>/info-shots/index.json` — what the folder holds, each image with its size. */
+export function infoShotsIndexKey(client: string, project: string): string {
+	return `${SUB.infoShots(client, project)}/index.json`;
+}
+
+/** `<client>/<project>/info-shots/captures/` — what the capture plays stage, one folder per job
+ *  (`infoShotPlay.ts`): a frozen draft and pictures not yet checked. Never part of the project. */
+export function infoShotCapturesPrefix(client: string, project: string): string {
+	return `${SUB.infoShots(client, project)}/captures/`;
+}
+
+/**
+ * `<client>/<project>/info-shots/<key>` — one info image. The key is checked here as well as by
+ * every caller (`isInfoImageKey`: a bare lower-case file name), so no request can address an
+ * object outside the folder, nor the index beside the images.
+ */
+export function infoShotKey(client: string, project: string, key: string): string {
+	if (!isInfoImageKey(key)) throw new Error(`Invalid info image key: ${key}`);
+	return `${SUB.infoShots(client, project)}/${key}`;
+}
 
 /**
  * Where a presigned report upload lands before it is registered: `<client>/<project>/perf/uploads/`.

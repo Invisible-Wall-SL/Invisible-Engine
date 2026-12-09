@@ -8,7 +8,10 @@
 	 * about. `reroll`: a new random pick (a generated level's seed). `replay`: play a preview again
 	 * from its start. `up` / `down`: move an entry of a list one place. `plus`: add (a block a
 	 * section is empty without: Make a prop). `archive` / `unarchive`: put a row away out of the
-	 * lists / bring it back.
+	 * lists / bring it back. `translate`: open the strings in Invisible Localization. `migrate`: move
+	 * a thing to somewhere else (a fleet pod to a machine with a free GPU). `link`: point an entry at
+	 * something that already exists (re-link a fleet pod). `capture`: take pictures (a game's
+	 * feature screenshots).
 	 */
 	interface Props {
 		icon:
@@ -26,7 +29,11 @@
 			| 'down'
 			| 'plus'
 			| 'archive'
-			| 'unarchive';
+			| 'unarchive'
+			| 'translate'
+			| 'migrate'
+			| 'link'
+			| 'capture';
 		label: string;
 		onclick: () => void;
 		/** For a chevron: points down when expanded, right when folded. */
@@ -83,6 +90,28 @@
 	{:else if icon === 'unarchive'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"
 			><path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M8 11V8M6.3 9.5L8 7.8l1.7 1.7" /></svg
+		>
+	{:else if icon === 'translate'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path
+				d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM2.5 8h11M8 2.5c-1.6 1.6-2.3 3.4-2.3 5.5s.7 3.9 2.3 5.5M8 2.5c1.6 1.6 2.3 3.4 2.3 5.5s-.7 3.9-2.3 5.5"
+			/></svg
+		>
+	{:else if icon === 'migrate'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path d="M2.5 4.5h5v7h-5zM9 8h4.5M11.5 6l2 2-2 2" /></svg
+		>
+	{:else if icon === 'link'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path
+				d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.7.7M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.7-.7"
+			/></svg
+		>
+	{:else if icon === 'capture'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path
+				d="M2.5 5.5h2.3l1-1.5h4.4l1 1.5h2.3v7h-11zM8 11a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"
+			/></svg
 		>
 	{:else if icon === 'up'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>

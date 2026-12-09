@@ -34,7 +34,15 @@ import {
 } from 'engine-flow-v2';
 import type { GameConfigDoc } from 'game-config';
 import { cardText } from 'engine-mechanics';
-import { resolveBetModes, resolveCard, resolveFamily } from 'game-config';
+import {
+	HARVEST_INFO_CTX,
+	gameInfoLineCounts,
+	lineWinsCopy,
+	resolveBetModes,
+	resolveCard,
+	resolveFamily,
+	resolveGameInfo,
+} from 'game-config';
 import type { LocalizationDoc, LocalizationEntry } from './localization';
 import { projectAddOns } from '../addOns';
 import {
@@ -86,13 +94,10 @@ export interface DisplaySection {
 /**
  * Resolves a `componentInstance`'s {@link ComponentDef} so the harvester can reach
  * the text AUTHORED INSIDE the component (most game text lives there, not on the
- * instance) — `(id, version) => def`. The page wires this to `loadComponent`
+ * instance) — `id => def`, the latest (the one the game draws). The page wires this to `loadComponent`
  * (project ◁ shared ◁ built-in); see `+page.server.ts`.
  */
-export type ComponentDefResolver = (
-	id: string,
-	version?: number,
-) => Promise<ComponentDef | undefined>;
+export type ComponentDefResolver = (id: string) => Promise<ComponentDef | undefined>;
 
 /**
  * The generic unconfigured default text the built-in `textBox` / button defs ship
@@ -212,7 +217,7 @@ async function collectDefText(
 	if (nesting.stack.length >= MAX_COMPONENT_DEPTH) return;
 	const outer = resolveComponentParams(def, instanceParams);
 	for (const child of nested) {
-		const childDef = await nesting.getDef(child.componentId, child.componentVersion);
+		const childDef = await nesting.getDef(child.componentId);
 		if (childDef && nesting.stack.includes(childDef.id)) continue;
 		const childLabel = `${label} › ${nodeLabel(child)}`;
 		const childNesting = {
@@ -239,13 +244,12 @@ export async function harvestSceneText(
 	doc: LayoutDoc,
 	resolveDef: ComponentDefResolver,
 ): Promise<HarvestSection[]> {
-	// Cache resolved defs per `id@version` — a scene re-instances the same def many
-	// times (e.g. one button placed across the HUD).
+	// Cache resolved defs per id — a scene re-instances the same def many times (e.g. one button
+	// placed across the HUD).
 	const defCache = new Map<string, ComponentDef | undefined>();
-	const getDef = async (id: string, version?: number): Promise<ComponentDef | undefined> => {
-		const tag = `${id}@${version ?? 'latest'}`;
-		if (!defCache.has(tag)) defCache.set(tag, await resolveDef(id, version));
-		return defCache.get(tag);
+	const getDef = async (id: string): Promise<ComponentDef | undefined> => {
+		if (!defCache.has(id)) defCache.set(id, await resolveDef(id));
+		return defCache.get(id);
 	};
 
 	const out: HarvestSection[] = [];
@@ -266,7 +270,7 @@ export async function harvestSceneText(
 			const label = nodeLabel(node);
 			if (node.kind === 'text') add(node.text, label);
 			if (node.kind === 'componentInstance') {
-				const def = await getDef(node.componentId, node.componentVersion);
+				const def = await getDef(node.componentId);
 				const feed = boundToFeed(node.params ?? {});
 				const nesting = { getDef, stack: def ? [def.id] : [] };
 				for (const params of instanceParamSets(node)) {
@@ -571,6 +575,42 @@ export function harvestBetModeText(doc: GameConfigDoc | null | undefined): Harve
 	}
 	if (items.length === 0) return [];
 	return [{ sceneId: BET_MODE_SECTION_ID, sceneName: 'Bet modes', items, origin: 'gameConfig' }];
+}
+
+/** The synthetic section id the info pages' text is grouped under (see {@link WIN_TEXT_SECTION_ID}). */
+export const GAME_INFO_SECTION_ID = '__gameInfo';
+
+/**
+ * Collect the in-game INFO PAGES' text as one translatable section
+ * (`docs/design/game-info-pages.md` §5): every page title, rule heading and rule body
+ * `resolveGameInfo` produces — the generated rules with their figures already in the copy, the
+ * author's rewordings and their own blocks and pages. Read with `HARVEST_INFO_CTX`, the most
+ * permissive operator context, so a block only some operators show (the RTP, the buy RTP) still has
+ * its row. A figure printed beside a heading is never translated, so it is not a row.
+ */
+export function harvestGameInfoText(doc: GameConfigDoc | null | undefined): HarvestSection[] {
+	if (!doc) return [];
+	const items: HarvestedItem[] = [];
+	const seen = new Set<string>();
+	const add = (source: string, label: string): void => {
+		if (!isLocalizableText(source) || seen.has(source)) return;
+		seen.add(source);
+		items.push({ key: source, source, label });
+	};
+	for (const section of resolveGameInfo(doc, HARVEST_INFO_CTX).sections) {
+		add(section.title, `${section.id} — page title`);
+		for (const block of section.blocks) {
+			add(block.heading, `${section.id} · ${block.id} — heading`);
+			add(block.body, `${section.id} · ${block.id} — text`);
+		}
+	}
+	// The runtime states the line count of the board on screen, so a spins mode with its own lines
+	// shows a LINE WINS the doc's own paylines do not generate.
+	for (const lines of gameInfoLineCounts(doc)) {
+		add(lineWinsCopy(lines).body, `rules · lineWins (${lines} lines) — text`);
+	}
+	if (items.length === 0) return [];
+	return [{ sceneId: GAME_INFO_SECTION_ID, sceneName: 'Game info', items, origin: 'gameConfig' }];
 }
 
 /** The synthetic section id the card game's text is grouped under (see {@link WIN_TEXT_SECTION_ID}). */

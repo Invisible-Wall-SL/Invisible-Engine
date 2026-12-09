@@ -1151,10 +1151,7 @@ const instanceIssues = (
 			issues.push({
 				code: 'instance-missing',
 				severity: 'error',
-				message:
-					decl.missing === 'def'
-						? `${label} '${node.id}': the component '${decl.componentId}' of instance '${decl.name}' is not in this project — restore it in /editor`
-						: `${label} '${node.id}': instance '${decl.name}' pins version ${decl.version} of component '${decl.componentId}', which no longer exists — update the instance in /editor`,
+				message: `${label} '${node.id}': the component '${decl.componentId}' of instance '${decl.name}' is not in this project — restore it in /editor`,
 				at: { on: 'node', node: node.id },
 			});
 			continue;

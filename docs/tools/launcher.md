@@ -24,7 +24,13 @@ keeps you signed in for longer (`REMEMBER_TTL_DAYS`); normal sessions last
 1. Go to `app.invisiblewall.org` — if you're not signed in you land on `/login`.
 2. Enter your email + password.
 3. You arrive at the launcher home: your tools grouped into **Online tools**
-   and **Local tools**.
+   and **Local tools**, and the selected project's **Games**.
+
+Each game card in **Games** launches the game against our Invisible Test Server. A game whose project
+is set to play on a partner (**Partner…** on its Game Maker card) also gets a second card tagged
+**partner**, reading _On <partner> as game <id>_: it opens our published game dealt by the partner's
+RGS, with a fresh partner session each launch, exactly like Game Maker's **▶ Partner**. Both open in
+the language and currency picked above the grid.
 
 ### Changing your password
 

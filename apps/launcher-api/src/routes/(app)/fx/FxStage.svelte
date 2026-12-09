@@ -41,6 +41,7 @@
 		FxPathBehavior,
 		FxPathTable,
 		readFxPath,
+		rewindFxBurst,
 		rewindFxPath,
 		stepCollapsedValueLists,
 		type EffectLevelApplier,
@@ -49,6 +50,7 @@
 		type EffectParamValues,
 		type EmitterLayer,
 		type FxPath,
+		type FxBurstEmitter,
 		type FxPathEmitter,
 		type FxPathPoint,
 	} from 'engine-fx';
@@ -321,6 +323,7 @@
 		entry.emitter.cleanup();
 		entry.emitter.resetPositionTracking();
 		rewindFxPath(entry.emitter as unknown as FxPathEmitter);
+		rewindFxBurst(entry.emitter as unknown as FxBurstEmitter);
 		entry.emitter.emit = emitOn && entry.hasArt;
 		entry.peakArea = 0;
 		syncMaterial(entry);

@@ -44,7 +44,7 @@ import {
 	instanceParamMaps,
 	isBuiltinRegion,
 	parseScopedFrameRef,
-	resolveComponentClosureWithPins,
+	resolveComponentClosure,
 	tilemapRegions,
 } from 'engine-layout';
 import { EDITOR_RIG_LOAD_SCALE } from '$lib/rigScale';
@@ -57,6 +57,7 @@ import {
 	characterSheetArtNames,
 	characterSheetRigRoots,
 	characterSheetStillRoots,
+	gameInfoArtRefs,
 	salmonsProjectSheetOf,
 	zoneArtArtNames,
 	zoneArtRigRoots,
@@ -342,15 +343,8 @@ function collectArtRefs(doc: LayoutDoc, defs: Record<string, ComponentDef>): Art
 			for (const region of tilemapRegions(node)) addImageRef(refs, region);
 		}
 		if (node.kind === 'componentInstance') {
-			// A pinned instance renders its pinned def (`resolveReferencedDefs` keys it `id@version`
-			// unless it IS latest), so its params are classified by that def's kinds.
-			const pinned = `${node.componentId}@${node.componentVersion}`;
-			const defKey =
-				node.componentVersion !== undefined && imageParamKeys.has(pinned)
-					? pinned
-					: node.componentId;
-			const imgKeys = imageParamKeys.get(defKey);
-			const rigKeys = rigParamKeys.get(defKey);
+			const imgKeys = imageParamKeys.get(node.componentId);
+			const rigKeys = rigParamKeys.get(node.componentId);
 			for (const params of instanceParamMaps(node)) {
 				for (const [k, v] of Object.entries(params)) {
 					if (typeof v !== 'string' || !v) continue;
@@ -385,25 +379,15 @@ async function resolveReferencedDefs(
 	// The project's defaults are read only if a def names a component through a param (the Letters
 	// Strip's `tile`), so an export that resolves none costs no extra listing.
 	let stored: Promise<Record<string, Record<string, unknown>>> | undefined;
-	const { defs, versions } = await resolveComponentClosureWithPins(
+	return resolveComponentClosure(
 		doc.scenes.flatMap((scene) => scene.nodes),
 		(id) => loadComponent(id, projectKey),
-		(id, version) => loadComponent(id, projectKey, version),
 		{
 			extraSeedIds,
 			defaultsFor: async (id) =>
 				componentDefaultsFor(await (stored ??= listComponentDefaults(projectKey)), id),
 		},
 	);
-	// Also walk PINNED component versions the game actually renders — the same closure as the doc
-	// bake (`/api/editor/doc?components=1`, which ships them as `componentVersions`). An instance
-	// pinned to a non-latest version renders THAT version's nodes, so its atlas art must be exported
-	// from that version, not just latest. Without this the exporter and the doc bake drift: the game
-	// asks for the pinned version's sheet, only latest's was written to `deploy/editor-art/`, and the
-	// pinned sprites render black. Keyed by `id@version` so a pinned def is walked in addition to (not
-	// replacing) latest.
-	for (const pinned of versions) defs[`${pinned.id}@${pinned.version}`] = pinned;
-	return defs;
 }
 
 /**
@@ -649,6 +633,12 @@ export async function exportEditorArt(
 		refs.usedRegions.add(still.region);
 	}
 	for (const name of zoneArtRigRoots(gameConfig)) refs.rigNames.add(name);
+	// An info page picture (`game-config` `gameInfo.ts`, `doc.info`): an atlas region named only in
+	// the game config, where the info page reads it — the sheet and the frame, as a zone still.
+	for (const still of gameConfig ? gameInfoArtRefs(gameConfig) : []) {
+		refs.manifestKeys.add(still.assetKey);
+		refs.usedRegions.add(still.region);
+	}
 
 	// Reconcile bare region names picked up above into the used-region set (mirrors `collectArtRefs`).
 	for (const n of refs.regionNames) refs.usedRegions.add(n);

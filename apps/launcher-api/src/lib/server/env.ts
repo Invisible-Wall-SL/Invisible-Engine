@@ -164,6 +164,12 @@ export const ENV = {
 	get RUNPOD_VOLUME_DATA_CENTER() {
 		return env.RUNPOD_VOLUME_DATA_CENTER || env.RUNPOD_DATA_CENTER_ID || 'EU-RO-1';
 	},
+	// OPTIONAL: id of the RunPod Container Registry Credential (GHCR PAT with `read:packages`)
+	// that pulls our private pod image. Migrate copies the old pod's own login when RunPod
+	// reports it; this is the fallback, and the account's only credential is used when unset.
+	get RUNPOD_REGISTRY_AUTH_ID() {
+		return env.RUNPOD_REGISTRY_AUTH_ID ?? '';
+	},
 	get RUNPOD_S3_ACCESS_KEY_ID() {
 		return env.RUNPOD_S3_ACCESS_KEY_ID ?? '';
 	},
@@ -367,6 +373,14 @@ export const ENV = {
 	 *  Secret: no code default; trimmed; never logged. Needs {@link DRAFT_PLAYER_URL} too. */
 	get DRAFT_PLAYER_SECRET() {
 		return (env.DRAFT_PLAYER_SECRET ?? '').trim();
+	},
+	/** Publish queues a capture of a game's feature pictures and gives them to the published game
+	 *  when they land (`docs/design/game-info-pages.md` §8.3). OFF by default: a callback nobody
+	 *  watches then moves a game's published pointer, so it is turned on only once one real project
+	 *  has been captured and re-staged on this deployment. `/config`'s capture button does not
+	 *  depend on it. Set `INFO_SHOT_PUBLISH_CAPTURE=1` to enable. */
+	get INFO_SHOT_PUBLISH_CAPTURE() {
+		return env.INFO_SHOT_PUBLISH_CAPTURE === '1' || env.INFO_SHOT_PUBLISH_CAPTURE === 'true';
 	},
 	// GitHub read-only token the desktop launcher uses to clone PRIVATE game repos
 	// (and their submodules) on any machine with no per-user GitHub login. Served by

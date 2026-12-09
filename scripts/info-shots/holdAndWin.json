@@ -1,0 +1,164 @@
+{
+	"gameType": "holdAndWin",
+	"about": "Hold and Win games (respins, jackpots, pots where the game has them), dealt by the Hold and Win mock through its authoring channel.",
+	"scenarios": [
+		{
+			"id": "hold-and-win",
+			"about": "A forced trigger, the respins board with coins held. The feature's rule also states the jackpots: a jackpot has no rule of its own.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "trigger"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"respinHeld": 6,
+						"respinSettled": true
+					},
+					"maxFrames": 3000
+				},
+				{
+					"op": "capture",
+					"screen": "respins",
+					"block": "holdAndWin.*",
+					"keepText": true
+				}
+			]
+		},
+		{
+			"id": "line-win",
+			"about": "The seed's first winning spin with its win drawn, a few frames after it lands (amounts are hidden by the capture).",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "spinUntilWin",
+					"maxSpins": 20
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"winAbove": 0,
+						"still": 15
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "capture",
+					"screen": "line-win",
+					"block": "lineWins"
+				},
+				{
+					"op": "capture",
+					"screen": "how-wins-pay",
+					"block": "howWinsPay"
+				}
+			]
+		},
+		{
+			"id": "pots",
+			"about": "Pots (meters; only a game whose contract has them): the first meter forced full on a base spin.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "meter:{grid.holdAndWin.block.meters.0.id}"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"potFull": true
+					},
+					"maxFrames": 1800
+				},
+				{
+					"op": "capture",
+					"screen": "pot-full",
+					"block": "pots",
+					"include": ["pots"]
+				}
+			],
+			"requires": ["grid.holdAndWin.block.meters.0"]
+		}
+	]
+}

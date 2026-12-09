@@ -48,7 +48,16 @@ def face(mouth="rest", eyes="open", brows="neutral", shift=(0, 0), hair=(120, 60
             d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=LINE)
         elif eyes == "closed":
             d.arc((cx - 26, cy - 14, cx + 26, cy + 14), 0, 180, fill=LINE, width=4)
-        lift = {"neutral": 0, "up": -14}[brows]
+        elif eyes == "half":
+            d.ellipse((cx - 26, cy - 18, cx + 26, cy + 18), fill=WHITE, outline=LINE, width=3)
+            d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=LINE)
+            d.rectangle((cx - 27, cy - 19, cx + 27, cy), fill=SKIN)
+            d.line((cx - 26, cy, cx + 26, cy), fill=LINE, width=4)
+        if brows == "angry":  # the inner end dips over the eye, toward the nose
+            inner = 1 if cx < 256 else -1
+            d.line((cx - 28 * inner, cy - 40, cx + 28 * inner, cy - 6), fill=LINE, width=7)
+            continue
+        lift = {"neutral": 0, "up": -14, "low": 14}[brows]
         d.line((cx - 28, cy - 38 + lift, cx + 28, cy - 38 + lift), fill=LINE, width=7)
     if mouth == "rest":
         d.line((226, 320, 286, 320), fill=LINE, width=5)
@@ -214,6 +223,35 @@ check("a _r turn asks for the picture's right, a _l one for its left",
           if k != "turn_back"))
 check("the back views are a full turnaround's",
       set(rig_parts.BACK_TURNS) == {k for k in rig_parts.TURNS if "back" in k})
+
+# What the first real Qwen-Image-Edit run did (2026-12-01): half-closing the eyes also lowered
+# the brows, the angry brows dipped over the eyes and narrowed them too, and a smiling
+# character's smile edit changed nothing.
+real = {
+    "eyes_half": face(eyes="half", brows="low"),
+    "eyes_closed": face(eyes="closed"),
+    "brows_angry": face(eyes="half", brows="angry"),
+    "mouth_A": face(mouth="A"),
+    "mouth_O": face(mouth="O"),
+    "mouth_smile": face(),
+}
+parts2, report2, previews2 = rig_parts.cut(neutral, real)
+check("the eye zone comes from the tightest eye edit, and the brows are told from the eyes",
+      report2.variants["brows_angry"]["found"] == ["brow_l", "brow_r"],
+      str(report2.variants["brows_angry"]))
+for side, (cx, cy) in zip("lr", EYES):
+    region = (cx - 34, cy - 48, cx + 34, cy - 8)  # the brow, down to where it dips over the eye
+    err = ImageStat.Stat(ImageChops.difference(previews2["brows_angry"].crop(region),
+                                               real["brows_angry"].crop(region))
+                         .convert("L")).mean[0]
+    check(f"brow_{side}_angry dipping over the eye is cut whole (mean diff {err:.2f})", err < 3.0)
+check("an edit that changed nothing is cut from the neutral",
+      report2.variants["mouth_smile"]["found"] == ["same as neutral"] and "mouth_smile" in parts2,
+      str(report2.variants["mouth_smile"]))
+check("...as the same picture as the rest mouth",
+      ImageChops.difference(parts2["mouth_smile"], parts2["mouth_rest"]).getbbox() is None)
+check("...and it is not a failure", not any(w.startswith("mouth_smile") and "no part" in w
+                                            for w in report2.warnings), str(report2.warnings))
 
 if FAILED:
     print(f"\n{len(FAILED)} failed")

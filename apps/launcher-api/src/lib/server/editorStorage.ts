@@ -234,6 +234,10 @@ export function normalizeDoc(input: unknown, fallbackProjectKey = ''): LayoutDoc
 	// The 2D ids and a 3D project's model tiers (`$lib/resolutionTierIds`); 2D readers re-normalize.
 	const resolutionTiers = storedResolutionTiers(obj.resolutionTiers);
 	if (resolutionTiers) doc.resolutionTiers = resolutionTiers;
+	const removedScreens = Array.isArray(obj.removedScreens)
+		? [...new Set(obj.removedScreens.filter((id): id is string => typeof id === 'string' && !!id))]
+		: [];
+	if (removedScreens.length > 0) doc.removedScreens = removedScreens;
 	// Default-HUD persist (§ default-HUD Phase 2b): rewrite a legacy coded `hudBar` (the seeded
 	// `UiLabel*`/`UiButton*` `bind` nodes) into the parametric `componentInstance` HUD. Same
 	// migrate-on-read shape as `backfillAlwaysOnTop` — the editor then SHOWS the flow-v2-safe HUD
@@ -336,6 +340,14 @@ function normalizeScene(input: unknown): Scene | null {
 	// screen away from `mode` does not leave a stale mode id behind.
 	if (scene.role === 'mode' && typeof input.modeId === 'string' && input.modeId.trim()) {
 		scene.modeId = input.modeId.trim();
+	}
+	// An info page screen names its page (`Scene.infoSection`), kept only on that role, likewise.
+	if (
+		scene.role === 'infoPage' &&
+		typeof input.infoSection === 'string' &&
+		input.infoSection.trim()
+	) {
+		scene.infoSection = input.infoSection.trim();
 	}
 	const align = normalizeAlign(input.align);
 	if (align) scene.align = align;

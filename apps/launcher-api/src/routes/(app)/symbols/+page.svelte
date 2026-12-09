@@ -55,13 +55,7 @@
 	import { askConfirm } from '$lib/dialogs.svelte';
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
 	import RegionPicker from '../editor/RegionPicker.svelte';
-	import {
-		clearRegionCache,
-		fetchRegions,
-		frameStem,
-		type EditorRegion,
-		type RegionSet,
-	} from '../editor/editorRegions.client';
+	import { clearRegionCache, fetchRegions } from '../editor/editorRegions.client';
 	import { builtinRigKey, hasBuiltinRig } from '../editor/editorRig.client';
 	import DocHistoryModal from '$lib/DocHistoryModal.svelte';
 	import {
@@ -77,6 +71,7 @@
 	import SymbolFxPreview from './SymbolFxPreview.svelte';
 	import SymbolRigPreview from './SymbolRigPreview.svelte';
 	import SymbolRigStage from './SymbolRigStage.svelte';
+	import { spriteIndexOf, type SpriteHit } from './spriteIndex';
 	import SymbolSpritePreview from './SymbolSpritePreview.svelte';
 	import { playOnPreview, previewCanvas } from './symbolFxPreview.client';
 	import {
@@ -616,47 +611,17 @@
 	// serialised (everyone blocked on sheet 1 before requesting sheet 2) — ~N heavy
 	// `/api/editor/regions` calls back-to-back. Now it's one parallel burst; cells are
 	// O(1) lookups. `null` while the first build is in flight → cells show a loading bar.
-	let spriteIndex = $state<Map<string, { set: RegionSet; region: EditorRegion }> | null>(null);
+	let spriteIndex = $state<Map<string, SpriteHit> | null>(null);
 	$effect(() => {
-		// Project sheets FIRST, built-ins appended — the `!idx.has` first-wins guards then let a
-		// project atlas packing the same name override the engine default, matching EditorCanvas.
+		// Project sheets FIRST, built-ins appended: the first sheet to pack a name wins
+		// (`spriteIndexOf`), so a project atlas overrides the engine default, matching EditorCanvas.
 		const list = [...pickSheets, ...builtinSheets];
 		let cancelled = false;
 		spriteIndex = null;
 		void (async () => {
 			const sets = await Promise.all(list.map((s) => fetchRegions(s.key)));
 			if (cancelled) return;
-			const idx = new Map<string, { set: RegionSet; region: EditorRegion }>();
-			list.forEach((s, i) => {
-				const set = sets[i];
-				// Stems that are UNIQUE within THIS sheet. A stem shared by two regions
-				// (e.g. `w.png` + `w.webp`) is ambiguous, so its key is skipped below rather
-				// than risk previewing the wrong frame.
-				const stemCount = new Map<string, number>();
-				for (const region of set.regions) {
-					const st = frameStem(region.name);
-					stemCount.set(st, (stemCount.get(st) ?? 0) + 1);
-				}
-				for (const region of set.regions) {
-					// Key by the resolved MANIFEST (`set.assetKey`, a `.json`), the picker's SOURCE key
-					// (`s.key` — a `.json` manifest OR a Sheet-Maker prefix `.../sheets/S_Lotus/`, which
-					// is exactly what a picked sprite cell stored), and the bare region. So a cell
-					// resolves whether it stored a manifest-scoped, sheet-prefix-scoped, or bare ref —
-					// no more blank preview for a sheet-prefix source.
-					const byManifest = scopedFrameRef(set.assetKey, region.name);
-					const bySource = scopedFrameRef(s.key, region.name);
-					if (!idx.has(byManifest)) idx.set(byManifest, { set, region });
-					if (!idx.has(bySource)) idx.set(bySource, { set, region });
-					if (!idx.has(region.name)) idx.set(region.name, { set, region });
-					// Extension/case-insensitive fallback so a coded default (`w.png`, `explodedW.png`,
-					// `H1`) resolves against a region synced under a different extension or casing
-					// (`w.webp`, `h1.png`). Only for stems unique in this sheet; first sheet wins across
-					// sheets, mirroring the bare-name rule above.
-					const st = frameStem(region.name);
-					if (stemCount.get(st) === 1 && !idx.has(st)) idx.set(st, { set, region });
-				}
-			});
-			spriteIndex = idx;
+			spriteIndex = spriteIndexOf(list, sets);
 		})();
 		return () => {
 			cancelled = true;
@@ -1958,11 +1923,24 @@
 	});
 
 	// ── Coin value label ───────────────────────────────────────────────────────
-	// How a Hold and Win coin prints its value or jackpot tier on itself. Shown for a kind with coin
-	// symbols (`kindCapabilities().coinSymbols`) — or wherever a label is already authored, so a
-	// project whose kind changed can still see and clear what it ships.
-	const coinLabelShown = $derived(caps.coinSymbols || !!doc.coinLabel);
+	// How a coin prints its value or jackpot tier on itself. Shown for a kind with coin symbols
+	// (`kindCapabilities().coinSymbols`), for any project whose config gives a symbol a coin role (a
+	// coin overlay's coins print their value without a respin mode) — or wherever a label is already
+	// authored, so a project whose kind changed can still see and clear what it ships.
+	const coinLabelShown = $derived(
+		caps.coinSymbols || data.coinLabelSymbols.length > 0 || !!doc.coinLabel,
+	);
 	const cl = $derived(doc.coinLabel ?? {});
+	// Whose placement the sliders edit: every coin's (undefined) or one symbol's own, over it. The
+	// symbols offered are the config's coin-role ones, plus any already placed so it can be reset.
+	let clPlaceSymbol = $state<string | undefined>(undefined);
+	const clPlaceSymbols = $derived([
+		...new Set([...data.coinLabelSymbols, ...Object.keys(cl.symbols ?? {})]),
+	]);
+	const clOwnPlacement = $derived(
+		clPlaceSymbol === undefined ? undefined : cl.symbols?.[clPlaceSymbol]?.placement,
+	);
+	const clPlacement = $derived({ ...cl.placement, ...clOwnPlacement });
 	// The jackpot tiers listed are the respin mode being edited's: the primary first, a picker when
 	// the project declares several. A label is keyed by tier name, so modes sharing a tier share it.
 	let clModeId = $state<string | undefined>(undefined);
@@ -1989,6 +1967,24 @@
 	}
 	function patchCoinLabelStyle(patch: NonNullable<CoinLabelConfig['style']>): void {
 		patchCoinLabel((d) => (d.style = { ...d.style, ...patch }));
+	}
+	/** Set placement fields on the target the picker names: every coin's, or one symbol's own. */
+	function patchCoinLabelPlacement(patch: NonNullable<CoinLabelConfig['placement']>): void {
+		const symbol = clPlaceSymbol;
+		patchCoinLabel((d) => {
+			if (symbol === undefined) {
+				d.placement = { ...d.placement, ...patch };
+				return;
+			}
+			const own = d.symbols?.[symbol]?.placement;
+			d.symbols = { ...d.symbols, [symbol]: { placement: { ...own, ...patch } } };
+		});
+	}
+	function resetCoinLabelSymbolPlacement(symbol: string): void {
+		patchCoinLabel((d) => {
+			const { [symbol]: _dropped, ...rest } = d.symbols ?? {};
+			d.symbols = rest;
+		});
 	}
 	function patchCoinLabelTier(
 		tier: string,
@@ -5226,9 +5222,9 @@
 							<div class="wl-text">
 								<h2>
 									Coin value label <InfoTip>
-										The value a Hold and Win coin prints on itself — its cash, a payer's or an
-										upgrade's "+", a multiplier's "×", an add-respins' "+N", or its jackpot tier.
-										Every field left alone keeps the game's coded label.
+										The value a coin prints on itself — its cash, a payer's or an upgrade's "+", a
+										multiplier's "×", an add-respins' "+N", or its jackpot tier. Every field left
+										alone keeps the game's coded label.
 									</InfoTip>
 								</h2>
 							</div>
@@ -5417,47 +5413,72 @@
 
 							<div class="wl-group">
 								<h3>Placement</h3>
+								{#if clPlaceSymbols.length}
+									<div class="wl-fields">
+										<label class="field">
+											<span class="label">Placement for</span>
+											<select
+												value={clPlaceSymbol ?? ''}
+												onchange={(e) => (clPlaceSymbol = e.currentTarget.value || undefined)}
+											>
+												<option value="">Every coin</option>
+												{#each clPlaceSymbols as name (name)}
+													<option value={name}
+														>{name}{cl.symbols?.[name] ? ' (own placement)' : ''}</option
+													>
+												{/each}
+											</select>
+										</label>
+										{#if clPlaceSymbol !== undefined && clOwnPlacement}
+											{@const placed = clPlaceSymbol}
+											<IconButton
+												icon="reset"
+												label={`Use every coin's placement for ${placed}`}
+												onclick={() => resetCoinLabelSymbolPlacement(placed)}
+											/>
+										{/if}
+									</div>
+									<InfoTip label="Placement for">
+										<strong>Every coin</strong> places the label on every coin symbol. Pick a symbol to
+										give it its own placement — a collector whose art puts the value's plate elsewhere.
+										A field you leave alone there follows every coin's.
+									</InfoTip>
+								{/if}
 								<div class="wl-fields">
 									{#each CL_AXES as axis (axis.key)}
 										<label class="field">
 											<span class="label"
 												>{axis.label}
-												{(cl.placement?.[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]).toFixed(
-													2,
-												)}</span
+												{(clPlacement[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]).toFixed(2)}</span
 											>
 											<input
 												type="range"
 												min={COIN_LABEL_BOUNDS.offset[0]}
 												max={COIN_LABEL_BOUNDS.offset[1]}
 												step="0.01"
-												value={cl.placement?.[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]}
-												oninput={(e) => {
-													const v = Number(e.currentTarget.value);
-													patchCoinLabel((d) => (d.placement = { ...d.placement, [axis.key]: v }));
-												}}
+												value={clPlacement[axis.key] ?? COIN_LABEL_DEFAULTS[axis.key]}
+												oninput={(e) =>
+													patchCoinLabelPlacement({ [axis.key]: Number(e.currentTarget.value) })}
 											/>
 										</label>
 									{/each}
 									<label class="field">
 										<span class="label"
-											>Scale {(cl.placement?.scale ?? COIN_LABEL_DEFAULTS.scale).toFixed(2)}</span
+											>Scale {(clPlacement.scale ?? COIN_LABEL_DEFAULTS.scale).toFixed(2)}</span
 										>
 										<input
 											type="range"
 											min={COIN_LABEL_BOUNDS.scale[0]}
 											max="2"
 											step="0.05"
-											value={cl.placement?.scale ?? COIN_LABEL_DEFAULTS.scale}
-											oninput={(e) => {
-												const scale = Number(e.currentTarget.value);
-												patchCoinLabel((d) => (d.placement = { ...d.placement, scale }));
-											}}
+											value={clPlacement.scale ?? COIN_LABEL_DEFAULTS.scale}
+											oninput={(e) =>
+												patchCoinLabelPlacement({ scale: Number(e.currentTarget.value) })}
 										/>
 									</label>
 									<label class="field">
 										<span class="label"
-											>Max width {(cl.placement?.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth).toFixed(
+											>Max width {(clPlacement.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth).toFixed(
 												2,
 											)}</span
 										>
@@ -5466,11 +5487,9 @@
 											min={COIN_LABEL_BOUNDS.maxWidth[0]}
 											max={COIN_LABEL_BOUNDS.maxWidth[1]}
 											step="0.05"
-											value={cl.placement?.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth}
-											oninput={(e) => {
-												const maxWidth = Number(e.currentTarget.value);
-												patchCoinLabel((d) => (d.placement = { ...d.placement, maxWidth }));
-											}}
+											value={clPlacement.maxWidth ?? COIN_LABEL_DEFAULTS.maxWidth}
+											oninput={(e) =>
+												patchCoinLabelPlacement({ maxWidth: Number(e.currentTarget.value) })}
 										/>
 									</label>
 								</div>

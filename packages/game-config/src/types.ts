@@ -26,6 +26,7 @@ import type { GameModeDecl } from './modes';
 import type { BonusImport } from './bonusImports';
 import type { CardBlock } from './cardGame';
 import type { ArcadeBlock, Match3Block } from './family';
+import type { GameInfoConfig } from './gameInfo';
 
 export const GAME_CONFIG_DOC_VERSION = 1;
 
@@ -704,8 +705,28 @@ export type GameConfigDoc = {
 	 * keeps tracking the catalogue instead of freezing to whatever it held the day they saved.
 	 */
 	sounds?: GameSounds;
+	/**
+	 * OPTIONAL testing aids for the Invisible Test Server's mock RGS (see {@link GameTesting}). An
+	 * INVISIBLE-ENGINE extension; the game, the bake and a delivery never read it, and it changes no
+	 * pay, strip or RTP. Absent ⇒ nothing boosted. Read it through `resolveWinBoost`.
+	 */
+	testing?: GameTesting;
+	/**
+	 * OPTIONAL author overrides of the in-game info pages (see {@link GameInfoConfig}): reworded,
+	 * hidden or reordered rules, extra blocks and pages, the coded page's font and colours. An
+	 * INVISIBLE-ENGINE extension, sparse. Absent ⇒ the pages generated from this config. Read it
+	 * through `resolveGameInfo`.
+	 */
+	info?: GameInfoConfig;
 	updatedAt?: string;
 };
+
+/**
+ * Testing aids that only the Invisible Test Server's mocks act on. `winBoost` is the "Win chance":
+ * a base spin that pays nothing is redealt, up to this many deals in all — an integer 2..10, stored
+ * only when above 1.
+ */
+export type GameTesting = { winBoost?: number };
 
 /**
  * The compiled `apps/lines/src/game/config.ts` default export, before normalization. Structurally

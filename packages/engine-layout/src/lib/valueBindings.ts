@@ -28,6 +28,7 @@ const TRANSFORM_TARGETS: ReadonlySet<ValueBindingTarget> = new Set([
 	'rotation',
 	'alpha',
 	'visible',
+	'width',
 ]);
 
 export function isTransformBindingTarget(target: ValueBindingTarget): boolean {
@@ -46,7 +47,8 @@ export function bindingTargetsForKind(kind: LayoutNode['kind']): ValueBindingTar
 		'alpha',
 		'visible',
 	];
-	if (kind === 'sprite' || kind === 'rect') return [...transform, 'fill'];
+	if (kind === 'rect') return [...transform, 'fill', 'width'];
+	if (kind === 'sprite') return [...transform, 'fill'];
 	if (kind === 'flipbook') return [...transform, 'fill', 'frame'];
 	if (kind === 'spine') return [...transform, 'animTime', 'bone'];
 	if (kind === 'effect') return [...transform, 'fxParam'];
@@ -69,6 +71,7 @@ export function defaultBindingOutRange(
 			return [fxParam?.min ?? 0, fxParam?.max ?? 1];
 		case 'x':
 		case 'y':
+		case 'width':
 			return [0, 100];
 		case 'rotation':
 			return [0, 360];
@@ -256,6 +259,7 @@ export function foldBoundTransform(
 	let rot = 0;
 	let alpha = 1;
 	let visible = true;
+	let width: number | undefined;
 	let touched = false;
 	bindings.forEach((binding, i) => {
 		const out = outputs[i];
@@ -287,6 +291,9 @@ export function foldBoundTransform(
 			case 'visible':
 				if (out < 0.5) visible = false;
 				break;
+			case 'width':
+				width = Math.max(0, out);
+				break;
 		}
 	});
 	if (!touched) return t;
@@ -300,6 +307,7 @@ export function foldBoundTransform(
 		rotation: rot === 0 ? t.rotation : (t.rotation ?? 0) + rot,
 		alpha: alpha === 1 ? t.alpha : (t.alpha ?? 1) * alpha,
 		visible: t.visible && visible,
+		...(width === undefined ? {} : { width }),
 	};
 }
 

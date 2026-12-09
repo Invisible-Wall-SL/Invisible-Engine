@@ -43,11 +43,15 @@ export interface SignalSource {
 	/** Subscribe to the signal. `run` is invoked each time the signal fires (the
 	 * game maps a book event → this), with the fire's scope when it has one. Returns an
 	 * unsubscribe fn. Unlike a value source it need NOT fire synchronously on subscribe —
-	 * it's an event, not state. */
-	subscribe(run: (scope?: EventScope) => void): () => void;
+	 * it's an event, not state. `sceneId` names the screen the subscriber is mounted in; only the
+	 * open bus records it ({@link componentSignalListeners}). */
+	subscribe(run: (scope?: EventScope) => void, sceneId?: string): () => void;
 }
 
-type SignalRun = (scope?: EventScope) => void;
+/** One open-bus subscription: call it to deliver a fire to that subscriber alone. */
+export type ComponentSignalListener = (scope?: EventScope) => void;
+
+type SignalRun = ComponentSignalListener;
 
 const registry = new Map<string, SignalSource>();
 
@@ -65,15 +69,18 @@ const registry = new Map<string, SignalSource>();
  * before through their emitter subscription and cannot double-fire.
  */
 const open = new Map<string, Set<SignalRun>>();
+/** The screen each open-bus subscription was made in, when it was made inside one. */
+const sceneOf = new WeakMap<SignalRun, string>();
 
 const openSource = (key: string): SignalSource => ({
-	subscribe(run) {
+	subscribe(run, sceneId) {
 		let subs = open.get(key);
 		if (!subs) {
 			subs = new Set();
 			open.set(key, subs);
 		}
 		subs.add(run);
+		if (sceneId) sceneOf.set(run, sceneId);
 		return () => {
 			const current = open.get(key);
 			if (!current) return;
@@ -107,6 +114,21 @@ export function emitComponentSignal(key: string, scope?: EventScope): void {
 	const subs = open.get(key);
 	if (!subs) return;
 	for (const run of [...subs]) run(scope);
+}
+
+/**
+ * The open-bus subscriptions to `key` right now, in subscription order, each with the screen it was
+ * made in. A subscription made again (a remount, a restart in place) is a new listener, which is how
+ * the flow runtime tells the instances a screen timeline's takeover reset from the ones it did not
+ * (`cueRedelivery.ts`).
+ */
+export function componentSignalListeners(
+	key: string,
+): { listener: ComponentSignalListener; sceneId: string | undefined }[] {
+	return [...(open.get(key) ?? [])].map((listener) => ({
+		listener,
+		sceneId: sceneOf.get(listener),
+	}));
 }
 
 /**

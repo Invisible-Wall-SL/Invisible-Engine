@@ -198,9 +198,10 @@ Agents tab eval. `services/director-worker/src/tools.ts` `ADAPTER_OPS` gains all
     `scripts/pull-project-assets.mjs` pulls it; `publishSoundBindings` and the banks register it;
   - **effects:** `effectExport.ts` writes `deploy/effects/`; `runtimeBundle.ts:429` assembles it;
     the bake embeds `effects`; pull mirrors it; `bakedEffects()` registers it;
-  - **components:** the runtime bundle resolves defs (`runtimeBundle.ts:225`
-    `resolveComponentClosureWithPins` over `loadComponentForGame`, which honours pins), and
-    `editorArtExport.ts:333` ships the art of the closure and the pinned versions.
+  - **components:** the runtime bundle resolves defs (`runtimeBundle.ts`
+    `resolveComponentClosure` over the latest saved def; `resolveComponentClosureWithPins` and
+    `loadComponentForGame` no longer exist, see the 2026-12-04 amendment), and `editorArtExport.ts`
+    ships the art of the closure.
 
 ### 7. Attribution
 
@@ -257,3 +258,24 @@ The coordinator session relayed the owner's agreement to all five defaults above
 5. The sound op's result keeps `before`.
 
 The publish-gate gap (§Context) is filed by the owner as a Sound pipeline bug, outside 9H.
+
+## Amendment (2026-12-04): decision #4 (re-pin) is retired
+
+Per-placement version pinning was removed (PR #2057; owner decision 2026-12-03, invisible-editor
+§8.9). A placed `componentInstance` always draws the latest saved def in the Scene Editor, the bake
+and the game. `componentVersion` on a node is a legacy field nothing reads, and the editor strips it
+on load. The owner approved this follow-up as its own pipeline change.
+
+- **Decision #4 no longer applies.** `components.update_art` never re-pins and never writes the
+  layout. A write to the def reaches every placed instance, whatever legacy `componentVersion` a
+  placement carries. The "Pins" paragraph of section 3 is superseded.
+- **Result shape.** `components.get_def` returns `instances` (`screen`, `node`) and no `pins`,
+  `pin`, `reached` or `why`. `components.update_art` drops `repinned`, `notReached` and the
+  `layoutBaseEtag` input and output (it existed only to guard the re-pin's layout write); the
+  `baseEtag` of the def and its 409 on a stale token stay. The editor backup prefix and the editor
+  doc key leave the op's declared writes.
+- **Unchanged.** The art-only change set, the math lock (judged on the latest def), the shared or
+  built-in def saved as the project copy, the foreign-rig 400, and `refusedWrite`'s components prefix.
+- **Gate.** `check:director-adapters` asserts that an update reaches every instance, that a legacy
+  `componentVersion` is irrelevant and left as found, that the layout bytes are untouched, and that a
+  person's layout save between `get_def` and `update_art` is no conflict.

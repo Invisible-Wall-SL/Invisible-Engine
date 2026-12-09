@@ -595,8 +595,10 @@ the 2-cell near slope) has merged.
      is `engine-layout` `roomPropDef(props, family, resolve)`: the adopted props' `from` component at
      exactly that version, else the seed. `apps/lines` `zonePropOf(props, family)` uses it, so the
      device's own config no longer decides.
-   - **The pinned pieces ship.** `zoneArtPropSeeds` runs `resolveComponentClosureWithPins` over
-     each pinned root, so a piece the root pins ships at that version beside it.
+   - **The pieces ride the closure.** `zoneArtPropSeeds` runs `resolveComponentClosure` over each
+     pinned root, so its pieces ship at their latest, as every placement draws since 2026-12-03
+     (invisible-editor §8.9); only the root ships at its pinned version (`componentVersions`), and
+     `zonePropOf` reads it from the bundle without registering it.
    - **A rebuilt layer.** `<SpawnProps>` looks at the layer every frame while it has pieces, and
      looks for the container again when the layer is new or the container is gone
      (`spawnTargetStale`). `<PropsInto>` is keyed by the container.

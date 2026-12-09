@@ -702,6 +702,29 @@ default one ⤢ makes), with the rig's depths:
   (Until 2026-11-27 `neck` was translated in the chest's frame onto the face, up to 90 units: the
   neck and head slid sideways over the torso — 38 units for a 5 cm slide of the head, 28 at rest
   for the rig's proportions, 11 for a 30° turn whose parallax differs from the performer's.)
+
+  **The head's own turn bends nothing** (2026-12-02). The owner: "something is still wrong with the
+  neck and head rotation in the tracking, I had switch around the curve for rotation 3d and twist,
+  and it worked better". The head's curves were right (a turn is its twist, a roll its rotation 3D,
+  a nod its tilt; Face Landmarker's matrix agrees with its own points on real footage, r 0.96–0.995).
+  The neck was not: whenever the head turns or nods, the eyes and mouth corners slide across the
+  picture by their depth in front of its turning axis, the rig's face by its own (95), and the bend
+  chased the difference. A 30° turn bent Half body's neck 21° and counter-rolled the head as far, so
+  the turn showed in both bones' rotation 3D. A 15° roll bent the neck 22° the other way, with the
+  head's rotation 3D at 37°, since the rig's face stands higher above its neck than a person's.
+  Now:
+  - the rig's marks are placed at no depth;
+  - the tracked marks lose their depth × how far the face's normal has turned since the neutral,
+    taken off as tracked (the matrix is not smoothed) and then smoothed;
+  - the depth is measured over the capture (`turnDepth`): across the shoulders, the marks' change
+    over 0.15 s is fitted to the face normal's and up's, and pulled toward 1.5 eye spacings where the
+    capture turns too little (1.3–1.7 on real footage);
+  - the bend is held between none and what the head's own place asks (the marks as the head carries
+    them with no turn of its own since the neutral). A neck bent with its head still lands the face.
+
+  Real footage, the neck's rotation 3D per degree of yaw: NellyAnimTest −0.32 → −0.06, the NASA
+  interview 0.19 → 0.05. On the default line-up both hold the neck at its limit on most frames, as
+  `main` does (a head beside the rig's neck). Open.
 - **The limbs** reach their tracked end by two-bone IK in 3D: the arm the wrist of the hand found on
   it (Hand Landmarker's, where it is within 0.3 shoulder widths of Pose Landmarker's; else the
   pose's), Full body's legs the ankles. The bend goes toward the tracked elbow (or knee), else the
@@ -754,8 +777,9 @@ What is left, and why:
 
 Gated by `tools/rigger-spike/motion-positions.mjs` (a synthetic performer moving across the frame,
 bobbing, coming nearer, leaning, shrugging, its arms longer than the rig's and its face off its neck;
-13 planted mutants all caught) and `motion-3d-browser.mjs` (the row, the line-up handed to the solve,
-the page's pose on the reference).
+13 planted mutants all caught), `motion-3d-browser.mjs` (the row, the line-up handed to the solve,
+the page's pose on the reference) and `motion-head-axes.mjs` (a head turned, rolled and nodded about
+its neck, read as the graph editor reads its curves, on the owner's sheet rig and Half body).
 
 ### 5.9 Fingers on a side-on hand
 
@@ -827,8 +851,10 @@ From the [Qwen character blueprint](../guides/qwen-cartoon-character-blueprint.m
    places an image centred on its bone with no offset), scaled so the eyes sit on the eye bones →
    upload the folder through ＋ New rig → Bust with face, or pack it in the Atlas Maker first.
 
-Step 3 is the uncertain one; its synthetic checks pass, the real-output spike is owed
-([status](../status/rigger.md) open item 19).
+Step 3 was the uncertain one. On the first real run (2026-12-01) Qwen-Image-Edit kept every edit
+in register with the neutral and changed almost nothing away from the feature, so the diff cut
+holds; what an edit does to its NEIGHBOURS (half-closed eyes redrawing the brows, angry brows over
+the eyes) is why each feature is looked for in its own zone ([status](../status/rigger.md)).
 
 **From a character that already exists**: a Flipbook clip's frame cut into the template's named
 parts (and its props), filled, packed and rigged on a skeleton fitted to it — designed with a proof
@@ -955,7 +981,7 @@ every rig's Controls section at once), then the version blobs.
 | **T3 — Starter animations** ✅ 2026-11-17                    | `idle`, `blink`, `talk`, `happy`, `surprised`, `win_small`, `win_big` on the template rig                                                                                        | one clip plays unchanged on two characters                      |
 | **T4 — Lip-sync from audio** ✅ 2026-11-17                   | voice clip → `mouth` + `jaw` keys                                                                                                                                                | a line of speech in sync by eye                                 |
 | **T5 — Face from video / flipbook** ✅ 2026-11-17            | MediaPipe face track in the browser → channels → keys (§5.3)                                                                                                                     | a filmed face drives the rig                                    |
-| **T6 — Art blueprint** 🟡 tools 2026-11-17, real run owed    | Qwen variants → named part crops → atlas                                                                                                                                         | a new bust character with no hand cutting beyond the base split |
+| **T6 — Art blueprint** ✅ 2026-12-01 (first real run)        | Qwen variants → named part crops → atlas                                                                                                                                         | a new bust character with no hand cutting beyond the base split |
 | **T7 — Full body** ✅ 2026-11-17 (template)                  | `full-body` template on the same contract (§3.4): skeleton, parts, body channels, starter clips                                                                                  | one walk / celebrate plays unchanged on two characters          |
 | **T7b — Body from video** ✅ 2026-11-17                      | MediaPipe pose points → bone rotations → channel keys (the same import, body half)                                                                                               | a walk from a filmed actor on a cartoon rig                     |
 | **T8 — 📐 Save as template** 🟡 2026-11-18                   | any rig → a shared, versioned template in R2 (§7): parts, controls editor, starter clips as timelines, server-side validation and pose check                                     | a New rig from a saved template keys and plays like a built-in  |

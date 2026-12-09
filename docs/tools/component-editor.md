@@ -79,8 +79,10 @@ Open the components home: the **Invisible Component Editor** card on the launche
     caption and **X OF Y** value), already wired to the engine. Swap the frame art,
     restyle the text or edit the label, then save.
   - **Pot Meter**, **Respin Counter**, **Jackpot Tile**, **Jackpot Bar**, **Total Win Bar**,
-    **Letters Strip**, **Letter Tile**, **Wheel**, **Respin Cell Tiles**, **Cell Tile (Hold and
-    Win)** and **Line Overlay (Hold and Win coin board)** — project copies of those built-ins. Put
+    **Letters Strip**, **Letter Tile**, **Wheel**, **Prize Wheel**, **Wheel Segment**, **Wheel
+    Label**, **Wheel Landed**, **Respin Cell Tiles**, **Cell Tile (Hold and Win)**, **Locked Cell**,
+    **Line Multiple**, **Inactive Cell**, **Flight Label** and **Line Overlay (Hold and Win coin
+    board)** — project copies of those built-ins. Put
     your own nodes inside the coded part of the Pot Meter, Respin Counter, Jackpot Tile, Total Win
     Bar, Letter Tile, Wheel or Cell Tile (see [Skin a coded part](#skin-a-coded-part)). Offered in
     a Hold and Win project, or one whose Game Config has a Hold and Win bonus; the Pot Meter also
@@ -198,6 +200,15 @@ tick the interaction states you need and pick each state's art (bind your backgr
 sprite's region to **normal**; the engine swaps it on hover / press / selected / …). Each
 state can still be overridden per placement.
 
+A **rig** in a button component has **Plays on button state** instead: one animation per
+state (hover, pressed, selected, downstate, spinning, stop hover, stop pressed), each with two
+ticks. **loop** repeats the clip while the state lasts. **play to end** plays it once, in
+full, every time the state starts, even if the state ends first. Use it for **pressed** and
+**stop pressed**: a click is held for only about 100 ms, so without the tick the spin starts
+and its **spinning** clip cuts the press clip a few frames in. With it, the press clip
+finishes and then the button shows whatever state it is in by then. A new press restarts the
+clip. The two ticks exclude each other, and both can be set per placement.
+
 A custom input does nothing until a node reads it. Select a node and use its **Bind to
 param** section to point a field at an input: **Image — atlas frame ← param** or the tint
 on a sprite, **Text ← param** and the font / size / colour fields on a text node. Then set
@@ -248,6 +259,9 @@ binding; a node can carry several. Each binding has these parts:
   - **Fill (reveal)** — sprite, flipbook and rect only. Shows the node from one edge
     (**left → right**, **bottom → top**, …): 0 is hidden, 1 is whole. This is how a bar or a
     pot's liquid fills.
+  - **Width** — rect only. Sets the rect's width in pixels, the number mapped onto the **out**
+    range; the left edge stays put (with a left anchor) and the rounded corners stay round. This is
+    how a rounded level bar grows, where a fill would cut its end square.
   - **Clip frame** — flipbook only. Holds the clip on one frame instead of playing it; the
     frame counts the clip as authored, first frame = 0.
   - **Scrub animation** — rig only. Holds one of the rig's animations at a point: 0 is its
@@ -365,14 +379,12 @@ Save is disabled, and **Take over** moves editing to you.
 
 The server **bumps the component's `version`** automatically when the saved draft
 differs from the stored one (a re-save with no change keeps the version, and so does a change of
-the name alone; a brand-new component keeps its starting version). This is by design (§8.9, pin-by-default):
-existing scene instances keep the version they pinned and are never silently moved
-to your edit — they stay on their pinned version until you explicitly **update each
-one to latest** from its Properties panel in the Scene Editor (see §6). Every save
-also **retains the superseded def**: the server keeps each historical version (a
-`<id>.v<N>.json` snapshot beside the `<id>.json` latest pointer), so a pinned instance
-resolves the EXACT def it was authored against — in the editor preview, in the bake,
-and in the shipped game.
+the name alone; a brand-new component keeps its starting version). Every placed instance
+draws the **latest** saved version — on the screen's canvas, in the bake and in the game — so a
+save shows on every screen that places the component, with nothing to update per instance (a
+published game shows it after its next publish). Every save also **retains the superseded def**
+(a `<id>.v<N>.json` snapshot beside the `<id>.json` latest pointer): the history you browse
+below.
 
 **Browse older versions.** While a component is open, the editor bar has a **Version**
 dropdown listing every saved version (the latest is marked). Pick one and click
@@ -416,14 +428,8 @@ the left pane's **Components** list or the Library tab's Components panel. From 
   then edit its param overrides and per-layout transform in the screen's Properties.
 - **Edit it again** — double-click the placed instance, click **◇ Edit component in place** in
   its Properties, or click its row in a list.
-- **Update an outdated instance to latest.** When you bump a component here, any
-  placed instance still pinned to the older version shows an amber note in its
-  Properties panel — *"Component vN available (instance pinned vM)"* — with an
-  **↑ Update to latest** button. Clicking it re-pins **that one instance** to the new
-  version (never bulk/auto), keeping your param overrides where the param still
-  exists and dropping overrides for params the new version removed. Up-to-date
-  instances show no note. Until you update it, the outdated instance keeps drawing its pinned
-  version on the screen's canvas, as the game does, and its Outline row shows **↑ vN**.
+- **See your save everywhere.** Every placed instance draws the component's latest saved
+  version, so the screens show your change as soon as you save it here.
 
 You can also start a component from **◇ Edit as component** on a container: it is saved as a new
 component and opened here in place.
@@ -469,6 +475,13 @@ variables if nothing else uses it. On a screen, each placement of this component
 params in its Params, and **This game's defaults** sets them per game. **🔥 Light order** sets an
 exposed `lightAt` through its param's default. The pickers are disabled while you Inspect a version.
 
+**A placed component's rig and flipbook picks.** Properties → **Rig (this placement)** works on a
+placed component here as it does on a screen: its resting animation, **loop** and skin, the
+animation for each button state with its ticks, and the signal that drives a cue. A pick belongs to
+this component and is saved with it, the same in every placement of it. Before this, these rows
+changed nothing on the Components side. `check-editor-panel-wiring` (run by `pnpm check:all`)
+fails if the panel gains a per-placement row that either side does not connect.
+
 **Expose a placed effect's parameters on this one.** Select a placed effect (an Invisible FX
 effect, inside a part too): Properties → **Effect → Parameters** lists every parameter the effect
 exposes, with a value for each. That value is the same in every placement of this component. The
@@ -483,6 +496,17 @@ The row then shows `⇡ from ‹this component› · ‹key›`; **×** stops it
 value again. On a screen, each placement of this component sets the param under its Params (so a
 red pot and a blue pot can tint the same beam differently), and **This game's defaults** sets it
 per game.
+
+**State machine — where an input's value comes from.** Each bool or number input under
+Component variables → **Inputs** has a **from** dropdown listing what it can follow in the game:
+your flow's variables of a matching type (a bool input a bool variable, a number input an int or
+float one), then every engine value (win amount, balance, a jackpot, an enhancement's state…), each
+shown with its name. A bool input switches on at 1 and off at 0, and ignores any other number.
+**In bonus** (`inBonus`) tells the base game from a bonus: 1 while free spins, a Hold and Win respin
+board or a bonus mode is on screen, else 0, so a bool input following it is on for the bonus.
+**(none — Flow sets it)** leaves it to Flow. **Custom…** opens a text box for a name the list does
+not offer (a templated `enhancement.{kind}.state`, say); a saved name that is not in the list shows
+there.
 
 **State machine — a threshold per placement.** In Animate → **State machine**, a condition on a
 number input can compare with a fixed **value** or with one of the component's number params, shown
@@ -789,6 +813,55 @@ its params instead (on the placed instance, or as the defaults of your copy): **
 draws no lines of its own while your copy is on screen. Nodes you add **inside** the Lines part draw
 where the instance is placed, not on the board.
 
+## The Prize Wheel
+
+The **Prize Wheel** is the coded wheel built from nodes you can edit. New Hold and Win games place
+it on their **Wheel** screen. Its **Wheel** part spins what is inside it and lands it on the
+server's prize. Inside, in drawing order:
+
+- **Segments**: a **Repeat (count)**, direction **radial**, of **Wheel Segment**s, one per prize
+  (**count from** `wheelPrizes`). A segment is a wedge in each of nine looks, one per kind of
+  prize, each shown by **Bind to value** on `wheel.prize.{index}.look`: 0 / 1 a prize on the 1st,
+  3rd… / 2nd, 4th… segment, 2 / 3 a coin boost on the same, 4 MINI, 5 MINOR, 6 MAJOR, 7 GRAND, 8
+  any other jackpot. Recolour a look, or hide its wedge and put art in its place.
+- **Rim** and **Hub**: two gold circles (rects with a corner radius of half their size).
+- **Labels**: a ring of **Wheel Label**s. Each reads its prize's text (**source**
+  `wheel.prize.{index}.label`), 58% of the way out and turned with its segment. Restyle the text in
+  the Wheel Label.
+- **Landed**: a ring of **Wheel Landed** outlines, each shown on `wheel.prize.{index}.landed` once
+  the wheel stops on its segment.
+
+The **Pointer** sits beside the part, so it does not turn. It is a triangle rect shown on
+`wheelPrizes` (while a wheel is up). To change the wheel, open a copy of the Prize Wheel (or of a
+segment, label or outline), edit it and save. Then point the **Wheel** screen's instance, or the
+ring's **segment**, at your copy.
+
+## The Locked Cell
+
+The **Locked Cell** is the plate an expanding respin board shows on each cell of a row that has not
+opened yet: a **Plate** rect (black at 0.55, rounded, ringed white) and a **Text** reading LOCKED.
+New Hold and Win games draw every locked cell as it: their **Locked rows** screen's Locked Row has
+**lockedComponent** set to Locked Cell. It is drawn on one cell's box, 120 square around its
+centre, and the board fits it to each cell. To change the plate, open a copy of the Locked Cell,
+edit it and save, then set the Locked Row's **lockedComponent** to your copy.
+
+## Line Multiple, Inactive Cell and Flight Label
+
+Three more pieces the game stamps where it needs them, each placed once by a component of the same
+name in the plural (**Line Multiples**, **Inactive Cells**, **Flight Labels**) whose **component**
+picks what each one draws as. Blank, or nothing placed, keeps the game's own look.
+
+- **Line Multiple**: the gold "×3" a coin board puts on a held coin's corner, a **Text** whose text
+  is its `mark` param. It sits at the top right of one cell's box, 120 square.
+- **Inactive Cell**: a coin board's cell that no active line crosses, a **Fill** rect 120 square
+  whose colour is its `color` param and opacity its `alpha` param. The game feeds both from Game
+  Config → Coin board → the inactive overlay, and fits the rect to each cell.
+- **Flight Label**: the "+2" an add-respins special carries to the counter, a white **Text** with a
+  black outline, centred on the flight's head, whose text is its `label` param.
+
+New Hold and Win games place the three, each on its own screen. To change one, open a copy, edit
+it and save, then point the placer's **component** at your copy.
+
 ## Traps
 
 - **You edited a built-in or shared component and the other games did not change.** Save
@@ -828,19 +901,14 @@ where the instance is placed, not on the board.
 These reflect the registered editor design (`docs/design/invisible-editor.md`
 §8.5–§8.10) and the current build:
 
-- **Versioning is pin-by-default with a true multi-version store (v2 landed).**
-  Saving bumps the `version` on a changed def AND retains every historical version, so
-  the engine resolves an instance's pin to the **exact** def it was authored against
-  (the bake ships each pinned version too). When a pinned version isn't available the
-  engine still renders the latest def and surfaces a `versionMismatch` warning rather
-  than silently passing it off as the pin — the pin is never mutated or auto-upgraded.
-  Outdated instances are **flagged** in the Scene Editor's Properties panel and can be
-  **updated to latest** per instance (§6). The version browser (§5) is read-only: there is
-  no "restore to this version" action yet (restoring would just be a normal save of the
-  inspected def, which bumps a new version on top — deliberately left out so browsing
-  stays purely non-destructive). One precise engine remainder: the bake walks only
-  top-level scene pins, not the transitive nested-pin closure — to be widened when a game
-  first nests a pinned instance (no game pins any version yet).
+- **Placements follow the latest version (since 2026-12-03).** Saving bumps the `version`
+  on a changed def and keeps every historical version as the component's history, but no
+  placement pins one: every instance, top-level or nested, draws the latest def in the
+  editor, the bake and the game. An older doc's `componentVersion` on a placement is
+  ignored and dropped by the Scene Editor's next save. The version browser (§5) is
+  read-only: there is no "restore to this version" action yet (restoring would just be a
+  normal save of the inspected def, which bumps a new version on top — deliberately left
+  out so browsing stays purely non-destructive).
 - **Nesting depth is capped at 3.** Components-inside-components expand to
   `MAX_COMPONENT_DEPTH = 3` (`engine-layout` `registerComponents.ts`), enough for a
   component holding a Segmented Counter (screen → your component → counter → segment). Every
