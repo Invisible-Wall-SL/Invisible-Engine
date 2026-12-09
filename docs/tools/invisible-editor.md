@@ -279,7 +279,8 @@ start, holding the **Respin Cell Tiles** and a **Line Overlay**. **Base game (co
 the reel grid, which only places and sizes the board (no reels ever draw), and the **Messages** info
 bar. The **Jackpot bar** is always up. The **Respin counter**, **Total win bar**, **Respin
 background**, **Letters** and the feature banners stay feature screens. There is no **Pots** screen
-and no **Locked rows** screen (a coin board neither has pots nor grows). The **HUD — bottom bar** gets a
+and no **Locked rows** screen (a coin board neither has pots nor grows). Two more base screens
+stamp the board's cells: **Inactive cells** and **Line multiples** (below). The **HUD — bottom bar** gets a
 **Lines selector (when the player picks the lines)** node, an empty box: move and scale it per
 layout to place the player's **Lines** panel (Game Config → Coin board → Who picks the lines:
 Player). It starts where the game drew the panel before (right of **Bet**, or above it where there
@@ -2682,7 +2683,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   The list shows only what your project's game kind and add-ons use: the Hold and Win pieces
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
   Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
-  Row, Locked Cell, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Row, Locked Cell, Line Multiples, Line Multiple, Inactive Cells, Inactive Cell, Flight Labels,
+  Flight Label, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a
@@ -2719,6 +2721,16 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   Cell**: the LOCKED plate as plain nodes (see
   [the Component Editor guide](component-editor.md#the-locked-cell)). Delete the **Locked rows**
   screen and the game draws no plate on the locked cells.
+  Its **Flight labels** screen (one per Hold and Win mode) holds the **Flight Labels**, drawing the
+  "+2" an add-respins special carries to the counter as a **Flight Label**: white Arial with a black
+  outline, as plain nodes. A coin board game also has an **Inactive cells** screen, whose
+  **Inactive Cells** draws each cell no active line crosses as an **Inactive Cell** (a rect fed Game
+  Config's inactive overlay colour and opacity), and a **Line multiples** screen, whose **Line
+  Multiples** draws a coin's "×3" as a **Line Multiple** (gold Arial). Where you drop them doesn't
+  matter: the game stamps each piece where it belongs (see
+  [the Component Editor guide](component-editor.md#line-multiple-inactive-cell-and-flight-label)).
+  Delete one of the three screens and the game draws no "+2" labels, no inactive overlay or no
+  "×3". Delete the **Coin board** screen and the game draws no lines on the board either.
   A **Wheel**'s **Wheel art** group swaps its face (it turns), rim and pointer for your art. Its
   **Labels** group restyles or hides the prize labels and the landed outline.
   A **Letters Strip** draws Grand's letters. Its **tile** picks a component, usually your Letter

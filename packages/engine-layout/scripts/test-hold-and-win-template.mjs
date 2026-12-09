@@ -181,6 +181,7 @@ const FEATURE = [
 	'respinBoard',
 	'lockedRows',
 	'respinCounter',
+	'flightLabels',
 	'totalWinBar',
 	'letters',
 	'wheel',
@@ -335,7 +336,7 @@ for (const scene of doc.scenes.filter((s) => !mod.SELF_MOUNTED_BANNER_SCREENS.in
 		`${scene.id}: the scaffold dropped an engine piece`,
 	);
 }
-const PLACED = ['prizeWheel', 'respinCells', 'lockedRow'];
+const PLACED = ['prizeWheel', 'respinCells', 'lockedRow', 'flightLabels'];
 for (const id of PLACED) {
 	assert(
 		doc.scenes.some((scene) => instancesIn(scene).some((n) => n.componentId === id)),
@@ -498,6 +499,11 @@ const GATED = [
 	'cellTile',
 	'lineOverlay',
 	'enhancementDial',
+	'flightLabel',
+	'lineMultiples',
+	'lineMultiple',
+	'inactiveCells',
+	'inactiveCell',
 ];
 const POTS = ['potMeter'];
 for (const def of mod.BUILTIN_COMPONENTS) {
@@ -1285,6 +1291,129 @@ assert(
 		"deleting the Locked rows screen (or a respin mode's copy) keeps the coded plate off",
 	);
 }
+// The stamps: a flight's "+N", an inactive coin-board cell and a coin's ×N are the coded pieces
+// (`FlightLayer`, `CoinBoardLockedCells`, `RespinHeldSymbol`) as plain nodes, each handed to the
+// game by a stamp component on its own screen, whose delete keeps the coded piece off.
+{
+	const json = (value) => JSON.stringify(value);
+	const coin = mod.getFullSceneSet('holdAndWin', { coinBoard: true });
+	const coinById = new Map(coin.scenes.map((sc) => [sc.id, sc]));
+	const STAMPS = [
+		{ set: doc, byScreen: sceneById, screen: 'flightLabels', node: 'flight-labels', mode: true },
+		{ set: coin, byScreen: coinById, screen: 'inactiveCells', node: 'inactive-cells' },
+		{ set: coin, byScreen: coinById, screen: 'lineMultiples', node: 'line-multiples' },
+	];
+	const STAMP_OF = {
+		flightLabels: ['flightLabel', 'flightLabel'],
+		inactiveCells: ['inactiveCell', 'inactiveCell'],
+		lineMultiples: ['lineMultiple', 'lineMultiple'],
+	};
+	for (const { set, byScreen, screen, node, mode } of STAMPS) {
+		const [stamp, component] = STAMP_OF[screen];
+		const scene = byScreen.get(screen);
+		assert((scene?.role === 'mode') === !!mode, `${screen} is a ${mode ? 'mode' : 'base'} screen`);
+		assert(
+			json(scene?.nodes.map((n) => [n.id, n.componentId, n.params])) ===
+				json([[node, screen, { component }]]),
+			`the ${screen} screen draws every spot as a ${component}`,
+		);
+		const def = byId(screen);
+		const [part] = def.root.children;
+		assert(
+			part.bind.component === 'BoardStamp' &&
+				part.bind.props.stamp === stamp &&
+				json(def.params.map((p) => [p.key, p.kind, p.default])) ===
+					json([['component', 'component', '']]),
+			`${screen} hands its component to every ${stamp} spot`,
+		);
+		const drawn = byId(component);
+		assert(
+			def.params[0].fedParams.every((key) => drawn.params.some((p) => p.key === key)),
+			`${component} takes what a ${stamp} spot feeds it`,
+		);
+		assert(
+			instancesIn(mod.engineOwnedOnly(set).scenes.find((sc) => sc.id === screen)).length === 1,
+			`a new game keeps the ${screen} screen's stamp`,
+		);
+		const deleted = mod.withRemovedScreen([], scene);
+		assert(
+			json(deleted) === json([screen]) &&
+				mod.pieceScreenRemoved(screen, deleted) &&
+				!mod.pieceScreenRemoved(screen, []),
+			`deleting the ${screen} screen keeps the coded piece off`,
+		);
+	}
+	assert(
+		mod.pieceScreenRemoved(
+			'flightLabels',
+			mod.withRemovedScreen([], { id: 'flightLabels-force', modeId: 'force' }),
+			'force',
+		),
+		"deleting a respin mode's Flight labels keeps its coded label off",
+	);
+	assert(
+		!sceneById.has('inactiveCells') && !sceneById.has('lineMultiples'),
+		'a board that is not a coin board has no inactive cells or line multiples',
+	);
+	const [mark] = byId('lineMultiple').root.children;
+	assert(
+		mark.kind === 'text' &&
+			mark.x === mod.CELL_TILE_SIZE * 0.32 &&
+			mark.y === -mod.CELL_TILE_SIZE * 0.32 &&
+			json(mark.anchor) === json({ x: 0.5, y: 0.5 }) &&
+			json(mark.style) ===
+				json({
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: 24,
+					fill: 0xffe14d,
+					stroke: { color: 0, width: 4 },
+				}) &&
+			mark.paramBindings.text === 'mark',
+		'the Line Multiple is the coded ×N (Arial bold 20% of the cell, gold, outlined 4, top right)',
+	);
+	const inactive = byId('inactiveCell');
+	const [fill] = inactive.root.children;
+	assert(
+		fill.kind === 'rect' &&
+			fill.x === 0 &&
+			fill.y === 0 &&
+			fill.anchor === undefined &&
+			fill.width === mod.CELL_TILE_SIZE &&
+			fill.height === mod.CELL_TILE_SIZE &&
+			fill.color === 0 &&
+			fill.paramBindings.color === 'color' &&
+			json(fill.valueBindings) === json([{ target: 'alpha', param: 'alpha' }]) &&
+			json(inactive.params.map((p) => [p.key, p.default])) ===
+				json([
+					['color', 0],
+					['alpha', 0.6],
+				]),
+		'the Inactive Cell fills the cell in the Game Config colour (black at 0.6 by default)',
+	);
+	const [label] = byId('flightLabel').root.children;
+	assert(
+		label.kind === 'text' &&
+			label.x === 0 &&
+			label.y === 0 &&
+			json(label.anchor) === json({ x: 0.5, y: 0.5 }) &&
+			json(label.style) ===
+				json({
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: 36,
+					fill: 0xffffff,
+					stroke: { color: 0, width: 6 },
+				}) &&
+			label.paramBindings.text === 'label',
+		'the Flight Label is the coded "+N" (Arial bold 30% of the cell, white, outlined 6)',
+	);
+	const deleted = mod.withRemovedScreen([], coinById.get('respinBoard'));
+	assert(
+		json(deleted) === json(['respinBoard']) && mod.pieceScreenRemoved('lineOverlay', deleted),
+		'deleting the Coin board screen keeps the coded line overlay off',
+	);
+}
 
 // ─── Add-on screens (pots overlay Phase 5b, docs/design/pots-overlay.md §4) ───────────────────
 // The add-on flags merge the overlay's screens into another kind's set; with none set every set is
@@ -1301,6 +1430,7 @@ assert(
 		'respinBoard',
 		'lockedRows',
 		'respinCounter',
+		'flightLabels',
 		'totalWinBar',
 		'letters',
 		'wheel',
@@ -1311,14 +1441,14 @@ assert(
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
 	const HW_PINNED = {
-		plain: '12c839ee2e2c2423',
-		maxRows6: '435829c57e06bd28',
-		hotfire: '8267c4c3363780ec',
+		plain: '4c878424a614351b',
+		maxRows6: '1474c42b26f88ac5',
+		hotfire: '6ce275c1445d8978',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: '24e266aa6e5e817d',
-		maxRows6: '3632f716a9e23a7c',
-		hotfire: '07c659613f925aa8',
+		plain: 'ecfe8b4773381a62',
+		maxRows6: '21fd50c08846eaaa',
+		hotfire: '5d69b9ee65b1d6eb',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({
@@ -1346,8 +1476,8 @@ assert(
 	});
 	// The screens the template draws as the coded pieces, exactly: the banners (the Lucky Spin and
 	// jackpot-win screens included), the respin counter, the jackpot bar, the total win bar, the
-	// pots, the letters, the wheel and the locked cells (the dials' screen is in the `enhancements`
-	// set only).
+	// pots, the letters, the wheel, the locked cells and the flights' "+N" label (the dials' screen
+	// is in the `enhancements` set only).
 	const BEFORE_CODED_PIECES = {
 		plain: 'f023d2c4d38563b3',
 		maxRows6: '94cf5c8c29a41503',
@@ -1369,6 +1499,7 @@ assert(
 						'lockedRows',
 						'luckySpin',
 						'jackpotWin',
+						'flightLabels',
 					].includes(sc.id),
 			)
 			// The Locked rows sat on the Respin board screen until they got their own (2026-12-07).

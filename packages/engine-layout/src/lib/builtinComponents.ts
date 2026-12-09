@@ -1,3 +1,5 @@
+import { DEFAULT_INACTIVE_OVERLAY } from 'game-config';
+
 import { BUILTIN_REGION } from './builtinRegions';
 import { BUTTON_STATE_IMAGE_PARAMS } from './buttonStateImage';
 import {
@@ -3737,6 +3739,211 @@ export const LOCKED_CELL_DEF: ComponentDef = {
 /** The signal-scope kind a locked cell listens under — `row:<data row>`. */
 export const LOCKED_CELL_SCOPE_KIND = 'row';
 
+/**
+ * The places a stamp component draws its component, one per coded piece: `lineMultiple` on each
+ * coin of a coin board's `perLine` tally (its ×N), `inactiveCell` on each coin-board cell no paying
+ * line crosses, `flightLabel` on the head of each flight that carries a label (an add-respins "+N").
+ */
+export const BOARD_STAMP_KINDS = ['lineMultiple', 'inactiveCell', 'flightLabel'] as const;
+export type BoardStampKind = (typeof BOARD_STAMP_KINDS)[number];
+
+export const isBoardStampKind = (value: unknown): value is BoardStampKind =>
+	(BOARD_STAMP_KINDS as readonly unknown[]).includes(value);
+
+/**
+ * A STAMP: the Locked Row's pattern for a piece the game draws at many spots. WHERE it sits does
+ * not matter — its coded `BoardStamp` part hands `component` to the game, which draws it at every
+ * spot of the part's `stamp` kind, fed that spot's params (`fedParams`). Not placed, or a blank
+ * component ⇒ the coded piece, unless the author deleted the screen it sits on, which keeps it off.
+ */
+const stampDef = (
+	id: string,
+	name: string,
+	stamp: BoardStampKind,
+	fedParams: string[],
+	label: string,
+): ComponentDef => ({
+	id,
+	name,
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: `${id}-root`,
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				...codedPart(`${id}-part`, name, 'BoardStamp', CELL_TILE_SIZE, CELL_TILE_SIZE),
+				bind: { component: 'BoardStamp', props: { boundToInstance: true, stamp } },
+			},
+		],
+	},
+	params: [{ key: 'component', kind: 'component', default: '', label, fedParams }],
+});
+
+/** A coin board's `perLine` tally: each coin that pays on several lines draws its ×N as `component`. */
+export const LINE_MULTIPLES_DEF = stampDef(
+	'lineMultiples',
+	'Line Multiples',
+	'lineMultiple',
+	['mark'],
+	'each coin’s ×N drawn as (blank = the coded mark)',
+);
+
+/**
+ * The coded ×N mark of a coin board's `perLine` tally as plain nodes: Arial bold, gold, outlined
+ * black, at the coin's top-right. Authored on one cell's box ({@link CELL_TILE_SIZE} square,
+ * centred), in the coin's own scale. Its text is the cell's mark (`mark`, "×3"), fed by the board.
+ */
+export const LINE_MULTIPLE_DEF: ComponentDef = {
+	id: 'lineMultiple',
+	name: 'Line Multiple',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'lineMultiple-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'lineMultiple-text',
+				label: 'Mark',
+				kind: 'text',
+				x: CELL_TILE_SIZE * 0.32,
+				y: -CELL_TILE_SIZE * 0.32,
+				anchor: { x: 0.5, y: 0.5 },
+				text: '×2',
+				style: {
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: Math.round(CELL_TILE_SIZE * 0.2),
+					fill: 0xffe14d,
+					stroke: { color: 0x000000, width: 4 },
+				},
+				paramBindings: { text: 'mark' },
+				preview: { style: 'text', textParam: 'mark' },
+			},
+		],
+	},
+	params: [
+		{ key: 'mark', kind: 'string', default: '×2', label: 'the coin’s ×N (the board sets it)' },
+	],
+};
+
+/** A coin board's cells no paying line crosses: each draws as `component`. */
+export const INACTIVE_CELLS_DEF = stampDef(
+	'inactiveCells',
+	'Inactive Cells',
+	'inactiveCell',
+	['color', 'alpha'],
+	'each inactive cell drawn as (blank = the coded colour)',
+);
+
+/** {@link DEFAULT_INACTIVE_OVERLAY} as a hex int. */
+const INACTIVE_COLOR = parseInt(DEFAULT_INACTIVE_OVERLAY.color.slice(1), 16);
+
+/**
+ * The coded colour over a coin board's inactive cell as plain nodes: one rect filling the cell, in
+ * the Game Config's `inactiveOverlay` colour and opacity, which the board feeds as `color` and
+ * `alpha`. Authored on one cell's box ({@link CELL_TILE_SIZE} square, centred), which the board fits
+ * to each cell.
+ */
+export const INACTIVE_CELL_DEF: ComponentDef = {
+	id: 'inactiveCell',
+	name: 'Inactive Cell',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'inactiveCell-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'inactiveCell-fill',
+				label: 'Fill',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				width: CELL_TILE_SIZE,
+				height: CELL_TILE_SIZE,
+				color: INACTIVE_COLOR,
+				paramBindings: { color: 'color' },
+				valueBindings: [{ target: 'alpha', param: 'alpha' }],
+			},
+		],
+	},
+	params: [
+		{ key: 'color', kind: 'color', default: INACTIVE_COLOR, label: 'colour (the Game Config’s)' },
+		{
+			key: 'alpha',
+			kind: 'number',
+			default: DEFAULT_INACTIVE_OVERLAY.alpha,
+			label: 'opacity 0–1 (the Game Config’s)',
+		},
+	],
+};
+
+/** A flight's label — the "+N" an add-respins special sends to the counter — drawn as `component`. */
+export const FLIGHT_LABELS_DEF = stampDef(
+	'flightLabels',
+	'Flight Labels',
+	'flightLabel',
+	['label'],
+	'each flight’s label drawn as (blank = the coded label)',
+);
+
+/**
+ * The coded label riding a flight's head (an add-respins "+2") as plain nodes: Arial bold, white,
+ * outlined black, centred on the head, in the flight's own scale. Its text is the flight's
+ * (`label`), fed by the flight.
+ */
+export const FLIGHT_LABEL_DEF: ComponentDef = {
+	id: 'flightLabel',
+	name: 'Flight Label',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'flightLabel-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'flightLabel-text',
+				label: 'Label',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				anchor: { x: 0.5, y: 0.5 },
+				text: '+2',
+				style: {
+					fontFamily: 'Arial',
+					fontWeight: 'bold',
+					fontSize: CELL_TILE_SIZE * 0.3,
+					fill: 0xffffff,
+					stroke: { color: 0x000000, width: 6 },
+				},
+				paramBindings: { text: 'label' },
+				preview: { style: 'text', textParam: 'label' },
+			},
+		],
+	},
+	params: [
+		{ key: 'label', kind: 'string', default: '+2', label: 'the label (the flight sets it)' },
+	],
+};
+
 /** What a mounted Enhancement Dial counts in under, whatever its id, so the coded dials row steps
  *  aside. */
 export const ENHANCEMENT_DIAL_COMPONENT = 'enhancementDial';
@@ -3851,6 +4058,12 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	LOCKED_ROW_DEF,
 	LOCKED_CELL_DEF,
 	LINE_OVERLAY_DEF,
+	LINE_MULTIPLES_DEF,
+	LINE_MULTIPLE_DEF,
+	INACTIVE_CELLS_DEF,
+	INACTIVE_CELL_DEF,
+	FLIGHT_LABELS_DEF,
+	FLIGHT_LABEL_DEF,
 	ENHANCEMENT_DIAL_DEF,
 ];
 
