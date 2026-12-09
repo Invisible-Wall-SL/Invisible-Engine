@@ -965,8 +965,8 @@ const MAIN_WITHOUT_PIECES: Record<string, string> = {
 /** The screens the template draws as the coded pieces, exactly: the banners, the respin counter
  *  (2026-12-06), the jackpot bar and the total win bar, the pots, the letters, the wheel and the
  *  locked cells (2026-12-07; the dials' screen is in no current doc), the Lucky Spin and jackpot-win
- *  screens (2026-12-08), the flights' "+N" label and a coin board's inactive cells and ×N marks
- *  (2026-12-09; no current doc is a coin board). */
+ *  screens (2026-12-08), the flights' "+N" label and a coin board's inactive cells, ×N marks and
+ *  lines selector (2026-12-09; no current doc is a coin board). */
 const CODED_PIECE_SCREENS = [
 	...SELF_MOUNTED_BANNER_SCREENS,
 	'respinCounter',
@@ -981,6 +981,7 @@ const CODED_PIECE_SCREENS = [
 	'flightLabels',
 	'inactiveCells',
 	'lineMultiples',
+	'linesSelector',
 ];
 /** A scene that is not a coded piece's screen, nor a respin mode's copy of one. */
 const notBanner = (sceneId: string): boolean =>
