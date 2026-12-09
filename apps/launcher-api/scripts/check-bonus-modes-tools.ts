@@ -211,11 +211,15 @@ const linesHw = withOverlay(lines, 'threePots');
 		page.addOns.holdAndWin,
 		false,
 	);
-	check('1b. coins without a respin mode · /symbols offers the coin label', page.coinRoles, true);
+	check(
+		'1b. coins without a respin mode · /symbols offers the coin label',
+		page.coinLabelSymbols.length > 0,
+		true,
+	);
 	check(
 		'1b. plain lines · /symbols offers no coin label',
-		symbolsPage('lines', lines).coinRoles,
-		false,
+		symbolsPage('lines', lines).coinLabelSymbols,
+		[],
 	);
 }
 
