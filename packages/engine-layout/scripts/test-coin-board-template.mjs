@@ -4,8 +4,9 @@
 // docs/design/hold-and-win-coin-board.md): the Line Overlay component (a coded part on the Phase 12c
 // pattern: counts in as the Line Overlay, stands for its part, skinnable params with the coded look as
 // defaults), the coin-board template (the board is a base screen holding the cell tiles and a placed
-// Line Overlay; no pots, no locked rows; the counter and Total Win stay feature screens; the HUD bar
-// gains the lines selector's anchor at the coded spot), and that a plain Hold and Win set is untouched.
+// Line Overlay; no pots, no locked rows; the counter and Total Win stay feature screens; a Lines
+// selector screen at the coded spot), the coded selector's placement for a project with the HUD bar's
+// `hud-lines` anchor, and that a plain Hold and Win set is untouched.
 //
 //   node scripts/test-coin-board-template.mjs
 //
@@ -24,6 +25,11 @@ const bundled = await esbuild.build({
 			BUILTIN_COMPONENTS,
 			HOLD_AND_WIN_COMPONENTS,
 			HUD_LINES_NODE,
+			LINES_SELECTOR_COMPONENT,
+			LINES_SELECTOR_DEF,
+			LINES_SELECTOR_PANEL,
+			LINES_SELECTOR_SHOW,
+			LINES_STEP_DEF,
 			LINE_OVERLAY_DEF,
 			LINE_OVERLAY_MOUNT,
 			STANDARD_MAIN_SIZES_MAP,
@@ -35,6 +41,8 @@ const bundled = await esbuild.build({
 			mergeBuiltinCodedParams,
 			partStandIn,
 			resolveComponentParams,
+			resolveTransform,
+			UI_TEXT,
 		} from '../src/lib/index.ts';`,
 		resolveDir: HERE,
 		loader: 'ts',
@@ -165,9 +173,15 @@ assert(
 		coin.scenes.map((s) => s.id),
 		plain.scenes
 			.map((s) => s.id)
-			.flatMap((id) => (id === 'lockedRows' ? ['inactiveCells', 'lineMultiples'] : [id])),
+			.flatMap((id) =>
+				id === 'lockedRows'
+					? ['inactiveCells', 'lineMultiples']
+					: id === 'hudBar'
+						? [id, 'linesSelector']
+						: [id],
+			),
 	),
-	'the same screens, in the same order, as a plain set without pots, but the Locked rows (a coin board never grows) give way to its Inactive cells and Line multiples',
+	'the same screens, in the same order, as a plain set without pots, but the Locked rows (a coin board never grows) give way to its Inactive cells and Line multiples, and a Lines selector follows the HUD bar',
 );
 const scaffolded = mod.engineOwnedOnly(coin);
 assert(
@@ -175,30 +189,154 @@ assert(
 	'the scaffold projection keeps the Line Overlay',
 );
 
-console.info('the lines selector anchor');
-const bar = scene(coin, 'hudBar');
-const anchor = bar.nodes.find((n) => n.id === mod.HUD_LINES_NODE);
-assert(anchor?.kind === 'container' && anchor.children.length === 0, 'an empty HUD bar anchor');
-assert(
-	!scene(plain, 'hudBar').nodes.some((n) => n.id === mod.HUD_LINES_NODE),
-	'a plain HUD has none',
-);
+console.info('the Lines selector screen');
+const close = (a, b) => Math.abs(a - b) < 1e-6;
 const plainBar = scene(plain, 'hudBar');
+assert(same(scene(coin, 'hudBar'), plainBar), "the HUD bar is a plain set's (no `hud-lines`)");
+const selectorScreen = scene(coin, 'linesSelector');
+assert(
+	selectorScreen?.space === 'standard' &&
+		selectorScreen.align?.vertical === 'bottom' &&
+		selectorScreen.modeId === undefined,
+	'a base screen, bottom-framed in the standard box like the HUD bar',
+);
+assert(
+	selectorScreen.visibleSource === mod.LINES_SELECTOR_SHOW &&
+		mod.LINES_SELECTOR_SHOW === 'linesSelectorShow',
+	'…shown on `linesSelectorShow`',
+);
+const [selector, ...others] = selectorScreen.nodes;
+assert(
+	others.length === 0 && selector.componentId === mod.LINES_SELECTOR_COMPONENT,
+	'it holds one Lines Selector',
+);
 for (const layoutType of Object.keys(mod.STANDARD_MAIN_SIZES_MAP)) {
 	const coded = mod.codedLinesSelectorSpot(plainBar, layoutType);
-	const at = mod.linesSelectorSpot(bar, layoutType);
-	const close = (a, b) => Math.abs(a - b) < 1e-6;
+	const t = mod.resolveTransform(selector, layoutType);
 	assert(
-		close(at.x, coded.x) && close(at.y, coded.y) && close(at.scale, coded.scale),
-		`${layoutType}: the anchor sits where the coded selector drew`,
+		t.visible && close(t.x, coded.x) && close(t.y, coded.y) && close(t.scale?.x ?? 1, coded.scale),
+		`${layoutType}: placed where the coded selector draws`,
 	);
 }
+assert(
+	nodesOf(scene(mod.engineOwnedOnly(coin), 'linesSelector')).some(
+		(n) => n.componentId === mod.LINES_SELECTOR_COMPONENT,
+	),
+	'the scaffold projection keeps it',
+);
+assert(!scene(plain, 'linesSelector'), 'a plain set has none');
+
+console.info('the Lines Selector, the coded look as plain nodes');
+const lines = mod.LINES_SELECTOR_DEF;
+const step = mod.LINES_STEP_DEF;
+assert(lines.id === mod.LINES_SELECTOR_COMPONENT, 'its id is what it counts in under');
+for (const d of [lines, step]) {
+	assert(
+		mod.HOLD_AND_WIN_COMPONENTS.includes(d) &&
+			mod.componentOfferedForKind(d, 'holdAndWin') &&
+			!mod.componentOfferedForKind(d, 'lines'),
+		`${d.name}: a built-in offered to a Hold and Win project only`,
+	);
+}
+const byId = Object.fromEntries(lines.root.children.map((n) => [n.id, n]));
+const { width, height, top } = mod.LINES_SELECTOR_PANEL;
+const panel = byId['linesSelector-panel'];
+assert(
+	width === 200 && height === 135 && top === -20,
+	'the panel is the coded 200 × 135, its top 20 above the origin',
+);
+assert(
+	panel.kind === 'rect' &&
+		panel.width === width &&
+		panel.height === height &&
+		panel.borderRadius === 35 &&
+		panel.color === 0 &&
+		close(panel.y - height / 2, top) &&
+		panel.x === 0,
+	'…drawn black, rounded 35, centred on its box',
+);
+const caption = byId['linesSelector-caption'];
+assert(
+	caption.text === mod.UI_TEXT.lines &&
+		same(caption.anchor, { x: 0.5, y: 0 }) &&
+		same(caption.style, { fontFamily: 'proxima-nova', fontSize: 45, fill: 0xffffff }),
+	'the caption is the coded "Lines", hung from its top centre',
+);
+const count = byId['linesSelector-count'];
+assert(
+	count.componentId === 'textBox' &&
+		count.params.source === 'coinBoardLines' &&
+		count.params.fontSize === 45 &&
+		count.y === 67.5,
+	'the count is a Text Box on `coinBoardLines`, 1.5 lines down',
+);
+const fewer = byId['linesSelector-fewer'];
+const more = byId['linesSelector-more'];
+assert(
+	fewer.componentId === step.id &&
+		more.componentId === step.id &&
+		fewer.x === -63 &&
+		more.x === 63 &&
+		fewer.y === 67.5 &&
+		more.y === 67.5,
+	'the − and + sit where the coded buttons do',
+);
+assert(
+	same(fewer.params, { action: 'linesFewer', label: '−' }) &&
+		same(more.params, { action: 'linesMore', label: '+' }),
+	'…pressing `linesFewer` / `linesMore`',
+);
+const [on, off] = step.root.children;
+const look = (n) => {
+	const [fill, border, sign] = n.children;
+	return {
+		fill: fill.color,
+		size: [fill.width, fill.height, fill.borderRadius],
+		border: [border.alpha, border.borderWidth, border.borderColor, border.fillAlpha],
+		sign: [sign.alpha ?? 1, sign.style.fontWeight, sign.style.fontSize],
+		shows: n.valueBindings,
+	};
+};
+assert(
+	same(look(on), {
+		fill: 0x333333,
+		size: [50, 50, 15],
+		border: [0.8, 3, 0xffffff, 0],
+		sign: [1, '600', 45],
+		shows: [{ target: 'visible', param: 'disabled', below: true }],
+	}),
+	'On: the coded enabled step',
+);
+assert(
+	same(look(off), {
+		fill: 0x555555,
+		size: [50, 50, 15],
+		border: [0.3, 3, 0xffffff, 0],
+		sign: [0.4, '600', 45],
+		shows: [{ target: 'visible', param: 'disabled' }],
+	}),
+	'Off: the coded greyed-out step, shown while `disabled`',
+);
+
+console.info("the coded selector's placement (a project with the `hud-lines` anchor)");
+const coded = mod.codedLinesSelectorSpot(plainBar, 'desktop');
+const anchor = {
+	id: mod.HUD_LINES_NODE,
+	kind: 'container',
+	x: coded.x,
+	y: coded.y,
+	scale: { x: coded.scale, y: coded.scale },
+	children: [],
+};
+const bar = { ...plainBar, nodes: [...plainBar.nodes, anchor] };
+assert(same(mod.linesSelectorSpot(bar, 'desktop'), coded), 'at the anchor');
+assert(same(mod.linesSelectorSpot(plainBar, 'desktop'), coded), 'no anchor: the coded spot');
 const moved = {
 	...bar,
 	nodes: bar.nodes.map((n) => (n.id === mod.HUD_LINES_NODE ? { ...n, x: 100, y: 50 } : n)),
 };
 assert(
-	same(mod.linesSelectorSpot(moved, 'desktop'), { x: 100, y: 50, scale: anchor.scale?.x ?? 1 }),
+	same(mod.linesSelectorSpot(moved, 'desktop'), { x: 100, y: 50, scale: coded.scale }),
 	'a moved anchor moves the selector',
 );
 const hidden = {
@@ -208,7 +346,7 @@ const hidden = {
 	),
 };
 assert(
-	same(mod.linesSelectorSpot(hidden, 'desktop'), mod.codedLinesSelectorSpot(plainBar, 'desktop')),
+	same(mod.linesSelectorSpot(hidden, 'desktop'), coded),
 	'a hidden anchor falls back to the coded spot (the selector is never lost)',
 );
 

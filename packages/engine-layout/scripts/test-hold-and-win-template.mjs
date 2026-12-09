@@ -507,6 +507,8 @@ const GATED = [
 	'lineMultiple',
 	'inactiveCells',
 	'inactiveCell',
+	'linesSelector',
+	'linesStep',
 ];
 const POTS = ['potMeter'];
 for (const def of mod.BUILTIN_COMPONENTS) {

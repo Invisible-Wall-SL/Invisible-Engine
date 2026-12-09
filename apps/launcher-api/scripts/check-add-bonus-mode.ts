@@ -1129,9 +1129,10 @@ await check("the Scene Editor's full set never puts back what the template left 
 		for (const id of ['respinCounter', 'totalWinBar', 'respinBackground', 'letters']) {
 			same(scene(id)?.modeId, 'holdAndWin', `${id} is a feature screen`);
 		}
+		same(ids(scene('linesSelector')), ['linesSelector'], 'the Lines selector screen');
 		assert(
-			scene('hudBar')?.nodes.some((n) => n.id === 'hud-lines'),
-			'the HUD bar has the lines selector anchor',
+			!scene('hudBar')?.nodes.some((n) => n.id === 'hud-lines'),
+			'the HUD bar has the coded selector anchor',
 		);
 		const full = getFullSceneSet('holdAndWin', sceneSetOptionsFor('holdAndWin', config));
 		assert(full, 'no scene set');

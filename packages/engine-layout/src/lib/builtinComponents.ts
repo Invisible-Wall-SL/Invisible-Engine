@@ -3979,6 +3979,183 @@ export const FLIGHT_LABEL_DEF: ComponentDef = {
 	],
 };
 
+/** The coin board's lines selector panel, in its own space: `width` × `height`, its top `top` above
+ *  the origin (the caption's top centre). Shared with the coded `CoinBoardLinesSelector`. */
+export const LINES_SELECTOR_PANEL = { width: 200, height: 135, top: -20 } as const;
+
+/** The lines selector's caption, `UI_TEXT.lines` (restated: this file imports nothing that does). */
+const LINES_CAPTION = 'Lines';
+
+/** The size of the lines selector's − / +: a square, rounded at 30%. */
+const LINES_STEP_SIZE = 50;
+
+/** One of a {@link LINES_STEP_DEF}'s two looks: a fill, the white border at its own opacity and the
+ *  sign. **Off** shows while the game greys the step out (`disabled`), **On** otherwise. */
+const linesStepLook = (
+	id: string,
+	label: string,
+	{ fill, border, sign, off }: { fill: number; border: number; sign: number; off: boolean },
+): ContainerNode => ({
+	id,
+	label,
+	kind: 'container',
+	x: 0,
+	y: 0,
+	valueBindings: [{ target: 'visible', param: 'disabled', ...(off ? {} : { below: true }) }],
+	children: [
+		{
+			id: `${id}-fill`,
+			label: 'Fill',
+			kind: 'rect',
+			x: 0,
+			y: 0,
+			width: LINES_STEP_SIZE,
+			height: LINES_STEP_SIZE,
+			borderRadius: LINES_STEP_SIZE * 0.3,
+			color: fill,
+		},
+		{
+			id: `${id}-border`,
+			label: 'Border',
+			kind: 'rect',
+			x: 0,
+			y: 0,
+			alpha: border,
+			width: LINES_STEP_SIZE,
+			height: LINES_STEP_SIZE,
+			borderRadius: LINES_STEP_SIZE * 0.3,
+			borderWidth: 3,
+			borderColor: HUD_FILL,
+			fillAlpha: 0,
+		},
+		{
+			id: `${id}-sign`,
+			label: 'Sign',
+			kind: 'text',
+			x: 0,
+			y: 0,
+			...(sign < 1 ? { alpha: sign } : {}),
+			anchor: { x: 0.5, y: 0.5 },
+			text: '+',
+			style: {
+				fontFamily: HUD_FONT_FAMILY,
+				fontSize: HUD_VALUE_FONT_SIZE,
+				fill: HUD_FILL,
+				fontWeight: '600',
+			},
+			paramBindings: { text: 'label' },
+			preview: { style: 'text', textParam: 'label' },
+		},
+	],
+});
+
+/**
+ * The − or + of a {@link LINES_SELECTOR_DEF} as plain nodes, the coded step: a dark square, rounded
+ * and ringed white, with its sign. Its **On** and **Off** looks follow the game's `disabled` (no
+ * count further that way, or a round in play), and its `action` is what a press does
+ * (`linesFewer`, `linesMore`), so the whole component is the button.
+ */
+export const LINES_STEP_DEF: ComponentDef = {
+	id: 'linesStep',
+	name: 'Lines Step',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'linesStep-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			linesStepLook('linesStep-on', 'On', { fill: 0x333333, border: 0.8, sign: 1, off: false }),
+			linesStepLook('linesStep-off', 'Off', { fill: 0x555555, border: 0.3, sign: 0.4, off: true }),
+		],
+	},
+	params: [
+		{ key: 'action', kind: 'string', default: 'linesMore' },
+		{ key: 'label', kind: 'string', default: '+', label: 'the sign' },
+		{ key: 'disabled', kind: 'boolean', engineProvided: true },
+	],
+};
+
+/** One step of the lines selector, on `side` (−1 left, 1 right) of its count. */
+const linesSelectorStep = (
+	id: string,
+	label: string,
+	action: string,
+	sign: string,
+	side: number,
+): LayoutNode => ({
+	id: `linesSelector-${id}`,
+	label,
+	kind: 'componentInstance',
+	componentId: LINES_STEP_DEF.id,
+	x: side * (LINES_SELECTOR_PANEL.width / 2 - LINES_STEP_SIZE / 2 - 12),
+	y: HUD_VALUE_FONT_SIZE * 1.5,
+	params: { action, label: sign },
+});
+
+/** What a mounted Lines Selector counts in under, so the coded selector steps aside. */
+export const LINES_SELECTOR_COMPONENT = 'linesSelector';
+
+/**
+ * A coin board's LINES SELECTOR as plain nodes (`docs/design/hold-and-win-coin-board.md` §1.3), what
+ * the coded `CoinBoardLinesSelector` draws: the black panel, the caption, the − and + (each a
+ * {@link LINES_STEP_DEF}) and between them the lines the next spin plays (a Text Box on
+ * `coinBoardLines`). Its origin is the caption's top centre. Shown only where the player picks the
+ * lines (its screen's `linesSelectorShow`).
+ */
+export const LINES_SELECTOR_DEF: ComponentDef = {
+	id: LINES_SELECTOR_COMPONENT,
+	name: 'Lines Selector',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'linesSelector-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'linesSelector-panel',
+				label: 'Panel',
+				kind: 'rect',
+				x: 0,
+				y: LINES_SELECTOR_PANEL.top + LINES_SELECTOR_PANEL.height / 2,
+				width: LINES_SELECTOR_PANEL.width,
+				height: LINES_SELECTOR_PANEL.height,
+				borderRadius: 35,
+				color: 0x000000,
+			},
+			{
+				id: 'linesSelector-caption',
+				label: 'Caption',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				anchor: { x: 0.5, y: 0 },
+				text: LINES_CAPTION,
+				style: { fontFamily: HUD_FONT_FAMILY, fontSize: HUD_VALUE_FONT_SIZE, fill: HUD_FILL },
+			},
+			linesSelectorStep('fewer', 'Fewer', 'linesFewer', '−', -1),
+			{
+				id: 'linesSelector-count',
+				label: 'Lines',
+				kind: 'componentInstance',
+				componentId: TEXT_BOX_DEF.id,
+				x: 0,
+				y: HUD_VALUE_FONT_SIZE * 1.5,
+				params: { source: 'coinBoardLines', fontSize: HUD_VALUE_FONT_SIZE },
+			},
+			linesSelectorStep('more', 'More', 'linesMore', '+', 1),
+		],
+	},
+	params: [],
+};
+
 /** What a mounted Enhancement Dial counts in under, whatever its id, so the coded dials row steps
  *  aside. */
 export const ENHANCEMENT_DIAL_COMPONENT = 'enhancementDial';
@@ -4099,6 +4276,8 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	INACTIVE_CELL_DEF,
 	FLIGHT_LABELS_DEF,
 	FLIGHT_LABEL_DEF,
+	LINES_SELECTOR_DEF,
+	LINES_STEP_DEF,
 	ENHANCEMENT_DIAL_DEF,
 ];
 
