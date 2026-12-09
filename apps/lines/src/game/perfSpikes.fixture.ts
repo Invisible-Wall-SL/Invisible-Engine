@@ -499,5 +499,60 @@ console.log('arcade causes');
 	);
 }
 
+console.log('program names');
+{
+	const built = (compiled: string[] | undefined, compiles = compiled ? compiled.length * 3 : 0) =>
+		work({ compiles, ...(compiled ? { compiled } : {}) });
+	const named = classifySpike({
+		intervalMs: 300,
+		prev: built(['particle-material-custom-sparks', 'blend-mode-filter']),
+		cur: built(['blend-mode-filter', 'screen-custom-ripple']),
+	});
+	check(
+		'a first use names the programs both frames built, each once, prev first',
+		named.cause === 'first use' &&
+			named.why ===
+				'12 compiles, 0 MB uploaded (built: particle-material-custom-sparks, blend-mode-filter, screen-custom-ripple)',
+		named.why,
+	);
+	const many = classifySpike({
+		intervalMs: 300,
+		prev: built(['p0', 'p1', 'p2', 'p3', 'p4']),
+	});
+	check(
+		'the reason shows the first names and counts the rest',
+		many.why === '15 compiles, 0 MB uploaded (built: p0, p1, p2 +2)',
+		many.why,
+	);
+	const unnamed = classifySpike({ intervalMs: 300, prev: built(undefined, 4) });
+	check(
+		'compiles without names read as before',
+		unnamed.why === '4 compiles, 0 MB uploaded',
+		unnamed.why,
+	);
+	const rec = createSpikeRecorder();
+	rec.work(light);
+	rec.frame(2000, 300, 41.7, 'round', undefined, 1);
+	rec.work(light);
+	rec.work(
+		built(Array.from({ length: SPIKE_RULES.programNames + 4 }, (_, i) => `element-fx-p${i}`)),
+	);
+	rec.frame(2400, 300, 41.7, 'round', undefined, 2);
+	rec.work(light);
+	const [first, second] = rec.snapshot(41.7).records;
+	check(
+		'a record keeps the programs, bounded',
+		!first.programs &&
+			second.programs?.length === SPIKE_RULES.programNames &&
+			second.programs[0] === 'element-fx-p0',
+		JSON.stringify(second),
+	);
+	check(
+		'a record without names has no programs field (the report shape as before)',
+		!('programs' in first),
+		JSON.stringify(first),
+	);
+}
+
 if (failures) throw new Error(`perfSpikes.fixture: ${failures} FAILED`);
 console.log('\nperfSpikes.fixture: all ok');

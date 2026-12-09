@@ -25,7 +25,7 @@ import * as PIXI from 'pixi.js';
 import { RGBSplitFilter } from 'pixi-filters';
 import { CAMERA_EFFECT_KINDS, type CameraEffectKind } from 'constants-shared/camera';
 
-import { compileFilter } from './gpuWarmup';
+import { warmFilter } from './gpuWarmup';
 import { setStageFilters } from './screenFx/stageFilters';
 
 export { CAMERA_EFFECT_KINDS, type CameraEffectKind };
@@ -177,7 +177,7 @@ const ensureChromaFilter = (runtime: CameraRuntime): RGBSplitFilter => {
 };
 
 /**
- * Compile the programs `kinds` will draw with (see `gpuWarmup.ts`): the chromatic wobble's full-stage
+ * Compile the programs `kinds` will draw with, and draw them once (see `gpuWarmup.ts`): the chromatic wobble's full-stage
  * split, whose first frame otherwise stalls on the driver. The others draw with Pixi's own.
  */
 export const prewarmCameraEffects = (
@@ -186,8 +186,11 @@ export const prewarmCameraEffects = (
 ): void => {
 	if (![...kinds].includes('chromaticWobble')) return;
 	const filter = new RGBSplitFilter();
-	compileFilter(renderer, filter);
-	filter.destroy();
+	try {
+		warmFilter(renderer, filter);
+	} finally {
+		filter.destroy();
+	}
 };
 
 const releaseChromaFilter = (runtime: CameraRuntime): void => {
