@@ -307,6 +307,7 @@ const fxBinding = obj({
 	bone: str,
 	slot: str,
 	continuous: bool,
+	stopWithAnimation: bool,
 	alpha: num,
 	scale: num,
 	delay: num,
@@ -477,10 +478,10 @@ export const IRIG_VERSION = 1;
  * more revision. A v1 file can carry any field the launcher on `main` writes, and a reader refuses a
  * field it does not know, so the "Runtime rollback" workflow refuses a release that reads an older
  * revision than `main`'s (`apps/launcher-api/scripts/lib/runtime-releases.mjs`). 3 = `saved_by`
- * (Phase 2) and `iwLockBounds` (Phase 3). `irig.fixture.ts` fails when the fields change and this
- * does not.
+ * (Phase 2) and `iwLockBounds` (Phase 3); 4 = an event's `fx.stopWithAnimation`. `irig.fixture.ts`
+ * fails when the fields change and this does not.
  */
-export const IRIG_SCHEMA_REVISION = 3;
+export const IRIG_SCHEMA_REVISION = 4;
 
 export const IRIG_V1 = obj({ irig: num, ...RIG_FIELDS }, ['irig', 'bones']);
 
