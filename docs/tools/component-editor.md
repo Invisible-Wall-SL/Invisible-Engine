@@ -862,6 +862,27 @@ picks what each one draws as. Blank, or nothing placed, keeps the game's own loo
 New Hold and Win games place the three, each on its own screen. To change one, open a copy, edit
 it and save, then point the placer's **component** at your copy.
 
+## The Lines Selector
+
+A coin board whose player picks the lines shows a **Lines** panel by the bet: − / the lines played
+/ +. A new coin board draws it as a **Lines Selector** on its **Lines selector** screen, plain nodes
+with the built-in look:
+
+- **Panel**: a black rect, 200 × 135, rounded 35.
+- **Caption**: "Lines", white proxima-nova 45, hung from its top centre (the component's origin).
+- **Fewer** and **More**: two **Lines Step** instances, 63 either side, 67.5 down. Each one's
+  **action** (`linesFewer`, `linesMore`) is what a press does, and its **label** is its sign (−, +).
+  The whole step is the button.
+- **Lines**: a **Text Box** on the `coinBoardLines` source (Lines Played), between the two.
+
+A **Lines Step** has two looks, **On** and **Off**: a 50-square rect rounded 15 (dark grey, or a
+lighter grey when off), a white 3 px border (at 0.8, or 0.3 when off) and the sign (at 1, or 0.4
+when off). **Off** shows while the game greys the step out: a round is in play, or there is no
+count further that way. Restyle either look in a copy, or put your art in it.
+
+To change the panel, open a copy of the Lines Selector, edit it and save, then switch the screen's
+instance to your copy. The game draws its own panel only while no Lines Selector is on screen.
+
 ## Traps
 
 - **You edited a built-in or shared component and the other games did not change.** Save

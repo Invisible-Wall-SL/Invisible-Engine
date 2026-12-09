@@ -3,21 +3,33 @@
 	import { Button } from 'components-pixi';
 	import { MainContainer } from 'components-layout';
 	import { WHITE } from 'constants-shared/colors';
-	import { LINES_SELECTOR_PANEL, linesSelectorSpot, UI_TEXT, type Scene } from 'engine-layout';
-	import { CatalogText } from 'engine-layout/svelte';
+	import {
+		LINES_SELECTOR_COMPONENT,
+		LINES_SELECTOR_PANEL,
+		linesSelectorSpot,
+		UI_TEXT,
+		type Scene,
+	} from 'engine-layout';
+	import { CatalogText, isComponentMounted } from 'engine-layout/svelte';
 	import { stateI18nDerived, stateUi } from 'state-shared';
 
 	import { getContext } from '../game/context';
-	import { coinBoardConfig, setCoinBoardLineCount, stateCoinBoard } from '../game/coinBoard.svelte';
-	import { coinBoardStepLines } from '../game/coinBoardStake';
+	import {
+		coinBoardLinesStep,
+		setCoinBoardLineCount,
+		stateCoinBoard,
+	} from '../game/coinBoard.svelte';
+	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 
 	/**
 	 * THE LINES SELECTOR (`docs/design/hold-and-win-coin-board.md` §1.3) — a coin board whose player
 	 * picks the line count gets − / count / + beside the bet readout, stepping through `choices`. It
 	 * reads like the bet readout (the same black panel and caption) and greys out while a round is in
 	 * play, the rule the bet − / + follow. Placed at the HUD bar's `hud-lines` anchor (the coin-board
-	 * template seeds it), else right of the HUD's `hud-bet` node, or above it where the standard box
-	 * has no room; a HUD with no bet node puts it in the bottom-right corner (`linesSelectorSpot`).
+	 * template seeded it until the Lines selector screen), else right of the HUD's `hud-bet` node, or
+	 * above it where the standard box has no room; a HUD with no bet node puts it in the bottom-right
+	 * corner (`linesSelectorSpot`). It steps aside for an authored Lines Selector while one is mounted
+	 * (a new coin board's Lines selector screen), and stays off where the author deleted that screen.
 	 */
 	type Props = { bar: Scene | undefined };
 	const { bar }: Props = $props();
@@ -31,15 +43,15 @@
 	const layoutType = $derived(context.stateLayoutDerived.layoutType());
 	const place = $derived(linesSelectorSpot(bar, layoutType));
 
-	const board = $derived(coinBoardConfig());
-	const choices = $derived(board?.lines.selection === 'player' ? board.lines.choices : []);
 	const count = $derived(stateCoinBoard.lineCount ?? 0);
 	const idle = $derived(context.stateXstateDerived.isIdle());
-	const fewer = $derived(coinBoardStepLines(choices, count, -1));
-	const more = $derived(coinBoardStepLines(choices, count, 1));
+	const fewer = $derived(coinBoardLinesStep(-1));
+	const more = $derived(coinBoardLinesStep(1));
 	// The portrait HUD is a drawer: the selector folds away with it.
 	const shown = $derived(
-		!(context.stateLayoutDerived.layoutKind() === 'portrait' && stateUi.drawerFold),
+		!(context.stateLayoutDerived.layoutKind() === 'portrait' && stateUi.drawerFold) &&
+			!isComponentMounted(LINES_SELECTOR_COMPONENT) &&
+			!pieceRemoved('linesSelector'),
 	);
 
 	const text = { fontFamily: 'proxima-nova', fontSize: FONT_SIZE, fill: WHITE };

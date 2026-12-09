@@ -280,13 +280,19 @@ the reel grid, which only places and sizes the board (no reels ever draw), and t
 bar. The **Jackpot bar** is always up. The **Respin counter**, **Total win bar**, **Respin
 background**, **Letters** and the feature banners stay feature screens. There is no **Pots** screen
 and no **Locked rows** screen (a coin board neither has pots nor grows). Two more base screens
-stamp the board's cells: **Inactive cells** and **Line multiples** (below). The **HUD — bottom bar** gets a
-**Lines selector (when the player picks the lines)** node, an empty box: move and scale it per
-layout to place the player's **Lines** panel (Game Config → Coin board → Who picks the lines:
-Player). It starts where the game drew the panel before (right of **Bet**, or above it where there
-is no room); hidden in a layout, the panel falls back to that spot. A project switched to the coin
-board later in Game Config keeps the screens it has: the game still plays, with the board's frame
-and tiles only during the feature, and the panel at its default spot.
+stamp the board's cells: **Inactive cells** and **Line multiples** (below). A **Lines selector**
+screen follows the **HUD — bottom bar**: the player's **Lines** panel (Game Config → Coin board →
+Who picks the lines: Player) as a **Lines Selector** of plain nodes (see
+[the Component Editor guide](component-editor.md#the-lines-selector)). It starts where the game
+drew the panel (right of **Bet**, or above it where there is no room); move and scale it per layout
+like any node. It shows only while the panel would: the player picks the lines, the base game is
+up, and in portrait the HUD drawer is open. The game mounts it itself, so it needs no Flow wiring.
+Delete the screen and the game draws no lines panel.
+A coin board made before 2026-12-09 has a **Lines selector (when the player picks the lines)** node
+on the **HUD — bottom bar** instead, an empty box that places the game's own panel; hidden in a
+layout, the panel falls back to its default spot. A project switched to the coin board later in
+Game Config keeps the screens it has: the game still plays, with the board's frame and tiles only
+during the feature, and the panel at its default spot.
 
 #### Author the respin counter text (count, RESPINS RESET, LAST RESPIN, modifiers)
 
@@ -2684,7 +2690,7 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
   Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
   Row, Locked Cell, Line Multiples, Line Multiple, Inactive Cells, Inactive Cell, Flight Labels,
-  Flight Label, Line Overlay, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Flight Label, Line Overlay, Lines Selector, Lines Step, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a

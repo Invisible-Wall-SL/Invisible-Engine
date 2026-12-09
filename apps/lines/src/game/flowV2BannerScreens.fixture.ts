@@ -5,9 +5,9 @@
  * Every Hold and Win banner beat used to draw the coded banner unless a flow showed an authored screen
  * around it, and only four beats had such a screen. Each beat now has one; the nine new ones are
  * mounted by the game itself, so art put on one replaces the coded banner with no flow wiring.
- * `engineBannerScreens` decides which, and also mounts the stamp placers' screens (Locked rows, Flight
- * labels, a coin board's Inactive cells and Line multiples), whose placers draw nothing where they
- * stand. SEVEN claims, on real seeds and scene sets:
+ * `engineBannerScreens` decides which, and also mounts the piece screens: the stamp placers' (Locked
+ * rows, Flight labels, a coin board's Inactive cells and Line multiples), whose placers draw nothing
+ * where they stand, and a coin board's Lines selector. SEVEN claims, on real seeds and scene sets:
  *
  *  1. THE STARTER FLOWS MOUNT EVERY NEW BANNER SCREEN. The Hold and Win seed (and its coin-board
  *     twin) never shows one, so each self-mounted banner screen in the layout is mounted — and none of
@@ -23,8 +23,8 @@
  *     adds a popup's screen.
  *  6. AN OVERLAY HOST'S BONUS (Book-of + the Hold and Win add-on, on the Book-of seed) gets its pot,
  *     base and feature banners mounted, and no Lucky Spin.
- *  7. THE STAMP PLACERS' SCREENS MOUNT TOO, on every seed and set that has them (a respin mode's
- *     copies included), unless the flow shows one; claims 1–6 are about the banner screens alone.
+ *  7. THE PIECE SCREENS MOUNT TOO, on every seed and set that has them (a respin mode's copies
+ *     included), unless the flow shows one; claims 1–6 are about the banner screens alone.
  */
 
 import { freshDrivenSeedDoc, flowScreenDrivingStatus, type FlowDoc } from 'engine-flow-v2';
@@ -35,7 +35,7 @@ import {
 	POT_BANNER_SCREENS,
 	sceneLayerZIndex,
 	SELF_MOUNTED_BANNER_SCREENS,
-	STAMP_PLACER_SCREENS,
+	SELF_MOUNTED_PIECE_SCREENS,
 	type Scene,
 } from 'engine-layout';
 
@@ -64,13 +64,13 @@ const decide = (doc: FlowDoc, scenes: Scene[]) =>
 		drivesScreens: flowScreenDrivingStatus(doc).drivesScreens,
 	});
 const isBanner = (scene: Scene) => SELF_MOUNTED_BANNER_SCREENS.includes(modeSceneBaseId(scene));
-const isPlacer = (scene: Scene) => STAMP_PLACER_SCREENS.includes(modeSceneBaseId(scene));
+const isPlacer = (scene: Scene) => SELF_MOUNTED_PIECE_SCREENS.includes(modeSceneBaseId(scene));
 /** The banner screens the game mounts (claims 1–6). */
 const ids = (doc: FlowDoc, scenes: Scene[]) =>
 	decide(doc, scenes)
 		.filter(({ scene }) => isBanner(scene))
 		.map(({ scene }) => scene.id);
-/** The stamp placers' screens it mounts (claim 7). */
+/** The piece screens it mounts (claim 7). */
 const placerIds = (doc: FlowDoc, scenes: Scene[]) =>
 	decide(doc, scenes)
 		.filter(({ scene }) => isPlacer(scene))
@@ -234,15 +234,15 @@ check(
 	false,
 );
 
-console.log('7. the stamp placers’ screens mount too');
+console.log('7. the piece screens mount too');
 check('the Hold and Win seed mounts Locked rows and Flight labels', placerIds(HW_SEED, HW_SCENES), [
 	'lockedRows',
 	'flightLabels',
 ]);
 check(
-	'the coin-board seed mounts its placers (no Locked rows: a coin board never grows)',
+	'the coin-board seed mounts its placers and the Lines selector (no Locked rows: a coin board never grows)',
 	placerIds(freshDrivenSeedDoc('holdAndWin', { coinBoard: true }), COIN_SCENES).sort(),
-	['flightLabels', 'inactiveCells', 'lineMultiples'],
+	['flightLabels', 'inactiveCells', 'lineMultiples', 'linesSelector'],
 );
 check(
 	'every placer of a set is mounted, a second mode’s copies included',
