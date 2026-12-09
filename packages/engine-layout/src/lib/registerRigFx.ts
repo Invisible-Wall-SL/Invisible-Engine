@@ -67,6 +67,14 @@ export type RigFxOverrides = {
 	 * the same effect keyed continuous in a second animation is a second, independent instance.
 	 */
 	continuous?: boolean;
+	/**
+	 * Stop EMITTING the moment the rig's own track leaves the animation this keyframe is in (its
+	 * particles still live out their lifetime). Without it a binding whose effect never stops on its
+	 * own — an infinite emitter, or `continuous` with no `duration` — keeps going after the state that
+	 * started it is over: a turbo button's sparks still flying once turbo is off. A keyframe baked
+	 * without an animation (before beats existed) has nothing to follow, so the flag does nothing there.
+	 */
+	stopWithAnimation?: boolean;
 };
 
 /** One rig→effect binding: on a rig event named `event` — at the {@link RigBeat} it was keyed on —
@@ -119,6 +127,7 @@ export function readRigFxOverrides(raw: unknown): RigFxOverrides {
 	// Only TRUE is carried: `continuous: false` is the default, and writing it would bloat every
 	// binding with a field that means nothing (same sparse rule as the rest of this object).
 	if (src.continuous === true) out.continuous = true;
+	if (src.stopWithAnimation === true) out.stopWithAnimation = true;
 	for (const key of RIG_FX_OVERRIDE_KEYS) {
 		const bounds = NUMERIC_BOUNDS[key];
 		if (!bounds) continue; // `slot` is the one non-numeric key
