@@ -474,6 +474,13 @@ variables if nothing else uses it. On a screen, each placement of this component
 params in its Params, and **This game's defaults** sets them per game. **🔥 Light order** sets an
 exposed `lightAt` through its param's default. The pickers are disabled while you Inspect a version.
 
+**A placed component's rig and flipbook picks.** Properties → **Rig (this placement)** works on a
+placed component here as it does on a screen: its resting animation, **loop** and skin, the
+animation for each button state with its ticks, and the signal that drives a cue. A pick belongs to
+this component and is saved with it, the same in every placement of it. Before this, these rows
+changed nothing on the Components side. `check-editor-panel-wiring` (run by `pnpm check:all`)
+fails if the panel gains a per-placement row that either side does not connect.
+
 **Expose a placed effect's parameters on this one.** Select a placed effect (an Invisible FX
 effect, inside a part too): Properties → **Effect → Parameters** lists every parameter the effect
 exposes, with a value for each. That value is the same in every placement of this component. The

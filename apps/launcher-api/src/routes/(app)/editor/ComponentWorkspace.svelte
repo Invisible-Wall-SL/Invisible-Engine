@@ -132,6 +132,12 @@
 		unlinkInstanceParam,
 		writeInstanceParam,
 	} from './instanceParamForwarding';
+	import {
+		setInstanceCueSignal,
+		setInstanceRigRest,
+		setInstanceStateAnim,
+		setInstanceStateAnimOption,
+	} from './instanceOverrides';
 	import type { PageData } from './$types';
 
 	/**
@@ -3423,6 +3429,26 @@
 							if (value === undefined) delete params[key];
 							else params[key] = value;
 							selectedNode.params = Object.keys(params).length ? params : undefined;
+							editNonce += 1;
+						}}
+						onSetInstanceStateAnim={(nodeId, state, animation) => {
+							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
+							setInstanceStateAnim(selectedNode, nodeId, state, animation);
+							editNonce += 1;
+						}}
+						onSetInstanceStateAnimOption={(nodeId, state, option, on) => {
+							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
+							if (setInstanceStateAnimOption(selectedNode, nodeId, state, option, on))
+								editNonce += 1;
+						}}
+						onSetInstanceRigRest={(nodeId, patch) => {
+							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
+							setInstanceRigRest(selectedNode, nodeId, patch);
+							editNonce += 1;
+						}}
+						onSetInstanceCueSignal={(nodeId, origSignal, signal) => {
+							if (!selectedNode || selectedNode.kind !== 'componentInstance') return;
+							setInstanceCueSignal(selectedNode, nodeId, origSignal, signal);
 							editNonce += 1;
 						}}
 						onExposeInstanceParam={exposeNestedParam}
