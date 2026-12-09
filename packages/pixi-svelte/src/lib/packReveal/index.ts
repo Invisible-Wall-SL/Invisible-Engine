@@ -12,3 +12,4 @@ export {
 	type RevealCardArt,
 } from './PackRevealStage';
 export { default as PackReveal, type Props as PackRevealProps } from './PackReveal.svelte';
+export { canvasTexture } from './sparks';

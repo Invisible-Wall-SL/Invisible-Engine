@@ -156,10 +156,10 @@ export class PackRevealStage extends Container {
 		this.addChild(this.content, this.flash);
 
 		this.eventMode = 'static';
-		this.on('pointerdown', this.onPointerDown);
-		this.on('globalpointermove', this.onPointerMove);
-		this.on('pointerup', this.onPointerUp);
-		this.on('pointerupoutside', this.onPointerUp);
+		this.addEventListener('pointerdown', this.onPointerDown);
+		this.addEventListener('globalpointermove', this.onPointerMove);
+		this.addEventListener('pointerup', this.onPointerUp);
+		this.addEventListener('pointerupoutside', this.onPointerUp);
 		this.layout(options.packWidth * 2, options.packHeight * 1.4);
 	}
 

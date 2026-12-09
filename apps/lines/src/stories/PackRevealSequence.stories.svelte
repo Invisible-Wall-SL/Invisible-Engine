@@ -8,11 +8,11 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Texture } from 'pixi.js';
 
 	import { App } from 'pixi-svelte';
 	import {
 		PackReveal,
+		canvasTexture,
 		type PackRevealEvent,
 		type PackRevealOptions,
 		type PackRevealPhase,
@@ -41,8 +41,8 @@
 	 * the stage and `window.__packRevealEvents` its event log, for probes.
 	 */
 	const options: PackRevealOptions = {
-		packArt: Texture.from(paintPack()),
-		cardBack: Texture.from(paintBack()),
+		packArt: canvasTexture(paintPack()),
+		cardBack: canvasTexture(paintBack()),
 		packWidth: PACK_W,
 		packHeight: PACK_H,
 		cardWidth: CARD_W,
@@ -56,11 +56,11 @@
 			epic: { tint: 0xb04dff, tintAmount: 0.8, glow: 0.8, foil: 'holo' },
 		},
 	};
-	const foilMask = Texture.from(paintFoilMask());
+	const foilMask = canvasTexture(paintFoilMask());
 	const cards: Record<string, RevealCardArt> = Object.fromEntries(
 		SAMPLE_CARDS.map((card) => [
 			card.rarity,
-			{ id: card.id, front: Texture.from(paintFront(card)), foilMask, rarity: card.rarity },
+			{ id: card.id, front: canvasTexture(paintFront(card)), foilMask, rarity: card.rarity },
 		]),
 	);
 

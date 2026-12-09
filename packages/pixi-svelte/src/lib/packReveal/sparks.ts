@@ -3,6 +3,9 @@ import { type Container, Texture } from 'pixi.js';
 
 let sparkTexture: Texture | undefined;
 
+/** A texture from art painted on a canvas (placeholder art, generated sprites). */
+export const canvasTexture = (canvas: HTMLCanvasElement): Texture => Texture.from(canvas);
+
 /** A soft round spark, painted once. */
 export const defaultSparkTexture = (): Texture => {
 	if (sparkTexture) return sparkTexture;
