@@ -541,14 +541,17 @@
 	publishSoundBindings(bakedSoundBindings());
 
 	// Boot loading screen (defined in the HTML shell, `app.html`): feed real asset-load
-	// progress into the pre-mount splash and dismiss it once the game's assets are ready.
-	// The splash covered the black window BEFORE Pixi + the in-canvas `LoadingBar` existed
-	// (the `?runtime=1` runtime-doc + R2 asset wait); from `loaded` on, the in-canvas visuals
-	// own the screen. Optional-chained ⇒ inert in Storybook / any host without the shell.
+	// progress into the pre-mount splash, which covers the black window before Pixi and the
+	// in-canvas `LoadingBar` exist. It fades as soon as that bar has drawn on the loading screen,
+	// so the player watches the game's own bar finish the load (the GPU warm-up is its last 15%);
+	// a game with no bar on its loading screen keeps it until `loaded`. `done` still waits for `loaded`:
+	// the boot-splash marks play after it. Optional-chained ⇒ inert in Storybook / any host
+	// without the shell.
 	$effect(() => {
 		const boot = window.__ieBoot;
 		if (!boot) return;
 		boot.progress(stateApp.loadingProgress);
+		if (stateApp.loadingBarShown && isLoadingScreenUp) boot.reveal();
 		if (stateApp.loaded) boot.done();
 	});
 

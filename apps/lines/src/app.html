@@ -63,6 +63,12 @@
 					var p = el('ie-boot-pct');
 					if (p && s.progress !== null) p.textContent = Math.round(s.progress) + '%';
 				}
+				// Fade to see-through but keep taking the pointer: the game under it is still
+				// loading, and nothing in it may be pressed before it has.
+				function reveal() {
+					var root = el('ie-boot');
+					if (root) root.classList.add('ie-boot-revealed');
+				}
 				function done() {
 					if (s.finished) return;
 					s.finished = true;
@@ -99,6 +105,9 @@
 						s.progress = Math.max(0, Math.min(100, Number(x) || 0));
 						apply();
 					},
+					// The game's own loading bar is on screen: fade the overlay so the player sees it
+					// fill. The game is still loading, so this is not `done`: `whenDone` waits on.
+					reveal: reveal,
 					done: done,
 					whenDone: function (cb) {
 						if (typeof cb !== 'function') return;
@@ -142,8 +151,8 @@
 			pre-mount window is exactly when the online/`?runtime=1` build used to show a
 			bare black screen: the in-canvas `LoadingBar` can't exist until Pixi mounts, which
 			is after the runtime doc + R2 asset wave. The overlay is driven by `window.__ieBoot`
-			(phase text + progress + game name), and removes itself on `done()`. Offline/dev
-			(no `?runtime=1`) hits `done()` almost immediately, so it's a no-op flash there.
+			(phase text + progress + game name). It turns see-through on `reveal()`, once the game's
+			own loading bar is on screen, and leaves on `done()`.
 		-->
 		<style>
 			#ie-boot {
@@ -156,6 +165,9 @@
 				justify-content: center;
 				font-family: 'proxima-nova', system-ui, -apple-system, sans-serif;
 				transition: opacity 0.45s ease;
+			}
+			#ie-boot.ie-boot-revealed {
+				opacity: 0;
 			}
 			#ie-boot.ie-boot-done {
 				opacity: 0;
