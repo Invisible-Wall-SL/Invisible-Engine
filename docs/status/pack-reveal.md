@@ -85,6 +85,9 @@ slot trigger: a book event and its mock) are next.
 
 - **2026-12-09 — R3.** The built-in component, its part, the Flow vocabulary and handlers, the
   texture helpers (`packReveal/art.ts`), `PackRevealStage.timeScale`, the component story.
+  Runtime bytes re-recorded (`scripts/runtime-bytes/*.json`): every runtime's bundle grew by about
+  2.9 KB gzip (the def, its params, the part's shell, the vocabulary and the handlers) and gained
+  one lazy chunk of 11.9 KB gzip (the drawing), fetched on a game's first opening only.
   `flowEffects.ts` cannot be imported into a story alone (it initialises with the book-event map),
   so the story drives the seam.
 
