@@ -39,3 +39,19 @@ export function riggedBeatMatches(binding: RiggedBeatBinding, fired: FiredRigEve
 	}
 	return true;
 }
+
+/**
+ * `stopWithAnimation`: does a track entry that just STARTED end a binding's emission? Yes when the
+ * binding opted in, is keyed on an animation, was armed by the rig's own track, and the new entry is
+ * on that track but plays something else (the next state's clip, or the empty animation set between
+ * two). A restart of the same animation does not, nor does any other track.
+ */
+export function endsWithAnimation(
+	binding: { animation?: string; stopWithAnimation?: boolean },
+	armedTrack: number | undefined,
+	started: { trackIndex: number | undefined; animation: string | undefined },
+): boolean {
+	if (!binding.stopWithAnimation || binding.animation === undefined) return false;
+	if (armedTrack === undefined || started.trackIndex !== armedTrack) return false;
+	return started.animation !== binding.animation;
+}
