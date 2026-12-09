@@ -171,6 +171,10 @@ export type ArcadeOnlineZoneRule = {
 	/** Stops a moving player: from every side, or only one coming from that side (a waterfall
 	 *  stops a salmon from below). The device predicts it. */
 	solid?: ArcadeOnlineSolid;
+	/** px: a solid that stops only a player's foot, a square this wide at its place, not its whole
+	 *  body. Absent ⇒ the whole body. Only a generator writes it (`salmons.js`, a prop's
+	 *  footprint); a stored rule's is not kept, so the slot runtimes' normalizer stays its bytes. */
+	feet?: number;
 	/** What the rules module makes of the zone ({@link ONLINE_ZONE_KINDS}). */
 	kind?: string;
 	/** The first player to reach it wins the round. */
