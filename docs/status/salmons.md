@@ -19,6 +19,37 @@ upload.
 
 ## Current state
 
+- **Fit to picture: a tree's trunk footprint sized from the project's own tree pictures
+  (2026-12-09; owner: their own tree image drives the trunk collision, a ground box at the
+  trunk's base, never the picture's outline; in review; branch `claude/nifty-wozniak-kpitd9`;
+  agent `arcade-games`; design [arcade-prop-components](../design/arcade-prop-components.md) §10
+  "Fit to picture").** `/editor` → a tree prop's Prop card → Footprints → **⤢** reads the
+  project's Trees pictures (Game Config → Zone art → Scenery → Trees, source and variants, at the
+  row's Scale), measures how wide the opaque pixels are a sixth of a cell above their lowest row
+  as `river.ts` draws them, turns it into a square footprint whose diamond spans the trunk on
+  screen (drawn px / 96), and writes footprint 1 centred on the foot (median over the variants;
+  0.16–2 cells; a bush's box is the picture's width; each picture's size listed under the row).
+  Off, with a tooltip, when the project has no Trees picture.
+  - **Numbers.** The six built-in trees fit 0.44, 0.44, 0.58, 0.60, 0.52, 0.50, median 0.52
+    against the seed's 0.5; but each stands on a grass tuft, so that is the tuft's tip, not the
+    bare trunk (about 0.2–0.3): a picture on its own patch of ground measures the patch. Synthetic
+    pictures (288 px wide, drawn 144): a 40 px trunk 0.2, a 160 px stump 0.84, the same trunk
+    over an alpha-90 shadow and a 2 px antialiased tip 0.2, a full-width bush 1.5 (3 at Scale 2,
+    held to 2), a 4 px sapling held to 0.16, an empty picture none. In Chromium (canvas
+    `getImageData`, the editor's path): a drawn oak with a flared base 0.30, at Scale 1.5 0.46,
+    a sapling held to 0.16, a 200 px stump 0.78.
+  - **Editor only.** Nothing the rules or the room read changes until an author fits and saves
+    the prop; the compiled shape and the zones are the existing footprint path. `TREE_W` moved
+    from `river.ts` into `salmonsArt/scale.ts` (one number for the river and the fit): `arcade`
+    +7 B gzip, `arcade3d` −1 B (re-recorded); `lines`/`match3`/`card` unchanged.
+  - **Gates.** Launcher `check:component-prop-editor` 77 → 93 (§11: the fit cases, the built-in
+    art from `props.webp`, the write through `fitPropFootprint` and the save's normalizer).
+    `check:prop-shape` 54, `check:salmons-trees` 9, `check:salmons-art` 57, `check:prop-depth`
+    32, `check:zone-art` 154, `check:game-config-family` 581 unchanged.
+  - **Open.** Not driven in the real `/editor` (no local launcher with a project here): the
+    fit ran in Chromium on canvas pixels, the card's write in the gate. The owner to fit their own
+    tree in `/editor` and walk a fisherman to it once published.
+
 - **Trunks stop the feet, and the forest edge is kept clear (2026-12-02; regression of #2002,
   owner 2026-12-01: "this new tree update, now also added collision to the forest"; in review;
   branch `claude/nifty-wozniak-kpitd9`; agent `arcade-games`; design
