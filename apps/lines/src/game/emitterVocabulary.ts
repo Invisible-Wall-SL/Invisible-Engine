@@ -1292,6 +1292,18 @@ export const LINES_EMITTER_VOCABULARY: EmitterVocabulary = {
 			group: 'Effect',
 		},
 		{
+			name: 'packRevealOpen',
+			group: 'Effect',
+		},
+		{
+			name: 'packRevealNext',
+			group: 'Effect',
+		},
+		{
+			name: 'packRevealSkip',
+			group: 'Effect',
+		},
+		{
 			name: 'stopElementEffect',
 			group: 'Effect',
 		},

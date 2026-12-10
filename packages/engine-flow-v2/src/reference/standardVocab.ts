@@ -77,6 +77,7 @@ const SOUND: TypeRef = { t: 'enum', name: 'SoundName' };
 const REEL: TypeRef = { t: 'struct', name: 'Reel' };
 const POSITION: TypeRef = { t: 'struct', name: 'Position' };
 const WIN: TypeRef = { t: 'struct', name: 'Win' };
+const REVEAL_CARD: TypeRef = { t: 'struct', name: 'RevealCard' };
 export const list = (of: TypeRef): TypeRef => ({ t: 'list', of });
 
 // ---------------------------------------------------------------------------
@@ -189,6 +190,18 @@ export const standardVocabulary = ({ templateId }: { templateId: string }): Temp
 				{ name: 'kind', type: INT },
 				{ name: 'win', type: FLOAT },
 				{ name: 'positions', type: list(POSITION) },
+			],
+		},
+		// One card of a pack reveal (`docs/design/pack-reveal.md` §4): what the backend hands over.
+		{
+			name: 'RevealCard',
+			fields: [
+				{ name: 'id', type: STRING },
+				{ name: 'name', type: STRING },
+				{ name: 'image', type: STRING },
+				{ name: 'rarity', type: STRING },
+				{ name: 'value', type: FLOAT },
+				{ name: 'foilMask', type: STRING },
 			],
 		},
 	],
@@ -314,6 +327,55 @@ export const standardVocabulary = ({ templateId }: { templateId: string }): Temp
 			category: 'book',
 			description:
 				'The win breakdown for the round. Use it to drive win-line highlights, per-win toasts, and the win meter — loop `wins` to present each line, read `totalWin` for the round total.',
+		},
+		// --- pack reveal (`docs/design/pack-reveal.md`): raised by a placed Pack Reveal component ---
+		{
+			name: 'packRevealSliced',
+			payload: [
+				{ name: 'target', type: STRING, description: 'The Pack Reveal component that raised it.' },
+				{ name: 'index', type: INT, description: 'Which pack of this opening, from 0.' },
+			],
+			category: 'book',
+			description:
+				'A pack was sliced open (by the player, or by auto): the wrapper tears and the card starts to rise. A good place for a sound.',
+		},
+		{
+			name: 'packRevealTeased',
+			payload: [
+				{ name: 'target', type: STRING, description: 'The Pack Reveal component that raised it.' },
+				{ name: 'index', type: INT, description: 'Which pack of this opening, from 0.' },
+				{
+					name: 'step',
+					type: INT,
+					description: 'How far up the rarity ladder the card back has climbed, from 0.',
+				},
+				{ name: 'rarity', type: STRING, description: 'The rarity this step shows.' },
+			],
+			category: 'book',
+			description:
+				"The card back climbed one step of the rarity tease, before the flip. Fires once per step up to the card's own rarity.",
+		},
+		{
+			name: 'packRevealRevealed',
+			payload: [
+				{ name: 'target', type: STRING, description: 'The Pack Reveal component that raised it.' },
+				{ name: 'index', type: INT, description: 'Which pack of this opening, from 0.' },
+				{ name: 'id', type: STRING, description: "The card's id." },
+				{ name: 'rarity', type: STRING, description: "The card's rarity." },
+				{ name: 'value', type: FLOAT, description: "The card's value, 0 when it has none." },
+			],
+			category: 'book',
+			description:
+				'A card turned face up (or was skipped to). Show its value or the Keep / Sell choice from here.',
+		},
+		{
+			name: 'packRevealDone',
+			payload: [
+				{ name: 'target', type: STRING, description: 'The Pack Reveal component that raised it.' },
+				{ name: 'count', type: INT, description: 'How many packs were opened.' },
+			],
+			category: 'book',
+			description: 'Every pack of the opening has been revealed and left the screen.',
 		},
 		{
 			name: 'setWin',
@@ -612,6 +674,67 @@ export const standardVocabulary = ({ templateId }: { templateId: string }): Temp
 					type: ELEMENT_FX_TARGET,
 					description:
 						'Stops every Element FX the flow played on this target and puts it back at rest (an exit such as crumble shows it again).',
+				},
+			],
+			category: 'effect',
+		},
+		// Pack reveal (`docs/design/pack-reveal.md`): drives a placed Pack Reveal component by node id.
+		{
+			name: 'packRevealOpen',
+			params: [
+				{
+					name: 'target',
+					type: STRING,
+					description: 'The node id of the Pack Reveal component in the showing screen.',
+				},
+				{
+					name: 'cards',
+					type: list(REVEAL_CARD),
+					description:
+						'One pack per card, opened one after another. `image` is the card face (a URL, or an art key of the project); `rarity` picks the tease and the foil.',
+				},
+				{
+					name: 'auto',
+					type: BOOL,
+					optional: true,
+					description:
+						'Slice, flip and move on without the player. Unset ⇒ false (the player slices and taps).',
+				},
+				{
+					name: 'holdOnReveal',
+					type: BOOL,
+					optional: true,
+					description:
+						'Stay on each revealed card until a `packRevealNext` (for your own Keep / Sell buttons). Unset ⇒ false.',
+				},
+				{
+					name: 'blocking',
+					type: BOOL,
+					optional: true,
+					description:
+						'Whether the flow WAITS for the last pack to leave before the next node. Unset ⇒ false.',
+				},
+			],
+			category: 'effect',
+		},
+		{
+			name: 'packRevealNext',
+			params: [
+				{
+					name: 'target',
+					type: STRING,
+					description: 'Leaves the revealed card: the next pack, or the end after the last.',
+				},
+			],
+			category: 'effect',
+		},
+		{
+			name: 'packRevealSkip',
+			params: [
+				{
+					name: 'target',
+					type: STRING,
+					description: "Jumps to the current pack's revealed card; on a revealed card, moves on.",
 				},
 			],
 			category: 'effect',

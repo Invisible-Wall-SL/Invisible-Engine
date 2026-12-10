@@ -251,6 +251,8 @@ export const PART_NEEDS: Record<string, PartNeeds> = {
 	LetterTilePart: none,
 	CellTilePart: none,
 	HoldAndWinWheelPart: none,
+	// Its art is the instance's image params and the card faces Flow hands it.
+	PackRevealPart: none,
 	RespinCellTiles: none,
 	RespinLockedRows: none,
 	LineOverlayPart: none,

@@ -209,6 +209,14 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 			radiusParam: 'radius',
 		},
 	},
+	// The Pack Reveal's coded part: the wrapper art at the pack's size (the game draws the moment).
+	PackRevealPart: {
+		skin: {
+			layers: [{ imageParam: 'packImage' }],
+			widthParam: 'packWidth',
+			heightParam: 'packHeight',
+		},
+	},
 	LoadingScreen: {
 		// The startup splash: the game's `loader` rig (the `title_screen`
 		// animation = the logo) over the progress bar, self-centred in

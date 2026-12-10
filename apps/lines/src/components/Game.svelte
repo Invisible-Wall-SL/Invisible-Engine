@@ -386,6 +386,7 @@
 	import CellTilePart from './CellTilePart.svelte';
 	import LettersStrip from './LettersStrip.svelte';
 	import HoldAndWinWheelPart from './HoldAndWinWheelPart.svelte';
+	import PackRevealPart from './PackRevealPart.svelte';
 	import RespinCellTiles from './RespinCellTiles.svelte';
 	import LineOverlayPart from './LineOverlayPart.svelte';
 	import RespinLockedRows from './RespinLockedRows.svelte';
@@ -667,6 +668,7 @@
 		LetterTilePart,
 		CellTilePart,
 		HoldAndWinWheelPart,
+		PackRevealPart,
 		RespinCellTiles,
 		RespinLockedRows,
 		LineOverlayPart,

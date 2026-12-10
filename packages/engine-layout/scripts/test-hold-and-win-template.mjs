@@ -125,6 +125,8 @@ const PINNED = {
 		bridgePropDeckMiddle: 'b4cc7c5c8def4b60',
 		bridgePropDeckFar: 'a583eec213cbf750',
 		bridgePropSlope: '37a1254212f0b508',
+		// The Pack Reveal (docs/design/pack-reveal.md): placed by any slot kind, so it has no gate.
+		packReveal: 'affb582500cef316',
 		// The seed tree prop and its piece (arcade-prop-components §10): internal, placed only by a
 		// zone-art entry on `tree#`.
 		treeProp: 'db63dac765e2d8de',
