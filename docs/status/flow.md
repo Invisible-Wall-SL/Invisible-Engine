@@ -54,6 +54,12 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+- 2026-12-09 — **Pack reveal vocabulary.** The standard vocabulary gained the `RevealCard` struct,
+  the actions `packRevealOpen` (latent with `blocking`), `packRevealNext` and `packRevealSkip`, and
+  the events `packRevealSliced`, `packRevealTeased`, `packRevealRevealed` and `packRevealDone`.
+  The handlers (`flowEffects.ts`) reach a placed Pack Reveal through `game/packReveals.ts`, which
+  never imports the drawing. The kinds that pick standard actions by list (arcade, match-3, card)
+  do not get them. State and open items: [status/pack-reveal](pack-reveal.md).
 - 2026-12-04 — **A cue fired beside a screen timeline's play now shows.** A `parallel` firing an
   author-named cue (`fireCue Light_Bonus`) and playing a SCREEN timeline started the rig's clip, and
   the timeline's takeover (`driveScreen`: a remount on the new drive key, or a restart in place)
