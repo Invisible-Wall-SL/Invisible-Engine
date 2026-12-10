@@ -758,7 +758,7 @@ rules read, and the art only presents what the rules decided.
 13. **P13 — rock, whirlpool, sandbank**, one PR each, in that order, each with P9–P12's four gates
     and the bot gate (`check:salmon-bots`).
 
-## 10. Riverside trees: a tree prop with a trunk collider (planned 2026-11-29; T1–T3 built 2026-11-29, in review; T4 canvas open; feet and the forest edge 2026-12-02, in review)
+## 10. Riverside trees: a tree prop with a trunk collider (planned 2026-11-29; T1–T3 built 2026-11-29, in review; T4 canvas open; feet and the forest edge 2026-12-02, in review; Fit to picture 2026-12-09, in review)
 
 > "The salmon game has some trees … that sit next to the river … right now it sorts the character
 > always on top, but I need the character to be sorted in front or in the back, depending if the
@@ -876,3 +876,36 @@ from the water, half his walks stopped on the grass. So:
   banks, with the prop and without: every shorter walk has a trunk under the foot; held on his
   row the mean reach is within 1.4 cells of none (the rest is trunks ahead on his own row), free
   within 0.05; no tree past grass − forestClear for 0, 1, 2 and an authored biome.
+
+**Fit to picture (owner, 2026-12-09: their own tree image drives the trunk).** The collider stays
+a ground box centred on the trunk's foot, never the picture's outline (a character walking behind
+the crown would otherwise bump into leaves in mid-air); only its SIZE is read off the picture.
+
+- **What is measured.** The project's Trees pictures (Zone art → Scenery → Trees: `Drawn with`
+  and each `＋ Variant`; a frame, or a clip's first frame in its box) as `river.ts` draws them:
+  `TREE_W` (96 K = 144 px) × the row's Scale wide, proportions kept, the bottom-centre on the foot.
+  In each, the opaque pixels (alpha ≥ 153, so a soft shadow or an antialiased rim is not the
+  trunk) are found; the trunk's width is the median of the longest opaque run (gaps ≤ 1 drawn px
+  joined) over the rows ±3 drawn px about a row a sixth of a cell (8 drawn px) above the lowest
+  opaque row: past a tapering tip, below a crown's spread.
+- **Into cells.** A square footprint of side `s` is drawn as a diamond `s` × the projected cell's
+  width across (`ISO_PROJECTOR`: 2 × CELL = 96 px), widest through the foot, so `s` = drawn trunk
+  width / 96: the box's diamond spans the trunk on screen. Stepped to 0.02 (so its centred corner
+  is in hundredths), held to 0.16–2 cells. A run as wide as 90 % of the picture is the picture's
+  whole base (a bush): the box is the picture's width. A picture with no opaque pixel gives none.
+  The trunk's middle off the picture's (the foot) is reported, never applied: the box stays on
+  the foot, where the tree stands and sorts.
+- **Several pictures:** each is fitted; the box is the median side of those that fitted.
+- **Where.** `engine-layout/tree-fit` (`salmonsArt/treeFit.ts`, pure: an RGBA buffer in, a box
+  out; `TREE_W` now lives in `salmonsArt/scale.ts` so the river and the fit read one number); the
+  browser half reads the pictures through the editor's region crop (`regionCrop.ts`
+  `cropRegionToImageData`, `treeFit.client.ts`); the Prop card's **⤢** writes footprint 1
+  (`propEdit.ts` `fitPropFootprint`: the hundredths `setPropFootprintBox`'s tenths cannot hold
+  centred; adds the footprint when there is none, keeps its piece and characters). With no Trees
+  picture the button is off and says why: the built-in trees already fit the seed's half cell.
+- **The built-in trees:** `tree_0`…`tree_5` measure 0.44, 0.44, 0.58, 0.60, 0.52, 0.50 cells,
+  median **0.52** against the seed's 0.5 (`check:component-prop-editor` §11 pins them). Each
+  stands on its own grass tuft, so its lowest opaque pixels are the tuft's tip, not the trunk
+  (the bare trunks are about 0.2–0.3 cells): the fit reads the ground patch a picture stands on.
+  A custom picture with its own patch of grass or rock does the same; crop the patch out of the
+  picture, or set the box by hand after the fit.

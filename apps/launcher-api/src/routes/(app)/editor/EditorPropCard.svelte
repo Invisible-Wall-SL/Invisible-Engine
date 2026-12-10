@@ -23,6 +23,7 @@
 		addPropFootprint,
 		canAddPropFootprint,
 		characterList,
+		fitPropFootprint,
 		makeProp,
 		propLengthIsParam,
 		propLengthValue,
@@ -45,6 +46,13 @@
 		unmakeProp,
 		type PropLengthField,
 	} from '$lib/editor/propEdit';
+	import { editorProjectKey } from './editorProject.client';
+	import {
+		fitTreePictures,
+		loadTreePictures,
+		treeFitLine,
+		type TreePictures,
+	} from './treeFit.client';
 
 	interface Props {
 		def: ComponentDef;
@@ -79,6 +87,49 @@
 		local += 1;
 		onChanged();
 	}
+	/** The project's Trees pictures, read once a tree prop is open (Fit to picture). */
+	let trees = $state<TreePictures | undefined>(undefined);
+	let fitting = $state(false);
+	/** The last fit, for the def it was made on: its side and each picture's line, or why it
+	 *  wrote nothing. */
+	let fitted = $state<{ def: ComponentDef; text: string } | undefined>(undefined);
+	const fitStatus = $derived(fitted?.def === def ? fitted.text : '');
+	const isTree = $derived(prop?.zoneKind === 'tree');
+	$effect(() => {
+		if (!isTree || trees) return;
+		void loadTreePictures(editorProjectKey()).then((t) => (trees = t));
+	});
+	const fitLabel = $derived(
+		!trees
+			? 'Fit to picture: reading the project’s Trees pictures…'
+			: 'none' in trees
+				? `Fit to picture: ${trees.none}`
+				: `Fit to picture: size the first footprint to the trunk of the project's ${trees.sources.length} Trees picture${trees.sources.length === 1 ? '' : 's'} (median width just above the lowest opaque pixels; still a ground box on the foot)`,
+	);
+
+	async function fitToPicture(): Promise<void> {
+		if (fitting) return;
+		fitting = true;
+		const on = def;
+		try {
+			// Read again: the Trees row may have changed in /config since the card opened.
+			trees = await loadTreePictures(editorProjectKey());
+			if ('none' in trees) return;
+			const { box, fits } = await fitTreePictures(trees);
+			const lines = fits.map(treeFitLine).join(' · ');
+			if (on !== def) return;
+			if (!box) {
+				fitted = { def, text: `Nothing fitted: ${lines}` };
+				return;
+			}
+			edit(() => fitPropFootprint(def, box));
+			const of = fits.length > 1 ? ` (median of ${fits.length})` : '';
+			fitted = { def, text: `Fitted ${box.w} cell${of}: ${lines}` };
+		} finally {
+			fitting = false;
+		}
+	}
+
 	const num = (e: Event): number => Number((e.currentTarget as HTMLInputElement).value);
 
 	const LENGTHS: { field: PropLengthField; label: string; tip: string }[] = [
@@ -312,13 +363,26 @@
 					collider's.</InfoTip
 				></span
 			>
-			<IconButton
-				icon="plus"
-				label="Add a footprint"
-				disabled={readOnly || !canAddPropFootprint(def)}
-				onclick={() => edit(() => addPropFootprint(def) >= 0)}
-			/>
+			<span class="head-actions">
+				{#if isTree}
+					<IconButton
+						icon="fit"
+						label={fitLabel}
+						disabled={readOnly || fitting || !trees || 'none' in trees}
+						onclick={() => void fitToPicture()}
+					/>
+				{/if}
+				<IconButton
+					icon="plus"
+					label="Add a footprint"
+					disabled={readOnly || !canAddPropFootprint(def)}
+					onclick={() => edit(() => addPropFootprint(def) >= 0)}
+				/>
+			</span>
 		</div>
+		{#if isTree && fitStatus}
+			<p class="muted small" role="status">{fitStatus}</p>
+		{/if}
 		{#if c.footprints?.length}
 			<ul class="solids" aria-label="Footprints">
 				{#each c.footprints as f, i (i)}
@@ -462,6 +526,10 @@
 		justify-content: space-between;
 		align-items: center;
 		margin-top: 8px;
+	}
+	.head-actions {
+		display: inline-flex;
+		gap: 4px;
 	}
 	.errors {
 		margin: 8px 0 0;
