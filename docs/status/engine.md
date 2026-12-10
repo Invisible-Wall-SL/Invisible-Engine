@@ -660,7 +660,9 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
     the Flow v2 containers shown at `load`) while the rest loads. At `preLoaded` the full tree
     replaces it, so a loading screen's rigs restart once. `bootAssetKeys` reads every string in
     the boot scenes and the component defs they place; a key it misses draws empty until the
-    preloads are in. Fixture: `game/bootAssets.fixture.ts`.
+    preloads are in. Fixture: `game/bootAssets.fixture.ts`. Off under the determinism flag
+    (`__IE_DETERMINISM__`): the earlier boot screens shift the seeded randomness and frames, and
+    current-games then saw every later screen differ (140 screens, 15 games).
   - **No press before loaded** (`Game.svelte`): with the shell gone early, the game canvas takes
     no pointer until `loaded`. Without an engine mark the shell keeps the 12-09 hand-over
     (`reveal()` at the game's bar, `done()` at `loaded`).

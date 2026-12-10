@@ -759,8 +759,11 @@
 	// before `<App>` mounts the loader. After the defs above, so the project's own resolve; a boot
 	// that has no doc yet (dev, live-doc) keeps every one (`game/stockAssets.ts`).
 	stateApp.assets = skipUnusedStockAssets(stateApp.assets);
-	// The loader waits until the boot screens are known, then loads what they draw first.
-	stateApp.bootAssetKeys = null;
+	// The loader waits until the boot screens are known, then loads what they draw first. Not under
+	// the screenshot harness: the earlier boot screens shift its seeded randomness and frames, so
+	// every later screen would differ from `main`'s for no change a player sees.
+	const bootTier = !globalThis.__IE_DETERMINISM__;
+	if (bootTier) stateApp.bootAssetKeys = null;
 	// DEV/testing fallback for the reel-anticipation mode. The REAL owner is now the Flow
 	// `enableAnticipationMode` effect (Phase 4, `flowEffects.ts`) — it sets these same flags from an
 	// authored graph. This URL param is kept as the pre-Flow test path: `?anticipation=possible|guaranteed`
@@ -2551,10 +2554,12 @@
 			// normal (no-v2) boot (parity). The screen swaps then run off `complete:<top>` (the tap).
 			const loadShown = dispatchFlowV2Event('load');
 			bootSettled = true;
-			void Promise.race([loadShown, new Promise((resolve) => setTimeout(resolve, 50))]).then(
-				chooseBootAssets,
-			);
+			if (bootTier)
+				void Promise.race([loadShown, new Promise((resolve) => setTimeout(resolve, 50))]).then(
+					chooseBootAssets,
+				);
 		});
+		if (!bootTier) return;
 		void scenesLoaded.finally(() => setTimeout(loadWithoutBootAssets, 100));
 		setTimeout(loadWithoutBootAssets, BOOT_CHOICE_LIMIT_MS);
 	});
