@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { Container, Sprite, Rectangle, Text, anchorToPivot, getContextApp } from 'pixi-svelte';
 	import { getComponentParams } from 'engine-layout/svelte';
 
@@ -86,6 +87,16 @@
 		fontFamily: percentFontFamily,
 		fontSize: percentFontSize,
 		fill: percentFill,
+	});
+
+	// Say the bar is on screen once a frame has drawn it, so a boot cover over the canvas (the
+	// `apps/lines` HTML shell) lifts and the player watches this bar fill, GPU warm-up included.
+	onMount(() => {
+		if (appContext.stateApp.loaded) return;
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => (appContext.stateApp.loadingBarShown = true));
+		});
+		return () => cancelAnimationFrame(frame);
 	});
 </script>
 
