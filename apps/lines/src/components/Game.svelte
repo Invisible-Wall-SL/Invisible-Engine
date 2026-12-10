@@ -235,7 +235,14 @@
 		showRespinBoard,
 		stateRespinBoard,
 	} from '../game/stateRespinBoard.svelte';
-	import { coinBoardPicksLines, isCoinBoard, startCoinBoardLines } from '../game/coinBoard.svelte';
+	import {
+		coinBoardLinesStep,
+		coinBoardPicksLines,
+		isCoinBoard,
+		setCoinBoardLineCount,
+		startCoinBoardLines,
+		stateCoinBoard,
+	} from '../game/coinBoard.svelte';
 	import {
 		activeModifiersText,
 		featureWorth,
@@ -1587,6 +1594,30 @@
 	});
 	/** Mounted ahead and not shown yet: read once, when the base game mounts. */
 	const basegameDormant = (): boolean => untrack(() => basegameAhead && !isBasegameActive);
+	// A coin board's authored lines selector (its Lines selector screen): the lines the next spin
+	// plays, shown while the coded selector would be (the portrait HUD drawer folds it away), and the
+	// − / + that step through the board's choices, greyed out while a round is in play.
+	registerComponentValues({ coinBoardLines: valueSource(() => stateCoinBoard.lineCount ?? 0) });
+	registerComponentVisibility({
+		linesSelectorShow: boolSource(
+			() =>
+				coinBoardLinesShown &&
+				basegameUp &&
+				!(context.stateLayoutDerived.layoutKind() === 'portrait' && stateUi.drawerFold),
+		),
+	});
+	const linesStepAction = (step: 1 | -1) => ({
+		onpress: () => {
+			const to = coinBoardLinesStep(step);
+			if (to === undefined) return;
+			pressFeedback({ type: 'soundPressGeneral' });
+			setCoinBoardLineCount(to);
+		},
+		disabled: boolSource(
+			() => !context.stateXstateDerived.isIdle() || coinBoardLinesStep(step) === undefined,
+		),
+	});
+	registerComponentActions({ linesFewer: linesStepAction(-1), linesMore: linesStepAction(1) });
 	// Design doc §14 (win-overlay twin) — the SINGLE decision for which WIN surface mounts, so the
 	// mount site can't drift from the exactly-one-`winUpdate`-subscriber invariant. See
 	// `resolveWinMount`.

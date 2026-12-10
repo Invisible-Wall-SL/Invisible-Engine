@@ -33,10 +33,13 @@ export const PROP_MAX_CHARACTERS = 8;
 export const PROP_MAX_ID = 32;
 /** The most footprints a prop's collider holds (each a solid per placed copy of its node). */
 export const PROP_MAX_FOOTPRINTS = 4;
+/** The most grass cells a tree prop keeps clear before the forest's wall. */
+export const PROP_MAX_FOREST_CLEAR = 4;
 
 /**
  * Today's rule per zone kind, which a compiled shape leaves out. A tree's: who its footprints stop
- * (`salmons.js` `LAND`). The bridge's ramps
+ * (`salmons.js` `LAND`), and the grass cells before the forest's wall no tree stands on
+ * (`salmonsMap.js` `riverTrees`), so a trunk never stands in front of the forest. The bridge's ramps
  * (`salmonsRules.js` `BRIDGE_SLOPE`), its height (`salmonsMap.js` `BRIDGE_HEIGHT`), the half-cell
  * snap of `bridges.deckOf`, the hole `salmons.js` `originalBounds` cuts, and the characters of the
  * bridge zone rule `salmonsGeometry` writes (`check:prop-shape` pins that these are the rule's).
@@ -52,7 +55,7 @@ export const PROP_SHAPE_DEFAULTS = Object.freeze({
 		hole: 'deckAndRamps',
 		sideExit: false,
 	}),
-	tree: Object.freeze({ characters: Object.freeze(['bear', 'fisherman']) }),
+	tree: Object.freeze({ characters: Object.freeze(['bear', 'fisherman']), forestClear: 1 }),
 });
 
 /** A prop the rules cannot play: every problem, in `errors`. */
@@ -161,6 +164,12 @@ function compile(def) {
 		prop.zoneKind === 'bridge'
 			? bridgeFields(collider, lengthParam, cells, fail, checkCharacters)
 			: (checkCharacters(), {});
+	if (
+		prop.zoneKind === 'tree' &&
+		collider.forestClear !== undefined &&
+		!clearCells(collider.forestClear)
+	)
+		fail(`The forest's clear edge is a whole number of cells from 0 to ${PROP_MAX_FOREST_CLEAR}.`);
 	if (collider.footprints !== undefined && !Array.isArray(collider.footprints))
 		fail('The footprints are a list.');
 	if (Array.isArray(collider.footprints) && collider.footprints.length > PROP_MAX_FOOTPRINTS)
@@ -186,6 +195,9 @@ function compile(def) {
 		if (collider.hole !== defaults.hole) shape.hole = collider.hole;
 		if (solids.length) shape.solids = solids;
 		if (collider.sideExit === true) shape.sideExit = true;
+	}
+	if (prop.zoneKind === 'tree' && clearCells(collider.forestClear)) {
+		if (collider.forestClear !== defaults.forestClear) shape.forestClear = collider.forestClear;
 	}
 	if (footprints.length) shape.footprints = footprints;
 	return { shape, errors };
@@ -286,6 +298,10 @@ function solid(s, what, fail) {
 /** A zone family: a zone id with its numbers as `#` (no digit), and no key of `Object`'s. */
 const isFamily = (key) => key !== '' && !/\d/.test(key) && key !== '__proto__';
 const positive = (v) => (finite(v) && v > 0 ? v : undefined);
+/** A tree's clear edge: a whole number of cells, 0 to {@link PROP_MAX_FOREST_CLEAR}. */
+function clearCells(v) {
+	return Number.isInteger(v) && v >= 0 && v <= PROP_MAX_FOREST_CLEAR;
+}
 const oneOf = (list, v) => list.find((item) => item === v);
 const idsOf = (v) => (names(v) ? [...new Set(v)] : undefined);
 
@@ -355,6 +371,8 @@ function readShape(raw) {
 		if (solids.length) shape.solids = solids.slice(0, PROP_MAX_SOLIDS);
 		if (raw.sideExit === true) shape.sideExit = true;
 	}
+	if (zoneKind === 'tree' && clearCells(raw.forestClear) && raw.forestClear !== d.forestClear)
+		shape.forestClear = raw.forestClear;
 	const footprints = (Array.isArray(raw.footprints) ? raw.footprints : []).flatMap((f) => {
 		const footprint = readFootprint(f);
 		return footprint ? [footprint] : [];

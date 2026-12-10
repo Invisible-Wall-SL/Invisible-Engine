@@ -454,8 +454,8 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
    autoplay reading is an ordinary `capture` reading (judged against budgets like a hand-played
    one); nothing marks it as autoplayed yet.
 
-10. **The nightly lab run has been red since its first night (2026-11-19) — fixed on
-    `claude/project-thread-n4j1ys`, unverified on CI.** Diagnosed 2026-12-07 from the run logs (18
+10. **The nightly lab run has been red since its first night (2026-11-19) — fixed (#2099 and the
+    Salmons follow-up); the three games pass by hand on CI, the nightly list is unverified.** Diagnosed 2026-12-07 from the run logs (18
     nightlies, 11–13 of 15–17 games passing). Five failing games, four causes, each fixed:
 
 - **`lines`, `bookofborutpartner` — "not an online runtime game" (HTTP 404), every night.** The
@@ -476,6 +476,19 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
   nothing. `lab-run.mjs`'s `ROOM_LABS` now names it (class `salmon`, test room of 21, the Salmons
   lab's defaults): the lab joins a TEST room as `Lab` — never a public room beside players — with
   `LAB_WS_HOOK` installed, and plays `playArcadeLabSequence`. A new start-menu game adds a row.
+  **Follow-up (2026-12-08):** that first pass was hollow. The arcade lab took the level as mounted
+  only on one frame creating ≥ 5,000 objects; the Salmons performance work (late November) cut the
+  mount to ~4,200 (the local lab: 4,175 sprites against the baseline's 39,448), so the lab waited
+  its full 120 s while a bot won the race (Salmons `endsGame`), then measured 60 s of the end
+  screen and posted it — the local Salmons lab did the same on its run of 2026-12-08. The level is now mounted
+  once the probe counts `play` frames (or the old big frame), and a play with the room never
+  `running` or no `play` frame fails without posting, its log line giving the room's trail
+  (phase / status changes with their second) and frames by phase; a mount that never comes logs
+  the page's text. Verified on CI: live `salmons` mounted 4 s after the race began and played 60 s
+  `running` (draws 46.9, GL calls 242.4, texture 29.7 MB); the local lab's three runs mounted after
+  6 s and passed. `scripts/playtest/fixtures/salmons-lab-baseline.json` (2026-11-27) predates the
+  performance work and no longer matches (draws 46 vs 14, JS 3 vs 21 ms, mount 4k vs 39k objects):
+  re-record it once the owner accepts today's numbers.
 - **`getting-hot` (3 of 18 nights), and once each `rocketreskintest1`, `commonoverlayproject`,
   `overlay-wallstreet` — "a round never ended".** A round not idle within 240 s failed, after 0–3
   of the 10 spins; a passing night plays all 10 in about 2 min 20 s. Likely a Hold and Win or pots
@@ -484,12 +497,17 @@ title, detail, evidence, estimate, owner, deviceClass, gameKey }`, owners, ranki
   downloaded from the session. A round now fails only on a STALL (`stallMs` 150 s with no
   spinning and no idle frame) or past a 15-minute ceiling, a hold is answered by Space and a tap
   in the middle of the page in turn, and the failure says the frames seen per phase and the presses.
-- **To verify:** dispatch "Profiler lab run" for `salmons`, `3d-worker-test` and `getting-hot`
-  once merged; confirm `room_size=21` is inside Salmons' live test range and the game server
-  holds test rooms; widen `LAB_TOLERANCE` (item 1) as the arcade readings come in.
+- **Verified 2026-12-08** by hand on CI: `getting-hot` (10 spins, 21 hold presses),
+  `3d-worker-test` (frames in `lobby`) and, after the follow-up, `salmons` pass; the live game
+  server takes a test room of 21. **Still to verify:** a scheduled night, which alone exercises the
+  `onlineRuntime` list (`lines`, `bookofborutpartner` left out). Widen `LAB_TOLERANCE` (item 1) as
+  the arcade readings come in.
 
 ## Recent changes
 
+- 2026-12-08 — **Salmons lab measures play again** (open item 10): mounted = the probe counts `play`
+  frames; a play without the room running or a `play` frame fails without posting; the room's
+  trail and the page's text in the log. Live and local Salmons labs pass on CI.
 - 2026-12-08 — **P7 "Cloud phones" as Autoplay** (branch `claude/project-thread-3xurgo`): the slot
   lab sequence moved into the runtime (`apps/lines/src/game/labSequence.ts`, typed;
   `scripts/playtest/lab-sequence.mjs` re-exports it beside the arcade lab) with `LAB_EXPR`, the

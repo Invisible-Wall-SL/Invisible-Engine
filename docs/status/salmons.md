@@ -19,6 +19,103 @@ upload.
 
 ## Current state
 
+- **Fit to picture: a tree's trunk footprint sized from the project's own tree pictures
+  (2026-12-09; owner: their own tree image drives the trunk collision, a ground box at the
+  trunk's base, never the picture's outline; in review; branch `claude/nifty-wozniak-kpitd9`;
+  agent `arcade-games`; design [arcade-prop-components](../design/arcade-prop-components.md) §10
+  "Fit to picture").** `/editor` → a tree prop's Prop card → Footprints → **⤢** reads the
+  project's Trees pictures (Game Config → Zone art → Scenery → Trees, source and variants, at the
+  row's Scale), measures how wide the opaque pixels are a sixth of a cell above their lowest row
+  as `river.ts` draws them, turns it into a square footprint whose diamond spans the trunk on
+  screen (drawn px / 96), and writes footprint 1 centred on the foot (median over the variants;
+  0.16–2 cells; a bush's box is the picture's width; each picture's size listed under the row).
+  Off, with a tooltip, when the project has no Trees picture.
+  - **Numbers.** The six built-in trees fit 0.44, 0.44, 0.58, 0.60, 0.52, 0.50, median 0.52
+    against the seed's 0.5; but each stands on a grass tuft, so that is the tuft's tip, not the
+    bare trunk (about 0.2–0.3): a picture on its own patch of ground measures the patch. Synthetic
+    pictures (288 px wide, drawn 144): a 40 px trunk 0.2, a 160 px stump 0.84, the same trunk
+    over an alpha-90 shadow and a 2 px antialiased tip 0.2, a full-width bush 1.5 (3 at Scale 2,
+    held to 2), a 4 px sapling held to 0.16, an empty picture none. In Chromium (canvas
+    `getImageData`, the editor's path): a drawn oak with a flared base 0.30, at Scale 1.5 0.46,
+    a sapling held to 0.16, a 200 px stump 0.78.
+  - **Editor only.** Nothing the rules or the room read changes until an author fits and saves
+    the prop; the compiled shape and the zones are the existing footprint path. `TREE_W` moved
+    from `river.ts` into `salmonsArt/scale.ts` (one number for the river and the fit): `arcade`
+    +7 B gzip, `arcade3d` −1 B (re-recorded); `lines`/`match3`/`card` unchanged.
+  - **Gates.** Launcher `check:component-prop-editor` 77 → 93 (§11: the fit cases, the built-in
+    art from `props.webp`, the write through `fitPropFootprint` and the save's normalizer).
+    `check:prop-shape` 54, `check:salmons-trees` 9, `check:salmons-art` 57, `check:prop-depth`
+    32, `check:zone-art` 154, `check:game-config-family` 581 unchanged.
+  - **Open.** Not driven in the real `/editor` (no local launcher with a project here): the
+    fit ran in Chromium on canvas pixels, the card's write in the gate. The owner to fit their own
+    tree in `/editor` and walk a fisherman to it once published.
+
+- **Trunks stop the feet, and the forest edge is kept clear (2026-12-02; regression of #2002,
+  owner 2026-12-01: "this new tree update, now also added collision to the forest"; in review;
+  branch `claude/nifty-wozniak-kpitd9`; agent `arcade-games`; design
+  [arcade-prop-components](../design/arcade-prop-components.md) §10 "Feet and the forest edge").**
+  With the tree prop on, a fisherman (56×88 body, almost two rows tall) walking out from the water
+  was stopped on the grass by a 24 px trunk one row up or down, i.e. beside him on screen, and the
+  trunks 4–5 cells out stood right in front of the forest wall, so it read as the forest blocking.
+  Held on his row, his mean reach was 6.7 cells with the prop vs 11.2 without; bears the same.
+  Both owner fixes are built:
+  - **Only the feet hit a footprint.** A footprint's zone rule now carries `feet` (px;
+    `salmons.js` `FOOTPRINT_FEET` = half a cell, 24): it stops a square that size centred on the
+    character's place (the point it sorts by), not its body. `online.js` `moveAgainstSolids` turns
+    such a solid into the box the body meets where its foot meets the trunk (`feetBlocker`; inside
+    out when the body is wider, which `motion.js` reads by its edges alone), so `stepSlide` and
+    every `motion.js` function are unchanged and the server, the bots and the device prediction
+    share it. Half a cell: a trunk keeps the ground point out of its own cell and nothing beside
+    it. Generic to any prop's footprints (a bridge pillar's too); every other solid keeps the
+    whole body. A stored rule's `feet` is not normalized (the slot runtimes keep their bytes);
+    only a generator writes it.
+  - **`forestClear` on the tree prop** (cells, 0–4, default 1, compiled only when not 1; Prop
+    card → Forest clear, tree only): no tree on the last `forestClear` grass cells of a row before
+    the forest wall, per row with its own biome's grass (authored biomes too). The cells left out
+    still make their draws, so the trees nearer the water stay where they were.
+  - **Numbers** (`check:salmons-trees`, seeds 1–2, default and `SALMONS_LEVELS`, both banks of
+    every row): held on his row, mean reach 9.3–9.9 cells with the prop vs 10.7–11.2 without (was
+    6.2–7.3); every shorter walk (109–128 of 776) has a trunk on his own row under his foot, none
+    beside him. Free (the slide on), 12.48–21.30 with vs 12.48–21.29 without. Bots: longest hold
+    at a trunk 4.47 s vs 4.43 s longest anywhere with no trees.
+  - **Gates.** `check:salmons-trees` 7 → 9 (the walk-out measurement; no tree past
+    grass − forestClear on the art's own rows, for 0/1/2 and an authored biome; the foot checks;
+    the bots' hold measured at a trunk), `check:prop-shape` 52 → 54, launcher
+    `check:component-prop-editor` 72 → 77, `check:game-config-family` 580 → 581. With no tree
+    prop everything is byte-identical; `lines`/`match3`/`card` runtimes unchanged, `arcade` +220 B
+    gzip.
+  - **Open.** The owner to walk a fisherman out to the forest on the live game once merged and
+    published; `--tree-prop` and a headless walk-out pass (screens in the PR).
+
+- **How far bears and fishermen walk from the water, per biome (2026-11-30; owner: "I also would
+  like to have control of the space between the river and the forest, right now is too tight" …
+  "yes I want that setting"; in review; branch `claude/nifty-wozniak-kpitd9`; agent
+  `arcade-games`; design [salmons-levels](../design/salmons-levels.md) §6 "Walk").** A biome
+  kind's new `walk` (cells from the water's edge, 2–40) replaces the fixed 12-cell bound
+  (`SALMONS_BOUNDS.bank`) on its rows. Unset ⇒ 12, and nothing moves: no level, zone, place or
+  `levelHash` (the shipped fingerprints are pinned in the gate); the built-in six set none.
+  - **Engine.** `salmonsBiomes.js`: `walk` in `SALMONS_BIOME_LIMITS`, kept by the normalizer only
+    when authored, `SALMONS_BIOME_WALK` (12), `biomeWalks(biomes, rows)` (each row its kind's walk,
+    at most a cell more than a neighbouring row's, so the limit steps a cell a row where biomes
+    meet). `salmons.js` `originalBounds` splits each band's `Beyond` solids into runs of one limit
+    (one run keeps the old ids); `salmonsMap.js` `catcherPlaces` draws each place in to half a
+    cell inside the limit of its row and its neighbours. The ends, waterfalls and bridges are
+    unchanged. The room and a device read the same biomes (`seedLevels`), so they build the same
+    zones; the walk moves the fingerprint only when set.
+  - **Game Config.** `levelsShape.ts` `normalizeBiome` keeps a whole `walk` in 2–40.
+  - **`/editor` → Generated level → Biomes:** **Walk (cells)** after Forest (cells), with an
+    InfoTip; an amber note when the walk reaches past the forest wall (grass + forest). The stage
+    draws an amber line down each bank at the limit once any kind sets a walk. The art does not
+    move: the grass and forest are drawn where `grass`/`forest` say.
+  - **Gates.** `check:salmons-levels` 28 → 32 (12 unless set, fingerprints pinned and a kind at
+    walk 12 said aloud changes nothing; walk 6 holds 6 on its rows, steps 7…11 into the next
+    biome and 12 elsewhere, in the zones and pushed in a room, bear and fisherman; room = device
+    with the device's own config unset; no start in a wall at walks 2, 4, 6, also on the winding
+    river; 60 s of bots never past it, longest hold 5.87 s at walk 4 vs 3.97 s at 12).
+    `check:editor-level-generator` 6 → 7. Everything else unchanged (numbers in the PR).
+  - **Open.** Not played in a browser yet (`game-playtester`: set a biome's walk to 6 and walk a
+    bear at the bank). Takes effect live once the config is saved and published.
+
 - **Riverside trees as props: a solid trunk, sorted in front or behind (2026-11-29; owner: "I need
   the character to be sorted in front or in the back … and also collision on the tree", "all of
   this needs to be optional, so it can be reused … on the bridge pillar"; in review; branch

@@ -23,6 +23,7 @@
 		addPropFootprint,
 		canAddPropFootprint,
 		characterList,
+		fitPropFootprint,
 		makeProp,
 		propLengthIsParam,
 		propLengthValue,
@@ -32,6 +33,7 @@
 		setPropCharacters,
 		setPropFootprint,
 		setPropFootprintBox,
+		setPropForestClear,
 		setPropHole,
 		setPropLength,
 		setPropPreview,
@@ -44,6 +46,13 @@
 		unmakeProp,
 		type PropLengthField,
 	} from '$lib/editor/propEdit';
+	import { editorProjectKey } from './editorProject.client';
+	import {
+		fitTreePictures,
+		loadTreePictures,
+		treeFitLine,
+		type TreePictures,
+	} from './treeFit.client';
 
 	interface Props {
 		def: ComponentDef;
@@ -78,6 +87,49 @@
 		local += 1;
 		onChanged();
 	}
+	/** The project's Trees pictures, read once a tree prop is open (Fit to picture). */
+	let trees = $state<TreePictures | undefined>(undefined);
+	let fitting = $state(false);
+	/** The last fit, for the def it was made on: its side and each picture's line, or why it
+	 *  wrote nothing. */
+	let fitted = $state<{ def: ComponentDef; text: string } | undefined>(undefined);
+	const fitStatus = $derived(fitted?.def === def ? fitted.text : '');
+	const isTree = $derived(prop?.zoneKind === 'tree');
+	$effect(() => {
+		if (!isTree || trees) return;
+		void loadTreePictures(editorProjectKey()).then((t) => (trees = t));
+	});
+	const fitLabel = $derived(
+		!trees
+			? 'Fit to picture: reading the project’s Trees pictures…'
+			: 'none' in trees
+				? `Fit to picture: ${trees.none}`
+				: `Fit to picture: size the first footprint to the trunk of the project's ${trees.sources.length} Trees picture${trees.sources.length === 1 ? '' : 's'} (median width just above the lowest opaque pixels; still a ground box on the foot)`,
+	);
+
+	async function fitToPicture(): Promise<void> {
+		if (fitting) return;
+		fitting = true;
+		const on = def;
+		try {
+			// Read again: the Trees row may have changed in /config since the card opened.
+			trees = await loadTreePictures(editorProjectKey());
+			if ('none' in trees) return;
+			const { box, fits } = await fitTreePictures(trees);
+			const lines = fits.map(treeFitLine).join(' · ');
+			if (on !== def) return;
+			if (!box) {
+				fitted = { def, text: `Nothing fitted: ${lines}` };
+				return;
+			}
+			edit(() => fitPropFootprint(def, box));
+			const of = fits.length > 1 ? ` (median of ${fits.length})` : '';
+			fitted = { def, text: `Fitted ${box.w} cell${of}: ${lines}` };
+		} finally {
+			fitting = false;
+		}
+	}
+
 	const num = (e: Event): number => Number((e.currentTarget as HTMLInputElement).value);
 
 	const LENGTHS: { field: PropLengthField; label: string; tip: string }[] = [
@@ -306,17 +358,31 @@
 			<span class="small"
 				>Footprints <InfoTip
 					>Solid boxes at the foot of a piece (a root child), in cells from the middle of the cell
-					it stands on: x, y, w, h. A piece on every cell gets one per cell. Empty characters: the
+					it stands on: x, y, w, h. A piece on every cell gets one per cell. They stop a character's
+					feet (half a cell square at where it stands), not its whole body. Empty characters: the
 					collider's.</InfoTip
 				></span
 			>
-			<IconButton
-				icon="plus"
-				label="Add a footprint"
-				disabled={readOnly || !canAddPropFootprint(def)}
-				onclick={() => edit(() => addPropFootprint(def) >= 0)}
-			/>
+			<span class="head-actions">
+				{#if isTree}
+					<IconButton
+						icon="fit"
+						label={fitLabel}
+						disabled={readOnly || fitting || !trees || 'none' in trees}
+						onclick={() => void fitToPicture()}
+					/>
+				{/if}
+				<IconButton
+					icon="plus"
+					label="Add a footprint"
+					disabled={readOnly || !canAddPropFootprint(def)}
+					onclick={() => edit(() => addPropFootprint(def) >= 0)}
+				/>
+			</span>
 		</div>
+		{#if isTree && fitStatus}
+			<p class="muted small" role="status">{fitStatus}</p>
+		{/if}
 		{#if c.footprints?.length}
 			<ul class="solids" aria-label="Footprints">
 				{#each c.footprints as f, i (i)}
@@ -364,6 +430,25 @@
 					</li>
 				{/each}
 			</ul>
+		{/if}
+		{#if prop.zoneKind === 'tree'}
+			<label class="field">
+				<span
+					>Forest clear <InfoTip
+						>Grass cells before the forest's edge that no tree grows on, so a trunk never stands in
+						front of the forest wall. 0 to 4; 1 when unset.</InfoTip
+					></span
+				>
+				<input
+					type="number"
+					min="0"
+					max="4"
+					step="1"
+					value={c.forestClear ?? 1}
+					disabled={readOnly}
+					onchange={(e) => edit(() => setPropForestClear(def, num(e)))}
+				/>
+			</label>
 		{/if}
 		{#if errors.length}
 			<ul class="errors" aria-label="Collider problems">
@@ -441,6 +526,10 @@
 		justify-content: space-between;
 		align-items: center;
 		margin-top: 8px;
+	}
+	.head-actions {
+		display: inline-flex;
+		gap: 4px;
 	}
 	.errors {
 		margin: 8px 0 0;

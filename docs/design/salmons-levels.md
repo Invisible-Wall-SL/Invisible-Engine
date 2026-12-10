@@ -387,8 +387,11 @@ meander table's length). The course's sampling step is arithmetic.
 - A kind: `id` (`[a-z0-9_-]`, 1–32), `name?`, its look (`trees` 0–5, `treeChance` 0–1, `grass`
   0–12 and `forest` 0–24 cells, `grassTint`, `forestFloor`, `riverbed` 1–9 colours, `#rrggbb`)
   and its play (`rocks`, `whirlpools`, `sand` 0–3 as multiples of the generator's density,
-  `waterfalls` 0–1 the share kept, `bridges` true / false). A field left out takes the built-in
-  kind of that id's, or for a new id the original's look and densities of 1. Up to 16 kinds.
+  `waterfalls` 0–1 the share kept, `bridges` true / false, and `walk` 2–40 cells, how far from
+  the water's edge bears and fishermen may walk, added 2026-11-30). A field left out takes the
+  built-in kind of that id's, or for a new id the original's look and densities of 1. A kind
+  carries `walk` only when authored; none plays `SALMONS_BIOME_WALK` (12, `SALMONS_BOUNDS.bank`).
+  Up to 16 kinds.
 - `kinds` absent: the six built-in kinds `forest1`…`forest6`, the old `BIOME_TREE_PAIRS`.
 - A sequence, `[{ from, biome }]` by river column from the source (0–800, up to 64 entries),
   keyed by seed or `'*'` as overlays are. A seed's own sequence wins whole (it is not merged with
@@ -405,6 +408,18 @@ meander table's length). The course's sampling step is arithmetic.
   `waterfalls` of its own
   waterfalls, spread evenly with no random draw, and the winding course straightens around the
   same columns. `bridges: false` takes its columns out of the bridges' candidates.
+- **Walk.** `biomeWalks(biomes, rows)` gives each river row its kind's walk, held to at most a
+  cell more than either neighbouring row's, so where biomes of different walks meet the limit
+  steps a cell a row into the wider one (as the banks themselves step) and a body walking along
+  the bank is slid round rather than walled in; the narrower kind's own rows hold its walk whole.
+  `undefined` when no kind sets one. `salmons.js` `originalBounds` splits each band's
+  `band<i>Beyond<character>[<k>]Left|Right` solids into runs of one limit (one run, the old ids,
+  when the rows agree); `catcherPlaces` draws each bear's and fisherman's place in to half a cell
+  inside the limit of its row and the rows either side, never onto its own row's water. The ends
+  (`SALMONS_BOUNDS.ends`), the waterfalls' reach and the bridges' holes are unchanged. The art does
+  not follow it: the grass and forest wall are drawn where `grass` and `forest` say (a walk past
+  the wall is noted in amber on the card); the `/editor` stage draws the limit as a line down each
+  bank when a kind sets one. With no walk set no zone, place or fingerprint moves.
 - **Orphans.** A run of stretches of one kind that asks for more of a piece than the generator's
   where the level lays none (`no-room`: rocks or whirlpools in the delta, sand above it), where
   the generator's own settings lay none (`generator-off`: `obstacleChance` 0, a whirlpool share
@@ -464,7 +479,10 @@ the room's biomes, and a room plays and says the stored settings. `check:salmons
 river drawn in Node, piece for piece (`scripts/salmons/art-fingerprint.mjs`), equals hashes taken
 from main `a404522` for four rivers; the built-in six as a block draw the same but their floor;
 an authored stretch draws its trees, floor, grass tint and riverbed. Launcher
-`check:editor-level-generator` (6): the cards' pure edits.
+`check:editor-level-generator` (6): the cards' pure edits. Walk (2026-11-30):
+`check:salmons-levels` +4 (12 unless set, the shipped fingerprints pinned; walk 6 holds 6 on its
+rows and 12 away from them, in the zones and in a room; room and device alike; no start or bot past
+it), `check:editor-level-generator` +1.
 
 **Left open.**
 - The biome strip shows no waterfalls or pieces; the stage does.
