@@ -304,6 +304,7 @@
 	import { GAME_BUILTIN_DEFS } from '../game/builtinDefs';
 	import { anticipationParam } from '../game/anticipationParam';
 	import { anticipationParamRefused, skipUnusedStockAssets } from '../game/stockAssetBoot';
+	import { bootAssetKeys } from '../game/bootAssets';
 	import {
 		PLATFORM_JACKPOT_TIERS,
 		platformJackpotValue,
@@ -548,17 +549,17 @@
 	// slots and win tiers fall back to the config/coded path exactly as before (byte-identical).
 	publishSoundBindings(bakedSoundBindings());
 
-	// Boot loading screen (defined in the HTML shell, `app.html`): feed real asset-load
-	// progress into the pre-mount splash, which covers the black window before Pixi and the
-	// in-canvas `LoadingBar` exist. It fades as soon as that bar has drawn on the loading screen,
-	// so the player watches the game's own bar finish the load (the GPU warm-up is its last 15%);
-	// a game with no bar on its loading screen keeps it until `loaded`. `done` still waits for `loaded`:
-	// the boot-splash marks play after it. Optional-chained ⇒ inert in Storybook / any host
-	// without the shell.
+	// The Invisible Wall overlay (`app.html`) covers the R2 connection only: the engine mark lifts
+	// it as it plays (`BootSplashSequence`). Without an engine mark it fades once the game's own
+	// loading bar has drawn, and goes at `loaded` for a game with none. Until then nothing in the
+	// game takes a press. Optional-chained ⇒ inert in Storybook / any host without the shell.
 	$effect(() => {
+		// The renderer is not reactive: the load's progress re-runs this until it exists.
+		const canvas =
+			stateApp.loadingProgress >= 0 ? stateApp.pixiApplication?.renderer?.canvas : undefined;
+		if (canvas) canvas.style.pointerEvents = stateApp.loaded ? '' : 'none';
 		const boot = window.__ieBoot;
 		if (!boot) return;
-		boot.progress(stateApp.loadingProgress);
 		if (stateApp.loadingBarShown && isLoadingScreenUp) boot.reveal();
 		if (stateApp.loaded) boot.done();
 	});
@@ -758,6 +759,8 @@
 	// before `<App>` mounts the loader. After the defs above, so the project's own resolve; a boot
 	// that has no doc yet (dev, live-doc) keeps every one (`game/stockAssets.ts`).
 	stateApp.assets = skipUnusedStockAssets(stateApp.assets);
+	// The loader waits until the boot screens are known, then loads what they draw first.
+	stateApp.bootAssetKeys = null;
 	// DEV/testing fallback for the reel-anticipation mode. The REAL owner is now the Flow
 	// `enableAnticipationMode` effect (Phase 4, `flowEffects.ts`) — it sets these same flags from an
 	// authored graph. This URL param is kept as the pre-Flow test path: `?anticipation=possible|guaranteed`
@@ -2459,7 +2462,7 @@
 	};
 
 	onMount(() => {
-		void loadEditorScenes().then((doc) => {
+		const scenesLoaded = loadEditorScenes().then((doc) => {
 			// Invisible Shader Graph 8e: the `transition` cue's screen transition, by the one rule the
 			// publish chip shares (`transitionCueStatus`). On `screen` the coded Transition is retired, so
 			// the screen transition alone holds the cue. Unset, its kind not registered, or no transition
@@ -2546,10 +2549,42 @@
 			// flow authors `load` → showContainer(initial); the mount `onChange` mirror updates
 			// `flowV2Containers`). Ownership-gated ⇒ inert for the book-event-only reference flow and a
 			// normal (no-v2) boot (parity). The screen swaps then run off `complete:<top>` (the tap).
-			void dispatchFlowV2Event('load');
+			const loadShown = dispatchFlowV2Event('load');
 			bootSettled = true;
+			void Promise.race([loadShown, new Promise((resolve) => setTimeout(resolve, 50))]).then(
+				chooseBootAssets,
+			);
 		});
+		void scenesLoaded.finally(() => setTimeout(loadWithoutBootAssets, 100));
+		setTimeout(loadWithoutBootAssets, BOOT_CHOICE_LIMIT_MS);
 	});
+
+	/** How long the loader waits on the scenes before it loads everything at once. */
+	const BOOT_CHOICE_LIMIT_MS = 10_000;
+	const loadWithoutBootAssets = () => {
+		if (stateApp.bootAssetKeys === null) stateApp.bootAssetKeys = undefined;
+	};
+
+	/** The scenes up while the game loads: what `bootView` draws. */
+	const bootScenes = (): Scene[] => [
+		...bgScenes,
+		...(activeScreenTakeover ? [activeScreenTakeover] : []),
+		...(flowV2ResolveScene
+			? flowV2Containers
+					.filter((c) => c.id !== basegameScreenId)
+					.map((c) => flowV2ResolveScene?.(c.sceneId))
+					.filter((scene): scene is Scene => !!scene)
+			: []),
+	];
+
+	/** Lets the loader start: with the boot screens' assets first, or with none when the game
+	 *  shows nothing at boot (or could not tell in time), which loads as before. */
+	const chooseBootAssets = () => {
+		if (stateApp.bootAssetKeys !== null) return;
+		const scenes = bootScenes();
+		stateApp.bootAssetKeys =
+			scenes.length && stateApp.assets ? bootAssetKeys(scenes, stateApp.assets) : undefined;
+	};
 
 	context.eventEmitter.subscribeOnMount({
 		buyBonusConfirm: () => {
@@ -2558,7 +2593,30 @@
 	});
 </script>
 
-<App>
+{#snippet bootView()}
+	<svelte:boundary onerror={(error) => console.error(error)}>
+		{#each bgScenes as scene (scene.id)}
+			<Container zIndex={LAYER_BAND_BACKGROUND}>
+				<LayoutScene {scene} />
+			</Container>
+		{/each}
+		{#if activeScreenTakeover}
+			<Container zIndex={activeScreenTakeoverZIndex}>
+				<LayoutScene scene={activeScreenTakeover} />
+			</Container>
+		{/if}
+		{#if flowV2ResolveScene}
+			<FlowV2Mount
+				containers={flowV2Containers.filter((c) => c.id !== basegameScreenId)}
+				resolveScene={flowV2ResolveScene}
+				screenDrive={flowV2Handle?.screenDrive}
+				{screenSlot}
+			/>
+		{/if}
+	</svelte:boundary>
+{/snippet}
+
+<App loading={bootView}>
 	<EnableSound />
 	<EnableHotkey />
 	<EnableGameActor />

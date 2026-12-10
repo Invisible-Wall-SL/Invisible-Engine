@@ -1929,14 +1929,9 @@ declare global {
 		| {
 				title: (text: string) => void;
 				phase: (text: string) => void;
-				progress: (pct: number) => void;
 				/** Fade the overlay while the game still loads: its own loading bar is on screen. */
 				reveal: () => void;
 				done: () => void;
-				/** Run `cb` once the overlay has cleared (immediately if it already has). The
-				 *  boot-splash sequence waits on this so its rig marks aren't played beneath
-				 *  an opaque overlay. */
-				whenDone: (cb: () => void) => void;
 		  }
 		| undefined;
 }
@@ -2409,11 +2404,10 @@ async function fetchRuntimeBundle(): Promise<boolean> {
 			return false;
 		}
 		runtimeBundle = data as RuntimeBundle;
-		// Boot splash: reveal the game name (the launcher's project display name) and move to
-		// the asset phase. Real 0–100 progress takes over from here (Game.svelte feeds
-		// `stateApp.loadingProgress` into `__ieBoot.progress`).
+		// Boot splash: reveal the game name (the launcher's project display name). R2 is done: the
+		// engine starts next, and the game's own loading bar counts the asset load.
 		if (typeof data.name === 'string' && data.name) window.__ieBoot?.title(data.name);
-		window.__ieBoot?.phase('Loading assets…');
+		window.__ieBoot?.phase('Starting…');
 		if (__IE_DEBUG__) {
 			console.info(
 				`[runtime] live runtime bundle ready for "${project}" — generic-bundle boot active`,

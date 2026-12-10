@@ -18,6 +18,10 @@ export function createApp({ assets }: { assets: Assets }) {
 		loadingProgress: 0,
 		/** A game's own loading bar has drawn while the game loads: a boot cover can lift. */
 		loadingBarShown: false,
+		/** What the loader fetches first so the game's loading screen is up while the rest loads:
+		 *  `null` while the game is still choosing, `undefined` for a game that names none. Kept
+		 *  across `reset`, which runs after the game has set it. */
+		bootAssetKeys: undefined as string[] | null | undefined,
 		loadedAssets: {} as LoadedAssets,
 		pixiApplication: undefined as PIXI.Application | undefined,
 	});

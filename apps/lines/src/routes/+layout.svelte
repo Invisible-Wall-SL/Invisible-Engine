@@ -6,6 +6,7 @@
 	import { setContext } from '../game/context';
 	import { bootSplashAssetBase } from '../editor-scenes';
 	import { gameMechanic } from '../game/mechanic';
+	import { stateApp } from '../game/stateApp';
 
 	import { getMessagesMap } from '../i18n/messagesMap';
 
@@ -24,6 +25,6 @@
 	</Authenticate>
 </GlobalStyle>
 
-<BootSplashSequence assetBase={bootSplashAssetBase()} />
+<BootSplashSequence assetBase={bootSplashAssetBase()} gameReady={stateApp.loaded} />
 
 {@render props.children()}

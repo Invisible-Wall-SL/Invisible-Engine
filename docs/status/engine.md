@@ -640,6 +640,38 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-10 — **Three loading stages, each with its own screen** (owner: the Invisible Wall bar
+  is for the R2 connection only, the engine mark for the engine's start, and the game's own
+  loading bar, authored per game, for everything the game loads; the owner picked "move the engine
+  mark earlier" over a separate engine bar; branch `claude/project-thread-1t5nkt`; a runtime
+  release on merge). Boot now runs: Invisible Wall bar → engine mark → the game's loading screen
+  and bar → game mark → game.
+  - **Invisible Wall bar** (`app.html`): no longer mirrors the game's progress (`progress()` and
+    `whenDone()` are gone, and the percentage with them); its phase reads `Starting…` once the
+    runtime bundle is in. It leaves when the engine mark starts.
+  - **Engine mark** (`BootSplashSequence.svelte`, `LoaderRig.svelte`'s new `onstart`): plays as
+    soon as it has drawn, once the layout mounts (R2 done), and lifts the shell as it does. The
+    game boots and loads under it. The game mark waits for `gameReady` (`stateApp.loaded`, passed
+    by `+layout.svelte`); hosts without it (the dev games) default to ready, as before.
+  - **Game bar from the start** (`AssetsLoader.svelte`, `App.svelte`'s `loading` snippet,
+    `game/bootAssets.ts`): the loader waits until `Game.svelte` names the boot screens' assets
+    (`stateApp.bootAssetKeys`: null while choosing, undefined for none, a 10 s cap), loads those
+    first and draws the boot screens (`bootView`: background scenes, the coded loading takeover,
+    the Flow v2 containers shown at `load`) while the rest loads. At `preLoaded` the full tree
+    replaces it, so a loading screen's rigs restart once. `bootAssetKeys` reads every string in
+    the boot scenes and the component defs they place; a key it misses draws empty until the
+    preloads are in. Fixture: `game/bootAssets.fixture.ts`.
+  - **No press before loaded** (`Game.svelte`): with the shell gone early, the game canvas takes
+    no pointer until `loaded`. Without an engine mark the shell keeps the 12-09 hand-over
+    (`reveal()` at the game's bar, `done()` at `loaded`).
+  - **Verified:** local production build (`PUBLIC_RGS_TRANSPORT=play4fun`) against the mock RGS,
+    headless Chromium. No `_boot/boot.json`: shell up to the game's bar, bar to 100%, shell gone at
+    `loaded`. With a stand-in `boot.json`: shell gone at 0.6 s as the engine mark starts, engine
+    mark to ~5 s while the game loads under it, the game's bar ~5–8.5 s, game mark at `loaded`,
+    then the game. Canvas `pointer-events: none` until `loaded`. `check:svelte` at baseline for
+    `apps/lines`, `pixi-svelte`, `components-shared`. **Not verified:** a published game with its
+    own loading screen and real marks (the container cannot reach `games.invisiblewall.org`).
+
 - 2026-12-09 — **The game's own loading bar is seen, and counts the whole load** (owner: "I never
   see that loading bar in any game"; branch `claude/project-thread-1t5nkt`; a runtime release on
   merge). Measured before: the `app.html` cover stayed up until `stateApp.loaded`, the moment the
