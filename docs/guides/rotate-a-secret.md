@@ -81,7 +81,7 @@ cheaper than a leaked write key.
 | --- | --- |
 | Railway Shared Variables (`production`) | `R2_ACCESS_KEY_ID` + `R2_SECRET_ACCESS_KEY`, `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET`, `COMFY_ORG_API_KEY`, `ATLAS_TOOL_SIGNING_SECRET`, `SHEET_TOOL_SIGNING_SECRET` |
 | Railway **launcher** | `DATABASE_URL`, `EDITOR_DOC_SECRET`, `RUNPOD_API_KEY`, `GIT_CLONE_TOKEN`, `GITHUB_ENGINE_READ_TOKEN`, `GITHUB_ACTIONS_TOKEN`, `CF_API_TOKEN`, `CF_ANALYTICS_TOKEN`, `RAILWAY_API_TOKEN`, `ANTHROPIC_API_KEY`, `LOCALIZATION_LLM_API_KEY`, `ANTHROPIC_ADMIN_API_KEY`, `OPENAI_ADMIN_API_KEY`, `PARTNER_RGS`, `SENTRY_DSN`, `PUBLIC_SENTRY_DSN`, `TEST_SERVER_SECRET` if set, `PIPELINE_CI_TOKEN`, `GAME_SERVER_CONFIG_SECRET`, `GITHUB_APP_PRIVATE_KEY` (+ the ids `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`), `DRAFT_PLAYER_SECRET` |
-| Railway **atlas-tool** | the shared R2, CF Access, comfy.org and atlas signing vars; `RUNPOD_API_KEY`; `SENTRY_DSN` |
+| Railway **atlas-tool** | the shared R2, CF Access, comfy.org and atlas signing vars; `RUNPOD_API_KEY`; `OPENAI_IMAGE_API_KEY`; `SENTRY_DSN` |
 | Railway **sheet-tool** | the shared R2 and sheet signing vars; `SENTRY_DSN` |
 | Railway **Invisible-test-Server** | `R2_*` (it only reads); `TEST_SERVER_SECRET` if set |
 | Railway **game-server** (once it exists) | `GAME_SERVER_CONFIG_TOKEN` (= the launcher's `GAME_SERVER_CONFIG_SECRET`) |
@@ -481,6 +481,24 @@ The key travels inside each job to ComfyUI, so nothing on RunPod stores it.
 
 - The Atlas Maker's credits chip shows a balance.
 - A `gpt_image` render succeeds.
+
+### OpenAI image key (`OPENAI_IMAGE_API_KEY`)
+
+[INFRA § B9.2](../INFRA.md#b92--rotation-checklist-for-setup-time-secrets) covers it. Pattern:
+**overlap**. A project key (`sk-proj-…`) from platform.openai.com → API keys, in the project that
+holds the credit, with image access. Not the launcher's `OPENAI_ADMIN_API_KEY` (an admin key that
+only reads the org's costs) and not `LOCALIZATION_LLM_API_KEY`.
+
+**Consumers:**
+
+- atlas-tool, from the env, read when a Rigger 🎨 redraw runs on OpenAI. Nothing stores it: a
+  redraw's `fill.json` records the model, never the key, and OpenAI's refusals are shown without it.
+
+**Verify.**
+
+- 🎨 with **Runs on: OpenAI** on one part ends redrawn.
+- A revoked key shows as "OpenAI refused atlas-tool's key (OPENAI_IMAGE_API_KEY)" on every part,
+  with nothing sent or billed.
 
 ### GitHub tokens on the launcher (`GIT_CLONE_TOKEN`, `GITHUB_ENGINE_READ_TOKEN`, `GITHUB_ACTIONS_TOKEN`)
 

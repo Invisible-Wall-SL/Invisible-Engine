@@ -192,8 +192,10 @@ def run_cmd(d: Path, part: str, model: str, quality: str, prompt: str, tries: in
     log_path = d / "gpt.json"
     log = json.loads(log_path.read_text()) if log_path.is_file() else {}
     _img, seen, made = canvas(d, part)
-    for i in range(1, tries + 1):
-        key = f"{part}_{model}_{quality}_{prompt}_{i}"
+    stem = f"{part}_{model}_{quality}_{prompt}_"
+    done = sum(1 for k in log if k.startswith(stem))
+    for i in range(done + 1, done + tries + 1):
+        key = f"{stem}{i}"
         raw, usage, secs = edit(model, quality, PROMPTS[part][prompt], image, mask, f"{at[0]}x{at[1]}")
         (d / "out" / f"{key}.raw.png").write_bytes(raw)
         after = pasted(d, part, raw, at)
