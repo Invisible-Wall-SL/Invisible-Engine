@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { CanvasSizeRectangle } from 'components-layout';
 	import { getFlowComplete } from 'engine-layout';
+	import { getContextApp } from 'pixi-svelte';
 
 	import { fireTapToStartOnce } from '../game/flowV2InterpreterHolder';
 	import { releaseWinDismissHold } from '../game/winState.svelte';
@@ -27,8 +28,12 @@
 		hidePrompt?: boolean;
 	};
 	const props: Props = $props();
+	const { stateApp } = getContextApp();
 
 	const onTap = (): void => {
+		// The boot cover lifts while the game still loads, to show its loading bar: a tap on the
+		// loading screen then must not skip it, and the prompt waits for the load too.
+		if (!stateApp.loaded) return;
 		// The FIRST tap-to-continue tap after `load` IS the player's "tap to start" — fire the Game
 		// Signals `onTapToStart` pin once (a no-op with no v2 flow / later gates; see the holder). Fired
 		// here, at the genuine TAP, so it runs even when the loading screen is a plain (non-held) container.
@@ -51,4 +56,4 @@
 	backgroundColor={props.dimColor ?? 0x000000}
 	backgroundAlpha={props.dimAlpha ?? 0}
 />
-<PressToContinue onpress={onTap} hidePrompt={props.hidePrompt} />
+<PressToContinue onpress={onTap} hidePrompt={props.hidePrompt || !stateApp.loaded} />
