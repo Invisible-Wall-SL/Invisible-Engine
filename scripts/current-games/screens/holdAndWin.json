@@ -1,6 +1,6 @@
 {
 	"gameType": "holdAndWin",
-	"about": "Hold and Win games (respins feature, jackpots, pots meters where the game has them), dealt by the Hold and Win mock (`scripts/mock-rgs-server-holdandwin.mjs`) through its authoring channel, which takes forced beats. 12 screens without pots, 14 with (the multiplier scenario only where the block has one).",
+	"about": "Hold and Win games (respins feature, jackpots, pots meters where the game has them), dealt by the Hold and Win mock (`scripts/mock-rgs-server-holdandwin.mjs`) through its authoring channel, which takes forced beats. 12 screens without pots, 14 with (the multiplier scenario only where the block has one). After the first feature capture every wait but the one before a total taps a tap-held screen (`tapHeld`: a feature intro or outro the game's Flow holds for a tap), as a player does.",
 	"scenarios": [
 		{
 			"id": "base",
@@ -165,7 +165,8 @@
 				},
 				{
 					"op": "step",
-					"frames": 480
+					"frames": 480,
+					"tapHeld": true
 				},
 				{
 					"op": "capture",
@@ -173,7 +174,8 @@
 				},
 				{
 					"op": "step",
-					"frames": 480
+					"frames": 480,
+					"tapHeld": true
 				},
 				{
 					"op": "capture",
@@ -185,7 +187,8 @@
 						"winLevelIn": ["big", "superwin", "mega", "epic", "max"]
 					},
 					"maxFrames": 7200,
-					"fallback": true
+					"fallback": true,
+					"tapHeld": true
 				},
 				{
 					"op": "step",
@@ -240,7 +243,8 @@
 				},
 				{
 					"op": "step",
-					"frames": 480
+					"frames": 480,
+					"tapHeld": true
 				},
 				{
 					"op": "capture",
@@ -252,7 +256,8 @@
 						"winLevelIn": ["big", "superwin", "mega", "epic", "max"]
 					},
 					"maxFrames": 7200,
-					"fallback": true
+					"fallback": true,
+					"tapHeld": true
 				},
 				{
 					"op": "step",
@@ -307,7 +312,8 @@
 				},
 				{
 					"op": "step",
-					"frames": 600
+					"frames": 600,
+					"tapHeld": true
 				},
 				{
 					"op": "capture",
@@ -367,7 +373,8 @@
 				},
 				{
 					"op": "step",
-					"frames": 480
+					"frames": 480,
+					"tapHeld": true
 				},
 				{
 					"op": "capture",

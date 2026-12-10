@@ -549,7 +549,7 @@ inputs stay.
 | **Side exit** | The owner's switch, off by default. On, a character walking across the deck's row steps off its side, unless a solid stops it. |
 | **Solid N** | A solid's box in the deck's cells (x, y, w, h). It stops a character from every side, or from one side only. The bin removes it. |
 | **Characters** | Who the prop carries (a bridge) or who its footprints stop, as character ids separated by commas (`bear, fisherman, salmon`). Empty: the zone kind's own (a bridge's fisherman, a tree's bear and fisherman). Adding an id here is how a new character kind collides with the prop. |
-| **Footprints** | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A footprint stops a character's feet (half a cell square at where it stands), not its whole body, so a trunk does not stop one walking past it on the next row. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. |
+| **Footprints** | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A footprint stops a character's feet (half a cell square at where it stands), not its whole body, so a trunk does not stop one walking past it on the next row. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. On a tree, **⤢ Fit to picture** sizes the first footprint to the trunk of the project's Trees pictures (Game Config → Zone art → Scenery → Trees, every variant): how wide the opaque pixels are just above their lowest row, as drawn at the row's Scale. With several pictures it takes the median, and a line under the row lists each picture's size (and any held to the 0.16–2 cell bounds, as wide as the picture, or with its trunk off the foot). The box stays a ground square centred on the tree's foot, never the picture's outline. A picture standing on its own patch of grass measures the patch: crop it out, or set the box by hand. Undo takes it back. The button is off, with its tooltip saying why, when the project has no Trees picture. |
 | **Forest clear** | A tree only (ⓘ). The grass cells before the forest's edge that no tree grows on, 0 to 4; 1 when unset. Keeps a trunk from standing right in front of the forest wall. |
 
 The card lists every problem with the collider in an amber box, live: a ramp of 0, a deck that
@@ -862,6 +862,27 @@ picks what each one draws as. Blank, or nothing placed, keeps the game's own loo
 
 New Hold and Win games place the three, each on its own screen. To change one, open a copy, edit
 it and save, then point the placer's **component** at your copy.
+
+## The Lines Selector
+
+A coin board whose player picks the lines shows a **Lines** panel by the bet: − / the lines played
+/ +. A new coin board draws it as a **Lines Selector** on its **Lines selector** screen, plain nodes
+with the built-in look:
+
+- **Panel**: a black rect, 200 × 135, rounded 35.
+- **Caption**: "Lines", white proxima-nova 45, hung from its top centre (the component's origin).
+- **Fewer** and **More**: two **Lines Step** instances, 63 either side, 67.5 down. Each one's
+  **action** (`linesFewer`, `linesMore`) is what a press does, and its **label** is its sign (−, +).
+  The whole step is the button.
+- **Lines**: a **Text Box** on the `coinBoardLines` source (Lines Played), between the two.
+
+A **Lines Step** has two looks, **On** and **Off**: a 50-square rect rounded 15 (dark grey, or a
+lighter grey when off), a white 3 px border (at 0.8, or 0.3 when off) and the sign (at 1, or 0.4
+when off). **Off** shows while the game greys the step out: a round is in play, or there is no
+count further that way. Restyle either look in a copy, or put your art in it.
+
+To change the panel, open a copy of the Lines Selector, edit it and save, then switch the screen's
+instance to your copy. The game draws its own panel only while no Lines Selector is on screen.
 
 ## Traps
 

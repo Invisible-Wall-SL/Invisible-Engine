@@ -152,14 +152,14 @@ list of steps. The ops are listed at the top of
 | Op | What it does |
 |---|---|
 | `waitFor` | Waits for a state the page reports: `screen`, `inSet`, `idle`, `loaded`, `playerIn`, `winLevel` or `boardBusy` (a match-3 board is playing a move). |
-| `until` | The same, checked by the harness, with `winAbove`, `winLevelIn`, `cue` and `anyOf` as well. `cue` waits for a Flow v2 cue the probe records after the op starts and anchors on the frame the cue fired on. |
-| `step` | Runs N frames. With `from: 'cue'`, runs to the last `cue` anchor + N, and fails if that frame has already passed. |
+| `until` | The same, checked by the harness, with `winAbove`, `winLevelIn`, `cue` and `anyOf` as well. `cue` waits for a Flow v2 cue the probe records after the op starts and anchors on the frame the cue fired on. With `tapHeld: true` it taps each tap-held screen once while it waits (see the rule below). |
+| `step` | Runs N frames. With `from: 'cue'`, runs to the last `cue` anchor + N, and fails if that frame has already passed. With `tapHeld: true` it taps each tap-held screen once within those N frames. |
 | `space` | Taps Space for two frames. |
 | `hold` | Holds a key (`ArrowLeft`, `ArrowRight`) down for N frames, then lets go: an arcade game steers while it is down. |
 | `tapToStart` | Taps Space only while a tap-to-start screen covers the board. |
 | `force` | Holds a forced beat for the next round. `{path}` is filled from the game's own contract, for example `pot:{grid.potsOverlay.pots.0.id}`. |
 | `settle` | Steps until idle, tapping past any hold. |
-| `spinUntilWin` | Spins until a spin shows a win. |
+| `spinUntilWin` | Spins until a spin shows a win, tapping each tap-held screen its spins show. |
 | `tap` | A match-3 board: presses and releases a cell (`cell: [reel, row]`, row 0 the top visible row) with real mouse events at the pixels the probe's `cellPoint` names, then waits for the board. |
 | `swap` | A match-3 board: drags from one cell onto its neighbour (`from` / `to`), or onto the pair `legal: true` / `false` picks from the board on screen with `engine-mechanics`' own rules, then waits until the move has played. `orUntil` ends the wait on another test (a round-over screen that holds the move on its tap). |
 | `capture` | Takes a screenshot. |
@@ -180,6 +180,19 @@ Scenario rules:
   project's ladder has no tier of that name, the capture happens at a fixed frame instead. The
   report records the tier that was on show. Hold and Win reaches its tiers through feature totals
   (`trigger`, top `jackpot`).
+- **Tap-held screens.** A game's Flow can hold a screen until the player taps it: a
+  `showContainer` with `awaitComplete` (a feature intro or outro with "tap to continue"). Only a tap
+  releases it, so a wait that never taps stalls there for good. The harness reads those containers
+  from the snapshot's own Flow (every graph's `showContainer{awaitComplete}` refs, as the runtime's
+  `awaitCompleteContainerIds` does). A screen counts as held while it is on show and a round runs.
+  `spinUntilWin` always taps one, and `step` / `until` tap one when the step has `tapHeld: true`.
+  The tap is a Space press at the first 10-frame check after the screen shows, so it lands on the
+  same frame on both sides, and each screen is tapped once each time it shows. A `step` keeps its
+  frame count with the tap inside it. A game whose Flow holds nothing steps exactly as before. In
+  `holdAndWin`, every wait after the first feature capture has `tapHeld`, except the step just
+  before a total's capture, so that capture shows what the game holds on screen. Found on
+  2026-12-09: `getting-hot`'s republish added a held `featureIntro` and `featureOutro`, and its
+  `line-win` stalled behind the intro (its seeded third spin triggers the feature).
 - **Free spins.** The probe's screen list does not change for free spins, so the free-spin screens
   are taken at fixed frame counts after the trigger spin. Those counts are the same frames on both
   sides.
