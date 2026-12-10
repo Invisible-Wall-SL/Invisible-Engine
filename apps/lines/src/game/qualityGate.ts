@@ -5,8 +5,10 @@
  * while its 2D play field ticks (`<ArcadeStage>` notes each frame), except the first
  * {@link ARCADE_SETTLE_MS} after a level mounts (`arcadePerf.mount`: the room joined, its art
  * landed), and switched in that settling time or while the field is not ticking (a title, a menu):
- * the level is being built then anyway. A 3D field (`<ArcadeStage3D>`) notes no frames, so it is
- * not measured. Imports nothing, so `qualityGate.fixture.ts` runs it in Node.
+ * the level is being built then anyway. A level can run for minutes, so a step down
+ * (`downAnytime`) lands as soon as the ladder decides it, mid-level too; a step up still waits for
+ * that quiet, so the quality does not bounce mid-level. A 3D field (`<ArcadeStage3D>`) notes no
+ * frames, so it is not measured. Imports nothing, so `qualityGate.fixture.ts` runs it in Node.
  */
 
 /** How long after a level mounts the field settles: not measured, and quiet. ms. */
@@ -18,7 +20,12 @@ export const FIELD_STALE_MS = 250;
 /** The arcade field's clock: now, its last tick, and its level's last mount (page clock, ms). */
 export type FieldClock = { now: number; tickedAt?: number; mountedAt?: number };
 
-export type QualityGate = { measuring: () => boolean; quiet: () => boolean };
+export type QualityGate = {
+	measuring: () => boolean;
+	quiet: () => boolean;
+	/** A step down lands without waiting for quiet (`pixi-svelte` `QualityFrame.downAnytime`). */
+	downAnytime?: boolean;
+};
 
 let fieldTickedAt: number | undefined;
 
@@ -45,5 +52,6 @@ export function qualityGate(
 	return {
 		measuring: () => arcadePlaying(clock()),
 		quiet: () => !arcadePlaying(clock()),
+		downAnytime: true,
 	};
 }

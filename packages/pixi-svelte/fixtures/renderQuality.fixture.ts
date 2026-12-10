@@ -6,7 +6,9 @@
  * dropped, the MSAA step only where it can switch, the effects step last and only there); steady
  * 60 Hz and 120 Hz mixed 8.3/16.7 ms frames stay at the top; idle, hidden and settling frames never
  * count, nor intervals over 250 ms; the 21 ms and 10% boundaries; two slow windows step down, only
- * after 20 quiet frames in a row (which may be measured frames too: autoplay's stopped reels); a
+ * after 20 quiet frames in a row (which may be measured frames too: autoplay's stopped reels), or,
+ * where the frame allows it (a play field, `downAnytime`), a step down at once while a step up and
+ * the revert of a step down still wait for quiet, and without it nothing lands mid-play; a
  * trial that helps (half the slow share, or a mean frame interval 20% shorter) keeps its level, one
  * that does not (dipping under 10% is not enough) reverts, each verdict kept for the readout; the
  * second chance after it (four slow windows, then a walk from past the level that did not help,
@@ -64,6 +66,8 @@ const PLAYING: QualityFrame = { measuring: true, quiet: false, visible: true };
 const IDLE: QualityFrame = { measuring: false, quiet: true, visible: true };
 const LOADING: QualityFrame = { measuring: false, quiet: false, visible: true };
 const HIDDEN: QualityFrame = { measuring: true, quiet: false, visible: false };
+/** A play field's level being played: measured, never quiet, a step down may land at once. */
+const FIELD: QualityFrame = { measuring: true, quiet: false, visible: true, downAnytime: true };
 const FRAME_60 = 16.7;
 const SLOW_MS = 33.3;
 const SPIN_FRAMES = 150;
@@ -110,14 +114,19 @@ function device(ladder: readonly QualityLevel[] = PHONE, secondChance = true) {
 				if (secondChance) noteLapse(controller, ladder.length - 1);
 			}
 		},
-		play(frames: number, slowAt: (level: number) => number, slowMs = SLOW_MS) {
+		play(
+			frames: number,
+			slowAt: (level: number) => number,
+			slowMs = SLOW_MS,
+			state: QualityFrame = PLAYING,
+		) {
 			for (let i = 0; i < frames; i++) {
 				const n = slowAt(sim.level());
 				const late =
 					Math.floor(((measured + 1) * n) / RULES.windowFrames) >
 					Math.floor((measured * n) / RULES.windowFrames);
 				measured++;
-				sim.feed(late ? slowMs : FRAME_60, PLAYING);
+				sim.feed(late ? slowMs : FRAME_60, state);
 			}
 		},
 		/** `frames` measured frames whose intervals `intervalAt(level, k)` gives. */
@@ -734,6 +743,107 @@ console.log('\nthe second chance');
 	);
 }
 
+console.log('\na play field: a step down lands at once, a step up waits for quiet');
+{
+	const plain = device();
+	plain.play(6 * RULES.windowFrames, at(36));
+	check(
+		'without downAnytime a slow verdict waits for quiet, however long the play',
+		plain.history().length === 0 && plain.level() === 0,
+		trail(plain),
+	);
+	const sim = device();
+	sim.play(2 * RULES.windowFrames, at(36), SLOW_MS, FIELD);
+	check(
+		'with it, two slow windows step down on the frame that decides, mid-play',
+		sim.switchedAt[0] === 2 * RULES.windowFrames &&
+			sim.level() === 1 &&
+			sim.history()[0]?.reason === 'slow',
+		`at ${sim.switchedAt[0]}; ${trail(sim)}`,
+	);
+	// The trial at level 1 does not help: its revert is a step up and waits.
+	sim.play(10 * RULES.windowFrames, at(36), SLOW_MS, FIELD);
+	check('a revert of a step down (up) does not land mid-play', sim.level() === 1, trail(sim));
+	const before = sim.frames;
+	sim.idle(RULES.quietFrames);
+	check(
+		'it lands on the 20th quiet frame',
+		sim.level() === 0 &&
+			sim.history()[1]?.reason === 'no gain' &&
+			sim.switchedAt[1] === before + RULES.quietFrames,
+		trail(sim),
+	);
+}
+{
+	const hot = at(36, 0);
+	const sim = device();
+	sim.play(2 * RULES.windowFrames, hot, SLOW_MS, FIELD);
+	sim.play(40 * RULES.windowFrames, hot, SLOW_MS, FIELD);
+	const decided = sim.controller.snapshot();
+	check(
+		'a step up (headroom) never lands mid-play',
+		sim.level() === 1 && decided.history.length === 1 && decided.trials.length === 1,
+		trail(sim),
+	);
+	sim.idle(RULES.quietFrames);
+	check('it lands at the next quiet', sim.history()[1]?.reason === 'headroom', trail(sim));
+	sim.idle(RULES.settleFrames);
+	const playFrom = sim.frames;
+	sim.play(2 * RULES.windowFrames, hot, SLOW_MS, FIELD);
+	const back = sim.history()[2];
+	check(
+		'the step up that goes slow steps back down at once, mid-play',
+		back?.reason === 'slow again' &&
+			back.to === 1 &&
+			sim.level() === 1 &&
+			sim.switchedAt[2] === playFrom + RULES.windowFrames,
+		`at ${sim.switchedAt[2] - playFrom}; ${trail(sim)}`,
+	);
+	const plain = device();
+	plain.play(2 * RULES.windowFrames, hot);
+	plain.idle(RULES.quietFrames);
+	plain.play(40 * RULES.windowFrames, hot);
+	plain.idle(RULES.quietFrames);
+	check(
+		'the same verdicts without downAnytime, each landing at a quiet',
+		trail(plain) === trail(sim).split(', ').slice(0, 2).join(', '),
+		`${trail(plain)} vs ${trail(sim)}`,
+	);
+}
+{
+	// A step up held for quiet does not block a step down when the level then turns slow.
+	const hot = at(36, 0);
+	const held = (state: QualityFrame) => {
+		const sim = device();
+		sim.play(2 * RULES.windowFrames, hot, SLOW_MS, FIELD);
+		sim.play(40 * RULES.windowFrames, hot, SLOW_MS, FIELD);
+		sim.play(6 * RULES.windowFrames, at(36), SLOW_MS, state);
+		return sim;
+	};
+	const field = held(FIELD);
+	check(
+		'a slow level drops the held step up and steps down mid-play',
+		field.level() === 2 &&
+			field.history().length === 2 &&
+			field.history()[1]?.reason === 'slow' &&
+			field.history()[1]?.from === 1,
+		trail(field),
+	);
+	field.idle(RULES.quietFrames);
+	check(
+		'the dropped step up does not land at the next quiet',
+		!field.history().some((s) => s.reason === 'headroom'),
+		trail(field),
+	);
+	const plain = held(PLAYING);
+	plain.idle(RULES.quietFrames);
+	check(
+		'without downAnytime the held step up is kept and lands at the quiet',
+		plain.history()[1]?.reason === 'headroom',
+		trail(plain),
+	);
+}
+
 console.log('\nstepping up');
 {
 	// Idle stretches longer than the settle, so every played frame counts and windows line up.
@@ -1285,6 +1395,45 @@ console.log('\nthe effects wiring');
 	untouched();
 	check('teardown at full effects calls neither', calls.length === 0, calls.join(', '));
 	undo();
+	Reflect.deleteProperty(globalThis, 'document');
+}
+
+{
+	// The game's gate reaches the controller: a play field's `downAnytime` steps down mid-play, a
+	// game that does not set it waits for quiet as before.
+	type Tick = (ticker: { elapsedMS: number }) => void;
+	Object.defineProperty(globalThis, 'document', {
+		value: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
+		configurable: true,
+	});
+	const levelAfterPlay = (downAnytime: boolean | undefined) => {
+		const ticks = new Set<Tick>();
+		const app = {
+			renderer: { resolution: 2 },
+			ticker: { add: (fn: Tick) => ticks.add(fn), remove: (fn: Tick) => ticks.delete(fn) },
+		};
+		const undo = configureRenderQuality({
+			adaptive: true,
+			measuring: () => true,
+			quiet: () => false,
+			...(downAnytime === undefined ? {} : { downAnytime }),
+		});
+		const release = installRenderQuality(
+			app as unknown as Parameters<typeof installRenderQuality>[0],
+			{ tier: 'full', msaa: true },
+		);
+		for (let f = 0; f < 4 * RULES.windowFrames; f++)
+			for (const tick of ticks) tick({ elapsedMS: f % 10 < 3 ? SLOW_MS : FRAME_60 });
+		const index = renderQualitySnapshot()?.level.index;
+		release();
+		undo();
+		return index;
+	};
+	check('configured with downAnytime, a step down lands mid-play', levelAfterPlay(true) === 1);
+	check(
+		'configured without it (or false), nothing lands mid-play',
+		levelAfterPlay(undefined) === 0 && levelAfterPlay(false) === 0,
+	);
 	Reflect.deleteProperty(globalThis, 'document');
 }
 
