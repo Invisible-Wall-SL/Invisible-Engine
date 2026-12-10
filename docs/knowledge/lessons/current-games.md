@@ -6,6 +6,15 @@ It covers the regression harness ([playtest/current-games.md](../../playtest/cur
 play-QA ([status/playtester.md](../../status/playtester.md)) and runtime traps that hit every game.
 Traps of one game type live in its family file, e.g. [lines](../families/lines.md).
 
+### A game failed on main and every PR, stuck behind a new tap-to-continue intro
+- **Symptom:** `getting-hot`: `line-win: step 5 (spinUntilWin): not reached`, `featureIntro` on top.
+- **Cause:** its republish (contract, deal unchanged) added a `featureIntro`/`featureOutro` held by
+  `showContainer{awaitComplete}` until a tap; seeded spin 3 shows it, and `play.mjs` never tapped.
+- **Fix:** tap each `tapHeldScreens` once: `spinUntilWin` always, `step`/`until` on `tapHeld: true`.
+- **Guard:** `scripts/current-games/play.fixture.mjs`. A live game stalled behind a screen: diff its
+  snapshots' `flowV2` for a new `awaitComplete` before blaming the contract.
+- **PR:** #2115 (2026-12-09) · source: `docs/status/engine.md`
+
 ### A render shard died at its limit with no screen changed
 - **Symptom:** run 43370261063: `render (1)` cancelled at 45 min on a runner 2x slower (its push run:
   24 min); the report failed it. Run 43354641488 had shards from 11.7 to 41 min.
@@ -151,7 +160,8 @@ Traps of one game type live in its family file, e.g. [lines](../families/lines.m
 - **Cause:** a hidden tab freezes rAF; `__PIXI_APP__.ticker.update()` moves Pixi, not Svelte's
   raf; `setBoardOverride` is a board LAYOUT override, not an outcome pin.
 - **Fix:** walk `window.__PIXI_APP__` (depth 12+); `?ie_determinism=<seed>` + `__IE_DETERMINISM__`
-  steps every clock; pin outcomes on the mock (`FORCE_TRIGGER=1`, `BIG_WIN=1`, `…/force?beat=`).
+  steps every clock; pin outcomes on the mock (`FORCE_TRIGGER=1`, `BIG_WIN=1`, `…/force?beat=`);
+  read `state-shared` via `packages/state-shared/index.ts`: a raw `/@fs/…` import is a duplicate.
 - **Guard:** none; recipes in `apps/lines/src/game/determinism.ts` and `scripts/playtest/`.
 - **PR:** not recorded (2026-10-27, rebuilt) · source: `docs/status/playtester.md`
 
@@ -286,15 +296,3 @@ Traps of one game type live in its family file, e.g. [lines](../families/lines.m
   loads in a Web Worker, cross-origin without `Timing-Allow-Origin` (`transferSize: 0`).
 - **Fix / guard:** resolve each sheet's pages against the deploy and fetch them; measure first.
 - **PR:** not recorded (2026-09-23) · source: `docs/status/engine.md`
-
-### The Buy Feature button was missing only on phones
-- **Symptom:** no Buy Feature on phones since #179; desktop fine.
-- **Cause:** `?quality=low` (the iPhone tier) loads KTX2 atlases; a small page earned no `.ktx2`
-  twin and kept a name `PageStore` had moved to `_pages/`, so one 404 failed the whole rig bundle.
-- **Fix:** every page is rewritten to its stored path (`apps/launcher-api/src/lib/server/rig.ts`).
-- **Guard:** `pnpm check:page-store` claim 8. Load `?quality=low` when checking a game.
-- **PR:** #778 (2026-09-23) · source: `docs/status/engine.md`
-
-### Page state read from a source import disagreed with the game
-- **Symptom / cause:** a probe read every `state-shared` flag false: a raw `/@fs/…` import loads a
-  DUPLICATE module; use `packages/state-shared/index.ts` (2026-07-30, `status/playtester.md`).
