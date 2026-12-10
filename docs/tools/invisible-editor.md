@@ -1845,15 +1845,16 @@ on WebGL1 it changes nothing. ▶ previews with the switch as it is.
 
 ### Game Settings → Boot splash
 
-The right panel's **Game Settings** section carries this game's own boot splash —
-the second pre-game screen, shown after the engine mark (which is set once for
-the whole pipeline in Admin → Settings and is not editable here). It replaced the
-"Add Your Loader" placeholder.
+The right panel's **Game Settings** section carries this game's own boot splash,
+the mark shown once the game has loaded, just before the game starts. Boot runs: the
+Invisible Wall bar (connecting to R2) → the engine mark (set once for the whole pipeline
+in Admin → Settings and not editable here, shown while the engine starts) → the game's
+own loading screen and bar → this game splash → the game. It replaced the "Add Your
+Loader" placeholder.
 
 Pick a **rig** from the project's rig library (shared bundles are offered too,
 marked `(shared)`), an **Animation**, a **Background**, and a **Size**.
-`— none —` skips the game splash so boot goes straight from the engine mark into
-the game.
+`— none —` skips the game splash so the game starts as soon as it has loaded.
 
 **Size** multiplies the automatic fit rather than setting an absolute size —
 `1.00×` is the mark scaled to sit inside a safe box, so the same value holds on

@@ -260,8 +260,8 @@ clears it, then asks the test server to re-read its list.
 
 ### Admin → Settings → Engine boot mark
 
-The rig that opens **every** game — the engine's own logo, shown before the
-game's own splash. This is what replaced the Invisible Engine loader, so it is
+The rig that opens **every** game — the engine's own logo, shown while the engine
+starts, between the Invisible Wall bar and the game's own loading screen. This is what replaced the Invisible Engine loader, so it is
 deliberately admin-owned: a client editing their project cannot change it.
 
 Pick a bundle from the **shared** rig library (`_shared/spines/`), then set:
