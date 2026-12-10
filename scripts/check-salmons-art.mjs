@@ -3,7 +3,7 @@
 //   (`sheets/frames.ts`, made by scripts/salmons/build-art.py), inside its page, and each page and
 //   tile is a WebP of the size its frames say;
 // - the pages ship as files of their own: config-vite never inlines them (`SALMONS_ART_RE`);
-// - only a Salmons room reaches them: `engine-layout/salmons-art` is imported in one place, lazily
+// - only a Salmons room reaches them: `engine-layout/salmons-art` is imported in one shipped place, lazily
 //   (`apps/lines` `game/online.ts` `FIELD_ART`, under the `salmonsRiver` generator), and neither
 //   engine-layout entry exports it.
 // - the bloodstains (`blood.ts`, `GuiltyForever/Salmon-` PR #8) are the old client's: its numbers,
@@ -185,9 +185,14 @@ check('config-vite never inlines a page or a tile', () => {
 });
 
 /** Every source file under `dir` (no node_modules, builds or caches). */
+// A package's `scripts/` holds its gates, never bundled, so a gate may read the art directly.
 function sources(dir, out = []) {
 	for (const entry of readdirSync(dir)) {
-		if (['node_modules', 'build', '.svelte-kit', 'dist', '.cache', '.turbo'].includes(entry))
+		if (
+			['node_modules', 'build', '.svelte-kit', 'dist', '.cache', '.turbo', 'scripts'].includes(
+				entry,
+			)
+		)
 			continue;
 		const path = join(dir, entry);
 		if (statSync(path).isDirectory()) sources(path, out);
