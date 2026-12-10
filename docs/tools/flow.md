@@ -395,6 +395,23 @@ reels — where `cameraEffect` moves the whole game. There are two ways to fire 
   element back at rest. An exit effect (pop out, fade out, dissolve out, burn to ashes, melt, crash, crumble, shatter, dissolve to particles) leaves the
   element hidden until then.
 
+- **Pack reveal** — open a card pack on a placed **Pack Reveal** component
+  ([design](../design/pack-reveal.md)), in any slot kind:
+  - **`packRevealOpen`** — **target** is the component's **name** param (`packReveal` unless you
+    changed it; leave it empty when the screen has only one). **cards** is a list of `RevealCard`
+    (`id`, `name`, `image`, `rarity`, `value`, `foilMask`), one pack per card: wire it from the
+    event that carries the cards. `image` is a URL or an art key of the project; `rarity` must
+    equal one of the component's rarity ids. **auto** slices, flips and moves on without the
+    player; **holdOnReveal** stays on each card until a **`packRevealNext`**; **blocking** waits
+    until the last pack has left.
+  - **`packRevealNext`** leaves the revealed card. **`packRevealSkip`** jumps to the current
+    pack's card, and on a revealed card moves on. The player's stop press also cuts to the card.
+  - Events back: **`packRevealSliced`** (`index`), **`packRevealTeased`** (`index`, `step`,
+    `rarity`), **`packRevealRevealed`** (`index`, `id`, `rarity`, `value`) and
+    **`packRevealDone`** (`count`), each with the component's name as `target`.
+  - The game's turbo shortens every beat. No such component in the showing screen, or an empty
+    list, does nothing.
+
 An unknown target or kind does nothing, as an unknown `cameraEffect` kind does. A target that is
 not on screen when the action runs does nothing either. On `stage`, exit, enter, motion-only and
 break kinds do not play, and at most two effects (four filters in all) play there at once. With
