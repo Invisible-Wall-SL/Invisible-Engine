@@ -51,7 +51,7 @@
 // `treeProp` (its trunk compiled into `arcade.online.props`), the page booting the wading's own
 // config, so it plays and draws the room's trees. Beside a trunk with nothing else round it, he is
 // stood in front of it and walks up into it (ArrowUp, up the river), then behind it and walks down
-// into it: the room never has him in the trunk, and the page draws him over the tree in front and
+// into it: the room never has his foot in the trunk, and the page draws him over the tree in front and
 // under it behind (the spawn layer's own order, read off the stage); each is screenshot.
 //
 // `--bridge-art` plays ONE room too (prop components, painted art, 2026-11-27): page BA, a
@@ -134,7 +134,11 @@ import { deflateSync } from 'node:zlib';
 import { PNG } from 'pngjs';
 
 import { generatedOnlineGame } from '../../packages/engine-mechanics/src/onlineGenerators.js';
-import { salmonsConfig, salmonsRiver } from '../../packages/engine-mechanics/src/salmons.js';
+import {
+	FOOTPRINT_FEET,
+	salmonsConfig,
+	salmonsRiver,
+} from '../../packages/engine-mechanics/src/salmons.js';
 import {
 	SALMONS_MAP,
 	SALMONS_MAP_SEED,
@@ -1811,7 +1815,8 @@ play: try {
 		}
 		const cx = trunk.x + trunk.w / 2;
 		const cy = trunk.y + trunk.h / 2;
-		const half = { x: 28, y: 44 };
+		/** What a trunk stops: his foot, half a cell square at his place (not his 56×88 body). */
+		const half = { x: FOOTPRINT_FEET / 2, y: FOOTPRINT_FEET / 2 };
 		/** The spawn layer as the page draws it: its pieces among the players (the trees), and the
 		 *  rest (the players), each with its place, zIndex and index in the container. */
 		const layerOf = () =>
@@ -1876,7 +1881,7 @@ play: try {
 			seen[name] = { stood, held, inside, path, at, screen, drawn, layer: await layerOf() };
 		}
 		verdict(
-			'…walking into the trunk from the front and from behind, the room never has him in it',
+			'…walking into the trunk from the front and from behind, the room never has his foot in it',
 			seen.front.stood &&
 				seen.behind.stood &&
 				!seen.front.inside.length &&

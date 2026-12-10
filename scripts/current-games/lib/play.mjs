@@ -6,15 +6,16 @@
 // Ops (one object per step, `op` names it):
 //   waitFor  { until, maxFrames, fallback }   the page's own waitFor (`until`: screen/inSet/idle/
 //                                   loaded/playerIn/winLevel), stepped in-page with one draw
-//   until    { until, maxFrames, batch = 10, fallback }   step in `batch`-frame slices until a
-//                                   harness-side test holds — adds `winLevelIn: [..]`, `winAbove: n`,
-//                                   `cue: name` (a Flow v2 cue the probe records after this op
-//                                   starts; the cue's own frame becomes the anchor), `anyOf: [..]`.
+//   until    { until, maxFrames, batch = 10, fallback, tapHeld }   step in `batch`-frame slices
+//                                   until a harness-side test holds — adds `winLevelIn: [..]`,
+//                                   `winAbove: n`, `cue: name` (a Flow v2 cue the probe records
+//                                   after this op starts; the cue's own frame becomes the anchor),
+//                                   `anyOf: [..]`.
 //                                   `fallback: true` carries on at `maxFrames` instead of failing
 //                                   (a project whose win ladder has other aliases): still the same
 //                                   frame on both sides, and for a `cue` that frame is the anchor
-//   step     { frames, from }       N frames; `from: 'cue'` steps to the last `until` cue's anchor
-//                                   + N, failing if that frame is already behind
+//   step     { frames, from, tapHeld }   N frames; `from: 'cue'` steps to the last `until` cue's
+//                                   anchor + N, failing if that frame is already behind
 //   space                           a two-frame Space tap (spin from idle, tap past a hold)
 //   hold  { key, frames }           hold a key (`ArrowLeft`, `ArrowRight`) for N frames, then let
 //                                   go (an arcade game steers while its key is down)
@@ -22,7 +23,8 @@
 //   force    { beat }               hold a forced beat for this session's next round (`…/force`)
 //   settle   { maxFrames, tapEvery }   step until idle, tapping every `tapEvery` frames
 //   spinUntilWin { maxSpins }      spin until a spin shows a win (the seed decides which); stops
-//                                   on the first frame the win is on show
+//                                   on the first frame the win is on show. Taps every tap-held
+//                                   screen its spins show, as the player spinning for a win does
 //   tap   { cell: [reel, row] }    a match-3 board: press and release the cell (select it, or swap
 //                                   it with the selected neighbour), then wait for the board
 //   swap  { from: [r, w], to: [r, w] | legal: true|false, maxFrames }   a match-3 board: drag from
@@ -35,14 +37,38 @@
 //                                   Both take `orUntil` (an `until` test): a move whose flow holds
 //                                   it (a round-over screen waiting on its tap) ends there instead
 //   capture  { screen }             screenshot + the probe state at that frame
+//
+// A TAP-HELD screen is a container the game's own Flow shows with `showContainer{awaitComplete}`
+// (a feature intro or outro that waits on "tap to continue"), on show while a round runs. Nothing
+// but a tap releases it, so a wait that never taps stalls behind it. `tapHeld: true` on `until` or
+// `step` taps each such screen once, at the first `TAP_BATCH`-frame slice it is up in, as a player
+// does; the frames keep their count, and a game whose Flow holds nothing steps as before.
 
 import { canSwap, createBoard, findMoves } from '../../../packages/engine-mechanics/src/board.js';
 
 const DEFAULT_MAX_FRAMES = 3600;
 /** Frames a scripted swap's drag takes, press to release. */
 const DRAG_FRAMES = 6;
+/** The slice a `tapHeld` wait looks for a tap-held screen in, as `until`'s default batch. */
+const TAP_BATCH = 10;
+/** Frames a Space tap takes (`space`). */
+const TAP_FRAMES = 2;
 
 class ScriptError extends Error {}
+
+/**
+ * The containers the game's Flow (`runtime.json`'s `flowV2`) shows with
+ * `showContainer{awaitComplete}`: its top graph's and each mode's, as the runtime's
+ * `awaitCompleteContainerIds` (packages/engine-flow-v2) reads them.
+ */
+export const tapHeldScreens = (flowV2) => [
+	...new Set(
+		[flowV2?.graph, ...Object.values(flowV2?.modes ?? {}).map((mode) => mode?.graph)]
+			.flatMap((graph) => graph?.nodes ?? [])
+			.filter((node) => node.kind === 'showContainer' && node.awaitComplete === true)
+			.map((node) => node.ref),
+	),
+];
 
 // Cues the probe recorded after `since` (the state an `until` op started from): later frames, and
 // any at its frame past the ones it already listed (an I/O answer between frames records there).
@@ -97,29 +123,63 @@ export const pickSwap = (cells, legal, minRun) => {
 /**
  * `page` is `openPage()`'s handle, `draw` the scenario's draw mode (`last` or the canary's
  * `every`), `force(beat)` posts to the game's mock, `capture(screen, state)` stores a screenshot,
- * `note(text)` reports how a `cue` anchor was set (the cue's frame, or the fallback's).
+ * `note(text)` reports how a `cue` anchor was set (the cue's frame, or the fallback's), `held` the
+ * containers the game's Flow holds for a tap (`tapHeldScreens`).
  */
-export async function playScenario(scenario, { page, draw, force, capture, trace, note }) {
+export async function playScenario(
+	scenario,
+	{ page, draw, force, capture, trace, note, held = [] },
+) {
 	const api = (call) => page.evaluate(`window.__IE_DETERMINISM__.${call}`);
 	const state = () => api('state()');
 	const step = (frames) => api(`step(${Number(frames)}, { draw: '${draw}' })`);
 	const space = async () => {
 		await page.key('keyDown');
-		await step(2);
+		await step(TAP_FRAMES);
 		await page.key('keyUp');
 	};
 	const waitFor = async (until, maxFrames = DEFAULT_MAX_FRAMES) => {
 		const r = await api(`waitFor(${JSON.stringify({ ...until, maxFrames, draw })})`);
 		return r.ok ? r.state : null;
 	};
-	const until = async (test, maxFrames = DEFAULT_MAX_FRAMES, batch = 10) => {
+	const heldIds = new Set(held);
+	const tapped = new Set();
+	/** The tap-held screen `s` shows during a round and not yet tapped since it showed, if any. */
+	const untapped = (s) => {
+		for (const id of tapped) if (!s.screens.includes(id)) tapped.delete(id);
+		return s.idle ? undefined : s.screens.find((id) => heldIds.has(id) && !tapped.has(id));
+	};
+	const tapHeld = async (id) => {
+		tapped.add(id);
+		await space();
+	};
+	const until = async (
+		test,
+		maxFrames = DEFAULT_MAX_FRAMES,
+		batch = TAP_BATCH,
+		tapping = false,
+	) => {
 		const since = await state();
 		for (let ran = 0; ; ran += batch) {
 			const s = ran ? await state() : since;
 			s.fresh = cuesSince(since, s);
 			if (matches(test, s)) return s;
 			if (ran >= maxFrames) return null;
+			const held = tapping ? untapped(s) : undefined;
+			if (held) await tapHeld(held);
 			await step(batch);
+		}
+	};
+	/** Exactly `frames` frames, tapping each tap-held screen once in the slice it shows in. */
+	const stepTapping = async (frames) => {
+		if (!heldIds.size) return step(frames);
+		let s = await state();
+		const end = s.frame + frames;
+		while (s.frame < end) {
+			const id = untapped(s);
+			if (id && end - s.frame >= TAP_FRAMES) await tapHeld(id);
+			else await step(Math.min(TAP_BATCH, end - s.frame));
+			s = await state();
 		}
 	};
 	/** A board cell's centre on the page (the probe's `cellPoint`), or a script error. */
@@ -167,7 +227,7 @@ export async function playScenario(scenario, { page, draw, force, capture, trace
 				break;
 			}
 			case 'until': {
-				const s = await until(op.until, op.maxFrames, op.batch);
+				const s = await until(op.until, op.maxFrames, op.batch, op.tapHeld === true);
 				if (!s && !op.fallback) throw fail(i, op, await state());
 				if (op.until.cue === undefined) break;
 				const cue = s?.fresh.find((c) => c.cue === op.until.cue);
@@ -181,7 +241,7 @@ export async function playScenario(scenario, { page, draw, force, capture, trace
 			}
 			case 'step': {
 				if (op.from === undefined) {
-					await step(op.frames);
+					await (op.tapHeld ? stepTapping(op.frames) : step(op.frames));
 					break;
 				}
 				if (op.from !== 'cue' || anchor === undefined)
@@ -226,7 +286,12 @@ export async function playScenario(scenario, { page, draw, force, capture, trace
 				for (let n = 0; n < (op.maxSpins ?? 12) && !won; n++) {
 					await space();
 					if (!(await waitFor({ idle: false }, 600))) throw fail(i, op, await state());
-					const s = await until({ anyOf: [{ idle: true }, { winAbove: 0 }] }, 3600);
+					const s = await until(
+						{ anyOf: [{ idle: true }, { winAbove: 0 }] },
+						3600,
+						TAP_BATCH,
+						true,
+					);
 					if (!s) throw fail(i, op, await state());
 					won = s.win > 0;
 				}

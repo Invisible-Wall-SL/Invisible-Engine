@@ -64,6 +64,7 @@ function resolveFor(rigKey: string): RigBoundContent {
 			duration: b.duration,
 			speed: b.speed,
 			continuous: b.continuous,
+			stopWithAnimation: b.stopWithAnimation,
 		});
 	}
 

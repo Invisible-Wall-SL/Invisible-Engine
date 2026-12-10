@@ -90,6 +90,8 @@ export function salmonsGeometry(river: SalmonsRiver, props?: SalmonsProps): Salm
 export const WHIRLPOOL_PULL: Readonly<{ radius: number; strength: number; unit: number }>;
 /** The slide on the original's levels (`arcade.online.slide`). */
 export const SALMONS_SLIDE: Readonly<{ corner: number }>;
+/** The foot a prop's footprint stops, px a side (a zone rule's `feet`): half a cell. */
+export const FOOTPRINT_FEET: number;
 /** The original's bounds on its own levels, cells: the bank limit past the water's edge, the
  *  columns kept from the source and the sea, and a bear's reach to a waterfall. */
 export const SALMONS_BOUNDS: Readonly<{ bank: number; ends: number; fallReach: number }>;

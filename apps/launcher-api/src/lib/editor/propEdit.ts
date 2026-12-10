@@ -14,6 +14,7 @@ import {
 } from 'engine-layout';
 import {
 	PROP_MAX_FOOTPRINTS,
+	PROP_MAX_FOREST_CLEAR,
 	PROP_MAX_SNAP,
 	PROP_MAX_SOLIDS,
 	PROP_SHAPE_DEFAULTS,
@@ -28,7 +29,7 @@ import {
 	occupancySteps,
 } from 'engine-mechanics/src/salmonsRules.js';
 import type { RulesGame } from 'engine-mechanics/src/onlineRules.js';
-import { CELL } from 'engine-mechanics/src/salmonsMap.js';
+import { CELL, TREE_FOREST_CLEAR } from 'engine-mechanics/src/salmonsMap.js';
 
 /**
  * THE PROP CARD'S AND THE PROP VIEW'S EDITS (`docs/design/arcade-prop-components.md` §7 P7): pure,
@@ -271,6 +272,7 @@ export function removePropSolid(def: ComponentDef, i: number): boolean {
 	return true;
 }
 const tenth = (v: number) => Math.round(v * 10) / 10;
+const hundredth = (v: number) => Math.round(v * 100) / 100;
 function roundBox(box: SolidBox): SolidBox {
 	const x0 = tenth(Math.min(box.x, box.x + box.w));
 	const y0 = tenth(Math.min(box.y, box.y + box.h));
@@ -340,6 +342,28 @@ export function setPropFootprintBox(def: ComponentDef, i: number, box: SolidBox)
 	Object.assign(f, next);
 	return true;
 }
+/**
+ * A tree's first footprint as Fit to picture measured it (`engine-layout/tree-fit`): `box` is
+ * centred on the foot in hundredths, which {@link setPropFootprintBox}'s tenths would move off it
+ * (a 0.5 side has its corner at −0.25). Adds the footprint when there is none; its piece and
+ * characters stay.
+ */
+export function fitPropFootprint(def: ComponentDef, box: SolidBox): boolean {
+	if (def.prop?.zoneKind !== 'tree') return false;
+	const had = !!def.prop.collider.footprints?.length;
+	if (!had && addPropFootprint(def) < 0) return false;
+	const f = def.prop.collider.footprints?.[0];
+	if (!f) return false;
+	const next = {
+		x: hundredth(box.x),
+		y: hundredth(box.y),
+		w: Math.max(0.01, hundredth(box.w)),
+		h: Math.max(0.01, hundredth(box.h)),
+	};
+	if (f.x === next.x && f.y === next.y && f.w === next.w && f.h === next.h) return !had;
+	Object.assign(f, next);
+	return true;
+}
 /** Stand footprint `i` with another piece, or set whom it stops (none: the collider's). */
 export function setPropFootprint(
 	def: ComponentDef,
@@ -356,6 +380,17 @@ export function setPropFootprint(
 		else delete f.characters;
 	}
 	return JSON.stringify(f) !== before;
+}
+/** A tree's clear edge before the forest's wall, whole cells from 0 to `PROP_MAX_FOREST_CLEAR`;
+ *  the default (1) drops the field. */
+export function setPropForestClear(def: ComponentDef, cells: number): boolean {
+	const c = def.prop?.collider;
+	if (!c || def.prop?.zoneKind !== 'tree' || !Number.isFinite(cells)) return false;
+	const next = Math.min(PROP_MAX_FOREST_CLEAR, Math.max(0, Math.round(cells)));
+	if ((c.forestClear ?? TREE_FOREST_CLEAR) === next) return false;
+	if (next === TREE_FOREST_CLEAR) delete c.forestClear;
+	else c.forestClear = next;
+	return true;
 }
 export function removePropFootprint(def: ComponentDef, i: number): boolean {
 	const c = def.prop?.collider;

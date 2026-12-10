@@ -33,7 +33,8 @@
 			| 'translate'
 			| 'migrate'
 			| 'link'
-			| 'capture';
+			| 'capture'
+			| 'fit';
 		label: string;
 		onclick: () => void;
 		/** For a chevron: points down when expanded, right when folded. */
@@ -112,6 +113,10 @@
 			><path
 				d="M2.5 5.5h2.3l1-1.5h4.4l1 1.5h2.3v7h-11zM8 11a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2z"
 			/></svg
+		>
+	{:else if icon === 'fit'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path d="M9.5 3h3.5v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4" /></svg
 		>
 	{:else if icon === 'up'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>

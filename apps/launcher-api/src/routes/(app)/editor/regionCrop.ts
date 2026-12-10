@@ -1,5 +1,5 @@
 /**
- * Crop ONE atlas region out of its page as a PNG, at NATIVE resolution.
+ * Crop ONE atlas region out of its page, at NATIVE resolution: as a PNG, or as its pixels.
  *
  * `RegionThumb` draws the same geometry but CONTAIN-FITS it into a square preview box; a crop
  * that is going to be fed to an image model must be the art at its own size, so the two cannot
@@ -48,8 +48,11 @@ export function regionCropSize(region: EditorRegion): { w: number; h: number } {
 	return { w: region.origW ?? region.w, h: region.origH ?? region.h };
 }
 
-/** Crop `region` out of `set`'s page into a PNG blob at its untrimmed native size. */
-export async function cropRegionToPng(set: RegionSet, region: EditorRegion): Promise<Blob> {
+/** `region` drawn out of `set`'s page onto a canvas of its untrimmed native size. */
+async function regionCanvas(
+	set: RegionSet,
+	region: EditorRegion,
+): Promise<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }> {
 	if (!set.pageKey) throw new Error('That atlas has no page image to crop from.');
 	const img = await loadPage(regionAssetUrl(set.pageKey, set.pageVersion));
 
@@ -59,7 +62,7 @@ export async function cropRegionToPng(set: RegionSet, region: EditorRegion): Pro
 	const canvas = document.createElement('canvas');
 	canvas.width = ow;
 	canvas.height = oh;
-	const ctx = canvas.getContext('2d');
+	const ctx = canvas.getContext('2d', { willReadFrequently: true });
 	if (!ctx) throw new Error('This browser refused a 2D canvas.');
 
 	const dx = region.offX ?? 0;
@@ -76,11 +79,25 @@ export async function cropRegionToPng(set: RegionSet, region: EditorRegion): Pro
 	} else {
 		ctx.drawImage(img, region.x, region.y, pw, ph, dx, dy, region.w, region.h);
 	}
+	return { canvas, ctx };
+}
 
+/** Crop `region` out of `set`'s page into a PNG blob at its untrimmed native size. */
+export async function cropRegionToPng(set: RegionSet, region: EditorRegion): Promise<Blob> {
+	const { canvas } = await regionCanvas(set, region);
 	return await new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(
 			(blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the crop as PNG.'))),
 			'image/png',
 		);
 	});
+}
+
+/** `region`'s pixels at its untrimmed native size (its alpha read by Fit to picture). */
+export async function cropRegionToImageData(
+	set: RegionSet,
+	region: EditorRegion,
+): Promise<ImageData> {
+	const { canvas, ctx } = await regionCanvas(set, region);
+	return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
