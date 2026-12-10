@@ -41,10 +41,12 @@
 		play?: boolean;
 		/** Its clip has started on screen. */
 		onstart?: () => void;
+		/** End now: fade out if it is on screen, or skip its turn if it has not started yet. */
+		cut?: boolean;
 		oncomplete: () => void;
 	};
 
-	const { entry, assetBase, play = true, onstart, oncomplete }: Props = $props();
+	const { entry, assetBase, play = true, onstart, cut = false, oncomplete }: Props = $props();
 
 	/** Hard ceiling on one tier, however long its animation is — a looping or mis-authored
 	 * clip must not strand the player on the splash. */
@@ -172,7 +174,7 @@
 
 	$effect(() => {
 		if (!play) return;
-		if (failed) finish();
+		if (failed || cut) finish();
 		else if (ready) start?.();
 	});
 </script>
