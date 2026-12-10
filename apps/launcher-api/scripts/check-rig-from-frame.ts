@@ -814,12 +814,13 @@ const detailed = G.fillUrls(cutRoot, {
 	},
 });
 check(
-	'8b. a GPU redraw runs on RunPod serverless when the request names nowhere, on an R&D pod or the author\'s own ComfyUI when it says so, nowhere else (the Atlas Maker\'s "pod" is not a place here)',
+	'8b. a GPU redraw runs on RunPod serverless when the request names nowhere, on an R&D pod, the author\'s own ComfyUI or OpenAI when it says so, nowhere else (the Atlas Maker\'s "pod" is not a place here)',
 	G.fillRunOn(undefined) === 'serverless' &&
 		G.fillRunOn(null) === 'serverless' &&
 		G.fillRunOn('serverless') === 'serverless' &&
 		G.fillRunOn('rndPod') === 'rndPod' &&
 		G.fillRunOn('local') === 'local' &&
+		G.fillRunOn('openai') === 'openai' &&
 		G.fillRunOn('pod') === null &&
 		G.fillRunOn(1) === null,
 );

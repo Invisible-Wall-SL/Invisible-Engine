@@ -49,10 +49,12 @@ for the author to take or leave per part (`rig_frame_parts.run`'s `gpu`):
 Where it runs is the Rigger's own pick (`RUN_ON`, `target_of`), RunPod serverless unless the author
 picks otherwise — never the project's ⚙ Run generation on, which is the Atlas Maker's: serverless (the
 job body carries the graph and its images), an R&D pod that is running (its ComfyUI over HTTP, found
-through RunPod's API and sent no Cloudflare token), or the author's own ComfyUI through the tunnel. An
-HTTP target's installed model files are looked up first (a pod's ComfyUI-Manager installs the edit
-model in a subfolder) and its missing node or model fails the job before anything is spent; one
-without SAM (SAM_FILES) runs the torso's pass unchecked.
+through RunPod's API and sent no Cloudflare token), the author's own ComfyUI through the tunnel, or
+OpenAI's GPT Image (`OpenAI`: the same pass, its picture fitted to one of GPT Image's sizes and its
+mask made transparent where it may draw, the key atlas-tool's env only). An HTTP target's installed
+model files are looked up first (a pod's ComfyUI-Manager installs the edit model in a subfolder), and
+OpenAI's key and model are, so a missing node, model or key fails the job before anything is spent; a
+target without SAM (SAM_FILES; OpenAI runs none) runs the torso's pass unchecked.
 
     <client>/<project>/rig-from-frame/<job>/fill/<fill>/
         fill.json         where it runs, each part's pass, its state and the print of the canvas it
@@ -987,8 +989,26 @@ def ended_of(img: np.ndarray, after: np.ndarray, made: np.ndarray) -> float:
 # and its workers mount the network volume the R&D pods do (the edit model is on it since
 # 2026-12-02). It used to follow the project's ⚙ Run generation on, which is the Atlas Maker's
 # setting: a project set to "My computer" for its renders sent 🎨's 20 GB edit model to a laptop.
-RUN_ON = ("serverless", "rndPod", "local")
+RUN_ON = ("serverless", "rndPod", "local", "openai")
 DEFAULT_RUN_ON = "serverless"
+# OpenAI's GPT Image (`openai`): the pass sent to its image edit endpoint, not to a ComfyUI. On the
+# owner's frame 80 (a black hoodie, the arm folded across it, the hand at the chin; 2026-12-10) each of
+# 15 torso passes took the arm, hand and knee off and drew the hoodie behind them, where Qwen's best
+# wording did on 1 seed of 6, and each of 4 head passes the glasses and the hand; ~$0.05 and 18–45 s a
+# pass at medium (high: the same picture for ~20 % more and twice the time).
+OPENAI_KEY_ENV = "OPENAI_IMAGE_API_KEY"
+OPENAI_BASE = "https://api.openai.com/v1"
+OPENAI_MODEL = "gpt-image-2.6-sunburst"
+OPENAI_QUALITY = "medium"
+OPENAI_SIZES = ((1024, 1024), (1024, 1536), (1536, 1024))
+OPENAI_TIMEOUT = 300.0
+OPENAI_TRIES = 3
+# Its prompt is its mask (OpenAI: "entirely prompt-based"): it is told where to draw. Unnamed, its
+# light went flat where it drew; named, it kept the frame's warm rim light.
+OPENAI_ASK = (" Change only the area the mask leaves transparent, and match the light, rim light and "
+              "shading of the picture round it.")
+NO_OPENAI_KEY = (f"atlas-tool has no OpenAI key ({OPENAI_KEY_ENV}): redraw on RunPod serverless, or ask "
+                 "an admin to set it on Railway.")
 # What an R&D pod is sent: never the shared tunnel's Cloudflare Access token, which belongs to our
 # own ComfyUI and must not reach RunPod's hosts.
 POD_HEADERS = {"User-Agent": comfy.USER_AGENT}
@@ -1010,6 +1030,10 @@ def target_of(run_on: str, user: str) -> dict:
         return {"transport": "http", "runOn": "rndPod", "pod": pod["id"], "user": user or ""}
     if run_on == "local":
         return {"transport": "http", "runOn": "local", "user": user or ""}
+    if run_on == "openai":
+        if not openai_key():
+            raise ValueError(NO_OPENAI_KEY)
+        return {"transport": "openai", "runOn": "openai", "model": OPENAI_MODEL, "user": user or ""}
     raise ValueError("runOn is " + ", ".join(RUN_ON) + ".")
 
 
@@ -1061,6 +1085,8 @@ def transport_for(target: dict):
         raise RuntimeError("a patch fill runs on no GPU")
     if target.get("transport") == "serverless":
         return Serverless()
+    if target.get("transport") == "openai":
+        return OpenAI()
     if target.get("runOn") == "rndPod":
         pod = str(target.get("pod") or "")
         base = pod_base(pod) if pod else None
@@ -1250,6 +1276,146 @@ class Serverless:
         import batch_atlas
 
         batch_atlas.runpod_cancel(ref["jobId"], ref.get("endpoint") or "")
+
+
+def openai_key() -> str:
+    """atlas-tool's OpenAI key (OPENAI_IMAGE_API_KEY), read when it is needed; "" for none."""
+    return (os.environ.get(OPENAI_KEY_ENV) or "").strip()
+
+
+def openai_fit(w: int, h: int) -> tuple[tuple[int, int], tuple[int, int, int, int]]:
+    """Where a pass's picture (`w` × `h`) goes in a GPT Image request: the size of OPENAI_SIZES
+    nearest its shape (a limb's is past the 3:1 a free size may be), and the box `(x, y, w, h)` it is
+    scaled into there, centred, white round it."""
+    W, H = min(OPENAI_SIZES, key=lambda s: abs(math.log(s[0] / s[1] * h / w)))
+    k = min(W / w, H / h)
+    sw, sh = min(W, max(1, round(w * k))), min(H, max(1, round(h * k)))
+    return (W, H), ((W - sw) // 2, (H - sh) // 2, sw, sh)
+
+
+def openai_request(shown: bytes, mask: bytes) -> tuple[bytes, bytes, list[int]]:
+    """A pass as GPT Image takes it: its picture fitted (`openai_fit`) on white, and a mask the same
+    size, transparent where the pass's own mask lets it draw (any strength past 0), opaque elsewhere;
+    and `[w, h, x, y, sw, sh]`, where the picture went (`openai_answer`)."""
+    rgb = picture(shown)
+    h, w = rgb.shape[:2]
+    (W, H), (x, y, sw, sh) = openai_fit(w, h)
+    page = np.full((H, W, 3), 255, np.uint8)
+    page[y:y + sh, x:x + sw] = _resized(rgb, (sw, sh))
+    m = np.array(Image.open(io.BytesIO(mask)).convert("L")) > 0
+    edit = cv2.resize(m.astype(np.uint8), (sw, sh), interpolation=cv2.INTER_NEAREST) > 0
+    alpha = np.full((H, W), 255, np.uint8)
+    alpha[y:y + sh, x:x + sw][edit] = 0
+    return _png(page), _png(np.dstack([np.full((H, W, 3), 255, np.uint8), alpha])), [w, h, x, y, sw, sh]
+
+
+def openai_answer(blob: bytes, at: list[int]) -> bytes:
+    """GPT Image's picture back at the size of the pass's own (`at` from `openai_request`), as PNG."""
+    w, h, x, y, sw, sh = at
+    (W, H), _box = openai_fit(w, h)
+    rgb = picture(blob)
+    if rgb.shape[:2] != (H, W):
+        rgb = cv2.resize(rgb, (W, H), interpolation=cv2.INTER_AREA)
+    return _png(_resized(rgb[y:y + sh, x:x + sw], (w, h)))
+
+
+def openai_error(e: Exception) -> str:
+    """What OpenAI's refusal says, for the author: its own message, the key never in it."""
+    if isinstance(e, HTTPError):
+        try:
+            err = json.loads(e.read().decode("utf-8", "replace")).get("error") or {}
+        except (ValueError, OSError, AttributeError):
+            err = {}
+        said = str(err.get("message") or e.reason or "")
+        if e.code == 401:
+            return f"OpenAI refused atlas-tool's key ({OPENAI_KEY_ENV}): it was revoked or mistyped"
+        return f"OpenAI answered {e.code}: {said}"[:300]
+    return f"OpenAI did not answer ({str(e)[:200]})"
+
+
+class OpenAI:
+    """OpenAI's image edit endpoint (GPT Image, OPENAI_MODEL at OPENAI_QUALITY), the key atlas-tool's
+    env only (OPENAI_IMAGE_API_KEY). It is handed the pass the graph states — its picture, its mask
+    and its instruction, OPENAI_ASK added — so every target is given the same pass; it masks by its
+    prompt, not exactly, which costs nothing here, as only the made pixels are taken. It answers in
+    the same request: `submit` waits for the picture (20–45 s) and `poll` hands it over. A container
+    that restarts in between has lost it, and the pass is sent again (`Lost`)."""
+
+    kind = "openai"
+
+    def __init__(self) -> None:
+        self._got: dict[str, tuple[bytes, dict]] = {}
+
+    def _call(self, req: Request) -> dict:
+        last: Exception | None = None
+        for i in range(OPENAI_TRIES):
+            try:
+                with urlopen(req, timeout=OPENAI_TIMEOUT) as r:
+                    return json.loads(r.read())
+            except HTTPError as e:
+                if e.code not in (429, 500, 502, 503, 504) or i == OPENAI_TRIES - 1:
+                    raise RuntimeError(openai_error(e)) from e
+                last = e
+            except (URLError, OSError) as e:
+                last = e
+            if i < OPENAI_TRIES - 1:
+                _sleep(5.0 * (i + 1))
+        raise RuntimeError(openai_error(last or RuntimeError("no answer")))
+
+    def models(self, files: dict = MODELS, node_needed: str = EDIT_NODE) -> dict:
+        """The graph's model names (the graph states the pass; OpenAI runs none of them), once OpenAI
+        has taken the key and has OPENAI_MODEL for it. Any other `files` (SAM's) are `Missing`: OpenAI
+        runs no ComfyUI node, so the torso's pass runs unchecked by SAM."""
+        if files is not MODELS:
+            raise Missing(f"OpenAI runs no {node_needed}")
+        key = openai_key()
+        if not key:
+            raise Missing(NO_OPENAI_KEY)
+        try:
+            self._call(Request(f"{OPENAI_BASE}/models/{OPENAI_MODEL}",
+                               headers={"Authorization": f"Bearer {key}"}))
+        except RuntimeError as e:
+            raise Missing(str(e)) from e
+        return {field: name for (_node, field), name in MODELS.items()}
+
+    def submit(self, g: dict, images: dict) -> dict:
+        key = openai_key()
+        if not key:
+            raise RuntimeError(NO_OPENAI_KEY)
+        image, mask, at = openai_request(images[g["load"]["inputs"]["image"]],
+                                         images[g["mask_img"]["inputs"]["image"]])
+        (W, H), _box = openai_fit(at[0], at[1])
+        b = uuid.uuid4().hex
+        fields = {"model": OPENAI_MODEL, "quality": OPENAI_QUALITY, "size": f"{W}x{H}", "n": "1",
+                  "prompt": g["pos"]["inputs"]["prompt"] + OPENAI_ASK}
+        body = b"".join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                        for k, v in fields.items())
+        for name, data in (("image", image), ("mask", mask)):
+            body += (f'--{b}\r\nContent-Disposition: form-data; name="{name}"; filename="{name}.png"\r\n'
+                     "Content-Type: image/png\r\n\r\n").encode() + data + b"\r\n"
+        body += f"--{b}--\r\n".encode()
+        t0 = _now()
+        got = self._call(Request(f"{OPENAI_BASE}/images/edits", data=body, method="POST", headers={
+            "Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={b}"}))
+        try:
+            blob = base64.b64decode(got["data"][0]["b64_json"])
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise RuntimeError("OpenAI answered no picture") from e
+        u = got.get("usage") or {}
+        usage = {"seconds": round(_now() - t0, 3), "inputTokens": int(u.get("input_tokens") or 0),
+                 "outputTokens": int(u.get("output_tokens") or 0)}
+        rid = uuid.uuid4().hex
+        self._got[rid] = (openai_answer(blob, at), usage)
+        return {"openai": rid}
+
+    def poll(self, ref: dict) -> tuple[str, object, dict | None]:
+        got = self._got.pop(str(ref.get("openai") or ""), None)
+        if got is None:
+            raise Lost("this container has no answer from OpenAI for the pass (it restarted)")
+        return "done", got[0], got[1]
+
+    def cancel(self, ref: dict) -> None:
+        self._got.pop(str(ref.get("openai") or ""), None)
 
 
 # --- records ---------------------------------------------------------------------------------------
@@ -1784,11 +1950,11 @@ def _pass(key: str, root: str, part: str, transport, models: dict | None, hold: 
 
 
 def _summed(before: dict | None, now: dict) -> dict:
-    """A part's billed time over its passes so far: each pass's seconds added up."""
+    """A part's billed use over its passes so far: each pass's seconds (and OpenAI's tokens) added up."""
     if not isinstance(before, dict):
         return now
     out = {**now}
-    for k in ("seconds", "executionSeconds", "delaySeconds"):
+    for k in ("seconds", "executionSeconds", "delaySeconds", "inputTokens", "outputTokens"):
         if isinstance(before.get(k), (int, float)) and isinstance(now.get(k), (int, float)):
             out[k] = round(float(before[k]) + float(now[k]), 3)
     return out
