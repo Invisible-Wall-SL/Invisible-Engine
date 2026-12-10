@@ -7,6 +7,19 @@ embed loader `scripts/build-embed.mjs` (a delivery's `game.js`, on the partner's
 page-level overlays (`PerfHud`). Traps that hit every game in play: [current-games.md](current-games.md).
 The runtime's rendering (`pixi-svelte`, render quality): [engine.md](engine.md).
 
+### The game's loading bar never showed, and sat at 0% through most of the load
+
+- **Symptom:** owner, 2026-12-09: no game's own loading bar is ever seen, runtime or build; the
+  shell's bar holds 0% for ~5 s of a ~6 s load (`getting-hot`).
+- **Cause:** the `app.html` cover lifted at `stateApp.loaded`, the moment the bound `LoadingBar`
+  hides; `AssetsLoader` counted only the non-preload wave, and every authored asset preloads.
+- **Fix:** the bar reports itself drawn (`stateApp.loadingBarShown`), the shell turns see-through
+  on `reveal()` while still taking the pointer, and both waves count; a continue tap waits for
+  `loaded`.
+- **Guard:** none automated (a boot timeline needs a browser): load a game with its loading screen
+  and watch the bar fill before the cover leaves.
+- **PR:** branch `claude/project-thread-1t5nkt` (2026-12-09) · source: `docs/status/engine.md`
+
 ### A profiler reading stored a published game's read token
 
 - **Symptom:** a `perf: 9` reading from a published game could keep the project's read token in

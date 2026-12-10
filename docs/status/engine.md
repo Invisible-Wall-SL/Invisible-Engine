@@ -640,6 +640,29 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-09 — **The game's own loading bar is seen, and counts the whole load** (owner: "I never
+  see that loading bar in any game"; branch `claude/project-thread-1t5nkt`; a runtime release on
+  merge). Measured before: the `app.html` cover stayed up until `stateApp.loaded`, the moment the
+  bound `LoadingBar` hides (`{#if !loaded}`) and a `completeOnLoaded` screen swaps, so the bar
+  drew only under the cover; and `AssetsLoader` counted only the second wave, so the bar sat at 0%
+  through the preloads (every authored sheet, font, rig, symbol): ~5 s of a ~6 s load on
+  `getting-hot`. The GPU warm-up itself already ran under the bar, before `loaded`.
+  - **Progress** (`AssetsLoader.svelte`): both waves count, by asset, into the asset share (85%);
+    the warm-up keeps the last 15%.
+  - **Hand-over** (`LoadingBar.svelte`, `Game.svelte`, `app.html`): the bar sets
+    `stateApp.loadingBarShown` two frames after it mounts; while the loading screen is the top
+    screen that calls the shell's new `reveal()`, which makes the cover see-through but keeps it
+    taking the pointer. `done()` still waits for `loaded`, so `whenDone` (the boot-splash marks)
+    is unchanged. A game with no bar on its loading screen keeps the cover until `loaded`.
+  - **No early continue** (`TapToContinue.svelte`): a tap or Space before `loaded` does nothing and
+    the prompt waits for `loaded`; the cover used to make this impossible.
+  - **Verified:** a local production build (`PUBLIC_RGS_TRANSPORT=play4fun`) against
+    `scripts/mock-rgs-server.mjs`, headless Chromium (SwiftShader): cover see-through at 15%, the
+    game's bar on screen 17% → 100% for ~2.5 s (warm-up ~1.5 s), cover removed at `loaded`.
+    `check:svelte` at baseline for the three packages. **Not verified:** a published game's own
+    loading screen (the container cannot reach `games.invisiblewall.org`); the no-doc sample draws
+    its bar at the top-left corner over the base game, a sample-only layout left as it is.
+
 - 2026-12-09 — **current-games: the harness taps a feature intro the game's Flow holds for a tap.**
   From the first 2026-12-09 republish on, `getting-hot` failed `current-games` on `main` and on
   every PR (#2108, #2110: `line-win: step 5 (spinUntilWin): not reached`, `featureIntro` on top,

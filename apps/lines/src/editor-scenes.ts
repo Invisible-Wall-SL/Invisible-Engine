@@ -1930,6 +1930,8 @@ declare global {
 				title: (text: string) => void;
 				phase: (text: string) => void;
 				progress: (pct: number) => void;
+				/** Fade the overlay while the game still loads: its own loading bar is on screen. */
+				reveal: () => void;
 				done: () => void;
 				/** Run `cb` once the overlay has cleared (immediately if it already has). The
 				 *  boot-splash sequence waits on this so its rig marks aren't played beneath

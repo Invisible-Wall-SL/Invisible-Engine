@@ -48,12 +48,13 @@
 	/** Distance-field bitmap fonts loaded: their shader is built by drawing one, ahead of play. */
 	const loadedSdfFonts: PIXI.BitmapFont[] = [];
 
+	/** Both waves count, the preloads first: they hold most of a game's art, and leaving them out
+	 *  kept the bar at 0% for most of the load. */
 	const onProgress = (value: number) => {
-		if (preLoaded && value === 1) {
-			counter = counter + 1;
-			const ratio = counter / assetNameList.length;
-			context.stateApp.loadingProgress = ratio * loadShare;
-		}
+		if (value !== 1) return;
+		counter = counter + 1;
+		const total = preAssetNameList.length + assetNameList.length;
+		context.stateApp.loadingProgress = Math.min(1, counter / total) * loadShare;
 	};
 
 	/** `entry` is read once by the caller: `stateApp.assets` is reassigned while loads are in flight
