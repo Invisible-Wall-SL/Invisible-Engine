@@ -25,7 +25,7 @@
 	let bootLoaded = $state(false);
 	let preloadStarted = false;
 	/** Loaded with the boot assets, so neither wave loads (or counts) them again. */
-	const bootNames = new Set<string>();
+	let bootNames: string[] = [];
 
 	const assetNameList = $derived(
 		context.stateApp.assets
@@ -126,7 +126,7 @@
 				let bootAssets: LoadedAssets = {};
 				if (bootList.length > 0) {
 					bootAssets = await loadAssets(bootList);
-					for (const key of bootList) bootNames.add(key);
+					bootNames = bootList;
 					context.stateApp.loadedAssets = { ...context.stateApp.loadedAssets, ...bootAssets };
 				}
 				if (bootKeys) bootLoaded = true;
@@ -169,7 +169,7 @@
 	$effect(() => {
 		if (!context.stateApp.loaded && preLoaded) {
 			(async () => {
-				const postList = assetNameList.filter((key) => !bootNames.has(key));
+				const postList = assetNameList.filter((key) => !bootNames.includes(key));
 				if (postList.length > 0) {
 					const postLoadedAssets = await loadAssets(postList);
 					if (postLoadedAssets)
