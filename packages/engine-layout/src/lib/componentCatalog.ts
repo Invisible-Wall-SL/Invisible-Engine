@@ -342,6 +342,12 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		label: 'Feature Banner Tier',
 		note: 'The jackpot tier the banner names: 1 MINI · 2 MINOR · 3 MAJOR · 4 GRAND, 0 for none. Feed it to a number input and branch the state machine on it.',
 	},
+	{
+		key: 'coinBoardLines',
+		kind: 'number',
+		label: 'Lines Played',
+		note: "A coin board's lines the next spin plays — what the Lines Selector's count shows. 0 on any other board.",
+	},
 ];
 
 export const HOLD_AND_WIN_VALUE_SOURCE_KEYS: string[] = HOLD_AND_WIN_PARAM_CATALOG.map(
@@ -539,13 +545,15 @@ export const PLATFORM_JACKPOT_VISIBILITY_SOURCE_KEYS: string[] = ['platformJackp
 /** The Hold and Win visibility feeds: `respinCounterShow` is true for the whole feature; the next two
  *  while the Lucky Spin intro / a banked jackpot's celebration is up; `enhancementsShow` for the
  *  whole of a feature that drew enhancements (Phase 14b — the dials' gate); `superBonusShow` for the
- *  whole of a super bonus. */
+ *  whole of a super bonus; `linesSelectorShow` while a coin board's lines selector is (the player
+ *  picks the lines, the base game is up, the portrait HUD drawer is open). */
 export const HOLD_AND_WIN_VISIBILITY_SOURCE_KEYS: string[] = [
 	'respinCounterShow',
 	'luckySpinShow',
 	'jackpotWinShow',
 	'enhancementsShow',
 	'superBonusShow',
+	'linesSelectorShow',
 ];
 
 /**
@@ -669,6 +677,8 @@ export const ENGINE_ACTION_CATALOG: string[] = [
 	'history',
 	'infoNext',
 	'infoPrev',
+	'linesFewer',
+	'linesMore',
 ];
 
 /**
@@ -699,6 +709,8 @@ export const ENGINE_ACTION_LABELS: Record<string, string> = {
 	history: 'history (operator page, new tab)',
 	infoNext: 'info — next page',
 	infoPrev: 'info — previous page',
+	linesFewer: 'lines — fewer (coin board)',
+	linesMore: 'lines — more (coin board)',
 };
 
 /**

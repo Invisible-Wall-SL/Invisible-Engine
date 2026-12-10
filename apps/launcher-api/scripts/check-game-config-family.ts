@@ -81,6 +81,7 @@ import {
 	isClipSheet,
 	normalizeCharacterSheet,
 	normalizeGameConfigDoc,
+	normalizeOnlineRules,
 	onlineClassSheetOf,
 	onlineGameOf,
 	onlineTestSizeRange,
@@ -3709,6 +3710,11 @@ check(
 			{ label: 'solid', count: 1 },
 			{ label: 'solid from below + kind waterfall', count: 1 },
 		],
+	);
+	same(
+		'8. a stored rule keeps no foot: only a generator writes one (a prop’s footprint)',
+		normalizeOnlineRules({ zones: [{ zone: 'tree0Foot0', solid: true, feet: 24 }] })?.zones,
+		[{ zone: 'tree0Foot0', solid: true }],
 	);
 	const stored = salmonsStored.arcade!.online!.rules!.zones!;
 	check(

@@ -39,11 +39,17 @@ import {
 } from '../packages/engine-mechanics/src/salmonsMap.js';
 import {
 	SALMONS_BIOMES,
+	SALMONS_BIOME_WALK,
 	biomeAt,
 	biomeStretches,
+	biomeWalks,
 	resolveBiomes,
 } from '../packages/engine-mechanics/src/salmonsBiomes.js';
-import { salmonsConfig } from '../packages/engine-mechanics/src/salmons.js';
+import {
+	SALMONS_BOUNDS,
+	SALMONS_LEVELS,
+	salmonsConfig,
+} from '../packages/engine-mechanics/src/salmons.js';
 import { BRIDGE_SLOPE } from '../packages/engine-mechanics/src/salmonsRules.js';
 import {
 	BRIDGE,
@@ -62,7 +68,10 @@ import { riverElevation } from '../packages/engine-layout/src/lib/referenceLayou
 import {
 	ONLINE_GENERATORS,
 	generatedOnlineGame,
+	levelHash,
+	roomLevelGame,
 	roomLevelSeed,
+	roomLevelState,
 } from '../packages/engine-mechanics/src/onlineGenerators.js';
 import { FIELD_DRAWINGS } from '../packages/engine-layout/src/lib/referenceLayouts/salmonsRiver.ts';
 import { drawGeneratedLevel } from '../apps/launcher-api/src/lib/editor/generatedLevelCore.ts';
@@ -1174,5 +1183,314 @@ check(
 		);
 	},
 );
+
+// --- How far bears and fishermen walk from the water, by biome (`walk`, owner 2026-11-30) -------
+
+/** The land characters' boxes, half sizes (`salmons.js` `BODIES`: a bear's circle as its square). */
+const LAND_HALF = { bear: { x: 46, y: 46 }, fisherman: { x: 28, y: 44 } };
+/** A narrow stretch (walk 6) between two of the original's width, on every level. */
+const NARROW = {
+	kinds: [{ id: 'open' }, { id: 'tight', walk: 6 }],
+	sequences: {
+		'*': [
+			{ from: 0, biome: 'open' },
+			{ from: 100, biome: 'tight' },
+			{ from: 200, biome: 'open' },
+		],
+	},
+};
+/** Salmons on seed `seed`'s level with `levels`, as a room plays it (its bots kept or not). */
+const walkGame = (seed, levels, bots = false) => {
+	const raw = salmonsConfig(salmonsMapRiver(seed, undefined, levelShape(levels, seed)), { levels });
+	if (!bots) delete raw.arcade.online.bots;
+	return shapedOnlineGame(playedOnlineGame(raw), raw);
+};
+/** The furthest a land character's centre may stand from the water on river row `gx`, px either
+ *  side, read off the room's own solid zones (`band<i>Beyond<character>[<k>]Left|Right`). */
+const reachOf = (game, made, character, gx) => {
+	const y = (gx + made.grid.sourceRows) * CELL + CELL / 2;
+	const band = made.bands.find((b) => y >= b.y && y < b.y + b.h);
+	const i = made.bands.indexOf(band);
+	const half = LAND_HALF[character];
+	const id = new RegExp(`^band${i}Beyond${character}\\d*(Left|Right)$`);
+	const own = game.zones.filter((z) => id.test(z.id) && y >= z.y && y < z.y + z.h);
+	const left = own.find((z) => z.id.endsWith('Left'));
+	const right = own.find((z) => z.id.endsWith('Right'));
+	return {
+		left: (band.left + CELL / 2 - (left.x + left.w + half.x)) / CELL,
+		right: (right.x - half.x - (band.right - CELL / 2)) / CELL,
+	};
+};
+
+check('a biome walks 12 cells unless it says: no level, zone, place or fingerprint moves', () => {
+	assert.equal(SALMONS_BIOME_WALK, 12);
+	assert.equal(SALMONS_BOUNDS.bank, SALMONS_BIOME_WALK, 'the original bound is the default walk');
+	for (const kind of SALMONS_BIOMES) assert.equal(kind.walk, undefined, `${kind.id}: none set`);
+	const plain = resolveBiomes({}, 1);
+	assert.ok(
+		plain.kinds.every((k) => !('walk' in k)),
+		'a resolved kind carries no walk unset',
+	);
+	assert.equal(biomeWalks(plain, 400), undefined, 'no walk set: every row the original');
+	assert.equal(biomeWalks(undefined, 400), undefined);
+	// The fingerprints of the shipped level, its biomes off and on, and a winding river with looks
+	// only, as they were before `walk` (recorded on main, 2026-11-30).
+	const base = onlineGameOf(authored);
+	const winding = {
+		river: {},
+		waterfalls: { count: 6, heightMin: 5, heightMax: 10 },
+		biomes: { kinds: [{ id: 'a', grass: 2 }, { id: 'b' }], cycle: 30 },
+	};
+	const pinned = [
+		[base.online.levels, ['27d82a5b919a02d9', 'e3c893699f9ca446', '34bf453bae001bb9']],
+		[
+			{ ...base.online.levels, biomes: {} },
+			['27d82a5b919a02d9', 'e3c893699f9ca446', '34bf453bae001bb9'],
+		],
+		[
+			{ ...base.online.levels, ...winding },
+			['3db5cc9a55579fd6', 'd60d7df885da40ee', '2d55857b606b2883'],
+		],
+	];
+	for (const [levels, hashes] of pinned) {
+		const game = { ...base, online: { ...base.online, levels } };
+		[0, 7, 123456789].forEach((seed, i) =>
+			assert.equal(
+				levelHash(game, generatedOnlineGame(game, seed).made),
+				hashes[i],
+				`seed ${seed}`,
+			),
+		);
+	}
+	// Every kind at walk 12, said aloud: the same zones, rules, places and fingerprint.
+	const said = { kinds: SALMONS_BIOMES.map((b) => ({ id: b.id, walk: 12 })) };
+	for (const seed of [1, 7, 2024]) {
+		const quiet = generatedOnlineGame(walkGame(seed, { biomes: {} }), seed);
+		const aloud = generatedOnlineGame(walkGame(seed, { biomes: said }), seed);
+		assert.deepEqual(aloud.game.zones, quiet.game.zones, `seed ${seed}: zones`);
+		assert.deepEqual(aloud.game.online.rules.zones, quiet.game.online.rules.zones);
+		assert.deepEqual(aloud.made.botSpawns, quiet.made.botSpawns, 'places');
+		assert.equal(
+			levelHash(walkGame(seed, { biomes: said }), aloud.made),
+			levelHash(walkGame(seed, { biomes: {} }), quiet.made),
+		);
+	}
+	// Game Config keeps a whole walk within its limits and drops the rest.
+	const kept = normalizeLevelsBiomes({
+		kinds: [
+			{ id: 'a', walk: 6 },
+			{ id: 'b', walk: 1 },
+			{ id: 'c', walk: 41 },
+			{ id: 'd', walk: 6.5 },
+		],
+	});
+	assert.deepEqual(
+		kept.kinds.map((k) => k.walk),
+		[6, undefined, undefined, undefined],
+	);
+	const held = resolveBiomes(
+		{
+			kinds: [
+				{ id: 'a', walk: 1 },
+				{ id: 'b', walk: 99 },
+			],
+		},
+		1,
+	);
+	assert.deepEqual(
+		held.kinds.map((k) => k.walk),
+		[2, 40],
+		'the engine holds it to [2, 40]',
+	);
+});
+
+check(
+	'a biome with walk 6 stops bears and fishermen 6 cells out on its rows, not on others',
+	() => {
+		const walks = biomeWalks(resolveBiomes(NARROW, 3), 400);
+		assert.ok(
+			walks.slice(100, 200).every((w) => w === 6),
+			'its own rows hold 6 whole',
+		);
+		assert.deepEqual(walks.slice(94, 100), [12, 11, 10, 9, 8, 7], 'a cell a row into it');
+		assert.deepEqual(walks.slice(200, 206), [7, 8, 9, 10, 11, 12], 'and out of it');
+		assert.ok(
+			[...walks.slice(0, 94), ...walks.slice(206)].every((w) => w === 12),
+			'the rest 12',
+		);
+		for (const [seed, more] of [
+			[3, {}],
+			[8, { river: {}, waterfalls: { count: 6, heightMin: 5, heightMax: 10 } }],
+		]) {
+			const levels = { ...more, biomes: NARROW };
+			const { game, made } = generatedOnlineGame(walkGame(seed, levels), seed);
+			for (const character of ['bear', 'fisherman'])
+				for (const gx of [10, 60, 99, 100, 150, 199, 200, 250, 380]) {
+					const r = reachOf(game, made, character, gx);
+					near(r.left, walks[gx], 1e-9, `seed ${seed}, ${character}, row ${gx}, left`);
+					near(r.right, walks[gx], 1e-9, `seed ${seed}, ${character}, row ${gx}, right`);
+				}
+			// The ends, the waterfalls and the bridges' holes are the level's without a walk.
+			const plainGame = generatedOnlineGame(walkGame(seed, { ...more, biomes: {} }), seed).game;
+			const rest = (g) =>
+				JSON.stringify(g.zones.filter((z) => !/^band\d+Beyond(bear|fisherman)/.test(z.id)));
+			assert.equal(rest(game), rest(plainGame), `seed ${seed}: every other zone as without`);
+		}
+		// In a room: a bear and a fisherman pushed at the limit rest 6 cells out on the narrow rows
+		// (the tightest of the rows they stand over), 12 on the open ones.
+		for (const character of ['bear', 'fisherman']) {
+			const sim = createRoomSim(walkGame(3, { biomes: NARROW }), { seed: 3 });
+			const p = sim.join('p', { character });
+			const made = sim.made;
+			let seq = 0;
+			const run = (n, move) => {
+				for (let i = 0; i < n; i++) {
+					seq += 1;
+					const input = { seq, view: sim.steps, ...move, buttons: 0 };
+					sim.step(() => [clampInput(input, sim.game.field)]);
+				}
+			};
+			const rowsOf = (y) => {
+				const rows = [];
+				const half = LAND_HALF[character].y;
+				for (let gx = 0; gx < 400; gx++) {
+					const top = (gx + made.grid.sourceRows) * CELL;
+					if (y + half > top && y - half < top + CELL) rows.push(gx);
+				}
+				return rows;
+			};
+			const edgeOf = (gx, side) => {
+				const y = (gx + made.grid.sourceRows) * CELL + CELL / 2;
+				const band = made.bands.find((b) => y >= b.y && y < b.y + b.h);
+				return side < 0 ? band.left + CELL / 2 : band.right - CELL / 2;
+			};
+			for (const [gx, want] of [
+				[150, 6],
+				[300, 12],
+			]) {
+				for (const side of [-1, 1]) {
+					const y = (gx + made.grid.sourceRows) * CELL + CELL / 2;
+					Object.assign(p.body, { x: edgeOf(gx, side) - side * 2 * CELL, y });
+					run(240, { moveX: side * M, moveY: 0 });
+					const out = Math.min(
+						...rowsOf(p.body.y).map((r) => walks[r] - (side * (p.body.x - edgeOf(r, side))) / CELL),
+					);
+					assert.ok(out >= -1e-6, `${character} row ${gx} side ${side}: never past (${out})`);
+					const off =
+						(side *
+							(p.body.x - edgeOf(Math.round(p.body.y / CELL - 0.5) - made.grid.sourceRows, side))) /
+						CELL;
+					assert.ok(
+						off > want - 3 && off <= want + 1e-6,
+						`${character} row ${gx}: rests ${off} out (${want})`,
+					);
+					if (gx === 150) assert.ok(off <= 6 + 1e-6, `${character}: held at 6 (${off})`);
+					if (gx === 300) assert.ok(off > 9, `${character}: walks past 6 on an open row (${off})`);
+				}
+			}
+		}
+	},
+);
+
+check(
+	'a walk is the room’s and the device’s alike, and moves the fingerprint only when set',
+	() => {
+		for (const seed of [3, 11]) {
+			const game = walkGame(seed, { biomes: NARROW });
+			const sim = createRoomSim(game, { seed });
+			const said = roomLevelState(sim.game, seed, sim.made);
+			// A device whose own config has no walk plays the room's.
+			const device = roomLevelGame(walkGame(seed, { biomes: {} }), seed, said);
+			assert.ok(!('refused' in device), 'not refused');
+			assert.equal(device.levelHash, said.levelHash, `seed ${seed}: the same fingerprint`);
+			assert.deepEqual(device.game.zones, sim.game.zones, 'the same zones');
+			assert.deepEqual(device.game.online.rules.zones, sim.game.online.rules.zones);
+			assert.deepEqual(device.made.botSpawns, sim.made.botSpawns, 'the same places');
+			const plain = generatedOnlineGame(walkGame(seed, { biomes: {} }), seed);
+			assert.notEqual(
+				said.levelHash,
+				levelHash(walkGame(seed, { biomes: {} }), plain.made),
+				'the walk moves the fingerprint',
+			);
+		}
+	},
+);
+
+/** Whether two boxes share more than a millionth of a px each way. */
+const shares = (a, b) =>
+	a.x < b.x + b.w - 1e-6 &&
+	b.x < a.x + a.w - 1e-6 &&
+	a.y < b.y + b.h - 1e-6 &&
+	b.y < a.y + a.h - 1e-6;
+const boxOf = (at, half) => ({ x: at.x - half.x, y: at.y - half.y, w: 2 * half.x, h: 2 * half.y });
+
+check('no bear or fisherman starts or bot stands past a walk, and the bots keep moving', () => {
+	const walled = (game, character) => {
+		const ids = new Set(
+			game.online.rules.zones
+				.filter((r) => r.solid && r.characters?.includes(character) && /Beyond/.test(r.zone))
+				.map((r) => r.zone),
+		);
+		return game.zones.filter((z) => ids.has(z.id));
+	};
+	const everyFour = { kinds: [{ id: 'narrow', walk: 4 }] };
+	const sets = [
+		{ biomes: NARROW },
+		{ biomes: everyFour },
+		{ ...SALMONS_LEVELS, biomes: everyFour },
+		{ biomes: { kinds: [{ id: 'least', walk: 2 }] } },
+	];
+	for (const levels of sets)
+		for (const seed of [1, 2, 3, 7, 11]) {
+			const { game, made } = generatedOnlineGame(walkGame(seed, levels), seed);
+			for (const character of ['bear', 'fisherman']) {
+				const walls = walled(game, character);
+				for (const at of made.botSpawns)
+					for (const wall of walls)
+						assert.ok(
+							!shares(boxOf(at, LAND_HALF[character]), wall),
+							`seed ${seed} ${JSON.stringify(levels).slice(0, 40)}: a ${character} starts in ${wall.id}`,
+						);
+			}
+			assert.ok(made.botSpawns.length >= 10, `seed ${seed}: ${made.botSpawns.length} places`);
+		}
+	/** A room of bots for 60 s: the longest a land bot held within half a cell of one place, s. */
+	const longestHold = (levels) => {
+		const sim = createRoomSim(walkGame(1, levels, true), { seed: 1 });
+		sim.join('me', { character: 'salmon' });
+		const tickHz = sim.game.online.tickHz;
+		const walls = { bear: walled(sim.game, 'bear'), fisherman: walled(sim.game, 'fisherman') };
+		const land = () =>
+			[...sim.players.values()].filter((p) => p.bot && p.character.id !== 'salmon');
+		assert.ok(land().length >= 4, `${land().length} bears and fishermen`);
+		const anchor = new Map();
+		let longest = 0;
+		for (let i = 0; i < 60 * tickHz; i++) {
+			sim.step(() => [clampInput({ seq: sim.steps + 1 }, sim.game.field)]);
+			for (const bot of land()) {
+				const id = bot.character.id;
+				for (const wall of walls[id])
+					assert.ok(
+						!shares(boxOf(bot.body, LAND_HALF[id]), wall),
+						`${bot.id} past the walk in ${wall.id} at ${bot.body.x},${bot.body.y}`,
+					);
+				const was = anchor.get(bot.id);
+				if (!was || Math.hypot(bot.body.x - was.x, bot.body.y - was.y) > CELL / 2)
+					anchor.set(bot.id, { x: bot.body.x, y: bot.body.y, n: 0 });
+				else longest = Math.max(longest, ++was.n);
+			}
+		}
+		return longest / tickHz;
+	};
+	const plain = longestHold({ biomes: {} });
+	const narrow = longestHold({ biomes: everyFour });
+	assert.ok(
+		narrow <= plain + 2,
+		`held ${narrow.toFixed(2)} s at walk 4, ${plain.toFixed(2)} s at 12`,
+	);
+	console.log(
+		`      60 s of bots: the longest hold in place ${narrow.toFixed(2)} s at walk 4, ${plain.toFixed(2)} s at 12`,
+	);
+});
 
 console.log(`check:salmons-levels — ${passed} checks passed`);

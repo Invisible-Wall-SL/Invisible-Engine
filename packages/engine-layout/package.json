@@ -53,6 +53,10 @@
 			"types": "./src/lib/salmonsArt/propPlacement.ts",
 			"default": "./src/lib/salmonsArt/propPlacement.ts"
 		},
+		"./tree-fit": {
+			"types": "./src/lib/salmonsArt/treeFit.ts",
+			"default": "./src/lib/salmonsArt/treeFit.ts"
+		},
 		"./zone-art": {
 			"types": "./src/lib/zoneArtNodes.ts",
 			"default": "./src/lib/zoneArtNodes.ts"

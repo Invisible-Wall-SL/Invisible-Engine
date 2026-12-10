@@ -155,7 +155,7 @@ export const bannerScreenRemoved = (
  * The coded Hold and Win pieces that step aside for an authored twin, by the template screen that
  * places the twin: the respin counter, the column letters, the wheel, the locked cells' plate and
  * the flights' "+N" label (mode screens), the enhancement dials and the pots (base screens), and a
- * coin board's line overlay, ×N marks and inactive cells (its base screens).
+ * coin board's line overlay, ×N marks, inactive cells and lines selector (its base screens).
  */
 export const HOLD_AND_WIN_PIECE_SCREENS = {
 	respinCounter: 'respinCounter',
@@ -168,6 +168,7 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 	lineOverlay: 'respinBoard',
 	lineMultiples: 'lineMultiples',
 	inactiveCells: 'inactiveCells',
+	linesSelector: 'linesSelector',
 } as const;
 
 export type HoldAndWinPiece = keyof typeof HOLD_AND_WIN_PIECE_SCREENS;
@@ -183,6 +184,15 @@ export const STAMP_PLACER_SCREENS: readonly string[] = [
 	HOLD_AND_WIN_PIECE_SCREENS.flightLabels,
 	HOLD_AND_WIN_PIECE_SCREENS.lineMultiples,
 	HOLD_AND_WIN_PIECE_SCREENS.inactiveCells,
+];
+
+/**
+ * The piece screens the game mounts itself, like the self-mounted banner screens: the stamp placers'
+ * and a coin board's Lines selector, which shows on its own source. A flow that shows one owns it.
+ */
+export const SELF_MOUNTED_PIECE_SCREENS: readonly string[] = [
+	...STAMP_PLACER_SCREENS,
+	HOLD_AND_WIN_PIECE_SCREENS.linesSelector,
 ];
 
 /**

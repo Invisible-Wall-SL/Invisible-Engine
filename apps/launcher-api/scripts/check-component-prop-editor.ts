@@ -16,7 +16,12 @@
  *     `salmonsGeometry`'s bridge for the same shape on a real level, read by `bridgeOccupancy`,
  *     today's and an edited collider; its moves fire `stepOn` / `stepOff`;
  *  8. the prop view draws the seed's pieces in the game's order, the stand-in on the deck over
- *     its cell and under it on the ground behind.
+ *     its cell and under it on the ground behind;
+ *  9–10. who it stops, its footprints and a tree's forest clear edge;
+ * 11. Fit to picture (`engine-layout/tree-fit`): a thin trunk, a wide stump, a soft shadow and an
+ *     antialiased tip, an empty picture, a bush (and one held to 2 cells), a sapling held to the
+ *     least, a trunk off the foot; the six built-in trees (`props.webp`) pinned near today's half
+ *     cell; the card's write (`fitPropFootprint`) lands centred and survives the save's normalizer.
  *
  * What it cannot prove: the canvas drawing and the drags in a browser — the owner's check.
  */
@@ -52,9 +57,11 @@ import {
 	setNodePropDepth,
 	setNodePropZOffset,
 	setPropCharacters,
+	fitPropFootprint,
 	setPropFootprint,
 	setPropFootprintBox,
 	setPropPreview,
+	setPropForestClear,
 	setPropSideExit,
 	setPropSnap,
 	setPropSolidBox,
@@ -65,6 +72,16 @@ import {
 	unmakeProp,
 } from '../src/lib/editor/propEdit';
 import { propStageItems } from '../src/lib/editor/propStage';
+import {
+	TREE_FIT_SIDE,
+	fitTreeFootprint,
+	medianTreeFootprint,
+	treeFitCellWidth,
+	type AlphaPicture,
+} from 'engine-layout/tree-fit';
+import { SALMONS_SHEETS } from '../../../packages/engine-layout/src/lib/salmonsArt/sheets/frames';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { BUILTIN_LIBRARY_COMPONENTS, BUILTIN_LIBRARY_TIMELINES, propPieces } from 'engine-layout';
 
 let passed = 0;
@@ -594,6 +611,181 @@ const blank = (): ComponentDef => ({
 		'9. a footprint on the bridge’s repeated pillars stands on every cell',
 		compilePropShape(pillars).footprints?.[0].at,
 		'each',
+	);
+	const edge = structuredClone(TREE_PROP_DEF);
+	eq(
+		'10. a tree’s forest clear edge: the default is unset',
+		edge.prop?.collider.forestClear,
+		undefined,
+	);
+	setPropForestClear(edge, 2);
+	eq(
+		'10. set to 2, saved and compiled as 2',
+		[normalizeProp(edge.prop)?.collider.forestClear, compilePropShape(edge).forestClear],
+		[2, 2],
+	);
+	setPropForestClear(edge, 9);
+	eq('10. held to 4', edge.prop?.collider.forestClear, 4);
+	setPropForestClear(edge, 1);
+	eq(
+		'10. back to 1 drops the field: the default compiles to nothing',
+		[edge.prop?.collider.forestClear, compilePropShape(edge).forestClear],
+		[undefined, undefined],
+	);
+	const bridgeEdge = structuredClone(BRIDGE_PROP_DEF);
+	eq('10. a bridge takes no clear edge', setPropForestClear(bridgeEdge, 2), false);
+}
+
+// 11. Fit to picture (design §10): the trunk's width above the lowest opaque pixels
+{
+	/** A 288 px wide picture (drawn 144 px, half size, as the built-in trees are) with `paint`'s
+	 *  alpha per pixel. */
+	const picture = (h: number, paint: (x: number, y: number) => number, w = 288): AlphaPicture => {
+		const data = new Uint8ClampedArray(w * h * 4);
+		for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[(y * w + x) * 4 + 3] = paint(x, y);
+		return { width: w, height: h, data };
+	};
+	const crown = (x: number, y: number) => (y < 150 && Math.abs(x - 144) < 140 - y / 2 ? 255 : 0);
+	const trunk =
+		(x0: number, x1: number, bottom = 299) =>
+		(x: number, y: number) =>
+			crown(x, y) || (y >= 140 && y <= bottom && x >= x0 && x < x1 ? 255 : 0);
+	const sideOf = (fit: ReturnType<typeof fitTreeFootprint>) => ('box' in fit ? fit.box.w : 'empty');
+
+	eq('11. a cell is a 96 px diamond on screen', treeFitCellWidth(), 96);
+	const thin = fitTreeFootprint(picture(300, trunk(124, 164)));
+	eq('11. a thin trunk (40 px of 288: 20 drawn) is a 0.2 cell box on the foot', thin, {
+		box: { x: -0.1, y: -0.1, w: 0.2, h: 0.2 },
+		measured: 0.21,
+		wide: false,
+		offset: 0,
+	});
+	eq(
+		'11. a wide stump (160 px: 80 drawn) is 0.84',
+		sideOf(fitTreeFootprint(picture(300, trunk(64, 224)))),
+		0.84,
+	);
+	const shadow = (x: number, y: number) =>
+		trunk(124, 164, 279)(x, y) ||
+		(y >= 278 && ((x - 144) / 130) ** 2 + ((y - 290) / 12) ** 2 <= 1 ? 90 : 0) ||
+		(y >= 280 && y <= 281 && x >= 142 && x < 146 ? 220 : 0);
+	eq(
+		'11. a soft shadow under it (alpha 90) and a 2 px antialiased tip change nothing',
+		sideOf(fitTreeFootprint(picture(300, shadow))),
+		0.2,
+	);
+	eq('11. an empty picture has no fit', fitTreeFootprint(picture(300, () => 0)), { empty: true });
+	const bush = (x: number, y: number) => (y >= 60 ? 255 : 0);
+	const bushFit = fitTreeFootprint(picture(200, bush));
+	eq(
+		'11. a bush (opaque to both sides at the base) is the picture’s width: 144 drawn px, 1.5',
+		'box' in bushFit && [bushFit.wide, bushFit.box.w],
+		[true, 1.5],
+	);
+	const bigBush = fitTreeFootprint(picture(200, bush), 2);
+	eq(
+		'11. …at Scale 2 it is held to 2 cells',
+		'box' in bigBush && [bigBush.box.w, bigBush.clamped, bigBush.measured],
+		[TREE_FIT_SIDE.max, 'max', 3],
+	);
+	const sapling = fitTreeFootprint(picture(300, trunk(142, 146)));
+	eq(
+		'11. a sapling (2 drawn px) is held to the least, 0.16, still centred on the foot',
+		'box' in sapling && [sapling.box, sapling.clamped],
+		[{ x: -0.08, y: -0.08, w: TREE_FIT_SIDE.min, h: TREE_FIT_SIDE.min }, 'min'],
+	);
+	const leaning = fitTreeFootprint(picture(300, trunk(40, 80)));
+	eq(
+		'11. a trunk left of the picture’s middle: the box stays on the foot, the offset says so',
+		'box' in leaning && [leaning.box.x, leaning.box.w, leaning.offset],
+		[-0.1, 0.2, -0.44],
+	);
+	eq(
+		'11. several pictures: the median side; an empty one does not count',
+		medianTreeFootprint([
+			thin,
+			fitTreeFootprint(picture(300, trunk(64, 224))),
+			bushFit,
+			{ empty: true },
+		]),
+		{ x: -0.42, y: -0.42, w: 0.84, h: 0.84 },
+	);
+
+	const props = SALMONS_SHEETS.props;
+	const page = fileURLToPath(
+		new URL(
+			`../../../packages/engine-layout/src/lib/salmonsArt/sheets/${props.meta.image}`,
+			import.meta.url,
+		),
+	);
+	const sides: number[] = [];
+	for (let i = 0; i < 6; i++) {
+		const { frame } = props.frames[`tree_${i}` as keyof typeof props.frames];
+		const { data, info } = await sharp(page)
+			.extract({ left: frame.x, top: frame.y, width: frame.w, height: frame.h })
+			.ensureAlpha()
+			.raw()
+			.toBuffer({ resolveWithObject: true });
+		const fit = fitTreeFootprint({ width: info.width, height: info.height, data });
+		sides.push('box' in fit ? fit.box.w : 0);
+	}
+	const builtIn = medianTreeFootprint(
+		sides.map((w) => ({ box: { x: 0, y: 0, w, h: w }, measured: w, wide: false, offset: 0 })),
+	);
+	console.log(`  built-in trees fit: ${sides.join(', ')} → median ${builtIn?.w}`);
+	// They stand on a grass tuft, so their lowest opaque pixels are the tuft's tip, not the trunk:
+	// the pin is that reading, within a tenth of the seed's half cell.
+	eq(
+		'11. the six built-in trees: 0.44 0.44 0.58 0.6 0.52 0.5, median 0.52, a tenth of the seed’s 0.5',
+		[
+			sides,
+			builtIn?.w,
+			Math.abs((builtIn?.w ?? 0) - TREE_PROP_DEF.prop!.collider.footprints![0].w) <= 0.1,
+		],
+		[[0.44, 0.44, 0.58, 0.6, 0.52, 0.5], 0.52, true],
+	);
+
+	const fitted = structuredClone(TREE_PROP_DEF);
+	setPropCharacters(fitted, ['bear']);
+	setPropFootprint(fitted, 0, { characters: ['fisherman'] });
+	eq(
+		'11. the card writes the fit to the first footprint, centred in hundredths, piece and characters kept',
+		[
+			fitPropFootprint(fitted, { x: -0.31, y: -0.31, w: 0.62, h: 0.62 }),
+			fitted.prop!.collider.footprints![0],
+		],
+		[
+			true,
+			{ node: 'treeProp-tree', x: -0.31, y: -0.31, w: 0.62, h: 0.62, characters: ['fisherman'] },
+		],
+	);
+	eq(
+		'11. …the same fit again is no edit',
+		fitPropFootprint(fitted, { x: -0.31, y: -0.31, w: 0.62, h: 0.62 }),
+		false,
+	);
+	eq(
+		'11. …the save’s normalizer keeps it, and it compiles to the solid the rules play',
+		[
+			normalizeProp(fitted.prop)?.collider.footprints?.[0],
+			compilePropShape(fitted).footprints?.[0],
+		],
+		[
+			{ node: 'treeProp-tree', x: -0.31, y: -0.31, w: 0.62, h: 0.62, characters: ['fisherman'] },
+			{ x: -0.31, y: -0.31, w: 0.62, h: 0.62, at: { cell: 0 }, characters: ['fisherman'] },
+		],
+	);
+	const bare = structuredClone(TREE_PROP_DEF);
+	removePropFootprint(bare, 0);
+	eq(
+		'11. a tree with no footprint gets one, fitted',
+		[fitPropFootprint(bare, { x: -0.2, y: -0.2, w: 0.4, h: 0.4 }), bare.prop!.collider.footprints],
+		[true, [{ node: 'treeProp-tree', x: -0.2, y: -0.2, w: 0.4, h: 0.4 }]],
+	);
+	eq(
+		'11. a bridge is not fitted to a tree picture',
+		fitPropFootprint(structuredClone(BRIDGE_PROP_DEF), { x: -0.2, y: -0.2, w: 0.4, h: 0.4 }),
+		false,
 	);
 }
 

@@ -1,4 +1,4 @@
-import { biomeStretches, type SalmonsBiomes } from 'engine-mechanics';
+import { biomeStretches, biomeWalks, type SalmonsBiomes } from 'engine-mechanics';
 
 import { riverElevation } from './salmonsElevation';
 import type { LayoutNode } from '../types';
@@ -60,6 +60,8 @@ const COLOR = {
 	waterfall: 0xe8f4fb,
 	/** The old client's cliff where it had no cliff texture. */
 	cliff: 0x4a4a3a,
+	/** How far bears and fishermen walk, where a biome sets it. */
+	walk: 0xf0c878,
 };
 
 const CLIFF_ALPHA = 0.6;
@@ -127,6 +129,34 @@ export function salmonsRiverNode(river: SalmonsRiverDrawing): LayoutNode {
 				rect(`river-biome-${i}-right`, { x: river.world.w - cell, y, w: cell, h }, color),
 			);
 		});
+		// Where a biome sets its walk: a line down each bank as far as a bear's or fisherman's centre
+		// goes (`engine-mechanics` `salmons.js` `originalBounds`), a run of rows of one limit each.
+		const walks = biomeWalks(river.biomes, length);
+		if (walks)
+			river.bands.forEach((band, i) => {
+				const first = band.y / cell - sourceRows;
+				for (let k = 0; k < band.h / cell;) {
+					const walk = walks[first + k];
+					let n = 1;
+					while (k + n < band.h / cell && walks[first + k + n] === walk) n++;
+					const y = band.y + k * cell;
+					const h = n * cell;
+					const reach = walk * cell + cell / 2 + 2;
+					children.push(
+						rect(
+							`river-walk-${i}-${k}-left`,
+							{ x: band.left + cell - reach, y, w: 4, h },
+							COLOR.walk,
+						),
+						rect(
+							`river-walk-${i}-${k}-right`,
+							{ x: band.right - cell + reach - 4, y, w: 4, h },
+							COLOR.walk,
+						),
+					);
+					k += n;
+				}
+			});
 	}
 	const { steps } = riverElevation(river.waterfalls);
 	river.waterfalls?.forEach((r, i) => {

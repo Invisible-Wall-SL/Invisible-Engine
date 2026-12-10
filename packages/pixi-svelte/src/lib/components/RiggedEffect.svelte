@@ -38,6 +38,9 @@
 		/** Start on the first beat and keep going, ignoring later fires — so a LOOPING animation does
 		 * not chop and restart an ambient effect once per lap. See `RigFxOverrides.continuous`. */
 		continuous?: boolean;
+		/** Stop emitting once the rig leaves `animation` (the clip this keyframe is in), so the effect
+		 * lasts as long as that state. See `RigFxOverrides.stopWithAnimation`. */
+		stopWithAnimation?: boolean;
 	};
 </script>
 
@@ -92,7 +95,7 @@
 	import EffectPlayer from './EffectPlayer.svelte';
 	import RigBoneAttach from './RigBoneAttach.svelte';
 	import { particleWallMs } from '../particleClock';
-	import { riggedBeatMatches } from '../riggedBeat';
+	import { endsWithAnimation, riggedBeatMatches } from '../riggedBeat';
 	import { onRigPoseClips, onRigPoseEvent } from '../rigPoseEvents';
 	import { attachToSlot } from '../rigSlotHost';
 
@@ -154,14 +157,24 @@
 	// next beat starts it afresh. One the rig's own animation armed keeps running across a change.
 	let stripArmed = false;
 	let released = $state(false);
-	const fire = (fromStrip = false): void => {
+	// The rig track whose own beat armed the effect, for `stopWithAnimation` (undefined when a strip
+	// armed it, or nothing has fired yet).
+	let armedTrack: number | undefined;
+	const release = (): void => {
+		for (const timer of pending) clearTimeout(timer);
+		pending = [];
+		armedTrack = undefined;
+		released = true;
+	};
+	const fire = (fromStrip = false, track?: number): void => {
 		if (parked?.()) return;
 		// A continuous binding is armed by its FIRST beat and then deaf: re-mounting is how a one-shot
 		// replays from t=0, so ignoring the later fires is exactly what keeps the emitter unbroken.
 		// `runId > 0` means it is already mounted; a pending delay counts too, or a beat landing inside
 		// the delay window would queue a second start.
 		if (props.continuous && !released && (runId > 0 || pending.length > 0)) return;
-		if (props.continuous) stripArmed = fromStrip;
+		if (props.continuous || props.stopWithAnimation) stripArmed = fromStrip;
+		armedTrack = fromStrip ? undefined : track;
 		const start = (): void => {
 			released = false;
 			runId += 1;
@@ -190,6 +203,7 @@
 		for (const timer of pending) clearTimeout(timer);
 		pending = [];
 		stripArmed = false;
+		armedTrack = undefined;
 		released = false;
 		runId = 0;
 	};
@@ -220,8 +234,15 @@
 					{ name: ev?.data?.name, animation: entry?.animation?.name, time: ev?.time },
 				)
 			) {
-				fire();
+				fire(false, entry?.trackIndex);
 			}
+		},
+		// `stopWithAnimation`: a new entry on the arming track that is not this keyframe's animation
+		// (the next state's clip, or the empty animation `<RigTrack>` sets between two) ends it.
+		start: (entry) => {
+			const started = { trackIndex: entry?.trackIndex, animation: entry?.animation?.name };
+			if (!endsWithAnimation(props, armedTrack, started)) return;
+			if (runId > 0 || pending.length > 0) release();
 		},
 	};
 	rig?.state?.addListener(listener);
@@ -244,7 +265,8 @@
 			onRigPoseClips(rig, (animations) => {
 				// A binding keyed on no particular animation is played while any strip plays.
 				const played = props.animation ? animations.has(props.animation) : animations.size > 0;
-				if (props.continuous && stripArmed && runId > 0 && !played) released = true;
+				if ((props.continuous || props.stopWithAnimation) && stripArmed && runId > 0 && !played)
+					released = true;
 			}),
 		);
 	}

@@ -312,7 +312,12 @@ await runGate({
 				await evaluate('(window.__confirms.length = 0, window.__answer = false, true)');
 				const uploads = (await evaluate(SEEN)).uploads.length;
 				await evaluate(UPLOAD);
-				await new Promise((r) => setTimeout(r, 600));
+				// The upload starts after the picture is made smaller, later than a fixed wait on a slow
+				// runner; wait for the question itself (a mutant that never asks times out here).
+				await waitFor(
+					'window.__confirms.some((c) => /in the project already/.test(c))',
+					10000,
+				).catch(() => false);
 				await waitFor('!f2r.busy', 15000);
 				const asked = await evaluate(
 					`(async () => ({ asked: window.__confirms.filter((c) => /in the project already/.test(c)).length, uploads: (await ${SEEN}).uploads.length }))()`,

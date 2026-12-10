@@ -78,6 +78,18 @@ check(
 );
 check('a truthy non-boolean is rejected', !('continuous' in readRigFxOverrides({ continuous: 1 })));
 check('the string true is rejected', !('continuous' in readRigFxOverrides({ continuous: 'true' })));
+// `stopWithAnimation` follows the same sparse rule: only the opt-in is stored.
+eq('stopWithAnimation:true is read through', readRigFxOverrides({ stopWithAnimation: true }), {
+	stopWithAnimation: true,
+});
+check(
+	'stopWithAnimation:false is not stored',
+	!('stopWithAnimation' in readRigFxOverrides({ stopWithAnimation: false })),
+);
+check(
+	'a non-boolean stopWithAnimation is rejected',
+	!('stopWithAnimation' in readRigFxOverrides({ stopWithAnimation: 'true' })),
+);
 
 // ── 2. bindingsFromSkeleton: what the GAME gets ─────────────────────────────────────────────────
 const skeleton = (events: unknown[]) => ({ animations: { idle: { events } } });
@@ -236,6 +248,15 @@ check(
 clearRigFx();
 registerRigFx({ rig2: [{ event: 'e', effectId: 'x', continuous: true }] });
 check('…and the registry', resolveRigFx('rig2')[0]?.continuous === true);
+check(
+	'stopWithAnimation survives the bake',
+	bindingsFromSkeleton(
+		skeleton([{ name: 'boom', fx: { effectId: 'e1', stopWithAnimation: true } }]),
+	)[0]?.stopWithAnimation === true,
+);
+clearRigFx();
+registerRigFx({ rig3: [{ event: 'e', effectId: 'x', stopWithAnimation: true }] });
+check('…and the registry', resolveRigFx('rig3')[0]?.stopWithAnimation === true);
 // The folder-tolerant lookup a Symbols-shipped rig depends on must survive the clamp rewrite.
 clearRigFx();
 registerRigFx({ myrig: [{ event: 'e', effectId: 'x' }] });
