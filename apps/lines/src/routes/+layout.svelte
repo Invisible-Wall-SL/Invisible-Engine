@@ -25,6 +25,10 @@
 	</Authenticate>
 </GlobalStyle>
 
-<BootSplashSequence assetBase={bootSplashAssetBase()} gameReady={stateApp.loaded} />
+<BootSplashSequence
+	assetBase={bootSplashAssetBase()}
+	engineReady={stateApp.loadingBarShown || stateApp.loaded}
+	gameReady={stateApp.loaded}
+/>
 
 {@render props.children()}
