@@ -1704,7 +1704,7 @@ the rig's cut again. **🔄 Update rig** takes 🦴 Create rig's place:
 What a part hides behind another — the torso behind an arm, a forearm behind its hand — is filled on
 the CPU at 🦴 Create rig: the outline is right, the inside a smear. The **🎨 Redraw hidden areas
 (GPU)** section in the dialog's side panel (hover its header for the details) redraws it with
-Qwen-Image-Edit, one pass per part with the part shown alone, and changes only those hidden pixels:
+Qwen-Image-Edit (or OpenAI's GPT Image, below), one pass per part with the part shown alone, and changes only those hidden pixels:
 never what the frame shows, never the part's outline. It works the same before 🦴 Create rig and in
 ✂ Edit cut.
 
@@ -1714,12 +1714,19 @@ never what the frame shows, never the part's outline. It works the same before �
    dialog meanwhile: the redraw carries on and shows again when the dialog opens on the cut. One
    redraw of a cut runs at a time (🎨 and ↻ wait for it).
 
-   **Runs on: Serverless | R&D pod | My computer** (the page remembers your choice; hover each).
-   **Serverless** is the default and needs nothing from you: RunPod runs the passes and bills only
-   while they run (a worker that has to load the model takes 2–3 min for its first pass, then under a
-   minute a pass). **R&D pod** runs them on a pod you started on the ComfyUI page (refused if none
-   is running); **My computer** on your own ComfyUI, which needs the 20 GB edit model and a GPU that
-   holds it.
+   **Runs on: Serverless | R&D pod | My computer | OpenAI** (the page remembers your choice; hover
+   each). **Serverless** is the default and needs nothing from you: RunPod runs the passes and bills
+   only while they run (a worker that has to load the model takes 2–3 min for its first pass, then
+   under a minute a pass). **R&D pod** runs them on a pod you started on the ComfyUI page (refused if
+   none is running); **My computer** on your own ComfyUI, which needs the 20 GB edit model and a GPU
+   that holds it. **OpenAI** sends the same passes to OpenAI's GPT Image instead of Qwen: nothing to
+   start, 20–45 s a pass, about $0.05 a pass billed to the studio's OpenAI account. Pick it when a
+   torso keeps the arm folded over it or a face keeps the hand at its chin: on NellyRigtest frame 80
+   it took them off on every try, where Qwen drew them back. It draws a print or a logo the arm hid
+   anew, so letters can change where its lines meet the frame's. It has no arm check (on the other
+   three, SAM looks for an arm or a sleeve in a torso's redraw and makes it again), so look at the
+   torso before you pick it. Refused if atlas-tool has no OpenAI key (an admin sets
+   `OPENAI_IMAGE_API_KEY`).
 
    Beside 🎨, **Standard | High detail** picks how (the page remembers your choice; hover each for
    what it does). **Standard** is one pass per part, the part shown whole. **High detail** is for a

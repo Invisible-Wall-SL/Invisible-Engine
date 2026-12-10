@@ -42,6 +42,13 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   finished job's picture and billed time are kept; a failed job fails its part, and one a worker
   refused for a model file it lacks names the file; a job RunPod 404s for a moment is read again, one
   it stops knowing is cancelled before it is sent again; a job body is under RunPod's 10 MB /run cap;
+- openai: 🎨 on OpenAI is refused before anything is made with no key on atlas-tool; its job records
+  the model, never the key; each pass is sent once as GPT Image takes it (OPENAI_MODEL at
+  OPENAI_QUALITY, its own words and OPENAI_ASK, its picture centred in the size nearest its shape on
+  white, the mask transparent over its made pixels and their reach) and the answer goes back where it
+  was drawn; OpenAI's tokens are kept; a 429 is asked again, a refusal fails its part in OpenAI's
+  words, a key OpenAI refuses fails the job before any picture is sent and is never stored or shown,
+  and a pass a restart lost is sent again once;
 - take: a redraw taken goes into the sheet's part (its made pixels and the blend round them, no
   farther) and the sheet's stamp; one
   made on another canvas (a re-cut, a moved joint), one whose made pixels a touch-up changed, or one
@@ -369,6 +376,8 @@ class Fake:
                 m = re.match(r"^/v2/([^/]+)/status/(.+)$", u.path)
                 if m:
                     return fake.runpod_status(self, m.group(2))
+                if u.path.startswith("/openai/models/"):
+                    return fake.openai_model(self, u.path.rsplit("/", 1)[-1])
                 self._json(404, {})
 
             def do_POST(self):
@@ -396,6 +405,8 @@ class Fake:
                 if m:
                     fake.cancelled.append(m.group(2).split("/", 1)[1])
                     return self._json(200, {})
+                if u.path == "/openai/images/edits":
+                    return fake.openai_edit(self, body)
                 self._json(404, {})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
@@ -422,6 +433,9 @@ class Fake:
         self.info_fail = 0
         self.device = "cuda"
         self.n = 0
+        self.edits: list[dict] = []
+        self.openai_mode = ""
+        self.openai_busy = 0
 
     def mode_of(self, g: dict) -> str:
         prefix = g["save"]["inputs"]["filename_prefix"] if "save" in g else ""
@@ -513,6 +527,46 @@ class Fake:
                                               and (p["seen"] <= self.polls or p["mode"] == "race"))]
         return {"queue_running": running[:1], "queue_pending": running[1:]}
 
+    def openai_refused(self, h) -> bool:
+        """OpenAI's own 401 for a bad key: its message quotes the key, masked but for its ends."""
+        if h.headers.get("Authorization") == f"Bearer {OPENAI_TEST_KEY}":
+            return False
+        h._json(401, {"error": {"message": f"Incorrect API key provided: {h.headers.get('Authorization')}.",
+                                "type": "invalid_request_error", "code": "invalid_api_key"}})
+        return True
+
+    def openai_model(self, h, model: str) -> None:
+        if self.openai_refused(h):
+            return
+        if model != F.OPENAI_MODEL:
+            return h._json(404, {"error": {"message": f"The model '{model}' does not exist"}})
+        h._json(200, {"id": model, "object": "model"})
+
+    def openai_edit(self, h, body: bytes) -> None:
+        """GPT Image as a fake: the transparent area of the mask painted PAINT, the picture as it was
+        elsewhere; `busy` answers 429 first (`openai_busy` times), `refuse` its safety refusal."""
+        boundary = h.headers["Content-Type"].split("boundary=", 1)[1].encode()
+        parts = {}
+        for part in body.split(b"--" + boundary):
+            head, _, data = part.partition(b"\r\n\r\n")
+            m = re.search(rb'name="([^"]+)"', head)
+            if m:
+                parts[m.group(1).decode()] = data[:-2] if data.endswith(b"\r\n") else data
+        self.edits.append(parts)
+        if self.openai_refused(h):
+            return
+        if self.openai_busy:
+            self.openai_busy -= 1
+            return h._json(429, {"error": {"message": "Rate limit reached", "code": "rate_limit_exceeded"}})
+        if self.openai_mode == "refuse":
+            return h._json(400, {"error": {"message": "Your request was rejected by the safety system.",
+                                           "code": "moderation_blocked"}})
+        img = np.array(Image.open(io.BytesIO(parts["image"])).convert("RGB"))
+        clear = np.array(Image.open(io.BytesIO(parts["mask"])).convert("RGBA"))[..., 3] == 0
+        img[clear] = PAINT
+        h._json(200, {"created": 1, "data": [{"b64_json": base64.b64encode(png(img)).decode()}],
+                      "usage": {"input_tokens": 1200, "output_tokens": 1500, "total_tokens": 2700}})
+
     def runpod_run(self, h, job: dict) -> None:
         g = job["input"]["workflow"]
         images = {im["name"]: base64.b64decode(im["image"]) for im in job["input"].get("images") or []}
@@ -554,6 +608,9 @@ os.environ["COMFY_URL"] = FAKE.base
 os.environ["RUNPOD_API_KEY"] = "test-runpod-key-not-real"
 os.environ["RUNPOD_ENDPOINT_ID"] = "ep-test"
 batch_atlas._runpod_endpoint_base = lambda endpoint: f"{FAKE.base}/v2/{endpoint}"
+OPENAI_TEST_KEY = "sk-test-openai-key-not-real"
+os.environ[F.OPENAI_KEY_ENV] = OPENAI_TEST_KEY
+F.OPENAI_BASE = f"{FAKE.base}/openai"
 
 STOP = threading.Event()
 
@@ -1317,6 +1374,157 @@ def g_serverless() -> bool:
                     FAKE.cancelled))
 
 
+GPT_SIZES = ((1024, 1024), (1024, 1536), (1536, 1024))
+
+
+def gpt_box(w: int, h: int) -> tuple[tuple[int, int], tuple[int, int, int, int]]:
+    """Where a w × h picture belongs in a GPT Image request: the size nearest its shape, it centred and
+    scaled to fit."""
+    W, H = min(GPT_SIZES, key=lambda s: abs(np.log(s[0] / s[1]) - np.log(w / h)))
+    k = min(W / w, H / h)
+    sw, sh = round(w * k), round(h * k)
+    return (W, H), ((W - sw) // 2, (H - sh) // 2, sw, sh)
+
+
+def gpt_sent(edit: dict, root: str, part: str) -> bool:
+    """One edit request as GPT Image takes it: OPENAI_MODEL at OPENAI_QUALITY, the pass's own words
+    then where to draw (the mask) and to keep the frame's rim light, the pass's picture (`<part>.in.png`) centred in the size nearest its shape on
+    white, and a mask that size, transparent over the part's made pixels and the reach round them."""
+    shown = np.array(Image.open(io.BytesIO(R2.get(f"{root}/{part}.in.png"))).convert("RGB"))
+    h, w = shown.shape[:2]
+    (W, H), (x, y, sw, sh) = gpt_box(w, h)
+    img = np.array(Image.open(io.BytesIO(edit["image"])).convert("RGB"))
+    mask = np.array(Image.open(io.BytesIO(edit["mask"])))
+    if img.shape[:2] != (H, W) or mask.shape != (H, W, 4) or edit.get("size") != f"{W}x{H}".encode():
+        return False
+    inside = np.zeros((H, W), bool)
+    inside[y:y + sh, x:x + sw] = True
+    back = cv2.resize(img[y:y + sh, x:x + sw], (w, h), interpolation=cv2.INTER_AREA)
+    cpu = rgba(R2.get(f"{root}/{part}.cpu.png"))
+    clear = cv2.resize((mask[y:y + sh, x:x + sw, 3] == 0).astype(np.uint8), (cpu.shape[1], cpu.shape[0]),
+                       interpolation=cv2.INTER_NEAREST) > 0
+    made = made_mask(part)
+    reach = F.reach_of(F.removes(part))
+    doc_part = job_doc_of(root)["parts"][part]
+    words = F.prompt_for(part, "standard", doc_part.get("hides") or (), bool(doc_part.get("removes")),
+                         doc_part.get("covers") or ()).encode()
+    said = edit.get("prompt", b"")
+    asked = said[len(words):].lower() if said.startswith(words) else b""
+    return (edit.get("model") == F.OPENAI_MODEL.encode() and edit.get("quality") == F.OPENAI_QUALITY.encode()
+            and b"mask" in asked and b"rim light" in asked
+            and (img[~inside] == 255).all() and (mask[~inside][:, 3] == 255).all()
+            and float(np.abs(back.astype(np.int16) - shown).mean()) < 4
+            and (clear & made).sum() >= 0.98 * made.sum()
+            and (clear & ~near(made, reach + 3)).sum() <= 0.02 * clear.sum())
+
+
+def job_doc_of(root: str) -> dict:
+    return R2.doc(f"{root}/fill.json")
+
+
+def g_openai() -> bool:
+    """🎨 on OpenAI: the pass the graph states, sent as GPT Image takes it, the answer put back where
+    it was drawn; the key from env only, never stored or shown; a busy answer asked again, a refusal
+    failing its part, a key OpenAI refuses failing the job before anything is sent, a pass a restart
+    lost sent again."""
+    FAKE.reset()
+    os.environ.pop(F.OPENAI_KEY_ENV)
+    try:
+        install(CUT_FILES)
+        before = len(R2.o)
+        F.start({**PLACE, "parts_to_redraw": [HOLED], "seed": 1, "cutEtag": '"cut-1"', "runOn": "openai"},
+                prefix=PREFIX, user="u-author", run=False)
+        nokey = False
+    except ValueError as e:
+        nokey = F.OPENAI_KEY_ENV in str(e) and len(R2.o) == before
+    finally:
+        os.environ[F.OPENAI_KEY_ENV] = OPENAI_TEST_KEY
+    fid, root = started([A, HOLED], run_on="openai")
+    stored = json.dumps(job_doc(fid))
+    picked = (job_doc(fid)["target"] == {"transport": "openai", "runOn": "openai", "model": F.OPENAI_MODEL,
+                                         "user": "u-author"}
+              and isinstance(F.transport_for(job_doc(fid)["target"]), F.OpenAI) and OPENAI_TEST_KEY not in stored)
+    ran = run_job(fid)
+    d = job_doc(fid)
+    keyed = all(h.get("Authorization") == f"Bearer {OPENAI_TEST_KEY}" for h in FAKE.headers)
+    by_part = {n: [e for e in FAKE.edits if e.get("prompt", b"").startswith(F.prompt_for(
+        n, "standard", d["parts"][n].get("hides") or (), bool(d["parts"][n].get("removes")),
+        d["parts"][n].get("covers") or ()).encode())] for n in (A, HOLED)}
+    sent = all(len(by_part[n]) == 1 and gpt_sent(by_part[n][0], root, n) for n in (A, HOLED))
+    landed = ran and d["status"] == "done"
+    for n in (A, HOLED):
+        cpu = rgba(R2.get(f"{root}/{n}.cpu.png"))
+        got = R2.get(f"{root}/{n}.gpu.png")
+        if d["parts"][n]["status"] != "done" or got is None:
+            landed = False
+            continue
+        after, made = rgba(got), made_mask(n)
+        far = ~near(made, P.REDRAW_REACH)
+        diff = np.abs(after[made][:, :3].astype(np.int16) - PAINT).max(axis=1)
+        landed &= (np.array_equal(after[..., 3], cpu[..., 3]) and np.array_equal(after[far], cpu[far])
+                   and float(np.percentile(diff, 99)) <= 4)
+    try:
+        F.OpenAI().models(F.SAM_FILES, F.SAM_NODE)
+        nosam = False
+    except F.Missing:
+        nosam = True
+    billed = all((d["parts"][n].get("usage") or {}).get("inputTokens") == 1200
+                 and (d["parts"][n].get("usage") or {}).get("outputTokens") == 1500 for n in (A, HOLED))
+    FAKE.reset()
+    FAKE.openai_busy = 1
+    fid, _ = started([HOLED], run_on="openai")
+    run_job(fid)
+    busy = job_doc(fid)["parts"][HOLED]["status"] == "done" and len(FAKE.edits) == 2
+    FAKE.reset()
+    FAKE.openai_mode = "refuse"
+    fid, _ = started([HOLED], run_on="openai")
+    run_job(fid)
+    rec = job_doc(fid)["parts"][HOLED]
+    refused = rec["status"] == "failed" and "safety system" in rec.get("error", "")
+    wrong = "sk-wrong-key-not-real"
+    os.environ[F.OPENAI_KEY_ENV] = wrong
+    try:
+        FAKE.reset()
+        fid, _ = started([A, HOLED], run_on="openai")
+        run_job(fid)
+        d = job_doc(fid)
+        badkey = (not FAKE.edits and all(d["parts"][n]["status"] == "failed"
+                                         and F.OPENAI_KEY_ENV in d["parts"][n].get("error", "")
+                                         for n in (A, HOLED))
+                  and "wrong-key" not in json.dumps(d))
+    finally:
+        os.environ[F.OPENAI_KEY_ENV] = OPENAI_TEST_KEY
+    real = F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS
+    F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS = 0.0, 0.05
+    try:
+        FAKE.reset()
+        fid, _ = started([HOLED], run_on="openai")
+        put_doc(fid, lambda d: {**d, "parts": {HOLED: {**d["parts"][HOLED], "status": "submitted",
+                                                       "ref": {"openai": "gone", "prefix": "x"},
+                                                       "submittedAt": time.time() - 120, "attempts": 1}}})
+        run_job(fid)
+        rec = job_doc(fid)["parts"][HOLED]
+        resent = rec["status"] == "done" and rec["attempts"] == 2 and len(FAKE.edits) == 1
+    finally:
+        F.LOST_GRACE_SECONDS, F.LOST_RECHECK_SECONDS = real
+    return (check("🎨 on OpenAI is refused before anything is made when atlas-tool has no key, naming "
+                  f"{F.OPENAI_KEY_ENV}", nokey)
+            & check("… its job records OpenAI and the model, never the key", picked, job_doc(fid)["target"])
+            & check("each part's pass is sent once: OPENAI_MODEL at OPENAI_QUALITY, its own words and "
+                    "OPENAI_ASK, its picture centred in the GPT size nearest its shape on white, the mask "
+                    "transparent over its made pixels and their reach", ran and sent and keyed)
+            & check("… the answer goes back where it was drawn: into the made pixels, the own pixels "
+                    "farther than REDRAW_REACH and the silhouette the canvas's", landed)
+            & check("… OpenAI's tokens are kept with the part", billed)
+            & check("… it has no SAM to offer: the torso's pass runs unchecked at once, not after "
+                    "MODEL_TRIES asks", nosam)
+            & check("a busy answer (429) is asked again, not failed", busy)
+            & check("a refusal fails its part with OpenAI's words, the CPU fill kept", refused, rec)
+            & check("a key OpenAI refuses fails the job before any picture is sent, naming the env var, "
+                    "the key nowhere in fill.json", badkey)
+            & check("a pass a restart lost is sent again once", resent))
+
+
 DONE: dict = {}
 
 
@@ -2067,7 +2275,7 @@ GUARDS = {"graph": g_graph, "inputs": g_inputs, "http": g_http, "models": g_mode
           "inflight": g_inflight, "outage": g_outage, "unrecorded": g_unrecorded, "expired": g_expired,
           "deferred": g_deferred, "crops": g_crops, "match": g_match, "seam": g_seam, "cast": g_cast,
           "detail": g_detail, "face": g_face, "remove": g_remove, "kept": g_kept, "check": g_check, "leak": g_leak,
-          "armed": g_armed}
+          "armed": g_armed, "openai": g_openai}
 t0 = time.time()
 for g in GUARDS.values():
     g()
@@ -2182,8 +2390,40 @@ def as_standard(payload, **kw):
     return real_start({k: v for k, v in payload.items() if k != "quality"}, **kw)
 
 
+real_openai_request, real_target_of = F.openai_request, F.target_of
+
+
+def inverted_mask(shown, mask):
+    """The mask's transparency the wrong way round: GPT Image told to draw everywhere but the hole."""
+    image, alpha, at = real_openai_request(shown, mask)
+    a = np.array(Image.open(io.BytesIO(alpha)))
+    a[..., 3] = 255 - a[..., 3]
+    return image, real_png(a), at
+
+
+def unchecked_target(run_on, user):
+    if run_on == "openai":
+        return {"transport": "openai", "runOn": "openai", "model": F.OPENAI_MODEL, "user": user or ""}
+    return real_target_of(run_on, user)
+
+
 real_png = F._png
 MUTANTS = [
+    ("openai", "OPENAI_ASK left out (its light went flat)", lambda: patched(F, "OPENAI_ASK", "")),
+    ("openai", "the mask's transparency inverted", lambda: patched(F, "openai_request", inverted_mask)),
+    ("openai", "the answer taken whole, not cut from where the pass's picture was put",
+     lambda: patched(F, "openai_answer", lambda blob, at: real_png(
+         cv2.resize(F.picture(blob), (at[0], at[1]), interpolation=cv2.INTER_AREA)))),
+    ("openai", "always the square size, whatever the part's shape",
+     lambda: patched(F, "OPENAI_SIZES", ((1024, 1024),))),
+    ("openai", "a busy answer (429) taken as a failure", lambda: patched(F, "OPENAI_TRIES", 1)),
+    ("openai", "OpenAI's whole refusal shown (it quotes the key)",
+     lambda: patched(F, "openai_error", lambda e: e.read().decode() if hasattr(e, "read") else str(e))),
+    ("openai", "the key not tried before the passes are sent",
+     lambda: patched(F.OpenAI, "models", lambda self, *a: F.Serverless().models(*a))),
+    ("openai", "a job queued on OpenAI with no key", lambda: patched(F, "target_of", unchecked_target)),
+    ("openai", "a pass a restart lost failed, not sent again",
+     lambda: patched(F.OpenAI, "poll", lambda self, ref: ("failed", "lost", None))),
     ("check", "every canvas printed alike (a touched part told as its redraw's)",
      lambda: patched(F, "canvas_print", lambda img, known: "0" * 16)),
     ("check", "the check's picture of a part not its canvas",
