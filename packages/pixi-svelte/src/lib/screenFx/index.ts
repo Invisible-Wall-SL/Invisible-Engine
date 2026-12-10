@@ -2,6 +2,7 @@ export {
 	SCREEN_STILL_MAX_PX,
 	disposeScreenTransitions,
 	playScreenTransition,
+	prewarmScreenTransition,
 	screenTransitionKindRoute,
 	waitForScreenTransition,
 	type ScreenTransitionHandle,

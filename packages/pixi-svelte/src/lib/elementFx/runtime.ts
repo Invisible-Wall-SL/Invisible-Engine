@@ -53,7 +53,7 @@ import {
 	viewportOf,
 	warnStageFxRefused,
 } from './stage';
-import { compileFilter } from '../gpuWarmup';
+import { warmFilter } from '../gpuWarmup';
 import { elementFxFiltersOn } from '../renderOptions';
 import type { StageApp } from '../screenFx/stageFilters';
 
@@ -1077,8 +1077,8 @@ export function elementFxCount(target: Container): number {
 }
 
 /**
- * Compile the programs `play` will draw with, so its first frame in play does not stall on the
- * driver (see `gpuWarmup.ts`). Its filters are made as its first frame would make them, from its
+ * Compile the programs `play` will draw with, and draw each once into a tiny target of its own, so
+ * its first frame in play does not stall on the driver (see `gpuWarmup.ts`). Its filters are made as its first frame would make them, from its
  * own params, so a pass whose program is generated from them (a glow's distance) compiles the
  * variant those params name: give the params the play will use. A break draws with Pixi's own
  * programs and needs nothing here.
@@ -1102,8 +1102,11 @@ export function prewarmElementFx(
 	};
 	for (const pass of passes) {
 		const filter = withoutRandomDraws(() => pass.create(frame));
-		compileFilter(renderer, filter);
-		filter.destroy();
+		try {
+			warmFilter(renderer, filter);
+		} finally {
+			filter.destroy();
+		}
 	}
 }
 

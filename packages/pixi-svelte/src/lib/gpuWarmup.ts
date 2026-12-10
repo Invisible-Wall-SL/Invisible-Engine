@@ -14,6 +14,10 @@
  * are spread across frames by time, bytes and programs (`warmupSchedule.ts`), and report how far
  * they are, so the loading bar keeps moving.
  *
+ * DRAWN, NOT ONLY LINKED. A warm-up that can draws what it compiled once, into a tiny target of its
+ * own ({@link drawOnce}): on iOS WebGL runs over Metal, which builds a pipeline for a program the
+ * first time it draws with it, a cost no GL call shows and a link alone does not pay.
+ *
  * KEPT RESIDENT, except on a device that reports little memory (`textureResidency.ts`), which keeps
  * Pixi's collector. Pixi's GPU garbage collector unloads an image texture that has not been drawn
  * for a minute (`ImageSource.autoGarbageCollect`; compressed pages are never collected), and the
@@ -23,16 +27,24 @@
  */
 
 import {
+	AlphaFilter,
+	BitmapText,
+	ColorMatrixFilter,
+	Container,
 	Filter,
+	RenderTexture,
 	RendererType,
+	Sprite,
 	Texture,
 	TextureSource,
+	type BitmapFont,
 	type GlProgram,
 	type Renderer,
 	type WebGLRenderer,
 } from 'pixi.js';
 
 import { programLinks } from './elementFx/shaders';
+import { ensureBitmapFontSpaceGlyph } from './sanitizeBitmapText';
 import { createFrameWait, runWarmup, sourceBytes, type WarmupStep } from './warmupSchedule';
 
 /** One warm-up: the steps that compile the programs some feature will draw with, one program a
@@ -107,6 +119,131 @@ export function compileFilter(renderer: Renderer, filter: Filter): void {
 	}
 }
 
+/** The side of the target a warm-up draws into, pixels: enough for a filter pass to run. */
+export const WARMUP_DRAW_PX = 4;
+
+/**
+ * Draw `view` once into a {@link WARMUP_DRAW_PX}-square target of its own, then destroy the target:
+ * every program the draw uses is compiled and, on Metal, its pipeline built, while nothing reaches
+ * the screen. The caller owns `view`. A draw that fails is logged and skipped; a throw inside a
+ * filter pass can leave Pixi's filter stack as the same throw in play would.
+ */
+export function drawOnce(renderer: Renderer, view: Container): void {
+	const target = RenderTexture.create({ width: WARMUP_DRAW_PX, height: WARMUP_DRAW_PX });
+	try {
+		renderer.render({ container: view, target, clear: true, clearColor: [0, 0, 0, 0] });
+	} catch (error) {
+		console.warn('[gpu-warmup] draw', error);
+	} finally {
+		target.destroy(true);
+	}
+}
+
+/** A white square the size of the warm-up target, at its origin. */
+const warmupSquare = (): Sprite => {
+	const sprite = new Sprite(Texture.WHITE);
+	sprite.setSize(WARMUP_DRAW_PX, WARMUP_DRAW_PX);
+	return sprite;
+};
+
+/** Draw a square through `filters` once ({@link drawOnce}). The caller owns the filters. */
+export function drawThroughFilters(renderer: Renderer, filters: Filter[]): void {
+	const square = warmupSquare();
+	square.filters = filters;
+	const holder = new Container();
+	holder.addChild(square);
+	try {
+		drawOnce(renderer, holder);
+	} finally {
+		square.filters = [];
+		holder.destroy({ children: true });
+	}
+}
+
+/** {@link compileFilter}, then draw a square through it once ({@link drawThroughFilters}). */
+export function warmFilter(renderer: Renderer, filter: Filter): void {
+	compileFilter(renderer, filter);
+	drawThroughFilters(renderer, [filter]);
+}
+
+/**
+ * Draw a square over a backdrop square in `mode` (a backdrop-reading blend: `overlay`, `lighten`):
+ * Pixi builds a mode's blend filter the first time it draws one and keeps it for the renderer's
+ * life (`BlendModePipe`), so this builds the filter play draws with.
+ */
+export function warmBlendMode(renderer: Renderer, mode: string): void {
+	const holder = new Container();
+	const top = warmupSquare();
+	top.blendMode = mode as Sprite['blendMode'];
+	holder.addChild(warmupSquare(), top);
+	try {
+		drawOnce(renderer, holder);
+	} finally {
+		holder.destroy({ children: true });
+	}
+}
+
+/** The colour and fade looks drawn through Pixi's own filters: a gold tint, a cross-fade. */
+export interface LookFilterUses {
+	/** A `ColorMatrixFilter` (a marked player's gold). */
+	tint?: boolean;
+	/** An `AlphaFilter` (a character's rig flattened while it cross-fades). */
+	fade?: boolean;
+}
+
+/** The warm-up steps for `uses` on `renderer`, one filter a step ({@link warmFilter}). */
+export function lookFilterWarmups(renderer: Renderer, uses: LookFilterUses): (() => void)[] {
+	const warm = (make: () => Filter) => () => {
+		const filter = make();
+		try {
+			warmFilter(renderer, filter);
+		} finally {
+			filter.destroy();
+		}
+	};
+	return [
+		...(uses.tint ? [warm(() => new ColorMatrixFilter())] : []),
+		...(uses.fade ? [warm(() => new AlphaFilter({ alpha: 0.5 }))] : []),
+	];
+}
+
+/** Whether a loaded asset is a distance-field bitmap font: Pixi draws one with its SDF shader. */
+export function isDistanceFieldFont(value: unknown): value is BitmapFont {
+	const field = (value as { distanceField?: { type?: unknown } } | null)?.distanceField;
+	const family = (value as { fontFamily?: unknown } | null)?.fontFamily;
+	const chars = (value as { chars?: unknown } | null)?.chars;
+	return (
+		!!field &&
+		typeof field.type === 'string' &&
+		field.type !== 'none' &&
+		typeof family === 'string' &&
+		!!chars &&
+		typeof chars === 'object'
+	);
+}
+
+/**
+ * Draw one glyph of `font` once: the renderer's SDF shader (one for every distance-field font) is
+ * built the first time such a text draws. The glyph is one the font has, and the font is given the
+ * space glyph `<BitmapText>` gives it (`sanitizeBitmapText.ts`): Pixi's layout fails without.
+ */
+export function warmDistanceFieldText(renderer: Renderer, font: BitmapFont): void {
+	ensureBitmapFontSpaceGlyph(font);
+	const glyph = Object.keys(font.chars).find((char) => char.trim() !== '');
+	if (!glyph) return;
+	const text = new BitmapText({
+		text: glyph,
+		style: { fontFamily: font.fontFamily, fontSize: WARMUP_DRAW_PX },
+	});
+	const holder = new Container();
+	holder.addChild(text);
+	try {
+		drawOnce(renderer, holder);
+	} finally {
+		holder.destroy({ children: true });
+	}
+}
+
 /**
  * Upload `sources`, then run every registered warm-up. `keepResident` opts the sources out of
  * Pixi's GC; a low-memory device leaves it off, trading the re-upload stall for memory.
@@ -115,7 +252,16 @@ export function compileFilter(renderer: Renderer, filter: Filter): void {
 export async function warmGpu(
 	renderer: Renderer,
 	sources: Iterable<TextureSource>,
-	{ keepResident, onProgress }: { keepResident: boolean; onProgress?: (done: number) => void },
+	{
+		keepResident,
+		onProgress,
+		fonts = [],
+	}: {
+		keepResident: boolean;
+		onProgress?: (done: number) => void;
+		/** Distance-field bitmap fonts the load brought ({@link isDistanceFieldFont}): one is drawn. */
+		fonts?: Iterable<BitmapFont>;
+	},
 ): Promise<void> {
 	const uploads: WarmupStep[] = [...sources]
 		.filter((source) => !source.destroyed && source.resource)
@@ -126,6 +272,10 @@ export async function warmGpu(
 				renderer.texture.initSource(source);
 			},
 		}));
+	const [font] = fonts;
+	const loaded: WarmupStep[] = font
+		? [{ run: () => warmDistanceFieldText(renderer, font), compiles: true }]
+		: [];
 	const compiles: WarmupStep[] = [...warmups].flatMap((warmup) => {
 		try {
 			return [...warmup(renderer)].map((run) => ({ run, compiles: true }));
@@ -140,7 +290,7 @@ export async function warmGpu(
 		clearTimer: (id) => window.clearTimeout(id),
 	});
 	await runWarmup(
-		[...uploads, ...compiles],
+		[...uploads, ...loaded, ...compiles],
 		{ now: () => performance.now(), nextFrame },
 		{ onProgress },
 	);
