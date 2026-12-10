@@ -39,10 +39,12 @@
 		assetBase: string;
 		/** The tier's turn: until then it only prepares, hidden. */
 		play?: boolean;
+		/** Its clip has started on screen. */
+		onstart?: () => void;
 		oncomplete: () => void;
 	};
 
-	const { entry, assetBase, play = true, oncomplete }: Props = $props();
+	const { entry, assetBase, play = true, onstart, oncomplete }: Props = $props();
 
 	/** Hard ceiling on one tier, however long its animation is — a looping or mis-authored
 	 * clip must not strand the player on the splash. */
@@ -147,6 +149,7 @@
 					start = undefined;
 					rig.autoUpdate = true;
 					running.start();
+					onstart?.();
 					timers.push(
 						setTimeout(finish, Math.min(Math.max(clipMs, BOOT_SPLASH_HOLD_MS), MAX_TIER_MS)),
 					);

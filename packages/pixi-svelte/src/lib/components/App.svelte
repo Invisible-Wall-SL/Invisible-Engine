@@ -8,7 +8,11 @@
 	import AssetsLoader from './AssetsLoader.svelte';
 	import MemoryHud from './MemoryHud.svelte';
 
-	type Props = { children: Snippet };
+	type Props = {
+		children: Snippet;
+		/** The game's loading screen, drawn while the rest of the game loads (`AssetsLoader`). */
+		loading?: Snippet;
+	};
 
 	const props: Props = $props();
 	const context = getContextApp();
@@ -19,7 +23,7 @@
 
 <InitialiseApplication>
 	<InitialiseParent>
-		<AssetsLoader>
+		<AssetsLoader loading={props.loading}>
 			{@render props.children()}
 		</AssetsLoader>
 	</InitialiseParent>
