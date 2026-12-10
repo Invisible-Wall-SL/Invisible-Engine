@@ -59,7 +59,7 @@ async function atlasHeaders(
  * to redraw (default: every part that hides enough), a seed (↻ asks for a new one), the quality
  * (`standard`, the default; `detail`: High detail, a pass per hidden area; `patch`: 🧵 Patch fill,
  * no GPU, patches of each part's own pixels on atlas-tool's CPU) and where the GPU passes run
- * (`runOn`: `serverless`, the default, `rndPod` or `local` — `RUN_ONS`). The parts are
+ * (`runOn`: `serverless`, the default, `rndPod`, `local` or `openai` — `RUN_ONS`). The parts are
  * placed exactly as 🦴 Create rig's sheet places them (`planCutParts`), so the redraw is made on the
  * canvases the sheet packs; atlas-tool makes them, answers the queued job at once and runs the passes
  * where `runOn` says. The answer is the job (`fill`) with its pictures' URLs.

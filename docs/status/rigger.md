@@ -200,7 +200,7 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     cut (CPU key + SAM by default, BiRefNet on the GPU on request) with the **🧽 Background**
     precision controls and a brushable mask, **F2k** (a whole, squatting body on Full body with
     face), **F3** (🎨 the per-part Qwen-Image-Edit-2509 redraw, Standard or High detail, on RunPod
-    serverless unless Runs on picks an R&D pod or My computer) and **🧵
+    serverless unless Runs on picks an R&D pod, My computer or OpenAI's GPT Image) and **🧵
     Patch fill** — each part picks CPU (Telea, the default) | Patch | GPU — and the round spinner on
     every wait. Next: F5 (T6's face edits on the cut head, hand poses, turn drawings).
     ⏳ Owed: the owner's NellyRigtest clip on the authed page against R2 and the live atlas-tool
@@ -211,6 +211,8 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     once the 2026-12-04 page-and-fringe change is deployed; frame 80's torso and arms redrawn (↻)
     once the 2026-12-07 joints-and-retry change is deployed, the torso's passes' `kept` / `ended` /
     `armed` read off its fill.json (with the SAM check it is expected to fail on its CPU fill);
+    🎨 **Runs on: OpenAI** on the live atlas-tool once `OPENAI_IMAGE_API_KEY` is set there (frame
+    80's torso and head first; OpenAI runs no SAM, so its torso pass is judged by `kept` / `ended`);
     the opaque-background matte prompting SAM with the legs too (it reads the upper body only);
     📎 character sheets on the authed page against R2 and the live atlas-tool (the owner's sheet
     added, tracked, cut with 🧽 Background, frame 80's torso taken from it, 🔄 Update rig, the rig
@@ -220,13 +222,15 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     knees; a redraw can carry a faint magenta cast where a thin made area meets the silhouette (the
     neck's cap: +8 on (R+B)/2 − G); every part still starts on its CPU fill until picked; where
     glasses reach past the face nothing is made behind them (hidden, they leave a gap there); a
-    hidden area the model paints as background at the outline keeps its CPU fill; the torso's
-    remove pass where an arm crosses it draws the arm back (as shown, or a new sleeve; SAM now
-    catches both and the torso keeps its CPU fill) or the background in its place: 0 of 6 real
+    hidden area the model paints as background at the outline keeps its CPU fill; on Qwen, the
+    torso's remove pass where an arm crosses it draws the arm back (as shown, or a new sleeve; SAM
+    now catches both and the torso keeps its CPU fill) or the background in its place: 0 of 6 real
     passes on frames 80 and 77 gave a clean chest, nor did ~75 passes of other graphs (inpainting
-    included), so 🎨 is no fix there (Patch fill has no arm but clones the chain and print into the
-    gap; no frame of NellyRigtest shows the torso uncovered, so it now comes from a 📎 character
-    sheet, owed below); the rig posed as a crouch draws the torso over the knee (the template draws
+    included), so Qwen is no fix there (Patch fill has no arm but clones the chain and print into
+    the gap; no frame of NellyRigtest shows the torso uncovered, so it now comes from a 📎 character
+    sheet, owed below). **Runs on: OpenAI** takes it off (15 of 15 on frame 80), but draws a print
+    the arm hid anew, so its letters can change where they meet the frame's; the rig posed as a
+    crouch draws the torso over the knee (the template draws
     legs behind it: put the leg's slots in front of the torso to show it).
 
 24. **🗺 From my sheet** — [frame-to-rig §13](../design/frame-to-rig.md): an artist's own sheet
@@ -253,6 +257,42 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-10 — **🎨 Runs on: OpenAI — GPT Image takes the arm off the torso where Qwen drew it
+  back (atlas-tool, launcher).** The owner asked to try OpenAI's GPT Image on NellyRigtest frame
+  80, after days of Qwen copying the arm. Tested on frame 80's torso and head canvases rebuilt
+  locally with main's code (the torso's print `bb2aabd909b92143`, the one the Qwen A/B used),
+  through OpenAI's image edit endpoint with the made pixels as the mask, only the made pixels pasted
+  back as `after_of` does (`tools/frame-to-rig/gpt_redraw.py`):
+  - **Torso:** 15 of 15 passes (`gpt-image-2.6-sunburst`, three wordings, medium and high) took
+    the arm, the hand and the knee off and drew the hoodie behind them (front, folds, pocket,
+    drawstrings, the white shirt and the chain kept), judged by eye on every picture: `kept_of`
+    0.06–0.22, `ended_of` 0–3 % (one 13 %). Qwen-Image-Edit-2509 gave a clean chest on 1 seed of 6
+    with its best wording, and Qwen-Image with the inpaint ControlNet took the arm off on 6 of 6 but
+    drew drapes or satin, never the hoodie.
+  - **Head:** 4 of 4 took the glasses and the hand off, eyes open, the skin and light matched, as
+    clean as Qwen's best (#2076) and less smoothed.
+  - **Flaws:** told nothing of light, it lit what it drew flat (the frame's warm rim light lost);
+    `OPENAI_ASK` (match the light, rim light and shading round it) keeps it. It draws a print the
+    arm hid anew ("LEGEND" for the frame's half-hidden word), so letters change where they meet
+    the frame's. Small seams can show at an edge where a hand was.
+  - **Cost and time:** $0.05 a pass at medium, $0.06 at high (1024², token-billed), 18–29 s at
+    medium, 40–43 s at high, no queue or cold start. High looked no better: medium is the setting.
+    18 passes in all, about $0.94 at list price.
+  - **Wired:** `runOn: "openai"` (`rig_frame_fill.OpenAI`): the same pass the graph states — its
+    picture, its mask and its words, `OPENAI_ASK` added — sent to OpenAI's image edit endpoint, the
+    picture fitted on white into the GPT size nearest its shape (a limb's 224×1024 is past the 3:1 a
+    free size may be), the mask transparent where the pass's mask is above 0, the answer cut back
+    to the pass's size and taken like any pass (`after_of`, the remove pass's `kept` / `ended`
+    retries). The key is atlas-tool's `OPENAI_IMAGE_API_KEY`, never in fill.json or an error; a
+    job asks for OpenAI's model with it before any picture is sent, a 429 or 5xx is asked again
+    (3 tries), a refusal fails its part in OpenAI's words, a pass a restart lost is sent again
+    once. OpenAI runs no SAM, so its torso pass is judged by `kept` / `ended` alone (2026-12-07's
+    arm check needs a ComfyUI): it answers `Missing` for SAM's files at once, and the torso runs
+    unchecked. The 🎨 panel's Runs on gains **OpenAI**; with no key it is refused before anything
+    is made. Through the product's own code on frame 80: torso, head and `upper_arm_r` (a hole pass)
+    each clean in one pass.
+  - ⏳ Owed: an admin sets `OPENAI_IMAGE_API_KEY` on Railway atlas-tool (a project key with image
+    access); then 🎨 on OpenAI on frame 80 through the live atlas-tool.
 - 2026-12-08 — **An effect bound to a keyframe can stop with its animation.** New **Stop with the
   animation** tick on an event's FX binding (`fx.stopWithAnimation`). The game stops the effect's
   emission when the rig's own track starts another clip (`<RiggedEffect>`'s `start` listener,
