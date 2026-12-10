@@ -652,7 +652,10 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   - **Engine mark** (`BootSplashSequence.svelte`, `LoaderRig.svelte`'s new `onstart`): plays as
     soon as it has drawn, once the layout mounts (R2 done), and lifts the shell as it does. The
     game boots and loads under it. The game mark waits for `gameReady` (`stateApp.loaded`, passed
-    by `+layout.svelte`); hosts without it (the dev games) default to ready, as before.
+    by `+layout.svelte`); hosts without it (the dev games) default to ready, as before. Under the
+    determinism flag both marks still wait for `loaded`, as on `main`, so current-games compares
+    every screen after the boot (the first run of this branch saw the marks' new timing in 15
+    games' early screens).
   - **Game bar from the start** (`AssetsLoader.svelte`, `App.svelte`'s `loading` snippet,
     `game/bootAssets.ts`): the loader waits until `Game.svelte` names the boot screens' assets
     (`stateApp.bootAssetKeys`: null while choosing, undefined for none, a 10 s cap), loads those

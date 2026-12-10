@@ -42,6 +42,10 @@
 	let queue = $state<Tier[]>([]);
 	let index = $state(0);
 
+	/** The screenshot harness keeps the marks after the load, where its frames have always met
+	 *  them, so every screen after the boot still compares with `main`'s. */
+	const marksAfterLoad = !!(globalThis as { __IE_DETERMINISM__?: unknown }).__IE_DETERMINISM__;
+
 	/** The engine mark is on screen: the shell's overlay can go. */
 	const liftShell = () => (window as unknown as { __ieBoot?: BootShell }).__ieBoot?.done?.();
 
@@ -90,7 +94,7 @@
 		<LoaderRig
 			{entry}
 			{assetBase}
-			play={tier === index && (!game || gameReady)}
+			play={tier === index && ((!game && !marksAfterLoad) || gameReady)}
 			onstart={game ? undefined : liftShell}
 			oncomplete={next}
 		/>
