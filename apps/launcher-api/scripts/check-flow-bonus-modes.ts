@@ -373,9 +373,19 @@ const ROW_OPEN_CUES = ['rowOpening', 'rowOpened'];
 const AUTOPLAY_EVENTS = ['autoSpinsStart', 'autoSpinsEnd'];
 /** `coinInstantCollect`'s optional `collectors` (every collector takes every coin), added after 14b. */
 const INSTANT_COLLECTORS = 'collectors';
+/** The pack reveal (docs/design/pack-reveal.md), added to every slot kind: its actions, events and
+ *  the card struct. */
+const PACK_REVEAL_ACTIONS = ['packRevealOpen', 'packRevealNext', 'packRevealSkip'];
+const PACK_REVEAL_EVENTS = [
+	'packRevealSliced',
+	'packRevealTeased',
+	'packRevealRevealed',
+	'packRevealDone',
+];
+const PACK_REVEAL_STRUCT = 'RevealCard';
 /** `vocab` as `main` had it: without the Element FX and screen transition additions, the award cue,
  *  the wild rewrites, the Phase 14a / 14b enhancements, the surprise top-up, the instant
- *  collect's `collectors` and the autoplay run events. */
+ *  collect's `collectors`, the autoplay run events and the pack reveal. */
 const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 	...vocab,
 	events: vocab.events
@@ -384,6 +394,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 				!WILD_REWRITES.includes(e.name) &&
 				!ENHANCEMENT_EVENTS.includes(e.name) &&
 				!AUTOPLAY_EVENTS.includes(e.name) &&
+				!PACK_REVEAL_EVENTS.includes(e.name) &&
 				e.name !== TOP_UP.event,
 		)
 		.map((e) =>
@@ -396,6 +407,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 			!ADDED_ACTIONS.includes(a.name) &&
 			!WILD_REWRITES.includes(a.name) &&
 			!ENHANCEMENT_ACTIONS.includes(a.name) &&
+			!PACK_REVEAL_ACTIONS.includes(a.name) &&
 			a.name !== TOP_UP.action,
 	),
 	enums: vocab.enums
@@ -403,11 +415,13 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 		.map((e) =>
 			e.name === 'HoldAndWinCause' ? { ...e, values: e.values.filter((v) => v !== RUN_CAUSE) } : e,
 		),
-	structs: vocab.structs.map((s) =>
-		ENHANCEMENT_STRUCTS.includes(s.name)
-			? { ...s, fields: s.fields.filter((f) => f.name !== 'enhancements') }
-			: s,
-	),
+	structs: vocab.structs
+		.filter((s) => s.name !== PACK_REVEAL_STRUCT)
+		.map((s) =>
+			ENHANCEMENT_STRUCTS.includes(s.name)
+				? { ...s, fields: s.fields.filter((f) => f.name !== 'enhancements') }
+				: s,
+		),
 	cues: vocab.cues.filter(
 		(c) =>
 			c.name !== AWARD_CUE &&

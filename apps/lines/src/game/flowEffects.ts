@@ -68,6 +68,7 @@ import {
 import { eventEmitter } from './eventEmitter';
 import { broadcastMusicCue, playWildExplodeSound } from './soundBindings';
 import { getFlowV2 } from './flowV2InterpreterHolder';
+import { packRevealHost, readRevealCards } from './packReveals';
 import { screenTransitionEffect, waitForScreenTransitionEffect } from './screenTransitions';
 import { boardWinText } from './boardWinText';
 import { stateApp } from './stateApp';
@@ -1257,6 +1258,25 @@ const effects: Record<string, FlowV2Effect> = {
 		trackFlowElementFx(name, handle);
 		return payload.blocking && repeat !== 0 ? handle.done : undefined;
 	},
+
+	/**
+	 * Pack reveal (`docs/design/pack-reveal.md`): open one pack per card on the placed Pack Reveal
+	 * named `target`. No such component in the showing screen, or no cards, is a no-op. `blocking`
+	 * waits until the last pack has left.
+	 */
+	packRevealOpen: (payload) => {
+		const host = packRevealHost(payload.target);
+		const cards = readRevealCards(payload.cards);
+		if (!host || cards.length === 0) return;
+		const done = host.open({
+			cards,
+			auto: payload.auto === true,
+			holdOnReveal: payload.holdOnReveal === true,
+		});
+		return payload.blocking ? done : undefined;
+	},
+	packRevealNext: (payload) => packRevealHost(payload.target)?.next(),
+	packRevealSkip: (payload) => packRevealHost(payload.target)?.skip(),
 
 	/** Stop every Element FX the flow played on `target` and put it back at rest. */
 	stopElementEffect: (payload) => {

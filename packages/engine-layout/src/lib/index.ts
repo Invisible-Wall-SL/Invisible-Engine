@@ -148,6 +148,7 @@ export * from './propPieces';
 export * from './potSkin';
 export * from './potPieces';
 export * from './wheelSkin';
+export * from './packRevealLook';
 export * from './partStandIn';
 export * from './boundComponentCatalog';
 export * from './componentCatalog';

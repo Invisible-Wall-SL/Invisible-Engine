@@ -1297,6 +1297,18 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 				group: 'Effect',
 			},
 			{
+				name: 'packRevealOpen',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealNext',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealSkip',
+				group: 'Effect',
+			},
+			{
 				name: 'stopElementEffect',
 				group: 'Effect',
 			},
@@ -3025,6 +3037,18 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 			},
 			{
 				name: 'elementEffect',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealOpen',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealNext',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealSkip',
 				group: 'Effect',
 			},
 			{
@@ -4759,6 +4783,18 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 				group: 'Effect',
 			},
 			{
+				name: 'packRevealOpen',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealNext',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealSkip',
+				group: 'Effect',
+			},
+			{
 				name: 'stopElementEffect',
 				group: 'Effect',
 			},
@@ -6487,6 +6523,18 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 			},
 			{
 				name: 'elementEffect',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealOpen',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealNext',
+				group: 'Effect',
+			},
+			{
+				name: 'packRevealSkip',
 				group: 'Effect',
 			},
 			{
