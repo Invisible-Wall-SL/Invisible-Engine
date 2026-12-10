@@ -38,11 +38,7 @@
 		-->
 		<script>
 			(function () {
-				var s = { title: '', phase: '', progress: null, finished: false };
-				// Subscribers waiting for the overlay to clear. The boot-splash SEQUENCE
-				// (engine mark → game mark) uses this so its rig animations play in front of
-				// the player instead of underneath this overlay, which outlives them.
-				var doneCbs = [];
+				var s = { title: '', phase: '', finished: false };
 				function el(id) {
 					return document.getElementById(id);
 				}
@@ -55,13 +51,6 @@
 					}
 					var st = el('ie-boot-status');
 					if (st && s.phase) st.textContent = s.phase;
-					var f = el('ie-boot-fill');
-					if (f && s.progress !== null) {
-						f.classList.remove('ie-indet');
-						f.style.width = s.progress + '%';
-					}
-					var p = el('ie-boot-pct');
-					if (p && s.progress !== null) p.textContent = Math.round(s.progress) + '%';
 				}
 				// Fade to see-through but keep taking the pointer: the game under it is still
 				// loading, and nothing in it may be pressed before it has.
@@ -79,15 +68,6 @@
 							if (root && root.parentNode) root.parentNode.removeChild(root);
 						}, 500);
 					}
-					// Fire subscribers even when the markup is absent (Storybook, a stripped
-					// shell) — a missing overlay must not strand whoever is waiting on it.
-					var cbs = doneCbs;
-					doneCbs = [];
-					for (var i = 0; i < cbs.length; i++) {
-						try {
-							cbs[i]();
-						} catch (e) {}
-					}
 				}
 				window.__ieBoot = {
 					title: function (x) {
@@ -100,26 +80,16 @@
 						s.phase = String(x);
 						apply();
 					},
-					progress: function (x) {
-						if (s.finished) return;
-						s.progress = Math.max(0, Math.min(100, Number(x) || 0));
-						apply();
-					},
 					// The game's own loading bar is on screen: fade the overlay so the player sees it
-					// fill. The game is still loading, so this is not `done`: `whenDone` waits on.
+					// fill. The game is still loading, so this is not `done`.
 					reveal: reveal,
 					done: done,
-					whenDone: function (cb) {
-						if (typeof cb !== 'function') return;
-						if (s.finished) cb();
-						else doneCbs.push(cb);
-					},
 				};
 				window.__ieBootApply = apply;
 				// Runtime (online) boot: the dominant cost is the JS hydrate (~7s) THEN the
 				// `/api/editor/runtime` assemble (~17s cold) — ~24s before any asset loads. Name that
 				// whole stretch up front so it never reads as a bare "Loading"; the engine refines it
-				// to "Loading assets…" once the bundle lands. Guarded ⇒ offline/dev keeps the default.
+				// to "Starting…" once the bundle lands. Guarded ⇒ offline/dev keeps the default.
 				try {
 					if (new URLSearchParams(location.search).get('runtime') === '1')
 						s.phase = 'Fetching from R2…';
@@ -151,8 +121,9 @@
 			pre-mount window is exactly when the online/`?runtime=1` build used to show a
 			bare black screen: the in-canvas `LoadingBar` can't exist until Pixi mounts, which
 			is after the runtime doc + R2 asset wave. The overlay is driven by `window.__ieBoot`
-			(phase text + progress + game name). It turns see-through on `reveal()`, once the game's
-			own loading bar is on screen, and leaves on `done()`.
+			(phase text + game name). It covers the R2 connection only: it leaves on `done()` when the
+			engine mark starts, or, with no engine mark, turns see-through on `reveal()` once the
+			game's own loading bar is on screen and leaves when the game has loaded.
 		-->
 		<style>
 			#ie-boot {
@@ -279,12 +250,6 @@
 				0% { margin-left: -35%; }
 				100% { margin-left: 100%; }
 			}
-			#ie-boot .ie-boot-pct {
-				font-family: ui-monospace, 'SF Mono', 'Consolas', monospace;
-				font-size: 12px;
-				color: #5f5e5a;
-				min-height: 1em;
-			}
 		</style>
 		<div id="ie-boot">
 			<div class="ie-boot-inner">
@@ -300,9 +265,8 @@
 				<div class="ie-boot-title" id="ie-boot-title"></div>
 				<div class="ie-boot-status" id="ie-boot-status">Loading…</div>
 				<div class="ie-boot-track">
-					<div class="ie-boot-fill ie-indet" id="ie-boot-fill"></div>
+					<div class="ie-boot-fill ie-indet"></div>
 				</div>
-				<div class="ie-boot-pct" id="ie-boot-pct"></div>
 			</div>
 		</div>
 		<!-- Apply any state buffered by the <head> API (e.g. the runtime-mode phase) the instant

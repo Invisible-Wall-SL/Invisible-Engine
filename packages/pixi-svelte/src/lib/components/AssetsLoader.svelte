@@ -11,12 +11,21 @@
 	import { WARMUP_PROGRESS_SHARE } from '../warmupSchedule';
 	import type { Asset, LoadedAssets, RawAsset } from '../types';
 
-	type Props = { children: Snippet };
+	type Props = {
+		children: Snippet;
+		/** Drawn once the game's boot assets (`stateApp.bootAssetKeys`) are in and until the
+		 *  preloads are: the game's own loading screen, up while the rest of it loads. */
+		loading?: Snippet;
+	};
 
 	const props: Props = $props();
 	const context = getContextApp();
 
 	let preLoaded = $state(false);
+	let bootLoaded = $state(false);
+	let preloadStarted = false;
+	/** Loaded with the boot assets, so neither wave loads (or counts) them again. */
+	let bootNames: string[] = [];
 
 	const assetNameList = $derived(
 		context.stateApp.assets
@@ -103,12 +112,28 @@
 		);
 	};
 
+	/** Waits while the game is still choosing its boot screens (`bootAssetKeys` null); a game
+	 *  that names none (undefined) loads as before. */
 	$effect(() => {
-		if (!preLoaded) {
+		const bootKeys = context.stateApp.bootAssetKeys;
+		if (!preLoaded && !preloadStarted && bootKeys !== null) {
+			preloadStarted = true;
 			(async () => {
-				if (preAssetNameList.length > 0) {
-					const preLoadedAssets = await loadAssets(preAssetNameList);
-					if (preLoadedAssets) context.stateApp.loadedAssets = preLoadedAssets;
+				const bootList = [...preAssetNameList, ...assetNameList].filter((key) =>
+					bootKeys?.includes(key),
+				);
+				const preList = preAssetNameList.filter((key) => !bootList.includes(key));
+				let bootAssets: LoadedAssets = {};
+				if (bootList.length > 0) {
+					bootAssets = await loadAssets(bootList);
+					bootNames = bootList;
+					context.stateApp.loadedAssets = { ...context.stateApp.loadedAssets, ...bootAssets };
+				}
+				if (bootKeys) bootLoaded = true;
+				if (preList.length > 0) {
+					const preLoadedAssets = await loadAssets(preList);
+					if (preLoadedAssets)
+						context.stateApp.loadedAssets = { ...bootAssets, ...preLoadedAssets };
 				}
 				preLoaded = true;
 			})();
@@ -144,8 +169,9 @@
 	$effect(() => {
 		if (!context.stateApp.loaded && preLoaded) {
 			(async () => {
-				if (assetNameList.length > 0) {
-					const postLoadedAssets = await loadAssets(assetNameList);
+				const postList = assetNameList.filter((key) => !bootNames.includes(key));
+				if (postList.length > 0) {
+					const postLoadedAssets = await loadAssets(postList);
 					if (postLoadedAssets)
 						context.stateApp.loadedAssets = {
 							...context.stateApp.loadedAssets,
@@ -160,4 +186,6 @@
 
 {#if preLoaded}
 	{@render props.children()}
+{:else if bootLoaded}
+	{@render props.loading?.()}
 {/if}
