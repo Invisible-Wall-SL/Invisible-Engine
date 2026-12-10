@@ -53,12 +53,14 @@ import {
 	RendererType,
 	Sprite,
 	UniformGroup,
+	Texture,
 	type Renderer,
 	type Ticker,
 	type WebGLRenderer,
 } from 'pixi.js';
 import { playElementFx, stopElementFx, type ElementFxHost, type ElementFxPose } from '../elementFx';
 import { VERTEX, programLinks } from '../elementFx/shaders';
+import { drawThroughFilters } from '../gpuWarmup';
 import { BEFORE_RENDER, setStageFilters, stageFilters, type StageApp } from './stageFilters';
 
 /** The still's longest side, in pixels (design §10): a desktop at 2560 × 1440 × 2 is scaled to
@@ -242,11 +244,16 @@ type ShellFilter = {
 	pad: (padding: number) => void;
 };
 
-/** The screen shell's filter for `effect` over `still`, and what writes its uniforms; or why not. */
+/**
+ * The screen shell's filter for `effect` over `still`, and what writes its uniforms; or why not.
+ * `seed` draws the effect's seed uniform (a warm-up passes a constant, so it draws no number).
+ */
 const shellFilter = (
-	t: Transition,
+	renderer: Renderer,
+	play: Pick<ScreenTransitionPlay, 'kind' | 'params' | 'reverse'>,
 	effect: CustomElementFx,
-	still: RenderTexture,
+	still: Texture,
+	seed: () => number = () => Math.random() * 97,
 ): ShellFilter | string => {
 	const fragment = screenShellSource(effect);
 	if (!fragment) return 'the screen shell refuses its body';
@@ -255,11 +262,11 @@ const shellFilter = (
 		fragment,
 		name: `screen-${effect.spec.kind.replace(/\W/g, '-')}`,
 	});
-	if (!programLinks(t.renderer as WebGLRenderer, program))
+	if (!programLinks(renderer as WebGLRenderer, program))
 		return 'its program does not link on this GPU';
 	const { uniforms } = effect.shader;
 	const group = new UniformGroup({
-		[SCREEN_REVERSE]: { value: t.play.reverse ? 1 : 0, type: 'f32' },
+		[SCREEN_REVERSE]: { value: play.reverse ? 1 : 0, type: 'f32' },
 		[SCREEN_PAD]: { value: 0, type: 'f32' },
 		...Object.fromEntries(
 			uniforms.map((u) => [
@@ -279,9 +286,9 @@ const shellFilter = (
 		if (target instanceof Float32Array) numbers.forEach((n, i) => (target[i] = n));
 		else values[name] = numbers[0];
 	};
-	const params = resolveElementFxParams(t.play.kind, t.play.params);
+	const params = resolveElementFxParams(play.kind, play.params);
 	for (const u of uniforms) {
-		if (u.source.kind === 'seed') set(u.name, Math.random() * 97);
+		if (u.source.kind === 'seed') set(u.name, seed());
 		if (u.source.kind !== 'param') continue;
 		const id = u.source.id;
 		const spec = effect.spec.params.find((p) => p.id === id);
@@ -303,6 +310,35 @@ const shellFilter = (
 		pad: (padding) => set(SCREEN_PAD, padding),
 	};
 };
+
+/**
+ * Build the program a transition of `kind` plays with on the In route (the screen shell over the
+ * stage), and draw it once into a tiny target, so its first frame in play does not stall on the
+ * driver (`gpuWarmup.ts`). The Out route plays `kind` as an Element FX, which the Element FX
+ * warm-up builds; a kind that plays neither builds nothing.
+ */
+export function prewarmScreenTransition(
+	renderer: Renderer,
+	kind: string,
+	params?: Readonly<Record<string, unknown>>,
+): void {
+	if (renderer.type !== RendererType.WEBGL || screenTransitionKindRoute(kind) !== 'in') return;
+	const effect = customElementFx(kind);
+	if (!effect) return;
+	const made = shellFilter(
+		renderer,
+		{ kind: kind as ElementFxKindId, params },
+		effect,
+		Texture.WHITE,
+		() => 0,
+	);
+	if (typeof made === 'string') return;
+	try {
+		drawThroughFilters(renderer, [made.filter]);
+	} finally {
+		made.filter.destroy();
+	}
+}
 
 /** The still as a full-screen sprite above the game, and `kind` played on it; false if it cannot. */
 const playOnStill = (t: Transition, kind: ElementFxKindId, still: RenderTexture): boolean => {
@@ -382,7 +418,7 @@ const start = (t: Transition, still: RenderTexture): void => {
 	const route = screenTransitionKindRoute(t.play.kind);
 	const effect = route === 'in' ? customElementFx(t.play.kind) : undefined;
 	if (effect) {
-		const made = shellFilter(t, effect, still);
+		const made = shellFilter(t.renderer, t.play, effect, still);
 		if (typeof made === 'string') fallBack(t, still, made);
 		else {
 			t.route = 'in';

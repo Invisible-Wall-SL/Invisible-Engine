@@ -39,10 +39,10 @@ import {
 	Mesh,
 	RendererType,
 	Shader,
+	Sprite,
+	Texture,
 	UniformGroup,
 	type Renderer,
-	type Sprite,
-	type Texture,
 	type TextureSource,
 } from 'pixi.js';
 import {
@@ -63,6 +63,7 @@ import {
 } from 'engine-fx';
 import type { EmitterConfigV3 } from '@barvynkoa/particle-emitter';
 import { programLinks } from '../elementFx/shaders';
+import { drawOnce } from '../gpuWarmup';
 
 /** The most particles a material layer draws (design §10): a layer allowing more draws plain. */
 export const PARTICLE_MATERIAL_CAPACITY = FX_MATERIAL_PARTICLE_CAP;
@@ -517,5 +518,46 @@ export class ParticleMaterial {
 		this.dropMesh();
 		this.host.removeChild(this.particles);
 		this.particles.destroy();
+	}
+}
+
+/**
+ * Build the program a material layer of `effect` draws with, and draw one particle through it once
+ * into a tiny target (`gpuWarmup.ts` `drawOnce`), so the layer's first frame in play does not stall
+ * on the driver. Made as a layer makes it (`GlProgram.from` keeps one program for the source), with
+ * `params` and the blend the layer plays (Metal builds a pipeline per blend); a layer this effect
+ * cannot draw (a body the shell refuses) builds nothing, as it would draw plain.
+ */
+export function prewarmParticleMaterial(
+	renderer: Renderer,
+	effect: CustomElementFx,
+	params?: Readonly<Record<string, unknown>>,
+	blendMode?: string,
+): void {
+	if (renderer.type !== RendererType.WEBGL) return;
+	const host = new Container();
+	const material = new ParticleMaterial({
+		host,
+		effect,
+		maxParticles: 1,
+		textures: [Texture.WHITE],
+		params,
+	});
+	try {
+		if (material.plain) return;
+		// One live particle: the sync asks the driver whether the program links (compiling it), and
+		// shows the mesh.
+		const particle = Object.assign(new Sprite(Texture.WHITE), {
+			age: 0,
+			agePercent: 0,
+			config: {},
+		});
+		if (blendMode) particle.blendMode = blendMode as Sprite['blendMode'];
+		material.particles.addChild(particle);
+		material.sync(renderer);
+		drawOnce(renderer, host);
+	} finally {
+		material.destroy();
+		host.destroy({ children: true });
 	}
 }

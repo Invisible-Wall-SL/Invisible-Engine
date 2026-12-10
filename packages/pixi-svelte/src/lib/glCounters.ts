@@ -8,6 +8,7 @@ import {
 	type ChurnCounts,
 } from './churnProbe';
 import { urlTail } from './ktx2Transcoder';
+import { noteProgramName, shaderProgramName } from './programNames';
 import {
 	SCENE_EVERY,
 	sampleScene,
@@ -37,6 +38,7 @@ import {
  * - `filterPasses` / `filterGroups`: Pixi filter applications, and the containers they ran on.
  * - `textureUploads` / `uploadBytes` / `bufferBytes`: data sent to the GPU while playing.
  * - `compiles`: `compileShader` and `linkProgram` calls, i.e. a program built on its first use.
+ *   Which programs they were is kept beside the counts ({@link FrameWork.compiled}).
  * - `roundTrips`: calls that wait for an answer (`get*`, `readPixels`, `finish`,
  *   `checkFramebufferStatus`, `clientWaitSync`). Safari runs WebGL in its GPU process, so each is a
  *   synchronous message there.
@@ -302,6 +304,11 @@ export interface FrameWork extends GpuFrameCounts, PerfProbeCounts, ChurnCounts 
 	heapMb?: number;
 	/** Every {@link SCENE_EVERY} frames when the probe was asked for it: where the scene's cost sits. */
 	scene?: SceneSample;
+	/**
+	 * The programs the frame compiled, by the name Pixi gave each (`programNames.ts`), at most
+	 * `PROGRAM_NAMES_KEPT`; absent when it compiled none.
+	 */
+	compiled?: string[];
 }
 
 interface HeapMemory {
@@ -366,6 +373,9 @@ export function instrumentApp(
 		(renderer.texture as unknown as { managedTextures: (TextureSource | null)[] }).managedTextures;
 	const native = Object.getPrototypeOf(gl) as WebGL2RenderingContext;
 	let frame = emptyGpuFrame();
+	let compiled: string[] = [];
+	/** Each shader's program name, read off the source handed to `shaderSource`. */
+	const shaderNames = new WeakMap<object, string>();
 	const own = gl as unknown as Record<string, GlMethod>;
 	const wrapped: string[] = [];
 	let bound: WebGLFramebuffer | null = null;
@@ -386,6 +396,7 @@ export function instrumentApp(
 		const countArg = DRAWS.get(name);
 		const upload = UPLOADS.has(name);
 		const compile = COMPILES.has(name);
+		const source = name === 'shaderSource';
 		const roundTrip = ROUND_TRIPS.has(name) || name.startsWith('get');
 		own[name] = function (this: unknown, ...args: unknown[]) {
 			frame.calls++;
@@ -396,8 +407,16 @@ export function instrumentApp(
 			} else if (upload) {
 				frame.textureUploads++;
 				frame.uploadBytes += uploadBytes(args);
-			} else if (compile) frame.compiles++;
-			else if (roundTrip) frame.roundTrips++;
+			} else if (compile) {
+				frame.compiles++;
+				const shader = args[0];
+				if (name === 'compileShader' && shader && typeof shader === 'object')
+					noteProgramName(compiled, shaderNames.get(shader));
+			} else if (source) {
+				const [shader, text] = args;
+				const program = shaderProgramName(text);
+				if (program && shader && typeof shader === 'object') shaderNames.set(shader, program);
+			} else if (roundTrip) frame.roundTrips++;
 			else if (name === 'clear') {
 				markPass();
 				frame.clears++;
@@ -564,8 +583,10 @@ export function instrumentApp(
 	const onTickStart = (t: Ticker) => {
 		const now = performance.now();
 		const counts = frame;
+		const built = compiled;
 		const probed = takePerfProbeCounts();
 		frame = emptyGpuFrame();
+		compiled = [];
 		passTarget = undefined;
 		if (!undoDom) watchDom();
 		if (ended) {
@@ -579,6 +600,7 @@ export function instrumentApp(
 			};
 			const heap = heapMb();
 			if (heap !== undefined) work.heapMb = heap;
+			if (built.length) work.compiled = built;
 			ended = undefined;
 			onFrame(work);
 		}

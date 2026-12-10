@@ -32,12 +32,15 @@ export * from './deviceClass';
 export * from './renderOptions';
 // `?perf=1`'s per-frame GL counts, what the particles and rigs did in each frame, and what it built.
 export * from './glCounters';
+export * from './programNames';
 export { ktx2Fallbacks } from './ktx2Transcoder';
 export * from './perfProbe';
 export * from './churnProbe';
 export * from './sceneProbe';
 // The loader's last step: upload every texture and compile every program a game will draw with.
 export * from './gpuWarmup';
+// The backdrop-reading blend modes the renderer draws through a filter: the ones the warm-up draws.
+export { CORRECTED_ADVANCED_BLEND_MODES } from './advancedBlendModes';
 // Press-and-hold on a pointer-up press surface (the spin button's hold-to-spin).
 export * from './pressHold';
 // The rotation `<RigBoneAttach followRotation>` gives a bone-bound child (and the `/fx` stage copies).

@@ -6,7 +6,12 @@
 	import { getContextApp } from '../context.svelte';
 	import { getProcessed } from '../assetLoad';
 	import { noteKtx2Fallback } from '../ktx2Transcoder';
-	import { collectTextureSources, compileProgram, warmGpu } from '../gpuWarmup';
+	import {
+		collectTextureSources,
+		compileProgram,
+		isDistanceFieldFont,
+		warmGpu,
+	} from '../gpuWarmup';
 	import { lowMemoryDevice } from '../textureResidency';
 	import { WARMUP_PROGRESS_SHARE } from '../warmupSchedule';
 	import type { Asset, LoadedAssets, RawAsset } from '../types';
@@ -49,6 +54,8 @@
 	/** Every texture loaded, uploaded and kept resident before the game is told it is loaded. */
 	const loadedSources = new Set<PIXI.TextureSource>();
 	let loadedRigs = false;
+	/** Distance-field bitmap fonts loaded: their shader is built by drawing one, ahead of play. */
+	const loadedSdfFonts: PIXI.BitmapFont[] = [];
 
 	/** Both waves count, the preloads first: they hold most of a game's art, and leaving them out
 	 *  kept the bar at 0% for most of the load. */
@@ -78,6 +85,7 @@
 		const rawAsset = await PIXI.Assets.load<RawAsset>(loadSrc, onProgress);
 		collectTextureSources(rawAsset, loadedSources);
 		if (type === 'spine') loadedRigs = true;
+		if (isDistanceFieldFont(rawAsset)) loadedSdfFonts.push(rawAsset);
 		return getProcessed({ key, rawAsset, type, src, namespace, family, resolution, frame });
 	};
 
@@ -154,6 +162,7 @@
 				if (loadedRigs) compileProgram(renderer, darkTintProgram());
 				await warmGpu(renderer, loadedSources, {
 					keepResident: !lowMemoryDevice(),
+					fonts: loadedSdfFonts,
 					onProgress: (done) => {
 						context.stateApp.loadingProgress = loadShare + done * WARMUP_PROGRESS_SHARE;
 					},

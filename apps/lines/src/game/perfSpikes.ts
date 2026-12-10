@@ -17,7 +17,9 @@
  *
  * THE CAUSE ({@link classifySpike}, in this order; the thresholds are {@link SPIKE_RULES}):
  * 1. `first use`: `prev` or `cur` compiled a shader or uploaded over ~1 MB of texture data. First
- *    uses come in runs (a new effect's programs, then its textures), so either side marks one.
+ *    uses come in runs (a new effect's programs, then its textures), so either side marks one. The
+ *    programs the two built are named (`pixi-svelte` `programNames.ts`), in the reason and in the
+ *    record's `programs`, so a spike left after the loader's warm-up says which shader to warm.
  * 2. When the frame's JS took ≥ 60% of the interval, its biggest part: `particles`
  *    (`emitter.update`) or `rigs` (updates and mesh rebuilds) when that part is also ≥ 40% of the
  *    JS; else `churn` when the frame built and destroyed many display objects, or inserted and
@@ -86,6 +88,10 @@ export const SPIKE_RULES = {
 	tilemapUploadBytes: 64e3,
 	/** State patch: the room's messages took at least this share of the interval. */
 	netShare: 0.4,
+	/** Program names a record keeps, `prev`'s then `cur`'s (`programNames.ts` keeps as many a frame). */
+	programNames: 8,
+	/** Of those, the names the reason shows (the rest as `+N`): a findings reader cuts it short. */
+	programNamesShown: 3,
 } as const;
 
 export const SPIKE_CAUSES = [
@@ -160,6 +166,8 @@ export type SpikeRecord = {
 	longtask?: number;
 	/** Chrome: how far the JS heap fell across it, MB. */
 	heapDropMb?: number;
+	/** The programs `prev` and `cur` built, by Pixi's name for each (absent when none is known). */
+	programs?: string[];
 };
 
 export type SpikeSummary = {
@@ -285,6 +293,15 @@ export type SpikeInput = {
 	heapDropMb?: number;
 };
 
+/** The programs `frames` built, in order, each once, at most {@link SPIKE_RULES}'s `programNames`. */
+export function spikePrograms(frames: readonly (PerfFrameWork | undefined)[]): string[] {
+	const out: string[] = [];
+	for (const w of frames)
+		for (const name of w?.compiled ?? [])
+			if (out.length < SPIKE_RULES.programNames && !out.includes(name)) out.push(name);
+	return out;
+}
+
 /** The likely cause of a spike, and the numbers it was read from (rules: the module comment). */
 export function classifySpike({ intervalMs, prev, cur, heapDropMb }: SpikeInput): {
 	cause: SpikeCause;
@@ -294,7 +311,15 @@ export function classifySpike({ intervalMs, prev, cur, heapDropMb }: SpikeInput)
 	if (frames.some((w) => w.compiles > 0 || w.uploadBytes > SPIKE_RULES.uploadBytes)) {
 		const compiles = frames.reduce((n, w) => n + w.compiles, 0);
 		const mb = frames.reduce((n, w) => n + w.uploadBytes, 0) / 1e6;
-		return { cause: 'first use', why: `${compiles} compiles, ${round1(mb)} MB uploaded` };
+		const built = spikePrograms(frames);
+		const shown = built.slice(0, SPIKE_RULES.programNamesShown);
+		const more = built.length - shown.length;
+		return {
+			cause: 'first use',
+			why:
+				`${compiles} compiles, ${round1(mb)} MB uploaded` +
+				(built.length ? ` (built: ${shown.join(', ')}${more > 0 ? ` +${more}` : ''})` : ''),
+		};
 	}
 	const p = spikeParts(prev);
 	const js = `JS ${pct(p.js, intervalMs)} of it`;
@@ -479,6 +504,7 @@ export function createSpikeRecorder(phases: readonly PerfPhase[] = PHASE_SETS.sl
 					0,
 				);
 				const drop = heapDrop(s);
+				const programs = spikePrograms([s.prev, s.cur]);
 				return {
 					at: s.at,
 					ms: round1(s.ms),
@@ -494,6 +520,7 @@ export function createSpikeRecorder(phases: readonly PerfPhase[] = PHASE_SETS.sl
 					...(s.cur ? { cur: compactFrame(s.cur) } : {}),
 					...(overlap > 0 ? { longtask: round1(overlap) } : {}),
 					...(drop ? { heapDropMb: round1(drop) } : {}),
+					...(programs.length ? { programs } : {}),
 				};
 			});
 			return { overMs: round1(thresholdMs), records, causes };
