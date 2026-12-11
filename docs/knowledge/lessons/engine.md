@@ -6,6 +6,19 @@ Format and rules: [README](../README.md). Current state lives in
 `PerfHud`: [engine-shell.md](engine-shell.md). Traps that hit every game in play:
 [current-games.md](current-games.md).
 
+### The pack's foil showed a grid of squares on Android
+
+- **Symptom:** on Android phones the pack reveal's wrapper was tiled with visible squares (about 7
+  across); iPhone and desktop were smooth.
+- **Cause:** `packShader.ts` built the crinkle from value noise over a `fract`-based hash. That hash
+  multiplies a rounding error by ~80, and mobile GPU compilers are free to reorder the arithmetic,
+  so two cells got different values for the corner they share and every cell edge became a step.
+- **Fix:** the crinkle is read from a small baked, tileable noise texture (`crinkleNoise.ts`), and
+  the hash is gone from the pack shader.
+- **Guard:** none automated (needs a real Android GPU). Do not hash with `fract(sin())` or
+  `fract(p * big)` where neighbours must agree; sample a texture.
+- **PR:** (2026-12-11), branch `claude/pack-rip-android-shading-179701212325898`
+
 ### One slow window in a climb kept the game at the effects level for the session
 
 - **Symptom:** #1930's review fuzz: ~40% of random sessions stayed at L6 (no post FX, fewer
