@@ -19,8 +19,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 ## Current state
 
 - **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
-  split into card + 1–3 higher-tier packs, the top tier wins lower-tier packs, scenarios Random / Single
-  card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
+  split into card + 1–3 won packs of the same price or lower (never dearer), scenarios Random / Single
+  card / Wildcard / Multi-pack / Pack chain. Unchanged by the rebuild, as is the wire.
 - **Stage** (`apps/pack-rip/src/stage2d.ts`, `PackStage2d`, behind the `PackStage` interface of
   `stage.ts`): every pack is a `PackMesh` and every card a `CardMesh` from `pixi-svelte/packReveal`,
   in one transparent Pixi canvas. The tier carousel (drag, coast, snap; the packs swing with the
@@ -59,8 +59,11 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
-- **2026-12-11 — the top tier wins packs too.** The mock let a tier win only higher tiers, so a
-  €100 Apex pack never gave a mystery pack. It now wins packs of the lower tiers (about 1 rip in 3).
+- **2026-12-11 — won packs are the same price or cheaper.** The owner's rule replaces the
+  prototype's "strictly higher tier" (under which a €100 pack never gave a pack). Simulated over
+  200,000 rips per tier, at least one pack / two or more: €5 9% / 4%, €10 19% / 4%, €20 19% / 10%,
+  €50 35% / 9%, €100 35% / 17%. The demo scenarios were rewritten to fit (Tier ladder is now Pack
+  chain).
 - **2026-12-11 — click the pack.** A click on the middle pack of the carousel opens it, the same as
   the Rip pack button; a click on a side pack brings it to the middle.
 - **2026-12-11 — halo.** A soft glow in the pack's colour sits behind the pack on offer and the pack
