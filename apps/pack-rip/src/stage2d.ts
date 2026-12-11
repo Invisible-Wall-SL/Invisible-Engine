@@ -755,6 +755,11 @@ export class PackStage2d implements PackStage {
 		);
 	}
 
+	/** How far the open pack has come toward the eye after `steps` rarity steps, in its own px. */
+	private heroLift(steps: number): number {
+		return Math.max(0, steps) * PACK_H * 0.11;
+	}
+
 	private mouth(hero: PackItem): { x: number; y: number } {
 		return { x: hero.pose.x, y: hero.pose.y + hero.mesh.cutY * hero.pose.s };
 	}
@@ -836,15 +841,67 @@ export class PackStage2d implements PackStage {
 				this.setGlow(at.x, at.y, tier, 1.1, 0.5 + 0.5 * k, PACK_H * home.s * 3.2);
 				this.light.strength = bell(Math.min(1, k * 1.4)) * 1.1 + 0.25 * k;
 				if (k >= 1 && card) {
-					card.mesh.visible = true;
-					this.setPhase('rising');
+					this.teaseStep = 0;
+					this.setPhase(this.rank() > 0 ? 'tease' : 'rising');
 				}
+				break;
+			}
+			case 'tease': {
+				// The open pack climbs the rarity ladder before the card shows: one beat per step, each a
+				// shake, a flash and the light turning that rarity's colour, the pack a little closer.
+				if (!hero) break;
+				const rank = this.rank();
+				const step = Math.min(rank, Math.floor(this.t / SECONDS.teaseBeat) + 1);
+				const into = this.t / SECONDS.teaseBeat - (step - 1);
+				const look = this.looks[step];
+				const at = this.mouth(hero);
+				if (step !== this.teaseStep && look) {
+					this.teaseStep = step;
+					this.flashSprite.tint = look.tint;
+					this.flash = Math.max(this.flash, 0.5 + 0.16 * step);
+					this.shake = Math.max(this.shake, 0.35 + step * 0.12);
+					this.sparks.burst(at.x, at.y, {
+						texture: this.spark,
+						color: look.tint,
+						count: 24 + step * 14,
+						speed: (620 + step * 110) * hero.pose.s,
+						angleMin: 205,
+						angleMax: 335,
+						width: PACK_W * hero.pose.s * 0.8,
+						height: 8,
+						gravity: 900,
+						life: 0.9,
+					});
+					this.options.onEvent?.({ type: 'teased', step, rarity: look.id });
+				}
+				const punch = bell(Math.min(1, into * 2.2));
+				const rattle = Math.max(0, 1 - into * 1.6);
+				hero.mesh.tear = 1;
+				hero.mesh.setOpen(0.8 + punch * 0.6, look?.tint);
+				hero.offset.lift += this.heroLift(step - 1 + easeOut(into * 2.5));
+				hero.offset.rz += rattle * Math.sin(this.clock * 62) * (0.03 + 0.008 * step);
+				hero.offset.x += rattle * Math.sin(this.clock * 85) * (3 + step) * home.s;
+				this.setGlow(
+					at.x,
+					at.y,
+					look?.tint ?? tier,
+					0.5 + 0.12 * step + punch * 0.6,
+					1,
+					PACK_H * home.s * (3.2 + 0.25 * step),
+					0.5 + 0.1 * step,
+				);
+				this.light.color = mixColor(this.light.color, look?.tint ?? tier, 0.35);
+				if (this.t >= rank * SECONDS.teaseBeat + 0.15) this.setPhase('rising');
 				break;
 			}
 			case 'rising': {
 				if (!hero || !card) break;
 				const k = clamp01(this.t / SECONDS.rising);
+				const rank = this.rank();
+				const lift = this.heroLift(rank);
 				hero.mesh.tear = 1;
+				hero.offset.lift += lift;
+				card.mesh.visible = true;
 				card.jump(
 					pose({
 						x: hero.pose.x,
@@ -852,12 +909,13 @@ export class PackStage2d implements PackStage {
 						s: hero.pose.s * CARD_IN_PACK,
 						rx: sway.x * 0.8,
 						ry: sway.y * 0.9,
+						lift: (lift * CARD_H) / PACK_H,
 					}),
 				);
 				card.turn = Math.PI;
-				this.applyRarity(0, 0);
+				this.applyRarity(rank, 1 - k);
 				const at = this.mouth(hero);
-				this.setGlow(at.x, at.y, tier, 0.45, 1, PACK_H * home.s * 3.2);
+				this.setGlow(at.x, at.y, this.looks[rank]?.tint ?? tier, 0.45, 1, PACK_H * home.s * 3.2);
 				if (k >= 1) this.setPhase('settle');
 				break;
 			}
@@ -865,6 +923,8 @@ export class PackStage2d implements PackStage {
 				if (!hero || !card) break;
 				const k = clamp01(this.t / SECONDS.settle);
 				const e = easeInOut(k);
+				const rank = this.rank();
+				const lift = this.heroLift(rank) * (1 - e);
 				const from = pose({
 					x: home.x,
 					y: home.y - 0.5 * PACK_H * home.s,
@@ -877,9 +937,10 @@ export class PackStage2d implements PackStage {
 						s: lerp(from.s, cardHome.s, e),
 						rx: sway.x * 0.8,
 						ry: sway.y * 0.9,
-						lift: bell(k) * CARD_W * 0.12,
+						lift: (lift * CARD_H) / PACK_H + bell(k) * CARD_W * 0.12,
 					}),
 				);
+				this.applyRarity(rank, 0);
 				hero.jump(
 					pose({
 						...home,
@@ -889,55 +950,21 @@ export class PackStage2d implements PackStage {
 				);
 				hero.offset.rx += sway.x * 0.8;
 				hero.offset.ry += sway.y * 0.9;
+				hero.offset.lift += lift;
 				hero.mesh.setOpen(1 - k);
-				this.setGlow(card.pose.x, card.pose.y, tier, 0.45 * (1 - k), 1, CARD_H * cardHome.s * 3);
-				if (k >= 1) {
-					hero.mesh.visible = false;
-					card.mesh.zIndex = 20;
-					this.teaseStep = -1;
-					this.setPhase('tease');
-				}
-				break;
-			}
-			case 'tease': {
-				if (!card) break;
-				const rank = this.rank();
-				const step = Math.min(rank, Math.floor(this.t / SECONDS.teaseBeat));
-				const into = this.t / SECONDS.teaseBeat - step;
-				const look = this.looks[step];
-				if (step !== this.teaseStep) {
-					this.teaseStep = step;
-					if (step > 0 && look) {
-						this.flashSprite.tint = look.tint;
-						this.flash = Math.max(this.flash, 0.36 + 0.16 * step);
-						this.shake = Math.max(this.shake, 0.2 + step * 0.1);
-						this.burst(
-							cardHome.x,
-							cardHome.y,
-							look.tint,
-							16 + step * 10,
-							520,
-							CARD_W * cardHome.s * 0.8,
-						);
-						this.options.onEvent?.({ type: 'teased', step, rarity: look.id });
-					}
-				}
-				const punch = bell(Math.min(1, into * 2.2));
-				this.applyRarity(step, punch);
-				card.target = cardHome;
-				card.offset.rx += sway.x;
-				card.offset.ry += sway.y;
-				card.offset.rz += Math.sin(this.clock * 0.7) * 0.015;
-				card.offset.lift += punch * CARD_W * (step > 0 ? 0.14 : 0.04);
 				this.setGlow(
-					cardHome.x,
-					cardHome.y,
-					look?.tint ?? 0xffffff,
-					step > 0 ? punch * 0.5 + 0.12 * step : 0.08,
+					card.pose.x,
+					card.pose.y,
+					this.looks[rank]?.tint ?? tier,
+					0.45 * (1 - k),
 					1,
 					CARD_H * cardHome.s * 3,
 				);
-				if (this.t >= (rank === 0 ? 0.6 : rank + 1) * SECONDS.teaseBeat) this.setPhase('ready');
+				if (k >= 1) {
+					hero.mesh.visible = false;
+					card.mesh.zIndex = 20;
+					this.setPhase('ready');
+				}
 				break;
 			}
 			case 'ready': {
