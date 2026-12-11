@@ -24,6 +24,10 @@
 //  - ✂ Edit cut: 🔄 Update rig before the redraws are read sends `gpu: null` (the launcher keeps the
 //    rig's own); the redraws are read with the rig, a part its sheet is drawn with a redraw from is
 //    picked, one with no redraw of its own is not; 🔄 Update rig sends the rig and the picks;
+//  - a part with nothing to redraw as the cut stands, its redraws made on an earlier cut (the owner's
+//    stuck rows): current on its CPU fill, no "earlier cut", no ↻ and not in ↻ N; a ↻ of it is not
+//    sent, or (the page unable to tell) atlas-tool queues nothing and says why, never an error; named
+//    with a part that hides enough, that part alone is redrawn; the report never sends it to ↻;
 //  - the page threw nothing.
 //   node tools/rigger-spike/frame-rig-redraw-browser.mjs [--png <dir>] [--mutants]
 //   F2R_HTML=<file> serves that page instead of view.html; --mutants runs each page mutant that way.
@@ -111,6 +115,33 @@ const PAGE_MUTANTS = [
 		'    if (f2rFill.peek){ f2rComparePart(null); return; }\n',
 		'',
 	],
+	[
+		'a part with nothing to redraw kept on its redraw of an earlier cut (stuck on "⚠ earlier cut")',
+		'const keep = (x) => (x && !(idle && f2rFillFit(x.doc, part) === "cut") ? x : null);',
+		'const keep = (x) => x || null;',
+	],
+	[
+		'↻ offered on a part with nothing to redraw',
+		'    if (!idle){\n      const redo = icon(',
+		'    if (true){\n      const redo = icon(',
+	],
+	[
+		'a part with nothing to redraw sent to be redrawn',
+		'    parts = parts.filter((p) => !f2rFillIdle(p));\n',
+		'',
+	],
+	['nothing to redraw shown as an error', '    if (!j.fill){', '    if (false){'],
+	[
+		'the parts not made again once atlas-tool finds nothing to redraw',
+		'      f2rFill.nowKey = "";\n',
+		'',
+	],
+	[
+		'the report sending a part with nothing to redraw to ↻ as out of date',
+		' && !f2rFillPicked(n) && !f2rFillIdle(n);',
+		' && !f2rFillPicked(n);',
+	],
+	['a part with a row listed again below as CPU fill only', '.filter(([p]) => !rows[p]);', ';'],
 ];
 if (process.argv.includes('--mutants')) {
 	const tmp = mkdtempSync(join(tmpdir(), 'frame-rig-redraw-'));
@@ -193,6 +224,8 @@ const PAGE = 'Painted_parts.png';
 const RIG = 'Painted';
 /** The parts a redraw of every part makes, as atlas-tool would pick them off the fixture. */
 const REDRAWN = ['torso', 'upper_arm_l'];
+/** The parts it leaves on their CPU fill, and why (atlas-tool's `skipped`). */
+const IDLE = { hand_l: 'hides 12 px: the CPU fill paints a seam that thin' };
 /** A part's canvas print, as atlas-tool's check and each redraw of the kept cut record it. */
 const printOf = (part) => Buffer.from(part).toString('hex').padEnd(16, '0').slice(0, 16);
 /** atlas-tool's redraw version (`rig_frame_fill.REDRAW_VERSION`). */
@@ -214,7 +247,7 @@ const atlasOf = (regions) =>
 		'filter:Linear,Linear',
 		...regions.flatMap((r) => [r.name, `bounds:${r.x},${r.y},${r.w},${r.h}`]),
 	].join('\n') + '\n';
-const seen = { posts: [], gets: [], sheets: [], creates: [], updates: 0 };
+const seen = { posts: [], gets: [], sheets: [], creates: [], updates: 0, checks: 0 };
 /** The redraws, newest first, each with the step its job has reached. */
 const fills = [];
 /** What the rig's sheet is drawn with (its stamp), answered with `&stem=`. */
@@ -313,7 +346,11 @@ const server = createServer(async (req, res) => {
 					{ message: 'The cut changed since it was opened (re-cut or saved elsewhere).' },
 					409,
 				);
-			const parts = body.parts ?? REDRAWN;
+			const asked = body.parts ?? REDRAWN;
+			const parts = asked.filter((n) => !IDLE[n]);
+			// Nothing it names hides enough: no job, and why (as the route answers atlas-tool's).
+			if (!parts.length)
+				return json({ fill: null, skipped: Object.fromEntries(asked.map((n) => [n, IDLE[n]])) });
 			const doc = {
 				fill: `fill-${String(seen.posts.length).padStart(12, '0')}`,
 				job: body.job,
@@ -323,7 +360,9 @@ const server = createServer(async (req, res) => {
 				parts: Object.fromEntries(
 					parts.map((n) => [n, { status: 'queued', made_px: 4000, canvas: printOf(n) }]),
 				),
-				skipped: body.parts ? {} : { hand_l: 'hides 12 px: the CPU fill paints a seam that thin' },
+				skipped: body.parts
+					? Object.fromEntries(asked.filter((n) => IDLE[n]).map((n) => [n, IDLE[n]]))
+					: IDLE,
 				step: 0,
 				n: seen.posts.length,
 			};
@@ -332,6 +371,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (p === '/api/rigger/from-frame/fill/check') {
 			const body = await readBody(req);
+			seen.checks++;
 			if (body.job !== CUT.job || body.etag !== ETAG)
 				return json({ message: 'The cut changed since it was opened.' }, 409);
 			return json({
@@ -342,12 +382,7 @@ const server = createServer(async (req, res) => {
 					...Object.fromEntries(
 						REDRAWN.map((n) => [n, { canvas: printOf(n), made_px: 4000, cpu: CPU_NOW }]),
 					),
-					hand_l: {
-						canvas: printOf('hand_l'),
-						made_px: 12,
-						skipped: 'hides 12 px: the CPU fill paints a seam that thin',
-						cpu: CPU_NOW,
-					},
+					hand_l: { canvas: printOf('hand_l'), made_px: 12, skipped: IDLE.hand_l, cpu: CPU_NOW },
 				},
 			});
 		}
@@ -804,6 +839,111 @@ try {
 		upd.rig?.stem === RIG && q(upd.gpu) === q({ torso: f1 }) && seen.updates === 2,
 		q({ rig: upd.rig, gpu: upd.gpu, updates: seen.updates }),
 	);
+
+	// The owner's NellyRigtest frame 80 (2026-12-11): parts that hid nothing since a re-cut stuck on
+	// "⚠ earlier cut", GPU off, and ↻ an error every time. hand_l here: a GPU redraw and a patch fill of
+	// it made on an earlier cut, the rig drawn with the GPU one, and nothing of it to redraw now.
+	const OLD = { status: 'done', cutEtag: '"e0"', redraw: REDRAW, skipped: {}, step: 2, n: 0 };
+	const oldPart = { hand_l: { status: 'done', made_px: 900, canvas: 'deadbeefdeadbeef' } };
+	fills.push(
+		{ ...OLD, fill: 'fill-0000000000aa', job: CUT.job, parts: structuredClone(oldPart) },
+		{
+			...OLD,
+			fill: 'fill-0000000000ab',
+			job: CUT.job,
+			quality: 'patch',
+			parts: structuredClone(oldPart),
+		},
+	);
+	current = { torso: f1, hand_l: 'fill-0000000000aa' };
+	await evaluate('closeAlert(); f2rFillReset(null); true');
+	await evaluate(`(() => {
+		f2r.edit = { dir: selected.dir_b64 || "", stem: irigStem(selected), job: f2r.cut.job, sources: {} };
+		f2rModeUi();
+		document.getElementById("f2rModal").classList.add("open");
+		f2rRenderCut();
+		return true;
+	})()`);
+	const HAND = '#f2rRedrawBody .f2rFill[data-part="hand_l"]';
+	await waitFor(
+		`f2rFill.loaded && f2rFill.fills.length === 5 && !!f2rFillNowCur() && !f2rFill.nowWait && !!document.querySelector(${q(HAND)})`,
+		15000,
+	);
+	const handRow = `(() => {
+		const r = document.querySelector(${q(HAND)}), st = r.querySelector(".f2rFillState");
+		return { state: st.textContent, title: st.title, warn: st.classList.contains("warn"),
+			buttons: [...r.querySelectorAll(".seg button")].map((b) => b.textContent + (b.classList.contains("on") ? "*" : "")),
+			redo: !!r.querySelector(".f2rIcon"),
+			pics: [...r.querySelectorAll(".f2rFillPics img")].map((i) => new URL(i.src).pathname) };
+	})()`;
+	const idle = await evaluate(handRow);
+	ok(
+		'a part with nothing to redraw as the cut stands shows as current on its CPU fill: no "earlier cut", no redraw of an earlier cut to take, its picture the cut as it stands, why in its tooltip',
+		idle.state === 'CPU fill · nothing to redraw' &&
+			!idle.warn &&
+			q(idle.buttons) === q(['CPU*']) &&
+			idle.pics.length === 1 &&
+			idle.pics[0].startsWith(NOW_PIC) &&
+			idle.title.includes(IDLE.hand_l),
+		q(idle),
+	);
+	const below = await evaluate(`({
+		stale: !!document.getElementById("f2rRedrawStale"),
+		text: document.querySelector("#f2rRedrawBody").textContent,
+	})`);
+	ok(
+		'… with no ↻ of its own, none in ↻ N, and not listed again below as CPU fill only',
+		!idle.redo && !below.stale && !/CPU fill only/.test(below.text),
+		q({ redo: idle.redo, ...below }),
+	);
+	await shot('frame-rig-redraw-idle.png');
+	const postsBefore = seen.posts.length;
+	await evaluate('f2rNote(""); f2rFillStart(["hand_l"]); true');
+	const asked = await evaluate(
+		'({ note: document.getElementById("f2rNote").textContent, error: f2rFill.error })',
+	);
+	ok(
+		'a ↻ of it (as ↻ N sent one) is not sent, and says there is nothing to redraw: no error',
+		seen.posts.length === postsBefore &&
+			asked.error === '' &&
+			asked.note.includes('nothing to redraw') &&
+			asked.note.includes(`hand_l ${IDLE.hand_l}`),
+		q({ posts: seen.posts.length - postsBefore, ...asked }),
+	);
+	// The parts not made again yet (the page cannot tell): its ↻ goes to atlas-tool, which queues nothing.
+	const checksBefore = seen.checks;
+	await evaluate('f2rFill.now = null; f2rFillRender(); f2rNote(""); true');
+	await click(`${HAND} .f2rIcon`);
+	await waitFor(
+		`/nothing to redraw/.test(document.getElementById("f2rNote").textContent) && !f2rFill.busy`,
+		15000,
+	);
+	await waitFor('!!f2rFillNowCur() && !f2rFill.nowWait', 5000);
+	const answered = await evaluate(
+		`({ error: f2rFill.error, fills: f2rFill.fills.length, row: ${handRow} })`,
+	);
+	ok(
+		'… and when the page cannot tell, atlas-tool queues nothing and says why: no error, no redraw listed, the parts made again and the part current on its CPU fill',
+		q(seen.posts.at(-1)?.parts) === q(['hand_l']) &&
+			answered.error === '' &&
+			answered.fills === 5 &&
+			seen.checks > checksBefore &&
+			answered.row.state === 'CPU fill · nothing to redraw' &&
+			!answered.row.redo,
+		q({ post: seen.posts.at(-1), checks: seen.checks - checksBefore, ...answered }),
+	);
+	await evaluate('f2rFillStart(["hand_l", "upper_arm_l"]); true');
+	await waitFor(
+		'f2rFill.fills.length === 6 && f2rFill.fills.every((d) => d.status === "done")',
+		15000,
+	);
+	ok(
+		'a redraw that names it with a part that hides enough redraws that part alone',
+		q(seen.posts.at(-1)?.parts) === q(['upper_arm_l']) && !(await evaluate('f2rFill.error')),
+		q(seen.posts.at(-1)),
+	);
+	const told = await evaluate('f2rFillReport({ parts: { hand_l: {}, torso: {} } })');
+	ok("the rig's report never sends it to ↻ as out of date", !/out of date/.test(told), told);
 
 	const thrown = pageLog.filter((l) => l.startsWith('[uncaught]'));
 	ok('the page threw nothing', thrown.length === 0, thrown.join(' | '));

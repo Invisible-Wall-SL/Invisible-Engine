@@ -1531,8 +1531,8 @@ def check(payload: dict, *, prefix: str) -> dict:
     sheet, as `start` takes it — for the page to show each part's CPU fill as the cut stands and to
     tell which of its redraws still fit: per part its canvas's print (`canvas`), the pixels it makes
     (`made_px`), why 🎨 would leave it on its CPU fill (`skipped`), and its canvas as a PNG data URL
-    (`cpu`) when it makes any; with the redraw's REDRAW_VERSION. Seconds of CPU; nothing is
-    written. ValueError for anything the author can fix."""
+    (`cpu`) but for a prop's (a part that hides nothing is shown as it stands); with the redraw's
+    REDRAW_VERSION. Seconds of CPU; nothing is written. ValueError for anything the author can fix."""
     v = P.validate({k: x for k, x in payload.items() if k != "cutEtag"}, sheet=False)
     made, cut = P.build(v, project_prefix=prefix, get=storage.get)
     hosts = {p["name"] for p in cut.get("props") or [] if p.get("take", True)}
@@ -1544,7 +1544,7 @@ def check(payload: dict, *, prefix: str) -> dict:
         why = _not_redrawn(n, hosts, count)
         if why:
             rec["skipped"] = why
-        if count:
+        if count or n not in hosts:
             rec["cpu"] = "data:image/png;base64," + base64.b64encode(_png(img)).decode("ascii")
         parts[n] = rec
     return {"redraw": REDRAW_VERSION, "parts": parts}
@@ -1555,7 +1555,11 @@ def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
     (the launcher's placement), plus `parts` (the parts to redraw, default every part that makes at
     least MIN_MADE pixels), `seed`, `cutEtag` (the cut's `cut.json` ETag the page shows) and `runOn`
     (`RUN_ON`, default DEFAULT_RUN_ON). The canvases are made and stored at once (seconds of CPU); the
-    passes run on a thread. ValueError for anything the author can fix."""
+    passes run on a thread. A part asked for that hides too little is left on its CPU fill, said in
+    `skipped`; when that leaves nothing, nothing is queued or stored and the answer is
+    `{"fill": None, "skipped": …}`: the owner's ↻ on a part that hid nothing since a re-cut failed
+    with an error, every time (NellyRigtest frame 80, 2026-12-11). ValueError for anything the
+    author can fix."""
     v = P.validate({k: x for k, x in payload.items()
                     if k not in ("parts_to_redraw", "seed", "cutEtag", "quality", "runOn")}, sheet=False)
     quality = payload.get("quality", "standard")
@@ -1598,7 +1602,7 @@ def start(payload: dict, *, prefix: str, user: str, run: bool = True) -> dict:
         else:
             parts[n] = (img, mask, count)
     if not parts:
-        raise ValueError("Nothing in this cut hides enough to redraw: the CPU fill is all it needs.")
+        return {"fill": None, "job": v["job"], "skipped": skipped}
     if len(parts) > MAX_PARTS:
         raise ValueError(f"At most {MAX_PARTS} parts are redrawn at once.")
     fid = f"fill-{uuid.uuid4().hex[:12]}"

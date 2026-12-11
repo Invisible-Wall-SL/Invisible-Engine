@@ -15,7 +15,9 @@ poses through engine-rig for the F2 gate. Asserted here:
   behind that it is joined to keep the frame's own (overlap: a joint's round end); over a part drawn
   behind that it is not joined to, the torso goes on, made (the squatting fixture's knee inside its
   outline: the owner's crouch), and any other part ends (a neck over a hand at the chin); a part a
-  template brings of its own joins every part; a prop's host is whole under it within its own outline,
+  template brings of its own joins every part; the pelvis goes on through the waist and the hips under
+  what is drawn in front of it only (the squatting fixture's right forearm, hand and thigh), never
+  over a part drawn behind it; a prop's host is whole under it within its own outline,
   never where the prop reaches past it (glasses past the cheek, an earring off the ear, a bracelet's
   edge past the forearm);
 - but this frame's pixels of a part taken from another frame, and what the author's touch-ups took
@@ -946,6 +948,40 @@ def g_joins() -> bool:
                     and not P.joins("hand_r", "lower_arm_l", masks) and P.joins("tail", "torso", masks)))
 
 
+def g_pelvis() -> bool:
+    """The squatting fixture's pelvis, the right forearm, hand and thigh drawn in front of it. Made as
+    it showed, a pelvis hid nothing: the owner's NellyRigtest frame 80 (2026-12-11) made 0 px of it
+    with the left forearm across it, so 🎨 had nothing of it to redraw and a lean opened the waist."""
+    j = R.joints_of(SQ_TRACK, SQ_LABELS.shape[1], SQ_LABELS.shape[0], True)
+    masks, hosts = P.part_masks(SQ_LABELS, SQ_CUT)
+    lay = P.layers(masks, hosts, SQ_ORDER, j, SQ_ALPHA)
+    pel = lay["pelvis"]
+    rank = {n: i for i, n in enumerate(SQ_ORDER)}
+    front = np.zeros_like(pel["vis"])
+    behind = np.zeros_like(pel["vis"])
+    for n, m in masks.items():
+        if n != "pelvis":
+            if rank[n] > rank["pelvis"]:
+                front |= m
+            else:
+                behind |= m
+    hidden = pel["whole"] & ~pel["vis"]
+    waist = [j[f"shoulder_{s}"] + (j[f"hip_{s}"] - j[f"shoulder_{s}"]) * R.WAIST for s in "lr"]
+    pts = np.vstack([np.argwhere(pel["vis"])[:, ::-1], *waist, j["hip_l"], j["hip_r"]]).astype(np.float32)
+    hull = np.zeros(pel["vis"].shape, np.uint8)
+    cv2.fillPoly(hull, [cv2.convexHull(pts).astype(np.int32)], 1)
+    pieces = cv2.connectedComponents(pel["whole"].astype(np.uint8), connectivity=8)[0] - 1
+    return (check("the pelvis goes on under what is drawn in front of it (the right forearm, hand and "
+                  "thigh), made: 🎨 has it to redraw",
+                  int(pel["occluded"].sum()) > 1000 and np.array_equal(hidden, pel["occluded"])
+                  and bool((hidden <= front).all()), int(pel["occluded"].sum()))
+            & check("…never over a part drawn behind it (the left leg): nothing of it kept as its own",
+                    not pel["overlap"].any() and not (pel["whole"] & behind).any(),
+                    (int(pel["overlap"].sum()), int((pel["whole"] & behind).sum())))
+            & check("…within its hull through the waist and the hips, one piece with what shows of it",
+                    bool((hidden <= hull.astype(bool)).all()) and pieces == 1, pieces))
+
+
 def _png_bytes(a: np.ndarray) -> bytes:
     buf = io.BytesIO()
     Image.fromarray(a).save(buf, "PNG")
@@ -1117,7 +1153,7 @@ GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": 
           "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
           "hood": g_hood, "chin": g_chin, "jaw": g_jaw, "face_hidden": g_face_hidden,
-          "not_own": g_not_own, "joins": g_joins, "touched": g_touched, "overhang": g_overhang,
+          "not_own": g_not_own, "joins": g_joins, "pelvis": g_pelvis, "touched": g_touched, "overhang": g_overhang,
           "specks": g_specks, "rim": g_rim, "pack": g_pack}
 for g in GUARDS.values():
     g()
@@ -1140,6 +1176,7 @@ def patches(*undo):
 
 
 real_joins = P.joins
+real_hull_whole = P._hull_whole
 
 
 def joins_no_hips(a, b, parts):
@@ -1290,6 +1327,11 @@ MUTANTS = [
     ("joins", "no part joined: a joint's round end cut off", lambda: patched(P, "joins", lambda a, b, parts: False)),
     ("joins", "a torso with no pelvis cut never takes the hips", lambda: patched(P, "joins", joins_no_hips)),
     ("joins", "a template's own part joins none", lambda: patched(P, "joins", joins_known_only)),
+    ("pelvis", "the pelvis made as it shows (main: it hid nothing)",
+     lambda: patched(P, "_hull_whole", lambda part, vis, *a: vis[part] if part == "pelvis"
+                     else real_hull_whole(part, vis, *a))),
+    ("pelvis", "the pelvis kept over the thigh behind it, as a joint's round end is",
+     lambda: patched(P, "UNDER_FRONT", ())),
     ("jaw", "the head made again over what a touch-up took off it (made, not kept)",
      lambda: patched(P, "layers", head_over_touchups)),
     ("jaw", "the redraw told nothing of what covers the part",
