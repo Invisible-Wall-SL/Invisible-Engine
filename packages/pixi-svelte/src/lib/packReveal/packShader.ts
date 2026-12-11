@@ -53,6 +53,7 @@ in float vPart;
 out vec4 finalColor;
 
 uniform sampler2D uArt;
+uniform sampler2D uNoise; // smooth tileable noise in r and g, 16 cells a side (crinkleNoise.ts)
 
 uniform vec4 uArtUv;     // the art's frame in its source: u0, v0, u1, v1
 uniform vec3 uLight;     // direction the light comes FROM, normalised
@@ -60,25 +61,6 @@ uniform vec4 uSlice;     // guide on (0..1), unused, pack width px, time s
 uniform vec4 uCut;       // the slice so far as a span across the pack: from, to (0..1); the pack's alpha
 uniform vec4 uGlowColor; // rgb, opening strength 0..1
 uniform vec4 uPack;      // strip alpha, crinkle 0..1, shine 0..1, pack height px
-
-float hash(vec2 p)
-{
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 19.19);
-    return fract(p.x * p.y);
-}
-
-float noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
 
 void main(void)
 {
@@ -91,9 +73,9 @@ void main(void)
     }
     vec3 base = color.rgb / color.a;
 
-    vec2 crinkleAt = uv * vec2(7.0, 10.0);
-    vec2 bump = vec2(noise(crinkleAt) - 0.5, noise(crinkleAt + 17.0) - 0.5) * 0.3;
-    bump += vec2(noise(crinkleAt * 3.1 + 5.0) - 0.5, noise(crinkleAt * 3.1 + 31.0) - 0.5) * 0.12;
+    vec2 crinkleAt = uv * vec2(7.0, 10.0) / 16.0;
+    vec2 bump = (texture(uNoise, crinkleAt).rg - 0.5) * 0.3;
+    bump += (texture(uNoise, crinkleAt * 3.1 + vec2(0.37, 0.61)).rg - 0.5) * 0.12;
     bump *= uPack.y;
     vec3 n = normalize(vNormal + vec3(bump, 0.0));
     vec3 v = normalize(vEye);

@@ -1,5 +1,6 @@
 import { Buffer, BufferUsage, Geometry, Mesh, Shader, type Texture, UniformGroup } from 'pixi.js';
 
+import { crinkleNoise } from './crinkleNoise';
 import { PACK_FRAGMENT, PACK_VERTEX } from './packShader';
 import { perspectiveScale, rotation } from './pose';
 import type { CardPose } from './CardMesh';
@@ -140,7 +141,7 @@ export class PackMesh extends Mesh<Geometry, Shader> {
 		});
 		const shader = Shader.from({
 			gl: { vertex: PACK_VERTEX, fragment: PACK_FRAGMENT, name: 'pack-reveal-pack' },
-			resources: { packUniforms: uniforms, uArt: options.art.source },
+			resources: { packUniforms: uniforms, uArt: options.art.source, uNoise: crinkleNoise() },
 		});
 
 		super({ geometry, shader });
