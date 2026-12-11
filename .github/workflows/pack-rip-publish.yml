@@ -1,0 +1,79 @@
+# Publish Pack Rip (apps/pack-rip) to the Invisible Test Server, so it plays online at
+# https://games.invisiblewall.org/packrip/ with no R2 key on anyone's machine. It builds the app,
+# uploads dist/ to R2 `test_server/packrip/` and registers it in `test_server/games.json` through
+# publish-game-bundle.mjs (conditional write, so it never drops another game's entry), then POSTs
+# /refresh and waits until the test server serves the new page.
+#
+# Pack Rip has no game server yet: the protocol is `freePlay` (nothing is dealt) and the page runs
+# its in-page mock backend when the launch URL carries no `rgs_url` (docs/design/pack-rip.md §3).
+#
+# Runs on every push to main that touches the app or its 3D plugin, and by hand. MAIN's code only.
+# WRITES to R2 with the release's read-write key (`R2_*`), as runtime-release.yml does.
+
+name: Pack Rip publish
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/pack-rip/**
+      - packages/engine-3d/**
+      - .github/workflows/pack-rip-publish.yml
+  workflow_dispatch:
+
+concurrency:
+  group: pack-rip-publish
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GAME_KEY: packrip
+  GAME_URL: https://games.invisiblewall.org/packrip/
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          install-args: --filter pack-rip... --filter launcher-api
+
+      - name: Build
+        run: pnpm --filter pack-rip build
+
+      - name: Upload and register
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          node apps/launcher-api/scripts/publish-game-bundle.mjs "$GAME_KEY" apps/pack-rip/dist \
+            --protocol freePlay --name "Pack Rip"
+
+      # /refresh answers 202 before the hydrate runs, and a rebooting server drops it, so re-POST
+      # with backoff until the served index.html names the bundle this job built.
+      - name: Refresh the test server and verify the page
+        env:
+          TEST_SERVER_SECRET: ${{ secrets.TEST_SERVER_SECRET }}
+        run: |
+          bundle=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' apps/pack-rip/dist/index.html | head -1)
+          echo "Expecting $bundle"
+          for wait in 5 10 20 30 45 60 90 120; do
+            curl -fsS -X POST -H "x-test-server-secret: $TEST_SERVER_SECRET" \
+              https://games.invisiblewall.org/refresh -o /dev/null || true
+            sleep "$wait"
+            if curl -fsS -H 'Cache-Control: no-cache' "$GAME_URL" | grep -q "$bundle" &&
+              curl -fsS -o /dev/null "$GAME_URL$bundle"; then
+              echo "Live: $GAME_URL"
+              exit 0
+            fi
+          done
+          echo "::error::$GAME_URL does not serve $bundle"
+          exit 1
