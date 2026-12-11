@@ -1,11 +1,11 @@
 import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './types';
 
 /**
- * A stand-in for the backend, with the owner's Pack Lab prototype's rules (pack_ripping_poc.html):
- * every opening draws ONE reward budget from the tier's ladder; if a strictly higher tier fits while
- * leaving at least 1 for the card, there is a 35% chance the budget is split into a card and 1–3
- * higher-tier bonus packs (after each, 50% to try another). The card gets the rest, so
- * card + bonus pack prices = budget. The top tier awards no bonus pack.
+ * A stand-in for the backend. Every opening draws ONE reward budget from the tier's ladder. A pack
+ * can win cards and packs of its own price or lower, never a dearer pack (the owner's rule): if such
+ * a pack fits while leaving at least 1 for the card, there is a 35% chance the budget is split into a
+ * card and 1–3 won packs (after each, 50% to try another). The card gets the rest, so
+ * card + won pack prices = budget.
  *
  * Demo credits only. The weights are placeholders, not a proposed RTP.
  */
@@ -44,9 +44,9 @@ export type Scenario = 'random' | 'single' | 'wild' | 'multi' | 'chain';
 export const SCENARIOS: { id: Scenario; title: string; sub: string }[] = [
 	{ id: 'random', title: 'Random', sub: 'Sample odds' },
 	{ id: 'single', title: 'Single card', sub: '€5 → €20 card' },
-	{ id: 'wild', title: 'Wildcard', sub: '€5 → €5 + €10 pack' },
-	{ id: 'multi', title: 'Multi-pack', sub: '€5 → €5 + €10 + €20' },
-	{ id: 'chain', title: 'Tier ladder', sub: '€5 → … → €100 pack' },
+	{ id: 'wild', title: 'Wildcard', sub: '€5 → €5 card + €5 pack' },
+	{ id: 'multi', title: 'Multi-pack', sub: '€5 → €5 card + two €5 packs' },
+	{ id: 'chain', title: 'Pack chain', sub: '€5 → pack → pack → pack → card' },
 ];
 
 type Split = { budget: number; card: number; packs: number[] };
@@ -143,7 +143,7 @@ export class MockPackRipBackend implements PackRipBackend {
 		const packs: number[] = [];
 		let remaining = budget;
 		const eligible = () =>
-			MOCK_TIERS.filter((t) => t.price > tier.price && t.price <= remaining - 1);
+			MOCK_TIERS.filter((t) => t.price <= tier.price && t.price <= remaining - 1);
 		if (eligible().length && this.random() < 0.35)
 			for (let i = 0; i < 3; i++) {
 				const options = eligible();
@@ -156,19 +156,21 @@ export class MockPackRipBackend implements PackRipBackend {
 		return { budget, card: remaining, packs };
 	}
 
+	private chainLeft = 0;
+
 	private preset(price: number, bonus: boolean): Split | undefined {
 		const s = this.scenario;
-		if (!bonus && price === 5) {
+		if (price !== 5) return undefined;
+		if (!bonus) {
+			this.chainLeft = 2;
 			if (s === 'single') return { budget: 20, card: 20, packs: [] };
-			if (s === 'wild' || s === 'chain') return { budget: 15, card: 5, packs: [10] };
-			if (s === 'multi') return { budget: 35, card: 5, packs: [10, 20] };
+			if (s === 'wild' || s === 'chain') return { budget: 10, card: 5, packs: [5] };
+			if (s === 'multi') return { budget: 15, card: 5, packs: [5, 5] };
 		}
-		if (bonus && s === 'chain') {
-			const next = ({ 10: 20, 20: 50, 50: 100 } as Record<number, number>)[price];
-			return next
-				? { budget: next + 5, card: 5, packs: [next] }
-				: { budget: 250, card: 250, packs: [] };
-		}
+		if (bonus && s === 'chain')
+			return this.chainLeft-- > 0
+				? { budget: 10, card: 5, packs: [5] }
+				: { budget: 50, card: 50, packs: [] };
 		return undefined;
 	}
 }
