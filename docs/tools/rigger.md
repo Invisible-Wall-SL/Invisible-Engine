@@ -1534,6 +1534,14 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
      on (after the arm's last finger on an arm) and hangs from that part's bone.
    - The **bone** list on a prop's row picks the bone it hangs from (any bone of the template but the
      controls); left at "on …", it hangs from the bone its part is drawn on.
+   - The **lens** list on a prop's row says how it is seen through. Glasses start on
+     **see-through**: their lenses are made again as an even tint, so the part under them shows
+     through (the eyes 🎨 redraws behind sunglasses), not the eyes the frame drew in the lenses.
+     The frame round the lenses (rims, bridge, arms) stays as drawn. See-through finds the least
+     opacity that still gives the frame's tint over the skin; **lens 30%**–**90%** sets it;
+     **opaque** keeps the prop as cut. Any prop can be seen through (a visor, a watch's glass);
+     every other prop starts opaque. It applies the next time the parts are made (🦴 Create rig,
+     🔄 Update rig).
    - **🗑** removes one: each of its pixels goes back to the part it lies nearest.
 5. **Touch up with the brush or the lasso.** Tick **🖌 Brush** in the bar above the canvas, pick the
    part (or prop) to paint as and the brush's size (a size on the screen: zoom in to paint finer;
@@ -1632,13 +1640,16 @@ are read, and each part of 🎨 Redraw hidden areas while its pass runs.
    bends the skin across the joint, and two parts meeting at a joint move their shared pixels
    together (no crack). The meshes are bound in the frame's pose, so the `frame` clip draws the
    frame exactly as cut. **The face moves on the drawn head**: the face's bones sit on the frame's
-   face (its eyes, irises, lids, brows, nose, mouth corners, lips and jaw), and the head's mesh,
-   denser over the face, gives each its own pixels. So Mouth open drops the chin and lower lip,
+   face (its eyes, irises, lids, brows, nose, mouth corners, lips, jaw and cheeks), and the head's
+   mesh, denser over the face, gives each its own pixels. So Mouth open drops the chin and lower lip,
    Smile and Stretch move the mouth corners, the brows rise and knit, Blink brings the upper lid down
-   over the eye and Gaze moves the irises; the rest of the head, the hair and the ears stay on the
-   head and the neck. Each feature moves by the drawn face's size, less where the skin around it
-   has no room, so no control or mix of them folds the drawing. It is a deformation on the CPU: a
-   blink squashes the lid down over the eye (about two thirds of the way on the test character), it
+   over the eye, Squint pushes the lower lid up, Cheek raises a cheek and Cheeks puff pushes both
+   out, and Gaze moves the irises. The rest of the head, the hair and the ears ride the head; only
+   what lies below the chin bends with the neck, so the head is drawn as it is at rest and in every
+   pose that turns it on its neck. Each feature moves by the drawn face's size, less where the
+   skin around it has no room, so no control or mix of them folds the drawing. Blink takes the eye's
+   room before Squint, so a squint is slight. It is a deformation on the CPU: a
+   blink squashes the lid down over the eye (about half of the way on the test character), it
    does not draw a closed eye, and a mouth shape moves the jaw, lips and corners rather than drawing
    a mouth; drawn closed eyes and mouth shapes wait for the GPU face edits. The rig is the template with the character's own limb lengths and the frame's pose as its clip
    **frame**, so every control and starter clip plays from the template's rest; it opens when made.
@@ -1683,7 +1694,10 @@ the rig's cut again. **🔄 Update rig** takes 🦴 Create rig's place:
   bones and the ones you moved too — and so do every clip and key, the constraints and IK, the
   control layer, 3D data, skins, events, draw order and the slots you added. A part or prop the cut
   still makes keeps its slot and name, so its keys still apply; each part's mesh is rebuilt and
-  skinned as a new rig's, on the rig's own bones (a part follows a bone you moved, as before).
+  skinned as a new rig's, on the rig's own bones (a part follows a bone you moved, as before). The
+  exception: the bones the cut places on its drawing (the face and its features, each prop's pivot)
+  move to where this cut draws them, under the same parent, since the new art is bound there; a key
+  on one still plays from its new place.
 - A new prop gets a bone and a slot of its own. A prop or part the cut no longer makes is removed with
   what names it (its keys, its draw-order keys, the constraints on its bone); when anything does, you
   are asked first, with the list. Its bone stays if something else hangs from it.

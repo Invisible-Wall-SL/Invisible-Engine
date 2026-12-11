@@ -818,6 +818,12 @@ const SKIN_GRID: Record<string, [number, number]> = {
  * share moves as one in every pose. The head then gives its face's regions (`face`, §12 F2i) what
  * the neck leaves, and the neck hands its top to the head split as those regions split it.
  *
+ * `chin`: the drawn chin and the face's up there (`frameFace`). The head then meets its neck under
+ * its chin, across the head's own axis: the neck takes none of the face above it, however far the
+ * drawn neck leans off the head. Without it the seam crosses the head's turning point (the jaw's
+ * middle) along the bisector, which on a neck leaning 57° off its head runs through the cheek and
+ * the mouth, so every pose that turns the head on its neck (the setup among them) bends the face.
+ *
  * `apart`: the parts are drawn apart (a sheet mapped to the template, `rigSheetFit.ts`), each a
  * drawing of its own that meets the next where the artist overlapped them. Each then bends only
  * inside itself (the torso at its waist and its shoulder lines, the head over its face) and is rigid
@@ -831,6 +837,7 @@ export function skinBends(
 	neckWidth: number,
 	face: readonly RigSkinSpot[] = [],
 	apart = false,
+	chin?: { at: P; up: P },
 ): Record<string, RigFitBend> {
 	const out: Record<string, RigFitBend> = structuredClone(given);
 	const at = (n: string): P | null => {
@@ -919,11 +926,27 @@ export function skinBends(
 	}
 	const collar = across(sub(N, C), sub(Hd, N));
 	both(['torso', 'torso_image'], ['neck', 'neck'], N, collar, 0.6 * neckWidth, neckWidth);
-	const jaw = across(sub(Hd, N), sub(Fc, Hd));
+	// The head's seam: its band whole on the head down to the chin's line, else across the head's
+	// turning point.
+	const band = 0.6 * neckWidth;
+	const up = chin && !apart ? unit(chin.up) : null;
+	const [seam, jaw]: [P, P] =
+		chin && up
+			? [sub(chin.at, [(up[0] * band) / 2, (up[1] * band) / 2]), up]
+			: [Hd, across(sub(Hd, N), sub(Fc, Hd))];
 	const faced = face.filter((j) => skel.findBone(j.bone));
 	const Nu = at('neck_upper');
-	joint('neck', 'head_image', Hd, jaw, 0.6 * neckWidth, neckWidth, faced);
-	joint('head', Nu ? 'neck_upper' : 'neck', Hd, [-jaw[0], -jaw[1]], 0.6 * neckWidth, neckWidth);
+	// Under the chin the face's regions claim first on both sides of the seam (the jaw keeps the skin
+	// under the chin it reaches, so its room is as `frameFace` measured it), then the seam splits what
+	// they leave; across the turning point the neck hands its top to the head split as they split it.
+	const neck = out.neck;
+	if (up && neck && faced.length) {
+		for (const n of skinBones(faced))
+			if (!neck.bones.some((x) => x.bone === n)) neck.bones.push({ bone: n });
+		neck.skin = [...(neck.skin ?? []), ...faced];
+	}
+	joint('neck', 'head_image', seam, jaw, band, neckWidth, up ? undefined : faced);
+	joint('head', Nu ? 'neck_upper' : 'neck', seam, [-jaw[0], -jaw[1]], band, neckWidth);
 	// The neck bends along its length across its upper half (each takes half a turn of it): last, so
 	// the collar and the jaw keep their blends whole.
 	if (Nu) joint('neck', 'neck_upper', Nu, sub(Hd, N), len(sub(Hd, N)), len(sub(Hd, N)) + neckWidth);
@@ -934,7 +957,7 @@ export function skinBends(
 	if (head && faced.length) {
 		for (const n of skinBones(faced))
 			if (!head.bones.some((x) => x.bone === n)) head.bones.push({ bone: n });
-		head.skin = [...(head.skin ?? []), ...faced];
+		head.skin = up ? [...faced, ...(head.skin ?? [])] : [...(head.skin ?? []), ...faced];
 		head.grid = SKIN_GRID.face;
 	}
 	// The waist, before the spine takes the torso below the chest: the torso's hem rides the pelvis's
@@ -1274,7 +1297,16 @@ export function framePartsRequest(
 	const headDrawn = headFace ?? j.value.face?.map(R) ?? null;
 	if (own.includes('head') && !headDrawn) return { ok: false, problem: noFace(cut.clip?.frame) };
 	const drawn = headDrawn && own.includes('head') ? frameFace(t, lengthened, headDrawn) : null;
-	const bends = skinBends(t, skel, lengthened.bends ?? {}, own, neckWidth, drawn?.spots);
+	const bends = skinBends(
+		t,
+		skel,
+		lengthened.bends ?? {},
+		own,
+		neckWidth,
+		drawn?.spots,
+		false,
+		drawn?.chin,
+	);
 	const fit: RigFit = {
 		...lengthened,
 		...(drawn ? { features: drawn.features } : {}),
