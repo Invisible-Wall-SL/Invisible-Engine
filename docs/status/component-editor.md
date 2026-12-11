@@ -129,6 +129,10 @@ Shipped capabilities on `main`:
     def's own nodes, rigs and effects take that key instead of the play's.
   - What still restarts on a play: the screen's own rigs, effects and flipbooks outside components,
     as before. Gate: `check:component-keep`; `check:screen-timeline-mounts` pins the new wiring.
+- 2026-12-11 — **Side panels hide, the Animate panel resizes, minimises and detaches** (shared with
+  the Screens side: `PanelResizers.svelte` + the new `DetachableDock.svelte`). The Timeline and
+  State machine tabs moved into the dock's bar and each keeps its own docked height (defaults 305 /
+  380, as before). Detail: [editor.md](editor.md) Recent changes, 2026-12-11.
 - 2026-12-07 — **Locked Cell built-in** (Hold and Win only): the coded LOCKED plate as plain nodes
   (a rect and a text on one 120-square cell box), which new games' Locked rows draw every locked
   cell as. Edit a copy to restyle the plate; the board fits it to each cell. Detail:
