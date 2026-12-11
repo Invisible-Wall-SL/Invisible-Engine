@@ -214,6 +214,22 @@ class CardItem extends Placed {
 	}
 }
 
+/** A soft round glow, white: the stage tints it to the pack's colour. */
+const haloTexture = (): Texture => {
+	const size = 256;
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = size;
+	const g = canvas.getContext('2d')!;
+	const fade = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+	fade.addColorStop(0, 'rgba(255,255,255,0.85)');
+	fade.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+	fade.addColorStop(0.75, 'rgba(255,255,255,0.16)');
+	fade.addColorStop(1, 'rgba(255,255,255,0)');
+	g.fillStyle = fade;
+	g.fillRect(0, 0, size, size);
+	return Texture.from(canvas);
+};
+
 type Look = { id: string; tint: number; tintAmount: number; glow: number; foil: FoilStyle };
 
 export class PackStage2d implements PackStage {
@@ -222,6 +238,7 @@ export class PackStage2d implements PackStage {
 
 	private readonly canvas: HTMLCanvasElement;
 	private readonly root = new Container();
+	private readonly halo = new Sprite(haloTexture());
 	private readonly glow = new LightBurst(1000);
 	private readonly items = new Container();
 	private readonly sparkLayer = new Container();
@@ -231,7 +248,7 @@ export class PackStage2d implements PackStage {
 	private readonly looks: Look[];
 	private readonly slots = new Map<string, StageRect>();
 	private readonly tilt = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, idle: 9 };
-	private readonly light = { strength: 0, reach: 0.5, size: 600, color: 0xffffff };
+	private readonly light = { strength: 0, reach: 0.5, size: 600, color: 0xffffff, halo: 0 };
 
 	private width = 1;
 	private height = 1;
@@ -285,7 +302,9 @@ export class PackStage2d implements PackStage {
 		this.items.sortableChildren = true;
 		this.flashSprite.blendMode = 'add';
 		this.flashSprite.visible = false;
-		this.root.addChild(this.glow, this.items, this.sparkLayer);
+		this.halo.anchor.set(0.5);
+		this.halo.blendMode = 'add';
+		this.root.addChild(this.halo, this.glow, this.items, this.sparkLayer);
 		app.stage.addChild(this.root, this.flashSprite);
 
 		this.canvas.addEventListener('pointerdown', this.onDown);
@@ -582,6 +601,10 @@ export class PackStage2d implements PackStage {
 		const l = this.light;
 		this.glow.scale.set(l.size / 1000);
 		this.glow.set(l.strength, this.clock, l.reach, l.color);
+		this.halo.position.copyFrom(this.glow.position);
+		this.halo.width = this.halo.height = l.size * (0.8 + 0.03 * Math.sin(this.clock * 1.4));
+		this.halo.tint = l.color;
+		this.halo.alpha = l.halo;
 	};
 
 	private stepTilt(dt: number): void {
@@ -617,6 +640,7 @@ export class PackStage2d implements PackStage {
 				0.3,
 				0.55,
 				PACK_H * centre.s * 2.7,
+				1,
 			);
 	}
 
@@ -627,6 +651,7 @@ export class PackStage2d implements PackStage {
 		strength: number,
 		reach: number,
 		size: number,
+		halo = 0.3,
 	): void {
 		const l = this.light;
 		this.glow.position.set(x, y);
@@ -634,6 +659,7 @@ export class PackStage2d implements PackStage {
 		l.strength += (strength - l.strength) * 0.14;
 		l.reach += (reach - l.reach) * 0.14;
 		l.size += (size - l.size) * 0.14;
+		l.halo += (halo - l.halo) * 0.14;
 	}
 
 	private burst(x: number, y: number, color: number, count: number, speed: number, box = 0): void {
@@ -751,7 +777,7 @@ export class PackStage2d implements PackStage {
 		switch (this.phase) {
 			case 'enter': {
 				if (!hero) break;
-				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6);
+				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6, 0.7);
 				if (this.t < SECONDS.enter || !this.request) break;
 				if (this.request.unmask && hero.id !== this.request.pack.id) {
 					hero.unmask = 0;
@@ -768,7 +794,7 @@ export class PackStage2d implements PackStage {
 			}
 			case 'armed': {
 				if (!hero) break;
-				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6);
+				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6, 0.7);
 				hero.offset.rz += Math.sin(this.clock * 0.9) * 0.02;
 				if (this.finishing) {
 					const k = clamp01(this.t / SECONDS.finishCut);

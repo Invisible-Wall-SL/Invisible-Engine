@@ -328,7 +328,10 @@
 		if (moved) return stage.shelfRelease(event.timeStamp - 0 > 0 ? velocity : 0);
 		stage.shelfRelease(0);
 		const index = stage.shelfPick(event.clientX, event.clientY);
-		if (index !== undefined && tiers[index]) select(tiers[index].id);
+		const tier = index === undefined ? undefined : tiers[index];
+		if (!tier) return;
+		if (tier.id === selected) void open({ kind: 'tier', tierId: tier.id });
+		else select(tier.id);
 	};
 
 	let wheel = 0;
@@ -516,7 +519,7 @@
 				onpointercancel={shelfUp}
 				onwheel={shelfWheel}
 				role="group"
-				aria-label="Pack tiers: drag to browse"
+				aria-label="Pack tiers: drag to browse, click the middle pack to open it"
 			></div>
 			<div class="pitch">
 				{#key selected}
@@ -524,7 +527,7 @@
 						<h1>{t.name} <span>pack</span></h1>
 						<p>
 							{#if look.tagline}<b>{look.tagline}.</b>{/if}
-							Cards worth {money(t.min)} to <b>{money(t.max)}</b>, with a chance of bigger packs
+							Cards worth {money(t.min)} to <b>{money(t.max)}</b>, with a chance of more packs
 							inside.
 						</p>
 					</div>
