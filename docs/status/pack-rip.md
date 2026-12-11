@@ -4,9 +4,10 @@
 > `games-3d` (the three.js plugin) and `engine-pixi-svelte`_
 
 **One-line state (2026-12-11):** a standalone page (`apps/pack-rip`, `pnpm --filter pack-rip dev`
-→ http://localhost:3010) with the tier shelf, the 3D rip, wildcards that turn into higher-tier
-bonus packs, the inventory and the collection, all on a mock backend and the owner's three
-placeholder cards. Online at https://games.invisiblewall.org/packrip/ (the in-page mock).
+→ http://localhost:3010), rebuilt as one full-screen 3D scene: a draggable carousel of foil packs,
+the slice, the light, the card's rise, the rarity tease, the flip, and won mystery packs that open
+in a chain. Mock backend and the owner's three placeholder cards. Online at
+https://games.invisiblewall.org/packrip/ (the in-page mock).
 
 ## Online
 
@@ -19,29 +20,29 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 - **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
   split into card + 1–3 higher-tier packs, the top tier never splits, scenarios Random / Single
-  card / Wildcard / Multi-pack / Tier ladder.
-- **3D rip** (`engine-3d/packReveal`, `PackReveal3d`): pillow pack built from the wrapper image
-  with crinkle, clearcoat and iridescence; dotted slice line, drag to cut (either direction,
-  completes past 82% or on release past 45%), the strip tears off on a zigzag, light and sparks
-  pour out, the card (a rounded box with a rim) rises, the back's emissive climbs the rarity
-  ladder, tap to flip (two turns for epic and up), physical foil per rarity, bloom, pointer tilt,
-  skip, turbo.
-- **Backend**: the slots' delivery profile picks the game server and session
-  (`connection.ts`); `RgsPackRipBackend` speaks the proposed wire (design §3). Checked against a
-  throwaway local server with `?rgs_url=localhost:3011&sessionID=…`: tiers, an opening with a
-  bonus pack. The internal default profile sends credentials, so a dev server must echo the
-  origin (as the test server does for slots). No game server ⇒ the mock.
-- **2D rip**: the existing Pixi pack reveal behind the same `RipRenderer` interface.
-- **Tier carousel**: the tiers in their pack colours, centred one selected; swipe, arrows or
-  arrow keys move it, and the tier that comes to rest in the middle is picked.
-- **Won packs**: a bonus pack lands as a sealed mystery pack that reveals its tier; "Your packs"
-  lists every unopened one, and "Open next pack" opens them one after another (it also shows on
-  the ready screen while any wait), so a tier ladder plays straight through.
-- **Shell**: reward view with an HTML holo card (pointer tilt, CSS foil), wildcard discovery,
-  CSS 3D wildcard flip, budget equation, previous pack, pending queue, collection with thumbnails.
-  An opening joins the collection only once its card is face up (no spoilers).
-- **Checked** in headless Chromium (SwiftShader): both renderers, every scenario, a five-pack tier
-  ladder chain; no console errors. Recording: `pack-rip-3d-preview.mp4` in the project files.
+  card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
+- **3D stage** (`engine-3d/packReveal`, `PackStage3d`): booster geometry with flat pinked seals and
+  a pillow body, a foil normal map (seal ridges, creases fanning out of the seals), a studio of soft
+  boxes as the reflection; the tier carousel (drag, coast, snap; the packs swing with the drag and
+  turn under the pointer); the slice (drag either way, a guide blade shows the gesture, completes
+  past 80% or on release past 40%); tear with a flying strip, light column, streaked sparks, ring,
+  camera kick; the card rises out of the pack; tease up the rarity ladder; flip (two turns from
+  epic up); foil in the face shader (`holo` rainbow bands, `glitter` flecks, `metal` sweep) that
+  plays as the card tilts; won packs fly out from behind the card; a mystery pack turns once into
+  its tier's pack. Device tilt (gyro) where the browser hands it over without a prompt.
+- **Page**: full screen, no panels. Tier name, range, tier chips and the buy button under the
+  carousel; rewards beside the card on wide screens and under it on a phone; "Open next pack" is
+  the main button while a pack waits; collection drawer (totals, unopened packs, cards, a card
+  viewer); demo scenarios popover (mock only); turbo; sound toggle (remembered); Space/Enter slice
+  and flip, arrows browse.
+- **Backend**: the slots' delivery profile picks the game server and session (`connection.ts`);
+  `RgsPackRipBackend` speaks the proposed wire (design §3) and its `balance` is shown in the top
+  bar when the server sends one. No game server ⇒ the mock.
+- **Gone**: the 2D (Pixi) renderer and its toggle, the dashboard panels, every flat pack picture.
+  The Pixi pack reveal stays in `pixi-svelte` for slot games.
+- **Checked** in headless Chromium (SwiftShader, `?quality=high`): every scenario, a five-pack tier
+  ladder, 1400×860 and 390×780, no console errors. svelte-check, eslint, `check:three-owner`,
+  `check:engine-3d` and the build pass. Screens: `pack-reveal/fable/` in the project files.
 
 ## Open items
 
@@ -50,12 +51,15 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
    placeholders; the 3D pack's look depends heavily on the wrapper art.
 3. The real backend: agree the wire with the backend team (design §3) and add a mock of it to
    `services/test-server`, so the published page can also be launched against a game server.
-4. Not checked on a real GPU or a phone; no quality step for low-end phones yet (bloom off,
-   pixel ratio 1).
-5. Gyro tilt on phones.
+4. Not checked on a real GPU or a real phone: the look was tuned on a software renderer, so the
+   foil's brightness and the bloom want one pass on real hardware. Sound was not heard at all
+   (headless), only wired.
+5. Gyro tilt on iPhone needs a permission prompt on a tap; not asked for yet.
 
 ## Recent changes
 
+- **2026-12-11 — rebuilt.** One full-screen 3D stage for the whole flow (carousel, rip, rewards),
+  new foil pack and card, sound, the page relaid around it; the 2D renderer removed.
 - **2026-12-11 — keep opening.** Won packs read as packs (mystery pack → tier pack), the
   "Open next pack" loop and the "Your packs" list; the tier shelf became a swipeable carousel.
 

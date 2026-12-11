@@ -1,13 +1,13 @@
 import { tierTheme, type PackRipTheme } from './theme';
 import type { PackTier } from './types';
 
-/** Pack and card sizes the art is painted at; the renderers scale them to fit. */
-export const PACK_W = 300;
-export const PACK_H = 440;
-export const CARD_W = 255;
-export const CARD_H = 361;
+/** The size the stand-in art is painted at: a wrapper is 300:440, a card 255:361. */
+const PACK_W = 600;
+const PACK_H = 880;
+const CARD_W = 510;
+const CARD_H = 722;
 
-type Picture = HTMLCanvasElement | HTMLImageElement;
+export type Picture = HTMLCanvasElement | HTMLImageElement;
 
 const canvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
 	const c = document.createElement('canvas');
@@ -17,13 +17,117 @@ const canvas = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
 	return c;
 };
 
-const shade = (hex: string, k: number): string => {
+const rgb = (hex: string): [number, number, number] => {
 	const n = parseInt(hex.slice(1), 16);
-	const ch = (s: number) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * k)));
-	return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-/** The tier's wrapper when the theme sets no art: foil body in its colour, crimps, name and price. */
+/** The colour pushed toward a print ink: `light` 0..1 is how bright, at full saturation. */
+const ink = (hex: string, light: number, alpha = 1): string => {
+	const [r, g, b] = rgb(hex).map((c) => c / 255);
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	let h = 0;
+	if (max !== min) {
+		const d = max - min;
+		if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+		else if (max === g) h = ((b - r) / d + 2) * 60;
+		else h = ((r - g) / d + 4) * 60;
+	}
+	const saturation = max === min ? 0 : 88;
+	return `hsla(${h.toFixed(0)},${saturation}%,${(light * 100).toFixed(0)}%,${alpha})`;
+};
+
+const spaced = (g: CanvasRenderingContext2D, spacing: string) => {
+	(g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = spacing;
+};
+
+/** The Invisible Wall emblem (two tapered strokes meeting in a corner), centred on (x, y). */
+const emblem = (g: CanvasRenderingContext2D, x: number, y: number, size: number) => {
+	const k = size / 366;
+	g.save();
+	g.translate(x - 176 * k, y - 142 * k);
+	g.scale(k, k);
+	for (const points of [
+		[20, 50, 40, 73, 336, 9, 336, 5],
+		[13, 55, 28, 80, 21, 278, 17, 278],
+	]) {
+		g.beginPath();
+		g.moveTo(points[0], points[1]);
+		for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1]);
+		g.closePath();
+		g.fill();
+	}
+	g.restore();
+};
+
+/** The two crimped seals of a wrapper: bare film with a hint of the ink. */
+const seals = (g: CanvasRenderingContext2D, color: string) => {
+	const crimp = PACK_H * 0.07;
+	for (const y of [0, PACK_H - crimp]) {
+		const band = g.createLinearGradient(0, y, 0, y + crimp);
+		band.addColorStop(0, ink(color, 0.62));
+		band.addColorStop(0.5, ink(color, 0.4));
+		band.addColorStop(1, ink(color, 0.55));
+		g.fillStyle = band;
+		g.fillRect(0, y, PACK_W, crimp);
+	}
+	g.fillStyle = 'rgba(0,0,0,0.22)';
+	g.fillRect(0, crimp - 3, PACK_W, 3);
+	g.fillRect(0, PACK_H - crimp, PACK_W, 3);
+};
+
+/** Chevrons that run down the wrapper and meet in the middle, in a darker ink. */
+const chevrons = (g: CanvasRenderingContext2D, fill: string, step: number, thickness: number) => {
+	g.fillStyle = fill;
+	const cx = PACK_W / 2;
+	const drop = PACK_W * 0.42;
+	for (let y = -drop; y < PACK_H + drop; y += step) {
+		g.beginPath();
+		g.moveTo(0, y);
+		g.lineTo(cx, y + drop);
+		g.lineTo(PACK_W, y);
+		g.lineTo(PACK_W, y + thickness);
+		g.lineTo(cx, y + drop + thickness);
+		g.lineTo(0, y + thickness);
+		g.closePath();
+		g.fill();
+	}
+};
+
+const medallion = (
+	g: CanvasRenderingContext2D,
+	color: string,
+	y: number,
+	draw: (g: CanvasRenderingContext2D) => void,
+) => {
+	const cx = PACK_W / 2;
+	const r = PACK_W * 0.235;
+	const halo = g.createRadialGradient(cx, y, r * 0.6, cx, y, r * 1.9);
+	halo.addColorStop(0, ink(color, 0.72, 0.85));
+	halo.addColorStop(1, ink(color, 0.6, 0));
+	g.fillStyle = halo;
+	g.fillRect(0, y - r * 2, PACK_W, r * 4);
+	g.beginPath();
+	g.arc(cx, y, r, 0, Math.PI * 2);
+	const disc = g.createLinearGradient(0, y - r, 0, y + r);
+	disc.addColorStop(0, '#1b1e2a');
+	disc.addColorStop(1, '#07080c');
+	g.fillStyle = disc;
+	g.fill();
+	g.lineWidth = 10;
+	g.strokeStyle = '#f4f6fb';
+	g.stroke();
+	g.beginPath();
+	g.arc(cx, y, r - 16, 0, Math.PI * 2);
+	g.lineWidth = 2;
+	g.strokeStyle = ink(color, 0.7, 0.9);
+	g.stroke();
+	g.fillStyle = '#f4f6fb';
+	draw(g);
+};
+
+/** The tier's wrapper when the theme sets no art: its colour as ink over film, its name and price. */
 export const paintPack = (
 	tier: PackTier,
 	color: string,
@@ -31,77 +135,81 @@ export const paintPack = (
 	tagline = '',
 ): HTMLCanvasElement =>
 	canvas(PACK_W, PACK_H, (g) => {
-		const w = PACK_W;
-		const h = PACK_H;
-		const body = g.createLinearGradient(0, 0, w, h);
-		body.addColorStop(0, shade(color, 1.05));
-		body.addColorStop(0.55, shade(color, 0.28));
-		body.addColorStop(1, shade(color, 0.6));
+		const body = g.createLinearGradient(0, 0, PACK_W * 0.4, PACK_H);
+		body.addColorStop(0, ink(color, 0.5));
+		body.addColorStop(0.5, ink(color, 0.38));
+		body.addColorStop(1, ink(color, 0.2));
 		g.fillStyle = body;
-		g.fillRect(0, 0, w, h);
-		g.globalAlpha = 0.09;
-		g.fillStyle = '#fff';
-		for (let x = -h; x < w; x += 14) {
+		g.fillRect(0, 0, PACK_W, PACK_H);
+		chevrons(g, ink(color, 0.08, 0.55), 150, 54);
+		chevrons(g, ink(color, 0.75, 0.3), 150, 8);
+		const shade = g.createLinearGradient(0, 0, 0, PACK_H);
+		shade.addColorStop(0, 'rgba(0,0,0,0)');
+		shade.addColorStop(1, 'rgba(0,0,0,0.38)');
+		g.fillStyle = shade;
+		g.fillRect(0, 0, PACK_W, PACK_H);
+		seals(g, color);
+
+		const cx = PACK_W / 2;
+		g.textAlign = 'center';
+		g.textBaseline = 'middle';
+		g.fillStyle = '#ffffff';
+		g.shadowColor = 'rgba(0,0,0,0.5)';
+		g.shadowBlur = 6;
+		g.shadowOffsetY = 4;
+		spaced(g, '10px');
+		g.font = '900 82px system-ui, -apple-system, "Segoe UI", sans-serif';
+		g.fillText(tier.name.toUpperCase(), cx + 5, PACK_H * 0.215, PACK_W * 0.82);
+		g.shadowColor = 'transparent';
+		medallion(g, color, PACK_H * 0.49, (m) => emblem(m, cx, PACK_H * 0.49, PACK_W * 0.3));
+
+		g.shadowColor = 'rgba(0,0,0,0.5)';
+		g.shadowBlur = 6;
+		g.shadowOffsetY = 4;
+		spaced(g, '0px');
+		g.font = '900 104px system-ui, -apple-system, "Segoe UI", sans-serif';
+		g.fillText(price, cx, PACK_H * 0.77, PACK_W * 0.8);
+		g.shadowColor = 'transparent';
+		if (tagline) {
+			spaced(g, '6px');
+			g.font = '800 24px system-ui, -apple-system, "Segoe UI", sans-serif';
+			g.fillStyle = 'rgba(255,255,255,0.86)';
+			g.fillText(tagline.toUpperCase(), cx + 3, PACK_H * 0.855, PACK_W * 0.8);
+		}
+	});
+
+/** A won pack before it shows its tier: dark film, one colour, a question mark. */
+export const paintMysteryPack = (color: string, label: string): HTMLCanvasElement =>
+	canvas(PACK_W, PACK_H, (g) => {
+		const body = g.createLinearGradient(0, 0, PACK_W * 0.5, PACK_H);
+		body.addColorStop(0, '#2a2740');
+		body.addColorStop(0.5, '#13121f');
+		body.addColorStop(1, '#08080e');
+		g.fillStyle = body;
+		g.fillRect(0, 0, PACK_W, PACK_H);
+		chevrons(g, ink(color, 0.55, 0.16), 150, 54);
+		chevrons(g, ink(color, 0.78, 0.5), 150, 5);
+		for (let i = 0; i < 46; i++) {
+			const x = (Math.sin(i * 91.7) * 0.5 + 0.5) * PACK_W;
+			const y = (Math.sin(i * 47.3 + 2) * 0.5 + 0.5) * PACK_H;
+			const r = 1.5 + (Math.sin(i * 13.1) * 0.5 + 0.5) * 3.5;
+			g.fillStyle = i % 3 ? 'rgba(255,255,255,0.75)' : ink(color, 0.8, 0.9);
 			g.beginPath();
-			g.moveTo(x, h);
-			g.lineTo(x + 3, h);
-			g.lineTo(x + 3 + h * 0.5, 0);
-			g.lineTo(x + h * 0.5, 0);
+			g.arc(x, y, r, 0, Math.PI * 2);
 			g.fill();
 		}
-		g.globalAlpha = 1;
-		const crimp = h * 0.07;
-		for (const y of [0, h - crimp]) {
-			const band = g.createLinearGradient(0, y, 0, y + crimp);
-			band.addColorStop(0, '#e9ecf4');
-			band.addColorStop(0.5, shade(color, 0.7));
-			band.addColorStop(1, '#cfd4e0');
-			g.fillStyle = band;
-			g.fillRect(0, y, w, crimp);
-			g.fillStyle = 'rgba(0,0,0,0.18)';
-			for (let x = 0; x < w; x += 6) g.fillRect(x, y, 2, crimp);
-		}
-		g.strokeStyle = 'rgba(255,255,255,0.28)';
-		g.lineWidth = 2;
-		g.strokeRect(14, crimp + 10, w - 28, h - crimp * 2 - 20);
-		const cx = w / 2;
-		const cy = h * 0.47;
-		const glow = g.createRadialGradient(cx, cy, 4, cx, cy, w * 0.42);
-		glow.addColorStop(0, shade(color, 1.4));
-		glow.addColorStop(1, 'rgba(0,0,0,0)');
-		g.fillStyle = glow;
-		g.fillRect(0, 0, w, h);
-		g.save();
-		g.translate(cx, cy);
-		g.strokeStyle = '#fff';
-		g.lineWidth = 3;
-		g.beginPath();
-		for (let i = 0; i < 6; i++) {
-			const a = (Math.PI / 3) * i - Math.PI / 2;
-			g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 62, Math.sin(a) * 62);
-		}
-		g.closePath();
-		g.stroke();
-		g.fillStyle = 'rgba(255,255,255,0.85)';
-		g.beginPath();
-		g.moveTo(0, -30);
-		g.lineTo(22, 0);
-		g.lineTo(0, 30);
-		g.lineTo(-22, 0);
-		g.closePath();
-		g.fill();
-		g.restore();
+		seals(g, '#8d8aa8');
+		const cx = PACK_W / 2;
 		g.textAlign = 'center';
-		g.fillStyle = '#fff';
-		g.font = '900 30px system-ui, sans-serif';
-		g.fillText(tier.name.toUpperCase(), cx, h * 0.25);
-		g.font = '850 46px system-ui, sans-serif';
-		g.fillText(price, cx, h * 0.74);
-		if (tagline) {
-			g.font = '700 14px system-ui, sans-serif';
-			g.fillStyle = 'rgba(255,255,255,0.8)';
-			g.fillText(tagline.toUpperCase(), cx, h * 0.8);
-		}
+		g.textBaseline = 'middle';
+		medallion(g, color, PACK_H * 0.47, (m) => {
+			m.font = '900 190px system-ui, -apple-system, "Segoe UI", sans-serif';
+			m.fillText('?', cx, PACK_H * 0.478);
+		});
+		spaced(g, '9px');
+		g.fillStyle = '#ffffff';
+		g.font = '900 44px system-ui, -apple-system, "Segoe UI", sans-serif';
+		g.fillText(label.toUpperCase(), cx + 4, PACK_H * 0.78, PACK_W * 0.84);
 	});
 
 export const paintCardBack = (accent: string): HTMLCanvasElement =>
@@ -109,28 +217,43 @@ export const paintCardBack = (accent: string): HTMLCanvasElement =>
 		const w = CARD_W;
 		const h = CARD_H;
 		const bg = g.createLinearGradient(0, 0, w, h);
-		bg.addColorStop(0, '#1b2036');
-		bg.addColorStop(1, '#0a0d18');
+		bg.addColorStop(0, '#20232f');
+		bg.addColorStop(1, '#090a10');
 		g.fillStyle = bg;
 		g.fillRect(0, 0, w, h);
+		const cx = w / 2;
+		const cy = h / 2;
+		for (let y = 44; y < h - 30; y += 22)
+			for (let x = 44; x < w - 30; x += 22) {
+				const d = Math.hypot((x - cx) / w, (y - cy) / h);
+				g.fillStyle = `rgba(214,220,235,${(0.18 + d * 0.75).toFixed(2)})`;
+				g.beginPath();
+				g.arc(x, y, 2 + d * 9, 0, Math.PI * 2);
+				g.fill();
+			}
 		g.strokeStyle = accent;
-		g.globalAlpha = 0.9;
-		g.lineWidth = 6;
-		g.strokeRect(10, 10, w - 20, h - 20);
-		g.globalAlpha = 0.25;
-		g.lineWidth = 1;
-		for (let r = 18; r < w; r += 14) {
-			g.beginPath();
-			g.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-			g.stroke();
-		}
-		g.globalAlpha = 1;
+		g.lineWidth = 14;
+		g.strokeRect(15, 15, w - 30, h - 30);
+		g.strokeStyle = 'rgba(0,0,0,0.6)';
+		g.lineWidth = 3;
+		g.strokeRect(27, 27, w - 54, h - 54);
+		const r = w * 0.25;
+		g.beginPath();
+		g.arc(cx, cy, r + 18, 0, Math.PI * 2);
+		g.fillStyle = '#0a0b11';
+		g.fill();
+		g.beginPath();
+		g.arc(cx, cy, r, 0, Math.PI * 2);
+		const disc = g.createLinearGradient(0, cy - r, 0, cy + r);
+		disc.addColorStop(0, '#2b2f3e');
+		disc.addColorStop(1, '#10121a');
+		g.fillStyle = disc;
+		g.fill();
+		g.lineWidth = 9;
+		g.strokeStyle = accent;
+		g.stroke();
 		g.fillStyle = accent;
-		g.translate(w / 2, h / 2);
-		g.rotate(Math.PI / 4);
-		g.fillRect(-34, -34, 68, 68);
-		g.fillStyle = '#0a0d18';
-		g.fillRect(-20, -20, 40, 40);
+		emblem(g, cx, cy, w * 0.27);
 	});
 
 export const loadImage = (src: string): Promise<HTMLImageElement> =>
@@ -148,18 +271,21 @@ export const missingFace = (name: string): HTMLCanvasElement =>
 		g.fillStyle = '#2a2f45';
 		g.fillRect(0, 0, CARD_W, CARD_H);
 		g.fillStyle = '#f4efe2';
-		g.fillRect(10, 10, CARD_W - 20, CARD_H - 20);
+		g.fillRect(20, 20, CARD_W - 40, CARD_H - 40);
 		g.fillStyle = '#1d2b53';
-		g.font = 'bold 18px sans-serif';
-		g.fillText(name, 20, 40, CARD_W - 40);
+		g.font = 'bold 36px sans-serif';
+		g.fillText(name, 40, 80, CARD_W - 80);
 	});
+
+const urlOf = (picture: Picture, source?: string): string =>
+	picture instanceof HTMLCanvasElement ? picture.toDataURL('image/png') : (source ?? picture.src);
 
 /** The theme's pictures, loaded or painted once each. */
 export class ArtCache {
 	private readonly packs = new Map<string, Promise<Picture>>();
 	private readonly faces = new Map<string, Promise<Picture>>();
 	private back: Promise<Picture> | undefined;
-	private readonly packUrls = new Map<string, string>();
+	private mysteryArt: Promise<Picture> | undefined;
 
 	constructor(
 		private readonly theme: PackRipTheme,
@@ -177,22 +303,29 @@ export class ArtCache {
 		return art;
 	}
 
-	/** A URL for the pack art, for `<img>` in the shell (the shelf, the wildcards). */
+	/** The wrapper of a won pack that has not shown its tier yet. */
+	mystery(): Promise<Picture> {
+		const painted = () => paintMysteryPack(this.theme.colors.wildcard, this.theme.words.wildcard);
+		this.mysteryArt ??= this.theme.mysteryPackArt
+			? loadImage(this.theme.mysteryPackArt).catch(painted)
+			: Promise.resolve(painted());
+		return this.mysteryArt;
+	}
+
+	/** URLs of the same wrappers, for `<img>` in the page. */
 	async packUrl(tier: PackTier): Promise<string> {
-		const known = this.packUrls.get(tier.id);
-		if (known) return known;
-		const look = tierTheme(this.theme, tier.id);
-		const pic = await this.pack(tier);
-		const url =
-			pic instanceof HTMLCanvasElement ? pic.toDataURL('image/png') : (look.packArt ?? '');
-		this.packUrls.set(tier.id, url);
-		return url;
+		return urlOf(await this.pack(tier), tierTheme(this.theme, tier.id).packArt);
+	}
+
+	async mysteryUrl(): Promise<string> {
+		return urlOf(await this.mystery(), this.theme.mysteryPackArt);
 	}
 
 	cardBack(): Promise<Picture> {
+		const painted = () => paintCardBack('#d9deea');
 		this.back ??= this.theme.cardBack
-			? loadImage(this.theme.cardBack).catch(() => paintCardBack('#cfd6e6'))
-			: Promise.resolve(paintCardBack('#cfd6e6'));
+			? loadImage(this.theme.cardBack).catch(painted)
+			: Promise.resolve(painted());
 		return this.back;
 	}
 

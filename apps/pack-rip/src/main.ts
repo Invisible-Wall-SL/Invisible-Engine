@@ -24,7 +24,7 @@ const loadTheme = async (): Promise<ThemeOverride> => {
 		const base = new URL(url, location.href);
 		const abs = (src?: string) => (src ? new URL(src, base).href : src);
 		json.cardBack = abs(json.cardBack);
-		json.wildcardBack = abs(json.wildcardBack);
+		json.mysteryPackArt = abs(json.mysteryPackArt);
 		for (const tier of Object.values(json.tiers ?? {})) tier.packArt = abs(tier.packArt);
 		return json;
 	} catch {
@@ -48,14 +48,20 @@ const boot = async () => {
 		target.textContent = connection.message;
 		return;
 	}
-	const backend = connection.kind === 'rgs' ? new RgsPackRipBackend(connection) : placeholders;
+	let balanceListener: ((balance: number) => void) | undefined;
+	const backend =
+		connection.kind === 'rgs'
+			? new RgsPackRipBackend({ ...connection, onBalance: (balance) => balanceListener?.(balance) })
+			: placeholders;
+	const quality = params.get('quality');
 	mount(App, {
 		target,
 		props: {
 			backend,
 			mock: connection.kind === 'mock' ? placeholders : undefined,
 			theme: resolveTheme(override),
-			initialRenderer: params.get('renderer') === '2d' ? '2d' : '3d',
+			onBalance: (listener) => (balanceListener = listener),
+			quality: quality === 'high' || quality === 'low' ? quality : 'auto',
 		},
 	});
 };

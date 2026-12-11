@@ -6,60 +6,66 @@ import {
 	ShapeGeometry,
 } from 'three';
 
-/** How far the pack's foil bulges, as a share of its width. */
-const PILLOW = 0.075;
+/** A booster pack in world units. Its art's proportions are 300:440. */
+export const PACK_H = 4.4;
+export const PACK_W = 3;
+/** The crimped seals, top and bottom, as a share of the height. */
+export const CRIMP = 0.07;
+/** Where the tear runs, from the bottom (0) to the top (1): just under the top seal. */
+export const TEAR_V = 0.865;
+export const TEAR_Y = (TEAR_V - 0.5) * PACK_H;
 
-/** The tear's zigzag: the body's top row and the strip's bottom row share it, so the parts meet. */
-export const tearOffset = (x: number, width: number, height: number): number => {
-	const teeth = 14;
-	const phase = ((x / width + 0.5) * teeth) % 1;
-	return (Math.abs(phase - 0.5) - 0.25) * height * 0.03;
+const THICKNESS = PACK_W * 0.085;
+const TEETH = 26;
+const COLS = TEETH * 3;
+
+const smooth = (a: number, b: number, x: number): number => {
+	const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+	return t * t * (3 - 2 * t);
 };
 
-const bulge = (x: number, y: number, w: number, h: number): number => {
-	const u = Math.min(1, Math.abs((2 * x) / w));
-	const v = Math.min(1, Math.abs((2 * y) / h));
-	return w * PILLOW * (1 - u ** 6) * (1 - v ** 3.2);
+/** The torn edge's wobble: the body's top row and the strip's bottom row share it, so they meet. */
+export const tearOffset = (u: number): number =>
+	(Math.sin(u * 61) * 0.5 + Math.sin(u * 137 + 1.3) * 0.3 + Math.sin(u * 23 + 4) * 0.2) *
+	PACK_H *
+	0.006;
+
+/** How far the foil stands off the pack's middle plane at (u, v), both 0..1. */
+export const bulge = (u: number, v: number): number => {
+	const across = Math.sqrt(Math.max(0, 1 - Math.abs(2 * u - 1) ** 2.6));
+	const along = smooth(CRIMP, CRIMP + 0.16, v) * smooth(1 - CRIMP, 1 - CRIMP - 0.16, v);
+	return THICKNESS * across * along ** 0.8;
 };
 
 /**
- * One side (`side` 1 front, −1 back) of the pillow-shaped pack between heights `y0` and `y1` (pack
- * centre is 0), cut on the tear line at `tearY` if the span touches it. Small crinkle noise on the
- * height gives the foil its creases once normals are computed.
+ * One side (`side` 1 front, −1 back) of a foil booster between `v0` and `v1`: flat crimped seals with
+ * a pinked edge top and bottom, a pillow body between them that pulls the sides in as it fills.
  */
-export const pillowPart = (
-	w: number,
-	h: number,
-	y0: number,
-	y1: number,
-	tearY: number,
-	side: 1 | -1,
-	seed: number,
-): BufferGeometry => {
-	const cols = 36;
-	const rows = Math.max(4, Math.round(((y1 - y0) / h) * 56));
+export const packPart = (v0: number, v1: number, side: 1 | -1): BufferGeometry => {
+	const rows = Math.max(3, Math.round((v1 - v0) * 60));
 	const pos: number[] = [];
 	const uv: number[] = [];
 	const idx: number[] = [];
-	const crinkle = (x: number, y: number) =>
-		(Math.sin(x * 13.1 + seed) * Math.sin(y * 9.7 - seed) +
-			Math.sin(x * 31.7 - y * 23.3 + seed * 2) * 0.5) *
-		w *
-		0.0035;
 	for (let r = 0; r <= rows; r++) {
-		for (let c = 0; c <= cols; c++) {
-			const x = -w / 2 + (c / cols) * w;
-			let y = y0 + (r / rows) * (y1 - y0);
-			if (Math.abs(y - tearY) < 1e-6) y += tearOffset(x, w, h);
-			const z = side * (bulge(x, y, w, h) + crinkle(x, y) * (1 - Math.abs((2 * y) / h) ** 4));
-			pos.push(side === 1 ? x : -x, y, z);
-			uv.push(c / cols, y / h + 0.5);
+		const v = v0 + (r / rows) * (v1 - v0);
+		for (let c = 0; c <= COLS; c++) {
+			const u = c / COLS;
+			const z = bulge(u, v);
+			const pinch = 1 - 0.045 * (z / THICKNESS) ** 2;
+			const x = (u - 0.5) * PACK_W * pinch;
+			let y = (v - 0.5) * PACK_H;
+			const tooth = (Math.abs(((u * TEETH) % 1) - 0.5) - 0.25) * PACK_H * 0.012;
+			if (v <= 1e-6) y -= tooth;
+			else if (v >= 1 - 1e-6) y += tooth;
+			else if (Math.abs(v - TEAR_V) < 1e-6) y += tearOffset(u);
+			pos.push(side * x, y, side * z);
+			uv.push(u, v);
 		}
 	}
 	for (let r = 0; r < rows; r++)
-		for (let c = 0; c < cols; c++) {
-			const a = r * (cols + 1) + c;
-			const b = a + cols + 1;
+		for (let c = 0; c < COLS; c++) {
+			const a = r * (COLS + 1) + c;
+			const b = a + COLS + 1;
 			idx.push(a, a + 1, b, a + 1, b + 1, b);
 		}
 	const g = new BufferGeometry();
@@ -93,7 +99,7 @@ const roundedRect = (w: number, h: number, r: number): Shape => {
 export const cardGeometry = (w: number, h: number, r: number, thickness: number) => {
 	const shape = roundedRect(w, h, r);
 	const face = (side: 1 | -1) => {
-		const g = new ShapeGeometry(shape, 8);
+		const g = new ShapeGeometry(shape, 10);
 		const p = g.getAttribute('position');
 		const uv = g.getAttribute('uv');
 		for (let i = 0; i < p.count; i++) {
@@ -107,7 +113,7 @@ export const cardGeometry = (w: number, h: number, r: number, thickness: number)
 	const rim = new ExtrudeGeometry(shape, {
 		depth: thickness,
 		bevelEnabled: false,
-		curveSegments: 8,
+		curveSegments: 10,
 	});
 	rim.translate(0, 0, -thickness / 2);
 	return { front: face(1), back: face(-1), rim };
