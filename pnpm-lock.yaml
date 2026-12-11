@@ -535,6 +535,9 @@ importers:
 
   apps/pack-rip:
     dependencies:
+      delivery-profile:
+        specifier: workspace:*
+        version: link:../../packages/delivery-profile
       engine-3d:
         specifier: workspace:*
         version: link:../../packages/engine-3d

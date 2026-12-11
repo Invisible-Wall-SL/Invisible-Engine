@@ -190,11 +190,16 @@
 	$effect(() => renderer?.setSpeed(turbo ? 2.4 : 1));
 
 	onMount(() => {
-		void backend.tiers().then(async (list) => {
-			tiers = list;
-			selected = list[0]?.id ?? '';
-			for (const t of list) packUrls[t.id] = await art.packUrl(t);
-		});
+		backend
+			.tiers()
+			.then(async (list) => {
+				tiers = list;
+				selected = list[0]?.id ?? '';
+				for (const t of list) packUrls[t.id] = await art.packUrl(t);
+			})
+			.catch((e: unknown) => {
+				error = `Could not load the packs: ${e instanceof Error ? e.message : String(e)}`;
+			});
 		const observer = new ResizeObserver(() =>
 			renderer?.resize(host.clientWidth, host.clientHeight),
 		);
@@ -237,6 +242,8 @@
 			<span class="sim">Demo credits only</span>
 		</div>
 	</header>
+
+	{#if error && !tiers.length}<p class="error boot">{error}</p>{/if}
 
 	<nav class="tiers" aria-label="Pack tiers">
 		{#each tiers as t (t.id)}
@@ -413,7 +420,11 @@
 			</div>
 			<div class="arena-foot">
 				<span>Card + bonus packs = <b>one reward budget</b> per opening.</span>
-				<span>{rendererId === '3d' ? 'three.js plugin' : 'Pixi 2D'} · placeholder cards</span>
+				<span
+					>{rendererId === '3d' ? 'three.js plugin' : 'Pixi 2D'} · {mock
+						? 'mock backend, placeholder cards'
+						: 'game server'}</span
+				>
 			</div>
 		</main>
 
@@ -838,6 +849,10 @@
 	.error {
 		color: #ff9db7;
 		font-size: 12px;
+	}
+	.error.boot {
+		font-size: 14px;
+		margin: 0 0 14px;
 	}
 	.result {
 		position: absolute;

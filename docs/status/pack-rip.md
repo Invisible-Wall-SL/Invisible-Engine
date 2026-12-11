@@ -19,6 +19,11 @@ placeholder cards. WIP on branch `claude/project-thread-fimseh`.
   pour out, the card (a rounded box with a rim) rises, the back's emissive climbs the rarity
   ladder, tap to flip (two turns for epic and up), physical foil per rarity, bloom, pointer tilt,
   skip, turbo.
+- **Backend**: the slots' delivery profile picks the game server and session
+  (`connection.ts`); `RgsPackRipBackend` speaks the proposed wire (design §3). Checked against a
+  throwaway local server with `?rgs_url=localhost:3011&sessionID=…`: tiers, an opening with a
+  bonus pack. The internal default profile sends credentials, so a dev server must echo the
+  origin (as the test server does for slots). No game server ⇒ the mock.
 - **2D rip**: the existing Pixi pack reveal behind the same `RipRenderer` interface.
 - **Shell**: reward view with an HTML holo card (pointer tilt, CSS foil), wildcard discovery,
   CSS 3D wildcard flip, budget equation, previous pack, pending queue, collection with thumbnails.
@@ -31,7 +36,8 @@ placeholder cards. WIP on branch `claude/project-thread-fimseh`.
 1. Where the app lives long term: its own repo vs here (asked the owner).
 2. Real art: wrapper images per tier, card back, wildcard back. The painted stand-ins are
    placeholders; the 3D pack's look depends heavily on the wrapper art.
-3. The real backend: replace `MockPackRipBackend` with an HTTP client of the same interface.
+3. The real backend: agree the wire with the backend team (design §3) and add a mock of it to
+   `services/test-server`, so the page can be published and launched like a slot.
 4. Not checked on a real GPU or a phone; no quality step for low-end phones yet (bloom off,
    pixel ratio 1).
 5. Gyro tilt on phones.

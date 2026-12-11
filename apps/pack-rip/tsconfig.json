@@ -3,7 +3,8 @@
 	"compilerOptions": {
 		"types": ["vite/client", "svelte"],
 		"verbatimModuleSyntax": true,
-		"allowImportingTsExtensions": false
+		"allowImportingTsExtensions": true,
+		"noEmit": true
 	},
 	"include": ["src/**/*.ts", "src/**/*.svelte"]
 }

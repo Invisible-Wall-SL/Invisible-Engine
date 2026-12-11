@@ -35,7 +35,22 @@
 The renderer is chosen with `?renderer=3d|2d` or the header toggle; 3D is the default. Each is a
 lazy chunk fetched on the first rip.
 
-## 3. Art and authoring
+## 3. Shipping and the backend
+
+It ships like a slot: `index.html` + assets, served from any host. Which game server it talks to
+and the player's session come from the same **delivery profile** the slots use
+(`packages/delivery-profile`, `src/connection.ts`): baked with `PUBLIC_DELIVERY_PROFILE`,
+repointed by a `config.json` beside the page, and, only while the profile allows it, by
+`?rgs_url=` / `?sessionID=`; an operator's embed can hand over the token and service path
+(`params.GameSettings`). No game server at all (a plain internal build) runs the mock.
+
+The wire (`src/rgsBackend.ts`) is a **proposal** for the backend team, shaped like the slots'
+batched actions so one RGS can serve both: `POST {url}?sid=…&seq=n` with
+`[{ "action": "packTiers" }]` → `{ tiers }` and
+`[{ "action": "packOpen", "context": { "tierId" } | { "fromBonusPack" } }]` → `{ opening }`, an
+optional `balance` on every answer, `{ error: { code, message } }` on failure.
+
+## 4. Art and authoring
 
 The page draws only what the theme names: per tier a wrapper image and a colour, a card back, a
 wildcard back, the rarity ladder (id, label, colour, foil `none|glitter|metal|holo`, glow), the
@@ -44,7 +59,7 @@ of it; an unset wrapper or back is painted from the tier colour, so a theme with
 plays. Card faces are NOT theme art: they come from the backend's database as URLs (served with
 CORS headers, since WebGL draws them).
 
-## 4. Why 3D, and why a plugin
+## 5. Why 3D, and why a plugin
 
 The owner chose between bitmaps-with-shaders and full 3D once it was clear this is its own app:
 full 3D (real lighting, physical iridescent foil, bloom, a pack with volume) is the funmachine
@@ -52,7 +67,7 @@ look, and the in-slot constraint that made 2D necessary does not apply. three.js
 `engine-3d` (`check:three-owner`), reached only by this page's dynamic import, so no slot runtime
 carries it.
 
-## 5. Not in scope
+## 6. Not in scope
 
 The backend (prize pool, outcomes, the database, wallet, collection storage), payments, the
 shop's odds dialog, shipping. All amounts are demo credits; the mock's weights are placeholders,
