@@ -130,6 +130,7 @@
 	import type { ScreenTransitionSpec } from 'constants-shared/screenTransition';
 	import EditorTemplatePanel from './EditorTemplatePanel.svelte';
 	import PanelResizers from './PanelResizers.svelte';
+	import DetachableDock from './DetachableDock.svelte';
 	import PanelSection from './PanelSection.svelte';
 	import type { RigMeta } from './rigRuntime.client';
 	import { fetchClips } from './editorFlipbooks.client';
@@ -448,7 +449,12 @@
 	const uiKey = `iw-editor-ui:${loadedProjectKey}`;
 	let leftWidth = $state(280);
 	let rightWidth = $state(320);
+	let leftCollapsed = $state(false);
+	let rightCollapsed = $state(false);
+	let panelColumns = $state('280px minmax(0, 1fr) 320px');
 	let resizing = $state<'left' | 'right' | null>(null);
+	/** What the docked Timeline takes from the stage's bottom edge (0 floating or in Design). */
+	let dockHeight = $state(0);
 	let uiLoaded = false;
 	function loadUiState(): void {
 		if (typeof localStorage === 'undefined') return;
@@ -3628,9 +3634,9 @@
 	<div
 		class="layout screens-only"
 		class:resizing={resizing !== null}
-		style="grid-template-columns: {leftWidth}px 1fr {rightWidth}px"
+		style="grid-template-columns: {panelColumns}"
 	>
-		<aside class="left">
+		<aside class="left" class:collapsed={leftCollapsed} inert={leftCollapsed}>
 			<div class="scene-bar">
 				<div class="load-row">
 					<select class="load-select" bind:value={loadChoice} aria-label="Load scenes">
@@ -3939,9 +3945,9 @@
 			</div>
 		</aside>
 
-		<main class="canvas-area" class:animating>
+		<main class="canvas-area">
 			{#if editScene}
-				<div class="canvas-slot">
+				<div class="canvas-slot" style="bottom: {dockHeight}px">
 					<EditorCanvas
 						scene={editScene}
 						scenes={editScenes}
@@ -4003,7 +4009,12 @@
 					</EditorCanvas>
 				</div>
 				{#if animateVisited}
-					<div class="timeline-slot" class:hidden={!animating}>
+					<DetachableDock
+						storageKey="iw-editor-dock:screens"
+						shown={animating}
+						title="Timeline"
+						bind:dockHeight
+					>
 						<EditorTimelinePanel
 							scene={editScene}
 							selectedId={selectedIds.at(-1) ?? null}
@@ -4019,12 +4030,12 @@
 								markDirty();
 							}}
 						/>
-					</div>
+					</DetachableDock>
 				{/if}
 			{/if}
 		</main>
 
-		<aside class="properties">
+		<aside class="properties" class:collapsed={rightCollapsed} inert={rightCollapsed}>
 			<div class="tabs" role="tablist" aria-label="Right panel">
 				<button
 					role="tab"
@@ -4692,7 +4703,12 @@
 			storageKey={`iw-editor-panels:${loadedProjectKey}`}
 			bind:leftWidth
 			bind:rightWidth
+			bind:leftCollapsed
+			bind:rightCollapsed
+			bind:columns={panelColumns}
 			bind:resizing
+			leftLabel="Screens panel"
+			rightLabel="Properties panel"
 		/>
 	</div>
 
@@ -5549,10 +5565,17 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
+		min-width: 0;
+		overflow: hidden;
 	}
 	.properties {
 		border-right: none;
 		border-left: 1px solid #1c1c24;
+	}
+	.left.collapsed,
+	.properties.collapsed {
+		visibility: hidden;
+		border: none;
 	}
 	/* Scrollable body of the LEFT column — the Screens list (each active screen
 	   expands to its outline tree). The load-row above it stays a fixed header. */
@@ -5797,23 +5820,10 @@
 		min-height: 0;
 		background: #0b0b10;
 	}
-	/* The canvas fills the area as before; Animate lifts its bottom edge over the Timeline. */
+	/* The canvas fills the area; a docked Timeline lifts its bottom edge (inline `bottom`). */
 	.canvas-slot {
 		position: absolute;
 		inset: 0;
-	}
-	.canvas-area.animating .canvas-slot {
-		bottom: 280px;
-	}
-	.timeline-slot {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 280px;
-	}
-	.timeline-slot.hidden {
-		display: none;
 	}
 	.mode-toggle {
 		display: inline-flex;

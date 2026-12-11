@@ -119,7 +119,10 @@ With a component open, the layout switches to the familiar three-pane editor:
 - **Right** is **Properties** for the selected node, plus the **Component variables**
   block at the top (see below).
 
-Panel widths are resizable and persist separately from the Screens side.
+The side panels resize and hide, and the Animate panel (Timeline and State machine tabs) resizes,
+minimises and detaches to float over the editor, exactly as on the Screens side: see
+[Make room on a small screen](invisible-editor.md#how-to-use-it). Sizes persist separately from the
+Screens side, and the Timeline and State machine tabs each keep their own docked height.
 
 The editor bar above the panes shows the breadcrumb ending in the open component (**◇ name**)
 and a **Space** selector:
