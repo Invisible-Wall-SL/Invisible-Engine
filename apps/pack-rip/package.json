@@ -1,0 +1,26 @@
+{
+	"name": "pack-rip",
+	"version": "0.0.0",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev --host --port 3010",
+		"build": "vite build",
+		"preview": "vite preview --port 3010",
+		"check": "svelte-check --tsconfig ./tsconfig.json"
+	},
+	"dependencies": {
+		"pixi-svelte": "workspace:*",
+		"pixi.js": "8.23.0",
+		"svelte": "5.57.3",
+		"delivery-profile": "workspace:*"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "5.1.1",
+		"svelte-check": "4.7.8",
+		"typescript": "6.0.3",
+		"vite": "6.4.6",
+		"config-svelte": "workspace:*"
+	}
+}

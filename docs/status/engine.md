@@ -640,6 +640,19 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-10 — **The engine mark ends as soon as the engine is up** (owner: "the engine bar should
+  disappear as soon as the engine is loaded, so you should then see the game bar right away"; a
+  desktop build from `main` after #2118 still showed no game bar). The engine mark held its clip
+  (2 s at least, up to 6 s) while the game loaded under it, and a desktop build loads from local
+  files fast enough to finish before the mark ended, so the bar had already hidden. Now
+  `BootSplashSequence` takes `engineReady` (`+layout.svelte`: `stateApp.loadingBarShown ||
+  stateApp.loaded`) and cuts the engine tier (`LoaderRig`'s new `cut`): it fades out at once, or
+  skips its turn if it has not started, and the shell then hands over as with no mark. Unchanged
+  under the determinism flag (the marks still wait for `loaded` there). Verified locally with a
+  stand-in `boot.json`: the game's bar is up from 0% to 100%, and the game mark plays at `loaded`;
+  the cut itself is not exercised by that run, whose engine boot (~3.6 s, SwiftShader) outlasted
+  the stand-in mark.
+
 - 2026-12-10 — **Three loading stages, each with its own screen** (owner: the Invisible Wall bar
   is for the R2 connection only, the engine mark for the engine's start, and the game's own
   loading bar, authored per game, for everything the game loads; the owner picked "move the engine

@@ -147,6 +147,12 @@ CHEEKS = (234, 454)
 # a dark wedge its outline does not have in the kept cut (the owner's NellyRigtest frame 10); and a
 # strip the owner painted off the face onto the torso came back in the head (2026-12-03).
 NO_OVERLAP = ("head",)
+# Made whole under what is drawn in front of them only, as NO_OVERLAP's parts are, their specks left
+# where the cut put them. The pelvis goes on through the waist and the hips (`_hull_whole`), under the
+# torso's hem and an arm across it; made as it showed, it hid nothing (made 0 px on the owner's
+# NellyRigtest frame 80, 2026-12-11, the left forearm across it), so 🎨 had nothing of it to redraw
+# and a lean opened the waist on nothing. Over the thighs behind it, it ends.
+UNDER_FRONT = ("pelvis",)
 # The joints each part has in the templates' skeleton: two parts that share one are joined there, and
 # a part keeps the frame's pixels of a part drawn behind it (§4.4's overlap) only over one it is
 # joined to (its round end over the joint it bends at). The owner's NellyRigtest torso (frame 80, a
@@ -581,6 +587,16 @@ def _hull_whole(part: str, vis: dict, j: dict, inside: np.ndarray, alpha: np.nda
         if "head" in vis and vis["head"].any():
             others |= _hull_whole("head", vis, j, inside, alpha, hosts)
         return v | (hull & inside & ~others)
+    if part == "pelvis":
+        # Its hull through the waist and the hips, as the cut finds it (`rig_from_frame.reaches`).
+        waist = [j[f"shoulder_{s}"] + (j[f"hip_{s}"] - j[f"shoulder_{s}"]) * R.WAIST for s in "lr"]
+        extra = np.array([*waist, j["hip_l"], j["hip_r"]], np.float32)
+        extra[:, 1] = np.clip(extra[:, 1], 0, shape[0] - 1)
+        extra[:, 0] = np.clip(extra[:, 0], 0, shape[1] - 1)
+        pts = np.vstack([np.argwhere(v)[:, ::-1].astype(np.float32), extra])
+        m = np.zeros(shape, np.uint8)
+        cv2.fillPoly(m, [cv2.convexHull(pts).astype(np.int32)], 1)
+        return v | (m.astype(bool) & inside)
     if part == "head":
         pts = np.vstack([np.argwhere(v)[:, ::-1], j["face"]]).astype(np.float32)
         m = np.zeros(shape, np.uint8)
@@ -707,7 +723,7 @@ def layers(masks: dict, hosts: dict, order: list[str], j: dict, alpha: np.ndarra
             made = made | apart
         elif apart.any():
             whole = joined(v, whole & ~apart)
-        if n in NO_OVERLAP:
+        if n in NO_OVERLAP or n in UNDER_FRONT:
             whole = joined(v, whole & front)
         hidden = whole & ~v
         out[n] = {"vis": v, "whole": whole, "occluded": hidden & made, "overlap": hidden & ~made,
