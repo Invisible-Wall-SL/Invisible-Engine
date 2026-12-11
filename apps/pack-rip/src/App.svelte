@@ -60,6 +60,8 @@
 			n.opening.bonusPacks.filter((b) => wild[b.id] !== 'used').map((b) => ({ pack: b, node: n })),
 		),
 	);
+	/** The pack "Open next pack" opens: the shown opening's first, else the oldest won. */
+	const nextPack = $derived(pending.find((p) => p.node.opening.id === current) ?? pending[0]);
 	const cardTotal = $derived(nodes.reduce((a, n) => a + n.opening.card.value, 0));
 	const pendingValue = $derived(
 		pending.reduce(
@@ -154,6 +156,8 @@
 
 	const handleWild = (id: string, parent: string) => {
 		if (busy) return;
+		const node = nodeOf(parent)!;
+		const pack = node.opening.bonusPacks.find((b) => b.id === id)!;
 		const status = wild[id];
 		if (status === 'hidden') {
 			wild[id] = 'revealed';
@@ -161,18 +165,64 @@
 			view = 'result';
 			return;
 		}
-		if (status === 'revealed') {
-			const node = nodeOf(parent)!;
-			const pack = node.opening.bonusPacks.find((b) => b.id === id)!;
-			void open(pack.tierId, { id, parent });
-		}
+		if (status === 'revealed') void open(pack.tierId, { id, parent });
 	};
 
-	const select = (tierId: string) => {
+	const openNext = () => {
+		if (busy || !nextPack) return;
+		const parent = nextPack.node.opening.id;
+		wild[nextPack.pack.id] = 'revealed';
+		void open(nextPack.pack.tierId, { id: nextPack.pack.id, parent });
+	};
+
+	const select = (tierId: string, center = false) => {
 		if (busy) return;
 		selected = tierId;
 		view = 'ready';
 		current = undefined;
+		if (center) centre(tierId);
+	};
+
+	let track: HTMLDivElement;
+	let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+	let steering = false;
+	const tierIndex = $derived(tiers.findIndex((t) => t.id === selected));
+
+	const centre = (tierId: string) => {
+		const slide = track?.querySelector<HTMLElement>(`[data-tier="${tierId}"]`);
+		if (!slide) return;
+		steering = true;
+		track.scrollTo({
+			left: slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2,
+			behavior: 'smooth',
+		});
+	};
+
+	const step = (by: number) => {
+		const next = tiers[Math.min(tiers.length - 1, Math.max(0, tierIndex + by))];
+		if (next) select(next.id, true);
+	};
+
+	/** A swipe picks the tier that comes to rest in the middle. */
+	const onTrackScroll = () => {
+		clearTimeout(scrollTimer);
+		scrollTimer = setTimeout(() => {
+			if (steering) {
+				steering = false;
+				return;
+			}
+			const mid = track.scrollLeft + track.clientWidth / 2;
+			let best: string | undefined;
+			let dist = Infinity;
+			for (const el of track.querySelectorAll<HTMLElement>('[data-tier]')) {
+				const d = Math.abs(el.offsetLeft + el.clientWidth / 2 - mid);
+				if (d < dist) {
+					dist = d;
+					best = el.dataset.tier;
+				}
+			}
+			if (best && best !== selected && !busy) select(best);
+		}, 140);
 	};
 
 	const pickScenario = (id: Scenario) => {
@@ -185,6 +235,7 @@
 		current = undefined;
 		view = 'ready';
 		selected = tiers[0]?.id ?? '';
+		centre(selected);
 	};
 
 	$effect(() => renderer?.setSpeed(turbo ? 2.4 : 1));
@@ -245,22 +296,64 @@
 
 	{#if error && !tiers.length}<p class="error boot">{error}</p>{/if}
 
-	<nav class="tiers" aria-label="Pack tiers">
-		{#each tiers as t (t.id)}
-			<button
-				class="tier"
-				style={styleFor(t.id)}
-				aria-pressed={selected === t.id && view === 'ready'}
-				disabled={busy}
-				onclick={() => select(t.id)}
-			>
-				<div class="tiername">{t.name}</div>
-				<div class="price">{money(t.price)}</div>
-				<div class="range">{money(t.min)} – <b>{money(t.max)}</b></div>
-				{#if packUrls[t.id]}<img class="mini" src={packUrls[t.id]} alt="" />{/if}
-			</button>
-		{/each}
-	</nav>
+	<section class="carousel" aria-label="Pack tiers">
+		<button
+			class="arrow-btn left"
+			aria-label="Previous tier"
+			disabled={busy || tierIndex <= 0}
+			onclick={() => step(-1)}>‹</button
+		>
+		<div
+			class="track"
+			bind:this={track}
+			onscroll={onTrackScroll}
+			onkeydown={(e) => {
+				if (e.key === 'ArrowLeft') step(-1);
+				if (e.key === 'ArrowRight') step(1);
+			}}
+			role="listbox"
+			tabindex="0"
+			aria-orientation="horizontal"
+		>
+			{#each tiers as t (t.id)}
+				{@const tt = tierTheme(theme, t.id)}
+				<button
+					class="slide"
+					role="option"
+					data-tier={t.id}
+					style={styleFor(t.id)}
+					aria-selected={selected === t.id}
+					disabled={busy}
+					onclick={() => select(t.id, true)}
+				>
+					<span class="glow" aria-hidden="true"></span>
+					{#if packUrls[t.id]}<img
+							class="slide-pack"
+							src={packUrls[t.id]}
+							alt=""
+							draggable="false"
+						/>{/if}
+					<span class="slide-text">
+						<span class="tiername">{t.name}</span>
+						<span class="price">{money(t.price)}</span>
+						<span class="range">{money(t.min)} – <b>{money(t.max)}</b></span>
+						{#if tt.tagline}<span class="tagline">{tt.tagline}</span>{/if}
+					</span>
+				</button>
+			{/each}
+		</div>
+		<button
+			class="arrow-btn right"
+			aria-label="Next tier"
+			disabled={busy || tierIndex >= tiers.length - 1}
+			onclick={() => step(1)}>›</button
+		>
+		<div class="dots" aria-hidden="true">
+			{#each tiers as t (t.id)}
+				<span class:on={selected === t.id} style={styleFor(t.id)}></span>
+			{/each}
+		</div>
+	</section>
 
 	<div class="workspace">
 		<main class="panel arena" style={arenaTier ? styleFor(arenaTier) : ''}>
@@ -322,6 +415,25 @@
 							{busy ? 'Opening…' : `${theme.words.rip} · ${money(t.price)}`}
 						</button>
 						<div class="subtitle">{money(t.min)}–{money(t.max)} reward budget per opening</div>
+						{#if nextPack}
+							<button class="stash-cta" disabled={busy} onclick={openNext}>
+								<span class="stack" aria-hidden="true">
+									{#each pending.slice(0, 5) as p, i (p.pack.id)}
+										{#if wild[p.pack.id] === 'hidden'}
+											<span class="mini-pack mystery" style="--i:{i}">?</span>
+										{:else if packUrls[p.pack.tierId]}
+											<img class="mini-pack" style="--i:{i}" src={packUrls[p.pack.tierId]} alt="" />
+										{/if}
+									{/each}
+								</span>
+								<span>
+									<strong>{theme.words.openNext}</strong>
+									<small
+										>{pending.length} won {pending.length === 1 ? 'pack' : 'packs'} waiting</small
+									>
+								</span>
+							</button>
+						{/if}
 						{#if error}<div class="error">{error}</div>{/if}
 					</div>
 				{:else if view === 'result' && shown}
@@ -351,8 +463,11 @@
 								<div class="discovery" class:now={discovering}>
 									<span aria-hidden="true">✦</span>
 									<div>
-										<strong>{n === 1 ? theme.words.wildcardFound : `${n} wildcards found`}</strong>
-										<small>Bonus pack inside · flip to reveal the tier</small>
+										<strong>{n === 1 ? theme.words.wildcardFound : `${n} bonus packs found`}</strong
+										>
+										<small
+											>Sealed {n === 1 ? 'pack' : 'packs'} to open · tap to reveal the tier</small
+										>
 									</div>
 								</div>
 							{/if}
@@ -360,6 +475,7 @@
 								<div class="wilds">
 									{#each o.bonusPacks as b, i (b.id)}
 										{@const status = wild[b.id]}
+										{@const t = tierOf(b.tierId)}
 										<button
 											class="wild"
 											class:flipped={status !== 'hidden'}
@@ -374,16 +490,15 @@
 													{#if theme.wildcardBack}
 														<img src={theme.wildcardBack} alt="" />
 													{:else}
-														<span class="star">✦</span>
+														<span class="star">?</span>
 													{/if}
 													<span class="label">{theme.words.wildcard}</span>
-													<span class="q">?</span>
-													<span class="note">Tap to flip</span>
+													<span class="note">Tap to reveal</span>
 												</div>
 												<div class="face back">
-													<span class="label">{tierOf(b.tierId).name} {theme.words.bonusPack}</span>
+													<span class="label">{t.name} {theme.words.bonusPack}</span>
 													{#if packUrls[b.tierId]}<img src={packUrls[b.tierId]} alt="" />{/if}
-													<span class="q">{money(tierOf(b.tierId).price)}</span>
+													<span class="q">{money(t.price)}</span>
 													<span class="note">{status === 'used' ? 'Opened' : 'Tap to open'}</span>
 												</div>
 											</div>
@@ -404,9 +519,18 @@
 								<span>=</span><span class="sum">{money(o.budget)}</span>
 							</div>
 							<div class="actions">
-								<button class="primary small" onclick={() => open(selected)} disabled={busy}>
-									Rip another · {money(tierOf(selected).price)}
-								</button>
+								{#if nextPack}
+									<button class="primary small" onclick={openNext} disabled={busy}>
+										{theme.words.openNext} · {pending.length} left
+									</button>
+									<button class="quiet" onclick={() => open(selected)} disabled={busy}>
+										Buy another · {money(tierOf(selected).price)}
+									</button>
+								{:else}
+									<button class="primary small" onclick={() => open(selected)} disabled={busy}>
+										Rip another · {money(tierOf(selected).price)}
+									</button>
+								{/if}
 								<button class="quiet" onclick={() => select(selected)}>Choose another pack</button>
 								{#if shown.parent}
 									<button class="quiet" onclick={() => (current = shown.parent)}
@@ -444,7 +568,7 @@
 			</section>
 			<section class="panel side">
 				<div class="side-title">
-					<h3>Pending wildcards</h3>
+					<h3>Your packs</h3>
 					<span class="count">{pending.length}</span>
 				</div>
 				{#each pending as p (p.pack.id)}
@@ -455,14 +579,18 @@
 						disabled={busy}
 						onclick={() => handleWild(p.pack.id, p.node.opening.id)}
 					>
-						<span class="icon">{hidden ? '✧' : '▣'}</span>
+						{#if !hidden && packUrls[p.pack.tierId]}
+							<img class="icon pack-icon" src={packUrls[p.pack.tierId]} alt="" />
+						{:else}
+							<span class="icon">?</span>
+						{/if}
 						<span>
 							<strong
 								>{hidden
 									? theme.words.wildcard
 									: `${money(tierOf(p.pack.tierId).price)} ${tierOf(p.pack.tierId).name} pack`}</strong
 							>
-							<small>{hidden ? 'Tap to flip' : 'Tap to open'} · from #{p.node.number}</small>
+							<small>{hidden ? 'Tap to reveal' : 'Tap to open'} · won in #{p.node.number}</small>
 						</span>
 						<span class="arrow">›</span>
 					</button>
@@ -650,59 +778,145 @@
 		background: #e2d9ff;
 		color: #211a38;
 	}
-	.tiers {
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		gap: 10px;
-		margin-bottom: 18px;
-	}
-	.tier {
+	.carousel {
 		position: relative;
-		text-align: left;
-		border: 1px solid var(--line);
-		border-radius: 13px;
-		background: linear-gradient(130deg, rgba(var(--rgb), 0.08), #151927 65%);
-		padding: 13px 15px;
-		overflow: hidden;
-		min-height: 108px;
+		margin: 0 -8px 18px;
 	}
-	.tier[aria-pressed='true'] {
+	.track {
+		display: flex;
+		gap: 14px;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+		padding: 14px calc(50% - 130px) 10px;
+		outline: none;
+		mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+	}
+	.track::-webkit-scrollbar {
+		display: none;
+	}
+	.slide {
+		position: relative;
+		flex: 0 0 260px;
+		scroll-snap-align: center;
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 14px 16px;
+		border-radius: 18px;
+		border: 1px solid rgba(var(--rgb), 0.35);
+		background:
+			radial-gradient(ellipse at 22% 50%, rgba(var(--rgb), 0.35), transparent 65%),
+			linear-gradient(140deg, rgba(var(--rgb), 0.22), #12151f 70%);
+		text-align: left;
+		overflow: hidden;
+		transform: scale(0.86);
+		opacity: 0.55;
+		transition:
+			transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2),
+			opacity 0.3s,
+			box-shadow 0.3s;
+	}
+	.slide[aria-selected='true'] {
+		transform: scale(1);
+		opacity: 1;
 		border-color: var(--accent);
 		box-shadow:
-			inset 0 0 22px rgba(var(--rgb), 0.1),
-			0 0 0 1px rgba(var(--rgb), 0.3);
+			0 12px 40px #0008,
+			0 0 36px rgba(var(--rgb), 0.35);
+	}
+	.slide .glow {
+		position: absolute;
+		inset: -40% auto -40% -10%;
+		width: 60%;
+		background: radial-gradient(circle, rgba(var(--rgb), 0.45), transparent 65%);
+		filter: blur(12px);
+		pointer-events: none;
+	}
+	.slide-pack {
+		position: relative;
+		width: 70px;
+		border-radius: 5px;
+		transform: rotate(-6deg);
+		box-shadow:
+			0 8px 18px #0009,
+			0 0 18px rgba(var(--rgb), 0.5);
+		transition: transform 0.35s;
+	}
+	.slide[aria-selected='true'] .slide-pack {
+		transform: rotate(-3deg) translateY(-3px) scale(1.06);
+	}
+	.slide-text {
+		position: relative;
+		display: flex;
+		flex-direction: column;
 	}
 	.tiername {
 		color: var(--accent);
 		font-weight: 800;
-		font-size: 10px;
-		letter-spacing: 1.4px;
+		font-size: 11px;
+		letter-spacing: 1.6px;
 		text-transform: uppercase;
 	}
-	.tier .price {
-		font-size: 27px;
-		font-weight: 750;
+	.slide .price {
+		font-size: 30px;
+		font-weight: 800;
 		letter-spacing: -1px;
-		line-height: 1.2;
-		margin: 4px 0;
+		line-height: 1.15;
 	}
 	.range {
 		color: var(--muted);
 		font-size: 11px;
-		position: relative;
-		z-index: 1;
 	}
 	.range b {
 		color: #e6e9f4;
 	}
-	.tier .mini {
+	.tagline {
+		margin-top: 4px;
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.8px;
+		text-transform: uppercase;
+		color: rgba(var(--rgb), 0.95);
+	}
+	.arrow-btn {
 		position: absolute;
-		right: 12px;
-		bottom: 10px;
-		width: 42px;
-		transform: rotate(12deg);
-		border-radius: 3px;
-		opacity: 0.85;
+		top: calc(50% - 12px);
+		transform: translateY(-50%);
+		z-index: 2;
+		width: 40px;
+		height: 40px;
+		border-radius: 50%;
+		border: 1px solid var(--line);
+		background: #151927e6;
+		font-size: 22px;
+		line-height: 1;
+		box-shadow: 0 6px 18px #0007;
+	}
+	.arrow-btn.left {
+		left: 8px;
+	}
+	.arrow-btn.right {
+		right: 8px;
+	}
+	.dots {
+		display: flex;
+		justify-content: center;
+		gap: 7px;
+	}
+	.dots span {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: rgba(var(--rgb), 0.35);
+		transition:
+			width 0.25s,
+			background 0.25s;
+	}
+	.dots span.on {
+		width: 22px;
+		border-radius: 4px;
+		background: var(--accent);
 	}
 	.workspace {
 		display: grid;
@@ -1011,9 +1225,30 @@
 		border: 1px solid var(--accent);
 		box-shadow: 0 0 22px rgba(var(--rgb), 0.3);
 	}
-	.face.back img {
-		width: 56px;
-		border-radius: 3px;
+	.face.front {
+		clip-path: polygon(
+			0 4%,
+			6% 0,
+			12% 4%,
+			18% 0,
+			24% 4%,
+			30% 0,
+			36% 4%,
+			42% 0,
+			48% 4%,
+			54% 0,
+			60% 4%,
+			66% 0,
+			72% 4%,
+			78% 0,
+			84% 4%,
+			90% 0,
+			96% 4%,
+			100% 0,
+			100% 100%,
+			0 100%
+		);
+		border-radius: 0 0 8px 8px;
 	}
 	.star {
 		font-size: 46px;
@@ -1133,6 +1368,52 @@
 	.metric b {
 		font-size: 17px;
 	}
+	.stash-cta {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		margin-top: 6px;
+		padding: 10px 16px 10px 12px;
+		border-radius: 12px;
+		border: 1px solid var(--wild);
+		background: linear-gradient(110deg, #2c214a, #1b1d33);
+		box-shadow: 0 0 24px rgba(var(--wild-rgb), 0.25);
+		text-align: left;
+	}
+	.stash-cta strong {
+		display: block;
+		font-size: 14px;
+	}
+	.stash-cta small {
+		color: var(--muted);
+		font-size: 11px;
+	}
+	.stack {
+		position: relative;
+		width: 70px;
+		height: 50px;
+	}
+	.mini-pack {
+		position: absolute;
+		left: calc(var(--i) * 10px);
+		top: 0;
+		width: 34px;
+		height: 50px;
+		border-radius: 3px;
+		box-shadow: -2px 2px 6px #0009;
+		object-fit: cover;
+	}
+	.mini-pack.mystery {
+		display: grid;
+		place-items: center;
+		font-weight: 850;
+		color: #fff;
+		background: linear-gradient(160deg, #e9dcff, rgba(var(--wild-rgb), 0.8) 40%, #2a2350);
+	}
+	.pack-icon {
+		object-fit: cover;
+		padding: 0;
+	}
 	.metric b.pending {
 		color: var(--wild);
 	}
@@ -1247,17 +1528,15 @@
 		.shell {
 			padding: 14px;
 		}
-		.tiers {
-			gap: 5px;
+		.slide {
+			flex-basis: 220px;
 		}
-		.tier {
-			padding: 8px 6px;
-			min-height: 78px;
+		.track {
+			padding-inline: calc(50% - 110px);
 		}
-		.tier .price {
-			font-size: 18px;
+		.arrow-btn {
+			display: none;
 		}
-		.tier .mini,
 		.sim {
 			display: none;
 		}

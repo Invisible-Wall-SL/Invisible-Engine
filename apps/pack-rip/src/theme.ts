@@ -55,6 +55,7 @@ export type PackRipTheme = {
 		wildcard: string;
 		wildcardFound: string;
 		bonusPack: string;
+		openNext: string;
 		budget: string;
 	};
 };
@@ -97,9 +98,10 @@ export const DEFAULT_THEME: PackRipTheme = {
 		rip: 'Rip pack',
 		sliceHint: 'Slice along the line to open',
 		flipHint: 'Tap the card to flip',
-		wildcard: 'Wildcard',
-		wildcardFound: 'Wildcard found',
+		wildcard: 'Mystery pack',
+		wildcardFound: 'Bonus pack found',
 		bonusPack: 'bonus pack',
+		openNext: 'Open next pack',
 		budget: 'Total reward budget',
 	},
 };
