@@ -21,6 +21,8 @@ export interface FlowInstanceHost {
 	/** The state-machine runner, when the def has a machine. */
 	runner():
 		Pick<ComponentStateMachineRunner, 'setInput' | 'input' | 'values' | 'stateOf'> | undefined;
+	/** The text inputs the instance this one replaces had set (`componentKeep.ts`). */
+	keptTexts?: ReadonlyMap<string, string>;
 }
 
 const DECIMAL = /^-?(\d+\.?\d*|\.\d+)$/;
@@ -51,12 +53,13 @@ export const coerceInstanceInput = (
 };
 
 /** The handle plus the `notify` the instance calls when its machine starts or changes state, or
- *  it is shown or hidden, and the `restart` that puts its text inputs back at their defaults when it
- *  restarts in place. */
+ *  it is shown or hidden, the `restart` that puts its text inputs back at their defaults when it
+ *  restarts in place, and the `texts` it hands over when a remount replaces it. */
 export function createFlowInstanceHandle(host: FlowInstanceHost): {
 	handle: FlowInstanceHandle;
 	notify(): void;
 	restart(): void;
+	texts(): ReadonlyMap<string, string>;
 } {
 	const kinds = new Map(host.inputs.map((input) => [input.id, input.kind]));
 	const textInputs = new Map<string, string>();
@@ -69,6 +72,7 @@ export function createFlowInstanceHandle(host: FlowInstanceHost): {
 		}
 	};
 	seedTextInputs();
+	for (const [id, text] of host.keptTexts ?? []) textInputs.set(id, text);
 	const handle: FlowInstanceHandle = {
 		instanceId: host.instanceId,
 		componentId: host.componentId,
@@ -107,5 +111,6 @@ export function createFlowInstanceHandle(host: FlowInstanceHost): {
 			for (const listener of [...listeners]) listener();
 		},
 		restart: seedTextInputs,
+		texts: () => new Map(textInputs),
 	};
 }
