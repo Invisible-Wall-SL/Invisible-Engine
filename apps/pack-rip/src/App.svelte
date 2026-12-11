@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import type { PackStage3d, StageEvent, StagePack } from 'engine-3d/packReveal';
+	import type { PackStage, StageEvent, StagePack } from './stage';
 
 	import { ArtCache, type Picture } from './art';
 	import HoloCard from './HoloCard.svelte';
@@ -68,7 +68,7 @@
 	let shelfSlot = $state<HTMLDivElement>();
 	let heroSlot = $state<HTMLDivElement>();
 	let cardSlot = $state<HTMLDivElement>();
-	let stage: PackStage3d | undefined;
+	let stage: PackStage | undefined;
 
 	const tierOf = (id: string) => tiers.find((t) => t.id === id)!;
 	const nodeOf = (id: string | undefined) => nodes.find((n) => n.opening.id === id);
@@ -115,7 +115,7 @@
 		if (!stage) return;
 		const frame = host.getBoundingClientRect();
 		stage.resize(frame.width, frame.height);
-		const place = (name: Parameters<PackStage3d['setSlot']>[0], el: Element | undefined) => {
+		const place = (name: Parameters<PackStage['setSlot']>[0], el: Element | undefined) => {
 			if (!el) return;
 			const r = el.getBoundingClientRect();
 			stage!.setSlot(name, {
@@ -242,7 +242,7 @@
 				rarity: opening.card.rarity,
 			});
 			ripTier = tier.id;
-			await new Promise((r) => setTimeout(r, turbo ? 350 : 950));
+			await new Promise((r) => setTimeout(r, turbo ? 200 : 450));
 			for (const b of opening.bonusPacks) packs[b.id] = 'hidden';
 			nodes.push(ripping);
 			current = opening.id;
@@ -386,7 +386,7 @@
 		onBalance?.((value) => (balance = value));
 		let alive = true;
 		const boot = async () => {
-			const [list, plugin] = await Promise.all([backend.tiers(), import('engine-3d/packReveal')]);
+			const [list, plugin] = await Promise.all([backend.tiers(), import('./stage2d')]);
 			if (!alive) return;
 			for (const t of list) {
 				packArt[t.id] = await art.pack(t);
@@ -397,7 +397,7 @@
 			tiers = list;
 			selected = list[0]?.id ?? '';
 			await tick();
-			stage = plugin.mountPackStage3d(host, {
+			stage = await plugin.mountPackStage2d(host, {
 				rarities: theme.rarities,
 				background: theme.colors.background,
 				onEvent: onStage,
@@ -1191,7 +1191,7 @@
 		left: calc(var(--i) * 10px);
 		top: 0;
 		height: 44px;
-		aspect-ratio: 300 / 440;
+		aspect-ratio: 300 / 528;
 		border-radius: 3px;
 		box-shadow: -2px 2px 6px #000a;
 	}
@@ -1360,7 +1360,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		width: clamp(96px, 24vw, 128px);
+		width: clamp(96px, 27vw, 150px);
 		padding: 6px 4px 8px;
 		border-radius: 14px;
 		border: 1px solid transparent;
@@ -1374,8 +1374,8 @@
 	}
 	.pack-slot {
 		width: 100%;
-		aspect-ratio: 300 / 420;
-		margin-bottom: 8px;
+		aspect-ratio: 300 / 528;
+		margin-bottom: 12px;
 	}
 	.bonus-pack strong {
 		font-size: 12px;
@@ -1540,7 +1540,7 @@
 	}
 	.pack-list img {
 		height: 52px;
-		aspect-ratio: 300 / 440;
+		aspect-ratio: 300 / 528;
 		border-radius: 3px;
 	}
 	.pack-list span {
@@ -1680,7 +1680,7 @@
 			justify-content: flex-start;
 		}
 		.bonus-pack {
-			width: 136px;
+			width: clamp(130px, 13vw, 190px);
 		}
 		.actions .cta {
 			width: auto;
@@ -1711,6 +1711,12 @@
 		}
 	}
 	@media (max-width: 560px) {
+		.bonus-pack {
+			width: clamp(72px, 20vw, 104px);
+		}
+		.bonus-pack small {
+			display: none;
+		}
 		.brand span,
 		.wide {
 			display: none;

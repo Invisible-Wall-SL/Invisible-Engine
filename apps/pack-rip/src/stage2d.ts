@@ -1,0 +1,1172 @@
+import { Application, Container, Sprite, Texture } from 'pixi.js';
+import {
+	CardMesh,
+	LightBurst,
+	PackMesh,
+	Sparks,
+	defaultSparkTexture,
+	type FoilStyle,
+} from 'pixi-svelte/packReveal';
+
+import type {
+	PackStage,
+	RipRequest,
+	StageOptions,
+	StagePack,
+	StagePhase,
+	StageRect,
+	StageSlot,
+	StageSource,
+} from './stage';
+
+/**
+ * The shaded 2D stage: every pack and card on the page is one of the Pixi pack reveal's meshes
+ * (`pixi-svelte/packReveal`), bent, turned and lit as foil, in ONE transparent canvas behind the
+ * page. The page names rectangles (`setSlot`) and the stage fits its packs and cards into them.
+ */
+
+const PACK_W = 300;
+const PACK_H = 528;
+const CARD_W = 255;
+const CARD_H = 361;
+const CARD_IN_PACK = 0.86;
+const SLICE_DONE = 0.8;
+const SLICE_KEEP = 0.4;
+const SECONDS = {
+	enter: 0.6,
+	unmask: 0.9,
+	autoSlice: 0.4,
+	finishCut: 0.14,
+	tearing: 0.6,
+	rising: 0.6,
+	settle: 0.55,
+	teaseBeat: 0.55,
+	flipping: 0.7,
+};
+
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
+const easeInOut = (t: number) => {
+	const x = clamp01(t);
+	return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+};
+const bell = (t: number) => Math.sin(clamp01(t) * Math.PI);
+const hex = (color: string) => parseInt(color.replace('#', ''), 16);
+const mixColor = (a: number, b: number, k: number) => {
+	const ch = (shift: number) =>
+		Math.round(lerp((a >> shift) & 255, (b >> shift) & 255, clamp01(k))) << shift;
+	return ch(16) | ch(8) | ch(0);
+};
+
+/** Where something sits: centre in CSS px, scale, turn in radians, lift toward the eye, opacity. */
+type Pose = {
+	x: number;
+	y: number;
+	s: number;
+	rx: number;
+	ry: number;
+	rz: number;
+	lift: number;
+	a: number;
+};
+const POSE_KEYS = ['x', 'y', 's', 'rx', 'ry', 'rz', 'lift', 'a'] as const;
+const pose = (over: Partial<Pose> = {}): Pose => ({
+	x: 0,
+	y: 0,
+	s: 1,
+	rx: 0,
+	ry: 0,
+	rz: 0,
+	lift: 0,
+	a: 1,
+	...over,
+});
+const nothing = (): Pose => pose({ s: 0, a: 0 });
+
+/** Something the stage places: it eases toward `target`, and `offset` is added on top each frame. */
+class Placed {
+	pose = pose();
+	target = pose();
+	offset = nothing();
+	rate = 8;
+
+	jump(to: Pose): void {
+		this.pose = { ...to };
+		this.target = { ...to };
+	}
+
+	follow(dt: number): void {
+		const k = 1 - Math.exp(-dt * this.rate);
+		for (const key of POSE_KEYS) this.pose[key] += (this.target[key] - this.pose[key]) * k;
+	}
+
+	protected now(): Pose {
+		const out = pose();
+		for (const key of POSE_KEYS) out[key] = this.pose[key] + this.offset[key];
+		this.offset = nothing();
+		return out;
+	}
+}
+
+class PackItem extends Placed {
+	mesh: PackMesh;
+	id: string;
+	color: number;
+	/** Seconds until it shows (a won pack waits its turn to come out). */
+	delay = 0;
+	/** 0..1 while it turns from one wrapper into another; negative when it is not turning. */
+	unmask = -1;
+	unmaskTo: StagePack | undefined;
+
+	constructor(
+		private readonly layer: Container,
+		pack: StagePack,
+	) {
+		super();
+		this.id = pack.id;
+		this.color = hex(pack.color);
+		this.mesh = this.build(pack);
+	}
+
+	private build(pack: StagePack): PackMesh {
+		const mesh = new PackMesh({
+			art: Texture.from(pack.art),
+			width: PACK_W,
+			height: PACK_H,
+			cutAt: 0.115,
+		});
+		mesh.setOpen(0, hex(pack.color));
+		mesh.setSlice(0, 0, 0);
+		this.layer.addChild(mesh);
+		return mesh;
+	}
+
+	/** Change wrapper, keeping its place in the drawing order. */
+	wear(pack: StagePack): void {
+		const { zIndex, visible } = this.mesh;
+		this.dispose();
+		this.id = pack.id;
+		this.color = hex(pack.color);
+		this.mesh = this.build(pack);
+		this.mesh.zIndex = zIndex;
+		this.mesh.visible = visible;
+	}
+
+	/** Whole again: the strip back on, the cut closed. */
+	mend(): void {
+		this.mesh.tear = 0;
+		this.mesh.setSlice(0, 0, 0);
+		this.mesh.setOpen(0);
+	}
+
+	apply(time: number): void {
+		const p = this.now();
+		const { mesh } = this;
+		mesh.position.set(p.x, p.y);
+		mesh.scale.set(Math.max(0.0001, p.s));
+		mesh.pose.rotX = p.rx;
+		mesh.pose.rotY = p.ry;
+		mesh.pose.rotZ = p.rz;
+		mesh.pose.lift = p.lift;
+		mesh.time = time;
+		mesh.setFade(p.a);
+		if (mesh.visible) mesh.update();
+	}
+
+	dispose(): void {
+		this.mesh.removeFromParent();
+		this.mesh.geometry.destroy();
+		this.mesh.destroy();
+	}
+}
+
+class CardItem extends Placed {
+	readonly mesh: CardMesh;
+	/** The card's own turn about Y: π is back to the eye. */
+	turn = Math.PI;
+	leaving = -1;
+
+	constructor(layer: Container, request: RipRequest) {
+		super();
+		this.mesh = new CardMesh({
+			front: Texture.from(request.face),
+			back: Texture.from(request.cardBack),
+			width: CARD_W,
+			height: CARD_H,
+			radius: 12,
+		});
+		this.mesh.visible = false;
+		layer.addChild(this.mesh);
+	}
+
+	apply(time: number): void {
+		const p = this.now();
+		const { mesh } = this;
+		mesh.position.set(p.x, p.y);
+		mesh.scale.set(Math.max(0.0001, p.s));
+		mesh.pose.rotX = p.rx;
+		mesh.pose.rotY = this.turn + p.ry;
+		mesh.pose.rotZ = p.rz;
+		mesh.pose.lift = p.lift;
+		mesh.time = time;
+		if (mesh.visible) mesh.update();
+	}
+
+	dispose(): void {
+		this.mesh.removeFromParent();
+		this.mesh.geometry.destroy();
+		this.mesh.destroy();
+	}
+}
+
+type Look = { id: string; tint: number; tintAmount: number; glow: number; foil: FoilStyle };
+
+export class PackStage2d implements PackStage {
+	speed = 1;
+	auto = false;
+
+	private readonly canvas: HTMLCanvasElement;
+	private readonly root = new Container();
+	private readonly glow = new LightBurst(1000);
+	private readonly items = new Container();
+	private readonly sparkLayer = new Container();
+	private readonly sparks = new Sparks(this.sparkLayer);
+	private readonly flashSprite = new Sprite(Texture.WHITE);
+	private readonly spark = defaultSparkTexture();
+	private readonly looks: Look[];
+	private readonly slots = new Map<string, StageRect>();
+	private readonly tilt = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, idle: 9 };
+	private readonly light = { strength: 0, reach: 0.5, size: 600, color: 0xffffff };
+
+	private width = 1;
+	private height = 1;
+	private mode: 'shelf' | 'rip' | 'result' = 'shelf';
+	private phase: StagePhase = 'idle';
+	private t = 0;
+	private clock = 0;
+	private shake = 0;
+	private flash = 0;
+
+	private shelf: PackItem[] = [];
+	private shelfPos = 0;
+	private shelfTo = 0;
+	private shelfVel = 0;
+	private shelfHeld = false;
+	private shelfNear = 0;
+	private away = 0;
+
+	private hero: PackItem | undefined;
+	private heroFromShelf = false;
+	private request: RipRequest | undefined;
+	private resolvePlay: (() => void) | undefined;
+	private card: CardItem | undefined;
+	private bonus: PackItem[] = [];
+	private readonly leaving: PackItem[] = [];
+	private slicing = false;
+	private finishing = false;
+	private sliceAnchor = 0;
+	private cutFrom = 0;
+	private cutTo = 0;
+	private autoCut = false;
+	private teaseStep = -1;
+
+	constructor(
+		private readonly app: Application,
+		host: HTMLElement,
+		private readonly options: StageOptions,
+	) {
+		this.looks = options.rarities.map((r, i) => ({
+			id: r.id,
+			tint: hex(r.color),
+			tintAmount: i === 0 ? 0.25 : 0.75,
+			glow: r.glow,
+			foil: r.foil,
+		}));
+		this.canvas = app.canvas;
+		this.canvas.style.cssText =
+			'position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block';
+		host.append(this.canvas);
+
+		this.items.sortableChildren = true;
+		this.flashSprite.blendMode = 'add';
+		this.flashSprite.visible = false;
+		this.root.addChild(this.glow, this.items, this.sparkLayer);
+		app.stage.addChild(this.root, this.flashSprite);
+
+		this.canvas.addEventListener('pointerdown', this.onDown);
+		window.addEventListener('pointermove', this.onMove);
+		window.addEventListener('pointerup', this.onUp);
+		window.addEventListener('pointercancel', this.onUp);
+		window.addEventListener('deviceorientation', this.onOrientation);
+		this.resize(host.clientWidth || 800, host.clientHeight || 600);
+		app.ticker.add(this.tick);
+	}
+
+	/* ───────────── host API ───────────── */
+
+	setSlot(name: StageSlot, rect: StageRect): void {
+		this.slots.set(name, rect);
+	}
+
+	setShelf(packs: StagePack[], index = 0): void {
+		for (const item of this.shelf) item.dispose();
+		this.shelf = packs.map((pack) => new PackItem(this.items, pack));
+		this.shelfPos = this.shelfTo = this.shelfNear = index;
+		this.shelfVel = 0;
+		this.layoutShelf(true);
+	}
+
+	showShelf(): void {
+		this.finishPlay();
+		this.dismissResult();
+		this.dropHero();
+		this.mode = 'shelf';
+		this.setPhase('idle');
+	}
+
+	shelfGo(index: number): void {
+		this.shelfTo = Math.min(this.shelf.length - 1, Math.max(0, index));
+		this.noteShelf(this.shelfTo);
+	}
+
+	shelfGrab(): void {
+		this.shelfHeld = true;
+		this.shelfVel = 0;
+	}
+
+	shelfDrag(dx: number): void {
+		const spacing = this.shelfSpacing();
+		const edge = this.shelf.length - 1;
+		let next = this.shelfPos - dx / spacing;
+		if (next < 0) next *= 0.4;
+		if (next > edge) next = edge + (next - edge) * 0.4;
+		this.shelfPos = next;
+		this.tilt.vy += dx * 0.05;
+		this.tilt.idle = 0;
+		this.noteShelf(Math.round(Math.min(edge, Math.max(0, next))));
+	}
+
+	shelfRelease(velocity: number): void {
+		if (!this.shelfHeld) return;
+		this.shelfHeld = false;
+		const coast = Math.max(-1.2, Math.min(1.2, (-velocity / this.shelfSpacing()) * 0.22));
+		this.shelfGo(Math.round(this.shelfPos + coast));
+	}
+
+	shelfPick(clientX: number, clientY: number): number | undefined {
+		const rect = this.canvas.getBoundingClientRect();
+		const x = clientX - rect.left;
+		const y = clientY - rect.top;
+		let best: number | undefined;
+		let bestScale = 0;
+		this.shelf.forEach((item, i) => {
+			const p = item.pose;
+			const inside =
+				Math.abs(x - p.x) < (PACK_W * p.s) / 2 && Math.abs(y - p.y) < (PACK_H * p.s) / 2;
+			if (inside && p.s > bestScale) {
+				best = i;
+				bestScale = p.s;
+			}
+		});
+		return best;
+	}
+
+	prepare(source: StageSource): void {
+		this.finishPlay();
+		const previous = this.hero;
+		let hero: PackItem;
+		let fromShelf = false;
+		if (source.kind === 'shelf') {
+			hero = this.shelf[source.index];
+			fromShelf = true;
+			this.shelfPos = this.shelfTo = this.shelfNear = source.index;
+		} else if (source.kind === 'bonus') {
+			const won = this.bonus.find((b) => b.id === source.id);
+			if (!won) return;
+			this.bonus = this.bonus.filter((b) => b !== won);
+			hero = won;
+		} else {
+			hero = new PackItem(this.items, source.pack);
+			hero.jump(pose({ x: this.width / 2, y: this.height + PACK_H, s: 0.6, rz: 0.3 }));
+		}
+		if (previous && previous !== hero) this.dropHero();
+		else if (previous) previous.jump(pose({ ...previous.pose, y: this.height + PACK_H }));
+		this.dismissResult();
+		this.hero = hero;
+		this.heroFromShelf = fromShelf;
+		hero.mend();
+		hero.delay = 0;
+		hero.unmask = -1;
+		hero.mesh.visible = true;
+		hero.mesh.zIndex = 10;
+		hero.rate = 7;
+		this.request = undefined;
+		this.cutFrom = this.cutTo = 0;
+		this.autoCut = this.slicing = this.finishing = false;
+		this.teaseStep = -1;
+		this.mode = 'rip';
+		this.setPhase('enter');
+	}
+
+	play(request: RipRequest): Promise<void> {
+		if (this.mode !== 'rip' || !this.hero || this.phase !== 'enter')
+			this.prepare({ kind: 'fresh', pack: request.pack });
+		this.request = request;
+		this.card?.dispose();
+		this.card = new CardItem(this.items, request);
+		this.card.mesh.zIndex = 9;
+		this.applyRarity(0, 0);
+		return new Promise((resolve) => (this.resolvePlay = resolve));
+	}
+
+	cancel(): void {
+		if (this.mode !== 'rip' || this.request) return;
+		this.showShelf();
+	}
+
+	advance(): void {
+		if (this.phase === 'armed') this.autoCut = true;
+		else if (this.phase === 'ready') this.setPhase('flipping');
+	}
+
+	skip(): void {
+		if (this.mode !== 'rip' || !this.request || !this.card || this.phase === 'shown') return;
+		const hero = this.hero;
+		if (hero) {
+			if (this.request.unmask && hero.id !== this.request.pack.id) hero.wear(this.request.pack);
+			hero.mesh.visible = false;
+			hero.unmask = -1;
+		}
+		this.sparks.trailAt(0, 0, false, this.spark, 0xffffff);
+		this.slicing = false;
+		this.card.mesh.visible = true;
+		this.card.mesh.zIndex = 20;
+		this.card.jump(this.slotPose('hero', CARD_W, CARD_H, 0.8));
+		this.card.turn = 0;
+		this.teaseStep = this.rank();
+		this.land();
+	}
+
+	showResult(bonus: StagePack[]): void {
+		const card = this.card;
+		if (!card) return;
+		this.mode = 'result';
+		card.rate = 6;
+		this.bonus = bonus.map((pack, i) => {
+			const item = new PackItem(this.items, pack);
+			item.jump(pose({ ...card.pose, s: 0.05, a: 0 }));
+			item.delay = 0.12 + i * 0.16;
+			item.rate = 6.5;
+			item.mesh.visible = false;
+			item.mesh.zIndex = 5 + i;
+			return item;
+		});
+	}
+
+	unmaskBonus(id: string, pack: StagePack): void {
+		const item = this.bonus.find((b) => b.id === id);
+		if (!item || item.unmask >= 0) return;
+		item.unmask = 0;
+		item.unmaskTo = pack;
+	}
+
+	resize(width: number, height: number): void {
+		this.width = Math.max(1, width);
+		this.height = Math.max(1, height);
+		this.app.renderer.resize(this.width, this.height);
+		this.flashSprite.width = this.width;
+		this.flashSprite.height = this.height;
+	}
+
+	destroy(): void {
+		this.app.ticker.remove(this.tick);
+		this.canvas.removeEventListener('pointerdown', this.onDown);
+		window.removeEventListener('pointermove', this.onMove);
+		window.removeEventListener('pointerup', this.onUp);
+		window.removeEventListener('pointercancel', this.onUp);
+		window.removeEventListener('deviceorientation', this.onOrientation);
+		this.sparks.clear();
+		this.app.destroy(true, { children: true });
+	}
+
+	/* ───────────── layout ───────────── */
+
+	private slotPose(name: string, w: number, h: number, fill: number): Pose {
+		const rect = this.slots.get(name) ?? { x: 0, y: 0, width: this.width, height: this.height };
+		return pose({
+			x: rect.x + rect.width / 2,
+			y: rect.y + rect.height / 2,
+			s: Math.max(0.02, Math.min((rect.height * fill) / h, (rect.width * fill) / w)),
+		});
+	}
+
+	private shelfCentre(): Pose {
+		return this.slotPose('shelf', PACK_W * 1.2, PACK_H, 0.86);
+	}
+
+	private shelfSpacing(): number {
+		return PACK_W * this.shelfCentre().s * 1.12;
+	}
+
+	private layoutShelf(jump = false): void {
+		const centre = this.shelfCentre();
+		const spacing = this.shelfSpacing();
+		this.shelf.forEach((item, i) => {
+			if (item === this.hero) return;
+			const d = i - this.shelfPos;
+			const near = Math.min(1, Math.abs(d));
+			const side = Math.sign(d);
+			const to = pose({
+				x: centre.x + d * spacing * (1 - 0.06 * Math.min(2, Math.abs(d))),
+				y: centre.y + near * PACK_H * centre.s * 0.03,
+				s: centre.s * (1 - 0.22 * near),
+				ry: side * near * 0.42,
+				a: 1 - 0.45 * near,
+			});
+			if (this.away > 0.001) {
+				if (Math.abs(d) < 0.5) to.y += this.away * (this.height + PACK_H * centre.s);
+				else to.x += side * this.away * (this.width + PACK_W);
+			}
+			item.rate = 14;
+			item.target = to;
+			if (jump) item.jump(to);
+			item.mesh.zIndex = -Math.abs(d);
+			item.mesh.visible =
+				Math.abs(item.pose.x - this.width / 2) < this.width / 2 + PACK_W &&
+				item.pose.y < this.height + PACK_H * centre.s * 0.6;
+			if (this.mode === 'shelf') {
+				const lift = 1 - near;
+				item.offset.y += Math.sin(this.clock * 1.3 + i * 1.7) * 5 * to.s;
+				item.offset.ry += this.tilt.y * (0.5 + 0.7 * lift) + Math.sin(this.clock * 0.7 + i) * 0.05;
+				item.offset.rx += this.tilt.x * (0.3 + 0.7 * lift);
+				item.offset.rz += Math.sin(this.clock * 0.9 + i * 2.1) * 0.012;
+			}
+		});
+	}
+
+	private noteShelf(index: number): void {
+		if (index === this.shelfNear) return;
+		this.shelfNear = index;
+		this.options.onEvent?.({ type: 'shelf', index });
+	}
+
+	/* ───────────── loop ───────────── */
+
+	private readonly tick = (): void => {
+		const real = Math.min(1 / 15, this.app.ticker.deltaMS / 1000);
+		const dt = real * this.speed;
+		this.t += dt;
+		this.clock += real;
+		this.stepTilt(real);
+		this.stepShelf(real);
+		if (this.mode === 'rip') this.stepRip(dt);
+		if (this.mode === 'result') this.stepResult();
+		this.stepExtras(dt);
+
+		for (const item of [...this.shelf, ...this.bonus, ...this.leaving]) {
+			if (item === this.hero) continue;
+			item.follow(real);
+			item.apply(this.clock);
+		}
+		if (this.hero) {
+			this.hero.follow(dt);
+			this.hero.apply(this.clock);
+		}
+		if (this.card) {
+			this.card.follow(dt);
+			this.card.apply(this.clock);
+		}
+
+		this.sparks.update(dt);
+		this.flash = Math.max(0, this.flash - real * 3);
+		this.shake = Math.max(0, this.shake - real * 3.2);
+		this.flashSprite.alpha = this.flash * 0.5;
+		this.flashSprite.visible = this.flash > 0.01;
+		const s = this.shake * this.shake * 9;
+		this.root.position.set(Math.sin(this.clock * 83) * s, Math.sin(this.clock * 97 + 1) * s);
+		const l = this.light;
+		this.glow.scale.set(l.size / 1000);
+		this.glow.set(l.strength, this.clock, l.reach, l.color);
+	};
+
+	private stepTilt(dt: number): void {
+		const s = this.tilt;
+		s.idle += dt;
+		const idle = s.idle > 2;
+		const tx = idle ? Math.sin(this.clock * 0.8) * 0.09 : s.tx;
+		const ty = idle ? Math.sin(this.clock * 0.55) * 0.24 : s.ty;
+		s.vx += ((tx - s.x) * 70 - s.vx * 12) * dt;
+		s.vy += ((ty - s.y) * 70 - s.vy * 12) * dt;
+		s.x += s.vx * dt;
+		s.y = Math.max(-1.1, Math.min(1.1, s.y + s.vy * dt));
+	}
+
+	private stepShelf(dt: number): void {
+		const awayTo = this.mode === 'shelf' ? 0 : 1;
+		this.away += (awayTo - this.away) * (1 - Math.exp(-dt * 5));
+		if (!this.shelfHeld) {
+			this.shelfVel += ((this.shelfTo - this.shelfPos) * 130 - this.shelfVel * 21) * dt;
+			this.shelfPos += this.shelfVel * dt;
+		}
+		this.layoutShelf();
+		if (this.mode !== 'shelf') return;
+		const centre = this.shelfCentre();
+		const at = Math.min(this.shelf.length - 1, Math.max(0, this.shelfPos));
+		const a = this.shelf[Math.floor(at)];
+		const b = this.shelf[Math.ceil(at)];
+		if (a && b)
+			this.setGlow(
+				centre.x,
+				centre.y,
+				mixColor(a.color, b.color, at - Math.floor(at)),
+				0.3,
+				0.55,
+				PACK_H * centre.s * 2.7,
+			);
+	}
+
+	private setGlow(
+		x: number,
+		y: number,
+		color: number,
+		strength: number,
+		reach: number,
+		size: number,
+	): void {
+		const l = this.light;
+		this.glow.position.set(x, y);
+		l.color = mixColor(l.color, color, 0.2);
+		l.strength += (strength - l.strength) * 0.14;
+		l.reach += (reach - l.reach) * 0.14;
+		l.size += (size - l.size) * 0.14;
+	}
+
+	private burst(x: number, y: number, color: number, count: number, speed: number, box = 0): void {
+		this.sparks.burst(x, y, {
+			texture: this.spark,
+			color,
+			count,
+			speed,
+			angleMin: 0,
+			angleMax: 360,
+			width: box,
+			height: box * 1.3,
+			gravity: 500,
+			life: 0.9,
+			size: 0.4,
+		});
+	}
+
+	/** Won packs that wait, turn into their tier or fall away, and the card on its way out. */
+	private stepExtras(dt: number): void {
+		for (const item of this.bonus) {
+			if (item.delay > 0) {
+				item.delay -= dt;
+				if (item.delay <= 0) {
+					item.mesh.visible = true;
+					this.burst(item.pose.x, item.pose.y, item.color, 26, 520);
+					this.options.onEvent?.({ type: 'bonus', id: item.id });
+				}
+			}
+			this.stepUnmask(item, dt);
+		}
+		for (let i = this.leaving.length - 1; i >= 0; i--) {
+			const item = this.leaving[i];
+			if (item.pose.y < this.height + PACK_H * item.pose.s * 0.55) continue;
+			item.dispose();
+			this.leaving.splice(i, 1);
+		}
+		const card = this.card;
+		if (card && card.leaving >= 0) {
+			card.leaving += dt;
+			if (card.leaving > 0.45) {
+				card.dispose();
+				this.card = undefined;
+			}
+		}
+	}
+
+	/** The pack turns edge on, changes wrapper where it cannot be seen, and comes back round. */
+	private stepUnmask(item: PackItem, dt: number): void {
+		if (item.unmask < 0) return;
+		const before = item.unmask;
+		item.unmask += dt / SECONDS.unmask;
+		const k = clamp01(item.unmask);
+		if (before < 0.5 && item.unmask >= 0.5 && item.unmaskTo) {
+			item.wear(item.unmaskTo);
+			item.unmaskTo = undefined;
+			this.burst(item.pose.x, item.pose.y, item.color, 80, 760, PACK_W * item.pose.s * 0.6);
+			this.flash = Math.max(this.flash, 0.45);
+			this.options.onEvent?.({ type: 'unmasked', id: item.id });
+		}
+		item.offset.ry +=
+			k < 0.5 ? (easeInOut(k * 2) * Math.PI) / 2 : (-(1 - easeOut(k * 2 - 1)) * Math.PI) / 2;
+		item.offset.lift += bell(k) * 90;
+		if (item.unmask >= 1) item.unmask = -1;
+	}
+
+	/* ───────────── the rip ───────────── */
+
+	private rank(): number {
+		return Math.max(
+			0,
+			this.looks.findIndex((r) => r.id === this.request?.rarity),
+		);
+	}
+
+	private setPhase(phase: StagePhase): void {
+		this.phase = phase;
+		this.t = 0;
+		this.options.onEvent?.({ type: 'phase', phase });
+	}
+
+	/** The back's tease colour and rim glow at `rank`, and the front's own foil. */
+	private applyRarity(rank: number, pulse: number): void {
+		const card = this.card;
+		const look = this.looks[rank];
+		if (!card || !look) return;
+		card.mesh.setTint(look.tint, look.tintAmount);
+		card.mesh.setGlow(look.tint, look.glow + pulse * 0.6 * (rank > 0 ? 1 : 0.3));
+		card.mesh.setFoil(
+			this.looks[this.rank()]?.foil ?? 'none',
+			Math.min(1, 0.45 + 0.14 * this.rank()),
+			0.8,
+		);
+	}
+
+	private mouth(hero: PackItem): { x: number; y: number } {
+		return { x: hero.pose.x, y: hero.pose.y + hero.mesh.cutY * hero.pose.s };
+	}
+
+	private stepRip(dt: number): void {
+		const hero = this.hero;
+		const card = this.card;
+		const breathe = Math.sin(this.clock * 1.6);
+		const home = this.slotPose('hero', PACK_W, PACK_H, 0.8);
+		const cardHome = this.slotPose('hero', CARD_W, CARD_H, 0.8);
+		const sway = this.tilt;
+		const tier = hero?.color ?? 0xffffff;
+		if (hero && this.phase !== 'settle') {
+			hero.target = home;
+			hero.offset.y += breathe * 4 * home.s;
+			hero.offset.rx += sway.x * 0.8;
+			hero.offset.ry += sway.y * 0.9;
+			this.stepUnmask(hero, dt);
+		}
+		switch (this.phase) {
+			case 'enter': {
+				if (!hero) break;
+				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6);
+				if (this.t < SECONDS.enter || !this.request) break;
+				if (this.request.unmask && hero.id !== this.request.pack.id) {
+					hero.unmask = 0;
+					hero.unmaskTo = this.request.pack;
+					this.setPhase('unmask');
+				} else this.arm();
+				break;
+			}
+			case 'unmask': {
+				if (!hero) break;
+				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.5, 0.8, PACK_H * home.s * 2.6);
+				if (this.t >= SECONDS.unmask + 0.3) this.arm();
+				break;
+			}
+			case 'armed': {
+				if (!hero) break;
+				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6);
+				hero.offset.rz += Math.sin(this.clock * 0.9) * 0.02;
+				if (this.finishing) {
+					const k = clamp01(this.t / SECONDS.finishCut);
+					this.cutFrom *= 1 - k;
+					this.cutTo += (1 - this.cutTo) * k;
+				} else {
+					if (this.auto && !this.autoCut && this.t > 0.45) this.autoCut = true;
+					if (this.autoCut) {
+						this.cutFrom = 0;
+						this.cutTo = Math.min(1, this.cutTo + dt / SECONDS.autoSlice);
+						const at = this.mouth(hero);
+						this.sparks.trailAt(
+							at.x + (this.cutTo - 0.5) * PACK_W * hero.pose.s,
+							at.y,
+							this.cutTo < 1,
+							this.spark,
+							mixColor(tier, 0xffffff, 0.5),
+						);
+						this.options.onEvent?.({ type: 'cut', progress: this.cutTo });
+					} else if (!this.slicing && this.cutTo > this.cutFrom) {
+						const mid = (this.cutFrom + this.cutTo) / 2;
+						this.cutFrom = lerp(this.cutFrom, mid, 0.15);
+						this.cutTo = lerp(this.cutTo, mid, 0.15);
+						if (this.cutTo - this.cutFrom < 0.01) this.cutFrom = this.cutTo = 0;
+					}
+				}
+				hero.mesh.setSlice(1, this.cutFrom, this.cutTo);
+				const span = this.cutTo - this.cutFrom;
+				if (span >= SLICE_DONE || (this.finishing && this.t >= SECONDS.finishCut)) this.tear();
+				break;
+			}
+			case 'tearing': {
+				if (!hero) break;
+				const k = clamp01(this.t / SECONDS.tearing);
+				const at = this.mouth(hero);
+				hero.mesh.tear = k * k * (3 - 2 * k);
+				hero.mesh.setOpen(clamp01(k * 5));
+				hero.offset.rz += (1 - k) * Math.sin(this.clock * 70) * 0.03;
+				this.setGlow(at.x, at.y, tier, 1.1, 0.5 + 0.5 * k, PACK_H * home.s * 3.2);
+				this.light.strength = bell(Math.min(1, k * 1.4)) * 1.1 + 0.25 * k;
+				if (k >= 1 && card) {
+					card.mesh.visible = true;
+					this.setPhase('rising');
+				}
+				break;
+			}
+			case 'rising': {
+				if (!hero || !card) break;
+				const k = clamp01(this.t / SECONDS.rising);
+				hero.mesh.tear = 1;
+				card.jump(
+					pose({
+						x: hero.pose.x,
+						y: hero.pose.y + lerp(0.04, -0.5, easeOut(k)) * PACK_H * hero.pose.s,
+						s: hero.pose.s * CARD_IN_PACK,
+						rx: sway.x * 0.8,
+						ry: sway.y * 0.9,
+					}),
+				);
+				card.turn = Math.PI;
+				this.applyRarity(0, 0);
+				const at = this.mouth(hero);
+				this.setGlow(at.x, at.y, tier, 0.45, 1, PACK_H * home.s * 3.2);
+				if (k >= 1) this.setPhase('settle');
+				break;
+			}
+			case 'settle': {
+				if (!hero || !card) break;
+				const k = clamp01(this.t / SECONDS.settle);
+				const e = easeInOut(k);
+				const from = pose({
+					x: home.x,
+					y: home.y - 0.5 * PACK_H * home.s,
+					s: home.s * CARD_IN_PACK,
+				});
+				card.jump(
+					pose({
+						x: lerp(from.x, cardHome.x, e),
+						y: lerp(from.y, cardHome.y, e),
+						s: lerp(from.s, cardHome.s, e),
+						rx: sway.x * 0.8,
+						ry: sway.y * 0.9,
+						lift: bell(k) * CARD_W * 0.12,
+					}),
+				);
+				hero.jump(
+					pose({
+						...home,
+						y: home.y + easeOut(k * 1.5) * this.height * 0.9,
+						a: 1 - clamp01(k * 1.8),
+					}),
+				);
+				hero.offset.rx += sway.x * 0.8;
+				hero.offset.ry += sway.y * 0.9;
+				hero.mesh.setOpen(1 - k);
+				this.setGlow(card.pose.x, card.pose.y, tier, 0.45 * (1 - k), 1, CARD_H * cardHome.s * 3);
+				if (k >= 1) {
+					hero.mesh.visible = false;
+					card.mesh.zIndex = 20;
+					this.teaseStep = -1;
+					this.setPhase('tease');
+				}
+				break;
+			}
+			case 'tease': {
+				if (!card) break;
+				const rank = this.rank();
+				const step = Math.min(rank, Math.floor(this.t / SECONDS.teaseBeat));
+				const into = this.t / SECONDS.teaseBeat - step;
+				const look = this.looks[step];
+				if (step !== this.teaseStep) {
+					this.teaseStep = step;
+					if (step > 0 && look) {
+						this.flashSprite.tint = look.tint;
+						this.flash = Math.max(this.flash, 0.36 + 0.16 * step);
+						this.shake = Math.max(this.shake, 0.2 + step * 0.1);
+						this.burst(
+							cardHome.x,
+							cardHome.y,
+							look.tint,
+							16 + step * 10,
+							520,
+							CARD_W * cardHome.s * 0.8,
+						);
+						this.options.onEvent?.({ type: 'teased', step, rarity: look.id });
+					}
+				}
+				const punch = bell(Math.min(1, into * 2.2));
+				this.applyRarity(step, punch);
+				card.target = cardHome;
+				card.offset.rx += sway.x;
+				card.offset.ry += sway.y;
+				card.offset.rz += Math.sin(this.clock * 0.7) * 0.015;
+				card.offset.lift += punch * CARD_W * (step > 0 ? 0.14 : 0.04);
+				this.setGlow(
+					cardHome.x,
+					cardHome.y,
+					look?.tint ?? 0xffffff,
+					step > 0 ? punch * 0.5 + 0.12 * step : 0.08,
+					1,
+					CARD_H * cardHome.s * 3,
+				);
+				if (this.t >= (rank === 0 ? 0.6 : rank + 1) * SECONDS.teaseBeat) this.setPhase('ready');
+				break;
+			}
+			case 'ready': {
+				if (!card) break;
+				const rank = this.rank();
+				const pulse = 0.5 + 0.5 * Math.sin(this.clock * 4);
+				this.applyRarity(rank, pulse * 0.35);
+				card.target = cardHome;
+				card.offset.rx += sway.x;
+				card.offset.ry += sway.y;
+				card.offset.rz += Math.sin(this.clock * 0.7) * 0.015;
+				card.offset.lift += pulse * CARD_W * 0.02;
+				this.setGlow(
+					cardHome.x,
+					cardHome.y,
+					this.looks[rank]?.tint ?? 0xffffff,
+					0.08 + 0.12 * rank + 0.05 * pulse,
+					1,
+					CARD_H * cardHome.s * 3,
+				);
+				if (this.auto && this.t > 0.3) this.setPhase('flipping');
+				break;
+			}
+			case 'flipping': {
+				if (!card) break;
+				const k = clamp01(this.t / SECONDS.flipping);
+				card.turn = lerp(Math.PI, 0, easeOut(k) + Math.sin(k * Math.PI) * 0.06);
+				card.target = cardHome;
+				card.offset.rx += sway.x;
+				card.offset.ry += sway.y;
+				card.offset.lift += bell(k) * CARD_W * 0.35;
+				if (k >= 1) this.land();
+				break;
+			}
+			case 'shown': {
+				if (!card) break;
+				const rank = this.rank();
+				card.target = cardHome;
+				card.offset.y += breathe * 3 * cardHome.s;
+				card.offset.rx += sway.x;
+				card.offset.ry += sway.y;
+				this.setGlow(
+					cardHome.x,
+					cardHome.y,
+					this.looks[rank]?.tint ?? 0xffffff,
+					0.12 + 0.1 * rank + 0.5 * Math.exp(-this.t * 3),
+					1,
+					CARD_H * cardHome.s * 3,
+				);
+				break;
+			}
+		}
+	}
+
+	private stepResult(): void {
+		const card = this.card;
+		if (!card || card.leaving >= 0) return;
+		const rank = this.rank();
+		card.target = this.slotPose('card', CARD_W, CARD_H, 0.86);
+		card.offset.y += Math.sin(this.clock * 1.4) * 3 * card.pose.s;
+		card.offset.rx += this.tilt.x;
+		card.offset.ry += this.tilt.y;
+		this.setGlow(
+			card.pose.x,
+			card.pose.y,
+			this.looks[rank]?.tint ?? 0xffffff,
+			0.14 + 0.07 * rank,
+			1,
+			CARD_H * card.pose.s * 2.8,
+		);
+		this.bonus.forEach((item, i) => {
+			if (item.delay > 0) {
+				item.jump(pose({ ...card.pose, s: 0.05, a: 0 }));
+				return;
+			}
+			item.target = this.slotPose(`bonus:${item.id}`, PACK_W, PACK_H, 0.9);
+			item.offset.y += Math.sin(this.clock * 1.5 + i * 1.9) * 3 * item.pose.s;
+			item.offset.ry += this.tilt.y * 0.9 + Math.sin(this.clock * 0.9 + i * 2.3) * 0.14;
+			item.offset.rx += this.tilt.x * 0.7;
+		});
+	}
+
+	private arm(): void {
+		this.cutFrom = this.cutTo = 0;
+		this.finishing = false;
+		this.setPhase('armed');
+	}
+
+	private tear(): void {
+		const hero = this.hero;
+		if (!hero) return;
+		const at = this.mouth(hero);
+		const hot = mixColor(hero.color, 0xffffff, 0.45);
+		this.slicing = this.finishing = false;
+		this.sparks.trailAt(0, 0, false, this.spark, hot);
+		hero.mesh.setSlice(0, 0, 1);
+		hero.mesh.setOpen(0, hot);
+		this.sparks.burst(at.x, at.y, {
+			texture: this.spark,
+			color: hot,
+			count: 80,
+			speed: 900 * hero.pose.s,
+			angleMin: 200,
+			angleMax: 340,
+			width: PACK_W * hero.pose.s * 0.9,
+			height: 8,
+			gravity: 1100,
+			life: 1,
+		});
+		this.flashSprite.tint = hot;
+		this.flash = 1;
+		this.shake = 0.8;
+		this.options.onEvent?.({ type: 'sliced' });
+		this.setPhase('tearing');
+	}
+
+	private land(): void {
+		const card = this.card;
+		if (!card) return;
+		const rank = this.rank();
+		const look = this.looks[rank];
+		card.turn = 0;
+		this.applyRarity(rank, 0);
+		if (look && rank > 0) {
+			this.flashSprite.tint = look.tint;
+			this.flash = Math.max(this.flash, 0.4 + rank * 0.24);
+			this.shake = Math.max(this.shake, 0.25 + rank * 0.14);
+			this.burst(
+				card.pose.x,
+				card.pose.y,
+				look.tint,
+				24 + rank * 22,
+				700 + rank * 120,
+				CARD_W * card.pose.s * 0.8,
+			);
+		}
+		this.setPhase('shown');
+		this.options.onEvent?.({ type: 'revealed' });
+		this.finishPlay();
+	}
+
+	private finishPlay(): void {
+		this.resolvePlay?.();
+		this.resolvePlay = undefined;
+	}
+
+	/** The pack that was opened leaves the stage: a tier pack goes back to the shelf whole. */
+	private dropHero(): void {
+		const hero = this.hero;
+		if (!hero) return;
+		this.sparks.trailAt(0, 0, false, this.spark, 0xffffff);
+		if (this.heroFromShelf) {
+			hero.mend();
+			hero.jump(pose({ ...hero.pose, y: this.height + PACK_H, a: 1 }));
+		} else if (this.phase === 'enter' || this.phase === 'armed' || this.phase === 'unmask') {
+			hero.target = pose({ ...hero.pose, y: this.height + PACK_H });
+			this.leaving.push(hero);
+		} else hero.dispose();
+		this.hero = undefined;
+	}
+
+	private dismissResult(): void {
+		const card = this.card;
+		if (card && card.leaving < 0) {
+			card.leaving = 0;
+			card.rate = 9;
+			card.target = pose({ x: this.width * 0.95, y: -CARD_H * 0.1, s: 0.05, rz: 0.6 });
+		}
+		for (const item of this.bonus) {
+			item.target = pose({ ...item.pose, y: this.height + PACK_H });
+			item.rate = 5;
+			item.mesh.visible = item.delay <= 0;
+			item.delay = 0;
+			this.leaving.push(item);
+		}
+		this.bonus = [];
+	}
+
+	/* ───────────── input ───────────── */
+
+	/** The pointer on the pack's cut line: 0 at its left end, 1 at its right. */
+	private along(event: PointerEvent): number {
+		const hero = this.hero;
+		if (!hero) return 0;
+		const rect = this.canvas.getBoundingClientRect();
+		return clamp01((event.clientX - rect.left - hero.pose.x) / (PACK_W * hero.pose.s) + 0.5);
+	}
+
+	private readonly onDown = (event: PointerEvent): void => {
+		this.tilt.idle = 0;
+		if (this.phase === 'armed' && !this.autoCut && !this.finishing) {
+			this.slicing = true;
+			this.sliceAnchor = this.along(event);
+			this.cutFrom = this.cutTo = this.sliceAnchor;
+			return;
+		}
+		if (this.phase === 'ready') this.setPhase('flipping');
+	};
+
+	private readonly onMove = (event: PointerEvent): void => {
+		const rect = this.canvas.getBoundingClientRect();
+		this.tilt.idle = 0;
+		this.tilt.ty = clamp01((event.clientX - rect.left) / rect.width) * 0.8 - 0.4;
+		this.tilt.tx = 0.26 - clamp01((event.clientY - rect.top) / rect.height) * 0.52;
+		const hero = this.hero;
+		if (!this.slicing || this.phase !== 'armed' || !hero) return;
+		const u = this.along(event);
+		this.cutFrom = Math.min(this.sliceAnchor, u);
+		this.cutTo = Math.max(this.sliceAnchor, u);
+		this.options.onEvent?.({ type: 'cut', progress: this.cutTo - this.cutFrom });
+		const at = this.mouth(hero);
+		this.sparks.trailAt(
+			at.x + (u - 0.5) * PACK_W * hero.pose.s,
+			at.y,
+			true,
+			this.spark,
+			mixColor(hero.color, 0xffffff, 0.5),
+		);
+	};
+
+	private readonly onUp = (): void => {
+		if (!this.slicing) return;
+		this.slicing = false;
+		this.sparks.trailAt(0, 0, false, this.spark, 0xffffff);
+		if (this.phase === 'armed' && this.cutTo - this.cutFrom >= SLICE_KEEP) {
+			this.finishing = true;
+			this.t = 0;
+		}
+	};
+
+	private readonly onOrientation = (event: DeviceOrientationEvent): void => {
+		if (event.beta === null || event.gamma === null) return;
+		this.tilt.idle = 0;
+		this.tilt.ty = Math.max(-0.4, Math.min(0.4, event.gamma / 60));
+		this.tilt.tx = Math.max(-0.26, Math.min(0.26, -(event.beta - 50) / 80));
+	};
+}
+
+export const mountPackStage2d = async (
+	host: HTMLElement,
+	options: StageOptions,
+): Promise<PackStage2d> => {
+	const app = new Application();
+	await app.init({
+		backgroundAlpha: 0,
+		antialias: true,
+		resolution: options.quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+		autoDensity: true,
+		preference: 'webgl',
+	});
+	return new PackStage2d(app, host, options);
+};
