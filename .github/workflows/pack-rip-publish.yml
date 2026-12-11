@@ -17,7 +17,7 @@ on:
     branches: [main]
     paths:
       - apps/pack-rip/**
-      - packages/engine-3d/**
+      - packages/pixi-svelte/src/lib/packReveal/**
       - .github/workflows/pack-rip-publish.yml
   workflow_dispatch:
 

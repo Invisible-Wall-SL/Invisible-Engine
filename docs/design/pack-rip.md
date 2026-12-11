@@ -9,7 +9,7 @@
 ## 1. What it is
 
 - **A carousel of price tiers** (Core €5 · Rare €10 · Epic €20 · Mythic €50 · Apex €100): the
-  packs themselves, in 3D, dragged left and right. The one in the middle is the one on offer.
+  packs themselves, shaded as foil, dragged left and right. The one in the middle is the one on offer.
 - **One opening = one reward budget**, decided by the backend, split into **one card + 0–3 won
   packs**. A won pack comes out as a sealed **mystery pack**; it turns once to show a pack of a
   **strictly higher tier**, which opens in turn (recursively), free.
@@ -18,23 +18,23 @@
   flies off, light and sparks pour out, the card rises out of the pack back first, its back climbs
   the rarity ladder (colour, ring, sound, one step at a time), a tap flips it, and the face lands
   with its foil.
-- **After it**: the card beside its value and its won packs, "Open next pack" as the main button
+- **After it**: the card with its won packs right next to it as it lands, its value, "Open next pack" as the main button
   while any pack is waiting, the collection (cards, session totals, unopened packs). Skip, turbo
   (opens by itself, faster), sound.
 
-One full-screen 3D scene carries all of it; the page's HTML is only the text and the buttons on top.
+One full-screen canvas of shaded 2D meshes carries all of it; the page's HTML is only the text and the buttons on top.
 There is no flat pack or card picture anywhere in the flow (the collection's thumbnails aside).
 
 ## 2. Pieces
 
-| Piece                                                                                                    | Home                                                         |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| The page (Svelte 5 + Vite, its own build)                                                                | `apps/pack-rip`                                              |
-| The contract: `PackRipBackend` (`tiers()`, `open({ tierId, fromBonusPack })` → `Opening`), `CardRecord`  | `apps/pack-rip/src/types.ts`                                 |
-| The mock backend: the prototype's rules and its five demo scenarios, the owner's three placeholder cards | `apps/pack-rip/src/mockBackend.ts`                           |
-| The theme (everything an artist owns) and the stand-in art painted when it names no image                | `apps/pack-rip/src/theme.ts`, `art.ts`, `public/theme/`      |
-| The sounds, synthesised (no audio files)                                                                 | `apps/pack-rip/src/sound.ts`                                 |
-| The 3D stage (three.js plugin): `PackStage3d`                                                            | `packages/engine-3d/src/packReveal` (`engine-3d/packReveal`) |
+| Piece                                                                                                    | Home                                                     |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| The page (Svelte 5 + Vite, its own build)                                                                | `apps/pack-rip`                                          |
+| The contract: `PackRipBackend` (`tiers()`, `open({ tierId, fromBonusPack })` → `Opening`), `CardRecord`  | `apps/pack-rip/src/types.ts`                             |
+| The mock backend: the prototype's rules and its five demo scenarios, the owner's three placeholder cards | `apps/pack-rip/src/mockBackend.ts`                       |
+| The theme (everything an artist owns) and the stand-in art painted when it names no image                | `apps/pack-rip/src/theme.ts`, `art.ts`, `public/theme/`  |
+| The sounds, synthesised (no audio files)                                                                 | `apps/pack-rip/src/sound.ts`                             |
+| The stage: `PackStage2d`, built on the Pixi pack reveal's meshes (`PackMesh`, `CardMesh`, `LightBurst`)  | `apps/pack-rip/src/stage2d.ts`, `pixi-svelte/packReveal` |
 
 **The page lays out, the stage fits.** The page names rectangles of its own layout (`setSlot`:
 `shelf`, `hero`, `card`, `bonus:<id>`) and the stage fits its packs and its card into them, so CSS
@@ -62,22 +62,22 @@ optional `balance` on every answer, `{ error: { code, message } }` on failure.
 
 ## 4. Art and authoring
 
-The page draws only what the theme names: per tier a wrapper image (`packArt`, 300:440, the whole
+The page draws only what the theme names: per tier a wrapper image (`packArt`, 300:528, the whole
 front) and a colour, a card back (`cardBack`, 255:361), the mystery pack's wrapper
 (`mysteryPackArt`), the rarity ladder (id, label, colour, foil `none|glitter|metal|holo`, glow), the
-page's colours and words. The wrapper image is wrapped on the 3D pack: the foil's creases, its
-crimped seals and its reflections are the stage's, so flat art is enough. `theme/theme.json` next to the page (or `?theme=<url>`) overrides any
+page's colours and words. The wrapper image is drawn on the bent pack mesh: the pillow, the crinkle and the
+shine are the stage's, so flat art is enough (transparent pixels cut the pinked edge). `theme/theme.json` next to the page (or `?theme=<url>`) overrides any
 of it; an unset wrapper or back is painted from the tier colour, so a theme with no images still
 plays. Card faces are NOT theme art: they come from the backend's database as URLs (served with
 CORS headers, since WebGL draws them).
 
-## 5. Why 3D, and why a plugin
+## 5. Why shaded 2D, not 3D
 
-The owner chose between bitmaps-with-shaders and full 3D once it was clear this is its own app:
-full 3D (real lighting, foil that mirrors a studio, bloom, a pack with volume) is the funmachine
-look, and the in-slot constraint that made 2D necessary does not apply. three.js stays in
-`engine-3d` (`check:three-owner`), reached only by this page's dynamic import, so no slot runtime
-carries it.
+The page was rebuilt once as a full three.js scene (2026-12-11, `engine-3d/packReveal`). The owner
+preferred the art of the earlier shaded 2D pack reveal (`pixi-svelte/packReveal`: a mesh bent into a
+pillow, lit as crinkled foil, turned in perspective), so the page draws every pack and card with
+those meshes, and they turn under the pointer and with the carousel's drag. The pack is 20% taller
+than the first one (300:528), the shape of a real card pack.
 
 ## 6. Not in scope
 

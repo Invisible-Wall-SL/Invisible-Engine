@@ -1,9 +1,9 @@
 import { tierTheme, type PackRipTheme } from './theme';
 import type { PackTier } from './types';
 
-/** The size the stand-in art is painted at: a wrapper is 300:440, a card 255:361. */
+/** The size the stand-in art is painted at: a wrapper is 300:528, a card 255:361. */
 const PACK_W = 600;
-const PACK_H = 880;
+const PACK_H = 1056;
 const CARD_W = 510;
 const CARD_H = 722;
 
@@ -61,20 +61,42 @@ const emblem = (g: CanvasRenderingContext2D, x: number, y: number, size: number)
 	g.restore();
 };
 
-/** The two crimped seals of a wrapper: bare film with a hint of the ink. */
+/** The two crimped seals of a wrapper: ribbed bare foil with a hint of the ink, pinked at the edge. */
 const seals = (g: CanvasRenderingContext2D, color: string) => {
-	const crimp = PACK_H * 0.07;
+	const crimp = PACK_H * 0.058;
 	for (const y of [0, PACK_H - crimp]) {
 		const band = g.createLinearGradient(0, y, 0, y + crimp);
-		band.addColorStop(0, ink(color, 0.62));
-		band.addColorStop(0.5, ink(color, 0.4));
-		band.addColorStop(1, ink(color, 0.55));
+		band.addColorStop(0, '#f3f5fa');
+		band.addColorStop(0.5, '#aab0c2');
+		band.addColorStop(1, '#e4e7f0');
 		g.fillStyle = band;
 		g.fillRect(0, y, PACK_W, crimp);
+		g.fillStyle = ink(color, 0.6, 0.22);
+		g.fillRect(0, y, PACK_W, crimp);
+		for (let x = 0; x < PACK_W; x += 10) {
+			g.fillStyle = 'rgba(20,24,40,0.2)';
+			g.fillRect(x, y, 3, crimp);
+			g.fillStyle = 'rgba(255,255,255,0.5)';
+			g.fillRect(x + 5, y, 2, crimp);
+		}
 	}
-	g.fillStyle = 'rgba(0,0,0,0.22)';
-	g.fillRect(0, crimp - 3, PACK_W, 3);
-	g.fillRect(0, PACK_H - crimp, PACK_W, 3);
+	g.fillStyle = 'rgba(0,0,0,0.3)';
+	g.fillRect(0, crimp - 3, PACK_W, 4);
+	g.fillRect(0, PACK_H - crimp - 1, PACK_W, 4);
+	const tooth = PACK_W / 30;
+	g.save();
+	g.globalCompositeOperation = 'destination-out';
+	g.beginPath();
+	for (let x = 0; x < PACK_W; x += tooth) {
+		g.moveTo(x, 0);
+		g.lineTo(x + tooth / 2, tooth * 0.55);
+		g.lineTo(x + tooth, 0);
+		g.moveTo(x, PACK_H);
+		g.lineTo(x + tooth / 2, PACK_H - tooth * 0.55);
+		g.lineTo(x + tooth, PACK_H);
+	}
+	g.fill();
+	g.restore();
 };
 
 /** Chevrons that run down the wrapper and meet in the middle, in a darker ink. */
