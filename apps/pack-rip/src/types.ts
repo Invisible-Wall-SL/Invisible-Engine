@@ -52,39 +52,3 @@ export interface PackRipBackend {
 	/** Buy and open a pack of `tierId`, or open the bonus pack `fromBonusPack` (its tier is the server's). */
 	open(request: { tierId: string; fromBonusPack?: string }): Promise<Opening>;
 }
-
-/** What one rip needs to draw: the pack's look and the card it ends on. */
-export type RipRequest = {
-	tier: PackTier;
-	packArt: HTMLCanvasElement | HTMLImageElement;
-	cardBack: HTMLCanvasElement | HTMLImageElement;
-	card: CardRecord;
-	face: HTMLImageElement | HTMLCanvasElement;
-	/** The tier's colour, `#rrggbb`: the light that pours out of the pack. */
-	color: string;
-};
-
-export type RipEvent =
-	| { type: 'sliced' }
-	| { type: 'teased'; step: number; rarity: string }
-	| { type: 'revealed' }
-	| { type: 'hint'; text: string };
-
-/**
- * Draws the rip: the pack, the slice, the tease and the flip, in a canvas inside `host`. Two
- * implementations share it — the Pixi one (`renderers/pixi.ts`, the same drawing slot games use)
- * and the three.js plugin (`renderers/three.ts` → `engine-3d/packReveal`).
- */
-export interface RipRenderer {
-	readonly id: '2d' | '3d';
-	/** Plays one rip and resolves once the card has been turned face up. */
-	play(request: RipRequest, onEvent: (event: RipEvent) => void): Promise<void>;
-	/** Jump to the card. */
-	skip(): void;
-	/** Every beat is divided by this (turbo). */
-	setSpeed(speed: number): void;
-	resize(width: number, height: number): void;
-	destroy(): void;
-}
-
-export type RipRendererFactory = (host: HTMLElement) => Promise<RipRenderer>;
