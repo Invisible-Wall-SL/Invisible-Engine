@@ -757,7 +757,7 @@ export class PackStage2d implements PackStage {
 
 	/** How far the open pack has come toward the eye after `steps` rarity steps, in its own px. */
 	private heroLift(steps: number): number {
-		return Math.max(0, steps) * PACK_H * 0.11;
+		return Math.max(0, steps) * PACK_H * 0.09;
 	}
 
 	private mouth(hero: PackItem): { x: number; y: number } {
@@ -841,18 +841,18 @@ export class PackStage2d implements PackStage {
 				this.setGlow(at.x, at.y, tier, 1.1, 0.5 + 0.5 * k, PACK_H * home.s * 3.2);
 				this.light.strength = bell(Math.min(1, k * 1.4)) * 1.1 + 0.25 * k;
 				if (k >= 1 && card) {
-					this.teaseStep = 0;
-					this.setPhase(this.rank() > 0 ? 'tease' : 'rising');
+					this.teaseStep = -1;
+					this.setPhase('tease');
 				}
 				break;
 			}
 			case 'tease': {
-				// The open pack climbs the rarity ladder before the card shows: one beat per step, each a
-				// shake, a flash and the light turning that rarity's colour, the pack a little closer.
+				// The open pack climbs the rarity ladder before the card shows, from common up: one beat per
+				// step, each a shake, a flash and the light turning that rarity's colour, the pack closer.
 				if (!hero) break;
 				const rank = this.rank();
-				const step = Math.min(rank, Math.floor(this.t / SECONDS.teaseBeat) + 1);
-				const into = this.t / SECONDS.teaseBeat - (step - 1);
+				const step = Math.min(rank, Math.floor(this.t / SECONDS.teaseBeat));
+				const into = this.t / SECONDS.teaseBeat - step;
 				const look = this.looks[step];
 				const at = this.mouth(hero);
 				if (step !== this.teaseStep && look) {
@@ -878,7 +878,7 @@ export class PackStage2d implements PackStage {
 				const rattle = Math.max(0, 1 - into * 1.6);
 				hero.mesh.tear = 1;
 				hero.mesh.setOpen(0.8 + punch * 0.6, look?.tint);
-				hero.offset.lift += this.heroLift(step - 1 + easeOut(into * 2.5));
+				hero.offset.lift += this.heroLift(step + easeOut(into * 2.5));
 				hero.offset.rz += rattle * Math.sin(this.clock * 62) * (0.03 + 0.008 * step);
 				hero.offset.x += rattle * Math.sin(this.clock * 85) * (3 + step) * home.s;
 				this.setGlow(
@@ -891,14 +891,14 @@ export class PackStage2d implements PackStage {
 					0.5 + 0.1 * step,
 				);
 				this.light.color = mixColor(this.light.color, look?.tint ?? tier, 0.35);
-				if (this.t >= rank * SECONDS.teaseBeat + 0.15) this.setPhase('rising');
+				if (this.t >= (rank + 1) * SECONDS.teaseBeat + 0.1) this.setPhase('rising');
 				break;
 			}
 			case 'rising': {
 				if (!hero || !card) break;
 				const k = clamp01(this.t / SECONDS.rising);
 				const rank = this.rank();
-				const lift = this.heroLift(rank);
+				const lift = this.heroLift(rank + 1);
 				hero.mesh.tear = 1;
 				hero.offset.lift += lift;
 				card.mesh.visible = true;
@@ -924,7 +924,7 @@ export class PackStage2d implements PackStage {
 				const k = clamp01(this.t / SECONDS.settle);
 				const e = easeInOut(k);
 				const rank = this.rank();
-				const lift = this.heroLift(rank) * (1 - e);
+				const lift = this.heroLift(rank + 1) * (1 - e);
 				const from = pose({
 					x: home.x,
 					y: home.y - 0.5 * PACK_H * home.s,
