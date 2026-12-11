@@ -23,7 +23,9 @@ attachment's matrix, rig units, y up). Per part this makes:
    outline (alpha 1–127, in no part) joins the
    part beside it. Taken glasses take their frame from the head first (`glasses_frame`: the rims
    round the lenses, which the cut leaves in the head), and the head reports which of the face's
-   features it hides (`face_hidden`), for its GPU redraw to name.
+   features it hides (`face_hidden`), for its GPU redraw to name. A prop seen through (`lens_of`:
+   glasses, unless the author says otherwise) has its lens rebuilt as its tint at an opacity
+   (`see_through`), so the part behind it shows through and what the frame drew behind it does not.
 2. **A canvas centred on its bone, turned to rest** (§4.5): image-up is the bone's up at setup and
    1 px is 1 rig unit, warped from the frame through the inverse of the attachment's matrix — so the
    rig posed as the frame draws the frame again. Untrimmed: the template places every image centred
@@ -125,6 +127,30 @@ RIM = 4
 # none, the fifth a faint clear temple arm, and the brows lost their lower edge only (the head is told
 # to paint them). Sized by the glasses, not the face: a frame with no face tracked cuts them the same.
 FRAME_RING = 0.035
+# A prop seen through (glasses' lenses, a visor: `lens_of`) shows the part behind it as the frame
+# drew it, the eyes in tinted lenses (the owner's NellyRigtest frame 80, 2026-12-11): over the head
+# redrawn with its eyes open, two pairs of eyes. Its lens is what the cut found of it (the
+# segmenter's and SAM's mask, before the glasses take their frame) less anything thinner than
+# LENS_OPEN of the prop's short side (the bridge, a temple arm) and LENS_RIM px in from its edge (the
+# rim's inner edge, kept as drawn); at least LENS_MIN_PX of it, else the prop is left as cut.
+LENS_OPEN = 0.08
+LENS_RIM = 1
+LENS_MIN_PX = 40
+# The lens's tint: a plane per channel fitted over it LENS_PASSES times, each dropping what lies more
+# than LENS_TRIM robust deviations off it (the eyes, a brow seen through), so a lens's own shading
+# (darker at its top) stays and nothing behind it does.
+LENS_PASSES = 4
+LENS_TRIM = 2.5
+# What the lens is seen over: the host's own pixels within LENS_SKIN of the prop's width round it (at
+# least LENS_SKIN_PX of them), their median colour. The lens is drawn so that over that skin it shows
+# the frame's colour, and its opacity, unless the author sets one, is the least that does
+# (a lens darker than the skin behind it in some channel needs that much of it), within LENS_OPACITY.
+LENS_SKIN = 0.1
+LENS_SKIN_PX = 20
+LENS_OPACITY = (0.3, 0.95)
+# A prop's `lens` in the cut: "auto", an opacity (LENS_SET's range), or "off"; one with none is seen
+# through when it is glasses.
+LENS_SET = (0.05, 1.0)
 # The face's features as the face mesh places them: one whose points a head's occluded pixels cover
 # any of is named to its redraw (`face_hidden`). Any, not a share: a hand over a mouth covers its
 # corner, 2 of the mouth's 12 points on the owner's frame, and the lips go on under it.
@@ -360,6 +386,82 @@ def glasses_frame(masks: dict, hosts: dict) -> None:
         take = masks[host] & near
         masks[prop] = masks[prop] | take
         masks[host] = masks[host] & ~take
+
+
+def lens_of(prop: dict) -> float | str | None:
+    """How a prop is seen through (`LENS_SET`): "auto", the author's opacity, or None when it is
+    not; its `lens` in the cut, else "auto" for glasses. Anything else it says is read as none said."""
+    v = prop.get("lens")
+    if v == "off":
+        return None
+    if v == "auto":
+        return "auto"
+    if _finite(v) and LENS_SET[0] <= v <= LENS_SET[1]:
+        return float(v)
+    return "auto" if prop["name"].startswith("prop_glasses") else None
+
+
+def lens_skin(rgba: np.ndarray, prop: np.ndarray, host: np.ndarray) -> np.ndarray | None:
+    """The colour a see-through prop is seen over: the median of its host's own pixels within LENS_SKIN
+    of its width round it, or None when fewer than LENS_SKIN_PX of them show."""
+    if not prop.any():
+        return None
+    ys, xs = np.nonzero(prop)
+    reach = LENS_SKIN * float(max(np.ptp(xs), np.ptp(ys)) + 1)
+    near = cv2.distanceTransform((~prop).astype(np.uint8), cv2.DIST_L2, 5) <= reach
+    round_it = near & ~prop & host & (rgba[..., 3] > 127)
+    if int(round_it.sum()) < LENS_SKIN_PX:
+        return None
+    return np.median(rgba[round_it][:, :3].astype(np.float64), axis=0)
+
+
+def see_through(img: np.ndarray, lens: np.ndarray, opacity: float | str,
+                skin: np.ndarray | None) -> tuple[np.ndarray, dict | None]:
+    """A see-through prop's canvas with its lens (`lens`: what the cut found of it there) rebuilt as
+    its tint at `opacity` ("auto": the least that keeps the frame's colour over `skin`), so the part
+    behind shows through it and nothing the frame drew behind it does; every other pixel as it was.
+    Also its report: the opacity, whether it was found, the lens's pixels and its mean tint. A prop
+    with no lens left to find is returned as it was, with None."""
+    shown = img[..., 3] > 127
+    m = lens & shown
+    if not m.any():
+        return img, None
+    ys, xs = np.nonzero(shown)
+    r = max(1, round(LENS_OPEN * (min(np.ptp(ys), np.ptp(xs)) + 1)))
+    disk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, disk)
+    m = cv2.erode(m, np.ones((2 * LENS_RIM + 1,) * 2, np.uint8)).astype(bool)
+    if int(m.sum()) < LENS_MIN_PX:
+        return img, None
+    ys, xs = np.nonzero(m)
+    rgb = img[ys, xs, :3].astype(np.float64)
+    X = np.c_[xs, ys, np.ones(len(xs))]
+    keep = np.ones(len(xs), bool)
+    for _ in range(LENS_PASSES):
+        coef = np.linalg.lstsq(X[keep], rgb[keep], rcond=None)[0]
+        res = (rgb - X @ coef).mean(axis=1)
+        mid = float(np.median(res[keep]))
+        spread = 1.4826 * float(np.median(np.abs(res[keep] - mid))) + 1e-6
+        nxt = np.abs(res - mid) <= LENS_TRIM * spread
+        if int(nxt.sum()) < 3:
+            break
+        keep = nxt
+    tint = X @ coef
+    mean = tint.mean(axis=0)
+    found = opacity == "auto"
+    if not found:
+        a = float(opacity)
+    elif skin is None:
+        a = LENS_OPACITY[1]
+    else:
+        need = max(1.0 - float(mean[c]) / max(float(skin[c]), 1.0) for c in range(3))
+        a = min(max(need, LENS_OPACITY[0]), LENS_OPACITY[1])
+    colour = tint if skin is None else (tint - (1.0 - a) * skin) / a
+    out = img.copy()
+    out[ys, xs, :3] = np.clip(np.rint(colour), 0, 255).astype(np.uint8)
+    out[ys, xs, 3] = np.clip(np.rint(a * img[ys, xs, 3].astype(np.float64)), 0, 255).astype(np.uint8)
+    return out, {"opacity": round(a, 3), "auto": found, "px": int(m.sum()),
+                 "tint": [round(float(c)) for c in mean]}
 
 
 def face_hidden(occluded: np.ndarray, j: dict) -> list[str]:
@@ -838,6 +940,28 @@ def cpu_fill(rgb: np.ndarray, known: np.ndarray, guide: np.ndarray | None = None
 FILL = {"cpu": cpu_fill}
 
 
+def to_canvas(shape, m: list[float], k: float, origin, size: tuple[int, int]):
+    """What takes an array the frame's size (`shape`) onto a part's canvas, as its image is: through
+    the inverse of its matrix, averaged down first below AREA_BELOW rig units per frame pixel."""
+    A = canvas_map(m, k, origin, size)
+    shrink = None
+    if k < AREA_BELOW:
+        h, w = shape
+        shrink = (max(1, round(w * k)), max(1, round(h * k)))
+        fx, fy = shrink[0] / w, shrink[1] / h
+        A = np.array([[fx * A[0, 0], fx * A[0, 1], fx * (A[0, 2] + 0.5) - 0.5],
+                      [fy * A[1, 0], fy * A[1, 1], fy * (A[1, 2] + 0.5) - 0.5]])
+
+    def warp(x):
+        if shrink is not None:
+            x = cv2.resize(x, shrink, interpolation=cv2.INTER_AREA)
+        return cv2.warpAffine(x, A.astype(np.float32), size,
+                              flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+                              borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+
+    return warp
+
+
 def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin, fill: str):
     """The part's image: its own pixels and overlap from the frame, its occluded pixels filled, on a
     canvas centred on its attachment and turned to rest; its size; which of its pixels are the
@@ -865,25 +989,9 @@ def part_canvas(rgba: np.ndarray, layer: dict, m: list[float], k: float, origin,
         ex, got = extrude(rgba[..., :3], layer["vis"], occ & (inner <= RIM), pr)
         guide = np.dstack([ex.astype(np.float32) * got[..., None], got.astype(np.float32)])
     size = canvas_size(layer["whole"] | layer["edge"], m, k, origin)
-    A = canvas_map(m, k, origin, size)
+    warp = to_canvas(rgba.shape[:2], m, k, origin, size)
     src_a = np.dstack([pre, a_src])
     src_b = np.dstack([own.astype(np.float32), whole_a, occ.astype(np.float32)])
-    if k < AREA_BELOW:
-        h, w = rgba.shape[:2]
-        nw, nh = max(1, round(w * k)), max(1, round(h * k))
-        fx, fy = nw / w, nh / h
-        src_a = cv2.resize(src_a, (nw, nh), interpolation=cv2.INTER_AREA)
-        src_b = cv2.resize(src_b, (nw, nh), interpolation=cv2.INTER_AREA)
-        guide = cv2.resize(guide, (nw, nh), interpolation=cv2.INTER_AREA)
-        over = cv2.resize(over, (nw, nh), interpolation=cv2.INTER_AREA)
-        A = np.array([[fx * A[0, 0], fx * A[0, 1], fx * (A[0, 2] + 0.5) - 0.5],
-                      [fy * A[1, 0], fy * A[1, 1], fy * (A[1, 2] + 0.5) - 0.5]])
-
-    def warp(x):
-        return cv2.warpAffine(x, A.astype(np.float32), size,
-                              flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
-                              borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
-
     wa, wb, wg = warp(src_a), warp(src_b), warp(guide)
     a_c = wa[..., 3]
     col = np.where(a_c[..., None] > 1e-4, wa[..., :3] / np.maximum(a_c[..., None], 1e-4), 0)
@@ -946,6 +1054,9 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
         hosts = {p: into if h == part else h for p, h in hosts.items()}
     off = not_own(masks, cut_masks(original, cut, merge) if original is not None else None,
                   elsewhere)
+    # A see-through prop's lens is what the cut found of it, before glasses take their frame.
+    seen_through = {p["name"]: lens_of(p) for p in cut.get("props") or []}
+    lenses = {n: masks[n].copy() for n in hosts if seen_through.get(n) is not None}
     for m in (masks, edge_masks):
         glasses_frame(m, hosts)
     placed ={n: m for n, m in v["matrices"].items() if n not in elsewhere}
@@ -967,6 +1078,14 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             continue
         img, size, known[n], seen[n], rim[n] = part_canvas(rgba, layer, placed[n], v["scale"],
                                                            v["origin"], v["fill"])
+        lens = None
+        if n in lenses:
+            on = to_canvas(labels.shape, placed[n], v["scale"], v["origin"], size)
+            was = img
+            img, lens = see_through(img, on(lenses[n].astype(np.float32)) > 0.5, seen_through[n],
+                                    lens_skin(rgba, masks[n], masks[hosts[n]]))
+            redone = (img != was).any(axis=-1)
+            seen[n][redone] = img[redone]
         images[n] = img
         if n == "head":
             hides[n] = face_hidden(layer["occluded"], j)
@@ -990,6 +1109,7 @@ def make_parts(rgba: np.ndarray, labels: np.ndarray, cut: dict, track: dict, v: 
             "size": list(size),
             "cut_off": round(cut_off(n, j, w, h), 2),
             **({"prop": True, "host": hosts[n]} if n in hosts else {}),
+            **({"lens": lens} if lens else {}),
             **({"drawn_in": sorted(p for p, t in merge.items() if t == n)}
                if n in merge.values() else {}),
         }

@@ -11,6 +11,17 @@ export const JOB_ID = /^[a-z0-9][a-z0-9-]{5,63}$/;
 /** A prop the author adds is named `prop_` and a short lowercase name. */
 export const PROP_NAME = /^prop_[a-z0-9_]{1,40}$/;
 export const PROP_MOTIONS = ['rides', 'swings', 'off'] as const;
+/**
+ * How a prop is seen through (atlas-tool `rig_frame_parts.lens_of`): its lens rebuilt as its tint at
+ * an opacity — "auto" (the least that keeps the frame's tint), one in LENS_OPACITY — or "off". None
+ * set: glasses are, anything else is not.
+ */
+export const LENS_OPACITY = [0.05, 1] as const;
+export type PropLens = 'auto' | 'off' | number;
+export const isPropLens = (v: unknown): v is PropLens =>
+	v === 'auto' ||
+	v === 'off' ||
+	(typeof v === 'number' && v >= LENS_OPACITY[0] && v <= LENS_OPACITY[1]);
 
 /** What of a template the edits are checked against: its slots in draw order and its bones. */
 export interface CutTemplate {
@@ -30,8 +41,9 @@ export interface CutEdits {
 /**
  * The author's edits to a cut's props and per-part frames, checked against the cut and its
  * template, as a new cut (the one given is left as it is) and the other cuts it now takes parts
- * from (which the caller checks exist). Props: each one's ✓ / ✗, rides / swings / comes off and the
- * bone it hangs from (kept as the author's: `boneSet`); with `names`, props added (named, on the
+ * from (which the caller checks exist). Props: each one's ✓ / ✗, rides / swings / comes off, how it
+ * is seen through (`lens`) and the bone it hangs from (kept as the author's: `boneSet`); with
+ * `names`, props added (named, on the
  * part they are painted over: drawn just in front of it, after the arm's last finger on an arm) and
  * removed (their pixels already given back in the label map, so `relabelled` must be true when a
  * prop's index moves). Sources: a part (not a prop) to the job of another kept cut, or null.
@@ -92,6 +104,13 @@ export function applyCutEdits(
 			if (!PROP_MOTIONS.includes(raw.motion as (typeof PROP_MOTIONS)[number]))
 				return no('A prop rides, swings or comes off.');
 			p.motion = raw.motion as string;
+		}
+		if (raw.lens !== undefined) {
+			if (!isPropLens(raw.lens))
+				return no(
+					`A prop's lens is "auto", "off" or an opacity from ${LENS_OPACITY[0]} to ${LENS_OPACITY[1]}.`,
+				);
+			p.lens = raw.lens;
 		}
 		if (raw.bone !== undefined) {
 			const b = typeof raw.bone === 'string' ? bones.get(raw.bone) : undefined;

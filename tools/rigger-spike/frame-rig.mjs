@@ -729,6 +729,44 @@ function headCase(M, track) {
 	}));
 	return { r, rig, jaw, tol: ATTACH * dist(eyes, jaw) * r.scale, joints };
 }
+/**
+ * The head's drawing above its chin's line (across the face's axis, picture px) at rest: how many of
+ * its drawn vertices are weighted to a bone off the head (the neck), and how far the setup pose puts
+ * them from where the head's image bone carries them rigidly from the frame's pose (px). Zero and
+ * zero: the setup, and every pose turning the head on its neck, shows the face as drawn.
+ */
+function headAtRest(c, track) {
+	const [w, h] = CUT.size;
+	const F = track.face.landmarks.map((p) => [p[0] * w, p[1] * h]);
+	const chin = F[152];
+	const eyes = [0, 1].map((k) => [33, 133, 263, 362].reduce((s, n) => s + F[n][k], 0) / 4);
+	const up = [eyes[0] - chin[0], eyes[1] - chin[1]].map((v) => v / dist(eyes, chin));
+	const frame = c.rig.skel;
+	const setup = new RIG.Skeleton(frame.data);
+	setup.setToSetupPose();
+	setup.updateWorldTransform(RIG.Physics.update);
+	const [img, rest] = [corners(frame, 'head'), corners(setup, 'head')];
+	const onHead = new Set(['head']);
+	for (const b of frame.bones)
+		if (b.parent && onHead.has(b.parent.data.name)) onHead.add(b.data.name);
+	const att = frame.findSlot('head').getAttachment();
+	const [HF, HS] = [frame.findBone('head_image'), setup.findBone('head_image')];
+	let [n, offHead, worst] = [0, 0, 0];
+	for (let bi = 0, wi = 0, v = 0; bi < att.bones.length; v++) {
+		let share = 0;
+		for (let k = att.bones[bi++]; k > 0; k--, wi += 3)
+			if (onHead.has(frame.bones[att.bones[bi++]].data.name)) share += att.vertices[wi + 2];
+		const p = toFrame(c.r, img.v[v * 2], img.v[v * 2 + 1]);
+		const above = (p[0] - chin[0]) * up[0] + (p[1] - chin[1]) * up[1] > 0;
+		if (!above || alphaOn(img, { i: v, j: v, l: v, b1: 0, b2: 0 }) < 128) continue;
+		n++;
+		if (share < 1 - 1e-6) offHead++;
+		const l = HF.worldToLocal(new RIG.Vector2(img.v[v * 2], img.v[v * 2 + 1]));
+		const want = HS.localToWorld(new RIG.Vector2(l.x, l.y));
+		worst = Math.max(worst, dist([want.x, want.y], [rest.v[v * 2], rest.v[v * 2 + 1]]) / c.r.scale);
+	}
+	return { n, offHead, worst };
+}
 /** The farthest any part's drawn joint lies from its bone in `skel` (rig units), and which. */
 function jointDrift(c, skel) {
 	let worst = { d: 0, slot: '' };
@@ -893,8 +931,12 @@ const FEATURE_AT = {
 	jaw: [13, 14],
 	lip_lower: [15, 16],
 };
-/** The face bones the head's pixels ride (the eyes and lower lids carry no region of their own). */
-const FACE_RIDES = Object.keys(FEATURE_AT).filter((b) => !/^(eye|lid_lower)_/.test(b));
+/** The face bones the head's pixels ride (the eyes carry no region of their own). */
+const FACE_RIDES = [
+	...Object.keys(FEATURE_AT).filter((b) => !/^eye_/.test(b)),
+	'cheek_l',
+	'cheek_r',
+];
 const BROW_PTS = [
 	70, 63, 105, 66, 107, 46, 53, 52, 65, 55, 300, 293, 334, 296, 336, 276, 283, 282, 295, 285,
 ];
@@ -928,6 +970,9 @@ function faceZones(track) {
 	const F = track.face.landmarks.map((p) => [p[0] * w, p[1] * h]);
 	const mean = (ks) => [0, 1].map((c) => ks.reduce((s, k) => s + F[k][c], 0) / ks.length);
 	const nose = F[1];
+	// Each cheek's apple as the rig places it: under the eye's middle, at the nose tip's height.
+	F.cheek_l = [mean([33, 133])[0], nose[1]];
+	F.cheek_r = [mean([263, 362])[0], nose[1]];
 	const chin = F[152];
 	const M = mean([13, 14]);
 	const mouthW = dist(F[61], F[291]);
@@ -1028,6 +1073,33 @@ function faceZones(track) {
 					[[473], [1, 0], 1],
 				],
 				(p) => !eyeBox(p),
+			],
+			[
+				'Squint',
+				{ squint_l: 1, squint_r: 1 },
+				[
+					[[145], [0, -1], 0.3],
+					[[374], [0, -1], 0.3],
+				],
+				(p) => p[1] < browTop || p[1] > nose[1],
+			],
+			[
+				'Cheeks up',
+				{ cheek_l: 1, cheek_r: 1 },
+				[
+					[['cheek_l'], [0, -1], 1],
+					[['cheek_r'], [0, -1], 1],
+				],
+				(p) => p[1] < Math.min(F[159][1], F[386][1]),
+			],
+			[
+				'Cheeks puff',
+				{ puff: 1 },
+				[
+					[['cheek_l'], [-1, 0], 0.75],
+					[['cheek_r'], [1, 0], 0.75],
+				],
+				(p) => p[1] < Math.min(F[159][1], F[386][1]),
 			],
 		],
 	};
@@ -1291,8 +1363,9 @@ const GUARDS = {
 				}
 			}
 			const tol = c.tol / c.r.scale;
+			const rest = headAtRest(c, track);
 			log(
-				`${what}: the neck keyed ${c.r.fit.frame.neck.rotate.toFixed(1)}° in the frame; the head turns ${off.toFixed(1)} px from the drawn neck's top; a part's drawn joint at most ${(drift.d / c.r.scale).toFixed(1)} px off its bone (${drift.slot}) at setup, in the frame and through a 3D import onto it; the head drawn ${apart.toFixed(2)} px apart onto \`frame\` and onto a new clip (tolerance ${tol.toFixed(1)} px)`,
+				`${what}: the neck keyed ${c.r.fit.frame.neck.rotate.toFixed(1)}° in the frame; the head turns ${off.toFixed(1)} px from the drawn neck's top; a part's drawn joint at most ${(drift.d / c.r.scale).toFixed(1)} px off its bone (${drift.slot}) at setup, in the frame and through a 3D import onto it; the head drawn ${apart.toFixed(2)} px apart onto \`frame\` and onto a new clip (tolerance ${tol.toFixed(1)} px); at rest, of the ${rest.n} drawn vertices above the chin ${rest.offHead} lean on the neck and the worst lies ${rest.worst.toFixed(3)} px off the head's drawing`,
 			);
 			held &=
 				ok(`${what}: the head turns on the drawn neck's top`, off <= tol, `${off.toFixed(1)} px`) &
@@ -1305,6 +1378,11 @@ const GUARDS = {
 					`${what}: a 3D import draws the head the same onto the frame clip as onto a new one`,
 					apart <= 0.5,
 					`${apart.toFixed(2)} px`,
+				) &
+				ok(
+					`${what}: the head's drawing above its chin rides the head alone, so at rest it is drawn as in the frame (≤ 0.05 px; the owner's: a face bent at rest)`,
+					rest.n > 0 && rest.offHead === 0 && rest.worst <= 0.05,
+					`${rest.offHead} of ${rest.n} on the neck, ${rest.worst.toFixed(3)} px`,
 				);
 		}
 		return held;
@@ -1476,6 +1554,14 @@ const GUARDS = {
 			i += n + 1;
 		}
 		const unridden = FACE_RIDES.filter((b) => !rides.has(b));
+		// 1b. Every bone of the face block moves the head's drawing: it, or a bone under it, carries
+		// weight (the owner's: the cheeks skinned to nothing, moving no pixel).
+		const bones = frameSkel.data.bones;
+		const underFace = new Set(['face']);
+		for (const b of bones) if (b.parent && underFace.has(b.parent.name)) underFace.add(b.name);
+		const carries = (name) =>
+			rides.has(name) || bones.some((b) => b.parent?.name === name && carries(b.name));
+		const weightless = [...underFace].filter((b) => !carries(b));
 		// 2. Each control moves its own pixels, and nothing outside the face or where it must not.
 		const moved = [];
 		let stray = { d: 0, where: '' };
@@ -1635,12 +1721,17 @@ const GUARDS = {
 				`${placed.bone} ${placed.d}`,
 			) &
 			ok(
-				"the head's pixels ride the jaw, lips, mouth corners, brows, upper lids, irises and nose",
+				"the head's pixels ride the jaw, lips, mouth corners, brows, lids, irises, nose and cheeks",
 				!unridden.length,
 				unridden.join(', '),
 			) &
 			ok(
-				`Mouth open, Smile, Brows up, Blink and Gaze each move their own pixels (a blink ${BLINK_SHARE} of the opening)`,
+				`every bone of the face block (${underFace.size}) moves the head's drawing: it or a bone under it carries weight`,
+				!weightless.length,
+				`zero weight: ${weightless.join(', ')}`,
+			) &
+			ok(
+				`Mouth open, Smile, Brows up, Blink, Gaze, Squint, Cheeks up and Cheeks puff each move their own pixels (a blink ${BLINK_SHARE} of the opening)`,
 				!short,
 				short,
 			) &
@@ -2294,6 +2385,31 @@ MUTANTS.push(
 		],
 	],
 	[
+		'head',
+		"the head's seam across its turning point (the neck takes the face's lower half: bent at rest, the owner's)",
+		[FF, 'const up = chin && !apart ? unit(chin.up) : null;', 'const up = null;'],
+	],
+	[
+		'head',
+		"the head's seam centred on the chin's line (the chin's lower half leaning on the neck)",
+		[FF, '? [sub(chin.at, [(up[0] * band) / 2, (up[1] * band) / 2]), up]', '? [chin.at, up]'],
+	],
+	[
+		'face',
+		'the room blind to shear (the jaw aside over the lower lip pulled down folds it)',
+		['rigFrameFace.ts', '		if (det(0) >= 0) continue;', '		continue;'],
+	],
+	[
+		'face',
+		"the cheeks skinned to nothing (the owner's: the cheek bones move no pixel)",
+		['rigFrameFace.ts', '`cheek_${sd}`,\n\t\t\tc,', '`cheek_none_${sd}`,\n\t\t\tc,'],
+	],
+	[
+		'face',
+		'the lower lids skinned to nothing (a squint moves no pixel)',
+		['rigFrameFace.ts', '`lid_lower_${sd}`,\n\t\t\tlidD,', '`lid_lower_none_${sd}`,\n\t\t\tlidD,'],
+	],
+	[
 		'face',
 		"the head's mesh hung from the neck (the head's drawing left behind by the head's turn)",
 		[FF, 'bones: [{ bone: home }],', "bones: [{ bone: part === 'head' ? 'neck' : home }],"],
@@ -2301,7 +2417,11 @@ MUTANTS.push(
 	[
 		'face',
 		"the head skinned over its neck alone, no face regions (the owner's: no facial movement)",
-		[FF, 'head.skin = [...(head.skin ?? []), ...faced];', 'head.skin = [...(head.skin ?? [])];'],
+		[
+			FF,
+			'head.skin = up ? [...faced, ...(head.skin ?? [])] : [...(head.skin ?? []), ...faced];',
+			'head.skin = [...(head.skin ?? [])];',
+		],
 	],
 	[
 		'face',
@@ -2342,17 +2462,13 @@ MUTANTS.push(
 	],
 	[
 		'face',
-		"the neck's top handed to the head whole, not split as the face splits it (the chin cracks)",
-		[
-			FF,
-			"joint('neck', 'head_image', Hd, jaw, 0.6 * neckWidth, neckWidth, faced);",
-			"joint('neck', 'head_image', Hd, jaw, 0.6 * neckWidth, neckWidth);",
-		],
+		"the neck's top under the chin left off the face's regions the head's rides (the chin cracks)",
+		[FF, 'neck.skin = [...(neck.skin ?? []), ...faced];', 'neck.skin = [...(neck.skin ?? [])];'],
 	],
 	[
 		'face',
 		"the blink with no first claim on the eye's room (the gaze takes it: no blink to speak of)",
-		['rigFrameFace.ts', "'lid_upper.y': 3,", "'lid_upper.y': 0.05,"],
+		['rigFrameFace.ts', "'lid_upper.y': 4,", "'lid_upper.y': 0.05,"],
 	],
 	[
 		'face',

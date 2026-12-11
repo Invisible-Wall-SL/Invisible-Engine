@@ -406,8 +406,8 @@ const MUTANTS = [
 		[
 			[
 				'rigFrameUpdate.ts',
-				'const base = { current, fresh, freshBind, made: o.made, props, links };',
-				'const base = { current: o.current, fresh, freshBind, made: o.made, props, links };',
+				'const base = { current, fresh, freshBind, made: o.made, props, links, placed };',
+				'const base = { current: o.current, fresh, freshBind, made: o.made, props, links, placed };',
 			],
 		],
 	],

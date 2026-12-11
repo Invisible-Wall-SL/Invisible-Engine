@@ -326,18 +326,20 @@ const GUARDS = {
 		return good;
 	},
 
-	/** The tracker finding the face on the head: the head's mesh bends on the brows' ends, drawn or not. */
+	/**
+	 * The tracker finding the face on the head: the head's mesh bends on the brows' ends and the
+	 * cheeks (frame-to-rig §12 F2n), drawn or not.
+	 */
 	found(M, ok, log) {
 		const found = ownerRig(M, { face: true });
 		const why = Object.fromEntries(found.sr.skeleton.map((b) => [b.name, b.why]));
-		const brows = ['brow_in_l', 'brow_out_l', 'brow_in_r', 'brow_out_r'];
+		const bent = ['brow_in_l', 'brow_out_l', 'brow_in_r', 'brow_out_r', 'cheek_l', 'cheek_r'];
 		log(`${found.irig.bones.length} bones with the face found`);
 		return ok(
-			"found: a face found on the head keeps the bones its mesh bends on (the brows' ends, no brow drawn), the cheeks still out",
-			brows.every((b) => why[b] === 'mesh' && found.irig.bones.some((x) => x.name === b)) &&
-				!found.irig.bones.some((b) => /^cheek_/.test(b.name)) &&
+			"found: a face found on the head keeps the bones its mesh bends on (the brows' ends and the cheeks, none drawn)",
+			bent.every((b) => why[b] === 'mesh' && found.irig.bones.some((x) => x.name === b)) &&
 				M.irigDocProblem(found.irig) === null,
-			brows.map((b) => `${b}:${why[b]}`).join(' '),
+			bent.map((b) => `${b}:${why[b]}`).join(' '),
 		);
 	},
 

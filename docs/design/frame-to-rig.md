@@ -173,6 +173,11 @@ a watch) needs nothing under it; one that swings (a pendant, with a physics cons
 skin or cloth behind it; one that comes off or is swapped needs the whole of it (eyes behind
 glasses). The fill step (§4.4) takes the author's choice per prop; the area is counted apart (§8.2).
 
+**A prop seen through shows its host, not the frame** (§12 F2n). Tinted lenses show the eyes behind
+them as the frame drew them; over a head redrawn with its eyes open that is two pairs. So a prop's
+lens (glasses by default, any prop on request) is rebuilt as its tint at an opacity, and the frame
+round it stays as drawn.
+
 ### 4.3b A frame on an opaque background
 
 A clip a video model made is usually a character on a plain background (the owner's Nelly clip: a
@@ -1367,8 +1372,8 @@ drawn mouth's Talk keys each shape's jaw and no image.
   rig again makes its face.
 - The face's own parallax (Head turn and nod, a 3D import's slide of the face) comes out 0 on every
   face measured: the regions use all the room. A ¾ or profile head is still its drawing by angle.
-- The far eye and brow of a hard-turned face move little; the cheeks and the lower lids (Squint)
-  carry no region.
+- The far eye and brow of a hard-turned face move little. (The cheeks and the lower lids carry
+  regions since F2n.)
 - Seen while gating, not changed (nor checked on the page): a 2D face motion import keys the head's tilt
   over the frame's head turn, so the head swings off its drawn angle.
 - Drawn closed eyes and mouth shapes: F5.
@@ -1902,6 +1907,66 @@ owner uploads a sheet and any cut takes a part from it, as a part is taken from 
 
 **Owed.** The owner's sheet on the authed page: added, cut, frame 80's torso taken from it, the rig
 posed at frame 80.
+
+### F2n — The head as drawn at rest, every face bone skinned, glasses seen through (2026-12-11)
+
+The owner, on NellyRigtest frame 80 after 🎨 redrew the head: "once I apply the rig it get all
+distorted … the cheek they are not skinned to anything … the sunglasses get the eyes rendered! so I
+end up with 2 different eyes on the face!"
+
+- **The head meets its neck under its chin** (`skinBends` `chin`, from `frameFace`). The head was
+  skinned to the neck across a line through its turning point (the jaw's middle), along the
+  bisector of the neck and the head. On frame 80 the neck leans 57° off the head, so that line ran
+  through the cheek and the mouth, and the neck claimed its pixels before the face's regions did.
+  Every pose that turns the head on its neck bent the face: the setup was off its picture by 5.6 px
+  on average and 59 at worst, with the mouth pulled low and the jaw bent. The seam now runs across
+  the head's own axis, its band whole on the head down to the drawn chin. On both sides of it the
+  face's regions claim first, so the jaw keeps the skin under the chin it reaches, and both meshes
+  still move a pixel they share as one.
+- **No mix of face controls folds the skin, sheared included** (`roomScales`). With the neck no
+  longer halving the lower face, the jaw pushed aside over the lower lip pulled down folded six
+  triangles, a shear the squeeze-only room did not see. A second pass bounds each lattice point's
+  slope matrix (the worst squeeze and shear of each axis) so its determinant keeps (1 − SAFE)² of
+  the area, cutting moves by their PRIORITY.
+- **The cheeks and the lower lids carry regions.** A cheek is placed under the eye's middle at the
+  nose tip's height, whole about it and falling to the lower lid, halfway to the nose, the mouth's
+  corner and the outline. It comes last, so the mouth and the nose claim first. A lower lid is whole
+  on its edge, reaching up to the upper lid and down the skin under it. The blink keeps the eye's
+  room first (`lid_upper.y` 4, `lid_lower.y` 1), so a squint is slight: 0.3–0.4 px on frame 80,
+  against a 4 px blink. A part's skin list holds up to 32 entries (`MAX_SKIN`, was 16).
+- **🔄 Update rig moves the bones the cut places on its drawing** (`placed`: `face`, every bone
+  `features.at` places, each prop's pivot) to where the build places them, under the same parent.
+  The new art is bound there. The owner's rig kept an older cut's: its cheeks 18 units off the drawn
+  cheeks and its glasses' pivot 15 units low.
+- **A prop is seen through** (§4.3a; `rig_frame_parts.lens_of` / `see_through`). The prop's lens is
+  what the cut found of it before glasses take their frame, less anything thinner than 8% of its
+  short side (the bridge, the arms) and a 1 px rim. It is rebuilt as its tint: a plane per channel,
+  fitted robustly so the eyes seen through drop out. The colour is chosen so that, at its opacity,
+  it gives the frame's tint over the median skin round the glasses. The opacity found is the least
+  that does (0.79 on frame 80); the prop row's **lens** list sets one (30–90%) or **opaque**. Glasses
+  start see-through, every other prop opaque. No pixel outside the lens changes.
+
+**Measured** on frame 80, the owner's `rig_Nelly_Testv2` (read through the launcher) and the local
+copy of its cut, rebuilt with this code. The meshes main builds are identical to the owner's
+vertex for vertex. At the setup pose the head's drawn vertices lie 0.00 px off its picture after
+🔄 Update rig on the owner's rig (5.59 mean, 59.35 worst before), and the head's colour is 0.0/255
+off (9.8 before). The glasses' lens: 3,301 px rebuilt, 0 of the frame's pixels changed. Moves at a
+control's end, in frame px: Mouth open 11.5, Cheek 4.4 / 2.8, Cheeks puff 2.1, Smile 2.8, Brows 3.0,
+Gaze 4.8, Blink 4.1 / 3.6, Squint 0.4 / 0.3.
+
+**Gates.** `frame-rig.mjs`: `head` (at rest, the drawing above the chin rides the head alone and lies
+≤ 0.05 px off, on the upright and both leaning fixtures; mutants: the seam across the turning point,
+the seam centred on the chin) and `face` (every face-block bone moves the head's drawing; Squint,
+Cheeks up and Cheeks puff move their own pixels; no fold in 61 poses or on the turned face; mutants:
+the room blind to shear, the cheeks or the lower lids unskinned, the neck's top off the face's
+regions). `frame-rig-update.mjs` `placed`, with a mutant. `test_rig_frame_parts.py` `lens` (the
+frame unchanged, no eyes left in the lens, the opacity found, the author's, any prop; four mutants).
+`frame-rig-browser.mjs` (the lens list's defaults, kept with the cut; two page mutants).
+`check:rig-from-frame` §6 (a prop's lens kept, bad values refused).
+
+**Owed.** On the authed page after deploy: 🔄 Update rig on frame 80's rig (the glasses' row on
+see-through), then the rig at its setup pose and Cheek, Squint and Blink played. Not done: 🎨 does
+not redraw a prop (the lens is rebuilt on the CPU only), and a drawn squint waits for F5.
 
 ## 13. From my sheet — an artist's own sheet mapped to the template
 

@@ -1247,21 +1247,21 @@ try {
 	ok(
 		'🦴 Bones counts what the launcher makes and leaves out, each bone left out a toggle, off',
 		bones0.sum === `Bones · ${bones0.made} · ${bones0.left.length} left out` &&
-			bones0.left.includes('cheek_l') &&
+			bones0.left.includes('hair_back') &&
 			bones0.boxes.map(([n]) => n).join() === bones0.left.join() &&
 			bones0.boxes.every(([, on]) => !on),
 		q(bones0),
 	);
 	const unticked = seen.previews;
-	await tickBone('cheek_l');
-	await waitFor(whyOf('cheek_l', 'kept'), 20000);
+	await tickBone('hair_back');
+	await waitFor(whyOf('hair_back', 'kept'), 20000);
 	const bones1 = await bonesShown();
 	ok(
 		'🦴 Bones: a bone ticked goes out kept with the next preview, which makes it, its toggle on',
 		seen.previews > unticked &&
-			JSON.stringify(seen.preview.keep) === '["cheek_l"]' &&
+			JSON.stringify(seen.preview.keep) === '["hair_back"]' &&
 			bones1.left.length === bones0.left.length - 1 &&
-			bones1.boxes.some(([n, on]) => n === 'cheek_l' && on),
+			bones1.boxes.some(([n, on]) => n === 'hair_back' && on),
 		q({ keep: seen.preview.keep, bones1 }),
 	);
 	if (PNG) {
@@ -1270,8 +1270,8 @@ try {
 		await shot('sheet-rig-bones.png');
 		await evaluate(`${side}.scrollTop = 0; true`);
 	}
-	await tickBone('cheek_l');
-	await waitFor(whyOf('cheek_l', 'none'), 20000);
+	await tickBone('hair_back');
+	await waitFor(whyOf('hair_back', 'none'), 20000);
 	// 🗺 Layers: the list is the order the launcher makes the rig in (its shipped `sheetLayerList` on
 	// the page's mapping); ⋮⋮ dragged with a mouse and with a pen, Ctrl+] / [ with and without Shift;
 	// an order a depth control cannot stand with says why; the order goes out with the create.

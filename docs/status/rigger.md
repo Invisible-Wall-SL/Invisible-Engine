@@ -204,7 +204,9 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     Patch fill** — each part picks CPU (Telea, the default) | Patch | GPU — and the round spinner on
     every wait. Next: F5 (T6's face edits on the cut head, hand poses, turn drawings).
     ⏳ Owed: the owner's NellyRigtest clip on the authed page against R2 and the live atlas-tool
-    (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🎨 on the owner's frame through the
+    (cut, 🦴 Create rig, 🎨 / 🧵), with real SAM on a real squat; 🔄 Update rig on frame 80's rig
+    once the 2026-12-11 head-at-rest change is deployed (its setup pose, Cheek and Squint, the
+    glasses seen through); 🎨 on the owner's frame through the
     live atlas-tool for the other parts (the head ran there on RunPod serverless with the remove
     graph, 2026-12-04, `fill-5f6883344faf`: done, no magenta left — how it reads is the owner's to
     judge, it waits unpicked under 🎨); 🔄 Update rig on frame 80 and its head redrawn again
@@ -257,6 +259,47 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-11 — **The head drawn as it is at rest, every face bone skinned, glasses seen through
+  (launcher, atlas-tool).** The owner, on NellyRigtest frame 80 after 🎨 redrew the head: "once I
+  apply the rig it get all distorted … the cheek they are not skinned to anything … the sunglasses
+  get the eyes rendered! so I end up with 2 different eyes on the face!" Design: frame-to-rig §12 F2n.
+  - **Measured on the owner's `rig_Nelly_Testv2`** (read through the launcher; its meshes rebuilt
+    locally from the local copy of frame 80's cut, vertex for vertex the same). At the setup pose the
+    head's drawn vertices lay 5.6 px off its picture on average and 59 px at worst (colour 9.8/255
+    off). The UVs, the page fitting and the bind are right: the rig's own `frame` pose draws the head
+    0.00 px off.
+  - **Cause 1, the neck's seam through the face** (`skinBends`). The head was skinned to the neck
+    across a line through the head's turning point (the jaw's middle), along the neck and head's
+    bisector, and the neck claimed first. With the neck leaning 57° off the head, the neck took
+    the lower-left cheek, the jaw and half the mouth, so any pose that turns the head on its neck
+    (the setup among them) pulled the mouth low and bent the jaw. Fixed: the seam lies across the
+    head's own axis, whole on the head down to the drawn chin (`frameFace`'s `chin`), and the face's
+    regions claim first on both sides of it.
+  - **Cause 2, 🔄 Update rig left the drawn bones where an older cut put them** (`frameRigUpdate`).
+    The owner's rig kept its old skeleton while the new art was bound where the new cut draws it:
+    face bones up to 0.8 units off, the cheeks (placed now) 18, the glasses' pivot 15 units low.
+    Fixed: the bones the cut places on its drawing (`face`, its features, each prop's pivot) move to
+    where the build places them, under the same parent. Every other bone, and the author's own,
+    stays.
+  - **The cheeks and the lower lids carry regions**, so Cheek, Cheeks puff and Squint move the
+    drawn face (4.4 / 2.8, 2.1 and 0.4 / 0.3 px on frame 80). The blink keeps the eye's room first.
+    The face's room now bounds shear as well as squeeze, so the jaw aside over the lower lip pulled
+    down no longer folds the skin. A skin list holds up to 32 entries (was 16).
+  - **A prop seen through** (atlas-tool `see_through`). Its lens (what the cut found of it, less
+    the bridge, the arms and a 1 px rim) is rebuilt as its tint at an opacity, so the redrawn eyes
+    show through. The opacity found is the least that keeps the frame's tint over the skin round it
+    (0.79 on frame 80). The frame stays as drawn: 0 of its pixels change. The prop row's **lens**
+    list sets the opacity (see-through, 30–90%, opaque); glasses start see-through.
+  - **Proof on frame 80** (local, the owner's rig): after 🔄 Update rig with this code, the head at
+    its setup pose lies 0.00 px off its picture (colour 0.0/255), and the glasses sit over the eyes
+    with tinted lenses and no eyes of their own. Pictures (a likeness) are outside the repo.
+  - **Gates:** `frame-rig.mjs` `head` (at rest) and `face` (every face bone weighted, the new
+    controls, no fold), 494/494 checks with mutants; `frame-rig-update.mjs` `placed`;
+    `test_rig_frame_parts.py` `lens` (4 mutants; the fixture sheet remade, glasses seen through);
+    `frame-rig-browser.mjs` (the lens list; 2 page mutants); `check:rig-from-frame` §6. The
+    fixture's `parts/request.json` remade (its fit only).
+  - ⏳ Owed: on the authed page after deploy, 🔄 Update rig on frame 80's rig, then its setup pose,
+    Cheek, Squint and Blink, and the glasses' lens list. 🎨 does not redraw a prop (CPU lens only).
 - 2026-12-11 — **Rig library and Animation library dialogs scroll.** With 19 rigs the 🗂 Rig
   library list ran past the bottom of its dialog and could not be scrolled, so the last rigs were
   unreachable. `#rigLibList` and `#animLibList` now share `#list`'s rule (fill the box, scroll
