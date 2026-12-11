@@ -13,6 +13,10 @@
 		"./pure": {
 			"types": "./pure.ts",
 			"default": "./pure.ts"
+		},
+		"./packReveal": {
+			"types": "./src/packReveal/index.ts",
+			"default": "./src/packReveal/index.ts"
 		}
 	},
 	"type": "module",

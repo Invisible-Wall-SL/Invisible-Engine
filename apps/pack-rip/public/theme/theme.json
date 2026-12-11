@@ -1,0 +1,11 @@
+{
+	"title": "PACK LAB",
+	"eyebrow": "Open a pack · uncover what is inside",
+	"tiers": {
+		"core": { "color": "#69d7cc", "tagline": "Starter pull" },
+		"rare": { "color": "#78aaff", "tagline": "Better odds" },
+		"epic": { "color": "#b49aff", "tagline": "Big swings" },
+		"mythic": { "color": "#ff9db7", "tagline": "High roller" },
+		"apex": { "color": "#ffd382", "tagline": "Top shelf" }
+	}
+}
