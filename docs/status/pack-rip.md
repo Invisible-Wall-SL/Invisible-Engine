@@ -6,7 +6,14 @@
 **One-line state (2026-12-11):** a standalone page (`apps/pack-rip`, `pnpm --filter pack-rip dev`
 → http://localhost:3010) with the tier shelf, the 3D rip, wildcards that turn into higher-tier
 bonus packs, the inventory and the collection, all on a mock backend and the owner's three
-placeholder cards. WIP on branch `claude/project-thread-fimseh`.
+placeholder cards. Online at https://games.invisiblewall.org/packrip/ (the in-page mock).
+
+## Online
+
+`.github/workflows/pack-rip-publish.yml` builds the app on every push to main that touches it (or
+`packages/engine-3d`), and by hand: it publishes `dist/` to the Invisible Test Server as game key
+`packrip`, protocol `freePlay` (nothing is dealt there), POSTs /refresh and waits until the page
+serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
@@ -37,12 +44,14 @@ placeholder cards. WIP on branch `claude/project-thread-fimseh`.
 2. Real art: wrapper images per tier, card back, wildcard back. The painted stand-ins are
    placeholders; the 3D pack's look depends heavily on the wrapper art.
 3. The real backend: agree the wire with the backend team (design §3) and add a mock of it to
-   `services/test-server`, so the page can be published and launched like a slot.
+   `services/test-server`, so the published page can also be launched against a game server.
 4. Not checked on a real GPU or a phone; no quality step for low-end phones yet (bloom off,
    pixel ratio 1).
 5. Gyro tilt on phones.
 
 ## Recent changes
 
+- **2026-12-11 — online.** The publish workflow; the page plays at
+  https://games.invisiblewall.org/packrip/.
 - **2026-12-11 — first WIP.** The page, the contract, the mock, the theme, both renderers, the
   three.js plugin.
