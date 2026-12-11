@@ -11,7 +11,8 @@
 	 * lists / bring it back. `translate`: open the strings in Invisible Localization. `migrate`: move
 	 * a thing to somewhere else (a fleet pod to a machine with a free GPU). `link`: point an entry at
 	 * something that already exists (re-link a fleet pod). `capture`: take pictures (a game's
-	 * feature screenshots).
+	 * feature screenshots). `popout` / `dock`: lift a panel out of the layout to float over it / put
+	 * it back.
 	 */
 	interface Props {
 		icon:
@@ -34,7 +35,9 @@
 			| 'migrate'
 			| 'link'
 			| 'capture'
-			| 'fit';
+			| 'fit'
+			| 'popout'
+			| 'dock';
 		label: string;
 		onclick: () => void;
 		/** For a chevron: points down when expanded, right when folded. */
@@ -117,6 +120,14 @@
 	{:else if icon === 'fit'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"
 			><path d="M9.5 3h3.5v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4" /></svg
+		>
+	{:else if icon === 'popout'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path d="M6.5 3.5h-3v9h9v-3M9 3h4v4M13 3L7.5 8.5" /></svg
+		>
+	{:else if icon === 'dock'}
+		<svg viewBox="0 0 16 16" aria-hidden="true"
+			><path d="M2.5 3.5h11v9h-11zM2.5 9.5h11M8 4.5v3M6.5 6L8 7.5 9.5 6" /></svg
 		>
 	{:else if icon === 'up'}
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" /></svg>
