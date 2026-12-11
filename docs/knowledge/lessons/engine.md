@@ -17,7 +17,7 @@ Format and rules: [README](../README.md). Current state lives in
   the hash is gone from the pack shader.
 - **Guard:** none automated (needs a real Android GPU). Do not hash with `fract(sin())` or
   `fract(p * big)` where neighbours must agree; sample a texture.
-- **PR:** (2026-12-11), branch `claude/pack-rip-android-shading-179701212325898`
+- **PR:** #2135 (2026-12-11), branch `claude/pack-rip-android-shading-179701212325898`
 
 ### One slow window in a climb kept the game at the effects level for the session
 
