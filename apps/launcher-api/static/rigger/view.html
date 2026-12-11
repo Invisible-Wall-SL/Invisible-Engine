@@ -13439,6 +13439,15 @@ function f2rFillNowCur(){
   const now = f2rFill.now;
   return now && now.key === f2rFillNowKey() ? now : null;
 }
+// Why 🎨 has nothing of a part to redraw on the cut as it stands (atlas-tool's `skipped`: it hides
+// nothing, or a seam the CPU fill paints), or "": also while the parts are not made again yet. Such a
+// part is current on its CPU fill: a redraw of it from an earlier cut is no use to it, and ↻ has
+// nothing to redraw (the owner's NellyRigtest frame 80, 2026-12-11: four parts stuck on "⚠ earlier
+// cut", their ↻ an error every time).
+function f2rFillIdle(part){
+  const now = f2rFillNowCur(), p = now && now.parts[part];
+  return p && p.skipped ? p.skipped : "";
+}
 // Make the open cut's parts as a redraw would be made on them now (atlas-tool, seconds of CPU, nothing
 // written): each one's CPU fill as the kept cut stands and its canvas's print. Once per cut (job, ETag,
 // modules): a failure is said, and tried again when the cut is kept again. Resolves to `now` or null.
@@ -13579,11 +13588,18 @@ function f2rFillLatest(kind = "gpu"){
   return out;
 }
 // Every part some redraw covers or 🎨 would redraw as the cut stands, in the cut's draw order: its newest
-// GPU redraw (`gpu`) and patch fill (`patch`), either or both may be absent.
+// GPU redraw (`gpu`) and patch fill (`patch`), either or both may be absent. Once the parts are made
+// again, only the cut's own: a part it no longer makes has no row, and one with nothing to redraw
+// (`f2rFillIdle`) keeps only a redraw that still fits it.
 function f2rFillRows(){
   const gpu = f2rFillLatest("gpu"), patch = f2rFillLatest("patch"), out = {}, now = f2rFillNowCur();
-  const made = now ? Object.keys(now.parts).filter((p) => !now.parts[p].skipped || gpu[p] || patch[p]) : [];
-  for (const part of new Set([...made, ...Object.keys(gpu), ...Object.keys(patch)])) out[part] = { gpu: gpu[part] || null, patch: patch[part] || null };
+  const parts = now ? Object.keys(now.parts).filter((p) => !now.parts[p].skipped || gpu[p] || patch[p])
+    : [...new Set([...Object.keys(gpu), ...Object.keys(patch)])];
+  for (const part of parts){
+    const idle = f2rFillIdle(part);
+    const keep = (x) => (x && !(idle && f2rFillFit(x.doc, part) === "cut") ? x : null);
+    out[part] = { gpu: keep(gpu[part]), patch: keep(patch[part]) };
+  }
   return out;
 }
 function f2rFillOf(fill){ return f2rFill.fills.find((d) => d.fill === fill) || null; }
@@ -13617,8 +13633,15 @@ function f2rFillRunning(kind){ return f2rFill.fills.filter((d) => d.status !== "
 
 // 🎨 (every part that hides enough) or ↻ (one part, a new seed) on the GPU, or 🧵 (`patch`: every part,
 // patch-filled on the CPU): the touch-ups kept first, since the redraw is made from the cut as stored.
+// A part with nothing to redraw is left out, and a request that names nothing else is not sent; when
+// atlas-tool finds nothing to redraw (`fill: null`), that is said, not an error.
 async function f2rFillStart(parts, kind = "gpu"){
   if (!f2r.cut || f2r.busy || f2rFill.busy) return;
+  if (parts){
+    const idle = parts.filter((p) => f2rFillIdle(p));
+    parts = parts.filter((p) => !f2rFillIdle(p));
+    if (!parts.length){ f2rFillNothing(Object.fromEntries(idle.map((p) => [p, f2rFillIdle(p)]))); return; }
+  }
   if (f2rDirty() && !(await f2rSave())) return;
   const cut = f2r.cut, e = f2r.edit;
   const quality = kind === "patch" ? "patch" : f2rFill.quality;
@@ -13634,6 +13657,12 @@ async function f2rFillStart(parts, kind = "gpu"){
     if (!r.ok) throw new Error(await respErr(r));
     const j = await r.json();
     if (cut.job !== f2rFill.job) return;
+    if (!j.fill){
+      f2rFill.error = "";
+      f2rFill.nowKey = "";
+      f2rFillNothing(j.skipped || {});
+      return;
+    }
     f2rFill.fills = [j.fill, ...f2rFill.fills.filter((d) => d.fill !== j.fill.fill)];
     f2rFill.wait = F2R_FILL_WAIT[0];
     f2rFill.error = "";
@@ -13649,6 +13678,12 @@ async function f2rFillStart(parts, kind = "gpu"){
     clearTimeout(f2rFill.timer);
     f2rFill.timer = setTimeout(f2rFillLoad, f2rFill.wait);
   }
+}
+
+// What 🎨 / ↻ / 🧵 say when nothing they were asked for hides enough to redraw (`{ part: why }`).
+function f2rFillNothing(skipped){
+  const why = Object.entries(skipped).map(([p, w]) => p + " " + w).join("; ");
+  f2rNote("nothing to redraw: " + (why || "the CPU fill is all it needs"));
 }
 
 const F2R_FILL_STATE = { queued: "queued", submitted: "redrawing…", done: "redrawn", failed: "failed: CPU fill kept" };
@@ -13726,7 +13761,8 @@ function f2rFillRender(){
   box.appendChild(head);
   if (!f2r.cut) return;
   const now = f2rFillNowCur();
-  for (const [part, both] of Object.entries(f2rFillRows())){
+  const rows = f2rFillRows();
+  for (const [part, both] of Object.entries(rows)){
     const l = both.gpu || both.patch, np = now && now.parts[part];
     const fits = { gpu: both.gpu && f2rFillFit(both.gpu.doc, part), patch: both.patch && f2rFillFit(both.patch.doc, part) };
     const row = document.createElement("div"); row.className = "f2rFill"; row.dataset.part = part;
@@ -13750,7 +13786,8 @@ function f2rFillRender(){
       waiting ||= p.rec.status === "queued";
       if (p.rec.status === "failed") why.push("Patch fill: " + (p.rec.error || "failed: the CPU fill stays"));
     }
-    if (!l) says.push("CPU fill");
+    const idle = f2rFillIdle(part);
+    if (!l) says.push(idle ? "CPU fill · nothing to redraw" : "CPU fill");
     st.textContent = says.join(" · ");
     if (waiting) st.prepend(f2rSpin());
     if (why.length){
@@ -13763,6 +13800,7 @@ function f2rFillRender(){
       st.classList.add("warn");
       st.title = F2R_FIT_SAYS[worst][1];
     }
+    else if (idle) st.title = "Nothing to redraw on the cut as it stands: " + part + " " + idle + ".";
     const pics = document.createElement("span"); pics.className = "f2rFillPics";
     pics.title = "Compare the CPU fill with the patch fill and the GPU redraw, large";
     // The CPU fill as the cut stands; while the parts are made again, the redraw's own (dimmed if it
@@ -13771,7 +13809,7 @@ function f2rFillRender(){
     before.src = np && np.cpu ? np.cpu : l ? l.urls.before : "";
     before.alt = part + " with its CPU fill" + (np && np.cpu ? " as the cut stands" : "");
     if (!(np && np.cpu) && l && f2rFillFit(l.doc, part) !== "fresh") before.className = "old";
-    pics.appendChild(before);
+    if (before.getAttribute("src")) pics.appendChild(before);
     for (const [k, alt] of [["patch", " patch-filled on the CPU"], ["gpu", " redrawn on the GPU"]]){
       const x = both[k];
       if (!x) continue;
@@ -13808,13 +13846,16 @@ function f2rFillRender(){
       seg.appendChild(b);
     }
     row.appendChild(nm); row.appendChild(st); row.appendChild(pics); row.appendChild(seg);
-    const redo = icon("↻", (off.length ? "Redraw " + part + " for the cut as it stands (its redraw is out of date), " : l ? "Redraw " + part + " again with a new seed, " : "Redraw what " + part + " hides on the GPU, ") + qLabel, () => f2rFillStart([part]), f2r.busy || f2rFill.busy || running.length > 0);
-    if (off.length) redo.classList.add("warn");
-    row.appendChild(redo);
+    if (!idle){
+      const redo = icon("↻", (off.length ? "Redraw " + part + " for the cut as it stands (its redraw is out of date), " : l ? "Redraw " + part + " again with a new seed, " : "Redraw what " + part + " hides on the GPU, ") + qLabel, () => f2rFillStart([part]), f2r.busy || f2rFill.busy || running.length > 0);
+      if (off.length) redo.classList.add("warn");
+      row.appendChild(redo);
+    }
     box.appendChild(row);
   }
-  const skipped = now ? Object.entries(now.parts).filter(([, p]) => p.skipped && p.made_px > 0).map(([p, x]) => [p, x.skipped])
-    : f2rFill.fills.length ? Object.entries(f2rFill.fills[0].skipped || {}) : [];
+  // The parts 🎨 leaves on their CPU fill that have no row (a row says it itself).
+  const skipped = (now ? Object.entries(now.parts).filter(([, p]) => p.skipped && p.made_px > 0).map(([p, x]) => [p, x.skipped])
+    : f2rFill.fills.length ? Object.entries(f2rFill.fills[0].skipped || {}) : []).filter(([p]) => !rows[p]);
   if (skipped.length){
     const s = document.createElement("div"); s.style.color = "var(--dim)";
     s.textContent = "CPU fill only: " + skipped.map(([p]) => p).join(", ");
@@ -13859,10 +13900,11 @@ function f2rFillReport(sheet){
   const taken = rows.filter(([, p]) => p.redraw && p.redraw.taken && p.filled !== "patch").map(([n]) => n);
   const patched = rows.filter(([, p]) => p.redraw && p.redraw.taken && p.filled === "patch").map(([n]) => n);
   const refused = rows.filter(([, p]) => p.redraw && !p.redraw.taken).map(([n, p]) => n + " (" + (p.redraw.why === "stale" ? "the part changed since it was redrawn" : "its redraw is gone") + ")");
-  // Picked (or the rig's own) but not sent: out of date for the cut as kept.
+  // Picked (or the rig's own) but not sent: out of date for the cut as kept, but for a part with
+  // nothing to redraw now (its CPU fill is all it needs).
   const late = rows.filter(([n]) => {
     const d = f2rFillOf(f2rFill.picks[n]);
-    return d && d.parts[n] && d.parts[n].status === "done" && !f2rFillPicked(n);
+    return d && d.parts[n] && d.parts[n].status === "done" && !f2rFillPicked(n) && !f2rFillIdle(n);
   }).map(([n]) => n);
   const running = f2rFillRunning("gpu");
   return (patched.length ? "Patch-filled (🧵): " + patched.join(", ") + ".\n\n" : "") +

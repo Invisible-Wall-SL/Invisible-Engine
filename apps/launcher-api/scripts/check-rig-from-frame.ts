@@ -900,6 +900,20 @@ check(
 		G.fillCheck({ redraw: 1, parts: { 'a/b': { canvas: '0123456789abcdef', made_px: 1 } } }) ===
 			null,
 );
+check(
+	'8. when atlas-tool queues nothing (no part it was asked for hides enough), the page is told why per part, nothing else',
+	alike(
+		G.fillSkipped({
+			hand_l: 'hides 12 px: the CPU fill paints a seam that thin',
+			pelvis: 'hides nothing',
+			'a/b': 'x',
+			torso: 3,
+		}),
+		{ hand_l: 'hides 12 px: the CPU fill paints a seam that thin', pelvis: 'hides nothing' },
+	) &&
+		alike(G.fillSkipped(null), {}) &&
+		alike(G.fillSkipped(['hand_l']), {}),
+);
 const painted = `${PREFIX}/spines/Painted`;
 const paintedSheet = `${PREFIX}/manifests/atlas_manifest_Painted_parts.json`;
 store.set(`${painted}/source.json`, {

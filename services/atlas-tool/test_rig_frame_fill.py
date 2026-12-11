@@ -61,8 +61,10 @@ too). The cut is the F2 gate's fixture (`fixtures/rig_from_frame/parts/`). Asser
   no Cloudflare token, and one stopped before the job runs fails its parts;
 - route: the route queues 🎨 where the request says, serverless when it names nowhere — whatever the
   project's ⚙ Run generation on says — and refuses a place it does not know;
-- refused: a cut with nothing to redraw, a part not made from it, none named, a bad seed, a bad
-  placement, and a second redraw of a cut while one runs;
+- refused: a part not made from the cut, none named, a bad seed, a bad placement, and a second redraw
+  of a cut while one runs; but a redraw of parts that hide nothing (or a seam) is no error: nothing
+  is queued or stored and each is said, and named with a part that hides enough, that part alone is
+  redrawn;
 - crops (High detail): a padded crop round each hidden area covers every made pixel, scaled up a
   whole number of times within Qwen-Image's sizes and shown more of the part than it is stitched
   into; two areas apart are never averaged; a model answering its start picture stitches back
@@ -1728,17 +1730,36 @@ def g_refused() -> bool:
         except ValueError as e:
             return needle.lower() in str(e).lower()
 
-    props = [p["name"] for p in CUT.get("props") or [] if p.get("take", True)]
-    first = check("a cut with nothing to redraw, a part not made from it, none named, a bad seed and a "
-                  "bad placement are refused, saying why",
-                  (not props or refused({**PLACE, "parts_to_redraw": props[:1]}, "nothing"))
-                  and refused({**PLACE, "parts_to_redraw": ["tail"]}, "tail")
+    first = check("a part not made from the cut, none named, a bad seed and a bad placement are "
+                  "refused, saying why",
+                  refused({**PLACE, "parts_to_redraw": ["tail"]}, "tail")
                   and refused({**PLACE, "parts_to_redraw": []}, "parts_to_redraw")
                   and refused({**PLACE, "seed": "x"}, "seed")
                   and refused({**PLACE, "scale": 0}, "scale"))
-    F.start({**PLACE, "runOn": "local", "parts_to_redraw": [A]}, prefix=PREFIX, user="u", run=False)
-    return first & check("a second redraw of a cut is refused while one runs (two tabs, a retry: paid "
-                         "once)", refused({**PLACE, "parts_to_redraw": [B]}, "still running"))
+    # The owner's NellyRigtest frame 80 (2026-12-11): ↻ on a part that hid nothing since a re-cut was
+    # an error every time ("Nothing in this cut hides enough to redraw").
+    idle = [n for n in MADE["images"] if made_mask(n).sum() < F.MIN_MADE]
+    held = set(R2.o)
+    try:
+        none = F.start({**PLACE, "runOn": "local", "parts_to_redraw": idle}, prefix=PREFIX, user="u",
+                       run=False)
+    except ValueError as e:
+        none = {"error": str(e)}
+    # Only the job's own keys: a lease another guard's job still renews may land meanwhile.
+    stored = sorted(k for k in set(R2.o) - held if k.startswith(f"{CUT_ROOT}/fill/") or "/_jobs/rigfill/" in k)
+    mixed = F.start({**PLACE, "runOn": "local", "parts_to_redraw": [*idle, A]}, prefix=PREFIX, user="u",
+                    run=False)
+    return (first
+            & check("a redraw of parts that hide nothing (or a seam the CPU fill paints) queues nothing "
+                    "and stores nothing, saying why per part: no error",
+                    len(idle) >= 2 and none.get("fill", "") is None and set(none.get("skipped") or {}) == set(idle)
+                    and not stored, (idle, none, stored, sorted(set(R2.o) - held)))
+            & check("…and one that names them with a part that hides enough redraws that part, the "
+                    "others left on their CPU fill, said",
+                    set(mixed["parts"]) == {A} and set(mixed["skipped"]) == set(idle),
+                    (sorted(mixed["parts"]), mixed["skipped"]))
+            & check("a second redraw of a cut is refused while one runs (two tabs, a retry: paid once)",
+                    refused({**PLACE, "parts_to_redraw": [B]}, "still running")))
 
 
 def g_route() -> bool:
@@ -2162,8 +2183,10 @@ def g_check() -> bool:
 
     recorded = {n: r["canvas"] for n, r in doc["parts"].items()}
     same_print = all(parts[n]["canvas"] == c for n, c in recorded.items())
-    cpu_ok = all((shown(parts[n]) is not None and np.array_equal(shown(parts[n]), MADE["images"][n]))
-                 == bool(made_mask(n).any()) for n in MADE["images"])
+    props = {p["name"] for p in CUT.get("props") or [] if p.get("take", True)}
+    plain = [n for n in MADE["images"] if n not in props and not made_mask(n).any()]
+    cpu_ok = plain and all((shown(parts[n]) is not None and np.array_equal(shown(parts[n]), MADE["images"][n]))
+                           == (n not in props or bool(made_mask(n).any())) for n in MADE["images"])
     skipped_ok = all(parts[n].get("skipped") == why for n, why in doc["skipped"].items()) and all(
         "skipped" not in parts[n] for n in doc["parts"])
     moved = {n for n in parts if after["parts"][n]["canvas"] != parts[n]["canvas"]}
@@ -2172,9 +2195,9 @@ def g_check() -> bool:
                   "gives them for the cut it was made on",
                   doc.get("redraw") == now["redraw"] == F.REDRAW_VERSION and len(recorded) >= 2
                   and same_print and set(parts) == set(MADE["images"]), (doc.get("redraw"), now["redraw"]))
-            & check("the check shows each part that makes pixels as its CPU fill now, says why 🎨 "
-                    "would skip one as the redraw does, and writes nothing", cpu_ok and skipped_ok
-                    and not wrote)
+            & check("the check shows each part but a prop as its CPU fill now (one that hides nothing "
+                    "as it stands), says why 🎨 would skip one as the redraw does, and writes nothing",
+                    cpu_ok and skipped_ok and not wrote, plain)
             & check("after a touch-up the touched part's print is not its redraw's (made on an "
                     "earlier cut); the parts it did not change keep theirs",
                     "hand_l" in moved and "torso" not in moved and "head" not in moved
@@ -2390,6 +2413,26 @@ def as_standard(payload, **kw):
     return real_start({k: v for k, v in payload.items() if k != "quality"}, **kw)
 
 
+def nothing_refused(payload, **kw):
+    """`start` as main had it: nothing to redraw was an error."""
+    doc = real_start(payload, **kw)
+    if doc["fill"] is None:
+        raise ValueError("Nothing in this cut hides enough to redraw: the CPU fill is all it needs.")
+    return doc
+
+
+real_check = F.check
+
+
+def pictures_of_made_only(payload, **kw):
+    """`check` as main had it: no picture of a part that makes nothing (its row's CPU fill blank)."""
+    out = real_check(payload, **kw)
+    for rec in out["parts"].values():
+        if not rec["made_px"]:
+            rec.pop("cpu", None)
+    return out
+
+
 real_openai_request, real_target_of = F.openai_request, F.target_of
 
 
@@ -2485,6 +2528,11 @@ MUTANTS = [
     ("expired", "an old job resumed forever, never closed", lambda: patched(F, "RESUME_WINDOW_HOURS", 10.0 ** 9)),
     ("deferred", "a job held at boot never looked at again", lambda: patched(F, "DEFER_RECHECKS", 0)),
     ("refused", "a second redraw of a running cut queued", lambda: patched(F, "running_fill", lambda *a: None)),
+    ("refused", "a redraw of parts that hide nothing refused with an error (main: ↻ a dead end)",
+     lambda: patched(F, "start", nothing_refused)),
+    ("refused", "a part that hides too little queued with the rest",
+     lambda: patched(F, "_not_redrawn", lambda part, hosts, count: "a prop" if part in hosts else "")),
+    ("check", "no picture of a part that makes nothing (main)", lambda: patched(F, "check", pictures_of_made_only)),
     ("target", "the shared token sent to the author's own ComfyUI",
      lambda: patched(comfy, "routed_headers", lambda base, env: dict(base))),
     ("crops", "one crop of the whole hidden area, fitted to 1 MP (below a big part's resolution)",

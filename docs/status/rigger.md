@@ -261,6 +261,46 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
   library list ran past the bottom of its dialog and could not be scrolled, so the last rigs were
   unreachable. `#rigLibList` and `#animLibList` now share `#list`'s rule (fill the box, scroll
   inside it) with a thin, visible scrollbar (`static/rigger/view.html`).
+- 2026-12-11 — **🎨 never strands a part: one with nothing to redraw is current on its CPU fill,
+  and the pelvis goes on under what covers it (atlas-tool, launcher).** The owner, on NellyRigtest
+  frame 80 with High detail on OpenAI: "some parts … can't render anymore, I get an error and I
+  can't redraw them in any way". Four rows (`foot_l`, `foot_r`, `pelvis`, `hand_l`) read
+  "⚠ earlier cut", their GPU option off, and every ↻ (and ↻ 4) answered "couldn't queue the
+  redraw: Nothing in this cut hides enough to redraw".
+  - **Cause (code):** a part whose canvas changed since its redraw (#2050's print check) is marked
+    out of date and offered ↻; but when it hides nothing on the cut as it stands, or less than
+    `MIN_MADE` (a seam), 🎨 skips it, and a ↻ naming only such parts made `start` raise. Its stale
+    redraw could never be taken and never be replaced. 🎨 on every part was never at risk: skipped
+    parts go to `skipped` and the rest are queued.
+  - **Measured (borut/getting_hot, frame 80, the cut `f2r-mx7bbivr-3fb0a012` read through the
+    launcher's routes and rebuilt locally with main's code):** the pelvis made 0 px before and after
+    #2091; its 437 px of December 4 were all rim (#2076 stopped counting rim). Every pelvis is made
+    whole as just its visible pixels (`_hull_whole` had no case for it, since legs were cut), so it
+    could never hide anything, though the left forearm lies across it below the waist. In that
+    project the feet make 5,506 and 10,181 px and `hand_l` 3,072, so they are redrawable there; the
+    owner's screen (feet stale, `hand_l` under 200 px) was not reproduced from it.
+  - **Fix, the panel:** once the parts are made again, a part with nothing to redraw
+    (`f2rFillIdle`: the check's `skipped`) keeps only a redraw that still fits it. Its row reads
+    **CPU fill · nothing to redraw**, why in its tooltip, its picture the cut as it stands, with no
+    ⚠ and no ↻. ↻ N leaves it out, and the rig's report no longer sends it to ↻. A part the cut no
+    longer makes has no row. A queue naming it leaves it out, and one naming nothing else is not
+    sent: a note says why, never an error. The check now returns every non-prop part's picture.
+  - **Fix, atlas-tool:** a redraw whose parts all hide too little queues and stores nothing and
+    answers `fill: null` with `skipped`; the launcher's route passes that on (`fillSkipped`).
+  - **Fix, the pelvis:** it is made whole as its hull through the waist and the hips, under what is
+    drawn in front of it only (`UNDER_FRONT`, the head's rule without its specks). It never covers a
+    part drawn behind it. Frame 80's pelvis now makes 13,910 px under the left forearm, and every
+    other part's canvas print is unchanged.
+  - **Gates:**
+    - `test_rig_frame_fill.py` refused and check: an idle-only queue answers quietly, a mixed one
+      redraws only the part that hides enough, and every non-prop part has a picture (3 new
+      mutants).
+    - `test_rig_frame_parts.py` pelvis: under the right forearm, hand and thigh of the squat
+      fixture, never over the left leg (2 mutants).
+    - `frame-rig-redraw-browser.mjs` stuck-part case: 7 checks and 7 page mutants.
+    - `check:rig-from-frame` §8 `fillSkipped`.
+  - ⏳ Owed: on the authed page after deploy, open frame 80's 🎨 and check that no row is stuck;
+    then ↻ the pelvis (or 🎨) and 🔄 Update rig.
 - 2026-12-10 — **🎨 Runs on: OpenAI — GPT Image takes the arm off the torso where Qwen drew it
   back (atlas-tool, launcher).** The owner asked to try OpenAI's GPT Image on NellyRigtest frame
   80, after days of Qwen copying the arm. Tested on frame 80's torso and head canvases rebuilt

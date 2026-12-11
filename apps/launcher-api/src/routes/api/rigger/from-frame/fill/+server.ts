@@ -7,6 +7,7 @@ import {
 	FILL_ID,
 	fillQuality,
 	fillRunOn,
+	fillSkipped,
 	fillUrls,
 	RUN_ONS,
 	QUALITIES,
@@ -62,7 +63,8 @@ async function atlasHeaders(
  * (`runOn`: `serverless`, the default, `rndPod`, `local` or `openai` — `RUN_ONS`). The parts are
  * placed exactly as 🦴 Create rig's sheet places them (`planCutParts`), so the redraw is made on the
  * canvases the sheet packs; atlas-tool makes them, answers the queued job at once and runs the passes
- * where `runOn` says. The answer is the job (`fill`) with its pictures' URLs.
+ * where `runOn` says. The answer is the job (`fill`) with its pictures' URLs, or `fill: null` and
+ * why (`skipped`) when nothing it names hides enough to redraw.
  * Gated by `rigger`.
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
@@ -129,8 +131,9 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		throw error(502, `Could not reach the Atlas Maker service: ${(e as Error).message}`);
 	}
 	if (!res.ok) throw error(502, `The Atlas Maker service answered ${res.status}.`);
-	const out = (await res.json()) as { error?: string; fill?: FillDoc };
+	const out = (await res.json()) as { error?: string; fill?: FillDoc | null; skipped?: unknown };
 	if (out.error) throw error(422, out.error);
+	if (out.fill === null) return json({ fill: null, skipped: fillSkipped(out.skipped) });
 	if (!out.fill || out.fill.job !== job || !FILL_ID.test(out.fill.fill))
 		throw error(502, 'The Atlas Maker service answered no redraw.');
 	return json({ fill: fillUrls(jobRoot(clientKey, projectKey, job), out.fill) });

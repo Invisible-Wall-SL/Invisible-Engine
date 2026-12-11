@@ -1,8 +1,8 @@
 /**
  * Everything Pack Rip draws that an artist owns: per-tier pack art and colours, the card back, the
- * wildcard back, the rarity ladder's looks, the shell's colours and words. A project supplies a
- * partial theme (JSON) and `resolveTheme` fills the rest from `DEFAULT_THEME`; an unset pack or back
- * image is painted from the tier's colour (`art.ts`), so a theme with no images still plays.
+ * mystery pack's wrapper, the rarity ladder's looks, the page's colours and words. A project supplies
+ * a partial theme (JSON) and `resolveTheme` fills the rest from `DEFAULT_THEME`; an unset wrapper or
+ * back is painted from the tier's colour (`art.ts`), so a theme with no images still plays.
  */
 
 export type FoilLook = 'none' | 'holo' | 'glitter' | 'metal';
@@ -20,7 +20,7 @@ export type RarityTheme = {
 export type TierTheme = {
 	/** `#rrggbb`: the tier's accent, its pack wrapper and the light that pours out. */
 	color: string;
-	/** URL of the pack wrapper art; unset ⇒ painted from `color`. */
+	/** URL of the pack wrapper art (300:440, the whole front, seals included); unset ⇒ painted from `color`. */
 	packArt?: string;
 	/** A line printed on the shelf and the painted wrapper. */
 	tagline?: string;
@@ -38,13 +38,14 @@ export type PackRipTheme = {
 		line: string;
 		text: string;
 		muted: string;
+		/** The mystery pack's colour: a won pack before it shows its tier. */
 		wildcard: string;
 		positive: string;
 	};
-	/** URL of the card back; unset ⇒ painted. */
+	/** URL of the card back (255:361); unset ⇒ painted. */
 	cardBack?: string;
-	/** URL of the wildcard's face-down art; unset ⇒ drawn in CSS from `colors.wildcard`. */
-	wildcardBack?: string;
+	/** URL of the mystery pack's wrapper (300:440); unset ⇒ painted from `colors.wildcard`. */
+	mysteryPackArt?: string;
 	tiers: Record<string, TierTheme>;
 	/** Lowest to highest. The tease climbs this ladder up to the card's own rarity. */
 	rarities: RarityTheme[];
@@ -55,7 +56,12 @@ export type PackRipTheme = {
 		wildcard: string;
 		wildcardFound: string;
 		bonusPack: string;
+		openNext: string;
 		budget: string;
+		ripAnother: string;
+		backToPacks: string;
+		yourPacks: string;
+		collection: string;
 	};
 };
 
@@ -71,9 +77,9 @@ export const DEFAULT_THEME: PackRipTheme = {
 	currency: 'EUR',
 	locale: 'en-IE',
 	colors: {
-		background: '#0b0d16',
-		panel: '#131725',
-		line: '#282e42',
+		background: '#050508',
+		panel: '#12131c',
+		line: '#2a2c3a',
 		text: '#f4f5ff',
 		muted: '#a1a8bc',
 		wildcard: '#b49aff',
@@ -95,12 +101,17 @@ export const DEFAULT_THEME: PackRipTheme = {
 	],
 	words: {
 		rip: 'Rip pack',
-		sliceHint: 'Slice along the line to open',
+		sliceHint: 'Slice to open',
 		flipHint: 'Tap the card to flip',
-		wildcard: 'Wildcard',
-		wildcardFound: 'Wildcard found',
-		bonusPack: 'bonus pack',
-		budget: 'Total reward budget',
+		wildcard: 'Mystery pack',
+		wildcardFound: 'Bonus pack',
+		bonusPack: 'pack',
+		openNext: 'Open next pack',
+		budget: 'reward',
+		ripAnother: 'Rip another',
+		backToPacks: 'All packs',
+		yourPacks: 'Your packs',
+		collection: 'Collection',
 	},
 };
 
