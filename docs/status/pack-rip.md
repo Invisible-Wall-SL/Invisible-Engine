@@ -59,6 +59,10 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
+- **2026-12-11 — squares on the foil on Android.** The wrapper's crinkle came from a hash computed in
+  the shader, which Android GPUs round differently per cell, so the cells showed as a grid. It is now
+  read from a baked noise texture (`pixi-svelte/packReveal/crinkleNoise.ts`). Not yet confirmed on
+  an Android phone. Lesson: `docs/knowledge/lessons/engine.md`.
 - **2026-12-11 — the common beat.** The ladder on the open pack starts with common's own flash, shake
   and colour (it started at uncommon, so a common card had no beat of its own).
 - **2026-12-11 — anticipation on the pack.** The rarity build-up moved from the card's back to the
