@@ -1,3 +1,4 @@
-import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+// @ts-ignore
+import config from 'config-svelte';
 
-export default { preprocess: vitePreprocess() };
+export default config();

@@ -554,6 +554,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 5.1.1
         version: 5.1.1(svelte@5.57.3(@typescript-eslint/types@8.72.2))(vite@6.4.6(@types/node@26.2.0)(jiti@2.7.0)(sass-embedded@1.89.2)(sass@1.108.2)(terser@5.51.2)(tsx@4.23.15))
+      config-svelte:
+        specifier: workspace:*
+        version: link:../../packages/config-svelte
       svelte-check:
         specifier: 4.7.8
         version: 4.7.8(picomatch@4.0.7)(svelte@5.57.3(@typescript-eslint/types@8.72.2))(typescript@6.0.3)
