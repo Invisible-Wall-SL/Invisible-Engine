@@ -61,6 +61,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 - **2026-12-11 — click the pack.** A click on the middle pack of the carousel opens it, the same as
   the Rip pack button; a click on a side pack brings it to the middle.
+- **2026-12-11 — halo.** A soft glow in the pack's colour sits behind the pack on offer and the pack
+  being opened (it was in the 3D version and had been lost).
 - **2026-12-11 — back to shaded 2D.** The owner preferred the earlier 2D shaded pack: the stage is
   now the Pixi pack reveal's meshes (carousel, Ready to Rip, rip, rewards), packs are 20% taller,
   and won packs show next to the card as it lands.
