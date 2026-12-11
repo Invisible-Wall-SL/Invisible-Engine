@@ -82,6 +82,7 @@
 		RoundStartConfirm,
 	} from 'components-ui-html';
 	import {
+		KeepComponents,
 		LayoutScene,
 		FlowMount,
 		FlowV2Mount,
@@ -2737,9 +2738,11 @@
 					<!-- Remounted per play inside its own container, so it keeps its place under the board: a
 					     remount appends to its parent, which would put these layers over the reels. -->
 					<Container>
-						{#key basegameDrive?.key}
-							<LayoutScene scene={basegameBelowReel} nodeDriver={basegameDrive?.driver} />
-						{/key}
+						<KeepComponents play={() => basegameDrive?.key}>
+							{#key basegameDrive?.key}
+								<LayoutScene scene={basegameBelowReel} nodeDriver={basegameDrive?.driver} />
+							{/key}
+						</KeepComponents>
 					</Container>
 				{/snippet}
 			</FlowMount>
@@ -2853,9 +2856,11 @@
 				{/if}
 			{:else if basegameAboveReel && basegameAboveReel.nodes.length}
 				<Container>
-					{#key basegameDrive?.key}
-						<LayoutScene scene={basegameAboveReel} nodeDriver={basegameDrive?.driver} />
-					{/key}
+					<KeepComponents play={() => basegameDrive?.key}>
+						{#key basegameDrive?.key}
+							<LayoutScene scene={basegameAboveReel} nodeDriver={basegameDrive?.driver} />
+						{/key}
+					</KeepComponents>
 				</Container>
 			{/if}
 

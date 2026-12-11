@@ -43,6 +43,7 @@
 
 	import { createAheadMounts } from './aheadMounts';
 	import LayoutScene from './LayoutScene.svelte';
+	import KeepComponents from './KeepComponents.svelte';
 
 	const { containers, resolveScene, screenDrive, screenSlot, ahead = [] }: Props = $props();
 
@@ -97,14 +98,16 @@
 					parentTarget={elementFxScreenTarget(container.sceneId)}
 				/>
 			{:else}
-				{#key drive?.key}
-					<!-- The container is this screen's own: a Flow `elementEffect` aims at it by name. -->
-					<LayoutScene
-						{scene}
-						nodeDriver={drive?.driver}
-						parentTarget={elementFxScreenTarget(container.sceneId)}
-					/>
-				{/key}
+				<KeepComponents play={() => drive?.key}>
+					{#key drive?.key}
+						<!-- The container is this screen's own: a Flow `elementEffect` aims at it by name. -->
+						<LayoutScene
+							{scene}
+							nodeDriver={drive?.driver}
+							parentTarget={elementFxScreenTarget(container.sceneId)}
+						/>
+					{/key}
+				</KeepComponents>
 			{/if}
 		</Container>
 	{/if}

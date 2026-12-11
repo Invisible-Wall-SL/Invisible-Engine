@@ -55,6 +55,7 @@ const BOARD_DRIVE_TRANSFORM = repoFile('apps/lines/src/game/boardDrive.ts');
 const VALUE_BINDINGS = repoFile('packages/engine-layout/src/lib/valueBindings.ts');
 const RESOLVE_TRANSFORM = repoFile('packages/engine-layout/src/lib/resolveTransform.ts');
 const REEL_GRID = repoFile('packages/engine-layout/src/lib/reelGrid.ts');
+const KEEP_COMPONENTS = repoFile('packages/engine-layout/src/lib/KeepComponents.svelte');
 
 const moduleUrl = (source) => `data:text/javascript,${encodeURIComponent(source)}`;
 const harness = 'globalThis.__screenTimelineHarness';
@@ -152,7 +153,8 @@ export const screenCueSignal = () => undefined;`),
 			'export const Container = (anchor, props) => props.children?.(anchor);',
 		),
 		'engine-layout/svelte': moduleUrl(
-			`export { default as LayoutScene } from ${JSON.stringify(recordingScene('engine'))};`,
+			`export { default as LayoutScene } from ${JSON.stringify(recordingScene('engine'))};
+export { default as KeepComponents } from '${KEEP_COMPONENTS}';`,
 		),
 	},
 	[BOARD_DRIVE]: {
@@ -888,8 +890,8 @@ const hudIntro = () => ({
 	check('wiring: the board follows the base game’s reelGrid only when the board is laid out from it', /node\.id === findReelGridNode\(editorDoc\)\?\.id/.test(gameSource) && /setBoardOverride\(findReelGridNode\(doc\) \?\? null\)/.test(gameSource)); // prettier-ignore
 	// Inside their own <Container>: a remount appends to its parent, and these layers share the board's
 	// parent, so a bare remount drew them OVER the reels (the base game's frame above its symbols).
-	check('wiring: the below-reel layers remount with it, in their own container (kept under the board)', /<Container>\s*\{#key basegameDrive\?\.key\}\s*<LayoutScene scene=\{basegameBelowReel\} nodeDriver=\{basegameDrive\?\.driver\} \/>\s*\{\/key\}\s*<\/Container>/.test(gameSource)); // prettier-ignore
-	check('wiring: the above-reel layers remount with it, in their own container', /<Container>\s*\{#key basegameDrive\?\.key\}\s*<LayoutScene scene=\{basegameAboveReel\} nodeDriver=\{basegameDrive\?\.driver\} \/>\s*\{\/key\}\s*<\/Container>/.test(gameSource)); // prettier-ignore
+	check('wiring: the below-reel layers remount with it, in their own container (kept under the board), its component instances kept across each play', /<Container>\s*<KeepComponents play=\{\(\) => basegameDrive\?\.key\}>\s*\{#key basegameDrive\?\.key\}\s*<LayoutScene scene=\{basegameBelowReel\} nodeDriver=\{basegameDrive\?\.driver\} \/>\s*\{\/key\}\s*<\/KeepComponents>\s*<\/Container>/.test(gameSource)); // prettier-ignore
+	check('wiring: the above-reel layers remount with it, in their own container, its component instances kept across each play', /<Container>\s*<KeepComponents play=\{\(\) => basegameDrive\?\.key\}>\s*\{#key basegameDrive\?\.key\}\s*<LayoutScene scene=\{basegameAboveReel\} nodeDriver=\{basegameDrive\?\.driver\} \/>\s*\{\/key\}\s*<\/KeepComponents>\s*<\/Container>/.test(gameSource)); // prettier-ignore
 	check('wiring: the board is drawn inside <BoardDrive> with it, the base game’s reelGrid and whether its layout holds the end pose', /<BoardDrive\s+drive=\{basegameDrive\}\s+node=\{basegameReelGrid\}\s+layoutType=\{context\.stateLayoutDerived\.layoutType\(\)\}\s+layoutHeld=\{!!basegameHeldReelGrid\}\s*>(?:(?!<\/BoardDrive>)[\s\S])*\{@render reelStack\(\)\}/.test(gameSource)); // prettier-ignore
 	check('wiring: Game holds the grid’s end pose once the base game’s timeline has ended, named by the play and ratio', /const basegameHeldPlay = \$derived\(\s*basegameDrive && basegameReelGrid && flowV2Handle\?\.screenHolding\(basegameScreenId\)\s*\? `\$\{basegameDrive\.key\}@\$\{context\.stateLayoutDerived\.layoutType\(\)\}`\s*: undefined,?\s*\);/.test(gameSource)); // prettier-ignore
 	check('wiring: …and lays it out from the grid as the keys left it, read once per play', /const basegameHeldReelGrid = \$derived\.by\(\(\) => \{\s*const drive = basegameDrive;\s*const node = basegameReelGrid;\s*if \(!basegameHeldPlay \|\| !drive \|\| !node\) return undefined;\s*return untrack\(\(\) => \{\s*const gridDrive = drive\.driver\(node\.id\);\s*return gridDrive\s*\? heldReelGridNode\(\s*node,\s*gridDrive\.channels,\s*gridDrive\.sample\(\),\s*context\.stateLayoutDerived\.layoutType\(\),?\s*\)\s*: undefined;\s*\}\);\s*\}\);/.test(gameSource)); // prettier-ignore

@@ -27,6 +27,7 @@ import InfoScreens, { type Props as InfoScreensProps } from './InfoScreens.svelt
 import PaylineGridPart from './PaylineGridPart.svelte';
 import Cinematic from './Cinematic.svelte';
 import ElementFxPlayer, { type Props as ElementFxPlayerProps } from './ElementFxPlayer.svelte';
+import KeepComponents from './KeepComponents.svelte';
 
 export {
 	Cinematic,
@@ -44,6 +45,7 @@ export {
 	InfoScreens,
 	PaylineGridPart,
 	ElementFxPlayer,
+	KeepComponents,
 };
 export type {
 	LayoutSceneProps,

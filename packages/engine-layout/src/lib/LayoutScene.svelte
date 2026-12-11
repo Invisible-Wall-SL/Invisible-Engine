@@ -47,6 +47,7 @@
 	import { hasWorldCamera, nodeParallax, parallaxShift } from './worldCamera';
 	import { getProjectedWorld, setInWorldCamera, worldCameraView } from './worldCameraView.svelte';
 	import { setCinematicNodeDriver } from './cinematicNodeContext';
+	import { setComponentWake } from './componentKeep';
 	import { setSceneIdContext } from './sceneIdContext';
 	import { setSceneVisibleContext } from './sceneVisibilityContext';
 	import { setTapPortal, type TapPortalEntry } from './tapPortalContext';
@@ -77,6 +78,10 @@
 			: ownRestart;
 	if (restartOf) setContextRestart(restartOf);
 	if (dormantOf) setContextDormant(dormantOf);
+	// The component instances on the screen restart only when a screen mounted ahead is first shown,
+	// never on a new play of the timeline driving it (`componentKeep.ts`).
+	const wakeOf = ownRestart ? dormantOf : undefined;
+	setComponentWake(wakeOf && (() => (wakeOf() ? 'ahead' : 'shown')));
 	const asleep = (): boolean => dormantOf?.() ?? false;
 
 	// Count this screen in while it is mounted (`isComponentMounted(sceneMountKey(id))`), so a coded
