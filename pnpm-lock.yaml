@@ -533,6 +533,34 @@ importers:
         specifier: 4.7.8
         version: 4.7.8(picomatch@4.0.7)(svelte@5.57.3(@typescript-eslint/types@8.72.2))(typescript@6.0.3)
 
+  apps/pack-rip:
+    dependencies:
+      engine-3d:
+        specifier: workspace:*
+        version: link:../../packages/engine-3d
+      pixi-svelte:
+        specifier: workspace:*
+        version: link:../../packages/pixi-svelte
+      pixi.js:
+        specifier: 8.23.0
+        version: 8.23.0
+      svelte:
+        specifier: 5.57.3
+        version: 5.57.3(@typescript-eslint/types@8.72.2)
+    devDependencies:
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 5.1.1
+        version: 5.1.1(svelte@5.57.3(@typescript-eslint/types@8.72.2))(vite@6.4.6(@types/node@26.2.0)(jiti@2.7.0)(sass-embedded@1.89.2)(sass@1.108.2)(terser@5.51.2)(tsx@4.23.15))
+      svelte-check:
+        specifier: 4.7.8
+        version: 4.7.8(picomatch@4.0.7)(svelte@5.57.3(@typescript-eslint/types@8.72.2))(typescript@6.0.3)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vite:
+        specifier: 6.4.6
+        version: 6.4.6(@types/node@26.2.0)(jiti@2.7.0)(sass-embedded@1.89.2)(sass@1.108.2)(terser@5.51.2)(tsx@4.23.15)
+
   apps/price:
     dependencies:
       '@lingui/core':
