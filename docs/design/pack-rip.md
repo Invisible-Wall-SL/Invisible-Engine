@@ -15,8 +15,9 @@
   **tier of the same price or lower** (never a dearer one: the owner's rule, 2026-12-11), which opens in turn (recursively), free.
   `card value + Σ won pack prices = budget`. This tier layer is the owner's must-keep.
 - **The rip**: the pack comes to the middle, the player slices along the dotted line, the strip
-  flies off, light and sparks pour out, the card rises out of the pack back first, its back climbs
-  the rarity ladder (colour, ring, sound, one step at a time), a tap flips it, and the face lands
+  flies off, light and sparks pour out, and the open pack climbs the rarity ladder (one step at a
+  time: a shake, a flash, the light in that rarity's colour, the pack a little closer). The card then
+  rises out back first, already in its rarity colour, a tap flips it, and the face lands
   with its foil.
 - **After it**: the card with its won packs right next to it as it lands, its value, "Open next pack" as the main button
   while any pack is waiting, the collection (cards, session totals, unopened packs). Skip, turbo
