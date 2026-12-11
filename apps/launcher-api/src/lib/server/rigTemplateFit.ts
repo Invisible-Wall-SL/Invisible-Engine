@@ -295,8 +295,11 @@ const MAX_LEFT_OUT = 1024;
 const TURN_EPS = 2e-4;
 /** The longest a fitted bone may be (px): past it the world sums overflow to Infinity. */
 const MAX_FIT_LENGTH = 100_000;
-/** The most joints and regions a part is skinned across, per list, and how deep they split. */
-const MAX_SKIN = 16;
+/**
+ * The most joints and regions a part is skinned across, per list, and how deep they split: a head
+ * takes its face's 17 regions, its seam and, drawn apart, its turn's ring.
+ */
+const MAX_SKIN = 32;
 const SKIN_DEPTH = 3;
 /** The most a face's feature may scale its moves by. */
 const MAX_FEATURE_SCALE = 100;

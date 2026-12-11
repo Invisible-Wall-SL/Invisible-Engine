@@ -719,6 +719,69 @@ def g_glasses() -> bool:
                     not still, still))
 
 
+def with_lens(**lens) -> dict:
+    """The job with these props' `lens` set in the cut."""
+    c = copy.deepcopy(cut)
+    for p in c["props"]:
+        if p["name"] in lens:
+            p["lens"] = lens[p["name"]]
+    return P.make_parts(rgba, labels, c, track, v)
+
+
+def g_lens() -> bool:
+    # The owner's NellyRigtest frame 80 (2026-12-11): the glasses, cut from the frame, kept the eyes
+    # seen through their tinted lenses, drawn over the head redrawn with its eyes open: two pairs.
+    auto, off = make(), with_lens(prop_glasses="off")
+    a = auto["images"]["prop_glasses"].astype(np.int32)
+    o = off["images"]["prop_glasses"].astype(np.int32)
+    rep = auto["report"]["prop_glasses"].get("lens") or {}
+    changed = np.abs(a - o).max(axis=-1) > 0
+    masks, hosts = P.part_masks(labels, cut)
+    found = P.to_canvas(labels.shape, v["matrices"]["prop_glasses"], v["scale"], v["origin"],
+                        (a.shape[1], a.shape[0]))(masks["prop_glasses"].astype(np.float32)) > 0.5
+    ys, xs = np.nonzero(changed)
+
+    def wobble(img) -> float:
+        """How far the lens's pixels lie off a plane per channel: what it shows besides its tint."""
+        X = np.c_[xs, ys, np.ones(len(xs))]
+        rgb = img[ys, xs, :3].astype(np.float64)
+        return float(np.abs(rgb - X @ np.linalg.lstsq(X, rgb, rcond=None)[0]).mean())
+
+    P.glasses_frame(masks, hosts)
+    skin = P.lens_skin(rgba, masks["prop_glasses"], masks["head"])
+    op = rep.get("opacity", 0.0)
+    tint = np.array(rep.get("tint", [0, 0, 0]), np.float64)
+    need = max(1 - tint[c] / skin[c] for c in range(3)) if skin is not None else -1.0
+    over = op * a[ys, xs, :3].mean(axis=0) + (1 - op) * skin if skin is not None and len(ys) else tint + 99
+    half = with_lens(prop_glasses=0.5)["images"]["prop_glasses"]
+    watch = with_lens(prop_wrist_r=0.6)
+    wrep = watch["report"]["prop_wrist_r"].get("lens") or {}
+    others = [n for n in auto["images"] if n != "prop_glasses"
+              and not np.array_equal(auto["images"][n], off["images"][n])]
+    return (check("glasses are seen through: their lens rebuilt, nothing outside what the cut found of "
+                  "them changed (the rims, the bridge, the temples: the frame as drawn)",
+                  bool(rep) and changed.any() and not (changed & ~found).any(),
+                  (rep, int(changed.sum()), int((changed & ~found).sum())))
+            & check("…the lens shows its tint alone (a plane per channel), the eyes behind it gone",
+                    changed.any() and wobble(a) <= 1.0 and wobble(o) > 4.0,
+                    (round(wobble(a), 2) if changed.any() else None,
+                     round(wobble(o), 2) if changed.any() else None))
+            & check("…at the least opacity that keeps the frame's tint over the skin round them, so the "
+                    "eyes drawn behind show through",
+                    skin is not None and abs(op - min(max(need, P.LENS_OPACITY[0]), P.LENS_OPACITY[1]))
+                    <= 0.01 and np.abs(over - tint).max() <= 2.5
+                    and (np.abs(a[ys, xs, 3] - np.rint(op * o[ys, xs, 3])) <= 1).all(),
+                    (op, round(need, 3), np.round(over, 1).tolist(), tint.tolist()))
+            & check("an opacity the author sets is the lens's (½)",
+                    changed.any() and (np.abs(half[ys, xs, 3].astype(np.int32)
+                                              - np.rint(0.5 * o[ys, xs, 3])) <= 1).all())
+            & check("any prop may be seen through (the watch at 0.6), one with no lens set is not",
+                    wrep.get("opacity") == 0.6 and not wrep.get("auto")
+                    and "lens" not in auto["report"]["prop_wrist_r"]
+                    and "lens" not in off["report"]["prop_glasses"], wrep)
+            & check("…and no other part or prop changes", not others, others))
+
+
 def in_hood() -> tuple[dict, dict, dict, np.ndarray]:
     """The fixture's own figure in a hood: a band round its head and glasses drawn as the torso."""
     j = R.joints_of(track, W, H, R.has_legs(cut["names"]))
@@ -1152,6 +1215,7 @@ def g_rim() -> bool:
 GUARDS = {"partition": g_partition, "hidden": g_hidden, "fill": g_fill, "rest": g_rest,
           "silhouette": g_silhouette, "redraw": g_redraw, "seen": g_seen, "untaken": g_untaken, "merged": g_merged, "cut_off": g_cut_off, "sheet": g_sheet,
           "refused": g_refused, "sources": g_sources, "faceless": g_faceless, "glasses": g_glasses,
+          "lens": g_lens,
           "hood": g_hood, "chin": g_chin, "jaw": g_jaw, "face_hidden": g_face_hidden,
           "not_own": g_not_own, "joins": g_joins, "pelvis": g_pelvis, "touched": g_touched, "overhang": g_overhang,
           "specks": g_specks, "rim": g_rim, "pack": g_pack}
@@ -1228,6 +1292,16 @@ def unmarked_fill(*a, **kw):
     return made
 
 
+real_see_through = P.see_through
+
+
+def eyes_kept(img, lens, *a):
+    out, rep = real_see_through(img, lens, *a)
+    redone = np.abs(out.astype(np.int32) - img).max(axis=-1) > 0
+    out[redone, :3] = img[redone, :3]
+    return out, rep
+
+
 real_make_parts = P.make_parts
 real_not_own = P.not_own
 real_cut_files = P._cut_files
@@ -1301,6 +1375,15 @@ MUTANTS = [
      lambda: patched(P, "glasses_frame", every_prop_framed)),
     ("glasses", "the frame taken from whatever lies round the glasses, not only their host",
      lambda: patched(P, "glasses_frame", frame_from_anything)),
+    ("lens", "glasses drawn as cut (the owner's: the frame's eyes in the lenses over the redrawn ones)",
+     lambda: patched(P, "lens_of", lambda prop: None)),
+    ("lens", "the lens reaching over the frame round it (the rims and the bridge tinted)",
+     lambda: patched(P, "see_through", lambda img, lens, *a: real_see_through(
+         img, cv2.dilate(lens.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool), *a))),
+    ("lens", "the lens's own pixels kept at its opacity (the eyes still seen in it)",
+     lambda: patched(P, "see_through", eyes_kept)),
+    ("lens", "the found opacity at its floor (the lens washed out, lighter than the frame drew it)",
+     lambda: patched(P, "LENS_OPACITY", (P.LENS_OPACITY[0], P.LENS_OPACITY[0]))),
     ("hood", "the torso made behind what the head wears (main's hull)",
      lambda: patched(P, "shape_of", lambda part, vis, j, inside, a, hosts=None: real_shape_of(
          part, vis, j, inside, a))),

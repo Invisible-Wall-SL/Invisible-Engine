@@ -484,6 +484,23 @@ check(
 		base.props[0].bone === 'chest',
 	JSON.stringify(chain),
 );
+const lensed = edit({
+	props: [
+		{ name: 'prop_chain', lens: 0.6 },
+		{ name: 'prop_ring_l', lens: 'off' },
+	],
+});
+const seen = lensed.ok ? lensed.value.cut.props : [];
+check(
+	"6. a prop's lens (an opacity, auto or off) is kept with it",
+	seen.find((p) => p.name === 'prop_chain')?.lens === 0.6 &&
+		seen.find((p) => p.name === 'prop_ring_l')?.lens === 'off' &&
+		edit({ props: [{ name: 'prop_chain', lens: 'auto' }] }).ok &&
+		!edit({ props: [{ name: 'prop_chain', lens: 1.5 }] }).ok &&
+		!edit({ props: [{ name: 'prop_chain', lens: 'clear' }] }).ok &&
+		!edit({ props: [{ name: 'prop_chain', lens: 0 }] }).ok,
+	JSON.stringify(seen),
+);
 check(
 	'6. … not a control, nor a bone the template has not, nor another prop',
 	!edit({ props: [{ name: 'prop_chain', bone: 'hand_ik_l' }] }).ok &&

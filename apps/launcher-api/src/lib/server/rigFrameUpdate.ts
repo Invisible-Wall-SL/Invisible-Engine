@@ -28,6 +28,9 @@ import {
  *
  * What the rig keeps: its skeleton (every bone the author added or moved, at its setup), every
  * animation and key, its constraints, skins, events, draw order and the slots it has beyond the cut's.
+ * But the bones the cut places on its drawing (`placed`: the face and its features, each prop's
+ * pivot) go where the build places them, as the new art is bound there: one left at an older cut's
+ * place pulls the drawing off itself at rest (a cheek placed since, glasses whose pivot moved).
  * Every attachment the cut makes is rebuilt and skinned as a new rig's, then bound to the rig's own
  * bones: a weighted vertex names its bone by the bone's place in THIS rig (engine-rig reads the index,
  * so a user bone before it moves it), at the offset the cut gives the art on that bone, so the art sits
@@ -412,6 +415,8 @@ export interface FrameUpdateInput {
 	 * is (a sheet's region newly mapped: one slot per region, frame-to-rig §13.1h).
 	 */
 	newSlots?: ReadonlySet<string>;
+	/** The bones the cut places on its drawing, set where the build sets them (the rig's parent kept). */
+	placed?: ReadonlySet<string>;
 }
 
 export interface FrameUpdateReport {
@@ -429,6 +434,8 @@ export interface FrameUpdateReport {
 	removed: (Removal & { references: string[]; keptBone: boolean })[];
 	/** A prop the cut hangs from another bone now, or with another motion: its bone re-hung. */
 	rehung: string[];
+	/** Bones the cut places on its drawing, moved to where it draws them now. */
+	placed: string[];
 	/** Deform keys dropped: the rebuilt mesh deforms another number of values. */
 	deformDropped: { part: string; keys: number }[];
 	/** The build's bones the rig no longer has, and the ancestor that took their share. */
@@ -437,7 +444,10 @@ export interface FrameUpdateReport {
 	slotless: string[];
 }
 
-type MergeInput = Pick<FrameUpdateInput, 'current' | 'fresh' | 'made' | 'props' | 'newSlots'>;
+type MergeInput = Pick<
+	FrameUpdateInput,
+	'current' | 'fresh' | 'made' | 'props' | 'newSlots' | 'placed'
+>;
 
 /** Whether the merge puts slot `name` of the build in: a prop's, or one of `newSlots`. */
 const slotComes = (input: MergeInput, isProp: (name: string) => boolean) => (name: string) =>
@@ -566,6 +576,7 @@ export function frameRigUpdate(input: FrameUpdateInput): { doc: Json; report: Fr
 		linked: [],
 		removed: [],
 		rehung: [],
+		placed: [],
 		deformDropped: [],
 		foldedBones: [],
 		slotless: [],
@@ -630,6 +641,18 @@ export function frameRigUpdate(input: FrameUpdateInput): { doc: Json; report: Fr
 			reorderBones(doc, order);
 		}
 		report.rehung.push(p.name);
+	}
+	// The bones the cut places on its drawing, where it draws them now (under the same parent).
+	for (const name of input.placed ?? []) {
+		const b = doc.bones.find((x) => x.name === name);
+		const f = freshBones.get(name);
+		if (!b || !f || (b.parent ?? '') !== (f.parent ?? '')) continue;
+		if ((b.x ?? 0) === (f.x ?? 0) && (b.y ?? 0) === (f.y ?? 0)) continue;
+		for (const k of ['x', 'y'] as const) {
+			if (f[k] === undefined) delete b[k];
+			else b[k] = f[k];
+		}
+		report.placed.push(name);
 	}
 
 	doc.slots ??= [];
@@ -1031,6 +1054,7 @@ export function changeModules(
 			linked: [],
 			removed: [],
 			rehung: [],
+			placed: [],
 			deformDropped: [],
 			foldedBones: [],
 			slotless: [],
@@ -1216,7 +1240,11 @@ export function updateFrameRig(o: UpdateInput): UpdateResult {
 			...(p.boneSet ? { bone: p.bone } : {}),
 		}));
 	const links = o.template.bones.filter((b) => b.link).map((b) => b.name);
-	const base = { current, fresh, freshBind, made: o.made, props, links };
+	const placed = new Set([
+		...(o.fit.features ? ['face', ...Object.keys(o.fit.features.at)] : []),
+		...(o.fit.props ?? []).filter((p) => p.at).map((p) => p.name),
+	]);
+	const base = { current, fresh, freshBind, made: o.made, props, links, placed };
 	const looked = frameRigUpdate(base).report.handEdited;
 	const verdict = new Map(
 		looked.map(({ part }) => {

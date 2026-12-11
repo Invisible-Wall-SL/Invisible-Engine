@@ -59,6 +59,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
+- **2026-12-11 — the common beat.** The ladder on the open pack starts with common's own flash, shake
+  and colour (it started at uncommon, so a common card had no beat of its own).
 - **2026-12-11 — anticipation on the pack.** The rarity build-up moved from the card's back to the
   open pack: after the tear, one beat per rarity step (shake, flash, the light turning that rarity's
   colour, the pack a step closer), then the card comes out already in its rarity colour. A common

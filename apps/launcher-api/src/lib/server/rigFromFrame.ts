@@ -247,6 +247,8 @@ export interface StoredCut {
 		host: string;
 		take?: boolean;
 		motion?: string;
+		/** How it is seen through (`rigCutEdits.PropLens`); none: glasses are, anything else is not. */
+		lens?: 'auto' | 'off' | number;
 		boneSet?: boolean;
 		px?: number;
 	}[];

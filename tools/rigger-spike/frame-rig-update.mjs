@@ -606,6 +606,70 @@ const GUARDS = {
 			)
 		);
 	},
+	placed(M) {
+		// The owner's NellyRigtest rig (2026-12-11), updated after a re-cut: its face's bones and the
+		// glasses' pivot stayed where an older cut put them while the art was bound where this one
+		// draws it, so the face bent at rest and the glasses hung low over it.
+		const made = created(M);
+		const mine = authored(made);
+		const older = { face: [0, 3], cheek_l: [9, 0], mouth_corner_r: [0, -4], prop_chain: [5, -4] };
+		for (const [name, [dx, dy]] of Object.entries(older)) {
+			const b = mine.bones.find((x) => x.name === name);
+			b.x = (b.x ?? 0) + dx;
+			b.y = (b.y ?? 0) + dy;
+		}
+		const { doc, fresh, regions, report } = updated(M, made, mine);
+		const at = (d, n) => {
+			const b = d.bones.find((x) => x.name === n);
+			return [b?.x ?? 0, b?.y ?? 0];
+		};
+		const off = Object.keys(older).filter(
+			(n) => JSON.stringify(at(doc, n)) !== JSON.stringify(at(fresh, n)),
+		);
+		const user = doc.bones.find((b) => b.name === USER_BONE);
+		const [head, built] = [
+			posed(loaded(M, doc, regions), null, 0),
+			posed(loaded(M, fresh, regions), null, 0),
+		];
+		const key = [...head.keys()].find((k) => k.startsWith(`${slotOf(doc, 'head')}/`));
+		const [a, b] = [head.get(key), built.get(key)];
+		let apart = a && b && a.length === b.length ? 0 : Infinity;
+		const hb = [doc, fresh].map((d) => {
+			const s = new RIG.Skeleton(loaded(M, d, regions));
+			s.setToSetupPose();
+			s.updateWorldTransform(RIG.Physics.update);
+			return s.findBone('head_image');
+		});
+		// Each in its head image's frame: the rig's skeleton may stand otherwise below the head.
+		for (let i = 0; Number.isFinite(apart) && i < a.length; i += 2) {
+			const [p1, p2] = [
+				hb[0].worldToLocal(new RIG.Vector2(a[i], a[i + 1])),
+				hb[1].worldToLocal(new RIG.Vector2(b[i], b[i + 1])),
+			];
+			apart = Math.max(apart, Math.hypot(p1.x - p2.x, p1.y - p2.y));
+		}
+		if (!quiet)
+			console.log(
+				`    placed: ${report.placed.join(', ')}; the head at setup ${apart.toFixed(4)} units off the new build's`,
+			);
+		return (
+			ok(
+				"the bones the cut places on its drawing (the face, a cheek, a mouth corner, the chain's pivot) move to where it draws them now",
+				!off.length && Object.keys(older).every((n) => report.placed.includes(n)),
+				JSON.stringify({ off, placed: report.placed }),
+			) &
+			ok(
+				"… the author's own bone stays where they put it",
+				user?.x === 12 && user.y === -40 && user.rotation === 20,
+				JSON.stringify(user),
+			) &
+			ok(
+				"… so the head at setup draws as the new build's: its face as drawn (≤ 0.01 units)",
+				apart <= 0.01,
+				apart,
+			)
+		);
+	},
 	sidecar(M) {
 		const made = created(M);
 		const mine = authored(made);
@@ -687,6 +751,13 @@ const GUARDS = {
 
 // ---- mutants: each planted in the shipped code must turn its guard red ------------------------------
 const MUTANTS = [
+	[
+		'placed',
+		"the face's bones and a prop's pivot left at an older cut's places (the owner's bent face and low glasses)",
+		'rigFrameUpdate.ts',
+		'for (const name of input.placed ?? []) {',
+		'for (const name of [] as string[]) {',
+	],
 	[
 		'kept',
 		'draw-order keys left as they were while slots come and go',
