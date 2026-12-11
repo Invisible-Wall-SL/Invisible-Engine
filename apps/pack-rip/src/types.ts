@@ -27,7 +27,7 @@ export type CardRecord = {
 	foilMask?: string;
 };
 
-/** A wildcard won in an opening: a sealed pack of a strictly higher tier. */
+/** A wildcard won in an opening: a sealed pack of another tier (a higher one, except from the top tier). */
 export type BonusPack = {
 	id: string;
 	tierId: string;

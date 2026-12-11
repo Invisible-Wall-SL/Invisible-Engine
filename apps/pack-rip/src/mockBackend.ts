@@ -5,7 +5,8 @@ import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from '.
  * every opening draws ONE reward budget from the tier's ladder; if a strictly higher tier fits while
  * leaving at least 1 for the card, there is a 35% chance the budget is split into a card and 1–3
  * higher-tier bonus packs (after each, 50% to try another). The card gets the rest, so
- * card + bonus pack prices = budget. The top tier awards no bonus pack.
+ * card + bonus pack prices = budget. The top tier has no higher tier to win, so it wins packs of the
+ * lower tiers instead (the prototype gave it none).
  *
  * Demo credits only. The weights are placeholders, not a proposed RTP.
  */
@@ -142,8 +143,11 @@ export class MockPackRipBackend implements PackRipBackend {
 		}
 		const packs: number[] = [];
 		let remaining = budget;
+		const top = tier.price === Math.max(...MOCK_TIERS.map((t) => t.price));
 		const eligible = () =>
-			MOCK_TIERS.filter((t) => t.price > tier.price && t.price <= remaining - 1);
+			MOCK_TIERS.filter(
+				(t) => (top ? t.price < tier.price : t.price > tier.price) && t.price <= remaining - 1,
+			);
 		if (eligible().length && this.random() < 0.35)
 			for (let i = 0; i < 3; i++) {
 				const options = eligible();
