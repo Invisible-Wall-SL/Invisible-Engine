@@ -26,8 +26,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   in one transparent Pixi canvas. The tier carousel (drag, coast, snap; the packs swing with the
   drag and turn under the pointer, so the foil's shine moves); the pack on offer is the same mesh
   that is then opened; the slice along the dotted line (either way, completes past 80% or on
-  release past 40%); the strip peels off, light and sparks; the card rises out back first; tease up
-  the rarity ladder; flip; foil on the face. Won packs come out from behind the card 0.45 s after it
+  release past 40%); the strip peels off, light and sparks; the open pack climbs the rarity ladder (shake, flash, colour, closer);
+  the card rises out back first in its rarity colour; flip; foil on the face. Won packs come out from behind the card 0.45 s after it
   lands, into slots right next to it; a mystery pack turns edge on and comes back as its tier's
   pack. Packs are 300:528 (20% taller than before).
 - **Page**: full screen, no panels. Tier name, range, tier chips and the buy button under the
@@ -59,6 +59,10 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
+- **2026-12-11 — anticipation on the pack.** The rarity build-up moved from the card's back to the
+  open pack: after the tear, one beat per rarity step (shake, flash, the light turning that rarity's
+  colour, the pack a step closer), then the card comes out already in its rarity colour. A common
+  card comes straight out after the tear's flash.
 - **2026-12-11 — won packs are the same price or cheaper.** The owner's rule replaces the
   prototype's "strictly higher tier" (under which a €100 pack never gave a pack). Simulated over
   200,000 rips per tier, at least one pack / two or more: €5 9% / 4%, €10 19% / 4%, €20 19% / 10%,
