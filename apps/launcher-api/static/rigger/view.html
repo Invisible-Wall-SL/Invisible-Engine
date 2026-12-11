@@ -11087,6 +11087,10 @@ const F2R_COLOURS = {
 };
 const F2R_PROP_COLOURS = [[255, 255, 255], [255, 224, 102], [255, 154, 60], [177, 140, 255], [102, 255, 217], [255, 107, 107]];
 const F2R_MOTIONS = [["rides", "rides its bone"], ["swings", "swings"], ["off", "comes off"]];
+// How a prop is seen through (atlas-tool `lens_of`): its lens rebuilt as its tint, so the part it is
+// worn over shows through it, not what the frame drew behind it. None set: glasses are.
+const F2R_LENSES = [["auto", "see-through"], ["0.3", "lens 30%"], ["0.5", "lens 50%"], ["0.7", "lens 70%"], ["0.9", "lens 90%"], ["off", "opaque"]];
+function f2rLensOf(p){ return p.lens !== undefined ? String(p.lens) : (/^prop_glasses/.test(p.name) ? "auto" : "off"); }
 const F2R_POSE = [11, 12, 13, 14, 15, 16, 23, 24];
 const F2R_ARMS = [[12, 14, 16], [11, 13, 15]];
 // A cut as it opens: nothing touched up. names: props added or removed; sources: parts taken from
@@ -13244,6 +13248,13 @@ function f2rRenderCut(){
     for (const [v, w] of F2R_MOTIONS){ const o = document.createElement("option"); o.value = v; o.textContent = w; motion.appendChild(o); }
     motion.value = p.motion || "rides"; motion.disabled = p.take === false || f2r.busy; motion.style.flex = "0 0 auto";
     motion.onchange = () => { const t = f2rHistBegin(); p.motion = motion.value; f2r.propsDirty = true; f2rHistEnd(t, p.name + " " + motion.selectedOptions[0].textContent); f2rRenderCut(); };
+    const lens = document.createElement("select"); lens.className = "f2rLens"; lens.style.flex = "0 0 auto";
+    const lensNow = f2rLensOf(p);
+    for (const [v, w] of F2R_LENSES){ const o = document.createElement("option"); o.value = v; o.textContent = w; lens.appendChild(o); }
+    if (![...lens.options].some((o) => o.value === lensNow)){ const o = document.createElement("option"); o.value = lensNow; o.textContent = "lens " + Math.round(Number(lensNow) * 100) + "%"; lens.appendChild(o); }
+    lens.value = lensNow; lens.disabled = p.take === false || f2r.busy;
+    lens.title = "Seen through: its lens is rebuilt as its tint, so the part under it shows through (the redrawn eyes behind glasses), not what the frame drew there. See-through finds the least opacity that keeps the frame's tint; a % sets it; opaque keeps it as cut. Its frame stays as drawn.";
+    lens.onchange = () => { const t = f2rHistBegin(); p.lens = lens.value === "auto" || lens.value === "off" ? lens.value : Number(lens.value); f2r.propsDirty = true; f2rHistEnd(t, p.name + " " + lens.selectedOptions[0].textContent); f2rRenderCut(); };
     const bone = document.createElement("select"); bone.className = "f2rBone"; bone.style.cssText = "flex:0 1 auto;max-width:110px;";
     bone.title = "The bone it hangs from" + (p.boneSet ? " (yours)" : ": by default the bone the part under it is drawn on");
     const auto = document.createElement("option"); auto.value = ""; auto.textContent = p.added ? "on its part" : "on " + p.bone; bone.appendChild(auto);
@@ -13260,7 +13271,7 @@ function f2rRenderCut(){
     const nm = document.createElement("span"); nm.style.flex = "1"; nm.style.minWidth = "0";
     nm.textContent = p.name + " · " + px[cut.names.indexOf(p.name)].toLocaleString() + " px";
     nm.title = p.added ? "added: drawn over " + (f2rHostOf(p) || "the part it is painted on") : (p.before ? "drawn before " + p.before : "drawn after " + p.after) + "; cut out of " + Object.keys(p.from || {}).join(", ");
-    d.appendChild(nm); d.appendChild(bone); d.appendChild(motion);
+    d.appendChild(nm); d.appendChild(bone); d.appendChild(motion); d.appendChild(lens);
     d.appendChild(icon("🗑", "Remove " + p.name + ": its pixels go back to the part under each", () => f2rRemoveProp(p.name))).style.color = "var(--danger)";
     props.appendChild(d);
   });
@@ -13304,6 +13315,7 @@ async function f2rSave(){
     job: cut.job, etag: cut.etag,
     props: cut.props.map((p) => ({
       name: p.name, take: p.take !== false, motion: p.motion || "rides",
+      ...(p.lens !== undefined ? { lens: p.lens } : {}),
       ...(p.boneSet ? { bone: p.bone } : {}), ...(p.added ? { host: f2rHostOf(p) } : {}),
     })),
   };

@@ -5,10 +5,11 @@
  * mesh's points), and the head's mesh gives each feature's bone a region of the drawn head:
  *
  * - **Eyes**: the upper lid's skin to the lid's bone (a blink squashes the lid down over the eye),
- *   the iris to the pupil's (gaze).
+ *   the iris to the pupil's (gaze), the lower lid's to its own (a squint pushes it up).
  * - **Brows**: each brow to its outer and inner ends' bones, split along it.
  * - **Mouth**: the corners to theirs (smile, stretch), the lips to theirs, the chin to the jaw.
- * - **Nose** to the nose's; everything else stays on the head and the neck.
+ * - **Nose** to the nose's, each **cheek** to its own (cheek up, puff); everything else stays on
+ *   the head, and below the chin the neck.
  *
  * Each region's share falls linearly to its edge, and each feature's moves are the drawn face's size
  * (its eyes apart over the template's), cut down where the skin around it has no room for the
@@ -55,6 +56,8 @@ const MESH = 468;
 
 /** The most a pose may squeeze the skin inside the face (a share of it): at 1 it folds. */
 const SAFE = 0.85;
+/** The least share of its area a pose leaves the skin where it squeezes and shears it at once. */
+const FOLD_FLOOR = (1 - SAFE) ** 2;
 /** The lattice the squeeze is measured on: this many steps across the face's outline. */
 const LATTICE = 120;
 /** A region's edge, sampled by quarter (0 to a quarter turn), drawn in by this step until inside. */
@@ -65,10 +68,11 @@ const CLAMP_PASSES = 60;
 const SHARE = 0.1;
 /**
  * A feature's claim on the room it shares with another (each group's own axis, 1 else): a blink
- * shares the eye with the gaze, the jaw and the corners the mouth with the lips.
+ * shares the eye with the gaze and the squint, the jaw and the corners the mouth with the lips.
  */
 const PRIORITY: Record<string, number> = {
-	'lid_upper.y': 3,
+	'lid_upper.y': 4,
+	'lid_lower.y': 1,
 	'jaw.y': 3,
 	'mouth_corner.x': 2,
 	'mouth_corner.y': 2,
@@ -104,11 +108,17 @@ export interface FrameFace {
 	spots: RigSkinSpot[];
 	/** The features the frame's face places, by what moves them (for the create report). */
 	moves: string[];
+	/**
+	 * Where the drawn head meets its neck (`skinBends`): the chin, and the face's up there. Absent
+	 * for a face drawn apart, whose head is not skinned to its neck.
+	 */
+	chin?: { at: P; up: P };
 }
 
 /** What moves each region's bone, as the create report names it. */
 const MOVES: Record<string, string> = {
 	lid_upper: 'blink',
+	lid_lower: 'squint',
 	pupil: 'gaze',
 	brow_out: 'brows',
 	mouth_corner: 'smile and stretch',
@@ -116,6 +126,7 @@ const MOVES: Record<string, string> = {
 	lip_upper: 'the lips',
 	jaw: 'the jaw',
 	nose: 'the nose',
+	cheek: 'the cheeks',
 };
 
 /**
@@ -264,6 +275,20 @@ export function frameFace(
 			[left, right, Math.max(above(ic, lidD), 0.5 * ir), Math.max(above(lidU, ic), 0.5 * ir)],
 			Math.min(0.7, ir / Math.min(left, right)),
 		);
+		// The lower lid: whole on its edge, up to the upper lid, down the skin under it, out past
+		// both corners (a squint pushes it up).
+		const cd = [along(at(o), lidD), along(at(i), lidD)];
+		spot(
+			`lid_lower_${sd}`,
+			lidD,
+			[
+				1.2 * Math.max(-Math.min(...cd), 0.25 * eyeW),
+				1.2 * Math.max(Math.max(...cd), 0.25 * eyeW),
+				Math.max(open, 0.3 * eyeW),
+				open,
+			],
+			0,
+		);
 	}
 	for (const sd of SIDES) {
 		const b = brows[sd];
@@ -341,6 +366,26 @@ export function frameFace(
 		const nw = 0.22 * apart;
 		spot('nose', nose, [nw, nw, 0.6 * above(nose, U), 0.6 * above(eyes, nose)], 0.3);
 	}
+	// Each cheek, last (the mouth, the nose and the lower lid claim theirs first): its apple under the
+	// eye's middle at the nose tip's height, whole about it, falling to the lower lid above, halfway to
+	// the nose within, to the mouth's corner below and to the face's outline without.
+	for (const sd of SIDES) {
+		const c = sub(eye[sd], mul(up, above(eye[sd], nose)));
+		const eyeW = len(sub(at(EYE[sd][0]), at(EYE[sd][1])));
+		place[`cheek_${sd}`] = c;
+		const [out, inn] = [1.2 * eyeW, Math.max(0.5 * Math.abs(along(nose, c)), 0.25 * eyeW)];
+		spot(
+			`cheek_${sd}`,
+			c,
+			[
+				sd === 'l' ? out : inn,
+				sd === 'l' ? inn : out,
+				mouth ? Math.max(above(c, corner[sd]), 0.25 * eyeW) : 0.6 * eyeW,
+				Math.max(above(at(LID_DOWN[sd]), c), 0.25 * eyeW),
+			],
+			0.3,
+		);
+	}
 	if (!spots.length) return null;
 	// No region reaches past the face's outline (the tracker's, a little out: a drawn face runs past
 	// it; a brow, two of its thicknesses: the skin about it is the face's, though the tracker's outline
@@ -395,7 +440,7 @@ export function frameFace(
 	const moves = [
 		...new Set(spots.map((sp) => MOVES[sp.bone.replace(/_[lr]$/, '')]).filter(Boolean)),
 	];
-	return { features: { at: at0, scale }, spots, moves };
+	return { features: { at: at0, scale }, spots, moves, chin: { at: chin, up } };
 }
 
 /**
@@ -609,29 +654,57 @@ function roomScales(
 	};
 	// The worst squeeze each variable gives each lattice point along each axis, at a factor of 1, a
 	// step ahead and a step behind, each its own constraint (a region's edge is a kink a centred step
-	// halves).
+	// halves); and the most it shears the move along the axis across it there, either way.
 	const squeeze = vars.map(() => [] as number[]);
+	const shear = vars.map(() => [] as number[]);
 	const G = new Float64Array(vars.length);
+	const [Sa, Sb] = [new Float64Array(vars.length), new Float64Array(vars.length)];
 	const sum = new Float64Array(vars.length);
+	const across = new Float64Array(vars.length);
 	const slope = new Float64Array(weighted.length);
+	const [crossAhead, crossBehind] = [
+		new Float64Array(weighted.length),
+		new Float64Array(weighted.length),
+	];
 	for (let j = 1; j < ny - 1; j++)
 		for (let i = 1; i < nx - 1; i++) {
 			const p: P = [x0 + i * h, y0 + j * h];
 			if (!inside(hull, p, margin)) continue;
 			const here = sharesAt(p);
-			axes.forEach((a, ai) => {
-				const [ahead, behind] = [sharesAt(add(p, mul(a, step))), sharesAt(sub(p, mul(a, step)))];
+			const around = axes.map((a) => [
+				sharesAt(add(p, mul(a, step))),
+				sharesAt(sub(p, mul(a, step))),
+			]);
+			const slopeOf = (axis: number, side: number, out: Float64Array) => {
+				const [ahead, behind] = around[axis];
+				for (let b = 0; b < weighted.length; b++)
+					out[b] = side > 0 ? (ahead[b] - here[b]) / step : (here[b] - behind[b]) / step;
+			};
+			axes.forEach((_, ai) => {
+				slopeOf(1 - ai, 1, crossAhead);
+				slopeOf(1 - ai, -1, crossBehind);
 				for (const side of [1, -1]) {
-					for (let b = 0; b < weighted.length; b++)
-						slope[b] = side > 0 ? (ahead[b] - here[b]) / step : (here[b] - behind[b]) / step;
+					slopeOf(ai, side, slope);
 					sum.fill(0);
+					across.fill(0);
 					terms[ai].forEach(({ list, vs }, ci) => {
-						for (const v of vs) G[v] = 0;
-						for (const t of list) G[t.v] += slope[t.b] * t.m;
+						for (const v of vs) G[v] = Sa[v] = Sb[v] = 0;
+						for (const t of list) {
+							G[t.v] += slope[t.b] * t.m;
+							Sa[t.v] += crossAhead[t.b] * t.m;
+							Sb[t.v] += crossBehind[t.b] * t.m;
+						}
 						const c = controls[ci];
-						for (const v of vs) sum[v] += Math.min(0, c.min * G[v], c.max * G[v]);
+						const most = Math.max(Math.abs(c.min), Math.abs(c.max));
+						for (const v of vs) {
+							sum[v] += Math.min(0, c.min * G[v], c.max * G[v]);
+							across[v] += most * Math.max(Math.abs(Sa[v]), Math.abs(Sb[v]));
+						}
 					});
-					for (let v = 0; v < vars.length; v++) squeeze[v].push(sum[v]);
+					for (let v = 0; v < vars.length; v++) {
+						squeeze[v].push(sum[v]);
+						shear[v].push(across[v]);
+					}
 				}
 			});
 		}
@@ -663,6 +736,44 @@ function roomScales(
 		const total = face.reduce((sum, v) => sum - squeeze[v][n], 0);
 		if (!(total > 0)) continue;
 		for (const v of face) k[v] = Math.min(k[v], Math.max(0, rest) / total);
+	}
+	// The shear: where a move along one axis falls off across the other (the jaw aside over the lower
+	// lip pulled down), the squeeze each axis is allowed can still turn the skin over. At each point
+	// the worst squeeze and shear of each axis bound the move's slope matrix, and the moves there are
+	// cut until its determinant keeps FOLD_FLOOR of the skin's area: each by `cut` over its PRIORITY
+	// (`face` by the least's), so a blink keeps the eye before the gaze and the squint. Each point's
+	// four entries are its x axis ahead and behind, then its y axis.
+	const least = Math.min(...pri);
+	const by = vars.map((_, v) => (own[v] ? pri[v] : least));
+	const top = Math.max(...by);
+	for (let n = 0; n + 3 < points; n += 4) {
+		const det = (cut: number) => {
+			const f = (v: number) => Math.max(0, 1 - cut / by[v]);
+			const row = (e: number): [number, number] => {
+				let [A, B] = [0, 0];
+				for (const d of [e, e + 1]) {
+					let [a, b] = [0, 0];
+					for (let v = 0; v < vars.length; v++) {
+						a -= f(v) * k[v] * squeeze[v][d];
+						b += f(v) * k[v] * shear[v][d];
+					}
+					[A, B] = [Math.max(A, a), Math.max(B, b)];
+				}
+				return [A, B];
+			};
+			const [[Ax, Bx], [Ay, By]] = [row(n), row(n + 2)];
+			return (1 - Ax) * (1 - Ay) - Bx * By - FOLD_FLOOR;
+		};
+		if (det(0) >= 0) continue;
+		let [lo, hi] = [0, top];
+		for (let it = 0; it < 40; it++) {
+			const cut = (lo + hi) / 2;
+			if (det(cut) >= 0) hi = cut;
+			else lo = cut;
+		}
+		for (let v = 0; v < vars.length; v++)
+			if ([0, 1, 2, 3].some((d) => squeeze[v][n + d] < 0 || shear[v][n + d] > 0))
+				k[v] *= Math.max(0, 1 - hi / by[v]);
 	}
 	const at = (b: string, axis: number) =>
 		Math.round(k[vars.findIndex((v) => v.g === groupOf(b) && v.axis === axis)] * 1e6) / 1e6;

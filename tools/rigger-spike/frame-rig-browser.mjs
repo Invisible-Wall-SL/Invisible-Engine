@@ -108,6 +108,16 @@ const PAGE_MUTANTS = [
 	],
 	['↺ Reuse never offered', 'b.style.display = c ? "" : "none";', 'b.style.display = "none";'],
 	[
+		"a prop's lens not kept with the cut",
+		'      ...(p.lens !== undefined ? { lens: p.lens } : {}),\n',
+		'',
+	],
+	[
+		'glasses opaque until a lens is set',
+		'(/^prop_glasses/.test(p.name) ? "auto" : "off")',
+		'"off"',
+	],
+	[
 		'↺ Reuse opening nothing',
 		'  await f2rOpenSaved(c, { label: "↺ Reuse',
 		'  void (c, { label: "↺ Reuse',
@@ -614,6 +624,9 @@ try {
 		window.dispatchEvent(new MouseEvent("mouseup", to(...loop[3])));
 		const bone = document.querySelector('#f2rProps [data-prop="prop_chain"] select.f2rBone');
 		bone.value = "neck"; bone.dispatchEvent(new Event("change"));
+		const lensOf = (n) => document.querySelector('#f2rProps [data-prop="' + n + '"] select.f2rLens');
+		window.__lenses = { glasses: lensOf("prop_glasses")?.value, chain: lensOf("prop_chain")?.value };
+		lensOf("prop_chain").value = "0.7"; lensOf("prop_chain").dispatchEvent(new Event("change"));
 		document.querySelector('#f2rProps button[aria-label^="Remove prop_glasses"]').click();
 		// No tracker here: the strip the tracking would give, three frames.
 		f2r.track = { frames: [0, 1, 2].map(() => JSON.parse(JSON.stringify(f2r.frame))) };
@@ -791,6 +804,14 @@ try {
 			kept1.sources?.upper_arm_l === OTHER &&
 			Object.entries(kept1.sources).every(([n, j]) => n === 'upper_arm_l' || j === null),
 		q(kept1 && { names: kept1.names, props: kept1.props, sources: kept1.sources }),
+	);
+	const lenses = await evaluate('window.__lenses');
+	ok(
+		"a prop's lens: glasses seen through and the chain opaque until set, the chain's 70% kept with the cut",
+		lenses?.glasses === 'auto' &&
+			lenses?.chain === 'off' &&
+			kept1?.props.find((x) => x.name === 'prop_chain')?.lens === 0.7,
+		q({ lenses, chain: kept1?.props.find((x) => x.name === 'prop_chain') }),
 	);
 	ok(
 		'… with the label map: the new prop painted, the removed one given back to the parts under it',
