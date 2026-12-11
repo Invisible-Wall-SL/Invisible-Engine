@@ -170,6 +170,22 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-11 — **Panels that get out of the way on a small screen** (owner: "on small screens it's
+  really cramped"; ⏳ the shared pieces are browser-verified in a harness, the full editor is not).
+  The side panels now **hide** as well as resize: an arrow tab on each divider, a double-click, or a
+  drag past the minimum folds the panel to nothing and the tab stays on the window edge
+  (`PanelResizers.svelte`, which now writes the grid's `grid-template-columns` itself — `columns`,
+  `leftCollapsed` / `rightCollapsed`; a hidden panel is `inert`). A window too narrow for both
+  stored widths scales them down on screen so the stage keeps 240 px; the stored widths are never
+  rewritten from a measurement. The Timeline panel sits in the new shared **`DetachableDock.svelte`**:
+  docked it resizes by its top edge, **Detach** floats it over the page (`position: fixed`, moved by
+  its bar, resized by edges and corners, kept inside the window), and it minimises to its bar in
+  either mode. The panel is never unmounted or re-parented, so an unsaved timeline survives; the
+  parent lifts the stage by the bound `dockHeight`. Mode, sizes and position persist in
+  `localStorage` (`iw-editor-dock:screens`, `iw-editor-dock:components`; collapsed flags join the
+  existing `iw-editor-panels:*` / `iw-components-panels`). **Not built: a real second browser
+  window.** `timeline.js` binds its keys and drags to this page's `window` / `document`, so moving
+  the panel into another window means reworking that module first.
 - 2026-12-04 — **Info page seeds are laid out per layout, from the page's foot** (game-info-pages
   Phase 5 follow-up; engine detail in [engine.md](engine.md)). **＋ Add screen ▾ → Info pages** now
   seeds for every layout of the project's profile (`missingInfoPageScenes(…, activeProfile)`): the

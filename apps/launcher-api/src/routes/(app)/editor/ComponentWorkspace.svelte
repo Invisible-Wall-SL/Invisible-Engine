@@ -97,6 +97,7 @@
 	import { componentTimelineSignals, componentTimelinesOf } from '$lib/timeline/screenTimeline';
 	import type { RigMeta } from './rigRuntime.client';
 	import PanelResizers from './PanelResizers.svelte';
+	import DetachableDock from './DetachableDock.svelte';
 	import PanelSection from './PanelSection.svelte';
 	import { CATEGORIES } from './componentList.client';
 	import { componentSaveError, componentSaveRequest } from '$lib/componentSave.client';
@@ -566,7 +567,12 @@
 	// Scene Editor); widths persist under this tool's own key.
 	let leftWidth = $state(280);
 	let rightWidth = $state(320);
+	let leftCollapsed = $state(false);
+	let rightCollapsed = $state(false);
+	let panelColumns = $state('280px minmax(0, 1fr) 320px');
 	let resizing = $state<'left' | 'right' | null>(null);
+	/** What the docked Animate panel takes from the stage's bottom edge (0 floating or in Design). */
+	let dockHeight = $state(0);
 
 	/** id → def map, so the canvas resolves a nested `componentInstance` without the
 	 * engine registry (the editor canvas is its own renderer). */
@@ -2841,9 +2847,9 @@
 	<div
 		class="layout"
 		class:resizing={resizing !== null}
-		style="grid-template-columns: {leftWidth}px 1fr {rightWidth}px"
+		style="grid-template-columns: {panelColumns}"
 	>
-		<aside class="left">
+		<aside class="left" class:collapsed={leftCollapsed} inert={leftCollapsed}>
 			{#snippet duplicateButton(def: ComponentDef)}
 				{#if data.projectKey}
 					<button
@@ -3237,13 +3243,9 @@
 			{/if}
 		</aside>
 
-		<main
-			class="canvas-area"
-			class:animating
-			class:tall={animating && animateTab === 'stateMachine'}
-		>
+		<main class="canvas-area">
 			{#if componentDraft && componentScene && propStageShown}
-				<div class="canvas-slot">
+				<div class="canvas-slot" style="bottom: {dockHeight}px">
 					<EditorPropStage
 						def={componentDraft}
 						version={editNonce}
@@ -3256,7 +3258,7 @@
 					/>
 				</div>
 			{:else if componentDraft && componentScene}
-				<div class="canvas-slot">
+				<div class="canvas-slot" style="bottom: {dockHeight}px">
 					<EditorCanvas
 						scene={componentScene}
 						scenes={[componentScene]}
@@ -3298,28 +3300,33 @@
 				</div>
 			{/if}
 			{#if animateVisited}
-				<div
-					class="timeline-slot"
-					class:hidden={!animating}
-					class:tall={animateTab === 'stateMachine'}
+				<DetachableDock
+					storageKey="iw-editor-dock:components"
+					shown={animating}
+					sizeKey={animateTab}
+					defaultHeight={animateTab === 'stateMachine' ? 380 : 305}
+					title={animateTab === 'stateMachine' ? 'State machine' : 'Timeline'}
+					bind:dockHeight
 				>
-					<div class="animate-tabs" role="tablist" aria-label="Animate panels">
-						<button
-							type="button"
-							role="tab"
-							class:on={animateTab === 'timeline'}
-							aria-selected={animateTab === 'timeline'}
-							onclick={() => (animateTab = 'timeline')}>Timeline</button
-						>
-						<button
-							type="button"
-							role="tab"
-							class:on={animateTab === 'stateMachine'}
-							aria-selected={animateTab === 'stateMachine'}
-							title="Which timeline plays when: states, transitions and the inputs that move between them."
-							onclick={() => (animateTab = 'stateMachine')}>State machine</button
-						>
-					</div>
+					{#snippet tabs()}
+						<div class="animate-tabs" role="tablist" aria-label="Animate panels">
+							<button
+								type="button"
+								role="tab"
+								class:on={animateTab === 'timeline'}
+								aria-selected={animateTab === 'timeline'}
+								onclick={() => (animateTab = 'timeline')}>Timeline</button
+							>
+							<button
+								type="button"
+								role="tab"
+								class:on={animateTab === 'stateMachine'}
+								aria-selected={animateTab === 'stateMachine'}
+								title="Which timeline plays when: states, transitions and the inputs that move between them."
+								onclick={() => (animateTab = 'stateMachine')}>State machine</button
+							>
+						</div>
+					{/snippet}
 					<div class="animate-pane" class:hidden={animateTab !== 'timeline'}>
 						<EditorTimelinePanel
 							scene={timelineScene}
@@ -3351,11 +3358,11 @@
 							onRemoveInput={isInspecting ? undefined : (id) => void removeComponentInput(id)}
 						/>
 					</div>
-				</div>
+				</DetachableDock>
 			{/if}
 		</main>
 
-		<aside class="properties">
+		<aside class="properties" class:collapsed={rightCollapsed} inert={rightCollapsed}>
 			<div class="right-body">
 				{#if !componentDraft}
 					<p class="muted hint">Open a component to edit its elements.</p>
@@ -3510,7 +3517,17 @@
 			{/if}
 		</aside>
 
-		<PanelResizers storageKey="iw-components-panels" bind:leftWidth bind:rightWidth bind:resizing />
+		<PanelResizers
+			storageKey="iw-components-panels"
+			bind:leftWidth
+			bind:rightWidth
+			bind:leftCollapsed
+			bind:rightCollapsed
+			bind:columns={panelColumns}
+			bind:resizing
+			leftLabel="Library and Outline panel"
+			rightLabel="Properties panel"
+		/>
 	</div>
 </div>
 
@@ -3734,10 +3751,17 @@
 		overflow: hidden;
 	}
 	.left {
+		min-width: 0;
 		border-right: 1px solid #1c1c24;
 	}
 	.properties {
+		min-width: 0;
 		border-left: 1px solid #1c1c24;
+	}
+	.left.collapsed,
+	.properties.collapsed {
+		visibility: hidden;
+		border: none;
 	}
 	.tabs {
 		display: flex;
@@ -3779,44 +3803,23 @@
 		overflow: hidden;
 		position: relative;
 	}
-	/* The canvas fills the area; Animate lifts its bottom edge over the Timeline. */
+	/* The canvas fills the area; a docked Animate panel lifts its bottom edge (inline `bottom`). */
 	.canvas-slot {
 		position: absolute;
 		inset: 0;
 	}
-	.canvas-area.animating.tall .canvas-slot {
-		bottom: 380px;
-	}
-	.canvas-area.animating .canvas-slot {
-		bottom: 305px;
-	}
-	.timeline-slot {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		/* The 4b panel's 280px plus the tab strip above it. */
-		height: 305px;
-		display: flex;
-		flex-direction: column;
-	}
-	.timeline-slot.tall {
-		height: 380px;
-	}
-	.timeline-slot.hidden,
 	.animate-pane.hidden {
 		display: none;
 	}
 	.animate-pane {
-		flex: 1;
+		height: 100%;
 		min-height: 0;
 	}
 	.animate-tabs {
 		display: flex;
 		gap: 2px;
-		padding: 0 10px;
-		background: #1b1d22;
-		border-top: 1px solid #363b45;
+		align-self: stretch;
+		align-items: stretch;
 	}
 	.animate-tabs button {
 		background: transparent;

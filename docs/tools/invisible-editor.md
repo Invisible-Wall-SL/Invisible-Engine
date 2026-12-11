@@ -48,8 +48,22 @@ The page is a three-pane layout under a top bar:
   Size and Game Settings; Library holds the elements, the art/rig/sheet library
   and the Components section.
 
-The two side panes are resizable (drag the dividers; widths persist per
-project).
+**Make room on a small screen.** Every panel moves out of the way, and the editor remembers how
+you left it (per browser; the Screens side per project):
+
+- **Resize a side panel** — drag its divider. A window too narrow for both panels shrinks them on
+  screen so the stage always keeps some room; your own widths come back on a wider window.
+- **Hide a side panel** — click the small arrow tab on its divider, double-click the divider, or
+  drag the divider past the panel's smallest width. The tab stays on the window edge: click it, or
+  drag it back out, to show the panel again at the width it had.
+- **The Timeline panel** (in [Animate](#animate-mode--the-timeline)) — drag its top edge to make it
+  taller or shorter (double-click the edge for the default height). On its bar, **⌄** minimises it
+  to the bar alone, and **Detach** lifts it out to float over the editor: drag it by its bar, resize
+  it by any edge or corner, park it over a hidden side panel, and the stage gets the full height.
+  **Dock** puts it back under the stage. An open timeline and its unsaved edits stay as they are
+  through all of this.
+
+With the keyboard: focus a divider and use the arrow keys to resize, **Enter** to hide or show.
 
 ### 1. Pick or create a screen
 
@@ -1873,7 +1887,8 @@ The **Design | Animate** toggle in the editor bar switches what the editor is fo
 everything above. **Animate** opens the **Timeline** panel under the canvas, for the screen that is
 active in the Screens list. It animates that screen's nodes, for example a screen intro, and Flow
 plays the result in the game. A component has its own Animate mode on the Components side: see
-[Animate a component](#animate-a-component).
+[Animate a component](#animate-a-component). The panel can be resized, minimised and detached to
+float over the editor: see **Make room on a small screen** under [How to use it](#how-to-use-it).
 
 1. **Open or create a timeline.** In Animate the left column shows an **Animations** list with
    this screen's timelines (each with its length); click one to open it. The Timeline panel's
