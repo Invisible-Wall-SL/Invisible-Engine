@@ -257,6 +257,10 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
 
 ## Recent changes
 
+- 2026-12-11 — **Rig library and Animation library dialogs scroll.** With 19 rigs the 🗂 Rig
+  library list ran past the bottom of its dialog and could not be scrolled, so the last rigs were
+  unreachable. `#rigLibList` and `#animLibList` now share `#list`'s rule (fill the box, scroll
+  inside it) with a thin, visible scrollbar (`static/rigger/view.html`).
 - 2026-12-10 — **🎨 Runs on: OpenAI — GPT Image takes the arm off the torso where Qwen drew it
   back (atlas-tool, launcher).** The owner asked to try OpenAI's GPT Image on NellyRigtest frame
   80, after days of Qwen copying the arm. Tested on frame 80's torso and head canvases rebuilt

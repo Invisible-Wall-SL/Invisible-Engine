@@ -176,7 +176,8 @@
   .cineSaveState.dirty { color:#ffd24a; }
   .cineRow input[type=text] { background:var(--panel2); color:var(--txt); border:1px solid var(--line);
     border-radius:6px; padding:4px 6px; font-size:12px; }
-  #list { flex:1; min-height:0; overflow:auto; }
+  #list, #animLibList, #rigLibList { flex:1; min-height:0; overflow:auto; scrollbar-gutter:stable;
+    scrollbar-width:thin; scrollbar-color:#5a6170 transparent; }
   .item { padding:7px 14px; border-bottom:1px solid #2a2e36; cursor:pointer; }
   .item:hover { background:var(--panel2); }
   /* Load-rig modal (+ animation-library / compatibility modals share .rigModal) */
