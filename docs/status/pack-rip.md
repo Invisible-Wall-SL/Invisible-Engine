@@ -32,6 +32,11 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   bonus pack. The internal default profile sends credentials, so a dev server must echo the
   origin (as the test server does for slots). No game server ⇒ the mock.
 - **2D rip**: the existing Pixi pack reveal behind the same `RipRenderer` interface.
+- **Tier carousel**: the tiers in their pack colours, centred one selected; swipe, arrows or
+  arrow keys move it, and the tier that comes to rest in the middle is picked.
+- **Won packs**: a bonus pack lands as a sealed mystery pack that reveals its tier; "Your packs"
+  lists every unopened one, and "Open next pack" opens them one after another (it also shows on
+  the ready screen while any wait), so a tier ladder plays straight through.
 - **Shell**: reward view with an HTML holo card (pointer tilt, CSS foil), wildcard discovery,
   CSS 3D wildcard flip, budget equation, previous pack, pending queue, collection with thumbnails.
   An opening joins the collection only once its card is face up (no spoilers).
@@ -50,6 +55,9 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 5. Gyro tilt on phones.
 
 ## Recent changes
+
+- **2026-12-11 — keep opening.** Won packs read as packs (mystery pack → tier pack), the
+  "Open next pack" loop and the "Your packs" list; the tier shelf became a swipeable carousel.
 
 - **2026-12-11 — online.** The publish workflow; the page plays at
   https://games.invisiblewall.org/packrip/.
