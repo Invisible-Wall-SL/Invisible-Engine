@@ -260,7 +260,17 @@
    ],
    "cut_off": 0.0,
    "prop": true,
-   "host": "head"
+   "host": "head",
+   "lens": {
+    "opacity": 0.894,
+    "auto": true,
+    "px": 4873,
+    "tint": [
+     24,
+     30,
+     40
+    ]
+   }
   },
   "prop_earring_l": {
    "visible_px": 177,
