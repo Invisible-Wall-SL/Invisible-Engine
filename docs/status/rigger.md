@@ -300,6 +300,10 @@ The `.irig` round-trips through the loader (Phase 0: 120/120 skeletons, against 
     fixture's `parts/request.json` remade (its fit only).
   - ⏳ Owed: on the authed page after deploy, 🔄 Update rig on frame 80's rig, then its setup pose,
     Cheek, Squint and Blink, and the glasses' lens list. 🎨 does not redraw a prop (CPU lens only).
+- 2026-12-11 — **Rig library and Animation library dialogs scroll.** With 19 rigs the 🗂 Rig
+  library list ran past the bottom of its dialog and could not be scrolled, so the last rigs were
+  unreachable. `#rigLibList` and `#animLibList` now share `#list`'s rule (fill the box, scroll
+  inside it) with a thin, visible scrollbar (`static/rigger/view.html`).
 - 2026-12-11 — **🎨 never strands a part: one with nothing to redraw is current on its CPU fill,
   and the pelvis goes on under what covers it (atlas-tool, launcher).** The owner, on NellyRigtest
   frame 80 with High detail on OpenAI: "some parts … can't render anymore, I get an error and I
