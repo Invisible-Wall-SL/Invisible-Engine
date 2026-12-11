@@ -149,7 +149,7 @@ export interface CheckedPart {
 	made_px: number;
 	/** Why 🎨 would leave it on its CPU fill. */
 	skipped?: string;
-	/** Its canvas, CPU fill and all, as a PNG data URL, when it makes any pixel. */
+	/** Its canvas, CPU fill and all, as a PNG data URL (not a prop's). */
 	cpu?: string;
 }
 
@@ -180,6 +180,19 @@ export function fillCheck(value: unknown): FillCheck | null {
 		};
 	}
 	return { redraw: value.redraw as number, parts };
+}
+
+/**
+ * Why atlas-tool queued nothing (`rig_frame_fill.start`'s `skipped` when no part it was asked for
+ * hides enough to redraw): `{ part: why }`, anything else dropped.
+ */
+export function fillSkipped(value: unknown): Record<string, string> {
+	if (!isRecord(value)) return {};
+	return Object.fromEntries(
+		Object.entries(value).filter(
+			(e): e is [string, string] => PART_NAME.test(e[0]) && typeof e[1] === 'string',
+		),
+	);
 }
 
 /**
