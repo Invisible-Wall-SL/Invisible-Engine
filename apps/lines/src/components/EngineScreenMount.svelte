@@ -11,7 +11,12 @@
 	import { untrack } from 'svelte';
 	import { Container } from 'pixi-svelte';
 	import type { Scene } from 'engine-layout';
-	import { LayoutScene, type ScreenNodeDrive, type ScreenSlot } from 'engine-layout/svelte';
+	import {
+		KeepComponents,
+		LayoutScene,
+		type ScreenNodeDrive,
+		type ScreenSlot,
+	} from 'engine-layout/svelte';
 
 	type Props = {
 		scene: Scene;
@@ -48,12 +53,14 @@
 			parentTarget={elementFxScreenTarget(sceneId)}
 		/>
 	{:else}
-		{#key drive?.key}
-			<LayoutScene
-				{scene}
-				nodeDriver={drive?.driver}
-				parentTarget={elementFxScreenTarget(sceneId)}
-			/>
-		{/key}
+		<KeepComponents play={() => drive?.key}>
+			{#key drive?.key}
+				<LayoutScene
+					{scene}
+					nodeDriver={drive?.driver}
+					parentTarget={elementFxScreenTarget(sceneId)}
+				/>
+			{/key}
+		</KeepComponents>
 	{/if}
 </Container>

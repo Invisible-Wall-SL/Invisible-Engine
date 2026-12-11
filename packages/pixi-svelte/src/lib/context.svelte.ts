@@ -75,7 +75,7 @@ export function getContextRigLoadScale(): () => number {
 // play changes it, and what a remount would have restarted (a rig's track, a component's state
 // machine, an effect) starts again from the top.
 const RESTART_NS = '@@pixi_restart';
-export function setContextRestart(value: () => unknown) {
+export function setContextRestart(value: (() => unknown) | undefined) {
 	setContext(RESTART_NS, value);
 }
 /** The restart key as a getter; `undefined` outside such a screen. */

@@ -60,6 +60,7 @@
 		getContextParent,
 		getContextRestart,
 		onRestart,
+		setContextRestart,
 	} from 'pixi-svelte';
 	import { CanvasSizeRectangle } from 'components-layout';
 	import { getContextLayout } from 'utils-layout';
@@ -131,6 +132,7 @@
 	import { ComponentStateMachineRunner } from './stateMachine';
 	import { componentInputs, componentTriggers } from './componentInterface';
 	import { setCinematicNodeDriver } from './cinematicNodeContext';
+	import { enterComponentKeep, getComponentWake } from './componentKeep';
 	import {
 		alignTargetIds,
 		ComponentEventDispatcher,
@@ -146,9 +148,28 @@
 		type ComponentAlignTarget,
 	} from './componentListenerContext';
 	import type { PointerPoint } from './componentPointer';
+	import type { ComponentDef } from './types';
 	import { registerFlowInstance } from './flowInstances';
 	import { coerceInstanceInput, createFlowInstanceHandle } from './flowInstanceHandle';
 	import { getSceneIdContext } from './sceneIdContext';
+
+	/** What an instance hands the one that replaces it on a screen remounted for a play
+	 *  (`componentKeep.ts`). */
+	interface KeptInstance {
+		def: ComponentDef;
+		stateMachineRunner: ComponentStateMachineRunner | undefined;
+		stateMachineStarted: boolean;
+		timelinePlayer: ComponentTimelinePlayer | undefined;
+		firedSignals: Record<string, number>;
+		timelineFires: Record<string, number>;
+		triggerFires: Record<string, number>;
+		signalAnims: Record<string, ComponentSignalAnim>;
+		signalFire: number;
+		aligned: Record<string, Partial<PointerPoint>>;
+		wasVisible: boolean;
+		loadedFired: boolean;
+		texts: ReadonlyMap<string, string> | undefined;
+	}
 
 	let {
 		node,
@@ -235,6 +256,14 @@
 		depth: parentNest.depth + 1,
 		visited: new Set([...parentNest.visited, node.componentId]),
 	});
+
+	// KEPT ACROSS A PLAY (`componentKeep.ts`): on a screen remounted for each play of a timeline
+	// driving it, the instance this one replaces hands over where it was — its state machine and
+	// timelines, its signal bus, what its rigs were cued to — so the remount is not a new start. Only
+	// for the same def: a live bundle that brought a new one starts fresh.
+	const keepSlot =
+		allowed && def ? enterComponentKeep<KeptInstance>(untrack(() => node.id)) : undefined;
+	const kept = keepSlot?.taken?.def === def ? keepSlot?.taken : undefined;
 
 	// Count this instance in while it is mounted, so a coded default can step aside for it
 	// (`isComponentMounted` — the respin counter, the pots). Only a resolved, expanding instance counts.
@@ -489,7 +518,7 @@
 	const asleep = (): boolean => dormant?.() ?? false;
 	let loadedSeeded = false;
 	let wasLoaded = false;
-	let fired = false;
+	let fired = kept?.loadedFired ?? false;
 	const fireLoaded = (): void => {
 		fired = true;
 		const flow = getFlowComplete();
@@ -648,13 +677,13 @@
 		return map;
 	})();
 
-	let signalAnims = $state<Record<string, ComponentSignalAnim>>({});
+	let signalAnims = $state<Record<string, ComponentSignalAnim>>({ ...kept?.signalAnims });
 	// A cue is an EVENT delivered as STATE, so every fire must be distinguishable from the last:
 	// re-firing the same cue writes the same animation name, and the rig's value comparison then
 	// reads "already playing" and never replays it (a second free-spin feature in one session left
 	// the rig frozen on its finished track). This monotonic token rides along and forces the
 	// re-apply. Per instance, so two placements of one def can't interfere.
-	let signalFire = 0;
+	let signalFire = kept?.signalFire ?? 0;
 	const fireCue = (
 		targets: {
 			nodeId: string;
@@ -684,7 +713,7 @@
 	// `hiddenUntilSignal` read it to reveal; the tap surface reads it to arm. Reset per fresh mount
 	// (a new `$state({})`), so a re-entered free-spin screen re-hides + re-arms. Provided to the
 	// rendered sub-tree via context (the `$state` proxy, so descendant reads stay reactive).
-	let firedSignals = $state<Record<string, number>>({});
+	let firedSignals = $state<Record<string, number>>({ ...kept?.firedSignals });
 	/** Register the cue holds a fired signal opens (`holdsCue`) — bound once
 	 *  the timeline player below exists; a no-op before, and for an instance without one. */
 	let registerCueHolds: (signal: string) => void = () => {};
@@ -696,11 +725,15 @@
 		firedSignals[signal] = (firedSignals[signal] ?? 0) + 1;
 	};
 	setComponentFiredSignals({ counts: firedSignals, fire: fireComponentSignal });
-	// RESTART IN PLACE: on a screen a timeline drives without remounting it (`<FlowV2Mount
-	// screenSlot>`), each new play changes this key and the instance starts again exactly as a fresh
-	// mount would (`restartInstance`, below). The effects a mount runs read it too, so they run
-	// again — a re-subscribe re-seeds, as it does on a mount. Off such a screen it never changes.
-	const restart = getContextRestart();
+	// RESTART IN PLACE: when a screen mounted ahead is first shown, this key changes and the instance
+	// starts again exactly as a fresh mount would (`restartInstance`, below). The effects a mount runs
+	// read it too, so they run again — a re-subscribe re-seeds, as it does on a mount. A new play of a
+	// timeline driving the screen in place does not change it (`getComponentWake`), and the def's
+	// own nodes, rigs and effects inside take this key instead of the screen's, so a play leaves the
+	// whole instance as it is. Off a screen (a symbol's rig) it is the restart key above, as before.
+	const screenWake = getComponentWake();
+	const restart = screenWake ? screenWake.wake : getContextRestart();
+	if (screenWake) setContextRestart(restart);
 	const restarted = (): unknown => restart?.();
 	onRestart(restart, restartInstance);
 	// The screen this instance is mounted in, which tags its open-bus subscriptions
@@ -788,7 +821,7 @@
 	// Re-publish the COMBINED visibility so a component nested inside THIS one fires its
 	// own `enter` only when this instance (and its screen) are actually shown.
 	setSceneVisibleContext(() => selfVisible);
-	let wasVisible = false;
+	let wasVisible = kept?.wasVisible ?? false;
 	$effect(() => {
 		void restarted();
 		if (selfVisible && !wasVisible) {
@@ -855,7 +888,7 @@
 	// instance's from its own nodes; with none above, nothing is provided (parity).
 	const alignTargets = new Set(eventDispatcher && listened ? alignTargetIds(def) : []);
 	const alignSpaces: Record<string, ComponentAlignTarget> = {};
-	const aligned = $state<Record<string, Partial<PointerPoint>>>({});
+	const aligned = $state<Record<string, Partial<PointerPoint>>>({ ...kept?.aligned });
 	if (alignTargets.size) {
 		setComponentAlign({
 			targets: (nodeId) => alignTargets.has(nodeId),
@@ -901,12 +934,14 @@
 		allowed && def
 			? instanceTimelineDocs(def.id, stateMachine)
 			: { docs: [], durations: new Map() };
-	const timelinePlayer =
-		def && instanceTimelines.docs.length
+	const timelinePlayer = kept
+		? kept.timelinePlayer
+		: def && instanceTimelines.docs.length
 			? new ComponentTimelinePlayer(instanceTimelines.docs, def.root.children, () => providedParams)
 			: undefined;
-	const stateMachineRunner =
-		stateMachine && def
+	const stateMachineRunner = kept
+		? kept.stateMachineRunner
+		: stateMachine && def
 			? new ComponentStateMachineRunner(
 					stateMachine,
 					componentInputs(def),
@@ -950,7 +985,7 @@
 	}
 	/** The signals the state machine's trigger inputs are fired as. */
 	const stateMachineTriggers = stateMachineRunner && def ? componentTriggers(def) : [];
-	let stateMachineStarted = false;
+	let stateMachineStarted = kept?.stateMachineStarted ?? false;
 	let timelineClock = $state(0);
 	if (timelinePlayer) {
 		const driven = timelinePlayer.drivenNodes();
@@ -991,7 +1026,7 @@
 		});
 	});
 	// Every fire of a `playOn` signal on the per-instance bus (re)starts its timelines.
-	const timelineFires: Record<string, number> = {};
+	const timelineFires: Record<string, number> = { ...kept?.timelineFires };
 	$effect(() => {
 		if (!timelinePlayer) return;
 		for (const signal of timelinePlayer.signals()) {
@@ -1013,7 +1048,7 @@
 	// A fire on the frame the instance appears (the visible-edge effect runs first, so `enter` and
 	// a book event that shows the screen and fires together) starts it right here, ahead of the
 	// ticker, so that fire is not lost.
-	const triggerFires: Record<string, number> = {};
+	const triggerFires: Record<string, number> = { ...kept?.triggerFires };
 	$effect(() => {
 		if (!stateMachineRunner) return;
 		for (const signal of stateMachineTriggers) {
@@ -1130,9 +1165,34 @@
 					shown: () => untrack(() => selfVisible),
 					fireTrigger,
 					runner: () => stateMachineRunner,
+					keptTexts: kept?.texts,
 				})
 			: undefined;
 	if (flowInstance) onDestroy(registerFlowInstance(flowInstance.handle));
+	if (keepSlot && def) {
+		keepSlot.hold(() => ({
+			def,
+			stateMachineRunner,
+			stateMachineStarted,
+			timelinePlayer,
+			firedSignals: $state.snapshot(firedSignals),
+			timelineFires: { ...timelineFires },
+			triggerFires: { ...triggerFires },
+			// A looping rig cue and a flipbook's clip are what the node shows now; a rig one-shot is a
+			// moment that has played (its remounted rig would play it again and re-fire its signal).
+			signalAnims: Object.fromEntries(
+				Object.entries($state.snapshot(signalAnims)).filter(
+					([, cue]) => cue.clipId !== undefined || cue.loop === true,
+				),
+			),
+			signalFire,
+			aligned: $state.snapshot(aligned),
+			wasVisible,
+			loadedFired: fired,
+			texts: flowInstance?.texts(),
+		}));
+		onDestroy(() => keepSlot.leave());
+	}
 	const notifyFlowInstance = (): void => flowInstance?.notify();
 	// The machine starts when the instance is first SHOWN (as `enter` fires): the entry pose and
 	// its cues at 0 then, the clock running from there on whether or not it stays shown.
@@ -1142,7 +1202,7 @@
 		if (stateMachineRunner) eventDispatcher?.started(stateMachineRunner.plays());
 		notifyFlowInstance();
 	};
-	if (stateMachineRunner && untrack(() => selfVisible)) startStateMachine();
+	if (stateMachineRunner && !stateMachineStarted && untrack(() => selfVisible)) startStateMachine();
 	const timelineTicker =
 		timelinePlayer || stateMachineRunner
 			? getContextApp().stateApp.pixiApplication?.ticker

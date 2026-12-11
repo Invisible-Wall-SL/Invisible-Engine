@@ -110,6 +110,25 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-11 — **A screen timeline's play no longer resets the components on its screen** (owner
+  report on Getting Hot: FireBack's Pop Out, played when the Enhancement Boost goes off at the
+  bonus's end, worked in the Component Editor and never showed in game). The bonus's end plays
+  Bonus_Outro on the base game, and a play rebuilt or restarted every instance on its screen: back
+  on its entry state with its inputs at their defaults, after Boost had already gone off, so its
+  machine saw no change. The owner asked for this to change for every game, not as an option.
+  - **Remounted screens** (the base game's reel split, and any screen whose timelines key more than
+    a move): `<KeepComponents>` sits around the play-keyed block (`FlowV2Mount`,
+    `EngineScreenMount`, `Game.svelte` twice) and each `ComponentInstance` adopts the one it replaces
+    (`componentKeep.ts`, by its path of instance ids and its turn among copies). It keeps its state
+    machine runner, its timeline player, its signal bus and cue counts, its looping rig cues and
+    flipbook clips, its aligned points, its Flow text inputs, its `enter` and complete-on-loaded
+    state. A rig one-shot is not kept, since the rebuilt rig would play it and fire its signal
+    again. A screen hidden and shown again, or an instance unmounted inside one play, starts fresh.
+  - **Screens driven in place:** a play no longer restarts their instances. An instance restarts
+    only at the first show of a screen mounted ahead (`setComponentWake` in `LayoutScene`), and the
+    def's own nodes, rigs and effects take that key instead of the play's.
+  - What still restarts on a play: the screen's own rigs, effects and flipbooks outside components,
+    as before. Gate: `check:component-keep`; `check:screen-timeline-mounts` pins the new wiring.
 - 2026-12-11 — **Side panels hide, the Animate panel resizes, minimises and detaches** (shared with
   the Screens side: `PanelResizers.svelte` + the new `DetachableDock.svelte`). The Timeline and
   State machine tabs moved into the dock's bar and each keeps its own docked height (defaults 305 /
