@@ -1,12 +1,6 @@
 import { Application, Container, Sprite, Texture } from 'pixi.js';
-import {
-	CardMesh,
-	LightBurst,
-	PackMesh,
-	Sparks,
-	defaultSparkTexture,
-	type FoilStyle,
-} from 'pixi-svelte/packReveal';
+import { CardMesh, LightBurst, PackMesh, type FoilStyle } from 'pixi-svelte/packReveal';
+import { Sparks, defaultSparkTexture } from 'pixi-svelte/packReveal/sparks';
 
 import type {
 	PackStage,
