@@ -139,11 +139,11 @@
 		"check:python": "python scripts/check-python.py"
 	},
 	"dependencies": {
-		"eslint": "10.15.0",
+		"eslint": "10.16.0",
 		"eslint-config-custom": "workspace:*",
-		"prettier": "3.10.1",
+		"prettier": "3.10.2",
 		"prettier-plugin-svelte": "3.3.3",
-		"turbo": "2.11.11",
+		"turbo": "2.11.14",
 		"typescript": "6.0.3"
 	},
 	"engines": {
@@ -158,11 +158,11 @@
 		]
 	},
 	"devDependencies": {
-		"@aws-sdk/client-s3": "^3.1169.0",
+		"@aws-sdk/client-s3": "^3.1186.0",
 		"@jridgewell/trace-mapping": "0.3.31",
 		"pixelmatch": "7.2.0",
 		"pngjs": "7.0.0",
-		"svelte": "5.57.3",
-		"svelte2tsx": "0.7.63"
+		"svelte": "5.60.2",
+		"svelte2tsx": "0.7.64"
 	}
 }
