@@ -156,7 +156,7 @@ try {
 	/** The stage, as a PNG: what the author sees of it. */
 	const stageShot = async () => {
 		const clip = await ev(`(() => {
-			const r = document.querySelector('canvas.hud-layer').parentElement.getBoundingClientRect();
+			const r = document.querySelector('canvas.rider-layer').parentElement.getBoundingClientRect();
 			return { x: r.x, y: r.y, width: r.width, height: r.height };
 		})()`);
 		const { data } = await browser.send('Page.captureScreenshot', {
@@ -168,7 +168,7 @@ try {
 	/** The ▶ overlay on the stage now: there, drawn (a 2D copy of the shared renderer's frame, not
 	 *  a context of its own), and how many surfaces it hid. */
 	const stageOverlayState = `(() => {
-		const stage = document.querySelector('canvas.hud-layer').parentElement;
+		const stage = document.querySelector('canvas.rider-layer').parentElement;
 		const overlay = stage.querySelector('[data-element-fx-overlay] canvas');
 		const ctx = overlay?.getContext('2d');
 		let drawn = false;
