@@ -25,7 +25,6 @@
 		coversBackgroundWindow,
 		isBackgroundCoverKind,
 		isCoverFitKind,
-		isHudScene,
 		keyableElementFxEntries,
 		tapOverlayDim,
 		MAX_COMPONENT_DEPTH,
@@ -85,6 +84,7 @@
 		matMul,
 		type Affine,
 		depthSegments,
+		drawnScreenLayers,
 		inDepthSlice,
 		instanceDef,
 		mergeSpreadBoxes,
@@ -1144,10 +1144,9 @@
 	}
 
 	let canvas: HTMLCanvasElement | null = $state(null);
-	// Top-most 2D layer for the HUD: it sits ABOVE the rig/FX overlay so the HUD
-	// draws on top (matching the game, where the HUD is the top UI layer). The base
-	// `canvas` draws the game scenes + frame BELOW the rig layer.
-	let hudCanvas: HTMLCanvasElement | null = $state(null);
+	// Top-most 2D layer, above every screen's art (HUD screens included): snap lines, guides, the
+	// onion skin, selection, hover and the screen border. It holds no art.
+	let guideCanvas: HTMLCanvasElement | null = $state(null);
 	let wrap: HTMLDivElement | null = $state(null);
 
 	// ---------- bone-ridden stand-in symbol overlay (Scene Editor preview) ----------
@@ -1234,7 +1233,7 @@
 	let textMeasured = $state<Map<string, { w: number; h: number }>>(new Map());
 	/** Global play/pause for the live effect preview overlay (default playing). */
 	let playingEffects = $state(true);
-	/** When on, redraw the window + play-area (main box) outlines on the top-most HUD canvas,
+	/** When on, redraw the window + play-area (main box) outlines on the top-most guide canvas,
 	 * ABOVE every art/rig/FX layer — so the screen bounds stay visible once stacked art buries
 	 * the base-canvas guides (which sit at the bottom of the z-stack). Off by default. */
 	let showScreenBorder = $state(false);
@@ -2050,8 +2049,8 @@
 		const w = Math.floor(wrap.clientWidth * dpr);
 		const h = Math.floor(wrap.clientHeight * dpr);
 		// Keep every 2D surface the same backing size so they overlay the base 1:1:
-		// the base canvas (frame + interaction), each per-scene canvas, and the HUD.
-		const all = [canvas, hudCanvas, ...sceneCanvases.values()];
+		// the base canvas (frame + interaction), each per-scene canvas, and the guide canvas.
+		const all = [canvas, guideCanvas, ...sceneCanvases.values()];
 		for (const c of all) {
 			if (c && (c.width !== w || c.height !== h)) {
 				c.width = w;
@@ -2086,27 +2085,25 @@
 		);
 	}
 
-	/** Every screen the canvas draws, TOP first: the HUD screens (on the top-most `hudCanvas`) over
-	 *  the game screens, a later screen over an earlier one within each. The edited screen is always
-	 *  in, as its nodes stay clickable while its eye is off. */
+	/** Every screen the canvas draws, TOP first: the HUD screens over the game screens, a later
+	 *  screen over an earlier one within each, as `drawnScreenLayers` stacks their groups. The
+	 *  edited screen is always in, as its nodes stay clickable while its eye is off. */
 	function screensTopDown(): Scene[] {
-		const drawn = scenes.filter((s) => s.id === scene.id || !hiddenSceneIds.has(s.id));
-		return [
-			...drawn.filter((s) => !isHudScene(s)),
-			...drawn.filter((s) => isHudScene(s)),
-		].reverse();
+		const hidden = new Set([...hiddenSceneIds].filter((id) => id !== scene.id));
+		const { game, hud } = drawnScreenLayers(scenes, hidden);
+		return [...game, ...hud].reverse();
 	}
 
 	/**
-	 * Non-hidden GAME scenes in DOC ORDER — the per-scene composite groups (markup
-	 * below) are emitted one per entry, z-ordered by this index so ANY scene's
-	 * content (its 2D canvas + rig + text) sits above/below ANOTHER scene's
-	 * content strictly by screen order. (HUD scenes are drawn separately on the
-	 * top-most `hudCanvas`.) This is what makes a full-bleed Background RIG render
-	 * BELOW the base-game 2D reels, instead of the rig layer always sitting on top.
+	 * Non-hidden screens as their composite groups stack (markup below): the game screens in doc
+	 * order, then the HUD screens above them in doc order. One group per screen, so ANY screen's
+	 * content (its 2D canvas + rig + text + FX) sits above/below ANOTHER screen's strictly by
+	 * screen order, and every screen, HUD included, is split by layer order (`screenSegments`).
+	 * This is what makes a full-bleed Background RIG render BELOW the base-game 2D reels, and a
+	 * HUD sprite listed after a HUD rig draw over it.
 	 */
-	function visibleGameScenes(): Scene[] {
-		return scenes.filter((s) => !hiddenSceneIds.has(s.id) && !isHudScene(s));
+	function screenLayers(): { game: Scene[]; hud: Scene[] } {
+		return drawnScreenLayers(scenes, hiddenSceneIds);
 	}
 
 	/** Does a scene carry a rig render target (a real rig node, a `bind` anchor whose
@@ -2240,74 +2237,7 @@
 		return f;
 	}
 
-	/** Synthetic scene key for the HUD text overlay's report buffers (it covers ALL HUD
-	 * scenes, which the game draws on one top layer — not one buffer per game scene). */
-	const HUD_TEXT_KEY = '__hud-text__';
-
-	/** Non-hidden HUD scenes that carry text the overlay must own. The HUD draws on its
-	 * OWN top-most layer (`hudCanvas`), so its text lives on ONE overlay above that — the
-	 * per-game-scene `{#each}` deliberately excludes HUD scenes. */
-	function hudTextScenes(): Scene[] {
-		return scenes.filter((s) => isHudScene(s) && !hiddenSceneIds.has(s.id) && sceneHasText(s));
-	}
-
-	/** Memoized multi-id `sceneFilter` for the HUD text overlay — a stable Set reference
-	 * (rebuilt only when the membership changes) so the overlay doesn't churn each render. */
-	let hudTextFilter = new Set<string>();
-	function hudTextSceneFilter(): Set<string> {
-		const ids = hudTextScenes().map((s) => s.id);
-		if (ids.length !== hudTextFilter.size || ids.some((id) => !hudTextFilter.has(id))) {
-			hudTextFilter = new Set(ids);
-		}
-		return hudTextFilter;
-	}
-
-	/** Synthetic scene key for the HUD rig overlay's report buffers — it covers ALL HUD
-	 * scenes on one overlay (the HUD draws on its own top layer), mirroring `HUD_TEXT_KEY`. */
-	const HUD_RIG_KEY = '__hud-rig__';
-
-	/** Non-hidden HUD scenes carrying a rig ANYWHERE in their tree (incl. nested in a
-	 * placed component — a spin button's `R_SpinButton`). The per-game-scene `{#each}`
-	 * excludes HUD scenes (they draw on `hudCanvas`), so without this the HUD's rigs only
-	 * ever show their 2D placeholder box and never the live skeleton. */
-	function hudRigScenes(): Scene[] {
-		return scenes.filter((s) => isHudScene(s) && !hiddenSceneIds.has(s.id) && sceneHasRig(s));
-	}
-
-	/** Memoized multi-id `sceneFilter` for the HUD rig overlay — a stable Set reference
-	 * (rebuilt only when membership changes) so the overlay doesn't churn each render. */
-	let hudRigFilter = new Set<string>();
-	function hudRigSceneFilter(): Set<string> {
-		const ids = hudRigScenes().map((s) => s.id);
-		if (ids.length !== hudRigFilter.size || ids.some((id) => !hudRigFilter.has(id))) {
-			hudRigFilter = new Set(ids);
-		}
-		return hudRigFilter;
-	}
-
-	/** Synthetic scene key for the HUD effect overlay's report buffers — it covers ALL HUD scenes on
-	 * one overlay (the HUD draws on its own top layer), mirroring `HUD_RIG_KEY`. */
-	const HUD_EFFECT_KEY = '__hud-effect__';
-
-	/** Non-hidden HUD scenes carrying a placed effect ANYWHERE in their tree (incl. nested in a placed
-	 * HUD component). The per-game-scene `{#each}` excludes HUD scenes (they draw on `hudCanvas`), so
-	 * without this a HUD effect only ever shows its 2D chip and never the live emitters. */
-	function hudEffectScenes(): Scene[] {
-		return scenes.filter((s) => isHudScene(s) && !hiddenSceneIds.has(s.id) && sceneHasEffect(s));
-	}
-
-	/** Memoized multi-id `sceneFilter` for the HUD effect overlay — a stable Set reference (rebuilt
-	 * only when membership changes) so the overlay doesn't churn each render. */
-	let hudEffectFilter = new Set<string>();
-	function hudEffectSceneFilter(): Set<string> {
-		const ids = hudEffectScenes().map((s) => s.id);
-		if (ids.length !== hudEffectFilter.size || ids.some((id) => !hudEffectFilter.has(id))) {
-			hudEffectFilter = new Set(ids);
-		}
-		return hudEffectFilter;
-	}
-
-	/** Per-RUN 2D canvas registry — each game scene's node art draws onto its own canvas
+	/** Per-RUN 2D canvas registry — each screen's node art draws onto its own canvas
 	 * (registered here on mount) so it z-orders with the rest of its group. Keyed by
 	 * {@link BlendRun.key}, not by scene id: a scene whose nodes use more than one blend mode
 	 * draws across several stacked canvases (see {@link blendRuns}). */
@@ -2514,9 +2444,9 @@
 	/**
 	 * True while the 2D surface being drawn carries its nodes' blend on the ELEMENT (a
 	 * {@link BlendRun} canvas), so `drawNode` must not apply it a second time via
-	 * `globalCompositeOperation`. False for the HUD canvas, which is one shared surface and
-	 * therefore blends inline. NESTED nodes always blend inline — they cannot have an element of
-	 * their own — so this only ever suppresses the top-level application.
+	 * `globalCompositeOperation`. Every screen, HUD included, draws on run canvases. NESTED nodes
+	 * always blend inline — they cannot have an element of their own — so this only ever
+	 * suppresses the top-level application.
 	 */
 	let elementCarriesBlend = false;
 
@@ -2595,14 +2525,14 @@
 			ctx.setLineDash([]);
 		}
 
-		// GAME scenes are NOT drawn on this base canvas anymore: each is composited onto
+		// Screens are NOT drawn on this base canvas: each (HUD included) is composited onto
 		// its OWN per-scene canvas (see `drawSceneCanvases`), z-ordered with that scene's
 		// rig + text sublayers by screen order — so e.g. a full-bleed Background rig
 		// renders BELOW the base-game 2D, instead of the rig layer always being on top.
 		// This base canvas keeps only the frame backdrop + the interaction surface (input
 		// passes through the per-scene groups, which are `pointer-events:none`).
 		drawSceneCanvases();
-		drawHud();
+		drawGuides();
 		drawRulers();
 	}
 
@@ -2716,19 +2646,20 @@
 	}
 
 	/**
-	 * Draw each non-hidden GAME scene's 2D node art onto its OWN registered canvas, in
-	 * the SAME world→screen mapping as everything else (`setTransform(dpr) · pan · zoom`).
-	 * Each per-scene canvas sits in a z-ordered group (markup below) between this base
-	 * canvas and the HUD, so intra-stack order follows screen order across the 2D/rig/
-	 * text surfaces. The eye toggle is authoritative — a hidden scene never draws.
+	 * Draw each non-hidden screen's 2D node art (game screens, then HUD screens) onto its OWN
+	 * registered canvases, in the SAME world→screen mapping as everything else
+	 * (`setTransform(dpr) · pan · zoom`). Each per-scene canvas sits in a z-ordered group (markup
+	 * below) between this base canvas and the guide canvas, so intra-stack order follows screen
+	 * order across the 2D/rig/text surfaces. The eye toggle is authoritative — a hidden scene
+	 * never draws.
 	 */
 	function drawSceneCanvases(): void {
 		const dpr = window.devicePixelRatio || 1;
 		// Each run canvas carries its own blend on the element, so the node draws must NOT also
-		// apply it (see `elementCarriesBlend`). Restored before returning so the HUD pass — one
-		// shared surface, which has to blend inline — is unaffected.
+		// apply it (see `elementCarriesBlend`).
 		elementCarriesBlend = true;
-		for (const s of visibleGameScenes()) {
+		const { game, hud } = screenLayers();
+		for (const s of [...game, ...hud]) {
 			for (const seg of screenSegments(s)) {
 				drawDepth = depthSliceFor(seg);
 				for (const run of blendRuns(seg)) {
@@ -2751,25 +2682,23 @@
 	}
 
 	/**
-	 * Draw the HUD screens on the top-most `hudCanvas` — ABOVE the rig/FX overlay,
-	 * so the HUD renders on top like the real game (the base canvas, which holds the
-	 * game scenes, sits below the rig layer). Also draws the selection overlay here
-	 * (top-most) so a selected node's handles are never hidden behind the FX.
+	 * Draw the editing aids on the top-most `guideCanvas`, above every screen group (HUD screens
+	 * included) and its rig/text/FX layers: snap lines, ruler guides, the onion skin, the
+	 * selection and hover outlines and the screen border, so none hides under art.
 	 */
-	function drawHud(): void {
-		if (!hudCanvas) return;
-		const ctx = hudCanvas.getContext('2d');
+	function drawGuides(): void {
+		if (!guideCanvas) return;
+		const ctx = guideCanvas.getContext('2d');
 		if (!ctx) return;
 		const dpr = window.devicePixelRatio || 1;
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.clearRect(0, 0, hudCanvas.width, hudCanvas.height); // transparent overlay
+		ctx.clearRect(0, 0, guideCanvas.width, guideCanvas.height); // transparent overlay
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.translate(panX, panY);
 		ctx.scale(zoom, zoom);
 
-		// Snap guide lines (world-space). Drawn on the top-most HUD canvas so the pink
-		// placement guides stay visible over the per-scene composite groups beneath it.
+		// Snap guide lines (world-space).
 		if (snapLines.length > 0) {
 			ctx.save();
 			ctx.lineWidth = 1 / zoom;
@@ -2790,19 +2719,14 @@
 			ctx.restore();
 		}
 
-		for (const s of scenes) {
-			if (hiddenSceneIds.has(s.id) || !isHudScene(s)) continue;
-			for (const node of s.nodes) drawNode(ctx, node, s);
-		}
-
 		// Ruler guides, over the art (world space, across the whole visible stage). The one being
 		// dragged draws on its own: red while releasing it would remove it.
 		if (showRulers) {
 			const rest = guideDrag ? applyGuideDrag(guides, { ...guideDrag, remove: true }) : guides;
 			const left = -panX / zoom;
 			const top = -panY / zoom;
-			const right = left + hudCanvas.width / dpr / zoom;
-			const bottom = top + hudCanvas.height / dpr / zoom;
+			const right = left + guideCanvas.width / dpr / zoom;
+			const bottom = top + guideCanvas.height / dpr / zoom;
 			const line = (axis: GuideAxis, g: number): void => {
 				ctx.beginPath();
 				if (axis === 'x') {
@@ -2833,7 +2757,7 @@
 
 		// Always-on-top screen-border overlay. The window frame + play-area (main box) are
 		// normally drawn on the BASE canvas (bottom of the z-stack), so stacked art buries
-		// them. When toggled on, re-draw them here on the top-most HUD canvas — above every
+		// them. When toggled on, re-draw them here on the top-most guide canvas — above every
 		// art/rig/FX layer — as a brighter guide so the author can always see the bounds.
 		if (showScreenBorder) {
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3031,8 +2955,8 @@
 		if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
 		if (t.alpha !== undefined) ctx.globalAlpha = t.alpha;
 		// Photoshop-style blend. A TOP-LEVEL node on a scene run canvas already has its mode on the
-		// element, so applying it here too would blend twice; every other case (a nested child, the
-		// shared HUD canvas) blends inline against whatever this surface has already drawn.
+		// element, so applying it here too would blend twice; every other case (a nested child, a
+		// still or onion paint) blends inline against whatever this surface has already drawn.
 		if (nested || !elementCarriesBlend) {
 			const op = canvasCompositeOp(t.blendMode);
 			if (op !== 'source-over') ctx.globalCompositeOperation = op;
@@ -6334,7 +6258,7 @@
 		void scenes;
 		void scene;
 		void layoutType;
-		// Toggling the always-on-top screen-border overlay repaints the HUD canvas.
+		// Toggling the always-on-top screen-border overlay repaints the guide canvas.
 		void showScreenBorder;
 		// Rulers and guides: the toggles, the stored guides and a guide in flight.
 		void showRulers;
@@ -6574,8 +6498,9 @@
 	/** Frames the layers get to redraw a changed hidden set: the 2D canvas and the text and FX
 	 *  overlays draw on the next frame, the rig overlay every frame. */
 	const FX_REDRAW_FRAMES = 3;
-	/** A HUD preview's overlay: above the HUD's own layers (1000–1001), below the controls (2000). */
-	const FX_HUD_OVERLAY_Z = 1002;
+	/** A whole-stage preview's overlay: above every screen and the guide canvas (1000), below the
+	 *  controls (2000). */
+	const FX_STAGE_OVERLAY_Z = 1002;
 	/** The frozen stage a still is cut under: above every overlay, below the controls. */
 	const FX_COVER_Z = 1003;
 
@@ -6612,57 +6537,26 @@
 		return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 	}
 
-	/** The composite group game screen `s` draws in. */
+	/** The composite group screen `s` draws in. */
 	function fxSceneGroup(s: Scene): HTMLElement | null {
 		return (
 			wrap?.querySelector<HTMLElement>(`.scene-group[data-scene-id="${CSS.escape(s.id)}"]`) ?? null
 		);
 	}
 
-	/** The HUD screens' 2D art alone, at the HUD canvas's size: that canvas also draws the
-	 *  selection, the guides and the onion skin, which must stay out of a still. */
-	function paintHudArt(): HTMLCanvasElement | null {
-		if (!hudCanvas) return null;
-		const out = document.createElement('canvas');
-		out.width = hudCanvas.width;
-		out.height = hudCanvas.height;
-		const ctx = out.getContext('2d');
-		if (!ctx) return null;
-		const dpr = window.devicePixelRatio || 1;
-		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		ctx.translate(panX, panY);
-		ctx.scale(zoom, zoom);
-		for (const s of scenes) {
-			if (hiddenSceneIds.has(s.id) || !isHudScene(s)) continue;
-			for (const node of s.nodes) drawNode(ctx, node, s);
-		}
-		return out;
-	}
-
-	/** What a still of screen `s` is copied from, bottom first: its scene group's surfaces, or —
-	 *  the HUD screens sharing theirs — the HUD's art and overlays. Never another still's overlay. */
+	/** What a still of screen `s` is copied from, bottom first: its scene group's surfaces. Never
+	 *  another still's overlay. */
 	function fxStillSources(s: Scene, origin: DOMRect): StillSource[] {
 		const sources: (StillSource | null)[] = [];
-		if (isHudScene(s)) {
-			const art = paintHudArt();
-			const at = hudCanvas ? stageSource(hudCanvas, origin) : null;
-			if (art && at) sources.push({ ...at, canvas: art });
-			const layers = '.hud-rig-layer canvas, .hud-text-layer canvas, .hud-effect-layer canvas';
-			for (const c of wrap?.querySelectorAll<HTMLCanvasElement>(layers) ?? []) {
-				sources.push(stageSource(c, origin));
-			}
-		} else {
-			for (const c of fxSceneGroup(s)?.querySelectorAll('canvas') ?? []) {
-				if (!isFxOverlayCanvas(c)) sources.push(stageSource(c, origin));
-			}
+		for (const c of fxSceneGroup(s)?.querySelectorAll('canvas') ?? []) {
+			if (!isFxOverlayCanvas(c)) sources.push(stageSource(c, origin));
 		}
 		return sources.filter((source): source is StillSource => source !== null);
 	}
 
 	/** Where a still of a target comes from and goes on this stage. */
 	interface FxStillPlan {
-		hud: boolean;
-		/** The overlay's home: the screen's group, or the stage for a HUD screen. */
+		/** The overlay's home: the screen's group. */
 		mount: HTMLElement;
 		/** The still on the stage, and the target's own box inside it. */
 		rect: StageRect;
@@ -6681,13 +6575,6 @@
 		target: Exclude<ElementFxPreviewTarget, { kind: 'stage' }>,
 	): FxStillPlan | null {
 		if (!wrap || !canvas || hiddenSceneIds.has(s.id)) return null;
-		const hud = isHudScene(s);
-		// The HUD screens share their surfaces, so a HUD still also hides the other HUD screens.
-		const besides = hud
-			? scenes
-					.filter((other) => other !== s && isHudScene(other))
-					.flatMap((other) => flattenSceneIds(other.nodes))
-			: [];
 		let box: StageRect | null;
 		let isolate: ReadonlySet<string>;
 		let hide: ReadonlySet<string>;
@@ -6695,12 +6582,12 @@
 			const a = worldToScreen({ x: 0, y: 0 });
 			const b = worldToScreen({ x: frameWidth, y: frameHeight });
 			box = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
-			isolate = new Set(besides);
+			isolate = new Set();
 			hide = new Set(flattenSceneIds(s.nodes));
 		} else {
 			const chain = fxChain(s, target.id);
 			box = chain && fxNodeRect(s, chain);
-			isolate = new Set([...effectiveHiddenIds(s.nodes, new Set(), target.id), ...besides]);
+			isolate = effectiveHiddenIds(s.nodes, new Set(), target.id);
 			hide = effectiveHiddenIds(s.nodes, new Set([target.id]), null);
 		}
 		if (!box) return null;
@@ -6718,11 +6605,11 @@
 			h: canvas.clientHeight,
 		});
 		const inside = rect && intersectRect(box, rect);
-		const mount = hud ? wrap : fxSceneGroup(s);
+		const mount = fxSceneGroup(s);
 		if (!rect || !inside || !mount) return null;
 		const element = { ...inside, x: inside.x - rect.x, y: inside.y - rect.y };
 		const clipped = rect.w < whole.w - 0.5 || rect.h < whole.h - 0.5;
-		return { hud, mount, rect, element, clipped, isolate, hide };
+		return { mount, rect, element, clipped, isolate, hide };
 	}
 
 	/** Cut `plan`'s still from what the stage's surfaces show now. */
@@ -6743,9 +6630,9 @@
 	 * then show only the screen around it while the overlay plays. Null when this stage does not show
 	 * the target. Escape, a press or a wheel on the stage ends it.
 	 *
-	 * A screen (not a HUD one, whose surfaces it shares) plays LIVE: its surfaces go on drawing,
-	 * hidden, and are copied into the still every frame, so a timeline on it keeps playing under the
-	 * effect. A node's still follows where the previewed timeline draws the node.
+	 * A screen plays LIVE: its surfaces go on drawing, hidden, and are copied into the still every
+	 * frame, so a timeline on it keeps playing under the effect. A node's still follows where the
+	 * previewed timeline draws the node.
 	 */
 	function previewElementFx(
 		target: ElementFxPreviewTarget,
@@ -6767,7 +6654,7 @@
 		if (!s || !plan) return null;
 
 		const view = { panX, panY, zoom, layoutType };
-		const liveScreen = target.kind === 'screen' && !plan.hud;
+		const liveScreen = target.kind === 'screen';
 		/** A live screen's own surfaces: drawing on, hidden while its still stands in for them. */
 		const hiddenSurfaces: HTMLCanvasElement[] = [];
 		const hideSurfaces = (sources: readonly StillSource[]): void => {
@@ -6836,7 +6723,6 @@
 			};
 			stopOverlay = playOnStill({
 				...plan,
-				zIndex: plan.hud ? FX_HUD_OVERLAY_Z : undefined,
 				still,
 				entry,
 				refresh: liveScreen ? refresh : undefined,
@@ -6880,8 +6766,8 @@
 
 	/**
 	 * The whole stage's art, bottom first, each with how it lays over the rest: every shown screen's
-	 * surfaces, the stand-in symbols, the HUD's art (never its selection or guides) and its
-	 * overlays. Not the backdrop, the rulers or a preview's own overlay. `surfaces` are the canvases
+	 * surfaces (HUD screens included) and the stand-in symbols. Not the backdrop, the guide canvas
+	 * (selection, guides), the rulers or a preview's own overlay. `surfaces` are the canvases
 	 * they come from.
 	 */
 	function fxStageSources(
@@ -6904,7 +6790,13 @@
 				.map(({ c }) => c);
 		}
 		for (const c of memo.stacked) {
-			if (c === canvas || c.classList.contains('ruler') || isFxOverlayCanvas(c)) continue;
+			if (
+				c === canvas ||
+				c === guideCanvas ||
+				c.classList.contains('ruler') ||
+				isFxOverlayCanvas(c)
+			)
+				continue;
 			let look = memo.looks.get(c);
 			if (!look) {
 				const now = layerLook(c);
@@ -6913,9 +6805,8 @@
 				look = now;
 			}
 			const at = stageSource(c, origin);
-			const art = c === hudCanvas ? paintHudArt() : c;
-			if (!at || !art) continue;
-			sources.push({ ...at, canvas: art, ...look });
+			if (!at) continue;
+			sources.push({ ...at, canvas: c, ...look });
 			surfaces.push(c);
 		}
 		return { sources, surfaces };
@@ -6993,7 +6884,7 @@
 		stopOverlay = play(
 			{
 				mount: stage,
-				zIndex: FX_HUD_OVERLAY_Z,
+				zIndex: FX_STAGE_OVERLAY_Z,
 				rect,
 				still,
 				antialias: options.antialias,
@@ -7232,7 +7123,6 @@
 			record.hide = plan.hide;
 			record.overlay = poseOnStill({
 				...plan,
-				zIndex: plan.hud ? FX_HUD_OVERLAY_Z : undefined,
 				still,
 				entries,
 				pose: (entryId) => previewElementFxPose(id, entryId),
@@ -7375,14 +7265,14 @@
 	<canvas bind:this={canvas} onwheel={onWheel} onmousedown={onMouseDown} ondblclick={onDoubleClick}
 	></canvas>
 
-	<!-- One z-ordered group per non-hidden GAME scene, in doc order. Each group stacks
-	     (bottom→top) its own 2D canvas, then its rig sublayer, then its text sublayer.
-	     `z-index = scene index` makes a LATER scene's whole group sit above an EARLIER
-	     scene's whole group — so a Background rig renders below the base-game 2D. The
+	<!-- One group per non-hidden screen. Each group stacks (bottom→top) its own 2D canvas,
+	     then its rig sublayer, then its text sublayer. DOM order makes a LATER screen's whole
+	     group sit above an EARLIER screen's whole group — so a Background rig renders below the
+	     base-game 2D, and the HUD screens (emitted after the game screens) draw above them. The
 	     rig/text sublayers are filtered to the one scene + mounted only when present. They
 	     draw through two shared WebGL contexts (`sharedGl.client.ts`), never one each: past
 	     the browser's ~16 live contexts the oldest is dropped and paints white. -->
-	{#each visibleGameScenes() as s (s.id)}
+	{#snippet screenGroup(s: Scene)}
 		{@const segs = screenSegments(s)}
 		{@const scrimKey = scrimSegmentKey(segs)}
 		<div class="scene-group" data-scene-id={s.id}>
@@ -7557,14 +7447,22 @@
 				{/each}
 			{/each}
 		</div>
+	{/snippet}
+
+	{#each screenLayers().game as s (s.id)}
+		{@render screenGroup(s)}
 	{/each}
 
-	<!-- Bone-ridden stand-in symbol overlay (Scene Editor preview): sits ABOVE the scene groups
-	     (their rig layers included) so a reveal's symbol rides ON TOP of its rig, and BELOW the
-	     HUD layers. Driven by `drawRiders`' own rAF reading the shared `boneRiders` map. -->
+	<!-- Bone-ridden stand-in symbol overlay (Scene Editor preview): sits ABOVE the game screen
+	     groups (their rig layers included) so a reveal's symbol rides ON TOP of its rig, and BELOW
+	     the HUD screen groups. Driven by `drawRiders`' own rAF reading the shared `boneRiders` map. -->
 	<canvas bind:this={riderCanvas} class="rider-layer"></canvas>
 
-	<canvas bind:this={hudCanvas} class="hud-layer"></canvas>
+	{#each screenLayers().hud as s (s.id)}
+		{@render screenGroup(s)}
+	{/each}
+
+	<canvas bind:this={guideCanvas} class="guide-layer"></canvas>
 	<!-- Rulers (P10.9): world pixels along the top and left edges. Drag off one to add a guide;
 	     drop a guide back on one to remove it. -->
 	<canvas
@@ -7582,122 +7480,6 @@
 		onmousedown={(e) => startRulerGuide('x', e)}
 	></canvas>
 	<div class="ruler-corner" class:off={!showRulers}></div>
-	<!-- HUD rig overlay: like the HUD text overlay below, the HUD scenes draw on the
-	     top-most `hudCanvas` and are excluded from the per-game-scene `{#each}` above — so a
-	     rig nested in a placed HUD component (a spin button's `R_SpinButton`) would only
-	     ever show its 2D placeholder. This live rig layer (filtered to the HUD scenes) sits
-	     just above the HUD's 2D canvas, so the editor reflects the in-game button. -->
-	{#if hudRigScenes().length > 0}
-		<div class="hud-rig-layer">
-			<EditorRigLayer
-				{componentNest}
-				{scenes}
-				{mainSizesMap}
-				{layoutType}
-				{frameWidth}
-				{frameHeight}
-				standardBox={standardFrameBox}
-				{panX}
-				{panY}
-				{zoom}
-				{assets}
-				{componentMap}
-				{componentDefaults}
-				{componentParams}
-				{rigPreview}
-				{rigPreviewNodeId}
-				worldTransformOf={drawTransform}
-				reloadToken={rigReload}
-				{hiddenSceneIds}
-				sceneFilter={hudRigSceneFilter()}
-				activeSceneId={null}
-				playing={playingRigs}
-				onReadyKeysChange={(keys) => {
-					mergeRigReady(HUD_RIG_KEY, keys);
-					schedule();
-				}}
-				onNaturalSizesChange={(sizes) => {
-					mergeRigNatural(HUD_RIG_KEY, sizes);
-					schedule();
-				}}
-				onRigMetaChange={(meta) => {
-					mergeRigMeta(HUD_RIG_KEY, meta);
-					schedule();
-				}}
-				onLoadingChange={(c) => {
-					mergeRigLoading(HUD_RIG_KEY, c);
-				}}
-			/>
-		</div>
-	{/if}
-	<!-- HUD text overlay: the HUD scenes (hudBar/hudCorners) draw on the top-most
-	     `hudCanvas`, NOT in the per-game-scene `{#each}` above — so their text (which the
-	     2D canvas no longer fills) needs its OWN pixi overlay, layered just over the HUD
-	     canvas. Covers every HUD scene at once (one filter Set). -->
-	{#if hudTextScenes().length > 0}
-		<div class="hud-text-layer">
-			<EditorTextLayer
-				{componentNest}
-				{scenes}
-				{layoutType}
-				{panX}
-				{panY}
-				{zoom}
-				worldTransformOf={drawTransform}
-				{hiddenSceneIds}
-				sceneFilter={hudTextSceneFilter()}
-				{projectGameName}
-				{componentParams}
-				{componentDefaults}
-				{componentMap}
-				{repeaterSources}
-				{frameWidth}
-				{frameHeight}
-				reloadToken={fontReload}
-				{redrawNonce}
-				onLoadingChange={(c) => {
-					mergeFontLoading(HUD_TEXT_KEY, c);
-				}}
-				onReadyIdsChange={(ids) => {
-					mergeTextReady(HUD_TEXT_KEY, ids);
-					schedule();
-				}}
-			/>
-		</div>
-	{/if}
-	<!-- HUD effect overlay: HUD scenes draw on the top-most `hudCanvas` (excluded from the per-game-
-	     scene `{#each}`), so a placed HUD effect needs its OWN live particle overlay layered just over
-	     the HUD canvas. Covers every HUD scene at once (one filter Set). -->
-	{#if hudEffectScenes().length > 0}
-		<div class="hud-effect-layer">
-			<EditorEffectLayer
-				{componentNest}
-				{scenes}
-				{layoutType}
-				{frameWidth}
-				{frameHeight}
-				{panX}
-				{panY}
-				{zoom}
-				{componentMap}
-				{componentParams}
-				{componentDefaults}
-				worldTransformOf={drawTransform}
-				{hiddenSceneIds}
-				sceneFilter={hudEffectSceneFilter()}
-				playing={playingEffects}
-				effectParamValues={effectPreviewValues}
-				onReadyKeysChange={(ids) => {
-					mergeEffectReady(HUD_EFFECT_KEY, ids);
-					schedule();
-				}}
-				onBoundsChange={(bounds) => {
-					mergeEffectBounds(HUD_EFFECT_KEY, bounds);
-					schedule();
-				}}
-			/>
-		</div>
-	{/if}
 	{#if showOverlay}
 		<BusyOverlay label="Loading assets…" detail="{loadDone} / {batchTotal}" progress={loadPct} />
 	{/if}
@@ -8047,11 +7829,11 @@
 		height: 100%;
 	}
 	.rider-layer {
-		/* Bone-ridden stand-in symbol overlay — above the scene groups (z-index 1..N) so a
-		   reveal's symbol draws over its rig, below the HUD (z-index 1000). Input passes through. */
+		/* Bone-ridden stand-in symbol overlay — DOM order puts it above the game screen groups so
+		   a reveal's symbol draws over its rig, and below the HUD screen groups. No z-index, like
+		   the groups, so it stacks with them in DOM order. Input passes through. */
 		position: absolute;
 		inset: 0;
-		z-index: 999;
 		pointer-events: none;
 	}
 	.ruler,
@@ -8091,49 +7873,21 @@
 		top: 26px;
 		left: 26px;
 	}
-	.hud-layer {
-		/* Top-most 2D layer: overlays the base canvas + the per-scene groups so the HUD
-		   draws on top. Sits above every scene group (which use z-index 1..N); the HUD
-		   needs a higher stacking context. Input passes through to the base canvas. */
+	.guide-layer {
+		/* Top-most 2D layer: snap lines, guides, selection and hover over every screen group
+		   (HUD screens included), which stack in DOM order without a z-index. Input passes
+		   through to the base canvas. */
 		position: absolute;
 		inset: 0;
 		z-index: 1000;
 		pointer-events: none;
 	}
-	.hud-rig-layer {
-		/* The HUD's rig overlay — sits just ABOVE the HUD's 2D canvas (z-index 1000) so a
-		   placed HUD component's live rig (a spin button) draws over its 2D base sprite,
-		   mirroring the in-game button. Below the HUD text overlay (same z-index, earlier in
-		   the DOM) so readout text stays on top. Input passes through to the base canvas. */
-		position: absolute;
-		inset: 0;
-		z-index: 1001;
-		pointer-events: none;
-	}
-	.hud-text-layer {
-		/* The HUD's text overlay — sits just ABOVE the HUD's 2D canvas (z-index 1000) so
-		   HUD readout/caption text draws over the plaque chips, mirroring how the game
-		   layers HUD text on its top UI layer. Input passes through to the base canvas. */
-		position: absolute;
-		inset: 0;
-		z-index: 1001;
-		pointer-events: none;
-	}
-	.hud-effect-layer {
-		/* The HUD's live particle overlay — sits just ABOVE the HUD's 2D canvas (z-index 1000) so a
-		   placed HUD effect's particles draw over the HUD chips. Input passes through to the base
-		   canvas. */
-		position: absolute;
-		inset: 0;
-		z-index: 1001;
-		pointer-events: none;
-	}
 	.scene-group {
-		/* One composite group per game scene. Ordering is DOM order (the groups are emitted in
-		   scene order), NOT z-index: a positioned element with a z-index forms a stacking context,
-		   which would isolate its blended canvases to the group and leave a blend unable to see the
-		   scene beneath it. `z-index:auto` positioned elements still paint above the non-positioned
-		   base canvas and below the rider/HUD layers (z-index 999+), so the stack is unchanged.
+		/* One composite group per screen (game screens, then HUD screens). Ordering is DOM order
+		   (the groups are emitted in that order), NOT z-index: a positioned element with a z-index
+		   forms a stacking context, which would isolate its blended canvases to the group and leave
+		   a blend unable to see the screen beneath it. `z-index:auto` positioned elements still
+		   paint above the non-positioned base canvas and below the guide layer (z-index 1000).
 		   Input passes through to the base canvas underneath. */
 		position: absolute;
 		inset: 0;
@@ -8153,15 +7907,15 @@
 		position: absolute;
 		left: 12px;
 		bottom: 10px;
-		/* Above the canvas art layers (scene groups + HUD reach z-index 1001 in this same
-		   stacking context) so the hint text is never buried. */
+		/* Above the canvas art layers (scene groups + the guide layer reach z-index 1000 in this
+		   same stacking context) so the hint text is never buried. */
 		z-index: 2000;
 	}
 	/* Unified top overlay: the device/mode bar (left) and the action buttons (right) share
 	   ONE flex row so they can never overlap — when the canvas is narrow or the text is
 	   large the actions wrap to a second line instead of colliding with the device tabs.
-	   z-index sits above every canvas art layer (scene groups + HUD, up to z-index 1001 in
-	   this stacking context) so the controls are never buried by canvas content. */
+	   z-index sits above every canvas art layer (scene groups + guide layer, up to z-index 1000
+	   in this stacking context) so the controls are never buried by canvas content. */
 	.canvas-top {
 		position: absolute;
 		top: 8px;
