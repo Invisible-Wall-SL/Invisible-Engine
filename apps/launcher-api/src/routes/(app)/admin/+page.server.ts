@@ -75,10 +75,12 @@ import { selectableGameKinds } from '$lib/server/gameKinds';
 import { rescaffoldMessage, scaffoldProject } from '$lib/server/projectScaffold';
 import { bookOfCensus } from '$lib/server/bookOfCensus';
 import {
+	listOrphanedRuntimeGames,
 	listOwnBundleGames,
 	removeTestServerGame,
 	setTestServerGameTableCapable,
 	TABLE_CAPABLE_ENGINE,
+	type OrphanedGame,
 	type OwnBundleGame,
 } from '$lib/server/testServerManifest';
 import { postTestServerRefresh } from '$lib/server/testServerRefresh';
@@ -285,12 +287,21 @@ export const load: PageServerLoad = async ({ locals }) => {
 	]);
 
 	// The own-bundle (desktop) entries of the test-server manifest, for the table-capable stamp
-	// control. One R2 read; a failure is shown on that control, never fails the page.
-	let ownBundleBuilds: { builds: OwnBundleGame[]; error: string | null };
+	// control, and the shared-runtime entries whose project is gone, for its remove control. A
+	// failure is shown on that control, never fails the page.
+	let ownBundleBuilds: { builds: OwnBundleGame[]; orphans: OrphanedGame[]; error: string | null };
 	try {
-		ownBundleBuilds = { builds: await listOwnBundleGames(), error: null };
+		const [builds, orphans] = await Promise.all([
+			listOwnBundleGames(),
+			listOrphanedRuntimeGames(new Set(projects.map((p) => p.key))),
+		]);
+		ownBundleBuilds = { builds, orphans, error: null };
 	} catch (e) {
-		ownBundleBuilds = { builds: [], error: e instanceof Error ? e.message : String(e) };
+		ownBundleBuilds = {
+			builds: [],
+			orphans: [],
+			error: e instanceof Error ? e.message : String(e),
+		};
 	}
 
 	return {
@@ -683,10 +694,11 @@ export const actions = withAdminGuards({
 	},
 
 	/**
-	 * Retire a desktop build: take its entry out of the test-server manifest, so the test server stops
-	 * serving it, and delete its portal card. Admin-only. Its bundle stays in R2 and a desktop
-	 * ☁ Publish of the key brings it back. The form sends the entry's `updatedAt` as listed, so a build
-	 * republished since is refused (409), never removed blind.
+	 * Retire a desktop build, or the entry a deleted project left behind: take it out of the
+	 * test-server manifest, so the test server stops serving it, and delete its portal card.
+	 * Admin-only. A desktop build's bundle stays in R2 and a desktop ☁ Publish of the key brings it
+	 * back. The form sends the entry's `updatedAt` as listed, so a game republished since is refused
+	 * (409), never removed blind.
 	 */
 	removeTestServerGame: async ({ request, locals }) => {
 		await requireAdminPanel(locals, 'page');
@@ -695,7 +707,12 @@ export const actions = withAdminGuards({
 		if (!isValidGameKey(key)) {
 			return fail(400, { action: 'removeTestServerGame', error: 'Unknown game.' });
 		}
-		const outcome = await removeTestServerGame(key, String(data.get('updatedAt') ?? ''));
+		const live = new Set((await listProjects()).map((p) => p.key));
+		const outcome = await removeTestServerGame(
+			key,
+			String(data.get('updatedAt') ?? ''),
+			(project) => live.has(project),
+		);
 		const refusals: Partial<Record<typeof outcome, [number, string]>> = {
 			'no-entry': [404, `"${key}" has no entry in the test-server manifest.`],
 			runtime: [400, `"${key}" is served from the shared runtime: retire it from its project in Game Maker.`], // prettier-ignore

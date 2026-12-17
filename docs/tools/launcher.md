@@ -209,7 +209,9 @@ it, then asks the test server to re-read its list.
   that commit or later. A publish from an older launcher clears the stamp again.
 - If the build was published again after the page loaded, the button refuses ("republished since
   this page loaded"): reload, check it, and stamp again.
-- A game served from the shared runtime is not listed; it is sold its table anyway.
+- A game served from the shared runtime is not listed; it is sold its table anyway. The one
+  exception is a shared-runtime game whose project is deleted: it is listed after the builds with a
+  **project deleted** pill, so its leftover entry can be removed (below).
 
 **Remove from test server** (on each row, two clicks) takes a desktop build off the Invisible Test
 Server: its entry leaves the test server's list, its card leaves the portal, and the test server
@@ -218,6 +220,11 @@ retire a build nobody publishes any more (a Book-of build still on the book mock
 lists).
 The bundle files stay in R2. If the build was published again after the page loaded, it refuses
 ("republished since this page loaded"): reload and check it first.
+
+The same button sits on a **project deleted** row: the entry an online game left on the test server
+when its project was deleted (deleting a project does not take it off). Removing it stops the test
+server serving that game; only restoring the project and publishing it from Game Maker brings it
+back. A shared-runtime game whose project still exists is refused: retire it from its project.
 
 ### Admin → Settings → Invisible Director
 

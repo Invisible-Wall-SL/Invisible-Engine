@@ -45,7 +45,7 @@
 	let purgeConfirmKey = $state('');
 	/** A rejected attempt, shown INSIDE the open dialog rather than behind it. */
 	let projectActionError = $state('');
-	/** The desktop build whose removal from the test server is waiting for its second click. */
+	/** The game whose removal from the test server is waiting for its second click. */
 	let removingBuild = $state<string | null>(null);
 	let deleteFormEl = $state<HTMLFormElement | null>(null);
 	let purgeFormEl = $state<HTMLFormElement | null>(null);
@@ -1252,11 +1252,36 @@
 
 		<!-- The table-capable stamp on a desktop build's test-server manifest entry (book-feature §6
 		     step 5): what `publish-game-via-portal.mjs --table-capable` sets, without a command line. -->
+		{#snippet removeFromTestServer(key: string, updatedAt: string, warning: string)}
+			{#if removingBuild === key}
+				<span class="warn">{warning}</span>
+				<form
+					method="POST"
+					action="?/removeTestServerGame"
+					use:enhance={() =>
+						async ({ update }) => {
+							removingBuild = null;
+							await update();
+						}}
+				>
+					<input type="hidden" name="key" value={key} />
+					<input type="hidden" name="updatedAt" value={updatedAt} />
+					<button type="submit" class="small danger">Remove</button>
+				</form>
+				<button type="button" class="small" onclick={() => (removingBuild = null)}>Cancel</button>
+			{:else}
+				<button type="button" class="small danger" onclick={() => (removingBuild = key)}
+					>Remove from test server</button
+				>
+			{/if}
+		{/snippet}
+
 		<section id="table-capable">
 			<h2>Desktop builds: table-capable stamp</h2>
 			<InfoTip label="About the stamp">
 				A desktop build (its own bundle, not the shared runtime) is sold its bet table by the test
-				server only when its manifest entry is stamped table-capable.
+				server only when its manifest entry is stamped table-capable. Games whose project is deleted
+				are listed after the builds, so their leftover entry can be removed.
 			</InfoTip>
 			<p class="warn">
 				Only stamp a build rebuilt on an engine from {data.tableCapableEngine.date} (commit
@@ -1291,32 +1316,29 @@
 								>{b.tableCapable ? 'Clear stamp' : 'Stamp table-capable'}</button
 							>
 						</form>
-						{#if removingBuild === b.key}
-							<span class="warn">Players lose this game. A desktop ☁ Publish brings it back.</span>
-							<form
-								method="POST"
-								action="?/removeTestServerGame"
-								use:enhance={() =>
-									async ({ update }) => {
-										removingBuild = null;
-										await update();
-									}}
-							>
-								<input type="hidden" name="key" value={b.key} />
-								<input type="hidden" name="updatedAt" value={b.updatedAt} />
-								<button type="submit" class="small danger">Remove</button>
-							</form>
-							<button type="button" class="small" onclick={() => (removingBuild = null)}
-								>Cancel</button
-							>
-						{:else}
-							<button type="button" class="small danger" onclick={() => (removingBuild = b.key)}
-								>Remove from test server</button
-							>
-						{/if}
+						{@render removeFromTestServer(
+							b.key,
+							b.updatedAt,
+							'Players lose this game. A desktop ☁ Publish brings it back.',
+						)}
 					</div>
 				{:else}
 					<p class="muted">No desktop builds in the test-server manifest.</p>
+				{/each}
+				{#each data.ownBundleBuilds.orphans as g (g.key)}
+					<div class="project-row">
+						<span class="mono key">{g.key}</span>
+						<span>{g.name}</span>
+						<span class="muted"
+							>{g.protocol} · project {g.projectKey} · published {g.updatedAt || '—'}</span
+						>
+						<span class="pill off">project deleted</span>
+						{@render removeFromTestServer(
+							g.key,
+							g.updatedAt,
+							'Players lose this game. Its project is deleted, so nothing republishes it.',
+						)}
+					</div>
 				{/each}
 			</div>
 		</section>

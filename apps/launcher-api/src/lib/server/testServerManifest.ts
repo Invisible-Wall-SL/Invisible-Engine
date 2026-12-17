@@ -577,6 +577,34 @@ export type OwnBundleGame = {
 	tableCapable: boolean;
 };
 
+/** A shared-runtime entry whose project is gone: left behind when its project was deleted. */
+export type OrphanedGame = {
+	key: string;
+	name: string;
+	protocol: string;
+	/** The project it was published from (`projectKey`, else its own key). */
+	projectKey: string;
+	/** The entry's `updatedAt` — the compare-and-swap token the remove control sends back. */
+	updatedAt: string;
+};
+
+/** Every shared-runtime entry whose project is not one of `liveProjects`, by key. Reads only. */
+export async function listOrphanedRuntimeGames(
+	liveProjects: ReadonlySet<string>,
+): Promise<OrphanedGame[]> {
+	const { games } = await loadTestServerManifest();
+	return Object.entries(games)
+		.filter(([key, entry]) => entry.runtime && !liveProjects.has(entry.projectKey ?? key))
+		.map(([key, entry]) => ({
+			key,
+			name: entry.name,
+			protocol: entry.protocol,
+			projectKey: entry.projectKey ?? key,
+			updatedAt: entry.updatedAt ?? '',
+		}))
+		.sort((a, b) => a.key.localeCompare(b.key));
+}
+
 /** Every own-bundle entry in the manifest, by key. Reads only. */
 export async function listOwnBundleGames(): Promise<OwnBundleGame[]> {
 	const { games } = await loadTestServerManifest();
@@ -633,23 +661,26 @@ export async function setTestServerGameTableCapable(
 export type RemoveGameOutcome = 'removed' | 'no-entry' | 'runtime' | 'changed';
 
 /**
- * Take ONE desktop build out of the manifest, so the test server stops serving it: the `/admin`
- * control for retiring a game (a game discontinued with no project left to republish it, such as
- * `bookofborut` before book-feature Phase 7 drops the book mock). Admin-only at its caller.
+ * Take ONE game out of the manifest, so the test server stops serving it: the `/admin` control for
+ * retiring a game with no project left to republish it — a discontinued desktop build (such as
+ * `bookofborut` before book-feature Phase 7 drops the book mock), or the entry a deleted project left
+ * behind. Admin-only at its caller.
  *
- * Only an own-bundle entry: a runtime game belongs to its project, and Game Maker republishes it. The
- * entry must still be the one the admin looked at (`seenUpdatedAt`, as for the stamp), so a build
- * republished since is `changed`, never removed blind. Its bundle files stay in R2, so a desktop
- * ☁ Publish of the same key brings it back.
+ * A runtime game belongs to its project, and Game Maker republishes it, so one is removed only when
+ * `projectIsLive` says its project is gone (by default every project is live, so only an own-bundle
+ * entry goes). The entry must still be the one the admin looked at (`seenUpdatedAt`, as for the
+ * stamp), so a game republished since is `changed`, never removed blind. Its bundle files stay in R2,
+ * so a desktop ☁ Publish of the same key brings a build back.
  */
 export async function removeTestServerGame(
 	key: string,
 	seenUpdatedAt: string,
+	projectIsLive: (projectKey: string) => boolean = () => true,
 ): Promise<RemoveGameOutcome> {
 	return patchTestServerGame<'runtime' | 'changed', 'removed'>(
 		key,
 		(entry) => {
-			if (entry.runtime) return 'runtime';
+			if (entry.runtime && projectIsLive(entry.projectKey ?? key)) return 'runtime';
 			if ((entry.updatedAt ?? '') !== seenUpdatedAt) return 'changed';
 			return null;
 		},

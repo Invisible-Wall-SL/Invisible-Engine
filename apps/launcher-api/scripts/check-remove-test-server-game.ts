@@ -5,10 +5,13 @@
  * Runs the REAL `removeTestServerGame` (testServerManifest.ts) over an in-memory R2. What it pins:
  *  - the build's entry leaves the manifest, and every other game's entry is byte-for-byte as it was;
  *  - a page older than the build's last publish (`updatedAt`) is `changed`, and nothing is written;
- *  - a shared-runtime entry is `runtime` (its project republishes it), an unknown key `no-entry`, and
- *    `constructor` (an inherited key of a parsed object) is not an entry;
+ *  - a shared-runtime entry is `runtime` while its project is live (the project republishes it), and
+ *    is removed once the project is deleted; an unknown key is `no-entry`, and `constructor` (an
+ *    inherited key of a parsed object) is not an entry;
+ *  - `listOrphanedRuntimeGames` lists only the shared-runtime entries whose project is gone;
  *  - a concurrent publish of another game between the read and the write is kept (the retried CAS);
- *  - the `/admin` action is admin-gated, sends the listed `updatedAt`, and deletes the portal card.
+ *  - the `/admin` action is admin-gated, sends the listed `updatedAt`, asks which projects are live,
+ *    and deletes the portal card; the page offers the remove on builds and on orphaned entries.
  */
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
@@ -52,7 +55,7 @@ mock.module(src('lib/server/r2.ts'), {
 	},
 });
 
-const { removeTestServerGame, TEST_SERVER_MANIFEST_KEY } =
+const { listOrphanedRuntimeGames, removeTestServerGame, TEST_SERVER_MANIFEST_KEY } =
 	await import('../src/lib/server/testServerManifest.ts');
 
 let failures = 0;
@@ -133,6 +136,22 @@ await check('a runtime entry, an unknown key and `constructor` are refused', asy
 	assert(R2.get(TEST_SERVER_MANIFEST_KEY) === before, 'not written');
 });
 
+await check('a runtime entry whose project is deleted is removed; others untouched', async () => {
+	seed();
+	const out = await removeTestServerGame('hotfruits', 'x', (project) => project !== 'hotfruits');
+	assert(out === 'removed', `removed, got ${out}`);
+	const left = games();
+	assert(!Object.hasOwn(left, 'hotfruits'), 'hotfruits is gone');
+	for (const key of ['bookofborut', 'bookofborutremakebuild'] as const) {
+		assert(JSON.stringify(left[key]) === JSON.stringify(ESTATE.games[key]), `${key} untouched`);
+	}
+	seed();
+	assert(
+		(await removeTestServerGame('hotfruits', 'old', () => false)) === 'changed',
+		'an orphan republished since is `changed` too',
+	);
+});
+
 await check('a concurrent publish of another game is kept', async () => {
 	seed();
 	const raced = structuredClone(ESTATE) as { games: Record<string, unknown> };
@@ -144,22 +163,38 @@ await check('a concurrent publish of another game is kept', async () => {
 	assert(!Object.hasOwn(left, 'bookofborut'), 'and the build is gone');
 });
 
+console.info('listOrphanedRuntimeGames');
+
+await check('lists only the runtime entries whose project is gone', async () => {
+	seed();
+	const orphans = await listOrphanedRuntimeGames(new Set(['bookofborutremake']));
+	assert(orphans.length === 1, `one orphan, got ${JSON.stringify(orphans)}`);
+	const [g] = orphans;
+	assert(g.key === 'hotfruits' && g.projectKey === 'hotfruits', 'hotfruits, by its key');
+	assert(g.protocol === 'lines' && g.updatedAt === 'x', 'with its protocol and updatedAt');
+	assert((await listOrphanedRuntimeGames(new Set(['hotfruits']))).length === 0, 'none when live');
+});
+
 console.info('the /admin action');
 
-await check('admin-gated, sends the listed updatedAt, deletes the card, refuses by outcome', () => {
+await check('admin-gated, sends updatedAt and the live projects, deletes the card, refuses', () => {
 	const page = readFileSync(new URL('../src/routes/(app)/admin/+page.server.ts', import.meta.url), 'utf8'); // prettier-ignore
 	const start = page.indexOf('removeTestServerGame: async');
 	assert(start > 0, 'the action exists');
 	const body = page.slice(start, page.indexOf('\n\t},', start));
 	assert(body.includes("await requireAdminPanel(locals, 'page')"), 'admin-gated');
-	assert(body.includes("removeTestServerGame(key, String(data.get('updatedAt') ?? ''))"), 'updatedAt'); // prettier-ignore
+	assert(body.includes("String(data.get('updatedAt') ?? '')"), 'updatedAt');
+	assert(body.includes('(project) => live.has(project)'), 'asks which projects are live');
+	assert(body.includes('const live = new Set((await listProjects())'), 'live = listed projects');
 	assert(/if \(card\) await deleteGame\(key\)/.test(body), 'deletes the card');
 	for (const refusal of ["'no-entry': [404", 'runtime: [400', 'changed: [409']) {
 		assert(body.includes(refusal), `refuses ${refusal}`);
 	}
 	const svelte = readFileSync(new URL('../src/routes/(app)/admin/+page.svelte', import.meta.url), 'utf8'); // prettier-ignore
 	assert(svelte.includes('action="?/removeTestServerGame"'), 'the page posts to it');
-	assert(svelte.includes('<input type="hidden" name="updatedAt" value={b.updatedAt} />'), 'with updatedAt'); // prettier-ignore
+	assert(svelte.includes('<input type="hidden" name="updatedAt" value={updatedAt} />'), 'with updatedAt'); // prettier-ignore
+	assert(/\{@render removeFromTestServer\(\s*b\.key,\s*b\.updatedAt,/.test(svelte), 'on a build');
+	assert(/\{@render removeFromTestServer\(\s*g\.key,\s*g\.updatedAt,/.test(svelte), 'on an orphan');
 });
 
 if (failures) {
