@@ -151,7 +151,11 @@ export const load: PageServerLoad = async ({ locals, cookies, url, parent }) => 
 	const armedTaps = collectArmedOnMountTaps(doc.containers, layout.scenes ?? []);
 
 	// §6.1 — the container-event surface (see `projectContainerEvents`).
-	const containerEvents = projectContainerEvents(doc.containers, layout.scenes ?? []);
+	const containerEvents = projectContainerEvents(
+		doc.containers,
+		layout.scenes ?? [],
+		instanceDefResolver(components),
+	);
 
 	// §6.3 — the placed, named component instances (Rive plan §6.2): what a `componentInstance` node
 	// derives its pins from, judged against the latest def each placement draws.

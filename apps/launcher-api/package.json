@@ -245,6 +245,7 @@
 		"check:scene-mode-role": "tsx --tsconfig tsconfig.scripts.json scripts/check-scene-mode-role.ts",
 		"check:scene-scale-with-window": "tsx --tsconfig tsconfig.scripts.json scripts/check-scene-scale-with-window.ts",
 		"check:hud-menu-pins": "tsx --tsconfig tsconfig.scripts.json scripts/check-hud-menu-pins.ts",
+		"check:buy-confirm-stand-in-pins": "tsx --tsconfig tsconfig.scripts.json scripts/check-buy-confirm-stand-in-pins.ts",
 		"check:deployed-page": "node --experimental-strip-types scripts/check-deployed-page.mjs",
 		"check:builtin-rigs": "tsx scripts/check-builtin-rigs.mjs",
 		"check:event-bound-flags": "node scripts/check-event-bound-flags.mjs",

@@ -54,6 +54,12 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+- 2026-12-17 — **A copied buy confirm dialog works under Flow.** When the buy confirm scene's
+  `confirm-dialog` node was replaced by a Scene Editor copy (or a project-made dialog declaring
+  confirm + cancel), a Flow-run buy lost its Yes / No and its text: both are wired by that node id.
+  The game now treats the replacing node as `confirm-dialog` (`confirmStandInNodeId`), and
+  `/flow-v2` plus the publish gate offer its `confirm-dialog.onConfirm` / `.onCancel` pins, so an
+  existing flow keeps validating. Found in Getting Hot. ⏳ Not played in a browser.
 - 2026-12-09 — **Pack reveal vocabulary.** The standard vocabulary gained the `RevealCard` struct,
   the actions `packRevealOpen` (latent with `blocking`), `packRevealNext` and `packRevealSkip`, and
   the events `packRevealSliced`, `packRevealTeased`, `packRevealRevealed` and `packRevealDone`.

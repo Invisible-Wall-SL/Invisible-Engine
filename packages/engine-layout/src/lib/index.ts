@@ -52,6 +52,7 @@ export * from './postFx';
 export * from './buyFeatureScene';
 export * from './hudMenuScenes';
 export * from './confirmScene';
+export * from './confirmBindingTarget';
 export * from './freeSpinScenes';
 export * from './genericMountScenes';
 export * from './layerOrder';

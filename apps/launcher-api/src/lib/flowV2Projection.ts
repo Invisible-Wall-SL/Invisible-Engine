@@ -2,7 +2,10 @@ import type { ComponentDef, LayoutNode, Scene } from 'engine-layout';
 import {
 	actionBindingOf,
 	BUILTIN_COMPONENTS,
+	buyConfirmSceneId,
+	CONFIRM_DIALOG_NODE_ID,
 	componentTriggers,
+	confirmStandInNodeId,
 	flowInstanceInterface,
 	isCountRepeater,
 	spawnLayerSpec,
@@ -55,12 +58,21 @@ export function syncFlowContainers(doc: FlowDoc, scenes: readonly Scene[]): void
 export function projectContainerEvents(
 	containers: FlowDoc['containers'],
 	scenes: readonly Scene[],
+	resolve?: ComponentDefResolver,
 ): Record<string, ContainerEventDecl[]> {
 	const scenesById = new Map(scenes.map((s) => [s.id, s]));
 	const containerEvents: Record<string, ContainerEventDecl[]> = {};
+	const buyConfirmId = buyConfirmSceneId(scenes);
+	const lookupDef: ComponentDefResolver = (id) =>
+		resolve?.(id) ?? BUILTIN_COMPONENTS.find((d) => d.id === id);
 	for (const container of containers) {
 		const scene = scenesById.get(container.sceneId);
 		if (!scene) continue;
+		// The buy confirm dialog that REPLACED the seeded `confirm-dialog` node (a Scene Editor copy,
+		// or a project-made dialog declaring confirm + cancel): the game addresses it as
+		// `confirm-dialog`, so its Yes/No also surface as that node's `onConfirm`/`onCancel` pins and a
+		// flow wired to the seeded dialog keeps working (`confirmStandInNodeId`).
+		const standIn = scene.id === buyConfirmId ? confirmStandInNodeId(scene, lookupDef) : undefined;
 		const configured: ConfiguredComponentEvent[] = (scene.nodes ?? []).flatMap((node) => {
 			// A `repeater` node projects the SINGLE fused `onSelect` decl for the whole list (N cards → one
 			// pin), carrying the selected item's `betModeKey` — it has no per-item `action` param, so it is
@@ -104,6 +116,12 @@ export function projectContainerEvents(
 						events.push({ componentId: node.id, event: signal });
 					}
 				}
+			}
+			if (node.id === standIn) {
+				events.push(
+					{ componentId: CONFIRM_DIALOG_NODE_ID, event: 'confirm' },
+					{ componentId: CONFIRM_DIALOG_NODE_ID, event: 'cancel' },
+				);
 			}
 			return events;
 		});
