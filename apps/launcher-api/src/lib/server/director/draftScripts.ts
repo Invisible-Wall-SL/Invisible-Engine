@@ -1,5 +1,4 @@
 import arcade from '../../../../../../scripts/current-games/screens/arcade.json';
-import bookOf from '../../../../../../scripts/current-games/screens/bookOf.json';
 import cluster from '../../../../../../scripts/current-games/screens/cluster.json';
 import holdAndWin from '../../../../../../scripts/current-games/screens/holdAndWin.json';
 import lines from '../../../../../../scripts/current-games/screens/lines.json';
@@ -20,7 +19,6 @@ interface Script {
 
 const SCRIPTS: Record<string, Script> = {
 	arcade,
-	bookOf,
 	cluster,
 	holdAndWin,
 	lines,
