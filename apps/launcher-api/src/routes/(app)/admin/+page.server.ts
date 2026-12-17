@@ -76,6 +76,7 @@ import { rescaffoldMessage, scaffoldProject } from '$lib/server/projectScaffold'
 import { applyBookOfMigrationTo, planBookOfMigration } from '$lib/server/bookOfMigration';
 import {
 	listOwnBundleGames,
+	removeTestServerGame,
 	setTestServerGameTableCapable,
 	TABLE_CAPABLE_ENGINE,
 	type OwnBundleGame,
@@ -710,6 +711,43 @@ export const actions = withAdminGuards({
 					? 'The test server is re-reading its manifest.'
 					: 'The test server refresh did not answer: it picks the stamp up on its next refresh.') +
 				' Run the Book-of dry run again to see its project.',
+		};
+	},
+
+	/**
+	 * Retire a desktop build: take its entry out of the test-server manifest, so the test server stops
+	 * serving it, and delete its portal card. Admin-only. Its bundle stays in R2 and a desktop
+	 * ☁ Publish of the key brings it back. The form sends the entry's `updatedAt` as listed, so a build
+	 * republished since is refused (409), never removed blind.
+	 */
+	removeTestServerGame: async ({ request, locals }) => {
+		await requireAdminPanel(locals, 'page');
+		const data = await request.formData();
+		const key = String(data.get('key') ?? '');
+		if (!isValidGameKey(key)) {
+			return fail(400, { action: 'removeTestServerGame', error: 'Unknown game.' });
+		}
+		const outcome = await removeTestServerGame(key, String(data.get('updatedAt') ?? ''));
+		const refusals: Partial<Record<typeof outcome, [number, string]>> = {
+			'no-entry': [404, `"${key}" has no entry in the test-server manifest.`],
+			runtime: [400, `"${key}" is served from the shared runtime: retire it from its project in Game Maker.`], // prettier-ignore
+			changed: [409, `"${key}" was republished since this page loaded. Reload, check it, and remove again.`], // prettier-ignore
+		};
+		const refused = refusals[outcome];
+		if (refused) return fail(refused[0], { action: 'removeTestServerGame', error: refused[1] });
+		const card = await gameExists(key);
+		if (card) await deleteGame(key);
+		const refreshed = await postTestServerRefresh({ signal: AbortSignal.timeout(5_000) }).then(
+			(res) => res.ok,
+			() => false,
+		);
+		return {
+			action: 'removeTestServerGame',
+			ok:
+				`Removed "${key}" from the test server${card ? ' and deleted its card' : ''}. ` +
+				(refreshed
+					? 'The test server is re-reading its manifest.'
+					: 'The test server refresh did not answer: it stops serving the game on its next refresh.'),
 		};
 	},
 

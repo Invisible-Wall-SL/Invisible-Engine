@@ -61,6 +61,8 @@
 			}))
 			.sort((a, b) => Number(b.bookOf) - Number(a.bookOf)),
 	);
+	/** The desktop build whose removal from the test server is waiting for its second click. */
+	let removingBuild = $state<string | null>(null);
 	let migrationConfirm = $state(false);
 	let migrationRunning = $state(false);
 	let migrationResults = $state<MigrationResult[]>([]);
@@ -1381,13 +1383,13 @@
 			<p class="warn">
 				Only stamp a build rebuilt on an engine from {data.tableCapableEngine.date} (commit
 				<code>{data.tableCapableEngine.commit}</code>, {data.tableCapableEngine.pr}) or later, or
-				its buy will fail. A later desktop ☁ Publish clears the stamp again (the desktop launcher
-				does not send the claim yet), so rebuild first, then stamp.
+				its buy will fail. The desktop launcher (v1.0.69 on) stamps such a build itself on ☁
+				Publish, and an older launcher's publish clears the stamp.
 			</p>
 			{#if data.ownBundleBuilds.error}
 				<p class="warn">Could not read the test-server manifest: {data.ownBundleBuilds.error}</p>
 			{/if}
-			{#if form?.action === 'setTableCapable'}
+			{#if form?.action === 'setTableCapable' || form?.action === 'removeTestServerGame'}
 				{#if 'error' in form && form.error}<p class="warn">{form.error}</p>{/if}
 				{#if 'ok' in form && form.ok}<p class="hint">{form.ok}</p>{/if}
 			{/if}
@@ -1412,6 +1414,29 @@
 								>{b.tableCapable ? 'Clear stamp' : 'Stamp table-capable'}</button
 							>
 						</form>
+						{#if removingBuild === b.key}
+							<span class="warn">Players lose this game. A desktop ☁ Publish brings it back.</span>
+							<form
+								method="POST"
+								action="?/removeTestServerGame"
+								use:enhance={() =>
+									async ({ update }) => {
+										removingBuild = null;
+										await update();
+									}}
+							>
+								<input type="hidden" name="key" value={b.key} />
+								<input type="hidden" name="updatedAt" value={b.updatedAt} />
+								<button type="submit" class="small danger">Remove</button>
+							</form>
+							<button type="button" class="small" onclick={() => (removingBuild = null)}
+								>Cancel</button
+							>
+						{:else}
+							<button type="button" class="small danger" onclick={() => (removingBuild = b.key)}
+								>Remove from test server</button
+							>
+						{/if}
 					</div>
 				{:else}
 					<p class="muted">No desktop builds in the test-server manifest.</p>

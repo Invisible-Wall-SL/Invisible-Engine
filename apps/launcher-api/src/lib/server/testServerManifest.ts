@@ -636,15 +636,43 @@ export async function setTestServerGameTableCapable(
 	);
 }
 
+/** What {@link removeTestServerGame} did; `runtime` and `changed` refuse as for the stamp. */
+export type RemoveGameOutcome = 'removed' | 'no-entry' | 'runtime' | 'changed';
+
+/**
+ * Take ONE desktop build out of the manifest, so the test server stops serving it: the `/admin`
+ * control for retiring a game (a game discontinued with no project left to republish it, such as
+ * `bookofborut` before book-feature Phase 7 drops the book mock). Admin-only at its caller.
+ *
+ * Only an own-bundle entry: a runtime game belongs to its project, and Game Maker republishes it. The
+ * entry must still be the one the admin looked at (`seenUpdatedAt`, as for the stamp), so a build
+ * republished since is `changed`, never removed blind. Its bundle files stay in R2, so a desktop
+ * ☁ Publish of the same key brings it back.
+ */
+export async function removeTestServerGame(
+	key: string,
+	seenUpdatedAt: string,
+): Promise<RemoveGameOutcome> {
+	return patchTestServerGame<'runtime' | 'changed', 'removed'>(
+		key,
+		(entry) => {
+			if (entry.runtime) return 'runtime';
+			if ((entry.updatedAt ?? '') !== seenUpdatedAt) return 'changed';
+			return null;
+		},
+		'removed',
+	);
+}
+
 /**
  * Read-modify-write ONE existing entry under the manifest's ETag, retried on a lost CAS. `patch` sees
- * the entry as re-read on every attempt and returns the entry to write, or an outcome to stop at
- * without writing; `written` is the outcome of a write that landed. PATCH, NEVER CREATE: a missing
- * entry is `no-entry`.
+ * the entry as re-read on every attempt and returns the entry to write, `null` to remove it, or an
+ * outcome to stop at without writing; `written` is the outcome of a write that landed. PATCH, NEVER
+ * CREATE: a missing entry is `no-entry`.
  */
 async function patchTestServerGame<Stop extends string, Written extends string>(
 	key: string,
-	patch: (entry: TestServerGameEntry) => TestServerGameEntry | Stop,
+	patch: (entry: TestServerGameEntry) => TestServerGameEntry | null | Stop,
 	written: Written,
 ): Promise<Stop | Written | 'no-entry'> {
 	for (let attempt = 1; ; attempt++) {
@@ -661,7 +689,8 @@ async function patchTestServerGame<Stop extends string, Written extends string>(
 		if (!entry) return 'no-entry';
 		const next = patch(entry);
 		if (typeof next === 'string') return next;
-		manifest.games[key] = next;
+		if (next === null) delete manifest.games[key];
+		else manifest.games[key] = next;
 		try {
 			await putObjectText(
 				TEST_SERVER_MANIFEST_KEY,
