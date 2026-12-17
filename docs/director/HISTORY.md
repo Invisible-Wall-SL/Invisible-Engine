@@ -15,6 +15,19 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-17 · Pipeline change · director-backend (a quiet repair lead no longer hangs its run)
+- Did: when a repair run's `game-doctor` ends a turn with no tool call while nothing can wake it (no
+  queued play or render, no unhandled owner or job event, no open `run.ask_owner` question, no
+  other agent owed a turn), the worker appends `IDLE_LEAD_NUDGE` asking it to conclude; a second
+  quiet turn in reply pauses the run with an `idle_lead` error for the owner. Found from BUG-31 on
+  getting-hot, whose run stayed `running` ~3 h and kept Game Maker's Publish warning up.
+- Files: `services/director-worker/src/{driver,store,repair,repair.fixture}.ts`,
+  `docs/knowledge/lessons/director.md`.
+- Branch / PR: `claude/project-thread-1iezpz`, draft.
+- Tests: `check:repair` (92), `check:run-state`, `check:model`, `check:agents`, `check:health`, `tsc`.
+- Decisions: repair runs only; a create run's coordinator is left as it is.
+- Next: the BUG-31 run itself is unchanged: its owner sends a message or stops it.
+
 ## 2026-12-07 · Pipeline change · director-backend (Phase 6B quality pass on the captured shots)
 - Did: the capture hides the HUD (panels too) for its frame, and a text's wide plate with its text;
   `include: ['pots']` widens the crop to the pots; `keepText` keeps a held coin's value;

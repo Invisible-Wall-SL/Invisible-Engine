@@ -26,6 +26,34 @@ export const WORKER_BEAT_MAX_AGE_MS = 5 * 60_000;
 
 export const leadOf = (kind: RunKind): string => LEAD_AGENTS[kind];
 
+/**
+ * What the lead of a repair run is told when it ends a turn with no tool call while nothing can wake
+ * it: no play or render queued, no question to the owner open, no other agent with a turn owed and
+ * no unhandled owner event. A
+ * `running` run in that state is never claimed again (`claimable`), so without this it stays live
+ * for good and Game Maker's Publish keeps warning about it.
+ */
+export const IDLE_LEAD_NUDGE =
+	'You ended your turn with no tool call, and nothing is pending: no play, render or agent will wake you, so the run would wait forever. Conclude now with run.submit_repair, call the tool your next step needs, or ask the owner with run.ask_owner.';
+
+/**
+ * What the worker does with a repair run's lead that went quiet (see `IDLE_LEAD_NUDGE`): nudge it
+ * once; if the prompt it just answered was already that nudge, pause the run so its owner sees it on
+ * the Live run page instead of a run that never ends.
+ */
+export function idleLeadAction(answered: StoredPrompt | undefined): 'nudge' | 'pause' {
+	const nudged =
+		answered?.role === 'user' &&
+		answered.content.some((b) => b.type === 'text' && b.text === IDLE_LEAD_NUDGE);
+	return nudged ? 'pause' : 'nudge';
+}
+
+/** The slice of a stored message `idleLeadAction` reads. */
+export interface StoredPrompt {
+	role: 'user' | 'assistant';
+	content: readonly { type: string; text?: string }[];
+}
+
 /** The agents a repair run may give a task to: the ones that write a project's content. */
 export const REPAIR_ASSIGNABLE: readonly string[] = ['builder', 'animator'];
 

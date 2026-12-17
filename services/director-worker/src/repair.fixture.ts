@@ -10,11 +10,13 @@
  *  - who leads each kind of run, and who a repair run may assign.
  */
 import {
+	IDLE_LEAD_NUDGE,
 	LEAD_AGENTS,
 	derivedVerified,
 	PIPELINE_AREAS,
 	REPAIR_ASSIGNABLE,
 	checkSubmission,
+	idleLeadAction,
 	leadOf,
 	playVerdict,
 	repairBrief,
@@ -266,6 +268,21 @@ console.log('who leads, who is assigned');
 			'runId,project,client,bugNumber,family,budgetCapUsd',
 		'the brief carries the run, project, client, bug number and budget, and nothing of the bug',
 	);
+}
+
+console.log('a lead that goes quiet with nothing pending');
+{
+	const brief = { role: 'user' as const, content: [{ type: 'text', text: 'Fix the reel.' }] };
+	const nudge = { role: 'user' as const, content: [{ type: 'text', text: IDLE_LEAD_NUDGE }] };
+	const results = {
+		role: 'user' as const,
+		content: [{ type: 'tool_result' }, { type: 'text', text: 'note' }],
+	};
+	check(idleLeadAction(brief) === 'nudge', 'first quiet turn after a brief is nudged');
+	check(idleLeadAction(results) === 'nudge', 'a quiet turn after tool results is nudged');
+	check(idleLeadAction(undefined) === 'nudge', 'a lead with no prompt before is nudged');
+	check(idleLeadAction(nudge) === 'pause', 'a quiet answer to the nudge pauses the run');
+	check(IDLE_LEAD_NUDGE.includes('run.submit_repair'), 'the nudge names the concluding tool');
 }
 
 console.log('run.submit_repair checks');

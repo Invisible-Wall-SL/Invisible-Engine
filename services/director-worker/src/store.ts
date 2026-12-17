@@ -309,6 +309,27 @@ export async function cancelQueuedDrafts(db: Db, runId: string): Promise<void> {
 		where run_id = ${runId} and status = 'queued'`;
 }
 
+/** The run's draft plays still queued: each settles with a `job_done` that wakes the run. */
+export async function queuedPlays(db: Db, runId: string): Promise<number> {
+	const [row] = await db<{ n: number }[]>`
+		select count(*)::int as n from director_draft_jobs
+		where run_id = ${runId} and status = 'queued'`;
+	return row.n;
+}
+
+/** Whether the run asked the owner a question (`run.ask_owner`) that no owner message has followed. */
+export async function ownerQuestionOpen(db: Db, runId: string): Promise<boolean> {
+	const [row] = await db<{ open: boolean }[]>`
+		select exists (
+			select 1 from director_events q
+			where q.run_id = ${runId} and q.kind = 'activity' and q.payload_json->>'type' = 'question'
+				and not exists (
+					select 1 from director_events m
+					where m.run_id = q.run_id and m.kind = 'owner_message' and m.id > q.id)
+		) as open`;
+	return row.open;
+}
+
 export async function queuedJobs(db: Db, runId: string): Promise<number> {
 	const [row] = await db<{ n: number }[]>`
 		select count(*)::int as n from director_atlas_jobs
