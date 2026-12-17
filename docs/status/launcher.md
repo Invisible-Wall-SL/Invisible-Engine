@@ -101,6 +101,13 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-17 — **Admin → Desktop builds: Remove from test server.** A two-click button per row takes
+  a desktop build off the Invisible Test Server (manifest entry, portal card, then a refresh). Built
+  to retire `bookofborut`, the last build on the book mock, so book-feature Phase 7 can drop it.
+  `removeTestServerGame` deletes through `patchTestServerGame`'s CAS (a `null` patch now deletes)
+  and refuses a shared-runtime entry, an unknown key and a build republished since the page loaded.
+  The bundle files stay in R2. Gate: `check:remove-test-server-game`. The table-capable note now
+  says desktop launcher v1.0.69 stamps a build on ☁ Publish itself.
 - 2026-12-07 — **Home: a partner card per game set up on a partner.** Beside a game's card, the Games grid
   shows a second card (tag **partner**, _On 2complex as game 8_) that opens
   `/api/partner-session?key=…` like Game Maker's ▶ Partner (published snapshot, picked

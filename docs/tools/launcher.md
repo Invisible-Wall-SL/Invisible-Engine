@@ -222,12 +222,19 @@ clears it, then asks the test server to re-read its list.
 
 - Only stamp a build rebuilt on an engine from 2026-10-08 (commit `f0cba612`, #1120) or later, or
   its buy will fail. The page says so above the list.
-- **A desktop ☁ Publish clears the stamp again** (the desktop launcher does not claim it yet), so
-  rebuild first, then stamp, and stamp again after every later desktop publish.
+- The desktop launcher stamps a build itself on ☁ Publish from v1.0.69, when the build's engine is
+  that commit or later. A publish from an older launcher clears the stamp again.
 - If the build was published again after the page loaded, the button refuses ("republished since
   this page loaded"): reload, check it, and stamp again.
 - Run **Census and dry run** again afterwards: the project is no longer blocked by that build.
 - A game served from the shared runtime is not listed; it is sold its table anyway.
+
+**Remove from test server** (on each row, two clicks) takes a desktop build off the Invisible Test
+Server: its entry leaves the test server's list, its card leaves the portal, and the test server
+re-reads its list. Players lose the game; a later desktop ☁ Publish of it brings it back. Use it to
+retire a build nobody publishes any more (a Book-of build still on the book mock blocks Phase 7).
+The bundle files stay in R2. If the build was published again after the page loaded, it refuses
+("republished since this page loaded"): reload and check it first.
 
 ### Admin → Settings → Invisible Director
 
