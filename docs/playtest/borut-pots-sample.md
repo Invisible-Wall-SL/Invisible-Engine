@@ -12,10 +12,11 @@ layered on top. The owner made it with Game Maker → Duplicate (`invisible_wall
 setup-scope copy has none and draws Borut's nodes blank), then added **＋ Pots overlay** with the **3 Pots** preset,
 re-routed the green pot in `/config` → Add-ons (green pot → bonus mode `freeSpins`, so one pot
 starts Borut's own free spins), then published. If the Game Maker action is not live yet, the same add-on is in `/config` → Add-ons. The
-base game is still the `book` kind, so the test server deals it with the book mock
-(`scripts/mock-rgs-server-book.mjs`) wrapped by `withPotsOverlay`
-(`scripts/mock-pots-overlay.mjs`). The wrapper is selected because the contract carries
-`grid.potsOverlay` (`makeBookMock` in `services/test-server/server.mjs`). The wire is described in
+base game is a `lines` game with the Book of Thermopylae expanding symbol (the `bookOf` kind was
+removed in book-feature Phase 7), so the test server deals it with the lines mock
+(`scripts/mock-rgs-server.mjs`) wrapped by `withPotsOverlay` (`scripts/mock-pots-overlay.mjs`). The
+wrapper is selected because the contract carries `grid.potsOverlay`
+(`services/test-server/server.mjs`). The wire is described in
 [hold-and-win-wire.md § Pots overlay](../reference/hold-and-win-wire.md).
 
 > **Known state (2026-10-09, Phase 7c,
@@ -45,7 +46,7 @@ base game is still the `book` kind, so the test server deals it with the book mo
   (`trigger.count.min: 6`), starts with 3 respins, any new coin resets them, and all coins stick. It
   has MINI 15× / MINOR 30× / MAJOR 100× / full-board GRAND 2000×. Lucky Spin, the meters and
   instant collect are stripped.
-- Borut's board is 5×3 on the book mock, so 15 cells can take a drop.
+- Borut's board is 5×3, so 15 cells can take a drop.
 
 ## Launch
 

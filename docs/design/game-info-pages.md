@@ -573,7 +573,7 @@ today. Phase 6 gives it a second caller.
   next publish. The pictures taken before that change read as stale once.
 
 **6B capture half — built (2026-12-07).** What exists, and where it differs from the plan above:
-`scripts/info-shots/{lines,bookOf,holdAndWin,cluster,scatter,ways}.json` + `slots.mjs`;
+`scripts/info-shots/{lines,holdAndWin,cluster,scatter,ways}.json` + `slots.mjs` (`bookOf.json` folded into `lines.json` by book-feature Phase 7);
 draft-player `mode: 'infoShots'` (`services/draft-player/src/playInfoShots.mjs`); the launcher module
 `apps/launcher-api/src/lib/server/infoShotPlay.ts` (`freezeDraft` extracted from `request_draft`
 into `draftFreeze.ts`; `planInfoShotSlots`, `freezeInfoShotSource`, `startInfoShotPlay`,

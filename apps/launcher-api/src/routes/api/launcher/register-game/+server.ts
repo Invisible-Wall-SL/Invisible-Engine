@@ -76,8 +76,8 @@ async function pinToProject(
 			return { status: 'skipped', error: 'no read token for project' };
 		}
 		// `tableCapable` only when the registration says so: the build prices a bet-option table, which
-		// lets the test server sell its buy (`sellableGrid`) and the Book-of migration go ahead. A
-		// registration without it clears the stamp, so a build is never sold a table it cannot price.
+		// lets the test server sell its buy (`sellableGrid`). A registration without it clears the
+		// stamp, so a build is never sold a table it cannot price.
 		const status = await pinTestServerGameToProject(key, {
 			projectKey,
 			docBase,
