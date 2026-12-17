@@ -57,7 +57,7 @@ check(
 );
 check(protocolFor('match3') === 'match3', "protocolFor('match3') is 'match3'");
 check(
-	protocolFor('lines') === 'lines' && protocolFor('bookOf') === 'book',
+	protocolFor('lines') === 'lines' && protocolFor('ways') === 'ways',
 	'slot kinds keep theirs',
 );
 check(

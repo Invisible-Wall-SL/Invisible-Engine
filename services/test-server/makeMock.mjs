@@ -15,7 +15,6 @@ import {
 	MAX_ROUND_FREE_SPINS,
 	MAX_WIN_BOOST,
 } from '../../scripts/mock-rgs-server.mjs';
-import { createMockRgs as createBookMock } from '../../scripts/mock-rgs-server-book.mjs';
 import { createMockRgs as createHoldAndWinMock } from '../../scripts/mock-rgs-server-holdandwin.mjs';
 import { createMockRgs as createHoldAndWinPartnerMock } from '../../scripts/mock-rgs-server-holdandwin-partner.mjs';
 import { createMockRgs as createMatch3Mock } from '../../scripts/mock-rgs-server-match3.mjs';
@@ -58,7 +57,7 @@ const linesGrid = (() => {
 // `grid` is THIS project's own board, from its Game Config — read LIVE by `refreshContract` below,
 // with the manifest entry's copy as the fallback. When present it deals the project's real
 // numReels/numRows/paylines so the mock matches the client that authored e.g. 5 rows; absent ⇒ the
-// shared `linesGrid` default (apps/lines). Book keeps its own shape and takes only the paytable.
+// shared `linesGrid` default (apps/lines).
 /**
  * Protocols that cascade BY DEFAULT. A `cluster` / `scatter` game IS a tumble game — the cells that
  * paid leave the board and the survivors fall into the gap — so for those the cascade is the
@@ -66,8 +65,8 @@ const linesGrid = (() => {
  * a future tumble type here is the whole change needed on this side.
  *
  * Keying it off the protocol keeps every bit of safety the allowlist below was built for: a
- * `lines` or `book` game still cannot cascade by accident, so the shipped Book of Borut is
- * untouched with no env set at all.
+ * `lines` game still cannot cascade by accident, so the shipped Book of Borut is untouched with no
+ * env set at all.
  */
 const CASCADE_PROTOCOLS = new Set(['cluster', 'scatter']);
 
@@ -180,42 +179,6 @@ const makeHoldAndWinMock = (label, grid, gameKey, runtime, twin, sells) => {
 const potsOverlayFallbackWarned = new Set();
 
 /**
- * A book game's mock, with the POTS OVERLAY composed over it when its contract carries the project's
- * `potsOverlay` inputs (`potsOverlayMockInputs` in game-config; `scripts/mock-pots-overlay.mjs`).
- * Without them it is the book mock exactly. An overlay that cannot be built deals the plain book game
- * and says so once, for the reason `makeHoldAndWinMock` gives.
- */
-const makeBookMock = (label, grid, gameKey, runtime, twin) => {
-	// The project's free-spins rule (`validGrid` shape-checked it), only where it departs: the overlay
-	// composes over this same host, so it is passed through `withPotsOverlay` too.
-	const opts = {
-		label,
-		// Forcing a beat (the in-game debug window) is an authoring tool, as on the Hold and Win mock.
-		allowForce: twin || !runtime,
-		symbolPaytable: grid?.symbolPaytable,
-		symbols: grid?.symbols,
-		...(grid?.freeSpins === false ? { freeSpins: false } : {}),
-		...(grid?.freeSpinsTrigger ? { freeSpinsTrigger: grid.freeSpinsTrigger } : {}),
-		...(grid?.freeSpinsAwards ? { freeSpinsAwards: grid.freeSpinsAwards } : {}),
-		...(grid?.winBoost ? { winBoost: grid.winBoost } : {}),
-	};
-	if (!grid?.potsOverlay) return createBookMock(opts);
-	try {
-		// Forcing a beat is an authoring tool, as on the Hold and Win mock.
-		return withPotsOverlay(createBookMock, grid.potsOverlay)(opts);
-	} catch (e) {
-		if (!potsOverlayFallbackWarned.has(gameKey)) {
-			potsOverlayFallbackWarned.add(gameKey);
-			console.warn(
-				`[test-server] '${gameKey}' has a pots overlay but ${e.message} — dealing its book game ` +
-					'with no pots. Check its Game Config potsOverlay block.',
-			);
-		}
-		return createBookMock(opts);
-	}
-};
-
-/**
  * A rules-decided game's mock (game-families §2.3): it has none. The test server serves its runtime
  * only, and every RGS request is refused, so nothing can open a session, stake a bet or report a
  * balance for a game with no wallet, even if its client were made to ask.
@@ -293,10 +256,6 @@ export const makeMock = (
 	if (protocol === 'match3') {
 		return createMatch3Mock({ label, allowForce: twin || !runtime, match3: grid?.match3 });
 	}
-	// `book` owns its board and paylines; what it reads of the contract is the project's authored line
-	// table, so it pays (and declares) what `/config` set rather than its captured one, its in-play
-	// pool, so it never deals a symbol `/config` marks unused, its pots overlay and its free-spins rule.
-	if (protocol === 'book') return makeBookMock(label, grid, gameKey, runtime, twin);
 	// A Hold and Win game lands here only when its own mock could not be built (above).
 	// `ways` reuses the lines mock entirely and only swaps how wins are DECIDED — the session, round
 	// lifecycle, scatter pass and event vocabulary are identical between them, which is why this is
@@ -315,9 +274,9 @@ export const makeMock = (
 		cascadeDemo: tumble.demo,
 		...(sellableGrid(grid, sells) ?? linesGrid ?? {}),
 	};
-	// The pots overlay composes over the lines mock as over the book mock (`makeBookMock`): with the
-	// project's `potsOverlay` inputs it is the add-on over this game, without them the game exactly. One
-	// that cannot be built deals the plain game and says so once.
+	// The pots overlay composes over the lines mock: with the project's `potsOverlay` inputs it is the
+	// add-on over this game, without them the game exactly. One that cannot be built deals the plain
+	// game and says so once.
 	if (!grid?.potsOverlay) return createLinesMock(opts);
 	try {
 		return withPotsOverlay(createLinesMock, grid.potsOverlay)(opts);
@@ -426,8 +385,8 @@ export const validGrid = (grid) => {
 	// `symbols` (set at publish from the project's in-play Game Config) is the allowed line-symbol pool
 	// in the mock's SERVER vocabulary (PIC*/SCAT). The mock draws its board ONLY from it, so a symbol the
 	// user marked UNUSED never lands. Accepted only as a non-empty array of strings; absent/malformed ⇒
-	// dropped ⇒ the mock keeps its full default pool. See `createMockRgs({ symbols })` in mock-rgs-server
-	// and mock-rgs-server-book.
+	// dropped ⇒ the mock keeps its full default pool. See `createMockRgs({ symbols })` in
+	// mock-rgs-server.
 	const symbols =
 		Array.isArray(grid.symbols) &&
 		grid.symbols.every((s) => typeof s === 'string') &&
@@ -491,8 +450,8 @@ export const validGrid = (grid) => {
 		trigger.count >= 1
 			? { symbol: trigger.symbol, count: trigger.count }
 			: null;
-	// The free-spins AWARDS when they depart from the mock's own defaults (10 / +5 on the lines mock,
-	// 10 / +10 on the book mock) or random is on: two tables of `{ count, spins, maxSpins? }` rows and
+	// The free-spins AWARDS when they depart from the mock's own defaults (10 / +5 on the lines mock)
+	// or random is on: two tables of `{ count, spins, maxSpins? }` rows and
 	// the random switch. Validated WHOLE, like `betModes` — a table with a hole in it is worse than
 	// the default — so malformed ⇒ the mock's own defaults.
 	// Bounded too: no row awards past a round's cap (`MAX_ROUND_FREE_SPINS`), and a table has no more
@@ -698,7 +657,7 @@ export const validGrid = (grid) => {
 				typeof m.paytable === 'object' &&
 				(m.game === undefined || spinsGameShaped(m.game)),
 		);
-	// A pots overlay's inputs (a book game's add-on), shape-checked as far as the overlay needs to
+	// A pots overlay's inputs (a game's add-on), shape-checked as far as the overlay needs to
 	// stand up; its Hold and Win bonus, when it has one, like a Hold and Win game's. `pots: []` is a
 	// coins-only overlay; one with neither pots nor coins is refused by the overlay itself, loudly.
 	const po = grid.potsOverlay;

@@ -1470,7 +1470,6 @@ try {
 	const wilds = ['expandingWilds', 'growingWild'] as const;
 	const has = (shown: { sections: Set<ConfigSection> }) => wilds.map((w) => shown.sections.has(w));
 	same('3. a lines game: both wild sections', has(renderPage(lines, 'lines')), [true, true]);
-	same('3. a Book-of kind: no wild sections', has(renderPage(lines, 'bookOf')), [false, false]);
 	same('3. Hold and Win: no wild sections', has(renderPage(lines, 'holdAndWin')), [false, false]);
 	const tumbling = normalizeGameConfigDoc({ ...lines, cascade: true })!;
 	same('3. a tumbling game: no wild sections', has(renderPage(tumbling)), [false, false]);

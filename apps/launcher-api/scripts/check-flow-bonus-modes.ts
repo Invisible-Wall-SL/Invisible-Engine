@@ -58,6 +58,7 @@ import { engineOwnedOnly, getFullSceneSet, type Scene } from 'engine-layout';
 import {
 	HOLD_AND_WIN_PRESETS,
 	addPotsOverlay,
+	bookOfThermopylaePreset,
 	flowAddOnsOf,
 	holdAndWinModeDecl,
 	normalizeGameConfigDoc,
@@ -438,7 +439,7 @@ const currentDocs = (): [string, string, GameConfigDoc | null][] => {
 		...primaryHoldAndWin(expanding)!,
 		expansion: { startRows: 3, maxRows: 6, rule: 'fullRow', resetsRespins: true },
 	});
-	const book = normalize(gameConfigDefaultFor('bookOf'));
+	const book = normalize(bookOfThermopylaePreset());
 	const borut = withOverlay(book, 'threePots');
 	const pots = potsOverlayOf(borut)!;
 	setOverlayPots(borut, {
@@ -448,7 +449,7 @@ const currentDocs = (): [string, string, GameConfigDoc | null][] => {
 	return [
 		['no config', 'lines', null],
 		['lines', 'lines', lines],
-		['free spins (bookOf)', 'bookOf', book],
+		['a Book-of game', 'lines', book],
 		...Object.entries(HOLD_AND_WIN_PRESETS).map(
 			([id, doc]) =>
 				[`hw-${id}-sample`, 'holdAndWin', normalize(clone(doc))] as [string, string, GameConfigDoc],
@@ -457,8 +458,8 @@ const currentDocs = (): [string, string, GameConfigDoc | null][] => {
 		...(['threePots', 'potsToFreeSpins'] as PotsOverlayPresetId[]).map(
 			(id) => [`lines + ${id}`, 'lines', withOverlay(lines, id)] as [string, string, GameConfigDoc],
 		),
-		['bookOf + potsToFreeSpins', 'bookOf', withOverlay(book, 'potsToFreeSpins')],
-		['borut-pots-sample', 'bookOf', normalize(borut)],
+		['a Book-of game + potsToFreeSpins', 'lines', withOverlay(book, 'potsToFreeSpins')],
+		['borut-pots-sample', 'lines', normalize(borut)],
 	];
 };
 
@@ -472,10 +473,10 @@ const MAIN_DIGESTS: Record<string, string> = {
 	'lines · vocab': '323383f5409c79b2',
 	'lines · seed': 'a571a1fb1e6895f7',
 	'lines · verdict': '4f53cda18c2baa0c',
-	'free spins (bookOf) · addOns': 'c82a3e2c9448acb7',
-	'free spins (bookOf) · vocab': '323383f5409c79b2',
-	'free spins (bookOf) · seed': 'a571a1fb1e6895f7',
-	'free spins (bookOf) · verdict': '4f53cda18c2baa0c',
+	'a Book-of game · addOns': 'c82a3e2c9448acb7',
+	'a Book-of game · vocab': '323383f5409c79b2',
+	'a Book-of game · seed': 'a571a1fb1e6895f7',
+	'a Book-of game · verdict': '4f53cda18c2baa0c',
 	'hw-pots-sample · addOns': '47d859a780dca139',
 	'hw-pots-sample · vocab': '73fe676c99fd40fe',
 	'hw-pots-sample · seed': 'c09029ce6a948fa2',
@@ -500,10 +501,10 @@ const MAIN_DIGESTS: Record<string, string> = {
 	'lines + potsToFreeSpins · vocab': 'e4590353a60b67d2',
 	'lines + potsToFreeSpins · seed': '67e55bbe7f379fb5',
 	'lines + potsToFreeSpins · verdict': '4f53cda18c2baa0c',
-	'bookOf + potsToFreeSpins · addOns': '69009a380719e624',
-	'bookOf + potsToFreeSpins · vocab': 'e4590353a60b67d2',
-	'bookOf + potsToFreeSpins · seed': '67e55bbe7f379fb5',
-	'bookOf + potsToFreeSpins · verdict': '4f53cda18c2baa0c',
+	'a Book-of game + potsToFreeSpins · addOns': '69009a380719e624',
+	'a Book-of game + potsToFreeSpins · vocab': 'e4590353a60b67d2',
+	'a Book-of game + potsToFreeSpins · seed': '67e55bbe7f379fb5',
+	'a Book-of game + potsToFreeSpins · verdict': '4f53cda18c2baa0c',
 	'borut-pots-sample · addOns': '736bd31d149eeb2c',
 	'borut-pots-sample · vocab': '9ad60c90b0f0169c',
 	'borut-pots-sample · seed': '67e6f4ef349c7344',

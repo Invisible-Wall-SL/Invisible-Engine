@@ -13,8 +13,9 @@ Owner agent: `lines-games` ([family](../families/lines.md)), inferred (below).
 ## Kind and add-ons
 
 - Kind: not recorded. Inferred: `scripts/current-games/costs.json` lists for it the six scenarios
-  only `lines.json` and `bookOf.json` have (base, line-win, free-spins, big-wins, fs-transition,
-  big-win-intro), so it plays one of those two scripts; both kinds belong to `lines-games`.
+  only `lines.json` has (base, line-win, free-spins, big-wins, fs-transition, big-win-intro; the
+  old `bookOf.json` had them too until book-feature Phase 7 folded it in), so it is a lines game,
+  owned by `lines-games`.
   No `pots` scenario. Add-ons: none recorded.
 
 ## Where it lives

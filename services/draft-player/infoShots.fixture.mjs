@@ -301,7 +301,7 @@ assert.equal(
 }
 
 // no capture of any kind waits on a frame count after the feature starts, unless it names why
-for (const kind of ['lines', 'bookOf', 'holdAndWin', 'cluster', 'scatter', 'ways']) {
+for (const kind of ['lines', 'holdAndWin', 'cluster', 'scatter', 'ways']) {
 	for (const sc of loadInfoScript(kind).scenarios) {
 		const long = sc.steps.filter((st) => st.op === 'step' && st.frames > 100);
 		assert.ok(

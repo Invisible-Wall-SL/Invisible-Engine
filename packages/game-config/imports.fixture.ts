@@ -422,10 +422,10 @@ console.log("\n8. a reels feature: another book game's free spins as a mode of t
 	});
 	const FS_FROM = { project: 'book-sample', mode: 'freeSpins', at: AT };
 	check(
-		'the book sample offers its free spins; its base game is refused (a Book-of game plays no spins)',
-		importableFeatures(BOOK_SOURCE, 'bookOf').map((f) => [f.mode, Boolean(f.refused)]),
+		'the book sample offers its free spins and its base game: a Book-of game is a lines game',
+		importableFeatures(BOOK_SOURCE, 'lines').map((f) => [f.mode, Boolean(f.refused)]),
 		[
-			['basegame', true],
+			['basegame', false],
 			['freeSpins', false],
 		],
 	);
@@ -589,13 +589,6 @@ console.log('\n9. add a bonus mode (bonus-games Phase 6)');
 			importRespinMode(buyable, SOURCE, { ...buy, hostKind: 'lines' }),
 		).doc.coinOverlay?.trigger?.buy?.map((tier) => [tier.betMode, tier.mode]),
 		[['bonus', 'holdAndWin_2']],
-	);
-	check(
-		'on the book kind, whose mock sells only its own buy, it is refused rather than saved unplayable',
-		refusal(importRespinMode(buyable, SOURCE, { ...buy, hostKind: 'bookOf' })).includes(
-			'sells only its own buy',
-		),
-		true,
 	);
 	check(
 		'a meter route is refused on an overlay host: a landing symbol fills it',

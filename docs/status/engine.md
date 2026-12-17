@@ -640,6 +640,17 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 
 ## Recent changes
 
+- 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md): the `bookOf` kind is
+  gone** — merges only once the `/admin` Book-of census is clear
+  ([status/game-config](game-config.md)). `engine-layout`: `kindCapabilities().bookReveal` is the
+  config's expanding symbol alone; the `bookOf` slot template is removed (slots are editor hints the
+  runtime never reads); the Book-of scene set is the reference set `bookOfBorut`
+  (`BOOK_OF_REFERENCE_SET`, its doc `gameType: 'lines'`), not a kind: `listFullSceneSets` lists
+  kinds only, `listImportableKinds` every filled set, `referenceLoadsAs(setId)` its doc's kind.
+  `test-hold-and-win-template.mjs` repins its digest (only `gameType` moved). Test server: no `book`
+  protocol, no book mock in the image; `openRounds.fixture.mjs` plays a Book-of feature on the lines
+  mock. Runtime: comment edits only (`flowEffects.ts`, `gameState.svelte.ts`), so the runtime
+  release this triggers ships the same game.
 - 2026-12-10 — **The engine mark ends as soon as the engine is up** (owner: "the engine bar should
   disappear as soon as the engine is loaded, so you should then see the game bar right away"; a
   desktop build from `main` after #2118 still showed no game bar). The engine mark held its clip

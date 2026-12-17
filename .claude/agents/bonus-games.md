@@ -48,7 +48,7 @@ everything an add-on adds to a host, is yours. A host kind's own bug goes to `li
 - **Playbooks:** `docs/playtest/borut-pots-sample.md`, `docs/playtest/bonus-games-7c.md` (and
   `docs/playtest/bonus-games-7c/`); guide `docs/guides/add-pots-overlay.md`.
 - **Screens:** no script of its own. Add-ons ride the host's: the `pots` scenario in
-  `scripts/current-games/screens/bookOf.json` and the meters in
+  `scripts/current-games/screens/lines.json` and the meters in
   `scripts/current-games/screens/holdAndWin.json`.
 - **Knowledge:** `docs/knowledge/families/bonus-games.md`.
 - **Gates:** `scripts/check-pots-overlay-protocol.mjs`, `scripts/check-bonus-modes-protocol.mjs`,

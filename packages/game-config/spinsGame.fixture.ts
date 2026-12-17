@@ -18,7 +18,7 @@
  *  6. Routes: a buy, a Lucky Spin or a random metre may start a spins game (the coin count, a pattern
  *     and a meter may not, nor may anything but a pot start a reels mode without a game), and the
  *     mock is told those routes in the legacy trigger shape.
- *  7. A Book-of or Hold and Win game refuses a spins mode (its mock deals no spins game); a spins
+ *  7. A Hold and Win game refuses a spins mode (its mock deals no spins game); a spins
  *     mode on a grid of its own may not share another mode's strips; a strip is reported once.
  */
 
@@ -234,10 +234,10 @@ check(
 
 console.log('\n7. kinds, strip keys and one report per strip');
 check(
-	'a Book-of or Hold and Win game refuses every spins mode',
+	'a Hold and Win game refuses every spins mode; a lines game, a Book-of game included, none',
 	[
-		spinsModeKindIssues(doc, 'bookOf').map((i) => [i.severity, i.path]),
-		spinsModeKindIssues(doc, 'holdAndWin').length,
+		spinsModeKindIssues(doc, 'holdAndWin').map((i) => [i.severity, i.path]),
+		spinsModeKindIssues(doc, 'lines').length,
 	],
 	[
 		[
@@ -245,7 +245,7 @@ check(
 			['error', `modes.${CLUSTER_BONUS}.spins`],
 			['error', `modes.${LINES_BONUS}.spins`],
 		],
-		3,
+		0,
 	],
 );
 check(

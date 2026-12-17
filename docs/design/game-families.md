@@ -61,8 +61,8 @@ per-frame loop, moving objects, collisions, and creating objects while the game 
 ### What "a family" means
 
 A **family** is a group of game kinds that share one way of playing: slot, match-3, arcade or card.
-All current kinds are slots: `lines`, `ways`, `cluster`, `scatter`, `bookOf` and `holdAndWin`
-(`packages/constants-shared/gameKinds.ts`).
+All current kinds are slots: `lines`, `ways`, `cluster`, `scatter` and `holdAndWin`
+(`packages/constants-shared/gameKinds.ts`; `bookOf` was removed by book-feature Phase 7).
 
 A family decides three things in the pipeline, not one: which **tools** a project sees (§6.5), which
 **Game Config** sections it holds (§6.2), and which sections each tool offers inside itself

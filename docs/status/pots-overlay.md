@@ -955,6 +955,12 @@ What exists, measured 2026-10-02 against `main` e5f94b1. These are the seams the
 
 ## Recent changes
 
+- 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md):** the test server deals
+  the overlay only over the lines family (the `book` host is gone with the book mock); the gates
+  that held a Book-of KIND host (`check:deal-parity`, `check:flow-bonus-modes`,
+  `check:add-bonus-mode`) hold the same game as a lines project on the Book of Thermopylae preset,
+  with digests measured on `main`; `check:pots-overlay` still runs the book host in-process as the
+  partner-dialect fixture.
 - 2026-10-21 — **A timeline on the Pots screen moves the pots the player sees** (branch
   `claude/quirky-clarke-jmc9b3`). Under a driven flow that never shows `pots`, the game's own Pots
   mount now counts as shown for a screen timeline (`<EngineScreenMount>`), instead of the timeline

@@ -17,8 +17,9 @@ A test project on the shared runtime, used as the canary for engine releases; it
 ## Kind and add-ons
 
 - Kind: not recorded. Inferred: `scripts/current-games/costs.json` lists for it the six scenarios
-  only `lines.json` and `bookOf.json` have (incl. fs-transition, big-win-intro), so it plays one
-  of those two scripts, and both kinds belong to `lines-games`. No `pots` scenario.
+  only `lines.json` has (incl. fs-transition, big-win-intro; the old `bookOf.json` too until
+  book-feature Phase 7 folded it in), so it is a lines game, owned by `lines-games`. No `pots`
+  scenario.
   Add-ons: none recorded.
 
 ## Where it lives

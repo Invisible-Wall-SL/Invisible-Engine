@@ -30,6 +30,7 @@
  */
 
 import {
+	BOOK_OF_REFERENCE_SET,
 	BUILTIN_COMPONENTS,
 	arcadeReferenceLayout,
 	cardReferenceLayout,
@@ -1285,7 +1286,7 @@ console.log('\n12. a boardless game');
 	const NO_FREE_SPINS = ['fsIntro', 'fsIntroNumber', 'fsOutroNumber', 'freeSpins', 'winSmall'];
 	const BOARD_SKIPS: Record<string, string[]> = {
 		lines: [...COMMON, ...TUMBLE],
-		bookOf: [...COMMON, ...TUMBLE],
+		[BOOK_OF_REFERENCE_SET]: [...COMMON, ...TUMBLE],
 		ways: [...COMMON, ...TUMBLE],
 		cluster: [...COMMON, ...TUMBLE],
 		scatter: [...COMMON, ...TUMBLE],

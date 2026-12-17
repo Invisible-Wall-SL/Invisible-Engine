@@ -21,14 +21,15 @@
  *     without the banner screens ⇒ nothing. That is every project scaffolded before them, and every
  *     new one too: the scaffold carries none, so a game keeps the built-in banner until an author
  *     adds a popup's screen.
- *  6. AN OVERLAY HOST'S BONUS (Book-of + the Hold and Win add-on, on the Book-of seed) gets its pot,
- *     base and feature banners mounted, and no Lucky Spin.
+ *  6. AN OVERLAY HOST'S BONUS (a Book-of layout + the Hold and Win add-on, on the Book-of seed)
+ *     gets its pot, base and feature banners mounted, and no Lucky Spin.
  *  7. THE PIECE SCREENS MOUNT TOO, on every seed and set that has them (a respin mode's copies
  *     included), unless the flow shows one; claims 1–6 are about the banner screens alone.
  */
 
 import { freshDrivenSeedDoc, flowScreenDrivingStatus, type FlowDoc } from 'engine-flow-v2';
 import {
+	BOOK_OF_REFERENCE_SET,
 	engineOwnedOnly,
 	getFullSceneSet,
 	LAYER_BAND_FLIGHTS,
@@ -204,10 +205,14 @@ check(
 	ids(HW_SEED, SCAFFOLD),
 	bannersIn(SCAFFOLD),
 );
-check('a Book-of layout on its seed', decide(freshDrivenSeedDoc('bookOf'), scenesOf('bookOf')), []);
+check(
+	'a Book-of layout on its seed',
+	decide(freshDrivenSeedDoc('bookOf'), scenesOf(BOOK_OF_REFERENCE_SET)),
+	[],
+);
 
 console.log('6. an overlay host’s bonus');
-const HOST = scenesOf('bookOf', {
+const HOST = scenesOf(BOOK_OF_REFERENCE_SET, {
 	potsOverlay: true,
 	holdAndWin: true,
 	potIds: ['red', 'blue', 'green'],

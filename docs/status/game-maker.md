@@ -66,6 +66,11 @@ Closes the "author online → play" gap without a per-game repo, CLI, or desktop
   Verified offline (`check:project-duplicate`), not live.
 
 ## Recent changes
+- 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md):** the `bookOf` kind and
+  its "retired" handling are gone from Create and `/admin` (`RETIRED_GAME_KINDS`,
+  `offeredGameKinds`); Lines + Book of Thermopylae scaffolds from the `bookOfBorut` reference set.
+  `/admin`'s migration is replaced by the read-only **Book-of census**. Merges only once that census
+  is clear.
 - 2026-12-07 — **Feature pictures at Publish: off by default, and the gaps two reviews found**
   (code + concurrency review of the entry below, same branch; the rules are in
   `docs/design/game-info-pages.md` §8.2 and §8.3). ⏳ Fixture-checked; nothing here has run on the

@@ -113,7 +113,7 @@ const PLAIN = 'plain-lines';
 const PLAIN_BUY = 'plain-lines-buy';
 const KINDS: Record<string, string> = {
 	[SOURCE]: 'holdAndWin',
-	[HOST]: 'bookOf',
+	[HOST]: 'lines',
 	[PLAIN]: 'lines',
 	[PLAIN_BUY]: 'lines',
 };
@@ -262,9 +262,10 @@ async function makeSource() {
 	});
 }
 
-/** `borut-pots-sample`: a Book-of project with the 3 Pots overlay and its Flow graft. */
+/** `borut-pots-sample`: a Book-of game (lines with the Book of Thermopylae preset) with the 3 Pots
+ *  overlay and its Flow graft. */
 async function makeHost() {
-	await scaffoldProject(CLIENT, HOST);
+	await scaffoldProject(CLIENT, HOST, { linesPreset: 'bookOfThermopylae' });
 	const out = await applyPotsOverlayAddOn(CLIENT, HOST, {
 		sessionId: ME,
 		preset: 'threePots',
@@ -687,17 +688,13 @@ await check(
 		);
 	},
 );
-await check(
-	'…the dialog offers the buy there; the Book-of kind, whose mock sells none, does not',
-	() => {
-		same(
-			modeRouteOptions(plainBefore.config, 'lines').map((o) => o.key),
-			['buy:bonus'],
-			'options',
-		);
-		same(modeRouteOptions(plainBefore.config, 'bookOf'), [], 'a Book-of host');
-	},
-);
+await check('…the dialog offers the buy there', () => {
+	same(
+		modeRouteOptions(plainBefore.config, 'lines').map((o) => o.key),
+		['buy:bonus'],
+		'options',
+	);
+});
 
 await check('…with no route it says something must start it, and writes nothing', async () => {
 	const out = await addToPlain();
