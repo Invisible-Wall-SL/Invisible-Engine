@@ -454,8 +454,8 @@ await check('Re-scaffold replaces a Book-of layout in an arcade project, backed 
 	const book = JSON.stringify({
 		version: 2,
 		projectKey: 'arcadeScenes',
-		gameType: 'bookOf',
-		scenes: engineOwnedOnly(getFullSceneSet('bookOf')!).scenes,
+		gameType: 'lines',
+		scenes: engineOwnedOnly(getFullSceneSet(BOOK_OF_REFERENCE_SET)!).scenes,
 	});
 	put(key, book);
 	const { gameType, replaced } = await scaffoldProject(CLIENT, 'arcadeScenes');
@@ -468,11 +468,11 @@ await check('Re-scaffold replaces a Book-of layout in an arcade project, backed 
 	);
 	assert(scenesBackups('arcadeScenes').includes(book), 'the Book-of layout was not backed up');
 	assert(
-		replaced.some((r) => r.doc === 'scenes' && r.from === 'bookOf'),
+		replaced.some((r) => r.doc === 'scenes' && r.from === 'lines'),
 		`reported ${JSON.stringify(replaced)}`,
 	);
 	assert(
-		rescaffoldMessage('arcadeScenes', gameType, replaced).includes('bookOf scenes'),
+		rescaffoldMessage('arcadeScenes', gameType, replaced).includes('lines scenes'),
 		'the note does not name the scenes',
 	);
 });
@@ -482,7 +482,7 @@ await check('a Book-of layout in a lines project is kept', async () => {
 	const book = JSON.stringify({
 		version: 2,
 		projectKey: 'linesBookScenes',
-		gameType: 'bookOf',
+		gameType: 'lines',
 		scenes: [],
 	});
 	put(key, book);
@@ -493,7 +493,7 @@ await check('a Book-of layout in a lines project is kept', async () => {
 
 await check('a Book-of layout in another slot kind is kept', async () => {
 	const key = editorDocKey(CLIENT, 'waysBookScenes');
-	const book = JSON.stringify({ version: 2, gameType: 'bookOf', scenes: [] });
+	const book = JSON.stringify({ version: 2, gameType: 'lines', scenes: [] });
 	put(key, book);
 	const { replaced } = await scaffoldProject(CLIENT, 'waysBookScenes');
 	assert(R2.get(key)?.body === book, 'the Book-of layout in a ways project was replaced');
@@ -504,9 +504,9 @@ await check('a save between the read and the write wins', async () => {
 	const flowKey = flowV2DocKey(CLIENT, 'arcadeRace');
 	const scenesKey = editorDocKey(CLIENT, 'arcadeRace');
 	put(flowKey, JSON.stringify(freshDrivenSeedDoc('bookOf')));
-	put(scenesKey, JSON.stringify({ version: 2, gameType: 'bookOf', scenes: [] }));
+	put(scenesKey, JSON.stringify({ version: 2, gameType: 'lines', scenes: [] }));
 	const theirFlow = JSON.stringify({ ...freshDrivenSeedDoc('bookOf'), theirs: true });
-	const theirScenes = JSON.stringify({ version: 2, gameType: 'bookOf', scenes: [], theirs: true });
+	const theirScenes = JSON.stringify({ version: 2, gameType: 'lines', scenes: [], theirs: true });
 	RACE.set(flowKey, theirFlow);
 	RACE.set(scenesKey, theirScenes);
 	const { replaced } = await scaffoldProject(CLIENT, 'arcadeRace');

@@ -4,7 +4,7 @@
  * (`publishGame.ts`) and the standalone `scripts/publish-game-bundle.mjs` use the
  * SAME canonical shape + merge logic so the two never diverge:
  *
- *   { "games": { "<key>": { "protocol": "lines"|"book", "name": str,
+ *   { "games": { "<key>": { "protocol": "lines"|…, "name": str,
  *                           "runtime"?: str, "updatedAt": iso } } }
  *
  * The optional `runtime` field tells the test server to serve the shared prebuilt
@@ -306,8 +306,7 @@ export interface TestServerGameEntry {
 	 *  runtime game (`sellableGrid`). Stamped by `/api/launcher/register-game` on every desktop
 	 *  publish — the desktop launcher builds on the current engine — and by
 	 *  `publish-game-bundle.mjs --table-capable`. Absent ⇒ an older build: it keeps the line-config
-	 *  game it was built against. The Book-of migration refuses a project with an unstamped build
-	 *  (`docs/design/book-feature.md` §6 step 5). */
+	 *  game it was built against (`docs/design/book-feature.md` §6 step 5). */
 	tableCapable?: true;
 	/** The project's OWN board grid (from its Game Config), so the mock RGS deals THIS project's
 	 *  `numReels`/`numRows`/`paylines` instead of the shared `apps/lines` default — otherwise a project
@@ -352,10 +351,7 @@ export interface TestServerGameEntry {
 		 *  `/config` authored rather than its captured Hot Fruits values, and so the symbols only the
 		 *  extended mapping reaches (`PIC8`/`PIC9`/`PIC10`) have a price row at all. A symbol absent
 		 *  here falls back to the mock's own table. Scatter additionally needs it because its pricing
-		 *  is by COUNT, which a run-length table cannot express. See `projectSymbolPaytable`.
-		 *  A `book` game's grid carries ONLY this and `potsOverlay` beyond the required shape, this in
-		 *  the book vocabulary (`PIC1`…`PIC4`, `ACE`…`TEN`); the book mock owns its board and ignores
-		 *  the rest. */
+		 *  is by COUNT, which a run-length table cannot express. See `projectSymbolPaytable`. */
 		symbolPaytable?: Record<string, Record<string, number>>;
 		/** The authored scatter pays, count → × total stake (lines-family mock only). */
 		scatterPaytable?: Record<string, number>;
@@ -368,23 +364,21 @@ export interface TestServerGameEntry {
 		 *  the base bet (an ante or a buy). The lines mock then declares a `betOptions` table from them
 		 *  — option i costs `units × cost_i / cost_0`, `units` being the line count (1 for a model with
 		 *  no lines) — and prices `bet [x, M]` by it, the way the partner's own table games do. Absent ⇒
-		 *  a line-config game (`[lines, betPerLine]`, no table), exactly as before. Not sent for `book`,
-		 *  whose mock owns its table. See `projectBetModes`. */
+		 *  a line-config game (`[lines, betPerLine]`, no table), exactly as before. See
+		 *  `projectBetModes`. */
 		betModes?: { mode: string; cost: number; kind: 'base' | 'ante' | 'buy' }[];
-		/** `false` when the project turned free spins OFF in `/config` (lines-family and book mocks):
-		 *  the mock never enters the feature, and refuses a bought option, while scatters still land
-		 *  and pay (the book mock's pay nothing). Absent ⇒ free spins on, exactly as before. See
-		 *  `projectFreeSpins` / `projectBookFreeSpins`. */
+		/** `false` when the project turned free spins OFF in `/config` (lines-family mock): the mock
+		 *  never enters the feature, and refuses a bought option, while scatters still land and pay.
+		 *  Absent ⇒ free spins on, exactly as before. See `projectFreeSpins`. */
 		freeSpins?: false;
 		/** The free-spins TRIGGER when it departs from 3+ SCAT (lines-family mock only): a SERVER symbol
 		 *  name and the fewest of it, anywhere on the board, that award (and retrigger) the feature.
-		 *  Absent ⇒ 3+ SCAT, exactly as before. The book mock always counts `SCAT` (its book) and
-		 *  reads only the count. See `projectFreeSpins` / `projectBookFreeSpins`. */
+		 *  Absent ⇒ 3+ SCAT, exactly as before. See `projectFreeSpins`. */
 		freeSpinsTrigger?: { symbol: string; count: number };
 		/** The free-spins AWARDS when they depart from the mock's defaults — 10 on entering, +5 on a
-		 *  retrigger (+10 on the book mock), never random: both tables resolved (rows sorted by count;
-		 *  a row awards for its count and up, to the next row) and the random switch. Absent ⇒ the
-		 *  defaults, exactly as before. See `projectFreeSpins` / `projectBookFreeSpins`. */
+		 *  retrigger, never random: both tables resolved (rows sorted by count; a row awards for its
+		 *  count and up, to the next row) and the random switch. Absent ⇒ the defaults, exactly as
+		 *  before. See `projectFreeSpins`. */
 		freeSpinsAwards?: {
 			awards: FreeSpinsAward[];
 			retrigger: FreeSpinsAward[];
@@ -419,10 +413,10 @@ export interface TestServerGameEntry {
 		 *  protocol; such a grid carries none of the lines-mock fields above but the board, lines and
 		 *  `betModes`. */
 		holdAndWin?: HoldAndWinMockInputs;
-		/** The project's pots overlay (`potsOverlayMockInputs`), which the book or lines mock deals token
+		/** The project's pots overlay (`potsOverlayMockInputs`), which the lines mock deals token
 		 *  drops and pot bonuses from beside its own rounds. Present only when the config has the block. */
 		potsOverlay?: PotsOverlayMockInputs;
-		/** The `/config` Testing "Win chance" (lines-family and book mocks): a base spin that pays
+		/** The `/config` Testing "Win chance" (lines-family mock): a base spin that pays
 		 *  nothing is redealt, up to this many deals in all. An integer 2..10; absent ⇒ no redeal,
 		 *  exactly as before. See game-config's `resolveWinBoost`. */
 		winBoost?: number;

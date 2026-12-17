@@ -640,9 +640,9 @@ export const actions = withAdminGuards({
 	/**
 	 * Set or clear the `tableCapable` stamp on a desktop build's test-server manifest entry
 	 * (book-feature Phase 6, §6 step 5) — what `publish-game-via-portal.mjs --table-capable` does,
-	 * without a command line, until the desktop launcher claims it on register-game. Admin-only. The
-	 * form sends the entry's `updatedAt` as listed: a build republished since is refused (409), never
-	 * stamped blind. A later desktop ☁ Publish without the claim clears the stamp again.
+	 * without a command line. Desktop launcher v1.0.69 claims it on register-game itself. Admin-only.
+	 * The form sends the entry's `updatedAt` as listed: a build republished since is refused (409),
+	 * never stamped blind. A desktop ☁ Publish without the claim clears the stamp again.
 	 */
 	setTableCapable: async ({ request, locals }) => {
 		await requireAdminPanel(locals, 'page');
@@ -678,8 +678,7 @@ export const actions = withAdminGuards({
 				`${outcome === 'stamped' ? 'Stamped' : 'Cleared'} "${key}" table-capable. ` +
 				(refreshed
 					? 'The test server is re-reading its manifest.'
-					: 'The test server refresh did not answer: it picks the stamp up on its next refresh.') +
-				' Run the Book-of dry run again to see its project.',
+					: 'The test server refresh did not answer: it picks the stamp up on its next refresh.'),
 		};
 	},
 

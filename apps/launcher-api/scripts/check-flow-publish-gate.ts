@@ -944,7 +944,8 @@ check(
 			? { status: 'invalid', templateId: doc.templateId, errors }
 			: { status: 'valid', templateId: doc.templateId };
 	};
-	const salmons = verdictOf('bookOf');
+	// A lines project's seed is the Book-of flow (`RESOLVES_TO`).
+	const salmons = verdictOf('lines');
 	check(
 		'15. the left-over Book-of flow validates clean on its own vocabulary',
 		salmons.status === 'valid',
@@ -974,7 +975,7 @@ check(
 	);
 	check(
 		'15. a slot project carrying the arcade flow is refused too',
-		flowGateRefusal(verdictOf('arcade'), 'bookOf', true)?.reason === 'flow-wrong-kind',
+		flowGateRefusal(verdictOf('arcade'), 'lines', true)?.reason === 'flow-wrong-kind',
 	);
 	check(
 		'15. an arcade project on the arcade flow passes',

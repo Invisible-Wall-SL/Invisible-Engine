@@ -14,10 +14,10 @@ Book of Borut remake, the shipped western Book-of slot on the shared runtime. Ow
 
 ## Kind and add-ons
 
-- Kind `bookOf` (retired; it is now Lines + the Book of Thermopylae preset). The `/admin` Book-of
-  migration that moves it to `lines` is built, **not yet run**
-  ([game-config status](../../status/game-config.md), "Book-of migration").
-- Dealt by the `book` mock on the test server until that migration republishes it.
+- Kind `lines` with the Book of Thermopylae preset: the `/admin` Book-of migration (book-feature
+  Phase 6) moved it, and Phase 7 removed the `bookOf` kind
+  ([game-config status](../../status/game-config.md)).
+- Dealt by the lines mock on the test server.
 - Add-ons: none (no pots overlay, no bonus modes).
 
 ## Where it lives
@@ -26,16 +26,17 @@ Book of Borut remake, the shipped western Book-of slot on the shared runtime. Ow
   …); published snapshots under `…/published/` (`docs/INFRA.md`, R2 key layout).
 - Online: `games.invisiblewall.org/bookofborutremake/`, booting `runtime:lines`.
 - **Desktop build `bookofborutremakebuild`:** the same game built from its own thin repo with the
-  engine as a submodule; own bundle in `test_server/bookofborutremakebuild/`, `book` in the
-  manifest. Runbook step 1 of the migration: rebuild it on an engine from 2026-10-08 or later and
-  stamp it table-capable before the migration runs.
+  engine as a submodule; own bundle in `test_server/bookofborutremakebuild/`, `lines` in the
+  manifest, stamped table-capable (desktop launcher v1.0.69 and later stamps it on ☁ Publish).
+  The old desktop build `bookofborut` was retired from the test server in `/admin` → Desktop
+  builds (2026-12-17).
 
 ## How it is tested
 
 - Playbook: [borut-remake.md](../../playtest/borut-remake.md) (live URL with a secret read token
   supplied at run time; real clicks or the headless real clock; outcomes cannot be forced live).
 - Current games: rendered with
-  [`bookOf.json`](../../../scripts/current-games/screens/bookOf.json); its `pots` scenario runs
+  [`lines.json`](../../../scripts/current-games/screens/lines.json); its `pots` scenario runs
   only for a contract with `grid.potsOverlay`, which this game must never get.
   `bookofborutremakebuild` is not rendered (own bundle): only build and tests are checked.
 - Gates: `pnpm check:rgs` (incl. `check:book-paytable`), `check:resume`.

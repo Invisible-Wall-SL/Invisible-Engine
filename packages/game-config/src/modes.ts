@@ -300,7 +300,6 @@ export function spinsModeDecls(doc: Pick<GameConfigDoc, 'modes'>): SpinsModeDecl
 
 /** The base kinds whose mock deals a bonus on its own board, not a spins game of another type. */
 const NO_SPINS_GAMES_KINDS: Record<string, string> = {
-	bookOf: 'a Book-of game',
 	holdAndWin: 'a Hold and Win game',
 };
 
@@ -315,7 +314,7 @@ export function spinsGamesRefusal(baseKind: string | undefined): string | undefi
 
 /**
  * An ERROR on each spins mode (`./spinsGame`) of a game of kind `baseKind` that does not play one:
- * the book mock and the Hold and Win engine deal their bonuses on their own board, so a spins game's
+ * the Hold and Win engine deals its bonuses on its own board, so a spins game's
  * grid and pays would be drawn by the client and never dealt (bonus-games Phase 8a). The base kind
  * is the project's, so this sits beside the doc's own validator where the kind is known (`/config`).
  */

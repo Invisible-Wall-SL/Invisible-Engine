@@ -170,6 +170,10 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md):** the "Load scenes"
+  picker no longer offers a `bookOf` kind; **Book of Borut (reference)** is an import-only reference
+  set whose layout is `lines` (`referenceLoadsAs(setId)`), and the `bookOf` slot template is
+  removed. Merges only once the `/admin` Book-of census is clear.
 - 2026-12-11 — **Panels that get out of the way on a small screen** (owner: "on small screens it's
   really cramped"; ⏳ the shared pieces are browser-verified in a harness, the full editor is not).
   The side panels now **hide** as well as resize: an arrow tab on each divider, a double-click, or a

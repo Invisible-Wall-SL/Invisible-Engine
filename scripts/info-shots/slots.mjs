@@ -4,7 +4,7 @@
 // definition, and a fixture runs it without a browser.
 
 /** The kinds that have a script. Arcade, match-3 and card have none: no automatic pictures. */
-export const INFO_SHOT_KINDS = ['lines', 'bookOf', 'holdAndWin', 'cluster', 'scatter', 'ways'];
+export const INFO_SHOT_KINDS = ['lines', 'holdAndWin', 'cluster', 'scatter', 'ways'];
 
 /** `grid.potsOverlay.pots.0.id` in a contract; a negative index counts from the end. */
 export const contractAt = (value, path) =>

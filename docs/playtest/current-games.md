@@ -138,8 +138,10 @@ and `lib/republish.mjs` (the TypeScript half, run under the TS loader).
 ## Screen scripts
 
 `scripts/current-games/screens/<gameType>.json` holds one file per game type: `lines`, `ways`,
-`cluster`, `scatter`, `bookOf`, `holdAndWin`, `match3` and `arcade`. A custom kind uses its mock
-protocol's script, which is `lines`. The screens per file: `lines` 17; `bookOf` 15, 17 with the pots
+`cluster`, `scatter`, `holdAndWin`, `match3` and `arcade`. A Book-of game is a lines game and plays
+`lines.json`, whose `pots` scenario runs only for a contract with `grid.potsOverlay` (book-feature
+Phase 7 folded `bookOf.json` in; the stand-ins are `cg-book` and `cg-book-pots`). A custom kind uses
+its mock protocol's script, which is `lines`. The screens per file: `lines` 17, 19 with the pots
 overlay; `ways`, `cluster` and `scatter` 14; `match3` 5 (scripted swipes, no forced books: a
 rules-decided game has none; [match3-sample.md](match3-sample.md)); `arcade` 6 (held arrow keys and
 the starter flow's `roundOver` screen; [arcade-sample.md](arcade-sample.md)); `holdAndWin` 11–14 (the pots and multiplier scenarios run only where
@@ -197,7 +199,7 @@ Scenario rules:
   are taken at fixed frame counts after the trigger spin. Those counts are the same frames on both
   sides.
 - **Cue-anchored screens.** `fs-transition` (the free-spin entry wipe) and `big-win-intro` (the Win
-  intro) are in `lines` and `bookOf`. After the spin starts, an `until { cue }` checks every 10
+  intro) are in `lines`. After the spin starts, an `until { cue }` checks every 10
   frames for a Flow v2 cue (`transition`, `winShow`) the probe records after it starts, and anchors
   on the frame the cue fired on, not the frame the harness noticed it. `step { from: 'cue' }` then
   runs to fixed offsets from that frame, so both sides capture the same frame of the animation:

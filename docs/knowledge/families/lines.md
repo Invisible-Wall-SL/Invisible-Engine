@@ -25,24 +25,19 @@ gone wrong with them. Owner agent: `lines-games`.
     scatter (line row for the reel count × base stake). Then the other symbols pay their lines.
   - **Presentation:** the reveal shuffle, the column morph, the `bookIntro` / `bookIdle` symbol
     states. All event-driven; none of it reads the kind.
-- **The retired `bookOf` kind.** It is still in `SLOT_GAME_KINDS` and still stored on old projects.
-  How it is treated today:
-  - `RETIRED_GAME_KINDS` (`apps/launcher-api/src/lib/server/gameKinds.ts`) hides it from every "new
-    game" picker; existing projects keep it and still show its name.
-  - Game Maker makes a new Book-of game as **lines + the Book of Thermopylae preset**
-    (`LINES_PRESET_IDS` in `apps/launcher-api/src/lib/server/gameConfigDefaults.ts`), scaffolded
-    from the `bookOf` reference scene set (`LINES_PRESET_SCENE_SET` in
-    `apps/launcher-api/src/lib/server/projectScaffold.ts`).
-  - A `bookOf` project is still dealt by the **book mock** (`protocolFor` →
-    `'book'`, `apps/launcher-api/src/lib/server/mockProtocol.ts`), and `kindCapabilities` still ORs
-    the kind into `bookReveal` (`packages/engine-layout/src/lib/kindCapabilities.ts`). That OR is
-    the transition shim.
-  - **Migration** (book-feature Phase 6): `/admin` → Migrate Book-of projects to Lines
-    (`apps/launcher-api/src/lib/server/bookOfMigration.ts`) moves each project to `lines` with the
-    mechanic in its config, then republishes it. **Built, not yet run** (owner runbook in
-    `docs/status/game-config.md`, "Book-of migration"). Phase 7 deletes the kind, the book
-    protocol and the shim after that.
-  - The flow vocabulary id `'bookOf'` is stored in flow docs and is **not** being renamed.
+- **There is no `bookOf` kind** (removed in book-feature Phase 7). A Book-of game is a lines game:
+  - Game Maker makes one as **lines + the Book of Thermopylae preset** (`LINES_PRESET_IDS` in
+    `apps/launcher-api/src/lib/server/gameConfigDefaults.ts`), scaffolded from the `bookOfBorut`
+    reference scene set (`BOOK_OF_REFERENCE_SET`; `LINES_PRESET_SCENE_SET` in
+    `apps/launcher-api/src/lib/server/projectScaffold.ts`), whose layout is a lines layout.
+  - It is dealt by the **lines mock**; the test server no longer mounts the book mock. The book
+    mock (`scripts/mock-rgs-server-book.mjs`) stays as the partner-dialect fixture the protocol
+    gates run in process.
+  - `kindCapabilities().bookReveal` is the config's expanding symbol alone.
+  - `/admin` → Book-of census (`apps/launcher-api/src/lib/server/bookOfCensus.ts`) is read-only
+    proof nothing of the kind is stored any more.
+  - The flow vocabulary id `'bookOf'` is stored in flow docs and is **not** being renamed: a lines
+    project's starter flow is still the `bookOf` seed.
 - **Must never change:** a lines config with no `expandingSymbol` is dealt byte for byte as before
   the mechanic came to the lines mock. The partner's Book of Borut keeps playing the partner RGS
   unchanged. Math (paytable, strips, bet modes, feature rules) changes only in Game Config, by a
@@ -111,8 +106,8 @@ gone wrong with them. Owner agent: `lines-games`.
 | Book-of flow choreography                    | `packages/engine-flow-v2/src/reference/bookOfChoreo.ts`                                                                                                                                       |
 | Wire translation                             | `packages/rgs-translator-eagaming/src/engineFacade.ts`, `gameMappings.ts` (`linesMapping`, `bookMapping`, `pickMappingForConfig`)                                                             |
 | Expanding and growing wilds                  | `packages/game-config/src/expandingWilds.ts`, `growingWild.ts`; `scripts/mock-wild-rewrite.mjs`; `packages/rgs-translator-eagaming/src/wildRewrite.ts`; gate `scripts/check-wild-rewrite.mjs` |
-| Mocks                                        | `scripts/mock-rgs-server.mjs` (lines), `scripts/mock-rgs-server-book.mjs` (book)                                                                                                              |
-| Kind retirement and migration                | `apps/launcher-api/src/lib/server/gameKinds.ts`, `bookOfMigration.ts`, `mockProtocol.ts`                                                                                                      |
+| Mocks                                        | `scripts/mock-rgs-server.mjs` (lines), `scripts/mock-rgs-server-book.mjs` (partner-dialect fixture)                                                                                           |
+| Book-of census, kind to protocol             | `apps/launcher-api/src/lib/server/bookOfCensus.ts`, `mockProtocol.ts`                                                                                                                         |
 | Preset JSON                                  | `apps/launcher-api/src/lib/data/gameConfig/lines.bookOfThermopylae.json`, `lines.fairyClover.json`                                                                                            |
 
 ## Known failure modes
@@ -175,14 +170,14 @@ gone wrong with them. Owner agent: `lines-games`.
 - **Everything offline:** `pnpm check:all` (discovers fixtures such as
   `packages/game-config/expandingSymbol.fixture.ts`), `pnpm check:svelte`,
   `pnpm check:undefined-names`.
-- **Launcher:** `pnpm --filter launcher-api` `check:lines-presets`, `check:book-of-migration`,
+- **Launcher:** `pnpm --filter launcher-api` `check:lines-presets`, `check:book-of-census`,
   `check:mock-contract`, `check:deal-parity`, `check:flow-symbols-follow-config`,
   `check:game-config-defaults`.
 - **Play:** `docs/playtest/lines.md` (the `apps/lines` dev build on the book mock, with
   `FORCE_TRIGGER=1` / `BIG_WIN=1`) and `docs/playtest/borut-remake.md` (the live published game).
   Hand either to `game-playtester`. Animation on a hidden tab is human-eyes, never a fail.
-- **Current games:** screen scripts `scripts/current-games/screens/lines.json` and
-  `scripts/current-games/screens/bookOf.json`, played by the current-games harness on every
+- **Current games:** the screen script `scripts/current-games/screens/lines.json` (its `pots`
+  scenario only where the contract has the overlay), played by the current-games harness on every
   published game of the kind (`docs/playtest/current-games.md`).
 - **A reviewer looks at:** a byte-identical deal for configs without the new field, the money in
   the bet response matching the HUD, the book reveal and morph order, and that every other kind

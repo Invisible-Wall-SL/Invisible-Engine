@@ -125,9 +125,14 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ error: 'Invalid client key' }, { status: 400, headers: NO_STORE });
 	}
 	// Validate against the SAME union the online create actions offer (built-ins + custom
-	// kinds), so a launcher can't seed a kind no picker or scene set knows about. A Book-of game
-	// registers as `lines` (book-feature Phase 7: the `bookOf` kind is gone).
-	if (gameType && !(await selectableGameKinds()).some((k) => k.id === gameType)) {
+	// kinds), so a launcher can't seed a kind no picker or scene set knows about. Only on create:
+	// an update ignores the kind, so a desktop publish block still naming the removed `bookOf`
+	// kind (book-feature Phase 7) re-shares its existing project's setup.
+	if (
+		gameType &&
+		!(await projectExists(key)) &&
+		!(await selectableGameKinds()).some((k) => k.id === gameType)
+	) {
 		return json({ error: 'Unknown game kind' }, { status: 400, headers: NO_STORE });
 	}
 

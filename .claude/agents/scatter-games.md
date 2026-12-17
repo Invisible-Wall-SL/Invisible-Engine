@@ -50,7 +50,7 @@ scatter symbol ROLE (the `SCAT` free-spin trigger, the Book-of book), which `lin
 - Change math: paytable, `minCount`, strips, bet modes, the free-spin rule. Those are set in Game
   Config by a person. A runaway cascade is a math report (`scattermath`), not a reason to raise the
   runaway guard.
-- Break a current game. Scatter work must leave lines, ways, bookOf and Hold and Win screens
+- Break a current game. Scatter work must leave lines (Book-of games included), ways and Hold and Win screens
   unchanged; cascade and collect stay off for kinds that do not have them.
 - Turn a feature off by removing engine plumbing. Deactivate it through config (`cascade: false`,
   no multiplier symbol in play).

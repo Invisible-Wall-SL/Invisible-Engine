@@ -3,15 +3,16 @@
  * Hold and Win base too (`docs/design/bonus-games.md`, `docs/status/bonus-games.md` Phase 7a).
  *
  * The base engine still comes from the stored kind (the Hold and Win engine for `holdAndWin`, the
- * lines-family mock or the book mock otherwise). What 7a changes is what composes over it: the
- * overlay deals a buy, a Lucky Spin, a random metre and a pattern of dropped coins over a lines or
- * book base, and composes over the Hold and Win engine, starting that engine's own respin modes and
- * an approximate free spins from its pots.
+ * lines-family mock otherwise). What 7a changes is what composes over it: the overlay deals a buy, a
+ * Lucky Spin, a random metre and a pattern of dropped coins over a lines base, and composes over the
+ * Hold and Win engine, starting that engine's own respin modes and an approximate free spins from
+ * its pots. Since book-feature Phase 7 a Book-of game is the lines kind, its shapes measured on main
+ * 12263a5.
  *
  * Pins:
- *  1. NOTHING MOVES. 38 shapes deal byte-identically to `main` (`MAIN_DIGESTS`, measured on main
+ *  1. NOTHING MOVES. 35 shapes deal byte-identically to `main` (`MAIN_DIGESTS`, measured on main
  *     7db698b through main's own `validGrid` + `makeMock`): every Hold and Win preset, test fixture
- *     and template; every kind's template; every overlay preset on a lines and a Book-of host;
+ *     and template; every kind's template; every overlay preset on a lines game and a Book-of game;
  *     `borut-pots-sample`; the lines game whose overlay coin is also on a base strip (bonus-games
  *     Phase 2's flag); an imported bonus; the two-mode hosts; and the sweep of a respin block on a
  *     kind that is not Hold and Win with no route main ignored. Each one's contract, and a seeded
@@ -198,20 +199,19 @@ const UNCHANGED: Shape[] = [
 	{ name: 'template scatter', kind: 'scatter', doc: template('scatter') },
 	{ name: 'lines template as cluster', kind: 'cluster', doc: lines },
 	{ name: 'Book of Thermopylae (lines kind)', kind: 'lines', doc: book },
-	{ name: 'Book of Thermopylae (bookOf kind)', kind: 'bookOf', doc: book },
 	...(['threePots', 'potsToFreeSpins', 'coinsOnly'] as const).flatMap((preset) => [
 		{ name: `${preset} on lines`, kind: 'lines', doc: withOverlay(lines, preset) },
-		{ name: `${preset} on a Book-of host`, kind: 'bookOf', doc: withOverlay(book, preset) },
+		{ name: `${preset} on a Book-of game`, kind: 'lines', doc: withOverlay(book, preset) },
 	]),
-	{ name: 'borut-pots-sample', kind: 'bookOf', doc: borut },
+	{ name: 'borut-pots-sample', kind: 'lines', doc: borut },
 	{
 		name: 'lines + 3 Pots, its coin also on a base strip (Phase 2 flag)',
 		kind: 'lines',
 		doc: withBaseCoin(withOverlay(lines, 'threePots')),
 	},
 	{
-		name: 'a Book-of host + 3 Pots with an imported bonus',
-		kind: 'bookOf',
+		name: 'a Book-of game + 3 Pots with an imported bonus',
+		kind: 'lines',
 		doc: withImportedBonus(withOverlay(book, 'potsToFreeSpins')),
 	},
 	{ name: 'Hold and Win + a second respin mode', kind: 'holdAndWin', doc: withSecondMode(classic) },
@@ -222,7 +222,7 @@ const UNCHANGED: Shape[] = [
 	},
 	{
 		name: 'Book-of + 3 Pots + an added mode on green (Phase 6)',
-		kind: 'bookOf',
+		kind: 'lines',
 		doc: withAddedMode(withOverlay(book, 'threePots')),
 	},
 	{ name: 'the Hold and Win template under the lines kind', kind: 'lines', doc: classic },
@@ -244,19 +244,9 @@ const UNCHANGED: Shape[] = [
 		doc: respinShape({ base: true, routes: [], coinOverlay: false }),
 	},
 	{
-		name: 'Book-of kind, respin rules: only a buy, nothing drops, no base symbol',
-		kind: 'bookOf',
-		doc: respinShape({ base: false, routes: ['buy'] }),
-	},
-	{
 		name: 'lines kind, pots to free spins, respin rules with only a count, no base symbol',
 		kind: 'lines',
 		doc: respinShape({ base: false, routes: ['count'], drops: true }),
-	},
-	{
-		name: 'Book-of kind, pots to free spins, respin rules and base symbols',
-		kind: 'bookOf',
-		doc: respinShape({ base: true, routes: ['count', 'buy', 'randomMetre'], drops: true }),
 	},
 	{
 		name: 'ways kind, respin rules: no route, nothing drops, no base symbol',
@@ -321,14 +311,6 @@ const CHANGED: Changed[] = [
 		why: 'a route main ignored (buy): the coin overlay now deals it',
 		buy: true,
 		cause: 'buy',
-	},
-	{
-		name: 'Book-of kind, respin rules with a random metre, nothing drops, no base symbol',
-		kind: 'bookOf',
-		doc: respinShape({ base: false, routes: ['randomMetre'] }),
-		why: 'a route main ignored (random metre): the coin overlay now deals it',
-		force: 'force:trigger:randomMetre',
-		cause: 'randomMetre',
 	},
 	{
 		name: 'ways kind, respin rules with a random metre, nothing drops, no base symbol',
@@ -429,7 +411,7 @@ const has = (resp: Response, name: string) => (resp.events ?? []).some((e) => e.
  */
 const play = async (mock: Mock, contexts: (string | null)[], option = 0): Promise<BookEvent[]> => {
 	const { post, close } = await boot(mock);
-	// The book mock logs every request; this gate reads only what it deals.
+	// The mocks log every request; this gate reads only what they deal.
 	const log = console.log;
 	console.log = (...args: unknown[]) => {
 		if (!String(args[0]).startsWith('[deal-by-doc]')) log(...args);
@@ -531,22 +513,22 @@ const MAIN_DIGESTS: Record<string, [string, string]> = {
 	'template scatter': ['6a679c972e88f205', '146b1c6c9b31432c'],
 	'lines template as cluster': ['bce869646936698c', '0fa074731b515b7d'],
 	'Book of Thermopylae (lines kind)': ['8339eb59c2486df2', 'a9aa0acaf0399333'],
-	'Book of Thermopylae (bookOf kind)': ['e886c9e924a51135', 'a47755bab636c9d1'],
 	'threePots on lines': ['d5a169516733fb12', 'cc9e7a09424d4ed2'],
-	'threePots on a Book-of host': ['20c60a22624c8f57', 'b91c64fb60252009'],
+	// book-feature Phase 7: a Book-of game is the lines kind; measured on main 12263a5.
+	'threePots on a Book-of game': ['dcb5c157f3bbd652', '137c572903ad2db4'],
 	'potsToFreeSpins on lines': ['93feccf3255eba22', '1802ae57c0b894f5'],
-	'potsToFreeSpins on a Book-of host': ['7e46b09f2c3b0bef', '216bff3f25fd92e7'],
+	'potsToFreeSpins on a Book-of game': ['fe1b3431068c853d', '53a745198976d747'],
 	'coinsOnly on lines': ['a3ba7058759d510a', 'ed258bbce7c4f2a2'],
-	'coinsOnly on a Book-of host': ['57585ca44c2c1aad', 'a9c14568b53b24ca'],
-	'borut-pots-sample': ['4735e08964e59488', 'c6b93677eb871428'],
+	'coinsOnly on a Book-of game': ['bf4564a25ba52e2a', '8be391acf6bf0d43'],
+	'borut-pots-sample': ['507941c42d240383', 'e184ee16bb6e64b2'],
 	'lines + 3 Pots, its coin also on a base strip (Phase 2 flag)': [
 		'7ba2390fbf9b3ddd',
 		'4c5503f8599a831d',
 	],
-	'a Book-of host + 3 Pots with an imported bonus': ['0d55a14fad021e13', '802512184561452d'],
+	'a Book-of game + 3 Pots with an imported bonus': ['6862a62b4ee46e8e', '1018e2aba2f251ab'],
 	'Hold and Win + a second respin mode': ['36a9bb50aae6177a', 'd022b614a4f75a7b'],
 	'lines + 3 Pots + an added mode on green (Phase 6)': ['41f6525863d163ee', 'a72c6632677f0179'],
-	'Book-of + 3 Pots + an added mode on green (Phase 6)': ['6641de64966f450c', '3a9c60b020663244'],
+	'Book-of + 3 Pots + an added mode on green (Phase 6)': ['224915b19d86b056', 'a0079312d60d8509'],
 	'the Hold and Win template under the lines kind': ['f5f214f47e71833f', '7bcb482e8fdef714'],
 	// Re-taken 2026-11-12: its lines-mock free spins send the partner's `spinTrigger` before our
 	// `retrigger`. Without that event the deal is byte-identical.
@@ -563,17 +545,9 @@ const MAIN_DIGESTS: Record<string, [string, string]> = {
 		'f5f214f47e71833f',
 		'7bcb482e8fdef714',
 	],
-	'Book-of kind, respin rules: only a buy, nothing drops, no base symbol': [
-		'f454887ab73a8134',
-		'c471f4ff54813653',
-	],
 	'lines kind, pots to free spins, respin rules with only a count, no base symbol': [
 		'a3707be06d3fadce',
 		'2bd5bc93d2347a91',
-	],
-	'Book-of kind, pots to free spins, respin rules and base symbols': [
-		'61d0588065e109a4',
-		'9302efa668d6d06e',
 	],
 	'ways kind, respin rules: no route, nothing drops, no base symbol': [
 		'c9bc43692e9216c7',
@@ -590,10 +564,6 @@ const MAIN_DIGESTS: Record<string, [string, string]> = {
 	'lines kind, pots to free spins and a buy route to the respin mode, no base symbol': [
 		'51b9947061227502',
 		'2bd5bc93d2347a91',
-	],
-	'Book-of kind, respin rules with a random metre, nothing drops, no base symbol': [
-		'f454887ab73a8134',
-		'c471f4ff54813653',
 	],
 	'ways kind, respin rules with a random metre, nothing drops, no base symbol': [
 		'c9bc43692e9216c7',
@@ -614,10 +584,6 @@ const BRANCH_DIGESTS: Record<string, [string, string]> = {
 	'lines kind, pots to free spins and a buy route to the respin mode, no base symbol': [
 		'51b9947061227502',
 		'5a482f67b1921b9e',
-	],
-	'Book-of kind, respin rules with a random metre, nothing drops, no base symbol': [
-		'973cf00414131b77',
-		'6485d3d759433429',
 	],
 	'ways kind, respin rules with a random metre, nothing drops, no base symbol': [
 		'578a6640fd9663f0',

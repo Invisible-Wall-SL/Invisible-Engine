@@ -1,6 +1,6 @@
 {
 	"gameType": "lines",
-	"about": "lines games: the pictures of the rules a lines game's info page states, dealt by the lines mock with forced beats. Each capture names the rule it pictures (`block`); the capture hides text over the board.",
+	"about": "lines games, Book-of games included: the pictures of the rules a lines game's info page states, dealt by the lines mock with forced beats. Each capture names the rule it pictures (`block`); the capture hides text over the board.",
 	"scenarios": [
 		{
 			"id": "fs-trigger",
@@ -117,6 +117,63 @@
 					"op": "capture",
 					"screen": "retrigger",
 					"block": "freeSpins.retrigger"
+				}
+			]
+		},
+		{
+			"id": "expanding",
+			"requires": ["grid.expandingSymbol"],
+			"about": "A forced free spin on which the expanding symbol (a Book-of game's) expands over its reels; only a game whose contract has one.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "feature"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"idle": false
+					},
+					"maxFrames": 600
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"reelsFull": 2,
+						"still": 45
+					},
+					"maxFrames": 3000
+				},
+				{
+					"op": "capture",
+					"screen": "expanded",
+					"block": "expandingSymbol"
 				}
 			]
 		},
@@ -296,6 +353,56 @@
 				}
 			],
 			"requires": ["grid.growingWild"]
+		},
+		{
+			"id": "pots",
+			"about": "Pots (only a game whose contract has the overlay): the first pot forced full.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true,
+						"idle": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "waitFor",
+					"until": {
+						"playerIn": true,
+						"idle": true
+					}
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "force",
+					"beat": "pot:{grid.potsOverlay.pots.0.id}"
+				},
+				{
+					"op": "space"
+				},
+				{
+					"op": "waitState",
+					"until": {
+						"potFull": true
+					},
+					"maxFrames": 1800
+				},
+				{
+					"op": "capture",
+					"screen": "pot-full",
+					"block": "pots",
+					"include": ["pots"]
+				}
+			],
+			"requires": ["grid.potsOverlay"]
 		}
 	]
 }

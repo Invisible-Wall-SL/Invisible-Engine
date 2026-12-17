@@ -33,6 +33,7 @@ import {
 import {
 	HOLD_AND_WIN_PRESETS,
 	addPotsOverlay,
+	bookOfThermopylaePreset,
 	holdAndWinModeDecl,
 	normalizeGameConfigDoc,
 	potsOverlayOf,
@@ -323,7 +324,7 @@ for (const kind of ['lines', 'ways']) {
 			(id) => [`lines + ${id}`, withOverlay(lines, id)] as [string, GameConfigDoc],
 		),
 	];
-	const book = normalize(gameConfigDefaultFor('bookOf'));
+	const book = normalize(bookOfThermopylaePreset());
 	const borut = withOverlay(book, 'threePots');
 	const pots = potsOverlayOf(borut)!;
 	setOverlayPots(borut, {

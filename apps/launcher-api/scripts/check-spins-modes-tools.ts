@@ -22,10 +22,11 @@
  *  5. Info page: while a mode is on top, the paytable is its game's (its own pays, its strips'
  *     symbols), and its paylines and grid; off it, the base game's, identical to an unbound config.
  *  6. Every current doc (the `hw-*` presets, the plain Hold and Win templates, `borut-pots-sample`,
- *     lines / ways / cluster / free spins, the overlay presets): scene set, add-on screens, Flow
+ *     lines / ways / cluster / a Book-of game, the overlay presets): scene set, add-on screens, Flow
  *     add-ons, grafted seed and verdict, Win Text, Localization, `/symbols` and info data are
  *     byte-identical to `main` (`MAIN_DIGESTS`, measured by `scripts/lib/spinsToolsFacts.ts` on main
- *     4067dfb); its `/symbols` lists no spins mode and its Flow add-ons carry no `spinsModes`. The
+ *     4067dfb; the two Book-of rows on main 12263a5, once the `bookOf` kind went and a Book-of game
+ *     became a lines project on the Book of Thermopylae preset); its `/symbols` lists no spins mode and its Flow add-ons carry no `spinsModes`. The
  *     deliberate changes since are the Hold and Win banner screens (`BANNER_DIGESTS`), the feature
  *     intro's and outro's "Scale with the window" tick (`WINDOW_SCALE_DIGESTS`) and the `/symbols`
  *     per-row states (`ROW_STATES_DIGESTS`): without them, every scene set, add-on list and
@@ -801,15 +802,15 @@ const MAIN_DIGESTS: Record<string, string> = {
 	'cluster · localization': '910d4f60fea71f41',
 	'cluster · symbols': '1f9b9ca34d4acb51',
 	'cluster · info': 'ab6c09744b1dcb07',
-	'free spins (bookOf) · scenes': 'd1d6f12eabc37c9c',
-	'free spins (bookOf) · addOnScreens': '4f53cda18c2baa0c',
-	'free spins (bookOf) · flowAddOns': 'c82a3e2c9448acb7',
-	'free spins (bookOf) · flowSeed': 'a571a1fb1e6895f7',
-	'free spins (bookOf) · flowVerdict': '4f53cda18c2baa0c',
-	'free spins (bookOf) · winText': 'd7702fd33d2e0e46',
-	'free spins (bookOf) · localization': '910d4f60fea71f41',
-	'free spins (bookOf) · symbols': '1f9b9ca34d4acb51',
-	'free spins (bookOf) · info': 'ab6c09744b1dcb07',
+	'a Book-of game · scenes': '5a0b7dfbcec7837b',
+	'a Book-of game · addOnScreens': '4f53cda18c2baa0c',
+	'a Book-of game · flowAddOns': 'c82a3e2c9448acb7',
+	'a Book-of game · flowSeed': 'a571a1fb1e6895f7',
+	'a Book-of game · flowVerdict': '4f53cda18c2baa0c',
+	'a Book-of game · winText': 'd7702fd33d2e0e46',
+	'a Book-of game · localization': '910d4f60fea71f41',
+	'a Book-of game · symbols': '35d05c6af9ce130f',
+	'a Book-of game · info': 'dcf91938021f4587',
 	'hw-pots-sample · scenes': '3f585158f5da883f',
 	'hw-pots-sample · addOnScreens': '4f53cda18c2baa0c',
 	'hw-pots-sample · flowAddOns': '47d859a780dca139',
@@ -873,15 +874,15 @@ const MAIN_DIGESTS: Record<string, string> = {
 	'lines + potsToFreeSpins · localization': '8626ab8d47f23d31',
 	'lines + potsToFreeSpins · symbols': '44a7d9504f9fac69',
 	'lines + potsToFreeSpins · info': 'ab6c09744b1dcb07',
-	'borut-pots-sample · scenes': '5bb7bb3572227bc7',
+	'borut-pots-sample · scenes': 'ca64769b355aa04a',
 	'borut-pots-sample · addOnScreens': '9aba0deb50cd01c6',
 	'borut-pots-sample · flowAddOns': '736bd31d149eeb2c',
 	'borut-pots-sample · flowSeed': '67e6f4ef349c7344',
 	'borut-pots-sample · flowVerdict': '4f53cda18c2baa0c',
 	'borut-pots-sample · winText': 'f01e624e4e437402',
 	'borut-pots-sample · localization': 'e1af5a4c94404885',
-	'borut-pots-sample · symbols': '8b90e770972d7dcc',
-	'borut-pots-sample · info': 'ab6c09744b1dcb07',
+	'borut-pots-sample · symbols': 'c4305e06210203a1',
+	'borut-pots-sample · info': 'dcf91938021f4587',
 };
 /**
  * The facts the Hold and Win banner screens (2026-10-20; the upgrade, modifiers unlocked and
@@ -901,7 +902,7 @@ const BANNER_DIGESTS: Record<string, string> = {
 	'lines + threePots · scenes': '0074c1e8387f390e',
 	'lines + threePots · addOnScreens': '323cd538ebe8013f',
 	'lines + potsToFreeSpins · scenes': '0f998d947d258c4d',
-	'borut-pots-sample · scenes': 'baa0493ab7c7bc5b',
+	'borut-pots-sample · scenes': '0074c1e8387f390e',
 	'borut-pots-sample · addOnScreens': '323cd538ebe8013f',
 };
 /**
@@ -913,7 +914,7 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
 	'lines · symbols': '747c2fbb5b8bd5bb',
 	'ways · symbols': 'c73380522dfce6aa',
 	'cluster · symbols': '747c2fbb5b8bd5bb',
-	'free spins (bookOf) · symbols': '747c2fbb5b8bd5bb',
+	'a Book-of game · symbols': '77fb6986916554cd',
 	'hw-pots-sample · symbols': '5affcda2d0ed3a5c',
 	'hw-classic-sample · symbols': '46b468141d599cb5',
 	'hw-collector-sample · symbols': '68c3e7dc77bbdc54',
@@ -921,7 +922,7 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
 	'holdAndWin template off · symbols': 'dba4655eac5ae236',
 	'lines + threePots · symbols': '707708d0f47e37bb',
 	'lines + potsToFreeSpins · symbols': 'cbe23a31a871b54c',
-	'borut-pots-sample · symbols': '707708d0f47e37bb',
+	'borut-pots-sample · symbols': '2c89c0a23a7ff88a',
 };
 /**
  * The facts the feature intro's and outro's "Scale with the window" tick (2026-10-23) changed, as
@@ -934,7 +935,7 @@ const WINDOW_SCALE_DIGESTS: Record<string, string> = {
 	'holdAndWin template on · scenes': '4c878424a614351b',
 	'holdAndWin template off · scenes': '01a72ac41d30e4f0',
 	'lines + threePots · scenes': 'b42d4df5bb338efa',
-	'borut-pots-sample · scenes': '4aec581ba5aca467',
+	'borut-pots-sample · scenes': 'b42d4df5bb338efa',
 };
 /** A screen as it was before new Hold and Win games seeded it scaled with the window. */
 const withoutWindowScale = (scene: Scene): Scene => {
@@ -959,7 +960,7 @@ const MAIN_WITHOUT_PIECES: Record<string, string> = {
 	'lines + threePots · addOnScreens': '3bd4548280cc2ae7',
 	'lines + potsToFreeSpins · scenes': '5a0b7dfbcec7837b',
 	'lines + potsToFreeSpins · addOnScreens': '4f53cda18c2baa0c',
-	'borut-pots-sample · scenes': '921c058be89b829d',
+	'borut-pots-sample · scenes': '24fb4bbd37c824aa',
 	'borut-pots-sample · addOnScreens': '3bd4548280cc2ae7',
 };
 /** The screens the template draws as the coded pieces, exactly: the banners, the respin counter
