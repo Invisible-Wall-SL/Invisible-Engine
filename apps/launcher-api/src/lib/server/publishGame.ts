@@ -157,8 +157,6 @@ const flowRefusal = (
 type GateOptions = {
 	allowInvalidFlow?: boolean;
 	allowPaytableDrift?: boolean;
-	/** Stands in for the stored Game Config — the config a caller is about to save. */
-	config?: GameConfigDoc | null;
 };
 
 /**
@@ -195,14 +193,13 @@ async function runPublishGates(
 	// another family than the project's kind (left from an `/admin` kind change) is refused with no
 	// override.
 	const flow = flowRefusal(
-		await checkFlowV2ForPublish(clientKey, projectKey, options.config),
+		await checkFlowV2ForPublish(clientKey, projectKey),
 		gameType,
 		options.allowInvalidFlow,
 	);
 	if (flow) return flow;
 
-	const config =
-		options.config === undefined ? await loadGameConfigDoc(clientKey, projectKey) : options.config;
+	const config = await loadGameConfigDoc(clientKey, projectKey);
 	// 1b. THE FAMILY GATE. A config the runtime cannot play yet (`mechanicFor().unplayable`: an
 	// RGS-decided arcade game, until P10.10). No override: there is nothing a player could be
 	// shown. A playable non-slot game publishes to our test server only; a rules one is dealt the
@@ -228,8 +225,7 @@ async function runPublishGates(
 
 /**
  * What {@link publishGame} would refuse before publishing `projectKey` now, or `null` — its gates,
- * without the publish. `config` checks a config about to be saved in place of the stored one (the
- * Book-of migration gates its republish before it writes anything).
+ * without the publish.
  */
 export async function publishGateRefusal(
 	projectKey: string,

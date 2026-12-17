@@ -195,7 +195,7 @@
 		"check:online-publish": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-online-publish.ts",
 		"check:desktop-publish-checks": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-desktop-publish-checks.ts",
 		"check:remove-test-server-game": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-remove-test-server-game.ts",
-		"check:book-of-migration": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-book-of-migration.ts",
+		"check:book-of-census": "node scripts/ensure-svelte-kit.mjs && tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-book-of-census.ts",
 		"check:config-bonus-modes": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-config-bonus-modes.ts",
 		"check:spins-modes-tools": "tsx --tsconfig tsconfig.scripts.json scripts/check-spins-modes-tools.ts",
 		"check:bonus-modes-tools": "tsx --tsconfig tsconfig.scripts.json scripts/check-bonus-modes-tools.ts",

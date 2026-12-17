@@ -228,7 +228,6 @@ export async function engineDeployStatus(runtimeId: string): Promise<EngineDeplo
  */
 export const MOCK_PROTOCOLS = [
 	'lines',
-	'book',
 	'ways',
 	'cluster',
 	'scatter',

@@ -25,6 +25,7 @@ import {
 import type { LayoutDoc } from 'engine-layout';
 import {
 	ARCADE_SAMPLE_COMPONENTS,
+	BOOK_OF_REFERENCE_SET,
 	CARD_FRAME_PLACEHOLDER_DEF,
 	engineOwnedOnly,
 	getFullSceneSet,
@@ -193,7 +194,7 @@ function buildSeeds(client: string, project: string, scenes: SeedLayout, flow: F
  * Book-of set carries a 5×3 reel-grid node).
  */
 const LINES_PRESET_SCENE_SET: Record<LinesPresetId, string> = {
-	bookOfThermopylae: 'bookOf',
+	bookOfThermopylae: BOOK_OF_REFERENCE_SET,
 	fairyClover: 'lines',
 };
 

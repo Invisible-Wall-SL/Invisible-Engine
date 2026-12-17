@@ -1,7 +1,6 @@
 import type { GameTemplate } from '../types';
 
 import { arcadeTemplate } from './arcade';
-import { bookofTemplate } from './bookof';
 import { cardTemplate } from './card';
 import { holdAndWinTemplate } from './holdAndWin';
 import { linesTemplate } from './lines';
@@ -16,7 +15,6 @@ import { waysTemplate } from './ways';
  */
 const TEMPLATES: Record<string, GameTemplate> = {
 	lines: linesTemplate,
-	bookOf: bookofTemplate,
 	ways: waysTemplate,
 	holdAndWin: holdAndWinTemplate,
 	match3: match3Template,
@@ -34,13 +32,5 @@ export function listTemplateGameTypes(): string[] {
 	return Object.keys(TEMPLATES);
 }
 
-export {
-	linesTemplate,
-	bookofTemplate,
-	waysTemplate,
-	holdAndWinTemplate,
-	match3Template,
-	arcadeTemplate,
-	cardTemplate,
-};
+export { linesTemplate, waysTemplate, holdAndWinTemplate, match3Template, arcadeTemplate, cardTemplate };
 export { standardTemplate } from './standard';
