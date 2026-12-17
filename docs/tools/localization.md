@@ -248,7 +248,10 @@ read it in context → review what's good → **Save** → publish.
   source, and text is shrunk to fit only when it has a box to fit. In the
   [Scene Editor](invisible-editor.md), give the Text Box a **box width** and tick **auto-fit font
   to box**. In-game prompts from a Flow **Text Message** on the info bar, and win messages, draw
-  through the **Info Bar** component, so set the same two on that instance.
+  through the **Info Bar** component, so set the same two on that instance. A **HUD Readout**
+  has the same options per text, in its **Caption** and **Value** groups; there **auto-fit font
+  to box** works on its own, because a blank box width means the readout's **align width** (its
+  background's width).
 
 ## Env
 

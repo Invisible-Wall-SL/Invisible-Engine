@@ -78,6 +78,58 @@ export const HUD_TILE_HEIGHT = HUD_VALUE_FONT_SIZE * 3;
 const HUD_ALIGN_WIDTH = Math.round(HUD_TILE_WIDTH);
 
 /**
+ * One readout text's own controls (`caption*` / `value*`), read by `readoutTextLayout`. They are
+ * the Text Box's options under a prefix, because the two texts are coded parts rather than text
+ * nodes and so cannot take `paramBindings`. None has a default: an instance that sets none draws
+ * the plain text it always has. The box width falls back to `alignWidth` (the background's
+ * width), so auto-fit alone keeps a long amount inside the background.
+ */
+function readoutTextParams(prefix: 'caption' | 'value', group: string): ComponentParam[] {
+	return [
+		{ key: `${prefix}Fill`, kind: 'color', group, label: 'fill' },
+		{ key: `${prefix}FontSize`, kind: 'number', group, label: 'size' },
+		{ key: `${prefix}FontFamily`, kind: 'string', group, label: 'font' },
+		{
+			key: `${prefix}FontWeight`,
+			kind: 'string',
+			group,
+			label: 'font weight',
+			options: ['normal', 'bold'],
+		},
+		{ key: `${prefix}StrokeColor`, kind: 'color', group, label: 'outline colour' },
+		{
+			key: `${prefix}StrokeWidth`,
+			kind: 'number',
+			group,
+			label: 'outline width (blank = none)',
+		},
+		{
+			key: `${prefix}Align`,
+			kind: 'string',
+			group,
+			label: 'align',
+			options: ['left', 'center', 'right'],
+		},
+		{
+			key: `${prefix}VerticalAlign`,
+			kind: 'string',
+			group,
+			label: 'vertical align (needs a box height)',
+			options: ['top', 'middle', 'bottom'],
+		},
+		{
+			key: `${prefix}BoxWidth`,
+			kind: 'number',
+			group,
+			label: 'box width (blank = align width)',
+		},
+		{ key: `${prefix}BoxHeight`, kind: 'number', group, label: 'box height (blank = fit text)' },
+		{ key: `${prefix}Padding`, kind: 'number', group, label: 'box padding (px)' },
+		{ key: `${prefix}AutoFit`, kind: 'boolean', group, label: 'auto-fit font to box' },
+	];
+}
+
+/**
  * The single parametric HUD readout (§14.1) — one def instanced three ways
  * (balance / win / bet) by its `source` param.
  *
@@ -100,7 +152,7 @@ const HUD_ALIGN_WIDTH = Math.round(HUD_TILE_WIDTH);
 export const HUD_READOUT_DEF: ComponentDef = {
 	id: 'hudReadout',
 	name: 'HUD Readout',
-	version: 3,
+	version: 4,
 	scope: 'shared',
 	category: 'ui',
 	root: {
@@ -190,27 +242,10 @@ export const HUD_READOUT_DEF: ComponentDef = {
 		// own. NO default so an unset field INHERITS the shared style above (the coded
 		// parts read `caption*`/`value*` ?? the shared key ?? the coded base). `group`
 		// renders each set as a collapsible section in the instance editor; `label:'font'`
-		// makes the family field a font dropdown (see `fontParamKeysOf`).
-		{ key: 'captionFill', kind: 'color', group: 'Caption', label: 'fill' },
-		{ key: 'captionFontSize', kind: 'number', group: 'Caption', label: 'size' },
-		{ key: 'captionFontFamily', kind: 'string', group: 'Caption', label: 'font' },
-		{
-			key: 'captionAlign',
-			kind: 'string',
-			group: 'Caption',
-			label: 'align',
-			options: ['left', 'center', 'right'],
-		},
-		{ key: 'valueFill', kind: 'color', group: 'Value', label: 'fill' },
-		{ key: 'valueFontSize', kind: 'number', group: 'Value', label: 'size' },
-		{ key: 'valueFontFamily', kind: 'string', group: 'Value', label: 'font' },
-		{
-			key: 'valueAlign',
-			kind: 'string',
-			group: 'Value',
-			label: 'align',
-			options: ['left', 'center', 'right'],
-		},
+		// makes the family field a font dropdown (see `fontParamKeysOf`). Each set also
+		// carries the Text Box's options (v4) — weight, outline, and a box with auto-fit.
+		...readoutTextParams('caption', 'Caption'),
+		...readoutTextParams('value', 'Value'),
 		// The box (px) the caption/value text aligns WITHIN — `align: left`/`right`
 		// push the text to this box's edges (centred on the readout origin), so it hugs
 		// the background with no manual positioning. Defaults to the coded ticker width;

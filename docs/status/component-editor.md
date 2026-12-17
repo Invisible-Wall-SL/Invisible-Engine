@@ -110,6 +110,22 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-17 — **The HUD Readout's Caption and Value take the Text Box's options** (owner report:
+  the readout's texts are coded parts in a container, not text nodes, so they had no box and could
+  not fit their text to it). Each text's group (**Caption**, **Value**) gains font weight, outline
+  colour and width, vertical align, box width, box height, box padding and **auto-fit font to
+  box**. The box width falls back to **align width** (the background's width), so ticking auto-fit
+  alone keeps a long amount inside the background. None has a default: a saved HUD that sets none
+  draws as before, and a saved snapshot of the readout gains the controls through
+  `mergeBuiltinCodedParams`.
+  - One reading of the `caption*` / `value*` keys, `readoutTextLayout` (`engine-layout`
+    `readoutText.ts`), feeds both the game (`<ReadoutText>`, used by `HudCaption` / `HudValue`,
+    boxed through the shared `<TextBox>`) and the editor's text layer (`EditorTextLayer`). The
+    text layer used to read the shared font, size and fill only, so a per-text font, size, fill or
+    align showed in game and not in the editor; it now previews them too.
+  - Gate: `packages/engine-layout/readoutText.fixture.ts`. Seen in the running `apps/lines` game
+    (auto-fit shrinking a 12-digit balance into a 200px box; a bold, outlined, right and
+    bottom-aligned bet value). ⏳ The editor preview is type-checked, not browser-verified.
 - 2026-12-11 — **A screen timeline's play no longer resets the components on its screen** (owner
   report on Getting Hot: FireBack's Pop Out, played when the Enhancement Boost goes off at the
   bonus's end, worked in the Component Editor and never showed in game). The bonus's end plays
