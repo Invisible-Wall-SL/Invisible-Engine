@@ -63,7 +63,14 @@ import {
 } from './model.ts';
 import { repairEnded, repairStarted } from './bugSync.ts';
 import { UNTRUSTED_OPS } from './untrusted.ts';
-import { ESCALATION_NOT_SERVED, leadOf, repairBrief, repairOutcomeOf } from './repair.ts';
+import {
+	ESCALATION_NOT_SERVED,
+	IDLE_LEAD_NUDGE,
+	idleLeadAction,
+	leadOf,
+	repairBrief,
+	repairOutcomeOf,
+} from './repair.ts';
 import { TERMINAL_STATUSES, transition, type Checkpoint, type RunEvent } from './runState.ts';
 import {
 	appendMessage,
@@ -79,8 +86,10 @@ import {
 	loadMessages,
 	markHandled,
 	opRecord,
+	ownerQuestionOpen,
 	pendingAgents,
 	queuedJobs,
+	queuedPlays,
 	recordSpend,
 	runSpend,
 	setBudgetCap,
@@ -754,6 +763,19 @@ async function pauseWithError(ctx: Ctx, agent: string, error: Record<string, unk
 	});
 }
 
+/**
+ * Whether anything will wake a `running` run on its own: a queued play or render (each settles with
+ * a `job_done`), an unhandled owner or job event, a question to the owner not yet answered, or
+ * another agent with a turn owed.
+ */
+async function leadHasWaker(tx: Db, runId: string): Promise<boolean> {
+	if ((await queuedPlays(tx, runId)) > 0 || (await queuedJobs(tx, runId)) > 0) return true;
+	if ((await unhandledEvents(tx, runId)).length > 0 || (await ownerQuestionOpen(tx, runId))) {
+		return true;
+	}
+	return (await pendingAgents(tx, runId)).length > 0;
+}
+
 // ── One turn ──────────────────────────────────────────────────────────────────
 
 const toParams = (messages: StoredMessage[]): BetaMessageParam[] =>
@@ -879,6 +901,22 @@ async function takeTurn(ctx: Ctx, name: string, pack: FamilyPack): Promise<boole
 			await appendMessage(tx, live.id, leadOf(live.state.kind), 'user', [
 				{ type: 'text', text: `Report from ${name}:\n\n${report}` },
 			]);
+		} else if (
+			calls.length === 0 &&
+			live.state.kind === 'repair' &&
+			live.state.status === 'running' &&
+			!(await leadHasWaker(tx, live.id))
+		) {
+			const answered = (await loadMessages(tx, live.id, name)).at(-2);
+			if (idleLeadAction(answered) === 'nudge') {
+				await appendMessage(tx, live.id, name, 'user', [{ type: 'text', text: IDLE_LEAD_NUDGE }]);
+			} else {
+				await insertEvent(tx, live.id, name, 'error', {
+					type: 'idle_lead',
+					message: `${name} ended its turn twice without concluding or calling a tool, and nothing is pending. Send it a message to go on, or stop the run.`,
+				});
+				await pause(tx, live, 'error', `${name}: idle_lead`);
+			}
 		}
 		return seq;
 	});

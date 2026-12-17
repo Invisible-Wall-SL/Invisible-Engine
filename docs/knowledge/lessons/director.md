@@ -7,6 +7,16 @@ Invisible Director, Pipeline Changes and `services/director-worker`. The current
 its own file: [current-games](current-games.md). A key aliasing another project's R2 folder
 (#1090): [game-maker.md](game-maker.md#a-new-key-shares-another-projects-files).
 
+### A repair run stayed live after its lead went quiet
+- **Symptom:** Game Maker's Publish warned "A Director repair run for BUG-31 is live" hours after
+  the run seemed done; the run sat at `running` and never reached Repair review.
+- **Cause:** a lead turn with no tool call leaves nothing `claimable` sees (no owed turn, no waking
+  event), so a `running` run with no play, render or open question is never driven again.
+- **Fix:** the worker nudges a repair run's quiet lead once with `IDLE_LEAD_NUDGE`, and pauses the
+  run with an `idle_lead` error if it goes quiet again (`services/director-worker/src/driver.ts`).
+- **Guard:** `check:repair` (`idleLeadAction`).
+- **PR:** pending (2026-12-17) · source: `docs/director/HISTORY.md`
+
 ### A migration renumbered after another was skipped
 - **Symptom:** risk: drizzle silently skips a migration whose `when` is earlier than the last one
   applied, so a column drop could never run.

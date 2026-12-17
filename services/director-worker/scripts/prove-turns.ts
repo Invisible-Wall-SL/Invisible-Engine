@@ -89,7 +89,7 @@ import { loadFamilyPacks } from '../src/families.ts';
 import { driveRun, MAX_FAILURES, type DriverDeps } from '../src/driver.ts';
 import type { AdapterResult, AdapterSpec, Launcher } from '../src/launcher.ts';
 import { claimRun, deferLease } from '../src/lease.ts';
-import { WORKER_KINDS, WORKER_KINDS_KEY } from '../src/repair.ts';
+import { IDLE_LEAD_NUDGE, WORKER_KINDS, WORKER_KINDS_KEY } from '../src/repair.ts';
 import { PartialResponse, toolName, type ModelTransport } from '../src/model.ts';
 import type { VisionTransport } from '../src/mockups/vision.ts';
 import { pricingSource } from '../src/pricing.ts';
@@ -2300,6 +2300,8 @@ try {
 			sql<{ data: Record<string, unknown> }[]>`
 				select data from bug_report_events where bug_number = ${n} and kind = 'repair' order by id`;
 		const gate = fakeLauncher();
+		// A doctor that only talks: nudged once, then the run pauses (`IDLE_LEAD_NUDGE`).
+		const quietDoctor = [{ content: [say('Reading.')] }, { content: [say('Still reading.')] }];
 		const submitted = {
 			type: 'repair_submitted',
 			step: 'verify',
@@ -2315,7 +2317,7 @@ try {
 		const bug = await newBug();
 		const runId = await newRun({ status: 'draft', cap: null, repairBug: bug });
 		await event(runId, 'owner', 'owner_request', { action: 'start' });
-		await drive(runId, deps(fakeModel([{ content: [say('Reading.')] }]).transport, gate.launcher));
+		await drive(runId, deps(fakeModel(quietDoctor).transport, gate.launcher));
 		check(
 			'start moves the bug Open → Working on, by the run, and stores what it found',
 			[
@@ -2342,7 +2344,7 @@ try {
 			const n = await newBug();
 			const id = await newRun({ status: 'draft', cap: null, repairBug: n });
 			await event(id, 'owner', 'owner_request', { action: 'start' });
-			await drive(id, deps(fakeModel([{ content: [say('Reading.')] }]).transport, gate.launcher));
+			await drive(id, deps(fakeModel(quietDoctor).transport, gate.launcher));
 			await sql`update director_runs set status = 'waiting', step = 'handoff', waiting_on = 'repair_review' where id = ${id}`;
 			await event(id, 'game-doctor', 'activity', { ...submitted, outcome });
 			await tweak?.(n, id);
@@ -2599,6 +2601,69 @@ try {
 			[WORKER_KINDS, true],
 		);
 		await sql`delete from app_settings where key = ${WORKER_KINDS_KEY}`;
+	}
+
+	// ── 35. A quiet repair lead is nudged, then the run pauses ─────────────────
+	console.log('35. a repair lead that goes quiet with nothing pending is nudged, then paused');
+	{
+		const lastDoctorPrompt = async (id: string) => {
+			const rows = await sql<{ content: { type: string; text?: string }[] }[]>`
+				select content_json as content from director_messages
+				where run_id = ${id} and agent = 'game-doctor' and role = 'user'
+				order by seq desc limit 1`;
+			return rows[0]?.content.find((b) => b.type === 'text')?.text ?? null;
+		};
+		const started = async (replies: Reply[], setup?: (id: string) => Promise<void>) => {
+			const id = await newRun({ status: 'draft', cap: null, repairBug: await newBug() });
+			await setup?.(id);
+			await event(id, 'owner', 'owner_request', { action: 'start' });
+			const model = fakeModel(replies);
+			await drive(id, deps(model.transport, fakeLauncher().launcher));
+			return { id, calls: model.requests.length };
+		};
+
+		const quiet = await started([
+			{ content: [say('I think it is fixed.')] },
+			{ content: [say('Done.')] },
+		]);
+		check(
+			'the first quiet turn is answered with the nudge, the second pauses with idle_lead',
+			[
+				quiet.calls,
+				await lastDoctorPrompt(quiet.id),
+				(await runRow(quiet.id)).status,
+				(await events(quiet.id, 'error')).map((e) => e.payload.type),
+			],
+			[2, IDLE_LEAD_NUDGE, 'paused', ['idle_lead']],
+		);
+
+		const waiting = await started([{ content: [say('Waiting for the play.')] }], async (id) => {
+			await sql`insert into director_draft_jobs (job_ref, run_id, agent, draft_id, status)
+				values (${`${id}-play`}, ${id}, 'game-doctor', '20261217T101530Z-3fa9', 'queued')`;
+		});
+		check(
+			'a quiet turn while a play is queued is left alone: no nudge, still running',
+			[
+				waiting.calls,
+				(await lastDoctorPrompt(waiting.id)) === IDLE_LEAD_NUDGE,
+				(await runRow(waiting.id)).status,
+			],
+			[1, false, 'running'],
+		);
+
+		const asked = await started([{ content: [say('Waiting for the owner.')] }], async (id) => {
+			await sql`insert into director_events (run_id, agent, kind, payload_json)
+				values (${id}, 'game-doctor', 'activity', ${sql.json({ type: 'question', question: 'Which mic?' })})`;
+		});
+		check(
+			'a quiet turn after an unanswered question to the owner is left alone',
+			[
+				asked.calls,
+				(await lastDoctorPrompt(asked.id)) === IDLE_LEAD_NUDGE,
+				(await runRow(asked.id)).status,
+			],
+			[1, false, 'running'],
+		);
 	}
 } finally {
 	await sql`delete from director_spend where run_id like ${`${tag}-%`}`;
