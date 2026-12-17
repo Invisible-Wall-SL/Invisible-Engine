@@ -38,7 +38,7 @@ import {
 } from './flowV2Validation';
 import { createGame, gameExists, renameGame, setGameProject, setGameUrl } from './games';
 import { mockContractOfBundle } from './mockContract';
-import { primaryRespinMode, type GameConfigDoc } from 'game-config';
+import { primaryRespinMode } from 'game-config';
 import { protocolFor } from './mockProtocol';
 import { paytableDriftDetails, paytableDriftMessage } from './paytableDrift';
 import { getOrMintReadToken, projectGameType, projectName } from './projects';

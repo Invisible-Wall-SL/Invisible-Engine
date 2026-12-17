@@ -30,7 +30,6 @@ import {
 	engineOwnedOnly,
 	getFullSceneSet,
 	POTS_SCREEN,
-	referenceLoadsAs,
 } from 'engine-layout';
 import { sceneSetOptionsFor } from '$lib/addOns';
 import {
@@ -247,15 +246,14 @@ export function rescaffoldMessage(
 
 /**
  * Whether a stored layout was laid out for ANOTHER kind than the project's: both kinds ship a full
- * scene set, of different families, and the stored one is not a reference for the project's (a
- * Book-of layout in a lines project — the Book of Thermopylae preset — is the lines project's own).
- * Two slot kinds share a family, and one's layout in the other's project is a gray area (the screens
- * overlap), so it is kept, like a Book-of flow in a project scaffolded before its kind had a starter.
+ * scene set, of different families (a Book-of layout is stored as `lines`, so it is a lines
+ * project's own). Two slot kinds share a family, and one's layout in the other's project is a gray
+ * area (the screens overlap), so it is kept, like a Book-of flow in a project scaffolded before its
+ * kind had a starter.
  */
 function layoutKindMismatch(stored: string, gameType: string): boolean {
 	if (!getFullSceneSet(stored) || !getFullSceneSet(gameType)) return false;
-	if (familyOfKind(stored) === familyOfKind(gameType)) return false;
-	return referenceLoadsAs(stored, gameType) !== gameType;
+	return familyOfKind(stored) !== familyOfKind(gameType);
 }
 
 /** The stored layout's `gameType`; `undefined` when it is unparseable, not a layout, or names none. */
