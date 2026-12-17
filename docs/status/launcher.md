@@ -101,6 +101,15 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-17 — **Admin → Desktop builds: remove a deleted project's leftover entry.** Deleting a
+  project does not take its online game off the Invisible Test Server, and Remove refused every
+  shared-runtime entry, so `borut-pots-sample` (project long deleted) stayed on the book mock and
+  kept the Book-of census from reading clear for Phase 7. The Desktop builds card now also lists the
+  shared-runtime entries whose project is not among the live projects (`listOrphanedRuntimeGames`,
+  pill **project deleted**), each with the same two-click Remove. `removeTestServerGame` takes a
+  `projectIsLive` check, so it removes such an entry and still refuses one whose project exists; the
+  action asks `listProjects()` at submit time. Gate: `check:remove-test-server-game` (orphan cases
+  added).
 - 2026-12-17 — **Admin → Desktop builds: Remove from test server.** A two-click button per row takes
   a desktop build off the Invisible Test Server (manifest entry, portal card, then a refresh). Built
   to retire `bookofborut`, the last build on the book mock, so book-feature Phase 7 can drop it.
