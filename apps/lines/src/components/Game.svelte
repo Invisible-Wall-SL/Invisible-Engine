@@ -106,6 +106,12 @@
 		registerFlowComplete,
 		registerFlowPress,
 		registerComponentSignals,
+		CONFIRM_DIALOG_NODE_ID,
+		confirmStandInNodeId,
+		getComponent,
+		getInstanceValueSource,
+		registerInstanceValues,
+		unregisterInstanceValues,
 		registerInlineImageResolver,
 		registerFontCatalog,
 		mergeBakedFontCatalog,
@@ -711,7 +717,11 @@
 		// fused `onSelect` pin's data-out resolves to WHICH card fired. Dropping it here armed the flow's
 		// `selectBetMode` with `undefined`, so a buy-card press committed no mode. A button passes none
 		// (byte-identical). Consulted at click time, so it tracks the live handle regardless of boot order.
-		const routed = resolveFlowV2Press(componentId, action, payload, kind);
+		const routed =
+			resolveFlowV2Press(componentId, action, payload, kind) ??
+			(kind !== 'event' && componentId === buyConfirmStandIn
+				? resolveFlowV2Press(CONFIRM_DIALOG_NODE_ID, action, payload, kind)
+				: undefined);
 		if (!routed) return undefined;
 		// A RAISED EVENT (Rive plan Phase 6–7) is not a press: no press-feedback sound for it.
 		if (kind === 'event') return routed;
@@ -1353,6 +1363,19 @@
 	// (`buyBonusConfirm`) and injects the dialog's title/message/labels + confirm/cancel callbacks.
 	// ROLE-first resolution, mirroring the SELECT scene above (role → legacy `buyConfirm` id → fallback).
 	const buyConfirmScene = $derived(buyConfirmSceneOf(editorDoc.scenes, fallbackEditorScenes));
+	// A dialog that REPLACED the seeded `confirm-dialog` node (a Scene Editor copy, or a project-made
+	// dialog declaring confirm + cancel) carries a fresh node id, while a Flow-run buy is wired to
+	// `confirm-dialog`: its Yes/No pins and its title/message feed. Address the stand-in as that node,
+	// so its presses reach the flow's `confirm-dialog.onConfirm`/`.onCancel` chains (the press router
+	// above) and it shows the picked mode's text. A scene that still holds `confirm-dialog` ⇒ none.
+	const buyConfirmStandIn = $derived(confirmStandInNodeId(buyConfirmScene, getComponent));
+	$effect(() => {
+		const standIn = buyConfirmStandIn;
+		const values = getInstanceValueSource(CONFIRM_DIALOG_NODE_ID);
+		if (!standIn || !values) return;
+		registerInstanceValues({ [standIn]: values });
+		return () => unregisterInstanceValues(standIn);
+	});
 	// The operator's round-start CONFIRM (`confirmGameRoundStart`) — an authored `roundConfirm`
 	// scene if the doc has one, else `undefined` ⇒ `<ConfirmDialog>` renders the engine default.
 	// There is no `roundConfirm` ROLE and no seeded fallback: a doc that never authored it gets the

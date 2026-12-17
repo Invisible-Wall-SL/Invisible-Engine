@@ -5,6 +5,23 @@ Current state lives in [status/flow.md](../../status/flow.md); this file only ke
 A kind change that shipped the old kind's flow (`flow-wrong-kind`):
 [game-maker.md](game-maker.md#a-kind-change-shipped-the-old-kinds-flow).
 
+### A copied buy confirm dialog did nothing under Flow
+- **Symptom:** in Getting Hot the buy confirm's built-in dialog was replaced by a Scene Editor copy.
+  The copy showed "Title" / "Message" and its Yes / No did nothing, after BUG-30 (#2137) had fixed
+  the same copy for games whose buy confirm is not run by Flow.
+- **Cause:** a Flow-run buy addresses the dialog by its scene NODE id, `confirm-dialog`: the flow's
+  `confirm-dialog.onConfirm` / `.onCancel` pins and the `registerInstanceValues` text feed. The copy
+  sat on a fresh node id, so its presses matched no pin and no text reached it. The Flow editor also
+  offered no pins for it (a custom def's signals were not projected), so it could not be rewired.
+- **Fix:** `confirmStandInNodeId` (engine-layout) names the node that replaced `confirm-dialog` in
+  the buy confirm scene (the dialog `confirmBindingTarget` binds). The game routes its presses to the
+  `confirm-dialog.*` chains when its own pins are unwired and feeds it the buy text; the launcher's
+  `projectContainerEvents` offers the `confirm-dialog.*` pins for it, so the existing wiring
+  validates.
+- **Guard:** `packages/engine-layout/confirmBindingTarget.fixture.ts`,
+  `apps/launcher-api/scripts/check-buy-confirm-stand-in-pins.ts` (both run by check:all). A fix to a
+  scene component that a game feeds must cover BOTH paths: the imperative mount and the Flow one.
+
 ### A cue fired beside a screen timeline's play never showed
 - **Symptom:** a `parallel` firing `fireCue Light_Bonus` and playing a screen-hosted timeline
   (`s_6lxgu7rc_bonusintro`): the rig's cue animation never played. The cue alone worked.
