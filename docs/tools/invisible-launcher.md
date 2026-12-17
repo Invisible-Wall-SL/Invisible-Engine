@@ -140,11 +140,11 @@ to use: set it in Edit → Cloud publish.
 
 **A build can be marked as able to sell bet tables.** The Invisible Test Server sells a
 desktop build the project's buy menu as a table only when the build is marked table-capable;
-otherwise it plays its plain line bet. The portal marks it when the registration says so, and
-☁ Publish does not say so yet, so each ☁ Publish clears the mark. Until it does, mark a build on a
-current engine after publishing it with `publish-game-via-portal.mjs <gameKey> <buildDir> --project
-<projectKey> --register-only --table-capable`. The Book-of migration in `/admin` waits until each
-Book-of desktop build is marked.
+otherwise it plays its plain line bet. The portal marks it when the registration says so. From
+v1.0.69, ☁ Publish says so when the build's engine is commit `f0cba612` (#1120) or later, and
+clears the mark otherwise, so an older launcher's publish clears it too. An admin can also mark a
+build in `/admin` → Desktop builds. The Book-of migration in `/admin` waits until each Book-of
+desktop build is marked.
 
 **Every build says which build it is.** ☁ Publish and 📦 Deliver number each build
 from one counter per game. Each build records where it came from:
