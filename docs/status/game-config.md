@@ -658,7 +658,7 @@ Plan: [hold-and-win.md](../design/hold-and-win.md) §1.3/§5; hub: [hold-and-win
 - **Not in this phase:** nothing reads the block at runtime yet (Phase 4), the mock doesn't generate
   from it (Phase 3), and the symbol roles aren't offered in `/symbols` (Phase 7).
 
-## The Book-of kind is removed (book-feature Phase 7) — merges only on a clear census
+## The Book-of kind is removed (book-feature Phase 7, merged 2026-12-17, #2140)
 
 A Book-of game is a **lines** game with `freeSpins.expandingSymbol`; there is no `bookOf` kind, no
 `book` mock protocol on the Invisible Test Server and no kind half in `bookReveal`
@@ -668,8 +668,9 @@ census:
 
 - `/admin` → Projects → **Book-of census** (`$lib/server/bookOfCensus.ts`, read-only): `bookOf`
   project rows, manifest entries on `protocol: 'book'`, `_shared/editor-templates/bookOf.json`, and
-  republishes the migration left pending (`_shared/migrations/book-of/`). **Clear** is the merge
-  condition for Phase 7. Gate: `check:book-of-census`.
+  republishes the migration left pending (`_shared/migrations/book-of/`). **Clear** was the merge
+  condition for Phase 7; it read clear on 2026-12-17, once `borut-pots-sample`'s leftover entry was
+  removed (#2142). Gate: `check:book-of-census`.
 - `/config` no longer special-cases a Book-of kind (fixed book trigger, +10 retrigger default): a
   migrated project states its +10 retrigger in its config, and the expanding symbol panel is offered
   on every lines win model. `freeSpinsDefaultsFor` / `BOOK_FREE_SPINS_DEFAULTS` are gone. A Book-of
@@ -759,7 +760,9 @@ _None._ The desktop launcher claims table-capable on `register-game` itself sinc
   current-games harness and the info shots fold `bookOf` into `lines` (the `expanding` and `pots`
   scenarios, `cg-book` / `cg-book-pots`). The gates that held a Book-of KIND shape now hold the
   same game as a lines project on the Book of Thermopylae preset, re-pinned with digests measured
-  on `main` 12263a5. Must not merge before the census is clear.
+  on `main` 12263a5. Merged 2026-12-17 (#2140) once the census read clear: `bookofborut` was
+  removed from the test server (#2139) and the leftover entry of the deleted `borut-pots-sample`
+  project too (#2142).
 - 2026-12-07 — **Feature pictures after review: what changed in `/config`** (the whole entry is
   in [status/game-maker](game-maker.md) "Recent changes"). ⏳ Fixture-checked only.
   - **Publish capture is off by default** (`INFO_SHOT_PUBLISH_CAPTURE`), so until it is turned on
