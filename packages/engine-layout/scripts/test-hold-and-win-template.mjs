@@ -92,7 +92,7 @@ const PINNED = {
 		ways: 'd91e190fd13e14a7',
 	},
 	components: {
-		hudReadout: '89e8c935006c440a',
+		hudReadout: '6f661f0cae53432f',
 		button: '1673e469e2732636',
 		textBox: 'c7a596493c17425b',
 		freeSpinCounter: '558cdb2eef7db645',
