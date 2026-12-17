@@ -558,7 +558,7 @@ function jform(u,fd){return jsend(u,{method:'POST',body:fd});}
 const reg=src=>regions.find(r=>r.src===src);
 /* Sprite image URL. `_cb` (a change token set on upload) is appended so a
    re-uploaded file gets a fresh URL — no stale cached image after a recolour. */
-function spriteUrl(r){ return '/api/sprite?sheet='+encodeURIComponent(sheetName)
+function spriteUrl(r){ return '/api/sprite?sheet='+encodeURIComponent(activeSheet||sheetName)
   +'&file='+encodeURIComponent(r.src)+(r._cb?'&cb='+r._cb:''); }
 
 /* ---------- session persistence (refresh / restart survival) ----------
@@ -609,6 +609,7 @@ function restoreSession(s){
   setLayoutGlobals(s);
   if(s.allow_rotation!=null) $('rot').checked=!!s.allow_rotation;
   $('sheet').value=s.display_name||s.sheet||$('sheet').value;
+  sheetName=currentName();   // Save targets the typed name, not the sprites' folder
   const ld=s.loaded||{};
   loadedPath=ld.path||null; loadedDir=ld.dir||null; loadedName=ld.name||null; isProject=!!ld.is_project;
   loadedEtag=ld.etag||'';
@@ -1014,7 +1015,7 @@ function slaveFxGeom(cr,base){ cr.w=base.w; cr.h=base.h; cr.ow=base.ow; cr.oh=ba
 /* Reconcile a base's FX cells to the desired mode set: the server makes/removes
    the per-mode art copies; we add/refresh/drop the matching regions, then pack. */
 async function syncFxChildren(base, want){
-  const j=await jpost('/api/fx-sync',{sheet:sheetName,base_src:base.src,modes:[...want]});
+  const j=await jpost('/api/fx-sync',{sheet:activeSheet||sheetName,base_src:base.src,modes:[...want]});
   if(j.error){ const mm=$('uploadmsg'); mm.className='err'; mm.textContent=j.error; return; }
   if(!regions.includes(base)) return;   // base deleted / sheet cleaned while this was in flight
   // Drop children for de-selected modes, AND collapse any duplicate cells left
@@ -1127,12 +1128,12 @@ function deleteSel(){ const r=reg(sel); if(!r) return;
     // Direct child removal — drop the region and let the server delete its copy.
     const baseSrc=r.fx_of; regions=regions.filter(x=>x!==r);
     const base=reg(baseSrc);
-    if(base) jpost('/api/fx-sync',{sheet:sheetName,base_src:baseSrc,modes:[...fxModesOf(base)]}).catch(()=>{});
+    if(base) jpost('/api/fx-sync',{sheet:activeSheet||sheetName,base_src:baseSrc,modes:[...fxModesOf(base)]}).catch(()=>{});
   }else{
     // Removing a base takes its FX cells (+ their server copies) with it.
     const kill=new Set([r.src,...fxChildren(r).map(c=>c.src)]);
     regions=regions.filter(x=>!kill.has(x.src));
-    jpost('/api/fx-sync',{sheet:sheetName,base_src:r.src,modes:[]}).catch(()=>{});
+    jpost('/api/fx-sync',{sheet:activeSheet||sheetName,base_src:r.src,modes:[]}).catch(()=>{});
   }
   sel=null; render(); syncInspector(); markDirty(); }
 
@@ -1334,12 +1335,12 @@ function confirmClean(){
 /* ---------- upload ---------- */
 
 async function upload(){
-  const ns=$('sheet').value.trim()||'sheet';
-  if(ns!==activeSheet){ regions=[]; sel=null; clearCanvasDom(); activeSheet=ns; }  // new sheet => fresh canvas
-  sheetName=ns;
+  // Sprites on the canvas => add to THEIR folder (a typed rename is applied by Save).
+  const ns=(regions.length&&activeSheet)||$('sheet').value.trim()||'sheet';
+  if(ns!==activeSheet){ regions=[]; sel=null; clearCanvasDom(); activeSheet=ns; sheetName=ns; }  // new sheet => fresh canvas
   const files=$('files').files;
   if(!files.length){ $('uploadmsg').textContent='Pick some PNG/WebP files first.'; return; }
-  const fd=new FormData(); fd.append('sheet',sheetName);
+  const fd=new FormData(); fd.append('sheet',ns);
   for(const f of files) fd.append('file',f,f.name);
   $('uploadmsg').textContent='Uploading…';
   const j=await (await fetch('/api/upload',{method:'POST',body:fd})).json();
@@ -1361,7 +1362,7 @@ async function upload(){
       if(!isFx(ex) && fxChildren(ex).length){
         fxChildren(ex).forEach(c=>{ c.ow=s.w; c.oh=s.h; slaveFxGeom(c,ex); c._cb=Date.now();
           const ce=spriteEls[c.src]; if(ce) ce.img.src=spriteUrl(c); });
-        jpost('/api/fx-sync',{sheet:sheetName,base_src:ex.src,modes:[...fxModesOf(ex)]}).catch(()=>{});
+        jpost('/api/fx-sync',{sheet:activeSheet||sheetName,base_src:ex.src,modes:[...fxModesOf(ex)]}).catch(()=>{});
       }
       replaced++;
     } else { const nr={src:s.file,name:s.file.replace(/\.[^.]+$/,''),
@@ -1947,12 +1948,14 @@ async function runExport(destDir, baseEtag){
       ...(!isFx(r)&&r.pad_on?{pad_x:effPad(r).x,pad_y:effPad(r).y}:{})})),
     layout:{region_pad_x:padX,region_pad_y:padY,region_border_x:bordX,region_border_y:bordY}};
   if(destDir) body.dest_dir=destDir;
+  body.src_sheet=activeSheet||'';   // the folder the sprites are in; the server copies them over
   body.base_etag=baseEtag||'';
   const j=await jpost('/api/export',body);
   if(j.conflict) return onSaveConflict(j,destDir);
   if(j.error){ m.className='err'; m.textContent=j.error; return false; }
   loadedPath=j.manifest_path; loadedDir=j.output_dir; loadedName=j.name; isProject=true;
   loadedEtag=j.etag||'';
+  activeSheet=j.name||activeSheet;   // the sprites now live in the saved sheet's own folder
   updateReadouts();
   markDirty();          // loaded identity changed — persist it
   // A save can create a new sheet — surface it in the Sheets rail.
