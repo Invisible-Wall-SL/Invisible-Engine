@@ -1216,7 +1216,63 @@ def api_export(payload: dict) -> dict:
     with (_sheet_guard(sheet),
           _claim_scope("sheets", _sheet_key(dest) or sheet),
           _claim_scope("manifests", f"atlas_manifest_{sheet}.json")):
-        return _export(payload, dest)
+        staged = _adopt_sprites(payload, sheet)
+        res = None
+        try:
+            res = _export(payload, dest)
+        finally:
+            if not (isinstance(res, dict) and "written" in res):
+                # Refused or failed: the copies never leave staging.
+                _unadopt_sprites(staged)
+        for p, _old in staged:
+            _mirror(p)
+        return res
+
+
+def _adopt_sprites(payload: dict, sheet: str) -> list[tuple[Path, bytes | None]]:
+    """Copy the canvas's sprites into the saved name's own folder.
+
+    The page uploads into `sheet_src/<src_sheet>/` (the pile it uploaded to)
+    and the user may type another name before saving — or Save As a loaded
+    sheet. Each sheet owns its sprite copies, so Save copies every region
+    source the pile holds into `sheet_src/<sheet>/`; the canvas's sprite wins
+    over a same-named file already there. Local only: the caller undoes them
+    (`_unadopt_sprites`) unless the save lands, then mirrors them to R2.
+    Never touches the source folder. Returns each file written with its
+    previous bytes."""
+    src_sheet = safe_name(str(payload.get("src_sheet") or ""), "")
+    if not src_sheet or src_sheet == sheet:
+        return []
+    up = uploads_dir(sheet)     # hydrates sheet_src/ (both folders) first
+    src_dir = project_paths.resolve()["input_dir"] / src_sheet
+    staged: list[tuple[Path, bytes | None]] = []
+    try:
+        for r in payload.get("regions") or []:
+            name = str(r.get("src") or "") if isinstance(r, dict) else ""
+            if not name or name.startswith(".") or Path(name).name != name:
+                continue    # a bare file name only — no path out of the folder
+            frm, to = src_dir / name, up / name
+            if not frm.is_file():
+                continue
+            data = frm.read_bytes()
+            old = to.read_bytes() if to.is_file() else None
+            if old == data:
+                continue
+            to.write_bytes(data)
+            staged.append((to, old))
+    except Exception:
+        _unadopt_sprites(staged)    # a copy that fails halfway leaves nothing behind
+        raise
+    return staged
+
+
+def _unadopt_sprites(staged: list[tuple[Path, bytes | None]]) -> None:
+    """Undo `_adopt_sprites` in staging: restore what was there, drop the rest."""
+    for p, old in staged:
+        if old is None:
+            p.unlink(missing_ok=True)
+        else:
+            p.write_bytes(old)
 
 
 def _export(payload: dict, dest: Path) -> dict:
