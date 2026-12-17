@@ -22,7 +22,7 @@ import { adminAudit } from './db/schema';
 /** Actions that only read; they leave no audit row. */
 const READ_ONLY_ADMIN_ACTIONS: ReadonlySet<string> = new Set([
 	'loadSessions',
-	'bookOfDryRun',
+	'bookOfCensus',
 	'relinkCandidates',
 ]);
 

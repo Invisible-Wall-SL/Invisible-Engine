@@ -72,7 +72,7 @@
 	let key = $state('');
 	let name = $state('');
 	let clientKey = $state('');
-	let gameType = $state(data.createKinds[0]?.id ?? 'lines');
+	let gameType = $state(data.gameKinds[0]?.id ?? 'lines');
 	/** The Hold and Win template's Jackpots choice: the plain game with or without them. */
 	let holdAndWinJackpots = $state<HoldAndWinTemplateJackpots>('on');
 	/** The Hold and Win template's Base game: a lines game, the coin board only, or a lines game with
@@ -1178,7 +1178,7 @@
 					<label>
 						Game type
 						<select bind:value={gameType}>
-							{#each data.createKinds as k (k.id)}
+							{#each data.gameKinds as k (k.id)}
 								<option value={k.id}>{k.name}</option>
 							{/each}
 						</select>

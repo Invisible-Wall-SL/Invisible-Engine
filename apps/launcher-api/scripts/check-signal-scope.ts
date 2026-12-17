@@ -159,8 +159,8 @@ check(
 	engineSignalsForKind('holdAndWin').some((s) => s.key === 'potActivate'),
 );
 check(
-	'a Book-of project is not',
-	!engineSignalsForKind('bookOf').some((s) => s.capability !== undefined),
+	'a lines project (a Book-of game included) is not',
+	!engineSignalsForKind('lines').some((s) => s.capability !== undefined),
 );
 const POT_SIGNALS = ['potFill', 'potLand', 'potLevelUp', 'potStageUp', 'potFull', 'potActivate'];
 eq(
@@ -170,7 +170,7 @@ eq(
 );
 const keysOf = (entries: { key: string }[]): string[] => entries.map((s) => s.key);
 const ungated = keysOf(ENGINE_SIGNAL_CATALOG.filter((s) => s.capability === undefined));
-for (const kind of ['lines', 'ways', 'cluster', 'scatter', 'bookOf', 'myCustomKind', undefined]) {
+for (const kind of ['lines', 'ways', 'cluster', 'scatter', 'myCustomKind', undefined]) {
 	eq(
 		`${kind} with no add-on is offered the ungated signals only`,
 		keysOf(engineSignalsForKind(kind)),
@@ -194,19 +194,19 @@ eq(
 	everySignal,
 );
 eq(
-	'a Book-of project with the pots overlay gains the pot family only',
-	keysOf(engineSignalsForKind('bookOf', { potsOverlay: true })),
+	'a lines project with the pots overlay gains the pot family only',
+	keysOf(engineSignalsForKind('lines', { potsOverlay: true })),
 	keysOf(ENGINE_SIGNAL_CATALOG.filter((s) => s.capability !== 'holdAndWin')),
 );
 eq(
-	'a Book-of project with a Hold and Win bonus gains every family and keeps its own',
-	keysOf(engineSignalsForKind('bookOf', { holdAndWin: true })),
+	'a lines project with a Hold and Win bonus gains every family and keeps its own',
+	keysOf(engineSignalsForKind('lines', { holdAndWin: true })),
 	everySignal,
 );
 check(
 	'…but keeps the core signals and the platform jackpot (any kind)',
 	['win', 'enter', 'platformJackpotWin'].every((key) =>
-		engineSignalsForKind('bookOf').some((s) => s.key === key),
+		engineSignalsForKind('lines').some((s) => s.key === key),
 	),
 );
 eq(

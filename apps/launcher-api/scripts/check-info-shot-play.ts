@@ -184,15 +184,8 @@ for (const kind of INFO_SHOT_KINDS) {
 	);
 }
 check(
-	'the kinds with a script are the six slot kinds',
-	same([...INFO_SHOT_KINDS].sort(), [
-		'bookOf',
-		'cluster',
-		'holdAndWin',
-		'lines',
-		'scatter',
-		'ways',
-	]),
+	'the kinds with a script are the five slot kinds',
+	same([...INFO_SHOT_KINDS].sort(), ['cluster', 'holdAndWin', 'lines', 'scatter', 'ways']),
 );
 
 // ── 2. slots ────────────────────────────────────────────────────────────────────────────────────
@@ -241,26 +234,26 @@ check(
 	'a rule two captures could picture keeps one slot',
 	new Set(blocksOf(wildPlan)).size === blocksOf(wildPlan).length,
 );
-const book = play.planInfoShotSlots('bookOf', {
-	contract: {},
+const book = play.planInfoShotSlots('lines', {
+	contract: { grid: { expandingSymbol: { candidates: [] } } },
 	config: configOf('lines.bookOfThermopylae'),
 });
 check(
-	'bookOf with an expanding symbol: the expanding slot is there',
+	'a Book-of game (lines with an expanding symbol in its contract): the expanding slot is there',
 	book.slots.some((s) => s.block === 'expandingSymbol' && s.scenario === 'expanding'),
 	blocksOf(book),
 );
 check(
-	'bookOf without the pots overlay: the pots scenario is skipped, naming the missing contract path',
+	'a Book-of game without the pots overlay: the pots scenario is skipped, naming the missing contract path',
 	book.skipped.some((s) => s.scenario === 'pots' && /grid\.potsOverlay/.test(s.reason)),
 	book.skipped,
 );
-const bookPots = play.planInfoShotSlots('bookOf', {
+const bookPots = play.planInfoShotSlots('lines', {
 	contract: { grid: { potsOverlay: { pots: [{ id: 'red' }] } } },
 	config: { ...configOf('holdAndWin.pots') },
 });
 check(
-	'bookOf with the overlay in its contract and a pots rule: the pots slot is there',
+	'a lines game with the overlay in its contract and a pots rule: the pots slot is there',
 	blocksOf(bookPots).includes('pots'),
 	blocksOf(bookPots),
 );

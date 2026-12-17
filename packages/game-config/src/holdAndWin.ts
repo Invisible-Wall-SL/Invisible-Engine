@@ -896,9 +896,8 @@ export const respinIsOverlayBonus = (doc: GameConfigDoc): boolean =>
 export type RespinRouteKind =
 	'pot' | 'count' | 'pattern' | 'luckySpin' | 'randomMetre' | 'meter' | 'buy';
 
-/** The base kind dealt by the Hold and Win engine, and the one dealt by the book mock. */
+/** The base kind dealt by the Hold and Win engine. */
 const HOLD_AND_WIN_BASE = 'holdAndWin';
-const BOOK_BASE = 'bookOf';
 
 /**
  * Why a `route` to a respin mode would not be dealt in `doc`, whose base game is of kind `baseKind`,
@@ -911,7 +910,6 @@ const BOOK_BASE = 'bookOf';
  * - The count and a pattern count DROPPED value coins, so they need some to drop.
  * - A meter fills from a symbol landing on the base reels, which that base deals in its own
  *   vocabulary, so it is not dealt.
- * - The book mock sells only its own buy.
  * - Hold and Win symbols on the base strips of another kind are dealt by no mock.
  */
 export function respinRouteDealt(
@@ -922,8 +920,6 @@ export function respinRouteDealt(
 	if (baseKind === HOLD_AND_WIN_BASE) return undefined;
 	if (baseGameDealsHoldAndWin(doc))
 		return 'Hold and Win symbols land on the base reels of a game that is not a Hold and Win game, which no mock deals — take them off the base strips.';
-	if (route === 'buy' && baseKind === BOOK_BASE)
-		return "This game's mock sells only its own buy, so a buy cannot start a respin mode here.";
 	if (route === 'meter')
 		return 'A meter fills from a symbol landing on the base reels — make it a pot of the coin overlay.';
 	const coins = doc.coinOverlay?.drops?.table.some((entry) => 'coin' in entry);

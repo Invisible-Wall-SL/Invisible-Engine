@@ -29,6 +29,7 @@ import {
 	type Node,
 } from 'engine-flow-v2';
 import {
+	BOOK_OF_REFERENCE_SET,
 	getFullSceneSet,
 	TAP_ARM_AFTER_SIGNAL_PARAM,
 	TAP_TO_CONTINUE_PARAM,
@@ -73,7 +74,7 @@ for (const kind of SLOT_GAME_KINDS) {
 
 // 2. ---------------------------------------------------------------------------------------------
 console.log('2. the cloud shape is flagged, on the intro only');
-const BOOK_SCENES = getFullSceneSet('bookOf')?.scenes ?? [];
+const BOOK_SCENES = getFullSceneSet(BOOK_OF_REFERENCE_SET)?.scenes ?? [];
 check(
 	'the book-of scene set has the self-sufficient intro + outro',
 	[FS_INTRO, FS_OUTRO].every((id) => BOOK_SCENES.some((s) => s.id === id)),
@@ -168,7 +169,7 @@ const cloudShape = ({ onTapToStart = true } = {}): { doc: FlowDoc; shows: string
 	const errors = validated.filter((i) => i.severity === 'error');
 	const refusal = flowGateRefusal(
 		{ status: 'invalid', templateId: doc.templateId, errors },
-		'bookOf',
+		'lines',
 	);
 	check(
 		'the refusal message names the screen',
@@ -177,7 +178,7 @@ const cloudShape = ({ onTapToStart = true } = {}): { doc: FlowDoc; shows: string
 	);
 	check(
 		'allowInvalidFlow overrides it',
-		flowGateRefusal({ status: 'invalid', templateId: doc.templateId, errors }, 'bookOf', true) ===
+		flowGateRefusal({ status: 'invalid', templateId: doc.templateId, errors }, 'lines', true) ===
 			null,
 	);
 }

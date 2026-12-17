@@ -280,7 +280,6 @@ const platformJackpotFor = (gameKey, meta, channel) => {
 
 const MOCK_PROTOCOLS = new Set([
 	'lines',
-	'book',
 	'ways',
 	'cluster',
 	'scatter',
@@ -316,7 +315,7 @@ const fingerprintOf = (c) => JSON.stringify([c.protocol, c.cascade ?? null, c.gr
  * A game that sells a table (`sellsTable`: a runtime game, or a desktop build stamped
  * table-capable) keeps each session's bet table and whether its config carried the pots overlay
  * (`carrySession`): its client keeps the config it booted with, and a tab open when the project
- * gains or loses a buy would otherwise be priced by a table it never saw, and one open when a book
+ * gains or loses a buy would otherwise be priced by a table it never saw, and one open when a
  * game gains the overlay dealt drops and pot bonuses it cannot draw. A reload asks for `config` and
  * gets the new one. An unstamped desktop build's sessions are re-sent the config on their next
  * heartbeat, as before. A swap between the partner's wire and ours (`sameWire`) carries no config

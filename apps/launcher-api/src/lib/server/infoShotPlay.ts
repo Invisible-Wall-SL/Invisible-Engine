@@ -8,7 +8,6 @@ import {
 	type GameConfigDoc,
 } from 'game-config';
 
-import bookOf from '../../../../../scripts/info-shots/bookOf.json';
 import cluster from '../../../../../scripts/info-shots/cluster.json';
 import holdAndWin from '../../../../../scripts/info-shots/holdAndWin.json';
 import lines from '../../../../../scripts/info-shots/lines.json';
@@ -72,7 +71,6 @@ import { ENV } from './env';
  */
 
 const SCRIPTS: Record<string, InfoShotScript> = {
-	bookOf,
 	cluster,
 	holdAndWin,
 	lines,

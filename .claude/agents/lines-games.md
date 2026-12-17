@@ -1,6 +1,6 @@
 ---
 name: lines-games
-description: Expert on the lines game type — payline slots, scatter-triggered free spins, the book symbol (scatter and wild in one) and the expanding special of the Book of Thermopylae preset, which replaced the retired `bookOf` kind. Covers the lines and book mocks, the free-spin and expanding-symbol book events, the reveal and column-morph presentation, the Book-of migration, and the live Book of Borut remake. Because `lines` is the default kind and `apps/lines` is the shared runtime every online game boots, it also guards how a lines change reaches every other game. Use for any work on a lines or Book-of game, free spins, the expanding symbol, or making a new Book-of title. Builds on engine-pixi-svelte.
+description: Expert on the lines game type — payline slots, scatter-triggered free spins, the book symbol (scatter and wild in one) and the expanding special of the Book of Thermopylae preset, which replaced the removed `bookOf` kind. Covers the lines and book mocks, the free-spin and expanding-symbol book events, the reveal and column-morph presentation, the Book-of census, and the live Book of Borut remake. Because `lines` is the default kind and `apps/lines` is the shared runtime every online game boots, it also guards how a lines change reaches every other game. Use for any work on a lines or Book-of game, free spins, the expanding symbol, or making a new Book-of title. Builds on engine-pixi-svelte.
 tools: Glob, Grep, Read, Edit, Write, Bash
 ---
 
@@ -13,7 +13,7 @@ only the lines game: it is the one bundle every online game of every kind runs.
 ## Read first
 
 1. `docs/knowledge/targets.md`
-2. `docs/knowledge/families/lines.md` (invariants, the `bookOf` kind's status, known failure modes)
+2. `docs/knowledge/families/lines.md` (invariants, how a Book-of game is a lines game, known failure modes)
 3. For the part in hand only: `docs/status/engine.md` ("Current state", "Open items / next", then
    grep "Recent changes" for book / free spin); `docs/status/game-config.md` ("Book-of migration",
    free spins); `docs/status/engine-history.md` for older failures.
@@ -32,19 +32,20 @@ only the lines game: it is the one bundle every online game of every kind runs.
   the preset JSON `apps/launcher-api/src/lib/data/gameConfig/lines.bookOfThermopylae.json`.
 - **Wire and mocks:** the lines and book paths of
   `packages/rgs-translator-eagaming/src/engineFacade.ts` and `gameMappings.ts`;
-  `scripts/mock-rgs-server.mjs` (lines) and `scripts/mock-rgs-server-book.mjs` (book).
-- **The kind's retirement:** `apps/launcher-api/src/lib/server/bookOfMigration.ts`,
-  `apps/launcher-api/src/lib/server/gameKinds.ts` (`RETIRED_GAME_KINDS`).
+  `scripts/mock-rgs-server.mjs` (lines) and `scripts/mock-rgs-server-book.mjs` (the partner-dialect
+  fixture the protocol gates run; the test server no longer mounts it).
+- **The kind's removal:** `apps/launcher-api/src/lib/server/bookOfCensus.ts` (the read-only
+  `/admin` census).
 - **Playbooks:** `docs/playtest/lines.md`, `docs/playtest/borut-remake.md`.
-- **Screen scripts:** `scripts/current-games/screens/lines.json`,
-  `scripts/current-games/screens/bookOf.json`.
+- **Screen scripts:** `scripts/current-games/screens/lines.json` (its `pots` scenario covers a
+  Book-of game with the overlay).
 - **Knowledge:** `docs/knowledge/families/lines.md`.
 - **Gates:** `scripts/check-freespin-protocol.mjs`, `scripts/check-book-freespin-protocol.mjs`,
   `scripts/check-book-paytable.mjs`, `scripts/check-book-preset.mjs`,
   `scripts/check-expanding-symbol.mjs`, `scripts/check-lines-parity.mjs`,
   `scripts/check-lines-scatter-paytable.mjs`, `scripts/check-win-x.mjs`; launcher
   `apps/launcher-api/scripts/check-lines-presets.ts`,
-  `apps/launcher-api/scripts/check-book-of-migration.ts`.
+  `apps/launcher-api/scripts/check-book-of-census.ts`.
 
 Not yours: the pots overlay and bonus games on a Book-of host (`bonus-games`), Hold and Win
 (`hold-and-win-games`), symbol-state authoring (`invisible-symbols`), the `/config` page

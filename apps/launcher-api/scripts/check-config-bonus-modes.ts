@@ -420,11 +420,6 @@ console.log(
 		[],
 	);
 	check('on the Hold and Win kind nothing warns', undealtRouteWarnings(doc, 'holdAndWin'), []);
-	check(
-		'on a Book-of game, whose mock sells no authored bet mode, only the buy warns',
-		undealtRouteWarnings(doc, 'bookOf').map((w) => `${w.severity} ${w.path}`),
-		['warning coinOverlay.trigger.buy.0.mode'],
-	);
 	const metered = clone(routed);
 	metered.coinOverlay = {
 		...metered.coinOverlay!,
@@ -446,7 +441,7 @@ console.log(
 	);
 	check(
 		'it never blocks a save: no error among the issues',
-		undealtRouteWarnings(doc, 'bookOf').filter((w) => w.severity === 'error'),
+		undealtRouteWarnings(doc, 'lines').filter((w) => w.severity === 'error'),
 		[],
 	);
 	check(
@@ -454,7 +449,7 @@ console.log(
 		Object.entries(samples).flatMap(([project, raw]) =>
 			undealtRouteWarnings(
 				normalizeGameConfigDoc(raw)!,
-				project.startsWith('hw-') ? 'holdAndWin' : 'bookOf',
+				project.startsWith('hw-') ? 'holdAndWin' : 'lines',
 			).map((w) => `${project} ${w.path}`),
 		),
 		[],

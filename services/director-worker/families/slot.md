@@ -16,7 +16,7 @@ does what.
 ### lines (and the Book of Thermopylae preset)
 - Pays runs of one symbol left to right along fixed paylines; scatters pay anywhere and can start
   free spins; a wild substitutes on lines.
-- The Book of Thermopylae preset (and an older project still marked `bookOf`) is a lines game
+- The Book of Thermopylae preset is a lines game
   whose book symbol is both scatter and wild, with an expanding special symbol in free spins. The
   book reveal and the column morph are presentation you may re-skin; the expanding rule is math.
 

@@ -61,8 +61,8 @@ keeping, so a restart makes a job `unknown` and the launcher submits it again (A
 
 ## Info shots (`mode: 'infoShots'`, Phase 6B)
 
-A `/play` body with `mode: 'infoShots'` plays `scripts/info-shots/<kind>.json` (lines, bookOf,
-holdAndWin, cluster, scatter, ways; their own files, the regression screens are untouched) and takes
+A `/play` body with `mode: 'infoShots'` plays `scripts/info-shots/<kind>.json` (lines, holdAndWin,
+cluster, scatter, ways; their own files, the regression screens are untouched) and takes
 one picture per `put.shots[]` entry `{ scenario, screen, block, key, url }`, where `block` is the
 info rule the picture illustrates. A play without `mode` is Director's play, unchanged; an unknown
 `mode`, a shot without `block` or an empty `shots` list is refused with 400.

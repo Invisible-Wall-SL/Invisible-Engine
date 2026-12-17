@@ -53,9 +53,8 @@ overlay add-on.
 3. Pick a **Game type**. The list is the same union the `/admin` create-project
    action offers — the built-in scene sets (`lines`, `ways`, `cluster`,
    `scatter`, `holdAndWin`, `match3`, `arcade`, `card`) plus any author-created custom kinds. The game type seeds
-   the project's starting layout template. **Book of** is no longer a game type of its own (its
-   existing projects keep it until they are moved to lines): a Book-of game is a **Lines** game with
-   the expanding symbol.
+   the project's starting layout template. There is no **Book of** game type: a Book-of game is a
+   **Lines** game with the expanding symbol.
    - **Lines** shows a **Preset** dropdown: _None — the lines template_ (the default) or **Book of
      Thermopylae** — a copy of the captured Book of Thermopylae: 5×3, ten lines, the book `S` as
      scatter and wild, the captured paytable, the expanding symbol's weights and thresholds, +10 on a
@@ -989,7 +988,8 @@ graduate later; its R2 authoring data carries over.
   restart). This is a test/preview surface, not a real-money deploy. See
   [`test-server.md`](test-server.md).
 - **The pots overlay is dealt on every host.** The test server's mock deals the overlay over a
-  `book`, `lines`, `ways`, `cluster`, `scatter` or Hold and Win game (a stepped board excepted). On a
+  `lines` (Book-of games included), `ways`, `cluster`, `scatter` or Hold and Win game (a stepped
+  board excepted). On a
   Hold and Win game a pot starts one of its own respin modes, or an approximate free spins (plain
   line spins on its board).
 - **Pots overlay on a Hold and Win game:** a project created before 2026-10-09 (or a sample) already

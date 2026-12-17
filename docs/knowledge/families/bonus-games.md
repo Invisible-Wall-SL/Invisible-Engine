@@ -136,9 +136,9 @@ Owner agent: `bonus-games`.
 - **Playbooks:** `docs/playtest/borut-pots-sample.md` (never touch the live remake) and the 7c
   report `docs/playtest/bonus-games-7c.md`, driven by `scripts/playtest/sample-play.mjs`.
 - **Screens:** add-ons have no screen script of their own. The host kind's script covers them:
-  `scripts/current-games/screens/bookOf.json` has a `pots` scenario (`requires: grid.potsOverlay`,
-  fixture `cg-bookof-pots`), and `scripts/current-games/screens/holdAndWin.json` covers pot meters.
-  `lines.json` has no pots scenario and no script plays a spins bonus mode: a gap.
+  `scripts/current-games/screens/lines.json` has a `pots` scenario (`requires: grid.potsOverlay`,
+  fixture `cg-book-pots`), and `scripts/current-games/screens/holdAndWin.json` covers pot meters.
+  No script plays a spins bonus mode: a gap.
 - **A reviewer looks at:** digests unmoved, a no-block project unchanged, the import report, and the
   pot drain / bonus entry order at real clock (the container renders at ~4 fps).
 

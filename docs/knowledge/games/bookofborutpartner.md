@@ -38,8 +38,8 @@ Owner agent: `lines-games` ([family](../families/lines.md)).
   (same art and flow, but against our mock).
 - Current games: rendered from its snapshot. With no manifest entry the harness deals it a
   contract derived from its kind (`contractFor` in `scripts/current-games/lib/plan.mjs`) and plays
-  the kind's script ([`bookOf.json`](../../../scripts/current-games/screens/bookOf.json) for
-  `bookOf`); no `pots` scenario.
+  the kind's script ([`lines.json`](../../../scripts/current-games/screens/lines.json)); its `pots`
+  scenario is skipped, as the contract has no overlay.
 - Money: `pnpm check:rgs`. The partner node itself: the replay checks owed in
   [play4fun-protocol](../../reference/play4fun-protocol.md#checks-owed-on-the-live-node).
 

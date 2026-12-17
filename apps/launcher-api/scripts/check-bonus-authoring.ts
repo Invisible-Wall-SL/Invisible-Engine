@@ -607,16 +607,14 @@ await check('a bought round plays 4 cluster spins on its 7×7 grid', async () =>
 	);
 });
 
-await check('a Hold and Win or Book-of game refuses it; the coin count may not start it', () => {
+await check('a Hold and Win game refuses it; the coin count may not start it', () => {
 	assert(authored, 'nothing authored');
-	for (const kind of ['holdAndWin', 'bookOf']) {
-		same(
-			spinsModeKindIssues(authored, kind).map((i) => [i.path, i.severity]),
-			[[`modes.${SPINS}.spins`, 'error']],
-			kind,
-		);
-		assert(spinsGamesRefusal(kind), `${kind}: no refusal for the Add button`);
-	}
+	same(
+		spinsModeKindIssues(authored, 'holdAndWin').map((i) => [i.path, i.severity]),
+		[[`modes.${SPINS}.spins`, 'error']],
+		'holdAndWin',
+	);
+	assert(spinsGamesRefusal('holdAndWin'), 'holdAndWin: no refusal for the Add button');
 	same(spinsGamesRefusal('lines'), undefined, 'lines adds one');
 	const counted = clone(authored);
 	counted.coinOverlay!.trigger!.count = { min: 6, roles: ['coin'], mode: SPINS };
@@ -765,7 +763,7 @@ await check(
 
 await check("a Hold and Win or Book-of source's base game is not offered, nor added", async () => {
 	const plain = template('holdAndWin.plain');
-	for (const kind of ['holdAndWin', 'bookOf']) {
+	for (const kind of ['holdAndWin']) {
 		same(
 			importableFeatures(plain, kind)[0],
 			{

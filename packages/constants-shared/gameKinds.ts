@@ -19,7 +19,6 @@ export const SLOT_GAME_KINDS = [
 	'ways',
 	'cluster',
 	'scatter',
-	'bookOf',
 	'holdAndWin',
 ] as const;
 

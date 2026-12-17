@@ -34,7 +34,8 @@ ever breaks a game that already ships.
 ## Game kinds and families
 
 The one list is `packages/constants-shared/gameKinds.ts`. The slot kinds are lines, ways, cluster,
-scatter and holdAndWin; `bookOf` is retired and is now Lines with the Book of Thermopylae preset.
+scatter and holdAndWin; a Book-of game is Lines with the Book of Thermopylae preset (the `bookOf`
+kind was removed in book-feature Phase 7).
 The non-slot kinds are match3 and arcade. Add-ons on any slot: the pots overlay and bonus games.
 Each family sees only its own tools (`FAMILY_TOOLS` in `apps/launcher-api/src/lib/roles.ts`).
 Owners: `docs/knowledge/owners.json`.

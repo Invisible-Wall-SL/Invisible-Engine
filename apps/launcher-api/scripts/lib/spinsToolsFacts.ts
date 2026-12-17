@@ -22,6 +22,7 @@ import {
 	HOLD_AND_WIN_PRESETS,
 	HOLD_AND_WIN_TEMPLATES,
 	addPotsOverlay,
+	bookOfThermopylaePreset,
 	flowAddOnsOf,
 	normalizeGameConfigDoc,
 	potsOverlayOf,
@@ -69,7 +70,7 @@ export const AUTHORED_WIN_TEXT: WinTextDoc = {
 /** Every current doc the gate holds byte-identical: [name, kind, doc]. */
 export function currentDocs(): [string, string, GameConfigDoc | null][] {
 	const lines = normalize(gameConfigDefaultFor('lines'));
-	const book = normalize(gameConfigDefaultFor('bookOf'));
+	const book = normalize(bookOfThermopylaePreset());
 	const borut = withOverlay(book, 'threePots');
 	const pots = potsOverlayOf(borut)!;
 	setOverlayPots(borut, {
@@ -81,7 +82,7 @@ export function currentDocs(): [string, string, GameConfigDoc | null][] {
 		['lines', 'lines', lines],
 		['ways', 'ways', normalize(gameConfigDefaultFor('ways'))],
 		['cluster', 'cluster', normalize(gameConfigDefaultFor('cluster'))],
-		['free spins (bookOf)', 'bookOf', book],
+		['a Book-of game', 'lines', book],
 		...Object.entries(HOLD_AND_WIN_PRESETS).map(([id, doc]): [string, string, GameConfigDoc] => [
 			`hw-${id}-sample`,
 			'holdAndWin',
@@ -95,7 +96,7 @@ export function currentDocs(): [string, string, GameConfigDoc | null][] {
 		...(['threePots', 'potsToFreeSpins'] as PotsOverlayPresetId[]).map(
 			(id): [string, string, GameConfigDoc] => [`lines + ${id}`, 'lines', withOverlay(lines, id)],
 		),
-		['borut-pots-sample', 'bookOf', borut],
+		['borut-pots-sample', 'lines', borut],
 	];
 }
 
