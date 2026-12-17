@@ -138,6 +138,13 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-17 — **`check-all` shards no longer time out on a slow runner with every claim holding.**
+  The by-index split put five of the six slowest checks (frame-rig, screen-fx, shader-compile and
+  the two sheet-rig mutation checks) in one shard, which took ~1,350 s against the others' ~700 s;
+  on a slow runner `sheet-rig-arranged` and `sheet-rig-update` passed 300 s and failed PRs, `main`
+  and dependabot alike. `scripts/check-all.mjs` now deals its `HEAVY` list across the shards first
+  (two each) and starts them before the quick checks, and those two plus `shader-compile` (up to
+  282 s) get the 10-minute limit. A check that grows that slow joins `HEAVY` with its CI average.
 - 2026-12-04 — **The test server's watch paths missed most of what its image copies.** Its
   Dockerfile copies every `scripts/mock-*.mjs` and two `packages/engine-mechanics` files, but
   Railway watched `scripts/mock-rgs-server*.mjs` only, so #2081 (`mock-holdandwin-engine.mjs`)

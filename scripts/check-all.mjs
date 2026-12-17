@@ -121,7 +121,28 @@ const TIMEOUTS = {
 	// The frame-to-rig maths with its red-first claims, CPU-bound: 250–290 s on a CI runner beside the
 	// other checks, and past the 300 s default on an unrelated change with no claim failing.
 	'tools/rigger-spike/frame-rig.mjs': 10 * 60_000,
+	// Each guard's planted mutants, every one a fresh bundle and a full guard run: 120–293 s on a CI
+	// runner when they pass, past the 300 s default with all mutants red (2026-12-17).
+	'tools/rigger-spike/sheet-rig-arranged.mjs': 10 * 60_000,
+	'tools/rigger-spike/sheet-rig-update.mjs': 10 * 60_000,
+	// Up to 282 s on a CI runner (2026-12), with nothing failing.
+	'tools/fx-spike:shader-compile': 10 * 60_000,
 };
+
+/**
+ * The slowest checks, slowest first (CI averages, 2026-12: 330, 255, 225, 220, 220, 180 s). The
+ * by-index split put five of them in one shard, where they shared the 2-core runner and that shard
+ * took ~1,350 s against the others' ~700 s. `--shard` deals these out first (1, 2, 3, 3, 2, 1) and the
+ * rest by index, and every run starts them before the quick ones.
+ */
+const HEAVY = [
+	'tools/rigger-spike/frame-rig.mjs',
+	'tools/fx-spike:screen-fx',
+	'tools/fx-spike:shader-compile',
+	'tools/rigger-spike/sheet-rig-update.mjs',
+	'tools/rigger-spike/sheet-rig-arranged.mjs',
+	'scripts/check-character-sheet.mjs',
+];
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -361,12 +382,15 @@ function lintGatedIds(checks) {
 }
 
 const all = discover();
-const stale = [...Object.keys(SKIP), ...Object.keys(ARGS), ...Object.keys(TIMEOUTS)].filter(
-	(id) => !all.some((c) => c.id === id) && !existsSync(join(ROOT, id)),
-);
+const stale = [
+	...Object.keys(SKIP),
+	...Object.keys(ARGS),
+	...Object.keys(TIMEOUTS),
+	...HEAVY,
+].filter((id) => !all.some((c) => c.id === id) && !existsSync(join(ROOT, id)));
 if (stale.length > 0) {
 	console.error(
-		`SKIP/ARGS/TIMEOUTS name checks that no longer exist — delete them:\n  ${stale.join('\n  ')}`,
+		`SKIP/ARGS/TIMEOUTS/HEAVY name checks that no longer exist — delete them:\n  ${stale.join('\n  ')}`,
 	);
 	process.exit(1);
 }
@@ -391,8 +415,16 @@ if (flag('--exclude-lint')) {
 const shard = opt('--shard');
 if (shard) {
 	const [i, n] = shard.split('/').map(Number);
-	selected = selected.filter((_, idx) => idx % n === i - 1);
+	const heavyShard = (idx) => (idx % (2 * n) < n ? idx % (2 * n) : 2 * n - 1 - (idx % (2 * n)));
+	const heavy = selected.filter((c) => HEAVY.includes(c.id));
+	heavy.sort((a, b) => HEAVY.indexOf(a.id) - HEAVY.indexOf(b.id));
+	const rest = selected.filter((c) => !HEAVY.includes(c.id));
+	selected = [
+		...heavy.filter((_, idx) => heavyShard(idx) === i - 1),
+		...rest.filter((_, idx) => idx % n === i - 1),
+	];
 }
+selected.sort((a, b) => Number(HEAVY.includes(b.id)) - Number(HEAVY.includes(a.id)));
 
 if (flag('--list')) {
 	for (const c of selected)
