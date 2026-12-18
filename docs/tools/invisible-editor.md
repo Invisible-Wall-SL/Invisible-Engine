@@ -233,6 +233,12 @@ To start from something:
   - **⋯:** **↻ Reset HUD to default** (once the layout has a HUD; it asks before it replaces
     the HUD), **⇕ Reserve rows for board expansion** (when it applies, below) and
     **⧉ Save as new game kind…**.
+- **Pieces drawn built in.** While the game draws a Hold and Win piece with its own code because
+  the layout has no screen for it (the respin counter, a popup's banner, the pots, the letters,
+  the wheel…), a warning at the top of the Screens list counts them; its ⓘ names each one.
+  **Add to layout** adds them all, each at its place in the screen order and drawing the built-in
+  exactly, so nothing changes in play until you restyle one. A screen you deleted is not counted:
+  its built-in already stays off. Publish afterwards so the game draws them from your layout.
 - **Add missing screens** appears when the game defines screens the current
   layout lacks. Each added screen goes in at its place in the game's own screen order,
   not at the end of the list. A project created before its kind's template existed (for
