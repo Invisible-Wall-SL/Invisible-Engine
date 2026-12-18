@@ -203,8 +203,8 @@ operator's wallet, never from an App Store or Google Play purchase. So the store
 2. **Session start in a native app.** On the web the operator's page passes the session (`sid`); a
    native app has no operator page. The partner must give us a login or session endpoint.
 3. **The pack wire** is still the partner's to agree (the open questions in the backend brief). The
-   brief's rule "a bonus pack's tier is strictly higher" predates the owner's 2026-12-11 rule "same
-   price or lower" that the mock now follows; the brief should be updated before it is agreed.
+   brief's rule "a bonus pack's tier is strictly higher" is confirmed (owner, 2026-12-18) and the mock
+   follows it.
 4. **One app per game, or one app with many games?** Changes packaging and store listings.
 5. **Mac for iOS builds:** a cloud macOS runner (GitHub Actions) is assumed; confirm.
 6. **Data updates over the air** (§8) — wanted or not, e.g. new tiers or art without a store build.
