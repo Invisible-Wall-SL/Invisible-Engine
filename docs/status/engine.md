@@ -639,6 +639,13 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-18 — **A boot answered by a page is a failed boot.** `requestAuthenticate` did not call
+  `httpFailure`, so an edge's 403 or challenge page at boot came back as a session with balance 0
+  and the placeholder bet ladder, with no error shown. It now returns the engine's error shape (the
+  error modal, through `Authenticate.svelte`), as a bet and an end of round already did. Gate:
+  `check:connection` §11, three new checks. Found by the runtime and publish-chain stability audit,
+  whose other findings (two rated high, neither gated) are open:
+  [report](../reports/2026-12-18-runtime-and-publish-stability.md).
 
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md): the `bookOf` kind is
   gone** — merges only once the `/admin` Book-of census is clear
