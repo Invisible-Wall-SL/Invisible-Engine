@@ -19,7 +19,7 @@
 		"pixi.js": "8.23.0"
 	},
 	"devDependencies": {
-		"eslint": "10.15.0",
+		"eslint": "10.16.0",
 		"eslint-config-custom": "workspace:*",
 		"pixi.js": "8.23.0",
 		"typescript": "6.0.3"
