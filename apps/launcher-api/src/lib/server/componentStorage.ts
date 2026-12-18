@@ -761,8 +761,13 @@ const VERSION_SNAPSHOT_KEY = /\.v\d+\.json$/;
  * Cross-project enumeration walks the `editor/` prefix and matches the
  * `editor/<projectKey>/components/<id>.json` shape — no project registry needed.
  * Malformed entries are skipped, never thrown.
+ *
+ * `projectSlugs` is the caller's reach, as the stored folder segment (`r2Slug(project.key)`): a
+ * project outside it is never read. `null` is every project, for an admin.
  */
-export async function listAllComponents(): Promise<AuthoredComponentEntry[]> {
+export async function listAllComponents(
+	projectSlugs: ReadonlySet<string> | null,
+): Promise<AuthoredComponentEntry[]> {
 	const out: AuthoredComponentEntry[] = [];
 	for (const def of await listFromPrefix(sharedComponentsPrefix)) {
 		out.push({ projectKey: null, def });
@@ -776,6 +781,7 @@ export async function listAllComponents(): Promise<AuthoredComponentEntry[]> {
 	for (const key of keys) {
 		const match = PROJECT_COMPONENT_KEY.exec(key);
 		if (!match) continue;
+		if (projectSlugs && !projectSlugs.has(match[1])) continue;
 		const def = await readComponent(key);
 		if (def) out.push({ projectKey: match[1], def });
 	}
