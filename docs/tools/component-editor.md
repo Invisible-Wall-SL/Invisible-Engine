@@ -242,6 +242,14 @@ copy of a built-in — but nothing in *your* copy reads them, so the instance pa
 one). Bind a node to one of them by hand and it is offered again. **If an instance
 control still does nothing, the node is not bound** — expose or bind it.
 
+**A HUD Readout styles its two texts on the instance.** Its Caption and Value are coded parts,
+not text nodes, so they cannot be exposed. Their options are already on every placement, in the
+**Caption** and **Value** groups: fill, size, font, font weight, outline colour and width, align,
+vertical align, box width, box height, box padding and **auto-fit font to box**. A blank field
+inherits the readout's shared style. A blank **box width** means the readout's **align width**
+(the background's width), so ticking auto-fit alone shrinks a long amount to stay inside the
+background. Vertical align needs a box height.
+
 ### 3b. Drive a node from a number (Bind to value)
 
 **Bind to param** sets a field once per placement. **Bind to value** makes a node follow a

@@ -10,6 +10,7 @@
 		resolveLayoutInstanceParams,
 		resolveOverrideTextStyle,
 		resolveTransform,
+		readoutTextLayout,
 		textBoxContentWidth,
 		textBoxContentHeight,
 		textBoxPlacement,
@@ -19,6 +20,7 @@
 		type ComponentDef,
 		type FontCatalog,
 		type LayoutNode,
+		type ReadoutTextPart,
 		type ResolvedTransform,
 		type Scene,
 		type TextStyle as LayoutTextStyle,
@@ -254,6 +256,16 @@
 		boxHeight: number | undefined;
 		padding: number | undefined;
 		autoFit: boolean;
+		/** Set on a HUD readout's Caption / Value part: which text it is and the instance params
+		 * that style it, so the render reads them through `readoutTextLayout` like the game. */
+		readout?: { part: ReadoutTextPart; params: Record<string, unknown> };
+	}
+
+	/** The readout text a coded HUD part draws, or `undefined` for any other bind. */
+	function readoutPartOf(component: string): ReadoutTextPart | undefined {
+		if (component === 'HudCaption') return 'caption';
+		if (component === 'HudValue') return 'value';
+		return undefined;
 	}
 
 	/** Resolve a text node's effective box (bound `boxWidth`/`boxHeight`/`padding`/`autoFit`
@@ -357,7 +369,13 @@
 		if (typeof params.fontFamily === 'string') paramStyle.fontFamily = params.fontFamily;
 		if (typeof params.fontSize === 'number') paramStyle.fontSize = params.fontSize;
 		if (typeof params.fill === 'number') paramStyle.fill = params.fill;
-		const style = { fontFamily: HUD_DEFAULT_FONT, ...paramStyle, ...ov?.style };
+		// A readout's Caption / Value read their own `caption*` / `value*` keys over the shared
+		// ones, and may sit in a text box — the game's reading, not a second copy of it.
+		const part = readoutPartOf(n.bind.component);
+		const readout = part ? readoutTextLayout(part, params, undefined) : undefined;
+		const style = readout
+			? { ...readout.style, ...ov?.style }
+			: { fontFamily: HUD_DEFAULT_FONT, ...paramStyle, ...ov?.style };
 		const key = n.preview?.textParam;
 		const paramText = key ? hudParamValue(params[key]) : null;
 		const fallback =
@@ -372,11 +390,12 @@
 			chain,
 			text: paramText ?? ov?.text ?? fallback ?? n.label ?? '',
 			style,
-			// HUD bind anchors are containers, never a boxed text (box mode is text-only).
-			boxWidth: undefined,
-			boxHeight: undefined,
-			padding: undefined,
-			autoFit: false,
+			// Only a readout text can be boxed; every other HUD bind anchor is a plain text.
+			boxWidth: readout?.box?.width,
+			boxHeight: readout?.box?.height,
+			padding: readout?.box?.padding,
+			autoFit: readout?.box?.autoFit ?? false,
+			...(part ? { readout: { part, params } } : {}),
 		};
 	}
 
@@ -657,7 +676,8 @@
 			scene,
 			chain,
 			text,
-			style: rawStyle,
+			style: targetStyle,
+			readout,
 			boxWidth: tBoxWidth,
 			boxHeight: tBoxHeight,
 			padding: tPadding,
@@ -681,9 +701,23 @@
 			// A boxed text node wraps its glyphs to the box width + aligns them within it
 			// (mirroring the runtime `<TextBox>` via the SAME shared helpers), so alignment is
 			// visible and nothing stretches. A box-less node keeps its raw style (parity).
-			// Box mode is TEXT-ONLY (the target's box already resolves bound `boxWidth`/`boxHeight`
-			// params for a Text Box component instance; HUD anchors report undefined).
-			const boxW = node.kind === 'text' && typeof tBoxWidth === 'number' ? tBoxWidth : 0;
+			// The target's box already resolves bound `boxWidth`/`boxHeight` params for a Text Box
+			// component instance and a readout text's own box; other HUD anchors report undefined.
+			// A readout text takes its anchor, align and edge offset from the game's own reading.
+			const readoutLayout = readout
+				? readoutTextLayout(readout.part, readout.params, leafT.anchor)
+				: undefined;
+			const rawStyle = readoutLayout
+				? {
+						...targetStyle,
+						align: readoutLayout.style.align,
+						verticalAlign: readoutLayout.style.verticalAlign,
+					}
+				: targetStyle;
+			const anchorX = readoutLayout?.anchor.x ?? leafT.anchor?.x ?? 0;
+			const anchorY = readoutLayout?.anchor.y ?? leafT.anchor?.y ?? 0;
+			const boxW =
+				(node.kind === 'text' || readout) && typeof tBoxWidth === 'number' ? tBoxWidth : 0;
 			const boxed = boxW > 0;
 			const boxH = tBoxHeight;
 			const pad = boxed ? Math.max(0, tPadding ?? 0) : 0;
@@ -774,8 +808,8 @@
 					boxWidth: boxW,
 					boxHeight: boxH,
 					padding: pad,
-					anchorX: leafT.anchor?.x ?? 0,
-					anchorY: leafT.anchor?.y ?? 0,
+					anchorX,
+					anchorY,
 					align: rawStyle?.align,
 					verticalAlign: rawStyle?.verticalAlign,
 					measuredWidth: natW,
@@ -784,7 +818,8 @@
 				m = matMul(m, [1, 0, 0, 1, place.offsetX, place.offsetY]);
 				obj.anchor.set(0, 0);
 			} else {
-				obj.anchor.set(leafT.anchor?.x ?? 0, leafT.anchor?.y ?? 0);
+				if (readoutLayout?.offsetX) m = matMul(m, [1, 0, 0, 1, readoutLayout.offsetX, 0]);
+				obj.anchor.set(anchorX, anchorY);
 			}
 			obj.setFromMatrix(new Matrix(m[0], m[1], m[2], m[3], m[4], m[5]));
 			obj.alpha = alpha;

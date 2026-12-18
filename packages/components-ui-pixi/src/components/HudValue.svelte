@@ -2,14 +2,12 @@
 	import { Tween } from 'svelte/motion';
 
 	import { Anchor, Container } from 'pixi-svelte';
-	import { WHITE } from 'constants-shared/colors';
 	import { stateModal } from 'state-shared';
-	import { CatalogText, getComponentParams } from 'engine-layout/svelte';
+	import { ReadoutText, getComponentParams } from 'engine-layout/svelte';
 	import type { ResolvedTransform } from 'engine-layout';
 	import { numberToCurrencyString, bookEventAmountToCurrencyString } from 'utils-shared/amount';
 
 	import { getContext } from '../context';
-	import { UI_BASE_FONT_SIZE } from '../constants';
 
 	/**
 	 * Value slice of the split HUD readout (§14.3 "separate coded parts").
@@ -18,11 +16,11 @@
 	 * balance/bet → `numberToCurrencyString`), the `svelte/motion` count-up `Tween`,
 	 * and the `bet`-only tap-to-open-bet-menu interactivity (disabled mid-spin).
 	 *
-	 * Honors the bind node's `transform.anchor` (the editor's alignment knob) so a
-	 * re-anchored Value node lands the SAME in-game as it previews; defaults to
-	 * `{0.5,0}` — mirroring `UiLabel`'s `y: UI_BASE_FONT_SIZE` value `Text` origin —
-	 * so the built-in `hudReadout` def (value `y:45`) is byte-identical. Reads the
-	 * engine param context the `<ComponentInstance>` provides.
+	 * `<ReadoutText>` draws it from the instance's `value*` params (font, fill, outline, align,
+	 * and the text box with auto-fit). It honors the bind node's `transform.anchor` (the
+	 * editor's alignment knob), defaulting to `{0.5,0}` — mirroring `UiLabel`'s
+	 * `y: UI_BASE_FONT_SIZE` value `Text` origin — so an instance that sets none of them
+	 * renders as the coded label did.
 	 */
 	const { transform }: { transform?: ResolvedTransform } = $props();
 
@@ -60,33 +58,6 @@
 		valueTween.set(liveValue ?? 0, { duration: countUp ? 500 : 0 });
 	});
 	const value = $derived(liveValue === undefined ? '' : formatValue(valueTween.current));
-
-	// Per-text `value*` keys (v2) win over the SHARED key, which wins over the coded
-	// base — so the value can be styled independently of the caption, while older
-	// instances (shared keys only) render unchanged.
-	const style = $derived({
-		fontFamily: stringParam('valueFontFamily') ?? stringParam('fontFamily') ?? 'proxima-nova',
-		fontSize: numberParam('valueFontSize') ?? numberParam('fontSize') ?? UI_BASE_FONT_SIZE,
-		fill: numberParam('valueFill') ?? numberParam('fill') ?? WHITE,
-	});
-
-	// Per-instance horizontal ALIGN (v3): `valueAlign` left/centre/right drives the text
-	// anchor AND its offset within `alignWidth` (the readout's background box), so a
-	// dropdown left/right-aligns the value to the background with NO manual positioning.
-	// Unset ⇒ inherit the node's manual transform anchor (back-compat); `anchor.y` honoured.
-	const align = $derived(stringParam('valueAlign'));
-	const halfW = $derived((numberParam('alignWidth') ?? 0) / 2);
-	const anchorX = $derived(
-		align === 'left'
-			? 0
-			: align === 'right'
-				? 1
-				: align === 'center'
-					? 0.5
-					: (transform?.anchor?.x ?? 0.5),
-	);
-	const offsetX = $derived(align === 'left' ? -halfW : align === 'right' ? halfW : 0);
-	const anchor = $derived({ x: anchorX, y: transform?.anchor?.y ?? 0 });
 
 	// The instance's ACTION press, when it has one. `<ComponentInstance>` defines an `onpress` param
 	// only where the resolved `action` names a registered action feed, and that function already
@@ -135,8 +106,8 @@
 		cursor={disabled ? 'not-allowed' : 'pointer'}
 		onpointerup={onpress}
 	>
-		<CatalogText x={offsetX} {anchor} text={value} {style} />
+		<ReadoutText part="value" text={value} anchor={transform?.anchor} />
 	</Container>
 {:else}
-	<CatalogText x={offsetX} {anchor} text={value} {style} />
+	<ReadoutText part="value" text={value} anchor={transform?.anchor} />
 {/if}

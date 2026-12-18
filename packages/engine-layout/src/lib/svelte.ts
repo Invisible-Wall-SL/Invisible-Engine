@@ -20,6 +20,7 @@ import FlowV2Mount, {
 } from './FlowV2Mount.svelte';
 import type { CinematicNodeDrive, CinematicNodeDriver } from './cinematicNodeContext';
 import CatalogText, { type Props as CatalogTextProps } from './CatalogText.svelte';
+import ReadoutText, { type Props as ReadoutTextProps } from './ReadoutText.svelte';
 import Repeater, { type Props as RepeaterProps } from './Repeater.svelte';
 import BuyFeatureScreen, { type Props as BuyFeatureScreenProps } from './BuyFeatureScreen.svelte';
 import ConfirmDialog, { type Props as ConfirmDialogProps } from './ConfirmDialog.svelte';
@@ -39,6 +40,7 @@ export {
 	FlowFade,
 	FlowV2Mount,
 	CatalogText,
+	ReadoutText,
 	Repeater,
 	BuyFeatureScreen,
 	ConfirmDialog,
@@ -62,6 +64,7 @@ export type {
 	CinematicNodeDrive,
 	CinematicNodeDriver,
 	CatalogTextProps,
+	ReadoutTextProps,
 	RepeaterProps,
 	BuyFeatureScreenProps,
 	ConfirmDialogProps,
