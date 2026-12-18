@@ -83,8 +83,30 @@ A new publish target, **📱 Native**, next to ☁ Publish / 📦 Deliver:
    schema version the runtime was built for.
 3. Pack it as `game.pak` (a versioned, hashed archive with a manifest) and drop it into the iOS and
    Android projects as app resources.
-4. CI builds and signs: Android on a Linux runner (Gradle + NDK); iOS on a **macOS runner** (Xcode).
-   Signing keys live in CI secrets only (hard rule 1).
+4. CI builds, signs and hands the app to testing (§4a). Signing keys live in CI secrets only (hard
+   rule 1).
+
+### 4a. Build and test route (owner, 2026-12-18)
+
+No Mac is needed on anyone's desk. Every native build runs in CI, triggered from the launcher's
+📱 Native publish or from a pull request, like today's checks:
+
+| Step | Android | iOS |
+|---|---|---|
+| Build | GitHub Actions **Linux** runner (Gradle + NDK); can also build on a dev PC | GitHub Actions **macOS** runner (Xcode); Apple only builds iOS apps on a Mac |
+| Sign | Upload keystore in repo secrets | Apple Developer certificate + provisioning profile in repo secrets (Apple Developer account, $99/year) |
+| Test on real phones | **BrowserStack App Automate** (scripted runs) and **App Live** (by hand): install the `.apk` / `.aab` on real devices, including low-end phones for frame-rate checks | BrowserStack App Automate / App Live with the `.ipa` |
+| Own device | Play internal testing track or a direct `.apk` | **TestFlight** |
+
+- **BrowserStack App Automate / App Live** are BrowserStack's app products, separate from the browser
+  testing plan; the subscription must include them.
+- A PR that touches `native/` builds both apps and runs a smoke test on a small fixed device list on
+  App Automate (boots, draws the first screen, no crash, frame-time readout). The parity harness (§6)
+  runs headless on the CI runner, not on BrowserStack.
+- **Cost:** macOS runner minutes are billed at a higher rate than Linux minutes, so the iOS build runs
+  on native PRs, on 📱 Native publish and by hand, not on every push.
+- The Phase 0 spike uses this exact route: its "done" is a CI-built, signed app running on BrowserStack
+  devices and in TestFlight.
 
 **A schema guard:** each baked doc carries a version; the runtime refuses a pak whose versions it does
 not know, and the publish step refuses to pack a game that uses a feature the native runtime does not
@@ -163,7 +185,7 @@ Each phase ends with something that runs on a real phone (or, for phase 1, on th
 
 | Phase | Delivers | Done when |
 |---|---|---|
-| **0. Spike** | SDL3 app on iPhone and Android drawing a KTX2 sprite and one foil mesh through a precompiled shader; touch, orientation, background pause; CI building both | A signed test build installs on one iPhone and one Android phone; Vulkan vs GLES decided |
+| **0. Spike** | SDL3 app on iPhone and Android drawing a KTX2 sprite and one foil mesh through a precompiled shader; touch, orientation, background pause; CI building both | CI builds and signs both apps (§4a); they run on BrowserStack real devices and the iOS one in TestFlight; Vulkan vs GLES decided from BrowserStack frame times on low-end Android |
 | **1. Pack template** (web) | The `pack` family in Game Config, the Game Maker seed, pack art through the bake chain, `apps/pack-rip` reading the baked config | Pack Lab is made in the launcher and plays on the web exactly as today |
 | **2. Pak + boot** | The native export pass, `game.pak`, versioned loader, boot screen | Pack Lab boots natively to its carousel from its own pak |
 | **3. Native pack stage** | `PackMesh`, `CardMesh`, `LightBurst`, crinkle noise and foil shaders; carousel drag/coast/snap; slice; strip, light and sparks; rarity ladder; rise, flip, foil; mystery-pack chain; halo | Pixel parity with the web stage on the demo scenarios (Random, Single card, Wildcard, Multi-pack, Pack chain) |
@@ -206,5 +228,7 @@ operator's wallet, never from an App Store or Google Play purchase. So the store
    brief's rule "a bonus pack's tier is strictly higher" is confirmed (owner, 2026-12-18) and the mock
    follows it.
 4. **One app per game, or one app with many games?** Changes packaging and store listings.
-5. **Mac for iOS builds:** a cloud macOS runner (GitHub Actions) is assumed; confirm.
+5. **Accounts for the build route (§4a):** an Apple Developer account, a Google Play developer
+   account, BrowserStack App Automate / App Live on the subscription, and a budget for macOS runner
+   minutes.
 6. **Data updates over the air** (§8) — wanted or not, e.g. new tiers or art without a store build.
