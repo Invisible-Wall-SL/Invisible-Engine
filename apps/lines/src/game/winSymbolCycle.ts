@@ -70,6 +70,12 @@ const MIN_GAP_MS = 120;
 
 /** The wins of the LAST presented spin — what the cycle replays. */
 let wins: CycleWin[] = [];
+/**
+ * The cells a base-game instant win (`coinInstantCollect`) paid on this board — its coins, its
+ * specials and its collectors — keyed like {@link winDimCellKey}. They are winning symbols too, so
+ * the win-celebration dim lights them with the line wins. Not part of the replay: they carry no line.
+ */
+let instantWinCells: Record<string, boolean> = {};
 /** Bumped by every start/stop; a running loop exits as soon as its own token is stale. */
 let generation = 0;
 
@@ -121,11 +127,17 @@ const REPLACES_THE_BOARD: ReadonlySet<BookEvent['type']> = new Set(['reveal', 't
 export const recordWinCycleWins = (bookEvent: BookEvent): void => {
 	if (REPLACES_THE_BOARD.has(bookEvent.type)) {
 		wins = [];
+		instantWinCells = {};
 		// The next board invalidates the previous round's win-dim — clear it here (the same
 		// "until the next spin" boundary that resets `wins`), so a losing spin's board is full-bright.
 		// On a cascade it also lifts the dim before the survivors fall, so the refilled board is not
 		// darkened by the cells the previous step paid on.
 		setWinDim(false, {});
+		return;
+	}
+	if (bookEvent.type === 'coinInstantCollect') {
+		recordInstantWinCells(bookEvent);
+		refreshWinDim();
 		return;
 	}
 	if (bookEvent.type !== 'winInfo') return;
@@ -139,6 +151,17 @@ export const recordWinCycleWins = (bookEvent: BookEvent): void => {
 	// The win celebration has begun (or grown, on a per-line facade): light the paying cells and dim
 	// the rest. A no-op unless the author turned the switch on.
 	refreshWinDim();
+};
+
+/**
+ * Remember the cells an instant win paid on. Its cells count VISIBLE rows while the dim (like a line
+ * win's positions) keys the padded strip, which carries one padding row above the window — hence
+ * `row + 1`, the same offset `holdAndWinPresentation.lightBaseCell` lights them by.
+ */
+const recordInstantWinCells = (event: BookEventOfType<'coinInstantCollect'>): void => {
+	for (const cell of [...event.cells, ...event.specials, ...(event.collectors ?? [])]) {
+		instantWinCells[winDimCellKey(cell.reel, cell.row + 1)] = true;
+	}
 };
 
 /** A position-set key, order-independent — names the cells a broadcast lit so they can be matched
@@ -182,7 +205,9 @@ export const winLineColorForPositions = (positions: Position[]): string | undefi
  * Gated by the `winCycle.dimNonWinning` switch — off ⇒ it never activates, so the board stays
  * full-bright (byte-parity). The lit set is exactly the PAYING cells (`winningPositionsOf`, the same
  * cells the round + resting cycle animate), so a symbol reads bright iff it is part of a paying line
- * and every other symbol is darkened. Intentionally INDEPENDENT of `winCycle.enabled`: the dim is a
+ * and every other symbol is darkened. A base-game instant win paid alongside them is lit too
+ * ({@link instantWinCells}); it never starts the dim on its own, so a spin that pays only an instant
+ * win stays full-bright as before. Intentionally INDEPENDENT of `winCycle.enabled`: the dim is a
  * property of the whole board, not the replay, so it holds even when the replay cycle is off.
  */
 const refreshWinDim = (): void => {
@@ -199,7 +224,7 @@ const refreshWinDim = (): void => {
 	// to send exactly that for a scatter pay; fixed at the source, guarded here so the next one
 	// cannot black out the board.)
 	if (!Object.keys(cells).length) return;
-	setWinDim(true, cells);
+	setWinDim(true, { ...cells, ...instantWinCells });
 };
 
 /** Whether a line THIS cycle drew is currently on screen — so it is cleared exactly once, by
@@ -228,6 +253,7 @@ const clearCycleLine = (): void => {
  */
 export const forgetWinCycleWins = (): void => {
 	wins = [];
+	instantWinCells = {};
 };
 
 /** Stop a running cycle. Idempotent — safe to call when nothing is running. */
