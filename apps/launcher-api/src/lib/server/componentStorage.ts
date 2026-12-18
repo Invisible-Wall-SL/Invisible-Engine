@@ -763,10 +763,10 @@ const VERSION_SNAPSHOT_KEY = /\.v\d+\.json$/;
  * Malformed entries are skipped, never thrown.
  *
  * `projectSlugs` is the caller's reach, as the stored folder segment (`r2Slug(project.key)`): a
- * project outside it is never read. `null` is every project, for an admin.
+ * project outside it is never read.
  */
 export async function listAllComponents(
-	projectSlugs: ReadonlySet<string> | null,
+	projectSlugs: ReadonlySet<string>,
 ): Promise<AuthoredComponentEntry[]> {
 	const out: AuthoredComponentEntry[] = [];
 	for (const def of await listFromPrefix(sharedComponentsPrefix)) {
@@ -781,7 +781,7 @@ export async function listAllComponents(
 	for (const key of keys) {
 		const match = PROJECT_COMPONENT_KEY.exec(key);
 		if (!match) continue;
-		if (projectSlugs && !projectSlugs.has(match[1])) continue;
+		if (!projectSlugs.has(match[1])) continue;
 		const def = await readComponent(key);
 		if (def) out.push({ projectKey: match[1], def });
 	}
