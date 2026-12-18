@@ -114,10 +114,14 @@ other families (`game-families.md`):
 The same baked config is what the native export packs (§4), so one authored Pack Lab ships to the web
 and to both phones.
 
-**The backend is the partner's.** We build only the client side of the wire. Today's wire
-(`rgsBackend.ts`: `packTiers`, `packOpen`, `balance`, `{ error }`) is our proposal; the native client
-implements whatever the partner agrees, and keeps a mock of it for offline play and tests. Card faces
-come from the partner's database as image URLs, downloaded at run time.
+**The backend is the partner's RGS, like a slot.** Pack Lab is a real-money RGS game, not an
+in-app-purchase product: the player's balance is the operator's wallet, `packOpen` charges the tier's
+price against it and the RGS decides every outcome, exactly as a spin does. We build only the client
+side of the wire in the Pack Rip backend brief (2026-12-11, `docs/design/pack-rip.md` §3,
+`apps/pack-rip/src/rgsBackend.ts`): `packTiers` and `packOpen` (`tierId` or `fromBonusPack`) over the
+Play4Fun-style batched POST, `balance` on every answer, `{ error }` on failure. The native client
+implements whatever shape the partner agrees, and keeps a mock of it for offline play and tests. Card
+faces come from the partner's database as image URLs, downloaded at run time.
 
 ## 5. What gets ported for the slot runtime, in order of dependency
 
@@ -177,26 +181,30 @@ them up.
 
 ## 8. Store rules that shape the build
 
-- **Apple, real money:** real-money gambling apps must be native (no HTML5 wrapper), submitted by a
-  licensed operator, geo-restricted to legal regions and free to download (App Review Guidelines 4.7
-  and 5.3; Apple developer news 2019-09-06). This plan's native runtime meets the first rule; the other
-  three are operator and business requirements, not code.
-- **Google Play, real money:** allowed only in listed countries, with a licence and an application to
-  Google first.
-- **Free play:** no gambling rules apply, but simulated-gambling content still needs the right age
-  rating on both stores.
+Pack Lab and the slots are **real-money games backed by the partner's RGS**: the stake comes from the
+operator's wallet, never from an App Store or Google Play purchase. So the stores' in-app-purchase rule
+(and its 15–30% commission) does **not** apply. The real-money gaming rules do:
+
+- **Apple:** a real-money gaming app must be **native** (no HTML5 wrapper; this plan's runtime meets
+  it), **submitted by the licensed operator**, **geo-restricted** to where that licence is valid, and
+  **free to download**. It may not use in-app purchase for credit (App Review Guidelines 4.7 and 5.3;
+  Apple developer news 2019-09-06).
+- **Google Play:** real-money gambling apps are allowed only in listed countries, by a licensed
+  operator, after an application to Google.
+- Whether a paid pack with cash-value cards counts as gambling is for the operator's licence and the
+  stores to decide; the plan assumes it is treated as real-money gaming.
 - Apps cannot download new code. A new game version is a new store build; **data-only** updates (art,
-  strings) may be downloaded if the pak format allows it, which Phase 1 must decide (§9).
+  strings) may be downloaded if the pak format allows it, which Phase 2 must decide (§9).
 
 ## 9. Open questions for the owner
 
-1. **Payments for Pack Lab.** Packs cost money and give cards of value. If the cards are digital,
-   Apple and Google require their in-app purchase and loot-box odds disclosure; if packs pay out
-   cash value, the stores may treat it as real-money gaming (§8). If the cards are physical goods,
-   external payment is allowed. Which is it? This decides the store route more than any code.
-2. **Session start in a native app.** On the web the operator's page passes the session; a native app
-   has none. The partner must give us a login or session endpoint, and agree the pack wire (§5a).
-3. **One app per game, or one app with many games?** Changes packaging and store listings.
-4. **Mac for iOS builds:** a cloud macOS runner (GitHub Actions) is assumed; confirm, along with Apple
-   Developer and Google Play accounts in the company's (or the partner's) name.
-5. **Data updates over the air** (§8) — wanted or not, e.g. new tiers or art without a store build.
+1. **Who publishes the apps?** Both stores want the licensed operator as the publisher of a
+   real-money app, in the countries its licence covers. Is that the partner, an operator, or us?
+2. **Session start in a native app.** On the web the operator's page passes the session (`sid`); a
+   native app has no operator page. The partner must give us a login or session endpoint.
+3. **The pack wire** is still the partner's to agree (the open questions in the backend brief). The
+   brief's rule "a bonus pack's tier is strictly higher" predates the owner's 2026-12-11 rule "same
+   price or lower" that the mock now follows; the brief should be updated before it is agreed.
+4. **One app per game, or one app with many games?** Changes packaging and store listings.
+5. **Mac for iOS builds:** a cloud macOS runner (GitHub Actions) is assumed; confirm.
+6. **Data updates over the air** (§8) — wanted or not, e.g. new tiers or art without a store build.
