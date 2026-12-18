@@ -104,7 +104,7 @@ export function validateFlowV2Against(
 			doc,
 			vocab,
 			library,
-			projectContainerEvents(doc.containers, scenes),
+			projectContainerEvents(doc.containers, scenes, instanceDefResolver(components)),
 			collectContainerTaps(doc.containers, scenes),
 			scenes.map((s) => s.id),
 			projectFlowInstances(doc.containers, scenes, instanceDefResolver(components)),

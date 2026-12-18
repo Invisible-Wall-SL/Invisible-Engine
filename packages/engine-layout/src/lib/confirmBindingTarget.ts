@@ -1,4 +1,4 @@
-import { CONFIRM_DIALOG_COMPONENT_ID } from './confirmScene';
+import { CONFIRM_DIALOG_COMPONENT_ID, CONFIRM_DIALOG_NODE_ID } from './confirmScene';
 import type { ComponentDef, ComponentInstanceNode, LayoutNode, Scene } from './types';
 
 /** The two signals a component declares to stand in for the built-in confirm dialog. */
@@ -36,4 +36,28 @@ export function confirmBindingTarget(
 		if (declaresConfirmAndCancel(lookupDef(node.componentId))) return node.componentId;
 	}
 	return undefined;
+}
+
+/**
+ * The NODE that stands in for the seeded `confirm-dialog` node when a confirm scene no longer holds
+ * one — the dialog was replaced by a Scene Editor copy or a project-made dialog, which gets a fresh
+ * node id. Under Flow the buy confirm is wired by that node id (the `confirm-dialog.onConfirm` /
+ * `.onCancel` pins, and the `registerInstanceValues` text feed), so the game and the Flow editor
+ * address this node as `confirm-dialog`. The node is the one {@link confirmBindingTarget} picks.
+ *
+ * `undefined` when the scene still holds a `confirm-dialog` node (nothing stands in), or holds no
+ * dialog that declares both signals.
+ */
+export function confirmStandInNodeId(
+	scene: Scene | undefined,
+	lookupDef: (componentId: string) => ComponentDef | undefined,
+): string | undefined {
+	const nodes = scene?.nodes ?? [];
+	if (nodes.some((node) => node.id === CONFIRM_DIALOG_NODE_ID)) return undefined;
+	const target = confirmBindingTarget(scene, lookupDef);
+	if (target === undefined) return undefined;
+	return nodes.find(
+		(node): node is ComponentInstanceNode =>
+			node.kind === 'componentInstance' && node.componentId === target,
+	)?.id;
 }

@@ -8,12 +8,17 @@
  * fresh id that keeps the `confirm` + `cancel` signals) or a project-made dialog with those signals
  * gets the binding when no `confirmDialog` is placed; the built-in still wins over a copy; a
  * component declaring neither or only one of the two signals is skipped; nested and non-instance
- * nodes are ignored.
+ * nodes are ignored. And which node stands in for the seeded `confirm-dialog` node that Flow
+ * wires (`confirmStandInNodeId`): none while that node is there, else the bound dialog's node.
  */
 
 import { CONFIRM_DIALOG_DEF } from './src/lib/builtinComponents.ts';
-import { confirmBindingTarget } from './src/lib/confirmBindingTarget.ts';
-import { defaultConfirmScene, CONFIRM_DIALOG_COMPONENT_ID } from './src/lib/confirmScene.ts';
+import { confirmBindingTarget, confirmStandInNodeId } from './src/lib/confirmBindingTarget.ts';
+import {
+	defaultConfirmScene,
+	CONFIRM_DIALOG_COMPONENT_ID,
+	CONFIRM_DIALOG_NODE_ID,
+} from './src/lib/confirmScene.ts';
 import type { ComponentDef, LayoutNode, Scene } from './src/lib/types.ts';
 
 let failures = 0;
@@ -127,6 +132,47 @@ check(
 	undefined,
 );
 check('no scene binds nothing', confirmBindingTarget(undefined, lookup), undefined);
+
+check(
+	'the default scene needs no stand-in',
+	confirmStandInNodeId(defaultConfirmScene(), lookup),
+	undefined,
+);
+check(
+	'a copy that replaced the seeded node stands in for it',
+	confirmStandInNodeId(scene([backdrop, instance('n_copy', COPY_ID)]), lookup),
+	'n_copy',
+);
+check(
+	'a project-made dialog stands in after a decorative button',
+	confirmStandInNodeId(
+		scene([instance('btn', 'badge'), instance('n_mine', 'myAreYouSure')]),
+		lookup,
+	),
+	'n_mine',
+);
+check(
+	'a scene that still holds the seeded node keeps it, even with a copy beside it',
+	confirmStandInNodeId(
+		scene([instance(CONFIRM_DIALOG_NODE_ID, COPY_ID), instance('n_other', COPY_ID)]),
+		lookup,
+	),
+	undefined,
+);
+check(
+	'the built-in under a fresh node id stands in over a copy',
+	confirmStandInNodeId(
+		scene([instance('n_copy', COPY_ID), instance('n_builtin', CONFIRM_DIALOG_COMPONENT_ID)]),
+		lookup,
+	),
+	'n_builtin',
+);
+check(
+	'a scene without a dialog has no stand-in',
+	confirmStandInNodeId(scene([backdrop, instance('h', 'halfDialog')]), lookup),
+	undefined,
+);
+check('no scene has no stand-in', confirmStandInNodeId(undefined, lookup), undefined);
 
 // A throw exits non-zero without Node's types, which this package does not carry.
 if (failures) throw new Error(`${failures} confirm binding target check(s) failed`);
