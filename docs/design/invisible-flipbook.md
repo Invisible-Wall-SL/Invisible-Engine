@@ -215,7 +215,7 @@ the node mounts, holds its transform, draws nothing. In the Scene Editor it's a 
    dangling frame is caught the moment the author opens it, not at publish.
 4. **Rename-repair hint (design option, unconfirmed).** `src` is the identity that survives a
    rename, so recording each frame's `src` at author time would let the tool offer "region X is
-   gone — did you mean Y?". **Caveat:** `sheet_session.json` is the working state of one open
+   gone — did you mean Y?". **Caveat:** a `sheet_sessions/<uid>.json` is the working state of one open
    sheet, so per-sheet durable recovery of `src` must be confirmed before relying on this.
 
 No downstream validation makes rename *safe* — only *loud*. The durable fix is a rename endpoint

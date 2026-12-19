@@ -68,7 +68,7 @@ Works today on `main` / live:
 
 ## Open items / next
 1. **Browser live-verify owed** — the project-file workflow (B19: rename / Save / Save As + name guards), the FX-layer picker, 🧹 Clean sheet (on an R2-backed sheet: the AI-field count, clean → refresh keeps the name, clean → re-upload → in-place Save) and the `.plist` import + lock UI landed with local/headless verification; a full live browser pass on Railway is still owed. For the import specifically: a REAL shipped `.plist` (not the synthetic fixture) and confirmation that the imported page/JSON/manifest land in R2.
-2. **Per-user session parity (Phase 4) — planned, unbuilt** (design `atlas-per-user-session.md`): thread the launcher `user` id and scope any server-remembered view state / canvas defaults per user. Minimal — the tool is largely stateless server-side (compose is synchronous, geometry rides in the request).
+2. **Per-user session parity (Phase 4) — the working session is per user since 2026-12-19; canvas defaults are not** (design `atlas-per-user-session.md`): `sheet_config.json` (canvas size / padding defaults) is still one per project. Also owed: delete each project's old `sheet_session.json` once nobody needs it, then remove the read fallback (`_legacy_session_path`). Minimal — the tool is largely stateless server-side (compose is synchronous, geometry rides in the request).
 
 3. **Legacy `SHEET_TOOL_SECRET` — done 2026-11-10.** The legacy `?k=` handoff is removed from the code (#1585) and the owner deleted the variable from Railway; a signed launch token is the only gate.
 
@@ -83,6 +83,19 @@ Works today on `main` / live:
 - None.
 
 ## Recent changes
+- 2026-12-19 — **The working session is one per user, not one per project** (audit 2026-12-18,
+  C4). The autosaved canvas lived at `<C>/<P>/sheet_session.json`, written blind: a second person
+  opening the tool was shown the first one's unsaved canvas, and their first edit replaced it. It
+  is now `<C>/<P>/sheet_sessions/<uid>.json` (`_session_path`, the signed launch `uid`; `default`
+  with no gate), read on `/api/state` and written on `/api/session` for the caller only; hydrate
+  pulls the folder. A sheet rename or delete follows every user's session that has the sheet open
+  (it followed the one shared session before). **The old per-project object is kept and read
+  only:** a user with no session of their own is shown it once, their first edit goes to their own
+  key, and clearing leaves an emptied file of their own so the old canvas does not come back.
+  Nothing writes or deletes `sheet_session.json`; once it is deleted from a project (by hand, FTP
+  Browser) the fallback is inert there. Unchanged and still shared: `sheet_src/<sheet>/` uploads
+  (keyed by sheet name) and the canvas defaults in `sheet_config.json`. `test_user_sessions.py`
+  (24). Not yet run live with two browsers.
 - 2026-11-10 — **Rotated frames in the TexturePacker `.json` are UPRIGHT, like every other
   writer (closes the old open item "rotated frames use a non-standard dialect").** The export used
   to swap a rotated frame's `frame.w/h` to the page footprint, which PixiJS's `Spritesheet` and the

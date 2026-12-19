@@ -396,14 +396,19 @@ def test_rename() -> None:
     check("...the copy exists too", FAKE.etag(man_key("V")) is not None, True)
 
 
+# These callers carry no uid, so their session is the "default" one.
+SESSION = ROOT / "sheet_sessions" / "default.json"
+
+
 def _write_session(name: str, etag: str) -> None:
-    (ROOT / "sheet_session.json").write_text(json.dumps({
+    SESSION.parent.mkdir(parents=True, exist_ok=True)
+    SESSION.write_text(json.dumps({
         "version": 1, "sheet": name, "active_sheet": name, "regions": [],
         "loaded": {"name": name, "etag": etag, "is_project": True}}), encoding="utf-8")
 
 
 def _session_loaded() -> dict:
-    return json.loads((ROOT / "sheet_session.json").read_text(encoding="utf-8"))["loaded"]
+    return json.loads(SESSION.read_text(encoding="utf-8"))["loaded"]
 
 
 def _png(rgb: tuple[int, int, int]) -> bytes:
@@ -413,7 +418,7 @@ def _png(rgb: tuple[int, int, int]) -> bytes:
 
 
 def test_rename_follows_r2() -> None:
-    # The session is shared per project: its canvas may be from ANY version.
+    # A session's canvas may be from ANY version of the sheet.
     seed("R1")
     e = export("R1", "", "Ivy")["etag"]
     _write_session("R1", e)
