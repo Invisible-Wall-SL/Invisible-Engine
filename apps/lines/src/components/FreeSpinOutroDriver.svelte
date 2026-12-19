@@ -23,6 +23,7 @@
 <script lang="ts">
 	import { FadeContainer, WinCountUpProvider } from 'components-pixi';
 	import { waitForResolve } from 'utils-shared/wait';
+	import { guardPresentationWait, presentationGuardMs } from 'utils-shared/frameWait';
 	import { roundSkip } from 'utils-shared/skipToken';
 	import { OnMount } from 'components-shared';
 
@@ -49,6 +50,11 @@
 	let amount = $state(0);
 	let winLevelData = $state<WinLevelData | undefined>();
 	let releaseRoundBlock: (() => void) | undefined;
+	// RUNAWAY GUARD on the count-up (the twin of `<WinGate>`'s): a count-up that never mounts (no win
+	// level wired) or never settles held the round until a slam, which an autoplay run never makes.
+	// Sized off `presentDuration` and measured in presented time (`utils-shared/frameWait`), so it
+	// stands still in a hidden tab as the frame-driven count does.
+	let countUpGuard: { settled: () => void } | undefined;
 
 	// COUNT-UP INTERACTION (PER-INSTANCE authorable) — the shared `<CountUpInteraction>` surface
 	// drives `interactionSpeedScale` (hold-to-fast-forward) and fires `finishCountUp` (tap-to-skip).
@@ -75,7 +81,28 @@
 			holdToSpeedUp = emitterEvent.holdToSpeedUp ?? false;
 			tapToSkip = emitterEvent.tapToSkip ?? false;
 			freeSpinOutroState.winLevelData = emitterEvent.winLevelData;
-			await waitForResolve((resolve) => (releaseRoundBlock = resolve));
+			let release = () => {};
+			const released = waitForResolve((resolve) => {
+				release = resolve;
+				releaseRoundBlock = resolve;
+			});
+			const presentDuration = emitterEvent.winLevelData?.presentDuration;
+			const guard = guardPresentationWait(presentationGuardMs(presentDuration), () => {
+				if (guard === countUpGuard) {
+					console.warn(
+						`[FreeSpinOutroDriver] the outro count-up (${presentDuration ?? 0}ms) did not finish ` +
+							'within its guard — releasing the round anyway. Check that the free-spin ' +
+							"total's win level is on the ladder.",
+					);
+					// What a finished count does, so an authored tap that arms on the signal still arms.
+					freeSpinOutroState.countUpComplete = true;
+					context.eventEmitter.broadcast({ type: 'freeSpinOutroCountUpComplete' });
+				}
+				release();
+			});
+			countUpGuard = guard;
+			await released;
+			guard.settled();
 		},
 	});
 </script>
@@ -88,6 +115,8 @@
 				<OnMount
 					onmount={async () => {
 						await startCountUp();
+						// Landed: the rest is the 300ms settle below.
+						countUpGuard?.settled();
 						// The count-up has finished (natural, slammed, or hold-fast-forwarded: completion is
 						// completion). Fire the component-scoped `freeSpinOutroCountUpComplete` signal ONCE
 						// per outro, so an authored `tapToContinue` / prompt with

@@ -639,6 +639,36 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-19 — **The three presentation waits that had no cap have a runaway guard** (stability
+  audit R6). The win count-up (`WinGate`), the free-spin outro count-up (`FreeSpinOutroDriver`) and
+  the transition wipe (`engine-game` `Transition`) each held the round on a completion that may
+  never come: a count-up that never mounts (no win level wired, the overlay not shown) and a
+  `transition` rig that is not loaded or has no `animation` clip. Outside an unskippable
+  presentation a slam ended the wait; inside one, and on an autoplay run, nothing did.
+  - **The clock.** `utils-shared/frameWait` counts presented time: it moves on animation frames
+    only, and a frame longer than 100 ms counts as 100 ms, the rule Pixi's ticker applies to the
+    time it hands a rig. It stands still in a hidden tab, as the count-up tween and the rig do, so
+    it cannot end a presentation the player has not been shown, which is why a timer cap was left
+    out of #2160.
+  - **The durations.** Each guard is sized off its own wait: the win level's `presentDuration` for
+    the two count-ups (hold-to-speed-up and a tier step only shorten a count), and the `transition`
+    clip's length read from the loaded skeleton. The guard is that length × 1.25 + 2 s of drawn
+    frames. `WinGate`'s guard ends when the count lands, since everything after it already has a
+    cap (outro 4 s, dismiss 10 s, park 5 min). While the transition skeleton cannot be measured
+    nothing can play, so the wait gets 2 s; if the skeleton arrives in that time the clip's own
+    guard starts from there.
+  - **On a runaway** the wait is released with a `console.warn`, and the count-up's completion is
+    latched and broadcast (`winCountUpComplete` / `freeSpinOutroCountUpComplete`), so an authored
+    tap that arms on it still arms. A `winUpdate` with no win level (the cascade meter updates,
+    which nobody awaits) is released without a warning and changes no state.
+  - A transition bound on a screen that is not shown when the cue fires (its rig is put away) is
+    now released after the clip's guard instead of holding the round.
+  - Gate: `packages/utils-shared/frameWait.fixture.mts` (26 checks: the clock, every ladder
+    duration and the reference transition clip inside its guard down to one frame a second, the
+    late skeleton, and the three components read from source).
+  - **Not played** in a browser: no wait was seen to strand before or after, and the hidden-tab
+    behaviour is proven on the clock, not on a device.
+
 - 2026-12-19 — **The stake shown is the stake charged, and a round answered without a balance
   settles on none** (stability audit R4 + R5; `rgs-translator-eagaming`, Play4Fun transport only).
   - **R4, legacy lines encoding** (a server with no `betOptions` table). `betPerLine` is whole
