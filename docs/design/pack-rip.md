@@ -12,7 +12,7 @@
   packs themselves, shaded as foil, dragged left and right. The one in the middle is the one on offer.
 - **One opening = one reward budget**, decided by the backend, split into **one card + 0–3 won
   packs**. A won pack comes out as a sealed **mystery pack**; it turns once to show a pack of a
-  **tier of the same price or lower** (never a dearer one: the owner's rule, 2026-12-11), which opens in turn (recursively), free.
+  **strictly higher tier** (the backend brief's rule, confirmed by the owner 2026-12-18; the top tier wins none), which opens in turn (recursively), free.
   `card value + Σ won pack prices = budget`. This tier layer is the owner's must-keep.
 - **The rip**: the pack comes to the middle, the player slices along the dotted line, the strip
   flies off, light and sparks pour out, and the open pack climbs the rarity ladder (one step at a
