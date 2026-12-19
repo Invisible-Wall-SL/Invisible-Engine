@@ -34,6 +34,10 @@
  *     answered that way leaves its round open, so it asks for a reload as a refused one does.
  * 12. A BET THE FACADE CANNOT PRICE — no option table and no declared paylines — is refused before
  *     anything is sent, rather than going out as a guessed five lines.
+ * 13. A ROUND ANSWERED WITHOUT A BALANCE settles on none: no zero is shown as the player's balance
+ *     or held as the round's final (an earlier round's final is not handed out in its place), and
+ *     the end of the round reads the server's wallet. A reload that resumes such a round boots on
+ *     the balance its own probe was told.
  */
 
 import { createServer, type Server } from 'node:http';
@@ -994,6 +998,73 @@ console.log('\n12. a bet the facade cannot price is refused before anything is s
 	);
 	globalThis.fetch = realFetch;
 	lines.close();
+}
+
+console.log('\n13. a round answered without a balance settles on none, never on zero');
+{
+	const realFetch = globalThis.fetch;
+	let strip: 'nothing' | 'balance' | 'platform' = 'nothing';
+	let probes = 0;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? '[]')) as { action: string }[];
+		if (body.length === 0) probes += 1;
+		const response = await realFetch(input, init);
+		if (strip === 'nothing' || !body.some((a) => a.action === 'bet')) return response;
+		const answer = (await response.json()) as { platform?: { balance?: number } };
+		if (strip === 'platform') delete answer.platform;
+		else delete answer.platform?.balance;
+		return new Response(JSON.stringify(answer), { status: response.status });
+	}) as typeof fetch;
+	const play = async (server: typeof autoCollect, sid: string) => {
+		const facade = await openTab();
+		const ask = { sessionID: sid, rgsUrl: rgsUrl(server.base) };
+		const boot = (await facade.requestAuthenticate({ ...ask, language: 'en' })) as Answer & {
+			round?: { active?: boolean };
+		};
+		return {
+			boot,
+			bet: () =>
+				facade.requestBet({ ...ask, currency: 'USD', amount: 1, mode: 'BASE' }) as Promise<Outcome>,
+			end: () => facade.requestEndRound(ask) as Promise<Answer>,
+			wallet: () => server.held(sid).balance * 10_000,
+		};
+	};
+
+	const closed = await play(autoCollect, 'S-no-balance');
+	// A round left un-ended holds its final: the one a later round must not be handed.
+	await closed.bet();
+	strip = 'balance';
+	const silent = await closed.bet();
+	check(
+		'a won round answered without a balance is still presented',
+		silent.status.statusCode,
+		'SUCCESS',
+	);
+	check('…with no balance to show', silent.balance, undefined);
+	const probesBefore = probes;
+	const ended = await closed.end();
+	check('its end of round asks the server', probes - probesBefore, 1);
+	check('…and ends on the server’s wallet', ended.balance?.amount, closed.wallet());
+
+	strip = 'platform';
+	const bare = await closed.bet().catch((error: unknown) => ({ thrown: String(error) }));
+	check(
+		'an answer with no platform block at all is presented the same way',
+		['thrown' in bare ? bare.thrown : bare.status.statusCode, 'thrown' in bare || bare.balance],
+		['SUCCESS', undefined],
+	);
+	check('…and ends on the server’s wallet', (await closed.end()).balance?.amount, closed.wallet());
+
+	strip = 'balance';
+	const open = await play(partnerWins, 'S-no-balance-open');
+	const held = await open.bet();
+	check('a round held open, answered without a balance, shows none', held.balance, undefined);
+	const reload = await play(partnerWins, 'S-no-balance-open');
+	check('a reload resumes it', reload.boot.round?.active, true);
+	check('…on the balance the boot itself was told', reload.boot.balance?.amount, reload.wallet());
+	const collected = await reload.end();
+	check('…and its collect ends on the server’s wallet', collected.balance?.amount, reload.wallet());
+	globalThis.fetch = realFetch;
 }
 
 partner.server.close();
