@@ -914,6 +914,14 @@ Hold and Win beats prints copy.
 
 ## Open items / next
 
+- **No built-in Hold and Win pieces (owner, 2026-12-18: "nothing hard coded").** Step 1 is built:
+  the Scene Editor counts every piece the game draws in code because the layout lacks its screen,
+  and **Add to layout** adds them (Recent changes 2026-12-18). Step 2, once every Hold and Win game
+  carries its screens (open each in `/editor`, Add to layout, publish): delete the coded fallbacks
+  (`RespinCounter`, `HoldAndWinBanner`, the pots, letters, wheel, dials, locked-cell plate, flight
+  label, coin-board pieces) so a piece with no screen draws nothing. Doing step 2 first would strip
+  the counter and banners from every live game that lacks the screens.
+
 - **Expanding respin board — authoring controls (plan 2026-11-13, session "H&W expanding board
   authoring"; Getting Hot 3 → 5 rows).** Four gaps, in priority order. All four are built (Recent
   changes 2026-11-13); 3–4 are not played in a browser yet (Owner checklist 17).
@@ -1176,6 +1184,15 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-18 — **The Scene Editor shows the Hold and Win pieces the game draws built in.** Owner
+  report: a "4 RESPINS" counter showed in play with no screen for it in `/editor`. Its layout lacked
+  the `respinCounter` screen, so `RespinCounter.svelte` drew the coded default. New
+  `missingBuiltInScreens` (`engine-layout` `holdAndWinBanners.ts`): the full set's screens with a
+  built-in twin (`screenHasBuiltIn`: every banner and piece screen, a respin mode's copies included)
+  that the layout lacks and the author did not delete. The Screens panel warns with their count (ⓘ
+  names them) and **Add to layout** merges them in (`mergeMissingScreens`), banner screens
+  included, which "Add missing screens" leaves out. Each draws the built-in exactly, so play is
+  unchanged. Editor only, no runtime change. Gate: `removedScreens.fixture.ts` (two checks).
 - 2026-12-09 — **A new coin board draws its lines selector as plain nodes on its own screen, and
   deleting that screen keeps the coded selector off** (owner: "do the rest too"). The last coded
   Hold and Win piece: `CoinBoardLinesSelector.svelte` drew the − / count / + panel at the HUD bar's
