@@ -10,20 +10,9 @@ import type { EmitterEventSound } from '../components/Sound.svelte';
 import type { EmitterEventTumbleBoard } from '../components/TumbleBoard.svelte';
 import type { EmitterEventMultiplierBoard } from '../components/MultiplierBoard.svelte';
 import type { EmitterEventRespinBoard } from '../components/RespinBoard.svelte';
+import type { EmitterEventPlatformJackpot } from '../components/JackpotTilePart.svelte';
 import type { EmitterEventTransition } from 'engine-game';
 import type { EmitterEventFlight } from 'engine-game';
-
-/**
- * The operator platform jackpot's cue (any kind) — a NOTIFICATION, for authored sound and FX, that
- * its celebration has started (`presentPlatformJackpotWin`). `scope` is the tier again, the key a
- * jackpot tile listens on (Phase 12a).
- */
-export type EmitterEventPlatformJackpot = {
-	type: 'platformJackpotCelebration';
-	tier: string;
-	amount: number;
-	scope?: string;
-};
 
 export type EmitterEventGame =
 	| EmitterEventBoard
