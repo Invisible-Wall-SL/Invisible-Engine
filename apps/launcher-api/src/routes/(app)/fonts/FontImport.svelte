@@ -8,6 +8,7 @@
 		fitCanvasToObject,
 		loadLocalBitmapFont,
 		parseDescriptorClient,
+		FontSaveError,
 		saveBitmapFont,
 		saveWebFont,
 		type FontTarget,
@@ -449,6 +450,9 @@
 			existingIds = new Set([...existingIds, font.id]);
 			onsaved();
 		} catch (e) {
+			if (e instanceof FontSaveError && e.code === 'exists') {
+				existingIds = new Set([...existingIds, folder]);
+			}
 			saveError = e instanceof Error ? e.message : String(e);
 		} finally {
 			saving = false;
