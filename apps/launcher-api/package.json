@@ -133,6 +133,7 @@
 		"check:component-duplicate": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-component-duplicate.ts",
 		"check:component-rename": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-component-rename.ts",
 		"check:component-save-copy": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-component-save-copy.ts",
+		"check:components-all-scope": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-components-all-scope.ts",
 		"check:component-links": "tsx --tsconfig tsconfig.scripts.json scripts/check-component-links.ts",
 		"check:editor-arrival": "tsx --tsconfig tsconfig.scripts.json scripts/check-editor-arrival.ts",
 		"check:cinematic-access": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-cinematic-access.ts",
