@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { FONT_PUT_TTL_SECONDS, claimFontFolder } from '$lib/server/fontClaim';
 import { parseFontTarget, resolveFontTarget } from '$lib/server/fonts';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
 import { getToolOverrides } from '$lib/server/userToolAccess';
@@ -6,8 +7,6 @@ import { presignPut } from '$lib/server/r2';
 import { assertAllowed, gate } from '$lib/server/toolScope';
 import type { RequestHandler } from './$types';
 
-/** How long the browser has to PUT each file straight to R2. */
-const PUT_TTL_SECONDS = 600;
 /** Cap per request — a descriptor + its page images is a handful of files. */
 const MAX_FILES = 64;
 
@@ -19,6 +18,8 @@ interface UploadRequest {
 	folder?: unknown;
 	files?: unknown;
 	target?: unknown;
+	/** Must be explicitly `true` to upload into the folder of a font the catalog already lists. */
+	overwrite?: unknown;
 }
 
 /** A name must be a single safe filename segment (no path separators / escapes). */
@@ -41,6 +42,11 @@ function isSafeName(name: string): boolean {
  * requires the `fontPublish` capability (checked in `resolveFontTarget`) — the
  * shared `_shared/fonts/` prefix is in the allow-list for READS, so `assertAllowed`
  * alone would not stop a non-publisher from signing a shared write.
+ *
+ * The folder is CLAIMED for this author before any URL is signed (`claimFontFolder`): a name the
+ * catalog already lists answers 409 unless `overwrite`, and so does a folder another author is
+ * uploading into, so the loser of a same-name race is refused before a byte is written. Every file
+ * is validated first, so a refused request leaves no claim behind.
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const { clientKey, projectKey, prefixes } = await gate(locals, cookies, {
@@ -89,7 +95,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		throw error(400, e instanceof Error ? e.message : 'Invalid folder.');
 	}
 
-	const uploads: { name: string; key: string; url: string; contentType: string }[] = [];
+	const wanted: { name: string; key: string; contentType: string }[] = [];
 	for (const raw of files as UploadFile[]) {
 		const name = raw?.name;
 		const contentType = raw?.contentType;
@@ -101,9 +107,17 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		}
 		const key = `${bundle}/${name}`;
 		assertAllowed(key, prefixes);
-		const url = await presignPut(key, contentType, PUT_TTL_SECONDS);
-		uploads.push({ name, key, url, contentType });
+		wanted.push({ name, key, contentType });
 	}
 
-	return json({ uploads, expiresInSeconds: PUT_TTL_SECONDS });
+	const refused = await claimFontFolder(dest, folder, locals.user!, body.overwrite === true);
+	if (refused) return refused;
+
+	const uploads: { name: string; key: string; url: string; contentType: string }[] = [];
+	for (const file of wanted) {
+		const url = await presignPut(file.key, file.contentType, FONT_PUT_TTL_SECONDS);
+		uploads.push({ ...file, url });
+	}
+
+	return json({ uploads, expiresInSeconds: FONT_PUT_TTL_SECONDS });
 };

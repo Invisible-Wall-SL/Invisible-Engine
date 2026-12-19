@@ -55,6 +55,7 @@ import { unshippedCustomKinds } from './shaderExport';
 import { checkSoundsForPublish } from './soundPublishCheck';
 import { unplayableFamilyMessage } from './familyGate';
 import { roomsAddressRefusal, withRoomsUrl } from './onlineLaunch';
+import { bundlePrefix, bundleVersionsPrefix } from './gameBundleRelay';
 import { loadGameConfigDoc } from './gameConfigStorage';
 import { invalidateRuntimeBundle, withDeployWrite } from './runtimeBundleCache';
 import {
@@ -149,14 +150,18 @@ export class PublishBlockedError extends Error {
 }
 
 /**
- * True when a game key already has its OWN built bundle uploaded at
- * `test_server/<key>/...` (the desktop-launcher publish path). Those games are
+ * True when a game key already has its OWN built bundle uploaded — in place at
+ * `test_server/<key>/...` or as a version at `test_server/<key>@<version>/...`
+ * (the desktop-launcher publish path, `gameBundleRelay.ts`). Those games are
  * served from their own files with their real `protocol` and NO `runtime` field;
  * the online Game Maker (generic runtime) must never overwrite them.
  */
 export async function hasOwnBuiltBundle(key: string): Promise<boolean> {
-	const objects = await listAllObjects(`test_server/${key}/`);
-	return objects.some((o) => !o.key.endsWith('/'));
+	const [inPlace, versioned] = await Promise.all([
+		listAllObjects(bundlePrefix(key)),
+		listAllObjects(bundleVersionsPrefix(key)),
+	]);
+	return [...inPlace, ...versioned].some((o) => !o.key.endsWith('/'));
 }
 
 /** The flow gate's refusal for a verdict on a project of kind `gameType` (`flowGateRefusal`). */

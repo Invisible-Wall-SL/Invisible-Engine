@@ -99,6 +99,14 @@ the next request goes where it answered. The facade returns it in the engine's e
 `ERR_HTTP_BAD_BODY`, beside the `ERR_HTTP_<status>` of a body-less 4xx, rather than presenting an
 empty round (`check:connection` §2b, §11).
 
+**A `collect` that is answered but not taken ends the session.** A refusal, a page or a 4xx stored
+nothing, so the round is still open and its win unpaid; a `bet` from there would open a round over
+it. `requestEndRound` gives the session up as the transport does when it runs out of resends: the
+reload overlay, every later request refused, and the boot resumes the round and collects it
+(`check:connection` §10c, §11; `match3.fixture.ts` §6b). The `collect` that closes a feature inside
+`requestBet` is the exception: refused there, the round is still presented and `requestEndRound`
+sends it again.
+
 **The round-opening `bet` is the one request a resend can double-charge.** It carries no `gid` — the
 server names the round in its answer — and a `bet` posted at `seq=0` with no `gid` opens a NEW round
 (measured live: "a fresh boot against an open round does not replay"). Their client resends it

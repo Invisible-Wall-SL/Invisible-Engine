@@ -262,6 +262,14 @@ export interface TestServerGameEntry {
 	 * {@link upsertTestServerGame} carries it across a republish so a canary stays one.
 	 */
 	runtimeVersion?: string;
+	/**
+	 * Which build of its OWN bundle a desktop game serves: the folder
+	 * `test_server/<key>@<bundleVersion>/`. Written by the relayed publish's commit
+	 * (`gameBundleRelay.ts`), which is what makes a publish go live in one write. Absent ⇒ the game
+	 * is served from `test_server/<key>/`, as a build published in place always was; a publisher
+	 * that writes there must leave this out, or the test server keeps serving the version.
+	 */
+	bundleVersion?: string;
 	/** ISO timestamp — passed IN by the caller (no `Date.now()` here). */
 	updatedAt: string;
 	/**
