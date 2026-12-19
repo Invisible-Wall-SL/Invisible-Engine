@@ -85,7 +85,11 @@ mock.module(src('lib/server/runtimeBundleCache.ts'), {
 // No published snapshot: the round trip below is the live `deploy/` path (a snapshot's `assetBase`
 // is `/api/published/f/…`, served by its own route).
 mock.module(src('lib/server/publishedRuntime.ts'), {
-	namedExports: { currentPointer: async () => null, readSnapshotBundle: async () => null },
+	namedExports: {
+		currentPointer: async () => null,
+		publishedPointerExists: async () => false,
+		readSnapshotBundle: async () => null,
+	},
 });
 
 const deployRoute = await import(

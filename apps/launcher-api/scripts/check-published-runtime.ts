@@ -11,6 +11,8 @@
  * What it pins, each because getting it wrong is silent in production:
  *  - a snapshot freezes `deploy/`: rewriting the live tree afterwards changes nothing a player loads;
  *  - players get the snapshot, authoring boots and unsnapshotted games get the live assemble;
+ *  - a published game whose snapshot or pointer cannot be read is a 502 for players, never the live
+ *    assemble; an authoring boot of it still assembles;
  *  - retention keeps {@link RETAINED_SNAPSHOTS}, never drops the live one, and deletes the rest;
  *  - rollback is a pointer flip to a RETAINED id only;
  *  - a reload revalidates to a 304, and a rollback changes the ETag.
@@ -90,6 +92,12 @@ mock.module(src('lib/server/r2.ts'), {
 const PROJECTS: Record<string, { client: string; token: string }> = {
 	remake: { client: 'invisible_wall', token: 'TOK' },
 	legacy: { client: 'invisible_wall', token: 'LEG' },
+	...Object.fromEntries(
+		['lostbundle', 'badbundle', 'badpointer', 'neverpublished'].map((key) => [
+			key,
+			{ client: 'invisible_wall', token: 'LOST' },
+		]),
+	),
 };
 mock.module(src('lib/server/projects.ts'), {
 	namedExports: {
@@ -141,10 +149,12 @@ async function boot(project: string, token: string, extra = '', etag?: string) {
 			status: res.status,
 			source: res.headers.get('x-ie-runtime-source'),
 			etag: res.headers.get('etag'),
+			cache: res.headers.get('cache-control'),
 			body: res.status === 200 ? ((await res.json()) as Record<string, unknown>) : null,
 		};
 	} catch (e) {
-		if (isHttpError(e)) return { status: e.status, source: null, etag: null, body: null };
+		if (isHttpError(e))
+			return { status: e.status, source: null, etag: null, cache: null, body: null };
 		throw e;
 	}
 }
@@ -422,6 +432,61 @@ check(
 		'pointer CAS: the stored pointer is the committed one',
 		JSON.parse(R2.get(key)!.body).current,
 		meta.id,
+	);
+}
+
+// ── A lost snapshot: players are refused, never handed the live authoring data ──
+{
+	const lost = { status: 502, source: null, cache: 'no-store' };
+	const answer = async (project: string, extra = '') => {
+		const { status, source, cache } = await boot(project, 'LOST', extra);
+		return { status, source, cache };
+	};
+	const meta = {
+		id: '20990301T000000Z-bbbb',
+		createdAt: 'x',
+		by: null,
+		flow: 'absent',
+		runtime: 'lines',
+		files: 0,
+		bytes: 0,
+	};
+	const bundleKey = (project: string) =>
+		`invisible_wall/${project}/published/${meta.id}/runtime.json`;
+
+	await pub.commitSnapshot('invisible_wall', 'lostbundle', meta);
+	check(
+		'lost snapshot: a player boot is a 502, not the live assemble',
+		await answer('lostbundle'),
+		lost,
+	);
+	check(
+		'lost snapshot: an authoring boot still assembles live',
+		(await boot('lostbundle', 'LOST', '&authoring=1')).source,
+		'live',
+	);
+
+	put(bundleKey('badbundle'), '{ not json');
+	await pub.commitSnapshot('invisible_wall', 'badbundle', meta);
+	check(
+		'lost snapshot: a runtime.json that does not parse is a 502',
+		await answer('badbundle'),
+		lost,
+	);
+
+	put('invisible_wall/badpointer/published/pointer.json', '{ not json');
+	check('lost snapshot: a pointer that does not parse is a 502', await answer('badpointer'), lost);
+
+	put(bundleKey('lostbundle'), JSON.stringify({ marker: 'repaired' }));
+	check(
+		'lost snapshot: once its runtime.json is back, players boot the snapshot',
+		(await boot('lostbundle', 'LOST')).source,
+		'snapshot',
+	);
+	check(
+		'no pointer at all: a player boot is still the live assemble',
+		await answer('neverpublished'),
+		{ status: 200, source: 'live-fallback', cache: 'no-store' },
 	);
 }
 

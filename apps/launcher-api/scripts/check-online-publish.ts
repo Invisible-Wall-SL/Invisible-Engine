@@ -22,7 +22,14 @@
  *  - the runtime says a launch has no game server address on its own screen;
  *  - draft sounds never refuse a publish (the owner's call, 2026-11-13): the gate passes, the
  *    publish names them in its result, and a bulk run through the REAL `publishAllJob.ts` →
- *    `publishAllRunner.ts` publishes the game and records them on its item.
+ *    `publishAllRunner.ts` publishes the game and records them on its item;
+ *  - art that will not ship: a flipbook clip short of frames is refused (`clip-missing`) before
+ *    anything is staged or written, and only the owner role may push past it (the REAL
+ *    `/api/game-maker/publish`); a placed region or bound symbol frame in no shipped atlas never
+ *    refuses, and the result names it;
+ *  - a publish that fails after registering the game puts the manifest entry and the game row back
+ *    as they were (gone, for a first publish), and a failed put-back never hides the real error;
+ *    one whose commit landed and lost only its answer keeps the snapshot and the registration.
  */
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
@@ -66,6 +73,8 @@ const KINDS: Record<string, string> = {
 	arcadeoffline: 'arcade',
 	slotgame: 'lines',
 	draftslot: 'lines',
+	shortclip: 'lines',
+	blankart: 'lines',
 };
 const CONFIGS: Record<string, GameConfigDoc> = {
 	salmonsonline: {
@@ -80,7 +89,15 @@ const CONFIGS: Record<string, GameConfigDoc> = {
 	} as GameConfigDoc,
 	slotgame: {} as GameConfigDoc,
 	draftslot: {} as GameConfigDoc,
+	shortclip: {} as GameConfigDoc,
+	blankart: {} as GameConfigDoc,
 };
+/** What the art export reports as placed but not shipped, per project. */
+const ART: Record<string, object> = {
+	shortclip: { clipMissing: [{ clipId: 'coinSpin', frames: ['coin_07', 'coin_08'] }] },
+	blankart: { missing: ['logo_glow', 'frame_top'] },
+};
+const SYMBOL_INDEX: Record<string, object> = { blankart: { missing: ['h1_blur'] } };
 /** The shipped sounds still marked draft, per project — what the sound check would answer. */
 const DRAFTS: Record<string, string[]> = { draftslot: ['sfx_coin', 'sfx_win'] };
 mockAll('lib/server/projects.ts', {
@@ -88,36 +105,69 @@ mockAll('lib/server/projects.ts', {
 	projectClientKey: async () => CLIENT,
 	projectName: async (key: string) => key,
 	getOrMintReadToken: async (key: string) => `tok-${key}`,
+	canAccessProject: async () => true,
+	DEFAULT_PROJECT_KEY: 'cloud',
 });
 const URLS = new Map<string, string>();
+const NAMES = new Map<string, string>();
+/** How many more writes of a game's URL succeed: 1 lets a publish write it and fails its put-back. */
+let urlWritesLeft = Infinity;
 mockAll('lib/server/games.ts', {
 	gameExists: async (key: string) => URLS.has(key),
-	createGame: async (key: string, _name: string, url: string) => void URLS.set(key, url),
-	setGameUrl: async (key: string, url: string) => void URLS.set(key, url),
-	renameGame: async () => undefined,
+	getGame: async (key: string) =>
+		URLS.has(key)
+			? { key, url: URLS.get(key)!, name: NAMES.get(key) ?? key, projectKey: key }
+			: undefined,
+	createGame: async (key: string, name: string, url: string) => {
+		URLS.set(key, url);
+		NAMES.set(key, name);
+	},
+	deleteGame: async (key: string) => {
+		URLS.delete(key);
+		NAMES.delete(key);
+	},
+	setGameUrl: async (key: string, url: string) => {
+		if (urlWritesLeft-- <= 0) throw new Error('fixture: the put-back failed');
+		URLS.set(key, url);
+	},
+	renameGame: async (key: string, name: string) => void NAMES.set(key, name),
 	setGameProject: async () => undefined,
 });
+const STAGED: string[] = [];
+const DISCARDED: string[] = [];
+/** Set to make the step that switches players to the new snapshot fail: `lost` before the pointer
+ *  moved, `landed` after it (only the answer is lost). */
+let failCommit: false | 'lost' | 'landed' = false;
+/** The snapshot the published pointer names, once a commit has landed. */
+let live: string | null = null;
 mockAll('lib/server/publishedRuntime.ts', {
 	currentPointer: async () => null,
 	readSnapshotBundle: async () => null,
-	stageSnapshot: async () => ({
-		id: 's1',
-		createdAt: '2026-10-29T00:00:00.000Z',
-		by: null,
-		flow: 'absent',
-		files: 0,
-		bytes: 0,
-	}),
-	commitSnapshot: async () => undefined,
-	discardSnapshot: async () => undefined,
+	stageSnapshot: async (_client: string, project: string) => {
+		STAGED.push(project);
+		return {
+			id: 's1',
+			createdAt: '2026-10-29T00:00:00.000Z',
+			by: null,
+			flow: 'absent',
+			files: 0,
+			bytes: 0,
+		};
+	},
+	livePointer: async () => (live ? { version: 1, current: live, snapshots: [] } : null),
+	commitSnapshot: async (_client: string, _project: string, meta: { id: string }) => {
+		if (failCommit === 'landed') live = meta.id;
+		if (failCommit) throw new Error('fixture: the commit was lost');
+	},
+	discardSnapshot: async (_client: string, project: string) => void DISCARDED.push(project),
 });
 mockAll('lib/server/runtimeBundle.ts', {
 	buildRuntimeBundle: async (project: string) => ({
 		config: CONFIGS[project],
-		symbols: { map: {}, index: {} },
+		symbols: { map: {}, index: { ...SYMBOL_INDEX[project] } },
 		doc: { scenes: [] },
 		componentDefs: {},
-		editorArt: { spinesMissing: [] },
+		editorArt: { spinesMissing: [], ...ART[project] },
 	}),
 });
 mockAll('lib/server/soundPublishCheck.ts', {
@@ -146,6 +196,12 @@ mockAll('lib/server/gameServerConfig.ts', {
 			: { found: false, reason: 'unpublished' },
 });
 mockAll('lib/server/bugReportsStore.ts', { resolveFixedBugs: async () => undefined });
+mockAll('lib/server/director/store.ts', { liveRunOnProject: async () => null });
+mockAll('lib/server/auth.ts', {
+	SESSION_COOKIE: 'session',
+	setActiveProjectKey: async () => undefined,
+});
+mockAll('lib/server/launcherAuth.ts', { userHasCapability: async () => true });
 mockAll('lib/server/testServerRefresh.ts', {
 	postTestServerRefresh: async () => new Response(null, { status: 202 }),
 });
@@ -157,6 +213,8 @@ const { gameConfigDocKey } = await import('../src/lib/server/projectPaths.ts');
 const { TEST_SERVER_MANIFEST_KEY } = await import('../src/lib/server/testServerManifest.ts');
 const { asAuthoringLaunch } = await import('../src/lib/gameLaunch.ts');
 const { withGameServerLinks } = await import('../src/lib/server/gameLinks.ts');
+const { OWNER_ROLE } = await import('../src/lib/launcherGates.ts');
+const publishRoute = await import('../src/routes/api/game-maker/publish/+server.ts');
 
 for (const [key, config] of Object.entries(CONFIGS))
 	R2.set(gameConfigDocKey(CLIENT, key), JSON.stringify(config));
@@ -191,9 +249,41 @@ const refusedWith = async (key: string, reason: string) => {
 	}
 	throw new Error('published');
 };
-const manifestHas = (key: string) =>
-	R2.has(TEST_SERVER_MANIFEST_KEY) &&
-	key in (JSON.parse(R2.get(TEST_SERVER_MANIFEST_KEY)!) as { games: object }).games;
+const manifestGames = () =>
+	R2.has(TEST_SERVER_MANIFEST_KEY)
+		? (JSON.parse(R2.get(TEST_SERVER_MANIFEST_KEY)!) as { games: Record<string, object> }).games
+		: {};
+const manifestHas = (key: string) => key in manifestGames();
+/** The real publish endpoint, as `role` posting `body`. */
+const postPublish = async (role: string, body: object) => {
+	const url = new URL(`${ORIGIN}/api/game-maker/publish`);
+	const res: Response = await publishRoute.POST({
+		request: new Request(url, { method: 'POST', body: JSON.stringify(body) }),
+		locals: { user: { id: 'u1', role, email: 'publisher@example.test' } },
+		url,
+		cookies: { get: () => undefined },
+	} as never);
+	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+/** The game's registration as players and the test server see it. */
+const registration = (key: string) =>
+	JSON.stringify({
+		entry: manifestGames()[key] ?? null,
+		url: URLS.get(key) ?? null,
+		name: NAMES.get(key) ?? null,
+	});
+const failingPublish = async (key: string, how: 'lost' | 'landed' = 'lost') => {
+	failCommit = how;
+	try {
+		await publish(key);
+	} catch (e) {
+		return e instanceof Error ? e.message : String(e);
+	} finally {
+		failCommit = false;
+		live = null;
+	}
+	throw new Error('published');
+};
 const paramsOf = (url: string) => new URL(url).searchParams;
 
 console.log('check:online-publish');
@@ -289,6 +379,121 @@ await check(
 		assert(clean.status === 'ok' && clean.draftSounds === undefined, JSON.stringify(clean));
 	},
 );
+
+await check('a flipbook clip short of frames is refused before anything is written', async () => {
+	delete process.env.GAME_SERVER_URL;
+	try {
+		await publish('shortclip');
+	} catch (e) {
+		assert(e instanceof PublishBlockedError, `threw ${String(e)}`);
+		assert(e.reason === 'clip-missing', `refused for ${e.reason}`);
+		assert(e.details.join() === 'clip "coinSpin": coin_07, coin_08', `details: ${e.details}`);
+		assert(!STAGED.includes('shortclip'), 'a snapshot was staged');
+		assert(!URLS.has('shortclip'), 'a game row was written');
+		assert(!manifestHas('shortclip'), 'a manifest entry was written');
+		return;
+	}
+	throw new Error('published');
+});
+
+await check('only the owner role may publish past a clip short of frames', async () => {
+	const publisher = OWNER_ROLE === 'developer' ? 'artist' : 'developer';
+	const refused = await postPublish(publisher, { project: 'shortclip' });
+	assert(refused.status === 409 && refused.body.reason === 'clip-missing', JSON.stringify(refused));
+	assert(refused.body.canOverride === false, 'a publisher was offered the override');
+	const pushed = await postPublish(publisher, { project: 'shortclip', allowClipMissing: true });
+	assert(pushed.status === 403, `a publisher's override answered ${pushed.status}`);
+	assert(!URLS.has('shortclip') && !manifestHas('shortclip'), 'a publisher published it');
+
+	const asked = await postPublish(OWNER_ROLE, { project: 'shortclip' });
+	assert(asked.status === 409 && asked.body.canOverride === true, JSON.stringify(asked));
+	assert(!URLS.has('shortclip'), 'the owner published it without overriding');
+	const shipped = await postPublish(OWNER_ROLE, { project: 'shortclip', allowClipMissing: true });
+	assert(shipped.status === 200, `the owner's override answered ${shipped.status}`);
+	const clips = shipped.body.clipMissing as { clipId: string }[];
+	assert(clips.map((c) => c.clipId).join() === 'coinSpin', `result: ${JSON.stringify(clips)}`);
+	assert(URLS.has('shortclip') && manifestHas('shortclip'), 'the override published nothing');
+});
+
+await check(
+	'art in no shipped atlas never refuses a publish, and its result names it',
+	async () => {
+		const result = await publish('blankart');
+		assert(result.regionsMissing.scene.join() === 'logo_glow,frame_top', 'no placed regions named');
+		assert(result.regionsMissing.symbols.join() === 'h1_blur', 'no symbol frames named');
+		assert(result.clipMissing.length === 0, 'a game with whole clips lists some');
+		assert(manifestHas('blankart'), 'no manifest entry');
+		const clean = await publish('slotgame');
+		assert(
+			clean.regionsMissing.scene.length === 0 && clean.regionsMissing.symbols.length === 0,
+			'a game with all its art lists some as missing',
+		);
+	},
+);
+
+await check('a republish that fails puts the manifest entry and the game row back', async () => {
+	await publish('slotgame');
+	NAMES.set('slotgame', 'The live name');
+	const before = registration('slotgame');
+	process.env.GAME_SERVER_URL = 'wss://rooms.invisiblewall.org';
+	const beforeOnline = registration('salmonsonline');
+	process.env.GAME_SERVER_URL = 'ws://localhost:2567';
+	try {
+		assert(/the commit was lost/.test(await failingPublish('slotgame')), 'another error surfaced');
+		assert(registration('slotgame') === before, `left as ${registration('slotgame')}`);
+		assert(/the commit was lost/.test(await failingPublish('salmonsonline')), 'another error');
+		assert(
+			registration('salmonsonline') === beforeOnline,
+			`a failed publish left its new launch URL: ${registration('salmonsonline')}`,
+		);
+	} finally {
+		delete process.env.GAME_SERVER_URL;
+	}
+});
+
+await check('a first publish that fails leaves no manifest entry and no game row', async () => {
+	URLS.delete('draftslot');
+	NAMES.delete('draftslot');
+	const manifest = JSON.parse(R2.get(TEST_SERVER_MANIFEST_KEY)!) as { games: object };
+	delete (manifest.games as Record<string, object>).draftslot;
+	R2.set(TEST_SERVER_MANIFEST_KEY, JSON.stringify(manifest));
+	const others = Object.keys(manifestGames()).join();
+	assert(/the commit was lost/.test(await failingPublish('draftslot')), 'another error surfaced');
+	assert(!manifestHas('draftslot'), 'the failed publish left a manifest entry');
+	assert(!URLS.has('draftslot'), 'the failed publish left a game row');
+	assert(Object.keys(manifestGames()).join() === others, 'another game left the manifest');
+});
+
+await check('a commit that landed keeps its snapshot and its registration', async () => {
+	await publish('slotgame');
+	const before = registration('slotgame');
+	process.env.GAME_SERVER_URL = 'wss://rooms.invisiblewall.org';
+	await publish('salmonsonline');
+	process.env.GAME_SERVER_URL = 'ws://localhost:2567';
+	DISCARDED.length = 0;
+	try {
+		assert(/the commit was lost/.test(await failingPublish('salmonsonline', 'landed')), 'no error');
+		assert(!DISCARDED.includes('salmonsonline'), 'the snapshot players are on was deleted');
+		const url = paramsOf(URLS.get('salmonsonline')!).get('rooms_url');
+		assert(url === 'ws://localhost:2567', `the registration was put back: ${url}`);
+		await failingPublish('slotgame');
+		assert(DISCARDED.includes('slotgame'), 'a snapshot nobody is on was kept');
+		assert(registration('slotgame') === before, 'its registration was not put back');
+	} finally {
+		delete process.env.GAME_SERVER_URL;
+	}
+});
+
+await check('a put-back that fails never hides why the publish failed', async () => {
+	urlWritesLeft = 1;
+	try {
+		assert(/the commit was lost/.test(await failingPublish('slotgame')), 'the put-back error won');
+		assert(urlWritesLeft < 0, 'the put-back was never tried');
+	} finally {
+		urlWritesLeft = Infinity;
+	}
+	await publish('slotgame');
+});
 
 await check('a card of a game that is not online is handed out byte for byte', async () => {
 	process.env.GAME_SERVER_URL = 'wss://rooms.invisiblewall.org';

@@ -5,6 +5,17 @@ Current state lives in [status/game-maker.md](../../status/game-maker.md); this 
 traps. How the runtime ships: [status/engine.md](../../status/engine.md) ("How the runtime ships")
 and [design/games-deploy.md](../../design/games-deploy.md).
 
+### An online Publish shipped art that was not in any atlas, and said nothing
+
+- **Symptom:** an atlas re-packed without a region published green; players got a blank sprite, or
+  a flipbook animation that played short. The desktop bake warned or stopped on the same project.
+- **Cause:** `publishGame.ts` reported `spinesMissing` only. It never read `editorArt.missing`,
+  `editorArt.clipMissing` or `symbols.index.missing`, which both bakes and the delivery read.
+- **Fix:** the result carries `regionsMissing` and `clipMissing` (notes under the card); a clip
+  short of frames is refused before the snapshot is staged (`clip-missing`, owner-only override).
+- **Guard:** `check:online-publish` (the real publish and endpoint; 3 checks fail without it).
+- **PR:** (this PR, 2026-12-19) · source: `docs/status/launcher.md`
+
 ### A cleanup after a failed conditional write deleted what the write had stored
 
 - **Symptom:** a feature picture (or a staged successor snapshot) was listed but its file was

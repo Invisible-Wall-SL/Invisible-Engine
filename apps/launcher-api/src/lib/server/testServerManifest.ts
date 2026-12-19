@@ -503,6 +503,18 @@ export async function upsertTestServerGame(
 	}
 }
 
+/**
+ * Put one game's entry back as `prior` read it (null: it had none), for a publish that wrote the
+ * entry and then failed before players were switched to it.
+ */
+export async function restoreTestServerGame(
+	key: string,
+	prior: TestServerGameEntry | null,
+): Promise<void> {
+	if (prior) await upsertTestServerGame(key, prior);
+	else await patchTestServerGame<never, 'removed'>(key, () => null, 'removed');
+}
+
 /** What {@link pinTestServerGameToProject} did — `pinned` is the only one that changed anything. */
 export type PinOutcome = 'pinned' | 'already-pinned' | 'no-entry';
 
