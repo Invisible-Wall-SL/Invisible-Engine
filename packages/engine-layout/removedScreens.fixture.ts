@@ -5,7 +5,8 @@
  *
  * Pins: only a screen with a built-in twin is recorded, once; a removed screen turns off its kind's
  * built-in and no other kind's; a respin mode's copy counts for that mode only; nothing removed is
- * the old behaviour; the respin counter's and the dials' screens work the same way. And the
+ * the old behaviour; the respin counter's and the dials' screens work the same way; a layout lists
+ * the built-ins it still draws (no screen, not deleted). And the
  * template's banner screens are the coded banner (`apps/lines` `HoldAndWinBanner.svelte`) drawn
  * exactly, which a new game keeps, its plate fading its fill only.
  */
@@ -14,6 +15,7 @@ import { engineOwnedOnly } from './src/lib/engineOwnedOnly.ts';
 import {
 	bannerScreenRemoved,
 	HOLD_AND_WIN_BANNER_CUE,
+	missingBuiltInScreens,
 	pieceScreenRemoved,
 	screenHasBuiltIn,
 	withRemovedScreen,
@@ -93,6 +95,24 @@ check(
 	'deleting the Enhancements screen turns the coded dials off',
 	pieceScreenRemoved('enhancementDials', ['enhancements']),
 	true,
+);
+
+const fullSet = [
+	{ id: 'basegame' },
+	{ id: 'respinCounter', modeId: 'holdAndWin' },
+	{ id: 'respinCounter-gold', modeId: 'gold' },
+	{ id: 'featureTotalBanner', modeId: 'holdAndWin' },
+	{ id: 'pots' },
+];
+check(
+	'a layout without the Hold and Win screens: every built-in it draws is listed, no other screen',
+	missingBuiltInScreens(fullSet, [{ id: 'basegame' }], []).map((scene) => scene.id),
+	['respinCounter', 'respinCounter-gold', 'featureTotalBanner', 'pots'],
+);
+check(
+	'a screen in the layout or deleted by the author is not listed',
+	missingBuiltInScreens(fullSet, [{ id: 'respinCounter' }], ['pots']).map((scene) => scene.id),
+	['respinCounter-gold', 'featureTotalBanner'],
 );
 
 const nodesOf = (scene: Scene | undefined): LayoutNode[] => {
