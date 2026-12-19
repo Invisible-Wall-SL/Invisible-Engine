@@ -7,6 +7,7 @@ import {
 	relayFileLimitBytes,
 } from '$lib/server/gameBundleRelay';
 import { requireLauncherPublisher } from '$lib/server/launcherAuth';
+import { refuseGameKey } from '$lib/server/publishAccess';
 import { isMockProtocol } from '$lib/server/testServerManifest';
 import type { RequestHandler } from './$types';
 
@@ -25,6 +26,9 @@ import type { RequestHandler } from './$types';
 // capability, 400 bad key/path/body, 409 the key belongs to an online game (or the bundle arrived
 // incomplete), 413 too big. Never logs the body.
 //
+// All three also answer 403 for a key whose card belongs to a project the caller cannot access
+// (`refuseGameKey`): the key alone would let any publisher replace, prune or list that game.
+//
 // The publisher then calls POST /api/launcher/register-game exactly as it does after a direct-to-R2
 // publish — that is what upserts the portal's games row, re-stamps the project pin and purges the
 // edge cache, and none of it is duplicated here.
@@ -39,6 +43,8 @@ export const PUT: RequestHandler = async ({ request, url }) => {
 	if (!key || !path) {
 		return json({ error: 'key and path are required' }, { status: 400, headers: NO_STORE });
 	}
+	const refusal = await refuseGameKey(auth.user, key);
+	if (refusal) return refusal;
 
 	// Buffered, not streamed: R2's PutObject needs a known length, and the adapter has already
 	// refused anything over BODY_SIZE_LIMIT. `MAX_RELAY_FILE_BYTES` is the second wall.
@@ -57,6 +63,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
 	const key = url.searchParams.get('key') ?? '';
 	if (!key) return json({ error: 'key is required' }, { status: 400, headers: NO_STORE });
+	const refusal = await refuseGameKey(auth.user, key);
+	if (refusal) return refusal;
 
 	let body: { name?: unknown; protocol?: unknown; files?: unknown };
 	try {
@@ -96,6 +104,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	const auth = await requireLauncherPublisher(request);
 	if (!auth.ok) return auth.response;
 	const key = url.searchParams.get('key') ?? '';
+	const refusal = key ? await refuseGameKey(auth.user, key) : null;
+	if (refusal) return refusal;
 	const [files, onlineRuntime] = key
 		? await Promise.all([listRelayedFiles(key), onlineRuntimeOf(key)])
 		: [undefined, undefined];
