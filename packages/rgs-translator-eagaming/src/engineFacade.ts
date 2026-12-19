@@ -1868,6 +1868,10 @@ export const requestAuthenticate = async (options: {
 	const session = sessionFor(options.sessionID);
 	const fetcher = fetcherFor(options.sessionID, options.rgsUrl);
 	const result = await fetcher.post({ body: buildHeartbeat() });
+	// A boot answered by a page (an edge's 403 or challenge) is a failed boot, not a session with
+	// no balance and an invented bet ladder.
+	const failed = httpFailure(result);
+	if (failed) return failed;
 
 	if (result.response && (result.response as { error?: unknown }).error) {
 		const raw = result.response as { error: string; errorCode?: number };

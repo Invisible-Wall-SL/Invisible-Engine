@@ -19,8 +19,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 ## Current state
 
 - **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
-  split into card + 1–3 won packs of the same price or lower (never dearer), scenarios Random / Single
-  card / Wildcard / Multi-pack / Pack chain. Unchanged by the rebuild, as is the wire.
+  split into card + 1–3 won packs of a strictly higher tier (the top tier wins none), scenarios Random / Single
+  card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
 - **Stage** (`apps/pack-rip/src/stage2d.ts`, `PackStage2d`, behind the `PackStage` interface of
   `stage.ts`): every pack is a `PackMesh` and every card a `CardMesh` from `pixi-svelte/packReveal`,
   in one transparent Pixi canvas. The tier carousel (drag, coast, snap; the packs swing with the
@@ -69,7 +69,10 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   open pack: after the tear, one beat per rarity step (shake, flash, the light turning that rarity's
   colour, the pack a step closer), then the card comes out already in its rarity colour. A common
   card comes straight out after the tear's flash.
-- **2026-12-11 — won packs are the same price or cheaper.** The owner's rule replaces the
+- **2026-12-18 — won packs are a strictly higher tier again.** The owner confirmed the backend
+  brief's rule over the 2026-12-11 one below; the mock, its demo scenarios (Wildcard €10 pack,
+  Multi-pack €10 + €20, Tier ladder up to €100) and the docs follow it. A €100 pack never wins a pack.
+- **2026-12-11 — won packs are the same price or cheaper** (replaced 2026-12-18, above). The owner's rule replaces the
   prototype's "strictly higher tier" (under which a €100 pack never gave a pack). Simulated over
   200,000 rips per tier, at least one pack / two or more: €5 9% / 4%, €10 19% / 4%, €20 19% / 10%,
   €50 35% / 9%, €100 35% / 17%. The demo scenarios were rewritten to fit (Tier ladder is now Pack

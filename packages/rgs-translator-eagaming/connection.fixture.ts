@@ -811,6 +811,27 @@ console.log('\n11. the facade: a 2xx without a protocol body is an error, never 
 	check('the next collect goes at 2', sent.at(-1), '2:collect');
 	check('…closes the round', held().round, null);
 	check('…and ends on the server’s wallet', collected.balance?.amount, held().balance * 10_000);
+
+	page = true;
+	sent.length = 0;
+	const blocked = await openTab();
+	const pageBoot = (await blocked.requestAuthenticate({
+		sessionID: 'S-facade-page-boot',
+		rgsUrl: url,
+		language: 'en',
+	})) as Outcome;
+	check('a boot answered by a page is an error, not a session', shape(pageBoot), [
+		'ERR_HTTP_BAD_BODY',
+		'string',
+		'string',
+	]);
+	check('…with no balance and no bet ladder to play on', Object.keys(pageBoot).sort(), [
+		'error',
+		'message',
+		'status',
+	]);
+	check('…and nothing asked after the heartbeat', sent, ['0:[](html)']);
+	page = false;
 	globalThis.fetch = realFetch;
 }
 
