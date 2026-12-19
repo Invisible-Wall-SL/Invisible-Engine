@@ -704,9 +704,24 @@ async function hydrateOnce() {
 					(pinned ? ' (pinned)' : ''),
 			);
 		} else {
-			nextBundles[key] = Object.fromEntries(await source.readFiles(key, own(bundles, key)));
+			// A relayed desktop publish names the folder its commit assembled (`bundleVersion` →
+			// `<key>@<version>/`), so a hydrate reads one whole build, never one being uploaded. No
+			// version ⇒ the in-place `<key>/` folder a build published before versions lives in.
+			const version = meta.bundleVersion != null ? validVersion(meta.bundleVersion) : null;
+			if (meta.bundleVersion != null && !version)
+				console.warn(`[test-server] '${key}' has an invalid bundleVersion — serving '${key}/'`);
+			const folder = version ? `${key}@${version}` : key;
+			const kept = own(bundles, key);
+			let files = Object.fromEntries(await source.readFiles(folder, kept));
+			// An entry that names a version with no index.html (deleted, or never assembled) must not
+			// take the game down: it stays on the build already in memory.
+			if (version && !own(files, 'index.html') && kept && own(kept, 'index.html')) {
+				console.warn(`[test-server] '${folder}' has no index.html — '${key}' stays on its build`);
+				files = kept;
+			}
+			nextBundles[key] = files;
 			console.info(
-				`[test-server] hydrated '${key}' (${protocol}) — ${Object.keys(nextBundles[key]).length} file(s)`,
+				`[test-server] hydrated '${key}' (${protocol}) from '${folder}/' — ${Object.keys(files).length} file(s)`,
 			);
 		}
 	}
