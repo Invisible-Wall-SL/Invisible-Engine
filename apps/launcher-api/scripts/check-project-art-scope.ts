@@ -206,6 +206,9 @@ await overriding('lib/server/projects.ts', {
 const gameRows = new Map<string, string>();
 await overriding('lib/server/games.ts', {
 	gameExists: async (key: string) => gameRows.has(key),
+	getGame: async (key: string) =>
+		gameRows.has(key) ? { key, url: gameRows.get(key)!, name: key, projectKey: key } : undefined,
+	deleteGame: async (key: string) => void gameRows.delete(key),
 	createGame: async (key: string, _name: string, url: string) => void gameRows.set(key, url),
 	setGameUrl: async (key: string, url: string) => void gameRows.set(key, url),
 	renameGame: async () => undefined,

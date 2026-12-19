@@ -116,14 +116,20 @@ export async function readPointerForSwap(r2, id) {
 	};
 }
 
-/** Release history, newest first (empty before the first versioned release). A present but
- *  unreadable history throws: rewriting it from scratch would orphan every release it listed. */
-export async function readHistory(r2, id) {
+/** The history plus the precondition that makes a later write a compare-and-swap against exactly
+ *  this state. A present but unreadable history throws: rewriting it from scratch would orphan
+ *  every release it listed. */
+async function readHistoryForSwap(r2, id) {
 	const got = await readJson(r2, keys.history(id));
-	if (!got) return [];
+	if (!got) return { releases: [], cond: { ifNoneMatch: '*' } };
 	if (!Array.isArray(got.value?.releases))
 		throw new Error(`${keys.history(id)} has no releases[].`);
-	return got.value.releases;
+	return { releases: got.value.releases, cond: { ifMatch: got.etag } };
+}
+
+/** Release history, newest first (empty before the first versioned release). */
+export async function readHistory(r2, id) {
+	return (await readHistoryForSwap(r2, id)).releases;
 }
 
 /** How many files a release's prefix holds — a pointer must never name a release that is gone. */
@@ -167,8 +173,26 @@ export function rigReaderProblem(release, need) {
 	);
 }
 
-export async function writeHistory(r2, id, releases) {
-	await writeJson(r2, keys.history(id), { runtimeId: id, releases });
+/**
+ * Rewrite the release history as a compare-and-swap: `change` gets the history as just read and
+ * answers the one to write, or null to leave it. Two release runs of one runtime each add an entry,
+ * so a write that lost its race is re-read and `change` applied again, never written over the
+ * other's entry. Answers the history as it now stands.
+ */
+export async function updateHistory(r2, id, change) {
+	for (let attempt = 1; attempt <= 6; attempt++) {
+		const { releases, cond } = await readHistoryForSwap(r2, id);
+		const next = change(releases);
+		if (!next) return releases;
+		try {
+			await writeJson(r2, keys.history(id), { runtimeId: id, releases: next }, cond);
+			return next;
+		} catch (e) {
+			if (!isLostSwap(e)) throw e;
+			console.info(`  releases.json changed under us (attempt ${attempt}) — retrying`);
+		}
+	}
+	throw new Error(`${keys.history(id)} kept changing — history not written.`);
 }
 
 /** The games.json entries that pin a release of this runtime: `{ gameKey: version }`. */
@@ -214,12 +238,11 @@ export async function promote(r2, id, release, via, swap) {
 				`left as it is. Re-read it with 'list' before trying again.`,
 		);
 	}
-	const history = await readHistory(r2, id);
-	const at = history.findIndex((r) => r.version === release.version);
-	if (at >= 0 && !history[at].promotedAt) {
-		history[at] = { ...history[at], promotedAt };
-		await writeHistory(r2, id, history);
-	}
+	await updateHistory(r2, id, (history) => {
+		const at = history.findIndex((r) => r.version === release.version);
+		if (at < 0 || history[at].promotedAt) return null;
+		return history.map((r, i) => (i === at ? { ...r, promotedAt } : r));
+	});
 	await writeJson(r2, keys.status(id), {
 		runtimeId: id,
 		commit: release.commit,
@@ -254,17 +277,18 @@ function isLostSwap(e) {
  * half gone.
  */
 export async function prune(r2, id) {
-	const history = await readHistory(r2, id);
 	const pointer = await readPointer(r2, id);
 	const keep = new Set([
 		pointer?.version,
 		pointer?.previous,
 		...Object.values(await pinnedVersions(r2, id)),
 	]);
-	const kept = history.filter((r, i) => i < KEEP_RELEASES || keep.has(r.version));
-	const dropped = history.filter((r) => !kept.includes(r));
-	if (dropped.length === 0) return [];
-	await writeHistory(r2, id, kept);
+	let dropped = [];
+	await updateHistory(r2, id, (history) => {
+		const kept = history.filter((r, i) => i < KEEP_RELEASES || keep.has(r.version));
+		dropped = history.filter((r) => !kept.includes(r));
+		return dropped.length ? kept : null;
+	});
 	for (const release of dropped) {
 		const objects = await listKeys(r2, keys.versionPrefix(id, release.version));
 		for (let i = 0; i < objects.length; i += 1000) {

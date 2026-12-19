@@ -58,7 +58,7 @@ import {
 	readPointer,
 	readPointerForSwap,
 	rigReaderRevision,
-	writeHistory,
+	updateHistory,
 	writeJson,
 } from './lib/runtime-releases.mjs';
 
@@ -296,8 +296,10 @@ const release = {
 		? { debug: true, ...(debugReproducible ? { debugReproducible } : {}) }
 		: {}),
 };
-const history = await readHistory(r2, runtimeId);
-await writeHistory(r2, runtimeId, [release, ...history.filter((r) => r.version !== version)]);
+await updateHistory(r2, runtimeId, (history) => [
+	release,
+	...history.filter((r) => r.version !== version),
+]);
 
 if (!promoteAfterUpload) {
 	console.info(

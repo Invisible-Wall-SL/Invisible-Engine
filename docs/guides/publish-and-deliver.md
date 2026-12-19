@@ -46,7 +46,7 @@ These are granted to roles, not people. An admin changes them in `/admin` → Ro
 | --- | --- |
 | Open Game Maker, create or duplicate a project | the `gameMaker` tool. It is on by default for `admin`, `developer` and `pipelineTester`. |
 | **Publish**, **Re-publish**, **Make live**, and the bulk republish buttons | the **Build & publish games** (`gamePublish`) capability, plus access to the project. It is on by default for `admin` only. |
-| Publish past a **flow errors** or **paytable drift** refusal | the `admin` role |
+| Publish past a **flow errors**, **paytable drift** or **flipbook clip missing frames** refusal | the `admin` role |
 | **Make live** a version tagged **flow errors** | the `admin` role |
 | Desktop ☁ Publish and 📦 Deliver | Invisible Launcher v1.0.56 or newer, signed in with `gamePublish`. No R2 keys. |
 
@@ -95,6 +95,7 @@ but never published, or someone made an older version live.
    | --- | --- | --- |
    | Flow errors | `admin` only: **Publish anyway** in *"Publish with flow errors?"*. Everyone else is told to fix it or ask an admin. | Invisible Flow → Validation panel, save, publish again |
    | The paytable differs from the partner's captured one | `admin` only: *"Publish with a paytable that differs from the partner's?"* | in Invisible Game Config, import the capture, or correct it |
+   | A flipbook clip names frames no shipped sheet packs | `admin` only: *"Publish with flipbook clips missing frames?"* | in Invisible Flipbook, re-pick the frames, or re-pack the sheet so it has them |
    | *"… already has its own published build (a desktop-launcher game)"* | nobody; this refusal is final | publish that game from the desktop launcher (section D) |
 
    A flow errors override is recorded: the version is tagged **flow errors** in the version list.
@@ -166,8 +167,9 @@ that older versions do not contain. The engine PR, or its entry in
 2. The bulk run happens on the server, one game at a time, at about 20 seconds per game. You can
    leave the page and come back: the progress panel re-attaches. **Stop after this game** stops
    cleanly once the current game finishes.
-   *Check:* each game ends *republished*, *skipped* (a desktop-built game, or one with flow errors,
-   which you publish one at a time) or *failed*, with the reason shown.
+   *Check:* each game ends *republished*, *skipped* (a desktop-built game, or one with flow errors
+   or a flipbook clip missing frames, which you publish one at a time) or *failed*, with the reason
+   shown.
 3. *Check:* the badges clear, and the stale games now read **engine up to date**.
 
 While a bulk run is going, the per-game Publish buttons are disabled.
