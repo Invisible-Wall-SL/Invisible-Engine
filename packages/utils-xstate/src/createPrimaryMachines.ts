@@ -11,7 +11,7 @@ import {
 	spinClock,
 } from 'state-shared';
 import { requestBet, requestEndRound } from 'rgs-requests';
-import { captureRgsFailure } from 'error-tracking';
+import { captureError, captureRgsFailure } from 'error-tracking';
 
 import type { BaseBet } from './types';
 
@@ -92,6 +92,20 @@ const handleRequestEndRound = async () => {
 		console.error(error);
 		captureRgsFailure('endRound', error);
 	}
+};
+
+/**
+ * A presentation that threw — a book-event handler, a flow effect, a component subscriber. The round
+ * is already decided and paid for on the server, so the failure is shown and reported and the round
+ * then ENDS as any other does: its end round is still sent and the controls come back. Autoplay and
+ * hold-to-spin stop, so no further round is placed behind the message.
+ */
+const handlePresentationFailure = (error: unknown) => {
+	stateBet.autoSpinsCounter = 0;
+	stateBet.isSpaceHold = false;
+	console.error(error);
+	captureError(error, { tags: { area: 'presentation' } });
+	stateModal.modal = { name: 'error', error };
 };
 
 const handleUpdateBalance = ({ balanceAmountFromApi }: { balanceAmountFromApi: number }) => {
@@ -251,8 +265,18 @@ function createPrimaryMachines<TBet extends BaseBet>(options: Options<TBet>) {
 	// playGame
 	const playGame = fromPromise<void, { bet: TBet | null }>(async ({ input }) => {
 		if (!input.bet) return; // context.bet is hydrated from newGame
-		await onPlayGame(input.bet);
-		if (checkIsInteractiveRound(input.bet)) await onInteractiveRound(input.bet);
+		// Caught apart: an interactive round whose presentation threw is still open on the server, and
+		// a collect before the player's moves ended it is refused, so the wait for them is not skipped.
+		const guarded = async (step: () => Promise<void>) => {
+			try {
+				await step();
+			} catch (error) {
+				handlePresentationFailure(error);
+			}
+		};
+		const bet = input.bet;
+		await guarded(() => onPlayGame(bet));
+		if (checkIsInteractiveRound(bet)) await guarded(() => onInteractiveRound(bet));
 	});
 
 	// endGame

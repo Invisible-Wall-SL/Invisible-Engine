@@ -669,6 +669,20 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   - **Not played** in a browser: no wait was seen to strand before or after, and the hidden-tab
     behaviour is proven on the clock, not on a device.
 
+- 2026-12-19 — **A presentation step that throws no longer stops the game** (stability audit R1).
+  A book-event handler, flow effect or component subscriber that threw mid-round errored the round
+  machine and, with no `onError` anywhere, the whole game actor: controls dead, a feature round's
+  end round never sent, no message, reload only. `playGame` (`utils-xstate`
+  `createPrimaryMachines`) now catches it — error modal, `captureError` tagged `presentation`,
+  autoplay and hold-to-spin stopped — and the round ends as any other, so `endGame` still runs. An
+  interactive (match-3) round is the exception to "ends": its presentation and its wait for the
+  player's moves are caught apart, so a bet book that throws after the board opened still waits for
+  the round to end before the collect (a collect before `match3End` is refused, and the round
+  would stay open on the server). The `bet` / `resumeBet` / `autoBet` machines and the game actor
+  also carry their own `onError`, so a rejecting round actor from any caller returns to `idle`.
+  Gate: `packages/utils-xstate/presentationFailure.fixture.mjs` (16 checks, under `check:all`). Not
+  played in a browser: what the board looks like behind the modal after a mid-round throw is
+  whatever the handler left (`playBet`'s `finally` re-enables the controls).
 - 2026-12-19 — **The stake shown is the stake charged, and a round answered without a balance
   settles on none** (stability audit R4 + R5; `rgs-translator-eagaming`, Play4Fun transport only).
   - **R4, legacy lines encoding** (a server with no `betOptions` table). `betPerLine` is whole
