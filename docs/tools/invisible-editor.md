@@ -233,12 +233,12 @@ To start from something:
   - **⋯:** **↻ Reset HUD to default** (once the layout has a HUD; it asks before it replaces
     the HUD), **⇕ Reserve rows for board expansion** (when it applies, below) and
     **⧉ Save as new game kind…**.
-- **Pieces drawn built in.** While the game draws a Hold and Win piece with its own code because
-  the layout has no screen for it (the respin counter, a popup's banner, the pots, the letters,
-  the wheel…), a warning at the top of the Screens list counts them; its ⓘ names each one.
-  **Add to layout** adds them all, each at its place in the screen order and drawing the built-in
-  exactly, so nothing changes in play until you restyle one. A screen you deleted is not counted:
-  its built-in already stays off. Publish afterwards so the game draws them from your layout.
+- **Hold and Win pieces with no screen.** The game draws a Hold and Win piece or popup (the respin
+  counter, a popup's banner, the pots, the letters, the wheel, the enhancement dials, a coin board's
+  lines selector…) only from its screen in this layout. With no screen it shows nowhere. A warning
+  at the top of the Screens list counts the ones this layout lacks; its ⓘ names each one. **Add to
+  layout** adds them all, each at its place in the screen order with its template look. A screen
+  you deleted is not counted. Publish afterwards.
 - **Add missing screens** appears when the game defines screens the current
   layout lacks. Each added screen goes in at its place in the game's own screen order,
   not at the end of the list. A project created before its kind's template existed (for
@@ -288,7 +288,7 @@ screen gets one per meter the config declares, so a preset without meters gets n
 Move and scale it here. Its **Pot art**, **Label** and **Motion** groups skin that one pot, and
 nodes you put inside its part on the Components side replace the coded drawing. See
 [Skin a coded part](component-editor.md#skin-a-coded-part). While no Pot Meter for a
-meter is on screen, the game draws its built-in pot for that meter. A screen
+meter is on screen, that meter shows no pot. A screen
 reaches the game only when the flow shows it. The Hold and Win starter flow shows **Jackpot bar**
 and **Pots** from the start. A project whose flow is older (scaffolded on the Book-of starter)
 also needs a **Show container** for each at load in `/flow-v2`.
@@ -317,8 +317,8 @@ during the feature, and the panel at its default spot.
 
 #### Author the respin counter text (count, RESPINS RESET, LAST RESPIN, modifiers)
 
-With no Respin Counter on screen, the game draws its built-in counter in white Arial with a black
-outline. It shows:
+The game has no counter of its own: with no Respin Counter on screen, no counter shows. The
+template's counter is white Arial with a black outline. It shows:
 
 - "RESPINS 3" over the board;
 - "3 RESPINS" as the feature opens;
@@ -328,17 +328,14 @@ outline. It shows:
 
 To replace all of it with your own look:
 
-1. **Open the Respin counter screen.** A game made from 2026-12-06 has one that draws the built-in
-   counter exactly: a **Respin counter** group holding the **Counter** part, and inside it a
+1. **Open the Respin counter screen.** A game made from 2026-12-06 has one: a **Respin counter** group holding the **Counter** part, and inside it a
    **Respins left** Text Box (source `respinCounterText`, Arial bold, white, black outline), plus
    an **Active modifiers** Text Box under it. The part pulses what is inside it from 135% on every
    reset and "+N" (**Pulse on a reset or "+N"**, 1 = still), and the "+N" flies into it. Restyle
    those Text Boxes, or put your own art inside the part. Older starter projects have a **Respin
    counter** instance and an **Active modifiers** Text Box there instead. With no screen, use
-   **＋ Add missing screens**, or place a **Respin Counter** from the Components list (under
-   **UI**). While any counter is on screen, the built-in counter and its modifiers line do not
-   draw. **Delete the Respin counter screen** to show no counter at all: the built-in one does not
-   come back (as for a [banner screen](#banner-screens)).
+   **Add to layout** on the Screens panel's warning, or place a **Respin Counter** from the
+   Components list (under **UI**). **Delete the Respin counter screen** to show no counter at all.
 2. **Pick what it says** with its **source**:
    - **`respinCounterText`** shows exactly the built-in counter's words, every beat included. Then
      empty its **label** so no "RESPINS" caption sits over it. An untouched label field only _looks_
@@ -362,21 +359,21 @@ The words are set in [Invisible Win Text](win-text.md), under **Respins** (the s
 under **Hold and Win feature**), and translated from there. The `respinCounterNote` source is
 `award`, `reset` or empty, for a look that changes with the beat.
 
-On the Components side, a Respin Counter whose **Counter** part you emptied draws the built-in
+On the Components side, a Respin Counter whose **Counter** part you emptied draws the template
 look again. Keep at least one node inside the part.
 
 #### Banner screens
 
 Every popup the Hold and Win feature announces over the board ("MINI" and its amount, "BONUS WIN",
 "PAYER ACTIVATED", …) has a screen of its own. A new game starts with all of them, each drawing its
-popup exactly as the built-in banner does: a dark rounded plate with a gold border, the title in
+popup the same way: a dark rounded plate with a gold border, the title in
 gold and the detail in white, Arial bold with a black outline, popping in from 60% on every popup.
 The screen draws the popup, so its art is yours. The words are not authored here: they are the
 project's [Win Text](win-text.md) templates, filled in by the game.
 
-A game made before 2026-12-04 has none, and the game draws its built-in banner for each popup.
-**Add one:** in the Screens panel, open **＋ Add screen ▾ → Banner screen ▸** and pick the popup.
-It adds that one screen, and only that popup changes. **Add missing screens** never adds banner
+A popup with no banner screen shows nothing; the game has no banner of its own. A game made before
+2026-12-04 has none: **Add to layout** on the Screens panel's warning adds every one, or open
+**＋ Add screen ▾ → Banner screen ▸** and pick one popup. **Add missing screens** never adds banner
 screens.
 
 | Screen                        | It shows when                                                           | Its lines                    |
@@ -401,11 +398,9 @@ screens.
 The first nine are feature screens, the next five base-game screens. A game made before 2026-12-08
 lacks the two intro and outro banner screens; add them the same way.
 
-**Remove a popup:** delete its banner screen. The game then shows nothing for that popup. The
-built-in banner does not come back, and the beat still waits its usual time. Add the screen again to
-bring the popup back. This only works for a screen you delete. A popup whose screen you never added
-still draws the built-in banner. To hide one of those, add its screen and delete it, or set its line
-to **Off** in [Win Text](win-text.md#where-each-feature-line-shows).
+**Remove a popup:** delete its banner screen, or set its line to **Off** in
+[Win Text](win-text.md#where-each-feature-line-shows). The game then shows nothing for that popup,
+and the beat still waits its usual time. Add the screen again to bring the popup back.
 
 A popup shows on its banner screen only while [Win Text](win-text.md#where-each-feature-line-shows)
 places its line on the **Board banner** (or **Both**). **Upgrade**, **Modifiers unlocked** and
@@ -2834,7 +2829,7 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   only while `enhancement.{kind}.state` is its value (two `visible` bindings), with its round plate
   (a Rect), its label (a Text Box on `enhancement.{kind}.label`: the name, or what the hit adds
   while it is hit) and, on a miss, the red X. Swap any piece for your art. Delete the screen to
-  show no dials: the built-in row does not come back. A **Text Box** with source
+  show no dials. A **Text Box** with source
   `collectorsTotal` shows what the collectors hold together, climbing as each coin lands in one.
   Game Maker's **Lines game: collector + enhancements** places all of it on an **Enhancements**
   screen, a base screen (**role** none) so the dials stand unlit above the reels in the base game

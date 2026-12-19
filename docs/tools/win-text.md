@@ -243,12 +243,12 @@ section (the total, intro, outro, instant collect, Lucky Spin, pot full, modifie
 unlocked, upgrade, row unlocked, enhancements active, super bonus and surprise top-up) has a picker beside its box (on a pots overlay game, so does
 **Pot full** in the Pots section):
 
-| Choice           | The line shows                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **Board banner** | over the board, as the built-in banner, or as its [banner screen](invisible-editor.md#banner-screens) once you add one |
-| **Info bar**     | in the base game's **Messages** info bar, with the game's other messages                                               |
-| **Both**         | in both places at once                                                                                                 |
-| **Off**          | nowhere. The preview reads "not shown"                                                                                 |
+| Choice           | The line shows                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| **Board banner** | over the board, on its [banner screen](invisible-editor.md#banner-screens) (nothing shows without one) |
+| **Info bar**     | in the base game's **Messages** info bar, with the game's other messages                               |
+| **Both**         | in both places at once                                                                                 |
+| **Off**          | nowhere. The preview reads "not shown"                                                                 |
 
 Each line starts where it always showed: **Modifiers active**, **Modifiers unlocked** and
 **Upgrade** in the info bar, every other line as a board banner. Clearing a box brings back its
@@ -258,8 +258,7 @@ they are parts of other things, not announcements. The placement is the whole ga
 set on the primary respin mode only.
 
 **Where the respin lines show:** the counter, award, reset and last-respin lines are what
-the built-in respin counter says, and what an authored Respin Counter says when its source is
-`respinCounterText` (see [Author the respin counter text](invisible-editor.md#author-the-respin-counter-text-count-respins-reset-last-respin-modifiers)).
+a Respin Counter says when its source is `respinCounterText` (see [Author the respin counter text](invisible-editor.md#author-the-respin-counter-text-count-respins-reset-last-respin-modifiers)).
 The intro and outro draw nothing until you write them. Then a new game draws them on its
 **Feature intro banner** and **Feature outro banner** screens.
 

@@ -184,12 +184,8 @@
 
 	import CoinBoardLineOverlay from './CoinBoardLineOverlay.svelte';
 	import CoinBoardLockedCells from './CoinBoardLockedCells.svelte';
-	import EnhancementDials from './EnhancementDials.svelte';
-	import HoldAndWinLetters from './HoldAndWinLetters.svelte';
-	import HoldAndWinPots from './HoldAndWinPots.svelte';
 	import RespinCell from './RespinCell.svelte';
 	import RespinCellTile from './RespinCellTile.svelte';
-	import RespinCounter from './RespinCounter.svelte';
 	import RespinHeldSymbol from './RespinHeldSymbol.svelte';
 	import RespinLockedCell from './RespinLockedCell.svelte';
 	import { isCoinBoard } from '../game/coinBoard.svelte';
@@ -216,13 +212,9 @@
 	 *
 	 * KEPT FROM THE FIRST FEATURE ON (`respinBoardKeep.ts`): hidden between features instead of
 	 * destroyed, its cells and held coins keeping their components, every view vacant and its art put
-	 * away, so a hidden board neither updates nor draws. The tiles, the locked cells, the counter and
-	 * the dials are mounted per feature, as before.
-	 *
-	 * The persistent meters' pots (`HoldAndWinPots`) share this container: they sit above the board in
-	 * the base game and the feature alike, and draw nothing — mount nothing — for a game whose config
-	 * declares no meters. So do the column letters (`HoldAndWinLetters`), mounted only while the
-	 * board is up on a config whose board ends on letters.
+	 * away, so a hidden board neither updates nor draws. The tiles and the locked cells are mounted
+	 * per feature, as before. The counter, the dials, the pots and the column letters are Scene Editor
+	 * screens: with no screen for one, it draws nowhere.
 	 */
 
 	const context = getContext();
@@ -315,12 +307,6 @@
 					<RespinHeldSymbol cell={view.cell} entry={view.entry} />
 				{/each}
 			</Container>
-			{#if board}
-				<RespinCounter />
-				<EnhancementDials />
-			{/if}
 		</BoardContainer>
 	{/if}
-	<HoldAndWinPots />
-	<HoldAndWinLetters />
 </Container>

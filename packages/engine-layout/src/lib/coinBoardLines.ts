@@ -6,19 +6,11 @@ import type { LayoutNode, LayoutType, NodeOverride, Scene } from './types';
 
 /**
  * WHERE A COIN BOARD'S LINES SELECTOR SITS (`docs/design/hold-and-win-coin-board.md` §1.3). It shows
- * only on a board whose player picks the lines. A new coin board's template draws it as plain nodes
- * on its own **Lines selector** screen ({@link linesSelectorScene}); an older project keeps the coded
- * `CoinBoardLinesSelector` of the shared runtime, placed here, so the two cannot disagree.
- *
- * The coded selector sits at the HUD bar's `hud-lines` node, an empty container the author moves and
- * scales per layout like any HUD node (every coin board scaffolded from Phase 13e until the Lines
- * selector screen). Without it the selector sits right of the HUD's `hud-bet` readout, or above it
- * when the standard box has no room, and in the bottom-right corner when there is no bet node — the
- * 13d placement.
+ * only on a board whose player picks the lines, and only from its own **Lines selector** screen
+ * ({@link linesSelectorScene}): a coin board without that screen shows no selector. The template
+ * places it right of the HUD's `hud-bet` readout, or above it when the standard box has no room, and
+ * in the bottom-right corner when there is no bet node.
  */
-
-/** The HUD bar node the lines selector sits at. */
-export const HUD_LINES_NODE = 'hud-lines';
 
 const GAP = 16;
 /** The bet readout's panel width (`UiLabel`'s tiled ticker at the HUD font size). */
@@ -52,18 +44,6 @@ export function codedLinesSelectorSpot(
 	return right + (width / 2) * scale <= box.width
 		? { x: right, y: t.y, scale }
 		: { x: t.x, y: t.y - (height + GAP) * scale, scale };
-}
-
-/** Where the selector draws in `layoutType`: at the bar's `hud-lines` anchor where it is shown,
- *  else at its coded spot. */
-export function linesSelectorSpot(
-	bar: Scene | undefined,
-	layoutType: LayoutType,
-): LinesSelectorSpot {
-	const anchor = bar?.nodes.find((n) => n.id === HUD_LINES_NODE);
-	const t = anchor && resolveTransform(anchor, layoutType);
-	if (!t?.visible) return codedLinesSelectorSpot(bar, layoutType);
-	return { x: t.x, y: t.y, scale: t.scale?.x ?? 1 };
 }
 
 /** The visibility source a Lines selector screen shows on: the player picks the lines, the base game

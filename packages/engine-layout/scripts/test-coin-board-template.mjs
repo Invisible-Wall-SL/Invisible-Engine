@@ -5,8 +5,7 @@
 // pattern: counts in as the Line Overlay, stands for its part, skinnable params with the coded look as
 // defaults), the coin-board template (the board is a base screen holding the cell tiles and a placed
 // Line Overlay; no pots, no locked rows; the counter and Total Win stay feature screens; a Lines
-// selector screen at the coded spot), the coded selector's placement for a project with the HUD bar's
-// `hud-lines` anchor, and that a plain Hold and Win set is untouched.
+// selector screen at the coded spot), and that a plain Hold and Win set is untouched.
 //
 //   node scripts/test-coin-board-template.mjs
 //
@@ -24,7 +23,6 @@ const bundled = await esbuild.build({
 		contents: `export {
 			BUILTIN_COMPONENTS,
 			HOLD_AND_WIN_COMPONENTS,
-			HUD_LINES_NODE,
 			LINES_SELECTOR_COMPONENT,
 			LINES_SELECTOR_DEF,
 			LINES_SELECTOR_PANEL,
@@ -37,7 +35,6 @@ const bundled = await esbuild.build({
 			componentOfferedForKind,
 			engineOwnedOnly,
 			getFullSceneSet,
-			linesSelectorSpot,
 			mergeBuiltinCodedParams,
 			partStandIn,
 			resolveComponentParams,
@@ -316,38 +313,6 @@ assert(
 		shows: [{ target: 'visible', param: 'disabled' }],
 	}),
 	'Off: the coded greyed-out step, shown while `disabled`',
-);
-
-console.info("the coded selector's placement (a project with the `hud-lines` anchor)");
-const coded = mod.codedLinesSelectorSpot(plainBar, 'desktop');
-const anchor = {
-	id: mod.HUD_LINES_NODE,
-	kind: 'container',
-	x: coded.x,
-	y: coded.y,
-	scale: { x: coded.scale, y: coded.scale },
-	children: [],
-};
-const bar = { ...plainBar, nodes: [...plainBar.nodes, anchor] };
-assert(same(mod.linesSelectorSpot(bar, 'desktop'), coded), 'at the anchor');
-assert(same(mod.linesSelectorSpot(plainBar, 'desktop'), coded), 'no anchor: the coded spot');
-const moved = {
-	...bar,
-	nodes: bar.nodes.map((n) => (n.id === mod.HUD_LINES_NODE ? { ...n, x: 100, y: 50 } : n)),
-};
-assert(
-	same(mod.linesSelectorSpot(moved, 'desktop'), { x: 100, y: 50, scale: coded.scale }),
-	'a moved anchor moves the selector',
-);
-const hidden = {
-	...bar,
-	nodes: bar.nodes.map((n) =>
-		n.id === mod.HUD_LINES_NODE ? { ...n, overrides: { desktop: { visible: false } } } : n,
-	),
-};
-assert(
-	same(mod.linesSelectorSpot(hidden, 'desktop'), coded),
-	'a hidden anchor falls back to the coded spot (the selector is never lost)',
 );
 
 if (failures) {

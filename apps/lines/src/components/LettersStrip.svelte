@@ -20,14 +20,13 @@
 	/**
 	 * The `lettersStrip` component's coded part — Grand's column letters (design §1.3, board end
 	 * `columnLetters`) at `spacing` px, centred on the instance. With the default spacing (the cell
-	 * pitch) and the instance centred on the board each letter sits over its reel. It counts itself in
-	 * as the letters row, so the coded row (`HoldAndWinLetters`) steps aside for any copy of the strip,
-	 * whatever its id. A project whose board end is not column letters draws nothing.
+	 * pitch) and the instance centred on the board each letter sits over its reel. With no strip on
+	 * screen no letters show. A project whose board end is not column letters draws nothing.
 	 *
 	 * Each letter draws as the component `tile` names (Phase 12c — a project's Letter Tile copy), fed
 	 * its `reel` and `letter`. Blank, or a tile `<ComponentInstance>` would refuse (not registered,
 	 * nested too deep, or a cycle), draws the coded letter (`HoldAndWinLetter`: dim until its column
-	 * completes, then lit with a pulse), so the strip is never empty while the coded row steps aside.
+	 * completes, then lit with a pulse), so the strip is never empty.
 	 *
 	 * The author's own nodes inside it (the Hold and Win template's letters, one Letter Tile part per
 	 * reel) arrive as `skin` and draw in place of the generated letters, only while the config has

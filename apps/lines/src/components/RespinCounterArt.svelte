@@ -13,9 +13,8 @@
 	/**
 	 * THE CODED COUNTER'S LOOK at its own origin: "RESPINS 3" (scaled by the pulse, under the
 	 * `respinCounter` anchor its "+N" flies into) and, under it, the modifiers active in this feature.
-	 * Drawn by the coded default (`RespinCounter`) and by an authored counter's part with nothing
-	 * inside it (`RespinCounterPart`). Both lines are the `respinCounterText` and `activeModifiers`
-	 * sources an authored counter binds instead.
+	 * Drawn by an authored counter's part with nothing inside it (`RespinCounterPart`). Both lines
+	 * are the `respinCounterText` and `activeModifiers` sources an authored counter binds instead.
 	 */
 	const modifiers = $derived(activeModifiersText());
 </script>

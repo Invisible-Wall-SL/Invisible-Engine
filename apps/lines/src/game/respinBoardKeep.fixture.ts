@@ -296,14 +296,12 @@ void import('node:' + 'fs').then((fs: Fs) => {
 			),
 	);
 	check(
-		'the tiles, locked cells, counter and dials are mounted per feature',
+		'the tiles and locked cells are mounted per feature, and no counter or dials are drawn in code',
 		/\{#if board && \(tileComponent \|\| tileArt\)\}\s*\{#each openCells as cell \(cell\)\}/.test(
 			markup,
 		) &&
 			/const lockedCells = \$derived\(\s*board \?/.test(board) &&
-			/\{#if board\}\s*<RespinCounter \/>\s*<EnhancementDials \/>\s*\{\/if\}\s*<\/BoardContainer>/.test(
-				markup,
-			),
+			!/<RespinCounter \/>|<EnhancementDials \/>/.test(markup),
 	);
 	const cell = read('../components/RespinCell.svelte');
 	check(

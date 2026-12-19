@@ -5,13 +5,14 @@ import {
 } from 'engine-layout';
 
 /**
- * THE HOLD AND WIN BANNER — the coded default for the beats that announce something over the board:
+ * THE HOLD AND WIN BANNER — the state behind the beats that announce something over the board:
  * the Lucky Spin intro, a random metre, a pot filling, the feature's intro / total / outro, a jackpot
  * celebration, a coin jackpot during the tally, a jackpot coin an upgrade stepped up a tier, an
  * expanding board opening a row, a base-game instant win, a wheel prize and the operator platform
  * jackpot's celebration.
- * Drawn by `HoldAndWinBanner.svelte`, unless an authored screen draws it (`bannerScreen()`); the copy
- * is the project's Win Text (the metre's name is the Game Config's).
+ * Drawn only by the Scene Editor's banner screens (`bannerShows`): a beat with no screen shows
+ * nothing and keeps its timing. The copy is the project's Win Text (the metre's name is the Game
+ * Config's).
  *
  * One banner at a time: a new one replaces the last, and hiding names the banner it hides, so a beat
  * that ends late cannot take down the next beat's banner.

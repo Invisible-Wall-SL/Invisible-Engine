@@ -33,7 +33,7 @@ const bundled = await esbuild.build({
 			`export { addedRowSeat } from '../../game-config/src/holdAndWin.ts';`,
 			`export { DEFAULT_INACTIVE_OVERLAY } from '../../game-config/src/coinBoard.ts';`,
 			`export { resolveReelGridFromNode } from '../src/lib/reelGrid.ts';`,
-			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, HOLD_AND_WIN_PIECE_SCREENS, SELF_MOUNTED_BANNER_SCREENS, bannerScreenFor, bannerScreenRemoved, bannerScreenShows, isSelfMountedBannerScreen, pieceScreenRemoved, withRemovedScreen } from '../src/lib/holdAndWinBanners.ts';`,
+			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, HOLD_AND_WIN_PIECE_SCREENS, SELF_MOUNTED_BANNER_SCREENS, bannerScreenShows, isSelfMountedBannerScreen, withRemovedScreen } from '../src/lib/holdAndWinBanners.ts';`,
 			`export { engineOwnedOnly } from '../src/lib/engineOwnedOnly.ts';`,
 		].join('\n'),
 		resolveDir: HERE,
@@ -1121,10 +1121,6 @@ assert(
 		(screen) =>
 			screens.includes(screen);
 	const kinds = Object.keys(mod.HOLD_AND_WIN_BANNER_SCREENS);
-	assert(
-		kinds.every((kind) => mod.bannerScreenFor(kind, none) === undefined),
-		'with nothing mounted a screen draws a banner',
-	);
 	for (const kind of kinds)
 		assert(
 			mod.bannerScreenShows(kind, 'luckySpin', none) === (kind === 'luckySpin'),
@@ -1137,12 +1133,20 @@ assert(
 			`jackpotWinShow moved for a ${kind} banner`,
 		);
 	assert(
-		mod.bannerScreenFor('platformJackpot', only('jackpotWin')) === 'jackpotWin',
+		mod.bannerScreenShows('platformJackpot', 'jackpotWin', only('jackpotWin')),
 		'the platform jackpot draws on a mounted jackpot-win screen',
 	);
 	assert(
-		mod.bannerScreenFor('platformJackpot', only('jackpotWin', 'platformJackpotBanner')) ===
+		mod.bannerScreenShows(
+			'platformJackpot',
 			'platformJackpotBanner',
+			only('jackpotWin', 'platformJackpotBanner'),
+		) &&
+			!mod.bannerScreenShows(
+				'platformJackpot',
+				'jackpotWin',
+				only('jackpotWin', 'platformJackpotBanner'),
+			),
 		'…its own screen first',
 	);
 	assert(
@@ -1151,8 +1155,8 @@ assert(
 		'the two never show one platform jackpot together',
 	);
 	assert(
-		mod.bannerScreenFor('coinJackpot', only('coinJackpotBanner')) === 'coinJackpotBanner' &&
-			mod.bannerScreenFor('coinJackpot', only('jackpotWin')) === undefined,
+		mod.bannerScreenShows('coinJackpot', 'coinJackpotBanner', only('coinJackpotBanner')) &&
+			!mod.bannerScreenShows('coinJackpot', 'jackpotWin', only('jackpotWin')),
 		'a coin jackpot draws on its own screen only',
 	);
 	for (const [screen, source] of Object.entries(mod.HOLD_AND_WIN_BANNER_SHOW_SOURCES))
@@ -1162,7 +1166,7 @@ assert(
 		);
 }
 // The beat banners (2026-12-08): the Lucky Spin, the jackpot win and the feature intro's and outro's
-// lines are the coded LARGE banner (`HoldAndWinBanner.svelte`, every one `size: 'large'`), drawn
+// lines are the LARGE banner the game drew in code until 2026-12-19 (every one `size: 'large'`), drawn
 // exactly: a 4.2-cell plate ringed 6 px, the title at 0.55 of a cell outlined 8 px, the jackpot's
 // amount at 0.3 outlined 5. The scaffold keeps their plates. A flow that shows the intro's or
 // outro's tap screen keeps drawing the line there; otherwise its banner screen draws it.
@@ -1215,19 +1219,12 @@ assert(
 		['featureOutro', 'featureOutro', 'featureOutroBanner'],
 	]) {
 		assert(
-			mod.bannerScreenFor(kind, only(banner)) === banner &&
-				mod.bannerScreenShows(kind, banner, only(banner)),
+			mod.bannerScreenShows(kind, banner, only(banner)),
 			`${kind}: its banner screen does not draw it`,
 		);
 		assert(
-			mod.bannerScreenFor(kind, only(tap, banner)) === tap &&
-				!mod.bannerScreenShows(kind, banner, only(tap, banner)),
+			!mod.bannerScreenShows(kind, banner, only(tap, banner)),
 			`${kind}: a tap screen a flow shows does not win over the banner screen`,
-		);
-		assert(
-			mod.bannerScreenRemoved(kind, [banner]) &&
-				mod.bannerScreenRemoved(kind, [`${banner}-force`], 'force'),
-			`${kind}: deleting its banner screen keeps the coded banner on`,
 		);
 		assert(
 			json(mod.withRemovedScreen([], { id: banner, modeId: 'holdAndWin' })) === json([banner]),
@@ -1290,12 +1287,8 @@ assert(
 	const deleted = mod.withRemovedScreen([], lockedRows);
 	const deletedCopy = mod.withRemovedScreen([], { id: 'lockedRows-force', modeId: 'force' });
 	assert(
-		json(deleted) === json(['lockedRows']) &&
-			mod.pieceScreenRemoved('lockedRows', deleted) &&
-			mod.pieceScreenRemoved('lockedRows', deletedCopy, 'force') &&
-			!mod.pieceScreenRemoved('lockedRows', deletedCopy, 'holdAndWin') &&
-			!mod.pieceScreenRemoved('lockedRows', []),
-		"deleting the Locked rows screen (or a respin mode's copy) keeps the coded plate off",
+		json(deleted) === json(['lockedRows']) && json(deletedCopy) === json(['lockedRows-force']),
+		"deleting the Locked rows screen (or a respin mode's copy) is recorded",
 	);
 }
 // The stamps: a flight's "+N", an inactive coin-board cell and a coin's ×N are the coded pieces
@@ -1343,20 +1336,12 @@ assert(
 			`a new game keeps the ${screen} screen's stamp`,
 		);
 		const deleted = mod.withRemovedScreen([], scene);
-		assert(
-			json(deleted) === json([screen]) &&
-				mod.pieceScreenRemoved(screen, deleted) &&
-				!mod.pieceScreenRemoved(screen, []),
-			`deleting the ${screen} screen keeps the coded piece off`,
-		);
+		assert(json(deleted) === json([screen]), `deleting the ${screen} screen is recorded`);
 	}
 	assert(
-		mod.pieceScreenRemoved(
-			'flightLabels',
-			mod.withRemovedScreen([], { id: 'flightLabels-force', modeId: 'force' }),
-			'force',
-		),
-		"deleting a respin mode's Flight labels keeps its coded label off",
+		json(mod.withRemovedScreen([], { id: 'flightLabels-force', modeId: 'force' })) ===
+			json(['flightLabels-force']),
+		"deleting a respin mode's Flight labels is recorded",
 	);
 	assert(
 		!sceneById.has('inactiveCells') && !sceneById.has('lineMultiples'),
@@ -1417,10 +1402,7 @@ assert(
 		'the Flight Label is the coded "+N" (Arial bold 30% of the cell, white, outlined 6)',
 	);
 	const deleted = mod.withRemovedScreen([], coinById.get('respinBoard'));
-	assert(
-		json(deleted) === json(['respinBoard']) && mod.pieceScreenRemoved('lineOverlay', deleted),
-		'deleting the Coin board screen keeps the coded line overlay off',
-	);
+	assert(json(deleted) === json(['respinBoard']), 'deleting the Coin board screen is recorded');
 }
 
 // ─── Add-on screens (pots overlay Phase 5b, docs/design/pots-overlay.md §4) ───────────────────

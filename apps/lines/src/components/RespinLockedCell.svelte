@@ -1,17 +1,15 @@
 <script lang="ts">
-	import { Container, Rectangle, Sprite, Text } from 'pixi-svelte';
+	import { Container, Sprite } from 'pixi-svelte';
 	import { SYMBOL_SIZE } from 'engine-game';
 	import {
 		CELL_TILE_SIZE,
 		LOCKED_CELL_SCOPE_KIND,
-		LOCKED_PLATE_INSET,
 		type ComponentInstanceNode,
 	} from 'engine-layout';
 	import { ComponentInstance, setComponentSignalScope } from 'engine-layout/svelte';
 	import { scopeOf } from 'utils-event-emitter';
 
 	import { getContext } from '../game/context';
-	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import { cellWindow, getSymbolSeat } from '../game/stateGame.svelte';
 	import {
 		markInsideRespinLockedCell,
@@ -29,8 +27,7 @@
 	/**
 	 * ONE LOCKED cell of an expanding respin board (design §7 11b) — a row not yet open. It holds
 	 * nothing and never spins; it shows the authored `lockedRow` look (`respinLockedLook`): its
-	 * `lockedComponent` drawn on the cell, else its art, else the coded overlay — a dark panel marked
-	 * LOCKED — unless the author deleted the template's Locked rows screen (`pieceRemoved`). Sized to
+	 * `lockedComponent` drawn on the cell, else its art, else nothing. Sized to
 	 * the cell's own box, at its seat (`respinSeatRow`, so a row added above the base rows sits there),
 	 * like a respin cell's tile. While its row fades open (`stateRespinBoard.unlockingTo`) it fades
 	 * out.
@@ -76,28 +73,6 @@
 			width={columnPitch}
 			height={cellHeight}
 			tint={look.tint ?? 0xffffff}
-		/>
-	{:else if !pieceRemoved('lockedRows')}
-		<Rectangle
-			anchor={0.5}
-			width={columnPitch * (1 - LOCKED_PLATE_INSET)}
-			height={cellHeight * (1 - LOCKED_PLATE_INSET)}
-			borderRadius={12}
-			backgroundColor={0x000000}
-			backgroundAlpha={0.55}
-			borderColor={0xffffff}
-			borderWidth={2}
-			alpha={0.9}
-		/>
-		<Text
-			anchor={0.5}
-			text="LOCKED"
-			style={{
-				fontFamily: 'Arial',
-				fontWeight: 'bold',
-				fontSize: Math.round(cellHeight * 0.15),
-				fill: 0xffffff,
-			}}
 		/>
 	{/if}
 </Container>

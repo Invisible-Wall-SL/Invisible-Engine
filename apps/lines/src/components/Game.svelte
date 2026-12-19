@@ -381,10 +381,7 @@
 	import { gameMechanic } from '../game/mechanic';
 	import { lastFieldTick, qualityGate } from '../game/qualityGate';
 	import { playFieldPlaying } from '../game/playFieldPhase';
-	import CoinBoardLinesSelector from './CoinBoardLinesSelector.svelte';
 	import FlightLayer from './FlightLayer.svelte';
-	import HoldAndWinBanner from './HoldAndWinBanner.svelte';
-	import HoldAndWinWheel from './HoldAndWinWheel.svelte';
 	import PotMeter from './PotMeter.svelte';
 	import RespinCounterPart from './RespinCounterPart.svelte';
 	import EnhancementDialPart from './EnhancementDialPart.svelte';
@@ -1270,7 +1267,7 @@
 	// docs).
 	const basegameScreenId = $derived(basegameSceneId(editorDoc.scenes));
 	// Which screen draws a respin mode's beat is found among these (`respinScreens.svelte.ts`).
-	$effect.pre(() => publishRespinScreens(editorDoc.scenes, editorDoc.removedScreens));
+	$effect.pre(() => publishRespinScreens(editorDoc.scenes));
 	const basegameScene = $derived(basegameSceneOf(editorDoc.scenes, fallbackEditorScenes));
 	// Reel z-order: the editor lets you order the `reelGrid` placeholder among the
 	// basegame layers, but the real <Board/> mounts in its OWN trailing MainContainer
@@ -2957,13 +2954,6 @@
 			</UI>
 		</Container>
 	{/if}
-	<!-- A coin board's lines selector, beside the bet whichever path renders the HUD; up with the base
-	     game, at the HUD's band. -->
-	{#if coinBoardLinesShown && (!isFlowDriven || isBasegameActive)}
-		<Container zIndex={hudZIndexEffective}>
-			<CoinBoardLinesSelector bar={hudBarScene} />
-		</Container>
-	{/if}
 	<!--
 			§16 — author REPLACEMENT HUD screens (the FULL-REPLACE contract). Each `hud_`-prefixed
 			author scene renders as the top HUD layer via `<LayoutScene>` (a `space:'standard'` +
@@ -3125,11 +3115,6 @@
 			 pinned celebrations), and empty until a flight runs (`FlightLayer.svelte`). -->
 	<Container zIndex={LAYER_BAND_FLIGHTS}>
 		<FlightLayer />
-		<!-- The Hold and Win pre-feature wheel and banner (Lucky Spin, jackpots, the wheel's prize):
-		     nothing mounted until one is up; their own zIndex seats put the wheel above the flights and
-		     the banner above both, whatever mounted first. -->
-		<HoldAndWinWheel />
-		<HoldAndWinBanner />
 	</Container>
 	<!-- Engine-owned TOP band (§11.5-C): the coded path's free-spin counter + the info overlay sit at
 			 a FIXED `LAYER_BAND_TOP` z, ABOVE every doc-ordered layerable scene — so an author reordering

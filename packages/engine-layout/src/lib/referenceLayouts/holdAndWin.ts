@@ -421,7 +421,7 @@ const DIALS = [
 	{ kind: 'extraRespins', label: 'Respin' },
 ] as const;
 
-/** The coded banner's title gold and font (`apps/lines` `HoldAndWinBanner.svelte`). */
+/** The banner's title gold and font, as the game drew its banner in code until 2026-12-19. */
 const BANNER_FILL = 0xffd24a;
 const BANNER_FONT = 'Arial';
 

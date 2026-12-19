@@ -11,9 +11,8 @@
 	/**
 	 * THE PRE-FEATURE WHEEL'S ART, centred on the origin (`holdAndWinWheel.svelte.ts`): one segment per
 	 * configured prize with its label ("COIN BOOST ×2", "+1 COLLECT", "GRAND"), turning with the spin,
-	 * a pointer at the top and the landed segment outlined. Drawn by the coded wheel (board-centred,
-	 * `HoldAndWinWheel`) and by an authored `wheel` component (`HoldAndWinWheelPart`), so both show the
-	 * same beat. Draws nothing until a wheel is up.
+	 * a pointer at the top and the landed segment outlined. Drawn by an authored `wheel` component
+	 * (`HoldAndWinWheelPart`). Draws nothing until a wheel is up.
 	 *
 	 * An authored wheel (Phase 12c) swaps in its art — a face that turns, a rim and a pointer that
 	 * stay put — and its own nodes turn with the face in place of the coded segments. The labels and

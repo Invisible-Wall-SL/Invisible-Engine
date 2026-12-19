@@ -13,8 +13,8 @@
  *  1. **Same strings.** The sources an authored counter binds are fed by the very functions the coded
  *     counter draws, and those functions say what the coded counter says on every beat.
  *  2. **Nothing coded on top.** An authored counter part with content of its own draws only that: no
- *     coded count line, no coded modifiers line; the coded default steps aside for any authored
- *     counter. Only an empty part draws the coded look (parity for projects that author none).
+ *     coded count line, no coded modifiers line. Only an empty part draws the default look, and with
+ *     no authored counter nothing draws: the game has no counter of its own.
  *     The editor offers the new feeds on a counter saved before they existed, too, and on a Hold and
  *     Win project offers every Hold and Win feed to any `source` dropdown (a plain Text Box).
  *  3. **The signals.** `respinReset` fires once per reset and `respinAward` once per award, from the
@@ -78,7 +78,7 @@ const unexport = (what: string, slice: string): string =>
 const GAME = 'apps/lines/src/components/Game.svelte';
 const ART = 'apps/lines/src/components/RespinCounterArt.svelte';
 const PART = 'apps/lines/src/components/RespinCounterPart.svelte';
-const CODED = 'apps/lines/src/components/RespinCounter.svelte';
+const BOARD = 'apps/lines/src/components/RespinBoard.svelte';
 const LINE = 'apps/lines/src/game/respinCounterLine.ts';
 const TEXT = 'apps/lines/src/game/holdAndWinText.ts';
 const PRESENTATION = 'apps/lines/src/game/holdAndWinPresentation.ts';
@@ -198,7 +198,7 @@ if (top && top.type === 'IfBlock') {
 	}
 }
 check(
-	'the part counts in for every branch, so the coded default steps aside',
+	'the part counts in for every branch, so the "+N" finds its counter',
 	/\$effect\(\(\) => untrack\(\(\) => trackComponentMount\(RESPIN_COUNTER_ANCHOR\)\)\);/.test(part),
 );
 check(
@@ -208,10 +208,8 @@ check(
 	),
 );
 check(
-	'the coded default draws only while no authored counter is mounted, nor its screen deleted',
-	/\{#if stateRespinBoard\.counter\.show && !isComponentMounted\(RESPIN_COUNTER_ANCHOR\) && !pieceRemoved\('respinCounter'\)\}/.test(
-		read(CODED),
-	),
+	'no counter is drawn in code: only an authored Respin Counter shows one',
+	!/<RespinCounter \/>/.test(read(BOARD)) && !/import RespinCounter from/.test(read(GAME)),
 );
 const art2 = parse(art, { modern: true });
 eq(

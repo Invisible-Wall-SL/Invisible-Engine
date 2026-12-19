@@ -12,10 +12,10 @@ import { activeRespinRules } from './activeRespinMode.svelte';
 
 /**
  * THE PRE-FEATURE WHEEL as this game shows it (design §1.2 Super Hotfire's SUPER WHEEL) — the
- * coded default until Phase 6 authors a `wheel` scene: a segmented circle, one segment per prize the
+ * Wheel screen's Prize Wheel draws it: a segmented circle, one segment per prize the
  * Game Config lists (`holdAndWin.wheel.prizes`), that spins and lands EXACTLY on the server's
  * `segment`. The geometry is `engine-game` `holdAndWinWheel.ts` (pure, fixture-pinned); this module
- * holds what `HoldAndWinWheel.svelte` draws and drives its one rotation.
+ * holds what the wheel draws and drives its one rotation.
  *
  * Nothing is mounted until a wheel is up, so a game that never receives `holdAndWinWheel` pays
  * nothing for it.

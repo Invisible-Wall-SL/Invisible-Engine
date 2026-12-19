@@ -4015,7 +4015,7 @@ export const FLIGHT_LABEL_DEF: ComponentDef = {
 };
 
 /** The coin board's lines selector panel, in its own space: `width` × `height`, its top `top` above
- *  the origin (the caption's top centre). Shared with the coded `CoinBoardLinesSelector`. */
+ *  the origin (the caption's top centre). */
 export const LINES_SELECTOR_PANEL = { width: 200, height: 135, top: -20 } as const;
 
 /** The lines selector's caption, `UI_TEXT.lines` (restated: this file imports nothing that does). */
@@ -4135,8 +4135,8 @@ const linesSelectorStep = (
 export const LINES_SELECTOR_COMPONENT = 'linesSelector';
 
 /**
- * A coin board's LINES SELECTOR as plain nodes (`docs/design/hold-and-win-coin-board.md` §1.3), what
- * the coded `CoinBoardLinesSelector` draws: the black panel, the caption, the − and + (each a
+ * A coin board's LINES SELECTOR as plain nodes (`docs/design/hold-and-win-coin-board.md` §1.3): the
+ * black panel, the caption, the − and + (each a
  * {@link LINES_STEP_DEF}) and between them the lines the next spin plays (a Text Box on
  * `coinBoardLines`). Its origin is the caption's top centre. Shown only where the player picks the
  * lines (its screen's `linesSelectorShow`).
