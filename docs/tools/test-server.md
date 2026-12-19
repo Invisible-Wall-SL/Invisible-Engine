@@ -65,8 +65,10 @@ launcher portal  → opens →  https://games.invisiblewall.org/<gameKey>/?…&r
 
 ## How bundles get there (R2)
 
-Bundles live in R2 under `test_server/<gameKey>/...`, with a manifest
-`test_server/games.json` mapping each game to its mock protocol + name:
+Bundles live in R2 under `test_server/<gameKey>@<version>/...` — one folder per published build,
+the one the game's manifest entry names as `bundleVersion` — or under `test_server/<gameKey>/...`
+for a build published in place (an entry with no `bundleVersion`). The manifest
+`test_server/games.json` maps each game to its mock protocol + name:
 
 ```json
 { "games": { "hotfruits": { "protocol": "lines", "name": "Hot Fruits" } } }
@@ -87,8 +89,9 @@ env — derived from the project's game kind for projects created online). It:
 1. **builds** the game — after hard-resetting the repo to `origin/main` and advancing the engine
    submodule to the engine's `origin/main`, so the build is always on the latest engine,
 2. **uploads** the `build/` bundle **through the portal** (`api/launcher/game-upload`), which
-   writes R2 `test_server/<key>/`, verifies every file arrived and merges the manifest — no R2
-   credentials on your machine (from launcher v1.0.56),
+   holds the files, then assembles them into a new R2 folder `test_server/<key>@<version>/`,
+   verifies it and switches the manifest entry to it — players keep the previous build until that
+   switch, also when the upload drops. No R2 credentials on your machine (from launcher v1.0.56),
 3. **refreshes** the test server (`POST /refresh`) and waits until it serves the new build,
 4. **registers** the game in the portal's `/admin → Games` (via
    `POST /api/launcher/register-game`) — so it appears in the portal with no manual step,
@@ -186,9 +189,14 @@ never drops the others:
     "protocol": "lines" | "ways" | "cluster" | "scatter" | "holdAndWin",
     "name": "Display Name",
     "updatedAt": "<iso>",
+    "bundleVersion": "<version>",
     "projectKey": "<launcher project>", "docBase": "<launcher origin>", "readToken": "<k>"
 } } }
 ```
+
+`bundleVersion` is written only by the portal relay's commit. A producer that uploads in place
+(`test_server/<gameKey>/`) must write its entry WITHOUT it, or the test server keeps serving the
+version folder.
 
 Three places share this shape; keep them in lockstep:
 

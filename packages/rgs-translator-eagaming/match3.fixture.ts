@@ -165,7 +165,7 @@ interface Held {
 
 const held = new Map<string, Held>();
 let rounds = 0;
-let fault: 'drop-after' | null = null;
+let fault: 'drop-after' | 'refuse' | null = null;
 const sent: string[] = [];
 let lastBody: unknown = null;
 
@@ -244,7 +244,10 @@ const serve = (url: URL, body: { action: string; context?: unknown }[]): WireAns
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 	const url = new URL(String(input));
 	const body = JSON.parse(String(init?.body ?? '[]')) as { action: string }[];
-	const answer = serve(url, body);
+	const answer =
+		fault === 'refuse'
+			? { result: 0, error: 'busy', errorCode: 110, platform: {} }
+			: serve(url, body);
 	lastBody = body;
 	const dropped = fault === 'drop-after';
 	fault = null;
@@ -511,6 +514,55 @@ console.log('\n6. resume condenses the replayed round to one board');
 	const at = sent.length;
 	const end = (await tabB.requestEndRound({ sessionID: sid, rgsUrl })) as Answer;
 	check('endRound collects it once', since(at), ['5g:collect']);
+	check('…paying the round', end.balance?.amount, (START - STAKE + END.totalWin) * ENGINE_PER_CENT);
+}
+
+console.log('\n6b. a refused collect is not a settled round: reload, and the reload collects it');
+{
+	const sid = 'S-refused-collect';
+	open(sid);
+	const tabA = await openTab();
+	await boot(tabA, sid);
+	await bet(tabA, sid);
+	await move(tabA, sid, MOVE_WIN.from, MOVE_WIN.to);
+	await move(tabA, sid, MOVE_REFUSED.from, MOVE_REFUSED.to);
+	await move(tabA, sid, MOVE_LAST.from, MOVE_LAST.to);
+
+	const rejection = (p: Promise<unknown>) =>
+		p.then(
+			() => 'resolved',
+			(err: Error & { reason?: string }) => `${err.name}:${err.reason ?? ''}`,
+		);
+	fault = 'refuse';
+	let at = sent.length;
+	check(
+		'the end of the round asks for a reload',
+		await rejection(tabA.requestEndRound({ sessionID: sid, rgsUrl })),
+		'Play4FunConnectionError:refused',
+	);
+	check('…after ONE collect', since(at), ['5g:collect']);
+	check(
+		'…the round still open on both sides, unpaid',
+		[
+			held.get(sid)?.round?.id !== undefined,
+			!!tabA.getSessionState(sid)?.gid,
+			held.get(sid)?.balance,
+		],
+		[true, true, START - STAKE],
+	);
+	at = sent.length;
+	check(
+		'…and no bet goes out over it from this tab',
+		[await rejection(bet(tabA, sid)), since(at)],
+		['Play4FunConnectionError:unreachable', []],
+	);
+
+	const tabB = await openTab();
+	const answer = await boot(tabB, sid);
+	check('the reload resumes the ended round', answer.round?.active, true);
+	at = sent.length;
+	const end = (await tabB.requestEndRound({ sessionID: sid, rgsUrl })) as Answer;
+	check('…and collects it once', since(at), ['5g:collect']);
 	check('…paying the round', end.balance?.amount, (START - STAKE + END.totalWin) * ENGINE_PER_CENT);
 }
 

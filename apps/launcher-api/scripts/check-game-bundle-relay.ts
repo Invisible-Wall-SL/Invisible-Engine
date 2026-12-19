@@ -4,16 +4,18 @@
  *
  * It exists because this app has no type-check — a type error compiles and ships green (see
  * `apps/launcher-api/CLAUDE.md` §Validate) — and the relay writes R2 keys built from a path the
- * CLIENT chooses. A weakened check there would let a publish escape `test_server/<key>/` and write
- * over `test_server/games.json` or a shared `_runtime/*` bundle, which is every game at once. So
- * the escape cases are asserted, not assumed.
+ * CLIENT chooses. A weakened check there would let a publish escape its own folder and write over
+ * `test_server/games.json`, a shared `_runtime/*` bundle or another game, which is every game at
+ * once. So the escape cases are asserted, not assumed. What a publish writes and when it goes live
+ * is `check:game-bundle-versions`.
  */
 import {
 	assertPublishableKey,
 	bundleContentType,
-	bundleObjectKey,
+	bundlePrefix,
 	MAX_RELAY_FILE_BYTES,
 	relayFileLimitBytes,
+	stagedObjectKey,
 } from '../src/lib/server/gameBundleRelay.ts';
 import { isMockProtocol, MOCK_PROTOCOLS } from '../src/lib/server/testServerManifest.ts';
 
@@ -42,13 +44,27 @@ function rejects(label: string, fn: () => unknown): void {
 	}
 }
 
-// ── Keys stay inside this game's prefix ───────────────────────────────────────
+// ── Keys stay inside this publisher's upload folder for this game ─────────────
+const UPLOADS = /^test_server\/_uploads\/g1\/[0-9a-f]{16}\//;
+const bundleObjectKey = (key: string, rel: string) => stagedObjectKey(key, 'user-1', rel);
 check(
 	'nested asset path',
-	bundleObjectKey('waysofwavesbuild', 'assets/sprites/S_Background/S_Background.webp'),
-	'test_server/waysofwavesbuild/assets/sprites/S_Background/S_Background.webp',
+	bundleObjectKey('g1', 'assets/sprites/S_Background/S_Background.webp').replace(UPLOADS, '~/'),
+	'~/assets/sprites/S_Background/S_Background.webp',
 );
-check('index.html', bundleObjectKey('g1', 'index.html'), 'test_server/g1/index.html');
+check('index.html', bundleObjectKey('g1', 'index.html').replace(UPLOADS, '~/'), '~/index.html');
+check(
+	'an uploader id cannot shape the key',
+	stagedObjectKey('g1', '../../games.json', 'index.html').replace(UPLOADS, '~/'),
+	'~/index.html',
+);
+check(
+	'two publishers never share a folder',
+	stagedObjectKey('g1', 'user-1', 'index.html') === stagedObjectKey('g1', 'user-2', 'index.html'),
+	false,
+);
+check('the in-place folder', bundlePrefix('g1'), 'test_server/g1/');
+check('a version folder', bundlePrefix('g1', 'v2'), 'test_server/g1@v2/');
 
 rejects('parent traversal', () => bundleObjectKey('g1', '../games.json'));
 rejects('deep traversal onto the manifest', () =>

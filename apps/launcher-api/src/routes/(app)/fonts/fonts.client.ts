@@ -71,11 +71,27 @@ export interface SaveFile {
 }
 
 /**
- * Run the Phase-2 save sequence shared by Import + Generate: mint presigned PUT URLs
- * (`POST /api/fonts/upload-urls`), PUT each file straight to R2 with its content-type,
+ * A refused save. `code` is the server's 409 reason: `exists` (the catalog already lists the id —
+ * the author may confirm overwrite), `claimed` (another author is saving that id right now) or
+ * `claim-lost`. Absent for any other failure.
+ */
+export class FontSaveError extends Error {
+	constructor(
+		message: string,
+		readonly code?: string,
+	) {
+		super(message);
+		this.name = 'FontSaveError';
+	}
+}
+
+/**
+ * Run the Phase-2 save sequence shared by Import + Generate: `POST /api/fonts/upload-urls`
+ * claims the folder for this author and mints presigned PUT URLs (a taken id is refused here,
+ * before anything is uploaded), each file is PUT straight to R2 with its content-type,
  * then `POST /api/fonts/save` (AUTHORITATIVE — re-reads the descriptor + upserts the
  * catalog). The descriptor MUST be one of `files`; `descriptorFile` names it. Throws
- * on any failure; resolves to the committed entry's `{ id, name }`.
+ * {@link FontSaveError} on a refusal; resolves to the committed entry's `{ id, name }`.
  */
 export async function saveBitmapFont(args: {
 	folder: string;
@@ -124,7 +140,7 @@ export async function saveBitmapFont(args: {
 		recipeRef = { file: recipeName, sourceFile: srcName };
 	}
 
-	await putFiles(folder, upload, target);
+	await putFiles(folder, upload, target, overwrite);
 
 	const saveRes = await fetch('/api/fonts/save', {
 		method: 'POST',
@@ -139,7 +155,7 @@ export async function saveBitmapFont(args: {
 			recipe: recipeRef,
 		}),
 	});
-	if (!saveRes.ok) throw new Error(await errText(saveRes, 'Save failed.'));
+	if (!saveRes.ok) throw await saveError(saveRes, 'Save failed.');
 	const { font } = (await saveRes.json()) as { font: { name: string; id: string } };
 	return { id: font.id, name: font.name };
 }
@@ -169,7 +185,7 @@ export async function saveWebFont(args: {
 	overwrite?: boolean;
 }): Promise<{ id: string; name: string }> {
 	const { folder, name, files, target = 'project', overwrite } = args;
-	await putFiles(folder, files, target);
+	await putFiles(folder, files, target, overwrite);
 
 	const saveRes = await fetch('/api/fonts/save', {
 		method: 'POST',
@@ -188,16 +204,17 @@ export async function saveWebFont(args: {
 			})),
 		}),
 	});
-	if (!saveRes.ok) throw new Error(await errText(saveRes, 'Save failed.'));
+	if (!saveRes.ok) throw await saveError(saveRes, 'Save failed.');
 	const { font } = (await saveRes.json()) as { font: { name: string; id: string } };
 	return { id: font.id, name: font.name };
 }
 
-/** Mint presigned PUT URLs for `files` and upload each blob straight to R2. */
+/** Claim `folder`, mint presigned PUT URLs for `files` and upload each blob straight to R2. */
 async function putFiles(
 	folder: string,
 	files: { name: string; blob: Blob; contentType: string }[],
 	target: FontTarget,
+	overwrite: boolean | undefined,
 ): Promise<void> {
 	const byName = new Map(files.map((f) => [f.name, f]));
 	const urlsRes = await fetch('/api/fonts/upload-urls', {
@@ -206,10 +223,11 @@ async function putFiles(
 		body: JSON.stringify({
 			folder,
 			target,
+			overwrite,
 			files: files.map((f) => ({ name: f.name, contentType: f.contentType })),
 		}),
 	});
-	if (!urlsRes.ok) throw new Error(await errText(urlsRes, 'Failed to mint upload URLs.'));
+	if (!urlsRes.ok) throw await saveError(urlsRes, 'Failed to mint upload URLs.');
 	const { uploads } = (await urlsRes.json()) as {
 		uploads: { name: string; url: string; contentType: string }[];
 	};
@@ -267,6 +285,16 @@ export async function fetchFontRecipe(
 		};
 	} catch {
 		return null;
+	}
+}
+
+/** A failed save response as a {@link FontSaveError}, carrying the server's 409 reason. */
+async function saveError(res: Response, fallback: string): Promise<FontSaveError> {
+	try {
+		const body = (await res.json()) as { message?: string; error?: string };
+		return new FontSaveError(body.message ?? fallback, body.error);
+	} catch {
+		return new FontSaveError(`${fallback} (${res.status})`);
 	}
 }
 
