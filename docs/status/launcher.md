@@ -113,6 +113,13 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
   (61 checks; 23 fail without the route calls). Not bound: a key with no card yet, and a global
   card (no project). This was owed before open item 1's grant; the deploy token's scope (A4) is
   still the owner's decision.
+- 2026-12-18 — **The Storybook gallery listing is scoped to the caller's projects.**
+  `GET /api/editor/components/all` gated on the `editor` tool alone and returned every project's
+  authored components, across clients. `listAllComponents` now takes the caller's reach
+  (`accessibleProjects`, on the stored `r2Slug` segment; every project for an admin) and never reads a
+  project outside it. Gate: `check:components-all-scope` (7 checks; 4 fail without the filter). Found
+  by the permissions and multi-user audit, whose other findings are open:
+  [report](../reports/2026-12-18-permissions-and-multi-user.md).
 - 2026-12-17 — **Admin → Desktop builds: remove a deleted project's leftover entry.** Deleting a
   project does not take its online game off the Invisible Test Server, and Remove refused every
   shared-runtime entry, so `borut-pots-sample` (project long deleted) stayed on the book mock and
