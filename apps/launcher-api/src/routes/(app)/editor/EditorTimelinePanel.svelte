@@ -694,11 +694,30 @@
 			danger: true,
 		});
 		if (!ok) return;
-		const res = await fetch('/api/cinematics/delete', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ id: doc.id, projectKey }),
-		});
+		const post = (guard: { baseEtag: string } | { force: true }) =>
+			fetch('/api/cinematics/delete', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ id: doc.id, projectKey, ...guard }),
+			});
+		let res = await post(etag ? { baseEtag: etag } : { force: true });
+		if (res.status === 409) {
+			const out = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+			const msg = out.message ?? 'Someone saved this timeline after you opened it.';
+			// A wrong-project delete (`scope-mismatch`) is never forceable — reloading is the fix.
+			if (out.error !== 'conflict') {
+				error = `Delete failed: ${msg}`;
+				return;
+			}
+			const anyway = await askConfirm({
+				title: `Delete the timeline "${doc.name}" anyway?`,
+				message: `${msg}\n\nDeleting now removes their newer version too.`,
+				confirmLabel: 'Delete anyway',
+				danger: true,
+			});
+			if (!anyway) return;
+			res = await post({ force: true });
+		}
 		if (!res.ok) {
 			error = `Delete failed: ${await readError(res)}`;
 			return;

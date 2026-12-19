@@ -148,6 +148,7 @@
 		"check:rigger-graph-range": "tsx --tsconfig tsconfig.scripts.json scripts/check-rigger-graph-range.ts",
 		"check:component-defaults-lookup": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-component-defaults-lookup.ts",
 		"check:doc-backups": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-doc-backups.ts",
+		"check:delete-guards": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-delete-guards.ts",
 		"check:rig-bundle-key": "node rigBundleKey.fixture.ts",
 		"check:rig-atlas-rotation": "node rigAtlasRotation.fixture.ts",
 		"check:rig-sheet-page": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-rig-sheet-page.ts",

@@ -288,6 +288,11 @@
 		}
 	}
 
+	/**
+	 * Conditional on the version this tab opened (`baseEtag`), like a save: when someone saved the
+	 * clip since, the server answers a 409 `conflict` and the author decides. `force` is that
+	 * decision.
+	 */
 	async function deleteOpen(): Promise<void> {
 		const id = pickerId || (clip.id !== UNTITLED_CLIP_ID ? clip.id : '');
 		if (!id) return;
@@ -303,14 +308,37 @@
 		deleting = true;
 		saveError = '';
 		savedNote = '';
-		try {
-			const res = await fetch('/api/flipbook/delete', {
+		const post = (guard: { baseEtag: string } | { force: true }) =>
+			fetch('/api/flipbook/delete', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ id }),
+				body: JSON.stringify({ id, projectKey: data.projectKey, ...guard }),
 			});
+		const failure = async (res: Response): Promise<{ error?: string; message?: string }> =>
+			(await res.json().catch(() => ({}))) as { error?: string; message?: string };
+		try {
+			// The typed-name confirm above already guards a delete with no version to compare against.
+			const etag = id === clip.id ? saveState.etag : null;
+			let res = await post(etag ? { baseEtag: etag } : { force: true });
+			if (res.status === 409) {
+				const out = await failure(res);
+				const msg = out.message ?? 'Someone saved this clip after you opened it.';
+				// A wrong-project delete (`scope-mismatch`) is never forceable — reloading is the fix.
+				if (out.error !== 'conflict') {
+					saveError = msg;
+					return;
+				}
+				const anyway = await askConfirm({
+					title: `Delete "${label}" anyway?`,
+					message: `${msg}\n\nDeleting now removes their newer version too.`,
+					confirmLabel: 'Delete anyway',
+					danger: true,
+				});
+				if (!anyway) return;
+				res = await post({ force: true });
+			}
 			if (!res.ok) {
-				saveError = `Delete failed (HTTP ${res.status}).`;
+				saveError = (await failure(res)).message ?? `Delete failed (HTTP ${res.status}).`;
 				return;
 			}
 			clips = clips.filter((c) => c.id !== id);

@@ -260,6 +260,11 @@ and no image change. Decide after the renders.
 
 Detail for each entry is in [flipbook-history.md](flipbook-history.md).
 
+- 2026-12-19 — **Delete clip is conditional and backed up** (permissions audit C2). 🗑 sends the
+  project and the open clip's version; when someone saved the clip since, it asks "Delete anyway?"
+  instead of deleting, and a tab on another project is refused. The deleted clip is kept under
+  `clip-backups/<id>/`; nothing in the tool restores it yet. Detail and gate:
+  [status/launcher](launcher.md) Recent changes, same date.
 - 2026-12-01 — **`/flipbook` opens faster.** The page loader read every atlas manifest and every
   saved clip one after another, and each atlas listed the project's whole `deploy/` folder again
   to find its page. Atlases and clips are now read 8 at a time (`CLIP_IO_CONCURRENCY`), the

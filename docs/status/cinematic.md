@@ -495,6 +495,14 @@ through the same player; headless-proven, no editor yet (5b).
 
 ## Recent changes
 
+- 2026-12-19 — **Deleting a cinematic or a timeline is conditional and backed up** (permissions
+  audit C2). `/rigger`'s 🗑 and the Timeline panel's Delete send the project and the loaded version;
+  a doc saved since answers 409 and the tool asks "Delete anyway?". `/rigger` sent no project
+  before. `cinematics/delete` requires `projectKey`, and a Scene Editor-only delete removes only
+  the version its host check read, so the "known window" comment in that route is gone. The
+  deleted doc is kept under `cinematic-backups/<id>/`; nothing restores it yet. Detail and gate
+  (`check:delete-guards`): [status/launcher](launcher.md) Recent changes, same date.
+  `check:cinematic-access` still 39.
 - 2026-11-03 — **A screen timeline that only moves its screen no longer remounts it** (branch
   `claude/screen-timeline-in-place`). **Why:** each play of a host-`screen` timeline remounted its
   whole screen (`FlowV2Mount` / `EngineScreenMount` keyed on the play, because a `LayoutNodeView`
