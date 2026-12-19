@@ -185,24 +185,67 @@ def save_config(cfg: dict) -> None:
     _mirror(config_path)
 
 
+SESSIONS_DIR = "sheet_sessions"
+LEGACY_SESSION = "sheet_session.json"
+
+
 def _session_path() -> Path:
-    """The persisted editor session for the ACTIVE (client, project). Lives
-    next to sheet_config.json at the staging root, so it mirrors to the R2 key
-    `<C>/<P>/sheet_session.json` and survives container restarts (hydrate()
-    pulls it back eagerly)."""
-    return Path(_ctx()["staging_root"]) / "sheet_session.json"
+    """The CALLER's persisted editor session for the active (client, project):
+    one file per user (the signed launch `uid`; "default" with no gate, local
+    dev), so two people in one project never see or replace each other's
+    unsaved canvas. Lives under the staging root, so it mirrors to the R2 key
+    `<C>/<P>/sheet_sessions/<uid>.json` and survives container restarts
+    (hydrate() pulls the folder back eagerly)."""
+    uid = safe_name(str(getattr(_identity(), "uid", "") or ""), "") or "default"
+    return Path(_ctx()["staging_root"]) / SESSIONS_DIR / f"{uid}.json"
+
+
+def _legacy_session_path() -> Path:
+    """The one session per project that predates per-user sessions. READ ONLY:
+    it is what a user who has no session of their own yet is shown, once, so the
+    canvas somebody was in the middle of is not lost. Nothing writes or deletes
+    it — every write goes to the caller's own file."""
+    return Path(_ctx()["staging_root"]) / LEGACY_SESSION
+
+
+def _session_files() -> list[Path]:
+    """Every user's session file for the active (client, project)."""
+    return sorted((Path(_ctx()["staging_root"]) / SESSIONS_DIR).glob("*.json"))
 
 
 def load_session() -> dict | None:
-    """The saved working session, or None when absent/corrupt/malformed — a bad
-    file is silently ignored so the editor just starts clean (never 500s)."""
-    try:
-        sess = json.loads(_session_path().read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return None
-    if not isinstance(sess, dict) or not isinstance(sess.get("regions"), list):
-        return None
-    return sess
+    """The caller's saved working session, or None when absent/corrupt/malformed
+    — a bad file is silently ignored so the editor just starts clean (never
+    500s). The legacy per-project session answers only while the caller has no
+    file of their own; a file that is there but holds no session (see
+    `_drop_session`) is a clean canvas, not a reason to fall back."""
+    for sp in (_session_path(), _legacy_session_path()):
+        try:
+            sess = json.loads(sp.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        except (OSError, json.JSONDecodeError, ValueError):
+            return None
+        if not isinstance(sess, dict) or not isinstance(sess.get("regions"), list):
+            return None
+        return sess
+    return None
+
+
+def _drop_session(sp: Path) -> None:
+    """Forget one user's session. While the project still has a legacy session,
+    the file is emptied rather than removed — a missing file would hand that
+    user the legacy canvas again."""
+    if _legacy_session_path().exists():
+        sp.parent.mkdir(parents=True, exist_ok=True)
+        sp.write_text(json.dumps({"version": 1, "cleared": True}), encoding="utf-8")
+        _mirror(sp)
+        return
+    sp.unlink(missing_ok=True)
+    ctx = _ctx()
+    if ctx["r2_prefix"]:
+        rel = sp.relative_to(Path(ctx["staging_root"])).as_posix()
+        storage.delete(f"{ctx['r2_prefix']}/{rel}")   # drop the mirror too
 
 
 # Exactly the per-region fields the canvas needs to reconstruct itself; anything
@@ -245,16 +288,14 @@ def _layout(src: dict) -> dict:
 
 def api_session(payload: dict) -> dict:
     """Persist (or clear, with {"clear": true}) the editor's working session so
-    a browser refresh / container restart restores the canvas exactly. The UI
-    debounces its POSTs; concurrent tabs are last-write-wins by design. The
+    a browser refresh / container restart restores the canvas exactly. The
+    session is the caller's own (`_session_path`); the UI debounces its POSTs,
+    and that one user's concurrent tabs are last-write-wins by design. The
     payload is re-shaped server-side (known keys only, ints coerced) so a
     malformed body can't poison the stored file."""
     sp = _session_path()
     if payload.get("clear"):
-        sp.unlink(missing_ok=True)
-        r2_prefix = _ctx()["r2_prefix"]
-        if r2_prefix:
-            storage.delete(f"{r2_prefix}/{sp.name}")   # drop the mirror too
+        _drop_session(sp)
         return {"ok": True, "cleared": True}
 
     def _i(key: str, default: int) -> int:
@@ -1504,14 +1545,20 @@ def _rewrite_manifest_refs(man: dict, old: str, new: str) -> None:
 
 def _patch_session_for_rename(old: str, new: str, etag: str = "",
                               moved_etag: str | None = None) -> None:
-    """If the persisted editor session points at the renamed sheet, follow the
-    rename so a later Refresh restores the new identity (best-effort).
+    """Every user's persisted editor session that points at the renamed sheet
+    follows the rename, so a later Refresh restores the new identity
+    (best-effort).
 
-    The session is shared per project, so its canvas may come from ANY version
-    of the old sheet. It inherits the new key's `etag` only when its loaded
-    version is the one the rename moved (`moved_etag`); otherwise it gets "" —
-    its next save is then a create, refused as EXISTS, never a blind write."""
-    sp = _session_path()
+    A session's canvas may come from ANY version of the old sheet (another
+    user's, or an older tab's). It inherits the new key's `etag` only when its
+    loaded version is the one the rename moved (`moved_etag`); otherwise it gets
+    "" — its next save is then a create, refused as EXISTS, never a blind write."""
+    for sp in _session_files():
+        _patch_session_file_for_rename(sp, old, new, etag, moved_etag)
+
+
+def _patch_session_file_for_rename(sp: Path, old: str, new: str, etag: str,
+                                   moved_etag: str | None) -> None:
     try:
         sess = json.loads(sp.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, ValueError):
@@ -1761,20 +1808,18 @@ def _rename_sheet(payload: dict) -> dict:
 
 
 def _clear_session_if_sheet(sheet: str) -> None:
-    """Drop the persisted editor session if it points at `sheet`, so a refresh
-    after deleting the open sheet starts on a clean canvas (best-effort)."""
-    sp = _session_path()
-    try:
-        sess = json.loads(sp.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return
-    if not isinstance(sess, dict):
-        return
-    if sess.get("sheet") == sheet or sess.get("active_sheet") == sheet:
-        sp.unlink(missing_ok=True)
-        r2_prefix = _ctx()["r2_prefix"]
-        if r2_prefix:
-            storage.delete(f"{r2_prefix}/{sp.name}")
+    """Drop every user's persisted editor session that points at `sheet`, so a
+    refresh after the open sheet was deleted starts on a clean canvas
+    (best-effort)."""
+    for sp in _session_files():
+        try:
+            sess = json.loads(sp.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(sess, dict):
+            continue
+        if sess.get("sheet") == sheet or sess.get("active_sheet") == sheet:
+            _drop_session(sp)
 
 
 def _slice_tree_users(r2_prefix: str, sheet: str) -> list[str] | None:
@@ -2004,10 +2049,10 @@ def api_clearcache() -> dict:
     afterwards — anything dropped from R2 is dropped here too.
 
     Inactive project trees are still deleted whole (bound disk growth). The
-    active subtree is deleted whole as well — including sheet_session.json — then
+    active subtree is deleted whole as well — including sheet_sessions/ — then
     force-hydrate re-pulls the eager subtrees (manifests/ + sheet_config.json +
-    sheet_session.json + sheets/ sync) and clears the lazy guards so sheet_src/
-    re-pulls on demand. The session file mirrors to R2 and hydrate pulls it back
+    sheet_sessions/ + sheets/ sync) and clears the lazy guards so sheet_src/
+    re-pulls on demand. A session file mirrors to R2 and hydrate pulls it back
     eagerly, so the saved canvas is restored from the cloud (R2 is source of
     truth). R2 is canonical, so nothing local is unique — local-disk only, never
     touches R2. Returns the bytes freed.
@@ -3189,6 +3234,8 @@ class Handler(iw_http.ToolHandler):
             self._send_bytes(SPLASH.encode("utf-8"), "text/html; charset=utf-8")
             return
         self._resolve_context()
+        # Whose working session `/api/state` restores.
+        set_request_identity(self._identity)
         if path == "/":
             self._send_bytes(_page().encode("utf-8"), "text/html; charset=utf-8")
             return

@@ -460,6 +460,9 @@ Phase 0's site — the same call it made for `skeletons.json`:
   silent clobber), while a genuine lost CAS returns `{ error: 'conflict' }` (never
   `error()`). Per-project catalogs get the same guard for free; the shared-scope global
   key — the one no lease can cover — is the case that mattered.
+  **The catalog guard did not cover the font's FILES** (found by the 2026-12-18 audit, C1): they
+  were uploaded before it ran. Since 2026-12-19 the folder is claimed by a conditional write before
+  any upload URL is signed — see [font-maker status](../status/font-maker.md).
 
 No new tables or migration: both sites keep their R2 blob as the source of truth (a
 cross-service reader / no-DB writer each), guarded rather than relocated.

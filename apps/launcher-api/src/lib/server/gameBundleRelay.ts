@@ -1,9 +1,21 @@
 /**
  * Relay a DESKTOP-BUILT game bundle into R2 through the portal instead of from the machine that
- * built it: the publisher sends each built file to `api/launcher/game-upload` and Railway writes
- * `test_server/<key>/<rel>`, prunes what the build no longer produces, and merges
- * `test_server/games.json`. Those are the same three steps `publish_game()` in
- * `Invisible_Launcher.py` performs itself with its own R2 credentials.
+ * built it: the publisher sends each built file to `api/launcher/game-upload` and Railway writes it.
+ *
+ * NOTHING A PLAYER IS SERVED IS WRITTEN UNTIL THE COMMIT. The test server re-reads every game's
+ * folder on any `/refresh`, and any publish of any game fires one, so a bundle uploaded in place
+ * was served half new for as long as its upload ran — and for good when the line dropped. So:
+ *
+ *   test_server/_uploads/<key>/<uploader>/**   what one publisher has sent and not yet committed
+ *   test_server/<key>@<version>/**             one committed build, never written again
+ *   test_server/<key>/**                       a build published in place before versions; served
+ *                                              only while its `games.json` entry names no version
+ *
+ * The commit assembles a new version folder by R2-side copy (the files sent, plus the files of the
+ * live build this one did not change), verifies it, and only then names it in the game's
+ * `games.json` entry (`bundleVersion`) — one conditional object write, the same switch a runtime
+ * release makes with `current.json` (`scripts/lib/runtime-releases.mjs`). An upload that never
+ * commits leaves the live folder and the entry exactly as they were.
  *
  * WHY THIS EXISTS. Spanish ISPs null-route whole Cloudflare anycast ranges under the LaLiga
  * anti-piracy court orders, and `<account>.r2.cloudflarestorage.com` resolves INTO them
@@ -17,12 +29,14 @@
  * server-side build farm was considered and deliberately deferred; see
  * `docs/design/invisible-game-maker.md` §"Considered and rejected: a cloud build farm".
  */
+import { createHash, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
+import { mapWithConcurrency } from './concurrency';
 import { assertSafeRel } from './deployServe';
 import { isValidGameKey } from './games';
 import { ENV } from './env';
 import { desktopBuildKey } from './launcherProfile';
-import { deleteObjects, listAllObjects, putObjectBytes } from './r2';
+import { copyObject, deleteObjects, listAllObjects, putObjectBytes, type ListedObject } from './r2';
 import {
 	loadTestServerManifest,
 	upsertTestServerGame,
@@ -30,10 +44,71 @@ import {
 	type TestServerGameEntry,
 } from './testServerManifest';
 
-/** Objects for one game live under this prefix — the manifest and the shared `_runtime/*` bundles
- *  sit OUTSIDE it, so nothing here can reach them. */
-function bundlePrefix(key: string): string {
-	return `test_server/${key}/`;
+/** Mirrored in `services/test-server/server.mjs` (`validVersion`), which reads it from R2. */
+const BUNDLE_VERSION_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/** The version a manifest entry names, or `null` for a build served from its in-place folder. */
+export function bundleVersionOf(entry: TestServerGameEntry | undefined): string | null {
+	const version = entry?.bundleVersion;
+	return typeof version === 'string' && BUNDLE_VERSION_RE.test(version) ? version : null;
+}
+
+/**
+ * The folder one build of a game is served from. `@` cannot appear in a game key, so a version
+ * folder is never inside another game's; the manifest and the shared `_runtime/*` bundles sit
+ * outside both.
+ */
+export function bundlePrefix(key: string, version: string | null = null): string {
+	return version ? `test_server/${key}@${version}/` : `test_server/${key}/`;
+}
+
+/** Every version folder of a game shares this prefix, and nothing else does. */
+export function bundleVersionsPrefix(key: string): string {
+	return `test_server/${key}@`;
+}
+
+/** Where one publisher's uncommitted files wait. `_uploads` is not a valid game key, and the folder
+ *  is per publisher so two people publishing one game at once never assemble each other's files. */
+function stagingPrefix(key: string, uploader: string): string {
+	const tag = createHash('sha256').update(uploader).digest('hex').slice(0, 16);
+	return `test_server/_uploads/${key}/${tag}/`;
+}
+
+/** A new version id: its mint time to the second, then random, so ids sort by age. */
+export function mintBundleVersion(now = new Date()): string {
+	const stamp = now
+		.toISOString()
+		.replace(/[-:]|\.\d+/g, '')
+		.toLowerCase();
+	return `${stamp}-${randomBytes(3).toString('hex')}`;
+}
+
+/** Epoch ms a version id was minted, or `null` for an id this module did not mint. */
+export function bundleVersionMintedAt(version: string): number | null {
+	const m = /^(\d{4})(\d{2})(\d{2})t(\d{2})(\d{2})(\d{2})z-[0-9a-f]{6}$/.exec(version);
+	if (!m) return null;
+	const [year, month, day, hour, minute, second] = m.slice(1).map(Number);
+	return Date.UTC(year, month - 1, day, hour, minute, second);
+}
+
+/** A version folder younger than this is never pruned: it may be a commit still assembling. */
+const PRUNE_MIN_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * The version folders a commit may delete: every one but those in `keep` (the build it made live
+ * and the one that was live before it — what a hydrate that read the manifest a moment ago is still
+ * listing, and the rollback), anything minted within the hour, and any id this module did not mint.
+ */
+export function prunableBundleVersions(
+	versions: readonly string[],
+	keep: readonly (string | null)[],
+	now = Date.now(),
+): string[] {
+	return versions.filter((version) => {
+		if (keep.includes(version)) return false;
+		const mintedAt = bundleVersionMintedAt(version);
+		return mintedAt !== null && now - mintedAt > PRUNE_MIN_AGE_MS;
+	});
 }
 
 /**
@@ -66,25 +141,46 @@ export interface RelayedFile {
 	md5: string;
 }
 
+const md5Of = (o: ListedObject): string => {
+	const etag = (o.etag ?? '').toLowerCase();
+	return /^[0-9a-f]{32}$/.test(etag) ? etag : '';
+};
+
+/** `rel → object` for every file under `prefix`. */
+async function listFolder(prefix: string): Promise<Map<string, ListedObject>> {
+	return new Map(
+		(await listAllObjects(prefix))
+			.filter((o) => !o.key.endsWith('/'))
+			.map((o) => [o.key.slice(prefix.length), o]),
+	);
+}
+
+/** The live build's files, and this publisher's uncommitted ones. */
+async function liveAndStaged(key: string, uploader: string, entry?: TestServerGameEntry) {
+	const liveVersion = bundleVersionOf(entry);
+	const [live, staged] = await Promise.all([
+		listFolder(bundlePrefix(key, liveVersion)),
+		listFolder(stagingPrefix(key, uploader)),
+	]);
+	return { liveVersion, live, staged };
+}
+
 /**
- * What this game's prefix already holds, so a republish sends only what changed. Most of a bundle is
- * art and audio that do not change between builds, and every relayed byte travels twice (publisher →
- * Railway → R2), so skipping them is most of a republish. An ETag is an MD5 only for a single-part
- * PUT; anything else (a multipart upload from the old direct route) reports no digest and is resent.
+ * What a commit by this publisher would assemble right now — the live build, overlaid with the
+ * files they have sent and not committed — so a republish sends only what changed, and a dropped
+ * upload resumes. Most of a bundle is art and audio that do not change between builds, and every
+ * relayed byte travels twice (publisher → Railway → R2), so skipping them is most of a republish.
+ * An ETag is an MD5 only for a single-part PUT; anything else (a multipart upload from the old
+ * direct route) reports no digest and is resent.
  */
-export async function listRelayedFiles(key: string): Promise<RelayedFile[]> {
+export async function listRelayedFiles(key: string, uploader: string): Promise<RelayedFile[]> {
 	assertPublishableKey(key);
-	const prefix = bundlePrefix(key);
-	return (await listAllObjects(prefix))
-		.filter((o) => !o.key.endsWith('/'))
-		.map((o) => {
-			const etag = (o.etag ?? '').toLowerCase();
-			return {
-				path: o.key.slice(prefix.length),
-				size: o.size,
-				md5: /^[0-9a-f]{32}$/.test(etag) ? etag : '',
-			};
-		});
+	const { live, staged } = await liveAndStaged(key, uploader, await manifestEntry(key));
+	return [...new Map([...live, ...staged])].map(([path, o]) => ({
+		path,
+		size: o.size,
+		md5: md5Of(o),
+	}));
 }
 
 /**
@@ -141,16 +237,28 @@ export function assertPublishableKey(key: string): void {
 }
 
 /**
- * The R2 key one relayed file lands on. `assertSafeRel` rejects `..`, backslashes and absolute
- * refs; the rest keeps a relative path from resolving anywhere but inside this game's prefix.
+ * 400 unless `rel` names a file inside a bundle. `assertSafeRel` rejects `..`, backslashes and
+ * absolute refs; the rest keeps a relative path from resolving anywhere but inside the folder it is
+ * appended to.
  */
-export function bundleObjectKey(key: string, rel: string): string {
-	assertPublishableKey(key);
+export function assertBundlePath(rel: string): void {
 	if (!rel || rel.endsWith('/') || rel.startsWith('./') || /^[a-zA-Z]:/.test(rel)) {
 		throw error(400, `Invalid bundle path '${rel}'.`);
 	}
 	assertSafeRel(rel);
-	return `${bundlePrefix(key)}${rel}`;
+}
+
+/** The R2 key one relayed file waits on until its publisher commits. */
+export function stagedObjectKey(key: string, uploader: string, rel: string): string {
+	assertPublishableKey(key);
+	assertBundlePath(rel);
+	return `${stagingPrefix(key, uploader)}${rel}`;
+}
+
+/** This game's manifest entry. `Object.hasOwn`, because `constructor` is a valid game key. */
+async function manifestEntry(key: string): Promise<TestServerGameEntry | undefined> {
+	const { games } = await loadTestServerManifest();
+	return Object.hasOwn(games, key) ? games[key] : undefined;
 }
 
 /**
@@ -165,7 +273,7 @@ export function bundleObjectKey(key: string, rel: string): string {
  */
 export async function onlineRuntimeOf(key: string): Promise<string | null> {
 	try {
-		return (await loadTestServerManifest()).games[key]?.runtime ?? null;
+		return (await manifestEntry(key))?.runtime ?? null;
 	} catch (e) {
 		throw error(
 			503,
@@ -198,13 +306,14 @@ export async function assertNotOnlinePublished(key: string): Promise<void> {
 	}
 }
 
-/** Write one built file into this game's prefix. Guarded, prefix-scoped, size-capped. */
+/** Hold one built file for this publisher's next commit. Guarded, prefix-scoped, size-capped. */
 export async function relayBundleFile(
 	key: string,
 	rel: string,
 	bytes: Uint8Array,
+	uploader: string,
 ): Promise<{ key: string; path: string; bytes: number }> {
-	const objectKey = bundleObjectKey(key, rel);
+	const objectKey = stagedObjectKey(key, uploader, rel);
 	if (bytes.byteLength > MAX_RELAY_FILE_BYTES) {
 		throw error(413, `'${rel}' is ${bytes.byteLength} bytes — over the per-file relay cap.`);
 	}
@@ -217,29 +326,43 @@ export interface CommitBundleRequest {
 	key: string;
 	name: string;
 	protocol: MockProtocol;
-	/** EVERY relative path this build produced — the set the prune is taken against. */
+	/** EVERY relative path this build produced — the whole of the version the commit assembles. */
 	files: string[];
+	/** `rel → MD5 hex` of the build's own files, from a publisher that sends them. Every file named
+	 *  here must be those bytes or nothing is switched. */
+	digests?: Record<string, string>;
+	/** Whose uncommitted files this commit takes (the signed-in publisher's id). */
+	uploader: string;
 }
 
 export interface CommitBundleResult {
 	key: string;
 	files: number;
+	/** Files of the build that was live which this one no longer has. */
 	pruned: number;
+	/** The version folder now live; `null` when the game is still served from its in-place folder. */
+	version: string | null;
 	entry: TestServerGameEntry;
 }
 
+/** R2-side copies in flight while a commit assembles a version. */
+const COPY_CONCURRENCY = 12;
+
 /**
- * Finish a relayed publish: verify the declared files really landed, prune what this build no
- * longer produces, then merge the game into the manifest.
+ * Finish a relayed publish: assemble the build into a NEW version folder, verify it, switch the
+ * game's manifest entry to it, then clear this publisher's upload folder and prune old versions.
  *
- * VERIFY BEFORE REGISTER, which the direct-to-R2 path does not do. A publish that uploads file by
- * file can be interrupted half way (a dropped line mid-matchday is exactly how we got here), and
- * registering then would hand the test server a game with missing chunks — a white screen whose
- * cause is invisible. Listing the prefix once answers both questions, so the check is free.
+ * Each declared file comes from this publisher's upload folder, else from the live build (a file
+ * the publisher skipped because the listing said it was unchanged). One that is in neither never
+ * arrived: 409, and nothing is switched. With `digests`, each file must also BE the build's bytes.
+ * A copy is conditional on the ETag that was checked, so a file replaced mid-commit fails the
+ * commit rather than joining it.
  *
- * PRUNE, because the upload is additive: without it a file removed or renamed between builds (a
- * deleted sprite, a re-hashed chunk) lingers in R2 and keeps being served, so a bundle can never
- * shrink and old art can resurface. Scoped strictly to this game's prefix.
+ * THE SWITCH IS THE ONLY WRITE A PLAYER CAN SEE, and it comes last among the writes that can
+ * fail the publish. Two commits of one game at once each assemble their own folder; the manifest
+ * write is the usual compare-and-swap (`upsertTestServerGame`), so the later one wins whole.
+ *
+ * A commit that changes nothing (a re-run after the switch landed) writes no new version.
  *
  * The pin (`projectKey`/`docBase`/`readToken`) and the math snapshot are CARRIED FORWARD from the
  * existing entry, because `upsertTestServerGame` replaces the entry wholesale. Dropping the pin is
@@ -248,35 +371,51 @@ export interface CommitBundleResult {
  * publisher gets that far — carrying it here means the entry is never briefly unpinned at all.
  */
 export async function commitBundlePublish(req: CommitBundleRequest): Promise<CommitBundleResult> {
-	const { key, name, protocol, files } = req;
+	const { key, name, protocol, digests = {}, uploader } = req;
 	assertPublishableKey(key);
+	const files = [...new Set(req.files)];
+	files.forEach(assertBundlePath);
 	if (!files.includes('index.html')) {
 		throw error(400, 'The declared file list has no index.html — that is not a game bundle.');
 	}
-	const declared = new Set(files.map((rel) => bundleObjectKey(key, rel)));
 	await assertNotOnlinePublished(key);
 
-	const prefix = bundlePrefix(key);
-	const present = new Set(
-		(await listAllObjects(prefix)).filter((o) => !o.key.endsWith('/')).map((o) => o.key),
-	);
-	const missing = [...declared].filter((k) => !present.has(k));
+	const previous = await manifestEntry(key);
+	const { liveVersion, live, staged } = await liveAndStaged(key, uploader, previous);
+	const sources = files.map((rel) => ({ rel, object: staged.get(rel) ?? live.get(rel) }));
+
+	const missing = sources.filter((s) => !s.object).map((s) => s.rel);
 	if (missing.length > 0) {
 		throw error(
 			409,
-			`${missing.length} of ${declared.size} file(s) never arrived — not registering a ` +
+			`${missing.length} of ${files.length} file(s) never arrived — not registering a ` +
 				`half-published game. Re-run the publish (it resumes). Missing: ` +
-				`${missing
-					.slice(0, 5)
-					.map((k) => k.slice(prefix.length))
-					.join(', ')}${missing.length > 5 ? ', …' : ''}`,
+				`${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', …' : ''}`,
+		);
+	}
+	const present = sources as { rel: string; object: ListedObject }[];
+
+	const wrong = present
+		.filter((s) => Object.hasOwn(digests, s.rel) && md5Of(s.object) !== digests[s.rel])
+		.map((s) => s.rel);
+	if (wrong.length > 0) {
+		throw error(
+			409,
+			`${wrong.length} of ${files.length} file(s) are not this build's bytes — not ` +
+				`registering a mixed game. Re-run the publish. Wrong: ` +
+				`${wrong.slice(0, 5).join(', ')}${wrong.length > 5 ? ', …' : ''}`,
 		);
 	}
 
-	const stale = [...present].filter((k) => !declared.has(k));
-	if (stale.length > 0) await deleteObjects(stale);
+	const declared = new Set(files);
+	const dropped = [...live.keys()].filter((rel) => !declared.has(rel)).length;
+	const unchanged = dropped === 0 && present.every((s) => !staged.has(s.rel));
+	let version = liveVersion;
+	if (!unchanged) {
+		version = mintBundleVersion();
+		await assembleBundleVersion(bundlePrefix(key, version), present);
+	}
 
-	const previous = (await loadTestServerManifest()).games[key];
 	const entry: TestServerGameEntry = {
 		...previous,
 		protocol,
@@ -286,7 +425,54 @@ export async function commitBundlePublish(req: CommitBundleRequest): Promise<Com
 	// A relayed desktop build is served from its OWN files, so it must never carry the online
 	// runtime pointer — and `assertNotOnlinePublished` has already refused if one was there.
 	delete entry.runtime;
+	if (version) entry.bundleVersion = version;
+	else delete entry.bundleVersion;
 	await upsertTestServerGame(key, entry);
 
-	return { key, files: declared.size, pruned: stale.length, entry };
+	// The publish has landed; what is left is housekeeping, and a failure in it must not tell the
+	// publisher otherwise. Leftovers are overwritten or pruned by the next publish.
+	try {
+		await deleteObjects([...staged.values()].map((o) => o.key));
+		if (!unchanged) await pruneBundleVersions(key, [version, liveVersion]);
+	} catch (e) {
+		console.warn(`[game-upload] '${key}': cleanup after the publish failed:`, e);
+	}
+
+	return { key, files: files.length, pruned: dropped, version, entry };
+}
+
+/** Copy a build's files into its new version folder, and refuse unless every one landed whole. */
+async function assembleBundleVersion(
+	folder: string,
+	sources: { rel: string; object: ListedObject }[],
+): Promise<void> {
+	const copied = await mapWithConcurrency(sources, COPY_CONCURRENCY, (s) =>
+		copyObject(s.object.key, `${folder}${s.rel}`, undefined, s.object.etag || undefined),
+	);
+	const assembled = await listFolder(folder);
+	const landed = (s: { rel: string; object: ListedObject }): boolean => {
+		const copy = assembled.get(s.rel);
+		if (!copy || copy.size !== s.object.size) return false;
+		return !md5Of(s.object) || md5Of(copy) === md5Of(s.object);
+	};
+	const incomplete = sources.filter((s, i) => !copied[i] || !landed(s));
+	if (incomplete.length > 0 || assembled.size !== sources.length) {
+		throw error(
+			409,
+			`${incomplete.length} of ${sources.length} file(s) changed while the publish was being ` +
+				`assembled — the live game was not touched. Re-run the publish.`,
+		);
+	}
+}
+
+/** Delete this game's version folders that {@link prunableBundleVersions} lets go. */
+async function pruneBundleVersions(key: string, keep: (string | null)[]): Promise<void> {
+	const prefix = bundleVersionsPrefix(key);
+	const byVersion = new Map<string, string[]>();
+	for (const o of await listAllObjects(prefix)) {
+		const version = o.key.slice(prefix.length).split('/', 1)[0];
+		byVersion.set(version, [...(byVersion.get(version) ?? []), o.key]);
+	}
+	const prunable = prunableBundleVersions([...byVersion.keys()], keep);
+	await deleteObjects(prunable.flatMap((version) => byVersion.get(version) ?? []));
 }

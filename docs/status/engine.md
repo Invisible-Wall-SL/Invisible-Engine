@@ -659,6 +659,20 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   whose other findings (two rated high, neither gated) are open:
   [report](../reports/2026-12-18-runtime-and-publish-stability.md).
 
+- 2026-12-19 — **A failed end of round reaches the player** (stability audit R2). The end round is
+  what credits the win (the `collect`), and `handleRequestEndRound` (`utils-xstate`
+  `createPrimaryMachines`) only logged a failure: the win counted up, the balance stayed at the
+  interim figure and the next bet went out over a round the server still held (on our mock that
+  bet was taken and charged). Now: the error modal, autoplay and hold-to-spin stopped, the
+  balance left alone, and the round machine still completes. In the facade, a `collect` that
+  `requestEndRound` has refused, or that a page or a 4xx answered, is no longer `SUCCESS` (it was
+  for every kind but match-3) nor an error to carry on from: the session is given up
+  (`fetcher.abandon`), so the player gets the reload overlay, no bet can follow, and the boot's
+  resume collects the round. An answer that merely carries no balance is still reported and not
+  shown. Gates: `packages/utils-xstate/collectFailure.fixture.mjs` (11 checks, under `check:all`),
+  `check:connection` §10c and §11, `match3.fixture.ts` §6b. Not played in a browser, and not
+  checked on the partner's node: a server that keeps refusing the `collect` of a round it also
+  resumes would ask for a reload after each resume.
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md): the `bookOf` kind is
   gone** — merges only once the `/admin` Book-of census is clear
   ([status/game-config](game-config.md)). `engine-layout`: `kindCapabilities().bookReveal` is the

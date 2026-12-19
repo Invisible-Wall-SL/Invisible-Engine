@@ -15,6 +15,7 @@ import {
 import { requireLauncherPublisher } from '$lib/server/launcherAuth';
 import { desktopBuildKey, desktopBuildName } from '$lib/server/launcherProfile';
 import { canAccessProject, getOrMintReadToken } from '$lib/server/projects';
+import { refuseGameKey } from '$lib/server/publishAccess';
 import { pinTestServerGameToProject, type PinOutcome } from '$lib/server/testServerManifest';
 import { postTestServerRefresh } from '$lib/server/testServerRefresh';
 import type { RequestHandler } from './$types';
@@ -222,6 +223,10 @@ export const POST: RequestHandler = async ({ request, url: launcherUrl }) => {
 	// belongs under `desktopBuildKey` instead. 409 so the launcher explains it rather than
 	// silently clobbering.
 	const existing = await getGame(key);
+	// Access to the TARGET project says nothing about the card's CURRENT one: without this a
+	// publisher re-points another project's card at their own project and bundle.
+	const refusal = await refuseGameKey(auth.user, key, existing);
+	if (refusal) return refusal;
 	if (existing && isOnlineRuntimeGameUrl(existing.url)) {
 		return json(
 			{

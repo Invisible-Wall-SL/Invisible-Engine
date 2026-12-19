@@ -819,15 +819,17 @@
 		if (project) await publish(project.key);
 	}
 
-	/** What an author (or, for the flow and the paytable, an admin) has already chosen to push past. */
+	/** What an author (or, for the flow, the paytable and the clips, an admin) has already chosen
+	 *  to push past. */
 	type PublishOverrides = {
 		allowInvalidFlow?: boolean;
 		allowPaytableDrift?: boolean;
+		allowClipMissing?: boolean;
 		confirmRepairRun?: boolean;
 	};
 
 	async function publish(projectKey: string, overrides: PublishOverrides = {}) {
-		const { allowInvalidFlow, allowPaytableDrift, confirmRepairRun } = overrides;
+		const { allowInvalidFlow, allowPaytableDrift, allowClipMissing, confirmRepairRun } = overrides;
 		publishing = { ...publishing, [projectKey]: true };
 		publishErr = { ...publishErr, [projectKey]: '' };
 		publishNote = { ...publishNote, [projectKey]: '' };
@@ -907,6 +909,30 @@
 				await publish(projectKey, { ...overrides, allowPaytableDrift: true });
 				return;
 			}
+			// A CLIP-MISSING refusal lists each flipbook clip and the frames no shipped sheet packs.
+			// Same owner-only override as the flow.
+			if (res.status === 409 && out?.reason === 'clip-missing' && !allowClipMissing) {
+				const clips: string[] = Array.isArray(out.details) ? out.details : [];
+				if (!out.canOverride) {
+					publishErr = {
+						...publishErr,
+						[projectKey]: `${out.error} Missing: ${clips.join('; ')}. Or ask an admin to publish anyway.`,
+					};
+					return;
+				}
+				const ok = await askConfirm({
+					title: 'Publish with flipbook clips missing frames?',
+					message: `${out.error}\n\nMissing frames:\n  ${clips.join('\n  ')}`,
+					confirmLabel: 'Publish anyway',
+					danger: true,
+				});
+				if (!ok) {
+					publishErr = { ...publishErr, [projectKey]: out.error };
+					return;
+				}
+				await publish(projectKey, { ...overrides, allowClipMissing: true });
+				return;
+			}
 			if (!res.ok) throw new Error(out?.error ?? `Publish failed (${res.status}).`);
 			// Licensing is surfaced ONCE, here — the moment a build goes out is when "who owns this
 			// audio" stops being paperwork, and the only moment everyone is looking.
@@ -961,6 +987,36 @@
 						`⚠ ${strandedRigs.length} rig bundle${strandedRigs.length === 1 ? '' : 's'} ` +
 						`resolved to nothing and will be missing in-game: ${strandedRigs.join(', ')}. ` +
 						'Re-pick the rig in the Scene Editor or Invisible Symbols.',
+				};
+			}
+			const regionsMissing = out?.regionsMissing as
+				{ scene: string[]; symbols: string[] } | undefined;
+			const blankRegions = [
+				...new Set([...(regionsMissing?.scene ?? []), ...(regionsMissing?.symbols ?? [])]),
+			];
+			if (blankRegions.length) {
+				const one = blankRegions.length === 1;
+				publishNote = {
+					...publishNote,
+					[projectKey]:
+						`${publishNote[projectKey] ? `${publishNote[projectKey]} ` : ''}` +
+						`⚠ ${blankRegions.length} placed image${one ? ' is' : 's are'} in no shipped atlas ` +
+						`and will be blank in-game: ${blankRegions.join(', ')}. Re-pack the atlas so it has ` +
+						`${one ? 'it' : 'them'}, or re-pick the frame in the Scene Editor or Invisible Symbols.`,
+				};
+			}
+			const shortClips: { clipId: string }[] = Array.isArray(out?.clipMissing)
+				? out.clipMissing
+				: [];
+			if (shortClips.length) {
+				const one = shortClips.length === 1;
+				publishNote = {
+					...publishNote,
+					[projectKey]:
+						`${publishNote[projectKey] ? `${publishNote[projectKey]} ` : ''}` +
+						`⚠ Shipped ${shortClips.length} flipbook clip${one ? '' : 's'} short of frames: ` +
+						`${shortClips.map((c) => c.clipId).join(', ')}. Re-pick the frames in Invisible ` +
+						'Flipbook, or re-pack the sheet.',
 				};
 			}
 			const flowScreens: string[] = Array.isArray(out?.flowScreensMissing)

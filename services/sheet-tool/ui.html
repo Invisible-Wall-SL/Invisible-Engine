@@ -562,8 +562,8 @@ function spriteUrl(r){ return '/api/sprite?sheet='+encodeURIComponent(activeShee
   +'&file='+encodeURIComponent(r.src)+(r._cb?'&cb='+r._cb:''); }
 
 /* ---------- session persistence (refresh / restart survival) ----------
-   The full editor state is snapshotted server-side (sheet_session.json in the
-   project's staging tree, mirrored to R2). Save points piggyback on existing
+   The full editor state is snapshotted server-side, per user
+   (sheet_sessions/<uid>.json in the project's staging tree, mirrored to R2). Save points piggyback on existing
    actions via markDirty(), debounced so per-keystroke edits coalesce into one
    POST. Restore happens in init() from STATE.session. */
 let sessTimer=0;

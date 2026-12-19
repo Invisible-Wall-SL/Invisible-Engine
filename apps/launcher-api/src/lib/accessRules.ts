@@ -66,6 +66,60 @@ export function mayTargetClient(
 	return grantedClients.includes(clientKey);
 }
 
+/** What {@link projectSetupDenial} needs to know about a desktop setup publish. */
+export interface ProjectSetupFacts {
+	/** The key names a live project (an update), not a new one. */
+	projectExists: boolean;
+	/** `canAccessProject` for the caller; read only when `projectExists`. */
+	canAccessProject: boolean;
+	/** The client the project is under now; read only when `projectExists`. */
+	currentClientKey: string | null;
+	/** The client the request names (null = unassigned). */
+	clientKey: string | null;
+	clientExists: boolean;
+	grantedClients: readonly string[];
+}
+
+/**
+ * Why a desktop setup publish (`POST /api/launcher/projects`) is refused, or `null`. The
+ * `gamePublish` capability says the caller may publish, never which project: an update needs the
+ * caller's own access to that project and leaves it under its client, since moving it changes the
+ * R2 tree every tool reads (an admin's action, as in /admin); a new project goes only under a
+ * client the caller may create under, and only an admin's publish creates the client row.
+ */
+export function projectSetupDenial(actorRole: Role, facts: ProjectSetupFacts): string | null {
+	if (isOwnerRole(actorRole)) return null;
+	if (facts.projectExists) {
+		if (!facts.canAccessProject) return 'Unknown project, or you do not have access to it.';
+		return facts.clientKey === facts.currentClientKey
+			? null
+			: 'Only an admin can move a project to another client.';
+	}
+	if (facts.clientKey !== null && !facts.clientExists) {
+		return 'Unknown client. Only an admin can create one.';
+	}
+	return mayTargetClient(actorRole, facts.clientKey, facts.grantedClients)
+		? null
+		: 'You do not have access to that client.';
+}
+
+/**
+ * Why a desktop publish may not write the game `key`, or `null`. A card scoped to a project
+ * belongs to it: only a caller who can access that project may replace its bundle or move the
+ * card. A key with no card, or a global card, is not bound to any project.
+ */
+export function gameKeyDenial(
+	actorRole: Role,
+	key: string,
+	card: { projectKey: string | null } | undefined,
+	canAccessCardProject: boolean,
+): string | null {
+	if (isOwnerRole(actorRole) || !card || card.projectKey === null || canAccessCardProject) {
+		return null;
+	}
+	return `"${key}" is a game of a project you do not have access to. Publish under another key.`;
+}
+
 /**
  * Why an admin-panel action on a user account is refused, or `null`. The `adminPanel` capability
  * can be granted to other roles, but only an actual admin may confer the admin role or act on an

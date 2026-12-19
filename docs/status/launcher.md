@@ -101,6 +101,92 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-19 — **Deleting a component, a Flipbook clip or a cinematic needs the version you saw,
+  and keeps a backup** (permissions audit 2026-12-18, C2). The three deletes had no precondition
+  and kept nothing, so a stale list plus a confirm removed a colleague's newer save. Each now
+  follows `api/fx/delete`: `baseEtag` (the version the caller holds) or `force` is required (400
+  without); a version someone saved over answers 409 `conflict` and deletes nothing, and the tool
+  asks "Delete anyway?"; the deleted doc is copied to its own backup folder first
+  (`deleteDocWithBackup`): `clip-backups/<id>/`, `cinematic-backups/<id>/`,
+  `editor/<project>/component-backups/<id>/` or `_shared/editor-component-backups/<id>/`.
+  `flipbook/delete` and `cinematics/delete` now require `projectKey` and refuse another project's
+  tab (`scopeMismatch`, 400 when absent); `/flipbook` and `/rigger` did not send it. A component
+  delete keeps its access-checked `?project=` and takes `baseEtag` / `force=1` in the query. A
+  Scene Editor-only cinematic delete is pinned to the version its host check read, which closes
+  the window noted in that route. **Component snapshots:** the `<id>.v<N>.json` files move beside
+  the backup (`<backup id>/v<N>.json`) rather than stay, because a component re-created under the
+  id would 409 forever on a kept snapshot of the same number; a failed snapshot listing now fails
+  the delete (502) where it used to leave the snapshots behind. Project duplicate skips the three
+  new folders. Gate: `check:delete-guards` (59 checks; 45 fail with the fix reverted). **Open:**
+  no tool lists or restores these backups yet (FX has Deleted effects; these are only files in
+  R2), the snapshot folders are not pruned (a delete moves them, it adds none), and a delete of a
+  row whose version the tab never loaded still sends `force`, as FX does. Not run in two browsers
+  or against real R2.
+- 2026-12-19 — **Four publish and runtime fixes from the stability audit**
+  ([report](../reports/2026-12-18-runtime-and-publish-stability.md) §3, P2, P3, P5, P6). ⏳
+  Fixture-checked; nothing here has run on the deployed services.
+  - **P2: online Publish reports art that will not ship.** `publishGame` read the stranded rigs
+    only. Its result now carries `regionsMissing` (`editorArt.missing` + `symbols.index.missing`,
+    never blocking, a note under the card) and `clipMissing`. A flipbook clip short of frames is
+    refused (`clip-missing`) after the assemble and before the snapshot is staged, as the desktop
+    bake refuses it; only the owner role may push past it (`allowClipMissing`, the same rule as
+    `invalid-flow`). A bulk republish reports such a game as *skipped*.
+  - **P3: a lost snapshot is a 502 for players, never live authoring data.**
+    `/api/editor/runtime` fell through to the live assemble when the published pointer named a
+    snapshot whose `runtime.json` could not be read. It now answers 502 `no-store` for that, and
+    for a pointer that exists but does not parse (`publishedPointerExists`, as
+    `gameServerConfig.ts` treats it). No pointer at all is still `live-fallback`; authoring boots
+    are unchanged. Repair is a republish or a rollback to a retained version.
+  - **P5: a publish that fails after registering the game puts the registration back.** The
+    manifest entry and the game row are captured before they are written and restored when a later
+    step throws (removed, for a first publish: `restoreTestServerGame`). A failed restore is logged
+    and never replaces the original error. The catch re-reads the pointer first (`livePointer`): a
+    commit that landed and lost only its answer keeps its snapshot and its registration, where the
+    old catch deleted the snapshot players had just been switched to.
+  - **P6: `releases.json` is written as a compare-and-swap.** `updateHistory`
+    (`scripts/lib/runtime-releases.mjs`) replaces `writeHistory`: `If-Match` on the etag read
+    (`If-None-Match` for the first write), re-read and re-applied on a lost race, six attempts,
+    for the release's own entry, `promote`'s `promotedAt` and `prune`.
+  - Gates (existing ones extended, so `check:all` already runs them): `check:online-publish` (20
+    checks; 3 fail without P2, 4 without P5's restore, 1 without its pointer re-read),
+    `check:published-runtime` (43; 3 fail without P3), `scripts/lib/runtime-releases.fixture.ts`
+    (14; 6 fail without P6).
+- 2026-12-19 — **A relayed desktop publish goes live in one write** (stability audit P1). The relay
+  (`api/launcher/game-upload`) wrote each file straight into the folder players were served from,
+  and the test server re-reads every game on any `/refresh`, so a game was served half new for as
+  long as its upload ran, and for good when the line dropped. Now a PUT is held in the publisher's
+  own upload folder; the commit assembles a new version folder by R2-side copy (the uploads plus the
+  live files the build did not change), checks it, and names it in the game's `games.json` entry
+  (`bundleVersion`) — the same switch a runtime release makes with `current.json`. Layout and rules:
+  the header of `$lib/server/gameBundleRelay.ts`.
+  - **No publisher changes:** the PUT / POST / GET calls and answers are the ones desktop launcher
+    v1.0.56+ already makes (the commit answer gains `version`), so every installed desktop gets
+    this on the portal's deploy. A commit may carry `digests` (`rel → MD5`) and then every file is
+    checked by content; `publish-game-via-portal.mjs` sends them, the desktop launcher does not yet.
+  - **A game published in place keeps being served from `test_server/<key>/`** until its next
+    relayed publish, and that folder is never written or deleted by the relay afterwards.
+  - **Kept in R2:** the live version and the one that was live before it; older ones are deleted at
+    the next commit once they are an hour old.
+  - **Two people publishing one game** each assemble a whole build; the later commit is the one
+    live (the manifest write is the existing compare-and-swap).
+  - `hasOwnBuiltBundle` also counts a version folder, so the online Game Maker still refuses a key
+    whose only build is versioned. `publish-game-bundle.mjs` (direct to R2, in place) clears
+    `bundleVersion` so its build is the one served.
+  - Gates: `check:game-bundle-versions` (35 checks, in-memory R2) and the test server's
+    `check:test-server-bundle-versions` (10 checks, the real server).
+  - **Not covered:** the desktop launcher's direct-to-R2 opt-in still uploads in place.
+- 2026-12-19 — **A desktop publish is held to the caller's projects, not just `gamePublish`.**
+  The three publish routes checked the capability alone (permissions audit 2026-12-18, A2 + A3), so
+  a non-admin granted it could re-home or rename any project, create clients, and replace, prune,
+  list or re-point any game by its key. Now, for everyone but an admin (unchanged):
+  `POST /api/launcher/projects` updates only a project the caller can access and leaves it under
+  its client, creates only under a client the caller holds a grant for (or unassigned), and never
+  creates the client; `register-game` and `game-upload` (PUT, POST, GET `?key=`) refuse a key whose
+  card is scoped to a project the caller cannot access. Each refusal is a 403 before any write
+  (`$lib/server/publishAccess.ts`, decisions in `accessRules.ts`). Gate: `check:publish-access`
+  (61 checks; 23 fail without the route calls). Not bound: a key with no card yet, and a global
+  card (no project). This was owed before open item 1's grant; the deploy token's scope (A4) is
+  still the owner's decision.
 - 2026-12-18 — **The Storybook gallery listing is scoped to the caller's projects.**
   `GET /api/editor/components/all` gated on the `editor` tool alone and returned every project's
   authored components, across clients. `listAllComponents` now takes the caller's reach
@@ -1728,7 +1814,8 @@ request named. What exists now:
 
 ### 2026-09-17 — publishing from a line that cannot reach R2
 - **`POST`/`PUT /api/launcher/game-upload`** relays a built bundle through Railway into
-  `test_server/<key>/`, verifying every file before it registers and carrying the project pin
+  `test_server/<key>/` (a version folder since 2026-12-19, above), verifying every file before it
+  registers and carrying the project pin
   forward (`$lib/server/gameBundleRelay.ts`, `check:game-bundle-relay`). The online-runtime guard is
   ported and fails closed. `scripts/publish-game-via-portal.mjs` is its plain-node twin (resumable;
   pokes `/refresh` and waits for the new bundle). `BODY_SIZE_LIMIT` got its 32M code default.

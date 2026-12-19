@@ -1,5 +1,6 @@
 import type { CinematicHost } from 'engine-layout';
-import { SUB, r2Slug } from './projectPaths';
+import { deleteDocWithBackup } from './docBackups';
+import { SUB, cinematicBackupsPrefix, r2Slug, type DocBackupTarget } from './projectPaths';
 import {
 	deleteObject,
 	getObjectTextWithEtag,
@@ -171,10 +172,35 @@ export async function listCinematics(
 	return out;
 }
 
+/** One cinematic → `…/cinematic-backups/<id>/cinematic-*.json`, written by a delete. */
+function cinematicDocBackupTarget(
+	clientKey: string,
+	projectKey: string,
+	id: string,
+): DocBackupTarget {
+	return {
+		docKey: cinematicKey(clientKey, projectKey, id),
+		prefix: `${cinematicBackupsPrefix(clientKey, projectKey)}${r2Slug(id)}/`,
+		stem: 'cinematic',
+	};
+}
+
+/**
+ * Delete one cinematic, its last version kept under `cinematic-backups/<id>/`
+ * (`deleteDocWithBackup`). One that is already gone is not an error.
+ *
+ * `baseEtag` is the version the author opened: when someone saved since, this throws
+ * `ConflictError` and deletes nothing. `undefined` deletes whatever is stored now.
+ */
 export async function deleteCinematic(
 	clientKey: string,
 	projectKey: string,
 	id: string,
+	baseEtag?: string,
 ): Promise<void> {
-	await deleteObject(cinematicKey(clientKey, projectKey, id));
+	await deleteDocWithBackup(
+		cinematicDocBackupTarget(clientKey, projectKey, id),
+		baseEtag,
+		deleteObject,
+	);
 }

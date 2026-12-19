@@ -65,6 +65,10 @@ mock.module(server('r2.ts'), {
 			return etag;
 		},
 		deleteObject: async (key: string) => void bucket.delete(key),
+		deleteObjects: async (keys: string[]) => keys.forEach((key) => bucket.delete(key)),
+		getObjectText: async (key: string) => bucket.get(key)?.text ?? null,
+		headObject: async () => null,
+		copyObject: async () => false,
 		listAllObjects: async (prefix: string) =>
 			[...bucket.keys()]
 				.filter((key) => key.startsWith(prefix))
@@ -114,6 +118,10 @@ async function call(handler: Handler, path: string, body?: unknown): Promise<Ans
 		throw e;
 	}
 }
+
+/** A delete of whatever is stored: who may delete is this file's subject, the version precondition
+ *  is `check-delete-guards.ts`'s. */
+const deleteAnyway = (id: string) => ({ id, projectKey: SESSION.projectKey, force: true });
 
 let failures = 0;
 let passes = 0;
@@ -204,7 +212,8 @@ console.log('\n1. rigger — every cinematic, as before');
 	ok('may turn a screen timeline into a rig cinematic (full access)', s.status === 200, s);
 	ok(
 		'deletes a rig cinematic',
-		(await call(del.POST as Handler, '/api/cinematics/delete', { id: 'bonus' })).status === 200,
+		(await call(del.POST as Handler, '/api/cinematics/delete', deleteAnyway('bonus'))).status ===
+			200,
 	);
 }
 
@@ -339,9 +348,13 @@ console.log('\n2. editor alone — screen timelines only');
 		'/api/cinematics/get?id=base_intro&projectKey=other',
 	);
 	ok('and a get', getOther.status === 409, getOther);
-	const delRig = await call(del.POST as Handler, '/api/cinematics/delete', { id: 'bonus' });
+	const delRig = await call(del.POST as Handler, '/api/cinematics/delete', deleteAnyway('bonus'));
 	ok('may not delete a rig cinematic', delRig.status === 403 && stored('bonus') !== null, delRig);
-	const delScreen = await call(del.POST as Handler, '/api/cinematics/delete', { id: 'base_outro' });
+	const delScreen = await call(
+		del.POST as Handler,
+		'/api/cinematics/delete',
+		deleteAnyway('base_outro'),
+	);
 	ok(
 		'deletes a screen timeline',
 		delScreen.status === 200 && stored('base_outro') === null,
@@ -358,7 +371,8 @@ console.log('\n2. editor alone — screen timelines only');
 	);
 	ok(
 		'and cannot be deleted by it',
-		(await call(del.POST as Handler, '/api/cinematics/delete', { id: 'broken' })).status === 403,
+		(await call(del.POST as Handler, '/api/cinematics/delete', deleteAnyway('broken'))).status ===
+			403,
 	);
 }
 
@@ -427,9 +441,11 @@ console.log('\n2b. editor alone — component timelines too (Phase 4)');
 		blank.status === 403,
 		blank,
 	);
-	const delComponent = await call(del.POST as Handler, '/api/cinematics/delete', {
-		id: 'c_coin_win',
-	});
+	const delComponent = await call(
+		del.POST as Handler,
+		'/api/cinematics/delete',
+		deleteAnyway('c_coin_win'),
+	);
 	ok(
 		'deletes a component timeline',
 		delComponent.status === 200 && stored('c_coin_win') === null,
@@ -465,8 +481,8 @@ console.log('\n4. neither tool — 403 everywhere');
 	ok('save 403', s.status === 403, s);
 	ok(
 		'delete 403',
-		(await call(del.POST as Handler, '/api/cinematics/delete', { id: 'base_intro' })).status ===
-			403,
+		(await call(del.POST as Handler, '/api/cinematics/delete', deleteAnyway('base_intro')))
+			.status === 403,
 	);
 }
 

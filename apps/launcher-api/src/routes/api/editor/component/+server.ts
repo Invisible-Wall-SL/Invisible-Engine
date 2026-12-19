@@ -173,7 +173,15 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 	return json({ def: resolved.def, etag: resolved.etag });
 };
 
-/** Delete a component from its scope's R2 key (project shadow or shared library). */
+/**
+ * Delete a component from its scope's R2 key (project shadow or shared library). Its last version
+ * is kept under the scope's `component-backups/`, with its version snapshots (`deleteComponent`).
+ *
+ * Query: `id`, `scope`, `project` (the access-checked target of a project delete), and the
+ * precondition: `baseEtag=<the latest pointer's ETag as the list showed it>` — when the def was
+ * saved since, this answers **409** `{ ok: false, error: 'conflict', message }` and deletes
+ * nothing — or `force=1` to delete whatever is stored now. One of the two is required (400).
+ */
 export const DELETE: RequestHandler = async ({ url, locals }) => {
 	const user = await requireEditorAccess(locals);
 	const id = url.searchParams.get('id');
@@ -191,10 +199,23 @@ export const DELETE: RequestHandler = async ({ url, locals }) => {
 	if (scope === 'shared') {
 		await gateSharedWrite(user);
 	}
+	const sentEtag = url.searchParams.get('baseEtag');
+	const baseEtag = writeBaseEtagJson({
+		...(url.searchParams.get('force') === '1' ? { force: true } : {}),
+		...(sentEtag ? { baseEtag: sentEtag } : {}),
+	});
 	try {
-		await deleteComponent(id, scope, projectKey);
+		await deleteComponent(id, scope, projectKey, baseEtag ?? undefined);
 	} catch (e) {
-		throw error(400, e instanceof Error ? e.message : 'Invalid delete.');
+		const conflict = conflictResponse(
+			e,
+			'Someone saved this component after your list loaded. Reload to see their version, ' +
+				'or delete anyway.',
+		);
+		if (conflict) return conflict;
+		if (e instanceof ComponentValidationError) throw error(400, e.message);
+		console.error('[component] delete failed:', e);
+		throw error(502, 'Could not delete the component — storage is unavailable. Please retry.');
 	}
 	return json({ ok: true });
 };

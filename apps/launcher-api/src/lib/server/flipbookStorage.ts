@@ -9,7 +9,14 @@ import { createSingleFlight, mapWithConcurrency } from './concurrency';
 /** Width for the per-clip reads/writes. A clip doc is small JSON — no page buffers — so this is a
  *  pure latency knob, not the memory trade the art export's fan-out makes. */
 export const CLIP_IO_CONCURRENCY = 8;
-import { CLIP_DOC_SUFFIX, clipDocKey, clipsPrefix, r2Slug } from './projectPaths';
+import { deleteDocWithBackup } from './docBackups';
+import {
+	CLIP_DOC_SUFFIX,
+	clipDocBackupTarget,
+	clipDocKey,
+	clipsPrefix,
+	r2Slug,
+} from './projectPaths';
 import { createAtlasRefResolver, needsAtlasRefRepair } from './manifestBasename';
 import {
 	deleteObject,
@@ -192,14 +199,21 @@ export async function saveClip(
 	return { id, clip, etag };
 }
 
-/** Delete one clip. Deleting a missing object is a no-op on R2, so this is idempotent. */
+/**
+ * Delete one clip, its last version kept under `clip-backups/<id>/` (`deleteDocWithBackup`). A clip
+ * that is already gone is not an error, so this is idempotent.
+ *
+ * `baseEtag` is the version the author opened: when someone saved since, this throws
+ * `ConflictError` and deletes nothing. `undefined` deletes whatever is stored now.
+ */
 export async function deleteClip(
 	clientKey: string,
 	projectKey: string,
 	rawId: string,
+	baseEtag?: string,
 ): Promise<{ id: string }> {
 	const id = r2Slug(rawId);
-	await deleteObject(clipDocKey(clientKey, projectKey, id));
+	await deleteDocWithBackup(clipDocBackupTarget(clientKey, projectKey, id), baseEtag, deleteObject);
 	return { id };
 }
 

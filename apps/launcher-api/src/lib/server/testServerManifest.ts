@@ -262,6 +262,14 @@ export interface TestServerGameEntry {
 	 * {@link upsertTestServerGame} carries it across a republish so a canary stays one.
 	 */
 	runtimeVersion?: string;
+	/**
+	 * Which build of its OWN bundle a desktop game serves: the folder
+	 * `test_server/<key>@<bundleVersion>/`. Written by the relayed publish's commit
+	 * (`gameBundleRelay.ts`), which is what makes a publish go live in one write. Absent ⇒ the game
+	 * is served from `test_server/<key>/`, as a build published in place always was; a publisher
+	 * that writes there must leave this out, or the test server keeps serving the version.
+	 */
+	bundleVersion?: string;
 	/** ISO timestamp — passed IN by the caller (no `Date.now()` here). */
 	updatedAt: string;
 	/**
@@ -493,6 +501,18 @@ export async function upsertTestServerGame(
 			throw err;
 		}
 	}
+}
+
+/**
+ * Put one game's entry back as `prior` read it (null: it had none), for a publish that wrote the
+ * entry and then failed before players were switched to it.
+ */
+export async function restoreTestServerGame(
+	key: string,
+	prior: TestServerGameEntry | null,
+): Promise<void> {
+	if (prior) await upsertTestServerGame(key, prior);
+	else await patchTestServerGame<never, 'removed'>(key, () => null, 'removed');
 }
 
 /** What {@link pinTestServerGameToProject} did — `pinned` is the only one that changed anything. */

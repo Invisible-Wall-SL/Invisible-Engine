@@ -41,6 +41,8 @@ mock.module(server('r2.ts'), {
 		},
 		deleteObject: async (key: string) => void bucket.delete(key),
 		deleteObjects: async (keys: string[]) => keys.forEach((k) => bucket.delete(k)),
+		headObject: async () => null,
+		copyObject: async () => false,
 		listAllObjects: async (prefix: string) =>
 			[...bucket.keys()]
 				.filter((key) => key.startsWith(prefix))
