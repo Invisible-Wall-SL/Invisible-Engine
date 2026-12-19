@@ -78,13 +78,17 @@ const handleRequestEndRound = async () => {
 
 		if (data?.balance?.amount !== undefined) {
 			return data;
-		} else {
-			throw {
-				error: 'Empty amount in data.balance',
-				message: JSON.stringify({ data }),
-			};
 		}
+		// An answer with no balance is not a failed end of round: there is nothing to apply.
+		const empty = { error: 'Empty amount in data.balance', message: JSON.stringify({ data }) };
+		console.error(empty);
+		captureRgsFailure('endRound', empty);
 	} catch (error) {
+		// The end round is what credits the win, and the server may still hold the round open: tell
+		// the player, as a failed bet does, and place no further round behind the message.
+		stateBet.autoSpinsCounter = 0;
+		stateBet.isSpaceHold = false;
+		stateModal.modal = { name: 'error', error };
 		console.error(error);
 		captureRgsFailure('endRound', error);
 	}

@@ -2477,17 +2477,12 @@ export const requestEndRound = async (options: { sessionID: string; rgsUrl: stri
 			match3Stake.delete(options.sessionID);
 		}
 		pendingFinalBalance.delete(options.sessionID);
-		const failed = httpFailure(collectResult);
-		if (failed) return failed;
-		// A refused match-3 collect leaves its round open on the server: say so, rather than report a
-		// settled round the next bet would collide with.
-		if (capturedMatch3.has(options.sessionID) && isPlay4FunError(collectResult.response)) {
-			const raw = collectResult.response;
-			return {
-				status: { statusCode: `ERR_${raw.errorCode}`, statusMessage: raw.error },
-				error: raw.error,
-				message: `${raw.error} (code ${raw.errorCode})`,
-			};
+		// A `collect` answered but not taken — refused, or answered by a page or a 4xx — stored
+		// nothing: on any kind of game the round is still open on the server and its win unpaid. It is
+		// not a settled round, and a bet from here would open a round over it, so the session is given
+		// up: the reload boots on the server's truth, resumes the round and collects it.
+		if (!collectResult.response || isPlay4FunError(collectResult.response)) {
+			fetcher.abandon(`the server did not take the end of the round: ${unanswered(collectResult)}`);
 		}
 		const balance = balanceOf(collectResult.response);
 		return {
