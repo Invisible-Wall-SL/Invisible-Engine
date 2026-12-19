@@ -21,6 +21,7 @@ import {
 	type Play4FunActionEnvelope,
 	type Play4FunBookEvent,
 	type Play4FunMoveContext,
+	type Play4FunPlatformBlock,
 	type Play4FunRequestBody,
 	type Play4FunResponse,
 } from './types';
@@ -56,10 +57,19 @@ export interface EngineBetResponse {
 	_raw?: Play4FunResponse;
 }
 
-const buildBetContext = (req: EngineBetRequest): BetContext => {
-	const betPerLine = Math.max(1, Math.round(req.amount / req.lineCount));
-	return [req.lineCount, betPerLine];
-};
+/**
+ * What the legacy lines encoding CHARGES for a stake of `amount` credits over `lineCount` lines:
+ * `betPerLine` is whole credits, at least one, so the charge is the nearest stake the lines can
+ * carry. It is `amount` itself exactly when the lines divide it — the only stake the facade places
+ * (`refuseIndivisibleStake`), and what its placeholder ladder is made of.
+ */
+export const lineStake = (amount: number, lineCount: number): number =>
+	lineCount * Math.max(1, Math.round(amount / lineCount));
+
+const buildBetContext = (req: EngineBetRequest): BetContext => [
+	req.lineCount,
+	lineStake(req.amount, req.lineCount) / req.lineCount,
+];
 
 /** Build the request body for a bet+play round. Default is auto-collect mode
  *  (`play.context = ''`) which closes the round in a single round-trip. */
@@ -140,12 +150,16 @@ export const translateBetResponse = (
 	}
 
 	const fin = computeRoundFinancials(raw.events ?? []);
+	// A success answer is not guaranteed its `platform` block, or a balance in it: an absent balance
+	// stays absent, so the engine keeps the last one the server stated instead of showing a guess.
+	const platform: Partial<Play4FunPlatformBlock> | undefined = raw.platform;
 
 	return {
 		status: { statusCode: 'SUCCESS' },
-		balance: { amount: raw.platform.balance, currency },
+		balance:
+			typeof platform?.balance === 'number' ? { amount: platform.balance, currency } : undefined,
 		round: {
-			roundID: raw.platform.gameRound?.id,
+			roundID: platform?.gameRound?.id,
 			amount: fin.amount,
 			payout: fin.payout,
 			payoutMultiplier: fin.payoutMultiplier,
@@ -153,7 +167,7 @@ export const translateBetResponse = (
 			 *  gameRoundOver in the events. The server auto-closes rounds with
 			 *  zero win even when play.context=null, so this is the
 			 *  authoritative signal — don't trust the request intent. */
-			active: raw.platform.gameRound?.updating === true && fin.active,
+			active: platform?.gameRound?.updating === true && fin.active,
 			state: raw.events ?? [],
 		},
 		_raw: raw,

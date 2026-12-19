@@ -24,7 +24,12 @@ import { BOOK_AMOUNT_MULTIPLIER } from '../constants-shared/bet.ts';
 
 type Facade = typeof import('./src/engineFacade.ts');
 type BookEvent = { type: string; [key: string]: unknown };
-type Answer = { balance?: { amount: number }; round?: { state?: BookEvent[] } };
+type Answer = {
+	status?: { statusCode?: string };
+	balance?: { amount: number };
+	config?: { betLevels?: number[] };
+	round?: { state?: BookEvent[] };
+};
 type Globals = {
 	__IE_COIN_BOARD__?: unknown;
 	__IE_COIN_BOARD_LINE_COUNT__?: unknown;
@@ -48,11 +53,9 @@ const check = (label: string, actual: unknown, expected: unknown): void => {
 
 const realLog = console.log.bind(console);
 const realWarn = console.warn.bind(console);
-/** What the facade warned while hushed — the stake-rounding warning is one. */
-let warnings: string[] = [];
 const hush = async <T>(fn: () => T | Promise<T>): Promise<T> => {
 	console.log = () => {};
-	console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '));
+	console.warn = () => {};
 	try {
 		return await fn();
 	} finally {
@@ -90,6 +93,22 @@ const BOARDS: Record<string, CoinBoard> = {
 		inactiveOverlay: { color: '#102030', alpha: 0.4 },
 	},
 	perLine: { lines: { selection: 'fixed', active: ALL }, payRule: 'perLine', triggerMin: { 5: 6 } },
+	// Three lines, which no rung of the placeholder ladder divides by: fixed, and the player's default.
+	three: {
+		lines: { selection: 'fixed', active: ['1', '2', '3'] },
+		payRule: 'coinsOnLines',
+		triggerMin: { 3: 6 },
+	},
+	playerThree: {
+		lines: {
+			selection: 'player',
+			choices: [1, 3, 5],
+			default: 3,
+			order: ['1', '4', '5', '2', '3'],
+		},
+		payRule: 'coinsOnLines',
+		triggerMin: { 1: 5, 3: 6, 5: 6 },
+	},
 };
 
 const startMock = async (id: string, force: string, betModes?: BetModes) => {
@@ -130,7 +149,6 @@ const playRound = async (
 	const globals = globalThis as Globals;
 	delete globals.__IE_COIN_BOARD__;
 	delete globals.__IE_COIN_BOARD_PICKS_LINES__;
-	warnings = [];
 	if (lineCount === undefined) delete globals.__IE_COIN_BOARD_LINE_COUNT__;
 	else globals.__IE_COIN_BOARD_LINE_COUNT__ = lineCount;
 	const result = await hush(async () => {
@@ -156,7 +174,7 @@ const playRound = async (
 	const win = (events.filter((e) => e.type === 'finalWin').pop()?.amount as number) ?? 0;
 	const spent =
 		(result.auth.balance?.amount ?? 0) -
-		(result.bet.balance?.amount ?? 0) +
+		(result.bet.balance?.amount ?? result.auth.balance?.amount ?? 0) +
 		(win / BOOK_AMOUNT_MULTIPLIER) * 1_000_000;
 	return {
 		doc,
@@ -164,7 +182,8 @@ const playRound = async (
 		published: result.published,
 		picksLines: result.picksLines,
 		spent,
-		roundingWarned: warnings.some((w) => w.includes('does not divide evenly')),
+		status: result.bet.status?.statusCode,
+		ladder: result.auth.config?.betLevels,
 	};
 };
 
@@ -184,7 +203,11 @@ const SELECTIONS: [id: string, lineCount: number | undefined, plays: number][] =
 ];
 for (const [id, lineCount, plays] of SELECTIONS) {
 	const label = `${id} (asked ${lineCount ?? 'nothing'})`;
-	const { doc, events, published, spent } = await playRound(id, '', lineCount);
+	// The stake nearest $1 the lines it plays divide: whole cents on each (99 cents over 3).
+	const stakeCents = plays * Math.round(100 / plays);
+	const { doc, events, published, spent } = await playRound(id, '', lineCount, {
+		amount: stakeCents / 100,
+	});
 	const board = BOARDS[id];
 	check(`${label}: the boot coin board is published`, published, {
 		lines: board.lines,
@@ -196,11 +219,10 @@ for (const [id, lineCount, plays] of SELECTIONS) {
 	const ids = activePaylineIds(board, doc.paylines, plays);
 	const shown = reveal(events);
 	check(`${label}: the reveal names the lines the server played`, shown?.paylineIds, ids);
-	// The stake is the lines it plays × the bet per line (whole cents): 100 cents over the count.
 	check(
 		`${label}: the stake is the lines played × the bet per line`,
 		Math.round(spent),
-		plays * Math.round(100 / plays) * 10_000,
+		stakeCents * 10_000,
 	);
 	const paying = payingCells(doc.paylines, ids, doc);
 	const offLines = (shown?.board ?? []).flatMap((reel, r) =>
@@ -216,7 +238,7 @@ for (const [id, lineCount, plays] of SELECTIONS) {
 
 // THE PLAYER'S LINES (13d): the game's stake is lines × the bet per line (`apps/lines`
 // `coinBoardStake.ts`), and the facade charges exactly that at every count, without the
-// stake-rounding warning, on the first `count` lines of the board's order.
+// refusing it, on the first `count` lines of the board's order.
 const PICKS: [id: string, picks: boolean][] = [
 	['player', true],
 	['all', false],
@@ -230,7 +252,7 @@ for (const betPerLine of [0.1, 1, 2.5]) {
 	for (const count of [1, 3, 5]) {
 		const label = `player ${count} lines × ${betPerLine}`;
 		const stake = Math.round(betPerLine * count * 1_000_000) / 1_000_000;
-		const { doc, events, spent, roundingWarned } = await playRound('player', '', count, {
+		const { doc, events, spent, status } = await playRound('player', '', count, {
 			amount: stake,
 		});
 		check(
@@ -238,7 +260,7 @@ for (const betPerLine of [0.1, 1, 2.5]) {
 			Math.round(spent),
 			stake * 1_000_000,
 		);
-		check(`${label}: no stake-rounding warning`, roundingWarned, false);
+		check(`${label}: the bet is placed`, status, 'SUCCESS');
 		check(
 			`${label}: the round plays the first lines of the order`,
 			reveal(events)?.paylineIds,
@@ -247,11 +269,11 @@ for (const betPerLine of [0.1, 1, 2.5]) {
 	}
 }
 {
-	// The control: a total that is no multiple of the lines (13c's $1 over 3) is charged 99 cents
-	// and warned about — what a stake of lines × bet per line can never be.
-	const { spent, roundingWarned } = await playRound('player', '', 3, { amount: 1 });
-	check('player 3 lines, $1 total: charged 3 × 33 cents', Math.round(spent), 990_000);
-	check('player 3 lines, $1 total: the rounding is warned', roundingWarned, true);
+	// The control: a total that is no multiple of the lines (13c's $1 over 3) would be charged as 99
+	// cents, so it is refused with nothing charged — what a stake of lines × bet per line never is.
+	const { spent, status, events } = await playRound('player', '', 3, { amount: 1 });
+	check('player 3 lines, $1 total: refused', [status, events.length], ['ERR_GE', 0]);
+	check('player 3 lines, $1 total: nothing charged', Math.round(spent), 0);
 }
 {
 	const table: BetModes = [
@@ -265,6 +287,27 @@ for (const betPerLine of [0.1, 1, 2.5]) {
 		reveal(events)?.paylineIds?.length,
 		(BOARDS.player.lines as { default: number }).default,
 	);
+}
+
+// THE BOOT LADDER is made of stakes the board can be charged: whole cents on each line a fixed board
+// plays. A board whose player picks the lines reads it as the bet PER LINE and multiplies it out
+// itself, so its rungs stay whole cents, whatever its default count.
+{
+	const cents = (ladder?: number[]) => (ladder ?? []).map((level) => level / 10_000);
+	const fixed = await playRound('three', '', undefined, { amount: 0.99 });
+	check(
+		'three fixed lines: every rung is whole cents on each line',
+		cents(fixed.ladder),
+		[9, 21, 51, 99, 201, 501, 999, 5001, 9999],
+	);
+	check('three fixed lines: a rung is charged as itself', Math.round(fixed.spent), 990_000);
+	const picked = await playRound('playerThree', '', 3, { amount: 0.3 });
+	check(
+		'player, three by default: the ladder is the bet per line, untouched',
+		cents(picked.ladder),
+		[10, 20, 50, 100, 200, 500, 1000, 5000, 10000],
+	);
+	check('player, three by default: 3 × 10 cents is charged', Math.round(picked.spent), 300_000);
 }
 
 // THE END TALLY, per rule: the rule, each cell's `lines` and the `lineFill` runs come through.

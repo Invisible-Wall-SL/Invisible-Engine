@@ -644,12 +644,53 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   machine and, with no `onError` anywhere, the whole game actor: controls dead, a feature round's
   end round never sent, no message, reload only. `playGame` (`utils-xstate`
   `createPrimaryMachines`) now catches it — error modal, `captureError` tagged `presentation`,
-  autoplay and hold-to-spin stopped — and the round ends as any other, so `endGame` still runs. The
-  `bet` / `resumeBet` / `autoBet` machines and the game actor also carry their own `onError`, so a
-  rejecting round actor from any caller returns to `idle`. Gate:
-  `packages/utils-xstate/presentationFailure.fixture.mjs` (15 checks, under `check:all`). Not
+  autoplay and hold-to-spin stopped — and the round ends as any other, so `endGame` still runs. An
+  interactive (match-3) round is the exception to "ends": its presentation and its wait for the
+  player's moves are caught apart, so a bet book that throws after the board opened still waits for
+  the round to end before the collect (a collect before `match3End` is refused, and the round
+  would stay open on the server). The `bet` / `resumeBet` / `autoBet` machines and the game actor
+  also carry their own `onError`, so a rejecting round actor from any caller returns to `idle`.
+  Gate: `packages/utils-xstate/presentationFailure.fixture.mjs` (16 checks, under `check:all`). Not
   played in a browser: what the board looks like behind the modal after a mid-round throw is
   whatever the handler left (`playBet`'s `finally` re-enables the controls).
+- 2026-12-19 — **The stake shown is the stake charged, and a round answered without a balance
+  settles on none** (stability audit R4 + R5; `rgs-translator-eagaming`, Play4Fun transport only).
+  - **R4, legacy lines encoding** (a server with no `betOptions` table). `betPerLine` is whole
+    credits, so a stake the line count does not divide was charged as the nearest one that it does
+    and the HUD kept showing the stake asked for: "$0.10" over 20 lines was debited as $0.20, with a
+    `console.warn` as the only sign. Two halves. The placeholder ladder is now made of what is
+    charged (`wholeCreditLadder(ladder, lineCount)`, through the one `lineStake` the bet itself is
+    built from): over 20 lines it reads 0.20 · 0.60 · 1 · 2 · 5 · 10 · 50 · 100 (0.10 and 0.20 were
+    both charged 0.20, 0.50 was charged 0.60), and no rung's CHARGE changed. A line count that
+    divides every rung (5, 10) keeps the ladder as it was; a coin board whose player picks the
+    lines keeps its per-line rungs. And a bet whose stake the lines do not divide is refused before
+    anything is sent (`refuseIndivisibleStake`, the error modal, as `refuseUnpricedBet`), where it
+    used to go out rounded. The ladder cannot reach that refusal; a stake off the ladder can — the
+    balance clamp (`correctBetAmount`) hands a player who steps the bet past their balance the
+    whole balance as the stake (0.37 over 5 lines went out as 0.35; it is now refused with "choose
+    another bet"). `warnOnStakeRounding` is gone. Gates: `check:stake` (20 new checks over 5, 20
+    and 3 lines; 11 fail without the fix), `coinBoard.fixture.ts` (a three-line fixed board and a
+    player board defaulting to three lines; 3 fail without it).
+  - **R5.** `settleRound` read a success answer with no `platform.balance` as a balance of 0: the
+    HUD showed 0 (or minus the win), and on an auto-collecting server the 0 was held as the round's
+    final and applied after the count-up. It now settles on no balance: nothing is shown, no final
+    is held (an earlier round's included), and `requestEndRound` reads the wallet with its
+    heartbeat. An answer with no `platform` block at all threw in `translateBetResponse`; it is read
+    the same way. A reload that resumes such a round boots on the balance its own probe was told.
+    Gate: `check:connection` §13 (10 checks; 6 fail without the fix).
+  - **R7 left out, on purpose.** The reporting half already exists: `error-tracking` keeps
+    Sentry's default `GlobalHandlers`, so an uncaught error or rejection is reported whenever the
+    SDK is on. The modal half cannot be made safe from the code: the runtime fires some fifty
+    promises it never awaits (flow effects, cosmetic FX, sound fades, the win cycle), and
+    `Game.svelte`'s boundary logs a component error and plays on, so a modal on every uncaught
+    rejection would interrupt rounds that today continue.
+  - **R6 left out, on purpose.** No cap is provably above the wait it guards. `WinGate`'s inner
+    waits are already capped (outro 4 s, dismiss 10 s, an authored park 5 min); what is left open
+    there, in `FreeSpinOutroDriver` and in `Transition` is a count-up of an authored
+    `presentDuration` or a rig clip of authored length, both driven by animation frames, which stop
+    in a hidden tab while a timer cap keeps running. A cap would need each wait's real duration
+    and a frame-based clock. Still unproven that any of them strands.
+  - **Not played** in a browser or against the partner's server.
 
 - 2026-12-18 — **A boot answered by a page is a failed boot.** `requestAuthenticate` did not call
   `httpFailure`, so an edge's 403 or challenge page at boot came back as a session with balance 0
