@@ -13,6 +13,7 @@
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
 	import CanvasModeBar from '$lib/CanvasModeBar.svelte';
+	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import { SaveState } from '$lib/saveState.svelte';
 	import { LeaseState } from '$lib/leaseState.svelte';
 	import PresenceBanner from '$lib/PresenceBanner.svelte';
@@ -27,6 +28,7 @@
 		findUnfilledRequiredSlots,
 		getFullSceneSet,
 		isSelfMountedBannerScreen,
+		missingBuiltInScreens,
 		withRemovedScreen,
 		mergeMissingScreens,
 		expandingBoardReserved,
@@ -1913,6 +1915,16 @@
 	const missingBannerScreens = $derived.by(() =>
 		(getFullSceneSet(projectGameType, sceneSetOptions)?.scenes ?? []).filter(
 			(ref) => isSelfMountedBannerScreen(ref) && !scenes.some((cur) => cur.id === ref.id),
+		),
+	);
+
+	/** The Hold and Win pieces the game draws built in because this layout has no screen for them
+	 *  (a screen the author deleted is left out: its built-in stays off). */
+	const builtInScreens = $derived.by(() =>
+		missingBuiltInScreens(
+			getFullSceneSet(projectGameType, sceneSetOptions)?.scenes ?? [],
+			scenes,
+			removedScreens,
 		),
 	);
 
@@ -3864,6 +3876,28 @@
 					</PanelSection>
 				{/if}
 				<PanelSection id="screens" title="Screens" count={sceneCount}>
+					{#if builtInScreens.length > 0}
+						<div class="cs-warn builtin-warn">
+							<p class="cs-warn-text">
+								<strong>{builtInScreens.length}</strong>
+								{builtInScreens.length === 1 ? 'piece draws' : 'pieces draw'} built in: this layout has
+								no screen for {builtInScreens.length === 1 ? 'it' : 'them'}.
+								<InfoTip>
+									The game draws these with its own code until they are screens here:
+									{builtInScreens.map((scene) => scene.name || scene.id).join(', ')}. Adding them
+									changes nothing in play (each starts as the built-in, drawn exactly); then restyle
+									or delete them like any other screen. A deleted one stays off.
+								</InfoTip>
+							</p>
+							<button
+								type="button"
+								class="cs-warn-fix"
+								onclick={() => addMissingScreens(builtInScreens)}
+							>
+								Add to layout
+							</button>
+						</div>
+					{/if}
 					<ul class="screens">
 						{#if sceneCount === 0}
 							<li class="muted">No scenes yet — load a game scene above.</li>
@@ -5762,6 +5796,9 @@
 		border: 1px solid #3a3020;
 		border-radius: 8px;
 		background: #1c1810;
+	}
+	.builtin-warn {
+		margin: 0 0 8px;
 	}
 	.cs-warn-text {
 		margin: 0;
