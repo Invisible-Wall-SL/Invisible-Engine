@@ -639,6 +639,17 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-19 — **A presentation step that throws no longer stops the game** (stability audit R1).
+  A book-event handler, flow effect or component subscriber that threw mid-round errored the round
+  machine and, with no `onError` anywhere, the whole game actor: controls dead, a feature round's
+  end round never sent, no message, reload only. `playGame` (`utils-xstate`
+  `createPrimaryMachines`) now catches it — error modal, `captureError` tagged `presentation`,
+  autoplay and hold-to-spin stopped — and the round ends as any other, so `endGame` still runs. The
+  `bet` / `resumeBet` / `autoBet` machines and the game actor also carry their own `onError`, so a
+  rejecting round actor from any caller returns to `idle`. Gate:
+  `packages/utils-xstate/presentationFailure.fixture.mjs` (15 checks, under `check:all`). Not
+  played in a browser: what the board looks like behind the modal after a mid-round throw is
+  whatever the handler left (`playBet`'s `finally` re-enables the controls).
 
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md): the `bookOf` kind is
   gone** — merges only once the `/admin` Book-of census is clear

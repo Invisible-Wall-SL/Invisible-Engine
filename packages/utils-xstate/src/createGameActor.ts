@@ -42,11 +42,14 @@ const stateIdle = {
 	},
 };
 
+// `onError` on each round state: an errored child with no handler stops the WHOLE game actor
+// (XState 5), and a stopped actor takes no further `BET` — the controls stay dead until a reload.
 const stateResumeBet = {
 	invoke: {
 		id: 'resumeBet',
 		src: 'resumeBet' as const,
 		onDone: 'idle',
+		onError: 'idle',
 	},
 };
 
@@ -55,6 +58,7 @@ const stateBet = {
 		id: 'bet',
 		src: 'bet' as const,
 		onDone: 'idle',
+		onError: 'idle',
 	},
 };
 
@@ -63,6 +67,7 @@ const stateAutoBet = {
 		id: 'autoBet',
 		src: 'autoBet' as const,
 		onDone: 'idle',
+		onError: 'idle',
 	},
 };
 

@@ -36,7 +36,9 @@ const STUBS = {
 		};
 		export const requestEndRound = async () => ({ balance: { amount: 5000000 } });
 	`),
-	'error-tracking': stub('export const captureRgsFailure = () => {};'),
+	'error-tracking': stub(
+		'export const captureRgsFailure = () => {}; export const captureError = () => {};',
+	),
 	'state-shared': new URL('../state-shared/index.ts', import.meta.url).href,
 };
 
