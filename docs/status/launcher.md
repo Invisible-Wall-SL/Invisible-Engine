@@ -122,6 +122,35 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
   R2), the snapshot folders are not pruned (a delete moves them, it adds none), and a delete of a
   row whose version the tab never loaded still sends `force`, as FX does. Not run in two browsers
   or against real R2.
+- 2026-12-19 — **Four publish and runtime fixes from the stability audit**
+  ([report](../reports/2026-12-18-runtime-and-publish-stability.md) §3, P2, P3, P5, P6). ⏳
+  Fixture-checked; nothing here has run on the deployed services.
+  - **P2: online Publish reports art that will not ship.** `publishGame` read the stranded rigs
+    only. Its result now carries `regionsMissing` (`editorArt.missing` + `symbols.index.missing`,
+    never blocking, a note under the card) and `clipMissing`. A flipbook clip short of frames is
+    refused (`clip-missing`) after the assemble and before the snapshot is staged, as the desktop
+    bake refuses it; only the owner role may push past it (`allowClipMissing`, the same rule as
+    `invalid-flow`). A bulk republish reports such a game as *skipped*.
+  - **P3: a lost snapshot is a 502 for players, never live authoring data.**
+    `/api/editor/runtime` fell through to the live assemble when the published pointer named a
+    snapshot whose `runtime.json` could not be read. It now answers 502 `no-store` for that, and
+    for a pointer that exists but does not parse (`publishedPointerExists`, as
+    `gameServerConfig.ts` treats it). No pointer at all is still `live-fallback`; authoring boots
+    are unchanged. Repair is a republish or a rollback to a retained version.
+  - **P5: a publish that fails after registering the game puts the registration back.** The
+    manifest entry and the game row are captured before they are written and restored when a later
+    step throws (removed, for a first publish: `restoreTestServerGame`). A failed restore is logged
+    and never replaces the original error. The catch re-reads the pointer first (`livePointer`): a
+    commit that landed and lost only its answer keeps its snapshot and its registration, where the
+    old catch deleted the snapshot players had just been switched to.
+  - **P6: `releases.json` is written as a compare-and-swap.** `updateHistory`
+    (`scripts/lib/runtime-releases.mjs`) replaces `writeHistory`: `If-Match` on the etag read
+    (`If-None-Match` for the first write), re-read and re-applied on a lost race, six attempts,
+    for the release's own entry, `promote`'s `promotedAt` and `prune`.
+  - Gates (existing ones extended, so `check:all` already runs them): `check:online-publish` (20
+    checks; 3 fail without P2, 4 without P5's restore, 1 without its pointer re-read),
+    `check:published-runtime` (43; 3 fail without P3), `scripts/lib/runtime-releases.fixture.ts`
+    (14; 6 fail without P6).
 - 2026-12-19 — **A relayed desktop publish goes live in one write** (stability audit P1). The relay
   (`api/launcher/game-upload`) wrote each file straight into the folder players were served from,
   and the test server re-reads every game on any `/refresh`, so a game was served half new for as

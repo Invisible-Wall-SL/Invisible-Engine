@@ -374,6 +374,9 @@ mock.module(src('lib/server/games.ts'), {
 	namedExports: {
 		...realGames,
 		gameExists: async (key: string) => GAMES.has(key),
+		getGame: async (key: string) =>
+			GAMES.has(key) ? { key, url: GAMES.get(key)!, name: key, projectKey: key } : undefined,
+		deleteGame: async (key: string) => void GAMES.delete(key),
 		createGame: async (key: string, _name: string, url: string) => void GAMES.set(key, url),
 		setGameUrl: async (key: string, url: string) => void GAMES.set(key, url),
 		renameGame: async () => undefined,

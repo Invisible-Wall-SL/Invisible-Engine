@@ -131,7 +131,7 @@ each piece is in [flipbook-history.md](flipbook-history.md) ("Build detail by fe
    on; whether a full-length render clears the hand-off path on a real endpoint; and whether a
    session goes **pick → pack → clip in the editor**, **⤓ zip** on a full 81-frame render, and
    **🖼 To Atlas Maker → regenerate** on real R2.
-2. **Rename-repair hint is unconfirmed** — `sheet_session.json` is one open sheet's state, so
+2. **Rename-repair hint is unconfirmed** — a `sheet_sessions/<uid>.json` is one open sheet's state, so
    per-sheet recovery of `src` must be verified before the tool promises "did you mean…".
 3. **＋ Blueprint does not flag an unexposed NUMERIC knob** (only boolean switch gates) — "this
    int matters" has no clean signal. Deliberate.
@@ -265,6 +265,16 @@ Detail for each entry is in [flipbook-history.md](flipbook-history.md).
   instead of deleting, and a tab on another project is refused. The deleted clip is kept under
   `clip-backups/<id>/`; nothing in the tool restores it yet. Detail and gate:
   [status/launcher](launcher.md) Recent changes, same date.
+- 2026-12-19 — **A `.plist` import no longer replaces a clip its author was not shown** (audit
+  2026-12-18, C3). The import force-wrote every clip and built its "will be REPLACED" list from
+  the page's own clip list, which is as old as the page load. It now reads each incoming clip's
+  stored version when the import runs (`$lib/flipbook/plistImport.ts` `planImport`, by the id the
+  save stores it under), names those in the confirm, and saves each one conditionally: `baseEtag:
+  null` for a free id, the ETag read for a stored one, never `force`. A clip someone created,
+  saved or deleted between the confirm and the write is not written and is named in the import
+  box; the rest of the file still imports. `check:flipbook-import` (29) runs the real `clip` and
+  `save` handlers. Not taken: the edit lease of a clip the import replaces, so a colleague who
+  has it open learns of it at their next save (a 409, as before). Not seen in a browser.
 - 2026-12-01 — **`/flipbook` opens faster.** The page loader read every atlas manifest and every
   saved clip one after another, and each atlas listed the project's whole `deploy/` folder again
   to find its page. Atlases and clips are now read 8 at a time (`CLIP_IO_CONCURRENCY`), the

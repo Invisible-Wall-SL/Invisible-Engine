@@ -9,7 +9,7 @@
  *   2. assemble the runtime bundle ONCE (the same `buildRuntimeBundle` the live
  *      `/api/editor/runtime` runs), re-check the flow it actually ships, and freeze it +
  *      its `deploy/` files as an immutable published snapshot (`publishedRuntime.ts`),
- *      then point players at it,
+ *      then point players at it; a flipbook clip short of frames is refused before the freeze,
  *   3. mint/get the project's read-only token (gates the public fetches),
  *   4. map gameType → mock `protocol`, and the config's family → its `runtime` bundle id,
  *   5. merge the test-server manifest (`test_server/games.json`) — read-modify-write,
@@ -36,7 +36,7 @@ import {
 	flowScreensMissing,
 	type FlowPublishCheck,
 } from './flowV2Validation';
-import { createGame, gameExists, renameGame, setGameProject, setGameUrl } from './games';
+import { createGame, deleteGame, getGame, renameGame, setGameProject, setGameUrl } from './games';
 import { mockContractOfBundle } from './mockContract';
 import { primaryRespinMode } from 'game-config';
 import { protocolFor } from './mockProtocol';
@@ -46,6 +46,7 @@ import { listAllObjects } from './r2';
 import {
 	commitSnapshot,
 	discardSnapshot,
+	livePointer,
 	stageSnapshot,
 	type SnapshotMeta,
 } from './publishedRuntime';
@@ -57,7 +58,12 @@ import { roomsAddressRefusal, withRoomsUrl } from './onlineLaunch';
 import { bundlePrefix, bundleVersionsPrefix } from './gameBundleRelay';
 import { loadGameConfigDoc } from './gameConfigStorage';
 import { invalidateRuntimeBundle, withDeployWrite } from './runtimeBundleCache';
-import { runtimePointer, upsertTestServerGame } from './testServerManifest';
+import {
+	loadTestServerManifest,
+	restoreTestServerGame,
+	runtimePointer,
+	upsertTestServerGame,
+} from './testServerManifest';
 import { chooseRuntime, kindFamilyRefusal } from './runtimeChoice';
 import { postTestServerRefresh } from './testServerRefresh';
 import { clientKeyOf } from './projectLookup';
@@ -84,6 +90,13 @@ export interface PublishResult {
 	/** Custom Element FX kinds (`custom:<id>`) the game names but does not ship: they play nothing,
 	 *  their graph deleted or not compiling (`unshippedCustomKinds`). Never blocking. */
 	shaderEffectsMissing: string[];
+	/** Art the game places that no shipped atlas packs, so it draws blank: the scene's placed
+	 *  regions (`EditorArtIndex.missing`) and the bound symbol frames (`SymbolExportIndex.missing`).
+	 *  Never blocking, like the rigs. */
+	regionsMissing: { scene: string[]; symbols: string[] };
+	/** Flipbook clips this publish shipped short of frames (`EditorArtIndex.clipMissing`). Empty
+	 *  unless the owner overrode the `clip-missing` refusal. */
+	clipMissing: { clipId: string; frames: string[] }[];
 	/** Flow containers (ids) whose screen the shipped layout does not have: they draw nothing, and a
 	 *  step waiting on one never continues. Never blocking — an author may be mid-edit. */
 	flowScreensMissing: string[];
@@ -115,8 +128,9 @@ export class PublishBlockedError extends Error {
 		 *  or `flow-wrong-kind` (a flow left from a kind change), a game
 		 *  the runtime cannot play, nor `no-game-server` (an online game while the launcher has no
 		 *  game server address to write into its launch URL);
-		 *  `invalid-flow` and `paytable-drift` are deliberate-override cases for the owner role only
-		 *  (see the publish endpoint). */
+		 *  `invalid-flow`, `paytable-drift` and `clip-missing` (a flipbook clip naming frames no
+		 *  shipped sheet packs) are deliberate-override cases for the owner role only (see the
+		 *  publish endpoint). */
 		readonly reason:
 			| 'own-bundle'
 			| 'unplayable-family'
@@ -125,7 +139,8 @@ export class PublishBlockedError extends Error {
 			| 'no-game-server'
 			| 'flow-wrong-kind'
 			| 'invalid-flow'
-			| 'paytable-drift' = 'own-bundle',
+			| 'paytable-drift'
+			| 'clip-missing' = 'own-bundle',
 		/** The names behind the refusal, so the UI lists them instead of saying "something". */
 		readonly details: string[] = [],
 	) {
@@ -269,6 +284,8 @@ export async function publishGame(
 	options: {
 		allowInvalidFlow?: boolean;
 		allowPaytableDrift?: boolean;
+		/** Ship flipbook clips short of frames (the `clip-missing` refusal). */
+		allowClipMissing?: boolean;
 		by?: string;
 		/** Who published, for the capture job it may queue. */
 		userId?: string | null;
@@ -329,6 +346,18 @@ export async function publishGame(
 					'Run "Runtime release" for it, then publish again.',
 				'runtime-unreleased',
 			);
+		// A clip short of frames still plays and still looks plausible, so unlike a blank sprite it
+		// passes review: refused, as the desktop bake refuses it, before anything is frozen.
+		const clipMissing = assembled.editorArt.clipMissing ?? [];
+		if (clipMissing.length > 0 && !options.allowClipMissing) {
+			throw new PublishBlockedError(
+				`${clipMissing.length} flipbook clip(s) name frames no shipped sheet packs, so the ` +
+					'animation would play short. Re-pick the frames in Invisible Flipbook, or re-pack ' +
+					'the sheet so it has them.',
+				'clip-missing',
+				clipMissing.map((c) => `clip "${c.clipId}": ${c.frames.join(', ')}`),
+			);
+		}
 		const engine = chosen.pointer;
 		const staged = await stageSnapshot(clientKey, projectKey, assembled, {
 			by: options.by ?? null,
@@ -368,6 +397,33 @@ export async function publishGame(
 				'Re-bind the symbol in Invisible Symbols, or promote the rig to the shared library.',
 		);
 	}
+	// The region half of the same report: a placed region or a bound symbol frame no shipped atlas
+	// packs draws blank. An atlas re-packed without it is the usual cause.
+	const regionsMissing = {
+		scene: bundle.editorArt.missing ?? [],
+		symbols: bundle.symbols.index.missing ?? [],
+	};
+	if (regionsMissing.scene.length > 0) {
+		console.warn(
+			`[publish] ${projectKey}: ${regionsMissing.scene.length} placed region(s) are in NO ` +
+				`shipped atlas and will render BLANK in-game: ${regionsMissing.scene.join(', ')}. ` +
+				'Re-pack the atlas so it contains them, or re-pick the frame in the Scene Editor.',
+		);
+	}
+	if (regionsMissing.symbols.length > 0) {
+		console.warn(
+			`[publish] ${projectKey}: ${regionsMissing.symbols.length} bound symbol frame(s) are in ` +
+				`NO shipped atlas and will render BLANK in-game: ${regionsMissing.symbols.join(', ')}. ` +
+				'Re-pack the atlas so it contains them, or re-bind the symbol in Invisible Symbols.',
+		);
+	}
+	const clipMissing = bundle.editorArt.clipMissing ?? [];
+	if (clipMissing.length > 0) {
+		console.warn(
+			`[publish] ${projectKey}: published with ${clipMissing.length} flipbook clip(s) short of ` +
+				`frames by override: ${clipMissing.map((c) => c.clipId).join(', ')}.`,
+		);
+	}
 	// A custom Element FX the game names but does not ship plays nothing, silently: its graph was
 	// deleted, or no longer compiles. Logged like the rigs: the rest of the game is fine.
 	const shaderEffectsMissing = unshippedCustomKinds({ ...bundle });
@@ -399,8 +455,11 @@ export async function publishGame(
 	const gamesHost = base.replace(/^https?:\/\//, '');
 	const origin = launcherOrigin.replace(/\/+$/, '');
 	let url: string;
+	// What steps 4-6 wrote over, put back when a later step fails.
+	const undo: (() => Promise<unknown>)[] = [];
 	// Steps 3-6 register the game. Players switch to the new snapshot only once they have all
-	// succeeded; a failure drops the staged copy and leaves them on the previous version.
+	// succeeded; a failure drops the staged copy, puts the game's registration back as it was and
+	// leaves them on the previous version.
 	try {
 		// 3. The public read-only token (gates /api/editor/runtime + /api/deploy/f/...).
 		const readToken = await getOrMintReadToken(projectKey);
@@ -431,6 +490,9 @@ export async function publishGame(
 		// server cannot tell that from the entry — and the OTHER publisher
 		// (`scripts/publish-game-bundle.mjs`) names games independently of their project. Stating it is
 		// what lets that side read the same field instead of guessing from the key.
+		const { games } = await loadTestServerManifest();
+		const priorEntry = Object.hasOwn(games, key) ? games[key] : null;
+		undo.push(() => restoreTestServerGame(key, priorEntry));
 		await upsertTestServerGame(key, {
 			protocol,
 			name,
@@ -458,7 +520,14 @@ export async function publishGame(
 			ENV.GAME_SERVER_URL,
 		);
 
-		if (await gameExists(key)) {
+		const priorGame = await getGame(key);
+		undo.push(async () => {
+			if (!priorGame) return deleteGame(key);
+			await setGameUrl(key, priorGame.url);
+			await renameGame(key, priorGame.name);
+			await setGameProject(key, priorGame.projectKey);
+		});
+		if (priorGame) {
 			await setGameUrl(key, url);
 			await renameGame(key, name);
 			await setGameProject(key, projectKey);
@@ -468,7 +537,20 @@ export async function publishGame(
 
 		await commitSnapshot(clientKey, projectKey, snapshot);
 	} catch (e) {
-		await discardSnapshot(clientKey, projectKey, snapshot.id).catch(() => undefined);
+		// A commit can land and lose only its answer. Players are on the snapshot then, so re-read
+		// before taking anything back: neither it nor the registration it was published with goes.
+		const live = await livePointer(clientKey, projectKey).catch(() => null);
+		if (live?.current !== snapshot.id) {
+			await discardSnapshot(clientKey, projectKey, snapshot.id).catch(() => undefined);
+			for (const restore of undo) {
+				await restore().catch((failed) =>
+					console.error(
+						`[publish] ${projectKey}: the failed publish could not put its registration back:`,
+						failed,
+					),
+				);
+			}
+		}
 		throw e;
 	}
 	console.info(
@@ -509,6 +591,8 @@ export async function publishGame(
 		flow: flowCheck.status === 'invalid' ? 'overridden' : flowCheck.status,
 		spinesMissing: rigsMissing,
 		shaderEffectsMissing,
+		regionsMissing,
+		clipMissing,
 		flowScreensMissing: flowScreensMissing(bundle.flowV2, bundle.doc.scenes, bundle.flowV2Library),
 		holdAndWinConfigMissing,
 		snapshot,
