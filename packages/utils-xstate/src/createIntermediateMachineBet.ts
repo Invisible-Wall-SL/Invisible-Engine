@@ -79,6 +79,12 @@ export const createIntermediateMachineBet = ({
 								target: 'ending',
 							},
 						],
+						// A round that failed to play is still a round the server holds: end it.
+						onError: [
+							{
+								target: 'ending',
+							},
+						],
 					},
 				},
 				ending: {
@@ -90,6 +96,12 @@ export const createIntermediateMachineBet = ({
 							rawBet: context.rawBet,
 						}),
 						onDone: [
+							{
+								target: 'checkSpaceHold',
+							},
+						],
+						// Through `checkSpaceHold`, not straight to `end`: it hands back a bought stake.
+						onError: [
 							{
 								target: 'checkSpaceHold',
 							},
