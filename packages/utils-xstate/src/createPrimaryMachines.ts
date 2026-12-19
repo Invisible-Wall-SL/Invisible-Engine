@@ -7,11 +7,16 @@ import {
 	stateUrlDerived,
 	stateModal,
 	stateOperator,
+	stateUi,
+	hasCelebrationOverlay,
+	hasContinuePress,
+	hasSpinHold,
 	requestRoundStart,
 	spinClock,
 } from 'state-shared';
 import { requestBet, requestEndRound } from 'rgs-requests';
 import { captureError, captureRgsFailure } from 'error-tracking';
+import { watchRound, type StuckRound } from 'utils-shared/roundWatchdog';
 
 import type { BaseBet } from './types';
 
@@ -106,6 +111,40 @@ const handlePresentationFailure = (error: unknown) => {
 	console.error(error);
 	captureError(error, { tags: { area: 'presentation' } });
 	stateModal.modal = { name: 'error', error };
+};
+
+/**
+ * Time the round watchdog does not count: the game is waiting for the player, or showing them
+ * something they close themselves. A celebration screen is here whole, its count-up included: it
+ * ends on a tap, and its own waits carry their own guards.
+ */
+const roundWaitsOnPlayer = () =>
+	hasContinuePress() ||
+	hasSpinHold() ||
+	hasCelebrationOverlay() ||
+	stateModal.modal !== null ||
+	stateUi.menuOpen;
+
+/**
+ * A round whose presentation stopped moving (`utils-shared/roundWatchdog` has the definition). The
+ * step is still awaited and nothing here ends it: the player is told to reload, which resumes the
+ * round from the server, and the stuck step is reported. Autoplay and hold-to-spin stop, so no
+ * further round is placed behind the message if the step does come back.
+ */
+const handleRoundStuck = ({ step, quietMs }: StuckRound) => {
+	stateBet.autoSpinsCounter = 0;
+	stateBet.isSpaceHold = false;
+	const error = new Error(`Round stuck: "${step}" has not finished`);
+	console.error(error);
+	captureError(error, {
+		tags: { area: 'round-stuck', step },
+		extra: { quietMs },
+		fingerprint: ['round-stuck', step],
+	});
+	stateModal.modal = {
+		name: 'error',
+		error: { message: 'The game has stopped responding. Please reload it to continue.' },
+	};
 };
 
 const handleUpdateBalance = ({ balanceAmountFromApi }: { balanceAmountFromApi: number }) => {
@@ -275,7 +314,17 @@ function createPrimaryMachines<TBet extends BaseBet>(options: Options<TBet>) {
 			}
 		};
 		const bet = input.bet;
-		await guarded(() => onPlayGame(bet));
+		// Watched for a step that stops moving. Not the wait for an interactive round's moves, which
+		// is the player's for as long as they like.
+		const endWatch = watchRound({
+			isWaitingOnPlayer: roundWaitsOnPlayer,
+			onStuck: handleRoundStuck,
+		});
+		try {
+			await guarded(() => onPlayGame(bet));
+		} finally {
+			endWatch();
+		}
 		if (checkIsInteractiveRound(bet)) await guarded(() => onInteractiveRound(bet));
 	});
 
