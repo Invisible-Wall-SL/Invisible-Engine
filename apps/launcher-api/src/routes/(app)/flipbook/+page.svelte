@@ -24,7 +24,8 @@
 	import PresenceBanner from '$lib/PresenceBanner.svelte';
 	import { askConfirm, askText } from '$lib/dialogs.svelte';
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
-	import type { CharacterWritten } from '$lib/flipbook/characterWrites';
+	import { fetchClipWrites, type CharacterWritten } from '$lib/flipbook/characterWrites';
+	import { importSummary, planImport, replacedBy, runImport } from '$lib/flipbook/plistImport';
 	import BoundsBox from '$lib/BoundsBox.svelte';
 	import { boxFit } from '$lib/boundsFit';
 	import { centrePane, paneSize, zoomAbout } from '$lib/panZoom';
@@ -486,8 +487,11 @@
 				(c) => `  • ${c.name} — ${c.frames.length} frames @ ${c.fps ?? DEFAULT_FLIPBOOK_FPS}fps`,
 			);
 			// An import OVERWRITES a clip of the same id, and clips have no version history — so
-			// name the ones that will be replaced instead of burying it in a generic warning.
-			const clash = incoming.filter((c) => clips.some((row) => row.id === c.id));
+			// name the ones that will be replaced. Read from R2 now, not off this page's list: a clip
+			// a colleague saved since the page loaded is in the first and not in the second.
+			const writes = fetchClipWrites(fetch, data.projectKey);
+			const plan = await planImport(incoming, writes);
+			const clash = replacedBy(plan);
 			const warning = clash.length
 				? ['', `${clash.length} of these already exist and will be REPLACED:`]
 						.concat(clash.map((c) => `  • ${c.name}`))
@@ -502,20 +506,13 @@
 			});
 			if (!proceed) return;
 
-			let ok = 0;
-			for (const c of incoming) {
-				const res = await fetch('/api/flipbook/save', {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ clip: c, projectKey: data.projectKey, force: true }),
-				});
-				if (!res.ok) continue;
-				const out = (await res.json()) as { id: string; name: string; frames: number };
-				upsertClip({ id: out.id, name: out.name, frames: out.frames });
-				ok++;
+			const results = plan.skipped.concat(await runImport(plan.targets, writes));
+			for (const r of results) {
+				if (r.outcome === 'created' || r.outcome === 'replaced') {
+					upsertClip({ id: r.id, name: r.name, frames: r.frames });
+				}
 			}
-			importNote = `Imported ${ok} of ${incoming.length} animation(s).`;
-			if (ok < incoming.length) importError = 'Some animations could not be saved.';
+			({ note: importNote, error: importError } = importSummary(results));
 		} catch (e) {
 			importError =
 				e instanceof Error ? e.message : 'That file could not be read as an animation plist.';
