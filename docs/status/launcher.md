@@ -125,6 +125,18 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
   - Gates: `check:game-bundle-versions` (35 checks, in-memory R2) and the test server's
     `check:test-server-bundle-versions` (10 checks, the real server).
   - **Not covered:** the desktop launcher's direct-to-R2 opt-in still uploads in place.
+- 2026-12-19 — **A desktop publish is held to the caller's projects, not just `gamePublish`.**
+  The three publish routes checked the capability alone (permissions audit 2026-12-18, A2 + A3), so
+  a non-admin granted it could re-home or rename any project, create clients, and replace, prune,
+  list or re-point any game by its key. Now, for everyone but an admin (unchanged):
+  `POST /api/launcher/projects` updates only a project the caller can access and leaves it under
+  its client, creates only under a client the caller holds a grant for (or unassigned), and never
+  creates the client; `register-game` and `game-upload` (PUT, POST, GET `?key=`) refuse a key whose
+  card is scoped to a project the caller cannot access. Each refusal is a 403 before any write
+  (`$lib/server/publishAccess.ts`, decisions in `accessRules.ts`). Gate: `check:publish-access`
+  (61 checks; 23 fail without the route calls). Not bound: a key with no card yet, and a global
+  card (no project). This was owed before open item 1's grant; the deploy token's scope (A4) is
+  still the owner's decision.
 - 2026-12-18 — **The Storybook gallery listing is scoped to the caller's projects.**
   `GET /api/editor/components/all` gated on the `editor` tool alone and returned every project's
   authored components, across clients. `listAllComponents` now takes the caller's reach

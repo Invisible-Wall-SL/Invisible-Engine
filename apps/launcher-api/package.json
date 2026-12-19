@@ -38,6 +38,7 @@
 		"check:game-bundle-relay": "tsx --tsconfig tsconfig.scripts.json scripts/check-game-bundle-relay.ts",
 		"check:game-bundle-versions": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-game-bundle-versions.ts",
 		"check:launcher-gates": "tsx --tsconfig tsconfig.scripts.json scripts/check-launcher-gates.ts",
+		"check:publish-access": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-publish-access.ts",
 		"check:ask-ai-failure": "tsx --tsconfig tsconfig.scripts.json scripts/check-ask-ai-failure.ts",
 		"check:http-helpers": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-http-helpers.ts",
 		"check:director-access": "tsx --tsconfig tsconfig.scripts.json scripts/check-director-access.ts",
