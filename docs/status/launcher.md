@@ -101,6 +101,30 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-19 — **A relayed desktop publish goes live in one write** (stability audit P1). The relay
+  (`api/launcher/game-upload`) wrote each file straight into the folder players were served from,
+  and the test server re-reads every game on any `/refresh`, so a game was served half new for as
+  long as its upload ran, and for good when the line dropped. Now a PUT is held in the publisher's
+  own upload folder; the commit assembles a new version folder by R2-side copy (the uploads plus the
+  live files the build did not change), checks it, and names it in the game's `games.json` entry
+  (`bundleVersion`) — the same switch a runtime release makes with `current.json`. Layout and rules:
+  the header of `$lib/server/gameBundleRelay.ts`.
+  - **No publisher changes:** the PUT / POST / GET calls and answers are the ones desktop launcher
+    v1.0.56+ already makes (the commit answer gains `version`), so every installed desktop gets
+    this on the portal's deploy. A commit may carry `digests` (`rel → MD5`) and then every file is
+    checked by content; `publish-game-via-portal.mjs` sends them, the desktop launcher does not yet.
+  - **A game published in place keeps being served from `test_server/<key>/`** until its next
+    relayed publish, and that folder is never written or deleted by the relay afterwards.
+  - **Kept in R2:** the live version and the one that was live before it; older ones are deleted at
+    the next commit once they are an hour old.
+  - **Two people publishing one game** each assemble a whole build; the later commit is the one
+    live (the manifest write is the existing compare-and-swap).
+  - `hasOwnBuiltBundle` also counts a version folder, so the online Game Maker still refuses a key
+    whose only build is versioned. `publish-game-bundle.mjs` (direct to R2, in place) clears
+    `bundleVersion` so its build is the one served.
+  - Gates: `check:game-bundle-versions` (35 checks, in-memory R2) and the test server's
+    `check:test-server-bundle-versions` (10 checks, the real server).
+  - **Not covered:** the desktop launcher's direct-to-R2 opt-in still uploads in place.
 - 2026-12-17 — **Admin → Desktop builds: remove a deleted project's leftover entry.** Deleting a
   project does not take its online game off the Invisible Test Server, and Remove refused every
   shared-runtime entry, so `borut-pots-sample` (project long deleted) stayed on the book mock and
@@ -1721,7 +1745,8 @@ request named. What exists now:
 
 ### 2026-09-17 — publishing from a line that cannot reach R2
 - **`POST`/`PUT /api/launcher/game-upload`** relays a built bundle through Railway into
-  `test_server/<key>/`, verifying every file before it registers and carrying the project pin
+  `test_server/<key>/` (a version folder since 2026-12-19, above), verifying every file before it
+  registers and carrying the project pin
   forward (`$lib/server/gameBundleRelay.ts`, `check:game-bundle-relay`). The online-runtime guard is
   ported and fails closed. `scripts/publish-game-via-portal.mjs` is its plain-node twin (resumable;
   pokes `/refresh` and waits for the new bundle). `BODY_SIZE_LIMIT` got its 32M code default.
