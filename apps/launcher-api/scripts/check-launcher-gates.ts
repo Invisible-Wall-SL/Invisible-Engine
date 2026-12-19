@@ -381,6 +381,7 @@ const STALE_TAB_GUARDS = [
 	'editor/rigs/reindex',
 	'editor/rigs/upload',
 	'flipbook/characters',
+	'flipbook/delete',
 	'flipbook/save',
 	'flow-v2/backups',
 	'flow-v2/save',

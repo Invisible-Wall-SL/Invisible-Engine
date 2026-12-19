@@ -101,6 +101,27 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-19 — **Deleting a component, a Flipbook clip or a cinematic needs the version you saw,
+  and keeps a backup** (permissions audit 2026-12-18, C2). The three deletes had no precondition
+  and kept nothing, so a stale list plus a confirm removed a colleague's newer save. Each now
+  follows `api/fx/delete`: `baseEtag` (the version the caller holds) or `force` is required (400
+  without); a version someone saved over answers 409 `conflict` and deletes nothing, and the tool
+  asks "Delete anyway?"; the deleted doc is copied to its own backup folder first
+  (`deleteDocWithBackup`): `clip-backups/<id>/`, `cinematic-backups/<id>/`,
+  `editor/<project>/component-backups/<id>/` or `_shared/editor-component-backups/<id>/`.
+  `flipbook/delete` and `cinematics/delete` now require `projectKey` and refuse another project's
+  tab (`scopeMismatch`, 400 when absent); `/flipbook` and `/rigger` did not send it. A component
+  delete keeps its access-checked `?project=` and takes `baseEtag` / `force=1` in the query. A
+  Scene Editor-only cinematic delete is pinned to the version its host check read, which closes
+  the window noted in that route. **Component snapshots:** the `<id>.v<N>.json` files move beside
+  the backup (`<backup id>/v<N>.json`) rather than stay, because a component re-created under the
+  id would 409 forever on a kept snapshot of the same number; a failed snapshot listing now fails
+  the delete (502) where it used to leave the snapshots behind. Project duplicate skips the three
+  new folders. Gate: `check:delete-guards` (59 checks; 45 fail with the fix reverted). **Open:**
+  no tool lists or restores these backups yet (FX has Deleted effects; these are only files in
+  R2), the snapshot folders are not pruned (a delete moves them, it adds none), and a delete of a
+  row whose version the tab never loaded still sends `force`, as FX does. Not run in two browsers
+  or against real R2.
 - 2026-12-19 — **Four publish and runtime fixes from the stability audit**
   ([report](../reports/2026-12-18-runtime-and-publish-stability.md) §3, P2, P3, P5, P6). ⏳
   Fixture-checked; nothing here has run on the deployed services.

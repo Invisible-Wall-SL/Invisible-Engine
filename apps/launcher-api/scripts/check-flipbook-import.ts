@@ -68,6 +68,10 @@ mock.module(server('r2.ts'), {
 			return etag;
 		},
 		deleteObject: async (key: string) => void bucket.delete(key),
+		deleteObjects: async (keys: string[]) => keys.forEach((key) => bucket.delete(key)),
+		headObject: async () => null,
+		copyObject: async () => false,
+		listAllObjects: async () => [],
 		listObjects: async (prefix: string) => ({
 			keys: [...bucket.keys()].filter((key) => key.startsWith(prefix)),
 		}),

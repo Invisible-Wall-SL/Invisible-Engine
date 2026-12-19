@@ -395,6 +395,9 @@ export type DocBackupStem =
 	| 'symbols'
 	| 'config'
 	| 'component-defaults'
+	| 'component'
+	| 'clip'
+	| 'cinematic'
 	| 'shader'
 	| 'fx'
 	| 'strings'
@@ -521,6 +524,55 @@ export function componentDefaultsBackupTarget(projectKey: string, id: string): D
 		prefix: `${componentDefaultsBackupsPrefix(projectKey)}${r2Slug(id)}/`,
 		stem: 'component-defaults',
 	};
+}
+
+/**
+ * A project's deleted-component backups — `editor/<project>/component-backups/`. A SIBLING of
+ * `components/`, never inside it: every listing of that prefix reads a `.json` key as a component.
+ */
+export function projectComponentBackupsPrefix(projectKey: string): string {
+	return `editor/${r2Slug(projectKey)}/component-backups/`;
+}
+
+/**
+ * One component's latest pointer → `…/component-backups/<id>/component-*.json`, for the project's
+ * own def, or `_shared/editor-component-backups/<id>/` for the shared library's when `projectKey`
+ * is absent. Written by a delete only (`deleteComponent`), which also moves the def's
+ * `<id>.v<N>.json` snapshots into `<backup id>/v<N>.json` beside the backup.
+ */
+export function componentDocBackupTarget(id: string, projectKey?: string): DocBackupTarget {
+	return {
+		docKey: projectKey ? projectComponentKey(projectKey, id) : editorComponentKey(id),
+		prefix: projectKey
+			? `${projectComponentBackupsPrefix(projectKey)}${r2Slug(id)}/`
+			: `_shared/editor-component-backups/${r2Slug(id)}/`,
+		stem: 'component',
+	};
+}
+
+/**
+ * A project's deleted-clip backups: `<client>/<project>/clip-backups/`, a SIBLING of `clips/`,
+ * which `listClips` reads every `.clip.json` of.
+ */
+export function clipBackupsPrefix(client: string, project: string): string {
+	return `${projectPrefix(client, project)}/clip-backups/`;
+}
+
+/** One Flipbook clip → `…/clip-backups/<id>/clip-*.json`, written by a delete (`deleteClip`). */
+export function clipDocBackupTarget(client: string, project: string, id: string): DocBackupTarget {
+	return {
+		docKey: clipDocKey(client, project, id),
+		prefix: `${clipBackupsPrefix(client, project)}${r2Slug(id)}/`,
+		stem: 'clip',
+	};
+}
+
+/**
+ * A project's deleted-cinematic backups: `<client>/<project>/cinematic-backups/`, a SIBLING of
+ * `cinematics/`, which `listCinematics` reads every `.json` of.
+ */
+export function cinematicBackupsPrefix(client: string, project: string): string {
+	return `${projectPrefix(client, project)}/cinematic-backups/`;
 }
 
 /**

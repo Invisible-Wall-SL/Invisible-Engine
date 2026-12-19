@@ -191,7 +191,8 @@ export async function putDocWithBackup(
  * the doc's History then holds its last version rather than whatever an autosave last happened to
  * copy. `baseEtag` is the version the author opened (a stale one throws {@link ConflictError}
  * before anything is written); `undefined` deletes whatever is there now. A doc that is already
- * gone is not an error, so a double delete stays a no-op.
+ * gone is not an error, so a double delete stays a no-op. Returns the id of the backup it took, or
+ * `null` when there was no doc.
  *
  * R2 has no conditional DeleteObject, so the precondition cannot ride on the delete itself. The
  * steps, in order:
@@ -203,8 +204,9 @@ export async function putDocWithBackup(
  *  3. **Back up the bytes just read**, written as text rather than `copyObject`'d as a save does:
  *     a copy takes whatever the doc holds at the instant R2 runs it, which could already be a
  *     save that landed after step 1. Writing what was read makes the backup provably the version
- *     being deleted. Only effects and shader graphs are ever deleted, small JSON both, so holding
- *     one in the heap costs nothing; the large whole-doc blobs never come through here.
+ *     being deleted. Only per-item docs are ever deleted (an effect, a shader graph, a clip, a
+ *     cinematic, a component), small JSON all, so holding one in the heap costs nothing; the large
+ *     whole-doc blobs never come through here.
  *  4. **Fence**: re-PUT the doc under `If-Match` of the ETag read in step 1. A 412 means a save
  *     landed after the read: this throws {@link ConflictError}, nothing is deleted, and step 3's
  *     backup is an inert, faithful orphan (see the top of this file). The fence writes the same
@@ -222,7 +224,7 @@ export async function deleteDocWithBackup(
 	baseEtag: string | undefined,
 	remove: (key: string) => Promise<void>,
 	now = new Date(),
-): Promise<void> {
+): Promise<string | null> {
 	const { docKey } = target;
 	const stored = await getObjectTextWithEtag(docKey);
 	if (stored && typeof baseEtag === 'string' && etagDiffers(stored.etag, baseEtag)) {
@@ -249,6 +251,7 @@ export async function deleteDocWithBackup(
 			console.error(`[doc-backups] prune of ${target.prefix} failed`, e);
 		}
 	}
+	return backupId;
 }
 
 /** `text` with one trailing newline added or removed: other bytes, the same JSON. */
