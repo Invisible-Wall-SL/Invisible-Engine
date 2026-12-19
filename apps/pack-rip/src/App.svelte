@@ -527,7 +527,7 @@
 						<h1>{t.name} <span>pack</span></h1>
 						<p>
 							{#if look.tagline}<b>{look.tagline}.</b>{/if}
-							Cards worth {money(t.min)} to <b>{money(t.max)}</b>, with a chance of more packs
+							Cards worth {money(t.min)} to <b>{money(t.max)}</b>, with a chance of bigger packs
 							inside.
 						</p>
 					</div>

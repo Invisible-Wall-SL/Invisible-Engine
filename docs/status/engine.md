@@ -651,6 +651,14 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   played in a browser: what the board looks like behind the modal after a mid-round throw is
   whatever the handler left (`playBet`'s `finally` re-enables the controls).
 
+- 2026-12-18 — **A boot answered by a page is a failed boot.** `requestAuthenticate` did not call
+  `httpFailure`, so an edge's 403 or challenge page at boot came back as a session with balance 0
+  and the placeholder bet ladder, with no error shown. It now returns the engine's error shape (the
+  error modal, through `Authenticate.svelte`), as a bet and an end of round already did. Gate:
+  `check:connection` §11, three new checks. Found by the runtime and publish-chain stability audit,
+  whose other findings (two rated high, neither gated) are open:
+  [report](../reports/2026-12-18-runtime-and-publish-stability.md).
+
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md): the `bookOf` kind is
   gone** — merges only once the `/admin` Book-of census is clear
   ([status/game-config](game-config.md)). `engine-layout`: `kindCapabilities().bookReveal` is the
