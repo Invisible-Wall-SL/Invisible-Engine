@@ -220,6 +220,24 @@ export const screenHasBuiltIn = (scene: { id: string; modeId?: string }): boolea
 		(screens as readonly string[]).some((id) => isScreen(scene, id)),
 	) || Object.values(HOLD_AND_WIN_PIECE_SCREENS).some((id) => isScreen(scene, id));
 
+/**
+ * The screens of the game's full set (`full`) the engine draws a built-in for because the layout
+ * lacks them: each has a built-in twin, is not in `scenes`, and was not deleted by the author
+ * (`removed`, whose built-in already stays off). Adding them puts every Hold and Win piece the game
+ * draws in the Scene Editor, each drawing the built-in exactly.
+ */
+export const missingBuiltInScreens = <T extends { id: string; modeId?: string }>(
+	full: readonly T[],
+	scenes: readonly { id: string }[],
+	removed: readonly string[],
+): T[] =>
+	full.filter(
+		(ref) =>
+			screenHasBuiltIn(ref) &&
+			!removed.includes(ref.id) &&
+			!scenes.some((scene) => scene.id === ref.id),
+	);
+
 /** `removed` plus `deleted` when it has a built-in twin; the list a delete writes. */
 export const withRemovedScreen = (
 	removed: readonly string[],
