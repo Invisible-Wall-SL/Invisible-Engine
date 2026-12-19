@@ -35,7 +35,7 @@ const bucket = new Map<string, Stored>();
 const signed: string[] = [];
 const copies: string[] = [];
 let etagSeq = 0;
-const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 const server = (path: string): string => new URL(`../src/lib/server/${path}`, import.meta.url).href;
 const realR2 = await import(server('r2.ts'));
