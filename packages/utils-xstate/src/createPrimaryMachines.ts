@@ -265,12 +265,18 @@ function createPrimaryMachines<TBet extends BaseBet>(options: Options<TBet>) {
 	// playGame
 	const playGame = fromPromise<void, { bet: TBet | null }>(async ({ input }) => {
 		if (!input.bet) return; // context.bet is hydrated from newGame
-		try {
-			await onPlayGame(input.bet);
-			if (checkIsInteractiveRound(input.bet)) await onInteractiveRound(input.bet);
-		} catch (error) {
-			handlePresentationFailure(error);
-		}
+		// Caught apart: an interactive round whose presentation threw is still open on the server, and
+		// a collect before the player's moves ended it is refused, so the wait for them is not skipped.
+		const guarded = async (step: () => Promise<void>) => {
+			try {
+				await step();
+			} catch (error) {
+				handlePresentationFailure(error);
+			}
+		};
+		const bet = input.bet;
+		await guarded(() => onPlayGame(bet));
+		if (checkIsInteractiveRound(bet)) await guarded(() => onInteractiveRound(bet));
 	});
 
 	// endGame

@@ -247,6 +247,23 @@ await check('an interactive round that throws ends the same way', async () => {
 	assertShownAndReported();
 });
 
+await check(
+	'an interactive round whose presentation throws is not collected while open',
+	async () => {
+		interactive = true;
+		onPlay = throwing;
+		let endTheRound = () => {};
+		onInteractive = () => new Promise((resolve) => (endTheRound = resolve));
+		const done = run(intermediate.bet);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		assertShownAndReported();
+		assert.equal(globalThis.__endRounds, 0, 'no collect while the player still has moves');
+		endTheRound();
+		await done;
+		assert.equal(globalThis.__endRounds, 1, 'collected once the round has ended');
+	},
+);
+
 console.log('a presentation step that throws — autoplay and resume');
 
 await check('autoplay ends after the failed round', async () => {
