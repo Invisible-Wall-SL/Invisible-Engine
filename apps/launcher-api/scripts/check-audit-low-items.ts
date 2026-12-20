@@ -28,6 +28,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
+import { setImmediate } from 'node:timers';
 import { fileURLToPath } from 'node:url';
 import { isHttpError } from '@sveltejs/kit';
 
