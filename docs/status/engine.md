@@ -639,6 +639,33 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-19 — **A round that stops moving reaches the player** (stability audit R7). After R1
+  (a step that throws) and R6 (the three waits with no cap) a round could still stop for good on
+  any awaited step that never settles, with the spin button locked and nothing on screen. A
+  handler on every uncaught error or rejection is not that signal (see R7 in the R4 + R5 entry
+  below), so "stuck" is defined narrowly and watched where the round is awaited.
+  - **The definition** (`utils-shared/roundWatchdog`). One step of a round's presentation — one
+    book event, with the holds around it — has stayed open for `ROUND_STEP_LIMIT_MS` (3 minutes)
+    of presented time, during which the game was never waiting for the player. Presented time is
+    `frameWait`'s clock, so a hidden tab counts for nothing. The count is held at zero while a
+    press-to-continue is up, a between-spins hold is standing, a celebration screen is shown (its
+    count-up included: it ends on a tap and its waits have their own guards), or a modal or the
+    menu is open. A round whose book player reports no steps is never judged.
+  - **Where.** `playGame` (`utils-xstate` `createPrimaryMachines`) watches `onPlayGame` only, not
+    the wait for an interactive round's moves. The shared book player (`engine-game`
+    `playBookEvents`) reports each event as a step.
+  - **What the player gets.** The error modal ("The game has stopped responding. Please reload it
+    to continue."), once per round; autoplay and hold-to-spin stop; the step is reported to error
+    tracking tagged `round-stuck` with the book event's type. Nothing is ended: the step is still
+    awaited, and a reload resumes the round from the server.
+  - **What it does not cover.** A step stuck under a celebration screen or behind a tap that
+    cannot be given; the bet and end-round requests (the fetcher has its own timeout); arcade and
+    card games (no bet machine); a match-3 move's presentation.
+  - Gates: `packages/utils-shared/roundWatchdog.fixture.mts` (24 checks) and
+    `packages/utils-xstate/roundStuck.fixture.mjs` (9 checks, the real bet machine), both under
+    `check:all`. **Not played** in a browser: no round was seen to stick, and 3 minutes is chosen
+    from the reference win ladder (longest count-up 32 s, guarded at 42 s), not measured on an
+    authored game.
 - 2026-12-19 — **The three presentation waits that had no cap have a runaway guard** (stability
   audit R6). The win count-up (`WinGate`), the free-spin outro count-up (`FreeSpinOutroDriver`) and
   the transition wipe (`engine-game` `Transition`) each held the round on a completion that may
