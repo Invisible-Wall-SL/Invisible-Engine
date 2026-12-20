@@ -6,6 +6,7 @@ import { r2Slug, sharedRigKey } from '$lib/server/projectPaths';
 import { saveRig } from '$lib/server/riggerLibrary';
 import { putLibraryEntry } from '$lib/server/riggerLibraryWrite';
 import { irigDocProblem } from '$lib/server/riggerIrig';
+import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
 import { gate } from '$lib/server/toolScope';
 import { writeBaseEtagJson } from '$lib/server/writeGuard';
 import type { SharedRigStats } from '$lib/server/db/schema';
@@ -15,7 +16,8 @@ import type { RequestHandler } from './$types';
  * Save one WHOLE rig (skeleton doc = bones + slots + skins + constraints + animations)
  * to the cross-project rig library (`_shared/rigs/`). The full entry (with the heavy
  * `skeleton`) is written to `_shared/rigs/<id>.json`; a lightweight catalog row is
- * upserted into Postgres. Gated by `rigger`; the id is path-guarded via `r2Slug`.
+ * upserted into Postgres. Gated by `rigger` plus the `componentPublish` capability
+ * (`requireSharedLibraryWrite`); the id is path-guarded via `r2Slug`.
  *
  * The library is STUDIO-WIDE, so a name collision overwrites another project's rig. The write is
  * therefore conditional: the first attempt sends `baseEtag: null` (create only), and an existing
@@ -34,6 +36,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		tool: 'rigger',
 		forbiddenMessage: 'Your role does not have access to the Invisible Rigger.',
 	});
+	await requireSharedLibraryWrite(locals.user!, 'the shared rig library');
 
 	const body = await jsonObjectOrNull(request);
 	if (!body) throw error(400, 'bad body');

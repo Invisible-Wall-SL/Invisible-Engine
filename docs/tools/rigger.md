@@ -1140,6 +1140,10 @@ self-contained clips, so this is just a copy of the clip's keyframe data.
 - **🗂 Animation library** — opens a modal listing every saved clip (name, duration,
   source project, bone count) with a filter box. **Load** imports a clip onto the
   current rig; **🗑** deletes it from the library. Empty state tells you to use 📤.
+- **Who can change the libraries.** Saving to or deleting from the animation library, the rig
+  library and the rig templates needs the **`componentPublish`** capability (admin by default; an admin grants it per role in **/admin → Roles**). Without it **📤**, **📦 Save rig
+  to library** and **📐 Save as template** are disabled and the libraries show no **🗑**; loading,
+  importing and **＋ New rig** from them work for everyone.
 
 **Compatibility report (important).** Rig animations reference bones, slots,
 attachments and events **by name**. A pasted/loaded clip only fully drives a rig that
@@ -2175,7 +2179,8 @@ so you can edit, move or delete them in the dopesheet afterwards, and ↶ undoes
 
 Use it when one rig (a creature, a prop, a character style) should be the starting skeleton for
 more art: save it once, and **＋ New rig** offers it to every project like **Bust with face**, with
-its own Controls and starter animations. Anyone who can open the Rigger can save and delete templates. The plan is in
+its own Controls and starter animations. Saving and deleting templates needs the `componentPublish`
+capability (admin by default, granted per role in **/admin → Roles**). The plan is in
 [rig-templates.md](../design/rig-templates.md) §7.
 
 1. Open the rig and click **📐 Save as template** (left rail, under the rig-library buttons).

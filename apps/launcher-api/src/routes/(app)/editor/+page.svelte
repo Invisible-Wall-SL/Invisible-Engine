@@ -11,6 +11,7 @@
 		isEditorSelfNavigation,
 	} from '$lib/componentLinks';
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
+	import { SHARED_LIBRARY_DENIED } from '$lib/roles';
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
 	import CanvasModeBar from '$lib/CanvasModeBar.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
@@ -2267,12 +2268,18 @@
 							},
 						]
 					: []),
-				{
-					label: '⧉ Save as new game kind…',
-					title:
-						"Save the current screens + engine pieces on this canvas as a NEW reusable game kind. It joins the built-ins in 'New game from kind' (the scaffold drops your artist art — engine pieces only).",
-					onSelect: () => void saveAsNewKind(),
-				},
+				// A kind is every project's (`_shared/editor-kinds/`): offered only to a role that may
+				// change the shared libraries, as the API enforces.
+				...(data.canPublishShared
+					? [
+							{
+								label: '⧉ Save as new game kind…',
+								title:
+									"Save the current screens + engine pieces on this canvas as a NEW reusable game kind. It joins the built-ins in 'New game from kind' (the scaffold drops your artist art — engine pieces only).",
+								onSelect: () => void saveAsNewKind(),
+							},
+						]
+					: []),
 			],
 		},
 	]);
@@ -3166,7 +3173,7 @@
 	}
 
 	async function saveTemplate(): Promise<void> {
-		if (templateState.busy) return;
+		if (templateState.busy || !data.canPublishShared) return;
 		templateStatus = null;
 		// The template key is GLOBAL (one per game type, every project shares it), so the other
 		// author may be on a different project entirely. Confirm before discarding their slot
@@ -3591,7 +3598,15 @@
 				{:else if templateStatus?.kind === 'ok'}
 					<span class="save-pill ok">{templateStatus.message}</span>
 				{/if}
-				<button class="save-btn" type="button" onclick={() => void saveTemplate()}>
+				<button
+					class="save-btn"
+					type="button"
+					disabled={!data.canPublishShared}
+					title={data.canPublishShared
+						? 'Save this slot schema as the template every project of this game type uses'
+						: SHARED_LIBRARY_DENIED}
+					onclick={() => void saveTemplate()}
+				>
 					Save template
 				</button>
 			{/if}
@@ -3932,15 +3947,17 @@
 						>
 							＋ Add screen <span aria-hidden="true">▾</span>
 						</MenuButton>
-						<MenuButton
-							class="screen-more-btn"
-							label="More screen actions"
-							buttonLabel="More screen actions"
-							title="More screen actions"
-							groups={moreScreenGroups}
-						>
-							⋯
-						</MenuButton>
+						{#if moreScreenGroups.some((g) => g.items.length > 0)}
+							<MenuButton
+								class="screen-more-btn"
+								label="More screen actions"
+								buttonLabel="More screen actions"
+								title="More screen actions"
+								groups={moreScreenGroups}
+							>
+								⋯
+							</MenuButton>
+						{/if}
 					</div>
 				</PanelSection>
 

@@ -3,6 +3,7 @@ import { jsonObjectOrNull } from '$lib/server/http';
 import { r2Slug, sharedAnimationKey } from '$lib/server/projectPaths';
 import { saveAnimation } from '$lib/server/riggerLibrary';
 import { putLibraryEntry } from '$lib/server/riggerLibraryWrite';
+import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
 import { gate } from '$lib/server/toolScope';
 import { writeBaseEtagJson } from '$lib/server/writeGuard';
 import type { SharedAnimationRefs } from '$lib/server/db/schema';
@@ -12,7 +13,8 @@ import type { RequestHandler } from './$types';
  * Save one Rigger animation clip to the cross-project library (`_shared/animations/`).
  * The full entry (with the heavy `animation` subtree) is written to
  * `_shared/animations/<id>.json`; a lightweight catalog row is upserted into Postgres.
- * Gated by `rigger`; the id is path-guarded via `r2Slug`.
+ * Gated by `rigger` plus the `componentPublish` capability (`requireSharedLibraryWrite`); the id
+ * is path-guarded via `r2Slug`.
  *
  * The library is STUDIO-WIDE, so the write is conditional exactly like the rig library's
  * (`putLibraryEntry`): `baseEtag: null` creates only, a taken id answers 409 `exists` with the
@@ -28,6 +30,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		tool: 'rigger',
 		forbiddenMessage: 'Your role does not have access to the Invisible Rigger.',
 	});
+	await requireSharedLibraryWrite(locals.user!, 'the shared animation library');
 
 	const body = await jsonObjectOrNull(request);
 	if (!body) throw error(400, 'bad body');
