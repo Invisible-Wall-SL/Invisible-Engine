@@ -10,6 +10,10 @@
  *      manifest's project and only as an image (`pageAllowed`).
  *   2. `borrowsClientArt` refuses the shared `unassigned` pseudo-client and the default project.
  *   3. `artScopeAllows` allows exactly the scope's keys — no prefix matching, no traversal.
+ *   3b. The allowance to borrow is the READER's (audit A6): `readerProjectFolders` keeps the folders
+ *      of this client's projects the reader may open, `readerMayBorrow` allows a key only inside
+ *      one of them, and `isProjectArtAllowed` refuses an atlas the scope holds to a reader who
+ *      cannot open the atlas's project (§6b, over the real scope).
  *   4. Both editor art gates (regions + asset) go through `assertProjectArt`, so a referenced atlas
  *      AND its page stream — without it the editor drew every such frame as a grey placeholder.
  *   5. The REAL `loadRegionSet` over an in-memory R2 that records every key it touches: a manifest's
@@ -195,6 +199,15 @@ const SHIP_PROJECT = 'sheet_ship';
 const SHIP_TOKEN = 'art-scope-deploy-token';
 const overriding = async (rel: string, namedExports: Record<string, unknown>) =>
 	mock.module(src(rel), { namedExports: { ...(await import(src(rel))), ...namedExports } });
+// What each reader may open (`accessibleProjects`): the art scope is the project's, the allowance to
+// borrow from a sibling project is the reader's.
+const granted = (...keys: string[]) => keys.map((key) => ({ key, clientKey: 'invisible_wall' }));
+const readerGrants = new Map([
+	['everything', granted('ratio_art', 'spawn_art', 'tilemap_art')],
+	['one-project', granted('spawn_art')],
+]);
+const EVERYTHING = { id: 'everything', role: 'artist' as const };
+const ONE_PROJECT = { id: 'one-project', role: 'artist' as const };
 await overriding('lib/server/appSettings.ts', { getDeployToken: async () => SHIP_TOKEN });
 await overriding('lib/server/projects.ts', {
 	projectClientKey: async () => 'invisible_wall',
@@ -202,6 +215,7 @@ await overriding('lib/server/projects.ts', {
 	projectGameType: async () => 'arcade',
 	getOrMintReadToken: async (key: string) => `read-${key}`,
 	projectAllowsRead: async (_key: string, token: string) => token === SHIP_TOKEN,
+	accessibleProjects: async (userId: string) => readerGrants.get(userId) ?? [],
 });
 const gameRows = new Map<string, string>();
 await overriding('lib/server/games.ts', {
@@ -219,8 +233,15 @@ await overriding('lib/server/testServerRefresh.ts', {
 	postTestServerRefresh: async () => new Response(null, { status: 202 }),
 });
 
-const { artScopeAllows, borrowsClientArt, candidateAtlases, isProjectArtAllowed, pageAllowed } =
-	await import('../src/lib/server/projectArtScope.ts');
+const {
+	artScopeAllows,
+	borrowsClientArt,
+	candidateAtlases,
+	isProjectArtAllowed,
+	pageAllowed,
+	readerMayBorrow,
+	readerProjectFolders,
+} = await import('../src/lib/server/projectArtScope.ts');
 const { loadRegionSet } = await import('../src/lib/server/editorRegions.ts');
 const { exportEditorArt } = await import('../src/lib/server/editorArtExport.ts');
 const { collectPlayedClipIds } = await import('../src/lib/server/clipReachability.ts');
@@ -301,6 +322,36 @@ check(
 	'NOT a traversal dressed as a scope key',
 	!artScopeAllows(scope, 'invisible_wall/test6/sheets/S_UI/../../editor/scenes.json'),
 );
+
+console.log('3b. the allowance to borrow is the reader’s');
+const folders = readerProjectFolders(
+	[
+		{ key: 'test6', clientKey: 'Invisible_Wall' },
+		{ key: 'My-Game', clientKey: 'Invisible_Wall' },
+		{ key: 'theirs', clientKey: 'other_client' },
+		{ key: 'cloud', clientKey: null },
+	],
+	'Invisible_Wall',
+);
+check(
+	'the reader’s projects of this client, as their folders',
+	JSON.stringify(folders) === JSON.stringify(['invisible_wall/test6/', 'invisible_wall/my_game/']),
+);
+check('an atlas in a project the reader may open', readerMayBorrow(SHARED_DEF_ATLAS, folders));
+check('its page', readerMayBorrow(PAGE, folders));
+check(
+	'NOT an atlas in a sibling project the reader may not open',
+	!readerMayBorrow('invisible_wall/secret/manifests/atlas_manifest_S_UI.json', folders),
+);
+check(
+	'NOT a project whose folder only starts like one of the reader’s',
+	!readerMayBorrow('invisible_wall/test60/manifests/atlas_manifest_S_UI.json', folders),
+);
+check(
+	'NOT a traversal out of the reader’s project',
+	!readerMayBorrow('invisible_wall/test6/../secret/sheets/a.png', folders),
+);
+check('a reader with no project of the client borrows nothing', !readerMayBorrow(PAGE, []));
 
 console.log('4. both editor art gates use the project art scope');
 for (const route of ['regions', 'asset']) {
@@ -508,13 +559,29 @@ put(editorDocKey(CLIENT, PROJECT), {
 	],
 });
 
-const inScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, PROJECT);
+const inScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, PROJECT, EVERYTHING);
 check('the base-params sheet is in the art scope', await inScope(LANDSCAPE_SHEET));
 check('the sheet picked only in the portrait override is too', await inScope(PORTRAIT_SHEET));
 check('… a legacy ref in an override is repaired and pins its sheet', await inScope(LEGACY_SHEET));
 check(
 	'… a legacy-pinned instance’s override is read by the latest def',
 	await inScope(PINNED_SHEET),
+);
+
+console.log('6b. … but not for a reader who cannot open the project the atlas lives in');
+check(
+	'an atlas the scope holds is refused to a reader without its project',
+	!(await isProjectArtAllowed(LANDSCAPE_SHEET, [], CLIENT, PROJECT, ONE_PROJECT)),
+);
+check(
+	'… while the same reader reads it through the project’s own prefix',
+	await isProjectArtAllowed(
+		LANDSCAPE_SHEET,
+		[`${CLIENT}/${PROJECT}/`],
+		CLIENT,
+		PROJECT,
+		ONE_PROJECT,
+	),
 );
 
 const index = await exportEditorArt(CLIENT, PROJECT);
@@ -596,7 +663,7 @@ put(editorDocKey(CLIENT, SPAWN_PROJECT), {
 		},
 	],
 });
-const spawnScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, SPAWN_PROJECT);
+const spawnScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, SPAWN_PROJECT, EVERYTHING);
 check('the spawnable’s default-art sheet is in the art scope', await spawnScope(COIN_SHEET));
 check('… and the sheet of a def it nests', await spawnScope(SPARK_SHEET));
 const spawnIndex = await exportEditorArt(CLIENT, SPAWN_PROJECT);
@@ -737,7 +804,7 @@ put(editorDocKey(CLIENT, TILE_PROJECT), {
 		},
 	],
 });
-const tileScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, TILE_PROJECT);
+const tileScope = (key: string) => isProjectArtAllowed(key, [], CLIENT, TILE_PROJECT, EVERYTHING);
 check('a painted tile’s sheet is in the art scope', await tileScope(GROUND_SHEET));
 const tileIndex = await exportEditorArt(CLIENT, TILE_PROJECT);
 const tileDeploy = `${SUB.deploy(CLIENT, TILE_PROJECT)}/`;

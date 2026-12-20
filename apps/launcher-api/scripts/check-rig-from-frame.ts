@@ -236,10 +236,11 @@ const scope = {
 	clientKey: 'acme',
 	projectKey: 'game1',
 };
+const reader = { id: 'u1', role: 'artist' as const };
 const clip = { assetKey: SHEET_A, frames: ['f0', 'f1', `${SHEET_B}::g0`, 'f0'] };
 
 // 1. Where a frame is.
-const r1 = await resolveClipFrame(clip, 1, scope);
+const r1 = await resolveClipFrame(clip, 1, scope, reader);
 check(
 	'1. the frame resolves to its page and region, turned and trimmed as packed',
 	r1.ok &&
@@ -253,7 +254,7 @@ check(
 	r1.ok && r1.value.canvas[0] === 640 && r1.value.canvas[1] === 610,
 	JSON.stringify(r1.ok && r1.value.canvas),
 );
-const r2 = await resolveClipFrame(clip, 2, scope);
+const r2 = await resolveClipFrame(clip, 2, scope, reader);
 check(
 	'1. a frame on another sheet of the clip resolves against that sheet',
 	r2.ok && r2.value.pageKey === SETS[SHEET_B].pageKey && r2.value.region.w === 640,
@@ -262,7 +263,7 @@ check(
 
 // 2. Refusals.
 const refused = async (c: typeof clip, i: number, s = scope) => {
-	const r = await resolveClipFrame(c, i, s);
+	const r = await resolveClipFrame(c, i, s, reader);
 	return r.ok ? 0 : r.status;
 };
 check(

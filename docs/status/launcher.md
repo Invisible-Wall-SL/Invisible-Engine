@@ -101,6 +101,22 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-20 — **Art borrowed from a sibling project is readable only by a user who can open that
+  project** (permissions audit 2026-12-18, A6; owner decision 19 Dec 2026: a one-project user reads
+  shared art, not a sibling project's). The Scene Editor's art scope (`projectArtScope.ts`) let any
+  user of a project read an atlas of another project of the same client once a layout or a placed
+  shared def named it. The scope is still the project's, but `isProjectArtAllowed` /
+  `assertProjectArt` now take the reader and allow a borrowed key only inside a project
+  `accessibleProjects` gives them: admins and users granted the whole client see no change.
+  - **What a one-project user sees:** a shared def whose art lives in a project they cannot open
+    draws as a grey placeholder in the editor, FX, Rigger and Flipbook. The game is not affected:
+    the export copies the atlas and is not bound to a reader. To show such art to everyone, bind
+    the def to a sheet in the shared library (`_shared/sheets/`), which every user reads.
+  - Callers: `/api/editor/asset`, `/api/editor/regions`, `/api/rigger/from-sheet/preview`,
+    `resolveClipFrame` (`/api/rigger/from-frame`).
+  - Gate: `check:art-scope` §3b (7 checks, pure) and §6b (2 checks over the real scope; the first
+    fails without the reader check).
+  - **Not covered:** not run in a browser with a one-project account.
 - 2026-12-19 — **Deleting a component, a Flipbook clip or a cinematic needs the version you saw,
   and keeps a backup** (permissions audit 2026-12-18, C2). The three deletes had no precondition
   and kept nothing, so a stale list plus a confirm removed a colleague's newer save. Each now
