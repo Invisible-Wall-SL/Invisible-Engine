@@ -42,7 +42,8 @@ shader and plays as the Element FX kind **`custom:<id>`**, next to the 50 built-
   pill** (or, while someone else is editing, the presence banner), **History**, and, if your role
   may publish to the studio library, **Publish to library** (see "The studio library").
 - **Left: the library.** **Effects** lists the project's effects, with **+ New** and a **✕** to
-  delete each one. **Nodes** below it is the node palette: the open effect's **Subgraphs** first,
+  delete each one (if someone saved the effect after you last saw it, it asks before deleting
+  their version; a deleted effect's versions stay in History). **Nodes** below it is the node palette: the open effect's **Subgraphs** first,
   then the nodes grouped by family, with a search box.
 - **Middle: the canvas.** A status bar on top, then the subgraph bar, then the graph. The status
   bar shows the effect's name, its kind (`custom:<id>`), then either **Compiles** or **N errors —

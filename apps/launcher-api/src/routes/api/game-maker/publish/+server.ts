@@ -1,20 +1,19 @@
 import { json } from '@sveltejs/kit';
 import { OWNER_ROLE } from '$lib/launcherGates';
-import { GAME_PUBLISH_CAPABILITY } from '$lib/roles';
 import { liveRunOnProject } from '$lib/server/director/store';
 import { SESSION_COOKIE, setActiveProjectKey } from '$lib/server/auth';
-import { userHasCapability } from '$lib/server/launcherAuth';
 import { DEFAULT_PROJECT_KEY, canAccessProject } from '$lib/server/projects';
 import { PublishBlockedError, publishGame } from '$lib/server/publishGame';
+import { canPublishFromGameMaker } from '$lib/server/gameMakerAccess';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
 /**
  * Server-side Publish for the Invisible Game Maker page. Cookie-authed (the page is in
- * the authed `(app)` area) and gated on the `gamePublish` capability — the SAME gate as
- * the deploy token and the desktop publish chain, so one grant in /admin → Roles covers
- * a publisher end to end. It used to check `adminPanel` ("Phase 1 keeps publish an admin
+ * the authed `(app)` area) and gated on the `gameMaker` tool plus the `gamePublish` capability —
+ * the SAME capability as the deploy token and the desktop publish chain, so one grant in
+ * /admin → Roles covers a publisher end to end. It used to check `adminPanel` ("Phase 1 keeps publish an admin
  * operation"), which made the only way to let a developer publish be handing them the
  * whole admin panel. Body: `{ project: string }`. On success returns the playable game URL.
  *
@@ -33,7 +32,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
  */
 export const POST: RequestHandler = async ({ request, locals, url, cookies }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await userHasCapability(locals.user, GAME_PUBLISH_CAPABILITY))) {
+	if (!(await canPublishFromGameMaker(locals.user))) {
 		return json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
 	}
 

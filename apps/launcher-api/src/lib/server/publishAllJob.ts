@@ -64,6 +64,7 @@ export function startPublishAllJob(options: {
 	scope: 'stale' | 'published';
 	launcherOrigin: string;
 	startedBy: string;
+	startedById: string;
 }): PublishAllJob {
 	if (publishAllRunning()) throw new PublishAllBusyError();
 
@@ -73,6 +74,7 @@ export function startPublishAllJob(options: {
 		startedAt: Date.now(),
 		finishedAt: null,
 		startedBy: options.startedBy,
+		startedById: options.startedById,
 		cancelRequested: false,
 		items: options.targets.map((t) => ({ key: t.key, name: t.name, status: 'pending' })),
 	};

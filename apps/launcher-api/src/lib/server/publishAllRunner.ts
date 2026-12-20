@@ -26,6 +26,8 @@ export interface PublishAllJob {
 	finishedAt: number | null;
 	/** Who started it (email), so a second admin sees whose run is in flight. */
 	startedBy: string;
+	/** Their user id: who, beside an admin, may stop the run. */
+	startedById: string;
 	cancelRequested: boolean;
 	items: PublishAllItem[];
 }

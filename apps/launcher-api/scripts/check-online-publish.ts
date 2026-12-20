@@ -201,7 +201,7 @@ mockAll('lib/server/auth.ts', {
 	SESSION_COOKIE: 'session',
 	setActiveProjectKey: async () => undefined,
 });
-mockAll('lib/server/launcherAuth.ts', { userHasCapability: async () => true });
+mockAll('lib/server/gameMakerAccess.ts', { canPublishFromGameMaker: async () => true });
 mockAll('lib/server/testServerRefresh.ts', {
 	postTestServerRefresh: async () => new Response(null, { status: 202 }),
 });

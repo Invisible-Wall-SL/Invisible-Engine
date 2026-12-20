@@ -286,7 +286,7 @@ fake('lib/server/userToolAccess.ts', {
 		userId === 'nogm' ? { gameMaker: false } : userId === 'triager' ? { gameBugTriage: true } : {},
 });
 fake('lib/server/auth.ts', { SESSION_COOKIE: 'iw_session', setActiveProjectKey: async () => {} });
-fake('lib/server/launcherAuth.ts', { userHasCapability: async () => true });
+fake('lib/server/gameMakerAccess.ts', { canPublishFromGameMaker: async () => true });
 let publishes = 0;
 class PublishBlockedError extends Error {}
 fake('lib/server/publishGame.ts', {

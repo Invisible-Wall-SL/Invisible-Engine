@@ -1,7 +1,5 @@
 import { json } from '@sveltejs/kit';
 import { OWNER_ROLE } from '$lib/launcherGates';
-import { GAME_PUBLISH_CAPABILITY } from '$lib/roles';
-import { userHasCapability } from '$lib/server/launcherAuth';
 import { ConflictError } from '$lib/server/r2';
 import { canAccessProject } from '$lib/server/projects';
 import {
@@ -11,6 +9,7 @@ import {
 	UnknownSnapshotError,
 } from '$lib/server/publishedRuntime';
 import { clientKeyOf } from '$lib/server/projectLookup';
+import { canPublishFromGameMaker } from '$lib/server/gameMakerAccess';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -19,7 +18,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
  * Point a published game's players back at one of its retained snapshots — Game Maker's
  * "Published versions → Make live". A pointer flip only: nothing is re-assembled, so it takes
  * effect on the next player boot, and rolling forward again is the same call with the newer id.
- * Same gate as Publish (the `gamePublish` capability + project access), since it changes what
+ * Same gate as Publish (the `gameMaker` tool, the `gamePublish` capability and project access), since it changes what
  * players see exactly as a publish does — including its flow rule: a version an admin shipped past
  * the flow gate (`flow: 'overridden'`) can be made live again only by the owner role.
  *
@@ -28,7 +27,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await userHasCapability(locals.user, GAME_PUBLISH_CAPABILITY))) {
+	if (!(await canPublishFromGameMaker(locals.user))) {
 		return json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
 	}
 	let body: { project?: unknown; snapshot?: unknown };

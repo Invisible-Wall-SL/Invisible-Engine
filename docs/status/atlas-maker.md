@@ -117,6 +117,13 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-21 — **The first save of the shared taxonomy is create-only** (permissions audit
+  2026-12-18, C5). `shared_taxonomy.save` sent no precondition when the editor held no etag, so a
+  tab opened before any taxonomy existed replaced one saved since. Without an etag it now writes
+  with `if_none_match="*"` and the page's existing conflict path answers. `test_shared_taxonomy.py`
+  34 assertions (3 new, failing without the fix). **Not done:** blueprint publish
+  (`_uploadblueprint`) and `_rescanblueprintmodels` still write `_shared/blueprints/…` blind after
+  a staging-cache read; the fix is in the audit report's C5 row.
 - 2026-12-04 — **The tunnel's Cloudflare Access token no longer goes to RunPod pods.** With ⚙ Run
   generation on = RunPod, ⟳ Refresh model lists probed each running pod
   (`https://<podId>-8189.proxy.runpod.net`, or a pinned `COMFY_CATALOG_URL`) with `CF_HEADERS`, the

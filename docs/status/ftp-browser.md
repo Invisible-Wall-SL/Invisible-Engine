@@ -30,6 +30,7 @@ Live in the launcher at `/files` (full page, `admin` + `developer` + `pipelineTe
 - Admin full-server view + Railway/Postgres tab (code only, 2026-06-02) — not yet browser-tested live.
 
 ## Recent changes
+- 2026-12-21 — a move or rename onto an existing key is refused (409) with nothing copied or deleted; it used to replace the destination silently. Upload over an existing name stays the documented "update" (permissions audit C6; see [launcher status](launcher.md) same date)
 - 2026-09-28 — upload stores the extension-derived type; storybook trees refused as write targets; download headers from the shared `userContent` helper (see [launcher status](launcher.md) same date)
 - 2026-06-02 — admin two-tab **full-server view**: whole-bucket browse + Railway/Postgres inspector (`/api/db/{tables,rows}`, `gateFull`, secrets redacted) — code only ([detail in history](../history.md))
 - 2026-05-31 — project-scoped R2 file manager shipped (`ftpBrowser` tool, `/files`, `ftpScope.ts` gate, `r2.ts` put/delete/copy/list helpers); registered + doc ([detail in history](../history.md))

@@ -3,7 +3,7 @@ import { requireEditorAccess } from '$lib/server/editorAccess';
 import { conflictResponse } from '$lib/server/conflict';
 import { readJson } from '$lib/server/http';
 import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
-import { type CustomKind, loadKind, saveKind } from '$lib/server/kindStorage';
+import { type CustomKind, kindEtag, loadKind, saveKind } from '$lib/server/kindStorage';
 import type { RequestHandler } from './$types';
 
 /*
@@ -26,26 +26,30 @@ export const GET: RequestHandler = async ({ url, locals }) => {
  * Persist an authored custom kind to its shared R2 key (§21.3).
  *
  * Kinds are GLOBAL and their id comes from the author's chosen name, so an id that is
- * already taken answers **409** instead of replacing another author's kind. `overwrite:
- * true` is the author confirming — mirroring the Font Maker's id-collision contract.
+ * already taken answers **409** with the stored kind's `etag` instead of replacing another
+ * author's kind. Sending that `etag` back as `baseEtag` is the author confirming, and replaces
+ * that version only: a kind saved again in between is a 409 with the newer `etag`.
  *
- * Body: `{ id, name, doc, overwrite? }`.
+ * Body: `{ id, name, doc, baseEtag? }` — without `baseEtag` (or with `null`) the save is a create.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const user = await requireEditorAccess(locals);
 	await requireSharedLibraryWrite(user, 'the shared game kinds');
 	const body = await readJson(request, 'Invalid JSON body.');
-	const overwrite = isRecord(body) && body.overwrite === true;
+	const baseEtag = isRecord(body) && typeof body.baseEtag === 'string' ? body.baseEtag : null;
 	try {
-		const saved = await saveKind(body as CustomKind, { overwrite });
+		const saved = await saveKind(body as CustomKind, baseEtag);
 		return json({ ok: true, id: saved.id, name: saved.name });
 	} catch (e) {
 		// The conflict branch MUST come before the generic 400, else a taken id reads as
 		// "invalid kind" and the author has no idea another kind is being protected.
-		const id = isRecord(body) && typeof body.id === 'string' ? body.id : 'that id';
+		const id = isRecord(body) && typeof body.id === 'string' ? body.id.trim() : '';
 		const conflict = conflictResponse(
 			e,
-			`A game kind "${id}" already exists. Pick a different name, or confirm overwrite.`,
+			baseEtag === null
+				? `A game kind "${id}" already exists. Pick a different name, or confirm overwrite.`
+				: `The game kind "${id}" was saved again while you were confirming. Confirm again to replace that version.`,
+			{ extra: { etag: await kindEtag(id) } },
 		);
 		if (conflict) return conflict;
 		throw error(400, e instanceof Error ? e.message : 'Invalid kind.');
