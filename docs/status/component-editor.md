@@ -110,6 +110,13 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-19 — **Deleting a component from the list is conditional and backed up** (permissions
+  audit C2). ✕ sends the version the list holds (`componentEtags`); when the component was saved
+  since, the server answers 409 and the editor asks "Delete anyway?"; a failed delete now shows
+  its reason in the bar instead of doing nothing. The latest def is kept under
+  `component-backups/<id>/` (the shared library's under `_shared/editor-component-backups/`) with
+  its version snapshots beside it; the editor has no restore for them yet. Detail and gate
+  (`check:delete-guards`): [status/launcher](launcher.md) Recent changes, same date.
 - 2026-12-17 — **The HUD Readout's Caption and Value take the Text Box's options** (owner report:
   the readout's texts are coded parts in a container, not text nodes, so they had no box and could
   not fit their text to it). Each text's group (**Caption**, **Value**) gains font weight, outline

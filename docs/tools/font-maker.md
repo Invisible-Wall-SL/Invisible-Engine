@@ -205,10 +205,11 @@ re-reads the uploaded descriptor from R2, re-derives the `name`/pages itself
 
 - **id collisions are guarded, not silent.** A font's catalog `id` is its
   `folder`. Saving a new font whose id already exists requires an explicit
-  **Overwrite** opt-in in the UI; server-side, `/api/fonts/save` rejects a
-  colliding id with a **409** unless `overwrite: true` is set (the uploaded bytes
-  have already landed by then, so the catalog upsert is the last guard). A past
-  bug let a same-id font silently replace another; this opt-in is the fix.
+  **Overwrite** opt-in in the UI. Server-side the folder is claimed for you before
+  any file is uploaded: a taken id is refused with a **409** unless `overwrite: true`
+  is set, and if someone else is saving a font with that id at that moment the
+  panel names them — pick another id or try again in a few minutes (a save that
+  was abandoned frees the id after 15 minutes).
 - **Saving alone does not ship a font to a game.** The Font Maker writes into the
   project's R2 catalog and the editor reads it directly, but a published game
   only registers fonts that travelled the full **export → `deploy/editor-fonts/`

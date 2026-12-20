@@ -11,6 +11,7 @@ import { selectableGameKinds } from '$lib/server/gameKinds';
 import { requireLauncherPublisher } from '$lib/server/launcherAuth';
 import { launcherProfileFor } from '$lib/server/launcherProfile';
 import { ProjectFolderTakenError } from '$lib/server/projectPaths';
+import { refuseProjectSetup } from '$lib/server/publishAccess';
 import {
 	DEFAULT_PROJECT_KEY,
 	accessibleProjectsWithClient,
@@ -86,6 +87,10 @@ export const GET: RequestHandler = async ({ request }) => {
 // the project (creating its client row first if `clientKey` is given), then stores the
 // profile. 401 no/invalid token, 403 missing the capability, 400 bad body. Never logs the body.
 //
+// The capability is not the project: `refuseProjectSetup` holds everyone but an admin to a
+// project they can access (left under its client) or a new one under a client they may create
+// under, and answers 403 before anything is written.
+//
 // An optional `gameType` is applied ON CREATE ONLY. A project scaffolded on the desktop
 // used to arrive with no kind at all and default to `lines`, so a Book-of game was
 // described as a payline slot by every kind-derived surface (the editor template, the
@@ -137,6 +142,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	}
 
 	const ownerClientKey = clientKey || null;
+
+	const refusal = await refuseProjectSetup(auth.user, key, ownerClientKey);
+	if (refusal) return refusal;
 
 	// Ensure the owning client row exists before the project references it (FK).
 	if (ownerClientKey && !(await clientExists(ownerClientKey))) {

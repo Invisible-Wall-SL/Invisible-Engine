@@ -32,7 +32,10 @@ import {
 } from 'engine-layout';
 import { isCubicEase } from 'engine-cinematic';
 import { PROP_MAX_SOLIDS } from 'engine-mechanics/src/propShape.js';
+import { deleteDocWithBackup } from './docBackups';
 import {
+	componentDocBackupTarget,
+	docBackupId,
 	editorComponentKey,
 	editorComponentVersionKey,
 	projectComponentKey,
@@ -54,6 +57,7 @@ import { loadSharedSkeletonIndex } from './rig';
 import { loadedStoredDoc } from './unknownBlocks';
 import {
 	ConflictError,
+	copyObject,
 	deleteObject,
 	getObjectText,
 	getObjectTextWithEtag,
@@ -595,33 +599,44 @@ function componentContentEqual(a: ComponentDef, b: ComponentDef): boolean {
  * resolving the key identically (project → `projectComponentKey`, shared →
  * `editorComponentKey`). A `scope: 'project'` delete MUST carry a `projectKey`.
  *
- * v2 (§8.9): also removes every retained `<id>.v<N>.json` snapshot so a delete
- * leaves no orphaned history behind. The latest pointer is removed too; both lists
- * are enumerated from the scope prefix so the cleanup needs no version registry.
+ * `baseEtag` is the ETag of the `<id>.json` latest pointer as the caller last saw it: when the
+ * def was saved since, this throws `ConflictError` and deletes nothing. `undefined` deletes
+ * whatever is stored now (the author's explicit "delete anyway"). The pointer goes through
+ * `deleteDocWithBackup`, so its last version is kept under the scope's `component-backups/`.
+ *
+ * v2 (§8.9): the retained `<id>.v<N>.json` snapshots are MOVED beside that backup
+ * (`<backup id>/v<N>.json`), not left in place: a component re-created under the id would write
+ * its first version over a kept snapshot of the same number, which `writeSnapshot` refuses on
+ * every save. They are listed before anything is written and the listing is not swallowed, so a
+ * storage failure deletes nothing rather than leaving them behind; they move only after the
+ * pointer's delete won. A failure part-way leaves the rest in place, and repeating the delete
+ * moves them (the pointer being gone is not an error).
  */
 export async function deleteComponent(
 	id: string,
 	scope: 'shared' | 'project',
 	projectKey?: string,
+	baseEtag?: string,
 ): Promise<void> {
 	if (scope === 'project' && !projectKey) {
-		throw new Error('A project-scoped component requires a projectKey.');
+		throw new ComponentValidationError('A project-scoped component requires a projectKey.');
 	}
-	const key =
-		scope === 'project' ? projectComponentKey(projectKey as string, id) : editorComponentKey(id);
+	const target = componentDocBackupTarget(id, scope === 'project' ? projectKey : undefined);
 	const prefix =
 		scope === 'project' ? projectComponentsPrefix(projectKey as string) : sharedComponentsPrefix;
-	const snapshotPrefix = key.replace(/\.json$/, '.v');
-	let snapshotKeys: string[];
-	try {
-		snapshotKeys = (await listAllKeys(prefix)).filter(
-			(k) => k.startsWith(snapshotPrefix) && VERSION_SNAPSHOT_KEY.test(k),
-		);
-	} catch {
-		snapshotKeys = [];
+	const snapshotPrefix = target.docKey.replace(/\.json$/, '.v');
+	const snapshotKeys = (await listAllKeys(prefix)).filter(
+		(k) => k.startsWith(snapshotPrefix) && VERSION_SNAPSHOT_KEY.test(k),
+	);
+	const now = new Date();
+	const backupId =
+		(await deleteDocWithBackup(target, baseEtag, deleteObject, now)) ??
+		docBackupId(target.stem, now, null);
+	for (const snapshotKey of snapshotKeys) {
+		const file = snapshotKey.slice(snapshotPrefix.length - 1);
+		await copyObject(snapshotKey, `${target.prefix}${backupId}/${file}`);
+		await deleteObject(snapshotKey);
 	}
-	for (const snapshotKey of snapshotKeys) await deleteObject(snapshotKey);
-	await deleteObject(key);
 }
 
 /** The version history of one component at one scope (§8.9 v2 version browser). */
@@ -761,8 +776,13 @@ const VERSION_SNAPSHOT_KEY = /\.v\d+\.json$/;
  * Cross-project enumeration walks the `editor/` prefix and matches the
  * `editor/<projectKey>/components/<id>.json` shape — no project registry needed.
  * Malformed entries are skipped, never thrown.
+ *
+ * `projectSlugs` is the caller's reach, as the stored folder segment (`r2Slug(project.key)`): a
+ * project outside it is never read.
  */
-export async function listAllComponents(): Promise<AuthoredComponentEntry[]> {
+export async function listAllComponents(
+	projectSlugs: ReadonlySet<string>,
+): Promise<AuthoredComponentEntry[]> {
 	const out: AuthoredComponentEntry[] = [];
 	for (const def of await listFromPrefix(sharedComponentsPrefix)) {
 		out.push({ projectKey: null, def });
@@ -776,6 +796,7 @@ export async function listAllComponents(): Promise<AuthoredComponentEntry[]> {
 	for (const key of keys) {
 		const match = PROJECT_COMPONENT_KEY.exec(key);
 		if (!match) continue;
+		if (!projectSlugs.has(match[1])) continue;
 		const def = await readComponent(key);
 		if (def) out.push({ projectKey: match[1], def });
 	}

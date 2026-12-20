@@ -7,6 +7,12 @@ import type {
 	FontRecipe,
 } from 'engine-layout';
 import { parseBmfontDescriptor } from '$lib/server/bmfont';
+import {
+	fontClaimKey,
+	fontClaimRefusal,
+	holdFontClaim,
+	releaseFontClaim,
+} from '$lib/server/fontClaim';
 import { parseFontTarget, resolveFontTarget, type ResolvedFontTarget } from '$lib/server/fonts';
 import { conflictResponse } from '$lib/server/conflict';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
@@ -83,8 +89,8 @@ async function loadCatalog(catalogKey: string, prefix: string): Promise<LoadedCa
 /**
  * Upsert an entry by `id === folder` into the in-memory catalog. A collision is only
  * replaced when `overwrite` is explicitly true — otherwise it throws 409 so a new font
- * never silently clobbers an existing one (defense in depth: the client already gates
- * this, but the uploaded bytes have landed by now, so the catalog is the last guard).
+ * never silently clobbers an existing one. It is the backstop: `/api/fonts/upload-urls`
+ * refuses the same collision before it signs anything, and the save holds the folder's claim.
  *
  * This within-request check is NOT sufficient alone: two users could each read a
  * catalog missing the id, each pass this guard, and both PUT — the classic cross-user
@@ -160,6 +166,11 @@ async function commitEntry(
  *   supplies the family `name` + the uploaded `files`; we validate each file
  *   (`isSafeName`, allowed key, exists, valid `format`) and upsert the entry.
  *
+ * The save must hold the folder's claim (`$lib/server/fontClaim`), the one `upload-urls` took
+ * before signing: it is renewed here, so nobody can take the folder over while the files are read
+ * and the catalog is written, and released once the entry is committed. A save without it (the
+ * claim ran out and another author holds the folder, or no upload was ever signed) is a 409.
+ *
  * `target` (`project` default | `shared`) routes the bundle + catalog. A `shared`
  * target requires the `fontPublish` capability (enforced in `resolveFontTarget`);
  * `assertAllowed` still runs on every key as defense in depth.
@@ -204,13 +215,17 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const kind = body.kind === 'web' ? 'web' : 'bitmap';
 	const overwrite = body.overwrite === true;
 
-	if (kind === 'web') {
-		const entry = await saveWebEntry(body, folder, bundle, prefixes);
-		return commitEntry(dest, entry, overwrite);
-	}
+	const claimKey = fontClaimKey(dest, folder);
+	const claim = await holdFontClaim(claimKey, locals.user!, { create: false });
+	if (!claim.held) return fontClaimRefusal(claim, folder);
 
-	const entry = await saveBitmapEntry(body, folder, bundle, prefixes);
-	return commitEntry(dest, entry, overwrite);
+	const entry =
+		kind === 'web'
+			? await saveWebEntry(body, folder, bundle, prefixes)
+			: await saveBitmapEntry(body, folder, bundle, prefixes);
+	const committed = await commitEntry(dest, entry, overwrite);
+	if (committed.ok) await releaseFontClaim(claimKey);
+	return committed;
 };
 
 /** Validate + build a bitmap `FontEntry` from the uploaded BMFont descriptor. */

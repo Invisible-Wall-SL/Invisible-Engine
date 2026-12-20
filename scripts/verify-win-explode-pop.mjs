@@ -454,6 +454,8 @@ const buildRound = ({
 		waitForResolve: (arm) => new Promise((resolve) => arm(resolve)),
 		waitForTimeout: (ms) => clock.wait(ms),
 		sequence,
+		// No round is watched here (`utils-shared/roundWatchdog`): a beat is a no-op.
+		roundBeat: () => {},
 		eventEmitter,
 		roundSkip,
 		stateGame,
@@ -869,6 +871,7 @@ const drivePlayBet = async ({ label, book, flowV2, slammed = false, winExplode =
 			'holdAfterBigWin',
 			'holdBeforeEvent',
 			'modes',
+			'roundBeat',
 		],
 		body: `${stripTypes('the playBet seam', `${sliceBetween(playBookSource, 'playBookEvents', '\tconst playBookEvents = async (', '\n\t};\n')}\n${playBetBody}`)}\nreturn playBet;`,
 	})(
@@ -900,6 +903,8 @@ const drivePlayBet = async ({ label, book, flowV2, slammed = false, winExplode =
 		() => undefined,
 		// No mode controller (see the stub set above).
 		undefined,
+		// No round is watched here (`utils-shared/roundWatchdog`): a beat is a no-op.
+		() => {},
 	);
 
 	const at = (what) => marks.find((entry) => entry.what === what)?.at;

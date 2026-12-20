@@ -11,7 +11,7 @@
 import { clipFrameRefs, type FlipbookClip } from 'engine-flipbook';
 import sharp, { type Metadata } from 'sharp';
 import { loadRegionSet, type EditorRegion, type EditorRegionSet } from './editorRegions';
-import { isProjectArtAllowed } from './projectArtScope';
+import { isProjectArtAllowed, type ArtReader } from './projectArtScope';
 import { projectPrefix } from './projectPaths';
 import { getObjectBytesBounded, getObjectText, headObject } from './r2';
 import {
@@ -63,6 +63,7 @@ export async function resolveClipFrame(
 	clip: Pick<FlipbookClip, 'assetKey' | 'frames'>,
 	index: number,
 	scope: { prefixes: string[]; clientKey: string; projectKey: string },
+	reader: ArtReader,
 ): Promise<Resolved<CutFrame>> {
 	const refs = clipFrameRefs(clip);
 	if (!Number.isInteger(index) || index < 0 || index >= refs.length)
@@ -92,7 +93,13 @@ export async function resolveClipFrame(
 	if (!chosen?.pageKey)
 		return { ok: false, status: 422, message: "The frame's sheet has no page image." };
 	if (
-		!(await isProjectArtAllowed(chosen.pageKey, scope.prefixes, scope.clientKey, scope.projectKey))
+		!(await isProjectArtAllowed(
+			chosen.pageKey,
+			scope.prefixes,
+			scope.clientKey,
+			scope.projectKey,
+			reader,
+		))
 	)
 		return { ok: false, status: 403, message: "The frame's sheet is not in this project." };
 	// The cut writes under this project and reads only its art: a frame drawn from a shared sheet

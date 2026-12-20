@@ -639,7 +639,138 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-19 — **A round that stops moving reaches the player** (stability audit R7). After R1
+  (a step that throws) and R6 (the three waits with no cap) a round could still stop for good on
+  any awaited step that never settles, with the spin button locked and nothing on screen. A
+  handler on every uncaught error or rejection is not that signal (see R7 in the R4 + R5 entry
+  below), so "stuck" is defined narrowly and watched where the round is awaited.
+  - **The definition** (`utils-shared/roundWatchdog`). One step of a round's presentation — one
+    book event, with the holds around it — has stayed open for `ROUND_STEP_LIMIT_MS` (3 minutes)
+    of presented time, during which the game was never waiting for the player. Presented time is
+    `frameWait`'s clock, so a hidden tab counts for nothing. The count is held at zero while a
+    press-to-continue is up, a between-spins hold is standing, a celebration screen is shown (its
+    count-up included: it ends on a tap and its waits have their own guards), or a modal or the
+    menu is open. A round whose book player reports no steps is never judged.
+  - **Where.** `playGame` (`utils-xstate` `createPrimaryMachines`) watches `onPlayGame` only, not
+    the wait for an interactive round's moves. The shared book player (`engine-game`
+    `playBookEvents`) reports each event as a step.
+  - **What the player gets.** The error modal ("The game has stopped responding. Please reload it
+    to continue."), once per round; autoplay and hold-to-spin stop; the step is reported to error
+    tracking tagged `round-stuck` with the book event's type. Nothing is ended: the step is still
+    awaited, and a reload resumes the round from the server.
+  - **What it does not cover.** A step stuck under a celebration screen or behind a tap that
+    cannot be given; the bet and end-round requests (the fetcher has its own timeout); arcade and
+    card games (no bet machine); a match-3 move's presentation.
+  - Gates: `packages/utils-shared/roundWatchdog.fixture.mts` (24 checks) and
+    `packages/utils-xstate/roundStuck.fixture.mjs` (9 checks, the real bet machine), both under
+    `check:all`. **Not played** in a browser: no round was seen to stick, and 3 minutes is chosen
+    from the reference win ladder (longest count-up 32 s, guarded at 42 s), not measured on an
+    authored game.
+- 2026-12-19 — **The three presentation waits that had no cap have a runaway guard** (stability
+  audit R6). The win count-up (`WinGate`), the free-spin outro count-up (`FreeSpinOutroDriver`) and
+  the transition wipe (`engine-game` `Transition`) each held the round on a completion that may
+  never come: a count-up that never mounts (no win level wired, the overlay not shown) and a
+  `transition` rig that is not loaded or has no `animation` clip. Outside an unskippable
+  presentation a slam ended the wait; inside one, and on an autoplay run, nothing did.
+  - **The clock.** `utils-shared/frameWait` counts presented time: it moves on animation frames
+    only, and a frame longer than 100 ms counts as 100 ms, the rule Pixi's ticker applies to the
+    time it hands a rig. It stands still in a hidden tab, as the count-up tween and the rig do, so
+    it cannot end a presentation the player has not been shown, which is why a timer cap was left
+    out of #2160.
+  - **The durations.** Each guard is sized off its own wait: the win level's `presentDuration` for
+    the two count-ups (hold-to-speed-up and a tier step only shorten a count), and the `transition`
+    clip's length read from the loaded skeleton. The guard is that length × 1.25 + 2 s of drawn
+    frames. `WinGate`'s guard ends when the count lands, since everything after it already has a
+    cap (outro 4 s, dismiss 10 s, park 5 min). While the transition skeleton cannot be measured
+    nothing can play, so the wait gets 2 s; if the skeleton arrives in that time the clip's own
+    guard starts from there.
+  - **On a runaway** the wait is released with a `console.warn`, and the count-up's completion is
+    latched and broadcast (`winCountUpComplete` / `freeSpinOutroCountUpComplete`), so an authored
+    tap that arms on it still arms. A `winUpdate` with no win level (the cascade meter updates,
+    which nobody awaits) is released without a warning and changes no state.
+  - A transition bound on a screen that is not shown when the cue fires (its rig is put away) is
+    now released after the clip's guard instead of holding the round.
+  - Gate: `packages/utils-shared/frameWait.fixture.mts` (26 checks: the clock, every ladder
+    duration and the reference transition clip inside its guard down to one frame a second, the
+    late skeleton, and the three components read from source).
+  - **Not played** in a browser: no wait was seen to strand before or after, and the hidden-tab
+    behaviour is proven on the clock, not on a device.
 
+- 2026-12-19 — **A presentation step that throws no longer stops the game** (stability audit R1).
+  A book-event handler, flow effect or component subscriber that threw mid-round errored the round
+  machine and, with no `onError` anywhere, the whole game actor: controls dead, a feature round's
+  end round never sent, no message, reload only. `playGame` (`utils-xstate`
+  `createPrimaryMachines`) now catches it — error modal, `captureError` tagged `presentation`,
+  autoplay and hold-to-spin stopped — and the round ends as any other, so `endGame` still runs. An
+  interactive (match-3) round is the exception to "ends": its presentation and its wait for the
+  player's moves are caught apart, so a bet book that throws after the board opened still waits for
+  the round to end before the collect (a collect before `match3End` is refused, and the round
+  would stay open on the server). The `bet` / `resumeBet` / `autoBet` machines and the game actor
+  also carry their own `onError`, so a rejecting round actor from any caller returns to `idle`.
+  Gate: `packages/utils-xstate/presentationFailure.fixture.mjs` (16 checks, under `check:all`). Not
+  played in a browser: what the board looks like behind the modal after a mid-round throw is
+  whatever the handler left (`playBet`'s `finally` re-enables the controls).
+- 2026-12-19 — **The stake shown is the stake charged, and a round answered without a balance
+  settles on none** (stability audit R4 + R5; `rgs-translator-eagaming`, Play4Fun transport only).
+  - **R4, legacy lines encoding** (a server with no `betOptions` table). `betPerLine` is whole
+    credits, so a stake the line count does not divide was charged as the nearest one that it does
+    and the HUD kept showing the stake asked for: "$0.10" over 20 lines was debited as $0.20, with a
+    `console.warn` as the only sign. Two halves. The placeholder ladder is now made of what is
+    charged (`wholeCreditLadder(ladder, lineCount)`, through the one `lineStake` the bet itself is
+    built from): over 20 lines it reads 0.20 · 0.60 · 1 · 2 · 5 · 10 · 50 · 100 (0.10 and 0.20 were
+    both charged 0.20, 0.50 was charged 0.60), and no rung's CHARGE changed. A line count that
+    divides every rung (5, 10) keeps the ladder as it was; a coin board whose player picks the
+    lines keeps its per-line rungs. And a bet whose stake the lines do not divide is refused before
+    anything is sent (`refuseIndivisibleStake`, the error modal, as `refuseUnpricedBet`), where it
+    used to go out rounded. The ladder cannot reach that refusal; a stake off the ladder can — the
+    balance clamp (`correctBetAmount`) hands a player who steps the bet past their balance the
+    whole balance as the stake (0.37 over 5 lines went out as 0.35; it is now refused with "choose
+    another bet"). `warnOnStakeRounding` is gone. Gates: `check:stake` (20 new checks over 5, 20
+    and 3 lines; 11 fail without the fix), `coinBoard.fixture.ts` (a three-line fixed board and a
+    player board defaulting to three lines; 3 fail without it).
+  - **R5.** `settleRound` read a success answer with no `platform.balance` as a balance of 0: the
+    HUD showed 0 (or minus the win), and on an auto-collecting server the 0 was held as the round's
+    final and applied after the count-up. It now settles on no balance: nothing is shown, no final
+    is held (an earlier round's included), and `requestEndRound` reads the wallet with its
+    heartbeat. An answer with no `platform` block at all threw in `translateBetResponse`; it is read
+    the same way. A reload that resumes such a round boots on the balance its own probe was told.
+    Gate: `check:connection` §13 (10 checks; 6 fail without the fix).
+  - **R7 left out, on purpose.** The reporting half already exists: `error-tracking` keeps
+    Sentry's default `GlobalHandlers`, so an uncaught error or rejection is reported whenever the
+    SDK is on. The modal half cannot be made safe from the code: the runtime fires some fifty
+    promises it never awaits (flow effects, cosmetic FX, sound fades, the win cycle), and
+    `Game.svelte`'s boundary logs a component error and plays on, so a modal on every uncaught
+    rejection would interrupt rounds that today continue.
+  - **R6 left out, on purpose.** No cap is provably above the wait it guards. `WinGate`'s inner
+    waits are already capped (outro 4 s, dismiss 10 s, an authored park 5 min); what is left open
+    there, in `FreeSpinOutroDriver` and in `Transition` is a count-up of an authored
+    `presentDuration` or a rig clip of authored length, both driven by animation frames, which stop
+    in a hidden tab while a timer cap keeps running. A cap would need each wait's real duration
+    and a frame-based clock. Still unproven that any of them strands.
+  - **Not played** in a browser or against the partner's server.
+
+- 2026-12-18 — **A boot answered by a page is a failed boot.** `requestAuthenticate` did not call
+  `httpFailure`, so an edge's 403 or challenge page at boot came back as a session with balance 0
+  and the placeholder bet ladder, with no error shown. It now returns the engine's error shape (the
+  error modal, through `Authenticate.svelte`), as a bet and an end of round already did. Gate:
+  `check:connection` §11, three new checks. Found by the runtime and publish-chain stability audit,
+  whose other findings (two rated high, neither gated) are open:
+  [report](../reports/2026-12-18-runtime-and-publish-stability.md).
+
+- 2026-12-19 — **A failed end of round reaches the player** (stability audit R2). The end round is
+  what credits the win (the `collect`), and `handleRequestEndRound` (`utils-xstate`
+  `createPrimaryMachines`) only logged a failure: the win counted up, the balance stayed at the
+  interim figure and the next bet went out over a round the server still held (on our mock that
+  bet was taken and charged). Now: the error modal, autoplay and hold-to-spin stopped, the
+  balance left alone, and the round machine still completes. In the facade, a `collect` that
+  `requestEndRound` has refused, or that a page or a 4xx answered, is no longer `SUCCESS` (it was
+  for every kind but match-3) nor an error to carry on from: the session is given up
+  (`fetcher.abandon`), so the player gets the reload overlay, no bet can follow, and the boot's
+  resume collects the round. An answer that merely carries no balance is still reported and not
+  shown. Gates: `packages/utils-xstate/collectFailure.fixture.mjs` (11 checks, under `check:all`),
+  `check:connection` §10c and §11, `match3.fixture.ts` §6b. Not played in a browser, and not
+  checked on the partner's node: a server that keeps refusing the `collect` of a round it also
+  resumes would ask for a reload after each resume.
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md): the `bookOf` kind is
   gone** — merges only once the `/admin` Book-of census is clear
   ([status/game-config](game-config.md)). `engine-layout`: `kindCapabilities().bookReveal` is the

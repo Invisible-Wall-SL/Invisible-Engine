@@ -25,12 +25,16 @@
 // straight to the bucket, no portal round trip); use this one when it can't.
 //
 // The upload is IDEMPOTENT and resumable — re-running re-PUTs and finishes the job, which is the
-// behaviour you want on a line that drops mid-matchday.
+// behaviour you want on a line that drops mid-matchday. Nothing players are served changes until
+// the commit: the portal holds the files, and the commit assembles them into a new version folder
+// and switches the game to it in one write (`src/lib/server/gameBundleRelay.ts`). A run that drops
+// leaves the live game exactly as it was.
 //
 // Auth: an admin session token, the same one the desktop launcher gets. Pass `--token`, or set
 // LAUNCHER_TOKEN, or let the script ask for your portal email + password (never echoed, never
 // stored) and mint one via POST /api/launcher/login.
 
+import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
@@ -231,8 +235,11 @@ const uploadUrl = (rel) =>
 
 let uploaded = 0;
 let sentBytes = 0;
+/** rel → MD5 hex of what was sent, so the commit checks every file is THIS build's bytes. */
+const digests = {};
 for (const [i, rel] of registerOnly ? [] : rels.entries()) {
 	const body = await readFile(absFiles[i]);
+	digests[rel] = createHash('md5').update(body).digest('hex');
 	await send(
 		uploadUrl(rel),
 		{ method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream' }, body },
@@ -253,7 +260,7 @@ console.info(
 		: `Uploaded ${uploaded} file(s), ${(sentBytes / 1024 / 1024).toFixed(1)} MB.`,
 );
 
-// ── Commit: verify + prune + merge games.json ─────────────────────────────────
+// ── Commit: assemble the version folder, verify it, switch games.json to it ───
 const commit = registerOnly
 	? null
 	: await (
@@ -262,7 +269,7 @@ const commit = registerOnly
 				{
 					method: 'POST',
 					headers: { ...auth, 'content-type': 'application/json' },
-					body: JSON.stringify({ name, protocol, files: rels }),
+					body: JSON.stringify({ name, protocol, files: rels, digests }),
 				},
 				{ label: 'commit' },
 			)
@@ -270,7 +277,8 @@ const commit = registerOnly
 if (commit) {
 	console.info(
 		`Registered '${gameKey}' in test_server/games.json ` +
-			`(${commit.files} file(s)${commit.pruned ? `, pruned ${commit.pruned} stale` : ''}).`,
+			`(${commit.files} file(s)${commit.pruned ? `, pruned ${commit.pruned} stale` : ''}` +
+			`${commit.version ? `, version ${commit.version}` : ''}).`,
 	);
 }
 

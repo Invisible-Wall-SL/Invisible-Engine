@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { FadeContainer, WinCountUpProvider } from 'components-pixi';
 	import { waitForResolve, waitForTimeout } from 'utils-shared/wait';
+	import { guardPresentationWait, presentationGuardMs } from 'utils-shared/frameWait';
 	import { roundSkip } from 'utils-shared/skipToken';
 	import { CanvasSizeRectangle } from 'components-layout';
 	import { OnMount } from 'components-shared';
@@ -146,6 +147,22 @@
 	let amount = $state(0);
 	let winLevelData = $state<WinLevelData | undefined>();
 	let oncomplete = $state(() => {});
+
+	/**
+	 * RUNAWAY GUARD on the count-up itself, the one part of the `winUpdate` wait the caps above do
+	 * not reach: they all start AFTER `startCountUp()` resolves, so a count-up that never mounts
+	 * (no win level wired, the overlay not shown) or never settles held the round with nothing to
+	 * end it but a slam, and inside an unskippable presentation not even that.
+	 *
+	 * Sized off the wait's own length, `presentDuration`, which is known when the cue arrives, and
+	 * measured in presented time (`utils-shared/frameWait`): the count is a frame-driven tween, so
+	 * the guard stands still in a hidden tab exactly as the count does. Hold-to-speed-up and a tier
+	 * step only ever shorten the count, so the authored duration is its longest.
+	 *
+	 * The guard of the win on show; an earlier call's guard still releases its own wait but leaves
+	 * this win's state alone.
+	 */
+	let countUpGuard: { settled: () => void } | undefined;
 
 	// Guards `concludePresentation` against a double conclusion (OnMount + a post-count-up tap both
 	// route through it). Reset per win alongside the count-up latch.
@@ -354,7 +371,30 @@
 			waitForPress = emitterEvent.waitForPress ?? false;
 			winState.amount = emitterEvent.amount;
 			winState.winLevelData = emitterEvent.winLevelData;
-			await waitForResolve((resolve) => (oncomplete = resolve));
+			let release = () => {};
+			const concludedWait = waitForResolve((resolve) => {
+				release = resolve;
+				oncomplete = resolve;
+			});
+			const presentDuration = emitterEvent.winLevelData?.presentDuration;
+			const guard = guardPresentationWait(presentationGuardMs(presentDuration), () => {
+				// No win level: a meter update (`updateTumbleWin`, `boardMultiplierInfo`), which
+				// nobody awaits and which mounts no count-up. Its wait ends here, quietly.
+				if (presentDuration !== undefined && guard === countUpGuard) {
+					console.warn(
+						`[WinGate] the win count-up (${presentDuration}ms) did not finish within its guard — ` +
+							'concluding the win anyway. Check that the win overlay is shown (`winShow`) before ' +
+							'`winUpdate` and that the win level is on the ladder.',
+					);
+					concluded = true;
+					winState.countUpComplete = true;
+					context.eventEmitter.broadcast({ type: 'winCountUpComplete' });
+				}
+				release();
+			});
+			if (presentDuration !== undefined) countUpGuard = guard;
+			await concludedWait;
+			guard.settled();
 		},
 	});
 </script>
@@ -378,6 +418,8 @@
 				<OnMount
 					onmount={async () => {
 						await startCountUp();
+						// Landed: everything from here on is capped by its own guard (see the caps above).
+						countUpGuard?.settled();
 						// The count-up has finished (natural or slammed). Fire `winCountUpComplete` ONCE per
 						// win, so an authored `bigWin` container's `tapToContinue` / prompt with
 						// `tapArmAfterSignal: 'winCountUpComplete'` arms only now (never before the count).

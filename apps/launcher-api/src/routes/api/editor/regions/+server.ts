@@ -15,6 +15,8 @@ import type { RequestHandler } from './$types';
  * never a 500.
  */
 export const GET: RequestHandler = async ({ url, locals, cookies }) => {
+	const reader = locals.user;
+	if (!reader) throw error(401, 'Not authenticated');
 	const { clientKey, projectKey, prefixes } = await gate(locals, cookies, {
 		tool: 'editor',
 		altTools: ['fx', 'rigger', 'flipbook', 'gameConfig', 'shaders'],
@@ -27,15 +29,15 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	const sheet = url.searchParams.get('sheet');
 	if (!sheet) throw error(400, 'missing sheet');
 	// The project's prefixes, or an atlas its doc / placed component defs reference (a shared def's
-	// art authored in another project of the client) — what the export ships, so the editor draws it.
-	await assertProjectArt(sheet, prefixes, clientKey, projectKey);
+	// art authored in another project of the client the caller may open), so the editor draws it.
+	await assertProjectArt(sheet, prefixes, clientKey, projectKey, reader);
 
 	const set = await loadRegionSet(sheet);
 
 	// Never hand back a page key the asset streamer would reject — drop it so the
 	// client falls back to per-region placeholders instead of a broken <img>.
 	const pageKey =
-		set.pageKey && (await isProjectArtAllowed(set.pageKey, prefixes, clientKey, projectKey))
+		set.pageKey && (await isProjectArtAllowed(set.pageKey, prefixes, clientKey, projectKey, reader))
 			? set.pageKey
 			: '';
 

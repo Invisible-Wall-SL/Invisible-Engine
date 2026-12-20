@@ -93,6 +93,8 @@ const stubR2 = {
 				}
 				export async function deleteObject(key) { B.delete(key); }
 				export async function deleteObjects(keys) { for (const k of keys) B.delete(k); }
+				export async function headObject() { return null; }
+				export async function copyObject() { return false; }
 			`,
 		}));
 	},

@@ -7,7 +7,11 @@ import {
 	projectClientKey,
 	projectName,
 } from '$lib/server/projects';
-import { currentPointer, readSnapshotBundle } from '$lib/server/publishedRuntime';
+import {
+	currentPointer,
+	publishedPointerExists,
+	readSnapshotBundle,
+} from '$lib/server/publishedRuntime';
 import { getRuntimeBundle } from '$lib/server/runtimeBundleCache';
 import type { RequestHandler } from './$types';
 
@@ -44,6 +48,10 @@ import type { RequestHandler } from './$types';
  *    authoring data, as every boot used to. Also `live-fallback` for a game published before
  *    snapshots existed: it keeps working exactly as before, and the log names it so it can be
  *    republished (Game Maker → Republish all creates the snapshot).
+ *
+ * A published game whose snapshot cannot be read (its pointer does not parse, or names a snapshot
+ * whose `runtime.json` is gone) is a 502, never the live assemble: that would hand players
+ * unpublished edits, past every publish gate.
  */
 const CORS_HEADERS = {
 	'Access-Control-Allow-Origin': '*',
@@ -67,10 +75,23 @@ function etagMatches(header: string | null, id: string): boolean {
 		.some((t) => t === '*' || t === `"${id}"`);
 }
 
+/** The answer to a player boot of a published game whose snapshot cannot be read. */
+function lostSnapshotResponse(projectKey: string, what: string): Response {
+	console.error(
+		`[runtime] "${projectKey}": ${what} — refusing the player boot rather than serving the LIVE ` +
+			'assemble. Republish, or roll back to a retained version, to repair.',
+	);
+	return json(
+		{ message: 'Failed to read the published game.' },
+		{ status: 502, headers: CORS_HEADERS },
+	);
+}
+
 /**
- * The published snapshot for a player boot, or null when the game has none yet. `no-cache` (not
- * `no-store`) so the browser keeps the body and revalidates it: a republish or rollback changes the
- * pointer, hence the ETag, and the very next boot gets it.
+ * The published snapshot for a player boot, or null when the game was never published as one. A
+ * game that was, and whose snapshot cannot be read, gets {@link lostSnapshotResponse}. `no-cache`
+ * (not `no-store`) so the browser keeps the body and revalidates it: a republish or rollback
+ * changes the pointer, hence the ETag, and the very next boot gets it.
  */
 async function snapshotResponse(
 	request: Request,
@@ -80,14 +101,18 @@ async function snapshotResponse(
 	token: string,
 ): Promise<Response | null> {
 	const pointer = await currentPointer(clientKey, projectKey);
-	if (!pointer) return null;
+	if (!pointer) {
+		// A pointer that exists but does not parse reads as null too: damage, not "never published".
+		return (await publishedPointerExists(clientKey, projectKey))
+			? lostSnapshotResponse(projectKey, 'its published pointer cannot be read')
+			: null;
+	}
 	const bundle = await readSnapshotBundle(clientKey, projectKey, pointer.current);
 	if (!bundle) {
-		console.error(
-			`[runtime] "${projectKey}": published pointer names snapshot ${pointer.current} but its ` +
-				'runtime.json is missing — serving the LIVE assemble instead. Republish to repair.',
+		return lostSnapshotResponse(
+			projectKey,
+			`published pointer names snapshot ${pointer.current} but its runtime.json cannot be read`,
 		);
-		return null;
 	}
 	const etag = `"${pointer.current}"`;
 	const headers = {

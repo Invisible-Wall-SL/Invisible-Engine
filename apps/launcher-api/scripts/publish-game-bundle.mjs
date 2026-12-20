@@ -240,6 +240,9 @@ for (let attempt = 1; ; attempt++) {
 		// The stamp follows the flag on EVERY publish: a build published without it is not sold a
 		// table, whatever an earlier build of the same key was (undefined is dropped by the JSON).
 		tableCapable: tableCapable ? true : undefined,
+		// This script writes the bundle IN PLACE, so the entry must stop naming a version folder a
+		// relayed publish switched it to, or the test server keeps serving that one.
+		bundleVersion: undefined,
 	};
 	const cond = etag ? { IfMatch: etag } : { IfNoneMatch: '*' };
 	try {

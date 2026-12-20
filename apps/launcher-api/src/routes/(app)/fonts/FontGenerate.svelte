@@ -8,6 +8,7 @@
 		fetchFontRecipe,
 		fitCanvasToObject,
 		loadLocalBitmapFont,
+		FontSaveError,
 		saveBitmapFont,
 		type FontRecipeDoc,
 		type FontTarget,
@@ -407,6 +408,9 @@
 			existingIds = new Set([...existingIds, saved.id]);
 			onsaved();
 		} catch (e) {
+			if (e instanceof FontSaveError && e.code === 'exists') {
+				existingIds = new Set([...existingIds, folder]);
+			}
 			saveError = e instanceof Error ? e.message : String(e);
 		} finally {
 			saving = false;

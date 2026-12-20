@@ -20,7 +20,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *
  *   POST /api/game-maker/publish
  *     { "project": "<key>", "confirmRepairRun"?: true, "allowInvalidFlow"?: true,
- *       "allowPaytableDrift"?: true }
+ *       "allowPaytableDrift"?: true, "allowClipMissing"?: true }
  *   → 200 { ok, key, url, playUrl, sounds, draftSounds, flow, featurePictures } — `draftSounds`
  *     names the shipped sounds still marked draft, a warning and never a refusal (owner,
  *     2026-11-13); `featurePictures` says whether a capture of the game's feature pictures was
@@ -28,8 +28,8 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *   → 409 { error, reason: 'repair-run-live', details: { runId, bugNumber }, canOverride: true } — a
  *     Director game repair run is changing the project (ADR-0012): publishing would ship its
  *     half-done edits. Any publisher may confirm with `confirmRepairRun: true`; it only warns.
- *   → 409 { error, reason, details, canOverride }   — blocked; `invalid-flow` and `paytable-drift` are
- *     overridable by the owner role only (`canOverride` says which applies here)
+ *   → 409 { error, reason, details, canOverride }   — blocked; `invalid-flow`, `paytable-drift` and
+ *     `clip-missing` are overridable by the owner role only (`canOverride` says which applies here)
  */
 export const POST: RequestHandler = async ({ request, locals, url, cookies }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
@@ -41,6 +41,7 @@ export const POST: RequestHandler = async ({ request, locals, url, cookies }) =>
 		project?: unknown;
 		allowInvalidFlow?: unknown;
 		allowPaytableDrift?: unknown;
+		allowClipMissing?: unknown;
 		confirmRepairRun?: unknown;
 	};
 	try {
@@ -93,12 +94,22 @@ export const POST: RequestHandler = async ({ request, locals, url, cookies }) =>
 		);
 	}
 	const allowPaytableDrift = body.allowPaytableDrift === true;
+	// A flipbook clip short of frames plays a wrong animation that looks right: the same owner-only
+	// override.
+	if (body.allowClipMissing === true && !isOwner) {
+		return json(
+			{ error: 'Only an admin can publish a game whose flipbook clips are missing frames.' },
+			{ status: 403, headers: NO_STORE },
+		);
+	}
+	const allowClipMissing = body.allowClipMissing === true;
 
 	try {
 		// The runtime fetches its authoring data back from THIS launcher's origin.
 		const result = await publishGame(project, url.origin, {
 			allowInvalidFlow,
 			allowPaytableDrift,
+			allowClipMissing,
 			by: locals.user.email,
 			userId: locals.user.id,
 		});
@@ -120,7 +131,11 @@ export const POST: RequestHandler = async ({ request, locals, url, cookies }) =>
 			// `reason` + `details` so the UI can tell an overridable refusal (a flow error, for the owner)
 			// from a final one (a game with its own desktop build, which overwriting would destroy) — and
 			// can list the errors instead of saying "something".
-			const canOverride = (e.reason === 'invalid-flow' || e.reason === 'paytable-drift') && isOwner;
+			const canOverride =
+				(e.reason === 'invalid-flow' ||
+					e.reason === 'paytable-drift' ||
+					e.reason === 'clip-missing') &&
+				isOwner;
 			return json(
 				{ error: e.message, reason: e.reason, details: e.details, canOverride },
 				{ status: 409, headers: NO_STORE },

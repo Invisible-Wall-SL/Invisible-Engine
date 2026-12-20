@@ -1,5 +1,6 @@
 import { stateBet, stateUi } from 'state-shared';
 import { createPlayBookUtils, type BookEventHandlerMap } from 'utils-book';
+import { roundBeat } from 'utils-shared/roundWatchdog';
 import { sequence } from 'utils-shared/sequence';
 import { roundSkip } from 'utils-shared/skipToken';
 
@@ -328,6 +329,8 @@ export function createPlayBook<TWins>(deps: PlayBookDeps<TWins>) {
 		// `finally` still pops the book's LAST spin, which no board change follows. A no-op for every
 		// other event, and one boolean read with the switch off.
 		await sequence(bookEvents, async (bookEvent) => {
+			// The round watchdog's step: the count of how long nothing has moved starts again here.
+			roundBeat(bookEvent.type);
 			await explodeWinnersBeforeBoardChange(bookEvent);
 			const hold = holdBeforeEvent?.(bookEvent);
 			if (hold) await hold;

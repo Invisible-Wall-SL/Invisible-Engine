@@ -48,6 +48,8 @@
 
 import {
 	SUB,
+	cinematicBackupsPrefix,
+	clipBackupsPrefix,
 	componentDefaultsBackupsPrefix,
 	editorDocBackupTarget,
 	flowV2DocBackupTarget,
@@ -55,6 +57,7 @@ import {
 	gameConfigDocBackupTarget,
 	infoShotCapturesPrefix,
 	localizationDocBackupTarget,
+	projectComponentBackupsPrefix,
 	projectPrefix,
 	r2Slug,
 	shaderBackupsPrefix,
@@ -170,8 +173,11 @@ export async function planDuplicate(
 		.map((target) => target(source.clientKey, source.projectKey).prefix)
 		.concat(
 			componentDefaultsBackupsPrefix(source.projectKey),
+			projectComponentBackupsPrefix(source.projectKey),
 			shaderBackupsPrefix(source.clientKey, source.projectKey),
 			fxBackupsPrefix(source.clientKey, source.projectKey),
+			clipBackupsPrefix(source.clientKey, source.projectKey),
+			cinematicBackupsPrefix(source.clientKey, source.projectKey),
 			`${SUB.published(source.clientKey, source.projectKey)}/`,
 			`${SUB.director(source.clientKey, source.projectKey)}/`,
 			`${SUB.perf(source.clientKey, source.projectKey)}/`,
