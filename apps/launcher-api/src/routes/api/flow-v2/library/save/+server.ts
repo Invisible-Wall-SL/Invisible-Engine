@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { isFlowV2Library, saveFlowV2Library } from '$lib/server/flowV2LibraryStorage';
 import { conflictResponse } from '$lib/server/conflict';
 import { jsonObjectOrNull } from '$lib/server/http';
+import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
 import { gate } from '$lib/server/toolScope';
 import { writeBaseEtagJson } from '$lib/server/writeGuard';
 import type { RequestHandler } from './$types';
@@ -11,11 +12,11 @@ import type { RequestHandler } from './$types';
  * `_shared/flow-v2/functions.json` (see `FLOW_V2_LIBRARY_KEY`). Mirrors `/api/flow-v2/save`
  * for auth: the shared `gate` 401s when unauthenticated and 403s unless the user is entitled
  * to the `flow` tool (`/flow-v2` is a dev route with no registry entry, so it reuses v1 Flow's
- * entitlement).
+ * entitlement). The library is every project's, so the write also needs the `componentPublish`
+ * capability (`requireSharedLibraryWrite`); reading it needs the tool alone.
  *
  * Unlike the project save this key is FIXED — there is no user-supplied path, so no injection
- * surface; the gate here purely gates that the caller MAY use Flow before writing the shared
- * library. The body is shape-checked as a v2 `FunctionLibraryDoc` server-side so a malformed
+ * surface. The body is shape-checked as a v2 `FunctionLibraryDoc` server-side so a malformed
  * body can never corrupt the stored library.
  *
  * Because the key is GLOBAL, the `baseEtag` guard here is the ONLY thing standing between
@@ -31,6 +32,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		tool: 'flow',
 		forbiddenMessage: 'Your role does not have access to Invisible Flow.',
 	});
+	await requireSharedLibraryWrite(locals.user!, 'the shared function library');
 
 	const body = await jsonObjectOrNull(request);
 	if (!body || !isFlowV2Library(body.library)) {

@@ -2,11 +2,13 @@ import { error, json } from '@sveltejs/kit';
 import { requireEditorAccess } from '$lib/server/editorAccess';
 import { conflictResponse } from '$lib/server/conflict';
 import { readJson } from '$lib/server/http';
+import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
 import { type CustomKind, loadKind, saveKind } from '$lib/server/kindStorage';
 import type { RequestHandler } from './$types';
 
 /*
- * Gated on the `editor` tool alone, like templates: custom kinds are GLOBAL under
+ * Like templates: reads are gated on the `editor` tool, and a save also needs the
+ * `componentPublish` capability (`requireSharedLibraryWrite`). Custom kinds are GLOBAL under
  * `_shared/editor-kinds/` (§21.2), with NO project scope.
  */
 
@@ -30,7 +32,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
  * Body: `{ id, name, doc, overwrite? }`.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
-	await requireEditorAccess(locals);
+	const user = await requireEditorAccess(locals);
+	await requireSharedLibraryWrite(user, 'the shared game kinds');
 	const body = await readJson(request, 'Invalid JSON body.');
 	const overwrite = isRecord(body) && body.overwrite === true;
 	try {
