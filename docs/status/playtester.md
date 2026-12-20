@@ -103,7 +103,7 @@ gap is closed by the headless real-clock path (2026-09-28, see Current state).
 - 2026-12-20 — **The stand-in games played on main 4a1ff53 after the PR-01 audit fixes (headless
   shell, determinism clock, no R2).** The current-games screen scripts on main's runtime alone: 8
   slot stand-ins, 42 units, every screen reached, 0 errors, 0 stalls. `sample-play.mjs` on
-  `cg-lines`, `cg-book`, `cg-hw-classic`, `cg-cluster`, `cg-scatter` and `cg-ways`: 49 rounds played,
+  `cg-lines`, `cg-book`, `cg-hw-classic`, `cg-cluster`, `cg-scatter` and `cg-ways`: 48 rounds played,
   the money exact on every one, the HUD win exact except the documented reload during the
   presentation (it reads 0), and a dropped connection (`cutAfterPlays`) resumed on lines, Book-of,
   Hold and Win and ways at the same `seq` / `gid` with one `collect`. No bug found. `sample-play.mjs`
