@@ -39,6 +39,8 @@ class FakeR2:
         have = self.objects.get(key)
         if if_match is not None and (have is None or have[1] != if_match):
             raise Conflict(f"if_match {if_match!r} did not match")
+        if if_none_match == "*" and have is not None:
+            raise Conflict("if_none_match: the object exists")
         self.n += 1
         etag = f'"etag{self.n}"'
         self.objects[key] = (body, etag)
@@ -148,6 +150,16 @@ try:
     check("a stale compare-and-swap is refused", False, "no Conflict raised")
 except Conflict:
     check("a stale compare-and-swap is refused", True)
+
+# An editor that opened before any taxonomy existed holds no etag: its save is a create.
+before = st.load()
+for label, stale in (("no etag", None), ("an empty etag", "")):
+    try:
+        st.save(GOOD + "\n# from a tab that saw nothing\n", if_match=stale)
+        check(f"a save with {label} does not replace a stored taxonomy", False, "no Conflict")
+    except Conflict:
+        check(f"a save with {label} does not replace a stored taxonomy", True)
+check("...and the stored taxonomy is untouched", st.load() == before)
 
 
 # --- inject ----------------------------------------------------------------------

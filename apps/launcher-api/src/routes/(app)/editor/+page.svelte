@@ -1809,11 +1809,14 @@
 		};
 		try {
 			let res = await postKind({ id, name, doc });
-			if (res.status === 409) {
-				// The id is taken — kinds are GLOBAL and the id comes from the name, so this
-				// is very likely someone ELSE's kind. Confirm before replacing it; the old
-				// code would have overwritten it silently.
-				const body = (await res.json().catch(() => ({}))) as { message?: string };
+			// The id is taken — kinds are GLOBAL and the id comes from the name, so this is very
+			// likely someone ELSE's kind. Each confirm replaces only the version it was asked about
+			// (the 409's `etag`); a kind saved again meanwhile asks again.
+			while (res.status === 409) {
+				const body = (await res.json().catch(() => ({}))) as {
+					message?: string;
+					etag?: string | null;
+				};
 				const msg = body.message ?? `A game kind "${id}" already exists.`;
 				const overwrite = await askConfirm({
 					title: 'Overwrite that game kind?',
@@ -1822,7 +1825,7 @@
 					danger: true,
 				});
 				if (!overwrite) return;
-				res = await postKind({ id, name, doc, overwrite: true });
+				res = await postKind({ id, name, doc, baseEtag: body.etag ?? null });
 			}
 			if (!res.ok) {
 				let msg = `Save failed (${res.status}).`;

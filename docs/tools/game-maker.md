@@ -861,8 +861,8 @@ when a republish would pick up newer engine code.
 
 After an engine release, every published game is stale at once, and pressing
 **Republish + Reconcile** on each row in turn is the chore this replaces. The
-**Your projects** header carries two bulk buttons (the same `gamePublish` gate as
-Publish itself):
+**Your projects** header carries two bulk buttons (the same gate as Publish itself:
+`gamePublish` and the Game Maker tool):
 
 - **Republish N stale games** — appears only while at least one game shows the
   amber badge. It runs the exact same publish flow, once per stale game.
@@ -878,7 +878,9 @@ republished · skipped · failed_), and who started it. Because the work is a
 background job you can **leave the page** — come back and the panel re-attaches to
 the run in progress. **Stop after this game** ends the run cleanly: the game being
 published finishes (a half-written publish would half-register a game), and the
-rest stay queued.
+rest stay queued. Only the person who started the run, or an admin, can stop it.
+Someone else's run shows you the games of projects you can open; the rest are a
+count (_N more in projects you cannot open_).
 
 Games that have their own desktop build are **skipped** with the reason shown,
 never overwritten — so are games whose flow has validation errors (a bulk run

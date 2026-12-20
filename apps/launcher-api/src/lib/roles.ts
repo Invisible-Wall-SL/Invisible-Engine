@@ -975,7 +975,9 @@ export function roleHasTool(
 /**
  * Effective state of a managed capability (e.g. `adminPanel`) for a role + its
  * role/user overrides. The `admin` role always keeps `adminPanel` — a revoke row
- * is ignored — so admins can never be locked out of `/admin`.
+ * is ignored — so admins can never be locked out of `/admin`. `adminPanel` is also
+ * per role only: a per-user row never grants or revokes it, so every caller, with or
+ * without the user's overrides, gets the answer the `/admin` gate gives.
  */
 export function roleHasCapability(
 	role: Role,
@@ -986,7 +988,7 @@ export function roleHasCapability(
 	if (key === ADMIN_PANEL_CAPABILITY && role === 'admin') return true;
 	let granted = capabilityDefault(role, key);
 	if (key in roleOverrides) granted = roleOverrides[key];
-	if (key in userOverrides) granted = userOverrides[key];
+	if (key in userOverrides && key !== ADMIN_PANEL_CAPABILITY) granted = userOverrides[key];
 	return granted;
 }
 

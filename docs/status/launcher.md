@@ -101,6 +101,33 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-21 — **The low items of the permissions audit** (2026-12-18: A7, A8, A9, four of C5, and
+  C6 read). One gate for all of it, over the real handlers: `check:audit-low-items` (85 checks,
+  each fix mutation-checked); the shader delete is in `check:shader-pipeline`.
+  - **Bulk republish (A7).** There is one job for the studio. Every answer that carries it is now
+    cut to the caller: the games of projects they can open, the counts from those, the rest as
+    `hidden`; an admin sees all. `DELETE` is a 403 unless the caller started the run or is an
+    admin, and the page offers **Stop after this game** to those only.
+  - **Game Maker's publish actions need the Game Maker tool (A8).** `api/game-maker/{publish,
+    publish-all,rollback,partner,partner-share}` gate on `canPublishFromGameMaker`
+    (`$lib/server/gameMakerAccess.ts`): the `gameMaker` tool and `gamePublish`. A publisher whose
+    Game Maker was revoked is refused. The only caller of these routes is the Game Maker page;
+    the desktop publish chain (`/api/launcher/*`) needs no tool and is unchanged.
+  - **`adminPanel` is per role everywhere (A9).** `roleHasCapability` ignores a per-user row for
+    it, which is what `requireAdminPanel` already did and what Admin › Users enforces
+    (`USER_CAPABILITIES`). The layout's `canAdmin` and Game Maker's cache-purge link now match the
+    gate. No one gains or loses the panel.
+  - **Lost updates (C5).** A custom game kind is replaced only as the version the author
+    confirmed: the 409 carries the stored `etag`, the confirm sends it back as `baseEtag`, and a
+    kind saved again meanwhile asks again (`overwrite: true` is gone). The Rigger's module set is
+    written under `If-Match` of the `template.json` the request read (409 "Apply the module choice
+    again"). A shader delete needs `baseEtag` or `force` like `api/fx/delete`; list rows carry the
+    stored `etag` of the project's own graphs, and a 409 asks "Delete anyway?".
+  - **File browser (C6).** Upload over an existing name is intended. A move or rename onto an
+    existing key is now a 409 that changes nothing (detail: [ftp-browser](ftp-browser.md)).
+  - **Still open:** the Atlas blueprint publish and rescan blind writes (C5,
+    `services/atlas-tool/ui_server.py`); whether the file browser should refuse writes into the
+    tools' doc folders (C6, owner decision). Both are in the report's rows.
 - 2026-12-20 — **Writing or deleting a studio-shared library needs `componentPublish`**
   (permissions audit 2026-12-18, A5; owner decision 20 Dec 2026: the existing capability, default
   holders). Editor templates and custom kinds, the Rigger's rig, animation and rig-template

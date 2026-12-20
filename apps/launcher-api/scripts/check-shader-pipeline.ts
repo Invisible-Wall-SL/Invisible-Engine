@@ -528,7 +528,36 @@ check(
 		[200, 3, costs.slice(1).map((c) => c.id)],
 	);
 }
-const deleted = await call(deleteRoute.POST, { body: { id: 'Pulse Tint', projectKey: PROJECT } });
+{
+	const key = `${projectDir}pulse_tint.json`;
+	const del = (guard: object) =>
+		call(deleteRoute.POST, { body: { id: 'Pulse Tint', projectKey: PROJECT, ...guard } });
+	const listed = (await storage.listShaders(CLIENT, PROJECT)).find((r) => r.id === 'pulse_tint');
+	check(
+		"the list names the stored version of the project's own graph, never a shared one's",
+		[
+			listed?.etag,
+			(await storage.listShaders(CLIENT, PROJECT)).filter((r) => r.shared && r.etag).length,
+		],
+		[R2.get(key)!.etag, 0],
+	);
+	check(
+		'a delete that names no version is a 400, and so is "it did not exist"',
+		[(await del({})).status, (await del({ baseEtag: null })).status, R2.has(key)],
+		[400, 400, true],
+	);
+	// A colleague saves the graph after this tab listed it.
+	put(key, R2.get(key)!.body);
+	const stale = await del({ baseEtag: listed?.etag });
+	check(
+		'a delete of a version someone has saved over is a 409 and deletes nothing',
+		[stale.status, stale.body.error, R2.has(key)],
+		[409, 'conflict', true],
+	);
+}
+const deleted = await call(deleteRoute.POST, {
+	body: { id: 'Pulse Tint', projectKey: PROJECT, force: true },
+});
 check(
 	'delete removes the project graph',
 	[deleted.status, R2.has(`${projectDir}pulse_tint.json`)],
