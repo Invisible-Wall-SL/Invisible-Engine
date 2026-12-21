@@ -18,8 +18,7 @@
 	 * THE CODED ENHANCEMENT DIAL at its own origin (Phase 14b): a round plate with the enhancement's
 	 * name, dim while it is `off`, lit gold `on`, flashing with what it adds while `hit` ("+$5.00",
 	 * "×3"), and crossed out with a red X on a `miss`. It registers the dial's anchor, so a hit's beam
-	 * leaves from it. Drawn by the coded dials row (`EnhancementDials`) and by an authored dial's part
-	 * with nothing inside (`EnhancementDialPart`).
+	 * leaves from it. Drawn by an authored dial's part with nothing inside (`EnhancementDialPart`).
 	 */
 	const SIZE = SYMBOL_SIZE * 0.62;
 	const LOOK: Record<

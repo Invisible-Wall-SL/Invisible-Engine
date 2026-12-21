@@ -8,11 +8,11 @@
 	import { configuredMeters, meterAnchor, potMeterMountKey } from '../game/holdAndWinMeters.svelte';
 
 	/**
-	 * The `potMeter` component's coded part: the pot of the meter its `meter` param names, drawn by the
-	 * same `HoldAndWinPot` as the coded pots — the same level (`meter.<id>.level`, a beat's pinned
+	 * The `potMeter` component's coded part: the pot of the meter its `meter` param names, drawn by
+	 * `HoldAndWinPot` — its level (`meter.<id>.level`, a beat's pinned
 	 * value while a special flies), size steps, pulse and `meter:<id>` flight anchor — at the instance's
-	 * position. While one is mounted the coded pots step aside (`HoldAndWinPots`). A meter the Game
-	 * Config does not declare draws nothing.
+	 * position. A meter the Game Config does not declare draws nothing, and a meter with no Pot Meter
+	 * on screen shows nowhere.
 	 *
 	 * Skinnable (Phase 12c): the instance's art params dress the pot, and the nodes the author put
 	 * inside this part arrive as `skin` and draw in the pot's place — the anchor, level, stages,
@@ -20,8 +20,8 @@
 	 *
 	 * A STAND-IN (`standIn`, mounted by `<ComponentInstance>` when the author deleted this part from a
 	 * def that `standsFor` it) draws no pot: the author's own nodes are the pot. It still counts in
-	 * and registers the `meter:<id>` anchor on the instance, so the coded pot steps aside and the
-	 * specials fly to the centre of the author's art.
+	 * and registers the `meter:<id>` anchor on the instance, so the specials fly to the centre of the
+	 * author's art.
 	 */
 	// The instance's params, else the bind's own props (a bare scene `bind` sets them there).
 	const {
@@ -42,7 +42,7 @@
 	});
 	const meters = $derived(configuredMeters());
 	const index = $derived(meters.findIndex((meter) => meter.id === meterId));
-	// Count this meter's pot in only while it draws one, so the coded pots step aside per meter —
+	// Count this meter's pot in only while it draws one —
 	// untracked: counting in reads the count it writes, which would re-run this effect forever.
 	$effect(() => {
 		if (index < 0) return;

@@ -914,14 +914,6 @@ Hold and Win beats prints copy.
 
 ## Open items / next
 
-- **No built-in Hold and Win pieces (owner, 2026-12-18: "nothing hard coded").** Step 1 is built:
-  the Scene Editor counts every piece the game draws in code because the layout lacks its screen,
-  and **Add to layout** adds them (Recent changes 2026-12-18). Step 2, once every Hold and Win game
-  carries its screens (open each in `/editor`, Add to layout, publish): delete the coded fallbacks
-  (`RespinCounter`, `HoldAndWinBanner`, the pots, letters, wheel, dials, locked-cell plate, flight
-  label, coin-board pieces) so a piece with no screen draws nothing. Doing step 2 first would strip
-  the counter and banners from every live game that lacks the screens.
-
 - **Expanding respin board — authoring controls (plan 2026-11-13, session "H&W expanding board
   authoring"; Getting Hot 3 → 5 rows).** Four gaps, in priority order. All four are built (Recent
   changes 2026-11-13); 3–4 are not played in a browser yet (Owner checklist 17).
@@ -1184,6 +1176,26 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-19 — **The game draws no Hold and Win piece of its own** (owner: "nothing hard coded";
+  the owner accepted that games without the screens lose those pieces). Deleted the coded fallbacks that
+  drew while a layout lacked a piece's screen: `RespinCounter`, `HoldAndWinBanner` (every banner
+  kind), `HoldAndWinPots`, `EnhancementDials`, `HoldAndWinLetters`, `HoldAndWinWheel`,
+  `CoinBoardLinesSelector`, and the coded branches of the locked-cell plate, a coin board's inactive
+  cells, ×N marks and line overlay, and the flights' "+N" label. Each now draws only from its Scene
+  Editor screen (an authored component, or its template's plain nodes); with none it shows nowhere,
+  and a beat keeps its timing. The parts' art an authored component draws (`RespinCounterArt`,
+  `HoldAndWinPot`, `HoldAndWinLetter`, `HoldAndWinWheelArt`, `EnhancementDialArt`) stays.
+  - Gone with them: `pieceRemoved` / `bannerRemoved` / `bannerScreen` (`apps/lines`),
+    `pieceScreenRemoved`, `bannerScreenRemoved`, `bannerScreenFor`, `HoldAndWinPiece` and
+    `linesSelectorSpot` (`engine-layout`), and the two "as it ships (coded)" stories.
+    `LayoutDoc.removedScreens` stays: the editor no longer offers a deleted screen back.
+  - Editor: the warning added on 2026-12-18 now reads "N Hold and Win pieces have no screen, so they
+    show nowhere"; `missingBuiltInScreens` is `missingHoldAndWinScreens`.
+  - **Owed (owner):** open every Hold and Win game in `/editor`, press **Add to layout**, publish.
+    Until then a game without the screens shows no counter, banners, pots or letters.
+  - Gates re-pointed: `check-respin-counter-text.ts` (no counter drawn in code),
+    `respinBoardKeep.fixture.ts`, `removedScreens.fixture.ts`, `test-hold-and-win-template.mjs`,
+    `test-coin-board-template.mjs`.
 - 2026-12-18 — **The Scene Editor shows the Hold and Win pieces the game draws built in.** Owner
   report: a "4 RESPINS" counter showed in play with no screen for it in `/editor`. Its layout lacked
   the `respinCounter` screen, so `RespinCounter.svelte` drew the coded default. New

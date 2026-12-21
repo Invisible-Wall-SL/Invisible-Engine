@@ -10,7 +10,7 @@ type Handlers = Parameters<typeof eventEmitter.subscribe>[0];
  * The FEATURE-PART signals (`docs/design/hold-and-win.md` §8, Phase 12a) — the engine's own Hold and
  * Win beats, and the operator platform's jackpot, reaching component cues and `hiddenUntilSignal`
  * gates with no Flow wiring. Each rides a cue the beat already broadcasts (`RespinBoard.svelte`,
- * `HoldAndWinBanner.svelte`, the flights) and passes on the cue's `scope`: a fire about ONE pot, tier
+ * the banner beats, the flights) and passes on the cue's `scope`: a fire about ONE pot, tier
  * or column reaches only the component instances scoped to it, so a frog authored once inside the Pot
  * component celebrates on the pot that activated. The catalog side (names, labels, what each is scoped
  * by) is `engine-layout`'s `ENGINE_SIGNAL_CATALOG`.

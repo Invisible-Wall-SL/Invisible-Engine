@@ -29,7 +29,7 @@
 		findUnfilledRequiredSlots,
 		getFullSceneSet,
 		isSelfMountedBannerScreen,
-		missingBuiltInScreens,
+		missingHoldAndWinScreens,
 		withRemovedScreen,
 		mergeMissingScreens,
 		expandingBoardReserved,
@@ -1922,10 +1922,10 @@
 		),
 	);
 
-	/** The Hold and Win pieces the game draws built in because this layout has no screen for them
-	 *  (a screen the author deleted is left out: its built-in stays off). */
-	const builtInScreens = $derived.by(() =>
-		missingBuiltInScreens(
+	/** The Hold and Win pieces and popups that show nowhere because this layout has no screen for
+	 *  them (a screen the author deleted is left out). */
+	const missingHwScreens = $derived.by(() =>
+		missingHoldAndWinScreens(
 			getFullSceneSet(projectGameType, sceneSetOptions)?.scenes ?? [],
 			scenes,
 			removedScreens,
@@ -3894,23 +3894,23 @@
 					</PanelSection>
 				{/if}
 				<PanelSection id="screens" title="Screens" count={sceneCount}>
-					{#if builtInScreens.length > 0}
-						<div class="cs-warn builtin-warn">
+					{#if missingHwScreens.length > 0}
+						<div class="cs-warn hw-missing-warn">
 							<p class="cs-warn-text">
-								<strong>{builtInScreens.length}</strong>
-								{builtInScreens.length === 1 ? 'piece draws' : 'pieces draw'} built in: this layout has
-								no screen for {builtInScreens.length === 1 ? 'it' : 'them'}.
+								<strong>{missingHwScreens.length}</strong>
+								Hold and Win {missingHwScreens.length === 1 ? 'piece has' : 'pieces have'} no screen,
+								so {missingHwScreens.length === 1 ? 'it shows' : 'they show'} nowhere in the game.
 								<InfoTip>
-									The game draws these with its own code until they are screens here:
-									{builtInScreens.map((scene) => scene.name || scene.id).join(', ')}. Adding them
-									changes nothing in play (each starts as the built-in, drawn exactly); then restyle
-									or delete them like any other screen. A deleted one stays off.
+									The game draws a Hold and Win piece or popup only from its screen here:
+									{missingHwScreens.map((scene) => scene.name || scene.id).join(', ')}. Add to
+									layout gives each its template look; restyle them, or delete the ones you don't
+									want (a deleted one is not offered again).
 								</InfoTip>
 							</p>
 							<button
 								type="button"
 								class="cs-warn-fix"
-								onclick={() => addMissingScreens(builtInScreens)}
+								onclick={() => addMissingScreens(missingHwScreens)}
 							>
 								Add to layout
 							</button>
@@ -5817,7 +5817,7 @@
 		border-radius: 8px;
 		background: #1c1810;
 	}
-	.builtin-warn {
+	.hw-missing-warn {
 		margin: 0 0 8px;
 	}
 	.cs-warn-text {

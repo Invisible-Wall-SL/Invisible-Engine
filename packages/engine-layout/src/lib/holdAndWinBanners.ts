@@ -1,10 +1,9 @@
 /**
- * THE AUTHORED SCREENS OF THE HOLD AND WIN BANNER — the one coded banner (`apps/lines`
- * `HoldAndWinBanner.svelte`) every Hold and Win beat announces itself with, and the operator platform
- * jackpot's celebration too. Each banner kind has screens that draw it instead; while one of them is
- * MOUNTED (for a mode screen, the active respin mode's copy) the coded banner steps aside and that
- * screen draws it, so the two never draw together. A kind lists its screens in preference order: the
- * first one mounted draws it.
+ * THE SCREENS OF THE HOLD AND WIN BANNER — what every Hold and Win beat announces itself with, and
+ * the operator platform jackpot's celebration too. Only these screens draw a banner: a kind with
+ * none of its screens in the layout shows nothing, and the beat keeps its timing. A kind lists its
+ * screens in preference order: the first one mounted (for a mode screen, the active respin mode's
+ * copy) draws it.
  */
 export const HOLD_AND_WIN_BANNER_SCREENS = {
 	luckySpin: ['luckySpin'],
@@ -33,8 +32,7 @@ export const HOLD_AND_WIN_BANNER_SCREENS = {
 
 /**
  * The cue the game fires each time a banner goes up, a banner replacing one still up included. A
- * banner screen's entrance (the template's Pop in) plays on it, as the coded banner pops on every
- * new banner.
+ * banner screen's entrance (the template's Pop in) plays on it.
  */
 export const HOLD_AND_WIN_BANNER_CUE = 'holdAndWinBanner';
 
@@ -73,8 +71,7 @@ export const HOLD_AND_WIN_BANNER_SHOW_SOURCES = {
  * any author screen, and under a driven flow that never shows one (a flow that shows it owns it).
  * Each is gated on its own source, so it draws exactly while its banner is up: putting art on one is
  * the whole job, with no flow wiring. The Lucky Spin and jackpot-win screens and the intro and
- * outro tap screens are not here: they stay a flow's to show around their beat, so a project that
- * has one its flow never shows keeps the coded banner it plays today.
+ * outro tap screens are not here: they stay a flow's to show around their beat.
  */
 export const SELF_MOUNTED_BANNER_SCREENS: readonly string[] = [
 	'platformJackpotBanner',
@@ -97,18 +94,6 @@ export const SELF_MOUNTED_BANNER_SCREENS: readonly string[] = [
 ];
 
 /**
- * The screen that draws a `kind` banner: the first of its screens that `mounted` says is up, else
- * `undefined` (the coded banner draws it).
- */
-export const bannerScreenFor = (
-	kind: HoldAndWinBannerKind,
-	mounted: (screen: string) => boolean,
-): string | undefined => {
-	const screens: readonly string[] = HOLD_AND_WIN_BANNER_SCREENS[kind];
-	return screens.find(mounted);
-};
-
-/**
  * Is `screen`'s visibility source on while a `kind` banner is up? When `screen` draws that kind and
  * no screen the kind prefers over it is mounted. It does not ask whether `screen` itself is mounted,
  * so a component elsewhere gated on the source shows with the banner.
@@ -125,8 +110,8 @@ export const bannerScreenShows = (
 
 /**
  * Is `scene` a self-mounted banner screen, or a respin mode's copy of one? A new game's scaffold
- * carries every one (each draws the built-in banner exactly); the bulk "add screens" actions leave
- * them out, so an older game keeps the built-in banner until an author adds a popup's screen.
+ * carries every one; "Add missing screens" leaves them out (the Screens panel's Add to layout and
+ * Banner screen ▸ add them).
  */
 export const isSelfMountedBannerScreen = (scene: { id: string; modeId?: string }): boolean =>
 	SELF_MOUNTED_BANNER_SCREENS.some(
@@ -134,26 +119,8 @@ export const isSelfMountedBannerScreen = (scene: { id: string; modeId?: string }
 	);
 
 /**
- * Did the author delete every screen that draws a `kind` banner (`LayoutDoc.removedScreens`)? Then
- * the built-in banner does not draw it either: the beat keeps its timing and shows nothing. `mode`
- * is the respin mode playing now, whose copy of a screen is `<screen>-<mode>`. Ask it only when no
- * screen for the kind is mounted ({@link bannerScreenFor}).
- */
-export const bannerScreenRemoved = (
-	kind: HoldAndWinBannerKind,
-	removed: readonly string[],
-	mode?: string,
-): boolean => {
-	if (removed.length === 0) return false;
-	const screens: readonly string[] = HOLD_AND_WIN_BANNER_SCREENS[kind];
-	return screens.some(
-		(id) => removed.includes(id) || (mode !== undefined && removed.includes(`${id}-${mode}`)),
-	);
-};
-
-/**
- * The coded Hold and Win pieces that step aside for an authored twin, by the template screen that
- * places the twin: the respin counter, the column letters, the wheel, the locked cells' plate and
+ * The Hold and Win pieces only a Scene Editor screen draws, by the template screen that places
+ * each: the respin counter, the column letters, the wheel, the locked cells' plate and
  * the flights' "+N" label (mode screens), the enhancement dials and the pots (base screens), and a
  * coin board's line overlay, ×N marks, inactive cells and lines selector (its base screens).
  */
@@ -170,8 +137,6 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 	inactiveCells: 'inactiveCells',
 	linesSelector: 'linesSelector',
 } as const;
-
-export type HoldAndWinPiece = keyof typeof HOLD_AND_WIN_PIECE_SCREENS;
 
 /**
  * The piece screens that only PLACE a piece the board stamps cell by cell (a Locked Row, Line
@@ -195,25 +160,13 @@ export const SELF_MOUNTED_PIECE_SCREENS: readonly string[] = [
 	HOLD_AND_WIN_PIECE_SCREENS.linesSelector,
 ];
 
-/**
- * Did the author delete the screen that carries `piece` (for a mode screen, its copy for respin
- * mode `mode` or the original)? Then the coded piece stays off as well.
- */
-export const pieceScreenRemoved = (
-	piece: HoldAndWinPiece,
-	removed: readonly string[],
-	mode?: string,
-): boolean => {
-	const id = HOLD_AND_WIN_PIECE_SCREENS[piece];
-	return removed.includes(id) || (mode !== undefined && removed.includes(`${id}-${mode}`));
-};
-
 const isScreen = (scene: { id: string; modeId?: string }, id: string): boolean =>
 	scene.id === id || (scene.modeId !== undefined && scene.id === `${id}-${scene.modeId}`);
 
 /**
- * Does the engine draw a built-in in `scene`'s place when the layout lacks it? Deleting such a
- * screen in the Scene Editor records it in `LayoutDoc.removedScreens`, so the built-in stays off.
+ * Is `scene` a Hold and Win banner or piece screen — one whose beat or piece draws nowhere when the
+ * layout lacks it? Deleting such a screen in the Scene Editor records it in
+ * `LayoutDoc.removedScreens`, so the editor stops offering it back.
  */
 export const screenHasBuiltIn = (scene: { id: string; modeId?: string }): boolean =>
 	Object.values(HOLD_AND_WIN_BANNER_SCREENS).some((screens) =>
@@ -221,12 +174,11 @@ export const screenHasBuiltIn = (scene: { id: string; modeId?: string }): boolea
 	) || Object.values(HOLD_AND_WIN_PIECE_SCREENS).some((id) => isScreen(scene, id));
 
 /**
- * The screens of the game's full set (`full`) the engine draws a built-in for because the layout
- * lacks them: each has a built-in twin, is not in `scenes`, and was not deleted by the author
- * (`removed`, whose built-in already stays off). Adding them puts every Hold and Win piece the game
- * draws in the Scene Editor, each drawing the built-in exactly.
+ * The Hold and Win screens of the game's full set (`full`) the layout lacks, so their piece or banner
+ * shows nowhere: each is in neither `scenes` nor `removed` (the ones the author deleted on purpose).
+ * Adding them gives every piece its template look, in the Scene Editor.
  */
-export const missingBuiltInScreens = <T extends { id: string; modeId?: string }>(
+export const missingHoldAndWinScreens = <T extends { id: string; modeId?: string }>(
 	full: readonly T[],
 	scenes: readonly { id: string }[],
 	removed: readonly string[],
@@ -238,7 +190,7 @@ export const missingBuiltInScreens = <T extends { id: string; modeId?: string }>
 			!scenes.some((scene) => scene.id === ref.id),
 	);
 
-/** `removed` plus `deleted` when it has a built-in twin; the list a delete writes. */
+/** `removed` plus `deleted` when it is a Hold and Win screen; the list a delete writes. */
 export const withRemovedScreen = (
 	removed: readonly string[],
 	deleted: { id: string; modeId?: string },

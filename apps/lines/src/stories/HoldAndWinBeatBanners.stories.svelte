@@ -22,7 +22,6 @@
 	import { LayoutNodeView } from 'engine-layout/svelte';
 	import { App, Container, Rectangle } from 'pixi-svelte';
 
-	import HoldAndWinBanner from '../components/HoldAndWinBanner.svelte';
 	import { getContext, setContext } from '../game/context';
 	import type { HoldAndWinBannerView } from '../game/holdAndWinBanner.svelte';
 	import { showHoldAndWinBanner, stateHoldAndWinBanner } from '../game/holdAndWinBanner.svelte';
@@ -31,9 +30,8 @@
 	const context = getContext();
 
 	/**
-	 * The four beat banners, each as the coded banner draws it and as the template's screen draws
-	 * it: the banner screen's node at the coded banner's spot, its lines fed by the banner as in the
-	 * game. `window.__show(screen)` puts one up; the two stories must draw the same pixels.
+	 * The four beat banners as the template's screens draw them: the banner screen's node centred on
+	 * the board, its lines fed by the banner as in the game. `window.__show(screen)` puts one up.
 	 */
 	const BANNERS: Record<string, Omit<HoldAndWinBannerView, 'id'>> = {
 		luckySpin: { kind: 'luckySpin', title: 'LUCKY SPIN', size: 'large' },
@@ -75,35 +73,27 @@
 	});
 </script>
 
-{#snippet stage(authored: boolean)}
+{#snippet stage()}
 	<StoryGameTemplate skipLoadingScreen={true} action={async () => {}}>
 		<StoryLocale lang="en">
 			<App>
 				<Rectangle width={4000} height={4000} backgroundColor={0x14213d} />
-				{#if authored}
-					{#if screen}
-						<MainContainer>
-							<BoardContainer>
-								<Container x={centre.x} y={centre.y} visible={!!stateHoldAndWinBanner.current}>
-									{#key screen}
-										<LayoutNodeView node={bannerNode(screen)} />
-									{/key}
-								</Container>
-							</BoardContainer>
-						</MainContainer>
-					{/if}
-				{:else}
-					<HoldAndWinBanner />
+				{#if screen}
+					<MainContainer>
+						<BoardContainer>
+							<Container x={centre.x} y={centre.y} visible={!!stateHoldAndWinBanner.current}>
+								{#key screen}
+									<LayoutNodeView node={bannerNode(screen)} />
+								{/key}
+							</Container>
+						</BoardContainer>
+					</MainContainer>
 				{/if}
 			</App>
 		</StoryLocale>
 	</StoryGameTemplate>
 {/snippet}
 
-<Story name="as it ships (coded banner)">
-	{@render stage(false)}
-</Story>
-
 <Story name="the template's screens">
-	{@render stage(true)}
+	{@render stage()}
 </Story>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { MainContainer } from 'components-layout';
-	import { BoardContainer, FlightView, SYMBOL_SIZE } from 'engine-game';
-	import { Anchor, Container, getContextApp, getContextParent, Text } from 'pixi-svelte';
+	import { BoardContainer, FlightView } from 'engine-game';
+	import { Anchor, Container, getContextApp, getContextParent } from 'pixi-svelte';
 	import { onDestroy } from 'svelte';
 
 	import { bakedEffects, type BookVfxLayer } from '../editor-scenes';
@@ -15,7 +15,6 @@
 		tickFlights,
 		type ActiveFlight,
 	} from '../game/flights.svelte';
-	import { pieceRemoved } from '../game/holdAndWinBannerScreen.svelte';
 	import BoardStampView from './BoardStampView.svelte';
 	import CoinLabel from './CoinLabel.svelte';
 	import Symbol from './Symbol.svelte';
@@ -66,17 +65,10 @@
 
 	/**
 	 * A head's label (an add-respins "+2"), in board units — scaled by the flight like its head. Drawn
-	 * as the Flight Labels' component (`boardStamp`), else in this style, unless the author deleted
-	 * the Flight labels screen.
+	 * as the Flight Labels' component (`boardStamp`); with no Flight labels screen pointing at one,
+	 * nothing draws.
 	 */
 	const labelStamp = $derived(boardStamp('flightLabel'));
-	const LABEL_STYLE = {
-		fontFamily: 'Arial',
-		fontWeight: 'bold',
-		fontSize: SYMBOL_SIZE * 0.3,
-		fill: 0xffffff,
-		stroke: { color: 0x000000, width: 6 },
-	} as const;
 
 	/** A turned head's scale: `size` × the pose's perspective, its lean along the travel axis and
 	 *  the upright mirror. */
@@ -180,15 +172,6 @@
 					params={{ label: flight.label }}
 				/>
 			</Container>
-		{:else if flight.phase === 'flying' && flight.label && !pieceRemoved('flightLabels')}
-			<Text
-				x={flight.head.x}
-				y={flight.head.y}
-				anchor={0.5}
-				scale={flight.scale * flight.size * flight.pose.scale}
-				text={flight.label}
-				style={LABEL_STYLE}
-			/>
 		{/if}
 		{#if flight.phase === 'trailing' && flight.arrivalEffectId && !flight.arrivalDone}
 			<Container x={flight.curve.p3.x} y={flight.curve.p3.y} scale={flight.scale}>
