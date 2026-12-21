@@ -2491,20 +2491,24 @@ def _resolve_region_ref(ref: str) -> Path | None:
     Returns the resolved Path if it exists, else None."""
     if not ref:
         return None
+    # Behind the gate a ref resolves inside this project's staging tree or not
+    # at all (batch_atlas.in_project): the card routes serve the file's bytes.
     if Path(ref).is_absolute():
-        p = Path(ref)
-        return p if p.exists() else None
+        p = batch_atlas.in_project(Path(ref))
+        return p if (p is not None and p.exists()) else None
     srel = batch_atlas._staging_rel(ref)
     if srel.startswith("sheets/") or srel.startswith("sheet_src/"):
         project_paths.ensure_lazy(
             "sheets/" if srel.startswith("sheets/") else "sheet_src/")
-        p = STAGING_ROOT / srel
+        p = batch_atlas.in_project(STAGING_ROOT / srel)
+        if p is None:
+            return None
         if p.exists():
             return p
         pulled = batch_atlas._hydrate_from_r2_by_name(Path(srel).name, r2_key=ref)
         return pulled if (pulled and pulled.exists()) else None
-    p = INPUT_DIR / ref
-    return p if p.exists() else None
+    p = batch_atlas.in_project(INPUT_DIR / ref)
+    return p if (p is not None and p.exists()) else None
 
 
 def _empty_manifest() -> dict:
@@ -3926,6 +3930,16 @@ def _carried_trim(r: dict, img_size: tuple[int, int],
     camel = any(k in r for k in _TRIM_CAMEL.values())
     out = {"off_x": ox, "off_y": oy, "orig_w": pw, "orig_h": ph}
     return {(_TRIM_CAMEL[k] if camel else k): v for k, v in out.items()}
+
+
+def _climbs(name) -> bool:
+    """A name with a `..` segment, or one that is not text: it would leave the
+    folder a file name is built in. A `/` alone is a real rig region name."""
+    if name is None or name == "":
+        return False
+    if not isinstance(name, str):
+        return True
+    return "\x00" in name or ".." in re.split(r"[\\/]", name)
 
 
 def _sanitize_region_name(raw: str) -> str:
@@ -9221,8 +9235,14 @@ class Handler(iw_http.ToolHandler):
             self._send_json(200, self._rig_frame_fill_check(raw))
             return
         if post_path in _REF_MUTATING_ROUTES:
+            payload = json.loads(raw)
+            # These routes build a file name from the region's name
+            # (`refs/useroutput_<name>.png`), some before they look the region up.
+            if isinstance(payload, dict) and _climbs(payload.get("name")):
+                self._send(400, "text/plain", "✖ That is not a region name.".encode())
+                return
             self._answer_ref_change(
-                getattr(self, _REF_MUTATING_ROUTES[post_path])(json.loads(raw)))
+                getattr(self, _REF_MUTATING_ROUTES[post_path])(payload))
             return
         if post_path == "/taxonomy/get":
             self._send(200, "application/json",

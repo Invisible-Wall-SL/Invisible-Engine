@@ -9,6 +9,16 @@ in [rigger.md](rigger.md), and `editorArtExport` (art shown in the editor, missi
 region-name collisions) in [editor.md](editor.md#art-picked-in-the-editor-is-blank-in-the-game).
 Frame-to-rig cut, matte and fill traps live in [rigger-frame.md](rigger-frame.md).
 
+### A typed path was read wherever it pointed
+- **Symptom:** found by reading: `/fullref` served any file of the container (its environment,
+  another client's staged art) for a region whose `style_ref` was an absolute or `..` path.
+- **Cause:** the gate scopes the request to a project, but the resolvers took a manifest's or the
+  page's path as written ("absolute: as-is" was a local-tool rule that came along in the port).
+- **Fix:** behind the gate a path resolves inside the project's staging tree or not at all
+  (`batch_atlas.in_project`, the Sheet Maker's `_in_project`). A new resolver uses it.
+- **Guard:** `test_project_confinement.py` in both tools. **PR:** pending (2026-12-21) · source:
+  `docs/reports/2026-12-21-python-tools-authorization.md` T1 to T4
+
 ### A blueprint published from another container was replaced unseen
 - **Symptom:** none seen live (audit C5): a publish or a models rescan could replace a blueprint
   somebody else had just published or re-published.

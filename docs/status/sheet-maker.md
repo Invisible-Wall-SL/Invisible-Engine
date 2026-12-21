@@ -83,6 +83,12 @@ Works today on `main` / live:
 - None.
 
 ## Recent changes
+- 2026-12-21 — **Load takes only the project's own paths** (PR-02;
+  [report](../reports/2026-12-21-python-tools-authorization.md), T4). `/api/load` loaded any path
+  that existed, so another project's manifest could be loaded by its staging path and its sheet
+  sliced into the caller's uploads; a manifest's page image and `output_override` were honoured
+  the same way. Behind the gate all three resolve inside the caller's project or are "File not
+  found" (`_in_project`); local dev with no gate is unchanged. `test_project_confinement.py`.
 - 2026-12-19 — **The working session is one per user, not one per project** (audit 2026-12-18,
   C4). The autosaved canvas lived at `<C>/<P>/sheet_session.json`, written blind: a second person
   opening the tool was shown the first one's unsaved canvas, and their first edit replaced it. It

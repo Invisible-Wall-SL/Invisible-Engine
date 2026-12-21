@@ -117,6 +117,16 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-21 — **A path an author types stays inside the project** (PR-02;
+  [report](../reports/2026-12-21-python-tools-authorization.md), T1 to T3 and T5). A region's
+  `style_ref` / `shape_ref`, `output_override`, `atlas.atlas_file`, `atlas.source_image` and every
+  `LoadImage` ref were honoured wherever they pointed, so `/fullref` served any file the container
+  can read (its environment, other clients' staged art). Behind the gate they now resolve inside
+  the caller's project staging tree or not at all (`batch_atlas.in_project`); local dev with no
+  gate is unchanged. A ref route refuses a region name with a `..` segment, and a live video
+  session answers only to its own project (`video_runner._live_here`). Left: the deep link is a
+  GET that changes the selected atlas (T6); Clear cache clears every project's staging (T7).
+  `test_project_confinement.py`.
 - 2026-12-21 — **Blueprint publish and rescan write conditionally** (permissions audit
   2026-12-18, the last of C5). `_uploadblueprint` and `_rescanblueprintmodels` decided "is this id
   taken" and "what am I replacing" from the staging mirror, which is only as fresh as this

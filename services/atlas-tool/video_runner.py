@@ -175,6 +175,23 @@ def valid_session_id(sid: str) -> bool:
     return bool(_SESSION_RE.match(str(sid or "")))
 
 
+def _live_here(session_id: str) -> dict | None:
+    """The in-memory session of that id, when it is the CALLING thread's project's.
+
+    `_SESSIONS` is one dict for every project this container serves, and an id is a
+    timestamp plus sixteen bits. Every lookup made for a request goes through here, so
+    an id from another project reads as "not live" and falls to the caller's own stored
+    doc: it cannot be read, stopped, re-run or dropped from memory across projects.
+    The caller holds `_LOCK`."""
+    s = _SESSIONS.get(session_id)
+    if s is None:
+        return None
+    if (s.get("client"), s.get("project")) != (project_paths.client_name(),
+                                               project_paths.project_name()):
+        return None
+    return s
+
+
 def _video_prefix() -> str:
     """`<client>/<project>/video` for the CALLING thread's context."""
     pp = project_paths.resolve()
@@ -1518,7 +1535,7 @@ def _load_for_edit(session_id: str, need_blueprint: bool = True) -> dict:
     if not valid_session_id(session_id):
         raise ValueError("Bad session id.")
     with _LOCK:
-        s = _SESSIONS.get(session_id)
+        s = _live_here(session_id)
     if s:
         return s
     stored = _stored_session(session_id)
@@ -1532,6 +1549,11 @@ def _load_for_edit(session_id: str, need_blueprint: bool = True) -> dict:
     with _LOCK:
         stored["_blueprint"] = bp
         stored.setdefault("cancel", False)
+        # The doc was read from the caller's project, which is what owns it.
+        stored["client"] = project_paths.client_name()
+        stored["project"] = project_paths.project_name()
+        if session_id in _SESSIONS and _live_here(session_id) is None:
+            raise ValueError("No such session.")
         _SESSIONS.setdefault(session_id, stored)
         return _SESSIONS[session_id]
 
@@ -1836,7 +1858,7 @@ def get_session(session_id: str) -> dict | None:
     if not valid_session_id(session_id):
         return None
     with _LOCK:
-        s = _SESSIONS.get(session_id)
+        s = _live_here(session_id)
         if s:
             return _public(s)
     stored = _stored_session(session_id)
@@ -1929,6 +1951,9 @@ def _adopt(stored: dict, collect_only: bool = False) -> dict | None:
         # two dicts race each other's `meta.json` writes.
         live = _SESSIONS.get(sid)
         if live is not None:
+            if (str(live.get("client") or ""), str(live.get("project") or "")) != ctx:
+                # Another project's session under the same id: never handed over.
+                return stored
             return _public(live)
         stored["_blueprint"] = bp
         stored["_collect_only"] = collect_only
@@ -2244,7 +2269,7 @@ def cancel_session(session_id: str) -> dict:
     except Exception:  # noqa: BLE001 — a stop is never blocked by its own bookkeeping
         pass
     with _LOCK:
-        s = _SESSIONS.get(session_id)
+        s = _live_here(session_id)
         if s:
             s["cancel"] = True
             # Wake the dispatcher, if one owns this session. Its `queued →
@@ -2454,12 +2479,13 @@ def delete_session(session_id: str) -> dict:
     if not valid_session_id(session_id):
         raise ValueError("Bad session id.")
     with _LOCK:
-        s = _SESSIONS.get(session_id)
+        s = _live_here(session_id)
         if s and s.get("status") in ("running", "queued"):
             raise ValueError("Cancel the session before deleting it.")
-        _SESSIONS.pop(session_id, None)
-        if session_id in _QUEUE:
-            _QUEUE.remove(session_id)
+        if s is not None:
+            _SESSIONS.pop(session_id, None)
+            if session_id in _QUEUE:
+                _QUEUE.remove(session_id)
     if s is None:
         # Not live HERE, but its doc may still say a job is rendering — left
         # `running` by a restart. The doc is the only record anything would
