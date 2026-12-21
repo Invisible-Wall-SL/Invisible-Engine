@@ -37,6 +37,7 @@ import {
 	sessionOwner,
 	sessionsForUser,
 	userRole,
+	wouldLeaveNoPermanentAdmin,
 	wouldRemoveLastAdmin,
 } from '$lib/server/admin';
 import {
@@ -88,6 +89,7 @@ import {
 	assignProjectToClient,
 	clientAccessFor,
 	clientExists,
+	clientProjectKeys,
 	createClient,
 	deleteClient,
 	grantClientAccess,
@@ -102,6 +104,7 @@ import {
 	deleteGame,
 	gameExists,
 	isValidGameKey,
+	isValidGameUrl,
 	listGames,
 	listGamesOwnedByProject,
 	renameGame,
@@ -153,6 +156,7 @@ import {
 	getPipelineFixMonthlyCap,
 	getRunpodIdleConfig,
 	getRunpodPods,
+	isValidRunpodPodId,
 	setAppSetting,
 } from '$lib/server/appSettings';
 import { getEffectiveFleet, podControlConfigured, podStop, probeFleet } from '$lib/server/runpod';
@@ -503,6 +507,13 @@ export const actions = withAdminGuards({
 		if (expiringInPast && (await wouldRemoveLastAdmin(userId))) {
 			return fail(400, { action: 'setExpiry', error: 'Cannot expire the last admin.' });
 		}
+		// A date still to come is the same lockout, later: nobody is left to clear it once it passes.
+		if (expiresAt !== null && (await wouldLeaveNoPermanentAdmin(userId))) {
+			return fail(400, {
+				action: 'setExpiry',
+				error: "At least one admin must have no expiry date. Clear another admin's expiry first.",
+			});
+		}
 
 		await getDb().update(users).set({ expiresAt }).where(eq(users.id, userId));
 		return { action: 'setExpiry', ok: expiresAt ? 'Expiry set.' : 'Expiry cleared.' };
@@ -541,7 +552,7 @@ export const actions = withAdminGuards({
 		const mode = String(data.get('mode') ?? '');
 
 		// A tool, or one of the few capabilities set per user (bug triage, starting fix runs).
-		if (!TOOLS[toolKey] && !USER_CAPABILITIES.includes(toolKey)) {
+		if (!Object.hasOwn(TOOLS, toolKey) && !USER_CAPABILITIES.includes(toolKey)) {
 			return fail(400, { action: 'setToolAccess', error: 'Unknown tool.' });
 		}
 
@@ -567,7 +578,7 @@ export const actions = withAdminGuards({
 		if (denial) return fail(403, { action: 'setRoleToolAccess', error: denial });
 
 		const isCapability = CAPABILITIES.some((c) => c.key === toolKey);
-		if (!isCapability && !TOOLS[toolKey]) {
+		if (!isCapability && !Object.hasOwn(TOOLS, toolKey)) {
 			return fail(400, { action: 'setRoleToolAccess', error: 'Unknown tool.' });
 		}
 
@@ -965,7 +976,21 @@ export const actions = withAdminGuards({
 			return fail(400, { action: 'deleteClient', error: 'Unknown client.' });
 		}
 
-		// Grants cascade; owned projects unassign via ON DELETE SET NULL.
+		// A project's files live under `<client>/<project>`, and the foreign key would set every
+		// project of this client, deleted ones too, to no client: each would read an empty folder
+		// under `unassigned`, or one another project already holds. Moving a project is the
+		// Projects tab's own action, which checks the folder.
+		const owned = await clientProjectKeys(key);
+		if (owned.length > 0) {
+			const shown = owned.slice(0, 8).map((p) => (p.deleted ? `${p.key} (deleted)` : p.key));
+			const more = owned.length > shown.length ? ` and ${owned.length - shown.length} more` : '';
+			return fail(400, {
+				action: 'deleteClient',
+				error: `${key} still has ${owned.length} project${owned.length === 1 ? '' : 's'}: ${shown.join(', ')}${more}. Move or purge them first.`,
+			});
+		}
+
+		// Grants cascade.
 		await deleteClient(key);
 		return { action: 'deleteClient', ok: 'Client deleted.' };
 	},
@@ -1033,6 +1058,9 @@ export const actions = withAdminGuards({
 		if (project && !(await projectExists(project))) {
 			return fail(400, { action: 'createGame', error: 'Unknown project.' });
 		}
+		if (url && !isValidGameUrl(url)) {
+			return fail(400, { action: 'createGame', error: 'The URL must start with https://.' });
+		}
 
 		// Blank URL → auto-fill the conventional test-server launch URL for this key.
 		const finalUrl = url || defaultGameUrl(key, ENV.GAMES_BASE_URL);
@@ -1083,6 +1111,11 @@ export const actions = withAdminGuards({
 
 		if (!(await gameExists(key))) {
 			return fail(400, { action: 'setGameUrl', error: 'Unknown game.' });
+		}
+		// The launcher renders it as a link every user of the project can click. Empty keeps the
+		// card without a Launch link.
+		if (url && !isValidGameUrl(url)) {
+			return fail(400, { action: 'setGameUrl', error: 'The URL must start with https://.' });
 		}
 
 		await setGameUrl(key, url);
@@ -1344,6 +1377,14 @@ export const actions = withAdminGuards({
 		const data = await request.formData();
 		const ids = data.getAll('podId').map((v) => String(v).trim());
 		const labels = data.getAll('podLabel').map((v) => String(v).trim());
+
+		const bad = ids.find((id) => id && !isValidRunpodPodId(id));
+		if (bad !== undefined) {
+			return fail(400, {
+				action: 'setRunpodPods',
+				error: `"${bad.slice(0, 40)}" is not a RunPod pod id (letters, digits, - and _ only).`,
+			});
+		}
 
 		const seen = new Set<string>();
 		const pods: { id: string; label: string }[] = [];

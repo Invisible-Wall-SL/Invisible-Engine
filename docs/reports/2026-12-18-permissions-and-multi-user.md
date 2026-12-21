@@ -86,6 +86,9 @@ as owed — **close A2 and A3 before that grant is made.**
    **Partly covered 2026-12-21:** Pipeline Changes, merge runs, fix runs and the OIDC verification,
    in the [Pipeline Changes and runs audit](2026-12-21-pipeline-changes-and-runs.md). The
    profiler, Director runs and mockups, the admin page and delivery aliases are still open.
+   **The admin page, 2026-12-21:** every action read in the
+   [admin page actions audit](2026-12-21-admin-actions.md). The profiler, Director runs and
+   mockups and delivery aliases are still open.
 4. The Python tools' authorization, the Atlas image mirror writes, and the R2 bucket policy.
 5. A live two-browser run per tool. The design doc itself still lists one as owed for Phase 3
    (Atlas / Sheet).

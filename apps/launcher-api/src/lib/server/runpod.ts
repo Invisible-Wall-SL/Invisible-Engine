@@ -558,7 +558,7 @@ export async function podResume(podId: string): Promise<{ ok: boolean; error?: s
 		return { ok: false, error: 'Pod control is not configured.' };
 	}
 	const { result, failure } = await gqlCall(
-		`mutation { podResume(input:{podId:"${podId}", gpuCount:1}) { id desiredStatus } }`,
+		`mutation { podResume(input:{podId:${JSON.stringify(podId)}, gpuCount:1}) { id desiredStatus } }`,
 	);
 	forgetFleetTable();
 	if (failure) return { ok: false, error: failure.detail };
@@ -575,7 +575,7 @@ export async function podResume(podId: string): Promise<{ ok: boolean; error?: s
 /** STOP a pod (`podStop(input:{podId})`). Fire-and-forget; never throws. */
 export async function podStop(podId: string): Promise<void> {
 	if (!ENV.RUNPOD_API_KEY || !podId) return;
-	await gql(`mutation { podStop(input:{podId:"${podId}"}) { id desiredStatus } }`);
+	await gql(`mutation { podStop(input:{podId:${JSON.stringify(podId)}}) { id desiredStatus } }`);
 	forgetFleetTable();
 }
 
@@ -748,7 +748,9 @@ export async function podSpecs(podId: string): Promise<PodSpecs | undefined> {
 	];
 	let pod: PodSpecFields | undefined;
 	for (const selection of fields) {
-		const result = await gql(`query { pod(input:{podId:"${podId}"}) { ${selection} } }`);
+		const result = await gql(
+			`query { pod(input:{podId:${JSON.stringify(podId)}}) { ${selection} } }`,
+		);
 		const data = (result?.data as { pod?: PodSpecFields | null } | undefined)?.pod;
 		if (data) {
 			pod = data;

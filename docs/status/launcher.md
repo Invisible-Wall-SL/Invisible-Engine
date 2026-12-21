@@ -101,6 +101,15 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-21 — **Admin page actions audited** (PR-02;
+  [report](../reports/2026-12-21-admin-actions.md)). Gates, owner-only actions and the audit log
+  are sound; five items fixed: a game card's URL is https or refused (Create game, Set URL);
+  Delete client is refused while the client has a project, deleted ones too (this closes the
+  `deleteClient` gap noted on 2026-10-07); an admin gets an expiry date only while another admin
+  has none; a pod id is letters, digits, `-` and `_`, refused on save, dropped on read, and quoted
+  in every RunPod call; a tool key must be an own key of `TOOLS`. Left: moving a project to
+  another client still moves no file (D6, owner decision); the last-admin guard is not atomic
+  (D7); an unknown user id is answered as done (D8). `check:admin-guards`.
 - 2026-12-21 — **Pipeline Changes, merge runs and fix runs audited** (PR-02;
   [report](../reports/2026-12-21-pipeline-changes-and-runs.md)). Sound; four low items fixed:
   Mark ready for review refuses what is not a pipeline change (a fork, a Director game), as every

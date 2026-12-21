@@ -35,7 +35,20 @@ export async function renameClient(key: string, name: string): Promise<void> {
 	await getDb().update(clients).set({ name }).where(eq(clients.key, key));
 }
 
-/** Delete a client. Owned projects unassign automatically (FK ON DELETE SET NULL). */
+/** The projects under a client, soft-deleted ones included (their files sit under it too). */
+export async function clientProjectKeys(key: string): Promise<{ key: string; deleted: boolean }[]> {
+	const rows = await getDb()
+		.select({ key: projects.key, deletedAt: projects.deletedAt })
+		.from(projects)
+		.where(eq(projects.clientKey, key))
+		.orderBy(projects.key);
+	return rows.map((r) => ({ key: r.key, deleted: r.deletedAt !== null }));
+}
+
+/**
+ * Delete a client. The foreign key would unassign its projects (ON DELETE SET NULL) without moving
+ * their files, so the caller refuses a client that still has any ({@link clientProjectKeys}).
+ */
 export async function deleteClient(key: string): Promise<void> {
 	await getDb().delete(clients).where(eq(clients.key, key));
 }
