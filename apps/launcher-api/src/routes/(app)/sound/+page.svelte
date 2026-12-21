@@ -163,7 +163,33 @@
 		else if (value) tier.loop = value;
 	}
 
-	const coinMomentKeys = $derived(new Set(data.coinMoments.map((m) => m.moment)));
+	const bonusCollectKeys = $derived(data.coinMoments.flatMap((m) => (m.bonus ? [m.bonus] : [])));
+	const coinMomentKeys = $derived(
+		new Set([...data.coinMoments.map((m) => m.moment), ...bonusCollectKeys]),
+	);
+	const hasBonusCollectCue = () =>
+		Object.values(choices.symbols ?? {}).some((row) => bonusCollectKeys.some((key) => row[key]));
+	/** Off, base game and bonus share the collect cues. On, the bonus takes columns of its own. */
+	let splitCollect = $state(hasBonusCollectCue());
+	const coinColumns = $derived(
+		data.coinMoments.flatMap((m) =>
+			m.bonus && splitCollect
+				? [
+						{ moment: m.moment, label: `${m.label} (base game)`, only: m.only },
+						{ moment: m.bonus, label: `${m.label} (bonus)`, only: m.only },
+					]
+				: [{ moment: m.moment, label: m.label, only: m.only }],
+		),
+	);
+
+	/** Turning the split off drops the bonus cues: a hidden cue that still plays is a trap. */
+	function setSplitCollect(on: boolean) {
+		splitCollect = on;
+		if (on) return;
+		for (const symbol of Object.keys(choices.symbols ?? {})) {
+			for (const key of bonusCollectKeys) setSymbolCue(symbol, key, '');
+		}
+	}
 
 	/** The per-symbol section lists symbols that HAVE a cue, plus any you add — a grid of every
 	 *  symbol × every state would be mostly empty and unreadable. */
@@ -931,16 +957,27 @@
 						<strong>collected into the total</strong>. Unset, each is silent.
 					</InfoTip>
 				</h2>
-				<div class="grid" style="--cols:{data.coinMoments.length}">
+				{#if bonusCollectKeys.length}
+					<label class="toggle" title="Give the bonus its own collect sounds">
+						<input
+							type="checkbox"
+							checked={splitCollect}
+							disabled={lease.readOnly}
+							onchange={(e) => setSplitCollect(e.currentTarget.checked)}
+						/>
+						Separate collect sounds for base game and bonus
+					</label>
+				{/if}
+				<div class="grid" style="--cols:{coinColumns.length}">
 					<div class="grow head">
 						<span>Coin</span>
-						{#each data.coinMoments as m (m.moment)}<span>{m.label}</span>{/each}
+						{#each coinColumns as m (m.moment)}<span>{m.label}</span>{/each}
 						<span></span>
 					</div>
 					{#each data.coinIds as coin (coin)}
 						<div class="grow">
 							<code>{coin}</code>
-							{#each data.coinMoments as m (m.moment)}
+							{#each coinColumns as m (m.moment)}
 								{@const bound = choices.symbols?.[coin]?.[m.moment] ?? ''}
 								<span class="cell">
 									{#if !m.only || m.only.includes(coin)}

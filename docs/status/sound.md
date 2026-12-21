@@ -250,9 +250,13 @@ the pickers are gone from `/config`, `/symbols` and the Scene Editor.
     `playCoinGatheredSound`): the start plays once per `coinCollect` with coins, and once per
     distinct gathering symbol on a base collect (its `collectors`, else its `specials`); the coin's
     plays as its head lands, once per coin even when a head flies to every collector. Base game
-    and respins share the two cues. Layer 1 only and forced: unbound ⇒ silent, so no current game
+    and respins share the two cues unless separated (below). Layer 1 only and forced: unbound ⇒ silent, so no current game
     changes.
-  - Gate: `check:sounds-doc` round-trips both cues. ⏳ Not heard in a live game yet.
+  - **Separate base game and bonus (owner ask, off by default):** a checkbox in the section adds a
+    bonus column per collect moment, stored as `collectStartBonus` / `collectToCollectorBonus`. A
+    respin plays the bonus cue when bound, else the shared one; the base game never reads it. No
+    doc flag: the box is on when any bonus cue is bound, and turning it off clears them.
+  - Gate: `check:sounds-doc` round-trips the four cues. ⏳ Not heard in a live game yet.
   - Not done: `soundMoments.ts` (what Director may bind) still lists none of the coin moments.
 
 - 2026-12-21 — **Win tiers: the loop under a celebration is authorable** (branch

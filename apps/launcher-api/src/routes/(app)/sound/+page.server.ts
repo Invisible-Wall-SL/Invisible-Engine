@@ -11,8 +11,10 @@ import {
 import {
 	COIN_COLLECT_SOUND_LABEL,
 	COIN_COLLECT_SOUND_MOMENT,
+	COIN_GATHERED_BONUS_SOUND_MOMENT,
 	COIN_GATHERED_SOUND_LABEL,
 	COIN_GATHERED_SOUND_MOMENT,
+	COLLECTOR_START_BONUS_SOUND_MOMENT,
 	COLLECTOR_START_SOUND_LABEL,
 	COLLECTOR_START_SOUND_MOMENT,
 	SYMBOL_STATE_LABELS,
@@ -140,7 +142,8 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			: [],
 		/** A coin row's moments, in the order they happen. The two collect moments are offered only
 		 *  when the config has a collector, the one thing that fires them; `collectStart` is the
-		 *  collector's own, so only a collector's row takes it. */
+		 *  collector's own, so only a collector's row takes it. Each carries its `bonus` twin, the
+		 *  respin-only cue the page lists once the author separates base game and bonus. */
 		coinMoments: [
 			...(config && symbolsWithRole(config, 'collector').length
 				? [
@@ -148,12 +151,17 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 							moment: COLLECTOR_START_SOUND_MOMENT,
 							label: COLLECTOR_START_SOUND_LABEL,
 							only: symbolsWithRole(config, 'collector'),
+							bonus: COLLECTOR_START_BONUS_SOUND_MOMENT,
 						},
-						{ moment: COIN_GATHERED_SOUND_MOMENT, label: COIN_GATHERED_SOUND_LABEL },
+						{
+							moment: COIN_GATHERED_SOUND_MOMENT,
+							label: COIN_GATHERED_SOUND_LABEL,
+							bonus: COIN_GATHERED_BONUS_SOUND_MOMENT,
+						},
 					]
 				: []),
 			{ moment: COIN_COLLECT_SOUND_MOMENT, label: COIN_COLLECT_SOUND_LABEL },
-		] as { moment: string; label: string; only?: string[] }[],
+		] as { moment: string; label: string; only?: string[]; bonus?: string }[],
 		/**
 		 * ONLY the states the engine actually resolves a per-symbol cue on. Offering the others would
 		 * let an author bind a cue nothing will ever play and be told nothing, which is precisely how

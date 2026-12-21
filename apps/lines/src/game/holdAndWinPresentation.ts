@@ -1084,7 +1084,7 @@ export const presentCollectStep = async ({
 		FLIGHT_TO_COLLECTOR,
 		{ index, stagger: 0 },
 	).then(() => {
-		playCoinGatheredSound(cell.symbol.name);
+		playCoinGatheredSound(cell.symbol.name, true);
 		return step.to > collectorLabel.target
 			? countTo(collectorLabel, step.to, coinLabelCountMs(COLLECT_COUNT_MS, COUNT_MS))
 			: undefined;
@@ -1113,7 +1113,7 @@ export const presentCoinCollect = async (event: Beat<'coinCollect'>) => {
 		cells: event.cells,
 		value: event.value,
 	});
-	if (event.cells.length > 0) playCollectorStartSound(event.collector.symbol.name);
+	if (event.cells.length > 0) playCollectorStartSound(event.collector.symbol.name, true);
 	const steps = countSteps(
 		from,
 		event.value,
@@ -1363,7 +1363,9 @@ export const presentInstantCollect = async (event: Beat<'coinInstantCollect'>) =
 		);
 	if (event.cells.length > 0) {
 		const gatherers = event.collectors?.length ? event.collectors : event.specials;
-		new Set(gatherers.map((gatherer) => gatherer.symbol.name)).forEach(playCollectorStartSound);
+		new Set(gatherers.map((gatherer) => gatherer.symbol.name)).forEach((name) =>
+			playCollectorStartSound(name),
+		);
 	}
 	if (event.collectors?.length) {
 		await collectIntoEveryCollector(event.cells, event.collectors);

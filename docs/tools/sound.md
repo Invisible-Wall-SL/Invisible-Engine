@@ -120,6 +120,10 @@ The two collect moments are listed only when the config has a collector symbol. 
 base game (a collector lands beside coins) and on every respin of the feature that collects.
 Unset, each is silent.
 
+**Separate collect sounds for base game and bonus** (off by default) splits each of the two collect
+moments into a **(base game)** and a **(bonus)** column. A bonus cell left empty plays the base
+game's sound. Turning the option off clears the bonus sounds.
+
 ### Reel anticipation
 
 The tease while a big win is still reachable on the reels yet to stop: a **sting** when

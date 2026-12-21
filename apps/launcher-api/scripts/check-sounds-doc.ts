@@ -29,7 +29,9 @@ import {
 	legacySoundBindings,
 	TOKEN_SOUND_MOMENTS,
 	COIN_COLLECT_SOUND_MOMENT,
+	COIN_GATHERED_BONUS_SOUND_MOMENT,
 	COIN_GATHERED_SOUND_MOMENT,
+	COLLECTOR_START_BONUS_SOUND_MOMENT,
 	COLLECTOR_START_SOUND_MOMENT,
 	type SoundEntry,
 	type SoundsDoc,
@@ -618,6 +620,8 @@ console.log('\n19. WHAT PLAYS WHEN survives the round trip, and only what depart
 	const collect = {
 		[COLLECTOR_START_SOUND_MOMENT]: 'gather',
 		[COIN_GATHERED_SOUND_MOMENT]: 'tick',
+		[COLLECTOR_START_BONUS_SOUND_MOMENT]: 'gather_bonus',
+		[COIN_GATHERED_BONUS_SOUND_MOMENT]: 'tick_bonus',
 	};
 	check('a collect’s cues survive', round({ symbols: { COLLECT: collect } }), {
 		symbols: { COLLECT: collect },

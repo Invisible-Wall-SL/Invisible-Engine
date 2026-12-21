@@ -200,6 +200,14 @@ export const COIN_GATHERED_SOUND_MOMENT = 'collectToCollector';
 export const COIN_GATHERED_SOUND_LABEL = 'Collected by a collector';
 
 /**
+ * The same two moments on a respin of the feature only, for a game that wants its bonus collect to
+ * sound unlike its base one. Sparse like the rest: unset, a respin plays the shared cue above, so a
+ * game that never separates them stores neither key.
+ */
+export const COLLECTOR_START_BONUS_SOUND_MOMENT = 'collectStartBonus';
+export const COIN_GATHERED_BONUS_SOUND_MOMENT = 'collectToCollectorBonus';
+
+/**
  * A playable name. Deliberately narrow: the name travels into a sprite key, a JSON object key, a
  * dropdown and (at S9) the authored replacement for the generated `SoundName` enum, so the set of
  * characters it may contain is the intersection of all of those, not the union.
