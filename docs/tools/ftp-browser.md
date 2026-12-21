@@ -49,6 +49,9 @@ An in-launcher, full-page file manager. There are **two modes, decided by role**
   every key under the prefix).
 - **Move / rename** — works on files and folders. R2 has no native move, so the
   server copies then deletes; folder moves re-base every key under the prefix.
+  A move never replaces a file: if the new name (or, for a folder, any file it
+  would land on) already exists, it is refused with _"… already exists. Delete or
+  rename it first"_ and nothing moves. To replace a file, upload over it.
 
 All destructive actions confirm first, and the listing refreshes after any
 mutation.

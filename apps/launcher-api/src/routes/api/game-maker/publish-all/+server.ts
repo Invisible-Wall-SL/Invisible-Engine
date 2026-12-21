@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { GAME_PUBLISH_CAPABILITY } from '$lib/roles';
+import { isOwnerRole } from '$lib/launcherGates';
 import { engineStalenessIndex } from '$lib/server/engineStaleness';
 import { listGames } from '$lib/server/games';
-import { userHasCapability } from '$lib/server/launcherAuth';
+import { canPublishFromGameMaker } from '$lib/server/gameMakerAccess';
 import { accessibleProjectsWithClient } from '$lib/server/projects';
 import {
 	PublishAllBusyError,
@@ -24,19 +24,32 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *   DELETE                                                       → ask the run to stop
  *
  * The run itself is a background job (see `publishAllJob.ts`); this route only resolves
- * WHICH games it covers. Gated exactly like the single-project publish (`gamePublish`), and
- * the target list is always intersected with the caller's accessible projects — an explicit
- * `projects` list narrows the scope, it can never widen it.
+ * WHICH games it covers. Gated exactly like the single-project publish (the `gameMaker` tool and
+ * `gamePublish`), and the target list is always intersected with the caller's accessible projects
+ * — an explicit `projects` list narrows the scope, it can never widen it.
+ *
+ * There is one job for the whole studio, so what a caller reads of it is cut to their own reach:
+ * the games of projects they can open (the rest are a count), and only its starter or an admin
+ * may stop it.
  */
-async function canPublish(locals: App.Locals): Promise<boolean> {
-	if (!locals.user) return false;
-	return userHasCapability(locals.user, GAME_PUBLISH_CAPABILITY);
+type User = NonNullable<App.Locals['user']>;
+
+/** What `user` may see and do of the one job: an admin everything, a starter their own run. */
+async function viewerOf(
+	user: User,
+	job: PublishAllJob,
+): Promise<{ sees: (key: string) => boolean; mayStop: boolean }> {
+	if (isOwnerRole(user.role)) return { sees: () => true, mayStop: true };
+	const reach = new Set((await accessibleProjectsWithClient(user.id, user.role)).map((p) => p.key));
+	return { sees: (key) => reach.has(key), mayStop: job.startedById === user.id };
 }
 
-/** The job as the page reads it: items + a rolled-up progress line. */
-function jobPayload(job: PublishAllJob | null) {
+/** The job as the page reads it: the caller's items + a progress line rolled up from them. */
+async function jobPayload(job: PublishAllJob | null, user: User) {
 	if (!job) return { job: null };
-	const done = job.items.filter((i) => i.status !== 'pending' && i.status !== 'running').length;
+	const viewer = await viewerOf(user, job);
+	const items = job.items.filter((i) => viewer.sees(i.key));
+	const done = items.filter((i) => i.status !== 'pending' && i.status !== 'running').length;
 	return {
 		job: {
 			id: job.id,
@@ -46,28 +59,30 @@ function jobPayload(job: PublishAllJob | null) {
 			startedBy: job.startedBy,
 			cancelRequested: job.cancelRequested,
 			running: job.finishedAt === null,
-			total: job.items.length,
+			canCancel: viewer.mayStop,
+			total: items.length,
+			hidden: job.items.length - items.length,
 			done,
-			ok: job.items.filter((i) => i.status === 'ok').length,
-			failed: job.items.filter((i) => i.status === 'error').length,
-			skipped: job.items.filter((i) => i.status === 'skipped').length,
-			current: job.items.find((i) => i.status === 'running')?.key ?? null,
-			items: job.items,
+			ok: items.filter((i) => i.status === 'ok').length,
+			failed: items.filter((i) => i.status === 'error').length,
+			skipped: items.filter((i) => i.status === 'skipped').length,
+			current: items.find((i) => i.status === 'running')?.key ?? null,
+			items,
 		},
 	};
 }
 
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await canPublish(locals))) {
+	if (!(await canPublishFromGameMaker(locals.user))) {
 		return json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
 	}
-	return json(jobPayload(currentPublishAllJob()), { headers: NO_STORE });
+	return json(await jobPayload(currentPublishAllJob(), locals.user), { headers: NO_STORE });
 };
 
 export const POST: RequestHandler = async ({ request, locals, url }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await canPublish(locals))) {
+	if (!(await canPublishFromGameMaker(locals.user))) {
 		return json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
 	}
 
@@ -112,12 +127,13 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 			scope,
 			launcherOrigin: url.origin,
 			startedBy: locals.user.email,
+			startedById: locals.user.id,
 		});
-		return json(jobPayload(job), { status: 202, headers: NO_STORE });
+		return json(await jobPayload(job, locals.user), { status: 202, headers: NO_STORE });
 	} catch (e) {
 		if (e instanceof PublishAllBusyError) {
 			return json(
-				{ error: e.message, ...jobPayload(currentPublishAllJob()) },
+				{ error: e.message, ...(await jobPayload(currentPublishAllJob(), locals.user)) },
 				{ status: 409, headers: NO_STORE },
 			);
 		}
@@ -127,11 +143,21 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 
 export const DELETE: RequestHandler = async ({ locals }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await canPublish(locals))) {
+	if (!(await canPublishFromGameMaker(locals.user))) {
 		return json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE });
+	}
+	const payload = await jobPayload(currentPublishAllJob(), locals.user);
+	if (payload.job?.running && !payload.job.canCancel) {
+		return json(
+			{ error: 'Only the person who started this run, or an admin, can stop it.', ...payload },
+			{ status: 403, headers: NO_STORE },
+		);
 	}
 	// The game currently publishing runs to completion — a publish is a multi-step R2 + manifest
 	// write, and aborting mid-way is how you get a half-registered game.
 	const stopped = requestPublishAllCancel();
-	return json({ ok: stopped, ...jobPayload(currentPublishAllJob()) }, { headers: NO_STORE });
+	return json(
+		{ ok: stopped, ...(await jobPayload(currentPublishAllJob(), locals.user)) },
+		{ headers: NO_STORE },
+	);
 };

@@ -154,12 +154,16 @@ for (const route of PUBLISH_BEARER) {
 	);
 }
 
-/** The same publish, driven from the portal page, where the session is already on `locals`. */
+/**
+ * The same publish, driven from the portal page, where the session is already on `locals`: the
+ * capability and the `gameMaker` tool (`canPublishFromGameMaker`; behaviour in
+ * `check-audit-low-items.ts`).
+ */
 for (const route of ['game-maker/publish', 'game-maker/publish-all']) {
 	const s = source(route);
 	check(
 		`${route} gates on the publish capability`,
-		s.includes('userHasCapability') && s.includes('GAME_PUBLISH_CAPABILITY'),
+		s.includes('canPublishFromGameMaker(locals.user)'),
 		true,
 	);
 	check(`${route} no longer gates on adminPanel`, s.includes('ADMIN_PANEL_CAPABILITY'), false);
@@ -266,7 +270,7 @@ const PROJECT_CHECKS = [
 	'canAccessProject(',
 	'projectAllowsRead(',
 	'getDeployToken(',
-	'requireDeployToken(',
+	'requireBuildToken(',
 	// The game server's secret reads every project's PUBLISHED config, like the deploy token.
 	'gameServerAuthorized(',
 	// The desktop launcher's Profiler build record: bearer + gamePublish + `canAccessProject`

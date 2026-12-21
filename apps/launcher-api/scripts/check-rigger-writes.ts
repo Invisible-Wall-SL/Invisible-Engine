@@ -8,7 +8,8 @@
  * `rigReindex` / `riggerIrigWrite` / `riggerLibraryWrite` / `writeGuard`. Only the boundaries are
  * replaced: `r2.ts` becomes an in-memory bucket that honours `If-Match` / `If-None-Match` the way
  * R2 does and can hold a request at a chosen step (so two creates can be interleaved), the session
- * gate becomes a fixed caller whose project comes from the test, the Postgres catalog upserts are
+ * gate becomes a fixed caller whose project comes from the test and whose role holds
+ * `componentPublish` (the shared libraries' write gate), the Postgres catalog upserts are
  * recorded, and the atlas-sync / region / page-image helpers become trivial stand-ins (an atlas is
  * "re-derived" only for a folder that has a `source.json`).
  *
@@ -146,6 +147,14 @@ mock.module(server('toolScope.ts'), {
 		},
 	},
 });
+
+// The caller is an artist whose role an admin granted `componentPublish`: the shared libraries'
+// own write gate (`check-shared-library-gate.ts`) lets it through, so this file's subject stays the
+// conditional write.
+mock.module(server('roleToolAccess.ts'), {
+	namedExports: { getRoleOverrides: async () => ({ componentPublish: true }) },
+});
+mock.module(server('userToolAccess.ts'), { namedExports: { getToolOverrides: async () => ({}) } });
 
 const catalog: string[] = [];
 mock.module(server('riggerLibrary.ts'), {

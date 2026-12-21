@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { requireDeployToken } from './deployToken';
+import { requireBuildToken } from './deployToken';
 import { exportBody, findExporter } from './exporters';
 import { clientKeyOf, projectParam } from './projectLookup';
 import { withDeployWrite } from './runtimeBundleCache';
@@ -7,16 +7,17 @@ import { withDeployWrite } from './runtimeBundleCache';
 /**
  * `POST /api/editor/export/<id>` — the build-time trigger for ONE exporter (`exporters.ts`): write
  * the project's `deploy/<subtree>/` so the deploy pull that runs next carries it, and answer the
- * index the bake embeds. Gated by the shared deploy token (`?k=`), because a build runner has the
- * token and no launcher session. Idempotent; safe to re-run per build. The legacy
- * `/api/editor/export-<id>` routes are stubs over this.
+ * index the bake embeds. Gated by `?k=` (`requireBuildToken`): the shared deploy token, or the build
+ * token of the project it names, because a build runner has a token and no launcher session.
+ * Idempotent; safe to re-run per build. The legacy `/api/editor/export-<id>` routes are stubs over
+ * this.
  */
 export async function handleExport(id: string, url: URL): Promise<Response> {
 	const exporter = findExporter(id);
 	if (!exporter) throw error(404, `No exporter '${id}'.`);
-	await requireDeployToken(url, exporter.notConfigured);
-
 	const projectKey = projectParam(url);
+	await requireBuildToken(url, projectKey, exporter.notConfigured);
+
 	const clientKey = await clientKeyOf(projectKey);
 	const ctx = { clientKey, projectKey };
 

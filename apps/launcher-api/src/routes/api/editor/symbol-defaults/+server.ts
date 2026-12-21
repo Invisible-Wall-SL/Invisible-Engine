@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { requireDeployToken } from '$lib/server/deployToken';
+import { requireBuildToken } from '$lib/server/deployToken';
 import { readJson } from '$lib/server/http';
 import { clientKeyOf, projectParam } from '$lib/server/projectLookup';
 import { savePublishedSymbolDefaults } from '$lib/server/symbolDefaults';
@@ -16,9 +16,9 @@ import type { RequestHandler } from './$types';
  * no launcher session. Idempotent; safe to re-run per build.
  */
 export const PUT: RequestHandler = async ({ url, request }) => {
-	await requireDeployToken(url, 'Symbol-defaults publish is not configured.');
-
 	const projectKey = projectParam(url);
+	await requireBuildToken(url, projectKey, 'Symbol-defaults publish is not configured.');
+
 	const clientKey = await clientKeyOf(projectKey);
 
 	const body = await readJson(request, 'Body must be JSON.');

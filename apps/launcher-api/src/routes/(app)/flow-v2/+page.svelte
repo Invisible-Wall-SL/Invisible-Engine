@@ -86,6 +86,7 @@
 	import PresenceBanner from '$lib/PresenceBanner.svelte';
 	import DocHistoryModal from '$lib/DocHistoryModal.svelte';
 	import { UndoHistory } from '$lib/undoHistory';
+	import { SHARED_LIBRARY_DENIED } from '$lib/roles';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import type { PageData } from './$types';
 
@@ -133,6 +134,11 @@
 	let library = $state<FunctionLibraryDoc>(
 		JSON.parse(JSON.stringify(initialLibrary)) as FunctionLibraryDoc,
 	);
+	// The library is every project's, so changing it needs the `componentPublish` capability (the
+	// save route enforces it). Without it the library is read-only here: functions are placed,
+	// called and opened, and nothing below edits one — an edit that could not be saved would leave
+	// this project's flow calling a function no other session has.
+	const canEditLibrary = $derived(data.canWriteSharedLibraries);
 
 	// The template VOCABULARY is resolved from the doc's `templateId` via the shared registry
 	// (Phase — per-project vocab loading), not hardcoded — so a future template is a data change.
@@ -325,6 +331,11 @@
 	// that keeps main-flow editing byte-for-byte unchanged while enabling body editing.
 	function applyGraphEdit(nextGraph: Graph, historyKey?: string): void {
 		if (view.kind === 'function') {
+			if (!canEditLibrary) {
+				// Put the canvas back on the stored body: the gesture changed nothing.
+				syncCanvas();
+				return;
+			}
 			const fnId = view.functionId;
 			library = {
 				...library,
@@ -846,9 +857,13 @@
 	 * global, not project-scoped) and no "new" state. `libraryEtag` is the only guard against an
 	 * author on another project erasing these functions — a project lease cannot cover a shared key.
 	 */
+	// Set by a 403 from the library save: the role lost the capability since the page loaded. The
+	// answer cannot change without a reload, so the autosave stops asking.
+	let libraryRefused = $state(false);
 	const libraryState = new SaveState({
 		autosaveMs: AUTOSAVE_MS,
 		initialEtag: data.libraryEtag,
+		blockWhen: () => libraryRefused,
 		save: async ({ baseEtag, force }) => {
 			const res = await fetch('/api/flow-v2/library/save', {
 				method: 'POST',
@@ -856,6 +871,14 @@
 				body: JSON.stringify(force ? { library, force: true } : { library, baseEtag }),
 			});
 			if (res.status === 409) return { ok: false, reason: 'conflict', message: '' };
+			if (res.status === 403) {
+				libraryRefused = true;
+				return {
+					ok: false,
+					reason: 'error',
+					message: `${SHARED_LIBRARY_DENIED}. Your function changes are not saved.`,
+				};
+			}
 			if (!res.ok) {
 				return { ok: false, reason: 'error', message: `library save failed (${res.status})` };
 			}
@@ -1658,6 +1681,8 @@
 	// cannot either: the pure collapse mints its call/group ids against `doc.graph` alone, which
 	// could collide with an id in another section.
 	const canCollapse = $derived(view.kind === 'flow' && selectedIds.length >= 2);
+	// A function goes into the shared library; a group stays in this flow.
+	const canCollapseToFunction = $derived(canCollapse && canEditLibrary);
 	const MODE_TAB_ONLY_GLOBAL = 'Comments, Collapse and Group work on the Global tab only';
 
 	// "＋ Add overlay steps" — graft the add-on steps this flow lacks (the pots' filling beat, the
@@ -1682,7 +1707,7 @@
 	let collapseError = $state<string | null>(null);
 
 	function beginCollapse(): void {
-		if (!canCollapse) return;
+		if (!canCollapseToFunction) return;
 		collapseError = null;
 		collapseName = `Function ${library.functions.length + 1}`;
 		collapsing = true;
@@ -1712,7 +1737,7 @@
 	// doc + library, persist BOTH, and select the freshly-minted functionCall node (the one node
 	// in the result graph absent from the pre-collapse graph).
 	function confirmCollapse(): void {
-		if (!canCollapse) return;
+		if (!canCollapseToFunction) return;
 		const name = collapseName.trim();
 		if (!name) {
 			collapseError = 'Enter a function name.';
@@ -1816,7 +1841,7 @@
 	// Rename the OPEN function. The `id` stays stable (call sites resolve by id), so only the
 	// display `name` changes; every functionCall's header re-reads it live via `nodeTitle`.
 	function renameActiveFunction(name: string): void {
-		if (view.kind !== 'function') return;
+		if (view.kind !== 'function' || !canEditLibrary) return;
 		const fnId = view.functionId;
 		library = {
 			...library,
@@ -1850,6 +1875,7 @@
 	// references it. If currently viewing it, return to the flow first so the canvas never edits a
 	// dangling graph. Id-stable removal keeps the remaining call sites resolving.
 	function deleteFunction(functionId: string): void {
+		if (!canEditLibrary) return;
 		deleteError = null;
 		const uses = callSiteCount(functionId);
 		if (uses > 0) {
@@ -1896,7 +1922,10 @@
 					class="fn-name"
 					type="text"
 					value={activeFn.name}
-					title="Rename this function (its id stays stable)"
+					readonly={!canEditLibrary}
+					title={canEditLibrary
+						? 'Rename this function (its id stays stable)'
+						: SHARED_LIBRARY_DENIED}
 					onchange={(e) => renameActiveFunction(e.currentTarget.value.trim() || activeFn.name)}
 				/>
 				<button class="back-btn" type="button" onclick={backToFlow} title="Return to the flow"
@@ -2016,15 +2045,17 @@
 			<button
 				class="collapse-btn"
 				type="button"
-				disabled={!canCollapse}
+				disabled={!canCollapseToFunction}
 				onclick={beginCollapse}
 				title={view.kind === 'mode'
 					? MODE_TAB_ONLY_GLOBAL
-					: canCollapse
-						? 'Collapse the selected nodes into a reusable function'
-						: 'Select 2 or more nodes (marquee-drag or shift-click) to collapse'}
+					: !canEditLibrary
+						? `${SHARED_LIBRARY_DENIED}. Use Group to fold nodes in this flow.`
+						: canCollapse
+							? 'Collapse the selected nodes into a reusable function'
+							: 'Select 2 or more nodes (marquee-drag or shift-click) to collapse'}
 			>
-				⤵ Collapse{canCollapse ? ` ${selectedIds.length} nodes` : ''}
+				⤵ Collapse{canCollapseToFunction ? ` ${selectedIds.length} nodes` : ''}
 			</button>
 			<button
 				class="collapse-btn"
@@ -2186,7 +2217,17 @@
 					(its inputs/outputs) is fixed here; Entry/Result can't be deleted. Drag nodes from the palette;
 					Delete removes internal nodes.
 				</InfoTip>
-				<AddNodePalette {vocab} {library} doc={paletteDoc} onadd={addNodeOfKind} {containerLabel} />
+				{#if canEditLibrary}
+					<AddNodePalette
+						{vocab}
+						{library}
+						doc={paletteDoc}
+						onadd={addNodeOfKind}
+						{containerLabel}
+					/>
+				{:else}
+					<p class="library-locked" role="note">Read-only. {SHARED_LIBRARY_DENIED}.</p>
+				{/if}
 			{:else}
 				{#if activeModeId}
 					<h3>Mode · {modeLabel(activeModeId)}</h3>
@@ -2222,7 +2263,7 @@
 					onadd={addNodeOfKind}
 					{containerLabel}
 					onopen={openFunction}
-					ondelete={deleteFunction}
+					ondelete={canEditLibrary ? deleteFunction : undefined}
 					{deleteError}
 					modeNodes={paletteModeNodes}
 					{instanceGroups}
@@ -2719,5 +2760,11 @@
 	}
 	.cue-unfired code {
 		color: #fde68a;
+	}
+	.library-locked {
+		margin: 0 0 8px;
+		font-size: 11px;
+		line-height: 1.4;
+		color: #fbbf24;
 	}
 </style>

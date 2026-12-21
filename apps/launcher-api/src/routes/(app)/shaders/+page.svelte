@@ -327,6 +327,7 @@
 					name: out.name ?? out.id,
 					description: current.description ?? '',
 					shared: false,
+					...(out.etag ? { etag: out.etag } : {}),
 				});
 				if (openShared) {
 					// A shared graph saved here is now the project's own copy.
@@ -497,7 +498,13 @@
 			return;
 		}
 		notice = '';
-		upsertRow({ id: out.id, name: out.name ?? name, description: '', shared: false });
+		upsertRow({
+			id: out.id,
+			name: out.name ?? name,
+			description: '',
+			shared: false,
+			...(out.etag ? { etag: out.etag } : {}),
+		});
 		showGraph(fresh, out.etag ?? null, false);
 	}
 
@@ -510,14 +517,39 @@
 			danger: true,
 		});
 		if (!ok) return;
-		const res = await fetch('/api/shaders/delete', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ id: row.id, projectKey }),
-		});
+		const post = (guard: { baseEtag: string } | { force: true }) =>
+			fetch('/api/shaders/delete', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ id: row.id, projectKey, ...guard }),
+			});
+		const failure = async (r: Response): Promise<{ error?: string; message?: string }> =>
+			(await r.json().catch(() => ({}))) as { error?: string; message?: string };
+		// The open graph's version is the tab's; any other row's is the one its list entry showed.
+		const etag = doc?.id === row.id && !openShared ? saveState.etag : (row.etag ?? null);
+		let res = await post(etag ? { baseEtag: etag } : { force: true });
+		if (res.status === 409) {
+			const out = await failure(res);
+			const msg = out.message ?? 'Someone saved this effect after you last saw it.';
+			// A wrong-project delete (`scope-mismatch`) is never forceable: reloading is the fix.
+			if (out.error !== 'conflict') {
+				notice = msg;
+				return;
+			}
+			const anyway = await askConfirm({
+				title: `Delete "${row.name}" anyway?`,
+				message: `${msg}\n\nDeleting now removes their newer version too. It stays in History.`,
+				confirmLabel: 'Delete anyway',
+				danger: true,
+			});
+			if (!anyway) {
+				await refreshList();
+				return;
+			}
+			res = await post({ force: true });
+		}
 		if (!res.ok) {
-			const out = (await res.json().catch(() => ({}))) as { message?: string };
-			notice = out.message ?? `Delete failed (HTTP ${res.status}).`;
+			notice = (await failure(res)).message ?? `Delete failed (HTTP ${res.status}).`;
 			return;
 		}
 		if (doc?.id === row.id && !openShared) showGraph(null, null, false);

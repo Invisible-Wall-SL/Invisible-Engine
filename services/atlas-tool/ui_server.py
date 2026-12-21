@@ -9902,7 +9902,9 @@ class Handler(iw_http.ToolHandler):
         `bindings` is role -> {node, field?} (output has no field). The write is
         gated on `self.can_publish` (set by `_resolve_publish`). On success the
         library is re-hydrated so the new blueprint is immediately selectable in
-        the pipeline picker, and the new id is returned. Never raises a 500 —
+        the pipeline picker, and the new id is returned. The manifest write is
+        conditional (create-only for a new id, `if_match` for an overwrite), so
+        a concurrent publish of the same id is refused, not replaced. Never raises a 500 —
         every failure path returns a readable string."""
         if is_director(getattr(self, "_identity", None)):
             return "✖ A Director run never writes the blueprint library."
@@ -9998,10 +10000,26 @@ class Handler(iw_http.ToolHandler):
             return (f"✖ '{bp_id}' is a built-in pipeline id and can't be "
                     "overwritten. Pick a different name.")
         overwrite = bool(payload.get("overwrite", False))
-        existing = blueprints.get_blueprint(bp_id)
-        if existing is not None and not overwrite:
+        # The bucket decides whether the id is taken, and its etag is what the
+        # write below is pinned to. The staging mirror is only as fresh as this
+        # container's last hydrate, so a blueprint somebody published since
+        # reads as absent there and was replaced unseen.
+        prefix = f"{blueprints.SHARED_BLUEPRINTS_PREFIX}/{bp_id}"
+        try:
+            stored = storage.get_with_etag(f"{prefix}/blueprint.json")
+        except Exception as e:  # noqa: BLE001 — could not ask is not "absent"
+            return (f"✖ Could not read the blueprint library ({e}). "
+                    "Nothing was saved.")
+        if stored is not None and not overwrite:
             return (f"⚠ A blueprint '{bp_id}' already exists. Re-submit with "
                     "overwrite to replace it.")
+        existing = blueprints.get_blueprint(bp_id)
+        previous_models = (existing or {}).get("meta", {}).get("models")
+        if stored is not None:
+            try:
+                previous_models = (json.loads(stored[0]) or {}).get("models")
+            except (ValueError, AttributeError):
+                pass  # an unparseable stored manifest has no provenance to keep
 
         # What this graph needs INSTALLED, read off the graph itself. Until this
         # existed every uploaded blueprint declared `models: []`, which is why a
@@ -10011,8 +10029,7 @@ class Handler(iw_http.ToolHandler):
         # (`url`/`r2_key`/`sha256`/...) is folded back on; entries the graph no
         # longer references are dropped and named in the reply.
         models, dropped_models = blueprints.merge_model_provenance(
-            blueprints.derive_models_from_graph(graph),
-            (existing or {}).get("meta", {}).get("models"))
+            blueprints.derive_models_from_graph(graph), previous_models)
         author = self._publish_author()
         # Where each of those files lives in the shared model mirror, recorded
         # now so the render path can name a key and a size instead of only a
@@ -10037,20 +10054,38 @@ class Handler(iw_http.ToolHandler):
         except ValueError as e:
             return f"✖ {e}"
 
-        # Persist: staging mirror + R2 (the canonical store). Write the manifest
-        # we just validated (re-serialized) and the original graph text.
+        # Persist: R2 (the canonical store), then the staging mirror. The
+        # manifest goes first and conditionally — create-only for a new id,
+        # compare-and-swap on the version read above for an overwrite — so of
+        # two people publishing one id, the second writes nothing at all.
         man_bytes = json.dumps(manifest, indent=2).encode("utf-8")
         wf_bytes = json.dumps(graph, indent=2).encode("utf-8")
+        pin = ({"if_none_match": "*"} if stored is None
+               else {"if_match": stored[1]})
+        try:
+            storage.put(f"{prefix}/blueprint.json", man_bytes, **pin)
+        except storage.Conflict:
+            if stored is None:
+                return (f"⚠ A blueprint '{bp_id}' already exists: someone "
+                        "published it while you were filling this in. Nothing "
+                        "was saved. Re-submit with overwrite to replace it.")
+            return (f"✖ Blueprint '{bp_id}' was changed by someone else while "
+                    "you were publishing. Nothing was saved. Publish again.")
+        except Exception as e:  # noqa: BLE001 — R2 hiccup, not a crash
+            return f"✖ Could not save blueprint '{bp_id}': {e}"
+        try:
+            storage.put(f"{prefix}/workflow.json", wf_bytes)
+        except Exception as e:  # noqa: BLE001 — R2 hiccup, not a crash
+            return (f"✖ Blueprint '{bp_id}': the manifest was saved but the "
+                    f"graph was not ({e}). Publish again with overwrite.")
         try:
             dest = blueprints.BLUEPRINTS_STAGING / bp_id
             dest.mkdir(parents=True, exist_ok=True)
             (dest / "blueprint.json").write_bytes(man_bytes)
             (dest / "workflow.json").write_bytes(wf_bytes)
-            prefix = f"{blueprints.SHARED_BLUEPRINTS_PREFIX}/{bp_id}"
-            storage.put(f"{prefix}/blueprint.json", man_bytes)
-            storage.put(f"{prefix}/workflow.json", wf_bytes)
-        except Exception as e:  # noqa: BLE001 — disk/R2 hiccup, not a crash
-            return f"✖ Could not save blueprint '{bp_id}': {e}"
+        except OSError as e:
+            return (f"✖ Blueprint '{bp_id}' is saved in the library but this "
+                    f"service could not mirror it ({e}). Restart the service.")
 
         # Re-hydrate so it's listable/selectable right away (and confirm it
         # loads cleanly through the same path the runner uses).
@@ -10061,9 +10096,10 @@ class Handler(iw_http.ToolHandler):
         if blueprints.get_blueprint(bp_id) is None:
             return (f"⚠ Saved '{bp_id}' but it didn't reload cleanly — check the "
                     "bindings and try again.")
-        verb = "Updated" if overwrite else "Published"
+        verb = "Updated" if stored is not None else "Published"
         self._published_bp_id = bp_id
-        card_note = self._reset_card_on_republish(bp_id) if existing is not None else ""
+        replaced = stored is not None or existing is not None
+        card_note = self._reset_card_on_republish(bp_id) if replaced else ""
         # Publishing only puts a blueprint in the shared library. Nothing SELECTS
         # it, so the next render still went through whatever pipeline the atlas
         # already had — reported as "I published my background-removal blueprint
@@ -10237,7 +10273,8 @@ class Handler(iw_http.ToolHandler):
 
     def _rescanblueprintmodels(self, payload: dict) -> str:
         """Re-derive an EXISTING blueprint's `models[]` from its stored graph and
-        save the manifest back (staging + R2), the same way an upload does.
+        save the manifest back (R2 under `if_match` of the manifest it read, then
+        staging), the same way an upload does.
 
         Import-time derivation only helps blueprints imported from now on, and
         every blueprint authored so far declares `models: []` — this is how those
@@ -10258,25 +10295,34 @@ class Handler(iw_http.ToolHandler):
         if bp_id in PIPELINE_OPTIONS:
             return (f"✖ '{bp_id}' is a built-in pipeline id, not an uploaded "
                     "blueprint — its models come from the Settings panel.")
-        bp = blueprints.get_blueprint(bp_id)
-        if bp is None:
+        # Read from the bucket, not the staging mirror: the manifest's etag is
+        # what the write below is pinned to, and a mirror older than somebody's
+        # re-publish would put that author's manifest back the way it was.
+        bp_id = project_paths.r2_slug(bp_id)
+        prefix = f"{blueprints.SHARED_BLUEPRINTS_PREFIX}/{bp_id}"
+        try:
+            stored = storage.get_with_etag(f"{prefix}/blueprint.json")
+            wf_bytes = (storage.get_strict(f"{prefix}/workflow.json")
+                        if stored is not None else None)
+        except Exception as e:  # noqa: BLE001 — could not ask is not "absent"
+            return f"✖ Could not read blueprint '{bp_id}': {e}"
+        if stored is None or wf_bytes is None:
             return (f"⚠ No readable blueprint '{bp_id}' in the library "
                     "(missing, or its manifest doesn't load).")
-        bp_id = bp["id"]
-        graph = bp["graph"]
-        models, dropped = blueprints.merge_model_provenance(
-            blueprints.derive_models_from_graph(graph),
-            bp["meta"].get("models"))
-
+        before, etag = stored
         # Rewrite the STORED manifest rather than re-serializing the loaded meta,
         # so nothing outside `models` can be reshaped by a rescan.
-        dest = blueprints.BLUEPRINTS_STAGING / bp_id
-        man_path = dest / "blueprint.json"
         try:
-            manifest = json.loads(man_path.read_text(encoding="utf-8"))
-            before = man_path.read_bytes()
-        except (OSError, ValueError) as e:
-            return f"✖ Could not read blueprint '{bp_id}': {e}"
+            manifest = json.loads(before)
+            graph = json.loads(wf_bytes)
+            if not isinstance(manifest, dict) or not isinstance(graph, dict):
+                raise ValueError("not a JSON object")
+        except ValueError as e:
+            return (f"⚠ No readable blueprint '{bp_id}' in the library "
+                    f"(missing, or its manifest doesn't load: {e}).")
+        models, dropped = blueprints.merge_model_provenance(
+            blueprints.derive_models_from_graph(graph), manifest.get("models"))
+        dest = blueprints.BLUEPRINTS_STAGING / bp_id
         # Annotated against the STORED author, so a bundled blueprint is skipped
         # here and not written back for the next hydrate to revert.
         models, mirror_note = _annotate_from_mirror(models, manifest.get("author"))
@@ -10290,13 +10336,19 @@ class Handler(iw_http.ToolHandler):
             return (f"✓ '{bp_id}' is already up to date."
                     + _models_note(manifest["models"], dropped) + mirror_note)
         try:
-            dest.mkdir(parents=True, exist_ok=True)
-            man_path.write_bytes(man_bytes)
-            storage.put(
-                f"{blueprints.SHARED_BLUEPRINTS_PREFIX}/{bp_id}/blueprint.json",
-                man_bytes)
-        except Exception as e:  # noqa: BLE001 — disk/R2 hiccup, not a crash
+            storage.put(f"{prefix}/blueprint.json", man_bytes, if_match=etag)
+        except storage.Conflict:
+            return (f"✖ Blueprint '{bp_id}' was changed by someone else during "
+                    "the rescan. Nothing was saved. Rescan again.")
+        except Exception as e:  # noqa: BLE001 — R2 hiccup, not a crash
             return f"✖ Could not save blueprint '{bp_id}': {e}"
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "blueprint.json").write_bytes(man_bytes)
+            (dest / "workflow.json").write_bytes(wf_bytes)
+        except OSError as e:
+            return (f"✖ Blueprint '{bp_id}' is saved in the library but this "
+                    f"service could not mirror it ({e}). Restart the service.")
         try:
             blueprints.hydrate(force=True)
         except Exception:  # noqa: BLE001 — staging copy already written

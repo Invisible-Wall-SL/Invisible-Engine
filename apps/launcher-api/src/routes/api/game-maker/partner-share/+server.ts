@@ -1,12 +1,12 @@
 import { json } from '@sveltejs/kit';
 import { partnerButtons } from '$lib/partnerLaunch';
 import { parseShareExpiryDays, SHARE_PATH } from '$lib/partnerShare';
-import { GAME_PUBLISH_CAPABILITY, type Role } from '$lib/roles';
+import type { Role } from '$lib/roles';
 import { ENV } from '$lib/server/env';
-import { userHasCapability } from '$lib/server/launcherAuth';
 import { partnerProfileIds } from '$lib/server/partnerRgs';
 import { createShareLink, listShareLinks, revokeShareLink } from '$lib/server/partnerShare';
 import { canAccessProject, getPartnerLaunch } from '$lib/server/projects';
+import { canPublishFromGameMaker } from '$lib/server/gameMakerAccess';
 import type { RequestEvent, RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -18,7 +18,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *   POST   /api/game-maker/partner-share  { project, days }      → { url, id, expiresAt, links }
  *   DELETE /api/game-maker/partner-share?project=<key>&id=<id>  → { ok, links }
  *
- * Same gate as setting the partner game (the `gamePublish` capability + project access). MAKING a
+ * Same gate as setting the partner game (the `gameMaker` tool, the `gamePublish` capability and project access). MAKING a
  * link also needs a partner launch this launcher can mint on — the card's ▶ Partner rule; listing
  * and revoking never do, so a link stays revocable whatever happens to the card's partner setting.
  * The link URL is answered ONCE, by the POST: only its hash is stored.
@@ -26,7 +26,7 @@ const NO_STORE = { 'cache-control': 'no-store' };
 async function publisher(event: RequestEvent): Promise<{ id: string; role: Role } | Response> {
 	const user = event.locals.user;
 	if (!user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await userHasCapability(user, GAME_PUBLISH_CAPABILITY))) {
+	if (!(await canPublishFromGameMaker(user))) {
 		return json(
 			{ error: 'Sharing a partner link needs the same access as Publish.' },
 			{ status: 403, headers: NO_STORE },

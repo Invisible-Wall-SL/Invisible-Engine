@@ -117,6 +117,36 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-21 — **Blueprint publish and rescan write conditionally** (permissions audit
+  2026-12-18, the last of C5). `_uploadblueprint` and `_rescanblueprintmodels` decided "is this id
+  taken" and "what am I replacing" from the staging mirror, which is only as fresh as this
+  container's last hydrate, then wrote `_shared/blueprints/<id>/` blind. Both now read
+  `blueprint.json` from R2 (`storage.get_with_etag`) and pin the write to it: create-only
+  (`if_none_match="*"`) for a new id, `if_match` for an overwrite or a rescan. The manifest is
+  written first, so the publisher who loses writes nothing (no graph, no mirror); a lost create
+  answers the existing "already exists" prompt, a lost overwrite or rescan says so and saves
+  nothing. An overwrite keeps the model provenance of the manifest it replaces, and a rescan
+  derives from the bucket's graph, not the mirror's. A bucket that cannot be read refuses the
+  write. Guard: `test_blueprint_conditional_write.py` (34 checks; 25 fail without the change).
+  Not run against live R2. **Left:** the manifest and the graph are two objects, so a rescan that
+  lands between the two writes of a re-publish derives from the previous graph (the next rescan
+  or publish corrects it); `delete_blueprint` and the boot sync of bundled blueprints still write
+  unconditionally.
+- 2026-12-21 — **Three fixes in the shared soft lease** (`iw_common/lease.py`; lease audit
+  [2026-12-21](../reports/2026-12-21-lease-internals.md), L1 to L3). (1) A renewal that lost its
+  compare-and-swap to this same holder's own write is still a held lease: Stop on a video session
+  is a takeover by the container itself, and landing under the dispatcher's renewal it made a
+  dispatcher with nothing in flight stand down and leave the session reading `running`. (2) A row
+  whose timestamps are not numbers is an expired row (`lease.ms`), where it raised out of
+  `acquire` / `heartbeat` / `held_by` and `/presence`. (3) `held_by` is live through the instant of
+  expiry (`>=`), the same edge as `is_takeable` and the launcher. Guard: the new
+  `services/_shared/test_iw_lease.py` (41 checks; 10 fail without the fixes). Not run against live
+  R2. Open: the release is still a read then an unconditional delete (L7).
+- 2026-12-21 — **The first save of the shared taxonomy is create-only** (permissions audit
+  2026-12-18, C5). `shared_taxonomy.save` sent no precondition when the editor held no etag, so a
+  tab opened before any taxonomy existed replaced one saved since. Without an etag it now writes
+  with `if_none_match="*"` and the page's existing conflict path answers. `test_shared_taxonomy.py`
+  34 assertions (3 new, failing without the fix). Blueprint publish and rescan followed the same day (entry above).
 - 2026-12-04 — **The tunnel's Cloudflare Access token no longer goes to RunPod pods.** With ⚙ Run
   generation on = RunPod, ⟳ Refresh model lists probed each running pod
   (`https://<podId>-8189.proxy.runpod.net`, or a pinned `COMFY_CATALOG_URL`) with `CF_HEADERS`, the

@@ -6,7 +6,8 @@
  * another client's doc — a false "someone is editing" banner in front of that client's authors —
  * and the not-held answer named the holder, so it also told them who was editing it. The rule now
  * is the selector's own `canAccessProject` on the body's `projectKey`, and the body's `clientKey`
- * must be that project's own client, so a lease cannot be keyed on a made-up one.
+ * must be that project's own client, so a lease cannot be keyed on a made-up one. The `docKey` is
+ * the caller's own word, so it is capped, and the holder's session id never leaves the server.
  *
  * Runs the REAL handler. Only the Postgres boundary is replaced: `projects.ts` by a table of which
  * user may reach which project, `auth.ts` by a fixed session, `db` by a holder lookup, and
@@ -242,6 +243,32 @@ check(
 	}),
 	{ status: 400, body: { error: 'bad-request' }, reached: [] },
 );
+for (const action of ['acquire', 'takeover']) {
+	check(
+		`${action} with a docKey longer than 512 characters is a 400 before the lease is touched`,
+		await post(borutArtist, { action, ...key('borut', 'bookofborut'), docKey: 'x'.repeat(513) }),
+		{ status: 400, body: { error: 'bad-request' }, reached: [] },
+	);
+}
+check(
+	'a docKey of exactly 512 characters still reaches the lease',
+	(
+		await post(borutArtist, {
+			action: 'acquire',
+			...key('borut', 'bookofborut'),
+			docKey: 'x'.repeat(512),
+		})
+	).reached,
+	['acquire'],
+);
+{
+	const refused = await post(borutArtist, { action: 'acquire', ...key('borut', 'bookofborut') });
+	check(
+		"the not-held answer never carries the holder's session id",
+		JSON.stringify(refused.body).includes(otherHolder.sessionId),
+		false,
+	);
+}
 check(
 	'no session is still a 401',
 	await post(null, { action: 'acquire', ...key('borut', 'bookofborut') }),

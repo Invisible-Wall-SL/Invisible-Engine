@@ -2866,14 +2866,23 @@ async function leaveRigSave(){
   $("#leaveRigErr").textContent = "Not saved" + (why ? ": " + why : ".");
 }
 
+// The shared rig, animation and rig-template libraries are every project's: saving to one or deleting
+// from one needs the `componentPublish` capability, which the routes enforce. The launcher says so in
+// the page's URL (`sharedWrite=0`: this user lacks it), and the page then offers no such control.
+// Without the parameter (an older link) the controls stay, and the route's 403 is what answers.
+// Functions, not constants: both are hoisted, so a render that runs before this line still reads them.
+function sharedDenied(){ return "Your role cannot change the shared library — ask an admin"; }
+function canWriteShared(){ return new URLSearchParams(location.search).get("sharedWrite") !== "0"; }
+
 // ⤓ .irig, 💾 and 📦 write the open DOCUMENT, so they need one. 🕘 History and the atlas tools act on
 // the selected rig's files, so they also serve a rig that failed to open: restoring an earlier save,
 // or re-syncing its atlas, is how that rig gets repaired.
 function refreshRigFileButtons(){
   $("#exportBtn").disabled = !rawDoc;
   $("#saveBtn").disabled = !rawDoc;
-  $("#saveRigLibBtn").disabled = !rawDoc;
-  $("#saveTplBtn").disabled = !rawDoc;
+  $("#saveRigLibBtn").disabled = !rawDoc || !canWriteShared();
+  $("#saveTplBtn").disabled = !rawDoc || !canWriteShared();
+  if (!canWriteShared()){ $("#saveRigLibBtn").title = sharedDenied(); $("#saveTplBtn").title = sharedDenied(); }
   $("#histBtn").disabled = !selected || selected.format === "skel";
   $("#resyncAtlasBtn").disabled = !selected;
   $("#repickAtlasBtn").disabled = !selected;
@@ -3673,7 +3682,9 @@ function renderAnimSection(){
       ctl.appendChild(mk("✎", "rename animation", () => { const nn = prompt("Rename animation", name); if (nn) renameAnimation(name, nn); }));
       ctl.appendChild(mk("⧉", "duplicate animation", () => duplicateAnimation(name)));
       ctl.appendChild(mk("📋", "copy animation (paste onto another rig this session)", () => copyAnimation(name)));
-      ctl.appendChild(mk("📤", "save animation to the shared library", () => saveAnimToLibrary(name)));
+      const toLib = mk("📤", canWriteShared() ? "save animation to the shared library" : sharedDenied(), () => saveAnimToLibrary(name));
+      toLib.disabled = !canWriteShared();
+      ctl.appendChild(toLib);
       ctl.appendChild(mk("🗑", "delete animation", () => { if (confirm('Delete animation "' + name + '"?')) deleteAnimation(name); }));
       row.appendChild(ctl);
     }
@@ -4193,7 +4204,7 @@ function renderAnimLibrary(){
     del.textContent = "🗑"; del.title = "delete from library";
     del.style.cssText = "position:absolute;top:6px;right:6px;padding:0 6px;font-size:12px;opacity:.55;";
     del.onclick = (ev) => { ev.stopPropagation(); deleteAnimFromLibrary(a); };
-    d.appendChild(del);
+    if (canWriteShared()) d.appendChild(del);
     list.appendChild(d);
   });
 }
@@ -4328,7 +4339,7 @@ function renderRigLibrary(){
     del.textContent = "🗑"; del.title = "delete from library";
     del.style.cssText = "margin-left:auto;padding:2px 8px;font-size:12px;opacity:.6;";
     del.onclick = (ev) => { ev.stopPropagation(); deleteRigFromLibrary(a); };
-    ctl.appendChild(del);
+    if (canWriteShared()) ctl.appendChild(del);
     d.appendChild(ctl);
     list.appendChild(d);
   });
@@ -5909,7 +5920,8 @@ async function tplLoadShared(){
     const lab = tplEl("span", "", t.label + " · v" + t.version);
     lab.style.flex = "1";
     lab.title = "saved by " + who + " from project " + ((t.saved && t.saved.project) || "?") + ", " + ((t.saved && t.saved.savedAt) || "").slice(0, 16).replace("T", " ") + " UTC";
-    row.append(lab, tplEl("span", "tplKey", who), tplIconBtn("🗑", "Delete this template for everyone", () => tplDelete(t, who)));
+    row.append(lab, tplEl("span", "tplKey", who));
+    if (canWriteShared()) row.append(tplIconBtn("🗑", "Delete this template for everyone", () => tplDelete(t, who)));
     box.appendChild(row);
   }
 }

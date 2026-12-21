@@ -19,7 +19,7 @@ import {
 	sharedShaderDocBackupTarget,
 	sharedShaderDocKey,
 } from './projectPaths';
-import { deleteObject, getObjectText, getObjectTextWithEtag, listAllKeys } from './r2';
+import { deleteObject, getObjectTextWithEtag, listAllKeys } from './r2';
 
 /**
  * R2 load/save for Invisible Shader Graph docs (`docs/design/invisible-shader-graph.md` §8 step 4).
@@ -66,6 +66,8 @@ export interface ShaderRow {
 	shared: boolean;
 	/** The project's own graph, and the library has one of its id (it was published, or shadows one). */
 	inLibrary?: boolean;
+	/** The stored version of the project's own graph: what a delete from the list names. */
+	etag?: string;
 }
 
 /** A graph that did not compile, so it is not part of what plays. */
@@ -91,47 +93,50 @@ function idOfKey(prefix: string, key: string): string {
 	return shaderSlug(id) === id ? id : '';
 }
 
-async function readDocs(prefix: string): Promise<ShaderGraphDoc[]> {
+type StoredGraph = { doc: ShaderGraphDoc; etag: string | null };
+
+async function readDocs(prefix: string): Promise<StoredGraph[]> {
 	const found = (await listAllKeys(`${prefix}/`))
 		.map((key) => ({ key, id: idOfKey(prefix, key) }))
 		.filter((f) => f.id);
 	const docs = await mapWithConcurrency(found, SHADER_IO_CONCURRENCY, async ({ key, id }) => {
-		const raw = await getObjectText(key);
-		if (!raw) return undefined;
+		const raw = await getObjectTextWithEtag(key);
+		if (!raw?.text) return undefined;
 		try {
-			return normalizeShaderGraphDoc(JSON.parse(raw), id);
+			return { doc: normalizeShaderGraphDoc(JSON.parse(raw.text), id), etag: raw.etag };
 		} catch {
 			return undefined;
 		}
 	});
-	return docs.filter((d): d is ShaderGraphDoc => !!d);
+	return docs.filter((d): d is StoredGraph => !!d);
 }
 
 /** The project's set: its own graphs, then the shared graphs it does not override, by name. */
 export async function loadShaderSet(
 	clientKey: string,
 	projectKey: string,
-): Promise<{ doc: ShaderGraphDoc; shared: boolean; inLibrary: boolean }[]> {
+): Promise<{ doc: ShaderGraphDoc; shared: boolean; inLibrary: boolean; etag: string | null }[]> {
 	const [own, library] = await Promise.all([
 		readDocs(SUB.shaders(clientKey, projectKey)),
 		readDocs(SHARED_SHADERS_PREFIX),
 	]);
-	const ids = new Set(own.map((d) => d.id));
-	const libraryIds = new Set(library.map((d) => d.id));
-	const shared = library.filter((d) => !ids.has(d.id));
+	const ids = new Set(own.map((s) => s.doc.id));
+	const libraryIds = new Set(library.map((s) => s.doc.id));
+	const shared = library.filter((s) => !ids.has(s.doc.id));
 	return [
-		...own.map((doc) => ({ doc, shared: false, inLibrary: libraryIds.has(doc.id) })),
-		...shared.map((doc) => ({ doc, shared: true, inLibrary: true })),
+		...own.map((s) => ({ ...s, shared: false, inLibrary: libraryIds.has(s.doc.id) })),
+		...shared.map((s) => ({ ...s, shared: true, inLibrary: true })),
 	].sort((a, b) => a.doc.name.localeCompare(b.doc.name) || a.doc.id.localeCompare(b.doc.id));
 }
 
 export async function listShaders(clientKey: string, projectKey: string): Promise<ShaderRow[]> {
-	return (await loadShaderSet(clientKey, projectKey)).map(({ doc, shared, inLibrary }) => ({
+	return (await loadShaderSet(clientKey, projectKey)).map(({ doc, shared, inLibrary, etag }) => ({
 		id: doc.id,
 		name: doc.name || doc.id,
 		description: doc.description ?? '',
 		shared,
 		...(!shared && inLibrary ? { inLibrary } : {}),
+		...(!shared && etag ? { etag } : {}),
 	}));
 }
 
@@ -323,16 +328,21 @@ export async function saveShader(
 	return { id, doc, etag };
 }
 
-/** Delete a project's graph, its last version kept in History; the shared library is never touched. */
+/**
+ * Delete a project's graph, its last version kept in History; the shared library is never touched.
+ * `baseEtag` is the version the author saw: when someone saved since, this throws `ConflictError`
+ * and deletes nothing. `undefined` deletes whatever is stored now, the author's "delete anyway".
+ */
 export async function deleteShader(
 	clientKey: string,
 	projectKey: string,
 	rawId: string,
+	baseEtag?: string,
 ): Promise<{ id: string }> {
 	const id = shaderSlug(rawId);
 	await deleteDocWithBackup(
 		shaderDocBackupTarget(clientKey, projectKey, id),
-		undefined,
+		baseEtag,
 		deleteObject,
 	);
 	return { id };
