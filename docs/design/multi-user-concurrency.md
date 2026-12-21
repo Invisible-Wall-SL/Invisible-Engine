@@ -889,6 +889,8 @@ lands. Nothing here blocks the CRDT question, which stays open.
   lease does not serialise their own two tabs (the ETag does), and Done in one tab deletes the row
   under the other until its next heartbeat re-acquires (a gap another user's poll can take). Found
   by review 2026-11-19; every multi-tool doc has it. A per-tab holder id would close it.
+  What happens today, pinned against Postgres, and what closing it takes:
+  [lease internals audit](../reports/2026-12-21-lease-internals.md) §4.1 (and §4.2 for the next one).
 - **Game Config blocks an author cannot see.** `/config` and `/characters` show neither `models`
   nor `arcade.world3d`, yet both send the whole doc, so their "Overwrite with mine" (`force`)
   writes back their page-load copy of blocks someone else edited meanwhile. Should a forced

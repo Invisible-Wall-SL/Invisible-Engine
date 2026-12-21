@@ -81,6 +81,7 @@
 		"check:login-throttle": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-login-throttle.ts",
 		"check:admin-guards": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-admin-guards.ts",
 		"check:lease-scope": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-lease-scope.ts",
+		"check:lease-internals": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-lease-internals.ts",
 		"check:component-timelines": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-component-timelines.ts",
 		"check:cinematic-ease": "tsx --tsconfig tsconfig.scripts.json scripts/check-cinematic-ease.ts",
 		"check:graph-editor": "tsx --tsconfig tsconfig.scripts.json scripts/check-graph-editor.ts",

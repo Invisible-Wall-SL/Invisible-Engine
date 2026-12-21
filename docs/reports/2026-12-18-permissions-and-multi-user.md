@@ -79,6 +79,7 @@ as owed — **close A2 and A3 before that grant is made.**
    not all traced.
 2. Lease internals (`lease.ts`, `/api/lease`) and the two open questions in the concurrency design
    doc (a lease is held by a session, not a tab; a forced Game Config save overwrites other blocks).
+   **Covered 2026-12-21:** [lease internals audit](2026-12-21-lease-internals.md).
 3. Pipeline Changes, merge runs and fix runs (including the GitHub OIDC verification), the
    profiler, Director runs and mockups, the individual actions of the admin page, and
    delivery-upload alias ownership (aliases are not bound to a project).
