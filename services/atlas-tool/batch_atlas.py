@@ -800,6 +800,39 @@ def region_trim(region: dict) -> tuple[int, int, int, int]:
     return ox, oy, ow, oh
 
 
+def paths_confined() -> bool:
+    """Whether a path a manifest or the config names is held to the caller's project.
+
+    A manifest is something its authors type into (`style_ref`, `atlas_file`,
+    `output_override`, the Settings file fields), and the resolvers below used to honour
+    an absolute path, and a relative one that climbs out with `..`, as written. On the
+    hosted tool that made any file the container can read reachable by any signed-in
+    author: the process environment, and every other client's staged art. Behind a gate
+    (a signing secret set, or on Railway) only the project's own staging tree resolves.
+    Local dev with no gate keeps the old meaning, where an absolute path is the artist's
+    own disk."""
+    if (os.environ.get("ATLAS_TOOL_SIGNING_SECRET") or "").strip():
+        return True
+    return any(os.environ.get(k) for k in
+               ("RAILWAY_ENVIRONMENT", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_PROJECT_ID"))
+
+
+def in_project(p: Path | str | None) -> Path | None:
+    """`p` when it lies inside the calling thread's project staging tree (symlinks and
+    `..` resolved), else None. Unchanged when paths are not confined."""
+    if p is None:
+        return None
+    p = Path(p)
+    if not paths_confined():
+        return p
+    try:
+        root = Path(str(STAGING_ROOT)).resolve()
+        real = p.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return p if (real == root or root in real.parents) else None
+
+
 def _staging_rel(key: str) -> str:
     """Map a (possibly project-prefixed) R2 key to a STAGING_ROOT-relative path.
 
@@ -858,7 +891,9 @@ def _hydrate_from_r2_by_name(name: str, r2_key: str | None = None) -> Path | Non
         blob = storage.get(full_key)
         if not blob:
             return None
-        dest = STAGING_ROOT / srel
+        dest = in_project(STAGING_ROOT / srel)
+        if dest is None:
+            return None
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(blob)
@@ -926,7 +961,7 @@ def atlas_file_path(manifest: dict, manifest_path: Path) -> Path | None:
     # normalise separators + derive a real bare name (POSIX-aware) and try the
     # `refs/atlas/` upload location — the same robustness source_image_candidates
     # already has for the page image.
-    if p.is_absolute() and p.exists():
+    if p.is_absolute() and p.exists() and in_project(p) is not None:
         return p
     rel = ref.replace("\\", "/").lstrip("/")
     name = Path(rel).name  # rel uses '/', so this is the true basename
@@ -943,7 +978,10 @@ def atlas_file_path(manifest: dict, manifest_path: Path) -> Path | None:
         cands.append(STAGING_ROOT / srel)
     cands += [manifest_path.parent / rel, INPUT_DIR / rel,
               manifest_path.parent / name, INPUT_DIR / "refs" / "atlas" / name,
-              INPUT_DIR / name, SELF / name]
+              INPUT_DIR / name]
+    cands = [c for c in cands if in_project(c) is not None]
+    # A bare name beside the tool: the bundled samples of a local run.
+    cands.append(SELF / name)
     for cand in cands:
         if cand.exists():
             return cand
@@ -1045,7 +1083,7 @@ def source_image_candidates(manifest: dict, atlas_path: Path | None,
             pulled = _hydrate_from_r2_by_name(name)
         if pulled is not None:
             cands.append(pulled)
-    return cands
+    return [c for c in cands if in_project(c) is not None]
 
 
 def merge_atlas_regions(manifest: dict, atlas_data: dict) -> list[dict]:
@@ -1878,7 +1916,7 @@ def _locate_ref_in_staging(relpath: str) -> Path | None:
     cold-project gap that left `sheet_src/` shape refs un-uploaded (B-flowtest)."""
     p = Path(relpath)
     if p.is_absolute():
-        return p if p.exists() else None
+        return p if (p.exists() and in_project(p) is not None) else None
     # Sheet-Maker subtree key (shape_ref silhouettes, packed sheet sources).
     # STAGING_ROOT mirrors <C>/<P> 1:1, so the staged copy is STAGING_ROOT /
     # _staging_rel(key); _staging_rel strips any project prefix (CRITICAL —
@@ -1889,12 +1927,16 @@ def _locate_ref_in_staging(relpath: str) -> Path | None:
     if srel.startswith("sheets/") or srel.startswith("sheet_src/"):
         project_paths.ensure_lazy(
             "sheets/" if srel.startswith("sheets/") else "sheet_src/")
-        staged = STAGING_ROOT / srel
+        staged = in_project(STAGING_ROOT / srel)
+        if staged is None:
+            return None
         if staged.exists():
             return staged
         pulled = _hydrate_from_r2_by_name(Path(srel).name, r2_key=relpath)
         return pulled if (pulled and pulled.exists()) else None
-    direct = INPUT_DIR / relpath
+    direct = in_project(INPUT_DIR / relpath)
+    if direct is None:
+        return None
     if direct.exists():
         return direct
     # Not on local disk yet. `input/` is mirrored ONCE per process (hydrate's
@@ -2129,8 +2171,8 @@ def gpt_reference_image(region: dict) -> str | None:
         ref = region.get(key)
         if not ref:
             continue
-        p = Path(ref) if Path(ref).is_absolute() else INPUT_DIR / ref
-        if p.exists():
+        p = in_project(Path(ref) if Path(ref).is_absolute() else INPUT_DIR / ref)
+        if p is not None and p.exists():
             return ref
     return None
 
@@ -2198,7 +2240,9 @@ def _gpt_ref_dims(ref: str, region: dict) -> tuple[int, int]:
     edits), falling back to the region's authored slot box if it can't be
     read. This is the aspect the user wants the generation to come back in."""
     try:
-        p = Path(ref) if Path(ref).is_absolute() else INPUT_DIR / ref
+        p = in_project(Path(ref) if Path(ref).is_absolute() else INPUT_DIR / ref)
+        if p is None:
+            raise ValueError("outside the project")
         with Image.open(p) as im:
             return im.size
     except (OSError, ValueError):
@@ -4072,8 +4116,8 @@ def override_image_path(region: dict) -> Path | None:
     ov = region.get("output_override")
     if not ov:
         return None
-    p = Path(ov) if Path(ov).is_absolute() else INPUT_DIR / ov
-    return p if p.exists() else None
+    p = in_project(Path(ov) if Path(ov).is_absolute() else INPUT_DIR / ov)
+    return p if (p is not None and p.exists()) else None
 
 
 def _pick_variant_png(batch_dir: Path, region: dict) -> Path | None:
