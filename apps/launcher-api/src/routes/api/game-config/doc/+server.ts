@@ -1,6 +1,6 @@
 import { error, json } from '@sveltejs/kit';
 import type { GameConfigDoc } from 'game-config';
-import { requireDeployToken } from '$lib/server/deployToken';
+import { requireBuildToken } from '$lib/server/deployToken';
 import { unplayableFamilyMessage } from '$lib/server/familyGate';
 import { loadGameConfigDoc } from '$lib/server/gameConfigStorage';
 import {
@@ -36,9 +36,9 @@ import type { RequestHandler } from './$types';
  * See `docs/design/invisible-game-config.md`.
  */
 export const GET: RequestHandler = async ({ url }) => {
-	await requireDeployToken(url, 'Game-config export is not configured.');
-
 	const projectKey = projectParam(url);
+	await requireBuildToken(url, projectKey, 'Game-config export is not configured.');
+
 	const clientKey = await clientKeyOf(projectKey);
 
 	let doc: GameConfigDoc | null;

@@ -162,17 +162,25 @@ export async function collectNamedSoundNames(
 	preloaded: { bindings?: SoundBindings; cinematics?: Promise<AuthoredCinematics> } = {},
 ): Promise<Set<string> | null> {
 	try {
-		const [layout, componentDefs, componentDefaults, config, symbols, flow, flowLibrary, cinematics] =
-			await Promise.all([
-				loadDoc(clientKey, projectKey),
-				listComponents({ projectKey }),
-				listComponentDefaults(projectKey),
-				loadGameConfigDoc(clientKey, projectKey),
-				loadSymbolsDoc(clientKey, projectKey),
-				loadFlowV2Doc(clientKey, projectKey),
-				loadFlowV2Library(),
-				preloaded.cinematics ?? loadAuthoredCinematics(clientKey, projectKey),
-			]);
+		const [
+			layout,
+			componentDefs,
+			componentDefaults,
+			config,
+			symbols,
+			flow,
+			flowLibrary,
+			cinematics,
+		] = await Promise.all([
+			loadDoc(clientKey, projectKey),
+			listComponents({ projectKey }),
+			listComponentDefaults(projectKey),
+			loadGameConfigDoc(clientKey, projectKey),
+			loadSymbolsDoc(clientKey, projectKey),
+			loadFlowV2Doc(clientKey, projectKey),
+			loadFlowV2Library(),
+			preloaded.cinematics ?? loadAuthoredCinematics(clientKey, projectKey),
+		]);
 		if (cinematics.partial) {
 			console.log('[sounds] a cinematic could not be read — shipping every sound.');
 			return null;

@@ -5,10 +5,10 @@
  * Fifteen build/export routes each compared `url.searchParams.get('k') !== secret`, and
  * `projectReadClient` compared both of its tokens the same way: a plain `!==` returns at the first
  * differing character, so its timing leaks how much of a guess was right. They now go through
- * `requireDeployToken` / `tokensMatch`. Pinned here, over the REAL modules:
+ * `requireBuildToken` / `tokensMatch`. Pinned here, over the REAL modules:
  *  - the verdict (`deployTokenVerdict`): unset, mismatch (absent, empty, wrong, prefix, suffix,
  *    case) and match;
- *  - `requireDeployToken`: 503 with the route's own message when no token is configured (no DB row
+ *  - `requireBuildToken`, with the deploy token: 503 with the route's own message when no token is configured (no DB row
  *    and no `EDITOR_DOC_SECRET`), 401 `Invalid or missing token.` on a mismatch, and through on a
  *    match — from the DB row or the env fallback;
  *  - `projectReadClient`: the deploy token and the project's read token each let a read through,
@@ -53,7 +53,7 @@ const fakeDb = {
 const src = (rel: string) => new URL(`../src/${rel}`, import.meta.url).href;
 mock.module(src('lib/server/db/index.ts'), { namedExports: { getDb: () => fakeDb } });
 
-const { deployTokenVerdict, requireDeployToken } = await import(src('lib/server/deployToken.ts'));
+const { deployTokenVerdict, requireBuildToken } = await import(src('lib/server/deployToken.ts'));
 const { projectReadClient } = await import(src('lib/server/projects.ts'));
 const { UNASSIGNED_CLIENT } = await import(src('lib/server/projectPaths.ts'));
 
@@ -84,11 +84,15 @@ for (const [label, presented] of [
 ] as const)
 	check(`${label} is a mismatch`, deployTokenVerdict(presented, DEPLOY), 'mismatch');
 
-// ── requireDeployToken ─────────────────────────────────────────────────────────────────────────
+// ── requireBuildToken, with the deploy token (a project's own token: check:project-build-token) ─
 type Gate = { status: number; message: string } | 'through';
 async function gate(query: string): Promise<Gate> {
 	try {
-		await requireDeployToken(new URL(`https://app.example/x${query}`), 'Thing is not configured.');
+		await requireBuildToken(
+			new URL(`https://app.example/x${query}`),
+			'arcadeparty',
+			'Thing is not configured.',
+		);
 		return 'through';
 	} catch (e) {
 		if (isHttpError(e)) return { status: e.status, message: e.body.message };
@@ -161,7 +165,7 @@ check(
 );
 
 // ── Every route answers as it did before ───────────────────────────────────────────────────────
-/** route → its 503 message, as each one threw it before `requireDeployToken`. */
+/** route → its 503 message, as each one threw it before the shared gate. */
 const ROUTES: Record<string, string> = {
 	'api/deploy/+server.ts': 'Deploy endpoint is not configured.',
 	'api/editor/export-art/+server.ts': 'Editor art export is not configured.',

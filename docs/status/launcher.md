@@ -101,6 +101,22 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-21 — **A per-project build token** (PR-02; permissions audit 2026-12-18, A4, owner
+  decision 20 Dec: yes). The portal half. `GET /api/launcher/deploy-token?project=<key>` answers
+  the build token of that one project to a publisher who can open it (403 otherwise); the token is
+  an HMAC of the deploy token and the project key (`buildToken.ts`, nothing stored, retired by a
+  deploy-token rotation). Every build endpoint takes it for that project and refuses it for any
+  other: `/api/deploy`, the exports, `symbol-defaults`, the game-config, localization and win-text
+  bake reads and `publish-check` through `requireBuildToken` (which replaces
+  `requireDeployToken`), and the layout doc, runtime and path-form file routes through
+  `projectReadClient`. The public read token still opens none of the export or bake routes. Gate:
+  `check:project-build-token` (191 checks), plus the query form in `check:deploy-read`.
+  - **Not changed yet:** without `?project=` the endpoint still answers the studio-wide token,
+    because the desktop launcher in the field asks that way. **Next:** the desktop launcher asks
+    per project (`invisible-launcher`, `_fetch_deploy_token`), then the plain form becomes
+    admin-only (the Key Vault reads it as an admin). Until both land, A4 is open.
+  - One build token per project cannot be revoked on its own; rotating the deploy token is the
+    revoke.
 - 2026-12-21 — **Lease internals audited** (PR-02; the piece the 2026-12-18 audit left out).
   Report: [2026-12-21-lease-internals](../reports/2026-12-21-lease-internals.md). `/api/lease` and
   `lease.ts` were found sound: the gate holds for all four actions, and take, renew, release and

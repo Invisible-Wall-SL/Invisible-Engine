@@ -28,12 +28,7 @@ import {
 	type FlowIssue,
 	type FunctionLibraryDoc,
 } from 'engine-flow-v2';
-import {
-	type ComponentDef,
-	type GameSettings,
-	type Scene,
-	type SoundsDoc,
-} from 'engine-layout';
+import { type ComponentDef, type GameSettings, type Scene, type SoundsDoc } from 'engine-layout';
 import { flowAddOnsOf, resolveOutcome, type GameConfigDoc, type GameOutcome } from 'game-config';
 import { collectArmedOnMountTaps, collectContainerTaps } from '$lib/containerTaps';
 import {

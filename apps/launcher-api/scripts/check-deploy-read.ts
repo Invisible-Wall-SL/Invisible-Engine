@@ -77,6 +77,12 @@ mock.module(src('lib/server/r2.ts'), {
 			if (body === undefined) return null;
 			return { body: new TextEncoder().encode(body), contentType: 'x', etag: null };
 		},
+		listAllObjects: async (prefix: string) => {
+			reads.push(`list:${prefix}`);
+			return [...OBJECTS.keys()]
+				.filter((k) => k.startsWith(prefix))
+				.map((key) => ({ key, size: 1 }));
+		},
 	},
 });
 mock.module(src('lib/server/runtimeBundleCache.ts'), {
@@ -96,6 +102,8 @@ const deployRoute = await import(
 	src('routes/api/deploy/f/[token]/[client]/[project]/[...rel]/+server.ts')
 );
 const runtimeRoute = await import(src('routes/api/editor/runtime/+server.ts'));
+const queryRoute = await import(src('routes/api/deploy/+server.ts'));
+const { projectBuildToken } = await import(src('lib/server/buildToken.ts'));
 const { projectAllowsRead } = await import(src('lib/server/projects.ts'));
 
 let checks = 0;
@@ -231,6 +239,79 @@ check('projectAllowsRead: deploy token, no row', await allows('norow', 'DEPLOY')
 check('projectAllowsRead: foreign token', await allows('bookofborutremake', 'TOKEN_HOT'), false);
 check('projectAllowsRead: no row, read token', await allows('norow', 'TOKEN_BORUT'), false);
 check('projectAllowsRead: empty token', await allows('bookofborutremake', ''), false);
+
+// ── The query form (`/api/deploy?project=<client>/<project>`), which a build pulls through ─────
+// The deploy token reads the tree it names, as it always did. A project's build token
+// (`check:project-build-token`) reads that project's own tree whatever client the caller wrote.
+type Pulled = { status: number; body?: unknown; read: string[] };
+async function pull(project: string, k: string, rel?: string): Promise<Pulled> {
+	reads.length = 0;
+	const url = new URL('https://app.example/api/deploy');
+	url.searchParams.set('project', project);
+	url.searchParams.set('k', k);
+	if (rel !== undefined) url.searchParams.set('rel', rel);
+	try {
+		const res: Response = await queryRoute.GET({ url } as never);
+		const body = rel === undefined ? await res.json() : await res.text();
+		return { status: res.status, body, read: [...reads] };
+	} catch (e) {
+		if (isHttpError(e)) return { status: e.status, read: [...reads] };
+		throw e;
+	}
+}
+const BUILD_BORUT = projectBuildToken('bookofborutremake', 'DEPLOY') as string;
+const ORPHAN_KEY = 'eagaming/bookofborutremake/deploy/art/bg.png';
+check(
+	'a build token under its own client pulls its file',
+	await pull('invisible_wall/bookofborutremake', BUILD_BORUT, 'art/bg.png'),
+	{ status: 200, body: 'borut', read: [BORUT_KEY] },
+);
+check(
+	"a build token under another client's name pulls its OWN tree, never the orphan",
+	await pull('eagaming/bookofborutremake', BUILD_BORUT, 'art/bg.png'),
+	{ status: 200, body: 'borut', read: [BORUT_KEY] },
+);
+check('and lists its own tree', await pull('eagaming/bookofborutremake', BUILD_BORUT), {
+	status: 200,
+	body: {
+		project: 'invisible_wall/bookofborutremake',
+		files: [{ rel: 'art/bg.png', size: 1 }],
+	},
+	read: ['list:invisible_wall/bookofborutremake/deploy/'],
+});
+check(
+	"a build token does not pull another project, under either client's name",
+	[
+		await pull('eagaming/hotfruits', BUILD_BORUT, 'art/bg.png'),
+		await pull('invisible_wall/hotfruits', BUILD_BORUT),
+	],
+	[
+		{ status: 401, read: [] },
+		{ status: 401, read: [] },
+	],
+);
+check(
+	'a public read token does not pull through the query form',
+	await pull('invisible_wall/bookofborutremake', 'TOKEN_BORUT', 'art/bg.png'),
+	{ status: 401, read: [] },
+);
+check(
+	'the deploy token pulls the tree it names, as before',
+	await pull('eagaming/bookofborutremake', 'DEPLOY', 'art/bg.png'),
+	{ status: 200, body: 'ORPHAN', read: [ORPHAN_KEY] },
+);
+check(
+	'a project with no client part is a 400 for the deploy token',
+	await pull('hotfruits', 'DEPLOY'),
+	{
+		status: 400,
+		read: [],
+	},
+);
+check('and a 401 for a build token', await pull('bookofborutremake', BUILD_BORUT), {
+	status: 401,
+	read: [],
+});
 
 // ── Round trip: the runtime's assetBase lands on the tree this route serves ───
 const ORIGIN = 'https://app.invisiblewall.org';

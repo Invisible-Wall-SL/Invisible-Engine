@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { requireDeployToken } from '$lib/server/deployToken';
+import { requireBuildToken } from '$lib/server/deployToken';
 import { loadDoc } from '$lib/server/localization';
 import { clientKeyOf, projectParam } from '$lib/server/projectLookup';
 import type { RequestHandler } from './$types';
@@ -18,9 +18,9 @@ import type { RequestHandler } from './$types';
  * `bake-editor-doc.mjs`, which embeds the result in the game's baked bundle.
  */
 export const GET: RequestHandler = async ({ url }) => {
-	await requireDeployToken(url, 'Localization export is not configured.');
-
 	const projectKey = projectParam(url);
+	await requireBuildToken(url, projectKey, 'Localization export is not configured.');
+
 	const clientKey = await clientKeyOf(projectKey);
 
 	try {

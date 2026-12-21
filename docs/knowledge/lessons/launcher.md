@@ -5,6 +5,21 @@ Current state lives in [status/launcher.md](../../status/launcher.md); this file
 traps. Localization, FTP Browser, Font Maker and Bug Reports have their own status files under
 `docs/status/`. Publish and runtime traps are in [game-maker.md](game-maker.md).
 
+### A desktop publisher of one project held a token for every project
+
+- **Symptom:** none seen live; found by the permissions audit (2026-12-18, A4). The token
+  `GET /api/launcher/deploy-token` hands a `gamePublish` holder reads and re-exports any project.
+- **Cause:** the build endpoints knew one credential, the studio-wide deploy token. The obvious
+  per-project one, the project's read token, is public (it is in every game URL), and a build
+  also writes (the exports, `symbol-defaults`), so it could not be reused.
+- **Fix:** a build token per project, an HMAC of the deploy token and the project key
+  (`buildToken.ts`), taken by every build endpoint for that project only (`requireBuildToken`,
+  `projectReadClient`) and handed out by `deploy-token?project=` after `canAccessProject`.
+- **Guard:** `check:project-build-token`; the query form in `check:deploy-read`. Keep
+  `buildToken.ts` free of `appSettings`: `projects.ts` imports it, and several gates load the real
+  `projects.ts` before they replace `appSettings`.
+- **PR:** (this PR, 2026-12-21) · source: `docs/reports/2026-12-18-permissions-and-multi-user.md`
+
 ### A Game Config save deleted a 3D game's level
 
 - **Symptom:** a hand-written 3D config played its `arcade.world3d` level online until someone

@@ -1,5 +1,6 @@
 import { error, json } from '@sveltejs/kit';
-import { requireDeployToken } from '$lib/server/deployToken';
+import { requireBuildToken } from '$lib/server/deployToken';
+import { clientKeyOf } from '$lib/server/projectLookup';
 import { listAllObjects } from '$lib/server/r2';
 import { r2Slug, SUB } from '$lib/server/projectPaths';
 import { DEPLOY_CORS_HEADERS, serveDeployFile } from '$lib/server/deployServe';
@@ -8,9 +9,12 @@ import type { RequestHandler } from './$types';
 /**
  * Read-only `deploy/` asset endpoint (QUERY form) for anonymous game clients
  * (build CI + pull scripts). A deployed game / build runner has no launcher
- * session, so this is NOT cookie-authed: it is gated by the SAME shared read
- * token (`?k=`, matched against the deploy token — see `getDeployToken()`) the
- * layout-doc / atlas tools use. The deploy tree is non-sensitive final art, and
+ * session, so this is NOT cookie-authed: it is gated by `?k=` (`requireBuildToken`) —
+ * the shared deploy token the layout-doc / atlas tools use, or the build token of the
+ * project it names. The deploy token reads the `<client>/<project>` it is given; a
+ * project's build token reads that project's OWN client tree whatever `<client>` says,
+ * as the path form does, so it cannot reach a tree the same key left under another
+ * client. The deploy tree is non-sensitive final art, and
  * the token is client-visible to anyone the game is served to; the gate keeps the
  * assets from being read by anonymous/external callers. When the secret is unset
  * the endpoint refuses to serve (503) so it is never public. CORS is open because
@@ -34,11 +38,15 @@ function splitProject(project: string): { client: string; proj: string } {
 }
 
 export const GET: RequestHandler = async ({ url }) => {
-	await requireDeployToken(url, 'Deploy endpoint is not configured.');
-
 	const projectParam = url.searchParams.get('project');
+	const named = projectParam?.includes('/')
+		? projectParam.slice(projectParam.indexOf('/') + 1)
+		: '';
+	const scope = await requireBuildToken(url, named, 'Deploy endpoint is not configured.');
+
 	if (!projectParam) throw error(400, 'missing project');
-	const { client, proj } = splitProject(projectParam);
+	const { client: given, proj } = splitProject(projectParam);
+	const client = scope === 'project' ? await clientKeyOf(proj) : given;
 	const canonicalProject = `${r2Slug(client)}/${r2Slug(proj)}`;
 	const deployPrefix = SUB.deploy(client, proj);
 
