@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { riggerRigHash } from '$lib/riggerLinks';
 import { SESSION_COOKIE } from '$lib/server/auth';
 import { BUILD_ID } from '$lib/server/buildId';
+import { canWriteSharedLibraries } from '$lib/server/sharedLibraryAccess';
 import { toolBarParams } from '$lib/server/toolBar';
 import { resolveToolScope } from '$lib/server/toolScope';
 import type { PageServerLoad } from './$types';
@@ -21,6 +22,9 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies }) => 
 	// Cache-bust the stable-name static app (view.html + vendored rigger-fx.js): a new deploy
 	// changes BUILD_ID, so the browser fetches the fresh files instead of serving stale ones.
 	params.set('v', BUILD_ID);
+	// Whether this user may save to or delete from the shared rig, animation and rig-template
+	// libraries: the static page hides those controls on `0`; the routes enforce it either way.
+	params.set('sharedWrite', (await canWriteSharedLibraries(locals)) ? '1' : '0');
 	// A link that names a project (`?project=`) opens the Rigger on it, as every tool does: the
 	// static page's requests are bound to the session's project, so the choice is synced there.
 	if (url.searchParams.has('project'))

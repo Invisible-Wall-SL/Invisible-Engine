@@ -232,7 +232,7 @@ To start from something:
     each listed only when it has something to add, with the count on the right.
   - **⋯:** **↻ Reset HUD to default** (once the layout has a HUD; it asks before it replaces
     the HUD), **⇕ Reserve rows for board expansion** (when it applies, below) and
-    **⧉ Save as new game kind…**.
+    **⧉ Save as new game kind…** (shown to holders of `componentPublish` only).
 - **Hold and Win pieces with no screen.** The game draws a Hold and Win piece or popup (the respin
   counter, a popup's banner, the pots, the letters, the wheel, the enhancement dials, a coin board's
   lines selector…) only from its screen in this layout. With no screen it shows nowhere. A warning
@@ -2860,6 +2860,10 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   to lay out scenes; it defines the slots that scene authors then fill.
 - **Save as new game kind…** (the Screens panel's **⋯** menu) — saves the current screens + engine pieces (minus
   artist art) as a new reusable kind that appears under "New game from kind".
+
+Templates and kinds are shared by every project, so **Save template** and **Save as new game
+kind…** need the **`componentPublish`** capability (admin by default; an admin grants it per role in **/admin → Roles**). Without it **Save template** is disabled and the menu
+entry is not shown; tagging slots and laying out scenes are unaffected.
 
 ## Traps
 

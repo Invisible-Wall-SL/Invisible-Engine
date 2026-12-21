@@ -703,7 +703,9 @@
 		startedBy: string;
 		cancelRequested: boolean;
 		running: boolean;
+		canCancel: boolean;
 		total: number;
+		hidden: number;
 		done: number;
 		ok: number;
 		failed: number;
@@ -1385,9 +1387,12 @@
 							{bulkJob.done}/{bulkJob.total} done · {bulkJob.ok} ok
 							{#if bulkJob.skipped}· {bulkJob.skipped} skipped{/if}
 							{#if bulkJob.failed}· {bulkJob.failed} failed{/if}
+							{#if bulkJob.hidden}· {bulkJob.hidden} more in projects you cannot open{/if}
 							· started by {bulkJob.startedBy}
 						</span>
-						{#if bulkJob.running}
+						{#if bulkJob.running && !bulkJob.canCancel}
+							<span class="bulk-sub">Only its starter or an admin can stop it</span>
+						{:else if bulkJob.running}
 							<button class="ghost" onclick={cancelBulk} disabled={bulkJob.cancelRequested}>
 								{bulkJob.cancelRequested ? 'Stopping…' : 'Stop after this game'}
 							</button>

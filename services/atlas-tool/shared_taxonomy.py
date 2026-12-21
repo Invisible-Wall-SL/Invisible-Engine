@@ -178,7 +178,8 @@ def save(text: str, if_match: Optional[str] = None) -> str:
     `if_match` is the etag from `load()`: the write lands only if nobody else has saved
     since you read, so two people editing cannot silently clobber each other. It raises
     `storage.Conflict` in that case — the caller is expected to say so and re-read rather
-    than retry blindly. Omit it only for the very first write.
+    than retry blindly. Without one (`load()` found nothing) the write is create-only, so
+    an editor that opened before the first taxonomy existed cannot replace it unseen.
     """
     rep = validate(text)
     if not rep.ok:
@@ -187,6 +188,8 @@ def save(text: str, if_match: Optional[str] = None) -> str:
     kwargs: dict[str, Any] = {"content_type": "text/yaml; charset=utf-8"}
     if if_match:
         kwargs["if_match"] = if_match
+    else:
+        kwargs["if_none_match"] = "*"
     return storage.put(SHARED_TAXONOMY_KEY, body, **kwargs) or ""
 
 

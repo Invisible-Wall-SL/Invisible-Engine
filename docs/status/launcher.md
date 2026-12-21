@@ -101,6 +101,96 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-21 — **A per-project build token** (PR-02; permissions audit 2026-12-18, A4, owner
+  decision 20 Dec: yes). The portal half. `GET /api/launcher/deploy-token?project=<key>` answers
+  the build token of that one project to a publisher who can open it (403 otherwise); the token is
+  an HMAC of the deploy token and the project key (`buildToken.ts`, nothing stored, retired by a
+  deploy-token rotation). Every build endpoint takes it for that project and refuses it for any
+  other: `/api/deploy`, the exports, `symbol-defaults`, the game-config, localization and win-text
+  bake reads and `publish-check` through `requireBuildToken` (which replaces
+  `requireDeployToken`), and the layout doc, runtime and path-form file routes through
+  `projectReadClient`. The public read token still opens none of the export or bake routes. Gate:
+  `check:project-build-token` (191 checks), plus the query form in `check:deploy-read`.
+  - **Not changed yet:** without `?project=` the endpoint still answers the studio-wide token,
+    because the desktop launcher in the field asks that way. **Next:** the desktop launcher asks
+    per project (`invisible-launcher`, `_fetch_deploy_token`), then the plain form becomes
+    admin-only (the Key Vault reads it as an admin). Until both land, A4 is open.
+  - One build token per project cannot be revoked on its own; rotating the deploy token is the
+    revoke.
+- 2026-12-21 — **Lease internals audited** (PR-02; the piece the 2026-12-18 audit left out).
+  Report: [2026-12-21-lease-internals](../reports/2026-12-21-lease-internals.md). `/api/lease` and
+  `lease.ts` were found sound: the gate holds for all four actions, and take, renew, release and
+  take over are each one conditional statement on the database's clock.
+  - **Changed:** a lease `docKey` over 512 characters is a 400 (it was the one part of the key
+    nothing bounded; `check:lease-scope`, which also pins that a refusal never carries the
+    holder's session id).
+  - **New gate `check:lease-internals`:** the pure predicates and the Python twin's timings,
+    record fields and expiry edges, always; with `DATABASE_URL` set to a throwaway Postgres, the
+    real `lease.ts` over the migrations (one winner of 24 racing acquires, no renewal or release
+    after a takeover, expiry). CI has no database and runs the first half.
+  - **Python twin:** three fixes in `iw_common/lease.py`, in [atlas-maker](atlas-maker.md).
+  - **Still open (report rows L5 to L9):** a holder is a login session, not a tab (code task after
+    one owner choice: should a person's own second tab be read-only); a forced Game Config save
+    replaces blocks its author cannot see (owner decision); `_leases/` objects are writable
+    through the file browser (same decision as C6); the Python release is not one conditional
+    delete; a page restored from the back/forward cache holds no lease; nothing deletes
+    long-expired `doc_leases` rows.
+- 2026-12-21 — **The low items of the permissions audit** (2026-12-18: A7, A8, A9, four of C5, and
+  C6 read). One gate for all of it, over the real handlers: `check:audit-low-items` (85 checks,
+  each fix mutation-checked); the shader delete is in `check:shader-pipeline`.
+  - **Bulk republish (A7).** There is one job for the studio. Every answer that carries it is now
+    cut to the caller: the games of projects they can open, the counts from those, the rest as
+    `hidden`; an admin sees all. `DELETE` is a 403 unless the caller started the run or is an
+    admin, and the page offers **Stop after this game** to those only.
+  - **Game Maker's publish actions need the Game Maker tool (A8).** `api/game-maker/{publish,
+    publish-all,rollback,partner,partner-share}` gate on `canPublishFromGameMaker`
+    (`$lib/server/gameMakerAccess.ts`): the `gameMaker` tool and `gamePublish`. A publisher whose
+    Game Maker was revoked is refused. The only caller of these routes is the Game Maker page;
+    the desktop publish chain (`/api/launcher/*`) needs no tool and is unchanged.
+  - **`adminPanel` is per role everywhere (A9).** `roleHasCapability` ignores a per-user row for
+    it, which is what `requireAdminPanel` already did and what Admin › Users enforces
+    (`USER_CAPABILITIES`). The layout's `canAdmin` and Game Maker's cache-purge link now match the
+    gate. No one gains or loses the panel.
+  - **Lost updates (C5).** A custom game kind is replaced only as the version the author
+    confirmed: the 409 carries the stored `etag`, the confirm sends it back as `baseEtag`, and a
+    kind saved again meanwhile asks again (`overwrite: true` is gone). The Rigger's module set is
+    written under `If-Match` of the `template.json` the request read (409 "Apply the module choice
+    again"). A shader delete needs `baseEtag` or `force` like `api/fx/delete`; list rows carry the
+    stored `etag` of the project's own graphs, and a 409 asks "Delete anyway?".
+  - **File browser (C6).** Upload over an existing name is intended. A move or rename onto an
+    existing key is now a 409 that changes nothing (detail: [ftp-browser](ftp-browser.md)).
+  - **Still open:** whether the file browser should refuse writes into the tools' doc folders
+    (C6, owner decision; in the report's row). The Atlas blueprint publish and rescan blind
+    writes (C5) were fixed the same day: [atlas-maker](atlas-maker.md).
+- 2026-12-20 — **Writing or deleting a studio-shared library needs `componentPublish`**
+  (permissions audit 2026-12-18, A5; owner decision 20 Dec 2026: the existing capability, default
+  holders). Editor templates and custom kinds, the Rigger's rig, animation and rig-template
+  libraries and the Flow function library took the tool grant alone, where shared components,
+  fonts, shaders and timelines already needed a publish capability. Their nine write and delete
+  routes (`api/editor/template` and `api/editor/kind` POST, `api/rigger/{rigs,animations,templates}/{save,delete}`,
+  `api/flow-v2/library/save`) now call `requireSharedLibraryWrite`
+  (`$lib/server/sharedLibraryAccess.ts`) after the tool gate and before the body is read: 403
+  "Your role cannot change <library> — ask an admin." Reads and lists are unchanged.
+  `canPublishSharedTimeline` reads the same helper. The capability's name in the role matrix is
+  now "Publish shared components & libraries".
+  - **Behaviour change:** every non-admin role can no longer save or delete shared editor
+    templates, kinds, library rigs and animations, rig templates or Flow functions until an admin
+    grants `componentPublish` to the role in /admin → Roles. Project work is not affected: none of
+    these is written by a project save or an autosave of project work.
+  - **What a user without it sees:** `/editor` — **Save template** disabled with the reason, **⧉
+    Save as new game kind…** not in the **⋯** menu. Rigger — **📤**, **📦 Save rig to library** and
+    **📐 Save as template** disabled with the reason, no **🗑** in the three libraries (the launcher
+    passes `sharedWrite=0` on the redirect; a link without the parameter keeps the controls and
+    gets the route's 403). `/flow-v2` — **⤵ Collapse** disabled (▣ Group still folds nodes in the
+    flow), a function body opens read-only, no rename and no **✕**; a 403 on the library autosave
+    (the capability revoked mid-session) is said once in the pill and stops the autosave.
+  - Gate: `check:shared-library-gate` (57 checks over the real routes and the real `gate`: per
+    route 401, the tool's 403, the capability's 403 with nothing written, deleted or catalogued,
+    and success for a granted role and for admin; removing any one of the nine gate lines fails
+    2). `check:rigger-writes`' caller now holds the capability.
+  - **Not covered:** the three pages were not opened in a browser as a user without the
+    capability. Other `_shared/` writers were left as they are: Game Maker's import promotes rig
+    bundles to `_shared/spines/imported/…` under the `gameMaker` tool.
 - 2026-12-20 — **Art borrowed from a sibling project is readable only by a user who can open that
   project** (permissions audit 2026-12-18, A6; owner decision 19 Dec 2026: a one-project user reads
   shared art, not a sibling project's). The Scene Editor's art scope (`projectArtScope.ts`) let any

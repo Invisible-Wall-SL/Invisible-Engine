@@ -7,6 +7,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { SESSION_COOKIE } from '$lib/server/auth';
 import { loadFlowV2DocForEditor } from '$lib/server/flowV2Storage';
 import { loadFlowV2LibraryWithEtag } from '$lib/server/flowV2LibraryStorage';
+import { canWriteSharedLibraries } from '$lib/server/sharedLibraryAccess';
 import { listComponents } from '$lib/server/componentStorage';
 import { loadDoc } from '$lib/server/editorStorage';
 import { loadGameConfigDocWithEtag } from '$lib/server/gameConfigStorage';
@@ -204,6 +205,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url, parent }) => 
 		seeded,
 		library,
 		libraryEtag,
+		/** Whether this user may change the shared function library; the save route enforces it. */
+		canWriteSharedLibraries: await canWriteSharedLibraries(locals),
 		sceneNames,
 		/** Author-named cues off the project’s rig AND flipbook nodes, so a `fireCue` node can
 		 *  address a placed asset (see the harvest above). Composed client-side by `withSceneCues`. */

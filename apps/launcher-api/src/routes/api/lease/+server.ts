@@ -58,12 +58,21 @@ function str(value: unknown): string | null {
 	return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+/**
+ * The longest `docKey` a lease is keyed on. The other three parts are checked against the registry
+ * and the database below; this one is the caller's own word (an item id on the per-item tools), and
+ * each new value is a row nothing deletes until it is released. An item id is a slug inside an R2
+ * key, which cannot pass 1024 bytes, so no page's own key comes near this.
+ */
+const MAX_DOC_KEY_LENGTH = 512;
+
 function readKey(body: Record<string, unknown>): LeaseKey | null {
 	const toolId = str(body.toolId);
 	const clientKey = str(body.clientKey);
 	const projectKey = str(body.projectKey);
 	const docKey = str(body.docKey);
 	if (!toolId || !clientKey || !projectKey || !docKey) return null;
+	if (docKey.length > MAX_DOC_KEY_LENGTH) return null;
 	return { toolId, clientKey, projectKey, docKey };
 }
 

@@ -64,5 +64,5 @@ def beat(tool_id: str, r2_prefix: str, doc_key: str, identity, tab,
     return {"holder": {
         "name": row.get("holderName") or "Someone",
         "same_user": str(row.get("holderUserId") or "") == holder.user_id,
-        "since": int(row.get("acquiredAt") or 0),
+        "since": lease.ms(row.get("acquiredAt")),
     }}

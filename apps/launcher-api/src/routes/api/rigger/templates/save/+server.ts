@@ -5,6 +5,7 @@ import { irigDocProblem } from '$lib/server/riggerIrig';
 import { rigTemplateFromRig } from '$lib/server/rigTemplateFromRig';
 import { parseTemplateSpec } from '$lib/server/rigTemplateSchema';
 import { saveUserRigTemplate } from '$lib/server/rigTemplateStore';
+import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
 import { gate } from '$lib/server/toolScope';
 import { writeBaseEtagJson } from '$lib/server/writeGuard';
 import type { RequestHandler } from './$types';
@@ -22,13 +23,14 @@ import type { RequestHandler } from './$types';
  * Body: `{ name, rig, spec, controls?, baseEtag: string | null }`. `baseEtag: null` creates; a taken name is
  * 409 `exists` with the head's etag and who saved it; the page confirms and sends that etag, so a
  * second save in between is 409 `conflict`. Answers `{ ok, id, version, etag, notes }`. Gated by
- * `rigger`.
+ * `rigger` plus the `componentPublish` capability (`requireSharedLibraryWrite`).
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const { projectKey } = await gate(locals, cookies, {
 		tool: 'rigger',
 		forbiddenMessage: 'Your role does not have access to the Invisible Rigger.',
 	});
+	await requireSharedLibraryWrite(locals.user!, 'the shared rig templates');
 	const body = await jsonObjectOrNull(request);
 	if (!body) throw error(400, 'bad body');
 	const baseEtag = writeBaseEtagJson(body);

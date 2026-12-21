@@ -426,7 +426,20 @@ can view/set/rotate; the secret is never logged and reveals are one-shot (re-mas
 This is an intentional behaviour change — previously every signed-in user could fetch the
 token. Admins keep working; other publishers need the grant.
 
-**Rotation:** rotating requires game rebuilds to pick up the new token. Already-deployed
+**Per-project build token (since 2026-12-21, permissions audit A4):** the shared token reads and
+re-exports every project, so a publisher granted one project should not be handed it.
+`GET /api/launcher/deploy-token?project=<key>` answers that project's **build token** instead, to
+a publisher who can open the project (403 otherwise). It is derived from the shared token and the
+project key (`$lib/server/buildToken.ts`; nothing is stored), and every build endpoint
+(`requireBuildToken`, and `projectReadClient` for the doc, runtime and file routes) takes it as
+`?k=` for that one project and answers 401 for any other. The build scripts need no change: they
+send whatever `EDITOR_DOC_SECRET` / `--token` holds. With it, `/api/deploy` reads the project's
+own client tree whatever `<client>` the caller names. It is not the project's public read token
+(the one in game URLs), which still cannot run an export. Without `?project=` the endpoint still
+answers the shared token, until the desktop launcher asks per project; then that form becomes
+admin-only. Gate: `check:project-build-token`.
+
+**Rotation:** rotating the shared token also retires every project build token. Rotating requires game rebuilds to pick up the new token. Already-deployed
 (baked) games are unaffected — the baked bundle embeds its assets and does not call these
 endpoints at runtime. (The runtime layout fetch on the launcher home rides `&k=` from the
 freshly resolved token, so it tracks rotations automatically.)

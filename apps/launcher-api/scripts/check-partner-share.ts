@@ -160,8 +160,8 @@ mock.module(src('lib/server/partnerDelivery.ts'), {
 		listSealedVersions: async () => [],
 	},
 });
-mock.module(src('lib/server/launcherAuth.ts'), {
-	namedExports: { userHasCapability: async (user: { id: string }) => user.id !== 'u-viewer' },
+mock.module(src('lib/server/gameMakerAccess.ts'), {
+	namedExports: { canPublishFromGameMaker: async (user: { id: string }) => user.id !== 'u-viewer' },
 });
 
 /** Every mint the partner's admin endpoint received, as the query it was sent. */

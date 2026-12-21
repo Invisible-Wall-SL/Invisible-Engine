@@ -1,9 +1,7 @@
 import { error, isHttpError, type Cookies } from '@sveltejs/kit';
 import type { CinematicHost } from 'engine-layout';
-import { COMPONENT_PUBLISH_CAPABILITY, roleHasCapability } from '$lib/roles';
-import { getRoleOverrides } from './roleToolAccess';
+import { canWriteSharedLibraries } from './sharedLibraryAccess';
 import { gate } from './toolScope';
-import { getToolOverrides } from './userToolAccess';
 
 /**
  * Who may touch which cinematic (`/api/cinematics/*`). Plan: `docs/design/rive-style-editor.md`
@@ -75,12 +73,5 @@ export function assertReach(
 }
 
 /** May this caller promote a timeline to the shared library (`_shared/cinematics/`)? The `componentPublish` capability. */
-export async function canPublishSharedTimeline(locals: App.Locals): Promise<boolean> {
-	const user = locals.user;
-	if (!user) return false;
-	const [roleOverrides, overrides] = await Promise.all([
-		getRoleOverrides(user.role),
-		getToolOverrides(user.id),
-	]);
-	return roleHasCapability(user.role, COMPONENT_PUBLISH_CAPABILITY, roleOverrides, overrides);
-}
+export const canPublishSharedTimeline = (locals: App.Locals): Promise<boolean> =>
+	canWriteSharedLibraries(locals);

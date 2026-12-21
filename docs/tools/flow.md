@@ -838,6 +838,11 @@ its place, with its logic moved into a reusable **function body**. Functions liv
 **shared library** (global across every project, not project-scoped), so a function you
 collapse in one project is available everywhere.
 
+Changing the library — collapsing to a function, editing a body, renaming or deleting a function —
+needs the **`componentPublish`** capability (admin by default; an admin grants it per role in **/admin → Roles**). Without it **⤵ Collapse** is disabled (use **▣ Group**, which
+stays in this flow), a function body opens read-only, and the palette shows no **✕**. Placing and
+calling functions works for everyone.
+
 - **Edit a function's body** by double-clicking its call node, clicking **✎** in the
   palette's Functions section, or using the crumb. The sub-bar breadcrumb reads
   **&lt;tab&gt; ↳ &lt;FunctionName&gt;** while you edit a body; **← Back to flow** returns you

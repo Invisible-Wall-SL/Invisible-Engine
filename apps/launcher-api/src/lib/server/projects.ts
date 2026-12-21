@@ -16,6 +16,7 @@ import type { Role } from '$lib/roles';
 import { normalizePartnerLaunch, type PartnerLaunch } from '$lib/partnerLaunch';
 import { DEFAULT_GAME_KIND, familyOfKind, type GameFamily } from 'constants-shared/gameKinds';
 import { getDeployToken } from './appSettings';
+import { isProjectBuildToken } from './buildToken';
 import { r2SlugSql, withProjectKeyLock, type Queryer } from './projectKeyLock';
 import { ProjectFolderTakenError, UNASSIGNED_CLIENT, r2Slug } from './projectPaths';
 import { tokensMatch } from './tokensMatch';
@@ -341,8 +342,9 @@ export async function getOrMintReadToken(projectKey: string): Promise<string | n
 
 /**
  * Whether `token` may READ the given project's runtime/deploy data. True when it
- * equals EITHER the shared build/deploy token (so build CI + the existing tools
- * keep working everywhere they did) OR the project's own read token. A blank
+ * equals the shared build/deploy token (so build CI + the existing tools keep
+ * working everywhere they did), the project's own read token, or the project's own
+ * build token (a desktop build of that project — `projectBuildToken`). A blank
  * token never matches. Gates the public, token-authed read endpoints.
  */
 export async function projectAllowsRead(projectKey: string, token: string): Promise<boolean> {
@@ -367,7 +369,12 @@ export async function projectReadClient(projectKey: string, token: string): Prom
 	]);
 	const matches = (configured: string | null | undefined) =>
 		configured ? tokensMatch(token, configured) : false;
-	if (!matches(deployToken) && !matches(row?.readToken)) return null;
+	if (
+		!matches(deployToken) &&
+		!matches(row?.readToken) &&
+		!isProjectBuildToken(token, projectKey, deployToken)
+	)
+		return null;
 	return row?.clientKey ?? UNASSIGNED_CLIENT;
 }
 

@@ -1,11 +1,10 @@
 import { json } from '@sveltejs/kit';
 import { parsePartnerLaunchInput } from '$lib/partnerLaunch';
-import { GAME_PUBLISH_CAPABILITY } from '$lib/roles';
 import { ENV } from '$lib/server/env';
-import { userHasCapability } from '$lib/server/launcherAuth';
 import { partnerProfileIds } from '$lib/server/partnerRgs';
 import { revokeAllShareLinks } from '$lib/server/partnerShare';
 import { canAccessProject, setPartnerLaunch } from '$lib/server/projects';
+import { canPublishFromGameMaker } from '$lib/server/gameMakerAccess';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -17,13 +16,13 @@ const NO_STORE = { 'cache-control': 'no-store' };
  *   → 200 { ok, partner }   (`partner` null when cleared)
  *   → 404 when the project was deleted or renamed after the access check
  *
- * Same gate as Publish (the `gamePublish` capability + project access): it decides where the
+ * Same gate as Publish (the `gameMaker` tool, the `gamePublish` capability and project access): it decides where the
  * card's ▶ Partner buttons send everyone who can see the card. Clearing it revokes the project's
  * share links (`partnerShare.ts`), which would otherwise wake up again for whatever is set next.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE });
-	if (!(await userHasCapability(locals.user, GAME_PUBLISH_CAPABILITY))) {
+	if (!(await canPublishFromGameMaker(locals.user))) {
 		return json(
 			{ error: 'Setting a partner game needs the same access as Publish.' },
 			{ status: 403, headers: NO_STORE },

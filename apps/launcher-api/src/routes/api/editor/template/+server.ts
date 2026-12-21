@@ -3,13 +3,15 @@ import type { GameTemplate } from 'engine-layout';
 import { requireEditorAccess } from '$lib/server/editorAccess';
 import { conflictResponse } from '$lib/server/conflict';
 import { readJson } from '$lib/server/http';
+import { requireSharedLibraryWrite } from '$lib/server/sharedLibraryAccess';
 import { loadTemplateWithEtag, saveTemplate } from '$lib/server/templateStorage';
 import { writeBaseEtagJson } from '$lib/server/writeGuard';
 import type { RequestHandler } from './$types';
 
 /*
- * Gated on the `editor` tool alone. Unlike `toolScope.gate`, there is NO project scope —
- * templates are GLOBAL per game type under `_shared/`.
+ * Reads are gated on the `editor` tool; a save also needs the `componentPublish` capability
+ * (`requireSharedLibraryWrite`). Unlike `toolScope.gate`, there is NO project scope — templates
+ * are GLOBAL per game type under `_shared/`.
  */
 
 /**
@@ -23,7 +25,8 @@ import type { RequestHandler } from './$types';
  * shape is unchanged for the template itself.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
-	await requireEditorAccess(locals);
+	const user = await requireEditorAccess(locals);
+	await requireSharedLibraryWrite(user, 'the shared game-type templates');
 	const body = await readJson(request, 'Invalid JSON body.');
 	const baseEtag = writeBaseEtagJson(body);
 	try {
