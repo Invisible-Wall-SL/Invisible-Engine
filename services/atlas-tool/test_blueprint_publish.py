@@ -95,6 +95,7 @@ def main() -> int:
     # so stand in for the bucket. Staging is a real temp tree.
     put_calls: list[str] = []
     storage.put = lambda key, data, **kw: put_calls.append(key)  # type: ignore[assignment]
+    storage.get_with_etag = lambda key: None  # type: ignore[assignment]
 
     print("\n-- the atlas starts on the built-in text-to-image pipeline")
     ui_server.save_config({**ui_server.load_config(), "pipeline": "sdxl"})

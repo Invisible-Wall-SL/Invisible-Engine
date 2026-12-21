@@ -159,9 +159,9 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
     stored `etag` of the project's own graphs, and a 409 asks "Delete anyway?".
   - **File browser (C6).** Upload over an existing name is intended. A move or rename onto an
     existing key is now a 409 that changes nothing (detail: [ftp-browser](ftp-browser.md)).
-  - **Still open:** the Atlas blueprint publish and rescan blind writes (C5,
-    `services/atlas-tool/ui_server.py`); whether the file browser should refuse writes into the
-    tools' doc folders (C6, owner decision). Both are in the report's rows.
+  - **Still open:** whether the file browser should refuse writes into the tools' doc folders
+    (C6, owner decision; in the report's row). The Atlas blueprint publish and rescan blind
+    writes (C5) were fixed the same day: [atlas-maker](atlas-maker.md).
 - 2026-12-20 — **Writing or deleting a studio-shared library needs `componentPublish`**
   (permissions audit 2026-12-18, A5; owner decision 20 Dec 2026: the existing capability, default
   holders). Editor templates and custom kinds, the Rigger's rig, animation and rig-template
