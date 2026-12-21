@@ -5,6 +5,15 @@ Current state lives in [status/launcher.md](../../status/launcher.md); this file
 traps. Localization, FTP Browser, Font Maker and Bug Reports have their own status files under
 `docs/status/`. Publish and runtime traps are in [game-maker.md](game-maker.md).
 
+### An admin action took a typed value as sent
+
+- **Symptom:** found by reading: a game card took a `javascript:` link, a pod id took a quote.
+- **Cause:** "only an admin posts this" stood in for checking the value; the check existed one
+  call away (`isValidGameUrl`, the folder rule, `JSON.stringify`) and the action went around it.
+- **Fix:** each action applies its sibling path's rule. The panel is delegable: its fields are input.
+- **Guard:** `check:admin-guards` (16 checks fail with the fixes removed).
+- **PR:** pending (2026-12-21) · source: `docs/reports/2026-12-21-admin-actions.md`
+
 ### A Game Config save deleted a 3D game's level
 
 - **Symptom:** a hand-written 3D config played its `arcade.world3d` level online until someone
@@ -277,15 +286,6 @@ traps. Localization, FTP Browser, Font Maker and Bug Reports have their own stat
 - **Guard:** none.
 - **PR:** not recorded (2026-07-09) · source: `docs/history.md`
 
-### Rigger or Rig Viewer runs old code after a change
-
-- **Symptom:** an FX change shipped everywhere except the Rigger.
-- **Cause:** the static pages load COMMITTED vendored bundles (`static/rigger/vendor/*.js`,
-  `static/rig-viewer/vendor/invisible-rig.js`), not source.
-- **Fix:** run `pnpm --filter launcher-api build:<name>` and commit the bundle in the same change.
-- **Guard:** `check:vendored-bundles`.
-- **PR:** not recorded · source: `apps/launcher-api/CLAUDE.md`
-
 ### A tool 404s on a chunk right after a deploy
 
 - **Symptom:** a missing `_app/immutable/nodes/*.js` chunk, odd errors, a feature not showing.
@@ -295,4 +295,6 @@ traps. Localization, FTP Browser, Font Maker and Bug Reports have their own stat
 - **PR:** not recorded (2026-07-08) · source: `docs/history.md`
 
 A schema change that 500s every signed-in route (`db:push` on prod) lives in
-[infra.md](infra.md#prod-500s-after-a-migration-because-of-db-push).
+[infra.md](infra.md#prod-500s-after-a-migration-because-of-db-push). The Rigger or Rig Viewer
+running old code after a change is now a rule in `apps/launcher-api/CLAUDE.md` (rebuild the
+vendored bundle in the same change), held by `check:vendored-bundles`.

@@ -137,6 +137,20 @@ export async function wouldRemoveLastAdmin(targetId: string): Promise<boolean> {
 	return (await activeAdminCount()) <= 1;
 }
 
+/**
+ * Whether giving `targetId` an expiry date would leave no admin without one. Only an admin can
+ * clear an expiry, so once every admin has a date the last one to pass locks the panel for good.
+ * False for a target that is not an active admin.
+ */
+export async function wouldLeaveNoPermanentAdmin(targetId: string): Promise<boolean> {
+	const admins = await getDb()
+		.select({ id: users.id, expiresAt: users.expiresAt })
+		.from(users)
+		.where(and(eq(users.role, 'admin'), eq(users.active, true)));
+	if (!admins.some((a) => a.id === targetId)) return false;
+	return !admins.some((a) => a.id !== targetId && a.expiresAt === null);
+}
+
 export async function sessionsForUser(userId: string) {
 	return getDb()
 		.select({

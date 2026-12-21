@@ -342,6 +342,14 @@ export async function getDirectorPendingMockupDays(): Promise<number> {
  * degrade to `[]` (the caller then falls back to the legacy single-pod env path). Bad
  * entries (missing id) are dropped; a blank label defaults to the id. Never throws.
  */
+/**
+ * A pod id as RunPod issues them. It goes into the pod's proxy host name and the RunPod API
+ * calls, so anything else is refused when the fleet is saved and dropped when it is read.
+ */
+export function isValidRunpodPodId(id: string): boolean {
+	return /^[A-Za-z0-9_-]{1,64}$/.test(id);
+}
+
 export async function getRunpodPods(): Promise<{ id: string; label: string }[]> {
 	try {
 		const raw = await getAppSetting(RUNPOD_PODS_KEY);
@@ -350,7 +358,7 @@ export async function getRunpodPods(): Promise<{ id: string; label: string }[]> 
 		if (!Array.isArray(parsed)) return [];
 		return parsed
 			.map((p) => (p && typeof p === 'object' ? (p as Record<string, unknown>) : {}))
-			.filter((p) => typeof p.id === 'string' && (p.id as string).trim() !== '')
+			.filter((p) => typeof p.id === 'string' && isValidRunpodPodId(p.id.trim()))
 			.map((p) => {
 				const id = (p.id as string).trim();
 				const label = typeof p.label === 'string' && p.label.trim() ? p.label.trim() : id;
