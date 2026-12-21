@@ -120,6 +120,9 @@ export function createGithubOidc(options: GithubOidcOptions = {}): GithubOidc {
 				// A key Node cannot read is one no token verifies against; the others still serve.
 			}
 		}
+		// An answer with no key a token could verify against is a failed read, not GitHub retiring
+		// every key at once: the keys there were stay.
+		if (!next.size) throw new OidcError("GitHub's OIDC signing keys could not be read.", 503);
 		keys = next;
 		fetchedAt = now();
 	};

@@ -7,6 +7,16 @@ Invisible Director, Pipeline Changes and `services/director-worker`. The current
 its own file: [current-games](current-games.md). A key aliasing another project's R2 folder
 (#1090): [game-maker.md](game-maker.md#a-new-key-shares-another-projects-files).
 
+### One Pipeline Changes action skipped the "is this a change" read
+- **Symptom:** Mark ready for review answered 200 for a fork's or a Director game's draft, which
+  every other action refuses; an approval still counted after its approver lost the tool.
+- **Cause:** the rule lived in one helper (`readPull`, the route gate) and one caller did the same
+  job by hand: a raw `GET /pulls/<n>`, a capability check without the tool.
+- **Fix:** `markReadyForReview` reads through `readPull`; `standingOf` asks for the tool and
+  `pipelineMerge`, as `requirePipelineMerge` does. A new action starts from those two helpers.
+- **Guard:** `check:pipeline-changes` (both cases fail with the fix removed).
+- **PR:** pending (2026-12-21) · source: `docs/reports/2026-12-21-pipeline-changes-and-runs.md`
+
 ### A repair run stayed live after its lead went quiet
 - **Symptom:** Game Maker's Publish warned "A Director repair run for BUG-31 is live" hours after
   the run seemed done; the run sat at `running` and never reached Repair review.

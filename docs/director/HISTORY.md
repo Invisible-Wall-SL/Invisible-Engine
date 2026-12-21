@@ -15,6 +15,21 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-21 · Pipeline change · audit (Pipeline Changes, merge runs, fix runs, OIDC)
+- Did: read every `/api/pipeline/*` and fix-run route, the OIDC verifier and the job gate, approvals,
+  merge, mark ready, rollback, hold, and both workflows. Sound. Fixed four low items: Mark ready
+  for review now reads through `readPull` (it took a fork's or a Director game's draft); approval
+  standing needs the tool as well as `pipelineMerge`; an empty GitHub key list keeps the cached
+  keys; the revert pull request's body neutralises `@` and `#` in the reason, title and names.
+- Files: `apps/launcher-api/src/lib/server/{pipelineMerge,pipelineChanges,pipelineAgents,githubOidc,pipelineText}.ts`,
+  `apps/launcher-api/scripts/check-{pipeline-changes,bug-fix-runs}.ts`,
+  `docs/reports/2026-12-21-pipeline-changes-and-runs.md`.
+- Branch / PR: `claude/pr-02-pipeline-changes-audit`.
+- Tests: `check:pipeline-changes`, `check:bug-fix-runs`, `check:merge-main-runs`; each new check
+  fails with its fix removed.
+- Decisions: none. No ADR changes: each fix makes one caller follow a rule the ADRs already state.
+- Next: the report's §4 (how a result is judged, the jobs' scripts, GitHub settings), P5 and P6.
+
 ## 2026-12-17 · Pipeline change · director-backend (a quiet repair lead no longer hangs its run)
 - Did: when a repair run's `game-doctor` ends a turn with no tool call while nothing can wake it (no
   queued play or render, no unhandled owner or job event, no open `run.ask_owner` question, no
