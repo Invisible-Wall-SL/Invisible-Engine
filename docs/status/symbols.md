@@ -200,6 +200,12 @@ or the effect is pruned as an orphan.
 
 ## Recent changes
 
+- 2026-12-18 — **The win dim keeps instant-win symbols bright.** Owner: with "darken non-winning
+  symbols" on, a base-game instant win (`coinInstantCollect`) paid beside a line win had its coins
+  and special darkened, because the dim's lit set was only the line wins' cells.
+  `winSymbolCycle.ts` now records the instant win's coins, specials and collectors (visible row
+  + 1, the padded-strip key the dim uses) and lights them with the line wins; cleared on the next
+  board like the wins. An instant win alone still does not start the dim. ⏳ owner visual-verify.
 - 2026-12-08 — **A coin symbol can place its value label on its own.** Owner: the collector's art
   puts the value's plate elsewhere than the other coins', and the label had one placement for every
   coin. `coinLabel.symbols.<name>.placement` (x, y, scale, max width) overrides the shared placement
