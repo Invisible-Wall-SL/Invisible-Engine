@@ -59,6 +59,7 @@ import {
 	buildHeartbeat,
 	buildCollectAction,
 	buildMoveAction,
+	lineStake,
 	translateBetResponse,
 	responseClosedRound,
 } from './translator';
@@ -530,26 +531,27 @@ const refuseUnpricedBet = () => {
 	return { status: { statusCode: 'ERR_GE', statusMessage: text }, error: text, message: text };
 };
 
-/** Warn once per session when integer-cent `betPerLine` rounding makes the charged stake differ from
- *  the level the player picked. LEGACY-ENCODING ONLY: `context[0]` is a line count only there, so
- *  `[0] × [1]` is only the stake there. See the call site in `requestBet` for the ladder problem. */
-const warnedStakeRounding = new Set<string>();
-const warnOnStakeRounding = (
-	sid: string,
-	body: { action: string; context?: unknown }[],
-	requestedCents: number,
-): void => {
-	const bet = body.find((a) => a.action === 'bet')?.context;
-	if (!Array.isArray(bet)) return;
-	const charged = (Number(bet[0]) || 0) * (Number(bet[1]) || 0);
-	if (charged === requestedCents || warnedStakeRounding.has(sid)) return;
-	warnedStakeRounding.add(sid);
-	console.warn(
-		`[engine-facade] bet of ${requestedCents} cents does not divide evenly across ${bet[0]} ` +
-			`line(s), so this spin costs ${charged} cents. Wins stay correct (they are normalised ` +
-			`against the stake the server charged); pick bet levels that are multiples of the line count.`,
-	);
+/**
+ * The answer to a stake the lines cannot carry: `betPerLine` is whole credits, so a stake the line
+ * count does not divide would be charged as the nearest one that it does — 10 credits over 20 lines
+ * as 20 — while the HUD went on showing the stake asked for. Refused HERE, before anything is sent;
+ * it used to go out, with a console warning as the only sign. The placeholder ladder offers only
+ * stakes the lines divide (`wholeCreditLadder`), so this is met off the ladder: a stake the balance
+ * clamp cut down, or a line count that changed after boot.
+ */
+const refuseIndivisibleStake = (credits: number, lineCount: number) => {
+	const text = `a bet of ${credits} credits cannot be spread evenly over the game's ${lineCount} lines, so it was not placed — choose another bet`;
+	return { status: { statusCode: 'ERR_GE', statusMessage: text }, error: text, message: text };
 };
+
+/**
+ * The line count the placeholder ladder is priced over: the one a bet will be charged over. A coin
+ * board whose player picks the lines reads the ladder as the bet PER LINE and multiplies it out
+ * itself (`apps/lines` `coinBoardStake.ts`), so its rungs are left whole; so are a server's that
+ * declared no lines, whose bets are refused whatever the rung.
+ */
+const ladderLineCount = (sid: string): number =>
+	capturedCoinBoard.get(sid)?.lines.selection === 'player' ? 1 : (betLineCount(sid) ?? 1);
 
 /** Compare the server's declared symbol vocabulary against what `activeMapping`
  *  knows how to translate, and the declared grid against what the facade emits.
@@ -1868,6 +1870,10 @@ export const requestAuthenticate = async (options: {
 	const session = sessionFor(options.sessionID);
 	const fetcher = fetcherFor(options.sessionID, options.rgsUrl);
 	const result = await fetcher.post({ body: buildHeartbeat() });
+	// A boot answered by a page (an edge's 403 or challenge) is a failed boot, not a session with
+	// no balance and an invented bet ladder.
+	const failed = httpFailure(result);
+	if (failed) return failed;
 
 	if (result.response && (result.response as { error?: unknown }).error) {
 		const raw = result.response as { error: string; errorCode?: number };
@@ -1909,9 +1915,10 @@ export const requestAuthenticate = async (options: {
 			.post({ body: buildHeartbeat() })
 			.then((r) => (isPlay4FunError(r.response) ? undefined : balanceOf(r.response)))
 			.catch(() => undefined);
-	const balance = resumed
-		? resumed.balance?.amount
-		: ((open ? await rereadBalance() : undefined) ?? balanceOf(result.response));
+	// A resumed round whose answers stated no balance leaves the boot's own figure standing.
+	const balance =
+		(resumed ? resumed.balance?.amount : open ? await rereadBalance() : undefined) ??
+		balanceOf(result.response);
 	// Nothing resumed ⇒ no round of ours is open. The fetcher binds any `gameRound` a response names
 	// (the re-read above included), and a `gid` left bound makes `requestBalance` stand down until the
 	// next spin. So this comes LAST.
@@ -1926,24 +1933,27 @@ export const requestAuthenticate = async (options: {
 	const serverOptions = betOptionsFor(options.sessionID);
 	const ladder = clampBetLadder(
 		(serverOptions ? buildBetLadder(serverOptions, readHostBetSettings()) : null) ??
-			wholeCreditLadder({
-				betLevels: [
-					// PLACEHOLDER ladder — the client inventing limits the RGS never agreed to. Reached
-					// against a server that declares no `betOptions` (a lines-family game that sells
-					// nothing), and against one that does when no operator embed page declares
-					// `betMultipliers` (both our mocks' table games).
-					100_000, // $0.10
-					200_000, // $0.20
-					500_000, // $0.50
-					1_000_000, // $1.00
-					2_000_000, // $2.00
-					5_000_000, // $5.00
-					10_000_000, // $10.00
-					50_000_000, // $50.00
-					100_000_000, // $100.00
-				],
-				defaultBetLevel: 1_000_000,
-			}),
+			wholeCreditLadder(
+				{
+					betLevels: [
+						// PLACEHOLDER ladder — the client inventing limits the RGS never agreed to. Reached
+						// against a server that declares no `betOptions` (a lines-family game that sells
+						// nothing), and against one that does when no operator embed page declares
+						// `betMultipliers` (both our mocks' table games).
+						100_000, // $0.10
+						200_000, // $0.20
+						500_000, // $0.50
+						1_000_000, // $1.00
+						2_000_000, // $2.00
+						5_000_000, // $5.00
+						10_000_000, // $10.00
+						50_000_000, // $50.00
+						100_000_000, // $100.00
+					],
+					defaultBetLevel: 1_000_000,
+				},
+				serverOptions ? 1 : ladderLineCount(options.sessionID),
+			),
 		readPageOperatorSettings(),
 	);
 
@@ -1986,14 +1996,16 @@ export const requestAuthenticate = async (options: {
 };
 
 /**
- * A ladder priced in money, snapped to whole CREDITS — what the wire can actually stake. At the
- * protocol's 0.01 every placeholder rung is a whole number of cents already, so nothing moves; under a
- * declared `denom` a "$1.00" rung the credit cannot express (0.03 ⇒ 33.3 credits) would otherwise be
- * shown as $1.00 and charged as $0.99. The rung becomes what is charged, duplicates collapse, and the
- * opening rung follows its own snap.
+ * A ladder priced in money, snapped to what the wire can actually stake: whole CREDITS, and under
+ * the legacy lines encoding a whole number of credits on each of `lineCount` lines. At the
+ * protocol's 0.01, over lines that divide every rung, nothing moves. Otherwise a rung would be shown
+ * as one stake and charged as another — a "$1.00" a 0.03 `denom` cannot express (33.3 credits) as
+ * $0.99, a "$0.10" over 20 lines as $0.20. The rung becomes what is charged, duplicates collapse,
+ * and the opening rung follows its own snap.
  */
-const wholeCreditLadder = (ladder: BetLadder): BetLadder => {
-	const snap = (level: number) => play4FunToEngine(Math.max(1, engineToPlay4Fun(level)));
+const wholeCreditLadder = (ladder: BetLadder, lineCount: number): BetLadder => {
+	const snap = (level: number) =>
+		play4FunToEngine(lineStake(Math.max(1, engineToPlay4Fun(level)), lineCount));
 	return {
 		betLevels: [...new Set(ladder.betLevels.map(snap))].sort((a, b) => a - b),
 		defaultBetLevel: snap(ladder.defaultBetLevel),
@@ -2205,7 +2217,8 @@ export const requestBet = async (options: {
 	// `context[0]` means something different in each — an option index, a line count — and a line
 	// count read as an option index is a garbage enum: the exact failure the partner's third game
 	// (where `x` IS the line count) shows can go both ways. With neither a table nor a declared line
-	// count there is nothing to put in `context[0]`, and the bet is refused the same way.
+	// count there is nothing to put in `context[0]`, and the bet is refused the same way — as is a
+	// stake the line count does not divide, which the wire would charge as a different one.
 	const serverOptions = betOptionsFor(options.sessionID);
 	// User-display dollars → Play4Fun cents.
 	const play4FunAmount = Math.max(1, Math.round(options.amount * play4FunAmountMultiplier()));
@@ -2220,6 +2233,9 @@ export const requestBet = async (options: {
 	} else {
 		const lineCount = betLineCount(options.sessionID);
 		if (lineCount === null) return refuseUnpricedBet();
+		if (lineStake(play4FunAmount, lineCount) !== play4FunAmount) {
+			return refuseIndivisibleStake(play4FunAmount, lineCount);
+		}
 		betBody = buildBetActions({
 			amount: play4FunAmount,
 			mode: options.mode,
@@ -2237,14 +2253,6 @@ export const requestBet = async (options: {
 	// celebration never released it stops being held here at the latest.
 	platformLocks.delete(options.sessionID);
 	platformWins.delete(options.sessionID);
-
-	// `betPerLine` is integer cents, so `a × betPerLine` cannot always hit the requested amount — a
-	// $0.10 bet across 20 lines wants half a cent per line and floors at one, charging $0.20. The
-	// stake stays SELF-CONSISTENT either way (the server echoes what it charged and every win is
-	// normalised against it), so this is a bet-LADDER problem, not a scaling one: our synthesised
-	// betLevels are Stake-shaped and a real Play4Fun game quotes levels that divide by its line count.
-	// Surface it once rather than let a level quietly cost more than it says.
-	if (!serverOptions) warnOnStakeRounding(options.sessionID, betBody, play4FunAmount);
 
 	const first = await fetcher.post({ body: betBody });
 	const failed = httpFailure(first);
@@ -2375,8 +2383,8 @@ const settleRound = (sid: string, round: PlayedRound, currency: string) => {
 	} as Play4FunResponse;
 	const translated = translateBetResponse(aggregated, currency);
 
-	const finalCents =
-		(lastResponse as { platform?: { balance?: number } } | null)?.platform?.balance ?? 0;
+	const finalCents = (lastResponse as { platform?: { balance?: unknown } } | null)?.platform
+		?.balance;
 	// The LAST `gameEnd` is the round's — the one `translateBetResponse` pays out on too.
 	const winCents =
 		(
@@ -2393,11 +2401,17 @@ const settleRound = (sid: string, round: PlayedRound, currency: string) => {
 	const roundClosed = allEvents.some((e) => e.event === 'gameRoundOver');
 	// A platform jackpot win is inside the reported balance too; it is shown only once its celebration
 	// releases it. The stashed final stays whole: the engine applies it after the round has played.
-	const interimCents = shownCents(sid, roundClosed ? finalCents - winCents : finalCents);
-	if (roundClosed) pendingFinalBalance.set(sid, finalCents);
-
-	if (translated.balance) {
+	//
+	// An answer that states NO balance settles on none: nothing is shown and no final is held — an
+	// earlier round's included — so the HUD keeps the last balance the server stated and
+	// `requestEndRound` asks for the final one. A zero in its place would be shown as the player's
+	// balance, and credited as the round's final.
+	if (typeof finalCents === 'number' && translated.balance) {
+		const interimCents = shownCents(sid, roundClosed ? finalCents - winCents : finalCents);
+		if (roundClosed) pendingFinalBalance.set(sid, finalCents);
 		translated.balance = { ...translated.balance, amount: play4FunToEngine(interimCents) };
+	} else {
+		pendingFinalBalance.delete(sid);
 	}
 	if (translated.round) {
 		if (typeof translated.round.amount === 'number') {
@@ -2477,17 +2491,12 @@ export const requestEndRound = async (options: { sessionID: string; rgsUrl: stri
 			match3Stake.delete(options.sessionID);
 		}
 		pendingFinalBalance.delete(options.sessionID);
-		const failed = httpFailure(collectResult);
-		if (failed) return failed;
-		// A refused match-3 collect leaves its round open on the server: say so, rather than report a
-		// settled round the next bet would collide with.
-		if (capturedMatch3.has(options.sessionID) && isPlay4FunError(collectResult.response)) {
-			const raw = collectResult.response;
-			return {
-				status: { statusCode: `ERR_${raw.errorCode}`, statusMessage: raw.error },
-				error: raw.error,
-				message: `${raw.error} (code ${raw.errorCode})`,
-			};
+		// A `collect` answered but not taken — refused, or answered by a page or a 4xx — stored
+		// nothing: on any kind of game the round is still open on the server and its win unpaid. It is
+		// not a settled round, and a bet from here would open a round over it, so the session is given
+		// up: the reload boots on the server's truth, resumes the round and collects it.
+		if (!collectResult.response || isPlay4FunError(collectResult.response)) {
+			fetcher.abandon(`the server did not take the end of the round: ${unanswered(collectResult)}`);
 		}
 		const balance = balanceOf(collectResult.response);
 		return {

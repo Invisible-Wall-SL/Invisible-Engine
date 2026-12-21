@@ -1345,8 +1345,14 @@
 		onComponentsChange($state.snapshot(components) as ComponentDef[], { ...componentEtags });
 	});
 
-	/** Delete a component from R2 + the local list (with a confirm). Stops the row's
-	 * open-on-click from also firing. Closes the draft if the deleted one was open. */
+	/**
+	 * Delete a component from R2 + the local list (with a confirm). Stops the row's
+	 * open-on-click from also firing. Closes the draft if the deleted one was open.
+	 *
+	 * Conditional on the version this list holds (`baseEtag`), like a save: when someone saved the
+	 * component since, the server answers a 409 `conflict` and the author decides. `force` is that
+	 * decision.
+	 */
 	async function deleteComponentDef(e: MouseEvent, def: ComponentDef): Promise<void> {
 		e.stopPropagation();
 		if (writesBlocked || duplicating || renaming) return;
@@ -1358,10 +1364,38 @@
 			requireText: def.name,
 		});
 		if (!ok) return;
-		const params = new URLSearchParams({ id: def.id, scope: def.scope });
-		if (def.scope === 'project') params.set('project', data.projectKey);
-		const res = await fetch(`/api/editor/component?${params.toString()}`, { method: 'DELETE' });
-		if (!res.ok) return;
+		navStatus = null;
+		const send = (guard: { baseEtag: string } | { force: '1' }) => {
+			const params = new URLSearchParams({ id: def.id, scope: def.scope, ...guard });
+			if (def.scope === 'project') params.set('project', data.projectKey);
+			return fetch(`/api/editor/component?${params.toString()}`, { method: 'DELETE' });
+		};
+		const failure = async (res: Response): Promise<{ error?: string; message?: string }> =>
+			(await res.json().catch(() => ({}))) as { error?: string; message?: string };
+		// The typed-name confirm above already guards a delete with no version to compare against.
+		const etag = componentEtags[def.id];
+		let res = await send(etag ? { baseEtag: etag } : { force: '1' });
+		if (res.status === 409) {
+			const out = await failure(res);
+			const msg = out.message ?? 'Someone saved this component after your list loaded.';
+			if (out.error !== 'conflict') {
+				navStatus = `Could not delete "${def.name}": ${msg}`;
+				return;
+			}
+			const anyway = await askConfirm({
+				title: `Delete component "${def.name}" anyway?`,
+				message: `${msg}\n\nDeleting now removes their newer version too.`,
+				confirmLabel: 'Delete anyway',
+				danger: true,
+			});
+			if (!anyway) return;
+			res = await send({ force: '1' });
+		}
+		if (!res.ok) {
+			const reason = (await failure(res)).message ?? `HTTP ${res.status}`;
+			navStatus = `Could not delete "${def.name}": ${reason}`;
+			return;
+		}
 		components = components.filter((c) => c.id !== def.id);
 		if (componentDraft?.id === def.id) await closeComponent();
 	}

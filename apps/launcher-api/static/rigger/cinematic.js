@@ -296,11 +296,19 @@ window.RiggerCinematic = (function () {
 			return;
 		}
 		if (!window.confirm('Delete "' + doc.name + '" from this project? This cannot be undone.')) return;
-		const r = await api('/api/cinematics/delete', {
+		// Conditional on the version this tab loaded (`baseEtag`), like a save; `force` is the
+		// author's answer to the 409. A doc with no etag here was never loaded from R2 by this tab.
+		const post = (guard) => api('/api/cinematics/delete', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ id: doc.id }),
+			body: JSON.stringify({ id: doc.id, projectKey: ctx.projectKey ? ctx.projectKey() : undefined, ...guard }),
 		});
+		let r = await post(r2Etag ? { baseEtag: r2Etag } : { force: true });
+		// A scope mismatch is NEVER force-able — that would delete from another project.
+		if (r.status === 409 && r.body && r.body.error === 'conflict') {
+			if (!window.confirm(r.body.message + '\n\nDeleting now removes their newer version too.')) return;
+			r = await post({ force: true });
+		}
 		if (!r.ok) {
 			const detail = (r.body && (r.body.message || r.body.error)) || (r.text || '').slice(0, 300);
 			console.error('[Cinematic] delete failed', r.status, r.text);

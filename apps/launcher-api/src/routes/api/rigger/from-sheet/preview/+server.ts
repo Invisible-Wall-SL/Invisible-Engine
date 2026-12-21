@@ -28,6 +28,8 @@ const MAX_NAME = 256;
  * must be this project's art.
  */
 export const POST: RequestHandler = async ({ request, locals, cookies }) => {
+	const reader = locals.user;
+	if (!reader) throw error(401, 'Not authenticated');
 	const { clientKey, projectKey, prefixes } = await gate(locals, cookies, {
 		tool: 'rigger',
 		forbiddenMessage: 'Your role does not have access to the Invisible Rigger.',
@@ -36,7 +38,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	const body = await jsonObjectOrNull(request);
 	const sheet = requestSheet(body?.sheet);
 	if (!sheet) throw error(400, 'missing sheet mapping');
-	await assertProjectArt(sheet.manifestKey, prefixes, clientKey, projectKey);
+	await assertProjectArt(sheet.manifestKey, prefixes, clientKey, projectKey, reader);
 	const t = await rigTemplateForNewRig(sheet.template.id);
 	if (!t) throw error(404, `no rig template "${sheet.template.id}"`);
 	const rs = await loadRegionSet(sheet.manifestKey);

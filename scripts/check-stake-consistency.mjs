@@ -21,6 +21,11 @@
  * Also pins the position payload, because a win that pays but lights up nothing reads as an art bug
  * rather than a protocol one — the SCAT (free-spin trigger) win reached the client with an empty
  * cell list for months, which emptied the win-dim set and darkened the whole board (#441).
+ *
+ * Last, THE STAKE SHOWN IS THE STAKE CHARGED on the legacy lines encoding, whose `betPerLine` is whole
+ * credits: every rung of the ladder the facade hands the HUD is debited as itself, whatever the line
+ * count, and a stake the lines do not divide is refused before anything is sent. A "$0.10" rung over
+ * 20 lines used to be debited as $0.20 with the HUD still showing $0.10.
  */
 
 import { createServer } from 'node:http';
@@ -234,6 +239,94 @@ for (const model of MODELS) {
 			` (${r.scatterWin.positions.length} positions, kind ${r.scatterWin.kind})`,
 		);
 	}
+}
+
+/** The placeholder ladder, in engine API units: what a line count that divides every rung keeps. */
+const PLACEHOLDER_LADDER = [0.1, 0.2, 0.5, 1, 2, 5, 10, 50, 100].map((money) => money * 1_000_000);
+/** Engine API units per credit at the protocol's 0.01. */
+const UNITS_PER_CREDIT = 10_000;
+
+for (const lineCount of [5, 20, 3]) {
+	console.log(`\nthe stake shown is the stake charged — ${lineCount} lines:`);
+	const mock = createMockRgs({
+		label: `stake-ladder-${lineCount}`,
+		seed: `stake-ladder-${lineCount}`,
+		startBalance: 100_000_000,
+		quiet: true,
+		reels: 5,
+		rows: 3,
+		paylines: linesPaylines.slice(0, lineCount),
+	});
+	const server = createServer((req, res) => mock.handle(req, res, new URL(req.url, 'http://x')));
+	await new Promise((r) => server.listen(0, '127.0.0.1', r));
+	const rgsUrl = `http://127.0.0.1:${server.address().port}`;
+	const sessionID = `stake-ladder-${lineCount}`;
+	const wallet = () => mock.sessions.get(sessionID).balance;
+
+	const boot = await facade.requestAuthenticate({ rgsUrl, sessionID, language: 'en' });
+	const ladder = boot.config?.betLevels ?? [];
+	const credits = ladder.map((level) => level / UNITS_PER_CREDIT);
+	check(ladder.length > 0, 'the boot hands the HUD a ladder', ` (${credits.join(', ')} credits)`);
+	check(
+		credits.every((rung) => Number.isInteger(rung) && rung % lineCount === 0),
+		'every rung is a whole number of credits on each line',
+	);
+	check(
+		ladder.includes(boot.config?.defaultBetLevel),
+		'the opening stake is a rung of it',
+		` (${boot.config?.defaultBetLevel / UNITS_PER_CREDIT} credits)`,
+	);
+	if (lineCount === 5) {
+		check(
+			JSON.stringify(ladder) === JSON.stringify(PLACEHOLDER_LADDER) &&
+				boot.config?.defaultBetLevel === 1_000_000,
+			'a line count that divides every rung leaves the ladder as it was',
+		);
+	}
+	if (lineCount === 20) {
+		check(
+			JSON.stringify(credits) === JSON.stringify([20, 60, 100, 200, 500, 1000, 5000, 10000]),
+			'over 20 lines the 10 and 20 credit rungs are the 20 they were charged as, and 50 is 60',
+		);
+	}
+
+	const mischarged = [];
+	for (const level of ladder) {
+		const bet = await facade.requestBet({
+			rgsUrl,
+			sessionID,
+			currency: 'USD',
+			mode: 'BASE',
+			amount: level / 1_000_000,
+		});
+		const charged = (bet._raw?.events ?? []).find((e) => e.event === 'bet')?.context?.total;
+		if (charged !== level / UNITS_PER_CREDIT || bet.round?.amount !== level) {
+			mischarged.push(`${level / UNITS_PER_CREDIT} charged as ${charged ?? bet.error}`);
+		}
+		await facade.requestEndRound({ rgsUrl, sessionID });
+	}
+	check(
+		mischarged.length === 0,
+		'every rung is debited as the stake it shows',
+		mischarged.length ? ` (${mischarged.join('; ')})` : ` (${ladder.length} rungs)`,
+	);
+
+	// One credit more than a rung: a stake the HUD can reach off the ladder (the balance clamp).
+	const before = wallet();
+	const odd = await facade.requestBet({
+		rgsUrl,
+		sessionID,
+		currency: 'USD',
+		mode: 'BASE',
+		amount: (ladder[0] / UNITS_PER_CREDIT + 1) / 100,
+	});
+	check(
+		odd.status?.statusCode === 'ERR_GE' && typeof odd.error === 'string' && !odd.round,
+		'a stake the lines do not divide is refused in the engine’s shape',
+		` (${odd.status?.statusCode})`,
+	);
+	check(wallet() === before, '…and nothing is charged for it');
+	server.close();
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nstake consistency OK');

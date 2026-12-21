@@ -126,6 +126,7 @@ export const createIntermediateMachineAutoBet = ({ bet }: { bet: IntermediateMac
 						id: 'bet',
 						src: 'bet',
 						onDone: 'updateAutoSpinsCounter',
+						onError: 'end',
 					},
 				},
 				updateAutoSpinsCounter: {
@@ -133,6 +134,7 @@ export const createIntermediateMachineAutoBet = ({ bet }: { bet: IntermediateMac
 						id: 'updateAutoSpinsCounter',
 						src: 'updateAutoSpinsCounter',
 						onDone: 'checkInsufficientFunds',
+						onError: 'end',
 					},
 				},
 				end: {

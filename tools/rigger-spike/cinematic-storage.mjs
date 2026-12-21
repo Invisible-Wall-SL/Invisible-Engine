@@ -30,7 +30,12 @@ const stubR2Plugin = {
 		build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
 			contents: `
 				const nope = (n) => () => { throw new Error('pure helper unexpectedly called R2: ' + n); };
+				export class ConflictError extends Error {}
+				export const copyObject = nope('copyObject');
 				export const deleteObject = nope('deleteObject');
+				export const deleteObjects = nope('deleteObjects');
+				export const getObjectText = nope('getObjectText');
+				export const headObject = nope('headObject');
 				export const getObjectTextWithEtag = nope('getObjectTextWithEtag');
 				export const listAllObjects = nope('listAllObjects');
 				export const precondition = nope('precondition');
@@ -130,6 +135,8 @@ const workingR2Plugin = {
 				}
 				export async function deleteObject(key) { S.objects.delete(key); S.deleted.push(key); }
 				export async function deleteObjects(keys) { for (const k of keys) { S.objects.delete(k); S.deleted.push(k); } }
+				export async function headObject() { return null; }
+				export async function copyObject() { return false; }
 				export const precondition = () => undefined;
 			`,
 			loader: 'js',
@@ -242,6 +249,9 @@ console.log('\n4. exportCinematics — deploy mirroring + pruning');
 					}
 					export async function deleteObject(key) { S.objects.delete(key); S.etags.delete(key); }
 					export async function deleteObjects(keys) { for (const k of keys) { S.objects.delete(k); S.etags.delete(k); } }
+					export async function getObjectText(key) { return S.objects.get(key) ?? null; }
+					export async function headObject() { return null; }
+					export async function copyObject() { return false; }
 					export function precondition(baseEtag) {
 						if (baseEtag === undefined) return undefined;
 						return baseEtag === null ? { ifNoneMatch: '*' } : { ifMatch: baseEtag };

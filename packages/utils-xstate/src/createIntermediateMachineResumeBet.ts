@@ -49,6 +49,12 @@ export const createIntermediateMachineResumeBet = (actors: {
 								target: 'ending',
 							},
 						],
+						// A round that failed to play is still a round the server holds: end it.
+						onError: [
+							{
+								target: 'ending',
+							},
+						],
 					},
 				},
 				ending: {
@@ -60,6 +66,11 @@ export const createIntermediateMachineResumeBet = (actors: {
 							rawBet: context.rawBet,
 						}),
 						onDone: [
+							{
+								target: 'end',
+							},
+						],
+						onError: [
 							{
 								target: 'end',
 							},

@@ -638,6 +638,11 @@ game) plus a few seconds to copy its files.
   from a pasted capture): if the paytable the info page would show disagrees with it, the dialog
   lists the differing rows. Same rule as flow errors — an **admin** gets **Publish anyway**;
   anyone else fixes the rows in `/config` or asks an admin.
+- **A flipbook clip missing frames.** A clip that names frames no shipped sheet packs (a sheet
+  re-packed without them) would play short and still look plausible, so the dialog lists each clip
+  and its missing frames. Same rule as flow errors: an **admin** gets **Publish anyway**; anyone
+  else re-picks the frames in Invisible Flipbook, re-packs the sheet, or asks an admin. The desktop
+  bake stops on the same thing.
 - **A game with its own desktop build.** Final — republish it from the desktop launcher.
 - **A game the runtime cannot play yet.** Final, with no override: today an arcade game decided by
   the server, refused with _"This game's config is an arcade game, and the game runtime cannot
@@ -662,7 +667,10 @@ the card names them — **⚠ Shipped N sounds still marked draft: …** Approve
 After a successful publish, notes under the card can also flag (never blocking): sounds with a
 non-commercial or missing licence, and **⚠ rig bundles that resolved to nothing** — a rig
 placed in a scene or bound to a symbol that will be missing in-game. Re-pick the rig in the
-Scene Editor or Invisible Symbols and publish again. **⚠ The flow names N screens the Scene Editor
+Scene Editor or Invisible Symbols and publish again. **⚠ N placed images are in no shipped atlas**
+lists placed regions and bound symbol frames that will be blank in-game (usually an atlas re-packed
+without them): re-pack the atlas so it has them, or re-pick the frame. **⚠ Shipped N flipbook clips
+short of frames** follows an admin's **Publish anyway**. **⚠ The flow names N screens the Scene Editor
 no longer has** lists flow screens whose scene was deleted (or lost to a bad save): nothing draws
 for them, and a step waiting on one never continues, so a game can sit on its background forever.
 Restore the screen from the Scene Editor's **History…**, or remove it from the flow (its

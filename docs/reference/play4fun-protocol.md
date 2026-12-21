@@ -99,6 +99,14 @@ the next request goes where it answered. The facade returns it in the engine's e
 `ERR_HTTP_BAD_BODY`, beside the `ERR_HTTP_<status>` of a body-less 4xx, rather than presenting an
 empty round (`check:connection` §2b, §11).
 
+**A `collect` that is answered but not taken ends the session.** A refusal, a page or a 4xx stored
+nothing, so the round is still open and its win unpaid; a `bet` from there would open a round over
+it. `requestEndRound` gives the session up as the transport does when it runs out of resends: the
+reload overlay, every later request refused, and the boot resumes the round and collects it
+(`check:connection` §10c, §11; `match3.fixture.ts` §6b). The `collect` that closes a feature inside
+`requestBet` is the exception: refused there, the round is still presented and `requestEndRound`
+sends it again.
+
 **The round-opening `bet` is the one request a resend can double-charge.** It carries no `gid` — the
 server names the round in its answer — and a `bet` posted at `seq=0` with no `gid` opens a NEW round
 (measured live: "a fresh boot against an open round does not replay"). Their client resends it
@@ -207,6 +215,9 @@ own games assume, and for game 2 (`betOptions: [10, 1000]`) the two agree.
 ```
 
 - `platform.gameRound.id` binds the `gid` for the rest of the round. We already do this.
+- `platform.balance` absent from a success answer (or no `platform` block at all) is read as "no
+  balance stated", never as zero: the round is presented, the HUD keeps the last balance the server
+  stated, and the end of the round asks for the final one (`settleRound`; `check:connection` §13).
 - `platform.jackpots` / `platform.gameRound.jackpot` are the operator's platform jackpot — see
   "The operator platform jackpot" below.
 - `platform.remote.freeBalance` present ⇒ the session has a free-rounds wallet.
@@ -650,6 +661,13 @@ engine".
   — `1e-7` would price every credit at zero. Absent or refused ⇒ 0.01, the scale every game has
   always used. The placeholder ladder (a server with no bet table, or no `betMultipliers`) is priced
   in money and snapped to whole credits, so the stake shown is the stake charged.
+- **A stake on the legacy lines encoding** (`[lineCount, betPerLine]`, a server with no bet table).
+  `betPerLine` is whole credits, so only a stake the line count divides can be charged as itself.
+  The placeholder ladder is snapped to such stakes (`wholeCreditLadder`: over 20 lines the 10 and 20
+  credit rungs become 20, 50 becomes 60; a line count that divides every rung moves nothing; a coin
+  board whose player picks the lines keeps its per-line rungs), and a bet whose stake the lines do
+  not divide is refused before anything is sent (`refuseIndivisibleStake`) rather than charged as
+  the nearest stake that they do. Gate: `check:stake`.
 - **Operator chrome** (`registerOperatorChrome.svelte.ts`, `OperatorChrome.svelte`, mounted from
   `GlobalStyle` so every game has it without authoring). A thin strip at the top edge shows the
   declared clock (`HH:MM`, the locale's), `SESSION TIME H:MM:SS` since boot, HOME and HISTORY. It

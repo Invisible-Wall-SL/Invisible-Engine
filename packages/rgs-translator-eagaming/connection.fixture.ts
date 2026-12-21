@@ -25,12 +25,19 @@
  *     inside it (bookofborutremake, 2026-10-02). The session is given up for a reload, nothing more
  *     is sent, and the reload resumes the round the server still holds and settles it, to the cent.
  *     A feature played to its end whose closing `collect` alone is refused is NOT cut short: it is
- *     presented, and `requestEndRound` collects it.
+ *     presented, and `requestEndRound` collects it. A `collect` that `requestEndRound` itself has
+ *     refused — on any kind of game — is never a settled round: the session is given up for a
+ *     reload, no bet goes out over the round the server still holds, and the reload collects it.
  * 11. A 2XX WITHOUT A PROTOCOL BODY (an edge's challenge page, a proxy's HTML) is an answer — not
  *     resent, the position unmoved — and the facade returns it as an error in the engine's shape,
- *     never as an empty round or an empty balance. A legitimate heartbeat still answers.
+ *     never as an empty round or an empty balance. A legitimate heartbeat still answers. A `collect`
+ *     answered that way leaves its round open, so it asks for a reload as a refused one does.
  * 12. A BET THE FACADE CANNOT PRICE — no option table and no declared paylines — is refused before
  *     anything is sent, rather than going out as a guessed five lines.
+ * 13. A ROUND ANSWERED WITHOUT A BALANCE settles on none: no zero is shown as the player's balance
+ *     or held as the round's final (an earlier round's final is not handed out in its place), and
+ *     the end of the round reads the server's wallet. A reload that resumes such a round boots on
+ *     the balance its own probe was told.
  */
 
 import { createServer, type Server } from 'node:http';
@@ -709,6 +716,77 @@ console.log('\n10b. a feature played to its end whose collect alone is refused i
 	check('…on the server’s wallet', end.balance?.amount, feature.held(sid).balance * 10_000);
 }
 
+console.log(
+	'\n10c. a collect the end of the round has refused asks for a reload, which settles it',
+);
+{
+	const sid = 'S-refused-end-round';
+	const url = rgsUrl(partnerWins.base);
+	const held = () => partnerWins.held(sid);
+	Object.assign(globalThis, {
+		window: globalThis,
+		dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents),
+	});
+	const connection = () =>
+		(globalThis as { __IE_RGS_CONNECTION__?: { state: string } }).__IE_RGS_CONNECTION__?.state;
+	const realFetch = globalThis.fetch;
+	const sent: string[] = [];
+	let refuse = true;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? '[]')) as { action: string }[];
+		if (body.length) sent.push(body.map((a) => a.action).join('+'));
+		if (refuse && body.length === 1 && body[0].action === 'collect') {
+			return new Response(
+				JSON.stringify({ result: 0, error: 'busy', errorCode: 110, platform: {} }),
+				{ status: 200 },
+			);
+		}
+		return realFetch(input, init);
+	}) as typeof fetch;
+	const tab = await openTab();
+	const ask = () => ({ sessionID: sid, rgsUrl: url });
+	const bet = (from: Facade) =>
+		from.requestBet({ ...ask(), currency: 'USD', amount: 1, mode: 'BASE' }) as Promise<Answer>;
+	await tab.requestAuthenticate({ ...ask(), language: 'en' });
+	await bet(tab);
+	const charged = held().balance;
+	check('a won round is held open for its collect', !!tab.getSessionState(sid)?.gid, true);
+	check(
+		'a refused collect is not a settled round: it asks for a reload',
+		await rejection(tab.requestEndRound(ask())),
+		'Play4FunConnectionError:refused',
+	);
+	check('…the overlay is told', connection(), 'failed');
+	check(
+		'…the round still open on both sides, its win not credited',
+		[!!held().round, !!tab.getSessionState(sid)?.gid, held().balance],
+		[true, true, charged],
+	);
+	const sentBefore = sent.length;
+	check(
+		'…and no bet goes out over it from this tab',
+		[await rejection(bet(tab)), sent.length, held().balance],
+		['Play4FunConnectionError:unreachable', sentBefore, charged],
+	);
+
+	refuse = false;
+	const reload = await openTab();
+	const boot = (await reload.requestAuthenticate({ ...ask(), language: 'en' })) as Answer & {
+		round?: { active?: boolean };
+	};
+	check('the reload resumes the round', boot.round?.active, true);
+	const end = (await reload.requestEndRound(ask())) as Answer;
+	globalThis.fetch = realFetch;
+	check('…and its end of round collects it', held().round, null);
+	check(
+		'…on the server’s wallet, the win credited once',
+		[end.balance?.amount, held().balance > charged],
+		[held().balance * 10_000, true],
+	);
+	for (const key of ['window', 'dispatchEvent', '__IE_RGS_CONNECTION__'])
+		Reflect.deleteProperty(globalThis, key);
+}
+
 type Outcome = Answer & {
 	status: { statusCode: string };
 	error?: unknown;
@@ -795,22 +873,53 @@ console.log('\n11. the facade: a 2xx without a protocol body is an error, never 
 	check('…a won round held open for its collect', !!facade.getSessionState(sid)?.gid, true);
 
 	page = true;
-	const pageCollect = (await facade.requestEndRound(ask())) as Outcome;
-	check('a collect answered by a page is an error', shape(pageCollect), [
-		'ERR_HTTP_BAD_BODY',
-		'string',
-		'string',
-	]);
+	check(
+		'a collect answered by a page is not a settled round: it asks for a reload',
+		await rejection(facade.requestEndRound(ask())),
+		'Play4FunConnectionError:refused',
+	);
 	check(
 		'…the round still open on both sides, the position at 2',
 		[!!held().round, !!facade.getSessionState(sid)?.gid, facade.getSessionState(sid)?.seq],
 		[true, true, 2],
 	);
 	page = false;
-	const collected = (await facade.requestEndRound(ask())) as Outcome;
-	check('the next collect goes at 2', sent.at(-1), '2:collect');
+	const asked = sent.length;
+	check(
+		'…and no bet goes out over it from this tab',
+		[await rejection(bet()), sent.length],
+		['Play4FunConnectionError:unreachable', asked],
+	);
+	const reload = await openTab();
+	const resumed = (await reload.requestAuthenticate({ ...ask(), language: 'en' })) as Answer & {
+		round?: { active?: boolean };
+	};
+	check('the reload resumes the round', resumed.round?.active, true);
+	const collected = (await reload.requestEndRound(ask())) as Outcome;
+	check('its collect goes at 2', sent.at(-1), '2:collect');
 	check('…closes the round', held().round, null);
 	check('…and ends on the server’s wallet', collected.balance?.amount, held().balance * 10_000);
+
+	page = true;
+	sent.length = 0;
+	const blocked = await openTab();
+	const pageBoot = (await blocked.requestAuthenticate({
+		sessionID: 'S-facade-page-boot',
+		rgsUrl: url,
+		language: 'en',
+	})) as Outcome;
+	check('a boot answered by a page is an error, not a session', shape(pageBoot), [
+		'ERR_HTTP_BAD_BODY',
+		'string',
+		'string',
+	]);
+	check('…with no balance and no bet ladder to play on', Object.keys(pageBoot).sort(), [
+		'error',
+		'message',
+		'status',
+	]);
+	check('…and nothing asked after the heartbeat', sent, ['0:[](html)']);
+	page = false;
 	globalThis.fetch = realFetch;
 }
 
@@ -889,6 +998,73 @@ console.log('\n12. a bet the facade cannot price is refused before anything is s
 	);
 	globalThis.fetch = realFetch;
 	lines.close();
+}
+
+console.log('\n13. a round answered without a balance settles on none, never on zero');
+{
+	const realFetch = globalThis.fetch;
+	let strip: 'nothing' | 'balance' | 'platform' = 'nothing';
+	let probes = 0;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? '[]')) as { action: string }[];
+		if (body.length === 0) probes += 1;
+		const response = await realFetch(input, init);
+		if (strip === 'nothing' || !body.some((a) => a.action === 'bet')) return response;
+		const answer = (await response.json()) as { platform?: { balance?: number } };
+		if (strip === 'platform') delete answer.platform;
+		else delete answer.platform?.balance;
+		return new Response(JSON.stringify(answer), { status: response.status });
+	}) as typeof fetch;
+	const play = async (server: typeof autoCollect, sid: string) => {
+		const facade = await openTab();
+		const ask = { sessionID: sid, rgsUrl: rgsUrl(server.base) };
+		const boot = (await facade.requestAuthenticate({ ...ask, language: 'en' })) as Answer & {
+			round?: { active?: boolean };
+		};
+		return {
+			boot,
+			bet: () =>
+				facade.requestBet({ ...ask, currency: 'USD', amount: 1, mode: 'BASE' }) as Promise<Outcome>,
+			end: () => facade.requestEndRound(ask) as Promise<Answer>,
+			wallet: () => server.held(sid).balance * 10_000,
+		};
+	};
+
+	const closed = await play(autoCollect, 'S-no-balance');
+	// A round left un-ended holds its final: the one a later round must not be handed.
+	await closed.bet();
+	strip = 'balance';
+	const silent = await closed.bet();
+	check(
+		'a won round answered without a balance is still presented',
+		silent.status.statusCode,
+		'SUCCESS',
+	);
+	check('…with no balance to show', silent.balance, undefined);
+	const probesBefore = probes;
+	const ended = await closed.end();
+	check('its end of round asks the server', probes - probesBefore, 1);
+	check('…and ends on the server’s wallet', ended.balance?.amount, closed.wallet());
+
+	strip = 'platform';
+	const bare = await closed.bet().catch((error: unknown) => ({ thrown: String(error) }));
+	check(
+		'an answer with no platform block at all is presented the same way',
+		['thrown' in bare ? bare.thrown : bare.status.statusCode, 'thrown' in bare || bare.balance],
+		['SUCCESS', undefined],
+	);
+	check('…and ends on the server’s wallet', (await closed.end()).balance?.amount, closed.wallet());
+
+	strip = 'balance';
+	const open = await play(partnerWins, 'S-no-balance-open');
+	const held = await open.bet();
+	check('a round held open, answered without a balance, shows none', held.balance, undefined);
+	const reload = await play(partnerWins, 'S-no-balance-open');
+	check('a reload resumes it', reload.boot.round?.active, true);
+	check('…on the balance the boot itself was told', reload.boot.balance?.amount, reload.wallet());
+	const collected = await reload.end();
+	check('…and its collect ends on the server’s wallet', collected.balance?.amount, reload.wallet());
+	globalThis.fetch = realFetch;
 }
 
 partner.server.close();

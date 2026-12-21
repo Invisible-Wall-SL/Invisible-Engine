@@ -137,7 +137,8 @@ Online games (Game Maker publishes, `runtime: "lines"` in `test_server/games.jso
 their own: they all run ONE shared engine bundle, and a merge to `main` that touches
 `apps/lines/**` or `packages/**` releases a new one (`.github/workflows/runtime-release.yml`).
 Desktop-launcher builds are untouched by all of this: they compile the engine submodule into their
-own `test_server/<key>/` bundle and have no `runtime` field.
+own bundle (`test_server/<key>@<version>/`, or `test_server/<key>/` for one published in place) and
+have no `runtime` field.
 
 **Layout** (`apps/launcher-api/scripts/lib/runtime-releases.mjs` owns it):
 

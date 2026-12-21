@@ -35,7 +35,9 @@ const STUBS = {
 		};
 		export const requestEndRound = async () => ({ balance: { amount: 5000000 } });
 	`),
-	'error-tracking': stub('export const captureRgsFailure = () => {};'),
+	'error-tracking': stub(
+		'export const captureRgsFailure = () => {}; export const captureError = () => {};',
+	),
 	// No `main`, so node would look for `index.js`; the bundler reads `index.ts`.
 	'state-shared': new URL('../state-shared/index.ts', import.meta.url).href,
 };

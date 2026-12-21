@@ -7,11 +7,16 @@ import {
 	stateUrlDerived,
 	stateModal,
 	stateOperator,
+	stateUi,
+	hasCelebrationOverlay,
+	hasContinuePress,
+	hasSpinHold,
 	requestRoundStart,
 	spinClock,
 } from 'state-shared';
 import { requestBet, requestEndRound } from 'rgs-requests';
-import { captureRgsFailure } from 'error-tracking';
+import { captureError, captureRgsFailure } from 'error-tracking';
+import { watchRound, type StuckRound } from 'utils-shared/roundWatchdog';
 
 import type { BaseBet } from './types';
 
@@ -78,16 +83,68 @@ const handleRequestEndRound = async () => {
 
 		if (data?.balance?.amount !== undefined) {
 			return data;
-		} else {
-			throw {
-				error: 'Empty amount in data.balance',
-				message: JSON.stringify({ data }),
-			};
 		}
+		// An answer with no balance is not a failed end of round: there is nothing to apply.
+		const empty = { error: 'Empty amount in data.balance', message: JSON.stringify({ data }) };
+		console.error(empty);
+		captureRgsFailure('endRound', empty);
 	} catch (error) {
+		// The end round is what credits the win, and the server may still hold the round open: tell
+		// the player, as a failed bet does, and place no further round behind the message.
+		stateBet.autoSpinsCounter = 0;
+		stateBet.isSpaceHold = false;
+		stateModal.modal = { name: 'error', error };
 		console.error(error);
 		captureRgsFailure('endRound', error);
 	}
+};
+
+/**
+ * A presentation that threw — a book-event handler, a flow effect, a component subscriber. The round
+ * is already decided and paid for on the server, so the failure is shown and reported and the round
+ * then ENDS as any other does: its end round is still sent and the controls come back. Autoplay and
+ * hold-to-spin stop, so no further round is placed behind the message.
+ */
+const handlePresentationFailure = (error: unknown) => {
+	stateBet.autoSpinsCounter = 0;
+	stateBet.isSpaceHold = false;
+	console.error(error);
+	captureError(error, { tags: { area: 'presentation' } });
+	stateModal.modal = { name: 'error', error };
+};
+
+/**
+ * Time the round watchdog does not count: the game is waiting for the player, or showing them
+ * something they close themselves. A celebration screen is here whole, its count-up included: it
+ * ends on a tap, and its own waits carry their own guards.
+ */
+const roundWaitsOnPlayer = () =>
+	hasContinuePress() ||
+	hasSpinHold() ||
+	hasCelebrationOverlay() ||
+	stateModal.modal !== null ||
+	stateUi.menuOpen;
+
+/**
+ * A round whose presentation stopped moving (`utils-shared/roundWatchdog` has the definition). The
+ * step is still awaited and nothing here ends it: the player is told to reload, which resumes the
+ * round from the server, and the stuck step is reported. Autoplay and hold-to-spin stop, so no
+ * further round is placed behind the message if the step does come back.
+ */
+const handleRoundStuck = ({ step, quietMs }: StuckRound) => {
+	stateBet.autoSpinsCounter = 0;
+	stateBet.isSpaceHold = false;
+	const error = new Error(`Round stuck: "${step}" has not finished`);
+	console.error(error);
+	captureError(error, {
+		tags: { area: 'round-stuck', step },
+		extra: { quietMs },
+		fingerprint: ['round-stuck', step],
+	});
+	stateModal.modal = {
+		name: 'error',
+		error: { message: 'The game has stopped responding. Please reload it to continue.' },
+	};
 };
 
 const handleUpdateBalance = ({ balanceAmountFromApi }: { balanceAmountFromApi: number }) => {
@@ -247,8 +304,28 @@ function createPrimaryMachines<TBet extends BaseBet>(options: Options<TBet>) {
 	// playGame
 	const playGame = fromPromise<void, { bet: TBet | null }>(async ({ input }) => {
 		if (!input.bet) return; // context.bet is hydrated from newGame
-		await onPlayGame(input.bet);
-		if (checkIsInteractiveRound(input.bet)) await onInteractiveRound(input.bet);
+		// Caught apart: an interactive round whose presentation threw is still open on the server, and
+		// a collect before the player's moves ended it is refused, so the wait for them is not skipped.
+		const guarded = async (step: () => Promise<void>) => {
+			try {
+				await step();
+			} catch (error) {
+				handlePresentationFailure(error);
+			}
+		};
+		const bet = input.bet;
+		// Watched for a step that stops moving. Not the wait for an interactive round's moves, which
+		// is the player's for as long as they like.
+		const endWatch = watchRound({
+			isWaitingOnPlayer: roundWaitsOnPlayer,
+			onStuck: handleRoundStuck,
+		});
+		try {
+			await guarded(() => onPlayGame(bet));
+		} finally {
+			endWatch();
+		}
+		if (checkIsInteractiveRound(bet)) await guarded(() => onInteractiveRound(bet));
 	});
 
 	// endGame

@@ -3,8 +3,9 @@ import { error } from '@sveltejs/kit';
 import { referencedArtRefs } from './editorArtExport';
 import { loadRegionSet, ownedByManifest } from './editorRegions';
 import { loadDoc } from './editorStorage';
-import { DEFAULT_PROJECT_KEY } from './projects';
-import { r2Slug, UNASSIGNED_CLIENT } from './projectPaths';
+import type { Role } from '$lib/roles';
+import { accessibleProjects, DEFAULT_PROJECT_KEY } from './projects';
+import { projectPrefix, r2Slug, UNASSIGNED_CLIENT } from './projectPaths';
 import { isKeyAllowed } from './toolScope';
 
 /**
@@ -23,9 +24,17 @@ import { isKeyAllowed } from './toolScope';
  *   doc happens to name;
  * - only within the project's own CLIENT, and never for the shared `unassigned` pseudo-client or
  *   the default project every user lands in, where "the client" is not one customer;
+ * - only from a project the READER may open: a user granted one project of a client does not read a
+ *   sibling project's art because a layout names it (audit A6, owner decision 19 Dec 2026). The
+ *   shared library is in the prefixes and is not touched by this. For such a user a shared def whose
+ *   art lives in a project they cannot open draws as a placeholder in the editor; the game is not
+ *   affected (the export copies the atlas, and is not bound to a reader);
  * - a scope that cannot be built allows nothing (a refusal, never a 500), and is remembered.
  */
 export type ArtScope = { keys: Set<string> };
+
+/** Who is reading: the scope is the project's, the allowance to borrow from a sibling is the user's. */
+export type ArtReader = { id: string; role: Role };
 
 const TTL_MS = 60_000;
 /** A refusal recomputes the scope first — unless it was computed this recently. */
@@ -66,6 +75,24 @@ export const candidateAtlases = (keys: Iterable<string>, client: string): string
 export const artScopeAllows = (scope: ArtScope, key: string): boolean =>
 	!key.includes('..') && scope.keys.has(key);
 
+/**
+ * The project folders (`<client>/<project>/`) of this client the reader may open. Pure, for the
+ * fixture: `projects` is what {@link accessibleProjects} answers for the reader.
+ */
+export const readerProjectFolders = (
+	projects: Iterable<{ key: string; clientKey: string | null }>,
+	client: string,
+): string[] => {
+	const own = r2Slug(client);
+	return [...projects]
+		.filter((p) => r2Slug(p.clientKey ?? UNASSIGNED_CLIENT) === own)
+		.map((p) => `${projectPrefix(client, p.key)}/`);
+};
+
+/** Is this borrowed key inside one of the reader's project folders? Pure, for the fixture. */
+export const readerMayBorrow = (key: string, folders: string[]): boolean =>
+	!key.includes('..') && folders.some((folder) => key.startsWith(folder));
+
 const computeArtScope = async (client: string, project: string): Promise<ArtScope> => {
 	const keys = new Set<string>();
 	const refs = await referencedArtRefs(await loadDoc(client, project), project);
@@ -96,16 +123,22 @@ const artScope = (client: string, project: string, fresh: boolean): Promise<ArtS
 	return scope;
 };
 
-/** Is `key` readable: inside the scope's prefixes, or an atlas the project references? */
+/**
+ * Is `key` readable: inside the scope's prefixes, or an atlas the project references in a project
+ * of its client that `reader` may open?
+ */
 export async function isProjectArtAllowed(
 	key: string,
 	prefixes: string[],
 	client: string,
 	project: string,
+	reader: ArtReader,
 ): Promise<boolean> {
 	if (isKeyAllowed(key, prefixes)) return true;
 	if (!key || key.includes('..') || key.startsWith('/')) return false;
 	if (!borrowsClientArt(client, project)) return false;
+	const folders = readerProjectFolders(await accessibleProjects(reader.id, reader.role), client);
+	if (!readerMayBorrow(key, folders)) return false;
 	if (artScopeAllows(await artScope(client, project, false), key)) return true;
 	// The author may just have bound this art: look again before refusing.
 	return artScopeAllows(await artScope(client, project, true), key);
@@ -117,7 +150,9 @@ export async function assertProjectArt(
 	prefixes: string[],
 	client: string,
 	project: string,
+	reader: ArtReader,
 	message = 'forbidden',
 ): Promise<void> {
-	if (!(await isProjectArtAllowed(key, prefixes, client, project))) throw error(403, message);
+	if (!(await isProjectArtAllowed(key, prefixes, client, project, reader)))
+		throw error(403, message);
 }

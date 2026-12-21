@@ -96,7 +96,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 	} else {
 		const clip = (await loadFlipbookDoc(clientKey, projectKey)).clips.find((c) => c.id === clipId);
 		if (!clip) throw error(404, 'That Flipbook clip is not in this project.');
-		where = await resolveClipFrame(clip, frame, scope);
+		where = await resolveClipFrame(clip, frame, scope, user);
 	}
 	if (!where.ok) throw error(where.status, where.message);
 	const template = await cutTemplateSlots(templateId);

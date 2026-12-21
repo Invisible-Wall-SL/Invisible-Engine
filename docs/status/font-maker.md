@@ -11,9 +11,9 @@ Works today on `main` (code complete; Upload font browser-verified, the bitmap f
 - **Upload font** — a normal font (`.ttf`/`.otf`/`.woff`/`.woff2`, several files per family) saved as a `kind: 'web'` entry and drawn by the game with `<Text>` + `FontFace`, no bitmap; preview → save. Listed by every picker that takes a normal font (Scene/Component Editor text, Game info, Rigger text); Symbols' win-amount list stays bitmap-only on purpose.
 - **Import** — a BMFont descriptor (`.xml`/`.fnt`/`.json`) + its page image(s); preview → save. A font file dropped here is refused with a pointer to Upload font / Generate.
 - **Generate** — upload a TTF/OTF (`opentype.js`) → charset preset (digits / currency / alphanumeric / ASCII / custom) + size + **effects** (fill — solid or a **multi-stop Photoshop-style gradient** — outline, drop-shadow) → bake a BMFont XML + page PNG **in the browser** (Canvas 2D + shelf packer), live-preview through the real game load path. Supports **kerning + multi-page** atlases; persists an authoring-only re-bake recipe for **Edit**.
-- **Save** — presigned-PUT direct-to-R2 (BMFont PNGs exceed adapter-node's body limit) then an **authoritative** `/api/fonts/save` that re-reads the uploaded descriptor, re-derives `name`/pages server-side, and upserts by `id === folder`.
+- **Save** — `/api/fonts/upload-urls` claims the font's folder for the author and only then signs the PUT URLs (BMFont PNGs exceed adapter-node's body limit, so files go direct to R2); an **authoritative** `/api/fonts/save` re-reads the uploaded descriptor, re-derives `name`/pages server-side, upserts by `id === folder` and releases the claim.
 - **Delete** + **shared library** — delete removes entry + R2 files (confirm); saving/deleting a `_shared` font needs the separate admin-default `fontPublish` capability (`includeSharedFonts` only widens the READ allow-list).
-- **id-collision guard** — a new font whose `id`/`folder` already exists is rejected **409** unless `overwrite: true` (explicit UI opt-in); this is the fix for the past bug where a same-id font silently replaced another.
+- **id-collision guard** — a new font whose `id`/`folder` already exists is rejected **409** unless `overwrite: true` (explicit UI opt-in), **before anything is uploaded**: the folder is claimed first (`$lib/server/fontClaim.ts`, an R2 object at `<fonts>/_claims/<folder>.json` created `If-None-Match`), so of two authors saving one name only one gets upload URLs. Project and shared library alike. `save` keeps its own 409 as the backstop. Gate: `check:font-claim`.
 - The consume side ships: coded HUD/label text honours authored bitmap fonts via the shared `CatalogText` (fixed 2026-07-03).
 - **Ship chain** — `fontExport.ts` writes `deploy/editor-fonts/`, both bundle assemblies carry it (the live runtime via `runtimeBundle.ts`, the desktop bake via `/api/editor/export-fonts`), and `pull-project-assets.mjs` mirrors + prunes `editor-fonts/`.
 - **Swap** — replaces one font with another across the project's docs (Scene Editor, project components and their defaults, Flow v2, Symbols) with a dry-run report first. Rig text is reported for a Rigger re-bake, not rewritten.
@@ -28,6 +28,40 @@ Works today on `main` (code complete; Upload font browser-verified, the bitmap f
 - None.
 
 ## Recent changes
+- 2026-12-19 — **A font's name is claimed before its files are uploaded (audit finding C1).**
+  `upload-urls` signed PUT URLs for any folder and only `save` refused a taken id, so two authors
+  baking the same family both uploaded: the second one's descriptor, pages, source and recipe
+  replaced the first one's, and only then was the second told "already exists". The first author's
+  catalog entry pointed at the other's files, with no backup; in the shared library that crossed
+  projects, where no lease applies. Now:
+  - **The claim** is `<fonts>/_claims/<folder>.json` (`{ by, name, at }`) beside the catalog,
+    project or `_shared/fonts/`. A folder name cannot start with `_`, and the catalog readers and
+    `fontExport.ts` go by catalog entries, so a claim is never listed or shipped. Taking it is an
+    `If-None-Match: *` write; renewing it, or taking over a stale one, is `If-Match` on the version
+    read — R2 picks the one winner.
+  - **`upload-urls`** validates the request, takes the claim, then reads the catalog (in that
+    order: a save commits its entry before it releases, so the next holder always sees it) and
+    answers 409 `exists` for a listed name unless `overwrite`, 409 `claimed` naming the holder when
+    another author holds the folder. Only then does it sign. A refusal leaves no claim behind.
+  - **`save`** must hold the claim: it renews it, validates, commits the catalog entry under its
+    existing `If-Match` retry, then deletes the claim. Without one it answers 409 `claim-lost`.
+  - **Overwrite** (re-baking a font over itself) sends `overwrite: true` to both calls as before.
+    What guards it: the explicit flag, the claim (two overwrites of one font cannot upload at
+    once) and the catalog's conditional write. It is **not** pinned to the version the author's
+    page loaded, and the files are replaced in place, so an overwrite that dies mid-upload still
+    leaves the stored font torn until it is saved again (as before this change).
+  - **An abandoned claim** (tab closed before saving): its author resumes it at any time; anyone
+    else takes it over after 15 min (`FONT_CLAIM_TTL_MS`, longer than the 10 min the upload URLs
+    live, so the previous holder can no longer write into the folder). No background job.
+  - **Client:** `fonts.client.ts` sends `overwrite` with the upload request and throws
+    `FontSaveError` with the 409's code; on `exists` the tab adds the id to its taken list, so the
+    existing "already exists" note and Overwrite checkbox appear. No new UI.
+  - **A tab opened before the deploy** cannot overwrite (its upload request carries no
+    `overwrite`) until it is reloaded; new fonts save from it as before.
+  - Authorization is unchanged: `gate()`, `assertAllowed`, and `fontPublish` for the library.
+  - **Verified** by `check:font-claim` (45 checks over the real `upload-urls` and `save` handlers,
+    `resolveEditorFonts` and `exportEditorFonts`, in-memory R2 with real conditional writes; 25
+    fail with the fix removed). **Not verified:** real R2, and a live two-browser run.
 - 2026-12-04 — **Upload font tab: use a normal TTF/OTF/WOFF font as is, no bitmap.** The
   capability already existed but was hidden inside Import, which silently switched to a "web"
   mode when a TTF was dropped (the Generate tab takes the same file to bake a bitmap). Now

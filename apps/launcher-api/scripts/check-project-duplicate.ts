@@ -119,6 +119,8 @@ const PROJECT_FILES: Record<string, string> = {
 	'symbols/symbols.json': JSON.stringify({ symbols: { H1: { static: { assetKey: 'h1.webp' } } } }),
 	'symbols/defaults.json': '{}',
 	'symbols/backups/symbols-20261001T120000000Z-00000001.json': '{}',
+	'clip-backups/spin/clip-20261001T120000000Z-00000001.json': '{}',
+	'cinematic-backups/intro/cinematic-20261001T120000000Z-00000001.json': '{}',
 	'win-text/win-text.json': '{"version":1}',
 	'localization/strings.json': '{"en":{}}',
 	'atlas_config.json': '{"output_prefix":"book-of-borut"}',
@@ -163,6 +165,8 @@ const COMPONENT_FILES: Record<string, string> = {
 	'components/btn.v2.json': '{"id":"btn"}',
 	'component-defaults/btn.json': '{"params":{}}',
 	'component-defaults-backups/btn/component-defaults-20261001T120000000Z-00000001.json': '{}',
+	'component-backups/old/component-20261001T120000000Z-00000001.json': '{}',
+	'component-backups/old/component-20261001T120000000Z-00000001/v1.json': '{}',
 };
 /** Neighbours whose keys merely START like the source's; nothing of theirs may travel. */
 const NEIGHBOURS = [
