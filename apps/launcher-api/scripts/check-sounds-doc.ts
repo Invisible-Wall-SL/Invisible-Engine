@@ -29,6 +29,8 @@ import {
 	legacySoundBindings,
 	TOKEN_SOUND_MOMENTS,
 	COIN_COLLECT_SOUND_MOMENT,
+	COIN_GATHERED_SOUND_MOMENT,
+	COLLECTOR_START_SOUND_MOMENT,
 	type SoundEntry,
 	type SoundsDoc,
 } from 'engine-layout';
@@ -613,6 +615,13 @@ console.log('\n19. WHAT PLAYS WHEN survives the round trip, and only what depart
 		symbols: { RKT: token },
 	});
 	check('a coin’s end-tally cue survives', round({ symbols: { C: { [COIN_COLLECT_SOUND_MOMENT]: 'ching' } } }), { symbols: { C: { [COIN_COLLECT_SOUND_MOMENT]: 'ching' } } }); // prettier-ignore
+	const collect = {
+		[COLLECTOR_START_SOUND_MOMENT]: 'gather',
+		[COIN_GATHERED_SOUND_MOMENT]: 'tick',
+	};
+	check('a collect’s cues survive', round({ symbols: { COLLECT: collect } }), {
+		symbols: { COLLECT: collect },
+	});
 	check('anticipation cues survive', round({ anticipation: { activation: 'sting' } }), { anticipation: { activation: 'sting' } }); // prettier-ignore
 	check('an empty anticipation block is dropped', round({ anticipation: {} }), undefined);
 	check('a tier cue survives', round({ winTiers: { big: { bgm: 'bed' } } }), { winTiers: { big: { bgm: 'bed' } } }); // prettier-ignore

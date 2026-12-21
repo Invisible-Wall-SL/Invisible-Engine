@@ -190,6 +190,16 @@ export const COIN_COLLECT_SOUND_MOMENT = 'collectToTotal';
 export const COIN_COLLECT_SOUND_LABEL = 'Collected into the total';
 
 /**
+ * A collect's two moments, in the base game (a collector lands beside coins) and on every respin of
+ * the feature, stored the same way. `collectStart` is the COLLECTOR's: it begins gathering, once per
+ * collect. `collectToCollector` is the COIN's: its head reaches the collector, once per coin.
+ */
+export const COLLECTOR_START_SOUND_MOMENT = 'collectStart';
+export const COLLECTOR_START_SOUND_LABEL = 'Starts collecting';
+export const COIN_GATHERED_SOUND_MOMENT = 'collectToCollector';
+export const COIN_GATHERED_SOUND_LABEL = 'Collected by a collector';
+
+/**
  * A playable name. Deliberately narrow: the name travels into a sprite key, a JSON object key, a
  * dropdown and (at S9) the authored replacement for the generated `SoundName` enum, so the set of
  * characters it may contain is the intersection of all of those, not the union.

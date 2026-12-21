@@ -6,10 +6,15 @@ import {
 	symbolUses,
 	symbolsInPlay,
 	symbolsUsed,
+	symbolsWithRole,
 } from 'game-config';
 import {
 	COIN_COLLECT_SOUND_LABEL,
 	COIN_COLLECT_SOUND_MOMENT,
+	COIN_GATHERED_SOUND_LABEL,
+	COIN_GATHERED_SOUND_MOMENT,
+	COLLECTOR_START_SOUND_LABEL,
+	COLLECTOR_START_SOUND_MOMENT,
 	SYMBOL_STATE_LABELS,
 	TOKEN_SOUND_LABELS,
 	TOKEN_SOUND_MOMENTS,
@@ -123,7 +128,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			label: TOKEN_SOUND_LABELS[moment],
 		})),
 		/** The symbols that can sit on the Hold and Win board with a value — every one with a Hold
-		 *  and Win role but the blank and a pot's token — for the end tally's per-coin cue. */
+		 *  and Win role but the blank and a pot's token — for the per-coin collect cues. */
 		coinIds: config
 			? Object.keys(config.symbols)
 					.filter((name) =>
@@ -133,7 +138,22 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 					)
 					.sort()
 			: [],
-		coinMoment: { moment: COIN_COLLECT_SOUND_MOMENT, label: COIN_COLLECT_SOUND_LABEL },
+		/** A coin row's moments, in the order they happen. The two collect moments are offered only
+		 *  when the config has a collector, the one thing that fires them; `collectStart` is the
+		 *  collector's own, so only a collector's row takes it. */
+		coinMoments: [
+			...(config && symbolsWithRole(config, 'collector').length
+				? [
+						{
+							moment: COLLECTOR_START_SOUND_MOMENT,
+							label: COLLECTOR_START_SOUND_LABEL,
+							only: symbolsWithRole(config, 'collector'),
+						},
+						{ moment: COIN_GATHERED_SOUND_MOMENT, label: COIN_GATHERED_SOUND_LABEL },
+					]
+				: []),
+			{ moment: COIN_COLLECT_SOUND_MOMENT, label: COIN_COLLECT_SOUND_LABEL },
+		] as { moment: string; label: string; only?: string[] }[],
 		/**
 		 * ONLY the states the engine actually resolves a per-symbol cue on. Offering the others would
 		 * let an author bind a cue nothing will ever play and be told nothing, which is precisely how

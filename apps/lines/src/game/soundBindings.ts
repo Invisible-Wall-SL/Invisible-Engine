@@ -1,4 +1,8 @@
-import { COIN_COLLECT_SOUND_MOMENT } from 'engine-layout';
+import {
+	COIN_COLLECT_SOUND_MOMENT,
+	COIN_GATHERED_SOUND_MOMENT,
+	COLLECTOR_START_SOUND_MOMENT,
+} from 'engine-layout';
 import { landSlotForSymbol, type MusicSlotId, type SoundCue, type SoundSlotId } from 'game-config';
 
 import { bakedSymbolSounds } from '../editor-scenes';
@@ -204,6 +208,20 @@ export const playTokenPotArriveSound = (token: string): void => {
  */
 export const playCoinCollectSound = (symbolName: string): void => {
 	broadcastCue(symbolStateCue(symbolName, COIN_COLLECT_SOUND_MOMENT), true);
+};
+
+/**
+ * A collect's two voices, in the base game and on a respin alike: the COLLECTOR's as it starts to
+ * gather (`collectStart`, once per collector per collect) and each COIN's as its head reaches a
+ * collector (`collectToCollector`). Layer 1 only, so an unbound game collects silently, as before;
+ * forced, so two collectors and every coin of a volley are each heard.
+ */
+export const playCollectorStartSound = (symbolName: string): void => {
+	broadcastCue(symbolStateCue(symbolName, COLLECTOR_START_SOUND_MOMENT), true);
+};
+
+export const playCoinGatheredSound = (symbolName: string): void => {
+	broadcastCue(symbolStateCue(symbolName, COIN_GATHERED_SOUND_MOMENT), true);
 };
 
 /**

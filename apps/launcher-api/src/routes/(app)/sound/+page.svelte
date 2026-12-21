@@ -163,6 +163,8 @@
 		else if (value) tier.loop = value;
 	}
 
+	const coinMomentKeys = $derived(new Set(data.coinMoments.map((m) => m.moment)));
+
 	/** The per-symbol section lists symbols that HAVE a cue, plus any you add — a grid of every
 	 *  symbol × every state would be mostly empty and unreadable. */
 	let extraSymbols = $state<string[]>([]);
@@ -171,14 +173,12 @@
 			(symbol) =>
 				!data.tokenIds.includes(symbol) &&
 				(extraSymbols.includes(symbol) ||
-					Object.keys(choices.symbols?.[symbol] ?? {}).some(
-						(key) => key !== data.coinMoment.moment,
-					)),
+					Object.keys(choices.symbols?.[symbol] ?? {}).some((key) => !coinMomentKeys.has(key))),
 		),
 	);
 	let addSymbol = $state('');
 
-	/** Clears this grid's states only: a coin's end-tally cue lives in its own section. */
+	/** Clears this grid's states only: a coin's collect cues live in their own section. */
 	function dropSymbol(symbol: string) {
 		for (const { state } of data.symbolStates) setSymbolCue(symbol, state, '');
 		extraSymbols = extraSymbols.filter((s) => s !== symbol);
@@ -924,24 +924,31 @@
 				<h2>
 					Hold and Win coins
 					<InfoTip>
-						The noise each coin makes as it lands in the Total Win bar when the respins end, one per
-						coin. Unset, the coins land silently.
+						The noises of a collect. A collector <strong>starts collecting</strong> once per
+						collect, in the base game and on each respin, and each coin sounds as it is
+						<strong>collected by a collector</strong>. When the respins end, each coin sounds as it
+						is
+						<strong>collected into the total</strong>. Unset, each is silent.
 					</InfoTip>
 				</h2>
-				<div class="grid" style="--cols:1">
+				<div class="grid" style="--cols:{data.coinMoments.length}">
 					<div class="grow head">
 						<span>Coin</span>
-						<span>{data.coinMoment.label}</span>
+						{#each data.coinMoments as m (m.moment)}<span>{m.label}</span>{/each}
 						<span></span>
 					</div>
 					{#each data.coinIds as coin (coin)}
-						{@const bound = choices.symbols?.[coin]?.[data.coinMoment.moment] ?? ''}
 						<div class="grow">
 							<code>{coin}</code>
-							<span class="cell">
-								{@render pick(bound, (v) => setSymbolCue(coin, data.coinMoment.moment, v), true)}
-								{@render audition(bound)}
-							</span>
+							{#each data.coinMoments as m (m.moment)}
+								{@const bound = choices.symbols?.[coin]?.[m.moment] ?? ''}
+								<span class="cell">
+									{#if !m.only || m.only.includes(coin)}
+										{@render pick(bound, (v) => setSymbolCue(coin, m.moment, v), true)}
+										{@render audition(bound)}
+									{/if}
+								</span>
+							{/each}
 							<span></span>
 						</div>
 					{/each}

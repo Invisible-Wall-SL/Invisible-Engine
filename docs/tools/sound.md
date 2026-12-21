@@ -108,10 +108,17 @@ volley plays its own, on its own stagger.
 ### Hold and Win coins
 
 Shown only when the config has Hold and Win symbols. One row per symbol with a Hold and Win role
-(the coins, jackpots, collectors and other specials; not the blank or a pot's token), and one
-moment: **Collected into the total**, the coin landing in the Total Win bar when the respins end.
-Each coin plays its own sound, so a board of eight coins plays it eight times. Unset, the coins
-land silently.
+(the coins, jackpots, collectors and other specials; not the blank or a pot's token).
+
+- **Starts collecting** — a collector begins to gather the coins, once per collect. On a
+  collector's row only.
+- **Collected by a collector** — the coin's head reaches the collector. Each coin plays its own.
+- **Collected into the total** — the coin lands in the Total Win bar when the respins end. Each
+  coin plays its own, so a board of eight coins plays it eight times.
+
+The two collect moments are listed only when the config has a collector symbol. They play in the
+base game (a collector lands beside coins) and on every respin of the feature that collects.
+Unset, each is silent.
 
 ### Reel anticipation
 
