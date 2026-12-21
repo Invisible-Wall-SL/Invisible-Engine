@@ -3998,7 +3998,17 @@ check(
 		(await approve(TESTER, '29', { diffId: a })).status,
 		200,
 	);
+	userOverrides.set('u-tester', { pipelineMerge: true, pipelineChanges: false });
+	changes.forgetChanges();
+	check(
+		'an approver who kept pipelineMerge but lost the tool itself could not approve today, so is not in standing',
+		(((await detail(ADMIN, '29')).body as { harness: Json }).harness.approvals as Json[]).map(
+			(x) => [x.approver, x.standing],
+		),
+		[['tester', false]],
+	);
 	userOverrides.delete('u-tester');
+	changes.forgetChanges();
 	const second = await approve(ADMIN, '29', { diffId: b });
 	check(
 		'an approval by someone who lost pipelineMerge no longer counts',
@@ -6576,7 +6586,9 @@ let revertSha40 = '';
 		'docs/new.md': file('new'),
 	});
 	const tip = mainTip();
-	const res = await rollBack(ADMIN, '40', { reason: '  The padding broke HotFruits.  ' });
+	const res = await rollBack(ADMIN, '40', {
+		reason: '  The padding broke HotFruits, see #12, cc @alice.  ',
+	});
 	check('a rollback opens a revert PR', [res.status, res.body.existing], [201, false]);
 	check('…on a branch named after the merge', res.body.branch, BRANCH_40);
 	const w = git.gitWrites;
@@ -6644,9 +6656,9 @@ let revertSha40 = '';
 		[`revert: ${TITLE_40}`, BRANCH_40, 'main'],
 	);
 	check(
-		'…its body naming #40, the merge, who merged and the reason',
+		'…its body naming #40, the merge, who merged and the reason, whose @ and # page and link nothing',
 		opened.body,
-		`Reverts #40 "${TITLE_40}" — merge ${short(String(row40.mergeSha))}, merged by Gualtiero on ${String(row40.at).slice(0, 10)} from Invisible Pipeline Changes.\n\n**Why:** The padding broke HotFruits.\n\nRolled back from Invisible Pipeline Changes by Gualtiero.\n\nThis is a pipeline change like any other: it merges from Invisible Pipeline Changes once its checks pass.`,
+		`Reverts #40 "${TITLE_40}" — merge ${short(String(row40.mergeSha))}, merged by Gualtiero on ${String(row40.at).slice(0, 10)} from Invisible Pipeline Changes.\n\n**Why:** The padding broke HotFruits, see #\u206012, cc @\u2060alice.\n\nRolled back from Invisible Pipeline Changes by Gualtiero.\n\nThis is a pipeline change like any other: it merges from Invisible Pipeline Changes once its checks pass.`,
 	);
 	revert40 = Number(res.body.number);
 	check('the answer names the PR', [res.body.url], [`https://github.com/${REPO}/pull/${revert40}`]);
@@ -6659,7 +6671,11 @@ let revertSha40 = '';
 	check(
 		'the revert is a change like any other, its why the reason',
 		[d.branch, d.why, d.status],
-		[BRANCH_40, 'The padding broke HotFruits.', { kind: 'testing', done: 0, total: 1 }],
+		[
+			BRANCH_40,
+			'The padding broke HotFruits, see #12, cc @alice.',
+			{ kind: 'testing', done: 0, total: 1 },
+		],
 	);
 	const h40 = ((await history(ADMIN)).body.merges as Json[]).find((m) => m.prNumber === 40);
 	check('History shows the rollback open on #40', h40?.revertOpen, {
@@ -7634,6 +7650,26 @@ check(
 		[409, '#20 is not a draft: it is ready for review.', 0],
 	);
 	check('ready: a change that does not exist → 404', (await ready(ADMIN, '999')).status, 404);
+	{
+		const fork = gh.pulls.get(24) as Pull;
+		const game = gh.pulls.get(12) as Pull;
+		fork.draft = true;
+		game.draft = true;
+		const answers = [await ready(ADMIN, '24'), await ready(ADMIN, '12')];
+		fork.draft = false;
+		game.draft = false;
+		check(
+			'ready: a draft that is not a pipeline change (a fork, a Director game) → 404, and GitHub is not asked',
+			[answers.map((a) => [a.status, a.body.error]), asked() - before],
+			[
+				[
+					[404, "#24 is from a fork; pipeline changes come from this repository's branches."],
+					[404, '#12 is not a pipeline change.'],
+				],
+				0,
+			],
+		);
+	}
 	gh.graphqlError = 'Resource not accessible by integration';
 	const refused = await ready(ADMIN, '10');
 	gh.graphqlError = null;

@@ -3,6 +3,7 @@ import { squashSubjectHasScope } from '../../../../../scripts/commit-scope.mjs';
 import { createKeyedMutex } from './concurrency';
 import { githubApp, GithubAppError, type GithubApp } from './githubApp';
 import { refReadPath } from './githubPaths';
+import { unlinked } from './pipelineText';
 import {
 	approverName,
 	forgetChanges,
@@ -11,6 +12,7 @@ import {
 	fixRunOfChange,
 	isOnHold,
 	listChanges,
+	readPull,
 	repo,
 	type ChangeDetail,
 	type ChangeFixRun,
@@ -398,8 +400,9 @@ const READY_MUTATION = `mutation($id: ID!) {
  * Take a DRAFT change out of draft (ADR-0013 §8): GitHub's `markPullRequestReadyForReview`, which
  * exists only in its GraphQL API, as the App. A fix run opens its pull request as a draft, and
  * `mergeChange` refuses a draft, so this is the owner's step between reading the diff and merging.
- * The caller has passed the `pipelineMerge` gate. The pull request is read first and anything but
- * an open draft is a 409 before GitHub is asked; GitHub's own refusal comes back as a
+ * The caller has passed the `pipelineMerge` gate. The pull request is read first, as a change
+ * (`readPull`: a fork's, a Director game's or one not on `main` is a 404), and anything but an open
+ * draft is a 409 before GitHub is asked; GitHub's own refusal comes back as a
  * `GithubAppError`. A change a fix run built must also answer to the decision recorded on its
  * bug (ADR-0014 §3): else 409 `fix_decision_mismatch`, before GitHub is asked. It merges nothing and
  * approves nothing.
@@ -409,14 +412,7 @@ export async function markReadyForReview(
 	app: GithubApp = githubApp,
 ): Promise<{ number: number; draft: false }> {
 	const { number } = input;
-	const pr = await app.json<{
-		node_id?: unknown;
-		draft?: unknown;
-		state?: unknown;
-		merged?: unknown;
-		head?: { ref?: unknown };
-		labels?: { name: string }[];
-	}>(`/repos/${repo()}/pulls/${number}`);
+	const pr = await readPull(number, app);
 	if (pr.merged === true) throw error(409, `#${number} is already merged.`);
 	if (pr.state !== 'open') throw error(409, `#${number} is closed.`);
 	if (pr.draft !== true) throw error(409, `#${number} is not a draft: it is ready for review.`);
@@ -424,7 +420,7 @@ export async function markReadyForReview(
 	if (typeof pr.node_id !== 'string') {
 		throw new GithubAppError(`GitHub did not name #${number}'s GraphQL id.`);
 	}
-	if (typeof pr.head?.ref === 'string') requireDecision(await fixRunOfChange(pr.head.ref, number));
+	requireDecision(await fixRunOfChange(pr.head.ref, number));
 	const res = await app.fetch('https://api.github.com/graphql', {
 		method: 'POST',
 		body: JSON.stringify({ query: READY_MUTATION, variables: { id: pr.node_id } }),
@@ -800,9 +796,9 @@ export async function revertMerge(
 			throw notTheLaunchers(merge);
 		}
 		const body = [
-			`Reverts #${number} "${merge.title}" — merge ${short(merge.mergeSha)}, merged by ${merge.mergedBy} on ${merge.at.toISOString().slice(0, 10)} from Invisible Pipeline Changes.`,
-			...(reason ? [`**Why:** ${reason}`] : []),
-			`Rolled back from Invisible Pipeline Changes by ${approverName(user)}.`,
+			`Reverts #${number} "${unlinked(merge.title)}" — merge ${short(merge.mergeSha)}, merged by ${unlinked(merge.mergedBy)} on ${merge.at.toISOString().slice(0, 10)} from Invisible Pipeline Changes.`,
+			...(reason ? [`**Why:** ${unlinked(reason)}`] : []),
+			`Rolled back from Invisible Pipeline Changes by ${unlinked(approverName(user))}.`,
 			'This is a pipeline change like any other: it merges from Invisible Pipeline Changes once its checks pass.',
 		].join('\n\n');
 		// A failure here leaves the branch: the retry finds it with no pull request and opens one on

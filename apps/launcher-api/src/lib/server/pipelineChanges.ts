@@ -5,7 +5,7 @@ import {
 	type FixRunChoice,
 	type FixRunExplanation,
 } from '$lib/bugFixRuns';
-import { PIPELINE_MERGE_CAPABILITY, roleHasCapability } from '$lib/roles';
+import { PIPELINE_MERGE_CAPABILITY, roleHasCapability, roleHasTool } from '$lib/roles';
 import { allFixRunsOfBug, fixDecisionsOfBug, getFixRun } from './bugFixRunsStore';
 import { createKeyedMutex, createSingleFlight, mapWithConcurrency } from './concurrency';
 import { ENV } from './env';
@@ -96,6 +96,8 @@ interface GhUser {
 
 export interface GhPull {
 	number: number;
+	/** The pull request's GraphQL id. */
+	node_id?: string;
 	title: string;
 	body: string | null;
 	html_url: string;
@@ -927,8 +929,9 @@ function countApprovals(
 }
 
 /**
- * The approvers among `rows` who hold `pipelineMerge` TODAY: an approval from an account that
- * has since lost the capability, been disabled, expired or deleted no longer counts, so a set
+ * The approvers among `rows` who would pass the approval's own gate TODAY (the `pipelineChanges`
+ * tool and `pipelineMerge`, as `requirePipelineMerge`): an approval from an account that
+ * has since lost either, been disabled, expired or deleted no longer counts, so a set
  * is complete only by the people entitled to complete it at the moment it is posted.
  */
 async function standingOf(rows: PipelineApproval[]): Promise<Set<string>> {
@@ -941,7 +944,10 @@ async function standingOf(rows: PipelineApproval[]): Promise<Set<string>> {
 			getRoleOverrides(account.role),
 			getToolOverrides(id),
 		]);
-		if (roleHasCapability(account.role, PIPELINE_MERGE_CAPABILITY, roleOverrides, overrides)) {
+		if (
+			roleHasTool(account.role, 'pipelineChanges', roleOverrides, overrides) &&
+			roleHasCapability(account.role, PIPELINE_MERGE_CAPABILITY, roleOverrides, overrides)
+		) {
 			standing.add(id);
 		}
 	}
