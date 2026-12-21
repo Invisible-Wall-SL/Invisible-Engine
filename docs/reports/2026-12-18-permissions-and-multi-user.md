@@ -90,5 +90,8 @@ as owed — **close A2 and A3 before that grant is made.**
    [admin page actions audit](2026-12-21-admin-actions.md). The profiler, Director runs and
    mockups and delivery aliases are still open.
 4. The Python tools' authorization, the Atlas image mirror writes, and the R2 bucket policy.
+   **The Python tools' authorization, 2026-12-21:** read in the
+   [Python tools' authorization audit](2026-12-21-python-tools-authorization.md). The image
+   mirror writes and the bucket policy are still open.
 5. A live two-browser run per tool. The design doc itself still lists one as owed for Phase 3
    (Atlas / Sheet).

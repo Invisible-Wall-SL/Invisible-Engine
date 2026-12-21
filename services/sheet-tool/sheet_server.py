@@ -105,6 +105,28 @@ BUILD = "v2.2-cloud"
 GATE = launch.LaunchGate(aud="sheet", signing_env="SHEET_TOOL_SIGNING_SECRET")
 
 
+def _in_project(p: Path | str | None) -> Path | None:
+    """`p` when it lies inside the calling thread's project staging tree (symlinks and
+    `..` resolved), else None.
+
+    A path the page sends (`/api/load`) or a manifest stores (its page image, a
+    region's `output_override`) used to be honoured wherever it pointed, so any
+    signed-in author could load another client's staged sheet, or probe the
+    container's own files. Behind the gate only the project's own tree resolves.
+    Local dev with no gate keeps the old meaning: a path on the artist's disk."""
+    if p is None:
+        return None
+    p = Path(p)
+    if GATE.mode() == "open":
+        return p
+    try:
+        root = Path(project_paths.resolve()["staging_root"]).resolve()
+        real = p.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return p if (real == root or root in real.parents) else None
+
+
 # ---------------------------------------------------------------------------
 # R2 write-through helpers
 # ---------------------------------------------------------------------------
@@ -2336,7 +2358,7 @@ def _resolve_image(coords_path: Path, image_ref: str) -> Path | None:
     basename, the manifest stem, and the atlas `<stem>_new` naming as .png/.webp;
     finally fall back to a recursive search for the ref basename."""
     # The exact stored ref (absolute or cwd-relative) wins if it resolves.
-    if image_ref and Path(image_ref).exists():
+    if image_ref and Path(image_ref).exists() and _in_project(image_ref) is not None:
         return Path(image_ref)
 
     names: list[str] = []
@@ -2445,8 +2467,8 @@ def _override_image_path(region: dict, input_dir: Path) -> Path | None:
     ov = region.get("output_override")
     if not ov:
         return None
-    p = Path(ov) if Path(ov).is_absolute() else input_dir / ov
-    return p if p.exists() else None
+    p = _in_project(Path(ov) if Path(ov).is_absolute() else input_dir / ov)
+    return p if (p is not None and p.exists()) else None
 
 
 def _pick_variant_png(batch_dir: Path, region: dict) -> Path | None:
@@ -2585,7 +2607,8 @@ def api_load(payload: dict) -> dict:
     sheet = safe_name(payload.get("sheet", "loaded"))
     raw_path = payload.get("path", "") or ""
     path = Path(raw_path)
-    if not path.exists():
+    # A local path is one the browser listed from this project's staging tree.
+    if not raw_path or not path.exists() or _in_project(path) is None:
         # Not an already-hydrated local file → treat it as a project-relative R2
         # key (from import-mode browse). Fetch {r2_prefix}/<key> into staging so
         # the existing parse + _resolve_image flow runs against a real local
