@@ -366,8 +366,17 @@ async function assembleRuntimeBundle(
 	const characterIds = gameConfig
 		? [...characterComponentIds(gameConfig), ...cardGameComponentIds(gameConfig), ...props.ids]
 		: [];
-	const componentDefs = await step('componentDefs', timings, () =>
-		resolveReferencedDefs(doc, projectKey, storedComponentDefaults, cardComponentIds, characterIds),
+	const componentDefs = await step(
+		'componentDefs',
+		timings,
+		() =>
+			resolveReferencedDefs(
+				doc,
+				projectKey,
+				storedComponentDefaults,
+				cardComponentIds,
+				characterIds,
+			),
 	);
 	const componentVersions = props.pinned.filter(
 		(def) => componentDefs[def.id]?.version !== def.version,

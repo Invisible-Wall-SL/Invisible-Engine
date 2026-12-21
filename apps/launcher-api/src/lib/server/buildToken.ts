@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { tokensMatch } from './tokensMatch';
 
+// Imports nothing that reads settings or the database: `projects.ts` imports this, and several
+// gates load the real `projects.ts` before they replace `appSettings`.
 const BUILD_TOKEN_PREFIX = 'iwb1_';
 
 /**
