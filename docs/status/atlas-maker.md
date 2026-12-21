@@ -117,6 +117,16 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-21 — **Three fixes in the shared soft lease** (`iw_common/lease.py`; lease audit
+  [2026-12-21](../reports/2026-12-21-lease-internals.md), L1 to L3). (1) A renewal that lost its
+  compare-and-swap to this same holder's own write is still a held lease: Stop on a video session
+  is a takeover by the container itself, and landing under the dispatcher's renewal it made a
+  dispatcher with nothing in flight stand down and leave the session reading `running`. (2) A row
+  whose timestamps are not numbers is an expired row (`lease.ms`), where it raised out of
+  `acquire` / `heartbeat` / `held_by` and `/presence`. (3) `held_by` is live through the instant of
+  expiry (`>=`), the same edge as `is_takeable` and the launcher. Guard: the new
+  `services/_shared/test_iw_lease.py` (41 checks; 10 fail without the fixes). Not run against live
+  R2. Open: the release is still a read then an unconditional delete (L7).
 - 2026-12-21 — **The first save of the shared taxonomy is create-only** (permissions audit
   2026-12-18, C5). `shared_taxonomy.save` sent no precondition when the editor held no etag, so a
   tab opened before any taxonomy existed replaced one saved since. Without an etag it now writes

@@ -9,6 +9,15 @@ in [rigger.md](rigger.md), and `editorArtExport` (art shown in the editor, missi
 region-name collisions) in [editor.md](editor.md#art-picked-in-the-editor-is-blank-in-the-game).
 Frame-to-rig cut, matte and fill traps live in [rigger-frame.md](rigger-frame.md).
 
+### Stopping a video session could leave it reading `running`
+- **Symptom:** Stop pressed between two variations; the session stayed `running` until reopened.
+- **Cause:** Stop takes the lease over as the container's own holder; landing under the
+  dispatcher's compare-and-swap renewal, `iw_common/lease.py` `acquire` read the lost swap as
+  "taken by someone else" and the dispatcher stood down, writing nothing.
+- **Fix:** a lost swap re-reads the row; held by the same holder, it is still held.
+- **Guard:** `services/_shared/test_iw_lease.py`. **PR:** (this PR, 2026-12-21) · found by
+  reading, not reported live: `docs/reports/2026-12-21-lease-internals.md` L1
+
 ### A 1 s subprocess cap returned only after the child's full 8 s (Windows)
 - **Symptom:** the patch fill's time cap (`rig_frame_fill_patch.py` `capped`) let a child run on.
 - **Cause:** `communicate(input)` writes stdin in the caller's thread before its timeout starts, so

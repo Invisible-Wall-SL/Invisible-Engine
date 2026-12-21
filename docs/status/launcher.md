@@ -101,6 +101,24 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-21 — **Lease internals audited** (PR-02; the piece the 2026-12-18 audit left out).
+  Report: [2026-12-21-lease-internals](../reports/2026-12-21-lease-internals.md). `/api/lease` and
+  `lease.ts` were found sound: the gate holds for all four actions, and take, renew, release and
+  take over are each one conditional statement on the database's clock.
+  - **Changed:** a lease `docKey` over 512 characters is a 400 (it was the one part of the key
+    nothing bounded; `check:lease-scope`, which also pins that a refusal never carries the
+    holder's session id).
+  - **New gate `check:lease-internals`:** the pure predicates and the Python twin's timings,
+    record fields and expiry edges, always; with `DATABASE_URL` set to a throwaway Postgres, the
+    real `lease.ts` over the migrations (one winner of 24 racing acquires, no renewal or release
+    after a takeover, expiry). CI has no database and runs the first half.
+  - **Python twin:** three fixes in `iw_common/lease.py`, in [atlas-maker](atlas-maker.md).
+  - **Still open (report rows L5 to L9):** a holder is a login session, not a tab (code task after
+    one owner choice: should a person's own second tab be read-only); a forced Game Config save
+    replaces blocks its author cannot see (owner decision); `_leases/` objects are writable
+    through the file browser (same decision as C6); the Python release is not one conditional
+    delete; a page restored from the back/forward cache holds no lease; nothing deletes
+    long-expired `doc_leases` rows.
 - 2026-12-21 — **The low items of the permissions audit** (2026-12-18: A7, A8, A9, four of C5, and
   C6 read). One gate for all of it, over the real handlers: `check:audit-low-items` (85 checks,
   each fix mutation-checked); the shader delete is in `check:shader-pipeline`.

@@ -92,6 +92,21 @@ def _is_transient_conflict(e: Exception) -> bool:
             == "ConditionalRequestConflict")
 
 
+def ms(value: object) -> int:
+    """A stored timestamp as milliseconds; 0 for anything that is not a finite
+    number. A row is only a file in the project's tree, so one written by hand (or
+    by a later format) can carry a string or `Infinity` there. Raising on it would
+    take down the caller's render loop, which is failing CLOSED; read as 0 it is a
+    row that expired long ago, which is what `read` already makes of a body that is
+    not JSON at all."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    try:
+        return int(value)
+    except (OverflowError, ValueError):   # inf, nan
+        return 0
+
+
 def is_same_holder(row: dict | None, holder: LeaseHolder) -> bool:
     """`lease.ts:74-79`. Both halves, because one user in two containers is exactly
     the case this exists to separate."""
@@ -115,7 +130,7 @@ def is_takeable(row: dict | None, holder: LeaseHolder, now_ms: int) -> bool:
         return True
     # `<`, not `<=`, because the SQL twin is `expires_at < now()` — these
     # predicates exist to read identically to the condition the store enforces.
-    return int(row.get("expiresAt") or 0) < now_ms
+    return ms(row.get("expiresAt")) < now_ms
 
 
 def _row(key: LeaseKey, holder: LeaseHolder, acquired_ms: int, now_ms: int,
@@ -176,7 +191,7 @@ def acquire(key: LeaseKey, holder: LeaseHolder, *,
         return False
     # `acquiredAt` survives a renewal by the same holder and resets on a change of
     # hands — `lease.ts:132`, where it is what "held since" is read from.
-    acquired = int(row.get("acquiredAt") or now) if is_same_holder(row, holder) \
+    acquired = (ms(row.get("acquiredAt")) or now) if is_same_holder(row, holder) \
         else now
     body = json.dumps(_row(key, holder, acquired, now, ttl_ms),
                       indent=2).encode("utf-8")
@@ -190,7 +205,16 @@ def acquire(key: LeaseKey, holder: LeaseHolder, *,
                             if_match=etag or "*")
             return True
         except storage.Conflict:
-            return False      # somebody claimed it between our read and our write
+            # Somebody wrote it between our read and our write. If that somebody is
+            # this same holder (another thread of this container: Stop's takeover
+            # landing under the dispatcher's renewal), the lease is still ours, and
+            # answering "lost" would stand a live dispatcher down. Anything else —
+            # another holder, a row that is gone, a store that will not say — is not
+            # ours to claim.
+            try:
+                return is_same_holder(read(key)[0], holder)
+            except Exception:  # noqa: BLE001
+                return False
         except Exception as e:  # noqa: BLE001
             # R2 answers 409 `ConditionalRequestConflict` when two conditional
             # writes to one key are in flight at the same instant — which is
@@ -265,6 +289,8 @@ def held_by(key: LeaseKey) -> dict | None:
     """The live holder's row, or None when nothing holds it — the read a caller
     makes to decide whether to defer, never to decide whether to be allowed."""
     row, _etag = read(key)          # raises when the store cannot be asked
-    if row and int(row.get("expiresAt") or 0) > _now_ms():
+    # `>=`: live exactly until `is_takeable` says otherwise (`expiresAt < now`), and
+    # the same edge as `liveLeases` in `lease.ts` (`expires_at >= now()`).
+    if row and ms(row.get("expiresAt")) >= _now_ms():
         return row
     return None
