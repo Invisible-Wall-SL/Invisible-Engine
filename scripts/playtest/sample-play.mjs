@@ -9,7 +9,8 @@
 // plan.json: { key, snapshotDir (runtime.json + deploy/), entry (the test server's games.json
 //   entry, or `entryFile` + `entryKey`), runtimeDir (a built `apps/lines`), seed?, env? (the test
 //   server's, e.g. FORCE_TRIGGER), query?, rounds: [round…] }. A round is one spin, played until the
-//   game is idle again (tapping past every hold), with optional:
+//   game is idle again (tapping past every hold). `assetBase: 'runtime'` plays a current-games
+//   stand-in, whose art ships inside the runtime build. Round options:
 //   label            names its screenshot `<nn>-<label>.png`
 //   force            a beat posted to the authoring mock first (`…/force?beat=`); a refusal is recorded
 //   clicks           [[x, y]…] at 1280×720 instead of Space (a buy: button, option, confirm)
@@ -78,6 +79,7 @@ const snap = await serveSnapshot({
 	name: plan.key,
 	snapshotId: 'sample',
 	...(plan.bundleFile ? { bundleFile: plan.bundleFile } : {}),
+	...(plan.assetBase === 'runtime' ? { assetBase: `${server.origin}/${plan.key}/` } : {}),
 });
 const page = await openPage(headlessShell(opt.chrome), join(work, 'profile'));
 await page.page('Page.addScriptToEvaluateOnNewDocument', { source: WIRE_HOOK });
