@@ -725,14 +725,15 @@ def test_director_never_writes_the_shared_library() -> None:
             st, ans = s.req("POST", "/deleteblueprint", person, {"id": "bp_x"})
             check("a person's /deleteblueprint still reaches the library",
                   ([c[0] for c in rm.calls], ans.startswith("⚠")), ([("bp_x",)], True))
-        with _Calls(u.blueprints, "get_blueprint", None) as rd:
+        with _Calls(u.storage, "get_with_etag", None) as rd:
             st, ans = s.req("POST", "/rescanblueprintmodels", agent, {"id": "bp_x"})
             check("a Director /rescanblueprintmodels is refused, even with publish",
                   ans, "✖ A Director run never writes the blueprint library.")
             check("...before the blueprint is even read", rd.calls, [])
             st, ans = s.req("POST", "/rescanblueprintmodels", person, {"id": "bp_x"})
             check("a person's /rescanblueprintmodels still reaches the library",
-                  ([c[0] for c in rd.calls], ans.startswith("⚠")), ([("bp_x",)], True))
+                  ([c[0] for c in rd.calls], ans.startswith("⚠")),
+                  ([("_shared/blueprints/bp_x/blueprint.json",)], True))
         check("no object was written", b.objects, {})
 
 

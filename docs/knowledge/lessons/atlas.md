@@ -9,6 +9,17 @@ in [rigger.md](rigger.md), and `editorArtExport` (art shown in the editor, missi
 region-name collisions) in [editor.md](editor.md#art-picked-in-the-editor-is-blank-in-the-game).
 Frame-to-rig cut, matte and fill traps live in [rigger-frame.md](rigger-frame.md).
 
+### A blueprint published from another container was replaced unseen
+- **Symptom:** none seen live (audit C5): a publish or a models rescan could replace a blueprint
+  somebody else had just published or re-published.
+- **Cause:** `_uploadblueprint` / `_rescanblueprintmodels` read the staging mirror (as fresh as
+  the last hydrate) to decide what exists, then wrote `_shared/blueprints/<id>/` with no
+  precondition.
+- **Fix:** read `blueprint.json` from R2 with its etag; create-only for a new id, `if_match` for
+  an overwrite or rescan; the manifest goes first, so the loser writes nothing.
+- **Guard:** `test_blueprint_conditional_write.py`. **PR:** (this PR, 2026-12-21) · found by
+  reading: `docs/reports/2026-12-18-permissions-and-multi-user.md` C5
+
 ### Stopping a video session could leave it reading `running`
 - **Symptom:** Stop pressed between two variations; the session stayed `running` until reopened.
 - **Cause:** Stop takes the lease over as the container's own holder; landing under the
