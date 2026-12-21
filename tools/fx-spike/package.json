@@ -49,7 +49,7 @@
 		"screen-fx-flow": "node screenFxFlow.mjs"
 	},
 	"devDependencies": {
-		"tsx": "4.23.15",
+		"tsx": "4.23.16",
 		"engine-fx": "workspace:*",
 		"utils-event-emitter": "workspace:*",
 		"@barvynkoa/particle-emitter": "0.0.1",

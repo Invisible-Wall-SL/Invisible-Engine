@@ -13,17 +13,17 @@
     "build-storybook": "storybook build"
   },
   "devDependencies": {
-		"eslint": "10.15.0",
+		"eslint": "10.17.0",
     "eslint-config-custom": "workspace:*",
 		"config-vite": "workspace:*",
 		"config-svelte": "workspace:*",
 		"config-storybook": "workspace:*",
-		"svelte-check": "4.7.8"
+		"svelte-check": "4.8.1"
   },
   "dependencies": {
-    "svelte": "5.57.3",
+    "svelte": "5.61.1",
     "vite": "6.4.6",
-    "@lingui/core": "6.12.0",
+    "@lingui/core": "6.13.0",
     "components-shared": "workspace:*",
     "utils-layout": "workspace:*",
     "utils-shared": "workspace:*",
