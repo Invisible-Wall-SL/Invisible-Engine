@@ -101,6 +101,14 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-21 — **Pipeline Changes, merge runs and fix runs audited** (PR-02;
+  [report](../reports/2026-12-21-pipeline-changes-and-runs.md)). Sound; four low items fixed:
+  Mark ready for review refuses what is not a pipeline change (a fork, a Director game), as every
+  other action does; an approval counts only while its approver holds the tool and
+  `pipelineMerge`; a GitHub key list with no usable key keeps the OIDC keys there were; a
+  rollback's reason, title and names are written to the revert pull request without live `@` and
+  `#` (`pipelineText.ts`). Left: pin the job token's `repository_id` (P5), name who pressed Update
+  from main and Mark ready (P6). `check:pipeline-changes`, `check:bug-fix-runs`.
 - 2026-12-21 — **A per-project build token** (PR-02; permissions audit 2026-12-18, A4, owner
   decision 20 Dec: yes). The portal half. `GET /api/launcher/deploy-token?project=<key>` answers
   the build token of that one project to a publisher who can open it (403 otherwise); the token is

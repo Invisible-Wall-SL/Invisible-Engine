@@ -757,9 +757,11 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 20
 const stranger = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
 let jwksFetches = 0;
 let jwksDown = false;
+let jwksEmpty = false;
 const jwksTransport = (async () => {
 	jwksFetches++;
 	if (jwksDown) throw new TypeError('fetch failed');
+	if (jwksEmpty) return new Response(JSON.stringify({ keys: [] }), { status: 200 });
 	return new Response(
 		JSON.stringify({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: KID, use: 'sig' }] }),
 		{ status: 200 },
@@ -1555,6 +1557,16 @@ check(
 	'OIDC: a refresh that fails keeps the keys there were, and is not tried again within the minute',
 	[staleKeys, jwksFetches - fetchesNow],
 	[[200, 200], 1],
+);
+jwksEmpty = true;
+clock += 61 * MIN;
+fetchesNow = jwksFetches;
+const emptyKeys = (await brief(R1, token())).status;
+jwksEmpty = false;
+check(
+	'OIDC: an answer that lists no usable key is a failed refresh too: the keys there were stay',
+	[emptyKeys, jwksFetches - fetchesNow],
+	[200, 1],
 );
 check(
 	'OIDC: a valid token for no such run → 404',
