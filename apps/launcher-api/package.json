@@ -65,6 +65,7 @@
 		"check:project-scaffold": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-project-scaffold.ts",
 		"check:mock-contract": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-mock-contract.ts",
 		"check:deploy-read": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-deploy-read.ts",
+		"check:project-build-token": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-project-build-token.ts",
 		"check:deploy-token-gate": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-deploy-token-gate.ts",
 		"check:exporter-registry": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-exporter-registry.ts",
 		"check:game-config-3d": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-game-config-3d.ts",

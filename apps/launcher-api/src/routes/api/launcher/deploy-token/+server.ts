@@ -5,7 +5,9 @@ import {
 	getDeployToken,
 	setAppSetting,
 } from '$lib/server/appSettings';
+import { projectBuildToken } from '$lib/server/buildToken';
 import { requireLauncherAdmin, requireLauncherPublisher } from '$lib/server/launcherAuth';
+import { canAccessProject } from '$lib/server/projects';
 import type { RequestHandler } from './$types';
 
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -22,15 +24,37 @@ const NO_STORE = { 'cache-control': 'no-store' };
 // games). Admins keep working (default-ON); other publishers must be granted it in
 // /admin → Roles (per role) or the per-user panel. 401 on a missing/invalid session;
 // 403 when the session lacks the capability; 404 when the token is unset.
-export const GET: RequestHandler = async ({ request }) => {
+//
+// `?project=<bare project key>` answers that project's BUILD token instead
+// (`projectBuildToken`): `{ token, scope: 'project', project }`, to a publisher who can open the
+// project (403 otherwise, exactly like `register-game`). Every build endpoint takes it as `?k=`
+// for that one project and refuses it for any other, so a build that asks this way never holds a
+// token that reads or re-exports another project (permissions audit 2026-12-18, A4). Without
+// `?project=` the answer is still the studio-wide token: the desktop launcher in the field asks
+// that way, and stops being answered once it has moved to the per-project form.
+export const GET: RequestHandler = async ({ request, url }) => {
 	const auth = await requireLauncherPublisher(request);
 	if (!auth.ok) return auth.response;
+
+	const project = url.searchParams.get('project')?.trim() ?? '';
+	if (project && !(await canAccessProject(auth.user.id, auth.user.role, project))) {
+		return json(
+			{ error: 'Unknown project, or you do not have access to it.' },
+			{ status: 403, headers: NO_STORE },
+		);
+	}
 
 	const token = await getDeployToken();
 	if (!token) {
 		return json({ error: 'Deploy token not configured' }, { status: 404, headers: NO_STORE });
 	}
 
+	if (project) {
+		return json(
+			{ token: projectBuildToken(project, token), scope: 'project', project },
+			{ headers: NO_STORE },
+		);
+	}
 	return json({ token }, { headers: NO_STORE });
 };
 

@@ -280,6 +280,8 @@ short row. This entry adds every consumer.
   `export-*` endpoints, localization strings);
 - the desktop launcher, which fetches the token fresh through `/api/launcher/deploy-token` (users
   with `gamePublish`);
+- every per-project build token (`/api/launcher/deploy-token?project=<key>`): each is derived from
+  this token, so a rotation replaces them all at once and nothing else has to be changed;
 - anything that saved a copy: build env or CI that runs `bake-editor-doc.mjs`,
   `pull-project-assets.mjs` or `publish-symbol-defaults.mjs` (`EDITOR_DOC_SECRET` or
   `LIVE_ASSETS_TOKEN`), and local shells.

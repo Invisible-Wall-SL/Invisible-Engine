@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import { requireDeployToken } from '$lib/server/deployToken';
+import { requireBuildToken } from '$lib/server/deployToken';
 import { loadWinTextDoc } from '$lib/server/winTextStorage';
 import { clientKeyOf, projectParam } from '$lib/server/projectLookup';
 import type { RequestHandler } from './$types';
@@ -16,9 +16,9 @@ import type { RequestHandler } from './$types';
  * at render. See `docs/design/invisible-win-text.md`.
  */
 export const GET: RequestHandler = async ({ url }) => {
-	await requireDeployToken(url, 'Win-text export is not configured.');
-
 	const projectKey = projectParam(url);
+	await requireBuildToken(url, projectKey, 'Win-text export is not configured.');
+
 	const clientKey = await clientKeyOf(projectKey);
 
 	try {

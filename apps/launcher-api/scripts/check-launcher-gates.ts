@@ -270,7 +270,7 @@ const PROJECT_CHECKS = [
 	'canAccessProject(',
 	'projectAllowsRead(',
 	'getDeployToken(',
-	'requireDeployToken(',
+	'requireBuildToken(',
 	// The game server's secret reads every project's PUBLISHED config, like the deploy token.
 	'gameServerAuthorized(',
 	// The desktop launcher's Profiler build record: bearer + gamePublish + `canAccessProject`

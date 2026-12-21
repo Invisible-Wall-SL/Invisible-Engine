@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { requireDeployToken } from '$lib/server/deployToken';
+import { requireBuildToken } from '$lib/server/deployToken';
 import { requireLauncherPublisher } from '$lib/server/launcherAuth';
 import { canAccessProject } from '$lib/server/projects';
 import { runPublishChecks } from '$lib/server/publishChecks';
@@ -17,9 +17,10 @@ const NO_STORE = { 'cache-control': 'no-store' };
 // only a session. This one answers the two callers of a desktop publish:
 //  - the desktop launcher: `Authorization: Bearer <session>` with `gamePublish`, held to the
 //    projects the caller can reach, exactly like `register-game`;
-//  - the build itself (`bake-editor-doc.mjs`): `?k=<deploy token>`, the token `/api/deploy` and
-//    the exports take, which spans every project like theirs. The key resolves as `/api/editor/doc`
-//    resolves it (`clientKeyOf`), so the checks read exactly the tree the bake bakes.
+//  - the build itself (`bake-editor-doc.mjs`): `?k=`, the token `/api/deploy` and the exports
+//    take — the deploy token, which spans every project, or this project's build token. The key
+//    resolves as `/api/editor/doc` resolves it (`clientKeyOf`), so the checks read exactly the
+//    tree the bake bakes.
 // A bearer header that fails is refused; it never falls back to `?k=`.
 export const GET: RequestHandler = async ({ request, url }) => {
 	const project = url.searchParams.get('project')?.trim() ?? '';
@@ -34,7 +35,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 			);
 		}
 	} else {
-		await requireDeployToken(url, 'Publish checks are not configured.');
+		await requireBuildToken(url, project, 'Publish checks are not configured.');
 		if (!project) return json({ error: 'Missing project' }, { status: 400, headers: NO_STORE });
 	}
 	return json(await runPublishChecks(project), { headers: NO_STORE });
