@@ -29,7 +29,7 @@ export const symbolCueStates = (config: GameConfigDoc | undefined): readonly Sym
 /** One place a sound can be chosen, as a path into `SoundsDoc.bindings`. */
 export interface SoundMoment {
 	/** `slots.<id>`, `symbols.<symbol>.<state|tokenMoment>`, `anticipation.activation|loop` or
-	 *  `winTiers.<alias>.sfx|bgm`. */
+	 *  `winTiers.<alias>.sfx|bgm|loop`. */
 	path: string;
 	/** `ladder` takes 1–16 names, everything else exactly one. */
 	kind: 'single' | 'ladder';
@@ -50,7 +50,7 @@ const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 /**
  * Every moment `/sound` offers for a project, in the page's order: the catalogue's slots, then each
  * symbol in play × the states it can hear, each pots token × its moments, the anticipation pair and
- * each win tier's two cues. The page builds its rows from the same helpers, so an agent is offered
+ * each win tier's three cues. The page builds its rows from the same helpers, so an agent is offered
  * exactly what a person is and no new slot, symbol row or tier.
  */
 export function soundMoments(config: GameConfigDoc | null | undefined): SoundMoment[] {
@@ -112,6 +112,12 @@ export function soundMoments(config: GameConfigDoc | null | undefined): SoundMom
 				at: { section: 'winTiers', key: tier.alias, field: 'bgm' },
 				kind: 'single',
 				music: true,
+			},
+			{
+				path: `winTiers.${tier.alias}.loop`,
+				at: { section: 'winTiers', key: tier.alias, field: 'loop' },
+				kind: 'single',
+				music: false,
 			},
 		);
 	}

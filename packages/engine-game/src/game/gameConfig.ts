@@ -34,7 +34,7 @@ import {
 	serverDeclarationDrift,
 	type ServerMathDeclaration,
 } from 'game-config';
-import type { SoundBindings } from 'engine-layout';
+import type { SoundBindings, WinTierSoundBinding } from 'engine-layout';
 
 import { SYMBOL_SIZE } from './constants';
 import type { RawSymbol } from './types';
@@ -861,7 +861,7 @@ export function createGameConfig<TGameType extends string>(deps: GameConfigDeps)
 	}
 
 	/** A tier's authored cues, or `undefined` when the sound doc says nothing about it. */
-	function tierSoundBinding(alias: string): { sfx?: string; bgm?: string } | undefined {
+	function tierSoundBinding(alias: string): WinTierSoundBinding | undefined {
 		return soundBindings?.winTiers?.[alias];
 	}
 
@@ -877,7 +877,8 @@ export function createGameConfig<TGameType extends string>(deps: GameConfigDeps)
 	/**
 	 * Overlay the win instance's per-tier DURATION + SOUND onto a resolved tier, keyed by its alias. The
 	 * per-tier value (`<alias>Duration`/`<alias>Sfx`/`<alias>Bgm`) wins; otherwise the config/coded value
-	 * is kept. Animation + rig are NOT overlaid here — `WinVisual` resolves those from its live params.
+	 * is kept. The loop under the count-up comes from the sound tool alone. Animation + rig are NOT
+	 * overlaid here — `WinVisual` resolves those from its live params.
 	 */
 	function withWinPresentation(data: WinLevelData): WinLevelData {
 		const alias = data.alias;
@@ -889,11 +890,18 @@ export function createGameConfig<TGameType extends string>(deps: GameConfigDeps)
 		const authored = tierSoundBinding(alias);
 		const sfx = authored?.sfx ?? presentationString(`${alias}Sfx`);
 		const bgm = authored?.bgm ?? presentationString(`${alias}Bgm`);
-		if (duration === undefined && sfx === undefined && bgm === undefined) return data;
+		const loop = authored?.loopEnabled === false ? null : authored?.loop;
+		if (duration === undefined && sfx === undefined && bgm === undefined && loop === undefined) {
+			return data;
+		}
 		return {
 			...data,
 			presentDuration: duration ?? data.presentDuration,
-			sound: { sfx: sfx ?? data.sound.sfx, bgm: bgm ?? data.sound.bgm },
+			sound: {
+				sfx: sfx ?? data.sound.sfx,
+				bgm: bgm ?? data.sound.bgm,
+				...(loop === undefined ? {} : { loop }),
+			},
 		};
 	}
 

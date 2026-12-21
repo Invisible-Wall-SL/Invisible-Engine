@@ -151,6 +151,18 @@
 		else delete tier[field];
 	}
 
+	/** The loop picker's "turn it off" value — not a name, so no sound can collide with it. */
+	const LOOP_OFF = ' off';
+
+	function setTierLoop(alias: string, value: string) {
+		const tiers = (editable().winTiers ??= {});
+		const tier = (tiers[alias] ??= {});
+		delete tier.loop;
+		delete tier.loopEnabled;
+		if (value === LOOP_OFF) tier.loopEnabled = false;
+		else if (value) tier.loop = value;
+	}
+
 	/** The per-symbol section lists symbols that HAVE a cue, plus any you add — a grid of every
 	 *  symbol × every state would be mostly empty and unreadable. */
 	let extraSymbols = $state<string[]>([]);
@@ -229,6 +241,7 @@
 		for (const [alias, tier] of Object.entries(choices.winTiers ?? {})) {
 			add(tier.sfx, 'winTier', `${alias} · sting`);
 			add(tier.bgm, 'winTier', `${alias} · music`);
+			if (tier.loopEnabled !== false) add(tier.loop, 'winTier', `${alias} · loop`);
 		}
 		for (const cue of data.flowCues) add(cue.name, 'flow', cue.where);
 		return index;
@@ -633,6 +646,27 @@
 	</select>
 {/snippet}
 
+{#snippet pickLoop(
+	tier: { alias: string; big: boolean },
+	bound: { loop?: string; loopEnabled?: false },
+)}
+	{@const value = bound.loopEnabled === false ? LOOP_OFF : (bound.loop ?? '')}
+	<select
+		class="pick"
+		class:missing={Boolean(bound.loop) && !pickable.includes(bound.loop ?? '')}
+		{value}
+		disabled={lease.readOnly}
+		onchange={(e) => setTierLoop(tier.alias, e.currentTarget.value)}
+	>
+		<option value="">{tier.big ? '— coin loop (default) —' : '— none —'}</option>
+		<option value={LOOP_OFF}>— off —</option>
+		{#each pickable as name (name)}<option value={name}>{name}</option>{/each}
+		{#if bound.loop && !pickable.includes(bound.loop)}
+			<option value={bound.loop}>⚠ {bound.loop} — no such sound</option>
+		{/if}
+	</select>
+{/snippet}
+
 {#snippet audition(name: string)}
 	{@const entry = entryByName(name)}
 	{#if entry}
@@ -949,14 +983,15 @@
 					Win tiers
 					<InfoTip>
 						What a celebration sounds like at each tier — the one-shot <strong>sting</strong> that
-						opens it and the <strong>music</strong> that runs under the count-up. Which tiers exist,
+						opens it, the <strong>music</strong> that runs under the count-up and the
+						<strong>loop</strong> under it (by default a big tier's coin loop). Which tiers exist,
 						and at what multiple, is <a href={resolve('/config')}>config</a>; what they sound like
 						is here.
 					</InfoTip>
 				</h2>
 				<div class="grid tiers">
 					<div class="grow head">
-						<span>Tier</span><span>Sting</span><span>Music bed</span>
+						<span>Tier</span><span>Sting</span><span>Music bed</span><span>Loop</span>
 					</div>
 					{#each data.winTiers as tier (tier.alias)}
 						{@const bound = choices.winTiers?.[tier.alias] ?? {}}
@@ -969,6 +1004,10 @@
 							<span class="cell">
 								{@render pick(bound.bgm ?? '', (v) => setTierCue(tier.alias, 'bgm', v), true)}
 								{@render audition(bound.bgm ?? '')}
+							</span>
+							<span class="cell">
+								{@render pickLoop(tier, bound)}
+								{@render audition(bound.loopEnabled === false ? '' : (bound.loop ?? ''))}
 							</span>
 						</div>
 					{/each}
@@ -1491,7 +1530,7 @@
 		gap: 10px;
 	}
 	.grid.tiers .grow {
-		grid-template-columns: 140px minmax(140px, 240px) minmax(140px, 240px);
+		grid-template-columns: 140px minmax(140px, 240px) minmax(140px, 240px) minmax(140px, 240px);
 	}
 	.grow.head {
 		font-size: 10px;

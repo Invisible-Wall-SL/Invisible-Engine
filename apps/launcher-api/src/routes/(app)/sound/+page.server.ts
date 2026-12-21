@@ -22,7 +22,8 @@ import { SESSION_COOKIE } from '$lib/server/auth';
 import { loadFlowV2Library } from '$lib/server/flowV2LibraryStorage';
 import { loadFlowV2Doc } from '$lib/server/flowV2Storage';
 import { loadGameConfigDoc } from '$lib/server/gameConfigStorage';
-import { projectName } from '$lib/server/projects';
+import { gameConfigDefaultFor } from '$lib/server/gameConfigDefaults';
+import { projectGameType, projectName } from '$lib/server/projects';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
 import { collectPlayedSoundNames } from '$lib/server/soundReachability';
 import { loadSoundsDocWithEtag } from '$lib/server/soundsStorage';
@@ -148,8 +149,14 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 			state,
 			label: SYMBOL_STATE_LABELS[state],
 		})),
-		/** Win tiers, in threshold order, for the tier rows. */
-		winTiers: (config?.winLevels ?? []).map((t) => ({ alias: t.alias, name: t.name })),
+		/** Win tiers, in threshold order, for the tier rows. A project that has not authored its own
+		 *  plays its game type's default ladder, so its big tiers are listed: they are what it plays. */
+		winTiers: (config?.winLevels?.length
+			? config.winLevels
+			: (gameConfigDefaultFor(await projectGameType(projectKey))?.winLevels ?? []).filter(
+					(t) => t.type === 'big',
+				)
+		).map((t) => ({ alias: t.alias, name: t.name, big: t.type === 'big' })),
 		/** Flow cues stay in the graph — listed here so the page can still show every sound the game
 		 *  plays, with a link out rather than an editor. Every graph counts: the flow's own, each
 		 *  mode's, a group's body and a library function the flow calls. */

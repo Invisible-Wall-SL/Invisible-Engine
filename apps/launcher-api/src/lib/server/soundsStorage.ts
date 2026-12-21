@@ -8,6 +8,7 @@ import {
 	type SoundEntry,
 	type SoundSlotChoice,
 	type SoundsDoc,
+	type WinTierSoundBinding,
 } from 'engine-layout';
 import { soundsDocKey } from './projectPaths';
 import { ConflictError, getObjectTextWithEtag, precondition, putObjectText } from './r2';
@@ -93,7 +94,14 @@ const bindingsSchema = z
 		winTiers: z
 			.record(
 				z.string().min(1),
-				z.object({ sfx: cueName.optional(), bgm: cueName.optional() }).strip(),
+				z
+					.object({
+						sfx: cueName.optional(),
+						bgm: cueName.optional(),
+						loop: cueName.optional(),
+						loopEnabled: z.literal(false).optional(),
+					})
+					.strip(),
 			)
 			.optional(),
 	})
@@ -284,11 +292,20 @@ function normalizeBindings(raw: SoundsDoc['bindings']): SoundsDoc['bindings'] | 
 		out.anticipation = { ...(activation ? { activation } : {}), ...(loop ? { loop } : {}) };
 	}
 
-	const winTiers: Record<string, { sfx?: string; bgm?: string }> = {};
+	const winTiers: Record<string, WinTierSoundBinding> = {};
 	for (const [alias, tier] of Object.entries(raw.winTiers ?? {})) {
 		const sfx = trimmed(tier?.sfx);
 		const bgm = trimmed(tier?.bgm);
-		if (sfx || bgm) winTiers[alias] = { ...(sfx ? { sfx } : {}), ...(bgm ? { bgm } : {}) };
+		const loopOff = tier?.loopEnabled === false;
+		const loop = loopOff ? undefined : trimmed(tier?.loop);
+		if (sfx || bgm || loop || loopOff) {
+			winTiers[alias] = {
+				...(sfx ? { sfx } : {}),
+				...(bgm ? { bgm } : {}),
+				...(loop ? { loop } : {}),
+				...(loopOff ? { loopEnabled: false as const } : {}),
+			};
+		}
 	}
 	if (Object.keys(winTiers).length) out.winTiers = winTiers;
 

@@ -150,8 +150,20 @@ export interface SoundBindings {
 	symbols?: Record<string, Record<string, string>>;
 	/** The reel-anticipation pair: the one-shot as the tease starts, and the loop under it. */
 	anticipation?: { activation?: string; loop?: string };
-	/** Win-tier alias (`big`, `mega`, …) → its one-shot and the music bed under the presentation. */
-	winTiers?: Record<string, { sfx?: string; bgm?: string }>;
+	/** Win-tier alias (`big`, `mega`, …) → its one-shot, the music bed and the loop under the
+	 *  presentation. */
+	winTiers?: Record<string, WinTierSoundBinding>;
+}
+
+/**
+ * One win tier's cues. `loop` is the effect that loops under the count-up; unset, a big tier plays
+ * the engine's coin loop and a smaller tier none. `loopEnabled: false` silences it.
+ */
+export interface WinTierSoundBinding {
+	sfx?: string;
+	bgm?: string;
+	loop?: string;
+	loopEnabled?: false;
 }
 
 /**
@@ -387,7 +399,7 @@ export function legacySoundBindings(legacy: LegacySoundBindings | undefined): So
 	}
 
 	if (Array.isArray(legacy?.winLevels)) {
-		const winTiers: Record<string, { sfx?: string; bgm?: string }> = {};
+		const winTiers: Record<string, WinTierSoundBinding> = {};
 		for (const raw of legacy.winLevels) {
 			const tier = rec(raw);
 			const alias = str(tier?.alias);

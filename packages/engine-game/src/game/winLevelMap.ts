@@ -133,7 +133,9 @@ export type WinLevelData = {
 	threshold?: number;
 	text: string | null;
 	presentDuration: number;
-	sound: { sfx: string | undefined; bgm: string | undefined };
+	/** `loop` — the effect looped under the presentation. Absent: a big tier's coin loop, nothing
+	 *  below it. `null`: the author silenced it. */
+	sound: { sfx: string | undefined; bgm: string | undefined; loop?: string | null };
 	animation: WinLevelAnimation | undefined;
 	spineKey?: string;
 };

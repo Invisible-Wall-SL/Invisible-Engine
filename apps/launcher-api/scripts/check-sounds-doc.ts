@@ -617,6 +617,9 @@ console.log('\n19. WHAT PLAYS WHEN survives the round trip, and only what depart
 	check('an empty anticipation block is dropped', round({ anticipation: {} }), undefined);
 	check('a tier cue survives', round({ winTiers: { big: { bgm: 'bed' } } }), { winTiers: { big: { bgm: 'bed' } } }); // prettier-ignore
 	check('an empty tier is dropped', round({ winTiers: { big: {} } }), undefined);
+	check('a tier loop survives', round({ winTiers: { big: { loop: 'coins' } } }), { winTiers: { big: { loop: 'coins' } } }); // prettier-ignore
+	check('a silenced tier loop survives alone', round({ winTiers: { big: { loopEnabled: false } } }), { winTiers: { big: { loopEnabled: false } } }); // prettier-ignore
+	check('a silenced tier loop drops its name', round({ winTiers: { big: { loop: 'coins', loopEnabled: false } } }), { winTiers: { big: { loopEnabled: false } } }); // prettier-ignore
 	check('an entirely empty block is dropped', round({}), undefined);
 	check('no block at all round-trips to nothing', normalizeSoundsDoc({ version: 1, entries: [] }).bindings, undefined); // prettier-ignore
 }

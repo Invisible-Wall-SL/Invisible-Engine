@@ -4686,7 +4686,14 @@ check('every adapter call that reached the ledger was a write', claims > 0, true
 			(moments.body.moments as { path: string }[])
 				.map((m) => m.path)
 				.filter((p) => p.startsWith('winTiers.')),
-			['winTiers.big.sfx', 'winTiers.big.bgm', 'winTiers.big.win.sfx', 'winTiers.big.win.bgm'],
+			[
+				'winTiers.big.sfx',
+				'winTiers.big.bgm',
+				'winTiers.big.loop',
+				'winTiers.big.win.sfx',
+				'winTiers.big.win.bgm',
+				'winTiers.big.win.loop',
+			],
 		);
 		const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
 		const alias = await tool(

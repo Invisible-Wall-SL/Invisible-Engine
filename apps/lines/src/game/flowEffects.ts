@@ -66,6 +66,7 @@ import {
 } from 'engine-layout';
 
 import { eventEmitter } from './eventEmitter';
+import type { SoundEffectName, SoundName } from './sound';
 import { broadcastMusicCue, playWildExplodeSound } from './soundBindings';
 import { getFlowV2 } from './flowV2InterpreterHolder';
 import { packRevealHost, readRevealCards } from './packReveals';
@@ -143,6 +144,22 @@ import {
 // single source of truth (parity by construction).
 // ---------------------------------------------------------------------------
 
+/** The loop under the celebration playing now, so the stop ends the one that was started. */
+let winLevelLoop: string | undefined;
+
+/** The tier's loop: the one Invisible Sound picked, none when it was turned off there, else the
+ *  coin loop on a big tier. */
+const winLevelLoopOf = (winLevelData: WinLevelData | undefined): string | undefined => {
+	const authored = winLevelData?.sound?.loop;
+	if (authored !== undefined) return authored ?? undefined;
+	return winLevelData?.type === 'big' ? 'sfx_bigwin_coinloop' : undefined;
+};
+
+const stopWinLevelLoop = (name: string | undefined = winLevelLoop) => {
+	if (name) eventEmitter.broadcast({ type: 'soundStop', name: name as SoundName });
+	winLevelLoop = undefined;
+};
+
 export const winLevelSoundsPlay = ({
 	winLevelData,
 }: {
@@ -155,13 +172,17 @@ export const winLevelSoundsPlay = ({
 	if (winLevelData?.sound?.bgm) {
 		eventEmitter.broadcast({ type: 'soundMusic', name: winLevelData.sound.bgm });
 	}
-	if (winLevelData?.type === 'big') {
-		eventEmitter.broadcast({ type: 'soundLoop', name: 'sfx_bigwin_coinloop' });
+	const loop = winLevelLoopOf(winLevelData);
+	if (winLevelLoop && loop !== winLevelLoop) stopWinLevelLoop();
+	if (loop) {
+		winLevelLoop = loop;
+		eventEmitter.broadcast({ type: 'soundLoop', name: loop as SoundEffectName });
 	}
 };
 
 export const winLevelSoundsStop = () => {
-	eventEmitter.broadcast({ type: 'soundStop', name: 'sfx_bigwin_coinloop' });
+	// Untracked, the coin loop is still stopped: a flow may have started it with its own cue.
+	stopWinLevelLoop(winLevelLoop ?? 'sfx_bigwin_coinloop');
 	// The track the game COMES BACK TO, resolved from the project's own choice (Invisible Sound →
 	// Game moments → Base game / Free-spin music) rather than named here. It was the literal
 	// `bgm_main` / `bgm_freespin` until 2026-09-15, which meant a game whose theme is an uploaded
