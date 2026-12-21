@@ -18,6 +18,7 @@ Live in the launcher at `/files` (full page, `admin` + `developer` + `pipelineTe
 - **Scoped:** `allowedPrefixes(client, project)` is the only key set in scope. **Full:** the whole bucket, `assertAllowed` only enforcing escape-free keys.
 - **Writes** (upload, move destinations) go through `assertWritable`: `assertAllowed` plus a refusal of storybook trees (`_shared/storybook/`, `<client>/<project>/storybook/`), which are served as live pages and only published by `publish-storybook.mjs`.
 - **Content types:** an upload is stored with the type derived from its extension (`$lib/server/userContent.ts`), never the browser's `File.type`; downloads are always `attachment` + `nosniff` + a locked-down CSP. The same helper serves project content elsewhere in the launcher, where HTML/SVG/XML/unknown types are always sent as downloads (#827).
+- **Authored docs are not closed to it, by decision.** Inside the project's tree the browser writes and deletes raw objects, so it can replace or remove a document a tool owns (an authored doc, a lease row under `_leases/`; storybook trees and, in scoped mode, shader graphs stay refused) without that tool's lease, version check or History entry. The owner accepted this on 2026-12-21 (permissions audit C6, lease audit L8): the browser stays the way to repair a file by hand. Do not add tool folders to `assertWritable` without a new decision.
 - `assertAllowed(key, scope)` rejects empty / leading-`/` / `..` / (scoped) out-of-prefix keys → 403, applied to every supplied key **and** every server-enumerated key (recursive delete/move re-validate each — defense in depth).
 
 ## Open items / next
@@ -30,6 +31,7 @@ Live in the launcher at `/files` (full page, `admin` + `developer` + `pipelineTe
 - Admin full-server view + Railway/Postgres tab (code only, 2026-06-02) — not yet browser-tested live.
 
 ## Recent changes
+- 2026-12-21 — owner decision on the rest of permissions audit C6 (and lease audit L8): uploads and moves into the folders the tools own stay allowed, no refusal and no warning. No code change; recorded under "Scope / security model" and in both reports
 - 2026-12-21 — a move or rename onto an existing key is refused (409) with nothing copied or deleted; it used to replace the destination silently. Upload over an existing name stays the documented "update" (permissions audit C6; see [launcher status](launcher.md) same date)
 - 2026-09-28 — upload stores the extension-derived type; storybook trees refused as write targets; download headers from the shared `userContent` helper (see [launcher status](launcher.md) same date)
 - 2026-06-02 — admin two-tab **full-server view**: whole-bucket browse + Railway/Postgres inspector (`/api/db/{tables,rows}`, `gateFull`, secrets redacted) — code only ([detail in history](../history.md))
