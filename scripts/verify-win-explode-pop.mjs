@@ -464,6 +464,7 @@ const buildRound = ({
 		bakedWinCycleConfig: () => config.winCycle,
 		bakedWinLineConfig: () => config.winLine,
 		setWinDim: () => {},
+		recordInstantWinCells: () => {},
 		stackedCoverage: () => new Set(coveredSeats.map(([reel, row]) => `${reel}:${row}`)),
 		stackedWinHoldMs: () => undefined,
 		STACKED_WIN_HOLD_MS,
