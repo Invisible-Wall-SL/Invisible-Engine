@@ -238,6 +238,21 @@ the pickers are gone from `/config`, `/symbols` and the Scene Editor.
 
 ## Recent changes
 
+- 2026-12-21 — **Win tiers: the loop under a celebration is authorable** (branch
+  `claude/project-thread-u3ds75`). The coin loop (`sfx_bigwin_coinloop`) was hard-coded in
+  `winLevelSoundsPlay` for every big tier, so no tool could change or remove it.
+  - **Doc:** `bindings.winTiers.<alias>` takes `loop` (a sound name) and `loopEnabled: false`
+    (silence), the same off switch a slot has (`WinTierSoundBinding` in `soundLibrary.ts`). Unset
+    keeps the old behaviour: a big tier plays the coin loop, a smaller one none.
+  - **Engine:** `withWinPresentation` carries it as `WinLevelData.sound.loop` (`null` = off), and
+    `flowEffects.ts` plays the tier's loop and stops the one it started. With nothing tracked,
+    `winLevelSoundsStop` still stops the coin loop, so a flow that starts it with its own cue is
+    unchanged.
+  - **Page:** a **Loop** column in Win tiers (default / off / any sound). A project that has not
+    authored its own tiers now sees its game type's default big tiers there, which is what it plays;
+    the section used to be hidden for those projects.
+  - Not yet click-tested signed in; `check:sounds-doc` covers the doc round trip.
+
 - 2026-12-04 — **No more click of a sound with the sound switched off** (`packages/utils-sound`,
   branch `claude/sweet-meitner-r4ljsa`). Heard on desktop and mobile, and in the original Stake
   SDK, which shares the code: a short click like a reel stop or a landing, even muted.

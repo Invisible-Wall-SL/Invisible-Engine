@@ -122,9 +122,12 @@ sounds like is here.
 
 ### Win tiers
 
-What a celebration sounds like at each tier — the one-shot **sting** that opens it and
-the **music** that runs under the count-up. Which tiers exist, and at what multiple, is
-[Invisible Game Config](./game-config.md).
+What a celebration sounds like at each tier — the one-shot **sting** that opens it,
+the **music** that runs under the count-up and the **loop** that plays with it. Left on
+its default, a big tier loops the engine's coin sound and a smaller tier loops nothing;
+pick another sound to replace it, or **off** to remove it. Which tiers exist, and at what
+multiple, is [Invisible Game Config](./game-config.md). A project that has not set its own
+tiers there lists its game type's default big tiers here.
 
 ### Flow cues — read-only
 
