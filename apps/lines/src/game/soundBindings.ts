@@ -1,4 +1,10 @@
-import { COIN_COLLECT_SOUND_MOMENT } from 'engine-layout';
+import {
+	COIN_COLLECT_SOUND_MOMENT,
+	COIN_GATHERED_BONUS_SOUND_MOMENT,
+	COIN_GATHERED_SOUND_MOMENT,
+	COLLECTOR_START_BONUS_SOUND_MOMENT,
+	COLLECTOR_START_SOUND_MOMENT,
+} from 'engine-layout';
 import { landSlotForSymbol, type MusicSlotId, type SoundCue, type SoundSlotId } from 'game-config';
 
 import { bakedSymbolSounds } from '../editor-scenes';
@@ -204,6 +210,30 @@ export const playTokenPotArriveSound = (token: string): void => {
  */
 export const playCoinCollectSound = (symbolName: string): void => {
 	broadcastCue(symbolStateCue(symbolName, COIN_COLLECT_SOUND_MOMENT), true);
+};
+
+/**
+ * A collect's two voices: the COLLECTOR's as it starts to gather (`collectStart`, once per
+ * collector per collect) and each COIN's as its head reaches a collector (`collectToCollector`).
+ * `inBonus` is a respin of the feature: it plays the symbol's bonus cue when one is bound, else the
+ * shared one, so base game and bonus sound alike until an author separates them. Layer 1 only, so
+ * an unbound game collects silently, as before; forced, so two collectors and every coin of a
+ * volley are each heard.
+ */
+export const playCollectorStartSound = (symbolName: string, inBonus = false): void => {
+	broadcastCue(
+		(inBonus ? symbolStateCue(symbolName, COLLECTOR_START_BONUS_SOUND_MOMENT) : undefined) ??
+			symbolStateCue(symbolName, COLLECTOR_START_SOUND_MOMENT),
+		true,
+	);
+};
+
+export const playCoinGatheredSound = (symbolName: string, inBonus = false): void => {
+	broadcastCue(
+		(inBonus ? symbolStateCue(symbolName, COIN_GATHERED_BONUS_SOUND_MOMENT) : undefined) ??
+			symbolStateCue(symbolName, COIN_GATHERED_SOUND_MOMENT),
+		true,
+	);
 };
 
 /**

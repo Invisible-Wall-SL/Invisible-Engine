@@ -238,6 +238,27 @@ the pickers are gone from `/config`, `/symbols` and the Scene Editor.
 
 ## Recent changes
 
+- 2026-12-21 — **A collect can be heard, in the base game and on each respin** (branch
+  `claude/project-thread-vr030t`). Asked for on Getting Hot: nothing could bind a sound to a
+  collector gathering coins, neither on a respin (`coinCollect`) nor in the base game
+  (`coinInstantCollect`). The **Hold and Win coins** section gains two moments beside
+  `collectToTotal`, stored the same way in the symbol's `bindings.symbols` row
+  (`engine-layout`'s `soundLibrary.ts`): `collectStart` (**Starts collecting**, on a collector's
+  row only) and `collectToCollector` (**Collected by a collector**, every row). Listed only when
+  the config has a symbol with the `collector` role.
+  - **Runtime** (`holdAndWinPresentation.ts`, through `playCollectorStartSound` /
+    `playCoinGatheredSound`): the start plays once per `coinCollect` with coins, and once per
+    distinct gathering symbol on a base collect (its `collectors`, else its `specials`); the coin's
+    plays as its head lands, once per coin even when a head flies to every collector. Base game
+    and respins share the two cues unless separated (below). Layer 1 only and forced: unbound ⇒ silent, so no current game
+    changes.
+  - **Separate base game and bonus (owner ask, off by default):** a checkbox in the section adds a
+    bonus column per collect moment, stored as `collectStartBonus` / `collectToCollectorBonus`. A
+    respin plays the bonus cue when bound, else the shared one; the base game never reads it. No
+    doc flag: the box is on when any bonus cue is bound, and turning it off clears them.
+  - Gate: `check:sounds-doc` round-trips the four cues. ⏳ Not heard in a live game yet.
+  - Not done: `soundMoments.ts` (what Director may bind) still lists none of the coin moments.
+
 - 2026-12-21 — **Win tiers: the loop under a celebration is authorable** (branch
   `claude/project-thread-u3ds75`). The coin loop (`sfx_bigwin_coinloop`) was hard-coded in
   `winLevelSoundsPlay` for every big tier, so no tool could change or remove it.
