@@ -8359,6 +8359,7 @@ check(
 			...manifestsFor('old'),
 			'card.json': good['card.json'],
 			'match3.json': good['match3.json'],
+			'pack.json': good['pack.json'],
 		};
 		const files: Record<string, GitFile> = { ...filesAt(mainTip()) };
 		for (const [name, text] of Object.entries(onBranch)) {

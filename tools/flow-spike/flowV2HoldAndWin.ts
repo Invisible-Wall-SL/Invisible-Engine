@@ -14,8 +14,9 @@
  *      and the Game Config's.
  *   4. EVERY registered vocabulary is backed by the shared runtime: each action is a `flowEffects.ts`
  *      effect, an intent command, a match-3 board action (the driver's effects, pinned to
- *      `MATCH3_BOARD_ACTIONS` by `check:match3-rules`) or an arcade loop action
- *      (`ARCADE_LOOP_ACTIONS`, pinned by `check:arcade-rules`), each cue an emitter member (the
+ *      `MATCH3_BOARD_ACTIONS` by `check:match3-rules`), an arcade loop action
+ *      (`ARCADE_LOOP_ACTIONS`, pinned by `check:arcade-rules`) or a pack action (`PACK_ACTIONS`,
+ *      pinned by `check:pack-runtime`), each cue an emitter member (the
  *      generated `emitterVocabulary.ts`, kept fresh by `gen:flow-vocab:check`), each value and
  *      collection a `linesEngineReader` key or an arcade loop value (`ARCADE_LOOP_VALUES`) — and
  *      each Hold and Win cue carries the emitter member's fields. A planted unbacked action is
@@ -57,6 +58,8 @@ import {
 	CUE_SCOPE_PIN,
 	BOOK_OF_DRIVEN_SEED_LIBRARY,
 	MATCH3_BOARD_ACTIONS,
+	PACK_ACTIONS,
+	PACK_ENGINE_KEYS,
 	HOLD_AND_WIN_CAUSES,
 	HOLD_AND_WIN_DRIVEN_SEED_DOC,
 	HOLD_AND_WIN_JACKPOT_SOURCES,
@@ -273,12 +276,14 @@ const effects = new Set([
 	...MATCH3_BOARD_ACTIONS,
 	...ARCADE_LOOP_ACTIONS,
 	...CARD_MATCH_ACTIONS,
+	...PACK_ACTIONS,
 ]);
 const emitter = new Map(LINES_EMITTER_VOCABULARY.events.map((e) => [e.type, e.fields ?? []]));
 const engineKeys = new Set<string>([
 	...LINES_ENGINE_KEYS,
 	...ARCADE_LOOP_VALUES,
 	...CARD_MATCH_VALUES,
+	...PACK_ENGINE_KEYS,
 ]);
 const unbacked = (v: TemplateVocabulary): string[] => [
 	...v.actions.filter((a) => !effects.has(a.name)).map((a) => `action ${a.name}`),
