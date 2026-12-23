@@ -59,6 +59,26 @@ export const BUG_STATUS_LABELS: Record<BugStatus, string> = {
 	wontFix: "Won't fix",
 };
 
+/**
+ * Why a bug was closed, when someone closes it with a reason: each reason closes to one status, and
+ * the status event carries the reason as `because`.
+ */
+export const BUG_CLOSE_REASONS = ['alreadyFixed', 'cantReproduce'] as const;
+export type BugCloseReason = (typeof BUG_CLOSE_REASONS)[number];
+
+export const BUG_CLOSE_STATUS: Record<BugCloseReason, BugStatus> = {
+	alreadyFixed: 'resolved',
+	cantReproduce: 'wontFix',
+};
+
+export const BUG_CLOSE_LABELS: Record<BugCloseReason, string> = {
+	alreadyFixed: 'Already fixed',
+	cantReproduce: "Can't reproduce",
+};
+
+export const isBugCloseReason = (v: unknown): v is BugCloseReason =>
+	typeof v === 'string' && (BUG_CLOSE_REASONS as readonly string[]).includes(v);
+
 /** Highest first: the order the filter and the sort use. */
 export const BUG_PRIORITIES = ['critical', 'high', 'medium', 'low'] as const;
 export type BugPriority = (typeof BUG_PRIORITIES)[number];
