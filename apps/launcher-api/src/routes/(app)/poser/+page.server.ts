@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { roleHasTool } from '$lib/roles';
 import { SESSION_COOKIE } from '$lib/server/auth';
-import { loadPoseLibraryWithEtag } from '$lib/server/poseStorage';
+import { listPosePictureIds, loadPoseLibraryWithEtag } from '$lib/server/poseStorage';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
 import { resolveToolScope } from '$lib/server/toolScope';
 import { getToolOverrides } from '$lib/server/userToolAccess';
@@ -25,6 +25,9 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		sessionToken: cookies.get(SESSION_COOKIE),
 		user: locals.user,
 	});
-	const { doc, etag } = await loadPoseLibraryWithEtag(clientKey, projectKey);
-	return { clientKey, projectKey, tools, doc, etag };
+	const [{ doc, etag }, pictures] = await Promise.all([
+		loadPoseLibraryWithEtag(clientKey, projectKey),
+		listPosePictureIds(clientKey, projectKey).catch((): string[] => []),
+	]);
+	return { clientKey, projectKey, tools, doc, etag, pictures };
 };

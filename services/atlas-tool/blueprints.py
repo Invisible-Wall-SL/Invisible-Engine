@@ -63,7 +63,7 @@ BLUEPRINTS_STAGING = STAGING_BASE / "_shared" / "blueprints"
 # does not guess.
 STRUCTURAL_ROLES = ("output",)
 INJECTED_ROLES = ("positive", "negative", "seed", "width", "height",
-                  "style_ref", "shape_ref")
+                  "style_ref", "shape_ref", "pose_ref")
 KNOWN_ROLES = STRUCTURAL_ROLES + INJECTED_ROLES
 
 # Exposed-parameter ("general settings") types a blueprint author may declare.

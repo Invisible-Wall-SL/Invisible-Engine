@@ -56,8 +56,11 @@ view, which is what a side-on or isometric game draws. **Fit** recentres.
   plain background".
 - **ComfyUI on a pod:** in a Qwen Image Edit graph, load the character as image 1 and the pose
   picture as image 2.
-- **The Atlas Maker does not take a pose picture yet.** That is the next step
-  ([the plan](../design/invisible-poser.md)).
+- **The Atlas Maker:** press **Save** here, and every project pose's picture is sent to the
+  project. In the Atlas Maker, a region on the `qwen_character_pose` blueprint picks one under
+  **⚙ Advanced → 🧍 Pick a pose** ([how](atlas-maker.md#a-character-in-a-pose-qwen_character_pose)).
+  The picture is drawn with the Body and Picture settings at the time of the save, and is drawn
+  again when you change the pose or those settings and save.
 
 ## Saving poses
 

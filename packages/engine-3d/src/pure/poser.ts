@@ -404,6 +404,9 @@ export const POSE_LIBRARY_MAX = 200;
 export const POSE_NAME_MAX = 60;
 const POSE_ID = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
+/** A saved pose's id: one safe file-name segment, which its picture is named by. */
+export const isPoseId = (v: unknown): v is string => typeof v === 'string' && POSE_ID.test(v);
+
 export const emptyPoseLibrary = (): PoseLibraryDoc => ({
 	version: 1,
 	body: standardBody(),
@@ -441,7 +444,7 @@ export function normalizePoseLibrary(value: unknown): PoseLibraryDoc {
 	const poses = list.map((entry: unknown): SavedPose => {
 		if (!isRecord(entry)) throw new Error('A saved pose is an object.');
 		const id = entry.id;
-		if (typeof id !== 'string' || !POSE_ID.test(id)) throw new Error('A saved pose has a bad id.');
+		if (!isPoseId(id)) throw new Error('A saved pose has a bad id.');
 		if (seen.has(id)) throw new Error(`Two saved poses share the id "${id}".`);
 		seen.add(id);
 		const name = typeof entry.name === 'string' ? entry.name.trim().slice(0, POSE_NAME_MAX) : '';

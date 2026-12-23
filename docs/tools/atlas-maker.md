@@ -645,12 +645,30 @@ Two related things worth knowing when a prompt seems to be ignored:
 - **⤓ Resolved workflow** builds the graph exactly as the pipeline POSTs it, from the
   saved style. Whatever text sits on your positive node there is what ComfyUI receives.
   It settles "is my prompt getting through?" without spending a render.
+## A character in a pose (`qwen_character_pose`)
+
+Draft, not yet run on a GPU. It redraws a region's reference image, the character, in the pose of
+a dummy posed in [Invisible Poser](poser.md).
+
+1. In Invisible Poser, save the pose under **Project poses** and press **Save**. That writes each
+   pose's picture into this project (`refs/poses/<pose>.png`).
+2. Here, set the region's pipeline to `qwen_character_pose` and give it the character as its
+   reference image, as for any edit blueprint.
+3. Open the region's **⚙ Advanced** and use **🧍 Pick a pose**. The field only shows for a
+   blueprint that takes a pose. A region with no pose is refused at render with a message that says
+   so.
+4. The region's prompt adds what the pose cannot say, such as what the hands hold. The atlas's
+   prompt prefix and suffix carry what every pose shares.
+
+A pose saved again in the Poser keeps its file name, and the next render uses the new picture.
+
 ## Blueprints: publishing one
 
 **＋ New blueprint** takes a ComfyUI **API-format** export (Settings → “Save (API Format)” — the
 editor's own `workflow.json` is the wrong file) and publishes it to the shared library. You then
 point each **role** at a node input: `positive`, `negative`, `seed`, `width`/`height`, the
-reference images (`style_ref` / `shape_ref`), and `output` (the save node).
+reference images (`style_ref` / `shape_ref`), the pose picture (`pose_ref`), and `output` (the
+save node).
 
 **Only `output` is required** — it names the node the image is read from, so nothing can be
 published without it. Every other role is optional, because a **processing** blueprint (an
@@ -829,9 +847,9 @@ was learned the expensive way on 2026-09-08 building a FLUX img2img blueprint.
 
 A blueprint is **two files**: `workflow.json` is the graph ComfyUI runs, and
 `blueprint.json` is a *map* telling the Atlas Maker where to poke values into
-it. The map has two kinds of entry. **Bindings** cover the eight fixed roles the
+it. The map has two kinds of entry. **Bindings** cover the nine fixed roles the
 tool always needs (`positive`, `negative`, `seed`, `width`, `height`,
-`style_ref`, `shape_ref`, `output`). **Params** are every other knob you want to
+`style_ref`, `shape_ref`, `pose_ref`, `output`). **Params** are every other knob you want to
 turn from ⚙ Blueprint settings. Both are the same shape: *node + field*.
 
 **The node numbers in the modal's dropdowns are literally the top-level keys of

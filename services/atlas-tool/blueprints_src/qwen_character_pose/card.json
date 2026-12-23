@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "id": "qwen_character_pose",
+  "status": "draft",
+  "rev": 1,
+  "purpose": "One still of a character in the pose of a posing dummy, edited from the character's reference image and a pose picture.",
+  "whenToUse": [
+    "a character in an exact pose: the key frame of an action, or the start frame of its clip",
+    "the same pose on several characters: one pose picture, each character's own reference",
+    "a facing words did not turn: pose the dummy at that angle and use its picture"
+  ],
+  "whenNotToUse": [
+    "a facing with no pose to hold: qwen_character_facing needs no second picture",
+    "the frames of a motion (the Flipbook video session animates the still)",
+    "art that needs transparency from this step: it keeps a plain background"
+  ],
+  "inputs": {
+    "prompt": "required",
+    "negative": "none",
+    "reference": "required",
+    "shape": "none",
+    "sourceImage": "none",
+    "mask": "none",
+    "layer": "none"
+  },
+  "outputs": {
+    "kind": "image",
+    "alpha": false,
+    "count": 1,
+    "fixedPx": 1024
+  },
+  "settings": [
+    {
+      "key": "steps",
+      "default": 20,
+      "min": 8,
+      "max": 50
+    },
+    {
+      "key": "cfg",
+      "default": 2.5,
+      "min": 1,
+      "max": 6
+    }
+  ],
+  "chain": {
+    "position": "generate",
+    "follows": [],
+    "precedes": [
+      "wan22_i2v_flipbook"
+    ]
+  },
+  "gpu": {
+    "secondsPerImage": {
+      "1024": 45
+    },
+    "coldStart": 180,
+    "minVramGb": 24,
+    "source": "guess"
+  },
+  "variants": {
+    "draft": 3,
+    "final": 1,
+    "max": 6
+  },
+  "billing": "gpu",
+  "licence": "ok",
+  "gotchas": [
+    "never run on a GPU: look at one render before a batch",
+    "every region needs a pose (Advanced, Pick a pose): it does not render without one",
+    "the reference is the character's approved master, the pose picture only gives the pose",
+    "the dummy's colours or joints can leak into the art: say what to keep in the prompt, or try a grey dummy",
+    "one seed for every pose of a character",
+    "no cutout: the plain background is what the video stage mattes"
+  ]
+}
