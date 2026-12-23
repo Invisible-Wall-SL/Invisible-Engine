@@ -96,7 +96,7 @@
 	} from '$lib/timeline/listenerEdit';
 	import { componentTimelineSignals, componentTimelinesOf } from '$lib/timeline/screenTimeline';
 	import type { RigMeta } from './rigRuntime.client';
-	import PanelResizers from './PanelResizers.svelte';
+	import PanelResizers from '$lib/ui/PanelResizers.svelte';
 	import DetachableDock from './DetachableDock.svelte';
 	import PanelSection from './PanelSection.svelte';
 	import { CATEGORIES } from './componentList.client';

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "id": "qwen_character_pose",
+  "name": "Qwen-Image-Edit — character in a pose",
+  "description": "DRAFT, never run on a GPU. A character redrawn in the pose of a posing dummy (docs/design/invisible-poser.md): the region's reference image is the character (image1), its pose is a picture saved in Invisible Poser (image2), and the prompt tells the model to draw the first in the pose of the second. The bundled qwen_character_facing graph (Qwen-Image-Edit-2509, Apache-2.0, 20 steps, CFG 2.5, CFGNorm 1, shift 3, an empty square 1024 latent) with one addition: a second LoadImage, scaled like the first, on TextEncodeQwenImageEditPlus's image2 of both encodes. width/height are deliberately unbound, so the still stays a square 1024 for the video stage. The region prompt adds what the pose cannot say (what the hands hold, the expression); the atlas's positive prefix/suffix carry the instruction every pose shares. No cutout: the still keeps its plain background. Use one seed for every pose of a character.",
+  "author": "iw-builtin",
+  "base": "qwen-image-edit",
+  "kind": "image",
+  "bindings": {
+    "positive": {
+      "node": "6",
+      "field": "prompt"
+    },
+    "seed": {
+      "node": "11",
+      "field": "seed"
+    },
+    "style_ref": {
+      "node": "4",
+      "field": "image"
+    },
+    "pose_ref": {
+      "node": "14",
+      "field": "image"
+    },
+    "output": {
+      "node": "13"
+    }
+  },
+  "params": [
+    {
+      "key": "steps",
+      "label": "Steps",
+      "type": "int",
+      "default": 20,
+      "min": 4,
+      "max": 50,
+      "step": 1,
+      "node": "11",
+      "field": "steps",
+      "group": "Sampler"
+    },
+    {
+      "key": "cfg",
+      "label": "CFG",
+      "type": "float",
+      "default": 2.5,
+      "min": 1,
+      "max": 6,
+      "step": 0.5,
+      "node": "11",
+      "field": "cfg",
+      "group": "Sampler"
+    }
+  ],
+  "models": [
+    {
+      "field": "unet_name",
+      "filename": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "save_path": "diffusion_models",
+      "base": "qwen-image-edit",
+      "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+      "size": 20430698424
+    },
+    {
+      "field": "clip_name",
+      "filename": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "save_path": "text_encoders",
+      "base": "qwen-image",
+      "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "size": 9380000000
+    },
+    {
+      "field": "vae_name",
+      "filename": "qwen_image_vae.safetensors",
+      "save_path": "vae",
+      "base": "qwen-image",
+      "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+      "size": 250000000
+    }
+  ],
+  "custom_nodes": []
+}

@@ -42,6 +42,7 @@
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
+	import PanelResizers from '$lib/ui/PanelResizers.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
 	import type { PageData } from './$types';
@@ -60,6 +61,13 @@
 	let openId = $state<string | null>(null);
 	let notice = $state('');
 	let stageError = $state('');
+
+	let leftWidth = $state(280);
+	let rightWidth = $state(300);
+	let leftCollapsed = $state(false);
+	let rightCollapsed = $state(false);
+	let panelColumns = $state('280px minmax(0, 1fr) 300px');
+	let resizing = $state<'left' | 'right' | null>(null);
 
 	let canvas = $state<HTMLCanvasElement>();
 	let frame = $state<HTMLDivElement>();
@@ -256,6 +264,93 @@
 		}
 	}
 
+	/** What a pose's picture is drawn from: a change to any of it makes the picture stale. */
+	const pictureSource = (doc: PoseLibraryDoc, id: string): string =>
+		JSON.stringify([doc.poses.find((p) => p.id === id), doc.body, doc.picture]);
+
+	/**
+	 * The pictures in the project (where the Atlas Maker's pose picker reads them), each with what
+	 * it was drawn from. A picture found at load is taken to match the saved pose.
+	 */
+	const published: Record<string, string> = Object.fromEntries(
+		data.pictures.map((id) => [id, pictureSource(data.doc, id)]),
+	);
+	let publishing = false;
+	let publishAgain = false;
+
+	/**
+	 * Bring the project's pose pictures in line with the saved poses: draw and upload each pose
+	 * whose picture is missing or stale, and delete the pictures of poses that left. Runs after a
+	 * save and once at load, so a pose is pickable in the Atlas Maker without a second step.
+	 */
+	async function publishPictures() {
+		if (!poser) return;
+		if (publishing) {
+			publishAgain = true;
+			return;
+		}
+		const saved = JSON.parse(baseline) as PoseLibraryDoc;
+		const kept = new Set(saved.poses.map((p) => p.id));
+		const put = saved.poses.filter((p) => published[p.id] !== pictureSource(saved, p.id));
+		const remove = Object.keys(published).filter((id) => !kept.has(id));
+		if (!put.length && !remove.length) return;
+		publishing = true;
+		try {
+			const res = await fetch(
+				`/api/poser/pictures?project=${encodeURIComponent(data.projectKey)}`,
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ put: put.map((p) => p.id), remove }),
+				},
+			);
+			if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
+			const { uploads } = (await res.json()) as { uploads: { id: string; url: string }[] };
+			for (const id of remove) delete published[id];
+
+			const pictures: { id: string; blob: Blob }[] = [];
+			try {
+				poser.setBody(saved.body);
+				for (const entry of put) {
+					poser.setPose(entry.pose);
+					poser.setView(entry.view);
+					pictures.push({ id: entry.id, blob: await poser.snapshot(saved.picture) });
+				}
+			} finally {
+				poser.setBody(library.body);
+				poser.setPose(pose);
+				poser.setView(view);
+			}
+			for (const { id, blob } of pictures) {
+				const url = uploads.find((u) => u.id === id)?.url;
+				if (!url) throw new Error('No upload address came back for a pose.');
+				const sent = await fetch(url, {
+					method: 'PUT',
+					headers: { 'content-type': 'image/png' },
+					body: blob,
+				});
+				if (!sent.ok) throw new Error(`HTTP ${sent.status} storing a picture`);
+				published[id] = pictureSource(saved, id);
+			}
+			if (put.length) {
+				notice =
+					put.length === 1
+						? `The picture of “${put[0]?.name}” is ready to pick in the Atlas Maker.`
+						: `${put.length} pose pictures are ready to pick in the Atlas Maker.`;
+			}
+		} catch (e) {
+			notice = `The poses are saved, but their pictures did not reach the Atlas Maker (${
+				e instanceof Error ? e.message : 'unknown error'
+			}). Reload the page to retry.`;
+		} finally {
+			publishing = false;
+			if (publishAgain) {
+				publishAgain = false;
+				void publishPictures();
+			}
+		}
+	}
+
 	const saveState = new SaveState({
 		initialEtag: data.etag,
 		conflictMessage: 'Someone else saved poses in this project while you were posing.',
@@ -275,6 +370,7 @@
 			const saved = (await res.json()) as { doc: PoseLibraryDoc; etag: string | null };
 			library = structuredClone(saved.doc);
 			baseline = JSON.stringify(saved.doc);
+			void publishPictures();
 			return { ok: true, etag: saved.etag };
 		},
 	});
@@ -336,6 +432,7 @@
 				poser.setLook(library.picture);
 				poser.setPose(pose);
 				poser.setView(view);
+				void publishPictures();
 				if (frame) {
 					observer = new ResizeObserver(() => poser?.resize());
 					observer.observe(frame);
@@ -386,8 +483,12 @@
 		</div>
 	{/if}
 
-	<div class="body">
-		<aside class="side">
+	<div
+		class="body"
+		class:resizing={resizing !== null}
+		style="grid-template-columns: {panelColumns}"
+	>
+		<aside class="side" class:collapsed={leftCollapsed} inert={leftCollapsed}>
 			<SectionCard scope="poser" id="starters" title="Starter poses">
 				{#snippet info()}
 					Built-in poses to start from. Loading one stands it on the floor for the current body.
@@ -402,7 +503,8 @@
 			<SectionCard scope="poser" id="library" title="Project poses">
 				{#snippet info()}
 					The poses saved in this project, each with the view it was framed in. They are kept when
-					you press Save at the top.
+					you press Save at the top, which also sends each pose's picture to the Atlas Maker: a
+					region there picks it under Advanced, Pick a pose.
 				{/snippet}
 				{#snippet actions()}
 					<IconButton icon="plus" label="Save the current pose as a new one" onclick={savePoseAs} />
@@ -505,6 +607,7 @@
 					class:checker={library.picture.background === 'transparent'}
 					bind:this={frame}
 					style:aspect-ratio={`${library.picture.width} / ${library.picture.height}`}
+					style:width={`min(100cqw, 100cqh * ${library.picture.width} / ${library.picture.height})`}
 				>
 					<canvas bind:this={canvas}></canvas>
 					{#if stageError}<p class="stage-error">{stageError}</p>{/if}
@@ -531,7 +634,7 @@
 			{#if notice}<p class="notice" role="status">{notice}</p>{/if}
 		</main>
 
-		<aside class="side">
+		<aside class="side right" class:collapsed={rightCollapsed} inert={rightCollapsed}>
 			<SectionCard scope="poser" id="joint" title={picked ? POSE_SKELETON[picked].label : 'Joint'}>
 				{#snippet info()}
 					The picked joint's rotation, in degrees from the T-pose. Pick a joint on the dummy or in
@@ -665,6 +768,18 @@
 				</div>
 			</SectionCard>
 		</aside>
+
+		<PanelResizers
+			storageKey="iw-poser-panels"
+			bind:leftWidth
+			bind:rightWidth
+			bind:leftCollapsed
+			bind:rightCollapsed
+			bind:columns={panelColumns}
+			bind:resizing
+			leftLabel="Poses panel"
+			rightLabel="Joint panel"
+		/>
 	</div>
 </div>
 
@@ -679,14 +794,32 @@
 	.body {
 		flex: 1;
 		min-height: 0;
+		position: relative;
 		display: grid;
 		grid-template-columns: 280px minmax(0, 1fr) 300px;
-		gap: 14px;
-		padding: 14px;
+	}
+	.body.resizing {
+		cursor: col-resize;
+		user-select: none;
+	}
+	.body.resizing canvas {
+		pointer-events: none;
 	}
 	.side {
-		overflow: auto;
+		overflow: hidden auto;
+		min-width: 0;
 		min-height: 0;
+		padding: 14px;
+		border-right: 1px solid #1c1c24;
+	}
+	.side.right {
+		border-right: none;
+		border-left: 1px solid #1c1c24;
+	}
+	.side.collapsed {
+		visibility: hidden;
+		padding: 0;
+		border: none;
 	}
 	.stage {
 		display: flex;
@@ -694,6 +827,7 @@
 		gap: 10px;
 		min-width: 0;
 		min-height: 0;
+		padding: 14px;
 	}
 	.tools,
 	.views {
@@ -714,9 +848,6 @@
 	}
 	.frame {
 		position: relative;
-		max-width: 100cqw;
-		max-height: 100cqh;
-		height: 100cqh;
 		border: 1px solid #2a2a36;
 		border-radius: 8px;
 		overflow: hidden;
@@ -891,14 +1022,5 @@
 	.danger {
 		border-color: #6b2a26;
 		color: #ff7b72;
-	}
-	@media (max-width: 1100px) {
-		.body {
-			grid-template-columns: 240px minmax(0, 1fr);
-			overflow: auto;
-		}
-		.side:last-child {
-			grid-column: 1 / -1;
-		}
 	}
 </style>

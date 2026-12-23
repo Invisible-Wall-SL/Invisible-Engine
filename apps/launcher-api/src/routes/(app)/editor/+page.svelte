@@ -132,7 +132,7 @@
 	import type { ElementFxEntry } from 'constants-shared/elementFx';
 	import type { ScreenTransitionSpec } from 'constants-shared/screenTransition';
 	import EditorTemplatePanel from './EditorTemplatePanel.svelte';
-	import PanelResizers from './PanelResizers.svelte';
+	import PanelResizers from '$lib/ui/PanelResizers.svelte';
 	import DetachableDock from './DetachableDock.svelte';
 	import PanelSection from './PanelSection.svelte';
 	import type { RigMeta } from './rigRuntime.client';

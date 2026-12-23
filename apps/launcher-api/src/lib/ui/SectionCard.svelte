@@ -70,6 +70,25 @@
 		open = !open;
 		storeFolded(scope, id, !open);
 	}
+
+	const TIP_GAP = 8;
+	const TIP_MARGIN = 8;
+	let label = $state<HTMLDivElement>();
+	let tip = $state<HTMLDivElement>();
+	let tipTop = $state(0);
+	let tipLeft = $state(0);
+
+	/** The tip is `position: fixed`, placed against the viewport when it opens: inside a narrow
+	 * scrolling side panel an absolute tip is clipped and widens the panel's scroll area. */
+	function placeTip() {
+		if (!label || !tip) return;
+		const at = label.getBoundingClientRect();
+		const { width, height } = tip.getBoundingClientRect();
+		const below = at.bottom + TIP_GAP;
+		const above = at.top - TIP_GAP - height;
+		tipTop = below + height > innerHeight - TIP_MARGIN && above >= TIP_MARGIN ? above : below;
+		tipLeft = Math.max(TIP_MARGIN, Math.min(at.left, innerWidth - width - TIP_MARGIN));
+	}
 </script>
 
 <section class="cfg-sec" class:folded={!open}>
@@ -80,7 +99,7 @@
 			expanded={open}
 			onclick={toggle}
 		/>
-		<div class="label">
+		<div bind:this={label} class="label" role="presentation" onmouseenter={placeTip}>
 			<h2><button type="button" class="title" onclick={toggle}>{title}</button></h2>
 			{#if info}
 				<button
@@ -88,13 +107,23 @@
 					class="info-btn"
 					aria-label="About {title}"
 					aria-describedby="{scope}-tip-{id}"
+					onfocus={placeTip}
 				>
 					<svg viewBox="0 0 16 16" aria-hidden="true">
 						<circle cx="8" cy="8" r="6.25" />
 						<path d="M8 7.25v4M8 4.9v.1" />
 					</svg>
 				</button>
-				<div class="tip" role="tooltip" id="{scope}-tip-{id}">{@render info()}</div>
+				<div
+					bind:this={tip}
+					class="tip"
+					role="tooltip"
+					id="{scope}-tip-{id}"
+					style:top="{tipTop}px"
+					style:left="{tipLeft}px"
+				>
+					{@render info()}
+				</div>
 			{/if}
 		</div>
 		<span class="spacer"></span>
@@ -185,10 +214,8 @@
 		stroke-linecap: round;
 	}
 	.tip {
-		position: absolute;
-		top: calc(100% + 8px);
-		left: 0;
-		z-index: 30;
+		position: fixed;
+		z-index: 1000;
 		width: max-content;
 		max-width: min(560px, 80vw);
 		padding: 10px 12px;

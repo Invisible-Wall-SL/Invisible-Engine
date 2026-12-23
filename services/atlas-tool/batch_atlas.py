@@ -1898,6 +1898,17 @@ def comfy_upload_image(filename: str, data: bytes) -> str:
     return f"{sub}/{name}" if sub else name
 
 
+# Where Invisible Poser writes a project's pose pictures, INPUT_DIR-relative
+# (`<client>/<project>/input/refs/poses/<pose id>.png` in R2).
+POSE_REF_FOLDER = "refs/poses"
+
+
+def _is_pose_ref(relpath: str) -> bool:
+    rel = str(relpath).replace("\\", "/")
+    rel = rel[len("input/"):] if rel.startswith("input/") else rel
+    return rel.startswith(POSE_REF_FOLDER + "/")
+
+
 def _locate_ref_in_staging(relpath: str) -> Path | None:
     """Resolve a LoadImage `image` value to a real file in the R2-backed
     staging mirror. Region refs take several forms:
@@ -1937,6 +1948,14 @@ def _locate_ref_in_staging(relpath: str) -> Path | None:
     direct = in_project(INPUT_DIR / relpath)
     if direct is None:
         return None
+    # A pose picture keeps its name when Invisible Poser saves the pose again, so
+    # the staged copy may be an older pose: always take the current one from R2.
+    if _is_pose_ref(relpath):
+        fresh = _hydrate_from_r2_by_name(
+            os.path.basename(relpath),
+            r2_key=relpath if relpath.startswith("input/") else f"input/{relpath}")
+        if fresh is not None and fresh.exists():
+            return fresh
     if direct.exists():
         return direct
     # Not on local disk yet. `input/` is mirrored ONCE per process (hydrate's
@@ -1988,7 +2007,7 @@ def _iter_workflow_refs(wf: dict):
             raise RuntimeError(
                 f"Reference image not found: \"{relpath}\". It is wired into a "
                 f"LoadImage node but is missing from staging and could not be "
-                f"pulled from R2. Check the region's shape_ref / style_ref "
+                f"pulled from R2. Check the region's shape_ref / style_ref / pose_ref "
                 f"points at an image that exists in this project (e.g. a "
                 f"sheet_src/ sprite or a refs/ upload), then regenerate."
             )
@@ -2521,6 +2540,20 @@ def build_workflow_blueprint(
     if shape_src and bindings.get("shape_ref"):
         _set_node_input(
             wf, bindings.get("shape_ref"), normalize_shape_ref(shape_src))
+    # The pose picture (Invisible Poser) is a SECOND image with its own region
+    # field: it goes in as it is, never through normalize_shape_ref, and never
+    # falls back to the region's other ref, which is the character. A blueprint
+    # that binds the role cannot run without it, so say so here instead of
+    # letting the graph's baked placeholder fail as a missing file.
+    if bindings.get("pose_ref"):
+        pose_src = str(region.get("pose_ref") or "").strip()
+        if not pose_src:
+            raise RuntimeError(
+                f"Region \"{region.get('name', '')}\" has no pose. This "
+                f"blueprint redraws the reference in a pose picture: open the "
+                f"region's Advanced settings and pick one (saved in Invisible "
+                f"Poser), then render again.")
+        _set_node_input(wf, bindings.get("pose_ref"), pose_src)
 
     # Safety net for a ref LoadImage the author never bound to a role: a path
     # under ComfyUI's `pasted/` or `clipspace/` scratch dirs is a pasted/clipboard

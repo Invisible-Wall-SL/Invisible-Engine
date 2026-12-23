@@ -1,6 +1,7 @@
 # Invisible Poser — a posing dummy for character art
 
-> Status: **P1 built 2026-12-23** (the tool and its picture). P2 and P3 are planned, not built.
+> Status: **P1 and P2 built 2026-12-23** (the tool, its picture, and the Atlas Maker link; the
+> blueprint has not run on a GPU). P3 is planned, not built.
 > State: [status/poser](../status/poser.md). Guide: [tools/poser](../tools/poser.md). Agents:
 > `launcher-studio` (the page), `games-3d` (`engine-3d`, the only package that carries three.js),
 > `atlas-python-tools` (P2). Related: [character-facings-network](character-facings-network.md)
@@ -25,7 +26,7 @@ capability".
    not ([character-facings-network §8](character-facings-network.md)). The poser makes that guide
    on purpose instead of by hand.
 4. **P1 (built):** Invisible Poser, `/poser`. Pose, frame, save the picture, keep poses per project.
-5. **P2 (next):** the Atlas Maker takes a pose picture beside the character reference, and a
+5. **P2 (built):** the Atlas Maker takes a pose picture beside the character reference, and a
    `qwen_character_pose` blueprint uses both.
 6. **P3:** a character's sheet in Invisible Characters names a pose per action and facing.
 
@@ -74,8 +75,13 @@ wrong for a pose. So:
    `TextEncodeQwenImageEditPlus`'s `image2` and a prompt that says "the character of image 1 in
    the pose of image 2". Draft until it has run on a GPU, like the facing blueprint.
 
-Until P2, the picture is used by hand: **Download PNG** or **Copy picture**, then give it to
-Google Flow as a reference, or load it as the second image of a Qwen edit graph on a pod.
+As built: the picker is the region's Advanced dialog (**Pick a pose**), not the card face; the
+pictures are published by the Poser's Save, named by pose id so a region follows a pose that is
+saved again; the atlas-tool re-reads a pose picture from R2 at every render. Current state and
+what is untested: [status/poser](../status/poser.md).
+
+Outside the Atlas Maker the picture is still used by hand: **Download PNG** or **Copy picture**,
+then give it to Google Flow as a reference.
 
 ## 5. P3 — poses on a character's sheet
 

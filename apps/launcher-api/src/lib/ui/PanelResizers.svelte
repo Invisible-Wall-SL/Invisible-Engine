@@ -2,8 +2,8 @@
 	import { onMount } from 'svelte';
 
 	/**
-	 * The SHARED side-panel handles for the editor-family tools (Scene Editor,
-	 * Component Editor): two vertical separators that resize AND collapse the
+	 * The SHARED side-panel handles for every tool with a stage between two panels
+	 * (Scene Editor, Component Editor, Poser): two vertical separators that resize AND collapse the
 	 * left/right panels of a three-column grid, persisting widths and collapsed
 	 * state to localStorage under `storageKey`. One implementation — handle look,
 	 * drag behaviour, collapse and persistence — inherited by every tool that

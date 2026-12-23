@@ -47,7 +47,7 @@ CARD_SEEDS = Path(__file__).resolve().parent / "card_seeds"
 
 # Region (`ADV_FIELDS`) keys that are not card settings: the refs are the card's
 # `inputs`, and the pipeline is the card's own id.
-NON_SETTING_ADV_KEYS = ("pipeline", "style_ref", "shape_ref")
+NON_SETTING_ADV_KEYS = ("pipeline", "style_ref", "shape_ref", "pose_ref")
 
 STATUSES = ("draft", "reviewed")
 INPUT_KEYS = ("prompt", "negative", "reference", "shape", "sourceImage", "mask",
