@@ -14,6 +14,14 @@
 			"types": "./pure.ts",
 			"default": "./pure.ts"
 		},
+		"./poser": {
+			"types": "./src/poser/index.ts",
+			"default": "./src/poser/index.ts"
+		},
+		"./poser-pure": {
+			"types": "./src/pure/poser.ts",
+			"default": "./src/pure/poser.ts"
+		},
 		"./packReveal": {
 			"types": "./src/packReveal/index.ts",
 			"default": "./src/packReveal/index.ts"

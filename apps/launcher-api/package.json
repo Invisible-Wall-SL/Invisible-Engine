@@ -288,6 +288,7 @@
 		"@xyflow/svelte": "^1.7.1",
 		"config-lingui": "workspace:*",
 		"constants-shared": "workspace:*",
+		"engine-3d": "workspace:*",
 		"director-costs": "workspace:*",
 		"drizzle-orm": "0.45.4",
 		"engine-cinematic": "workspace:*",
