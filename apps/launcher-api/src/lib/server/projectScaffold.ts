@@ -137,7 +137,11 @@ const plainHoldAndWinDropped = (jackpots: HoldAndWinTemplateJackpots): string[] 
 
 type SeedLayout = ReturnType<typeof scaffoldLayoutDoc>;
 
-function buildSeeds(client: string, project: string, scenes: SeedLayout, flow: FlowDoc): Seed[] {
+function buildSeeds(
+	client: string,
+	project: string,
+	drawn: { scenes: SeedLayout; flow: FlowDoc } | undefined,
+): Seed[] {
 	const atlasConfig = { version: 1, output_prefix: project };
 	const sheetConfig = { version: 1 };
 	const strings = normalizeDoc({});
@@ -168,6 +172,17 @@ function buildSeeds(client: string, project: string, scenes: SeedLayout, flow: F
 			body: JSON.stringify(strings, null, 2),
 			contentType: 'application/json',
 		},
+		...(drawn ? drawnSeeds(client, project, drawn) : []),
+	];
+}
+
+/** The screens and the starter flow, for every kind that has them. */
+function drawnSeeds(
+	client: string,
+	project: string,
+	{ scenes, flow }: { scenes: SeedLayout; flow: FlowDoc },
+): Seed[] {
+	return [
 		{
 			key: editorDocKey(client, project),
 			body: JSON.stringify(scenes, null, 2),
@@ -386,7 +401,9 @@ export async function scaffoldProject(
 	scenes.scenes = scenes.scenes.filter((scene) => !dropped.includes(scene.id));
 	// The HEAD skips the PUT in the common case; `If-None-Match: *` closes the window between the two,
 	// so an author's first save that lands in it (a re-scaffold of a live project) is never replaced.
-	for (const seed of buildSeeds(client, project, scenes, flow)) {
+	// A pack game has no scenes and no Flow graph, so neither doc is written for it.
+	const drawn = familyOfKind(gameType) !== 'pack';
+	for (const seed of buildSeeds(client, project, drawn ? { scenes, flow } : undefined)) {
 		if (await objectExists(seed.key)) continue;
 		try {
 			await putObjectText(seed.key, seed.body, seed.contentType, { ifNoneMatch: '*' });
@@ -394,7 +411,7 @@ export async function scaffoldProject(
 			if (!(e instanceof ConflictError)) throw e;
 		}
 	}
-	const replaced = await replaceOtherKindDocs(client, project, gameType, scenes, flow);
+	const replaced = drawn ? await replaceOtherKindDocs(client, project, gameType, scenes, flow) : [];
 	// The kind's default Game Config, written through the config store (validated, backed up,
 	// `If-None-Match: *`) so a concurrent first save in `/config` wins rather than being clobbered.
 	// In the split form (`docs/design/bonus-games.md` §1): a lines base game, its coin trigger and one

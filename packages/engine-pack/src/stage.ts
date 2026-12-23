@@ -83,6 +83,10 @@ export interface PackStage {
 	/** The clock stands still: only {@link step} moves the stage (a timeline being scrubbed). */
 	paused: boolean;
 	step(seconds: number): void;
+	/** At once to the carousel, with nothing left over from an opening. */
+	reset(): void;
+	/** The rarity ladder, lowest to highest; for the cards of the next opening. */
+	setRarities(rarities: StageOptions['rarities']): void;
 	/** Fit an object of the stage into a rectangle of the page. */
 	setSlot(name: StageSlot, rect: StageRect): void;
 	/** The tier packs of the carousel, in order, and the one in the middle. */

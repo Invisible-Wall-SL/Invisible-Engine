@@ -42,7 +42,7 @@ import {
 	LINES_PRESET_IDS,
 	resolveGameConfig,
 } from '$lib/server/gameConfigDefaults';
-import { selectableGameKinds } from '$lib/server/gameKinds';
+import { creatableGameKinds } from '$lib/server/gameKinds';
 import { loadDocWithEtag } from '$lib/server/editorStorage';
 import { loadCustomElementFx } from '$lib/server/shaderStorage';
 import { flowFiresTransitionWith } from '$lib/transitionCueFlow';
@@ -194,7 +194,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 	] = await Promise.all([
 		listClients(),
 		clientGrantsOf(locals.user.id),
-		selectableGameKinds(),
+		creatableGameKinds(),
 		accessibleProjectsWithClient(locals.user.id, locals.user.role),
 		listGames(),
 		loadTestServerManifest(),
@@ -396,7 +396,7 @@ export const actions: Actions = {
 			return fail(400, { action: 'create', error: PROJECT_KEY_WORDS });
 		}
 		if (!name) return fail(400, { action: 'create', error: 'Name is required.' });
-		const known = new Set((await selectableGameKinds()).map((k) => k.id));
+		const known = new Set((await creatableGameKinds()).map((k) => k.id));
 		if (rawGameType !== '' && !known.has(rawGameType)) {
 			return fail(400, { action: 'create', error: 'Unknown game kind.' });
 		}

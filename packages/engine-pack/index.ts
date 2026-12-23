@@ -4,9 +4,10 @@
  * same page and stage beside the values an author changes, so what they see is what ships.
  */
 export { default as PackGame } from './src/PackGame.svelte';
-export { ArtCache } from './src/art';
+export { default as OpeningPreview } from './src/OpeningPreview.svelte';
 export { DEMO_FACES } from './src/demoFaces';
 export { MockPackRipBackend, type CardFace, type Scenario } from './src/mockBackend';
 export type * from './src/stage';
 export { themeOf, formatMoney, type PackRipTheme } from './src/theme';
+export { openingTimeline, type OpeningSpan } from './src/timeline';
 export type * from './src/types';

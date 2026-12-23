@@ -27,15 +27,26 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 - **The pack game type** (pack-template PK2, first half): `pack` is a family and a kind; a
   project's Game Config stores the block beside `family: 'pack'` and `/config` edits its shelf and
   rarity ladder ([status/game-config](game-config.md)). The launcher hides the tools a pack game
-  has no use for, and Director has a draft family pack. The published page does not read a
-  project's config yet (PK5), and Game Maker does not create a pack project yet (PK2, second half).
+  has no use for, and Director has a draft family pack. Game Maker and `/admin` create a pack
+  project (kind `pack`, seeded from `pack.json`; no scenes and no Flow). The published page does not
+  read a project's config yet, and Publish refuses a pack project (PK5).
 - **The opening is data** (pack-template PK3a): the block's `reveal` (`game-config`
   `packReveal.ts`) is a preset plus what was changed in its beats (`open`, `ladder`, `cardIn`,
   `flip`, `hold`, `cardOut`, `summary`, and overrides per rarity), and `PackStage2d` plays it. The
   default, "Slice and rise", is the opening as it was: old and new stage stepped side by side gave
   the same positions on 600 frames for a common, rare and legendary card, by hand and in turbo.
   Pack Lab's own `theme.json` uses "Reveal each, then all": every card flies out of the pack, flips,
-  stays, flies off, then they all fly back in together. No editor yet (PK3b): it is JSON.
+  stays, flies off, then they all fly back in together.
+- **The page is a package**, `packages/engine-pack` (`PackGame.svelte`, the stage, the mock, the
+  sounds, the art): `apps/pack-rip` mounts it full screen with its game-server connection, and the
+  launcher mounts it in a panel (it sizes to its container, not the window).
+- **Invisible Pack Lab** (`/packs`, pack-template PK3 and PK3b;
+  [guide](../tools/invisible-pack-lab.md)): the block's shelf, ladder, colours, words and opening
+  beside a live pack. `OpeningPreview.svelte` runs the game's stage on a clock the page holds; it
+  seeks by playing the opening up to that moment unseen, in steps of 1/120 s (0.3 s at worst on a
+  software renderer). `openingTimeline` works out the beats' times from the reveal alone and matches
+  the stage's own phase changes to within one step per beat (six openings, both presets). It saves
+  through Game Config's endpoint and lease. Art slots wait for PK4.
 - **Several cards per pack**: `Opening.cards[]` in the contract, the mock and the proposed wire. A
   tier's demo `cards` says how many the mock deals (Pack Lab: 3, 4, 5, 5, 6), sharing the cards'
   part of the budget in steps of five cents, so amounts show cents when they have them. The result shows the
@@ -43,7 +54,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 - **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
   split into cards + 1–3 won packs of a strictly higher tier (the top tier wins none), scenarios Random / Single
   card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
-- **Stage** (`apps/pack-rip/src/stage2d.ts`, `PackStage2d`, behind the `PackStage` interface of
+- **Stage** (`packages/engine-pack/src/stage2d.ts`, `PackStage2d`, behind the `PackStage` interface of
   `stage.ts`): every pack is a `PackMesh` and every card a `CardMesh` from `pixi-svelte/packReveal`,
   in one transparent Pixi canvas. The tier carousel (drag, coast, snap; the packs swing with the
   drag and turn under the pointer, so the foil's shine moves); the pack on offer is the same mesh
@@ -68,10 +79,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Open items
 
-0. The authoring tools: [pack-template](../design/pack-template.md): Game Maker creating a pack
-   project (rest of PK2), Invisible Pack Lab (PK3), the opening as an authorable sequence of beats
-   (PK3a, PK3b; the owner's answers of 2026-12-23 are in the plan §6: several cards per pack, each revealed alone and then all together),
-   art through the chain (PK4), the `pack` runtime and Publish (PK5), words and sound (PK6).
+0. The authoring tools ([pack-template](../design/pack-template.md)), what is left: art through the chain (PK4), the `pack` runtime and Publish (PK5), words and sound (PK6).
 1. Where the app lives long term: its own repo vs here (asked the owner).
 2. Real art: wrapper images per tier, card back, wildcard back. The painted stand-ins are
    placeholders; the pack's look depends heavily on the wrapper art.
@@ -85,6 +93,11 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
+- **2026-12-23 — Invisible Pack Lab (pack-template PK2 second half, PK3, PK3b).** Game Maker creates
+  a pack project; the page moved into `packages/engine-pack`; `/packs` edits the pack beside a live
+  opening with a timeline. Gate: `check:pack-lab`. Checked in headless Chromium at 1600×1000: scrub,
+  edit a beat, a rarity's own beat, play, the game in the panel, the phone shape. Saving was not
+  tried against a real project (it is Game Config's own save path).
 - **2026-12-23 — the pack game type (pack-template PK2, first half).** The `pack` family and kind
   in every family list, the block stored in the Game Config, the Pack game section of `/config`,
   the tools a pack project is shown, Director's draft family pack. A pack config is refused by

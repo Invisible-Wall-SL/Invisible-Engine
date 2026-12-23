@@ -6,14 +6,15 @@
  *
  *  1. THE LIST. Every id `FAMILY_TOOLS` names is a real tool, every family has a row, and slot and
  *     match-3 hide only the family tools: Invisible Characters (arcade-only, P10.11), Invisible
- *     Model Viewer (arcade-only: a 3D game is an arcade game, 3d-games.md) and Invisible Card
- *     Library (card-only, card-games.md C4). Every Director adapter tool maps to a real launcher
+ *     Model Viewer (arcade-only: a 3D game is an arcade game, 3d-games.md), Invisible Card
+ *     Library (card-only, card-games.md C4) and Invisible Pack Lab (pack-only, pack-template.md
+ *     PK3). Every Director adapter tool maps to a real launcher
  *     tool.
  *  2. THE MANIFEST. The REAL `(app)/+layout.server.ts` load, for every role: a slot project, a
  *     project with no recorded kind and the shared `cloud` scope get `manifestForRole` without
- *     Invisible Characters and Invisible Card Library — the list from before those tools existed,
+ *     Invisible Characters, Card Library and Pack Lab — the list from before those tools existed,
  *     pinned by name; a match-3 project the same; an arcade project the role's whole manifest minus
- *     Symbols, Win Text and Card Library. A tool
+ *     Symbols, Win Text, Card Library and Pack Lab. A tool
  *     page's `?project=` decides the family before the page syncs it into the session, and the
  *     load reads it TRACKED (the event has no `untrack`), so a client-side hop to another
  *     project's `?project=` re-runs it. Onboarding keeps the role's whole manifest. Invisible Model
@@ -23,7 +24,7 @@
  *     a path under it) shows the notice, naming the project, and not the page; a slot project, and
  *     any tool the family uses, render the page untouched. `/characters` is the notice for a slot
  *     or match-3 project and the page for an arcade one; `/cards` the notice for a slot, match-3 or
- *     arcade project. `/models` on an arcade project with no 3D world is the "is for 3D games"
+ *     arcade project; `/packs` the notice for every family but pack. `/models` on an arcade project with no 3D world is the "is for 3D games"
  *     notice, and the page on a 3D one.
  *  4. DIRECTOR'S GATE. The REAL `director/gate.ts` refuses an op on a tool the project's family
  *     does not use (`not_for_family`) and runs the same op for a slot project. No Director op
@@ -101,16 +102,25 @@ check('1. the slot family hides only the family tools', FAMILY_TOOLS.slot, [
 	'characters',
 	'models',
 	'cards',
+	'packs',
 ]);
 check('1. match-3 hides only the family tools', FAMILY_TOOLS.match3, [
 	'characters',
 	'models',
 	'cards',
+	'packs',
 ]);
 check(
-	'1. arcade hides Symbols, Win Text and Card Library (§6.5)',
+	'1. arcade hides Symbols, Win Text, Card Library and Pack Lab (§6.5)',
 	[...FAMILY_TOOLS.arcade].sort(),
-	['cards', 'symbols', 'winText'],
+	['cards', 'packs', 'symbols', 'winText'],
+);
+check(
+	'1. Invisible Pack Lab is hidden from every family but pack',
+	Object.entries(FAMILY_TOOLS)
+		.filter(([, hidden]) => !hidden.includes('packs'))
+		.map(([family]) => family),
+	['pack'],
 );
 
 // The real `projectFamily`, read before `projects.ts` is faked (a query makes it another module).
@@ -213,9 +223,9 @@ const BEFORE_CHARACTERS = new Set([
 	'profiler',
 ]);
 check(
-	'2. the registry is the pre-P10.11 list plus Invisible Characters, Model Viewer and Card Library',
+	'2. the registry is the pre-P10.11 list plus Invisible Characters, Model Viewer, Card Library and Pack Lab',
 	Object.keys(TOOLS).sort(),
-	[...BEFORE_CHARACTERS, 'characters', 'models', 'cards'].sort(),
+	[...BEFORE_CHARACTERS, 'characters', 'models', 'cards', 'packs'].sort(),
 );
 for (const role of ROLES) {
 	const all = ids(manifestForRole(role));
@@ -228,6 +238,11 @@ for (const role of ROLES) {
 	check(
 		`2. ${role}: holds Invisible Card Library exactly when it holds Game Config`,
 		all.includes('cards'),
+		all.includes('gameConfig'),
+	);
+	check(
+		`2. ${role}: holds Invisible Pack Lab exactly when it holds Game Config`,
+		all.includes('packs'),
 		all.includes('gameConfig'),
 	);
 	for (const [key, family] of [
@@ -247,14 +262,14 @@ for (const role of ROLES) {
 	}
 	const arcade = await loadFor(role, 'catcher');
 	check(
-		`2. ${role}, a 2D arcade project: the manifest without Symbols, Win Text, Card Library and Model Viewer`,
+		`2. ${role}, a 2D arcade project: the manifest without Symbols, Win Text, Card Library, Pack Lab and Model Viewer`,
 		ids(arcade.tools),
-		all.filter((id) => !['symbols', 'winText', 'cards', 'models'].includes(id)),
+		all.filter((id) => !['symbols', 'winText', 'cards', 'packs', 'models'].includes(id)),
 	);
 	check(
-		`2. ${role}, a 3D arcade project: the manifest without Symbols, Win Text and Card Library`,
+		`2. ${role}, a 3D arcade project: the manifest without Symbols, Win Text, Card Library and Pack Lab`,
 		ids((await loadFor(role, 'arena')).tools),
-		all.filter((id) => !['symbols', 'winText', 'cards'].includes(id)),
+		all.filter((id) => !['symbols', 'winText', 'cards', 'packs'].includes(id)),
 	);
 	check(
 		`2. ${role}, an arcade project: Invisible Characters when the role has it`,
@@ -356,6 +371,25 @@ try {
 			);
 			check(`3. ${family} ${path}: not the tool`, body.includes(PAGE), false);
 		}
+	}
+	for (const family of ['slot', 'match3', 'arcade', 'card'] as const) {
+		const body = renderAt('/packs', family);
+		check(
+			`3. ${family} /packs: the notice, not the tool`,
+			[
+				body.includes(`Invisible Pack Lab is not used by ${FAMILY_LABELS[family]} games`),
+				body.includes(PAGE),
+			],
+			[true, false],
+		);
+	}
+	for (const path of ['/packs', '/config']) {
+		const body = renderAt(path, 'pack');
+		check(
+			`3. pack ${path}: the page, no notice`,
+			[body.includes(PAGE), body.includes('not used by')],
+			[true, false],
+		);
 	}
 	for (const path of ['/cards', '/config']) {
 		const body = renderAt(path, 'card');

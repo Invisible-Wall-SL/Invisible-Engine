@@ -1,12 +1,18 @@
 import {
 	PACK_FOILS,
 	PACK_LIMITS,
+	PACK_COLOR_KEYS,
+	PACK_WORD_KEYS,
 	normalizePack,
 	packDraft,
 	type GameConfigDoc,
+	type PackBeat,
 	type PackBlock,
+	type PackCardBeat,
 	type PackFoil,
+	type PackPresetId,
 	type PackRarity,
+	type PackReveal,
 	type PackTierDef,
 } from 'game-config';
 
@@ -41,7 +47,7 @@ export function setPackText(doc: GameConfigDoc, field: PackTextField, value: str
 	});
 }
 
-export type PackTierField = 'name' | 'price' | 'color' | 'tagline';
+export type PackTierField = 'name' | 'price' | 'color' | 'tagline' | 'cards';
 
 export function setPackTier(
 	doc: GameConfigDoc,
@@ -55,6 +61,9 @@ export function setPackTier(
 		if (field === 'price') {
 			const price = above0(value);
 			if (price !== undefined) tier.price = price;
+		} else if (field === 'cards') {
+			const cards = Math.round(Number(value));
+			if (cards >= 1) tier.cards = Math.min(PACK_LIMITS.cards, cards);
 		} else if (field === 'tagline') {
 			if (value.trim()) tier.tagline = value;
 			else delete tier.tagline;
@@ -130,5 +139,78 @@ export function addPackRarity(doc: GameConfigDoc): void {
 export function removePackRarity(doc: GameConfigDoc, index: number): void {
 	edit(doc, (draft) => {
 		if (draft.rarities.length > 1) draft.rarities.splice(index, 1);
+	});
+}
+
+export function setPackColor(
+	doc: GameConfigDoc,
+	key: (typeof PACK_COLOR_KEYS)[number],
+	value: string,
+): void {
+	edit(doc, (draft) => {
+		draft.colors = { ...draft.colors, [key]: value };
+	});
+}
+
+export function setPackWord(
+	doc: GameConfigDoc,
+	key: (typeof PACK_WORD_KEYS)[number],
+	value: string,
+): void {
+	if (!value.trim()) return;
+	edit(doc, (draft) => {
+		draft.words = { ...draft.words, [key]: value };
+	});
+}
+
+/** Start the opening from a preset. What was changed on the one before it goes. */
+export function setRevealPreset(doc: GameConfigDoc, preset: PackPresetId): void {
+	edit(doc, (draft) => {
+		draft.reveal = { preset };
+	});
+}
+
+export function setRevealOrder(doc: GameConfigDoc, order: PackReveal['order']): void {
+	edit(doc, (draft) => {
+		draft.reveal = { ...draft.reveal, order };
+	});
+}
+
+/** One value of a beat: for every card, or with `rarity` only for the cards of that rarity. */
+export function setRevealValue(
+	doc: GameConfigDoc,
+	beat: PackBeat,
+	field: string,
+	value: string | number | boolean,
+	rarity?: string,
+): void {
+	edit(doc, (draft) => {
+		const reveal = draft.reveal;
+		if (!rarity) {
+			draft.reveal = { ...reveal, [beat]: { ...reveal[beat], [field]: value } };
+			return;
+		}
+		const own = reveal.rarities?.[rarity] ?? {};
+		draft.reveal = {
+			...reveal,
+			rarities: {
+				...reveal.rarities,
+				[rarity]: { ...own, [beat]: { ...own[beat as PackCardBeat], [field]: value } },
+			},
+		};
+	});
+}
+
+/** A beat back to what the preset plays (or, for a rarity, to what every card plays). */
+export function resetRevealBeat(doc: GameConfigDoc, beat: PackBeat, rarity?: string): void {
+	edit(doc, (draft) => {
+		const reveal = { ...draft.reveal };
+		if (!rarity) delete reveal[beat];
+		else if (reveal.rarities?.[rarity]) {
+			const own = { ...reveal.rarities[rarity] };
+			delete own[beat as PackCardBeat];
+			reveal.rarities = { ...reveal.rarities, [rarity]: own };
+		}
+		draft.reveal = reveal;
 	});
 }

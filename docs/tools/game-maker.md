@@ -52,7 +52,7 @@ overlay add-on.
 2. Pick a **Client** from the dropdown, or leave it **Unassigned**.
 3. Pick a **Game type**. The list is the same union the `/admin` create-project
    action offers — the built-in scene sets (`lines`, `ways`, `cluster`,
-   `scatter`, `holdAndWin`, `match3`, `arcade`, `card`) plus any author-created custom kinds. The game type seeds
+   `scatter`, `holdAndWin`, `match3`, `arcade`, `card`, `pack`) plus any author-created custom kinds. The game type seeds
    the project's starting layout template. There is no **Book of** game type: a Book-of game is a
    **Lines** game with the expanding symbol.
    - **Lines** shows a **Preset** dropdown: _None — the lines template_ (the default) or **Book of
@@ -137,6 +137,7 @@ overlay add-on.
      Server it is dealt by the mock of the partner's wire (enhancements drawn, dials and beams
      shown) with nothing to set up: its authoring links at once, its players from its next
      **Publish**.
+
    - **Match-3** shows a **Who decides the result?** dropdown, with one line under it describing
      the choice. It starts on **Free play (rules)**:
      - **Free play (rules)** — _The game's own rules, no wallet._ (below).
@@ -169,6 +170,7 @@ overlay add-on.
      Its starter Flow sets the moves when a board lands, spends one per accepted swap and locks the
      board when the round ends. It plays in the authoring preview against the test server's match-3
      mock; publishing it is refused (see below).
+
    - **Arcade** asks nothing more: an arcade game is always free play, decided by its own rules —
      no stake, no balance, no wins in money. You get a playable sample, _Salmon Run_: a salmon
      swims along the bottom of the river, steered with the arrow keys or **A** / **D**; bears and
@@ -186,6 +188,10 @@ overlay add-on.
      **Salmon**, **Bear**, **Hook** and **Fish (placeholder)**, flat coloured shapes — are the
      project's own; re-skin them in the Component Editor. It plays in the authoring preview;
      publishing it is refused (see below).
+   - **Pack** asks nothing more: a pack-opening game such as Pack Lab. You get five price tiers, five
+     rarities and the "Reveal each, then all" opening, edited in
+     [Invisible Pack Lab](invisible-pack-lab.md). It has no scenes and no Flow, because the game draws
+     its own page, and publishing it is refused until its runtime ships.
    - **Card** asks nothing more: a card game is a duel against the device, always free play. You get
      a playable sample, _Ember and Grove_: 24 invented cards and two 15-card decks (one for the
      player, one for the device at `normal`), in [Game Config → Card game](game-config.md) (the
@@ -925,7 +931,7 @@ graduate later; its R2 authoring data carries over.
   scaffold seeded it (2026-10-01) can be in this state; Publish warns **⚠ dealt plain lines**. Open [Game Config](/docs/game-config), press
   **Save** (or **Reset to preset**), then **Publish**.
 - **Hold and Win coins show only their value, no art (`[game-config] … no entry in the symbol
-  map`).** — The project's Symbols doc does not bind its coin and special symbols. Projects
+map`).** — The project's Symbols doc does not bind its coin and special symbols. Projects
   created before the scaffold seeded them (2026-10-01) have no such doc: ask an admin to
   **Rescaffold** the project in `/admin` (it writes the bindings only if the project has no
   symbols doc yet), or bind each symbol in [Symbols](/docs/symbols-state-machine); then **Publish**.

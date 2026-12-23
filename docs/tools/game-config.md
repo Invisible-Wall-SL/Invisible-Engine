@@ -512,16 +512,17 @@ has no family control at all. Three more families exist
   only when it departs from its default:
   - **Title**, **Line under the title**, **Currency** (a three-letter code, EUR) and **Locale**
     (en-IE), which set how prices are written.
-  - **Shelf**: one row per price tier of pack, cheapest first: its name, price, colour and
-    tagline. **Add a tier** adds one at twice the dearest price; the last tier cannot be removed.
+  - **Shelf**: one row per price tier of pack, cheapest first: its name, price, colour, tagline
+    and **Cards** (how many a pack holds in demo play; the game server decides the real number). **Add a tier** adds one at twice the dearest price; the last tier cannot be removed.
     Every tier needs its own price, because a won pack is always of a dearer tier. Where the game
     server sends a tier's price, the server's price wins.
   - **Rarity ladder**: one row per rarity, lowest first: its label, colour, **Foil** (none,
     glitter, metal, holo: what the card's face shines with) and **Glow** (0 to 1, how strongly the
     card's back glows).
   - A field left empty or given a value that cannot be used (a price of 0) keeps what it had.
-  - The wrapper art, card back, page colours, words and demo odds are in **Raw JSON** until
-    Invisible Pack Lab ships.
+  - The opening, the page colours and the words are edited in
+    [Invisible Pack Lab](invisible-pack-lab.md), beside a live pack (this section links to it). The
+    wrapper art, card back and demo odds are in **Raw JSON**.
 - **Card game** — the duel's rules
   ([card-games.md](../design/card-games.md)). Each number is stored only when it departs from its
   default:

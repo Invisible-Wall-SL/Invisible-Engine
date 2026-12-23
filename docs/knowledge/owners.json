@@ -13,6 +13,7 @@
 		"characters": ["arcade-games"],
 		"models": ["launcher-studio", "games-3d"],
 		"cards": ["card-games"],
+		"packs": ["launcher-studio", "engine-pixi-svelte"],
 		"editor": ["invisible-components"],
 		"ftpBrowser": ["invisible-ftp-browser"],
 		"storybook": ["engine-pixi-svelte"],

@@ -8,6 +8,7 @@ import { Application, Container, Sprite, Texture } from 'pixi.js';
 import { CardMesh, LightBurst, PackMesh, type FoilStyle } from 'pixi-svelte/packReveal';
 import { Sparks, defaultSparkTexture } from 'pixi-svelte/packReveal/sparks';
 
+import { SLICE_DONE, STAGE_SECONDS } from './timeline';
 import type {
 	PackStage,
 	RipRequest,
@@ -31,18 +32,9 @@ const PACK_H = 528;
 const CARD_W = 255;
 const CARD_H = 361;
 const CARD_IN_PACK = 0.86;
-const SLICE_DONE = 0.8;
 const SLICE_KEEP = 0.4;
 /** How long a card that rises spends leaving the pack; the rest of its beat it settles. */
 const RISE_SHARE = 0.6 / 1.15;
-/** Beats the page does not author: the pack's arrival, its change of wrapper and the cut itself. */
-const SECONDS = {
-	enter: 0.6,
-	unmask: 0.9,
-	autoSlice: 0.4,
-	finishCut: 0.14,
-};
-
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
@@ -289,7 +281,7 @@ export class PackStage2d implements PackStage {
 	private readonly sparks = new Sparks(this.sparkLayer);
 	private readonly flashSprite = new Sprite(Texture.WHITE);
 	private readonly spark = defaultSparkTexture();
-	private readonly looks: Look[];
+	private looks: Look[] = [];
 	reveal: ResolvedPackReveal;
 	private readonly slots = new Map<string, StageRect>();
 	private readonly tilt = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, idle: 9 };
@@ -335,13 +327,7 @@ export class PackStage2d implements PackStage {
 		host: HTMLElement,
 		private readonly options: StageOptions,
 	) {
-		this.looks = options.rarities.map((r, i) => ({
-			id: r.id,
-			tint: hex(r.color),
-			tintAmount: i === 0 ? 0.25 : 0.75,
-			glow: r.glow,
-			foil: r.foil,
-		}));
+		this.setRarities(options.rarities);
 		this.reveal = options.reveal;
 		this.canvas = app.canvas;
 		this.canvas.style.cssText =
@@ -367,6 +353,16 @@ export class PackStage2d implements PackStage {
 
 	/* ───────────── host API ───────────── */
 
+	setRarities(rarities: StageOptions['rarities']): void {
+		this.looks = rarities.map((r, i) => ({
+			id: r.id,
+			tint: hex(r.color),
+			tintAmount: i === 0 ? 0.25 : 0.75,
+			glow: r.glow,
+			foil: r.foil,
+		}));
+	}
+
 	setSlot(name: StageSlot, rect: StageRect): void {
 		this.slots.set(name, rect);
 	}
@@ -377,6 +373,28 @@ export class PackStage2d implements PackStage {
 		this.shelfPos = this.shelfTo = this.shelfNear = index;
 		this.shelfVel = 0;
 		this.layoutShelf(true);
+	}
+
+	reset(): void {
+		this.finishPlay();
+		this.sparks.trailAt(0, 0, false, this.spark, 0xffffff);
+		this.sparks.clear();
+		if (this.hero && !this.heroFromShelf) this.hero.dispose();
+		else if (this.hero) {
+			this.hero.mend();
+			this.hero.unmask = -1;
+		}
+		this.hero = undefined;
+		for (const item of [...this.cards, ...this.gone, ...this.bonus, ...this.leaving])
+			item.dispose();
+		this.cards = [];
+		this.gone.length = this.leaving.length = 0;
+		this.bonus = [];
+		this.request = undefined;
+		this.at = this.flash = this.shake = this.clock = this.away = 0;
+		this.mode = 'shelf';
+		this.layoutShelf(true);
+		this.setPhase('idle');
 	}
 
 	showShelf(): void {
@@ -871,7 +889,7 @@ export class PackStage2d implements PackStage {
 	private stepUnmask(item: PackItem, dt: number): void {
 		if (item.unmask < 0) return;
 		const before = item.unmask;
-		item.unmask += dt / SECONDS.unmask;
+		item.unmask += dt / STAGE_SECONDS.unmask;
 		const k = clamp01(item.unmask);
 		if (before < 0.5 && item.unmask >= 0.5 && item.unmaskTo) {
 			item.wear(item.unmaskTo);
@@ -995,7 +1013,7 @@ export class PackStage2d implements PackStage {
 			case 'enter': {
 				if (!hero) break;
 				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6, 0.7);
-				if (this.t < SECONDS.enter || !this.request) break;
+				if (this.t < STAGE_SECONDS.enter || !this.request) break;
 				if (this.request.unmask && hero.id !== this.request.pack.id) {
 					hero.unmask = 0;
 					hero.unmaskTo = this.request.pack;
@@ -1006,7 +1024,7 @@ export class PackStage2d implements PackStage {
 			case 'unmask': {
 				if (!hero) break;
 				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.5, 0.8, PACK_H * home.s * 2.6);
-				if (this.t >= SECONDS.unmask + 0.3) this.arm();
+				if (this.t >= STAGE_SECONDS.unmask + 0.3) this.arm();
 				break;
 			}
 			case 'armed': {
@@ -1014,19 +1032,20 @@ export class PackStage2d implements PackStage {
 				this.setGlow(hero.pose.x, hero.pose.y, tier, 0.34, 0.6, PACK_H * home.s * 2.6, 0.7);
 				hero.offset.rz += Math.sin(this.clock * 0.9) * 0.02;
 				if (this.finishing) {
-					const k = clamp01(this.t / SECONDS.finishCut);
+					const k = clamp01(this.t / STAGE_SECONDS.finishCut);
 					this.cutFrom *= 1 - k;
 					this.cutTo += (1 - this.cutTo) * k;
 				} else {
 					const { by } = this.reveal.open;
-					if ((this.auto || by === 'auto') && !this.autoCut && this.t > 0.45) this.autoCut = true;
+					if ((this.auto || by === 'auto') && !this.autoCut && this.t > STAGE_SECONDS.armed)
+						this.autoCut = true;
 					if (this.autoCut && by === 'tap') {
 						this.tear();
 						break;
 					}
 					if (this.autoCut) {
 						this.cutFrom = 0;
-						this.cutTo = Math.min(1, this.cutTo + dt / SECONDS.autoSlice);
+						this.cutTo = Math.min(1, this.cutTo + dt / STAGE_SECONDS.autoSlice);
 						const at = this.mouth(hero);
 						this.sparks.trailAt(
 							at.x + (this.cutTo - 0.5) * PACK_W * hero.pose.s,
@@ -1045,7 +1064,8 @@ export class PackStage2d implements PackStage {
 				}
 				hero.mesh.setSlice(1, this.cutFrom, this.cutTo);
 				const span = this.cutTo - this.cutFrom;
-				if (span >= SLICE_DONE || (this.finishing && this.t >= SECONDS.finishCut)) this.tear();
+				if (span >= SLICE_DONE || (this.finishing && this.t >= STAGE_SECONDS.finishCut))
+					this.tear();
 				break;
 			}
 			case 'tearing': {
@@ -1105,7 +1125,7 @@ export class PackStage2d implements PackStage {
 					0.5 + 0.1 * step,
 				);
 				this.light.color = mixColor(this.light.color, look?.tint ?? tier, 0.35);
-				if (this.t >= (rank + 1) * beats.ladder.seconds + 0.1) this.cardIn();
+				if (this.t >= (rank + 1) * beats.ladder.seconds + STAGE_SECONDS.ladderTail) this.cardIn();
 				break;
 			}
 			case 'rising': {
