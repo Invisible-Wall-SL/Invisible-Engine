@@ -38,6 +38,12 @@ model by hand (download or copy); the Atlas Maker does not take it yet (P2).
 
 ## Recent changes
 
+- 2026-12-23 — **Side bars resize and hide** like the editors' (`$lib/ui/PanelResizers`, moved out
+  of `(app)/editor`; widths under `iw-poser-panels`), and they no longer scroll sideways: the cause
+  was `SectionCard`'s hidden tooltip (absolute, up to 560 px) widening a 280 px scrolling panel, so
+  the tooltip is now `position: fixed` and placed on open, as `InfoTip` already was. The stage frame
+  keeps the picture's shape when the stage gets narrow. Checked on the real page in a harness, not
+  yet on the deployed launcher.
 - 2026-12-23 — **P1 built.** Owner request from the ComfyUI stream "Build With Us: 2D Animated
   Sprites"; the owner chose our own poser over a ComfyUI pose node so the picture also works in
   Google Flow.
