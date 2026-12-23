@@ -90,6 +90,7 @@ export const PIPELINE_AREAS = [
 	'models',
 	'pipelineBugs',
 	'pipelineChanges',
+	'poser',
 	'profiler',
 	'spineViewer',
 	'rigger',
