@@ -10,10 +10,10 @@ import {
 	bindsFxParam,
 	drivableFxParams,
 	nodeFxParamValues,
+	nodeParams,
 	placedFxParamValues,
 	setsFxParams,
 } from './fxNodeParams';
-import { resolveEffect } from './registerEffects';
 import type { EffectNode, LayoutNode, ValueBinding } from './types';
 
 /**
@@ -43,7 +43,7 @@ export interface NodeFold {
 }
 
 /**
- * The placed effect's parameters, when `node` is an effect that sets one itself (`setsFxParams`)
+ * A placed effect's (or a coded part's) parameters, when `node` sets one itself (`setsFxParams`)
  * and declares parameters, or that one of its own bindings or a timeline channel (`timeline`, the
  * node actor's bindings) drives and that declares a parameter a node can drive; `undefined`
  * otherwise, and then nothing extra runs for the node (parity).
@@ -53,10 +53,9 @@ export function fxParamsDriven(
 	own: readonly ValueBinding[] | undefined,
 	timeline: readonly ValueBinding[],
 ): readonly EffectParam[] | undefined {
-	if (node.kind !== 'effect') return undefined;
 	const placed = setsFxParams(node);
 	if (!placed && !bindsFxParam(own) && !bindsFxParam(timeline)) return undefined;
-	const params = resolveEffect(node.effectId)?.params;
+	const params = nodeParams(node);
 	if (!params?.length) return undefined;
 	return placed || drivableFxParams(params).length ? params : undefined;
 }

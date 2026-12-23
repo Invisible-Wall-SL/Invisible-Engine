@@ -253,6 +253,9 @@ export const PART_NEEDS: Record<string, PartNeeds> = {
 	HoldAndWinWheelPart: none,
 	// Its art is the instance's image params and the card faces Flow hands it.
 	PackRevealPart: none,
+	// Their art is the instance's image params.
+	FoilCardPart: none,
+	FoilPackPart: none,
 	RespinCellTiles: none,
 	RespinLockedRows: none,
 	LineOverlayPart: none,

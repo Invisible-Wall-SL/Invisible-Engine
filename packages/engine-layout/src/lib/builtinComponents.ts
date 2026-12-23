@@ -23,6 +23,7 @@ import {
 import { kindCapabilities, type KindCapabilityConfig } from './kindCapabilities';
 import { POT_SKIN_PARAMS } from './potSkin';
 import { WHEEL_SKIN_PARAMS } from './wheelSkin';
+import { FOIL_CARD_PARAMS, FOIL_PACK_PARAMS } from './foilLook';
 import { PACK_REVEAL_DEFAULTS, PACK_REVEAL_PARAMS } from './packRevealLook';
 import {
 	SM_ANY_STATE,
@@ -3304,6 +3305,61 @@ export const PACK_REVEAL_DEF: ComponentDef = {
 	params: PACK_REVEAL_PARAMS,
 };
 
+/**
+ * THE FOIL CARD (`docs/design/pack-template.md` S1): one 3D card with a face, a back and a foil. It
+ * plays nothing by itself: a project's copy animates it with timelines and a state machine, on the
+ * card's keyable parameters (`FOIL_CARD_KEYS`), beside whatever nodes the author adds to it.
+ */
+export const FOIL_CARD_DEF: ComponentDef = {
+	id: 'foilCard',
+	name: 'Foil Card',
+	version: 1,
+	scope: 'shared',
+	category: 'overlay',
+	root: {
+		id: 'foilCard-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			codedPart(
+				'foilCard-card',
+				'Card',
+				'FoilCardPart',
+				PACK_REVEAL_DEFAULTS.cardWidth,
+				PACK_REVEAL_DEFAULTS.cardHeight,
+			),
+		],
+	},
+	params: FOIL_CARD_PARAMS,
+};
+
+/** THE FOIL PACK (`docs/design/pack-template.md` S1): the wrapper that is cut, torn and lit from
+ *  inside, animated as the {@link FOIL_CARD_DEF} is, on `FOIL_PACK_KEYS`. */
+export const FOIL_PACK_DEF: ComponentDef = {
+	id: 'foilPack',
+	name: 'Foil Pack',
+	version: 1,
+	scope: 'shared',
+	category: 'overlay',
+	root: {
+		id: 'foilPack-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			codedPart(
+				'foilPack-pack',
+				'Pack',
+				'FoilPackPart',
+				PACK_REVEAL_DEFAULTS.packWidth,
+				PACK_REVEAL_DEFAULTS.packHeight,
+			),
+		],
+	},
+	params: FOIL_PACK_PARAMS,
+};
+
 /** The coded wheel's radius (`HoldAndWinWheelPart`'s default), what the Prize Wheel is drawn at. */
 const WHEEL_RADIUS = 220;
 const WHEEL_SIZE = WHEEL_RADIUS * 2;
@@ -4348,6 +4404,8 @@ export const RUNTIME_BUILTIN_COMPONENTS: ComponentDef[] = [
 	SEGMENTED_COUNTER_SEGMENT_DEF,
 	...HOLD_AND_WIN_COMPONENTS,
 	PACK_REVEAL_DEF,
+	FOIL_CARD_DEF,
+	FOIL_PACK_DEF,
 ];
 
 /** Every built-in component def a layout doc can place (what a publish bakes copies of); the

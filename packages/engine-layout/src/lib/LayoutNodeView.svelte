@@ -404,6 +404,10 @@
 		node.kind === 'container' && node.children.length > 0 ? { skin: authoredChildren } : {},
 	);
 
+	// A coded part with keyable parameters (`CODED_PART_PARAMS`) reads what drives them here; any
+	// other part gets no such prop.
+	const boundDrive = fxParamValues ? { driven: fxParamValues } : {};
+
 	// Effective position — `screenAnchor` pins a `canvas`-space node to a window edge (x/y
 	// then act as an offset from that edge); every other space uses x/y verbatim. Shared with
 	// the editor via `anchoredPosition` so the two surfaces cannot disagree about where a node
@@ -1365,7 +1369,7 @@
 								{...boundSkin}
 							/>
 						{:else}
-							<Bound {transform} {...node.bind?.props ?? {}} {...boundSkin} />
+							<Bound {transform} {...node.bind?.props ?? {}} {...boundSkin} {...boundDrive} />
 						{/if}
 					{/key}
 				{/if}

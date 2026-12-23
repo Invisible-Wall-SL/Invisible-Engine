@@ -6,7 +6,7 @@ import {
 } from 'constants-shared/elementFx';
 import type { EffectParam } from 'engine-fx';
 
-import { drivableFxParams, fxParamChannel, fxParamOfChannel } from './fxNodeParams';
+import { drivableFxParams, fxParamChannel, fxParamOfChannel, nodeParams } from './fxNodeParams';
 import type { CinematicCast, CinematicDoc, LayoutNode, Scene, ValueBinding } from './types';
 
 /**
@@ -48,8 +48,8 @@ const TRANSFORM = NODE_ACTOR_CHANNELS.filter(
 /**
  * The channels a node of `kind` honours — the same reach as its value bindings: `tint` where the
  * node draws a tinted texture, `frame` on a flipbook's own clip, `fill` where a reveal mask exists,
- * `text` on a text node, and on an effect node one `fx:<id>` per number or bool parameter of the
- * placed effect (`fxParams`, its `EffectDoc.params`).
+ * `text` on a text node, and one `fx:<id>` per number or bool parameter the node declares
+ * (`fxParams`, its `nodeParams`: a placed effect's, or a coded part's).
  */
 export function nodeActorChannelsForKind(
 	kind: LayoutNode['kind'],
@@ -60,7 +60,7 @@ export function nodeActorChannelsForKind(
 	if (kind === 'rect') return [...TRANSFORM, 'fill'];
 	if (kind === 'text') return [...TRANSFORM, 'text'];
 	if (kind === 'spine') return [...TRANSFORM, 'animTime'];
-	if (kind === 'effect')
+	if (kind === 'effect' || kind === 'container')
 		return [...TRANSFORM, ...drivableFxParams(fxParams).map((p) => fxParamChannel(p.id))];
 	return [...TRANSFORM];
 }
@@ -267,7 +267,7 @@ export function validateNodeActors(
 		}
 		const effect = node.kind === 'effect' ? effects(node.effectId) : undefined;
 		const allowed = new Set<string>([
-			...nodeActorChannelsForKind(node.kind, effect?.params),
+			...nodeActorChannelsForKind(node.kind, effect ? effect.params : nodeParams(node)),
 			...elementFxChannels(keyableElementFxEntries(node)),
 		]);
 		for (const channel of keyedNodeChannels(tracks)) {

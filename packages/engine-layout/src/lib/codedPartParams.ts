@@ -1,0 +1,54 @@
+import type { EffectParam } from 'engine-fx';
+
+/**
+ * CODED PARTS WITH KEYABLE PARAMETERS (`docs/design/pack-template.md` S1). A coded part (a `bind`
+ * node) listed here is animated like a placed effect: its parameters take `fx:<id>` timeline channels
+ * and `fxParam` value bindings, rest at the node's own `bind.props`, and reach the part as one
+ * `driven` getter it reads every frame. So a component's timelines and state machine pose it, and it
+ * holds no sequence of its own.
+ */
+const number = (
+	id: string,
+	rest: number,
+	min: number,
+	max: number,
+	note: string,
+): EffectParam & { default: number } => ({
+	id,
+	kind: 'number',
+	default: rest,
+	min,
+	max,
+	note,
+	drives: [],
+});
+
+const POSE = [
+	number('tiltX', 0, -90, 90, 'Leans the top toward or away from the player, in degrees.'),
+	number('tiltY', 0, -90, 90, 'Turns the sides toward or away from the player, in degrees.'),
+	number('lift', 0, -400, 800, 'Brings it closer to the player, in pixels.'),
+];
+
+/** The Foil Card's: 0 degrees of `flip` is the face, 180 the back. */
+export const FOIL_CARD_KEYS = [
+	number('flip', 0, -720, 720, 'Turns the card over, in degrees: 0 is the face, 180 the back.'),
+	...POSE,
+	number('tint', 0, 0, 1, 'How much of the tint colour covers the back.'),
+	number('glow', 0, 0, 1, 'How strongly the back and edge glow.'),
+	number('foil', 1, 0, 1, 'How strongly the foil shows on the face.'),
+	number('glare', 1, 0, 1, 'The soft highlight that moves as the card tilts.'),
+];
+
+/** The Foil Pack's: `cut` runs along the tear line, then `tear` peels the strip off. */
+export const FOIL_PACK_KEYS = [
+	...POSE,
+	number('guide', 0, 0, 1, 'How visible the dotted line to slice along is.'),
+	number('cut', 0, 0, 1, 'How far the glowing cut has run across the pack.'),
+	number('tear', 0, 0, 1, 'How far the torn strip has flown off.'),
+	number('light', 0, 0, 1, 'The light pouring out of the opening.'),
+];
+
+export const CODED_PART_PARAMS: Readonly<Record<string, readonly EffectParam[]>> = {
+	FoilCardPart: FOIL_CARD_KEYS,
+	FoilPackPart: FOIL_PACK_KEYS,
+};

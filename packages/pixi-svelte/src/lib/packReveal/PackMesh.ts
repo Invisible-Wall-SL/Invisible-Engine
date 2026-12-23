@@ -169,7 +169,7 @@ export class PackMesh extends Mesh<Geometry, Shader> {
 		cut[1] = clamp(to);
 	}
 
-	/** The whole pack's opacity, 0..1 (the mesh draws with its own program, so not `alpha`). */
+	/** The whole pack's opacity, 0..1, times its `alpha`. */
 	setFade(opacity: number): void {
 		(this.uniforms.uniforms.uCut as Float32Array)[2] = Math.max(0, Math.min(1, opacity));
 	}

@@ -217,6 +217,21 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 			heightParam: 'packHeight',
 		},
 	},
+	// The Foil Card and Foil Pack: their art at their size (the game draws the 3D meshes).
+	FoilCardPart: {
+		skin: {
+			layers: [{ imageParam: 'frontImage' }],
+			widthParam: 'cardWidth',
+			heightParam: 'cardHeight',
+		},
+	},
+	FoilPackPart: {
+		skin: {
+			layers: [{ imageParam: 'packImage' }],
+			widthParam: 'packWidth',
+			heightParam: 'packHeight',
+		},
+	},
 	LoadingScreen: {
 		// The startup splash: the game's `loader` rig (the `title_screen`
 		// animation = the logo) over the progress bar, self-centred in
