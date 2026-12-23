@@ -139,7 +139,7 @@
 </script>
 
 <Story name="keyed by a timeline">
-	<StoryGameTemplate skipLoadingScreen={true}>
+	<StoryGameTemplate skipLoadingScreen={true} action={async () => {}}>
 		<StoryLocale lang="en">
 			<App>
 				<LayoutScene {scene} />
