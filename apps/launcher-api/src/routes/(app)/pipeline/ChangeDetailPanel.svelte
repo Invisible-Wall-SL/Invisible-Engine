@@ -493,12 +493,20 @@
 	{#if holdError}<div class="callout red" role="alert">{holdError}</div>{/if}
 
 	{#if update}
-		<div class="bar blue">
+		<div class="bar {update.needed ? 'blue' : 'muted'}">
 			<div class="bar-text">
-				<span class="bar-title">Behind main</span>
+				<span class="bar-title"
+					>{update.needed ? 'Update from main first' : 'No update needed'}</span
+				>
 				<span class="bar-sub">{update.text}</span>
 			</div>
-			<button type="button" class="btn primary" disabled={busy !== null} onclick={updateFromMain}>
+			<button
+				type="button"
+				class="btn"
+				class:primary={update.needed}
+				disabled={busy !== null}
+				onclick={updateFromMain}
+			>
 				{busy === 'update' ? 'Updating…' : 'Update from main'}
 			</button>
 		</div>

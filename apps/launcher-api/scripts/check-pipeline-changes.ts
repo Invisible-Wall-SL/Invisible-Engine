@@ -233,6 +233,8 @@ const gh = {
 	failing: new Map<string, number>(),
 	/** Commits `main` has that a head lacks, by head SHA (`compare/main...<sha>`). */
 	behind: new Map<string, number>(),
+	/** The files `main` gained since a head left it, by head SHA (`compare/<sha>...main`). */
+	mainFiles: new Map<string, string[]>(),
 	/** The date of a head's commit, by SHA. */
 	commitDates: new Map<string, string>(),
 	/** A PR's issue events (`labeled`), by number. */
@@ -648,7 +650,11 @@ const fakeFetch: typeof fetch = async (input, init) => {
 		return pullsOfBranch(url);
 	}
 	if (rest[0] === 'compare' && method === 'GET') {
-		const head = decodeURIComponent(rest[1]).split('...')[1];
+		const [from, head] = decodeURIComponent(rest[1]).split('...');
+		if (head === 'main') {
+			const files = (gh.mainFiles.get(from) ?? []).map((filename) => ({ filename }));
+			return jsonResponse(200, { files });
+		}
 		return jsonResponse(200, { behind_by: gh.behind.get(head) ?? 0, ahead_by: 1 });
 	}
 	if (rest[0] === 'commits' && rest.length === 2 && method === 'GET') {
@@ -8967,6 +8973,51 @@ check(
 		],
 	);
 
+	// Whether both sides reach a runtime, which is what makes an update worth its CI run.
+	const overlap = async (n: number, mine: string[], main: string[] | null, behind = 2) => {
+		make(n, {
+			mergeable: true,
+			files: mine.map((filename) => ({ filename, status: 'modified', additions: 1, deletions: 1 })),
+		});
+		gh.behind.set(headOf(n), behind);
+		if (main) gh.mainFiles.set(headOf(n), main);
+		else gh.failing.set(`/compare/${headOf(n)}...`, 500);
+		const before = gh.requests.length;
+		const { runtimeOverlap } = (await detail(ADMIN, String(n))).body;
+		gh.failing.delete(`/compare/${headOf(n)}...`);
+		const asked = gh.requests.slice(before).some((r) => r.includes(`/compare/${headOf(n)}...`));
+		return [runtimeOverlap, asked];
+	};
+	const ENGINE = 'packages/engine-rig/src/a.ts';
+	const LAUNCHER = 'apps/launcher-api/src/a.ts';
+	check(
+		'detail: runtimeOverlap is true only when the change and main both reach a runtime; main is not read for a change that does not; a list GitHub cut short or would not give is null',
+		[
+			await overlap(7024, [ENGINE], [LAUNCHER, 'apps/lines/src/b.ts']),
+			await overlap(7025, [ENGINE], [LAUNCHER, 'packages/engine-rig/README.md']),
+			await overlap(7026, [LAUNCHER], [ENGINE]),
+			await overlap(7027, [ENGINE], Array(300).fill(LAUNCHER)),
+			await overlap(7028, [ENGINE], null),
+			await overlap(7029, [ENGINE], [ENGINE], 0),
+		],
+		[
+			[true, true],
+			[false, true],
+			[false, false],
+			[null, true],
+			[null, true],
+			[null, false],
+		],
+	);
+	check(
+		'RUNTIME_PATH is the runtime-bytes gate’s own, word for word',
+		readFileSync(
+			new URL('../../../scripts/check-runtime-bytes.mjs', import.meta.url),
+			'utf8',
+		).includes(`const RUNTIME_PATH =\n\t${changes.RUNTIME_PATH};`),
+		true,
+	);
+
 	// Put on hold and Resume.
 	const h = make(7030, { mergeable: true });
 	check(
@@ -9102,6 +9153,7 @@ check(
 		mergeable: true,
 		mergeableState: 'clean',
 		behindBy: 5,
+		runtimeOverlap: true,
 		headSha: headOf(1),
 		headCommittedAt: null,
 		heldSince: null,
@@ -9123,7 +9175,7 @@ check(
 		],
 		[
 			headOf(1),
-			'5 commits behind main. GitHub merges main into this branch; there is nothing to choose.',
+			'5 commits behind main, and both changed engine code: update before merging, so the two are tested together.',
 			null,
 			null,
 			null,
@@ -9132,7 +9184,25 @@ check(
 			null,
 			null,
 			null,
-			'1 commit behind main. GitHub merges main into this branch; there is nothing to choose.',
+			'1 commit behind main, and both changed engine code: update before merging, so the two are tested together.',
+		],
+	);
+	check(
+		'the page: the update is suggested when both sides reach a runtime or that is unknown; otherwise it is only within reach',
+		[true, null, false].map((runtimeOverlap) => {
+			const bar = view.updateBar({ ...base, runtimeOverlap }, true);
+			return [bar?.needed, bar?.text];
+		}),
+		[
+			[true, view.updateBar(base, true)?.text],
+			[
+				true,
+				'5 commits behind main. GitHub did not say whether main changed engine code too, so update before merging.',
+			],
+			[
+				false,
+				'5 commits behind main. Merging does not need the update, and updating re-runs every check.',
+			],
 		],
 	);
 	const stuck = {

@@ -105,9 +105,14 @@ its record of each merge made from here (who merged, the approvals that counted,
      artifact that is not valid, or nothing to change. The new commit starts CI again, and any
      screen approvals belong to the old head. If `main` changed the runtimes meanwhile, the next
      run can fail again: re-record again.
-   - **Update from main** — a blue bar near the top, on an open change that GitHub says merges
-     cleanly and that is behind `main` ("N commits behind main"), for people with Merge pipeline
-     changes. It asks first, then GitHub merges `main` into the branch as the launcher's App; there
+   - **Update from main** — a bar near the top, on an open change that GitHub says merges cleanly
+     and that is behind `main` ("N commits behind main"), for people with Merge pipeline changes.
+     A change does not have to be up to date to merge, and every update re-runs all of CI (30 to 40
+     minutes), so the bar tells you which case you are in. Blue, **Update from main first**: this
+     change and `main` have both changed engine code (`apps/lines`, `packages` and the other paths
+     `check:runtime-bytes` watches), or GitHub did not say. Grey, **No update needed**: merge it as
+     it is; the button is there for when you want something from `main`, such as a fix for a failing
+     test. The button asks first, then GitHub merges `main` into the branch as the launcher's App; there
      is nothing to choose. The page says "GitHub is merging main in; CI re-runs on the new head",
      and approvals belong to the old head. A refusal is one red sentence: "The branch moved;
      reload", a conflict with `main` (this button is not offered then), or a workflow refusal:
