@@ -7,7 +7,7 @@
 	 * per card and raises the pack reveal's Flow events. The game's turbo shortens every beat.
 	 */
 	import { onDestroy, untrack } from 'svelte';
-	import { parseScopedFrameRef, readPackRevealLook, type PackRevealLook } from 'engine-layout';
+	import { readPackRevealLook, type PackRevealLook } from 'engine-layout';
 	import { getComponentParams } from 'engine-layout/svelte';
 	import { particleTimeScale } from 'pixi-svelte/particleClock';
 	import type {
@@ -17,13 +17,13 @@
 		RevealCardArt,
 	} from 'pixi-svelte/packReveal';
 
+	import { packArtTexture } from '../game/packArtTexture';
 	import {
 		raisePackReveal,
 		registerPackReveal,
 		type PackRevealRequest,
 		type RevealCardData,
 	} from '../game/packReveals';
-	import { stateApp } from '../game/stateApp';
 
 	type Drawing = typeof import('pixi-svelte/packReveal');
 	type Opening = {
@@ -43,35 +43,18 @@
 	let stage: PackRevealStage | undefined;
 	let serial = 0;
 
-	const isUrl = (ref: string) => /^(https?:|data:|blob:|\/)/.test(ref);
-
-	const texture = async (art: Drawing, ref: string | undefined) => {
-		if (!ref) return undefined;
-		if (isUrl(ref)) {
-			try {
-				return await art.loadTexture(ref);
-			} catch (error) {
-				console.warn(`[pack reveal] the image "${ref}" did not load; a stand-in is drawn`, error);
-				return undefined;
-			}
-		}
-		const assets = stateApp.loadedAssets as Record<string, unknown> | undefined;
-		const found = assets?.[ref] ?? assets?.[parseScopedFrameRef(ref).region];
-		return art.isTexture(found) ? found : undefined;
-	};
-
 	const prepare = async (
 		art: Drawing,
 		with_: PackRevealLook,
 		cards: RevealCardData[],
 	): Promise<{ options: PackRevealOptions; arts: RevealCardArt[] }> => {
 		const [packArt, cardBack, faces] = await Promise.all([
-			texture(art, with_.packImage),
-			texture(art, with_.cardBackImage),
+			packArtTexture(art, with_.packImage),
+			packArtTexture(art, with_.cardBackImage),
 			Promise.all(
 				cards.map(async (card) => ({
-					front: await texture(art, card.image),
-					foilMask: await texture(art, card.foilMask || undefined),
+					front: await packArtTexture(art, card.image),
+					foilMask: await packArtTexture(art, card.foilMask || undefined),
 				})),
 			),
 		]);

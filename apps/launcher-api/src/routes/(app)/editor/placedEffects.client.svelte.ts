@@ -1,4 +1,11 @@
-import { clearEffects, registerEffects, resolveEffect, type EffectDoc } from 'engine-layout';
+import {
+	clearEffects,
+	nodeParams,
+	registerEffects,
+	resolveEffect,
+	type EffectDoc,
+	type LayoutNode,
+} from 'engine-layout';
 
 import { editorProjectKey, withEditorProject } from './editorProject.client';
 
@@ -75,4 +82,17 @@ export function placedEffect(effectId: string | undefined): EffectDoc | undefine
 		void load(effectId);
 	}
 	return doc;
+}
+
+/**
+ * What declares the parameters Animate and Bind to value offer on `node`: the effect it places (loaded
+ * on first ask), or itself for a coded part that has some. `undefined` when nothing does yet. Reactive.
+ */
+export function declaredParams(
+	node: LayoutNode | undefined,
+): Pick<EffectDoc, 'params'> | undefined {
+	if (!node) return undefined;
+	if (node.kind === 'effect') return placedEffect(node.effectId);
+	const params = nodeParams(node);
+	return params && { params: [...params] };
 }

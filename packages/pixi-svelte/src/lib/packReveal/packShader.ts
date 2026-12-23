@@ -60,6 +60,7 @@ uniform vec3 uLight;     // direction the light comes FROM, normalised
 uniform vec4 uSlice;     // guide on (0..1), unused, pack width px, time s
 uniform vec4 uCut;       // the slice so far as a span across the pack: from, to (0..1); the pack's alpha
 uniform vec4 uGlowColor; // rgb, opening strength 0..1
+uniform vec4 uColor;     // pixi's own: the node's tint and alpha, premultiplied
 uniform vec4 uPack;      // strip alpha, crinkle 0..1, shine 0..1, pack height px
 
 void main(void)
@@ -111,6 +112,6 @@ void main(void)
     }
 
     float alpha = color.a * uCut.z * (vPart > 0.5 ? uPack.x : 1.0);
-    finalColor = vec4(min(base, vec3(1.0)) * alpha, alpha);
+    finalColor = vec4(min(base, vec3(1.0)) * alpha, alpha) * uColor;
 }
 `;

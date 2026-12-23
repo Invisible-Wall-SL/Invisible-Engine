@@ -11,7 +11,9 @@ import {
 	type EffectParamValues,
 } from 'engine-fx';
 
+import { CODED_PART_PARAMS } from './codedPartParams';
 import { forwardedParams } from './componentParams';
+import { resolveEffect } from './registerEffects';
 import type { LayoutNode, ValueBinding } from './types';
 
 /**
@@ -31,6 +33,19 @@ import type { LayoutNode, ValueBinding } from './types';
 export const FX_NODE_PARAM_KINDS = ['number', 'bool'] as const;
 
 const DRIVABLE: ReadonlySet<string> = new Set(FX_NODE_PARAM_KINDS);
+
+/**
+ * The parameters `node` declares: a placed effect's own (`EffectDoc.params`), or those of a coded part
+ * that has some ({@link CODED_PART_PARAMS}). `undefined` for any other node.
+ */
+export function nodeParams(node: LayoutNode): readonly EffectParam[] | undefined {
+	if (node.kind === 'effect') return resolveEffect(node.effectId)?.params;
+	return node.bind ? CODED_PART_PARAMS[node.bind.component] : undefined;
+}
+
+/** The values a node holds for its parameters itself: an effect's `params`, a coded part's props. */
+const ownParams = (node: LayoutNode): Readonly<Record<string, unknown>> | undefined =>
+	node.kind === 'effect' ? node.params : node.bind?.props;
 
 /** The timeline channel that keys parameter `id`. */
 export const fxParamChannel = (id: string): CinematicFxParamChannel =>
@@ -62,9 +77,9 @@ export const bindsFxParam = (bindings: readonly ValueBinding[] | undefined): boo
 	!!bindings?.some((binding) => binding.target === 'fxParam');
 
 /** Does `node` set a parameter of its effect itself: a value of its own, or one it takes from the
- *  enclosing component (`params.<id>`)? */
+ *  enclosing component (`params.<id>`)? A coded part with parameters always does: it draws them. */
 export function setsFxParams(node: LayoutNode): boolean {
-	if (node.kind !== 'effect') return false;
+	if (node.kind !== 'effect') return !!node.bind && !!CODED_PART_PARAMS[node.bind.component];
 	return (!!node.params && Object.keys(node.params).length > 0) || forwardedParams(node).length > 0;
 }
 
@@ -96,14 +111,15 @@ export function placedFxParamValues(
 	componentParams: Readonly<Record<string, unknown>>,
 	params: readonly EffectParam[] | undefined,
 ): EffectParamValues | undefined {
-	if (node.kind !== 'effect' || !params?.length) return undefined;
+	if (!params?.length) return undefined;
+	const own = ownParams(node);
 	const forwards = new Map(forwardedParams(node));
 	let values: Record<string, EffectParamValue> | undefined;
 	for (const param of params) {
 		const parentKey = forwards.get(param.id);
 		const value =
 			(parentKey === undefined ? undefined : asFxParamValue(param, componentParams[parentKey])) ??
-			asFxParamValue(param, node.params?.[param.id]);
+			asFxParamValue(param, own?.[param.id]);
 		if (value === undefined) continue;
 		values ??= {};
 		values[param.id] = effectParamValue(param, value);

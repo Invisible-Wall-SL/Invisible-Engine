@@ -49,7 +49,7 @@ export function regionCropSize(region: EditorRegion): { w: number; h: number } {
 }
 
 /** `region` drawn out of `set`'s page onto a canvas of its untrimmed native size. */
-async function regionCanvas(
+export async function regionCanvas(
 	set: RegionSet,
 	region: EditorRegion,
 ): Promise<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }> {

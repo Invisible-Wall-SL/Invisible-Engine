@@ -10,8 +10,7 @@ import {
 import type { CueKey } from './cueSound';
 import { keyedNodeChannels, resolveNodeActors, type NodeActorChannel } from './cinematicNodes';
 import { RUNTIME_BUILTIN_TIMELINES } from './builtinTimelines';
-import { fxParamOfChannel, fxParamRest, placedFxParamValues } from './fxNodeParams';
-import { resolveEffect } from './registerEffects';
+import { fxParamOfChannel, fxParamRest, nodeParams, placedFxParamValues } from './fxNodeParams';
 import { blendNodeSamples, type LayerPlay, type LeftSegment } from './stateMachine';
 import type { CinematicDoc, ComponentStateMachine, LayoutNode } from './types';
 
@@ -248,9 +247,9 @@ export class ComponentTimelinePlayer {
 				actors.set(nodeId, actor.tracks as unknown as CinematicTrack[]);
 				channels.set(nodeId, keyed);
 				const node = actor.node;
-				if (node.kind === 'effect' && [...keyed].some((c) => fxParamOfChannel(c) !== undefined))
+				if ([...keyed].some((c) => fxParamOfChannel(c) !== undefined))
 					this.fxRests.set(nodeId, (c) => {
-						const declared = resolveEffect(node.effectId)?.params;
+						const declared = nodeParams(node);
 						return fxParamRest(declared, c, placedFxParamValues(node, params?.() ?? {}, declared));
 					});
 			}

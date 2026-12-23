@@ -240,6 +240,7 @@
 	import { deepHit } from '$lib/timeline/listenerPreview';
 	import EditorItemOverlay from './EditorItemOverlay.svelte';
 	import EditorEffectLayer from './EditorEffectLayer.svelte';
+	import { isFoilNode } from './foilPreview.client';
 	import EditorRigLayer from './EditorRigLayer.svelte';
 	import {
 		applyGuideDrag,
@@ -2214,7 +2215,7 @@
 	}
 	function nodesHaveEffect(nodes: LayoutNode[], depth: number, stack: string[]): boolean {
 		for (const n of nodes) {
-			if (n.kind === 'effect') return true;
+			if (n.kind === 'effect' || isFoilNode(n)) return true;
 			if (n.kind === 'container' && nodesHaveEffect(n.children, depth, stack)) return true;
 			if (n.kind === 'componentInstance') {
 				const def = instanceDef(componentMap, n);
@@ -3026,7 +3027,9 @@
 
 		const skin = node.bind ? boundComponentSkin(node.bind.component) : undefined;
 		const skinParams = instanceParams ?? componentParams;
-		if (skin && isPartSkinned(node, skin, skinParams)) {
+		if (isFoilNode(node) && liveEffectIds.has(node.id)) {
+			// A Foil Card or Foil Pack: the live overlay draws the game's own mesh here.
+		} else if (skin && isPartSkinned(node, skin, skinParams)) {
 			// A skinned coded part (Phase 12c): its picked art, then the author's own nodes inside
 			// it — what the game draws in place of the coded drawing — instead of the stand-in chip,
 			// then any art the game draws over those nodes.
@@ -7392,6 +7395,7 @@
 						depthSlice={depthSliceFor(seg)}
 						playing={playingEffects}
 						effectParamValues={effectPreviewValues}
+						regionOf={findRegion}
 						onReadyKeysChange={(ids) => {
 							mergeEffectReady(seg.key, ids);
 							schedule();
@@ -7434,6 +7438,7 @@
 							blend={g.css}
 							playing={playingEffects}
 							effectParamValues={effectPreviewValues}
+							regionOf={findRegion}
 							onReadyKeysChange={(ids) => {
 								mergeEffectReady(g.key, ids);
 								schedule();

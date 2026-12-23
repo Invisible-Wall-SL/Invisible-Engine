@@ -58,6 +58,7 @@ uniform vec4 uMetal;     // metal foil rgb (w unused)
 uniform vec4 uFrontUv;   // each texture's frame in its source: u0, v0, u1, v1
 uniform vec4 uBackUv;
 uniform vec4 uMaskUv;
+uniform vec4 uColor;     // pixi's own: the node's tint and alpha, premultiplied
 
 const float PI = 3.14159265;
 
@@ -98,7 +99,7 @@ void main(void)
     {
         vec3 edge = uEdge * (0.55 + 0.45 * max(dot(n, l), 0.0)) + spec * 0.35;
         edge = mix(edge, uTint.rgb, uTint.a * 0.6) + uGlow.rgb * uGlow.a * 0.8;
-        finalColor = vec4(min(edge, vec3(1.0)), 1.0);
+        finalColor = vec4(min(edge, vec3(1.0)), 1.0) * uColor;
         return;
     }
 
@@ -168,6 +169,6 @@ void main(void)
         base = base * diffuse + spec * 0.45 + uGlow.rgb * uGlow.a * rim;
         color = vec4(min(base, vec3(1.0)) * color.a, color.a);
     }
-    finalColor = color * aa;
+    finalColor = color * aa * uColor;
 }
 `;

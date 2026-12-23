@@ -8,6 +8,7 @@ import {
 	evaluateBinding,
 	foldBoundTransform,
 	nodeFxParamValues,
+	nodeParams,
 	placedFxParamValues,
 	resolveTransform,
 	withNodeActorOutputs,
@@ -172,7 +173,15 @@ export function previewEffectParamValues(
 	params: readonly EffectParam[] | undefined,
 	componentParams: Readonly<Record<string, unknown>>,
 ): EffectParamValues | undefined {
-	if (node.kind !== 'effect' || !params?.length) return undefined;
+	return node.kind === 'effect' ? previewParamValues(node, params, componentParams) : undefined;
+}
+
+function previewParamValues(
+	node: LayoutNode,
+	params: readonly EffectParam[] | undefined,
+	componentParams: Readonly<Record<string, unknown>>,
+): EffectParamValues | undefined {
+	if (!params?.length) return undefined;
 	const placed = placedFxParamValues(node, componentParams, params);
 	const bindings = previewBindings(node);
 	if (!bindsFxParam(bindings)) return placed;
@@ -180,6 +189,15 @@ export function previewEffectParamValues(
 		placed,
 		boundFxParamValues(bindings, previewOutputs(node, undefined, params), params),
 	);
+}
+
+/** What the preview sets on a coded part with keyable parameters (`CODED_PART_PARAMS`), as
+ *  `<LayoutNodeView>` hands it to the part in game. */
+export function previewNodeParamValues(
+	node: LayoutNode,
+	componentParams: Readonly<Record<string, unknown>>,
+): EffectParamValues | undefined {
+	return previewParamValues(node, nodeParams(node), componentParams);
 }
 
 let viewHidden: ReadonlySet<string> = new Set();

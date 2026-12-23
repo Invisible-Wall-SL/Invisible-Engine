@@ -14,3 +14,5 @@ export {
 export { default as PackReveal, type Props as PackRevealProps } from './PackReveal.svelte';
 export { canvasTexture } from './sparks';
 export { isTexture, loadTexture, placeholderBack, placeholderFront, placeholderPack } from './art';
+export { default as MeshView, type Props as MeshViewProps } from './MeshView.svelte';
+export { poseFoilCard, poseFoilPack, type FoilCardKeys, type FoilPackKeys } from './foilPose';

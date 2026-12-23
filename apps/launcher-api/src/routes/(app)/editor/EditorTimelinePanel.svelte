@@ -124,7 +124,11 @@
 		isPlayableElementFxKind,
 	} from 'constants-shared/elementFx';
 	import { playElementFxPreview } from './elementFxPreview.client.svelte';
-	import { placedEffect, placedEffectsVersion } from './placedEffects.client.svelte';
+	import {
+		declaredParams,
+		placedEffect,
+		placedEffectsVersion,
+	} from './placedEffects.client.svelte';
 	import type { RigMeta } from './rigRuntime.client';
 	import { setOnionPreview, setTimelinePreview } from './valuePreview.client.svelte';
 	import { setKeyingPanel, type KeyField } from './animateKeying.client.svelte';
@@ -1308,9 +1312,7 @@
 	/** The selected effect node's parameters Animate keys, one `fx:<id>` channel each. */
 	const fxRows = $derived.by((): FxChannelRow[] => {
 		const node = target?.ok ? target.node : undefined;
-		return node?.kind === 'effect'
-			? keyableFxChannels(node, placedEffect(node.effectId)?.params)
-			: [];
+		return node ? keyableFxChannels(node, declaredParams(node)?.params) : [];
 	});
 
 	function fxValue(row: FxChannelRow): number {
@@ -1342,16 +1344,13 @@
 		const doc = tl?.doc();
 		const node = doc && scene && cast.target ? findActorNode(doc, scene.nodes, cast.target) : null;
 		if (!doc || !node) return [];
-		const fx =
-			node.kind === 'effect'
-				? fxTimelineRows(doc, cast.actorId, node, placedEffect(node.effectId), keysRatio()).map(
-						(row) => ({
-							key: row.channel,
-							label: row.label,
-							color: row.stale ? '#8b93a1' : '#c98bff',
-						}),
-					)
-				: [];
+		const fx = fxTimelineRows(doc, cast.actorId, node, declaredParams(node), keysRatio()).map(
+			(row) => ({
+				key: row.channel,
+				label: row.label,
+				color: row.stale ? '#8b93a1' : '#c98bff',
+			}),
+		);
 		const efx = elementFxTimelineRows(doc, cast.actorId, node, keysRatio()).map((row) => ({
 			key: row.channel,
 			label: row.label,
