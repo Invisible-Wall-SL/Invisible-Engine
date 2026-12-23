@@ -161,10 +161,10 @@ export const PACK_PRESETS: Readonly<Record<PackPresetId, Preset>> = Object.freez
 		label: 'Reveal each, then all',
 		order: 'bestLast',
 		open: { by: 'slice', seconds: 0.6, shake: 1, flash: 1, sparks: 120 },
-		ladder: { on: true, seconds: 0.34, shake: 0.35, flash: 0.35 },
+		ladder: { on: true, seconds: 0.26, shake: 0.35, flash: 0.35 },
 		cardIn: { by: 'flyIn', from: 'pack', seconds: 0.7, easing: 'backOut', arc: 0.12, spin: 1 },
 		flip: { by: 'auto', delay: 0.12, seconds: 0.5 },
-		hold: { by: 'auto', seconds: 1 },
+		hold: { by: 'auto', seconds: 0.85 },
 		cardOut: { to: 'offLeft', seconds: 0.42, easing: 'in', arc: 0.25, spin: -0.5 },
 		summary: {
 			layout: 'grid',
@@ -176,8 +176,8 @@ export const PACK_PRESETS: Readonly<Record<PackPresetId, Preset>> = Object.freez
 			spin: 1,
 		},
 		rarities: {
-			epic: { ladder: { seconds: 0.45 }, hold: { seconds: 1.6 } },
-			legendary: { ladder: { seconds: 0.55, shake: 0.6 }, hold: { seconds: 2.2 } },
+			epic: { ladder: { seconds: 0.36 }, hold: { seconds: 1.4 } },
+			legendary: { ladder: { seconds: 0.45, shake: 0.6 }, hold: { seconds: 2.2 } },
 		},
 	},
 });
