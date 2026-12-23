@@ -11,11 +11,24 @@
 # branch has no `before` (all zeros), so it diffs against its merge-base with main. Anything the
 # diff cannot decide (an unreachable `before` after a force-push, another event) counts as code.
 #
-# Needs a shallow checkout that fetched the PR merge commit's parent: `fetch-depth: 2`. (Its depth
+# A push to a PR that only re-records the runtime-byte manifests (`scripts/runtime-bytes/*.json`, read
+# by no check but `runtime-bytes`) is also skipped, but only for a job whose run on the previous head
+# passed: the PR's diff with main still holds all its code, yet this job already passed on the very
+# same code. The job names itself in `check` (its check name, matrix expanded) so each shard decides
+# alone, and a run that failed, was cancelled or has not finished runs again. The job needs
+# `actions: read` to look that run up; any failure to decide runs every step. Main moving between the
+# two pushes is the same risk a PR merged on an older green run already takes.
+#
+# Needs a shallow checkout that fetched the PR merge commit's parents: `fetch-depth: 2`. (Its depth
 # flags would make a full checkout shallow.)
 
 name: code-changed
 description: Sets `code` to 'true' unless every changed file is docs, Markdown or .claude/.
+
+inputs:
+  check:
+    description: This job's check name, e.g. `check-all (2/3)`. Empty turns off the runtime-bytes skip.
+    default: ''
 
 outputs:
   code:
@@ -30,7 +43,27 @@ runs:
       env:
         EVENT: ${{ github.event_name }}
         BEFORE: ${{ github.event.before }}
+        CHECK: ${{ inputs.check }}
+        GH_TOKEN: ${{ github.token }}
       run: |
+        if [ "$EVENT" = pull_request ] && [ -n "$CHECK" ] && [ -n "${BEFORE//0/}" ] &&
+          git fetch -q --no-tags --depth=1 origin "$BEFORE" 2>/dev/null &&
+          since="$(git diff --name-only "$BEFORE" 'HEAD^2' 2>/dev/null)" && [ -n "$since" ] &&
+          ! printf '%s\n' "$since" | grep -Evq '^scripts/runtime-bytes/[^/]+\.json$'; then
+          workflow="$(basename "${GITHUB_WORKFLOW_REF%%@*}")"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$BEFORE&event=pull_request&per_page=1" \
+            --jq '.workflow_runs[0].id // empty' 2>/dev/null || true)"
+          was=''
+          [ -z "$run" ] || was="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | [.name, .conclusion // ""] | @tsv' 2>/dev/null |
+            awk -F'\t' -v name="$CHECK" '$1 == name { print $2 }')" || was=''
+          if [ "${was:-}" = success ]; then
+            echo "::notice::only runtime-byte manifests changed since ${BEFORE:0:7}, where '$CHECK' passed (run $run) — skipping the heavy steps"
+            echo code=false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "runtime-byte manifests only, but '$CHECK' on ${BEFORE:0:7} is '${was:-not found}' — running every step"
+        fi
         base=''
         if [ "$EVENT" = pull_request ]; then
           base="$(git rev-parse -q --verify 'HEAD^1' || true)"

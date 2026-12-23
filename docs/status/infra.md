@@ -138,6 +138,13 @@ being up. See docs/INFRA.md for the diagram and the service/env tables.
   [atlas-maker](atlas-maker.md) open item 7, [comfyui](comfyui.md).
 
 ## Recent changes
+- 2026-12-23 — **A push that only re-records the runtime-byte manifests no longer re-runs every
+  check.** `code-changed` diffed the whole PR with main, so committing `scripts/runtime-bytes/*.json`
+  from a failed `runtime-bytes` run re-ran ~15 CPU-minutes of Checks, Lint and svelte-check on code
+  that had just passed. Now, on a PR push whose only changes since the previous head are those
+  manifests, each job looks up its own run on that head (`actions: read`, name passed as `check`) and
+  passes in seconds when it succeeded; a failed, cancelled, unfinished or unfound run still runs in
+  full, and `runtime-bytes` itself still builds.
 - 2026-12-17 — **`check-all` shards no longer time out on a slow runner with every claim holding.**
   The by-index split put five of the six slowest checks (frame-rig, screen-fx, shader-compile and
   the two sheet-rig mutation checks) in one shard, which took ~1,350 s against the others' ~700 s;

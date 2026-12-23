@@ -32,6 +32,11 @@ concurrency:
   group: checks-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+# `actions: read`: `code-changed` looks up the previous head's run of this job.
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   check-all:
     name: check-all (${{ matrix.shard }}/3)
@@ -48,6 +53,8 @@ jobs:
 
       - id: changes
         uses: ./.github/actions/code-changed
+        with:
+          check: check-all (${{ matrix.shard }}/3)
 
       # A fresh runner's disk reads Chrome's 435 MB install slowly the first time (3–8 s measured, far
       # more beside the shard's other checks), and a spike's first launch paid that read. Read it
@@ -76,6 +83,8 @@ jobs:
 
       - id: changes
         uses: ./.github/actions/code-changed
+        with:
+          check: python tests
 
       - if: steps.changes.outputs.code == 'true'
         uses: actions/setup-python@v7
