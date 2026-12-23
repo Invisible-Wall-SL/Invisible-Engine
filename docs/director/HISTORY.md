@@ -15,6 +15,23 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-23 · Pipeline change · Update from main is suggested only when needed
+- Did: the owner reported that each merge made every other change re-run its checks. The cause was
+  the blue Update from main bar, shown on every change behind `main`, though the ruleset does not
+  require an up-to-date branch. 13 updates from 19 to 23 December took ~1,925 runner minutes; in 8
+  of them the change and `main` had not both changed engine code. The detail now reads
+  `runtimeOverlap` (do both sides reach a runtime, by `check-runtime-bytes.mjs`'s own path list) and
+  the bar suggests the update only when that is true or unknown. Otherwise it is grey, "No update
+  needed", with the button still there.
+- Files: `apps/launcher-api/src/lib/server/pipelineChanges.ts`,
+  `apps/launcher-api/src/routes/(app)/pipeline/{view.ts,ChangeDetailPanel.svelte}`,
+  `apps/launcher-api/scripts/check-pipeline-changes.ts`, `docs/tools/pipeline-changes.md`.
+- Branch / PR: `claude/project-thread-muajln`.
+- Tests: `check:pipeline-changes`.
+- Decisions: the owner chose this over GitHub's merge queue, which re-tests every change before it
+  merges. Narrows ADR-0015 §1's "offered when behind `main`" to a suggestion only when needed.
+- Next: a clash between two changes outside engine code shows on `main`'s own run after the merge.
+
 ## 2026-12-21 · Pipeline change · audit (Pipeline Changes, merge runs, fix runs, OIDC)
 - Did: read every `/api/pipeline/*` and fix-run route, the OIDC verifier and the job gate, approvals,
   merge, mark ready, rollback, hold, and both workflows. Sound. Fixed four low items: Mark ready

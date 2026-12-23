@@ -3757,6 +3757,7 @@ check(
 		'src/lib/server/pipelineChanges.ts | `/repos/${r}/commits/${sha}/check-runs?per_page=${PAGE}`',
 		'src/lib/server/pipelineChanges.ts | `/repos/${r}/commits/${sha}/status`',
 		'src/lib/server/pipelineChanges.ts | `/repos/${repo()}/compare/${BASE_BRANCH}...${headSha}?per_page=1`',
+		'src/lib/server/pipelineChanges.ts | `/repos/${repo()}/compare/${headSha}...${BASE_BRANCH}?per_page=1`',
 		'src/lib/server/pipelineChanges.ts | `/repos/${repo()}/commits/${headSha}`',
 		'src/lib/server/pipelineMerge.ts | `/repos/${repo()}/git/commits/${sha}`',
 		'src/lib/server/pipelineMerge.ts | `/repos/${r}/git/commits/${merge.mergeSha}`',
