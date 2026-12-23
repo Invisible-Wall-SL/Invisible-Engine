@@ -519,6 +519,7 @@ ADV_FIELDS = [
     ("checkpoint", "Checkpoint override", "checkpoint"),
     ("style_ref", "Style ref (IPAdapter / Redux image)", "mockup_image"),
     ("shape_ref", "Shape ref (ControlNet silhouette)", ""),
+    ("pose_ref", "Pose (a picture saved in Invisible Poser)", ""),
     ("fit_mode", "Fit mode — how the art maps into the slot", ""),
     ("gpt_rembg", "GPT: cut background (RMBG)", ""),
 ]
@@ -535,6 +536,7 @@ ADV_PIPE = {
     "controlnet_end_percent": "both",
     "style_ref": "all",      # the slot's reference image — used by gpt too
     "shape_ref": "both",     # ControlNet silhouette — local pipelines only
+    "pose_ref": "blueprint",  # only a blueprint that binds the role takes one
     "fit_mode": "all",       # slot mapping — applies to every pipeline
     "gpt_rembg": "gpt_image",
 }
@@ -567,6 +569,12 @@ ADV_TIPS = {
         "A silhouette image (this slot's own) fed to ControlNet so the "
         "generated art follows its outline. Pick from R2 to point at a ref "
         "already in the asset repo. Blank = no ControlNet for this slot.",
+    "pose_ref":
+        "The pose this slot's character is redrawn in: a picture of the posing "
+        "dummy, saved in Invisible Poser (Save there writes every project pose "
+        "to refs/poses). The reference image stays the character; this is a "
+        "second image. Shown only for a blueprint that takes a pose, which "
+        "cannot render without one.",
     "gpt_rembg":
         "GPT-Image-1 almost always returns an OPAQUE image, which composes "
         "as a solid rectangle over the scene. ON runs the same RMBG cutout "
@@ -2478,6 +2486,22 @@ def _drop_fx_snapshot(name: str) -> None:
         (INPUT_DIR / f"refs/fxsrc_{name}.png").unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _pull_pose_refs() -> None:
+    """Bring the project's pose pictures into staging before the picker lists
+    them. Invisible Poser (the launcher) writes them straight to R2, and
+    `input/` is mirrored once per process, so a pose saved a minute ago would
+    not be listed. Incremental (files already here are skipped) and best-effort:
+    an R2 error leaves the picker with what staging has."""
+    try:
+        base = project_paths.resolve().get("r2_project_prefix")
+        if not base:
+            return
+        storage.pull_prefix(f"{base}/input/{batch_atlas.POSE_REF_FOLDER}/",
+                            STAGING_ROOT, base + "/")
+    except Exception as e:  # noqa: BLE001 — the picker must still open
+        print(f"[atlas] pose pictures not refreshed: {e}")
 
 
 def _resolve_region_ref(ref: str) -> Path | None:
@@ -6663,6 +6687,7 @@ function bpBinds(p,role){{
 }}
 function pipeVisible(g,p){{
  if(!g||g==='all')return true;
+ if(g==='blueprint')return isBlueprintPipe(p);
  if(isBlueprintPipe(p)) return g==='both';
  if(g==='both')return p==='sdxl'||p==='flux';
  return g===p;
@@ -7043,7 +7068,7 @@ function bpSpecsNote(msg){{
 const BP_ROLES=[
  ['positive',true],['negative',false],['seed',true],
  ['width',false],['height',false],
- ['style_ref',false],['shape_ref',false],['output',true]];
+ ['style_ref',false],['shape_ref',false],['pose_ref',false],['output',true]];
 // The role a publish cannot do without.
 const BP_STRUCTURAL='output';
 // A ComfyUI API input is either a widget value or a link [nodeId, slot].
@@ -7128,7 +7153,7 @@ function bpCandidates(role,graph){{
    const k=bpResolveKnob(id,role);
    const viaWire=(k.node!==id);
    add(k, viaWire?('feeds '+bpNodeOpt(id)):'', viaWire?0:1);
-  }} else if(role==='style_ref'||role==='shape_ref'){{
+  }} else if(role==='style_ref'||role==='shape_ref'||role==='pose_ref'){{
    if(!/LoadImage/i.test(ct)) continue;
    add({{node:id,field:('image' in inp)?'image':(Object.keys(inp)[0]||'image')}},'',0);
   }}
@@ -7520,7 +7545,7 @@ function bpSuggestKey(node,field,selfEl){{
  const ct=String(n.class_type||'');
  const t=(n._meta&&n._meta.title)?String(n._meta.title).trim():'';
  let stem=((t&&t!==ct)?t:(ct+'_'+field)).replace(/[^A-Za-z0-9]+/g,'')||'param';
- const reserved=['positive','negative','seed','width','height','style_ref','shape_ref','output'];
+ const reserved=['positive','negative','seed','width','height','style_ref','shape_ref','pose_ref','output'];
  let used=[];
  document.querySelectorAll('#bpParams .bpparam [data-pkey]').forEach(el=>{{
   if(el!==selfEl && el.value.trim()) used.push(el.value.trim());
@@ -8185,13 +8210,16 @@ async function openAdv(name){{
   lab.appendChild(document.createTextNode(labelText(fd)));
   // Reference-image fields get a "Pick from R2" button that opens the same
   // /fsbrowse picker and writes the chosen R2-relative path into the input.
-  if(fd.key==='style_ref'||fd.key==='shape_ref'){{
+  if(fd.key==='style_ref'||fd.key==='shape_ref'||fd.key==='pose_ref'){{
    let row=document.createElement('div');
    row.style.cssText='display:flex;gap:6px;align-items:center';
    inp.style.flex='1';
    let btn=document.createElement('button');
-   btn.type='button'; btn.className='mini'; btn.textContent='📁 Pick from R2';
-   btn.title='Browse the R2 asset repo and use the selected image as this slot\\'s '+fd.key;
+   btn.type='button'; btn.className='mini';
+   btn.textContent=fd.key==='pose_ref'?'🧍 Pick a pose':'📁 Pick from R2';
+   btn.title=fd.key==='pose_ref'
+    ?'Pick one of the poses saved in Invisible Poser for this project'
+    :'Browse the R2 asset repo and use the selected image as this slot\\'s '+fd.key;
    btn.onclick=()=>openFs(fd.key,inp);
    row.appendChild(inp); row.appendChild(btn);
    lab.appendChild(row); f.appendChild(lab); return;
@@ -8215,7 +8243,7 @@ function applyAdvPipe(){{
   // has nowhere to go, so hide the input.
   if(vis&&bp){{
    let adv=l.querySelector('[data-adv]'), role=adv&&adv.dataset.adv;
-   if((role==='style_ref'||role==='shape_ref')&&!bpBinds(eff,role)) vis=false;
+   if((role==='style_ref'||role==='shape_ref'||role==='pose_ref')&&!bpBinds(eff,role)) vis=false;
   }}
   l.style.display=vis?'':'none';
  }});
@@ -8451,7 +8479,8 @@ function openFs(key,inputEl){{
  let cur=(_fsInput()&&_fsInput().value||'').trim();
  document.getElementById('fspath').value=cur;
  // Files: start in the path's folder. Folders: start in the path itself.
- let start='';
+ // An empty pose field opens where Invisible Poser writes the project's poses.
+ let start=(key==='pose_ref')?'{pose_ref_folder}':'';
  if(cur && !/^https?:\\/\\//i.test(cur)){{
   if(_fsFolderMode){{ start=cur; }}
   else {{
@@ -11739,6 +11768,8 @@ class Handler(iw_http.ToolHandler):
             # we list them (they're not eagerly pulled at project open).
             project_paths.ensure_lazy("sheets/")
             project_paths.ensure_lazy("sheet_src/")
+            if key == "pose_ref":
+                _pull_pose_refs()
             rel = (path or "").strip().replace("\\", "/").strip("/")
             # Legacy field values (e.g. `refs/atlas/foo.png` → folder `refs/atlas`)
             # are INPUT_DIR-relative with no allowed top-level segment; map them to
@@ -12230,6 +12261,7 @@ class Handler(iw_http.ToolHandler):
             blueprint_grp=blueprint_grp,
             bp_params_panel=_BP_PARAMS_PANEL_HTML,
             bp_bound_roles_js=json.dumps(bp_bound),
+            pose_ref_folder=batch_atlas.POSE_REF_FOLDER,
             bp_params_js=json.dumps(bp_params),
             bp_param_values_js=json.dumps(bp_param_values),
             atlas_pipe_js=json.dumps(str((m.get("settings") or {}).get("pipeline") or "")

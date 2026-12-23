@@ -264,6 +264,93 @@
 		}
 	}
 
+	/** What a pose's picture is drawn from: a change to any of it makes the picture stale. */
+	const pictureSource = (doc: PoseLibraryDoc, id: string): string =>
+		JSON.stringify([doc.poses.find((p) => p.id === id), doc.body, doc.picture]);
+
+	/**
+	 * The pictures in the project (where the Atlas Maker's pose picker reads them), each with what
+	 * it was drawn from. A picture found at load is taken to match the saved pose.
+	 */
+	const published: Record<string, string> = Object.fromEntries(
+		data.pictures.map((id) => [id, pictureSource(data.doc, id)]),
+	);
+	let publishing = false;
+	let publishAgain = false;
+
+	/**
+	 * Bring the project's pose pictures in line with the saved poses: draw and upload each pose
+	 * whose picture is missing or stale, and delete the pictures of poses that left. Runs after a
+	 * save and once at load, so a pose is pickable in the Atlas Maker without a second step.
+	 */
+	async function publishPictures() {
+		if (!poser) return;
+		if (publishing) {
+			publishAgain = true;
+			return;
+		}
+		const saved = JSON.parse(baseline) as PoseLibraryDoc;
+		const kept = new Set(saved.poses.map((p) => p.id));
+		const put = saved.poses.filter((p) => published[p.id] !== pictureSource(saved, p.id));
+		const remove = Object.keys(published).filter((id) => !kept.has(id));
+		if (!put.length && !remove.length) return;
+		publishing = true;
+		try {
+			const res = await fetch(
+				`/api/poser/pictures?project=${encodeURIComponent(data.projectKey)}`,
+				{
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ put: put.map((p) => p.id), remove }),
+				},
+			);
+			if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
+			const { uploads } = (await res.json()) as { uploads: { id: string; url: string }[] };
+			for (const id of remove) delete published[id];
+
+			const pictures: { id: string; blob: Blob }[] = [];
+			try {
+				poser.setBody(saved.body);
+				for (const entry of put) {
+					poser.setPose(entry.pose);
+					poser.setView(entry.view);
+					pictures.push({ id: entry.id, blob: await poser.snapshot(saved.picture) });
+				}
+			} finally {
+				poser.setBody(library.body);
+				poser.setPose(pose);
+				poser.setView(view);
+			}
+			for (const { id, blob } of pictures) {
+				const url = uploads.find((u) => u.id === id)?.url;
+				if (!url) throw new Error('No upload address came back for a pose.');
+				const sent = await fetch(url, {
+					method: 'PUT',
+					headers: { 'content-type': 'image/png' },
+					body: blob,
+				});
+				if (!sent.ok) throw new Error(`HTTP ${sent.status} storing a picture`);
+				published[id] = pictureSource(saved, id);
+			}
+			if (put.length) {
+				notice =
+					put.length === 1
+						? `The picture of “${put[0]?.name}” is ready to pick in the Atlas Maker.`
+						: `${put.length} pose pictures are ready to pick in the Atlas Maker.`;
+			}
+		} catch (e) {
+			notice = `The poses are saved, but their pictures did not reach the Atlas Maker (${
+				e instanceof Error ? e.message : 'unknown error'
+			}). Reload the page to retry.`;
+		} finally {
+			publishing = false;
+			if (publishAgain) {
+				publishAgain = false;
+				void publishPictures();
+			}
+		}
+	}
+
 	const saveState = new SaveState({
 		initialEtag: data.etag,
 		conflictMessage: 'Someone else saved poses in this project while you were posing.',
@@ -283,6 +370,7 @@
 			const saved = (await res.json()) as { doc: PoseLibraryDoc; etag: string | null };
 			library = structuredClone(saved.doc);
 			baseline = JSON.stringify(saved.doc);
+			void publishPictures();
 			return { ok: true, etag: saved.etag };
 		},
 	});
@@ -344,6 +432,7 @@
 				poser.setLook(library.picture);
 				poser.setPose(pose);
 				poser.setView(view);
+				void publishPictures();
 				if (frame) {
 					observer = new ResizeObserver(() => poser?.resize());
 					observer.observe(frame);
@@ -414,7 +503,8 @@
 			<SectionCard scope="poser" id="library" title="Project poses">
 				{#snippet info()}
 					The poses saved in this project, each with the view it was framed in. They are kept when
-					you press Save at the top.
+					you press Save at the top, which also sends each pose's picture to the Atlas Maker: a
+					region there picks it under Advanced, Pick a pose.
 				{/snippet}
 				{#snippet actions()}
 					<IconButton icon="plus" label="Save the current pose as a new one" onclick={savePoseAs} />

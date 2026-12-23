@@ -61,7 +61,8 @@ That's it — no Python change. Adding a pipeline = dropping two files.
     "width":     { "node": "12", "field": "width" },   // optional
     "height":    { "node": "12", "field": "height" },  // optional
     "style_ref": { "node": "3",  "field": "image" },   // optional — a LoadImage node
-    "shape_ref": { "node": "4",  "field": "image" }    // optional — a LoadImage node
+    "shape_ref": { "node": "4",  "field": "image" },   // optional — a LoadImage node
+    "pose_ref":  { "node": "5",  "field": "image" }    // optional — a LoadImage node (a pose picture)
   },
 
   // Exposed settings ("general settings") — OPTIONAL, defaults to []. Tunable
@@ -164,6 +165,10 @@ in the UI (including the bool control's "— default —") is treated as no over
   bound `LoadImage` node's `image`; `_upload_workflow_refs` then uploads it to
   the remote ComfyUI. `shape_ref` is normalized (centered on a 1024² canvas)
   exactly like the built-in path.
+- `pose_ref` ← the region's own `pose_ref` field (a picture saved in Invisible
+  Poser, `refs/poses/<id>.png`), written as it is: never normalized, never
+  taken from the region's other ref. A blueprint that binds it refuses a region
+  with no pose.
 - `output` ← the bound SaveImage node's `filename_prefix` is set to the
   project's R2 prefix; the runner reads the result from `bindings.output.node`.
 

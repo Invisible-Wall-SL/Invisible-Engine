@@ -1,7 +1,12 @@
-import { emptyPoseLibrary, normalizePoseLibrary, type PoseLibraryDoc } from 'engine-3d/poser-pure';
+import {
+	emptyPoseLibrary,
+	isPoseId,
+	normalizePoseLibrary,
+	type PoseLibraryDoc,
+} from 'engine-3d/poser-pure';
 import { putDocWithBackup } from './docBackups';
-import { poseLibraryBackupTarget, poseLibraryKey } from './projectPaths';
-import { getObjectTextWithEtag } from './r2';
+import { poseLibraryBackupTarget, poseLibraryKey, SUB } from './projectPaths';
+import { getObjectTextWithEtag, listAllKeys } from './r2';
 import { stampSavedBy, type SavedByStamp } from './savedBy';
 
 /**
@@ -62,4 +67,25 @@ export async function savePoseLibrary(
 		'auto',
 	);
 	return { doc: next, etag };
+}
+
+/**
+ * Where a pose's picture lands, INSIDE the Atlas Maker's `input/` mirror, so a region's
+ * `pose_ref` (`refs/poses/<id>.png`) resolves there with no second mapping. The atlas-tool's
+ * `batch_atlas.POSE_REF_FOLDER` is the same folder; `test_character_pose_blueprint.py` holds the
+ * two together.
+ */
+export const POSE_PICTURE_FOLDER = 'refs/poses';
+
+export function posePictureKey(clientKey: string, projectKey: string, id: string): string {
+	return `${SUB.input(clientKey, projectKey)}/${POSE_PICTURE_FOLDER}/${id}.png`;
+}
+
+/** The ids of the poses that have a picture in the project. */
+export async function listPosePictureIds(clientKey: string, projectKey: string): Promise<string[]> {
+	const prefix = `${SUB.input(clientKey, projectKey)}/${POSE_PICTURE_FOLDER}/`;
+	return (await listAllKeys(prefix))
+		.map((key) => key.slice(prefix.length))
+		.filter((name) => name.endsWith('.png') && isPoseId(name.slice(0, -4)))
+		.map((name) => name.slice(0, -4));
 }
