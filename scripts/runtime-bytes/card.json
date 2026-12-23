@@ -18,21 +18,25 @@
 			"sha256": "9640022d3dac1f8e958d516b08548062d6f4e16ea23be2f2c8ba613ced4b3716",
 			"gzip": 48529
 		},
-		"_app/immutable/bundle.Cp3XQ-c-.js": {
-			"sha256": "c1abbf2c34df220c76b027f9e7dc7f3ae6b1b7038debf46762eee24d254e90ce",
-			"gzip": 773171
-		},
-		"_app/immutable/chunks/BW6a_kim.js": {
-			"sha256": "6169faf93609217d0baf4669a9a5a0ba7a522a5c139734a130b3cba5c5f5c57c",
-			"gzip": 12240
-		},
-		"_app/immutable/chunks/BlCmkw4k.js": {
-			"sha256": "6e7d21708c15b5cb71777a3a65f2a8a52dd8a1c297b76dc0ef309922295775ee",
-			"gzip": 19386
+		"_app/immutable/bundle.IjVcxji_.js": {
+			"sha256": "2956a9425dc150c7c6c55dc3c84c0d30f7c40e42410ab1bd7605f52b478097d0",
+			"gzip": 774471
 		},
 		"_app/immutable/chunks/BpvSowo9.js": {
 			"sha256": "01eb799309d82b6a9d3bcc8745be70232065c27fc214d0fb370228f87e0a217f",
 			"gzip": 280
+		},
+		"_app/immutable/chunks/C2FirIzW.js": {
+			"sha256": "b4cd7cc6497845e45a67fd35559040ff55e5fe800b0cd1f62c5d87fde6a2ed3d",
+			"gzip": 19386
+		},
+		"_app/immutable/chunks/C4qBux26.js": {
+			"sha256": "6480a608f535802dfad1fad78cd323a12187cccf59c2911cc7a45002f776658b",
+			"gzip": 6084
+		},
+		"_app/immutable/chunks/CJ4Rci79.js": {
+			"sha256": "d0d7537aa23a6223b2e7eb358e8b490f6b7000a5c14e03ee7300504c6233a944",
+			"gzip": 1054
 		},
 		"_app/immutable/chunks/CwFBpYCV.js": {
 			"sha256": "c700d1aacb32de8d90d6ec94b023c9aceb3e0e9c43a0381b48ddccd46cbae045",
@@ -42,16 +46,12 @@
 			"sha256": "6564863f61d29b12549d3db02a09eb2d81f908feafc7c54dbe88a19127bb7098",
 			"gzip": 30955
 		},
-		"_app/immutable/chunks/DTrOPNH0.js": {
-			"sha256": "c2cd5222b8f08df73160aa9f251b2bb9825ead73619b531be5ebcee307bfd269",
-			"gzip": 6083
-		},
-		"_app/immutable/chunks/Pz4MO51w.js": {
-			"sha256": "dbeb4a6c0f092e9f2847d5af47b33aabb38fb7c190afe1c6a689fc7cb8decd69",
-			"gzip": 1054
+		"_app/immutable/chunks/Du3VX0z7.js": {
+			"sha256": "0c49ace12b16d8f38f4773aa95650b0f6b962e2c0bfc44d95d273a78923c17c5",
+			"gzip": 12496
 		},
 		"index.html": {
-			"sha256": "d0ca171680f925578d82c6dd0122e9a60b1c2a7297ef8e7e03fad26ca59da39c",
+			"sha256": "2679cd99f203d7a92ae7a6bafb2951b214989f1277c9599b25b91a3fe02cdc59",
 			"gzip": 3814
 		}
 	},
@@ -1064,6 +1064,6 @@
 	},
 	"total": {
 		"files": 13,
-		"gzip": 1221603
+		"gzip": 1223160
 	}
 }
