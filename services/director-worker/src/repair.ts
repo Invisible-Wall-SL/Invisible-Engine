@@ -88,7 +88,6 @@ export const PIPELINE_AREAS = [
 	'invisibleLauncher',
 	'localization',
 	'models',
-	'packs',
 	'pipelineBugs',
 	'pipelineChanges',
 	'profiler',

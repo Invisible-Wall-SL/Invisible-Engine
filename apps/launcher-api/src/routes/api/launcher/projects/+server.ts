@@ -7,7 +7,7 @@ import {
 	createClient,
 	isValidClientKey,
 } from '$lib/server/clients';
-import { creatableGameKinds } from '$lib/server/gameKinds';
+import { selectableGameKinds } from '$lib/server/gameKinds';
 import { requireLauncherPublisher } from '$lib/server/launcherAuth';
 import { launcherProfileFor } from '$lib/server/launcherProfile';
 import { ProjectFolderTakenError } from '$lib/server/projectPaths';
@@ -136,7 +136,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (
 		gameType &&
 		!(await projectExists(key)) &&
-		!(await creatableGameKinds()).some((k) => k.id === gameType)
+		!(await selectableGameKinds()).some((k) => k.id === gameType)
 	) {
 		return json({ error: 'Unknown game kind' }, { status: 400, headers: NO_STORE });
 	}

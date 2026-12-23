@@ -20,7 +20,7 @@ game server (a stored `rules` outcome is dropped) and shows one `/config` sectio
 the block's code: `config-vite`'s `ownRuntimeSeams()` resolves `packGame` to
 `game-config/src/off/packGame.ts` in every `apps/lines` build (a slot game grew 5.7 KB gz without
 it, 0.15 KB with it; `families.fixture.mjs`). Not yet: the art slots,
-colours, words and demo odds in the form (Raw JSON until Invisible Pack Lab), and publishing, which
+colours, words and demo odds in the form (Raw JSON), and publishing, which
 is refused as unplayable until the `pack` runtime exists (PK5). Plan:
 [pack-template](../design/pack-template.md).
 

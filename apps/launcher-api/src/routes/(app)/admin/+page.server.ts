@@ -72,7 +72,7 @@ import {
 } from '$lib/server/projects';
 import { PurgeUnsafeError, purgeProjectR2 } from '$lib/server/projectPurge';
 import { ProjectFolderTakenError, UNASSIGNED_CLIENT } from '$lib/server/projectPaths';
-import { creatableGameKinds } from '$lib/server/gameKinds';
+import { selectableGameKinds } from '$lib/server/gameKinds';
 import { rescaffoldMessage, scaffoldProject } from '$lib/server/projectScaffold';
 import { bookOfCensus } from '$lib/server/bookOfCensus';
 import {
@@ -231,7 +231,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const clients = await listClients();
 	const clientAccess = await clientAccessFor(userList.map((u) => u.id));
 	const games = await listGames();
-	const gameKinds = await creatableGameKinds();
+	const gameKinds = await selectableGameKinds();
 
 	// Deploy-token status only — the raw secret is NEVER sent on load; it is masked
 	// by default and revealed only on demand via the reveal/set/rotate actions.
@@ -618,7 +618,7 @@ export const actions = withAdminGuards({
 		if (!name) return fail(400, { action: 'createProject', error: 'Name is required.' });
 		// §21.6: validate against the SAME union the picker offers — built-ins + the
 		// current custom kind ids (resolved server-side, never a client-only const).
-		const known = new Set((await creatableGameKinds()).map((k) => k.id));
+		const known = new Set((await selectableGameKinds()).map((k) => k.id));
 		if (rawGameType !== '' && !known.has(rawGameType)) {
 			return fail(400, { action: 'createProject', error: 'Unknown game kind.' });
 		}
@@ -809,7 +809,7 @@ export const actions = withAdminGuards({
 			return fail(400, { action: 'setProjectGameType', error: 'Unknown project.' });
 		}
 		// §21.6: accept any kind the picker offers — built-in or custom.
-		const known = new Set((await creatableGameKinds()).map((k) => k.id));
+		const known = new Set((await selectableGameKinds()).map((k) => k.id));
 		if (!known.has(gameType)) {
 			return fail(400, { action: 'setProjectGameType', error: 'Unknown game kind.' });
 		}

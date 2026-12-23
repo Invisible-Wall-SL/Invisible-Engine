@@ -864,9 +864,6 @@
 				>
 			</div>
 			<PackTables bind:doc />
-			<p class="characters">
-				<a href={resolve('/packs')}>Edit the opening, colours and words in Invisible Pack Lab</a>
-			</p>
 		</fieldset>
 		{@render issueList('pack')}
 	</SectionCard>

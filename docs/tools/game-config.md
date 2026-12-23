@@ -521,9 +521,8 @@ has no family control at all. Three more families exist
     glitter, metal, holo: what the card's face shines with) and **Glow** (0 to 1, how strongly the
     card's back glows).
   - A field left empty or given a value that cannot be used (a price of 0) keeps what it had.
-  - The opening, the page colours and the words are edited in
-    [Invisible Pack Lab](invisible-pack-lab.md), beside a live pack (this section links to it). The
-    wrapper art, card back and demo odds are in **Raw JSON**.
+  - The wrapper art, card back, page colours, words, demo odds and the live page's opening are in
+    **Raw JSON**.
 - **Card game** — the duel's rules
   ([card-games.md](../design/card-games.md)). Each number is stored only when it departs from its
   default:

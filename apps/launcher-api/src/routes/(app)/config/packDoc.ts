@@ -1,19 +1,13 @@
 import {
 	PACK_FOILS,
 	PACK_LIMITS,
-	PACK_COLOR_KEYS,
-	PACK_WORD_KEYS,
 	isPackId,
 	normalizePack,
 	packDraft,
 	type GameConfigDoc,
-	type PackBeat,
 	type PackBlock,
-	type PackCardBeat,
 	type PackFoil,
-	type PackPresetId,
 	type PackRarity,
-	type PackReveal,
 	type PackTierDef,
 } from 'game-config';
 
@@ -179,77 +173,4 @@ function renameOverrides(draft: Draft, from: string, to?: string): void {
 	const { [from]: own, ...rest } = draft.reveal.rarities ?? {};
 	if (!own) return;
 	draft.reveal = { ...draft.reveal, rarities: to ? { ...rest, [to]: own } : rest };
-}
-
-export function setPackColor(
-	doc: GameConfigDoc,
-	key: (typeof PACK_COLOR_KEYS)[number],
-	value: string,
-): void {
-	edit(doc, (draft) => {
-		draft.colors = { ...draft.colors, [key]: value };
-	});
-}
-
-export function setPackWord(
-	doc: GameConfigDoc,
-	key: (typeof PACK_WORD_KEYS)[number],
-	value: string,
-): void {
-	if (!value.trim()) return;
-	edit(doc, (draft) => {
-		draft.words = { ...draft.words, [key]: value };
-	});
-}
-
-/** Start the opening from a preset. What was changed on the one before it goes. */
-export function setRevealPreset(doc: GameConfigDoc, preset: PackPresetId): void {
-	edit(doc, (draft) => {
-		draft.reveal = { preset };
-	});
-}
-
-export function setRevealOrder(doc: GameConfigDoc, order: PackReveal['order']): void {
-	edit(doc, (draft) => {
-		draft.reveal = { ...draft.reveal, order };
-	});
-}
-
-/** One value of a beat: for every card, or with `rarity` only for the cards of that rarity. */
-export function setRevealValue(
-	doc: GameConfigDoc,
-	beat: PackBeat,
-	field: string,
-	value: string | number | boolean,
-	rarity?: string,
-): void {
-	edit(doc, (draft) => {
-		const reveal = draft.reveal;
-		if (!rarity) {
-			draft.reveal = { ...reveal, [beat]: { ...reveal[beat], [field]: value } };
-			return;
-		}
-		const own = reveal.rarities?.[rarity] ?? {};
-		draft.reveal = {
-			...reveal,
-			rarities: {
-				...reveal.rarities,
-				[rarity]: { ...own, [beat]: { ...own[beat as PackCardBeat], [field]: value } },
-			},
-		};
-	});
-}
-
-/** A beat back to what the preset plays (or, for a rarity, to what every card plays). */
-export function resetRevealBeat(doc: GameConfigDoc, beat: PackBeat, rarity?: string): void {
-	edit(doc, (draft) => {
-		const reveal = { ...draft.reveal };
-		if (!rarity) delete reveal[beat];
-		else if (reveal.rarities?.[rarity]) {
-			const own = { ...reveal.rarities[rarity] };
-			delete own[beat as PackCardBeat];
-			reveal.rarities = { ...reveal.rarities, [rarity]: own };
-		}
-		draft.reveal = reveal;
-	});
 }

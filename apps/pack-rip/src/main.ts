@@ -1,9 +1,14 @@
-import { DEMO_FACES, MockPackRipBackend, PackGame, themeOf } from 'engine-pack';
 import { resolvePack, type PackBlock } from 'game-config/src/packGame';
 import { mount } from 'svelte';
 
+import App from './App.svelte';
 import { resolveConnection } from './connection';
+import { MockPackRipBackend } from './mockBackend';
 import { RgsPackRipBackend } from './rgsBackend';
+import { themeOf } from './theme';
+import ornithopter from './placeholders/ornithopter.jpg?url';
+import duncan from './placeholders/duncan-idaho.jpg?url';
+import barracuda from './placeholders/tidal-barracuda.jpg?url';
 
 /**
  * The backend is the RGS the delivery profile names, as for a slot (`connection.ts`), else the mock.
@@ -29,11 +34,16 @@ const loadPack = async (): Promise<PackBlock> => {
 };
 
 const params = new URLSearchParams(location.search);
+const faces = [
+	{ id: 'ornithopter', name: 'Ornithopter', image: ornithopter },
+	{ id: 'duncan', name: 'Duncan Idaho, Desert Envoy', image: duncan },
+	{ id: 'barracuda', name: 'Tidal Barracuda', image: barracuda },
+];
 
 const boot = async () => {
 	const [block, connection] = await Promise.all([loadPack(), resolveConnection()]);
 	const pack = resolvePack(block);
-	const placeholders = new MockPackRipBackend({ pack, faces: DEMO_FACES });
+	const placeholders = new MockPackRipBackend({ pack, faces });
 	const target = document.getElementById('app')!;
 	if (connection.kind === 'error') {
 		target.textContent = connection.message;
@@ -45,7 +55,7 @@ const boot = async () => {
 			? new RgsPackRipBackend({ ...connection, onBalance: (balance) => balanceListener?.(balance) })
 			: placeholders;
 	const quality = params.get('quality');
-	mount(PackGame, {
+	mount(App, {
 		target,
 		props: {
 			backend,

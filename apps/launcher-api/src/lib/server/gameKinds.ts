@@ -38,14 +38,3 @@ export async function selectableGameKinds(): Promise<SelectableGameKind[]> {
 	}
 	return out;
 }
-
-/** A pack game has no scenes, so it is not among the scene sets the list above starts from. */
-const PACK_KIND: SelectableGameKind = { id: 'pack', name: 'Pack (card packs)' };
-
-/**
- * What a new project may be: {@link selectableGameKinds} and the kind with no scenes. Invisible
- * Director offers only the former, because it builds a game from its screens.
- */
-export async function creatableGameKinds(): Promise<SelectableGameKind[]> {
-	return [...(await selectableGameKinds()).filter((k) => k.id !== PACK_KIND.id), PACK_KIND];
-}

@@ -170,7 +170,7 @@ mock.module(server('cfPurge.ts'), {
 	namedExports: { purgeGameCache: async () => ({ ok: true, purged: 0 }) },
 });
 mock.module(server('gameKinds.ts'), {
-	namedExports: { creatableGameKinds: async () => [{ id: 'lines' }] },
+	namedExports: { selectableGameKinds: async () => [{ id: 'lines' }] },
 });
 
 const setupRoute = await import('../src/routes/api/launcher/projects/+server.ts');

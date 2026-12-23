@@ -13,7 +13,7 @@
 	} from './packDoc';
 	import IconButton from '$lib/ui/IconButton.svelte';
 
-	/** A pack game's shelf and rarity ladder, as `/config` and Invisible Pack Lab (`/packs`) edit them. */
+	/** A pack game's shelf and rarity ladder, as `/config` edits them. */
 	let { doc = $bindable() }: { doc: GameConfigDoc } = $props();
 	const pack = $derived(packDraft(doc.pack));
 	let idProblem = $state<string>();

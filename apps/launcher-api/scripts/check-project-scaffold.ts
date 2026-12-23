@@ -15,7 +15,6 @@
  *    no other kind gets one, and an existing symbols doc is never overwritten;
  *  - a `lines` project created with the Book of Thermopylae preset (book-feature Phase 5c) is seeded
  *    with the preset and the Book-of reference scenes, as a LINES layout; another kind ignores it;
- *  - a `pack` project is seeded with its config only: it has no scenes and no Flow graph;
  *  - a flow or layout another family's kind left (a kind changed in /admin, then Re-scaffold — the
  *    salmons Book-of → arcade case) is replaced by the kind's seed and backed up first; a same-kind,
  *    corrupt or kind-less one, and a Book-of one in another slot project (lines, ways, an older
@@ -103,7 +102,6 @@ mock.module(src('lib/server/componentStorage.ts'), {
 
 const GAME_TYPES: Record<string, string> = {
 	arcadeFromBook: 'arcade',
-	packNew: 'pack',
 	arcadeOwn: 'arcade',
 	arcadeCorrupt: 'arcade',
 	arcadeScenes: 'arcade',
@@ -371,18 +369,6 @@ const scenesBackups = (project: string) => backups(editorDocBackupTarget(CLIENT,
 const storedFlow = (project: string) =>
 	JSON.parse(R2.get(flowV2DocKey(CLIENT, project))?.body ?? '{}') as { templateId?: string };
 const put = (key: string, body: string) => R2.set(key, { body, etag: `"e${++etagSeq}"` });
-
-await check('a pack project gets its config, and no scenes or flow', async () => {
-	await scaffoldProject(CLIENT, 'packNew');
-	assert(!R2.has(flowV2DocKey(CLIENT, 'packNew')), 'a flow was written');
-	assert(!R2.has(editorDocKey(CLIENT, 'packNew')), 'a layout was written');
-	const body = R2.get(gameConfigDocKey(CLIENT, 'packNew'))?.body;
-	const doc = body ? normalizeGameConfigDoc(JSON.parse(body)) : undefined;
-	assert(doc?.family === 'pack', `the config is of family ${doc?.family}`);
-	assert(doc?.pack?.reveal?.preset === 'revealEach', 'the opening is not the seed’s');
-	const again = await scaffoldProject(CLIENT, 'packNew');
-	assert(!again.replaced.length, 'a Re-scaffold replaced something');
-});
 
 await check('Re-scaffold replaces a Book-of flow in an arcade project, backed up', async () => {
 	const key = flowV2DocKey(CLIENT, 'arcadeFromBook');

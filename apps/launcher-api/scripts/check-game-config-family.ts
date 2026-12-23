@@ -81,6 +81,7 @@ import {
 	isClipSheet,
 	normalizeCharacterSheet,
 	normalizeGameConfigDoc,
+	packDraft,
 	normalizeOnlineRules,
 	onlineClassSheetOf,
 	onlineGameOf,
@@ -1218,6 +1219,34 @@ try {
 		packDoc.setPackRarity(d, 1, 'glow', '0.35');
 		packDoc.setPackText(d, 'title', 'PACK LAB');
 		check('3. pack: everything back at its default stores no block', d.pack === undefined);
+		const ladder = () => packDraft(d.pack).rarities.map((r) => r.id);
+		const top = ladder().length - 1;
+		d.pack = { reveal: { rarities: { [ladder()[top]]: { hold: { seconds: 4 } } } } };
+		packDoc.addPackRarity(d);
+		packDoc.renamePackRarity(d, top + 1, 'mythic');
+		packDoc.movePackRarity(d, top + 1, -1);
+		same('3. pack: a sixth rarity is named and moved', ladder().slice(top - 1), [
+			'epic',
+			'mythic',
+			'legendary',
+		]);
+		packDoc.renamePackRarity(d, top + 1, 'epic');
+		packDoc.renamePackRarity(d, top + 1, 'Not an id');
+		check("3. pack: another rarity's id, or no id, is refused", ladder()[top + 1] === 'legendary');
+		packDoc.renamePackRarity(d, top + 1, 'best');
+		check(
+			'3. pack: a renamed rarity keeps what its opening plays differently',
+			d.pack?.reveal?.rarities?.best?.hold?.seconds === 4,
+		);
+		same('3. pack: the edited ladder is what a save stores', JSON.stringify(d.pack), stored(d));
+		packDoc.removePackRarity(d, top + 1);
+		check(
+			'3. pack: a removed rarity takes its overrides with it',
+			!ladder().includes('best') && !d.pack?.reveal?.rarities?.best,
+		);
+		packDoc.setPackTier(d, 0, 'cards', '4');
+		check('3. pack: a demo card count is stored', packDraft(d.pack).tiers[0].cards === 4);
+		packDoc.setPackTier(d, 0, 'cards', '1');
 		for (let i = 0; i < 9; i++) packDoc.removePackTier(d, 0);
 		check('3. pack: the last tier stays', d.pack?.tiers?.length === 1);
 		const slot = structuredClone(d);

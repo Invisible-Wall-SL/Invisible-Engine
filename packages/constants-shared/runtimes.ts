@@ -30,7 +30,7 @@ export const RUNTIMES = [
 
 /**
  * The families no runtime is released for yet, so a game of one is never published: `pack`, whose
- * runtime is a build of `apps/pack-rip` (`docs/design/pack-template.md` PK5). Publish refuses it as
+ * runtime is still to build (`docs/design/pack-template.md` S2). Publish refuses it as
  * unplayable (`mechanicFor`) before it could fall back to the slot runtime.
  */
 export const FAMILIES_WITHOUT_RUNTIME: readonly GameFamily[] = ['pack'];

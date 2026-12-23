@@ -209,11 +209,6 @@ export const TOOL_ICONS: Record<string, string> = {
 			'<path d="M9 4.6 10.2 4a1.5 1.5 0 0 1 2 .7l6.6 12.6a1.5 1.5 0 0 1-.6 2l-4.7 2.5"/>' +
 			'<path d="M6.5 10h4"/><path d="M6.5 13h4"/>',
 	),
-	// a sealed pack with a card rising out of it (a pack-opening game)
-	packs: I(
-		'<path d="M5 9.5h14l-1 11.5H6z"/><path d="m5 9.5 1.75-2 1.75 2 1.75-2 1.75 2 1.75-2 1.75 2 1.75-2 1.75 2"/>' +
-			'<path d="M8.5 7V3h7v4"/><circle cx="12" cy="15" r="2"/>',
-	),
 	// clapperboard (direct a game's production)
 	director: I(
 		'<path d="M3 9.75h18v10.5H3z"/><path d="M3 9.75 4.8 4.5h15.9L21 9.75"/>' +
@@ -374,16 +369,6 @@ export const TOOLS: Record<string, ToolDef> = {
 		kind: 'online',
 		url: '/cards',
 		icon: TOOL_ICONS.cards,
-		isNew: true,
-	},
-	packs: {
-		id: 'packs',
-		name: 'Invisible Pack Lab',
-		description:
-			"A pack-opening game's shelf, rarities, colours and words, and a timeline of how its opening plays, beside the live pack.",
-		kind: 'online',
-		url: '/packs',
-		icon: TOOL_ICONS.packs,
 		isNew: true,
 	},
 	editor: {
@@ -550,17 +535,16 @@ export const TOOLS: Record<string, ToolDef> = {
  * The tools each game family does NOT use (`docs/design/game-families.md` §6.5). An exclusion list,
  * so a new tool is offered to every family until someone says otherwise. Slot and match-3 hide only
  * the family tools, Invisible Characters and Invisible Model Viewer (arcade-only: a 3D game is an
- * arcade game, `docs/design/3d-games.md`), Invisible Card Library (card-only) and Invisible Pack Lab
- * (pack-only): a slot project's
+ * arcade game, `docs/design/3d-games.md`) and Invisible Card Library (card-only): a slot project's
  * manifest is the role's without them, exactly the list from before those tools existed.
  * The role still decides what a user may open; the family only narrows it. A tool that depends on
  * the outcome (Win Text for match-3) stays listed and checks the outcome itself.
  */
 export const FAMILY_TOOLS: Record<GameFamily, readonly string[]> = {
-	slot: ['characters', 'models', 'cards', 'packs'],
-	match3: ['characters', 'models', 'cards', 'packs'],
-	arcade: ['symbols', 'winText', 'cards', 'packs'],
-	card: ['symbols', 'winText', 'characters', 'models', 'packs'],
+	slot: ['characters', 'models', 'cards'],
+	match3: ['characters', 'models', 'cards'],
+	arcade: ['symbols', 'winText', 'cards'],
+	card: ['symbols', 'winText', 'characters', 'models'],
 	// A pack game has no reels, scenes or Flow graph (`docs/design/pack-template.md` §3).
 	pack: [
 		'symbols',
@@ -656,7 +640,6 @@ export const TOOL_STAGES: ToolStage[] = [
 			'flow',
 			'characters',
 			'cards',
-			'packs',
 			'symbols',
 			'componentEditor',
 			'winText',
@@ -725,7 +708,6 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'characters',
 		'models',
 		'cards',
-		'packs',
 		'editor',
 		'flow',
 		'fx',
@@ -752,7 +734,6 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'characters',
 		'models',
 		'cards',
-		'packs',
 		'editor',
 		'flow',
 		'fx',
@@ -773,7 +754,6 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'characters',
 		'models',
 		'cards',
-		'packs',
 		'editor',
 		'flow',
 		'fx',
@@ -1052,7 +1032,6 @@ const TOOL_DOC_SLUG: Record<string, string> = {
 	gameConfig: 'game-config',
 	characters: 'invisible-characters',
 	cards: 'invisible-card-library',
-	packs: 'invisible-pack-lab',
 	editor: 'invisible-editor',
 	ftpBrowser: 'ftp-browser',
 	componentEditor: 'component-editor',
