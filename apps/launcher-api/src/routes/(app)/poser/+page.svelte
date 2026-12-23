@@ -42,6 +42,7 @@
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
+	import PanelResizers from '$lib/ui/PanelResizers.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import { guardUnsavedWork } from '$lib/unsavedGuard';
 	import type { PageData } from './$types';
@@ -60,6 +61,13 @@
 	let openId = $state<string | null>(null);
 	let notice = $state('');
 	let stageError = $state('');
+
+	let leftWidth = $state(280);
+	let rightWidth = $state(300);
+	let leftCollapsed = $state(false);
+	let rightCollapsed = $state(false);
+	let panelColumns = $state('280px minmax(0, 1fr) 300px');
+	let resizing = $state<'left' | 'right' | null>(null);
 
 	let canvas = $state<HTMLCanvasElement>();
 	let frame = $state<HTMLDivElement>();
@@ -386,8 +394,12 @@
 		</div>
 	{/if}
 
-	<div class="body">
-		<aside class="side">
+	<div
+		class="body"
+		class:resizing={resizing !== null}
+		style="grid-template-columns: {panelColumns}"
+	>
+		<aside class="side" class:collapsed={leftCollapsed} inert={leftCollapsed}>
 			<SectionCard scope="poser" id="starters" title="Starter poses">
 				{#snippet info()}
 					Built-in poses to start from. Loading one stands it on the floor for the current body.
@@ -505,6 +517,7 @@
 					class:checker={library.picture.background === 'transparent'}
 					bind:this={frame}
 					style:aspect-ratio={`${library.picture.width} / ${library.picture.height}`}
+					style:width={`min(100cqw, 100cqh * ${library.picture.width} / ${library.picture.height})`}
 				>
 					<canvas bind:this={canvas}></canvas>
 					{#if stageError}<p class="stage-error">{stageError}</p>{/if}
@@ -531,7 +544,7 @@
 			{#if notice}<p class="notice" role="status">{notice}</p>{/if}
 		</main>
 
-		<aside class="side">
+		<aside class="side right" class:collapsed={rightCollapsed} inert={rightCollapsed}>
 			<SectionCard scope="poser" id="joint" title={picked ? POSE_SKELETON[picked].label : 'Joint'}>
 				{#snippet info()}
 					The picked joint's rotation, in degrees from the T-pose. Pick a joint on the dummy or in
@@ -665,6 +678,18 @@
 				</div>
 			</SectionCard>
 		</aside>
+
+		<PanelResizers
+			storageKey="iw-poser-panels"
+			bind:leftWidth
+			bind:rightWidth
+			bind:leftCollapsed
+			bind:rightCollapsed
+			bind:columns={panelColumns}
+			bind:resizing
+			leftLabel="Poses panel"
+			rightLabel="Joint panel"
+		/>
 	</div>
 </div>
 
@@ -679,14 +704,32 @@
 	.body {
 		flex: 1;
 		min-height: 0;
+		position: relative;
 		display: grid;
 		grid-template-columns: 280px minmax(0, 1fr) 300px;
-		gap: 14px;
-		padding: 14px;
+	}
+	.body.resizing {
+		cursor: col-resize;
+		user-select: none;
+	}
+	.body.resizing canvas {
+		pointer-events: none;
 	}
 	.side {
-		overflow: auto;
+		overflow: hidden auto;
+		min-width: 0;
 		min-height: 0;
+		padding: 14px;
+		border-right: 1px solid #1c1c24;
+	}
+	.side.right {
+		border-right: none;
+		border-left: 1px solid #1c1c24;
+	}
+	.side.collapsed {
+		visibility: hidden;
+		padding: 0;
+		border: none;
 	}
 	.stage {
 		display: flex;
@@ -694,6 +737,7 @@
 		gap: 10px;
 		min-width: 0;
 		min-height: 0;
+		padding: 14px;
 	}
 	.tools,
 	.views {
@@ -714,9 +758,6 @@
 	}
 	.frame {
 		position: relative;
-		max-width: 100cqw;
-		max-height: 100cqh;
-		height: 100cqh;
 		border: 1px solid #2a2a36;
 		border-radius: 8px;
 		overflow: hidden;
@@ -891,14 +932,5 @@
 	.danger {
 		border-color: #6b2a26;
 		color: #ff7b72;
-	}
-	@media (max-width: 1100px) {
-		.body {
-			grid-template-columns: 240px minmax(0, 1fr);
-			overflow: auto;
-		}
-		.side:last-child {
-			grid-column: 1 / -1;
-		}
 	}
 </style>

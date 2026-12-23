@@ -11,7 +11,8 @@ the exact run, swing or stance you want instead of the one the model picks.
 The page has the dummy in the middle, on a stage shaped like the picture you will save. The left
 side has **Starter poses**, the **Project poses** you saved and the dummy's **Body**. The right side
 has the picked **Joint** and the **Picture** settings. Hover a card's title or its ⓘ to read what it
-is for.
+is for. Drag the edge of either side to resize it, or use the arrow tab on the edge (or a
+double-click) to hide it; the page remembers the widths.
 
 ## Posing
 
