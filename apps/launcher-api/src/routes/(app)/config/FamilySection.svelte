@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PackTables from './PackTables.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
@@ -6,7 +7,6 @@
 
 	import {
 		ARCADE_BODY_EDGES,
-		PACK_FOILS,
 		PACK_LIMITS,
 		packDraft,
 		resolveCard,
@@ -54,15 +54,7 @@
 		setZoneRect,
 		stripText,
 	} from './familyDoc';
-	import {
-		addPackRarity,
-		addPackTier,
-		removePackRarity,
-		removePackTier,
-		setPackRarity,
-		setPackText,
-		setPackTier,
-	} from './packDoc';
+	import { setPackText } from './packDoc';
 	import { askConfirm } from '$lib/dialogs.svelte';
 	import { withProject } from '$lib/toolLinks';
 	import { typed } from './bonusLabels';
@@ -871,127 +863,7 @@
 					/></label
 				>
 			</div>
-			<span class="legend">Shelf</span>
-			<table class="tbl">
-				<thead>
-					<tr><th>Id</th><th>Name</th><th>Price</th><th>Colour</th><th>Tagline</th><th></th></tr>
-				</thead>
-				<tbody>
-					{#each pack.tiers as tier, index (tier.id)}
-						<tr>
-							<td><code>{tier.id}</code></td>
-							<td
-								><input
-									value={tier.name}
-									aria-label="Name of {tier.id}"
-									onchange={(e) => setPackTier(doc, index, 'name', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><input
-									type="number"
-									min="0"
-									step="any"
-									value={tier.price}
-									aria-label="Price of {tier.id}"
-									onchange={(e) => setPackTier(doc, index, 'price', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><input
-									type="color"
-									value={tier.color}
-									aria-label="Colour of {tier.id}"
-									onchange={(e) => setPackTier(doc, index, 'color', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><input
-									value={tier.tagline ?? ''}
-									aria-label="Tagline of {tier.id}"
-									onchange={(e) => setPackTier(doc, index, 'tagline', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><button
-									class="del"
-									title="Remove"
-									disabled={pack.tiers.length <= 1}
-									onclick={() => removePackTier(doc, index)}>×</button
-								></td
-							>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-			<button
-				class="small"
-				disabled={pack.tiers.length >= PACK_LIMITS.tiers}
-				onclick={() => addPackTier(doc)}>Add a tier</button
-			>
-			<span class="legend">Rarity ladder</span>
-			<table class="tbl">
-				<thead>
-					<tr><th>Id</th><th>Label</th><th>Colour</th><th>Foil</th><th>Glow</th><th></th></tr>
-				</thead>
-				<tbody>
-					{#each pack.rarities as rarity, index (rarity.id)}
-						<tr>
-							<td><code>{rarity.id}</code></td>
-							<td
-								><input
-									value={rarity.label}
-									aria-label="Label of {rarity.id}"
-									onchange={(e) => setPackRarity(doc, index, 'label', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><input
-									type="color"
-									value={rarity.color}
-									aria-label="Colour of {rarity.id}"
-									onchange={(e) => setPackRarity(doc, index, 'color', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><select
-									value={rarity.foil}
-									aria-label="Foil of {rarity.id}"
-									onchange={(e) => setPackRarity(doc, index, 'foil', e.currentTarget.value)}
-								>
-									{#each PACK_FOILS as foil (foil)}
-										<option value={foil}>{foil}</option>
-									{/each}
-								</select></td
-							>
-							<td
-								><input
-									type="number"
-									min="0"
-									max="1"
-									step="0.05"
-									value={rarity.glow}
-									aria-label="Glow of {rarity.id}"
-									onchange={(e) => setPackRarity(doc, index, 'glow', e.currentTarget.value)}
-								/></td
-							>
-							<td
-								><button
-									class="del"
-									title="Remove"
-									disabled={pack.rarities.length <= 1}
-									onclick={() => removePackRarity(doc, index)}>×</button
-								></td
-							>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-			<button
-				class="small"
-				disabled={pack.rarities.length >= PACK_LIMITS.rarities}
-				onclick={() => addPackRarity(doc)}>Add a rarity</button
-			>
+			<PackTables bind:doc />
 		</fieldset>
 		{@render issueList('pack')}
 	</SectionCard>

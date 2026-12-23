@@ -68,10 +68,9 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Open items
 
-0. The authoring tools: [pack-template](../design/pack-template.md): Game Maker creating a pack
-   project (rest of PK2), Invisible Pack Lab (PK3), the opening as an authorable sequence of beats
-   (PK3a, PK3b; the owner's answers of 2026-12-23 are in the plan §6: several cards per pack, each revealed alone and then all together),
-   art through the chain (PK4), the `pack` runtime and Publish (PK5), words and sound (PK6).
+0. A pack game authored in the Scene Editor and Component Editor, on the shared runtime
+   ([pack-template](../design/pack-template.md), steps S1 to S6; the owner's direction of
+   2026-12-23). This page stays as it is until that game replaces it (S5).
 1. Where the app lives long term: its own repo vs here (asked the owner).
 2. Real art: wrapper images per tier, card back, wildcard back. The painted stand-ins are
    placeholders; the pack's look depends heavily on the wrapper art.
@@ -85,6 +84,11 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
+- **2026-12-23 — rarities are the author's, and the plan changed.** `/config` adds, removes, moves and
+  renames a rarity (its id is the game server's name for it) and sets a demo card count per tier.
+  A preset's stronger build-up and the demo odds follow the ladder's order, not names. The planned
+  tool Invisible Pack Lab and its opening timeline were built, then dropped before merging: the owner
+  wants everything authored in the Scene Editor and Component Editor.
 - **2026-12-23 — the pack game type (pack-template PK2, first half).** The `pack` family and kind
   in every family list, the block stored in the Game Config, the Pack game section of `/config`,
   the tools a pack project is shown, Director's draft family pack. A pack config is refused by

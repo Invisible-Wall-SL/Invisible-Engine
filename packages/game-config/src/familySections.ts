@@ -56,7 +56,7 @@ const ARCADE: readonly ConfigSection[] = ['arcade'];
 /** A card game's cards and decks are edited in the Card Library; `/config` shows its rules. */
 const CARD: readonly ConfigSection[] = ['card'];
 
-/** A pack game's shelf and look are edited in Invisible Pack Lab; `/config` shows the plain form. */
+/** A pack game's shelf, prices and rarities; its screens and opening are the editors' (pack-template). */
 const PACK: readonly ConfigSection[] = ['pack'];
 
 const FAMILY_ONLY: readonly ConfigSection[] = ['match3', 'arcade', 'card', 'pack'];

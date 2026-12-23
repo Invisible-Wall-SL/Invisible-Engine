@@ -132,7 +132,11 @@ export type ResolvedPackReveal = PackBeats & {
 	rarities: Record<string, BeatOverrides<PackCardBeat>>;
 };
 
-type Preset = Omit<ResolvedPackReveal, 'preset'> & { label: string };
+type Preset = Omit<ResolvedPackReveal, 'preset' | 'rarities'> & {
+	label: string;
+	/** What the best rarities play differently: the top of the ladder first, whatever it is called. */
+	best: readonly BeatOverrides<PackCardBeat>[];
+};
 
 export const PACK_PRESETS: Readonly<Record<PackPresetId, Preset>> = Object.freeze<
 	Record<PackPresetId, Preset>
@@ -155,7 +159,7 @@ export const PACK_PRESETS: Readonly<Record<PackPresetId, Preset>> = Object.freez
 			arc: 0,
 			spin: 0,
 		},
-		rarities: {},
+		best: [],
 	},
 	revealEach: {
 		label: 'Reveal each, then all',
@@ -175,10 +179,10 @@ export const PACK_PRESETS: Readonly<Record<PackPresetId, Preset>> = Object.freez
 			arc: 0.3,
 			spin: 1,
 		},
-		rarities: {
-			epic: { ladder: { seconds: 0.36 }, hold: { seconds: 1.4 } },
-			legendary: { ladder: { seconds: 0.45, shake: 0.6 }, hold: { seconds: 2.2 } },
-		},
+		best: [
+			{ ladder: { seconds: 0.45, shake: 0.6 }, hold: { seconds: 2.2 } },
+			{ ladder: { seconds: 0.36 }, hold: { seconds: 1.4 } },
+		],
 	},
 });
 
@@ -219,8 +223,22 @@ const departures = <B extends PackBeat>(
 const presetOf = (raw: Record<string, unknown>): PackPresetId =>
 	PACK_PRESET_IDS.find((p) => p === raw.preset) ?? PACK_DEFAULT_PRESET;
 
+/** The preset's `best` on a ladder of these rarities, lowest first; the lowest is never one of them. */
+const bestOf = (
+	preset: Preset,
+	ladder: readonly string[],
+): Record<string, BeatOverrides<PackCardBeat>> =>
+	Object.fromEntries(
+		preset.best
+			.slice(0, Math.max(0, ladder.length - 1))
+			.map((beats, i) => [ladder[ladder.length - 1 - i], beats]),
+	);
+
 /** The authored `reveal`, less everything that equals its preset; `undefined` when nothing is left. */
-export function normalizePackReveal(raw: unknown): PackReveal | undefined {
+export function normalizePackReveal(
+	raw: unknown,
+	ladder: readonly string[],
+): PackReveal | undefined {
 	if (!isObject(raw)) return undefined;
 	const presetId = presetOf(raw);
 	const preset = PACK_PRESETS[presetId];
@@ -229,13 +247,14 @@ export function normalizePackReveal(raw: unknown): PackReveal | undefined {
 	const order = PACK_ORDERS.find((o) => o === raw.order);
 	if (order && order !== preset.order) out.order = order;
 	if (isObject(raw.rarities)) {
+		const best = bestOf(preset, ladder);
 		const rarities: NonNullable<PackReveal['rarities']> = {};
 		for (const [id, given] of Object.entries(raw.rarities)) {
 			if (!isObject(given)) continue;
 			const changed = departures(given, PACK_CARD_BEATS, (beat) => ({
 				...preset[beat],
 				...out[beat],
-				...preset.rarities[id]?.[beat],
+				...best[id]?.[beat],
 			}));
 			if (Object.keys(changed).length) rarities[id] = changed;
 		}
@@ -250,15 +269,19 @@ const overlay = <B extends PackBeat>(
 ): PackBeats[B] => Object.assign({}, base, ...over);
 
 /** The whole reveal, its preset filled in. */
-export function resolvePackReveal(reveal: PackReveal | null | undefined): ResolvedPackReveal {
-	const r = normalizePackReveal(reveal) ?? {};
+export function resolvePackReveal(
+	reveal: PackReveal | null | undefined,
+	ladder: readonly string[],
+): ResolvedPackReveal {
+	const r = normalizePackReveal(reveal, ladder) ?? {};
 	const presetId = r.preset ?? PACK_DEFAULT_PRESET;
 	const preset = PACK_PRESETS[presetId];
+	const best = bestOf(preset, ladder);
 	const rarities: ResolvedPackReveal['rarities'] = {};
-	for (const id of new Set([...Object.keys(preset.rarities), ...Object.keys(r.rarities ?? {})])) {
+	for (const id of new Set([...Object.keys(best), ...Object.keys(r.rarities ?? {})])) {
 		const beats: Record<string, unknown> = {};
 		for (const beat of PACK_CARD_BEATS) {
-			const merged = { ...preset.rarities[id]?.[beat], ...r.rarities?.[id]?.[beat] };
+			const merged = { ...best[id]?.[beat], ...r.rarities?.[id]?.[beat] };
 			if (Object.keys(merged).length) beats[beat] = merged;
 		}
 		rarities[id] = beats as BeatOverrides<PackCardBeat>;

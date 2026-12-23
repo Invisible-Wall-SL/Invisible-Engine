@@ -1,6 +1,7 @@
 import {
 	PACK_FOILS,
 	PACK_LIMITS,
+	isPackId,
 	normalizePack,
 	packDraft,
 	type GameConfigDoc,
@@ -41,7 +42,7 @@ export function setPackText(doc: GameConfigDoc, field: PackTextField, value: str
 	});
 }
 
-export type PackTierField = 'name' | 'price' | 'color' | 'tagline';
+export type PackTierField = 'name' | 'price' | 'color' | 'tagline' | 'cards';
 
 export function setPackTier(
 	doc: GameConfigDoc,
@@ -55,6 +56,9 @@ export function setPackTier(
 		if (field === 'price') {
 			const price = above0(value);
 			if (price !== undefined) tier.price = price;
+		} else if (field === 'cards') {
+			const cards = Math.round(Number(value));
+			if (cards >= 1) tier.cards = Math.min(PACK_LIMITS.cards, cards);
 		} else if (field === 'tagline') {
 			if (value.trim()) tier.tagline = value;
 			else delete tier.tagline;
@@ -127,8 +131,46 @@ export function addPackRarity(doc: GameConfigDoc): void {
 	});
 }
 
+/** Remove a step, with what the opening played differently for it. */
 export function removePackRarity(doc: GameConfigDoc, index: number): void {
 	edit(doc, (draft) => {
-		if (draft.rarities.length > 1) draft.rarities.splice(index, 1);
+		if (draft.rarities.length <= 1) return;
+		const [gone] = draft.rarities.splice(index, 1);
+		if (gone) renameOverrides(draft, gone.id);
 	});
+}
+
+/** Move a step one place: `by` 1 is toward the top of the ladder. */
+export function movePackRarity(doc: GameConfigDoc, index: number, by: 1 | -1): void {
+	edit(doc, (draft) => {
+		const { rarities } = draft;
+		const to = index + by;
+		if (!rarities[index] || !rarities[to]) return;
+		[rarities[index], rarities[to]] = [rarities[to], rarities[index]];
+	});
+}
+
+/** Whether a rarity can take this id: it is what the game server calls it, so it must be unique. */
+export function rarityIdProblem(doc: GameConfigDoc, index: number, id: string): string | undefined {
+	if (!isPackId(id)) return 'An id is lower case letters, digits, - and _.';
+	const taken = packDraft(doc.pack).rarities.some((r, i) => i !== index && r.id === id);
+	return taken ? `"${id}" is another rarity's id.` : undefined;
+}
+
+/** Give a rarity another id; what the opening plays differently for it goes with it. */
+export function renamePackRarity(doc: GameConfigDoc, index: number, id: string): void {
+	if (rarityIdProblem(doc, index, id)) return;
+	edit(doc, (draft) => {
+		const rarity = draft.rarities[index];
+		if (!rarity || rarity.id === id) return;
+		renameOverrides(draft, rarity.id, id);
+		rarity.id = id;
+	});
+}
+
+/** The opening's values of one rarity, moved to another id, or dropped with none. */
+function renameOverrides(draft: Draft, from: string, to?: string): void {
+	const { [from]: own, ...rest } = draft.reveal.rarities ?? {};
+	if (!own) return;
+	draft.reveal = { ...draft.reveal, rarities: to ? { ...rest, [to]: own } : rest };
 }

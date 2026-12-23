@@ -270,8 +270,20 @@ check(
 	}),
 	[
 		[0.5, 'auto'],
-		[PACK_PRESETS.revealEach.rarities.epic.hold!.seconds, 'tap'],
+		[PACK_PRESETS.revealEach.best[1].hold!.seconds, 'tap'],
 	],
+);
+const holdsOf = (ids: string[]) => {
+	const { reveal } = resolvePack({
+		rarities: ids.map((id) => ({ ...PACK_DEFAULTS.rarities[0], id })),
+		reveal: { preset: 'revealEach' },
+	});
+	return ids.map((id) => packCardBeats(reveal, id).hold.seconds);
+};
+check(
+	"a preset's best rarities are the top of the ladder, whatever they are called",
+	[holdsOf(['a', 'b', 'c', 'd', 'e', 'f']), holdsOf(['legendary', 'z']), holdsOf(['only'])],
+	[[0.85, 0.85, 0.85, 0.85, 1.4, 2.2], [0.85, 2.2], [0.85]],
 );
 check(
 	'the validator refuses what the reader hides',
