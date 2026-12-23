@@ -344,6 +344,32 @@ const demoRewards = (price: number, steps: number): number[] => {
 	return ladder;
 };
 
+/**
+ * The block with every default filled in, as an author edits it: a tier keeps only the demo rewards
+ * it was given, so changing something else never freezes the ones {@link resolvePack} derives.
+ * `normalizePack` of an unchanged draft is the stored block again.
+ */
+export function packDraft(block: PackBlock | null | undefined): Required<PackBlock> {
+	const d = PACK_DEFAULTS;
+	const b = normalizePack(block) ?? {};
+	return {
+		title: b.title ?? d.title,
+		eyebrow: b.eyebrow ?? d.eyebrow,
+		currency: b.currency ?? d.currency,
+		locale: b.locale ?? d.locale,
+		colors: { ...d.colors, ...b.colors },
+		cardBack: b.cardBack ?? '',
+		mysteryPackArt: b.mysteryPackArt ?? '',
+		tiers: (b.tiers ?? d.tiers).map((tier) => ({
+			...tier,
+			...(tier.rewards ? { rewards: [...tier.rewards] } : {}),
+		})),
+		rarities: (b.rarities ?? d.rarities).map((r) => ({ ...r })),
+		words: { ...d.words, ...b.words },
+		demoWeights: [...(b.demoWeights ?? d.demoWeights)],
+	};
+}
+
 /** Everything a pack game draws from its config, with every default filled in. */
 export function resolvePack(block: PackBlock | null | undefined): ResolvedPack {
 	const d = PACK_DEFAULTS;

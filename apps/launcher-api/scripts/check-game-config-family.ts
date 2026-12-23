@@ -111,6 +111,7 @@ import { projectAddOns } from '../src/lib/addOns.ts';
 import { mechanicFor } from 'engine-game/src/game/mechanic';
 import { partnerRgsRefusal, unplayableFamilyMessage } from '../src/lib/server/familyGate.ts';
 import * as familyDoc from '../src/routes/(app)/config/familyDoc.ts';
+import * as packDoc from '../src/routes/(app)/config/packDoc.ts';
 import * as pageDoc from '../src/routes/(app)/config/pageDoc.ts';
 import * as onlineDoc from '../src/routes/(app)/config/onlineDoc.ts';
 import * as touchDoc from '../src/routes/(app)/config/touchDoc.ts';
@@ -1058,6 +1059,7 @@ const HEADINGS: Record<string, ConfigSection> = {
 	'Online rules': 'arcade',
 	Bots: 'arcade',
 	'Card game': 'card',
+	'Pack game': 'pack',
 };
 /** The dialogs' titles, rendered closed, and the family picker's own heading. */
 const NOT_SECTIONS = new Set([
@@ -1155,7 +1157,9 @@ try {
 		outcome: 'rules',
 		card: { rules: { deckSize: 15 } },
 	})!;
+	const packGame = normalizeGameConfigDoc({ family: 'pack', pack: { title: 'Vault' } })!;
 	for (const [label, config, family, outcome] of [
+		['pack', packGame, 'pack', 'rgs'],
 		['match-3, RGS', m3, 'match3', 'rgs'],
 		['match-3, rules', m3Rules, 'match3', 'rules'],
 		['arcade', arcade, 'arcade', 'rules'],
@@ -1180,6 +1184,45 @@ try {
 					!shown.body.includes('rows-per-reel'),
 			);
 		}
+	}
+	// A pack game's section writes what the normalizer stores, and a default is never written.
+	{
+		const stored = (d: GameConfigDoc) => JSON.stringify(normalizeGameConfigDoc(d)?.pack);
+		const d = structuredClone(packGame);
+		check(
+			'3. pack: the shelf and the ladder are listed',
+			['core', 'apex', 'legendary', 'Vault'].every((word) => renderPage(d).body.includes(word)),
+		);
+		packDoc.setPackTier(d, 0, 'price', '7');
+		packDoc.setPackTier(d, 0, 'price', '');
+		packDoc.setPackTier(d, 0, 'name', ' ');
+		check(
+			'3. pack: a price is stored, and an unreadable value changes nothing',
+			d.pack?.tiers?.[0].price === 7 && d.pack.tiers[0].name === 'Core',
+		);
+		same('3. pack: the page holds what a save stores', JSON.stringify(d.pack), stored(d));
+		packDoc.setPackTier(d, 0, 'price', '5');
+		check('3. pack: back at the default shelf, no shelf is stored', d.pack?.tiers === undefined);
+		packDoc.addPackTier(d);
+		check(
+			'3. pack: a new tier costs twice the dearest',
+			d.pack?.tiers?.length === 6 && d.pack.tiers[5].price === 200,
+		);
+		packDoc.removePackTier(d, 5);
+		packDoc.setPackRarity(d, 1, 'foil', 'chrome');
+		packDoc.setPackRarity(d, 1, 'glow', '7');
+		check(
+			'3. pack: an unknown foil is not applied, a glow is held to 1',
+			d.pack?.rarities?.[1].foil === 'glitter' && d.pack.rarities[1].glow === 1,
+		);
+		packDoc.setPackRarity(d, 1, 'glow', '0.35');
+		packDoc.setPackText(d, 'title', 'PACK LAB');
+		check('3. pack: everything back at its default stores no block', d.pack === undefined);
+		for (let i = 0; i < 9; i++) packDoc.removePackTier(d, 0);
+		check('3. pack: the last tier stays', d.pack?.tiers?.length === 1);
+		const slot = structuredClone(d);
+		familyDoc.setFamily(slot, 'slot');
+		check('3. pack: back to a slot removes the block', !('pack' in slot) && !('family' in slot));
 	}
 	const withCharacters = normalizeGameConfigDoc({
 		...arcade,

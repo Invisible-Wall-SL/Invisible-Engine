@@ -1,6 +1,6 @@
 # Pack template: making and changing Pack Lab in the pipeline
 
-> **Status: plan, 2026-12-23; PK1 built.** Asked by the owner on 2026-12-23: the authoring tools
+> **Status: plan, 2026-12-23; PK1 built; PK2 half built (the family, the kind and the `/config` section; Game Maker is next).** Asked by the owner on 2026-12-23: the authoring tools
 > that create and change Pack Lab from the launcher, using every pipeline tool it needs. This is
 > Phase 1 ("Pack template") of [native-mobile-runtime](native-mobile-runtime.md) §5a and §7, written
 > out as a build plan. The game itself is [pack-rip](pack-rip.md); current state:
@@ -85,13 +85,53 @@ Each step is its own pull request, leaves Pack Lab playing as before, and is pro
 The native export (phases 2 to 6 of [native-mobile-runtime](native-mobile-runtime.md)) packs the
 same baked config, so nothing here is redone for the phones.
 
-## 6. Decisions for the owner
+## 6. Authoring and animating the opening (owner, 2026-12-23)
 
-1. **A tool of its own, or only a `/config` section?** Recommended: both, as for card games. The
-   `/config` section is the plain form; Invisible Pack Lab is where the pack is seen while it is
-   changed. PK3 can be dropped if the form is enough.
+The owner wants to author and animate the unpacking itself, not only its colours: for instance an
+opening in the style of the mobile game AdVenture Capitalist, where the container is tapped open
+and its cards are revealed one after another, then shown together. Today the opening is code: one
+fixed sequence in `stage2d.ts` (slice, strip, light, rarity ladder, rise, flip) with its timings
+inline.
+
+**The opening becomes data: a `reveal` in the pack block**, played by the stage and edited in
+Invisible Pack Lab.
+
+- **Beats, in order.** Each beat is one of a closed list the stage knows how to play: `enter` (the
+  pack arrives), `open` (how the player opens it: `slice`, `tap`, `hold` or `auto`), `burst` (light
+  and sparks), `ladder` (one step per rarity), `cardOut` (how a card leaves the pack: `rise`,
+  `flyOut`, `deal`), `flip`, `settle` (where the card parks), `summary` (every card of the opening
+  together), `wonPacks`. A closed list, as for card effects and Flow nodes: no scripts.
+- **Each beat's feel.** Duration, delay, easing (the names in `constants-shared/motionLibrary`),
+  shake, flash, scale and travel, the light's strength, and the sound it plays. A rarity may
+  override any of them, so a legendary holds longer and shakes harder.
+- **Presets.** "Slice and rise" is today's opening, value for value, and is the default, so a
+  block with no `reveal` plays exactly as now. "Tap and reveal" is the tap-open, one-card-at-a-time
+  opening with a summary. An author starts from a preset and changes it.
+- **In Pack Lab:** a timeline of the beats beside the live pack, with play, scrub and replay, a
+  rarity picker and a card-count picker, so every change is seen on the real meshes at once.
+- **Several cards per pack.** The contract today is one card and up to three won packs per opening
+  ([pack-rip](pack-rip.md) §3). Revealing several cards needs `Opening.cards[]` on the wire, which
+  is the game server's to agree; the stage and the reveal are built for a list from the start, and
+  a one-card opening is a list of one.
+
+It is two steps, after PK3:
+
+| Step                         | Delivers                                                                                                           | Done when                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| **PK3a. The reveal as data** | The `reveal` block, its reader, validator and two presets; `stage2d.ts` plays beats instead of its inline sequence | "Slice and rise" matches today's opening frame for frame at fixed times; the fixture pins the preset's values |
+| **PK3b. The reveal editor**  | The timeline in Invisible Pack Lab; several cards in the stage, the mock and the summary                           | An author builds the tap-and-reveal opening of a five-card pack without code and replays it per rarity        |
+
+## 7. Decisions for the owner
+
+1. **A tool of its own, or only a `/config` section?** Both, as for card games (2026-12-23, the
+   recommended option; the owner can still change it). The `/config` section is the plain form;
+   Invisible Pack Lab is where the pack is seen while it is changed.
 2. **Where art lives** (PK4): project images picked by path, atlas regions, or both. Recommended:
    both, since a wrapper is one large picture and usually not worth packing into an atlas.
 3. **The game server's tiers.** With a real game server the shelf comes from `packTiers`. The plan
    treats the server's ids and prices as the truth and the block as their look, matched by id; a
    tier the server sends with no look is painted in a neutral colour.
+4. **Several cards in one pack** (§6): does a pack hold more than one card? It changes the wire the
+   game server team is asked for, so it is the owner's to say.
+5. **The reference opening** (§6): a screen recording of the opening to match, so the "Tap and
+   reveal" preset is tuned against it and not from memory.

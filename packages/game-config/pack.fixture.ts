@@ -3,7 +3,7 @@
  * (`src/packGame.ts`, `docs/design/pack-template.md` §2). Run:
  *   pnpm --filter launcher-api exec tsx ../../packages/game-config/pack.fixture.ts
  *
- * FIVE claims:
+ * SIX claims:
  *
  *  1. NOTHING AUTHORED IS PACK LAB AS IT SHIPS TODAY. The defaults are the theme and the demo tiers
  *     `apps/pack-rip` carried in code before this block existed, so the page that reads them draws
@@ -17,10 +17,18 @@
  *  5. THE VALIDATOR REFUSES WHAT THE READER WOULD HIDE: a tier with no price, two tiers at one
  *     price (a won pack is of a strictly higher tier), demo rewards that do not line up with the
  *     demo chances.
+ *  6. THE BLOCK LIVES ONLY IN A PACK GAME'S CONFIG. A `family: 'pack'` doc needs no symbol board,
+ *     is decided by the game server, and shows only its own `/config` section; any other family
+ *     drops a `pack` block it is handed.
  */
 
+import { resolveFamily, resolveOutcome } from './src/family.ts';
+import { configSectionsOf } from './src/familySections.ts';
+import { normalizeGameConfigDoc } from './src/normalize.ts';
+import { validateGameConfigDoc } from './src/validate.ts';
 import {
 	PACK_DEFAULTS,
+	packDraft,
 	normalizePack,
 	resolvePack,
 	validatePack,
@@ -184,6 +192,31 @@ check(
 	}).map((i) => i.severity),
 	['warning'],
 );
+
+console.log("\n6. the block lives only in a pack game's config");
+const game = normalizeGameConfigDoc({ family: 'pack', outcome: 'rules', pack: two });
+check('a pack doc needs no symbol board', game !== undefined, true);
+check('…it is a pack game', game && resolveFamily(game), 'pack');
+check(
+	'…decided by the game server, whatever it was handed',
+	game && [game.outcome, resolveOutcome(game)],
+	[undefined, 'rgs'],
+);
+check('…and keeps its block', game?.pack, normalizePack(two));
+check('…and shows only its own section', game && [...configSectionsOf(game)], ['pack']);
+check('…and validates', game && validateGameConfigDoc(game), []);
+check(
+	'a pack game with nothing authored stores no block',
+	normalizeGameConfigDoc({ family: 'pack', pack: structuredClone(PACK_DEFAULTS) }),
+	normalizeGameConfigDoc({ family: 'pack' }),
+);
+check(
+	'another family drops the block',
+	normalizeGameConfigDoc({ family: 'card', outcome: 'rules', pack: two })?.pack,
+	undefined,
+);
+check('an edited draft stores what it was', normalizePack(packDraft(two)), normalizePack(two));
+check('…and an untouched one stores nothing', normalizePack(packDraft(undefined)), undefined);
 
 if (failures) {
 	console.error(`\n${failures} check(s) failed`);

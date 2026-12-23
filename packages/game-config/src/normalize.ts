@@ -61,6 +61,7 @@ import { normalizeFreeSpins } from './freeSpins';
 import { normalizePartnerPaytable } from './serverPaytable';
 import { normalizeServerSymbolNames } from './serverSymbolNames';
 import { normalizeCard } from './cardGame';
+import { normalizePack } from './packGame';
 import { normalizeGameInfoConfig } from './gameInfo';
 import { normalizeArcade, normalizeFamily, normalizeMatch3, normalizeOutcome } from './family';
 
@@ -344,7 +345,11 @@ const normalizeWinLevels = (raw: unknown): WinLevelTier[] | undefined => {
  * `paddingReels` is a config the author edited halfway, and the strips are the half they meant.
  */
 /** The families whose game has no symbol board, so a doc without one is still a doc. */
-const BOARDLESS_FAMILIES: ReadonlySet<GameConfigDoc['family']> = new Set(['arcade', 'card']);
+const BOARDLESS_FAMILIES: ReadonlySet<GameConfigDoc['family']> = new Set([
+	'arcade',
+	'card',
+	'pack',
+]);
 
 export const normalizeGameConfigDoc = (raw: unknown): GameConfigDoc | undefined => {
 	if (!isObject(raw)) return undefined;
@@ -396,6 +401,8 @@ export const normalizeGameConfigDoc = (raw: unknown): GameConfigDoc | undefined 
 	if (arcade) doc.arcade = arcade;
 	const card = family === 'card' ? normalizeCard(raw.card) : undefined;
 	if (card) doc.card = card;
+	const pack = family === 'pack' ? normalizePack(raw.pack) : undefined;
+	if (pack) doc.pack = pack;
 
 	const betModePresentation = normalizeBetModePresentation(
 		raw.betModePresentation,

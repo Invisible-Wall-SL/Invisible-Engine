@@ -14,6 +14,10 @@ export const OPTIONAL_FAMILIES = Object.freeze(['match3', 'arcade', 'card']);
  * variable must never strip a release, so a slot-only build names `slot`. An unknown name throws:
  * a typo would otherwise quietly strip a family out of a release.
  */
+/** The families that play in a runtime of their own (`constants-shared/runtimes`), so no build of
+ *  `apps/lines` carries or leaves them out: a pack game is `apps/pack-rip`. */
+export const OWN_RUNTIME_FAMILIES = Object.freeze(['pack']);
+
 export const compiledFamilies = (value = process.env.PUBLIC_IE_FAMILIES) => {
 	if (!value?.trim()) return ['slot', ...OPTIONAL_FAMILIES];
 	const names = value
@@ -38,7 +42,9 @@ export const compiledFamilies = (value = process.env.PUBLIC_IE_FAMILIES) => {
  */
 export const familyOfConfig = (config) => {
 	const family = config?.family;
-	return OPTIONAL_FAMILIES.includes(family) ? family : 'slot';
+	return OPTIONAL_FAMILIES.includes(family) || OWN_RUNTIME_FAMILIES.includes(family)
+		? family
+		: 'slot';
 };
 
 const ENGINE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -80,7 +86,10 @@ export const buildFamilies = ({
 	const bundle = existsSync(bundlePath) ? readBundle(bundlePath) : null;
 	if (bundle && typeof bundle === 'object' && Object.hasOwn(bundle, 'config')) {
 		const family = familyOfConfig(bundle.config);
-		return { list: family === 'slot' ? ['slot'] : ['slot', family], warning: null };
+		return {
+			list: OPTIONAL_FAMILIES.includes(family) ? ['slot', family] : ['slot'],
+			warning: null,
+		};
 	}
 	return {
 		list: compiledFamilies(undefined),

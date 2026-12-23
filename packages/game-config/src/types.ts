@@ -25,6 +25,7 @@ import type { GameSounds } from './sounds';
 import type { GameModeDecl } from './modes';
 import type { BonusImport } from './bonusImports';
 import type { CardBlock } from './cardGame';
+import type { PackBlock } from './packGame';
 import type { ArcadeBlock, Match3Block } from './family';
 import type { GameInfoConfig } from './gameInfo';
 
@@ -547,7 +548,7 @@ export type GameConfigDoc = {
 	 * absent ⇒ a slot, which is every config authored before Phase 10. Read it through
 	 * `resolveFamily` rather than directly, so the default lives in one place.
 	 */
-	family?: 'match3' | 'arcade' | 'card';
+	family?: 'match3' | 'arcade' | 'card' | 'pack';
 	/**
 	 * OPTIONAL: who decides a round. Absent ⇒ the RGS; `rules` is a free-play game whose own rules
 	 * decide, with no wallet (§2.3). Only a non-slot family stores it. Read it through
@@ -562,6 +563,9 @@ export type GameConfigDoc = {
 	/** OPTIONAL card game rules, cards and decks (see {@link CardBlock}); kept only beside
 	 *  `family: 'card'` (`docs/design/card-games.md` §9.1). */
 	card?: CardBlock;
+	/** OPTIONAL pack game shelf and look (see {@link PackBlock}); kept only beside `family: 'pack'`
+	 *  (`docs/design/pack-template.md` §2). */
+	pack?: PackBlock;
 	providerName: string;
 	gameName: string;
 	gameID: string;

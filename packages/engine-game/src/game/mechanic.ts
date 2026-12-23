@@ -160,6 +160,13 @@ export function mechanicFor(doc: GameConfigDoc | null | undefined): GameMechanic
 					outcome: 'rgs',
 					unplayable: 'a card game is decided by its own rules, never by the RGS',
 				};
+	// A pack-opening game plays in its own runtime (`apps/pack-rip`, pack-template §4), never here.
+	if (family === 'pack')
+		return {
+			...REELS_MECHANIC,
+			spins: false,
+			unplayable: 'a pack game plays in the pack runtime, not in this one',
+		};
 	return REELS_MECHANIC;
 }
 

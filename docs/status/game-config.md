@@ -11,6 +11,16 @@ click-through listed under open items.
 
 ## Current state
 
+**The pack family (2026-12-23, pack-template PK1 and PK2).** `family: 'pack'` and its `pack` block
+(`packGame.ts`: the shelf, the rarity ladder, art slots, colours, words, demo odds; reader,
+validator, `resolvePack`, `packDraft`). A pack doc needs no symbol board, is always decided by the
+game server (a stored `rules` outcome is dropped) and shows one `/config` section, **Pack game**
+(`packDoc.ts` setters: title, currency, locale, the shelf and ladder tables). Gates:
+`packages/game-config/pack.fixture.ts`, `check:game-config-family` §3. Not yet: the art slots,
+colours, words and demo odds in the form (Raw JSON until Invisible Pack Lab), and publishing, which
+is refused as unplayable until the `pack` runtime exists (PK5). Plan:
+[pack-template](../design/pack-template.md).
+
 **Phase 1 — schema + storage (done).**
 
 - `packages/game-config` — dependency-free, Node-resolvable (mirrors `engine-flipbook`):
@@ -1278,8 +1288,8 @@ _None._ The desktop launcher claims table-capable on `register-game` itself sinc
     navigation so the unsaved-work guard asks).
   - **Verified:** new `check:game-info-config` (26 checks, setters on a live `$state` doc, run by
     the root `pnpm check:game-info`), `check:game-info` green, `check:svelte --only
-    apps/launcher-api` at baseline 44, eslint + prettier on changed files, `pnpm --filter
-    launcher-api build`. In Chromium through a Vite harness mounting the real `GameInfoSection` on
+apps/launcher-api` at baseline 44, eslint + prettier on changed files, `pnpm --filter
+launcher-api build`. In Chromium through a Vite harness mounting the real `GameInfoSection` on
     the Book of Thermopylae preset (not the signed-in page — the launcher needs a DB session):
     reword → figure moved → stale → Accept new text, hide (MAX WIN's hide disabled), ↑/↓ and drag
     reorder, custom rule with an icon, font, custom page, paytable page; no console error. The
@@ -1298,12 +1308,12 @@ _None._ The desktop launcher claims table-capable on `register-game` itself sinc
     `expandingSymbol.minReels`, `cascade`, `holdAndWin.<mode>` (trigger count / pattern / random
     start, respins and reset, cap, stickiness, board end, jackpots), `pots` (`resolveMeters`),
     `buyFeature` (not under `disabledBuyFeature`), `ante`, `howWinsPay` (lines keeps PAYLINES & BET
-    + a new `lineWins`; ways count/direction/minKind; cluster `minCluster` + adjacency; scatter
-    `minCount`; match-3 `minRun`), `betting` (non-lines), `maxWin` (when `max_win > 0`), `rtp`,
-    `buyRtp`, `anteRtp`, `betRange`, `creditValue` (operator gates via `infoPageFigures`, as today),
-    `malfunction` (always, last). Arcade and card docs get only the figures and malfunction.
-    `ctx` = operator gates + `formatNumber` + formatted bet range / credit value + the server's
-    in-play set; `HARVEST_INFO_CTX` is the most permissive one.
+    - a new `lineWins`; ways count/direction/minKind; cluster `minCluster` + adjacency; scatter
+      `minCount`; match-3 `minRun`), `betting` (non-lines), `maxWin` (when `max_win > 0`), `rtp`,
+      `buyRtp`, `anteRtp`, `betRange`, `creditValue` (operator gates via `infoPageFigures`, as today),
+      `malfunction` (always, last). Arcade and card docs get only the figures and malfunction.
+      `ctx` = operator gates + `formatNumber` + formatted bet range / credit value + the server's
+      in-play set; `HARVEST_INFO_CTX` is the most permissive one.
   - **Parity:** the copy of the blocks the page already had is `LEGACY_INFO_COPY`, a literal copy of
     `engine-layout`'s `UI_INFO_RULES` & co. (engine-layout depends on game-config, so it cannot be
     imported the other way; Phase 2 flips engine-layout to import it). Those blocks keep their figure

@@ -33,14 +33,20 @@ export function setFamily(doc: GameConfigDoc, family: ConfigFamily): void {
 		delete doc.match3;
 		delete doc.arcade;
 		delete doc.card;
+		delete doc.pack;
 		return;
 	}
 	doc.family = family;
 	if (family !== 'arcade') delete doc.arcade;
 	if (family !== 'card') delete doc.card;
+	if (family !== 'pack') delete doc.pack;
 	if (family === 'match3') {
 		delete doc.winModel;
 		delete doc.cascade;
+	} else if (family === 'pack') {
+		// A pack game is real money: the game server decides every opening.
+		delete doc.match3;
+		delete doc.outcome;
 	} else {
 		delete doc.match3;
 		doc.outcome = 'rules';

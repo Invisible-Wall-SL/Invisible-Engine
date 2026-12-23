@@ -381,7 +381,9 @@ const sections = (family: 'slot' | 'match3' | 'arcade' | 'card', outcome: 'rgs' 
 check(
 	'a slot shows every slot section, as today',
 	sections('slot', 'rgs'),
-	CONFIG_SECTIONS.filter((s) => s !== 'match3' && s !== 'arcade' && s !== 'card').sort(),
+	CONFIG_SECTIONS.filter(
+		(s) => s !== 'match3' && s !== 'arcade' && s !== 'card' && s !== 'pack',
+	).sort(),
 );
 check('a card game shows only its own section', sections('card', 'rules'), ['card']);
 check('a slot ignores a rules outcome', sections('slot', 'rules'), sections('slot', 'rgs'));
