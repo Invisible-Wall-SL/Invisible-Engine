@@ -69,6 +69,14 @@ const ROWS = 4;
 const BACKGROUND = 0x20232a;
 const EMIT_SPEED = 0.00234;
 const FRAME_MS = 1000 / 60;
+/**
+ * The parity cases' `Math.random` seed. The emitters place, turn and size their particles at random,
+ * and an edge case's share of differing pixels is how many one-pixel outline lines its draw happens
+ * to cross: over 30 seeds the edge cells ran 0.13% to 0.74% (p95 0.38%), and a fresh draw each run
+ * passed or failed EDGE_SHARE by chance (#2182's CI drew 0.62%). Seeded, every run judges the same
+ * particles (seed 1: 0.40% at most); `--seed` draws others.
+ */
+const PARITY_SEED = Number(query.get('seed') ?? 1);
 
 const page = window as unknown as { result?: unknown; ready?: boolean };
 
@@ -527,6 +535,15 @@ interface Cell {
 		buffer.update();
 	};
 	const dumps: string[] = [];
+	const realRandom = Math.random;
+	let state = PARITY_SEED >>> 0;
+	Math.random = () => {
+		state = (state + 0x6d2b79f5) >>> 0;
+		let t = state;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
 	const listening = atlas.source.listenerCount('change');
 	const layers = cases.map((c, n) => {
 		const l = layer(n, c.config, c.textures, {
@@ -614,6 +631,7 @@ interface Cell {
 	claim('resolution 2: the material is on', hi.material.plain === undefined);
 	hi.emitter.destroy();
 	hi.material.destroy();
+	Math.random = realRandom;
 	const after = atlas.source.listenerCount('change');
 	claim(
 		`a destroyed material lets go of the atlas (${listening} change listeners before, ${after} after)`,
