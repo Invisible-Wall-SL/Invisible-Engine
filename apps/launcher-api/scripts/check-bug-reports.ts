@@ -1089,6 +1089,18 @@ check(
 	(await act(DEV, 1, { action: 'status', status: 'done' })).status,
 	400,
 );
+check(
+	'triage: a close reason that does not match the status → 400',
+	(await act(DEV, 1, { action: 'status', status: 'resolved', because: 'cantReproduce' })).status,
+	400,
+);
+const closed = await act(DEV, 1, { action: 'status', status: 'wontFix', because: 'cantReproduce' });
+check(
+	'triage: closing with a reason records it on the status event',
+	[closed.body.status, db.events.findLast((e) => e.bugNumber === 1)?.data],
+	['wontFix', { from: 'working', to: 'wontFix', because: 'cantReproduce' }],
+);
+await act(TESTER, 1, { action: 'status', status: 'working' });
 const sent = await act(DEV, 1, { action: 'send' });
 await act(DEV, 1, { action: 'send' });
 check(

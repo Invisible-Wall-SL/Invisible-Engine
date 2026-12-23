@@ -12,6 +12,7 @@ import type { RequestHandler } from './$types';
  *        { action: 'comment', text }    anyone who sees the bug
  *        { action: 'priority', priority: 'critical'|'high'|'medium'|'low'|null }   triage
  *        { action: 'status', status: 'open'|'working'|'resolved'|'wontFix' }         triage
+ *          + because?: 'alreadyFixed' (to resolved) | 'cantReproduce' (to wontFix)
  *        { action: 'send' } / { action: 'unsend' }   to / from Pipeline Changes        triage
  */
 const NO_STORE = { 'cache-control': 'no-store' };

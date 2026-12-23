@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import {
+	BUG_CLOSE_STATUS,
 	BUG_KINDS,
 	BUG_TOOL,
 	BUG_TRIAGE,
@@ -23,6 +24,7 @@ import {
 	bugTriageName,
 	cleanPageUrl,
 	isBugArea,
+	isBugCloseReason,
 	isBugKind,
 	isBugPriority,
 	isBugStatus,
@@ -998,6 +1000,10 @@ function decisionFor(
 			requireTriage(access, seen.kind, "Changing a bug's status");
 			if (!isBugStatus(input.status)) throw error(400, 'Unknown status.');
 			const to = input.status;
+			const because = input.because ?? null;
+			if (because !== null && !(isBugCloseReason(because) && BUG_CLOSE_STATUS[because] === to)) {
+				throw error(400, 'That reason does not close a bug to this status.');
+			}
 			return (bug) =>
 				bug.status === to
 					? null
@@ -1008,7 +1014,12 @@ function decisionFor(
 								statusBy: access.actor.name,
 								statusAt: new Date(),
 							},
-							events: [{ kind: 'status', data: { from: bug.status, to } }],
+							events: [
+								{
+									kind: 'status',
+									data: because ? { from: bug.status, to, because } : { from: bug.status, to },
+								},
+							],
 						};
 		}
 		case 'send':
