@@ -99,6 +99,7 @@ const lib = (file: string): string => new URL(file, LIB).href;
 const V = await import('../../../packages/engine-layout/src/lib/valueBindings.ts');
 const N = await import('../../../packages/engine-layout/src/lib/cinematicNodes.ts');
 const F = await import('../../../packages/engine-layout/src/lib/fxNodeParams.ts');
+const FL = await import('../../../packages/engine-layout/src/lib/foilLook.ts');
 const FV = await import('../../../packages/engine-layout/src/lib/nodeFold.svelte.ts');
 const M = await import('../../../packages/engine-layout/src/lib/stateMachine.ts');
 const L = await import('../../../packages/engine-layout/src/lib/componentTimelines.ts');
@@ -455,6 +456,35 @@ eq(
 		'…while the effect is not loaded every keyed channel is listed as it is; never on a sprite',
 		[rows(undefined), S.fxTimelineRows(keyed, 'a', coinNode, effect)],
 		[['⚡fx:intensity', '⚡fx:gone', '⚡fx:hue'], []],
+	);
+	const foil = {
+		id: 'card',
+		label: 'Card',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [],
+		bind: { component: 'FoilCardPart', props: { glow: 0.25 } },
+	} as unknown as LayoutNode;
+	const plainPart = { ...foil, bind: { component: 'PackRevealPart' } } as unknown as LayoutNode;
+	eq(
+		'a coded part with keyable parameters offers them all; another coded part none',
+		[
+			S.keyableFxChannels(foil, F.nodeParams(foil)).map((r: { channel: string }) => r.channel),
+			F.nodeParams(plainPart),
+			N.nodeActorChannelsForKind('container').some((c: string) => c.startsWith('fx:')),
+		],
+		[
+			['flip', 'tiltX', 'tiltY', 'lift', 'tint', 'glow', 'foil', 'glare'].map((id) => `fx:${id}`),
+			undefined,
+			false,
+		],
+	);
+	const part = FL.foilCardKeys(F.placedFxParamValues(foil, {}, F.nodeParams(foil)));
+	eq(
+		'…it rests at its own props, else at the parameter’s default',
+		[part.glow, part.flip, part.foil],
+		[0.25, 0, 1],
 	);
 	const em = new Emitter(new Container(), clone(effect.layers[0].config));
 	const before = [em.frequency, em.maxParticles, em.particlesPerWave];
@@ -1145,9 +1175,9 @@ export function mountLive(node, initial) {
 			overlay.includes(
 				'forwardInstanceParams(node, resolveLayoutInstanceParams(node, layoutType), outer)',
 			) &&
-			overlay.includes('effectParamValues?.(tg.node, doc, tg.params)') &&
-			overlay.includes('effectParamValues(node.node, doc, node.params)') &&
-			overlay.includes('effectParamValues(node.node, node.doc, node.params)') &&
+			(overlay.match(/effectParamValues\?\.\(/g) ?? []).length === 1 &&
+			overlay.includes('effectParamValues?.(node, doc, params)') &&
+			(overlay.match(/valuesOf\(node\)/g) ?? []).length === 3 &&
 			overlay.includes('void JSON.stringify(componentParams);'),
 	);
 	ok(

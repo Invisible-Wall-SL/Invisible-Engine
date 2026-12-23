@@ -110,6 +110,16 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+
+- **2026-12-23 — Foil Card and Foil Pack (pack-template S1).** A coded part can declare keyable
+  parameters (`engine-layout` `codedPartParams.ts` `CODED_PART_PARAMS`): it then takes the `fx:<id>`
+  channels and `fxParam` bindings a placed effect does and gets their values as `driven`. The built-in
+  `foilCard` and `foilPack` are the first two (`FoilCardPart`, `FoilPackPart`; the meshes stay a lazy
+  chunk). `EditorEffectLayer` draws them on the stage with the game's mesh and posing code
+  (`foilPreview.client.ts`). Gate: `check:fx-node-params`. Checked in headless Chromium: the game's
+  parts in Storybook (`PACK_REVEAL/foil parts`), and the stage layer alone, scrubbed. ⏳ Not tried in
+  the signed-in editor. Open: nodes inside the part are not drawn on the 3D face, and a cut that
+  follows the finger.
 - 2026-12-19 — **Deleting a component from the list is conditional and backed up** (permissions
   audit C2). ✕ sends the version the list holds (`componentEtags`); when the component was saved
   since, the server answers 409 and the editor asks "Delete anyway?"; a failed delete now shows

@@ -551,14 +551,14 @@ export interface FxChannelRow {
 /**
  * The effect parameters Animate mode offers on a node (Invisible FX Step 2): on an effect node, one
  * `fx:<id>` channel per number or on/off parameter of the placed effect (`params`, its
- * `EffectDoc.params`), in the effect's order. A colour parameter is not keyed. Empty on any other
- * node, or while the effect is not loaded.
+ * `EffectDoc.params`), in the effect's order; on a coded part with keyable parameters, one per
+ * parameter. A colour parameter is not keyed. Empty on any other node, or while the effect is not loaded.
  */
 export function keyableFxChannels(
 	node: LayoutNode,
 	params: readonly EffectParam[] | undefined,
 ): FxChannelRow[] {
-	if (node.kind !== 'effect') return [];
+	if (node.kind !== 'effect' && !node.bind) return [];
 	return drivableFxParams(params).map((param) => ({ channel: fxParamChannel(param.id), param }));
 }
 
@@ -604,7 +604,7 @@ export function fxTimelineRows(
 	effect: { params?: readonly EffectParam[] } | undefined,
 	layout?: string,
 ): FxTimelineRow[] {
-	if (node.kind !== 'effect') return [];
+	if (node.kind !== 'effect' && !(node.bind && effect)) return [];
 	if (!effect) {
 		return staleFxChannels(doc, actorId, [], layout).map((channel) => ({
 			channel,

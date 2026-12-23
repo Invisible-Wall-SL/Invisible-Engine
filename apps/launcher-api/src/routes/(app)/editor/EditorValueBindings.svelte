@@ -20,7 +20,7 @@
 	} from 'engine-layout';
 
 	import type { RigMeta } from './rigRuntime.client';
-	import { placedEffect } from './placedEffects.client.svelte';
+	import { declaredParams } from './placedEffects.client.svelte';
 	import { engineSourceGroups, type SourceGroup } from './valueSourceOptions';
 	import {
 		clearNodePreview,
@@ -119,12 +119,15 @@
 		'y',
 	];
 
-	const targets = $derived(bindingTargetsForKind(node.kind));
 	const bindings = $derived(node.valueBindings ?? []);
 
 	// ---- Effect parameters (Invisible FX Step 2) ---------------------------------------------------
 	/** The placed effect, resolved as the game resolves it (loaded on first ask). */
-	const placedFx = $derived(node.kind === 'effect' ? placedEffect(node.effectId) : undefined);
+	const placedFx = $derived(declaredParams(node));
+	const targets = $derived([
+		...bindingTargetsForKind(node.kind),
+		...(node.kind !== 'effect' && placedFx ? (['fxParam'] as const) : []),
+	]);
 	/** Its parameters a binding can drive: number and on/off ones (a colour is not bindable). */
 	const fxParams = $derived(drivableFxParams(placedFx?.params));
 	const fxParamOf = (b: ValueBinding) =>

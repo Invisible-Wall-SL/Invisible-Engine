@@ -7,13 +7,13 @@ import type { EffectParam } from 'engine-fx';
  * `driven` getter it reads every frame. So a component's timelines and state machine pose it, and it
  * holds no sequence of its own.
  */
-const number = (
-	id: string,
+const number = <const Id extends string>(
+	id: Id,
 	rest: number,
 	min: number,
 	max: number,
 	note: string,
-): EffectParam & { default: number } => ({
+): EffectParam & { id: Id; default: number } => ({
 	id,
 	kind: 'number',
 	default: rest,

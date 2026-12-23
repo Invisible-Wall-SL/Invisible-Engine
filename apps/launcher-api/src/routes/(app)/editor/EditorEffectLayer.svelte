@@ -94,9 +94,20 @@
 		type ComponentNest,
 	} from './editorCanvas.helpers';
 	import { withEditorProject } from './editorProject.client';
+	import {
+		buildFoil,
+		foilKey,
+		isFoilNode,
+		type FoilPreview,
+		type RegionOf,
+	} from './foilPreview.client';
 	import { notePlacedEffect } from './placedEffects.client.svelte';
 	import { createPixiSurface, sharedPixiRenderer, type PixiSurface } from './sharedGl.client';
-	import { previewResolveTransform, previewVersion } from './valuePreview.client.svelte';
+	import {
+		previewNodeParamValues,
+		previewResolveTransform,
+		previewVersion,
+	} from './valuePreview.client.svelte';
 
 	interface Props {
 		/** All doc scenes — the live emitters are driven by these (filtered by
@@ -164,6 +175,8 @@
 			doc: EffectDoc,
 			params: Readonly<Record<string, unknown>>,
 		) => EffectParamValues | undefined;
+		/** Finds a picked frame's atlas region, for the art of a Foil Card or Foil Pack. */
+		regionOf?: RegionOf;
 	}
 
 	let {
@@ -188,6 +201,7 @@
 		componentNest = SCREEN_NEST,
 		componentDefaults = {},
 		effectParamValues,
+		regionOf = () => null,
 	}: Props = $props();
 
 	let host: HTMLDivElement | null = $state(null);
@@ -200,7 +214,7 @@
 	/** The pan/zoom world the per-node effect containers live in. */
 	let world: Container | null = null;
 
-	/** One placed effect target the overlay must render: a `kind:'effect'` node + its resolved
+	/** One placed effect (or Foil Card / Foil Pack) the overlay must render: its node + its resolved
 	 * canvas-WORLD transform (pre pan/zoom — pan/zoom is baked on the parent `world`). */
 	interface EffectTarget {
 		/** Unique per drawn placement: the `depthKey` of the node's id path from the top of its
@@ -209,9 +223,10 @@
 		key: string;
 		/** The bare node id — what the chip + selection-box reports are keyed by. */
 		nodeId: string;
+		/** What it plays: the effect's id, or a foil part's `foilKey`. Another one ⇒ another build. */
 		effectId: string;
 		/** The placed node, as the current scenes hold it (its bindings drive the parameters). */
-		node: EffectNode;
+		node: LayoutNode;
 		/** The resolved params of the instance it sits in (the open component's at the top level). */
 		params: Record<string, unknown>;
 		world: { x: number; y: number; scaleX: number; scaleY: number; rotation: number };
@@ -225,7 +240,7 @@
 		effectId: string;
 		/** The placed node and its instance's params, refreshed on every rebuild — what
 		 * `effectParamValues` is asked for. */
-		node: EffectNode;
+		node: LayoutNode;
 		params: Record<string, unknown>;
 		/** The doc it plays, once loaded. */
 		doc: EffectDoc | null;
@@ -233,6 +248,8 @@
 		placed: EffectTarget['world'];
 		container: Container;
 		layers: LiveLayer[];
+		/** The mesh and its clock, when the node is a Foil Card or Foil Pack (it has no doc then). */
+		foil?: { preview: FoilPreview; time: number };
 		/** The `effect.*` drives and the wrapper they move, when the doc has any. */
 		fx?: { applier: EffectLevelApplier; wrapper: Container };
 		/** One applier per driven layer, only when live values are supplied. */
@@ -320,6 +337,11 @@
 
 	// ---- target collection (mirrors EditorRigLayer.rigTargets) --------------------------------
 
+	/** Whether this layer draws `node` itself. */
+	const isDrawn = (node: LayoutNode): boolean => node.kind === 'effect' || isFoilNode(node);
+	const playedBy = (node: LayoutNode, params: Record<string, unknown>): string =>
+		node.kind === 'effect' ? node.effectId : foilKey(node, params);
+
 	/** Collect every placed effect node (top-level + nested) across the non-hidden / filtered scenes,
 	 * each with its resolved canvas-WORLD transform. Mirrors `EditorRigLayer.rigTargets` +
 	 * `collectNestedRigs`: framing is applied ONCE at the top-level node (`worldTransformOf`),
@@ -332,12 +354,12 @@
 			for (const n of sc.nodes) {
 				if (nodeFilter && !nodeFilter.has(n.id)) continue;
 				if (!previewResolveTransform(n, layoutType).visible) continue;
-				if (n.kind === 'effect' && inDepthSlice(depthSlice, [n.id])) {
+				if (isDrawn(n) && inDepthSlice(depthSlice, [n.id])) {
 					const wt = worldTransformOf(n, sc);
 					out.push({
 						key: depthKey([n.id]),
 						nodeId: n.id,
-						effectId: n.effectId,
+						effectId: playedBy(n, componentParams),
 						node: n,
 						params: componentParams,
 						world: {
@@ -352,6 +374,7 @@
 				// Effects nested inside a container / component instance: the 2D canvas expands these,
 				// so the overlay must too — each nested effect's world transform composes from its
 				// ancestor chain (top link framed, descendants pure-local).
+				if (isFoilNode(n)) continue;
 				if (n.kind === 'container') {
 					collectNested(
 						n.children,
@@ -416,7 +439,7 @@
 		for (const n of nodes) {
 			if (!previewResolveTransform(n, layoutType).visible) continue;
 			const nextChain = [...chain, n];
-			if (n.kind === 'effect') {
+			if (isDrawn(n)) {
 				const ids = nextChain.map((c) => c.id);
 				if (inDepthSlice(depthSlice, ids))
 					out.push(nestedTarget(n, sc, nextChain, depthKey(ids), params));
@@ -443,7 +466,7 @@
 	 * SAME rule the 2D canvas + rig overlay + game runtime use), decomposed to x/y + scale +
 	 * rotation. A single-axis flip in the chain (negative scale) is preserved via the determinant. */
 	function nestedTarget(
-		node: Extract<LayoutNode, { kind: 'effect' }>,
+		node: LayoutNode,
 		sc: Scene,
 		chain: LayoutNode[],
 		key: string,
@@ -469,7 +492,7 @@
 		return {
 			key,
 			nodeId: node.id,
-			effectId: node.effectId,
+			effectId: playedBy(node, params),
 			node,
 			params,
 			world: { x: tx, y: ty, scaleX: sx, scaleY: det < 0 ? -sy : sy, rotation },
@@ -509,6 +532,7 @@
 			live.material?.release();
 		}
 		node.layers = [];
+		node.foil?.preview.destroy();
 		node.container.destroy({ children: true });
 	}
 
@@ -557,6 +581,7 @@
 					applyContainerTransform(existing.container, tg.world);
 					existing.placed = tg.world;
 				}
+				poseFoil(existing);
 				continue;
 			}
 			// New placement, its effectId changed or its material remounts → tear down the stale
@@ -601,6 +626,7 @@
 	 * to the ready set, so its 2D chip stays. */
 	async function buildNode(tg: EffectTarget, gen: number): Promise<void> {
 		if (!world) return;
+		if (isFoilNode(tg.node)) return buildFoilNode(tg, gen);
 		const doc = await loadEffectDoc(tg.effectId);
 		if (gen !== rebuildGen || !world) return;
 
@@ -638,7 +664,7 @@
 			const wrapper = new Container();
 			container.addChild(wrapper);
 			node.fx = { applier: fx, wrapper };
-			fx.apply(effectParamValues?.(tg.node, doc, tg.params));
+			fx.apply(valuesOf(node));
 			writeEffectLevel(wrapper, fx.state);
 		}
 
@@ -652,6 +678,40 @@
 
 		node.live = node.layers.length > 0;
 		publishReady();
+	}
+
+	/** Build one Foil Card or Foil Pack: the game's mesh, at the node's place. */
+	async function buildFoilNode(tg: EffectTarget, gen: number): Promise<void> {
+		const preview = await buildFoil(tg.node, tg.params, regionOf);
+		if (gen !== rebuildGen || !world) return preview.destroy();
+		const container = new Container();
+		applyContainerTransform(container, tg.world);
+		container.addChild(preview.mesh);
+		world.addChild(container);
+		const node: LiveNode = {
+			nodeId: tg.nodeId,
+			effectId: tg.effectId,
+			node: tg.node,
+			params: tg.params,
+			doc: null,
+			placed: tg.world,
+			container,
+			layers: [],
+			foil: { preview, time: 0 },
+			appliers: [],
+			live: true,
+			bounds: null,
+		};
+		liveNodes.set(tg.key, node);
+		poseFoil(node);
+		publishReady();
+	}
+
+	/** Pose a foil part by the previewed timeline and test values, and fade it with its node. */
+	function poseFoil({ foil, node, params, container }: LiveNode): void {
+		if (!foil) return;
+		container.alpha = previewResolveTransform(node, layoutType).alpha ?? 1;
+		foil.preview.pose(previewNodeParamValues(node, params), params, foil.time);
 	}
 
 	/** Build one FREE layer's live `Emitter` into a node's container (mirrors FxStage's sprite path),
@@ -717,11 +777,14 @@
 					emitter,
 					setOffset: (x, y) => layerContainer.position.set(x, y),
 					material: material?.material,
-					values: effectParamValues(node.node, doc, node.params),
+					values: valuesOf(node),
 				})
 			: undefined;
 		if (applier) node.appliers.push(applier);
 	}
+
+	const valuesOf = ({ node, doc, params }: LiveNode): EffectParamValues | undefined =>
+		doc && node.kind === 'effect' ? effectParamValues?.(node, doc, params) : undefined;
 
 	/** Write the effect-level state onto its wrapper. */
 	function writeEffectLevel(wrapper: Container, state: Readonly<EffectLevelState>): void {
@@ -862,8 +925,13 @@
 				const dt = emitterDeltaSeconds(ticker.deltaMS);
 				for (const node of liveNodes.values()) {
 					let nodeDt = dt;
+					if (node.foil) {
+						node.foil.time += dt;
+						poseFoil(node);
+						continue;
+					}
 					if (effectParamValues && node.doc && (node.fx || node.appliers.length)) {
-						const values = effectParamValues(node.node, node.doc, node.params);
+						const values = valuesOf(node);
 						if (node.fx?.applier.apply(values)) {
 							writeEffectLevel(node.fx.wrapper, node.fx.applier.state);
 						}

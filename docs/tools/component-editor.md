@@ -825,6 +825,31 @@ its params instead (on the placed instance, or as the defaults of your copy): **
 draws no lines of its own while your copy is on screen. Nodes you add **inside** the Lines part draw
 where the instance is placed, not on the board.
 
+## Foil Card and Foil Pack
+
+Two built-in components that draw a 3D trading card and a sealed foil pack. They play nothing by
+themselves: make your own copy (**⧉ Duplicate**), select its **Card** or **Pack** node and animate
+it in **Animate**, with timelines and a state machine, as any other node.
+
+Beside position, scale, rotation and alpha, the timeline offers these on the node:
+
+| On the card              | What it does                                                      |
+| ------------------------ | ----------------------------------------------------------------- |
+| `flip`                   | turns the card over, in degrees: 0 is the face, 180 the back      |
+| `tiltX`, `tiltY`, `lift` | lean it, turn it a little, bring it closer                        |
+| `tint`, `glow`           | colour the back, light its rim (the colours are component params) |
+| `foil`, `glare`          | how strongly the foil shows, and the highlight that moves over it |
+
+| On the pack              | What it does                                                |
+| ------------------------ | ----------------------------------------------------------- |
+| `tiltX`, `tiltY`, `lift` | as on the card                                              |
+| `guide`, `cut`           | the dotted line to slice along, and how far the cut has run |
+| `tear`, `light`          | the strip flying off, and the light pouring out             |
+
+**Bind to value** drives the same ones. The art, sizes, foil style and colours are the component's
+params, so each placement can differ. The stage shows the game's own card and pack. Nodes placed
+inside the **Card** or **Pack** node are not drawn: put a name or a value beside it in the component.
+
 ## The Prize Wheel
 
 The **Prize Wheel** is the coded wheel built from nodes you can edit. New Hold and Win games place
