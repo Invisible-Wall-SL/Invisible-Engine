@@ -6,13 +6,13 @@ import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from '.
  * A stand-in for the backend, with the rules of the backend brief: every opening draws ONE reward
  * budget from the tier's ladder; if a strictly higher tier fits while leaving at least 1 for the card,
  * there is a 35% chance the budget is split into a card and 1–3 higher-tier won packs (after each,
- * 50% to try another). The card gets the rest, so card + won pack prices = budget. The top tier
- * awards no pack.
+ * 50% to try another). The cards get the rest, so cards + won pack prices = budget. The top tier
+ * awards no pack. A pack of several cards shares the cards' part of the budget out unevenly.
  *
  * Demo credits only. The weights are placeholders, not a proposed RTP.
  */
 
-export type MockTier = PackTier & { values: number[] };
+export type MockTier = PackTier & { values: number[]; cards: number };
 
 /** The shelf the mock deals from: the pack block's tiers, cheapest first, with their demo rewards. */
 export const mockTiers = (pack: ResolvedPack): MockTier[] =>
@@ -24,6 +24,7 @@ export const mockTiers = (pack: ResolvedPack): MockTier[] =>
 			min: t.rewards[0],
 			max: t.rewards[t.rewards.length - 1],
 			values: t.rewards,
+			cards: t.cards,
 		}))
 		.sort((x, y) => x.price - y.price);
 
@@ -34,7 +35,7 @@ export type Scenario = 'random' | 'single' | 'wild' | 'multi' | 'chain';
 
 type Split = { budget: number; card: number; packs: number[] };
 
-/** Card value ÷ tier price, at or above which the card climbs one more step of the ladder. */
+/** Card value ÷ the card's share of the tier's price, at or above which the card climbs one more step of the ladder. */
 const RARITY_STEPS = [1, 2, 5, 20];
 
 export type MockBackendOptions = {
@@ -68,7 +69,7 @@ export class MockPackRipBackend implements PackRipBackend {
 	}
 
 	async tiers(): Promise<PackTier[]> {
-		return this.shelf.map(({ values: _values, ...tier }) => tier);
+		return this.shelf.map(({ values: _values, cards: _cards, ...tier }) => tier);
 	}
 
 	async open(request: { tierId: string; fromBonusPack?: string }): Promise<Opening> {
@@ -94,10 +95,23 @@ export class MockPackRipBackend implements PackRipBackend {
 			id: `o${++this.serial}`,
 			tierId,
 			budget: split.budget,
-			card: this.card(split.card, tier.price),
+			cards: this.shares(split.card, tier.cards).map((value, _i, all) =>
+				this.card(value, tier.price / all.length),
+			),
 			bonusPacks,
 			fromBonusPack: request.fromBonusPack,
 		};
+	}
+
+	/** `total` in up to `count` parts of at least a cent each, some much larger than others. */
+	private shares(total: number, count: number): number[] {
+		if (count <= 1) return [total];
+		const cents = Math.round(total * 100);
+		const weights = Array.from({ length: count }, () => 0.08 + this.random() ** 3);
+		const sum = weights.reduce((a, b) => a + b, 0);
+		const parts = weights.map((w) => Math.floor((cents * w) / sum / 5) * 5);
+		parts[0] += cents - parts.reduce((a, b) => a + b, 0);
+		return parts.filter((part) => part > 0).map((part) => part / 100);
 	}
 
 	private card(value: number, price: number): CardRecord {
