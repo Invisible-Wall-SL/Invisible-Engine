@@ -48,6 +48,11 @@ concurrency:
   group: lint-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+# `actions: read`: `code-changed` looks up the previous head's run of this job.
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   eslint:
     runs-on: ubuntu-latest
@@ -59,6 +64,8 @@ jobs:
 
       - id: changes
         uses: ./.github/actions/code-changed
+        with:
+          check: eslint
 
       - if: steps.changes.outputs.code == 'true'
         uses: ./.github/actions/setup
