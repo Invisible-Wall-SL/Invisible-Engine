@@ -262,15 +262,15 @@ familyDoc.setFamily(doc, 'match3');
 check('4. card → match-3 drops the cards', doc.family === 'match3' && !doc.card);
 
 // ── 5. the tools ────────────────────────────────────────────────────────────────────────────────
-for (const tool of ['symbols', 'winText', 'characters', 'models'])
+for (const tool of ['symbols', 'winText', 'characters', 'models', 'packs'])
 	check(`5. a card project is not offered ${tool}`, !familyUsesTool('card', tool));
 for (const tool of ['gameConfig', 'editor', 'flowV2', 'localization', 'cards'])
 	check(`5. a card project keeps ${tool}`, familyUsesTool('card', tool));
 check(
 	'5. every other family keeps its row',
-	json(FAMILY_TOOLS.slot) === json(['characters', 'models', 'cards']) &&
-		json(FAMILY_TOOLS.match3) === json(['characters', 'models', 'cards']) &&
-		json(FAMILY_TOOLS.arcade) === json(['symbols', 'winText', 'cards']),
+	json(FAMILY_TOOLS.slot) === json(['characters', 'models', 'cards', 'packs']) &&
+		json(FAMILY_TOOLS.match3) === json(['characters', 'models', 'cards', 'packs']) &&
+		json(FAMILY_TOOLS.arcade) === json(['symbols', 'winText', 'cards', 'packs']),
 );
 
 // ── 6. the sample ───────────────────────────────────────────────────────────────────────────────
