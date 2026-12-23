@@ -23,7 +23,7 @@
  *     payload on `$trigger`, ownership is a pure read (global and mode graphs), and a recorder env
  *     without the hooks neither crashes nor hangs.
  *  6. THE PREVIEW records each instance op with a virtual-clock stamp.
- *  7. PARITY. For every registered starter flow — none places an instance — the derived pins and
+ *  7. PARITY. For every registered starter flow but the pack's — none places an instance — the derived pins and
  *     the validation verdict are byte-identical with and without the projection, and
  *     `collectInstanceTextKeys` collects every literal key once and skips what is not a key.
  */
@@ -1028,7 +1028,15 @@ async function main(): Promise<void> {
 
 	// ---- 7. parity + the text harvest --------------------------------------------------------------
 	{
-		for (const [id, seed] of Object.entries(DRIVEN_SEEDS)) {
+		// The pack starter is made of instance nodes, so it has no projection-free verdict to match:
+		// `check:pack-starter` validates it over its own screens and components.
+		const { pack, ...seeds } = DRIVEN_SEEDS;
+		eq(
+			'7. pack: the seed places instance nodes, on its own screens',
+			pack.graph.nodes.some((n) => n.kind === 'componentInstance'),
+			true,
+		);
+		for (const [id, seed] of Object.entries(seeds)) {
 			const vocab = templateVocabulary(seed.templateId);
 			const without = validateFlowDoc(seed, vocab, LIBRARY, BOOK_OF_DRIVEN_SEED_CONTAINER_EVENTS);
 			const withMap = validateFlowDoc(
