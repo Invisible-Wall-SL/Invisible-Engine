@@ -275,6 +275,12 @@ server module, routes, page components, triage, screenshots, the pull-request li
 
 ## Recent changes
 
+- 2026-12-23 — **Close and reopen a bug from its Pipeline Changes card.** A triager now has
+  **Close bug** on each card in the Bugs tab, which offers **Already fixed** (to Resolved) and
+  **Can't reproduce** (to Won't fix); a card under **Done** has **Reopen** (to Open). The status
+  action takes an optional `because` (`alreadyFixed` | `cantReproduce`, `BUG_CLOSE_REASONS` in
+  `$lib/bugReports`), which must match the status it closes to and is recorded on the status event
+  ("marked it Resolved: it was already fixed"). `check:bug-reports` covers both.
 - 2026-11-27 — **Resolve conflict, Accept hardened (post-merge review of #1961, before 15B2).**
   - **Blocking: Accept wrote to an unencoded ref.** `PATCH git/refs/heads/<branch>` took the
     branch raw, and `fetch` drops everything from a `#`: a conflicted change from `main#x` would
