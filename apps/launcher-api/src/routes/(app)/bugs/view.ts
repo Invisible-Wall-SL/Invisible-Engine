@@ -328,6 +328,8 @@ const STATUS_BECAUSE: Record<string, string> = {
 	'repair ended': 'the repair run ended without a fix',
 	escalated: 'it was handed to the pipeline',
 	published: 'the fix was published',
+	alreadyFixed: 'it was already fixed',
+	cantReproduce: 'it could not be reproduced',
 };
 
 /** One `repair` event, after the actor's name ("Director run abc started a repair"). */
