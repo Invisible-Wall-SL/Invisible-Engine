@@ -106,6 +106,11 @@ export const TOOL_ICONS: Record<string, string> = {
 		'<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5"/>' +
 			'<path d="M12 12v9"/>',
 	),
+	// a posing dummy: head, raised arm, striding legs
+	poser: I(
+		'<circle cx="12" cy="4.5" r="2"/><path d="M12 6.5v7"/><path d="M5 6l3.5 3.5H15l4 3"/>' +
+			'<path d="M12 13.5l-4 3v4.5"/><path d="M12 13.5l4 3.5 3 2"/>',
+	),
 	// rocket / launch glyph
 	invisibleLauncher: I('<path d="M12 3l4 6h-3v7h-2v-7H8z"/><line x1="7" y1="20" x2="17" y2="20"/>'),
 	// packed rectangles
@@ -278,6 +283,17 @@ export const TOOLS: Record<string, ToolDef> = {
 		kind: 'online',
 		url: '/models',
 		icon: TOOL_ICONS.models,
+		isNew: true,
+	},
+	poser: {
+		id: 'poser',
+		name: 'Invisible Poser',
+		barName: 'Poser',
+		description:
+			'Pose a 3D dummy, frame it, and save the picture as the pose guide an image model redraws your character in.',
+		kind: 'online',
+		url: '/poser',
+		icon: TOOL_ICONS.poser,
 		isNew: true,
 	},
 	invisibleLauncher: {
@@ -625,6 +641,7 @@ export const TOOL_STAGES: ToolStage[] = [
 			'fontMaker',
 			'sound',
 			'rigger',
+			'poser',
 			'models',
 			'flipbook',
 			'fx',
@@ -699,6 +716,7 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'gameMaker',
 		'atlasTool',
 		'comfyui',
+		'poser',
 		'spineViewer',
 		'rigger',
 		'invisibleLauncher',
@@ -726,6 +744,7 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 	artist: [
 		'atlasTool',
 		'comfyui',
+		'poser',
 		'invisibleLauncher',
 		'sheetMaker',
 		'localization',
@@ -747,7 +766,7 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'gameBugs',
 		'profiler',
 	],
-	animator: ['spineViewer', 'rigger', 'models', 'pipelineBugs', 'gameBugs', 'profiler'],
+	animator: ['spineViewer', 'rigger', 'poser', 'models', 'pipelineBugs', 'gameBugs', 'profiler'],
 	pipelineTester: [
 		'gameMaker',
 		'gameConfig',
@@ -762,6 +781,7 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'symbols',
 		'componentEditor',
 		'atlasTool',
+		'poser',
 		'sheetMaker',
 		'fontMaker',
 		'sound',
@@ -1024,6 +1044,7 @@ const TOOL_DOC_SLUG: Record<string, string> = {
 	comfyui: 'comfyui',
 	spineViewer: 'rig-viewer',
 	rigger: 'rigger',
+	poser: 'poser',
 	models: 'models',
 	invisibleLauncher: 'invisible-launcher',
 	sheetMaker: 'sheet-maker',

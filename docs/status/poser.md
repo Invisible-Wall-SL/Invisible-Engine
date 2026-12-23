@@ -1,0 +1,43 @@
+# Invisible Poser — status
+
+> Design: [docs/design/invisible-poser.md](../design/invisible-poser.md) · Guide: [docs/tools/poser.md](../tools/poser.md) · Agents: `launcher-studio` (the page), `games-3d` (`engine-3d`)
+
+**One-line state (2026-12-23):** P1 is built and not yet used on a real character: `/poser` poses a
+3D dummy, frames it, saves the picture and keeps poses per project. The picture reaches an image
+model by hand (download or copy); the Atlas Maker does not take it yet (P2).
+
+## Current state
+
+- **The tool** (`poser`, Assets stage, every game family; admin, developer, artist, animator,
+  pipeline tester). `apps/launcher-api/src/routes/(app)/poser/`, `/api/poser` (GET, PUT with
+  `baseEtag` or `force`), `src/lib/server/poseStorage.ts`.
+- **The dummy** is data in `packages/engine-3d/src/pure/poser.ts` (entry `engine-3d/poser-pure`)
+  and drawn by `src/poser/stage.ts` (entry `engine-3d/poser`, three.js, loaded lazily). The
+  launcher now depends on `engine-3d`; no game runtime reaches either entry.
+- **Gate:** `pnpm check:engine-3d-poser` (154 checks: skeleton, one spelling per pose, kinematics
+  against hand-worked cases, the mirror, every starter pose on every body, the library's refusals).
+- **Checked in a browser** (headless Chromium, software GL, a harness page, 2026-12-23): the scene
+  graph's joints equal the pure kinematics for every starter pose on every body preset (worst error
+  4e-16 m); a click picks a joint; a drag on a gizmo ring turns it; pictures come out at 1024²,
+  1024 × 1536 and 640² with white, green and transparent backgrounds.
+
+## Open items / next
+
+1. **The page itself has not been opened in a signed-in launcher.** It builds, lints and passes
+   `check:undefined-names`; the stage under it was driven in a harness. First thing to do on the
+   deployed launcher: open `/poser`, save a pose, reload, download a picture.
+2. **No GPU run yet.** Nobody has given a pose picture to Qwen-Image-Edit or Google Flow and looked
+   at what comes back. That decides the default dummy style and background.
+3. **P2: the Atlas Maker takes a pose picture** (`pose_ref` role, a Pose picker on the region card,
+   the `qwen_character_pose` blueprint). Design §4.
+4. **P3: a character's sheet names a pose per action and facing.** Design §5.
+5. No edit lease: two people posing in one project are caught by the save's compare-and-swap (a
+   409 with Reload or Overwrite), not warned beforehand.
+6. No version-history button, though every save keeps a backup under `poser/backups/`.
+7. Starter poses are hand-written and plain. Tune them once artists have used them.
+
+## Recent changes
+
+- 2026-12-23 — **P1 built.** Owner request from the ComfyUI stream "Build With Us: 2D Animated
+  Sprites"; the owner chose our own poser over a ComfyUI pose node so the picture also works in
+  Google Flow.

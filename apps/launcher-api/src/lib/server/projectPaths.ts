@@ -92,6 +92,9 @@ export const SUB = {
 	// bake, pull and the duplicate path all leave it alone.
 	director: (c: string, p: string) => `${projectPrefix(c, p)}/director`,
 	shaders: (c: string, p: string) => `${projectPrefix(c, p)}/shaders`,
+	// Invisible Poser's saved poses (`docs/design/invisible-poser.md`). Authoring input only: a game
+	// ships the art made from a pose picture, never the pose, so deploy, bake and pull leave it alone.
+	poser: (c: string, p: string) => `${projectPrefix(c, p)}/poser`,
 	// 3D model masters (`docs/design/3d/assets-evaluation.md` §4): `<id>/model.json` + its source
 	// GLB, and `_cache/` the derived-texture cache the export reads before encoding.
 	models: (c: string, p: string) => `${projectPrefix(c, p)}/models`,
@@ -401,7 +404,8 @@ export type DocBackupStem =
 	| 'shader'
 	| 'fx'
 	| 'strings'
-	| 'win-text';
+	| 'win-text'
+	| 'poses';
 
 /**
  * One doc's backup layout. Always built here from the caller's OWN `(client, project)` — never
@@ -470,6 +474,20 @@ export function localizationDocBackupTarget(client: string, project: string): Do
 		docKey: localizationDocKey(client, project),
 		prefix: `${SUB.localization(client, project)}/backups/`,
 		stem: 'strings',
+	};
+}
+
+/** `<client>/<project>/poser/poses.json` — the project's saved poses, its body and picture settings. */
+export function poseLibraryKey(client: string, project: string): string {
+	return `${SUB.poser(client, project)}/poses.json`;
+}
+
+/** Poser `poses.json` → `<client>/<project>/poser/backups/poses-*.json`. */
+export function poseLibraryBackupTarget(client: string, project: string): DocBackupTarget {
+	return {
+		docKey: poseLibraryKey(client, project),
+		prefix: `${SUB.poser(client, project)}/backups/`,
+		stem: 'poses',
 	};
 }
 

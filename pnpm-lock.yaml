@@ -193,6 +193,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(gel@2.2.0)(postgres@3.4.9)
+      engine-3d:
+        specifier: workspace:*
+        version: link:../../packages/engine-3d
       engine-cinematic:
         specifier: workspace:*
         version: link:../../packages/engine-cinematic
