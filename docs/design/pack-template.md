@@ -1,6 +1,6 @@
 # Pack template: a pack game authored in the Scene Editor and Component Editor
 
-> **Status: plan rewritten 2026-12-23 on the owner's direction; S1 is next.** The owner, that day:
+> **Status: plan rewritten 2026-12-23 on the owner's direction; S1 is built.** The owner, that day:
 > "I do not want it fixed, I want everything to be authored in the scene editor and component
 > editor with state machines." So a pack game runs on the shared runtime (`apps/lines`) like every
 > other family: its pages are screens, its packs and cards are components with timelines and state

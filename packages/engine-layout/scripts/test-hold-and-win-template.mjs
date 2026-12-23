@@ -133,6 +133,10 @@ const PINNED = {
 		// zone-art entry on `tree#`.
 		treeProp: 'db63dac765e2d8de',
 		treePropTree: '425e8a91dc389535',
+		// The foil card and pack (pack-template S1): parts any component may place, on no screen of
+		// another kind.
+		foilCard: 'f86fad94a856ef57',
+		foilPack: '49e306ddd9bfa289',
 	},
 };
 
