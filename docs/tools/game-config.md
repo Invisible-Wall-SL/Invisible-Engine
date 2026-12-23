@@ -137,7 +137,7 @@ has no family control at all. Three more families exist
 ([game-families.md](../design/game-families.md)), and their configs can be authored here, though
 **none can be published yet** (below).
 
-- **Where the picker shows:** only on a project whose kind is `match3`, `arcade` or `card`, or whose
+- **Where the picker shows:** only on a project whose kind is `match3`, `arcade`, `card` or `pack`, or whose
   config already names a family. [Game Maker](game-maker.md) creates a **Match-3** project with
   its config already set, by the answer to its **Who decides the result?**: for **Free play**,
   Match-3 decided by the game's rules, a 7×7 board of six gems, 20 moves, a score goal of 1500 and
@@ -148,7 +148,8 @@ has no family control at all. Three more families exist
   layout's design size), the sample's four bodies and two collisions (see [Game Maker](game-maker.md)). On any other
   project the way in is **raw JSON**: add `"family": "arcade"`, apply, and the page re-renders
   for that family. A **Card** project starts as Card decided by its rules, with the sample set
-  of 24 cards and two 15-card decks (one for the player, one for the AI) and a deck size of 15.
+  of 24 cards and two 15-card decks (one for the player, one for the AI) and a deck size of 15. A
+  **Pack** project starts as Pack, with the default shelf and rarities.
 - **Game family** (the panel at the top): the **Family** (Slot / Match-3 / Arcade / Card / Pack) and **Who
   decides the result**:
   - **The server (RGS) — real money**: the server decides every gem that falls and every win, so

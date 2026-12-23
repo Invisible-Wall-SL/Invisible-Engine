@@ -29,8 +29,15 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   (played from shop to collection in a browser). Engine fix it needed: a value binding or a timeline
   arriving at exactly 1 (alpha, scale) or 0 (rotation) was not drawn, so an alpha keyed 0 then 1 stayed
   at 0 (`foldBoundTransform`).
-  **Not there yet:** nothing scaffolds it (S4), it has one landscape layout, no sounds or particles, and
-  at most about six cards fit the row.
+  **Not there yet:** it has one landscape layout, no sounds or particles, and at most about six cards
+  fit the row.
+- **Game Maker creates it** (pack-template S4, 2026-12-23): `scaffoldProject` gives a `pack` project
+  its config (`data/gameConfig/pack.json`), all six screens (kept whole: they name no art), the six
+  components, their timelines and the flow; the launcher shows it every tool but the slot, arcade and
+  card ones. A timeline id is lower case with underscores, because it is stored under its slug. Gate:
+  `check:pack-project` makes a project, ships it, edits a screen, a timeline and a component through
+  the editors' stores and finds each edit in the next bundle; the bundle it writes was played with
+  `pack-play.mjs --bundle`. Not tried in the signed-in launcher.
 - **On the shared runtime** (pack-template S2, 2026-12-23): `apps/lines` built with
   `PUBLIC_IE_FAMILIES=pack` plays a pack project. `engine-game` `packDriver.ts` holds the shelf, the
   pack in hand, its cards, the won packs, the collection and the demo balance; `apps/lines`
@@ -40,8 +47,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   uses too. Gates: `check:pack-runtime` (headless) and `scripts/playtest/pack-play.mjs` (a pack game of
   screens, components and one graph, in a browser). Flow fix it needed: in a For Each set to run at once, each
   iteration now reads the instance IT spawned; they all read the last one's before.
-  **Not there yet:** Game Maker seeds no pack project (S4), the runtime is not released (S5), a pack
-  project shows the stock slot background, the demo's cards have no pictures, and the Component Editor
+  **Not there yet:** the runtime is not released (S5), the demo's cards have no pictures, and the Component Editor
   has no picker for the values a card is fed.
 - **The pack block** (`game-config` `packGame.ts`, pack-template PK1): the shelf (tiers, prices,
   colours, taglines, wrapper art, demo rewards), the rarity ladder, the card back and mystery-pack
@@ -50,9 +56,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   block.
 - **The pack game type** (pack-template PK2, first half): `pack` is a family and a kind; a
   project's Game Config stores the block beside `family: 'pack'` and `/config` edits its shelf and
-  rarity ladder ([status/game-config](game-config.md)). The launcher hides the tools a pack game
-  has no use for, and Director has a draft family pack. The published page does not read a
-  project's config yet (PK5), and Game Maker does not create a pack project yet (PK2, second half).
+  rarity ladder ([status/game-config](game-config.md)). Director has a draft family pack. The published page does not read a
+  project's config yet (S5).
 - **The opening is data** (pack-template PK3a): the block's `reveal` (`game-config`
   `packReveal.ts`) is a preset plus what was changed in its beats (`open`, `ladder`, `cardIn`,
   `flip`, `hold`, `cardOut`, `summary`, and overrides per rarity), and `PackStage2d` plays it. The

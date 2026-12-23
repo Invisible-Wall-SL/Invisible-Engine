@@ -42,8 +42,8 @@
 			"default": "./src/lib/salmonsArt/index.ts"
 		},
 		"./pack-starter": {
-			"types": "./src/lib/referenceLayouts/pack.ts",
-			"default": "./src/lib/referenceLayouts/pack.ts"
+			"types": "./src/lib/referenceLayouts/packParts.ts",
+			"default": "./src/lib/referenceLayouts/packParts.ts"
 		},
 		"./sheet-rig": {
 			"types": "./src/lib/sheetRigLook.ts",

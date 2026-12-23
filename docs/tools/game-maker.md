@@ -52,7 +52,7 @@ overlay add-on.
 2. Pick a **Client** from the dropdown, or leave it **Unassigned**.
 3. Pick a **Game type**. The list is the same union the `/admin` create-project
    action offers — the built-in scene sets (`lines`, `ways`, `cluster`,
-   `scatter`, `holdAndWin`, `match3`, `arcade`, `card`) plus any author-created custom kinds. The game type seeds
+   `scatter`, `holdAndWin`, `match3`, `arcade`, `card`, `pack`) plus any author-created custom kinds. The game type seeds
    the project's starting layout template. There is no **Book of** game type: a Book-of game is a
    **Lines** game with the expanding symbol.
    - **Lines** shows a **Preset** dropdown: _None — the lines template_ (the default) or **Book of
@@ -198,6 +198,13 @@ overlay add-on.
      table, deals a match on the deck pick's tap and shows the result. Every card is drawn in the
      project's **Card frame (placeholder)** component; re-skin it in the Component Editor. The player
      drags a card onto the board or a target (or taps it, then the target).
+   - **Pack** asks nothing more. You get a card-pack opening game whose every screen and animation is
+     the project's own: the shop, the opening, keep-or-sell and the collection as screens in the
+     [Scene Editor](invisible-editor.md); the pack, the card, the tiles and the button as components
+     with state machines and a timeline per state in the [Component Editor](component-editor.md); and
+     the order of it all as one [Flow](flow.md#pack--the-shop-and-the-opening). The shelf,
+     the prices and the rarities are in [Game Config](game-config.md). The cards have no pictures yet
+     and the outcomes are a demo's: no game server deals packs.
 4. Optionally tick **Add a coin overlay** and pick its preset from the dropdown beside it. The
    new project then gets the same add-on as the card's **＋ Coin overlay…** (see
    [Add a coin overlay](#add-a-coin-overlay-to-a-project) below), run on its fresh scaffold.
@@ -213,7 +220,8 @@ overlay add-on.
    also gets the plain Hold and Win (or the coin board one) as its own [Game Config](game-config.md)
    and `symbols/symbols.json` binding its Hold and Win symbols, so its first publish
    already deals and draws the feature; a **Match-3** project gets the config of the result you
-   picked the same way, and an **Arcade** project its config and its four placeholder components). A confirmation appears and
+   picked the same way, and an **Arcade** project its config and its four placeholder components; a **Pack** project gets its config, its six components and their
+   timelines). A confirmation appears and
    the project shows up under **Your projects** below. With the overlay ticked, the confirmation
    reads _"… with the coin overlay"_ and the add-on's report shows under the form.
 

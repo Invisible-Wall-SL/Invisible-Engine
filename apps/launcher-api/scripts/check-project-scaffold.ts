@@ -19,7 +19,11 @@
  *    salmons Book-of → arcade case) is replaced by the kind's seed and backed up first; a same-kind,
  *    corrupt or kind-less one, and a Book-of one in another slot project (lines, ways, an older
  *    cluster or Hold and Win), are never touched; a concurrent save between the read and the write
- *    wins.
+ *    wins;
+ *  - a `pack` project gets its config and its whole opening (pack-template S4): screens with their captions, the
+ *    components they place, a timeline for every state of those, and the flow (`check:pack-starter`
+ *    has Publish accept them);
+ *    a timeline the author changed is never overwritten.
  */
 import { mock } from 'node:test';
 import {
@@ -30,6 +34,7 @@ import {
 	primaryHoldAndWin,
 	type GameConfigDoc,
 } from 'game-config';
+import type { LayoutDoc } from 'engine-layout';
 
 type Obj = { body: string; etag: string };
 const R2 = new Map<string, Obj>();
@@ -80,6 +85,7 @@ mock.module(src('lib/server/r2.ts'), {
 			R2.set(to, { ...o });
 			return true;
 		},
+		deleteObject: async (key: string) => void R2.delete(key),
 		deleteObjects: async (keys: string[]) => keys.forEach((k) => R2.delete(k)),
 		listAllKeys: async (prefix: string) => sortedKeys(prefix),
 		listAllObjects: async (prefix: string) =>
@@ -101,6 +107,8 @@ mock.module(src('lib/server/componentStorage.ts'), {
 });
 
 const GAME_TYPES: Record<string, string> = {
+	packNew: 'pack',
+	packOwn: 'pack',
 	arcadeFromBook: 'arcade',
 	arcadeOwn: 'arcade',
 	arcadeCorrupt: 'arcade',
@@ -141,6 +149,9 @@ const { symbolDefaultsFor } = await import('../src/lib/server/symbolDefaults.ts'
 const { gameConfigDefaultFor, gameConfigSeedFor } =
 	await import('../src/lib/server/gameConfigDefaults.ts');
 const { editorDocKey } = await import('../src/lib/server/projectPaths.ts');
+const { cinematicKey } = await import('../src/lib/server/cinematicStorage.ts');
+const { PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES, packReferenceLayout } =
+	await import('engine-layout/pack-starter');
 const {
 	BOOK_OF_REFERENCE_SET,
 	engineOwnedOnly,
@@ -517,6 +528,46 @@ await check('a save between the read and the write wins', async () => {
 	);
 	assert(!replaced.length, `reported ${JSON.stringify(replaced)}`);
 });
+
+await check('a pack project is scaffolded with its whole opening', async () => {
+	await scaffoldProject(CLIENT, 'packNew');
+	const layout = JSON.parse(R2.get(editorDocKey(CLIENT, 'packNew'))!.body) as LayoutDoc;
+	assert(
+		JSON.stringify(layout.scenes) === JSON.stringify(packReferenceLayout().scenes),
+		'the screens are not the whole starter set',
+	);
+	const config = JSON.parse(R2.get(gameConfigDocKey(CLIENT, 'packNew'))?.body ?? '{}');
+	assert(config.family === 'pack', 'it has no pack config, so it would play the lines sample');
+	for (const def of PACK_STARTER_COMPONENTS) {
+		assert(componentSaves.includes(`packNew/${def.id}`), `${def.id} was not saved`);
+		for (const state of (def.stateMachine?.layers ?? []).flatMap((layer) => layer.states)) {
+			const stored = R2.get(cinematicKey(CLIENT, 'packNew', state.timeline))?.body;
+			assert(
+				stored && JSON.parse(stored).id === state.timeline,
+				`${def.id} "${state.id}" plays ${state.timeline}, which is not stored under that id`,
+			);
+		}
+	}
+	assert(
+		R2.get(flowV2DocKey(CLIENT, 'packNew'))?.body ===
+			JSON.stringify(freshDrivenSeedDoc('pack'), null, 2),
+		'the flow is not the pack starter',
+	);
+});
+
+await check(
+	'Re-scaffold keeps a pack timeline the author changed, and fills a missing one',
+	async () => {
+		const [mine, missing] = PACK_STARTER_TIMELINES.map((d) =>
+			cinematicKey(CLIENT, 'packOwn', d.id),
+		);
+		const authored = JSON.stringify({ ...PACK_STARTER_TIMELINES[0], duration: 9 });
+		put(mine, authored);
+		await scaffoldProject(CLIENT, 'packOwn');
+		assert(R2.get(mine)?.body === authored, 'the authored timeline was replaced');
+		assert(R2.has(missing), 'a missing timeline was not filled');
+	},
+);
 
 if (failures) {
 	console.error(`\ncheck:project-scaffold — ${failures} failure(s)`);

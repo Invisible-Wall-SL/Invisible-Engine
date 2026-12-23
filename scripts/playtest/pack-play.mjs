@@ -8,9 +8,12 @@
 //   node --experimental-strip-types --no-warnings --import ./scripts/ts-loader.mjs \
 //     scripts/playtest/pack-play.mjs --runtime apps/lines/build --out <dir> [--chrome <exe>]
 //
+// `--bundle <file>` plays that runtime bundle instead, such as the one `check:pack-project` writes for a
+// project Game Maker just made; the pack config is still this play's own, so its cards are known.
+//
 // Exit 1 when a verdict fails.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -23,7 +26,7 @@ import {
 	PACK_STARTER_COMPONENTS,
 	PACK_STARTER_TIMELINES,
 	packReferenceLayout,
-} from '../../packages/engine-layout/src/lib/referenceLayouts/pack.ts';
+} from '../../packages/engine-layout/src/lib/referenceLayouts/packParts.ts';
 import {
 	PACK_SCREENS,
 	PACK_SEED_DOC,
@@ -41,6 +44,7 @@ const { values: opt } = parseArgs({
 		out: { type: 'string', default: join(ROOT, '.cache/pack-play') },
 		seed: { type: 'string', default: '7' },
 		'pack-seed': { type: 'string', default: 'sample' },
+		bundle: { type: 'string' },
 		chrome: { type: 'string' },
 	},
 });
@@ -61,36 +65,37 @@ const config = normalizeGameConfigDoc({
 	},
 });
 
-const doc = packReferenceLayout();
-
 const result = { shots: [], verdicts: [] };
 const verdict = (name, ok, detail) =>
 	result.verdicts.push({ name, ok, ...(detail !== undefined ? { detail } : {}) });
 
-const library = Object.fromEntries(
-	[...BUILTIN_COMPONENTS, ...PACK_STARTER_COMPONENTS].map((d) => [d.id, d]),
-);
-const componentDefs = await resolveComponentClosure(
-	doc.scenes.flatMap((scene) => scene.nodes),
-	(id) => library[id],
-);
+/** The starter as Publish would bake it, without a project. */
+const starterBundle = async () => {
+	const doc = packReferenceLayout();
+	const library = Object.fromEntries(
+		[...BUILTIN_COMPONENTS, ...PACK_STARTER_COMPONENTS].map((d) => [d.id, d]),
+	);
+	return {
+		doc,
+		componentDefs: await resolveComponentClosure(
+			doc.scenes.flatMap((scene) => scene.nodes),
+			(id) => library[id],
+		),
+		componentDefaults: {},
+		flowV2: PACK_SEED_DOC,
+		cinematics: PACK_STARTER_TIMELINES,
+	};
+};
+const bundle = opt.bundle
+	? JSON.parse(readFileSync(resolve(opt.bundle), 'utf8'))
+	: await starterBundle();
 for (const id of [PACK_COMPONENTS.card, PACK_COMPONENTS.wrapper])
-	verdict(`the bake ships ${id}, which only the flow places`, id in componentDefs);
+	verdict(`the bake ships ${id}, which only the flow places`, id in bundle.componentDefs);
 
 const work = mkdtempSync(join(tmpdir(), 'pack-play-'));
 const snapshot = join(work, 'snapshot');
 mkdirSync(join(snapshot, 'deploy'), { recursive: true });
-writeFileSync(
-	join(snapshot, 'runtime.json'),
-	JSON.stringify({
-		doc,
-		componentDefs,
-		componentDefaults: {},
-		config,
-		flowV2: PACK_SEED_DOC,
-		cinematics: PACK_STARTER_TIMELINES,
-	}),
-);
+writeFileSync(join(snapshot, 'runtime.json'), JSON.stringify({ ...bundle, config }));
 
 // Every page error, console line and request, recorded before the app's own code runs.
 const HOOK = `(() => {

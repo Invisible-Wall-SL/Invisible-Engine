@@ -292,7 +292,7 @@ const buildGraph = (): FlowDoc['graph'] => {
 				placement: 'anchor',
 				place: { x: 0.5, y: 0.9 },
 				autoHideMs: 1800,
-				style: { size: 36, color: 0xffffff },
+				style: { size: 36, color: '#ffffff' },
 			}),
 			pin: 'show',
 		},
@@ -304,6 +304,7 @@ const buildGraph = (): FlowDoc['graph'] => {
 export const PACK_SEED_DOC: FlowDoc = {
 	version: 2,
 	templateId: PACK_TEMPLATE_ID,
-	graph: buildGraph(),
+	// `@__PURE__`: a runtime built without this family drops the seed.
+	graph: /* @__PURE__ */ buildGraph(),
 	containers: CONTAINERS,
 };

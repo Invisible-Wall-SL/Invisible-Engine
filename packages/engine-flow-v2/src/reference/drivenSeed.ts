@@ -78,6 +78,7 @@ import type {
 import { ARCADE_DRIVEN_SEED_DOC } from './arcadeSeed';
 import { CARD_DRIVEN_SEED_DOC } from './cardsSeed';
 import { MATCH3_DRIVEN_SEED_DOC } from './match3Seed';
+import { PACK_SEED_DOC } from './packSeed';
 import {
 	BOOK_OF_CHOREO,
 	boolLit,
@@ -975,6 +976,7 @@ export const DRIVEN_SEEDS: Readonly<Record<string, FlowDoc>> = /* @__PURE__ */ b
 	MATCH3_DRIVEN_SEED_DOC,
 	ARCADE_DRIVEN_SEED_DOC,
 	CARD_DRIVEN_SEED_DOC,
+	PACK_SEED_DOC,
 ]);
 
 /**
