@@ -1111,6 +1111,19 @@ def _await_var(sid: str, index: int, want: str, timeout: float = 10.0) -> dict:
     return cur
 
 
+def _await_job_id(sid: str, index: int, timeout: float = 10.0) -> str:
+    import time
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        s = video_runner._load_for_edit(sid) or {}
+        jid = next((str(v.get("job_id") or "") for v in s.get("variations", [])
+                    if v["index"] == index), "")
+        if jid:
+            return jid
+        time.sleep(0.02)
+    return ""
+
+
 def _await_status(sid: str, want: str, timeout: float = 10.0) -> dict:
     import time
     deadline = time.time() + timeout
@@ -3866,12 +3879,16 @@ def test_a_reroll_mid_fanout_takes_a_free_slot_at_once() -> None:
         ctx = ("clientx", "projecty")
         sid = video_runner.start_session(_req("wake", 2), ctx)["id"]
         w["await_live"]({"job1", "job2"})
-        w["release"]("job1")
+        # The two slots race to submit, so either tile can hold `job1`.
+        first = _await_job_id(sid, 1)
+        check("tile 1 holds one of the two jobs", first in {"job1", "job2"}, True)
+        held = ({"job1", "job2"} - {first}).pop()
+        w["release"](first)
         _await_var(sid, 1, "done")  # #001 finished; #002 is held in flight
 
         video_runner.regenerate_variation(sid, {"index": 1, "seed": "777"}, ctx)
         check("the re-roll is submitted while #002 is still held",
-              w["await_live"]({"job2", "job3"}), ["job2", "job3"])
+              w["await_live"]({held, "job3"}), [held, "job3"])
 
         w["release"]()
         final = _await_session(sid)
