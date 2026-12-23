@@ -16,7 +16,10 @@ click-through listed under open items.
 validator, `resolvePack`, `packDraft`). A pack doc needs no symbol board, is always decided by the
 game server (a stored `rules` outcome is dropped) and shows one `/config` section, **Pack game**
 (`packDoc.ts` setters: title, currency, locale, the shelf and ladder tables). Gates:
-`packages/game-config/pack.fixture.ts`, `check:game-config-family` §3. Not yet: the art slots,
+`packages/game-config/pack.fixture.ts`, `check:game-config-family` §3. The shared runtime does not carry
+the block's code: `config-vite`'s `ownRuntimeSeams()` resolves `packGame` to
+`game-config/src/off/packGame.ts` in every `apps/lines` build (a slot game grew 5.7 KB gz without
+it, 0.15 KB with it; `families.fixture.mjs`). Not yet: the art slots,
 colours, words and demo odds in the form (Raw JSON until Invisible Pack Lab), and publishing, which
 is refused as unplayable until the `pack` runtime exists (PK5). Plan:
 [pack-template](../design/pack-template.md).

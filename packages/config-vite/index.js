@@ -10,7 +10,13 @@ import { defineConfig } from 'vite';
 import { artTierDefine } from './artTierPin.js';
 import { deliveryProfileProblems } from './deliveryProfile.js';
 import { sentryDebugIds } from './debugIds.js';
-import { OPTIONAL_FAMILIES, buildFamilies, compiled3d, familySeams } from './families.js';
+import {
+	OPTIONAL_FAMILIES,
+	buildFamilies,
+	compiled3d,
+	familySeams,
+	ownRuntimeSeams,
+} from './families.js';
 import { lazyChunks } from './lazyChunks.js';
 import { eagerPixiBoot, noWebGpuRenderer } from './pixiRenderers.js';
 import { PINNED, buildProvenance, reproducibleBuild } from './provenance.js';
@@ -261,6 +267,7 @@ export default () => {
 	return defineConfig({
 		plugins: [
 			familySet.plugin,
+			ownRuntimeSeams(),
 			noWebGpuRenderer(),
 			eagerPixiBoot(),
 			terserClient(),

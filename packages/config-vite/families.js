@@ -149,3 +149,25 @@ export const familySeams = (families, { view3d = false } = {}) => {
 		},
 	};
 };
+
+const GAME_CONFIG_SRC = resolve(ENGINE_ROOT, 'packages/game-config/src');
+
+/**
+ * Keep the own-runtime families' config code out of a shared-runtime build: `game-config`'s
+ * `packGame` (a pack game's reader, validator and defaults) resolves to its stub
+ * `game-config/src/off/packGame.ts`. The shared runtime never plays a pack game, so a slot game
+ * would download that code for nothing.
+ */
+export const ownRuntimeSeams = () => ({
+	name: 'ie-own-runtime-seams',
+	enforce: 'pre',
+	resolveId(source, importer) {
+		if (!importer || !source.startsWith('.') || !/(?:^|\/)packGame(?:\.ts)?$/.test(source))
+			return null;
+		const target = resolve(dirname(importer.split('?')[0]), source).replace(/\.ts$/, '');
+		if (target !== join(GAME_CONFIG_SRC, 'packGame')) return null;
+		const stub = join(GAME_CONFIG_SRC, 'off/packGame.ts');
+		if (resolve(importer.split('?')[0]) === stub) return null;
+		return existsSync(stub) ? stub.replace(/\\/g, '/') : null;
+	},
+});
