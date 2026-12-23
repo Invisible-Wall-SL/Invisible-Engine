@@ -298,6 +298,9 @@ export interface ChangeDetail extends ChangeSummary {
 	/** Commits `main` has that this head lacks; `null` when not asked (closed, held, or a head that
 	 *  neither merges cleanly nor conflicts) or when GitHub did not say. */
 	behindBy: number | null;
+	/** The change and what `main` gained since both reach a runtime's bytes, so each passing on its
+	 *  own proves nothing about the two together. `null` when not behind or GitHub did not say. */
+	runtimeOverlap: boolean | null;
 	/** When the head commit was made; read only for a draft in conflict, which is what the
 	 *  14-day hint needs. */
 	headCommittedAt: string | null;
@@ -759,6 +762,31 @@ export async function behindMain(app: GithubApp, headSha: string): Promise<numbe
 	return typeof compared?.behind_by === 'number' ? compared.behind_by : null;
 }
 
+/** The paths that can reach a runtime's bytes: `RUNTIME_PATH` in `scripts/check-runtime-bytes.mjs`,
+ *  word for word (`check:pipeline-changes` compares the two). Markdown under them cannot. */
+export const RUNTIME_PATH =
+	/^(apps\/lines\/|packages\/|pnpm-lock\.yaml$|scripts\/check-runtime-bytes\.mjs$|scripts\/runtime-bytes\/|scripts\/lib\/game-build-variants\.mjs$|\.github\/workflows\/runtime-bytes\.yml$)/;
+
+/** GitHub's compare lists this many files at most, and does not say when it left some out. */
+const MAX_COMPARE_FILES = 300;
+
+const reachesRuntime = (files: Pick<ChangeFile, 'path' | 'previousPath'>[]): boolean =>
+	files.some((f) =>
+		[f.path, f.previousPath].some((p) => p && RUNTIME_PATH.test(p) && !p.endsWith('.md')),
+	);
+
+/** Whether `main` gained a runtime change since `headSha` left it, or `null`. */
+async function mainReachesRuntime(app: GithubApp, headSha: string): Promise<boolean | null> {
+	const compared = await orNull(() =>
+		app.json<{ files?: GhFile[] }>(
+			`/repos/${repo()}/compare/${headSha}...${BASE_BRANCH}?per_page=1`,
+		),
+	);
+	if (!compared?.files) return null;
+	if (reachesRuntime(toChangeFiles(compared.files))) return true;
+	return compared.files.length >= MAX_COMPARE_FILES ? null : false;
+}
+
 /** When the head commit was made, or `null`. */
 async function headCommittedAt(app: GithubApp, headSha: string): Promise<string | null> {
 	const commit = await orNull(() =>
@@ -874,6 +902,12 @@ export async function getChange(number: number, app: GithubApp = githubApp): Pro
 		open && !onHold && conflicted && (pull.draft ?? false) ? headCommittedAt(app, sha) : null,
 		onHold ? heldSince(app, number) : null,
 	]);
+	const runtimeOverlap =
+		conflicted || !behindBy
+			? null
+			: truncated || reachesRuntime(changeFiles)
+				? await mainReachesRuntime(app, sha)
+				: false;
 	return {
 		...summaryOf(pull, head, agentEval),
 		state: pull.state,
@@ -886,6 +920,7 @@ export async function getChange(number: number, app: GithubApp = githubApp): Pro
 		mergedBy: pull.merged_by?.login ?? null,
 		mergeCommitSha: pull.merge_commit_sha,
 		behindBy,
+		runtimeOverlap,
 		headCommittedAt: committedAt,
 		heldSince: since,
 		files: changeFiles,
