@@ -549,16 +549,23 @@ export function rerecordBar(
 export interface UpdateBar {
 	/** The head the page showed: what the server pins `update-branch` to. */
 	headSha: string;
+	/** Whether the page suggests it, or only leaves it within reach. */
+	needed: boolean;
 	text: string;
 }
 
 /**
  * Update from main (ADR-0015 §1): offered to a `pipelineMerge` holder on an open change that is not
  * on hold, that GitHub says merges cleanly, and that is behind `main` (`behindBy`, read in the
- * detail). Changes are branches of this repository only. Null: nothing to offer.
+ * detail). Suggested only when both sides reach a runtime, or when that is unknown: `main` does not
+ * require an up-to-date branch, and every update re-runs all of CI. Changes are branches of this
+ * repository only. Null: nothing to offer.
  */
 export function updateBar(
-	detail: Pick<ChangeDetail, 'state' | 'merged' | 'mergeable' | 'headSha' | 'behindBy'> & {
+	detail: Pick<
+		ChangeDetail,
+		'state' | 'merged' | 'mergeable' | 'headSha' | 'behindBy' | 'runtimeOverlap'
+	> & {
 		onHold?: boolean;
 	},
 	canMerge: boolean,
@@ -566,9 +573,16 @@ export function updateBar(
 	if (!canMerge || detail.state !== 'open' || detail.merged || detail.onHold) return null;
 	if (detail.mergeable !== true || !detail.behindBy || detail.behindBy < 1) return null;
 	const n = detail.behindBy;
+	const behind = `${n} ${plural(n, 'commit')} behind main`;
+	const needed = detail.runtimeOverlap !== false;
 	return {
 		headSha: detail.headSha,
-		text: `${n} ${plural(n, 'commit')} behind main. GitHub merges main into this branch; there is nothing to choose.`,
+		needed,
+		text: !needed
+			? `${behind}. Merging does not need the update, and updating re-runs every check.`
+			: detail.runtimeOverlap
+				? `${behind}, and both changed engine code: update before merging, so the two are tested together.`
+				: `${behind}. GitHub did not say whether main changed engine code too, so update before merging.`,
 	};
 }
 
