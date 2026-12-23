@@ -84,8 +84,8 @@ const digest = (value: unknown) =>
 /** The lines PRESETS beside the defaults (book-feature Phase 5a, Fairy Clover): new files, not
  *  changed ones. */
 const PRESET_FILES = ['lines.bookOfThermopylae.json', 'lines.fairyClover.json'];
-/** The match-3 seeds (game-families P10.5 rules, P10.6 RGS), the arcade seed (P10.8) and the card
- *  seed (card-games C3): new files,
+/** The match-3 seeds (game-families P10.5 rules, P10.6 RGS), the arcade seed (P10.8), the card seed
+ *  (card-games C3) and the pack seed (pack-template PK2): new files,
  *  and not slots, so they have no expanding symbol to be without; pinned by
  *  `check:family-defaults-identity`. */
 const FAMILY_SEEDS = [
@@ -93,6 +93,7 @@ const FAMILY_SEEDS = [
 	'match3.rgs.json',
 	'arcade.rules.json',
 	'card.rules.json',
+	'pack.json',
 ];
 /** The Hold and Win coin board template (hold-and-win-coin-board Phase 13a): also a new file,
  *  pinned by `coinBoard.fixture.ts`; and the collector + enhancements template (Phase 14e), pinned
