@@ -73,6 +73,12 @@ const watched = new Map<string, () => void>();
 /** `#rrggbb` as the number a tint takes. */
 const tint = (color: string) => Number.parseInt(color.slice(1), 16);
 
+/** The card as far as `step` of its climb, so a tease never gives its rarity away early. */
+const cardAtStep = (card: PackCardView, step: unknown): PackCardView => {
+	const at = typeof step === 'number' ? card.steps[step] : undefined;
+	return at ? { ...card, ...at, id: card.id, rarityId: at.id, rarityLabel: at.label } : card;
+};
+
 const cardValues = (card: PackCardView): Values => ({
 	index: card.index,
 	name: card.name,
@@ -172,8 +178,14 @@ const packNamed = (name: unknown): PackView | null | undefined =>
 
 const cardsLeft = () => statePacks.cards.filter((c) => c.fate === 'open');
 
+/** Each card's place in the list counted from its middle (-1, 0, 1 for three), so one multiplication
+ *  in Flow lays any number of them out in a centred row. */
+const inRow = (cards: PackCardView[]) =>
+	cards.map((card, i) => ({ ...card, fromMiddle: i - (cards.length - 1) / 2 }));
+
 const ENGINE_READS: Record<(typeof PACK_ENGINE_KEYS)[number], () => unknown> = {
-	cards: () => $state.snapshot(statePacks.cards),
+	cards: () => inRow($state.snapshot(statePacks.cards)),
+	cardsBestLast: () => inRow($state.snapshot(statePacks.cards).sort((a, b) => a.rarity - b.rarity)),
 	wonPacks: () => $state.snapshot(statePacks.wonPacks),
 	shelf: () => $state.snapshot(statePacks.shelf),
 	cardCount: () => statePacks.cards.length,
@@ -241,7 +253,8 @@ export function startPacks(): () => void {
 		sellCards: (payload) => void d.sell(cardIndex(payload.card)),
 		showCard: (payload) => {
 			const card = statePacks.cards[Number(payload.card)];
-			if (card) shown.get(instanceIdOf(payload.instance))?.set(cardValues(card));
+			if (card)
+				shown.get(instanceIdOf(payload.instance))?.set(cardValues(cardAtStep(card, payload.step)));
 		},
 		showPack: (payload) => {
 			const view = packNamed(payload.pack);

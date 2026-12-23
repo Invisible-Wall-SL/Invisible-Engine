@@ -16,6 +16,8 @@ import type { PackFoil, ResolvedPack } from 'game-config/src/packGame';
 
 /** One step of the rarity ladder a card climbs, lowest first. */
 export type PackStepView = {
+	/** The card climbing it, by index: a loop inside the cards' loop has no other way to name it. */
+	card: number;
 	rarity: number;
 	fromTop: number;
 	id: string;
@@ -119,6 +121,7 @@ export function packCardView(card: CardRecord, index: number, pack: ResolvedPack
 		foil: own.foil,
 		glow: own.glow,
 		steps: ladder.slice(0, rarity + 1).map((r, i) => ({
+			card: index,
 			rarity: i,
 			fromTop: ladder.length - 1 - i,
 			id: r.id,

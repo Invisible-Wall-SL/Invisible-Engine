@@ -1224,8 +1224,11 @@ pack's values. The component receives the ones it declares as fed by the engine:
 `rarity`, `fromTop`, `rarityLabel`, `frontImage`, `foilStyle`, `tintColor`, `glowColor` and
 `glowAmount` for a card; `title`, `description`, `price`, `packImage` and `lightColor` for a pack.
 
-**Lists for a For Each:** `$engine.cards`, `$engine.wonPacks`, `$engine.shelf`. Each card has
-`steps`, the rarities it climbs from the lowest to its own, for a tease per step. `fromTop` is 0 for
+**Lists for a For Each:** `$engine.cards`, `$engine.cardsBestLast` (the same, the best rarity last),
+`$engine.wonPacks`, `$engine.shelf`. Each card has `steps`, the rarities it climbs from the lowest to
+its own, for a tease per step: `showCard` with that step's `card` and `rarity` (as `step`) shows the
+card only that far. `fromMiddle` is its place in the list counted from the middle; times a distance, it
+lays any number of cards in a centred row. `fromTop` is 0 for
 the best rarity however many there are, so test that and not a name. The same lists fill a repeater
 as `packShelf`, `packCards`, `wonPacks` and `packCollection`.
 

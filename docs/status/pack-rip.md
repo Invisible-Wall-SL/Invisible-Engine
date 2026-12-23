@@ -19,6 +19,18 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **The starter opening** (pack-template S3, 2026-12-23): what a new pack project will own, all of it
+  authored content. `engine-layout/pack-starter` holds six screens, six components and one timeline
+  per state of their state machines; `engine-flow-v2` `reference/packSeed.ts` is the flow: shop → the
+  pack drops in → swipe or tap tears it → each card flies out face down, is teased once per rarity it
+  climbs, turns over (a longer turn for the best rarity) and flies off → all of them fly back in a row
+  → keep or sell → shop, and a collection. No rarity is named anywhere. Gates: `check:pack-starter`
+  (Publish's own flow check, every key lands, no state jumps) and `scripts/playtest/pack-play.mjs`
+  (played from shop to collection in a browser). Engine fix it needed: a value binding or a timeline
+  arriving at exactly 1 (alpha, scale) or 0 (rotation) was not drawn, so an alpha keyed 0 then 1 stayed
+  at 0 (`foldBoundTransform`).
+  **Not there yet:** nothing scaffolds it (S4), it has one landscape layout, no sounds or particles, and
+  at most about six cards fit the row.
 - **On the shared runtime** (pack-template S2, 2026-12-23): `apps/lines` built with
   `PUBLIC_IE_FAMILIES=pack` plays a pack project. `engine-game` `packDriver.ts` holds the shelf, the
   pack in hand, its cards, the won packs, the collection and the demo balance; `apps/lines`
@@ -26,7 +38,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   (`PACK_VOCAB`) and to spawned components (`showCard`, `showPack`). It draws nothing itself. The
   contract and the demo moved to `game-config` (`packContract.ts`, `packDemo.ts`), which the live page
   uses too. Gates: `check:pack-runtime` (headless) and `scripts/playtest/pack-play.mjs` (a pack game of
-  two screens and one graph, in a browser). Flow fix it needed: in a For Each set to run at once, each
+  screens, components and one graph, in a browser). Flow fix it needed: in a For Each set to run at once, each
   iteration now reads the instance IT spawned; they all read the last one's before.
   **Not there yet:** Game Maker seeds no pack project (S4), the runtime is not released (S5), a pack
   project shows the stock slot background, the demo's cards have no pictures, and the Component Editor

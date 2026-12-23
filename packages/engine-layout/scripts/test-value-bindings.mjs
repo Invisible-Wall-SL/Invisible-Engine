@@ -268,6 +268,17 @@ assert(
 const unscaled = mod.foldBoundTransform({ x: 0, y: 0, visible: true }, [{ target: 'scaleX' }], [2]);
 assert(unscaled.scale.x === 2 && unscaled.scale.y === 1, 'scaling an unscaled node starts from 1');
 
+// A drawn node keeps the last value it was given for a channel that has none, so a driven channel at
+// its neutral value must still be given: an alpha keyed 0 then 1 stayed at 0.
+const neutral = mod.foldBoundTransform(
+	{ x: 0, y: 0, visible: true },
+	[{ target: 'alpha' }, { target: 'scale' }, { target: 'rotation' }],
+	[1, 1, 0],
+);
+assert(neutral.alpha === 1, 'an alpha driven to 1 is given, not left out');
+assert(neutral.scale?.x === 1 && neutral.scale?.y === 1, 'a scale driven to 1 is given');
+assert(neutral.rotation === 0, 'a rotation driven to 0 is given');
+
 // --- (d) fill / frame / scrub / bone ---
 assert(
 	mod.boundFillShare([{ target: 'fill', direction: 'up' }], [1.4])?.share === 1,
