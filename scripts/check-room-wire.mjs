@@ -132,7 +132,13 @@ const ROOM_STATE_PATCH = 15;
 const PROTOCOL_CODE_MASK = 31;
 
 const river = salmonsMapRiver(SALMONS_MAP_SEED);
-const doc = normalizeGameConfigDoc(salmonsConfig(river));
+const authored = salmonsConfig(river);
+// The room plays the level of a pinned seed, not a new random one: the two devices are compared
+// through each other's nearby box, and on a random level they can spawn farther apart than it
+// (seed 983230305 put them 1680 px apart against a box 1650 each way). On this level they spawn
+// 960 px apart, and the swim's turns never take them apart in x, nor more than a phase in y.
+authored.arcade.online.levels = { seeds: [SALMONS_MAP_SEED] };
+const doc = normalizeGameConfigDoc(authored);
 const game = onlineGameOf(doc);
 const sample = normalizeGameConfigDoc({
 	...doc,
