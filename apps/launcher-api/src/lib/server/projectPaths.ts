@@ -404,7 +404,8 @@ export type DocBackupStem =
 	| 'shader'
 	| 'fx'
 	| 'strings'
-	| 'win-text';
+	| 'win-text'
+	| 'poses';
 
 /**
  * One doc's backup layout. Always built here from the caller's OWN `(client, project)` — never

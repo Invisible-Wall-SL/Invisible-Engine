@@ -255,6 +255,7 @@ const STEMS: DocBackupStem[] = [
 	'fx',
 	'strings',
 	'win-text',
+	'poses',
 ];
 
 // ── Ids: one shape per stem, and the shape is a path gate ─────────────────────
