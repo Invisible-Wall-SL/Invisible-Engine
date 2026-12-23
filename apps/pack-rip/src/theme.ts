@@ -1,4 +1,4 @@
-import type { PackFoil, ResolvedPack } from 'game-config/src/packGame';
+import type { PackFoil, ResolvedPack, ResolvedPackReveal } from 'game-config/src/packGame';
 
 /**
  * Everything Pack Rip draws that an artist owns: per-tier pack art and colours, the card back, the
@@ -52,9 +52,12 @@ export type PackRipTheme = {
 	tiers: Record<string, TierTheme>;
 	/** Lowest to highest. The tease climbs this ladder up to the card's own rarity. */
 	rarities: RarityTheme[];
+	/** How an opening plays. */
+	reveal: ResolvedPackReveal;
 	words: {
 		rip: string;
 		sliceHint: string;
+		tapHint: string;
 		flipHint: string;
 		wildcard: string;
 		wildcardFound: string;
@@ -80,6 +83,7 @@ export const themeOf = (pack: ResolvedPack): PackRipTheme => ({
 		pack.tiers.map((t) => [t.id, { color: t.color, packArt: t.art, tagline: t.tagline }]),
 	),
 	rarities: pack.rarities,
+	reveal: pack.reveal,
 	words: pack.words,
 });
 
@@ -95,11 +99,13 @@ export const rarityRank = (theme: PackRipTheme, rarity: string): number =>
 		theme.rarities.findIndex((r) => r.id === rarity),
 	);
 
+/** Whole amounts as they are, anything else with its cents. */
 export const formatMoney = (theme: PackRipTheme, amount: number): string =>
 	new Intl.NumberFormat(theme.locale, {
 		style: 'currency',
 		currency: theme.currency,
-		maximumFractionDigits: 0,
+		minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+		maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
 	}).format(amount);
 
 /** `#rrggbb` → `r,g,b`, for `rgba(var(--rgb), a)` in CSS. */

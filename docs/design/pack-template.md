@@ -122,7 +122,8 @@ another, each flying in and flying out; when all have been shown they come back 
 in to one view of the whole pull, with the won packs. No reference recording exists, so the preset
 is tuned by eye in Pack Lab and shown to the owner as a capture.
 
-**The shape of the data** (a sketch; PK3a fixes it against the stage):
+**The shape of the data** (built in PK3a; the exact values and ranges are `PACK_REVEAL_FIELDS` in
+`game-config` `packReveal.ts`):
 
 | Part            | What it sets                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -140,12 +141,12 @@ Easings are a closed list of names; distances are in card heights and positions 
 (`pack`, `centre`, `stack`, `offLeft`, `offRight`, `offTop`, `offBottom`), so one reveal fits a phone
 and a desktop.
 
-It is two steps, after PK3:
+It is two steps; PK3a came before PK3, so the tool is built on a stage that already plays data:
 
-| Step                                            | Delivers                                                                                                                                                                          | Done when                                                                                                                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **PK3a. Several cards, and the reveal as data** | `Opening.cards[]` in the contract, the mock and the wire proposal; the `reveal` block, its reader, validator and presets; `stage2d.ts` plays beats instead of its inline sequence | "Slice and rise" on a one-card pack matches today's opening at fixed times; "Reveal each, then all" plays a five-card pack with its won packs |
-| **PK3b. The reveal editor**                     | The timeline in Invisible Pack Lab; several cards in the stage, the mock and the summary                                                                                          | An author builds the tap-and-reveal opening of a five-card pack without code and replays it per rarity                                        |
+| Step                                                               | Delivers                                                                                                                                                                          | Done when                                                                                                                                     |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PK3a. Several cards, and the reveal as data** (built 2026-12-23) | `Opening.cards[]` in the contract, the mock and the wire proposal; the `reveal` block, its reader, validator and presets; `stage2d.ts` plays beats instead of its inline sequence | "Slice and rise" on a one-card pack matches today's opening at fixed times; "Reveal each, then all" plays a five-card pack with its won packs |
+| **PK3b. The reveal editor**                                        | The timeline in Invisible Pack Lab; several cards in the stage, the mock and the summary                                                                                          | An author builds the tap-and-reveal opening of a five-card pack without code and replays it per rarity                                        |
 
 ## 7. Decisions for the owner
 
