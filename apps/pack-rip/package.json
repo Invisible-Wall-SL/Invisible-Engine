@@ -14,7 +14,8 @@
 		"pixi-svelte": "workspace:*",
 		"pixi.js": "8.23.0",
 		"svelte": "5.57.3",
-		"delivery-profile": "workspace:*"
+		"delivery-profile": "workspace:*",
+		"game-config": "workspace:*"
 	},
 	"devDependencies": {
 		"@sveltejs/vite-plugin-svelte": "5.1.1",

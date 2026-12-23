@@ -122,7 +122,7 @@ first target than the slot runtime: one canvas of shaded 2D meshes (`PackMesh`, 
 flip, a chain of won packs, a handful of buttons and synthesised sound.
 
 **The template (pipeline side, web first).** Pack Lab becomes a game the pipeline authors, like the
-other families (`game-families.md`):
+other families (`game-families.md`); the build plan is [pack-template](pack-template.md):
 
 - a **`pack` family** in Game Config (`packages/game-config`): the tiers (id, name, price, colour,
   wrapper art), the rarity ladder (id, label, colour, foil `none|glitter|metal|holo`, glow), the card

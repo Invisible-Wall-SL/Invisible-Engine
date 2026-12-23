@@ -5,6 +5,7 @@ const FAMILY_NAMES: Record<Exclude<ConfigFamily, 'slot'>, string> = {
 	match3: 'match-3',
 	arcade: 'arcade',
 	card: 'card',
+	pack: 'pack',
 };
 
 /**

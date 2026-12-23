@@ -13,7 +13,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compiledFamilies } from '../../../packages/config-vite/families.js';
 import { GAME_FAMILIES, GAME_KINDS, familyOfKind } from 'constants-shared/gameKinds';
-import { RUNTIMES, RUNTIME_IDS, releaseFamiliesOf } from 'constants-shared/runtimes';
+import {
+	FAMILIES_WITHOUT_RUNTIME,
+	RUNTIMES,
+	RUNTIME_IDS,
+	releaseFamiliesOf,
+} from 'constants-shared/runtimes';
 import type { GameConfigDoc } from 'game-config';
 import { chooseRuntime, kindFamilyRefusal, runtimeFor } from '../src/lib/server/runtimeChoice';
 
@@ -32,12 +37,17 @@ const configOf = (family?: string) => (family ? { family } : {}) as GameConfigDo
 
 await check('every family has one runtime; slot (and no config) is lines', () => {
 	assert.deepEqual(
-		GAME_FAMILIES.map((f) => runtimeFor(configOf(f))),
+		GAME_FAMILIES.filter((f) => !FAMILIES_WITHOUT_RUNTIME.includes(f)).map((f) =>
+			runtimeFor(configOf(f)),
+		),
 		['lines', 'match3', 'arcade', 'card'],
 	);
 	assert.equal(runtimeFor(null), 'lines');
 	assert.equal(runtimeFor(configOf()), 'lines');
-	assert.deepEqual(new Set(RUNTIMES.map((r) => r.family)), new Set(GAME_FAMILIES));
+	assert.deepEqual(
+		new Set([...RUNTIMES.map((r) => r.family), ...FAMILIES_WITHOUT_RUNTIME]),
+		new Set(GAME_FAMILIES),
+	);
 });
 
 await check("each id's build carries its family and slot, and nothing else", () => {
