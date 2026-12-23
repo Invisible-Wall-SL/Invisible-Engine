@@ -1491,7 +1491,9 @@ skipped that way never reports and the PR waits forever). Checks and Lint always
 step, `.github/actions/code-changed`, diffs the PR (merge commit vs its base parent) or the push
 (`before..HEAD`), and when every changed file is `docs/**`, `.claude/**` or `*.md` it skips every
 later step, so each job reports success in ~10 s without installing anything. An undecidable diff
-(force-push, new branch) runs everything.
+(force-push, new branch) runs everything. A PR push that changes nothing but
+`scripts/runtime-bytes/*.json` since the previous head (re-recorded manifests) is skipped the same
+way, per job, when that job's run on the previous head passed; otherwise it runs.
 
 **Job set-up:** a job that needs the workspace installs it through `.github/actions/setup` (pnpm from
 `packageManager`, Node 22 with the pnpm store cached, `pnpm install --frozen-lockfile`, plus an

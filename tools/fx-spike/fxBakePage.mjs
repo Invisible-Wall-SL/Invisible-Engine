@@ -122,7 +122,9 @@ try {
 	// seam check below passes or fails by chance. A seeded generator makes the baked loop repeatable,
 	// with the live stage's frames held meanwhile: its emitters would otherwise draw from the same
 	// generator between the bake's steps, as many times as the machine's speed allows. The frame
-	// already scheduled when the hold goes in runs before the seed, so it draws nothing seeded.
+	// already scheduled when the hold goes in must run before the seed: drawing seeded numbers, it
+	// would hand the bake a different loop. A fixed wait does not ensure it (on a slow runner that
+	// frame can come after the old 200 ms sleep), so the seed waits for a marker frame queued after it.
 	await ev(`(() => {
 		const raf = window.requestAnimationFrame.bind(window);
 		const held = [];
@@ -131,8 +133,10 @@ try {
 			window.requestAnimationFrame = raf;
 			for (const cb of held.splice(0)) raf(cb);
 		};
+		bakeDrive.drained = false;
+		raf(() => (bakeDrive.drained = true));
 	})()`);
-	await sleep(200);
+	await waitFor(`bakeDrive.drained`, 'the last live frame before the hold');
 	await ev(`(() => {
 		let s = 0x5eed;
 		Math.random = () => {
