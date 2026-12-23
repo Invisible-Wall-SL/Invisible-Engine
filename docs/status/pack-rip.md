@@ -59,7 +59,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 0. The authoring tools: [pack-template](../design/pack-template.md): Game Maker creating a pack
    project (rest of PK2), Invisible Pack Lab (PK3), the opening as an authorable sequence of beats
-   (PK3a, PK3b; waits on the owner's reference recording and whether a pack holds several cards),
+   (PK3a, PK3b; the owner's answers of 2026-12-23 are in the plan §6: several cards per pack, each revealed alone and then all together),
    art through the chain (PK4), the `pack` runtime and Publish (PK5), words and sound (PK6).
 1. Where the app lives long term: its own repo vs here (asked the owner).
 2. Real art: wrapper images per tier, card back, wildcard back. The painted stand-ins are

@@ -109,17 +109,43 @@ Invisible Pack Lab.
   opening with a summary. An author starts from a preset and changes it.
 - **In Pack Lab:** a timeline of the beats beside the live pack, with play, scrub and replay, a
   rarity picker and a card-count picker, so every change is seen on the real meshes at once.
-- **Several cards per pack.** The contract today is one card and up to three won packs per opening
-  ([pack-rip](pack-rip.md) §3). Revealing several cards needs `Opening.cards[]` on the wire, which
-  is the game server's to agree; the stage and the reveal are built for a list from the start, and
-  a one-card opening is a list of one.
+- **Several cards per pack (owner, 2026-12-23: yes).** A pack holds several cards and may also hold
+  mystery packs or other packs. The contract today deals one card and up to three won packs per
+  opening ([pack-rip](pack-rip.md) §3), so `Opening.card` becomes `Opening.cards[]`
+  (`Σ card values + Σ won pack prices = budget`), in the page's contract, the mock, the proposed
+  wire and the backend brief. How many cards a tier's pack holds is the game server's; the block
+  carries a demo count per tier for the mock.
+
+**The opening the owner asked for (2026-12-23), the "Reveal each, then all" preset:** it should feel
+like a video game. After the pack opens, every card found in it is revealed on its own, one after
+another, each flying in and flying out; when all have been shown they come back together, flying
+in to one view of the whole pull, with the won packs. No reference recording exists, so the preset
+is tuned by eye in Pack Lab and shown to the owner as a capture.
+
+**The shape of the data** (a sketch; PK3a fixes it against the stage):
+
+| Part            | What it sets                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `open`          | gesture (`slice`, `tap`, `hold`, `auto`), shake, flash, the burst's strength                                       |
+| `ladder`        | on or off, seconds per rarity step, shake and flash per step                                                       |
+| `cardIn`        | how a card arrives (`rise`, `flyIn`, `deal`), from where, seconds, easing, overshoot, spin                         |
+| `flip`          | by tap or by itself, seconds, easing                                                                               |
+| `hold`          | how long a revealed card stays, or until a tap                                                                     |
+| `cardOut`       | how it leaves (`flyOut`, `toStack`, `fade`), to where, seconds, easing                                             |
+| `summary`       | on or off, layout (`fan`, `row`, `grid`), how the cards fly in (stagger, seconds, easing), where the won packs sit |
+| `rarities.<id>` | overrides of any of the above for one rarity                                                                       |
+| `sounds`        | the sound of each beat (PK6)                                                                                       |
+
+Easings are a closed list of names; distances are in card heights and positions are named anchors
+(`pack`, `centre`, `stack`, `offLeft`, `offRight`, `offTop`, `offBottom`), so one reveal fits a phone
+and a desktop.
 
 It is two steps, after PK3:
 
-| Step                         | Delivers                                                                                                           | Done when                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| **PK3a. The reveal as data** | The `reveal` block, its reader, validator and two presets; `stage2d.ts` plays beats instead of its inline sequence | "Slice and rise" matches today's opening frame for frame at fixed times; the fixture pins the preset's values |
-| **PK3b. The reveal editor**  | The timeline in Invisible Pack Lab; several cards in the stage, the mock and the summary                           | An author builds the tap-and-reveal opening of a five-card pack without code and replays it per rarity        |
+| Step                                            | Delivers                                                                                                                                                                          | Done when                                                                                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PK3a. Several cards, and the reveal as data** | `Opening.cards[]` in the contract, the mock and the wire proposal; the `reveal` block, its reader, validator and presets; `stage2d.ts` plays beats instead of its inline sequence | "Slice and rise" on a one-card pack matches today's opening at fixed times; "Reveal each, then all" plays a five-card pack with its won packs |
+| **PK3b. The reveal editor**                     | The timeline in Invisible Pack Lab; several cards in the stage, the mock and the summary                                                                                          | An author builds the tap-and-reveal opening of a five-card pack without code and replays it per rarity                                        |
 
 ## 7. Decisions for the owner
 
@@ -131,7 +157,10 @@ It is two steps, after PK3:
 3. **The game server's tiers.** With a real game server the shelf comes from `packTiers`. The plan
    treats the server's ids and prices as the truth and the block as their look, matched by id; a
    tier the server sends with no look is painted in a neutral colour.
-4. **Several cards in one pack** (§6): does a pack hold more than one card? It changes the wire the
-   game server team is asked for, so it is the owner's to say.
-5. **The reference opening** (§6): a screen recording of the opening to match, so the "Tap and
-   reveal" preset is tuned against it and not from memory.
+4. **Several cards in one pack** (§6): **yes** (owner, 2026-12-23), with mystery packs and other
+   packs beside them.
+5. **The reference opening** (§6): no recording; the owner described it (§6) and judges it from a
+   capture of the preset.
+6. **The backend brief** (`pack-reveal/Pack Rip backend wire brief for the RGS team.pdf`, 2026-12-11)
+   says one card per opening. It needs a revision for `cards[]` before it goes to the game server
+   team again; has it been sent?
