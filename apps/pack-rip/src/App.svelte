@@ -4,7 +4,7 @@
 
 	import { ArtCache, type Picture } from './art';
 	import HoloCard from './HoloCard.svelte';
-	import { SCENARIOS, type MockPackRipBackend, type Scenario } from './mockBackend';
+	import type { MockPackRipBackend, Scenario } from './mockBackend';
 	import { Sound } from './sound';
 	import {
 		formatMoney,
@@ -755,7 +755,7 @@
 		<aside class="popover" aria-label="Demo scenarios">
 			<h2>Demo scenarios</h2>
 			<p>Mock backend, demo credits. Picking one starts the session over.</p>
-			{#each SCENARIOS as s (s.id)}
+			{#each mock.scenarios(money) as s (s.id)}
 				<button class:active={scenario === s.id} disabled={busy} onclick={() => pickScenario(s.id)}>
 					<strong>{s.title}</strong><small>{s.sub}</small>
 				</button>

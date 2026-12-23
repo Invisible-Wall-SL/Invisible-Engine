@@ -538,6 +538,9 @@ importers:
       delivery-profile:
         specifier: workspace:*
         version: link:../../packages/delivery-profile
+      game-config:
+        specifier: workspace:*
+        version: link:../../packages/game-config
       pixi-svelte:
         specifier: workspace:*
         version: link:../../packages/pixi-svelte

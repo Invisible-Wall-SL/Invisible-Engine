@@ -1,6 +1,7 @@
 # Pack Rip — status
 
-> Design: [docs/design/pack-rip.md](../design/pack-rip.md) · Agent: _none yet — closest is
+> Design: [docs/design/pack-rip.md](../design/pack-rip.md) · Authoring plan:
+> [docs/design/pack-template.md](../design/pack-template.md) · Agent: _none yet — closest is
 > `engine-pixi-svelte`_
 
 **One-line state (2026-12-11):** a standalone page (`apps/pack-rip`, `pnpm --filter pack-rip dev`
@@ -18,6 +19,11 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **The pack block** (`game-config` `packGame.ts`, pack-template PK1): the shelf (tiers, prices,
+  colours, taglines, wrapper art, demo rewards), the rarity ladder, the card back and mystery-pack
+  art, the page's colours and words, and the demo chances. The page (`theme.ts` `themeOf`) and the
+  mock (`mockTiers`) read it through `resolvePack`; `theme/theme.json` beside the page is a pack
+  block. Not yet stored in a project's Game Config (PK2).
 - **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
   split into card + 1–3 won packs of a strictly higher tier (the top tier wins none), scenarios Random / Single
   card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
@@ -46,6 +52,8 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Open items
 
+0. The authoring tools: [pack-template](../design/pack-template.md) PK2 to PK6 (the family and
+   kind, Invisible Pack Lab, art through the chain, the `pack` runtime and Publish, words and sound).
 1. Where the app lives long term: its own repo vs here (asked the owner).
 2. Real art: wrapper images per tier, card back, wildcard back. The painted stand-ins are
    placeholders; the pack's look depends heavily on the wrapper art.
@@ -59,6 +67,12 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Recent changes
 
+- **2026-12-23 — the pack block (pack-template PK1).** What the page draws and what the mock deals
+  moved out of `theme.ts` and `mockBackend.ts` into one block of the Game Config package, with a
+  reader, a validator and a fixture (`packages/game-config/pack.fixture.ts`). The demo scenarios are
+  built from the shelf (a shelf of one tier offers Random and Single card only). Checked in headless
+  Chromium: the same shelf, the same five scenarios, a Multi-pack opening to its two mystery packs,
+  no console errors.
 - **2026-12-11 — squares on the foil on Android.** The wrapper's crinkle came from a hash computed in
   the shader, which Android GPUs round differently per cell, so the cells showed as a grid. It is now
   read from a baked noise texture (`pixi-svelte/packReveal/crinkleNoise.ts`). Not yet confirmed on

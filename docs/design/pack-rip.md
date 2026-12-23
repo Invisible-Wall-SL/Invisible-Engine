@@ -28,14 +28,14 @@ There is no flat pack or card picture anywhere in the flow (the collection's thu
 
 ## 2. Pieces
 
-| Piece                                                                                                    | Home                                                     |
-| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| The page (Svelte 5 + Vite, its own build)                                                                | `apps/pack-rip`                                          |
-| The contract: `PackRipBackend` (`tiers()`, `open({ tierId, fromBonusPack })` → `Opening`), `CardRecord`  | `apps/pack-rip/src/types.ts`                             |
-| The mock backend: the prototype's rules and its five demo scenarios, the owner's three placeholder cards | `apps/pack-rip/src/mockBackend.ts`                       |
-| The theme (everything an artist owns) and the stand-in art painted when it names no image                | `apps/pack-rip/src/theme.ts`, `art.ts`, `public/theme/`  |
-| The sounds, synthesised (no audio files)                                                                 | `apps/pack-rip/src/sound.ts`                             |
-| The stage: `PackStage2d`, built on the Pixi pack reveal's meshes (`PackMesh`, `CardMesh`, `LightBurst`)  | `apps/pack-rip/src/stage2d.ts`, `pixi-svelte/packReveal` |
+| Piece                                                                                                    | Home                                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| The page (Svelte 5 + Vite, its own build)                                                                | `apps/pack-rip`                                                                      |
+| The contract: `PackRipBackend` (`tiers()`, `open({ tierId, fromBonusPack })` → `Opening`), `CardRecord`  | `apps/pack-rip/src/types.ts`                                                         |
+| The mock backend: the prototype's rules and its five demo scenarios, the owner's three placeholder cards | `apps/pack-rip/src/mockBackend.ts`                                                   |
+| The pack block (everything an author owns) and the stand-in art painted when it names no image           | `game-config` `packGame.ts`, `apps/pack-rip/src/theme.ts`, `art.ts`, `public/theme/` |
+| The sounds, synthesised (no audio files)                                                                 | `apps/pack-rip/src/sound.ts`                                                         |
+| The stage: `PackStage2d`, built on the Pixi pack reveal's meshes (`PackMesh`, `CardMesh`, `LightBurst`)  | `apps/pack-rip/src/stage2d.ts`, `pixi-svelte/packReveal`                             |
 
 **The page lays out, the stage fits.** The page names rectangles of its own layout (`setSlot`:
 `shelf`, `hero`, `card`, `bonus:<id>`) and the stage fits its packs and its card into them, so CSS
@@ -63,14 +63,15 @@ optional `balance` on every answer, `{ error: { code, message } }` on failure.
 
 ## 4. Art and authoring
 
-The page draws only what the theme names: per tier a wrapper image (`packArt`, 300:528, the whole
-front) and a colour, a card back (`cardBack`, 255:361), the mystery pack's wrapper
-(`mysteryPackArt`), the rarity ladder (id, label, colour, foil `none|glitter|metal|holo`, glow), the
-page's colours and words. The wrapper image is drawn on the bent pack mesh: the pillow, the crinkle and the
-shine are the stage's, so flat art is enough (transparent pixels cut the pinked edge). `theme/theme.json` next to the page (or `?theme=<url>`) overrides any
-of it; an unset wrapper or back is painted from the tier colour, so a theme with no images still
-plays. Card faces are NOT theme art: they come from the backend's database as URLs (served with
-CORS headers, since WebGL draws them).
+The page draws only what the game's `pack` block names ([pack-template](pack-template.md) §2):
+per tier a wrapper image (`art`, 300:528, the whole front) and a colour, a card back (`cardBack`,
+255:361), the mystery pack's wrapper (`mysteryPackArt`), the rarity ladder, the page's colours and
+words. The wrapper image is drawn on the bent pack mesh: the pillow, the crinkle and the shine are
+the stage's, so flat art is enough (transparent pixels cut the pinked edge). Until a project's
+config carries the block (pack-template PK2 to PK5), `theme/theme.json` next to the page (or
+`?theme=<url>`) is that block; an unset wrapper or back is painted from the tier colour, so a block
+with no images still plays. Card faces are NOT the block's art: they come from the backend's
+database as URLs (served with CORS headers, since WebGL draws them).
 
 ## 5. Why shaded 2D, not 3D
 
