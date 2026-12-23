@@ -1,6 +1,6 @@
 # Pack template: a pack game authored in the Scene Editor and Component Editor
 
-> **Status: plan rewritten 2026-12-23 on the owner's direction; S1 is built.** The owner, that day:
+> **Status: plan rewritten 2026-12-23 on the owner's direction; S1 and S2 are built.** The owner, that day:
 > "I do not want it fixed, I want everything to be authored in the scene editor and component
 > editor with state machines." So a pack game runs on the shared runtime (`apps/lines`) like every
 > other family: its pages are screens, its packs and cards are components with timelines and state
@@ -78,13 +78,14 @@ game's data to screens and Flow. The rest is authored content.
   fly out, despawn → For Each card again: spawn it in the gathered layer, staggered → show the
   won packs → the player keeps or sells. An author can reorder, drop or add any step.
 - **The `pack` family** (`apps/lines/src/families/pack.ts`, with its `off/` twin) holds the
-  shelf, the purchase, the opening and the collection. It gives Flow a vocabulary (`packBought`,
-  `packOpened`, `packSold`; `buyPack`, `openPack`, `keepCard`, `sellCard`; the lists `cards`,
-  `steps`, `wonPacks`) and the screens their lists and values. It never decides an outcome: the game
-  server does, or the demo mock.
+  shelf, the purchase, the opening and the collection. It gives Flow a vocabulary (`PACK_VOCAB`:
+  buy, take a won pack, open, keep, sell; the lists `cards`, `wonPacks`, `shelf`, and each card's own
+  `steps`) and the screens their lists and values. `showCard` and `showPack` give a spawned component
+  its card's or pack's values. It never decides an outcome: the game server does, or the demo mock.
 - **Its own runtime** `pack`, a row in `RUNTIMES` built from `apps/lines` with
-  `PUBLIC_IE_FAMILIES=pack`, as match-3 and cards are. The slot runtimes do not change by a byte
-  unless a shared package has to, and then the current-games proof covers it.
+  `PUBLIC_IE_FAMILIES=pack`, as match-3 and cards are, released by dispatch only until a pack game is
+  published (S5). The other runtimes carry its seam's stub and nothing else of it; the current-games
+  proof covers them.
 
 ## 5. What is reused, replaced and dropped
 
@@ -103,14 +104,14 @@ game's data to screens and Flow. The rest is authored content.
 
 Each step is its own pull request and leaves every current game, and the live page, as they are.
 
-| Step                                     | Delivers                                                                                                                                                               | Done when                                                                                                                          |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **S1. Foil Card and Foil Pack nodes**    | The two node kinds, their timeline channels, the runtime drawing, the stage preview in `/editor`, export of the art they name                                          | An author builds a Card component, keys a flip and a glow, and sees it on the real mesh in Animate                                 |
-| **S2. The family on the shared runtime** | `families/pack.ts`, its lists, values and Flow vocabulary; the demo mock; the `pack` runtime row                                                                       | A baked test project buys and opens a five-card pack, driven only by its screens and Flow; the four 2D runtimes are byte-identical |
-| **S3. The starter opening**              | The starter components with their state machines and the starter Flow: "Reveal each, then all", authored, not coded                                                    | The opening matches today's preset by eye, on a capture shown to the owner                                                         |
-| **S4. A new pack project plays**         | Game Maker seeds the screens, components and Flow for a pack project; `FAMILY_TOOLS` opens Scene Editor, Flow, Rigger, FX, Sound and the rest to the family            | A pack project made in Game Maker plays at once, and moving a card in `/editor` moves it in the game                               |
-| **S5. Publish and iterate**              | Publish for the family, the playtest playbook, the canary game in the current-games harness; the live page is replaced                                                 | Two different versions of the game are online at two addresses                                                                     |
-| **S6. The partner's server**             | After a version is chosen: the revised server brief, a mock of the agreed wire in `services/test-server`, partner packaging and the operator's settings, as for a slot | A delivered build plays against the server its `config.json` names                                                                 |
+| Step                                     | Delivers                                                                                                                                                               | Done when                                                                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **S1. Foil Card and Foil Pack nodes**    | The two node kinds, their timeline channels, the runtime drawing, the stage preview in `/editor`, export of the art they name                                          | An author builds a Card component, keys a flip and a glow, and sees it on the real mesh in Animate                                    |
+| **S2. The family on the shared runtime** | `families/pack.ts`, its lists, values and Flow vocabulary; the demo mock; the `pack` runtime row                                                                       | A baked test project buys and opens a five-card pack, driven only by its screens and Flow; no other runtime carries the family's code |
+| **S3. The starter opening**              | The starter components with their state machines and the starter Flow: "Reveal each, then all", authored, not coded                                                    | The opening matches today's preset by eye, on a capture shown to the owner                                                            |
+| **S4. A new pack project plays**         | Game Maker seeds the screens, components and Flow for a pack project; `FAMILY_TOOLS` opens Scene Editor, Flow, Rigger, FX, Sound and the rest to the family            | A pack project made in Game Maker plays at once, and moving a card in `/editor` moves it in the game                                  |
+| **S5. Publish and iterate**              | Publish for the family, the playtest playbook, the canary game in the current-games harness; the live page is replaced                                                 | Two different versions of the game are online at two addresses                                                                        |
+| **S6. The partner's server**             | After a version is chosen: the revised server brief, a mock of the agreed wire in `services/test-server`, partner packaging and the operator's settings, as for a slot | A delivered build plays against the server its `config.json` names                                                                    |
 
 Words, sound, effects and art need no step of their own: screens, components and Flow already carry
 them through Localization, Invisible Sound, FX and the atlas tools.

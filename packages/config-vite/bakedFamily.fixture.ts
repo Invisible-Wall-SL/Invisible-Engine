@@ -24,11 +24,23 @@ const check = (name: string, ok: boolean, detail = '') => {
 const same = (name: string, got: unknown, want: unknown) =>
 	check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)}`);
 
-const ALL = ['slot', 'match3', 'arcade', 'card'];
+const ALL = ['slot', 'match3', 'arcade', 'card', 'pack'];
 const HERE = dirname(fileURLToPath(import.meta.url));
 const LINES = resolve(HERE, '../../apps/lines');
 
-for (const raw of [undefined, null, 'slot', 'match3', 'arcade', 'card', 'Match3', 'cards', 7, {}]) {
+for (const raw of [
+	undefined,
+	null,
+	'slot',
+	'match3',
+	'arcade',
+	'card',
+	'pack',
+	'Match3',
+	'cards',
+	7,
+	{},
+]) {
 	const config = { family: raw };
 	same(
 		`family ${JSON.stringify(raw)}: the copy matches resolveFamily(normalizeFamily())`,
@@ -69,7 +81,7 @@ try {
 	same('no bundle ⇒ every family', at(join(dir, 'missing.json')).list, ALL);
 	same('a slot config ⇒ slot only', at(bundle('slot', { config: { reels: 5 } })).list, ['slot']);
 	same('config: null ⇒ slot only', at(bundle('null', { config: null })).list, ['slot']);
-	for (const family of ['match3', 'arcade', 'card']) {
+	for (const family of ['match3', 'arcade', 'card', 'pack']) {
 		const path = bundle(family, { config: { family } });
 		same(`family '${family}' ⇒ slot + ${family}`, at(path).list, ['slot', family]);
 		check('… with no warning', at(path).warning === null);

@@ -18,7 +18,8 @@ const tmp = mkdtempSync(join(tmpdir(), 'cg-runtimes-'));
 try {
 	for (const kind of ['lines', 'ways', 'cluster', 'scatter', 'bookOf', 'holdAndWin', 'custom-x'])
 		assert.equal(runtimeIdFor(kind), 'lines', kind);
-	for (const kind of ['match3', 'arcade', 'card']) assert.equal(runtimeIdFor(kind), kind, kind);
+	for (const kind of ['match3', 'arcade', 'card', 'pack'])
+		assert.equal(runtimeIdFor(kind), kind, kind);
 
 	assert.deepEqual(
 		runtimeFolders(ROOT, RUNTIME_IDS),

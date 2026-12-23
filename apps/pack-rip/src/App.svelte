@@ -4,7 +4,7 @@
 
 	import { ArtCache, type Picture } from './art';
 	import HoloCard from './HoloCard.svelte';
-	import type { MockPackRipBackend, Scenario } from './mockBackend';
+	import type { MockPackRipBackend, Scenario } from 'game-config/src/packDemo';
 	import { Sound } from './sound';
 	import {
 		formatMoney,
@@ -14,7 +14,13 @@
 		tierTheme,
 		type PackRipTheme,
 	} from './theme';
-	import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './types';
+	import type {
+		BonusPack,
+		CardRecord,
+		Opening,
+		PackRipBackend,
+		PackTier,
+	} from 'game-config/src/packContract';
 
 	type Props = {
 		backend: PackRipBackend;

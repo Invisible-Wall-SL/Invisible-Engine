@@ -1,4 +1,4 @@
-import type { Opening, PackRipBackend, PackTier } from './types';
+import type { Opening, PackRipBackend, PackTier } from 'game-config/src/packContract';
 
 /**
  * `PackRipBackend` over HTTP, to whatever RGS the delivery profile names (`connection.ts`).

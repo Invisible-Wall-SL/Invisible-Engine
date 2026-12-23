@@ -30,7 +30,7 @@
 				loadFlowV2Doc() !== bakedFlowV2Doc() || globalThis.__IE_FLOW_V2_LIB__ !== undefined,
 			canPlay: canPlayAudioFormat,
 			boardless:
-				mechanic.playField || mechanic.cardTable
+				mechanic.playField || mechanic.cardTable || mechanic.packs
 					? { musicAtBoot: !flowV2DrivesScreens() }
 					: undefined,
 		});

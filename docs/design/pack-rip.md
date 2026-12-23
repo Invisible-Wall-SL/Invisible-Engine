@@ -31,8 +31,8 @@ There is no flat pack or card picture anywhere in the flow (the collection's thu
 | Piece                                                                                                    | Home                                                                                 |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | The page (Svelte 5 + Vite, its own build)                                                                | `apps/pack-rip`                                                                      |
-| The contract: `PackRipBackend` (`tiers()`, `open({ tierId, fromBonusPack })` → `Opening`), `CardRecord`  | `apps/pack-rip/src/types.ts`                                                         |
-| The mock backend: the prototype's rules and its five demo scenarios, the owner's three placeholder cards | `apps/pack-rip/src/mockBackend.ts`                                                   |
+| The contract: `PackRipBackend` (`tiers()`, `open({ tierId, fromBonusPack })` → `Opening`), `CardRecord`  | `packages/game-config/src/packContract.ts`                                           |
+| The mock backend: the prototype's rules and its five demo scenarios, the owner's three placeholder cards | `packages/game-config/src/packDemo.ts`                                               |
 | The pack block (everything an author owns) and the stand-in art painted when it names no image           | `game-config` `packGame.ts`, `apps/pack-rip/src/theme.ts`, `art.ts`, `public/theme/` |
 | The sounds, synthesised (no audio files)                                                                 | `apps/pack-rip/src/sound.ts`                                                         |
 | The stage: `PackStage2d`, built on the Pixi pack reveal's meshes (`PackMesh`, `CardMesh`, `LightBurst`)  | `apps/pack-rip/src/stage2d.ts`, `pixi-svelte/packReveal`                             |

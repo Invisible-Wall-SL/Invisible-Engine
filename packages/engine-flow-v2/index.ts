@@ -35,6 +35,7 @@ export * from './src/reference/match3RgsSeed';
 export * from './src/reference/arcade';
 export * from './src/reference/arcadeSeed';
 export * from './src/reference/cards';
+export * from './src/reference/packs';
 export * from './src/reference/cardsSeed';
 export * from './src/reference/soundEnums.generated';
 export * from './src/reference/bookOfChoreo';

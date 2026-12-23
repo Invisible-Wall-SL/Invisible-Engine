@@ -24,7 +24,7 @@ const check = (name: string, got: unknown, want: unknown) => {
 const SLOT_ONLY = ['slot'] as const;
 check('slot config on a slot-only runtime', familyRefusal(null, SLOT_ONLY), undefined);
 check('slot config (no family) on a slot-only runtime', familyRefusal({}, SLOT_ONLY), undefined);
-for (const family of ['match3', 'arcade', 'card'] as const) {
+for (const family of ['match3', 'arcade', 'card', 'pack'] as const) {
 	check(
 		`${family} config on a slot-only runtime is refused`,
 		familyRefusal({ family }, SLOT_ONLY),

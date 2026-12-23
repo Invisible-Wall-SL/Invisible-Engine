@@ -1,5 +1,5 @@
 import { tierTheme, type PackRipTheme } from './theme';
-import type { PackTier } from './types';
+import type { PackTier } from 'game-config/src/packContract';
 
 /** The size the stand-in art is painted at: a wrapper is 300:528, a card 255:361. */
 const PACK_W = 600;

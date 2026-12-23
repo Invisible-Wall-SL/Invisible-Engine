@@ -39,9 +39,9 @@ export const anticipationParamRefused = (): boolean => refusedAnticipationParam;
 export function skipUnusedStockAssets<T extends Record<string, unknown>>(registered: T): T {
 	const data = bootStockAssetData();
 	if (!data) return registered;
-	// A play field or a card table has no reel board (`stockAssets.ts` `boardless`).
+	// A play field, a card table or a pack shop has no reel board (`stockAssets.ts` `boardless`).
 	const mechanic = gameMechanic();
-	const boardless = mechanic.playField || mechanic.cardTable;
+	const boardless = mechanic.playField || mechanic.cardTable || !!mechanic.packs;
 	const ownBackdrop = mechanic.playField && drawsOwnBackdrop();
 	// `?anticipation=` arms the reel anticipation at boot (`Game.svelte`), as the flow action does.
 	const urlArmsAnticipation =
@@ -51,8 +51,7 @@ export function skipUnusedStockAssets<T extends Record<string, unknown>>(registe
 			data: withUrl ? { ...data, other: [...(data.other ?? []), ANTICIPATION_SWITCHES] } : data,
 			fallbackDoc: fallbackEditorScenes,
 			resolveDef: (id) =>
-				getComponent(id) ??
-				RUNTIME_BUILTIN_COMPONENTS.find((def) => def.id === id),
+				getComponent(id) ?? RUNTIME_BUILTIN_COMPONENTS.find((def) => def.id === id),
 			componentDefaults: getComponentDefaults,
 			isBoundPart: (name) => getBoundComponent(name) !== undefined,
 			config: getActiveGameConfig(),

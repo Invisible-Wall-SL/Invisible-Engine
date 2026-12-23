@@ -1,7 +1,7 @@
 // check:family-runtimes — each runtime carries only its families (`docs/design/phase-11.md` §3.1),
 // and what a first visit to it downloads stays within its budget.
 //
-//   node scripts/check-family-runtime.mjs --id <lines|match3|arcade|card|arcade3d> --families <value> <buildDir>
+//   node scripts/check-family-runtime.mjs --id <lines|match3|arcade|card|pack|arcade3d> --families <value> <buildDir>
 //       checks ONE build, as the release workflow does per id: its `__IE_FAMILIES__` is the set
 //       `<value>` (a `PUBLIC_IE_FAMILIES` value) compiles, every left-out family's markers are absent
 //       from every file of the build (the shell and every chunk, lazy ones included) and every
@@ -61,6 +61,7 @@ const FAMILY_MARKERS = {
 	match3: ['[match3] board work failed', 'How many cascade steps the move made.'],
 	arcade: ['@colyseus/schema', 'joinOrCreate', 'arseed', 'A body moved out of a zone it was in.'],
 	card: ['cards: the game has no config', 'A card was drawn.'],
+	pack: ['packs: the game has no config', 'The shelf is stocked: its packs and prices are known.'],
 };
 
 /**
@@ -83,6 +84,7 @@ const RUNTIMES = [
 	{ id: 'match3', families: 'match3' },
 	{ id: 'arcade', families: 'arcade' },
 	{ id: 'card', families: 'card' },
+	{ id: 'pack', families: 'pack' },
 	{ id: 'arcade3d', families: 'arcade', view3d: true },
 ];
 
@@ -109,7 +111,7 @@ const idProblem = (id, list) => {
 		: `'${id}' is built slot + ${family}, not ${keyOf(list)}`;
 };
 
-const FAMILY_LIST = /\["slot"(?:,"(?:match3|arcade|card)")*\]/g;
+const FAMILY_LIST = /\["slot"(?:,"(?:match3|arcade|card|pack)")*\]/g;
 
 /**
  * The bundle's `__IE_FAMILIES__`: the family-list literals it holds, less `CONFIG_FAMILIES` (every
@@ -273,7 +275,7 @@ function main(argv) {
 	const buildDir = argv.filter((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'))[0];
 	if (!id || families === undefined || !buildDir) {
 		console.error(
-			'usage: node scripts/check-family-runtime.mjs --id <lines|match3|arcade|card|arcade3d> ' +
+			'usage: node scripts/check-family-runtime.mjs --id <lines|match3|arcade|card|pack|arcade3d> ' +
 				'--families <PUBLIC_IE_FAMILIES value> <buildDir>',
 		);
 		process.exit(2);

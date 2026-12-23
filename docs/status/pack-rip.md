@@ -19,6 +19,18 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **On the shared runtime** (pack-template S2, 2026-12-23): `apps/lines` built with
+  `PUBLIC_IE_FAMILIES=pack` plays a pack project. `engine-game` `packDriver.ts` holds the shelf, the
+  pack in hand, its cards, the won packs, the collection and the demo balance; `apps/lines`
+  `game/packs.svelte.ts` feeds them to screens (repeater lists, `packs.*` values), to Flow
+  (`PACK_VOCAB`) and to spawned components (`showCard`, `showPack`). It draws nothing itself. The
+  contract and the demo moved to `game-config` (`packContract.ts`, `packDemo.ts`), which the live page
+  uses too. Gates: `check:pack-runtime` (headless) and `scripts/playtest/pack-play.mjs` (a pack game of
+  two screens and one graph, in a browser). Flow fix it needed: in a For Each set to run at once, each
+  iteration now reads the instance IT spawned; they all read the last one's before.
+  **Not there yet:** Game Maker seeds no pack project (S4), the runtime is not released (S5), a pack
+  project shows the stock slot background, the demo's cards have no pictures, and the Component Editor
+  has no picker for the values a card is fed.
 - **The pack block** (`game-config` `packGame.ts`, pack-template PK1): the shelf (tiers, prices,
   colours, taglines, wrapper art, demo rewards), the rarity ladder, the card back and mystery-pack
   art, the page's colours and words, and the demo chances. The page (`theme.ts` `themeOf`) and the
@@ -40,7 +52,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   tier's demo `cards` says how many the mock deals (Pack Lab: 3, 4, 5, 5, 6), sharing the cards'
   part of the budget in steps of five cents, so amounts show cents when they have them. The result shows the
   total, a chip per card and the won packs.
-- **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
+- **Tier layer** (the owner's Pack Lab rules) in `packages/game-config/src/packDemo.ts`: budget per opening, the 35%
   split into cards + 1–3 won packs of a strictly higher tier (the top tier wins none), scenarios Random / Single
   card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
 - **Stage** (`apps/pack-rip/src/stage2d.ts`, `PackStage2d`, behind the `PackStage` interface of

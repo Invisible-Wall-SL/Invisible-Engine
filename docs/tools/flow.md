@@ -1207,6 +1207,31 @@ empty for the first), **Set input** (`enabled`: hold the player's input during a
 **The starter flow** shows the loading screen and the table on load, then the deck pick on the tap;
 its tap deals a match. `matchEnded` shows **Match won** or **Match lost**, whose tap deals the next.
 
+### Pack — the shop and the opening
+
+A **pack** project (a card-pack opening game) has its own palette: the standard palette's
+presentation surfaces plus the shop and the opening. The game server decides what is in a pack (a
+demo does until there is one); the flow only shows it.
+
+**Signals:** `shelfReady {packs}`, `packBought {tier, name, price, won}` (a sealed pack is in the
+player's hands), `packOpened` (the same, with `cards`, `wonPacks`, `bestFromTop` and `value`),
+`cardsKept {count, value}`, `cardsSold {count, value}` and `packRefused {reason}`.
+
+**Actions:** `buyPack {tier}`, `takeWonPack {pack}` (empty for the oldest), `openPack`,
+`keepCards {card}` and `sellCards {card}` (empty for every card not chosen yet), and `showCard
+{instance, card}` / `showPack {instance, pack}`, which give a component you spawned that card's or
+pack's values. The component receives the ones it declares as fed by the engine: `name`, `price`,
+`rarity`, `fromTop`, `rarityLabel`, `frontImage`, `foilStyle`, `tintColor`, `glowColor` and
+`glowAmount` for a card; `title`, `description`, `price`, `packImage` and `lightColor` for a pack.
+
+**Lists for a For Each:** `$engine.cards`, `$engine.wonPacks`, `$engine.shelf`. Each card has
+`steps`, the rarities it climbs from the lowest to its own, for a tease per step. `fromTop` is 0 for
+the best rarity however many there are, so test that and not a name. The same lists fill a repeater
+as `packShelf`, `packCards`, `wonPacks` and `packCollection`.
+
+**Values:** `balance`, `cardCount`, `cardsLeft`, `cardsLeftValue`, `wonPackCount` and
+`collectionCount`; a readout binds them as `packs.<name>`, and the balance as `balance`.
+
 ### Pots overlay and Hold and Win on any kind — add-ons
 
 A project of any kind (a Book-of game, say) can carry a **Pots overlay** block and/or a **Hold and

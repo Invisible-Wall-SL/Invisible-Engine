@@ -54,6 +54,12 @@
   authored FlowDoc end-to-end. Phase 5 is closed.
 
 ## Recent changes
+
+- **2026-12-23 — a parallel For Each keeps each iteration's own outputs.** In a For Each set to run at
+  once, a node after a Spawn read the LAST iteration's instance, so an action on "the instance I just
+  spawned" reached one of them. Each iteration now has its own spawn and function-call outputs
+  (`runtime.ts` `Outputs`). Same day, the `pack` vocabulary (`reference/packs.ts`; guide: Pack). Gate:
+  `check:pack-runtime`.
 - 2026-12-17 — **A copied buy confirm dialog works under Flow.** When the buy confirm scene's
   `confirm-dialog` node was replaced by a Scene Editor copy (or a project-made dialog declaring
   confirm + cancel), a Flow-run buy lost its Yes / No and its text: both are wired by that node id.
