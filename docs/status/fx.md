@@ -71,6 +71,11 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
 ⏳ **Still open (live-verify):** Tier-C rig-particle **GPU/perf ceiling** in a published game (expect tens, not hundreds); owner pixel-verify of the rig-bound FX size/rotation on live WebGL across `/symbols`, `/rigger`, and the game. The rotation was wrong in the game until the 2026-10-15 fix. The best check is a bone keyed through 90°, where the old code drew the FX upside down.
 
 ## Open items / next
+- **`fx-bake-page`'s seam check cannot fail on group 0** (2026-12-23) — on the fixture's slow
+  normal puff, a bake with the crossfade turned off measures seam 3.29 against a median step of 2.51,
+  inside the 1.5× bound, so only group 1 (the additive sparks: 22.95 against 12.08 with it off)
+  proves the crossfade. Group 0's check passes or fails on rendering differences alone; a sharper
+  measure (or a faster-changing normal layer in the fixture) would make it mean something.
 - **Owner pass over the Burst controls** (2026-12-04) — in `/fx`: Spawn → Burst (ring) on a fresh
   layer, move Particles per burst, Bursts, Interval, Spin per burst, Inner radius and Squash; open
   a saved burst effect (Buffalo Duel's `explosion`) and confirm it looks as before until a burst
@@ -185,6 +190,12 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
 - **Owner live-verify** of the WebGL pixels / Tier-C perf is the gate on marking those items done.
 
 ## Recent changes
+- 2026-12-23 — **`fx-bake-page` seeds only after the last live frame has run.** The test holds the
+  stage's frames and seeds `Math.random` before Bake now, but waited a fixed 200 ms for the frame
+  already scheduled; when that frame came later it drew seeded numbers and the bake captured a
+  different loop (group 0 seam 3.37 against a median step of 2.17), failing every PR's
+  `check-all` the same way on 2026-12-23. The seed now waits for a marker frame queued after it.
+  FX code is unchanged.
 - 2026-12-04 — **One burst pattern: random within Direction ± Spread** (owner: Ring and Arc
   "gain nothing" and feel buggy). `/fx` drops the Pattern select, Ring rotation and Jitter (which
   only widened the spread once every angle is random); a burst is Particles per burst / Bursts /
