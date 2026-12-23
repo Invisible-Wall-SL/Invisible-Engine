@@ -373,6 +373,8 @@
 	};
 
 	const onKey = (event: KeyboardEvent) => {
+		// The page may sit beside other controls (Invisible Pack Lab): typing in one is not play.
+		if ((event.target as Element | null)?.closest?.('input, select, textarea')) return;
 		if (event.key === 'Escape') {
 			if (inspect) inspect = undefined;
 			else panel = 'none';
@@ -838,19 +840,13 @@
 </div>
 
 <style>
-	:global(html),
-	:global(body) {
-		margin: 0;
-		height: 100%;
-		background: #050508;
-		overflow: hidden;
-		overscroll-behavior: none;
-	}
 	.app {
 		--accent: #9aa4c0;
 		--rgb: 154, 164, 192;
-		position: fixed;
+		position: absolute;
 		inset: 0;
+		overflow: hidden;
+		container-type: size;
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
 		color: var(--text);
@@ -926,7 +922,7 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 12px;
-		padding: max(12px, env(safe-area-inset-top)) clamp(12px, 2.4vw, 28px) 8px;
+		padding: max(12px, env(safe-area-inset-top)) clamp(12px, 2.4cqw, 28px) 8px;
 		transition: opacity 0.4s;
 	}
 	.bar.dim {
@@ -1078,7 +1074,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: clamp(10px, 1.8vh, 18px);
+		gap: clamp(10px, 1.8cqh, 18px);
 		padding: 0 16px max(18px, env(safe-area-inset-bottom));
 		text-align: center;
 	}
@@ -1092,7 +1088,7 @@
 		}
 	}
 	h1 {
-		font-size: clamp(30px, 5.6vh, 54px);
+		font-size: clamp(30px, 5.6cqh, 54px);
 		font-weight: 900;
 		letter-spacing: 0.06em;
 		line-height: 1.05;
@@ -1127,7 +1123,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		min-width: clamp(54px, 13vw, 76px);
+		min-width: clamp(54px, 13cqw, 76px);
 		padding: 6px 8px;
 		border-radius: 999px;
 		font-weight: 800;
@@ -1163,7 +1159,7 @@
 		align-items: center;
 		justify-content: center;
 		gap: 14px;
-		min-width: min(320px, 86vw);
+		min-width: min(320px, 86cqw);
 		height: 58px;
 		padding: 0 30px;
 		border-radius: 16px;
@@ -1276,7 +1272,7 @@
 	}
 	.tease {
 		margin-top: 6px;
-		font-size: clamp(26px, 5vh, 46px);
+		font-size: clamp(26px, 5cqh, 46px);
 		font-weight: 900;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
@@ -1297,12 +1293,12 @@
 		animation: slam 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 	}
 	.found span {
-		font-size: clamp(14px, 2.4vh, 20px);
+		font-size: clamp(14px, 2.4cqh, 20px);
 		letter-spacing: 0.14em;
 		color: var(--tease);
 	}
 	.found b {
-		font-size: clamp(28px, 5.4vh, 50px);
+		font-size: clamp(28px, 5.4cqh, 50px);
 		font-variant-numeric: tabular-nums;
 		text-shadow: 0 0 34px var(--tease);
 	}
@@ -1344,7 +1340,7 @@
 	.count {
 		position: absolute;
 		bottom: max(38px, env(safe-area-inset-bottom));
-		left: clamp(12px, 2.4vw, 28px);
+		left: clamp(12px, 2.4cqw, 28px);
 		display: flex;
 		gap: 6px;
 	}
@@ -1360,7 +1356,7 @@
 	}
 	.skip {
 		position: absolute;
-		right: clamp(12px, 2.4vw, 28px);
+		right: clamp(12px, 2.4cqw, 28px);
 		bottom: max(24px, env(safe-area-inset-bottom));
 		display: inline-flex;
 		align-items: center;
@@ -1399,7 +1395,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: clamp(8px, 1.6vh, 16px);
+		gap: clamp(8px, 1.6cqh, 16px);
 		text-align: center;
 		width: min(460px, 100%);
 		animation: rise 0.5s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -1417,7 +1413,7 @@
 		text-transform: uppercase;
 	}
 	.value {
-		font-size: clamp(40px, 7vh, 64px);
+		font-size: clamp(40px, 7cqh, 64px);
 		font-weight: 900;
 		letter-spacing: -0.02em;
 		line-height: 1.05;
@@ -1464,14 +1460,14 @@
 	.bonus-row {
 		display: flex;
 		justify-content: center;
-		gap: clamp(6px, 2vw, 16px);
+		gap: clamp(6px, 2cqw, 16px);
 		margin-top: 6px;
 	}
 	.bonus-pack {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		width: clamp(96px, 27vw, 150px);
+		width: clamp(96px, 27cqw, 150px);
 		padding: 6px 4px 8px;
 		border-radius: 14px;
 		border: 1px solid transparent;
@@ -1534,7 +1530,7 @@
 		left: 50%;
 		bottom: 24px;
 		translate: -50% 0;
-		max-width: min(520px, 92vw);
+		max-width: min(520px, 92cqw);
 		padding: 12px 18px;
 		border-radius: 12px;
 		border: 1px solid #ff7d9c88;
@@ -1708,7 +1704,7 @@
 		position: absolute;
 		z-index: 5;
 		top: 62px;
-		right: clamp(12px, 2.4vw, 28px);
+		right: clamp(12px, 2.4cqw, 28px);
 		width: min(300px, calc(100% - 24px));
 		padding: 16px;
 		display: flex;
@@ -1770,12 +1766,12 @@
 	}
 
 	/* ── wide screens: the card beside its rewards ── */
-	@media (min-width: 860px) and (min-aspect-ratio: 5/4) {
+	@container (min-width: 860px) and (min-aspect-ratio: 5/4) {
 		.result {
 			flex-direction: row;
 			justify-content: center;
-			gap: clamp(20px, 4vw, 70px);
-			padding: 0 5vw 3vh;
+			gap: clamp(20px, 4cqw, 70px);
+			padding: 0 5cqw 3cqh;
 		}
 		.card-slot {
 			flex: 0 1 46%;
@@ -1792,7 +1788,7 @@
 			justify-content: flex-start;
 		}
 		.bonus-pack {
-			width: clamp(130px, 13vw, 190px);
+			width: clamp(130px, 13cqw, 190px);
 		}
 		.actions .cta {
 			width: auto;
@@ -1800,7 +1796,7 @@
 		}
 	}
 	/* ── short and wide (a phone on its side): the copy beside the packs ── */
-	@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+	@container (max-height: 520px) and (min-aspect-ratio: 5/4) {
 		.shelf {
 			flex-direction: row;
 			align-items: center;
@@ -1822,9 +1818,9 @@
 			width: 84px;
 		}
 	}
-	@media (max-width: 560px) {
+	@container (max-width: 560px) {
 		.bonus-pack {
-			width: clamp(72px, 20vw, 104px);
+			width: clamp(72px, 20cqw, 104px);
 		}
 		.bonus-pack small {
 			display: none;

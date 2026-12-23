@@ -278,6 +278,7 @@ type Look = { id: string; tint: number; tintAmount: number; glow: number; foil: 
 export class PackStage2d implements PackStage {
 	speed = 1;
 	auto = false;
+	paused = false;
 
 	private readonly canvas: HTMLCanvasElement;
 	private readonly root = new Container();
@@ -289,7 +290,7 @@ export class PackStage2d implements PackStage {
 	private readonly flashSprite = new Sprite(Texture.WHITE);
 	private readonly spark = defaultSparkTexture();
 	private readonly looks: Look[];
-	private readonly reveal: ResolvedPackReveal;
+	reveal: ResolvedPackReveal;
 	private readonly slots = new Map<string, StageRect>();
 	private readonly tilt = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, idle: 9 };
 	private readonly light = { strength: 0, reach: 0.5, size: 600, color: 0xffffff, halo: 0 };
@@ -724,7 +725,10 @@ export class PackStage2d implements PackStage {
 	/* ───────────── loop ───────────── */
 
 	private readonly tick = (): void => {
-		const real = Math.min(1 / 15, this.app.ticker.deltaMS / 1000);
+		if (!this.paused) this.step(Math.min(1 / 15, this.app.ticker.deltaMS / 1000));
+	};
+
+	step(real: number): void {
 		const dt = real * this.speed;
 		this.t += dt;
 		this.clock += real;
@@ -762,7 +766,7 @@ export class PackStage2d implements PackStage {
 		this.halo.width = this.halo.height = l.size * (0.8 + 0.03 * Math.sin(this.clock * 1.4));
 		this.halo.tint = l.color;
 		this.halo.alpha = l.halo;
-	};
+	}
 
 	private stepTilt(dt: number): void {
 		const s = this.tilt;

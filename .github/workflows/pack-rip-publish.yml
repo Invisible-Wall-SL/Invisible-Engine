@@ -17,6 +17,9 @@ on:
     branches: [main]
     paths:
       - apps/pack-rip/**
+      - packages/engine-pack/**
+      - packages/game-config/src/packGame.ts
+      - packages/game-config/src/packReveal.ts
       - packages/pixi-svelte/src/lib/packReveal/**
       - .github/workflows/pack-rip-publish.yml
   workflow_dispatch:

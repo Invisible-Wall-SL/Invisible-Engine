@@ -1,4 +1,4 @@
-import type { Opening, PackRipBackend, PackTier } from './types';
+import type { Opening, PackRipBackend, PackTier } from 'engine-pack';
 
 /**
  * `PackRipBackend` over HTTP, to whatever RGS the delivery profile names (`connection.ts`).
@@ -12,7 +12,7 @@ import type { Opening, PackRipBackend, PackTier } from './types';
  *
  * plus `"balance"` (number) on every answer, shown when present. An error answer is
  * `{ "error": { "code": string, "message": string } }`. The shapes of `PackTier` and `Opening` are
- * the ones in `types.ts`; a card's `image` is a URL the page loads with CORS.
+ * the ones in `engine-pack` `types.ts`; a card's `image` is a URL the page loads with CORS.
  */
 export type RgsOptions = {
 	url: string;

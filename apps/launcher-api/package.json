@@ -297,6 +297,7 @@
 		"engine-game": "workspace:*",
 		"engine-layout": "workspace:*",
 		"engine-mechanics": "workspace:*",
+		"engine-pack": "workspace:*",
 		"engine-rig": "workspace:*",
 		"engine-shadergraph": "workspace:*",
 		"error-tracking": "workspace:*",

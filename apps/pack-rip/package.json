@@ -11,10 +11,9 @@
 		"check": "svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
-		"pixi-svelte": "workspace:*",
-		"pixi.js": "8.23.0",
 		"svelte": "5.57.3",
 		"delivery-profile": "workspace:*",
+		"engine-pack": "workspace:*",
 		"game-config": "workspace:*"
 	},
 	"devDependencies": {
