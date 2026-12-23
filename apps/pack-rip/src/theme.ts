@@ -1,11 +1,14 @@
+import type { PackFoil, ResolvedPack } from 'game-config/src/packGame';
+
 /**
  * Everything Pack Rip draws that an artist owns: per-tier pack art and colours, the card back, the
- * mystery pack's wrapper, the rarity ladder's looks, the page's colours and words. A project supplies
- * a partial theme (JSON) and `resolveTheme` fills the rest from `DEFAULT_THEME`; an unset wrapper or
- * back is painted from the tier's colour (`art.ts`), so a theme with no images still plays.
+ * mystery pack's wrapper, the rarity ladder's looks, the page's colours and words. It is the game's
+ * `pack` block (`game-config` `packGame.ts`, where the defaults live), shaped for the page; an
+ * unset wrapper or back is painted from the tier's colour (`art.ts`), so a block with no images
+ * still plays.
  */
 
-export type FoilLook = 'none' | 'holo' | 'glitter' | 'metal';
+export type FoilLook = PackFoil;
 
 export type RarityTheme = {
 	id: string;
@@ -65,69 +68,20 @@ export type PackRipTheme = {
 	};
 };
 
-export type ThemeOverride = Partial<Omit<PackRipTheme, 'colors' | 'words' | 'tiers'>> & {
-	colors?: Partial<PackRipTheme['colors']>;
-	words?: Partial<PackRipTheme['words']>;
-	tiers?: Record<string, Partial<TierTheme>>;
-};
-
-export const DEFAULT_THEME: PackRipTheme = {
-	title: 'PACK LAB',
-	eyebrow: 'Open a pack · uncover what is inside',
-	currency: 'EUR',
-	locale: 'en-IE',
-	colors: {
-		background: '#050508',
-		panel: '#12131c',
-		line: '#2a2c3a',
-		text: '#f4f5ff',
-		muted: '#a1a8bc',
-		wildcard: '#b49aff',
-		positive: '#73e8bd',
-	},
-	tiers: {
-		core: { color: '#69d7cc', tagline: 'Starter pull' },
-		rare: { color: '#78aaff', tagline: 'Better odds' },
-		epic: { color: '#b49aff', tagline: 'Big swings' },
-		mythic: { color: '#ff9db7', tagline: 'High roller' },
-		apex: { color: '#ffd382', tagline: 'Top shelf' },
-	},
-	rarities: [
-		{ id: 'common', label: 'Common', color: '#c9ced8', foil: 'none', glow: 0 },
-		{ id: 'uncommon', label: 'Uncommon', color: '#4f8dff', foil: 'glitter', glow: 0.35 },
-		{ id: 'rare', label: 'Rare', color: '#ffc23a', foil: 'metal', glow: 0.55 },
-		{ id: 'epic', label: 'Epic', color: '#b04dff', foil: 'holo', glow: 0.8 },
-		{ id: 'legendary', label: 'Legendary', color: '#ff5a7a', foil: 'holo', glow: 1 },
-	],
-	words: {
-		rip: 'Rip pack',
-		sliceHint: 'Slice to open',
-		flipHint: 'Tap the card to flip',
-		wildcard: 'Mystery pack',
-		wildcardFound: 'Bonus pack',
-		bonusPack: 'pack',
-		openNext: 'Open next pack',
-		budget: 'reward',
-		ripAnother: 'Rip another',
-		backToPacks: 'All packs',
-		yourPacks: 'Your packs',
-		collection: 'Collection',
-	},
-};
-
-export const resolveTheme = (override: ThemeOverride = {}): PackRipTheme => {
-	const tiers: Record<string, TierTheme> = { ...DEFAULT_THEME.tiers };
-	for (const [id, tier] of Object.entries(override.tiers ?? {}))
-		tiers[id] = { ...(tiers[id] ?? { color: '#9aa4c0' }), ...tier };
-	return {
-		...DEFAULT_THEME,
-		...override,
-		colors: { ...DEFAULT_THEME.colors, ...override.colors },
-		words: { ...DEFAULT_THEME.words, ...override.words },
-		tiers,
-		rarities: override.rarities?.length ? override.rarities : DEFAULT_THEME.rarities,
-	};
-};
+export const themeOf = (pack: ResolvedPack): PackRipTheme => ({
+	title: pack.title,
+	eyebrow: pack.eyebrow,
+	currency: pack.currency,
+	locale: pack.locale,
+	colors: pack.colors,
+	cardBack: pack.cardBack,
+	mysteryPackArt: pack.mysteryPackArt,
+	tiers: Object.fromEntries(
+		pack.tiers.map((t) => [t.id, { color: t.color, packArt: t.art, tagline: t.tagline }]),
+	),
+	rarities: pack.rarities,
+	words: pack.words,
+});
 
 export const tierTheme = (theme: PackRipTheme, tierId: string): TierTheme =>
 	theme.tiers[tierId] ?? { color: '#9aa4c0' };

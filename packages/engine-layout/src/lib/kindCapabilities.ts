@@ -100,7 +100,7 @@ export interface KindCapabilities {
 }
 
 const CASCADE_KINDS: ReadonlySet<string> = new Set(['cluster', 'scatter']);
-const FAMILY_KINDS: ReadonlySet<string> = new Set(['match3', 'arcade', 'card']);
+const FAMILY_KINDS: ReadonlySet<string> = new Set(['match3', 'arcade', 'card', 'pack']);
 const NON_LINE_KINDS: ReadonlySet<string> = new Set(['ways', 'cluster', 'scatter']);
 
 export function kindCapabilities(
@@ -109,7 +109,7 @@ export function kindCapabilities(
 ): KindCapabilities {
 	const kind = gameType ?? '';
 	const family = config.family ?? (FAMILY_KINDS.has(kind) ? kind : 'slot');
-	if (family === 'match3' || family === 'arcade' || family === 'card')
+	if (family === 'match3' || family === 'arcade' || family === 'card' || family === 'pack')
 		return familyCapabilities(family, config);
 	const holdAndWinKind = kind === 'holdAndWin';
 	const holdAndWin = holdAndWinKind || !!config.holdAndWin;
@@ -138,7 +138,7 @@ export function kindCapabilities(
 /** A match-3 board pops its matches and tumbles like a cascade slot; an arcade or card game has no
  *  board. None has any of a slot's features, and a card game never has a wallet (card-games §9.2). */
 function familyCapabilities(
-	family: 'match3' | 'arcade' | 'card',
+	family: 'match3' | 'arcade' | 'card' | 'pack',
 	config: KindCapabilityConfig,
 ): KindCapabilities {
 	const match3 = family === 'match3';

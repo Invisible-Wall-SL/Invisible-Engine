@@ -93,9 +93,9 @@ for (const app of readdirSync(APPS)) {
 	corpus.push([`app ${app}`, mod.default]);
 }
 
-const FAMILY_KEYS = ['family', 'outcome', 'match3', 'arcade', 'card'];
+const FAMILY_KEYS = ['family', 'outcome', 'match3', 'arcade', 'card', 'pack'];
 const SLOT_SECTIONS = CONFIG_SECTIONS.filter(
-	(s) => s !== 'match3' && s !== 'arcade' && s !== 'card',
+	(s) => s !== 'match3' && s !== 'arcade' && s !== 'card' && s !== 'pack',
 );
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

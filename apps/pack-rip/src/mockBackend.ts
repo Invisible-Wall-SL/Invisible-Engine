@@ -1,3 +1,5 @@
+import type { ResolvedPack } from 'game-config/src/packGame';
+
 import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './types';
 
 /**
@@ -12,56 +14,31 @@ import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from '.
 
 export type MockTier = PackTier & { values: number[] };
 
-export const MOCK_TIERS: MockTier[] = [
-	{ id: 'core', name: 'Core', price: 5, min: 1, max: 100, values: [1, 5, 15, 20, 50, 100] },
-	{ id: 'rare', name: 'Rare', price: 10, min: 2, max: 250, values: [2, 10, 25, 50, 100, 250] },
-	{ id: 'epic', name: 'Epic', price: 20, min: 4, max: 750, values: [4, 20, 55, 100, 300, 750] },
-	{
-		id: 'mythic',
-		name: 'Mythic',
-		price: 50,
-		min: 10,
-		max: 3000,
-		values: [10, 50, 105, 250, 1000, 3000],
-	},
-	{
-		id: 'apex',
-		name: 'Apex',
-		price: 100,
-		min: 20,
-		max: 10000,
-		values: [20, 100, 250, 1000, 2500, 10000],
-	},
-];
-
-export const MOCK_WEIGHTS = [45, 30, 15, 7, 2.8, 0.2];
+/** The shelf the mock deals from: the pack block's tiers, cheapest first, with their demo rewards. */
+export const mockTiers = (pack: ResolvedPack): MockTier[] =>
+	pack.tiers
+		.map((t) => ({
+			id: t.id,
+			name: t.name,
+			price: t.price,
+			min: t.rewards[0],
+			max: t.rewards[t.rewards.length - 1],
+			values: t.rewards,
+		}))
+		.sort((x, y) => x.price - y.price);
 
 /** A card face from the database. Until it exists: the owner's three placeholder cards. */
 export type CardFace = { id: string; name: string; image: string };
 
 export type Scenario = 'random' | 'single' | 'wild' | 'multi' | 'chain';
 
-export const SCENARIOS: { id: Scenario; title: string; sub: string }[] = [
-	{ id: 'random', title: 'Random', sub: 'Sample odds' },
-	{ id: 'single', title: 'Single card', sub: '€5 → €20 card' },
-	{ id: 'wild', title: 'Wildcard', sub: '€5 → €5 card + €10 pack' },
-	{ id: 'multi', title: 'Multi-pack', sub: '€5 → €5 card + €10 + €20 packs' },
-	{ id: 'chain', title: 'Tier ladder', sub: '€5 → €10 → €20 → €50 → €100 pack' },
-];
-
 type Split = { budget: number; card: number; packs: number[] };
 
-/** Card value ÷ tier price → rarity id. */
-const rarityFor = (value: number, price: number): string => {
-	const ratio = value / price;
-	if (ratio >= 20) return 'legendary';
-	if (ratio >= 5) return 'epic';
-	if (ratio >= 2) return 'rare';
-	if (ratio >= 1) return 'uncommon';
-	return 'common';
-};
+/** Card value ÷ tier price, at or above which the card climbs one more step of the ladder. */
+const RARITY_STEPS = [1, 2, 5, 20];
 
 export type MockBackendOptions = {
+	pack: ResolvedPack;
 	faces: CardFace[];
 	scenario?: Scenario;
 	random?: () => number;
@@ -71,6 +48,9 @@ export type MockBackendOptions = {
 
 export class MockPackRipBackend implements PackRipBackend {
 	scenario: Scenario;
+	private readonly shelf: MockTier[];
+	private readonly weights: number[];
+	private readonly rarities: string[];
 	private readonly faces: CardFace[];
 	private readonly random: () => number;
 	private readonly latency: number;
@@ -78,6 +58,9 @@ export class MockPackRipBackend implements PackRipBackend {
 	private serial = 0;
 
 	constructor(options: MockBackendOptions) {
+		this.shelf = mockTiers(options.pack);
+		this.weights = options.pack.demoWeights;
+		this.rarities = options.pack.rarities.map((r) => r.id);
 		this.faces = options.faces;
 		this.scenario = options.scenario ?? 'random';
 		this.random = options.random ?? Math.random;
@@ -85,7 +68,7 @@ export class MockPackRipBackend implements PackRipBackend {
 	}
 
 	async tiers(): Promise<PackTier[]> {
-		return MOCK_TIERS.map(({ values: _values, ...tier }) => tier);
+		return this.shelf.map(({ values: _values, ...tier }) => tier);
 	}
 
 	async open(request: { tierId: string; fromBonusPack?: string }): Promise<Opening> {
@@ -98,12 +81,12 @@ export class MockPackRipBackend implements PackRipBackend {
 			pack.used = true;
 			tierId = pack.tierId;
 		}
-		const tier = MOCK_TIERS.find((t) => t.id === tierId);
+		const tier = this.shelf.find((t) => t.id === tierId);
 		if (!tier) throw new Error(`Unknown tier ${tierId}`);
 		const split = this.split(tier, Boolean(request.fromBonusPack));
 		const bonusPacks: BonusPack[] = split.packs.map((price) => {
 			const id = `b${++this.serial}`;
-			const packTier = MOCK_TIERS.find((t) => t.price === price)!;
+			const packTier = this.shelf.find((t) => t.price === price)!;
 			this.bonus.set(id, { tierId: packTier.id, used: false });
 			return { id, tierId: packTier.id };
 		});
@@ -123,18 +106,48 @@ export class MockPackRipBackend implements PackRipBackend {
 			id: `${face.id}-${++this.serial}`,
 			name: face.name,
 			image: face.image,
-			rarity: rarityFor(value, price),
+			rarity: this.rarityFor(value, price),
 			value,
 		};
 	}
 
+	private rarityFor(value: number, price: number): string {
+		const step = RARITY_STEPS.filter((ratio) => value / price >= ratio).length;
+		return this.rarities[Math.min(step, this.rarities.length - 1)];
+	}
+
+	/** The scripted scenarios this shelf is tall enough for, with what each deals. */
+	scenarios(money: (amount: number) => string): { id: Scenario; title: string; sub: string }[] {
+		const [a, b, c] = this.shelf.map((t) => money(t.price));
+		const list: { id: Scenario; title: string; sub: string }[] = [
+			{ id: 'random', title: 'Random', sub: 'Sample odds' },
+		];
+		if (!a) return list;
+		list.push({
+			id: 'single',
+			title: 'Single card',
+			sub: `${a} → ${money(this.shelf[0].price * 4)} card`,
+		});
+		if (b) list.push({ id: 'wild', title: 'Wildcard', sub: `${a} → ${a} card + ${b} pack` });
+		if (c)
+			list.push({ id: 'multi', title: 'Multi-pack', sub: `${a} → ${a} card + ${b} + ${c} packs` });
+		if (b)
+			list.push({
+				id: 'chain',
+				title: 'Tier ladder',
+				sub: `${this.shelf.map((t) => money(t.price)).join(' → ')} pack`,
+			});
+		return list;
+	}
+
 	private split(tier: MockTier, bonus: boolean): Split {
-		const preset = this.preset(tier.price, bonus);
+		const preset = this.preset(tier, bonus);
 		if (preset) return preset;
-		let x = this.random() * 100;
+		const total = this.weights.reduce((sum, w) => sum + w, 0);
+		let x = this.random() * total;
 		let budget = tier.max;
-		for (let i = 0; i < MOCK_WEIGHTS.length; i++) {
-			x -= MOCK_WEIGHTS[i];
+		for (let i = 0; i < this.weights.length; i++) {
+			x -= this.weights[i];
 			if (x < 0) {
 				budget = tier.values[i];
 				break;
@@ -143,7 +156,7 @@ export class MockPackRipBackend implements PackRipBackend {
 		const packs: number[] = [];
 		let remaining = budget;
 		const eligible = () =>
-			MOCK_TIERS.filter((t) => t.price > tier.price && t.price <= remaining - 1);
+			this.shelf.filter((t) => t.price > tier.price && t.price <= remaining - 1);
 		if (eligible().length && this.random() < 0.35)
 			for (let i = 0; i < 3; i++) {
 				const options = eligible();
@@ -156,18 +169,27 @@ export class MockPackRipBackend implements PackRipBackend {
 		return { budget, card: remaining, packs };
 	}
 
-	private preset(price: number, bonus: boolean): Split | undefined {
+	private preset(tier: MockTier, bonus: boolean): Split | undefined {
 		const s = this.scenario;
-		if (!bonus && price === 5) {
-			if (s === 'single') return { budget: 20, card: 20, packs: [] };
-			if (s === 'wild' || s === 'chain') return { budget: 15, card: 5, packs: [10] };
-			if (s === 'multi') return { budget: 35, card: 5, packs: [10, 20] };
+		const [first, second, third] = this.shelf;
+		const base = first.price;
+		if (!bonus && tier.id === first.id) {
+			if (s === 'single') return { budget: base * 4, card: base * 4, packs: [] };
+			if ((s === 'wild' || s === 'chain') && second)
+				return { budget: base + second.price, card: base, packs: [second.price] };
+			if (s === 'multi' && third)
+				return {
+					budget: base + second.price + third.price,
+					card: base,
+					packs: [second.price, third.price],
+				};
 		}
 		if (bonus && s === 'chain') {
-			const next = ({ 10: 20, 20: 50, 50: 100 } as Record<number, number>)[price];
+			const next = this.shelf[this.shelf.indexOf(tier) + 1];
+			const top = tier.values[2] ?? tier.max;
 			return next
-				? { budget: next + 5, card: 5, packs: [next] }
-				: { budget: 250, card: 250, packs: [] };
+				? { budget: next.price + base, card: base, packs: [next.price] }
+				: { budget: top, card: top, packs: [] };
 		}
 		return undefined;
 	}

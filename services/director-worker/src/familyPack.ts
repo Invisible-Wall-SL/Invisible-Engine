@@ -13,7 +13,7 @@
  * The game families, as `GAME_FAMILIES` in `packages/constants-shared/gameKinds.ts` lists them. The
  * worker image does not carry that package; `check:family-packs` pins the two lists equal.
  */
-export const FAMILY_PACK_FAMILIES = ['slot', 'match3', 'arcade', 'card'] as const;
+export const FAMILY_PACK_FAMILIES = ['slot', 'match3', 'arcade', 'card', 'pack'] as const;
 
 export type PackFamily = (typeof FAMILY_PACK_FAMILIES)[number];
 
@@ -32,6 +32,7 @@ export const PACK_FAMILY_LABELS: Record<PackFamily, string> = {
 	match3: 'match-3',
 	arcade: 'arcade',
 	card: 'card',
+	pack: 'pack',
 };
 
 /**
@@ -43,6 +44,7 @@ export const MOCKUP_SCREEN_TAGS: Record<PackFamily, readonly string[]> = {
 	match3: ['Board', 'Goal', 'Round won', 'Round over', 'Intro'],
 	arcade: ['Play field', 'HUD', 'Round over', 'Intro'],
 	card: ['Table', 'Hand', 'Deck pick', 'Match won', 'Match lost', 'Match drawn', 'Intro'],
+	pack: ['Shelf', 'Opening', 'Card reveal', 'Rewards', 'Collection'],
 };
 
 /** The sections every pack has, in this order. */

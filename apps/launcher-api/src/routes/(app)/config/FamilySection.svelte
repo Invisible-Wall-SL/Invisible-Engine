@@ -6,6 +6,9 @@
 
 	import {
 		ARCADE_BODY_EDGES,
+		PACK_FOILS,
+		PACK_LIMITS,
+		packDraft,
 		resolveCard,
 		ARCADE_FIXED_HZ_RANGE,
 		DEFAULT_ARCADE_FIXED_HZ,
@@ -51,6 +54,15 @@
 		setZoneRect,
 		stripText,
 	} from './familyDoc';
+	import {
+		addPackRarity,
+		addPackTier,
+		removePackRarity,
+		removePackTier,
+		setPackRarity,
+		setPackText,
+		setPackTier,
+	} from './packDoc';
 	import { askConfirm } from '$lib/dialogs.svelte';
 	import { withProject } from '$lib/toolLinks';
 	import { typed } from './bonusLabels';
@@ -115,6 +127,7 @@
 		match3: 'Match-3 — swap gems to match runs',
 		arcade: 'Arcade — a play field with moving objects',
 		card: 'Card — a duel against the device',
+		pack: 'Pack — sealed packs opened for a card',
 	};
 
 	const family = $derived(resolveFamily(doc));
@@ -124,6 +137,7 @@
 	const bodies = $derived(Object.entries(doc.arcade?.bodies ?? {}));
 	const characterCount = $derived(doc.arcade?.characters?.length ?? 0);
 	const cardGame = $derived(resolveCard(doc));
+	const pack = $derived(packDraft(doc.pack));
 	const CARD_RULE_FIELDS = [
 		['startHealth', 'Hero health', 1],
 		['openingHand', 'Opening hand', 0],
@@ -207,8 +221,9 @@
 		<p>
 			What kind of game this is. A <strong>slot</strong> spins reels. A <strong>match-3</strong>
 			board does not spin: the player swaps two gems, runs explode, the rest fall and refill. An
-			<strong>arcade</strong> game is a play field of moving objects. A <strong>card</strong> game is
-			a duel against the device. The page shows only the sections the family uses.
+			<strong>arcade</strong> game is a play field of moving objects. A <strong>card</strong> game
+			is a duel against the device. A <strong>pack</strong> game sells sealed packs that open to a card.
+			The page shows only the sections the family uses.
 		</p>
 	{/snippet}
 	<fieldset class="panel" disabled={readOnly}>
@@ -236,9 +251,20 @@
 						<option value="rules">The game's rules — free play, no money</option>
 					</select></label
 				>
+			{:else if family === 'pack'}
+				<label
+					>Who decides the result<select value="rgs" disabled>
+						<option value="rgs">The server (RGS) — real money</option>
+					</select></label
+				>
 			{/if}
 		</div>
-		{#if family !== 'slot'}
+		{#if family === 'pack'}
+			<p class="note">
+				The game server decides every opening and owns the card faces. This page holds only what the
+				game shows: its shelf, its rarity ladder and its words.
+			</p>
+		{:else if family !== 'slot'}
 			<p class="note">
 				{#if outcome === 'rgs'}
 					The server decides every gem that falls and every win; the player's moves only reveal
@@ -800,6 +826,174 @@
 			</p>
 		</fieldset>
 		{@render issueList('card')}
+	</SectionCard>
+{/if}
+
+{#if family === 'pack'}
+	<SectionCard scope="config" id="packGame" title="Pack game">
+		{#snippet info()}
+			<p>
+				The <strong>shelf</strong> is the price tiers of pack on offer, cheapest first. A won pack
+				is always of a dearer tier, so every tier needs its own price. The
+				<strong>rarity ladder</strong>
+				runs from the lowest rarity to the highest: an opening climbs it one step at a time up to the
+				card's own rarity, and the foil is what the card's face shines with.
+			</p>
+		{/snippet}
+		<fieldset class="panel" disabled={readOnly}>
+			<div class="row">
+				<label
+					>Title<input
+						value={pack.title}
+						maxlength={PACK_LIMITS.text}
+						onchange={(e) => setPackText(doc, 'title', e.currentTarget.value)}
+					/></label
+				>
+				<label
+					>Line under the title<input
+						value={pack.eyebrow}
+						onchange={(e) => setPackText(doc, 'eyebrow', e.currentTarget.value)}
+					/></label
+				>
+				<label
+					>Currency<input
+						value={pack.currency}
+						maxlength="3"
+						size="4"
+						onchange={(e) => setPackText(doc, 'currency', e.currentTarget.value)}
+					/></label
+				>
+				<label
+					>Locale<input
+						value={pack.locale}
+						size="8"
+						onchange={(e) => setPackText(doc, 'locale', e.currentTarget.value)}
+					/></label
+				>
+			</div>
+			<span class="legend">Shelf</span>
+			<table class="tbl">
+				<thead>
+					<tr><th>Id</th><th>Name</th><th>Price</th><th>Colour</th><th>Tagline</th><th></th></tr>
+				</thead>
+				<tbody>
+					{#each pack.tiers as tier, index (tier.id)}
+						<tr>
+							<td><code>{tier.id}</code></td>
+							<td
+								><input
+									value={tier.name}
+									aria-label="Name of {tier.id}"
+									onchange={(e) => setPackTier(doc, index, 'name', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><input
+									type="number"
+									min="0"
+									step="any"
+									value={tier.price}
+									aria-label="Price of {tier.id}"
+									onchange={(e) => setPackTier(doc, index, 'price', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><input
+									type="color"
+									value={tier.color}
+									aria-label="Colour of {tier.id}"
+									onchange={(e) => setPackTier(doc, index, 'color', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><input
+									value={tier.tagline ?? ''}
+									aria-label="Tagline of {tier.id}"
+									onchange={(e) => setPackTier(doc, index, 'tagline', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><button
+									class="del"
+									title="Remove"
+									disabled={pack.tiers.length <= 1}
+									onclick={() => removePackTier(doc, index)}>×</button
+								></td
+							>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			<button
+				class="small"
+				disabled={pack.tiers.length >= PACK_LIMITS.tiers}
+				onclick={() => addPackTier(doc)}>Add a tier</button
+			>
+			<span class="legend">Rarity ladder</span>
+			<table class="tbl">
+				<thead>
+					<tr><th>Id</th><th>Label</th><th>Colour</th><th>Foil</th><th>Glow</th><th></th></tr>
+				</thead>
+				<tbody>
+					{#each pack.rarities as rarity, index (rarity.id)}
+						<tr>
+							<td><code>{rarity.id}</code></td>
+							<td
+								><input
+									value={rarity.label}
+									aria-label="Label of {rarity.id}"
+									onchange={(e) => setPackRarity(doc, index, 'label', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><input
+									type="color"
+									value={rarity.color}
+									aria-label="Colour of {rarity.id}"
+									onchange={(e) => setPackRarity(doc, index, 'color', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><select
+									value={rarity.foil}
+									aria-label="Foil of {rarity.id}"
+									onchange={(e) => setPackRarity(doc, index, 'foil', e.currentTarget.value)}
+								>
+									{#each PACK_FOILS as foil (foil)}
+										<option value={foil}>{foil}</option>
+									{/each}
+								</select></td
+							>
+							<td
+								><input
+									type="number"
+									min="0"
+									max="1"
+									step="0.05"
+									value={rarity.glow}
+									aria-label="Glow of {rarity.id}"
+									onchange={(e) => setPackRarity(doc, index, 'glow', e.currentTarget.value)}
+								/></td
+							>
+							<td
+								><button
+									class="del"
+									title="Remove"
+									disabled={pack.rarities.length <= 1}
+									onclick={() => removePackRarity(doc, index)}>×</button
+								></td
+							>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			<button
+				class="small"
+				disabled={pack.rarities.length >= PACK_LIMITS.rarities}
+				onclick={() => addPackRarity(doc)}>Add a rarity</button
+			>
+		</fieldset>
+		{@render issueList('pack')}
 	</SectionCard>
 {/if}
 

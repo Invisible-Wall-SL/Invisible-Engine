@@ -38,7 +38,8 @@
 		"holdAndWin": ["hold-and-win-games"],
 		"match3": ["match3-games"],
 		"arcade": ["arcade-games", "games-3d"],
-		"card": ["card-games"]
+		"card": ["card-games"],
+		"pack": ["engine-pixi-svelte"]
 	},
 	"areas": {
 		"assets": ["atlas-python-tools"],

@@ -31,6 +31,7 @@ export const CONFIG_SECTIONS = [
 	'match3',
 	'arcade',
 	'card',
+	'pack',
 ] as const;
 
 export type ConfigSection = (typeof CONFIG_SECTIONS)[number];
@@ -55,8 +56,13 @@ const ARCADE: readonly ConfigSection[] = ['arcade'];
 /** A card game's cards and decks are edited in the Card Library; `/config` shows its rules. */
 const CARD: readonly ConfigSection[] = ['card'];
 
+/** A pack game's shelf and look are edited in Invisible Pack Lab; `/config` shows the plain form. */
+const PACK: readonly ConfigSection[] = ['pack'];
+
+const FAMILY_ONLY: readonly ConfigSection[] = ['match3', 'arcade', 'card', 'pack'];
+
 const SLOT_SECTIONS: ReadonlySet<ConfigSection> = new Set(
-	CONFIG_SECTIONS.filter((s) => s !== 'match3' && s !== 'arcade' && s !== 'card'),
+	CONFIG_SECTIONS.filter((s) => !FAMILY_ONLY.includes(s)),
 );
 
 /** The sections `/config` shows for a family and outcome. The Raw JSON editor shows for all. */
@@ -67,6 +73,7 @@ export function configSectionsFor(
 	if (family === 'match3') return new Set(outcome === 'rules' ? MATCH3_RULES : MATCH3_RGS);
 	if (family === 'arcade') return new Set(ARCADE);
 	if (family === 'card') return new Set(CARD);
+	if (family === 'pack') return new Set(PACK);
 	return SLOT_SECTIONS;
 }
 
@@ -78,4 +85,5 @@ export const configSectionsOf = (
 /** Does the Symbols section show pays? Only where a symbol is worth money: a slot, or a match-3
  *  game the RGS decides. */
 export const configShowsPays = (doc: Pick<GameConfigDoc, 'family' | 'outcome'>): boolean =>
-	resolveOutcome(doc) === 'rgs' && resolveFamily(doc) !== 'arcade' && resolveFamily(doc) !== 'card';
+	resolveOutcome(doc) === 'rgs' &&
+	(resolveFamily(doc) === 'slot' || resolveFamily(doc) === 'match3');
