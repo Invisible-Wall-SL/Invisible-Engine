@@ -125,20 +125,20 @@ is tuned by eye in Pack Lab and shown to the owner as a capture.
 **The shape of the data** (built in PK3a; the exact values and ranges are `PACK_REVEAL_FIELDS` in
 `game-config` `packReveal.ts`):
 
-| Part            | What it sets                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `open`          | gesture (`slice`, `tap`, `hold`, `auto`), shake, flash, the burst's strength                                       |
-| `ladder`        | on or off, seconds per rarity step, shake and flash per step                                                       |
-| `cardIn`        | how a card arrives (`rise`, `flyIn`, `deal`), from where, seconds, easing, overshoot, spin                         |
-| `flip`          | by tap or by itself, seconds, easing                                                                               |
-| `hold`          | how long a revealed card stays, or until a tap                                                                     |
-| `cardOut`       | how it leaves (`flyOut`, `toStack`, `fade`), to where, seconds, easing                                             |
-| `summary`       | on or off, layout (`fan`, `row`, `grid`), how the cards fly in (stagger, seconds, easing), where the won packs sit |
-| `rarities.<id>` | overrides of any of the above for one rarity                                                                       |
-| `sounds`        | the sound of each beat (PK6)                                                                                       |
+| Part            | What it sets                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| `open`          | by `slice`, `tap` or `auto`; seconds, shake, flash, how many sparks                                         |
+| `ladder`        | on or off, seconds per rarity step, shake and flash per step                                                |
+| `cardIn`        | `rise` or `flyIn`, from where, seconds, easing (`backOut` overshoots), arc, spin                            |
+| `flip`          | by a tap, by itself after a delay, or the card `arrives` face up; seconds                                   |
+| `hold`          | how long a revealed card stays, or until a tap                                                              |
+| `cardOut`       | to where (`stack` keeps it in view), seconds, easing, arc, spin                                             |
+| `summary`       | layout (`grid`, `row`, `fan`), from where, seconds, stagger, easing, arc, spin; a pack of one card has none |
+| `rarities.<id>` | overrides of `ladder` to `cardOut` for one rarity                                                           |
+| `sounds`        | the sound of each beat (PK6)                                                                                |
 
 Easings are a closed list of names; distances are in card heights and positions are named anchors
-(`pack`, `centre`, `stack`, `offLeft`, `offRight`, `offTop`, `offBottom`), so one reveal fits a phone
+(`pack`, `stack`, `offLeft`, `offRight`, `offTop`, `offBottom`), so one reveal fits a phone
 and a desktop.
 
 It is two steps; PK3a came before PK3, so the tool is built on a stage that already plays data:
