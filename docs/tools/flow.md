@@ -1218,7 +1218,8 @@ player's hands), `packOpened` (the same, with `cards`, `wonPacks`, `bestFromTop`
 `cardsKept {count, value}`, `cardsSold {count, value}` and `packRefused {reason}`.
 
 **Actions:** `buyPack {tier}`, `takeWonPack {pack}` (empty for the oldest), `openPack`,
-`keepCards {card}` and `sellCards {card}` (empty for every card not chosen yet), and `showCard
+`keepCards {card}` and `sellCards {card}` (empty for every card not chosen yet), `arrangeCards
+{across, acrossPortrait}` (the most cards side by side, before you loop them), and `showCard
 {instance, card}` / `showPack {instance, pack}`, which give a component you spawned that card's or
 pack's values. The component receives the ones it declares as fed by the engine: `name`, `price`,
 `rarity`, `fromTop`, `rarityLabel`, `frontImage`, `foilStyle`, `tintColor`, `glowColor` and
@@ -1227,8 +1228,8 @@ pack's values. The component receives the ones it declares as fed by the engine:
 **Lists for a For Each:** `$engine.cards`, `$engine.cardsBestLast` (the same, the best rarity last),
 `$engine.wonPacks`, `$engine.shelf`. Each card has `steps`, the rarities it climbs from the lowest to
 its own, for a tease per step: `showCard` with that step's `card` and `rarity` (as `step`) shows the
-card only that far. `fromMiddle` is its place in the list counted from the middle; times a distance, it
-lays any number of cards in a centred row. `fromTop` is 0 for
+card only that far. `column` and `line` are its place counted from the middle, in lines as wide as
+`arrangeCards` asked (one line until it does); each times a distance, they centre any number of cards. `fromTop` is 0 for
 the best rarity however many there are, so test that and not a name. The same lists fill a repeater
 as `packShelf`, `packCards`, `wonPacks` and `packCollection`.
 

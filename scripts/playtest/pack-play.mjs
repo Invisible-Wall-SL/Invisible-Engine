@@ -11,6 +11,8 @@
 // `--bundle <file>` plays that runtime bundle instead, such as the one `check:pack-project` writes for a
 // project Game Maker just made; the pack config is still this play's own, so its cards are known.
 //
+// `--portrait` plays it on a phone-shaped screen.
+//
 // Exit 1 when a verdict fails.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -45,11 +47,17 @@ const { values: opt } = parseArgs({
 		seed: { type: 'string', default: '7' },
 		'pack-seed': { type: 'string', default: 'sample' },
 		bundle: { type: 'string' },
+		portrait: { type: 'boolean', default: false },
 		chrome: { type: 'string' },
 	},
 });
 const out = resolve(opt.out);
 mkdirSync(out, { recursive: true });
+const size = opt.portrait ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
+/** Where the play presses, on the screens as the starter lays them out. */
+const at = opt.portrait
+	? { pack: [375, 870], tear: [540, 750], keep: [350, 1740], collection: [870, 110] }
+	: { pack: [795, 470], tear: [960, 420], keep: [770, 970], collection: [1660, 110] };
 const KEY = 'pack-sample';
 const CARDS = 5;
 
@@ -149,8 +157,8 @@ let page;
 try {
 	page = await openPage(headlessShell(opt.chrome), join(work, 'profile'));
 	await page.page('Emulation.setDeviceMetricsOverride', {
-		width: 1920,
-		height: 1080,
+		width: size.width,
+		height: size.height,
 		deviceScaleFactor: 1,
 		mobile: false,
 	});
@@ -210,7 +218,7 @@ try {
 	};
 
 	// The first of the shelf's two packs.
-	await tap(795, 470);
+	await tap(...at.pack);
 	verdict(
 		'tapping a pack of the shop buys it and shows the opening',
 		await until(() => onScreen(PACK_SCREENS.opening), 3),
@@ -221,12 +229,13 @@ try {
 	verdict('the pack waits for the player', waiting === 0, waiting);
 
 	// A swipe along the tear line.
-	await mouse('mousePressed', 800, 420);
-	for (let x = 820; x <= 1120; x += 60) {
-		await mouse('mouseMoved', x, 420);
+	const [tearX, tearY] = at.tear;
+	await mouse('mousePressed', tearX - 160, tearY);
+	for (let dx = -140; dx <= 160; dx += 60) {
+		await mouse('mouseMoved', tearX + dx, tearY);
 		await step(1);
 	}
-	await mouse('mouseReleased', 1120, 420);
+	await mouse('mouseReleased', tearX + 160, tearY);
 	await step(40);
 	await shot('torn');
 
@@ -248,7 +257,7 @@ try {
 	await step(60);
 	await shot('all-together');
 
-	await tap(770, 970);
+	await tap(...at.keep);
 	verdict(
 		'keeping them brings the shop back',
 		await until(
@@ -258,7 +267,7 @@ try {
 	);
 	await step(60);
 	await shot('shop-again');
-	await tap(1660, 110);
+	await tap(...at.collection);
 	verdict(
 		'the kept cards are in the collection',
 		await until(() => onScreen(PACK_SCREENS.collection), 3),

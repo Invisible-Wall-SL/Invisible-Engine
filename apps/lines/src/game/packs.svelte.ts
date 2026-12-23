@@ -25,6 +25,7 @@ import { bakedGameConfig } from '../editor-scenes';
 import { registerBoardEffects, registerBoardValues } from './flowBoardEffects';
 import { getFlowV2 } from './flowV2InterpreterHolder';
 import { statePacks } from './packsState.svelte';
+import { stateLayoutDerived } from './stateLayout';
 
 /**
  * THE PACK RUNTIME (`docs/design/pack-template.md` §4): the shared runtime's family branch for a
@@ -178,14 +179,35 @@ const packNamed = (name: unknown): PackView | null | undefined =>
 
 const cardsLeft = () => statePacks.cards.filter((c) => c.fate === 'open');
 
-/** Each card's place in the list counted from its middle (-1, 0, 1 for three), so one multiplication
- *  in Flow lays any number of them out in a centred row. */
-const inRow = (cards: PackCardView[]) =>
-	cards.map((card, i) => ({ ...card, fromMiddle: i - (cards.length - 1) / 2 }));
+/** What `arrangeCards` last asked for: the most cards side by side. */
+let across = { any: Infinity, portrait: Infinity };
+const most = (value: unknown, unset: number) => {
+	const n = Math.floor(Number(value));
+	return n >= 1 ? n : unset;
+};
+
+/** Each card's place in lines of at most `across`, counted from the middle (-1, 0, 1 for three side
+ *  by side), so one multiplication each way in Flow centres any number of them. A short last line is
+ *  centred too. */
+const inLines = (cards: PackCardView[]) => {
+	const portrait = stateLayoutDerived.layoutType() === 'portrait';
+	const width = Math.min(portrait ? across.portrait : across.any, Math.max(1, cards.length));
+	const lines = Math.ceil(cards.length / width);
+	return cards.map((card, i) => {
+		const line = Math.floor(i / width);
+		const inLine = Math.min(width, cards.length - line * width);
+		return {
+			...card,
+			column: (i % width) - (inLine - 1) / 2,
+			line: line - (lines - 1) / 2,
+		};
+	});
+};
 
 const ENGINE_READS: Record<(typeof PACK_ENGINE_KEYS)[number], () => unknown> = {
-	cards: () => inRow($state.snapshot(statePacks.cards)),
-	cardsBestLast: () => inRow($state.snapshot(statePacks.cards).sort((a, b) => a.rarity - b.rarity)),
+	cards: () => inLines($state.snapshot(statePacks.cards)),
+	cardsBestLast: () =>
+		inLines($state.snapshot(statePacks.cards).sort((a, b) => a.rarity - b.rarity)),
 	wonPacks: () => $state.snapshot(statePacks.wonPacks),
 	shelf: () => $state.snapshot(statePacks.shelf),
 	cardCount: () => statePacks.cards.length,
@@ -251,6 +273,10 @@ export function startPacks(): () => void {
 		openPack: () => void d.open(),
 		keepCards: (payload) => void d.keep(cardIndex(payload.card)),
 		sellCards: (payload) => void d.sell(cardIndex(payload.card)),
+		arrangeCards: (payload) => {
+			const any = most(payload.across, Infinity);
+			across = { any, portrait: most(payload.acrossPortrait, any) };
+		},
 		showCard: (payload) => {
 			const card = statePacks.cards[Number(payload.card)];
 			if (card)

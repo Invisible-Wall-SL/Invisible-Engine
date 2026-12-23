@@ -51,7 +51,8 @@ const STRUCTS: StructDecl[] = [
 			{ name: 'rarity', type: INT },
 			// A float, so it can feed a component's number input as it is.
 			{ name: 'fromTop', type: FLOAT },
-			{ name: 'fromMiddle', type: FLOAT },
+			{ name: 'column', type: FLOAT },
+			{ name: 'line', type: FLOAT },
 			{ name: 'rarityId', type: STRING },
 			{ name: 'rarityLabel', type: STRING },
 			{ name: 'steps', type: listOf(PACK_STEP) },
@@ -160,6 +161,19 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 	{ name: 'openPack', params: [], category: 'command' },
 	{ name: 'keepCards', params: [CARD_CHOICE], category: 'command' },
 	{ name: 'sellCards', params: [CARD_CHOICE], category: 'command' },
+	{
+		name: 'arrangeCards',
+		params: [
+			{ name: 'across', type: INT, description: 'The most cards side by side.' },
+			{
+				name: 'acrossPortrait',
+				type: INT,
+				optional: true,
+				description: 'The same on a portrait screen; unset for no difference.',
+			},
+		],
+		category: 'command',
+	},
 	{
 		name: 'showCard',
 		params: [

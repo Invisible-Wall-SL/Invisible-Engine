@@ -742,7 +742,7 @@ const CARD_TIMELINES: CinematicDoc[] = wholePoses([
 	timeline(C, 'gather', 0.75, {
 		Move: {
 			y: [
-				[0, 1000, BACK_OUT],
+				[0, 1500, BACK_OUT],
 				[0.75, 0],
 			],
 			rotation: [
@@ -781,7 +781,7 @@ const CARD_TIMELINES: CinematicDoc[] = wholePoses([
 		Move: {
 			y: [
 				[0, 0, EASE_IN],
-				[0.45, -1100],
+				[0.45, -1500],
 			],
 			scale: [[0, GATHERED_SCALE]],
 		},

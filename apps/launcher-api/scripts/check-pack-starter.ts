@@ -58,6 +58,23 @@ check(
 	).map((i) => `${i.severity} ${i.code}: ${i.message}`),
 );
 
+const listsShown = (nodes: readonly LayoutNode[], layoutType: string): string[] =>
+	nodes
+		.filter((node) => node.overrides?.[layoutType]?.visible !== false)
+		.flatMap((node) => [
+			...(node.kind === 'repeater' ? [node.source] : []),
+			...('children' in node ? listsShown(node.children ?? [], layoutType) : []),
+		]);
+check(
+	'every screen shape shows each list once',
+	Object.keys(layout.mainSizesMap ?? {}).flatMap((layoutType) => {
+		const shown = layout.scenes.flatMap((scene) => listsShown(scene.nodes, layoutType)).sort();
+		return shown.join() === 'packCollection,packShelf,wonPacks'
+			? []
+			: [`${layoutType} shows ${shown.join(', ')}`];
+	}),
+);
+
 const playedBy = (def: ComponentDef) =>
 	(def.stateMachine?.layers ?? []).flatMap((layer) => layer.states.map((state) => state.timeline));
 const timelinesOf = (def: ComponentDef) =>

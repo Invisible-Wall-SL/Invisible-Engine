@@ -37,6 +37,7 @@ const LAYER = 'main';
 
 /** Between two cards of the gathered row, in the design's pixels and in milliseconds. */
 const PITCH = 305;
+const LINE_PITCH = 560;
 const STAGGER_MS = 110;
 
 const CONTAINERS: ContainerRef[] = [
@@ -207,11 +208,15 @@ const buildGraph = (): FlowDoc['graph'] => {
 		}),
 	]);
 
-	// Then all of them, in a row centred on the layer.
+	// Then all of them, in centred lines.
 	chain({ node: each, pin: 'done' }, [
 		fire('pk_pack_leave', PACK, pack, 'leave'),
 		wait('pk_pack_gone', PACK, pack, 'gone'),
 		despawn('pk_pack_despawn', pack),
+		act('pk_arrange', 'arrangeCards', {
+			across: literal('int', 6),
+			acrossPortrait: literal('int', 3),
+		}),
 		add({ id: all, kind: 'forEach', mode: 'parallel', inputs: { in: engine('cardsBestLast') } }),
 	]);
 	const times = (id: string, a: DataSource, b: DataSource, to: PinPath) =>
@@ -220,7 +225,8 @@ const buildGraph = (): FlowDoc['graph'] => {
 			to,
 		});
 	const back = 'pk_back';
-	times('pk_back_x', item('fromMiddle'), literal('float', PITCH), { node: back, pin: 'x' });
+	times('pk_back_x', item('column'), literal('float', PITCH), { node: back, pin: 'x' });
+	times('pk_back_y', item('line'), literal('float', LINE_PITCH), { node: back, pin: 'y' });
 	times('pk_back_stagger', position, literal('int', STAGGER_MS), {
 		node: 'pk_back_delay',
 		pin: 'ms',
@@ -232,7 +238,6 @@ const buildGraph = (): FlowDoc['graph'] => {
 			kind: 'spawn',
 			layer: GATHERED,
 			componentId: CARD,
-			inputs: { y: literal('float', 0) },
 		}),
 		targeted(
 			{ id: 'pk_back_show', kind: 'action', ref: 'showCard', inputs: { card: item('index') } },

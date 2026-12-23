@@ -29,8 +29,12 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   (played from shop to collection in a browser). Engine fix it needed: a value binding or a timeline
   arriving at exactly 1 (alpha, scale) or 0 (rotation) was not drawn, so an alpha keyed 0 then 1 stayed
   at 0 (`foldBoundTransform`).
-  **Not there yet:** it has one landscape layout, no sounds or particles, and at most about six cards
-  fit the row.
+  On a portrait screen the shelf is a grid of three, the cards come back in lines of three and the
+  collection is four across; the two shelves and the two collections are a list each, shown by
+  orientation, since a list's arrangement cannot differ per screen shape. How many cards stand side by
+  side is the Flow's `arrangeCards` (6, or 3 in portrait). `pack-play.mjs --portrait` plays it.
+  **Not there yet:** no sounds or particles, and past six cards the second line leaves a landscape
+  screen.
 - **Game Maker creates it** (pack-template S4, 2026-12-23): `scaffoldProject` gives a `pack` project
   its config (`data/gameConfig/pack.json`), all six screens (kept whole: they name no art), the six
   components, their timelines and the flow; the launcher shows it every tool but the slot, arcade and

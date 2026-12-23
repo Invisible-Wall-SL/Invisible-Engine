@@ -1,4 +1,4 @@
-import type { ContainerNode, LayoutDoc, LayoutNode, Scene, TextNode } from '../types';
+import type { ContainerNode, LayoutDoc, LayoutNode, NodeOverride, Scene, TextNode } from '../types';
 
 /**
  * The PACK scene set (`docs/design/pack-template.md` S3): the shop, the opening, the keep-or-sell and
@@ -67,6 +67,25 @@ export const rect = (
 
 const SIZE = { width: 1920, height: 1080 };
 const MIDDLE = { x: SIZE.width / 2, y: SIZE.height / 2 };
+const TALL = { width: 1080, height: 1920 };
+const TALL_MIDDLE = { x: TALL.width / 2, y: TALL.height / 2 };
+
+/** The node, somewhere else on a portrait screen. */
+const tall = (node: LayoutNode, portrait: NodeOverride): LayoutNode => ({
+	...node,
+	overrides: { portrait },
+});
+/** A node for one orientation only: a list's arrangement is the same on every screen, so the shelf is
+ *  a row on a wide one and a grid of its own on a tall one. */
+const wideOnly = (node: LayoutNode): LayoutNode => tall(node, { visible: false });
+const tallOnly = (node: LayoutNode): LayoutNode => ({
+	...node,
+	overrides: {
+		desktop: { visible: false },
+		tablet: { visible: false },
+		landscape: { visible: false },
+	},
+});
 
 const placed = (
 	id: string,
@@ -151,9 +170,13 @@ const scenes = (): Scene[] => [
 		behindReels: true,
 		nodes: [
 			// Wider than the design, so it reaches every edge of a wide or tall screen.
-			rect('pack-bg', 'Colour', 6000, 6000, 0x14102b, { ...MIDDLE, anchor: { x: 0.5, y: 0.5 } }),
+			rect('pack-bg', 'Colour', 6000, 6000, 0x14102b, {
+				...MIDDLE,
+				overrides: { portrait: TALL_MIDDLE },
+			}),
 			rect('pack-bg-light', 'Light', 1100, 1100, 0x3a2a86, {
 				...MIDDLE,
+				overrides: { portrait: { ...TALL_MIDDLE, scale: { x: 0.9, y: 0.9 } } },
 				alpha: 0.35,
 				borderRadius: 550,
 			} as Partial<LayoutNode>),
@@ -164,12 +187,23 @@ const scenes = (): Scene[] => [
 		name: 'Shop',
 		role: 'basegame',
 		nodes: [
-			caption('pack-shop-title', 'CHOOSE A PACK', MIDDLE.x, 110, 60),
-			amount('pack-balance', 'BALANCE', 'balance', 260, 110),
-			button('pack-show-collection', 'MY CARDS', 1660, 110),
-			list('pack-shelf', 'Shelf', 'packShelf', PACK_COMPONENTS.shelfTile, 470, {
-				layout: { direction: 'row', gap: 30 },
+			tall(caption('pack-shop-title', 'CHOOSE A PACK', MIDDLE.x, 110, 60), {
+				x: TALL_MIDDLE.x,
+				y: 260,
 			}),
+			tall(amount('pack-balance', 'BALANCE', 'balance', 260, 110), { x: 220, y: 110 }),
+			tall(button('pack-show-collection', 'MY CARDS', 1660, 110), { x: 870, y: 110 }),
+			wideOnly(
+				list('pack-shelf', 'Shelf', 'packShelf', PACK_COMPONENTS.shelfTile, 470, {
+					layout: { direction: 'row', gap: 30 },
+				}),
+			),
+			tallOnly(
+				list('pack-shelf-tall', 'Shelf (portrait)', 'packShelf', PACK_COMPONENTS.shelfTile, 870, {
+					x: TALL_MIDDLE.x,
+					layout: { direction: 'grid', columns: 3, gap: 30 },
+				}),
+			),
 			container(
 				'pack-won-heading',
 				'Won packs heading',
@@ -177,48 +211,82 @@ const scenes = (): Scene[] => [
 					caption('pack-won-title', 'PACKS TO OPEN', MIDDLE.x, 790, 32),
 					count('pack-won-count', 'packs.wonPackCount', MIDDLE.x + 190, 790),
 				],
-				{ valueBindings: [{ target: 'visible', source: 'packs.wonPackCount' }] },
+				{
+					valueBindings: [{ target: 'visible', source: 'packs.wonPackCount' }],
+					overrides: { portrait: { x: TALL_MIDDLE.x - MIDDLE.x, y: 700 } },
+				},
 			),
-			list('pack-won', 'Won packs', 'wonPacks', PACK_COMPONENTS.shelfTile, 940, {
-				layout: { direction: 'row', gap: 10 },
-				scale: { x: 0.45, y: 0.45 },
-			}),
+			tall(
+				list('pack-won', 'Won packs', 'wonPacks', PACK_COMPONENTS.shelfTile, 940, {
+					layout: { direction: 'row', gap: 10 },
+					scale: { x: 0.45, y: 0.45 },
+				}),
+				{ x: TALL_MIDDLE.x, y: 1680, scale: { x: 0.55, y: 0.55 } },
+			),
 		],
 	},
 	{
 		id: 'packOpening',
 		name: 'Opening',
 		nodes: [
-			spawnLayer(PACK_LAYERS.stage, 'Stage', [PACK_COMPONENTS.wrapper, PACK_COMPONENTS.card], 4),
-			spawnLayer(PACK_LAYERS.gathered, 'All cards', [PACK_COMPONENTS.card], 12),
+			tall(
+				spawnLayer(PACK_LAYERS.stage, 'Stage', [PACK_COMPONENTS.wrapper, PACK_COMPONENTS.card], 4),
+				{ x: TALL_MIDDLE.x, y: 900, scale: { x: 1.25, y: 1.25 } },
+			),
+			tall(spawnLayer(PACK_LAYERS.gathered, 'All cards', [PACK_COMPONENTS.card], 12), TALL_MIDDLE),
 		],
 	},
 	{
 		id: 'packResult',
 		name: 'Keep or sell',
 		nodes: [
-			caption('pack-result-title', 'YOUR CARDS', MIDDLE.x, 120, 60),
-			amount('pack-result-value', 'TOTAL', 'packs.cardsLeftValue', MIDDLE.x, 200),
-			button('pack-keep', 'KEEP ALL', MIDDLE.x - 190, 970),
-			button('pack-sell', 'SELL ALL', MIDDLE.x + 190, 970),
+			tall(caption('pack-result-title', 'YOUR CARDS', MIDDLE.x, 120, 60), {
+				x: TALL_MIDDLE.x,
+				y: 200,
+			}),
+			tall(amount('pack-result-value', 'TOTAL', 'packs.cardsLeftValue', MIDDLE.x, 200), {
+				x: TALL_MIDDLE.x,
+				y: 290,
+			}),
+			tall(button('pack-keep', 'KEEP ALL', MIDDLE.x - 190, 970), {
+				x: TALL_MIDDLE.x - 190,
+				y: 1740,
+			}),
+			tall(button('pack-sell', 'SELL ALL', MIDDLE.x + 190, 970), {
+				x: TALL_MIDDLE.x + 190,
+				y: 1740,
+			}),
 		],
 	},
 	{
 		id: 'packCollection',
 		name: 'My cards',
 		nodes: [
-			caption('pack-collection-title', 'MY CARDS', MIDDLE.x, 110, 60),
-			button('pack-collection-close', 'BACK', 1660, 110),
-			list(
-				'pack-collection-cards',
-				'Cards',
-				'packCollection',
-				PACK_COMPONENTS.collectionTile,
-				610,
-				{
-					layout: { direction: 'grid', columns: 7, gap: 20 },
-					scroll: { height: 800 },
-				},
+			tall(caption('pack-collection-title', 'MY CARDS', MIDDLE.x, 110, 60), { x: 300, y: 110 }),
+			tall(button('pack-collection-close', 'BACK', 1660, 110), { x: 870, y: 110 }),
+			wideOnly(
+				list(
+					'pack-collection-cards',
+					'Cards',
+					'packCollection',
+					PACK_COMPONENTS.collectionTile,
+					610,
+					{ layout: { direction: 'grid', columns: 7, gap: 20 }, scroll: { height: 800 } },
+				),
+			),
+			tallOnly(
+				list(
+					'pack-collection-cards-tall',
+					'Cards (portrait)',
+					'packCollection',
+					PACK_COMPONENTS.collectionTile,
+					1040,
+					{
+						x: TALL_MIDDLE.x,
+						layout: { direction: 'grid', columns: 4, gap: 20 },
+						scroll: { height: 1640 },
+					},
+				),
 			),
 		],
 	},
@@ -229,7 +297,7 @@ export function packReferenceLayout(): LayoutDoc {
 		version: 1,
 		projectKey: 'pack',
 		gameType: 'pack',
-		mainSizesMap: { desktop: SIZE, tablet: SIZE, landscape: SIZE, portrait: SIZE },
+		mainSizesMap: { desktop: SIZE, tablet: SIZE, landscape: SIZE, portrait: TALL },
 		scenes: scenes(),
 		updatedAt: '2026-12-23T00:00:00.000Z',
 	};
