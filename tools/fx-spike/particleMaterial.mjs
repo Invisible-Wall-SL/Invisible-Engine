@@ -26,9 +26,10 @@
  *  - STEADY: FRAMES frames after a warm-up allocate no GPU buffer and keep the mirror's arrays;
  *  - the CPU time to mirror 512 particles, logged.
  *
- *   pnpm --filter fx-spike particle-material [--frames 20000] [--dump <dir>]
+ *   pnpm --filter fx-spike particle-material [--frames 20000] [--seed 1] [--dump <dir>]
  *
- * `--dump` writes the parity canvases, each moment through the material and plain, as PNGs.
+ * `--seed` draws the parity cases' particles from another seed (the page's `PARITY_SEED`). `--dump`
+ * writes the parity canvases, each moment through the material and plain, as PNGs.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,9 +45,9 @@ const SHARE = 0.0025;
  * The share for a case whose quads are not the sprites': a trimmed frame (the sprite's quad is its
  * trimmed box, the material's the whole frame) or a padded material. Their outlines are drawn from
  * different corners, which SwiftShader snaps to 1/16 of a pixel, so along a trimmed edge a pixel
- * centre can fall inside one and outside the other: one-pixel lines, never a patch, up to about
- * 0.45% of the drawn pixels with these particles' sizes. The negative control (the trimmed box a
- * quarter texel off) must fail it.
+ * centre can fall inside one and outside the other: one-pixel lines, never a patch, 0.40% of the
+ * drawn pixels at most on the page's seeded draw (up to 0.74% on others: `PARITY_SEED`). The
+ * negative control (the trimmed box a quarter texel off) must fail it.
  */
 const EDGE_SHARE = 0.006;
 const DRAW_MS = 240_000;
@@ -57,6 +58,7 @@ const arg = (name) => {
 	return i >= 0 ? process.argv[i + 1] : undefined;
 };
 const frames = Number(arg('frames') ?? 20000);
+const seed = arg('seed');
 const dumpDir = arg('dump') && resolve(arg('dump'));
 const pct = (v) => `${(100 * v).toFixed(v && v < 0.001 ? 3 : 2)}%`;
 
@@ -69,7 +71,7 @@ try {
 	await writePage(REPO, dir, 'particleMaterial.entry.ts', 'material');
 	browser = await launchChrome({ name: 'particle-material' });
 	for (const gl of [1, 2]) {
-		const search = `?gl=${gl}&threshold=${THRESHOLD}&frames=${frames}&fxdebug=1${dumpDir ? '&dump' : ''}`;
+		const search = `?gl=${gl}&threshold=${THRESHOLD}&frames=${frames}&fxdebug=1${seed ? `&seed=${seed}` : ''}${dumpDir ? '&dump' : ''}`;
 		const logged = browser.pageLog.length;
 		const failures = () => browser.pageLog.slice(logged).filter((line) => FAILED.test(line));
 		await browser.send('Page.navigate', {
