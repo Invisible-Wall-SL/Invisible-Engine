@@ -516,7 +516,8 @@ has no family control at all. Three more families exist
     and **Cards** (how many a pack holds in demo play; the game server decides the real number). **Add a tier** adds one at twice the dearest price; the last tier cannot be removed.
     Every tier needs its own price, because a won pack is always of a dearer tier. Where the game
     server sends a tier's price, the server's price wins.
-  - **Rarity ladder**: one row per rarity, lowest first: its label, colour, **Foil** (none,
+  - **Rarity ladder**: one row per rarity (1 to 8), lowest first, moved with the arrows: its id (what the
+    game server calls it), label, colour, **Foil** (none,
     glitter, metal, holo: what the card's face shines with) and **Glow** (0 to 1, how strongly the
     card's back glows).
   - A field left empty or given a value that cannot be used (a price of 0) keeps what it had.

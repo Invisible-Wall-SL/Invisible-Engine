@@ -3,15 +3,20 @@
 	import {
 		addPackRarity,
 		addPackTier,
+		movePackRarity,
 		removePackRarity,
 		removePackTier,
+		renamePackRarity,
+		rarityIdProblem,
 		setPackRarity,
 		setPackTier,
 	} from './packDoc';
+	import IconButton from '$lib/ui/IconButton.svelte';
 
 	/** A pack game's shelf and rarity ladder, as `/config` and Invisible Pack Lab (`/packs`) edit them. */
 	let { doc = $bindable() }: { doc: GameConfigDoc } = $props();
 	const pack = $derived(packDraft(doc.pack));
+	let idProblem = $state<string>();
 </script>
 
 <span class="legend">Shelf</span>
@@ -87,7 +92,7 @@
 	disabled={pack.tiers.length >= PACK_LIMITS.tiers}
 	onclick={() => addPackTier(doc)}>Add a tier</button
 >
-<span class="legend">Rarity ladder</span>
+<span class="legend">Rarity ladder, lowest first</span>
 <table class="tbl">
 	<thead>
 		<tr><th>Id</th><th>Label</th><th>Colour</th><th>Foil</th><th>Glow</th><th></th></tr>
@@ -95,7 +100,20 @@
 	<tbody>
 		{#each pack.rarities as rarity, index (rarity.id)}
 			<tr>
-				<td><code>{rarity.id}</code></td>
+				<td
+					><input
+						class="id"
+						value={rarity.id}
+						title="What the game server calls this rarity"
+						aria-label="Id of {rarity.id}"
+						onchange={(e) => {
+							const id = e.currentTarget.value.trim();
+							idProblem = rarityIdProblem(doc, index, id);
+							if (idProblem) e.currentTarget.value = rarity.id;
+							else renamePackRarity(doc, index, id);
+						}}
+					/></td
+				>
 				<td
 					><input
 						value={rarity.label}
@@ -133,18 +151,31 @@
 						onchange={(e) => setPackRarity(doc, index, 'glow', e.currentTarget.value)}
 					/></td
 				>
-				<td
-					><button
+				<td class="moves">
+					<IconButton
+						icon="up"
+						label="Move {rarity.label} earlier (more common)"
+						disabled={index === 0}
+						onclick={() => movePackRarity(doc, index, -1)}
+					/>
+					<IconButton
+						icon="down"
+						label="Move {rarity.label} later (rarer)"
+						disabled={index === pack.rarities.length - 1}
+						onclick={() => movePackRarity(doc, index, 1)}
+					/>
+					<button
 						class="del"
 						title="Remove"
 						disabled={pack.rarities.length <= 1}
 						onclick={() => removePackRarity(doc, index)}>×</button
-					></td
-				>
+					>
+				</td>
 			</tr>
 		{/each}
 	</tbody>
 </table>
+{#if idProblem}<p class="problem" role="alert">{idProblem}</p>{/if}
 <button
 	class="small"
 	disabled={pack.rarities.length >= PACK_LIMITS.rarities}
@@ -152,6 +183,14 @@
 >
 
 <style>
+	.problem {
+		margin: 4px 0 8px;
+		font-size: 12px;
+		color: #ff9d9d;
+	}
+	.moves {
+		white-space: nowrap;
+	}
 	.legend {
 		display: block;
 		font-size: 10px;
@@ -170,12 +209,12 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: #8b8b98;
-		padding: 4px 8px;
+		padding: 4px 3px;
 		text-align: left;
 		border-bottom: 1px solid #1c1c24;
 	}
 	.tbl td {
-		padding: 4px 8px;
+		padding: 4px 3px;
 		border-bottom: 1px solid #16161d;
 		vertical-align: middle;
 		font-size: 12px;
@@ -208,15 +247,15 @@
 		border: 1px solid #26262f;
 		border-radius: 6px;
 		color: #e8e8ee;
-		padding: 4px 6px;
+		padding: 4px;
 		font: inherit;
 		font-size: 12px;
 		width: 100%;
-		min-width: 84px;
+		min-width: 72px;
 		box-sizing: border-box;
 	}
 	input[type='number'] {
-		width: 72px;
+		width: 58px;
 		min-width: 0;
 	}
 	input[type='color'] {

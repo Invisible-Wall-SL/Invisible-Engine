@@ -66,14 +66,22 @@ The cards are placeholders. The game server owns the real cards, their odds and 
 
 **Every card** can be changed to **Only Legendary** (or any rarity), so a beat plays differently for
 that rarity: a longer build-up, a slower flip. It is offered for the beats that belong to one card,
-not for Open the pack or All together. The arrow button then reads **Same as every card**.
+not for Open the pack or All together.
 
 A pack of one card has no flight out and no "All together".
 
 ### Shelf and rarities
 
-The same tables as Game Config's **Pack game** section: each tier's name, price, colour, tagline and
-**Cards**, and each rarity's label, colour, foil and glow. **Cards** is demo play only.
+The same tables as Game Config's **Pack game** section.
+
+- **Shelf**: each tier's name, price, colour, tagline and **Cards** (demo play only).
+- **Rarity ladder**, lowest first, 1 to 8 rarities: each one's id, label, colour, foil and glow. **Add
+  a rarity** adds one at the top; the arrows move it and **×** removes it. The **id** is what the game
+  server calls the rarity, so the two must match: a card whose rarity is not on the ladder is shown as
+  the lowest one. Renaming an id keeps what the opening plays differently for it.
+
+The opening follows the ladder: the build-up has one step per rarity, and the longer, stronger build-up
+of "Reveal each, then all" belongs to the top two, whatever they are called.
 
 ### Page colours and Words
 

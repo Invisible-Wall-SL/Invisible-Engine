@@ -3,6 +3,7 @@ import {
 	PACK_LIMITS,
 	PACK_COLOR_KEYS,
 	PACK_WORD_KEYS,
+	isPackId,
 	normalizePack,
 	packDraft,
 	type GameConfigDoc,
@@ -136,10 +137,48 @@ export function addPackRarity(doc: GameConfigDoc): void {
 	});
 }
 
+/** Remove a step, with what the opening played differently for it. */
 export function removePackRarity(doc: GameConfigDoc, index: number): void {
 	edit(doc, (draft) => {
-		if (draft.rarities.length > 1) draft.rarities.splice(index, 1);
+		if (draft.rarities.length <= 1) return;
+		const [gone] = draft.rarities.splice(index, 1);
+		if (gone) renameOverrides(draft, gone.id);
 	});
+}
+
+/** Move a step one place: `by` 1 is toward the top of the ladder. */
+export function movePackRarity(doc: GameConfigDoc, index: number, by: 1 | -1): void {
+	edit(doc, (draft) => {
+		const { rarities } = draft;
+		const to = index + by;
+		if (!rarities[index] || !rarities[to]) return;
+		[rarities[index], rarities[to]] = [rarities[to], rarities[index]];
+	});
+}
+
+/** Whether a rarity can take this id: it is what the game server calls it, so it must be unique. */
+export function rarityIdProblem(doc: GameConfigDoc, index: number, id: string): string | undefined {
+	if (!isPackId(id)) return 'An id is lower case letters, digits, - and _.';
+	const taken = packDraft(doc.pack).rarities.some((r, i) => i !== index && r.id === id);
+	return taken ? `"${id}" is another rarity's id.` : undefined;
+}
+
+/** Give a rarity another id; what the opening plays differently for it goes with it. */
+export function renamePackRarity(doc: GameConfigDoc, index: number, id: string): void {
+	if (rarityIdProblem(doc, index, id)) return;
+	edit(doc, (draft) => {
+		const rarity = draft.rarities[index];
+		if (!rarity || rarity.id === id) return;
+		renameOverrides(draft, rarity.id, id);
+		rarity.id = id;
+	});
+}
+
+/** The opening's values of one rarity, moved to another id, or dropped with none. */
+function renameOverrides(draft: Draft, from: string, to?: string): void {
+	const { [from]: own, ...rest } = draft.reveal.rarities ?? {};
+	if (!own) return;
+	draft.reveal = { ...draft.reveal, rarities: to ? { ...rest, [to]: own } : rest };
 }
 
 export function setPackColor(

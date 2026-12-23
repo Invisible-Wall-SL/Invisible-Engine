@@ -504,7 +504,7 @@
 								{/if}
 								<IconButton
 									icon="reset"
-									label={scope ? 'Same as every card' : 'Back to the preset'}
+									label="Back to the preset"
 									disabled={!own}
 									onclick={() => resetRevealBeat(doc, beat, scope || undefined)}
 								/>

@@ -29,8 +29,14 @@ import {
 	type GameConfigDoc,
 	type PackBeat,
 } from 'game-config';
+import { raritySteps } from 'engine-pack/src/mockBackend';
 import { openingTimeline } from 'engine-pack/src/timeline';
 import {
+	addPackRarity,
+	movePackRarity,
+	rarityIdProblem,
+	removePackRarity,
+	renamePackRarity,
 	resetRevealBeat,
 	setPackColor,
 	setPackTier,
@@ -159,6 +165,48 @@ edited('a colour', (doc) => setPackColor(doc, PACK_COLOR_KEYS[0], '#123456'));
 edited('a word', (doc) => setPackWord(doc, PACK_WORD_KEYS[0], 'Ouvrir'));
 const cards = edited('cards in a pack', (doc) => setPackTier(doc, 0, 'cards', '4'));
 check('2. cards in a pack: takes', resolvePack(cards.pack).tiers[0].cards === 4);
+
+const ladderOf = (doc: GameConfigDoc) => resolvePack(doc.pack).rarities.map((r) => r.id);
+const LADDER = ladderOf(sample);
+const top = LADDER.length - 1;
+const added = edited('a sixth rarity', (doc) => {
+	addPackRarity(doc);
+	renamePackRarity(doc, top + 1, 'mythic');
+	movePackRarity(doc, top + 1, -1);
+});
+same('2. a sixth rarity: named and moved', ladderOf(added), [
+	...LADDER.slice(0, top),
+	'mythic',
+	LADDER[top],
+]);
+const slowTop = (doc: GameConfigDoc) => setRevealValue(doc, 'hold', 'seconds', 4, LADDER[top]);
+const renamed = edited('a rarity renamed', (doc) => {
+	slowTop(doc);
+	renamePackRarity(doc, top, 'best');
+});
+check(
+	'2. a rarity renamed: keeps its own beats',
+	packCardBeats(resolvePack(renamed.pack).reveal, 'best').hold.seconds === 4,
+);
+const removed = edited('a rarity removed', (doc) => {
+	slowTop(doc);
+	removePackRarity(doc, top);
+});
+same('2. a rarity removed: its beats go too', packDraft(removed.pack).reveal.rarities, undefined);
+check(
+	'2. a taken or unusable id is refused',
+	Boolean(rarityIdProblem(fresh(), 0, LADDER[1]) && rarityIdProblem(fresh(), 0, 'Très rare')),
+);
+for (const [count, steps] of [
+	[1, []],
+	[2, [1]],
+	[5, [1, 2, 5, 20]],
+] as const)
+	same(`2. the demo's steps on a ladder of ${count}`, raritySteps(count), steps);
+check(
+	'2. the demo reaches the top of a ladder of eight',
+	raritySteps(8).length === 7 && raritySteps(8).every((v, i, all) => i === 0 || v > all[i - 1]),
+);
 
 // ── 3. The timeline ──────────────────────────────────────────────────────────────────────────────
 for (const preset of PACK_PRESET_IDS)

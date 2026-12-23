@@ -221,11 +221,13 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 		yourPacks: 'Your packs',
 		collection: 'Collection',
 	},
-	reveal: resolvePackReveal(undefined),
+	reveal: resolvePackReveal(undefined, []),
 	demoWeights: [45, 30, 15, 7, 2.8, 0.2],
 });
 
 const ID = /^[a-z0-9][a-z0-9_-]*$/;
+/** Whether a tier or a rarity can be called this. */
+export const isPackId = (v: string): boolean => v.length <= PACK_LIMITS.id && ID.test(v);
 
 const text = (v: unknown, max: number = PACK_LIMITS.text): string | undefined => {
 	const s = typeof v === 'string' ? v.trim() : '';
@@ -359,7 +361,8 @@ export function normalizePack(raw: unknown): PackBlock | undefined {
 	const rarities = listOf(raw.rarities, normalizeRarity, PACK_LIMITS.rarities);
 	if (rarities.length && !same(rarities, d.rarities)) block.rarities = rarities;
 
-	const reveal = normalizePackReveal(raw.reveal);
+	const ladder = (rarities.length ? rarities : d.rarities).map((r) => r.id);
+	const reveal = normalizePackReveal(raw.reveal, ladder);
 	if (reveal) block.reveal = reveal;
 
 	const demoWeights = positives(raw.demoWeights, PACK_LIMITS.rewards);
@@ -411,6 +414,7 @@ export function resolvePack(block: PackBlock | null | undefined): ResolvedPack {
 	const d = PACK_DEFAULTS;
 	const b = normalizePack(block) ?? {};
 	const demoWeights = b.demoWeights ?? [...d.demoWeights];
+	const rarities = (b.rarities ?? d.rarities).map((r) => ({ ...r }));
 	return {
 		title: b.title ?? d.title,
 		eyebrow: b.eyebrow ?? d.eyebrow,
@@ -427,9 +431,12 @@ export function resolvePack(block: PackBlock | null | undefined): ResolvedPack {
 					? [...tier.rewards]
 					: demoRewards(tier.price, demoWeights.length),
 		})),
-		rarities: (b.rarities ?? d.rarities).map((r) => ({ ...r })),
+		rarities,
 		words: { ...d.words, ...b.words },
-		reveal: resolvePackReveal(b.reveal),
+		reveal: resolvePackReveal(
+			b.reveal,
+			rarities.map((r) => r.id),
+		),
 		demoWeights,
 	};
 }

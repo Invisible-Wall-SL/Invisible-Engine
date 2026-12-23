@@ -35,8 +35,21 @@ export type Scenario = 'random' | 'single' | 'wild' | 'multi' | 'chain';
 
 type Split = { budget: number; card: number; packs: number[] };
 
-/** Card value ÷ the card's share of the tier's price, at or above which the card climbs one more step of the ladder. */
+/**
+ * Card value ÷ the card's share of the tier's price, at or above which the card climbs one more step
+ * of the ladder: 1, 2, 5 and 20 on a ladder of five, spread over the same range on any other.
+ */
 const RARITY_STEPS = [1, 2, 5, 20];
+export const raritySteps = (rarities: number): number[] => {
+	const steps = rarities - 1;
+	const last = RARITY_STEPS.length - 1;
+	return Array.from({ length: Math.max(0, steps) }, (_unused, i) => {
+		const at = steps === 1 ? 0 : (i * last) / (steps - 1);
+		const low = Math.floor(at);
+		const from = RARITY_STEPS[low];
+		return low === at ? from : from * (RARITY_STEPS[low + 1] / from) ** (at - low);
+	});
+};
 
 export type MockBackendOptions = {
 	pack: ResolvedPack;
@@ -52,6 +65,7 @@ export class MockPackRipBackend implements PackRipBackend {
 	private readonly shelf: MockTier[];
 	private readonly weights: number[];
 	private readonly rarities: string[];
+	private readonly steps: number[];
 	private readonly faces: CardFace[];
 	private readonly random: () => number;
 	private readonly latency: number;
@@ -62,6 +76,7 @@ export class MockPackRipBackend implements PackRipBackend {
 		this.shelf = mockTiers(options.pack);
 		this.weights = options.pack.demoWeights;
 		this.rarities = options.pack.rarities.map((r) => r.id);
+		this.steps = raritySteps(this.rarities.length);
 		this.faces = options.faces;
 		this.scenario = options.scenario ?? 'random';
 		this.random = options.random ?? Math.random;
@@ -126,8 +141,7 @@ export class MockPackRipBackend implements PackRipBackend {
 	}
 
 	private rarityFor(value: number, price: number): string {
-		const step = RARITY_STEPS.filter((ratio) => value / price >= ratio).length;
-		return this.rarities[Math.min(step, this.rarities.length - 1)];
+		return this.rarities[this.steps.filter((ratio) => value / price >= ratio).length];
 	}
 
 	/** The scripted scenarios this shelf is tall enough for, with what each deals. */

@@ -95,7 +95,9 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 - **2026-12-23 — Invisible Pack Lab (pack-template PK2 second half, PK3, PK3b).** Game Maker creates
   a pack project; the page moved into `packages/engine-pack`; `/packs` edits the pack beside a live
-  opening with a timeline. Gate: `check:pack-lab`. Checked in headless Chromium at 1600×1000: scrub,
+  opening with a timeline. Rarities are the author's: added, removed, renamed, moved and given the
+  game server's id; the preset's stronger build-up and the demo's odds follow the ladder's order, not
+  names. Gate: `check:pack-lab`. Checked in headless Chromium at 1600×1000: scrub,
   edit a beat, a rarity's own beat, play, the game in the panel, the phone shape. Saving was not
   tried against a real project (it is Game Config's own save path).
 - **2026-12-23 — the pack game type (pack-template PK2, first half).** The `pack` family and kind
