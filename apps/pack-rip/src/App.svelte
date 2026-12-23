@@ -14,7 +14,7 @@
 		tierTheme,
 		type PackRipTheme,
 	} from './theme';
-	import type { BonusPack, Opening, PackRipBackend, PackTier } from './types';
+	import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './types';
 
 	type Props = {
 		backend: PackRipBackend;
@@ -57,10 +57,13 @@
 	/** The tier of the pack being opened; unset while it is still a mystery pack. */
 	let ripTier = $state<string | undefined>();
 	let ripping = $state<Node | undefined>();
+	/** Of a pack of several cards: the one face up now, and how many have been shown. */
+	let showing = $state<CardRecord | undefined>();
+	let seen = $state(0);
 	let turbo = $state(false);
 	let muted = $state(sound.muted);
 	let panel = $state<'none' | 'collection' | 'demo'>('none');
-	let inspect = $state<Node | undefined>();
+	let inspect = $state<{ card: CardRecord; node: Node } | undefined>();
 	let scenario = $state<Scenario>(mock?.scenario ?? 'random');
 	let error = $state('');
 
@@ -86,7 +89,12 @@
 	const nextPack = $derived(
 		(view === 'result' && pending.find((p) => p.node.opening.id === current)) || pending[0],
 	);
-	const cardTotal = $derived(nodes.reduce((a, n) => a + n.opening.card.value, 0));
+	const total = (cards: CardRecord[]) =>
+		Math.round(cards.reduce((a, c) => a + c.value, 0) * 100) / 100;
+	const bestCard = (cards: CardRecord[]) =>
+		cards.reduce((a, c) => (rarityRank(theme, c.rarity) > rarityRank(theme, a.rarity) ? c : a));
+	const pulled = $derived(nodes.flatMap((n) => n.opening.cards.map((card) => ({ card, node: n }))));
+	const cardTotal = $derived(total(pulled.map((p) => p.card)));
 	const stageColor = $derived(
 		view === 'shelf'
 			? accent(selected)
@@ -95,7 +103,7 @@
 					? accent(ripTier)
 					: theme.colors.wildcard
 				: shown
-					? rarityTheme(theme, shown.opening.card.rarity).color
+					? rarityTheme(theme, bestCard(shown.opening.cards).rarity).color
 					: accent(selected),
 	);
 
@@ -143,11 +151,17 @@
 				break;
 			}
 			case 'phase':
-				if (event.phase === 'armed') hint = theme.words.sliceHint;
-				else if (event.phase === 'ready') hint = theme.words.flipHint;
+				if (event.phase === 'armed')
+					hint = theme.reveal.open.by === 'tap' ? theme.words.tapHint : theme.words.sliceHint;
+				else if (event.phase === 'ready' && theme.reveal.flip.by === 'tap')
+					hint = theme.words.flipHint;
 				else if (event.phase === 'flipping') {
 					hint = '';
 					sound.flip();
+				} else if (event.phase === 'flyIn') sound.whoosh();
+				else if (event.phase === 'cardOut') {
+					showing = undefined;
+					sound.whoosh();
 				} else if (event.phase !== 'cutting') hint = '';
 				break;
 			case 'cut':
@@ -165,10 +179,20 @@
 				navigator.vibrate?.(12);
 				break;
 			}
-			case 'revealed':
+			case 'revealed': {
+				const cards = ripping?.opening.cards ?? [];
+				const card = cards.find((c) => c.id === event.id);
 				teaseLabel = '';
-				sound.reveal(ripping ? rarityRank(theme, ripping.opening.card.rarity) : 0);
+				if (cards.length > 1) {
+					showing = card;
+					seen++;
+				}
+				sound.reveal(card ? rarityRank(theme, card.rarity) : 0);
 				navigator.vibrate?.([20, 40, 30]);
+				break;
+			}
+			case 'gathered':
+				sound.tick();
 				break;
 			case 'unmasked':
 				if (view === 'rip') ripTier = ripping?.opening.tierId ?? ripTier;
@@ -205,6 +229,8 @@
 		);
 		ripTier = bonus ? (hidden ? undefined : bonus.tierId) : from.kind === 'tier' ? from.tierId : '';
 		ripping = undefined;
+		showing = undefined;
+		seen = 0;
 		view = 'rip';
 		await tick();
 		measure();
@@ -221,10 +247,12 @@
 					? { tierId: bonus.tierId, fromBonusPack: bonus.id }
 					: { tierId: (from as { tierId: string }).tierId },
 			);
+			if (theme.reveal.order === 'bestLast')
+				opening.cards.sort((a, b) => rarityRank(theme, a.rarity) - rarityRank(theme, b.rarity));
 			const tier = tierOf(opening.tierId);
-			const [cardBack, face] = await Promise.all([
+			const [cardBack, ...faces] = await Promise.all([
 				art.cardBack(),
-				art.face(opening.card.image, opening.card.name),
+				...opening.cards.map((c) => art.face(c.image, c.name)),
 			]);
 			if (bonus) packs[bonus.id] = 'used';
 			else spent += tier.price;
@@ -238,11 +266,10 @@
 				pack: tierPack(bonus?.id ?? tier.id, tier.id),
 				unmask: hidden,
 				cardBack,
-				face,
-				rarity: opening.card.rarity,
+				cards: opening.cards.map((c, i) => ({ id: c.id, face: faces[i], rarity: c.rarity })),
 			});
 			ripTier = tier.id;
-			await new Promise((r) => setTimeout(r, turbo ? 200 : 450));
+			if (opening.cards.length === 1) await new Promise((r) => setTimeout(r, turbo ? 200 : 450));
 			for (const b of opening.bonusPacks) packs[b.id] = 'hidden';
 			nodes.push(ripping);
 			current = opening.id;
@@ -402,6 +429,7 @@
 			await tick();
 			stage = await plugin.mountPackStage2d(host, {
 				rarities: theme.rarities,
+				reveal: theme.reveal,
 				background: theme.colors.background,
 				onEvent: onStage,
 				quality,
@@ -466,7 +494,7 @@
 					/></svg
 				>
 				<span class="wide">{theme.words.collection}</span>
-				<b>{nodes.length}</b>
+				<b>{pulled.length}</b>
 				{#if pending.length}<i>{pending.length}</i>{/if}
 			</button>
 			<button
@@ -588,12 +616,25 @@
 					{#key teaseLabel}
 						<div class="tease" style="--tease:{teaseColor}">{teaseLabel}</div>
 					{/key}
+				{:else if showing}
+					{@const r = rarityTheme(theme, showing.rarity)}
+					{#key showing.id}
+						<div class="found" style="--tease:{r.color}">
+							<span>{r.label}</span>
+							<b>{money(showing.value)}</b>
+						</div>
+					{/key}
 				{/if}
 			</div>
 			<div class="hero-slot" bind:this={heroSlot}></div>
 			<div class="rip-bottom">
 				{#if hint}
 					<button class="hint" onclick={() => stage?.advance()}>{hint}</button>
+				{/if}
+				{#if ripping && ripping.opening.cards.length > 1}
+					<div class="count" aria-label="{seen} of {ripping.opening.cards.length} cards shown">
+						{#each ripping.opening.cards as c, i (c.id)}<i class:on={i < seen}></i>{/each}
+					</div>
 				{/if}
 				<button class="skip" onclick={() => stage?.skip()} aria-label="Skip to the card">
 					Skip
@@ -603,15 +644,28 @@
 		</section>
 	{:else if shown}
 		{@const o = shown.opening}
-		{@const r = rarityTheme(theme, o.card.rarity)}
+		{@const best = bestCard(o.cards)}
+		{@const r = rarityTheme(theme, best.rarity)}
 		{@const left = o.bonusPacks.filter((b) => packs[b.id] !== 'used')}
 		<section class="view result">
 			<div class="card-slot" bind:this={cardSlot}></div>
 			<div class="reward" style={styleFor(r.color)}>
 				<div class="won">
 					<span class="rarity">{r.label}</span>
-					<div class="value">{money(o.card.value)}</div>
-					<div class="name">{o.card.name}</div>
+					<div class="value">{money(total(o.cards))}</div>
+					{#if o.cards.length === 1}
+						<div class="name">{best.name}</div>
+					{:else}
+						<div class="pulls">
+							{#each o.cards as c (c.id)}
+								<button
+									style={styleFor(rarityTheme(theme, c.rarity).color)}
+									title={c.name}
+									onclick={() => (inspect = { card: c, node: shown })}>{money(c.value)}</button
+								>
+							{/each}
+						</div>
+					{/if}
 					<div class="origin">
 						{tierOf(o.tierId).name} pack · {money(tierOf(o.tierId).price)}{shown.parent
 							? ' · won'
@@ -651,7 +705,8 @@
 					</div>
 				{/if}
 				<div class="sum">
-					Card <b>{money(o.card.value)}</b>
+					{o.cards.length === 1 ? 'Card' : `${o.cards.length} cards`}
+					<b>{money(total(o.cards))}</b>
 					{#each o.bonusPacks as b (b.id)}
 						<span
 							>+ pack <b>{packs[b.id] === 'hidden' ? '?' : money(tierOf(b.tierId).price)}</b></span
@@ -734,14 +789,14 @@
 					{/each}
 				</div>
 			{/if}
-			<h3>Cards <span>{nodes.length}</span></h3>
-			{#if nodes.length}
+			<h3>Cards <span>{pulled.length}</span></h3>
+			{#if pulled.length}
 				<div class="cards">
-					{#each [...nodes].reverse() as n (n.opening.id)}
-						{@const r = rarityTheme(theme, n.opening.card.rarity)}
-						<button style={styleFor(r.color)} onclick={() => (inspect = n)}>
-							<img src={n.opening.card.image} alt={n.opening.card.name} />
-							<span>{money(n.opening.card.value)}</span>
+					{#each [...pulled].reverse() as p (p.card.id)}
+						{@const r = rarityTheme(theme, p.card.rarity)}
+						<button style={styleFor(r.color)} onclick={() => (inspect = p)}>
+							<img src={p.card.image} alt={p.card.name} />
+							<span>{money(p.card.value)}</span>
 						</button>
 					{/each}
 				</div>
@@ -764,7 +819,7 @@
 	{/if}
 
 	{#if inspect}
-		{@const c = inspect.opening.card}
+		{@const c = inspect.card}
 		{@const r = rarityTheme(theme, c.rarity)}
 		<div class="modal" style={styleFor(r.color)}>
 			<button class="scrim dark" aria-label="Close" onclick={() => (inspect = undefined)}></button>
@@ -774,7 +829,7 @@
 				<div class="value">{money(c.value)}</div>
 				<div class="name">{c.name}</div>
 				<div class="origin">
-					Opening #{inspect.number} · {tierOf(inspect.opening.tierId).name} pack
+					Opening #{inspect.node.number} · {tierOf(inspect.node.opening.tierId).name} pack
 				</div>
 				<button class="ghost" onclick={() => (inspect = undefined)}>Close</button>
 			</div>
@@ -1231,6 +1286,26 @@
 			0 0 50px var(--tease);
 		animation: slam 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 	}
+	.found {
+		display: flex;
+		align-items: baseline;
+		justify-content: center;
+		gap: 14px;
+		margin-top: 6px;
+		font-weight: 900;
+		text-transform: uppercase;
+		animation: slam 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+	}
+	.found span {
+		font-size: clamp(14px, 2.4vh, 20px);
+		letter-spacing: 0.14em;
+		color: var(--tease);
+	}
+	.found b {
+		font-size: clamp(28px, 5.4vh, 50px);
+		font-variant-numeric: tabular-nums;
+		text-shadow: 0 0 34px var(--tease);
+	}
 	@keyframes slam {
 		from {
 			opacity: 0;
@@ -1265,6 +1340,23 @@
 		50% {
 			opacity: 0.55;
 		}
+	}
+	.count {
+		position: absolute;
+		bottom: max(38px, env(safe-area-inset-bottom));
+		left: clamp(12px, 2.4vw, 28px);
+		display: flex;
+		gap: 6px;
+	}
+	.count i {
+		width: 9px;
+		height: 13px;
+		border-radius: 2px;
+		border: 1px solid #ffffff66;
+		transition: background 0.2s;
+	}
+	.count i.on {
+		background: var(--text);
 	}
 	.skip {
 		position: absolute;
@@ -1334,6 +1426,22 @@
 	.name {
 		font-size: 16px;
 		font-weight: 700;
+	}
+	.pulls {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 6px;
+		margin: 4px 0;
+	}
+	.pulls button {
+		padding: 4px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--accent);
+		background: rgba(var(--rgb), 0.14);
+		font-size: 13px;
+		font-weight: 800;
+		font-variant-numeric: tabular-nums;
 	}
 	.origin {
 		font-size: 12px;
@@ -1679,6 +1787,7 @@
 			width: min(460px, 44%);
 		}
 		.bonus-row,
+		.pulls,
 		.actions {
 			justify-content: flex-start;
 		}

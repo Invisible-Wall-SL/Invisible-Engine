@@ -4,7 +4,7 @@
  * `mockBackend.ts` implements this until the real one exists.
  */
 
-/** One price tier of pack on the shelf. Amounts are in the currency's whole units. */
+/** One price tier of pack on the shelf. Amounts are in the currency's units, cents as decimals. */
 export type PackTier = {
 	id: string;
 	name: string;
@@ -34,14 +34,15 @@ export type BonusPack = {
 };
 
 /**
- * One opening. `card.value + Σ bonus pack prices = budget`: the budget is fixed when the pack is
- * opened and is split between the card and the bonus packs.
+ * One opening. `Σ card values + Σ bonus pack prices = budget`: the budget is fixed when the pack is
+ * opened and is split between the cards and the bonus packs.
  */
 export type Opening = {
 	id: string;
 	tierId: string;
 	budget: number;
-	card: CardRecord;
+	/** Every card found in the pack, at least one. */
+	cards: CardRecord[];
 	bonusPacks: BonusPack[];
 	/** The bonus pack this opening used up; absent for a pack bought from the shelf. */
 	fromBonusPack?: string;

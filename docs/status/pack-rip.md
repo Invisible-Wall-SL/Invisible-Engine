@@ -29,8 +29,19 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   rarity ladder ([status/game-config](game-config.md)). The launcher hides the tools a pack game
   has no use for, and Director has a draft family pack. The published page does not read a
   project's config yet (PK5), and Game Maker does not create a pack project yet (PK2, second half).
+- **The opening is data** (pack-template PK3a): the block's `reveal` (`game-config`
+  `packReveal.ts`) is a preset plus what was changed in its beats (`open`, `ladder`, `cardIn`,
+  `flip`, `hold`, `cardOut`, `summary`, and overrides per rarity), and `PackStage2d` plays it. The
+  default, "Slice and rise", is the opening as it was: old and new stage stepped side by side gave
+  the same positions on 600 frames for a common, rare and legendary card, by hand and in turbo.
+  Pack Lab's own `theme.json` uses "Reveal each, then all": every card flies out of the pack, flips,
+  stays, flies off, then they all fly back in together. No editor yet (PK3b): it is JSON.
+- **Several cards per pack**: `Opening.cards[]` in the contract, the mock and the proposed wire. A
+  tier's demo `cards` says how many the mock deals (Pack Lab: 3, 4, 5, 5, 6), sharing the cards'
+  part of the budget in steps of five cents, so amounts show cents when they have them. The result shows the
+  total, a chip per card and the won packs.
 - **Tier layer** (the owner's Pack Lab rules) in `mockBackend.ts`: budget per opening, the 35%
-  split into card + 1–3 won packs of a strictly higher tier (the top tier wins none), scenarios Random / Single
+  split into cards + 1–3 won packs of a strictly higher tier (the top tier wins none), scenarios Random / Single
   card / Wildcard / Multi-pack / Tier ladder. Unchanged by the rebuild, as is the wire.
 - **Stage** (`apps/pack-rip/src/stage2d.ts`, `PackStage2d`, behind the `PackStage` interface of
   `stage.ts`): every pack is a `PackMesh` and every card a `CardMesh` from `pixi-svelte/packReveal`,
