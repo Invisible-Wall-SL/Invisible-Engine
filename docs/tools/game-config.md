@@ -149,30 +149,31 @@ has no family control at all. Three more families exist
   project the way in is **raw JSON**: add `"family": "arcade"`, apply, and the page re-renders
   for that family. A **Card** project starts as Card decided by its rules, with the sample set
   of 24 cards and two 15-card decks (one for the player, one for the AI) and a deck size of 15.
-- **Game family** (the panel at the top): the **Family** (Slot / Match-3 / Arcade / Card) and **Who
+- **Game family** (the panel at the top): the **Family** (Slot / Match-3 / Arcade / Card / Pack) and **Who
   decides the result**:
   - **The server (RGS) — real money**: the server decides every gem that falls and every win, so
     the game has a stake, bet modes and a paytable.
   - **The game's rules — free play, no money**: no stake, no balance and no wins in money.
     An arcade game is always decided by its rules for now; one decided by the server is a later,
     optional step. A card game is always decided by its rules (a card config that says otherwise is
-    refused). Choosing **Slot** removes the family and every family field, and the page is a
+    refused). A pack game is always decided by the game server. Choosing **Slot** removes the family and every family field, and the page is a
     slot's again.
 - **Only the family's sections are shown.** The rest are not rendered at all, and nothing they
   hold is checked, so a hidden section never blocks Save:
 
-  | Section                                                                                                          | Slot | Match-3, RGS                  | Match-3, rules                       | Arcade                  | Card |
-  | ---------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------- | ------------------------------------ | ----------------------- | ---- |
-  | Return to player, Bet modes, Big win tiers                                                                       | ✓    | ✓                             | —                                    | —                       | —    |
-  | Grid                                                                                                             | ✓    | ✓ (the board: columns × rows) | ✓ (the board)                        | —                       | —    |
-  | Symbols                                                                                                          | ✓    | ✓ (gems, with pays)           | ✓ (gems, no pays, no import buttons) | —                       | —    |
-  | How wins are decided                                                                                             | ✓    | ✓ (a read-only Match-3 line)  | —                                    | —                       | —    |
-  | Sounds                                                                                                           | ✓    | ✓                             | ✓                                    | —                       | —    |
-  | Free spins, Expanding symbol, Coins, Coin board, Coin overlay, Bonus modes, Game modes, Reel behaviour, Paylines | ✓    | —                             | —                                    | —                       | —    |
-  | Match-3                                                                                                          | —    | ✓                             | ✓                                    | —                       | —    |
-  | Arcade                                                                                                           | —    | —                             | —                                    | ✓                       | —    |
-  | Online room, Mouse and touch, Online rules, Bots                                                                 | —    | —                             | —                                    | ✓ (an online game only) | —    |
-  | Card game                                                                                                        | —    | —                             | —                                    | —                       | ✓    |
+  | Section                                                                                                          | Slot | Match-3, RGS                  | Match-3, rules                       | Arcade                  | Card | Pack |
+  | ---------------------------------------------------------------------------------------------------------------- | ---- | ----------------------------- | ------------------------------------ | ----------------------- | ---- | ---- |
+  | Return to player, Bet modes, Big win tiers                                                                       | ✓    | ✓                             | —                                    | —                       | —    | —    |
+  | Grid                                                                                                             | ✓    | ✓ (the board: columns × rows) | ✓ (the board)                        | —                       | —    | —    |
+  | Symbols                                                                                                          | ✓    | ✓ (gems, with pays)           | ✓ (gems, no pays, no import buttons) | —                       | —    | —    |
+  | How wins are decided                                                                                             | ✓    | ✓ (a read-only Match-3 line)  | —                                    | —                       | —    | —    |
+  | Sounds                                                                                                           | ✓    | ✓                             | ✓                                    | —                       | —    | —    |
+  | Free spins, Expanding symbol, Coins, Coin board, Coin overlay, Bonus modes, Game modes, Reel behaviour, Paylines | ✓    | —                             | —                                    | —                       | —    | —    |
+  | Match-3                                                                                                          | —    | ✓                             | ✓                                    | —                       | —    | —    |
+  | Arcade                                                                                                           | —    | —                             | —                                    | ✓                       | —    | —    |
+  | Online room, Mouse and touch, Online rules, Bots                                                                 | —    | —                             | —                                    | ✓ (an online game only) | —    | —    |
+  | Card game                                                                                                        | —    | —                             | —                                    | —                       | ✓    | —    |
+  | Pack game                                                                                                        | —    | —                             | —                                    | —                       | —    | ✓    |
 
 - **Match-3** — the board's rules. The board itself is the **Grid**: its reels are the columns,
   and every column must be the same height (a stepped match-3 board is refused).
@@ -506,6 +507,21 @@ has no family control at all. Three more families exist
     The frames, clips and rigs it names ship with the game though no scene places them. Raw JSON
     keeps a pasted `arcade.zoneArt`. A rig picture with no rig or no animation, or one on the
     trees, is dropped on save, and the save warns of it.
+- **Pack game** (a Pack project only, and the only section it shows) — what a pack-opening game
+  such as Pack Lab shows ([pack-template.md](../design/pack-template.md) §2). Each value is stored
+  only when it departs from its default:
+  - **Title**, **Line under the title**, **Currency** (a three-letter code, EUR) and **Locale**
+    (en-IE), which set how prices are written.
+  - **Shelf**: one row per price tier of pack, cheapest first: its name, price, colour and
+    tagline. **Add a tier** adds one at twice the dearest price; the last tier cannot be removed.
+    Every tier needs its own price, because a won pack is always of a dearer tier. Where the game
+    server sends a tier's price, the server's price wins.
+  - **Rarity ladder**: one row per rarity, lowest first: its label, colour, **Foil** (none,
+    glitter, metal, holo: what the card's face shines with) and **Glow** (0 to 1, how strongly the
+    card's back glows).
+  - A field left empty or given a value that cannot be used (a price of 0) keeps what it had.
+  - The wrapper art, card back, page colours, words and demo odds are in **Raw JSON** until
+    Invisible Pack Lab ships.
 - **Card game** — the duel's rules
   ([card-games.md](../design/card-games.md)). Each number is stored only when it departs from its
   default:

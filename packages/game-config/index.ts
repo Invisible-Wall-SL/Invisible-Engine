@@ -8,6 +8,7 @@ export * from './src/winLevels';
 export * from './src/winModel';
 export * from './src/family';
 export * from './src/cardGame';
+export * from './src/packGame';
 export * from './src/arcadeOnline';
 export * from './src/arcadeCharacters';
 export * from './src/characterSheet';

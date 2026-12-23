@@ -21,7 +21,7 @@ import type { ZoneArtMap } from './zoneArt';
  */
 
 /** The families a config can name. `slot` is the default and is never stored. */
-export const CONFIG_FAMILIES = ['slot', 'match3', 'arcade', 'card'] as const;
+export const CONFIG_FAMILIES = ['slot', 'match3', 'arcade', 'card', 'pack'] as const;
 
 export type ConfigFamily = (typeof CONFIG_FAMILIES)[number];
 
@@ -894,13 +894,15 @@ export const resolveArcadeOnline = (
 
 /** A stored family, or `undefined` for the default and for anything unreadable. */
 export const normalizeFamily = (raw: unknown): GameConfigDoc['family'] =>
-	raw === 'match3' || raw === 'arcade' || raw === 'card' ? raw : undefined;
+	raw === 'match3' || raw === 'arcade' || raw === 'card' || raw === 'pack' ? raw : undefined;
 
-/** A stored outcome: only `rules`, and only beside a family that can be one (a slot cannot). */
+/** A stored outcome: only `rules`, and only beside a family that can be one (a slot cannot, and
+ *  neither can a pack game, whose every opening the game server decides). */
 export const normalizeOutcome = (
 	raw: unknown,
 	family: GameConfigDoc['family'],
-): GameConfigDoc['outcome'] => (family && raw === 'rules' ? 'rules' : undefined);
+): GameConfigDoc['outcome'] =>
+	family && family !== 'pack' && raw === 'rules' ? 'rules' : undefined;
 
 const posInt = (v: unknown): number | undefined => {
 	const n = num(v);

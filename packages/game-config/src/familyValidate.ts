@@ -1,4 +1,5 @@
 import { validateCardGame } from './cardGame';
+import { validatePack } from './packGame';
 import { DEFAULT_ARCADE_TARGET_TAG, type ArcadeCharacter } from './arcadeCharacters';
 import {
 	ARCADE_FIXED_HZ_RANGE,
@@ -34,6 +35,7 @@ export function validateFamily(doc: GameConfigDoc): GameConfigIssue[] {
 	if (family === 'match3') return validateMatch3(doc);
 	if (family === 'arcade') return validateArcade(doc);
 	if (family === 'card') return validateCard(doc);
+	if (family === 'pack') return validatePack(doc.pack);
 	return [];
 }
 

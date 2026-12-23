@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compiled3d, compiledFamilies, familySeams } from './families.js';
+import { compiled3d, compiledFamilies, familySeams, ownRuntimeSeams } from './families.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -67,6 +67,32 @@ same(
 	null,
 );
 same('a bare package name is left alone', resolveIn(['slot'], 'families/match3', game), null);
+
+// A pack game plays in its own runtime, so no shared-runtime build carries its config code.
+const CONFIG_SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../game-config/src');
+const packStub = join(CONFIG_SRC, 'off/packGame.ts').replace(/\\/g, '/');
+const own = (source, importer) => ownRuntimeSeams().resolveId(source, importer);
+same(
+	"game-config's pack code ⇒ its stub",
+	own('./packGame', join(CONFIG_SRC, 'normalize.ts')),
+	packStub,
+);
+same(
+	'…from the package index too',
+	own('./src/packGame', join(CONFIG_SRC, '../index.ts')),
+	packStub,
+);
+same(
+	'…but not from the stub itself',
+	own('../packGame', join(CONFIG_SRC, 'off/packGame.ts')),
+	null,
+);
+same('another module of that name is left alone', own('./packGame', game), null);
+same(
+	'another module of the package is left alone',
+	own('./cardGame', join(CONFIG_SRC, 'normalize.ts')),
+	null,
+);
 
 const resolve3d = (source, importer) =>
 	familySeams(['slot', 'arcade'], { view3d: true }).resolveId(source, importer);
