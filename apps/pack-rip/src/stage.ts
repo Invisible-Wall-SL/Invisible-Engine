@@ -1,5 +1,6 @@
 import type { Picture } from './art';
 import type { FoilLook } from './theme';
+import type { ResolvedPackReveal } from 'game-config/src/packGame';
 
 /** A pack as the stage draws it: its wrapper art and the colour of its light. */
 export type StagePack = { id: string; art: Picture; color: string };
@@ -19,14 +20,16 @@ export type StageSource =
 	| { kind: 'bonus'; id: string }
 	| { kind: 'fresh'; pack: StagePack };
 
+/** One card of an opening: its face, and an id of the stage's rarities (unknown ⇒ the lowest). */
+export type StageCard = { id: string; face: Picture; rarity: string };
+
 export type RipRequest = {
 	/** The pack as it is opened. With `unmask`, the pack on stage turns into this one first. */
 	pack: StagePack;
 	unmask?: boolean;
 	cardBack: Picture;
-	face: Picture;
-	/** An id of the stage's rarities; an unknown one is the lowest. */
-	rarity: string;
+	/** At least one, in the order they are shown. */
+	cards: StageCard[];
 };
 
 export type StagePhase =
@@ -40,8 +43,11 @@ export type StagePhase =
 	| 'settle'
 	| 'tease'
 	| 'ready'
+	| 'flyIn'
 	| 'flipping'
-	| 'shown';
+	| 'shown'
+	| 'cardOut'
+	| 'done';
 
 export type StageEvent =
 	| { type: 'phase'; phase: StagePhase }
@@ -50,12 +56,17 @@ export type StageEvent =
 	| { type: 'cut'; progress: number }
 	| { type: 'sliced' }
 	| { type: 'teased'; step: number; rarity: string }
-	| { type: 'revealed' }
+	/** A card is face up. */
+	| { type: 'revealed'; id: string }
+	/** Card `index` has joined the others in the view of the whole pull. */
+	| { type: 'gathered'; index: number }
 	| { type: 'bonus'; id: string };
 
 export type StageOptions = {
 	/** Lowest to highest: the tease climbs it up to the card's rarity. */
 	rarities: { id: string; color: string; foil: FoilLook; glow: number }[];
+	/** How an opening plays. */
+	reveal: ResolvedPackReveal;
 	background?: string;
 	onEvent?: (event: StageEvent) => void;
 	quality?: 'auto' | 'high' | 'low';
@@ -83,15 +94,15 @@ export interface PackStage {
 	shelfPick(clientX: number, clientY: number): number | undefined;
 	/** Bring a pack to the middle before its outcome is known; `play` carries on from there. */
 	prepare(source: StageSource): void;
-	/** Open the pack on stage. Resolves once the card is face up. */
+	/** Open the pack on stage. Resolves once a lone card is face up, or every card has been shown. */
 	play(request: RipRequest): Promise<void>;
 	/** The outcome did not arrive: put the pack back. */
 	cancel(): void;
-	/** Slice (armed) or flip (ready), for a key or a button. */
+	/** Slice (armed), flip (ready) or go on to the next card, for a key or a button. */
 	advance(): void;
-	/** Jump to the face-up card. */
+	/** Jump to the face-up card, or past the cards to where `showResult` gathers them. */
 	skip(): void;
-	/** The card among its rewards: it settles in `card` and the won packs come out to `bonus:<id>`. */
+	/** The cards settle together in `card` and the won packs come out to `bonus:<id>`. */
 	showResult(bonus: StagePack[]): void;
 	/** A won pack shows which pack it is. */
 	unmaskBonus(id: string, pack: StagePack): void;

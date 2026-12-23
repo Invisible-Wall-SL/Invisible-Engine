@@ -1,5 +1,14 @@
 import { hexColor, isObject, num } from './normalizeParts';
+import {
+	normalizePackReveal,
+	resolvePackReveal,
+	validatePackReveal,
+	type PackReveal,
+	type ResolvedPackReveal,
+} from './packReveal';
 import type { GameConfigIssue } from './validate';
+
+export * from './packReveal';
 
 /**
  * A PACK GAME's authored look and shelf (`docs/design/pack-template.md` §2): the `pack` block of a
@@ -42,6 +51,8 @@ export type PackTierDef = {
 	/** Demo play only: the reward budgets one opening can draw, lowest first, one per entry of
 	 *  {@link PackBlock.demoWeights}. Unset ⇒ {@link PACK_DEMO_LADDER} times the price. */
 	rewards?: number[];
+	/** Demo play only: how many cards one pack holds. Unset ⇒ 1. The game server decides otherwise. */
+	cards?: number;
 };
 
 export const PACK_COLOR_KEYS = [
@@ -59,6 +70,7 @@ export type PackColors = Record<(typeof PACK_COLOR_KEYS)[number], string>;
 export const PACK_WORD_KEYS = [
 	'rip',
 	'sliceHint',
+	'tapHint',
 	'flipHint',
 	'wildcard',
 	'wildcardFound',
@@ -90,6 +102,8 @@ export type PackBlock = {
 	/** The whole ladder, lowest first. Present ⇒ it replaces the default ladder. */
 	rarities?: PackRarity[];
 	words?: Partial<PackWords>;
+	/** How an opening plays. Unset ⇒ the "Slice and rise" preset. */
+	reveal?: PackReveal;
 	/** Demo play only: the chance (any positive scale) of each entry of a tier's `rewards`. */
 	demoWeights?: number[];
 };
@@ -108,6 +122,7 @@ export type ResolvedPack = {
 	tiers: ResolvedPackTier[];
 	rarities: PackRarity[];
 	words: PackWords;
+	reveal: ResolvedPackReveal;
 	demoWeights: number[];
 };
 
@@ -118,6 +133,7 @@ export const PACK_LIMITS = Object.freeze({
 	tiers: 12,
 	rarities: 8,
 	rewards: 12,
+	cards: 10,
 	text: 80,
 	id: 32,
 });
@@ -144,6 +160,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#69d7cc',
 			tagline: 'Starter pull',
 			rewards: [1, 5, 15, 20, 50, 100],
+			cards: 1,
 		},
 		{
 			id: 'rare',
@@ -152,6 +169,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#78aaff',
 			tagline: 'Better odds',
 			rewards: [2, 10, 25, 50, 100, 250],
+			cards: 1,
 		},
 		{
 			id: 'epic',
@@ -160,6 +178,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#b49aff',
 			tagline: 'Big swings',
 			rewards: [4, 20, 55, 100, 300, 750],
+			cards: 1,
 		},
 		{
 			id: 'mythic',
@@ -168,6 +187,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#ff9db7',
 			tagline: 'High roller',
 			rewards: [10, 50, 105, 250, 1000, 3000],
+			cards: 1,
 		},
 		{
 			id: 'apex',
@@ -176,6 +196,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#ffd382',
 			tagline: 'Top shelf',
 			rewards: [20, 100, 250, 1000, 2500, 10000],
+			cards: 1,
 		},
 	],
 	rarities: [
@@ -188,6 +209,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 	words: {
 		rip: 'Rip pack',
 		sliceHint: 'Slice to open',
+		tapHint: 'Tap to open',
 		flipHint: 'Tap the card to flip',
 		wildcard: 'Mystery pack',
 		wildcardFound: 'Bonus pack',
@@ -199,6 +221,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 		yourPacks: 'Your packs',
 		collection: 'Collection',
 	},
+	reveal: resolvePackReveal(undefined),
 	demoWeights: [45, 30, 15, 7, 2.8, 0.2],
 });
 
@@ -225,6 +248,13 @@ const positives = (v: unknown, max: number): number[] | undefined => {
 	return list.length && list.length === v.length ? list.slice(0, max) : undefined;
 };
 
+const cardCount = (v: unknown): number | undefined => {
+	const count = positive(v);
+	return count !== undefined && Number.isInteger(count) && count <= PACK_LIMITS.cards
+		? count
+		: undefined;
+};
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 const normalizeTier = (raw: unknown): PackTierDef | undefined => {
@@ -244,6 +274,8 @@ const normalizeTier = (raw: unknown): PackTierDef | undefined => {
 	if (art) tier.art = art;
 	const rewards = positives(raw.rewards, PACK_LIMITS.rewards);
 	if (rewards) tier.rewards = rewards.sort((a, b) => a - b);
+	const cards = cardCount(raw.cards);
+	if (cards) tier.cards = cards;
 	return tier;
 };
 
@@ -327,6 +359,9 @@ export function normalizePack(raw: unknown): PackBlock | undefined {
 	const rarities = listOf(raw.rarities, normalizeRarity, PACK_LIMITS.rarities);
 	if (rarities.length && !same(rarities, d.rarities)) block.rarities = rarities;
 
+	const reveal = normalizePackReveal(raw.reveal);
+	if (reveal) block.reveal = reveal;
+
 	const demoWeights = positives(raw.demoWeights, PACK_LIMITS.rewards);
 	if (demoWeights && !same(demoWeights, d.demoWeights)) block.demoWeights = demoWeights;
 
@@ -366,6 +401,7 @@ export function packDraft(block: PackBlock | null | undefined): Required<PackBlo
 		})),
 		rarities: (b.rarities ?? d.rarities).map((r) => ({ ...r })),
 		words: { ...d.words, ...b.words },
+		reveal: b.reveal ?? {},
 		demoWeights: [...(b.demoWeights ?? d.demoWeights)],
 	};
 }
@@ -385,6 +421,7 @@ export function resolvePack(block: PackBlock | null | undefined): ResolvedPack {
 		...(b.mysteryPackArt ? { mysteryPackArt: b.mysteryPackArt } : {}),
 		tiers: (b.tiers ?? d.tiers).map((tier) => ({
 			...tier,
+			cards: tier.cards ?? 1,
 			rewards:
 				tier.rewards?.length === demoWeights.length
 					? [...tier.rewards]
@@ -392,6 +429,7 @@ export function resolvePack(block: PackBlock | null | undefined): ResolvedPack {
 		})),
 		rarities: (b.rarities ?? d.rarities).map((r) => ({ ...r })),
 		words: { ...d.words, ...b.words },
+		reveal: resolvePackReveal(b.reveal),
 		demoWeights,
 	};
 }
@@ -482,6 +520,8 @@ export function validatePack(raw: unknown, path = 'pack'): GameConfigIssue[] {
 			else prices.push(price);
 			if (hexColor(tier.color) === undefined)
 				error(`${at}.color`, 'A tier needs a colour, written as #rrggbb.');
+			if (tier.cards !== undefined && !cardCount(tier.cards))
+				error(`${at}.cards`, `A pack holds 1 to ${PACK_LIMITS.cards} cards.`);
 			if (tier.rewards !== undefined) {
 				const rewards = positives(tier.rewards, PACK_LIMITS.rewards + 1);
 				if (!rewards) error(`${at}.rewards`, 'The demo rewards must be numbers above 0.');
@@ -523,6 +563,11 @@ export function validatePack(raw: unknown, path = 'pack'): GameConfigIssue[] {
 		});
 		for (const dup of duplicates(ids)) error('rarities', `Two rarities share the id "${dup}".`);
 	}
+
+	const rarityIds = (Array.isArray(raw.rarities) ? raw.rarities : PACK_DEFAULTS.rarities).flatMap(
+		(r) => (isObject(r) && typeof r.id === 'string' ? [r.id] : []),
+	);
+	issues.push(...validatePackReveal(raw.reveal, `${path}.reveal`, rarityIds));
 
 	return issues;
 }

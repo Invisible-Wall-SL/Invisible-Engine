@@ -3,7 +3,7 @@
  * (`src/packGame.ts`, `docs/design/pack-template.md` §2). Run:
  *   pnpm --filter launcher-api exec tsx ../../packages/game-config/pack.fixture.ts
  *
- * SIX claims:
+ * SEVEN claims:
  *
  *  1. NOTHING AUTHORED IS PACK LAB AS IT SHIPS TODAY. The defaults are the theme and the demo tiers
  *     `apps/pack-rip` carried in code before this block existed, so the page that reads them draws
@@ -20,6 +20,9 @@
  *  6. THE BLOCK LIVES ONLY IN A PACK GAME'S CONFIG. A `family: 'pack'` doc needs no symbol board,
  *     is decided by the game server, and shows only its own `/config` section; any other family
  *     drops a `pack` block it is handed.
+ *  7. THE OPENING IS A PRESET AND WHAT WAS CHANGED. No `reveal` is today's opening, value for value;
+ *     a value equal to its preset is not stored; a rarity changes only its own cards; the validator
+ *     refuses what the reader would drop or clamp.
  */
 
 import { resolveFamily, resolveOutcome } from './src/family.ts';
@@ -28,6 +31,8 @@ import { normalizeGameConfigDoc } from './src/normalize.ts';
 import { validateGameConfigDoc } from './src/validate.ts';
 import {
 	PACK_DEFAULTS,
+	PACK_PRESETS,
+	packCardBeats,
 	packDraft,
 	normalizePack,
 	resolvePack,
@@ -217,6 +222,89 @@ check(
 );
 check('an edited draft stores what it was', normalizePack(packDraft(two)), normalizePack(two));
 check('…and an untouched one stores nothing', normalizePack(packDraft(undefined)), undefined);
+
+console.log('\n7. the opening is a preset and what was changed');
+const today = resolvePack(undefined).reveal;
+check(
+	'no reveal is the opening in code before it: slice, 0.55 s a step, rise, tap to flip',
+	[
+		today.preset,
+		today.open,
+		today.ladder,
+		[today.cardIn.by, today.cardIn.seconds, today.cardIn.easing],
+		today.flip,
+	],
+	[
+		'sliceAndRise',
+		{ by: 'slice', seconds: 0.6, shake: 0.8, flash: 1, sparks: 80 },
+		{ on: true, seconds: 0.55, shake: 0.35, flash: 0.5 },
+		['rise', 1.15, 'inOut'],
+		{ by: 'tap', delay: 0.3, seconds: 0.7 },
+	],
+);
+check('the default preset is not stored', normalizePack({ reveal: today }), undefined);
+check(
+	'a preset spelled out is stored as its name',
+	normalizePack({ reveal: resolvePack({ reveal: { preset: 'revealEach' } }).reveal }),
+	{ reveal: { preset: 'revealEach' } },
+);
+check(
+	'the reader clamps a number and drops an unknown choice, value and beat',
+	normalizePack({
+		reveal: { hold: { seconds: 99 }, flip: { by: 'magic' }, open: { colour: 1 }, dance: {} },
+	}),
+	{ reveal: { hold: { seconds: 10 } } },
+);
+const slowEpic = resolvePack({
+	reveal: {
+		preset: 'revealEach',
+		hold: { seconds: 0.5 },
+		rarities: { epic: { flip: { by: 'tap' } } },
+	},
+}).reveal;
+check(
+	'a rarity changes only its own cards, on top of what its preset gives it',
+	['common', 'epic'].map((r) => {
+		const beats = packCardBeats(slowEpic, r);
+		return [beats.hold.seconds, beats.flip.by];
+	}),
+	[
+		[0.5, 'auto'],
+		[PACK_PRESETS.revealEach.rarities.epic.hold!.seconds, 'tap'],
+	],
+);
+check(
+	'the validator refuses what the reader hides',
+	errors({
+		reveal: {
+			preset: 'nope',
+			hold: { seconds: 99 },
+			flip: { by: 'magic' },
+			ladder: { on: 1 },
+			rarities: { epic: { cardOut: { to: 'moon' } } },
+		},
+	}),
+	[
+		'pack.reveal.preset',
+		'pack.reveal.hold.seconds',
+		'pack.reveal.flip.by',
+		'pack.reveal.ladder.on',
+		'pack.reveal.rarities.epic.cardOut.to',
+	],
+);
+check(
+	'a preset validates',
+	validatePack({ reveal: resolvePack({}).reveal }).filter((i) => i.severity === 'error'),
+	[],
+);
+check(
+	'a pack holds 1 to 10 cards',
+	[
+		errors({ tiers: [{ ...PACK_DEFAULTS.tiers[0], cards: 11 }] }),
+		resolvePack(undefined).tiers[0].cards,
+	],
+	[['pack.tiers.0.cards'], 1],
+);
 
 if (failures) {
 	console.error(`\n${failures} check(s) failed`);

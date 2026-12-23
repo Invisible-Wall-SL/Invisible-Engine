@@ -1,3 +1,9 @@
+import {
+	packCardBeats,
+	type PackAnchor,
+	type PackEasing,
+	type ResolvedPackReveal,
+} from 'game-config/src/packGame';
 import { Application, Container, Sprite, Texture } from 'pixi.js';
 import { CardMesh, LightBurst, PackMesh, type FoilStyle } from 'pixi-svelte/packReveal';
 import { Sparks, defaultSparkTexture } from 'pixi-svelte/packReveal/sparks';
@@ -6,6 +12,7 @@ import type {
 	PackStage,
 	RipRequest,
 	StageOptions,
+	StageCard,
 	StagePack,
 	StagePhase,
 	StageRect,
@@ -26,16 +33,14 @@ const CARD_H = 361;
 const CARD_IN_PACK = 0.86;
 const SLICE_DONE = 0.8;
 const SLICE_KEEP = 0.4;
+/** How long a card that rises spends leaving the pack; the rest of its beat it settles. */
+const RISE_SHARE = 0.6 / 1.15;
+/** Beats the page does not author: the pack's arrival, its change of wrapper and the cut itself. */
 const SECONDS = {
 	enter: 0.6,
 	unmask: 0.9,
 	autoSlice: 0.4,
 	finishCut: 0.14,
-	tearing: 0.6,
-	rising: 0.6,
-	settle: 0.55,
-	teaseBeat: 0.55,
-	flipping: 0.7,
 };
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -44,6 +49,18 @@ const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 const easeInOut = (t: number) => {
 	const x = clamp01(t);
 	return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+};
+/** Goes a little past the end and comes back. */
+const backOut = (t: number) => {
+	const x = clamp01(t) - 1;
+	return 1 + 2.4 * x * x * x + 1.4 * x * x;
+};
+const EASE: Record<PackEasing, (t: number) => number> = {
+	linear: clamp01,
+	in: (t) => clamp01(t) ** 3,
+	out: easeOut,
+	inOut: easeInOut,
+	backOut,
 };
 const bell = (t: number) => Math.sin(clamp01(t) * Math.PI);
 const hex = (color: string) => parseInt(color.replace('#', ''), 16);
@@ -76,6 +93,22 @@ const pose = (over: Partial<Pose> = {}): Pose => ({
 	a: 1,
 	...over,
 });
+/** From one place to another: `arc` is how far it bows upward in card heights, `spin` whole turns. */
+const flight = (
+	from: Pose,
+	to: Pose,
+	t: number,
+	{ easing, arc, spin }: { easing: PackEasing; arc: number; spin: number },
+): Pose => {
+	const e = EASE[easing](t);
+	const out = pose();
+	for (const key of POSE_KEYS) out[key] = lerp(from[key], to[key], e);
+	out.s = Math.max(0.0001, out.s);
+	out.y -= bell(t) * arc * CARD_H * Math.max(from.s, to.s);
+	out.rz += (1 - e) * spin * Math.PI * 2;
+	out.a = 1;
+	return out;
+};
 const nothing = (): Pose => pose({ s: 0, a: 0 });
 
 /** Something the stage places: it eases toward `target`, and `offset` is added on top each frame. */
@@ -177,15 +210,25 @@ class PackItem extends Placed {
 
 class CardItem extends Placed {
 	readonly mesh: CardMesh;
+	readonly id: string;
 	/** The card's own turn about Y: π is back to the eye. */
 	turn = Math.PI;
 	leaving = -1;
+	/** Where it was when the cards came back together, and how long it has been on its way. */
+	from = pose();
 
-	constructor(layer: Container, request: RipRequest) {
+	constructor(
+		layer: Container,
+		back: RipRequest['cardBack'],
+		card: StageCard,
+		/** Its step on the rarity ladder. */
+		readonly rank: number,
+	) {
 		super();
+		this.id = card.id;
 		this.mesh = new CardMesh({
-			front: Texture.from(request.face),
-			back: Texture.from(request.cardBack),
+			front: Texture.from(card.face),
+			back: Texture.from(back),
 			width: CARD_W,
 			height: CARD_H,
 			radius: 12,
@@ -246,6 +289,7 @@ export class PackStage2d implements PackStage {
 	private readonly flashSprite = new Sprite(Texture.WHITE);
 	private readonly spark = defaultSparkTexture();
 	private readonly looks: Look[];
+	private readonly reveal: ResolvedPackReveal;
 	private readonly slots = new Map<string, StageRect>();
 	private readonly tilt = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, idle: 9 };
 	private readonly light = { strength: 0, reach: 0.5, size: 600, color: 0xffffff, halo: 0 };
@@ -271,7 +315,10 @@ export class PackStage2d implements PackStage {
 	private heroFromShelf = false;
 	private request: RipRequest | undefined;
 	private resolvePlay: (() => void) | undefined;
-	private card: CardItem | undefined;
+	/** The cards of the opening, in the order they are shown, and the one on stage. */
+	private cards: CardItem[] = [];
+	private at = 0;
+	private readonly gone: CardItem[] = [];
 	private bonus: PackItem[] = [];
 	private readonly leaving: PackItem[] = [];
 	private slicing = false;
@@ -294,6 +341,7 @@ export class PackStage2d implements PackStage {
 			glow: r.glow,
 			foil: r.foil,
 		}));
+		this.reveal = options.reveal;
 		this.canvas = app.canvas;
 		this.canvas.style.cssText =
 			'position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block';
@@ -426,9 +474,12 @@ export class PackStage2d implements PackStage {
 		if (this.mode !== 'rip' || !this.hero || this.phase !== 'enter')
 			this.prepare({ kind: 'fresh', pack: request.pack });
 		this.request = request;
-		this.card?.dispose();
-		this.card = new CardItem(this.items, request);
-		this.card.mesh.zIndex = 9;
+		for (const card of this.cards) card.dispose();
+		this.cards = request.cards.map(
+			(card) => new CardItem(this.items, request.cardBack, card, this.rankOf(card.rarity)),
+		);
+		this.at = 0;
+		for (const card of this.cards) card.mesh.zIndex = 9;
 		this.applyRarity(0, 0);
 		return new Promise((resolve) => (this.resolvePlay = resolve));
 	}
@@ -440,11 +491,13 @@ export class PackStage2d implements PackStage {
 
 	advance(): void {
 		if (this.phase === 'armed') this.autoCut = true;
-		else if (this.phase === 'ready') this.setPhase('flipping');
+		else this.tap();
 	}
 
 	skip(): void {
-		if (this.mode !== 'rip' || !this.request || !this.card || this.phase === 'shown') return;
+		const card = this.card;
+		if (this.mode !== 'rip' || !this.request || !card) return;
+		if (this.phase === 'shown' && !this.several) return;
 		const hero = this.hero;
 		if (hero) {
 			if (this.request.unmask && hero.id !== this.request.pack.id) hero.wear(this.request.pack);
@@ -453,23 +506,44 @@ export class PackStage2d implements PackStage {
 		}
 		this.sparks.trailAt(0, 0, false, this.spark, 0xffffff);
 		this.slicing = false;
-		this.card.mesh.visible = true;
-		this.card.mesh.zIndex = 20;
-		this.card.jump(this.slotPose('hero', CARD_W, CARD_H, 0.8));
-		this.card.turn = 0;
-		this.teaseStep = this.rank();
+		if (this.several) {
+			this.setPhase('done');
+			this.finishPlay();
+			return;
+		}
+		card.mesh.visible = true;
+		card.mesh.zIndex = 20;
+		card.jump(this.cardHome());
+		card.turn = 0;
+		this.teaseStep = card.rank;
 		this.land();
 	}
 
 	showResult(bonus: StagePack[]): void {
-		const card = this.card;
-		if (!card) return;
+		const { cards } = this;
+		if (!cards.length) return;
 		this.mode = 'result';
-		card.rate = 6;
+		this.t = 0;
+		let wait = 0;
+		const from = cards[0].pose;
+		if (this.several) {
+			const { summary } = this.reveal;
+			cards.forEach((card, i) => {
+				card.from = card.mesh.visible
+					? { ...card.pose }
+					: this.anchor(summary.from, this.cardHome().s * 0.7, i);
+				card.jump(card.from);
+				card.turn = 0;
+				card.mesh.visible = true;
+				card.mesh.zIndex = 20 + i;
+				this.applyRarity(card.rank, 0, card);
+			});
+			wait = summary.seconds + summary.stagger * (cards.length - 1);
+		} else cards[0].rate = 6;
 		this.bonus = bonus.map((pack, i) => {
 			const item = new PackItem(this.items, pack);
-			item.jump(pose({ ...card.pose, s: 0.05, a: 0 }));
-			item.delay = 0.12 + i * 0.16;
+			item.jump(pose({ ...from, s: 0.05, a: 0 }));
+			item.delay = wait + 0.12 + i * 0.16;
 			item.rate = 6.5;
 			item.mesh.visible = false;
 			item.mesh.zIndex = 5 + i;
@@ -511,6 +585,89 @@ export class PackStage2d implements PackStage {
 			x: rect.x + rect.width / 2,
 			y: rect.y + rect.height / 2,
 			s: Math.max(0.02, Math.min((rect.height * fill) / h, (rect.width * fill) / w)),
+		});
+	}
+
+	/** Where a card is looked at, alone. */
+	private cardHome(): Pose {
+		return this.slotPose('hero', CARD_W, CARD_H, 0.8);
+	}
+
+	/** The open pack while its cards fly out of it: low enough that a card hides only its body. */
+	private packAside(): Pose {
+		const home = this.slotPose('hero', PACK_W, PACK_H, 0.8);
+		return pose({ ...home, y: this.height + PACK_H * home.s * 0.2, rx: -0.25 });
+	}
+
+	/** A named place as a card's pose there, for the `i`th card of the opening. */
+	private anchor(name: PackAnchor, s: number, i: number): Pose {
+		const home = this.cardHome();
+		const w = CARD_W * s;
+		const h = CARD_H * s;
+		switch (name) {
+			case 'pack': {
+				const at = this.hero ? this.mouth(this.hero) : { x: home.x, y: this.height };
+				return pose({ x: at.x, y: at.y, s: s * 0.35 });
+			}
+			case 'stack': {
+				const small = home.s * 0.22;
+				const step = CARD_W * small * 0.45;
+				return pose({
+					x: 24 + (CARD_W * small) / 2 + i * step,
+					y: this.height - 24 - (CARD_H * small) / 2,
+					s: small,
+					rz: (i % 2 ? 1 : -1) * 0.05,
+				});
+			}
+			case 'offLeft':
+				return pose({ x: -w, y: home.y, s });
+			case 'offRight':
+				return pose({ x: this.width + w, y: home.y, s });
+			case 'offTop':
+				return pose({ x: home.x, y: -h, s });
+			case 'offBottom':
+				return pose({ x: home.x, y: this.height + h, s });
+		}
+	}
+
+	/** Where each card of the opening sits when they are shown together. */
+	private summaryPoses(count: number): Pose[] {
+		const rect = this.slots.get('card') ?? { x: 0, y: 0, width: this.width, height: this.height };
+		const cx = rect.x + rect.width / 2;
+		const cy = rect.y + rect.height / 2;
+		const { layout } = this.reveal.summary;
+		if (layout === 'fan') {
+			const spread = 0.5;
+			const wide = CARD_W * (1.15 + spread * (count - 1));
+			const s = Math.min((rect.height * 0.72) / CARD_H, (rect.width * 0.92) / wide);
+			return Array.from({ length: count }, (_unused, i) => {
+				const d = i - (count - 1) / 2;
+				return pose({
+					x: cx + d * CARD_W * s * spread,
+					y: cy + d * d * CARD_H * s * 0.02,
+					s,
+					rz: d * 0.07,
+				});
+			});
+		}
+		const GAP = 1.1;
+		const sizeAt = (cols: number) =>
+			Math.min(
+				(rect.width * 0.94) / (CARD_W * GAP * cols),
+				(rect.height * 0.92) / (CARD_H * GAP * Math.ceil(count / cols)),
+			);
+		let cols = count;
+		if (layout === 'grid') for (let k = 1; k <= count; k++) if (sizeAt(k) > sizeAt(cols)) cols = k;
+		const s = sizeAt(cols);
+		const rows = Math.ceil(count / cols);
+		return Array.from({ length: count }, (_unused, i) => {
+			const row = Math.floor(i / cols);
+			const inRow = row === rows - 1 ? count - row * cols : cols;
+			return pose({
+				x: cx + ((i % cols) - (inRow - 1) / 2) * CARD_W * GAP * s,
+				y: cy + (row - (rows - 1) / 2) * CARD_H * GAP * s,
+				s,
+			});
 		});
 	}
 
@@ -586,9 +743,9 @@ export class PackStage2d implements PackStage {
 			this.hero.follow(dt);
 			this.hero.apply(this.clock);
 		}
-		if (this.card) {
-			this.card.follow(dt);
-			this.card.apply(this.clock);
+		for (const card of [...this.cards, ...this.gone]) {
+			card.follow(dt);
+			card.apply(this.clock);
 		}
 
 		this.sparks.update(dt);
@@ -697,13 +854,12 @@ export class PackStage2d implements PackStage {
 			item.dispose();
 			this.leaving.splice(i, 1);
 		}
-		const card = this.card;
-		if (card && card.leaving >= 0) {
+		for (let i = this.gone.length - 1; i >= 0; i--) {
+			const card = this.gone[i];
 			card.leaving += dt;
-			if (card.leaving > 0.45) {
-				card.dispose();
-				this.card = undefined;
-			}
+			if (card.leaving <= 0.45) continue;
+			card.dispose();
+			this.gone.splice(i, 1);
 		}
 	}
 
@@ -728,11 +884,63 @@ export class PackStage2d implements PackStage {
 
 	/* ───────────── the rip ───────────── */
 
-	private rank(): number {
+	private get card(): CardItem | undefined {
+		return this.cards[this.at];
+	}
+
+	private get several(): boolean {
+		return this.cards.length > 1;
+	}
+
+	private rankOf(rarity: string): number {
 		return Math.max(
 			0,
-			this.looks.findIndex((r) => r.id === this.request?.rarity),
+			this.looks.findIndex((r) => r.id === rarity),
 		);
+	}
+
+	private rank(): number {
+		return this.card?.rank ?? 0;
+	}
+
+	/** What this card plays: the reveal's beats, with what its rarity changes. */
+	private beats() {
+		return packCardBeats(this.reveal, this.looks[this.rank()]?.id ?? '');
+	}
+
+	private firstOfCard(): void {
+		this.teaseStep = -1;
+		if (this.beats().ladder.on) this.setPhase('tease');
+		else this.cardIn();
+	}
+
+	private cardIn(): void {
+		this.setPhase(this.beats().cardIn.by === 'rise' ? 'rising' : 'flyIn');
+	}
+
+	/** A tap moves on from whatever waits for one. */
+	private tap(): void {
+		if (this.phase === 'ready') this.setPhase('flipping');
+		else if (this.phase === 'shown' && this.several && this.t > 0.15) this.setPhase('cardOut');
+	}
+
+	private nextCard(): void {
+		const card = this.card;
+		if (card && this.beats().cardOut.to !== 'stack') card.mesh.visible = false;
+		if (this.at >= this.cards.length - 1) {
+			if (this.hero) this.hero.mesh.visible = false;
+			this.setPhase('done');
+			this.finishPlay();
+			return;
+		}
+		this.at++;
+		this.applyRarity(0, 0);
+		const hero = this.hero;
+		if (hero && !hero.mesh.visible) {
+			hero.mesh.visible = true;
+			hero.jump(this.packAside());
+		}
+		this.firstOfCard();
 	}
 
 	private setPhase(phase: StagePhase): void {
@@ -742,15 +950,14 @@ export class PackStage2d implements PackStage {
 	}
 
 	/** The back's tease colour and rim glow at `rank`, and the front's own foil. */
-	private applyRarity(rank: number, pulse: number): void {
-		const card = this.card;
+	private applyRarity(rank: number, pulse: number, card = this.card): void {
 		const look = this.looks[rank];
 		if (!card || !look) return;
 		card.mesh.setTint(look.tint, look.tintAmount);
 		card.mesh.setGlow(look.tint, look.glow + pulse * 0.6 * (rank > 0 ? 1 : 0.3));
 		card.mesh.setFoil(
-			this.looks[this.rank()]?.foil ?? 'none',
-			Math.min(1, 0.45 + 0.14 * this.rank()),
+			this.looks[card.rank]?.foil ?? 'none',
+			Math.min(1, 0.45 + 0.14 * card.rank),
 			0.8,
 		);
 	}
@@ -769,11 +976,12 @@ export class PackStage2d implements PackStage {
 		const card = this.card;
 		const breathe = Math.sin(this.clock * 1.6);
 		const home = this.slotPose('hero', PACK_W, PACK_H, 0.8);
-		const cardHome = this.slotPose('hero', CARD_W, CARD_H, 0.8);
+		const cardHome = this.cardHome();
+		const beats = this.beats();
 		const sway = this.tilt;
 		const tier = hero?.color ?? 0xffffff;
 		if (hero && this.phase !== 'settle') {
-			hero.target = home;
+			hero.target = this.packWaits() ? this.packAside() : home;
 			hero.offset.y += breathe * 4 * home.s;
 			hero.offset.rx += sway.x * 0.8;
 			hero.offset.ry += sway.y * 0.9;
@@ -806,7 +1014,12 @@ export class PackStage2d implements PackStage {
 					this.cutFrom *= 1 - k;
 					this.cutTo += (1 - this.cutTo) * k;
 				} else {
-					if (this.auto && !this.autoCut && this.t > 0.45) this.autoCut = true;
+					const { by } = this.reveal.open;
+					if ((this.auto || by === 'auto') && !this.autoCut && this.t > 0.45) this.autoCut = true;
+					if (this.autoCut && by === 'tap') {
+						this.tear();
+						break;
+					}
 					if (this.autoCut) {
 						this.cutFrom = 0;
 						this.cutTo = Math.min(1, this.cutTo + dt / SECONDS.autoSlice);
@@ -833,17 +1046,14 @@ export class PackStage2d implements PackStage {
 			}
 			case 'tearing': {
 				if (!hero) break;
-				const k = clamp01(this.t / SECONDS.tearing);
+				const k = clamp01(this.t / this.reveal.open.seconds);
 				const at = this.mouth(hero);
 				hero.mesh.tear = k * k * (3 - 2 * k);
 				hero.mesh.setOpen(clamp01(k * 5));
 				hero.offset.rz += (1 - k) * Math.sin(this.clock * 70) * 0.03;
 				this.setGlow(at.x, at.y, tier, 1.1, 0.5 + 0.5 * k, PACK_H * home.s * 3.2);
 				this.light.strength = bell(Math.min(1, k * 1.4)) * 1.1 + 0.25 * k;
-				if (k >= 1 && card) {
-					this.teaseStep = -1;
-					this.setPhase('tease');
-				}
+				if (k >= 1 && card) this.firstOfCard();
 				break;
 			}
 			case 'tease': {
@@ -851,15 +1061,15 @@ export class PackStage2d implements PackStage {
 				// step, each a shake, a flash and the light turning that rarity's colour, the pack closer.
 				if (!hero) break;
 				const rank = this.rank();
-				const step = Math.min(rank, Math.floor(this.t / SECONDS.teaseBeat));
-				const into = this.t / SECONDS.teaseBeat - step;
+				const step = Math.min(rank, Math.floor(this.t / beats.ladder.seconds));
+				const into = this.t / beats.ladder.seconds - step;
 				const look = this.looks[step];
 				const at = this.mouth(hero);
 				if (step !== this.teaseStep && look) {
 					this.teaseStep = step;
 					this.flashSprite.tint = look.tint;
-					this.flash = Math.max(this.flash, 0.5 + 0.16 * step);
-					this.shake = Math.max(this.shake, 0.35 + step * 0.12);
+					this.flash = Math.max(this.flash, beats.ladder.flash + 0.16 * step);
+					this.shake = Math.max(this.shake, beats.ladder.shake + step * 0.12);
 					this.sparks.burst(at.x, at.y, {
 						texture: this.spark,
 						color: look.tint,
@@ -891,12 +1101,12 @@ export class PackStage2d implements PackStage {
 					0.5 + 0.1 * step,
 				);
 				this.light.color = mixColor(this.light.color, look?.tint ?? tier, 0.35);
-				if (this.t >= (rank + 1) * SECONDS.teaseBeat + 0.1) this.setPhase('rising');
+				if (this.t >= (rank + 1) * beats.ladder.seconds + 0.1) this.cardIn();
 				break;
 			}
 			case 'rising': {
 				if (!hero || !card) break;
-				const k = clamp01(this.t / SECONDS.rising);
+				const k = clamp01(this.t / (beats.cardIn.seconds * RISE_SHARE));
 				const rank = this.rank();
 				const lift = this.heroLift(rank + 1);
 				hero.mesh.tear = 1;
@@ -921,8 +1131,8 @@ export class PackStage2d implements PackStage {
 			}
 			case 'settle': {
 				if (!hero || !card) break;
-				const k = clamp01(this.t / SECONDS.settle);
-				const e = easeInOut(k);
+				const k = clamp01(this.t / (beats.cardIn.seconds * (1 - RISE_SHARE)));
+				const e = EASE[beats.cardIn.easing](k);
 				const rank = this.rank();
 				const lift = this.heroLift(rank + 1) * (1 - e);
 				const from = pose({
@@ -963,8 +1173,34 @@ export class PackStage2d implements PackStage {
 				if (k >= 1) {
 					hero.mesh.visible = false;
 					card.mesh.zIndex = 20;
-					this.setPhase('ready');
+					this.arrived();
 				}
+				break;
+			}
+			case 'flyIn': {
+				if (!hero || !card) break;
+				const { cardIn, flip } = beats;
+				const k = clamp01(this.t / cardIn.seconds);
+				const rank = card.rank;
+				const from = this.anchor(cardIn.from, cardHome.s, this.at);
+				hero.mesh.tear = 1;
+				hero.mesh.setOpen(0.9);
+				// Out of the mouth it starts behind the wrapper's front, then passes over it.
+				card.mesh.zIndex = cardIn.from === 'pack' && k < 0.18 ? 9 : 20;
+				card.mesh.visible = true;
+				card.jump(flight(from, cardHome, k, cardIn));
+				card.pose.lift = bell(k) * CARD_W * 0.3;
+				card.turn = flip.by === 'arrives' ? 0 : Math.PI;
+				this.applyRarity(rank, 1 - k);
+				this.setGlow(
+					card.pose.x,
+					card.pose.y,
+					this.looks[rank]?.tint ?? tier,
+					0.4,
+					1,
+					CARD_H * cardHome.s * 3,
+				);
+				if (k >= 1) this.arrived();
 				break;
 			}
 			case 'ready': {
@@ -985,12 +1221,13 @@ export class PackStage2d implements PackStage {
 					1,
 					CARD_H * cardHome.s * 3,
 				);
-				if (this.auto && this.t > 0.3) this.setPhase('flipping');
+				if ((this.auto || beats.flip.by === 'auto') && this.t > beats.flip.delay)
+					this.setPhase('flipping');
 				break;
 			}
 			case 'flipping': {
 				if (!card) break;
-				const k = clamp01(this.t / SECONDS.flipping);
+				const k = clamp01(this.t / beats.flip.seconds);
 				card.turn = lerp(Math.PI, 0, easeOut(k) + Math.sin(k * Math.PI) * 0.06);
 				card.target = cardHome;
 				card.offset.rx += sway.x;
@@ -1014,36 +1251,96 @@ export class PackStage2d implements PackStage {
 					1,
 					CARD_H * cardHome.s * 3,
 				);
+				const { hold } = beats;
+				if (this.several && (this.auto || hold.by === 'auto') && this.t >= hold.seconds)
+					this.setPhase('cardOut');
+				break;
+			}
+			case 'cardOut': {
+				if (!card) break;
+				const k = clamp01(this.t / beats.cardOut.seconds);
+				const to = this.anchor(beats.cardOut.to, cardHome.s * 0.7, this.at);
+				card.jump(flight(cardHome, to, k, { ...beats.cardOut, spin: 0 }));
+				card.pose.rz += EASE[beats.cardOut.easing](k) * beats.cardOut.spin * Math.PI * 2;
+				if (k >= 1) {
+					card.mesh.zIndex = 12 + this.at;
+					this.nextCard();
+				}
 				break;
 			}
 		}
 	}
 
+	/** The pack stands aside while a card that flew out of it is on show. */
+	private packWaits(): boolean {
+		if (!this.several && this.phase !== 'flyIn') return false;
+		return ['flyIn', 'ready', 'flipping', 'shown', 'cardOut'].includes(this.phase);
+	}
+
+	/** The card is where it is looked at: it waits to be flipped, or it came face up. */
+	private arrived(): void {
+		const hero = this.hero;
+		if (hero && this.at === this.cards.length - 1 && hero.mesh.visible) {
+			hero.mesh.visible = false;
+			this.burst(hero.pose.x, this.height, hero.color, 20, 500, PACK_W * hero.pose.s);
+		}
+		if (this.beats().flip.by === 'arrives' && this.beats().cardIn.by === 'flyIn') this.land();
+		else this.setPhase('ready');
+	}
+
 	private stepResult(): void {
-		const card = this.card;
-		if (!card || card.leaving >= 0) return;
-		const rank = this.rank();
-		card.target = this.slotPose('card', CARD_W, CARD_H, 0.86);
-		card.offset.y += Math.sin(this.clock * 1.4) * 3 * card.pose.s;
-		card.offset.rx += this.tilt.x;
-		card.offset.ry += this.tilt.y;
+		const { cards } = this;
+		if (!cards.length) return;
+		const best = cards.reduce((a, b) => (b.rank > a.rank ? b : a));
+		if (this.several) this.stepSummary();
+		else {
+			cards[0].target = this.slotPose('card', CARD_W, CARD_H, 0.86);
+			cards[0].offset.y += Math.sin(this.clock * 1.4) * 3 * cards[0].pose.s;
+			cards[0].offset.rx += this.tilt.x;
+			cards[0].offset.ry += this.tilt.y;
+		}
+		const centre = this.several ? this.slotPose('card', CARD_W, CARD_H, 0.86) : cards[0].pose;
 		this.setGlow(
-			card.pose.x,
-			card.pose.y,
-			this.looks[rank]?.tint ?? 0xffffff,
-			0.14 + 0.07 * rank,
+			centre.x,
+			centre.y,
+			this.looks[best.rank]?.tint ?? 0xffffff,
+			0.14 + 0.07 * best.rank,
 			1,
-			CARD_H * card.pose.s * 2.8,
+			CARD_H * centre.s * 2.8,
 		);
 		this.bonus.forEach((item, i) => {
 			if (item.delay > 0) {
-				item.jump(pose({ ...card.pose, s: 0.05, a: 0 }));
+				item.jump(pose({ ...centre, s: 0.05, a: 0 }));
 				return;
 			}
 			item.target = this.slotPose(`bonus:${item.id}`, PACK_W, PACK_H, 0.9);
 			item.offset.y += Math.sin(this.clock * 1.5 + i * 1.9) * 3 * item.pose.s;
 			item.offset.ry += this.tilt.y * 0.9 + Math.sin(this.clock * 0.9 + i * 2.3) * 0.14;
 			item.offset.rx += this.tilt.x * 0.7;
+		});
+	}
+
+	/** Every card of the opening flies in to its place among the others, then idles there. */
+	private stepSummary(): void {
+		const { summary } = this.reveal;
+		const places = this.summaryPoses(this.cards.length);
+		this.cards.forEach((card, i) => {
+			const t = (this.t - i * summary.stagger) / summary.seconds;
+			if (t < 1) card.jump(flight(card.from, places[i], clamp01(t), summary));
+			else {
+				if (card.mesh.zIndex >= 20) {
+					card.mesh.zIndex = i;
+					card.jump(places[i]);
+					const look = this.looks[card.rank];
+					if (look && card.rank > 0)
+						this.burst(card.pose.x, card.pose.y, look.tint, 10 + card.rank * 8, 420);
+					this.options.onEvent?.({ type: 'gathered', index: i });
+				}
+				card.target = places[i];
+			}
+			card.offset.y += Math.sin(this.clock * 1.4 + i * 0.9) * 3 * card.pose.s;
+			card.offset.rx += this.tilt.x * 0.7;
+			card.offset.ry += this.tilt.y * 0.7;
 		});
 	}
 
@@ -1065,7 +1362,7 @@ export class PackStage2d implements PackStage {
 		this.sparks.burst(at.x, at.y, {
 			texture: this.spark,
 			color: hot,
-			count: 80,
+			count: this.reveal.open.sparks,
 			speed: 900 * hero.pose.s,
 			angleMin: 200,
 			angleMax: 340,
@@ -1075,8 +1372,8 @@ export class PackStage2d implements PackStage {
 			life: 1,
 		});
 		this.flashSprite.tint = hot;
-		this.flash = 1;
-		this.shake = 0.8;
+		this.flash = this.reveal.open.flash;
+		this.shake = this.reveal.open.shake;
 		this.options.onEvent?.({ type: 'sliced' });
 		this.setPhase('tearing');
 	}
@@ -1102,8 +1399,8 @@ export class PackStage2d implements PackStage {
 			);
 		}
 		this.setPhase('shown');
-		this.options.onEvent?.({ type: 'revealed' });
-		this.finishPlay();
+		this.options.onEvent?.({ type: 'revealed', id: card.id });
+		if (!this.several) this.finishPlay();
 	}
 
 	private finishPlay(): void {
@@ -1127,12 +1424,14 @@ export class PackStage2d implements PackStage {
 	}
 
 	private dismissResult(): void {
-		const card = this.card;
-		if (card && card.leaving < 0) {
+		for (const card of this.cards) {
 			card.leaving = 0;
 			card.rate = 9;
 			card.target = pose({ x: this.width * 0.95, y: -CARD_H * 0.1, s: 0.05, rz: 0.6 });
+			this.gone.push(card);
 		}
+		this.cards = [];
+		this.at = 0;
 		for (const item of this.bonus) {
 			item.target = pose({ ...item.pose, y: this.height + PACK_H });
 			item.rate = 5;
@@ -1156,12 +1455,16 @@ export class PackStage2d implements PackStage {
 	private readonly onDown = (event: PointerEvent): void => {
 		this.tilt.idle = 0;
 		if (this.phase === 'armed' && !this.autoCut && !this.finishing) {
+			if (this.reveal.open.by === 'tap') {
+				this.autoCut = true;
+				return;
+			}
 			this.slicing = true;
 			this.sliceAnchor = this.along(event);
 			this.cutFrom = this.cutTo = this.sliceAnchor;
 			return;
 		}
-		if (this.phase === 'ready') this.setPhase('flipping');
+		this.tap();
 	};
 
 	private readonly onMove = (event: PointerEvent): void => {
