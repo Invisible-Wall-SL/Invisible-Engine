@@ -475,6 +475,9 @@ read the definition, the validation preview and the open changes, and open those
       (for example `fix/bug-12-…`). The button then reads "Copied".
     - **Open in Pipeline Bug Reports** (if you have that tool) opens the bug, with its
       screenshots, triage and comments.
+    - **Close bug** (if you triage pipeline bugs) offers **Already fixed** (the bug becomes
+      Resolved) or **Can't reproduce** (Won't fix); the reason shows in the bug's activity. A bug
+      under **Done** has **Reopen** instead, which makes it Open again.
     - **Diagnose** (on a bug sent here; **Send and diagnose** on the bug page when it is not
       sent yet), the one-line **banner** ("Diagnosing…", "Waiting on your decision — N options",
       "Fix proposed — review change #N", "No change was made — …") and the **run line**: see "Fix runs" in

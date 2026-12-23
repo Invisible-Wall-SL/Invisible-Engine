@@ -1,11 +1,21 @@
 <script lang="ts">
-	import { bugAreaName, bugBrief, bugPath, bugRef } from '$lib/bugReports';
+	import {
+		BUG_CLOSE_LABELS,
+		BUG_CLOSE_REASONS,
+		BUG_CLOSE_STATUS,
+		bugAreaName,
+		bugBrief,
+		bugPath,
+		bugRef,
+		type BugCloseReason,
+		type BugStatus,
+	} from '$lib/bugReports';
 	import type { BugSummary, FixTab } from '$lib/server/bugReports';
 	import FixBanner from '../bugs/FixBanner.svelte';
 	import FixRunControl from '../bugs/FixRunControl.svelte';
 	import { linkTone, priorityLabel, priorityTone, statusLabel, statusTone } from '../bugs/view';
 	import Pill from './Pill.svelte';
-	import { timeAgo } from './view';
+	import { apiErrorText, timeAgo } from './view';
 
 	let {
 		bugs,
@@ -52,11 +62,40 @@
 			copyFailed = true;
 		}
 	}
+
+	/** The card whose close reasons are showing. */
+	let closing = $state<number | null>(null);
+	let busy = $state<number | null>(null);
+	let failure = $state<string | null>(null);
+
+	async function setStatus(bug: BugSummary, status: BugStatus, because?: BugCloseReason) {
+		busy = bug.number;
+		failure = null;
+		try {
+			const res = await fetch(`/api/bugs/${bug.number}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ action: 'status', status, because }),
+			});
+			if (!res.ok) {
+				const answer: unknown = await res.json().catch(() => null);
+				failure = `${bugRef(bug.number)}: ${apiErrorText(res.status, answer)}`;
+				return;
+			}
+			closing = null;
+			onfixchanged();
+		} catch (err) {
+			failure = `${bugRef(bug.number)}: ${err instanceof Error ? err.message : String(err)}`;
+		} finally {
+			busy = null;
+		}
+	}
 </script>
 
 {#if copyFailed}
 	<div class="error" role="alert">The browser did not allow copying to the clipboard.</div>
 {/if}
+{#if failure}<div class="error" role="alert">{failure}</div>{/if}
 {#snippet card(b: BugSummary)}
 	<li class="bug">
 		<div class="bug-top">
@@ -105,7 +144,36 @@
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<a class="btn" href={bugPath(b)}>Open in Pipeline Bug Reports</a>
 			{/if}
+			{#if fix.triage}
+				{#if done(b)}
+					<button
+						type="button"
+						class="btn"
+						disabled={busy !== null}
+						onclick={() => setStatus(b, 'open')}
+					>
+						Reopen
+					</button>
+				{:else if closing !== b.number}
+					<button type="button" class="btn" onclick={() => (closing = b.number)}>Close bug</button>
+				{/if}
+			{/if}
 		</div>
+		{#if closing === b.number && !done(b)}
+			<div class="actions close" role="group" aria-label="Close {bugRef(b.number)} as">
+				{#each BUG_CLOSE_REASONS as r (r)}
+					<button
+						type="button"
+						class="btn"
+						disabled={busy !== null}
+						onclick={() => setStatus(b, BUG_CLOSE_STATUS[r], r)}
+					>
+						{BUG_CLOSE_LABELS[r]}
+					</button>
+				{/each}
+				<button type="button" class="btn quiet" onclick={() => (closing = null)}>Cancel</button>
+			</div>
+		{/if}
 		<FixBanner runs={fix.byBug[b.number]?.runs ?? []} compact />
 		<FixRunControl
 			number={b.number}
@@ -254,6 +322,18 @@
 	.btn:hover {
 		background: #23232e;
 		border-color: #3a3a48;
+	}
+	.btn:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	.close {
+		padding-top: 0;
+	}
+	.quiet {
+		background: none;
+		border-color: transparent;
+		color: #9a9aa6;
 	}
 	.btn:focus-visible,
 	.linkish:focus-visible {
