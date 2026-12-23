@@ -7,7 +7,9 @@
  *  2. ITS COMPONENTS ARE WHOLE: every state plays a timeline of its own component, every timeline is
  *     played, keys only nodes that exist and channels those nodes take, and ends where the state
  *     after it begins, so nothing jumps.
- *  3. NO RARITY IS NAMED in the screens, the components, the timelines or the flow.
+ *  3. ITS CUES LAND: every sound a timeline plays is in the starter's library, every effect it fires is
+ *     placed in its component, and no sound or effect is left over.
+ *  4. NO RARITY IS NAMED in the screens, the components, the timelines or the flow.
  *
  * The game played in a browser is `scripts/playtest/pack-play.mjs`.
  */
@@ -23,14 +25,18 @@ import {
 	type LayoutNode,
 } from 'engine-layout';
 import {
+	PACK_PARTICLES,
 	PACK_STARTER_COMPONENTS,
 	PACK_STARTER_TIMELINES,
 	packReferenceLayout,
+	packStarterEffects,
 } from 'engine-layout/pack-starter';
 import { PACK_SEED_DOC } from 'engine-flow-v2/src/reference/packSeed';
+import { validateEffectParams } from 'engine-fx';
 import { resolvePack } from 'game-config';
 
 import { validateFlowV2Against } from '$lib/server/flowV2Validation';
+import files from '$lib/server/packStarterFiles.json';
 
 let fails = 0;
 let passes = 0;
@@ -90,6 +96,7 @@ for (const def of PACK_STARTER_COMPONENTS) {
 	for (const doc of docs) {
 		if (!played.includes(doc.id)) problems.push(`${doc.id} is played by no state`);
 		for (const track of doc.tracks) {
+			if (track.kind === 'cue') continue;
 			const node = findNodeByName([def.root as LayoutNode], String(track.actorId));
 			if (!node) {
 				problems.push(`${doc.id} keys ${track.actorId}, which ${def.id} has not`);
@@ -143,6 +150,38 @@ for (const def of PACK_STARTER_COMPONENTS) {
 		...validateComponentEvents(def, docs).map((i) => i.message),
 	]);
 }
+
+const effects = packStarterEffects('acme/vault/manifests/sheet.json');
+const placedEffects = (node: LayoutNode): string[] => [
+	...(node.kind === 'effect' ? [node.effectId] : []),
+	...('children' in node ? (node.children ?? []).flatMap(placedEffects) : []),
+];
+const cueProblems: string[] = [];
+const fired = new Set<string>();
+for (const doc of PACK_STARTER_TIMELINES) {
+	const def = PACK_STARTER_COMPONENTS.find((d) => d.id === doc.host?.componentId);
+	const placed = def ? placedEffects(def.root as LayoutNode) : [];
+	for (const { time, cue = '' } of doc.tracks.flatMap((track) => track.keys ?? [])) {
+		fired.add(cue);
+		if (time > doc.duration) cueProblems.push(`${doc.id} ends before ${cue}`);
+		if (cue.startsWith('sfx:')) {
+			if (!files.sounds.some((sound) => `sfx:${sound.name}` === cue))
+				cueProblems.push(`${doc.id} plays ${cue}, which is not in the library`);
+		} else if (!placed.includes(cue) || !effects.some((effect) => effect.id === cue))
+			cueProblems.push(`${doc.id} fires ${cue}, which its component does not place`);
+	}
+}
+for (const effect of effects) {
+	if (!fired.has(effect.id)) cueProblems.push(`nothing fires ${effect.id}`);
+	for (const error of validateEffectParams(effect))
+		cueProblems.push(`${effect.id}: ${error.message}`);
+}
+for (const { name } of files.sounds)
+	if (!fired.has(`sfx:${name}`)) cueProblems.push(`nothing plays ${name}`);
+for (const picture of PACK_PARTICLES)
+	if (!files.sheet.regions.some((region) => region.name === picture))
+		cueProblems.push(`the sheet has no ${picture}`);
+check('every sound and effect the timelines set off exists, and none is left over', cueProblems);
 
 const everything = JSON.stringify([
 	layout,

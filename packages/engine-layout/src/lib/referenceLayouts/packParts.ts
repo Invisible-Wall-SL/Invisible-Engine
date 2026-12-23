@@ -11,8 +11,10 @@ import type {
 	SmTransition,
 } from '../types';
 import { container, PACK_COMPONENTS, rect, text } from './pack';
+import { PACK_EFFECTS } from './packEffects';
 
 export { PACK_COMPONENTS, PACK_LAYERS, packReferenceLayout } from './pack';
+export { PACK_EFFECTS, PACK_PARTICLES, packStarterEffects } from './packEffects';
 
 /**
  * The PACK starter's components and their timelines (`docs/design/pack-template.md` S3), which a new
@@ -26,6 +28,9 @@ export { PACK_COMPONENTS, PACK_LAYERS, packReferenceLayout } from './pack';
  *   - `packShelfTile`, `packCollectionTile` — one entry of the shop's and the collection's lists;
  *   - `packButton` — a button that raises `press`;
  *   - `packAmount` — a caption over an amount in the player's currency.
+ *
+ * What is heard and what bursts are cues on those timelines: `sfx:<name>` plays a sound of the
+ * project's library, and an effect's own name fires it where it is placed (`./packEffects`).
  *
  * No rarity is named anywhere: a card is fed its label, colour, foil and `fromTop`, its place from
  * the best. A subpath of its own (`engine-layout/pack-starter`), so no game bundles it.
@@ -61,6 +66,17 @@ const foilPart = (def: ComponentDef, id: string, label: string): LayoutNode => {
 	const [part] = (def.root as Extract<LayoutNode, { kind: 'container' }>).children;
 	return { ...structuredClone(part), id, label };
 };
+
+/** A particle effect placed in a component, in the colour of one of its params. */
+const effect = (id: string, effectId: string, light: string, y = 0): LayoutNode => ({
+	id,
+	label: 'Particles',
+	kind: 'effect',
+	effectId,
+	x: 0,
+	y,
+	paramBindings: { 'params.light': light },
+});
 
 /** Lower case and underscores: a timeline is stored under its id's R2 slug, and takes that as its id. */
 const timelineId = (componentId: string, state: string): string =>
@@ -149,6 +165,31 @@ const wholePoses = (list: CinematicDoc[]): CinematicDoc[] => {
 	});
 };
 
+/** What each state's timeline sets off, and when: `sfx:<sound>`, or the name of an effect the
+ *  component places. */
+type Cues = Record<string, [time: number, cue: string][]>;
+
+const withCues = (list: CinematicDoc[], cues: Cues): CinematicDoc[] =>
+	list.map((doc) => {
+		const keys = cues[doc.name];
+		if (!keys) return doc;
+		return {
+			...doc,
+			tracks: [
+				...doc.tracks,
+				{
+					id: 'cues',
+					kind: 'cue',
+					actorId: null,
+					// One card's sound does not wait for the last card's to end.
+					keys: keys.map(([time, cue]) =>
+						cue.startsWith('sfx:') ? { time, cue, sound: { overlap: true } } : { time, cue },
+					),
+				},
+			],
+		};
+	});
+
 /** Lays the states out left to right, so the graph reads in the State Machine panel as it plays. */
 const states = (componentId: string, list: (Partial<SmState> & { id: string })[]): SmState[] =>
 	list.map((state, i) => ({
@@ -183,6 +224,9 @@ const EASE_OUT: [number, number, number, number] = [0.1, 0.6, 0.3, 1];
 
 const W = PACK_COMPONENTS.wrapper;
 
+/** How far above the pack's middle the foil is cut. */
+const TEAR_LINE = -200;
+
 const WRAPPER_DEF: ComponentDef = {
 	id: W,
 	name: 'Pack',
@@ -208,6 +252,7 @@ const WRAPPER_DEF: ComponentDef = {
 				fires('tap', 'click', 'open'),
 				{ ...fires('slice', 'swipe', 'open'), swipe: { threshold: 40 } },
 			]),
+			effect(`${W}-tear`, PACK_EFFECTS.tear, 'lightColor', TEAR_LINE),
 		]),
 		text(`${W}-title`, 'Title', -350, 44, 'title'),
 		text(`${W}-hint`, 'Hint', 350, 30, undefined, 'SWIPE OR TAP TO OPEN'),
@@ -240,7 +285,16 @@ const WRAPPER_DEF: ComponentDef = {
 /** Where the torn pack waits while its cards come out: low, small and out of their way. */
 const ASIDE = { y: 560, scale: 0.62 };
 
-const WRAPPER_TIMELINES: CinematicDoc[] = wholePoses([
+const WRAPPER_CUES: Cues = {
+	arrive: [[0, 'sfx:pack_drop']],
+	tear: [
+		[0, 'sfx:pack_tear'],
+		[0.4, PACK_EFFECTS.tear],
+	],
+	leave: [[0, 'sfx:card_fly']],
+};
+
+const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 	timeline(W, 'arrive', 0.8, {
 		Move: {
 			y: [
@@ -448,6 +502,10 @@ const CARD_DEF: ComponentDef = {
 	events: [{ id: 'best' }],
 	root: container(`${C}-root`, 'Root', [
 		container(`${C}-move`, 'Move', [
+			// Behind the card, so its light shows around it.
+			effect(`${C}-reveal`, PACK_EFFECTS.reveal, 'glowColor'),
+			effect(`${C}-best`, PACK_EFFECTS.best, 'glowColor'),
+			effect(`${C}-tease`, PACK_EFFECTS.tease, 'glowColor'),
 			foilPart(FOIL_CARD_DEF, `${C}-card`, 'Card'),
 			container(`${C}-info`, 'Info', [
 				text(`${C}-rarity`, 'Rarity', 292, 34, 'rarityLabel'),
@@ -522,7 +580,26 @@ const sway = (seconds: number, degrees: number): Keys => [
 	[seconds, 0],
 ];
 
-const CARD_TIMELINES: CinematicDoc[] = wholePoses([
+const CARD_CUES: Cues = {
+	emerge: [[0, 'sfx:card_out']],
+	tease: [
+		[0, 'sfx:card_tease'],
+		[0.04, PACK_EFFECTS.tease],
+	],
+	reveal: [
+		[0, 'sfx:card_reveal'],
+		[0.22, PACK_EFFECTS.reveal],
+	],
+	revealBest: [
+		[0, 'sfx:card_best'],
+		[0.72, PACK_EFFECTS.best],
+	],
+	flyOut: [[0, 'sfx:card_fly']],
+	gather: [[0, 'sfx:card_gather']],
+	leave: [[0, 'sfx:card_fly']],
+};
+
+const CARD_POSES: CinematicDoc[] = wholePoses([
 	timeline(C, 'hidden', 0.1, { Move: { alpha: [[0, 0]] } }),
 	// Out of the open pack, spinning, and settled face down.
 	timeline(C, 'emerge', 0.75, {
@@ -872,8 +949,11 @@ const POINTER_LISTENERS: NodeListener[] = [
 ];
 
 const pointerTimelines = (id: string, over: number, pressed: number): CinematicDoc[] =>
-	Object.entries({ rest: 1, over, pressed }).map(([state, scale]) =>
-		timeline(id, state, 0.1, { Move: { scale: [[0, scale]] } }),
+	withCues(
+		Object.entries({ rest: 1, over, pressed }).map(([state, scale]) =>
+			timeline(id, state, 0.1, { Move: { scale: [[0, scale]] } }),
+		),
+		{ pressed: [[0, 'sfx:button_press']] },
 	);
 
 const SHELF_TILE = PACK_COMPONENTS.shelfTile;
@@ -1018,8 +1098,8 @@ export const PACK_STARTER_COMPONENTS: readonly ComponentDef[] = [
 
 /** The timelines those components' states play, one per state. */
 export const PACK_STARTER_TIMELINES: readonly CinematicDoc[] = [
-	...WRAPPER_TIMELINES,
-	...CARD_TIMELINES,
+	...withCues(WRAPPER_POSES, WRAPPER_CUES),
+	...withCues(CARD_POSES, CARD_CUES),
 	...pointerTimelines(SHELF_TILE, 1.06, 0.97),
 	...pointerTimelines(BUTTON, 1.05, 0.95),
 ];

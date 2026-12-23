@@ -79,6 +79,16 @@ mock.module(src('lib/server/r2.ts'), {
 			R2.set(key, { body: text, etag: `"e${++etagSeq}"` });
 			return R2.get(key)!.etag;
 		},
+		putObjectBytes: async (
+			key: string,
+			bytes: Uint8Array,
+			_type: string,
+			cond?: { ifNoneMatch?: string },
+		) => {
+			if (cond?.ifNoneMatch && R2.has(key)) throw new ConflictError(key);
+			R2.set(key, { body: Buffer.from(bytes).toString('latin1'), etag: `"e${++etagSeq}"` });
+			return R2.get(key)!.etag;
+		},
 		copyObject: async (from: string, to: string) => {
 			const o = R2.get(from);
 			if (!o) return false;
@@ -144,7 +154,8 @@ mock.module(src('lib/server/projects.ts'), {
 });
 
 const { scaffoldProject } = await import('../src/lib/server/projectScaffold.ts');
-const { gameConfigDocKey, symbolsDocKey } = await import('../src/lib/server/projectPaths.ts');
+const { fxDocKey, gameConfigDocKey, soundFileKey, symbolsDocKey } =
+	await import('../src/lib/server/projectPaths.ts');
 const { symbolDefaultsFor } = await import('../src/lib/server/symbolDefaults.ts');
 const { gameConfigDefaultFor, gameConfigSeedFor } =
 	await import('../src/lib/server/gameConfigDefaults.ts');
@@ -556,14 +567,18 @@ await check('a pack project is scaffolded with its whole opening', async () => {
 });
 
 await check(
-	'Re-scaffold keeps a pack timeline the author changed, and fills a missing one',
+	'Re-scaffold keeps a pack timeline and a sound the author changed, and fills what is missing',
 	async () => {
 		const [mine, missing] = PACK_STARTER_TIMELINES.map((d) =>
 			cinematicKey(CLIENT, 'packOwn', d.id),
 		);
 		const authored = JSON.stringify({ ...PACK_STARTER_TIMELINES[0], duration: 9 });
 		put(mine, authored);
+		const sound = soundFileKey(CLIENT, 'packOwn', 'pack_tear.mp3');
+		put(sound, 'my own tear');
 		await scaffoldProject(CLIENT, 'packOwn');
+		assert(R2.get(sound)?.body === 'my own tear', 'the authored sound was replaced');
+		assert(R2.has(fxDocKey(CLIENT, 'packOwn', 'pack_tear')), 'a missing effect was not filled');
 		assert(R2.get(mine)?.body === authored, 'the authored timeline was replaced');
 		assert(R2.has(missing), 'a missing timeline was not filled');
 	},

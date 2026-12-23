@@ -33,15 +33,22 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   collection is four across; the two shelves and the two collections are a list each, shown by
   orientation, since a list's arrangement cannot differ per screen shape. How many cards stand side by
   side is the Flow's `arrangeCards` (6, or 3 in portrait). `pack-play.mjs --portrait` plays it.
-  **Not there yet:** no sounds or particles, and past six cards the second line leaves a landscape
-  screen.
+  Nine sounds and four particle effects (the tear, the tease, the turn, the best card) are cues on
+  the timelines: `sfx:<name>`, or the effect's own name, which fires the one the component places. An
+  effect takes the pack's light or the card's rarity colour. The effects are in `packEffects.ts`; the
+  mp3s and the particle sheet are synthesised by `scripts/pack-starter/make-files.mjs`.
+  **Not there yet:** past six cards the second line leaves a landscape screen, and a card's teases all
+  sound at one pitch (a cue's rate is fixed on its timeline).
 - **Game Maker creates it** (pack-template S4, 2026-12-23): `scaffoldProject` gives a `pack` project
   its config (`data/gameConfig/pack.json`), all six screens (kept whole: they name no art), the six
-  components, their timelines and the flow; the launcher shows it every tool but the slot, arcade and
+  components, their timelines, the flow, and its own sounds, particle sheet and effects
+  (`packStarterFiles.ts`), so Invisible Sound and FX open on them; the launcher shows it every tool but the slot, arcade and
   card ones. A timeline id is lower case with underscores, because it is stored under its slug. Gate:
   `check:pack-project` makes a project, ships it, edits a screen, a timeline and a component through
-  the editors' stores and finds each edit in the next bundle; the bundle it writes was played with
-  `pack-play.mjs --bundle`. Not tried in the signed-in launcher.
+  the editors' stores and finds each edit in the next bundle; what it ships was played with
+  `pack-play.mjs --project`, in landscape and portrait. That play found a new project losing the
+  starter's screen boxes (`mainSizesMap`), which drew a phone at nearly twice the size; the seed
+  carries them now. Not tried in the signed-in launcher.
 - **On the shared runtime** (pack-template S2, 2026-12-23): `apps/lines` built with
   `PUBLIC_IE_FAMILIES=pack` plays a pack project. `engine-game` `packDriver.ts` holds the shelf, the
   pack in hand, its cards, the won packs, the collection and the demo balance; `apps/lines`

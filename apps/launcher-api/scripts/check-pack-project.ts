@@ -4,20 +4,28 @@
  * `scaffoldProject`, the editors' own stores and `buildRuntimeBundle`:
  *
  *   1. THE NEW PROJECT SHIPS WHOLE: its bundle has the pack config, the starter's screens and flow, a
- *      definition for every component the screens place or the flow spawns, and the timeline of every
- *      state of those.
+ *      definition for every component the screens place or the flow spawns, the timeline of every
+ *      state of those, and every sound and effect those timelines set off.
  *   2. AN AUTHOR'S CHANGE SHIPS: a node moved on a screen, a timeline re-timed and a component's own
  *      text, each saved as its editor saves it, are in the next bundle, and nothing else moved.
  *
  *   pnpm --filter launcher-api check:pack-project
  *
- * `PACK_BUNDLE_OUT=<file>` writes the first bundle, which
- * `scripts/playtest/pack-play.mjs --bundle <file>` plays in a browser.
+ * `PACK_PROJECT_OUT=<dir>` writes what the first bundle ships, `runtime.json` and `deploy/`, which
+ * `scripts/playtest/pack-play.mjs --project <dir>` plays in a browser.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mock } from 'node:test';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { CinematicDoc, ComponentDef, LayoutDoc, LayoutNode } from 'engine-layout';
+import type { EffectDoc } from 'engine-fx';
+import type {
+	CinematicDoc,
+	ComponentDef,
+	LayoutDoc,
+	LayoutNode,
+	SoundCatalog,
+} from 'engine-layout';
 import type { FlowDoc } from 'engine-flow-v2';
 import type { GameConfigDoc } from 'game-config';
 
@@ -59,7 +67,12 @@ function fake(rel: string, impl: Record<string, unknown>): void {
 }
 
 // ── In-memory R2 ───────────────────────────────────────────────────────────────────────────────
-type Obj = { body: string; etag: string };
+type Obj = { body: Uint8Array; etag: string };
+const utf8 = { in: new TextEncoder(), out: new TextDecoder() };
+const textAt = (key: string): string | null => {
+	const o = R2.get(key);
+	return o ? utf8.out.decode(o.body) : null;
+};
 const R2 = new Map<string, Obj>();
 let etagSeq = 0;
 const keysUnder = (prefix: string): string[] =>
@@ -72,7 +85,7 @@ class ConflictError extends Error {
 	}
 }
 type Cond = { ifMatch?: string; ifNoneMatch?: string };
-function put(key: string, body: string, cond?: Cond): string {
+function put(key: string, body: Uint8Array, cond?: Cond): string {
 	const current = R2.get(key);
 	if (cond?.ifNoneMatch && current) throw new ConflictError(key);
 	if (cond?.ifMatch && current?.etag !== cond.ifMatch) throw new ConflictError(key);
@@ -84,19 +97,19 @@ fake('lib/server/r2.ts', {
 	ConflictError,
 	precondition: (base: string | null | undefined) =>
 		base === undefined ? undefined : base === null ? { ifNoneMatch: '*' } : { ifMatch: base },
-	getObjectText: async (key: string) => R2.get(key)?.body ?? null,
+	getObjectText: async (key: string) => textAt(key),
 	getObjectTextWithEtag: async (key: string) => {
 		const o = R2.get(key);
-		return o ? { text: o.body, etag: o.etag } : null;
+		return o ? { text: textAt(key)!, etag: o.etag } : null;
 	},
 	getObjectBytes: async (key: string) => {
 		const o = R2.get(key);
-		return o ? { body: new TextEncoder().encode(o.body), etag: o.etag, contentType: '' } : null;
+		return o ? { body: o.body, etag: o.etag, contentType: '' } : null;
 	},
 	putObjectText: async (key: string, text: string, _type: string, cond?: Cond) =>
-		put(key, text, cond),
+		put(key, utf8.in.encode(text), cond),
 	putObjectBytes: async (key: string, body: Uint8Array, _type: string, cond?: Cond) =>
-		put(key, new TextDecoder().decode(body), cond),
+		put(key, body, cond),
 	deleteObject: async (key: string) => void R2.delete(key),
 	deleteObjects: async (keys: string[]) => keys.forEach((key) => R2.delete(key)),
 	listAllKeys: async (prefix: string) => keysUnder(prefix),
@@ -158,8 +171,13 @@ const { loadDocWithEtag, saveDoc } = await import('../src/lib/server/editorStora
 const { loadCinematic, saveCinematic } = await import('../src/lib/server/cinematicStorage.ts');
 const { loadComponentWithEtag, saveComponent } =
 	await import('../src/lib/server/componentStorage.ts');
-const { PACK_COMPONENTS, PACK_LAYERS, PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES } =
-	await import('engine-layout/pack-starter');
+const {
+	PACK_COMPONENTS,
+	PACK_LAYERS,
+	PACK_STARTER_COMPONENTS,
+	PACK_STARTER_TIMELINES,
+	packReferenceLayout,
+} = await import('engine-layout/pack-starter');
 const { findNodeByName } = await import('engine-layout');
 const { freshDrivenSeedDoc } = await import('engine-flow-v2');
 
@@ -169,6 +187,9 @@ type Bundle = {
 	componentDefs: Record<string, ComponentDef>;
 	flowV2?: FlowDoc;
 	cinematics?: CinematicDoc[];
+	effects?: EffectDoc[];
+	sounds: { catalog: SoundCatalog };
+	editorArt: { sheets: { key: string }[] };
 };
 const ship = async (): Promise<Bundle> => {
 	const quiet = [console.info, console.log, console.warn];
@@ -196,6 +217,12 @@ check(
 		? []
 		: ['the flow in the bundle is another one'],
 );
+check(
+	'its screens keep the boxes they are laid out in',
+	JSON.stringify(made.doc.mainSizesMap) === JSON.stringify(packReferenceLayout().mainSizesMap)
+		? []
+		: [JSON.stringify(made.doc.mainSizesMap)],
+);
 const screens = made.doc.scenes.flatMap((scene) => scene.nodes);
 check(
 	'every component its screens place or its flow spawns ships',
@@ -213,8 +240,46 @@ check(
 			.map((state) => `${def.id} "${state.id}" plays ${state.timeline}`),
 	),
 );
-if (process.env.PACK_BUNDLE_OUT) {
-	writeFileSync(process.env.PACK_BUNDLE_OUT, JSON.stringify(made));
+const cued = [
+	...new Set(
+		PACK_STARTER_TIMELINES.flatMap((doc) =>
+			doc.tracks.flatMap((track) => (track.keys ?? []).map((key) => key.cue ?? '')),
+		),
+	),
+];
+const deploy = `${CLIENT}/${PROJECT}/deploy/`;
+const sounds = made.sounds.catalog.sounds;
+check(
+	'every sound its timelines play ships with its file',
+	cued
+		.filter((cue) => cue.startsWith('sfx:'))
+		.map((cue) => ({ cue, sound: sounds.find((entry) => `sfx:${entry.name}` === cue) }))
+		.filter(({ sound }) => !sound || !R2.get(`${deploy}sounds/${sound.file}`)?.body.length)
+		.map(({ cue }) => `${cue} does not ship`),
+);
+const effects = made.effects ?? [];
+check(
+	'every effect its timelines fire ships, with its pictures',
+	cued
+		.filter((cue) => !cue.includes(':'))
+		.flatMap((cue) => {
+			const doc = effects.find((effect) => effect.id === cue);
+			if (!doc) return [`${cue} does not ship`];
+			return doc.layers
+				.filter(({ art }) => !made.editorArt.sheets.some((sheet) => sheet.key === art.assetKey))
+				.map(
+					(layer) => `${cue} ${layer.key} draws from ${layer.art.assetKey}, which does not ship`,
+				);
+		}),
+);
+if (process.env.PACK_PROJECT_OUT) {
+	const out = resolve(process.env.PACK_PROJECT_OUT);
+	for (const key of keysUnder(deploy)) {
+		const file = join(out, 'deploy', key.slice(deploy.length));
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, R2.get(key)!.body);
+	}
+	writeFileSync(join(out, 'runtime.json'), JSON.stringify(made));
 }
 
 // ── 2. An author's change ships ────────────────────────────────────────────────────────────────

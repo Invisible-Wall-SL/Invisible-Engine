@@ -8,14 +8,18 @@
 //   node --experimental-strip-types --no-warnings --import ./scripts/ts-loader.mjs \
 //     scripts/playtest/pack-play.mjs --runtime apps/lines/build --out <dir> [--chrome <exe>]
 //
-// `--bundle <file>` plays that runtime bundle instead, such as the one `check:pack-project` writes for a
-// project Game Maker just made; the pack config is still this play's own, so its cards are known.
+// `--project <dir>` plays what a project ships instead (`runtime.json` and `deploy/`, which
+// `check:pack-project` writes for a project Game Maker just made), so its sounds, particles and art
+// are there too; the pack config is still this play's own, so its cards are known.
+//
+// `--reward <1-6>` picks what the pack is worth: the third, unless told, spreads it over several
+// rarities, and the sixth holds the best card there is.
 //
 // `--portrait` plays it on a phone-shaped screen.
 //
 // Exit 1 when a verdict fails.
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -46,7 +50,8 @@ const { values: opt } = parseArgs({
 		out: { type: 'string', default: join(ROOT, '.cache/pack-play') },
 		seed: { type: 'string', default: '7' },
 		'pack-seed': { type: 'string', default: 'sample' },
-		bundle: { type: 'string' },
+		project: { type: 'string' },
+		reward: { type: 'string', default: '3' },
 		portrait: { type: 'boolean', default: false },
 		chrome: { type: 'string' },
 	},
@@ -64,8 +69,7 @@ const CARDS = 5;
 const config = normalizeGameConfigDoc({
 	family: 'pack',
 	pack: {
-		// Nearly always the third reward, which spreads one pack over several rarities.
-		demoWeights: [0.01, 0.01, 10, 0.01, 0.01, 0.01],
+		demoWeights: Array.from({ length: 6 }, (_, i) => (i + 1 === Number(opt.reward) ? 10 : 0.01)),
 		tiers: [
 			{ id: 'core', name: 'Core', price: 5, color: '#69d7cc', tagline: 'Starter', cards: CARDS },
 			{ id: 'epic', name: 'Epic', price: 20, color: '#b49aff', tagline: 'Big swings', cards: 3 },
@@ -94,8 +98,9 @@ const starterBundle = async () => {
 		cinematics: PACK_STARTER_TIMELINES,
 	};
 };
-const bundle = opt.bundle
-	? JSON.parse(readFileSync(resolve(opt.bundle), 'utf8'))
+const project = opt.project && resolve(opt.project);
+const bundle = project
+	? JSON.parse(readFileSync(join(project, 'runtime.json'), 'utf8'))
 	: await starterBundle();
 for (const id of [PACK_COMPONENTS.card, PACK_COMPONENTS.wrapper])
 	verdict(`the bake ships ${id}, which only the flow places`, id in bundle.componentDefs);
@@ -103,6 +108,7 @@ for (const id of [PACK_COMPONENTS.card, PACK_COMPONENTS.wrapper])
 const work = mkdtempSync(join(tmpdir(), 'pack-play-'));
 const snapshot = join(work, 'snapshot');
 mkdirSync(join(snapshot, 'deploy'), { recursive: true });
+if (project) cpSync(join(project, 'deploy'), join(snapshot, 'deploy'), { recursive: true });
 writeFileSync(join(snapshot, 'runtime.json'), JSON.stringify({ ...bundle, config }));
 
 // Every page error, console line and request, recorded before the app's own code runs.
@@ -119,6 +125,12 @@ const HOOK = `(() => {
 			real(...args);
 		};
 	}
+	const heard = (window.__PK_HEARD__ = []);
+	const start = AudioBufferSourceNode.prototype.start;
+	AudioBufferSourceNode.prototype.start = function (...args) {
+		heard.push(this.buffer?.duration ?? 0);
+		return start.apply(this, args);
+	};
 	const fetch = window.fetch.bind(window);
 	window.fetch = (input, init) => {
 		wire.push(typeof input === 'string' ? input : (input.url ?? String(input)));
@@ -136,7 +148,8 @@ const snap = await serveSnapshot({
 	dir: snapshot,
 	name: 'Pack sample',
 	snapshotId: 'sample',
-	assetBase: `${server.origin}/${KEY}/`,
+	// The starter alone ships no file of its own.
+	...(project ? {} : { assetBase: `${server.origin}/${KEY}/` }),
 });
 const params = new URLSearchParams({
 	runtime: '1',
@@ -236,7 +249,9 @@ try {
 		await step(1);
 	}
 	await mouse('mouseReleased', tearX + 160, tearY);
-	await step(40);
+	await step(15);
+	await shot('tearing');
+	await step(20);
 	await shot('torn');
 
 	const alone = () => count(`${PACK_LAYERS.stage} + ${PACK_COMPONENTS.card}`);
@@ -244,7 +259,11 @@ try {
 	const fired = (trigger) => count(`▸ ${trigger}`);
 	for (let i = 1; i <= CARDS; i++) {
 		if (!(await until(async () => (await fired('reveal')) >= i, 12))) break;
-		await step(90);
+		await step(24);
+		await shot(`turning-${i}`);
+		await step(26);
+		await shot(`burst-${i}`);
+		await step(40);
 		await shot(`card-${i}`);
 	}
 	verdict('a swipe opens it, and its cards come out one at a time', (await alone()) === CARDS);
@@ -274,6 +293,8 @@ try {
 	);
 	await step(60);
 	await shot('collection');
+	const heard = await page.evaluate('window.__PK_HEARD__');
+	if (project) verdict('the opening is heard', heard.length >= CARDS * 3, heard);
 	const wire = (await page.evaluate('window.__PK_WIRE__')).filter(
 		(url) => /\/api\//.test(url) && !/\/api\/editor\/runtime/.test(url),
 	);

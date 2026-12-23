@@ -76,11 +76,15 @@ export function scaffoldLayoutDoc(
 	project: string,
 	gameType: string,
 	reference: LayoutDoc | undefined,
-): Pick<LayoutDoc, 'version' | 'projectKey' | 'gameType' | 'scenes'> {
+): Pick<LayoutDoc, 'version' | 'projectKey' | 'gameType' | 'scenes'> &
+	Partial<Pick<LayoutDoc, 'mainSizesMap'>> {
 	return {
 		version: 1,
 		projectKey: project,
 		gameType,
+		// A pack's screens are the project's own, laid out in the reference's box: the store's default
+		// boxes would draw them at another size.
+		...(gameType === 'pack' && reference ? { mainSizesMap: reference.mainSizesMap } : {}),
 		scenes: reference ? engineOwnedOnly(reference).scenes : [],
 	};
 }
@@ -436,14 +440,21 @@ export async function scaffoldProject(
 		await createEach(sampleComponents, (def) => saveComponent(structuredClone(def), project, null));
 	}
 	// A pack project owns its whole opening (pack-template S4): the components its screens place, and
-	// the timelines their states play. Create-only, each on its own, so a Re-scaffold fills a gap.
+	// the timelines their states play, with the sounds and effects those set off. Create-only, each on
+	// its own, so a Re-scaffold fills a gap.
 	if (gameType === 'pack') {
-		const [{ PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES }, { saveComponent }, timelines] =
-			await Promise.all([
-				import('engine-layout/pack-starter'),
-				import('./componentStorage'),
-				import('./cinematicStorage'),
-			]);
+		const [
+			{ PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES },
+			{ saveComponent },
+			timelines,
+			{ packStarterWrites },
+		] = await Promise.all([
+			import('engine-layout/pack-starter'),
+			import('./componentStorage'),
+			import('./cinematicStorage'),
+			import('./packStarterFiles'),
+		]);
+		await createEach(packStarterWrites(client, project), (write) => write());
 		await createEach(PACK_STARTER_COMPONENTS, (def) =>
 			saveComponent(structuredClone(def), project, null),
 		);
