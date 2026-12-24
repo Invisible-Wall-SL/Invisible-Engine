@@ -780,6 +780,91 @@ const LOADING_BAR_HEIGHT = 69.2;
 const LOADING_PERCENT_FONT_SIZE = 40;
 
 /**
+ * The params the coded `LoadingBar` part reads off the param context, shared by the two defs that
+ * mount it ({@link LOADING_INTRO_DEF}, {@link LOADING_BAR_DEF}). Three groups, in the order the
+ * part is built: the box, the three pictures stacked back to front inside it, and the number.
+ */
+const LOADING_BAR_PARAMS: ComponentParam[] = [
+	{
+		key: 'barWidth',
+		kind: 'number',
+		default: LOADING_BAR_WIDTH,
+		group: 'Bar size',
+		label: 'width',
+		help: 'How wide the whole bar is, in pixels. All three pictures are stretched to this width.',
+	},
+	{
+		key: 'barHeight',
+		kind: 'number',
+		default: LOADING_BAR_HEIGHT,
+		group: 'Bar size',
+		label: 'height',
+		help: 'How tall the whole bar is, in pixels. All three pictures are stretched to this height.',
+	},
+	{
+		key: 'imageBackground',
+		kind: 'image',
+		default: BUILTIN_REGION.progressBarTrack,
+		group: 'Bar art (back to front)',
+		label: '1 · empty bar (back)',
+		help: 'The empty bar. Always fully visible, behind the other two pictures.',
+	},
+	{
+		key: 'imageProgress',
+		kind: 'image',
+		default: BUILTIN_REGION.progressBarFill,
+		group: 'Bar art (back to front)',
+		label: '2 · fill (grows while loading)',
+		help: 'The full bar. It is revealed from left to right as the game loads, over the empty bar. Pick a picture that looks different from the empty bar, or the bar will not seem to move.',
+	},
+	{
+		key: 'imageFrame',
+		kind: 'image',
+		default: BUILTIN_REGION.progressBarFrame,
+		group: 'Bar art (back to front)',
+		label: '3 · frame (front)',
+		help: 'A border drawn over the empty bar and the fill. Always fully visible.',
+	},
+	{
+		key: 'showPercent',
+		kind: 'boolean',
+		default: true,
+		group: 'Percentage text',
+		label: 'show the percentage',
+		help: 'Draws the loaded percentage, such as 60%, in the middle of the bar.',
+	},
+	{
+		key: 'percentFill',
+		kind: 'color',
+		default: HUD_FILL,
+		group: 'Percentage text',
+		label: 'colour',
+	},
+	{
+		key: 'percentFontSize',
+		kind: 'number',
+		default: LOADING_PERCENT_FONT_SIZE,
+		group: 'Percentage text',
+		label: 'font size',
+	},
+	{
+		key: 'percentFontFamily',
+		kind: 'string',
+		default: HUD_FONT_FAMILY,
+		group: 'Percentage text',
+		label: 'font',
+	},
+	{
+		key: 'percentOffsetY',
+		kind: 'number',
+		default: 0,
+		group: 'Percentage text',
+		label: 'move down by',
+		help: 'Moves the number down from the middle of the bar, in pixels. A negative number moves it up. Use it to put the number under or above the bar.',
+	},
+];
+
+/**
  * The loading / intro SPLASH (the startup screen) as an editor-visible/editable
  * component — the loading-screen analogue of {@link FREE_SPIN_COUNTER_DEF} /
  * {@link INFO_BAR_DEF}: the coded `apps/lines` `LoadingScreen.svelte` splash content
@@ -841,63 +926,15 @@ export const LOADING_INTRO_DEF: ComponentDef = {
 				y: LOADING_BAR_Y,
 				anchor: { x: 0.5, y: 0 },
 				bind: { component: 'LoadingBar' },
-				// Editor-only placeholder: a tile sized to the coded bar. The game ignores
-				// `preview` and mounts the real `LoadingBar` (the live masked fill).
+				// Editor-only stand-in for a bar with every picture cleared; with art picked the
+				// editor draws it (the `LoadingBar` skin in `boundComponentCatalog`). The game
+				// ignores `preview` and mounts the real `LoadingBar` (the live masked fill).
 				preview: { w: LOADING_BAR_WIDTH, h: LOADING_BAR_HEIGHT, style: 'tile' },
 				children: [],
 			},
 		],
 	},
-	params: [
-		// Progress-bar geometry — forwarded through the param context to the bound
-		// `LoadingBar`, so resizing the bar is an editor edit (no code change).
-		{ key: 'barWidth', kind: 'number', default: LOADING_BAR_WIDTH, group: 'Progress bar' },
-		{ key: 'barHeight', kind: 'number', default: LOADING_BAR_HEIGHT, group: 'Progress bar' },
-		// The three bar frames (atlas region names) the bound `LoadingBar` draws: the
-		// empty track, the fill (masked to the progress), and the frame over both.
-		// Defaults match the coded splash; a game with different art overrides them.
-		{
-			key: 'imageBackground',
-			kind: 'image',
-			default: BUILTIN_REGION.progressBarTrack,
-			group: 'Progress bar',
-			label: 'track',
-		},
-		{
-			key: 'imageProgress',
-			kind: 'image',
-			default: BUILTIN_REGION.progressBarFill,
-			group: 'Progress bar',
-			label: 'fill',
-		},
-		{
-			key: 'imageFrame',
-			kind: 'image',
-			default: BUILTIN_REGION.progressBarFrame,
-			group: 'Progress bar',
-			label: 'frame',
-		},
-		// Percentage readout — drawn BY the bound `LoadingBar` (so it shares the bar's
-		// `{#if !loaded}` and can't drift/linger). Toggle + style, forwarded through the
-		// param context. `percentOffsetY` nudges it off the bar's vertical centre.
-		{ key: 'showPercent', kind: 'boolean', default: true, group: 'Percentage' },
-		{ key: 'percentFill', kind: 'color', default: HUD_FILL, group: 'Percentage', label: 'colour' },
-		{
-			key: 'percentFontSize',
-			kind: 'number',
-			default: LOADING_PERCENT_FONT_SIZE,
-			group: 'Percentage',
-			label: 'font size',
-		},
-		{
-			key: 'percentFontFamily',
-			kind: 'string',
-			default: HUD_FONT_FAMILY,
-			group: 'Percentage',
-			label: 'font',
-		},
-		{ key: 'percentOffsetY', kind: 'number', default: 0, group: 'Percentage', label: 'offset Y' },
-	],
+	params: LOADING_BAR_PARAMS,
 };
 
 /**
@@ -1332,58 +1369,15 @@ export const LOADING_BAR_DEF: ComponentDef = {
 				y: 0,
 				anchor: { x: 0.5, y: 0 },
 				bind: { component: 'LoadingBar' },
-				// Editor-only placeholder: a tile sized to the coded bar. The game ignores
-				// `preview` and mounts the real `LoadingBar` (the live masked fill).
+				// Editor-only stand-in for a bar with every picture cleared; with art picked the
+				// editor draws it (the `LoadingBar` skin in `boundComponentCatalog`). The game
+				// ignores `preview` and mounts the real `LoadingBar` (the live masked fill).
 				preview: { w: LOADING_BAR_WIDTH, h: LOADING_BAR_HEIGHT, style: 'tile' },
 				children: [],
 			},
 		],
 	},
-	params: [
-		// Progress-bar geometry — forwarded through the param context to the bound
-		// `LoadingBar` (mirrors {@link LOADING_INTRO_DEF}'s bar params).
-		{ key: 'barWidth', kind: 'number', default: LOADING_BAR_WIDTH, group: 'Progress bar' },
-		{ key: 'barHeight', kind: 'number', default: LOADING_BAR_HEIGHT, group: 'Progress bar' },
-		{
-			key: 'imageBackground',
-			kind: 'image',
-			default: BUILTIN_REGION.progressBarTrack,
-			group: 'Progress bar',
-			label: 'track',
-		},
-		{
-			key: 'imageProgress',
-			kind: 'image',
-			default: BUILTIN_REGION.progressBarFill,
-			group: 'Progress bar',
-			label: 'fill',
-		},
-		{
-			key: 'imageFrame',
-			kind: 'image',
-			default: BUILTIN_REGION.progressBarFrame,
-			group: 'Progress bar',
-			label: 'frame',
-		},
-		// Percentage readout — drawn BY the bound `LoadingBar` (shares its `{#if !loaded}`).
-		{ key: 'showPercent', kind: 'boolean', default: true, group: 'Percentage' },
-		{ key: 'percentFill', kind: 'color', default: HUD_FILL, group: 'Percentage', label: 'colour' },
-		{
-			key: 'percentFontSize',
-			kind: 'number',
-			default: LOADING_PERCENT_FONT_SIZE,
-			group: 'Percentage',
-			label: 'font size',
-		},
-		{
-			key: 'percentFontFamily',
-			kind: 'string',
-			default: HUD_FONT_FAMILY,
-			group: 'Percentage',
-			label: 'font',
-		},
-		{ key: 'percentOffsetY', kind: 'number', default: 0, group: 'Percentage', label: 'offset Y' },
-	],
+	params: LOADING_BAR_PARAMS,
 };
 
 /**

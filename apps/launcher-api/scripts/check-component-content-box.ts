@@ -24,6 +24,7 @@
  *  5. **A component that contains itself stops**: the box comes back finite, the nested copy at the
  *     placeholder the canvas draws for it.
  *  6. **The canvas measures a skinned part with the same helper** (source-scanned).
+ *  7. **A skin's `anchor` moves its frame**: the Loading Bar hangs from its top centre.
  */
 import { readFileSync } from 'node:fs';
 import {
@@ -314,6 +315,23 @@ const potWith = (id: string, partChildren: LayoutNode[]): ComponentDef => ({
 	check(
 		'EditorCanvas draws a skinned part at partSkinSize',
 		/const \{ width, height \} = partSkinSize\(skin, params\)/.test(canvas),
+	);
+}
+
+// Rule 7 — a skin with an `anchor` frames its art from that point: the Loading Bar hangs from its
+// top centre at the bar's size, where the game's coded part draws it.
+{
+	const map = new Map([['loadingBar', builtin('loadingBar')]]);
+	frames('a Loading Bar at its coded size', frame(instance('b', 'loadingBar'), map), {
+		l: -196.7,
+		t: 0,
+		r: 196.7,
+		b: 69.2,
+	});
+	frames(
+		'… and at the size the instance sets',
+		frame(instance('b', 'loadingBar', { params: { barWidth: 600, barHeight: 100 } }), map),
+		{ l: -300, t: 0, r: 300, b: 100 },
 	);
 }
 
