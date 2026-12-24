@@ -1,0 +1,14 @@
+{
+	"version": 1,
+	"family": "pack",
+	"providerName": "sample_provider",
+	"gameName": "Pack game",
+	"gameID": "sample_pack",
+	"rtp": 0,
+	"numReels": 0,
+	"numRows": [],
+	"betModes": {},
+	"paylines": {},
+	"symbols": {},
+	"paddingReels": {}
+}

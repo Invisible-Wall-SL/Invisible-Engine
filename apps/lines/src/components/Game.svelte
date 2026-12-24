@@ -377,6 +377,7 @@
 	import { Match3Input } from '../families/match3';
 	import { ArcadeBackdrop, ArcadeStage, drawsOwnBackdrop } from '../families/arcade';
 	import { CardTable, startCards } from '../families/card';
+	import { PackShop, startPacks } from '../families/pack';
 	import { arcadePerf } from '../game/arcadePerf';
 	import { gameMechanic } from '../game/mechanic';
 	import { lastFieldTick, qualityGate } from '../game/qualityGate';
@@ -852,6 +853,8 @@
 	const respinsBeforeBoard = () => stateHoldAndWin.active && !stateRespinBoard.counter.show;
 	// A card table's sources and actions, registered before the layout mounts (`cards.ts`).
 	if (mechanic.cardTable) onDestroy(startCards());
+	// A pack game's lists, values and actions, likewise (`packs.svelte.ts`).
+	if (mechanic.packs) onDestroy(startPacks());
 	registerComponentValues({
 		balance: valueSource(() => stateBet.balanceAmount, numberToCurrencyString),
 		win: valueSource(() => stateBet.winBookEventAmount, bookEventAmountToCurrencyString),
@@ -2828,6 +2831,8 @@
 				<MainContainer>
 					<CardTable scenes={editorDoc.scenes} />
 				</MainContainer>
+			{:else if mechanic.packs}
+				<PackShop />
 			{:else}
 				<MainContainer visible={basegameUp}>
 					<!-- ELEMENT FX on the reels: the reel stack's own container, aimed at as `reels` by a Flow

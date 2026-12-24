@@ -15,6 +15,7 @@ import { CARD_VOCAB } from './cards';
 import { CLUSTER_VOCAB } from './cluster';
 import { HOLD_AND_WIN_VOCAB } from './holdAndWin';
 import { MATCH3_VOCAB } from './match3';
+import { PACK_VOCAB } from './packs';
 import { SCATTER_VOCAB } from './scatter';
 import { WAYS_VOCAB } from './ways';
 
@@ -53,6 +54,7 @@ export const TEMPLATE_VOCABULARIES: Record<string, TemplateVocabulary> =
 		MATCH3_VOCAB,
 		ARCADE_VOCAB,
 		CARD_VOCAB,
+		PACK_VOCAB,
 	]);
 
 /**

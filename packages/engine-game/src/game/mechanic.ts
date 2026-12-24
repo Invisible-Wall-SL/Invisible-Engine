@@ -11,7 +11,7 @@ import { resolveFamily, resolveOutcome, type GameConfigDoc, type GameOutcome } f
  * results come from. Everything else (scenes, components, symbols, Flow) is data the shared runtime
  * already plays for every type.
  */
-export type MechanicId = 'reels' | 'match3' | 'arcade' | 'card';
+export type MechanicId = 'reels' | 'match3' | 'arcade' | 'card' | 'pack';
 
 export interface GameMechanic {
 	id: MechanicId;
@@ -39,6 +39,9 @@ export interface GameMechanic {
 	/** The game is a card duel (`card-games.md` §5.1): `<CardTable />` and its match driver stand in
 	 *  for the reel stack. */
 	cardTable: boolean;
+	/** The game opens packs of cards (`pack-template.md` §4): its shelf and its opening are screens and
+	 *  Flow, fed by the pack driver, and nothing stands in the reel stack's place. Set only for it. */
+	packs?: true;
 	/** The book events the mechanic adds to the shared runtime's union. */
 	bookEvents: readonly string[];
 	/** Why the runtime cannot play this mechanic yet, or `undefined` when it can. */
@@ -134,6 +137,20 @@ export const CARD_RULES_MECHANIC: GameMechanic = Object.freeze({
 });
 
 /**
+ * A pack-opening game (`pack-template.md` §4). The game server decides every opening, over its own
+ * wire (the demo mock until there is one), so it opens no slot session and shows no slot wallet.
+ */
+export const PACK_MECHANIC: GameMechanic = Object.freeze({
+	...REELS_MECHANIC,
+	id: 'pack',
+	spins: false,
+	bets: false,
+	rgsSession: false,
+	wallet: false,
+	packs: true,
+});
+
+/**
  * The mechanic a config plays as. An arcade game is decided by its rules (an RGS-decided one is the
  * optional P10.10), and a card game always is (card-games.md §9.1): the config validator refuses
  * either one decided by the RGS, and it is `unplayable`, which the boot refuses.
@@ -160,13 +177,7 @@ export function mechanicFor(doc: GameConfigDoc | null | undefined): GameMechanic
 					outcome: 'rgs',
 					unplayable: 'a card game is decided by its own rules, never by the RGS',
 				};
-	// A pack-opening game plays in its own runtime (`apps/pack-rip`, pack-template §4), never here.
-	if (family === 'pack')
-		return {
-			...REELS_MECHANIC,
-			spins: false,
-			unplayable: 'a pack game plays in the pack runtime, not in this one',
-		};
+	if (family === 'pack') return PACK_MECHANIC;
 	return REELS_MECHANIC;
 }
 

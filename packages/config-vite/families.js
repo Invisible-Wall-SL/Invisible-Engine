@@ -5,19 +5,15 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The families a build may leave out. `slot` is not one: every runtime carries the reel stack. */
-export const OPTIONAL_FAMILIES = Object.freeze(['match3', 'arcade', 'card']);
+export const OPTIONAL_FAMILIES = Object.freeze(['match3', 'arcade', 'card', 'pack']);
 
 /**
  * The families to compile in, from `PUBLIC_IE_FAMILIES`: a comma list of `match3`, `arcade`,
- * `card` (and `slot`, which is implied), or `all`. Unset is `all`, so every build that does not opt
+ * `card`, `pack` (and `slot`, which is implied), or `all`. Unset is `all`, so every build that does not opt
  * in ships what it shipped before the seams. Empty is unset too: a blank CI input or service
  * variable must never strip a release, so a slot-only build names `slot`. An unknown name throws:
  * a typo would otherwise quietly strip a family out of a release.
  */
-/** The families that play in a runtime of their own (`constants-shared/runtimes`), so no build of
- *  `apps/lines` carries or leaves them out: a pack game is `apps/pack-rip`. */
-export const OWN_RUNTIME_FAMILIES = Object.freeze(['pack']);
-
 export const compiledFamilies = (value = process.env.PUBLIC_IE_FAMILIES) => {
 	if (!value?.trim()) return ['slot', ...OPTIONAL_FAMILIES];
 	const names = value
@@ -42,9 +38,7 @@ export const compiledFamilies = (value = process.env.PUBLIC_IE_FAMILIES) => {
  */
 export const familyOfConfig = (config) => {
 	const family = config?.family;
-	return OPTIONAL_FAMILIES.includes(family) || OWN_RUNTIME_FAMILIES.includes(family)
-		? family
-		: 'slot';
+	return OPTIONAL_FAMILIES.includes(family) ? family : 'slot';
 };
 
 const ENGINE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -99,7 +93,7 @@ export const buildFamilies = ({
 	};
 };
 
-const SEAM = /(?:^|\/)families\/(match3|arcade|card)(?:\.ts)?$/;
+const SEAM = /(?:^|\/)families\/(match3|arcade|card|pack)(?:\.ts)?$/;
 
 /**
  * `PUBLIC_IE_3D=1`: the arcade play field is drawn in 3D (`docs/design/3d-games.md`), the build of
@@ -153,17 +147,17 @@ export const familySeams = (families, { view3d = false } = {}) => {
 const GAME_CONFIG_SRC = resolve(ENGINE_ROOT, 'packages/game-config/src');
 
 /**
- * Keep the own-runtime families' config code out of a shared-runtime build: `game-config`'s
- * `packGame` (a pack game's reader, validator and defaults) resolves to its stub
- * `game-config/src/off/packGame.ts`. The shared runtime never plays a pack game, so a slot game
- * would download that code for nothing.
+ * Keep a pack game's config code out of a build without packs: `game-config`'s `packGame` (its
+ * reader, validator and defaults) resolves to its stub `game-config/src/off/packGame.ts`, or a slot
+ * game would download that code for nothing. A seam of its own beside {@link familySeams}, because
+ * `game-config` reads the block in its own modules.
  */
-export const ownRuntimeSeams = () => ({
-	name: 'ie-own-runtime-seams',
+export const packConfigSeam = (families) => ({
+	name: 'ie-pack-config-seam',
 	enforce: 'pre',
 	resolveId(source, importer) {
-		if (!importer || !source.startsWith('.') || !/(?:^|\/)packGame(?:\.ts)?$/.test(source))
-			return null;
+		if (families.includes('pack') || !importer || !source.startsWith('.')) return null;
+		if (!/(?:^|\/)packGame(?:\.ts)?$/.test(source)) return null;
 		const target = resolve(dirname(importer.split('?')[0]), source).replace(/\.ts$/, '');
 		if (target !== join(GAME_CONFIG_SRC, 'packGame')) return null;
 		const stub = join(GAME_CONFIG_SRC, 'off/packGame.ts');

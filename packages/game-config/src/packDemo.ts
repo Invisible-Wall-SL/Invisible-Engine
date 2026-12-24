@@ -1,6 +1,5 @@
-import type { ResolvedPack } from 'game-config/src/packGame';
-
-import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './types';
+import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './packContract';
+import type { ResolvedPack } from './packGame';
 
 /**
  * A stand-in for the backend, with the rules of the backend brief: every opening draws ONE reward
@@ -28,7 +27,7 @@ export const mockTiers = (pack: ResolvedPack): MockTier[] =>
 		}))
 		.sort((x, y) => x.price - y.price);
 
-/** A card face from the database. Until it exists: the owner's three placeholder cards. */
+/** A card face from the database. Until it exists: placeholder cards, or ones with no picture. */
 export type CardFace = { id: string; name: string; image: string };
 
 export type Scenario = 'random' | 'single' | 'wild' | 'multi' | 'chain';

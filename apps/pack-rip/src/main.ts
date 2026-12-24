@@ -3,7 +3,7 @@ import { mount } from 'svelte';
 
 import App from './App.svelte';
 import { resolveConnection } from './connection';
-import { MockPackRipBackend } from './mockBackend';
+import { MockPackRipBackend } from 'game-config/src/packDemo';
 import { RgsPackRipBackend } from './rgsBackend';
 import { themeOf } from './theme';
 import ornithopter from './placeholders/ornithopter.jpg?url';

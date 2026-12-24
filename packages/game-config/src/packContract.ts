@@ -1,7 +1,8 @@
 /**
- * Pack Rip's front-end contract (docs/design/pack-rip.md). The backend owns the prize pool, the
- * outcome of every opening and the card database; the front end only shows what it is handed.
- * `mockBackend.ts` implements this until the real one exists.
+ * A pack game's front-end contract (docs/design/pack-rip.md): the live page and the `pack` family of
+ * the shared runtime both play it. The backend owns the prize pool, the outcome of every opening and
+ * the card database; the front end only shows what it is handed. `packDemo.ts` implements this until
+ * the real one exists.
  */
 
 /** One price tier of pack on the shelf. Amounts are in the currency's units, cents as decimals. */

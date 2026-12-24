@@ -193,7 +193,27 @@ export interface RunContext {
 // `{ trigger, input }` for the body (a function body sees no outer item/index).
 // ---------------------------------------------------------------------------
 
+/**
+ * What the function calls and spawns of a run last put out, by node then pin, read back by a data
+ * edge from them. Each iteration of a PARALLEL loop has its own, whose writes also reach its
+ * parent's: the iterations run the same nodes interleaved, so with one shared record every one of
+ * them would read the last one's spawned instance.
+ */
+class Outputs {
+	private readonly byNode = new Map<NodeId, Record<string, unknown>>();
+	constructor(private readonly parent?: Outputs) {}
+	set(id: NodeId, outputs: Record<string, unknown>): void {
+		this.byNode.set(id, outputs);
+		this.parent?.set(id, outputs);
+	}
+	get(id: NodeId): Record<string, unknown> | undefined {
+		return this.byNode.get(id) ?? this.parent?.get(id);
+	}
+}
+
 interface Scope {
+	/** The outputs of the parallel iteration this runs in; absent ⇒ the run's own. */
+	outputs?: Outputs;
 	/** The event payload that seeded this run (`$trigger.*` — read as the event's data-outs). */
 	trigger: Record<string, unknown>;
 	/** The dispatch context that seeded this run (`$context.*` — e.g. the surrounding `bookEvents`
@@ -227,10 +247,8 @@ const flattened = (graph: Graph): Graph => {
 
 class FlowInterpreter {
 	private readonly nodesById = new Map<NodeId, Node>();
-	/** Cached outputs per `functionCall` node id → { outputPinId: value }. */
-	private readonly callOutputs = new Map<NodeId, Record<string, unknown>>();
-	/** The last outputs of each `spawn` node this run → `{ instance, spawned }`. */
-	private readonly spawnOutputs = new Map<NodeId, { instance: unknown; spawned: boolean }>();
+	/** What this run's function calls and spawns last put out. */
+	private readonly outputs = new Outputs();
 	/** Each function's body FLATTENED of groups (§5.2), keyed by function id. */
 	private readonly fnBodies = new Map<FunctionId, Graph>();
 
@@ -649,7 +667,7 @@ class FlowInterpreter {
 								y: Number(this.resolveDataIn(graph, node.id, 'y', scope)),
 							};
 				const instance = this.ctx.env.spawn?.(node.layer, node.componentId, at);
-				this.spawnOutputs.set(node.id, { instance, spawned: instance !== undefined });
+				this.outputsOf(scope).set(node.id, { instance, spawned: instance !== undefined });
 				return this.nextExec(graph, node.id, 'exec');
 			}
 
@@ -732,14 +750,19 @@ class FlowInterpreter {
 	// `parallel` runs them concurrently. The `done` continuation is followed by the caller.
 	// -------------------------------------------------------------------------
 
+	private outputsOf(scope: Scope): Outputs {
+		return scope.outputs ?? this.outputs;
+	}
+
 	private async runForEach(graph: Graph, node: ForEachNode, scope: Scope): Promise<void> {
 		const list = this.resolveDataIn(graph, node.id, 'in', scope);
 		const items = Array.isArray(list) ? list : [];
-		const iterate = (item: unknown, index: number): Promise<void> =>
-			this.runExecChain(graph, node.id, 'body', { ...scope, item, index });
+		const iterate = (item: unknown, index: number, outputs = scope.outputs): Promise<void> =>
+			this.runExecChain(graph, node.id, 'body', { ...scope, item, index, outputs });
 
 		if (node.mode === 'parallel') {
-			await Promise.all(items.map((item, i) => iterate(item, i)));
+			const parent = this.outputsOf(scope);
+			await Promise.all(items.map((item, i) => iterate(item, i, new Outputs(parent))));
 		} else {
 			for (let i = 0; i < items.length; i++) await iterate(items[i], i);
 		}
@@ -758,7 +781,7 @@ class FlowInterpreter {
 	): Promise<void> {
 		const fn = this.ctx.library.functions.find((f) => f.id === node.ref);
 		if (!fn) {
-			this.callOutputs.set(node.id, {}); // unknown function → no outputs, parity-safe.
+			this.outputsOf(scope).set(node.id, {}); // unknown function → no outputs, parity-safe.
 			return;
 		}
 		// The GROUP-FLATTENED body (§5.2), indexed once in the ctor (falls back to the raw body).
@@ -772,7 +795,12 @@ class FlowInterpreter {
 			input[pin.id] = this.resolveDataIn(graph, node.id, pin.id, scope);
 		}
 
-		const bodyScope: Scope = { trigger: scope.trigger, context: scope.context, input };
+		const bodyScope: Scope = {
+			trigger: scope.trigger,
+			context: scope.context,
+			input,
+			outputs: scope.outputs,
+		};
 		const entry = body.nodes.find((n) => n.kind === 'functionEntry' && n.ref === fn.id);
 		if (entry) await this.execFrom(body, entry.id, 'exec', bodyScope);
 
@@ -785,7 +813,7 @@ class FlowInterpreter {
 				outputs[pin.id] = this.resolveDataIn(body, result.id, pin.id, bodyScope);
 			}
 		}
-		this.callOutputs.set(node.id, outputs);
+		this.outputsOf(scope).set(node.id, outputs);
 	}
 
 	// -------------------------------------------------------------------------
@@ -852,7 +880,7 @@ class FlowInterpreter {
 				return scope.input?.[from.pin];
 			case 'functionCall':
 				// The call already executed earlier in the exec order → read its cached output.
-				return this.callOutputs.get(from.node)?.[from.pin];
+				return this.outputsOf(scope).get(from.node)?.[from.pin];
 			case 'compute':
 				return this.evalCompute(graph, src, scope);
 			case 'showContainer': {
@@ -895,7 +923,7 @@ class FlowInterpreter {
 				return field ? scope.trigger[field.field] : undefined;
 			}
 			case 'spawn': {
-				const out = this.spawnOutputs.get(src.id);
+				const out = this.outputsOf(scope).get(src.id);
 				if (from.pin === SPAWN_INSTANCE_PIN) return out?.instance;
 				if (from.pin === 'spawned') return out?.spawned ?? false;
 				return undefined;

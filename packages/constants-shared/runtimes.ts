@@ -15,6 +15,8 @@ export const RUNTIMES = [
 	{ id: 'match3', family: 'match3', families: 'match3' },
 	{ id: 'arcade', family: 'arcade', families: 'arcade' },
 	{ id: 'card', family: 'card', families: 'card' },
+	// Released by dispatch only until a pack game is published (`docs/design/pack-template.md` S5).
+	{ id: 'pack', family: 'pack', families: 'pack', release: 'dispatch' },
 	// An arcade game whose play field is drawn in 3D (`docs/design/3d-games.md`): the arcade build
 	// with `PUBLIC_IE_3D=1`. After `arcade`, so an arcade game is published to `arcade` until its
 	// config asks for the 3D view. Released by dispatch only until a game plays it.
@@ -27,13 +29,6 @@ export const RUNTIMES = [
 	/** `'dispatch'`: a push to `main` does not release it; the "Runtime release" dispatch does. */
 	release?: 'dispatch';
 }[];
-
-/**
- * The families no runtime is released for yet, so a game of one is never published: `pack`, whose
- * runtime is still to build (`docs/design/pack-template.md` S2). Publish refuses it as
- * unplayable (`mechanicFor`) before it could fall back to the slot runtime.
- */
-export const FAMILIES_WITHOUT_RUNTIME: readonly GameFamily[] = ['pack'];
 
 export type RuntimeId = (typeof RUNTIMES)[number]['id'];
 

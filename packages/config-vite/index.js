@@ -15,7 +15,7 @@ import {
 	buildFamilies,
 	compiled3d,
 	familySeams,
-	ownRuntimeSeams,
+	packConfigSeam,
 } from './families.js';
 import { lazyChunks } from './lazyChunks.js';
 import { eagerPixiBoot, noWebGpuRenderer } from './pixiRenderers.js';
@@ -192,7 +192,7 @@ const sourcemap = () => (dev ? true : process.env.IE_SOURCEMAPS === 'hidden' ? '
 
 /**
  * The family set (`families.js`, `docs/design/phase-11.md` §2.2, §2.4): `PUBLIC_IE_FAMILIES`, else
- * the baked config's family, picks which of match-3, arcade and card this build carries, and
+ * the baked config's family, picks which of match-3, arcade, card and pack this build carries, and
  * `__IE_FAMILIES__` tells the boot, which refuses a config of a family the bundle lacks. Here, not
  * in `apps/lines`, so a game repo gets the same. `PUBLIC_IE_3D=1` (the `arcade3d` runtime) swaps
  * the arcade seam for its 3D view, and lets `IE_ART_TIER` take the 3D-only tiers (`artTierPin.js`).
@@ -206,6 +206,7 @@ const families = () => {
 	if (view3d) console.info('[config-vite] compiling the arcade play field in 3D (PUBLIC_IE_3D=1)');
 	return {
 		plugin: familySeams(list, { view3d }),
+		packConfig: packConfigSeam(list),
 		// The art-tier pin is parsed here, where the build knows whether it is 3D: a 3D build takes
 		// the model-only tiers (`quarter`, `ultra`), a 2D build refuses them (`artTierPin.js`).
 		define: { __IE_FAMILIES__: JSON.stringify(list), ...artTierDefine({ view3d }) },
@@ -267,7 +268,7 @@ export default () => {
 	return defineConfig({
 		plugins: [
 			familySet.plugin,
-			ownRuntimeSeams(),
+			familySet.packConfig,
 			noWebGpuRenderer(),
 			eagerPixiBoot(),
 			terserClient(),

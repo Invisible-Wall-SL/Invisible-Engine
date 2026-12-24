@@ -730,6 +730,10 @@ export const REPEATER_SOURCE_CATALOG: string[] = [
 	'infoPaytable',
 	'infoPaylines',
 	'infoBlocks:rules',
+	'packShelf',
+	'packCards',
+	'wonPacks',
+	'packCollection',
 ];
 
 /** Friendly DISPLAY labels for {@link REPEATER_SOURCE_CATALOG} — the stored value stays the stable
@@ -743,6 +747,10 @@ export const REPEATER_SOURCE_LABELS: Record<string, string> = {
 	infoPaytable: 'info — paytable (one per paying symbol)',
 	infoPaylines: 'info — paylines (one per line)',
 	'infoBlocks:rules': 'info — the GAME RULES page’s blocks (infoBlocks:<page id> for another page)',
+	packShelf: 'pack game — the packs on the shelf',
+	packCards: 'pack game — the cards of the open pack',
+	wonPacks: 'pack game — the packs won and not opened',
+	packCollection: 'pack game — the cards kept',
 };
 
 /**

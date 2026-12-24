@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compiled3d, compiledFamilies, familySeams, ownRuntimeSeams } from './families.js';
+import { compiled3d, compiledFamilies, familySeams, packConfigSeam } from './families.js';
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -19,15 +19,10 @@ const check = (name, ok, detail = '') => {
 const same = (name, got, want) =>
 	check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)}`);
 
-const ALL = ['slot', 'match3', 'arcade', 'card'];
+const ALL = ['slot', 'match3', 'arcade', 'card', 'pack'];
 same('unset ⇒ all', compiledFamilies(undefined), ALL);
 same('all ⇒ all', compiledFamilies('all'), ALL);
-same('empty ⇒ every family (a blank variable is unset)', compiledFamilies(' '), [
-	'slot',
-	'match3',
-	'arcade',
-	'card',
-]);
+same('empty ⇒ every family (a blank variable is unset)', compiledFamilies(' '), ALL);
 same('slot ⇒ slot only', compiledFamilies('slot'), ['slot']);
 same('slot ⇒ slot only', compiledFamilies('slot'), ['slot']);
 same('a list keeps its families, slot implied', compiledFamilies(' card , match3'), [
@@ -48,7 +43,7 @@ const resolveIn = (families, source, importer) => familySeams(families).resolveI
 
 const game = join(LINES_SRC, 'components/Game.svelte');
 const layout = join(LINES_SRC, 'routes/+layout.ts');
-for (const family of ['match3', 'arcade', 'card']) {
+for (const family of ['match3', 'arcade', 'card', 'pack']) {
 	same(
 		`slot-only: ${family}'s seam ⇒ its stub`,
 		resolveIn(['slot'], `../families/${family}`, game),
@@ -68,10 +63,10 @@ same(
 );
 same('a bare package name is left alone', resolveIn(['slot'], 'families/match3', game), null);
 
-// A pack game plays in its own runtime, so no shared-runtime build carries its config code.
+// A build without packs carries none of a pack game's config code; the pack runtime keeps it.
 const CONFIG_SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../game-config/src');
 const packStub = join(CONFIG_SRC, 'off/packGame.ts').replace(/\\/g, '/');
-const own = (source, importer) => ownRuntimeSeams().resolveId(source, importer);
+const own = (source, importer) => packConfigSeam(['slot', 'card']).resolveId(source, importer);
 same(
 	"game-config's pack code ⇒ its stub",
 	own('./packGame', join(CONFIG_SRC, 'normalize.ts')),
@@ -85,6 +80,11 @@ same(
 same(
 	'…but not from the stub itself',
 	own('../packGame', join(CONFIG_SRC, 'off/packGame.ts')),
+	null,
+);
+same(
+	'a build with packs keeps it',
+	packConfigSeam(['slot', 'pack']).resolveId('./packGame', join(CONFIG_SRC, 'normalize.ts')),
 	null,
 );
 same('another module of that name is left alone', own('./packGame', game), null);

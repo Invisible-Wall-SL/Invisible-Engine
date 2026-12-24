@@ -53,7 +53,7 @@ on:
         # check:runtime-choice fails otherwise.
         description: 'Runtime id to publish (the family it plays: lines = every slot kind)'
         type: choice
-        options: [lines, match3, arcade, card, arcade3d]
+        options: [lines, match3, arcade, card, pack, arcade3d]
         default: lines
         required: true
       refresh:

@@ -99,6 +99,14 @@ export {
 	type CardDriverState,
 	type CardPresenter,
 } from './src/game/cardDriver';
+export {
+	createPackDriver,
+	initialPackDriverState,
+	type PackCardView,
+	type PackDriver,
+	type PackDriverState,
+	type PackView,
+} from './src/game/packDriver';
 export { createCardSession, DEVICE, PLAYER, type CardSession } from './src/game/cardSession';
 export {
 	createMatch3Driver,
