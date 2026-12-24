@@ -1006,7 +1006,7 @@ focus (click the stage first); on a focused button, tile or tab they press it or
 | Arrows                       | Nudge the selected top-level nodes 1 px; `Shift` = 10 px (Design only)                     |
 | `Tab`                        | Toggle Design / Animate                                                                    |
 | `Shift+/`                    | The shortcut sheet                                                                         |
-| `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` | Undo, redo (Screens, Design)                                                               |
+| `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` | Undo, redo (Screens, Design; on the Components side also the State machine tab)            |
 | `Ctrl/⌘+C / X / V / D`       | Copy, cut, paste, duplicate (Screens, Design)                                              |
 | `Delete`                     | Delete the selection (locked nodes stay)                                                   |
 | `V` `B` `E` `G` `I`          | With a tilemap selected: Move, Brush, Erase, Fill, Pick ([Tilemap](#tilemap-arcade-level)) |
