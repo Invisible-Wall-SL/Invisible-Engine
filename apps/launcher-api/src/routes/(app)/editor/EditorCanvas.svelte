@@ -24,6 +24,7 @@
 		instancePreviewRigBundle,
 		coversBackgroundWindow,
 		isBackgroundCoverKind,
+		isPlacedInstance,
 		isCoverFitKind,
 		keyableElementFxEntries,
 		tapOverlayDim,
@@ -742,8 +743,11 @@
 			if (isBackgroundCoverKind(node)) {
 				return backgroundTransform(node, t);
 			}
+			// A component taken off the window fill (`coverFit: false`) is placed in the layout's
+			// design box, which this frame IS (`frameSize` = `resolveBucketBox`), so its authored
+			// transform is already the framed one and `writeXY` / `writeScale` store it as is.
 			// Everything ELSE on a background screen (a text label, a bare container) does
-			// NOT cover — and the game draws it at RAW WINDOW pixels: `LayoutScene` wraps only
+			// NOT cover either — and the game draws it at RAW WINDOW pixels: `LayoutScene` wraps only
 			// `game`/`standard` in a `<MainContainer>`, and `anchoredPosition` returns x/y verbatim
 			// for this space. Without this branch such a node fell through to the game-space
 			// mapping below, so the editor drew it main-box-mapped (a different spot AND a
@@ -6345,6 +6349,9 @@
 	 * runtime reads one `coverBox` — so authoring in Portrait must not silently re-bake the
 	 * value every bucket shares. Written silently (no `onDirty`): it rides along on the next
 	 * save rather than making a bucket switch look like an edit.
+	 *
+	 * An instance taken off the fill (`coverFit: false`) keeps its last box, which the game ignores
+	 * until the fill is ticked again: that may happen on a tab that cannot measure one.
 	 */
 	$effect(() => {
 		void scenes;
@@ -6358,7 +6365,7 @@
 		for (const sc of scenes) {
 			if (sc.space !== 'background') continue;
 			for (const n of sc.nodes) {
-				if (n.kind !== 'componentInstance') continue;
+				if (n.kind !== 'componentInstance' || isPlacedInstance(n)) continue;
 				const box = boxOf(n, resolveTransform(n, layoutType));
 				// `nodeBox`'s generic 160x100 is "could not measure", not a real union — baking it
 				// would pin the overlay to a wrong box FOREVER, which is worse than the fallback.

@@ -66,6 +66,7 @@
 	import InlineImageText from './InlineImageText.svelte';
 	import {
 		anchoredPosition,
+		frameInDesignBox,
 		resolveOverrideTextStyle,
 		resolveTransform,
 		stableTransform,
@@ -84,6 +85,7 @@
 		coversBackgroundWindow,
 		isCoverArtKind,
 		isCoverFitKind,
+		isPlacedInstance,
 	} from './coverTransform';
 	import { componentDesignSize } from './componentDesignSize';
 	import { spriteBoxFitSize } from './spriteBoxFit';
@@ -464,16 +466,16 @@
 	);
 	const gameFrame = $derived.by(() => {
 		if (!gameFrameOverlay) return undefined;
-		const ml = layoutContext.stateLayoutDerived.mainLayout();
-		return {
-			x: ml.x + ml.scale * (transform.x - ml.width / 2),
-			y: ml.y + ml.scale * (transform.y - ml.height / 2),
-			scale: {
-				x: (transform.scale?.x ?? 1) * ml.scale,
-				y: (transform.scale?.y ?? 1) * ml.scale,
-			},
-		};
+		return frameInDesignBox(transform, layoutContext.stateLayoutDerived.mainLayout());
 	});
+	// A componentInstance straight on a `background` screen that does not fill the window
+	// (`coverFit: false`): placed in the layout's design box, the frame the editor shows it in, so it
+	// lands and scales the same on a phone as on a desktop. A nested one sits in its parent's space.
+	const placedFrame = $derived(
+		space === 'background' && !nested && isPlacedInstance(node)
+			? frameInDesignBox(transform, layoutContext.stateLayoutDerived.mainLayoutStandard())
+			: undefined,
+	);
 
 	// `background`-space sprites/rig cover- or contain-fit the canvas, driven by the
 	// SAME canonical doc readers the editor preview uses (`backgroundCoverScale` =
@@ -692,10 +694,11 @@
 	// container. Sprite child sizes come from the loaded texture store (mirroring
 	// `bgTexture`); a not-yet-loaded child is skipped (the box grows as assets resolve).
 	// Gated on `isBackground && kind==='componentInstance'` AND a resolved box, so every
-	// other placement (and every existing doc — none has a background instance) keeps its
-	// authored transform byte-identically.
+	// other placement keeps its authored transform byte-identically. An instance taken off the
+	// fill (`coverFit: false`) is placed instead — see `placedFrame`.
 	const bgComponent = $derived.by(() => {
 		if (!isBackground || node.kind !== 'componentInstance') return undefined;
+		if (!coversBackgroundWindow(node, !nested)) return undefined;
 		// The editor's BAKED union (`node.coverBox`) is preferred over the walk below, because
 		// the walk CANNOT see most of what the editor measured: its `intrinsic` sizes only a
 		// sprite, so every rig / text / flipbook / nested-instance child is skipped, and a
@@ -737,6 +740,7 @@
 		if (!box) return undefined;
 		return coverBoxTransform(box);
 	});
+	const instanceFrame = $derived(gameFrame ?? placedFrame ?? bgComponent);
 
 	// Param threading (§13.2 / Phase B1) — TEXT branch only. When this text node
 	// renders inside a `componentInstance` expansion that provides params, a
@@ -1422,12 +1426,13 @@
 				scale) from the component's computed design box, replacing the authored x/y/
 				scale — mirroring the sprite/rig `bg` path. Outside background space, or until
 				the design box resolves, `bgComponent` is undefined ⇒ the authored transform is
-				used verbatim (byte-identical parity).
+				used verbatim (byte-identical parity). With `coverFit: false` it is placed in the
+				layout's design box instead (`placedFrame`).
 			-->
 			<Container
-				x={gameFrame ? gameFrame.x : bgComponent ? bgComponent.x : posX}
-				y={gameFrame ? gameFrame.y : bgComponent ? bgComponent.y : posY}
-				scale={gameFrame ? gameFrame.scale : bgComponent ? bgComponent.scale : transform.scale}
+				x={instanceFrame ? instanceFrame.x : posX}
+				y={instanceFrame ? instanceFrame.y : posY}
+				scale={instanceFrame ? instanceFrame.scale : transform.scale}
 				rotation={transform.rotation}
 				alpha={transform.alpha}
 				zIndex={transform.zIndex}

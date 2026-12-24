@@ -70,6 +70,7 @@
 	import { BASE_GAME_MODE, builtinGameModes, holdAndWinModeDecl } from 'game-config';
 	import { SPAWN_DEFAULT_CAP } from 'constants-shared/spawn';
 	import { newPathNode } from '$lib/editor/pathNodeEdit';
+	import { spawnsPlaced } from '$lib/editor/placedInstance';
 	import { newTilemapAt } from '$lib/editor/tilemapEdit';
 	import { sceneMirrored, sceneProjection } from 'engine-layout';
 	import {
@@ -1018,7 +1019,8 @@
 
 	/** Drop a `componentInstance` of `def` into the active SCENE at frame centre. */
 	function placeComponentInstance(def: ComponentDef): void {
-		const main = mainSizesMap[currentLayoutType];
+		// A background screen places in the frame's own box, not the game's main box.
+		const main = activeScene?.space === 'background' ? frameSize : mainSizesMap[currentLayoutType];
 		const node: ComponentInstanceNode = {
 			id: 'n_' + Math.random().toString(36).slice(2, 10),
 			kind: 'componentInstance',
@@ -1421,6 +1423,7 @@
 	function onSpawn(node: LayoutNode): void {
 		const next = scenes.slice();
 		const sc = next[activeSceneIdx];
+		if (spawnsPlaced(node, sc.space)) node.coverFit = false;
 		next[activeSceneIdx] = { ...sc, nodes: [...sc.nodes, node] };
 		scenes = next;
 		markDirty();
@@ -4422,6 +4425,11 @@
 						sceneRigNodes={activeSceneRigNodes}
 						projectGameName={data.gameName}
 						isBackgroundCover={isBackgroundCoverSelected}
+						windowFillFrame={activeScene?.space === 'background' &&
+						selectedNode?.kind === 'componentInstance' &&
+						activeScene.nodes.some((n) => n.id === selectedNode.id)
+							? frameSize
+							: undefined}
 						{rigMeta}
 						spines={data.assets.spines}
 						{componentDefs}

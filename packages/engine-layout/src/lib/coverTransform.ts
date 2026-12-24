@@ -234,22 +234,33 @@ export function backgroundFit(node: BackgroundCoverNode, layoutType?: string): C
  *
  * A `componentInstance` covers as a composed unit and is deliberately NOT here: it has no single
  * piece of art to measure (its size is the union of its children) and it covers only in
- * `background` space, never through the `coverFit` opt-in.
+ * `background` space, never through the `coverFit` opt-in (there `coverFit: false` opts it OUT).
  */
 export function isCoverFitKind(node: { kind: string }): boolean {
 	return node.kind === 'sprite' || node.kind === 'spine' || node.kind === 'flipbook';
 }
 
 /**
+ * A `componentInstance` its author took off the window fill (`coverFit: false`): on a `background`
+ * screen it is PLACED by its own x / y / scale in the layout's design box. Only an explicit `false`
+ * counts, so an instance that never set the field covers as it always has.
+ */
+export function isPlacedInstance(node: { kind: string; coverFit?: boolean }): boolean {
+	return node.kind === 'componentInstance' && node.coverFit === false;
+}
+
+/**
  * Node kinds that cover the window on a `background` screen — the {@link isCoverFitKind} art, a
- * `componentInstance` as one composed unit, and a flat `rect`, measured from its own width × height
- * (it has no texture). Everything else there (text, a bare container) is placed at raw window
- * pixels. A `rect` is background-only, like the instance: it never covers through `coverFit`.
+ * `componentInstance` as one composed unit (unless it is a {@link isPlacedInstance}), and a flat
+ * `rect`, measured from its own width × height (it has no texture). Everything else there (text, a
+ * bare container) is placed at raw window pixels. A `rect` is background-only, like the instance: it
+ * never covers through `coverFit`.
  *
  * The editor's top-level framing (`EditorCanvas.nodeTransform`) reads this; the selection and
  * Properties gates read {@link coversBackgroundWindow}, which adds the rect's nesting rule.
  */
-export function isBackgroundCoverKind(node: { kind: string }): boolean {
+export function isBackgroundCoverKind(node: { kind: string; coverFit?: boolean }): boolean {
+	if (isPlacedInstance(node)) return false;
 	return isCoverFitKind(node) || node.kind === 'componentInstance' || node.kind === 'rect';
 }
 
@@ -261,7 +272,10 @@ export function isBackgroundCoverKind(node: { kind: string }): boolean {
  * (`LayoutNodeView`'s `rectCover`) and the editor gates (`isBackgroundCover`, the Background
  * section), so the two cannot disagree about which rect covers.
  */
-export function coversBackgroundWindow(node: { kind: string }, topLevel: boolean): boolean {
+export function coversBackgroundWindow(
+	node: { kind: string; coverFit?: boolean },
+	topLevel: boolean,
+): boolean {
 	return isBackgroundCoverKind(node) && (topLevel || node.kind !== 'rect');
 }
 

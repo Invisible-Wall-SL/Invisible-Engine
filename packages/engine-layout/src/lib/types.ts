@@ -207,9 +207,15 @@ interface BaseNode {
 	 * stretch), but WITHOUT the always-on persistent-background mounting of
 	 * `Scene.space === 'background'`. So a flow screen (free-spin intro, etc.) can host a
 	 * full-screen stretched animation that the flow still shows/hides. Orthogonal to
-	 * `background` space (a `coverFit` node is NOT persistent). Ignored for a
-	 * `background`-space node (that already covers) and for every other kind. Additive —
-	 * absent = today's authored transform (parity).
+	 * `background` space (a `coverFit` node is NOT persistent). Ignored for every other kind
+	 * there, and for a `background`-space node (that already covers), with one exception:
+	 *
+	 * an explicit `false` on a `componentInstance` straight on a `background` screen takes it OFF
+	 * the window fill (`isPlacedInstance`). It is then PLACED: x / y / scale / rotation, with their
+	 * per-layout overrides, are read in the layout's design box, fitted and centred in the window
+	 * (`frameInDesignBox`). Absent (or `true`) there = it covers the window.
+	 *
+	 * Additive — absent = as before the field existed (parity).
 	 */
 	coverFit?: boolean;
 	/**
@@ -1610,7 +1616,8 @@ export interface Scene {
 	 *   free non-uniform stretch on top. Covers a background image, rig or flipbook
 	 *   clip, a componentInstance as one composed unit and a flat rect by its own
 	 *   width × height (`isBackgroundCoverKind`); text and a bare container are placed
-	 *   at raw window pixels. Animated multi-state crossfade stays coded.
+	 *   at raw window pixels, and a componentInstance with {@link BaseNode.coverFit}
+	 *   `false` is placed in the layout's design box. Animated multi-state crossfade stays coded.
 	 * Additive — absent = `game`.
 	 */
 	space?: 'game' | 'standard' | 'canvas' | 'background';

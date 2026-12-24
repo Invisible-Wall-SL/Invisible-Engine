@@ -257,6 +257,7 @@
 		"check:tool-relay-token": "tsx --tsconfig tsconfig.scripts.json scripts/check-tool-relay-token.ts",
 		"check:profiler": "tsx --tsconfig tsconfig.scripts.json scripts/check-profiler.ts",
 		"check:scene-mode-role": "tsx --tsconfig tsconfig.scripts.json scripts/check-scene-mode-role.ts",
+		"check:placed-instance": "tsx --tsconfig tsconfig.scripts.json scripts/check-placed-instance.ts",
 		"check:scene-scale-with-window": "tsx --tsconfig tsconfig.scripts.json scripts/check-scene-scale-with-window.ts",
 		"check:hud-menu-pins": "tsx --tsconfig tsconfig.scripts.json scripts/check-hud-menu-pins.ts",
 		"check:buy-confirm-stand-in-pins": "tsx --tsconfig tsconfig.scripts.json scripts/check-buy-confirm-stand-in-pins.ts",
