@@ -54,6 +54,11 @@ unknown until one render is looked at.
 
 ## Recent changes
 
+- 2026-12-24 — **Send to Atlas Maker button** (Picture card). The owner posed a dummy with the left
+  side bar hidden, found Save greyed out and no way to send the pose: Save is only enabled once the
+  pose is a named project pose, and the "+" that names it is in the left side bar. The button names
+  or updates the pose on the stage, saves and publishes in one click, and says where to pick it.
+  Checked on the real page in a harness with the left bar hidden (new pose, unchanged, changed).
 - 2026-12-23 — **P2 built** (owner: "non vedo nessuna integrazione con comfyUI o atlas maker").
   Checked without a GPU: the page published pictures in a harness with the network mocked (a pose
   with no picture at load, a changed pose after Save, a stale picture deleted); the Atlas Maker ran
