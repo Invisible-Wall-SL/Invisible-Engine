@@ -6,6 +6,11 @@
 
 <script lang="ts">
 	import InfoTip from '$lib/ui/InfoTip.svelte';
+	import {
+		progressPreview,
+		setProgressPreview,
+		toggleProgressPreviewPlay,
+	} from './progressPreview.client.svelte';
 	import { resolve } from '$app/paths';
 	import ColorField from '$lib/ColorField.svelte';
 	import ArtBoundsEditor from './ArtBoundsEditor.svelte';
@@ -98,6 +103,7 @@
 		lightOrderThresholds,
 		potPieces,
 		POT_PIECE_LIGHT_PARAM,
+		componentHostsProgressPart,
 	} from 'engine-layout';
 	import { SPIN_OPTIONS_DEFAULT, SPIN_OPTIONS_FAST } from 'engine-game/src/game/spinOptions';
 	import { onMount, type Snippet } from 'svelte';
@@ -2977,7 +2983,10 @@
 
 			{#snippet projectDefaultField(p: ComponentParam)}
 				<label class="field wide">
-					<span>{p.label ?? p.key}</span>
+					<span
+						>{p.label ?? p.key}{#if p.help}
+							<InfoTip alignEnd>{p.help}</InfoTip>{/if}</span
+					>
 					{#if p.key === 'action'}
 						<!-- Like the instance panel: ALWAYS the live action catalog + labels, never the
 						     param's baked `options` (an old def froze a stale list). -->
@@ -3307,7 +3316,10 @@
 				</p>
 				{#snippet paramField(p: ComponentParam)}
 					<label class="field wide">
-						<span>{p.label ?? `${p.key} (${p.kind})`}</span>
+						<span
+							>{p.label ?? `${p.key} (${p.kind})`}{#if p.help}
+								<InfoTip alignEnd>{p.help}</InfoTip>{/if}</span
+						>
 						{#if p.key === 'action'}
 							<!-- `action` ALWAYS renders from the LIVE catalog + labels, never the
 							param's baked `options`. A pinned button def snapshots
@@ -3346,6 +3358,7 @@
 							<input
 								type="number"
 								value={(instanceParamValue(node, p.key) as number) ?? ''}
+								placeholder={typeof p.default === 'number' ? String(p.default) : ''}
 								oninput={(e) =>
 									onSetInstanceParam?.(
 										p.key,
@@ -3374,6 +3387,9 @@
 								sheets={pickSheets}
 								value={(instanceParamValue(node, p.key) as string) ?? ''}
 								scoped
+								placeholder={typeof p.default === 'string' && p.default
+									? `(default: ${p.default})`
+									: undefined}
 								onSelect={(region) => onSetInstanceParam?.(p.key, region || undefined)}
 							/>
 						{:else if p.kind === 'spine'}
@@ -3620,6 +3636,33 @@
 						This component declares no author-set params (engine-provided params are fed at
 						runtime).
 					</p>
+				{/if}
+				{#if instanceComponent && componentHostsProgressPart(instanceComponent)}
+					<div class="progress-preview">
+						<span class="progress-preview-title"
+							>Test the fill <InfoTip alignEnd
+								>Fills the bar on the stage so you can check its art and percentage. It only changes
+								what the editor shows: in the game the bar follows the real loading.</InfoTip
+							></span
+						>
+						<button
+							type="button"
+							class="progress-preview-play"
+							title={progressPreview.playing ? 'Stop' : 'Play the bar from empty to full'}
+							aria-label={progressPreview.playing ? 'Stop' : 'Play the bar from empty to full'}
+							onclick={toggleProgressPreviewPlay}>{progressPreview.playing ? '■' : '▶'}</button
+						>
+						<input
+							type="range"
+							min="0"
+							max="100"
+							step="1"
+							aria-label="Loaded percentage shown on the stage"
+							value={Math.round(progressPreview.share * 100)}
+							oninput={(e) => setProgressPreview(e.currentTarget.valueAsNumber / 100)}
+						/>
+						<span class="progress-preview-value">{Math.round(progressPreview.share * 100)}%</span>
+					</div>
 				{/if}
 				{#if instanceRigNodes.length > 0}
 					<details class="param-group" open>
@@ -7065,6 +7108,40 @@
 	}
 	.cue-row .param-remove {
 		margin-left: auto;
+	}
+	.progress-preview {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 6px 0;
+		padding: 6px;
+		border: 1px solid #2f5d57;
+		border-radius: 4px;
+		font-size: 12px;
+		color: #c8c8d0;
+	}
+	.progress-preview-title {
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.progress-preview input[type='range'] {
+		flex: 1;
+		min-width: 0;
+	}
+	.progress-preview-play {
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border: 1px solid #2a2a33;
+		border-radius: 4px;
+		background: #1c1c24;
+		color: #7ee0c0;
+		cursor: pointer;
+	}
+	.progress-preview-value {
+		width: 36px;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
 	}
 	.param-group {
 		border: 1px solid #2a2a33;

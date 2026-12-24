@@ -1714,6 +1714,24 @@ The tileset's frames, autotile frames included, ship with the game's art export,
 do. The engine design is in [game families §4.4](../design/game-families.md) and
 [phase 11 §3](../design/phase-11.md) (P11.4).
 
+### The Loading Bar
+
+Select a placed **Loading Bar** (or **Loading / Intro**) and its **Params** read in the order the
+bar is built:
+
+- **Bar size** — **width** and **height** of the whole bar. All three pictures stretch to this box.
+- **Bar art (back to front)** — **1 · empty bar (back)** is always fully visible; **2 · fill (grows
+  while loading)** is revealed from left to right over it as the game loads; **3 · frame (front)**
+  is drawn over both. A picture left unpicked uses the engine's built-in one, named in the picker.
+  Pick a fill that looks different from the empty bar, or the bar will not seem to move.
+- **Percentage text** — show it or not, its colour, font and size, and **move down by** to put the
+  number under (or, negative, above) the bar instead of in its middle.
+
+The stage draws the bar with its real art at its real size. **Test the fill**, under the params,
+fills it there: drag the slider to any percentage, or press **▶** to play it from empty to full
+once. It changes only what the editor shows — in the game the bar follows the real loading, and
+hides when loading ends.
+
 ### 5. Author across device layouts
 
 The **layoutType** pills (`desktop · tablet · landscape · portrait`) switch which

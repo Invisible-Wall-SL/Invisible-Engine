@@ -1044,7 +1044,8 @@ function componentInstanceContentBox(
 /**
  * Local-space content box of a container that draws its children: a plain group, or a coded part
  * showing its skin (`isPartSkinned` — the author's nodes inside it, or art picked on the instance),
- * which draws its picked layers centred on it and its nodes in place of the stand-in chip. The
+ * which draws its picked layers about its origin (centred, or at the skin's `anchor`) and its nodes
+ * in place of the stand-in chip. The
  * runtime's `componentDesignSize` measures a container the same way. Null for a bound part still
  * drawing its chip, and for one that measured nothing — both keep their own box.
  */
@@ -1060,8 +1061,11 @@ function containerContentBox(
 	if (node.bind && !(skin && isPartSkinned(node, skin, params))) return null;
 	const extent = emptyExtent();
 	const art = skin ? ctx.naturalSize(node, rigBundle, params) : null;
-	if (art && art.w > 0 && art.h > 0)
-		growExtent(extent, -art.w / 2, -art.h / 2, art.w / 2, art.h / 2);
+	if (art && art.w > 0 && art.h > 0) {
+		const left = -art.w * (skin?.anchor?.x ?? 0.5);
+		const top = -art.h * (skin?.anchor?.y ?? 0.5);
+		growExtent(extent, left, top, left + art.w, top + art.h);
+	}
 	unionChildBoxes(extent, node.children, ctx, depth, stack, params, rigBundle);
 	return extentBox(extent);
 }

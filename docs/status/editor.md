@@ -170,6 +170,19 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+- 2026-12-24 — **The Loading Bar draws its art on the stage and can be tested** (owner: "the art
+  placed in the properties is not showing up … can't be tested"). The coded `LoadingBar` part now
+  declares a skin in `boundComponentCatalog` (track, fill, frame at `barWidth` × `barHeight`), so
+  the canvas draws it through `drawPartSkin` in place of the dark tile, and the selection box
+  follows the bar's size. Three additions to `PartSkinBinding`: `anchor` (the bar hangs from its
+  top centre), a layer's fixed `direction`, and `progress` (the percentage readout, and the fill
+  following the editor's progress preview). **Test the fill** in Properties (slider + ▶,
+  `progressPreview.client.svelte.ts`, editor view state only) drives it. The params are regrouped
+  and renamed (**Bar size** / **Bar art (back to front)** / **Percentage text**; keys unchanged),
+  and `ComponentParam.help` adds a hover tip on a param's label. An unset number or image param
+  shows its default. In game the bar's sprites now fall back to the bare frame name when the
+  scoped key is not loaded. Browser-verified on a local launcher with the built-in art only (no
+  project atlas there). Gate: `check:component-content-box` rule 7.
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md):** the "Load scenes"
   picker no longer offers a `bookOf` kind; **Book of Borut (reference)** is an import-only reference
   set whose layout is `lines` (`referenceLoadsAs(setId)`), and the `bookOf` slot template is
