@@ -2397,6 +2397,11 @@ export interface ComponentParam {
 	 */
 	label?: string;
 	/**
+	 * Editor-only: one or two sentences saying what the param is for, shown as a tooltip on its
+	 * label wherever the param is set.
+	 */
+	help?: string;
+	/**
 	 * Closed set of allowed values (a string enum) — the editor renders a dropdown
 	 * instead of a free text field wherever the param is set (the component's
 	 * default + a placed instance's override). Used by the readout's `source`

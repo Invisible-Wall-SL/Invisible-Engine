@@ -1,6 +1,13 @@
 import { BUILTIN_REGION } from './builtinRegions';
 import { HUD_TILE_HEIGHT, HUD_TILE_WIDTH } from './builtinComponents';
-import type { ComponentDef, LayoutNode, LayoutType, Scene } from './types';
+import type {
+	ComponentDef,
+	LayoutNode,
+	LayoutType,
+	Point2D,
+	Scene,
+	ValueBindingFillDirection,
+} from './types';
 
 /**
  * Shared, game-agnostic catalog of how the editor treats well-known **coded**
@@ -99,10 +106,30 @@ export interface PartSkinBinding {
 	 * (12b's `fillMaskRect`); the editor previews it at `POT_PREVIEW_FILL_SHARE`. An `overNodes`
 	 * layer draws over the author's nodes, as the game draws it (the wheel's rim frames everything).
 	 */
-	layers: { imageParam: string; directionParam?: string; overNodes?: boolean }[];
+	layers: {
+		imageParam: string;
+		directionParam?: string;
+		/** A fill whose edge is fixed by the coded part instead of picked on the instance. */
+		direction?: ValueBindingFillDirection;
+		overNodes?: boolean;
+	}[];
 	/** Instance params (kind `number`) overriding every layer's box; blank ⇒ each image's own. */
 	widthParam?: string;
 	heightParam?: string;
+	/** Where the part's origin sits in its layers' box. Absent ⇒ the centre. */
+	anchor?: Point2D;
+	/**
+	 * The part is a PROGRESS bar: its fill follows the editor's progress preview (a scrubber in
+	 * Properties) instead of the fixed `POT_PREVIEW_FILL_SHARE`, and it draws its percentage
+	 * readout from these instance params, centred on the box as the coded part draws it.
+	 */
+	progress?: {
+		showParam: string;
+		fillParam: string;
+		fontSizeParam: string;
+		fontFamilyParam: string;
+		offsetYParam: string;
+	};
 	/** A round part (the wheel): with width and height blank, every layer's box is twice this
 	 *  instance param, its radius. */
 	radiusParam?: string;
@@ -230,6 +257,27 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 			layers: [{ imageParam: 'packImage' }],
 			widthParam: 'packWidth',
 			heightParam: 'packHeight',
+		},
+	},
+	// The Loading Bar's coded part (also inside Loading / Intro): track, fill and frame stretched to
+	// the bar's size, hung from its top centre, the fill growing left to right with the load.
+	LoadingBar: {
+		skin: {
+			layers: [
+				{ imageParam: 'imageBackground' },
+				{ imageParam: 'imageProgress', direction: 'right' },
+				{ imageParam: 'imageFrame' },
+			],
+			widthParam: 'barWidth',
+			heightParam: 'barHeight',
+			anchor: { x: 0.5, y: 0 },
+			progress: {
+				showParam: 'showPercent',
+				fillParam: 'percentFill',
+				fontSizeParam: 'percentFontSize',
+				fontFamilyParam: 'percentFontFamily',
+				offsetYParam: 'percentOffsetY',
+			},
 		},
 	},
 	LoadingScreen: {
@@ -405,6 +453,22 @@ export function boundComponentTileImage(name: string | undefined): TileImageBind
  */
 export function boundComponentSkin(name: string | undefined): PartSkinBinding | undefined {
 	return name ? BOUND_COMPONENT_DEFAULTS[name]?.skin : undefined;
+}
+
+/** The skin of the progress part a def mounts (a skin with `progress`), which the editor offers a
+ *  fill test and a loading art check for; undefined when it mounts none. */
+export function componentProgressSkin(def: ComponentDef): PartSkinBinding | undefined {
+	const find = (node: LayoutNode): PartSkinBinding | undefined => {
+		const skin = node.bind ? boundComponentSkin(node.bind.component) : undefined;
+		if (skin?.progress) return skin;
+		if (node.kind !== 'container') return undefined;
+		for (const child of node.children) {
+			const found = find(child);
+			if (found) return found;
+		}
+		return undefined;
+	};
+	return find(def.root);
 }
 
 /**

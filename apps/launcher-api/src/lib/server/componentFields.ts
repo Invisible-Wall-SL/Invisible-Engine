@@ -204,6 +204,7 @@ const componentParamFields: Record<keyof ComponentParam, true> = {
 	author: true,
 	group: true,
 	label: true,
+	help: true,
 	options: true,
 	fedParams: true,
 };

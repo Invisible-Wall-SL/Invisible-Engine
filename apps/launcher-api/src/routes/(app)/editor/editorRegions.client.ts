@@ -29,6 +29,8 @@ export interface RegionSet {
 	pageVersion: string;
 	pageWidth: number;
 	pageHeight: number;
+	/** The page file's size in bytes, when it could be read (the loading art check). */
+	pageBytes?: number;
 	regions: EditorRegion[];
 }
 
@@ -107,10 +109,15 @@ async function fetchBuiltinRegions(sheet: BuiltinSheet, key: string): Promise<Re
 		origW: f.sourceSize?.w,
 		origH: f.sourceSize?.h,
 	}));
+	const pageKey = `${BUILTIN_SHEET_DIR}/${sheet.id}/${sheet.page}`;
+	const pageBytes = await fetch(pageKey, { method: 'HEAD' })
+		.then((head) => Number(head.headers.get('content-length')) || undefined)
+		.catch(() => undefined);
 	return {
 		set: {
 			assetKey: key,
-			pageKey: `${BUILTIN_SHEET_DIR}/${sheet.id}/${sheet.page}`,
+			pageKey,
+			pageBytes,
 			// Vendored art only changes with an engine release, which changes the deployed
 			// file anyway — no per-fetch version token needed.
 			pageVersion: '',

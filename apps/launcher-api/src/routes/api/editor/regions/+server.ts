@@ -2,6 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { sheetVersion } from '$lib/server/assetVersion';
 import { loadRegionSet } from '$lib/server/editorRegions';
 import { assertProjectArt, isProjectArtAllowed } from '$lib/server/projectArtScope';
+import { headObject } from '$lib/server/r2';
 import { gate } from '$lib/server/toolScope';
 import type { RequestHandler } from './$types';
 
@@ -46,6 +47,8 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 	// every URL-keyed cache (browser/CDN/PIXI) AUTOMATICALLY — no manual "Reload art".
 	// Empty when there's no page (nothing to version).
 	const pageVersion = pageKey ? ((await sheetVersion({ ...set, pageKey })) ?? '') : '';
+	// The page file's size, for the editor's loading art check (`$lib/editor/bootArtCheck`).
+	const pageBytes = pageKey ? (await headObject(pageKey))?.size : undefined;
 
 	return json({
 		assetKey: set.assetKey,
@@ -53,6 +56,7 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
 		pageVersion,
 		pageWidth: set.pageWidth,
 		pageHeight: set.pageHeight,
+		pageBytes,
 		regions: set.regions,
 	});
 };

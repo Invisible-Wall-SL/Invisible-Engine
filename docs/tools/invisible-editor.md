@@ -703,10 +703,10 @@ is Game info's, not the Screens list's. Delete a screen and its page goes back t
 
 **The lists are Repeaters**, fed by the game:
 
-| data source | One item per | The card it stamps |
-| --- | --- | --- |
-| _info — paytable (one per paying symbol)_ | paying symbol: its art and its pays at the player's bet (`payouts`, and `pay5` … `pay2` alone) | **Info Symbol Row** |
-| _info — paylines (one per line)_ | payline: its number, its cells and its colour | **Payline Grid** |
+| data source                                                | One item per                                                                                                                                       | The card it stamps  |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| _info — paytable (one per paying symbol)_                  | paying symbol: its art and its pays at the player's bet (`payouts`, and `pay5` … `pay2` alone)                                                     | **Info Symbol Row** |
+| _info — paylines (one per line)_                           | payline: its number, its cells and its colour                                                                                                      | **Payline Grid**    |
 | _info — the GAME RULES page's blocks_ (`infoBlocks:rules`) | rule: heading (with its figure, e.g. `MAX WIN — 5,000× BET`), text, picture (a symbol or an atlas region, at the size and side set in Game Config) | **Info Rule Block** |
 
 An extra rules page's list reads `infoBlocks:<page id>` (the seed writes it for you). Everything the
@@ -995,20 +995,20 @@ Press **Shift+/** (or **Keyboard shortcuts** in the canvas bar's **View ▾** me
 while you type in a field. **Enter** and **Tab** belong to the stage only when nothing else has
 focus (click the stage first); on a focused button, tile or tab they press it or move focus on.
 
-| Keys                         | Does                                                                                |
-| ---------------------------- | ----------------------------------------------------------------------------------- |
-| `Esc`                        | Select the parent; on a top-level node, deselect                                    |
-| `Enter`                      | Select the first child                                                              |
-| `X`                          | Reveal the selection in the Outline (opens its containers, scrolls to the row)      |
-| `F`                          | Fit the frame                                                                       |
-| `Ctrl/⌘+0`                   | Zoom to 100%                                                                        |
-| `+` / `-`                    | Zoom in / out (the canvas bar also has − / % / + and **Fit**; click the % for 100%) |
-| Arrows                       | Nudge the selected top-level nodes 1 px; `Shift` = 10 px (Design only)              |
-| `Tab`                        | Toggle Design / Animate                                                             |
-| `Shift+/`                    | The shortcut sheet                                                                  |
-| `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` | Undo, redo (Screens, Design)                                                        |
-| `Ctrl/⌘+C / X / V / D`       | Copy, cut, paste, duplicate (Screens, Design)                                       |
-| `Delete`                     | Delete the selection (locked nodes stay)                                            |
+| Keys                         | Does                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `Esc`                        | Select the parent; on a top-level node, deselect                                           |
+| `Enter`                      | Select the first child                                                                     |
+| `X`                          | Reveal the selection in the Outline (opens its containers, scrolls to the row)             |
+| `F`                          | Fit the frame                                                                              |
+| `Ctrl/⌘+0`                   | Zoom to 100%                                                                               |
+| `+` / `-`                    | Zoom in / out (the canvas bar also has − / % / + and **Fit**; click the % for 100%)        |
+| Arrows                       | Nudge the selected top-level nodes 1 px; `Shift` = 10 px (Design only)                     |
+| `Tab`                        | Toggle Design / Animate                                                                    |
+| `Shift+/`                    | The shortcut sheet                                                                         |
+| `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` | Undo, redo (Screens, Design)                                                               |
+| `Ctrl/⌘+C / X / V / D`       | Copy, cut, paste, duplicate (Screens, Design)                                              |
+| `Delete`                     | Delete the selection (locked nodes stay)                                                   |
 | `V` `B` `E` `G` `I`          | With a tilemap selected: Move, Brush, Erase, Fill, Pick ([Tilemap](#tilemap-arcade-level)) |
 
 The stage is tinted blue with a blue edge in **Animate**, so the two modes never look alike.
@@ -1303,7 +1303,7 @@ hidden and ends at rest; _exit_ = ends hidden. The rest play once and return to 
 |                | **Spin**                               | Turns on itself in the screen plane.                                                                                                                                                                                                                                                                                                                                                                                                     |
 |                | **Swing**                              | Swings like a sign hanging from its top edge.                                                                                                                                                                                                                                                                                                                                                                                            |
 |                | **Float** (loop)                       | Hovers gently up and down.                                                                                                                                                                                                                                                                                                                                                                                                               |
-|                | **Pop in** (entrance)                  | Grows from nothing with an overshoot. **Start size** grows it from a fraction of its size instead, and **Fade in** off shows it opaque from the start.                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                | **Pop in** (entrance)                  | Grows from nothing with an overshoot. **Start size** grows it from a fraction of its size instead, and **Fade in** off shows it opaque from the start.                                                                                                                                                                                                                                                                                   |
 |                | **Pop out** (exit)                     | Swells, then shrinks away to nothing.                                                                                                                                                                                                                                                                                                                                                                                                    |
 |                | **Slam in** (entrance)                 | Drops in from above and lands hard: squash and a rattle.                                                                                                                                                                                                                                                                                                                                                                                 |
 |                | **Fade in** (entrance)                 | Fades up from invisible.                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1414,12 +1414,12 @@ cover-fits by that box instead of by whatever rectangle the packer produced.
 A sprite node has two switches, **Fill X** and **Fill Y**, under its width and height. They
 pick which sides of the sprite's own **width × height** box the image fills:
 
-| Fill X | Fill Y | The image draws… |
-|---|---|---|
-| on | on | stretched to the whole box (the default, as before) |
-| on | off | as wide as the box, its height following the image's proportions |
-| off | on | as tall as the box, its width following the image's proportions |
-| off | off | at its original art size, whatever the box |
+| Fill X | Fill Y | The image draws…                                                 |
+| ------ | ------ | ---------------------------------------------------------------- |
+| on     | on     | stretched to the whole box (the default, as before)              |
+| on     | off    | as wide as the box, its height following the image's proportions |
+| off    | on     | as tall as the box, its width following the image's proportions  |
+| off    | off    | at its original art size, whatever the box                       |
 
 The node's **scale** still applies on top, and a flip (negative scale) is kept. The
 selection box still shows the authored width × height, so you can keep resizing the box
@@ -1504,22 +1504,22 @@ land-based cabinet footage, so leave them blank unless a game needs its own feel
 Speeds are **px per ms on a 120 px row**: 2.4 is 20 symbols a second. If your grid has a
 row gap, the same number rolls a little slower in symbols per second. Times are ms.
 
-| Field | What it does | Normal | Turbo |
-|---|---|---|---|
-| spin speed | full rolling speed | 2.4 | 2.4 |
-| pre-spin speed | the first lap, before the result is known | 2.4 | 2.4 |
-| spin-up (ms) | time from rest to full speed | 60 | 30 |
-| wind-up | on: the reel pulls back before it takes off (the old feel) | off | — |
-| speed before bounce | the last ~5 rows before a reel stops | 2.4 | — |
-| overshoot bounce | on: the reel runs past its seat and eases back. Off: it snaps past the seat and returns at **bounce-back speed** | on | on |
-| bounce size | how far past the seat, × row height | 0.05 | 0.05 |
-| bounce time (ms) | the whole overshoot, out and back | 130 | 130 |
-| bounce-back speed | the return speed when overshoot is off | 0.06 | 0.06 |
-| reel stagger (ms) | delay before each next reel starts | 0 | — |
-| first reel length | how far reel 1 rolls before it stops, × reel length | 0 | — |
-| spin length | the gap between one reel's stop and the next, × reel length | 1.26 | — |
-| anticipation length | how long an anticipated reel holds, × reel length | 10 | — |
-| min roll (ms) | how long the reels roll at least; on Turbo every reel then lands together | 0 | 170 |
+| Field               | What it does                                                                                                     | Normal | Turbo |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ------ | ----- |
+| spin speed          | full rolling speed                                                                                               | 2.4    | 2.4   |
+| pre-spin speed      | the first lap, before the result is known                                                                        | 2.4    | 2.4   |
+| spin-up (ms)        | time from rest to full speed                                                                                     | 60     | 30    |
+| wind-up             | on: the reel pulls back before it takes off (the old feel)                                                       | off    | —     |
+| speed before bounce | the last ~5 rows before a reel stops                                                                             | 2.4    | —     |
+| overshoot bounce    | on: the reel runs past its seat and eases back. Off: it snaps past the seat and returns at **bounce-back speed** | on     | on    |
+| bounce size         | how far past the seat, × row height                                                                              | 0.05   | 0.05  |
+| bounce time (ms)    | the whole overshoot, out and back                                                                                | 130    | 130   |
+| bounce-back speed   | the return speed when overshoot is off                                                                           | 0.06   | 0.06  |
+| reel stagger (ms)   | delay before each next reel starts                                                                               | 0      | —     |
+| first reel length   | how far reel 1 rolls before it stops, × reel length                                                              | 0      | —     |
+| spin length         | the gap between one reel's stop and the next, × reel length                                                      | 1.26   | —     |
+| anticipation length | how long an anticipated reel holds, × reel length                                                                | 10     | —     |
+| min roll (ms)       | how long the reels roll at least; on Turbo every reel then lands together                                        | 0      | 170   |
 
 **Reel length** is the rows plus two, so 5 on a 3-row board. The gap between reel stops
 is `reel length × spin length` rows at the spin speed: 5 × 1.26 = 6.3 rows at 20 rows/s
@@ -1685,6 +1685,7 @@ Its Properties block, top to bottom:
   With a paint tool on, a press on the grid paints instead of moving or resizing the tilemap, its
   transform handles are hidden, and the cell under the pointer is outlined (red for Erase). A press
   off the grid selects and drags as usual. One drag is one undo step.
+
 - **grid** — **tile w** / **tile h** (px, before scale) and **columns** / **rows**, up to 1024 a
   side and 262,144 tiles. Resizing keeps the top-left of the painting; the cells cut off are lost.
   The size in px is shown under it.
@@ -1713,6 +1714,31 @@ that slot is empty (neighbour autotiling: shores, path corners).
 The tileset's frames, autotile frames included, ship with the game's art export, as a sprite's
 do. The engine design is in [game families §4.4](../design/game-families.md) and
 [phase 11 §3](../design/phase-11.md) (P11.4).
+
+### The Loading Bar
+
+Select a placed **Loading Bar** (or **Loading / Intro**) and its **Params** read in the order the
+bar is built:
+
+- **Bar size** — **width** and **height** of the whole bar. All three pictures stretch to this box.
+- **Bar art (back to front)** — **1 · empty bar (back)** is always fully visible; **2 · fill (grows
+  while loading)** is revealed from left to right over it as the game loads; **3 · frame (front)**
+  is drawn over both. A picture left unpicked uses the engine's built-in one, named in the picker.
+  Pick a fill that looks different from the empty bar, or the bar will not seem to move.
+- **Percentage text** — show it or not, its colour, font and size, and **move down by** to put the
+  number under (or, negative, above) the bar instead of in its middle.
+
+The stage draws the bar with its real art at its real size. **Test the fill**, under the params,
+fills it there: drag the slider to any percentage, or press **▶** to play it from empty to full
+once. It changes only what the editor shows — in the game the bar follows the real loading, and
+hides when loading ends.
+
+**Loading art**, above the fill test, checks the art you picked. The game downloads every sheet
+the loading screen uses, whole, before the bar can show, so the bar's art should sit on one small
+WebP sheet. The check lists each sheet the three pictures are on with its size in pixels, its
+download size and its file type, and warns when a sheet is over 1024 × 1024 px, over 150 KB, not a
+WebP file, or when the pictures are spread over several sheets. It also says how many other
+pictures a failing sheet carries along. The engine's built-in bar art always passes.
 
 ### 5. Author across device layouts
 
@@ -1811,11 +1837,11 @@ out, Burn to ashes, Melt, Shatter (glass), …) or **Custom (Shader Graph)** (th
 the transition over whatever the flow shows next, with no Flow edit.
 
 - **Duration ms** (50 to 5000; blank = the effect's own length) and **Strength** (0 to 4; blank =
-  1) appear once a transition is picked.
-- **The status line** says what the game makes of the row: *Every transition cue plays the wipe*
-  (the row off, or a kind that is no transition); *Every transition cue plays this instead of the
-  wipe* — the flow then goes on about 1.6 s sooner than after the wipe, and the coded
-  Transition stands down; or, in amber, *Its effect does not ship* (its graph was
+  1. appear once a transition is picked.
+- **The status line** says what the game makes of the row: _Every transition cue plays the wipe_
+  (the row off, or a kind that is no transition); _Every transition cue plays this instead of the
+  wipe_ — the flow then goes on about 1.6 s sooner than after the wipe, and the coded
+  Transition stands down; or, in amber, _Its effect does not ship_ (its graph was
   deleted or does not compile), so the wipe plays. It also warns when the project's saved flow
   never fires `transition` (so the row never plays); a project with no saved flow runs the coded
   one, which does.
@@ -1825,7 +1851,7 @@ the transition over whatever the flow shows next, with no Flow edit.
   shows no load, nor does a Shader Graph effect compiled without its cost.
 - **Preview into** and **▶** play the row on the stage, through the game's own transition runtime:
   the stage as it shows now freezes, and the transition plays into **The screens shown now** or
-  into a screen the stage does not show (say *Free-spin intro*), which is shown for that play only.
+  into a screen the stage does not show (say _Free-spin intro_), which is shown for that play only.
   Esc, a click or a scroll on the stage stops it. With no stage showing, it says there is nothing
   on the stage to play it on.
 - The cue carries nothing, so the same transition plays into the free spins and out of them; on
@@ -1837,23 +1863,23 @@ effect does not ship or the flow never fires `transition`.
 **Post FX.** The **Element FX** list, held to the whole stage: a grade, a vignette, a wave or a
 shine over the whole game, HUD included.
 
-- **Triggers:** *Always (loops while shown)* or *On cue*, with an optional **Stop cue**. A post FX
+- **Triggers:** _Always (loops while shown)_ or _On cue_, with an optional **Stop cue**. A post FX
   cue is offered in [Invisible Flow](flow.md)'s **Cues** list, so a Fire Cue can start and stop it.
 - **At most 2 post FX, drawing 4 filters in all** (a Shader Graph effect is one filter, plus one per
-  built-in pass it adds). **+ Add effect…** is off at two, with *At most 2 here*.
+  built-in pass it adds). **+ Add effect…** is off at two, with _At most 2 here_.
 - **Greyed kinds.** The pickers grey, with the reason, every kind the stage refuses (exit and enter
   kinds would hide the whole game; a motion-only kind and a break move or cut it, and the stage's
   transform is the camera's) and every kind that would pass a cap.
 - **Each row** has its load line (the cost × the reference phone's pixels against the post FX
   budget, cost 60, 4 reads a pixel, amber when over; a built-in is costed as its Shader Graph twin:
-  Wave (X) 18, Shine 22, Ripple 27, Poison 186 — over; *No compiled cost for this kind* for a Glow
+  Wave (X) 18, Shine 22, Ripple 27, Poison 186 — over; _No compiled cost for this kind_ for a Glow
   or Blur, a built-in pass the graph cost does not count, and for a graph compiled without its
-  cost), or, in amber, *Does not play in the game:* and the game's own reason (a
+  cost), or, in amber, _Does not play in the game:_ and the game's own reason (a
   kind the project no longer compiles, a refused kind, a trigger other than Always or On cue, or
   one past a cap). The rows that play are exactly the ones the game plays.
 - **▶** plays the entry over the whole stage through the game's runtime, as a post FX: on a still
   of every screen shown, copied from the stage every frame so what plays there keeps moving under
-  it. An *Always* entry loops twice; Esc, a click or a scroll on the stage stops it.
+  it. An _Always_ entry loops twice; Esc, a click or a scroll on the stage stops it.
 
 **Anti-aliasing under stage effects.** Off by default. On, transitions, post FX and the camera
 effects keep the canvas's anti-aliasing, at about four times a stage pass's memory. WebGL2 only:
@@ -2047,6 +2073,7 @@ keys show as Cubic `0.333, 0, 0.667, 1`, which is the same curve.
 or another colour) has a **📈** button by its name. It opens a **graph row** under the field (click
 it again to close it): the field's value over time, on the same time axis and zoom as the
 timeline, with its keys as dots, and the highest and lowest value in the gutter.
+
 - **Click a dot** to select that key, as you would its diamond; the Interpolation panel shows it.
   Shift- or Ctrl-click adds or removes it.
 - **Shape a Cubic.** When the selected key's interpolation is **Cubic**, its curve to the next key
@@ -2129,6 +2156,7 @@ Three more kinds of row sit in the timeline's track area, under the keyed node's
     (volume, looping, two alternates), `⏹ coin` or `🎵 bgm_main`. The options play the same on a
     screen timeline, a component timeline and a Rigger cinematic. The editor's ▶ in Animate does
     not play sound cues; hear them with the cue's ▶ or in the game.
+
   - **Cues and Element FX.** On a **screen** timeline, a `signal:NAME` cue plays every
     [Element FX](#element-fx--effects-that-play-on-an-element) whose trigger is _On cue_ with the
     cue `NAME`, as a Flow `fireCue` named `NAME` would: the screen's own entries, its nodes', and
@@ -2789,8 +2817,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   tiles, where you drop it doesn't matter; the template puts one on its own **Locked rows** screen
   (older games have it on the **Respin board** screen).
   **Select it** to preview one locked row next to the reel grid. The extra rows grow **below** the
-  base grid (or **above** it, when Game Config → Respins → **Rows added** is *Above the board*, as
-  Getting Hot's template sets, or alternately below and above for *Alternating*), so an expanding
+  base grid (or **above** it, when Game Config → Respins → **Rows added** is _Above the board_, as
+  Getting Hot's template sets, or alternately below and above for _Alternating_), so an expanding
   game needs room there. A
   project whose Game Config already expands when its layout is created (or re-scaffolded, or tops up
   with **Add missing screens**) gets the template that makes room: the reel grid's cells shrink and

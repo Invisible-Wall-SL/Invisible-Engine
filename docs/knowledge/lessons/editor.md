@@ -296,3 +296,5 @@ and win text as the game draws it ([win-text](../../status/win-text.md)). Compon
   (`<assetKey>::<region>`, `editorArtKey.ts`) and the bake warns `region "X" exists in N sheets`.
 - The HUD bar and corners place nodes in `LayoutEditable.svelte`, not the shared placement: check
   it whenever a transform field is added (corner logo and game name still ignore `scale`).
+- A coded (`bind`) part's picked art draws on the stage only if `boundComponentCatalog` declares it
+  (`skin` / `tileImage`): the Loading Bar drew a dark tile until it did (`check:component-content-box`).

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Container, Sprite, Rectangle, Text, anchorToPivot, getContextApp } from 'pixi-svelte';
+	import { parseScopedFrameRef } from 'engine-layout';
 	import { getComponentParams } from 'engine-layout/svelte';
 
 	/**
@@ -75,6 +76,10 @@
 	/** Nudge the number off the bar's vertical centre (e.g. to sit below the fill). */
 	const percentOffsetY = $derived(numberParam('percentOffsetY', 0));
 
+	// A picked frame is `<assetKey>::<region>`: the scoped key first, then the bare region — the
+	// same lookup `LayoutNodeView` and the HUD readout's background make.
+	const bareFrame = (key: string) => parseScopedFrameRef(key).region || undefined;
+
 	const sizes = $derived({ width, height });
 	// Asset-load progress 0–100 (the coded `LoadingProgress` reads the same field).
 	const progress = $derived(appContext.stateApp.loadingProgress);
@@ -89,7 +94,9 @@
 	/** Any of the bar's art is in: until then it is mounted but draws nothing. */
 	const hasArt = $derived(
 		[imageBackground, imageProgress, imageFrame].some(
-			(key) => appContext.stateApp.loadedAssets?.[key],
+			(key) =>
+				appContext.stateApp.loadedAssets?.[key] ||
+				appContext.stateApp.loadedAssets?.[bareFrame(key) ?? ''],
 		),
 	);
 
@@ -106,12 +113,12 @@
 
 {#if !loaded}
 	<Container pivot={anchorToPivot({ anchor: { x: 0.5, y: 0 }, sizes })}>
-		<Sprite key={imageBackground} {...sizes} />
+		<Sprite key={imageBackground} fallbackKey={bareFrame(imageBackground)} {...sizes} />
 		<Container>
-			<Sprite key={imageProgress} {...sizes} />
+			<Sprite key={imageProgress} fallbackKey={bareFrame(imageProgress)} {...sizes} />
 			<Rectangle isMask {height} width={width * (progress / 100)} />
 		</Container>
-		<Sprite key={imageFrame} {...sizes} />
+		<Sprite key={imageFrame} fallbackKey={bareFrame(imageFrame)} {...sizes} />
 		{#if showPercent}
 			<Text
 				text={percentText}

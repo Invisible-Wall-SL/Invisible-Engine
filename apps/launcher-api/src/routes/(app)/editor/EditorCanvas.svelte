@@ -241,6 +241,7 @@
 	import EditorItemOverlay from './EditorItemOverlay.svelte';
 	import EditorEffectLayer from './EditorEffectLayer.svelte';
 	import { isFoilNode } from './foilPreview.client';
+	import { onProgressPreview, progressPreviewNow } from './progressPreview.client.svelte';
 	import EditorRigLayer from './EditorRigLayer.svelte';
 	import {
 		applyGuideDrag,
@@ -2034,6 +2035,8 @@
 		}
 		return null;
 	}
+
+	onMount(() => onProgressPreview(() => schedule()));
 
 	let rafId = 0;
 	function schedule(): void {
@@ -4426,13 +4429,15 @@
 		overNodes: boolean,
 	): void {
 		const { width, height } = partSkinSize(skin, params);
+		const anchor = skin.anchor ?? { x: 0.5, y: 0.5 };
+		const share = skin.progress ? progressPreviewNow() : POT_PREVIEW_FILL_SHARE;
 		for (const layer of skin.layers) {
 			if (!!layer.overNodes !== overNodes) continue;
 			const image = partSkinImage(params, layer.imageParam);
 			if (!image) continue;
 			const { assetKey, region } = parseScopedFrameRef(image);
-			const layerT = { ...t, anchor: { x: 0.5, y: 0.5 }, width, height };
-			if (!layer.directionParam) {
+			const layerT = { ...t, anchor, width, height };
+			if (!layer.directionParam && !layer.direction) {
 				drawArtRegionSprite(ctx, assetKey ?? '', region, layerT);
 				continue;
 			}
@@ -4451,15 +4456,9 @@
 				drawArtRegionSprite(ctx, assetKey ?? '', region, layerT);
 				continue;
 			}
-			const picked = params[layer.directionParam];
-			const direction = POT_FILL_DIRECTIONS.find((d) => d === picked);
-			const reveal = fillMaskRect(
-				w,
-				h,
-				{ x: 0.5, y: 0.5 },
-				POT_PREVIEW_FILL_SHARE,
-				direction ?? 'right',
-			);
+			const picked = layer.directionParam ? params[layer.directionParam] : undefined;
+			const direction = layer.direction ?? POT_FILL_DIRECTIONS.find((d) => d === picked);
+			const reveal = fillMaskRect(w, h, anchor, share, direction ?? 'right');
 			ctx.save();
 			ctx.beginPath();
 			ctx.rect(reveal.x, reveal.y, reveal.width, reveal.height);
@@ -4467,6 +4466,45 @@
 			drawArtRegionSprite(ctx, assetKey ?? '', region, layerT);
 			ctx.restore();
 		}
+		if (overNodes && skin.progress) drawProgressReadout(ctx, skin, skin.progress, params, share);
+	}
+
+	/**
+	 * A progress part's percentage, as the coded `LoadingBar` draws it: centred on the bar's box,
+	 * moved down by its offset param, in its font, size and colour params.
+	 */
+	function drawProgressReadout(
+		ctx: CanvasRenderingContext2D,
+		skin: PartSkinBinding,
+		progress: NonNullable<PartSkinBinding['progress']>,
+		params: Record<string, unknown>,
+		share: number,
+	): void {
+		if (params[progress.showParam] === false) return;
+		const box =
+			partSkinArtSize(skin, params, tileImageNaturalSize) ??
+			(() => {
+				const { width, height } = partSkinSize(skin, params);
+				return width && height ? { w: width, h: height } : null;
+			})();
+		if (!box) return;
+		const num = (key: string): number | undefined =>
+			typeof params[key] === 'number' ? (params[key] as number) : undefined;
+		const family = params[progress.fontFamilyParam];
+		const anchor = skin.anchor ?? { x: 0.5, y: 0.5 };
+		ctx.save();
+		ctx.font = `${Math.max(1, num(progress.fontSizeParam) ?? 40)}px ${
+			typeof family === 'string' && family ? family : 'proxima-nova'
+		}, sans-serif`;
+		ctx.fillStyle = cssColor(num(progress.fillParam) ?? 0xffffff);
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(
+			`${Math.round(share * 100)}%`,
+			box.w * (0.5 - anchor.x),
+			box.h * (0.5 - anchor.y) + (num(progress.offsetYParam) ?? 0),
+		);
+		ctx.restore();
 	}
 
 	/** The natural size of a picked `<assetKey>::<region>` frame. */

@@ -970,6 +970,7 @@ function normalizeParams(input: unknown): ComponentParam[] {
 		if (typeof item.spineParam === 'string' && item.spineParam) param.spineParam = item.spineParam;
 		if (typeof item.group === 'string' && item.group) param.group = item.group;
 		if (typeof item.label === 'string' && item.label) param.label = item.label;
+		if (typeof item.help === 'string' && item.help) param.help = item.help;
 		if (Array.isArray(item.options)) {
 			const options = item.options.filter((o): o is string => typeof o === 'string');
 			if (options.length) param.options = options;
