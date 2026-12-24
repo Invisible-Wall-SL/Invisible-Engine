@@ -777,6 +777,8 @@
 	// every later screen would differ from `main`'s for no change a player sees.
 	const bootTier = !globalThis.__IE_DETERMINISM__;
 	if (bootTier) stateApp.bootAssetKeys = null;
+	// A load faster than this still shows the bar filling (`pixi-svelte` `loadingPace.ts`).
+	if (bootTier) stateApp.loadingBarMinMs = 1500;
 	// DEV/testing fallback for the reel-anticipation mode. The REAL owner is now the Flow
 	// `enableAnticipationMode` effect (Phase 4, `flowEffects.ts`) — it sets these same flags from an
 	// authored graph. This URL param is kept as the pre-Flow test path: `?anticipation=possible|guaranteed`

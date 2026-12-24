@@ -639,6 +639,27 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-24 — **The engine mark plays a whole loop, no black before the game's bar, and a bar long
+  enough to read** (owner, on `getting-hot`'s hosted build; branch `claude/project-thread-qqbuug`;
+  a runtime release on merge, every online game). Measured in Chrome before: the mark was cut
+  20–70 ms after it started, then ~6 s of black, then the bar for ~2 s.
+  - **The black gap.** `bootAssetKeys` never matched an exported sheet: those register as
+    `editorArt/<file>` with the manifest as `namespace`, while the screens name the manifest. The
+    bar's art therefore came with everything else, but the bar reported itself drawn as soon as it
+    mounted, which ended the mark. The boot read now matches `namespace` and reads the project's
+    param defaults, and `LoadingBar` reports itself only once some of its art is in.
+  - **The mark** (`LoaderRig` `loop` / `hold`, replacing `cut`): one whole clip (2 s at least, 6 s
+    at most), then it loops until the loading screen is drawn, 12 s at most. An error popup ends
+    the hold.
+  - **The bar** (`pixi-svelte` `loadingPace.ts`, `stateApp.loadingBarMinMs`, 1500 in
+    `Game.svelte`): it takes at least 1.5 s to fill, from when the mark leaves; `loaded` waits for
+    the mark and the bar, 10 s at most. A slower load is not held back.
+  - Off under the determinism flag, as the rest of the boot order. Fixtures:
+    `bootAssets.fixture.ts` claim 5, `loadingPace.fixture.ts`.
+  - **Verified:** local production build on the book mock with a runtime bundle whose bar art is an
+    exported sheet, headless Chromium: fast load, 5 s-delayed art, and no engine mark; none shows
+    black. **Not verified:** a published game on this change.
+
 - 2026-12-19 — **A round that stops moving reaches the player** (stability audit R7). After R1
   (a step that throws) and R6 (the three waits with no cap) a round could still stop for good on
   any awaited step that never settles, with the spin button locked and nothing on screen. A
