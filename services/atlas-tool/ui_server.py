@@ -21,6 +21,7 @@ import html
 import io
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -2487,6 +2488,78 @@ def _drop_fx_snapshot(name: str) -> None:
         (INPUT_DIR / f"refs/fxsrc_{name}.png").unlink(missing_ok=True)
     except OSError:
         pass
+
+
+# The blueprint a pose frame renders on: the character (the region's reference)
+# redrawn in the pose (its `pose_ref`).
+POSE_BLUEPRINT = "qwen_character_pose"
+# A clip is a handful of key poses; this only stops a runaway request.
+POSE_FRAMES_MAX = 64
+
+
+def _pose_catalogue() -> list[dict]:
+    """The project's poses that have a picture, in Invisible Poser's order:
+    `[{id, name, ref}]`. The order and names come from the Poser's library
+    (`<client>/<project>/poser/poses.json`, which only the launcher writes); a
+    picture the library does not name is listed after them by file name, and a
+    library that cannot be read leaves the file names alone. Best-effort: an R2
+    error lists what staging has."""
+    _pull_pose_refs()
+    folder = INPUT_DIR / batch_atlas.POSE_REF_FOLDER
+    have = ({p.stem for p in folder.glob("*.png")} if folder.is_dir() else set())
+    named: list[tuple[str, str]] = []
+    try:
+        base = project_paths.resolve().get("r2_project_prefix")
+        doc = json.loads(storage.get(f"{base}/poser/poses.json") or b"{}") if base else {}
+        for pose in (doc.get("poses") or []):
+            if isinstance(pose, dict) and str(pose.get("id", "")) in have:
+                named.append((str(pose["id"]), str(pose.get("name") or pose["id"])))
+    except Exception as e:  # noqa: BLE001 — the list must still open
+        print(f"[atlas] pose library not read: {e}")
+    listed = {i for i, _ in named}
+    named += [(i, i) for i in sorted(have - listed)]
+    return [{"id": i, "name": n, "ref": f"{batch_atlas.POSE_REF_FOLDER}/{i}.png"}
+            for i, n in named]
+
+
+def pose_frame_regions(stem: str, pose_ids: list, style_ref: str, seed,
+                       known: dict[str, str], existing: set) -> list[dict] | str:
+    """The regions that make one animation out of an ordered list of poses, or
+    the reason they cannot be made. One region per pose, named `<stem>_01 …` so
+    Invisible Flipbook's Detected animations offers the run as one clip; each on
+    the pose blueprint, with the same character reference and the SAME seed,
+    which is what keeps the character one character across the frames.
+    `known` maps a pose id to its picture's ref."""
+    stem = _sanitize_region_name(stem)
+    if not stem:
+        return "Give the animation a name (letters, numbers, _ or -)."
+    if re.search(r"\d$", stem):
+        return ("The name must not end in a digit: the frame number is added to it, "
+                "and Flipbook reads the trailing number as the frame.")
+    ids = [str(i) for i in pose_ids] if isinstance(pose_ids, list) else []
+    if not ids:
+        return "Tick at least one pose."
+    if len(ids) > POSE_FRAMES_MAX:
+        return f"At most {POSE_FRAMES_MAX} poses in one go."
+    missing = [i for i in ids if i not in known]
+    if missing:
+        return ("No picture in this project for: " + ", ".join(missing)
+                + ". Send the pose from Invisible Poser first.")
+    style_ref = str(style_ref or "").strip()
+    if not style_ref:
+        return "Pick the character picture: every frame is that character in one pose."
+    try:
+        seed = int(str(seed).strip()) if str(seed or "").strip() else random.randint(0, 2**31 - 1)
+    except ValueError:
+        return "The seed is a whole number, or blank for a random one."
+    width = max(2, len(str(len(ids))))
+    names = [f"{stem}_{n:0{width}d}" for n in range(1, len(ids) + 1)]
+    clash = [n for n in names if n in existing]
+    if clash:
+        return (f"⚠ Region '{clash[0]}' already exists. Use another name, or delete "
+                f"the old frames first.")
+    return [{"name": name, "pipeline": POSE_BLUEPRINT, "style_ref": style_ref,
+             "pose_ref": known[i], "seed": seed} for name, i in zip(names, ids)]
 
 
 def _region_pipeline_options(current: str) -> list[str]:
@@ -6269,6 +6342,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
  <button onclick="newAtlas()" class="alt" title="Create a brand-new, empty atlas from scratch (auto-pack layout) — asks for its name first. Add regions and generate them from prompts; Create Atlas packs them into a page automatically.">＋ New atlas</button>
  <button onclick="dupAtlas()" class="alt" title="Copy THIS atlas — every region, its source refs, the layout and all settings — to a new name, so you can run the same setup again for a different extraction. The copy's regions are tagged (bg_frame_001) so the two atlases never share generated images; the refs are NOT copied, both point at the same sources.">⧉ Duplicate atlas</button>
  <button onclick="addRegion()" class="alt" title="Add a new region to the active atlas. Give it a name; edit its prompt on the card, generate, then Create Atlas re-packs the page to fit.">＋ Add region</button>
+ <button onclick="openPoseFrames()" class="alt" title="Make an animation from poses saved in Invisible Poser: adds one region per pose (name_01, name_02, …), each the same character redrawn in that pose with the same seed. Render them, Create Atlas, and Invisible Flipbook offers the run as one clip under Detected animations.">🧍 Add pose frames</button>
  <button onclick="refreshR2(this)" class="alt" title="Re-pull this project's manifests from R2 (e.g. after exporting a sheet from the Sheet Maker) without restarting or switching projects">↻ Refresh from R2</button>
  <button onclick="clearCache(this)" class="alt" title="Discard the local copy of this project and re-download it from R2, matching the cloud exactly. Files deleted from the cloud are dropped here too; unsaved local work is lost. R2 is the source of truth.">↺ Reset from R2</button>
  <span class="ssn-note">switching reloads the page</span>
@@ -6346,6 +6420,29 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
   <div class="modalfoot">
    <button onclick="saveAdv()">Save overrides</button>
    <span style="color:#888;font-size:12px">empty field = use global setting</span>
+  </div>
+ </div>
+</div>
+<div id="posemodal" class="modal" onclick="if(event.target===this)closePoseFrames()">
+ <div class="modalbox" style="width:min(520px,94vw)">
+  <div class="modalhdr"><span>🧍 Add pose frames</span><button onclick="closePoseFrames()">✕ close</button></div>
+  <div class="modalbody" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+   <label style="display:flex;flex-direction:column;font-size:12px;color:#aaa;gap:3px">Animation name
+    <input id="poseStem" placeholder="bear_walk" style="background:#1a1a1e;color:#ddd;border:1px solid #333;border-radius:4px;padding:7px;font-size:13px"></label>
+   <label style="display:flex;flex-direction:column;font-size:12px;color:#aaa;gap:3px">Character picture
+    <div style="display:flex;gap:6px;align-items:center">
+     <input id="poseStyleRef" placeholder="refs/…" style="flex:1;background:#1a1a1e;color:#ddd;border:1px solid #333;border-radius:4px;padding:7px;font-size:13px">
+     <button type="button" class="mini" onclick="openFs('style_ref',document.getElementById('poseStyleRef'))">📁 Pick from R2</button>
+    </div></label>
+   <label style="display:flex;flex-direction:column;font-size:12px;color:#aaa;gap:3px">Seed
+    <input id="poseSeed" type="number" step="1" placeholder="blank = one random seed for every frame" style="background:#1a1a1e;color:#ddd;border:1px solid #333;border-radius:4px;padding:7px;font-size:13px"></label>
+   <div style="font-size:12px;color:#aaa">Poses, in frame order (tick, then ▲▼ to reorder)</div>
+   <div id="poseList" style="display:flex;flex-direction:column;gap:4px;max-height:38vh;overflow-y:auto"></div>
+   <div id="poseNote" style="font-size:12px;color:#e8a"></div>
+  </div>
+  <div class="modalfoot">
+   <button onclick="addPoseFrames()">Add frames</button>
+   <span style="color:#888;font-size:12px">one region per ticked pose</span>
   </div>
  </div>
 </div>
@@ -6625,6 +6722,53 @@ function addRegion(){{
  if(name===null) return;
  name=name.trim(); if(!name) return;
  _postReload('/addregion',{{name:name}});
+}}
+// Pose frames: one region per Invisible Poser pose, in the order shown.
+let _poseRows=[];
+function closePoseFrames(){{document.getElementById('posemodal').classList.remove('open');}}
+function drawPoseRows(){{
+ let box=document.getElementById('poseList'); box.innerHTML='';
+ if(!_poseRows.length){{
+  let e=document.createElement('div'); e.style.cssText='color:#888;font-size:12px';
+  e.textContent='No pose pictures in this project yet. Pose a dummy in Invisible Poser and use Send to Atlas Maker.';
+  box.appendChild(e); return;
+ }}
+ _poseRows.forEach((p,i)=>{{
+  let row=document.createElement('div');
+  row.style.cssText='display:flex;align-items:center;gap:8px;border:1px solid #2a2a2e;border-radius:5px;padding:5px 8px';
+  let cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!p.on;
+  cb.onchange=()=>{{p.on=cb.checked;}};
+  let img=document.createElement('img');
+  img.src='/poseimg/'+encodeURIComponent(p.id); img.alt='';
+  img.style.cssText='width:44px;height:44px;object-fit:contain;background:#fff;border-radius:4px';
+  let nm=document.createElement('span'); nm.style.cssText='flex:1;color:#ddd;font-size:13px';
+  nm.textContent=p.name;
+  let mk=(t,d)=>{{let b=document.createElement('button'); b.type='button'; b.className='mini'; b.textContent=t;
+   b.disabled=(i+d<0||i+d>=_poseRows.length);
+   b.onclick=()=>{{let o=_poseRows[i+d]; _poseRows[i+d]=p; _poseRows[i]=o; drawPoseRows();}}; return b;}};
+  row.appendChild(cb); row.appendChild(img); row.appendChild(nm);
+  row.appendChild(mk('▲',-1)); row.appendChild(mk('▼',1));
+  box.appendChild(row);
+ }});
+}}
+async function openPoseFrames(){{
+ document.getElementById('poseNote').textContent='';
+ document.getElementById('posemodal').classList.add('open');
+ let box=document.getElementById('poseList'); box.textContent='loading…';
+ try{{ _poseRows=(await (await fetch('/poses')).json()).map(p=>({{...p,on:false}})); }}
+ catch(e){{ _poseRows=[]; }}
+ drawPoseRows();
+}}
+async function addPoseFrames(){{
+ let note=document.getElementById('poseNote');
+ let body={{name:document.getElementById('poseStem').value,
+  style_ref:document.getElementById('poseStyleRef').value,
+  seed:document.getElementById('poseSeed').value,
+  poses:_poseRows.filter(p=>p.on).map(p=>p.id)}};
+ let r=await fetch('/addposeregions',{{method:'POST',body:JSON.stringify(body)}});
+ let t=await r.text();
+ if(r.ok&&t.startsWith('✓')){{ document.getElementById('stat').textContent=t; location.reload(); return; }}
+ note.textContent=t;
 }}
 function addLayer(base){{
  if(!base) return;
@@ -8811,7 +8955,7 @@ class Handler(iw_http.ToolHandler):
     # are not here; each answers for itself.
     _DIRECTOR_PINNED_POSTS = {
         "/save", "/saveconfig", "/render", "/createatlas", "/delvariants",
-        "/duplicateatlas", "/addregion", "/addlayer", "/delregion", "/saveadv",
+        "/duplicateatlas", "/addregion", "/addposeregions", "/addlayer", "/delregion", "/saveadv",
         "/saveglobalstyle", "/uploadatlas", "/deployatlas", "/setref", "/clearref",
         "/setoutput", "/userefimg", "/userefall", "/clearoutput", "/shinefrom",
         "/shinemode", "/copyfrom", "/setmode", "/fxbuild", "/sliceatlas",
@@ -9089,6 +9233,12 @@ class Handler(iw_http.ToolHandler):
             self._serve_img(self._refpath(path), thumb=True, label="no ref")
         elif path.startswith("/fullref/"):
             self._serve_img(self._refpath(path), thumb=False, label="no ref")
+        elif path.startswith("/poseimg/"):
+            pose_id = urllib.parse.unquote(path[len("/poseimg/"):])
+            self._serve_img(
+                (INPUT_DIR / batch_atlas.POSE_REF_FOLDER / f"{pose_id}.png")
+                if re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", pose_id) else None,
+                thumb=True, label="no pose")
         elif path.startswith("/outthumb/"):
             self._serve_img(self._outpath(path), thumb=True, label="no user image")
         elif path.startswith("/outfull/"):
@@ -9120,6 +9270,8 @@ class Handler(iw_http.ToolHandler):
             self._send(200, "application/json",
                        self._fsbrowse(qs.get("path", [""])[0],
                                       qs.get("key", [""])[0]))
+        elif path == "/poses":
+            self._send(200, "application/json", json.dumps(_pose_catalogue()).encode())
         elif path == "/blueprintresolved":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             self._send(200, "application/json",
@@ -9390,6 +9542,8 @@ class Handler(iw_http.ToolHandler):
                        self._duplicateatlas(json.loads(raw)).encode())
         elif post_path == "/addregion":
             self._send(200, "text/plain", self._addregion(json.loads(raw)).encode())
+        elif post_path == "/addposeregions":
+            self._send(200, "text/plain", self._addposeregions(json.loads(raw)).encode())
         elif post_path == "/addlayer":
             self._send(200, "text/plain", self._addlayer(json.loads(raw)).encode())
         elif post_path == "/delregion":
@@ -11526,6 +11680,22 @@ class Handler(iw_http.ToolHandler):
         m.setdefault("regions", []).append({"name": name})
         save_manifest(m)
         return f"✓ Added region '{name}'."
+
+    def _addposeregions(self, payload: dict) -> str:
+        """Add one region per pose to the active manifest: the frames of one
+        animation, ready to render (`pose_frame_regions`). '✓' ⇒ client reloads."""
+        m = load_manifest()
+        existing = {r.get("name") for bucket in ("regions", "rotated_regions")
+                    for r in (m.get(bucket) or []) if isinstance(r, dict)}
+        made = pose_frame_regions(
+            payload.get("name", ""), payload.get("poses"), payload.get("style_ref", ""),
+            payload.get("seed", ""), {p["id"]: p["ref"] for p in _pose_catalogue()}, existing)
+        if isinstance(made, str):
+            return made
+        m.setdefault("regions", []).extend(made)
+        save_manifest(m)
+        return (f"✓ Added {len(made)} frame(s) {made[0]['name']} … {made[-1]['name']} "
+                f"with seed {made[0]['seed']}.")
 
     # On top of _COPY_BLOCK, never SEEDED into a new layer:
     #   * the inherited refs — seeding one would freeze today's value into the

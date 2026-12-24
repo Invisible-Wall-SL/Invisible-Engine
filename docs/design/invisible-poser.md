@@ -83,6 +83,13 @@ what is untested: [status/poser](../status/poser.md).
 Outside the Atlas Maker the picture is still used by hand: **Download PNG** or **Copy picture**,
 then give it to Google Flow as a reference.
 
+### Pose frames
+
+An animation from poses is a run of regions, one per pose, named `<name>_01…`, each on
+`qwen_character_pose` with the same character picture and seed. The Atlas Maker's **🧍 Add pose
+frames** writes them. No new renderer and no new Flipbook mode: the Atlas Maker renders and packs
+them as it does any region, and Flipbook's Detected animations groups the run into a clip.
+
 ## 5. P3 — poses on a character's sheet
 
 [character-pipeline](character-pipeline.md) makes a character's actions a table with an animation
@@ -92,6 +99,6 @@ facing east" is a picture the stills network can be asked for by name.
 ## 6. Not planned
 
 - Finger posing, faces, props, a second dummy. The picture guides a model; it is not the art.
-- Animation. The video model animates the still (Flipbook's video mode).
+- Animating the dummy. A clip is pose frames (§4) or a video model animating a still (Flipbook's video mode).
 - An OpenPose skeleton export. DWPose is non-commercial ([frame-to-rig §3](frame-to-rig.md)) and
   our stills models take a plain picture.
