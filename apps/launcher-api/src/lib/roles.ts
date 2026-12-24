@@ -561,22 +561,7 @@ export const FAMILY_TOOLS: Record<GameFamily, readonly string[]> = {
 	match3: ['characters', 'models', 'cards'],
 	arcade: ['symbols', 'winText', 'cards'],
 	card: ['symbols', 'winText', 'characters', 'models'],
-	// A pack game has no reels, scenes or Flow graph (`docs/design/pack-template.md` §3).
-	pack: [
-		'symbols',
-		'winText',
-		'characters',
-		'models',
-		'cards',
-		'editor',
-		'componentEditor',
-		'flow',
-		'fx',
-		'shaders',
-		'flipbook',
-		'rigger',
-		'spineViewer',
-	],
+	pack: ['symbols', 'winText', 'characters', 'models', 'cards'],
 };
 
 /** How a family is named in the hidden-tool notice ("not used by arcade games"). */

@@ -20,7 +20,7 @@
  *  7. THE SHIP CHAIN (rule 8): `collectComponentIds` and `resolveComponentClosure` collect every
  *     spawnable (and what it nests); `spawnLayerSpec` reads a malformed node safely;
  *     `projectSpawnLayers` projects the layers of the flow's screens.
- *  8. PARITY: no slot seed flow spawns (the arcade starter does, P10.8); the game builds no live
+ *  8. PARITY: no slot seed flow spawns (the arcade and pack starters do); the game builds no live
  *     set for a doc that does not (source-scanned), and `<SpawnLayer>` keys each instance by its
  *     handle id.
  */
@@ -1195,11 +1195,11 @@ console.log('7. the ship chain');
 console.log('8. parity');
 {
 	eq(
-		'no slot seed flow spawns (only the arcade starter, P10.8)',
+		'no slot seed flow spawns (only the arcade and pack starters)',
 		Object.entries(F.DRIVEN_SEEDS)
 			.filter(([, seed]) => F.flowUsesSpawn(seed))
 			.map(([id]) => id),
-		['arcade'],
+		['arcade', 'pack'],
 	);
 	eq(
 		'a doc reading $live uses spawning',

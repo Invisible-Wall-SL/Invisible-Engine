@@ -33,6 +33,7 @@ const STRUCTS: StructDecl[] = [
 	{
 		name: 'PackStep',
 		fields: [
+			{ name: 'card', type: INT },
 			{ name: 'rarity', type: INT },
 			{ name: 'fromTop', type: INT },
 			{ name: 'id', type: STRING },
@@ -48,7 +49,10 @@ const STRUCTS: StructDecl[] = [
 			{ name: 'name', type: STRING },
 			{ name: 'value', type: FLOAT },
 			{ name: 'rarity', type: INT },
-			{ name: 'fromTop', type: INT },
+			// A float, so it can feed a component's number input as it is.
+			{ name: 'fromTop', type: FLOAT },
+			{ name: 'column', type: FLOAT },
+			{ name: 'line', type: FLOAT },
 			{ name: 'rarityId', type: STRING },
 			{ name: 'rarityLabel', type: STRING },
 			{ name: 'steps', type: listOf(PACK_STEP) },
@@ -158,10 +162,30 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 	{ name: 'keepCards', params: [CARD_CHOICE], category: 'command' },
 	{ name: 'sellCards', params: [CARD_CHOICE], category: 'command' },
 	{
+		name: 'arrangeCards',
+		params: [
+			{ name: 'across', type: INT, description: 'The most cards side by side.' },
+			{
+				name: 'acrossPortrait',
+				type: INT,
+				optional: true,
+				description: 'The same on a portrait screen; unset for no difference.',
+			},
+		],
+		category: 'command',
+	},
+	{
 		name: 'showCard',
 		params: [
 			{ name: 'instance', type: INSTANCE, description: 'The spawned component that shows it.' },
 			{ name: 'card', type: INT, description: "The card's index in the open pack." },
+			{
+				name: 'step',
+				type: INT,
+				optional: true,
+				description:
+					'Show it only as far as this rarity of its climb (0 is the lowest); unset for its own.',
+			},
 		],
 		category: 'effect',
 	},
@@ -229,6 +253,7 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
 	cues: standard.cues.filter((c) => KEPT_CUES.has(c.name)),
 	collections: [
 		{ name: 'cards', of: PACK_CARD },
+		{ name: 'cardsBestLast', of: PACK_CARD },
 		{ name: 'wonPacks', of: PACK },
 		{ name: 'shelf', of: PACK },
 	],
@@ -246,6 +271,7 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
  *  shared reader answers for every game. */
 export const PACK_ENGINE_KEYS = [
 	'cards',
+	'cardsBestLast',
 	'wonPacks',
 	'shelf',
 	'cardCount',

@@ -96,6 +96,7 @@ import {
 	type ComponentDef,
 	type Scene,
 } from 'engine-layout';
+import { PACK_STARTER_COMPONENTS } from 'engine-layout/pack-starter';
 import {
 	flowAddOnsOf,
 	holdAndWinBonus,
@@ -128,23 +129,25 @@ const check = (name: string, ok: boolean, detail = ''): void => {
 
 const EMPTY_LIBRARY = { version: 2 as const, functions: [] };
 // The kinds of the other families (game-families.md §6.1) get their scene set, starter flow and
-// vocabulary with their own phase: match-3 with P10.5, arcade with P10.8, card with C3. Until then no project can
+// vocabulary with their own phase: match-3 with P10.5, arcade with P10.8, card with C3, pack with pack-template S4. Until then no project can
 // be one, and that phase moves its kind into the loops below.
-const PLAYABLE_KINDS: readonly string[] = [...SLOT_GAME_KINDS, 'match3', 'arcade', 'card'];
+const PLAYABLE_KINDS: readonly string[] = [...SLOT_GAME_KINDS, 'match3', 'arcade', 'card', 'pack'];
 /** The components a kind's scaffold writes besides the scenes (`projectScaffold.ts`). */
 const scaffoldComponents = (kind: string): readonly ComponentDef[] =>
 	kind === 'arcade'
 		? ARCADE_SAMPLE_COMPONENTS
 		: kind === 'card'
 			? [CARD_FRAME_PLACEHOLDER_DEF]
-			: [];
+			: kind === 'pack'
+				? PACK_STARTER_COMPONENTS
+				: [];
 for (const gameType of GAME_KINDS.filter((kind) => !PLAYABLE_KINDS.includes(kind))) {
 	check(`1. ${gameType}: has no full scene set yet`, !getFullSceneSet(gameType));
 }
 check(
-	'1. every kind outside the slot family that has a scene set is match-3, arcade or card',
+	'1. every kind outside the slot family that has a scene set is match-3, arcade, card or pack',
 	GAME_KINDS.filter((kind) => familyOfKind(kind) !== 'slot' && getFullSceneSet(kind)).join() ===
-		'match3,arcade,card',
+		'match3,arcade,card,pack',
 );
 for (const gameType of PLAYABLE_KINDS) {
 	const reference = getFullSceneSet(gameType);
@@ -218,6 +221,7 @@ const RESOLVES_TO: Record<string, [string, string]> = {
 	match3: ['match3', 'match3'],
 	arcade: ['arcade', 'arcade'],
 	card: ['card', 'card'],
+	pack: ['pack', 'pack'],
 	'my-custom-kind': ['bookOf', 'bookOf'],
 };
 for (const kind of PLAYABLE_KINDS) {
@@ -241,6 +245,8 @@ for (const [id, seed] of Object.entries(DRIVEN_SEEDS)) {
 		`5. ${id}: has a registered vocabulary of its own`,
 		Object.hasOwn(TEMPLATE_VOCABULARIES, id),
 	);
+	// The pack seed fires its own components' inputs, so only §1, which has them, can judge it.
+	if (id === 'pack') continue;
 	const errors = validateFlowDoc(
 		seed,
 		templateVocabulary(seed.templateId),

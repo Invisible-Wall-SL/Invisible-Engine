@@ -14,6 +14,7 @@ import {
 } from './holdAndWin';
 import { defaultLayout } from './lines';
 import { match3ReferenceLayout, match3RgsReferenceLayout } from './match3';
+import { packReferenceLayout } from './pack';
 import { scatterReferenceLayout } from './scatter';
 import { waysReferenceLayout } from './ways';
 
@@ -134,6 +135,9 @@ const FULL_SCENE_SOURCES: Record<
 	// Card (card-games C3): the table (the zones as spawn layers, the heroes, the readouts, End Turn),
 	// the deck pick and the result screens. Engine pieces only, so scaffold-only like arcade.
 	card: { name: 'Card', build: () => cardReferenceLayout() },
+	// Pack (pack-template S3): the shop, the opening, the keep-or-sell and the collection. Its
+	// components and their timelines are `engine-layout/pack-starter`, seeded beside it.
+	pack: { name: 'Pack', build: () => packReferenceLayout() },
 };
 
 /** A declared respin mode the scene set seeds screens for: its id, the name the tools show it by,

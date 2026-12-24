@@ -12,11 +12,15 @@ import type { ContainerNode, LayoutDoc, LayoutNode, Scene } from './types';
  * nothing can drift (it is THE scaffold source, replacing the old parallel
  * empty-`GameTemplate` seeding).
  *
+ * A pack set is the exception: it names no art at all, its captions and backdrop are the starter an
+ * author restyles, so it is scaffolded whole.
+ *
  * Pure: never mutates the input. Returns a fresh `LayoutDoc` preserving the
  * doc-level header verbatim; every input scene is still emitted (the screen
  * exists even when it ends up unfurnished).
  */
 export function engineOwnedOnly(doc: LayoutDoc): LayoutDoc {
+	if (doc.gameType === 'pack') return structuredClone(doc);
 	return {
 		...doc,
 		scenes: doc.scenes.map(filterScene),

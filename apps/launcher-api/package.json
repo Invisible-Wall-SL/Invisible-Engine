@@ -223,6 +223,8 @@
 		"check:info-shot-publish": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-info-shot-publish.ts",
 		"check:card-runtime": "tsx --tsconfig tsconfig.scripts.json scripts/check-card-runtime.ts",
 		"check:pack-runtime": "tsx --tsconfig tsconfig.scripts.json scripts/check-pack-runtime.ts",
+		"check:pack-project": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-pack-project.ts",
+		"check:pack-starter": "tsx --tsconfig tsconfig.scripts.json scripts/check-pack-starter.ts",
 		"check:game-config-family": "tsx --tsconfig tsconfig.scripts.json scripts/check-game-config-family.ts",
 		"check:config-character-sheets": "tsx --tsconfig tsconfig.scripts.json scripts/check-config-character-sheets.ts",
 		"check:family-tools": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-family-tools.ts",

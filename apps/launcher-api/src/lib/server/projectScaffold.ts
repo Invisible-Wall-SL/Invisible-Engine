@@ -40,6 +40,7 @@ import {
 	type LinesPresetId,
 } from './gameConfigDefaults';
 import { ConflictError, loadGameConfigDocWithEtag, saveGameConfigDoc } from './gameConfigStorage';
+import type { CinematicDoc } from './cinematicStorage';
 import { saveDoc } from './editorStorage';
 import { loadFlowV2DocWithEtag, saveFlowV2Doc } from './flowV2Storage';
 import { normalizeDoc } from './localization';
@@ -75,11 +76,15 @@ export function scaffoldLayoutDoc(
 	project: string,
 	gameType: string,
 	reference: LayoutDoc | undefined,
-): Pick<LayoutDoc, 'version' | 'projectKey' | 'gameType' | 'scenes'> {
+): Pick<LayoutDoc, 'version' | 'projectKey' | 'gameType' | 'scenes'> &
+	Partial<Pick<LayoutDoc, 'mainSizesMap'>> {
 	return {
 		version: 1,
 		projectKey: project,
 		gameType,
+		// A pack's screens are the project's own, laid out in the reference's box: the store's default
+		// boxes would draw them at another size.
+		...(gameType === 'pack' && reference ? { mainSizesMap: reference.mainSizesMap } : {}),
 		scenes: reference ? engineOwnedOnly(reference).scenes : [],
 	};
 }
@@ -309,6 +314,20 @@ async function replaceOtherKindDocs(
 	return replaced;
 }
 
+/** Save every seed that is not there yet; one that exists is the author's and stays as it is. */
+async function createEach<T>(
+	seeds: readonly T[],
+	create: (seed: T) => Promise<unknown>,
+): Promise<void> {
+	for (const seed of seeds) {
+		try {
+			await create(seed);
+		} catch (e) {
+			if (!(e instanceof ConflictError)) throw e;
+		}
+	}
+}
+
 /**
  * Write any missing seed files for `(client, project)` into R2. A `holdAndWin` project's Game Config
  * is seeded from `holdAndWinJackpots`, the plain template (bonus-games §0) with jackpots on or off,
@@ -418,13 +437,35 @@ export async function scaffoldProject(
 				: [];
 	if (sampleComponents.length) {
 		const { saveComponent } = await import('./componentStorage');
-		for (const def of sampleComponents) {
-			try {
-				await saveComponent(structuredClone(def), project, null);
-			} catch (e) {
-				if (!(e instanceof ConflictError)) throw e;
-			}
-		}
+		await createEach(sampleComponents, (def) => saveComponent(structuredClone(def), project, null));
+	}
+	// A pack project owns its whole opening (pack-template S4): the components its screens place, and
+	// the timelines their states play, with the sounds and effects those set off. Create-only, each on
+	// its own, so a Re-scaffold fills a gap.
+	if (gameType === 'pack') {
+		const [
+			{ PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES },
+			{ saveComponent },
+			timelines,
+			{ packStarterWrites },
+		] = await Promise.all([
+			import('engine-layout/pack-starter'),
+			import('./componentStorage'),
+			import('./cinematicStorage'),
+			import('./packStarterFiles'),
+		]);
+		await createEach(packStarterWrites(client, project), (write) => write());
+		await createEach(PACK_STARTER_COMPONENTS, (def) =>
+			saveComponent(structuredClone(def), project, null),
+		);
+		await createEach(PACK_STARTER_TIMELINES, (doc) =>
+			timelines.saveCinematic(
+				client,
+				project,
+				JSON.parse(JSON.stringify(doc)) as CinematicDoc,
+				null,
+			),
+		);
 	}
 	// Its symbols, from the STORED config — the preset just seeded, or what an older project authored
 	// (the /admin Re-scaffold backfill) — create-only, like the config.

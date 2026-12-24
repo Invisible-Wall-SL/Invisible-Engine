@@ -52,7 +52,7 @@ overlay add-on.
 2. Pick a **Client** from the dropdown, or leave it **Unassigned**.
 3. Pick a **Game type**. The list is the same union the `/admin` create-project
    action offers — the built-in scene sets (`lines`, `ways`, `cluster`,
-   `scatter`, `holdAndWin`, `match3`, `arcade`, `card`) plus any author-created custom kinds. The game type seeds
+   `scatter`, `holdAndWin`, `match3`, `arcade`, `card`, `pack`) plus any author-created custom kinds. The game type seeds
    the project's starting layout template. There is no **Book of** game type: a Book-of game is a
    **Lines** game with the expanding symbol.
    - **Lines** shows a **Preset** dropdown: _None — the lines template_ (the default) or **Book of
@@ -137,6 +137,7 @@ overlay add-on.
      Server it is dealt by the mock of the partner's wire (enhancements drawn, dials and beams
      shown) with nothing to set up: its authoring links at once, its players from its next
      **Publish**.
+
    - **Match-3** shows a **Who decides the result?** dropdown, with one line under it describing
      the choice. It starts on **Free play (rules)**:
      - **Free play (rules)** — _The game's own rules, no wallet._ (below).
@@ -169,6 +170,7 @@ overlay add-on.
      Its starter Flow sets the moves when a board lands, spends one per accepted swap and locks the
      board when the round ends. It plays in the authoring preview against the test server's match-3
      mock; publishing it is refused (see below).
+
    - **Arcade** asks nothing more: an arcade game is always free play, decided by its own rules —
      no stake, no balance, no wins in money. You get a playable sample, _Salmon Run_: a salmon
      swims along the bottom of the river, steered with the arrow keys or **A** / **D**; bears and
@@ -198,6 +200,15 @@ overlay add-on.
      table, deals a match on the deck pick's tap and shows the result. Every card is drawn in the
      project's **Card frame (placeholder)** component; re-skin it in the Component Editor. The player
      drags a card onto the board or a target (or taps it, then the target).
+   - **Pack** asks nothing more. You get a card-pack opening game whose every screen and animation is
+     the project's own: the shop, the opening, keep-or-sell and the collection as screens in the
+     [Scene Editor](invisible-editor.md); the pack, the card, the tiles and the button as components
+     with state machines and a timeline per state in the [Component Editor](component-editor.md); and
+     the order of it all as one [Flow](flow.md#pack--the-shop-and-the-opening). Its sounds are in
+     [Invisible Sound](sound.md) and its bursts of particles in [Invisible FX](fx.md), each set off by a
+     cue on a component's timeline. The shelf,
+     the prices and the rarities are in [Game Config](game-config.md). The cards have no pictures yet
+     and the outcomes are a demo's: no game server deals packs.
 4. Optionally tick **Add a coin overlay** and pick its preset from the dropdown beside it. The
    new project then gets the same add-on as the card's **＋ Coin overlay…** (see
    [Add a coin overlay](#add-a-coin-overlay-to-a-project) below), run on its fresh scaffold.
@@ -213,7 +224,8 @@ overlay add-on.
    also gets the plain Hold and Win (or the coin board one) as its own [Game Config](game-config.md)
    and `symbols/symbols.json` binding its Hold and Win symbols, so its first publish
    already deals and draws the feature; a **Match-3** project gets the config of the result you
-   picked the same way, and an **Arcade** project its config and its four placeholder components). A confirmation appears and
+   picked the same way, and an **Arcade** project its config and its four placeholder components; a **Pack** project gets its config, its six components and their
+   timelines, its sounds, and its particle sheet and effects). A confirmation appears and
    the project shows up under **Your projects** below. With the overlay ticked, the confirmation
    reads _"… with the coin overlay"_ and the add-on's report shows under the form.
 
@@ -925,7 +937,7 @@ graduate later; its R2 authoring data carries over.
   scaffold seeded it (2026-10-01) can be in this state; Publish warns **⚠ dealt plain lines**. Open [Game Config](/docs/game-config), press
   **Save** (or **Reset to preset**), then **Publish**.
 - **Hold and Win coins show only their value, no art (`[game-config] … no entry in the symbol
-  map`).** — The project's Symbols doc does not bind its coin and special symbols. Projects
+map`).** — The project's Symbols doc does not bind its coin and special symbols. Projects
   created before the scaffold seeded them (2026-10-01) have no such doc: ask an admin to
   **Rescaffold** the project in `/admin` (it writes the bindings only if the project has no
   symbols doc yet), or bind each symbol in [Symbols](/docs/symbols-state-machine); then **Publish**.

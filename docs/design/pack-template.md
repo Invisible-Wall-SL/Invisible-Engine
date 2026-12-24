@@ -1,6 +1,6 @@
 # Pack template: a pack game authored in the Scene Editor and Component Editor
 
-> **Status: plan rewritten 2026-12-23 on the owner's direction; S1 and S2 are built.** The owner, that day:
+> **Status: plan rewritten 2026-12-23 on the owner's direction; S1 to S4 are built.** The owner, that day:
 > "I do not want it fixed, I want everything to be authored in the scene editor and component
 > editor with state machines." So a pack game runs on the shared runtime (`apps/lines`) like every
 > other family: its pages are screens, its packs and cards are components with timelines and state
@@ -113,8 +113,8 @@ Each step is its own pull request and leaves every current game, and the live pa
 | **S5. Publish and iterate**              | Publish for the family, the playtest playbook, the canary game in the current-games harness; the live page is replaced                                                 | Two different versions of the game are online at two addresses                                                                        |
 | **S6. The partner's server**             | After a version is chosen: the revised server brief, a mock of the agreed wire in `services/test-server`, partner packaging and the operator's settings, as for a slot | A delivered build plays against the server its `config.json` names                                                                    |
 
-Words, sound, effects and art need no step of their own: screens, components and Flow already carry
-them through Localization, Invisible Sound, FX and the atlas tools.
+Words, sound, effects and art need no step of their own (the starter's sounds and particles came
+with S4): screens, components and Flow already carry them through Localization, Invisible Sound, FX and the atlas tools.
 
 ## 7. Decisions
 

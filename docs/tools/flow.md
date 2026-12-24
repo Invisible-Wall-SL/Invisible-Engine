@@ -18,7 +18,7 @@ signals that components — and rigs placed on a screen — listen for), waits w
 (screens, stacked by an author-assigned z-order).
 
 - **Nodes store a reference, pins are derived.** An event / action / cue / function node
-  stores only a *name*; its pins are **derived** from the template's vocabulary (the
+  stores only a _name_; its pins are **derived** from the template's vocabulary (the
   contract of what the game can react to and fire). You never hand-declare a pin, so a
   node can't render pins that disagree with the effect it calls. Rename or retype the
   underlying event and the node's pins follow.
@@ -77,7 +77,7 @@ The save pill reports the auto-save state — **Saving…**, **Unsaved changes**
 editing it reads **⚠ Someone else saved this** and autosave pauses with your changes still on
 screen: **Reload theirs** discards yours and loads their version, **Overwrite with mine**
 replaces theirs. When another person (or another tab of yours) is editing the flow, a banner
-reads "*name* is editing this — read-only" instead; **Take over** moves editing to you.
+reads "_name_ is editing this — read-only" instead; **Take over** moves editing to you.
 
 ### Add nodes (the palette)
 
@@ -103,7 +103,7 @@ function library:
   **volume** (`0`–`1`) for that one firing; leave it unfed and the sound plays at the level
   set on its row in [Invisible Sound](./sound.md), which is where a track's mix belongs. It
   multiplies with that row's level, so it can only ever make a sound quieter.
-- **Functions** — reusable sub-graphs from the shared library (see *Collapse to Function*).
+- **Functions** — reusable sub-graphs from the shared library (see _Collapse to Function_).
   Each row also has **✎** (edit its body) and **✕** (delete it, blocked while it is in use).
 - **Containers** — a **show** and a **hide** button per container the flow declares
   (`show basegame`, `hide loading`, …). Adds a **showContainer** / **hideContainer** node.
@@ -149,18 +149,18 @@ returns to idle:
    between two nodes that are already wired to each other.
 
 **Trap 1 — insert in series; never wire a fresh Game Signals pin.** The **Game Signals** node
-exposes an exec-out for *every* book and lifecycle moment, but wiring one **hands that moment
+exposes an exec-out for _every_ book and lifecycle moment, but wiring one **hands that moment
 to the flow and switches the game's own coded handling of it off**. Connect a pin the flow does
 not otherwise drive — `reveal`, say — and the board stops revealing, because the flow now owns
 it and the flow does nothing else with it. So take a chain the flow already drives and splice
-the cue node *into* it: delete an existing exec wire, run it into the cue's exec-in, and run
+the cue node _into_ it: delete an existing exec wire, run it into the cue's exec-in, and run
 the cue's exec-out on to the node that used to follow. You would have to anyway — **an exec-out
 carries one wire**: drawing a second one from the same pin replaces the first, so wire the cue in
 series rather than beside the existing step.
 
 **Trap 2 — the character's screen has to be showing.** A cue fired while its screen is not
 mounted is **lost**, not queued: there is no replay when the screen later appears. If the
-character lives on a screen the flow shows, fire its cue *after* the **show**, never before.
+character lives on a screen the flow shows, fire its cue _after_ the **show**, never before.
 
 **Waiting for one.** Tick **Wait for this cue to finish** in the inspector and the chain holds
 until the animation the cue starts is done, so the next node does not land on top of it — the
@@ -169,7 +169,7 @@ report back (nothing is subscribed to an invented name but the artwork itself), 
 **measured**: the longest clip any cued rig or flipbook plays for that signal, on a screen
 this flow is currently showing.
 
-Things that follow from *measured*, each deliberate:
+Things that follow from _measured_, each deliberate:
 
 - A **looping** cue waits **one cycle**. A loop has no end, but you ticked the box on that
   node, so one pass is the only finite answer — and it is the one the idle → spin → idle recipe
@@ -180,15 +180,15 @@ Things that follow from *measured*, each deliberate:
   authored wait never outlives a round the player chose to skip.
 - A clip that has **not loaded yet** measures nothing, and so does not wait. Fire the cue after
   the screen is up and its assets are in.
-- A node **hidden in the current orientation** (its *Visible for* gate) is not measured — it
+- A node **hidden in the current orientation** (its _Visible for_ gate) is not measured — it
   would never draw, so its animation never plays.
 
 **Two limits worth knowing before you rely on it.**
 
-**"Shown" means shown by this flow.** The wait is measured over the screens *this* flow
+**"Shown" means shown by this flow.** The wait is measured over the screens _this_ flow
 mounted with **Show**. If the character lives on a screen the game puts up by itself, and no
 **Show** for it appears anywhere in this flow, nothing is measured and the wait is zero. The cue
-still fires and the character still animates; only the *waiting* is unavailable — pair it with a
+still fires and the character still animates; only the _waiting_ is unavailable — pair it with a
 **Delay** there.
 
 **An engine cue is not affected by any of this.** A cue the engine already owns
@@ -202,9 +202,9 @@ The Scene-Editor half — the block's fields, and exactly what **loop** does on 
 #### Text Message — in-game prompts
 
 A **Text Message** node shows a single line of text during play. Unlike a container, it
-carries its *own* text — type it into the node's **Message text** in the inspector; that text is
-both the default and the string that auto-appears in **Invisible Localization** (a read-only *Flow
-messages* section) for translation.
+carries its _own_ text — type it into the node's **Message text** in the inspector; that text is
+both the default and the string that auto-appears in **Invisible Localization** (a read-only _Flow
+messages_ section) for translation.
 
 Choose **where** it appears with **Placement**:
 
@@ -213,22 +213,22 @@ Choose **where** it appears with **Placement**:
   This is a single slot, so a state-gated info-bar message (e.g. a "press spin" prompt set to
   **Visible while: Idle**) acts as the bar's **resting text**: it shows only when the bar is
   otherwise empty and yields automatically to win presentation — so a standing prompt appears only
-  when the game is completely idle, never on top of a win message. *(Requires the game's HUD to have
-  a message/info-bar component — the same one win messages use.)*
+  when the game is completely idle, never on top of a win message. _(Requires the game's HUD to have
+  a message/info-bar component — the same one win messages use.)_
 - **Fixed position** — draws the text as its own overlay at the **Anchor X/Y** (0–1 fractions of
   the screen). Use it for a persistent, specifically-placed prompt that shouldn't share the single
-  slot — e.g. a standing *"Click spin button to start"* centered above the buttons. Pick a **Font**
+  slot — e.g. a standing _"Click spin button to start"_ centered above the buttons. Pick a **Font**
   (the project's fonts — the same list the Scene Editor offers; **Game default** matches the rest of
   the game's text) plus optional **Text size** and **Color**.
 
-Decide *when* it shows in one of two ways (a message shows when **either** is true):
+Decide _when_ it shows in one of two ways (a message shows when **either** is true):
 
 - **Visible while** — a state gate: **Idle** (reels not spinning), **Spinning**, **Free spins**, or
-  **Always**. Use this for a persistent prompt — e.g. *"Click spin button to start"* set to
+  **Always**. Use this for a persistent prompt — e.g. _"Click spin button to start"_ set to
   **Idle** appears whenever the game is waiting and disappears the moment a spin starts. No wiring
   needed.
 - **Show / Hide** exec inlets — drive it from the graph like anything else. Wire an exec into
-  **Show** to reveal it and set **Auto-hide after (ms)** so it clears itself — e.g. a *"Good luck"*
+  **Show** to reveal it and set **Auto-hide after (ms)** so it clears itself — e.g. a _"Good luck"_
   flash wired from the spin/`reveal` signal with auto-hide `1200`. Leave **Visible while** on
   **None** for a purely flow-driven message.
 
@@ -294,9 +294,9 @@ palette). It shows the node's derived pins and a kind-specific editor:
 - **Sequence / Parallel** — a **Count** (how many ordered / concurrent exec-outs to
   expose).
 - **Compute** — an **Op** (`add` / `sub` / `mul` / `div`, or `member` to read a struct
-  field) plus its operands. Compute is the *only* place arithmetic and member-reads live
+  field) plus its operands. Compute is the _only_ place arithmetic and member-reads live
   (accessors only read, they never compute).
-- **Branch** — a **Guard** as an *all-of* list of comparisons; add rows with **+ add**,
+- **Branch** — a **Guard** as an _all-of_ list of comparisons; add rows with **+ add**,
   each a left source, an operator (`eq` / `ne` / `lt` / `lte` / `gt` / `gte`), and a right
   source. With no comparisons the branch always takes **then**. Either side can be an
   **accessor** reading live game state, which is what makes a branch worth having — see
@@ -307,33 +307,33 @@ palette). It shows the node's derived pins and a kind-specific editor:
 Set a guard operand — or any data-in — to **accessor** → **$engine** and the dropdown
 lists what the game answers at runtime. The **values** come first:
 
-| Value | Type | What it reads |
-|---|---|---|
-| `balance` | number | The player's wallet. |
-| `bet` | number | The current total stake (bet × cost multiplier). |
-| `win`, `totalWin` | number | The win the book event carried. Two names, one read. |
-| `gameType` | `basegame` / `freegame` / `respin` | The game type of the mode on screen. |
-| `activeMode` | text | The game mode on screen (`basegame`, `freeSpins`, `holdAndWin`, …). |
-| `modeDepth`, `queuedModes` | number | Modes on the stack (`0` at the base game), and modes waiting. |
-| `isFreeGame` | true/false | The free-spin feature is running. |
-| `freeSpinsRemaining`, `freeSpinsTotal` | number | Spins left, and spins awarded. |
-| `autoSpinsRemaining` | number | Autoplay rounds left; `0` when no run is live. |
-| `isAutoSpinning` | true/false | An autoplay run is live. |
+| Value                                  | Type                               | What it reads                                                       |
+| -------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `balance`                              | number                             | The player's wallet.                                                |
+| `bet`                                  | number                             | The current total stake (bet × cost multiplier).                    |
+| `win`, `totalWin`                      | number                             | The win the book event carried. Two names, one read.                |
+| `gameType`                             | `basegame` / `freegame` / `respin` | The game type of the mode on screen.                                |
+| `activeMode`                           | text                               | The game mode on screen (`basegame`, `freeSpins`, `holdAndWin`, …). |
+| `modeDepth`, `queuedModes`             | number                             | Modes on the stack (`0` at the base game), and modes waiting.       |
+| `isFreeGame`                           | true/false                         | The free-spin feature is running.                                   |
+| `freeSpinsRemaining`, `freeSpinsTotal` | number                             | Spins left, and spins awarded.                                      |
+| `autoSpinsRemaining`                   | number                             | Autoplay rounds left; `0` when no run is live.                      |
+| `isAutoSpinning`                       | true/false                         | An autoplay run is live.                                            |
 
 A **Hold and Win** project has no free-spin values (the kind has no free spins) and these instead:
 
-| Value | Type | What it reads |
-|---|---|---|
-| `respinsLeft` | number | Respins left on the counter. |
-| `respinTotal` | number | What the counter resets to when a coin lands. |
-| `featureWorth` | number | What the open feature is worth so far (banked jackpots + every held coin), as the server counts it, in the same units as `win`. It is the server's figure, restated after every respin (so it rises respin by respin, with no count-up), unlike the Total Win bar a screen binds (`featureTotal`), which only climbs in the end tally. It is 0 before a feature, holds the final worth after the feature ends, and reads 0 again once the next spin starts. A component reads the same value as its `featureWorth` source. |
-| `activeModifiers` | list | The specials active in the feature (`payer`, `multiplier`, `collector`, `mystery`). |
-| `jackpot.mini` … `jackpot.grand` | number | Each jackpot's prize in the same units as `win`; `0` when the game has no such tier. A progressive tier reads its live pool (the server's). A screen's `jackpot.<tier>` source shows the same prize in currency. |
+| Value                            | Type   | What it reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `respinsLeft`                    | number | Respins left on the counter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `respinTotal`                    | number | What the counter resets to when a coin lands.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `featureWorth`                   | number | What the open feature is worth so far (banked jackpots + every held coin), as the server counts it, in the same units as `win`. It is the server's figure, restated after every respin (so it rises respin by respin, with no count-up), unlike the Total Win bar a screen binds (`featureTotal`), which only climbs in the end tally. It is 0 before a feature, holds the final worth after the feature ends, and reads 0 again once the next spin starts. A component reads the same value as its `featureWorth` source. |
+| `activeModifiers`                | list   | The specials active in the feature (`payer`, `multiplier`, `collector`, `mystery`).                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `jackpot.mini` … `jackpot.grand` | number | Each jackpot's prize in the same units as `win`; `0` when the game has no such tier. A progressive tier reads its live pool (the server's). A screen's `jackpot.<tier>` source shows the same prize in currency.                                                                                                                                                                                                                                                                                                           |
 
 Every project, whatever its kind, also reads the **operator platform jackpot**:
 
-| Value | Type | What it reads |
-|---|---|---|
+| Value                                            | Type   | What it reads                                                                                                                      |
+| ------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `platformJackpot.mini` … `platformJackpot.grand` | number | Each tier of the casino platform's own jackpot, in money like `balance`, refreshed by the server. `0` when the operator runs none. |
 
 Then the **collections** (`reels`) — the iterables a **ForEach** walks, rather than things
@@ -345,7 +345,7 @@ mis-spell, and each value carries its type, so where an `$engine` read feeds a n
 `$engine.isAutoSpinning` and the opposite operand turns into an **on / off** select; pick
 `$engine.gameType` and it turns into a `basegame` / `freegame` dropdown; leave both sides
 numeric and it stays a number box. So `isFreeGame eq on`, `gameType eq freegame`,
-`balance lt 100` and `autoSpinsRemaining ne 0` are all one row. (Only a *literal* is
+`balance lt 100` and `autoSpinsRemaining ne 0` are all one row. (Only a _literal_ is
 re-typed like that — an accessor on the other side is left alone, because that is a choice
 you made.)
 
@@ -377,7 +377,7 @@ An **Element FX** moves, bends, lights or breaks one element — a node, a whole
 reels — where `cameraEffect` moves the whole game. There are two ways to fire one from a flow:
 
 - **A `fireCue` node** naming a cue an Element FX entry listens for. The entry is authored on the
-  element in the Scene Editor (its **Element FX** section, trigger *On cue*), and its cue is in the
+  element in the Scene Editor (its **Element FX** section, trigger _On cue_), and its cue is in the
   **Cues** list here. Use this when the effect is part of the element's design.
 - **The `elementEffect` action** (Actions), for a one-off effect with nothing authored:
   - **target** — a dropdown of what the game can aim at in this project: `reels` (the default),
@@ -415,8 +415,8 @@ reels — where `cameraEffect` moves the whole game. There are two ways to fire 
 An unknown target or kind does nothing, as an unknown `cameraEffect` kind does. A target that is
 not on screen when the action runs does nothing either. On `stage`, exit, enter, motion-only and
 break kinds do not play, and at most two effects (four filters in all) play there at once. With
-the target set to `stage`, the **kind** dropdown marks each of those kinds *— does not play on the
-whole stage* (still pickable); picking one shows the reason under the inputs, and Validation lists
+the target set to `stage`, the **kind** dropdown marks each of those kinds _— does not play on the
+whole stage_ (still pickable); picking one shows the reason under the inputs, and Validation lists
 a `stage-fx-refused` warning. A light, distortion or loop kind with a pixel pass plays there.
 
 ### Screen transitions (from one screen to the next)
@@ -442,9 +442,9 @@ dissolve, a burn, a shatter, or a [Shader Graph](shader-graph.md) effect that re
 its load on the reference phone (390 × 844 at 2×): its cost × the phone's 1.32 M pixels against
 the transition budget (cost 200, 8 reads a pixel), amber when over. A built-in is costed as its
 Shader Graph twin (Dissolve out 80, Melt 71, Burn to ashes 222, which is over); a break shows no
-load, and so does a Shader Graph effect compiled without its cost. Then the hint: *Freezes the
+load, and so does a Shader Graph effect compiled without its cost. Then the hint: _Freezes the
 screen and goes on at once. Put the screen change right after this node, then **Wait for
-transition**.* With a Shader Graph kind picked, **Open in Shader Graph ↗** opens its graph in
+transition**._ With a Shader Graph kind picked, **Open in Shader Graph ↗** opens its graph in
 [Invisible Shader Graph](shader-graph.md) (if your role has it).
 
 Only one transition plays at a time; a second one ends the first. A slam (the player's stop
@@ -458,14 +458,14 @@ plays**), with no Flow edit. While it is on, the coded Transition stands down, a
 Maker shows a **Transition cue: screen transition** chip. On free-spin exit the screen is already
 back on the base game when the cue fires, so that transition plays over the base game, not out of
 the free spins. With that row on, a flow that never fires `transition` gets an amber note above
-the Validation panel (*… this flow never fires transition, so it never plays*); Game Maker warns
+the Validation panel (_… this flow never fires transition, so it never plays_); Game Maker warns
 the same way (**Transition cue: the flow never fires transition**).
 
 ### Containers (screens as z-ordered layers)
 
 A **container** is a Scene-Editor scene given an author-assigned **z** (a fully orderable
 stack position, not a fixed band). **showContainer** mounts a container at its z;
-**hideContainer** unmounts it. Because z is explicit, a celebration screen layers *over* a
+**hideContainer** unmounts it. Because z is explicit, a celebration screen layers _over_ a
 live board simply by having a higher z. The set of containers a flow can show/hide is part
 of the FlowDoc; the palette and the show/hide reference dropdowns are built from it. Every
 Scene-Editor screen is a container — a **background-space** screen too: its space only sets
@@ -482,7 +482,7 @@ the backing screen fuses onto that same node as an extra **exec-out**, captioned
 **data-outs** with them — a repeater's `onSelect` publishes which item was pressed. Three
 things follow:
 
-- **Wiring a pin takes that press over.** The button's coded behaviour is *suppressed* and
+- **Wiring a pin takes that press over.** The button's coded behaviour is _suppressed_ and
   your chain runs instead, so the two never both fire. Leave the pin unwired and the game
   behaves exactly as it always has. Ownership is decided by the wire existing — not by
   when, or whether, that Show node runs.
@@ -501,7 +501,7 @@ it from the palette's **Components** section. Its pins are the component's own *
 state machine's layers — so they follow the component:
 
 - **Set** (exec-in) applies every input you fed (a wire or a typed value) to that placement and
-  continues. **▸ ‹trigger›** inlets, one per trigger input, apply the inputs *then* fire the
+  continues. **▸ ‹trigger›** inlets, one per trigger input, apply the inputs _then_ fire the
   trigger on that placement — its rig cues play, its state machine and its timelines hear it,
   exactly as a listener on the component would fire it.
 - **‹input›** data-ins, one per bool / number / text input, all optional: an input you leave
@@ -509,7 +509,7 @@ state machine's layers — so they follow the component:
   one letter), never a sentence — a typed key is harvested into [Invisible
   Localization](./localization.md) (the **Flow component inputs** section) like a Text Message.
 - **on‹Event›** (exec-outs), one per declared event, start their own chain when the component
-  raises the event (a listener, a state's *On enter*, a timeline `event:` cue), with a data-out
+  raises the event (a listener, a state's _On enter_, a timeline `event:` cue), with a data-out
   per payload field. An event is never a press: a `confirm` event and a `confirm` button press are
   different pins, and an event chain runs with no press sound.
 - **‹layer›.state** (data-outs) read the current state of each state-machine layer — feed one
@@ -641,7 +641,7 @@ Each screen is shown only around its moment, as four beats on its event's chain:
 4. **hide Free-spin intro** takes it down once the player has tapped.
 
 The screen completes when the player taps the **Tap to Continue** component placed on it. Only a
-tap that *starts* after the component is armed counts: a press already down when it arms — or a
+tap that _starts_ after the component is armed counts: a press already down when it arms — or a
 Space key already held — is ignored, so the player lifts and taps again. The hold
 has no timeout, so a held Show whose screen has no tap is the `hold-without-release` error in
 [Validation](#validation). Don't show either screen from a start-up chain: a screen shown at start
@@ -664,9 +664,9 @@ have this shape:
 - `freeSpinEnd` shows the outro just after its `freeSpinOutroShow` cue, holds after the
   `freeSpinOutroCountUp` action, and hides after the `freeSpinOutroHide` cue.
 
-Keep that order if you rewire them. The intro is shown *before* its show cue, or its visual misses
+Keep that order if you rewire them. The intro is shown _before_ its show cue, or its visual misses
 the cue ([Trap 2](#scene-cues--animate-a-placed-character) — a cue is not replayed). The outro is
-shown *after* its show cue, because that cue resets the "count finished" signal; an outro shown
+shown _after_ its show cue, because that cue resets the "count finished" signal; an outro shown
 first can arm its tap on the previous bonus's count.
 
 **The outro's count-up.** The engine still runs it: the `freeSpinOutroCountUp` action counts the
@@ -709,7 +709,7 @@ and the engine skeleton did), with no intro or outro drawn at all. Nothing hangs
 to date:
 
 1. In the [Scene Editor](invisible-editor.md), open **Free-spin intro**, delete its existing
-   *Free-spin intro* node (if any), and place the **Free-spin intro** component from the
+   _Free-spin intro_ node (if any), and place the **Free-spin intro** component from the
    [**Components**](invisible-editor.md#advanced-modes-optional) tab in its place.
 2. Place a **Tap to Continue** on the same screen, tick **Tap to continue**, and set **Dim opacity
    (0–1)** (the scaffold uses `0.5`). Tick the screen's
@@ -728,7 +728,7 @@ The player's two HUD menus — tapping the **bet** readout to change the stake, 
 **auto spin** to set autoplay up — used to be coded dialogs with no authoring surface.
 They are now screens someone builds in the
 [Invisible Scene Editor](invisible-editor.md#the-bet-menu-and-the-auto-spin-screens)
-(**＋ Add screen ▾ → Bet menu screen** / **Auto spin screen**), and this flow decides *when*
+(**＋ Add screen ▾ → Bet menu screen** / **Auto spin screen**), and this flow decides _when_
 each one opens. Every Scene-Editor screen is a container, so both appear in the palette's
 **Containers** section by themselves, as **show Bet Menu** / **show Auto Spin**.
 
@@ -738,15 +738,15 @@ each one opens. Every Scene-Editor screen is a container, so both appear in the 
 
 The actions involved, all in the palette's **Actions** section:
 
-| Action | Takes | What it does |
-|---|---|---|
-| `setBetAmount` | `amount` (number) | Stakes that amount. |
-| `setAutoSpins` | `option` (text) | Picks the round count, without starting a run. |
-| `setAutoSpinLossLimit` | `option` (text) | Picks the loss limit. |
-| `setAutoSpinWinLimit` | `option` (text) | Picks the single-win limit. |
-| `startAutoSpins` | — | Starts a run from whatever is currently picked. |
-| `stopAutoSpins` | — | Ends a running autoplay. |
-| `openBetMenu` | — | Opens the **coded** bet dialog — for moving that press elsewhere without authoring a screen at all. |
+| Action                 | Takes             | What it does                                                                                        |
+| ---------------------- | ----------------- | --------------------------------------------------------------------------------------------------- |
+| `setBetAmount`         | `amount` (number) | Stakes that amount.                                                                                 |
+| `setAutoSpins`         | `option` (text)   | Picks the round count, without starting a run.                                                      |
+| `setAutoSpinLossLimit` | `option` (text)   | Picks the loss limit.                                                                               |
+| `setAutoSpinWinLimit`  | `option` (text)   | Picks the single-win limit.                                                                         |
+| `startAutoSpins`       | —                 | Starts a run from whatever is currently picked.                                                     |
+| `stopAutoSpins`        | —                 | Ends a running autoplay.                                                                            |
+| `openBetMenu`          | —                 | Opens the **coded** bet dialog — for moving that press elsewhere without authoring a screen at all. |
 
 **The bet menu, in four wires.** Drop a **show HUD — bottom bar** node (you will usually
 already have one) and a **show Bet Menu** node, then:
@@ -792,7 +792,7 @@ text and quietly ignore anything they don't recognise. (`betModeKey` carries the
 string as `selectedKey` under its original buy-feature name — old graphs wire it, new ones
 needn't.)
 
-**Stopping a run.** The HUD auto-spin button is *dual*: pressed while autoplay is running
+**Stopping a run.** The HUD auto-spin button is _dual_: pressed while autoplay is running
 it stops the run, pressed when idle it opens the menu. Wiring `onAutoSpin` straight to a
 **show**, as in step 1, takes that press over wholesale and loses the stop half — so put a
 **Branch** in between and let it ask whether a run is live:
@@ -814,7 +814,7 @@ committing to a choice. Put `stopAutoSpins` in front of the auto-spin one if you
 cancel to end a running autoplay as well.
 
 **An autoplay countdown.** To show the rounds left counting down while autoplay runs, build
-a small screen in the [Scene Editor](invisible-editor.md) (e.g. *Autoplay Counter*) with a
+a small screen in the [Scene Editor](invisible-editor.md) (e.g. _Autoplay Counter_) with a
 **text box** whose **source** is **Auto Spins Remaining**, then wire its show and hide off the
 two autoplay pins on **Game Signals** (`onAutoSpinsStart`, `onAutoSpinsEnd`):
 
@@ -899,12 +899,12 @@ for everything, so a flow without mode tabs plays exactly as before.
 **The four mode nodes** (palette section **Modes**; in a mode tab, Mode trigger and Exit mode
 start with that tab's mode filled in):
 
-| Node | What it does | Fields |
-|---|---|---|
-| **Mode trigger** | An entry point. It fires when the engine's mode stack moves its mode: **enter** when the mode actually starts playing (a queued mode starts after the modes before it finish, not when the book announces it), **exit** when it finishes, **resume** when a mode played on top of it finishes. Outputs `mode`, `cause` (why it was entered, as the book named it) and `total` (what it won, set on exit). Reads e.g. `On enter · holdAndWin`. | **Mode** (pick from the list or type one), **Fires on** |
-| **On all modes finished** | An entry point. It fires when no mode is playing or queued, so the game is back at the base game. Collect, big win and idle hang off it. It only fires from the **Global** or the **Base game** tab, so the palette does not offer it on other mode tabs. | — |
-| **Enter mode** | Asks the engine to enter a mode. **Nest** plays it now, on top of the current mode. **Queue** plays it after the current modes finish. A mode already playing or queued merges. Optional data-in `cause`. Reads e.g. `Enter holdAndWin (queue)`. | **Mode**, **Policy** |
-| **Exit mode** | Closes a mode. With **Mode** blank it closes the mode the chain is about (the Mode trigger's mode), else the mode on screen. Optional data-in `total`, which its exit trigger reads. | **Mode** |
+| Node                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                  | Fields                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| **Mode trigger**          | An entry point. It fires when the engine's mode stack moves its mode: **enter** when the mode actually starts playing (a queued mode starts after the modes before it finish, not when the book announces it), **exit** when it finishes, **resume** when a mode played on top of it finishes. Outputs `mode`, `cause` (why it was entered, as the book named it) and `total` (what it won, set on exit). Reads e.g. `On enter · holdAndWin`. | **Mode** (pick from the list or type one), **Fires on** |
+| **On all modes finished** | An entry point. It fires when no mode is playing or queued, so the game is back at the base game. Collect, big win and idle hang off it. It only fires from the **Global** or the **Base game** tab, so the palette does not offer it on other mode tabs.                                                                                                                                                                                     | —                                                       |
+| **Enter mode**            | Asks the engine to enter a mode. **Nest** plays it now, on top of the current mode. **Queue** plays it after the current modes finish. A mode already playing or queued merges. Optional data-in `cause`. Reads e.g. `Enter holdAndWin (queue)`.                                                                                                                                                                                              | **Mode**, **Policy**                                    |
+| **Exit mode**             | Closes a mode. With **Mode** blank it closes the mode the chain is about (the Mode trigger's mode), else the mode on screen. Optional data-in `total`, which its exit trigger reads.                                                                                                                                                                                                                                                          | **Mode**                                                |
 
 A mode transition runs the matching triggers in that mode's own tab and in **Global**. The book
 stays the source of truth: Enter mode orders the presentation and never invents a feature.
@@ -939,25 +939,25 @@ on its own event's chain (the table below; the pin's tooltip names the event). V
 see which chain a node sits on, so a beat fed another event does nothing in the game and logs
 an error to the browser console.
 
-| Event | Action | Where the starter flow wires it |
-|---|---|---|
-| `luckySpin` | `playLuckySpinIntro` (no bookEvent) | Global, inside the `luckySpin` screen |
-| `meterUpdate` | `fillMeter` | Global |
-| `coinInstantCollect` | `instantCollect` | Global |
-| `jackpotWin` | `showJackpotWin` | Global; and the Hold and Win tab, inside the `jackpotWin` screen |
-| `holdAndWinTrigger` | `showRespinBoard` | Hold and Win tab |
-| `holdAndWinWheel` | `spinWheel` | Hold and Win tab, inside the `wheel` screen |
-| `respinReveal` | `spinRespin` | Hold and Win tab |
-| `coinsLand` | `stickCoins` | Hold and Win tab |
-| `mysteryReveal` | `revealMystery` | Hold and Win tab |
-| `coinPay` / `coinBoost` | `payCoins` / `boostCoins` | Hold and Win tab |
-| `featureTopUp` | `topUpFeature` (base game, a surprise trigger: after the reels stop, the coins and collectors the server added drop onto their cells one by one under the "SURPRISE!" line, each playing Coin top-up; cue `respinTopUp` carries the cells and the server's `state`) | Not in the starter flow: the game presents it itself unless a chain wires it |
+| Event                                | Action                                                                                                                                                                                                                                                                                 | Where the starter flow wires it                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `luckySpin`                          | `playLuckySpinIntro` (no bookEvent)                                                                                                                                                                                                                                                    | Global, inside the `luckySpin` screen                                            |
+| `meterUpdate`                        | `fillMeter`                                                                                                                                                                                                                                                                            | Global                                                                           |
+| `coinInstantCollect`                 | `instantCollect`                                                                                                                                                                                                                                                                       | Global                                                                           |
+| `jackpotWin`                         | `showJackpotWin`                                                                                                                                                                                                                                                                       | Global; and the Hold and Win tab, inside the `jackpotWin` screen                 |
+| `holdAndWinTrigger`                  | `showRespinBoard`                                                                                                                                                                                                                                                                      | Hold and Win tab                                                                 |
+| `holdAndWinWheel`                    | `spinWheel`                                                                                                                                                                                                                                                                            | Hold and Win tab, inside the `wheel` screen                                      |
+| `respinReveal`                       | `spinRespin`                                                                                                                                                                                                                                                                           | Hold and Win tab                                                                 |
+| `coinsLand`                          | `stickCoins`                                                                                                                                                                                                                                                                           | Hold and Win tab                                                                 |
+| `mysteryReveal`                      | `revealMystery`                                                                                                                                                                                                                                                                        | Hold and Win tab                                                                 |
+| `coinPay` / `coinBoost`              | `payCoins` / `boostCoins`                                                                                                                                                                                                                                                              | Hold and Win tab                                                                 |
+| `featureTopUp`                       | `topUpFeature` (base game, a surprise trigger: after the reels stop, the coins and collectors the server added drop onto their cells one by one under the "SURPRISE!" line, each playing Coin top-up; cue `respinTopUp` carries the cells and the server's `state`)                    | Not in the starter flow: the game presents it itself unless a chain wires it     |
 | `enhancementHit` / `enhancementMiss` | `hitEnhancement` (a collector bonus's boost or multiply: its dial lights with what it adds, a beam flies to each landing coin, which plays Coin enhance while its value counts up; cue `respinEnhancementHit`) / `missEnhancement` (the dial shows its X; cue `respinEnhancementMiss`) | Not in the starter flow: the game presents them itself unless a chain wires them |
-| `respinsAdded` / `coinUpgrade` | `addRespins` (the "+N" flies to the counter) / `upgradeCoins` (a beam to each coin it raises) | Hold and Win tab |
-| `specialBecomesCoin` | `turnSpecialIntoCoin` | Hold and Win tab |
-| `coinCollect` | `collectCoins` | Hold and Win tab |
-| `cellsCleared` | `clearRespinCells` (a streak's collect, or a non-sticky add-respins or an unlock symbol leaving — the cue's `reason`) | Hold and Win tab |
-| `rowsUnlocked` | `unlockRows` (an expanding board opens rows: the unlock symbol flies into its row, the locked cells fade; cue `respinRowsUnlocked`) | Hold and Win tab |
+| `respinsAdded` / `coinUpgrade`       | `addRespins` (the "+N" flies to the counter) / `upgradeCoins` (a beam to each coin it raises)                                                                                                                                                                                          | Hold and Win tab                                                                 |
+| `specialBecomesCoin`                 | `turnSpecialIntoCoin`                                                                                                                                                                                                                                                                  | Hold and Win tab                                                                 |
+| `coinCollect`                        | `collectCoins`                                                                                                                                                                                                                                                                         | Hold and Win tab                                                                 |
+| `cellsCleared`                       | `clearRespinCells` (a streak's collect, or a non-sticky add-respins or an unlock symbol leaving — the cue's `reason`)                                                                                                                                                                  | Hold and Win tab                                                                 |
+| `rowsUnlocked`                       | `unlockRows` (an expanding board opens rows: the unlock symbol flies into its row, the locked cells fade; cue `respinRowsUnlocked`)                                                                                                                                                    | Hold and Win tab                                                                 |
 
 | `columnComplete` | `lightLetter` | Hold and Win tab |
 | `respinUpdate` | `setRespinCounter` | Hold and Win tab |
@@ -1042,15 +1042,15 @@ A cell is `{reel, row}`: the column, and the row counted from **0 at the top vis
 
 **Board signals** (the order a move plays them in):
 
-| Signal | Payload | When it fires |
-|---|---|---|
-| `boardReady` | `moves`, `target` | A fresh board is on screen: the first deal and every new deal. `moves` is Game Config's moves per round, `target` its score goal (0 with none). |
-| `swap` | `from`, `to`, `accepted` | Two gems traded places, or tried to. `accepted` is true when the swap made a match; a refused swap has already snapped back. |
-| `match` | `groups`, `points`, `step` | Gems matched and are about to explode, once per cascade step. `points` comes from the score table; `step` is 1 for the swap itself, 2+ for each cascade. |
-| `cascadeStep` | `step`, `groups` | One step has played: the matched gems exploded, the rest fell and the refills landed. |
-| `settled` | `steps`, `points` | The move is over and nothing more matches. The place to check the goal and the moves left. |
-| `noMoves` | — | No swap on the board can make a match. |
-| `roundEnd` | `totalWin`, `reason` | A match-3 decided by the server only; a free-play game never receives it. |
+| Signal        | Payload                    | When it fires                                                                                                                                            |
+| ------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boardReady`  | `moves`, `target`          | A fresh board is on screen: the first deal and every new deal. `moves` is Game Config's moves per round, `target` its score goal (0 with none).          |
+| `swap`        | `from`, `to`, `accepted`   | Two gems traded places, or tried to. `accepted` is true when the swap made a match; a refused swap has already snapped back.                             |
+| `match`       | `groups`, `points`, `step` | Gems matched and are about to explode, once per cascade step. `points` comes from the score table; `step` is 1 for the swap itself, 2+ for each cascade. |
+| `cascadeStep` | `step`, `groups`           | One step has played: the matched gems exploded, the rest fell and the refills landed.                                                                    |
+| `settled`     | `steps`, `points`          | The move is over and nothing more matches. The place to check the goal and the moves left.                                                               |
+| `noMoves`     | —                          | No swap on the board can make a match.                                                                                                                   |
+| `roundEnd`    | `totalWin`, `reason`       | A match-3 decided by the server only; a free-play game never receives it.                                                                                |
 
 Each match group carries its `symbol`, its `cells` and its `shape` (`line2` … `line5`, `L`, `T`).
 
@@ -1098,13 +1098,13 @@ spawning work as in any flow.
 
 **Play-field signals** (each raised on the step it happens):
 
-| Signal | Payload | When it fires |
-|---|---|---|
-| `collide` | `a`, `b`, `tagA`, `tagB` | Two bodies started touching and a collision pair names their tags. `a` carries the pair's first tag, `b` its second. Once per touch, not while they stay touching. |
-| `enterZone` | `instance`, `zone` | A body moved into a zone (`zone` is its id). |
-| `leaveZone` | `instance`, `zone` | A body moved out of a zone it was in. |
-| `leaveBounds` | `instance`, `edge` | A body whose Edges are `pass` was on the field and is now wholly off it, by `edge` (`left`, `right`, `top`, `bottom`). One spawned off the field to come in has not left it. It stays alive until you Despawn it. |
-| `characterState` | `instance`, `character`, `from`, `to` | A character's brain moved to another state on its own (a guard spotted the player: `patrol` → `chase`). `character` is its id in the config. Not raised for **Set Character State**. |
+| Signal           | Payload                               | When it fires                                                                                                                                                                                                     |
+| ---------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `collide`        | `a`, `b`, `tagA`, `tagB`              | Two bodies started touching and a collision pair names their tags. `a` carries the pair's first tag, `b` its second. Once per touch, not while they stay touching.                                                |
+| `enterZone`      | `instance`, `zone`                    | A body moved into a zone (`zone` is its id).                                                                                                                                                                      |
+| `leaveZone`      | `instance`, `zone`                    | A body moved out of a zone it was in.                                                                                                                                                                             |
+| `leaveBounds`    | `instance`, `edge`                    | A body whose Edges are `pass` was on the field and is now wholly off it, by `edge` (`left`, `right`, `top`, `bottom`). One spawned off the field to come in has not left it. It stays alive until you Despawn it. |
+| `characterState` | `instance`, `character`, `from`, `to` | A character's brain moved to another state on its own (a guard spotted the player: `patrol` → `chase`). `character` is its id in the config. Not raised for **Set Character State**.                              |
 
 **Ability signals offline** (a game whose characters have abilities, Invisible Characters →
 Abilities): `ability`, `hit` and `caught` (the table below) are raised by the play field itself, on
@@ -1117,23 +1117,23 @@ the player drives. A caught character is hidden and back where it spawned when t
 **Online-room signals** (in a game with `arcade.online`; the room decides them, the flow only
 shows them. `ability`, `hit` and `caught` also fire offline, above). A player is its room id; `me` / `mine` say whether it is this device's own:
 
-| Signal | Payload | When it fires |
-|---|---|---|
-| `playerJoined` / `playerLeft` | `player`, `me` | A player joined or left the room. |
-| `hit` | `by`, `target`, `effect`, `mine`, `me` | An ability stunned a player (or passed `tag` on). |
-| `caught` | `by`, `target`, `effect`, `mine`, `me` | An ability caught a player. It is out, and not drawn, until it respawns. |
-| `roundStart` | `round` | A round started: everyone is back at the spawn with no score. |
-| `roundEnd` | `round`, `winner`, `won` | A round ended, at the goal or on its clock; the next one starts by itself. |
-| `lobby` | `player`, `me` | A game with a lobby (Game Config's Online rules): a person joined while the room waits for its first round. Show the lobby screen on `me`. A device still loading misses it, so also check the `phase` room value (`waiting`) once the game shows, as Salmons' flow does. |
-| `countdown` | `seconds` | The lobby has its players, or has waited long enough: round 1 starts when `secondsLeft` reaches 0. |
-| `ability` | `player`, `character`, `button`, `x`, `y`, `mine`, `predicted` | A player used an ability (a swipe, a cast) at `x`, `y`. This device's own fires on the key press (`predicted`), before the room answers, so draw it here; everyone else's when the room tells. |
-| `climbed` / `grounded` | `player`, `zone`, `x`, `y`, `me` | A rules module (Salmons): a player climbed a waterfall, or is held on a sandbank (`zone` is its id) until it jumps. |
-| `jumped` | `player`, `x`, `y`, `me` | A grounded player jumped off its sandbank. |
-| `hooked` / `escaped` | `by`, `target`, `x`, `y`, `mine`, `me` | A `hook` ability hooked `target` (it is reeled in until it is landed, which is `caught`), or it got away / the line broke. `x`, `y` is the player on the line. The runtime draws the line itself. |
-| `held` | `by`, `target`, `x`, `y`, `mine`, `me` | A `hook` ability with a `carry` (Game Config's Online rules) landed `target` into the hands of `by`, alive. `x`, `y` is the holder. It stays there until it is thrown or dropped. The runtime draws it in the hands itself. |
-| `thrown` | `by`, `target`, `x`, `y`, `mine`, `me` | The holder threw the player in its hands. `x`, `y` is where it will land. |
-| `landed` | `by`, `target`, `x`, `y`, `dropped`, `mine`, `me` | A carried player came down at `x`, `y` and is out there; its `caught` (effect `hook`) follows. `dropped` is true when it was not thrown: held too long, or its holder was caught, dropped or left. Salmons leaves its bloodstain at this place. |
-| `golden` | `player`, `x`, `y`, `me` | A player became the room's marked one (Salmons' golden salmon). The runtime draws it gold itself. |
+| Signal                        | Payload                                                        | When it fires                                                                                                                                                                                                                                                             |
+| ----------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playerJoined` / `playerLeft` | `player`, `me`                                                 | A player joined or left the room.                                                                                                                                                                                                                                         |
+| `hit`                         | `by`, `target`, `effect`, `mine`, `me`                         | An ability stunned a player (or passed `tag` on).                                                                                                                                                                                                                         |
+| `caught`                      | `by`, `target`, `effect`, `mine`, `me`                         | An ability caught a player. It is out, and not drawn, until it respawns.                                                                                                                                                                                                  |
+| `roundStart`                  | `round`                                                        | A round started: everyone is back at the spawn with no score.                                                                                                                                                                                                             |
+| `roundEnd`                    | `round`, `winner`, `won`                                       | A round ended, at the goal or on its clock; the next one starts by itself.                                                                                                                                                                                                |
+| `lobby`                       | `player`, `me`                                                 | A game with a lobby (Game Config's Online rules): a person joined while the room waits for its first round. Show the lobby screen on `me`. A device still loading misses it, so also check the `phase` room value (`waiting`) once the game shows, as Salmons' flow does. |
+| `countdown`                   | `seconds`                                                      | The lobby has its players, or has waited long enough: round 1 starts when `secondsLeft` reaches 0.                                                                                                                                                                        |
+| `ability`                     | `player`, `character`, `button`, `x`, `y`, `mine`, `predicted` | A player used an ability (a swipe, a cast) at `x`, `y`. This device's own fires on the key press (`predicted`), before the room answers, so draw it here; everyone else's when the room tells.                                                                            |
+| `climbed` / `grounded`        | `player`, `zone`, `x`, `y`, `me`                               | A rules module (Salmons): a player climbed a waterfall, or is held on a sandbank (`zone` is its id) until it jumps.                                                                                                                                                       |
+| `jumped`                      | `player`, `x`, `y`, `me`                                       | A grounded player jumped off its sandbank.                                                                                                                                                                                                                                |
+| `hooked` / `escaped`          | `by`, `target`, `x`, `y`, `mine`, `me`                         | A `hook` ability hooked `target` (it is reeled in until it is landed, which is `caught`), or it got away / the line broke. `x`, `y` is the player on the line. The runtime draws the line itself.                                                                         |
+| `held`                        | `by`, `target`, `x`, `y`, `mine`, `me`                         | A `hook` ability with a `carry` (Game Config's Online rules) landed `target` into the hands of `by`, alive. `x`, `y` is the holder. It stays there until it is thrown or dropped. The runtime draws it in the hands itself.                                               |
+| `thrown`                      | `by`, `target`, `x`, `y`, `mine`, `me`                         | The holder threw the player in its hands. `x`, `y` is where it will land.                                                                                                                                                                                                 |
+| `landed`                      | `by`, `target`, `x`, `y`, `dropped`, `mine`, `me`              | A carried player came down at `x`, `y` and is out there; its `caught` (effect `hook`) follows. `dropped` is true when it was not thrown: held too long, or its holder was caught, dropped or left. Salmons leaves its bloodstain at this place.                           |
+| `golden`                      | `player`, `x`, `y`, `me`                                       | A player became the room's marked one (Salmons' golden salmon). The runtime draws it gold itself.                                                                                                                                                                         |
 
 **Room values.** A variable can mirror a value the room owns: give it `server` — `score` or `status`
 (this device's player), `round`, `phase` (`waiting` in a lobby), `secondsLeft` (in the round, until the next, or in a lobby's countdown), `winner`
@@ -1218,14 +1218,18 @@ player's hands), `packOpened` (the same, with `cards`, `wonPacks`, `bestFromTop`
 `cardsKept {count, value}`, `cardsSold {count, value}` and `packRefused {reason}`.
 
 **Actions:** `buyPack {tier}`, `takeWonPack {pack}` (empty for the oldest), `openPack`,
-`keepCards {card}` and `sellCards {card}` (empty for every card not chosen yet), and `showCard
+`keepCards {card}` and `sellCards {card}` (empty for every card not chosen yet), `arrangeCards
+{across, acrossPortrait}` (the most cards side by side, before you loop them), and `showCard
 {instance, card}` / `showPack {instance, pack}`, which give a component you spawned that card's or
 pack's values. The component receives the ones it declares as fed by the engine: `name`, `price`,
 `rarity`, `fromTop`, `rarityLabel`, `frontImage`, `foilStyle`, `tintColor`, `glowColor` and
 `glowAmount` for a card; `title`, `description`, `price`, `packImage` and `lightColor` for a pack.
 
-**Lists for a For Each:** `$engine.cards`, `$engine.wonPacks`, `$engine.shelf`. Each card has
-`steps`, the rarities it climbs from the lowest to its own, for a tease per step. `fromTop` is 0 for
+**Lists for a For Each:** `$engine.cards`, `$engine.cardsBestLast` (the same, the best rarity last),
+`$engine.wonPacks`, `$engine.shelf`. Each card has `steps`, the rarities it climbs from the lowest to
+its own, for a tease per step: `showCard` with that step's `card` and `rarity` (as `step`) shows the
+card only that far. `column` and `line` are its place counted from the middle, in lines as wide as
+`arrangeCards` asked (one line until it does); each times a distance, they centre any number of cards. `fromTop` is 0 for
 the best rarity however many there are, so test that and not a name. The same lists fill a repeater
 as `packShelf`, `packCards`, `wonPacks` and `packCollection`.
 
@@ -1369,7 +1373,7 @@ the Book-of one.
 Two of them read your **screens**, not just the graph. A Show Container with **Hold until this
 screen completes (tap)** ticked holds the round until that screen completes, and there is no
 timeout by design — so `hold-without-release` (red) means nothing can ever complete it: its
-screen has no *Tap to continue* (or *On loaded*) component, no Hide Container for it can run
+screen has no _Tap to continue_ (or _On loaded_) component, no Hide Container for it can run
 while the chain is waiting — one further down the SAME chain cannot, it never gets there — and
 there is no `complete:<screen>` event. `tap-without-hold` is the blue **hint** for the mirror: the
 screen has a tap surface but nothing waits for it, so the tap advances nothing (it still fires its
@@ -1377,7 +1381,7 @@ tap signal); the hint's "Wait for this screen" is that same **Hold until…** ti
 for a screen the editor could not resolve, so a brand-new project is never reddened by them.
 
 `startup-tap-surface` (red) is a screen your flow shows at start-up — on `load`, `tapToStart` or
-the splash's `complete:loading` — and never hides, whose scene has a *Tap to continue* that is
+the splash's `complete:loading` — and never hides, whose scene has a _Tap to continue_ that is
 armed the moment it mounts. In the game it lays a full-screen tap surface over the idle board and
 Space can no longer spin. Show that screen only around its moment (Show → Show with **Hold until
 this screen completes (tap)** → Hide, as the starter flow does for the free-spin intro and outro),
@@ -1452,10 +1456,10 @@ rows too, but the panel can't press a key yet (see
 before.
 
 **Screen transitions.** A `screenTransition` row ends with its length (`· 900 ms`, the set
-**durationMs** or the kind's own, ÷ the speed; *its effect's own length* for a Shader Graph kind
-whose length the page does not know), and *holds the chain* when it is blocking, which moves the
+**durationMs** or the kind's own, ÷ the speed; _its effect's own length_ for a Shader Graph kind
+whose length the page does not know), and _holds the chain_ when it is blocking, which moves the
 clock by that length. A `waitForScreenTransition` row says how long it holds (`· holds 900 ms`,
-until the last transition ends) or *nothing playing*.
+until the last transition ends) or _nothing playing_.
 
 **Spawns.** A Spawn shows as a **spawn** row (`coin → Field · <instance>`), or, when the layer
 refused it, a highlighted row naming why (`refused: the layer is full`). A Despawn shows as a
@@ -1535,11 +1539,11 @@ The two cue traps (splice in series; fire after the screen shows) are in
 - **The free-spin outro shows nothing, or sits at 0.00 with no tap.** The outro's total and its tap
   both hang off the `freeSpinOutroCountUp` action: the visual draws nothing until it runs, and the
   Tap to Continue arms only when that count finishes. A held **show Free-spin outro** placed
-  *before* the action waits for a tap that can never arm, and Validation cannot see it. Keep the
+  _before_ the action waits for a tap that can never arm, and Validation cannot see it. Keep the
   order in [Free-spin intro and outro](#free-spin-intro-and-outro--the-flow-holds-the-round): show,
   count-up, held show, hide.
 - **A Game Signals value reads nothing (`signal-cross-event` in Validation).** A Game Signals data
-  pin carries the payload of *its own* event, so wired into a node on another event's chain it is
+  pin carries the payload of _its own_ event, so wired into a node on another event's chain it is
   empty every time. Move the node onto that event's chain, or feed it from the event it already
   runs on. Pulling an event's data without wiring its exec pin does not take that moment over.
 - **Tapping outside an authored menu doesn't close it.** The seeded dim backdrop is a picture, not
@@ -1557,9 +1561,9 @@ The two cue traps (splice in series; fire after the screen shows) are in
 - **It does not edit the platform state machine or the math.** The XState platform FSM
   (bet / balance / auto-spin / RGS protocol) and the RGS-determined outcomes are off-limits
   — Flow rides on top of them, reacting to the lifecycle and book events they emit. It can
-  *drive* them through the actions they expose (`setBetAmount`, `startAutoSpins` fire the
+  _drive_ them through the actions they expose (`setBetAmount`, `startAutoSpins` fire the
   same commands the coded buttons do); it cannot change how they behave.
-- **No live visual preview.** The Preview panel is a *deterministic timeline* of the
+- **No live visual preview.** The Preview panel is a _deterministic timeline_ of the
   effects, cues and delays you authored — useful for verifying order and timing, but it
   does not show the game actually animating.
 

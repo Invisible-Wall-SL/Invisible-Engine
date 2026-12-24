@@ -22,7 +22,7 @@ register(
 					} catch (err) {
 						// Only extensionless RELATIVE specifiers are retried; anything else keeps its
 						// original error so a genuinely missing package still reads as one.
-						if (!specifier.startsWith('.') || /\\.[a-z]+$/i.test(specifier)) throw err;
+						if (!specifier.startsWith('.') || /\\.(?:[cm]?[jt]s|json)$/i.test(specifier)) throw err;
 						for (const ext of ['.ts', '/index.ts']) {
 							try {
 								return await next(specifier + ext, context);

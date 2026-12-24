@@ -243,7 +243,9 @@ export function smoothedValue(from: number, to: number, elapsed: number, duratio
  * Fold the transform-target outputs onto a resolved transform. `outputs[i]` belongs to
  * `bindings[i]`; `undefined` (no value yet) leaves that binding out, so a node waiting for its
  * source renders as authored. Several bindings on one target compose (offsets add, multipliers
- * multiply, every `visible` must pass). Returns `t` itself when nothing applies, so an unbound node
+ * multiply, every `visible` must pass). A driven channel always has a value, also at rest: a drawn node
+ * keeps the last value it was given for one that has none, so an alpha arriving at 1 would stay short
+ * of it. Returns `t` itself when nothing applies, so an unbound node
  * keeps its identity downstream.
  */
 export function foldBoundTransform(
@@ -254,10 +256,10 @@ export function foldBoundTransform(
 	if (!bindings?.length) return t;
 	let dx = 0;
 	let dy = 0;
-	let sx = 1;
-	let sy = 1;
-	let rot = 0;
-	let alpha = 1;
+	let sx: number | undefined;
+	let sy: number | undefined;
+	let rot: number | undefined;
+	let alpha: number | undefined;
 	let visible = true;
 	let width: number | undefined;
 	let touched = false;
@@ -273,20 +275,20 @@ export function foldBoundTransform(
 				dy += out;
 				break;
 			case 'scale':
-				sx *= out;
-				sy *= out;
+				sx = (sx ?? 1) * out;
+				sy = (sy ?? 1) * out;
 				break;
 			case 'scaleX':
-				sx *= out;
+				sx = (sx ?? 1) * out;
 				break;
 			case 'scaleY':
-				sy *= out;
+				sy = (sy ?? 1) * out;
 				break;
 			case 'rotation':
-				rot += (out * Math.PI) / 180;
+				rot = (rot ?? 0) + (out * Math.PI) / 180;
 				break;
 			case 'alpha':
-				alpha *= out;
+				alpha = (alpha ?? 1) * out;
 				break;
 			case 'visible':
 				if (out < 0.5) visible = false;
@@ -298,14 +300,16 @@ export function foldBoundTransform(
 	});
 	if (!touched) return t;
 	const scale: Point2D | undefined =
-		sx === 1 && sy === 1 ? t.scale : { x: (t.scale?.x ?? 1) * sx, y: (t.scale?.y ?? 1) * sy };
+		sx === undefined && sy === undefined
+			? t.scale
+			: { x: (t.scale?.x ?? 1) * (sx ?? 1), y: (t.scale?.y ?? 1) * (sy ?? 1) };
 	return {
 		...t,
 		x: t.x + dx,
 		y: t.y + dy,
 		scale,
-		rotation: rot === 0 ? t.rotation : (t.rotation ?? 0) + rot,
-		alpha: alpha === 1 ? t.alpha : (t.alpha ?? 1) * alpha,
+		rotation: rot === undefined ? t.rotation : (t.rotation ?? 0) + rot,
+		alpha: alpha === undefined ? t.alpha : (t.alpha ?? 1) * alpha,
 		visible: t.visible && visible,
 		...(width === undefined ? {} : { width }),
 	};
