@@ -7,9 +7,11 @@
 **One-line state:** Built, now the **Components side of `/editor`** (`/editor?view=components`; the old `/components` redirect route is removed) — authoring (instances/params/signals), per-project "This game's defaults" with version history, and multi-version def history are on `main`; since 2026-12-03 every placement draws the latest saved def (no pins). **Component timelines** (Animate mode on the Components side, Rive plan Phase 4b) are on `main`. The per-component **state machine** (Phase 5) is built: **5a** (2026-10-13, in review) adds `inputs` + `stateMachine` to the `ComponentDef`, folds `signals` into trigger inputs, and runs one interpreter per placed instance; **5b** (2026-10-13, in review, stacked on 5a) is the State Machine panel in Animate, the Inputs block and the stage preview — ⏳ not browser-verified.
 
 ## Current state
+
 Authoring for **components** (prefabs), mounted inside `/editor` as its Components side (`routes/(app)/editor/ComponentWorkspace.svelte`) — launcher-native, full-page, SSR off, gated on the **`editor`** tool (the `componentEditor` registry entry is kept: its card opens `/editor?view=components`, doc slug `component-editor`, lease key `componentEditor`). `/editor?component=<id>` opens one component; the old `/components` route is a 307 redirect (`routes/(app)/components/+server.ts` via `$lib/componentLinks.ts`) that keeps every other query param. Storage, versioning and format are unchanged (`componentStorage.ts`). Components load for the active client/project (project shadows shared shadows built-in); **Save** always writes a project-scoped component: a shared or built-in draft saves as the project's copy under the same id (`componentSave.client.ts`); only **Promote to shared** writes `_shared/`.
 
 Shipped capabilities on `main`:
+
 - **✎ Rename** (2026-10-23, in review) — the project's own components rename from the list; the
   id and version stay, so no reference breaks and no pin is flagged. Detail under Recent changes.
 - **⧉ Duplicate** (2026-10-23, in review) — any component in the list (project, shared, built-in)
@@ -44,12 +46,13 @@ Shipped capabilities on `main`:
 - **Bind to value** (2026-10-02, Hold and Win Phase 12b) — a node's `valueBindings`: a number (a component param, an engine source, or the instance's own pot via `meter.{meter}.*`) mapped in → out onto a transform offset, a show/hide threshold, a fill reveal (sprite / flipbook / rect), a held clip frame, a rig animation scrub or a rig bone. Authored in the shared Properties section (`EditorValueBindings.svelte`) with a test-value scrub previewed on the canvas and overlays (`valuePreview.client.svelte.ts`). Guide §3b; contract in [hold-and-win](hold-and-win.md).
 - **Listeners + events in the editor** (Rive plan Phase 6b, 2026-10-13, in review, ⏳ not browser-verified). Properties → **Listeners** for a selected node of the component (`EditorListeners.svelte`: rows "On [down/up/hover in/hover out/click] → [fire trigger | set input | toggle bool | raise event]", pickers fed by the def's inputs and events, ⚠ per node from `validateComponentEvents`), **Component variables → Events** below Inputs (`EditorEvents.svelte`: add; ✎ rename-as-replace — the page's dialog lists the listeners, states and timeline `event:` cues that raise it, the listeners and states follow, a cue does not; × remove — asks when something raises it, the raises stay and are flagged; payload fields typed int / number / ms / bool / text key, optional), the shared payload editor (`EditorRaisePayload.svelte`: a value, an input's current value, or a localization key), and in the **State machine** inspector **On enter → ＋ raise event**. The stage preview answers the pointer while the State machine tab is shown: `EditorCanvas` reports moves / presses / releases with the DEEPEST node under the pointer (a hit-test into containers) through `onStagePointer`, `$lib/timeline/listenerPreview.ts` (`StagePointer`, `listeningChain`) turns them into enter / leave / down / up / click deepest-first, and the game's own `ComponentEventDispatcher` runs them against the preview runner; `placeLayers` routes a timeline's `event:` cue to it while running; the inspector's **Events** log lists every raise (time, event, origin, payload). Pure edits in `$lib/timeline/listenerEdit.ts`: listener and on-enter ids are MINTED (`l_` / `e_` + 6 random chars) against the draft's and the last-saved def's ids, so a row this build cannot read (kept by the save, never seen by the client) is never shadowed; event ids are author names. Everything is the draft — the existing component save (`check:component-links` still 71) — and read-only while Inspecting. Gate: `pnpm --filter launcher-api check:component-listeners-events-editor` (64). UI: [guide](../tools/invisible-editor.md#listeners-and-events).
 - **Listeners + events in the format and the runtime** (Rive plan Phase 6a, 2026-10-13, on `main` as #1186). `ComponentDef.events` (`{id, payload?: ParamDecl[], note?}` — Flow's own `ParamDecl`), a node's `on: NodeListener[]` (`{id, event: down|up|enter|leave|click, action: fire|set|toggle|raise}`) and a state's `onEnter: SmEnterAction[]` (a raise with an `id`). Per placed instance, `ComponentEventDispatcher` (`engine-layout/componentEvents.ts`, pure): a listening node is wrapped in a hit surface (`LayoutNodeView`, only when it has listeners), its listeners fire the instance's triggers on its own bus and set its runner's inputs; an event raised by a listener, a state being entered or an `event:<id>` timeline cue leaves on the Flow press road (`getFlowPress()(instanceNodeId, eventId, payload, 'event')`), so Phase 7 only adds the pins; the game plays no press sound for it. A press target with listeners keeps its press (both fire). Raises go through one ordered queue per instance, drained after the current work (never mid-mount, nothing after destroy); a raised event has its own namespace on the road (it never runs a press or `action` pin of the same name — event pins are Phase 7's). Payload `{ key }`s are localization keys (source-as-key) and the harvest collects them. An older build's save keeps newer listener / `onEnter` / payload rows (#1185's rule). The interface (`componentInterface`) lists `events`; `validateComponentEvents` gives the editor its issues; the normalizer keeps the three blocks and drops malformed listeners whole. No listener and no event ⇒ no dispatcher, no context, no wrapper (parity). Format, semantics and the event-id/input-id decision: plan §5 and §6.1. Gate: `pnpm --filter launcher-api check:component-listeners-events` (100 checks, incl. real headless Pixi hit-testing, the raise queue's order and destroy guard, and the game's real resolver keeping events apart from presses); `check:save-keeps-unknown-blocks` has a 6a section; `check:doc-readers-unknown-fields` §13 covers the new blocks.
-- **The State Machine panel** (Rive plan Phase 5b, 2026-10-13, in review, ⏳ not browser-verified). Animate on a component now has two tabs under the stage, **Timeline** and **State machine** (`ComponentWorkspace.svelte` `animateTab`; both panels stay mounted, hidden, so an unsaved timeline survives the switch). `EditorStateMachinePanel.svelte`: a layers tab strip (＋ Layer, Rename, 🗑), ＋ State (a picker over the component's timelines — `componentTimelinesOf` of `/api/cinematics/list`), the layer's graph on `@xyflow/svelte` (`SmGraphNode.svelte`: Entry / Any / Exit pills and state cards named after their timeline — `layerGraph` in `$lib/timeline/stateMachineEdit.ts`), wires → transitions (`connect`: from Entry sets the entry), an inspector for the selected transition (conditions with per-kind ops, exit time, blend) or state (name, timeline, speed, loop, Open timeline, Set as entry), a ⚠ pill over `validateStateMachine`, and **Preview inputs** (trigger buttons, bool switches, number fields) driving the game's `ComponentStateMachineRunner` on a rAF clock; its layers are placed on the game's own `ComponentTimelinePlayer` (`$lib/timeline/stateMachinePreview.ts`) whose samples go to the stage through the Timeline panel's preview seam (`setTimelinePreview`, under the panel's own owner), the active state lights its card and tab, a fired transition flashes its arrow. Double-clicking a card (or **Open timeline**) opens the Timeline tab on that timeline (`EditorTimelinePanel` `openRequest`). The machine lives on the draft (`def.stateMachine`, `def.inputs`): it saves with the component through the existing save (ETag, project pin, `scopeMismatch`, versions, History — `check:component-links` still 71, no new write), and Animate stays disabled while Inspecting. Card and pseudo-node positions save as `SmState.pos` / `SmLayer.pseudoPos` (runtime-ignored; the normalizer keeps them). **Component variables → Inputs** (`EditorProperties.svelte`, was *Signals*): the trigger rows are the declared signals (**+ Add trigger** is the old catalog picker, untouched), bool / number rows are added from a name + kind row, each with a default (a number also a **from** engine value source); ✎ renames an input everywhere it is read (the dialog says what fires the old name — rename is delete + add of the wire contract), × removes it, asking first when a transition reads it: the conditions stay, fail closed in game and show ⚠ `condition-input-unknown` until fixed (never widened); inputs are read-only while Inspecting (`stateMachineEdit.ts`: `addInput` / `removeInput` / `renameInput` / `setInputDefault` / `setInputSource`). The stage preview runs the game's own `ComponentStateMachineRunner` AND `ComponentTimelinePlayer` (`stateMachinePreview.ts`: `previewPlayer`, `placeLayers` — a `signal:` cue a state timeline crosses fires the runner's trigger — `playerDrives`), `enter` fires on ▶ Run and ↺ Reset, the rAF loop sleeps at rest and never resumes after stop/unmount; the graph answers Delete only while its tab is shown, drops its selection when hidden and resets (selection, layer tab, preview inputs) when another component opens; a new layer/state/transition never reuses an id the saved def had (`stateMachineIds`), for the keep-unknown-fields save. Gate: `pnpm --filter launcher-api check:component-state-machine-editor` (42 checks: the edits, the inputs list, reserved ids, the graph, the preview on the real player — blend, `signal:` cue routing, a missing timeline — positions saved, the panel's delete/selection/reset guards). UI: [guide](../tools/invisible-editor.md#the-state-machine).
+- **The State Machine panel** (Rive plan Phase 5b, 2026-10-13, in review, ⏳ not browser-verified). Animate on a component now has two tabs under the stage, **Timeline** and **State machine** (`ComponentWorkspace.svelte` `animateTab`; both panels stay mounted, hidden, so an unsaved timeline survives the switch). `EditorStateMachinePanel.svelte`: a layers tab strip (＋ Layer, Rename, 🗑), ＋ State (a picker over the component's timelines — `componentTimelinesOf` of `/api/cinematics/list`), the layer's graph on `@xyflow/svelte` (`SmGraphNode.svelte`: Entry / Any / Exit pills and state cards named after their timeline — `layerGraph` in `$lib/timeline/stateMachineEdit.ts`), wires → transitions (`connect`: from Entry sets the entry), an inspector for the selected transition (conditions with per-kind ops, exit time, blend) or state (name, timeline, speed, loop, Open timeline, Set as entry), a ⚠ pill over `validateStateMachine`, and **Preview inputs** (trigger buttons, bool switches, number fields) driving the game's `ComponentStateMachineRunner` on a rAF clock; its layers are placed on the game's own `ComponentTimelinePlayer` (`$lib/timeline/stateMachinePreview.ts`) whose samples go to the stage through the Timeline panel's preview seam (`setTimelinePreview`, under the panel's own owner), the active state lights its card and tab, a fired transition flashes its arrow. Double-clicking a card (or **Open timeline**) opens the Timeline tab on that timeline (`EditorTimelinePanel` `openRequest`). The machine lives on the draft (`def.stateMachine`, `def.inputs`): it saves with the component through the existing save (ETag, project pin, `scopeMismatch`, versions, History — `check:component-links` still 71, no new write), and Animate stays disabled while Inspecting. Card and pseudo-node positions save as `SmState.pos` / `SmLayer.pseudoPos` (runtime-ignored; the normalizer keeps them). **Component variables → Inputs** (`EditorProperties.svelte`, was _Signals_): the trigger rows are the declared signals (**+ Add trigger** is the old catalog picker, untouched), bool / number rows are added from a name + kind row, each with a default (a number also a **from** engine value source); ✎ renames an input everywhere it is read (the dialog says what fires the old name — rename is delete + add of the wire contract), × removes it, asking first when a transition reads it: the conditions stay, fail closed in game and show ⚠ `condition-input-unknown` until fixed (never widened); inputs are read-only while Inspecting (`stateMachineEdit.ts`: `addInput` / `removeInput` / `renameInput` / `setInputDefault` / `setInputSource`). The stage preview runs the game's own `ComponentStateMachineRunner` AND `ComponentTimelinePlayer` (`stateMachinePreview.ts`: `previewPlayer`, `placeLayers` — a `signal:` cue a state timeline crosses fires the runner's trigger — `playerDrives`), `enter` fires on ▶ Run and ↺ Reset, the rAF loop sleeps at rest and never resumes after stop/unmount; the graph answers Delete only while its tab is shown, drops its selection when hidden and resets (selection, layer tab, preview inputs) when another component opens; a new layer/state/transition never reuses an id the saved def had (`stateMachineIds`), for the keep-unknown-fields save. Gate: `pnpm --filter launcher-api check:component-state-machine-editor` (42 checks: the edits, the inputs list, reserved ids, the graph, the preview on the real player — blend, `signal:` cue routing, a missing timeline — positions saved, the panel's delete/selection/reset guards). UI: [guide](../tools/invisible-editor.md#the-state-machine).
 - **Inputs + state machine in the format** (Rive plan Phase 5a, 2026-10-13, in review — the normalizer and runtime). `ComponentDef.inputs` (`{id, kind: bool|number|trigger, default?, source?, note?}`, kinds in the exported `COMPONENT_INPUT_KINDS`) and `ComponentDef.stateMachine` (`layers[] → {id, entry, states[{id, timeline, speed?, loop?}], transitions[{id, from, to, conditions?, exitTime?, blend?}]}`; `any`/`exit` reserved) are additive and versioned with the def. **Signals fold into trigger inputs** (plan §12 #4): `componentInputs(def)` / `componentTriggers(def)` in `engine-layout/componentInterface.ts` is the one reader — the Signals block, the Animate **Plays on** picker (`componentTimelineSignals`), Flow's projection of declared signals (`flowV2Projection.ts`) and the runtime all read through it; a def with only `signals` yields the same triggers, and nothing is migrated (`signals` stays readable). Saving keeps both blocks and drops malformed rows (`normalizeComponent`: an input of an unknown kind; a transition with a condition this build cannot read is dropped whole, never widened; `check:doc-readers-unknown-fields` §13 proves unknown extras are ignored). Toggling a signal off in the Signals block also removes a trigger input of that id. Runtime, semantics and gate: [cinematic status](cinematic.md) and the plan's §5.
 - **Component timelines — Animate mode** (Rive plan Phase 4b, 2026-10-13, ⏳ not browser-verified). A **Design | Animate** toggle in the editor bar (`ComponentWorkspace.svelte`); Animate mounts the screens' `EditorTimelinePanel.svelte` with a `component` host. A timeline is a cinematic with `host: {kind:'component', componentId}` (id `c_<component>_<name>`), saved through `/api/cinematics/*`. The panel adds **Plays on** (`playOn`: `enter`, the def's declared signals, rig cues' `completeSignal`s, ✎ any name — `componentTimelineSignals` in `$lib/timeline/screenTimeline.ts`), **Also on** (`playOnComponents`) and a ⚠ issues pill (`validateNodeActors` on the def and every reused-on component, plus "no Plays on"). The canvas only selects in Animate; Animate is disabled while Inspecting a version; the panel stays mounted (hidden) and saves an unsaved timeline when the host changes. Runtime, format and access: [cinematic status](cinematic.md). UI: [guide](../tools/invisible-editor.md#animate-a-component).
-- **"This game's defaults"** (2026-09-17, design Phase B3) — a second panel under *Component variables* setting the open def's params for the ACTIVE PROJECT only, stored in the §13.3 sidecar (`editor/<project>/component-defaults/<id>.json`) so a SHARED def can look different per game without being forked. Lists every `!engineProvided` param with the instance panel's widgets; empty = inherit (the key stays absent, `×` restores it); its own `SaveState` + **Save for this game** + conflict badge, separate from the def's versioned save. Each save backs up the version it replaces (newest 20 per component, under `component-defaults-backups/`); **History…** beside it opens the shared version-history modal (#857). Both editor canvases resolve it (see [editor status](./editor.md)).
+- **"This game's defaults"** (2026-09-17, design Phase B3) — a second panel under _Component variables_ setting the open def's params for the ACTIVE PROJECT only, stored in the §13.3 sidecar (`editor/<project>/component-defaults/<id>.json`) so a SHARED def can look different per game without being forked. Lists every `!engineProvided` param with the instance panel's widgets; empty = inherit (the key stays absent, `×` restores it); its own `SaveState` + **Save for this game** + conflict badge, separate from the def's versioned save. Each save backs up the version it replaces (newest 20 per component, under `component-defaults-backups/`); **History…** beside it opens the shared version-history modal (#857). Both editor canvases resolve it (see [editor status](./editor.md)).
 
 ## Open items / next
+
 1. **Behaviour layer — per [rive-style-editor.md](../design/rive-style-editor.md)** (approved 2026-10-13; it supersedes the `BehaviorTrack`/`TweenStep` design in invisible-editor §8.5–8.7). Phase 4a (components in place) and Phase 4b (component timelines) are on `main`; Phase 5a (the state-machine format + runtime) and 5b (the State Machine panel) are on `main`; Phase 6a (listeners + events: format, runtime, validation, normalizer) is on `main`; 6b (the editor: Listeners, Events, On enter, the pointer preview and Events log) is in review; **next is Phase 7** (Flow instance nodes: the event pins — with their own pin id form, not the press pins' `containerEventDeclId`, plan §6.2). Open from 5b: the preview samples a state's timeline as last saved (an unsaved Timeline-tab edit shows after Save); conditions pick inputs by id (no picker for engine value sources yet — the **from** field is typed). Open from 4b: a component's own timelines are still project-scoped; since Phase 9d a timeline can be promoted to the shared library and placed on any component as a link, and the panel keys text, visibility and cues (see [editor status](editor.md) 2026-10-20, 9d). Anything needing branching/RGS math/stateful logic stays a coded `mount`.
 2. **Nesting depth capped at 3** (`MAX_COMPONENT_DEPTH`, cycle-guarded; 2 until 2026-10-23, when a counter inside a component needed 3) — widen only when a game needs it. A nested instance, like a placed one, draws the latest def (no pins since 2026-12-03).
 3. **Authoring gaps** — undo / redo covers the draft since 2026-12-24; no autosave (unsaved drafts are in-memory only, discarded on close with a warning; "This game's defaults" is a second, separate manual save); authoring a SHARED component as its only copy, and a promote-from-Library-row affordance, are not built.
@@ -63,10 +66,11 @@ Shipped capabilities on `main`:
    [game-families](game-families.md) open item 0c.
 
 ## Blocked (owner / external)
+
 - **⏳ Browser-verify `featureWorth`** (auth-gated, owner): in a Hold and Win project, give the
   TOTAL WIN component a number input **from** `featureWorth` with tier transitions (≥ 1000 → medium
   …). Play a feature: the tier steps up during the respins, not only at the end tally. Check that
-  **Bind to value → Hold and Win** lists *Feature worth*.
+  **Bind to value → Hold and Win** lists _Feature worth_.
 - **⏳ Browser-verify segmented counters** (auth-gated, owner): (a) Components side → Library →
   create from **Segmented Counter**: the stage shows three segments 1 2 3; Properties → **Repeat
   (count)** → **Pass to each segment** → `value` test slider at 1 lights only segment 1, at 3 all
@@ -74,7 +78,7 @@ Shipped capabilities on `main`:
   set `value` under the inputs: Lit / Unlit follow `value >= {index}`. (c) Re-skin: set `litImage` /
   `unlitImage` (or the colours) on your copy; set first / last variants to end-cap segments; the stage
   follows. (d) Place the bar on the Hold and Win screen (respins) and a copy with `countSource =
-  freeSpinsTotal`, `valueSource = freeSpinsLeft` on the free-spin screen; publish and play: the
+freeSpinsTotal`, `valueSource = freeSpinsLeft` on the free-spin screen; publish and play: the
   segment count follows the award (a retrigger adds segments), and segments go dark as spins are
   used. (e) Every other screen and game looks and plays as before.
 - **⏳ Browser-verify param forwarding** (auth-gated, owner): (a) open your Pot Meter copy →
@@ -105,7 +109,7 @@ Shipped capabilities on `main`:
   **Inspect** an older version: every new control is disabled. (g) Place the component on a screen,
   publish, play: the button reacts (hover / click) and nothing else on screen changed.
 - **⏳ Browser-verify Phase 4a** (auth-gated, owner): the home card and an `/editor?component=X&project=P` link land on the right component; double-click a placed instance on a screen opens it with `‹screen› › ‹name›` crumbs and Esc returns to that screen; a nested instance opens one level in and a third level is refused with the message; Esc clears a selection before leaving; leaving a dirty draft or dirty game defaults asks; Save / Save on top / Promote / version Inspect / This game's defaults + History still work; the screens' unsaved edits survive a round trip; reload on `/editor?component=<id>` reopens it.
-- **⏳ Browser-verify Phase 5b** (auth-gated, owner): (a) open a component → **Animate** → the **State machine** tab; with two saved timelines (say *Idle* and *Win*), **＋ State** each: the first card shows the ● entry dot; drag a wire Idle → Win, click the arrow: add a condition on a trigger (declare `win` first under Properties → Inputs → **+ Add trigger**), set exit time 1 on a Win → Idle arrow; **▶ Run**, press **▸ win** under Preview inputs: the stage plays Win, the arrow flashes, the tab shows the state, Idle resumes when Win ends. (b) **＋ Layer**, a second layer keying another node: both run. (c) Double-click a card: the Timeline tab opens on that timeline; switch back: the graph is as left. (d) Properties → Inputs: add a bool and a number, set defaults; ✎ rename the trigger a condition reads: the condition follows; × on it warns. (e) **Save** (the editor bar), reload, reopen: the graph, positions and inputs are back; Inspect an older version: the tab is disabled with the rest of Animate. (f) Place the component on a screen, publish, play: the machine runs per instance; a `playOn: enter` pop-in on the same node shows first, then idle takes over.
+- **⏳ Browser-verify Phase 5b** (auth-gated, owner): (a) open a component → **Animate** → the **State machine** tab; with two saved timelines (say _Idle_ and _Win_), **＋ State** each: the first card shows the ● entry dot; drag a wire Idle → Win, click the arrow: add a condition on a trigger (declare `win` first under Properties → Inputs → **+ Add trigger**), set exit time 1 on a Win → Idle arrow; **▶ Run**, press **▸ win** under Preview inputs: the stage plays Win, the arrow flashes, the tab shows the state, Idle resumes when Win ends. (b) **＋ Layer**, a second layer keying another node: both run. (c) Double-click a card: the Timeline tab opens on that timeline; switch back: the graph is as left. (d) Properties → Inputs: add a bool and a number, set defaults; ✎ rename the trigger a condition reads: the condition follows; × on it warns. (e) **Save** (the editor bar), reload, reopen: the graph, positions and inputs are back; Inspect an older version: the tab is disabled with the rest of Animate. (f) Place the component on a screen, publish, play: the machine runs per instance; a `playOn: enter` pop-in on the same node shows first, then idle takes over.
 - **⏳ Browser-verify Phase 4b** (auth-gated, owner): (a) open a component → **Animate** → ＋ New; **Plays on** defaults to `enter`; select a named node, key it at two times, ▶ previews; an unnamed / duplicate-named node shows the refusal; Save, reload, reopen. (b) Place two instances of it on one screen, publish and play the game: both play when they appear and hold the last frame. (c) A component **scoped by** a param with a timeline on a scoped signal: firing it for one scope plays only that instance. (d) **Also on** another component with the same node names: its instances play it too; a missing name shows in the ⚠ pill. (e) Animate is disabled while Inspecting a version; double-click/drag/Delete do nothing in Animate; Design behaves as before afterwards. (f) A user with `editor` but not `rigger` can list/open/save component timelines but never sees a rig cinematic; component timelines are absent from `/flow-v2`'s playCinematic picker.
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
@@ -225,7 +229,7 @@ Shipped capabilities on `main`:
 - 2026-12-04 — **Input "from" is a dropdown** (owner request: "impossible to know what variables are
   available"). Component variables → Inputs: a bool / number input's **from** was a free-text box
   with a datalist that, for a bool, listed only bool Flow variables (none in most projects), so it
-  suggested nothing. It is now a `<select>`: *(none — Flow sets it)*, the matching Flow variables,
+  suggested nothing. It is now a `<select>`: _(none — Flow sets it)_, the matching Flow variables,
   every engine number value (`engineNumberSources()`, for bool inputs too, since
   `coerceInstanceInput` takes 1 / 0), and **Custom…** for a typed name; an unlisted saved name
   opens as Custom. `EditorProperties.svelte` only; the saved `ComponentInput.source` is unchanged.
@@ -283,8 +287,7 @@ Shipped capabilities on `main`:
     set to the ramp's length. The seed's slopes use it, so a longer ramp draws a longer slope, in
     the game and in the prop view.
   - Today's 2/2 bridge is unchanged: `check:prop-depth` 30 (a near ramp of 3 drawn as the rule
-    plays it), `check:salmons-art` 50, `check:salmons-levels` 28, `check:component-prop-editor`
-    59.
+    plays it), `check:salmons-art` 50, `check:salmons-levels` 28, `check:component-prop-editor` 59.
   - The seed `bridgeProp`'s pin in `test-hold-and-win-template` was re-pinned.
   - **Playtests** (arcade build, headless Chrome): `salmons-play.mjs --bridge-component` 7/7 and
     the new `--bridge-art` 5/5. The latter runs a project copy whose deck is a cyan sprite and
@@ -400,7 +403,7 @@ Shipped capabilities on `main`:
   byte-identical (measured, all five). Two traps kept it so: the defs are built by single
   `/* @__PURE__ */` calls, and `propComponents.ts` imports only `types.ts` (a new import edge
   reorders the shared modules: +18 B). The five defs are pinned in
-  `test-hold-and-win-template.mjs`. The design gains §9 *Other obstacles* (waterfall, rock,
+  `test-hold-and-win-template.mjs`. The design gains §9 _Other obstacles_ (waterfall, rock,
   whirlpool, sandbank; plan P9–P13). `scripts/current-games/republish.fixture.mjs` fails on an
   uncommitted tree for any built-in change (it compares HEAD's extraction with the working tree's);
   it passes once committed. Gates: `check:prop-shape` (34 → 40),
@@ -429,7 +432,7 @@ Shipped capabilities on `main`:
   (engine-layout 290, launcher-api 44).
 - 2026-11-20 — **Invisible Characters creates a component through this save** (character
   pipeline C6b, in review; [status/game-families](game-families.md)). `componentSaveRequest` /
-  `componentSaveError` moved to `$lib/componentSave.client.ts`; Characters' *＋ Add* posts a
+  `componentSaveError` moved to `$lib/componentSave.client.ts`; Characters' _＋ Add_ posts a
   placeholder look with `baseEtag: null` (create-if-absent, never over a stored one). No change
   to the editor. Found, not fixed (older than this step): a component snapshot orphaned between
   the save's two writes blocks a later create of that id for good.
@@ -507,7 +510,7 @@ Shipped capabilities on `main`:
   [§ Segmented counters](../tools/invisible-editor.md#segmented-counters--repeat-count).
 - 2026-10-23 — **Segmented counters: a missing end cap draws the middle segment; rig looks draw in
   the editor** (branch `fix/segment-variant-fallback`, in review, ⏳ not browser-verified). Owner
-  report (commonoverlayproject, *Respin counter*): after making the end caps with ⧉ Duplicate, the
+  report (commonoverlayproject, _Respin counter_): after making the end caps with ⧉ Duplicate, the
   game drew only the middle segment. Root cause: the game was the player snapshot published at
   16:12, before the copies existed (16:15 / 16:17), so its registry had no def for either variant
   and `ComponentInstance` drew nothing for them; the middle draws because `segmentedCounterSegment`
@@ -542,11 +545,11 @@ Shipped capabilities on `main`:
   it: `startHoldAndWinRound()` in `onNewGameStart`, via `atRoundStart` (only `total` is written, and
   an open feature keeps it). Before this change Flow's value held the last feature's worth until the
   next trigger. Registered in `Game.svelte` with the win meter's formatter, so a text binding shows
-  currency. Catalog: `VALUE_BINDING_SOURCE_CATALOG` (group *Hold and Win*, the note states the unit)
+  currency. Catalog: `VALUE_BINDING_SOURCE_CATALOG` (group _Hold and Win_, the note states the unit)
   and `HOLD_AND_WIN_PARAM_CATALOG`. That puts it in Bind to value, the number-input / repeater
   count / `passInputs` picker (`engineSourceGroups`) and a Hold and Win part's or Text Box's `source`
   options. Nothing to bake: it is a runtime registry entry like `featureTotal`. Gate: `pnpm
-  check:feature-worth` (95 checks, including real facade + mock rounds folded through the reducer).
+check:feature-worth` (95 checks, including real facade + mock rounds folded through the reducer).
   Mutation-checked with 15 mutants, every one caught (incl. the round-reset body, a commented-out
   call, a Flow read that bypasses the reader, and a stray `.total` read anywhere in the game). Guide: [invisible-editor
   § The State Machine](../tools/invisible-editor.md#the-state-machine) (choosing `featureWorth` or
@@ -590,7 +593,7 @@ Shipped capabilities on `main`:
   browser-verified). A ✎ beside ⧉ on each row of the Components list (home and Browse) renames one
   of the project's OWN components (`scope: 'project'`). On a shared or built-in row it is greyed
   out with the tooltip "Duplicate it first to rename your copy" (owner decision: no in-place
-  rename of shared or built-in components). *How*: `componentRename.client.ts` (pure:
+  rename of shared or built-in components). _How_: `componentRename.client.ts` (pure:
   `componentRenameProblem`, which trims and rejects empty or a name another listed component uses,
   case-blind; `writeComponentRename`) and `renameComponentDef` in `ComponentWorkspace.svelte`.
   The project's stored def is read fresh with its ETag (`GET /api/editor/component?stored=project`
@@ -624,7 +627,7 @@ Shipped capabilities on `main`:
   listed component — project, shared or built-in — into a new project component and opens it.
   Why: the owner's segmented-counter end caps were a Counter Segment wrapped in a new component,
   which nests 3 deep (past `MAX_COMPONENT_DEPTH` 2) and never receives the repeater's `index` /
-  `value`; a real copy fixes both. *How* (`duplicateComponentDef` in `ComponentWorkspace.svelte`,
+  `value`; a real copy fixes both. _How_ (`duplicateComponentDef` in `ComponentWorkspace.svelte`,
   pure part `editor/componentDuplicate.client.ts`): asks first when the open draft or its defaults
   are dirty; reads the def as the project resolves it (`GET /api/editor/component?id&project`:
   project ▸ shared ▸ built-in, latest); new id `c_xxxxxxxx` (`genComponentId`, as ＋ New), every
@@ -634,11 +637,11 @@ Shipped capabilities on `main`:
   `componentTimelineId(copy, name)` ids clear of every listed and built-in id, re-hosted on the
   copy, `playOnComponents` dropped (the source's reuse stays the source's); node actors keep their
   targets (a component timeline finds its node by label only — `findActorNode` — and the copy keeps
-  every label); the copy's states are re-keyed onto them, a state playing a timeline reused from another component keeps it. *Defaults:* this
+  every label); the copy's states are re-keyed onto them, a state playing a timeline reused from another component keeps it. _Defaults:_ this
   game's sidecar values are BAKED into the copy's param defaults (and override a matching
   `defaultInstanceParams` key, which resolution layers above defaults) — the copy is already this
   project's fork, so one source of truth (the def) beats a second sidecar file written
-  non-atomically beside it; engine-provided and undeclared keys are skipped. *Writes*
+  non-atomically beside it; engine-provided and undeclared keys are skipped. _Writes_
   (`writeComponentDuplicate`, pure over injected writes): the timelines first, each create-only
   (`baseEtag: null`), then the def through the draft `saveState.save()` (`componentSaveRequest`,
   `baseEtag: null` ⇒ `If-None-Match: *`; deliberately not `saveComponent`, whose conflict answer
@@ -663,11 +666,11 @@ Shipped capabilities on `main`:
   request** (branch `fix/component-save-400`). Owner report: the re-skinned **Counter Segment**
   (`segmentedCounterSegment`, both looks swapped to the project's `R_RespinTile` rig) answered a
   bare "Save failed", the console showing a 400 on every save and one on `/api/editor/asset?key=`.
-  *Cause:* a built-in opens as `scope:'shared'`, and Save posted it to the shared library; a shared
+  _Cause:_ a built-in opens as `scope:'shared'`, and Save posted it to the shared library; a shared
   def may not place one project's rig, so `healForeignRigRefs` refused it (400, naming the rig).
   The reason was in the pill's tooltip only. It is not specific to the segmented counters (#1276): any built-in or shared
   def edited with project art hit it, and a new (project) component with a rig always saved.
-  *Fix:* `componentSaveRequest` (`$lib/componentSave.client.ts`) sends a shared or built-in draft
+  _Fix:_ `componentSaveRequest` (`$lib/componentSave.client.ts`) sends a shared or built-in draft
   opened in a project as that project's copy under the same id, creating it (`baseEtag: null`); it
   shadows the shared def in this game only, and the pill says so. It keeps the shared `version`,
   so an instance pinned to it (the bar's segments) resolves to the copy. An untouched shared def
@@ -691,7 +694,7 @@ Shipped capabilities on `main`:
   collects the variants (bake, runtime bundle, art export), `stockAssets` too; the normalizer
   (`normalizeRepeaterCountFields`) keeps the fields and drops malformed ones. Free-spin number feeds
   `freeSpinsLeft` / `freeSpinsPlayed` / `freeSpinsTotal` (from `freeSpinCounterValues.ts`) beside
-  `respinsLeft` / `respinsStart`, in the Bind-to-value catalog under *Free spins*. Built-in starter
+  `respinsLeft` / `respinsStart`, in the Bind-to-value catalog under _Free spins_. Built-in starter
   **Segmented Counter** (`segmentedCounter`, params `countSource` / `valueSource`, `backgroundImage`)
   repeating **Counter Segment** (`segmentedCounterSegment`: `unlit` / `lit` looks with colour + image
   params, an `index` label, input `value`, SM `Unlit ⇄ Lit` on `value >= {index}`; timelines
@@ -743,8 +746,8 @@ Shipped capabilities on `main`:
     trigger is a declared signal, added in Properties), ✎ and ×, through `ComponentWorkspace`'s
     own handlers, the ones Properties uses. The transition
     inspector gains **Interpolation** (`EaseCurveEditor.svelte`: Linear / Cubic, 9b's curve and
-    typed field; value helpers in `$lib/timeline/easeCurve.ts`), *Pause source when exiting*,
-    *Allow exit during transition* and **Disable** (dashed arrow, "off ·" label). States gain
+    typed field; value helpers in `$lib/timeline/easeCurve.ts`), _Pause source when exiting_,
+    _Allow exit during transition_ and **Disable** (dashed arrow, "off ·" label). States gain
     **On exit** (`addExitAction` / `removeExitAction`, `x_` ids; an issue on one reads "On exit
     of state …"). A duplicated layer's action rows get fresh ids. Layers gain ⧉ duplicate, ◀ ▶
     reorder (the runtime defines the winner by order) and ⏻ disable. The **Console** strip under
@@ -764,20 +767,20 @@ Shipped capabilities on `main`:
   export), so a Letters Strip or Respin Cell Tiles `tile` set only in the project's defaults left
   that tile def out of the published bundle and the baked doc. It now tries the real id, then the
   slug (a sidecar from before the stamp). Gate: `pnpm --filter launcher-api
-  check:component-defaults-lookup` (7: a stamped camelCase sidecar by its id, a legacy one by its
+check:component-defaults-lookup` (7: a stamped camelCase sidecar by its id, a legacy one by its
   slug, and the real closure shipping both tiles; it failed 2 before the fix).
 - 2026-10-16 — **Save component also saves this game's defaults, and the Screens side sees them
   at once** (branch `claude/exciting-gates-phk1e6`). Owner report: the Pot Meter's new **pulse on
-  every coin collected too** tick in *This game's defaults* "is not getting saved, it turns off
+  every coin collected too** tick in _This game's defaults_ "is not getting saved, it turns off
   every time". Reproduced headlessly by mounting the real `ComponentWorkspace` over a faked
   sidecar API. The panel and its own save were fine. Two traps made a ticked value look lost:
-  - **Save component didn't write the defaults.** The bar's button showed *Component saved* while
-    the sidecar stayed untouched. The only sign was the small *Unsaved* badge at the top of the
+  - **Save component didn't write the defaults.** The bar's button showed _Component saved_ while
+    the sidecar stayed untouched. The only sign was the small _Unsaved_ badge at the top of the
     defaults block, far above the Motion group. Closing the component then offered to discard it.
     Now `saveComponent` also runs `defaultsSave.save()` when `defaultsDirty`, alongside the def save
     (separate `SaveState`s, so a conflict in one never blocks the other). The pill reads
-    *Component and this game's defaults saved*, or reports the defaults failure while their badge
-    offers *Reload theirs / Overwrite with mine*. *Save for this game* still writes the defaults
+    _Component and this game's defaults saved_, or reports the defaults failure while their badge
+    offers _Reload theirs / Overwrite with mine_. _Save for this game_ still writes the defaults
     alone. With only the defaults dirty, the bar's Save writes just them (no def write, so a stale
     ETag can't offer to stack an untouched draft on someone else's version). A defaults save already
     in flight is left to its own badge rather than reported as done.
@@ -786,7 +789,7 @@ Shipped capabilities on `main`:
     Components side still read as off on the placed pot until a reload. The page now keeps its own
     `componentDefaults` state. `ComponentWorkspace` reports every sidecar save, read and restore
     through `onDefaultsChange` (`rememberDefaults`, which also keeps the paint-only seed).
-  - Verified in headless Chromium over the real components: tick → *Save component* writes
+  - Verified in headless Chromium over the real components: tick → _Save component_ writes
     `{ pulseOnCollect: true }` and reports both saved; close and reopen shows it ticked; a
     conflicting sidecar keeps the tick on screen and shows the conflict. `check:component-links`
     75, `check:svelte` at baseline (46), `check:undefined-names`, ESLint and the launcher build are
@@ -814,7 +817,7 @@ Shipped capabilities on `main`:
   - **Editor UI** (`EditorProperties.svelte`, component mode, a nested instance selected): a **⇡**
     picker beside each author param: **Expose on ‹parent› (new param ‹key›)**, or **Take from
     ‹parent›'s** an existing param of the same kind. A forwarded row shows `⇡ from ‹parent› ·
-    ‹key›` in place of its value, with × to stop forwarding (the parent param stays). The edits
+‹key›` in place of its value, with × to stop forwarding (the parent param stays). The edits
     are in `editor/instanceParamForwarding.ts`. An exposed param copies the kind, label, group
     (kept together per placement, made unique across placements), options and `fedParams`; its
     default is the value the piece shows now; its key is the child's, else `_2`, `_3`…, never an
@@ -910,7 +913,7 @@ Shipped capabilities on `main`:
   component host, **Plays on** (`playOn`), **Also on** (`playOnComponents`) and a validation pill.
   Each placed instance plays its def's timelines on its own signal bus (engine detail, access and
   ship chain in [cinematic status](cinematic.md)). New gate `pnpm --filter launcher-api
-  check:component-timelines` (39 checks); `check:cinematic-access` 36. Browser-verify list under
+check:component-timelines` (39 checks); `check:cinematic-access` 36. Browser-verify list under
   Blocked.
 - 2026-10-13 — **Folded into `/editor` (Rive plan Phase 4a).** `components/+page.svelte` moved to
   `editor/ComponentWorkspace.svelte` and mounts as the editor's Components side; every capability
@@ -920,7 +923,7 @@ Shipped capabilities on `main`:
   screen), Esc up one level, double-click a placed instance to edit its def in place (capped at the
   game's nesting depth), a **Browse** left tab. `/components` is a 307 redirect; the registry card
   URL is `/editor?view=components`. Storage unchanged. Gate: `pnpm --filter launcher-api
-  check:component-links` (68 checks). Editor-side detail: [editor status](./editor.md).
+check:component-links` (68 checks). Editor-side detail: [editor status](./editor.md).
 - 2026-10-13 — **Owner decisions for the Rive-style editor (Phase 0, docs only).** The 2026-06 route-A
   deferral is lifted for component state machines only (screens get none), and `/components` will
   merge into `/editor` (Phase 4; component storage unchanged). Plan: [rive-style-editor](../design/rive-style-editor.md) §12.
@@ -938,6 +941,7 @@ Shipped capabilities on `main`:
   - **Letters Strip** and **Letter Tile (Hold and Win)** create types.
 
   Detail: [hold-and-win](hold-and-win.md).
+
 - 2026-10-02 — **The Total Win Bar is skinnable** (Hold and Win 12c, #1006). Its panel nodes sit
   inside a `Bar` part (**Edit inside Bar ›**), with a new **Total Win Bar (Hold and Win)** create
   type. Detail: [hold-and-win](hold-and-win.md).
@@ -948,6 +952,7 @@ Shipped capabilities on `main`:
     game's tile copy.
 
   Detail: [hold-and-win](hold-and-win.md).
+
 - 2026-10-02 — **The Respin Counter is skinnable** (Hold and Win 12c, #1006). Its panel nodes sit
   inside a `Counter` part (**Edit inside Counter ›**), with a new **Respin Counter (Hold and Win)**
   create type. Detail: [hold-and-win](hold-and-win.md).
@@ -970,6 +975,7 @@ Shipped capabilities on `main`:
     inherit it. `componentStorage` keeps both while the param exists.
 
   Detail: [hold-and-win](hold-and-win.md).
+
 - 2026-10-02 — **`respinCells` built-in** ("Respin Cell Tiles", Hold and Win, kind-gated): a coded part that hands `tileImage` / `tileTint` / `gap` to the respin board rather than drawing at its own spot. Detail: [hold-and-win](hold-and-win.md).
 
 - 2026-10-01 — **Kind-gated built-ins** (#951): `ComponentDef.capability` (a `KindCapabilities` flag) gates where the Scene Editor offers a def; seven new Hold and Win built-ins carry `capability: 'holdAndWin'` (respinCounter, jackpotTile, jackpotBar — four nested tiles, totalWinBar, potMeter, lettersStrip, wheel). `componentStorage` does not persist `capability`, so a saved fork falls back to the built-in's gate by id; a copy saved under a NEW id is offered to every kind. New `engine-layout` mount registry (`isComponentMounted`, counted by `<ComponentInstance>` and `<LayoutScene>`) lets a coded default step aside for a mounted authored twin.
@@ -981,16 +987,16 @@ Shipped capabilities on `main`:
   already stale). Backups live at `editor/<project>/component-defaults-backups/<slug(id)>/` — a
   SIBLING of `component-defaults/`, so `listComponentDefaults` never reads one as a phantom
   component, and project duplicate skips them. `GET/POST
-  /api/editor/component-defaults/backups?project=&component=` lists/restores (editor gate +
+/api/editor/component-defaults/backups?project=&component=` lists/restores (editor gate +
   `requireOptionalProjectKey`, now shared as `lib/server/editorAccess.ts`); the restore writes the
-  backup's `params` through the same guarded save. **History…** beside *Save for this game* opens
+  backup's `params` through the same guarded save. **History…** beside _Save for this game_ opens
   `$lib/DocHistoryModal.svelte`; a restore adopts the POST's own `{ params, etag }` (no page
   reload), so an unsaved component draft survives it, and a restore that 409s with nothing unsaved
   loads their version in place so the author can pick again. Covered by `check:doc-backups` (184 checks, incl. the listing never
   surfacing a backup — verified to fail when the folder is moved inside `component-defaults/`).
   **Live (#857, `016a94c9`):** `GET /api/editor/component-defaults/backups?project=test2&component=hudReadout`
   went 404 → 200 (no `component` → 400); on `/components?project=test2` → HUD Readout, **History…**
-  sits beside *Save for this game* and opens the modal on that component's URL (empty — `test2` has no
+  sits beside _Save for this game_ and opens the modal on that component's URL (empty — `test2` has no
   defaults saved). ⏳ A restore not clicked live (it would have to create a sidecar on a real project;
   the fixture covers the round trip).
 - 2026-09-28 (security) — **The component APIs refuse a project the caller cannot access.**
@@ -1007,10 +1013,10 @@ Shipped capabilities on `main`:
   - **The guard REWRITES first and only refuses as a last resort** (`healForeignRigRefs`). A bare refusal was the obvious design and it is unshippable: **there is no "re-point this rig node" control.** The only writers of a rig node's `assetKey` are the canvas drop that created it and `unexposeRigParam`, so a refusal would name a remedy the author cannot perform, and delete-and-re-drop mints a new node id — discarding the `spineRestOverrides`, `stateAnimations` and `paramBindings` all keyed by it. So, per node: (1) the bundle already exists in `_shared/spines/` ⇒ **re-point at the shared copy**, which makes "promote in /admin → rigs, then save again" a complete self-healing path; (2) the `assetKey` is PARAM-BOUND ⇒ **clear it**, since a foreign fallback can never resolve and is the dead residue `exposeRigParam` leaves by not clearing the key it supersedes; (3) otherwise ⇒ refuse, naming the bundle and the promote path, which IS a real control. Rewrites are logged, because they edit the author's own data and can trigger a version bump that is otherwise unexplained.
   - **Promote-to-shared is gated by this too, on purpose.** It posts `{ ...draft, scope: 'shared' }` with no project, so a def that statically places one of the project's OWN rigs is foreign at the shared scope — correctly, because after promotion every project resolves it. The message is written for that scope ("never exported into ANY game that places this shared component") rather than the project one, and the remedy is the same promote path.
   - Both segments of `<client>/<project>` are compared, not just the project: `SUB.spines` roots at both, so matching the project alone would wave through `otherclient/<sameproject>/spines/…`, which `bundleFromAssetKey` still cannot resolve.
-  - **The repair, two moves.** `freeSpinCounter`'s shared v4 *is* Borut's counter (built-in frame sprite deleted, texts moved down, cage added), so it FORKS to `editor/bookofborutremake/components/` — where the same `assetKey` is a local reference — and the shared entry returns to the engine's built-in, which the other six projects already expect. The rest PARAM-ise instead: the hardcoded node's `assetKey` binds to a new `spine` param defaulting to the bare bundle NAME, which the export reconstructs against the READING project's root, so Borut resolves exactly what it does today while the shared def stops naming any project. That is the pattern the library already uses, and it avoids reverting customisations other projects may rely on.
+  - **The repair, two moves.** `freeSpinCounter`'s shared v4 _is_ Borut's counter (built-in frame sprite deleted, texts moved down, cage added), so it FORKS to `editor/bookofborutremake/components/` — where the same `assetKey` is a local reference — and the shared entry returns to the engine's built-in, which the other six projects already expect. The rest PARAM-ise instead: the hardcoded node's `assetKey` binds to a new `spine` param defaulting to the bare bundle NAME, which the export reconstructs against the READING project's root, so Borut resolves exactly what it does today while the shared def stops naming any project. That is the pattern the library already uses, and it avoids reverting customisations other projects may rely on.
   - The transport half (why the miss was silent at all) is in [launcher status](./launcher.md) (2026-09-18).
 - 2026-09-17 — **"This game's defaults" — the §13.3 sidecar finally has an authoring surface (design-doc Phase B3).** The store, the CAS-guarded `/api/editor/component-defaults` API and the runtime `registerComponentDefaults` hook had all shipped in 2026-08 as "future-proofed (no UI writes it yet)", so **no sidecar existed in R2 anywhere** — measured on live R2 while scoping this: one shared `_shared/editor-components/hudreadout.json` (`scope: shared`, v8), resolved by BOTH `invisible_wall/test6` and `invisible_wall/bookofborutremake` (neither has a project copy), so its background sprite — `assetKey: invisible_wall/test6/manifests/atlas_manifest_S_UI.json` — renders in both games. That is exactly the case the sidecar exists to fix: vary a SHARED def per game without forking it.
-  - **The panel** (`EditorProperties.svelte`, component mode only, under *Component variables*): every `!engineProvided` param of the open def, grouped by `p.group`, with the same widgets the Scene Editor's instance panel uses (`RegionPicker scoped` / `ColorField` / font `<select>` / `p.options` dropdown / live `action` catalog / checkbox / number / text). Deliberately NOT built off `variableRows` — that list is engine-catalog subscriptions + `author: true` params only, which on the live HUD Readout is **1 of its 20** settable params. Empty = **inherit**: the control reads `(inherit default: x)` or placeholders the def's own default, the key is ABSENT from the saved map, and a `×` (shown only when this game stores a value) puts it back. Hidden with no active project, and while inspecting a historical version.
+  - **The panel** (`EditorProperties.svelte`, component mode only, under _Component variables_): every `!engineProvided` param of the open def, grouped by `p.group`, with the same widgets the Scene Editor's instance panel uses (`RegionPicker scoped` / `ColorField` / font `<select>` / `p.options` dropdown / live `action` catalog / checkbox / number / text). Deliberately NOT built off `variableRows` — that list is engine-catalog subscriptions + `author: true` params only, which on the live HUD Readout is **1 of its 20** settable params. Empty = **inherit**: the control reads `(inherit default: x)` or placeholders the def's own default, the key is ABSENT from the saved map, and a `×` (shown only when this game stores a value) puts it back. Hidden with no active project, and while inspecting a historical version.
   - **Its own save.** A second `SaveState` + `SaveStatusBadge` + **Save for this game**, NOT folded into the draft's `saveState`: different R2 key, different ETag, and the ordinary shared conflict badge (Reload theirs / Overwrite with mine) rather than the draft's bespoke versioned `confirm()` — same reasoning that already keeps promote-to-shared separate. Not lease-gated (the component lease covers the def object; this key's `If-Match` is its own floor). `openComponent` seeds from the page load for a flash-free paint then GETs for the ETag, adopting the fetched values only if the author hasn't typed meanwhile. The unsaved-work guard now covers both stores — including a **`beforeNavigate`** guard the page never had, so clicking a tool-bar link (a client-side navigation `beforeunload` never sees) no longer discards the draft silently.
   - **The preview is WYSIWYG both ways.** The Component Editor canvas resolves `resolveComponentParams(draft, undefined, projectDefaults)` and repaints as you type; the Scene Editor canvas was threaded in the same change (see [editor status](./editor.md)).
   - **The landmine that would have shipped a no-op:** `listComponentDefaults` keys its map by the R2 **basename**, which is `r2Slug(componentId)` — so a `hudReadout` sidecar lists as `hudreadout`, while every consumer looks it up by the real `ComponentDef.id`. Nothing would have matched for ANY camelCase id, in the editors or the game, and it would have looked like the feature simply did nothing. Fixed with a new `keyComponentDefaultsById(defaults, ids)` (additive — the basename keys are kept, so an orphan sidecar is never dropped), applied at all four consumers: both page loads, `/api/editor/doc` (aliased by the doc's referenced ids ∪ the resolved def closure, so it covers the lean boot fetch AND `&components=1`), and `runtimeBundle.ts` (aliased by `Object.keys(componentDefs)`, the transitive closure). `bake-editor-doc.mjs` reads the doc endpoint's output, so it inherits the fix. Author-created components (`c_xxxxxxxx`) were never affected. **Rule 8 applies here** — "it shows in the editor" would not have meant it ships.

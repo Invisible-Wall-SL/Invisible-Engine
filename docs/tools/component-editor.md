@@ -31,8 +31,8 @@ metadata you author here:
 
 The tool only **declares** the engine contract — the game supplies the values and
 fires the signals. This is the "declare ≠ implement" split from the editor design
-(`docs/design/invisible-editor.md` §8): the editor says *"show the live `value`
-of `win` here"*; the game says *"`win` is the `winInfo` book event."*
+(`docs/design/invisible-editor.md` §8): the editor says _"show the live `value`
+of `win` here"_; the game says _"`win` is the `winInfo` book event."_
 
 - **Where it runs:** inside the Scene Editor at `/editor`, full-page in the launcher, behind the
   auth + role gate, never an iframe. The **Invisible Component Editor** card on the launcher home
@@ -136,26 +136,27 @@ and a **Space** selector:
 ### 3. Bind the engine variables
 
 The **Component variables** block at the top of Properties is where you declare the
-component's contract — the *declare* half; the game supplies the values and fires the
+component's contract — the _declare_ half; the game supplies the values and fires the
 signals. It has two lists, each with its own add button:
 
 - **Variables in use** — click **+ Add variable** to open a searchable picker with two
   groups:
   - **Live game values** — Bet, Win, Balance, Total Win, Free Spins, Free-spin Outro Total,
     Message, Loading Progress, the Auto Spins values and the rest of the engine catalog. A
-    value already added shows *in use*. Adding one only **declares** it — it does not feed a
+    value already added shows _in use_. Adding one only **declares** it — it does not feed a
     hand-built component (see [Traps](#traps)).
   - **Custom input** — type a name (e.g. `bg`), pick a kind (**string / image / number /
     color / boolean**) and click **Add**.
 
   Each row shows a badge — **engine** or **yours** — and its kind, and **×** removes it
-  (*Unsubscribe value* / *Delete custom input*). A custom input also gets a **default**
+  (_Unsubscribe value_ / _Delete custom input_). A custom input also gets a **default**
   field (a region picker for an image, a colour field, a checkbox, a number or text box; a
   font dropdown when the input drives a font), and a string input gets an **options** box:
   type comma-separated values and every placed instance shows that input as a dropdown.
   A component that already carries a live-value **source** (a Text Box, a HUD Readout) has
-  no **+ Add variable** — the block says it is *Engine-fed* and names the source options
+  no **+ Add variable** — the block says it is _Engine-fed_ and names the source options
   instead.
+
 - **Signals in use** — click **+ Add signal** to open a searchable picker of the signals this
   project's kind fires, grouped by family. Every kind gets Enter, Win, Big Win, Win —
   count-up complete, Free-spin start / end, the Free-spin outro signals, Book reveal / hide,
@@ -175,12 +176,13 @@ signals. It has two lists, each with its own add button:
   elsewhere those names stay free for your own Flow cues. The symbol-state pickers follow the same
   rule: the Hold and Win states are offered only with the feature. Under **Flow cue**
   you can type any name a Flow **Fire Cue** node broadcasts (e.g. `frogCheer`) and click
-  **Add**. A row marked *per meter*, *per tier* or *per reel* is a scoped signal (see
+  **Add**. A row marked _per meter_, _per tier_ or _per reel_ is a scoped signal (see
   **scoped by** below). **×** removes a signal.
 
   A declared signal is a suggestion, not a requirement. The **signal** field of a rig's or a
   flipbook's **Plays on signal** cue, a node's **hidden until signal** and a Tap to Continue's
   arming signal are all free text, and they suggest the declared names first. Any name works.
+
 - **scoped by** … **as a** — the param that says which part of a repeated feature a placement
   stands for, and what kind of part it is (**meter**, **tier** or **reel**). Picking a param
   named `meter`, `tier` or `reel` fills in the kind for you.
@@ -231,13 +233,13 @@ kind**, which creates the inputs and binds them for you:
 
 Each has an undo button — **Remove exposed parameters**, **Remove exposed image**, **Remove
 exposed rig** — that drops the binding and the input it made and restores the fixed
-value. A field bound by hand shows a *"bound to … — static value ignored in instances"*
+value. A field bound by hand shows a _"bound to … — static value ignored in instances"_
 note, so you know the placement's value, not the one typed above, is what shows.
 
 **A replaced coded part's params are hidden.** A component that replaces a coded part
 with its own node (say a HUD Readout whose coded background tile was swapped for a
 project frame) still carries the coded params — the engine adds them to every saved
-copy of a built-in — but nothing in *your* copy reads them, so the instance panel and
+copy of a built-in — but nothing in _your_ copy reads them, so the instance panel and
 **This game's defaults** leave them out (the HUD Readout's **Background** group, for
 one). Bind a node to one of them by hand and it is offered again. **If an instance
 control still does nothing, the node is not bound** — expose or bind it.
@@ -266,7 +268,7 @@ binding; a node can carry several. Each binding has these parts:
   - **Show / hide** — shows the node while the number is at or above a **threshold**, or
     below it with **show below instead**. Pot size stage ≥ 2 and pot full ≥ 1 are typical. A
     hidden node is taken out like any hidden node, so when it shows again a rig starts its
-    animation from the top and a component plays its *enter*.
+    animation from the top and a component plays its _enter_.
   - **Fill (reveal)** — sprite, flipbook and rect only. Shows the node from one edge
     (**left → right**, **bottom → top**, …): 0 is hidden, 1 is whole. This is how a bar or a
     pot's liquid fills.
@@ -287,7 +289,7 @@ binding; a node can carry several. Each binding has these parts:
     (shown greyed, even after they change in /fx), and an on/off one is on while the number passes
     a **threshold** (or is below it), like **Show / hide**. The test
     value moves the live particles on the stage. A colour parameter is not offered yet; a
-    binding whose parameter the effect no longer has says *Does nothing* and is ignored.
+    binding whose parameter the effect no longer has says _Does nothing_ and is ignored.
 - **from** — where the number comes from:
   - **This component's params** — a number or boolean param of the component.
   - **Pot (this instance's meter)** — offered when the component has a `meter` param (the Pot
@@ -312,7 +314,7 @@ binding; a node can carry several. Each binding has these parts:
   and what it turns into. It is never saved, and it clears when you select another node.
   **Stop preview** puts the node back as authored. Selection handles and dragging always use
   the authored position. A binding that still lacks a number (or its animation / bone) says
-  *Does nothing yet*.
+  _Does nothing yet_.
 
 The node is drawn as authored until its source reports, and in a game that doesn't
 register the source at all (a pot source with no meter of that id in the Game Config).
@@ -322,7 +324,7 @@ A binding changes nothing you save but the binding itself.
 
 A **shared** component is one design used by several games, and a game usually needs
 its own art and copy in it. **This game's defaults** — the teal block under
-*Component variables* — is how you do that **without forking the def**: it stores the
+_Component variables_ — is how you do that **without forking the def**: it stores the
 open component's param values for the **active project only**, in a small sidecar
 beside the component (`editor/<project>/component-defaults/<id>.json`), so the shared
 def itself is untouched and every other game keeps its own look.
@@ -340,7 +342,7 @@ params fall back to a free-text box here, while the same param on a placed insta
 in the Scene Editor gets a validated dropdown. Type those carefully, or set them per
 instance instead.
 
-**Inherit is the empty state.** A field you have not set reads *(inherit default: …)*
+**Inherit is the empty state.** A field you have not set reads _(inherit default: …)_
 or shows the component's own default as its placeholder, and that key is simply
 **absent** from the sidecar. Set one and a **×** appears next to it — click it to drop
 back to inherit. Clearing a text box does the same thing. So the sidecar only ever
@@ -356,15 +358,15 @@ so a placement in a scene can still override anything you set here.
 **Saving.** The defaults are a different file from the component, with their own version,
 so the panel has its own **Saved / Unsaved** badge and its own **Save for this game**
 button, which writes only the defaults. **Save component** in the editor bar writes both:
-the component, and these defaults when they are unsaved. The pill then reads *Component and
-this game's defaults saved*. When only the defaults changed, it saves just them (*This game's
-defaults saved*) and leaves the component alone. A value saved here shows on the instances placed on your
+the component, and these defaults when they are unsaved. The pill then reads _Component and
+this game's defaults saved_. When only the defaults changed, it saves just them (_This game's
+defaults saved_) and leaves the component alone. A value saved here shows on the instances placed on your
 screens straight away, without a reload. If someone else changed this game's defaults for the same component
 while you had the panel open, the badge turns into a conflict with **Reload theirs**
 and **Overwrite with mine** rather than quietly clobbering their values. Leaving the
 tool (closing the component, or navigating away) warns while either store is unsaved.
 
-**History…** next to *Save for this game* lists earlier saved versions of this game's
+**History…** next to _Save for this game_ lists earlier saved versions of this game's
 defaults for the open component, newest first. Each save keeps a copy of the version it
 replaces (at most one every five minutes; the newest 20 per component are kept), and an
 **Overwrite with mine** always keeps one. Pick a version and **Restore**: it is saved like
@@ -376,7 +378,7 @@ The panel then shows the restored values; the component you are editing is left 
 
 Click **Save component** in the editor bar. It saves the draft to the active project, and
 this game's defaults (§4) too when they have unsaved edits; the pill beside it shows
-*Saving… → Component saved* (or a *Save failed* pill with the error — including a component
+_Saving… → Component saved_ (or a _Save failed_ pill with the error — including a component
 that saved while its defaults did not, whose badge then says why).
 On success the component lists update without a reload, and instances placed on your screens
 redraw. Use **← All components** (or Esc) to return to the components home; it confirms first if
@@ -385,7 +387,7 @@ the component or this game's defaults have unsaved edits.
 If someone else saved the component after you opened it, Save asks **Save yours as a NEW
 version on top of theirs?** — **Save on top** keeps their save as its own version, so
 nothing is lost. Only one person edits a component at a time: when someone else (or
-another tab of yours) has it open, a banner reads "*name* is editing this — read-only",
+another tab of yours) has it open, a banner reads "_name_ is editing this — read-only",
 Save is disabled, and **Take over** moves editing to you.
 
 The server **bumps the component's `version`** automatically when the saved draft
@@ -419,7 +421,7 @@ not part of it. On the Timeline tab the keys undo the timeline instead.
 
 **Rigs from another project are re-pointed on save.** A rig node's rig belongs to the
 project it was rigged in, and the build only ever ships rigs from the project being built (or
-from the shared rig library). So if a component holds a rig under a *different* project's
+from the shared rig library). So if a component holds a rig under a _different_ project's
 prefix, that art would be missing in every game — the component would render, the rig simply
 would not be there, and the browser console would say `Rig: key "…" is not found in
 loadedAssets`. On save the server fixes it for you where it can:
@@ -563,19 +565,19 @@ adds a bridge with today's collider, the zone params (`length`, `height`, `zone`
 zone, and the three engine inputs. The bin stops the component being a prop; its params and
 inputs stay.
 
-| Field | What it sets |
-|---|---|
-| **Zone kind** | The kind of zone it stands on: `bridge` or `tree`. A tree shows only the rows below that every prop has (Preview length, Characters, Footprints), and its own Forest clear. Making a tree a bridge gives it today's deck. |
-| **Preview length** / **Preview height** | The zone the stage previews it on, in whole cells. Editor only; never shipped. |
-| **Snap** | Cells either side of the deck's row within which a character is put on the deck (at most 1). |
-| **Near ramp** / **Far ramp** | Cells each slope runs onto its bank. **param** makes it a param of the component (`nearRamp` / `farRamp`, made at the value shown). Unticked, it is a number again and the param goes. |
-| **Height** | The deck's height in cells. **param** (on by default) follows the zone's height from the level; the value here is the preview's. |
-| **Hole** | Where the water opens under it: the deck and its ramps, the deck only, or none. |
-| **Side exit** | The owner's switch, off by default. On, a character walking across the deck's row steps off its side, unless a solid stops it. |
-| **Solid N** | A solid's box in the deck's cells (x, y, w, h). It stops a character from every side, or from one side only. The bin removes it. |
-| **Characters** | Who the prop carries (a bridge) or who its footprints stop, as character ids separated by commas (`bear, fisherman, salmon`). Empty: the zone kind's own (a bridge's fisherman, a tree's bear and fisherman). Adding an id here is how a new character kind collides with the prop. |
-| **Footprints** | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A footprint stops a character's feet (half a cell square at where it stands), not its whole body, so a trunk does not stop one walking past it on the next row. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. On a tree, **⤢ Fit to picture** sizes the first footprint to the trunk of the project's Trees pictures (Game Config → Zone art → Scenery → Trees, every variant): how wide the opaque pixels are just above their lowest row, as drawn at the row's Scale. With several pictures it takes the median, and a line under the row lists each picture's size (and any held to the 0.16–2 cell bounds, as wide as the picture, or with its trunk off the foot). The box stays a ground square centred on the tree's foot, never the picture's outline. A picture standing on its own patch of grass measures the patch: crop it out, or set the box by hand. Undo takes it back. The button is off, with its tooltip saying why, when the project has no Trees picture. |
-| **Forest clear** | A tree only (ⓘ). The grass cells before the forest's edge that no tree grows on, 0 to 4; 1 when unset. Keeps a trunk from standing right in front of the forest wall. |
+| Field                                   | What it sets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Zone kind**                           | The kind of zone it stands on: `bridge` or `tree`. A tree shows only the rows below that every prop has (Preview length, Characters, Footprints), and its own Forest clear. Making a tree a bridge gives it today's deck.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Preview length** / **Preview height** | The zone the stage previews it on, in whole cells. Editor only; never shipped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Snap**                                | Cells either side of the deck's row within which a character is put on the deck (at most 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Near ramp** / **Far ramp**            | Cells each slope runs onto its bank. **param** makes it a param of the component (`nearRamp` / `farRamp`, made at the value shown). Unticked, it is a number again and the param goes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Height**                              | The deck's height in cells. **param** (on by default) follows the zone's height from the level; the value here is the preview's.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Hole**                                | Where the water opens under it: the deck and its ramps, the deck only, or none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Side exit**                           | The owner's switch, off by default. On, a character walking across the deck's row steps off its side, unless a solid stops it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Solid N**                             | A solid's box in the deck's cells (x, y, w, h). It stops a character from every side, or from one side only. The bin removes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Characters**                          | Who the prop carries (a bridge) or who its footprints stop, as character ids separated by commas (`bear, fisherman, salmon`). Empty: the zone kind's own (a bridge's fisherman, a tree's bear and fisherman). Adding an id here is how a new character kind collides with the prop.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Footprints**                          | The **＋** adds a solid box at the foot of a piece (a root child): its piece, then x, y, w, h in cells from the middle of the cell the piece stands on, then its own characters (empty: the card's). A piece on every cell (a repeater) gets one box per cell. A prop holds at most 4; the bin removes one. A footprint stops a character's feet (half a cell square at where it stands), not its whole body, so a trunk does not stop one walking past it on the next row. A piece with a footprint sorts among the characters at its own foot, so one coming from the front stays in front. On a tree, **⤢ Fit to picture** sizes the first footprint to the trunk of the project's Trees pictures (Game Config → Zone art → Scenery → Trees, every variant): how wide the opaque pixels are just above their lowest row, as drawn at the row's Scale. With several pictures it takes the median, and a line under the row lists each picture's size (and any held to the 0.16–2 cell bounds, as wide as the picture, or with its trunk off the foot). The box stays a ground square centred on the tree's foot, never the picture's outline. A picture standing on its own patch of grass measures the patch: crop it out, or set the box by hand. Undo takes it back. The button is off, with its tooltip saying why, when the project has no Trees picture. |
+| **Forest clear**                        | A tree only (ⓘ). The grass cells before the forest's edge that no tree grows on, 0 to 4; 1 when unset. Keeps a trunk from standing right in front of the forest wall.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 The card lists every problem with the collider in an amber box, live: a ramp of 0, a deck that
 does not span its zone, a bad solid, a footprint on no piece. A collider with a problem cannot be played; Zone art then
@@ -584,6 +586,7 @@ warns and the family plays today's bridge.
 ### The prop view
 
 On a prop, the editor bar shows **Prop view**, **Collider** and **Show a character**.
+
 - **Prop view** (on by default) draws the prop on its preview zone, piece by piece as the game
   draws it, on Salmons' mirrored isometric ground. Turn it off to see the component's nodes and
   arrange them.
@@ -602,6 +605,7 @@ On a prop, the editor bar shows **Prop view**, **Collider** and **Show a charact
   sends its colliders to every player, so they are kept short. A collider past the cap (pasted, or
   saved by an older launcher) is refused at save, and Game Config's save warns of it and plays
   today's bridge.
+
 - **Show a character** drops a stand-in fisherman. Drag him under, onto and over the prop. The
   bridge rule lifts him onto the deck and its ramps, the same rule the room plays. The corner reads
   **occupied N** and how many cells up he stands.
@@ -615,15 +619,17 @@ sway, the deck's dip), not on the prop itself. Open a piece to preview its machi
 ### Depth, and the pieces
 
 A prop's root children are its **pieces**:
+
 - a count-mode repeater gives one piece per cell of the zone, with the cell's `index`;
 - a component instance gives one piece at its **Cell**.
 
 Select a node to set its **Depth** card:
-- **Band**: *On the water*, *Behind characters*, *Sorted with characters* or *Over characters*.
+
+- **Band**: _On the water_, _Behind characters_, _Sorted with characters_ or _Over characters_.
   Empty takes the parent's band.
-- **Z offset**: for *Behind* and *Sorted*. Empty is 1100 sorted (the deck's) or 0 behind.
-- **Stands at**: for a component instance at the root, *its cell*, *the near ramp's foot* or
-  *the far ramp's foot*. A piece at a ramp's foot gets the ramp's length as its `run` param, so it
+- **Z offset**: for _Behind_ and _Sorted_. Empty is 1100 sorted (the deck's) or 0 behind.
+- **Stands at**: for a component instance at the root, _its cell_, _the near ramp's foot_ or
+  _the far ramp's foot_. A piece at a ramp's foot gets the ramp's length as its `run` param, so it
   follows the collider: drag the near ramp to 3 and the seed's near slope draws 3 cells long, in
   the game and in the prop view. The seed's two slopes stand at their ramps' feet.
 - **Cell**: for a component instance at the root that stands at its cell. A number (`-2`), or a
@@ -644,10 +650,10 @@ with your own art, **⧉ Duplicate** a piece (**Bridge water**, **Bridge pillar*
 cell, **Bridge slope**). Replace its nodes with sprites from your atlases, or clips, and point your
 prop's repeater or slope at the copy.
 
-| Band | Node kinds the game draws |
-|---|---|
-| *On the water*, *Behind characters* | PropGraphic, **sprite** (an atlas region, or the image param its frame is bound to) and **flipbook** (the clip, played at its rate). Each has its anchor, size, scale, rotation, alpha and tint, and may sit in a container. The river draws these into its own layers, so other node kinds are not drawn there. |
-| *Sorted with characters*, *Over characters* | Any node a component can hold: each piece is a real component instance among the players. |
+| Band                                        | Node kinds the game draws                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _On the water_, _Behind characters_         | PropGraphic, **sprite** (an atlas region, or the image param its frame is bound to) and **flipbook** (the clip, played at its rate). Each has its anchor, size, scale, rotation, alpha and tint, and may sit in a container. The river draws these into its own layers, so other node kinds are not drawn there. |
+| _Sorted with characters_, _Over characters_ | Any node a component can hold: each piece is a real component instance among the players.                                                                                                                                                                                                                        |
 
 Each band keeps its depth, and its state machine's visibility keys and looping keys still play. The
 node canvas and the prop view draw sprites and clips too; the prop view shows a clip's first frame.
@@ -937,7 +943,7 @@ instance to your copy. The game draws its own panel only while no Lines Selector
 ## Traps
 
 - **You edited a built-in or shared component and the other games did not change.** Save
-  stored it as this project's copy (the pill says *"Saved as this project's copy"*), so only this
+  stored it as this project's copy (the pill says _"Saved as this project's copy"_), so only this
   game uses your edit. That is what lets a copy place this project's own rigs and art. To change
   it everywhere, use **Promote to shared**; a shared component may not place one project's rigs,
   so promote the rig in **/admin → rigs** first. To vary a shared component per game without a
@@ -949,7 +955,7 @@ instance to your copy. The game draws its own panel only while no Lines Selector
 - **Save failed.** The pill shows the server's reason in full; fix what it names and save again.
   Nothing is written by a refused save.
 - **You added a live game value with + Add variable, and the game still shows the placeholder.**
-  Adding a live value only *declares* it; nothing feeds a hand-built component by that name. The
+  Adding a live value only _declares_ it; nothing feeds a hand-built component by that name. The
   only live feed is a **source** param, which the built-in **Text Box** carries. Place a Text Box
   in the Scene Editor, pick its **live value source**, and remove the unused variable.
 - **A placed instance has no Tap to continue section.** Tap to continue (and On loaded) are offered
@@ -991,7 +997,7 @@ These reflect the registered editor design (`docs/design/invisible-editor.md`
   not opened from its parent.
 - **Unsaved drafts are in-memory only.** A never-saved component exists only as the
   open draft; leaving it discards it (you are warned first). There is no autosave. **This game's
-  defaults** (§4) are a second file: **Save component** writes them too, *Save for this game*
+  defaults** (§4) are a second file: **Save component** writes them too, _Save for this game_
   writes them alone, and leaving with them unsaved warns the same way.
 - **A shipped game only picks up new defaults on its next publish.** Both editor
   canvases resolve the sidecar live, but a built game reads the defaults baked into
