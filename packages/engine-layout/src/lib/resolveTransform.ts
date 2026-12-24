@@ -2,6 +2,7 @@ import type {
 	LayoutNode,
 	LayoutType,
 	NodeOverride,
+	Point2D,
 	ResolvedTransform,
 	Scene,
 	TextStyle,
@@ -33,6 +34,25 @@ export function anchoredPosition(
 		};
 	}
 	return { x: transform.x, y: transform.y };
+}
+
+/**
+ * A node authored in a layout's design box, mapped to window pixels as `<MainContainer>` maps its
+ * children: the box fitted in the window by `box.scale`, its centre at `box.x` / `box.y`. For a node
+ * drawn outside any `<MainContainer>` that must still sit where the editor's frame shows it.
+ */
+export function frameInDesignBox(
+	transform: Pick<ResolvedTransform, 'x' | 'y' | 'scale'>,
+	box: { x: number; y: number; scale: number; width: number; height: number },
+): { x: number; y: number; scale: Point2D } {
+	return {
+		x: box.x + box.scale * (transform.x - box.width / 2),
+		y: box.y + box.scale * (transform.y - box.height / 2),
+		scale: {
+			x: (transform.scale?.x ?? 1) * box.scale,
+			y: (transform.scale?.y ?? 1) * box.scale,
+		},
+	};
 }
 
 /**
