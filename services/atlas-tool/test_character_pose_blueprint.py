@@ -268,6 +268,38 @@ def test_a_pose_picture_is_read_fresh() -> None:
         ba._hydrate_from_r2_by_name = real
 
 
+def test_one_region_can_use_it() -> None:
+    import ui_server as ui
+    real = ui.blueprints.list_blueprints
+    asked: list = []
+
+    def library(kind=None):
+        asked.append(kind)
+        return [{"id": BP_ID}, {"id": "sdxl"}, {"id": "a_blueprint"}]
+    ui.blueprints.list_blueprints = library
+    try:
+        check("a region's Pipeline offers inherit, the built-ins, then the image blueprints",
+              (ui._region_pipeline_options(""), asked),
+              (["", "sdxl", "flux", "gpt_image", "a_blueprint", BP_ID], ["image"]))
+        check("a stored blueprint the library no longer has stays selectable",
+              ui._region_pipeline_options("Gone")[-1], "gone")
+
+        def down(kind=None):
+            raise RuntimeError("R2")
+        ui.blueprints.list_blueprints = down
+        check("...and so does the region's own when the library cannot be read",
+              ui._region_pipeline_options(BP_ID), ["", "sdxl", "flux", "gpt_image", BP_ID])
+    finally:
+        ui.blueprints.list_blueprints = real
+    real_pipe = ba.PIPELINE
+    ba.PIPELINE = "sdxl"
+    try:
+        check("the runner takes the region's blueprint over the project's pipeline",
+              (ba.region_pipeline({"pipeline": BP_ID}), ba.region_pipeline({})), (BP_ID, "sdxl"))
+    finally:
+        ba.PIPELINE = real_pipe
+
+
 def test_card() -> None:
     bp = load(BP_ID)
     card = _read(BP_ID, "card.json")
@@ -292,7 +324,7 @@ if __name__ == "__main__":
     for fn in (test_manifest_and_graph, test_the_still_is_square_whatever_the_reference,
                test_it_is_the_facing_graph_plus_the_pose, test_bindings,
                test_models_are_declared_and_clear, test_the_runner_drives_it,
-               test_a_pose_picture_is_read_fresh, test_card):
+               test_a_pose_picture_is_read_fresh, test_one_region_can_use_it, test_card):
         print(f"\n-- {fn.__name__}")
         fn()
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
