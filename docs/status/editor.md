@@ -184,6 +184,13 @@ Shipped capabilities on `main`:
   shows its default. In game the bar's sprites now fall back to the bare frame name when the
   scoped key is not loaded. Browser-verified on a local launcher with the built-in art only (no
   project atlas there). Gate: `check:component-content-box` rule 7.
+  **Loading art check** (owner: "make sure it is super small … loaded from a small sheet and
+  compressed … reported to the artist on screen"): the same panel lists each sheet the bar's
+  pictures sit on (pixels, download size, file type) and warns over 1024 px a side, over 150 KB,
+  not WebP, or spread over several sheets — the game downloads those sheets whole before the bar
+  shows (`bootAssetKeys`). Pure check in `$lib/editor/bootArtCheck.ts` (budgets are its two
+  constants); `/api/editor/regions` now returns `pageBytes`. It reads the source page, not the
+  KTX2 twin a build may prefer. Gate: `check:boot-art`.
 - 2026-12-17 — **Phase 7 of [book-feature.md](../design/book-feature.md):** the "Load scenes"
   picker no longer offers a `bookOf` kind; **Book of Borut (reference)** is an import-only reference
   set whose layout is `lines` (`referenceLoadsAs(setId)`), and the `bookOf` slot template is

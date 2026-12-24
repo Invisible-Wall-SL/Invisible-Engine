@@ -1733,6 +1733,13 @@ fills it there: drag the slider to any percentage, or press **▶** to play it f
 once. It changes only what the editor shows — in the game the bar follows the real loading, and
 hides when loading ends.
 
+**Loading art**, above the fill test, checks the art you picked. The game downloads every sheet
+the loading screen uses, whole, before the bar can show, so the bar's art should sit on one small
+WebP sheet. The check lists each sheet the three pictures are on with its size in pixels, its
+download size and its file type, and warns when a sheet is over 1024 × 1024 px, over 150 KB, not a
+WebP file, or when the pictures are spread over several sheets. It also says how many other
+pictures a failing sheet carries along. The engine's built-in bar art always passes.
+
 ### 5. Author across device layouts
 
 The **layoutType** pills (`desktop · tablet · landscape · portrait`) switch which

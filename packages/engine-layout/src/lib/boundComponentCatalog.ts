@@ -455,12 +455,20 @@ export function boundComponentSkin(name: string | undefined): PartSkinBinding | 
 	return name ? BOUND_COMPONENT_DEFAULTS[name]?.skin : undefined;
 }
 
-/** Whether a def mounts a progress part (a skin with `progress`), so the editor offers its fill test. */
-export function componentHostsProgressPart(def: ComponentDef): boolean {
-	const hosts = (node: LayoutNode): boolean =>
-		(!!node.bind && !!boundComponentSkin(node.bind.component)?.progress) ||
-		(node.kind === 'container' && node.children.some(hosts));
-	return hosts(def.root);
+/** The skin of the progress part a def mounts (a skin with `progress`), which the editor offers a
+ *  fill test and a loading art check for; undefined when it mounts none. */
+export function componentProgressSkin(def: ComponentDef): PartSkinBinding | undefined {
+	const find = (node: LayoutNode): PartSkinBinding | undefined => {
+		const skin = node.bind ? boundComponentSkin(node.bind.component) : undefined;
+		if (skin?.progress) return skin;
+		if (node.kind !== 'container') return undefined;
+		for (const child of node.children) {
+			const found = find(child);
+			if (found) return found;
+		}
+		return undefined;
+	};
+	return find(def.root);
 }
 
 /**

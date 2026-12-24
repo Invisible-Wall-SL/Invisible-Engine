@@ -7,6 +7,15 @@
 <script lang="ts">
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import {
+		BOOT_ART_MAX_BYTES,
+		BOOT_ART_MAX_SIDE,
+		bootArtBytesLabel,
+		bootArtReport,
+		bootArtSheetKey,
+		type BootArtPicture,
+	} from '$lib/editor/bootArtCheck';
+	import { fetchRegions, type RegionSet } from './editorRegions.client';
+	import {
 		progressPreview,
 		setProgressPreview,
 		toggleProgressPreviewPlay,
@@ -103,10 +112,10 @@
 		lightOrderThresholds,
 		potPieces,
 		POT_PIECE_LIGHT_PARAM,
-		componentHostsProgressPart,
+		componentProgressSkin,
 	} from 'engine-layout';
 	import { SPIN_OPTIONS_DEFAULT, SPIN_OPTIONS_FAST } from 'engine-game/src/game/spinOptions';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { fetchFontCatalog, type EditorFont } from './fonts.client';
 	import { DEFAULT_CLIP_FPS, fetchClips, type EditorClip } from './editorFlipbooks.client';
@@ -1551,6 +1560,32 @@
 	 * drew UNCHECKED while the game ran it — the panel stating the opposite of the game (a splash
 	 * that auto-advanced on load while "On loaded" looked off). One fact, one value.
 	 */
+	/** The selected instance's progress part (the Loading Bar), which gets a fill test and an art
+	 *  check. */
+	const progressSkin = $derived(
+		instanceComponent ? componentProgressSkin(instanceComponent) : undefined,
+	);
+	/** The part's picked pictures, by the name each slot has in the panel. */
+	const bootArtPictures = $derived.by((): BootArtPicture[] => {
+		if (!progressSkin || !instanceComponent) return [];
+		return progressSkin.layers.flatMap((layer) => {
+			const param = instanceComponent.params?.find((p) => p.key === layer.imageParam);
+			const ref = param ? instanceParamEffective(node, param) : undefined;
+			return param && typeof ref === 'string' && ref
+				? [{ label: (param.label ?? param.key).replace(/^\d+ · | \(.*\)$/g, ''), ref }]
+				: [];
+		});
+	});
+	let bootArtSheets = $state<Record<string, RegionSet>>({});
+	$effect(() => {
+		for (const picture of bootArtPictures) {
+			const key = bootArtSheetKey(picture.ref);
+			if (!key || untrack(() => bootArtSheets[key])) continue;
+			void fetchRegions(key).then((set) => (bootArtSheets = { ...bootArtSheets, [key]: set }));
+		}
+	});
+	const bootArt = $derived(bootArtReport(bootArtPictures, (key) => bootArtSheets[key]));
+
 	function instanceParamEffective(n: LayoutNode | null, p: ComponentParam): unknown {
 		const raw = instanceParamValue(n, p.key);
 		if (raw !== undefined) return raw;
@@ -3637,7 +3672,32 @@
 						runtime).
 					</p>
 				{/if}
-				{#if instanceComponent && componentHostsProgressPart(instanceComponent)}
+				{#if progressSkin}
+					<div class="boot-art" class:boot-art-bad={!bootArt.ok}>
+						<span class="boot-art-title"
+							>{bootArt.ok ? '✓' : '⚠'} Loading art
+							<InfoTip alignEnd
+								>The game downloads every sheet the loading screen uses, whole, before this bar can
+								show. Keep the bar's art on one small WebP sheet: within {BOOT_ART_MAX_SIDE} ×
+								{BOOT_ART_MAX_SIDE} px and under {bootArtBytesLabel(BOOT_ART_MAX_BYTES)}.</InfoTip
+							></span
+						>
+						{#each bootArt.sheets as sheet (sheet.key)}
+							<p class="boot-art-sheet">
+								<strong>{sheet.name}</strong> · {sheet.width} × {sheet.height} px{sheet.bytes !==
+								undefined
+									? ` · ${bootArtBytesLabel(sheet.bytes)}`
+									: ''}{sheet.format ? ` · ${sheet.format}` : ''}
+								<span class="boot-art-uses">{sheet.pictures.join(', ')}</span>
+							</p>
+							{#each sheet.problems as problem (problem)}
+								<p class="muted small warn">{problem}</p>
+							{/each}
+						{/each}
+						{#each bootArt.problems as problem (problem)}
+							<p class="muted small warn">{problem}</p>
+						{/each}
+					</div>
 					<div class="progress-preview">
 						<span class="progress-preview-title"
 							>Test the fill <InfoTip alignEnd
@@ -7108,6 +7168,27 @@
 	}
 	.cue-row .param-remove {
 		margin-left: auto;
+	}
+	.boot-art {
+		margin: 6px 0;
+		padding: 6px;
+		border: 1px solid #2f5d57;
+		border-radius: 4px;
+		font-size: 12px;
+		color: #c8c8d0;
+	}
+	.boot-art-bad {
+		border-color: #8a6d2a;
+	}
+	.boot-art-title {
+		font-weight: 600;
+	}
+	.boot-art-sheet {
+		margin: 4px 0 0;
+	}
+	.boot-art-uses {
+		display: block;
+		color: #777;
 	}
 	.progress-preview {
 		display: flex;
