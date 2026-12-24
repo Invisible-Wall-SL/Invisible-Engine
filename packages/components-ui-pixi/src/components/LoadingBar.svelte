@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { Container, Sprite, Rectangle, Text, anchorToPivot, getContextApp } from 'pixi-svelte';
 	import { getComponentParams } from 'engine-layout/svelte';
 
@@ -72,9 +71,7 @@
 	const showPercent = $derived(boolParam('showPercent', true));
 	const percentFill = $derived(numberParam('percentFill', DEFAULT_PERCENT_FILL));
 	const percentFontSize = $derived(numberParam('percentFontSize', DEFAULT_PERCENT_FONT_SIZE));
-	const percentFontFamily = $derived(
-		stringParam('percentFontFamily', DEFAULT_PERCENT_FONT_FAMILY),
-	);
+	const percentFontFamily = $derived(stringParam('percentFontFamily', DEFAULT_PERCENT_FONT_FAMILY));
 	/** Nudge the number off the bar's vertical centre (e.g. to sit below the fill). */
 	const percentOffsetY = $derived(numberParam('percentOffsetY', 0));
 
@@ -89,10 +86,17 @@
 		fill: percentFill,
 	});
 
+	/** Any of the bar's art is in: until then it is mounted but draws nothing. */
+	const hasArt = $derived(
+		[imageBackground, imageProgress, imageFrame].some(
+			(key) => appContext.stateApp.loadedAssets?.[key],
+		),
+	);
+
 	// Say the bar is on screen once a frame has drawn it, so a boot cover over the canvas (the
 	// `apps/lines` HTML shell) lifts and the player watches this bar fill, GPU warm-up included.
-	onMount(() => {
-		if (appContext.stateApp.loaded) return;
+	$effect(() => {
+		if (!hasArt || loaded) return;
 		let frame = requestAnimationFrame(() => {
 			frame = requestAnimationFrame(() => (appContext.stateApp.loadingBarShown = true));
 		});

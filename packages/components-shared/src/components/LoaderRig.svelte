@@ -41,16 +41,28 @@
 		play?: boolean;
 		/** Its clip has started on screen. */
 		onstart?: () => void;
-		/** End now: fade out if it is on screen, or skip its turn if it has not started yet. */
-		cut?: boolean;
+		/** Repeat the clip for as long as the tier is up. */
+		loop?: boolean;
+		/** Stay up past the first play of the clip while this holds, up to `MAX_HOLD_MS`. */
+		hold?: boolean;
 		oncomplete: () => void;
 	};
 
-	const { entry, assetBase, play = true, onstart, cut = false, oncomplete }: Props = $props();
+	const {
+		entry,
+		assetBase,
+		play = true,
+		onstart,
+		loop = false,
+		hold = false,
+		oncomplete,
+	}: Props = $props();
 
 	/** Hard ceiling on one tier, however long its animation is — a looping or mis-authored
 	 * clip must not strand the player on the splash. */
 	const MAX_TIER_MS = 6000;
+	/** The same for a tier told to `hold`: what it waits for may never come. */
+	const MAX_HOLD_MS = 12_000;
 
 	let host: HTMLDivElement | undefined = $state();
 	let fading = $state(false);
@@ -58,6 +70,8 @@
 	let ready = $state(false);
 	/** Preparing failed: the tier ends as soon as its turn comes. */
 	let failed = $state(false);
+	/** On screen for its minimum: it ends once nothing holds it. */
+	let played = $state(false);
 	let start: (() => void) | undefined;
 	/** Guards against the fade-out running twice (animation end AND the timer). */
 	let finished = false;
@@ -123,7 +137,7 @@
 				// clip, and only then to the static pose.
 				const named = entry.animation ? skeletonData.findAnimation(entry.animation) : null;
 				const clip = named ?? skeletonData.animations[0] ?? null;
-				if (clip) rig.state.setAnimation(0, clip.name, false);
+				if (clip) rig.state.setAnimation(0, clip.name, loop);
 
 				const fit = () => {
 					const w = skeletonData.width || rig.width || 1;
@@ -153,7 +167,11 @@
 					running.start();
 					onstart?.();
 					timers.push(
-						setTimeout(finish, Math.min(Math.max(clipMs, BOOT_SPLASH_HOLD_MS), MAX_TIER_MS)),
+						setTimeout(
+							() => (played = true),
+							Math.min(Math.max(clipMs, BOOT_SPLASH_HOLD_MS), MAX_TIER_MS),
+						),
+						setTimeout(finish, MAX_HOLD_MS),
 					);
 				};
 				ready = true;
@@ -174,7 +192,7 @@
 
 	$effect(() => {
 		if (!play) return;
-		if (failed || cut) finish();
+		if (failed || (played && !hold)) finish();
 		else if (ready) start?.();
 	});
 </script>

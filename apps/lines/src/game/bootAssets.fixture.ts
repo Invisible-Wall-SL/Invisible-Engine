@@ -2,7 +2,7 @@
  * Offline fixture for the boot asset read: the keys the loader fetches first, so the game's own
  * loading screen is up while the rest of the game loads. `scripts/check-all.mjs` runs it with tsx.
  *
- * FOUR claims:
+ * FIVE claims:
  *
  *  1. EVERY FORM. A rig or sheet named as a key, an editor-art `<key>::<region>` frame, a font by its
  *     family and a stock frame name each find their registered key.
@@ -10,6 +10,8 @@
  *     brings the stock names it falls back to: a bare loading bar finds the stock bar frames.
  *  3. ONLY REGISTERED KEYS. A name nothing registers is not a key.
  *  4. SAFE ON ANY DATA. No scenes, or a cycle, gives no keys and does not throw.
+ *  5. EXPORTED SHEETS. A sheet registered under its deployed file is found by the manifest a
+ *     frame, a node or a project's param default names, and no other sheet is.
  */
 
 import type { ComponentDef, Scene } from 'engine-layout';
@@ -109,6 +111,40 @@ check(
 	'4b. a cycle ends',
 	bootAssetKeys([scene([loop])], assets, () => undefined),
 	['logoRig'],
+);
+
+const sheets = {
+	'editorArt/editor-art/S_UI/S_UI.json': { namespace: 'acme/game/manifests/S_UI.json::' },
+	'editorArt/editor-art/S_Bg/S_Bg.json': { namespace: 'acme/game/manifests/S_Bg.json::' },
+	'editorArt/editor-art/S_Win/S_Win.json': { namespace: 'acme/game/manifests/S_Win.json::' },
+};
+check(
+	'5a. exported sheets, by a scoped frame param and a node with its region apart',
+	bootAssetKeys(
+		[
+			scene([
+				{
+					kind: 'componentInstance',
+					componentId: 'loadingBar',
+					params: { imageBackground: 'acme/game/manifests/S_UI.json::Bar' },
+				},
+				{ kind: 'sprite', assetKey: 'acme/game/manifests/S_Bg.json', region: 'Backdrop' },
+			]),
+		],
+		sheets,
+		() => undefined,
+	),
+	['editorArt/editor-art/S_UI/S_UI.json', 'editorArt/editor-art/S_Bg/S_Bg.json'],
+);
+check(
+	"5b. a sheet only the project's param defaults name",
+	bootAssetKeys(
+		[scene([{ kind: 'componentInstance', componentId: 'loadingBar' }])],
+		sheets,
+		() => undefined,
+		() => ({ imageFrame: 'acme/game/manifests/S_UI.json::Bar' }),
+	),
+	['editorArt/editor-art/S_UI/S_UI.json'],
 );
 
 if (failures) throw new Error(`bootAssets.fixture: ${failures} check(s) failed`);
