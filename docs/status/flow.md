@@ -55,6 +55,12 @@
 
 ## Recent changes
 
+- **2026-12-24 — a tap completes the screen it is placed on.** A tap (or a loading bar's "Complete on
+  loaded") went to the TOPMOST shown screen that could complete. On Getting Hot the flow showed a
+  held Splash without hiding Loading, which the Scene Editor pins on top: the first tap ran
+  `complete:loading` again and the Splash needed a second tap. `completeActiveScreen(sceneId)` now
+  tries the caller's own screen first (`dispatchFlowV2Complete`), then scans top-down as before.
+  Gate: flow-spike `v2taptostart` case 3. Not yet verified on a published game.
 - **2026-12-23 — a parallel For Each keeps each iteration's own outputs.** In a For Each set to run at
   once, a node after a Spawn read the LAST iteration's instance, so an action on "the instance I just
   spawned" reached one of them. Each iteration now has its own spawn and function-call outputs
