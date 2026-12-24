@@ -403,6 +403,20 @@ dropdown listing every saved version (the latest is marked). Pick one and click
 (read-only)** pill shows, and Save, Promote and editing are blocked. **← Back to latest**
 returns to the editable current version. Inspecting never changes what is saved.
 
+**Restore an older version.** While Inspecting, **↺ Restore this version** puts that version
+on the stage as your editable draft. Nothing is saved yet: change it if you like, then press
+**Save component**, which stores it as a new version on top of the latest. The versions in
+between stay in the list, and the component keeps its current name. **Undo** right after a
+restore brings the latest back.
+
+**Undo and redo.** `Ctrl/⌘+Z` and `Ctrl/⌘+Shift+Z` (or `Ctrl+Y`), or the **↶ ↷** buttons above
+the stage, step through every change to the open component: the stage, the Outline, Properties,
+Component variables, the bar's Space and Size, and the State machine. A drag or a burst of typing
+is one step. A save is not a step, so you can undo past it and save again. The steps are
+forgotten when you open another component, Inspect a version or go back to the latest. A text
+field you are typing in keeps its own undo. **This game's defaults** are a separate file and are
+not part of it. On the Timeline tab the keys undo the timeline instead.
+
 **Rigs from another project are re-pointed on save.** A rig node's rig belongs to the
 project it was rigged in, and the build only ever ships rigs from the project being built (or
 from the shared rig library). So if a component holds a rig under a *different* project's

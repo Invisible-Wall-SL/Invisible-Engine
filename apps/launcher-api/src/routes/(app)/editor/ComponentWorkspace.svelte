@@ -117,6 +117,11 @@
 	import { setViewHidden } from './valuePreview.client.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isTypingTarget } from '$lib/editor/stageShortcuts';
+	import {
+		ComponentDraftHistory,
+		editJsonOf,
+		withManagedFields,
+	} from '$lib/editor/componentDraftHistory';
 	import { effectiveHiddenIds, lockedInTree, moveNode, type DropZone } from '$lib/editor/hierarchy';
 	import {
 		canEnterNested,
@@ -770,6 +775,7 @@
 			if (!ok) return;
 		}
 		componentDraft = $state.snapshot(def) as ComponentDef;
+		resetDraftHistory();
 		// The save precondition for this def's scope key. An entry absent from the map (a
 		// never-saved draft, or a built-in with no stored object) ⇒ `null` ⇒ the first save
 		// creates. A stored def carries the etag it was listed at, so a save CASes against it.
@@ -836,6 +842,7 @@
 			if (action === 'reseed') {
 				const stored = body.def;
 				componentDraft = structuredClone(stored);
+				resetDraftHistory();
 				savedSnapshot = JSON.stringify(componentDraft);
 				components = components.map((c) => (c.id === stored.id ? stored : c));
 				// Their version is a different tree: nothing selected or stepped into survives it.
@@ -946,6 +953,7 @@
 			return;
 		}
 		componentDraft = $state.snapshot(latest) as ComponentDef;
+		resetDraftHistory();
 		// Restore the editable latest's precondition — inspecting a snapshot never changed it.
 		saveState.adoptEtag(componentEtags[latest.id] ?? null);
 		savedSnapshot = JSON.stringify($state.snapshot(componentDraft));
@@ -1112,6 +1120,7 @@
 		if (!confirmed && duplicating) return false;
 		if (!confirmed && !(await confirmLeaveDraft('Discard and close'))) return false;
 		componentDraft = null;
+		resetDraftHistory();
 		trail = [];
 		savedSnapshot = null;
 		projectDefaults = {};
@@ -1158,6 +1167,102 @@
 	let animateVisited = $state(false);
 	/** Animate's two panels, Rive-style tabs: the Timeline, or the State Machine (Phase 5b). */
 	let animateTab = $state<'timeline' | 'stateMachine'>('timeline');
+
+	// ---------- undo / redo ----------
+	// Every change to the open draft is a step, wherever it was made (stage, Outline, Properties,
+	// the bar, the State machine): the draft is watched, not each edit. A save or a rename is not a
+	// step, and a step never carries a name or a version (`componentDraftHistory.ts`).
+	const draftHistory = new ComponentDraftHistory();
+	/** Bumped whenever the history changes: its stacks are not reactive. */
+	let historyRev = $state(0);
+	const draftEditJson = $derived(
+		componentDraft ? editJsonOf($state.snapshot(componentDraft) as ComponentDef) : null,
+	);
+	/** The Timeline tab keys a timeline, which is not the draft, and a stage drag there moves the
+	 *  draft's nodes only until it lets go: nothing is recorded or stepped while it is shown. */
+	const historyHeld = $derived(animating && animateTab === 'timeline');
+	const historyUsable = $derived(
+		!!componentDraft && !isInspecting && !historyHeld && !lease.readOnly && !saveState.busy,
+	);
+	const canUndo = $derived(historyRev >= 0 && historyUsable && draftHistory.canUndo);
+	const canRedo = $derived(historyRev >= 0 && historyUsable && draftHistory.canRedo);
+	$effect(() => {
+		const json = draftEditJson;
+		const skip = isInspecting || historyHeld;
+		untrack(() => {
+			if (json === null || skip) return;
+			draftHistory.record(json);
+			historyRev += 1;
+		});
+	});
+	/** A different draft is on the stage (opened, reloaded, back from a version): no steps yet. */
+	function resetDraftHistory(): void {
+		draftHistory.reset(componentDraft ? ($state.snapshot(componentDraft) as ComponentDef) : null);
+		historyRev += 1;
+	}
+	function stepDraft(direction: 'undo' | 'redo'): void {
+		if (!componentDraft || !historyUsable) return;
+		const live = $state.snapshot(componentDraft) as ComponentDef;
+		// An edit not yet seen by the watcher is the newest step, not one to lose.
+		draftHistory.record(editJsonOf(live));
+		const next = direction === 'undo' ? draftHistory.undo(live) : draftHistory.redo(live);
+		historyRev += 1;
+		if (!next) return;
+		componentDraft = next;
+		// What the step removed can be neither selected nor stepped into.
+		const kept = selectedIds.filter((id) => findById(next.root.children, id) !== null);
+		if (kept.length !== selectedIds.length) selectedIds = kept;
+		if (insidePartId !== null && findById(next.root.children, insidePartId) === null) {
+			insidePartId = null;
+		}
+		saveStatus = null;
+		editNonce += 1;
+	}
+	function undoDraft(): void {
+		stepDraft('undo');
+	}
+	function redoDraft(): void {
+		stepDraft('redo');
+	}
+	/** Ctrl/⌘+Z, Ctrl/⌘+Shift+Z and Ctrl+Y. A text field keeps its own undo. */
+	function onHistoryKeyDown(e: KeyboardEvent): void {
+		if (!active || !(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
+		if (dialogQueue.current || defaultsHistoryOpen) return;
+		const key = e.key.toLowerCase();
+		const redo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey);
+		if (!redo && !(key === 'z' && !e.shiftKey)) return;
+		if (!componentDraft || isInspecting || historyHeld) return;
+		e.preventDefault();
+		stepDraft(redo ? 'redo' : 'undo');
+	}
+
+	/**
+	 * Make the version being inspected the open, editable draft. Nothing is written: the draft
+	 * reads as unsaved against the latest, and Save stores it as a NEW version on top, so every
+	 * version in between stays in the list. One undo step takes the latest back.
+	 */
+	function restoreInspectedVersion(): void {
+		if (!componentDraft || inspectingVersion === null || lease.readOnly) return;
+		const latest = components.find((c) => c.id === componentDraft?.id);
+		if (!latest) return;
+		const version = inspectingVersion;
+		const latestDef = $state.snapshot(latest) as ComponentDef;
+		const restored = withManagedFields($state.snapshot(componentDraft) as ComponentDef, latestDef);
+		draftHistory.reset(latestDef);
+		draftHistory.recordStep(editJsonOf(restored));
+		historyRev += 1;
+		componentDraft = restored;
+		saveState.adoptEtag(componentEtags[latest.id] ?? null);
+		savedSnapshot = JSON.stringify(latestDef);
+		inspectingVersion = null;
+		pickVersion = '';
+		selectedIds = [];
+		insidePartId = null;
+		editNonce += 1;
+		saveStatus = draftDirty
+			? { kind: 'ok', message: `v${version} is on the stage — Save component to keep it` }
+			: { kind: 'ok', message: `v${version} is the same as the latest` };
+	}
 	/** A prop's view on the stage (`EditorPropStage`), its collider over it and the stand-in:
 	 *  editor view state, never saved. */
 	let propView = $state(true);
@@ -2599,7 +2704,7 @@
 	});
 </script>
 
-<svelte:window onkeydowncapture={onKeyDownCapture} />
+<svelte:window onkeydowncapture={onKeyDownCapture} onkeydown={onHistoryKeyDown} />
 
 <div class="workspace" bind:this={workspaceEl}>
 	<!-- The component action row: the breadcrumb of where the author is (Esc goes up one crumb),
@@ -2746,15 +2851,26 @@
 				{#if isInspecting}
 					<span
 						class="save-pill inspecting"
-						title="A read-only historical snapshot is loaded. It does NOT overwrite the saved latest and cannot be saved — return to latest to edit."
+						title="A saved version is loaded read-only. It does not replace the latest. Go back to the latest, or restore this version to edit it and save it as a new one."
 					>
 						◷ Inspecting v{inspectingVersion} (read-only)
 					</span>
 					<button class="save-btn" type="button" onclick={backToLatest}>← Back to latest</button>
+					<button
+						class="save-btn"
+						type="button"
+						disabled={lease.readOnly}
+						title={lease.readOnly
+							? 'Another author holds this component — take over to restore a version.'
+							: `Put v${inspectingVersion} back on the stage to edit. Nothing is saved until you press Save component, which stores it as a new version on top of the latest. Undo takes the latest back.`}
+						onclick={restoreInspectedVersion}
+					>
+						↺ Restore this version
+					</button>
 				{:else if versionList && (versionList.versions.length > 0 || versionList.latest !== undefined)}
 					<label
 						class="space-toggle"
-						title="Browse this component's saved version history. Loading an older version shows it READ-ONLY on the canvas — it never overwrites the saved latest and never becomes the next save (§8.9)."
+						title="Browse this component's saved version history. Inspect shows an older version read-only on the canvas. From there, Restore this version puts it back on the stage to edit and save as a new version; the versions in between are kept."
 					>
 						Version
 						<select bind:value={pickVersion} disabled={versionBusy} aria-label="Version history">
@@ -2770,7 +2886,7 @@
 						class="save-btn"
 						type="button"
 						disabled={versionBusy || pickVersion === '' || pickVersion === versionList.latest}
-						title="Load the selected version read-only into the canvas to inspect it"
+						title="Look at the selected version on the canvas. You can then restore it."
 						onclick={() => {
 							if (typeof pickVersion === 'number') void inspectVersion(pickVersion);
 						}}
@@ -3316,6 +3432,10 @@
 						animate={animating}
 						onAnimateTransform={animating && keyingActive() ? keyStageTransform : undefined}
 						onToggleMode={toggleEditorMode}
+						{canUndo}
+						{canRedo}
+						onUndo={undoDraft}
+						onRedo={redoDraft}
 						onRevealSelection={revealInOutline}
 						onStagePointer={animating && animateTab === 'stateMachine'
 							? (kind, id) => stateMachinePanel?.stagePointer(kind, id)
