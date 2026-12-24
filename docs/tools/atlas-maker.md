@@ -652,9 +652,11 @@ a dummy posed in [Invisible Poser](poser.md).
 
 1. In Invisible Poser, save the pose under **Project poses** and press **Save**. That writes each
    pose's picture into this project (`refs/poses/<pose>.png`).
-2. Here, set the region's pipeline to `qwen_character_pose` and give it the character as its
-   reference image, as for any edit blueprint.
-3. Open the region's **⚙ Advanced** and use **🧍 Pick a pose**. The field only shows for a
+2. Here, open the region's **⚙ Advanced** and set **Pipeline (this slot)** to
+   `qwen_character_pose`. That dropdown lists every image blueprint, so one region can use one
+   without changing the project's Pipeline in Global settings, which every atlas in the project
+   inherits. Give the region the character as its reference image, as for any edit blueprint.
+3. In the same dialog use **🧍 Pick a pose**. The field only shows for a
    blueprint that takes a pose. A region with no pose is refused at render with a message that says
    so.
 4. The region's prompt adds what the pose cannot say, such as what the hands hold. The atlas's

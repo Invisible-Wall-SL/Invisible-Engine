@@ -550,7 +550,8 @@ ADV_SELECT = {
 ADV_TIPS = {
     "pipeline":
         "Which generator this slot uses. Blank = inherit the atlas/global "
-        "pipeline. sdxl / flux = local ComfyUI. gpt_image = OpenAI "
+        "pipeline. Any other name is a blueprint from the library, used for "
+        "this slot only. sdxl / flux = local ComfyUI. gpt_image = OpenAI "
         "GPT-Image-1 via ComfyUI's API node (spends comfy.org credits; "
         "needs a comfy.org API key in Settings).",
     "fit_mode":
@@ -2486,6 +2487,26 @@ def _drop_fx_snapshot(name: str) -> None:
         (INPUT_DIR / f"refs/fxsrc_{name}.png").unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _region_pipeline_options(current: str) -> list[str]:
+    """What a region's own Pipeline dropdown offers: inherit, the built-ins, and
+    every IMAGE blueprint in the library. The runner has always taken a
+    blueprint id on a region (`batch_atlas.region_pipeline`); the dropdown only
+    listed the built-ins, so one region could not use a blueprint without
+    switching the whole project's Pipeline. A stored value the list does not
+    know (a blueprint since deleted, R2 down) stays selectable, so saving the
+    dialog never rewrites it."""
+    out = list(ADV_SELECT["pipeline"])
+    try:
+        out += sorted(str(b.get("id", "")) for b in blueprints.list_blueprints(kind="image")
+                      if str(b.get("id", "")) and str(b.get("id", "")) not in out)
+    except Exception:  # noqa: BLE001 — the dialog must still open
+        pass
+    cur = current.strip().lower()
+    if cur and cur not in out:
+        out.append(cur)
+    return out
 
 
 def _pull_pose_refs() -> None:
@@ -9858,7 +9879,8 @@ class Handler(iw_http.ToolHandler):
                     "multiline": False,
                     "bool": False,
                     "select": True,
-                    "options": ADV_SELECT[key],
+                    "options": (_region_pipeline_options(str(region.get(key, "")))
+                                if key == "pipeline" else ADV_SELECT[key]),
                     "pipe": ADV_PIPE.get(key, "both"),
                     "tip": ADV_TIPS.get(key, ""),
                 })

@@ -184,10 +184,11 @@
 		setView(saved.view);
 	}
 
-	async function savePoseAs() {
+	/** Name the pose on the stage and add it to the project's poses. False when nothing was added. */
+	async function savePoseAs(): Promise<boolean> {
 		if (library.poses.length >= POSE_LIBRARY_MAX) {
 			notice = `A project keeps at most ${POSE_LIBRARY_MAX} poses.`;
-			return;
+			return false;
 		}
 		const typed = await askText({
 			title: 'Save this pose',
@@ -196,10 +197,11 @@
 			confirmLabel: 'Save pose',
 		});
 		const name = typed?.trim().slice(0, POSE_NAME_MAX);
-		if (!name) return;
+		if (!name) return false;
 		const id = poseIdFor(name, new Set(library.poses.map((p) => p.id)));
 		library.poses = [...library.poses, { id, name, pose, view }];
 		openId = id;
+		return true;
 	}
 
 	function updateSaved() {
@@ -276,6 +278,8 @@
 		data.pictures.map((id) => [id, pictureSource(data.doc, id)]),
 	);
 	let publishing = false;
+	/** The publish the last save started, for the caller that must know its pictures landed. */
+	let picturesSent: Promise<void> = Promise.resolve();
 	let publishAgain = false;
 
 	/**
@@ -370,11 +374,35 @@
 			const saved = (await res.json()) as { doc: PoseLibraryDoc; etag: string | null };
 			library = structuredClone(saved.doc);
 			baseline = JSON.stringify(saved.doc);
-			void publishPictures();
+			picturesSent = publishPictures();
 			return { ok: true, etag: saved.etag };
 		},
 	});
 	const save = (force = false) => void saveState.save({ force });
+
+	/**
+	 * The one visible way from the stage to the Atlas Maker: make the pose on the stage a project
+	 * pose (named now if it is new, updated if it is an open one that changed), save, and so
+	 * publish its picture. Without it the path is "+" in a side bar that may be hidden, then Save.
+	 */
+	async function sendToAtlasMaker() {
+		if (openPose) {
+			if (openChanged) updateSaved();
+		} else if (!(await savePoseAs())) {
+			return;
+		}
+		const sent = library.poses.find((p) => p.id === openId);
+		if (dirty) {
+			if (!(await saveState.save())) return;
+			await picturesSent;
+		} else {
+			await publishPictures();
+		}
+		const saved = JSON.parse(baseline) as PoseLibraryDoc;
+		if (sent && published[sent.id] === pictureSource(saved, sent.id)) {
+			notice = `“${sent.name}” is in the Atlas Maker: on a region, open Advanced and use Pick a pose.`;
+		}
+	}
 
 	guardUnsavedWork(() =>
 		dirty
@@ -714,6 +742,8 @@
 				{#snippet info()}
 					What the saved picture looks like. Left limbs warm and right limbs cool lets an image
 					model tell which arm is which when they cross. The stage shows the picture's exact frame.
+					Send to Atlas Maker saves the pose on the stage as a project pose and sends its picture: a
+					region there picks it under Advanced, Pick a pose.
 				{/snippet}
 				<label class="row">
 					<span>Size</span>
@@ -760,10 +790,15 @@
 						{/each}
 					</select>
 				</label>
+				<button
+					class="primary send"
+					onclick={sendToAtlasMaker}
+					disabled={!!stageError || saveState.busy}
+				>
+					Send to Atlas Maker
+				</button>
 				<div class="export">
-					<button class="primary" onclick={downloadPicture} disabled={!!stageError}>
-						Download PNG
-					</button>
+					<button onclick={downloadPicture} disabled={!!stageError}>Download PNG</button>
 					<button onclick={copyPicture} disabled={!!stageError}>Copy picture</button>
 				</div>
 			</SectionCard>
@@ -973,10 +1008,14 @@
 		font-size: 12px;
 		color: #8b8b98;
 	}
+	.send {
+		width: 100%;
+		margin-top: 10px;
+	}
 	.export {
 		display: flex;
 		gap: 8px;
-		margin-top: 10px;
+		margin-top: 8px;
 	}
 	.export button {
 		flex: 1;
