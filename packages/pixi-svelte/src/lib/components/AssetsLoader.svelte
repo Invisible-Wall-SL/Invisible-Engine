@@ -13,6 +13,7 @@
 		warmGpu,
 	} from '../gpuWarmup';
 	import { lowMemoryDevice } from '../textureResidency';
+	import { LOADING_HOLD_LIMIT_MS, pacedProgress } from '../loadingPace';
 	import { WARMUP_PROGRESS_SHARE } from '../warmupSchedule';
 	import type { Asset, LoadedAssets, RawAsset } from '../types';
 
@@ -57,13 +58,51 @@
 	/** Distance-field bitmap fonts loaded: their shader is built by drawing one, ahead of play. */
 	const loadedSdfFonts: PIXI.BitmapFont[] = [];
 
+	/** The load's real progress; `stateApp.loadingProgress` is what the bar shows of it. */
+	let progress = 0;
+	/** When the player first saw the loading bar: drawn, with no boot cover over it. */
+	let barSeenAt: number | undefined;
+
+	const shownProgress = () => {
+		const { loadingBarShown, loadingBarMinMs } = context.stateApp;
+		if (!loadingBarShown) return progress;
+		const seenMs = barSeenAt === undefined ? undefined : performance.now() - barSeenAt;
+		return pacedProgress(progress, seenMs, loadingBarMinMs);
+	};
+	const setProgress = (value: number) => {
+		progress = value;
+		context.stateApp.loadingProgress = shownProgress();
+	};
+
+	$effect(() => {
+		const { loadingBarShown, bootCovered, loadingBarMinMs, loaded } = context.stateApp;
+		if (!loadingBarMinMs || !loadingBarShown || bootCovered || loaded) return;
+		barSeenAt ??= performance.now();
+		let frame = requestAnimationFrame(function tick() {
+			context.stateApp.loadingProgress = shownProgress();
+			frame = requestAnimationFrame(tick);
+		});
+		return () => cancelAnimationFrame(frame);
+	});
+
+	/** Waits for the boot cover to leave and the bar to be seen filling, in a game that paces it. A
+	 *  timer, not frames: a hidden tab draws none, and must still finish loading. */
+	const bootScreensSeen = async () => {
+		if (!context.stateApp.loadingBarMinMs) return;
+		context.stateApp.loadingHeld = true;
+		const limit = performance.now() + LOADING_HOLD_LIMIT_MS;
+		while ((context.stateApp.bootCovered || shownProgress() < 100) && performance.now() < limit) {
+			await new Promise((resolve) => setTimeout(resolve, 30));
+		}
+	};
+
 	/** Both waves count, the preloads first: they hold most of a game's art, and leaving them out
 	 *  kept the bar at 0% for most of the load. */
 	const onProgress = (value: number) => {
 		if (value !== 1) return;
 		counter = counter + 1;
 		const total = preAssetNameList.length + assetNameList.length;
-		context.stateApp.loadingProgress = Math.min(1, counter / total) * loadShare;
+		setProgress(Math.min(1, counter / total) * loadShare);
 	};
 
 	/** `entry` is read once by the caller: `stateApp.assets` is reassigned while loads are in flight
@@ -164,13 +203,15 @@
 					keepResident: !lowMemoryDevice(),
 					fonts: loadedSdfFonts,
 					onProgress: (done) => {
-						context.stateApp.loadingProgress = loadShare + done * WARMUP_PROGRESS_SHARE;
+						setProgress(loadShare + done * WARMUP_PROGRESS_SHARE);
 					},
 				});
 			} catch (error) {
 				console.warn('[gpu-warmup]', error);
 			}
 		}
+		setProgress(100);
+		await bootScreensSeen();
 		context.stateApp.loadingProgress = 100;
 		context.stateApp.loaded = true;
 	};
