@@ -23,6 +23,8 @@
 	// instance with no dim params renders byte-identically to today's transparent tap.
 	type Props = {
 		signal?: string;
+		// The screen this tap is placed on: it is the one the tap completes, whatever is up above it.
+		sceneId?: string;
 		dimColor?: number;
 		dimAlpha?: number;
 		hidePrompt?: boolean;
@@ -46,7 +48,7 @@
 		// Route through the GAME-REGISTERED flow-complete hook (`getFlowComplete`): under a v2 flow it
 		// dispatches `complete:<screen>`, otherwise the boot screens swap loading for the base game.
 		const flow = getFlowComplete();
-		void flow?.completeActiveScreen();
+		void flow?.completeActiveScreen(props.sceneId);
 		const signal = props.signal?.trim();
 		if (signal) flow?.emitSignal(signal);
 	};
