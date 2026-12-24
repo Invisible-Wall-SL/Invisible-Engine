@@ -19,29 +19,29 @@
 		"lint": "eslint *.ts*"
 	},
 	"devDependencies": {
-		"@sveltejs/package": "3.0.2",
+		"@sveltejs/package": "3.0.3",
 		"@sveltejs/vite-plugin-svelte": "5.1.1",
 		"config-lingui": "workspace:*",
 		"config-svelte": "workspace:*",
 		"config-vite": "workspace:*",
-		"eslint": "10.15.0",
+		"eslint": "10.17.0",
 		"eslint-config-custom": "workspace:*",
-		"prettier": "3.10.1",
+		"prettier": "3.10.3",
 		"prettier-plugin-svelte": "3.3.3",
 		"eventemitter3": "5.0.4",
-		"svelte-check": "4.7.8"
+		"svelte-check": "4.8.1"
 	},
 	"dependencies": {
 		"@barvynkoa/particle-emitter": "0.0.1",
 		"engine-rig": "workspace:*",
-		"@lingui/core": "6.12.0",
+		"@lingui/core": "6.13.0",
 		"@types/webfontloader": "1.6.38",
 		"constants-shared": "workspace:*",
 		"engine-flipbook": "workspace:*",
 		"engine-fx": "workspace:*",
 		"pixi-filters": "6.1.5",
-		"pixi.js": "8.23.0",
-		"svelte": "5.57.3",
+		"pixi.js": "8.24.0",
+		"svelte": "5.63.0",
 		"utils-event-emitter": "workspace:*",
 		"vite": "6.4.6",
 		"webfontloader": "1.6.28"
