@@ -46,13 +46,24 @@ unknown until one render is looked at.
    flat grey dummy and a plain background, then adjust the baked prompt. The blueprint's card does
    not declare the pose as an input (the card schema has no such key), so Director cannot use it.
    The pose picker lists file names, not thumbnails.
-4. **P3: a character's sheet names a pose per action and facing.** Design §5.
-5. No edit lease: two people posing in one project are caught by the save's compare-and-swap (a
+4. **Pose frames have not been rendered.** The regions, the dialog and the names Flipbook groups are
+   tested; how alike frames drawn one by one come out is not known. If they drift, the next thing
+   to try is a video blueprint between two posed stills.
+5. **P3: a character's sheet names a pose per action and facing.** Design §5.
+6. No edit lease: two people posing in one project are caught by the save's compare-and-swap (a
    409 with Reload or Overwrite), not warned beforehand.
-6. No version-history button, though every save keeps a backup under `poser/backups/`.
-7. Starter poses are hand-written and plain. Tune them once artists have used them.
+7. No version-history button, though every save keeps a backup under `poser/backups/`.
+8. Starter poses are hand-written and plain. Tune them once artists have used them.
 
 ## Recent changes
+
+- 2026-12-24 — **Poses to a Flipbook clip.** The Atlas Maker's **🧍 Add pose frames** takes an
+  animation name, a character picture, a seed and an ordered list of poses, and writes one region
+  per pose (`<name>_01…`, on `qwen_character_pose`, same character and seed). Flipbook needed no
+  change: its Detected animations already groups such a run. `pose_frame_regions`,
+  `_pose_catalogue`, `/poses`, `/poseimg/<id>`, `/addposeregions` in `ui_server.py`;
+  `test_pose_frames.py` (22 checks). The dialog was driven in a local Atlas Maker; the save from
+  the browser could not be seen there (no R2), the endpoint was called directly instead.
 
 - 2026-12-24 — **A region can choose a blueprint itself.** A region's Pipeline dropdown (Advanced)
   listed only sdxl / flux / gpt_image, so the pose blueprint could only be reached by switching the

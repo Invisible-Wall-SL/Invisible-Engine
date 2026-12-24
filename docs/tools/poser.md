@@ -59,7 +59,9 @@ view, which is what a side-on or isometric game draws. **Fit** recentres.
 - **The Atlas Maker:** click **Send to Atlas Maker** in the Picture card. It asks for a name if
   the pose on the stage is new (or updates the open pose), saves, and sends the picture. **Save** at
   the top does the same for every project pose that changed; it is greyed out until a project pose
-  was added or changed, so a pose that was only posed is not saved yet. In the Atlas Maker, a region on the `qwen_character_pose` blueprint picks one under
+  was added or changed, so a pose that was only posed is not saved yet. To turn several poses
+  into one animation for Invisible Flipbook, use the Atlas Maker's **🧍 Add pose frames**
+  ([guide](atlas-maker.md#several-poses-as-one-animation--add-pose-frames)). In the Atlas Maker, a region on the `qwen_character_pose` blueprint picks one under
   **⚙ Advanced → 🧍 Pick a pose** ([how](atlas-maker.md#a-character-in-a-pose-qwen_character_pose)).
   The picture is drawn with the Body and Picture settings at the time of the save, and is drawn
   again when you change the pose or those settings and save.

@@ -664,6 +664,26 @@ a dummy posed in [Invisible Poser](poser.md).
 
 A pose saved again in the Poser keeps its file name, and the next render uses the new picture.
 
+### Several poses as one animation (🧍 Add pose frames)
+
+**🧍 Add pose frames**, next to **＋ Add region**, makes one region per pose in one go, so the
+steps above are not repeated by hand for each frame.
+
+1. Name the animation (`bear_walk`), pick the character picture, and tick the poses. ▲▼ sets the
+   frame order; the list starts in the Poser's order. Leave the seed blank for a random one.
+2. **Add frames** writes `bear_walk_01`, `bear_walk_02`, … Each is on `qwen_character_pose` with
+   its own pose, the same character picture and the same seed, which is what keeps the frames
+   alike. Nothing renders yet.
+3. Select the frames and **▶ Render selected**. Render one first and look at it.
+4. **🧩 Create Atlas**. For frames that must line up, set the atlas's frame trim to keep the whole
+   frame.
+5. In [Invisible Flipbook](flipbook.md), **Detected animations** offers `bear_walk` as one clip,
+   because the names are a consecutively-numbered run.
+
+Use it on an atlas made for the animation, not a symbols atlas: at most 64 poses in one go, and a
+name already in the atlas refuses the whole request. The frames are stills drawn one by one, so
+small details can differ between them more than in a video.
+
 ## Blueprints: publishing one
 
 **＋ New blueprint** takes a ComfyUI **API-format** export (Settings → “Save (API Format)” — the
