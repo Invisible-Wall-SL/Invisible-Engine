@@ -1,12 +1,14 @@
 import { error, redirect } from '@sveltejs/kit';
 import { DEFAULT_GAME_KIND } from 'constants-shared/gameKinds';
 import { emptyRepaintDoc } from '$lib/repaint';
+import { emptyRepaintPaint } from '$lib/repaintPaint';
 import {
 	keyComponentDefaultsById,
 	listComponentDefaults,
 } from '$lib/server/componentDefaultsStorage';
 import { listComponentsWithEtags } from '$lib/server/componentStorage';
 import { currentRepaint, loadRepaintDoc } from '$lib/server/director/repaint';
+import { loadPaint } from '$lib/server/director/repaintPaint';
 import { repaintCopies, repaintSourceOf } from '$lib/server/director/repaintStore';
 import { loadDocWithEtag } from '$lib/server/editorStorage';
 import { resolveGameConfig } from '$lib/server/gameConfigDefaults';
@@ -29,28 +31,8 @@ import type { PageServerLoad } from './$types';
 /** A canvas page, as the Scene Editor's: it is only ever drawn in the browser. */
 export const ssr = false;
 
-/**
- * Director's Repaint tab (ADR-0016 §1). It shows the GAME, and its choices come from the game's
- * repaint copy, where they are saved. A link to a copy opens the game it was made from.
- */
-export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => {
-	const { user } = locals;
-	if (!user) throw redirect(303, '/login');
-	const { tools } = await parent();
-	if (!tools.some((t) => t.id === 'director')) {
-		throw error(403, 'Your role does not have access to Invisible Director.');
-	}
-	const { clientKey, projectKey } = await resolveToolScope({
-		url,
-		sessionToken: cookies.get(SESSION_COOKIE),
-		user,
-	});
-	const source = await repaintSourceOf(projectKey);
-	if (source && (await canAccessProject(user.id, user.role, source))) {
-		throw redirect(303, `/director/repaint?project=${encodeURIComponent(source)}`);
-	}
-
-	const kind = (await storedProjectGameType(projectKey)) ?? DEFAULT_GAME_KIND;
+/** What the canvas needs to draw a project. */
+async function readStage(clientKey: string, projectKey: string, kind: string) {
 	const [
 		{ doc },
 		assets,
@@ -59,10 +41,6 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		symbolsDoc,
 		publishedSymbolDefaults,
 		customElementFx,
-		inherited,
-		repaint,
-		projects,
-		copies,
 	] = await Promise.all([
 		loadDocWithEtag(clientKey, projectKey, kind),
 		listProjectAssets(clientKey, projectKey),
@@ -71,21 +49,11 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		loadSymbolsDoc(clientKey, projectKey),
 		loadPublishedSymbolDefaults(clientKey, projectKey),
 		loadCustomElementFx(clientKey, projectKey),
-		resolveLayoutProfile(),
-		currentRepaint(projectKey),
-		accessibleProjectsWithClient(user.id, user.role),
-		repaintCopies(),
 	]);
 	const gameType = doc.gameType ?? kind;
 	const { doc: gameConfig } = await resolveGameConfig(clientKey, projectKey, gameType);
 	const components = componentEntries.map((e) => e.def);
-	const copy = repaint?.ready ? await requireProjectScope(user, repaint.copyKey) : null;
-	const saved = copy
-		? await loadRepaintDoc(copy.clientKey, copy.projectKey)
-		: { doc: emptyRepaintDoc(), etag: null };
-
 	return {
-		clientKey,
 		projectKey,
 		root: `${projectPrefix(clientKey, projectKey)}/`,
 		doc,
@@ -99,11 +67,64 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		symbolsDoc,
 		customElementFx,
 		gridDimensions: gridDimensionsOf(gameConfig) ?? null,
-		layoutProfile: doc.layoutProfile ?? inherited.profile,
+	};
+}
+
+/**
+ * Director's Repaint tab (ADR-0016 §1). It is about the GAME, whose pieces it lists; the choices and
+ * the paint are kept on the game's repaint copy. The canvas draws the game ("Before") or, with
+ * `?view=after` on the copy's own link, the copy. A plain link to a copy opens the game.
+ */
+export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => {
+	const { user } = locals;
+	if (!user) throw redirect(303, '/login');
+	const { tools } = await parent();
+	if (!tools.some((t) => t.id === 'director')) {
+		throw error(403, 'Your role does not have access to Invisible Director.');
+	}
+	const opened = await resolveToolScope({
+		url,
+		sessionToken: cookies.get(SESSION_COOKIE),
+		user,
+	});
+	const source = await repaintSourceOf(opened.projectKey);
+	const isCopy = source !== null && (await canAccessProject(user.id, user.role, source));
+	const after = isCopy && url.searchParams.get('view') === 'after';
+	if (isCopy && !after) {
+		throw redirect(303, `/director/repaint?project=${encodeURIComponent(source)}`);
+	}
+	const { clientKey, projectKey } = after ? await requireProjectScope(user, source) : opened;
+
+	const kind = (await storedProjectGameType(projectKey)) ?? DEFAULT_GAME_KIND;
+	const [game, copyStage, inherited, repaint, projects, copies] = await Promise.all([
+		readStage(clientKey, projectKey, kind),
+		after ? readStage(opened.clientKey, opened.projectKey, kind) : null,
+		resolveLayoutProfile(),
+		currentRepaint(projectKey),
+		accessibleProjectsWithClient(user.id, user.role),
+		repaintCopies(),
+	]);
+	const copy = repaint?.ready ? await requireProjectScope(user, repaint.copyKey) : null;
+	const [saved, { paint }] = copy
+		? await Promise.all([
+				loadRepaintDoc(copy.clientKey, copy.projectKey),
+				loadPaint(copy.clientKey, copy.projectKey),
+			])
+		: [{ doc: emptyRepaintDoc(), etag: null }, { paint: emptyRepaintPaint() }];
+
+	return {
+		clientKey,
+		projectKey,
+		game,
+		/** What the canvas draws: the game, or its copy. */
+		stage: copyStage ?? game,
+		after,
+		layoutProfile: game.doc.layoutProfile ?? inherited.profile,
 		copyKey: copy?.projectKey ?? null,
 		/** Making the copy makes a project, which takes Game Maker as its Duplicate does. */
 		canCopy: tools.some((t) => t.id === 'gameMaker'),
 		repaint: saved,
+		paint,
 		games: projects
 			.filter((p) => !copies.has(p.key))
 			.map((p) => ({ key: p.key, name: p.name, client: p.clientName })),

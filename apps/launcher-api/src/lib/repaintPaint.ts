@@ -1,0 +1,117 @@
+import type { RepaintElement, RepaintModel } from './repaint';
+
+/**
+ * What the Repaint tab has painted (ADR-0016 §1, §3): the server's own record on the repaint copy,
+ * beside the person's choices (`RepaintDoc`). The page only ever reads it.
+ */
+
+/** GPT Image for a game that is ours, SDXL on our own GPU for a client's (owner, 2026-12-28). */
+export type RepaintRecipe = 'gpt' | 'sdxl';
+
+export interface RepaintTry {
+	id: string;
+	recipe: RepaintRecipe;
+	/** The style picture and note it was painted with, so a later change can say it is out of date. */
+	style: string;
+	note: string;
+	at: string;
+}
+
+export interface RepaintBatch {
+	id: string;
+	recipe: RepaintRecipe;
+	status: 'painting' | 'done' | 'failed';
+	at: string;
+	by: string;
+	/** Empty until the Atlas Maker has taken the job. */
+	jobRef: string;
+	regions: Record<string, RepaintRegion>;
+	error?: string;
+}
+
+export interface RepaintRegion {
+	element: string;
+	style: string;
+	note: string;
+	/** Its picture's size, where the piece sits in it, and how much bigger than that it is kept. */
+	frame: { width: number; height: number; box: { x: number; y: number; w: number; h: number } };
+	scale: number;
+}
+
+export interface RepaintPaint {
+	version: 1;
+	/** A person's word that the game and these style pictures are ours, not a client's. */
+	ours: { by: { uid: string; name: string }; at: string; styles: string[] } | null;
+	/** Pictures paid for so far. */
+	paid: number;
+	/** The newest one last; one paints at a time. */
+	batches: RepaintBatch[];
+	/** By element id, newest last. */
+	tries: Record<string, RepaintTry[]>;
+	/** The try each element shows on the copy; null is what the game draws there itself. */
+	picks: Record<string, string | null>;
+	/** Why an element's last paint gave nothing. */
+	failed: Record<string, string>;
+	/** Pieces the copy's screens and components were changed for. */
+	dressed: string[];
+	/** A style picture in words, for the model that needs them. */
+	words: Record<string, string>;
+}
+
+export const emptyRepaintPaint = (): RepaintPaint => ({
+	version: 1,
+	ours: null,
+	paid: 0,
+	batches: [],
+	tries: {},
+	picks: {},
+	failed: {},
+	dressed: [],
+	words: {},
+});
+
+/** Measured on six pieces, 2026-12-28 (ADR-0016 "As built (16C)"). */
+export const GPT_PICTURE_USD = 0.06;
+/** Paid pictures per game before the tab stops; an own-GPU paint does not count. */
+export const MAX_PAID_PICTURES = 200;
+export const MAX_PAINT_BATCH = 24;
+export const TRIES_PER_PAINT: Record<RepaintRecipe, number> = { gpt: 1, sdxl: 2 };
+
+/** GPT Image only when a person said the game is ours, and every style picture with it. */
+export function recipeOf(paint: Pick<RepaintPaint, 'ours'>, styles: readonly string[]) {
+	const { ours } = paint;
+	return ours && styles.every((id) => ours.styles.includes(id)) ? 'gpt' : 'sdxl';
+}
+
+export const paintingNow = (paint: RepaintPaint): RepaintBatch | undefined =>
+	paint.batches.find((b) => b.status === 'painting');
+
+/** The look-alikes a piece was taken out of, whose pictures it can still use. */
+function groupOf(model: RepaintModel, element: RepaintElement): string | null {
+	if (!element.id.startsWith('one:')) return null;
+	const look = model.pieces.get(element.refs[0])?.look;
+	return look ? `look:${look}` : null;
+}
+
+/** Every picture painted for an element, oldest first. */
+export function triesOf(
+	paint: RepaintPaint,
+	model: RepaintModel,
+	element: RepaintElement,
+): RepaintTry[] {
+	const group = groupOf(model, element);
+	return [...((group && paint.tries[group]) || []), ...(paint.tries[element.id] ?? [])];
+}
+
+/** The try an element shows on the copy, or null for the game's own art. A piece taken out of its
+ *  look-alikes keeps theirs until it gets its own. */
+export function pickOf(
+	paint: RepaintPaint,
+	model: RepaintModel,
+	element: RepaintElement,
+): string | null {
+	const own = paint.picks[element.id];
+	if (own !== undefined) return own;
+	const group = groupOf(model, element);
+	return (group && paint.picks[group]) || null;
+}

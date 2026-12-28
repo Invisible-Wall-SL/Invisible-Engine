@@ -5,7 +5,7 @@ work inside the existing tools, and the run stops at checkpoints for you to revi
 publish and never change the template's math. You publish in Invisible Game Maker.
 
 Director's first page has two tabs. **New game** makes a game; **Repaint** (`/director/repaint`)
-prepares new UI art for a game that already exists (see "Repaint a game" below).
+paints new UI art for a game that already exists (see "Repaint a game" below).
 
 A new game has three screens: **New game** (`/director`), then the run's page (`/director/<run id>`), which is the
 **Mockup breakdown** while the first checkpoint waits and the **Live run** screen from then on.
@@ -399,37 +399,56 @@ run is live asks you to confirm (see [Game Maker](game-maker.md)).
 ## Repaint a game
 
 **Repaint** (`/director/repaint?project=<game>`) is for a game whose layout and play are right and
-whose UI art is not. You pick the pieces on the game's own screens and say which picture each one
-should look like. Open it from the **Repaint** tab, or with **Repaint…** on the game's card in Game
-Maker, and choose the game under **Game**.
+whose UI art is not. You pick the pieces on the game's own screens, say which picture each one should
+look like, and paint them. Open it from the **Repaint** tab, or with **Repaint…** on the game's card
+in Game Maker, and choose the game under **Game**.
 
-**It does not paint yet.** This version keeps your choices. Rendering, picking a result and applying
-it to the game come next ([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)).
+**It does not change the game yet.** The new art goes on a copy of the project. Putting it on the
+original game comes next ([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)).
 
 1. **Pages** (left) lists the game's screens, then the **shared parts** they are built from, such as
    a button used on five screens. The bar under a name shows how its pieces will be painted, in the
-   legend's colours: own style, main style, no style yet, left as it is.
+   legend's colours: own style, main style, no style yet, left as it is. **✓ 2** beside a name means
+   two of its pieces show new art.
 2. **The page** (middle) is the game's screen, drawn as the Scene Editor draws it, in each device
    layout. Every piece that can be painted has an outline in its colour. Click one to select it,
    shift-click to add another, or drag a box round several. Double-click a shared part to open its
-   own page.
+   own page. **Before / After** switches between the game and the copy with the new art.
 3. **Main style** (right). Add a PNG or JPG (20 MB at most). You must tick that the picture is ours
    or the client's; without the tick nothing is stored. Every piece follows the main style unless you
    say otherwise. A repaint holds up to 24 pictures.
 4. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
    **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
    together. Clear **Change all … look-alikes together** to style one by itself.
+5. **Whose game is this?** decides the image model.
+   - **A client's** (the default): SDXL on our own GPU. Two pictures a piece, not counted against the
+     limit.
+   - **Ours**: GPT Image, about $0.06 and 15 seconds a picture, one picture a piece. You confirm once
+     that the game and its style pictures are ours, because they are sent to OpenAI. A style picture
+     added later has its own tick; one without it is painted with SDXL.
+6. **Paint this element** paints what is selected, every time you press it. **Paint this page**
+   paints the page's pieces that have a style and no picture of it yet, 24 at a time. The price is on
+   the button. You can close the page: the paint carries on, and its pictures come in when somebody
+   opens the page again.
+7. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
+   each try, newest first. The newest goes on the copy by itself. Click another to use it, or
+   **Original** to go back. **Older style** marks a try made before you changed the style or note.
 
 Things to know:
 
 - **The game is not touched.** The first change makes one full copy of the project, named
   "`<game>` · repaint", and everything is kept there. **Repaint copy ↗** opens it. Everyone with
   access to the game shares that one copy. Making it needs Invisible Game Maker as well as Director.
+- **Only the art changes.** A painted button keeps its place, size, words, press and animation.
 - **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
   reload.
+- **One paint at a time per game**, and 200 paid pictures per game.
 - **Some pieces can't be painted**, and the panel says why when you select one: words (they stay live
-  text in the game's font), invisible touch areas, symbols, animated art, parts the game's code
-  draws, and pictures set in the game's config, which today includes a pack's wrapper and its cards.
+  text in the game's font), invisible touch areas, dark shades and full-screen backgrounds, symbols,
+  animated art, very thin pieces, parts the game's code draws with no picture of their own, and
+  pictures set in the game's config, which today includes a pack's wrapper and its cards.
+- **A stretched piece stretches its art.** Pieces are painted at the size they have on the screen; a
+  part resized for another device layout stretches the same picture.
 
 ## How a run works
 

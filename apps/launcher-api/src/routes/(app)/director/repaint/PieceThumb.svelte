@@ -3,8 +3,19 @@
 	import RegionThumb from '../../editor/RegionThumb.svelte';
 	import { canvasImageUrl, fetchRegions } from '../../editor/editorRegions.client';
 
+	interface Box {
+		width: number;
+		height: number;
+	}
 	/** What an element draws today, small: its picture, or its shape as a swatch. */
-	const { art, size = 40 }: { art?: RepaintArt; size?: number } = $props();
+	const { art, box, size = 40 }: { art?: RepaintArt; box?: Box; size?: number } = $props();
+
+	/** The game's size of a shape, fitted into the thumbnail. */
+	const fit = $derived.by(() => {
+		const { width, height } = box?.width && box.height ? box : { width: 4, height: 3 };
+		const scale = (size * 0.86) / Math.max(width, height);
+		return { width: width * scale, height: Math.max(4, height * scale), scale };
+	});
 
 	const css = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`;
 </script>
@@ -14,7 +25,9 @@
 		<span
 			class="shape"
 			style:background={css(art.color)}
-			style:border-radius="{Math.min(art.radius, size / 3)}px"
+			style:width="{fit.width}px"
+			style:height="{fit.height}px"
+			style:border-radius="{art.radius * (box ? fit.scale : 1)}px"
 			style:border-color={art.borderColor === undefined ? 'transparent' : css(art.borderColor)}
 		></span>
 	{:else if art && !art.region}
@@ -38,8 +51,6 @@
 		background: #0b0b10;
 	}
 	.shape {
-		width: 74%;
-		height: 56%;
 		border: 2px solid;
 	}
 	img {

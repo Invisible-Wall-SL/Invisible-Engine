@@ -219,3 +219,31 @@ Atlas Maker asks OpenAI itself with atlas-tool's own key, through the `gpt_ui_pi
   readout background are drawn by code but have image params, so each is an element. 16C sets the
   param instead of dressing a node. Coded parts with no image param stay out.
 - **Pages show a bar, not a small picture.** The picture in the mockup comes later.
+
+## As built (16C)
+
+**The recipe, chosen by the owner on 2026-12-28: "GPT Image, SDXL for clients".** Six pack pieces were
+painted with each. GPT Image was good on all six, at about $0.06 and 15 s a picture. SDXL is usable
+without its LoRA and with BEN2 as the cutout, which are also the only parts that may not ship in a
+paid game. Qwen-Image-Edit was dropped. Its blueprint stays a draft.
+
+- **A person decides the model, never the code.** A game is a client's until somebody confirms that it
+  and its style pictures are ours. The confirmation names the style pictures it covers, so one added
+  later without its own tick is painted with SDXL.
+- **No run row and no spend ledger.** The record is `director/repaint-paint.json` on the copy, saved
+  with an ETag: the paints, the tries, the picks and the paid count. A paint is claimed there before
+  anything is sent, so one paints at a time. In place of a budget cap there is a limit of 200 paid
+  pictures per game (`MAX_PAID_PICTURES`).
+- **Each paint is an atlas of its own** (`ui_repaint_<id>`), rendered by the Atlas Maker like any
+  other and deleted when its pictures are in. The page asks for them; nothing waits on the server.
+- **The outline is known, so code cuts the piece out.** Its inside is kept solid, which stops glass
+  from turning see-through, and only a narrow band round the edge is read from the render.
+- **No `scene.dress_node` op.** Dressing is a pure function, `$lib/repaintDress.ts`, that works from
+  the original game's nodes, so nothing has to be kept for undo: picking the original puts back what
+  the game has. 16D uses the same function on the original.
+- **No 9-slice yet.** A piece is painted at its own proportions and drawn whole.
+- **A piece with a bound value may get art**, such as a readout's background. Only its picture
+  changes. A shape whose width is bound (a meter's fill) is refused.
+- **The engine's built-in pictures** (loading bar, board frame) are read from the launcher's own copy.
+  A repainted loading bar makes the game download the repaint page before the bar shows.
+- **Checks:** `check:director-repaint` (31) and `check:director-repaint-paint` (36).

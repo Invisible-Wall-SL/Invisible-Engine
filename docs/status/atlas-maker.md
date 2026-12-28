@@ -124,7 +124,10 @@ _Nothing._
   OpenAI's image edit endpoint itself with `OPENAI_IMAGE_API_KEY`, so no ComfyUI, GPU or comfy.org
   credit is used. Its regions get one variant a run, as `gpt_image`'s do (`paid_per_call`). The built-in
   `gpt_image` is unchanged. `test_openai_images.py` (13), `test_ui_piece_blueprint.py` (11).
-  ⏳ Owed: the first real render of each, and `OPENAI_IMAGE_API_KEY` on the live service.
+  Both have rendered for real since: GPT Image about $0.06 and 15 s a picture. Qwen was not chosen.
+- 2026-12-28 — **SDXL with the LoRA strength at 0 leaves the LoRA out.** The graph no longer has the
+  node, and the preflight no longer asks for the file. The picture is the same, and the render is not
+  stamped with a licence it did not use. Director's Repaint tab paints clients' games this way.
 - 2026-12-21 — **A path an author types stays inside the project** (PR-02;
   [report](../reports/2026-12-21-python-tools-authorization.md), T1 to T3 and T5). A region's
   `style_ref` / `shape_ref`, `output_override`, `atlas.atlas_file`, `atlas.source_image` and every
