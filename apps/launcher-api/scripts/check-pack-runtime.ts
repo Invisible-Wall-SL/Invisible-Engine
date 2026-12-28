@@ -47,6 +47,8 @@ import { normalizeGameConfigDoc, resolvePack, type PackBlock } from 'game-config
 import type { PackRipBackend } from 'game-config/src/packContract';
 import { MockPackRipBackend } from 'game-config/src/packDemo';
 
+import { packPlaces } from '../../../packages/pixi-svelte/src/lib/packReveal/packPlaces';
+
 let fails = 0;
 let passes = 0;
 const check = (name: string, ok: boolean, detail = ''): void => {
@@ -187,6 +189,8 @@ const everySignal: Signal[] = [];
 		['card', true, 0],
 		['cards', false, 0],
 		['cardPack', true, 1],
+		['noMystery', false, 0],
+		['mystery', false, 1],
 	] as const) {
 		mock.scenario = opening;
 		const before = state.wonPacks.length;
@@ -205,6 +209,26 @@ const everySignal: Signal[] = [];
 			state.contents.every((c) => c.facts.game === 'Our game' && c.min <= c.max),
 	);
 	everySignal.push(...signals);
+}
+
+{
+	const size = { width: 380, height: 669 };
+	const room = { width: 1950, height: 890 };
+	for (let count = 1; count <= 10; count++) {
+		const places = packPlaces(count, size, room);
+		const { scale } = places[0];
+		const far = (at: 'x' | 'y') => Math.max(...places.map((p) => Math.abs(p[at])));
+		check(
+			`2. ${count} packs stand apart, inside their room`,
+			places.length === count &&
+				new Set(places.map((p) => `${p.x},${p.y}`)).size === count &&
+				far('x') + (size.width * scale) / 2 <= room.width / 2 + 1e-6 &&
+				far('y') + (size.height * scale) / 2 <= room.height / 2 + 1e-6,
+		);
+	}
+	const lines = new Map<number, number>();
+	for (const { y } of packPlaces(10, size, room)) lines.set(y, (lines.get(y) ?? 0) + 1);
+	eq('2. ten packs stand in two even lines', [...lines.values()], [5, 5]);
 }
 
 // ── 3. refusals ────────────────────────────────────────────────────────────────────────────────

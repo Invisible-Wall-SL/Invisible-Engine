@@ -68,6 +68,7 @@ const pack = buildRepaintModel(starter('pack', PACK_STARTER_COMPONENTS));
 const slot = buildRepaintModel(starter('lines'));
 check('a pack game: its paintable pieces', paintable(pack, false), [
 	'Back',
+	'Balance · Face',
 	'Bottom',
 	'Button · Face',
 	'Buy button · Cost chip',
@@ -135,7 +136,7 @@ check('a slot: its words that can get a font', paintable(slot, true), [
 	'HUD Readout · Caption',
 	'HUD Readout · Value',
 ]);
-check('a pack game: how many of its words can', paintable(pack, true).length, 55);
+check('a pack game: how many of its words can', paintable(pack, true).length, 57);
 check(
 	'every refusal says why',
 	[...pack.pieces.values(), ...slot.pieces.values()].filter((p) => !p.look && !p.reason),

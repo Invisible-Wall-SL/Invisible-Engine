@@ -208,6 +208,10 @@ const cardItem = (card: PackCardView, i: number): RepeaterItem => ({
 	values: cardValues(card),
 });
 
+/** What this opening won, less each once it is taken in hand. */
+const wonNowLeft = () =>
+	statePacks.wonNow.filter((p) => statePacks.wonPacks.some((left) => left.id === p.id));
+
 const wonItem = (pack: PackView): RepeaterItem => ({
 	key: pack.id,
 	value: pack.price,
@@ -242,6 +246,7 @@ const inHandValues = (pack: PackView): Values => {
 	return {
 		...packValues(pack),
 		count: packs,
+		packsShown: packs,
 		times: packs > 1 ? `${packs}x ` : '',
 		cost: money(pack.price * packs),
 	};
@@ -267,6 +272,8 @@ const resultValues = (): Values => {
 		rarityLabel: best.rarityLabel,
 		rarityCaps: best.rarityLabel.toUpperCase(),
 		tintColor: tint(best.color),
+		times: packs > 1 ? `${packs}x ` : '',
+		price: money(pack.price * packs),
 		count: packs,
 		cost: money(pack.price * packs),
 		sum: `${parts.join(' + ')} = <a>${money(all)}</a> ${look?.words.budget}`,
@@ -346,7 +353,10 @@ const packNamed = (name: unknown): PackView | null | undefined =>
 			statePacks.shelf.find((p) => p.tier === name))
 		: statePacks.pack;
 
-const cardsLeft = () => statePacks.cards.filter((c) => c.fate === 'open');
+/** From the highest value down: how the opening's cards are laid out and gone through. */
+const byValue = () => $state.snapshot(statePacks.cards).sort((a, b) => b.value - a.value);
+
+const cardsLeft = () => byValue().filter((c) => c.fate === 'open');
 
 /** What `arrangeCards` last asked for: how many cards fit side by side and in lines at full size, and
  *  how much larger a few of them may stand. */
@@ -383,6 +393,7 @@ const inLines = (cards: PackCardView[]) => {
 			...card,
 			place: card.index,
 			along: cards.length > 1 ? i / (cards.length - 1) : 0,
+			fromEnd: cards.length > 1 ? 1 - i / (cards.length - 1) : 0,
 			column: ((i % width) - (inLine - 1) / 2) * size,
 			line: (line - (lines - 1) / 2) * size,
 			size,
@@ -394,6 +405,7 @@ const ENGINE_READS: Record<(typeof PACK_ENGINE_KEYS)[number], () => unknown> = {
 	cards: () => inLines($state.snapshot(statePacks.cards)),
 	cardsBestLast: () =>
 		inLines($state.snapshot(statePacks.cards).sort((a, b) => a.rarity - b.rarity)),
+	cardsByValue: () => inLines(byValue()),
 	wonPacks: () => $state.snapshot(statePacks.wonPacks),
 	shelf: () => $state.snapshot(statePacks.shelf),
 	cardCount: () => statePacks.cards.length,
@@ -508,6 +520,13 @@ export function startPacks(): () => void {
 					.get(instanceIdOf(payload.instance))
 					?.set(view === statePacks.pack ? inHandValues(view) : packValues(view));
 		},
+		lightPack: (payload) => {
+			const card = statePacks.cards[Number(payload.card)];
+			if (card)
+				shown
+					.get(instanceIdOf(payload.instance))
+					?.patch({ insideColor: tint(cardAtStep(card, payload.step).color) });
+		},
 	});
 	registerBoardValues((key) =>
 		Object.hasOwn(ENGINE_READS, key) ? ENGINE_READS[key as keyof typeof ENGINE_READS]() : undefined,
@@ -564,12 +583,7 @@ export function startPacks(): () => void {
 			const card = statePacks.collection[statePacks.inspected];
 			return card ? theOne({ ...cardValues(card), place: '' }) : [];
 		}),
-		packWonNow: repeaterSource(() =>
-			// Gone from here once it is taken in hand.
-			statePacks.wonNow
-				.filter((p) => statePacks.wonPacks.some((left) => left.id === p.id))
-				.map(wonItem),
-		),
+		packWonNow: repeaterSource(() => wonNowLeft().map(wonItem)),
 		packStats: repeaterSource(() =>
 			theOne({
 				title: pack.title.toUpperCase(),
@@ -582,7 +596,7 @@ export function startPacks(): () => void {
 				balance: money(statePacks.balance),
 			}),
 		),
-		packCards: repeaterSource(() => statePacks.cards.map(cardItem)),
+		packCards: repeaterSource(() => byValue().map(cardItem)),
 		wonPacks: repeaterSource(() => statePacks.wonPacks.map(wonItem)),
 		packCollection: repeaterSource(() =>
 			statePacks.collection.map((card, i) => ({
@@ -597,13 +611,19 @@ export function startPacks(): () => void {
 		'packs.cardsLeftValue': valueSource(() => total(cardsLeft()), numberToCurrencyString),
 		'packs.packCount': valueSource(() => statePacks.packs),
 		'packs.wonPackCount': valueSource(() => statePacks.wonPacks.length),
+		'packs.wonNowCount': valueSource(() => wonNowLeft().length),
 		'packs.collectionCount': valueSource(() => statePacks.collection.length),
 		'packs.demo': valueSource(() => (demo ? 1 : 0)),
 		...Object.fromEntries(
-			PACK_DEMO_OPENINGS.map((opening) => [
-				`packs.demo.${opening}`,
-				valueSource(() => (demoOpening === opening ? 1 : 0)),
-			]),
+			PACK_DEMO_OPENINGS.flatMap((opening) => {
+				const of = (packs: () => boolean) =>
+					valueSource(() => (demoOpening === opening && packs() ? 1 : 0));
+				return [
+					[`packs.demo.${opening}`, of(() => true)],
+					[`packs.demo.${opening}.one`, of(() => statePacks.quantity === 1)],
+					[`packs.demo.${opening}.several`, of(() => statePacks.quantity > 1)],
+				];
+			}),
 		),
 	});
 	const stopBalance = $effect.root(() => {
