@@ -431,6 +431,12 @@ check(
 	'painting',
 );
 
+check(
+	'a style picture a paint is using can’t be removed',
+	await refused(() => server.removeStyle(scope, style.id)),
+	'painting',
+);
+
 // ── Collecting ───────────────────────────────────────────────────────────────
 job = () => {
 	throw new AdapterError(502, 'down', 'down');
