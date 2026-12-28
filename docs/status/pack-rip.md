@@ -19,22 +19,42 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **The original page's feel, in pack projects** (2026-12-28). The owner made a pack project and
+  missed what the page does: one card per pack, no drag to open, a still shop, short packs. What
+  changed, all of it usable in any component:
+  - a repeater `direction: 'carousel'` (`engine-layout` `repeaterCarousel.ts`; the page's own rubber
+    band, coast and spring), which feeds each item `fromCentre` and `offCentre`;
+  - a listener action `track`, which sets a number input from the pointer, and a value binding's
+    `input`, which reads a state machine input;
+  - the Foil Pack's `sliceAt` / `sliceBy` (a slice that follows the finger) and `follow` on both foil
+    parts (`PointerLean`: pointer, phone tilt, idle sway);
+  - the Foil Pack is 380 × 669, the page's proportions; the slots' pack reveal keeps 380 × 560;
+  - the default shelf's demo packs hold 3, 4, 5, 5 and 6 cards, as the page's do;
+  - the starter's shop is one carousel in both orientations, with a halo in the pack's colour, and its
+    pack is sliced open along the top, either way: past 80% it tears, past 40% when let go, else it
+    closes. Sparks run at the slice's end. A tap no longer opens it.
+
+  A placed effect's particles take no pointer now: a wide glow took the press of what lay beside it.
+  **An existing pack project** gets the card counts and the engine from the `pack` runtime's next
+  release; its screens, components and timelines are its own copies, so the shop and the slice come
+  with a new project. A project cannot take a newer starter yet.
+
 - **The starter opening** (pack-template S3, 2026-12-23): what a new pack project will own, all of it
   authored content. `engine-layout/pack-starter` holds six screens, six components and one timeline
   per state of their state machines; `engine-flow-v2` `reference/packSeed.ts` is the flow: shop → the
-  pack drops in → swipe or tap tears it → each card flies out face down, is teased once per rarity it
+  pack drops in → a drag along its top tears it → each card flies out face down, is teased once per rarity it
   climbs, turns over (a longer turn for the best rarity) and flies off → all of them fly back in a row
   → keep or sell → shop, and a collection. No rarity is named anywhere. Gates: `check:pack-starter`
   (Publish's own flow check, every key lands, no state jumps) and `scripts/playtest/pack-play.mjs`
   (played from shop to collection in a browser). Engine fix it needed: a value binding or a timeline
   arriving at exactly 1 (alpha, scale) or 0 (rotation) was not drawn, so an alpha keyed 0 then 1 stayed
   at 0 (`foldBoundTransform`).
-  On a portrait screen the shelf is a grid of three, the cards come back in lines of three and the
-  collection is four across; the two shelves and the two collections are a list each, shown by
-  orientation, since a list's arrangement cannot differ per screen shape. How many cards stand side by
+  On a portrait screen the cards come back in lines of three and the collection is four across; the two
+  collections are a list each, shown by orientation, since a list's arrangement cannot differ per
+  screen shape. How many cards stand side by
   side is the Flow's `arrangeCards` (6, or 3 in portrait). `pack-play.mjs --portrait` plays it.
-  Nine sounds and four particle effects (the tear, the tease, the turn, the best card) are cues on
-  the timelines: `sfx:<name>`, or the effect's own name, which fires the one the component places. An
+  Nine sounds and four of the six particle effects (the tear, the tease, the turn, the best card) are
+  cues on the timelines; the slice's sparks and the shop's halo run while shown: `sfx:<name>`, or the effect's own name, which fires the one the component places. An
   effect takes the pack's light or the card's rarity colour. The effects are in `packEffects.ts`; the
   mp3s and the particle sheet are synthesised by `scripts/pack-starter/make-files.mjs`.
   **Not there yet:** past six cards the second line leaves a landscape screen, and a card's teases all

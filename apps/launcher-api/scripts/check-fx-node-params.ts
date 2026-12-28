@@ -475,7 +475,9 @@ eq(
 			N.nodeActorChannelsForKind('container').some((c: string) => c.startsWith('fx:')),
 		],
 		[
-			['flip', 'tiltX', 'tiltY', 'lift', 'tint', 'glow', 'foil', 'glare'].map((id) => `fx:${id}`),
+			['flip', 'tiltX', 'tiltY', 'lift', 'follow', 'tint', 'glow', 'foil', 'glare'].map(
+				(id) => `fx:${id}`,
+			),
 			undefined,
 			false,
 		],

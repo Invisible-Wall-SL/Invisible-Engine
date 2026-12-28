@@ -4,9 +4,10 @@
 	 * posed by its keyable parameters (`driven`) and nothing else. The mesh is a lazy chunk, fetched
 	 * when a card is first shown.
 	 */
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { foilCardKeys, readFoilCardLook } from 'engine-layout';
 	import { getComponentParams } from 'engine-layout/svelte';
+	import type { PointerLean } from 'pixi-svelte/packReveal';
 	import { particleTimeScale } from 'pixi-svelte/particleClock';
 
 	import { packArtTexture } from '../game/packArtTexture';
@@ -25,6 +26,9 @@
 			look.radius,
 		]),
 	);
+
+	let lean: PointerLean | undefined;
+	onDestroy(() => lean?.destroy());
 
 	const build = async (_shape: string) => {
 		const { frontImage, backImage, foilMaskImage, width, height, radius } = untrack(() => look);
@@ -45,7 +49,9 @@
 		let time = 0;
 		const pose = (seconds: number) => {
 			time += seconds * particleTimeScale();
-			art.poseFoilCard(mesh, foilCardKeys(props.driven?.()), look, time);
+			const keys = foilCardKeys(props.driven?.());
+			if (keys.follow && seconds) lean ??= new art.PointerLean();
+			art.poseFoilCard(mesh, keys, look, time, lean?.step(seconds));
 		};
 		pose(0);
 		return { mesh, pose, MeshView: art.MeshView };

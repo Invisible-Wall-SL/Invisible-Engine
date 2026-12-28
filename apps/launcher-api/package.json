@@ -44,6 +44,7 @@
 		"check:director-access": "tsx --tsconfig tsconfig.scripts.json scripts/check-director-access.ts",
 		"check:director-adapters": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-adapters.ts",
 		"check:director-mockups": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-mockups.ts",
+		"check:director-repaint": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-repaint.ts",
 		"check:director-events": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-events.ts",
 		"check:director-runs": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-runs.ts",
 		"check:director-prompts": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-prompts.ts",

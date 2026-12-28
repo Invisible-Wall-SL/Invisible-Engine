@@ -187,6 +187,8 @@ export class ComponentStateMachineRunner {
 	private readonly random: () => number;
 	/** Timeline ids some state names that the host could not resolve, each once. */
 	readonly missingTimelines: string[];
+	/** Called after a bool or number input took another value. */
+	onInput: (() => void) | undefined;
 
 	/**
 	 * @param durations the seconds of every timeline the host resolved, by cinematic id; a state
@@ -274,6 +276,7 @@ export class ComponentStateMachineRunner {
 	restart(): void {
 		for (const [id, value] of this.defaults) this.current.set(id, value);
 		this.reset();
+		this.onInput?.();
 	}
 
 	/** A bool or number input's current value. */
@@ -290,6 +293,7 @@ export class ComponentStateMachineRunner {
 		if (this.current.get(id) === value) return false;
 		this.current.set(id, value);
 		this.dirty = true;
+		this.onInput?.();
 		return true;
 	}
 

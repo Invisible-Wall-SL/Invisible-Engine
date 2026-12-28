@@ -3,11 +3,13 @@ import type { EffectDoc, EmitterConfigV3, EmitterLayer } from 'engine-fx';
 /**
  * The pack starter's particle effects, over its own sheet of four white pictures (`glow`, `spark`,
  * `star`, `shard`; `scripts/pack-starter/make-files.mjs`). Each is one burst fired by the timeline
- * cue of its own name, and takes its colour from where it is placed: the pack's light, or the card's
- * rarity. A new pack project owns them, so an author edits them in Invisible FX.
+ * cue of its own name, or runs for as long as its node is shown (`slice`, `halo`), and takes its
+ * colour from where it is placed: the pack's light, or the card's rarity. A new pack project owns them, so an author edits them in Invisible FX.
  */
 export const PACK_EFFECTS = {
 	tear: 'pack_tear',
+	slice: 'pack_slice',
+	halo: 'pack_halo',
 	tease: 'card_tease',
 	reveal: 'card_reveal',
 	best: 'card_best',
@@ -38,6 +40,8 @@ interface Burst {
 	at?: { x: number; y: number };
 	/** Adds its light to what is behind it. */
 	light?: boolean;
+	/** Runs all the time, `count` particles every `over` seconds. */
+	steady?: boolean;
 }
 
 const curve = (points: Curve) => ({ list: points.map(([time, value]) => ({ time, value })) });
@@ -70,12 +74,14 @@ const layer = (event: string, assetKey: string, key: string, burst: Burst): Emit
 	particleKind: 'sprite',
 	art: { assetKey, frames: [burst.picture] },
 	placement: { space: 'free', offset: burst.at ?? { x: 0, y: 0 } },
-	trigger: { on: 'event', eventType: event },
+	trigger: burst.steady ? { on: 'always' } : { on: 'event', eventType: event },
 	config: {
 		lifetime: { min: burst.life[0], max: burst.life[1] },
 		frequency: burst.over / burst.count,
-		emitterLifetime: burst.over,
-		maxParticles: burst.count + 1,
+		emitterLifetime: burst.steady ? -1 : burst.over,
+		maxParticles: burst.steady
+			? Math.ceil((burst.count * burst.life[1]) / burst.over) + 1
+			: burst.count + 1,
 		pos: { x: 0, y: 0 },
 		addAtBack: false,
 		behaviors: [
@@ -192,6 +198,60 @@ export const packStarterEffects = (assetKey: string): EffectDoc[] => {
 				pointed: true,
 				from: { circle: 170, inner: 10 },
 				light: true,
+			},
+		}),
+		effect(PACK_EFFECTS.slice, 'Slice sparks', {
+			point: {
+				picture: 'glow',
+				count: 12,
+				over: 1,
+				life: [0.16, 0.24],
+				alpha: FLASH,
+				scale: [
+					[0, 0.7],
+					[1, 1.1],
+				],
+				from: { width: 1, height: 1 },
+				light: true,
+				steady: true,
+			},
+			sparks: {
+				picture: 'spark',
+				count: 90,
+				over: 1,
+				life: [0.2, 0.5],
+				alpha: FADE,
+				scale: [
+					[0, 0.9],
+					[1, 0.2],
+				],
+				speed: [160, 620],
+				fall: 1100,
+				pointed: true,
+				from: { circle: 6 },
+				light: true,
+				steady: true,
+			},
+		}),
+		effect(PACK_EFFECTS.halo, 'Shop halo', {
+			glow: {
+				picture: 'glow',
+				count: 1,
+				over: 0.9,
+				life: [2.7, 2.7],
+				alpha: [
+					[0, 0],
+					[0.5, 0.4],
+					[1, 0],
+				],
+				scale: [
+					[0, 9],
+					[0.5, 10.5],
+					[1, 9],
+				],
+				from: { width: 1, height: 1 },
+				light: true,
+				steady: true,
 			},
 		}),
 		effect(PACK_EFFECTS.tease, 'Card tease', {

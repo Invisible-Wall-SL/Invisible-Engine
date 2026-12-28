@@ -1,0 +1,53 @@
+{
+  "4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "ui_piece_shape.png"
+    }
+  },
+  "14": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "style_reference.png"
+    }
+  },
+  "5": {
+    "class_type": "ImageBatch",
+    "inputs": {
+      "image1": [
+        "4",
+        0
+      ],
+      "image2": [
+        "14",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "OpenAIGPTImage1",
+    "inputs": {
+      "image": [
+        "5",
+        0
+      ],
+      "prompt": "Picture 1 is the white silhouette of one game interface piece on black. Picture 2 is a style reference. Paint the piece from Picture 1 as finished game interface art in the style of Picture 2: its materials, colours, lighting, edge treatment and level of ornament. Keep the exact outline, proportions, position and size of the silhouette in Picture 1. Put the ornament on the corners and the border, and keep the middle calm and even, so text can sit on it. Do not copy any object, character, logo or word from Picture 2. One single piece, seen flat from the front. Plain flat light grey background, no shadow, no text, no letters, no numbers.",
+      "model": "gpt-image-2.6-sunburst",
+      "quality": "medium",
+      "background": "auto",
+      "n": 1,
+      "size": "1024x1024",
+      "seed": 0
+    }
+  },
+  "13": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "6",
+        0
+      ],
+      "filename_prefix": "ui_piece"
+    }
+  }
+}

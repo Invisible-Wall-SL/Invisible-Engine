@@ -22,11 +22,9 @@ import {
 	resolveGameModes,
 	shownPaytable,
 	symbolsInPlay,
-	resolveGrid,
 	resolveWinLevels,
 	spinsGameView,
 	spinsModeDecls,
-	type GameConfigDoc,
 } from 'game-config';
 import type { RepeaterSourceMap, RepeaterSourcePreview } from './editorCanvas.helpers';
 import {
@@ -50,6 +48,7 @@ import {
 } from '$lib/server/componentDefaultsStorage';
 import { listComponentsWithEtags } from '$lib/server/componentStorage';
 import { loadDocWithEtag, saveDoc } from '$lib/server/editorStorage';
+import { gridDimensionsOf } from '$lib/server/gridDimensions';
 import { listKinds } from '$lib/server/kindStorage';
 import { listProjectAssets } from '$lib/server/projectAssets';
 import { projectGameType, projectName, storedProjectGameType } from '$lib/server/projects';
@@ -103,30 +102,6 @@ async function gate(
 		sessionToken: cookies.get(SESSION_COOKIE),
 		user: locals.user,
 	});
-}
-
-/**
- * The board grid COUNT the editor draws and validates against, from the project's authored Game
- * Config — `{ reels, rows }` as before, plus the per-column shape when the grid is STEPPED
- * (docs/design/stepped-grid.md).
- *
- * `rowsPerReel`/`rowOffsets` come from `resolveGrid`, the SAME resolver the game runs, rather than
- * from a second reading of `numRows` here. The alignment rule (where a short column sits in the
- * bounding box) then has one implementation, so the editor cannot preview a board the game will not
- * draw. Omitted entirely for a uniform grid, so the preview takes its existing rectangular path.
- */
-function gridDimensionsOf(
-	doc: Pick<GameConfigDoc, 'numReels' | 'numRows' | 'gridAlign'> | null | undefined,
-): GridDimensions | undefined {
-	if (!doc) return undefined;
-	const grid = resolveGrid(doc);
-	if (!grid.stepped) return { reels: grid.reels, rows: grid.maxRows };
-	return {
-		reels: grid.reels,
-		rows: grid.maxRows,
-		rowsPerReel: grid.rows,
-		rowOffsets: grid.rows.map((_r, i) => grid.rowOffsetForReel(i)),
-	};
 }
 
 export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => {

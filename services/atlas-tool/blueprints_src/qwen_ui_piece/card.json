@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "id": "qwen_ui_piece",
+  "status": "draft",
+  "rev": 1,
+  "purpose": "One interface piece painted in the style of a reference picture, on the outline of a drawn shape.",
+  "whenToUse": [
+    "new art for a button, panel, bar or card frame whose size and shape are already decided",
+    "several pieces of one screen in one look: one style reference, each piece's own shape"
+  ],
+  "whenNotToUse": [
+    "anything with words in it: labels stay live text over the art",
+    "symbols, characters or backgrounds",
+    "art that needs transparency from this step: it keeps a plain background"
+  ],
+  "inputs": {
+    "prompt": "required",
+    "negative": "none",
+    "reference": "required",
+    "shape": "required",
+    "sourceImage": "none",
+    "mask": "none",
+    "layer": "none"
+  },
+  "outputs": {
+    "kind": "image",
+    "alpha": false,
+    "count": 1,
+    "fixedPx": 1024
+  },
+  "settings": [
+    {
+      "key": "steps",
+      "default": 20,
+      "min": 8,
+      "max": 50
+    },
+    {
+      "key": "cfg",
+      "default": 2.5,
+      "min": 1,
+      "max": 6
+    }
+  ],
+  "chain": {
+    "position": "generate",
+    "follows": [],
+    "precedes": []
+  },
+  "gpu": {
+    "secondsPerImage": {
+      "1024": 45
+    },
+    "coldStart": 180,
+    "minVramGb": 24,
+    "source": "guess"
+  },
+  "variants": {
+    "draft": 3,
+    "final": 1,
+    "max": 6
+  },
+  "billing": "gpu",
+  "licence": "ok",
+  "gotchas": [
+    "never run on a GPU: look at one render before a batch",
+    "set both refs: with only one, the same picture goes to both inputs",
+    "the shape ref arrives as a silhouette centred on 1024: inner lines and colours of the drawing are lost",
+    "never ask for text, and refuse a render that has any",
+    "the style reference must be ours or the client's"
+  ]
+}

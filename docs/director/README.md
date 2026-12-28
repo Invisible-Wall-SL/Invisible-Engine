@@ -50,6 +50,7 @@ own session, launched from a task card, and is coordinated from the coordinator 
 | [0013](DECISIONS/0013-pipeline-bug-fix-runs.md) | Pipeline bug fix runs ("Start fix") | approved |
 | [0014](DECISIONS/0014-fix-runs-ask-before-they-decide.md) | Fix runs ask before they decide, and say what they did | approved |
 | [0015](DECISIONS/0015-resolve-merge-conflicts.md) | Resolve a merge conflict from Pipeline Changes | approved |
+| [0016](DECISIONS/0016-repaint-runs.md) | Repaint runs: new UI art for a game that already exists | approved |
 
 ### Mockups
 
@@ -61,6 +62,7 @@ own session, launched from a task card, and is coordinated from the coordinator 
 | Director: Live run | `04-director-live-run.png` | `04-director-live-run.html` |
 | Pipeline Changes | `05-pipeline-changes.png` | `05-pipeline-changes.html` |
 | Admin › Roles | `06-admin-roles.png` | `06-admin-roles.html` |
+| Director: Repaint tab | `07-director-repaint.png` | `07-director-repaint.html` |
 
 ## Build agents (Claude Code, `.claude/agents/`)
 

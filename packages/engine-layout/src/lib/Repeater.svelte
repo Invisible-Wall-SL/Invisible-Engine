@@ -8,14 +8,16 @@
 
 	/** Count sources named but not registered: warned once per name, not per placement. */
 	const warnedCountSources: Record<string, true> = {};
+	/** The item each carousel was left on, by node: its screen comes back turned to it. */
+	const carouselPlaces: Record<string, number> = {};
 	/** Segment variants naming no registered def: warned once per repeater and variant. */
 	const warnedMissingVariants: Record<string, true> = {};
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import type * as PIXI from 'pixi.js';
-	import { Container, Rectangle } from 'pixi-svelte';
+	import { Container, getContextApp, Rectangle } from 'pixi-svelte';
 	import { getContextLayout } from 'utils-layout';
 	import {
 		REPEATER_SELECT_EVENT,
@@ -29,6 +31,7 @@
 	import { componentDesignSize } from './componentDesignSize';
 	import { getComponentParams } from './componentParamsContext';
 	import { getComponentValueSource } from './registerComponentValues';
+	import { carouselItemValues, CarouselMotion } from './repeaterCarousel';
 	import {
 		isCountRepeater,
 		missingRepeaterVariants,
@@ -100,6 +103,68 @@
 			: undefined,
 	);
 
+	// CAROUSEL (`repeaterCarousel.ts`): one item in the middle; a drag anywhere over the list moves it,
+	// on the press's own pointer, and a press that dragged selects nothing.
+	const carousel = node.layout.direction === 'carousel' ? new CarouselMotion() : undefined;
+	let carouselPosition = $state(0);
+	const stride = $derived(itemWidth + node.layout.gap);
+	/** A press must travel this far across the screen to be a drag, in pixels. */
+	const CAROUSEL_SLOP = 6;
+	/** The items to each side of the middle one that a drag can start over. */
+	const CAROUSEL_REACH = 2;
+	/** The wheel's travel that turns the list by one item. */
+	const CAROUSEL_WHEEL = 60;
+	let carouselPress: { pointer: number; from: number; dragged: boolean } | undefined;
+	let wheeled = 0;
+	if (carousel) {
+		$effect(() => {
+			const arrives = carousel.count === 0 && items.length > 0;
+			carousel.resize(items.length);
+			if (arrives) carousel.jumpTo(carouselPlaces[node.id] ?? 0);
+			carouselPosition = carousel.position;
+		});
+		onDestroy(() => {
+			if (carousel.count > 0) carouselPlaces[node.id] = carousel.centred;
+		});
+		const ticker = getContextApp().stateApp.pixiApplication?.ticker;
+		$effect(() => {
+			const step = (): void => {
+				if (!ticker || !carousel.moving) return;
+				carousel.step(ticker.deltaMS / 1000);
+				carouselPosition = carousel.position;
+			};
+			ticker?.add(step);
+			return () => ticker?.remove(step);
+		});
+	}
+	const carouselDown = (e: PIXI.FederatedPointerEvent): void => {
+		carouselPress = { pointer: e.pointerId, from: e.global.x, dragged: false };
+	};
+	const carouselMove = (e: PIXI.FederatedPointerEvent): void => {
+		if (!carousel || carouselPress?.pointer !== e.pointerId || !(stride > 0)) return;
+		const travelled = e.global.x - carouselPress.from;
+		if (!carouselPress.dragged) {
+			if (Math.abs(travelled) < CAROUSEL_SLOP) return;
+			carouselPress.dragged = true;
+			carousel.grab();
+		}
+		const across = Math.abs((e.currentTarget as PIXI.Container).worldTransform.a) || 1;
+		carousel.drag(travelled / across / stride);
+		carouselPosition = carousel.position;
+	};
+	/** The press stays known until the next one: its `dragged` is what mutes the select after it. */
+	const carouselUp = (e: PIXI.FederatedPointerEvent): void => {
+		if (carouselPress?.pointer !== e.pointerId) return;
+		carousel?.release();
+		carouselPress.pointer = NaN;
+	};
+	const carouselWheel = (e: PIXI.FederatedWheelEvent): void => {
+		wheeled += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+		if (Math.abs(wheeled) < CAROUSEL_WHEEL) return;
+		carousel?.goTo(carousel.centred + Math.sign(wheeled));
+		wheeled = 0;
+	};
+
 	const offsetOf = (index: number): { x: number; y: number } => {
 		if (column) return { x: 0, y: column.offsets[index] ?? 0 };
 		if (node.layout.direction === 'grid') {
@@ -113,7 +178,7 @@
 		if (node.layout.direction === 'column') {
 			return { x: 0, y: index * (itemHeight + node.layout.gap) };
 		}
-		return { x: index * (itemWidth + node.layout.gap), y: 0 };
+		return { x: (index - carouselPosition) * stride, y: 0 };
 	};
 
 	// COUNT MODE (segmented counters, `node.count`): N instances, N following a live engine number
@@ -216,6 +281,8 @@
 		if (countLayout) return { width: countLayout.width, height: countLayout.height };
 		const count = items.length;
 		if (count === 0) return { width: 0, height: 0 };
+		// The middle item is what the anchor places; the others reach out to its sides.
+		if (carousel) return { width: itemWidth, height: itemHeight };
 		const gap = node.layout.gap;
 		if (node.layout.direction === 'grid') {
 			const cols = Math.max(1, Math.min(columns, count));
@@ -298,8 +365,16 @@
 	};
 	// In a scroll viewport an item with no press of its own (an info page's cards) is left inert, so
 	// the wheel and drag reach the scroll surface behind it rather than a whole-card press target.
-	const pressHandler = (item: RepeaterItem): (() => void) | undefined =>
-		viewport && !item.onSelect ? undefined : selectHandler(item);
+	const pressHandler = (item: RepeaterItem, index: number): (() => void) | undefined => {
+		if (!carousel) return viewport && !item.onSelect ? undefined : selectHandler(item);
+		return () => {
+			if (carouselPress?.dragged) return;
+			if (carousel.centred === index) selectHandler(item)();
+			else carousel.goTo(index);
+		};
+	};
+	const valuesOf = (item: RepeaterItem, index: number): RepeaterItem['values'] =>
+		carousel ? { ...item.values, ...carouselItemValues(index, carouselPosition) } : item.values;
 </script>
 
 {#snippet itemView(item: RepeaterItem, index: number)}
@@ -313,17 +388,21 @@
 			<ComponentInstance
 				node={itemNode(item, index)}
 				{space}
-				engineValues={item.values}
-				onSelect={pressHandler(item)}
+				engineValues={valuesOf(item, index)}
+				onSelect={pressHandler(item, index)}
 			/>
 		</MeasuredBox>
 	{:else}
-		<Container x={off.x} y={off.y}>
+		<Container
+			x={off.x}
+			y={off.y}
+			zIndex={carousel ? -Math.abs(index - carouselPosition) : undefined}
+		>
 			<ComponentInstance
 				node={itemNode(item, index)}
 				{space}
-				engineValues={item.values}
-				onSelect={pressHandler(item)}
+				engineValues={valuesOf(item, index)}
+				onSelect={pressHandler(item, index)}
 			/>
 		</Container>
 	{/if}
@@ -385,6 +464,28 @@
 				backgroundAlpha={0.8}
 			/>
 		{/if}
+	{:else if carousel}
+		<Container
+			sortableChildren
+			eventMode="static"
+			onpointerdown={carouselDown}
+			onglobalpointermove={carouselMove}
+			onpointerup={carouselUp}
+			onpointerupoutside={carouselUp}
+			onwheel={carouselWheel}
+		>
+			<!-- So a drag can start between two items, or beside the last one. -->
+			<Rectangle
+				x={-CAROUSEL_REACH * stride}
+				width={itemWidth + 2 * CAROUSEL_REACH * stride}
+				height={itemHeight}
+				backgroundAlpha={0}
+				zIndex={-items.length - 1}
+			/>
+			{#each items as item, index (item.key ?? index)}
+				{@render itemView(item, index)}
+			{/each}
+		</Container>
 	{:else}
 		{#each items as item, index (item.key ?? index)}
 			{@render itemView(item, index)}

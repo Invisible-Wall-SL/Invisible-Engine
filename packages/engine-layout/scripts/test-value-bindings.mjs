@@ -8,7 +8,8 @@
 // Same esbuild-bundle trick as test-signal-gates.mjs: bundle the pure helpers (no `.svelte`) into one
 // ESM file Node can run, then assert the contract the runtime (`<LayoutNodeView>`) and the editor
 // preview share:
-//  (a) inputs: `{param}` placeholders expand from the instance's params, `param` wins over `source`,
+//  (a) inputs: `{param}` placeholders expand from the instance's params, `input` wins over `param`, which
+//      wins over `source`,
 //      `of` normalises (param first, else source), an unresolved placeholder leaves the binding inert;
 //  (b) mapping: in range → out range along the ease, clamped unless opted out, per-target defaults;
 //  (c) folding: offsets add, multipliers multiply, `visible` gates, an unbound node keeps identity;
@@ -373,6 +374,13 @@ assert(!mod.isLiveBinding({ target: 'x' }), 'no input ⇒ not live');
 assert(!mod.isLiveBinding({ target: 'animTime', source: 'a' }), 'a scrub needs an animation');
 assert(!mod.isLiveBinding({ target: 'bone', source: 'a' }), 'a bone binding needs a bone');
 assert(mod.isLiveBinding({ target: 'fill', param: 'level' }), 'a param input is live');
+assert(mod.isLiveBinding({ target: 'fill', input: 'slice' }), 'a state machine input is live');
+assert(
+	JSON.stringify(
+		mod.resolveBindingInputs({ target: 'x', input: 'slice', param: 'level', source: 'win' }, {}),
+	) === JSON.stringify({ value: { input: 'slice' } }),
+	'a state machine input wins over a param and a source',
+);
 assert(mod.bindingTargetsForKind('spine').includes('bone'), 'a rig offers the bone target');
 assert(!mod.bindingTargetsForKind('text').includes('fill'), 'a text node has no fill');
 assert(

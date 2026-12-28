@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
+	import DirectorTabs from './DirectorTabs.svelte';
 	import { askConfirm } from '$lib/dialogs.svelte';
 	import {
 		PROJECT_KEY_HTML_PATTERN,
@@ -539,6 +540,7 @@
 	<ToolTopBar current="director" tools={data.tools} />
 
 	<main class="body">
+		<DirectorTabs current="new" />
 		{#if offerErr}
 			<p class="err">{offerErr}</p>
 		{/if}
@@ -1081,7 +1083,9 @@
 		line-height: 1.45;
 	}
 	.body {
-		padding: 28px 24px 56px;
+		display: grid;
+		gap: 16px;
+		padding: 16px 24px 56px;
 	}
 	.columns {
 		display: flex;

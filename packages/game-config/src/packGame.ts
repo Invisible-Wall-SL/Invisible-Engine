@@ -160,7 +160,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#69d7cc',
 			tagline: 'Starter pull',
 			rewards: [1, 5, 15, 20, 50, 100],
-			cards: 1,
+			cards: 3,
 		},
 		{
 			id: 'rare',
@@ -169,7 +169,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#78aaff',
 			tagline: 'Better odds',
 			rewards: [2, 10, 25, 50, 100, 250],
-			cards: 1,
+			cards: 4,
 		},
 		{
 			id: 'epic',
@@ -178,7 +178,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#b49aff',
 			tagline: 'Big swings',
 			rewards: [4, 20, 55, 100, 300, 750],
-			cards: 1,
+			cards: 5,
 		},
 		{
 			id: 'mythic',
@@ -187,7 +187,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#ff9db7',
 			tagline: 'High roller',
 			rewards: [10, 50, 105, 250, 1000, 3000],
-			cards: 1,
+			cards: 5,
 		},
 		{
 			id: 'apex',
@@ -196,7 +196,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 			color: '#ffd382',
 			tagline: 'Top shelf',
 			rewards: [20, 100, 250, 1000, 2500, 10000],
-			cards: 1,
+			cards: 6,
 		},
 	],
 	rarities: [

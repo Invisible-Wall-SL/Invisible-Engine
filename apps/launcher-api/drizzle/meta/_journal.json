@@ -393,6 +393,13 @@
       "when": 1796664935439,
       "tag": "0055_info_shot_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798451984802,
+      "tag": "0056_director_repaints",
+      "breakpoints": true
     }
   ]
 }

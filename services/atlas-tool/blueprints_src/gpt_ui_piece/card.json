@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "id": "gpt_ui_piece",
+  "status": "draft",
+  "rev": 1,
+  "purpose": "One interface piece painted in the style of a reference picture, on the outline of a drawn shape.",
+  "whenToUse": [
+    "new art for a button, panel, bar or card frame whose size and shape are already decided",
+    "several pieces of one screen in one look: one style reference, each piece's own shape"
+  ],
+  "whenNotToUse": [
+    "anything with words in it: labels stay live text over the art",
+    "symbols, characters or backgrounds",
+    "art that needs transparency from this step: it keeps a plain background"
+  ],
+  "inputs": {
+    "prompt": "required",
+    "negative": "none",
+    "reference": "required",
+    "shape": "required",
+    "sourceImage": "none",
+    "mask": "none",
+    "layer": "none"
+  },
+  "outputs": {
+    "kind": "image",
+    "alpha": false,
+    "count": 1,
+    "fixedPx": 1024
+  },
+  "settings": [
+    {
+      "key": "quality",
+      "default": "medium",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    {
+      "key": "size",
+      "default": "1024x1024",
+      "options": [
+        "1024x1024",
+        "1536x1024",
+        "1024x1536"
+      ]
+    }
+  ],
+  "chain": {
+    "position": "generate",
+    "follows": [],
+    "precedes": []
+  },
+  "gpu": {
+    "secondsPerImage": {
+      "1024": 1
+    },
+    "apiWallSeconds": 40,
+    "coldStart": 0,
+    "source": "guess"
+  },
+  "variants": {
+    "draft": 1,
+    "final": 1,
+    "max": 1
+  },
+  "billing": "credits",
+  "licence": "conditional",
+  "gotchas": [
+    "never run: look at one render before a batch",
+    "paid per picture on atlas-tool's own OpenAI key: one variant a run",
+    "our own art only: a client's art may not be sent to OpenAI",
+    "set both refs: with only one, the same picture goes to both inputs",
+    "the shape ref arrives as a silhouette centred on 1024: inner lines and colours of the drawing are lost",
+    "no seed: the same region gives a new picture every time",
+    "never ask for text, and refuse a render that has any"
+  ]
+}
