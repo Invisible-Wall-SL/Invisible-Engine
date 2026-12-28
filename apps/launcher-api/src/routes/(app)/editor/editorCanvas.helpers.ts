@@ -452,7 +452,8 @@ export function repeaterPlaceholderGrid(
 	}
 	cols = Math.max(1, cols);
 	const rows = Math.max(1, Math.ceil(count / cols));
-	const w = cols * itemW + (cols - 1) * gap;
+	// A carousel is placed by its middle item; the others reach out beside it.
+	const w = node.layout?.direction === 'carousel' ? itemW : cols * itemW + (cols - 1) * gap;
 	const h = rows * itemH + (rows - 1) * gap;
 	// A scroll viewport (`node.scroll`) is the footprint the anchor reads, as in game: the items start
 	// at its top, and the canvas clips them to it. Its size is the layout's (`opts.layoutType`).

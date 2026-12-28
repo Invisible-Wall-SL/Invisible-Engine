@@ -749,7 +749,9 @@ It is grouped into:
   **Repeater** to insert a data-driven list that stamps one component per item of a
   live source (the option grids on the
   [bet menu / auto spin screens](#the-bet-menu-and-the-auto-spin-screens), the
-  buy-feature cards). A layout may carry as many repeaters as you like. On the Components side,
+  buy-feature cards). A layout may carry as many repeaters as you like. Its **direction** is a row,
+  a column, a grid or a **carousel** — see [Carousel](#carousel--a-list-the-player-turns). On the
+  Components side,
   **Repeat (count)** draws one component N times instead — a
   [segmented counter](#segmented-counters--repeat-count) of free spins or respins.
   On a screen (not in the Component Editor), click **Spawn layer** to insert a field that
@@ -1155,6 +1157,24 @@ cue name typed here, or on a node inside a placed component, is offered in Invis
 > them to the spin and to the end of the round, and the two traps that bite — is in the
 > Invisible Flow guide under
 > [Scene cues](flow.md#scene-cues--animate-a-placed-character).
+
+#### Carousel — a list the player turns
+
+Set a repeater's **direction** to **carousel** and it puts one item in the middle, on the node, with
+the others beside it. The player drags or flicks the list, turns the mouse wheel over it, or taps an
+item beside the middle to bring it in. Only the middle one can be selected, and a drag selects
+nothing.
+
+How the others look is up to the component the list repeats. Give it two number params and the list
+feeds them, live:
+
+- `fromCentre` — its place: −1 is the next item on the left, 0 the middle, 1 the next on the right;
+- `offCentre` — how far it has left the middle, from 0 to 1.
+
+Use them in **Bind to value**: `offCentre` from 0 to 1 onto a **Scale** of 1 to 0.78 makes the others
+smaller, onto an **Opacity** of 1 to 0.55 dims them, and `fromCentre` from −1 to 1 onto a foil pack's
+`tiltY` of −24 to 24 turns them away. The shop of a new pack project does exactly this. The stage
+draws the first item in the middle and does not turn.
 
 #### Bind to value — a number that moves, fills or poses an item
 
@@ -2685,7 +2705,7 @@ and no `:` (a timeline cue names it as `event:<name>`).
   the travel decides; a tie reads as left/right) — and a threshold in **px** in the component's
   space, 40 when left blank.
 - The action: **fire trigger** (one of the trigger inputs), **set input** (a bool to true/false or
-  a number to a value), **toggle bool**, **raise event**, or **align target** — then fill the
+  a number to a value), **toggle bool**, **raise event**, **align target**, or **set input from pointer** — then fill the
   event's payload fields: a value, an input's current value, or a text key (it needs at least one
   letter — it is the text as the game shows it). An `int` or `ms` value is rounded to a whole
   number.
@@ -2698,6 +2718,10 @@ and no `:` (a timeline cue names it as `event:<name>`).
   **keep offset** to keep the distance the node had from the pointer when the press began (else
   the node's position becomes the pointer), and choose **x and y**, **x only** or **y only**. Put
   it on `drag` for a slider knob or a draggable piece.
+- **set input from pointer** sets a number input from the pointer: **place** (where it is in the
+  component) or **dragged** (how far from where the press began), **across** or **down**. The two
+  pixel values are where the input reads 0 and 1, and it stops there; a drag the other way goes on
+  to −1. Put it on `drag`, then use **Bind to value** on the input to move what it should move.
 
 **Save** refuses while a listener or an On enter / On exit row would be lost by it — no trigger, input or
 event picked, say — and names the rows to fix.

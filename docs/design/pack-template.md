@@ -62,6 +62,9 @@ game's data to screens and Flow. The rest is authored content.
 
 ## 4. How a pack game is built
 
+- **The page's own feel, authored** (2026-12-28): a `carousel` list feeds each item how far it is from
+  the middle, a listener can `track` the pointer with a number input, a binding can read that input, and
+  the foil parts have `sliceAt`, `sliceBy` and `follow`. The starter uses all four.
 - **Two nodes, Foil Card and Foil Pack.** They draw `CardMesh` and `PackMesh` inside any component.
   A timeline can key, on the card: `turn`, `tilt`, `lift`, `glow`, `foil`, `tintAmount`; on the pack:
   `turn`, `tilt`, `lift`, `tear`, `light`. Art, colours and foil style are properties, bindable to

@@ -116,14 +116,15 @@ export function expandSourceTemplate(
 	return unresolved || !out ? undefined : out;
 }
 
-/** One input of a binding: read a component param, or subscribe an engine source. */
-export type BindingInputRef = { param: string } | { source: string };
+/** One input of a binding: read a state machine input or a component param, or subscribe an engine
+ *  source. */
+export type BindingInputRef = { input: string } | { param: string } | { source: string };
 
 /** Where a binding's value (and its `of` divisor) come from, after placeholder expansion. */
 export type BindingInputs = { value: BindingInputRef; of?: BindingInputRef };
 
 /**
- * Resolve a binding's inputs against the owning instance's params. `param` wins over `source`; `of`
+ * Resolve a binding's inputs against the owning instance's params. `input` wins over `param`, `param` over `source`; `of`
  * reads a param when the instance has one by that key, else it is a source. `undefined` when the
  * binding names no input or a placeholder does not resolve — the binding then does nothing.
  */
@@ -132,7 +133,8 @@ export function resolveBindingInputs(
 	params: Record<string, unknown>,
 ): BindingInputs | undefined {
 	let value: BindingInputRef | undefined;
-	if (binding.param) value = { param: binding.param };
+	if (binding.input) value = { input: binding.input };
+	else if (binding.param) value = { param: binding.param };
 	else if (binding.source) {
 		const source = expandSourceTemplate(binding.source, params);
 		if (source) value = { source };
@@ -463,7 +465,7 @@ export function boundBoneOffsets(
  * parameter its target names? The runtime skips one that does not (it never resolves); the editor
  * flags it. */
 export function isLiveBinding(binding: ValueBinding): boolean {
-	if (!binding.param && !binding.source) return false;
+	if (!binding.input && !binding.param && !binding.source) return false;
 	if (binding.target === 'animTime' && !binding.animation) return false;
 	if (binding.target === 'bone' && !binding.bone) return false;
 	if (binding.target === 'fxParam' && !binding.fxParam) return false;

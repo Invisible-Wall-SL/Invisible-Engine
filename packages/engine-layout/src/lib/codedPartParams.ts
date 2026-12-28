@@ -27,6 +27,13 @@ const POSE = [
 	number('tiltX', 0, -90, 90, 'Leans the top toward or away from the player, in degrees.'),
 	number('tiltY', 0, -90, 90, 'Turns the sides toward or away from the player, in degrees.'),
 	number('lift', 0, -400, 800, 'Brings it closer to the player, in pixels.'),
+	number(
+		'follow',
+		0,
+		0,
+		1,
+		'How much it leans toward the pointer, or as the phone is tilted, and sways when neither moves.',
+	),
 ];
 
 /** The Foil Card's: 0 degrees of `flip` is the face, 180 the back. */
@@ -39,10 +46,15 @@ export const FOIL_CARD_KEYS = [
 	number('glare', 1, 0, 1, 'The soft highlight that moves as the card tilts.'),
 ];
 
-/** The Foil Pack's: `cut` runs along the tear line, then `tear` peels the strip off. */
+/**
+ * The Foil Pack's: `cut` runs along the tear line, then `tear` peels the strip off. A slice the
+ * player drags is `sliceAt` and `sliceBy`; `cut` finishes it from wherever it is.
+ */
 export const FOIL_PACK_KEYS = [
 	...POSE,
 	number('guide', 0, 0, 1, 'How visible the dotted line to slice along is.'),
+	number('sliceAt', 0, 0, 1, 'Where a dragged slice starts: 0 is the left edge, 1 the right.'),
+	number('sliceBy', 0, -1, 1, 'How far the slice was dragged: 1 is the pack’s width to the right.'),
 	number('cut', 0, 0, 1, 'How far the glowing cut has run across the pack.'),
 	number('tear', 0, 0, 1, 'How far the torn strip has flown off.'),
 	number('light', 0, 0, 1, 'The light pouring out of the opening.'),

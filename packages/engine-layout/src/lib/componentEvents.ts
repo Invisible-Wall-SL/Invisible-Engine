@@ -19,6 +19,7 @@ import {
 	type NodeListenerEvent,
 	type PointerPayloadField,
 	type RaiseEventAction,
+	type TrackPointerAction,
 } from './types';
 
 /**
@@ -210,6 +211,17 @@ export interface ComponentEventHost {
 	schedule?(drain: () => void): void;
 }
 
+/** What a tracked pointer sets its input to (see {@link TrackPointerAction}). */
+export function trackedValue(
+	action: Pick<TrackPointerAction, 'pointer' | 'from' | 'to'>,
+	at: Readonly<Record<PointerPayloadField, number>>,
+): number {
+	if (action.from === action.to) return 0;
+	const share = (at[action.pointer] - action.from) / (action.to - action.from);
+	const lowest = action.pointer === 'dx' || action.pointer === 'dy' ? -1 : 0;
+	return Math.min(1, Math.max(lowest, share));
+}
+
 /** What an Align Target needs of its target node: the stage→parent mapping, where it is now, and
  *  how to place it (an axis left out stays where it is). */
 export interface AlignSpace {
@@ -319,6 +331,10 @@ export class ComponentEventDispatcher {
 				return;
 			case 'raise':
 				this.raise(action, origin);
+				return;
+			case 'track':
+				if (this.at && this.kinds.get(action.input) === 'number')
+					this.host.setInput?.(action.input, trackedValue(action, this.at));
 				return;
 			case 'align':
 				return;
@@ -472,6 +488,7 @@ export type ComponentEventIssueCode =
 	| 'listener-input-kind'
 	| 'listener-value-kind'
 	| 'listener-align-target'
+	| 'listener-track-range'
 	| 'listener-swipe'
 	| 'raise-event-unknown'
 	| 'raise-payload-unknown'
@@ -775,7 +792,9 @@ export function validateComponentEvents(
 					? ['trigger']
 					: action.kind === 'toggle'
 						? ['bool']
-						: ['bool', 'number'];
+						: action.kind === 'track'
+							? ['number']
+							: ['bool', 'number'];
 			if (!wants.includes(kind)) {
 				issues.push({
 					...here,
@@ -785,6 +804,15 @@ export function validateComponentEvents(
 					message: `Node "${at.node}": a listener cannot ${action.kind} the ${kind} input "${action.input}".`,
 				});
 				continue;
+			}
+			if (action.kind === 'track' && action.from === action.to) {
+				issues.push({
+					...here,
+					code: 'listener-track-range',
+					level: 'error',
+					input: action.input,
+					message: `Node "${at.node}": a listener that follows the pointer needs a distance between its start and its end.`,
+				});
 			}
 			if (
 				action.kind === 'set' &&

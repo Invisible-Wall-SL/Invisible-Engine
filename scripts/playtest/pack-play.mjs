@@ -1,6 +1,6 @@
 // Plays the pack starter (`docs/design/pack-template.md` S3) on the `pack` runtime, in the headless
 // shell: the screens, components, timelines and Flow graph a new pack project owns. It buys a pack,
-// swipes it open, watches its five cards come out one at a time and then all together, keeps them and
+// turns its shop, slices the pack open, watches its five cards come out one at a time and then all together, keeps them and
 // opens the collection. The game has no code of its own, so a pass means the starter alone plays it.
 // Screenshots and `result.json` go to --out.
 //
@@ -61,8 +61,9 @@ mkdirSync(out, { recursive: true });
 const size = opt.portrait ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
 /** Where the play presses, on the screens as the starter lays them out. */
 const at = opt.portrait
-	? { pack: [375, 870], tear: [540, 750], keep: [350, 1740], collection: [870, 110] }
-	: { pack: [795, 470], tear: [960, 420], keep: [770, 970], collection: [1660, 110] };
+	? { pack: [540, 830], beside: 540, tear: [540, 590], width: 475, keep: [350, 1740] }
+	: { pack: [960, 440], beside: 360, tear: [960, 292], width: 380, keep: [770, 970] };
+at.collection = opt.portrait ? [870, 110] : [1660, 110];
 const KEY = 'pack-sample';
 const CARDS = 5;
 
@@ -73,6 +74,7 @@ const config = normalizeGameConfigDoc({
 		tiers: [
 			{ id: 'core', name: 'Core', price: 5, color: '#69d7cc', tagline: 'Starter', cards: CARDS },
 			{ id: 'epic', name: 'Epic', price: 20, color: '#b49aff', tagline: 'Big swings', cards: 3 },
+			{ id: 'apex', name: 'Apex', price: 100, color: '#ffd382', tagline: 'Top shelf', cards: 6 },
 		],
 	},
 });
@@ -230,7 +232,29 @@ try {
 		await step(6);
 	};
 
-	// The first of the shelf's two packs.
+	const drag = async ([x, y], across, { release = true } = {}) => {
+		await mouse('mousePressed', x, y);
+		for (let i = 1; i <= 8; i++) {
+			await mouse('mouseMoved', x + (across * i) / 8, y);
+			await step(1);
+		}
+		if (release) await mouse('mouseReleased', x + across, y);
+		await step(2);
+	};
+
+	// The shop's carousel: a drag turns it and buys nothing, a tap beside the middle brings that pack in.
+	const [packX, packY] = at.pack;
+	await drag(at.pack, -at.beside * 0.5, { release: false });
+	await shot('shop-turning');
+	await mouse('mouseReleased', packX - at.beside * 0.5, packY);
+	await step(60);
+	await shot('shop-second');
+	await tap(packX - at.beside * 0.8, packY);
+	await step(60);
+	await shot('shop-first-again');
+	verdict('turning the shop buys nothing', !(await onScreen(PACK_SCREENS.opening)));
+
+	// The first of the shelf's packs, back in the middle.
 	await tap(...at.pack);
 	verdict(
 		'tapping a pack of the shop buys it and shows the opening',
@@ -241,16 +265,18 @@ try {
 	const waiting = await count(`${PACK_LAYERS.stage} + ${PACK_COMPONENTS.card}`);
 	verdict('the pack waits for the player', waiting === 0, waiting);
 
-	// A swipe along the tear line.
-	const [tearX, tearY] = at.tear;
-	await mouse('mousePressed', tearX - 160, tearY);
-	for (let dx = -140; dx <= 160; dx += 60) {
-		await mouse('mouseMoved', tearX + dx, tearY);
-		await step(1);
-	}
-	await mouse('mouseReleased', tearX + 160, tearY);
-	await step(15);
+	// A slice along the tear line: let go too soon it closes, nearly all the way it tears.
+	const sliceFrom = [at.tear[0] - at.width * 0.45, at.tear[1]];
+	await drag(sliceFrom, at.width * 0.3, { release: false });
+	await shot('slicing');
+	await mouse('mouseReleased', sliceFrom[0] + at.width * 0.3, sliceFrom[1]);
+	await step(40);
+	await shot('closed-again');
+	verdict('a slice let go too soon opens nothing', (await count('openPack')) === 0);
+	await drag(sliceFrom, at.width * 0.85, { release: false });
+	await step(12);
 	await shot('tearing');
+	await mouse('mouseReleased', sliceFrom[0] + at.width * 0.85, sliceFrom[1]);
 	await step(20);
 	await shot('torn');
 
@@ -266,7 +292,7 @@ try {
 		await step(40);
 		await shot(`card-${i}`);
 	}
-	verdict('a swipe opens it, and its cards come out one at a time', (await alone()) === CARDS);
+	verdict('the slice opens it, and its cards come out one at a time', (await alone()) === CARDS);
 	const teases = await fired('tease');
 	verdict('each card is teased once per rarity it climbs', teases >= CARDS, teases);
 	verdict(

@@ -313,9 +313,9 @@ check(
 	'a pack holds 1 to 10 cards',
 	[
 		errors({ tiers: [{ ...PACK_DEFAULTS.tiers[0], cards: 11 }] }),
-		resolvePack(undefined).tiers[0].cards,
+		resolvePack(undefined).tiers.map((tier) => tier.cards),
 	],
-	[['pack.tiers.0.cards'], 1],
+	[['pack.tiers.0.cards'], [3, 4, 5, 5, 6]],
 );
 
 if (failures) {

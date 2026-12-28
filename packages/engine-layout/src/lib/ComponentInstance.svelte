@@ -147,6 +147,8 @@
 		setComponentListen,
 		type ComponentAlignTarget,
 	} from './componentListenerContext';
+	import { CODED_PART_PARAMS } from './codedPartParams';
+	import { setComponentInputs } from './componentInputsContext';
 	import type { PointerPoint } from './componentPointer';
 	import type { ComponentDef } from './types';
 	import { registerFlowInstance } from './flowInstances';
@@ -949,6 +951,14 @@
 					(key) => staticParams[key],
 				)
 			: undefined;
+	// What a value binding's `input` reads. Provided by every instance, so a nested one's nodes never
+	// read an outer one's.
+	let inputClock = $state(0);
+	if (stateMachineRunner) stateMachineRunner.onInput = () => untrack(() => void (inputClock += 1));
+	setComponentInputs((id) => {
+		void inputClock;
+		return stateMachineRunner?.input(id);
+	});
 	// A repeater's constants (a segment's `index` / `count`), set before the machine first evaluates.
 	const fixedInputs = untrack(() => inputValues);
 	const applyFixedInputs = (): void => {
@@ -1269,10 +1279,12 @@
 	// the hit surface (pixi hit-tests the children bounds), mirroring ButtonFrame's
 	// semantics (static eventMode, pointer/not-allowed cursor, press → onpress
 	// unless disabled). A def containing ANY bind part keeps the coded part as the
-	// sole press owner — no wrapper, no double-fire, byte-identical parity.
+	// sole press owner — no wrapper, no double-fire, byte-identical parity. A foil card or pack
+	// (`CODED_PART_PARAMS`) is art: it takes no press, so it does not count as one.
 	const hasBindPart = ((): boolean => {
 		const walk = (n: LayoutNode): boolean =>
-			!!n.bind || (n.kind === 'container' && n.children.some(walk));
+			(!!n.bind && !(n.bind.component in CODED_PART_PARAMS)) ||
+			(n.kind === 'container' && n.children.some(walk));
 		return def ? walk(def.root) : false;
 	})();
 	const interactive = (!!actionSource || !!onSelect) && !hasBindPart;
