@@ -522,7 +522,7 @@
 	const fireLoaded = (): void => {
 		fired = true;
 		const flow = getFlowComplete();
-		flow?.completeActiveScreen();
+		flow?.completeActiveScreen(hostSceneId);
 		if (loadedSignal) flow?.emitSignal(loadedSignal);
 	};
 	$effect(() => {
@@ -1647,6 +1647,7 @@
 		{@const TapComponent = tapComponent}
 		<TapComponent
 			signal={tapSignal}
+			sceneId={hostSceneId}
 			dimColor={tapDimColor}
 			dimAlpha={tapDimAlpha}
 			hidePrompt={tapHidePrompt}
@@ -1663,6 +1664,7 @@
 		{@const TapComponent = tapComponent}
 		<TapComponent
 			signal={tapSignal}
+			sceneId={hostSceneId}
 			dimColor={tapDimColor}
 			dimAlpha={0}
 			hidePrompt={tapHidePrompt}

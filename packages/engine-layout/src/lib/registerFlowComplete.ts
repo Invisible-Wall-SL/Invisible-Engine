@@ -17,8 +17,12 @@
 
 /** The game's Flow holder APIs the engine calls to advance the active screen on a feed edge. */
 export interface FlowComplete {
-	/** Run the active screen's exit + fire its `complete` pin (the holder's `completeActiveScreen`). */
-	completeActiveScreen(): void;
+	/**
+	 * Run the active screen's exit + fire its `complete` pin (the holder's `completeActiveScreen`).
+	 * `sceneId` is the screen the caller is placed on: that screen completes first, so a screen left
+	 * up above it cannot take the tap. Absent ⇒ the topmost screen that can complete.
+	 */
+	completeActiveScreen(sceneId?: string): void;
 	/** Emit a named Flow signal (the holder's `emitFlowSignal`). */
 	emitSignal(signal: string): void;
 }

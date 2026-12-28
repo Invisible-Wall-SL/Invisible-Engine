@@ -693,12 +693,12 @@
 	registerComponents(GAME_BUILTIN_DEFS, { builtin: true });
 	// "The current screen finished" — a `TapToContinue` tap or a `completeOnLoaded` instance's
 	// `assetsLoaded` rising edge (`<ComponentInstance>` → `getFlowComplete()`). A v2 flow scopes it to
-	// its TOPMOST shown container (`complete:<top>`) and runs ALONE when it owns that screen's
-	// complete; otherwise the default boot swaps loading for the base game (`bootScreens.ts`). No
+	// the shown container of the screen the caller is placed on, else its TOPMOST shown container
+	// (`complete:<top>`), and runs ALONE when it owns that screen's complete; otherwise the default boot swaps loading for the base game (`bootScreens.ts`). No
 	// flow listens for a named tap signal.
 	registerFlowComplete({
-		completeActiveScreen: () =>
-			void dispatchFlowV2Complete().then((owned) => {
+		completeActiveScreen: (sceneId) =>
+			void dispatchFlowV2Complete(sceneId).then((owned) => {
 				if (!owned) bootScreens?.complete();
 			}),
 		emitSignal: () => {},
