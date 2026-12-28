@@ -4264,7 +4264,8 @@ export const enhancementDialTimelineId = (state: EnhancementDialState): string =
  * and registers the dial's beam anchor. Its state machine enters Off / On / Hit / Miss as its
  * `state` input (`enhancement.{kind}.state`: 0 off, 1 on, 2 hit, 3 miss) changes; the built-in
  * timelines key nothing, so a ⧉ copy keys its own art in them. A `visible` binding on the same value
- * works too. The dial is scoped by its kind (12a), so a cue on **Enhancement — hit** inside it plays
+ * works too. A Boost or Multiply dial a placed {@link DIAL_ROLL_DEF} rolls keeps its Hit or Miss
+ * state until the next respin starts rolling, and draws the rolling strip over its art. The dial is scoped by its kind (12a), so a cue on **Enhancement — hit** inside it plays
  * on its own dial only. With nothing inside, the part draws the coded dial. A mounted dial counts
  * in, so the coded row above the board steps aside.
  */
@@ -4441,6 +4442,130 @@ export const COLLECTOR_ROLL_DEF: ComponentDef = {
 	],
 };
 
+export const DIAL_ROLL_COMPONENT = 'dialRoll';
+
+/** A Dial Roll's params as it ships: what its coded part falls back to, key by key. */
+export const DIAL_ROLL_DEFAULTS = {
+	dials: 'both',
+	fontFamily: 'Arial',
+	fontSize: 18,
+	fill: '#ffe08a',
+	missText: 'X',
+	missFill: '#ff4a4a',
+	stroke: '#000000',
+	strokeWidth: 3,
+	offsetX: 0,
+	offsetY: 0,
+	width: 66,
+	speed: 12,
+	plate: '#14100a',
+	plateAlpha: 0,
+} as const;
+
+/**
+ * A collector bonus's DIAL ROLL (`docs/design/hold-and-win-enhancements.md` §7): while a respin
+ * spins, the face of each lit Boost and Multiply Enhancement Dial rolls a strip of text through what
+ * it can stop on and stops on that respin's outcome from the server — the hit's value ("+$3.00",
+ * "×4") or the miss stop (`missText`, an "X"). Like the Collector Roll, WHERE it sits does not
+ * matter: its coded `DialRollPart` hands these params to the dials of `dials`, each of which draws
+ * the strip on its own face, in its own pixels. The strip cycles through the Game Config's
+ * `holdAndWin.enhancementValues` (Win Text's Boost hit and Multiply hit lines write them).
+ *
+ * THE STOP IS THE DIAL'S OWN LOOK. Once the strip rests the dial's Hit or Miss state shows the
+ * outcome and keeps it until the next respin starts rolling, so the stop's graphic is whatever the
+ * dial draws for that state: replace the template dial's `X` text with art, or key a ⧉ copy of the
+ * Enhancement Dial's Hit and Miss states. While it rolls, `enhancement.{kind}.roll` reads 1 (art of
+ * the rolling state shows by it) and the dial's label reads empty. Not placed ⇒ no dial rolls, and
+ * a hit or a miss plays as it did before.
+ */
+export const DIAL_ROLL_DEF: ComponentDef = {
+	id: DIAL_ROLL_COMPONENT,
+	name: 'Dial Roll',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'dialRoll-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [codedPart('dialRoll-strip', 'Roll', 'DialRollPart', 80, 80)],
+	},
+	params: [
+		{
+			key: 'dials',
+			kind: 'string',
+			default: DIAL_ROLL_DEFAULTS.dials,
+			options: ['both', 'boost', 'multiply'],
+			label: 'the dials it rolls on',
+		},
+		{ key: 'fontFamily', kind: 'string', default: DIAL_ROLL_DEFAULTS.fontFamily },
+		{
+			key: 'fontSize',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.fontSize,
+			label: 'label size (in the dial’s pixels)',
+		},
+		{
+			key: 'fill',
+			kind: 'color',
+			default: DIAL_ROLL_DEFAULTS.fill,
+			label: 'values while the strip rolls',
+		},
+		{
+			key: 'missText',
+			kind: 'string',
+			default: DIAL_ROLL_DEFAULTS.missText,
+			label: 'the miss stop on the strip (empty = none)',
+		},
+		{
+			key: 'missFill',
+			kind: 'color',
+			default: DIAL_ROLL_DEFAULTS.missFill,
+			label: 'the miss stop as it lands',
+		},
+		{ key: 'stroke', kind: 'color', default: DIAL_ROLL_DEFAULTS.stroke, label: 'outline' },
+		{
+			key: 'strokeWidth',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.strokeWidth,
+			label: 'outline width',
+		},
+		{
+			key: 'offsetX',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.offsetX,
+			label: 'across from the dial’s centre (px)',
+		},
+		{
+			key: 'offsetY',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.offsetY,
+			label: 'up (−) or down from the dial’s centre (px)',
+		},
+		{
+			key: 'width',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.width,
+			label: 'window width (px)',
+		},
+		{
+			key: 'speed',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.speed,
+			label: 'labels a second while it rolls (2–40)',
+		},
+		{ key: 'plate', kind: 'color', default: DIAL_ROLL_DEFAULTS.plate, label: 'window plate' },
+		{
+			key: 'plateAlpha',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.plateAlpha,
+			label: 'window plate opacity (0 = none)',
+		},
+	],
+};
+
 /** The Hold and Win components, in palette order. */
 export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	RESPIN_COUNTER_DEF,
@@ -4470,6 +4595,7 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	LINES_STEP_DEF,
 	ENHANCEMENT_DIAL_DEF,
 	COLLECTOR_ROLL_DEF,
+	DIAL_ROLL_DEF,
 ];
 
 /**

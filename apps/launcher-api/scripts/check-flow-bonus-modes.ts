@@ -377,6 +377,8 @@ const AUTOPLAY_EVENTS = ['autoSpinsStart', 'autoSpinsEnd'];
 const COLLECTOR_ROLL_EVENTS = ['collectorRollSpin', 'collectorRoll'];
 const COLLECTOR_ROLL_ACTIONS = ['spinCollectorRoll', 'stopCollectorRoll'];
 const COLLECTOR_ROLL_CUES = ['collectorRollStart', 'collectorRollStop'];
+/** The dials' roll (§7 of the same doc), added with it: two cues, no event and no action. */
+const DIAL_ROLL_CUES = ['respinEnhancementRollStart', 'respinEnhancementRollStop'];
 const COLLECTOR_ROLL_STRUCT = 'HoldAndWinCollectorRoll';
 /** `coinInstantCollect`'s optional `collectors` (every collector takes every coin), added after 14b. */
 const INSTANT_COLLECTORS = 'collectors';
@@ -392,7 +394,8 @@ const PACK_REVEAL_EVENTS = [
 const PACK_REVEAL_STRUCT = 'RevealCard';
 /** `vocab` as `main` had it: without the Element FX and screen transition additions, the award cue,
  *  the wild rewrites, the Phase 14a / 14b enhancements, the surprise top-up, the instant
- *  collect's `collectors`, the autoplay run events, the pack reveal and the collector roll. */
+ *  collect's `collectors`, the autoplay run events, the pack reveal, the collector roll and the
+ *  dials' roll. */
 const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 	...vocab,
 	events: vocab.events
@@ -437,6 +440,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 			!ENHANCEMENT_CUES.includes(c.name) &&
 			!ROW_OPEN_CUES.includes(c.name) &&
 			!COLLECTOR_ROLL_CUES.includes(c.name) &&
+			!DIAL_ROLL_CUES.includes(c.name) &&
 			c.name !== TOP_UP.cue,
 	),
 	values: vocab.values.filter((v) => v.name !== ENHANCEMENT_VALUE),

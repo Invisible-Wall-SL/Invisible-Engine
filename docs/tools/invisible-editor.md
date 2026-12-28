@@ -2833,6 +2833,19 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   feature (**Live ↗**). Its **tile** picks a component, usually your Cell Tile copy, for every
   cell to draw on instead of the **tileImage**. It lists the components with a `reel`, a `row` and
   a `held`. The preview still shows the **tileImage**.
+  **Dial Roll** (on the **Dial roll** screen of a collector + enhancements game; an older game
+  gets the screen from **Add to layout**) makes the Boost and Multiply dials roll a strip of text
+  on their faces during every respin and stop on that respin's hit or miss. It draws nothing in
+  the editor: place it once, anywhere. Its params: **dials** (both, boost or multiply; place two
+  to give each dial its own look), **fontFamily**, **fontSize**, **fill** (values while it
+  rolls), **missText** (the miss stop on the strip, "X"; empty for none) and **missFill**,
+  **stroke** and **strokeWidth**, **offsetX** / **offsetY** (px from the dial's centre),
+  **width** (the window), **speed** (labels a second) and **plate** / **plateAlpha**. Once the
+  strip stops, the dial shows its own **Hit** or **Miss** look until the next respin: to replace
+  the X with art, swap the `X` text inside the dial's Miss group for a sprite. Art for the rolling
+  state shows by the value **Enhancement Boost / Multiply — rolling**. Delete the screen and the
+  dials stop rolling; a hit flashes and a miss shows its X for a beat, as before.
+
   **Collector Roll** (on the **Collector roll** screen, offered when Game Config has a collector
   roll) is the text reel that spins over each collector during a respin and stops on its add or
   multiplier. It draws nothing in the editor: place it once, anywhere, and the game draws one reel
@@ -2919,6 +2932,7 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   on the **Coin board** screen. The lines show in the game only (**Live ↗**).
   Click a row (or **◇ Open components**) to author components on the
   [Components side](#the-components-side).
+
 - **Template editor** — a separate, advanced mode (top-bar toggle) for defining
   a game type's slot schema: tag nodes with a `slotId`, choose the game type,
   and **Save template** to write `editor/templates/<gameType>.json`. Not needed

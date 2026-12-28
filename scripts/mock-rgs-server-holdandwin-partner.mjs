@@ -69,11 +69,18 @@
  * new total, the roll included. Forced: `roll:none`, `roll:add`, `roll:x2` … `roll:x5`, one per
  * collector in board order on the first respin (the last repeats for the collectors after it).
  *
+ * MOCK PACING a Game Config can set — what a Boost adds and a Multiply multiplies by
+ * (`holdAndWin.enhancementValues`: `{boost?, multiply?}`, each `[{value, weight}]`; a boost value is
+ * × the base bet). With a table, the bonus AND Force 5 hit from it; with none, both keep the tables
+ * of {@link DEFAULT_PARTNER_PACING} and every answer is what it was.
+ *
  * The test server deals a game with it when its Game Config marks the partner's collector game
  * (`holdAndWin.enhancements`; services/test-server/makeMock.mjs). CLI:
  *   node scripts/mock-rgs-server-holdandwin-partner.mjs   PORT=7798 · SEED=… · START_BALANCE=<cents>
  *   · FORCE=<tokens> · DISABLED_OPTIONS=1,2,3 (the operator switching the ante and buys off)
  *   · COLLECTOR_ROLL=1 (deal the collector roll from {@link DEFAULT_COLLECTOR_ROLL}) or a JSON table
+ *   · ENHANCEMENT_VALUES=1 (Boost and Multiply hit from {@link DEFAULT_ENHANCEMENT_VALUES}) or a JSON
+ *     `{boost, multiply}` table
  */
 
 import { createServer } from 'node:http';
@@ -304,6 +311,27 @@ export const DEFAULT_COLLECTOR_ROLL = Object.freeze({
 	],
 });
 
+/**
+ * MOCK PACING ONLY — what Boost and Multiply hit with when `ENHANCEMENT_VALUES=1` asks for a table
+ * with none of its own: the shape of a Game Config's `holdAndWin.enhancementValues`, and the values
+ * Game Maker's collector + enhancements template lists (the owner's, 2026-12-28: a Boost of 1, 3, 6
+ * or 10 × the base bet, a Multiply of ×2 to ×5).
+ */
+export const DEFAULT_ENHANCEMENT_VALUES = Object.freeze({
+	boost: w([
+		[1, 4],
+		[3, 3],
+		[6, 2],
+		[10, 1],
+	]),
+	multiply: w([
+		[2, 4],
+		[3, 3],
+		[4, 2],
+		[5, 1],
+	]),
+});
+
 /** The kinds a `roll:<token>` force names: `none`, `add`, or `x<factor>`. */
 const ROLL_FORCE = /^(none|add|x[2-9])$/;
 
@@ -417,6 +445,12 @@ export function createPartnerCollectorEngine(opts = {}) {
 	const rollTable = pacing.collectorRoll?.outcomes?.some((o) => o.weight > 0)
 		? pacing.collectorRoll
 		: undefined;
+	/** A Game Config's Boost and Multiply values, for the bonus and Force 5 alike; absent ⇒ the
+	 *  pool's own. Only a table with something that can land counts. */
+	const valuesOf = (entry) => {
+		const table = pacing.enhancementValues?.[entry.kind];
+		return table?.some((v) => v.weight > 0) ? table : entry.values;
+	};
 	let state = opts.seed ? hashStr(opts.seed) : Date.now() >>> 0;
 	const rand =
 		opts.rand ??
@@ -947,7 +981,7 @@ export function createPartnerCollectorEngine(opts = {}) {
 			const e = enhancementOf(f.pool, kind);
 			const hit = cash.length > 0 && (forced || rand() < e.hitRate);
 			if (!hit) return null;
-			return { coin: pick(cash), value: weighted(e.values).value };
+			return { coin: pick(cash), value: weighted(valuesOf(e)).value };
 		};
 		// Force 5 rolls Boost and Multiply every respin; its bonus id carries only `powerFive`.
 		if (!rollTable && (f.flags.boost || f.superBonus)) {
@@ -1057,16 +1091,38 @@ export function createPartnerCollectorEngine(opts = {}) {
 	return { pacing, playBase, playRespin, configEvents, dealsRoll: Boolean(rollTable) };
 }
 
-/** `COLLECTOR_ROLL=1` (the default table) or a JSON `{outcomes}` → the pacing that deals the roll. */
-const envCollectorRoll = (label) => {
-	const raw = process.env.COLLECTOR_ROLL;
+/** An env table: unset or `0` → none, `1` → `fallback`, else its JSON. */
+const envTable = (label, name, fallback, shape) => {
+	const raw = process.env[name];
 	if (!raw || raw === '0') return undefined;
-	if (raw === '1') return { collectorRoll: DEFAULT_COLLECTOR_ROLL };
+	if (raw === '1') return fallback;
 	try {
-		return { collectorRoll: JSON.parse(raw) };
+		return JSON.parse(raw);
 	} catch {
-		throw new Error(`[${label}] COLLECTOR_ROLL takes 1 or a JSON {outcomes: […]} table`);
+		throw new Error(`[${label}] ${name} takes 1 or a JSON ${shape} table`);
 	}
+};
+
+/** `COLLECTOR_ROLL` and `ENHANCEMENT_VALUES` → the pacing they set, or `undefined` with neither. */
+const envPacing = (label) => {
+	const collectorRoll = envTable(
+		label,
+		'COLLECTOR_ROLL',
+		DEFAULT_COLLECTOR_ROLL,
+		'{outcomes: […]}',
+	);
+	const enhancementValues = envTable(
+		label,
+		'ENHANCEMENT_VALUES',
+		DEFAULT_ENHANCEMENT_VALUES,
+		'{boost: […], multiply: […]}',
+	);
+	return collectorRoll || enhancementValues
+		? {
+				...(collectorRoll ? { collectorRoll } : {}),
+				...(enhancementValues ? { enhancementValues } : {}),
+			}
+		: undefined;
 };
 
 export function hashStr(s) {
@@ -1129,7 +1185,7 @@ export function createMockRgs(opts = {}) {
 	const seed = opts.seed ?? process.env.SEED;
 	const engine = createPartnerCollectorEngine({
 		seed,
-		pacing: opts.pacing ?? envCollectorRoll(label),
+		pacing: opts.pacing ?? envPacing(label),
 	});
 	/** A `roll:<stop>` force is refused where no collector roll is dealt, never ignored. */
 	const parseForce = (spec) => {

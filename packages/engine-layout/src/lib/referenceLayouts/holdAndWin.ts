@@ -249,7 +249,8 @@ export type HoldAndWinTemplateOptions = {
 	/** A collector bonus with enhancements (Phase 14b, the partner's Fortune Vault Force 5): the
 	 *  Enhancements screen — four Enhancement Dials above the board and the collectors' running total
 	 *  — the "ACTIVE" / "SUPER BONUS" banner screens, the surprise trigger's "SURPRISE!" banner screen
-	 *  and the HUD's ante switch. Absent ⇒ none of them. */
+	 *  and the HUD's ante switch, and the Dial roll screen, whose Dial Roll rolls the Boost and
+	 *  Multiply dials' faces every respin. Absent ⇒ none of them. */
 	enhancements?: true;
 	/** That bonus rolls a text reel over each collector (Game Config `holdAndWin.collectorRoll`): the
 	 *  Collector roll screen, a Collector Roll on the board, and no Boost or Multiply dial, which the
@@ -1175,6 +1176,25 @@ export function holdAndWinReferenceLayout(
 								'Collector roll',
 								'collectorRoll',
 								place({ dx: 0, dy: 0 }),
+								{},
+							),
+						],
+					}),
+				]
+			: []),
+		...(enhancements && !collectorRoll
+			? [
+					modeScene({
+						id: 'dialRoll',
+						name: 'Dial roll',
+						// The strip the Boost and Multiply dials roll on their faces every respin, in this
+						// Dial Roll's look; each dial draws its own, so the handle just sits over the dials.
+						nodes: [
+							instance(
+								'dial-roll',
+								'Dial roll',
+								'dialRoll',
+								placeAround({ dx: 0, dy: -(dialsAbove + 46) }, { dx: 0, dy: -(dialsAbove + 46) }),
 								{},
 							),
 						],

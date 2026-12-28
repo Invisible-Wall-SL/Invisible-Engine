@@ -262,6 +262,7 @@
 	import { stateWheel } from '../game/holdAndWinWheel.svelte';
 	import {
 		collectorsTotal,
+		dialRolling,
 		dialStateValue,
 		enhancementDialLabel,
 		ENHANCEMENT_DIALS,
@@ -387,6 +388,7 @@
 	import RespinCounterPart from './RespinCounterPart.svelte';
 	import EnhancementDialPart from './EnhancementDialPart.svelte';
 	import CollectorRollPart from './CollectorRollPart.svelte';
+	import DialRollPart from './DialRollPart.svelte';
 	import JackpotTilePart from './JackpotTilePart.svelte';
 	import TotalWinBarPart from './TotalWinBarPart.svelte';
 	import LetterTilePart from './LetterTilePart.svelte';
@@ -686,6 +688,7 @@
 		BoardStamp,
 		EnhancementDialPart,
 		CollectorRollPart,
+		DialRollPart,
 	});
 	// The pot meter starts again by itself on a screen restarted in place (`HoldAndWinPot`), so its
 	// author-built skin is not mounted afresh with it.
@@ -924,6 +927,13 @@
 			ENHANCEMENT_DIALS.map((dial) => [
 				`enhancement.${dial}.label`,
 				textSource(() => enhancementDialLabel(dial)),
+			]),
+		),
+		// 1 while the dial's face rolls its strip (a placed Dial Roll, Boost and Multiply only), else 0.
+		...Object.fromEntries(
+			ENHANCEMENT_DIALS.map((dial) => [
+				`enhancement.${dial}.roll`,
+				valueSource(() => (dialRolling(dial) ? 1 : 0)),
 			]),
 		),
 		// 1 while any bonus is on screen — free spins, a Hold and Win respin board or a bonus mode —

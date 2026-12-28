@@ -895,7 +895,13 @@ reported under `modes.<id>.holdAndWin`.
   game start in Flow (see [Flow](flow.md)). A project made with Game Maker's **Lines game:
   collector + enhancements** has it all already.
 
-  **Collector roll** (a collector bonus with enhancements on) turns on a roll for every held
+  **Boost and Multiply values** (shown when the server draws enhancements) lists what a Boost
+  adds (× the bet) and what a Multiply multiplies by (×2–×5), each with a weight. Every respin the
+  Boost and Multiply dials roll through these values and a miss, and stop on what the server
+  dealt. The server owns every hit: the values are what the roll shows, and they pace the test
+  server. Not listed, the dials roll through 1, 3, 6, 10 and ×2–×5.
+
+  **Collector roll** (optional, off by default; a collector bonus with enhancements on) turns on a roll for every held
   collector on every respin: a text reel over it stops on nothing, an **Add** (× the bet, put on
   that collector's total) or a **Multiplier** ×2–×5 (on the cash coins it gathers that respin).
   Each row is one stop with its weight. With it on, the server draws no Boost and no Multiply, and
