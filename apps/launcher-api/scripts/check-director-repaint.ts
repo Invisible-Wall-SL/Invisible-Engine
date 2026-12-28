@@ -86,7 +86,7 @@ check(
 	[
 		refusal(pack, 'CHOOSE A PACK'),
 		refusal(pack, 'Pack button · Hit'),
-		refusal(pack, 'Foil Pack · Pack'),
+		refusal(pack, 'Pack · Pack'),
 		refusal(slot, 'Logo'),
 	],
 	[
