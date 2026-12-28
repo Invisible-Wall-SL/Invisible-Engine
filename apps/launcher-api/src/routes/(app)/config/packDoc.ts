@@ -1,4 +1,5 @@
 import {
+	PACK_CARD_FACTS,
 	PACK_FOILS,
 	PACK_LIMITS,
 	isPackId,
@@ -6,6 +7,7 @@ import {
 	packDraft,
 	type GameConfigDoc,
 	type PackBlock,
+	type PackCardDef,
 	type PackFoil,
 	type PackRarity,
 	type PackTierDef,
@@ -168,9 +170,57 @@ export function renamePackRarity(doc: GameConfigDoc, index: number, id: string):
 	});
 }
 
-/** The opening's values of one rarity, moved to another id, or dropped with none. */
+/** What names one rarity, moved to another id: the cards dealt at it, and the opening's values for it.
+ *  With no other id the cards are dealt at any and the values are dropped. */
 function renameOverrides(draft: Draft, from: string, to?: string): void {
+	for (const card of draft.cards) {
+		if (card.rarity !== from) continue;
+		if (to) card.rarity = to;
+		else delete card.rarity;
+	}
 	const { [from]: own, ...rest } = draft.reveal.rarities ?? {};
 	if (!own) return;
 	draft.reveal = { ...draft.reveal, rarities: to ? { ...rest, [to]: own } : rest };
+}
+
+export type PackCardField = 'name' | 'image' | 'rarity' | (typeof PACK_CARD_FACTS)[number];
+
+/** Change one field of a card. Emptied, a field is removed; the name keeps what it had. */
+export function setPackCard(
+	doc: GameConfigDoc,
+	index: number,
+	field: PackCardField,
+	value: string,
+): void {
+	edit(doc, (draft) => {
+		const card = draft.cards[index];
+		const written = value.trim();
+		if (!card) return;
+		if (written) card[field] = written;
+		else if (field !== 'name') delete card[field];
+	});
+}
+
+/** A new card at the end of the list, of the same card game and set as the one before it. */
+export function addPackCard(doc: GameConfigDoc): void {
+	edit(doc, (draft) => {
+		if (draft.cards.length >= PACK_LIMITS.cardList) return;
+		const { game, set, year, language } = draft.cards[draft.cards.length - 1] ?? {};
+		const card: PackCardDef = {
+			id: freeId(draft.cards, 'card'),
+			name: 'New card',
+			game,
+			set,
+			year,
+			language,
+		};
+		draft.cards.push(card);
+	});
+}
+
+/** Remove a card. With none left, the demo deals a blank card. */
+export function removePackCard(doc: GameConfigDoc, index: number): void {
+	edit(doc, (draft) => {
+		draft.cards.splice(index, 1);
+	});
 }

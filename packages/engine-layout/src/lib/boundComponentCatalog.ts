@@ -259,6 +259,8 @@ export const BOUND_COMPONENT_DEFAULTS: Record<string, BoundComponentDefault> = {
 			heightParam: 'packHeight',
 		},
 	},
+	// Light with no picture of its own.
+	FoilLightPart: {},
 	// The Loading Bar's coded part (also inside Loading / Intro): track, fill and frame stretched to
 	// the bar's size, hung from its top centre, the fill growing left to right with the load.
 	LoadingBar: {

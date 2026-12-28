@@ -200,6 +200,41 @@ export function boundTextOutline(
 }
 
 /**
+ * A text with the owning instance's values in it: `{title} pack` reads the param `title`. A name that
+ * is no param, or has no value, stays as it is written.
+ */
+export function fillTextParams(text: string, params: Record<string, unknown>): string {
+	if (!text.includes('{')) return text;
+	return text.replace(/\{([\w.]+)\}/g, (mark, key: string) => {
+		const value = params[key];
+		return typeof value === 'string' || typeof value === 'number' ? String(value) : mark;
+	});
+}
+
+/** A text style as Pixi takes it: {@link TextStyle.accent} is a tagged style there. */
+export type DrawnTextStyle = Omit<TextStyle, 'accent'> & {
+	tagStyles?: { a: { fill?: number; fontWeight?: TextStyle['fontWeight'] } };
+};
+
+/** The colours a text node takes from its bound params (`style.accent.fill`,
+ *  `style.dropShadow.color`), in the shape Pixi draws. */
+export function drawnTextStyle(
+	{ accent, ...style }: TextStyle,
+	paramBindings: Record<string, string> | undefined,
+	params: Record<string, unknown>,
+): DrawnTextStyle {
+	const out: DrawnTextStyle = style;
+	const glow = resolveBoundValue(paramBindings, 'style.dropShadow.color', params);
+	if (out.dropShadow && typeof glow === 'number')
+		out.dropShadow = { ...out.dropShadow, color: glow };
+	if (accent) {
+		const fill = resolveBoundValue(paramBindings, 'style.accent.fill', params);
+		out.tagStyles = { a: { ...accent, ...(typeof fill === 'number' ? { fill } : {}) } };
+	}
+	return out;
+}
+
+/**
  * The keys of a component's params that drive a FONT — so the editor renders them
  * as a font dropdown (matching a text node's font field) instead of a free-text box.
  * A param is a font when ANY of:

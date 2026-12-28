@@ -848,10 +848,11 @@ its params instead (on the placed instance, or as the defaults of your copy): **
 draws no lines of its own while your copy is on screen. Nodes you add **inside** the Lines part draw
 where the instance is placed, not on the board.
 
-## Foil Card and Foil Pack
+## Foil Card, Foil Pack and Foil Light
 
-Two built-in components that draw a 3D trading card and a sealed foil pack. They play nothing by
-themselves: make your own copy (**⧉ Duplicate**), select its **Card** or **Pack** node and animate
+Three built-in components: a 3D trading card, a sealed foil pack, and the rays and halo to stand
+behind either. They play nothing by
+themselves: make your own copy (**⧉ Duplicate**), select its **Card**, **Pack** or **Light** node and animate
 it in **Animate**, with timelines and a state machine, as any other node.
 
 Beside position, scale, rotation and alpha, the timeline offers these on the node:
@@ -871,6 +872,14 @@ Beside position, scale, rotation and alpha, the timeline offers these on the nod
 | `sliceAt`, `sliceBy`               | a slice the player drags: where it starts, and how far it runs either way  |
 | `cut`                              | how far the cut has run; it finishes a dragged slice from where it stopped |
 | `tear`, `light`                    | the strip flying off, and the light pouring out                            |
+
+On the light: `strength` and `reach` (how bright the rays are, how far they run) and `halo` (the soft
+glow in the middle). Its colour and size are component params.
+
+**A pack with no wrapper art prints itself**, in its **light colour** with the **printed name**, **price**
+and **line** you give it; **print the mystery wrapper** draws the question-mark one. Pick a **wrapper
+art** picture to replace it. A card with no face art shows its name, and **how strong its foil is** (0
+to 1) dims the foil of a plain card.
 
 **A pack the player tears.** Give the component two number inputs, one for where the slice starts and
 one for how far it runs. On a rect over the pack add two listeners: on **down**, **set input from

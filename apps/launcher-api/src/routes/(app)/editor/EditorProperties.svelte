@@ -2199,6 +2199,21 @@
 		markDirty();
 	}
 
+	function toggleAccent(n: LayoutNode, on: boolean): void {
+		if (n.kind !== 'text') return;
+		const s = textStyle(n);
+		if (on) s.accent = s.accent ?? { fill: 0xffc23a };
+		else delete s.accent;
+		markDirty();
+	}
+
+	function setAccentColor(n: LayoutNode, hex: string): void {
+		const value = parseHex(hex);
+		if (n.kind !== 'text' || !n.style?.accent || value === undefined) return;
+		n.style.accent.fill = value;
+		markDirty();
+	}
+
 	function setDropShadowColor(n: LayoutNode, hex: string): void {
 		if (n.kind !== 'text' || !n.style?.dropShadow) return;
 		const value = parseHex(hex);
@@ -6004,6 +6019,53 @@
 			</section>
 
 			<section>
+				<h3>
+					Accent
+					<InfoTip alignEnd
+						>Gives some words another colour: write them between &lt;a&gt; and &lt;/a&gt;, as in
+						&lt;a&gt;EPIC&lt;/a&gt; PACK. Inside a component, {'{title}'} in the text shows the value
+						of the param called title.</InfoTip
+					>
+				</h3>
+				<div class="row">
+					<label class="field check">
+						<input
+							type="checkbox"
+							checked={!!node.style?.accent}
+							onchange={(e) => toggleAccent(node, e.currentTarget.checked)}
+						/>
+						<span>enabled</span>
+					</label>
+				</div>
+				{#if node.style?.accent}
+					<div class="row">
+						<label class="field">
+							<span>color</span>
+							<ColorField
+								value={hexFrom(node.style.accent.fill ?? 0xffffff)}
+								onchange={(hex) => setAccentColor(node, hex)}
+							/>
+						</label>
+						{#if componentMode}
+							<label class="field">
+								<span>color ← param</span>
+								<select
+									value={node.paramBindings?.['style.accent.fill'] ?? ''}
+									onchange={(e) =>
+										setParamBinding(node, 'style.accent.fill', e.currentTarget.value)}
+								>
+									<option value="">(none)</option>
+									{#each paramsForKinds(['color', 'number']) as p (p.key)}
+										<option value={p.key}>{p.key} [{p.kind}]</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
+					</div>
+				{/if}
+			</section>
+
+			<section>
 				<h3>Drop shadow</h3>
 				<div class="row">
 					<label class="field check">
@@ -6024,6 +6086,21 @@
 								onchange={(hex) => setDropShadowColor(node, hex)}
 							/>
 						</label>
+						{#if componentMode}
+							<label class="field">
+								<span>color ← param</span>
+								<select
+									value={node.paramBindings?.['style.dropShadow.color'] ?? ''}
+									onchange={(e) =>
+										setParamBinding(node, 'style.dropShadow.color', e.currentTarget.value)}
+								>
+									<option value="">(none)</option>
+									{#each paramsForKinds(['color', 'number']) as p (p.key)}
+										<option value={p.key}>{p.key} [{p.kind}]</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
 						<label class="field">
 							<span>alpha</span>
 							<input

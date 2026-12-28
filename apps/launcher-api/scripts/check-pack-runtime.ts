@@ -5,7 +5,9 @@
  *  1. THE MECHANIC: a pack config is playable, with no reels, bets, slot session or slot wallet, and
  *     is the only one with `packs`.
  *  2. THE SHOP on the demo: buying takes the price, opening gives the tier's cards, their values and
- *     the won packs add up to the reward, selling pays, keeping collects, a won pack is free.
+ *     the won packs add up to the reward, selling pays, keeping collects, a won pack is free. Several
+ *     packs are bought and opened as one, the player can ask for one card or several, with or without a
+ *     mystery pack, and every card says what its author wrote of it.
  *  3. A REFUSAL IS A SIGNAL and changes nothing: no such pack, too little balance, a pack in hand not
  *     opened, a purchase under way, a server that does not answer.
  *  4. RARITIES ARE THE AUTHOR'S: on a ladder of any length a card's `fromTop` is 0 for the best and its
@@ -60,7 +62,7 @@ const eq = (name: string, got: unknown, want: unknown) =>
 	check(name, JSON.stringify(got) === JSON.stringify(want), `got ${JSON.stringify(got)}`);
 
 const ROOT = resolve(import.meta.dirname, '../../..');
-const FACES = [{ id: 'face', name: 'Face', image: 'face.png' }];
+const FACES = [{ id: 'face', name: 'Face', image: 'face.png', game: 'Our game', year: '2026' }];
 const FIVE: PackBlock = {
 	tiers: [
 		{ id: 'small', name: 'Small', price: 5, color: '#112233', cards: 5 },
@@ -162,6 +164,46 @@ const everySignal: Signal[] = [];
 	driver.open();
 	await driver.buy('small');
 	eq('2. cards nobody chose for are kept on the next purchase', state.collection.length, 7);
+	everySignal.push(...signals);
+}
+
+{
+	const { driver, state, signals, mock } = shop(FIVE, { balance: 1000 });
+	await driver.stock();
+	mock.scenario = 'cardsPack';
+	check('2. three packs are bought together', await driver.buy('small', 3));
+	eq('2. …for three times the price', state.balance, 985);
+	driver.open();
+	eq(
+		'2. …and opened together, each with its cards and its mystery pack',
+		[state.cards.length, state.wonPacks.map((p) => p.tier)],
+		[15, ['big', 'big', 'big']],
+	);
+	eq('2. a card says what a collector reads on it', state.cards[0].facts, {
+		game: 'Our game',
+		year: '2026',
+	});
+	for (const [opening, one, packs] of [
+		['card', true, 0],
+		['cards', false, 0],
+		['cardPack', true, 1],
+	] as const) {
+		mock.scenario = opening;
+		const before = state.wonPacks.length;
+		await driver.buy('small');
+		driver.open();
+		eq(
+			`2. asked for "${opening}"`,
+			[state.cards.length === 1, state.wonPacks.length - before],
+			[one, packs],
+		);
+	}
+	await driver.lookInside();
+	check(
+		"2. what's inside lists a card per rarity, each with its details and a price range",
+		state.contents.length === resolvePack(FIVE).rarities.length &&
+			state.contents.every((c) => c.facts.game === 'Our game' && c.min <= c.max),
+	);
 	everySignal.push(...signals);
 }
 

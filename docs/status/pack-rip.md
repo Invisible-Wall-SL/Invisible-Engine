@@ -19,6 +19,30 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **The original page's look, in pack projects** (2026-12-28). The owner compared a new pack project
+  with the live page: "looks nothing like the one we build stand alone". The starter was rebuilt
+  screen by screen against captures of the page at `?renderer=2d`, wide and tall, with the features asked for
+  the same day. It is 34 components now, and the files are `referenceLayouts/pack.ts` (screens),
+  `packParts.ts` (pack, card, light, words), `packInterface.ts` (tiles, buttons, panels), `packNodes.ts`
+  (shared builders).
+  - **Drawn by the engine**: the page's printed wrapper and card back (`packReveal/print.ts`, shared
+    with `apps/pack-rip`), its light (`PackLight`, the Foil Light part), and two-colour text
+    (`<a>…</a>` with `accent`).
+  - **Several packs**: 1 to 10 on a slider, bought and sliced together. All their cards are then dealt
+    face down and turn over; one pack still reveals each card on its own.
+  - **What's inside**: every card the selected pack can hold, with rarity and price range, worked out from
+    the same demo rewards that deal it.
+  - **Card details**: `PACK_CARD_FACTS` (card game, set, number, year, language, finish, condition,
+    artist), edited in Game Config, shown beside a revealed card, in "What's inside" and in the
+    close-up. The game server's contract carries the same optional fields.
+  - **The Demo button**: random, one card, several cards, or either with a mystery pack. Demo play
+    only; hidden with a game server.
+  - A list item whose component has a **Size** takes that box in a game-fed list too, and is pressed
+    only inside it: a glow around a tile no longer takes its neighbour's press.
+
+  The three seeded cards are the live page's third-party placeholders, and must be replaced before
+  any public release. `pack-play.mjs` plays all of it, wide and tall.
+
 - **The original page's feel, in pack projects** (2026-12-28). The owner made a pack project and
   missed what the page does: one card per pack, no drag to open, a still shop, short packs. What
   changed, all of it usable in any component:
@@ -40,7 +64,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   with a new project. A project cannot take a newer starter yet.
 
 - **The starter opening** (pack-template S3, 2026-12-23): what a new pack project will own, all of it
-  authored content. `engine-layout/pack-starter` holds six screens, six components and one timeline
+  authored content. `engine-layout/pack-starter` holds the screens, the components and one timeline
   per state of their state machines; `engine-flow-v2` `reference/packSeed.ts` is the flow: shop → the
   pack drops in → a drag along its top tears it → each card flies out face down, is teased once per rarity it
   climbs, turns over (a longer turn for the best rarity) and flies off → all of them fly back in a row
@@ -57,10 +81,10 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   cues on the timelines; the slice's sparks and the shop's halo run while shown: `sfx:<name>`, or the effect's own name, which fires the one the component places. An
   effect takes the pack's light or the card's rarity colour. The effects are in `packEffects.ts`; the
   mp3s and the particle sheet are synthesised by `scripts/pack-starter/make-files.mjs`.
-  **Not there yet:** past six cards the second line leaves a landscape screen, and a card's teases all
+  **Not there yet:** a card's teases all
   sound at one pitch (a cue's rate is fixed on its timeline).
 - **Game Maker creates it** (pack-template S4, 2026-12-23): `scaffoldProject` gives a `pack` project
-  its config (`data/gameConfig/pack.json`), all six screens (kept whole: they name no art), the six
+  its config (`data/gameConfig/pack.json`), all its screens (kept whole), its
   components, their timelines, the flow, and its own sounds, particle sheet and effects
   (`packStarterFiles.ts`), so Invisible Sound and FX open on them; the launcher shows it every tool but the slot, arcade and
   card ones. A timeline id is lower case with underscores, because it is stored under its slug. Gate:
@@ -78,7 +102,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   uses too. Gates: `check:pack-runtime` (headless) and `scripts/playtest/pack-play.mjs` (a pack game of
   screens, components and one graph, in a browser). Flow fix it needed: in a For Each set to run at once, each
   iteration now reads the instance IT spawned; they all read the last one's before.
-  **Not there yet:** the runtime is not released (S5), the demo's cards have no pictures, and the Component Editor
+  **Not there yet:** the Component Editor
   has no picker for the values a card is fed.
 - **The pack block** (`game-config` `packGame.ts`, pack-template PK1): the shelf (tiers, prices,
   colours, taglines, wrapper art, demo rewards), the rarity ladder, the card back and mystery-pack

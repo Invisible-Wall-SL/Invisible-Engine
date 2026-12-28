@@ -1,5 +1,7 @@
 import { Assets, Texture } from 'pixi.js';
 
+import { missingFace, paintCardBack, paintMysteryPack, paintPack } from './print';
+
 /** A card face (or any art) fetched at runtime; the host must serve it with CORS headers. */
 export const loadTexture = (src: string): Promise<Texture> => Assets.load<Texture>({ src });
 
@@ -83,3 +85,26 @@ export const placeholderFront = (width: number, height: number, label: string): 
 		g.font = `bold ${Math.round(width * 0.07)}px sans-serif`;
 		g.fillText(label, width * 0.08, height * 0.09, width * 0.84);
 	});
+
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+/** What is printed on a wrapper with no picture of its own. */
+export type PackPrint = {
+	title: string;
+	price: string;
+	tagline: string;
+	light: number;
+	mystery: boolean;
+};
+
+/** A wrapper printed in the pack's own colour, with its name and price; a mystery one hides them. */
+export const printedPack = ({ title, price, tagline, light, mystery }: PackPrint): Texture =>
+	Texture.from(
+		mystery
+			? paintMysteryPack(hex(light), title)
+			: paintPack({ name: title, color: hex(light), price, tagline }),
+	);
+
+export const printedBack = (): Texture => Texture.from(paintCardBack('#d9deea'));
+
+export const printedFront = (name: string): Texture => Texture.from(missingFace(name));

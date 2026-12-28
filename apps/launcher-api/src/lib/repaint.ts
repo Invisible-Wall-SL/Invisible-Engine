@@ -140,7 +140,7 @@ export const tooThin = (width: number, height: number): boolean =>
 	Math.min(width, height) < MIN_SIDE ||
 	Math.max(width, height) / Math.min(width, height) > MAX_REPAINT_RATIO;
 /** Parts whose art is a card or a pack, which the locked Game Config names (ADR-0016 §4). */
-const CONFIG_ART = new Set(['PackRevealPart', 'FoilCardPart', 'FoilPackPart']);
+const CONFIG_ART = new Set(['PackRevealPart', 'FoilCardPart', 'FoilPackPart', 'FoilLightPart']);
 
 type Drawn = Pick<RepaintPiece, 'look' | 'art'> & { box?: { width: number; height: number } };
 type Bindable = LayoutNode & { paramBindings?: Record<string, string> };

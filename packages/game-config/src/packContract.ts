@@ -5,6 +5,8 @@
  * the real one exists.
  */
 
+import type { PackCardFacts } from './packGame';
+
 /** One price tier of pack on the shelf. Amounts are in the currency's units, cents as decimals. */
 export type PackTier = {
 	id: string;
@@ -15,8 +17,9 @@ export type PackTier = {
 	max: number;
 };
 
-/** A card from the database: the face the reveal ends on. */
-export type CardRecord = {
+/** A card from the database: the face the reveal ends on, with what the page tells a collector of it
+ *  (`PACK_CARD_FACTS`), each as it is written. */
+export type CardRecord = PackCardFacts & {
 	id: string;
 	name: string;
 	/** URL of the card face (the backend's CDN). Served with CORS headers: the reveal draws it in WebGL. */
@@ -49,8 +52,17 @@ export type Opening = {
 	fromBonusPack?: string;
 };
 
+/** A card a tier's packs can contain, and what it can be worth there. */
+export type PackContent = Omit<CardRecord, 'value'> & {
+	/** The least and the most it is worth in this tier. */
+	min: number;
+	max: number;
+};
+
 export interface PackRipBackend {
 	tiers(): Promise<PackTier[]>;
+	/** Every card a pack of `tierId` can contain. A backend without it has no "What's inside". */
+	contents?(tierId: string): Promise<PackContent[]>;
 	/** Buy and open a pack of `tierId`, or open the bonus pack `fromBonusPack` (its tier is the server's). */
 	open(request: { tierId: string; fromBonusPack?: string }): Promise<Opening>;
 }

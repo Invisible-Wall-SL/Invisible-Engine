@@ -104,7 +104,7 @@ export interface RepeaterItemSize {
 }
 
 /**
- * A segment's size as a count-mode repeater lays it out: its ROOT box when the def declares both
+ * An item's size as a repeater lays it out: its ROOT box when the def declares both
  * `width` and `height` (the Component Editor's **Size**), measured from its origin right and down;
  * else the union of what it draws (`componentDesignSize`, no textures). A segment drawn only from
  * rigs and text measures nothing without its box, so such segments stack.

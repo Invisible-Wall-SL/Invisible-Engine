@@ -256,6 +256,7 @@ export const PART_NEEDS: Record<string, PartNeeds> = {
 	// Their art is the instance's image params.
 	FoilCardPart: none,
 	FoilPackPart: none,
+	FoilLightPart: none,
 	RespinCellTiles: none,
 	RespinLockedRows: none,
 	LineOverlayPart: none,
