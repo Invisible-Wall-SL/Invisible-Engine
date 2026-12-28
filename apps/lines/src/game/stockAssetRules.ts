@@ -245,6 +245,7 @@ export const PART_NEEDS: Record<string, PartNeeds> = {
 	PotMeter: none,
 	RespinCounterPart: none,
 	EnhancementDialPart: none,
+	CollectorRollPart: none,
 	JackpotTilePart: none,
 	TotalWinBarPart: none,
 	LettersStrip: none,

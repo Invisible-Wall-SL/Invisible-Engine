@@ -56,10 +56,24 @@
  * collector on the board) and `win:<x>` (the base lines pay at least x × the stake, no coin or
  * collector) ({@link parsePartnerForce}).
  *
+ * OUR EXTENSION, not the partner's — the COLLECTOR ROLL (docs/design/hold-and-win-enhancements.md
+ * §6). Their server knows nothing of it and never sends it. It is dealt only when the pacing carries
+ * a `collectorRoll` table (a Game Config's `holdAndWin.collectorRoll`, or `COLLECTOR_ROLL` here);
+ * with none, every answer is what it was. With one: Boost and Multiply are never drawn (the roll
+ * replaces them), and every respin sends one `collectorRoll` event after the coins' `cellPayAmount`
+ * and before any `collect`, an entry per collector held when the respin started:
+ * `{reel, row, kind: "none"}`, `{reel, row, kind: "add", startingPay, add}` (cents; the collector's
+ * total before, and what joins it) or `{reel, row, kind: "multiply", multiplier}` (the cash coins
+ * that collector gathers on this respin count that many times; a jackpot coin counts once). A
+ * multiplier is dealt only on a respin where a cash coin landed. `collect.pay` stays the collector's
+ * new total, the roll included. Forced: `roll:none`, `roll:add`, `roll:x2` … `roll:x5`, one per
+ * collector in board order on the first respin (the last repeats for the collectors after it).
+ *
  * The test server deals a game with it when its Game Config marks the partner's collector game
  * (`holdAndWin.enhancements`; services/test-server/makeMock.mjs). CLI:
  *   node scripts/mock-rgs-server-holdandwin-partner.mjs   PORT=7798 · SEED=… · START_BALANCE=<cents>
  *   · FORCE=<tokens> · DISABLED_OPTIONS=1,2,3 (the operator switching the ante and buys off)
+ *   · COLLECTOR_ROLL=1 (deal the collector roll from {@link DEFAULT_COLLECTOR_ROLL}) or a JSON table
  */
 
 import { createServer } from 'node:http';
@@ -273,6 +287,26 @@ export const DEFAULT_PARTNER_PACING = Object.freeze({
 	},
 });
 
+/**
+ * MOCK PACING ONLY — a collector roll's stops when `COLLECTOR_ROLL=1` asks for one with no table of
+ * its own: the shape of a Game Config's `holdAndWin.collectorRoll` (`add` × the base bet).
+ */
+export const DEFAULT_COLLECTOR_ROLL = Object.freeze({
+	outcomes: [
+		{ kind: 'none', weight: 6 },
+		{ kind: 'add', value: 1, weight: 4 },
+		{ kind: 'multiply', factor: 2, weight: 3 },
+		{ kind: 'add', value: 2, weight: 3 },
+		{ kind: 'multiply', factor: 3, weight: 2 },
+		{ kind: 'add', value: 5, weight: 1 },
+		{ kind: 'multiply', factor: 4, weight: 1 },
+		{ kind: 'multiply', factor: 5, weight: 1 },
+	],
+});
+
+/** The kinds a `roll:<token>` force names: `none`, `add`, or `x<factor>`. */
+const ROLL_FORCE = /^(none|add|x[2-9])$/;
+
 // ---------- forced beats ----------
 
 const FORCE_FLAGS = [
@@ -334,6 +368,12 @@ export function parsePartnerForce(spec) {
 				continue;
 			}
 			force.jackpot = arg;
+		} else if (name === 'roll') {
+			if (!ROLL_FORCE.test(arg ?? '') || extra !== undefined) {
+				errors.push('roll:<stop> takes none, add or x2 … x5');
+				continue;
+			}
+			(force.rolls ??= []).push(arg);
 		} else if (FORCE_FLAGS.includes(name) && arg === undefined) force[name] = true;
 		else errors.push(`unknown force "${token}"`);
 	}
@@ -361,6 +401,10 @@ export function parsePartnerForce(spec) {
 export const flagsOf = (bits) =>
 	Object.fromEntries(ENHANCEMENT_BITS.map((b, i) => [b, bits[i] === '1' ? 1 : 0]));
 const bitsOf = (flags) => ENHANCEMENT_BITS.map((b) => (flags[b] ? '1' : '0')).join('');
+/** The enhancements a collector roll replaces, and a bonus id with their bits off. */
+const ROLLED_KINDS = new Set(['boost', 'multiply']);
+const withoutRolled = (bits) =>
+	bits === FORCE_FIVE_BITS ? bits : bitsOf({ ...flagsOf(bits), boost: 0, multiply: 0 });
 
 // ---------- the engine: one seeded deal, no HTTP ----------
 
@@ -369,6 +413,10 @@ const bitsOf = (flags) => ENHANCEMENT_BITS.map((b) => (flags[b] ? '1' : '0')).jo
  */
 export function createPartnerCollectorEngine(opts = {}) {
 	const pacing = { ...DEFAULT_PARTNER_PACING, ...(opts.pacing ?? {}) };
+	/** OUR EXTENSION: the collector roll's stops; absent ⇒ the partner's game exactly. */
+	const rollTable = pacing.collectorRoll?.outcomes?.some((o) => o.weight > 0)
+		? pacing.collectorRoll
+		: undefined;
 	let state = opts.seed ? hashStr(opts.seed) : Date.now() >>> 0;
 	const rand =
 		opts.rand ??
@@ -609,22 +657,29 @@ export function createPartnerCollectorEngine(opts = {}) {
 		};
 	};
 	/** Every collector in view takes the full value of every coin. Returns what they paid. */
-	const collectAll = (events, collectors, coins, base) => {
-		const gathered = coins.reduce((s, c) => s + coinPay(c.cell.coin, base), 0);
-		if (!gathered || !collectors.length) return 0;
+	const collectAll = (events, collectors, coins, base, timesOf = () => 1) => {
+		const gathered = (times) =>
+			coins.reduce(
+				(s, c) => s + coinPay(c.cell.coin, base) * (isJackpot(c.cell.coin) ? 1 : times),
+				0,
+			);
+		if (!gathered(1) || !collectors.length) return 0;
+		let paid = 0;
 		// `collect.pay` is the collector's NEW total (their real round: 80, then 80 + 40 = 120).
 		for (const { reel, row, cell } of collectors) {
-			cell.collector += gathered;
+			const got = gathered(timesOf(reel, row));
+			cell.collector += got;
+			paid += got;
 			events.push({ event: 'collect', context: { reel, row, pay: cell.collector } });
 		}
-		return gathered * collectors.length;
+		return paid;
 	};
 
 	/** The enhancement set: forced bits, else the draw. Force 5 is its own set. */
 	const drawBits = (superBonus, force) => {
-		if (force?.bits) return force.bits;
+		if (force?.bits) return rollTable ? withoutRolled(force.bits) : force.bits;
 		if (superBonus) return FORCE_FIVE_BITS;
-		const pool = pacing.enhancements.pool;
+		const pool = pacing.enhancements.pool.filter((e) => !rollTable || !ROLLED_KINDS.has(e.kind));
 		const kinds = new Set();
 		const draw = pacing.enhancements.draw;
 		const count =
@@ -632,8 +687,8 @@ export function createPartnerCollectorEngine(opts = {}) {
 		while (kinds.size < count) {
 			kinds.add(weighted(pool.filter((e) => !kinds.has(e.kind))).kind);
 		}
-		if (force?.boostHit) kinds.add('boost');
-		if (force?.multiplyHit) kinds.add('multiply');
+		if (force?.boostHit && !rollTable) kinds.add('boost');
+		if (force?.multiplyHit && !rollTable) kinds.add('multiply');
 		return bitsOf(
 			Object.fromEntries(
 				ENHANCEMENT_BITS.map((b) => [b, b !== 'powerFive' && kinds.has(BIT_KIND[b])]),
@@ -641,6 +696,34 @@ export function createPartnerCollectorEngine(opts = {}) {
 		);
 	};
 	const enhancementOf = (pool, kind) => pool.find((e) => e.kind === kind);
+
+	/**
+	 * OUR EXTENSION: what the collector roll stops on for each collector held as a respin starts, in
+	 * board order. A forced stop (first respin) is taken as named; a drawn multiplier with no cash
+	 * coin to multiply is a blank.
+	 */
+	const rollCollectors = (f, force, cash) => {
+		const forced = f.played === 0 ? force?.rolls : undefined;
+		return [...f.collectors]
+			.sort((a, b) => a.reel - b.reel || a.row - b.row)
+			.map(({ reel, row }, i) => {
+				const token = forced?.[Math.min(i, forced.length - 1)];
+				const drawn = token ? forcedRoll(token) : weighted(rollTable.outcomes);
+				const dud = drawn.kind === 'multiply' && !cash.length;
+				return { reel, row, ...(dud ? { kind: 'none' } : drawn) };
+			});
+	};
+	const forcedRoll = (token) => {
+		if (token === 'none') return { kind: 'none' };
+		if (token === 'add')
+			return (
+				rollTable.outcomes.find((o) => o.kind === 'add' && o.weight > 0) ?? {
+					kind: 'add',
+					value: 1,
+				}
+			);
+		return { kind: 'multiply', factor: Number(token.slice(1)) };
+	};
 
 	/**
 	 * The base spin of a round (`round`: betPerLine, base, option, stripsKey, isBuy, force, win). Adds
@@ -845,7 +928,9 @@ export function createPartnerCollectorEngine(opts = {}) {
 				landed.push(at);
 			}
 		}
-		const wantsCash = (force?.boostHit || force?.multiplyHit) && f.played === 0;
+		const wantsCash =
+			(force?.boostHit || force?.multiplyHit || force?.rolls?.some((t) => t.startsWith('x'))) &&
+			f.played === 0;
 		if (wantsCash && !coinsOf(board).some((c) => !isJackpot(c.cell.coin))) {
 			const at = pick(empty(coinReels));
 			board[at.reel][at.row] = { coin: pick(pacing.coins.cash).value };
@@ -865,7 +950,7 @@ export function createPartnerCollectorEngine(opts = {}) {
 			return { coin: pick(cash), value: weighted(e.values).value };
 		};
 		// Force 5 rolls Boost and Multiply every respin; its bonus id carries only `powerFive`.
-		if (f.flags.boost || f.superBonus) {
+		if (!rollTable && (f.flags.boost || f.superBonus)) {
 			const hit = roll('boost', force?.boostHit);
 			if (hit) {
 				const startingPay = coinPay(hit.coin.cell.coin, base);
@@ -878,7 +963,7 @@ export function createPartnerCollectorEngine(opts = {}) {
 				});
 			} else hits.push({ event: 'boost', context: { boost: 'X' } });
 		}
-		if (f.flags.multiply || f.superBonus) {
+		if (!rollTable && (f.flags.multiply || f.superBonus)) {
 			const hit = roll('multiply', force?.multiplyHit);
 			if (hit) {
 				const startingPay = coinPay(hit.coin.cell.coin, base);
@@ -892,8 +977,30 @@ export function createPartnerCollectorEngine(opts = {}) {
 		flushPays();
 		events.push(...hits);
 
+		const rolls = rollTable ? rollCollectors(f, force, cash) : [];
+		let added = 0;
+		if (rolls.length) {
+			events.push({
+				event: 'collectorRoll',
+				context: rolls.map(({ reel, row, kind, value, factor }) => {
+					if (kind === 'add') {
+						const cell = board[reel][row];
+						const startingPay = cell.collector;
+						cell.collector += value * base;
+						added += value * base;
+						return { reel, row, kind, startingPay, add: value * base };
+					}
+					return kind === 'multiply'
+						? { reel, row, kind, multiplier: factor }
+						: { reel, row, kind };
+				}),
+			});
+		}
+		const timesOf = (reel, row) =>
+			rolls.find((r) => r.reel === reel && r.row === row && r.kind === 'multiply')?.factor ?? 1;
+
 		const collectors = collectorsOf(board);
-		const paid = collectAll(events, collectors, coins, base);
+		const paid = added + collectAll(events, collectors, coins, base, timesOf);
 		if (paid) {
 			round.win += paid;
 			events.push({ event: 'bonusWin', context: { bonus: f.bits, pay: paid, isSpinWin: false } });
@@ -947,8 +1054,20 @@ export function createPartnerCollectorEngine(opts = {}) {
 		},
 	];
 
-	return { pacing, playBase, playRespin, configEvents };
+	return { pacing, playBase, playRespin, configEvents, dealsRoll: Boolean(rollTable) };
 }
+
+/** `COLLECTOR_ROLL=1` (the default table) or a JSON `{outcomes}` → the pacing that deals the roll. */
+const envCollectorRoll = (label) => {
+	const raw = process.env.COLLECTOR_ROLL;
+	if (!raw || raw === '0') return undefined;
+	if (raw === '1') return { collectorRoll: DEFAULT_COLLECTOR_ROLL };
+	try {
+		return { collectorRoll: JSON.parse(raw) };
+	} catch {
+		throw new Error(`[${label}] COLLECTOR_ROLL takes 1 or a JSON {outcomes: […]} table`);
+	}
+};
 
 export function hashStr(s) {
 	let h = 2166136261 >>> 0;
@@ -1008,7 +1127,17 @@ export function createMockRgs(opts = {}) {
 	/** Cents, as the partner's wallet. */
 	const startBalance = Number(opts.startBalance ?? process.env.START_BALANCE ?? 1_000_000);
 	const seed = opts.seed ?? process.env.SEED;
-	const engine = createPartnerCollectorEngine({ seed, pacing: opts.pacing });
+	const engine = createPartnerCollectorEngine({
+		seed,
+		pacing: opts.pacing ?? envCollectorRoll(label),
+	});
+	/** A `roll:<stop>` force is refused where no collector roll is dealt, never ignored. */
+	const parseForce = (spec) => {
+		const parsed = parsePartnerForce(spec);
+		return parsed.force?.rolls && !engine.dealsRoll
+			? { errors: ['roll:<stop> needs a collector roll (Game Config, or COLLECTOR_ROLL=1)'] }
+			: parsed;
+	};
 	const disabled = new Set(
 		(opts.disabledOptions ?? String(process.env.DISABLED_OPTIONS ?? '').split(','))
 			.map((n) => String(n).trim())
@@ -1018,7 +1147,7 @@ export function createMockRgs(opts = {}) {
 	const defaultForce = (() => {
 		const spec = opts.force ?? process.env.FORCE;
 		if (!spec) return null;
-		const parsed = parsePartnerForce(spec);
+		const parsed = parseForce(spec);
 		if (parsed.errors) throw new Error(`[${label}] FORCE: ${parsed.errors.join('; ')}`);
 		return parsed.force;
 	})();
@@ -1181,7 +1310,7 @@ export function createMockRgs(opts = {}) {
 					const context = a.context;
 					if (typeof context === 'string' && context.startsWith('force:')) {
 						if (!allowForce) return fail('forcing is off on this mock', 101);
-						const parsed = parsePartnerForce(context.slice('force:'.length));
+						const parsed = parseForce(context.slice('force:'.length));
 						if (parsed.errors) return fail(`force: ${parsed.errors.join('; ')}`, 101);
 						round.force = parsed.force;
 					} else if (session.force) {
@@ -1242,7 +1371,7 @@ export function createMockRgs(opts = {}) {
 			session.force = null;
 			return sendJson(req, res, 200, { ok: true, sid, force: null });
 		}
-		const parsed = parsePartnerForce(spec);
+		const parsed = parseForce(spec);
 		if (parsed.errors) return sendJson(req, res, 400, { ok: false, errors: parsed.errors });
 		session.force = parsed.force;
 		session.forceSpec = spec;
@@ -1263,6 +1392,15 @@ export function createMockRgs(opts = {}) {
 			['Specials', 'enhancements:00001', 'Extra respins'],
 			['Specials', 'twoCollectors', 'Two collectors'],
 			['Specials', `enhancements:${FORCE_FIVE_BITS}`, 'Force 5'],
+			...(engine.dealsRoll
+				? [
+						['Specials', 'roll:add', 'Collector roll: add'],
+						['Specials', 'roll:x2', 'Collector roll: ×2'],
+						['Specials', 'roll:x5', 'Collector roll: ×5'],
+						['Specials', 'roll:none', 'Collector roll: blank'],
+						['Specials', 'twoCollectors,roll:add,roll:x5', 'Collector roll: two collectors'],
+					]
+				: []),
 			...Object.keys(PARTNER_GAME.jackpots).map((t) => [
 				'Jackpots',
 				`jackpot:${t}`,
@@ -1277,7 +1415,7 @@ export function createMockRgs(opts = {}) {
 			).map((e) => [e.group, e.spec, e.label, e.symbol]),
 			...winEntries().map((e) => [e.group, e.spec, e.label]),
 		]
-			.filter(([, spec]) => !parsePartnerForce(spec).errors)
+			.filter(([, spec]) => !parseForce(spec).errors)
 			.map(([group, spec, label, symbol]) => ({
 				spec,
 				label,
@@ -1329,7 +1467,7 @@ export function createMockRgs(opts = {}) {
 		return sendJson(req, res, 404, { error: 'not found' });
 	};
 
-	return { handle, sessions, startBalance, seed, parseForce: parsePartnerForce };
+	return { handle, sessions, startBalance, seed, parseForce };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

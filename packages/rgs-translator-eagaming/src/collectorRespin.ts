@@ -20,6 +20,11 @@
  * - each respin: its dealt board, `coinsLand`, the `boost` / `multiplier` hits (`enhancementHit`) or
  *   X misses (`enhancementMiss`) in the wire's order, a `coinCollect` per collector, the coins
  *   cleared, `respinUpdate` from `playedBonusSpin` (`retrigger` resets), and the snapshot.
+ * - OUR EXTENSION, never the partner's: a respin's `collectorRoll` (a text reel over each held
+ *   collector; our mock deals it from a Game Config's `holdAndWin.collectorRoll`) → `collectorRollSpin`
+ *   ahead of the respin's board and `collectorRoll` after it, before the coins land: an `add` joins
+ *   its collector's total there, and a `multiply` multiplies the cash coins in that collector's
+ *   `coinCollect`. A round without the event gets neither, so nothing is ever rolled on the client.
  * - the bonus board's rows: the wire numbers the rows an Expand opened first; ours keep the base
  *   rows' index and number the opened ones after them (see `seatRowShift`).
  * - the last respin → `holdAndWinEnd` (the feature pays the sum of the collectors), then the
@@ -105,6 +110,13 @@ export const readCollectorRespinConfig = (
 };
 
 type Position = { reel: number; row: number };
+/** A collector roll's stop, in our wire's units (× the base total bet). */
+type Roll = Position &
+	(
+		| { kind: 'none' }
+		| { kind: 'add'; value: number; from: number; to: number }
+		| { kind: 'multiply'; factor: number }
+	);
 type WireCell = Position & { symbol: string; value?: number; jackpot?: string };
 
 const ENHANCEMENT_FLAGS = [
@@ -267,6 +279,8 @@ export const normalizeCollectorRespin = (
 		pays: (Position & { pay: number; value: unknown })[];
 		collects: (Position & { pay: number })[];
 		hits: WireEvent[];
+		/** Our extension: the respin's `collectorRoll` entries, as sent. */
+		rolls?: Ctx[];
 		trigger?: Ctx;
 		awarded?: unknown;
 		enter?: Ctx;
@@ -325,17 +339,33 @@ export const normalizeCollectorRespin = (
 	};
 
 	/** Each collector's `collect`, with its value read off the board after the collect. */
-	const collectsOf = (seg: Segment, before: WireCell[], after: string[][] | undefined) => {
+	const collectsOf = (
+		seg: Segment,
+		before: WireCell[],
+		after: string[][] | undefined,
+		rolls: Roll[] = [],
+	) => {
 		const board = seg.dealt ?? seg.final ?? [];
 		const coins = coinsCollected(seg, board);
 		return {
 			coins,
 			events: seg.collects.flatMap((c) => {
-				const was = before.find((h) => h.reel === c.reel && h.row === c.row) ?? {
+				const held = before.find((h) => h.reel === c.reel && h.row === c.row) ?? {
 					reel: c.reel,
 					row: c.row,
 					symbol: COLLECT,
 				};
+				const roll = rolls.find((r) => r.reel === c.reel && r.row === c.row);
+				const was = roll?.kind === 'add' ? { ...held, value: roll.to } : held;
+				// A rolled multiplier counts this collector's cash coins that many times; a jackpot
+				// coin counts once.
+				const factor = roll?.kind === 'multiply' ? roll.factor : 1;
+				const gathered =
+					factor === 1
+						? coins
+						: coins.map((coin) =>
+								coin.jackpot !== undefined ? coin : { ...coin, amount: coin.amount * factor },
+							);
 				// `collect.pay` is the collector's NEW total (the partner, 2026-11-13), as its
 				// `COLLECT_<cents>` on the board after the collect reads.
 				const afterCents = totalCents(at(after, c)) ?? c.pay;
@@ -345,7 +375,7 @@ export const normalizeCollectorRespin = (
 						context: {
 							collector: was,
 							level: 1,
-							cells: coins,
+							cells: gathered,
 							value: round6(afterCents / base),
 						},
 					},
@@ -354,10 +384,41 @@ export const normalizeCollectorRespin = (
 		};
 	};
 
+	/** A respin's roll entries → ours, for the collectors held as it started; anything else is
+	 *  dropped, so a malformed entry rolls nothing. */
+	const rollsOf = (seg: Segment): Roll[] =>
+		(seg.rolls ?? []).flatMap((r): Roll[] => {
+			if (typeof r.reel !== 'number' || typeof r.row !== 'number' || base <= 0) return [];
+			const at = { reel: r.reel, row: ourRow(r.row) };
+			if (!collectors.some((c) => c.reel === at.reel && c.row === at.row)) return [];
+			if (r.kind === 'none') return [{ ...at, kind: 'none' }];
+			if (r.kind === 'add' && typeof r.add === 'number' && r.add > 0) {
+				const from = typeof r.startingPay === 'number' ? r.startingPay : 0;
+				return [
+					{
+						...at,
+						kind: 'add',
+						value: round6(r.add / base),
+						from: round6(from / base),
+						to: round6((from + r.add) / base),
+					},
+				];
+			}
+			if (r.kind === 'multiply' && typeof r.multiplier === 'number' && r.multiplier > 1)
+				return [{ ...at, kind: 'multiply', factor: r.multiplier }];
+			return [];
+		});
+
 	const flush = (seg: Segment) => {
 		out.push(...seg.head);
 		const board = seg.dealt ?? seg.final;
 		const after = seg.collected ?? seg.final ?? board;
+		const rolls = inBonus ? rollsOf(seg) : [];
+		if (rolls.length)
+			out.push({
+				event: 'collectorRollSpin',
+				context: { cells: rolls.map(({ reel, row }) => ({ reel, row })) },
+			});
 		if (board) out.push({ event: 'playedSpin', context: boardOf(board) });
 
 		if (!inBonus) {
@@ -452,10 +513,11 @@ export const normalizeCollectorRespin = (
 					(c) => !held.has(`${c.reel}:${c.row}`),
 				)
 			: [];
+		if (rolls.length) out.push({ event: 'collectorRoll', context: { rolls } });
 		if (landed.length) out.push({ event: 'coinsLand', context: { cells: landed } });
 		out.push(...seg.hits);
 		const before = [...collectors, ...landed.filter((c) => c.symbol === COLLECT)];
-		const { coins, events: collected } = collectsOf(seg, before, after);
+		const { coins, events: collected } = collectsOf(seg, before, after, rolls);
 		out.push(...collected, ...jackpotWins(coins, 'collect'));
 		if (collected.length && coins.length)
 			out.push({
@@ -578,6 +640,9 @@ export const normalizeCollectorRespin = (
 				}
 				break;
 			}
+			case 'collectorRoll':
+				if (Array.isArray(e.context)) seg.rolls = e.context as Ctx[];
+				break;
 			case 'bonusWin':
 				if (!inBonus && typeof ctx.pay === 'number') seg.bonusWin = ctx.pay;
 				break;

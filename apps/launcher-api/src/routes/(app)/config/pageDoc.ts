@@ -1,4 +1,5 @@
 import {
+	COLLECTOR_ROLL_MIN_FACTOR,
 	configSectionsOf,
 	gameTypeForMode,
 	migrateLegacyBonus,
@@ -15,6 +16,7 @@ import {
 	withSlide,
 	withTouchSchemes,
 	withZoneArt,
+	type CollectorRollOutcome,
 	type GameConfigDoc,
 	type GameConfigIssue,
 	type HoldAndWinGame,
@@ -230,6 +232,41 @@ export const setOpenStagger = (rules: HoldAndWinGame, ms: number): void => {
 export const setEnhancements = (rules: HoldAndWinGame, on: boolean): void => {
 	if (on) rules.enhancements = true;
 	else delete rules.enhancements;
+};
+
+/** The stops a collector roll starts with when it is switched on: a blank, two adds and ×2 to ×5. */
+const STARTER_COLLECTOR_ROLL: CollectorRollOutcome[] = [
+	{ kind: 'none', weight: 6 },
+	{ kind: 'add', value: 1, weight: 4 },
+	{ kind: 'multiply', factor: 2, weight: 3 },
+	{ kind: 'add', value: 2, weight: 3 },
+	{ kind: 'multiply', factor: 3, weight: 2 },
+	{ kind: 'multiply', factor: 4, weight: 1 },
+	{ kind: 'multiply', factor: 5, weight: 1 },
+];
+
+/** Switch a respin mode's collector roll on (with the starter stops) or off, in place. Off deletes
+ *  the key, so the rules read as a project that never had one. */
+export const setCollectorRoll = (rules: HoldAndWinGame, on: boolean): void => {
+	if (on) rules.collectorRoll = { outcomes: structuredClone(STARTER_COLLECTOR_ROLL) };
+	else delete rules.collectorRoll;
+};
+
+/** Change what stop `index` of a collector roll is, keeping its weight. */
+export const setCollectorRollKind = (
+	rules: HoldAndWinGame,
+	index: number,
+	kind: CollectorRollOutcome['kind'],
+): void => {
+	const outcomes = rules.collectorRoll?.outcomes;
+	if (!outcomes?.[index]) return;
+	const { weight } = outcomes[index];
+	outcomes[index] =
+		kind === 'add'
+			? { kind, value: 1, weight }
+			: kind === 'multiply'
+				? { kind, factor: COLLECTOR_ROLL_MIN_FACTOR, weight }
+				: { kind: 'none', weight };
 };
 
 /** The strip sets as wide as the base grid: every one but a spins mode's on a grid of its own

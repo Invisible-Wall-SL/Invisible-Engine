@@ -892,6 +892,26 @@ const HOLD_AND_WIN_SIGNALS: EngineSignalEntry[] = [
 			note: 'The super bonus opened: every enhancement is on.',
 		},
 		{
+			key: 'collectorRollStart',
+			label: 'Collector roll — start',
+			note: 'The text reels over the collectors start spinning with a respin.',
+		},
+		{
+			key: 'collectorRollStop',
+			label: 'Collector roll — stop',
+			note: 'A collector’s reel rests on what the server dealt it (once per collector).',
+		},
+		{
+			key: 'collectorRollHit',
+			label: 'Collector roll — hit',
+			note: 'A collector’s reel stopped on an add or a multiplier.',
+		},
+		{
+			key: 'collectorRollMiss',
+			label: 'Collector roll — miss',
+			note: 'A collector’s reel stopped on a blank.',
+		},
+		{
 			key: 'featureTopUp',
 			label: 'Surprise top-up',
 			note: 'A surprise trigger: the coins and collectors the server added drop onto the base board.',

@@ -26,14 +26,14 @@ const bundled = await esbuild.build({
 		contents: [
 			`export { getFullSceneSet, holdAndWinReferenceLayout, HOLD_AND_WIN_BOARD, HOLD_AND_WIN_HOTFIRE_BOARD, addOnSceneIds, mergeMissingScreens } from '../src/lib/referenceLayouts/index.ts';`,
 			`export { getTemplate } from '../src/lib/templates/index.ts';`,
-			`export { BUILTIN_COMPONENTS, CELL_TILE_SIZE, LOCKED_PLATE_INSET, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
+			`export { BUILTIN_COMPONENTS, CELL_TILE_SIZE, COLLECTOR_ROLL_DEFAULTS, LOCKED_PLATE_INSET, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
 			`export { BUILTIN_LIBRARY_COMPONENTS } from '../src/lib/builtinLibrary.ts';`,
 			`export { isComponentMounted, sceneMountKey, trackComponentMount } from '../src/lib/mountedComponents.ts';`,
 			`export { reserveExpandingBoard, expandingBoardReserved, expandingBoardLiftRows } from '../src/lib/referenceLayouts/holdAndWin.ts';`,
 			`export { addedRowSeat } from '../../game-config/src/holdAndWin.ts';`,
 			`export { DEFAULT_INACTIVE_OVERLAY } from '../../game-config/src/coinBoard.ts';`,
 			`export { resolveReelGridFromNode } from '../src/lib/reelGrid.ts';`,
-			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, HOLD_AND_WIN_PIECE_SCREENS, SELF_MOUNTED_BANNER_SCREENS, bannerScreenShows, isSelfMountedBannerScreen, withRemovedScreen } from '../src/lib/holdAndWinBanners.ts';`,
+			`export { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SCREENS, HOLD_AND_WIN_BANNER_SHOW_SOURCES, HOLD_AND_WIN_PIECE_SCREENS, SELF_MOUNTED_BANNER_SCREENS, STAMP_PLACER_SCREENS, bannerScreenShows, isSelfMountedBannerScreen, missingHoldAndWinScreens, withRemovedScreen } from '../src/lib/holdAndWinBanners.ts';`,
 			`export { engineOwnedOnly } from '../src/lib/engineOwnedOnly.ts';`,
 		].join('\n'),
 		resolveDir: HERE,
@@ -260,6 +260,63 @@ assert(
 		JSON.stringify(dials.map((n) => n.bind.props.kind)) ===
 			JSON.stringify(['extraRow', 'boost', 'multiply', 'extraRespins']),
 		'the Enhancements screen places the four dials, Expand to Respin',
+	);
+	// A collector roll (Game Config `holdAndWin.collectorRoll`) adds its own screen and replaces the
+	// Boost and Multiply dials; without the option nothing of it is in any set.
+	const rolled = mod.getFullSceneSet('holdAndWin', { enhancements: true, collectorRoll: true });
+	const rolledById = new Map(rolled.scenes.map((scene) => [scene.id, scene]));
+	for (const set of [doc, enhanced]) {
+		assert(
+			!set.scenes.some((scene) => scene.id === 'collectorRoll') &&
+				!JSON.stringify(set).includes('"collectorRoll"'),
+			'no Collector roll screen or component without the collectorRoll option',
+		);
+	}
+	const rollScreen = rolledById.get('collectorRoll');
+	assert(
+		rollScreen?.role === 'mode' && rollScreen.modeId === 'holdAndWin',
+		'the Collector roll screen is a holdAndWin mode screen',
+	);
+	assert(
+		JSON.stringify(instancesIn(rollScreen).map((n) => n.componentId)) === '["collectorRoll"]',
+		'the Collector roll screen places one Collector Roll',
+	);
+	const rolledDials = rolledById
+		.get('enhancements')
+		.nodes.filter((n) => n.bind?.component === 'EnhancementDialPart');
+	assert(
+		JSON.stringify(rolledDials.map((n) => n.bind.props.kind)) ===
+			JSON.stringify(['extraRow', 'extraRespins']),
+		'under a collector roll the Enhancements screen places Expand and Respin only',
+	);
+	assert(
+		rolledDials[0].x + rolledDials[1].x === dials[0].x + dials[3].x,
+		'the two dials stay centred where the four were',
+	);
+	assert(
+		rolled.scenes.length === enhanced.scenes.length + 1 &&
+			JSON.stringify(
+				rolled.scenes.filter((s) => !['collectorRoll', 'enhancements'].includes(s.id)),
+			) === JSON.stringify(enhanced.scenes.filter((s) => s.id !== 'enhancements')),
+		'the collectorRoll option changes only its own screen and the dials',
+	);
+	const rollDef = mod.BUILTIN_COMPONENTS.find((d) => d.id === 'collectorRoll');
+	assert(
+		rollDef?.capability === 'holdAndWin' &&
+			rollDef.root.children[0].bind.component === 'CollectorRollPart' &&
+			JSON.stringify(rollDef.params.map((p) => p.key)) ===
+				JSON.stringify(Object.keys(mod.COLLECTOR_ROLL_DEFAULTS)) &&
+			rollDef.params.every((p) => p.default === mod.COLLECTOR_ROLL_DEFAULTS[p.key]),
+		'the Collector Roll is a Hold and Win component whose params are its look',
+	);
+	assert(
+		mod.STAMP_PLACER_SCREENS.includes('collectorRoll') &&
+			mod
+				.missingHoldAndWinScreens(rolled.scenes, enhanced.scenes, [])
+				.map((scene) => scene.id)
+				.join() === 'collectorRoll' &&
+			mod.missingHoldAndWinScreens(rolled.scenes, enhanced.scenes, ['collectorRoll']).length === 0,
+		'the game mounts the Collector roll screen itself, and Add to layout offers it until deleted',
 	);
 	// Each dial is the coded one drawn exactly: a group per state, shown while its state value is
 	// that state's index, with the coded plate and label, and on a miss the red X.
@@ -509,6 +566,7 @@ const GATED = [
 	'cellTile',
 	'lineOverlay',
 	'enhancementDial',
+	'collectorRoll',
 	'flightLabel',
 	'lineMultiples',
 	'lineMultiple',

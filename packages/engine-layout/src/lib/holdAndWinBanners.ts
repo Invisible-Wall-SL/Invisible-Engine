@@ -121,7 +121,8 @@ export const isSelfMountedBannerScreen = (scene: { id: string; modeId?: string }
 /**
  * The Hold and Win pieces only a Scene Editor screen draws, by the template screen that places
  * each: the respin counter, the column letters, the wheel, the locked cells' plate and
- * the flights' "+N" label (mode screens), the enhancement dials and the pots (base screens), and a
+ * the flights' "+N" label and a collector roll's text reel (mode screens), the enhancement dials and
+ * the pots (base screens), and a
  * coin board's line overlay, ×N marks, inactive cells and lines selector (its base screens).
  */
 export const HOLD_AND_WIN_PIECE_SCREENS = {
@@ -132,6 +133,7 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 	wheel: 'wheel',
 	lockedRows: 'lockedRows',
 	flightLabels: 'flightLabels',
+	collectorRoll: 'collectorRoll',
 	lineOverlay: 'respinBoard',
 	lineMultiples: 'lineMultiples',
 	inactiveCells: 'inactiveCells',
@@ -140,13 +142,15 @@ export const HOLD_AND_WIN_PIECE_SCREENS = {
 
 /**
  * The piece screens that only PLACE a piece the board stamps cell by cell (a Locked Row, Line
- * Multiples, Inactive Cells, Flight Labels): their placers draw nothing where they stand. The game
+ * Multiples, Inactive Cells, Flight Labels, a Collector Roll): their placers draw nothing where they
+ * stand. The game
  * mounts them itself, like the self-mounted banner screens, so a component an author points one at
  * draws in play with no flow wiring; a flow that shows one owns it.
  */
 export const STAMP_PLACER_SCREENS: readonly string[] = [
 	HOLD_AND_WIN_PIECE_SCREENS.lockedRows,
 	HOLD_AND_WIN_PIECE_SCREENS.flightLabels,
+	HOLD_AND_WIN_PIECE_SCREENS.collectorRoll,
 	HOLD_AND_WIN_PIECE_SCREENS.lineMultiples,
 	HOLD_AND_WIN_PIECE_SCREENS.inactiveCells,
 ];

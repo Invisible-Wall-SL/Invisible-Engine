@@ -386,6 +386,7 @@
 	import PotMeter from './PotMeter.svelte';
 	import RespinCounterPart from './RespinCounterPart.svelte';
 	import EnhancementDialPart from './EnhancementDialPart.svelte';
+	import CollectorRollPart from './CollectorRollPart.svelte';
 	import JackpotTilePart from './JackpotTilePart.svelte';
 	import TotalWinBarPart from './TotalWinBarPart.svelte';
 	import LetterTilePart from './LetterTilePart.svelte';
@@ -686,6 +687,7 @@
 		LineOverlayPart,
 		BoardStamp,
 		EnhancementDialPart,
+		CollectorRollPart,
 	});
 	// The pot meter starts again by itself on a screen restarted in place (`HoldAndWinPot`), so its
 	// author-built skin is not mounted afresh with it.

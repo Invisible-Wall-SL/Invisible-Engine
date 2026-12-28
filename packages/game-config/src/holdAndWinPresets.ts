@@ -580,7 +580,9 @@ export const HOLD_AND_WIN_COIN_BOARD_TEMPLATE: RawGameConfig = {
  * (`docs/design/hold-and-win-enhancements.md` §3.5): the shape of the partner's collector bonus
  * game (Getting Hot, partner game 8). 5×3 and 5 lines; coins land on reels 1, 2, 4 and 5 and the
  * collector on reel 3, which collects in the base game; in the respins only the collectors stick,
- * and the server draws the enhancements (`holdAndWin.enhancements`). Bet modes are keyed by the
+ * and the server draws the enhancements (`holdAndWin.enhancements`); a collector roll
+ * (`holdAndWin.collectorRoll`) spins over each collector every respin, in place of the partner's
+ * Boost and Multiply. Bet modes are keyed by the
  * partner's option names, so the facade sends their index: an ante switch and two buys, each
  * refusable. Titles are ours.
  *
@@ -715,6 +717,20 @@ export const HOLD_AND_WIN_ENHANCEMENTS_TEMPLATE: RawGameConfig = {
 		applyOrder: ['collector'],
 		activeModifiers: { atEntry: ['collector'], fromTriggeringSpecials: false },
 		enhancements: true,
+		// The collector roll, in the order its reel shows the stops (the owner, 2026-12-28): a blank,
+		// adds and ×2 to ×5. The weights are mock pacing.
+		collectorRoll: {
+			outcomes: [
+				{ kind: 'none', weight: 6 },
+				{ kind: 'add', value: 1, weight: 4 },
+				{ kind: 'multiply', factor: 2, weight: 3 },
+				{ kind: 'add', value: 2, weight: 3 },
+				{ kind: 'multiply', factor: 3, weight: 2 },
+				{ kind: 'add', value: 5, weight: 1 },
+				{ kind: 'multiply', factor: 4, weight: 1 },
+				{ kind: 'multiply', factor: 5, weight: 1 },
+			],
+		},
 		// Getting Hot adds Expand's row and both of Force 5's on top of the board (the owner and the
 		// partner, 2026-11-13); /config changes it.
 		addRowsAt: 'above',

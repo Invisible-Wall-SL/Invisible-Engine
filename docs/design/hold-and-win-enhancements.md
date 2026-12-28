@@ -261,6 +261,69 @@ rates, and per-bet-mode strips are the partner server's. They stay in the plan o
 (14d). The `run` / `chance` triggers and `featureTopUp` matter to the client only if their server
 sends something for them; the capture never showed a top-up event, so 14a records what it finds.
 
+## 6. Collector roll (2026-12-28)
+
+Owner: the collector bonus "is still acting like the Force 5 example. We need a multiplier and an
+ADD, random, picked up during a spin, with extra text spinning on top of the special bonus symbol
+that stops on the actual add or multiplier, from 0 to ×5."
+
+**The rule.** On every respin each collector held when the respin starts rolls once. The roll is one
+of: nothing; an **add** of N × the base bet, put on that collector's total (also on a respin that
+lands no coin); a **multiplier** ×2…×5 on the cash coins that collector gathers on this respin. A
+jackpot coin counts once, as Boost and Multiply never touched one. A collector that lands on this
+respin does not roll until the next. A multiplier is dealt only on a respin that lands a cash coin;
+drawn on a quiet respin, it lands as nothing.
+
+**It replaces Boost and Multiply.** With a roll table the server draws neither, and the reference
+template places only the Expand and Respin dials. Expand, Respin and Force 5 are unchanged. The
+client still plays a `boostHit` / `multiplyHit` a server sends.
+
+**Config** — `holdAndWin.collectorRoll`, sparse (absent = no roll, and config, wire, mock and
+pixels are what they were):
+
+```ts
+collectorRoll?: {
+	outcomes: (
+		| { kind: 'none'; weight: number }
+		| { kind: 'add'; value: number; weight: number } // × base bet
+		| { kind: 'multiply'; factor: number; weight: number } // integer 2..5
+	)[];
+};
+```
+
+Validation: needs `stickiness: 'collectorsOnly'`, a collector special and `enhancements: true`
+(today only the partner-wire mock deals it; lift the last when our own mock does); factors are
+integers 2–5; a stop listed twice is an error; a table of blanks only is a warning. The table is
+math: Game Config owns it, the starter values in `HOLD_AND_WIN_ENHANCEMENTS_TEMPLATE` are a
+placeholder for the owner to set.
+
+**Wire.** `collectorRoll` on the partner's collector-respin wire is OUR extension, not theirs
+(`scripts/mock-rgs-server-holdandwin-partner.mjs` header): per held collector
+`{reel, row, kind: 'none'}`, `{…, kind: 'add', startingPay, add}` (cents) or
+`{…, kind: 'multiply', multiplier}`, after the respin's `cellPayAmount`s and before its `collect`s.
+`collect.pay` and `bonusWin` include it. The facade turns it into two events above the seam:
+`collectorRollSpin {cells}` before the respin's board (it names no outcome) and
+`collectorRoll {rolls}` after the board and before `coinsLand`. An add is `{value, from, to}`; a
+multiplier is already inside that collector's `coinCollect` amounts. A respin whose server sends no
+`collectorRoll` gets neither event: the client never invents an outcome, and adds no money.
+
+**Presentation.** Drawn only from the layout: the **Collector Roll** built-in component
+(`COLLECTOR_ROLL_COMPONENT`; params font, size, three fills, stroke, offset from the collector,
+strip speed, plate) on the **Collector roll** mode screen, which the reference template places for
+a config with a roll and **Add to layout** offers otherwise. With none placed nothing draws and
+every beat keeps its timing. Each collector gets a masked one-label window; the strip runs while
+the board spins (labels stretch and thin with speed), then stops one collector at a time (320 ms
+apart) with a small overshoot on the dealt stop. An add pops in its fill and the collector's label
+counts up; a multiplier pops and stays up until that collector's coins have arrived multiplied; a
+blank dims and fades. Labels are Win Text's `boostHit` ("+{amount}") and `multiplyHit`
+("×{count}"). Flow: beats `spinCollectorRoll` / `stopCollectorRoll`, cues `collectorRollStart`,
+`collectorRollStop`, `collectorRollHit`, `collectorRollMiss`. Forces: `roll:none`, `roll:add`,
+`roll:x2`…`roll:x5`, one per collector in order, on the first respin.
+
+**Open.** Our own-wire mock does not deal the roll. A blank stop reads as an empty window (no
+"0" label; it would be a Win Text line). A resume mid-feature shows a reel from the next respin.
+The partner has not seen this event: it needs their agreement before a real server deals it.
+
 ## 5. Open questions
 
 Answered by the 2026-11-09 capture: adjacent reels anywhere (not only from reel 1); the collector

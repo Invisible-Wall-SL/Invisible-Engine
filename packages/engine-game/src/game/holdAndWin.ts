@@ -50,6 +50,19 @@ export type HoldAndWinCause =
 export type HoldAndWinEnhancement =
 	'extraRow' | 'boost' | 'multiply' | 'extraRespins' | 'superBonus';
 
+/**
+ * What a COLLECTOR ROLL stopped on for one held collector (`docs/design/hold-and-win-enhancements.md`
+ * §6): `none` — a blank; `add` — `value` (× total bet) joined its total, `from` → `to`; `multiply` —
+ * the cash coins it gathers on this respin count `factor` times (the `coinCollect` that follows
+ * carries the multiplied amounts).
+ */
+export type HoldAndWinCollectorRoll = Position &
+	(
+		| { kind: 'none' }
+		| { kind: 'add'; value: number; from: number; to: number }
+		| { kind: 'multiply'; factor: number }
+	);
+
 /** Where a jackpot came from. `banked` sources add money; the rest present money already counted. */
 export type HoldAndWinJackpotSource =
 	'coin' | 'collect' | 'column' | 'instantCollect' | 'wheel' | 'letters' | 'fullBoard' | 'row';
@@ -207,6 +220,14 @@ export type HoldAndWinEventFields = {
 	enhancementHit: { kind: 'boost' | 'multiply'; by: number; cells: HoldAndWinCoinChange[] };
 	/** A `boost` or `multiply` enhancement missed this respin (its indicator shows the X). */
 	enhancementMiss: { kind: 'boost' | 'multiply' };
+	/**
+	 * A collector roll starts: the text reel over each of these held collectors spins with the
+	 * respin that follows. Sent only for a respin whose `collectorRoll` the server dealt.
+	 */
+	collectorRollSpin: { cells: Position[] };
+	/** The collector roll stops, after the respin's board landed and before any collect: what the
+	 *  server dealt each collector. An `add` is in the collector's value from here on. */
+	collectorRoll: { rolls: HoldAndWinCollectorRoll[] };
 	specialBecomesCoin: HoldAndWinCell & { from: SymbolName };
 	coinCollect: {
 		collector: HoldAndWinCell;
@@ -271,6 +292,8 @@ const HOLD_AND_WIN_EVENT_TYPES: Record<HoldAndWinEventType, true> = {
 	coinBoost: true,
 	enhancementHit: true,
 	enhancementMiss: true,
+	collectorRollSpin: true,
+	collectorRoll: true,
 	specialBecomesCoin: true,
 	coinCollect: true,
 	cellsCleared: true,
@@ -454,6 +477,18 @@ export const applyHoldAndWinEvent = (
 		case 'coinBoost':
 		case 'enhancementHit':
 			return { ...state, cells: withChanges(state.cells, event.cells) };
+		case 'collectorRoll':
+			return {
+				...state,
+				cells: withChanges(
+					state.cells,
+					event.rolls.flatMap((roll) =>
+						roll.kind === 'add'
+							? [{ reel: roll.reel, row: roll.row, from: roll.from, to: roll.to }]
+							: [],
+					),
+				),
+			};
 		case 'respinsAdded':
 			return { ...state, left: event.left, start: event.total };
 		case 'coinUpgrade':
@@ -512,6 +547,7 @@ export const applyHoldAndWinEvent = (
 		case 'featureTopUp':
 		case 'respinReveal':
 		case 'enhancementMiss':
+		case 'collectorRollSpin':
 			return state;
 	}
 };

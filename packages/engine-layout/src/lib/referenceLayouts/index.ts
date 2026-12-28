@@ -230,6 +230,7 @@ const laidOutFor = (
 				...(options.jackpotBar === false ? { jackpotBar: false } : {}),
 				...(options.coinBoard ? { coinBoard: true } : {}),
 				...(options.enhancements ? { enhancements: true } : {}),
+				...(options.collectorRoll ? { collectorRoll: true } : {}),
 			}).scenes;
 
 /** The respin modes `options` seeds screens for. */
@@ -250,7 +251,8 @@ function referenceWithModes(
 	options: SceneSetOptions,
 	modes: readonly RespinModeScreens[],
 ): Scene[] {
-	const { potIds, maxRows, addRowsAt, jackpotBar, coinBoard, enhancements } = options;
+	const { potIds, maxRows, addRowsAt, jackpotBar, coinBoard, enhancements, collectorRoll } =
+		options;
 	const reference = holdAndWinReferenceLayout(HOLD_AND_WIN_BOARD, {
 		potIds,
 		maxRows,
@@ -258,6 +260,7 @@ function referenceWithModes(
 		...(jackpotBar === false ? { jackpotBar } : {}),
 		...(coinBoard ? { coinBoard } : {}),
 		...(enhancements ? { enhancements } : {}),
+		...(collectorRoll ? { collectorRoll } : {}),
 	}).scenes;
 	const perMode = modes.map((mode) => ({
 		mode,

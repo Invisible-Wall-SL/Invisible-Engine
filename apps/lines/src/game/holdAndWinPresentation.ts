@@ -35,6 +35,16 @@ import {
 	stateCoinBoard,
 } from './coinBoard.svelte';
 import { coinLabelCountMs, coinLabelHitMs } from './coinLabel';
+import {
+	clearCollectorRolls,
+	collectorRollLabel,
+	collectorRolls,
+	dismissCollectorRoll,
+	dismissCollectorRolls,
+	popCollectorRoll,
+	startCollectorRolls,
+	stopCollectorRoll,
+} from './collectorRoll.svelte';
 import { eventEmitter } from './eventEmitter';
 import { FLIGHT_TARGET_TOTAL, flyTo } from './flights.svelte';
 import { boardDimensions, getActiveGameConfig } from './gameConfig';
@@ -220,6 +230,12 @@ const ENHANCEMENTS_BANNER_MS = 1_300;
 const SUPER_BONUS_MS = 1_800;
 /** A boost or multiply miss: the dial's X holds this long before the dial goes back on. */
 const ENHANCEMENT_MISS_MS = 600;
+/** A collector roll: the gap between two collectors' reels stopping (and the most they may span),
+ *  how long a blank rests before it fades, and how long a landed add stays up after its count. */
+const ROLL_STOP_STAGGER_MS = 320;
+const ROLL_STOP_SPAN_MS = 1_300;
+const ROLL_MISS_MS = 420;
+const ROLL_HOLD_MS = 350;
 /**
  * The Total Win bar's last step landing, then holding, before the respin board goes. The bar COUNTS
  * to each value it is handed (the win readout's 500 ms count-up), so the board waits that out and
@@ -533,6 +549,7 @@ export const presentHoldAndWinTrigger = async (event: Beat<'holdAndWinTrigger'>)
 	eventEmitter.broadcast({ type: 'respinCounterAward', left: event.payload.respins });
 	if (event.payload.enhancements?.length) await presentEnhancementsEntry(event);
 	else closeEnhancements();
+	clearCollectorRolls();
 	const intro = featureIntroText(event.payload.respins);
 	if (!intro) {
 		await waitPresentation(TRIGGER_HOLD_MS);
@@ -942,6 +959,69 @@ export const presentEnhancementMiss = async (event: Beat<'enhancementMiss'>) => 
 };
 
 /**
+ * `collectorRollSpin` — a COLLECTOR ROLL starts (`docs/design/hold-and-win-enhancements.md` §6): the
+ * text reel over each named collector spins with the respin that follows. Nothing is waited on: the
+ * reels run until {@link presentCollectorRoll} stops them.
+ */
+export const presentCollectorRollSpin = async (event: Beat<'collectorRollSpin'>) => {
+	if (!stateRespinBoard.shown) return;
+	clearCollectorRolls();
+	startCollectorRolls(event.cells);
+	eventEmitter.broadcast({ type: 'collectorRollStart', cells: event.cells });
+};
+
+/**
+ * `collectorRoll` — the roll STOPS, once the respin's board has landed and before any coin sticks.
+ * Each collector's reel eases onto what the server dealt it, one after the other
+ * (`collectorRollStop` as each rests):
+ * - a blank dims, rests a beat and fades;
+ * - an ADD pops while the collector plays `coinEnhance` and its label counts up to its new total,
+ *   then the reel fades;
+ * - a MULTIPLIER pops and stays over the collector: the `coinCollect` that follows carries the
+ *   multiplied amounts, so the coins arrive multiplied, and the reel leaves with that collect.
+ * A layout with no Collector Roll placed draws no reel; the beat runs as long either way.
+ */
+export const presentCollectorRoll = async (event: Beat<'collectorRoll'>) => {
+	if (!stateRespinBoard.shown) return;
+	const counts = holdCounts(
+		event.rolls.flatMap((roll) =>
+			roll.kind === 'add' ? [{ reel: roll.reel, row: roll.row, from: roll.from, to: roll.to }] : [],
+		),
+	);
+	syncHeldCells();
+	const delays = staggerDelays(event.rolls.length, ROLL_STOP_STAGGER_MS, ROLL_STOP_SPAN_MS);
+	await Promise.all(
+		event.rolls.map(async (roll, index) => {
+			const cell = { reel: roll.reel, row: roll.row };
+			await roundSkip.wait(delays[index]);
+			await stopCollectorRoll(cell, collectorRollLabel(roll), roll.kind);
+			eventEmitter.broadcast({
+				type: 'collectorRollStop',
+				cell,
+				kind: roll.kind,
+				value: roll.kind === 'add' ? roll.value : roll.kind === 'multiply' ? roll.factor : 0,
+			});
+			if (roll.kind === 'none') {
+				await roundSkip.wait(ROLL_MISS_MS);
+				await dismissCollectorRoll(cell);
+				return;
+			}
+			const count = counts.filter(
+				({ change }) => change.reel === roll.reel && change.row === roll.row,
+			);
+			await Promise.all([
+				popCollectorRoll(cell),
+				playHeldBeat([cell], 'coinEnhance', { minMs: HIGHLIGHT_MIN_MS }),
+				runCounts(count),
+			]);
+			if (roll.kind === 'multiply') return;
+			await roundSkip.wait(ROLL_HOLD_MS);
+			await dismissCollectorRoll(cell);
+		}),
+	);
+};
+
+/**
  * `respinsAdded` — an ADD-RESPINS special applies: it plays `respinsAdd` where it stands while a
  * "+2 RESPINS" toast goes up, then its "+N" flies into the respin counter (`flyTo(cell,
  * 'respinCounter', 'toCounter')` — the board's bottom centre when no counter anchor is on screen),
@@ -1133,6 +1213,9 @@ export const presentCoinCollect = async (event: Beat<'coinCollect'>) => {
 		}),
 	);
 	releaseHeldDisplay(key, collectorLabel);
+	// A rolled multiplier stayed over this collector for its collect, and leaves with it.
+	if (collectorRolls().some((roll) => roll.key === key))
+		await dismissCollectorRoll(event.collector);
 };
 
 /**
@@ -1524,6 +1607,7 @@ export const presentJackpotWin = async (event: Beat<'jackpotWin'>) => {
  * holds); a plain decrement is a short pause so consecutive empty respins do not run together.
  */
 export const presentRespinUpdate = async (event: Beat<'respinUpdate'>) => {
+	await dismissCollectorRolls();
 	updateCounter(event);
 	if (event.reset) {
 		stateRespinBoard.counter.resets += 1;
@@ -1665,6 +1749,7 @@ export const presentHoldAndWinEnd = async (event: Beat<'holdAndWinEnd'>) => {
 	}
 	hideRespinBoard();
 	closeEnhancements();
+	clearCollectorRolls();
 };
 
 /**

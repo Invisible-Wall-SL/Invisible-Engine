@@ -1310,11 +1310,21 @@ await check("the Scene Editor's full set never puts back what the template left 
 		const dials = (scene('enhancements')?.nodes ?? []).filter(
 			(n) => n.bind?.component === 'EnhancementDialPart',
 		);
-		same(dials.length, 4, 'four Enhancement Dials, drawn as the coded dials');
+		// The template rolls over its collectors (2026-12-28), which replaces Boost and Multiply.
 		same(
 			dials.map((n) => n.bind?.props?.kind),
-			['extraRow', 'boost', 'multiply', 'extraRespins'],
-			'one dial per enhancement, Expand to Respin, standing in the base game too',
+			['extraRow', 'extraRespins'],
+			'a dial for Expand and one for Respin, drawn as the coded dials, in the base game too',
+		);
+		const roll = scene('collectorRoll');
+		same(
+			[
+				roll?.role,
+				roll?.modeId,
+				roll?.nodes.map((n) => n.kind === 'componentInstance' && n.componentId),
+			],
+			['mode', 'holdAndWin', ['collectorRoll']],
+			'the Collector roll screen places one Collector Roll',
 		);
 		const total = scene('enhancements')?.nodes.find(
 			(n) => n.kind === 'componentInstance' && n.params?.source === 'collectorsTotal',

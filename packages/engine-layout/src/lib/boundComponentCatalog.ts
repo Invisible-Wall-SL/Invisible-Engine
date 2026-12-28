@@ -571,6 +571,17 @@ export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
 		},
 		{ key: 'pulseScale', kind: 'number', label: 'Pulse on a light, hit or miss', placeholder: '1' },
 	],
+	CollectorRollPart: [
+		{ key: 'fontFamily', kind: 'string', label: 'Font', placeholder: 'Arial' },
+		{ key: 'fontSize', kind: 'number', label: 'Label size (on a 120 px cell)', placeholder: '24' },
+		{
+			key: 'offsetY',
+			kind: 'number',
+			label: 'Up (−) or down, share of a cell',
+			placeholder: '-0.3',
+		},
+		{ key: 'speed', kind: 'number', label: 'Labels a second', placeholder: '12' },
+	],
 	// Free-spin intro VISUAL — swap the coded rig bundle + animation names + the
 	// number slot the count is injected into. The component reads these as $props()
 	// with the coded values as defaults, so an unauthored game renders identically.

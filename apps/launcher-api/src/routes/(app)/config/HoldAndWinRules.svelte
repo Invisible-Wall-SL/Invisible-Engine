@@ -2,6 +2,8 @@
 	import {
 		ADD_ROWS_AT,
 		BOARD_END_TYPES,
+		COLLECTOR_ROLL_MAX_FACTOR,
+		COLLECTOR_ROLL_MIN_FACTOR,
 		EXPANSION_RULES,
 		MAX_OPEN_STAGGER_MS,
 		HOLD_AND_WIN_SPECIALS,
@@ -18,6 +20,7 @@
 		symbolsWithRole,
 		type BoardEnd,
 		type CoinValueEntry,
+		type CollectorRollOutcome,
 		type ExpansionRule,
 		type GameConfigDoc,
 		type GameConfigIssue,
@@ -41,6 +44,8 @@
 	import { ROLE_LABELS, SPECIAL_LABELS, num } from './bonusLabels';
 	import {
 		setAddRowsAt,
+		setCollectorRoll,
+		setCollectorRollKind,
 		setEnhancements,
 		setOpenStagger,
 		setOpenStyle,
@@ -402,6 +407,12 @@
 		grow.rowJackpots?.splice(i, 1);
 		if (!grow.rowJackpots?.length) delete grow.rowJackpots;
 	}
+
+	/** The factors a collector roll may multiply by. */
+	const ROLL_FACTORS = Array.from(
+		{ length: COLLECTOR_ROLL_MAX_FACTOR - COLLECTOR_ROLL_MIN_FACTOR + 1 },
+		(_, i) => COLLECTOR_ROLL_MIN_FACTOR + i,
+	);
 
 	// ── wheel ──────────────────────────────────────────────────────────────────────────────────
 	function setWheel(hw: HoldAndWinGame, on: boolean) {
@@ -1295,6 +1306,82 @@
 					class="small"
 					onclick={() => prizes.push({ type: 'coinBoost', multiplier: 2, weight: 1 })}
 					>+ prize</button
+				>
+			{/if}
+		</div>
+
+		<!-- Collector roll ---------------------------------------------------------------------->
+		<div class="panel">
+			<h3>Collector roll <em>a text reel over each collector, every respin</em></h3>
+			<label
+				class="check"
+				title="Every respin a short text reel spins over each collector that is held and stops on one of these stops: a blank, an add (× the total bet, joined to that collector's total) or a multiplier (the cash coins that collector gathers on that respin count that many times). The server deals the stop; the reel cycles through these stops in this order, and the weights pace the test server. It replaces the Boost and Multiply enhancements. The Scene Editor offers its Collector roll screen under Add to layout."
+				><input
+					type="checkbox"
+					checked={Boolean(hw.collectorRoll)}
+					onchange={(e) => setCollectorRoll(hw, e.currentTarget.checked)}
+				/><span>Roll over each collector</span></label
+			>
+			{#if hw.collectorRoll}
+				{@const stops = hw.collectorRoll.outcomes}
+				<table class="tbl">
+					<thead><tr><th>Stop</th><th>Amount</th><th>Weight</th><th></th></tr></thead>
+					<tbody>
+						{#each stops as stop, i (i)}
+							<tr>
+								<td
+									><select
+										value={stop.kind}
+										onchange={(e) =>
+											setCollectorRollKind(
+												hw,
+												i,
+												e.currentTarget.value as CollectorRollOutcome['kind'],
+											)}
+									>
+										<option value="none">blank</option>
+										<option value="add">add + (× bet)</option>
+										<option value="multiply">multiply ×</option>
+									</select></td
+								>
+								<td>
+									{#if stop.kind === 'add'}
+										<input
+											type="number"
+											min="0"
+											step="any"
+											value={stop.value}
+											oninput={num((n) => n > 0 && (stop.value = n))}
+										/>
+									{:else if stop.kind === 'multiply'}
+										<select
+											value={String(stop.factor)}
+											onchange={(e) => (stop.factor = Number(e.currentTarget.value))}
+										>
+											{#each ROLL_FACTORS as factor (factor)}
+												<option value={String(factor)}>×{factor}</option>
+											{/each}
+										</select>
+									{/if}
+								</td>
+								<td
+									><input
+										type="number"
+										min="0"
+										step="any"
+										value={stop.weight}
+										oninput={num((n) => n >= 0 && (stop.weight = n))}
+									/></td
+								>
+								<td
+									><button class="del" title="Remove" onclick={() => stops.splice(i, 1)}>×</button
+									></td
+								>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+				<button class="small" onclick={() => stops.push({ kind: 'none', weight: 1 })}>+ stop</button
 				>
 			{/if}
 		</div>

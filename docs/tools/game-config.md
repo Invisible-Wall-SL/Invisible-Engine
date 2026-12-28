@@ -901,6 +901,12 @@ reported under `modes.<id>.holdAndWin`.
   game start in Flow (see [Flow](flow.md)). A project made with Game Maker's **Lines game:
   collector + enhancements** has it all already.
 
+  **Collector roll** (a collector bonus with enhancements on) turns on a roll for every held
+  collector on every respin: a text reel over it stops on nothing, an **Add** (× the bet, put on
+  that collector's total) or a **Multiplier** ×2–×5 (on the cash coins it gathers that respin).
+  Each row is one stop with its weight. With it on, the server draws no Boost and no Multiply, and
+  the Scene Editor's **Add to layout** offers the **Collector roll** screen. The table is math.
+
   **Rows added** (shown with enhancements or a board expansion) says where the board draws the rows
   it adds: Expand's or the super bonus's, or an unlocked row. **Below the board** is the default,
   as every game has always drawn them. **Above the board** draws them on top instead, and

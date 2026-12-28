@@ -407,6 +407,8 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		// A Hold and Win whose respin mode draws enhancements: the set gains the Enhancements screen and
 		// its two banners (`sceneSetOptionsFor`'s rule).
 		enhancements: Boolean(sceneSetOptionsFor(resolvedGameType, gameConfigDoc).enhancements),
+		// …and one that rolls a text reel over its collectors: the Collector roll screen.
+		collectorRoll: Boolean(sceneSetOptionsFor(resolvedGameType, gameConfigDoc).collectorRoll),
 		// Every spins mode: "Add missing screens" seeds each one's free-spin screens, tagged with its id.
 		spinsModes: spinsModes.map((mode) => ({ id: mode.id, label: mode.label ?? mode.id })),
 		// The board each spins mode plays on, by mode id: In-game view draws the reel grid at it while

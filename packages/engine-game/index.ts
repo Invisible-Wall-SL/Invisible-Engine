@@ -197,6 +197,7 @@ export {
 	type HoldAndWinCellAmount,
 	type HoldAndWinCoinChange,
 	type HoldAndWinEnhancement,
+	type HoldAndWinCollectorRoll,
 	type HoldAndWinEntry,
 	type HoldAndWinEvent,
 	type HoldAndWinEventFields,

@@ -6,6 +6,11 @@
 // bonus id, the rows, the counter, coins never sticking, and boost and multiply only on a cash coin
 // that landed that respin. Then every forced beat and every transport refusal.
 //
+// OUR EXTENSION, the collector roll (`collectorRoll`, dealt only from a pacing table): a mock with no
+// table never sends it; one with a table sends one entry per collector held as the respin started,
+// never draws Boost or Multiply, and every total is re-derived with the roll (an add joins its
+// collector; a multiplier counts that collector's cash coins that many times, a jackpot coin once).
+//
 // The rules the partner's REAL round shows (their server log, 2026-11-13,
 // `packages/rgs-translator-eagaming/collectorRespinRealRound.ts`) each have a check here: a surprise
 // trigger tops up a dealt board that would not trigger (`surpriseTrigger {state}`; the added coins
@@ -23,6 +28,7 @@ import { createServer, request } from 'node:http';
 
 import {
 	createMockRgs,
+	DEFAULT_COLLECTOR_ROLL,
 	ENHANCEMENT_BITS,
 	flagsOf,
 	FORCE_FIVE_BITS,
@@ -74,6 +80,7 @@ const boot = async (opts = {}) => {
 		send('POST', `/rgs/engine?sid=${sid}&seq=${seq}${gid ? `&gid=${gid}` : ''}`, actions);
 	return {
 		mock,
+		rolls: Boolean(opts.pacing?.collectorRoll),
 		engine,
 		force: (sid, beat) => send('POST', `/force?sid=${sid}&beat=${encodeURIComponent(beat)}`),
 		close: () => new Promise((r) => server.close(r)),
@@ -122,6 +129,7 @@ const RESPIN_ORDER = [
 	'cellPayAmount',
 	'boost',
 	'multiplier',
+	'collectorRoll',
 	'collect',
 	'bonusWin',
 	'collectWindow',
@@ -171,36 +179,59 @@ const coinsOf = (events, base, where) => {
 /**
  * Each collector in view takes every coin's full value: one `collect` per collector, all on reel 3,
  * each `pay` the collector's NEW total (`totals`: each one's total before; their real round). Returns
- * what the spin paid: every coin once per collector.
+ * what the spin paid (every coin once per collector) and each collector's total after it.
+ *
+ * `rolls` (our extension): the respin's `collectorRoll` entries. An add joins its collector before
+ * the collect; a multiplier counts that collector's cash coins that many times, a jackpot coin once.
  */
-const checkCollects = (events, coins, collectorsInView, totals, where) => {
+const checkCollects = (events, coins, collectorsInView, totals, where, rolls = []) => {
 	const collects = ctxs(events, 'collect');
+	const rollOf = (c) => rolls.find((r) => keyOf(r) === keyOf(c));
+	const addOf = (c) => (rollOf(c)?.kind === 'add' ? rollOf(c).add : 0);
+	const gatheredBy = (c) => {
+		const times = rollOf(c)?.kind === 'multiply' ? rollOf(c).multiplier : 1;
+		return coins.reduce((s, coin) => s + coin.pay * (coin.jackpot ? 1 : times), 0);
+	};
 	const gathered = coins.reduce((s, c) => s + c.pay, 0);
+	const added = collectorsInView.reduce((s, c) => s + addOf(c), 0);
+	const after = new Map(
+		collectorsInView.map((c) => [keyOf(c), (totals.get(keyOf(c)) ?? 0) + addOf(c)]),
+	);
+	const bonusWin = ctxs(events, 'bonusWin');
 	if (!gathered || !collectorsInView.length) {
 		check(!collects.length, `${where}: no collect without a coin and a collector`);
-		return 0;
+		if (added)
+			check(
+				bonusWin.length === 1 && bonusWin[0].pay === added,
+				`${where}: bonusWin pays the rolled adds`,
+			);
+		return { paid: added, after };
 	}
 	check(
 		collects.length === collectorsInView.length,
 		`${where}: one collect per collector in view`,
 		`${collects.length} vs ${collectorsInView.length}`,
 	);
+	let sum = added;
 	for (const c of collects) {
 		check(c.reel === G.collectorReel, `${where}: collectors only on reel 3`);
+		const total = (after.get(keyOf(c)) ?? 0) + gatheredBy(c);
 		check(
-			c.pay === (totals.get(keyOf(c)) ?? 0) + gathered,
+			c.pay === total,
 			`${where}: collect.pay is the collector's new total (every coin's full value added)`,
-			`${c.pay} vs ${(totals.get(keyOf(c)) ?? 0) + gathered}`,
+			`${c.pay} vs ${total}`,
 		);
+		after.set(keyOf(c), total);
+		sum += gatheredBy(c);
 	}
-	const sum = gathered * collects.length;
-	const bonusWin = ctxs(events, 'bonusWin');
 	check(
 		bonusWin.length === 1 && bonusWin[0].pay === sum && bonusWin[0].isSpinWin === false,
 		`${where}: bonusWin pays every coin once per collector`,
 	);
-	return sum;
+	return { paid: sum, after };
 };
+
+const ROLL_KINDS = ['none', 'add', 'multiply'];
 
 /** The longest run of adjacent reels each showing a coin or a collector. */
 const runOn = (board) => {
@@ -248,6 +279,10 @@ const stats = {
 	byOption: [0, 0, 0, 0],
 	openWins: 0,
 	closedLosses: 0,
+	rollAdds: 0,
+	rollMultiplies: 0,
+	rollBlanks: 0,
+	rollAddsOnQuietRespins: 0,
 };
 
 /**
@@ -386,7 +421,8 @@ const playRound = async (srv, sid, option, betPerLine, play = '', where = `round
 			`${where}: a line pays its paytable × the bet per line`,
 		);
 	const inView = collectorsOn(played);
-	const basePaid = checkCollects(spin, coins, inView, new Map(), where);
+	const { paid: basePaid } = checkCollects(spin, coins, inView, new Map(), where);
+	check(!names(spin).includes('collectorRoll'), `${where}: no collector roll in the base game`);
 	if (basePaid) {
 		stats.baseCollects++;
 		const name = ctxs(spin, 'enterBonus').length ? 'initialspin' : 'winWithoutTrigger';
@@ -558,11 +594,50 @@ const playRound = async (srv, sid, option, betPerLine, play = '', where = `round
 					cols.some((c) => keyOf(c) === k),
 					`${at}: a collector never leaves`,
 				);
+			// Our extension, the collector roll: one entry per collector held as the respin started.
+			const rollEvents = ctxs(e, 'collectorRoll');
+			const rolls = rollEvents[0] ?? [];
+			if (!srv.rolls) check(!rollEvents.length, `${at}: no collectorRoll without a roll table`);
+			else {
+				check(rollEvents.length === 1, `${at}: one collectorRoll event`);
+				check(
+					!flags.boost && !flags.multiply,
+					`${at}: the roll replaces Boost and Multiply (their bits stay off)`,
+				);
+				check(
+					rolls.length === totals.size && rolls.every((r) => totals.has(keyOf(r))),
+					`${at}: one roll per collector held as the respin started`,
+					JSON.stringify(rolls),
+				);
+				for (const r of rolls) {
+					check(ROLL_KINDS.includes(r.kind), `${at}: a roll is none, add or multiply`, r.kind);
+					if (r.kind === 'add') {
+						stats.rollAdds++;
+						if (!rc.length) stats.rollAddsOnQuietRespins++;
+						check(
+							r.startingPay === totals.get(keyOf(r)) && r.add > 0 && r.add % base === 0,
+							`${at}: a rolled add names the collector's total before and whole base bets`,
+							JSON.stringify(r),
+						);
+					} else if (r.kind === 'multiply') {
+						stats.rollMultiplies++;
+						check(
+							Number.isInteger(r.multiplier) && r.multiplier >= 2 && r.multiplier <= 5,
+							`${at}: a rolled multiplier is a whole ×2 to ×5`,
+							`${r.multiplier}`,
+						);
+						check(
+							rc.some((c) => !c.jackpot),
+							`${at}: a multiplier is rolled only when a cash coin landed`,
+						);
+					} else stats.rollBlanks++;
+				}
+			}
 			// Boost and multiply: a hit names a fresh cash coin; a miss is "X".
 			const mods = new Map();
 			for (const [ev2, field, on] of [
-				['boost', 'boost', flags.boost || flags.powerFive],
-				['multiplier', 'multiplier', flags.multiply || flags.powerFive],
+				['boost', 'boost', !srv.rolls && (flags.boost || flags.powerFive)],
+				['multiplier', 'multiplier', !srv.rolls && (flags.multiply || flags.powerFive)],
 			]) {
 				const got = ctxs(e, ev2);
 				if (!on) {
@@ -613,20 +688,21 @@ const playRound = async (srv, sid, option, betPerLine, play = '', where = `round
 			const newCollectors = cols.filter((c) => !totals.has(keyOf(c)));
 			for (const c of newCollectors)
 				check(c.cell === 'COLLECT', `${at}: a collector lands bare (COLLECT)`, c.cell);
-			const paid = checkCollects(e, rc, cols, totals, at);
+			const { paid, after } = checkCollects(e, rc, cols, totals, at, rolls);
 			if (!rc.length && !newCollectors.length) {
 				stats.quietRespins++;
+				// A rolled add pays on a quiet respin too: its bonusWin and collectWindow come alone.
+				const silent = paid
+					? ['retrigger', 'collect']
+					: ['collectWindow', 'bonusWin', 'retrigger', 'collect'];
 				check(
-					!['collectWindow', 'bonusWin', 'retrigger', 'collect'].some((n) => names(e).includes(n)),
+					!silent.some((n) => names(e).includes(n)),
 					`${at}: a respin where nothing lands sends no collectWindow, bonusWin or retrigger`,
 				);
 			}
 			if (paid && cols.length > 1) stats.twoCollectorCollects++;
 			win += paid;
 			collected += paid;
-			const after = new Map(
-				cols.map((c) => [keyOf(c), (totals.get(keyOf(c)) ?? 0) + paid / cols.length]),
-			);
 			totals = after;
 			const cw = ctxs(e, 'collectWindow')[0];
 			check(Boolean(cw) === paid > 0, `${at}: collectWindow exactly when a collect happened`);
@@ -819,8 +895,8 @@ console.log('partner collector-respin wire (mock-rgs-server-holdandwin-partner.m
 
 // Seeded rounds of every option.
 const ROUNDS = Number(process.env.ROUNDS ?? 400);
-const digest = async (seed, rounds) => {
-	const srv = await boot({ seed });
+const digest = async (seed, rounds, opts = {}) => {
+	const srv = await boot({ seed, ...opts });
 	const sid = `seeded-${seed}`;
 	await configured(srv, sid);
 	const hash = createHash('sha256');
@@ -849,6 +925,69 @@ const b = await digest('partner-b', 40);
 check(a2 !== b, 'another seed deals another game');
 const a3 = await digest('partner-a', 40);
 check(a2 === a3, 'one seed deals one game', `${a2} vs ${a3}`);
+
+// Our extension: the same rounds dealt with a collector roll, every total re-derived with it.
+const ROLL_ROUNDS = Math.min(ROUNDS, 200);
+const rolling = { pacing: { collectorRoll: DEFAULT_COLLECTOR_ROLL } };
+const r1 = await digest('partner-roll', ROLL_ROUNDS, rolling);
+pass(`${ROLL_ROUNDS} seeded rounds with a collector roll re-derived from their events`);
+check(
+	r1 === (await digest('partner-roll', ROLL_ROUNDS, rolling)),
+	'one seed deals one rolled game',
+);
+check(
+	(await digest('partner-roll', 40)) !== (await digest('partner-roll', 40, rolling)),
+	'a roll table changes what the mock deals',
+);
+{
+	const srv = await boot({ seed: 'partner-roll-forces', ...rolling });
+	await configured(srv, 'rf');
+	const rollsOf = (r) => ctxs(r.answers[1]?.events ?? [], 'collectorRoll')[0] ?? [];
+	const forced = (spec) => playRound(srv, 'rf', 0, 4, `force:${spec}`, `force:${spec}`);
+	check(rollsOf(await forced('roll:add'))[0]?.kind === 'add', 'force:roll:add stops on an add');
+	check(rollsOf(await forced('roll:none'))[0]?.kind === 'none', 'force:roll:none stops on a blank');
+	for (const n of [2, 5]) {
+		const [roll] = rollsOf(await forced(`roll:x${n}`));
+		check(
+			roll?.kind === 'multiply' && roll.multiplier === n,
+			`force:roll:x${n} stops on ×${n} with a cash coin landing`,
+		);
+	}
+	{
+		const two = rollsOf(await forced('twoCollectors,roll:add,roll:x5'));
+		check(
+			two.length === 2 && two[0].kind === 'add' && two[1].kind === 'multiply',
+			'force:twoCollectors,roll:add,roll:x5 gives each collector its own stop, in board order',
+			JSON.stringify(two),
+		);
+	}
+	{
+		const r = await forced('enhancements:11011,roll:add');
+		check(
+			bonusIdOf(r.enter) === '10001',
+			'a forced set loses its Boost and Multiply bits under a roll',
+			bonusIdOf(r.enter),
+		);
+	}
+	const bad = await srv.engine('rf', 0, [
+		{ action: 'bet', context: [0, 4] },
+		{ action: 'play', context: 'force:roll:x9z' },
+	]);
+	check(bad.errorCode === 101, 'an unknown roll stop is refused');
+	await srv.close();
+	const plain = await boot({ seed: 'partner-roll-forces' });
+	await configured(plain, 'np');
+	const refused = await plain.engine('np', 0, [
+		{ action: 'bet', context: [0, 4] },
+		{ action: 'play', context: 'force:roll:add' },
+	]);
+	check(
+		refused.errorCode === 101 && /collector roll/.test(refused.error),
+		'force:roll:<stop> is refused by a mock that deals no roll',
+		refused.error,
+	);
+	await plain.close();
+}
 
 // Forced beats.
 {
@@ -973,6 +1112,10 @@ for (const [k, min] of Object.entries({
 	jackpotCoinsInBonus: 1,
 	openWins: 10,
 	closedLosses: 10,
+	rollAdds: 5,
+	rollMultiplies: 3,
+	rollBlanks: 5,
+	rollAddsOnQuietRespins: 1,
 }))
 	check(stats[k] >= min, `coverage: ${k} ≥ ${min}`, `${stats[k]}`);
 check(

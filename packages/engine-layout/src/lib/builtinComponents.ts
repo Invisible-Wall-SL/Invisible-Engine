@@ -4354,6 +4354,111 @@ export const ENHANCEMENT_DIAL_DEF: ComponentDef = {
 	},
 };
 
+export const COLLECTOR_ROLL_COMPONENT = 'collectorRoll';
+
+/** A Collector Roll's params as it ships: what its coded part falls back to, key by key. */
+export const COLLECTOR_ROLL_DEFAULTS = {
+	fontFamily: 'Arial',
+	fontSize: 24,
+	fill: '#ffffff',
+	addFill: '#7dff8a',
+	multiplyFill: '#ffe14d',
+	stroke: '#000000',
+	strokeWidth: 4,
+	offsetX: 0,
+	offsetY: -0.3,
+	speed: 12,
+	plate: '#14100a',
+	plateAlpha: 0.82,
+} as const;
+
+/**
+ * A collector bonus's COLLECTOR ROLL (`docs/design/hold-and-win-enhancements.md` §6): the text reel
+ * that spins over each held collector with every respin and stops on what the server dealt it — a
+ * blank, an add ("+$1.00") or a multiplier ("×3"). Like the Locked Row, WHERE it sits does not
+ * matter: its coded `CollectorRollPart` hands these params to the respin board, which draws one
+ * reel per rolling collector at that collector's seat, sized on one cell's box
+ * ({@link CELL_TILE_SIZE} square). The reel cycles through the stops the Game Config's
+ * `holdAndWin.collectorRoll` table lists (Win Text's Boost hit and Multiply hit lines write them).
+ * Not placed ⇒ no reel draws and the roll's beats keep their timing.
+ */
+export const COLLECTOR_ROLL_DEF: ComponentDef = {
+	id: COLLECTOR_ROLL_COMPONENT,
+	name: 'Collector Roll',
+	version: 1,
+	scope: 'shared',
+	category: 'ui',
+	capability: 'holdAndWin',
+	root: {
+		id: 'collectorRoll-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			codedPart('collectorRoll-reel', 'Roll', 'CollectorRollPart', CELL_TILE_SIZE, CELL_TILE_SIZE),
+		],
+	},
+	params: [
+		{ key: 'fontFamily', kind: 'string', default: COLLECTOR_ROLL_DEFAULTS.fontFamily },
+		{
+			key: 'fontSize',
+			kind: 'number',
+			default: COLLECTOR_ROLL_DEFAULTS.fontSize,
+			label: 'label size (on a 120 px cell)',
+		},
+		{
+			key: 'fill',
+			kind: 'color',
+			default: COLLECTOR_ROLL_DEFAULTS.fill,
+			label: 'labels while the reel spins',
+		},
+		{
+			key: 'addFill',
+			kind: 'color',
+			default: COLLECTOR_ROLL_DEFAULTS.addFill,
+			label: 'a landed add',
+		},
+		{
+			key: 'multiplyFill',
+			kind: 'color',
+			default: COLLECTOR_ROLL_DEFAULTS.multiplyFill,
+			label: 'a landed multiplier',
+		},
+		{ key: 'stroke', kind: 'color', default: COLLECTOR_ROLL_DEFAULTS.stroke, label: 'outline' },
+		{
+			key: 'strokeWidth',
+			kind: 'number',
+			default: COLLECTOR_ROLL_DEFAULTS.strokeWidth,
+			label: 'outline width',
+		},
+		{
+			key: 'offsetX',
+			kind: 'number',
+			default: COLLECTOR_ROLL_DEFAULTS.offsetX,
+			label: 'across from the collector’s centre (share of a cell)',
+		},
+		{
+			key: 'offsetY',
+			kind: 'number',
+			default: COLLECTOR_ROLL_DEFAULTS.offsetY,
+			label: 'up (−) or down from the collector’s centre (share of a cell)',
+		},
+		{
+			key: 'speed',
+			kind: 'number',
+			default: COLLECTOR_ROLL_DEFAULTS.speed,
+			label: 'labels a second while it spins (2–40)',
+		},
+		{ key: 'plate', kind: 'color', default: COLLECTOR_ROLL_DEFAULTS.plate, label: 'window plate' },
+		{
+			key: 'plateAlpha',
+			kind: 'number',
+			default: COLLECTOR_ROLL_DEFAULTS.plateAlpha,
+			label: 'window plate opacity (0 = none)',
+		},
+	],
+};
+
 /** The Hold and Win components, in palette order. */
 export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	RESPIN_COUNTER_DEF,
@@ -4382,6 +4487,7 @@ export const HOLD_AND_WIN_COMPONENTS: ComponentDef[] = [
 	LINES_SELECTOR_DEF,
 	LINES_STEP_DEF,
 	ENHANCEMENT_DIAL_DEF,
+	COLLECTOR_ROLL_DEF,
 ];
 
 /**
