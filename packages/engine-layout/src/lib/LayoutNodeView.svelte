@@ -114,7 +114,12 @@
 	import { getComponentSignalScope } from './componentSignalScopeContext';
 	import { handsOffToIdle, isNodeRevealed } from './signalGates';
 	import { needsHideSlot } from './hideSlot';
-	import { boundTextOutline, resolveBoundValue } from './componentParams';
+	import {
+		boundTextOutline,
+		drawnTextStyle,
+		fillTextParams,
+		resolveBoundValue,
+	} from './componentParams';
 	import { groupSlotRiders, splitSlotRiders } from './rigSlotRiders';
 	import { attachedEffectDrives, createNodeFold } from './nodeFold.svelte';
 	import DrivenEffectPlayer from './DrivenEffectPlayer.svelte';
@@ -811,7 +816,8 @@
 	const resolvedText = $derived.by(() => {
 		if (node.kind !== 'text') return undefined;
 		const raw = timelineKey ?? (typeof boundText === 'string' ? boundText : node.text);
-		return resolveLocalizedText(raw);
+		const words = resolveLocalizedText(raw);
+		return typeof boundText === 'string' ? words : fillTextParams(words, componentParams);
 	});
 	// Author-set count-up flag (§13.2): read from the resolved params; absent ⇒ snap.
 	// SUPPRESSED when the bound source is SELF-ANIMATED (`valueSelfAnimated`, forwarded by
@@ -879,7 +885,7 @@
 		// (`propsSyncEffect` reads `props.style`, not its fields). The spread yields a fresh
 		// object on each style change AND deep-reads every field, so the `$derived` also re-runs
 		// on an in-place edit. `node.style` undefined ⇒ `{}` (default style — visually parity).
-		return { ...base, ...overrides };
+		return drawnTextStyle({ ...base, ...overrides }, node.paramBindings, componentParams);
 	});
 	// Text-box dims (§text-box model): a text node's box `width`/`height`/`autoFit` may come
 	// from param bindings (the parametric Text Box binds them to per-instance params) OR the

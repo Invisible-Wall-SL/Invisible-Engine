@@ -1,7 +1,9 @@
 // Plays the pack starter (`docs/design/pack-template.md` S3) on the `pack` runtime, in the headless
-// shell: the screens, components, timelines and Flow graph a new pack project owns. It buys a pack,
-// turns its shop, slices the pack open, watches its five cards come out one at a time and then all together, keeps them and
-// opens the collection. The game has no code of its own, so a pass means the starter alone plays it.
+// shell: the screens, components, timelines and Flow graph a new pack project owns. It turns the shop,
+// buys a pack, slices it open, watches its five cards come out one at a time and then all together,
+// looks at one closely, keeps them and opens the collection; looks at what a pack can hold; then buys
+// three at once, whose cards are dealt face down and turned over, and sells them; and skips one. The
+// game has no code of its own, so a pass means the starter alone plays it.
 // Screenshots and `result.json` go to --out.
 //
 //   pnpm --filter 'lines^...' build && PUBLIC_IE_FAMILIES=pack pnpm --filter lines build
@@ -10,7 +12,7 @@
 //
 // `--project <dir>` plays what a project ships instead (`runtime.json` and `deploy/`, which
 // `check:pack-project` writes for a project Game Maker just made), so its sounds, particles and art
-// are there too; the pack config is still this play's own, so its cards are known.
+// are there too, with that project's shelf and cards.
 //
 // `--reward <1-6>` picks what the pack is worth: the third, unless told, spreads it over several
 // rarities, and the sixth holds the best card there is.
@@ -59,25 +61,27 @@ const { values: opt } = parseArgs({
 const out = resolve(opt.out);
 mkdirSync(out, { recursive: true });
 const size = opt.portrait ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
-/** Where the play presses, on the screens as the starter lays them out. */
+/** Where the play presses, on the screens as the starter lays them out: on a portrait screen a part
+ *  stands `by` times as large round its place. */
 const at = opt.portrait
-	? { pack: [540, 830], beside: 540, tear: [540, 590], width: 475, keep: [350, 1740] }
-	: { pack: [960, 440], beside: 360, tear: [960, 292], width: 380, keep: [770, 970] };
-at.collection = opt.portrait ? [870, 110] : [1660, 110];
+	? {
+			pack: [540, 690], beside: 540, tear: [540, 641], width: 594, hint: 1.8,
+			tier: (i) => [540 + (i - 2) * 86 * 1.8, 1505], buy: [540, 1796], slider: [91, 1640], by: 1.55,
+			inside: [806, 1640], back: [70, 90], collection: [592, 77], close: [986, 86], skip: [938, 1814],
+			card: [540, 420], again: [540, 1678], keep: [287, 1826], sell: [793, 1826], collected: [300, 620],
+			closeUpClose: [1000, 90], next: [1000, 760], inspectClose: [540, 1760], other: [540, 1030],
+			menu: [977, 77], choice: (i) => [700, 296 + i * 112],
+		}
+	: {
+			pack: [960, 409], beside: 340, tear: [960, 359], width: 330, hint: 1,
+			tier: (i) => [960 + (i - 2) * 86, 925], buy: [960, 1016], slider: [1245, 1016], by: 1,
+			inside: [555, 1016], back: [64, 64], collection: [1556, 42], close: [1869, 48], skip: [1822, 1021],
+			card: [613, 386], again: [1396, 648], keep: [1232, 731], sell: [1532, 731], collected: [1486, 340],
+			closeUpClose: [1822, 80], next: [1500, 510], inspectClose: [960, 1000], other: [960, 579],
+			menu: [1842, 42], choice: (i) => [1685, 190 + i * 66],
+		}; // prettier-ignore
 const KEY = 'pack-sample';
 const CARDS = 5;
-
-const config = normalizeGameConfigDoc({
-	family: 'pack',
-	pack: {
-		demoWeights: Array.from({ length: 6 }, (_, i) => (i + 1 === Number(opt.reward) ? 10 : 0.01)),
-		tiers: [
-			{ id: 'core', name: 'Core', price: 5, color: '#69d7cc', tagline: 'Starter', cards: CARDS },
-			{ id: 'epic', name: 'Epic', price: 20, color: '#b49aff', tagline: 'Big swings', cards: 3 },
-			{ id: 'apex', name: 'Apex', price: 100, color: '#ffd382', tagline: 'Top shelf', cards: 6 },
-		],
-	},
-});
 
 const result = { shots: [], verdicts: [] };
 const verdict = (name, ok, detail) =>
@@ -104,6 +108,14 @@ const project = opt.project && resolve(opt.project);
 const bundle = project
 	? JSON.parse(readFileSync(join(project, 'runtime.json'), 'utf8'))
 	: await starterBundle();
+const config = normalizeGameConfigDoc({
+	...bundle.config,
+	family: 'pack',
+	pack: {
+		...bundle.config?.pack,
+		demoWeights: Array.from({ length: 6 }, (_, i) => (i + 1 === Number(opt.reward) ? 10 : 0.01)),
+	},
+});
 for (const id of [PACK_COMPONENTS.card, PACK_COMPONENTS.wrapper])
 	verdict(`the bake ships ${id}, which only the flow places`, id in bundle.componentDefs);
 
@@ -242,7 +254,8 @@ try {
 		await step(2);
 	};
 
-	// The shop's carousel: a drag turns it and buys nothing, a tap beside the middle brings that pack in.
+	// The shop's carousel: a drag turns it and buys nothing, a tap beside the middle brings that pack in,
+	// and so does its name in the row below.
 	const [packX, packY] = at.pack;
 	await drag(at.pack, -at.beside * 0.5, { release: false });
 	await shot('shop-turning');
@@ -251,56 +264,73 @@ try {
 	await shot('shop-second');
 	await tap(packX - at.beside * 0.8, packY);
 	await step(60);
-	await shot('shop-first-again');
+	await tap(...at.tier(2));
+	await step(60);
+	await shot('shop-third');
 	verdict('turning the shop buys nothing', !(await onScreen(PACK_SCREENS.opening)));
 
-	// The first of the shelf's packs, back in the middle.
-	await tap(...at.pack);
+	const spawned = (layer, id) => count(`${layer} + ${id}`);
+	const [alone, gathered] = [PACK_LAYERS.card, PACK_LAYERS.gathered].map(
+		(layer) => () => spawned(layer, PACK_COMPONENTS.card),
+	);
+	const fired = (trigger) => count(`▸ ${trigger}`);
+	const sliceFrom = [at.tear[0] - at.width * 0.45, at.tear[1]];
+	const slice = async (share, options) => drag(sliceFrom, at.width * share, options);
+
+	await tap(...at.buy);
 	verdict(
-		'tapping a pack of the shop buys it and shows the opening',
+		'the button buys the pack in the middle and shows the opening',
 		await until(() => onScreen(PACK_SCREENS.opening), 3),
 	);
 	await step(90);
 	await shot('sealed');
-	const waiting = await count(`${PACK_LAYERS.stage} + ${PACK_COMPONENTS.card}`);
-	verdict('the pack waits for the player', waiting === 0, waiting);
+	verdict('the pack waits for the player', (await alone()) === 0);
 
 	// A slice along the tear line: let go too soon it closes, nearly all the way it tears.
-	const sliceFrom = [at.tear[0] - at.width * 0.45, at.tear[1]];
-	await drag(sliceFrom, at.width * 0.3, { release: false });
+	await slice(0.3, { release: false });
 	await shot('slicing');
 	await mouse('mouseReleased', sliceFrom[0] + at.width * 0.3, sliceFrom[1]);
 	await step(40);
-	await shot('closed-again');
 	verdict('a slice let go too soon opens nothing', (await count('openPack')) === 0);
-	await drag(sliceFrom, at.width * 0.85, { release: false });
+	await slice(0.85, { release: false });
 	await step(12);
 	await shot('tearing');
 	await mouse('mouseReleased', sliceFrom[0] + at.width * 0.85, sliceFrom[1]);
 	await step(20);
 	await shot('torn');
-
-	const alone = () => count(`${PACK_LAYERS.stage} + ${PACK_COMPONENTS.card}`);
-	const gathered = () => count(`${PACK_LAYERS.gathered} + ${PACK_COMPONENTS.card}`);
-	const fired = (trigger) => count(`▸ ${trigger}`);
+	await step(34);
+	await shot('rising');
+	await until(async () => (await fired('tease')) >= 1, 6);
+	await step(10);
+	await shot('tease');
 	for (let i = 1; i <= CARDS; i++) {
 		if (!(await until(async () => (await fired('reveal')) >= i, 12))) break;
 		await step(24);
 		await shot(`turning-${i}`);
-		await step(26);
-		await shot(`burst-${i}`);
-		await step(40);
+		await step(36);
 		await shot(`card-${i}`);
 	}
 	verdict('the slice opens it, and its cards come out one at a time', (await alone()) === CARDS);
 	const teases = await fired('tease');
 	verdict('each card is teased once per rarity it climbs', teases >= CARDS, teases);
-	verdict(
-		'then they all come back together',
-		(await until(() => onScreen(PACK_SCREENS.result), 12)) && (await gathered()) === CARDS,
-	);
+	const together = () => until(() => onScreen(PACK_SCREENS.result), 60);
+	verdict('then they all come back together', (await together()) && (await gathered()) === CARDS);
 	await step(60);
-	await shot('all-together');
+	await shot('result');
+
+	await tap(...at.card);
+	verdict(
+		'a tap on a card looks at it closely',
+		await until(() => onScreen(PACK_SCREENS.closeUp), 3),
+	);
+	await step(30);
+	await shot('close-up');
+	await tap(...at.next);
+	await step(30);
+	await shot('close-up-next');
+	await tap(...at.closeUpClose);
+	await step(20);
+	verdict('and its cross puts it away', !(await onScreen(PACK_SCREENS.closeUp)));
 
 	await tap(...at.keep);
 	verdict(
@@ -319,6 +349,111 @@ try {
 	);
 	await step(60);
 	await shot('collection');
+	await tap(...at.collected);
+	verdict(
+		'a collected card can be looked at',
+		await until(() => onScreen(PACK_SCREENS.inspect), 3),
+	);
+	await step(30);
+	await shot('inspect');
+	await tap(...at.inspectClose);
+	await step(10);
+	await tap(...at.close);
+	await step(20);
+	verdict('the collection closes', !(await onScreen(PACK_SCREENS.collection)));
+
+	await tap(...at.inside);
+	verdict("What's inside opens", await until(() => onScreen(PACK_SCREENS.inside), 3));
+	await step(60);
+	await shot('inside');
+	await tap(...at.back);
+	await step(20);
+
+	// Three packs at once: one slice, every card dealt face down, then turned over.
+	const stop = (n) => [at.slider[0] + (n - 1) * 30 * at.by, at.slider[1]];
+	await tap(...stop(3));
+	await step(30);
+	await shot('three');
+	const before = await gathered();
+	await tap(...at.buy);
+	await until(() => onScreen(PACK_SCREENS.opening), 3);
+	await step(90);
+	await shot('three-sealed');
+	await slice(0.85);
+	await until(async () => (await gathered()) >= before + 3 * CARDS, 12);
+	await step(40);
+	await shot('three-dealt');
+	await until(async () => (await fired('turn')) >= CARDS, 12);
+	await shot('three-turning');
+	verdict(
+		'three packs are opened together',
+		(await together()) && (await gathered()) === before + 3 * CARDS && (await alone()) === CARDS,
+	);
+	await step(60);
+	await shot('three-result');
+	await tap(...at.sell);
+	await until(() => onScreen(PACK_SCREENS.sold), 3);
+	await step(40);
+	await shot('sold');
+	verdict('selling them brings the shop back', await until(() => onScreen(PACK_SCREENS.shop), 6));
+
+	// The demo's menu: one card, then several, each with a mystery pack.
+	await tap(...stop(1));
+	for (const [name, place, held] of [
+		['one-with-pack', 3, 1],
+		['several-with-pack', 4, CARDS],
+	]) {
+		await tap(...at.menu);
+		await until(() => onScreen(PACK_SCREENS.menu), 3);
+		await step(30);
+		if (held === 1) await shot('menu');
+		await tap(...at.choice(place));
+		await step(20);
+		const [seen, all] = [await alone(), await gathered()];
+		await tap(...at.buy);
+		await until(() => onScreen(PACK_SCREENS.opening), 3);
+		await step(90);
+		await slice(0.85);
+		const shown = (await together()) && (await alone()) - seen === held;
+		await step(60);
+		await shot(name);
+		verdict(
+			`the demo deals what its menu says: ${name}`,
+			shown && (await gathered()) - all === held,
+			[(await alone()) - seen, (await gathered()) - all],
+		);
+		await tap(...at.keep);
+		await until(
+			async () => (await onScreen(PACK_SCREENS.shop)) && !(await onScreen(PACK_SCREENS.opening)),
+			6,
+		);
+		await step(30);
+		if (held > 1) await shot('shop-with-won');
+	}
+
+	// Skipped as soon as its first card is out.
+	const alreadySeen = await alone();
+	await tap(...at.buy);
+	await until(() => onScreen(PACK_SCREENS.opening), 3);
+	await step(90);
+	await slice(0.85);
+	await until(async () => (await alone()) > alreadySeen, 12);
+	await step(20);
+	await tap(...at.skip);
+	verdict(
+		'Skip goes straight to all of them',
+		(await together()) && (await alone()) === alreadySeen + 1,
+		(await alone()) - alreadySeen,
+	);
+	await step(60);
+	await shot('skipped');
+	await tap(...at.again);
+	verdict(
+		'Rip another buys it again',
+		await until(async () => !(await onScreen(PACK_SCREENS.result)), 3),
+	);
+	await step(90);
+	await shot('again');
 	const heard = await page.evaluate('window.__PK_HEARD__');
 	if (project) verdict('the opening is heard', heard.length >= CARDS * 3, heard);
 	const wire = (await page.evaluate('window.__PK_WIRE__')).filter(

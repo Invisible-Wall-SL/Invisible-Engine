@@ -403,8 +403,9 @@ whose UI art is not. You pick the pieces on the game's own screens, say which pi
 look like, and paint them. Open it from the **Repaint** tab, or with **Repaint…** on the game's card
 in Game Maker, and choose the game under **Game**.
 
-**It does not change the game yet.** The new art goes on a copy of the project. Putting it on the
-original game comes next ([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)).
+You try everything on a copy of the project. The game changes when you press **Apply to the game…**,
+and **Undo on the game…** takes it off again
+([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)).
 
 1. **Pages** (left) lists the game's screens, then the **shared parts** they are built from, such as
    a button used on five screens. The bar under a name shows how its pieces will be painted, in the
@@ -433,13 +434,22 @@ original game comes next ([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)
 7. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
    each try, newest first. The newest goes on the copy by itself. Click another to use it, or
    **Original** to go back. **Older style** marks a try made before you changed the style or note.
+8. **Apply to the game…** (top right) puts every picked picture on the original game. Pick or paint
+   more later and press it again to bring the game up to date. **Undo on the game…** gives the pieces
+   the art they had. Players see either one after you publish in Game Maker.
 
 Things to know:
 
-- **The game is not touched.** The first change makes one full copy of the project, named
-  "`<game>` · repaint", and everything is kept there. **Repaint copy ↗** opens it. Everyone with
+- **Painting does not touch the game.** The first change makes one full copy of the project, named
+  "`<game>` · repaint", and everything is kept there until you apply it. **Repaint copy ↗** opens it. Everyone with
   access to the game shares that one copy. Making it needs Invisible Game Maker as well as Director.
 - **Only the art changes.** A painted button keeps its place, size, words, press and animation.
+- **Apply and Undo keep other people's work.** Both change only the art of the pieces concerned, on the
+  game as it is now. If somebody gave a piece other art after you applied, that piece is left alone
+  and named; press **Apply to the game…** again to give it the new art after all. Both need access to
+  the Invisible Scene Editor.
+- **Undo still works when the repaint copy is deleted**, since what it needs is kept on the game. The
+  pictures themselves stay in the project's atlases, unused.
 - **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
   reload.
 - **One paint at a time per game**, and 200 paid pictures per game.

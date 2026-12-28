@@ -403,6 +403,9 @@ export async function scaffoldProject(
 	);
 	const scenes = scaffoldLayoutDoc(project, gameType, reference);
 	scenes.scenes = scenes.scenes.filter((scene) => !dropped.includes(scene.id));
+	// Loaded only for a pack project: its starter is large.
+	const packStarter = gameType === 'pack' ? await import('./packStarterFiles') : undefined;
+	if (packStarter) scenes.scenes = packStarter.withPackSheets(client, project, scenes.scenes);
 	// The HEAD skips the PUT in the common case; `If-None-Match: *` closes the window between the two,
 	// so an author's first save that lands in it (a re-scaffold of a live project) is never replaced.
 	for (const seed of buildSeeds(client, project, scenes, flow)) {
@@ -420,7 +423,12 @@ export async function scaffoldProject(
 	// `holdAndWin` respin mode.
 	if (config && !(await objectExists(gameConfigDocKey(client, project)))) {
 		try {
-			await saveGameConfigDoc(client, project, config, null);
+			await saveGameConfigDoc(
+				client,
+				project,
+				packStarter ? packStarter.packStarterConfig(client, project, config) : config,
+				null,
+			);
 		} catch (e) {
 			if (!(e instanceof ConflictError)) throw e;
 		}
@@ -442,21 +450,16 @@ export async function scaffoldProject(
 	// A pack project owns its whole opening (pack-template S4): the components its screens place, and
 	// the timelines their states play, with the sounds and effects those set off. Create-only, each on
 	// its own, so a Re-scaffold fills a gap.
-	if (gameType === 'pack') {
-		const [
-			{ PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES },
-			{ saveComponent },
-			timelines,
-			{ packStarterWrites },
-		] = await Promise.all([
-			import('engine-layout/pack-starter'),
-			import('./componentStorage'),
-			import('./cinematicStorage'),
-			import('./packStarterFiles'),
-		]);
-		await createEach(packStarterWrites(client, project), (write) => write());
+	if (packStarter) {
+		const [{ PACK_STARTER_COMPONENTS, PACK_STARTER_TIMELINES }, { saveComponent }, timelines] =
+			await Promise.all([
+				import('engine-layout/pack-starter'),
+				import('./componentStorage'),
+				import('./cinematicStorage'),
+			]);
+		await createEach(packStarter.packStarterWrites(client, project), (write) => write());
 		await createEach(PACK_STARTER_COMPONENTS, (def) =>
-			saveComponent(structuredClone(def), project, null),
+			saveComponent(packStarter.withPackSheets(client, project, def), project, null),
 		);
 		await createEach(PACK_STARTER_TIMELINES, (doc) =>
 			timelines.saveCinematic(

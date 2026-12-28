@@ -8,7 +8,7 @@ import { ownerKey, type RepaintModel, type RepaintPiece } from './repaint';
 
 /**
  * Putting repainted art on a game's nodes (ADR-0016 §4). Pure: the server writes the repaint copy
- * with it.
+ * with it, and the original game on Apply.
  *
  * Only a node's ART changes. Its id, name, place, box, opacity, listeners, bindings and timeline
  * keys are the ones it has, so a dressed button presses, moves and lights up as before. A piece
@@ -27,6 +27,8 @@ export interface DressInput {
 	/** The original's storage folder and the dressed project's, each with its trailing slash. */
 	from: string;
 	to: string;
+	/** `<owner>/<node id>` of nodes that keep the art they have. */
+	skip?: ReadonlySet<string>;
 }
 
 /** What draws a rect or a sprite. Everything else on the node belongs to its author. */
@@ -161,7 +163,7 @@ function dressOwner(
 		const piece = model.pieces.get(ref);
 		if (!piece) continue;
 		const at = piece.param?.placement ?? `${ownerKey(piece.owner)}/${piece.nodeId}`;
-		if (!at.startsWith(`${owner}/`)) continue;
+		if (!at.startsWith(`${owner}/`) || input.skip?.has(at)) continue;
 		const id = at.slice(owner.length + 1);
 		byNode.set(id, [...(byNode.get(id) ?? []), piece]);
 	}

@@ -1,14 +1,15 @@
-import { FOIL_CARD_KEYS, FOIL_PACK_KEYS } from './codedPartParams';
+import { FOIL_CARD_KEYS, FOIL_LIGHT_KEYS, FOIL_PACK_KEYS } from './codedPartParams';
 import { PACK_REVEAL_DEFAULTS, PACK_REVEAL_FOILS, type PackRevealFoil } from './packRevealLook';
 import type { ComponentParam } from './types';
 
 /**
- * What a Foil Card and a Foil Pack look like (`docs/design/pack-template.md` S1): the params of the
+ * What a Foil Card, a Foil Pack and a Foil Light look like (`docs/design/pack-template.md` S1): the params of the
  * built-in components and the one reading of them, by the parts in the game and by the editor's
  * stage. What MOVES on them is not here: those are the parts' keyable parameters.
  */
 export const FOIL_CARD_PARAMS: ComponentParam[] = [
 	{ key: 'frontImage', kind: 'image', label: 'face art' },
+	{ key: 'name', kind: 'string', label: 'name printed on a card with no face art' },
 	{ key: 'backImage', kind: 'image', label: 'back art' },
 	{ key: 'foilMaskImage', kind: 'image', label: 'where the foil shows (white)' },
 	{ key: 'cardWidth', kind: 'number', default: PACK_REVEAL_DEFAULTS.cardWidth, label: 'width' },
@@ -26,6 +27,7 @@ export const FOIL_CARD_PARAMS: ComponentParam[] = [
 		default: 'holo',
 		label: 'foil on the face',
 	},
+	{ key: 'foilStrength', kind: 'number', default: 1, label: 'how strong its foil is (0 to 1)' },
 	{ key: 'tintColor', kind: 'color', default: 0xffffff, label: 'tint of the back' },
 	{ key: 'glowColor', kind: 'color', default: 0xffffff, label: 'glow of the back and edge' },
 ];
@@ -34,7 +36,11 @@ export const FOIL_CARD_PARAMS: ComponentParam[] = [
 const FOIL_PACK_SIZE = { width: 380, height: 669 };
 
 export const FOIL_PACK_PARAMS: ComponentParam[] = [
-	{ key: 'packImage', kind: 'image', label: 'wrapper art' },
+	{ key: 'packImage', kind: 'image', label: 'wrapper art (unset: printed in the light’s colour)' },
+	{ key: 'title', kind: 'string', label: 'printed name' },
+	{ key: 'price', kind: 'string', label: 'printed price' },
+	{ key: 'description', kind: 'string', label: 'printed line' },
+	{ key: 'mystery', kind: 'boolean', label: 'print the mystery wrapper' },
 	{ key: 'packWidth', kind: 'number', default: FOIL_PACK_SIZE.width, label: 'width' },
 	{ key: 'packHeight', kind: 'number', default: FOIL_PACK_SIZE.height, label: 'height' },
 	{
@@ -43,6 +49,16 @@ export const FOIL_PACK_PARAMS: ComponentParam[] = [
 		default: PACK_REVEAL_DEFAULTS.lightColor,
 		label: 'light from the opening',
 	},
+];
+
+export const FOIL_LIGHT_PARAMS: ComponentParam[] = [
+	{
+		key: 'lightColor',
+		kind: 'color',
+		default: PACK_REVEAL_DEFAULTS.lightColor,
+		label: 'colour',
+	},
+	{ key: 'lightSize', kind: 'number', default: 1400, label: 'size' },
 ];
 
 type ReadParam = (key: string) => unknown;
@@ -61,12 +77,14 @@ const readers = (param: ReadParam) => ({
 
 export interface FoilCardLook {
 	frontImage?: string;
+	name: string;
 	backImage?: string;
 	foilMaskImage?: string;
 	width: number;
 	height: number;
 	radius: number;
 	foil: PackRevealFoil;
+	foilStrength: number;
 	tint: number;
 	glow: number;
 }
@@ -76,12 +94,14 @@ export function readFoilCardLook(param: ReadParam): FoilCardLook {
 	const foil = PACK_REVEAL_FOILS.find((f) => f === param('foilStyle')) ?? 'holo';
 	return {
 		frontImage: text('frontImage'),
+		name: text('name') ?? '',
 		backImage: text('backImage'),
 		foilMaskImage: text('foilMaskImage'),
 		width: number('cardWidth', PACK_REVEAL_DEFAULTS.cardWidth, 1),
 		height: number('cardHeight', PACK_REVEAL_DEFAULTS.cardHeight, 1),
 		radius: number('cardRadius', PACK_REVEAL_DEFAULTS.cardRadius),
 		foil,
+		foilStrength: number('foilStrength', 1),
 		tint: number('tintColor', 0xffffff),
 		glow: number('glowColor', 0xffffff),
 	};
@@ -89,6 +109,11 @@ export function readFoilCardLook(param: ReadParam): FoilCardLook {
 
 export interface FoilPackLook {
 	packImage?: string;
+	/** What is printed when there is no `packImage`. */
+	title: string;
+	price: string;
+	tagline: string;
+	mystery: boolean;
 	width: number;
 	height: number;
 	light: number;
@@ -98,8 +123,40 @@ export function readFoilPackLook(param: ReadParam): FoilPackLook {
 	const { text, number } = readers(param);
 	return {
 		packImage: text('packImage'),
+		title: text('title') ?? '',
+		price: text('price') ?? '',
+		tagline: text('description') ?? '',
+		mystery: Boolean(param('mystery')),
 		width: number('packWidth', FOIL_PACK_SIZE.width, 1),
 		height: number('packHeight', FOIL_PACK_SIZE.height, 1),
+		light: number('lightColor', PACK_REVEAL_DEFAULTS.lightColor),
+	};
+}
+
+/** What a pack's mesh is made from and keeps for life: another key means another mesh. */
+export const foilPackShape = ({ width, height, ...look }: FoilPackLook): string =>
+	JSON.stringify([width, height, ...(look.packImage ? [look.packImage] : Object.values(look))]);
+
+/** The same for a card. */
+export const foilCardShape = (look: FoilCardLook): string =>
+	JSON.stringify([
+		look.frontImage ?? `name:${look.name}`,
+		look.backImage,
+		look.foilMaskImage,
+		look.width,
+		look.height,
+		look.radius,
+	]);
+
+export interface FoilLightLook {
+	size: number;
+	light: number;
+}
+
+export function readFoilLightLook(param: ReadParam): FoilLightLook {
+	const { number } = readers(param);
+	return {
+		size: number('lightSize', 1400, 1),
 		light: number('lightColor', PACK_REVEAL_DEFAULTS.lightColor),
 	};
 }
@@ -118,3 +175,4 @@ const keyValues =
 
 export const foilCardKeys = keyValues(FOIL_CARD_KEYS);
 export const foilPackKeys = keyValues(FOIL_PACK_KEYS);
+export const foilLightKeys = keyValues(FOIL_LIGHT_KEYS);

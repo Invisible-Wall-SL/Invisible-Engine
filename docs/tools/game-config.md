@@ -521,7 +521,13 @@ has no family control at all. Three more families exist
     game server calls it), label, colour, **Foil** (none,
     glitter, metal, holo: what the card's face shines with) and **Glow** (0 to 1, how strongly the
     card's back glows).
-  - A field left empty or given a value that cannot be used (a price of 0) keeps what it had.
+  - **Cards**: the cards demo play deals, until the game server's own do. Each has its name, its
+    **picture** (a frame of one of the project's sheets) and its **rarity** (**Any rarity** lets it come
+    at every one). Unfold a card for what a collector reads on it: **Card game**, **Set**, **Number**,
+    **Year**, **Language**, **Finish**, **Condition** and **Artist**. A detail left empty is not shown in
+    the game. A card's price is not set here: each opening decides what it is worth. The plus adds a
+    card of the same card game, set, year and language as the last one; the bin removes one.
+  - A name or number left empty or given a value that cannot be used (a price of 0) keeps what it had.
   - The wrapper art, card back, page colours, words, demo odds and the live page's opening are in
     **Raw JSON**.
 - **Card game** — the duel's rules

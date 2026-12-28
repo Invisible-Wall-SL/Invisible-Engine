@@ -28,7 +28,6 @@
 
 	import ComponentInstance from './ComponentInstance.svelte';
 	import MeasuredBox from './MeasuredBox.svelte';
-	import { componentDesignSize } from './componentDesignSize';
 	import { getComponentParams } from './componentParamsContext';
 	import { getComponentValueSource } from './registerComponentValues';
 	import { carouselItemValues, CarouselMotion } from './repeaterCarousel';
@@ -74,15 +73,12 @@
 		});
 	});
 
-	// The per-item design size drives the layout stride. `componentDesignSize` unions the
-	// def's sized leaves (the same box the editor previews); a def with only explicit
-	// sizes needs no loaded textures, so a `null` intrinsic getter suffices. Unsizable ⇒
-	// stride from the gap alone (items stack at the gap pitch).
+	// The per-item design size drives the layout stride: the def's own Size, or the union of its
+	// sized leaves (the same box the editor previews). Unsizable ⇒ stride from the gap alone
+	// (items stack at the gap pitch).
 	const def = getComponent(node.componentId);
 	const box = $derived(
-		def
-			? componentDesignSize(def, () => null, layoutContext.stateLayoutDerived.layoutType())
-			: null,
+		def ? repeaterSegmentSize(def, layoutContext.stateLayoutDerived.layoutType()) : null,
 	);
 	const itemWidth = $derived(box?.width ?? 0);
 	const itemHeight = $derived(box?.height ?? 0);
@@ -109,18 +105,30 @@
 	let carouselPosition = $state(0);
 	const stride = $derived(itemWidth + node.layout.gap);
 	/** A press must travel this far across the screen to be a drag, in pixels. */
-	const CAROUSEL_SLOP = 6;
+	const DRAG_SLOP = 6;
 	/** The items to each side of the middle one that a drag can start over. */
 	const CAROUSEL_REACH = 2;
 	/** The wheel's travel that turns the list by one item. */
 	const CAROUSEL_WHEEL = 60;
 	let carouselPress: { pointer: number; from: number; dragged: boolean } | undefined;
 	let wheeled = 0;
+	/** The item the source last asked for in the middle, -1 for none. */
+	let carouselAsked = -1;
+	/** The player turned the list: tell the item that is going to the middle. */
+	const tellCentred = (): void => {
+		const index = carousel?.centred ?? -1;
+		if (index === carouselAsked) return;
+		carouselAsked = index;
+		items[index]?.onCentre?.();
+	};
 	if (carousel) {
 		$effect(() => {
 			const arrives = carousel.count === 0 && items.length > 0;
 			carousel.resize(items.length);
-			if (arrives) carousel.jumpTo(carouselPlaces[node.id] ?? 0);
+			const asked = items.findIndex((item) => item.centred);
+			if (arrives) carousel.jumpTo(asked >= 0 ? asked : (carouselPlaces[node.id] ?? 0));
+			else if (asked >= 0 && asked !== carouselAsked) carousel.goTo(asked);
+			carouselAsked = asked;
 			carouselPosition = carousel.position;
 		});
 		onDestroy(() => {
@@ -144,7 +152,7 @@
 		if (!carousel || carouselPress?.pointer !== e.pointerId || !(stride > 0)) return;
 		const travelled = e.global.x - carouselPress.from;
 		if (!carouselPress.dragged) {
-			if (Math.abs(travelled) < CAROUSEL_SLOP) return;
+			if (Math.abs(travelled) < DRAG_SLOP) return;
 			carouselPress.dragged = true;
 			carousel.grab();
 		}
@@ -156,12 +164,14 @@
 	const carouselUp = (e: PIXI.FederatedPointerEvent): void => {
 		if (carouselPress?.pointer !== e.pointerId) return;
 		carousel?.release();
+		tellCentred();
 		carouselPress.pointer = NaN;
 	};
 	const carouselWheel = (e: PIXI.FederatedWheelEvent): void => {
 		wheeled += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
 		if (Math.abs(wheeled) < CAROUSEL_WHEEL) return;
 		carousel?.goTo(carousel.centred + Math.sign(wheeled));
+		tellCentred();
 		wheeled = 0;
 	};
 
@@ -324,7 +334,25 @@
 	/** Screen pixels per node pixel, vertically — a wheel or drag in screen space moves the items by this. */
 	const scaleOf = (target: unknown): number =>
 		Math.abs((target as PIXI.Container | null)?.worldTransform?.d ?? 1) || 1;
-	let drag: { from: number; scroll: number } | null = null;
+	let drag: { pointer: number; from: number; scroll: number; moved: boolean } | null = null;
+	const scrollDown = (e: PIXI.FederatedPointerEvent): void => {
+		drag = { pointer: e.pointerId, from: e.global.y, scroll: scrollY, moved: false };
+	};
+	const scrollMove = (e: PIXI.FederatedPointerEvent): void => {
+		if (drag?.pointer !== e.pointerId) return;
+		if (Math.abs(e.global.y - drag.from) > DRAG_SLOP) drag.moved = true;
+		scroll = clampRepeaterScroll(
+			drag.scroll - (e.global.y - drag.from) / scaleOf(e.currentTarget),
+			scrollMax,
+		);
+	};
+	/** The press stays known until the next one: its `moved` is what mutes the select after it. */
+	const scrollUp = (): void => {
+		if (drag) drag.pointer = NaN;
+	};
+	const scrollWheel = (e: PIXI.FederatedWheelEvent): void => {
+		scroll = clampRepeaterScroll(scrollY + e.deltaY / scaleOf(e.currentTarget), scrollMax);
+	};
 
 	// A synthetic instance node per item: the wrapping <Container> below applies the
 	// per-item offset, so the instance renders at its own local origin (x/y 0) and its
@@ -366,11 +394,20 @@
 	// In a scroll viewport an item with no press of its own (an info page's cards) is left inert, so
 	// the wheel and drag reach the scroll surface behind it rather than a whole-card press target.
 	const pressHandler = (item: RepeaterItem, index: number): (() => void) | undefined => {
-		if (!carousel) return viewport && !item.onSelect ? undefined : selectHandler(item);
+		if (viewport) {
+			if (!item.onSelect) return undefined;
+			return () => {
+				if (!(scrollMax > 0 && drag?.moved)) selectHandler(item)();
+			};
+		}
+		if (!carousel) return selectHandler(item);
 		return () => {
 			if (carouselPress?.dragged) return;
 			if (carousel.centred === index) selectHandler(item)();
-			else carousel.goTo(index);
+			else {
+				carousel.goTo(index);
+				tellCentred();
+			}
 		};
 	};
 	const valuesOf = (item: RepeaterItem, index: number): RepeaterItem['values'] =>
@@ -421,7 +458,15 @@
 			</Container>
 		{/each}
 	{:else if viewport}
-		<Container>
+		<!-- It hears a wheel or a drag over an item too, so a list of pressable items scrolls. -->
+		<Container
+			eventMode={scrollMax > 0 ? 'static' : 'passive'}
+			onwheel={scrollWheel}
+			onpointerdown={scrollDown}
+			onglobalpointermove={scrollMove}
+			onpointerup={scrollUp}
+			onpointerupoutside={scrollUp}
+		>
 			{#if viewFloor}
 				<ViewFloorProbe floor={viewFloor} onroom={(room) => (floorRoom = room)} />
 			{/if}
@@ -433,18 +478,6 @@
 				width={viewport.width}
 				height={viewHeight}
 				backgroundAlpha={0}
-				onwheel={(e) =>
-					(scroll = clampRepeaterScroll(scrollY + e.deltaY / scaleOf(e.currentTarget), scrollMax))}
-				onpointerdown={(e) => (drag = { from: e.global.y, scroll: scrollY })}
-				onglobalpointermove={(e) => {
-					if (drag)
-						scroll = clampRepeaterScroll(
-							drag.scroll - (e.global.y - drag.from) / scaleOf(e.currentTarget),
-							scrollMax,
-						);
-				}}
-				onpointerup={() => (drag = null)}
-				onpointerupoutside={() => (drag = null)}
 			/>
 			<Container y={-scrollY}>
 				{#each items as item, index (item.key ?? index)}

@@ -1244,6 +1244,33 @@ try {
 			'3. pack: a removed rarity takes its overrides with it',
 			!ladder().includes('best') && !d.pack?.reveal?.rarities?.best,
 		);
+		packDoc.addPackRarity(d);
+		packDoc.renamePackRarity(d, top + 1, 'best');
+		packDoc.addPackCard(d);
+		packDoc.setPackCard(d, 0, 'name', 'Dragon');
+		packDoc.setPackCard(d, 0, 'name', ' ');
+		packDoc.setPackCard(d, 0, 'game', 'Our game');
+		packDoc.setPackCard(d, 0, 'year', '2026');
+		packDoc.setPackCard(d, 0, 'artist', 'Someone');
+		packDoc.setPackCard(d, 0, 'artist', '');
+		packDoc.setPackCard(d, 0, 'rarity', 'best');
+		packDoc.addPackCard(d);
+		same('3. pack: a card keeps its name and what a collector reads on it', d.pack?.cards, [
+			{ id: 'card1', name: 'Dragon', rarity: 'best', game: 'Our game', year: '2026' },
+			{ id: 'card2', name: 'New card', game: 'Our game', year: '2026' },
+		]);
+		check(
+			'3. pack: the cards are listed',
+			['Dragon', 'card2'].every((word) => renderPage(d).body.includes(word)),
+		);
+		packDoc.renamePackRarity(d, top + 1, 'finest');
+		check('3. pack: a card follows its renamed rarity', d.pack?.cards?.[0].rarity === 'finest');
+		packDoc.removePackRarity(d, top + 1);
+		check('3. pack: and is dealt at any once that is gone', !d.pack?.cards?.[0].rarity);
+		same('3. pack: the edited cards are what a save stores', JSON.stringify(d.pack), stored(d));
+		packDoc.removePackCard(d, 1);
+		packDoc.removePackCard(d, 0);
+		check('3. pack: with no card left, none is stored', !d.pack?.cards);
 		packDoc.setPackTier(d, 0, 'cards', '4');
 		check('3. pack: a demo card count is stored', packDraft(d.pack).tiers[0].cards === 4);
 		packDoc.setPackTier(d, 0, 'cards', '1');

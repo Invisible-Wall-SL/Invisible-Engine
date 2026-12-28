@@ -29,6 +29,15 @@ const listOf = (of: TypeRef): TypeRef => ({ t: 'list', of });
 /** Why a pack was not handed over — `engine-game` `PACK_REFUSALS`. */
 export const PACK_REFUSAL_REASONS = ['busy', 'unknown', 'balance', 'sealed', 'server'] as const;
 
+/** What a player can ask the demo's next packs to hold — `game-config` `PACK_DEMO_OPENINGS`. */
+export const PACK_DEMO_OPENING_NAMES = [
+	'random',
+	'card',
+	'cards',
+	'cardPack',
+	'cardsPack',
+] as const;
+
 const STRUCTS: StructDecl[] = [
 	{
 		name: 'PackStep',
@@ -51,8 +60,12 @@ const STRUCTS: StructDecl[] = [
 			{ name: 'rarity', type: INT },
 			// A float, so it can feed a component's number input as it is.
 			{ name: 'fromTop', type: FLOAT },
+			// Its index again, for the same reason, and how far along the list it is, 0 to 1.
+			{ name: 'place', type: FLOAT },
+			{ name: 'along', type: FLOAT },
 			{ name: 'column', type: FLOAT },
 			{ name: 'line', type: FLOAT },
+			{ name: 'size', type: FLOAT },
 			{ name: 'rarityId', type: STRING },
 			{ name: 'rarityLabel', type: STRING },
 			{ name: 'steps', type: listOf(PACK_STEP) },
@@ -75,6 +88,7 @@ const PACK_PAYLOAD = [
 	{ name: 'name', type: STRING, description: "The pack's name." },
 	{ name: 'price', type: FLOAT, description: "The pack's price." },
 	{ name: 'won', type: BOOL, description: 'True for a pack won in an opening, not bought.' },
+	{ name: 'count', type: INT, description: 'How many packs, bought together.' },
 ];
 
 const SETTLED_PAYLOAD = [
@@ -143,7 +157,56 @@ const CARD_CHOICE = {
 const PACK_ACTION_DECLS: ActionDecl[] = [
 	{
 		name: 'buyPack',
-		params: [{ name: 'tier', type: STRING, description: "The pack's tier id." }],
+		params: [
+			{
+				name: 'tier',
+				type: STRING,
+				optional: true,
+				description: "The pack's tier id; unset for the one selected in the shop.",
+			},
+			{
+				name: 'count',
+				type: INT,
+				optional: true,
+				description: 'How many, 1 to 10; unset for one.',
+			},
+		],
+		category: 'command',
+	},
+	{
+		name: 'selectPack',
+		params: [{ name: 'tier', type: STRING, description: 'The tier the shop turns to.' }],
+		category: 'command',
+	},
+	{
+		name: 'setPackQuantity',
+		params: [
+			{
+				name: 'count',
+				type: INT,
+				optional: true,
+				description: 'How many the shop buys at once, 1 to 10.',
+			},
+			{
+				name: 'along',
+				type: FLOAT,
+				optional: true,
+				description: 'Instead: how far along a slider from the fewest to the most, 0 to 1.',
+			},
+		],
+		category: 'command',
+	},
+	{ name: 'lookInside', params: [], category: 'command' },
+	{
+		name: 'setDemoOpening',
+		params: [
+			{
+				name: 'opening',
+				type: { t: 'enum', name: 'PackDemoOpening' },
+				description:
+					'Demo play only. What the next packs hold: random, one card, several cards, or either with a mystery pack.',
+			},
+		],
 		category: 'command',
 	},
 	{
@@ -171,6 +234,25 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 				optional: true,
 				description: 'The same on a portrait screen; unset for no difference.',
 			},
+			{
+				name: 'down',
+				type: INT,
+				optional: true,
+				description:
+					'The most lines at full size: more cards than fit stand smaller. Unset for any.',
+			},
+			{
+				name: 'downPortrait',
+				type: INT,
+				optional: true,
+				description: 'The same on a portrait screen; unset for no difference.',
+			},
+			{
+				name: 'largest',
+				type: FLOAT,
+				optional: true,
+				description: 'How large a few cards may stand, 1 being full size; unset for 1.',
+			},
 		],
 		category: 'command',
 	},
@@ -185,6 +267,48 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 				optional: true,
 				description:
 					'Show it only as far as this rarity of its climb (0 is the lowest); unset for its own.',
+			},
+			{
+				name: 'size',
+				type: FLOAT,
+				optional: true,
+				description:
+					"The component's `size` param, such as a card's in its arrangement; unset for 1.",
+			},
+		],
+		category: 'effect',
+	},
+	{
+		name: 'seeCard',
+		params: [{ name: 'card', type: INT, description: 'The card the opening has now shown.' }],
+		category: 'effect',
+	},
+	{
+		name: 'focusCard',
+		params: [
+			{
+				name: 'card',
+				type: INT,
+				optional: true,
+				description: 'The card to look at closely; unset for none.',
+			},
+			{
+				name: 'by',
+				type: INT,
+				optional: true,
+				description: 'Instead: this many cards further among the ones left.',
+			},
+		],
+		category: 'effect',
+	},
+	{
+		name: 'inspectCard',
+		params: [
+			{
+				name: 'card',
+				type: STRING,
+				optional: true,
+				description: 'The collected card to look at closely, by its list key; unset for none.',
 			},
 		],
 		category: 'effect',
@@ -209,13 +333,21 @@ export const PACK_ACTIONS: readonly string[] = /* @__PURE__ */ PACK_ACTION_DECLS
 	(action) => action.name,
 );
 
-const KEPT_EVENTS = new Set(['load', 'tapToStart', 'settings', 'soundToggle', 'gameRules']);
+const KEPT_EVENTS = new Set([
+	'load',
+	'tapToStart',
+	'turbo',
+	'settings',
+	'soundToggle',
+	'gameRules',
+]);
 const KEPT_ACTIONS = new Set([
 	'cameraEffect',
 	'elementEffect',
 	'stopElementEffect',
 	'openGameRules',
 	'openSettings',
+	'toggleTurbo',
 	'toggleSound',
 	'toggleFullscreen',
 ]);
@@ -247,6 +379,7 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
 	enums: [
 		...standard.enums.filter((e) => KEPT_ENUMS.has(e.name)),
 		{ name: 'PackRefusal', values: [...PACK_REFUSAL_REASONS] },
+		{ name: 'PackDemoOpening', values: [...PACK_DEMO_OPENING_NAMES] },
 	],
 	events: [...standard.events.filter((e) => KEPT_EVENTS.has(e.name)), ...PACK_EVENTS],
 	actions: [...standard.actions.filter((a) => KEPT_ACTIONS.has(a.name)), ...PACK_ACTION_DECLS],
@@ -260,6 +393,13 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
 	values: [
 		{ name: 'balance', type: FLOAT, description: "The player's balance." },
 		{ name: 'cardCount', type: INT, description: 'How many cards the open pack held.' },
+		{ name: 'packCount', type: INT, description: 'How many packs were opened together.' },
+		{ name: 'packQuantity', type: INT, description: 'How many the shop buys at once.' },
+		{
+			name: 'focusedCard',
+			type: INT,
+			description: 'The card looked at closely, by index; -1 for none.',
+		},
 		{ name: 'cardsLeft', type: INT, description: 'Its cards not kept or sold yet.' },
 		{ name: 'cardsLeftValue', type: FLOAT, description: 'What those cards are worth.' },
 		{ name: 'wonPackCount', type: INT, description: 'Packs won and not opened yet.' },
@@ -275,6 +415,9 @@ export const PACK_ENGINE_KEYS = [
 	'wonPacks',
 	'shelf',
 	'cardCount',
+	'packCount',
+	'packQuantity',
+	'focusedCard',
 	'cardsLeft',
 	'cardsLeftValue',
 	'wonPackCount',

@@ -1,7 +1,9 @@
 import {
 	createPackDriver,
+	PACK_MOST_AT_ONCE,
 	valueSource,
 	type PackCardView,
+	type PackContentView,
 	type PackDriver,
 	type PackView,
 } from 'engine-game';
@@ -15,8 +17,18 @@ import {
 	type RepeaterItem,
 } from 'engine-layout';
 import { spawnStore } from 'engine-layout/svelte';
-import { normalizeGameConfigDoc, resolvePack } from 'game-config';
-import { MockPackRipBackend } from 'game-config/src/packDemo';
+import {
+	normalizeGameConfigDoc,
+	PACK_CARD_FACTS,
+	resolvePack,
+	type ResolvedPack,
+} from 'game-config';
+import {
+	MockPackRipBackend,
+	PACK_DEMO_OPENINGS,
+	packFaces,
+	type PackDemoOpening,
+} from 'game-config/src/packDemo';
 import { repeaterSource } from 'components-ui-html';
 import { stateBet } from 'state-shared';
 import { numberToCurrencyString } from 'utils-shared/amount';
@@ -35,7 +47,11 @@ import { stateLayoutDerived } from './stateLayout';
  * hands them to what the author made. It draws nothing and times nothing: every page is a screen,
  * every pack and card a component, and the opening a Flow graph.
  *
- *  - LISTS for repeaters: `packShelf`, `packCards`, `wonPacks`, `packCollection`.
+ *  - LISTS for repeaters: the shop's `packShelf`, `packTiers` and `packQuantities`, the opening's
+ *    `packPips`, `packCards` and `packWonNow`, `wonPacks`, `packCollection` and `packContents`. A
+ *    list of ONE is how a placed component follows something: `packSelected` the pack looked at,
+ *    `packInHand` the one being opened, `packResult` what it held, `packFocus` a card up close,
+ *    `packInspected` one of the collection, `packStats` the session.
  *  - VALUES for readouts: `packs.*`; the player's balance is the shared `balance`.
  *  - For FLOW: the signals, the actions, and `$engine` reads (`PACK_VOCAB`).
  *  - For a SPAWNED component: `showCard` / `showPack` feed it that card's or pack's values, under
@@ -52,9 +68,14 @@ type Values = Record<string, unknown>;
 class ShownValues implements InstanceValueSource {
 	private values: Values = {};
 	private runs = new Set<(values: Values) => void>();
+	/** The card it shows, by index: it hears when that card is kept or sold. */
+	card?: number;
 	set(next: Values) {
 		this.values = next;
 		for (const run of [...this.runs]) run(next);
+	}
+	patch(next: Values) {
+		this.set({ ...this.values, ...next });
 	}
 	subscribe(run: (values: Values) => void) {
 		this.runs.add(run);
@@ -64,6 +85,7 @@ class ShownValues implements InstanceValueSource {
 }
 
 let driver: PackDriver | undefined;
+let demo: MockPackRipBackend | undefined;
 /** What each live spawned instance shows, by instance id. */
 // Bookkeeping, never rendered: each `ShownValues` tells its own component.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -80,39 +102,104 @@ const cardAtStep = (card: PackCardView, step: unknown): PackCardView => {
 	return at ? { ...card, ...at, id: card.id, rarityId: at.id, rarityLabel: at.label } : card;
 };
 
+/** An amount as the page writes it: no decimals on a whole one. */
+const money = (value: number) => {
+	const written = numberToCurrencyString(value);
+	return Number.isInteger(value) ? written.replace(/[.,]00(?!\d)/, '') : written;
+};
+const total = (list: readonly { value: number }[]) =>
+	Math.round(list.reduce((sum, { value }) => sum + value, 0) * 100) / 100;
+
+const fateValues = ({ fate }: PackCardView): Values => ({
+	kept: fate === 'kept' ? 1 : 0,
+	sold: fate === 'sold' ? 1 : 0,
+});
+
+const inOneLine = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
+
 const cardValues = (card: PackCardView): Values => ({
 	index: card.index,
 	name: card.name,
+	...Object.fromEntries(
+		PACK_CARD_FACTS.flatMap((fact) => [
+			[fact, card.facts[fact] ?? ''],
+			[`${fact}Known`, card.facts[fact] ? 1 : 0],
+		]),
+	),
+	released: inOneLine(card.facts.set, card.facts.year),
+	about: inOneLine(card.facts.game, card.facts.year),
 	value: card.value,
-	price: numberToCurrencyString(card.value),
+	price: money(card.value),
 	rarity: card.rarity,
 	fromTop: card.fromTop,
 	rarityLabel: card.rarityLabel,
+	rarityCaps: card.rarityLabel.toUpperCase(),
 	glowAmount: card.glow,
 	// Art the game has none of is left out, so the component's own stays.
 	...(card.image ? { frontImage: card.image } : {}),
 	...(card.foilMask ? { foilMaskImage: card.foilMask } : {}),
-	...(cardBack ? { backImage: cardBack } : {}),
+	...(look?.cardBack ? { backImage: look.cardBack } : {}),
 	foilStyle: card.foil,
+	// Stronger the rarer it is, from half way.
+	foilStrength: Math.min(1, 0.45 + 0.14 * card.rarity),
 	tintColor: tint(card.color),
 	glowColor: tint(card.color),
-	kept: card.fate === 'kept' ? 1 : 0,
-	sold: card.fate === 'sold' ? 1 : 0,
+	lightColor: tint(card.color),
+	seen: card.seen ? 1 : 0,
+	...fateValues(card),
+	size: 1,
 });
+
+/** The cards on screen learn that they were kept or sold. */
+const tellFates = () => {
+	for (const values of shown.values()) {
+		const card = statePacks.cards.find(({ index }) => index === values.card);
+		if (card) values.patch(fateValues(card));
+	}
+};
 
 const packValues = (pack: PackView): Values => ({
 	title: pack.name,
+	titleCaps: pack.name.toUpperCase(),
 	description: pack.tagline,
 	value: pack.price,
-	price: numberToCurrencyString(pack.price),
+	price: money(pack.price),
+	least: money(pack.min),
+	most: money(pack.max),
 	...(pack.image ? { packImage: pack.image } : {}),
 	lightColor: tint(pack.color),
 	tintColor: tint(pack.color),
 	won: pack.won ? 1 : 0,
 	affordable: pack.won || pack.price <= statePacks.balance ? 1 : 0,
+	selected: !pack.won && pack.tier === statePacks.selected ? 1 : 0,
 });
 
-let cardBack: string | undefined;
+/** A won pack in a list: it keeps its tier to itself until it is taken in hand. */
+const mysteryValues = (pack: PackView): Values => {
+	const color = tint(look?.colors.wildcard ?? '#b49aff');
+	const title = look?.words.wildcard ?? '';
+	const { packImage: _own, ...values } = packValues(pack);
+	return {
+		...values,
+		title,
+		titleCaps: title.toUpperCase(),
+		description: '',
+		price: '',
+		mystery: true,
+		lightColor: color,
+		tintColor: color,
+		...(look?.mysteryPackArt ? { packImage: look.mysteryPackArt } : {}),
+	};
+};
+
+const contentValues = (card: PackContentView): Values => ({
+	...cardValues(card),
+	price: card.min === card.max ? money(card.max) : `${money(card.min)} – ${money(card.max)}`,
+});
+
+let look: ResolvedPack | undefined;
+/** What the next packs hold, as the player picked it: demo play only. */
+let demoOpening = $state<PackDemoOpening>('random');
 
 /** The cards of the collection keep their own index within their pack, so the list numbers them. */
 const cardItem = (card: PackCardView, i: number): RepeaterItem => ({
@@ -121,12 +208,94 @@ const cardItem = (card: PackCardView, i: number): RepeaterItem => ({
 	values: cardValues(card),
 });
 
-const packItem = (pack: PackView, take: () => void): RepeaterItem => ({
+const wonItem = (pack: PackView): RepeaterItem => ({
 	key: pack.id,
 	value: pack.price,
-	values: packValues(pack),
-	onSelect: take,
+	values: mysteryValues(pack),
+	onSelect: () => void driver?.takeWon(pack.id),
 });
+
+/** One item under a key that stays, so the component that shows it is never remounted. */
+const theOne = (values: Values, onSelect?: () => void): RepeaterItem[] => [
+	{ key: 'one', values, ...(onSelect ? { onSelect } : {}) },
+];
+
+const selectedPack = () => statePacks.shelf.find((p) => p.tier === statePacks.selected);
+
+const buySelected = () => void driver?.buy(statePacks.selected, statePacks.quantity);
+
+const selectedValues = (pack: PackView): Values => {
+	const count = statePacks.quantity;
+	const cost = pack.price * count;
+	return {
+		...packValues(pack),
+		count,
+		times: `${count}x`,
+		cost: money(cost),
+		affordable: cost <= statePacks.balance ? 1 : 0,
+	};
+};
+
+/** The pack in hand, and how many of it. */
+const inHandValues = (pack: PackView): Values => {
+	const { packs } = statePacks;
+	return {
+		...packValues(pack),
+		count: packs,
+		times: packs > 1 ? `${packs}x ` : '',
+		cost: money(pack.price * packs),
+	};
+};
+
+/** What the opening came to: `5 cards €4 + 1 bonus pack €50 = €54`, and its best card's rarity. */
+const resultValues = (): Values => {
+	const { cards, wonNow, pack, packs } = statePacks;
+	if (!cards.length || !pack) return {};
+	const best = cards.reduce((top, card) => (card.rarity > top.rarity ? card : top));
+	const won = wonNow.map(({ price }) => ({ value: price }));
+	const all = total([...cards, ...won]);
+	const parts = [`${cards.length} ${cards.length === 1 ? 'card' : 'cards'} ${money(total(cards))}`];
+	if (won.length) {
+		const word = `${look?.words.wildcardFound.toLowerCase()}${won.length > 1 ? 's' : ''}`;
+		parts.push(`${won.length} ${word} ${money(total(won))}`);
+	}
+	return {
+		...packValues(pack),
+		total: money(all),
+		left: money(total(cardsLeft())),
+		soldFor: money(total(cards.filter(({ fate }) => fate === 'sold'))),
+		rarityLabel: best.rarityLabel,
+		rarityCaps: best.rarityLabel.toUpperCase(),
+		tintColor: tint(best.color),
+		count: packs,
+		cost: money(pack.price * packs),
+		sum: `${parts.join(' + ')} = <a>${money(all)}</a> ${look?.words.budget}`,
+	};
+};
+
+/** One mark per card of the packs in hand, filled once the opening has shown it. */
+const pips = (): RepeaterItem[] => {
+	const { cards, opened, pack, packs } = statePacks;
+	if (opened) return cards.map((card) => ({ key: `${card.index}`, values: cardValues(card) }));
+	return Array.from({ length: (pack?.cards ?? 0) * packs }, (_unused, i) => ({
+		key: `${i}`,
+		values: { seen: 0 },
+	}));
+};
+
+const focusValues = (): RepeaterItem[] => {
+	const card = statePacks.cards.find((c) => c.index === statePacks.focus);
+	if (!card) return [];
+	const left = cardsLeft();
+	const at = left.findIndex((c) => c.index === card.index);
+	return theOne({ ...cardValues(card), place: `${at + 1} / ${left.length}` });
+};
+/** `by` cards further among the ones not settled yet, round and round. */
+const focusAfter = (by: number) => {
+	const left = cardsLeft();
+	const at = left.findIndex((c) => c.index === statePacks.focus);
+	return left.length ? left[(Math.max(0, at) + by + left.length) % left.length].index : -1;
+};
 
 /**
  * Give every instance spawned into any layer its value store. A component looks its source up once,
@@ -179,27 +348,44 @@ const packNamed = (name: unknown): PackView | null | undefined =>
 
 const cardsLeft = () => statePacks.cards.filter((c) => c.fate === 'open');
 
-/** What `arrangeCards` last asked for: the most cards side by side. */
-let across = { any: Infinity, portrait: Infinity };
-const most = (value: unknown, unset: number) => {
-	const n = Math.floor(Number(value));
-	return n >= 1 ? n : unset;
+/** What `arrangeCards` last asked for: how many cards fit side by side and in lines at full size, and
+ *  how much larger a few of them may stand. */
+type Room = { across: number; down: number; largest: number };
+let room: { any: Room; portrait: Room } | undefined;
+const atLeast = (value: unknown, least: number, unset: number) => {
+	const n = Number(value);
+	return Number.isFinite(n) && n >= least ? n : unset;
 };
 
-/** Each card's place in lines of at most `across`, counted from the middle (-1, 0, 1 for three side
- *  by side), so one multiplication each way in Flow centres any number of them. A short last line is
- *  centred too. */
+/** The most cards a line can hold for `count` of them to stand as large as `room` allows. */
+const bestFit = (count: number, { across, down, largest }: Room) => {
+	let best = { width: 1, size: 0 };
+	for (let width = 1; width <= count; width++) {
+		const lines = Math.ceil(count / width);
+		const size = Math.min(largest, across / width, down / lines);
+		if (size > best.size) best = { width, size };
+	}
+	return best;
+};
+
+/** Each card's place in centred lines, counted from the middle in cards of full size, with the `size`
+ *  it stands at, so one multiplication each way in Flow places any number of them. */
 const inLines = (cards: PackCardView[]) => {
-	const portrait = stateLayoutDerived.layoutType() === 'portrait';
-	const width = Math.min(portrait ? across.portrait : across.any, Math.max(1, cards.length));
+	const asked = stateLayoutDerived.layoutType() === 'portrait' ? room?.portrait : room?.any;
+	const { width, size } = asked
+		? bestFit(cards.length, asked)
+		: { width: Math.max(1, cards.length), size: 1 };
 	const lines = Math.ceil(cards.length / width);
 	return cards.map((card, i) => {
 		const line = Math.floor(i / width);
 		const inLine = Math.min(width, cards.length - line * width);
 		return {
 			...card,
-			column: (i % width) - (inLine - 1) / 2,
-			line: line - (lines - 1) / 2,
+			place: card.index,
+			along: cards.length > 1 ? i / (cards.length - 1) : 0,
+			column: ((i % width) - (inLine - 1) / 2) * size,
+			line: (line - (lines - 1) / 2) * size,
+			size,
 		};
 	});
 };
@@ -211,8 +397,11 @@ const ENGINE_READS: Record<(typeof PACK_ENGINE_KEYS)[number], () => unknown> = {
 	wonPacks: () => $state.snapshot(statePacks.wonPacks),
 	shelf: () => $state.snapshot(statePacks.shelf),
 	cardCount: () => statePacks.cards.length,
+	packCount: () => statePacks.packs,
+	packQuantity: () => statePacks.quantity,
+	focusedCard: () => statePacks.focus,
 	cardsLeft: () => cardsLeft().length,
-	cardsLeftValue: () => cardsLeft().reduce((sum, c) => sum + c.value, 0),
+	cardsLeftValue: () => total(cardsLeft()),
 	wonPackCount: () => statePacks.wonPacks.length,
 	collectionCount: () => statePacks.collection.length,
 };
@@ -245,20 +434,13 @@ export function startPacks(): () => void {
 	const doc = normalizeGameConfigDoc(bakedGameConfig());
 	if (!doc) throw new Error('packs: the game has no config');
 	const pack = resolvePack(doc.pack);
-	cardBack = pack.cardBack;
+	look = pack;
 	stateBet.currency = pack.currency as typeof stateBet.currency;
+	// The game server's wire is agreed at S6; until then every pack game plays the demo.
+	demo ??= new MockPackRipBackend({ pack, faces: packFaces(pack), random: demoRandom() });
 	driver ??= createPackDriver({
 		pack,
-		// The game server's wire is agreed at S6; until then every pack game plays the demo.
-		backend: new MockPackRipBackend({
-			pack,
-			faces: pack.rarities.map((_r, i) => ({
-				id: `card${i + 1}`,
-				name: `Card ${i + 1}`,
-				image: '',
-			})),
-			random: demoRandom(),
-		}),
+		backend: demo,
 		state: statePacks,
 		signal: (name, payload) => {
 			watchSpawnedInstances();
@@ -268,23 +450,63 @@ export function startPacks(): () => void {
 	const d = driver;
 
 	registerBoardEffects({
-		buyPack: (payload) => void d.buy(String(payload.tier ?? '')),
+		buyPack: (payload) =>
+			void d.buy(String(payload.tier || statePacks.selected), atLeast(payload.count, 1, 1)),
+		selectPack: (payload) => d.select(String(payload.tier ?? '')),
+		setPackQuantity: (payload) =>
+			d.setQuantity(
+				payload.along === undefined
+					? Number(payload.count)
+					: 1 + Number(payload.along) * (PACK_MOST_AT_ONCE - 1),
+			),
+		lookInside: () => void d.lookInside(),
+		setDemoOpening: (payload) => {
+			const picked = PACK_DEMO_OPENINGS.find((opening) => opening === payload.opening);
+			if (!picked || !demo) return;
+			demo.scenario = picked;
+			demoOpening = picked;
+		},
+		seeCard: (payload) => d.see(Number(payload.card)),
+		focusCard: (payload) =>
+			d.focus(
+				payload.by === undefined ? (cardIndex(payload.card) ?? -1) : focusAfter(Number(payload.by)),
+			),
 		takeWonPack: (payload) => void d.takeWon(typeof payload.pack === 'string' ? payload.pack : ''),
 		openPack: () => void d.open(),
-		keepCards: (payload) => void d.keep(cardIndex(payload.card)),
-		sellCards: (payload) => void d.sell(cardIndex(payload.card)),
+		keepCards: (payload) => {
+			d.keep(cardIndex(payload.card));
+			tellFates();
+		},
+		sellCards: (payload) => {
+			d.sell(cardIndex(payload.card));
+			tellFates();
+		},
+		inspectCard: (payload) => d.inspect(payload.card === undefined ? -1 : Number(payload.card)),
 		arrangeCards: (payload) => {
-			const any = most(payload.across, Infinity);
-			across = { any, portrait: most(payload.acrossPortrait, any) };
+			const read = (across: unknown, down: unknown, unset?: Room): Room => ({
+				across: atLeast(across, 1, unset?.across ?? Infinity),
+				down: atLeast(down, 1, unset?.down ?? Infinity),
+				largest: atLeast(payload.largest, 1, 1),
+			});
+			const any = read(payload.across, payload.down);
+			room = { any, portrait: read(payload.acrossPortrait, payload.downPortrait, any) };
 		},
 		showCard: (payload) => {
 			const card = statePacks.cards[Number(payload.card)];
-			if (card)
-				shown.get(instanceIdOf(payload.instance))?.set(cardValues(cardAtStep(card, payload.step)));
+			const values = shown.get(instanceIdOf(payload.instance));
+			if (!card || !values) return;
+			values.card = card.index;
+			values.set({
+				...cardValues(cardAtStep(card, payload.step)),
+				size: atLeast(payload.size, 0.01, 1),
+			});
 		},
 		showPack: (payload) => {
 			const view = packNamed(payload.pack);
-			if (view) shown.get(instanceIdOf(payload.instance))?.set(packValues(view));
+			if (view)
+				shown
+					.get(instanceIdOf(payload.instance))
+					?.set(view === statePacks.pack ? inHandValues(view) : packValues(view));
 		},
 	});
 	registerBoardValues((key) =>
@@ -292,23 +514,97 @@ export function startPacks(): () => void {
 	);
 	registerRepeaterSources({
 		packShelf: repeaterSource(() =>
-			statePacks.shelf.map((p) => packItem(p, () => void d.buy(p.tier))),
+			statePacks.shelf.map((p) => ({
+				key: p.id,
+				value: p.price,
+				values: packValues(p),
+				centred: p.tier === statePacks.selected,
+				onCentre: () => d.select(p.tier),
+				onSelect: buySelected,
+			})),
+		),
+		packTiers: repeaterSource(() =>
+			statePacks.shelf.map((p) => ({
+				key: p.id,
+				value: p.price,
+				values: packValues(p),
+				onSelect: () => d.select(p.tier),
+			})),
+		),
+		packSelected: repeaterSource(() => {
+			const pack = selectedPack();
+			return pack ? theOne(selectedValues(pack), buySelected) : [];
+		}),
+		packQuantities: repeaterSource(() =>
+			Array.from({ length: PACK_MOST_AT_ONCE }, (_unused, i) => ({
+				key: `${i + 1}`,
+				value: i + 1,
+				values: {
+					times: `${i + 1}x`,
+					selected: statePacks.quantity === i + 1 ? 1 : 0,
+					lightColor: tint(selectedPack()?.color ?? '#ffffff'),
+				},
+				onSelect: () => d.setQuantity(i + 1),
+			})),
+		),
+		packContents: repeaterSource(() =>
+			statePacks.contents.map((card) => ({ key: card.id, values: contentValues(card) })),
+		),
+		packInHand: repeaterSource(() => {
+			const { pack } = statePacks;
+			return pack ? theOne(inHandValues(pack)) : [];
+		}),
+		packPips: repeaterSource(pips),
+		packResult: repeaterSource(() => {
+			const { pack, packs } = statePacks;
+			return theOne(resultValues(), () => void d.buy(pack?.tier ?? '', packs));
+		}),
+		packFocus: repeaterSource(focusValues),
+		packInspected: repeaterSource(() => {
+			const card = statePacks.collection[statePacks.inspected];
+			return card ? theOne({ ...cardValues(card), place: '' }) : [];
+		}),
+		packWonNow: repeaterSource(() =>
+			// Gone from here once it is taken in hand.
+			statePacks.wonNow
+				.filter((p) => statePacks.wonPacks.some((left) => left.id === p.id))
+				.map(wonItem),
+		),
+		packStats: repeaterSource(() =>
+			theOne({
+				title: pack.title.toUpperCase(),
+				eyebrow: pack.eyebrow.toUpperCase(),
+				worth: money(total(statePacks.collection)),
+				spent: money(statePacks.spent),
+				packsOpened: `${statePacks.packsOpened}`,
+				cardCount: `${statePacks.collection.length}`,
+				wonCount: `${statePacks.wonPacks.length}`,
+				balance: money(statePacks.balance),
+			}),
 		),
 		packCards: repeaterSource(() => statePacks.cards.map(cardItem)),
-		wonPacks: repeaterSource(() =>
-			statePacks.wonPacks.map((p) => packItem(p, () => void d.takeWon(p.id))),
+		wonPacks: repeaterSource(() => statePacks.wonPacks.map(wonItem)),
+		packCollection: repeaterSource(() =>
+			statePacks.collection.map((card, i) => ({
+				...cardItem(card, i),
+				onSelect: () => d.inspect(i),
+			})),
 		),
-		packCollection: repeaterSource(() => statePacks.collection.map(cardItem)),
 	});
 	const unregisterValues = registerComponentValues({
 		'packs.cardCount': valueSource(() => statePacks.cards.length),
 		'packs.cardsLeft': valueSource(() => cardsLeft().length),
-		'packs.cardsLeftValue': valueSource(
-			() => cardsLeft().reduce((sum, c) => sum + c.value, 0),
-			numberToCurrencyString,
-		),
+		'packs.cardsLeftValue': valueSource(() => total(cardsLeft()), numberToCurrencyString),
+		'packs.packCount': valueSource(() => statePacks.packs),
 		'packs.wonPackCount': valueSource(() => statePacks.wonPacks.length),
 		'packs.collectionCount': valueSource(() => statePacks.collection.length),
+		'packs.demo': valueSource(() => (demo ? 1 : 0)),
+		...Object.fromEntries(
+			PACK_DEMO_OPENINGS.map((opening) => [
+				`packs.demo.${opening}`,
+				valueSource(() => (demoOpening === opening ? 1 : 0)),
+			]),
+		),
 	});
 	const stopBalance = $effect.root(() => {
 		$effect(() => {

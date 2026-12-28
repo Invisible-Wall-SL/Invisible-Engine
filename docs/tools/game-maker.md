@@ -224,7 +224,7 @@ overlay add-on.
    also gets the plain Hold and Win (or the coin board one) as its own [Game Config](game-config.md)
    and `symbols/symbols.json` binding its Hold and Win symbols, so its first publish
    already deals and draws the feature; a **Match-3** project gets the config of the result you
-   picked the same way, and an **Arcade** project its config and its four placeholder components; a **Pack** project gets its config, its six components and their
+   picked the same way, and an **Arcade** project its config and its four placeholder components; a **Pack** project gets its config, its components (the pack, the card, the light, and every tile, button and panel) and their
    timelines, its sounds, and its particle sheet and effects). A confirmation appears and
    the project shows up under **Your projects** below. With the overlay ticked, the confirmation
    reads _"… with the coin overlay"_ and the add-on's report shows under the form.
@@ -356,7 +356,7 @@ and you have the same access as **Publish**, and it is disabled until the game i
   (**Partner…** → **Remove**) revokes every link for it.
 
 **Repaint…** (shown when you also have Invisible Director) opens the game in
-[Director’s Repaint tab](director.md#repaint-a-game), which gives its UI new art on a copy.
+[Director’s Repaint tab](director.md#repaint-a-game), which gives its UI new art on a copy, then puts it on the game.
 
 ### Duplicate (reskin for another client)
 
