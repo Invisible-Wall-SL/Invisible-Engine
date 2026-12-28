@@ -52,7 +52,12 @@ import { AdapterError } from './adapter';
 import { atlasFetch, manifestFile, type AtlasCaller } from './atlasClient';
 import { JOB_REF, isTerminal, readJobView, type JobView } from './atlasJobs';
 import { directorPrefix } from './mockups';
-import { loadRepaintDoc, readRepaintStyle } from './repaint';
+import {
+	loadRepaintDoc,
+	readRepaintStyle,
+	removeRepaintStyle,
+	type LoadedRepaint,
+} from './repaint';
 import { readOriginal } from './repaintOriginal';
 import {
 	RENDER_FILL,
@@ -110,6 +115,7 @@ const tryKey = (c: string, p: string, id: string) =>
 	`${directorPrefix(c, p)}/repaint/tries/${id}.png`;
 export const repaintArtKey = (c: string, p: string) => `${SUB.manifests(c, p)}/${ART_ATLAS}.json`;
 const outlineRef = (region: string) => `refs/repaint/${region}.png`;
+const styleRef = (id: string, ext: string) => `refs/repaint/style_${id}.${ext}`;
 const batchAtlas = (id: string) => `ui_repaint_${id}`;
 export const root = (s: RepaintScope['copy']) => `${projectPrefix(s.clientKey, s.projectKey)}/`;
 /** An element's name on the art page: stable, so a new pick redraws the page and no node. */
@@ -171,6 +177,27 @@ export const addOurStyle = (scope: RepaintScope, id: string): Promise<RepaintPai
 	updatePaint(scope, (paint) => {
 		if (paint.ours && !paint.ours.styles.includes(id)) paint.ours.styles.push(id);
 	});
+
+/** Remove a style picture, with the copy of it that the Atlas Maker reads. */
+export async function removeStyle(scope: RepaintScope, id: string): Promise<LoadedRepaint> {
+	const { clientKey, projectKey } = scope.copy;
+	const { paint } = await loadPaint(clientKey, projectKey);
+	if (Object.values(paintingNow(paint)?.regions ?? {}).some((r) => r.style === id)) {
+		throw new RunError(
+			409,
+			'painting',
+			'A paint is using this picture. Remove it when the paint is done.',
+		);
+	}
+	const left = await removeRepaintStyle(clientKey, projectKey, id);
+	const input = SUB.input(clientKey, projectKey);
+	await Promise.all(
+		['png', 'jpg'].map((ext) =>
+			deleteObject(`${input}/${styleRef(id, ext)}`).catch(() => undefined),
+		),
+	);
+	return left;
+}
 
 export async function readTry(scope: RepaintScope['copy'], id: string): Promise<Uint8Array | null> {
 	if (!isTryId(id)) return null;
@@ -456,7 +483,7 @@ async function sendStyles(scope: RepaintScope, recipe: RepaintRecipe, ids: reado
 	for (const id of new Set(ids)) {
 		const style = await readRepaintStyle(clientKey, projectKey, id);
 		if (!style) throw new RunError(404, 'no_style', 'The style picture is gone. Add it again.');
-		const ref = `refs/repaint/style_${id}.${style.mediaType === 'image/png' ? 'png' : 'jpg'}`;
+		const ref = styleRef(id, style.mediaType === 'image/png' ? 'png' : 'jpg');
 		await putObjectBytes(
 			`${SUB.input(clientKey, projectKey)}/${ref}`,
 			style.bytes,

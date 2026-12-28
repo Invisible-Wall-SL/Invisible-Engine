@@ -417,7 +417,9 @@ and **Undo on the game…** takes it off again
    own page. **Before / After** switches between the game and the copy with the new art.
 3. **Main style** (right). Add a PNG or JPG (20 MB at most). You must tick that the picture is ours
    or the client's; without the tick nothing is stored. Every piece follows the main style unless you
-   say otherwise. A repaint holds up to 24 pictures.
+   say otherwise. A repaint holds up to 24 pictures. The bin on a picture removes it, from here or from an
+   element's own style: elements that used it follow the main style again, and art that is already
+   painted stays.
 4. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
    **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
    together. Clear **Change all … look-alikes together** to style one by itself.
