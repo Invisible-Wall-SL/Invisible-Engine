@@ -1,0 +1,48 @@
+{
+	"gameType": "pack",
+	"about": "Pack games (pack-template): no reels and no RGS round. The screens are the project's own, so the script only boots one, enters it and lets it run; it presses nothing an author may have moved. 3 screens.",
+	"scenarios": [
+		{
+			"id": "base",
+			"canary": true,
+			"about": "Boot, then the first screen a player gets, at once and a second later. The draw:'every' canary.",
+			"env": {},
+			"steps": [
+				{
+					"op": "waitFor",
+					"until": {
+						"loaded": true
+					},
+					"maxFrames": 7200
+				},
+				{
+					"op": "step",
+					"frames": 30
+				},
+				{
+					"op": "capture",
+					"screen": "loaded"
+				},
+				{
+					"op": "tapToStart"
+				},
+				{
+					"op": "step",
+					"frames": 60
+				},
+				{
+					"op": "capture",
+					"screen": "entered"
+				},
+				{
+					"op": "step",
+					"frames": 60
+				},
+				{
+					"op": "capture",
+					"screen": "later"
+				}
+			]
+		}
+	]
+}

@@ -22,6 +22,7 @@ const SCRIPT_FOR_KIND = {
 	scatter: 'scatter',
 	match3: 'match3',
 	arcade: 'arcade',
+	pack: 'pack',
 };
 export const scriptFor = (gameType) => SCRIPT_FOR_KIND[gameType] ?? 'lines';
 export const loadScript = (name) =>

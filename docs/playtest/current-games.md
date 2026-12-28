@@ -67,7 +67,7 @@ and `lib/republish.mjs` (the TypeScript half, run under the TS loader).
   folder holds one `apps/lines` build per runtime id (`<id>/`, each with its `PUBLIC_IE_FAMILIES`)
   and `runtimes.json`, which maps each id to its folder; a game renders on the id its publish would
   pick (its kind's family, `runtimeIdFor`). A ref from before the family seams builds `lines` once
-  and maps every id to it. CI builds every id (its plan comes after the builds); a local run builds
+  and maps every id to it. CI builds every id a kind is published to (`RENDERED_IDS`: a dispatch-released one like `pack` too; its plan comes after the builds); a local run builds
   only the ids its games need. A `--base-build`/`--head-build` folder with no `runtimes.json` is one
   plain build that serves every game.
 - **Which baked defs are copies.** A snapshot carries no provenance, so a baked def equal by content
@@ -149,7 +149,8 @@ the game has them). A scenario is data: the mock env it starts with (`SEED`, `FO
 `WIN_X`), optional extra page-URL `query` params (added only for a stand-in game, one the fixtures
 write with `standIn: true`, never for a live game; the harness's own params always win), and a
 list of steps. The ops are listed at the top of
-`scripts/current-games/lib/play.mjs`:
+`scripts/current-games/lib/play.mjs`: `pack` boots a pack game, enters it
+and lets its first screen run; it presses nothing, because the screens are the project's own.
 
 | Op | What it does |
 |---|---|

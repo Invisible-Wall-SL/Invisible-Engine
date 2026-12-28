@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { familyOfKind } from '../../../packages/constants-shared/gameKinds.ts';
 import {
 	FALLBACK_RUNTIME_ID,
-	PUSH_RELEASED_IDS,
+	RUNTIMES,
 	RUNTIME_IDS,
 	runtimeIdOfFamily,
 } from '../../../packages/constants-shared/runtimes.ts';
@@ -52,6 +52,12 @@ const RUNTIMES_FILE = 'runtimes.json';
 
 /** The runtime id a game of kind `gameType` is published to (`runtimeFor` in the launcher). */
 export const runtimeIdFor = (gameType) => runtimeIdOfFamily(familyOfKind(gameType));
+
+/**
+ * Every id a published game can render on, whether a push to `main` or a dispatch releases it: a pack
+ * game is published while its runtime is still dispatch-only. `arcade3d` is no family's id.
+ */
+export const RENDERED_IDS = [...new Set(RUNTIMES.map((r) => runtimeIdOfFamily(r.family)))];
 
 /**
  * Which folder of `checkout`'s build serves each of `ids`: its own, or, on a checkout from before
@@ -100,9 +106,8 @@ const complete = (out, ids) => {
 };
 
 /**
- * Build `checkout`'s runtimes for `ids` into `out` (replacing it). The callers' default ids are the
- * push-released runtimes: a dispatch-only one (`arcade3d`) has no published game to render, and a
- * base from before it would not know it.
+ * Build `checkout`'s runtimes for `ids` into `out` (replacing it). The callers' default ids are
+ * {@link RENDERED_IDS}.
  */
 function buildInto(checkout, out, ids) {
 	const folders = runtimeFolders(checkout, ids);
@@ -127,7 +132,7 @@ function buildInto(checkout, out, ids) {
 /**
  * The working tree's runtimes for `ids` (the branch side). Always rebuilt: the tree may be dirty.
  */
-export function buildWorkingTree(repo, cache, ids = PUSH_RELEASED_IDS) {
+export function buildWorkingTree(repo, cache, ids = RENDERED_IDS) {
 	const out = join(cache, 'runtimes', 'working-tree');
 	buildInto(repo, out, ids);
 	return out;
@@ -137,7 +142,7 @@ export function buildWorkingTree(repo, cache, ids = PUSH_RELEASED_IDS) {
  * `ref`'s runtimes for `ids`, from the cache or built in a throwaway worktree. Returns
  * `{ sha, dir, cached }`.
  */
-export function runtimeForRef(repo, cache, ref, ids = PUSH_RELEASED_IDS) {
+export function runtimeForRef(repo, cache, ref, ids = RENDERED_IDS) {
 	const sha = gitSha(repo, ref);
 	const out = join(cache, 'runtimes', sha);
 	if (complete(out, ids)) return { sha, dir: out, cached: true };
