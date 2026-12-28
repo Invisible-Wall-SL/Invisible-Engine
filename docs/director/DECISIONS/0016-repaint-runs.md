@@ -206,3 +206,16 @@ pricing as blocking the start of any Director run. 16A needs neither: it renders
 **2026-12-28, the owner approved the plan** on a decision card in the project thread, choosing "Approve,
 compare with GPT Image". So 16A and 16B start now, 16C waits for a recipe the owner accepts, and the
 comparison may send our own pack art to OpenAI. Client games' art may not be sent.
+
+**Same day, on GPT Image:** the owner has OpenAI credits, so GPT Image does not go through comfy.org.
+Atlas Maker asks OpenAI itself with atlas-tool's own key, through the `gpt_ui_piece` blueprint.
+
+## As built (16B)
+
+- **Which project is whose copy** is a small table, `director_repaints` (source, copy, who, ready).
+  It is claimed before the copy starts, so two people never copy a game twice. The run row with
+  `kind: 'repaint'` arrives with the first render, in 16C.
+- **Coded parts can be repainted where they already take a picture.** The slot HUD's button frame and
+  readout background are drawn by code but have image params, so each is an element. 16C sets the
+  param instead of dressing a node. Coded parts with no image param stay out.
+- **Pages show a bar, not a small picture.** The picture in the mockup comes later.

@@ -1674,6 +1674,17 @@
 											>
 												Duplicate…
 											</button>
+											{#if data.tools.some((t) => t.id === 'director')}
+												<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, plus its query -->
+												<a
+													class="dup"
+													href={`${resolve('/(app)/director/repaint')}?project=${encodeURIComponent(p.key)}`}
+													title="Give this game new UI art from a reference picture, on a copy of it"
+												>
+													Repaint…
+												</a>
+												<!-- eslint-enable svelte/no-navigation-without-resolve -->
+											{/if}
 											<button
 												class="add-on"
 												title={p.hasPotsOverlay

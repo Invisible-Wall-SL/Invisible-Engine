@@ -1,0 +1,422 @@
+import {
+	BUTTON_STATE_IMAGE_KEYS,
+	boundComponentSkin,
+	boundComponentTileImage,
+	resolveComponentParams,
+	type ComponentDef,
+	type LayoutNode,
+	type Scene,
+} from 'engine-layout';
+
+/**
+ * What a repaint can give new art to (ADR-0016 §1, §4), read off a project's screens and components.
+ * Pure: the Repaint tab builds it from the page's data, and the fixture from the starters.
+ *
+ * A PIECE is one node that draws a picture or a shape. Its `ref` names where that art is decided:
+ * the screen or component that holds the node, or, when a component's param picks the picture, the
+ * placement too, since that is where the param is set. Pieces that look the same form one ELEMENT,
+ * which is what a person picks and styles, unless a piece was taken out on its own
+ * (`RepaintDoc.alone`).
+ */
+
+export interface RepaintOwner {
+	kind: 'screen' | 'component';
+	id: string;
+	name: string;
+}
+
+/** What a piece draws today, for its thumbnail. */
+export type RepaintArt =
+	| { kind: 'picture'; assetKey: string; region: string }
+	| { kind: 'shape'; color: number; radius: number; borderColor?: number };
+
+export interface RepaintPiece {
+	ref: string;
+	/** Where the node itself sits: the page that shows it by itself. */
+	owner: RepaintOwner;
+	nodeId: string;
+	label: string;
+	width: number;
+	height: number;
+	/** What it draws now; pieces with the same look are one element. Null when it can't be painted. */
+	look: string | null;
+	/** Why it can't be painted, in words for the panel. Null when it can. */
+	reason: string | null;
+	/** How many times the screens place it. */
+	uses: number;
+	art?: RepaintArt;
+}
+
+export interface RepaintModel {
+	pieces: Map<string, RepaintPiece>;
+	/** `nodeKey(owner, nodeId)` → the pieces a click on that node reaches, its component's included. */
+	reach: Map<string, string[]>;
+	/** `ownerKey` → every piece the page shows. */
+	pages: Map<string, string[]>;
+}
+
+export interface RepaintStyle {
+	id: string;
+	file: string;
+	mediaType: 'image/png' | 'image/jpeg';
+	w: number;
+	h: number;
+	/** Who confirmed the picture is ours or the client's, on upload (ADR-0016 §7). */
+	confirmedBy: { uid: string; name: string };
+	at: string;
+}
+
+export interface RepaintElementChoice {
+	/** Its own style; absent ⇒ it follows the main one. */
+	style?: string;
+	note?: string;
+	/** Left as it is: neither the main style nor its own applies. */
+	leave?: true;
+}
+
+/** `director/repaint.json` on the repaint copy. */
+export interface RepaintDoc {
+	version: 1;
+	main: string | null;
+	styles: RepaintStyle[];
+	/** By element id; an element with nothing chosen has no entry. */
+	elements: Record<string, RepaintElementChoice>;
+	/** Refs of pieces that no longer change with their look-alikes. */
+	alone: string[];
+}
+
+export const emptyRepaintDoc = (): RepaintDoc => ({
+	version: 1,
+	main: null,
+	styles: [],
+	elements: {},
+	alone: [],
+});
+
+export const MAX_REPAINT_STYLES = 24;
+export const MAX_REPAINT_NOTE = 500;
+const MAX_ENTRIES = 5000;
+const MAX_ID = 600;
+
+export const ownerKey = (owner: Pick<RepaintOwner, 'kind' | 'id'>): string =>
+	`${owner.kind}:${owner.id}`;
+export const nodeKey = (owner: Pick<RepaintOwner, 'kind' | 'id'>, nodeId: string): string =>
+	`${ownerKey(owner)}/${nodeId}`;
+
+const REASONS = {
+	text: 'Words stay live text in the game’s own font.',
+	touch: 'An invisible touch area: it draws nothing.',
+	boundColour: 'The game sets its colour while it plays.',
+	boundPicture: 'The game picks this picture while it plays.',
+	shape: 'Wheel slices and arrows can’t be repainted yet.',
+	empty: 'No picture is set here.',
+	coded: 'The game’s code draws this part.',
+	config: 'This picture is set in the game’s config, not on its screens.',
+	symbols: 'Symbols can’t be repainted yet.',
+	spawned: 'What appears here comes from its own components.',
+	animated: 'Animated art can’t be repainted yet.',
+	other: 'This can’t be repainted yet.',
+} as const;
+
+/** The coded HUD button, whose resting and state pictures are its component's image params. */
+const BUTTON_PART = 'ButtonFrame';
+/** Parts whose art is a card or a pack, which the locked Game Config names (ADR-0016 §4). */
+const CONFIG_ART = new Set(['PackRevealPart', 'FoilCardPart', 'FoilPackPart']);
+
+type Bindable = LayoutNode & { paramBindings?: Record<string, string> };
+
+interface Walk {
+	owner: RepaintOwner;
+	/** The enclosing component's def and the placement that mounts it; absent on a screen. */
+	def?: ComponentDef;
+	params: Record<string, unknown>;
+	/** The node that places the enclosing component, as a ref. */
+	placement?: string;
+	trail: readonly string[];
+}
+
+export interface RepaintSource {
+	scenes: readonly Scene[];
+	components: ReadonlyMap<string, ComponentDef>;
+	componentDefaults?: Record<string, Record<string, unknown>>;
+	/** The project's storage folder, with its trailing slash. */
+	root?: string;
+}
+
+/** Every piece the project's screens show, and how a click reaches it. */
+export function buildRepaintModel(source: RepaintSource): RepaintModel {
+	const pieces: RepaintModel['pieces'] = new Map();
+	const reach: RepaintModel['reach'] = new Map();
+	const pages: RepaintModel['pages'] = new Map();
+
+	const add = (map: Map<string, string[]>, key: string, refs: readonly string[]) =>
+		map.set(key, [...new Set([...(map.get(key) ?? []), ...refs])]);
+
+	const piece = (
+		walk: Walk,
+		node: LayoutNode,
+		drawn: Pick<RepaintPiece, 'look' | 'art'> | string,
+		ref?: string,
+	) => {
+		const at = ref ?? nodeKey(walk.owner, node.id);
+		const known = pieces.get(at);
+		if (known) known.uses += 1;
+		else {
+			const size = node as { width?: number; height?: number };
+			const own = node.label || node.id;
+			pieces.set(at, {
+				ref: at,
+				owner: walk.owner,
+				nodeId: node.id,
+				label: walk.owner.kind === 'component' ? `${walk.owner.name} · ${own}` : own,
+				width: Math.round(size.width ?? node.preview?.w ?? 0),
+				height: Math.round(size.height ?? node.preview?.h ?? 0),
+				uses: 1,
+				...(typeof drawn === 'string' ? { look: null, reason: drawn } : { ...drawn, reason: null }),
+			});
+		}
+		return [at];
+	};
+
+	/** A picture named `<asset key>::<region>`. The look leaves the project's own folder out, so the
+	 *  repaint copy, whose keys name its own folder, holds the same elements. */
+	const picture = (named: string): Pick<RepaintPiece, 'look' | 'art'> => {
+		const { root } = source;
+		const [assetKey, region = ''] = named.split('::');
+		const own = root && named.startsWith(root) ? `~/${named.slice(root.length)}` : named;
+		return { look: `art|${own}`, art: { kind: 'picture', assetKey, region } };
+	};
+
+	/** The piece a component's image param decides. It belongs to the placement, which can set the
+	 *  param by itself, so one button of many can be taken out of its look-alikes. */
+	const paramPiece = (
+		walk: Walk,
+		node: LayoutNode,
+		key: string,
+		drawn: Parameters<typeof piece>[2],
+	) => {
+		const placed = walk.placement ? `${walk.placement}>` : '';
+		return piece(walk, node, drawn, `${placed}${nodeKey(walk.owner, node.id)}#${key}`);
+	};
+
+	/** A part the game's code draws, by the image params that replace its drawing. Its plain look can
+	 *  be painted too: every placement that has no picture yet is one element. */
+	const codedPart = (node: LayoutNode, component: string, walk: Walk): string[] => {
+		if (CONFIG_ART.has(component)) return piece(walk, node, REASONS.config);
+		const button = component === BUTTON_PART;
+		const plain = button ? 'image' : boundComponentTileImage(component)?.imageParam;
+		const layers = boundComponentSkin(component)?.layers.map((l) => l.imageParam) ?? [];
+		const keys = button ? BUTTON_STATE_IMAGE_KEYS : plain ? [plain] : layers;
+		const refs = keys.flatMap((key) => {
+			if (!walk.def?.params?.some((p) => p.key === key)) return [];
+			const value = walk.params[key];
+			if (typeof value === 'string' && value) return paramPiece(walk, node, key, picture(value));
+			return key === plain ? paramPiece(walk, node, key, { look: `coded|${component}` }) : [];
+		});
+		return refs.length ? refs : piece(walk, node, REASONS.coded);
+	};
+
+	const enter = (componentId: string, from: Walk, placement: LayoutNode): string[] => {
+		const def = source.components.get(componentId);
+		if (!def) return piece(from, placement, REASONS.other);
+		if (from.trail.includes(def.id)) return [];
+		const own = (placement as { params?: Record<string, unknown> }).params ?? {};
+		const owner: RepaintOwner = { kind: 'component', id: def.id, name: def.name };
+		const refs = walkNodes(def.root.children, {
+			owner,
+			def,
+			params: resolveComponentParams(def, own, source.componentDefaults?.[def.id]),
+			placement: nodeKey(from.owner, placement.id),
+			trail: [...from.trail, def.id],
+		});
+		add(pages, ownerKey(owner), refs);
+		return refs;
+	};
+
+	const walkNode = (node: LayoutNode, walk: Walk): string[] => {
+		const bindings = (node as Bindable).paramBindings ?? {};
+		switch (node.kind) {
+			case 'container': {
+				const inside = walkNodes(node.children, walk);
+				return node.bind ? [...codedPart(node, node.bind.component, walk), ...inside] : inside;
+			}
+			case 'componentInstance':
+				return enter(node.componentId, walk, node);
+			case 'repeater':
+				return enter(node.componentId, walk, node);
+			case 'spawnLayer': {
+				const inside = node.spawnable.flatMap((id) => enter(id, walk, node));
+				return inside.length ? inside : piece(walk, node, REASONS.spawned);
+			}
+			case 'rect': {
+				const unseen =
+					(node.alpha ?? 1) <= 0.01 || ((node.fillAlpha ?? 1) <= 0.01 && !node.borderWidth);
+				if (unseen) return piece(walk, node, REASONS.touch);
+				if (bindings.color) return piece(walk, node, REASONS.boundColour);
+				if (node.shape) return piece(walk, node, REASONS.shape);
+				const look = [
+					'shape',
+					Math.round(node.width),
+					Math.round(node.height),
+					node.color ?? 0xffffff,
+					node.borderRadius ?? 0,
+					node.borderWidth ?? 0,
+					node.borderWidth ? (node.borderColor ?? 0) : 0,
+				].join('|');
+				return piece(walk, node, {
+					look,
+					art: {
+						kind: 'shape',
+						color: node.color ?? 0xffffff,
+						radius: node.borderRadius ?? 0,
+						...(node.borderWidth ? { borderColor: node.borderColor ?? 0 } : {}),
+					},
+				});
+			}
+			case 'sprite': {
+				const key = bindings.region ?? bindings.assetKey;
+				if (key) {
+					const param = walk.def?.params?.find((p) => p.key === key);
+					if (!param || param.engineProvided) return piece(walk, node, REASONS.boundPicture);
+					const value = walk.params[key];
+					return paramPiece(
+						walk,
+						node,
+						key,
+						typeof value === 'string' && value ? picture(value) : REASONS.empty,
+					);
+				}
+				if (!node.assetKey && !node.region) return piece(walk, node, REASONS.empty);
+				return piece(walk, node, picture(`${node.assetKey}::${node.region ?? ''}`));
+			}
+			case 'text':
+				return piece(walk, node, REASONS.text);
+			case 'reelGrid':
+				return piece(walk, node, REASONS.symbols);
+			case 'spine':
+			case 'flipbook':
+			case 'effect':
+				return piece(walk, node, REASONS.animated);
+			default:
+				return piece(walk, node, REASONS.other);
+		}
+	};
+
+	function walkNodes(nodes: readonly LayoutNode[], walk: Walk): string[] {
+		return nodes.flatMap((node) => {
+			const refs = walkNode(node, walk);
+			add(reach, nodeKey(walk.owner, node.id), refs);
+			return refs;
+		});
+	}
+
+	for (const scene of source.scenes) {
+		const owner: RepaintOwner = { kind: 'screen', id: scene.id, name: scene.name || scene.id };
+		add(pages, ownerKey(owner), walkNodes(scene.nodes, { owner, params: {}, trail: [] }));
+	}
+	return { pieces, reach, pages };
+}
+
+export interface RepaintElement {
+	id: string;
+	label: string;
+	refs: string[];
+	reason: string | null;
+}
+
+/** The element a piece belongs to. A piece that can't be painted is always by itself. */
+export function elementIdOf(piece: RepaintPiece, alone: readonly string[]): string {
+	return piece.look === null || alone.includes(piece.ref)
+		? `one:${piece.ref}`
+		: `look:${piece.look}`;
+}
+
+/** Every element of the project, by id, in the order the screens show them. */
+export function repaintElements(
+	model: RepaintModel,
+	alone: readonly string[],
+): Map<string, RepaintElement> {
+	const out = new Map<string, RepaintElement>();
+	for (const piece of model.pieces.values()) {
+		const id = elementIdOf(piece, alone);
+		const known = out.get(id);
+		if (known) known.refs.push(piece.ref);
+		else out.set(id, { id, label: piece.label, refs: [piece.ref], reason: piece.reason });
+	}
+	return out;
+}
+
+/**
+ * `doc` with `refs` taken out of their look-alikes, or put back among them. A piece taken out keeps
+ * what the group had chosen; put back, it takes the group's.
+ */
+export function splitElement(
+	model: RepaintModel,
+	doc: RepaintDoc,
+	refs: readonly string[],
+	together: boolean,
+): RepaintDoc {
+	const elements = { ...doc.elements };
+	const alone = new Set(doc.alone);
+	for (const ref of refs) {
+		const piece = model.pieces.get(ref);
+		if (!piece?.look) continue;
+		const own = `one:${ref}`;
+		if (together) {
+			alone.delete(ref);
+			delete elements[own];
+		} else if (!alone.has(ref)) {
+			alone.add(ref);
+			const group = elements[`look:${piece.look}`];
+			if (group) elements[own] = { ...group };
+		}
+	}
+	return { ...doc, elements, alone: [...alone] };
+}
+
+/** How an element will be painted: with its own style, the main one, neither yet, or not at all. */
+export type RepaintState = 'own' | 'main' | 'unset' | 'leave' | 'cannot';
+
+export function stateOf(element: RepaintElement, doc: RepaintDoc): RepaintState {
+	if (element.reason) return 'cannot';
+	const choice = doc.elements[element.id];
+	if (choice?.leave) return 'leave';
+	if (choice?.style) return 'own';
+	return doc.main ? 'main' : 'unset';
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+	typeof v === 'object' && v !== null && !Array.isArray(v);
+const isId = (v: unknown): v is string =>
+	typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
+
+/**
+ * The choices in `raw` as the doc may hold them, over `styles`, which only an upload adds to: a
+ * style that is not in the list is dropped from what names it.
+ */
+export function normalizeRepaintDoc(raw: unknown, styles: RepaintStyle[]): RepaintDoc {
+	const source = isRecord(raw) ? raw : {};
+	const known = new Set(styles.map((s) => s.id));
+	const styleOf = (v: unknown) => (typeof v === 'string' && known.has(v) ? v : undefined);
+	const elements: RepaintDoc['elements'] = {};
+	const entries = isRecord(source.elements) ? Object.entries(source.elements) : [];
+	for (const [id, value] of entries.slice(0, MAX_ENTRIES)) {
+		if (!isId(id) || id === '__proto__' || !isRecord(value)) continue;
+		const style = styleOf(value.style);
+		const note = typeof value.note === 'string' ? value.note.slice(0, MAX_REPAINT_NOTE) : '';
+		const choice: RepaintElementChoice = {
+			...(style ? { style } : {}),
+			...(note.trim() ? { note } : {}),
+			...(value.leave === true ? { leave: true as const } : {}),
+		};
+		if (Object.keys(choice).length) elements[id] = choice;
+	}
+	const alone = Array.isArray(source.alone) ? source.alone.filter(isId) : [];
+	return {
+		version: 1,
+		main: styleOf(source.main) ?? null,
+		styles,
+		elements,
+		alone: [...new Set(alone)].slice(0, MAX_ENTRIES),
+	};
+}

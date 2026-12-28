@@ -355,6 +355,9 @@ and you have the same access as **Publish**, and it is disabled until the game i
   already open keeps its session until the partner expires it. Removing the card's partner game
   (**Partner…** → **Remove**) revokes every link for it.
 
+**Repaint…** (shown when you also have Invisible Director) opens the game in
+[Director’s Repaint tab](director.md#repaint-a-game), which gives its UI new art on a copy.
+
 ### Duplicate (reskin for another client)
 
 **Duplicate…** on a card copies the whole game onto a new project key — the same

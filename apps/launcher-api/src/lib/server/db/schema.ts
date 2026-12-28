@@ -829,6 +829,28 @@ export const directorOps = pgTable(
 );
 
 /**
+ * Which project is the repaint copy of which game (ADR-0016 §2). One repaint per game, so the game's
+ * key is the row's: a second request finds the first one's copy. `ready_at` is null while the copy is
+ * being made; the row goes when the copy fails, or when either project is found deleted.
+ */
+export const directorRepaints = pgTable(
+	'director_repaints',
+	{
+		sourceProjectKey: text('source_project_key')
+			.primaryKey()
+			.references(() => projects.key, { onDelete: 'cascade' }),
+		/** No foreign key: the row is claimed before the copy's project exists. */
+		copyProjectKey: text('copy_project_key').notNull(),
+		ownerUserId: text('owner_user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		readyAt: timestamp('ready_at', { withTimezone: true }),
+	},
+	(table) => [uniqueIndex('director_repaints_copy_idx').on(table.copyProjectKey)],
+);
+
+/**
  * Atlas Maker still renders a Director run queued (`atlas.queue_variants`), keyed by atlas-tool's
  * `jobRef`. A row is `queued` when the render starts and moves to its terminal status exactly once,
  * from the signed completion callback or the launcher's `/progress` fallback, whichever lands
