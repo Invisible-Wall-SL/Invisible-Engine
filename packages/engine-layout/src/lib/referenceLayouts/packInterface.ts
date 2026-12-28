@@ -100,7 +100,6 @@ const nested = (
 		...extra,
 	}) as LayoutNode;
 
-const PACK_FED = ['packImage', 'title', 'price', 'description', 'mystery', 'lightColor'];
 const PACK_PARAMS: Fed[] = [
 	['packImage', 'image'],
 	['title', 'string', 'Vault'],
