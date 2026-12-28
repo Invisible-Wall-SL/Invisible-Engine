@@ -902,15 +902,15 @@ const MAIN_DIGESTS: Record<string, string> = {
  * Each is also checked with the banner screens left out, against `MAIN_DIGESTS`.
  */
 const BANNER_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': 'ecfe8b4773381a62',
-	'hw-classic-sample · scenes': 'ecfe8b4773381a62',
-	'hw-collector-sample · scenes': 'ecfe8b4773381a62',
-	'holdAndWin template on · scenes': 'ecfe8b4773381a62',
-	'holdAndWin template off · scenes': '2f2886c99d1298ba',
-	'lines + threePots · scenes': '0074c1e8387f390e',
+	'hw-pots-sample · scenes': 'c671c045842350db',
+	'hw-classic-sample · scenes': 'c671c045842350db',
+	'hw-collector-sample · scenes': 'c671c045842350db',
+	'holdAndWin template on · scenes': 'c671c045842350db',
+	'holdAndWin template off · scenes': 'f39d21c30de15e04',
+	'lines + threePots · scenes': '010ed81ec4854425',
 	'lines + threePots · addOnScreens': '323cd538ebe8013f',
 	'lines + potsToFreeSpins · scenes': '0f998d947d258c4d',
-	'borut-pots-sample · scenes': '0074c1e8387f390e',
+	'borut-pots-sample · scenes': '010ed81ec4854425',
 	'borut-pots-sample · addOnScreens': '323cd538ebe8013f',
 };
 /**
@@ -935,15 +935,16 @@ const ROW_STATES_DIGESTS: Record<string, string> = {
 /**
  * The facts the feature intro's and outro's "Scale with the window" tick (2026-10-23) changed, as
  * they are now. Each is also checked with the tick taken off, against `BANNER_DIGESTS`.
+ * Both re-pinned 2026-12-28: only the sample amounts moved, to the symbol on the right.
  */
 const WINDOW_SCALE_DIGESTS: Record<string, string> = {
-	'hw-pots-sample · scenes': '4c878424a614351b',
-	'hw-classic-sample · scenes': '4c878424a614351b',
-	'hw-collector-sample · scenes': '4c878424a614351b',
-	'holdAndWin template on · scenes': '4c878424a614351b',
-	'holdAndWin template off · scenes': '01a72ac41d30e4f0',
-	'lines + threePots · scenes': 'b42d4df5bb338efa',
-	'borut-pots-sample · scenes': 'b42d4df5bb338efa',
+	'hw-pots-sample · scenes': '98dd2a42e6b61cd4',
+	'hw-classic-sample · scenes': '98dd2a42e6b61cd4',
+	'hw-collector-sample · scenes': '98dd2a42e6b61cd4',
+	'holdAndWin template on · scenes': '98dd2a42e6b61cd4',
+	'holdAndWin template off · scenes': 'd757ed9c693fe2e4',
+	'lines + threePots · scenes': '383d79925ec4d182',
+	'borut-pots-sample · scenes': '383d79925ec4d182',
 };
 /** A screen as it was before new Hold and Win games seeded it scaled with the window. */
 const withoutWindowScale = (scene: Scene): Scene => {
