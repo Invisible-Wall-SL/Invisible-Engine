@@ -30,6 +30,10 @@ export function createApp({ assets }: { assets: Assets }) {
 		 *  `null` while the game is still choosing, `undefined` for a game that names none. Kept
 		 *  across `reset`, which runs after the game has set it. */
 		bootAssetKeys: undefined as string[] | null | undefined,
+		/** Settles once the game's own web fonts are in: nothing is drawn before, because a `<Text>`
+		 *  is rasterised once and would keep the fallback font. Set by the game, never rejects, kept
+		 *  across `reset`. */
+		fontsReady: undefined as Promise<void> | undefined,
 		loadedAssets: {} as LoadedAssets,
 		pixiApplication: undefined as PIXI.Application | undefined,
 	});

@@ -28,6 +28,21 @@ Works today on `main` (code complete; Upload font browser-verified, the bitmap f
 - None.
 
 ## Recent changes
+- 2026-12-28 — **A normal (web) font shows in the game, not only in the editor** (owner report; a
+  runtime release on merge, every online game). Three faults in the runtime's loading, each
+  reproduced in Chromium:
+  - **The file name.** `registerBakedWebFonts` built a bare `url(…)`, so a file called
+    `Bebas Neue.ttf` was invalid CSS and the browser refused the face without requesting it. The
+    editor encodes its URLs. `bakedWebFaces` now encodes and quotes (the editor's loader quotes
+    too, for brackets).
+  - **The timing.** Nothing waited for the font, and pixi rasterises a `<Text>` once, so text drawn
+    first kept the fallback for good. `InitialiseApplication` now waits for `stateApp.fontsReady`;
+    a font that fails is reported and skipped.
+  - **The id.** Docs store the font's id (`BebasNeue`), and the coded parts drawing a plain `<Text>`
+    (loading bar percent, logo, info pages) pass it through, while the face was registered only
+    under its name (`Bebas Neue`). It is now registered under both.
+  - **Verified** by `bakedFonts.fixture.ts` (cases 4–5) and `apps/lines` in live-runtime mode with a
+    font named `Bebas Neue (1).ttf`: refused before, drawn after. Not verified on the owner's game.
 - 2026-12-19 — **A font's name is claimed before its files are uploaded (audit finding C1).**
   `upload-urls` signed PUT URLs for any folder and only `save` refused a taken id, so two authors
   baking the same family both uploaded: the second one's descriptor, pages, source and recipe
