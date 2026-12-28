@@ -252,6 +252,10 @@ inherits the readout's shared style. A blank **box width** means the readout's *
 (the background's width), so ticking auto-fit alone shrinks a long amount to stay inside the
 background. Vertical align needs a box height.
 
+Inside the readout, selecting its **Caption** or **Value** part shows a **Text** section with the
+same options. The part is marked **text · coded**: it is a coded text, so the values are kept on
+the component as this game's defaults for every readout, and a placement still overrides them.
+
 ### 3b. Drive a node from a number (Bind to value)
 
 **Bind to param** sets a field once per placement. **Bind to value** makes a node follow a
