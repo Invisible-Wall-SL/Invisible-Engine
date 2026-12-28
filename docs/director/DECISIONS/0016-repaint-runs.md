@@ -25,7 +25,7 @@ What the code does today (`83803df`):
   (`repair_art`, ADR-0012). Neither repaints a game that exists.
 - **A style reference barely reaches the art.** An image tagged "Style reference only" gives its
   colours and nothing else: `mockups/analyze.ts:232` skips the analyst for it. `atlas.set_refs`
-  accepts a mockup *crop*, not the style image (`ops/atlasSetup.ts:396`).
+  accepts a mockup _crop_, not the style image (`ops/atlasSetup.ts:396`).
 - **The UI recipe is weak.** The default for the "UI kit" group is `sdxl` then `birefnet`
   (`blueprints/catalogue-draft.md` §F). Each piece is invented alone from text, so pieces don't match.
 - **Better parts are already in the repo.** `qwen_character_pose` edits one picture guided by a
@@ -74,7 +74,7 @@ Rules:
 - **Which style wins:** the element's own reference, else the main one. With neither, Repaint is off
   and says why. Replacing the main style marks the elements that followed it as out of date; it does
   not repaint them by itself.
-- **Look-alikes move together.** Nodes that draw the same shape or picture are one *element*, such as
+- **Look-alikes move together.** Nodes that draw the same shape or picture are one _element_, such as
   a main button used on five pages. A tick, on by default, changes them all. Without it, the selection
   becomes an element of its own.
 - **What can't be painted says so.** Text, invisible touch areas, card faces and anything §4 leaves
@@ -169,13 +169,13 @@ prompt always asks for style only: no logos, characters or lettering from the re
 
 ## Build plan
 
-| Card | What | Agent | Done when |
-|---|---|---|---|
-| **16A** | `qwen_ui_piece` blueprint and draft card; six pack pieces, three recipes side by side | atlas-python-tools | The owner picks a recipe, or none |
-| 16B | The tab without rendering: pages, canvas selection, elements, main and own style, the copy, `repaint.json`; migration | director-frontend, director-backend | On a pack project and a slot, every page opens and each element can be picked and given a style |
-| 16C | Repaint selected and page, results, Before / After, `dress_node` for screens and components | director-backend, invisible-components | A dressed button keeps its press, timeline and binding in a played draft |
-| 16D | Apply and Undo; tool guide | director-backend, docs-keeper | Apply then Undo leaves every screen and component doc equal to the start |
-| 16E | Pilot on a pack project, then one slot | regression-guardian | The owner approves both; measured costs replace the estimate |
+| Card    | What                                                                                                                  | Agent                                  | Done when                                                                                       |
+| ------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **16A** | `qwen_ui_piece` blueprint and draft card; six pack pieces, three recipes side by side                                 | atlas-python-tools                     | The owner picks a recipe, or none                                                               |
+| 16B     | The tab without rendering: pages, canvas selection, elements, main and own style, the copy, `repaint.json`; migration | director-frontend, director-backend    | On a pack project and a slot, every page opens and each element can be picked and given a style |
+| 16C     | Repaint selected and page, results, Before / After, `dress_node` for screens and components                           | director-backend, invisible-components | A dressed button keeps its press, timeline and binding in a played draft                        |
+| 16D     | Apply and Undo; tool guide                                                                                            | director-backend, docs-keeper          | Apply then Undo leaves every screen and component doc equal to the start                        |
+| 16E     | Pilot on a pack project, then one slot                                                                                | regression-guardian                    | The owner approves both; measured costs replace the estimate                                    |
 
 Every card is a pipeline change with its own branch. No current game changes: nothing runs on a game
 until a person starts a repaint and presses Apply.
@@ -196,7 +196,7 @@ pricing as blocking the start of any Director run. 16A needs neither: it renders
 1. The Repaint tab as drawn, on a copy of the game, with Apply and Undo (§1, §2, §5).
 2. Start 16A and 16B together; 16C waits for a recipe the owner accepts (§3).
 3. A repaint may add new art and turn plain shapes into pictures (§4).
-4. Whether game art may be sent to OpenAI for the comparison. *Suggested default:* yes for our own
+4. Whether game art may be sent to OpenAI for the comparison. _Suggested default:_ yes for our own
    pack game, no for client games.
 5. The ownership rule stays as it is for style references (§7).
 6. Pack first, slots second (§6).
@@ -246,4 +246,23 @@ paid game. Qwen-Image-Edit was dropped. Its blueprint stays a draft.
   changes. A shape whose width is bound (a meter's fill) is refused.
 - **The engine's built-in pictures** (loading bar, board frame) are read from the launcher's own copy.
   A repainted loading bar makes the game download the repaint page before the bar shows.
-- **Checks:** `check:director-repaint` (31) and `check:director-repaint-paint` (36).
+- **Checks:** `check:director-repaint` and `check:director-repaint-paint`.
+
+## As built (16D)
+
+- **Apply works on the game as it is now**, not on what it was when the copy was made. It dresses the
+  current screens with the picks, so a move, a new screen or a changed text on the game is kept, and
+  no whole screen has to be skipped. This replaces the ETag list of §2 and §5.
+- **A person's art wins, piece by piece.** The record lists the values Apply changed on each node. A
+  node that no longer holds them was changed by somebody: Undo and the next Apply leave it, name it,
+  and forget it, so one more Apply takes it on again.
+- **The record is on the game** (`director/repaint-applied.json`), so Undo outlives the copy. It is
+  written before the screens with the old and the new values, so a request that dies half way can be
+  repeated or undone.
+- **The tab reads past an applied repaint.** Its pieces are found on the game with the repaint taken
+  off. Otherwise a dressed button would look like another piece and lose its pictures.
+- **A shared part becomes the game's own on Apply.** On Undo it goes back to the shared one, unless
+  somebody saved it in between. A part that was the game's own gets a new version number.
+- **The applied art is an atlas per content**, `ui_repaint_<hash>`, never changed or deleted. A game
+  ships only the atlases its screens name, so an unused one costs players nothing.
+- **It takes the Scene Editor's grant** as well as Director's, since it writes what that tool writes.

@@ -356,7 +356,7 @@ and you have the same access as **Publish**, and it is disabled until the game i
   (**Partner…** → **Remove**) revokes every link for it.
 
 **Repaint…** (shown when you also have Invisible Director) opens the game in
-[Director’s Repaint tab](director.md#repaint-a-game), which gives its UI new art on a copy.
+[Director’s Repaint tab](director.md#repaint-a-game), which gives its UI new art on a copy, then puts it on the game.
 
 ### Duplicate (reskin for another client)
 
