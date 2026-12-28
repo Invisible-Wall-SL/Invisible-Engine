@@ -3,14 +3,23 @@ import {
 	type ComponentDef,
 	type LayoutNode,
 	type Scene,
+	type TextStyle,
 } from 'engine-layout';
 import { ownerKey, type RepaintModel, type RepaintPiece } from './repaint';
+import {
+	DEFAULT_TEXT_SIZE,
+	LOOK_KEYS,
+	fittedSize,
+	strokeWidth,
+	styledWith,
+	type FontLook,
+} from './repaintFonts';
 
 /**
  * Putting repainted art on a game's nodes (ADR-0016 §4). Pure: the server writes the repaint copy
  * with it, and the original game on Apply.
  *
- * Only a node's ART changes. Its id, name, place, box, opacity, listeners, bindings and timeline
+ * Only a node's ART changes, or how its words are drawn. Its id, name, place, box, opacity, listeners, bindings and timeline
  * keys are the ones it has, so a dressed button presses, moves and lights up as before. A piece
  * whose new art was taken away goes back to what the original game draws there.
  */
@@ -22,7 +31,9 @@ export interface DressInput {
 	/** The pieces of the ORIGINAL game, which name what is dressed. */
 	model: RepaintModel;
 	tiles: RepaintTiles;
-	/** Pieces dressed earlier: one with no tile any more is put back. */
+	/** How a piece's words are drawn. */
+	fonts: ReadonlyMap<string, FontLook>;
+	/** Pieces dressed earlier: one with no tile or font any more is put back. */
 	dressed: readonly string[];
 	/** The original's storage folder and the dressed project's, each with its trailing slash. */
 	from: string;
@@ -129,16 +140,84 @@ function dressPlacement(node: Placed, original: Placed, piece: RepaintPiece, til
 	const params = tile ? { ...base, [key]: tile, ...extra } : base;
 	const next = withParams(node, params);
 	// A screen shape with a picture of its own would keep showing the old art.
-	const overrides = Object.entries(original.overrides ?? {}).filter(
-		([, o]) => o?.params?.[key] !== undefined,
-	);
-	if (!overrides.length) return next;
-	const patched: Loose = { ...next.overrides };
-	for (const [layout, was] of overrides) {
-		const now = (patched[layout] ?? {}) as { params?: Loose };
-		patched[layout] = { ...now, params: { ...now.params, [key]: tile ?? was!.params![key] } };
+	return patchOverrides(next, original, tile ? { [key]: tile } : {}, [key]);
+}
+
+type TextLayoutNode = LayoutNode & { kind: 'text' };
+
+/** `node`'s words drawn with `look`, or as the original has them. */
+function dressText(node: TextLayoutNode, original: TextLayoutNode, look?: FontLook): LayoutNode {
+	const bound = (original as { paramBindings?: Record<string, string> }).paramBindings ?? {};
+	// A glow in a colour the game picks says something, a rarity for one: it stays.
+	const keys = LOOK_KEYS.filter((k) => k !== 'dropShadow' || !bound['style.dropShadow.color']);
+	const base = original.style ?? {};
+	const restyle = (
+		now: TextStyle | undefined,
+		was: TextStyle,
+		full: TextStyle,
+		only: readonly string[],
+	) => {
+		const to = look ? styledWith(full, look) : was;
+		return take((now ?? {}) as Loose, to as Loose, only) as TextStyle;
+	};
+	const next = { ...node, style: restyle(node.style, base, base, keys) };
+	if (!original.style && !Object.keys(next.style).length) delete (next as Loose).style;
+	// What a screen shape sets by itself would otherwise keep the old look there.
+	for (const [layout, was] of Object.entries(original.overrides ?? {})) {
+		const own = was?.style as TextStyle | undefined;
+		const set = keys.filter((k) => own?.[k] !== undefined);
+		if (!own || !set.length) continue;
+		const overrides = (next.overrides ?? {}) as Record<string, { style?: TextStyle }>;
+		const style = restyle(overrides[layout]?.style, own, { ...base, ...own }, set);
+		next.overrides = {
+			...overrides,
+			[layout]: { ...overrides[layout], style },
+		} as typeof next.overrides;
 	}
-	return { ...next, overrides: patched } as LayoutNode;
+	return next;
+}
+
+/** The same for words that a placement's params style. */
+function dressTextParams(node: Placed, original: Placed, piece: RepaintPiece, look?: FontLook) {
+	const { key, text = {} } = piece.param!;
+	const size = piece.art?.kind === 'text' ? piece.art.style.fontSize! : DEFAULT_TEXT_SIZE;
+	const before = original.params ?? {};
+	const params = take(node.params ?? {}, before, [key, ...Object.values(text)]);
+	const set: Loose = {};
+	if (look) {
+		set[key] = look.font;
+		// The coded parts know these two weights only.
+		if (text.weight && (look.weight === 'normal' || look.weight === 'bold')) {
+			set[text.weight] = look.weight;
+		}
+		const fitted = fittedSize(size, look);
+		if (text.size && fitted !== size) set[text.size] = fitted;
+		if (look.colours) {
+			if (text.fill) set[text.fill] = look.fill;
+			if (text.strokeWidth && (look.stroke || before[text.strokeWidth])) {
+				set[text.strokeWidth] = strokeWidth(size, look);
+				if (text.strokeColor && look.stroke) set[text.strokeColor] = look.stroke.color;
+			}
+		}
+	}
+	const next = withParams(node, { ...params, ...set });
+	return patchOverrides(next, original, set, [key, ...Object.values(text)]);
+}
+
+/** Params a screen shape sets by itself, following `set`, or back to the original's. */
+function patchOverrides(node: LayoutNode, original: Placed, set: Loose, keys: readonly string[]) {
+	const patched: Loose = { ...node.overrides };
+	let changed = false;
+	for (const [layout, was] of Object.entries(original.overrides ?? {})) {
+		const own = was?.params as Loose | undefined;
+		const held = keys.filter((k) => own?.[k] !== undefined);
+		if (!own || !held.length) continue;
+		const now = (patched[layout] ?? {}) as { params?: Loose };
+		const values = Object.fromEntries(held.map((k) => [k, set[k] ?? own[k]]));
+		patched[layout] = { ...now, params: { ...now.params, ...values } };
+		changed = true;
+	}
+	return changed ? ({ ...node, overrides: patched } as LayoutNode) : node;
 }
 
 function indexNodes(nodes: readonly LayoutNode[], out = new Map<string, LayoutNode>()) {
@@ -156,8 +235,8 @@ function dressOwner(
 	originals: readonly LayoutNode[],
 	input: DressInput,
 ): LayoutNode[] {
-	const { model, tiles, from, to } = input;
-	const refs = new Set([...tiles.keys(), ...input.dressed]);
+	const { model, tiles, fonts, from, to } = input;
+	const refs = new Set([...tiles.keys(), ...fonts.keys(), ...input.dressed]);
 	const byNode = new Map<string, RepaintPiece[]>();
 	for (const ref of refs) {
 		const piece = model.pieces.get(ref);
@@ -176,8 +255,13 @@ function dressOwner(
 		for (const piece of (original && byNode.get(node.id)) ?? []) {
 			const was = moveRoot(original!, from, to);
 			const tile = tiles.get(piece.ref);
-			if (piece.param) next = dressPlacement(next as Placed, was as Placed, piece, tile);
-			else if (was.kind !== 'rect' && was.kind !== 'sprite') continue;
+			const look = fonts.get(piece.ref);
+			if (piece.param?.text) {
+				next = dressTextParams(next as Placed, was as Placed, piece, look);
+			} else if (piece.param) next = dressPlacement(next as Placed, was as Placed, piece, tile);
+			else if (piece.art?.kind === 'text') {
+				if (was.kind === 'text' && next.kind === 'text') next = dressText(next, was, look);
+			} else if (was.kind !== 'rect' && was.kind !== 'sprite') continue;
 			// Someone made something else of it on the copy: theirs.
 			else if (next.kind !== 'rect' && next.kind !== 'sprite') continue;
 			else next = tile ? dressNode(next, was, tile) : undressNode(next, was);

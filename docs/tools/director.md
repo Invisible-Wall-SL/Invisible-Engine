@@ -410,7 +410,7 @@ and **Undo on the game…** takes it off again
 1. **Pages** (left) lists the game's screens, then the **shared parts** they are built from, such as
    a button used on five screens. The bar under a name shows how its pieces will be painted, in the
    legend's colours: own style, main style, no style yet, left as it is. **✓ 2** beside a name means
-   two of its pieces show new art.
+   two of its pieces show new art or a new font.
 2. **The page** (middle) is the game's screen, drawn as the Scene Editor draws it, in each device
    layout. Every piece that can be painted has an outline in its colour. Click one to select it,
    shift-click to add another, or drag a box round several. Double-click a shared part to open its
@@ -420,25 +420,32 @@ and **Undo on the game…** takes it off again
    say otherwise. A repaint holds up to 24 pictures. The bin on a picture removes it, from here or from an
    element's own style: elements that used it follow the main style again, and art that is already
    painted stays.
-4. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
+4. **Main fonts** (right) gives the game's words a font that fits the style. **Match fonts to the style
+   picture** has Claude look at the picture and offer up to four fonts for **Titles and numbers** and
+   four for **Small text**, with a colour, outline and shadow taken from it. **More fonts** lists the
+   rest of the free fonts and the project's own, Font Maker's included. Click one and the page shows
+   it, on the copy. **As it is** goes back to the game's font. Clear **Use its colours too** to change
+   only the letters. Select a text on the page to give it its **Own font**, matched to another picture
+   if you like, or to **Leave it as it is**.
+5. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
    **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
    together. Clear **Change all … look-alikes together** to style one by itself.
-5. **Whose game is this?** decides the image model.
-   - **A client's** (the default): SDXL on our own GPU. Two pictures a piece, not counted against the
-     limit.
-   - **Ours**: GPT Image, about $0.06 and 15 seconds a picture, one picture a piece. You confirm once
-     that the game and its style pictures are ours, because they are sent to OpenAI. A style picture
-     added later has its own tick; one without it is painted with SDXL.
-6. **Paint this element** paints what is selected, every time you press it. **Paint this page**
+6. **Image AI** picks the model for the whole game.
+   - **SDXL** (the default) runs on our own GPU, so nothing leaves our servers. Two pictures a piece,
+     not counted against the limit.
+   - **GPT Image** gives the better art: about $0.06 and 15 seconds a picture, one picture a piece. It
+     is OpenAI's, so you confirm once that the game's art may be sent there. That covers style
+     pictures added later too. For a client's game, check your agreement with the client first.
+7. **Paint this element** paints what is selected, every time you press it. **Paint this page**
    paints the page's pieces that have a style and no picture of it yet, 24 at a time. The price is on
    the button. You can close the page: the paint carries on, and its pictures come in when somebody
    opens the page again.
-7. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
+8. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
    each try, newest first. The newest goes on the copy by itself. Click another to use it, or
    **Original** to go back. **Older style** marks a try made before you changed the style or note.
-8. **Apply to the game…** (top right) puts every picked picture on the original game. Pick or paint
+9. **Apply to the game…** (top right) puts every picked picture and font on the original game. Pick or paint
    more later and press it again to bring the game up to date. **Undo on the game…** gives the pieces
-   the art they had. Players see either one after you publish in Game Maker.
+   the art and the fonts they had. Players see either one after you publish in Game Maker.
 
 Things to know:
 
@@ -446,6 +453,11 @@ Things to know:
   "`<game>` · repaint", and everything is kept there until you apply it. **Repaint copy ↗** opens it. Everyone with
   access to the game shares that one copy. Making it needs Invisible Game Maker as well as Director.
 - **Only the art changes.** A painted button keeps its place, size, words, press and animation.
+- **Words stay words.** A new font changes how a text is drawn, not what it says, so it can still be
+  edited and translated. The free fonts are open-licensed Google fonts, allowed in paid games. A font
+  is added to the project when it is first used, and **Undo** leaves it in the project's font list.
+- **A few display fonts have no accented letters**, such as Lilita One. Those letters are drawn in the
+  browser's own font, so check the languages the game ships in.
 - **Apply and Undo keep other people's work.** Both change only the art of the pieces concerned, on the
   game as it is now. If somebody gave a piece other art after you applied, that piece is left alone
   and named; press **Apply to the game…** again to give it the new art after all. Both need access to
@@ -455,8 +467,8 @@ Things to know:
 - **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
   reload.
 - **One paint at a time per game**, and 200 paid pictures per game.
-- **Some pieces can't be painted**, and the panel says why when you select one: words (they stay live
-  text in the game's font), invisible touch areas, dark shades and full-screen backgrounds, symbols,
+- **Some pieces can't be painted**, and the panel says why when you select one: words whose font the game
+  picks while it plays, invisible touch areas, dark shades and full-screen backgrounds, symbols,
   animated art, very thin pieces, parts the game's code draws with no picture of their own, and
   pictures set in the game's config, which today includes a pack's wrapper and its cards.
 - **A stretched piece stretches its art.** Pieces are painted at the size they have on the screen; a

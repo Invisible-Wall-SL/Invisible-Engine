@@ -7,7 +7,8 @@ import { RENDER_PX, type Outline } from './repaintPixels';
 /** The words a piece is painted with (ADR-0016 §3). Style only: never a logo, a character or a word
  *  from the style picture (§7), and no text in the art, since labels stay live text over it. */
 
-const MODEL = 'claude-sonnet-5-5';
+/** Reads a style picture. */
+export const STYLE_MODEL = 'claude-sonnet-5-5';
 const MAX_WORDS = 400;
 
 /** `gpt_ui_piece`'s own instruction (its `workflow.json`), said here so a note can follow it. */
@@ -90,8 +91,10 @@ export async function describeStyle(
 		const image = await downscaleForModel(bytes, mediaType, 1024);
 		const client = new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY, timeout: 30_000 });
 		const answer = await client.messages.create({
-			model: MODEL,
-			max_tokens: 200,
+			model: STYLE_MODEL,
+			// Room to think first, which counts towards it.
+			max_tokens: 4000,
+			output_config: { effort: 'low' },
 			messages: [
 				{
 					role: 'user',
