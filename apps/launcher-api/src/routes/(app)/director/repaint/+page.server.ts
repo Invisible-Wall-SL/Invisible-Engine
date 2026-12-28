@@ -1,16 +1,16 @@
 import { error, redirect } from '@sveltejs/kit';
 import { DEFAULT_GAME_KIND } from 'constants-shared/gameKinds';
 import { emptyRepaintDoc } from '$lib/repaint';
+import { isApplied } from '$lib/repaintApply';
 import { emptyRepaintPaint } from '$lib/repaintPaint';
 import {
 	keyComponentDefaultsById,
 	listComponentDefaults,
 } from '$lib/server/componentDefaultsStorage';
-import { listComponentsWithEtags } from '$lib/server/componentStorage';
 import { currentRepaint, loadRepaintDoc } from '$lib/server/director/repaint';
+import { readOriginal } from '$lib/server/director/repaintOriginal';
 import { loadPaint } from '$lib/server/director/repaintPaint';
 import { repaintCopies, repaintSourceOf } from '$lib/server/director/repaintStore';
-import { loadDocWithEtag } from '$lib/server/editorStorage';
 import { resolveGameConfig } from '$lib/server/gameConfigDefaults';
 import { gridDimensionsOf } from '$lib/server/gridDimensions';
 import { resolveLayoutProfile } from '$lib/server/layoutProfile';
@@ -31,20 +31,18 @@ import type { PageServerLoad } from './$types';
 /** A canvas page, as the Scene Editor's: it is only ever drawn in the browser. */
 export const ssr = false;
 
-/** What the canvas needs to draw a project. */
+/** What the canvas needs to draw a project; a repaint applied to it is read past. */
 async function readStage(clientKey: string, projectKey: string, kind: string) {
 	const [
-		{ doc },
+		{ doc, components: componentEntries, applied },
 		assets,
-		componentEntries,
 		storedDefaults,
 		symbolsDoc,
 		publishedSymbolDefaults,
 		customElementFx,
 	] = await Promise.all([
-		loadDocWithEtag(clientKey, projectKey, kind),
+		readOriginal(clientKey, projectKey, kind),
 		listProjectAssets(clientKey, projectKey),
-		listComponentsWithEtags({ projectKey }),
 		listComponentDefaults(projectKey),
 		loadSymbolsDoc(clientKey, projectKey),
 		loadPublishedSymbolDefaults(clientKey, projectKey),
@@ -67,6 +65,7 @@ async function readStage(clientKey: string, projectKey: string, kind: string) {
 		symbolsDoc,
 		customElementFx,
 		gridDimensions: gridDimensionsOf(gameConfig) ?? null,
+		applied: isApplied(applied) ? applied : null,
 	};
 }
 
@@ -121,6 +120,8 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		after,
 		layoutProfile: game.doc.layoutProfile ?? inherited.profile,
 		copyKey: copy?.projectKey ?? null,
+		/** Apply and Undo change the game's screens, as the Scene Editor does. */
+		canApply: tools.some((t) => t.id === 'editor'),
 		/** Making the copy makes a project, which takes Game Maker as its Duplicate does. */
 		canCopy: tools.some((t) => t.id === 'gameMaker'),
 		repaint: saved,
