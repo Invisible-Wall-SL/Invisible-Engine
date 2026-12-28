@@ -266,3 +266,20 @@ paid game. Qwen-Image-Edit was dropped. Its blueprint stays a draft.
 - **The applied art is an atlas per content**, `ui_repaint_<hash>`, never changed or deleted. A game
   ships only the atlases its screens name, so an unused one costs players nothing.
 - **It takes the Scene Editor's grant** as well as Director's, since it writes what that tool writes.
+
+## As built (fonts)
+
+The owner asked for fonts matched to the style picture, chosen over letters painted as pictures.
+
+- **Words stay live text.** A repaint sets a text's font and, when wanted, its colour, outline and
+  shadow. Painted letters could not be translated or show a changing number.
+- **Two main fonts**, one for text of 22 pixels and up and one for smaller text, plus an own font per
+  text. A display font that suits a title is unreadable at 14 pixels.
+- **The model picks from a fixed list** (`$lib/repaintFonts.ts`, 46 fonts) and never names a font
+  freely. Every font on it is under the Open Font License, has € £ ¥ and comes from Google's own
+  repository at one pinned commit. Its size is corrected by measured width, so words keep their room.
+- **Small text keeps its colours by default**, since they carry meaning (muted, price, error).
+- **A used font goes into the project's own catalog** and ships by the chain every font uses. The copy
+  gets it on a pick, the game on Apply. Undo leaves it there: another text may use it by then.
+- **A font the game can't get stops the Apply** (`no_font`), rather than shipping another font.
+- **Colour marks inside a text win over the font's colour**, as they do in the engine.

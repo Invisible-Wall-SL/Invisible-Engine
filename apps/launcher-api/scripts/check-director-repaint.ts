@@ -53,14 +53,20 @@ const starter = (kind: string, extra: readonly ComponentDef[] = []) => {
 	const components = new Map([...BUILTIN_COMPONENTS, ...extra].map((c) => [c.id, c]));
 	return { scenes: doc.scenes, components };
 };
-const paintable = (model: RepaintModel) =>
-	[...new Set([...model.pieces.values()].filter((p) => !p.reason).map((p) => p.label))].sort();
+const paintable = (model: RepaintModel, words: boolean) =>
+	[
+		...new Set(
+			[...model.pieces.values()]
+				.filter((p) => !p.reason && (p.art?.kind === 'text') === words)
+				.map((p) => p.label),
+		),
+	].sort();
 const refusal = (model: RepaintModel, label: string) =>
 	[...model.pieces.values()].find((p) => p.label === label)?.reason;
 
 const pack = buildRepaintModel(starter('pack', PACK_STARTER_COMPONENTS));
 const slot = buildRepaintModel(starter('lines'));
-check('a pack game: its paintable pieces', paintable(pack), [
+check('a pack game: its paintable pieces', paintable(pack, false), [
 	'Back',
 	'Bottom',
 	'Button · Face',
@@ -107,7 +113,7 @@ check('a pack game: its paintable pieces', paintable(pack), [
 	'Turbo switch · Off',
 	'Turbo switch · On',
 ]);
-check('a slot: its paintable pieces', paintable(slot), [
+check('a slot: its paintable pieces', paintable(slot, false), [
 	'Board frame background',
 	'Board frame edge',
 	'Confirm Dialog · Background',
@@ -116,13 +122,27 @@ check('a slot: its paintable pieces', paintable(slot), [
 	'HUD Readout · Background',
 	'Loading Bar · Progress bar',
 ]);
+check('a slot: its words that can get a font', paintable(slot, true), [
+	'Confirm Dialog · Label',
+	'Confirm Dialog · Message',
+	'Confirm Dialog · Title',
+	'Editor smoke label',
+	'Feature Card · Button label',
+	'Feature Card · Description',
+	'Feature Card · Price',
+	'Feature Card · Title',
+	'Free-Spin Counter · Caption',
+	'HUD Readout · Caption',
+	'HUD Readout · Value',
+]);
+check('a pack game: how many of its words can', paintable(pack, true).length, 55);
 check(
 	'every refusal says why',
 	[...pack.pieces.values(), ...slot.pieces.values()].filter((p) => !p.look && !p.reason),
 	[],
 );
 check(
-	'words, a touch area, config art and coded parts are refused by their own reason',
+	'words can get a font; a touch area, config art and coded parts are refused by their own reason',
 	[
 		refusal(pack, 'Buy button · RIP PACK'),
 		refusal(pack, 'Buy button · Hit'),
@@ -130,7 +150,7 @@ check(
 		refusal(slot, 'Logo'),
 	],
 	[
-		'Words stay live text in the game’s own font.',
+		undefined,
 		'An invisible touch area: it draws nothing.',
 		'This picture is set in the game’s config, not on its screens.',
 		'The game’s code draws this part.',
@@ -241,6 +261,7 @@ check(
 	{
 		version: 1,
 		main: null,
+		fonts: { big: null, small: null },
 		styles: [STYLE],
 		elements: { a: { style: STYLE.id, note: 'x'.repeat(MAX_REPAINT_NOTE) }, d: { leave: true } },
 		alone: ['p'],

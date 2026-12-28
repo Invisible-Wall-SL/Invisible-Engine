@@ -29,7 +29,14 @@
 		type RepaintState,
 		type RepaintStyle,
 	} from '$lib/repaint';
-	import { same, shownPictures, type RepaintApplied } from '$lib/repaintApply';
+	import {
+		same,
+		shownAll,
+		shownFonts,
+		shownPictures,
+		type RepaintApplied,
+	} from '$lib/repaintApply';
+	import type { FontClass, FontLook } from '$lib/repaintFonts';
 	import {
 		MAX_PAINT_BATCH,
 		paintingNow,
@@ -45,6 +52,11 @@
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import EditorCanvas from '../../editor/EditorCanvas.svelte';
+	import {
+		clearFontCatalogCache,
+		fetchFontCatalog,
+		type EditorFont,
+	} from '../../editor/fonts.client';
 	import { bindEditorProject } from '../../editor/editorProject.client';
 	import { clearRegionCache } from '../../editor/editorRegions.client';
 	import {
@@ -53,6 +65,7 @@
 		type StagePicking,
 	} from '../../editor/editorCanvas.helpers';
 	import DirectorTabs from '../DirectorTabs.svelte';
+	import FontPicker from './FontPicker.svelte';
 	import PaintBar from './PaintBar.svelte';
 	import PieceThumb from './PieceThumb.svelte';
 	import StylePicker from './StylePicker.svelte';
@@ -77,6 +90,16 @@
 		leave: 'Left as it is',
 		cannot: 'Can’t be repainted',
 	};
+	const FONT_WORDS: Record<RepaintState, string> = {
+		...STATE_WORDS,
+		own: 'Own font',
+		main: 'Main font',
+		unset: 'No font yet',
+	};
+	const FONT_KINDS: [FontClass, string][] = [
+		['big', 'Titles and numbers'],
+		['small', 'Small text'],
+	];
 	/** The legend and a page's bar, in this order. */
 	const SHOWN: RepaintState[] = ['own', 'main', 'unset', 'leave'];
 
@@ -263,6 +286,7 @@
 		picked = refs;
 		behind = under;
 		choosingOwn = false;
+		choosingFont = false;
 	}
 	const clearPick = () => pick([]);
 
@@ -275,6 +299,8 @@
 	};
 	const pickedElements = $derived(elementsOf(picked));
 	const paintable = $derived(pickedElements.filter((e) => !e.reason));
+	const art = $derived(paintable.filter((e) => !e.text));
+	const texts = $derived(paintable.filter((e) => e.text));
 	/** The parts that can't be painted are listed only when nothing else was picked. */
 	const listed = $derived(paintable.length ? paintable : pickedElements);
 	const behindElements = $derived(
@@ -338,8 +364,11 @@
 
 	// ---------- changing a choice ----------
 
-	function choose(change: (choice: RepaintElementChoice) => void): void {
-		for (const { id } of paintable) {
+	function choose(
+		of: readonly RepaintElement[],
+		change: (choice: RepaintElementChoice) => void,
+	): void {
+		for (const { id } of of) {
 			const choice = { ...doc.elements[id] };
 			change(choice);
 			if (Object.keys(choice).length) doc.elements[id] = choice;
@@ -349,28 +378,31 @@
 	}
 
 	/** What the picked elements agree on; undefined where they differ. */
-	function shared<T>(read: (element: RepaintElement) => T): T | undefined {
-		const values = new Set(paintable.map(read));
+	function shared<T>(
+		of: readonly RepaintElement[],
+		read: (element: RepaintElement) => T,
+	): T | undefined {
+		const values = new Set(of.map(read));
 		return values.size === 1 ? [...values][0] : undefined;
 	}
 	const mode = $derived(
 		choosingOwn
 			? 'own'
-			: shared((e) => {
+			: shared(art, (e) => {
 					const state = stateOf(e, doc);
 					return state === 'unset' ? 'main' : state;
 				}),
 	);
-	const ownStyle = $derived(shared((e) => doc.elements[e.id]?.style ?? null) ?? null);
-	const note = $derived(shared((e) => doc.elements[e.id]?.note ?? '') ?? '');
+	const ownStyle = $derived(shared(art, (e) => doc.elements[e.id]?.style ?? null) ?? null);
+	const note = $derived(shared(art, (e) => doc.elements[e.id]?.note ?? '') ?? '');
 
 	function setMode(next: 'main' | 'own' | 'leave'): void {
 		choosingOwn = next === 'own';
 		if (next === 'own') return;
-		const showsMore = paintable.some(
+		const showsMore = art.some(
 			(e) => pickOf(paint, model, e) && (stateOf(e, doc) === 'leave') !== (next === 'leave'),
 		);
-		choose((choice) => {
+		choose(art, (choice) => {
 			delete choice.style;
 			if (next === 'leave') choice.leave = true;
 			else delete choice.leave;
@@ -379,7 +411,7 @@
 	}
 
 	function setOwn(id: string): void {
-		choose((choice) => {
+		choose(art, (choice) => {
 			choice.style = id;
 			delete choice.leave;
 		});
@@ -387,25 +419,27 @@
 	}
 
 	function setNote(text: string): void {
-		choose((choice) => {
+		choose(art, (choice) => {
 			if (text) choice.note = text;
 			else delete choice.note;
 		});
 	}
 
 	/** The one picked element's look-alikes: every piece drawn the same way, split off or not. */
-	const alike = $derived.by(() => {
-		if (paintable.length !== 1) return null;
-		const look = model.pieces.get(paintable[0].refs[0])?.look;
+	const alikeOf = (of: readonly RepaintElement[]) => {
+		if (of.length !== 1) return null;
+		const [element] = of;
+		const look = model.pieces.get(element.refs[0])?.look;
 		if (!look) return null;
 		const refs = [...model.pieces.values()].filter((p) => p.look === look).map((p) => p.ref);
 		return refs.length > 1
-			? { count: refs.length, together: !paintable[0].id.startsWith('one:') }
+			? { element, count: refs.length, together: !element.id.startsWith('one:') }
 			: null;
-	});
+	};
+	const alike = $derived(alikeOf(art));
+	const textAlike = $derived(alikeOf(texts));
 
-	function setTogether(together: boolean): void {
-		const [element] = paintable;
+	function setTogether(element: RepaintElement, together: boolean): void {
 		const refs = picked.filter((ref) => element.refs.includes(ref));
 		const next = splitElement(model, $state.snapshot(doc), refs, together);
 		doc.elements = next.elements;
@@ -430,6 +464,96 @@
 		return SHOWN.map((state) => ({ state, count: states.filter((s) => s === state).length }));
 	};
 
+	// ---------- fonts ----------
+
+	let choosingFont = $state(false);
+	let mainKind = $state<FontClass>('big');
+	let matching = $state(false);
+	/** The fonts of the project the canvas draws. */
+	let catalog = $state.raw<EditorFont[]>([]);
+
+	const fontMode = $derived(
+		choosingFont
+			? 'own'
+			: shared(texts, (e) => {
+					const state = stateOf(e, doc);
+					return state === 'unset' ? 'main' : state;
+				}),
+	);
+	const textKind = $derived(shared(texts, (e) => e.text));
+	const ownFont = $derived(shared(texts, (e) => JSON.stringify(doc.elements[e.id]?.font ?? null)));
+	/** The picture the picked words' own font is matched to. */
+	const fontStyle = $derived(
+		shared(texts, (e) => doc.elements[e.id]?.style ?? doc.main) ?? doc.main,
+	);
+	const looksOf = (style: string | null, kind: FontClass) =>
+		(style && paint.fonts[style]?.[kind]) || [];
+
+	/** Words of the game to show a font with. */
+	function sampleOf(element: RepaintElement | undefined, kind: FontClass): string {
+		const words = element && model.pieces.get(element.refs[0])?.art;
+		const text = words?.kind === 'text' ? words.text.replace(/<[^>]*>/g, '').trim() : '';
+		if (text && !text.includes('{')) return text.length > 14 ? `${text.slice(0, 13)}…` : text;
+		return kind === 'big' ? 'WIN 1,250' : 'Total 12.50';
+	}
+
+	/** The copy follows a font as soon as it is picked. */
+	async function showFonts(): Promise<void> {
+		save.markDirty();
+		if ((await act({ action: 'apply' })) && !data.after) await show('after');
+	}
+
+	function setMainFont(look: FontLook | null): void {
+		doc.fonts[mainKind] = look;
+		void showFonts();
+	}
+
+	function setFontMode(next: 'main' | 'own' | 'leave'): void {
+		choosingFont = next === 'own';
+		if (next === 'own') return;
+		choose(texts, (choice) => {
+			delete choice.style;
+			delete choice.font;
+			if (next === 'leave') choice.leave = true;
+			else delete choice.leave;
+		});
+		void showFonts();
+	}
+
+	function setOwnFont(look: FontLook | null): void {
+		choose(texts, (choice) => {
+			if (look) choice.font = look;
+			else delete choice.font;
+			if (look) delete choice.leave;
+			else choice.leave = true;
+		});
+		choosingFont = false;
+		void showFonts();
+	}
+
+	function setFontStyle(id: string): void {
+		choose(texts, (choice) => {
+			choice.style = id;
+		});
+		choosingFont = true;
+	}
+
+	async function matchFonts(style: string): Promise<void> {
+		matching = true;
+		await act({ action: 'fonts', style });
+		matching = false;
+	}
+
+	$effect(() => {
+		void data.stage.projectKey;
+		void redraw;
+		let stopped = false;
+		void fetchFontCatalog().then(({ fonts }) => {
+			if (!stopped) catalog = fonts;
+		});
+		return () => (stopped = true);
+	});
+
 	// ---------- painting ----------
 
 	let paint = $state.raw(untrack(() => data.paint));
@@ -442,7 +566,7 @@
 
 	const running = $derived(paintingNow(paint));
 	const styleFor = (e: RepaintElement) => doc.elements[e.id]?.style ?? doc.main;
-	const styled = (e: RepaintElement) => ['own', 'main'].includes(stateOf(e, doc));
+	const styled = (e: RepaintElement) => !e.text && ['own', 'main'].includes(stateOf(e, doc));
 	const isOld = (e: RepaintElement, entry: RepaintTry) =>
 		entry.style !== styleFor(e) || entry.note !== (doc.elements[e.id]?.note?.trim() ?? '');
 	/** It shows a picture of its style now, or somebody chose the original over the ones it has. */
@@ -453,7 +577,7 @@
 		return Boolean(entry && !isOld(e, entry));
 	};
 	const pageElements = $derived(page ? elementsOf(model.pages.get(page.key) ?? []) : []);
-	const toPaint = $derived(paintable.filter(styled));
+	const toPaint = $derived(art.filter(styled));
 	const pageToPaint = $derived(pageElements.filter((e) => styled(e) && !isPainted(e)));
 	const next = $derived(toPaint.length ? toPaint : pageToPaint);
 	const recipe = $derived(
@@ -482,6 +606,7 @@
 	async function redrawCopy(): Promise<void> {
 		await invalidateAll();
 		clearRegionCache();
+		clearFontCatalogCache();
 		redraw += 1;
 	}
 
@@ -567,7 +692,8 @@
 	let applyError = $state('');
 	let applyNote = $state<{ text: string; left: string[] } | null>(null);
 
-	const shown = $derived(shownPictures(paint, model, doc));
+	const shown = $derived(shownAll(shownPictures(paint, model, doc), shownFonts(model, doc)));
+	const shownIds = $derived(new Set(shown.map(([id]) => id)));
 	/** The copy shows something else than the game got. */
 	const canApply = $derived(!same(shown, applied?.shown ?? []));
 	const gameName = $derived(
@@ -628,6 +754,7 @@
 			bindEditorProject(data.stage.projectKey);
 			registerCustomElementFx(data.stage.customElementFx);
 			clearRegionCache();
+			clearFontCatalogCache();
 			pageKey = at;
 			redraw += 1;
 		} finally {
@@ -637,11 +764,13 @@
 
 	// ---------- style pictures ----------
 
-	let incoming = $state<{ file: File; url: string; to: 'main' | 'own' } | null>(null);
+	/** What a new picture is for. */
+	type StyleUse = 'main' | 'own' | 'font';
+	let incoming = $state<{ file: File; url: string; to: StyleUse } | null>(null);
 	let owned = $state(false);
 	let uploadError = $state('');
 
-	function offer(file: File, to: 'main' | 'own'): void {
+	function offer(file: File, to: StyleUse): void {
 		owned = false;
 		uploadError = '';
 		incoming = { file, url: URL.createObjectURL(file), to };
@@ -678,7 +807,8 @@
 			if (to === 'main') {
 				doc.main = body.id;
 				save.markDirty();
-			} else setOwn(body.id);
+			} else if (to === 'own') setOwn(body.id);
+			else setFontStyle(body.id);
 		} catch (e) {
 			uploadError = e instanceof Error ? e.message : 'The picture was not added.';
 		} finally {
@@ -758,9 +888,7 @@
 
 {#snippet pageRow(p: Page)}
 	{@const counts = tally(p.key).filter((c) => c.count)}
-	{@const done = elementsOf(model.pages.get(p.key) ?? []).filter((e) =>
-		pickOf(paint, model, e),
-	).length}
+	{@const done = elementsOf(model.pages.get(p.key) ?? []).filter((e) => shownIds.has(e.id)).length}
 	<button
 		type="button"
 		class="page-row"
@@ -772,7 +900,7 @@
 	>
 		<span class="page-name">
 			{p.name}
-			{#if done}<span class="done" title="{done} painted">✓ {done}</span>{/if}
+			{#if done}<span class="done" title="{done} with new art or a new font">✓ {done}</span>{/if}
 		</span>
 		<span class="bar">
 			{#each counts as c (c.state)}
@@ -780,6 +908,40 @@
 			{/each}
 		</span>
 	</button>
+{/snippet}
+
+{#snippet fonts(
+	style: string | null,
+	kind: FontClass,
+	value: FontLook | null,
+	sample: string,
+	onpick: (look: FontLook | null) => void,
+	keep = false,
+)}
+	<FontPicker
+		{kind}
+		{value}
+		looks={looksOf(style, kind)}
+		{catalog}
+		{sample}
+		disabled={readOnly || working}
+		{keep}
+		{onpick}
+	/>
+	{#if style}
+		<button
+			type="button"
+			class="match"
+			disabled={readOnly || working}
+			onclick={() => void matchFonts(style)}
+		>
+			{matching
+				? 'Looking at the picture…'
+				: paint.fonts[style]
+					? 'Match again'
+					: 'Match fonts to the style picture'}
+		</button>
+	{/if}
 {/snippet}
 
 <div class="tool">
@@ -970,6 +1132,29 @@
 				/>
 			</SectionCard>
 
+			<SectionCard scope="repaint" id="fonts" title="Main fonts">
+				{#snippet info()}
+					The game’s words stay live text, so they can still be edited and translated. Match real
+					fonts to the main style picture, or pick one from the list. Titles and numbers follow one
+					font, small text another, unless you give a text its own.
+				{/snippet}
+				<div class="seg first" role="group" aria-label="Which words">
+					{#each FONT_KINDS as [kind, label] (kind)}
+						<button type="button" aria-pressed={mainKind === kind} onclick={() => (mainKind = kind)}
+							>{label}</button
+						>
+					{/each}
+				</div>
+				{@render fonts(
+					doc.main,
+					mainKind,
+					doc.fonts[mainKind],
+					sampleOf(undefined, mainKind),
+					setMainFont,
+					true,
+				)}
+			</SectionCard>
+
 			<SectionCard
 				scope="repaint"
 				id="picked"
@@ -998,7 +1183,7 @@
 									<span class="name">{element.label}</span>
 									<span class="muted">
 										{element.reason ??
-											`${STATE_WORDS[state]} · used ${uses(element) === 1 ? 'once' : `${uses(element)} times`}`}
+											`${(element.text ? FONT_WORDS : STATE_WORDS)[state]} · used ${uses(element) === 1 ? 'once' : `${uses(element)} times`}`}
 									</span>
 								</span>
 								<span class="dot" style:background={COLOURS[state]}></span>
@@ -1007,7 +1192,7 @@
 					{/each}
 				</ul>
 
-				{#if paintable.length}
+				{#if art.length}
 					<div class="seg" role="group" aria-label="Style of the picked elements">
 						{#each [['main', 'Main style'], ['own', 'Own style'], ['leave', 'Leave as it is']] as const as [value, label] (value)}
 							<button
@@ -1048,15 +1233,15 @@
 								type="checkbox"
 								checked={alike.together}
 								disabled={readOnly}
-								onchange={(e) => setTogether(e.currentTarget.checked)}
+								onchange={(e) => setTogether(alike.element, e.currentTarget.checked)}
 							/>
 							Change all {alike.count} look-alikes together
 						</label>
 					{/if}
 				{/if}
 
-				{#if paintable.length === 1}
-					{@const [element] = paintable}
+				{#if art.length === 1}
+					{@const [element] = art}
 					{@const tries = triesOf(paint, model, element)}
 					{#if tries.length}
 						<TryStrip
@@ -1072,6 +1257,52 @@
 					{/if}
 					{#if paint.failed[element.id]}
 						<p class="failed" role="status">{paint.failed[element.id]}</p>
+					{/if}
+				{/if}
+
+				{#if texts.length}
+					{#if art.length}<h3>Its words</h3>{/if}
+					<div class="seg" role="group" aria-label="Font of the picked words">
+						{#each [['main', 'Main font'], ['own', 'Own font'], ['leave', 'Leave as it is']] as const as [value, label] (value)}
+							<button
+								type="button"
+								aria-pressed={fontMode === value}
+								disabled={readOnly || working}
+								onclick={() => setFontMode(value)}>{label}</button
+							>
+						{/each}
+					</div>
+					{#if fontMode === 'own'}
+						<h3>Match to</h3>
+						<StylePicker
+							styles={doc.styles}
+							value={fontStyle}
+							{urlOf}
+							disabled={readOnly || working}
+							onpick={setFontStyle}
+							onfile={(file) => offer(file, 'font')}
+							onremove={askRemove}
+						/>
+						<div class="fonts">
+							{@render fonts(
+								fontStyle,
+								textKind ?? 'big',
+								JSON.parse(ownFont ?? 'null'),
+								sampleOf(texts[0], textKind ?? 'big'),
+								setOwnFont,
+							)}
+						</div>
+					{/if}
+					{#if textAlike}
+						<label class="tick">
+							<input
+								type="checkbox"
+								checked={textAlike.together}
+								disabled={readOnly || working}
+								onchange={(e) => setTogether(textAlike.element, e.currentTarget.checked)}
+							/>
+							Change all {textAlike.count} texts like it together
+						</label>
 					{/if}
 				{/if}
 
@@ -1141,8 +1372,8 @@
 	open={asking !== null}
 	title={asking === 'undo' ? `Undo the repaint on ${gameName}` : `Apply the repaint to ${gameName}`}
 	message={asking === 'undo'
-		? 'Every repainted piece gets the art back that it had. Other work on the game stays. The new art stays on the copy, so you can apply it again.'
-		: `${shown.length === 1 ? '1 element gets' : `${shown.length} elements get`} the art you picked. Everything else on the game stays as it is, and you can undo it.`}
+		? 'Every repainted piece gets the art and the font back that it had. Other work on the game stays. The new art stays on the copy, so you can apply it again.'
+		: `${shown.length === 1 ? '1 element gets' : `${shown.length} elements get`} the art or the font you picked. Everything else on the game stays as it is, and you can undo it.`}
 	confirmLabel={asking === 'undo' ? 'Undo' : 'Apply'}
 	busy={working}
 	busyLabel={asking === 'undo' ? 'Undoing…' : 'Applying…'}
@@ -1425,6 +1656,27 @@
 		overflow: hidden;
 		border: 1px solid #2c2c38;
 		border-radius: 8px;
+	}
+	.seg.first {
+		margin-top: 0;
+	}
+	.match {
+		width: 100%;
+		margin-top: 8px;
+		padding: 8px 12px;
+		background: #23232e;
+		border: 1px solid #34343f;
+		border-radius: 8px;
+		color: #e8e8ee;
+		font: inherit;
+		cursor: pointer;
+	}
+	.match:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.fonts {
+		margin-top: 10px;
 	}
 	.seg button {
 		flex: 1;

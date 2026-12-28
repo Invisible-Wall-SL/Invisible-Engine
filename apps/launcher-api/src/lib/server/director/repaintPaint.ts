@@ -16,8 +16,9 @@ import {
 	type RepaintModel,
 	type RepaintPiece,
 } from '$lib/repaint';
-import { shownPictures } from '$lib/repaintApply';
+import { shownFonts, shownPictures } from '$lib/repaintApply';
 import { dressComponent, dressScenes, dressedComponents, type DressInput } from '$lib/repaintDress';
+import type { FontLook } from '$lib/repaintFonts';
 import {
 	MAX_PAID_PICTURES,
 	MAX_PAINT_BATCH,
@@ -58,6 +59,7 @@ import {
 	removeRepaintStyle,
 	type LoadedRepaint,
 } from './repaint';
+import { ensureFonts, matchLooks } from './repaintFonts';
 import { readOriginal } from './repaintOriginal';
 import {
 	RENDER_FILL,
@@ -199,6 +201,14 @@ export async function removeStyle(scope: RepaintScope, id: string): Promise<Load
 	return left;
 }
 
+/** Match fonts to a style picture. What was matched before is kept until this answers. */
+export async function matchFonts(scope: RepaintScope, id: string): Promise<RepaintPaint> {
+	const style = await readRepaintStyle(scope.copy.clientKey, scope.copy.projectKey, id);
+	if (!style) throw new RunError(404, 'no_style', 'The style picture is gone. Add it again.');
+	const looks = await matchLooks(style.bytes, style.mediaType as 'image/png' | 'image/jpeg');
+	return updatePaint(scope, (paint) => void (paint.fonts[id] = looks));
+}
+
 export async function readTry(scope: RepaintScope['copy'], id: string): Promise<Uint8Array | null> {
 	if (!isTryId(id)) return null;
 	return (await getObjectBytes(tryKey(scope.clientKey, scope.projectKey, id)))?.body ?? null;
@@ -260,7 +270,7 @@ async function outlineOf(
 		const scale = Math.min(SHARPER, RENDER_PX / Math.max(piece.width, piece.height));
 		return { outline, scale };
 	}
-	if (!art) return 'Its picture could not be read.';
+	if (art?.kind !== 'picture') return 'Its picture could not be read.';
 	const { user, source } = scope;
 	const builtin = builtinSheetFromKey(art.assetKey);
 	const allowed = (key: string) =>
@@ -341,6 +351,9 @@ export async function startPaint(
 	const known = repaintElements(game.model, doc.alone);
 	const wanted = ids.map((id) => {
 		const element = known.get(id);
+		if (element?.text) {
+			throw new RunError(400, 'words', `“${element.label}” is live text: give it a font instead.`);
+		}
 		const state = element && stateOf(element, doc);
 		const style = styleOf(doc, id);
 		if (!element || !style || (state !== 'own' && state !== 'main')) {
@@ -732,19 +745,30 @@ export async function dressCopy(
 				for (const ref of elements.get(id)!.refs) tiles.set(ref, `${artKey}::${artRegion(id)}`);
 			}
 		}
+		const fonts = new Map<string, FontLook>();
+		const words = shownFonts(game.model, doc);
+		const missing = await ensureFonts(
+			scope.copy,
+			words.map(([, look]) => look),
+		);
+		for (const [id, look] of words) {
+			if (missing.has(look.font)) continue;
+			for (const ref of elements.get(id)!.refs) fonts.set(ref, look);
+		}
 		// Written down first: a piece that was dressed can always be found and put back.
-		const known = [...new Set([...paint.dressed, ...tiles.keys()])];
+		const known = [...new Set([...paint.dressed, ...tiles.keys(), ...fonts.keys()])];
 		// A copy made after an Apply starts out with the applied art on it.
 		const dressed = [...new Set([...known, ...(game.applied?.refs ?? [])])];
 		const next =
 			known.length === paint.dressed.length
 				? paint
 				: await updatePaint(scope, (p) => {
-						p.dressed = [...new Set([...p.dressed, ...tiles.keys()])];
+						p.dressed = [...new Set([...p.dressed, ...tiles.keys(), ...fonts.keys()])];
 					});
 		await dressDocs({
 			model: game.model,
 			tiles,
+			fonts,
 			dressed,
 			from: root(scope.source),
 			to: root(scope.copy),
@@ -769,7 +793,8 @@ export async function dressCopy(
 	}
 
 	async function dressDocs(input: DressInput): Promise<void> {
-		for (const id of dressedComponents(input.model, [...input.tiles.keys(), ...input.dressed])) {
+		const refs = [...input.tiles.keys(), ...input.fonts.keys(), ...input.dressed];
+		for (const id of dressedComponents(input.model, refs)) {
 			const original = game.components.get(id);
 			const found = await loadComponentWithEtag(id, projectKey);
 			if (!original || !found) continue;

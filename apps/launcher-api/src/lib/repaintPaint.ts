@@ -1,4 +1,5 @@
 import type { RepaintElement, RepaintModel } from './repaint';
+import type { FontLooks } from './repaintFonts';
 
 /**
  * What the Repaint tab has painted (ADR-0016 §1, §3): the server's own record on the repaint copy,
@@ -56,6 +57,8 @@ export interface RepaintPaint {
 	dressed: string[];
 	/** A style picture in words, for the model that needs them. */
 	words: Record<string, string>;
+	/** By style picture: the fonts that were matched to it. */
+	fonts: Record<string, FontLooks>;
 }
 
 export const emptyRepaintPaint = (): RepaintPaint => ({
@@ -68,6 +71,7 @@ export const emptyRepaintPaint = (): RepaintPaint => ({
 	failed: {},
 	dressed: [],
 	words: {},
+	fonts: {},
 });
 
 /** Measured on six pieces, 2026-12-28 (ADR-0016 "As built (16C)"). */

@@ -3,6 +3,7 @@ import { NO_STORE, answering } from '$lib/server/director/api';
 import {
 	collectPaint,
 	dressCopy,
+	matchFonts,
 	pickTry,
 	setOurs,
 	startPaint,
@@ -18,6 +19,7 @@ import type { RequestHandler } from './$types';
  *   {action:'collect'}                   bring in what is finished (the page asks while one runs)
  *   {action:'pick', element, try}        show this picture on the copy; `try: null` is the original
  *   {action:'apply'}                     follow a choice that changes what shows (left as it is)
+ *   {action:'fonts', style}              match fonts to this style picture
  *   {action:'ours', ours}                whose game this is, which decides the image model
  *
  * Every answer is the whole record, `{paint}`.
@@ -45,6 +47,9 @@ export const POST: RequestHandler = (event) =>
 					return pickTry(scope, body.element, body.try);
 				case 'apply':
 					return dressCopy(scope);
+				case 'fonts':
+					if (typeof body.style !== 'string') throw error(400, 'Name the style picture.');
+					return matchFonts(scope, body.style);
 				case 'ours':
 					return setOurs(scope, body.ours === true);
 				default:
