@@ -34,6 +34,7 @@
 	import EditorEvents from './EditorEvents.svelte';
 	import EditorPropCard from './EditorPropCard.svelte';
 	import EditorPropNode from './EditorPropNode.svelte';
+	import { placeOnScreen } from '$lib/editor/placedInstance';
 	import { isLockedPropInput } from '$lib/editor/propEdit';
 	import { engineNumberSources } from './valueSourceOptions';
 	import EditorListeners from './EditorListeners.svelte';
@@ -70,6 +71,7 @@
 		unusedPartParamKeys,
 		getEditableParams,
 		isCoverFitKind,
+		isPlacedInstance,
 		isHudButtonBind,
 		resolveOverrideTextStyle,
 		resolveTransform,
@@ -211,6 +213,9 @@
 		 * the "Background" section (cover scale + fit). Computed by the page (it knows the
 		 * active scene's space + can resolve the anchor's preview art). */
 		isBackgroundCover?: boolean;
+		/** The selected node is a component straight on a `background` screen, which may fill the
+		 * window or be placed on it: the frame it is placed in. Reveals "Fill the window". */
+		windowFillFrame?: { width: number; height: number };
 		/** Component-authoring mode (§8.4): reveal the component-level params/signals
 		 * declaration UI (component metadata, not per-node). */
 		componentMode?: boolean;
@@ -415,6 +420,7 @@
 		sceneRigNodes = [],
 		projectGameName = null,
 		isBackgroundCover = false,
+		windowFillFrame,
 		componentMode = false,
 		componentParams = [],
 		componentRoot,
@@ -2254,6 +2260,13 @@
 	function setCoverFitFlag(n: LayoutNode, on: boolean): void {
 		if (on) n.coverFit = true;
 		else delete n.coverFit;
+		markDirty();
+	}
+
+	// A component on a `background` screen fills the window unless it opts out (`coverFit: false`).
+	function setFillsWindow(n: LayoutNode, on: boolean): void {
+		if (on) delete n.coverFit;
+		else if (windowFillFrame) placeOnScreen(n, windowFillFrame, layoutType, baseLayoutType);
 		markDirty();
 	}
 
@@ -4373,6 +4386,25 @@
 				Aspect-preserving fill of the game window, like a background — but this screen stays
 				flow-gated (shown/hidden by the flow), never always-on. Tune the fill below.
 			</p>
+		</section>
+	{/if}
+
+	{#if windowFillFrame}
+		<section class="bg-section">
+			<h3>Fill</h3>
+			<label class="field check">
+				<input
+					type="checkbox"
+					checked={!isPlacedInstance(node)}
+					onchange={(e) => setFillsWindow(node, e.currentTarget.checked)}
+				/>
+				<span>Fill the window</span>
+				<InfoTip
+					>On: the component stretches over the whole game window and cannot be moved. Off: put it
+					anywhere on this screen, at its own size, and set each device layout's position on its
+					tab. Applies to every device layout.</InfoTip
+				>
+			</label>
 		</section>
 	{/if}
 

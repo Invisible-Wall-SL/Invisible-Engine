@@ -1,6 +1,7 @@
 import type { LayoutProfile } from 'constants-shared/layoutProfile';
 
 import type { EditorGuideSet } from './editorGuides';
+import { isPlacedInstance } from './coverTransform';
 import { findReelGridNode } from './reelGrid';
 import type { LayoutDoc, LayoutNode, NodeOverride, Point2D, Scene } from './types';
 
@@ -38,7 +39,8 @@ export function sceneInCanvasUnits(scene: Pick<Scene, 'space' | 'scaleWithWindow
  * scene's world, camera and editor guides.
  *
  * A `canvas` screen that does not scale with the window is window pixels, and a `background` one
- * cover-fits the window: neither depends on the canvas, so both are left alone.
+ * cover-fits the window: neither depends on the canvas, so both are left alone, except a component
+ * placed on a `background` screen (`isPlacedInstance`), which sits in the bucket box.
  *
  * When the art is later re-made at the bigger size, a node drawn at its art's natural size needs
  * its scale back at 1 — the art carries the factor then.
@@ -93,6 +95,10 @@ export function rescaleCanvas<D extends RescalableLayout>(
 	const scenes = doc.scenes.map((scene): Scene => {
 		const out: Scene = { ...scene };
 		if (scene.guides) out.guides = guides(scene.guides);
+		if (scene.space === 'background') {
+			out.nodes = scene.nodes.map((n) => (isPlacedInstance(n) ? node(n) : n));
+			return out;
+		}
 		if (!sceneInCanvasUnits(scene)) return out;
 		out.nodes = scene.nodes.map(node);
 		if (scene.world) out.world = { w: k(scene.world.w), h: k(scene.world.h) };

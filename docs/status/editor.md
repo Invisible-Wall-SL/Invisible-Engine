@@ -171,6 +171,16 @@ Shipped capabilities on `main`:
 
 ## Recent changes
 
+- 2026-12-24 — **A component can be placed on a background screen** (owner: "how can I make my text
+  box fit where I want?"). A component there always filled the window, so its position and size were
+  ignored and it could not be dragged. Properties → **Fill → Fill the window** unticked stores
+  `coverFit: false`: the component is then dragged, resized and rotated as usual, per device layout,
+  and the game places it in the layout's design box fitted in the window. A new Text Box starts
+  placed; other components, and every existing doc, still fill. If the stored spot is outside the
+  frame, unticking centres it on the layout being edited. A canvas rescale moves placed components
+  too. Contract: design §10.3 step 8. Browser-verified in the editor (untick, drag,
+  nudge, resize, save, new Text Box) and in a built `apps/lines`. Gates: `check:placed-instance`,
+  `packages/engine-layout/scripts/test-cover-fit.mjs`, `canvasRescale.fixture.ts`.
 - 2026-12-24 — **The Loading Bar draws its art on the stage and can be tested** (owner: "the art
   placed in the properties is not showing up … can't be tested"). The coded `LoadingBar` part now
   declares a skin in `boundComponentCatalog` (track, fill, frame at `barWidth` × `barHeight`), so

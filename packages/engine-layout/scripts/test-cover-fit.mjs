@@ -17,7 +17,9 @@
 //      cover through it);
 //  (f) a `rect` placed straight on a `background` screen covers the window by its own width ×
 //      height (the runtime `rectCover` derived), reaching every edge of a window larger than the
-//      bucket it was sized in, with the per-layout fit and alignment; a nested rect does not.
+//      bucket it was sized in, with the per-layout fit and alignment; a nested rect does not;
+//  (g) a `componentInstance` with `coverFit: false` on a `background` screen is PLACED, at the same
+//      share of the design box on every window; without the field it covers as before.
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -38,7 +40,10 @@ const bundled = await esbuild.build({
 			isBackgroundCoverKind,
 			isCoverArtKind,
 			isCoverFitKind,
-		} from '../src/lib/coverTransform.ts';`,
+			isPlacedInstance,
+		} from '../src/lib/coverTransform.ts';
+		export { frameInDesignBox, resolveTransform } from '../src/lib/resolveTransform.ts';
+		export { DEFAULT_LAYOUT_PROFILE, resolveBucketBox, selectBucket } from 'constants-shared/layoutProfile';`,
 		resolveDir: HERE,
 		loader: 'ts',
 		sourcefile: 'test-cover-fit.entry.ts',
@@ -69,6 +74,12 @@ const {
 	isBackgroundCoverKind,
 	isCoverArtKind,
 	isCoverFitKind,
+	isPlacedInstance,
+	frameInDesignBox,
+	resolveTransform: resolveNodeTransform,
+	DEFAULT_LAYOUT_PROFILE,
+	resolveBucketBox,
+	selectBucket,
 } = mod;
 
 let failures = 0;
@@ -297,6 +308,90 @@ for (const window of [
 	assert(
 		!fills(rectCover(perLayout, PORTRAIT, 'portrait'), PORTRAIT),
 		"a portrait override to fit:'contain' letterboxes only that layout",
+	);
+}
+
+// ---- (g) a componentInstance taken off the window fill is PLACED ----
+for (const coverFit of [undefined, true]) {
+	const node = { kind: 'componentInstance', coverFit };
+	assert(
+		isBackgroundCoverKind(node) && coversBackgroundWindow(node, true) && !isPlacedInstance(node),
+		`an instance with coverFit ${coverFit} covers a background screen (parity)`,
+	);
+}
+for (const topLevel of [true, false]) {
+	assert(
+		!coversBackgroundWindow({ kind: 'componentInstance', coverFit: false }, topLevel),
+		`coverFit:false takes an instance off the fill (${topLevel ? 'top level' : 'nested'})`,
+	);
+}
+for (const kind of ['sprite', 'spine', 'flipbook', 'rect']) {
+	assert(
+		coversBackgroundWindow({ kind, coverFit: false }, true) &&
+			!isPlacedInstance({ kind, coverFit: false }),
+		`coverFit:false does not opt a ${kind} out: only an instance`,
+	);
+}
+{
+	// The owner's Text Box: authored on desktop, moved and resized on the portrait tab.
+	const textBox = {
+		id: 't',
+		kind: 'componentInstance',
+		componentId: 'textBox',
+		coverFit: false,
+		x: 1500,
+		y: 200,
+		scale: { x: 1, y: 1 },
+		overrides: { portrait: { x: 540, y: 1700, scale: { x: 0.5, y: 0.75 } } },
+	};
+	/** @param {number} a @param {number} b */
+	const near = (a, b) => Math.abs(a - b) < EPS;
+	/** `mainLayoutStandard()` (utils-layout) for a window.
+	 * @param {{ width: number, height: number }} window */
+	const standardBox = (window) => {
+		const layoutType = selectBucket(DEFAULT_LAYOUT_PROFILE, window).id;
+		const box = resolveBucketBox(DEFAULT_LAYOUT_PROFILE, layoutType);
+		const scale = Math.min(window.width / box.width, window.height / box.height);
+		return { layoutType, ...box, x: window.width / 2, y: window.height / 2, scale };
+	};
+	for (const window of [
+		{ width: 1080, height: 1920 },
+		{ width: 390, height: 844 },
+		{ width: 1920, height: 1080 },
+		{ width: 2560, height: 1440 },
+	]) {
+		const at = `${window.width}×${window.height}`;
+		const box = standardBox(window);
+		// The editor's frame IS the bucket's box, so its position is the authored one.
+		const editor = resolveNodeTransform(textBox, box.layoutType);
+		const game = frameInDesignBox(editor, box);
+		assert(
+			near((game.x - window.width / 2) / box.scale, editor.x - box.width / 2) &&
+				near((game.y - window.height / 2) / box.scale, editor.y - box.height / 2) &&
+				near(game.scale.x, editor.scale.x * box.scale) &&
+				near(game.scale.y, editor.scale.y * box.scale),
+			`${at} (${box.layoutType}): the game places it where the editor frame shows it`,
+		);
+		assert(
+			game.x > 0 && game.x < window.width && game.y > 0 && game.y < window.height,
+			`${at}: it is inside the window`,
+		);
+	}
+	const exact = frameInDesignBox(
+		resolveNodeTransform(textBox, 'portrait'),
+		standardBox({ width: 1080, height: 1920 }),
+	);
+	assert(
+		exact.x === 540 && exact.y === 1700 && exact.scale.x === 0.5 && exact.scale.y === 0.75,
+		'on a window of the frame size the authored portrait numbers are the window pixels',
+	);
+	const phone = frameInDesignBox(
+		resolveNodeTransform(textBox, 'portrait'),
+		standardBox({ width: 390, height: 844 }),
+	);
+	assert(
+		near(phone.x, 195) && near(phone.y, 422 + (390 / 1080) * 740),
+		'on a 390×844 phone it scales by 390/1080 about the window centre',
 	);
 }
 

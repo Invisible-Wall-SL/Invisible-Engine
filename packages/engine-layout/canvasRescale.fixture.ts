@@ -7,7 +7,8 @@
  *   - every canvas box and every layout-profile bucket box multiply;
  *   - a top-level node of a canvas-unit scene (`game`, `standard`, a `canvas` screen that scales
  *     with the window) moves and scales, overrides included, and its children are untouched;
- *   - a plain `canvas` screen (window pixels) and a `background` one (cover) are left alone;
+ *   - a plain `canvas` screen (window pixels) and a `background` one (cover) are left alone, but a
+ *     component placed on a background screen (`coverFit: false`) moves and scales;
  *   - the numbers that sit outside a node's scale multiply: a reel grid's board nudge, a scene's
  *     world, camera and editor guides;
  *   - the input is not mutated, a ×2 then ×0.5 round trip is the identity, and a doc with no reel
@@ -32,6 +33,16 @@ const check = (label: string, actual: unknown, expected: unknown) => {
 
 const sprite = (id: string, extra: Partial<LayoutNode> = {}): LayoutNode =>
 	({ id, kind: 'sprite', x: 100, y: 50, assetKey: 'a', ...extra }) as LayoutNode;
+
+const instance = (id: string, extra: Partial<LayoutNode> = {}): LayoutNode =>
+	({
+		id,
+		kind: 'componentInstance',
+		componentId: 'textBox',
+		x: 100,
+		y: 50,
+		...extra,
+	}) as LayoutNode;
 
 const doc: Pick<LayoutDoc, 'mainSizesMap' | 'scenes'> = {
 	mainSizesMap: { desktop: { width: 1920, height: 1080 }, portrait: { width: 1080, height: 1920 } },
@@ -74,7 +85,16 @@ const doc: Pick<LayoutDoc, 'mainSizesMap' | 'scenes'> = {
 			nodes: [sprite('s')],
 		} as Scene,
 		{ id: 'corners', name: 'corners', space: 'canvas', nodes: [sprite('logo')] } as Scene,
-		{ id: 'back', name: 'back', space: 'background', nodes: [sprite('cover')] } as Scene,
+		{
+			id: 'back',
+			name: 'back',
+			space: 'background',
+			nodes: [
+				sprite('cover'),
+				instance('filled'),
+				instance('placed', { coverFit: false, overrides: { portrait: { x: 10 } } }),
+			],
+		} as Scene,
 	],
 };
 const before = JSON.stringify(doc);
@@ -126,7 +146,14 @@ check(
 );
 check('a canvas screen that scales with the window scales', node('scaled', 's').x, 200);
 check('a window-pixel canvas screen is left alone', node('corners', 'logo'), sprite('logo'));
-check('a background screen is left alone', node('back', 'cover'), sprite('cover'));
+check('a background cover is left alone', node('back', 'cover'), sprite('cover'));
+check('a component filling a background screen too', node('back', 'filled'), instance('filled'));
+const placed = node('back', 'placed');
+check(
+	'a component placed on a background screen moves and scales',
+	[placed.x, placed.y, placed.scale, placed.overrides?.portrait, placed.coverFit],
+	[200, 100, { x: 2, y: 2 }, { x: 20 }, false],
+);
 
 console.log('canvas rescale — scene numbers');
 const base = out.scenes[0];

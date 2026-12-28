@@ -67,8 +67,9 @@ and `lib/republish.mjs` (the TypeScript half, run under the TS loader).
   folder holds one `apps/lines` build per runtime id (`<id>/`, each with its `PUBLIC_IE_FAMILIES`)
   and `runtimes.json`, which maps each id to its folder; a game renders on the id its publish would
   pick (its kind's family, `runtimeIdFor`). A ref from before the family seams builds `lines` once
-  and maps every id to it. CI builds every id (its plan comes after the builds); a local run builds
-  only the ids its games need. A `--base-build`/`--head-build` folder with no `runtimes.json` is one
+  and maps every id to it. CI builds every id a kind is published to
+  (`RENDERED_IDS`, `pack` included though only a dispatch releases it; the plan comes after the
+  builds); a local run builds only the ids its games need. A `--base-build`/`--head-build` folder with no `runtimes.json` is one
   plain build that serves every game.
 - **Which baked defs are copies.** A snapshot carries no provenance, so a baked def equal by content
   to the built-in of the same id **as it was when the game was published** is a copy of the
@@ -138,12 +139,13 @@ and `lib/republish.mjs` (the TypeScript half, run under the TS loader).
 ## Screen scripts
 
 `scripts/current-games/screens/<gameType>.json` holds one file per game type: `lines`, `ways`,
-`cluster`, `scatter`, `holdAndWin`, `match3` and `arcade`. A Book-of game is a lines game and plays
+`cluster`, `scatter`, `holdAndWin`, `match3`, `arcade` and `pack`. A Book-of game is a lines game and plays
 `lines.json`, whose `pots` scenario runs only for a contract with `grid.potsOverlay` (book-feature
 Phase 7 folded `bookOf.json` in; the stand-ins are `cg-book` and `cg-book-pots`). A custom kind uses
 its mock protocol's script, which is `lines`. The screens per file: `lines` 17, 19 with the pots
 overlay; `ways`, `cluster` and `scatter` 14; `match3` 5 (scripted swipes, no forced books: a
-rules-decided game has none; [match3-sample.md](match3-sample.md)); `arcade` 6 (held arrow keys and
+rules-decided game has none; [match3-sample.md](match3-sample.md)); `pack` 3 (boot, then its first
+screen running; it presses nothing, because the screens are the project's own); `arcade` 6 (held arrow keys and
 the starter flow's `roundOver` screen; [arcade-sample.md](arcade-sample.md)); `holdAndWin` 11–14 (the pots and multiplier scenarios run only where
 the game has them). A scenario is data: the mock env it starts with (`SEED`, `FORCE_TRIGGER`,
 `WIN_X`), optional extra page-URL `query` params (added only for a stand-in game, one the fixtures
