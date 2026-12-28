@@ -7,7 +7,12 @@
   UI recipe, what may be changed, how the result reaches the original game, and Pack Lab.
 - **Owner's request (2026-12-28):** "I like the way the UX is, I just do not like the UI art, and I
   would like the art to be generated from a different image that is a reference", and "like using the
-  director to improve a game art, instead of having it make the all game from scratch".
+  director to improve a game art, instead of having it make the all game from scratch". Then, on how
+  it should work: "a repaint tab, where we can select different elements and give it a style
+  reference per element, if none is selected the element can follow the main style reference,
+  everything should be visual, so we can select elements with a mouse click from a canvas, and we
+  should be able to browse all the different pages" (spelling corrected).
+- **Mockup:** [`07-director-repaint.png`](../mockups/07-director-repaint.png)
 - **Builds on:** ADR-0002 (adapters), ADR-0003 (run state), ADR-0005 (mockups), ADR-0006 (costs),
   ADR-0008 (recipes, blueprint cards), ADR-0011 (component art), ADR-0012 (run kinds).
 
@@ -31,10 +36,13 @@ What the code does today (`83803df`):
   buttons, tiles and panels are `rect` nodes, flat colour with a corner radius. Swapping pictures
   under the same names would change nothing. Director's builder can re-point a sprite but cannot turn
   a shape into one (`scene.update_nodes`, `components.update_art`).
-- **The Pack Lab that is online can't be repainted by any tool.** It is `apps/pack-rip`, a
-  hand-written page whose shelf is HTML and CSS. The version made of screens and components is built
-  up to S4 of [pack-template](../../design/pack-template.md), but its runtime is not released and it
-  can't be published (S5).
+- **The first Pack Lab page can't be repainted by any tool.** `apps/pack-rip` is a hand-written page
+  whose shelf is HTML and CSS. Pack projects made in Game Maker can: they are screens and components,
+  and one, `paclklab`, is already published (#2201). The pack starter is being changed now (carousel,
+  drag to tear, pack shape), so this work builds on that version once it merges.
+- **The canvas exists.** The Scene Editor's `EditorCanvas` draws every screen with its real art, in
+  each device layout, and already has multi-select, a select-only mode (`animate`) and picking on any
+  screen (`pickAnyScreen`, `onPickInScene`).
 
 ## Options
 
@@ -46,47 +54,71 @@ What the code does today (`83803df`):
 
 ## Decision
 
-### 1. The run kind `repaint`
+### 1. The Repaint tab
 
-- Started from **Repaint UI** on the game's card in Invisible Game Maker, or from Director's New
-  screen as a second choice beside "New game". It needs the `director` tool, Game Maker and the
-  project in scope.
-- It makes a full copy of the project (`duplicateProject`, as `copyTemplate` does) named
-  "`<game>` · repaint". Everything the run writes goes to the copy.
-- The owner sets: the **style reference** (one to three images), **which screens**, notes, and the
-  budget cap. No mockup of the game's own screens is needed; the run captures them itself.
-- `kind` gains `repaint`, and the run records the source project and the ETag of every doc it may
-  later change. A project with a live run is refused, as today.
+Director's first page gets two tabs: **New game** (today's screen) and **Repaint**. Game Maker's game
+card gets **Repaint**, which opens the tab on that game.
 
-### 2. Steps and checkpoints
+- **Pages** (left): every screen of the game, with a small picture and how much of it is repainted.
+- **Canvas** (middle): the page as the game draws it. A click selects an element, shift-click adds,
+  a dragged box takes several. Elements inside components can be picked too. Landscape and Portrait
+  switch the layout. **Before / After** switches between the old and the new art.
+- **Outlines** show each element's state: main style, own style, or left as it is.
+- **Main style** (right): the reference every element follows unless it has its own.
+- **Selected element** (right): **Main style** or **Own style** with its own picture, a note, and the
+  results. Clicking a result shows it on the page at once.
+- **Repaint selected** and **Repaint page** render. **Leave as it is** takes an element out.
 
-| Step | What happens | The owner decides |
-|---|---|---|
-| Inventory | Code, not a model, lists every UI piece on the chosen screens: sprites, and plain shapes that could carry art. Shapes that look the same become one piece, e.g. one "main button" for all main buttons | **Piece list:** keep, drop or merge pieces |
-| Look | One screen capture is painted over in the reference's style, three versions. It is a target picture, never shipped | **Look:** pick one, or redo with a note |
-| Pieces | Each piece is rendered from its own flat shape plus the approved look | **Pieces:** as today's region batches |
-| Dress | The builder puts the art on the copy's screens; QA compares before and after | **Before and after**, per screen |
-| Apply | See §5 | **Apply to the game**, or keep the copy |
+Rules:
 
-All five checkpoints are always on in the first version.
+- **Which style wins:** the element's own reference, else the main one. With neither, Repaint is off
+  and says why. Replacing the main style marks the elements that followed it as out of date; it does
+  not repaint them by itself.
+- **Look-alikes move together.** Nodes that draw the same shape or picture are one *element*, such as
+  a main button used on five pages. A tick, on by default, changes them all. Without it, the selection
+  becomes an element of its own.
+- **What can't be painted says so.** Text, invisible touch areas, card faces and anything §4 leaves
+  out can be selected, and the panel gives the reason.
+- The canvas is `EditorCanvas` in its select-only mode, not a second canvas. The tab adds the
+  outlines and the panel.
+
+### 2. The run behind it
+
+- `kind` gains `repaint`. The first change on a game makes, once, a full copy of the project
+  (`duplicateProject`, as `copyTemplate` does) named "`<game>` · repaint". Everything is written to
+  the copy. It needs the `director` tool, Game Maker and the project in scope.
+- The choices live in one doc on the copy, `director/repaint.json`: the main reference, and per
+  element its nodes, own reference, note, results and pick. It is saved with an ETag like every
+  authored doc.
+- **The owner drives, so there are no agent checkpoints to wait at.** Repaint queues the render, and
+  picking a result is the approval. The atlas artist writes the prompt from the reference and the
+  note; code does the rest.
+- The budget cap, spend ledger, job queue, resume after a restart and Stop are the run's, unchanged.
+  The tab shows the estimate before a render starts.
+- The run records the source project and the ETag of every doc it may later change. One repaint per
+  project at a time.
 
 ### 3. The UI recipe
 
 - **A new blueprint, `qwen_ui_piece`**, modelled on `qwen_character_pose`: input 1 is the piece's
-  shape, input 2 is the look. Qwen-Image-Edit 2509, Apache-2.0, on our own GPU.
+  shape, input 2 is the style
+  reference. Qwen-Image-Edit 2509, Apache-2.0, on our own GPU.
 - **The shape is drawn by code**: the region's current art, or the plain shape at its real
   proportions and corner radius. No text is ever in it. Words stay live text in the game's fonts, so
   Localization keeps working.
-- **The look comes first and every piece is made from it.** That is what makes pieces match. It also
-  means no picture has to be cut into layers, which was the riskiest part of the earlier idea.
+- **Pieces must match each other.** Every element that follows the main style is made from the same
+  picture. If 16A shows that is not enough, the first approved element is added as a second reference
+  for the next ones.
+- **No picture has to be cut into layers**, which was the riskiest part of the earlier idea.
 - **Stretchable pieces.** Buttons and panels are rendered once and drawn as a 9-slice (`SpriteNode.slice`).
-  Code proposes the insets from the corner radius; the owner can adjust them in the editor.
-- **The recipe is proven before the mode is built** (card 16A): the reference the owner sent and six
-  pack pieces, compared side by side with today's SDXL recipe. Two challengers run on the same
+  Code proposes the insets from the corner radius; the owner can adjust them in the Scene Editor.
+- **The recipe is proven before anything renders from the tab** (card 16A): a reference that is ours and six pack
+  pieces, compared side by side with today's SDXL recipe. Two challengers run on the same
   pieces: Qwen-Image 2.1, which takes up to ten references and returns transparency itself (its
   licence must be checked first), and GPT Image, which is paid per picture and sends the art to
   OpenAI. The winner becomes the "UI kit" default for create runs too.
-- **Stop rule.** If the owner accepts none of the three, 16B to 16E don't start.
+- **Stop rule.** The tab itself (16B) may be built beside 16A, since it is needed whatever model wins.
+  Rendering from it (16C) waits for a recipe the owner accepts.
 
 ### 4. What a repaint may change
 
@@ -95,7 +127,8 @@ All five checkpoints are always on in the first version.
 - **One new op, `scene.dress_node`**, and its twin for components: turn a `rect` into a sliced sprite
   with the same id, name, box, position, listeners, bindings and timeline keys. It refuses invisible
   hit areas, wedges and triangles, nodes with a bound colour unless the art is made to be tinted, and
-  every node `scene.update_nodes` already refuses. The original node is kept in the run for undo.
+  every node `scene.update_nodes` already refuses. The original node is kept in `repaint.json`
+  for undo.
 - **This amends ADR-0008 for this run kind only:** a repaint may add regions, in its own atlas. A
   create run still may not.
 - **Never:** move or resize a node, change text, Flow, timelines, state machines or Game Config.
@@ -113,34 +146,35 @@ All five checkpoints are always on in the first version.
 
 ### 6. Pack Lab
 
-- The mode targets the **pack family**, on a pack project made in Game Maker. `families/pack.md` says
-  the family has no Scene Editor or Flow, which stopped being true with S2 to S4. It is corrected and
-  marked ready for repaint runs only.
-- The page online today changes when pack-template S5 replaces it. S5 is separate work and is not
-  part of this ADR. A repainted pack project can be played in a draft before then, not published.
+- The first game is a **pack project** made in Game Maker. `families/pack.md` says the family has no
+  Scene Editor or Flow, which is no longer true. It is corrected and marked ready for repaint only.
+- `docs/status/pack-rip.md` and pack-template still say the pack runtime is not released. The thread
+  that owns them reports it released on 2026-12-24, and a dispatched Runtime release did run that
+  day, so a repainted pack game can be published. Correcting those two docs is that thread's.
+- `apps/pack-rip`, the first page, is not touched.
 - Slots are the second family. They need no new op beyond §4.
 
 ### 7. The reference image
 
 The ground rule stays: designs we upload must be ours or the client's, with the same confirmation
-box. A picture of another brand's product can't be confirmed, so it can't start a run. The way round
+box. A picture of another brand's product can't be confirmed, so it can't be a main or an own style. The way round
 is to describe its traits in the notes, or to make our own look picture in that direction first. The
 prompt always asks for style only: no logos, characters or lettering from the reference.
 
 ### 8. Cost
 
 - Unknown until 16A measures it. The blueprint this one is modelled on is carded at 45 s per 1024 px
-  picture, marked as a guess. The estimate shown before Start uses measured times only.
+  picture, marked as a guess. The estimate uses measured times only.
 - GPT Image, if it wins, first needs a `credits` spend kind (ADR-0008 owner decision 5).
 
 ## Build plan
 
 | Card | What | Agent | Done when |
 |---|---|---|---|
-| **16A** | `qwen_ui_piece` blueprint and draft card; six pack pieces and one look, three recipes side by side | atlas-python-tools | The owner picks a recipe, or none (stop rule) |
-| 16B | Run kind, inventory, copy, New screen and Game Maker entry; migration | director-backend, director-frontend | `runState` and `check:director-runs` fixtures cover every transition and refusal |
-| 16C | Style image as a reference, the look step, repaint recipes, `dress_node` for screens and components | director-backend, invisible-components | A dressed button keeps its press, timeline and binding in a played draft |
-| 16D | Before and after view, Apply, Undo; tool guide | director-frontend, director-backend, docs-keeper | Apply then Undo leaves every screen and component doc equal to the start |
+| **16A** | `qwen_ui_piece` blueprint and draft card; six pack pieces, three recipes side by side | atlas-python-tools | The owner picks a recipe, or none |
+| 16B | The tab without rendering: pages, canvas selection, elements, main and own style, the copy, `repaint.json`; migration | director-frontend, director-backend | On a pack project and a slot, every page opens and each element can be picked and given a style |
+| 16C | Repaint selected and page, results, Before / After, `dress_node` for screens and components | director-backend, invisible-components | A dressed button keeps its press, timeline and binding in a played draft |
+| 16D | Apply and Undo; tool guide | director-backend, docs-keeper | Apply then Undo leaves every screen and component doc equal to the start |
 | 16E | Pilot on a pack project, then one slot | regression-guardian | The owner approves both; measured costs replace the estimate |
 
 Every card is a pipeline change with its own branch. No current game changes: nothing runs on a game
@@ -154,13 +188,13 @@ pricing as blocking the start of any Director run. 16A needs neither: it renders
 - Director gets a second use that is smaller and cheaper than a whole game, on games people know.
 - A create run's UI improves too, because it gets the winning recipe.
 - One more run kind to keep in the state machine and its fixtures.
-- Dressing makes a screen heavier: a flat shape costs no download, a picture does. QA reports the size
-  added per screen.
+- Dressing makes a screen heavier: a flat shape costs no download, a picture does. The
+  tab shows the size added per page.
 
 ## Needs owner approval
 
-1. A third run kind, on a copy, with Apply and Undo (§1, §5).
-2. Start with 16A alone, and stop if no recipe is good enough (§3).
+1. The Repaint tab as drawn, on a copy of the game, with Apply and Undo (§1, §2, §5).
+2. Start 16A and 16B together; 16C waits for a recipe the owner accepts (§3).
 3. A repaint may add new art and turn plain shapes into pictures (§4).
 4. Whether game art may be sent to OpenAI for the comparison. *Suggested default:* yes for our own
    pack game, no for client games.

@@ -62,6 +62,7 @@ own session, launched from a task card, and is coordinated from the coordinator 
 | Director: Live run | `04-director-live-run.png` | `04-director-live-run.html` |
 | Pipeline Changes | `05-pipeline-changes.png` | `05-pipeline-changes.html` |
 | Admin › Roles | `06-admin-roles.png` | `06-admin-roles.html` |
+| Director: Repaint tab | `07-director-repaint.png` | `07-director-repaint.html` |
 
 ## Build agents (Claude Code, `.claude/agents/`)
 
