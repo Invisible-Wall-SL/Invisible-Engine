@@ -61,13 +61,10 @@ const refusal = (model: RepaintModel, label: string) =>
 const pack = buildRepaintModel(starter('pack', PACK_STARTER_COMPONENTS));
 const slot = buildRepaintModel(starter('lines'));
 check('a pack game: its paintable pieces', paintable(pack), [
-	'Colour',
-	'Light',
 	'Loading Bar · Progress bar',
 	'Pack button · Face',
 ]);
 check('a slot: its paintable pieces', paintable(slot), [
-	'Backdrop',
 	'Board frame background',
 	'Board frame edge',
 	'Confirm Dialog · Background',
@@ -86,7 +83,7 @@ check(
 	[
 		refusal(pack, 'CHOOSE A PACK'),
 		refusal(pack, 'Pack button · Hit'),
-		refusal(pack, 'Pack · Pack'),
+		refusal(pack, 'Shop pack · Pack'),
 		refusal(slot, 'Logo'),
 	],
 	[

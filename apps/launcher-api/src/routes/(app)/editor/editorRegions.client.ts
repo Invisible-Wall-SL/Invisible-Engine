@@ -6,6 +6,11 @@
  * canvas resolves the page image + rect through this cache.
  */
 import { builtinSheetFromKey, type BuiltinSheet } from 'engine-layout';
+import {
+	builtinManifestPath,
+	builtinRegionSet,
+	type BuiltinManifest,
+} from '$lib/editor/builtinRegions';
 
 export interface EditorRegion {
 	name: string;
@@ -58,17 +63,6 @@ interface RegionRead {
 
 const cache = new Map<string, Promise<RegionRead>>();
 
-/** Where the launcher vendors the engine's built-in sheets (see `builtinRegions.ts`). */
-const BUILTIN_SHEET_DIR = '/builtin/sheets';
-
-/** A TexturePacker json-hash frame, as the vendored built-in manifests store it. */
-interface TexturePackerFrame {
-	frame: { x: number; y: number; w: number; h: number };
-	rotated?: boolean;
-	spriteSourceSize?: { x: number; y: number; w: number; h: number };
-	sourceSize?: { w: number; h: number };
-}
-
 const EMPTY_SET = (assetKey: string): RegionSet => ({
 	assetKey,
 	pageKey: '',
@@ -91,39 +85,19 @@ const EMPTY_SET = (assetKey: string): RegionSet => ({
  * it to the R2-gated `/api/editor/asset`.
  */
 async function fetchBuiltinRegions(sheet: BuiltinSheet, key: string): Promise<RegionRead> {
-	const res = await fetch(`${BUILTIN_SHEET_DIR}/${sheet.id}/${sheet.json}`);
+	const res = await fetch(builtinManifestPath(sheet));
 	if (!res.ok) return { set: EMPTY_SET(key), failed: `HTTP ${res.status}` };
-	const body = (await res.json()) as {
-		frames?: Record<string, TexturePackerFrame>;
-		meta?: { size?: { w: number; h: number } };
-	};
-	const regions: EditorRegion[] = Object.entries(body.frames ?? {}).map(([name, f]) => ({
-		name,
-		x: f.frame.x,
-		y: f.frame.y,
-		w: f.frame.w,
-		h: f.frame.h,
-		rotated: f.rotated === true,
-		offX: f.spriteSourceSize?.x,
-		offY: f.spriteSourceSize?.y,
-		origW: f.sourceSize?.w,
-		origH: f.sourceSize?.h,
-	}));
-	const pageKey = `${BUILTIN_SHEET_DIR}/${sheet.id}/${sheet.page}`;
-	const pageBytes = await fetch(pageKey, { method: 'HEAD' })
+	const set = builtinRegionSet(sheet, key, (await res.json()) as BuiltinManifest);
+	const pageBytes = await fetch(set.pageKey, { method: 'HEAD' })
 		.then((head) => Number(head.headers.get('content-length')) || undefined)
 		.catch(() => undefined);
 	return {
 		set: {
-			assetKey: key,
-			pageKey,
+			...set,
 			pageBytes,
 			// Vendored art only changes with an engine release, which changes the deployed
 			// file anyway — no per-fetch version token needed.
 			pageVersion: '',
-			pageWidth: body.meta?.size?.w ?? 0,
-			pageHeight: body.meta?.size?.h ?? 0,
-			regions,
 		},
 	};
 }

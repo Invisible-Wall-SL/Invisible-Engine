@@ -2,6 +2,8 @@ import {
 	BUTTON_STATE_IMAGE_KEYS,
 	boundComponentSkin,
 	boundComponentTileImage,
+	builtinSheetIdForRegion,
+	builtinSheetKey,
 	resolveComponentParams,
 	type ComponentDef,
 	type LayoutNode,
@@ -45,6 +47,9 @@ export interface RepaintPiece {
 	/** How many times the screens place it. */
 	uses: number;
 	art?: RepaintArt;
+	/** A component's image param decides the art: the node that places the component, the param, and
+	 *  the coded part that draws it when it has no picture yet. */
+	param?: { placement: string; key: string; coded?: string };
 }
 
 export interface RepaintModel {
@@ -111,22 +116,39 @@ const REASONS = {
 	shape: 'Wheel slices and arrows can’t be repainted yet.',
 	empty: 'No picture is set here.',
 	coded: 'The game’s code draws this part.',
+	builtIn: 'Its picture is built into the game, so its shape can’t be read.',
 	config: 'This picture is set in the game’s config, not on its screens.',
 	symbols: 'Symbols can’t be repainted yet.',
 	spawned: 'What appears here comes from its own components.',
 	animated: 'Animated art can’t be repainted yet.',
 	other: 'This can’t be repainted yet.',
+	shade: 'A see-through shade over the screen: it stays as it is.',
+	background: 'Backgrounds can’t be repainted yet.',
+	boundSize: 'The game sizes it while it plays.',
+	thin: 'Too thin to paint.',
 } as const;
 
 /** The coded HUD button, whose resting and state pictures are its component's image params. */
 const BUTTON_PART = 'ButtonFrame';
+/** What the button part draws with no picture: always this box, whatever its placement says. */
+const BUTTON_BOX = { size: 150, radius: 50 };
+const READOUT_RADIUS = 35;
+/** A shape longer than this many times its height, or lower than this, is a line, not a piece. */
+export const MAX_REPAINT_RATIO = 12;
+const MIN_SIDE = 12;
+export const tooThin = (width: number, height: number): boolean =>
+	Math.min(width, height) < MIN_SIDE ||
+	Math.max(width, height) / Math.min(width, height) > MAX_REPAINT_RATIO;
 /** Parts whose art is a card or a pack, which the locked Game Config names (ADR-0016 §4). */
 const CONFIG_ART = new Set(['PackRevealPart', 'FoilCardPart', 'FoilPackPart']);
 
+type Drawn = Pick<RepaintPiece, 'look' | 'art'> & { box?: { width: number; height: number } };
 type Bindable = LayoutNode & { paramBindings?: Record<string, string> };
 
 interface Walk {
 	owner: RepaintOwner;
+	/** Everything here fills the window behind the game, or (`flat`) its plain shapes do. */
+	background?: 'all' | 'flat';
 	/** The enclosing component's def and the placement that mounts it; absent on a screen. */
 	def?: ComponentDef;
 	params: Record<string, unknown>;
@@ -155,24 +177,29 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 	const piece = (
 		walk: Walk,
 		node: LayoutNode,
-		drawn: Pick<RepaintPiece, 'look' | 'art'> | string,
-		ref?: string,
+		drawn: Drawn | string,
+		param?: RepaintPiece['param'],
 	) => {
-		const at = ref ?? nodeKey(walk.owner, node.id);
+		const own = nodeKey(walk.owner, node.id);
+		const at = param ? `${param.placement}>${own}#${param.key}` : own;
 		const known = pieces.get(at);
 		if (known) known.uses += 1;
 		else {
-			const size = node as { width?: number; height?: number };
-			const own = node.label || node.id;
+			const box = typeof drawn === 'string' ? undefined : drawn.box;
+			const size = box ?? (node as { width?: number; height?: number });
+			const label = node.label || node.id;
 			pieces.set(at, {
 				ref: at,
 				owner: walk.owner,
 				nodeId: node.id,
-				label: walk.owner.kind === 'component' ? `${walk.owner.name} · ${own}` : own,
+				label: walk.owner.kind === 'component' ? `${walk.owner.name} · ${label}` : label,
 				width: Math.round(size.width ?? node.preview?.w ?? 0),
 				height: Math.round(size.height ?? node.preview?.h ?? 0),
 				uses: 1,
-				...(typeof drawn === 'string' ? { look: null, reason: drawn } : { ...drawn, reason: null }),
+				...(param ? { param } : {}),
+				...(typeof drawn === 'string'
+					? { look: null, reason: drawn }
+					: { look: drawn.look, reason: null, ...(drawn.art ? { art: drawn.art } : {}) }),
 			});
 		}
 		return [at];
@@ -180,9 +207,16 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 
 	/** A picture named `<asset key>::<region>`. The look leaves the project's own folder out, so the
 	 *  repaint copy, whose keys name its own folder, holds the same elements. */
-	const picture = (named: string): Pick<RepaintPiece, 'look' | 'art'> => {
+	const picture = (named: string): Drawn | string => {
 		const { root } = source;
-		const [assetKey, region = ''] = named.split('::');
+		let [assetKey, region = ''] = named.split('::');
+		if (!region) {
+			// The engine's own art is named by its frame alone.
+			const sheet = builtinSheetIdForRegion(assetKey);
+			if (!sheet) return REASONS.builtIn;
+			region = assetKey;
+			assetKey = builtinSheetKey(sheet);
+		}
 		const own = root && named.startsWith(root) ? `~/${named.slice(root.length)}` : named;
 		return { look: `art|${own}`, art: { kind: 'picture', assetKey, region } };
 	};
@@ -194,9 +228,33 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 		node: LayoutNode,
 		key: string,
 		drawn: Parameters<typeof piece>[2],
-	) => {
-		const placed = walk.placement ? `${walk.placement}>` : '';
-		return piece(walk, node, drawn, `${placed}${nodeKey(walk.owner, node.id)}#${key}`);
+		coded?: string,
+	) =>
+		piece(walk, node, drawn, {
+			placement: walk.placement ?? '',
+			key,
+			...(coded ? { coded } : {}),
+		});
+
+	/** The drawing a coded part makes with no picture set. */
+	const plainPart = (component: string, walk: Walk): Drawn => {
+		const tile = boundComponentTileImage(component);
+		const sized = (key: string | undefined, coded: number) => {
+			const value = key ? walk.params[key] : undefined;
+			return typeof value === 'number' && value > 0 ? value : coded;
+		};
+		const box = tile
+			? {
+					width: sized(tile.widthParam, tile.width),
+					height: sized(tile.heightParam, tile.height),
+				}
+			: { width: BUTTON_BOX.size, height: BUTTON_BOX.size };
+		const radius = tile ? READOUT_RADIUS : BUTTON_BOX.radius;
+		return {
+			look: `coded|${component}|${Math.round(box.width)}|${Math.round(box.height)}`,
+			box,
+			art: { kind: 'shape', color: 0x2a2a34, radius },
+		};
 	};
 
 	/** A part the game's code draws, by the image params that replace its drawing. Its plain look can
@@ -211,7 +269,9 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 			if (!walk.def?.params?.some((p) => p.key === key)) return [];
 			const value = walk.params[key];
 			if (typeof value === 'string' && value) return paramPiece(walk, node, key, picture(value));
-			return key === plain ? paramPiece(walk, node, key, { look: `coded|${component}` }) : [];
+			return key === plain
+				? paramPiece(walk, node, key, plainPart(component, walk), component)
+				: [];
 		});
 		return refs.length ? refs : piece(walk, node, REASONS.coded);
 	};
@@ -228,6 +288,7 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 			params: resolveComponentParams(def, own, source.componentDefaults?.[def.id]),
 			placement: nodeKey(from.owner, placement.id),
 			trail: [...from.trail, def.id],
+			background: from.background,
 		});
 		add(pages, ownerKey(owner), refs);
 		return refs;
@@ -254,6 +315,17 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 				if (unseen) return piece(walk, node, REASONS.touch);
 				if (bindings.color) return piece(walk, node, REASONS.boundColour);
 				if (node.shape) return piece(walk, node, REASONS.shape);
+				if (walk.background) return piece(walk, node, REASONS.background);
+				if (
+					(node.alpha ?? 1) * (node.fillAlpha ?? 1) < 0.9 &&
+					!node.borderWidth &&
+					!node.borderRadius
+				)
+					return piece(walk, node, REASONS.shade);
+				// A picture has no drawn width to bind: only a shape can be sized by a value.
+				if (node.valueBindings?.some((b) => b.target === 'width'))
+					return piece(walk, node, REASONS.boundSize);
+				if (tooThin(node.width, node.height)) return piece(walk, node, REASONS.thin);
 				const look = [
 					'shape',
 					Math.round(node.width),
@@ -274,6 +346,7 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 				});
 			}
 			case 'sprite': {
+				if (walk.background === 'all') return piece(walk, node, REASONS.background);
 				const key = bindings.region ?? bindings.assetKey;
 				if (key) {
 					const param = walk.def?.params?.find((p) => p.key === key);
@@ -312,7 +385,16 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 
 	for (const scene of source.scenes) {
 		const owner: RepaintOwner = { kind: 'screen', id: scene.id, name: scene.name || scene.id };
-		add(pages, ownerKey(owner), walkNodes(scene.nodes, { owner, params: {}, trail: [] }));
+		add(
+			pages,
+			ownerKey(owner),
+			walkNodes(scene.nodes, {
+				owner,
+				params: {},
+				trail: [],
+				background: scene.space === 'background' ? 'all' : scene.behindReels ? 'flat' : undefined,
+			}),
+		);
 	}
 	return { pieces, reach, pages };
 }

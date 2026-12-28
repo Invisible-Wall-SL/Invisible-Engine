@@ -1368,7 +1368,8 @@ def preflight_models(regions: list[dict]) -> None:
         checks = [
             ("CheckpointLoaderSimple", "ckpt_name", "checkpoint",
              {region.get("checkpoint", CHECKPOINT) for region in regions}),
-            ("LoraLoader", "lora_name", "LoRA", {LORA}),
+            ("LoraLoader", "lora_name", "LoRA",
+             {LORA} if sdxl_lora_on() else set()),
         ]
     # The enum loop below reads COMFY_BASE — the ARTIST'S desktop over the
     # tunnel. On the serverless transport the render runs on a RunPod worker
@@ -2820,6 +2821,16 @@ def resolve_blueprint_workflow(
     return wf, out_node_id, changes
 
 
+def sdxl_lora_on() -> bool:
+    """Whether the SDXL graph loads its LoRA at all. At strength 0 ComfyUI
+    hands the model back untouched, so leaving the node out draws the same
+    picture and keeps a file that did nothing out of the render's provenance."""
+    try:
+        return bool(str(LORA or "").strip()) and float(LORA_STRENGTH) != 0
+    except (TypeError, ValueError):
+        return False
+
+
 def build_workflow(region: dict, style: dict, atlas_path: str) -> dict:
     pipe = region_pipeline(region)
     if pipe == "gpt_image":
@@ -2858,22 +2869,15 @@ def build_workflow(region: dict, style: dict, atlas_path: str) -> dict:
     # how the FLUX builder treats Redux. No hardcoded mockup default.
     style_ref = region.get("style_ref") or (MOCKUP_IMAGE if MOCKUP_IMAGE else None)
     use_ipa = bool(style_ref)
-    model_link = ["6", 0] if use_ipa else ["2", 0]
+    use_lora = sdxl_lora_on()
+    base_model = ["2", 0] if use_lora else ["1", 0]
+    base_clip = ["2", 1] if use_lora else ["1", 1]
+    model_link = ["6", 0] if use_ipa else base_model
 
     wf: dict = {
         "1": {
             "class_type": "CheckpointLoaderSimple",
             "inputs": {"ckpt_name": region.get("checkpoint", CHECKPOINT)},
-        },
-        "2": {
-            "class_type": "LoraLoader",
-            "inputs": {
-                "model": ["1", 0],
-                "clip": ["1", 1],
-                "lora_name": LORA,
-                "strength_model": LORA_STRENGTH,
-                "strength_clip": LORA_STRENGTH,
-            },
         },
         "12": {
             "class_type": "EmptyLatentImage",
@@ -2881,11 +2885,11 @@ def build_workflow(region: dict, style: dict, atlas_path: str) -> dict:
         },
         "10": {
             "class_type": "CLIPTextEncode",
-            "inputs": {"clip": ["2", 1], "text": prompt},
+            "inputs": {"clip": base_clip, "text": prompt},
         },
         "11": {
             "class_type": "CLIPTextEncode",
-            "inputs": {"clip": ["2", 1], "text": negative},
+            "inputs": {"clip": base_clip, "text": negative},
         },
         "13": {
             "class_type": "KSampler",
@@ -2935,6 +2939,18 @@ def build_workflow(region: dict, style: dict, atlas_path: str) -> dict:
         }
         wf["17"]["inputs"]["images"] = ["16", 0]
 
+    if use_lora:
+        wf["2"] = {
+            "class_type": "LoraLoader",
+            "inputs": {
+                "model": ["1", 0],
+                "clip": ["1", 1],
+                "lora_name": LORA,
+                "strength_model": LORA_STRENGTH,
+                "strength_clip": LORA_STRENGTH,
+            },
+        }
+
     if use_ipa:
         # IPAdapterAdvanced only accepts weight in [-1, 5]; an out-of-range
         # value makes ComfyUI reject the whole prompt (HTTP 400). Clamp + warn.
@@ -2948,7 +2964,7 @@ def build_workflow(region: dict, style: dict, atlas_path: str) -> dict:
         wf["3"] = {"class_type": "LoadImage", "inputs": {"image": style_ref}}
         wf["5"] = {
             "class_type": "IPAdapterUnifiedLoader",
-            "inputs": {"model": ["2", 0], "preset": "PLUS (high strength)"},
+            "inputs": {"model": base_model, "preset": "PLUS (high strength)"},
         }
         wf["6"] = {
             "class_type": "IPAdapterAdvanced",

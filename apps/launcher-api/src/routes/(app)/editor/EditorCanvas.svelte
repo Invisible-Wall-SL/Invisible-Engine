@@ -3109,7 +3109,24 @@
 								}),
 					}
 				: t;
-			if (tileImage) {
+			// A button's own picture, always drawn at the button's box.
+			const buttonImage =
+				node.bind.component === 'ButtonFrame' && typeof tileParams.image === 'string'
+					? tileParams.image
+					: '';
+			if (buttonImage && node.preview?.w && node.preview.h) {
+				const scoped = parseScopedFrameRef(buttonImage);
+				drawArtRegionSprite(
+					ctx,
+					scoped.assetKey ?? '',
+					scoped.region,
+					{ ...t, width: node.preview.w, height: node.preview.h },
+					node.label,
+					typeof tileParams.tint === 'number' && tileParams.tint !== 0xffffff
+						? tileParams.tint
+						: undefined,
+				);
+			} else if (tileImage) {
 				const scoped = parseScopedFrameRef(tileImage);
 				drawArtRegionSprite(
 					ctx,

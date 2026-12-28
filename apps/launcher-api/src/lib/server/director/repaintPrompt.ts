@@ -1,0 +1,121 @@
+import Anthropic from '@anthropic-ai/sdk';
+import type { RepaintRecipe } from '$lib/repaintPaint';
+import { ENV } from '../env';
+import { downscaleForModel } from './mockupPixels';
+import { RENDER_PX, type Outline } from './repaintPixels';
+
+/** The words a piece is painted with (ADR-0016 §3). Style only: never a logo, a character or a word
+ *  from the style picture (§7), and no text in the art, since labels stay live text over it. */
+
+const MODEL = 'claude-sonnet-5-5';
+const MAX_WORDS = 400;
+
+/** `gpt_ui_piece`'s own instruction (its `workflow.json`), said here so a note can follow it. */
+const GPT_PROMPT = [
+	'Picture 1 is the white silhouette of one game interface piece on black. Picture 2 is a style reference.',
+	'Paint the piece from Picture 1 as finished game interface art in the style of Picture 2: its materials, colours, lighting, edge treatment and level of ornament.',
+	'Keep the exact outline, proportions, position and size of the silhouette in Picture 1.',
+	'Put the ornament on the corners and the border, and keep the middle calm and even, so text can sit on it.',
+	'Do not copy any object, character, logo or word from Picture 2.',
+	'One single piece, seen flat from the front. Plain flat light grey background, no shadow, no text, no letters, no numbers.',
+].join(' ');
+
+const OPENING =
+	'The black area inside the silhouette is an opening: leave the plain background there.';
+
+export const SDXL_NEGATIVE =
+	'text, letters, numbers, words, watermark, logo, character, person, face, hands, several objects, scenery';
+
+/** What the piece is, read off its outline, for a model that is told in words. */
+export function pieceWords({ mask, frame }: Outline): string {
+	if (hasOpening(mask)) return 'an ornate frame, open and empty in the middle';
+	const ratio = frame.box.w / frame.box.h;
+	const corner = mask[cornerProbe(frame.box)] === 0;
+	if (ratio > 0.85 && ratio < 1.18 && corner) return 'a round button';
+	if (ratio >= 4.5) return 'a long narrow bar';
+	if (ratio >= 2) return corner ? 'a wide button with rounded ends' : 'a wide plate';
+	return 'a large panel for a popup window';
+}
+
+const hasOpening = (mask: Uint8Array) => mask[(RENDER_PX / 2) * RENDER_PX + RENDER_PX / 2] === 0;
+
+/** A pixel just inside the corner of the box the outline fills: empty when the corner is round. */
+function cornerProbe(box: { w: number; h: number }): number {
+	const side = RENDER_PX * 0.8;
+	const scale = Math.min(side / box.w, side / box.h);
+	const inset = Math.min(box.w, box.h) * scale * 0.12;
+	const x = Math.round((RENDER_PX - box.w * scale) / 2 + inset);
+	const y = Math.round((RENDER_PX - box.h * scale) / 2 + inset);
+	return y * RENDER_PX + x;
+}
+
+export function piecePrompt(
+	recipe: RepaintRecipe,
+	outline: Outline,
+	note: string,
+	words: string,
+): string {
+	const wish = note.trim().replace(/\s+/g, ' ');
+	if (recipe === 'gpt') {
+		return [
+			GPT_PROMPT,
+			hasOpening(outline.mask) ? OPENING : '',
+			wish ? `Also asked for this piece: ${wish}` : '',
+		]
+			.filter(Boolean)
+			.join(' ');
+	}
+	return [
+		pieceWords(outline),
+		'casino game interface piece',
+		words,
+		wish,
+		hasOpening(outline.mask) ? '' : 'calm even middle',
+		'flat front view, single isolated object, plain background',
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
+/**
+ * A style picture in a line of words: SDXL follows a picture's mood, but its materials only when it
+ * is told them. Empty when Claude can't be asked, and the picture then speaks alone.
+ */
+export async function describeStyle(
+	bytes: Uint8Array,
+	mediaType: 'image/png' | 'image/jpeg',
+): Promise<string> {
+	if (!ENV.ANTHROPIC_API_KEY) return '';
+	try {
+		const image = await downscaleForModel(bytes, mediaType, 1024);
+		const client = new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY, timeout: 30_000 });
+		const answer = await client.messages.create({
+			model: MODEL,
+			max_tokens: 200,
+			messages: [
+				{
+					role: 'user',
+					content: [
+						{
+							type: 'image',
+							source: {
+								type: 'base64',
+								media_type: image.mediaType,
+								data: Buffer.from(image.bytes).toString('base64'),
+							},
+						},
+						{
+							type: 'text',
+							text: 'Describe only the look of the interface art in this picture, for an image model that will paint new buttons and panels in it: materials, colours, lighting, borders, ornament. Answer with 5 to 9 short phrases separated by commas, for example "glossy dark glass, thick polished gold frame, small gems, soft inner glow". Name no object, character, brand, word or number from the picture. Answer with the phrases alone.',
+						},
+					],
+				},
+			],
+		});
+		const text = answer.content.map((c) => (c.type === 'text' ? c.text : '')).join(' ');
+		return text.replace(/\s+/g, ' ').replace(/["\n]/g, '').trim().slice(0, MAX_WORDS);
+	} catch (e) {
+		console.warn('[repaint] the style picture was not described:', e);
+		return '';
+	}
+}
