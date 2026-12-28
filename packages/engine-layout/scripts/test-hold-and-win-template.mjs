@@ -136,7 +136,7 @@ const PINNED = {
 		// The foil card, pack and light (pack-template S1): parts any component may place, on no screen
 		// of another kind.
 		foilCard: 'a143b361d89ffa50',
-		foilPack: '1191c6f527883994',
+		foilPack: 'dc744f3388b7901f',
 		foilLight: '64a5710697544e6e',
 	},
 };

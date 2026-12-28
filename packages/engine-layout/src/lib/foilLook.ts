@@ -35,6 +35,9 @@ export const FOIL_CARD_PARAMS: ComponentParam[] = [
 /** The original pack page's proportions. The slots' pack reveal keeps its own. */
 const FOIL_PACK_SIZE = { width: 380, height: 669 };
 
+/** The most packs one Foil Pack draws. */
+const MOST_PACKS_SHOWN = 10;
+
 export const FOIL_PACK_PARAMS: ComponentParam[] = [
 	{ key: 'packImage', kind: 'image', label: 'wrapper art (unset: printed in the light’s colour)' },
 	{ key: 'title', kind: 'string', label: 'printed name' },
@@ -49,6 +52,17 @@ export const FOIL_PACK_PARAMS: ComponentParam[] = [
 		default: PACK_REVEAL_DEFAULTS.lightColor,
 		label: 'light from the opening',
 	},
+	{ key: 'insideColor', kind: 'color', label: 'light from inside (unset: the light’s colour)' },
+	{
+		key: 'packsShown',
+		kind: 'number',
+		default: 1,
+		label: `packs side by side (1 to ${MOST_PACKS_SHOWN})`,
+	},
+	{ key: 'roomWidth', kind: 'number', label: 'room for several: width' },
+	{ key: 'roomHeight', kind: 'number', label: 'room for several: height' },
+	{ key: 'tallRoomWidth', kind: 'number', label: 'room for several: width, portrait' },
+	{ key: 'tallRoomHeight', kind: 'number', label: 'room for several: height, portrait' },
 ];
 
 export const FOIL_LIGHT_PARAMS: ComponentParam[] = [
@@ -117,10 +131,13 @@ export interface FoilPackLook {
 	width: number;
 	height: number;
 	light: number;
+	/** What pours out once it is open. */
+	inside: number;
 }
 
 export function readFoilPackLook(param: ReadParam): FoilPackLook {
 	const { text, number } = readers(param);
+	const light = number('lightColor', PACK_REVEAL_DEFAULTS.lightColor);
 	return {
 		packImage: text('packImage'),
 		title: text('title') ?? '',
@@ -129,13 +146,38 @@ export function readFoilPackLook(param: ReadParam): FoilPackLook {
 		mystery: Boolean(param('mystery')),
 		width: number('packWidth', FOIL_PACK_SIZE.width, 1),
 		height: number('packHeight', FOIL_PACK_SIZE.height, 1),
-		light: number('lightColor', PACK_REVEAL_DEFAULTS.lightColor),
+		light,
+		inside: number('insideColor', light),
+	};
+}
+
+/** How many packs one Foil Pack draws side by side, and the room they share (none given ⇒ as much as
+ *  they take). Apart from the look, which each of them has. */
+export function readFoilPackSpread(
+	param: ReadParam,
+	portrait = false,
+): { count: number; room: { width: number; height: number } } {
+	const { number } = readers(param);
+	const room = (side: 'Width' | 'Height') => {
+		const wide = number(`room${side}`, Infinity, 1);
+		return portrait ? number(`tallRoom${side}`, wide, 1) : wide;
+	};
+	return {
+		count: Math.min(Math.round(number('packsShown', 1, 1)), MOST_PACKS_SHOWN),
+		room: { width: room('Width'), height: room('Height') },
 	};
 }
 
 /** What a pack's mesh is made from and keeps for life: another key means another mesh. */
-export const foilPackShape = ({ width, height, ...look }: FoilPackLook): string =>
-	JSON.stringify([width, height, ...(look.packImage ? [look.packImage] : Object.values(look))]);
+export const foilPackShape = (look: FoilPackLook, count = 1): string =>
+	JSON.stringify([
+		count,
+		look.width,
+		look.height,
+		...(look.packImage
+			? [look.packImage]
+			: [look.title, look.price, look.tagline, look.mystery, look.light]),
+	]);
 
 /** The same for a card. */
 export const foilCardShape = (look: FoilCardLook): string =>

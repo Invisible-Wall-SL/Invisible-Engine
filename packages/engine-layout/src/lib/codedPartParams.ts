@@ -57,7 +57,7 @@ export const FOIL_PACK_KEYS = [
 	number('sliceBy', 0, -1, 1, 'How far the slice was dragged: 1 is the pack’s width to the right.'),
 	number('cut', 0, 0, 1, 'How far the glowing cut has run across the pack.'),
 	number('tear', 0, 0, 1, 'How far the torn strip has flown off.'),
-	number('light', 0, 0, 1, 'The light pouring out of the opening.'),
+	number('light', 0, 0, 2, 'The light pouring out of the opening.'),
 ];
 
 /** The Foil Light's: rays and a halo, for behind a pack or a card. */
