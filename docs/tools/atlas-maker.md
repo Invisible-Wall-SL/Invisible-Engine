@@ -684,6 +684,18 @@ Use it on an atlas made for the animation, not a symbols atlas: at most 64 poses
 name already in the atlas refuses the whole request. The frames are stills drawn one by one, so
 small details can differ between them more than in a video.
 
+## An interface piece in a style (`qwen_ui_piece`, `gpt_ui_piece`)
+
+Drafts. Each paints one button, panel, bar or card frame in the look of a reference picture, on the
+outline you give it. Set the blueprint as the region's **Pipeline (this slot)**, and give the region
+both pictures: the **shape ref** is the piece's outline and the **style ref** is the look. With only
+one, that picture is used for both. The piece comes back on a plain background, with no text on it.
+
+- **`qwen_ui_piece`** runs on the GPU, like the other Qwen blueprints.
+- **`gpt_ui_piece`** is GPT Image. atlas-tool asks OpenAI itself with the studio's own OpenAI key, so
+  it uses no comfy.org credits and no GPU. Each picture is paid, so a region gets one a run whatever
+  the variants number says. Use it for our own art only: a client's art may not be sent to OpenAI.
+
 ## Blueprints: publishing one
 
 **＋ New blueprint** takes a ComfyUI **API-format** export (Settings → “Save (API Format)” — the
