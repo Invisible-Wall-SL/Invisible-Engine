@@ -13,6 +13,7 @@
 		resolveLayoutInstanceParams,
 		resolveOverrideTextStyle,
 		resolveTransform,
+		readoutPartOf,
 		readoutTextLayout,
 		textBoxContentWidth,
 		textBoxContentHeight,
@@ -262,13 +263,6 @@
 		/** Set on a HUD readout's Caption / Value part: which text it is and the instance params
 		 * that style it, so the render reads them through `readoutTextLayout` like the game. */
 		readout?: { part: ReadoutTextPart; params: Record<string, unknown> };
-	}
-
-	/** The readout text a coded HUD part draws, or `undefined` for any other bind. */
-	function readoutPartOf(component: string): ReadoutTextPart | undefined {
-		if (component === 'HudCaption') return 'caption';
-		if (component === 'HudValue') return 'value';
-		return undefined;
 	}
 
 	/** Resolve a text node's effective box (bound `boxWidth`/`boxHeight`/`padding`/`autoFit`

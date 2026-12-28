@@ -12,7 +12,7 @@
  */
 
 import { HUD_READOUT_DEF } from './src/lib/builtinComponents.ts';
-import { readoutTextLayout } from './src/lib/readoutText.ts';
+import { readoutPartOf, readoutTextLayout, readoutTextParamKeys } from './src/lib/readoutText.ts';
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown) => {
@@ -141,33 +141,23 @@ check(
 	],
 );
 
-const SUFFIXES = [
-	'Fill',
-	'FontSize',
-	'FontFamily',
-	'FontWeight',
-	'StrokeColor',
-	'StrokeWidth',
-	'Align',
-	'VerticalAlign',
-	'BoxWidth',
-	'BoxHeight',
-	'Padding',
-	'AutoFit',
-];
+check(
+	'the coded parts map to their text, and nothing else does',
+	['HudCaption', 'HudValue', 'HudTicker', undefined].map(readoutPartOf),
+	['caption', 'value', undefined, undefined],
+);
+check('a part has twelve text options', readoutTextParamKeys('value').length, 12);
+
+const PARTS = ['caption', 'value'] as const;
 const declared = new Set((HUD_READOUT_DEF.params ?? []).map((p) => p.key));
 check(
 	'the HUD Readout declares every text option, for both texts',
-	['caption', 'value'].flatMap((part) =>
-		SUFFIXES.map((suffix) => part + suffix).filter((key) => !declared.has(key)),
-	),
+	PARTS.flatMap((part) => readoutTextParamKeys(part).filter((key) => !declared.has(key))),
 	[],
 );
 check(
 	'none of them has a default, so an untouched instance is unchanged',
-	['caption', 'value'].flatMap((part) =>
-		SUFFIXES.map((suffix) => part + suffix).filter((key) => defaults[key] !== undefined),
-	),
+	PARTS.flatMap((part) => readoutTextParamKeys(part).filter((key) => defaults[key] !== undefined)),
 	[],
 );
 
