@@ -24,6 +24,7 @@ import { readDeclaredPaytable } from '../packages/rgs-translator-eagaming/src/pa
 import {
 	comparePaytables,
 	describePaytableDrift,
+	sortByPay,
 	type PayEntry,
 } from '../packages/game-config/src/serverPaytable.ts';
 
@@ -177,6 +178,23 @@ const SCAT_3_4_5 = { on: { occurs: [3, 4, 5], of: 'SCAT', mode: 'scatter' }, pay
 		threw = String(err);
 	}
 	check('malformed declared rows are skipped, the good one still compared', !threw && !drift.length, threw || kinds(drift)); // prettier-ignore
+}
+
+// --- 6. THE INFO PAGE'S ORDER: HIGHEST PAY FIRST -------------------------------------------------
+{
+	const rows = [
+		line('NINE', [3, 4, 5], [6, 10, 16]),
+		line('STAR', [3, 4, 5], [80, 120, 200]),
+		line('TEN', [3, 4, 5], [6, 10, 16]),
+		line('ACE', [3, 4, 5], [20, 30, 40]),
+		line('GEM', [3, 4, 5], [20, 35, 40]),
+	];
+	const names = (entries: PayEntry[]) => entries.map((e) => e.on.of).join();
+	const sorted = names(sortByPay(rows, 20));
+	check('biggest pay first, then the next; ties keep their order', sorted === 'STAR,GEM,ACE,NINE,TEN', sorted); // prettier-ignore
+	// A scatter pays on the whole bet: ×5 there outranks ×40 a line out of 20 (×2), not ×200 (×10).
+	const mixed = names(sortByPay([...rows, scatter('S', [3], [5])], 20));
+	check('a scatter ranks by what it pays at the same bet', mixed === 'STAR,S,GEM,ACE,NINE,TEN', mixed); // prettier-ignore
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
