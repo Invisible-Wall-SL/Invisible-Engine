@@ -11,6 +11,10 @@ click-through listed under open items.
 
 ## Current state
 
+**The info paytable is ordered by pay (2026-12-28).** `sortByPay` (`serverPaytable.ts`) orders the
+game's PAYTABLE page (coded and authored) from the highest pay to the lowest at one total bet,
+scatter row included; rows that pay the same keep the old `W, H1…L5`, then dictionary, order.
+
 **The pack family (2026-12-23, pack-template PK1 and PK2).** `family: 'pack'` and its `pack` block
 (`packGame.ts`: the shelf, the rarity ladder, art slots, colours, words, demo odds; reader,
 validator, `resolvePack`, `packDraft`). A pack doc needs no symbol board, is always decided by the

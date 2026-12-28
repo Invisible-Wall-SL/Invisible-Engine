@@ -1,5 +1,6 @@
 import type { LayoutNode } from 'engine-layout';
-import { repaintElements, type RepaintDoc, type RepaintModel } from './repaint';
+import { fontOf, repaintElements, type RepaintDoc, type RepaintModel } from './repaint';
+import type { FontLook } from './repaintFonts';
 import { pickOf, type RepaintPaint } from './repaintPaint';
 
 /**
@@ -26,7 +27,7 @@ export interface RepaintApplied {
 	version: 1;
 	by: { uid: string; name: string };
 	at: string;
-	/** Which picture each element got, to tell whether the copy has moved on since. */
+	/** Which picture or font each element got, to tell whether the copy has moved on since. */
 	shown: [element: string, picture: string][];
 	/** The pieces that were dressed. */
 	refs: string[];
@@ -66,8 +67,28 @@ export function shownPictures(
 			const pick = pickOf(paint, model, element);
 			return pick ? [[element.id, pick]] : [];
 		})
-		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+		.sort(byElement);
 }
+
+const byElement = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Every element of words that gets a font, with its look, in a stable order. */
+export const shownFonts = (model: RepaintModel, doc: RepaintDoc): [string, FontLook][] =>
+	[...repaintElements(model, doc.alone).values()]
+		.flatMap((element): [string, FontLook][] => {
+			const look = fontOf(element, doc);
+			return look ? [[element.id, look]] : [];
+		})
+		.sort(byElement);
+
+/** Everything the copy shows, as `RepaintApplied.shown` keeps it. */
+export const shownAll = (
+	pictures: readonly [string, string][],
+	fonts: readonly [string, FontLook][],
+): [string, string][] => [
+	...pictures,
+	...fonts.map(([id, look]): [string, string] => [id, JSON.stringify(look)]),
+];
 
 function changesOf(was: Loose, now: Loose, path: string[] = []): ArtChange[] {
 	return [...new Set([...Object.keys(was), ...Object.keys(now)])].flatMap((key): ArtChange[] => {

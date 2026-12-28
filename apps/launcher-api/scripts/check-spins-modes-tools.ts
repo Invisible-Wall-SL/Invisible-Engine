@@ -72,6 +72,7 @@ import {
 	gameTypeForMode,
 	resolveGrid,
 	shownPaytable,
+	sortByPay,
 	spinsGameView,
 	spinsModeDecls,
 	symbolsInPlayForGameType,
@@ -734,7 +735,7 @@ check('4. …and it is a row of the grid', page.symbols.includes(WAYS_ONLY));
 	const table = source('lines/src/game/paytable.ts');
 	const appPaytable = compileSlice({
 		what: 'check-spins-modes-tools#paytable.ts',
-		names: ['shownPaytable', 'activePaytableInputs'],
+		names: ['shownPaytable', 'sortByPay', 'numLines', 'activePaytableInputs'],
 		body: `${stripSliceTypes(
 			'paytable.ts',
 			`const PREFERRED_ORDER${between(table, 'paytable.ts', 'const PREFERRED_ORDER', '\nexport function paytable')}\nfunction paytable${between(table, 'paytable.ts', 'export function paytable', '\n}\n')}\n}`,
@@ -745,7 +746,14 @@ check('4. …and it is a row of the grid', page.symbols.includes(WAYS_ONLY));
 		symbols: spinsGameView(host, decl.spins).symbols,
 		inPlay: symbolsInPlayForGameType(host, gameTypeForMode(decl)),
 	};
-	const rows = (appPaytable(shownPaytable, () => inputs) as () => { on: { of: string } }[])();
+	const rows = (
+		appPaytable(
+			shownPaytable,
+			sortByPay,
+			() => 1,
+			() => inputs,
+		) as () => { on: { of: string } }[]
+	)();
 	same(
 		'5b. the info page’s paytable() is the active game’s rows',
 		rows.map((r) => r.on.of).sort(),
