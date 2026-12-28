@@ -113,3 +113,16 @@ test('reset adopts a baseline and forgets both stacks', () => {
 	assert.equal(h.canUndo || h.canRedo, false);
 	assert.equal(h.present, 'z');
 });
+
+test('a burst that returns to where it started leaves no step', () => {
+	const { h, tick } = clocked();
+	h.commit('a');
+	h.commit('a-moved', 'drag');
+	tick(100);
+	h.commit('a', 'drag');
+	assert.equal(h.undoDepth, 1);
+	tick(100);
+	h.commit('b', 'drag');
+	assert.equal(h.undoDepth, 2);
+	assert.deepEqual([h.undo(), h.undo()], ['a', '0']);
+});

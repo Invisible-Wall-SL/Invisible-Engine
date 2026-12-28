@@ -12,6 +12,8 @@
  * {@link UndoHistoryOptions.coalesceMs} of each other collapse into one step: the entry pushed at
  * the start of the burst still holds the pre-burst state, only the present moves. A structural
  * edit (add/delete/connect) passes no key and is always its own step. Undo/redo end any burst.
+ * A burst that ends back where it started (a drag put back, a value typed and retyped) leaves no
+ * step at all.
  */
 export interface UndoHistoryOptions {
 	/** Max undo steps kept; the oldest drop off first. */
@@ -66,6 +68,10 @@ export class UndoHistory {
 		this.#future = [];
 		if (merge) {
 			this.#present = next;
+			if (this.#past[this.#past.length - 1] === next) {
+				this.#past.pop();
+				this.#burstKey = null;
+			}
 			return false;
 		}
 		this.#past.push(this.#present);

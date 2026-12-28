@@ -19,7 +19,7 @@ Shipped capabilities on `main`:
 - **Declare the engine contract** (the "Component variables" block) — **Engine params** (curated catalog: bet/win/balance/…), **Your params** (custom author inputs: string/image/number/color/boolean, with per-param defaults, bound to a node's image/tint/text/font/size/colour), and **Signals** (the kind's engine signals, grouped by family, or any Flow cue name; declare-only, since cue fields are free text). **scoped by** names the param a placement's signal scope comes from (Phase 12a). Text nodes have an **Expose as params** shortcut.
 - **Per-instance engine bindings** (Flow-driven-game Phase 6, 2026-06-30) — any placed instance can be made clickable (`action`) or lifecycle-gated (`visibleSource`) without the def declaring the param (shared `engineBindings.ts` + an "Engine bindings" tray in `EditorProperties`); UI for `visibleFor` / `screenAnchor` / custom-param `options`; and **per-instance signal rebinding** (`cueSignalOverrides` — override which engine signal drives a rig cue, e.g. `win` vs `bigWin`).
 - **Button-state-driven rig animations** (2026-06-25) — `RigNode.stateAnimations` (hover/pressed/selected/disabled/spinning cascade), authored via "Plays on button state"; blank-default rig = a state-only overlay over a resting button image. A state can be ticked **play to end** (2026-11-30): its clip plays in full on every entry, even after the state ends.
-- **Versioning** — a changed save bumps `version` AND keeps every historical `<id>.v<N>.json` snapshot, as the component's history: the top-bar **Version** dropdown, **Inspect** (read-only) and **Back to latest** browse and restore them. A placement does NOT pin a version: since 2026-12-03 it always draws the latest saved def, in the Scene Editor, the bake and the game (owner decision; it reverses the 2026-06-05 pin-by-default rule, design §8.9). A placement's legacy `componentVersion` is ignored and dropped when the Scene Editor loads the doc. The one exact-version read left is the zone art's config pin (Salmons' `bridge#`, [arcade-prop-components](../design/arcade-prop-components.md) §6), shipped as the bundle's `componentVersions`.
+- **Versioning** — a changed save bumps `version` AND keeps every historical `<id>.v<N>.json` snapshot, as the component's history: the top-bar **Version** dropdown, **Inspect** (read-only) and **Back to latest** browse them, and **↺ Restore this version** (2026-12-24) puts one back on the stage to save as a new version. A placement does NOT pin a version: since 2026-12-03 it always draws the latest saved def, in the Scene Editor, the bake and the game (owner decision; it reverses the 2026-06-05 pin-by-default rule, design §8.9). A placement's legacy `componentVersion` is ignored and dropped when the Scene Editor loads the doc. The one exact-version read left is the zone art's config pin (Salmons' `bridge#`, [arcade-prop-components](../design/arcade-prop-components.md) §6), shipped as the bundle's `componentVersions`.
 - **Promote to shared** (2026-06-24) — holders of the `componentPublish` capability (admin by default) get a top-bar button writing a `_shared/editor-components/<id>.json` snapshot; enforced server-side. The kept draft stays project-scoped and still shadows the shared copy.
 - **Skinnable coded parts** (2026-10-02, Hold and Win 12c, #1006). A coded part whose catalog entry
   declares a `skin` takes the author's own nodes inside it: the Pot, the Respin Counter, the Jackpot
@@ -52,7 +52,7 @@ Shipped capabilities on `main`:
 ## Open items / next
 1. **Behaviour layer — per [rive-style-editor.md](../design/rive-style-editor.md)** (approved 2026-10-13; it supersedes the `BehaviorTrack`/`TweenStep` design in invisible-editor §8.5–8.7). Phase 4a (components in place) and Phase 4b (component timelines) are on `main`; Phase 5a (the state-machine format + runtime) and 5b (the State Machine panel) are on `main`; Phase 6a (listeners + events: format, runtime, validation, normalizer) is on `main`; 6b (the editor: Listeners, Events, On enter, the pointer preview and Events log) is in review; **next is Phase 7** (Flow instance nodes: the event pins — with their own pin id form, not the press pins' `containerEventDeclId`, plan §6.2). Open from 5b: the preview samples a state's timeline as last saved (an unsaved Timeline-tab edit shows after Save); conditions pick inputs by id (no picker for engine value sources yet — the **from** field is typed). Open from 4b: a component's own timelines are still project-scoped; since Phase 9d a timeline can be promoted to the shared library and placed on any component as a link, and the panel keys text, visibility and cues (see [editor status](editor.md) 2026-10-20, 9d). Anything needing branching/RGS math/stateful logic stays a coded `mount`.
 2. **Nesting depth capped at 3** (`MAX_COMPONENT_DEPTH`, cycle-guarded; 2 until 2026-10-23, when a counter inside a component needed 3) — widen only when a game needs it. A nested instance, like a placed one, draws the latest def (no pins since 2026-12-03).
-3. **Authoring gaps** — no autosave (unsaved drafts are in-memory only, discarded on close with a warning; "This game's defaults" is a second, separate manual save); authoring a SHARED component as its only copy, and a promote-from-Library-row affordance, are not built.
+3. **Authoring gaps** — undo / redo covers the draft since 2026-12-24; no autosave (unsaved drafts are in-memory only, discarded on close with a warning; "This game's defaults" is a second, separate manual save); authoring a SHARED component as its only copy, and a promote-from-Library-row affordance, are not built.
 4. **A per-project default only reaches a built game on its next publish/bake** — the bundle carries the map, so changing a default in the tool does not retroactively change an already-published game.
 5. **A scale value binding back at rest leaves the node at its last scale** — `foldBoundTransform`
    (`engine-layout/src/lib/valueBindings.ts`) returns the node's own `scale` (`undefined` when the
@@ -110,6 +110,24 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+
+- **2026-12-24 — Undo / redo, and Restore this version** (branch `claude/project-thread-blmg5f`, in
+  review). The open draft has undo and redo: `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `Ctrl+Y` and the stage's
+  ↶ ↷ buttons. The draft is WATCHED (`ComponentWorkspace.svelte`, one `$effect` on its JSON), so
+  every edit path is covered without each one reporting itself. Steps are JSON text in the shared
+  `$lib/undoHistory.ts`, with `name` / `version` / `scope` blanked
+  (`$lib/editor/componentDraftHistory.ts`): a save or a rename is not a step, and undoing across a
+  save keeps the saved version number. Edits within 350 ms are one step; a burst that ends where it
+  started leaves none (new in `UndoHistory`, which `/flow-v2` shares). Nothing is recorded or
+  stepped on Animate's Timeline tab (the timeline has its own undo, and a stage drag there moves
+  the draft only until it lets go); the State machine tab is covered. Reset on open, reload, Inspect
+  and Back to latest. **↺ Restore this version** (while Inspecting) makes the inspected version the
+  editable draft with the latest's name, version and ETag; Save stores it as a new version on top,
+  and one undo brings the latest back. Gates: `check:component-draft-history` (5),
+  `check:undo-history` (11). Checked in headless Chromium on a throwaway page mounting the real
+  workspace with the API stubbed: nudge, delete, undo, redo, the buttons, undo across a save,
+  Inspect, restore, undo of the restore, save of the restore. ⏳ Not tried in the signed-in editor.
+  Not covered: This game's defaults (their own file and History…), and the Timeline's keys.
 
 - **2026-12-23 — Foil Card and Foil Pack (pack-template S1).** A coded part can declare keyable
   parameters (`engine-layout` `codedPartParams.ts` `CODED_PART_PARAMS`): it then takes the `fx:<id>`
