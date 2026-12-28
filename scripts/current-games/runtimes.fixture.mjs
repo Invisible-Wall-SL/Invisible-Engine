@@ -10,8 +10,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { GAME_KINDS } from '../../packages/constants-shared/gameKinds.ts';
 import { RUNTIME_IDS } from '../../packages/constants-shared/runtimes.ts';
-import { familiesIn, runtimeDirFor, runtimeFolders, runtimeIdFor } from './lib/runtimes.mjs';
+import {
+	RENDERED_IDS,
+	familiesIn,
+	runtimeDirFor,
+	runtimeFolders,
+	runtimeIdFor,
+} from './lib/runtimes.mjs';
 
 const ROOT = join(import.meta.dirname, '../..');
 const tmp = mkdtempSync(join(tmpdir(), 'cg-runtimes-'));
@@ -20,6 +27,11 @@ try {
 		assert.equal(runtimeIdFor(kind), 'lines', kind);
 	for (const kind of ['match3', 'arcade', 'card', 'pack'])
 		assert.equal(runtimeIdFor(kind), kind, kind);
+	for (const kind of GAME_KINDS)
+		assert.ok(
+			RENDERED_IDS.includes(runtimeIdFor(kind)),
+			`CI builds the runtime a ${kind} game plays on`,
+		);
 
 	assert.deepEqual(
 		runtimeFolders(ROOT, RUNTIME_IDS),

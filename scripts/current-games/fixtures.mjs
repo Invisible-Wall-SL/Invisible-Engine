@@ -36,8 +36,14 @@ import {
 	scatterReferenceLayout,
 	waysReferenceLayout,
 } from '../../packages/engine-layout/src/lib/referenceLayouts/index.ts';
+import {
+	PACK_STARTER_COMPONENTS,
+	PACK_STARTER_TIMELINES,
+	packReferenceLayout,
+} from '../../packages/engine-layout/src/lib/referenceLayouts/packParts.ts';
 import { ARCADE_DRIVEN_SEED_DOC } from '../../packages/engine-flow-v2/src/reference/arcadeSeed.ts';
 import { MATCH3_DRIVEN_SEED_DOC } from '../../packages/engine-flow-v2/src/reference/match3Seed.ts';
+import { PACK_SEED_DOC } from '../../packages/engine-flow-v2/src/reference/packSeed.ts';
 import {
 	addPotsOverlay,
 	betModeCardIds,
@@ -193,11 +199,20 @@ const FIXTURES = {
 		components: ARCADE_SAMPLE_COMPONENTS,
 		entry: { protocol: 'freePlay' },
 	}),
+	'cg-pack': () => ({
+		gameType: 'pack',
+		doc: packReferenceLayout(),
+		config: committedDefault('pack'),
+		flowV2: PACK_SEED_DOC,
+		components: PACK_STARTER_COMPONENTS,
+		cinematics: PACK_STARTER_TIMELINES,
+		entry: { protocol: 'lines' },
+	}),
 };
 
 const games = [];
 for (const [key, make] of Object.entries(FIXTURES)) {
-	const { gameType, doc, config, flowV2, components, entry } = make();
+	const { gameType, doc, config, flowV2, components, cinematics, entry } = make();
 	const dir = join(out, 'snapshots', key);
 	mkdirSync(join(dir, 'deploy'), { recursive: true });
 	const componentDefs = await bakeComponentDefs(doc, config, components);
@@ -209,6 +224,7 @@ for (const [key, make] of Object.entries(FIXTURES)) {
 			componentDefaults: {},
 			...(config ? { config } : {}),
 			...(flowV2 ? { flowV2 } : {}),
+			...(cinematics ? { cinematics } : {}),
 		}),
 	);
 	// What a live pointer records as the engine the game was published with, as data: the built-ins
