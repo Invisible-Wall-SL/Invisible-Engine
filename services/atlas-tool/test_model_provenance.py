@@ -99,6 +99,26 @@ def test_builtin_sdxl_default_is_blocked() -> None:
           prov["licences_checked"], mp.load_licences()["checked"])
 
 
+def test_sdxl_with_the_lora_off_ships() -> None:
+    kept = (ba.LORA_STRENGTH, ba.RMBG_MODEL)
+    ba.LORA_STRENGTH, ba.RMBG_MODEL = 0, "BEN2"
+    try:
+        wf = ba.build_workflow({"name": "H1", "prompt": "a button", "pipeline": "sdxl",
+                                "style_ref": "refs/a.png"}, _STYLE, "")
+        on = ba.sdxl_lora_on()
+    finally:
+        ba.LORA_STRENGTH, ba.RMBG_MODEL = kept
+    check("sdxl: strength 0 leaves the LoRA out of the graph",
+          (on, [n["class_type"] for n in wf.values() if n["class_type"] == "LoraLoader"]),
+          (False, []))
+    check("sdxl: every link still points at a node",
+          [v[0] for n in wf.values() for v in n["inputs"].values()
+           if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and v[0] not in wf],
+          [])
+    check("sdxl: without the LoRA and with BEN2 nothing blocks the asset",
+          mp.provenance(wf, pipeline="sdxl")["blocked_by"], [])
+
+
 def test_builtin_flux_default_is_blocked() -> None:
     wf = ba.build_workflow({"name": "H1", "prompt": "a cherry", "pipeline": "flux",
                             "style_ref": "refs/a.png"}, _STYLE, "")
@@ -452,6 +472,7 @@ def test_compose_stamps_regions_and_summary() -> None:
 
 if __name__ == "__main__":
     for fn in (test_builtin_sdxl_default_is_blocked,
+               test_sdxl_with_the_lora_off_ships,
                test_builtin_flux_default_is_blocked,
                test_pulid_graph_records_implicit_weights,
                test_clean_graphs_are_clear,

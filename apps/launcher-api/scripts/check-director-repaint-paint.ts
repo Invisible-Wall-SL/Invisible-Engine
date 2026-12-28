@@ -1,0 +1,646 @@
+/**
+ * Contract check for painting from Director's Repaint tab (ADR-0016 §3, §4):
+ *   pnpm --filter launcher-api check:director-repaint-paint
+ *
+ * Runs the REAL `director/repaintPaint.ts`, `repaintPixels.ts` (with sharp) and `$lib/repaintDress.ts`.
+ * Replaced at their boundaries: R2 (in memory, with preconditions), the editor and component docs,
+ * the region reader and the Atlas Maker (`atlasFetch`, `readJobView`).
+ *
+ * Pinned:
+ *  - a client's game is never sent to GPT Image: only a person's word on the game AND the style is;
+ *  - one paint at a time, paid pictures are counted, a refused render gives them back;
+ *  - a collect is safe to repeat, survives an unreachable job, and gives up on a lost one;
+ *  - the original game is never written; on the copy only a piece's ART changes, a shared part becomes
+ *    the copy's own, and picking the original puts back exactly what was there;
+ *  - the cutout keeps the inside solid and drops the background and a frame's opening, for a render
+ *    with a plain background and one already cut out; a rotated region's outline is upright.
+ */
+import { readFileSync } from 'node:fs';
+import { mock } from 'node:test';
+import sharp from 'sharp';
+import type { ComponentDef, LayoutDoc, Scene } from 'engine-layout';
+import { MAX_PAID_PICTURES, type RepaintPaint } from '../src/lib/repaintPaint.ts';
+import { buildRepaintModel, repaintElements, type RepaintDoc } from '../src/lib/repaint.ts';
+
+const src = (rel: string) => new URL(`../src/${rel}`, import.meta.url).href;
+
+let checks = 0;
+let failures = 0;
+function check(label: string, actual: unknown, expected: unknown): void {
+	checks++;
+	const a = JSON.stringify(actual);
+	const e = JSON.stringify(expected);
+	if (a === e) return;
+	failures++;
+	console.error(`FAIL  ${label}\n        expected ${e}\n        got      ${a}`);
+}
+
+// No key, no call: a style is then painted without its line of words.
+delete process.env.ANTHROPIC_API_KEY;
+
+// ── The boundaries ───────────────────────────────────────────────────────────
+class ConflictError extends Error {}
+type Cond = { ifMatch?: string; ifNoneMatch?: string } | undefined;
+const R2 = new Map<string, { body: Uint8Array; etag: string }>();
+let etags = 0;
+const put = (key: string, body: Uint8Array, cond?: Cond): string => {
+	const held = R2.get(key);
+	if ((cond?.ifNoneMatch && held) || (cond?.ifMatch && held?.etag !== cond.ifMatch)) {
+		throw new ConflictError(key);
+	}
+	const etag = `"e${++etags}"`;
+	R2.set(key, { body, etag });
+	return etag;
+};
+
+function fake(rel: string, impl: Record<string, unknown>): void {
+	const text = readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+	const names = [...text.matchAll(/^export (?:async )?(?:function\*?|class|const|let) (\w+)/gm)];
+	const missing = Object.keys(impl).filter((k) => !names.some((n) => n[1] === k));
+	if (missing.length) throw new Error(`fixture: ${rel} has no export ${missing.join(', ')}`);
+	const namedExports = Object.fromEntries(
+		names.map(([, name]) => [
+			name,
+			impl[name] ??
+				(() => {
+					throw new Error(`fixture: ${rel} ${name} is not faked`);
+				}),
+		]),
+	);
+	mock.module(src(rel), { namedExports });
+}
+
+class AdapterError extends Error {
+	constructor(
+		readonly status: number,
+		readonly code: string,
+		message: string,
+	) {
+		super(message);
+	}
+}
+class RunError extends AdapterError {}
+
+fake('lib/server/r2.ts', {
+	ConflictError,
+	precondition: (base: string | null | undefined): Cond =>
+		base === undefined ? undefined : base === null ? { ifNoneMatch: '*' } : { ifMatch: base },
+	getObjectBytes: async (key: string) => R2.get(key) ?? null,
+	getObjectTextWithEtag: async (key: string) => {
+		const o = R2.get(key);
+		return o ? { text: new TextDecoder().decode(o.body), etag: o.etag } : null;
+	},
+	putObjectText: async (key: string, text: string, _type: string, cond?: Cond) =>
+		put(key, new TextEncoder().encode(text), cond),
+	putObjectBytes: async (key: string, body: Uint8Array, _type: string, cond?: Cond) =>
+		put(key, body, cond),
+	deleteObject: async (key: string) => void R2.delete(key),
+});
+
+const placed = (id: string, params?: Record<string, unknown>) => ({
+	id,
+	kind: 'componentInstance',
+	componentId: 'plate',
+	x: 5,
+	y: 6,
+	...(params ? { params } : {}),
+});
+/** A project's screens; its art keys name its storage folder, where a dash is an underscore. */
+const scenesOf = (project: string, folder = project.replace('-', '_')) =>
+	[
+		{
+			id: 'shop',
+			name: 'Shop',
+			nodes: [
+				{
+					id: 'panel',
+					kind: 'rect',
+					x: 10,
+					y: 20,
+					width: 200,
+					height: 100,
+					borderRadius: 12,
+					color: 0x112233,
+					alpha: 0.95,
+					listeners: [{ on: 'tap', action: 'buy' }],
+				},
+				{
+					id: 'frame',
+					kind: 'sprite',
+					x: 0,
+					y: 0,
+					assetKey: `acme/${folder}/manifests/ui.json`,
+					region: 'frame',
+				},
+				{ id: 'edge', kind: 'sprite', x: 0, y: 0, width: 300, assetKey: 'frame_edge.png' },
+				placed('b1'),
+				placed('b2', { art: `acme/${folder}/manifests/ui.json::frame` }),
+				placed('b3', { art: `acme/${folder}/manifests/ui.json::frame`, label: 'keep' }),
+			],
+		},
+	] as unknown as Scene[];
+const PLATE = {
+	id: 'plate',
+	name: 'Plate',
+	params: [{ key: 'art', label: 'Art', type: 'image' }],
+	root: {
+		id: 'root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{ id: 'back', kind: 'rect', x: 0, y: 0, width: 120, height: 60, color: 0x445566 },
+			{ id: 'pic', kind: 'sprite', x: 0, y: 0, paramBindings: { region: 'art' } },
+		],
+	},
+} as unknown as ComponentDef;
+
+const docs = new Map<string, { doc: LayoutDoc; etag: string }>();
+for (const project of ['game', 'game-repaint']) {
+	docs.set(project, {
+		doc: { scenes: scenesOf(project) } as unknown as LayoutDoc,
+		etag: 'd0',
+	});
+}
+const untouched = JSON.stringify(docs.get('game'));
+const copyBefore = JSON.stringify(docs.get('game-repaint')!.doc);
+const own = new Map<string, { def: ComponentDef; etag: string }>();
+const writes: string[] = [];
+fake('lib/server/editorStorage.ts', {
+	loadDocWithEtag: async (_c: string, project: string) => structuredClone(docs.get(project)!),
+	saveDoc: async (_c: string, project: string, doc: LayoutDoc, etag: string) => {
+		if (docs.get(project)!.etag !== etag) throw new ConflictError(project);
+		writes.push(`doc:${project}`);
+		docs.set(project, { doc, etag: `d${++etags}` });
+	},
+});
+fake('lib/server/componentStorage.ts', {
+	listComponentsWithEtags: async () => [{ def: PLATE, etag: null }],
+	loadComponentWithEtag: async (id: string, project: string) =>
+		own.get(`${project}/${id}`) ?? { def: PLATE, etag: 'shared' },
+	saveComponent: async (def: ComponentDef, project: string, etag: string | null) => {
+		const key = `${project}/${def.id}`;
+		if ((own.get(key)?.etag ?? null) !== etag) throw new ConflictError(key);
+		writes.push(`component:${key}`);
+		own.set(key, { def, etag: `c${++etags}` });
+	},
+});
+fake('lib/server/componentDefaultsStorage.ts', {
+	listComponentDefaults: async () => [],
+	keyComponentDefaultsById: () => ({}),
+});
+fake('lib/server/projects.ts', { projectGameType: async () => 'lines' });
+let artAllowed = true;
+fake('lib/server/projectArtScope.ts', { isProjectArtAllowed: async () => artAllowed });
+
+// An atlas page with one frame-shaped picture, 160×80 with an opening, stored on its side.
+const FRAME_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><path fill="#fff" fill-rule="evenodd" d="M0 0H160V80H0Z M30 20H130V60H30Z"/></svg>`;
+const sideways = await sharp(Buffer.from(FRAME_SVG)).rotate(90).png().toBuffer();
+const uiPage = await sharp({
+	create: { width: 128, height: 256, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+})
+	.composite([{ input: sideways, left: 7, top: 9 }])
+	.png()
+	.toBuffer();
+put('acme/game/atlas/ui.png', new Uint8Array(uiPage));
+const FRAME = { name: 'frame', x: 7, y: 9, w: 160, h: 80, rotated: true };
+fake('lib/server/editorRegions.ts', {
+	loadRegionSet: async (assetKey: string) => ({
+		assetKey,
+		pageKey: 'acme/game/atlas/ui.png',
+		pageWidth: 128,
+		pageHeight: 256,
+		regions: [FRAME],
+	}),
+});
+
+fake('lib/server/director/adapter.ts', { AdapterError });
+fake('lib/server/director/runs.ts', { RunError });
+interface Call {
+	path: string;
+	atlas?: string;
+	body?: { names: string[]; variants: number };
+}
+const calls: Call[] = [];
+let accept = true;
+let job: (() => unknown) | null = null;
+let render: (region: string) => Promise<Buffer> = async () => Buffer.alloc(0);
+fake('lib/server/director/atlasClient.ts', {
+	manifestFile: (atlas: string) => `atlas_manifest_${atlas}.json`,
+	atlasFetch: async (_ctx: unknown, call: Call) => {
+		calls.push(call);
+		if (call.path === '/render') {
+			return {
+				json: () => ({
+					started: accept,
+					message: '',
+					jobRef: accept ? 'st_0123456789abcdef' : null,
+				}),
+			};
+		}
+		const bytes = await render(decodeURIComponent(call.path.split('/').pop()!));
+		return { contentType: 'image/png', bytes: new Uint8Array(bytes) };
+	},
+});
+fake('lib/server/director/atlasJobs.ts', {
+	JOB_REF: '^st_[0-9a-f]{16}$',
+	isTerminal: (s: unknown) => ['finished', 'failed', 'cancelled'].includes(String(s)),
+	readJobView: async () => job!(),
+});
+
+const server = await import(src('lib/server/director/repaintPaint.ts'));
+const repaint = await import(src('lib/server/director/repaint.ts'));
+const pixels = await import(src('lib/server/director/repaintPixels.ts'));
+
+const refused = async (run: () => Promise<unknown>): Promise<unknown> => {
+	try {
+		await run();
+		return 'done';
+	} catch (e) {
+		return (e as { code?: string }).code ?? String(e);
+	}
+};
+const scope = {
+	user: { id: 'art', name: 'Art', email: 'a@b.c', role: 'admin' },
+	source: { clientKey: 'acme', projectKey: 'game' },
+	copy: { clientKey: 'acme', projectKey: 'game-repaint' },
+	readStatic: async (path: string) =>
+		new Uint8Array(readFileSync(new URL(`../static${path}`, import.meta.url))),
+};
+
+// ── The cutout ───────────────────────────────────────────────────────────────
+const alphaAt = async (png: Uint8Array, x: number, y: number) => {
+	const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+	return data[(y * info.width + x) * 4 + 3];
+};
+/** A render of `mask`: colour where the piece is, on a plain grey or see-through background. */
+async function paintOf(outline: { mask: Uint8Array }, background: 'plain' | 'clear', glass = 255) {
+	const raw = Buffer.alloc(1024 * 1024 * 4);
+	outline.mask.forEach((v, i) => {
+		const ink = v
+			? [150, 40, 200, glass]
+			: background === 'plain'
+				? [128, 128, 128, 255]
+				: [0, 0, 0, 0];
+		raw.set(ink, i * 4);
+	});
+	return sharp(raw, { raw: { width: 1024, height: 1024, channels: 4 } })
+		.png()
+		.toBuffer();
+}
+const upright = await pixels.pictureOutline(new Uint8Array(uiPage), FRAME);
+check('a rotated picture’s outline is upright', upright.frame, {
+	width: 160,
+	height: 80,
+	box: { x: 0, y: 0, w: 160, h: 80 },
+});
+for (const background of ['plain', 'clear'] as const) {
+	const { png, width, height } = await pixels.cutPiece(await paintOf(upright, background), upright);
+	check(
+		`${background} background: same size, solid border, empty opening`,
+		[width, height, await alphaAt(png, 15, 40), await alphaAt(png, 80, 40)],
+		[160, 80, 255, 0],
+	);
+}
+const box = await pixels.shapeOutline(200, 100, 30);
+const glass = await pixels.cutPiece(await paintOf(box, 'clear', 120), box, 2);
+check(
+	'glass is solid in the middle, corners are empty, and it is kept twice as sharp',
+	[glass.width, glass.height, await alphaAt(glass.png, 200, 100), await alphaAt(glass.png, 0, 0)],
+	[400, 200, 255, 0],
+);
+const tile = (name: string, width: number, height: number) => ({
+	name,
+	width,
+	height,
+	png: new Uint8Array(),
+});
+check(
+	'pieces that do not fit on one page are refused, not cut off',
+	await pixels.packPage([tile('a', 4000, 3000), tile('b', 4000, 3000)]),
+	null,
+);
+
+// ── Who may be painted with what ─────────────────────────────────────────────
+const model = buildRepaintModel({
+	scenes: scenesOf('game'),
+	components: new Map([['plate', PLATE]]),
+	root: 'acme/game/',
+});
+const elements = [...repaintElements(model, []).values()].filter((e) => !e.reason);
+const idOf = (node: string) =>
+	elements.find((e) => e.refs.some((r) => r.includes(`/${node}`)))?.id ?? `none:${node}`;
+const [panel, frame, back, edge] = ['panel', 'frame', 'back', 'edge'].map(idOf);
+check('the fixture has four elements', elements.length, 4);
+
+check(
+	'nothing picked is refused',
+	await refused(() => server.startPaint(scope, [])),
+	'nothing_picked',
+);
+check(
+	'a piece with no style is refused',
+	await refused(() => server.startPaint(scope, [panel])),
+	'no_style',
+);
+const stylePng = new Uint8Array(
+	await sharp({ create: { width: 30, height: 20, channels: 3, background: '#a0f' } })
+		.png()
+		.toBuffer(),
+);
+const addStyle = (colour: number) =>
+	repaint.addRepaintStyle({
+		client: 'acme',
+		project: 'game-repaint',
+		bytes: colour ? stylePng.slice() : stylePng,
+		owned: true,
+		by: { uid: 'art', name: 'Art' },
+	});
+const style = await addStyle(0);
+const loaded = await repaint.loadRepaintDoc('acme', 'game-repaint');
+const choices: RepaintDoc = { ...loaded.doc, main: style.id };
+await repaint.saveRepaintDoc('acme', 'game-repaint', choices, loaded.etag);
+
+const loadPaint = async (): Promise<RepaintPaint> =>
+	(await server.loadPaint('acme', 'game-repaint')).paint;
+const manifestOf = (id: string) => {
+	const key = [...R2.keys()].find((k) => k.endsWith(`atlas_manifest_ui_repaint_${id}.json`));
+	return key ? JSON.parse(new TextDecoder().decode(R2.get(key)!.body)) : null;
+};
+const inks = async (region: string) => {
+	const ref = R2.get(
+		[...R2.keys()].find((k) => k.endsWith(`input/refs/repaint/${region}.png`)) ?? '',
+	)!;
+	const mask = await sharp(ref.body).extractChannel(0).raw().toBuffer();
+	return paintOf({ mask }, 'plain');
+};
+render = inks;
+const view =
+	(status: string, regions: string[], variants = ['00001']) =>
+	() => ({
+		jobRef: 'st_0123456789abcdef',
+		status,
+		variants: regions.flatMap((region) =>
+			variants.map((variant) => ({ region, variant, slot: 0 })),
+		),
+	});
+
+let paint: RepaintPaint = await server.startPaint(scope, [panel, frame, back]);
+let batch = paint.batches[0];
+let regions = Object.keys(batch.regions);
+let manifest = manifestOf(batch.id);
+check(
+	'nobody said the game is ours: SDXL, without the LoRA, with the open cutout, and nothing paid',
+	[
+		batch.recipe,
+		manifest.settings.pipeline,
+		manifest.settings.lora_strength,
+		manifest.settings.rmbg_model,
+		paint.paid,
+		calls.at(-1)!.body!.variants,
+	],
+	['sdxl', 'sdxl', 0, 'BEN2', 0, 2],
+);
+check(
+	'a second paint waits for the first',
+	await refused(() => server.startPaint(scope, [panel])),
+	'painting',
+);
+
+// ── Collecting ───────────────────────────────────────────────────────────────
+job = () => {
+	throw new AdapterError(502, 'down', 'down');
+};
+check(
+	'an Atlas Maker that is down for a moment changes nothing',
+	(await server.collectPaint(scope)).batches[0].status,
+	'painting',
+);
+job = view('running', [regions[0]]);
+paint = await server.collectPaint(scope);
+check(
+	'the first picture goes on the copy while the rest paint',
+	[Object.keys(paint.picks), paint.batches[0].status],
+	[[panel], 'painting'],
+);
+const nodeOf = (project: string, id: string) =>
+	docs.get(project)!.doc.scenes[0].nodes.find((n) => n.id === id) as unknown as Record<
+		string,
+		unknown
+	>;
+const dressedPanel = nodeOf('game-repaint', 'panel');
+check(
+	'the panel draws a picture and keeps its place, size, opacity and tap',
+	[
+		dressedPanel.kind,
+		dressedPanel.assetKey,
+		['x', 'y', 'width', 'height', 'alpha'].map((k) => dressedPanel[k]),
+		dressedPanel.listeners,
+		dressedPanel.anchor,
+		'color' in dressedPanel,
+	],
+	[
+		'sprite',
+		'acme/game_repaint/manifests/ui_repaint.json',
+		[10, 20, 200, 100, 0.95],
+		[{ on: 'tap', action: 'buy' }],
+		{ x: 0.5, y: 0.5 },
+		false,
+	],
+);
+job = view('finished', regions);
+await Promise.all([server.collectPaint(scope), server.collectPaint(scope).catch(() => null)]);
+paint = await server.collectPaint(scope);
+check(
+	'collected twice at once, each picture is one try',
+	[Object.values(paint.tries).map((t) => t.length), paint.batches[0].status, paint.failed],
+	[[1, 1, 1], 'done', {}],
+);
+check(
+	'the paint’s own atlas and outlines are gone, its pictures are kept',
+	[
+		manifestOf(batch.id),
+		[...R2.keys()].filter((k) => k.includes('refs/repaint/rp')).length,
+		[...R2.keys()].filter((k) => k.includes('/repaint/tries/')).length,
+	],
+	[null, 0, 3],
+);
+check(
+	'one art page is kept, whatever was drawn before it',
+	[...R2.keys()].filter((k) => k.includes('/atlas/ui_repaint_')).length,
+	1,
+);
+await server.dressCopy(scope);
+const b2 = nodeOf('game-repaint', 'b2').params as Record<string, unknown>;
+const b3 = nodeOf('game-repaint', 'b3').params as Record<string, unknown>;
+check(
+	'a picture set on a placement is swapped there, its other params stay',
+	[
+		String(b2.art).split('::')[0],
+		b2.art === b3.art,
+		b3.label,
+		'params' in nodeOf('game-repaint', 'b1'),
+	],
+	['acme/game_repaint/manifests/ui_repaint.json', true, 'keep', false],
+);
+const ownPlate = own.get('game-repaint/plate')!.def;
+check(
+	'a shared part is repainted as the copy’s own',
+	[ownPlate.scope, ownPlate.root.children[0].kind, [...own.keys()]],
+	['project', 'sprite', ['game-repaint/plate']],
+);
+const written = writes.length;
+await server.dressCopy(scope);
+check('dressing again writes nothing', writes.length, written);
+check(
+	'the original game was never written',
+	[JSON.stringify(docs.get('game')), writes.filter((w) => !w.includes('game-repaint'))],
+	[untouched, []],
+);
+
+// ── Picking ──────────────────────────────────────────────────────────────────
+const firstPanel = paint.tries[panel][0].id;
+check(
+	'another element’s picture can’t be picked',
+	await refused(() => server.pickTry(scope, frame, firstPanel)),
+	'no_try',
+);
+check(
+	'a try is read by its own name only',
+	[
+		await server.readTry(scope.copy, '../../doc'),
+		(await server.readTry(scope.copy, firstPanel)) !== null,
+	],
+	[null, true],
+);
+for (const id of [panel, frame, back]) await server.pickTry(scope, id, null);
+check(
+	'back to the original, the copy’s screens are as they were',
+	sorted(docs.get('game-repaint')!.doc),
+	sorted(JSON.parse(copyBefore)),
+);
+check('...and so is its part', sorted(own.get('game-repaint/plate')!.def.root), sorted(PLATE.root));
+await server.pickTry(scope, panel, firstPanel);
+check('a pick puts it on again', nodeOf('game-repaint', 'panel').kind, 'sprite');
+const latest = await repaint.loadRepaintDoc('acme', 'game-repaint');
+await repaint.saveRepaintDoc(
+	'acme',
+	'game-repaint',
+	{ ...latest.doc, elements: { [panel]: { leave: true } } },
+	latest.etag,
+);
+await server.dressCopy(scope);
+check('left as it is, it shows the original', nodeOf('game-repaint', 'panel').kind, 'rect');
+const again = await repaint.loadRepaintDoc('acme', 'game-repaint');
+await repaint.saveRepaintDoc('acme', 'game-repaint', { ...again.doc, elements: {} }, again.etag);
+
+// ── Our own games ────────────────────────────────────────────────────────────
+await server.setOurs(scope, true);
+paint = await server.startPaint(scope, [panel]);
+batch = paint.batches.at(-1)!;
+manifest = manifestOf(batch.id);
+check(
+	'a person said it is ours: GPT Image, and it is counted',
+	[batch.recipe, manifest.settings.pipeline, paint.paid, calls.at(-1)!.body!.variants],
+	['gpt', 'gpt_ui_piece', 1, 1],
+);
+job = view('failed', []);
+paint = await server.collectPaint(scope);
+check(
+	'a failed paint says so on its element and leaves the picture there is',
+	[paint.batches.at(-1)!.status, Object.keys(paint.failed), paint.picks[panel]],
+	['failed', [panel], firstPanel],
+);
+
+accept = false;
+check('a busy Atlas Maker is said', await refused(() => server.startPaint(scope, [panel])), 'busy');
+paint = await loadPaint();
+check(
+	'...with nothing left painting and nothing paid',
+	[paint.batches.some((b) => b.status === 'painting'), paint.paid],
+	[false, 1],
+);
+accept = true;
+
+const other = await addStyle(1);
+const mixed = await repaint.loadRepaintDoc('acme', 'game-repaint');
+await repaint.saveRepaintDoc(
+	'acme',
+	'game-repaint',
+	{ ...mixed.doc, elements: { [panel]: { style: other.id } } },
+	mixed.etag,
+);
+paint = await server.startPaint(scope, [panel]);
+check(
+	'a style picture nobody called ours goes to SDXL, even in our own game',
+	paint.batches.at(-1)!.recipe,
+	'sdxl',
+);
+const paintKey = [...R2.keys()].find((k) => k.endsWith('repaint-paint.json'))!;
+const rewrite = async (change: (p: RepaintPaint) => void) => {
+	const now = await loadPaint();
+	change(now);
+	put(paintKey, new TextEncoder().encode(JSON.stringify(now)));
+};
+await rewrite((p) => (p.batches.at(-1)!.at = new Date(Date.now() - 6 * 60_000).toISOString()));
+job = () => {
+	throw new AdapterError(404, 'gone', 'gone');
+};
+paint = await server.collectPaint(scope);
+check(
+	'a paint the Atlas Maker lost is given up on',
+	[paint.batches.at(-1)!.status, paint.batches.at(-1)!.error],
+	['failed', 'The Atlas Maker lost this paint. Paint it again.'],
+);
+await server.addOurStyle(scope, other.id);
+await rewrite((p) => (p.paid = MAX_PAID_PICTURES));
+check(
+	'the paid limit stops a paint before anything is sent',
+	[await refused(() => server.startPaint(scope, [panel])), (await loadPaint()).paid],
+	['paid_limit', MAX_PAID_PICTURES],
+);
+
+await rewrite((p) => (p.paid = 0));
+paint = await server.startPaint(scope, [edge]);
+const { frame: edgeFrame } = Object.values(paint.batches.at(-1)!.regions)[0];
+check(
+	'the engine’s own art is read from the launcher, not from storage',
+	[paint.failed[edge] ?? null, edgeFrame.width > 0, edgeFrame.height > 0],
+	[null, true, true],
+);
+regions = Object.keys(paint.batches.at(-1)!.regions);
+job = view('finished', regions);
+await server.collectPaint(scope);
+check(
+	'...and its node draws the new picture',
+	nodeOf('game-repaint', 'edge').region !== undefined,
+	true,
+);
+
+artAllowed = false;
+paint = await server.startPaint(scope, [frame]);
+check(
+	'a picture that can’t be read is refused on its element, and nothing is sent',
+	[paint.failed[frame], paint.batches.some((b) => b.status === 'painting')],
+	['You can’t open the atlas its picture is in.', false],
+);
+
+/** Every key in `value`, for a key-order-free JSON.stringify. */
+function flat(value: unknown, out: Record<string, true> = {}): Record<string, true> {
+	if (value && typeof value === 'object') {
+		for (const [k, v] of Object.entries(value)) {
+			out[k] = true;
+			flat(v, out);
+		}
+	}
+	return out;
+}
+function sorted(value: unknown): string {
+	return JSON.stringify(value, Object.keys(flat(value)).sort());
+}
+
+if (failures) {
+	console.error(`\n${failures} of ${checks} checks failed`);
+	process.exit(1);
+}
+console.log(`check:director-repaint-paint — ${checks} checks passed`);

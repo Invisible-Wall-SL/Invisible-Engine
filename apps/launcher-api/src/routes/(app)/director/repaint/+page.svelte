@@ -22,11 +22,21 @@
 		repaintElements,
 		splitElement,
 		stateOf,
+		type RepaintArt,
 		type RepaintElement,
 		type RepaintElementChoice,
 		type RepaintState,
 		type RepaintStyle,
 	} from '$lib/repaint';
+	import {
+		MAX_PAINT_BATCH,
+		paintingNow,
+		pickOf,
+		recipeOf,
+		triesOf,
+		type RepaintPaint,
+		type RepaintTry,
+	} from '$lib/repaintPaint';
 	import { SaveState } from '$lib/saveState.svelte';
 	import SaveStatusBadge from '$lib/SaveStatusBadge.svelte';
 	import ToolTopBar from '$lib/ToolTopBar.svelte';
@@ -34,18 +44,23 @@
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import EditorCanvas from '../../editor/EditorCanvas.svelte';
 	import { bindEditorProject } from '../../editor/editorProject.client';
+	import { clearRegionCache } from '../../editor/editorRegions.client';
 	import {
 		SCREEN_NEST,
 		componentEditorNest,
 		type StagePicking,
 	} from '../../editor/editorCanvas.helpers';
 	import DirectorTabs from '../DirectorTabs.svelte';
+	import PaintBar from './PaintBar.svelte';
 	import PieceThumb from './PieceThumb.svelte';
 	import StylePicker from './StylePicker.svelte';
+	import TryStrip from './TryStrip.svelte';
 
 	const { data } = $props();
 
 	const AUTOSAVE_MS = 700;
+	/** How often a running paint is asked for its pictures. */
+	const COLLECT_MS = 4000;
 	const COLOURS: Record<RepaintState, string> = {
 		own: '#f5b95c',
 		main: '#3ecf8e',
@@ -63,18 +78,20 @@
 	/** The legend and a page's bar, in this order. */
 	const SHOWN: RepaintState[] = ['own', 'main', 'unset', 'leave'];
 
-	bindEditorProject(untrack(() => data.projectKey));
-	registerCustomElementFx(untrack(() => data.customElementFx));
+	bindEditorProject(untrack(() => data.stage.projectKey));
+	registerCustomElementFx(untrack(() => data.stage.customElementFx));
 
 	// ---------- what the game holds ----------
 
-	const componentMap = $derived(new Map(data.components.map((c) => [c.id, c])));
+	const gameComponents = $derived(new Map(data.game.components.map((c) => [c.id, c])));
+	/** What the canvas draws: the game's own, or the copy's. */
+	const componentMap = $derived(new Map(data.stage.components.map((c) => [c.id, c])));
 	const model = $derived(
 		buildRepaintModel({
-			scenes: data.doc.scenes,
-			components: componentMap,
-			componentDefaults: data.componentDefaults,
-			root: data.root,
+			scenes: data.game.doc.scenes,
+			components: gameComponents,
+			componentDefaults: data.game.componentDefaults,
+			root: data.game.root,
 		}),
 	);
 
@@ -88,7 +105,7 @@
 	const canPaint = (ref: string) => !model.pieces.get(ref)?.reason;
 	const hasPieces = (key: string) => (model.pages.get(key)?.length ?? 0) > 0;
 	const screens = $derived<Page[]>(
-		data.doc.scenes
+		data.stage.doc.scenes
 			.map((scene) => ({
 				key: ownerKey({ kind: 'screen', id: scene.id }),
 				name: scene.name || scene.id,
@@ -97,7 +114,7 @@
 			.filter((p) => hasPieces(p.key)),
 	);
 	const parts = $derived<Page[]>(
-		data.components
+		data.stage.components
 			.map((def) => ({
 				key: ownerKey({ kind: 'component', id: def.id }),
 				name: def.name,
@@ -348,11 +365,15 @@
 	function setMode(next: 'main' | 'own' | 'leave'): void {
 		choosingOwn = next === 'own';
 		if (next === 'own') return;
+		const showsMore = paintable.some(
+			(e) => pickOf(paint, model, e) && (stateOf(e, doc) === 'leave') !== (next === 'leave'),
+		);
 		choose((choice) => {
 			delete choice.style;
 			if (next === 'leave') choice.leave = true;
 			else delete choice.leave;
 		});
+		if (showsMore) void act({ action: 'apply' });
 	}
 
 	function setOwn(id: string): void {
@@ -392,12 +413,180 @@
 
 	const uses = (element: RepaintElement) =>
 		element.refs.reduce((sum, ref) => sum + (model.pieces.get(ref)?.uses ?? 0), 0);
-	const artOf = (element: RepaintElement) => model.pieces.get(element.refs[0])?.art;
+	const boxOf = (element: RepaintElement) => model.pieces.get(element.refs[0]);
+	/** Its art as the canvas's project names it: the copy holds the same pictures. */
+	const artOf = (element: RepaintElement): RepaintArt | undefined => {
+		const art = model.pieces.get(element.refs[0])?.art;
+		const { root } = data.game;
+		return art?.kind === 'picture' && art.assetKey.startsWith(root)
+			? { ...art, assetKey: data.stage.root + art.assetKey.slice(root.length) }
+			: art;
+	};
 
 	const tally = (key: string) => {
 		const states = elementsOf(model.pages.get(key) ?? []).map((e) => stateOf(e, doc));
 		return SHOWN.map((state) => ({ state, count: states.filter((s) => s === state).length }));
 	};
+
+	// ---------- painting ----------
+
+	let paint = $state.raw(untrack(() => data.paint));
+	let working = $state(false);
+	let paintError = $state('');
+	/** Redraws the canvas after the copy's art changed. */
+	let redraw = $state(0);
+	let askOurs = $state(false);
+	let oursTicked = $state(false);
+
+	const running = $derived(paintingNow(paint));
+	const styleFor = (e: RepaintElement) => doc.elements[e.id]?.style ?? doc.main;
+	const styled = (e: RepaintElement) => ['own', 'main'].includes(stateOf(e, doc));
+	const isOld = (e: RepaintElement, entry: RepaintTry) =>
+		entry.style !== styleFor(e) || entry.note !== (doc.elements[e.id]?.note?.trim() ?? '');
+	/** It shows a picture of its style now, or somebody chose the original over the ones it has. */
+	const isPainted = (e: RepaintElement) => {
+		if (paint.picks[e.id] === null) return true;
+		const pick = pickOf(paint, model, e);
+		const entry = pick && triesOf(paint, model, e).find((t) => t.id === pick);
+		return Boolean(entry && !isOld(e, entry));
+	};
+	const pageElements = $derived(page ? elementsOf(model.pages.get(page.key) ?? []) : []);
+	const toPaint = $derived(paintable.filter(styled));
+	const pageToPaint = $derived(pageElements.filter((e) => styled(e) && !isPainted(e)));
+	const next = $derived(toPaint.length ? toPaint : pageToPaint);
+	const recipe = $derived(
+		recipeOf(
+			paint,
+			next.flatMap((e) => styleFor(e) ?? []),
+		),
+	);
+	const arrived = $derived(
+		running
+			? Object.entries(running.regions).filter(([region, { element }]) =>
+					paint.tries[element]?.some((t) => t.id.startsWith(`${region}_`)),
+				).length
+			: 0,
+	);
+	const tryUrl = (id: string) => `${api('/try')}&id=${id}`;
+	/** Everything the copy draws differently now, so a change to it redraws the canvas. */
+	const shownOf = (p: RepaintPaint) => JSON.stringify([p.picks, p.dressed.length]);
+
+	function adoptPaint(newer: RepaintPaint): void {
+		const changed = shownOf(newer) !== shownOf(paint);
+		paint = newer;
+		if (changed && data.after) void redrawCopy();
+	}
+
+	async function redrawCopy(): Promise<void> {
+		await invalidateAll();
+		clearRegionCache();
+		redraw += 1;
+	}
+
+	/** One request about the paint, after the choices it reads are saved. */
+	async function act(body: Record<string, unknown>): Promise<boolean> {
+		if (working) return false;
+		working = true;
+		paintError = '';
+		try {
+			if (save.dirty && !(await save.save())) throw new Error('Your last change is not saved yet.');
+			await ensureCopy();
+			const answer = await call<{ paint: RepaintPaint }>(api('/paint'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			if (answer.conflict) throw new Error('Someone else changed this repaint. Reload the page.');
+			adoptPaint(answer.body.paint);
+			if (body.action === 'apply' && data.after) await redrawCopy();
+			return true;
+		} catch (e) {
+			paintError = e instanceof Error ? e.message : 'That did not work.';
+			return false;
+		} finally {
+			working = false;
+		}
+	}
+
+	async function startPaint(what: 'picked' | 'page'): Promise<void> {
+		const elements = (what === 'picked' ? toPaint : pageToPaint).slice(0, MAX_PAINT_BATCH);
+		if (!(await act({ action: 'start', elements: elements.map((e) => e.id) }))) return;
+		const refused = elements.filter((e) => paint.failed[e.id]);
+		if (!refused.length) return;
+		const why = [...new Set(refused.map((e) => paint.failed[e.id]))].join(' ');
+		paintError = `${refused.length} of ${elements.length} can’t be painted. ${why}`;
+	}
+
+	async function choosePicture(element: RepaintElement, id: string | null): Promise<void> {
+		const done = await act({ action: 'pick', element: element.id, try: id });
+		if (done && !data.after) await show('after');
+	}
+
+	async function setOurs(ours: boolean): Promise<void> {
+		if (await act({ action: 'ours', ours })) askOurs = false;
+	}
+
+	$effect(() => {
+		const batch = running?.id;
+		if (!batch) return;
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout>;
+		const collect = async () => {
+			try {
+				const { body } = await call<{ paint: RepaintPaint }>(api('/paint'), {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ action: 'collect' }),
+				});
+				if (stopped) return;
+				adoptPaint(body.paint);
+				if (!paintingNow(body.paint)) {
+					const ended = body.paint.batches.find((b) => b.id === batch);
+					if (ended?.error) paintError = ended.error;
+					if (ended?.status === 'done' && !data.after) await show('after');
+					return;
+				}
+			} catch (e) {
+				if (!stopped) paintError = e instanceof Error ? e.message : 'The paint was not read.';
+			}
+			if (!stopped) timer = setTimeout(collect, COLLECT_MS);
+		};
+		timer = setTimeout(collect, COLLECT_MS);
+		return () => {
+			stopped = true;
+			clearTimeout(timer);
+		};
+	});
+
+	// ---------- before and after ----------
+
+	let switching = $state(false);
+
+	/** The canvas draws the game, or its copy. The project in the link is the one drawn, since the
+	 *  editor's art endpoints answer for the project that is open. */
+	async function show(view: 'before' | 'after'): Promise<void> {
+		if (!copyKey || switching || (view === 'after') === data.after) return;
+		switching = true;
+		try {
+			const at = page?.key ?? '';
+			const key = view === 'after' ? `${copyKey}&view=after` : data.projectKey;
+			if (save.dirty) await save.save();
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus its query
+			await goto(`${resolve('/(app)/director/repaint')}?project=${key}`, {
+				replaceState: true,
+				keepFocus: true,
+				noScroll: true,
+				invalidateAll: true,
+			});
+			bindEditorProject(data.stage.projectKey);
+			registerCustomElementFx(data.stage.customElementFx);
+			clearRegionCache();
+			pageKey = at;
+			redraw += 1;
+		} finally {
+			switching = false;
+		}
+	}
 
 	// ---------- style pictures ----------
 
@@ -425,13 +614,16 @@
 			const form = new FormData();
 			form.set('file', incoming.file);
 			form.set('owned', owned ? '1' : '0');
+			if (paint.ours) form.set('ours', '1');
 			const { body } = await call<{
 				id: string;
 				etag: string | null;
 				previousEtag: string | null;
 				doc: { styles: RepaintStyle[] };
+				paint?: RepaintPaint;
 			}>(api('/style'), { method: 'POST', body: form });
 			doc.styles = body.doc.styles;
+			if (body.paint) adoptPaint(body.paint);
 			// Someone else's save landed in between: keep the old version, so the next save says so.
 			if (body.previousEtag === save.etag) save.adoptEtag(body.etag);
 			const { to } = incoming;
@@ -458,9 +650,9 @@
 	const frame = $derived(resolveBucketBox(data.layoutProfile, shownLayout));
 	const mainSizesMap = $derived({
 		...Object.fromEntries(buckets.map((b) => [b.id, { ...b.box }])),
-		...data.doc.mainSizesMap,
+		...data.stage.doc.mainSizesMap,
 	});
-	const stageScenes = $derived(page?.def ? [page.scene] : data.doc.scenes);
+	const stageScenes = $derived(page?.def ? [page.scene] : data.stage.doc.scenes);
 	/** One page at a time, over the background it plays on. */
 	const hiddenSceneIds = $derived(
 		new Set(stageScenes.filter((s) => s.id !== page?.scene.id && !s.behindReels).map((s) => s.id)),
@@ -471,6 +663,9 @@
 
 {#snippet pageRow(p: Page)}
 	{@const counts = tally(p.key).filter((c) => c.count)}
+	{@const done = elementsOf(model.pages.get(p.key) ?? []).filter((e) =>
+		pickOf(paint, model, e),
+	).length}
 	<button
 		type="button"
 		class="page-row"
@@ -480,7 +675,10 @@
 			'Nothing here can be repainted'}
 		onclick={() => openPage(p.key)}
 	>
-		<span class="page-name">{p.name}</span>
+		<span class="page-name">
+			{p.name}
+			{#if done}<span class="done" title="{done} painted">✓ {done}</span>{/if}
+		</span>
 		<span class="bar">
 			{#each counts as c (c.state)}
 				<span style:flex={c.count} style:background={COLOURS[c.state]}></span>
@@ -560,7 +758,7 @@
 
 		<main class="stage">
 			{#if page}
-				{#key page.key}
+				{#key `${page.key}|${data.stage.projectKey}|${redraw}`}
 					<EditorCanvas
 						scene={page.scene}
 						scenes={stageScenes}
@@ -570,14 +768,18 @@
 						layoutType={shownLayout}
 						baseLayoutType={data.layoutProfile.fallbackBucketId}
 						standardBox={frame}
-						assets={data.assets}
-						symbolDefaults={data.symbolDefaults}
-						symbolsDoc={data.symbolsDoc}
-						gridDimensions={data.gridDimensions}
+						assets={data.stage.assets}
+						symbolDefaults={data.stage.symbolDefaults}
+						symbolsDoc={data.stage.symbolsDoc}
+						gridDimensions={data.stage.gridDimensions}
 						{componentMap}
-						componentDefaults={data.componentDefaults}
+						componentDefaults={data.stage.componentDefaults}
 						componentParams={page.def
-							? resolveComponentParams(page.def, undefined, data.componentDefaults[page.def.id])
+							? resolveComponentParams(
+									page.def,
+									undefined,
+									data.stage.componentDefaults[page.def.id],
+								)
 							: undefined}
 						componentNest={page.def ? componentEditorNest([], page.def) : SCREEN_NEST}
 						onSpawn={() => undefined}
@@ -590,6 +792,22 @@
 								options={buckets.map((b) => ({ value: b.id, label: b.label }))}
 								bind:value={() => shownLayout, (v) => (layoutType = v)}
 								ariaLabel="Screen shape"
+								inline
+							/>
+							<CanvasModeBar
+								options={[
+									{ value: 'before', label: 'Before', title: 'The game as it is' },
+									{
+										value: 'after',
+										label: switching ? 'Loading…' : 'After',
+										title: copyKey ? 'The repaint copy' : 'Paint something first',
+									},
+								]}
+								bind:value={
+									() => (data.after ? 'after' : 'before'),
+									(v) => void show(v === 'after' ? 'after' : 'before')
+								}
+								ariaLabel="Old or new art"
 								inline
 							/>
 						{/snippet}
@@ -641,7 +859,7 @@
 								title={listed.length > 1 ? 'Pick only this one' : undefined}
 								onclick={() => pick(picked.filter((ref) => element.refs.includes(ref)))}
 							>
-								<PieceThumb art={artOf(element)} />
+								<PieceThumb art={artOf(element)} box={boxOf(element)} />
 								<span class="words">
 									<span class="name">{element.label}</span>
 									<span class="muted">
@@ -702,6 +920,26 @@
 					{/if}
 				{/if}
 
+				{#if paintable.length === 1}
+					{@const [element] = paintable}
+					{@const tries = triesOf(paint, model, element)}
+					{#if tries.length}
+						<TryStrip
+							original={artOf(element)}
+							box={boxOf(element)}
+							{tries}
+							value={pickOf(paint, model, element)}
+							urlOf={tryUrl}
+							isOld={(entry) => isOld(element, entry)}
+							disabled={readOnly || working}
+							onpick={(id) => void choosePicture(element, id)}
+						/>
+					{/if}
+					{#if paint.failed[element.id]}
+						<p class="failed" role="status">{paint.failed[element.id]}</p>
+					{/if}
+				{/if}
+
 				{#if behindElements.length}
 					<h3>Behind it</h3>
 					<ul class="rows">
@@ -712,7 +950,7 @@
 									class="row"
 									onclick={() => pick(behind.filter((ref) => element.refs.includes(ref)))}
 								>
-									<PieceThumb art={artOf(element)} size={28} />
+									<PieceThumb art={artOf(element)} box={boxOf(element)} size={28} />
 									<span class="words"><span class="name">{element.label}</span></span>
 									<span class="dot" style:background={COLOURS[stateOf(element, doc)]}></span>
 								</button>
@@ -721,9 +959,48 @@
 					</ul>
 				{/if}
 			</SectionCard>
+
+			<PaintBar
+				ours={paint.ours !== null}
+				{recipe}
+				paid={paint.paid}
+				picked={toPaint.length}
+				onPage={pageToPaint.length}
+				pageDone={pageElements.some(isPainted)}
+				{running}
+				{arrived}
+				busy={working || uploading}
+				error={paintError}
+				disabled={readOnly}
+				onours={(ours) => {
+					if (!ours) return void setOurs(false);
+					oursTicked = false;
+					askOurs = true;
+				}}
+				onpaint={(what) => void startPaint(what)}
+			/>
 		</aside>
 	</div>
 </div>
+
+<ConfirmDialog
+	open={askOurs}
+	title="Paint with GPT Image"
+	message="The outline of each piece and its style picture are sent to OpenAI."
+	confirmLabel="Use GPT Image"
+	busy={working}
+	blocked={!oursTicked}
+	error={paintError}
+	onconfirm={() => void setOurs(true)}
+	oncancel={() => (askOurs = false)}
+>
+	{#snippet body()}
+		<label class="tick">
+			<input type="checkbox" bind:checked={oursTicked} disabled={working} />
+			This game and its style pictures are ours, not a client’s
+		</label>
+	{/snippet}
+</ConfirmDialog>
 
 <ConfirmDialog
 	open={incoming !== null}
@@ -741,7 +1018,9 @@
 			<img class="preview" src={incoming.url} alt="The style you are adding" />
 			<label class="tick">
 				<input type="checkbox" bind:checked={owned} disabled={uploading} />
-				This picture is ours or the client’s
+				{paint.ours
+					? 'This picture is ours, not a client’s'
+					: 'This picture is ours or the client’s'}
 			</label>
 		{/if}
 	{/snippet}
@@ -859,6 +1138,11 @@
 		border-radius: 2px;
 		background: #23232e;
 	}
+	.done {
+		float: right;
+		color: #3ecf8e;
+		font-size: 11px;
+	}
 	.legend {
 		display: grid;
 		gap: 4px;
@@ -890,6 +1174,11 @@
 		margin: 0;
 		place-items: center;
 		color: #9a9aa6;
+	}
+	.failed {
+		margin: 10px 0 0;
+		color: #ffb27a;
+		font-size: 12px;
 	}
 	.muted {
 		margin: 0;

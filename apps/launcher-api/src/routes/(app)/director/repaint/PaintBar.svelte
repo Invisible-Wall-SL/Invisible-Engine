@@ -1,0 +1,178 @@
+<script lang="ts">
+	import {
+		GPT_PICTURE_USD,
+		MAX_PAID_PICTURES,
+		MAX_PAINT_BATCH,
+		type RepaintBatch,
+		type RepaintRecipe,
+	} from '$lib/repaintPaint';
+	import InfoTip from '$lib/ui/InfoTip.svelte';
+
+	interface Props {
+		/** Whose game a person said it is. */
+		ours: boolean;
+		recipe: RepaintRecipe;
+		paid: number;
+		/** How many picked elements can be painted now, and how many of the page still need it. */
+		picked: number;
+		onPage: number;
+		/** The page has pieces that were painted already. */
+		pageDone: boolean;
+		running?: RepaintBatch;
+		/** Pictures of the running paint that are in. */
+		arrived: number;
+		/** Something else is being saved. */
+		busy: boolean;
+		error: string;
+		disabled?: boolean;
+		onours: (ours: boolean) => void;
+		onpaint: (what: 'picked' | 'page') => void;
+	}
+	const {
+		ours,
+		recipe,
+		paid,
+		picked,
+		onPage,
+		pageDone,
+		running,
+		arrived,
+		busy,
+		error,
+		disabled = false,
+		onours,
+		onpaint,
+	}: Props = $props();
+
+	const total = $derived(running ? Object.keys(running.regions).length : 0);
+	const off = $derived(disabled || busy || running !== undefined);
+	const cost = (n: number) =>
+		recipe === 'gpt' ? ` · about $${(n * GPT_PICTURE_USD).toFixed(2)}` : '';
+	const pageCount = $derived(Math.min(onPage, MAX_PAINT_BATCH));
+</script>
+
+<section class="paint" aria-label="Paint">
+	<div class="whose">
+		<span>Whose game is this?</span>
+		<InfoTip>
+			Our own games are painted with GPT Image, which is paid per picture. A client’s art may not be
+			sent to OpenAI, so a client’s game is painted with SDXL on our own GPU. Up to
+			{MAX_PAID_PICTURES} paid pictures per game; {paid} used so far.
+		</InfoTip>
+		<div class="seg" role="group" aria-label="Whose game is this?">
+			<button type="button" aria-pressed={!ours} disabled={off} onclick={() => onours(false)}
+				>A client’s</button
+			>
+			<button type="button" aria-pressed={ours} disabled={off} onclick={() => onours(true)}
+				>Ours</button
+			>
+		</div>
+	</div>
+
+	{#if running}
+		<p class="running" role="status">
+			Painting: {arrived} of {total} done
+			<progress max={total} value={arrived}></progress>
+		</p>
+	{:else}
+		<div class="go">
+			<button
+				type="button"
+				class="main"
+				disabled={off || !picked || picked > MAX_PAINT_BATCH}
+				onclick={() => onpaint('picked')}
+			>
+				Paint {picked > 1 ? `these ${picked}` : 'this element'}{picked ? cost(picked) : ''}
+			</button>
+			<button type="button" disabled={off || !onPage} onclick={() => onpaint('page')}>
+				{onPage
+					? `Paint this page (${pageCount}${onPage > pageCount ? ` of ${onPage}` : ''})${cost(pageCount)}`
+					: pageDone
+						? 'This page is painted'
+						: 'Nothing to paint on this page'}
+			</button>
+		</div>
+	{/if}
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
+</section>
+
+<style>
+	.paint {
+		position: sticky;
+		bottom: -12px;
+		display: grid;
+		gap: 10px;
+		margin: 12px -12px -12px;
+		padding: 12px;
+		background: #181821;
+		border-top: 1px solid #2c2c38;
+	}
+	.whose {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		color: #b9b9c4;
+		font-size: 12px;
+	}
+	.seg {
+		display: flex;
+		margin-left: auto;
+		overflow: hidden;
+		border: 1px solid #2c2c38;
+		border-radius: 8px;
+	}
+	.seg button {
+		padding: 5px 10px;
+		background: #0d0d12;
+		border: 0;
+		border-radius: 0;
+		color: #b9b9c4;
+		font-size: 12px;
+	}
+	.seg button[aria-pressed='true'] {
+		background: #2c2c3a;
+		color: #fff;
+		font-weight: 600;
+	}
+	.go {
+		display: grid;
+		gap: 6px;
+	}
+	button {
+		padding: 9px 12px;
+		background: #23232e;
+		border: 1px solid #34343f;
+		border-radius: 8px;
+		color: #e8e8ee;
+		font: inherit;
+		cursor: pointer;
+	}
+	button.main {
+		background: #3ecf8e;
+		border-color: #3ecf8e;
+		color: #06130d;
+		font-weight: 600;
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid #e8e8ee;
+		outline-offset: 1px;
+	}
+	.running {
+		display: grid;
+		gap: 6px;
+		margin: 0;
+	}
+	progress {
+		width: 100%;
+		height: 6px;
+		accent-color: #3ecf8e;
+	}
+	.error {
+		margin: 0;
+		color: #ff9a8f;
+	}
+</style>

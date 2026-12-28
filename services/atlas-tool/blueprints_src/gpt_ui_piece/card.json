@@ -57,7 +57,7 @@
     "secondsPerImage": {
       "1024": 1
     },
-    "apiWallSeconds": 40,
+    "apiWallSeconds": 15,
     "coldStart": 0,
     "source": "guess"
   },
@@ -69,7 +69,7 @@
   "billing": "credits",
   "licence": "conditional",
   "gotchas": [
-    "never run: look at one render before a batch",
+    "measured on six pieces, 2026-12-28: about $0.06 and 15 s a picture at medium quality",
     "paid per picture on atlas-tool's own OpenAI key: one variant a run",
     "our own art only: a client's art may not be sent to OpenAI",
     "set both refs: with only one, the same picture goes to both inputs",
