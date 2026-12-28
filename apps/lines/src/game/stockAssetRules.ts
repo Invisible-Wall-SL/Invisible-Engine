@@ -569,6 +569,8 @@ export const STOCK_CONSUMERS: readonly StockConsumer[] = [
 	{ file: 'packages/engine-layout/src/lib/coinLabel.ts', rule: 'always', names: ['gold'] },
 	// A timeline cue's route kind (`routeComponentCue`), not the stock sound-toggle art.
 	{ file: 'packages/engine-layout/src/lib/ComponentInstance.svelte', rule: 'notAsset', names: ['sound'] }, // prettier-ignore
+	// A frame of the starter's own interface sheet.
+	{ file: 'packages/engine-layout/src/lib/referenceLayouts/packInterface.ts', rule: 'notAsset', names: ['sound'] }, // prettier-ignore
 	{ file: 'packages/engine-layout/src/lib/componentEvents.ts', rule: 'notAsset', names: ['sound'] },
 	{
 		file: 'packages/engine-layout/src/lib/freeSpinScenes.ts',
