@@ -34,7 +34,10 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
     there are.
   - **Balance** in the header, hidden while a pack is opened. **Demo options**: random, or one pack or
     several, each without or with a mystery pack.
-  - Fixed: the Foil Light was rebuilt at every new colour, so it blinked off for a frame and never glided.
+  - Fixed: the shop's background went black for a frame at each step of the quantity slider. A Foil
+    Light, Pack or Card was rebuilt whenever its component was fed again, even with the same values, and a
+    new light was drawn once before it was lit. Each is now kept until its art or size changes.
+    `pack-play.mjs` moves the slider and measures the light in the very next frame.
 
 - **The original page's look, in pack projects** (2026-12-28). The owner compared a new pack project
   with the live page: "looks nothing like the one we build stand alone". The starter was rebuilt

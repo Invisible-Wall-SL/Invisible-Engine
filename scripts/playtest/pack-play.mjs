@@ -26,6 +26,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { PNG } from 'pngjs';
+
 import { BUILTIN_COMPONENTS } from '../../packages/engine-layout/src/lib/builtinComponents.ts';
 import { resolveComponentClosure } from '../../packages/engine-layout/src/lib/collectComponentIds.ts';
 import {
@@ -372,7 +374,46 @@ try {
 
 	// Three packs at once: one slice, every card dealt face down, then turned over.
 	const stop = (n) => [at.slider[0] + (n - 1) * 30 * at.by, at.slider[1]];
-	await tap(...stop(3));
+	/** How bright the light beside the shop's pack is. */
+	const besidePack = async () => {
+		const { width, height, data } = PNG.sync.read(await page.screenshot());
+		let sum = 0;
+		for (let y = at.pack[1] - 60; y < at.pack[1] + 60; y += 6)
+			for (let x = at.pack[0] - at.width * 0.75; x < at.pack[0] - at.width * 0.55; x += 6) {
+				const i = (Math.min(height - 1, Math.round(y)) * width + Math.max(0, Math.round(x))) * 4;
+				sum += data[i] + data[i + 1] + data[i + 2];
+			}
+		return sum;
+	};
+	const lit = [await besidePack()];
+	// Pressed and drawn in one go, as a browser hands a pointer over just before it draws.
+	for (const n of [2, 3]) {
+		const [clientX, clientY] = stop(n);
+		const event = JSON.stringify({
+			clientX,
+			clientY,
+			button: 0,
+			buttons: 1,
+			bubbles: true,
+			pointerId: 1,
+			isPrimary: true,
+			pointerType: 'mouse',
+		});
+		await page.evaluate(`(() => {
+			document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', ${event}));
+			return window.__IE_DETERMINISM__.step(1, { draw: 'last' });
+		})()`);
+		lit.push(await besidePack());
+		await page.evaluate(
+			`void document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerup', ${event}))`,
+		);
+		await step(6);
+	}
+	verdict(
+		'the light behind the shop’s pack stays lit while the slider moves',
+		lit[0] > 0 && Math.min(...lit) > lit[0] * 0.8,
+		lit,
+	);
 	await step(30);
 	await shot('three');
 	const before = await gathered();
