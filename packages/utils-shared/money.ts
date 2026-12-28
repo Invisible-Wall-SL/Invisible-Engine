@@ -2,10 +2,13 @@
  * Money as the player reads it — pure, so `money.fixture.mts` drives it with literals.
  *
  * Every surface that prints money goes through `amount.ts` `numberToCurrencyString`, which reads the
- * live locale, currency and operator declaration and calls {@link formatMoney}. An operator that
- * declares neither `currencySymbol` nor `currencyFormat` gets exactly the string the engine printed
- * before either existed: this ships to every online game.
+ * live locale, currency, operator declaration and the game's symbol position and calls
+ * {@link formatMoney}.
  */
+
+/** Where a game prints the currency symbol: after the amount, before it, or not at all. The game's
+ *  own choice (`game-config` `resolveCurrencyPosition`), the same in every language. */
+export type CurrencyPosition = 'right' | 'left' | 'hidden';
 
 export interface MoneyFormat {
 	/** The active UI locale (`stateI18n.i18n.locale`). */
@@ -16,6 +19,8 @@ export interface MoneyFormat {
 	symbol?: string | null;
 	/** The operator's `currencyFormat`, read by {@link parseMoneyPattern}. */
 	pattern?: string | null;
+	/** Absent ⇒ `right`. A `pattern` places the symbol itself, so it wins over this. */
+	position?: CurrencyPosition;
 	/** At least this many decimals — for a figure finer than a cent (a credit's value). Absent ⇒ the
 	 *  rendering's own, which is what every amount the player stakes or wins uses. */
 	minimumDecimals?: number;
@@ -98,7 +103,7 @@ const formatter = (locale: string, options: Intl.NumberFormatOptions): Intl.Numb
 	return cached;
 };
 
-/** The currency rendering money had before any operator setting: always two decimals, the glyph
+/** The locale's own currency rendering, the source of the digits and the symbol: two decimals, the glyph
  *  where it cannot be mistaken for another currency, `Intl`'s own code-or-symbol choice elsewhere. */
 const currencyFormatter = (locale: string, currency: string, decimals = 2): Intl.NumberFormat =>
 	formatter(locale, {
@@ -203,39 +208,58 @@ const formatWithPattern = (
 	return `${minus}${place(pattern.before)}${magnitude.format(Math.abs(value))}${place(pattern.after)}`;
 };
 
+const NBSP = '\u00a0';
+
+/**
+ * Put the symbol on its side of the digits. After them it stands off by a no-break space
+ * (`1,234.50 €`); before them only a symbol ending in a letter does (`$1,234.50`, `USD 1,234.50`).
+ * `minus` leads the whole amount on either side.
+ */
+const placeSymbol = (
+	minus: string,
+	digits: string,
+	symbol: string,
+	position: CurrencyPosition,
+): string => {
+	if (position === 'hidden') return `${minus}${digits}`;
+	if (position === 'right') return `${minus}${digits}${NBSP}${symbol}`;
+	return `${minus}${symbol}${/\p{L}$/u.test(symbol) ? NBSP : ''}${digits}`;
+};
+
 /**
  * Format one money amount.
  *
- * - Neither `symbol` nor `pattern`: the engine's currency rendering, unchanged.
- * - `symbol` only: that same rendering — the locale's grouping, decimals, symbol position and
- *   spacing — with the currency part swapped for the declared glyph.
+ * - No `pattern`: the locale's own currency digits (grouping, two decimals), with the declared
+ *   `symbol`, else the one the currency implies, where `position` says.
  * - `pattern`: the digits in the locale, grouped and with decimals as the pattern says, placed in the
- *   pattern with `{0}` as the declared symbol, else the one the currency implies today.
- * - Social coins (`XGC`/`XSC`) keep their own `GC 1.00` form whatever is declared.
+ *   pattern with `{0}` as the symbol. The operator's layout wins over `position`.
+ * - Social coins (`XGC`/`XSC`) print `1.00 GC`, ungrouped, whatever is declared; only `position`
+ *   applies to them.
  */
 export const formatMoney = (
 	value: number,
-	{ locale, currency, symbol, pattern, minimumDecimals }: MoneyFormat,
+	{ locale, currency, symbol, pattern, position = 'right', minimumDecimals }: MoneyFormat,
 ): string => {
 	if (currency in SOCIAL_COINS) {
-		return `${SOCIAL_COINS[currency]} ${Number.parseFloat(`${value}`).toFixed(2)}`;
+		const text = Number.parseFloat(`${value}`).toFixed(2);
+		const minus = text.startsWith('-') ? '-' : '';
+		return placeSymbol(minus, text.slice(minus.length), SOCIAL_COINS[currency], position);
 	}
 
+	const glyph = symbol || impliedSymbolOf(locale, currency);
 	const parsed = pattern ? parseMoneyPattern(pattern) : null;
-	if (parsed) {
-		return formatWithPattern(
-			value,
-			locale,
-			symbol || impliedSymbolOf(locale, currency),
-			parsed,
-			minimumDecimals,
-		);
-	}
+	if (parsed) return formatWithPattern(value, locale, glyph, parsed, minimumDecimals);
 
-	const base = currencyFormatter(locale, currency, Math.max(2, minimumDecimals ?? 2));
-	if (!symbol) return base.format(value);
-	return base
-		.formatToParts(value)
-		.map((part) => (part.type === 'currency' ? symbol : part.value))
+	const parts = currencyFormatter(
+		locale,
+		currency,
+		Math.max(2, minimumDecimals ?? 2),
+	).formatToParts(value);
+	const minus = parts.find((part) => part.type === 'minusSign')?.value ?? '';
+	// A literal is the space the locale puts beside its symbol, or a direction mark, which stays.
+	const digits = parts
+		.filter((part) => part.type !== 'currency' && part.type !== 'minusSign')
+		.map((part) => (part.type === 'literal' ? part.value.replace(/\s/g, '') : part.value))
 		.join('');
+	return placeSymbol(minus, digits, glyph, position);
 };

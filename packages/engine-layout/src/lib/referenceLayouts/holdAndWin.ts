@@ -348,14 +348,14 @@ const BASE_BANNERS: BannerScreen[] = [
 		id: 'platformJackpotBanner',
 		name: 'Platform jackpot banner',
 		title: 'GRAND JACKPOT',
-		detail: '$2,000.00',
+		detail: '2,000.00 $',
 		large: true,
 	},
 ];
 
 /** The feature's banner screens, after the jackpot win. */
 const FEATURE_BANNERS: BannerScreen[] = [
-	{ id: 'coinJackpotBanner', name: 'Coin jackpot banner', title: 'MINI', detail: '$15.00' },
+	{ id: 'coinJackpotBanner', name: 'Coin jackpot banner', title: 'MINI', detail: '15.00 $' },
 	{ id: 'jackpotUpgradeBanner', name: 'Jackpot upgrade banner', title: 'MINOR UPGRADE' },
 	{ id: 'upgradeBanner', name: 'Upgrade banner', title: 'UPGRADE' },
 	{
@@ -401,7 +401,7 @@ const JACKPOT_WIN_BANNER: BannerScreen = {
 	id: 'jackpotWin',
 	name: 'Jackpot win',
 	title: 'GRAND JACKPOT',
-	detail: '$2,000.00',
+	detail: '2,000.00 $',
 	large: true,
 };
 const FEATURE_INTRO_BANNER: BannerScreen = {
@@ -1047,7 +1047,7 @@ export function holdAndWinReferenceLayout(
 							{ source: `jackpot.${tier}` },
 							tier.toUpperCase(),
 							`jackpot.${tier}`,
-							'$2,000.00',
+							'2,000.00 $',
 							{ x: (index - (JACKPOT_TIERS.length - 1) / 2) * JACKPOT_TILE_PITCH, y: 0 },
 						),
 					),
@@ -1229,7 +1229,7 @@ export function holdAndWinReferenceLayout(
 					{},
 					'TOTAL WIN',
 					'featureTotal',
-					'$12.50',
+					'12.50 $',
 					place({ dx: 490, dy: 0 }, { dx: 0, dy: 250, scale: 0.85 }),
 				),
 			],

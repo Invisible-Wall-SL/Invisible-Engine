@@ -34,6 +34,7 @@ import {
 	resolveOutcome,
 } from './src/family.ts';
 import { characterComponentIds, normalizeArcadeCharacters } from './src/arcadeCharacters.ts';
+import { resolveCurrencyPosition } from './src/currency.ts';
 import { CONFIG_SECTIONS, configSectionsFor, configShowsPays } from './src/familySections.ts';
 import { resolveCascade } from './src/mechanics.ts';
 import {
@@ -375,6 +376,19 @@ check(
 	[],
 );
 
+console.log('\n4a. the currency symbol position');
+check('absent is right', resolveCurrencyPosition({}), 'right');
+for (const [stored, kept] of [
+	['left', 'left'],
+	['hidden', 'hidden'],
+	['right', undefined],
+	['middle', undefined],
+] as const) {
+	const doc = normalize({ ...SLOT, currencyPosition: stored });
+	check(`${stored} is stored as ${kept ?? 'nothing'}`, doc?.currencyPosition, kept);
+	check('…and reads back', resolveCurrencyPosition(doc), kept ?? 'right');
+}
+
 console.log('\n4b. the sections /config shows (design §6.2)');
 const sections = (family: 'slot' | 'match3' | 'arcade' | 'card', outcome: 'rgs' | 'rules') =>
 	[...configSectionsFor(family, outcome)].sort();
@@ -389,6 +403,7 @@ check('a card game shows only its own section', sections('card', 'rules'), ['car
 check('a slot ignores a rules outcome', sections('slot', 'rules'), sections('slot', 'rgs'));
 check('match-3, RGS', sections('match3', 'rgs'), [
 	'betModes',
+	'currency',
 	'grid',
 	'match3',
 	'rtp',

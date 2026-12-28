@@ -18,6 +18,10 @@
 		rewritesBoard,
 		cascadeDefaultFor,
 		configSectionsOf,
+		CURRENCY_POSITIONS,
+		normalizeCurrencyPosition,
+		resolveCurrencyPosition,
+		type CurrencyPosition,
 		configShowsPays,
 		resolveFamily,
 		resolveMatch3,
@@ -1248,6 +1252,18 @@
 	const clearBoard = $derived(doc.reelBehaviour?.clearBoard === true);
 	const columnStaggerMs = $derived(doc.reelBehaviour?.columnStaggerMs);
 
+	const CURRENCY_POSITION_LABELS: Record<CurrencyPosition, string> = {
+		right: 'Right of the amount (1.00 €)',
+		left: 'Left of the amount (€1.00)',
+		hidden: 'Not shown (1.00)',
+	};
+
+	function setCurrencyPosition(raw: string): void {
+		const next = normalizeCurrencyPosition(raw);
+		if (next) doc.currencyPosition = next;
+		else delete doc.currencyPosition;
+	}
+
 	const winBoost = $derived(resolveWinBoost(doc));
 
 	/** Off (×1) is stored as no `testing` block at all, so a project that never boosted is unchanged. */
@@ -1832,6 +1848,31 @@
 							max="1"
 							bind:value={doc.rtp}
 						/></label
+					>
+				</div>
+			</SectionCard>
+		{/if}
+
+		{#if sections.has('currency')}
+			<SectionCard scope="config" id="currency" title="Currency symbol">
+				{#snippet info()}
+					<p>
+						Where every amount in the game prints its currency symbol: balance, bet, wins, prices,
+						coins and the info page, in every language. An operator that sends its own money format
+						(<code>currencyFormat</code>) keeps its format.
+					</p>
+				{/snippet}
+				<div class="fields">
+					<label
+						><span>Position</span><select
+							value={resolveCurrencyPosition(doc)}
+							onchange={(e) => setCurrencyPosition(e.currentTarget.value)}
+							disabled={lease.readOnly}
+						>
+							{#each CURRENCY_POSITIONS as position (position)}
+								<option value={position}>{CURRENCY_POSITION_LABELS[position]}</option>
+							{/each}
+						</select></label
 					>
 				</div>
 			</SectionCard>

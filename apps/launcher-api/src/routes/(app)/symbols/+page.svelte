@@ -5286,7 +5286,7 @@
 												patchCoinLabel((d) => (d.cash = { ...d.cash, format }));
 											}}
 										>
-											<option value="money">Money ($1.50)</option>
+											<option value="money">Money (1.50 $)</option>
 											<option value="betMultiple">× bet (1.5×)</option>
 										</select>
 									</label>
@@ -5325,7 +5325,7 @@
 								<InfoTip label="Decimals and trim">
 									<strong>Decimals</strong> is the fewest printed; a digit that is not zero is never
 									cut, so the label can never read as a different amount. <strong>Trim</strong> drops
-									every trailing zero ($3.00 → $3, $1.50 → $1.5).
+									every trailing zero (3.00 $ → 3 $, 1.50 $ → 1.5 $).
 								</InfoTip>
 							</div>
 
@@ -5586,7 +5586,7 @@
 									boosts it (coded 600 ms). Each step of a collector's collect scales with it —
 									350/600 of the length, as coded (350 ms) — so the collect stays quicker. Blank
 									keeps the coded lengths. When a Boost or Multiply enhancement hits a coin, the
-									coin first shows what hit it ("×3", "+$5.00", worded in Win Text) in this label's
+									coin first shows what hit it ("×3", "+5.00 $", worded in Win Text) in this label's
 									look for the
 									<strong>hit readout hold</strong> (0 = straight to the count), with its own pop — on
 									unless you turn it off.
