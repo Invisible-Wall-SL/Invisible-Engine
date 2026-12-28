@@ -12,6 +12,9 @@
  *  - a collect is safe to repeat, survives an unreachable job, and gives up on a lost one;
  *  - the original game is never written; on the copy only a piece's ART changes, a shared part becomes
  *    the copy's own, and picking the original puts back exactly what was there;
+ *  - Apply then Undo leaves every screen and shared part of the game as it was; a node somebody gave
+ *    other art since is left and named, other work on the game stays, and a request that dies half
+ *    way can be repeated;
  *  - the cutout keeps the inside solid and drops the background and a frame's opening, for a render
  *    with a plain background and one already cut out; a rotated region's outline is upright.
  */
@@ -166,23 +169,37 @@ const untouched = JSON.stringify(docs.get('game'));
 const copyBefore = JSON.stringify(docs.get('game-repaint')!.doc);
 const own = new Map<string, { def: ComponentDef; etag: string }>();
 const writes: string[] = [];
+/** Somebody else's save, or a crash, just before the next one lands. */
+let beforeSave: (() => void) | null = null;
 fake('lib/server/editorStorage.ts', {
 	loadDocWithEtag: async (_c: string, project: string) => structuredClone(docs.get(project)!),
 	saveDoc: async (_c: string, project: string, doc: LayoutDoc, etag: string) => {
+		beforeSave?.();
+		beforeSave = null;
 		if (docs.get(project)!.etag !== etag) throw new ConflictError(project);
 		writes.push(`doc:${project}`);
 		docs.set(project, { doc, etag: `d${++etags}` });
 	},
 });
 fake('lib/server/componentStorage.ts', {
-	listComponentsWithEtags: async () => [{ def: PLATE, etag: null }],
+	listComponentsWithEtags: async ({ projectKey }: { projectKey: string }) => [
+		own.get(`${projectKey}/plate`) ?? { def: PLATE, etag: null },
+	],
+	deleteComponent: async (id: string, _scope: string, project: string, etag: string) => {
+		const key = `${project}/${id}`;
+		if (own.get(key)?.etag !== etag) throw new ConflictError(key);
+		writes.push(`gone:${key}`);
+		own.delete(key);
+	},
 	loadComponentWithEtag: async (id: string, project: string) =>
 		own.get(`${project}/${id}`) ?? { def: PLATE, etag: 'shared' },
 	saveComponent: async (def: ComponentDef, project: string, etag: string | null) => {
 		const key = `${project}/${def.id}`;
 		if ((own.get(key)?.etag ?? null) !== etag) throw new ConflictError(key);
 		writes.push(`component:${key}`);
-		own.set(key, { def, etag: `c${++etags}` });
+		const saved = `c${++etags}`;
+		own.set(key, { def, etag: saved });
+		return { version: 1, etag: saved };
 	},
 });
 fake('lib/server/componentDefaultsStorage.ts', {
@@ -256,6 +273,7 @@ fake('lib/server/director/atlasJobs.ts', {
 
 const server = await import(src('lib/server/director/repaintPaint.ts'));
 const repaint = await import(src('lib/server/director/repaint.ts'));
+const onGame = await import(src('lib/server/director/repaintApply.ts'));
 const pixels = await import(src('lib/server/director/repaintPixels.ts'));
 
 const refused = async (run: () => Promise<unknown>): Promise<unknown> => {
@@ -628,6 +646,118 @@ check(
 	'...and its node draws the new picture',
 	nodeOf('game-repaint', 'edge').region !== undefined,
 	true,
+);
+
+// ── On the original game ─────────────────────────────────────────────────────
+const { source } = scope;
+const gameNow = () =>
+	sorted([docs.get('game')!.doc.scenes, own.get('game/plate')?.def.root ?? PLATE.root]);
+const gameBefore = gameNow();
+const record = async () =>
+	JSON.parse(new TextDecoder().decode(R2.get('acme/game/director/repaint-applied.json')!.body));
+const edit = (id: string, change: Record<string, unknown>) => {
+	const held = docs.get('game')!;
+	const doc = structuredClone(held.doc);
+	Object.assign(
+		doc.scenes[0].nodes.find((n) => n.id === id)!,
+		change,
+	);
+	docs.set('game', { doc, etag: `d${++etags}` });
+};
+
+check(
+	'nothing to undo before an Apply',
+	await refused(() => onGame.undoRepaint(scope.user, source)),
+	'not_applied',
+);
+for (const id of [frame, back]) await server.pickTry(scope, id, paint.tries[id][0].id);
+let result = await onGame.applyRepaint(scope);
+const applied = nodeOf('game', 'panel');
+check(
+	'Apply puts the picks on the game, from an atlas of its own, and makes a shared part its own',
+	[
+		result.left,
+		result.applied.shown.length,
+		applied.kind,
+		/^acme\/game\/manifests\/ui_repaint_[0-9a-f]{12}\.json$/.test(String(applied.assetKey)),
+		R2.has(String(applied.assetKey)),
+		applied.listeners,
+		own.get('game/plate')?.def.root.children[0].kind,
+	],
+	[[], 4, 'sprite', true, true, [{ on: 'tap', action: 'buy' }], 'sprite'],
+);
+let before = writes.length;
+await onGame.applyRepaint(scope);
+check('applying again writes no screen and no part', writes.length, before);
+await server.pickTry(scope, frame, null);
+await server.pickTry(scope, frame, paint.tries[frame][0].id);
+check(
+	'the tab still knows the pieces of an applied game',
+	[
+		(await loadPaint()).picks[frame],
+		String((nodeOf('game-repaint', 'b2').params as Record<string, unknown>).art).split('::')[0],
+	],
+	[paint.tries[frame][0].id, 'acme/game_repaint/manifests/ui_repaint.json'],
+);
+await onGame.undoRepaint(scope.user, source);
+check('Apply then Undo leaves the game as it was', gameNow(), gameBefore);
+check('...the shared part included', own.has('game/plate'), false);
+
+await server.pickTry(scope, frame, null);
+await onGame.applyRepaint(scope);
+check(
+	'a piece put back on the copy keeps the game’s own art',
+	nodeOf('game', 'frame').region,
+	'frame',
+);
+await server.pickTry(scope, frame, paint.tries[frame][0].id);
+await onGame.applyRepaint(scope);
+check(
+	'a later Apply brings the game up to date',
+	nodeOf('game', 'frame').region === 'frame',
+	false,
+);
+
+edit('panel', { x: 77 });
+edit('frame', { region: 'mine' });
+result = await onGame.undoRepaint(scope.user, source);
+check(
+	'Undo keeps a move, leaves art somebody chose since, and names it',
+	[
+		nodeOf('game', 'panel').kind,
+		nodeOf('game', 'panel').x,
+		nodeOf('game', 'frame').region,
+		result.left.length,
+		(await record()).owners,
+	],
+	['rect', 77, 'mine', 1, {}],
+);
+edit('panel', { x: 10 });
+edit('frame', { region: 'frame', assetKey: 'acme/game/manifests/ui.json' });
+check('...so only that differs', gameNow(), gameBefore);
+
+beforeSave = () => edit('panel', { y: 99 });
+await onGame.applyRepaint(scope);
+check(
+	'a save that lands in between is kept, and the art goes on over it',
+	[nodeOf('game', 'panel').y, nodeOf('game', 'panel').kind],
+	[99, 'sprite'],
+);
+edit('panel', { y: 20 });
+await onGame.undoRepaint(scope.user, source);
+check('...and Undo is still exact', gameNow(), gameBefore);
+
+beforeSave = () => {
+	throw new Error('the server stopped');
+};
+await refused(() => onGame.applyRepaint(scope));
+check(
+	'an Apply that died half way can be undone',
+	[
+		await refused(() => onGame.undoRepaint(scope.user, source)),
+		sorted(docs.get('game')!.doc.scenes),
+	],
+	['done', sorted(JSON.parse(untouched).doc.scenes)],
 );
 
 artAllowed = false;

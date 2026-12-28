@@ -16,6 +16,7 @@ import {
 	type RepaintModel,
 	type RepaintPiece,
 } from '$lib/repaint';
+import { shownPictures } from '$lib/repaintApply';
 import { dressComponent, dressScenes, dressedComponents, type DressInput } from '$lib/repaintDress';
 import {
 	MAX_PAID_PICTURES,
@@ -23,7 +24,6 @@ import {
 	TRIES_PER_PAINT,
 	emptyRepaintPaint,
 	paintingNow,
-	pickOf,
 	recipeOf,
 	triesOf,
 	type RepaintBatch,
@@ -33,7 +33,7 @@ import {
 	type RepaintTry,
 } from '$lib/repaintPaint';
 import { keyComponentDefaultsById, listComponentDefaults } from '../componentDefaultsStorage';
-import { listComponentsWithEtags, loadComponentWithEtag, saveComponent } from '../componentStorage';
+import { loadComponentWithEtag, saveComponent } from '../componentStorage';
 import { loadRegionSet, type EditorRegionSet } from '../editorRegions';
 import { loadDocWithEtag, saveDoc } from '../editorStorage';
 import { isProjectArtAllowed } from '../projectArtScope';
@@ -53,6 +53,7 @@ import { atlasFetch, manifestFile, type AtlasCaller } from './atlasClient';
 import { JOB_REF, isTerminal, readJobView, type JobView } from './atlasJobs';
 import { directorPrefix } from './mockups';
 import { loadRepaintDoc, readRepaintStyle } from './repaint';
+import { readOriginal } from './repaintOriginal';
 import {
 	RENDER_FILL,
 	RENDER_PX,
@@ -89,7 +90,7 @@ export interface RepaintScope {
 	readStatic: (path: string) => Promise<Uint8Array | null>;
 }
 
-const CAS_ATTEMPTS = 6;
+export const CAS_ATTEMPTS = 6;
 const KEPT_BATCHES = 20;
 const KEPT_TRIES = 12;
 /** Cut out and stored per request; the page asks again while a paint runs. */
@@ -110,9 +111,9 @@ const tryKey = (c: string, p: string, id: string) =>
 export const repaintArtKey = (c: string, p: string) => `${SUB.manifests(c, p)}/${ART_ATLAS}.json`;
 const outlineRef = (region: string) => `refs/repaint/${region}.png`;
 const batchAtlas = (id: string) => `ui_repaint_${id}`;
-const root = (s: RepaintScope['copy']) => `${projectPrefix(s.clientKey, s.projectKey)}/`;
+export const root = (s: RepaintScope['copy']) => `${projectPrefix(s.clientKey, s.projectKey)}/`;
 /** An element's name on the art page: stable, so a new pick redraws the page and no node. */
-const artRegion = (element: string) =>
+export const artRegion = (element: string) =>
 	`ui_${createHash('sha256').update(element).digest('hex').slice(0, 12)}`;
 
 // ── The record ───────────────────────────────────────────────────────────────
@@ -178,23 +179,24 @@ export async function readTry(scope: RepaintScope['copy'], id: string): Promise<
 
 // ── The game's pieces ────────────────────────────────────────────────────────
 
-/** The original game's screens, components and pieces, as the tab shows them. */
-async function readGame({ source }: RepaintScope) {
+/** The original game's screens, components and pieces, as the tab shows them: a repaint already
+ *  applied to it is read past, so its pieces stay the ones that were painted. */
+export async function readGame({ source }: Pick<RepaintScope, 'source'>) {
 	const { clientKey, projectKey } = source;
 	const kind = await projectGameType(projectKey);
-	const [{ doc }, entries, defaults] = await Promise.all([
-		loadDocWithEtag(clientKey, projectKey, kind),
-		listComponentsWithEtags({ projectKey }),
+	const [original, defaults] = await Promise.all([
+		readOriginal(clientKey, projectKey, kind),
 		listComponentDefaults(projectKey),
 	]);
-	const components = new Map(entries.map((e) => [e.def.id, e.def]));
+	const components = new Map(original.components.map((c) => [c.def.id, c.def]));
+	const { scenes } = original.doc;
 	const model = buildRepaintModel({
-		scenes: doc.scenes,
+		scenes,
 		components,
 		componentDefaults: keyComponentDefaultsById(defaults, [...components.keys()]),
 		root: root(source),
 	});
-	return { kind, scenes: doc.scenes, components, model };
+	return { ...original, kind, scenes, parts: original.components, components, model };
 }
 
 const biggest = (model: RepaintModel, element: RepaintElement): RepaintPiece =>
@@ -630,6 +632,47 @@ export async function pickTry(
 
 // ── Putting it on the copy ───────────────────────────────────────────────────
 
+/** The picks on one page, as an atlas of `project`. Nothing is stored. */
+export async function artPage(
+	scope: RepaintScope,
+	project: RepaintScope['copy'],
+	shown: readonly [string, string][],
+): Promise<{ png: Uint8Array; pageKey: string; manifest: string; hash: string }> {
+	const pieces = await Promise.all(
+		shown.map(async ([element, id]) => {
+			const png = await readTry(scope.copy, id);
+			if (!png) throw new RunError(404, 'no_try', 'A painted picture is gone. Paint it again.');
+			const { width, height } = await sharp(png).metadata();
+			return { name: artRegion(element), png, width, height };
+		}),
+	);
+	const page = await packPage(pieces);
+	if (!page) {
+		throw new RunError(
+			409,
+			'page_full',
+			'The new art does not fit on one page. Put some pieces back to the original.',
+		);
+	}
+	const hash = createHash('sha256').update(page.png).digest('hex').slice(0, 12);
+	const file = `${ART_ATLAS}_${hash}.png`;
+	const pageKey = `${SUB.atlas(project.clientKey, project.projectKey)}/${file}`;
+	const manifest = JSON.stringify(
+		{
+			atlas: {
+				source_image: file,
+				source_image_path: pageKey,
+				width: page.width,
+				height: page.height,
+			},
+			regions: page.regions,
+		},
+		null,
+		2,
+	);
+	return { png: page.png, pageKey, manifest, hash };
+}
+
 /** Make the copy show the picks: the art page first, then the components and screens that draw it. */
 export async function dressCopy(
 	scope: RepaintScope,
@@ -654,11 +697,7 @@ export async function dressCopy(
 			loadRepaintDoc(clientKey, projectKey),
 		]);
 		const elements = repaintElements(game.model, doc.alone);
-		const shown = [...elements.values()].flatMap((element): [string, string][] => {
-			if (element.reason || doc.elements[element.id]?.leave) return [];
-			const pick = pickOf(paint, game.model, element);
-			return pick ? [[element.id, pick]] : [];
-		});
+		const shown = shownPictures(paint, game.model, doc);
 		const tiles = new Map<string, string>();
 		if (shown.length) {
 			await writeArt(shown, artKey, art?.etag ?? null, art?.text);
@@ -667,9 +706,11 @@ export async function dressCopy(
 			}
 		}
 		// Written down first: a piece that was dressed can always be found and put back.
-		const dressed = [...new Set([...paint.dressed, ...tiles.keys()])];
+		const known = [...new Set([...paint.dressed, ...tiles.keys()])];
+		// A copy made after an Apply starts out with the applied art on it.
+		const dressed = [...new Set([...known, ...(game.applied?.refs ?? [])])];
 		const next =
-			dressed.length === paint.dressed.length
+			known.length === paint.dressed.length
 				? paint
 				: await updatePaint(scope, (p) => {
 						p.dressed = [...new Set([...p.dressed, ...tiles.keys()])];
@@ -690,40 +731,9 @@ export async function dressCopy(
 		etag: string | null,
 		current: string | undefined,
 	): Promise<void> {
-		const pieces = await Promise.all(
-			shown.map(async ([element, id]) => {
-				const png = await readTry(scope.copy, id);
-				if (!png) throw new RunError(404, 'no_try', 'A painted picture is gone. Paint it again.');
-				const { width, height } = await sharp(png).metadata();
-				return { name: artRegion(element), png, width, height };
-			}),
-		);
-		const page = await packPage(pieces);
-		if (!page) {
-			throw new RunError(
-				409,
-				'page_full',
-				'The new art does not fit on one page. Put some pieces back to the original.',
-			);
-		}
-		const hash = createHash('sha256').update(page.png).digest('hex').slice(0, 12);
-		const file = `${ART_ATLAS}_${hash}.png`;
-		const pageKey = `${SUB.atlas(clientKey, projectKey)}/${file}`;
-		const manifest = JSON.stringify(
-			{
-				atlas: {
-					source_image: file,
-					source_image_path: pageKey,
-					width: page.width,
-					height: page.height,
-				},
-				regions: page.regions,
-			},
-			null,
-			2,
-		);
+		const { png, pageKey, manifest } = await artPage(scope, scope.copy, shown);
 		if (manifest === current) return;
-		await putObjectBytes(pageKey, page.png, 'image/png');
+		await putObjectBytes(pageKey, png, 'image/png');
 		await putObjectText(artKey, manifest, 'application/json', precondition(etag));
 		const old = pageOf(current);
 		if (old && old !== pageKey && old.startsWith(`${SUB.atlas(clientKey, projectKey)}/`)) {

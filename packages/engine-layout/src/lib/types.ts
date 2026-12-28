@@ -800,6 +800,9 @@ export interface TextStyle {
 	breakWords?: boolean;
 	lineHeight?: number;
 	letterSpacing?: number;
+	/** How the words between `<a>` and `</a>` in the text differ from the rest: "<a>EPIC</a> PACK".
+	 *  Absent ⇒ the marks are drawn as they are written. */
+	accent?: { fill?: number; fontWeight?: string };
 	/** Outline. Pixi 8 takes a fill+width object. */
 	stroke?: { color: number; width: number };
 	dropShadow?: {

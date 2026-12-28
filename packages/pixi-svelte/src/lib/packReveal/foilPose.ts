@@ -33,7 +33,7 @@ const UPRIGHT: Lean = { rotX: 0, rotY: 0 };
 export function poseFoilCard(
 	card: CardMesh,
 	keys: FoilCardKeys,
-	look: { foil: FoilStyle; tint: number; glow: number },
+	look: { foil: FoilStyle; foilStrength: number; tint: number; glow: number },
 	time: number,
 	lean = UPRIGHT,
 ): void {
@@ -42,7 +42,7 @@ export function poseFoilCard(
 	card.pose.lift = keys.lift;
 	card.setTint(look.tint, keys.tint);
 	card.setGlow(look.glow, keys.glow);
-	card.setFoil(look.foil, keys.foil, keys.glare);
+	card.setFoil(look.foil, keys.foil * look.foilStrength, keys.glare);
 	card.time = time;
 	card.update();
 }

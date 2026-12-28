@@ -5,6 +5,9 @@
 		getHudTextOverride,
 		forwardInstanceParams,
 		boundTextOutline,
+		drawnTextStyle,
+		fillTextParams,
+		type DrawnTextStyle,
 		resolveBoundValue,
 		resolveComponentParams,
 		resolveLayoutInstanceParams,
@@ -247,7 +250,7 @@
 		scene: Scene;
 		chain: LayoutNode[];
 		text: string;
-		style: Partial<LayoutTextStyle> | undefined;
+		style: Partial<DrawnTextStyle> | undefined;
 		/** Effective text-box dims (§text-box model): the node's own `width`/`height` OR a
 		 * `boxWidth`/`boxHeight` param bound on it (the parametric Text Box). Undefined ⇒
 		 * auto-size. `autoFit` shrinks the font to the box height. `padding` insets the text
@@ -311,7 +314,7 @@
 		const value = resolveBoundValue(node.paramBindings, 'text', params);
 		if (typeof value === 'number') return numberFormat.format(value);
 		if (typeof value === 'string') return value;
-		return node.text;
+		return fillTextParams(node.text, params);
 	}
 
 	/** Bound text STYLE overrides (fill/fontSize/fontFamily) for a text node, merged onto
@@ -320,7 +323,7 @@
 	function boundTextStyle(
 		node: Extract<LayoutNode, { kind: 'text' }>,
 		params: Record<string, unknown>,
-	): Partial<LayoutTextStyle> | undefined {
+	): DrawnTextStyle {
 		const fill = resolveBoundValue(node.paramBindings, 'style.fill', params);
 		const fontSize = resolveBoundValue(node.paramBindings, 'style.fontSize', params);
 		const fontFamily = resolveBoundValue(node.paramBindings, 'style.fontFamily', params);
@@ -345,7 +348,11 @@
 		// only read `node.style` by reference before — so a font/size/colour edit was never a tracked
 		// dependency and the overlay never rebuilt. The spread reads every field, making each an
 		// $effect dependency so the edit re-runs `rebuild()`. Mirrors `LayoutNodeView`'s `resolvedStyle`.
-		return { ...resolveOverrideTextStyle(node, layoutType), ...overrides };
+		return drawnTextStyle(
+			{ ...resolveOverrideTextStyle(node, layoutType), ...overrides },
+			node.paramBindings,
+			params,
+		);
 	}
 
 	/** Caption a HUD text bind anchor shows: the resolved `preview.textParam` (decomposed
@@ -606,7 +613,7 @@
 
 	/** Build (or reuse) a regular Text for a web/system-font target. `key` is the unique
 	 * render-position key (the object-map key), not the bare node id. */
-	function buildText(key: string, text: string, style: Partial<TextStyle> | undefined): Text {
+	function buildText(key: string, text: string, style: Partial<DrawnTextStyle> | undefined): Text {
 		const existing = objects.get(key);
 		const obj =
 			existing instanceof Text && !(existing instanceof BitmapText) ? existing : new Text({ text });
@@ -635,6 +642,7 @@
 				distance: s.dropShadow.distance ?? 4,
 			};
 		}
+		if (s.tagStyles) textStyle.tagStyles = s.tagStyles as TextStyle['tagStyles'];
 		obj.style = textStyle;
 		return obj;
 	}

@@ -2420,8 +2420,16 @@ try {
 			}
 			// (Nearby: the bear on its bank is sent to its own device, not to the salmon at the sea.)
 			const bear = b.state.players.get(b.sessionId);
-			const bank = rivers[0].game.online.characters[1].spawns[0];
-			assert.deepEqual([bear.x, bear.y], [bank.x, bank.y], 'the bear is on the room’s bank');
+			// Where that river's own room stands it, not the bank's bare point: about 1 river in 2,000
+			// has a bank within half a bear of the field's edge, and the room moves the bear inside.
+			const bank = createRoomSim(duoGame, { seed: a.state.seed }).join('bear', {
+				character: 'bear',
+			});
+			assert.deepEqual(
+				[bear.x, bear.y],
+				[bank.body.x, bank.body.y],
+				'the bear is on the room’s bank',
+			);
 			await Promise.all([a.leave(), b.leave(), c.leave()]);
 		},
 	);

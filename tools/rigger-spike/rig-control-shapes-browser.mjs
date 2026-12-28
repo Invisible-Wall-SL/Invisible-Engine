@@ -363,7 +363,9 @@ try {
 		const R =
 			(await evaluate('gizmoGeom().ringR / renderer.camera.zoom')) /
 			(await evaluate('window.devicePixelRatio || 1'));
-		await drag({ x: c.x + Math.round(R), y: c.y }, { x: c.x, y: c.y - Math.round(R) }); // a quarter turn up
+		// A quarter turn up, from the ring's foot: the mode bar floats over the top of the stage, and the
+		// ring's side can lie under its buttons, which would take the press.
+		await drag({ x: c.x, y: c.y + Math.round(R) }, { x: c.x + Math.round(R), y: c.y });
 		const key = JSON.parse(
 			await evaluate('JSON.stringify(rawDoc.animations[curAnim].bones.upper_arm_l || null)'),
 		);

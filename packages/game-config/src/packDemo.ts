@@ -1,5 +1,12 @@
-import type { BonusPack, CardRecord, Opening, PackRipBackend, PackTier } from './packContract';
-import type { ResolvedPack } from './packGame';
+import type {
+	BonusPack,
+	CardRecord,
+	Opening,
+	PackContent,
+	PackRipBackend,
+	PackTier,
+} from './packContract';
+import { packCardFacts, type PackCardFacts, type ResolvedPack } from './packGame';
 
 /**
  * A stand-in for the backend, with the rules of the backend brief: every opening draws ONE reward
@@ -28,11 +35,30 @@ export const mockTiers = (pack: ResolvedPack): MockTier[] =>
 		.sort((x, y) => x.price - y.price);
 
 /** A card face from the database. Until it exists: placeholder cards, or ones with no picture. */
-export type CardFace = { id: string; name: string; image: string };
+export type CardFace = PackCardFacts & {
+	id: string;
+	name: string;
+	image: string;
+	/** The one rarity it is dealt at; unset for any. */
+	rarity?: string;
+};
 
-export type Scenario = 'random' | 'single' | 'wild' | 'multi' | 'chain';
+/** The faces of a pack block's own card list. */
+export const packFaces = (pack: ResolvedPack): CardFace[] =>
+	pack.cards.map(({ image = '', ...card }) => ({ ...card, image }));
 
-type Split = { budget: number; card: number; packs: number[] };
+/** What the next packs hold in demo play, as a player picks it: whatever the odds give, or one card
+ *  or several, with or without a mystery pack. */
+export const PACK_DEMO_OPENINGS = ['random', 'card', 'cards', 'cardPack', 'cardsPack'] as const;
+export type PackDemoOpening = (typeof PACK_DEMO_OPENINGS)[number];
+
+export type Scenario = PackDemoOpening | 'single' | 'wild' | 'multi' | 'chain';
+
+/** `count`: how many cards share `card`; unset for as many as the tier holds. */
+type Split = { budget: number; card: number; packs: number[]; count?: number };
+
+/** The fewest cards that are several. */
+const SEVERAL = 3;
 
 /**
  * Card value ÷ the card's share of the tier's price, at or above which the card climbs one more step
@@ -109,12 +135,40 @@ export class MockPackRipBackend implements PackRipBackend {
 			id: `o${++this.serial}`,
 			tierId,
 			budget: split.budget,
-			cards: this.shares(split.card, tier.cards).map((value, _i, all) =>
+			cards: this.shares(split.card, split.count ?? tier.cards).map((value, _i, all) =>
 				this.card(value, tier.price / all.length),
 			),
 			bonusPacks,
 			fromBonusPack: request.fromBonusPack,
 		};
+	}
+
+	/** Each face at each rarity it can have, worth what puts a card of this tier on that step. */
+	async contents(tierId: string): Promise<PackContent[]> {
+		const tier = this.shelf.find((t) => t.id === tierId);
+		if (!tier) throw new Error(`Unknown tier ${tierId}`);
+		const price = tier.price / tier.cards;
+		const cents = (value: number) => Math.round(value * 100) / 100;
+		return this.rarities.flatMap((rarity, i) => {
+			const min = i ? cents(this.steps[i - 1] * price) : 0.05;
+			const next = i < this.steps.length ? cents(this.steps[i] * price - 0.05) : tier.max;
+			if (min > tier.max) return [];
+			return this.facesOf(rarity).map((face) => ({
+				...packCardFacts(face),
+				id: `${face.id}-${rarity}`,
+				name: face.name,
+				image: face.image,
+				rarity,
+				min,
+				max: Math.max(min, Math.min(next, tier.max)),
+			}));
+		});
+	}
+
+	/** The faces a rarity can show: its own and the ones of any, or all of them when it has none. */
+	private facesOf(rarity: string): CardFace[] {
+		const own = this.faces.filter((face) => !face.rarity || face.rarity === rarity);
+		return own.length ? own : this.faces;
 	}
 
 	/** `total` in up to `count` parts of at least a cent each, some much larger than others. */
@@ -129,12 +183,15 @@ export class MockPackRipBackend implements PackRipBackend {
 	}
 
 	private card(value: number, price: number): CardRecord {
-		const face = this.faces[Math.floor(this.random() * this.faces.length)];
+		const rarity = this.rarityFor(value, price);
+		const faces = this.facesOf(rarity);
+		const face = faces[Math.floor(this.random() * faces.length)];
 		return {
+			...packCardFacts(face),
 			id: `${face.id}-${++this.serial}`,
 			name: face.name,
 			image: face.image,
-			rarity: this.rarityFor(value, price),
+			rarity,
 			value,
 		};
 	}
@@ -170,16 +227,9 @@ export class MockPackRipBackend implements PackRipBackend {
 	private split(tier: MockTier, bonus: boolean): Split {
 		const preset = this.preset(tier, bonus);
 		if (preset) return preset;
-		const total = this.weights.reduce((sum, w) => sum + w, 0);
-		let x = this.random() * total;
-		let budget = tier.max;
-		for (let i = 0; i < this.weights.length; i++) {
-			x -= this.weights[i];
-			if (x < 0) {
-				budget = tier.values[i];
-				break;
-			}
-		}
+		const budget = this.draw(tier);
+		const picked = bonus ? undefined : this.picked(tier, budget);
+		if (picked) return picked;
 		const packs: number[] = [];
 		let remaining = budget;
 		const eligible = () =>
@@ -194,6 +244,32 @@ export class MockPackRipBackend implements PackRipBackend {
 				if (this.random() >= 0.5) break;
 			}
 		return { budget, card: remaining, packs };
+	}
+
+	/** One reward off the tier's ladder, at the demo's odds. */
+	private draw(tier: MockTier): number {
+		const total = this.weights.reduce((sum, w) => sum + w, 0);
+		let x = this.random() * total;
+		for (let i = 0; i < this.weights.length; i++) {
+			x -= this.weights[i];
+			if (x < 0) return tier.values[i];
+		}
+		return tier.max;
+	}
+
+	/** What the player picked: `worth` in one card or several, and a pack one tier up on top. */
+	private picked(tier: MockTier, worth: number): Split | undefined {
+		const s = this.scenario;
+		const one = s === 'card' || s === 'cardPack';
+		if (!one && s !== 'cards' && s !== 'cardsPack') return undefined;
+		const next = this.shelf[this.shelf.indexOf(tier) + 1] ?? tier;
+		const packs = s === 'cardPack' || s === 'cardsPack' ? [next.price] : [];
+		return {
+			budget: packs.reduce((sum, price) => sum + price, worth),
+			card: worth,
+			packs,
+			count: one ? 1 : Math.max(SEVERAL, tier.cards),
+		};
 	}
 
 	private preset(tier: MockTier, bonus: boolean): Split | undefined {

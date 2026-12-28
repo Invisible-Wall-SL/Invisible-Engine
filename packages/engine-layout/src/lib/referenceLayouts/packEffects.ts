@@ -3,13 +3,12 @@ import type { EffectDoc, EmitterConfigV3, EmitterLayer } from 'engine-fx';
 /**
  * The pack starter's particle effects, over its own sheet of four white pictures (`glow`, `spark`,
  * `star`, `shard`; `scripts/pack-starter/make-files.mjs`). Each is one burst fired by the timeline
- * cue of its own name, or runs for as long as its node is shown (`slice`, `halo`), and takes its
+ * cue of its own name, or runs for as long as its node is shown (`slice`), and takes its
  * colour from where it is placed: the pack's light, or the card's rarity. A new pack project owns them, so an author edits them in Invisible FX.
  */
 export const PACK_EFFECTS = {
 	tear: 'pack_tear',
 	slice: 'pack_slice',
-	halo: 'pack_halo',
 	tease: 'card_tease',
 	reveal: 'card_reveal',
 	best: 'card_best',
@@ -229,27 +228,6 @@ export const packStarterEffects = (assetKey: string): EffectDoc[] => {
 				fall: 1100,
 				pointed: true,
 				from: { circle: 6 },
-				light: true,
-				steady: true,
-			},
-		}),
-		effect(PACK_EFFECTS.halo, 'Shop halo', {
-			glow: {
-				picture: 'glow',
-				count: 1,
-				over: 0.9,
-				life: [2.7, 2.7],
-				alpha: [
-					[0, 0],
-					[0.5, 0.4],
-					[1, 0],
-				],
-				scale: [
-					[0, 9],
-					[0.5, 10.5],
-					[1, 9],
-				],
-				from: { width: 1, height: 1 },
 				light: true,
 				steady: true,
 			},

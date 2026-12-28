@@ -1,9 +1,13 @@
 import {
 	CODED_PART_PARAMS,
 	foilCardKeys,
+	foilCardShape,
+	foilLightKeys,
 	foilPackKeys,
+	foilPackShape,
 	parseScopedFrameRef,
 	readFoilCardLook,
+	readFoilLightLook,
 	readFoilPackLook,
 	type LayoutNode,
 } from 'engine-layout';
@@ -13,7 +17,7 @@ import type { EditorRegion, RegionSet } from './editorRegions.client';
 import { regionCanvas } from './regionCrop';
 
 /**
- * The Foil Card and Foil Pack on the editor's stage (`docs/design/pack-template.md` S1): the game's own
+ * The Foil Card, Foil Pack and Foil Light on the editor's stage (`docs/design/pack-template.md` S1): the game's own
  * meshes, posed by the same functions the game's coded parts use, so what a timeline keys is what the
  * game shows. `EditorEffectLayer` places and ticks them beside the particle effects.
  */
@@ -36,12 +40,14 @@ export const isFoilNode = (node: LayoutNode): boolean =>
 /** What the mesh is made from and keeps for life: another key means another mesh. */
 export function foilKey(node: LayoutNode, params: FoilParams): string {
 	const param = (key: string) => params[key];
-	if (node.bind?.component === 'FoilCardPart') {
-		const { frontImage, backImage, foilMaskImage, width, height, radius } = readFoilCardLook(param);
-		return JSON.stringify(['card', frontImage, backImage, foilMaskImage, width, height, radius]);
+	switch (node.bind?.component) {
+		case 'FoilCardPart':
+			return `card ${foilCardShape(readFoilCardLook(param))}`;
+		case 'FoilLightPart':
+			return `light ${readFoilLightLook(param).size}`;
+		default:
+			return `pack ${foilPackShape(readFoilPackLook(param))}`;
 	}
-	const { packImage, width, height } = readFoilPackLook(param);
-	return JSON.stringify(['pack', packImage, width, height]);
 }
 
 export async function buildFoil(
@@ -70,20 +76,21 @@ export async function buildFoil(
 	};
 	const param = (key: string) => params[key];
 	const destroy = (mesh: Container) => () => {
-		if (!mesh.destroyed) mesh.destroy();
+		if (!mesh.destroyed) mesh.destroy({ children: true });
 		for (const texture of made) texture.destroy(true);
 	};
 
 	if (node.bind?.component === 'FoilCardPart') {
-		const { frontImage, backImage, foilMaskImage, width, height, radius } = readFoilCardLook(param);
+		const { frontImage, name, backImage, foilMaskImage, width, height, radius } =
+			readFoilCardLook(param);
 		const [front, back, foilMask] = await Promise.all([
 			picture(frontImage),
 			picture(backImage),
 			picture(foilMaskImage),
 		]);
 		const mesh = new art.CardMesh({
-			front: front ?? standIn(art.placeholderFront(width, height, '')),
-			back: back ?? standIn(art.placeholderBack(width, height)),
+			front: front ?? standIn(art.printedFront(name)),
+			back: back ?? standIn(art.printedBack()),
 			foilMask,
 			width,
 			height,
@@ -101,8 +108,18 @@ export async function buildFoil(
 			destroy: destroy(mesh),
 		};
 	}
-	const { packImage, width, height } = readFoilPackLook(param);
-	const wrapper = (await picture(packImage)) ?? standIn(art.placeholderPack(width, height));
+	if (node.bind?.component === 'FoilLightPart') {
+		const mesh = new art.PackLight(readFoilLightLook(param).size);
+		return {
+			mesh,
+			pose: (driven, now, time) =>
+				mesh.pose(foilLightKeys(driven), readFoilLightLook((key) => now[key]).light, time),
+			destroy: destroy(mesh),
+		};
+	}
+	const printed = readFoilPackLook(param);
+	const { packImage, width, height } = printed;
+	const wrapper = (await picture(packImage)) ?? standIn(art.printedPack(printed));
 	const mesh = new art.PackMesh({ art: wrapper, width, height });
 	return {
 		mesh,

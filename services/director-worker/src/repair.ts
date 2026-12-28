@@ -76,6 +76,7 @@ export const PIPELINE_AREAS = [
 	'cards',
 	'characters',
 	'componentEditor',
+	'board',
 	'director',
 	'flipbook',
 	'flow',

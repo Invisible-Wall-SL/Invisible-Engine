@@ -396,6 +396,7 @@
 	import LettersStrip from './LettersStrip.svelte';
 	import HoldAndWinWheelPart from './HoldAndWinWheelPart.svelte';
 	import FoilCardPart from './FoilCardPart.svelte';
+	import FoilLightPart from './FoilLightPart.svelte';
 	import FoilPackPart from './FoilPackPart.svelte';
 	import PackRevealPart from './PackRevealPart.svelte';
 	import RespinCellTiles from './RespinCellTiles.svelte';
@@ -680,6 +681,7 @@
 		CellTilePart,
 		HoldAndWinWheelPart,
 		FoilCardPart,
+		FoilLightPart,
 		FoilPackPart,
 		PackRevealPart,
 		RespinCellTiles,
@@ -766,8 +768,9 @@
 	registerFontCatalog(mergeBakedFontCatalog(builtinFonts, bakedFontCatalog()));
 	// Load any baked WEB fonts (FontFace) so a `<Text>` renders the real face. The
 	// src base is the default `assets/` for baked/dev (parity); in live runtime mode
-	// it's the launcher's absolute `/api/deploy` base so cross-origin fonts resolve.
-	void registerBakedWebFonts(bakedFontCatalog(), bakedFontSrcBase());
+	// it's the launcher's absolute `/api/deploy` base so cross-origin fonts resolve. The
+	// app waits for them before it draws (`InitialiseApplication`).
+	stateApp.fontsReady = registerBakedWebFonts(bakedFontCatalog(), bakedFontSrcBase());
 	// Build-time freeze: register any custom/edited ComponentDefs baked into the
 	// bundle AFTER the built-ins, so a baked def (e.g. a customized `button` with an
 	// author-added background node) shadows the coded one. No-op when not baked

@@ -23,7 +23,7 @@ import {
 import { kindCapabilities, type KindCapabilityConfig } from './kindCapabilities';
 import { POT_SKIN_PARAMS } from './potSkin';
 import { WHEEL_SKIN_PARAMS } from './wheelSkin';
-import { FOIL_CARD_PARAMS, FOIL_PACK_PARAMS } from './foilLook';
+import { FOIL_CARD_PARAMS, FOIL_LIGHT_PARAMS, FOIL_PACK_PARAMS } from './foilLook';
 import { PACK_REVEAL_DEFAULTS, PACK_REVEAL_PARAMS } from './packRevealLook';
 import {
 	SM_ANY_STATE,
@@ -3354,6 +3354,24 @@ export const FOIL_PACK_DEF: ComponentDef = {
 	params: FOIL_PACK_PARAMS,
 };
 
+/** THE FOIL LIGHT (`docs/design/pack-template.md` S1): the rays and halo behind a pack or a card, lit
+ *  by `FOIL_LIGHT_KEYS`. */
+export const FOIL_LIGHT_DEF: ComponentDef = {
+	id: 'foilLight',
+	name: 'Foil Light',
+	version: 1,
+	scope: 'shared',
+	category: 'overlay',
+	root: {
+		id: 'foilLight-root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [codedPart('foilLight-light', 'Light', 'FoilLightPart', 600, 600)],
+	},
+	params: FOIL_LIGHT_PARAMS,
+};
+
 /** The coded wheel's radius (`HoldAndWinWheelPart`'s default), what the Prize Wheel is drawn at. */
 const WHEEL_RADIUS = 220;
 const WHEEL_SIZE = WHEEL_RADIUS * 2;
@@ -4632,6 +4650,7 @@ export const RUNTIME_BUILTIN_COMPONENTS: ComponentDef[] = [
 	PACK_REVEAL_DEF,
 	FOIL_CARD_DEF,
 	FOIL_PACK_DEF,
+	FOIL_LIGHT_DEF,
 ];
 
 /** Every built-in component def a layout doc can place (what a publish bakes copies of); the

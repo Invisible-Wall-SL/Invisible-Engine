@@ -117,6 +117,7 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-28 — **Concept Board pictures in the R2 picker.** Invisible Concept Board sends a picture to `input/refs/board/`; the picker pulls that folder before it lists it for `style_ref` and `shape_ref`, the way it already did for pose pictures (`_pull_refs_folder`). Gate: `test_board_refs.py`. See [status/concept-board](concept-board.md).
 - 2026-12-28 — **interface pieces in a style, on Qwen or on GPT Image** (Director
   [ADR-0016](../director/DECISIONS/0016-repaint-runs.md) section 3). Two draft blueprints ship with the
   tool: `qwen_ui_piece` (the pose graph with other pictures and words) and `gpt_ui_piece`. The second

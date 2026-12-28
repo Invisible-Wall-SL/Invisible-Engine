@@ -13,6 +13,7 @@
 		"characters": ["arcade-games"],
 		"models": ["launcher-studio", "games-3d"],
 		"poser": ["launcher-studio", "games-3d"],
+		"board": ["launcher-studio"],
 		"cards": ["card-games"],
 		"editor": ["invisible-components"],
 		"ftpBrowser": ["invisible-ftp-browser"],

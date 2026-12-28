@@ -1904,6 +1904,11 @@ def comfy_upload_image(filename: str, data: bytes) -> str:
 # (`<client>/<project>/input/refs/poses/<pose id>.png` in R2).
 POSE_REF_FOLDER = "refs/poses"
 
+# Where Invisible Concept Board puts a picture sent to this tool, INPUT_DIR-relative
+# (`<client>/<project>/input/refs/board/<name>` in R2). A region takes one as its
+# style_ref or shape_ref like any other reference.
+BOARD_REF_FOLDER = "refs/board"
+
 
 def _is_pose_ref(relpath: str) -> bool:
     rel = str(relpath).replace("\\", "/")

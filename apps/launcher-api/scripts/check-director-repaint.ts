@@ -61,8 +61,51 @@ const refusal = (model: RepaintModel, label: string) =>
 const pack = buildRepaintModel(starter('pack', PACK_STARTER_COMPONENTS));
 const slot = buildRepaintModel(starter('lines'));
 check('a pack game: its paintable pieces', paintable(pack), [
+	'Back',
+	'Bottom',
+	'Button · Face',
+	'Buy button · Cost chip',
+	'Buy button · Glow',
+	'Buy button · Sheen',
+	'Card a pack can hold · Edge',
+	'Card mark · Empty',
+	'Card mark · Full',
+	'Card up close · Glow',
+	'Card value · Box',
+	'Collected card · Edge',
+	'Collected card · Glow',
+	'Collection button · Face',
+	'Collection button · Icon',
+	'Collection drawer · Card value',
+	'Collection drawer · Packs opened',
+	'Collection drawer · Panel',
+	'Collection drawer · Spent',
+	'Game name · Emblem',
+	'Header button · Face',
+	'Hint · Pill',
 	'Loading Bar · Progress bar',
-	'Pack button · Face',
+	'Menu choice · Chosen',
+	'Menu choice · Face',
+	'Menu panel · Face',
+	'Rip another button · Cost chip',
+	'Rip another button · Glow',
+	'Rip another button · Sheen',
+	'Round',
+	'Round button · Face',
+	'Round button · Icon',
+	'Skip button · Face',
+	'Skip button · Icon',
+	'Sound switch · Face',
+	'Sound switch · Icon',
+	'Sound switch · Off',
+	'Sound switch · On',
+	'Tier · Glow',
+	'Tiers bar',
+	'Top',
+	'Turbo switch · Face',
+	'Turbo switch · Icon',
+	'Turbo switch · Off',
+	'Turbo switch · On',
 ]);
 check('a slot: its paintable pieces', paintable(slot), [
 	'Board frame background',
@@ -81,8 +124,8 @@ check(
 check(
 	'words, a touch area, config art and coded parts are refused by their own reason',
 	[
-		refusal(pack, 'CHOOSE A PACK'),
-		refusal(pack, 'Pack button · Hit'),
+		refusal(pack, 'Buy button · RIP PACK'),
+		refusal(pack, 'Buy button · Hit'),
 		refusal(pack, 'Shop pack · Pack'),
 		refusal(slot, 'Logo'),
 	],
@@ -93,8 +136,8 @@ check(
 		'The game’s code draws this part.',
 	],
 );
-const face = [...pack.pieces.values()].find((p) => p.label === 'Pack button · Face')!;
-check('a shared part is one piece, however often it is placed', face.uses, 4);
+const face = [...pack.pieces.values()].find((p) => p.label === 'Button · Face')!;
+check('a shared part is one piece, however often it is placed', face.uses, 6);
 check(
 	'a click on a placed button reaches its face',
 	[...pack.reach].some(([node, refs]) => node.startsWith('screen:') && refs.includes(face.ref)),

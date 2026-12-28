@@ -55,6 +55,31 @@ export type PackTierDef = {
 	cards?: number;
 };
 
+/** What a collector wants to know of a card besides its name, rarity and worth, as it is written on
+ *  the page. Every one is optional. */
+export const PACK_CARD_FACTS = [
+	'game',
+	'set',
+	'number',
+	'year',
+	'language',
+	'finish',
+	'condition',
+	'artist',
+] as const;
+
+export type PackCardFacts = Partial<Record<(typeof PACK_CARD_FACTS)[number], string>>;
+
+/** One card of the demo's card list: what a pack holds until the game server's card database does. */
+export type PackCardDef = PackCardFacts & {
+	id: string;
+	name: string;
+	/** The face: an atlas region (`<sheet>::<region>`) or a URL. Unset ⇒ a blank card with its name. */
+	image?: string;
+	/** The one rarity it is dealt at. Unset ⇒ any. */
+	rarity?: string;
+};
+
 export const PACK_COLOR_KEYS = [
 	'background',
 	'panel',
@@ -104,6 +129,8 @@ export type PackBlock = {
 	words?: Partial<PackWords>;
 	/** How an opening plays. Unset ⇒ the "Slice and rise" preset. */
 	reveal?: PackReveal;
+	/** Demo play only: the cards packs hold. Unset ⇒ a blank card per rarity. */
+	cards?: PackCardDef[];
 	/** Demo play only: the chance (any positive scale) of each entry of a tier's `rewards`. */
 	demoWeights?: number[];
 };
@@ -123,6 +150,7 @@ export type ResolvedPack = {
 	rarities: PackRarity[];
 	words: PackWords;
 	reveal: ResolvedPackReveal;
+	cards: PackCardDef[];
 	demoWeights: number[];
 };
 
@@ -134,6 +162,7 @@ export const PACK_LIMITS = Object.freeze({
 	rarities: 8,
 	rewards: 12,
 	cards: 10,
+	cardList: 200,
 	text: 80,
 	id: 32,
 });
@@ -222,6 +251,7 @@ export const PACK_DEFAULTS: Readonly<ResolvedPack> = Object.freeze<ResolvedPack>
 		collection: 'Collection',
 	},
 	reveal: resolvePackReveal(undefined, []),
+	cards: [],
 	demoWeights: [45, 30, 15, 7, 2.8, 0.2],
 });
 
@@ -295,6 +325,32 @@ const normalizeRarity = (raw: unknown): PackRarity | undefined => {
 	};
 };
 
+/** The facts `raw` states, and nothing else of it. */
+export const packCardFacts = (raw: Partial<Record<string, unknown>>): PackCardFacts => {
+	const facts: PackCardFacts = {};
+	for (const key of PACK_CARD_FACTS) {
+		// A year may come as a number.
+		const fact = text(typeof raw[key] === 'number' ? String(raw[key]) : raw[key]);
+		if (fact) facts[key] = fact;
+	}
+	return facts;
+};
+
+const normalizeCard = (raw: unknown): PackCardDef | undefined => {
+	if (!isObject(raw)) return undefined;
+	const cardId = id(raw.id);
+	if (!cardId) return undefined;
+	const image = text(raw.image, 2048);
+	const rarity = id(raw.rarity);
+	return {
+		id: cardId,
+		name: text(raw.name) ?? cardId,
+		...(image ? { image } : {}),
+		...(rarity ? { rarity } : {}),
+		...packCardFacts(raw),
+	};
+};
+
 /** A list of entries with ids: unreadable entries are dropped and a repeated id keeps the first. */
 const listOf = <T extends { id: string }>(
 	raw: unknown,
@@ -365,6 +421,9 @@ export function normalizePack(raw: unknown): PackBlock | undefined {
 	const reveal = normalizePackReveal(raw.reveal, ladder);
 	if (reveal) block.reveal = reveal;
 
+	const cards = listOf(raw.cards, normalizeCard, PACK_LIMITS.cardList);
+	if (cards.length) block.cards = cards;
+
 	const demoWeights = positives(raw.demoWeights, PACK_LIMITS.rewards);
 	if (demoWeights && !same(demoWeights, d.demoWeights)) block.demoWeights = demoWeights;
 
@@ -405,6 +464,7 @@ export function packDraft(block: PackBlock | null | undefined): Required<PackBlo
 		rarities: (b.rarities ?? d.rarities).map((r) => ({ ...r })),
 		words: { ...d.words, ...b.words },
 		reveal: b.reveal ?? {},
+		cards: (b.cards ?? d.cards).map((card) => ({ ...card })),
 		demoWeights: [...(b.demoWeights ?? d.demoWeights)],
 	};
 }
@@ -437,6 +497,9 @@ export function resolvePack(block: PackBlock | null | undefined): ResolvedPack {
 			b.reveal,
 			rarities.map((r) => r.id),
 		),
+		cards: b.cards
+			? b.cards.map((card) => ({ ...card }))
+			: rarities.map((_rarity, i) => ({ id: `card${i + 1}`, name: `Card ${i + 1}` })),
 		demoWeights,
 	};
 }
@@ -574,7 +637,37 @@ export function validatePack(raw: unknown, path = 'pack'): GameConfigIssue[] {
 	const rarityIds = (Array.isArray(raw.rarities) ? raw.rarities : PACK_DEFAULTS.rarities).flatMap(
 		(r) => (isObject(r) && typeof r.id === 'string' ? [r.id] : []),
 	);
+	if (raw.cards !== undefined) {
+		const cards = Array.isArray(raw.cards) ? raw.cards : [];
+		if (cards.length > PACK_LIMITS.cardList)
+			error('cards', `At most ${PACK_LIMITS.cardList} cards.`);
+		const ids: string[] = [];
+		cards.forEach((card, i) => {
+			const at = `cards.${i}`;
+			if (!isObject(card)) return error(at, 'A card must be an object.');
+			if (!id(card.id))
+				error(`${at}.id`, 'A card id is lower-case letters, digits, - and _, e.g. "dragon".');
+			else ids.push(id(card.id)!);
+			if (!text(card.name)) error(`${at}.name`, 'A card needs a name.');
+			if (card.rarity !== undefined && !rarityIds.some((r) => r === card.rarity))
+				error(`${at}.rarity`, `No rarity is called "${String(card.rarity)}".`);
+		});
+		for (const dup of duplicates(ids)) error('cards', `Two cards share the id "${dup}".`);
+	}
 	issues.push(...validatePackReveal(raw.reveal, `${path}.reveal`, rarityIds));
 
 	return issues;
+}
+
+const ART_REF = /^(.+)::([^:]+)$/;
+
+/** Every atlas region a pack block's pictures name, as the sheet and the frame, so an export ships
+ *  them though no screen places them. A URL is the server's own to serve. */
+export function packArtRefs(doc: { pack?: PackBlock }): { assetKey: string; region: string }[] {
+	const { cards = [], tiers = [], cardBack, mysteryPackArt } = doc.pack ?? {};
+	const refs = [...cards.map((c) => c.image), ...tiers.map((t) => t.art), cardBack, mysteryPackArt];
+	return refs.flatMap((ref) => {
+		const [, assetKey, region] = ART_REF.exec(ref ?? '') ?? [];
+		return assetKey && region ? [{ assetKey, region }] : [];
+	});
 }

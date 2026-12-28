@@ -11,6 +11,7 @@ import {
 	LOADING_BAR_DEF,
 	LOADING_INTRO_DEF,
 	FOIL_CARD_DEF,
+	FOIL_LIGHT_DEF,
 	FOIL_PACK_DEF,
 	PACK_REVEAL_DEF,
 	TAP_TO_CONTINUE_DEF,
@@ -41,6 +42,7 @@ export const GAME_BUILTIN_DEFS: Record<string, ComponentDef> = {
 	[PACK_REVEAL_DEF.id]: PACK_REVEAL_DEF,
 	[FOIL_CARD_DEF.id]: FOIL_CARD_DEF,
 	[FOIL_PACK_DEF.id]: FOIL_PACK_DEF,
+	[FOIL_LIGHT_DEF.id]: FOIL_LIGHT_DEF,
 	// The FreeSpinCounter decomposition: registering the def makes
 	// `getComponent('freeSpinCounter')` resolve so the `freeSpinCounter` scene's
 	// `componentInstance` (see `referenceLayouts/lines.ts`) expands into its

@@ -28,6 +28,7 @@
 		type RepaintState,
 		type RepaintStyle,
 	} from '$lib/repaint';
+	import { same, shownPictures, type RepaintApplied } from '$lib/repaintApply';
 	import {
 		MAX_PAINT_BATCH,
 		paintingNow,
@@ -558,6 +559,51 @@
 		};
 	});
 
+	// ---------- the original game ----------
+
+	let applied = $state.raw(untrack(() => data.game.applied));
+	let asking = $state<'apply' | 'undo' | null>(null);
+	let applyError = $state('');
+	let applyNote = $state<{ text: string; left: string[] } | null>(null);
+
+	const shown = $derived(shownPictures(paint, model, doc));
+	/** The copy shows something else than the game got. */
+	const canApply = $derived(!same(shown, applied?.shown ?? []));
+	const gameName = $derived(
+		data.games.find((g) => g.key === data.projectKey)?.name ?? data.projectKey,
+	);
+
+	function ask(what: 'apply' | 'undo'): void {
+		applyError = '';
+		asking = what;
+	}
+
+	async function changeGame(): Promise<void> {
+		const undo = asking === 'undo';
+		working = true;
+		applyError = '';
+		try {
+			if (save.dirty && !(await save.save())) throw new Error('Your last change is not saved yet.');
+			const { conflict, body } = await call<{ applied: RepaintApplied | null; left: string[] }>(
+				api('/apply'),
+				{ method: undo ? 'DELETE' : 'POST' },
+			);
+			if (conflict) throw new Error('Someone is saving this game right now. Try again.');
+			applied = body.applied;
+			applyNote = {
+				text: undo
+					? `${gameName} has its own art back.`
+					: `The new art is on ${gameName}. Players see it once you publish it in Game Maker.`,
+				left: body.left,
+			};
+			asking = null;
+		} catch (e) {
+			applyError = e instanceof Error ? e.message : 'That did not work.';
+		} finally {
+			working = false;
+		}
+	}
+
 	// ---------- before and after ----------
 
 	let switching = $state(false);
@@ -718,7 +764,7 @@
 		<InfoTip label="How it works">
 			Give a game new UI art without touching how it plays. Pick a main style picture, then click
 			any piece on the canvas to give it its own. The first choice makes a copy of the game, and
-			everything is kept on that copy: this game does not change.
+			everything is kept on that copy. The game changes when you press Apply.
 		</InfoTip>
 		{#if copyKey}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, plus its query -->
@@ -729,12 +775,50 @@
 			>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
+		{#if data.canApply && (copyKey || applied)}
+			<div class="game-actions">
+				{#if applied}
+					<button
+						type="button"
+						disabled={working}
+						title="Applied by {applied.by.name}, {new Date(applied.at).toLocaleString()}"
+						onclick={() => ask('undo')}>Undo on the game…</button
+					>
+				{/if}
+				{#if copyKey}
+					<button
+						type="button"
+						class="apply"
+						disabled={working || running !== undefined || !canApply}
+						title={canApply
+							? 'Put the new art on the original game'
+							: applied
+								? 'The game has all of the new art'
+								: 'Paint something first'}
+						onclick={() => ask('apply')}
+						>{applied && !canApply ? '✓ Applied' : 'Apply to the game…'}</button
+					>
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	{#if readOnly}
 		<p class="notice" role="status">
 			The first choice makes a copy of the game, which needs access to Invisible Game Maker. You can
 			look around, but not change anything.
+		</p>
+	{/if}
+
+	{#if applyNote}
+		<p class="notice" role="status">
+			{applyNote.text}
+			{#if applyNote.left.length}
+				Left alone, because somebody changed their art since: {applyNote.left.join(', ')}.
+			{/if}
+			<button type="button" class="close" aria-label="Close" onclick={() => (applyNote = null)}
+				>✕</button
+			>
 		</p>
 	{/if}
 
@@ -796,7 +880,7 @@
 							/>
 							<CanvasModeBar
 								options={[
-									{ value: 'before', label: 'Before', title: 'The game as it is' },
+									{ value: 'before', label: 'Before', title: 'The game’s own art' },
 									{
 										value: 'after',
 										label: switching ? 'Loading…' : 'After',
@@ -1003,6 +1087,20 @@
 </ConfirmDialog>
 
 <ConfirmDialog
+	open={asking !== null}
+	title={asking === 'undo' ? `Undo the repaint on ${gameName}` : `Apply the repaint to ${gameName}`}
+	message={asking === 'undo'
+		? 'Every repainted piece gets the art back that it had. Other work on the game stays. The new art stays on the copy, so you can apply it again.'
+		: `${shown.length === 1 ? '1 element gets' : `${shown.length} elements get`} the art you picked. Everything else on the game stays as it is, and you can undo it.`}
+	confirmLabel={asking === 'undo' ? 'Undo' : 'Apply'}
+	busy={working}
+	busyLabel={asking === 'undo' ? 'Undoing…' : 'Applying…'}
+	error={applyError}
+	onconfirm={() => void changeGame()}
+	oncancel={() => (asking = null)}
+/>
+
+<ConfirmDialog
 	open={incoming !== null}
 	title="Add a style picture"
 	confirmLabel="Add"
@@ -1044,6 +1142,40 @@
 		gap: 16px;
 		padding: 8px 16px;
 		border-bottom: 1px solid #23232e;
+	}
+	.game-actions {
+		display: flex;
+		gap: 8px;
+		margin-left: auto;
+	}
+	.copy + .game-actions {
+		margin-left: 0;
+	}
+	.game-actions button {
+		padding: 6px 12px;
+		background: #23232e;
+		border: 1px solid #34343f;
+		border-radius: 8px;
+		color: #e8e8ee;
+		font: inherit;
+		cursor: pointer;
+	}
+	.game-actions .apply {
+		background: #3ecf8e;
+		border-color: #3ecf8e;
+		color: #06130d;
+		font-weight: 600;
+	}
+	.game-actions button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.close {
+		padding: 0 6px;
+		background: none;
+		border: 0;
+		color: inherit;
+		cursor: pointer;
 	}
 	.game {
 		display: flex;

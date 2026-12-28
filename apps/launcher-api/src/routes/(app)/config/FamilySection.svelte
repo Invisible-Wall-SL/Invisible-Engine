@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PackCards from './PackCards.svelte';
 	import PackTables from './PackTables.svelte';
 	import SectionCard from '$lib/ui/SectionCard.svelte';
 	import IconButton from '$lib/ui/IconButton.svelte';
@@ -864,6 +865,7 @@
 				>
 			</div>
 			<PackTables bind:doc />
+			<PackCards bind:doc sheets={pickSheets} />
 		</fieldset>
 		{@render issueList('pack')}
 	</SectionCard>

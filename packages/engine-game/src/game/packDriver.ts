@@ -1,5 +1,16 @@
-import type { CardRecord, Opening, PackRipBackend, PackTier } from 'game-config/src/packContract';
-import type { PackFoil, ResolvedPack } from 'game-config/src/packGame';
+import type {
+	CardRecord,
+	Opening,
+	PackContent,
+	PackRipBackend,
+	PackTier,
+} from 'game-config/src/packContract';
+import {
+	packCardFacts,
+	type PackCardFacts,
+	type PackFoil,
+	type ResolvedPack,
+} from 'game-config/src/packGame';
 
 /**
  * A pack game's DRIVER (`docs/design/pack-template.md` §4): the shelf, the pack in the player's
@@ -35,6 +46,8 @@ export type PackCardView = {
 	name: string;
 	image: string;
 	foilMask: string;
+	/** What a collector wants to know of it. */
+	facts: PackCardFacts;
 	value: number;
 	/** The rarity's place on the ladder, 0 = the lowest. */
 	rarity: number;
@@ -47,7 +60,12 @@ export type PackCardView = {
 	glow: number;
 	steps: PackStepView[];
 	fate: PackCardFate;
+	/** The opening has shown it to the player. */
+	seen: boolean;
 };
+
+/** A card a pack can contain. */
+export type PackContentView = PackCardView & { min: number; max: number };
 
 /** A pack: one on the shelf, the one in the player's hands, or one won in an opening. */
 export type PackView = {
@@ -60,6 +78,11 @@ export type PackView = {
 	color: string;
 	image: string;
 	won: boolean;
+	/** The least and the most a pack of this tier can be worth. */
+	min: number;
+	max: number;
+	/** How many cards one holds, as far as the config knows. */
+	cards: number;
 };
 
 export type PackDriverState = {
@@ -67,15 +90,34 @@ export type PackDriverState = {
 	busy: boolean;
 	balance: number;
 	shelf: PackView[];
+	/** The tier the player is looking at in the shop, and how many of it a purchase takes. */
+	selected: string;
+	quantity: number;
+	/** What a pack of the selected tier can contain, best rarity first; empty until it is asked for. */
+	contents: PackContentView[];
 	/** The pack in the player's hands, bought or won and not opened yet, or just opened. */
 	pack: PackView | null;
+	/** How many of it were bought together. */
+	packs: number;
 	opened: boolean;
-	/** The open pack's cards; empty until it is opened. */
+	/** The open packs' cards; empty until they are opened. */
 	cards: PackCardView[];
+	/** The card the player is looking at closely, by index; -1 for none. */
+	focus: number;
+	/** The packs the last opening held. */
+	wonNow: PackView[];
 	/** Every pack won and not opened yet, oldest first. */
 	wonPacks: PackView[];
 	collection: PackCardView[];
+	/** The collected card the player is looking at closely, by place; -1 for none. */
+	inspected: number;
+	/** This session's: what the packs cost, and how many were opened. */
+	spent: number;
+	packsOpened: number;
 };
+
+/** The most packs one purchase takes. */
+export const PACK_MOST_AT_ONCE = 10;
 
 /** Demo credits a session starts with. */
 export const PACK_DEMO_BALANCE = 1000;
@@ -84,11 +126,20 @@ export const initialPackDriverState = (): PackDriverState => ({
 	busy: false,
 	balance: 0,
 	shelf: [],
+	selected: '',
+	quantity: 1,
+	contents: [],
 	pack: null,
+	packs: 0,
 	opened: false,
 	cards: [],
+	focus: -1,
+	wonNow: [],
 	wonPacks: [],
 	collection: [],
+	inspected: -1,
+	spent: 0,
+	packsOpened: 0,
 });
 
 /** Why a pack was not handed over. `sealed`: the one in hand is not open yet. */
@@ -112,6 +163,7 @@ export function packCardView(card: CardRecord, index: number, pack: ResolvedPack
 		name: card.name,
 		image: card.image,
 		foilMask: card.foilMask ?? '',
+		facts: packCardFacts(card),
 		value: card.value,
 		rarity,
 		fromTop: ladder.length - 1 - rarity,
@@ -129,6 +181,7 @@ export function packCardView(card: CardRecord, index: number, pack: ResolvedPack
 			color: r.color,
 		})),
 		fate: 'open',
+		seen: false,
 	};
 }
 
@@ -151,7 +204,7 @@ export function createPackDriver({
 	onError?: (error: unknown) => void;
 }) {
 	state.balance = balance;
-	let sealed: Opening | undefined;
+	let sealed: Opening[] = [];
 
 	const packView = (tier: PackTier, won?: string): PackView => {
 		const look = pack.tiers.find((t) => t.id === tier.id);
@@ -162,12 +215,16 @@ export function createPackDriver({
 			tagline: look?.tagline ?? '',
 			price: tier.price,
 			color: look?.color ?? '#9aa4c0',
-			image: (won ? pack.mysteryPackArt : undefined) ?? look?.art ?? '',
+			image: look?.art ?? '',
 			won: won !== undefined,
+			min: tier.min,
+			max: tier.max,
+			cards: look?.cards ?? 1,
 		};
 	};
 
 	const packPayload = (view: PackView) => ({
+		count: state.packs,
 		tier: view.tier,
 		name: view.name,
 		price: view.price,
@@ -194,29 +251,42 @@ export function createPackDriver({
 		return due.length;
 	};
 
-	/** Ask the backend for an opening and put its sealed pack in the player's hands. */
-	const take = async (view: PackView): Promise<boolean> => {
+	/** Ask the backend for `count` openings and put their sealed packs in the player's hands. */
+	const take = async (view: PackView, count = 1): Promise<boolean> => {
 		if (state.busy) return refuse('busy');
 		// A pack bought and not opened is paid for, so another never replaces it.
-		if (sealed) return refuse('sealed');
-		if (!view.won && view.price > state.balance) return refuse('balance');
+		if (sealed.length) return refuse('sealed');
+		const wanted = view.won ? 1 : Math.min(PACK_MOST_AT_ONCE, Math.max(1, Math.floor(count)));
+		const cost = view.won ? 0 : view.price;
+		if (add(0, cost * wanted) > state.balance) return refuse('balance');
 		settle('kept');
 		state.busy = true;
+		const got: Opening[] = [];
 		try {
-			sealed = await backend.open(
-				view.won ? { tierId: view.tier, fromBonusPack: view.id } : { tierId: view.tier },
-			);
+			for (let i = 0; i < wanted; i++)
+				got.push(
+					await backend.open(
+						view.won ? { tierId: view.tier, fromBonusPack: view.id } : { tierId: view.tier },
+					),
+				);
 		} catch (error) {
 			onError(error);
-			return refuse('server');
+			// The ones it did hand over are paid for and opened.
+			if (!got.length) return refuse('server');
 		} finally {
 			state.busy = false;
 		}
+		sealed = got;
 		if (view.won) state.wonPacks = state.wonPacks.filter((p) => p.id !== view.id);
-		else state.balance = add(state.balance, -view.price);
-		state.pack = view;
+		state.balance = add(state.balance, -cost * got.length);
+		state.spent = add(state.spent, cost * got.length);
+		// How many cards it holds is known now that the backend has answered.
+		state.pack = { ...view, cards: got[0].cards.length };
+		state.packs = got.length;
 		state.opened = false;
 		state.cards = [];
+		state.wonNow = [];
+		state.focus = -1;
 		signal('packBought', packPayload(view));
 		return true;
 	};
@@ -224,24 +294,36 @@ export function createPackDriver({
 	/** The wrapper is torn: its cards and won packs are the player's. Takes effect at once, so the
 	 *  Flow node after `openPack` already reads them. */
 	const open = (): boolean => {
-		if (!sealed || !state.pack) return false;
-		const opening = sealed;
-		sealed = undefined;
+		if (!sealed.length || !state.pack) return false;
+		const openings = sealed;
+		sealed = [];
 		state.opened = true;
-		state.cards = opening.cards.map((card, i) => packCardView(card, i, pack));
-		const won = opening.bonusPacks.flatMap(({ id, tierId }) => {
-			const tier = tiers.find((t) => t.id === tierId);
-			return tier ? [packView(tier, id)] : [];
-		});
+		state.packsOpened += openings.length;
+		state.cards = openings
+			.flatMap((opening) => opening.cards)
+			.map((card, i) => packCardView(card, i, pack));
+		const won = openings
+			.flatMap((opening) => opening.bonusPacks)
+			.flatMap(({ id, tierId }) => {
+				const tier = tiers.find((t) => t.id === tierId);
+				return tier ? [packView(tier, id)] : [];
+			});
+		state.wonNow = won;
 		state.wonPacks = [...state.wonPacks, ...won];
 		signal('packOpened', {
 			...packPayload(state.pack),
 			cards: state.cards.length,
 			wonPacks: won.length,
 			bestFromTop: Math.min(...state.cards.map((c) => c.fromTop)),
-			value: opening.budget,
+			value: openings.reduce((sum, opening) => add(sum, opening.budget), 0),
 		});
 		return true;
+	};
+
+	const select = (tier: string): void => {
+		if (tier === state.selected || !state.shelf.some((p) => p.tier === tier)) return;
+		state.selected = tier;
+		state.contents = [];
 	};
 
 	let tiers: PackTier[] = [];
@@ -252,6 +334,7 @@ export function createPackDriver({
 			try {
 				tiers = await backend.tiers();
 				state.shelf = tiers.map((tier) => packView(tier));
+				if (!state.selected) select(tiers[0]?.id ?? '');
 				signal('shelfReady', { packs: tiers.length });
 			} catch (error) {
 				onError(error);
@@ -259,9 +342,47 @@ export function createPackDriver({
 			}
 		},
 		/** Buy a pack of `tier`. Resolves `false`, with a `packRefused` signal, when it cannot be. */
-		buy(tier: string): Promise<boolean> {
+		buy(tier: string, count = 1): Promise<boolean> {
 			const view = state.shelf.find((p) => p.tier === tier);
-			return view ? take(view) : Promise.resolve(refuse('unknown'));
+			return view ? take(view, count) : Promise.resolve(refuse('unknown'));
+		},
+		/** Look at a pack of the shelf: what a purchase and "What's inside" are about. */
+		select,
+		/** How many packs a purchase takes, 1 to {@link PACK_MOST_AT_ONCE}. */
+		setQuantity(count: number): void {
+			const wanted = Math.round(count);
+			if (Number.isFinite(wanted))
+				state.quantity = Math.min(PACK_MOST_AT_ONCE, Math.max(1, wanted));
+		},
+		/** Ask what a pack of the selected tier can contain. */
+		async lookInside(): Promise<void> {
+			const tier = state.selected;
+			if (state.contents.length || !backend.contents) return;
+			try {
+				const contents: PackContent[] = await backend.contents(tier);
+				if (tier !== state.selected) return;
+				state.contents = contents
+					.map((card, i): PackContentView => ({
+						...packCardView({ ...card, value: card.max }, i, pack),
+						min: card.min,
+						max: card.max,
+					}))
+					.sort((a, b) => a.fromTop - b.fromTop);
+			} catch (error) {
+				onError(error);
+			}
+		},
+		/** The opening showed the card at `index`. */
+		see(index: number): void {
+			state.cards = state.cards.map((c) => (c.index === index ? { ...c, seen: true } : c));
+		},
+		/** Look at one card closely, or at none (-1). */
+		focus(index: number): void {
+			state.focus = state.cards.some((c) => c.index === index) ? index : -1;
+		},
+		/** Look at one card of the collection closely, or at none (-1). */
+		inspect(place: number): void {
+			state.inspected = state.collection[place] ? place : -1;
 		},
 		/** Take the won pack `id` in hand, or the oldest one when `id` is empty. */
 		takeWon(id = ''): Promise<boolean> {

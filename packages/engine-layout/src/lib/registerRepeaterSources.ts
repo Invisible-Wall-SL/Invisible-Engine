@@ -26,6 +26,10 @@ export interface RepeaterItem {
 	values: Record<string, unknown>;
 	/** Wired to the instance's `select` press. Absent ⇒ the card is inert (not pressable). */
 	onSelect?: () => void;
+	/** In a carousel: this is the item the game wants in the middle. It turns there when that changes. */
+	centred?: boolean;
+	/** In a carousel: the player brought this item to the middle, or is about to. */
+	onCentre?: () => void;
 	/** Stable list key for the `{#each}` (falls back to the item's index). */
 	key?: string;
 	/**
