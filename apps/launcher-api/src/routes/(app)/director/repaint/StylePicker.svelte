@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { RepaintStyle } from '$lib/repaint';
+	import IconButton from '$lib/ui/IconButton.svelte';
 
 	interface Props {
 		styles: RepaintStyle[];
@@ -10,8 +11,10 @@
 		onpick: (id: string) => void;
 		/** A picture was dropped or chosen; the page asks whose it is before it uploads. */
 		onfile: (file: File) => void;
+		/** The bin on a picture; the page asks before it goes. */
+		onremove: (style: RepaintStyle) => void;
 	}
-	const { styles, value, urlOf, disabled = false, onpick, onfile }: Props = $props();
+	const { styles, value, urlOf, disabled = false, onpick, onfile, onremove }: Props = $props();
 
 	let over = $state(false);
 
@@ -25,17 +28,28 @@
 
 <div class="tiles">
 	{#each styles as style (style.id)}
-		<button
-			type="button"
-			class="tile"
-			class:on={style.id === value}
-			aria-pressed={style.id === value}
-			aria-label="Use this style"
-			{disabled}
-			onclick={() => onpick(style.id)}
-		>
-			<img src={urlOf(style)} alt="" loading="lazy" />
-		</button>
+		<div class="held">
+			<button
+				type="button"
+				class="tile"
+				class:on={style.id === value}
+				aria-pressed={style.id === value}
+				aria-label="Use this style"
+				{disabled}
+				onclick={() => onpick(style.id)}
+			>
+				<img src={urlOf(style)} alt="" loading="lazy" />
+			</button>
+			<span class="bin">
+				<IconButton
+					icon="trash"
+					label="Remove this picture"
+					danger
+					{disabled}
+					onclick={() => onremove(style)}
+				/>
+			</span>
+		</div>
 	{/each}
 	<label
 		class="tile add"
@@ -70,6 +84,18 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
 		gap: 8px;
+	}
+	.held {
+		position: relative;
+		display: grid;
+	}
+	.bin {
+		position: absolute;
+		top: 5px;
+		right: 5px;
+		display: grid;
+		background: #0b0b10d9;
+		border-radius: 6px;
 	}
 	.tile {
 		position: relative;

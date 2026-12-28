@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { NO_STORE, answering } from '$lib/server/director/api';
 import { isUploadId } from '$lib/server/director/mockups';
 import { addRepaintStyle, readRepaintStyle } from '$lib/server/director/repaint';
-import { addOurStyle } from '$lib/server/director/repaintPaint';
+import { addOurStyle, removeStyle } from '$lib/server/director/repaintPaint';
 import { repaintScope } from '$lib/server/director/repaintScope';
 import type { RequestHandler } from './$types';
 
@@ -11,6 +11,7 @@ import type { RequestHandler } from './$types';
  *
  *   POST /api/director/repaint/style?project=<game>   (multipart) file=<png|jpg> owned=1 [ours=1]
  *   GET  /api/director/repaint/style?project=<game>&id=<style id>
+ *   DELETE  the same: gone from the repaint, and what used it follows the main style again
  *
  * `owned=1` is the person's word that the picture is ours or the client's; without it the upload is
  * refused before anything is stored. `ours=1` says more: it is ours and not a client's, so it may go
@@ -38,6 +39,14 @@ export const POST: RequestHandler = (event) =>
 		});
 		const paint = form.get('ours') === '1' ? await addOurStyle(scope, added.id) : undefined;
 		return json({ ...added, paint }, { headers: NO_STORE });
+	});
+
+export const DELETE: RequestHandler = (event) =>
+	answering(async () => {
+		const scope = await repaintScope(event);
+		const id = event.url.searchParams.get('id') ?? '';
+		if (!isUploadId(id)) throw error(404, 'No such picture.');
+		return json(await removeStyle(scope, id), { headers: NO_STORE });
 	});
 
 export const GET: RequestHandler = (event) =>
