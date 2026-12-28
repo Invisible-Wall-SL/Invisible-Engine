@@ -100,6 +100,7 @@ const SHARPER = 2;
 const MAX_TILE = 2048;
 const GPT_PIPELINE = 'gpt_ui_piece';
 const ART_ATLAS = 'ui_repaint';
+const VARIANT_FILE = /_(\d+)_?\.png$/;
 const TRY_ID = /^rp[a-z0-9_]{3,60}$/;
 
 export const isTryId = (id: string) => TRY_ID.test(id);
@@ -529,8 +530,12 @@ export async function collectPaint(scope: RepaintScope): Promise<RepaintPaint> {
 
 	const have = new Set(Object.values(paint.tries).flatMap((list) => list.map((t) => t.id)));
 	const ready = (view.variants ?? [])
-		.map((v) => ({ ...v, id: `${v.region}_${v.variant}`, spec: batch.regions[v.region] }))
-		.filter((v) => v.spec && isTryId(v.id) && !have.has(v.id));
+		.map((v) => {
+			// The job names the file, `<region>_00001_.png`; `/vfull` wants its number.
+			const number = VARIANT_FILE.exec(v.variant)?.[1] ?? '';
+			return { ...v, number, id: `${v.region}_${number}`, spec: batch.regions[v.region] };
+		})
+		.filter((v) => v.spec && v.number && isTryId(v.id) && !have.has(v.id));
 	const made: { element: string; entry: RepaintTry }[] = [];
 	for (const v of ready.slice(0, TRIES_PER_COLLECT)) {
 		const outline = await storedOutline(scope, v.region, v.spec);
@@ -539,7 +544,7 @@ export async function collectPaint(scope: RepaintScope): Promise<RepaintPaint> {
 			method: 'GET',
 			path: `/vfull/${encodeURIComponent(v.region)}`,
 			atlas: batchAtlas(batch.id),
-			query: { id: v.variant },
+			query: { id: v.number },
 		});
 		if (!/^image\/png/.test(answer.contentType)) continue;
 		const { png } = await cutPiece(answer.bytes, outline, v.spec.scale);
@@ -567,7 +572,8 @@ export async function collectPaint(scope: RepaintScope): Promise<RepaintPaint> {
 			}
 		});
 	}
-	const more = ready.length > TRIES_PER_COLLECT;
+	// Not fetched yet, or not to be had for a moment: a finished picture is not given up on at once.
+	const more = ready.length > made.length && (made.length > 0 || age < LOST_AFTER_MS);
 	if (made.length && (more || !isTerminal(view.status))) return dressCopy(scope);
 	if (more || !isTerminal(view.status)) return next;
 	const closed = await closeBatch(

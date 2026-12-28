@@ -219,10 +219,12 @@ fake('lib/server/director/runs.ts', { RunError });
 interface Call {
 	path: string;
 	atlas?: string;
+	query?: Record<string, string>;
 	body?: { names: string[]; variants: number };
 }
 const calls: Call[] = [];
 let accept = true;
+let unreachable = false;
 let job: (() => unknown) | null = null;
 let render: (region: string) => Promise<Buffer> = async () => Buffer.alloc(0);
 fake('lib/server/director/atlasClient.ts', {
@@ -237,6 +239,10 @@ fake('lib/server/director/atlasClient.ts', {
 					jobRef: accept ? 'st_0123456789abcdef' : null,
 				}),
 			};
+		}
+		// As atlas-tool: anything but a number it has is answered with a placeholder, not a PNG.
+		if (unreachable || !/^\d+$/.test(call.query?.id ?? '')) {
+			return { contentType: 'image/svg+xml', bytes: new Uint8Array() };
 		}
 		const bytes = await render(decodeURIComponent(call.path.split('/').pop()!));
 		return { contentType: 'image/png', bytes: new Uint8Array(bytes) };
@@ -381,7 +387,7 @@ const view =
 		jobRef: 'st_0123456789abcdef',
 		status,
 		variants: regions.flatMap((region) =>
-			variants.map((variant) => ({ region, variant, slot: 0 })),
+			variants.map((n) => ({ region, variant: `${region}_${n}_.png`, slot: 0 })),
 		),
 	});
 
@@ -449,6 +455,13 @@ check(
 	],
 );
 job = view('finished', regions);
+unreachable = true;
+check(
+	'a finished picture that can’t be fetched for a moment is not given up on',
+	(await server.collectPaint(scope)).batches[0].status,
+	'painting',
+);
+unreachable = false;
 await Promise.all([server.collectPaint(scope), server.collectPaint(scope).catch(() => null)]);
 paint = await server.collectPaint(scope);
 check(
