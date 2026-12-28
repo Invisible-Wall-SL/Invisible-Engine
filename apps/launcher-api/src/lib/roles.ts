@@ -111,6 +111,12 @@ export const TOOL_ICONS: Record<string, string> = {
 		'<circle cx="12" cy="4.5" r="2"/><path d="M12 6.5v7"/><path d="M5 6l3.5 3.5H15l4 3"/>' +
 			'<path d="M12 13.5l-4 3v4.5"/><path d="M12 13.5l4 3.5 3 2"/>',
 	),
+	// a board with pinned pictures and notes
+	board: I(
+		'<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="6" y="7" width="5" height="6" rx="0.6"/>' +
+			'<rect x="13" y="7" width="5" height="3.5" rx="0.6"/><line x1="13" y1="14" x2="18" y2="14"/>' +
+			'<line x1="6" y1="16.5" x2="11" y2="16.5"/>',
+	),
 	// rocket / launch glyph
 	invisibleLauncher: I('<path d="M12 3l4 6h-3v7h-2v-7H8z"/><line x1="7" y1="20" x2="17" y2="20"/>'),
 	// packed rectangles
@@ -294,6 +300,17 @@ export const TOOLS: Record<string, ToolDef> = {
 		kind: 'online',
 		url: '/poser',
 		icon: TOOL_ICONS.poser,
+		isNew: true,
+	},
+	board: {
+		id: 'board',
+		name: 'Invisible Concept Board',
+		barName: 'Concept Board',
+		description:
+			"The project's pictures, concepts and designs on one shared board: drop them in, group and annotate them, and send any of them to the Atlas Maker as a reference.",
+		kind: 'online',
+		url: '/board',
+		icon: TOOL_ICONS.board,
 		isNew: true,
 	},
 	invisibleLauncher: {
@@ -613,7 +630,7 @@ export const TOOL_STAGES: ToolStage[] = [
 		id: 'create',
 		label: 'Create',
 		accent: '#7ee787',
-		tools: ['gameMaker', 'gameConfig', 'director', 'gameBugs', 'profiler'],
+		tools: ['gameMaker', 'gameConfig', 'board', 'director', 'gameBugs', 'profiler'],
 	},
 	{
 		id: 'assets',
@@ -699,6 +716,7 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 	admin: Object.keys(TOOLS),
 	developer: [
 		'gameMaker',
+		'board',
 		'atlasTool',
 		'comfyui',
 		'poser',
@@ -727,6 +745,7 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'profiler',
 	],
 	artist: [
+		'board',
 		'atlasTool',
 		'comfyui',
 		'poser',
@@ -751,9 +770,19 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'gameBugs',
 		'profiler',
 	],
-	animator: ['spineViewer', 'rigger', 'poser', 'models', 'pipelineBugs', 'gameBugs', 'profiler'],
+	animator: [
+		'board',
+		'spineViewer',
+		'rigger',
+		'poser',
+		'models',
+		'pipelineBugs',
+		'gameBugs',
+		'profiler',
+	],
 	pipelineTester: [
 		'gameMaker',
+		'board',
 		'gameConfig',
 		'characters',
 		'models',
@@ -781,8 +810,16 @@ export const ROLE_TOOLS: Record<Role, string[]> = {
 		'gameBugs',
 		'profiler',
 	],
-	localizationReviewer: ['localization', 'winText', 'pipelineBugs', 'gameBugs', 'profiler'],
+	localizationReviewer: [
+		'board',
+		'localization',
+		'winText',
+		'pipelineBugs',
+		'gameBugs',
+		'profiler',
+	],
 	audio: [
+		'board',
 		'sound',
 		'ftpBrowser',
 		'storybook',
@@ -1030,6 +1067,7 @@ const TOOL_DOC_SLUG: Record<string, string> = {
 	spineViewer: 'rig-viewer',
 	rigger: 'rigger',
 	poser: 'poser',
+	board: 'concept-board',
 	models: 'models',
 	invisibleLauncher: 'invisible-launcher',
 	sheetMaker: 'sheet-maker',
