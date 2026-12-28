@@ -6,10 +6,12 @@
  * Pins, each checked against the real code and then against a planted mutation it must catch:
  *   1. the uncompressed tier registers exactly what it did before KTX2 font twins existed;
  *   2. the compressed tier loads a font's twin descriptor, the plain one as its fallback;
- *   3. a font with no twin loads its plain descriptor on the compressed tier too.
+ *   3. a font with no twin loads its plain descriptor on the compressed tier too;
+ *   4. a web font's URL is quoted and encoded, whatever its author named the file;
+ *   5. a web font answers to its id as well as its name, never taking another font's name.
  */
 
-import { bakedFontAssets } from './src/lib/bakedFonts.ts';
+import { bakedFontAssets, bakedWebFaces } from './src/lib/bakedFonts.ts';
 import type { FontCatalog } from './src/lib/fontCatalog.ts';
 
 type Register = typeof bakedFontAssets;
@@ -113,6 +115,42 @@ rule(
 		};
 		return out;
 	},
+);
+
+const web = (id: string, name: string, file: string) => ({
+	id,
+	name,
+	kind: 'web' as const,
+	folder: id,
+	files: [{ file, format: 'truetype' }],
+});
+const faces = (...fonts: FontCatalog['fonts']) =>
+	bakedWebFaces({ prefix: 'editor-fonts', fonts }, BASE);
+
+console.log('4. a web font file name with spaces, brackets or quotes makes a valid URL');
+check(
+	'quoted and encoded',
+	same(
+		faces(web('Bebas', 'Bebas', 'Bebas "Neue" (1).ttf')).map((face) => face.source),
+		[`url("${BASE}editor-fonts/Bebas/Bebas%20%22Neue%22%20(1).ttf")`],
+		'source',
+	),
+);
+
+console.log('5. a web font is registered under its name and its id');
+const families = (...fonts: FontCatalog['fonts']) => faces(...fonts).map((face) => face.family);
+check(
+	'name and id',
+	same(families(web('BebasNeue', 'Bebas Neue', 'a.ttf')), ['Bebas Neue', 'BebasNeue'], 'families'),
+);
+check('one face when they match', same(families(web('Web', 'Web', 'a.ttf')), ['Web'], 'families'));
+check(
+	"an id that is another font's name stays that font's",
+	same(
+		families(web('Bebas', 'Bebas Old', 'a.ttf'), web('Bebas2', 'Bebas', 'b.ttf')),
+		['Bebas Old', 'Bebas', 'Bebas2'],
+		'families',
+	),
 );
 
 // A throw exits non-zero without Node's types, which this package does not carry.

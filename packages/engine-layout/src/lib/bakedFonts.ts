@@ -87,37 +87,66 @@ export function mergeBakedFontCatalog(
 	return { prefix: '', fonts: [...merged.values()] };
 }
 
+/** One `@font-face` to register: a family the runtime draws with, and where its file is. */
+export interface BakedWebFace {
+	family: string;
+	/** The whole CSS `src` value (`url("…")`). */
+	source: string;
+	weight: string;
+	style: string;
+}
+
+/**
+ * The faces a baked catalog's WEB fonts need. The file name is the author's own ("Bebas Neue.ttf"),
+ * so the URL is encoded AND quoted: a bare `url(…)` with a space or a bracket in it is not valid
+ * CSS, and the browser refuses the face without requesting the file.
+ *
+ * A doc stores the font's `id`, and most text turns it into the CSS `name` (`fontFamilyForRef`);
+ * the coded parts drawing a plain `<Text>` (loading bar, logo, info pages) pass it through as is.
+ * So a font whose two differ is registered under both, unless another font is NAMED that id.
+ */
+export function bakedWebFaces(catalog: FontCatalog | undefined, srcBase: string): BakedWebFace[] {
+	const web = (catalog?.fonts ?? []).filter((f) => f.kind === 'web');
+	const names = new Set(web.map((f) => f.name));
+	return web.flatMap((f) =>
+		(f.files ?? []).flatMap((wf) => {
+			const path = [f.folder, wf.file].map(encodeURIComponent).join('/');
+			const face = {
+				source: `url("${srcBase}${catalog?.prefix}/${path}")`,
+				weight: wf.weight ?? 'normal',
+				style: wf.style ?? 'normal',
+			};
+			const families = names.has(f.id) ? [f.name] : [f.name, f.id];
+			return families.map((family) => ({ family, ...face }));
+		}),
+	);
+}
+
 /**
  * Load a baked catalog's WEB fonts via the FontFace API (bitmap fonts go through
- * the pixi asset loader in {@link bakedFontAssets} instead). Best-effort +
- * idempotent: each `@font-face` is loaded from `<srcBase><prefix>/<folder>/<file>`
- * (`srcBase` is required — see {@link bakedFontAssets} for why it has no default; the
- * live-runtime path passes the launcher's absolute `/api/deploy?…&rel=` base) and added to `document.fonts`
- * so a `<Text fontFamily={name}>` renders the real face. No-op server-side /
- * un-baked / when the project has no web fonts.
+ * the pixi asset loader in {@link bakedFontAssets} instead) and add them to `document.fonts`,
+ * so a `<Text fontFamily={name}>` renders the real face. Best-effort: a face that fails is
+ * reported and skipped, and the promise never rejects. `srcBase` is required — see
+ * {@link bakedFontAssets} for why it has no default. No-op server-side / un-baked / when the
+ * project has no web fonts.
+ *
+ * Wait for it before drawing text (`stateApp.fontsReady`): pixi rasterises a `<Text>` once, so
+ * one drawn while its face is still loading keeps the fallback font for good.
  */
 export async function registerBakedWebFonts(
 	catalog: FontCatalog | undefined,
 	srcBase: string,
 ): Promise<void> {
-	if (typeof document === 'undefined' || !catalog) return;
-	for (const f of catalog.fonts) {
-		if (f.kind !== 'web') continue;
-		for (const wf of f.files ?? []) {
+	if (typeof document === 'undefined') return;
+	await Promise.all(
+		bakedWebFaces(catalog, srcBase).map(async ({ family, source, weight, style }) => {
 			try {
-				const face = new FontFace(
-					f.name,
-					`url(${srcBase}${catalog.prefix}/${f.folder}/${wf.file})`,
-					{
-						weight: wf.weight ?? 'normal',
-						style: wf.style ?? 'normal',
-					},
-				);
+				const face = new FontFace(family, source, { weight, style });
 				await face.load();
 				document.fonts.add(face);
 			} catch (err) {
-				console.warn(`[fonts] web font "${f.name}" (${wf.file}) failed to load:`, err);
+				console.warn(`[fonts] web font "${family}" (${source}) failed to load:`, err);
 			}
-		}
-	}
+		}),
+	);
 }

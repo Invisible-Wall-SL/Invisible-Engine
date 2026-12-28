@@ -262,7 +262,7 @@ export function ensureWebFont(font: CatalogFont): Promise<string | null> {
 		try {
 			await Promise.all(
 				files.map(async (wf) => {
-					const face = new FontFace(font.name, `url(${wf.url})`, {
+					const face = new FontFace(font.name, `url("${wf.url}")`, {
 						weight: wf.weight ?? 'normal',
 						style: wf.style ?? 'normal',
 					});
