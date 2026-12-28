@@ -75,10 +75,10 @@ const at = opt.portrait
 	: {
 			pack: [960, 409], beside: 340, tear: [960, 359], width: 330, hint: 1,
 			tier: (i) => [960 + (i - 2) * 86, 925], buy: [960, 1016], slider: [1245, 1016], by: 1,
-			inside: [555, 1016], back: [64, 64], collection: [1556, 42], close: [1869, 48], skip: [1822, 1021],
+			inside: [555, 1016], back: [64, 64], collection: [1508, 42], close: [1869, 48], skip: [1822, 1021],
 			card: [613, 386], again: [1396, 648], keep: [1232, 731], sell: [1532, 731], collected: [1486, 340],
 			closeUpClose: [1822, 80], next: [1500, 510], inspectClose: [960, 1000], other: [960, 579],
-			menu: [1842, 42], choice: (i) => [1685, 190 + i * 66],
+			menu: [1818, 42], choice: (i) => [1685, 190 + i * 66],
 		}; // prettier-ignore
 const KEY = 'pack-sample';
 const CARDS = 5;
@@ -298,11 +298,12 @@ try {
 	await mouse('mouseReleased', sliceFrom[0] + at.width * 0.85, sliceFrom[1]);
 	await step(20);
 	await shot('torn');
-	await step(34);
-	await shot('rising');
-	await until(async () => (await fired('tease')) >= 1, 6);
-	await step(10);
-	await shot('tease');
+	await until(async () => (await fired('climb')) >= 1, 6);
+	await step(6);
+	await shot('climb');
+	await until(async () => (await alone()) >= 1, 6);
+	await step(8);
+	await shot('emerge');
 	for (let i = 1; i <= CARDS; i++) {
 		if (!(await until(async () => (await fired('reveal')) >= i, 12))) break;
 		await step(24);
@@ -311,8 +312,8 @@ try {
 		await shot(`card-${i}`);
 	}
 	verdict('the slice opens it, and its cards come out one at a time', (await alone()) === CARDS);
-	const teases = await fired('tease');
-	verdict('each card is teased once per rarity it climbs', teases >= CARDS, teases);
+	const climbs = await fired('climb');
+	verdict('the pack climbs once per rarity before each card', climbs > CARDS, climbs);
 	const together = () => until(() => onScreen(PACK_SCREENS.result), 60);
 	verdict('then they all come back together', (await together()) && (await gathered()) === CARDS);
 	await step(60);
@@ -397,29 +398,38 @@ try {
 	await shot('sold');
 	verdict('selling them brings the shop back', await until(() => onScreen(PACK_SCREENS.shop), 6));
 
-	// The demo's menu: one card, then several, each with a mystery pack.
+	// The demo's menu: one pack, then several, each with a mystery pack. Then as many as there can be.
 	await tap(...stop(1));
-	for (const [name, place, held] of [
-		['one-with-pack', 3, 1],
-		['several-with-pack', 4, CARDS],
+	for (const [name, choice, packs] of [
+		['one-with-mystery', 3, 1],
+		['several-with-mystery', 4, 3],
+		['ten', 2, 10],
 	]) {
 		await tap(...at.menu);
 		await until(() => onScreen(PACK_SCREENS.menu), 3);
 		await step(30);
-		if (held === 1) await shot('menu');
-		await tap(...at.choice(place));
+		if (packs === 1) await shot('menu');
+		await tap(...at.choice(choice));
 		await step(20);
+		if (packs === 10) await tap(...stop(10));
 		const [seen, all] = [await alone(), await gathered()];
 		await tap(...at.buy);
 		await until(() => onScreen(PACK_SCREENS.opening), 3);
 		await step(90);
-		await slice(0.85);
-		const shown = (await together()) && (await alone()) - seen === held;
+		await shot(`${name}-sealed`);
+		await slice(0.6, { release: false });
+		await shot(`${name}-slicing`);
+		await mouse('mouseReleased', sliceFrom[0] + at.width * 0.6, sliceFrom[1]);
+		await step(26);
+		await shot(`${name}-tearing`);
+		const shown = await together();
 		await step(60);
 		await shot(name);
 		verdict(
-			`the demo deals what its menu says: ${name}`,
-			shown && (await gathered()) - all === held,
+			`the demo opens what its menu says: ${name}`,
+			shown &&
+				(await gathered()) - all === packs * CARDS &&
+				(await alone()) - seen === (packs === 1 ? CARDS : 0),
 			[(await alone()) - seen, (await gathered()) - all],
 		);
 		await tap(...at.keep);
@@ -428,8 +438,10 @@ try {
 			6,
 		);
 		await step(30);
-		if (held > 1) await shot('shop-with-won');
+		if (packs === 3) await shot('shop-with-won');
 	}
+	await tap(...stop(1));
+	await step(20);
 
 	// Skipped as soon as its first card is out.
 	const alreadySeen = await alone();

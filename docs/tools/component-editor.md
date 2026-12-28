@@ -881,6 +881,10 @@ and **line** you give it; **print the mystery wrapper** draws the question-mark 
 art** picture to replace it. A card with no face art shows its name, and **how strong its foil is** (0
 to 1) dims the foil of a plain card.
 
+**Light from inside** gives the opening its own colour, such as a rarity's; unset, it is the light
+colour. **Packs side by side** (1 to 10) draws that many of the same pack, cut, torn and lit as one, in
+even rows. They stand as large as **room for several** lets them, with a room of its own for portrait.
+
 **A pack the player tears.** Give the component two number inputs, one for where the slice starts and
 one for how far it runs. On a rect over the pack add two listeners: on **down**, **set input from
 pointer** _place, across_, from the pack's left edge to its right edge in pixels; on **drag**, the

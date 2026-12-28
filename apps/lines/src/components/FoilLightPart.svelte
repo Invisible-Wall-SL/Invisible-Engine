@@ -10,6 +10,8 @@
 	const props: { driven?: () => Readonly<Record<string, unknown>> | undefined } = $props();
 	const instanceParams = getComponentParams();
 	const look = $derived(readFoilLightLook((key) => instanceParams[key]));
+	// Its own value, so another colour keeps the mesh and glides to it.
+	const size = $derived(look.size);
 
 	const build = async (size: number) => {
 		const { PackLight, MeshView } = await import('pixi-svelte/packReveal');
@@ -23,6 +25,6 @@
 	};
 </script>
 
-{#await build(look.size) then { mesh, pose, MeshView }}
+{#await build(size) then { mesh, pose, MeshView }}
 	<MeshView {mesh} ontick={pose} />
 {/await}

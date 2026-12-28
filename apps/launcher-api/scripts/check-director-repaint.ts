@@ -62,6 +62,7 @@ const pack = buildRepaintModel(starter('pack', PACK_STARTER_COMPONENTS));
 const slot = buildRepaintModel(starter('lines'));
 check('a pack game: its paintable pieces', paintable(pack), [
 	'Back',
+	'Balance · Face',
 	'Bottom',
 	'Button · Face',
 	'Buy button · Cost chip',

@@ -19,6 +19,23 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **The original reveal, and packs opened together** (2026-12-28, needs the `pack` runtime's next
+  release). The owner: the original glowed in a different colour per rarity at the ripped pack, then the
+  card popped out of it spinning. Old and new were filmed on a stepped clock and compared frame by
+  frame.
+  - **The climb is the pack's**: before each card the torn pack comes back up and plays `climb` once per
+    rarity from the lowest, its inside (`lightPack` → the Foil Pack's `insideColor`) and the light behind
+    it in that rarity's colour; then the card's `emerge` spins it up once round while the pack sinks. The
+    card's own `tease` state is gone.
+  - **As many packs as are opened** stand side by side (`PackSpread`: even rows, the size that fits the
+    Foil Pack's room params), cut and torn by one slice, each with sparks.
+  - **Results** run from the highest value down (`$engine.cardsByValue`), and so do the prices and the
+    close-up. The line under the total counts the packs and their whole cost. Won packs shrink the more
+    there are.
+  - **Balance** in the header, hidden while a pack is opened. **Demo options**: random, or one pack or
+    several, each without or with a mystery pack.
+  - Fixed: the Foil Light was rebuilt at every new colour, so it blinked off for a frame and never glided.
+
 - **The original page's look, in pack projects** (2026-12-28). The owner compared a new pack project
   with the live page: "looks nothing like the one we build stand alone". The starter was rebuilt
   screen by screen against captures of the page at `?renderer=2d`, wide and tall, with the features asked for
@@ -35,8 +52,6 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   - **Card details**: `PACK_CARD_FACTS` (card game, set, number, year, language, finish, condition,
     artist), edited in Game Config, shown beside a revealed card, in "What's inside" and in the
     close-up. The game server's contract carries the same optional fields.
-  - **The Demo button**: random, one card, several cards, or either with a mystery pack. Demo play
-    only; hidden with a game server.
   - A list item whose component has a **Size** takes that box in a game-fed list too, and is pressed
     only inside it: a glow around a tile no longer takes its neighbour's press.
 

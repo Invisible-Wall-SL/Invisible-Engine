@@ -35,7 +35,7 @@ import type {
 	TypeRef,
 } from '../types';
 
-import { PACK_DEMO_OPENING_NAMES, PACK_TEMPLATE_ID } from './packs';
+import { PACK_TEMPLATE_ID, type PACK_DEMO_OPENING_NAMES } from './packs';
 
 /** The screens of the pack scene set (`engine-layout` `packReferenceLayout`), back to front. */
 export const PACK_SCREENS = {
@@ -77,6 +77,19 @@ const SPREAD_MS = { gather: 700, turn: 2400 };
 const FACE_DOWN_MS = 900;
 /** The quantity slider's line, first stop to last (`packQuantitySlider`). */
 const SLIDER_WIDTH = 270;
+
+/** The demo's menu: what each choice makes the next packs hold, and how many it buys. */
+const DEMO_CHOICES: readonly (readonly [
+	choice: string,
+	opening: (typeof PACK_DEMO_OPENING_NAMES)[number],
+	packs?: 'one' | 'several',
+])[] = [
+	['random', 'random'],
+	['pack', 'noMystery', 'one'],
+	['packs', 'noMystery', 'several'],
+	['packMystery', 'mystery', 'one'],
+	['packsMystery', 'mystery', 'several'],
+];
 
 /** What the flow keeps in mind: the header dims while `ripping`, `skipping` cuts an opening short,
  *  the cards can be tapped while `choosing`, and the hint shows while the pack is `waiting`. */
@@ -271,42 +284,56 @@ const buildGraph = (): FlowDoc['graph'] => {
 		fire('pk_light_burst', LIGHT, light, 'burst'),
 		wait('pk_pack_torn', PACK, pack, 'torn'),
 		act('pk_open', 'openPack'),
-		fire('pk_pack_sink', PACK, pack, 'sink'),
 		when(several, engine('packCount'), 'gt', literal('int', 1)),
 	]);
-	chain({ node: several, pin: 'then' }, [wait('pk_pack_aside', PACK, pack, 'aside')]);
+	chain({ node: several, pin: 'then' }, [
+		fire('pk_pack_sink', PACK, pack, 'sink'),
+		wait('pk_pack_aside', PACK, pack, 'aside'),
+	]);
 	chain({ node: several, pin: 'else' }, [every(each, engine('cardsBestLast'), 'sequence')]);
 
-	// Each card alone: out of the pack, one tease per rarity it climbs, over, worth so much, off.
+	// Each card alone: the open pack climbs to its rarity, one rung after another from the lowest, then
+	// the card spins up out of it, turns over, is worth so much, and is off.
 	const card = 'pk_card';
 	const climb = 'pk_climb';
 	const alone = 'pk_card_alone';
 	const isBest = 'pk_card_is_best';
 	const over = 'pk_card_over';
-	const LOWEST = literal('int', 0);
+	const risen = 'pk_risen';
 	chain({ node: each, pin: 'body' }, [notSkipped(alone)]);
-	chain({ node: alone, pin: 'then' }, [
+	chain({ node: alone, pin: 'then' }, [every(climb, item('steps'), 'sequence'), notSkipped(risen)]);
+	compute('pk_step_climbed', 'mul', item('rarity'), literal('float', 1), {
+		node: 'pk_step_climb',
+		pin: 'in:climbed',
+	});
+	chain({ node: climb, pin: 'body' }, [
+		targeted(
+			{
+				id: 'pk_step_pack',
+				kind: 'action',
+				ref: 'lightPack',
+				inputs: { card: item('card'), step: item('rarity') },
+			},
+			pack,
+		),
+		dress('pk_step_light', light, item('card'), item('rarity')),
+		dress('pk_step_name', tell, item('card'), item('rarity')),
+		fire('pk_step_climb', PACK, pack, 'climb'),
+		fire('pk_step_flash', LIGHT, light, 'step'),
+		fire('pk_step_said', TELL, tell, 'step'),
+		wait('pk_step_on', PACK, pack, 'climb'),
+		wait('pk_step_off', PACK, pack, 'torn'),
+	]);
+	chain({ node: risen, pin: 'then' }, [
 		spawn(card, LAYERS.card, CARD),
-		dress('pk_card_show', card, item('index'), LOWEST),
-		dress('pk_card_light', light, item('index'), LOWEST),
-		dress('pk_card_name', tell, item('index'), LOWEST),
+		dress('pk_card_show', card, item('index')),
 		fire('pk_card_emerge', CARD, card, 'emerge', { 'in:fromTop': item('fromTop') }),
-		fire('pk_card_said', TELL, tell, 'step'),
+		fire('pk_pack_sink_again', PACK, pack, 'sink', { 'in:climbed': literal('float', 0) }),
+		fire('pk_card_follow', LIGHT, light, 'follow'),
 		wait('pk_card_back', CARD, card, 'back'),
-		every(climb, item('steps'), 'sequence'),
 		fire('pk_card_reveal', CARD, card, 'reveal'),
 		fire('pk_card_shine', LIGHT, light, 'shine'),
 		both(over),
-	]);
-	chain({ node: climb, pin: 'body' }, [
-		dress('pk_step_show', card, item('card'), item('rarity')),
-		dress('pk_step_light', light, item('card'), item('rarity')),
-		dress('pk_step_name', tell, item('card'), item('rarity')),
-		fire('pk_step_tease', CARD, card, 'tease'),
-		fire('pk_step_flash', LIGHT, light, 'step'),
-		fire('pk_step_said', TELL, tell, 'step'),
-		wait('pk_step_on', CARD, card, 'tease'),
-		wait('pk_step_off', CARD, card, 'back'),
 	]);
 	chain({ node: over, pin: 'then[0]' }, [when(isBest, item('fromTop'), 'eq', literal('float', 0))]);
 	chain({ node: isBest, pin: 'then' }, [
@@ -326,10 +353,13 @@ const buildGraph = (): FlowDoc['graph'] => {
 		act('pk_card_seen', 'seeCard', { card: item('index') }),
 		wait('pk_card_gone', CARD, card, 'gone'),
 		fire('pk_worth_hide', TELL, tell, 'hide'),
+		fire('pk_light_down', LIGHT, light, 'down'),
 		despawn('pk_card_despawn', card),
+		// So the next card's words are not seen on the way out.
+		wait('pk_worth_hidden', TELL, tell, 'hidden'),
 	]);
 
-	// Then all of them, in centred lines beside what they came to.
+	// Then all of them from the highest value down, in centred lines beside what they came to.
 	const all = 'pk_all';
 	const among = 'pk_among';
 	chain({ node: rip, pin: 'then[1]' }, [
@@ -347,7 +377,7 @@ const buildGraph = (): FlowDoc['graph'] => {
 			down: literal('int', TOGETHER.lines),
 			largest: literal('float', TOGETHER.largest),
 		}),
-		every(all, engine('cardsBestLast')),
+		every(all, engine('cardsByValue')),
 		show('pk_result', PACK_SCREENS.result),
 		set('pk_choose', 'choosing', true),
 	]);
@@ -361,8 +391,9 @@ const buildGraph = (): FlowDoc['graph'] => {
 		node: one,
 		pin: 'y',
 	});
+	/** The highest value stands first and comes last. */
 	const later = (id: string, spread: number) => {
-		compute(`${id}_after`, 'mul', item('along'), literal('int', spread), { node: id, pin: 'ms' });
+		compute(`${id}_after`, 'mul', item('fromEnd'), literal('int', spread), { node: id, pin: 'ms' });
 		return add({ id, kind: 'delay' });
 	};
 	chain({ node: all, pin: 'body' }, [
@@ -535,18 +566,24 @@ const buildGraph = (): FlowDoc['graph'] => {
 	]);
 	chain({ node: free, pin: 'then' }, [show('pk_menu_show', PACK_SCREENS.menu)]);
 	closes(PACK_SCREENS.menu, ['pack-menu-cover']);
-	for (const opening of PACK_DEMO_OPENING_NAMES) {
-		const id = `pk_menu_${opening}`;
-		chain(press(id, PACK_SCREENS.menu, `pack-menu-${opening}`), [
+	for (const [choice, opening, packs] of DEMO_CHOICES) {
+		const id = `pk_menu_${choice}`;
+		const steps = [
 			act(`${id}_set`, 'setDemoOpening', {
-				opening: {
-					kind: 'literal',
-					type: { t: 'enum', name: 'PackDemoOpening' },
-					value: opening,
-				},
+				opening: { kind: 'literal', type: { t: 'enum', name: 'PackDemoOpening' }, value: opening },
 			}),
 			hide(`${id}_hide`, PACK_SCREENS.menu),
-		]);
+		];
+		if (packs === 'one')
+			steps.push(act(`${id}_one`, 'setPackQuantity', { count: literal('int', 1) }));
+		// Several already asked for stay as many.
+		if (packs === 'several')
+			steps.push(when(`${id}_few`, engine('packQuantity'), 'lt', literal('int', 2)));
+		chain(press(id, PACK_SCREENS.menu, `pack-menu-${choice}`), steps);
+		if (packs === 'several')
+			chain({ node: `${id}_few`, pin: 'then' }, [
+				act(`${id}_several`, 'setPackQuantity', { count: literal('int', 3) }),
+			]);
 	}
 
 	chain(pin('packRefused'), [

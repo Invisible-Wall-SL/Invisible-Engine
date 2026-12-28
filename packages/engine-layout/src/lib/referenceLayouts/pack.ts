@@ -30,6 +30,7 @@ export const PACK_COMPONENTS = {
 	quantity: 'packQuantity',
 	quantitySlider: 'packQuantitySlider',
 	brand: 'packBrand',
+	balance: 'packBalance',
 	collectionChip: 'packCollectionChip',
 	turbo: 'packTurbo',
 	sound: 'packSound',
@@ -366,12 +367,56 @@ const openingWords: Scene = {
 			{ direction: 'grid', columns: 10, gap: 8 },
 			{
 				anchor: { x: 0, y: 1 },
+				// Several packs' marks would stand in the packs' way.
+				valueBindings: [
+					{ target: 'visible', source: 'packs.packCount', threshold: 3.5, below: true },
+				],
 				overrides: { portrait: tall(29, 1828, 1.4) },
 			},
 		),
 		placed('pack-skip', 'Skip', C.skip, 1822, 1021, tall(938, 1814)),
 	],
 };
+
+/** The packs an opening won, smaller the more there are so they stay clear of the rest: full size up
+ *  to `from` of them, `least` of it from `to`. */
+const wonPacks = (
+	id: string,
+	{ x, y, by, side }: { x: number; y: number; by: number; side: 0 | 1 },
+	direction: 'row' | 'grid',
+	{ from, to, least }: { from: number; to: number; least: number },
+): LayoutNode => ({
+	...container(
+		`pack-result-won-box${id}`,
+		'Won packs',
+		[
+			list(
+				`pack-result-won${id}`,
+				'Won packs',
+				'packWonNow',
+				C.wonPack,
+				0,
+				0,
+				{ direction, gap: 14, ...(direction === 'grid' ? { columns: 5 } : {}) },
+				{ anchor: { x: side, y: 0.5 }, scale: { x: by, y: by } },
+			),
+		],
+		{
+			valueBindings: [
+				{
+					target: 'scale',
+					source: 'packs.wonNowCount',
+					inMin: from,
+					inMax: to,
+					outMin: 1,
+					outMax: least,
+				},
+			],
+		},
+	),
+	x,
+	y,
+});
 
 const result: Scene = {
 	id: 'packResult',
@@ -411,19 +456,15 @@ const result: Scene = {
 		placed('pack-sell', 'Sell all', C.button, 1553, 731, tall(793, 1826, 1.64), {
 			label: 'Sell all',
 		}),
-		list(
-			'pack-result-won',
-			'Won packs',
-			'packWonNow',
-			C.wonPack,
-			1089,
-			880,
-			{ direction: 'row', gap: 14 },
-			{
-				anchor: { x: 0, y: 0.5 },
-				scale: { x: 1.3, y: 1.3 },
-				overrides: { portrait: tall(1040, 1300, 1.6, { anchor: { x: 1, y: 0.5 } }) },
-			},
+		wideOnly(
+			wonPacks('', { x: 1089, y: 880, by: 1.3, side: 0 }, 'row', { from: 3, to: 10, least: 0.6 }),
+		),
+		tallOnly(
+			wonPacks('-tall', { x: 1040, y: 1300, by: 1.6, side: 1 }, 'grid', {
+				from: 1,
+				to: 5,
+				least: 0.39,
+			}),
 		),
 	],
 };
@@ -464,16 +505,33 @@ const header: Scene = {
 			screenAnchor: { x: 0, y: 0 },
 			valueBindings: DIMMED,
 		} as LayoutNode,
-		corner('pack-show-collection', 'Collection', C.collectionChip, 1, -364, -488, {
+		placed(
+			'pack-balance',
+			'Balance',
+			C.balance,
+			-614,
+			42,
+			tall(134, 118, 1.75, { screenAnchor: { x: 0, y: 0 } }),
+			{},
+			{
+				screenAnchor: { x: 1, y: 0 },
+			},
+		),
+		corner('pack-show-collection', 'Collection', C.collectionChip, 1, -412, -488, {
 			source: 'packs.collectionCount',
 		}),
-		corner('pack-turbo', 'Turbo', C.turbo, 1, -218, -349, { action: 'turbo' }),
-		corner('pack-sound', 'Sound', C.sound, 1, -156, -240, { action: 'soundToggle' }),
+		corner('pack-turbo', 'Turbo', C.turbo, 1, -266, -349, { action: 'turbo' }),
+		corner('pack-sound', 'Sound', C.sound, 1, -204, -240, { action: 'soundToggle' }),
 		// Demo play only.
 		container(
 			'pack-demo',
 			'Demo',
-			[corner('pack-show-menu', 'Demo menu', C.chip, 1, -78, -103, { label: 'Demo' })],
+			[
+				withTall(
+					corner('pack-show-menu', 'Demo menu', C.chip, 1, -102, -103, { label: 'Demo options' }),
+					tall(-103, 77, 1.75, { params: { label: 'Demo\noptions' } }),
+				),
+			],
 			{ valueBindings: [{ target: 'visible', source: 'packs.demo' }] },
 		),
 	],
@@ -622,13 +680,13 @@ const inspect: Scene = {
 	],
 };
 
-/** What the demo's next packs hold. The flow gives each press its meaning (`setDemoOpening`). */
+/** What the demo's next opening is. The flow gives each press its meaning. */
 const CHOICES = [
-	['random', 'Random', 'As the odds fall'],
-	['card', 'One card', ''],
-	['cards', 'Several cards', ''],
-	['cardPack', 'One card', '+ mystery pack'],
-	['cardsPack', 'Several cards', '+ mystery pack'],
+	['random', 'Random', 'As the odds fall', 'random'],
+	['pack', 'One pack', 'No mystery pack', 'noMystery.one'],
+	['packs', 'Multi-pack', 'No mystery pack', 'noMystery.several'],
+	['packMystery', 'One pack', '+ mystery pack', 'mystery.one'],
+	['packsMystery', 'Multi-pack', '+ mystery pack in each', 'mystery.several'],
 ] as const;
 const menu: Scene = {
 	id: 'packMenu',
@@ -636,15 +694,15 @@ const menu: Scene = {
 	nodes: [
 		cover('pack-menu-cover', 0x000000, 0.45),
 		placed('pack-menu', 'Panel', C.menuPanel, 1685, 292, tall(700, 470, 1.7)),
-		...CHOICES.map(([opening, label, more], i) =>
+		...CHOICES.map(([choice, label, more, chosen], i) =>
 			placed(
-				`pack-menu-${opening}`,
-				more ? `${label} ${more}` : label,
+				`pack-menu-${choice}`,
+				`${label}, ${more}`,
 				C.menuChoice,
 				1685,
 				190 + 66 * i,
 				tall(700, 470 + (190 + 66 * i - 292) * 1.7, 1.7),
-				{ label, more, source: `packs.demo.${opening}` },
+				{ label, more, source: `packs.demo.${chosen}` },
 			),
 		),
 	],

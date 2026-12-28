@@ -49,7 +49,15 @@ export const packFaces = (pack: ResolvedPack): CardFace[] =>
 
 /** What the next packs hold in demo play, as a player picks it: whatever the odds give, or one card
  *  or several, with or without a mystery pack. */
-export const PACK_DEMO_OPENINGS = ['random', 'card', 'cards', 'cardPack', 'cardsPack'] as const;
+export const PACK_DEMO_OPENINGS = [
+	'random',
+	'noMystery',
+	'mystery',
+	'card',
+	'cards',
+	'cardPack',
+	'cardsPack',
+] as const;
 export type PackDemoOpening = (typeof PACK_DEMO_OPENINGS)[number];
 
 export type Scenario = PackDemoOpening | 'single' | 'wild' | 'multi' | 'chain';
@@ -257,18 +265,26 @@ export class MockPackRipBackend implements PackRipBackend {
 		return tier.max;
 	}
 
-	/** What the player picked: `worth` in one card or several, and a pack one tier up on top. */
+	/** What the player picked: `worth` in the pack's own cards, in one or in several, and a pack one tier
+	 *  up on top where they asked for a mystery pack. */
 	private picked(tier: MockTier, worth: number): Split | undefined {
-		const s = this.scenario;
-		const one = s === 'card' || s === 'cardPack';
-		if (!one && s !== 'cards' && s !== 'cardsPack') return undefined;
+		const counts: Partial<Record<Scenario, number>> = {
+			noMystery: tier.cards,
+			mystery: tier.cards,
+			card: 1,
+			cardPack: 1,
+			cards: Math.max(SEVERAL, tier.cards),
+			cardsPack: Math.max(SEVERAL, tier.cards),
+		};
+		const count = counts[this.scenario];
+		if (count === undefined) return undefined;
 		const next = this.shelf[this.shelf.indexOf(tier) + 1] ?? tier;
-		const packs = s === 'cardPack' || s === 'cardsPack' ? [next.price] : [];
+		const packs = ['mystery', 'cardPack', 'cardsPack'].includes(this.scenario) ? [next.price] : [];
 		return {
 			budget: packs.reduce((sum, price) => sum + price, worth),
 			card: worth,
 			packs,
-			count: one ? 1 : Math.max(SEVERAL, tier.cards),
+			count,
 		};
 	}
 

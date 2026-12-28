@@ -51,7 +51,7 @@ export function poseFoilCard(
 export function poseFoilPack(
 	pack: PackMesh,
 	keys: FoilPackKeys,
-	look: { light: number },
+	look: { inside: number },
 	time: number,
 	lean = UPRIGHT,
 ): void {
@@ -64,6 +64,6 @@ export function poseFoilPack(
 	const from = Math.min(sliceAt, sliceAt + sliceBy);
 	const to = Math.max(sliceAt, sliceAt + sliceBy);
 	pack.setSlice(keys.guide, from * (1 - cut), to + (1 - to) * cut);
-	pack.setOpen(keys.light, look.light);
+	pack.setOpen(keys.light, look.inside);
 	pack.update();
 }
