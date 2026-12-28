@@ -57,6 +57,12 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
   collector. After it, `surpriseTrigger {state}` and the added coins and collector top it up into
   the bonus. `surprise,enhancements:10000` is that round's Expand bonus.
 
+- `roll:<none|add|x2…x5>`: the collector roll's stop on the first respin, one token per collector
+  in board order (`trigger,twoCollectors,roll:add,roll:x5`). Refused when the game has no roll
+  table. The standalone mock takes the table from `COLLECTOR_ROLL=1` (a starter table) or
+  `COLLECTOR_ROLL='<json>'`; the test server takes the project's `holdAndWin.collectorRoll`. A
+  forced multiplier also lands a cash coin, since a multiplier needs one.
+
 ## Scenarios
 
 ### S1 — Base collect (`baseCollect`)
@@ -108,6 +114,18 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
 
 - **Expect:** both collectors take every coin at entry and on each respin: each coin flies into the
   first collector, then into the second. Each label climbs on its own. The collectors' total readout climbs as each coin lands.
+
+### S5b — Collector roll (`trigger,roll:add` · `trigger,roll:x5` · `trigger,roll:none` · `trigger,twoCollectors,roll:add,roll:x5`)
+
+Needs a roll table (see Forcing a beat) and the **Collector roll** screen in the layout.
+
+- **Expect:** a small text window appears over each held collector as the respin starts and its
+  labels run downward, streaked, while the board spins. After the board lands it slows and stops
+  with a small overshoot. `roll:add`: "+$1.00" turns green and pops, the collector's label counts
+  up by it, the window fades. `roll:x5`: "×5" stays up while the coin flies in, and the collector
+  grows by five times the coin. `roll:none`: an empty window dims and fades; coins count once.
+  Two collectors stop one after the other. No dial reads Boost or Multiply.
+- **Money:** each collector's label equals the wire's `collect.pay` after every respin.
 
 ### S6 — Respin (`enhancements:00001`)
 

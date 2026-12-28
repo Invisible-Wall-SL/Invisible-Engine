@@ -57,6 +57,8 @@ export type RespinModeInfo = {
 	jackpotTiers: string[];
 	/** The server draws entry enhancements for it (its rules' `enhancements`). */
 	enhancements?: true;
+	/** It rolls a text reel over each collector (its rules' `collectorRoll`). */
+	collectorRoll?: true;
 };
 
 /**
@@ -79,6 +81,7 @@ export function respinModesOf(doc: AddOnDoc): RespinModeInfo[] {
 			...(maxRows && rowsAt ? { addRowsAt: rowsAt } : {}),
 			jackpotTiers: (mode.holdAndWin.jackpots ?? []).map((jackpot) => jackpot.name),
 			...(enhancements ? { enhancements: true as const } : {}),
+			...(mode.holdAndWin.collectorRoll ? { collectorRoll: true as const } : {}),
 		};
 	});
 }
@@ -157,6 +160,9 @@ export function sceneSetOptionsFor(gameType: string, doc: AddOnDoc): SceneSetOpt
 		...(gameType === 'holdAndWin' && doc?.coinBoard ? { coinBoard: true as const } : {}),
 		...(gameType === 'holdAndWin' && modes.some((mode) => mode.enhancements)
 			? { enhancements: true as const }
+			: {}),
+		...(gameType === 'holdAndWin' && modes.some((mode) => mode.collectorRoll)
+			? { collectorRoll: true as const }
 			: {}),
 		...(modes.length
 			? {

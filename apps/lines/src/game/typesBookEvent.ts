@@ -305,6 +305,14 @@ type BookEventHwEnhancementMiss = {
 	index: number;
 	type: 'enhancementMiss';
 } & HoldAndWinEventFields['enhancementMiss'];
+type BookEventHwCollectorRollSpin = {
+	index: number;
+	type: 'collectorRollSpin';
+} & HoldAndWinEventFields['collectorRollSpin'];
+type BookEventHwCollectorRoll = {
+	index: number;
+	type: 'collectorRoll';
+} & HoldAndWinEventFields['collectorRoll'];
 type BookEventHwSpecialBecomesCoin = {
 	index: number;
 	type: 'specialBecomesCoin';
@@ -416,6 +424,8 @@ export type BookEvent =
 	| BookEventHwCoinBoost
 	| BookEventHwEnhancementHit
 	| BookEventHwEnhancementMiss
+	| BookEventHwCollectorRollSpin
+	| BookEventHwCollectorRoll
 	| BookEventHwSpecialBecomesCoin
 	| BookEventHwCoinCollect
 	| BookEventHwCellsCleared

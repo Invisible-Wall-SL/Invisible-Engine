@@ -2833,6 +2833,14 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   feature (**Live ↗**). Its **tile** picks a component, usually your Cell Tile copy, for every
   cell to draw on instead of the **tileImage**. It lists the components with a `reel`, a `row` and
   a `held`. The preview still shows the **tileImage**.
+  **Collector Roll** (on the **Collector roll** screen, offered when Game Config has a collector
+  roll) is the text reel that spins over each collector during a respin and stops on its add or
+  multiplier. It draws nothing in the editor: place it once, anywhere, and the game draws one reel
+  per collector. Its params: **fontFamily**, **fontSize**, **fill** (a label mid-reel),
+  **addFill** and **multiplyFill** (the landed label), **stroke** and **strokeWidth**,
+  **offsetX** / **offsetY** (the reel's centre from the collector's, in cells; negative is above),
+  **speed** (labels a second) and **plate** / **plateAlpha** (the window behind the labels; 0 for
+  none). Delete the screen and no reel shows; the respin keeps its timing.
   **Locked Row** is what an **expanding** respin board (Game Config → Board expansion) draws over
   every cell of a row that has not opened yet (**lockedImage**, **lockedTint**). Without an image or a
   **lockedComponent** the game draws its own dark panel marked LOCKED, unless you deleted the

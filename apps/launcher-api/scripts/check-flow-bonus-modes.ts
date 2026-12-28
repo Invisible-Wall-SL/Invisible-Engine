@@ -372,6 +372,12 @@ const TOP_UP = { event: 'featureTopUp', action: 'topUpFeature', cue: 'respinTopU
 const ROW_OPEN_CUES = ['rowOpening', 'rowOpened'];
 /** The autoplay run's two edges (the countdown's show / hide), added to every slot kind after 14b. */
 const AUTOPLAY_EVENTS = ['autoSpinsStart', 'autoSpinsEnd'];
+/** The collector roll (docs/design/hold-and-win-enhancements.md §6), added to the Hold and Win
+ *  vocabulary after 14b: two events, two beat actions, two cues and a struct. */
+const COLLECTOR_ROLL_EVENTS = ['collectorRollSpin', 'collectorRoll'];
+const COLLECTOR_ROLL_ACTIONS = ['spinCollectorRoll', 'stopCollectorRoll'];
+const COLLECTOR_ROLL_CUES = ['collectorRollStart', 'collectorRollStop'];
+const COLLECTOR_ROLL_STRUCT = 'HoldAndWinCollectorRoll';
 /** `coinInstantCollect`'s optional `collectors` (every collector takes every coin), added after 14b. */
 const INSTANT_COLLECTORS = 'collectors';
 /** The pack reveal (docs/design/pack-reveal.md), added to every slot kind: its actions, events and
@@ -386,7 +392,7 @@ const PACK_REVEAL_EVENTS = [
 const PACK_REVEAL_STRUCT = 'RevealCard';
 /** `vocab` as `main` had it: without the Element FX and screen transition additions, the award cue,
  *  the wild rewrites, the Phase 14a / 14b enhancements, the surprise top-up, the instant
- *  collect's `collectors`, the autoplay run events and the pack reveal. */
+ *  collect's `collectors`, the autoplay run events, the pack reveal and the collector roll. */
 const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 	...vocab,
 	events: vocab.events
@@ -396,6 +402,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 				!ENHANCEMENT_EVENTS.includes(e.name) &&
 				!AUTOPLAY_EVENTS.includes(e.name) &&
 				!PACK_REVEAL_EVENTS.includes(e.name) &&
+				!COLLECTOR_ROLL_EVENTS.includes(e.name) &&
 				e.name !== TOP_UP.event,
 		)
 		.map((e) =>
@@ -409,6 +416,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 			!WILD_REWRITES.includes(a.name) &&
 			!ENHANCEMENT_ACTIONS.includes(a.name) &&
 			!PACK_REVEAL_ACTIONS.includes(a.name) &&
+			!COLLECTOR_ROLL_ACTIONS.includes(a.name) &&
 			a.name !== TOP_UP.action,
 	),
 	enums: vocab.enums
@@ -417,7 +425,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 			e.name === 'HoldAndWinCause' ? { ...e, values: e.values.filter((v) => v !== RUN_CAUSE) } : e,
 		),
 	structs: vocab.structs
-		.filter((s) => s.name !== PACK_REVEAL_STRUCT)
+		.filter((s) => s.name !== PACK_REVEAL_STRUCT && s.name !== COLLECTOR_ROLL_STRUCT)
 		.map((s) =>
 			ENHANCEMENT_STRUCTS.includes(s.name)
 				? { ...s, fields: s.fields.filter((f) => f.name !== 'enhancements') }
@@ -428,6 +436,7 @@ const asOnMain = (vocab: TemplateVocabulary): TemplateVocabulary => ({
 			c.name !== AWARD_CUE &&
 			!ENHANCEMENT_CUES.includes(c.name) &&
 			!ROW_OPEN_CUES.includes(c.name) &&
+			!COLLECTOR_ROLL_CUES.includes(c.name) &&
 			c.name !== TOP_UP.cue,
 	),
 	values: vocab.values.filter((v) => v.name !== ENHANCEMENT_VALUE),

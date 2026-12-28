@@ -93,6 +93,8 @@ import {
 	presentColumnComplete,
 	presentEnhancementHit,
 	presentEnhancementMiss,
+	presentCollectorRoll,
+	presentCollectorRollSpin,
 	presentEntryDrain,
 	presentHoldAndWinEnd,
 	presentHoldAndWinState,
@@ -1414,6 +1416,10 @@ const effects: Record<string, FlowV2Effect> = {
 	 * - `hitEnhancement` (`enhancementHit`) — a boost or multiply enhancement's dial lights, its beam
 	 *   flies to each landing coin, which plays `coinEnhance` while its label counts up.
 	 * - `missEnhancement` (`enhancementMiss`) — the enhancement's dial shows its X for a beat.
+	 * - `spinCollectorRoll` (`collectorRollSpin`) — the text reel over each collector starts spinning
+	 *   with the respin that follows.
+	 * - `stopCollectorRoll` (`collectorRoll`) — each reel eases onto what the server dealt: a blank
+	 *   fades, an add counts into the collector, a multiplier stays up for the collect.
 	 * - `turnSpecialIntoCoin` (`specialBecomesCoin`) — the multiplier lands as a coin.
 	 * - `collectCoins` (`coinCollect`) — each coin pulses and flies into the collector, whose label
 	 *   climbs as each lands.
@@ -1454,6 +1460,8 @@ const effects: Record<string, FlowV2Effect> = {
 	boostCoins: beat('coinBoost', presentCoinBoost),
 	hitEnhancement: beat('enhancementHit', presentEnhancementHit),
 	missEnhancement: beat('enhancementMiss', presentEnhancementMiss),
+	spinCollectorRoll: beat('collectorRollSpin', presentCollectorRollSpin),
+	stopCollectorRoll: beat('collectorRoll', presentCollectorRoll),
 	turnSpecialIntoCoin: beat('specialBecomesCoin', presentSpecialBecomesCoin),
 	collectCoins: beat('coinCollect', presentCoinCollect),
 	revealMystery: beat('mysteryReveal', presentMysteryReveal),
