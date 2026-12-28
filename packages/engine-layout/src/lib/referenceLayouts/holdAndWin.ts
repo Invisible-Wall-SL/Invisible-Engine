@@ -251,6 +251,10 @@ export type HoldAndWinTemplateOptions = {
 	 *  — the "ACTIVE" / "SUPER BONUS" banner screens, the surprise trigger's "SURPRISE!" banner screen
 	 *  and the HUD's ante switch. Absent ⇒ none of them. */
 	enhancements?: true;
+	/** That bonus rolls a text reel over each collector (Game Config `holdAndWin.collectorRoll`): the
+	 *  Collector roll screen, a Collector Roll on the board, and no Boost or Multiply dial, which the
+	 *  roll replaces. Absent ⇒ neither. */
+	collectorRoll?: true;
 };
 
 export const HOLD_AND_WIN_MODE = 'holdAndWin';
@@ -420,6 +424,9 @@ const DIALS = [
 	{ kind: 'multiply', label: 'Multiply' },
 	{ kind: 'extraRespins', label: 'Respin' },
 ] as const;
+
+/** The enhancements a collector roll replaces. */
+const ROLLED_DIALS: readonly string[] = ['boost', 'multiply'];
 
 /** The banner's title gold and font, as the game drew its banner in code until 2026-12-19. */
 const BANNER_FILL = 0xffd24a;
@@ -863,6 +870,7 @@ export function holdAndWinReferenceLayout(
 		jackpotBar,
 		coinBoard,
 		enhancements,
+		collectorRoll,
 	}: HoldAndWinTemplateOptions = {},
 ): LayoutDoc {
 	// A doc that repeats a meter id fails validation but still loads; one pot per id keeps node ids
@@ -896,6 +904,8 @@ export function holdAndWinReferenceLayout(
 	const placeAround = placeIn(skeleton.mainSizesMap);
 	/** How far above the board's centre its top edge sits — every row it can open included. */
 	const dialsAbove = ((baseBoard.rows + extraRows) * cellSize) / 2;
+	// A collector roll replaces Boost and Multiply, so their dials are not placed.
+	const dials = collectorRoll ? DIALS.filter(({ kind }) => !ROLLED_DIALS.includes(kind)) : DIALS;
 	const place = (wide: Spot, tall: Spot = wide) => placeAround(clear(wide), clear(tall));
 	// The intro/outro are `canvas` screens (their tap dim covers the window), so their text is
 	// pinned to the window centre rather than placed in the main box.
@@ -1151,6 +1161,26 @@ export function holdAndWinReferenceLayout(
 				}),
 			],
 		}),
+		...(collectorRoll
+			? [
+					modeScene({
+						id: 'collectorRoll',
+						name: 'Collector roll',
+						// The text reel a collector roll spins over each held collector, drawn in this
+						// Collector Roll's look at every rolling collector's seat; the handle sits on the
+						// board.
+						nodes: [
+							instance(
+								'collector-roll',
+								'Collector roll',
+								'collectorRoll',
+								place({ dx: 0, dy: 0 }),
+								{},
+							),
+						],
+					}),
+				]
+			: []),
 		...(enhancements
 			? [
 					{
@@ -1161,13 +1191,13 @@ export function holdAndWinReferenceLayout(
 						// dials sit in a row just above the open board's top, the collectors' total under
 						// the counter, shown only while the respin board is up.
 						nodes: [
-							...DIALS.map(({ kind, label }, index) =>
+							...dials.map(({ kind, label }, index) =>
 								dialNode(
 									kind,
 									label,
 									placeAround(
-										{ dx: (index - 1.5) * 92, dy: -(dialsAbove + 46) },
-										{ dx: (index - 1.5) * 92, dy: -(dialsAbove + 46) },
+										{ dx: (index - (dials.length - 1) / 2) * 92, dy: -(dialsAbove + 46) },
+										{ dx: (index - (dials.length - 1) / 2) * 92, dy: -(dialsAbove + 46) },
 									),
 								),
 							),

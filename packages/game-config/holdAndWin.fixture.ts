@@ -34,7 +34,7 @@ import {
 	primaryHoldAndWin,
 	respinStripKeys,
 } from './src/bonusGames.ts';
-import type { GameConfigDoc, LegacyBonusKeys } from './src/types.ts';
+import type { GameConfigDoc, LegacyBonusKeys, RawGameConfig } from './src/types.ts';
 
 let failures = 0;
 const check = (label: string, actual: unknown, expected: unknown): void => {
@@ -962,6 +962,109 @@ console.log('\nwhere a growing board draws its added rows (addRowsAt)');
 		)?.addRowsAt;
 	check('`above` is kept', withAt('above'), 'above');
 	check('junk is dropped (draws below)', [withAt('left'), withAt(1)], [undefined, undefined]);
+}
+
+console.log('\nthe collector roll (collectorRoll)');
+{
+	const enhanced = () => clone(HOLD_AND_WIN_ENHANCEMENTS_TEMPLATE);
+	const withRoll = (raw: RawGameConfig, collectorRoll: unknown) => ({
+		...raw,
+		holdAndWin: { ...(raw.holdAndWin as Record<string, unknown>), collectorRoll },
+	});
+	const rollIssues = (raw: RawGameConfig) =>
+		validateGameConfigDoc(normalize(raw))
+			.filter((i) => i.path.includes('collectorRoll'))
+			.map((i) => `${i.severity}:${i.path}`);
+	check(
+		'no preset has one, so every current game stores and deals what it did',
+		HOLD_AND_WIN_PRESET_IDS.map((id) =>
+			JSON.stringify(normalize(clone(HOLD_AND_WIN_PRESETS[id]))).includes('collectorRoll'),
+		),
+		HOLD_AND_WIN_PRESET_IDS.map(() => false),
+	);
+	const table = primaryHoldAndWin(normalize(enhanced()))?.collectorRoll;
+	check(
+		'Game Maker’s collector + enhancements template rolls a blank, adds and ×2 to ×5',
+		table?.outcomes.map((o) =>
+			o.kind === 'none' ? 'none' : o.kind === 'add' ? `+${o.value}` : `x${o.factor}`,
+		),
+		['none', '+1', 'x2', '+2', 'x3', '+5', 'x4', 'x5'],
+	);
+	check('…and validates clean', rollIssues(enhanced()), []);
+	check(
+		'junk stops are dropped, a missing weight is 1',
+		primaryHoldAndWin(
+			normalize(
+				withRoll(enhanced(), {
+					outcomes: [
+						{ kind: 'add', value: 2 },
+						{ kind: 'add', value: -1, weight: 1 },
+						{ kind: 'multiply', weight: 1 },
+						{ kind: 'spin', weight: 1 },
+						'x5',
+					],
+				}),
+			),
+		)?.collectorRoll,
+		{ outcomes: [{ kind: 'add', value: 2, weight: 1 }] },
+	);
+	check(
+		'not an object ⇒ no roll',
+		[true, [], 'x5'].map(
+			(junk) => primaryHoldAndWin(normalize(withRoll(enhanced(), junk)))?.collectorRoll,
+		),
+		[undefined, undefined, undefined],
+	);
+	check(
+		'a factor outside ×2 to ×5, or a fractional one, is refused',
+		rollIssues(
+			withRoll(enhanced(), {
+				outcomes: [
+					{ kind: 'multiply', factor: 6, weight: 1 },
+					{ kind: 'multiply', factor: 1, weight: 1 },
+					{ kind: 'multiply', factor: 2.5, weight: 1 },
+					{ kind: 'multiply', factor: 5, weight: 1 },
+				],
+			}),
+		),
+		[
+			'error:holdAndWin.collectorRoll.outcomes.0.factor',
+			'error:holdAndWin.collectorRoll.outcomes.1.factor',
+			'error:holdAndWin.collectorRoll.outcomes.2.factor',
+		],
+	);
+	check(
+		'no stop, no weight, only blanks, and a stop listed twice are named',
+		[
+			{ outcomes: [] },
+			{ outcomes: [{ kind: 'add', value: 1, weight: 0 }] },
+			{ outcomes: [{ kind: 'none', weight: 1 }] },
+			{
+				outcomes: [
+					{ kind: 'add', value: 1, weight: 1 },
+					{ kind: 'add', value: 1, weight: 2 },
+				],
+			},
+		].map((roll) => rollIssues(withRoll(enhanced(), roll))),
+		[
+			['error:holdAndWin.collectorRoll.outcomes'],
+			['error:holdAndWin.collectorRoll.outcomes'],
+			['warning:holdAndWin.collectorRoll.outcomes'],
+			['error:holdAndWin.collectorRoll.outcomes.1'],
+		],
+	);
+	check(
+		'it needs a collector bonus: refused where every coin sticks',
+		rollIssues(withRoll(clone(HOLD_AND_WIN_PRESETS.classic), table)),
+		['error:holdAndWin.collectorRoll'],
+	);
+	{
+		const raw = enhanced();
+		delete (raw.holdAndWin as Record<string, unknown>).enhancements;
+		check('…and the collector + enhancements game, the one a mock deals it for', rollIssues(raw), [
+			'error:holdAndWin.collectorRoll',
+		]);
+	}
 }
 
 console.log(failures === 0 ? '\nAll Hold and Win assertions passed.\n' : `\n${failures} FAILED\n`);

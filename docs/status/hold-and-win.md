@@ -56,6 +56,7 @@ titled **"Hold and win game pipeline"**.
 | 12b | Value bindings: numbers → transform / fill / frame / animation / bone (design §8) | merged — whole pipeline (engine → sources → Scene + Component Editor → guides); owed: the live check (Open items) | Hold and Win Phase 12b value bindings | #1005 |
 | 12c | Skinnable feature parts — Pot first (design §8; after 12a + 12b) | in progress — built on #1006: the Pot (art params, nodes inside, `standsFor`, fill on 12b's `fillMaskRect`), the Respin Counter and the Jackpot Tile (their panels inside a coded part), a Jackpot Bar copy, a **component** swap on instances, the Total Win Bar (its part can catch the coins), the Letters Strip (each letter a Letter Tile instance), the Wheel (art params, nodes on its turning face), and the respin cells (each a Cell Tile instance). The done-when passes on the real game locally (all three pots); owed: the live run on `hw-3pots-sample` after merge (Owner checklist 13) | Hold and Win Phase 12c skinnable parts | #1006 |
 | 13 | Coin board as the base game — no line game; paying lines (fixed or player-picked) with a colour overlay; three pay rules ([plan](../design/hold-and-win-coin-board.md)) | **built end to end on branch `claude/practical-ptolemy-kes8j2`, PR #1200** (owner approved the plan 2026-10-14): 13a config + tools, 13b mock RGS, 13c runtime, 13d player lines, 13e authoring + docs (the coin board's own screens, Line Overlay component, starter Flow, Symbols gating, playbook). Mock-only (partner wire: Phase 10). Owed: merge, the runtime release, and `holdandwintestsolo` re-created as a coin board (Owner checklist 14) | 13a: invisible-game-config · 13b–13e: engine-pixi-svelte | plan + 13a–13e: #1200 |
+| 15 | Collector roll: a text reel over each collector stops on an add or a ×2…×5 each respin; replaces Boost and Multiply in the collector bonus ([plan](../design/hold-and-win-enhancements.md) §6) | built on branch `claude/project-thread-37elvp` (config → partner-wire mock → facade → reducer → presentation → Scene Editor component + template → Game Config UI → docs); played locally; owed: owner sets the table, existing projects turn it on, partner agreement on the event | Hold and Win collector roll | — |
 | 14 | Getting Hot (partner game 8): their math and server, our client ([plan](../design/hold-and-win-enhancements.md)): 14a facade reads the partner's collector-respin wire · 14b presentation (collectors-only board, enhancement dials, boost/multiply beats, expand at entry, super bonus) · 14c ante + buys in the HUD · 14d our mock speaks their wire · 14e the game: art, delivery, first launch as game 8 | **in progress** — 14d **built** 2026-11-09 (`mock-rgs-server-holdandwin-partner.mjs`, `check:holdandwin-partner`); 14a **built** 2026-11-09 (the facade reads the captured wire: `collectorRespin.ts`, gate `collectorRespin.fixture`); 14b **built** 2026-11-09 (the enhancement dials, hit / miss beams, Expand / Force 5 at entry, the trigger coins carried in; playbook `docs/playtest/getting-hot.md`); 14c **built** 2026-11-09 (ante switch, buy cards, refusals, ante filler strips: bet-mode `toggle` / `fillerSymbols` / `refusable`, gate `betModeHud.fixture`); Game Maker creates it (**Lines game: collector + enhancements**, 2026-11-10); 14e open | 14d: "Phase 14d — mock speaks partner wire" · 14a, 14c: Fortune Vault Force Five recreation · 14b: "Getting Hot 14b — presentation" | 14d merged · 14a: #1559 · 14b: #1569 (`a3d75304`) · 14c: #1572 |
 
 ## Current state
@@ -1176,6 +1177,27 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-28 — **Collector roll** (owner: a random ADD or multiplier, 0 to ×5, on a text reel
+  spinning over the collector). Design, rule, wire and presentation:
+  [enhancements §6](../design/hold-and-win-enhancements.md). Sparse `holdAndWin.collectorRoll`;
+  absent, every game is unchanged (the partner mock deals the same 600 seeded rounds byte for byte
+  with no table; the other template sets hash as before).
+  - Config + UI: `holdAndWin.ts` (type, normalize, validate), Game Config's **Collector roll**
+    panel, the **Lines game: collector + enhancements** template (a starter table; no Boost or
+    Multiply dial). Existing projects are untouched.
+  - Mock + gate: `mock-rgs-server-holdandwin-partner.mjs` deals `collectorRoll` (our extension),
+    forces `roll:none|add|x2..x5`, refuses them with no table; the test server passes the project's
+    table; `check:holdandwin-partner` re-derives every collector total with the roll.
+  - Facade, reducer: `collectorRespin.ts` emits `collectorRollSpin` and `collectorRoll`; the
+    reducer applies an add; a multiplier arrives inside `coinCollect`.
+  - Runtime: `collectorRoll.svelte.ts`, `CollectorRollStrip.svelte`, `CollectorRollPart.svelte`,
+    beats in `holdAndWinPresentation.ts`. Authoring: the **Collector Roll** component and the
+    **Collector roll** screen (`missingHoldAndWinScreens` offers it).
+  - Played on the local partner mock (landscape and portrait): an add, a ×5, a miss, two
+    collectors. Not played: a slam/turbo stop, a resume mid-respin, an expanded board.
+  - **Owed (owner):** set the roll table (it is math); for an existing collector game, tick
+    **Collector roll** in Game Config, press **Add to layout** in `/editor`, publish; agree the
+    `collectorRoll` event with the partner before a real server deals it.
 - 2026-12-19 — **The game draws no Hold and Win piece of its own** (owner: "nothing hard coded";
   the owner accepted that games without the screens lose those pieces). Deleted the coded fallbacks that
   drew while a layout lacked a piece's screen: `RespinCounter`, `HoldAndWinBanner` (every banner

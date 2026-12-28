@@ -156,6 +156,20 @@ const STRUCTS: TemplateVocabulary['structs'] = [
 			{ name: 'jackpot', type: STRING },
 		],
 	},
+	// `kind` `none` (a blank), `add` (`value` × total bet joined the collector: `from` → `to`) or
+	// `multiply` (the cash it gathers this respin counts `factor` times).
+	{
+		name: 'HoldAndWinCollectorRoll',
+		fields: [
+			{ name: 'reel', type: INT },
+			{ name: 'row', type: INT },
+			{ name: 'kind', type: STRING },
+			{ name: 'value', type: FLOAT },
+			{ name: 'from', type: FLOAT },
+			{ name: 'to', type: FLOAT },
+			{ name: 'factor', type: FLOAT },
+		],
+	},
 	// `kind` `value`: `from`/`to` are a cash coin's value (× total bet); `jackpot`: its tier names.
 	{
 		name: 'HoldAndWinUpgradeChange',
@@ -517,6 +531,31 @@ const FEATURE_EVENTS: TemplateVocabulary['events'] = [
 		description: 'A boost or multiply enhancement missed this respin: its indicator shows the X.',
 	},
 	{
+		name: 'collectorRollSpin',
+		payload: [
+			{
+				name: 'cells',
+				type: list(POSITION),
+				description: 'The held collectors whose text reel spins with the respin that follows.',
+			},
+		],
+		category: 'book',
+		description: 'A collector roll starts: sent only for a respin whose roll the server dealt.',
+	},
+	{
+		name: 'collectorRoll',
+		payload: [
+			{
+				name: 'rolls',
+				type: list({ t: 'struct', name: 'HoldAndWinCollectorRoll' }),
+				description: 'What the server dealt each collector: nothing, an add or a multiplier.',
+			},
+		],
+		category: 'book',
+		description:
+			'The collector roll stops, after the respin’s board landed and before any collect.',
+	},
+	{
 		name: 'specialBecomesCoin',
 		payload: [
 			{ name: 'reel', type: INT, description: 'The reel (0 = leftmost).' },
@@ -693,6 +732,8 @@ const ACTIONS: TemplateVocabulary['actions'] = [
 	beat('boostCoins', 'coinBoost'),
 	beat('hitEnhancement', 'enhancementHit'),
 	beat('missEnhancement', 'enhancementMiss'),
+	beat('spinCollectorRoll', 'collectorRollSpin'),
+	beat('stopCollectorRoll', 'collectorRoll'),
 	beat('turnSpecialIntoCoin', 'specialBecomesCoin'),
 	beat('collectCoins', 'coinCollect'),
 	beat('revealMystery', 'mysteryReveal'),
@@ -822,6 +863,15 @@ const CUES: TemplateVocabulary['cues'] = [
 	},
 	{ name: 'respinEnhancementMiss', payload: [{ name: 'kind', type: STRING }] },
 	{ name: 'superBonusEnter', payload: [] },
+	{ name: 'collectorRollStart', payload: [{ name: 'cells', type: list(POSITION) }] },
+	{
+		name: 'collectorRollStop',
+		payload: [
+			{ name: 'cell', type: POSITION },
+			{ name: 'kind', type: STRING },
+			{ name: 'value', type: FLOAT },
+		],
+	},
 	{
 		name: 'respinSpecialBecomesCoin',
 		payload: [

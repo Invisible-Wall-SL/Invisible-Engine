@@ -230,7 +230,7 @@ const engineEvents = checker
 	}));
 check(
 	'3. the checker read the engine contract',
-	engineEvents.length === 27,
+	engineEvents.length === 29,
 	`${engineEvents.length}`,
 );
 for (const { name, fields } of engineEvents) {

@@ -1945,6 +1945,7 @@
 		...(data.noJackpotTiers ? { jackpotBar: false as const } : {}),
 		...(data.coinBoard ? { coinBoard: true as const } : {}),
 		...(data.enhancements ? { enhancements: true as const } : {}),
+		...(data.collectorRoll ? { collectorRoll: true as const } : {}),
 		...(data.respinModes.length ? { respinModes: data.respinModes } : {}),
 		...(data.spinsModes.length ? { spinsModes: data.spinsModes } : {}),
 		...data.addOns,

@@ -662,6 +662,38 @@ export const LINES_EMITTER_VOCABULARY: EmitterVocabulary = {
 			group: 'Hold and Win',
 		},
 		{
+			type: 'collectorRollStart',
+			group: 'Hold and Win',
+			fields: [
+				{
+					key: 'cells',
+					kind: 'list',
+					required: true,
+				},
+			],
+		},
+		{
+			type: 'collectorRollStop',
+			group: 'Hold and Win',
+			fields: [
+				{
+					key: 'cell',
+					kind: 'object',
+					required: true,
+				},
+				{
+					key: 'kind',
+					kind: 'object',
+					required: true,
+				},
+				{
+					key: 'value',
+					kind: 'number',
+					required: true,
+				},
+			],
+		},
+		{
 			type: 'respinSpecialBecomesCoin',
 			group: 'Hold and Win',
 			fields: [
@@ -1384,6 +1416,14 @@ export const LINES_EMITTER_VOCABULARY: EmitterVocabulary = {
 			group: 'Effect',
 		},
 		{
+			name: 'spinCollectorRoll',
+			group: 'Effect',
+		},
+		{
+			name: 'stopCollectorRoll',
+			group: 'Effect',
+		},
+		{
 			name: 'turnSpecialIntoCoin',
 			group: 'Effect',
 		},
@@ -1703,6 +1743,12 @@ export const LINES_EMITTER_VOCABULARY: EmitterVocabulary = {
 		},
 		{
 			type: 'enhancementMiss',
+		},
+		{
+			type: 'collectorRollSpin',
+		},
+		{
+			type: 'collectorRoll',
 		},
 		{
 			type: 'specialBecomesCoin',

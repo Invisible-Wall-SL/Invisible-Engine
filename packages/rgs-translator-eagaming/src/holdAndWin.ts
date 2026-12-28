@@ -554,6 +554,28 @@ export const meterLevelsEvent = (ctx: Ctx) => ({
 	})),
 });
 
+/** A collector roll's stops: a blank, an add (× the base total bet) or a multiply; an entry of any
+ *  other shape is dropped. */
+const collectorRolls = (raw: unknown) =>
+	((raw as Record<string, unknown>[] | undefined) ?? []).flatMap((r) => {
+		if (typeof r.reel !== 'number' || typeof r.row !== 'number') return [];
+		const at = { reel: r.reel, row: r.row };
+		if (r.kind === 'none') return [{ ...at, kind: 'none' }];
+		if (r.kind === 'add' && typeof r.value === 'number' && typeof r.to === 'number')
+			return [
+				{
+					...at,
+					kind: 'add',
+					value: r.value,
+					from: typeof r.from === 'number' ? r.from : 0,
+					to: r.to,
+				},
+			];
+		if (r.kind === 'multiply' && typeof r.factor === 'number')
+			return [{ ...at, kind: 'multiply', factor: r.factor }];
+		return [];
+	});
+
 const isExpansion = (v: unknown): v is { rows: number; maxRows: number } =>
 	typeof v === 'object' &&
 	v !== null &&
@@ -673,6 +695,10 @@ export const translateHoldAndWinEvent = (
 			return ctx.kind === 'boost' || ctx.kind === 'multiply'
 				? { type: 'enhancementMiss', kind: ctx.kind }
 				: null;
+		case 'collectorRollSpin':
+			return { type: 'collectorRollSpin', cells: positionsOf(ctx.cells) };
+		case 'collectorRoll':
+			return { type: 'collectorRoll', rolls: collectorRolls(ctx.rolls) };
 		case 'respinsAdded': {
 			const cell = ctx.cell as WireCell | undefined;
 			if (!cell) return null;
