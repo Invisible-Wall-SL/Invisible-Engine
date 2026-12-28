@@ -252,6 +252,7 @@
 		"check:flow-publish-gate": "tsx --tsconfig tsconfig.scripts.json scripts/check-flow-publish-gate.ts",
 		"check:runtime-choice": "tsx --tsconfig tsconfig.scripts.json scripts/check-runtime-choice.ts",
 		"check:undo-history": "tsx --tsconfig tsconfig.scripts.json scripts/check-undo-history.ts",
+		"check:component-draft-history": "tsx --tsconfig tsconfig.scripts.json scripts/check-component-draft-history.ts",
 		"check:director-costs": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-director-costs.ts",
 		"check:tool-launch-token": "tsx --tsconfig tsconfig.scripts.json scripts/check-tool-launch-token.ts",
 		"check:tool-relay-token": "tsx --tsconfig tsconfig.scripts.json scripts/check-tool-relay-token.ts",

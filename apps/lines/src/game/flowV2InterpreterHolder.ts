@@ -93,8 +93,11 @@ export const resolveFlowV2Press: FlowPressResolver = (
 /**
  * The tap-to-continue / `completeOnLoaded` "the current screen finished" hook (Phase A). v2 has no
  * stateful active screen, so "complete" is scoped to a shown container. A tap resolves ONE of two
- * authoring shapes, scanning the shown containers TOP-OF-STACK first (persistent HUDs sit above the
- * game screens by z but own neither, so the completing source is the highest game screen underneath):
+ * authoring shapes. The container of the screen the tap is placed on (`sceneId`) is tried first: a
+ * screen left up above it (a loading screen the flow never hid, pinned on top in the Scene Editor)
+ * would otherwise take the tap, run its own `complete:` again and leave the tapped screen waiting
+ * for a second tap. The rest are scanned TOP-OF-STACK first (persistent HUDs sit above the game
+ * screens by z but own neither, so the completing source is the highest game screen underneath):
  *
  *   1. LINEAR HOLD — the container is held by a `showContainer{awaitComplete}` node. The tap RELEASES
  *      that hold (`mount.complete`), so the SAME exec chain resumes past the show node (show → hide →
@@ -105,12 +108,12 @@ export const resolveFlowV2Press: FlowPressResolver = (
  * Runs v2 ALONE when either resolves (returns `true`); else `false` so the boot screens' swap
  * (`bootScreens.ts`) runs (parity). No v2 doc / nothing held-or-authored ⇒ `false`.
  */
-export const dispatchFlowV2Complete = async (): Promise<boolean> => {
+export const dispatchFlowV2Complete = async (sceneId?: string): Promise<boolean> => {
 	const h = flowV2;
 	if (!h) return false;
-	const shown = h.ordered(); // z-ascending
-	for (let i = shown.length - 1; i >= 0; i--) {
-		const id = shown[i].id;
+	const topDown = h.ordered().reverse();
+	const own = sceneId === undefined ? [] : topDown.filter((c) => c.sceneId === sceneId);
+	for (const { id } of [...own, ...topDown.filter((c) => !own.includes(c))]) {
 		if (h.mount.complete(id)) return true; // 1. a held container → the tap resumes its chain.
 		if (await dispatchFlowV2Event(`complete:${id}`)) return true; // 2. an authored complete handoff.
 	}
