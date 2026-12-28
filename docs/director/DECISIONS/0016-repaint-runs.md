@@ -1,6 +1,6 @@
 # ADR-0016 — Repaint runs: new UI art for a game that already exists
 
-- **Status:** proposed (waits for the owner)
+- **Status:** approved (2026-12-28, owner; see "Owner decision" at the end)
 - **Date:** 2026-12-28
 - **Scope:** a Director run that takes an existing game and a style reference, and gives the game's
   UI new art. Layout, behaviour, timelines, Flow and math stay as they are. Covers the run kind, the
@@ -200,3 +200,9 @@ pricing as blocking the start of any Director run. 16A needs neither: it renders
    pack game, no for client games.
 5. The ownership rule stays as it is for style references (§7).
 6. Pack first, slots second (§6).
+
+## Owner decision
+
+**2026-12-28, the owner approved the plan** on a decision card in the project thread, choosing "Approve,
+compare with GPT Image". So 16A and 16B start now, 16C waits for a recipe the owner accepts, and the
+comparison may send our own pack art to OpenAI. Client games' art may not be sent.
