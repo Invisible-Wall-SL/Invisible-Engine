@@ -7,7 +7,7 @@
  * the region reader and the Atlas Maker (`atlasFetch`, `readJobView`).
  *
  * Pinned:
- *  - a client's game is never sent to GPT Image: only a person's word on the game AND the style is;
+ *  - nothing goes to GPT Image until a person has said this game's art may be sent to OpenAI;
  *  - one paint at a time, paid pictures are counted, a refused render gives them back;
  *  - a collect is safe to repeat, survives an unreachable job, and gives up on a lost one;
  *  - the original game is never written; on the copy only a piece's ART changes, a shared part becomes
@@ -455,7 +455,7 @@ let batch = paint.batches[0];
 let regions = Object.keys(batch.regions);
 let manifest = manifestOf(batch.id);
 check(
-	'nobody said the game is ours: SDXL, without the LoRA, with the open cutout, and nothing paid',
+	'nobody chose a model: SDXL, without the LoRA, with the open cutout, and nothing paid',
 	[
 		batch.recipe,
 		manifest.settings.pipeline,
@@ -612,13 +612,17 @@ check('left as it is, it shows the original', nodeOf('game-repaint', 'panel').ki
 const again = await repaint.loadRepaintDoc('acme', 'game-repaint');
 await repaint.saveRepaintDoc('acme', 'game-repaint', { ...again.doc, elements: {} }, again.etag);
 
-// ── Our own games ────────────────────────────────────────────────────────────
-await server.setOurs(scope, true);
+// ── GPT Image ────────────────────────────────────────────────────────────
+await server.setRecipe(scope, 'gpt');
+check('GPT Image keeps who allowed it', (await loadPaint()).openai?.by, {
+	uid: 'art',
+	name: 'Art',
+});
 paint = await server.startPaint(scope, [panel]);
 batch = paint.batches.at(-1)!;
 manifest = manifestOf(batch.id);
 check(
-	'a person said it is ours: GPT Image, and it is counted',
+	'a person chose GPT Image: it paints, and it is counted',
 	[batch.recipe, manifest.settings.pipeline, paint.paid, calls.at(-1)!.body!.variants],
 	['gpt', 'gpt_ui_piece', 1, 1],
 );
@@ -648,12 +652,9 @@ await repaint.saveRepaintDoc(
 	{ ...mixed.doc, elements: { [panel]: { style: other.id } } },
 	mixed.etag,
 );
+await server.setRecipe(scope, 'sdxl');
 paint = await server.startPaint(scope, [panel]);
-check(
-	'a style picture nobody called ours goes to SDXL, even in our own game',
-	paint.batches.at(-1)!.recipe,
-	'sdxl',
-);
+check('back to SDXL, the next paint stays on our own GPU', paint.batches.at(-1)!.recipe, 'sdxl');
 const paintKey = [...R2.keys()].find((k) => k.endsWith('repaint-paint.json'))!;
 const rewrite = async (change: (p: RepaintPaint) => void) => {
 	const now = await loadPaint();
@@ -670,7 +671,7 @@ check(
 	[paint.batches.at(-1)!.status, paint.batches.at(-1)!.error],
 	['failed', 'The Atlas Maker lost this paint. Paint it again.'],
 );
-await server.addOurStyle(scope, other.id);
+await server.setRecipe(scope, 'gpt');
 await rewrite((p) => (p.paid = MAX_PAID_PICTURES));
 check(
 	'the paid limit stops a paint before anything is sent',

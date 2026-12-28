@@ -160,24 +160,16 @@ async function updatePaint(
 	}
 }
 
-/** A person says whose game this is. "Ours" covers the style pictures there are now. */
-export async function setOurs(scope: RepaintScope, ours: boolean): Promise<RepaintPaint> {
-	const { doc } = await loadRepaintDoc(scope.copy.clientKey, scope.copy.projectKey);
-	return updatePaint(scope, (paint) => {
-		paint.ours = ours
-			? {
-					by: { uid: scope.user.id, name: scope.user.name ?? scope.user.email },
-					at: new Date().toISOString(),
-					styles: doc.styles.map((s) => s.id),
-				}
-			: null;
-	});
-}
-
-/** A style picture added to a game that is ours, itself confirmed as ours. */
-export const addOurStyle = (scope: RepaintScope, id: string): Promise<RepaintPaint> =>
+/** Choose the image model. GPT Image is a person's word that the game's art may go to OpenAI. */
+export const setRecipe = (scope: RepaintScope, recipe: RepaintRecipe): Promise<RepaintPaint> =>
 	updatePaint(scope, (paint) => {
-		if (paint.ours && !paint.ours.styles.includes(id)) paint.ours.styles.push(id);
+		paint.openai =
+			recipe === 'gpt'
+				? {
+						by: { uid: scope.user.id, name: scope.user.name ?? scope.user.email },
+						at: new Date().toISOString(),
+					}
+				: null;
 	});
 
 /** Remove a style picture, with the copy of it that the Atlas Maker reads. */
@@ -396,10 +388,7 @@ export async function startPaint(
 				'This game is being painted already. Wait for it to finish.',
 			);
 		}
-		const recipe = recipeOf(
-			paint,
-			jobs.map((j) => j.spec.style),
-		);
+		const recipe = recipeOf(paint);
 		if (recipe === 'gpt' && paint.paid + jobs.length > MAX_PAID_PICTURES) {
 			throw new RunError(
 				409,

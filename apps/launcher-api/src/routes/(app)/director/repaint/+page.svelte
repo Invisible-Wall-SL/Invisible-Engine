@@ -44,6 +44,7 @@
 		recipeOf,
 		triesOf,
 		type RepaintPaint,
+		type RepaintRecipe,
 		type RepaintTry,
 	} from '$lib/repaintPaint';
 	import { SaveState } from '$lib/saveState.svelte';
@@ -561,8 +562,8 @@
 	let paintError = $state('');
 	/** Redraws the canvas after the copy's art changed. */
 	let redraw = $state(0);
-	let askOurs = $state(false);
-	let oursTicked = $state(false);
+	let askOpenAi = $state(false);
+	let openAiTicked = $state(false);
 
 	const running = $derived(paintingNow(paint));
 	const styleFor = (e: RepaintElement) => doc.elements[e.id]?.style ?? doc.main;
@@ -579,13 +580,7 @@
 	const pageElements = $derived(page ? elementsOf(model.pages.get(page.key) ?? []) : []);
 	const toPaint = $derived(art.filter(styled));
 	const pageToPaint = $derived(pageElements.filter((e) => styled(e) && !isPainted(e)));
-	const next = $derived(toPaint.length ? toPaint : pageToPaint);
-	const recipe = $derived(
-		recipeOf(
-			paint,
-			next.flatMap((e) => styleFor(e) ?? []),
-		),
-	);
+	const recipe = $derived(recipeOf(paint));
 	const arrived = $derived(
 		running
 			? Object.entries(running.regions).filter(([region, { element }]) =>
@@ -649,8 +644,8 @@
 		if (done && !data.after) await show('after');
 	}
 
-	async function setOurs(ours: boolean): Promise<void> {
-		if (await act({ action: 'ours', ours })) askOurs = false;
+	async function setRecipe(recipe: RepaintRecipe): Promise<void> {
+		if (await act({ action: 'recipe', recipe })) askOpenAi = false;
 	}
 
 	$effect(() => {
@@ -790,16 +785,13 @@
 			const form = new FormData();
 			form.set('file', incoming.file);
 			form.set('owned', owned ? '1' : '0');
-			if (paint.ours) form.set('ours', '1');
 			const { body } = await call<{
 				id: string;
 				etag: string | null;
 				previousEtag: string | null;
 				doc: { styles: RepaintStyle[] };
-				paint?: RepaintPaint;
 			}>(api('/style'), { method: 'POST', body: form });
 			doc.styles = body.doc.styles;
-			if (body.paint) adoptPaint(body.paint);
 			// Someone else's save landed in between: keep the old version, so the next save says so.
 			if (body.previousEtag === save.etag) save.adoptEtag(body.etag);
 			const { to } = incoming;
@@ -1327,7 +1319,6 @@
 			</SectionCard>
 
 			<PaintBar
-				ours={paint.ours !== null}
 				{recipe}
 				paid={paint.paid}
 				picked={toPaint.length}
@@ -1338,10 +1329,10 @@
 				busy={working || uploading}
 				error={paintError}
 				disabled={readOnly}
-				onours={(ours) => {
-					if (!ours) return void setOurs(false);
-					oursTicked = false;
-					askOurs = true;
+				onrecipe={(chosen) => {
+					if (chosen === 'sdxl') return void setRecipe(chosen);
+					openAiTicked = false;
+					askOpenAi = true;
 				}}
 				onpaint={(what) => void startPaint(what)}
 			/>
@@ -1350,20 +1341,20 @@
 </div>
 
 <ConfirmDialog
-	open={askOurs}
+	open={askOpenAi}
 	title="Paint with GPT Image"
-	message="The outline of each piece and its style picture are sent to OpenAI."
+	message="The outline of each piece you paint and its style picture are sent to OpenAI, now and for pictures added later. For a client’s game, check that your agreement with them allows it."
 	confirmLabel="Use GPT Image"
 	busy={working}
-	blocked={!oursTicked}
+	blocked={!openAiTicked}
 	error={paintError}
-	onconfirm={() => void setOurs(true)}
-	oncancel={() => (askOurs = false)}
+	onconfirm={() => void setRecipe('gpt')}
+	oncancel={() => (askOpenAi = false)}
 >
 	{#snippet body()}
 		<label class="tick">
-			<input type="checkbox" bind:checked={oursTicked} disabled={working} />
-			This game and its style pictures are ours, not a client’s
+			<input type="checkbox" bind:checked={openAiTicked} disabled={working} />
+			This game’s art may be sent to OpenAI
 		</label>
 	{/snippet}
 </ConfirmDialog>
@@ -1417,9 +1408,7 @@
 			<img class="preview" src={incoming.url} alt="The style you are adding" />
 			<label class="tick">
 				<input type="checkbox" bind:checked={owned} disabled={uploading} />
-				{paint.ours
-					? 'This picture is ours, not a client’s'
-					: 'This picture is ours or the client’s'}
+				This picture is ours or the client’s
 			</label>
 		{/if}
 	{/snippet}

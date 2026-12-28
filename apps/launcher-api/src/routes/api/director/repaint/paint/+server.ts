@@ -5,7 +5,7 @@ import {
 	dressCopy,
 	matchFonts,
 	pickTry,
-	setOurs,
+	setRecipe,
 	startPaint,
 } from '$lib/server/director/repaintPaint';
 import { repaintScope } from '$lib/server/director/repaintScope';
@@ -20,7 +20,7 @@ import type { RequestHandler } from './$types';
  *   {action:'pick', element, try}        show this picture on the copy; `try: null` is the original
  *   {action:'apply'}                     follow a choice that changes what shows (left as it is)
  *   {action:'fonts', style}              match fonts to this style picture
- *   {action:'ours', ours}                whose game this is, which decides the image model
+ *   {action:'recipe', recipe}            the image model; 'gpt' says its art may go to OpenAI
  *
  * Every answer is the whole record, `{paint}`.
  */
@@ -50,8 +50,11 @@ export const POST: RequestHandler = (event) =>
 				case 'fonts':
 					if (typeof body.style !== 'string') throw error(400, 'Name the style picture.');
 					return matchFonts(scope, body.style);
-				case 'ours':
-					return setOurs(scope, body.ours === true);
+				case 'recipe':
+					if (body.recipe !== 'gpt' && body.recipe !== 'sdxl') {
+						throw error(400, 'Name the image model.');
+					}
+					return setRecipe(scope, body.recipe);
 				default:
 					throw error(400, 'Unknown action.');
 			}

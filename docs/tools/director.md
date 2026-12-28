@@ -430,12 +430,12 @@ and **Undo on the game…** takes it off again
 5. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
    **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
    together. Clear **Change all … look-alikes together** to style one by itself.
-6. **Whose game is this?** decides the image model.
-   - **A client's** (the default): SDXL on our own GPU. Two pictures a piece, not counted against the
-     limit.
-   - **Ours**: GPT Image, about $0.06 and 15 seconds a picture, one picture a piece. You confirm once
-     that the game and its style pictures are ours, because they are sent to OpenAI. A style picture
-     added later has its own tick; one without it is painted with SDXL.
+6. **Image AI** picks the model for the whole game.
+   - **SDXL** (the default) runs on our own GPU, so nothing leaves our servers. Two pictures a piece,
+     not counted against the limit.
+   - **GPT Image** gives the better art: about $0.06 and 15 seconds a picture, one picture a piece. It
+     is OpenAI's, so you confirm once that the game's art may be sent there. That covers style
+     pictures added later too. For a client's game, check your agreement with the client first.
 7. **Paint this element** paints what is selected, every time you press it. **Paint this page**
    paints the page's pieces that have a style and no picture of it yet, 24 at a time. The price is on
    the button. You can close the page: the paint carries on, and its pictures come in when somebody

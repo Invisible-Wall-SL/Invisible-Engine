@@ -283,3 +283,14 @@ The owner asked for fonts matched to the style picture, chosen over letters pain
   gets it on a pick, the game on Apply. Undo leaves it there: another text may use it by then.
 - **A font the game can't get stops the Apply** (`no_font`), rather than shipping another font.
 - **Colour marks inside a text win over the font's colour**, as they do in the engine.
+
+## Owner decision: the image model is a choice (2026-12-28)
+
+"Instead of having own game, client game, there should be an AI choice." The limit to our own games was
+a precaution written into this ADR, not a contract term. It is lifted: any game may use GPT Image.
+
+- **Image AI** is SDXL or GPT Image, for the whole game. SDXL is the default.
+- **Choosing GPT Image is a person's word** that this game's art may be sent to OpenAI. The record keeps
+  who said it and when. It covers style pictures added later, which no longer have a tick of their own.
+- The earlier "ours" record is not read as that word, so a game that had it asks once more.
+- Whether a client's agreement allows it is for the person choosing to check. The dialog says so.
