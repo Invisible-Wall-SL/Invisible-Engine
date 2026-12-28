@@ -23,6 +23,7 @@
 		splitElement,
 		stateOf,
 		type RepaintArt,
+		type RepaintDoc,
 		type RepaintElement,
 		type RepaintElementChoice,
 		type RepaintState,
@@ -686,6 +687,54 @@
 		}
 	}
 
+	let removing = $state<RepaintStyle | null>(null);
+	/** What follows the picture that is about to go. */
+	const removeMessage = $derived.by(() => {
+		if (!removing) return '';
+		const { id } = removing;
+		const own = Object.values(doc.elements).filter((choice) => choice.style === id).length;
+		const parts = [
+			doc.main === id
+				? 'It is the main style, so pick or add another one before you paint more.'
+				: '',
+			own
+				? own === 1
+					? '1 element has it as its own style and will follow the main one.'
+					: `${own} elements have it as their own style and will follow the main one.`
+				: '',
+			'Art that is already painted stays.',
+		];
+		return parts.filter(Boolean).join(' ');
+	});
+
+	function askRemove(style: RepaintStyle): void {
+		uploadError = '';
+		removing = style;
+	}
+
+	async function removeStyle(): Promise<void> {
+		if (!removing) return;
+		uploading = true;
+		uploadError = '';
+		try {
+			await writing;
+			if (save.dirty && !(await save.save())) throw new Error('Your last change is not saved yet.');
+			const { conflict, body } = await call<{ doc: RepaintDoc; etag: string | null }>(
+				urlOf(removing),
+				{ method: 'DELETE' },
+			);
+			if (conflict) throw new Error('Someone is changing this repaint right now. Try again.');
+			doc = body.doc;
+			save.adoptEtag(body.etag);
+			choosingOwn = false;
+			removing = null;
+		} catch (e) {
+			uploadError = e instanceof Error ? e.message : 'The picture was not removed.';
+		} finally {
+			uploading = false;
+		}
+	}
+
 	// ---------- the stage ----------
 
 	let layoutType = $state<LayoutType>(untrack(() => data.layoutProfile.fallbackBucketId));
@@ -917,6 +966,7 @@
 						save.markDirty();
 					}}
 					onfile={(file) => offer(file, 'main')}
+					onremove={askRemove}
 				/>
 			</SectionCard>
 
@@ -976,6 +1026,7 @@
 							disabled={readOnly}
 							onpick={setOwn}
 							onfile={(file) => offer(file, 'own')}
+							onremove={askRemove}
 						/>
 					{/if}
 					{#if mode !== 'leave'}
@@ -1099,6 +1150,25 @@
 	onconfirm={() => void changeGame()}
 	oncancel={() => (asking = null)}
 />
+
+<ConfirmDialog
+	open={removing !== null}
+	title="Remove this style picture"
+	message={removeMessage}
+	confirmLabel="Remove"
+	danger
+	busy={uploading}
+	busyLabel="Removing…"
+	error={uploadError}
+	onconfirm={() => void removeStyle()}
+	oncancel={() => (removing = null)}
+>
+	{#snippet body()}
+		{#if removing}
+			<img class="preview" src={urlOf(removing)} alt="The style you are removing" />
+		{/if}
+	{/snippet}
+</ConfirmDialog>
 
 <ConfirmDialog
 	open={incoming !== null}
@@ -1394,7 +1464,7 @@
 		display: block;
 		max-width: 100%;
 		max-height: 320px;
-		margin: 0 auto;
+		margin: 8px auto 0;
 		border-radius: 8px;
 	}
 	button:focus-visible {

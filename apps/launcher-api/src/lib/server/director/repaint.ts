@@ -159,6 +159,31 @@ export async function addRepaintStyle(input: {
 	}
 }
 
+/** Take a style picture off the doc and delete it. What named it follows the main style again, or has
+ *  none; what was painted with it stays. */
+export async function removeRepaintStyle(
+	client: string,
+	project: string,
+	id: string,
+): Promise<LoadedRepaint> {
+	for (let attempt = 1; ; attempt++) {
+		const { doc, etag } = await loadRepaintDoc(client, project);
+		const style = doc.styles.find((s) => s.id === id);
+		if (!style) return { doc, etag };
+		const next = normalizeRepaintDoc(
+			doc,
+			doc.styles.filter((s) => s.id !== id),
+		);
+		try {
+			const saved = { doc: next, etag: await write(client, project, next, etag) };
+			await deleteObject(repaintStyleKey(client, project, style.file)).catch(() => undefined);
+			return saved;
+		} catch (e) {
+			if (!(e instanceof ConflictError) || attempt >= CAS_ATTEMPTS) throw e;
+		}
+	}
+}
+
 /** One style picture's bytes, or null when the doc does not list it. */
 export async function readRepaintStyle(
 	client: string,

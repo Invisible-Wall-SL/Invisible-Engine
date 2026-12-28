@@ -2582,20 +2582,27 @@ def _region_pipeline_options(current: str) -> list[str]:
     return out
 
 
-def _pull_pose_refs() -> None:
-    """Bring the project's pose pictures into staging before the picker lists
-    them. Invisible Poser (the launcher) writes them straight to R2, and
-    `input/` is mirrored once per process, so a pose saved a minute ago would
-    not be listed. Incremental (files already here are skipped) and best-effort:
-    an R2 error leaves the picker with what staging has."""
+def _pull_refs_folder(folder: str, what: str) -> None:
+    """Bring one `input/` folder the launcher writes to into staging before the
+    picker lists it. Invisible Poser and Invisible Concept Board write straight
+    to R2, and `input/` is mirrored once per process, so a file saved a minute
+    ago would not be listed. Incremental (files already here are skipped) and
+    best-effort: an R2 error leaves the picker with what staging has."""
     try:
         base = project_paths.resolve().get("r2_project_prefix")
         if not base:
             return
-        storage.pull_prefix(f"{base}/input/{batch_atlas.POSE_REF_FOLDER}/",
-                            STAGING_ROOT, base + "/")
+        storage.pull_prefix(f"{base}/input/{folder}/", STAGING_ROOT, base + "/")
     except Exception as e:  # noqa: BLE001 — the picker must still open
-        print(f"[atlas] pose pictures not refreshed: {e}")
+        print(f"[atlas] {what} not refreshed: {e}")
+
+
+def _pull_pose_refs() -> None:
+    _pull_refs_folder(batch_atlas.POSE_REF_FOLDER, "pose pictures")
+
+
+def _pull_board_refs() -> None:
+    _pull_refs_folder(batch_atlas.BOARD_REF_FOLDER, "concept board pictures")
 
 
 def _resolve_region_ref(ref: str) -> Path | None:
@@ -5202,6 +5209,7 @@ IW_TOOLBAR = """<header class="iw-toolbar">
     gameBugs: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><rect x="10" y="8" width="4" height="6" rx="2"/><path d="M8 10h2"/><path d="M14 10h2"/><path d="M8 12.5h2"/><path d="M14 12.5h2"/>',
     profiler: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.4"/><path d="M6.5 11.5l1 .8"/><path d="M12 7.5v1.2"/><path d="M17.5 11.5l-1 .8"/>',
     poser: '<circle cx="12" cy="4.5" r="2"/><path d="M12 6.5v7"/><path d="M5 6l3.5 3.5H15l4 3"/><path d="M12 13.5l-4 3v4.5"/><path d="M12 13.5l4 3.5 3 2"/>',
+    board: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="6" y="7" width="5" height="6" rx="0.6"/><rect x="13" y="7" width="5" height="3.5" rx="0.6"/><line x1="13" y1="14" x2="18" y2="14"/><line x1="6" y1="16.5" x2="11" y2="16.5"/>',
     flow: '<rect x="3" y="4" width="6" height="5" rx="1"/><rect x="15" y="9" width="6" height="5" rx="1"/><rect x="3" y="15" width="6" height="5" rx="1"/><path d="M9 6.5h3a2 2 0 0 1 2 2v1"/><path d="M9 17.5h3a2 2 0 0 0 2-2v-1"/>',
     fx: '<path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="M5.6 5.6l2.8 2.8"/><path d="M15.6 15.6l2.8 2.8"/><path d="M18.4 5.6l-2.8 2.8"/><path d="M8.4 15.6l-2.8 2.8"/><circle cx="12" cy="12" r="1.6"/>',
     shaders: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M8.2 6.4c4 .2 4.2 5.6 7.6 5.6"/><path d="M8.2 17.6c4-.2 4.2-5.6 7.6-5.6"/>',
@@ -11962,6 +11970,8 @@ class Handler(iw_http.ToolHandler):
             project_paths.ensure_lazy("sheet_src/")
             if key == "pose_ref":
                 _pull_pose_refs()
+            elif key in ("style_ref", "shape_ref"):
+                _pull_board_refs()
             rel = (path or "").strip().replace("\\", "/").strip("/")
             # Legacy field values (e.g. `refs/atlas/foo.png` → folder `refs/atlas`)
             # are INPUT_DIR-relative with no allowed top-level segment; map them to

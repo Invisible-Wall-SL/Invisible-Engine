@@ -455,6 +455,36 @@ check(
 	[1, first.id, 2],
 );
 
+await server.saveRepaintDoc(
+	at.client,
+	at.project,
+	{ ...second.doc, elements: { x: { style: first.id, note: 'n' }, y: { style: first.id } } },
+	second.etag,
+);
+beforeNextPut = () => {
+	R2.set(docKey, { body: R2.get(docKey)!.body, etag: `"e${++etags}"` });
+};
+const gone = await server.removeRepaintStyle(at.client, at.project, first.id);
+check(
+	'a removed style is off the list, the main style and every element; notes and others stay',
+	[gone.doc.main, gone.doc.styles.map((s: RepaintStyle) => s.id), gone.doc.elements],
+	[null, [second.id], { x: { note: 'n' } }],
+);
+check(
+	'...and its file is deleted, the other one’s is not',
+	[first, second].map(({ id, doc }: { id: string; doc: { styles: RepaintStyle[] } }) =>
+		R2.has(
+			server.repaintStyleKey(at.client, at.project, doc.styles.find((s) => s.id === id)!.file),
+		),
+	),
+	[false, true],
+);
+check(
+	'removing it twice changes nothing',
+	(await server.removeRepaintStyle(at.client, at.project, first.id)).etag,
+	gone.etag,
+);
+
 if (failures) {
 	console.error(`\n${failures} of ${checks} checks failed`);
 	process.exit(1);
