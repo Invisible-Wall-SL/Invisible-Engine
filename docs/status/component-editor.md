@@ -110,6 +110,17 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-28 — **A readout's Caption / Value part shows its text options where it is selected**
+  (owner report, second pass: inside the HUD Readout the two texts read as containers with only a
+  transform, so the options added on 2026-12-17 looked missing). In component mode, selecting a
+  `HudCaption` / `HudValue` part now shows a **Text** section with that part's twelve options and
+  marks the node **text · coded**. The fields are the same rows as **This game's defaults** (one
+  snippet, `projectDefaultField`), so they write this game's defaults and a placement still
+  overrides them. `readoutPartOf` and `readoutTextParamKeys` (`engine-layout` `readoutText.ts`)
+  name the parts and their keys for the panel, the text layer and the fixture. No runtime bytes
+  moved. ⏳ Type-checked, not browser-verified.
+  - Not done: rebuilding the two texts as real text nodes. It would give them every text option,
+    but changes the built-in readout every game's HUD draws, so it is a pipeline change to plan.
 
 - **2026-12-24 — Undo / redo, and Restore this version** (branch `claude/project-thread-blmg5f`, in
   review). The open draft has undo and redo: `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `Ctrl+Y` and the stage's

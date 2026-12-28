@@ -69,6 +69,8 @@
 		REPEATER_SOURCE_LABELS,
 		fontParamKeysOf,
 		unusedPartParamKeys,
+		readoutPartOf,
+		readoutTextParamKeys,
 		getEditableParams,
 		isCoverFitKind,
 		isPlacedInstance,
@@ -1462,6 +1464,14 @@
 		});
 		onDirty?.();
 	}
+	/** A HUD readout's Caption / Value part is a coded text, not a text node: its text options are
+	 * the component's `caption*` / `value*` params, offered here where the author looks for them. */
+	const readoutTextParams = $derived.by<ComponentParam[]>(() => {
+		const part = node?.kind === 'container' ? readoutPartOf(node.bind?.component) : undefined;
+		if (!part || !componentMode || !projectLabel) return [];
+		const keys = new Set(readoutTextParamKeys(part));
+		return projectDefaultParams.filter((p) => keys.has(p.key));
+	});
 	const editableParams = $derived<EditableParam[]>(
 		node && node.kind === 'container' && node.bind ? getEditableParams(node.bind.component) : [],
 	);
@@ -2465,6 +2475,132 @@
 	{/each}
 </datalist>
 
+{#snippet projectDefaultField(p: ComponentParam)}
+	<label class="field wide">
+		<span
+			>{p.label ?? p.key}{#if p.help}
+				<InfoTip alignEnd>{p.help}</InfoTip>{/if}</span
+		>
+		{#if p.key === 'action'}
+			<!-- Like the instance panel: ALWAYS the live action catalog + labels, never the
+						     param's baked `options` (an old def froze a stale list). -->
+			<select
+				value={(projectDefaultOf(p.key) as string) ?? ''}
+				onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
+			>
+				<option value="">{inheritHint(p)}</option>
+				{#each actionOptions(projectDefaultOf(p.key)) as a (a)}
+					<option value={a}>{ENGINE_ACTION_LABELS[a] ?? a}</option>
+				{/each}
+			</select>
+		{:else if p.kind === 'component'}
+			{@const cur = (projectDefaultOf(p.key) as string) ?? ''}
+			<select
+				value={cur}
+				onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
+			>
+				<option value="">{inheritHint(p)}</option>
+				{#each componentChoices(p) as c (c.id)}
+					<option value={c.id}>{c.label}</option>
+				{/each}
+				{#if cur && !componentDefs.some((c) => c.id === cur)}
+					<option value={cur}>{cur} (not in this project)</option>
+				{/if}
+			</select>
+		{:else if p.options && p.options.length > 0}
+			<select
+				value={(projectDefaultOf(p.key) as string) ?? ''}
+				onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
+			>
+				<option value="">{inheritHint(p)}</option>
+				{#each paramOptions(p, projectDefaultOf(p.key)) as opt (opt)}
+					<option value={opt}>{optionLabel(p, opt)}</option>
+				{/each}
+			</select>
+		{:else if p.kind === 'boolean'}
+			<!-- A checkbox cannot express "inherit", so it shows the EFFECTIVE value (this
+						     project's, else the def's) and ticking writes an explicit boolean. The `×`
+						     below is the only way back to inherit. -->
+			<input
+				type="checkbox"
+				checked={(projectDefaultOf(p.key) ?? p.default) === true}
+				onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.checked)}
+			/>
+		{:else if p.kind === 'number'}
+			<input
+				type="number"
+				value={typeof projectDefaultOf(p.key) === 'number' ? projectDefaultOf(p.key) : ''}
+				placeholder={p.default !== undefined ? String(p.default) : 'inherit'}
+				oninput={(e) =>
+					onSetProjectParamDefault?.(
+						p.key,
+						e.currentTarget.value === '' ? undefined : e.currentTarget.valueAsNumber,
+					)}
+			/>
+		{:else if p.kind === 'color'}
+			<ColorField
+				value={typeof projectDefaultOf(p.key) === 'number'
+					? hexFrom(projectDefaultOf(p.key) as number)
+					: hexFrom(typeof p.default === 'number' ? p.default : undefined)}
+				oninput={(hex) => onSetProjectParamDefault?.(p.key, parseHex(hex))}
+			/>
+		{:else if p.kind === 'image'}
+			<RegionPicker
+				sheets={pickSheets}
+				value={(projectDefaultOf(p.key) as string) ?? ''}
+				scoped
+				onSelect={(region) => onSetProjectParamDefault?.(p.key, region || undefined)}
+			/>
+		{:else if p.kind === 'spine'}
+			{@const cur = (projectDefaultOf(p.key) as string) ?? ''}
+			<select
+				value={cur}
+				onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
+			>
+				<option value="">{inheritHint(p)}</option>
+				{#each rigs as s (s.key)}
+					<option value={s.name}>{s.name}{s.shared ? ' [shared]' : ''}</option>
+				{/each}
+				{#each BUILTIN_RIG_NAMES.filter((n) => !rigs.some((s) => s.name === n)) as n (n)}
+					<option value={n}>{n} [coded]</option>
+				{/each}
+				{#if cur && !rigs.some((s) => s.name === cur) && !BUILTIN_RIG_NAMES.includes(cur)}
+					<option value={cur}>{cur} (custom)</option>
+				{/if}
+			</select>
+		{:else if p.kind === 'string' && fontParamKeys.has(p.key)}
+			{@const cur = (projectDefaultOf(p.key) as string) ?? ''}
+			<select
+				value={cur}
+				onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
+			>
+				<option value="">{inheritHint(p)}</option>
+				{#each fontList as f (f.id)}
+					<option value={f.id}>{fontOptionLabel(f)}</option>
+				{/each}
+				{#if cur && !resolveFont(cur)}
+					<option value={cur}>{cur} (custom)</option>
+				{/if}
+			</select>
+		{:else}
+			<input
+				type="text"
+				value={(projectDefaultOf(p.key) as string) ?? ''}
+				placeholder={p.default !== undefined ? String(p.default) : 'inherit'}
+				oninput={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
+			/>
+		{/if}
+		{#if hasProjectDefault(p.key)}
+			<button
+				type="button"
+				class="reset"
+				title="Inherit the component's own default (removes this game's value)"
+				onclick={() => onSetProjectParamDefault?.(p.key, undefined)}>×</button
+			>
+		{/if}
+	</label>
+{/snippet}
+
 {#if componentMode}
 	<!-- Component-level metadata (§8.4 / §8.5): declare the params the ENGINE feeds +
 	     the signals it fires, by picking from the curated catalog. Metadata only —
@@ -3044,137 +3180,6 @@
 				override any of them. Leave a field on <em>inherit</em> to follow the component.
 			</p>
 
-			{#snippet projectDefaultField(p: ComponentParam)}
-				<label class="field wide">
-					<span
-						>{p.label ?? p.key}{#if p.help}
-							<InfoTip alignEnd>{p.help}</InfoTip>{/if}</span
-					>
-					{#if p.key === 'action'}
-						<!-- Like the instance panel: ALWAYS the live action catalog + labels, never the
-						     param's baked `options` (an old def froze a stale list). -->
-						<select
-							value={(projectDefaultOf(p.key) as string) ?? ''}
-							onchange={(e) =>
-								onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
-						>
-							<option value="">{inheritHint(p)}</option>
-							{#each actionOptions(projectDefaultOf(p.key)) as a (a)}
-								<option value={a}>{ENGINE_ACTION_LABELS[a] ?? a}</option>
-							{/each}
-						</select>
-					{:else if p.kind === 'component'}
-						{@const cur = (projectDefaultOf(p.key) as string) ?? ''}
-						<select
-							value={cur}
-							onchange={(e) =>
-								onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
-						>
-							<option value="">{inheritHint(p)}</option>
-							{#each componentChoices(p) as c (c.id)}
-								<option value={c.id}>{c.label}</option>
-							{/each}
-							{#if cur && !componentDefs.some((c) => c.id === cur)}
-								<option value={cur}>{cur} (not in this project)</option>
-							{/if}
-						</select>
-					{:else if p.options && p.options.length > 0}
-						<select
-							value={(projectDefaultOf(p.key) as string) ?? ''}
-							onchange={(e) =>
-								onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
-						>
-							<option value="">{inheritHint(p)}</option>
-							{#each paramOptions(p, projectDefaultOf(p.key)) as opt (opt)}
-								<option value={opt}>{optionLabel(p, opt)}</option>
-							{/each}
-						</select>
-					{:else if p.kind === 'boolean'}
-						<!-- A checkbox cannot express "inherit", so it shows the EFFECTIVE value (this
-						     project's, else the def's) and ticking writes an explicit boolean. The `×`
-						     below is the only way back to inherit. -->
-						<input
-							type="checkbox"
-							checked={(projectDefaultOf(p.key) ?? p.default) === true}
-							onchange={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.checked)}
-						/>
-					{:else if p.kind === 'number'}
-						<input
-							type="number"
-							value={typeof projectDefaultOf(p.key) === 'number' ? projectDefaultOf(p.key) : ''}
-							placeholder={p.default !== undefined ? String(p.default) : 'inherit'}
-							oninput={(e) =>
-								onSetProjectParamDefault?.(
-									p.key,
-									e.currentTarget.value === '' ? undefined : e.currentTarget.valueAsNumber,
-								)}
-						/>
-					{:else if p.kind === 'color'}
-						<ColorField
-							value={typeof projectDefaultOf(p.key) === 'number'
-								? hexFrom(projectDefaultOf(p.key) as number)
-								: hexFrom(typeof p.default === 'number' ? p.default : undefined)}
-							oninput={(hex) => onSetProjectParamDefault?.(p.key, parseHex(hex))}
-						/>
-					{:else if p.kind === 'image'}
-						<RegionPicker
-							sheets={pickSheets}
-							value={(projectDefaultOf(p.key) as string) ?? ''}
-							scoped
-							onSelect={(region) => onSetProjectParamDefault?.(p.key, region || undefined)}
-						/>
-					{:else if p.kind === 'spine'}
-						{@const cur = (projectDefaultOf(p.key) as string) ?? ''}
-						<select
-							value={cur}
-							onchange={(e) =>
-								onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
-						>
-							<option value="">{inheritHint(p)}</option>
-							{#each rigs as s (s.key)}
-								<option value={s.name}>{s.name}{s.shared ? ' [shared]' : ''}</option>
-							{/each}
-							{#each BUILTIN_RIG_NAMES.filter((n) => !rigs.some((s) => s.name === n)) as n (n)}
-								<option value={n}>{n} [coded]</option>
-							{/each}
-							{#if cur && !rigs.some((s) => s.name === cur) && !BUILTIN_RIG_NAMES.includes(cur)}
-								<option value={cur}>{cur} (custom)</option>
-							{/if}
-						</select>
-					{:else if p.kind === 'string' && fontParamKeys.has(p.key)}
-						{@const cur = (projectDefaultOf(p.key) as string) ?? ''}
-						<select
-							value={cur}
-							onchange={(e) =>
-								onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
-						>
-							<option value="">{inheritHint(p)}</option>
-							{#each fontList as f (f.id)}
-								<option value={f.id}>{fontOptionLabel(f)}</option>
-							{/each}
-							{#if cur && !resolveFont(cur)}
-								<option value={cur}>{cur} (custom)</option>
-							{/if}
-						</select>
-					{:else}
-						<input
-							type="text"
-							value={(projectDefaultOf(p.key) as string) ?? ''}
-							placeholder={p.default !== undefined ? String(p.default) : 'inherit'}
-							oninput={(e) => onSetProjectParamDefault?.(p.key, e.currentTarget.value || undefined)}
-						/>
-					{/if}
-					{#if hasProjectDefault(p.key)}
-						<button
-							type="button"
-							class="reset"
-							title="Inherit the component's own default (removes this game's value)"
-							onclick={() => onSetProjectParamDefault?.(p.key, undefined)}>×</button
-						>
-					{/if}
-				</label>
-			{/snippet}
-
 			{#if projectDefaultParams.length === 0}
 				<p class="muted small">
 					This component declares no settable params — add one under
@@ -3218,7 +3223,7 @@
 				{#if node.label}<span class="kind role">· {node.label}</span>{/if}
 			{:else}
 				<strong>{node.label ?? node.id}</strong>
-				<span class="kind">{node.kind}</span>
+				<span class="kind">{readoutTextParams.length > 0 ? 'text · coded' : node.kind}</span>
 			{/if}
 			{#if node.locked}<span class="kind locked">locked</span>{/if}
 		</div>
@@ -4506,6 +4511,22 @@
 				<strong>scale.x</strong> / <strong>scale.y</strong> in Transform to stretch the cover (e.g. 1.0
 				× 1.2 = taller).
 			</p>
+		</section>
+	{/if}
+
+	{#if readoutTextParams.length > 0}
+		<section>
+			<h3>
+				Text
+				<InfoTip alignEnd
+					>The readout draws this text in code, so its text options are kept on the component, not
+					on this node. These are this game's values for every readout. A placed readout can set its
+					own under {node.label ?? 'this text'}.</InfoTip
+				>
+			</h3>
+			{#each readoutTextParams as p (p.key)}
+				<div class="row">{@render projectDefaultField(p)}</div>
+			{/each}
 		</section>
 	{/if}
 
