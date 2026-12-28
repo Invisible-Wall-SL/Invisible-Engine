@@ -7,7 +7,7 @@
  * the region reader and the Atlas Maker (`atlasFetch`, `readJobView`).
  *
  * Pinned:
- *  - a client's game is never sent to GPT Image: only a person's word on the game AND the style is;
+ *  - nothing goes to GPT Image until a person has said this game's art may be sent to OpenAI;
  *  - one paint at a time, paid pictures are counted, a refused render gives them back;
  *  - a collect is safe to repeat, survives an unreachable job, and gives up on a lost one;
  *  - the original game is never written; on the copy only a piece's ART changes, a shared part becomes
@@ -15,6 +15,8 @@
  *  - Apply then Undo leaves every screen and shared part of the game as it was; a node somebody gave
  *    other art since is left and named, other work on the game stays, and a request that dies half
  *    way can be repeated;
+ *  - words stay words: fonts are fetched once into the project that needs them, dressed, applied and
+ *    undone with the art, and one the game can't get stops the Apply;
  *  - the cutout keeps the inside solid and drops the background and a frame's opening, for a render
  *    with a plain background and one already cut out; a rotated region's outline is upright.
  */
@@ -23,6 +25,7 @@ import { mock } from 'node:test';
 import sharp from 'sharp';
 import type { ComponentDef, LayoutDoc, Scene } from 'engine-layout';
 import { MAX_PAID_PICTURES, type RepaintPaint } from '../src/lib/repaintPaint.ts';
+import type { FontLook } from '../src/lib/repaintFonts.ts';
 import { buildRepaintModel, repaintElements, type RepaintDoc } from '../src/lib/repaint.ts';
 
 const src = (rel: string) => new URL(`../src/${rel}`, import.meta.url).href;
@@ -135,6 +138,15 @@ const scenesOf = (project: string, folder = project.replace('-', '_')) =>
 					assetKey: `acme/${folder}/manifests/ui.json`,
 					region: 'frame',
 				},
+				{
+					id: 'title',
+					kind: 'text',
+					x: 0,
+					y: 0,
+					text: 'BIG <b>WIN</b>',
+					style: { fontFamily: 'Inter', fontSize: 40, fill: 0xffffff, letterSpacing: 2 },
+					overrides: { portrait: { x: 4, style: { fontSize: 30 } } },
+				},
 				{ id: 'edge', kind: 'sprite', x: 0, y: 0, width: 300, assetKey: 'frame_edge.png' },
 				placed('b1'),
 				placed('b2', { art: `acme/${folder}/manifests/ui.json::frame` }),
@@ -153,6 +165,14 @@ const PLATE = {
 		y: 0,
 		children: [
 			{ id: 'back', kind: 'rect', x: 0, y: 0, width: 120, height: 60, color: 0x445566 },
+			{
+				id: 'words',
+				kind: 'text',
+				x: 0,
+				y: 0,
+				text: 'Total',
+				style: { fontFamily: 'Inter', fontSize: 14, fill: 0xaaaaaa },
+			},
 			{ id: 'pic', kind: 'sprite', x: 0, y: 0, paramBindings: { region: 'art' } },
 		],
 	},
@@ -209,6 +229,26 @@ fake('lib/server/componentDefaultsStorage.ts', {
 fake('lib/server/projects.ts', { projectGameType: async () => 'lines' });
 let artAllowed = true;
 fake('lib/server/projectArtScope.ts', { isProjectArtAllowed: async () => artAllowed });
+
+/** What each project's font catalog holds, and what the free fonts' home answers. */
+const fonts = new Map<string, string[]>();
+fake('lib/server/fonts.ts', {
+	loadRenderableFonts: async (_c: string, project: string) =>
+		(fonts.get(project) ?? []).map((id) => ({ font: { id } })),
+});
+fake('lib/server/fontCatalog.ts', {
+	commitFontEntry: async ({ catalogKey }: { catalogKey: string }, entry: { id: string }) => {
+		const project = catalogKey.includes('game_repaint') ? 'game-repaint' : 'game';
+		fonts.set(project, [...(fonts.get(project) ?? []), entry.id]);
+	},
+});
+const TRUETYPE = new Uint8Array([0, 1, 0, 0, 9]);
+let fontFile = TRUETYPE;
+const fetched: string[] = [];
+globalThis.fetch = (async (url: string) => {
+	fetched.push(url);
+	return new Response(fontFile);
+}) as unknown as typeof fetch;
 
 // An atlas page with one frame-shaped picture, 160×80 with an opening, stored on its side.
 const FRAME_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><path fill="#fff" fill-rule="evenodd" d="M0 0H160V80H0Z M30 20H130V60H30Z"/></svg>`;
@@ -274,6 +314,7 @@ fake('lib/server/director/atlasJobs.ts', {
 const server = await import(src('lib/server/director/repaintPaint.ts'));
 const repaint = await import(src('lib/server/director/repaint.ts'));
 const onGame = await import(src('lib/server/director/repaintApply.ts'));
+const { readLooks } = await import(src('lib/server/director/repaintFonts.ts'));
 const pixels = await import(src('lib/server/director/repaintPixels.ts'));
 
 const refused = async (run: () => Promise<unknown>): Promise<unknown> => {
@@ -351,7 +392,7 @@ const model = buildRepaintModel({
 	components: new Map([['plate', PLATE]]),
 	root: 'acme/game/',
 });
-const elements = [...repaintElements(model, []).values()].filter((e) => !e.reason);
+const elements = [...repaintElements(model, []).values()].filter((e) => !e.reason && !e.text);
 const idOf = (node: string) =>
 	elements.find((e) => e.refs.some((r) => r.includes(`/${node}`)))?.id ?? `none:${node}`;
 const [panel, frame, back, edge] = ['panel', 'frame', 'back', 'edge'].map(idOf);
@@ -414,7 +455,7 @@ let batch = paint.batches[0];
 let regions = Object.keys(batch.regions);
 let manifest = manifestOf(batch.id);
 check(
-	'nobody said the game is ours: SDXL, without the LoRA, with the open cutout, and nothing paid',
+	'nobody chose a model: SDXL, without the LoRA, with the open cutout, and nothing paid',
 	[
 		batch.recipe,
 		manifest.settings.pipeline,
@@ -428,6 +469,12 @@ check(
 check(
 	'a second paint waits for the first',
 	await refused(() => server.startPaint(scope, [panel])),
+	'painting',
+);
+
+check(
+	'a style picture a paint is using can’t be removed',
+	await refused(() => server.removeStyle(scope, style.id)),
 	'painting',
 );
 
@@ -565,13 +612,17 @@ check('left as it is, it shows the original', nodeOf('game-repaint', 'panel').ki
 const again = await repaint.loadRepaintDoc('acme', 'game-repaint');
 await repaint.saveRepaintDoc('acme', 'game-repaint', { ...again.doc, elements: {} }, again.etag);
 
-// ── Our own games ────────────────────────────────────────────────────────────
-await server.setOurs(scope, true);
+// ── GPT Image ────────────────────────────────────────────────────────────
+await server.setRecipe(scope, 'gpt');
+check('GPT Image keeps who allowed it', (await loadPaint()).openai?.by, {
+	uid: 'art',
+	name: 'Art',
+});
 paint = await server.startPaint(scope, [panel]);
 batch = paint.batches.at(-1)!;
 manifest = manifestOf(batch.id);
 check(
-	'a person said it is ours: GPT Image, and it is counted',
+	'a person chose GPT Image: it paints, and it is counted',
 	[batch.recipe, manifest.settings.pipeline, paint.paid, calls.at(-1)!.body!.variants],
 	['gpt', 'gpt_ui_piece', 1, 1],
 );
@@ -601,12 +652,9 @@ await repaint.saveRepaintDoc(
 	{ ...mixed.doc, elements: { [panel]: { style: other.id } } },
 	mixed.etag,
 );
+await server.setRecipe(scope, 'sdxl');
 paint = await server.startPaint(scope, [panel]);
-check(
-	'a style picture nobody called ours goes to SDXL, even in our own game',
-	paint.batches.at(-1)!.recipe,
-	'sdxl',
-);
+check('back to SDXL, the next paint stays on our own GPU', paint.batches.at(-1)!.recipe, 'sdxl');
 const paintKey = [...R2.keys()].find((k) => k.endsWith('repaint-paint.json'))!;
 const rewrite = async (change: (p: RepaintPaint) => void) => {
 	const now = await loadPaint();
@@ -623,7 +671,7 @@ check(
 	[paint.batches.at(-1)!.status, paint.batches.at(-1)!.error],
 	['failed', 'The Atlas Maker lost this paint. Paint it again.'],
 );
-await server.addOurStyle(scope, other.id);
+await server.setRecipe(scope, 'gpt');
 await rewrite((p) => (p.paid = MAX_PAID_PICTURES));
 check(
 	'the paid limit stops a paint before anything is sent',
@@ -751,6 +799,7 @@ beforeSave = () => {
 	throw new Error('the server stopped');
 };
 await refused(() => onGame.applyRepaint(scope));
+beforeSave = null;
 check(
 	'an Apply that died half way can be undone',
 	[
@@ -759,6 +808,123 @@ check(
 	],
 	['done', sorted(JSON.parse(untouched).doc.scenes)],
 );
+
+// ── Fonts ────────────────────────────────────────────────────────────────────
+const words = [...repaintElements(model, []).values()].filter((e) => e.text);
+check(
+	'a title follows the big font, a label the small one',
+	words.map((e) => e.text),
+	['big', 'small'],
+);
+const [title] = words;
+check(
+	'words are never sent to be painted',
+	await refused(() => server.startPaint(scope, [title.id])),
+	'words',
+);
+check(
+	'a match without a key says so',
+	await refused(() => server.matchFonts(scope, style.id)),
+	'no_match',
+);
+const setDoc = async (change: Partial<RepaintDoc>) => {
+	const { doc, etag } = await repaint.loadRepaintDoc('acme', 'game-repaint');
+	await repaint.saveRepaintDoc('acme', 'game-repaint', { ...doc, ...change }, etag);
+	return server.dressCopy(scope);
+};
+const styleIn = (project: string) =>
+	nodeOf(project, 'title').style as Record<string, unknown> & { stroke?: { color: number } };
+const labelIn = (project: string) =>
+	(own.get(`${project}/plate`)?.def ?? PLATE).root.children[1] as unknown as {
+		style: Record<string, unknown>;
+	};
+const BIG: FontLook = {
+	font: 'google-lilita-one',
+	weight: 'normal',
+	colours: true,
+	fill: 0xffd84a,
+	stroke: { color: 0x4a1480, width: 0.1 },
+};
+const SMALL: FontLook = { font: 'google-kanit', colours: false, fill: 0xffffff };
+await setDoc({ fonts: { big: BIG, small: SMALL } });
+const dressedTitle = nodeOf('game-repaint', 'title');
+check(
+	'the words stay words and take the font; the small ones keep their colour',
+	[
+		dressedTitle.text,
+		styleIn('game-repaint').fontFamily,
+		styleIn('game-repaint').fill,
+		styleIn('game-repaint').stroke?.color,
+		styleIn('game-repaint').letterSpacing,
+		labelIn('game-repaint').style.fontFamily,
+		labelIn('game-repaint').style.fill,
+	],
+	['BIG <b>WIN</b>', BIG.font, BIG.fill, 0x4a1480, 2, SMALL.font, 0xaaaaaa],
+);
+check(
+	'the copy got both fonts, from the fixed version of their files',
+	[fonts.get('game-repaint'), fetched.every((u) => /\/[0-9a-f]{40}\//.test(u))],
+	[[BIG.font, SMALL.font], true],
+);
+const downloads = fetched.length;
+await server.dressCopy(scope);
+check('a font it has is not downloaded again', fetched.length, downloads);
+
+for (const id of [panel, frame, back, edge]) await server.pickTry(scope, id, null);
+result = await onGame.applyRepaint(scope);
+check(
+	'Apply with fonts alone puts them on the game, which gets the files too',
+	[result.left, styleIn('game').fontFamily, labelIn('game').style.fontFamily, fonts.get('game')],
+	[[], BIG.font, SMALL.font, [BIG.font, SMALL.font]],
+);
+before = writes.length;
+await onGame.applyRepaint(scope);
+check('...and again writes nothing', writes.length, before);
+await onGame.undoRepaint(scope.user, source);
+check('Undo gives the words back what they had', gameNow(), gameBefore);
+
+await setDoc({
+	elements: { [title.id]: { font: { ...BIG, font: 'gone' } } },
+	fonts: { big: null, small: null },
+});
+check(
+	'a font the copy can’t get is left out there, and stops an Apply',
+	[styleIn('game-repaint').fontFamily, await refused(() => onGame.applyRepaint(scope))],
+	['Inter', 'no_font'],
+);
+fontFile = new TextEncoder().encode('<html>');
+await setDoc({ elements: {} });
+check(
+	'a download that is no font is refused and kept nowhere',
+	[
+		await refused(() =>
+			setDoc({ fonts: { big: { ...BIG, font: 'google-bangers' }, small: null } }),
+		),
+		fonts.get('game-repaint')!.includes('google-bangers'),
+	],
+	['font_not_read', false],
+);
+fontFile = TRUETYPE;
+await setDoc({ fonts: { big: null, small: null } });
+check(
+	'no font any more, the copy’s words are as they were',
+	sorted(docs.get('game-repaint')!.doc),
+	sorted(JSON.parse(copyBefore)),
+);
+const read = readLooks({
+	big: [
+		{ font: 'Lilita One', fill: '#FFD84A', outline: '#4a1480', outline_width: 9, shadow: 'x' },
+		{ font: 'Lilita One', fill: '#ffffff' },
+		{ font: 'Comic Sans', fill: '#ffffff' },
+		{ font: 'Bangers', fill: 'gold' },
+	],
+});
+check(
+	'a match keeps fonts from the list, each once, within bounds',
+	[read.big[0].font, read.big[0].fill, read.big[0].stroke.width <= 0.25, read.small],
+	['google-lilita-one', 0xffd84a, true, []],
+);
+check('...and only with a colour that is one', read.big.length <= 2, true);
 
 artAllowed = false;
 paint = await server.startPaint(scope, [frame]);

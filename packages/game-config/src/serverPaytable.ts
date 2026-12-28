@@ -190,6 +190,28 @@ const toEntry = (
 };
 
 /**
+ * Display order, highest paying row first, by what each row is worth at one total bet: a `line` pay
+ * is quoted per line or way (`divisor`), a `scatter` pay on the whole bet. Rows compare on their
+ * biggest pay, then the next; equal rows keep the order they came in.
+ */
+export const sortByPay = <T extends PayEntry>(entries: readonly T[], divisor: number): T[] => {
+	const worth = ({ on, pay }: PayEntry): number[] => {
+		const base = on.mode === 'scatter' ? 1 : Math.max(1, divisor);
+		return pay.map((multiplier) => multiplier / base).sort((a, b) => b - a);
+	};
+	return entries
+		.map((entry) => ({ entry, pays: worth(entry) }))
+		.sort((a, b) => {
+			for (let i = 0; i < Math.max(a.pays.length, b.pays.length); i++) {
+				const difference = (b.pays[i] ?? 0) - (a.pays[i] ?? 0);
+				if (difference) return difference;
+			}
+			return 0;
+		})
+		.map(({ entry }) => entry);
+};
+
+/**
  * The paytable the game's info page SHOWS, in dictionary order: a `line` row per in-play symbol that
  * authors one, then the `scatter` row of the first in-play scatter symbol. A scatter's `paytable` is
  * its scatter pay (× total bet), never a line row — a line evaluator never pays it, so listing it

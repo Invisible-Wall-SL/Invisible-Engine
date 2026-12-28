@@ -1515,7 +1515,9 @@ listed for translation.
 - **The selected page** — _Title_ renames it (empty goes back to the generated title); _Hide_
   leaves it out of the game. The **GAME RULES** page cannot be hidden (it holds the max win, RTP
   and malfunction rules). A page you added has a **bin** to delete it. The PAYTABLE and PAYLINES
-  pages are drawn from the math, so they only rename, hide and reorder.
+  pages are drawn from the math, so they only rename, hide and reorder. The PAYTABLE lists symbols
+  from the highest pay to the lowest, whatever their order in **Symbols**; a scatter is placed by
+  what it pays at the same bet.
 - **Rules** (one card per rule on a rules page) — the heading, its id, and tags: _operator_ (shown
   only when the operator turns it on — the RTPs, bet range, credit value), _custom_, _hidden_,
   _stale_. A generated rule shows its generated text; tick **Reword** to write your own heading and

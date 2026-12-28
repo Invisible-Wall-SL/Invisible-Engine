@@ -71,7 +71,7 @@
   "gotchas": [
     "measured on six pieces, 2026-12-28: about $0.06 and 15 s a picture at medium quality",
     "paid per picture on atlas-tool's own OpenAI key: one variant a run",
-    "our own art only: a client's art may not be sent to OpenAI",
+    "both pictures are sent to OpenAI: a client's art only when their agreement allows it",
     "set both refs: with only one, the same picture goes to both inputs",
     "the shape ref arrives as a silhouette centred on 1024: inner lines and colours of the drawing are lost",
     "no seed: the same region gives a new picture every time",

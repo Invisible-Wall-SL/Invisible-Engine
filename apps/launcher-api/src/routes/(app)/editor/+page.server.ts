@@ -21,6 +21,7 @@ import {
 	resolveGameInfo,
 	resolveGameModes,
 	shownPaytable,
+	sortByPay,
 	symbolsInPlay,
 	resolveWinLevels,
 	spinsGameView,
@@ -277,14 +278,14 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 	}));
 	const infoTheme = gameInfo?.theme ?? {};
 	if (gameConfigDoc && gameInfo) {
-		const rows = shownPaytable(gameConfigDoc.symbols ?? {}, symbolsInPlay(gameConfigDoc)).map(
-			(entry) => ({
-				symbol: entry.on.of,
-				payouts: entry.on.occurs
-					.map((occurs, i) => ({ occurs, amountText: `×${entry.pay[i] ?? 0}` }))
-					.sort((a, b) => b.occurs - a.occurs),
-			}),
-		);
+		const shown = shownPaytable(gameConfigDoc.symbols ?? {}, symbolsInPlay(gameConfigDoc));
+		// The preview prints bare multipliers, so it orders by them.
+		const rows = sortByPay(shown, 1).map((entry) => ({
+			symbol: entry.on.of,
+			payouts: entry.on.occurs
+				.map((occurs, i) => ({ occurs, amountText: `×${entry.pay[i] ?? 0}` }))
+				.sort((a, b) => b.occurs - a.occurs),
+		}));
 		const paytable = infoPaytableItems(rows, {});
 		repeaterSources.infoPaytable = { count: paytable.length, items: paytable.map((i) => i.values) };
 		const lineIds = Object.keys(gameConfigDoc.paylines ?? {});

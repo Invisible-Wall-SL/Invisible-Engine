@@ -4,17 +4,28 @@ import {
 	boundComponentTileImage,
 	builtinSheetIdForRegion,
 	builtinSheetKey,
+	fillTextParams,
+	readoutTextLayout,
 	resolveComponentParams,
 	type ComponentDef,
 	type LayoutNode,
+	type ReadoutTextPart,
 	type Scene,
+	type TextStyle,
 } from 'engine-layout';
+import {
+	DEFAULT_TEXT_SIZE,
+	fontClassOf,
+	normalizeLook,
+	type FontClass,
+	type FontLook,
+} from './repaintFonts';
 
 /**
  * What a repaint can give new art to (ADR-0016 §1, §4), read off a project's screens and components.
  * Pure: the Repaint tab builds it from the page's data, and the fixture from the starters.
  *
- * A PIECE is one node that draws a picture or a shape. Its `ref` names where that art is decided:
+ * A PIECE is one node that draws a picture, a shape or words. Its `ref` names where that art is decided:
  * the screen or component that holds the node, or, when a component's param picks the picture, the
  * placement too, since that is where the param is set. Pieces that look the same form one ELEMENT,
  * which is what a person picks and styles, unless a piece was taken out on its own
@@ -30,7 +41,17 @@ export interface RepaintOwner {
 /** What a piece draws today, for its thumbnail. */
 export type RepaintArt =
 	| { kind: 'picture'; assetKey: string; region: string }
-	| { kind: 'shape'; color: number; radius: number; borderColor?: number };
+	| { kind: 'shape'; color: number; radius: number; borderColor?: number }
+	| { kind: 'text'; text: string; style: TextStyle };
+
+/** The params that style a text on its placement; `family` is the piece's own param. */
+export interface TextParamKeys {
+	fill?: string;
+	size?: string;
+	weight?: string;
+	strokeColor?: string;
+	strokeWidth?: string;
+}
 
 export interface RepaintPiece {
 	ref: string;
@@ -47,9 +68,10 @@ export interface RepaintPiece {
 	/** How many times the screens place it. */
 	uses: number;
 	art?: RepaintArt;
-	/** A component's image param decides the art: the node that places the component, the param, and
-	 *  the coded part that draws it when it has no picture yet. */
-	param?: { placement: string; key: string; coded?: string };
+	/** A component's param decides the art: the node that places the component, the param (a picture's,
+	 *  or a font's with the `text` params beside it), and the coded part that draws it when it has no
+	 *  picture yet. */
+	param?: { placement: string; key: string; coded?: string; text?: TextParamKeys };
 }
 
 export interface RepaintModel {
@@ -72,9 +94,11 @@ export interface RepaintStyle {
 }
 
 export interface RepaintElementChoice {
-	/** Its own style; absent ⇒ it follows the main one. */
+	/** Its own style; absent ⇒ it follows the main one. On words, the picture fonts are matched to. */
 	style?: string;
 	note?: string;
+	/** Its own font, on words; absent ⇒ they follow the main font of their size. */
+	font?: FontLook;
 	/** Left as it is: neither the main style nor its own applies. */
 	leave?: true;
 }
@@ -83,6 +107,8 @@ export interface RepaintElementChoice {
 export interface RepaintDoc {
 	version: 1;
 	main: string | null;
+	/** What words follow unless they have a font of their own. */
+	fonts: Record<FontClass, FontLook | null>;
 	styles: RepaintStyle[];
 	/** By element id; an element with nothing chosen has no entry. */
 	elements: Record<string, RepaintElementChoice>;
@@ -93,6 +119,7 @@ export interface RepaintDoc {
 export const emptyRepaintDoc = (): RepaintDoc => ({
 	version: 1,
 	main: null,
+	fonts: { big: null, small: null },
 	styles: [],
 	elements: {},
 	alone: [],
@@ -109,7 +136,7 @@ export const nodeKey = (owner: Pick<RepaintOwner, 'kind' | 'id'>, nodeId: string
 	`${ownerKey(owner)}/${nodeId}`;
 
 const REASONS = {
-	text: 'Words stay live text in the game’s own font.',
+	text: 'The game picks this font while it plays.',
 	touch: 'An invisible touch area: it draws nothing.',
 	boundColour: 'The game sets its colour while it plays.',
 	boundPicture: 'The game picks this picture while it plays.',
@@ -142,8 +169,15 @@ export const tooThin = (width: number, height: number): boolean =>
 /** Parts whose art is a card or a pack, which the locked Game Config names (ADR-0016 §4). */
 const CONFIG_ART = new Set(['PackRevealPart', 'FoilCardPart', 'FoilPackPart', 'FoilLightPart']);
 
+/** The coded texts of a readout, which its component's params style. */
+const READOUT_TEXTS: Record<string, ReadoutTextPart> = { HudCaption: 'caption', HudValue: 'value' };
+
 type Drawn = Pick<RepaintPiece, 'look' | 'art'> & { box?: { width: number; height: number } };
 type Bindable = LayoutNode & { paramBindings?: Record<string, string> };
+
+/** The keys that are there. */
+const pickKeys = (keys: TextParamKeys): TextParamKeys =>
+	Object.fromEntries(Object.entries(keys).filter(([, key]) => key));
 
 interface Walk {
 	owner: RepaintOwner;
@@ -181,7 +215,12 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 		param?: RepaintPiece['param'],
 	) => {
 		const own = nodeKey(walk.owner, node.id);
-		const at = param ? `${param.placement}>${own}#${param.key}` : own;
+		// One font param can style several texts: they are one piece.
+		const at = !param
+			? own
+			: param.text
+				? `${param.placement}#${param.key}`
+				: `${param.placement}>${own}#${param.key}`;
 		const known = pieces.get(at);
 		if (known) known.uses += 1;
 		else {
@@ -257,10 +296,81 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 		};
 	};
 
+	const words = (text: string, style: TextStyle, boundFill?: string): Drawn => {
+		const size = style.fontSize ?? DEFAULT_TEXT_SIZE;
+		const look = [
+			'text',
+			fontClassOf(size),
+			style.fontFamily ?? '',
+			style.fontWeight ?? '',
+			boundFill ? 'bound' : (style.fill ?? 0),
+			style.stroke?.width ? style.stroke.color : '',
+		].join('|');
+		return { look, art: { kind: 'text', text, style: { ...style, fontSize: size } } };
+	};
+
+	const textPiece = (node: LayoutNode & { kind: 'text' }, walk: Walk): string[] => {
+		const { paramBindings: bound = {} } = node as Bindable;
+		const { params } = walk;
+		const style: TextStyle = { ...node.style };
+		const read = <T>(field: string, type: 'string' | 'number'): T | undefined => {
+			const value = bound[field] === undefined ? undefined : params[bound[field]];
+			return typeof value === type ? (value as T) : undefined;
+		};
+		style.fontFamily = read<string>('style.fontFamily', 'string') ?? style.fontFamily;
+		style.fontSize = read<number>('style.fontSize', 'number') ?? style.fontSize;
+		style.fill = read<number>('style.fill', 'number') ?? style.fill;
+		const engineOwn = (key: string) => walk.def?.params?.find((p) => p.key === key)?.engineProvided;
+		const text = read<string>('text', 'string') ?? node.text;
+		const family = bound['style.fontFamily'];
+		if (family && engineOwn(family)) return piece(walk, node, REASONS.text);
+		const fill = bound['style.fill'];
+		const drawn = words(
+			fillTextParams(text, params),
+			style,
+			fill && engineOwn(fill) ? fill : undefined,
+		);
+		if (!family) return piece(walk, node, drawn);
+		return piece(walk, node, drawn, {
+			placement: walk.placement ?? '',
+			key: family,
+			text: {
+				...(fill && !engineOwn(fill) ? { fill } : {}),
+				...pickKeys({
+					size: bound['style.fontSize'],
+					weight: bound['style.fontWeight'],
+					strokeColor: bound['style.stroke.color'],
+					strokeWidth: bound['style.stroke.width'],
+				}),
+			},
+		});
+	};
+
+	const readoutPiece = (node: LayoutNode, part: ReadoutTextPart, walk: Walk): string[] => {
+		const declared = (suffix: string) =>
+			walk.def?.params?.some((p) => p.key === part + suffix) ? part + suffix : undefined;
+		const key = declared('FontFamily');
+		if (!key) return piece(walk, node, REASONS.coded);
+		const shown = part === 'caption' ? walk.params.label : undefined;
+		const { style } = readoutTextLayout(part, walk.params, undefined);
+		return piece(walk, node, words(typeof shown === 'string' ? shown : '', style as TextStyle), {
+			placement: walk.placement ?? '',
+			key,
+			text: pickKeys({
+				fill: declared('Fill'),
+				size: declared('FontSize'),
+				weight: declared('FontWeight'),
+				strokeColor: declared('StrokeColor'),
+				strokeWidth: declared('StrokeWidth'),
+			}),
+		});
+	};
+
 	/** A part the game's code draws, by the image params that replace its drawing. Its plain look can
 	 *  be painted too: every placement that has no picture yet is one element. */
 	const codedPart = (node: LayoutNode, component: string, walk: Walk): string[] => {
 		if (CONFIG_ART.has(component)) return piece(walk, node, REASONS.config);
+		if (READOUT_TEXTS[component]) return readoutPiece(node, READOUT_TEXTS[component], walk);
 		const button = component === BUTTON_PART;
 		const plain = button ? 'image' : boundComponentTileImage(component)?.imageParam;
 		const layers = boundComponentSkin(component)?.layers.map((l) => l.imageParam) ?? [];
@@ -363,7 +473,7 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 				return piece(walk, node, picture(`${node.assetKey}::${node.region ?? ''}`));
 			}
 			case 'text':
-				return piece(walk, node, REASONS.text);
+				return textPiece(node, walk);
 			case 'reelGrid':
 				return piece(walk, node, REASONS.symbols);
 			case 'spine':
@@ -404,6 +514,8 @@ export interface RepaintElement {
 	label: string;
 	refs: string[];
 	reason: string | null;
+	/** Words, which get a font instead of a picture, and which main font they follow. */
+	text?: FontClass;
 }
 
 /** The element a piece belongs to. A piece that can't be painted is always by itself. */
@@ -423,7 +535,16 @@ export function repaintElements(
 		const id = elementIdOf(piece, alone);
 		const known = out.get(id);
 		if (known) known.refs.push(piece.ref);
-		else out.set(id, { id, label: piece.label, refs: [piece.ref], reason: piece.reason });
+		else {
+			const text = piece.art?.kind === 'text' ? fontClassOf(piece.art.style.fontSize!) : undefined;
+			out.set(id, {
+				id,
+				label: piece.label,
+				refs: [piece.ref],
+				reason: piece.reason,
+				...(text ? { text } : {}),
+			});
+		}
 	}
 	return out;
 }
@@ -463,8 +584,16 @@ export function stateOf(element: RepaintElement, doc: RepaintDoc): RepaintState 
 	if (element.reason) return 'cannot';
 	const choice = doc.elements[element.id];
 	if (choice?.leave) return 'leave';
+	if (element.text) return choice?.font ? 'own' : doc.fonts[element.text] ? 'main' : 'unset';
 	if (choice?.style) return 'own';
 	return doc.main ? 'main' : 'unset';
+}
+
+/** The font words are drawn with after the repaint, or null for the one they have. */
+export function fontOf(element: RepaintElement, doc: RepaintDoc): FontLook | null {
+	const choice = doc.elements[element.id];
+	if (!element.text || element.reason || choice?.leave) return null;
+	return choice?.font ?? doc.fonts[element.text];
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -486,17 +615,21 @@ export function normalizeRepaintDoc(raw: unknown, styles: RepaintStyle[]): Repai
 		if (!isId(id) || id === '__proto__' || !isRecord(value)) continue;
 		const style = styleOf(value.style);
 		const note = typeof value.note === 'string' ? value.note.slice(0, MAX_REPAINT_NOTE) : '';
+		const font = normalizeLook(value.font);
 		const choice: RepaintElementChoice = {
 			...(style ? { style } : {}),
+			...(font ? { font } : {}),
 			...(note.trim() ? { note } : {}),
 			...(value.leave === true ? { leave: true as const } : {}),
 		};
 		if (Object.keys(choice).length) elements[id] = choice;
 	}
+	const fonts = isRecord(source.fonts) ? source.fonts : {};
 	const alone = Array.isArray(source.alone) ? source.alone.filter(isId) : [];
 	return {
 		version: 1,
 		main: styleOf(source.main) ?? null,
+		fonts: { big: normalizeLook(fonts.big), small: normalizeLook(fonts.small) },
 		styles,
 		elements,
 		alone: [...new Set(alone)].slice(0, MAX_ENTRIES),
