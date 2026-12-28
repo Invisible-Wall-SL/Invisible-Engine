@@ -326,6 +326,7 @@ assert.deepEqual(tapHeldScreens(undefined), [], 'a snapshot without a Flow holds
 for (const [gameType, script] of [
 	['arcade', 'arcade'],
 	['match3', 'match3'],
+	['pack', 'pack'],
 	['lines', 'lines'],
 ]) {
 	assert.equal(scriptFor(gameType), script, `${gameType} plays the ${script} script`);
