@@ -4,9 +4,10 @@
 	 * cut, torn and lit by its keyable parameters (`driven`) and nothing else. The mesh is a lazy
 	 * chunk, fetched when a pack is first shown.
 	 */
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { foilPackKeys, readFoilPackLook } from 'engine-layout';
 	import { getComponentParams } from 'engine-layout/svelte';
+	import type { PointerLean } from 'pixi-svelte/packReveal';
 	import { particleTimeScale } from 'pixi-svelte/particleClock';
 
 	import { packArtTexture } from '../game/packArtTexture';
@@ -17,6 +18,9 @@
 	// The mesh keeps its art and size for life, so only these make a new one.
 	const shape = $derived(JSON.stringify([look.packImage, look.width, look.height]));
 
+	let lean: PointerLean | undefined;
+	onDestroy(() => lean?.destroy());
+
 	const build = async (_shape: string) => {
 		const { packImage, width, height } = untrack(() => look);
 		const art = await import('pixi-svelte/packReveal');
@@ -25,7 +29,9 @@
 		let time = 0;
 		const pose = (seconds: number) => {
 			time += seconds * particleTimeScale();
-			art.poseFoilPack(mesh, foilPackKeys(props.driven?.()), look, time);
+			const keys = foilPackKeys(props.driven?.());
+			if (keys.follow && seconds) lean ??= new art.PointerLean();
+			art.poseFoilPack(mesh, keys, look, time, lean?.step(seconds));
 		};
 		pose(0);
 		return { mesh, pose, MeshView: art.MeshView };

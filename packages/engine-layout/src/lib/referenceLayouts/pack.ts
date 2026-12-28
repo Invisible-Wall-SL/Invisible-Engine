@@ -75,8 +75,8 @@ const tall = (node: LayoutNode, portrait: NodeOverride): LayoutNode => ({
 	...node,
 	overrides: { portrait },
 });
-/** A node for one orientation only: a list's arrangement is the same on every screen, so the shelf is
- *  a row on a wide one and a grid of its own on a tall one. */
+/** A node for one orientation only: a list's arrangement is the same on every screen, so the
+ *  collection has a grid for a wide one and another for a tall one. */
 const wideOnly = (node: LayoutNode): LayoutNode => tall(node, { visible: false });
 const tallOnly = (node: LayoutNode): LayoutNode => ({
 	...node,
@@ -193,35 +193,30 @@ const scenes = (): Scene[] => [
 			}),
 			tall(amount('pack-balance', 'BALANCE', 'balance', 260, 110), { x: 220, y: 110 }),
 			tall(button('pack-show-collection', 'MY CARDS', 1660, 110), { x: 870, y: 110 }),
-			wideOnly(
-				list('pack-shelf', 'Shelf', 'packShelf', PACK_COMPONENTS.shelfTile, 470, {
-					layout: { direction: 'row', gap: 30 },
+			tall(
+				list('pack-shelf', 'Shelf', 'packShelf', PACK_COMPONENTS.shelfTile, 500, {
+					layout: { direction: 'carousel', gap: 40 },
 				}),
-			),
-			tallOnly(
-				list('pack-shelf-tall', 'Shelf (portrait)', 'packShelf', PACK_COMPONENTS.shelfTile, 870, {
-					x: TALL_MIDDLE.x,
-					layout: { direction: 'grid', columns: 3, gap: 30 },
-				}),
+				{ x: TALL_MIDDLE.x, y: 920, scale: { x: 1.5, y: 1.5 } },
 			),
 			container(
 				'pack-won-heading',
 				'Won packs heading',
 				[
-					caption('pack-won-title', 'PACKS TO OPEN', MIDDLE.x, 790, 32),
-					count('pack-won-count', 'packs.wonPackCount', MIDDLE.x + 190, 790),
+					caption('pack-won-title', 'PACKS TO OPEN', MIDDLE.x, 868, 30),
+					count('pack-won-count', 'packs.wonPackCount', MIDDLE.x + 190, 868),
 				],
 				{
 					valueBindings: [{ target: 'visible', source: 'packs.wonPackCount' }],
-					overrides: { portrait: { x: TALL_MIDDLE.x - MIDDLE.x, y: 700 } },
+					overrides: { portrait: { x: TALL_MIDDLE.x - MIDDLE.x, y: 670 } },
 				},
 			),
 			tall(
-				list('pack-won', 'Won packs', 'wonPacks', PACK_COMPONENTS.shelfTile, 940, {
+				list('pack-won', 'Won packs', 'wonPacks', PACK_COMPONENTS.shelfTile, 980, {
 					layout: { direction: 'row', gap: 10 },
-					scale: { x: 0.45, y: 0.45 },
+					scale: { x: 0.26, y: 0.26 },
 				}),
-				{ x: TALL_MIDDLE.x, y: 1680, scale: { x: 0.55, y: 0.55 } },
+				{ x: TALL_MIDDLE.x, y: 1720, scale: { x: 0.45, y: 0.45 } },
 			),
 		],
 	},

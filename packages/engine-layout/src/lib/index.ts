@@ -112,6 +112,7 @@ export * from './registerComponentValues';
 export * from './registerComponentActions';
 export * from './registerRepeaterSources';
 export * from './repeaterCount';
+export * from './repeaterCarousel';
 export * from './repeaterScroll';
 export * from './infoPages';
 export * from './infoShots';

@@ -1,6 +1,7 @@
 import { untrack } from 'svelte';
 import type { EffectParam } from 'engine-fx';
 
+import { getComponentInputs } from './componentInputsContext';
 import { drivableFxParam } from './fxNodeParams';
 import { getComponentValueSource } from './registerComponentValues';
 import type { ValueBinding } from './types';
@@ -21,7 +22,8 @@ const NONE: BoundValues = { outputs: [] };
 /**
  * The live outputs of a node's value bindings (Phase 12b) — the reactive half of `valueBindings.ts`,
  * for `<LayoutNodeView>`. Call during component init. Each binding's inputs resolve against the
- * owning instance's params (`params`, read reactively): a `param` input reads the param, a `source`
+ * owning instance's params (`params`, read reactively): an `input` one reads the instance's state
+ * machine input, a `param` input reads the param, a `source`
  * input subscribes the engine value source, and the two engine subscriptions per name are shared.
  * A source the game never registered leaves its binding without a value — the node renders as
  * authored. A binding with `smooth` glides to each new output over that many seconds on a frame
@@ -72,8 +74,13 @@ export function createBoundValues(
 		});
 	});
 
-	const read = (ref: BindingInputRef, current: Record<string, unknown>): unknown =>
-		'param' in ref ? current[ref.param] : sourceValues[ref.source];
+	const machineInputs = bindings.some((binding) => binding.input)
+		? getComponentInputs()
+		: undefined;
+	const read = (ref: BindingInputRef, current: Record<string, unknown>): unknown => {
+		if ('input' in ref) return machineInputs?.(ref.input);
+		return 'param' in ref ? current[ref.param] : sourceValues[ref.source];
+	};
 	const targets = $derived(
 		inputs.map((input, i) => {
 			if (!input) return undefined;

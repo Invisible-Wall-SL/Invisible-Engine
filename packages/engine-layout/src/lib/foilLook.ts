@@ -30,10 +30,13 @@ export const FOIL_CARD_PARAMS: ComponentParam[] = [
 	{ key: 'glowColor', kind: 'color', default: 0xffffff, label: 'glow of the back and edge' },
 ];
 
+/** The original pack page's proportions. The slots' pack reveal keeps its own. */
+const FOIL_PACK_SIZE = { width: 380, height: 669 };
+
 export const FOIL_PACK_PARAMS: ComponentParam[] = [
 	{ key: 'packImage', kind: 'image', label: 'wrapper art' },
-	{ key: 'packWidth', kind: 'number', default: PACK_REVEAL_DEFAULTS.packWidth, label: 'width' },
-	{ key: 'packHeight', kind: 'number', default: PACK_REVEAL_DEFAULTS.packHeight, label: 'height' },
+	{ key: 'packWidth', kind: 'number', default: FOIL_PACK_SIZE.width, label: 'width' },
+	{ key: 'packHeight', kind: 'number', default: FOIL_PACK_SIZE.height, label: 'height' },
 	{
 		key: 'lightColor',
 		kind: 'color',
@@ -95,8 +98,8 @@ export function readFoilPackLook(param: ReadParam): FoilPackLook {
 	const { text, number } = readers(param);
 	return {
 		packImage: text('packImage'),
-		width: number('packWidth', PACK_REVEAL_DEFAULTS.packWidth, 1),
-		height: number('packHeight', PACK_REVEAL_DEFAULTS.packHeight, 1),
+		width: number('packWidth', FOIL_PACK_SIZE.width, 1),
+		height: number('packHeight', FOIL_PACK_SIZE.height, 1),
 		light: number('lightColor', PACK_REVEAL_DEFAULTS.lightColor),
 	};
 }

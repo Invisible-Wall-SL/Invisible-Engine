@@ -171,8 +171,13 @@ for (const doc of PACK_STARTER_TIMELINES) {
 			cueProblems.push(`${doc.id} fires ${cue}, which its component does not place`);
 	}
 }
+const placedAnywhere = PACK_STARTER_COMPONENTS.flatMap((def) =>
+	placedEffects(def.root as LayoutNode),
+);
 for (const effect of effects) {
-	if (!fired.has(effect.id)) cueProblems.push(`nothing fires ${effect.id}`);
+	const steady = effect.layers.every((layer) => layer.trigger?.on === 'always');
+	if (steady ? !placedAnywhere.includes(effect.id) : !fired.has(effect.id))
+		cueProblems.push(`nothing ${steady ? 'places' : 'fires'} ${effect.id}`);
 	for (const error of validateEffectParams(effect))
 		cueProblems.push(`${effect.id}: ${error.message}`);
 }

@@ -31,10 +31,11 @@ export function columnStackOffsets(
  * so one list can be taller in portrait than on desktop. `undefined` ⇒ the node has no viewport.
  */
 export function repeaterViewportSize(
-	node: Pick<RepeaterNode, 'scroll' | 'count' | 'overrides'>,
+	node: Pick<RepeaterNode, 'scroll' | 'count' | 'overrides'> &
+		Partial<Pick<RepeaterNode, 'layout'>>,
 	layoutType: LayoutType | undefined,
 ): { width?: number; height: number } | undefined {
-	if (!node.scroll || node.count) return undefined;
+	if (!node.scroll || node.count || node.layout?.direction === 'carousel') return undefined;
 	const override = layoutType === undefined ? undefined : node.overrides?.[layoutType];
 	return {
 		width: override?.width ?? node.scroll.width,

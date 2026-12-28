@@ -228,7 +228,10 @@ function sliderDef(): ComponentDef {
 				{ id: 'n_knob', kind: 'sprite', x: 5, y: 7 } as LayoutNode,
 			],
 		},
-		inputs: [{ id: 'lit', kind: 'bool' }],
+		inputs: [
+			{ id: 'lit', kind: 'bool' },
+			{ id: 'slice', kind: 'number' },
+		],
 		events: [
 			{
 				id: 'moved',
@@ -382,6 +385,31 @@ for (const event of ['move', 'dragStart', 'drag', 'dragEnd'] as const) {
 		placed,
 		[],
 	);
+}
+{
+	const { dispatcher, inputs } = instance();
+	const track = (pointer: 'x' | 'dx', from: number, to: number, input = 'slice') =>
+		on(li('t', 'drag', { kind: 'track', input, pointer, from, to }));
+	const read = (node: ReturnType<typeof track>, x: number, dx: number) => {
+		dispatcher.pointer(node, 'drag', at(x, 0, dx, 0));
+		return inputs.get('slice');
+	};
+	const place = track('x', -100, 100);
+	eq(
+		'track: a place is its share of the way, and stops at both ends',
+		[read(place, -50, 0), read(place, 500, 0), read(place, -500, 0)],
+		[0.25, 1, 0],
+	);
+	const dragged = track('dx', 0, 200);
+	eq(
+		'…a distance goes on to −1 the other way',
+		[read(dragged, 0, 100), read(dragged, 0, -100), read(dragged, 0, -900)],
+		[0.5, -0.5, -1],
+	);
+	dispatcher.run({ kind: 'track', input: 'slice', pointer: 'x', from: 0, to: 1 }, 'listener');
+	eq('…no pointer, no change', inputs.get('slice'), -1);
+	dispatcher.pointer(track('x', 0, 1, 'lit'), 'drag', at(1, 0));
+	eq('…only a number input takes it', inputs.get('lit'), undefined);
 }
 eq(
 	'alignTargetIds lists each aligned node once',
@@ -545,6 +573,8 @@ const codes = (def: ComponentDef) =>
 				swipe: { direction: 'diagonal', threshold: -1 },
 			},
 		),
+		li('t1', 'drag', { kind: 'track', input: 'slice', pointer: 'dx', from: 0, to: 0 }),
+		li('t2', 'drag', { kind: 'track', input: 'lit', pointer: 'dx', from: 0, to: 9 }),
 	];
 	d.stateMachine = {
 		layers: [
@@ -564,13 +594,15 @@ const codes = (def: ComponentDef) =>
 		],
 	} as unknown as ComponentDef['stateMachine'];
 	eq(
-		'validation: a bad reading, a target outside the def or its root, a bad swipe, a pointer on a state',
+		'validation: a bad reading, a target outside the def or its root, a bad swipe, a pointer range of nothing or on a bool, a pointer on a state',
 		codes(d),
 		[
 			'raise-payload-pointer:error',
 			'listener-align-target:error',
 			'listener-align-target:error',
 			'listener-swipe:error',
+			'listener-track-range:error',
+			'listener-input-kind:error',
 			'raise-payload-pointer:error',
 		],
 	);
@@ -612,7 +644,17 @@ const codes = (def: ComponentDef) =>
 							swipe: { direction: 'up' },
 							action: { kind: 'set', input: 'lit', value: true },
 						},
+						{
+							id: 'l5',
+							event: 'drag',
+							action: { kind: 'track', input: 'slice', pointer: 'dx', from: 0, to: 380 },
+						},
 						{ id: 'b1', event: 'drag', action: { kind: 'align', target: 'n_knob', axis: 'z' } },
+						{
+							id: 'b6',
+							event: 'drag',
+							action: { kind: 'track', input: 'slice', pointer: 'dx', from: 0 },
+						},
 						{ id: 'b2', event: 'drag', action: { kind: 'align', target: 'n_knob', snap: 4 } },
 						{
 							id: 'b3',
@@ -658,6 +700,11 @@ const codes = (def: ComponentDef) =>
 				swipe: { direction: 'up', threshold: 12 },
 			},
 			{ id: 'l4', event: 'click', action: { kind: 'set', input: 'lit', value: true } },
+			{
+				id: 'l5',
+				event: 'drag',
+				action: { kind: 'track', input: 'slice', pointer: 'dx', from: 0, to: 380 },
+			},
 		],
 	);
 	eq(
@@ -665,12 +712,16 @@ const codes = (def: ComponentDef) =>
 		(stored.root.children[0].on as unknown[])
 			.filter(Rows.unreadable('id', Rows.readListener) as (r: unknown) => boolean)
 			.map((r) => (r as { id: string }).id),
-		['b1', 'b2', 'b3', 'b4', 'b5'],
+		['b1', 'b6', 'b2', 'b3', 'b4', 'b5'],
 	);
 	eq(
 		'the normalizer lists are the engine’s',
-		[T.NODE_LISTENER_EVENTS.slice(5), T.LISTENER_ACTION_KINDS.at(-1), T.POINTER_PAYLOAD_FIELDS],
-		[['move', 'dragStart', 'drag', 'dragEnd', 'swipe'], 'align', ['x', 'y', 'dx', 'dy']],
+		[T.NODE_LISTENER_EVENTS.slice(5), T.LISTENER_ACTION_KINDS.slice(4), T.POINTER_PAYLOAD_FIELDS],
+		[
+			['move', 'dragStart', 'drag', 'dragEnd', 'swipe'],
+			['align', 'track'],
+			['x', 'y', 'dx', 'dy'],
+		],
 	);
 }
 {

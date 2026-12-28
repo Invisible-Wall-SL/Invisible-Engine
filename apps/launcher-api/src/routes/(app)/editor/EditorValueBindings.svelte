@@ -10,6 +10,7 @@
 		fxParamBindingIssue,
 		isLiveBinding,
 		isSwitchBinding,
+		type ComponentInput,
 		type ComponentParam,
 		type LayoutNode,
 		type ValueBinding,
@@ -41,12 +42,21 @@
 		node: LayoutNode;
 		componentMode: boolean;
 		componentParams: ComponentParam[];
+		/** The open component's state machine inputs. */
+		componentInputs?: ComponentInput[];
 		/** The rig node's skeleton (bones + animations), for the bone and scrub pickers. */
 		rigMeta?: RigMeta;
 		onChange: () => void;
 	};
 
-	const { node, componentMode, componentParams, rigMeta, onChange }: Props = $props();
+	const {
+		node,
+		componentMode,
+		componentParams,
+		componentInputs = [],
+		rigMeta,
+		onChange,
+	}: Props = $props();
 
 	// A test value belongs to the node being edited: deselecting it (or switching document or
 	// project) drops its preview, so a stale value never poses a node the author is not looking at.
@@ -143,6 +153,13 @@
 	const sourceGroups = $derived.by((): SourceGroup[] => {
 		const groups: SourceGroup[] = [];
 		if (componentMode) {
+			const inputs = componentInputs.filter((i) => i.kind === 'number' || i.kind === 'bool');
+			if (inputs.length) {
+				groups.push({
+					label: 'This component’s inputs',
+					options: inputs.map((i) => ({ value: `input:${i.id}`, label: i.id })),
+				});
+			}
 			const params = componentParams.filter((p) => p.kind === 'number' || p.kind === 'boolean');
 			if (params.length) {
 				groups.push({
@@ -163,6 +180,7 @@
 	let customRows = $state<Record<number, boolean>>({});
 
 	function sourceChoice(b: ValueBinding, i: number): string {
+		if (b.input) return `input:${b.input}`;
 		if (b.param) return `param:${b.param}`;
 		if (customRows[i]) return 'custom';
 		if (b.source)
@@ -258,17 +276,20 @@
 	function setSource(b: ValueBinding, i: number, choice: string): void {
 		if (choice === 'custom') {
 			customRows[i] = true;
-			if (b.param) {
+			if (b.param || b.input) {
 				delete b.param;
+				delete b.input;
 				changed();
 			}
 			return;
 		}
 		customRows[i] = false;
+		delete b.input;
 		delete b.param;
 		delete b.source;
 		delete b.of;
-		if (choice.startsWith('param:')) b.param = choice.slice('param:'.length);
+		if (choice.startsWith('input:')) b.input = choice.slice('input:'.length);
+		else if (choice.startsWith('param:')) b.param = choice.slice('param:'.length);
 		else if (choice.startsWith('source:')) {
 			const key = choice.slice('source:'.length);
 			b.source = key;
@@ -406,6 +427,9 @@
 								{/each}
 							</optgroup>
 						{/each}
+						{#if b.input && !componentInputs.some((i) => i.id === b.input)}
+							<option value={sourceChoice(b, i)}>{b.input} (not an input)</option>
+						{/if}
 						<option value="custom">Custom source…</option>
 					</select>
 				</label>
@@ -648,7 +672,7 @@
 
 			{#if !isLiveBinding(b)}
 				<p class="bind-hint warn">
-					Does nothing yet: {b.param || b.source
+					Does nothing yet: {b.input || b.param || b.source
 						? b.target === 'animTime'
 							? 'pick an animation.'
 							: b.target === 'fxParam'
