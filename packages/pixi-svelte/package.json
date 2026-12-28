@@ -102,6 +102,10 @@
 			"svelte": "./src/lib/packReveal/index.ts",
 			"default": "./src/lib/packReveal/index.ts"
 		},
+		"./packReveal/print": {
+			"types": "./src/lib/packReveal/print.ts",
+			"default": "./src/lib/packReveal/print.ts"
+		},
 		"./packReveal/sparks": {
 			"types": "./src/lib/packReveal/sparks.ts",
 			"default": "./src/lib/packReveal/sparks.ts"

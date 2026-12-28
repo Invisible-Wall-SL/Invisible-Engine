@@ -1288,6 +1288,12 @@
 		return def ? walk(def.root) : false;
 	})();
 	const interactive = (!!actionSource || !!onSelect) && !hasBindPart;
+	// A list's item with its own Size is pressed inside it, so what glows past it presses nothing.
+	const pressArea = (() => {
+		const { width, height } = def?.root ?? {};
+		if (!onSelect || !width || !height) return undefined;
+		return { contains: (x: number, y: number) => x >= 0 && y >= 0 && x <= width && y <= height };
+	})();
 
 	// Interaction state for the AUTHORED art-button path (the def has no coded part,
 	// so no `ButtonFrame` tracks hover/press) — same tracking + disabled-reset as the
@@ -1690,6 +1696,7 @@
 			 falls through to the overlay beneath the chrome. See `components-pixi/Button.svelte`. -->
 		<Container
 			eventMode={liveDisabled ? 'none' : 'static'}
+			hitArea={pressArea}
 			{cursor}
 			onpointerover={() => {
 				if (!liveDisabled) hovered = true;

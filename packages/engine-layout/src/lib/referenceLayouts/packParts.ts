@@ -1,18 +1,40 @@
-import { FOIL_CARD_DEF, FOIL_PACK_DEF, HUD_READOUT_DEF } from '../builtinComponents';
-import type { CinematicKey } from 'engine-cinematic';
+import { FOIL_CARD_DEF, FOIL_LIGHT_DEF, FOIL_PACK_DEF } from '../builtinComponents';
 import type {
-	CinematicCast,
 	CinematicDoc,
 	ComponentDef,
 	ComponentParam,
 	LayoutNode,
 	NodeListener,
-	SmState,
-	SmTransition,
 	ValueBinding,
 } from '../types';
-import { container, PACK_COMPONENTS, rect, text } from './pack';
+import { PACK_COMPONENTS } from './pack';
 import { PACK_EFFECTS } from './packEffects';
+import { PACK_INTERFACE_COMPONENTS, PACK_INTERFACE_TIMELINES } from './packInterface';
+import {
+	after,
+	BACK_OUT,
+	container,
+	EASE_IN,
+	EASE_OUT,
+	effect,
+	fedParams,
+	fires,
+	FOIL_CARD_FED,
+	foilPart,
+	hit,
+	INK,
+	LAYER,
+	on,
+	rect,
+	shownWhile,
+	states,
+	text,
+	timeline,
+	wholePoses,
+	withCues,
+	type Cues,
+	type Keys,
+} from './packNodes';
 
 export { PACK_COMPONENTS, PACK_LAYERS, packReferenceLayout } from './pack';
 export { PACK_EFFECTS, PACK_PARTICLES, packStarterEffects } from './packEffects';
@@ -22,222 +44,27 @@ export { PACK_EFFECTS, PACK_PARTICLES, packStarterEffects } from './packEffects'
  * pack project owns beside its screens (`./pack`) and its flow (`engine-flow-v2` `PACK_SEED_DOC`).
  * Everything the opening plays is here as an author would have made it, in the Component Editor:
  *
- *   - `packWrapper` — the pack in the player's hands: it drops in, turns with the pointer, is cut along
- *     its top by the player's own drag and torn, then stands by while its cards come out;
- *   - `packCard` — one card: it flies out face down, teases once per rarity it climbs, turns over
- *     (a longer turn for the best rarity) and flies off, or flies in to stand with the others;
- *   - `packShelfTile` — one pack of the shop's carousel, turned, shrunk and faded by how far it is from
- *     the middle; `packCollectionTile` — one card of the collection;
- *   - `packButton` — a button that raises `press`;
- *   - `packAmount` — a caption over an amount in the player's currency.
+ *   - `packWrapper` — the pack in the player's hands, or the stack of them: it drops in, turns with
+ *     the pointer, is cut along its top by the player's own drag and torn, then sinks out of the way;
+ *   - `packCard` — one card. Alone it rises out of the pack face down, teases once per rarity it
+ *     climbs, turns over (a longer turn for the best rarity) and flies off. Among the others it flies
+ *     in face up, or is dealt face down and turned over;
+ *   - `packLight` — the light behind them, in the pack's or the rarity's colour;
+ *   - `packTell` — the rarity a card has climbed to, then what it is worth.
  *
- * What is heard and what bursts are cues on those timelines: `sfx:<name>` plays a sound of the
- * project's library, and an effect's own name fires it where it is placed (`./packEffects`).
+ * The shop's, the result's and the collection's own are in `./packInterface`. What is heard and what
+ * bursts are cues on those timelines: `sfx:<name>` plays a sound of the project's library, and an
+ * effect's own name fires it where it is placed (`./packEffects`).
  *
  * No rarity is named anywhere: a card is fed its label, colour, foil and `fromTop`, its place from
  * the best. A subpath of its own (`engine-layout/pack-starter`), so no game bundles it.
  */
 
-/** Every machine here has this one layer, which is what the flow waits on. */
-const LAYER = 'main';
-
-type Fed = [key: string, kind: ComponentParam['kind'], preview?: string | number];
-type Keys = [time: number, value: number, ease?: 'linear' | [number, number, number, number]][];
-
-const fedParams = (fed: Fed[]): ComponentParam[] =>
-	fed.map(([key, kind, preview]) => ({
-		key,
-		kind,
-		engineProvided: true,
-		...(preview !== undefined ? { default: preview } : {}),
-	}));
-
-/** A surface that takes the pointer: near-zero, not zero, so it stays hit-testable. */
-const hit = (id: string, width: number, height: number, on: NodeListener[]): LayoutNode =>
-	rect(id, 'Hit', width, height, 0x000000, { alpha: 0.001, on });
-
-const fires = (id: string, event: NodeListener['event'], input: string): NodeListener => ({
-	id,
-	event,
-	action: { kind: 'fire', input },
-});
-
-/** The coded part of a built-in foil component, as this component's own node, so a timeline and the
- *  bindings here can key it. It leans toward the pointer. */
-const foilPart = (
-	def: ComponentDef,
-	id: string,
-	label: string,
-	extra: Partial<LayoutNode> = {},
-): LayoutNode => {
-	const [part] = (def.root as Extract<LayoutNode, { kind: 'container' }>).children;
-	const node = structuredClone(part);
-	return {
-		...node,
-		id,
-		label,
-		bind: { ...node.bind!, props: { ...node.bind?.props, follow: 1 } },
-		...extra,
-	} as LayoutNode;
-};
-
-/** A particle effect placed in a component, in the colour of one of its params. */
-const effect = (
-	id: string,
-	effectId: string,
-	light: string,
-	y = 0,
-	valueBindings?: ValueBinding[],
-): LayoutNode => ({
-	id,
-	label: 'Particles',
-	kind: 'effect',
-	effectId,
-	x: 0,
-	y,
-	paramBindings: { 'params.light': light },
-	...(valueBindings ? { valueBindings } : {}),
-});
-
-/** Lower case and underscores: a timeline is stored under its id's R2 slug, and takes that as its id. */
-const timelineId = (componentId: string, state: string): string =>
-	`${componentId}_${state}`.toLowerCase();
-
-const keysOf = (keys: Keys): CinematicKey[] =>
-	keys.map(([time, value, ease = 'ease' as const]) => ({ time, value, ease }));
-const actor = (name: string): CinematicCast => ({
-	actorId: name,
-	kind: 'node',
-	target: name,
-	place: {},
-});
-
-/** A component timeline: per node name, its channels' keys. A key eases out of the one before it. */
-const timeline = (
-	componentId: string,
-	state: string,
-	duration: number,
-	nodes: Record<string, Record<string, Keys>>,
-): CinematicDoc => ({
-	schemaVersion: 1,
-	id: timelineId(componentId, state),
-	name: state,
-	duration,
-	fps: 60,
-	markers: [],
-	host: { kind: 'component', componentId },
-	stage: {
-		sceneId: null,
-		cast: Object.keys(nodes).map(actor),
-	},
-	tracks: Object.entries(nodes).map(([name, channels]) => ({
-		id: name,
-		kind: 'property',
-		actorId: name,
-		channels: Object.fromEntries(
-			Object.entries(channels).map(([channel, keys]) => [channel, keysOf(keys)]),
-		),
-	})),
-});
-
-/**
- * A component's timelines, each keying every channel any of them keys, at rest where it has nothing to
- * say. A state leaves what its timeline does not key as the state before left it, so without this a
- * card could stay hidden, or tilted, depending on where it came from.
- */
-const wholePoses = (list: CinematicDoc[]): CinematicDoc[] => {
-	const all = new Map<string, Set<string>>();
-	for (const doc of list)
-		for (const track of doc.tracks) {
-			const node = String(track.actorId);
-			const channels = all.get(node) ?? new Set<string>();
-			for (const channel of Object.keys(track.channels ?? {})) channels.add(channel);
-			all.set(node, channels);
-		}
-	const rest = (channel: string): Keys => [
-		[0, channel === 'alpha' || channel.startsWith('scale') ? 1 : 0],
-	];
-	return list.map((doc) => {
-		const keyed = new Map(
-			doc.tracks.map((track) => [
-				String(track.actorId),
-				new Map<string, CinematicKey[]>(Object.entries(track.channels ?? {})),
-			]),
-		);
-		const nodes = [...all].map(([node, channels]) => ({
-			node,
-			channels: Object.fromEntries(
-				[...channels].map((channel) => [
-					channel,
-					keyed.get(node)?.get(channel) ?? keysOf(rest(channel)),
-				]),
-			),
-		}));
-		return {
-			...doc,
-			stage: { sceneId: null, cast: nodes.map(({ node }) => actor(node)) },
-			tracks: nodes.map(({ node, channels }) => ({
-				id: node,
-				kind: 'property',
-				actorId: node,
-				channels,
-			})),
-		};
-	});
-};
-
-/** What each state's timeline sets off, and when: `sfx:<sound>`, or the name of an effect the
- *  component places. */
-type Cues = Record<string, [time: number, cue: string][]>;
-
-const withCues = (list: CinematicDoc[], cues: Cues): CinematicDoc[] =>
-	list.map((doc) => {
-		const keys = cues[doc.name];
-		if (!keys) return doc;
-		return {
-			...doc,
-			tracks: [
-				...doc.tracks,
-				{
-					id: 'cues',
-					kind: 'cue',
-					actorId: null,
-					// One card's sound does not wait for the last card's to end.
-					keys: keys.map(([time, cue]) =>
-						cue.startsWith('sfx:') ? { time, cue, sound: { overlap: true } } : { time, cue },
-					),
-				},
-			],
-		};
-	});
-
-/** Lays the states out left to right, so the graph reads in the State Machine panel as it plays. */
-const states = (componentId: string, list: (Partial<SmState> & { id: string })[]): SmState[] =>
-	list.map((state, i) => ({
-		timeline: timelineId(componentId, state.id),
-		pos: { x: 220 * (i % 5) + 220, y: 130 * Math.floor(i / 5) + 60 },
-		...state,
-	}));
-
-const on = (from: string, to: string, input: string, extra: Partial<SmTransition> = {}) => ({
-	id: `${from}-${to}-${input}`,
-	from,
-	to,
-	conditions: [{ input, op: 'fired' as const }],
-	...extra,
-});
-/** Move on when the state's timeline has played. */
-const after = (from: string, to: string, extra: Partial<SmTransition> = {}): SmTransition => ({
-	id: `${from}-${to}`,
-	from,
-	to,
-	exitTime: 1,
-	...extra,
-});
-
-const BACK_OUT: [number, number, number, number] = [0.34, 1.56, 0.64, 1];
-const EASE_IN: [number, number, number, number] = [0.5, 0, 0.9, 0.5];
-const EASE_OUT: [number, number, number, number] = [0.1, 0.6, 0.3, 1];
+/** A built-in's params, the ones the game feeds marked as such. */
+const withFed = (def: ComponentDef, fed: readonly string[]): ComponentParam[] =>
+	(def.params ?? []).map((param) =>
+		fed.includes(param.key) ? { ...param, engineProvided: true } : param,
+	);
 
 // ---------------------------------------------------------------------------------------------
 // THE PACK
@@ -245,9 +72,10 @@ const EASE_OUT: [number, number, number, number] = [0.1, 0.6, 0.3, 1];
 
 const W = PACK_COMPONENTS.wrapper;
 
-/** The wrapper's size, and how far above its middle the foil is cut. */
-const PACK = { width: 380, height: 669 };
-const TEAR_LINE = -248;
+/** How large the pack stands, its size there, and how far above its middle the foil is cut. */
+const PACK_SCALE = 0.87;
+const PACK = { width: 330, height: 582 };
+const TEAR_LINE = -216;
 /** How much of the pack a slice has to cross: `whole` tears it there and then, `enough` when let go. */
 const SLICE = { whole: 0.8, enough: 0.4 };
 
@@ -289,6 +117,16 @@ const slicedBy = (binding: ValueBinding, outMax: number): ValueBinding => ({
 	smooth: 0.08,
 });
 
+/** The packs behind the first, when several were bought. */
+const behind = (place: number): LayoutNode =>
+	foilPart(FOIL_PACK_DEF, `${W}-pack-${place}`, `Pack ${place}`, {
+		x: 20 * (place - 1),
+		y: -16 * (place - 1),
+		rotation: 0.055 * (place - 1),
+		scale: { x: PACK_SCALE, y: PACK_SCALE },
+		valueBindings: [shownWhile('count', { from: place })],
+	});
+
 const WRAPPER_DEF: ComponentDef = {
 	id: W,
 	name: 'Pack',
@@ -296,15 +134,12 @@ const WRAPPER_DEF: ComponentDef = {
 	scope: 'project',
 	category: 'overlay',
 	params: [
-		...(FOIL_PACK_DEF.params ?? []).map((param) =>
-			param.key === 'packImage' || param.key === 'lightColor'
-				? { ...param, engineProvided: true }
-				: param,
-		),
-		...fedParams([['title', 'string', 'Pack']]),
+		...withFed(FOIL_PACK_DEF, ['packImage', 'title', 'price', 'description', 'lightColor']),
+		...fedParams([['count', 'number', 1]]),
 	],
 	inputs: [
 		{ id: 'open', kind: 'trigger' },
+		{ id: 'sink', kind: 'trigger' },
 		{ id: 'leave', kind: 'trigger' },
 		{ id: 'sliceAt', kind: 'number', default: 0 },
 		{ id: 'sliceBy', kind: 'number', default: 0 },
@@ -312,7 +147,9 @@ const WRAPPER_DEF: ComponentDef = {
 	],
 	root: container(`${W}-root`, 'Root', [
 		container(`${W}-move`, 'Move', [
+			container(`${W}-stack`, 'Stack', [behind(3), behind(2)]),
 			foilPart(FOIL_PACK_DEF, `${W}-pack`, 'Pack', {
+				scale: { x: PACK_SCALE, y: PACK_SCALE },
 				valueBindings: [
 					{ target: 'fxParam', fxParam: 'sliceAt', input: 'sliceAt' },
 					slicedBy({ target: 'fxParam', fxParam: 'sliceBy' }, 1),
@@ -332,8 +169,6 @@ const WRAPPER_DEF: ComponentDef = {
 			]),
 			effect(`${W}-tear`, PACK_EFFECTS.tear, 'lightColor', TEAR_LINE),
 		]),
-		text(`${W}-title`, 'Title', -392, 44, 'title'),
-		text(`${W}-hint`, 'Hint', 388, 30, undefined, 'DRAG ACROSS THE TOP TO TEAR IT OPEN'),
 	]),
 	stateMachine: {
 		layers: [
@@ -345,6 +180,8 @@ const WRAPPER_DEF: ComponentDef = {
 					{ id: 'sealed', loop: true },
 					{ id: 'tear' },
 					{ id: 'torn', loop: true },
+					{ id: 'sink' },
+					{ id: 'aside', loop: true },
 					{ id: 'leave' },
 					{ id: 'gone' },
 				]),
@@ -365,7 +202,10 @@ const WRAPPER_DEF: ComponentDef = {
 						blend: 80,
 					})),
 					after('tear', 'torn'),
-					on('torn', 'leave', 'leave', { blend: 80 }),
+					on('torn', 'sink', 'sink', { blend: 80 }),
+					after('sink', 'aside'),
+					on('aside', 'leave', 'leave', { blend: 80 }),
+					on('sink', 'leave', 'leave', { blend: 80 }),
 					after('leave', 'gone'),
 				],
 			},
@@ -373,8 +213,26 @@ const WRAPPER_DEF: ComponentDef = {
 	},
 };
 
-/** Where the torn pack waits while its cards come out: low, small and out of their way. */
-const ASIDE = { y: 560, scale: 0.62 };
+/** How far down the torn pack waits while its cards come out: its top edge just on the screen. */
+const ASIDE = 609;
+/** The torn pack, open and alight. */
+const TORN = { 'fx:cut': [[0, 1]], 'fx:tear': [[0, 1]], 'fx:light': [[0, 0.75]] } satisfies Record<
+	string,
+	Keys
+>;
+const HIDDEN: Record<string, Keys> = { alpha: [[0, 0]] };
+/** A breath, from `low` up and back over `seconds`. */
+const breath = (seconds: number, low: number, high = 1): Keys => [
+	[0, low],
+	[seconds / 2, high],
+	[seconds, low],
+];
+const sway = (seconds: number, degrees: number): Keys => [
+	[0, 0],
+	[seconds * 0.25, degrees],
+	[seconds * 0.75, -degrees],
+	[seconds, 0],
+];
 
 const WRAPPER_CUES: Cues = {
 	arrive: [[0, 'sfx:pack_drop']],
@@ -409,51 +267,12 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 				[0.8, 0.35],
 			],
 		},
-		Title: {
-			alpha: [
-				[0, 0],
-				[0.5, 0],
-				[0.8, 1],
-			],
-		},
-		Hint: {
-			alpha: [
-				[0, 0],
-				[0.5, 0],
-				[0.8, 0.35],
-			],
-		},
 	}),
 	timeline(W, 'sealed', 2.4, {
-		Move: {
-			y: [
-				[0, 0],
-				[1.2, -14],
-				[2.4, 0],
-			],
-		},
-		Pack: {
-			'fx:tiltY': [
-				[0, 0],
-				[0.6, 5],
-				[1.8, -5],
-				[2.4, 0],
-			],
-			'fx:guide': [
-				[0, 0.35],
-				[1.2, 1],
-				[2.4, 0.35],
-			],
-		},
-		Hint: {
-			alpha: [
-				[0, 0.35],
-				[1.2, 1],
-				[2.4, 0.35],
-			],
-		},
+		Move: { y: breath(2.4, 0, -14) },
+		Pack: { 'fx:tiltY': sway(2.4, 5), 'fx:guide': breath(2.4, 0.35) },
 	}),
-	timeline(W, 'tear', 1.25, {
+	timeline(W, 'tear', 0.95, {
 		Move: {
 			x: [
 				[0, 0],
@@ -464,17 +283,11 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 				[0.39, 6],
 				[0.46, 0],
 			],
-			y: [
-				[0, 0],
-				[0.7, 0],
-				[1.25, ASIDE.y],
-			],
 			scale: [
 				[0, 1],
 				[0.14, 0.96],
 				[0.34, 1.1],
-				[0.7, 1],
-				[1.25, ASIDE.scale],
+				[0.8, 1],
 			],
 		},
 		Pack: {
@@ -496,7 +309,7 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 				[0, 0],
 				[0.14, 0.2],
 				[0.34, 1],
-				[1.25, 0.75],
+				[0.95, 0.75],
 			],
 			'fx:lift': [
 				[0, 0],
@@ -504,45 +317,33 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 				[0.95, 0],
 			],
 		},
-		Title: {
-			alpha: [
-				[0, 1],
-				[0.2, 0],
-			],
-		},
-		Hint: { alpha: [[0, 0]] },
 	}),
-	timeline(W, 'torn', 1.6, {
-		Move: { y: [[0, ASIDE.y]], scale: [[0, ASIDE.scale]] },
-		Pack: {
-			'fx:cut': [[0, 1]],
-			'fx:tear': [[0, 1]],
-			'fx:light': [
-				[0, 0.75],
-				[0.8, 1],
-				[1.6, 0.75],
+	timeline(W, 'torn', 1.6, { Pack: { ...TORN, 'fx:light': breath(1.6, 0.75) } }),
+	// Once the first card is on its way out.
+	timeline(W, 'sink', 0.9, {
+		Move: {
+			y: [
+				[0, 0],
+				[0.35, 0],
+				[0.9, ASIDE],
 			],
 		},
-		Title: { alpha: [[0, 0]] },
-		Hint: { alpha: [[0, 0]] },
+		Pack: TORN,
+	}),
+	timeline(W, 'aside', 1.6, {
+		Move: { y: [[0, ASIDE]] },
+		Pack: { ...TORN, 'fx:light': breath(1.6, 0.75) },
 	}),
 	timeline(W, 'leave', 0.4, {
 		Move: {
 			y: [
-				[0, ASIDE.y, EASE_IN],
-				[0.4, 1000],
+				[0, ASIDE, EASE_IN],
+				[0.4, 1100],
 			],
-			scale: [[0, ASIDE.scale]],
 		},
-		Pack: { 'fx:cut': [[0, 1]], 'fx:tear': [[0, 1]], 'fx:light': [[0, 0.75]] },
-		Title: { alpha: [[0, 0]] },
-		Hint: { alpha: [[0, 0]] },
+		Pack: TORN,
 	}),
-	timeline(W, 'gone', 0.1, {
-		Move: { alpha: [[0, 0]] },
-		Title: { alpha: [[0, 0]] },
-		Hint: { alpha: [[0, 0]] },
-	}),
+	timeline(W, 'gone', 0.1, { Move: HIDDEN }),
 ]);
 
 // ---------------------------------------------------------------------------------------------
@@ -551,17 +352,10 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 
 const C = PACK_COMPONENTS.card;
 
-const CARD_FED = [
-	'frontImage',
-	'backImage',
-	'foilMaskImage',
-	'foilStyle',
-	'tintColor',
-	'glowColor',
-];
-
 /** The best rarity's place, whatever it is called and however many there are. */
 const BEST = { input: 'fromTop', op: '==' as const, value: 0 };
+/** `card` is a card's place in the opening once it stands among the others, and -1 while it is alone. */
+const ALONE = -1;
 
 const CARD_DEF: ComponentDef = {
 	id: C,
@@ -570,36 +364,62 @@ const CARD_DEF: ComponentDef = {
 	scope: 'project',
 	category: 'overlay',
 	params: [
-		...(FOIL_CARD_DEF.params ?? []).map((param) =>
-			CARD_FED.includes(param.key) ? { ...param, engineProvided: true } : param,
-		),
+		...withFed(FOIL_CARD_DEF, FOIL_CARD_FED),
 		...fedParams([
-			['name', 'string', 'Card name'],
-			['rarityLabel', 'string', 'Rarity'],
-			['price', 'string', '1.00'],
+			['size', 'number', 1],
+			['kept', 'number', 0],
+			['sold', 'number', 0],
 		]),
 	],
 	inputs: [
 		{ id: 'fromTop', kind: 'number', default: 1 },
-		...['emerge', 'tease', 'reveal', 'next', 'gather', 'leave'].map((id) => ({
+		{ id: 'card', kind: 'number', default: ALONE },
+		...['emerge', 'tease', 'reveal', 'next', 'gather', 'deal', 'turn', 'leave'].map((id) => ({
 			id,
 			kind: 'trigger' as const,
 		})),
 	],
-	events: [{ id: 'best' }],
+	events: [{ id: 'best' }, { id: 'pick', payload: [{ name: 'card', type: { t: 'int' } }] }],
 	root: container(`${C}-root`, 'Root', [
-		container(`${C}-move`, 'Move', [
-			// Behind the card, so its light shows around it.
-			effect(`${C}-reveal`, PACK_EFFECTS.reveal, 'glowColor'),
-			effect(`${C}-best`, PACK_EFFECTS.best, 'glowColor'),
-			effect(`${C}-tease`, PACK_EFFECTS.tease, 'glowColor'),
-			foilPart(FOIL_CARD_DEF, `${C}-card`, 'Card'),
-			container(`${C}-info`, 'Info', [
-				text(`${C}-rarity`, 'Rarity', 292, 34, 'rarityLabel'),
-				text(`${C}-price`, 'Price', 338, 42, 'price'),
-			]),
-			hit(`${C}-hit`, 380, 520, [fires('tap', 'click', 'next')]),
-		]),
+		// A tap anywhere hurries the card that is alone on the screen.
+		rect(`${C}-anywhere`, 'Anywhere', 2400, 2000, 0x000000, {
+			alpha: 0.001,
+			on: [fires('tap', 'click', 'next')],
+			valueBindings: [{ target: 'visible', input: 'card', threshold: 0, below: true }],
+		}),
+		container(
+			`${C}-size`,
+			'Size',
+			[
+				container(`${C}-move`, 'Move', [
+					// Behind the card, so its light shows around it.
+					effect(`${C}-reveal`, PACK_EFFECTS.reveal, 'glowColor'),
+					effect(`${C}-best`, PACK_EFFECTS.best, 'glowColor'),
+					effect(`${C}-tease`, PACK_EFFECTS.tease, 'glowColor'),
+					container(
+						`${C}-settled`,
+						'Settled',
+						[foilPart(FOIL_CARD_DEF, `${C}-card`, 'Card')],
+						// One sold or kept on its own steps back.
+						{
+							valueBindings: [
+								{ target: 'alpha', param: 'sold', outMin: 1, outMax: 0.15, smooth: 0.2 },
+								{ target: 'scale', param: 'kept', outMin: 1, outMax: 0.88, smooth: 0.2 },
+							],
+						},
+					),
+					hit(`${C}-hit`, 340, 480, [
+						fires('tap', 'click', 'next'),
+						{
+							id: 'pick',
+							event: 'click',
+							action: { kind: 'raise', event: 'pick', payload: { card: { input: 'card' } } },
+						},
+					]),
+				]),
+			],
+			{ valueBindings: [{ target: 'scale', param: 'size', outMin: 0, outMax: 1, clamp: false }] },
+		),
 	]),
 	stateMachine: {
 		layers: [
@@ -618,6 +438,9 @@ const CARD_DEF: ComponentDef = {
 					{ id: 'flyOut' },
 					{ id: 'gone' },
 					{ id: 'gather' },
+					{ id: 'deal' },
+					{ id: 'dealt', loop: true },
+					{ id: 'turn' },
 					{ id: 'gathered', loop: true },
 					{ id: 'leave' },
 				]),
@@ -640,6 +463,10 @@ const CARD_DEF: ComponentDef = {
 					after('flyOut', 'gone'),
 					on('hidden', 'gather', 'gather'),
 					after('gather', 'gathered'),
+					on('hidden', 'deal', 'deal'),
+					after('deal', 'dealt'),
+					on('dealt', 'turn', 'turn', { blend: 60 }),
+					after('turn', 'gathered'),
 					on('gathered', 'leave', 'leave', { blend: 60 }),
 					after('leave', 'gone'),
 				],
@@ -648,24 +475,11 @@ const CARD_DEF: ComponentDef = {
 	},
 };
 
-const HIDE_INFO: Record<string, Keys> = { alpha: [[0, 0]] };
 /** How strongly a face-down card shows the colour of the rarity it has climbed to. */
 const RESTING = { tint: 0.55, glow: 0.35 };
-/** A card among all the others is smaller, so a row of six fits. */
-const GATHERED_SCALE = 0.78;
-
-/** The turn from back to face. */
-const turn = (from: number, to: number): Keys => [
-	[0, 180],
-	[from, 180],
-	[to, 0],
-];
-const sway = (seconds: number, degrees: number): Keys => [
-	[0, 0],
-	[seconds * 0.25, degrees],
-	[seconds * 0.75, -degrees],
-	[seconds, 0],
-];
+/** How large the card alone on the screen stands, and one among the others. */
+const BIG = 1.235;
+const AMONG = 0.676;
 
 const CARD_CUES: Cues = {
 	emerge: [[0, 'sfx:card_out']],
@@ -683,58 +497,58 @@ const CARD_CUES: Cues = {
 	],
 	flyOut: [[0, 'sfx:card_fly']],
 	gather: [[0, 'sfx:card_gather']],
+	deal: [[0, 'sfx:card_out']],
+	turn: [
+		[0.1, 'sfx:card_reveal'],
+		[0.3, PACK_EFFECTS.tease],
+	],
 	leave: [[0, 'sfx:card_fly']],
 };
 
+/** Face down, glowing in the colour it has climbed to. */
+const FACE_DOWN: Record<string, Keys> = {
+	'fx:flip': [[0, 180]],
+	'fx:tint': [[0, RESTING.tint]],
+	'fx:glow': [[0, RESTING.glow]],
+};
+
 const CARD_POSES: CinematicDoc[] = wholePoses([
-	timeline(C, 'hidden', 0.1, { Move: { alpha: [[0, 0]] } }),
-	// Out of the open pack, spinning, and settled face down.
-	timeline(C, 'emerge', 0.75, {
+	timeline(C, 'hidden', 0.1, { Move: HIDDEN }),
+	// Out of the open pack from behind its front, turning as it rises, and settled face down.
+	timeline(C, 'emerge', 0.95, {
 		Move: {
 			y: [
-				[0, 400, EASE_OUT],
-				[0.6, -30],
-				[0.75, -40],
+				[0, 120, EASE_OUT],
+				[0.4, -150],
+				[0.95, 0],
+			],
+			rotation: [
+				[0, 0],
+				[0.35, -48],
+				[0.95, 0],
 			],
 			scale: [
-				[0, 0.3, BACK_OUT],
-				[0.7, 1],
+				[0, 0.62],
+				[0.35, 0.72],
+				[0.95, BIG],
 			],
 			alpha: [
 				[0, 0],
-				[0.12, 1],
+				[0.05, 1],
 			],
 		},
 		Card: {
-			'fx:flip': [
-				[0, 540, EASE_OUT],
-				[0.75, 180],
-			],
-			'fx:tint': [[0, RESTING.tint]],
-			'fx:glow': [[0, RESTING.glow]],
+			...FACE_DOWN,
 			'fx:lift': [
 				[0, 0],
-				[0.4, 160],
-				[0.75, 0],
+				[0.5, 120],
+				[0.95, 0],
 			],
 		},
-		Info: HIDE_INFO,
 	}),
 	timeline(C, 'back', 1.2, {
-		Move: {
-			y: [
-				[0, -40],
-				[0.6, -48],
-				[1.2, -40],
-			],
-		},
-		Card: {
-			'fx:flip': [[0, 180]],
-			'fx:tint': [[0, RESTING.tint]],
-			'fx:glow': [[0, RESTING.glow]],
-			'fx:tiltX': sway(1.2, 3),
-		},
-		Info: HIDE_INFO,
+		Move: { y: breath(1.2, 0, -8), scale: [[0, BIG]] },
+		Card: { ...FACE_DOWN, 'fx:tiltX': sway(1.2, 3) },
 	}),
 	// One rung of the rarity ladder: played once per rarity up to the card's own.
 	timeline(C, 'tease', 0.34, {
@@ -747,15 +561,20 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0.23, 5],
 				[0.3, 0],
 			],
-			y: [[0, -40]],
+			rotation: [
+				[0, 0],
+				[0.08, -9],
+				[0.2, 6],
+				[0.34, 0],
+			],
 			scale: [
-				[0, 1],
-				[0.1, 1.09],
-				[0.34, 1],
+				[0, BIG],
+				[0.1, BIG * 1.09],
+				[0.34, BIG],
 			],
 		},
 		Card: {
-			'fx:flip': [[0, 180]],
+			...FACE_DOWN,
 			'fx:tint': [
 				[0, RESTING.tint],
 				[0.08, 1],
@@ -767,19 +586,21 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0.34, RESTING.glow],
 			],
 		},
-		Info: HIDE_INFO,
 	}),
 	timeline(C, 'reveal', 0.55, {
 		Move: {
-			y: [[0, -40]],
 			scale: [
-				[0, 1],
-				[0.25, 1.12],
-				[0.55, 1],
+				[0, BIG],
+				[0.25, BIG * 1.12],
+				[0.55, BIG],
 			],
 		},
 		Card: {
-			'fx:flip': turn(0.05, 0.5),
+			'fx:flip': [
+				[0, 180],
+				[0.05, 180],
+				[0.5, 0],
+			],
 			'fx:tint': [
 				[0, RESTING.tint],
 				[0.55, 0],
@@ -795,13 +616,6 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0.55, 0],
 			],
 		},
-		Info: {
-			alpha: [
-				[0, 0],
-				[0.4, 0],
-				[0.55, 1],
-			],
-		},
 	}),
 	// The best rarity holds its breath, turns twice and comes closer.
 	timeline(C, 'revealBest', 1.5, {
@@ -815,12 +629,11 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0.5, -14],
 				[0.6, 0],
 			],
-			y: [[0, -40]],
 			scale: [
-				[0, 1],
-				[0.55, 0.88],
-				[0.95, 1.28],
-				[1.5, 1.12],
+				[0, BIG],
+				[0.55, BIG * 0.88],
+				[0.95, BIG * 1.2],
+				[1.5, BIG * 1.06],
 			],
 		},
 		Card: {
@@ -846,20 +659,13 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[1.5, 60],
 			],
 		},
-		Info: {
-			alpha: [
-				[0, 0],
-				[1.2, 0],
-				[1.5, 1],
-			],
-		},
 	}),
 	timeline(C, 'shown', 0.95, {
-		Move: { y: [[0, -40]] },
+		Move: { scale: [[0, BIG]] },
 		Card: { 'fx:tiltY': sway(0.95, 12), 'fx:glow': [[0, 0.3]] },
 	}),
 	timeline(C, 'shownBest', 2.4, {
-		Move: { y: [[0, -40]], scale: [[0, 1.12]] },
+		Move: { scale: [[0, BIG * 1.06]] },
 		Card: {
 			'fx:tiltY': sway(2.4, 22),
 			'fx:tiltX': sway(2.4, 6),
@@ -880,13 +686,14 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0.42, -1300],
 			],
 			y: [
-				[0, -40],
-				[0.42, -260],
+				[0, 0],
+				[0.42, -220],
 			],
 			rotation: [
 				[0, 0],
 				[0.42, -24],
 			],
+			scale: [[0, BIG]],
 		},
 		Card: {
 			'fx:glow': [[0, 0.3]],
@@ -895,14 +702,8 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0.42, -60],
 			],
 		},
-		Info: {
-			alpha: [
-				[0, 1],
-				[0.12, 0],
-			],
-		},
 	}),
-	timeline(C, 'gone', 0.1, { Move: { alpha: [[0, 0]] } }),
+	timeline(C, 'gone', 0.1, { Move: HIDDEN }),
 	timeline(C, 'gather', 0.75, {
 		Move: {
 			y: [
@@ -913,7 +714,7 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0, 30],
 				[0.7, 0],
 			],
-			scale: [[0, GATHERED_SCALE]],
+			scale: [[0, AMONG]],
 		},
 		Card: {
 			'fx:flip': [
@@ -922,23 +723,54 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 			],
 			'fx:glow': [[0, 0.3]],
 		},
-		Info: {
-			alpha: [
-				[0, 0],
+	}),
+	// Several packs: every card is dealt face down first.
+	timeline(C, 'deal', 0.5, {
+		Move: {
+			y: [
+				[0, 1500, BACK_OUT],
 				[0.5, 0],
-				[0.75, 1],
+			],
+			rotation: [
+				[0, -24],
+				[0.45, 0],
+			],
+			scale: [[0, AMONG]],
+		},
+		Card: { 'fx:flip': [[0, 180]] },
+	}),
+	timeline(C, 'dealt', 1.6, {
+		Move: { y: breath(1.6, 0, -6), scale: [[0, AMONG]] },
+		Card: { 'fx:flip': [[0, 180]] },
+	}),
+	// Then it spins, takes its rarity's colour and lands face up.
+	timeline(C, 'turn', 0.85, {
+		Move: {
+			scale: [
+				[0, AMONG],
+				[0.45, AMONG * 1.22],
+				[0.85, AMONG],
+			],
+		},
+		Card: {
+			'fx:flip': [
+				[0, 180],
+				[0.8, -360],
+			],
+			'fx:tint': [
+				[0, 0],
+				[0.3, 1],
+				[0.75, 0],
+			],
+			'fx:glow': [
+				[0, 0],
+				[0.35, 1],
+				[0.85, 0.3],
 			],
 		},
 	}),
 	timeline(C, 'gathered', 3, {
-		Move: {
-			y: [
-				[0, 0],
-				[1.5, -10],
-				[3, 0],
-			],
-			scale: [[0, GATHERED_SCALE]],
-		},
+		Move: { y: breath(3, 0, -10), scale: [[0, AMONG]] },
 		Card: { 'fx:tiltY': sway(3, 10), 'fx:glow': [[0, 0.3]] },
 	}),
 	timeline(C, 'leave', 0.45, {
@@ -947,281 +779,265 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 				[0, 0, EASE_IN],
 				[0.45, -1500],
 			],
-			scale: [[0, GATHERED_SCALE]],
-		},
-		Info: {
-			alpha: [
-				[0, 1],
-				[0.12, 0],
-			],
+			scale: [[0, AMONG]],
 		},
 	}),
 ]);
 
 // ---------------------------------------------------------------------------------------------
-// THE LISTS' TILES AND THE BUTTON
+// THE LIGHT AND THE WORDS
 // ---------------------------------------------------------------------------------------------
 
-/** A built-in foil component placed in a tile, taking the values the tile is fed. */
-const nested = (id: string, componentId: string, scale: number, fed: string[]): LayoutNode => ({
-	id,
-	label: 'Foil',
-	kind: 'componentInstance',
-	componentId,
-	x: 0,
-	y: 0,
-	scale: { x: scale, y: scale },
-	paramBindings: Object.fromEntries(fed.map((key) => [`params.${key}`, key])),
-});
+const L = PACK_COMPONENTS.light;
 
-/** The pointer states a tile and a button share. */
-const pointerStates = (id: string): Pick<ComponentDef, 'inputs' | 'stateMachine'> => ({
-	inputs: [
-		{ id: 'over', kind: 'bool' },
-		{ id: 'down', kind: 'bool' },
-	],
+const LIGHT_DEF: ComponentDef = {
+	id: L,
+	name: 'Light',
+	version: 1,
+	scope: 'project',
+	category: 'overlay',
+	params: withFed(FOIL_LIGHT_DEF, ['lightColor']),
+	inputs: ['hold', 'burst', 'step', 'shine', 'rest', 'out'].map((id) => ({
+		id,
+		kind: 'trigger' as const,
+	})),
+	root: container(`${L}-root`, 'Root', [foilPart(FOIL_LIGHT_DEF, `${L}-light`, 'Light')]),
 	stateMachine: {
 		layers: [
 			{
 				id: LAYER,
-				entry: 'rest',
-				states: states(id, [{ id: 'rest' }, { id: 'over' }, { id: 'pressed' }]),
+				entry: 'shop',
+				states: states(L, [
+					{ id: 'shop', loop: true },
+					{ id: 'hold', loop: true },
+					{ id: 'burst' },
+					{ id: 'lit', loop: true },
+					{ id: 'step' },
+					{ id: 'shine' },
+					{ id: 'rest', loop: true },
+					{ id: 'out', loop: true },
+				]),
 				transitions: [
-					{
-						id: 'any-pressed',
-						from: 'any',
-						to: 'pressed',
-						conditions: [{ input: 'down', op: '==', value: true }],
-						blend: 60,
-					},
-					{
-						id: 'any-over',
-						from: 'any',
-						to: 'over',
-						conditions: [
-							{ input: 'over', op: '==', value: true },
-							{ input: 'down', op: '==', value: false },
-						],
-						blend: 140,
-					},
-					{
-						id: 'any-rest',
-						from: 'any',
-						to: 'rest',
-						conditions: [
-							{ input: 'over', op: '==', value: false },
-							{ input: 'down', op: '==', value: false },
-						],
-						blend: 180,
-					},
+					...['hold', 'burst', 'step', 'shine'].map((id) => on('any', id, id, { blend: 80 })),
+					on('any', 'rest', 'rest', { blend: 600 }),
+					on('any', 'out', 'out', { blend: 400 }),
+					after('burst', 'lit'),
+					after('step', 'lit'),
+					after('shine', 'lit'),
 				],
 			},
 		],
 	},
-});
+};
 
-const sets = (
-	id: string,
-	event: NodeListener['event'],
-	input: string,
-	value: boolean,
-): NodeListener => ({ id, event, action: { kind: 'set', input, value } });
-
-const POINTER_LISTENERS: NodeListener[] = [
-	sets('enter', 'enter', 'over', true),
-	sets('leave', 'leave', 'over', false),
-	sets('leaveUp', 'leave', 'down', false),
-	sets('down', 'down', 'down', true),
-	sets('up', 'up', 'down', false),
+/** The light's three dials: how bright its rays are, how far they reach, and the glow around them. */
+const light = (
+	state: string,
+	seconds: number,
+	strength: Keys | number,
+	reach: Keys | number,
+	halo: number,
+): CinematicDoc => {
+	const keys = (value: Keys | number): Keys => (typeof value === 'number' ? [[0, value]] : value);
+	return timeline(L, state, seconds, {
+		Light: { 'fx:strength': keys(strength), 'fx:reach': keys(reach), 'fx:halo': [[0, halo]] },
+	});
+};
+/** A flash that settles where the light stays lit. */
+const flash = (seconds: number, high: number): Keys => [
+	[0, 0.45],
+	[seconds * 0.25, high],
+	[seconds, 0.45],
 ];
 
-const pointerTimelines = (id: string, over: number, pressed: number): CinematicDoc[] =>
-	withCues(
-		Object.entries({ rest: 1, over, pressed }).map(([state, scale]) =>
-			timeline(id, state, 0.1, { Move: { scale: [[0, scale]] } }),
-		),
-		{ pressed: [[0, 'sfx:button_press']] },
-	);
+const LIGHT_POSES: CinematicDoc[] = [
+	light('shop', 1, 0.3, 0.55, 1),
+	light('hold', 1, 0.34, 0.6, 0.7),
+	light(
+		'burst',
+		0.95,
+		[
+			[0, 0.34],
+			[0.16, 0.34],
+			[0.4, 1.1],
+			[0.95, 0.45],
+		],
+		[
+			[0, 0.6],
+			[0.4, 1],
+		],
+		0.7,
+	),
+	light('lit', 1, 0.45, 1, 0.7),
+	light('step', 0.3, flash(0.3, 1.05), 1, 0.7),
+	light('shine', 0.9, flash(0.9, 1.2), 1, 0.7),
+	light('rest', 1, 0.24, 1, 0.3),
+	light('out', 1, 0, 1, 0),
+];
 
-const SHELF_TILE = PACK_COMPONENTS.shelfTile;
-const SHELF_TILE_SIZE = { width: 320, height: 680 };
-const SHELF_PACK_SCALE = 0.8;
-/** What a pack loses on its way out of the shop's middle. */
-const fromMiddle = (target: 'scale' | 'alpha', beside: number): ValueBinding => ({
-	target,
-	param: 'offCentre',
-	outMin: 1,
-	outMax: beside,
+const T = PACK_COMPONENTS.tell;
+
+/** Lines written from the left on a wide screen, and round the middle on a portrait one. */
+const BESIDE = { anchor: { x: 0, y: 0.5 } } as const;
+const UNDER = (y: number, by: number) => ({
+	portrait: { y, anchor: { x: 0.5, y: 0.5 }, scale: { x: by, y: by } },
 });
 
-const SHELF_TILE_DEF: ComponentDef = {
-	id: SHELF_TILE,
-	name: 'Shop pack',
+const TELL_DEF: ComponentDef = {
+	id: T,
+	name: 'Rarity and value',
 	version: 1,
 	scope: 'project',
-	category: 'ui',
+	category: 'overlay',
 	params: fedParams([
-		['title', 'string', 'Pack'],
+		['rarityCaps', 'string', 'RARITY'],
 		['price', 'string', '1.00'],
-		['packImage', 'image'],
 		['lightColor', 'color', 0xffffff],
-		// Its place in the shop's carousel; in any other list it is in the middle.
-		['fromCentre', 'number', 0],
-		['offCentre', 'number', 0],
+		['name', 'string', 'Card name'],
+		['game', 'string', 'Card game'],
+		['released', 'string', 'Set · 2026'],
 	]),
-	...pointerStates(SHELF_TILE),
-	root: container(
-		`${SHELF_TILE}-root`,
-		'Root',
-		[
-			// The list lays its tiles out from their top-left corner.
-			container(
-				`${SHELF_TILE}-middle`,
-				'Middle',
-				[
-					container(`${SHELF_TILE}-move`, 'Move', [
-						effect(`${SHELF_TILE}-halo`, PACK_EFFECTS.halo, 'lightColor', -60, [
-							fromMiddle('alpha', 0),
-						]),
-						foilPart(FOIL_PACK_DEF, `${SHELF_TILE}-pack`, 'Pack', {
-							y: -60,
-							scale: { x: SHELF_PACK_SCALE, y: SHELF_PACK_SCALE },
-							valueBindings: [
-								{
-									target: 'fxParam',
-									fxParam: 'tiltY',
-									param: 'fromCentre',
-									inMin: -1,
-									outMin: -24,
-									outMax: 24,
-								},
-							],
-						}),
-						text(`${SHELF_TILE}-title`, 'Title', 242, 34, 'title', '', {
-							valueBindings: [fromMiddle('alpha', 0)],
-						}),
-						text(`${SHELF_TILE}-price`, 'Price', 290, 42, 'price', '', {
-							valueBindings: [fromMiddle('alpha', 0)],
-						}),
-						hit(
-							`${SHELF_TILE}-hit`,
-							SHELF_TILE_SIZE.width,
-							SHELF_TILE_SIZE.height,
-							POINTER_LISTENERS,
-						),
-					]),
-				],
-				{
-					x: SHELF_TILE_SIZE.width / 2,
-					y: SHELF_TILE_SIZE.height / 2,
-					valueBindings: [fromMiddle('scale', 0.78), fromMiddle('alpha', 0.55)],
-				},
-			),
-		],
-		SHELF_TILE_SIZE,
-	),
-};
-
-const COLLECTION_TILE = PACK_COMPONENTS.collectionTile;
-const COLLECTION_TILE_SIZE = { width: 220, height: 380 };
-
-const COLLECTION_TILE_DEF: ComponentDef = {
-	id: COLLECTION_TILE,
-	name: 'Collected card',
-	version: 1,
-	scope: 'project',
-	category: 'ui',
-	params: [
-		...(FOIL_CARD_DEF.params ?? [])
-			.filter((param) => CARD_FED.includes(param.key))
-			.map((param) => ({ ...param, engineProvided: true })),
-		...fedParams([
-			['rarityLabel', 'string', 'Rarity'],
-			['price', 'string', '1.00'],
-		]),
-	],
-	root: container(
-		`${COLLECTION_TILE}-root`,
-		'Root',
-		[
-			container(
-				`${COLLECTION_TILE}-middle`,
-				'Middle',
-				[
-					// The tile's size, for the list that lays it out.
-					rect(
-						`${COLLECTION_TILE}-box`,
-						'Box',
-						COLLECTION_TILE_SIZE.width,
-						COLLECTION_TILE_SIZE.height,
-						0x000000,
-						{ y: COLLECTION_TILE_SIZE.height / 2 - 150, alpha: 0 },
-					),
-					nested(`${COLLECTION_TILE}-card`, FOIL_CARD_DEF.id, 0.55, CARD_FED),
-					text(`${COLLECTION_TILE}-rarity`, 'Rarity', 165, 24, 'rarityLabel'),
-					text(`${COLLECTION_TILE}-price`, 'Price', 195, 28, 'price'),
-				],
-				{ x: COLLECTION_TILE_SIZE.width / 2, y: 150 },
-			),
-		],
-		COLLECTION_TILE_SIZE,
-	),
-};
-
-const BUTTON = PACK_COMPONENTS.button;
-const BUTTON_SIZE = { width: 320, height: 92 };
-
-const BUTTON_DEF: ComponentDef = {
-	id: BUTTON,
-	name: 'Pack button',
-	version: 1,
-	scope: 'project',
-	category: 'ui',
-	params: [{ key: 'label', kind: 'string', default: 'BUTTON' }],
-	events: [{ id: 'press' }],
-	...pointerStates(BUTTON),
-	root: container(`${BUTTON}-root`, 'Root', [
-		container(`${BUTTON}-move`, 'Move', [
-			rect(`${BUTTON}-face`, 'Face', BUTTON_SIZE.width, BUTTON_SIZE.height, 0x5b3df5, {
-				borderRadius: 24,
-				borderWidth: 3,
-				borderColor: 0xb7a8ff,
-			} as Partial<LayoutNode>),
-			text(`${BUTTON}-label`, 'Label', 0, 34, 'label', 'BUTTON'),
-			hit(`${BUTTON}-hit`, BUTTON_SIZE.width, BUTTON_SIZE.height, [
-				...POINTER_LISTENERS,
-				{ id: 'press', event: 'click', action: { kind: 'raise', event: 'press' } },
-			]),
-		]),
+	inputs: ['step', 'found', 'hide'].map((id) => ({ id, kind: 'trigger' as const })),
+	root: container(`${T}-root`, 'Root', [
+		text(`${T}-rarity`, 'Rarity', '{rarityCaps}', {
+			fontSize: 61,
+			fontWeight: '900',
+			letterSpacing: 8.5,
+			dropShadow: { alpha: 0.7, blur: 24, distance: 0 },
+			paramBindings: { 'style.fill': 'lightColor', 'style.dropShadow.color': 'lightColor' },
+		}),
+		text(`${T}-value`, 'Value', '{price}', {
+			y: 40,
+			fontSize: 67,
+			fontWeight: '900',
+			dropShadow: { color: 0x000000, alpha: 0.8, blur: 16, distance: 0 },
+		}),
+		// Beside the card, and under it on a portrait screen.
+		container(
+			`${T}-about`,
+			'About the card',
+			[
+				text(`${T}-name`, 'Name', '{name}', {
+					...BESIDE,
+					fontSize: 30,
+					fontWeight: '800',
+					wordWrap: true,
+					wordWrapWidth: 420,
+					overrides: UNDER(0, 0.72),
+				}),
+				text(`${T}-game`, 'Card game', '{game}', {
+					...BESIDE,
+					y: 42,
+					fontSize: 19,
+					fontWeight: '500',
+					fill: INK.muted,
+					overrides: UNDER(24, 0.72),
+				}),
+				text(`${T}-released`, 'Set and year', '{released}', {
+					...BESIDE,
+					y: 70,
+					fontSize: 19,
+					fontWeight: '500',
+					fill: INK.muted,
+					overrides: UNDER(44, 0.72),
+				}),
+			],
+			{ x: 300, y: 350, overrides: { portrait: { x: 0, y: 736 } } },
+		),
 	]),
+	stateMachine: {
+		layers: [
+			{
+				id: LAYER,
+				entry: 'hidden',
+				states: states(T, [
+					{ id: 'hidden' },
+					{ id: 'step' },
+					{ id: 'said', loop: true },
+					{ id: 'found' },
+					{ id: 'hide' },
+				]),
+				transitions: [
+					on('any', 'step', 'step'),
+					after('step', 'said'),
+					on('any', 'found', 'found', { blend: 80 }),
+					on('any', 'hide', 'hide', { blend: 80 }),
+				],
+			},
+		],
+	},
 };
 
-const hudRoot = HUD_READOUT_DEF.root as Extract<LayoutNode, { kind: 'container' }>;
-
-/** The HUD readout's caption and value, without its tile. */
-const AMOUNT_DEF: ComponentDef = {
-	...HUD_READOUT_DEF,
-	id: PACK_COMPONENTS.amount,
-	name: 'Pack amount',
-	version: 1,
-	scope: 'project',
-	root: { ...hudRoot, children: hudRoot.children.filter((node) => node.id !== 'hudReadout-bg') },
-};
+const TELL_POSES: CinematicDoc[] = wholePoses([
+	timeline(T, 'hidden', 0.1, { Rarity: HIDDEN, Value: HIDDEN, 'About the card': HIDDEN }),
+	timeline(T, 'step', 0.3, {
+		Rarity: {
+			alpha: [
+				[0, 0],
+				[0.08, 1],
+			],
+			scale: [
+				[0, 1.7, EASE_OUT],
+				[0.22, 1],
+			],
+		},
+		Value: HIDDEN,
+		'About the card': HIDDEN,
+	}),
+	timeline(T, 'said', 0.5, { Value: HIDDEN, 'About the card': HIDDEN }),
+	timeline(T, 'found', 0.4, {
+		Rarity: {
+			y: [
+				[0, 0],
+				[0.2, -22],
+			],
+			scale: [
+				[0, 1],
+				[0.2, 0.45],
+			],
+		},
+		Value: {
+			alpha: [
+				[0, 0],
+				[0.08, 0],
+				[0.2, 1],
+			],
+			scale: [
+				[0, 0.5],
+				[0.12, 0.5, BACK_OUT],
+				[0.4, 1],
+			],
+		},
+		'About the card': {
+			alpha: [
+				[0, 0],
+				[0.15, 0],
+				[0.4, 1],
+			],
+			x: [
+				[0, 30],
+				[0.15, 30, EASE_OUT],
+				[0.4, 0],
+			],
+		},
+	}),
+	timeline(T, 'hide', 0.2, { Rarity: HIDDEN, Value: HIDDEN, 'About the card': HIDDEN }),
+]);
 
 /** The starter's components, which a project owns: an author restyles, re-times or replaces them. */
 export const PACK_STARTER_COMPONENTS: readonly ComponentDef[] = [
 	WRAPPER_DEF,
 	CARD_DEF,
-	SHELF_TILE_DEF,
-	COLLECTION_TILE_DEF,
-	BUTTON_DEF,
-	AMOUNT_DEF,
+	LIGHT_DEF,
+	TELL_DEF,
+	...PACK_INTERFACE_COMPONENTS,
 ];
 
 /** The timelines those components' states play, one per state. */
 export const PACK_STARTER_TIMELINES: readonly CinematicDoc[] = [
 	...withCues(WRAPPER_POSES, WRAPPER_CUES),
 	...withCues(CARD_POSES, CARD_CUES),
-	...pointerTimelines(SHELF_TILE, 1.06, 0.97),
-	...pointerTimelines(BUTTON, 1.05, 0.95),
+	...LIGHT_POSES,
+	...TELL_POSES,
+	...PACK_INTERFACE_TIMELINES,
 ];

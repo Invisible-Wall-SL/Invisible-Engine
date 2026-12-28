@@ -175,6 +175,7 @@ const { freshDrivenSeedDoc } = await import('engine-flow-v2');
 const { editorDocBackupTarget, flowV2DocBackupTarget, flowV2DocKey } =
 	await import('../src/lib/server/projectPaths.ts');
 const { rescaffoldMessage } = await import('../src/lib/server/projectScaffold.ts');
+const { withPackSheets } = await import('../src/lib/server/packStarterFiles.ts');
 
 const CLIENT = 'invisible_wall';
 let failures = 0;
@@ -544,8 +545,14 @@ await check('a pack project is scaffolded with its whole opening', async () => {
 	await scaffoldProject(CLIENT, 'packNew');
 	const layout = JSON.parse(R2.get(editorDocKey(CLIENT, 'packNew'))!.body) as LayoutDoc;
 	assert(
-		JSON.stringify(layout.scenes) === JSON.stringify(packReferenceLayout().scenes),
-		'the screens are not the whole starter set',
+		JSON.stringify(layout.scenes) ===
+			JSON.stringify(withPackSheets(CLIENT, 'packNew', packReferenceLayout().scenes)),
+		"the screens are not the whole starter set on the project's own sheets",
+	);
+	const art = [...JSON.stringify(layout.scenes).matchAll(/"([^"]+)::[^"]+"/g)].map((m) => m[1]);
+	assert(
+		art.length > 0 && art.every((sheet) => R2.has(sheet)),
+		'a screen names a sheet the project does not have',
 	);
 	const config = JSON.parse(R2.get(gameConfigDocKey(CLIENT, 'packNew'))?.body ?? '{}');
 	assert(config.family === 'pack', 'it has no pack config, so it would play the lines sample');

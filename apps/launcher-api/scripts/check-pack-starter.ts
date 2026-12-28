@@ -31,7 +31,7 @@ import {
 	packReferenceLayout,
 	packStarterEffects,
 } from 'engine-layout/pack-starter';
-import { PACK_SEED_DOC } from 'engine-flow-v2/src/reference/packSeed';
+import { PACK_SCREENS, PACK_SEED_DOC } from 'engine-flow-v2/src/reference/packSeed';
 import { validateEffectParams } from 'engine-fx';
 import { resolvePack } from 'game-config';
 
@@ -71,14 +71,25 @@ const listsShown = (nodes: readonly LayoutNode[], layoutType: string): string[] 
 			...(node.kind === 'repeater' ? [node.source] : []),
 			...('children' in node ? listsShown(node.children ?? [], layoutType) : []),
 		]);
+/** What each screen shows of the game, whatever the window's shape. */
+const LISTS: Record<string, string[]> = {
+	[PACK_SCREENS.shop]: ['packShelf', 'packTiers', 'wonPacks'],
+	[PACK_SCREENS.inside]: ['packContents'],
+	[PACK_SCREENS.result]: ['packCards', 'packResult', 'packWonNow'],
+	[PACK_SCREENS.collection]: ['packCollection', 'wonPacks'],
+	[PACK_SCREENS.closeUp]: ['packFocus'],
+};
 check(
-	'every screen shape shows each list once',
-	Object.keys(layout.mainSizesMap ?? {}).flatMap((layoutType) => {
-		const shown = layout.scenes.flatMap((scene) => listsShown(scene.nodes, layoutType)).sort();
-		return shown.join() === 'packCollection,packShelf,wonPacks'
-			? []
-			: [`${layoutType} shows ${shown.join(', ')}`];
-	}),
+	'every screen shape shows the same lists',
+	Object.keys(layout.mainSizesMap ?? {}).flatMap((layoutType) =>
+		Object.entries(LISTS).flatMap(([id, lists]) => {
+			const scene = layout.scenes.find((s) => s.id === id);
+			const shown = listsShown(scene?.nodes ?? [], layoutType);
+			return lists
+				.filter((list) => !shown.includes(list))
+				.map((list) => `${id} shows no ${list} on ${layoutType}`);
+		}),
+	),
 );
 
 const playedBy = (def: ComponentDef) =>
@@ -151,6 +162,23 @@ for (const def of PACK_STARTER_COMPONENTS) {
 	]);
 }
 
+const inSheet = (sheet: string, region: string | undefined) =>
+	files.sheets.some((s) => s.name === sheet && s.regions.some((r) => r.name === region));
+/** Every picture a screen or a component names, as its sheet and region. */
+const pictures = (value: unknown): [sheet: string, region: string | undefined][] => {
+	if (typeof value === 'string')
+		return value.includes('::') ? [value.split('::') as [string, string]] : [];
+	if (typeof value !== 'object' || value === null) return [];
+	const own = 'assetKey' in value ? [[value.assetKey, 'region' in value && value.region]] : [];
+	return [...(own as [string, string][]), ...Object.values(value).flatMap(pictures)];
+};
+check(
+	'every picture the starter names is in its sheets',
+	pictures([layout.scenes, PACK_STARTER_COMPONENTS])
+		.filter(([sheet, region]) => !inSheet(sheet, region))
+		.map(([sheet, region]) => `${sheet} has no ${region}`),
+);
+
 const effects = packStarterEffects('acme/vault/manifests/sheet.json');
 const placedEffects = (node: LayoutNode): string[] => [
 	...(node.kind === 'effect' ? [node.effectId] : []),
@@ -184,8 +212,7 @@ for (const effect of effects) {
 for (const { name } of files.sounds)
 	if (!fired.has(`sfx:${name}`)) cueProblems.push(`nothing plays ${name}`);
 for (const picture of PACK_PARTICLES)
-	if (!files.sheet.regions.some((region) => region.name === picture))
-		cueProblems.push(`the sheet has no ${picture}`);
+	if (!inSheet('pack_particles', picture)) cueProblems.push(`the sheet has no ${picture}`);
 check('every sound and effect the timelines set off exists, and none is left over', cueProblems);
 
 const everything = JSON.stringify([

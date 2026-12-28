@@ -58,8 +58,13 @@ const errors = (raw: unknown) =>
 		.map((i) => i.path);
 
 console.log('\n1. nothing authored is Pack Lab as it ships today');
-check('no block', resolvePack(undefined), PACK_DEFAULTS);
-check('an empty block', resolvePack({}), PACK_DEFAULTS);
+// With no card list, the demo deals a blank card for each rarity.
+const blank = PACK_DEFAULTS.rarities.map((_rarity, i) => ({
+	id: `card${i + 1}`,
+	name: `Card ${i + 1}`,
+}));
+check('no block', resolvePack(undefined), { ...PACK_DEFAULTS, cards: blank });
+check('an empty block', resolvePack({}), { ...PACK_DEFAULTS, cards: blank });
 check(
 	'the shelf',
 	resolvePack(undefined).tiers.map((t) => `${t.id}:${t.price}`),
@@ -316,6 +321,27 @@ check(
 		resolvePack(undefined).tiers.map((tier) => tier.cards),
 	],
 	[['pack.tiers.0.cards'], [3, 4, 5, 5, 6]],
+);
+
+check(
+	"a card keeps its name, its rarity and a collector's details, and drops what is none of them",
+	resolvePack({
+		cards: [
+			{ id: 'a', name: 'A', rarity: 'epic', year: 1993, artist: ' ', price: 9 },
+			{ name: 'x' },
+		],
+	} as never).cards,
+	[{ id: 'a', name: 'A', rarity: 'epic', year: '1993' }],
+);
+check(
+	'two cards of one id are refused',
+	errors({
+		cards: [
+			{ id: 'a', name: 'A' },
+			{ id: 'a', name: 'B' },
+		],
+	}).length > 0,
+	true,
 );
 
 if (failures) {

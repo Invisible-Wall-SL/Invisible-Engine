@@ -5,7 +5,7 @@
 	 * when a card is first shown.
 	 */
 	import { onDestroy, untrack } from 'svelte';
-	import { foilCardKeys, readFoilCardLook } from 'engine-layout';
+	import { foilCardKeys, foilCardShape, readFoilCardLook } from 'engine-layout';
 	import { getComponentParams } from 'engine-layout/svelte';
 	import type { PointerLean } from 'pixi-svelte/packReveal';
 	import { particleTimeScale } from 'pixi-svelte/particleClock';
@@ -16,22 +16,15 @@
 	const instanceParams = getComponentParams();
 	const look = $derived(readFoilCardLook((key) => instanceParams[key]));
 	// The mesh keeps its art and size for life, so only these make a new one.
-	const shape = $derived(
-		JSON.stringify([
-			look.frontImage,
-			look.backImage,
-			look.foilMaskImage,
-			look.width,
-			look.height,
-			look.radius,
-		]),
-	);
+	const shape = $derived(foilCardShape(look));
 
 	let lean: PointerLean | undefined;
 	onDestroy(() => lean?.destroy());
 
 	const build = async (_shape: string) => {
-		const { frontImage, backImage, foilMaskImage, width, height, radius } = untrack(() => look);
+		const { frontImage, name, backImage, foilMaskImage, width, height, radius } = untrack(
+			() => look,
+		);
 		const art = await import('pixi-svelte/packReveal');
 		const [front, back, foilMask] = await Promise.all([
 			packArtTexture(art, frontImage),
@@ -39,8 +32,8 @@
 			packArtTexture(art, foilMaskImage),
 		]);
 		const mesh = new art.CardMesh({
-			front: front ?? art.placeholderFront(width, height, ''),
-			back: back ?? art.placeholderBack(width, height),
+			front: front ?? art.printedFront(name),
+			back: back ?? art.printedBack(),
 			foilMask,
 			width,
 			height,

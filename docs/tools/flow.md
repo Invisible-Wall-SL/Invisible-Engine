@@ -1213,17 +1213,28 @@ A **pack** project (a card-pack opening game) has its own palette: the standard 
 presentation surfaces plus the shop and the opening. The game server decides what is in a pack (a
 demo does until there is one); the flow only shows it.
 
-**Signals:** `shelfReady {packs}`, `packBought {tier, name, price, won}` (a sealed pack is in the
+**Signals:** `shelfReady {packs}`, `packBought {tier, name, price, won, count}` (a sealed pack is in the
 player's hands), `packOpened` (the same, with `cards`, `wonPacks`, `bestFromTop` and `value`),
 `cardsKept {count, value}`, `cardsSold {count, value}` and `packRefused {reason}`.
 
-**Actions:** `buyPack {tier}`, `takeWonPack {pack}` (empty for the oldest), `openPack`,
-`keepCards {card}` and `sellCards {card}` (empty for every card not chosen yet), `arrangeCards
-{across, acrossPortrait}` (the most cards side by side, before you loop them), and `showCard
-{instance, card}` / `showPack {instance, pack}`, which give a component you spawned that card's or
-pack's values. The component receives the ones it declares as fed by the engine: `name`, `price`,
-`rarity`, `fromTop`, `rarityLabel`, `frontImage`, `foilStyle`, `tintColor`, `glowColor` and
-`glowAmount` for a card; `title`, `description`, `price`, `packImage` and `lightColor` for a pack.
+**Actions in the shop:** `selectPack {tier}` turns the shop to a pack; `setPackQuantity {count}` sets
+how many are bought at once, 1 to 10 (or `along`, a slider's 0 to 1); `buyPack {tier, count}` buys
+(both empty: what the shop shows); `takeWonPack {pack}` (empty for the oldest); `lookInside` fills the
+`packContents` list with the selected pack's possible cards; `setDemoOpening {opening}` picks what the
+next packs hold, in demo play only: random, one card, several cards, or either with a mystery pack.
+
+**Actions in the opening:** `openPack`, `seeCard {card}` (this card has now been shown), `keepCards
+{card}` and `sellCards {card}` (empty for every card not chosen yet), `focusCard {card}` (look at one
+closely; `by` moves to the next, all empty closes it) and `inspectCard {card}`, the same for the
+collection. `arrangeCards {across, acrossPortrait, down, downPortrait, largest}` says how many cards
+stand side by side and in how many lines before you loop them; more than fit stand smaller.
+
+`showCard {instance, card, size}` and `showPack {instance, pack}` give a component you spawned that
+card's or pack's values. It receives the ones it declares as fed by the engine: `name`, `price`,
+`rarity`, `fromTop`, `rarityLabel`, `frontImage`, `foilStyle`, `foilStrength`, `tintColor`, `glowColor`
+and `glowAmount` for a card; `title`, `description`, `price`, `packImage` and `lightColor` for a pack.
+A card also gives what a collector reads: `game`, `set`, `number`, `year`, `language`, `finish`,
+`condition` and `artist`, each with a `<name>Known` that is 1 when the card has it, so a line can hide.
 
 **Lists for a For Each:** `$engine.cards`, `$engine.cardsBestLast` (the same, the best rarity last),
 `$engine.wonPacks`, `$engine.shelf`. Each card has `steps`, the rarities it climbs from the lowest to
@@ -1231,10 +1242,10 @@ its own, for a tease per step: `showCard` with that step's `card` and `rarity` (
 card only that far. `column` and `line` are its place counted from the middle, in lines as wide as
 `arrangeCards` asked (one line until it does); each times a distance, they centre any number of cards. `fromTop` is 0 for
 the best rarity however many there are, so test that and not a name. The same lists fill a repeater
-as `packShelf`, `packCards`, `wonPacks` and `packCollection`.
+as `packShelf`, `packCards`, `wonPacks`, `packContents` and `packCollection`.
 
-**Values:** `balance`, `cardCount`, `cardsLeft`, `cardsLeftValue`, `wonPackCount` and
-`collectionCount`; a readout binds them as `packs.<name>`, and the balance as `balance`.
+**Values:** `balance`, `cardCount`, `cardsLeft`, `cardsLeftValue`, `wonPackCount`, `packCount`,
+`packQuantity`, `focusedCard` (-1 for none) and `collectionCount`; a readout binds them as `packs.<name>`, and the balance as `balance`.
 
 ### Pots overlay and Hold and Win on any kind — add-ons
 

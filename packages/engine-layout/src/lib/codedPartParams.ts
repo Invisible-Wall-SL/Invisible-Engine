@@ -43,7 +43,7 @@ export const FOIL_CARD_KEYS = [
 	number('tint', 0, 0, 1, 'How much of the tint colour covers the back.'),
 	number('glow', 0, 0, 1, 'How strongly the back and edge glow.'),
 	number('foil', 1, 0, 1, 'How strongly the foil shows on the face.'),
-	number('glare', 1, 0, 1, 'The soft highlight that moves as the card tilts.'),
+	number('glare', 0.8, 0, 1, 'The soft highlight that moves as the card tilts.'),
 ];
 
 /**
@@ -60,7 +60,15 @@ export const FOIL_PACK_KEYS = [
 	number('light', 0, 0, 1, 'The light pouring out of the opening.'),
 ];
 
+/** The Foil Light's: rays and a halo, for behind a pack or a card. */
+export const FOIL_LIGHT_KEYS = [
+	number('strength', 0.34, 0, 2, 'How bright the rays are.'),
+	number('reach', 0.6, 0, 1, 'How far the rays run.'),
+	number('halo', 0.7, 0, 1, 'The soft round glow around the middle.'),
+];
+
 export const CODED_PART_PARAMS: Readonly<Record<string, readonly EffectParam[]>> = {
 	FoilCardPart: FOIL_CARD_KEYS,
 	FoilPackPart: FOIL_PACK_KEYS,
+	FoilLightPart: FOIL_LIGHT_KEYS,
 };

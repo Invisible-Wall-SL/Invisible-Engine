@@ -28,6 +28,7 @@ other block: a value at its default is not stored.
 | Part                                         | Fields                                                                 |
 | -------------------------------------------- | ---------------------------------------------------------------------- |
 | The shelf (`tiers`, cheapest first)          | id, name, price, colour, tagline, wrapper art; demo rewards            |
+| The demo's cards (`cards`)                   | id, name, picture, rarity, and the eight details a collector reads     |
 | The rarity ladder (`rarities`, lowest first) | id, label, colour, foil (`none`, `glitter`, `metal`, `holo`), glow     |
 | Art                                          | card back, mystery-pack wrapper (the tier wrappers sit on their tiers) |
 | The page                                     | title, eyebrow, currency, locale, seven colours, twelve words          |
@@ -65,6 +66,10 @@ game's data to screens and Flow. The rest is authored content.
 - **The page's own feel, authored** (2026-12-28): a `carousel` list feeds each item how far it is from
   the middle, a listener can `track` the pointer with a number input, a binding can read that input, and
   the foil parts have `sliceAt`, `sliceBy` and `follow`. The starter uses all four.
+- **The page's own look, authored** (2026-12-28): the starter is the live page screen by screen, plus
+  several packs opened with one slice, "What's inside", the collector's details of each card and the
+  demo menu. A third node, Foil Light, draws the page's rays and halo; the Foil Pack prints its own
+  wrapper from its tier's colour, name and price when it has no art.
 - **Two nodes, Foil Card and Foil Pack.** They draw `CardMesh` and `PackMesh` inside any component.
   A timeline can key, on the card: `turn`, `tilt`, `lift`, `glow`, `foil`, `tintAmount`; on the pack:
   `turn`, `tilt`, `lift`, `tear`, `light`. Art, colours and foil style are properties, bindable to

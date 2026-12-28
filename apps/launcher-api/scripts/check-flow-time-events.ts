@@ -385,11 +385,11 @@ const counterDoc = (): FlowDoc =>
 		speed: 1,
 	});
 	eq(
-		'no slot seed flow uses state (only the match-3, arcade and card starters keep any)',
+		'no slot seed flow uses state (only the match-3, arcade, card and pack starters keep any)',
 		Object.entries(F.DRIVEN_SEEDS)
 			.filter(([, seed]) => F.flowUsesState(seed))
 			.map(([id]) => id),
-		['match3', 'arcade', 'card'],
+		['match3', 'arcade', 'card', 'pack'],
 	);
 }
 

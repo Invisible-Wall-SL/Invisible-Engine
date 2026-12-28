@@ -58,6 +58,7 @@ import {
 	characterSheetRigRoots,
 	characterSheetStillRoots,
 	gameInfoArtRefs,
+	packArtRefs,
 	salmonsProjectSheetOf,
 	zoneArtArtNames,
 	zoneArtRigRoots,
@@ -635,7 +636,10 @@ export async function exportEditorArt(
 	for (const name of zoneArtRigRoots(gameConfig)) refs.rigNames.add(name);
 	// An info page picture (`game-config` `gameInfo.ts`, `doc.info`): an atlas region named only in
 	// the game config, where the info page reads it — the sheet and the frame, as a zone still.
-	for (const still of gameConfig ? gameInfoArtRefs(gameConfig) : []) {
+	// So are a pack game's card faces and wrappers (`game-config` `packGame.ts`).
+	for (const still of gameConfig
+		? [...gameInfoArtRefs(gameConfig), ...packArtRefs(gameConfig)]
+		: []) {
 		refs.manifestKeys.add(still.assetKey);
 		refs.usedRegions.add(still.region);
 	}
