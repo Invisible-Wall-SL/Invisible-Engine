@@ -93,6 +93,18 @@ export function readAction(input: unknown, ...extra: string[]): ListenerAction |
 		if (!(typeof input.value === 'boolean' || finite(input.value))) return undefined;
 		return { kind: 'set', input: input.input, value: input.value };
 	}
+	if (input.kind === 'track') {
+		if (!only(input, 'kind', 'input', 'pointer', 'from', 'to', ...extra)) return undefined;
+		if (!isPointerField(input.pointer) || !finite(input.from) || !finite(input.to))
+			return undefined;
+		return {
+			kind: 'track',
+			input: input.input,
+			pointer: input.pointer,
+			from: input.from,
+			to: input.to,
+		};
+	}
 	if (!only(input, 'kind', 'input', ...extra)) return undefined;
 	return { kind: input.kind as 'fire' | 'toggle', input: input.input };
 }

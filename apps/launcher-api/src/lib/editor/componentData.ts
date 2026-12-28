@@ -89,11 +89,13 @@ export function componentData(def: ComponentDef): ComponentData {
 			});
 		}
 		for (const binding of node.valueBindings ?? []) {
-			const from = binding.source
-				? `engine value "${binding.source}"`
+			const from = binding.input
+				? `input "${binding.input}"`
 				: binding.param
 					? `param "${binding.param}"`
-					: 'nothing (unbound)';
+					: binding.source
+						? `engine value "${binding.source}"`
+						: 'nothing (unbound)';
 			const target = binding.target === 'fxParam' ? `fx:${binding.fxParam ?? '?'}` : binding.target;
 			bound.push({
 				name: `${label}.${target}`,

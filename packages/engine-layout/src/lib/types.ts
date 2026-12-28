@@ -410,7 +410,7 @@ export interface SwipeFilter {
 export const DEFAULT_SWIPE_THRESHOLD = 40;
 
 /** Every {@link ListenerAction.kind}, as a VALUE. Open: a later phase adds kinds here. */
-export const LISTENER_ACTION_KINDS = ['fire', 'set', 'toggle', 'raise', 'align'] as const;
+export const LISTENER_ACTION_KINDS = ['fire', 'set', 'toggle', 'raise', 'align', 'track'] as const;
 export type ListenerActionKind = (typeof LISTENER_ACTION_KINDS)[number];
 
 /** The pointer readings a payload field can take, as a VALUE: the pointer in the instance's space,
@@ -455,16 +455,30 @@ export interface AlignTargetAction {
 }
 
 /**
+ * Set a number input from a reading of the POINTER: `from` … `to` pixels give 0 … 1, and it stops
+ * there. A distance (`dx`, `dy`) goes on to −1 the other way. So a drag scrubs whatever that input
+ * drives.
+ */
+export interface TrackPointerAction {
+	kind: 'track';
+	input: string;
+	pointer: PointerPayloadField;
+	from: number;
+	to: number;
+}
+
+/**
  * What a listener does, discriminated by `kind` so new kinds only add: `fire` a trigger input,
  * `set` a bool or number input to `value`, `toggle` a bool input, `raise` an event, `align` a node
- * to the pointer.
+ * to the pointer, `track` the pointer with a number input.
  */
 export type ListenerAction =
 	| { kind: 'fire'; input: string }
 	| { kind: 'set'; input: string; value: boolean | number }
 	| { kind: 'toggle'; input: string }
 	| RaiseEventAction
-	| AlignTargetAction;
+	| AlignTargetAction
+	| TrackPointerAction;
 
 export interface NodeListener {
 	/** Unique within the node; the editor selects and the keep-unknown save grafts by it. */
@@ -530,21 +544,24 @@ export type ValueBindingBoneProperty = 'x' | 'y' | 'rotation' | 'scale' | 'scale
 
 /**
  * One number driving one property of a node (Phase 12b). Where the number comes from:
+ * - `input` — a number or bool input of the owning component's state machine, live: what a listener
+ *   sets, a drag tracks or Flow writes.
  * - `param` — a key of the owning component instance's params (an author number, or the `value` a
  *   `source` param feeds). Only inside a component.
  * - `source` — an engine value source (`registerComponentValues`). `{key}` placeholders read the
  *   owning instance's params, so one Pot def reads `meter.{meter}.level` and each placed pot reads
  *   its own meter. A placeholder that resolves to nothing leaves the binding inert.
  *
- * `param` wins when both are set. `of` divides the value first (normalise — `meter.{meter}.max`); it
+ * `input` wins, then `param`. `of` divides the value first (normalise — `meter.{meter}.max`); it
  * resolves as a param when the instance has one by that key, else as a source.
  *
  * The number is then mapped `inMin..inMax → outMin..outMax` along `ease` (clamped unless
  * `clamp: false`), and glides there over `smooth` seconds instead of snapping. Every field but
- * `target` and one of `param`/`source` is optional; `valueBindings.ts` owns the defaults.
+ * `target` and one of `input`/`param`/`source` is optional; `valueBindings.ts` owns the defaults.
  */
 export interface ValueBinding {
 	target: ValueBindingTarget;
+	input?: string;
 	param?: string;
 	source?: string;
 	of?: string;
@@ -1297,8 +1314,11 @@ export interface FlipbookNode extends BaseNode {
 export interface RepeaterLayout {
 	/** `row` lays every item out along +x; `column` along +y; `grid` wraps to a new row every
 	 *  `columns` items. `radial` (count mode only): every item on the group's centre, item k turned
-	 *  (k − 1) × 360 / N degrees clockwise, the first straight up — a wheel's segments. */
-	direction: 'row' | 'column' | 'grid' | 'radial';
+	 *  (k − 1) × 360 / N degrees clockwise, the first straight up — a wheel's segments. `carousel`
+	 *  (source lists only): one item in the middle, on the node, the others beside it along x; the
+	 *  player drags, flicks or taps another into the middle, and only the middle one is selected. Each
+	 *  item is fed how far it is from the middle (`repeaterCarousel.ts`). */
+	direction: 'row' | 'column' | 'grid' | 'radial' | 'carousel';
 	/** Pixel gap ADDED between adjacent items (both axes for a grid). */
 	gap: number;
 	/** Grid only — items per row before wrapping to the next row. Ignored for `row` / `column`. */

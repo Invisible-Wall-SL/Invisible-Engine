@@ -187,10 +187,11 @@
 		(!!listen &&
 			!!listeners?.some(
 				(l) =>
-					l.action.kind === 'raise' &&
-					Object.values(l.action.payload ?? {}).some(
-						(v) => typeof v === 'object' && 'pointer' in v,
-					),
+					l.action.kind === 'track' ||
+					(l.action.kind === 'raise' &&
+						Object.values(l.action.payload ?? {}).some(
+							(v) => typeof v === 'object' && 'pointer' in v,
+						)),
 			));
 	const pointerLocal = (e: FederatedPointerEvent) => listen!.local(e.global);
 
@@ -1940,6 +1941,7 @@
 				a dangling / un-baked id ⇒ undefined ⇒ nothing mounts (never crashes). A `bone`-placed
 				layer has no host <RigProvider> here, so it falls back to origin+offset (v1: scene-placed
 				effects are for FREE layers; bone effects mount on their host rig via Effects.svelte).
+				Its particles take no pointer, or a wide glow would take the press of what lies beside it.
 			-->
 			{@const effectDoc = resolveEffect(node.effectId)}
 			{#if effectDoc}
@@ -1951,6 +1953,7 @@
 					alpha={transform.alpha}
 					zIndex={transform.zIndex}
 					{blendMode}
+					eventMode={node.on?.length || node.pressAction ? undefined : 'none'}
 				>
 					<Restartable>
 						<EffectPlayer

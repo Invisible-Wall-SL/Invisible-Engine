@@ -6680,12 +6680,21 @@
 			</p>
 			<div class="row">
 				<label class="field">
-					<span>direction</span>
+					<span
+						>direction
+						<InfoTip
+							>A <strong>carousel</strong> puts one item in the middle and lets the player drag,
+							flick or tap another into its place; only the middle one can be selected. Give the
+							component number params <code>fromCentre</code> (−1 the item on the left, 0 the
+							middle, 1 the right) and <code>offCentre</code> (0 in the middle, 1 beside it), and bind
+							scale, opacity or a foil’s turn to them.</InfoTip
+						></span
+					>
 					<select
 						value={node.layout.direction}
 						onchange={(e) => {
 							const v = e.currentTarget.value;
-							const dir = v === 'grid' || v === 'column' ? v : 'row';
+							const dir = v === 'grid' || v === 'column' || v === 'carousel' ? v : 'row';
 							node.layout.direction = dir;
 							if (dir === 'grid' && (node.layout.columns ?? 0) < 1) node.layout.columns = 3;
 							markDirty();
@@ -6694,6 +6703,7 @@
 						<option value="row">row</option>
 						<option value="column">column</option>
 						<option value="grid">grid</option>
+						<option value="carousel">carousel</option>
 					</select>
 				</label>
 				<label class="field">
@@ -6740,6 +6750,7 @@
 			{node}
 			{componentMode}
 			{componentParams}
+			{componentInputs}
 			rigMeta={node.kind === 'spine' ? rigMetaFor(node.assetKey) : undefined}
 			onChange={markDirty}
 		/>

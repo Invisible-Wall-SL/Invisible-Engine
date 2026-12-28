@@ -77,7 +77,7 @@ const stateActions = (state: SmState): SmEnterAction[] => [
 	...(state.onExit ?? []),
 ];
 
-/** Every listener and raise payload of the def that reads input `id` — what a rename must follow
+/** Every listener, value binding and raise payload of the def that reads input `id` — what a rename must follow
  *  and a removal must warn about, beside the state machine's conditions. */
 export function inputReads(def: ComponentDef, id: string): string[] {
 	const out: string[] = [];
@@ -86,6 +86,8 @@ export function inputReads(def: ComponentDef, id: string): string[] {
 			(v) => typeof v === 'object' && 'input' in v && v.input === id,
 		);
 	for (const n of defNodes(def)) {
+		if (n.valueBindings?.some((b) => b.input === id))
+			out.push(`a value binding on "${n.label || n.id}"`);
 		for (const l of n.on ?? []) {
 			const a = l.action;
 			if (('input' in a && a.input === id) || (a.kind === 'raise' && readsPayload(a.payload)))
@@ -103,7 +105,7 @@ export function inputReads(def: ComponentDef, id: string): string[] {
 	return out;
 }
 
-/** Point every listener and raise payload that reads input `from` at `to`. */
+/** Point every listener, value binding and raise payload that reads input `from` at `to`. */
 export function renameInputReads(def: ComponentDef, from: string, to: string): void {
 	const follow = (payload: RaiseEventAction['payload']): void => {
 		for (const v of Object.values(payload ?? {})) {
@@ -111,6 +113,7 @@ export function renameInputReads(def: ComponentDef, from: string, to: string): v
 		}
 	};
 	for (const n of defNodes(def)) {
+		for (const b of n.valueBindings ?? []) if (b.input === from) b.input = to;
 		for (const l of n.on ?? []) {
 			if (l.action.kind === 'raise') follow(l.action.payload);
 			else if ('input' in l.action && l.action.input === from) l.action.input = to;
@@ -130,6 +133,7 @@ export const ACTION_CHOICES: { kind: ListenerActionKind; label: string }[] = [
 	{ kind: 'toggle', label: 'toggle bool' },
 	{ kind: 'raise', label: 'raise event' },
 	{ kind: 'align', label: 'align target' },
+	{ kind: 'track', label: 'set input from pointer' },
 ];
 
 /** The listener events the editor offers, labelled as the row reads them. */
@@ -164,7 +168,9 @@ export function inputsFor(
 				? ['bool']
 				: kind === 'set'
 					? ['bool', 'number']
-					: [];
+					: kind === 'track'
+						? ['number']
+						: [];
 	return componentInputs(def).filter((i) => wanted.includes(i.kind));
 }
 
@@ -185,6 +191,8 @@ export function defaultAction(
 	const input = inputsFor(def, kind)[0];
 	if (kind === 'set')
 		return { kind: 'set', input: input?.id ?? '', value: input?.kind === 'number' ? 0 : true };
+	if (kind === 'track')
+		return { kind: 'track', input: input?.id ?? '', pointer: 'dx', from: 0, to: 300 };
 	return { kind, input: input?.id ?? '' };
 }
 
@@ -584,6 +592,8 @@ export function actionLabel(action: ListenerAction): string {
 			return `raise ${action.event || '?'}`;
 		case 'align':
 			return `align ${action.target || '?'} to the pointer`;
+		case 'track':
+			return `set ${action.input || '?'} from pointer ${action.pointer}`;
 	}
 }
 

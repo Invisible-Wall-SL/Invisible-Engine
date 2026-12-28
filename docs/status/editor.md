@@ -171,6 +171,9 @@ Shipped capabilities on `main`:
 
 ## Recent changes
 
+- 2026-12-28 — **The canvas draws a button's own picture.** A `button` with an **image** set still
+  showed the plain dark tile here, while the game drew the picture. `EditorCanvas` now draws the
+  `image` param at the button's box, as `ButtonFrame.svelte` does. Editor only; no game changes.
 - 2026-12-24 — **A component can be placed on a background screen** (owner: "how can I make my text
   box fit where I want?"). A component there always filled the window, so its position and size were
   ignored and it could not be dragged. Properties → **Fill → Fill the window** unticked stores

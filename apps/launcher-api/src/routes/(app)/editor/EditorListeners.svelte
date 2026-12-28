@@ -2,9 +2,9 @@
 	/**
 	 * A node's LISTENERS (Rive plan Phase 6b, §5): "On [down/up/enter/leave/click, and — game-families
 	 * P10.4 — pointer move / drag start / drag / drag end / swipe] → [fire trigger | set input |
-	 * toggle bool | raise event | align target]", one compact row each, the pickers fed by the open
-	 * component's inputs, events and nodes. A swipe row has its direction and threshold; an align
-	 * row its target, offset and axis. The rows live on the draft node (`node.on`) and save with the
+	 * toggle bool | raise event | align target | set input from pointer]", one compact row each, the
+	 * pickers fed by the open component's inputs, events and nodes. A swipe row has its direction and
+	 * threshold; an align row its target, offset and axis; a pointer row its reading and distance. The rows live on the draft node (`node.on`) and save with the
 	 * component; the game's runtime and the Animate preview run them (`ComponentEventDispatcher`).
 	 * New rows get minted ids no id of the draft or of the last-saved component uses
 	 * (`listenerEdit.ts`). Read-only while Inspecting a version.
@@ -14,6 +14,7 @@
 		componentInputs,
 		DEFAULT_SWIPE_THRESHOLD,
 		NODE_LISTENER_EVENTS,
+		POINTER_PAYLOAD_FIELDS,
 		SWIPE_DIRECTIONS,
 		validateComponentEvents,
 		type ComponentDef,
@@ -21,6 +22,7 @@
 		type ListenerActionKind,
 		type NodeListener,
 		type NodeListenerEvent,
+		type PointerPayloadField,
 		type SwipeDirection,
 	} from 'engine-layout';
 	import {
@@ -85,6 +87,12 @@
 			: l.action.kind === 'align'
 				? alignTargetsFor(def).map((n) => ({ id: n.id, label: `node ${n.label || n.id}` }))
 				: inputsFor(def, l.action.kind).map((i) => ({ id: i.id, label: `${i.id} (${i.kind})` }));
+	const POINTER_LABELS: Record<PointerPayloadField, string> = {
+		x: 'place, across',
+		y: 'place, down',
+		dx: 'dragged, across',
+		dy: 'dragged, down',
+	};
 	const target = (l: NodeListener): string =>
 		l.action.kind === 'raise'
 			? l.action.event
@@ -244,6 +252,38 @@
 								<option value="x">x only</option>
 								<option value="y">y only</option>
 							</select>
+						</div>
+					{/if}
+					{#if l.action.kind === 'track'}
+						{@const a = l.action}
+						<div class="line sub">
+							<select
+								disabled={readOnly}
+								title="What is read: where the pointer is in the component, or how far it moved since the press"
+								value={a.pointer}
+								onchange={(e) =>
+									edit(() => (a.pointer = e.currentTarget.value as PointerPayloadField))}
+							>
+								{#each POINTER_PAYLOAD_FIELDS as f (f)}
+									<option value={f}>{POINTER_LABELS[f]}</option>
+								{/each}
+							</select>
+							{#each ['from', 'to'] as const as end (end)}
+								<input
+									type="number"
+									step="1"
+									disabled={readOnly}
+									title={end === 'from'
+										? 'The pixels that set the input to 0'
+										: 'The pixels that set the input to 1. A drag the other way goes on to -1'}
+									value={a[end]}
+									onchange={(e) => {
+										const px = e.currentTarget.valueAsNumber;
+										if (Number.isFinite(px)) edit(() => (a[end] = px));
+									}}
+								/>
+							{/each}
+							<span class="unit">px</span>
 						</div>
 					{/if}
 					{#if l.action.kind === 'raise'}

@@ -9,6 +9,7 @@ import type {
 	NodeListener,
 	SmState,
 	SmTransition,
+	ValueBinding,
 } from '../types';
 import { container, PACK_COMPONENTS, rect, text } from './pack';
 import { PACK_EFFECTS } from './packEffects';
@@ -21,11 +22,12 @@ export { PACK_EFFECTS, PACK_PARTICLES, packStarterEffects } from './packEffects'
  * pack project owns beside its screens (`./pack`) and its flow (`engine-flow-v2` `PACK_SEED_DOC`).
  * Everything the opening plays is here as an author would have made it, in the Component Editor:
  *
- *   - `packWrapper` — the pack in the player's hands: it drops in, waits for a tap or a swipe, is cut
- *     and torn, then stands by while its cards come out;
+ *   - `packWrapper` — the pack in the player's hands: it drops in, turns with the pointer, is cut along
+ *     its top by the player's own drag and torn, then stands by while its cards come out;
  *   - `packCard` — one card: it flies out face down, teases once per rarity it climbs, turns over
  *     (a longer turn for the best rarity) and flies off, or flies in to stand with the others;
- *   - `packShelfTile`, `packCollectionTile` — one entry of the shop's and the collection's lists;
+ *   - `packShelfTile` — one pack of the shop's carousel, turned, shrunk and faded by how far it is from
+ *     the middle; `packCollectionTile` — one card of the collection;
  *   - `packButton` — a button that raises `press`;
  *   - `packAmount` — a caption over an amount in the player's currency.
  *
@@ -60,15 +62,33 @@ const fires = (id: string, event: NodeListener['event'], input: string): NodeLis
 	action: { kind: 'fire', input },
 });
 
-/** The coded part of a built-in foil component, as this component's own node, so a timeline here can
- *  key it. */
-const foilPart = (def: ComponentDef, id: string, label: string): LayoutNode => {
+/** The coded part of a built-in foil component, as this component's own node, so a timeline and the
+ *  bindings here can key it. It leans toward the pointer. */
+const foilPart = (
+	def: ComponentDef,
+	id: string,
+	label: string,
+	extra: Partial<LayoutNode> = {},
+): LayoutNode => {
 	const [part] = (def.root as Extract<LayoutNode, { kind: 'container' }>).children;
-	return { ...structuredClone(part), id, label };
+	const node = structuredClone(part);
+	return {
+		...node,
+		id,
+		label,
+		bind: { ...node.bind!, props: { ...node.bind?.props, follow: 1 } },
+		...extra,
+	} as LayoutNode;
 };
 
 /** A particle effect placed in a component, in the colour of one of its params. */
-const effect = (id: string, effectId: string, light: string, y = 0): LayoutNode => ({
+const effect = (
+	id: string,
+	effectId: string,
+	light: string,
+	y = 0,
+	valueBindings?: ValueBinding[],
+): LayoutNode => ({
 	id,
 	label: 'Particles',
 	kind: 'effect',
@@ -76,6 +96,7 @@ const effect = (id: string, effectId: string, light: string, y = 0): LayoutNode 
 	x: 0,
 	y,
 	paramBindings: { 'params.light': light },
+	...(valueBindings ? { valueBindings } : {}),
 });
 
 /** Lower case and underscores: a timeline is stored under its id's R2 slug, and takes that as its id. */
@@ -224,8 +245,49 @@ const EASE_OUT: [number, number, number, number] = [0.1, 0.6, 0.3, 1];
 
 const W = PACK_COMPONENTS.wrapper;
 
-/** How far above the pack's middle the foil is cut. */
-const TEAR_LINE = -200;
+/** The wrapper's size, and how far above its middle the foil is cut. */
+const PACK = { width: 380, height: 669 };
+const TEAR_LINE = -248;
+/** How much of the pack a slice has to cross: `whole` tears it there and then, `enough` when let go. */
+const SLICE = { whole: 0.8, enough: 0.4 };
+
+/** The player's own slice: where it starts and how far it runs follow the pointer; let go too soon and
+ *  it closes again. */
+const SLICE_LISTENERS: NodeListener[] = [
+	{
+		id: 'sliceFrom',
+		event: 'down',
+		action: {
+			kind: 'track',
+			input: 'sliceAt',
+			pointer: 'x',
+			from: -PACK.width / 2,
+			to: PACK.width / 2,
+		},
+	},
+	{ id: 'sliceStart', event: 'dragStart', action: { kind: 'set', input: 'slicing', value: true } },
+	{
+		id: 'slice',
+		event: 'drag',
+		action: { kind: 'track', input: 'sliceBy', pointer: 'dx', from: 0, to: PACK.width },
+	},
+	{ id: 'sliceEnd', event: 'dragEnd', action: { kind: 'set', input: 'slicing', value: false } },
+	{ id: 'sliceClose', event: 'dragEnd', action: { kind: 'set', input: 'sliceBy', value: 0 } },
+	...(['left', 'right'] as const).map((direction) => ({
+		...fires(`slice-${direction}`, 'swipe', 'open'),
+		swipe: { direction, threshold: PACK.width * SLICE.enough },
+	})),
+];
+/** `sliceBy` drives this from `-outMax` to `outMax`. */
+const slicedBy = (binding: ValueBinding, outMax: number): ValueBinding => ({
+	...binding,
+	input: 'sliceBy',
+	inMin: -1,
+	inMax: 1,
+	outMin: -outMax,
+	outMax,
+	smooth: 0.08,
+});
 
 const WRAPPER_DEF: ComponentDef = {
 	id: W,
@@ -244,18 +306,34 @@ const WRAPPER_DEF: ComponentDef = {
 	inputs: [
 		{ id: 'open', kind: 'trigger' },
 		{ id: 'leave', kind: 'trigger' },
+		{ id: 'sliceAt', kind: 'number', default: 0 },
+		{ id: 'sliceBy', kind: 'number', default: 0 },
+		{ id: 'slicing', kind: 'bool' },
 	],
 	root: container(`${W}-root`, 'Root', [
 		container(`${W}-move`, 'Move', [
-			foilPart(FOIL_PACK_DEF, `${W}-pack`, 'Pack'),
-			hit(`${W}-hit`, 420, 600, [
-				fires('tap', 'click', 'open'),
-				{ ...fires('slice', 'swipe', 'open'), swipe: { threshold: 40 } },
+			foilPart(FOIL_PACK_DEF, `${W}-pack`, 'Pack', {
+				valueBindings: [
+					{ target: 'fxParam', fxParam: 'sliceAt', input: 'sliceAt' },
+					slicedBy({ target: 'fxParam', fxParam: 'sliceBy' }, 1),
+				],
+			}),
+			hit(`${W}-hit`, PACK.width + 60, PACK.height + 40, SLICE_LISTENERS),
+			// At the slice's moving end.
+			effect(`${W}-sparks`, PACK_EFFECTS.slice, 'lightColor', TEAR_LINE, [
+				{ target: 'visible', input: 'slicing' },
+				{
+					target: 'x',
+					input: 'sliceAt',
+					outMin: -PACK.width / 2,
+					outMax: PACK.width / 2,
+				},
+				slicedBy({ target: 'x' }, PACK.width),
 			]),
 			effect(`${W}-tear`, PACK_EFFECTS.tear, 'lightColor', TEAR_LINE),
 		]),
-		text(`${W}-title`, 'Title', -350, 44, 'title'),
-		text(`${W}-hint`, 'Hint', 350, 30, undefined, 'SWIPE OR TAP TO OPEN'),
+		text(`${W}-title`, 'Title', -392, 44, 'title'),
+		text(`${W}-hint`, 'Hint', 388, 30, undefined, 'DRAG ACROSS THE TOP TO TEAR IT OPEN'),
 	]),
 	stateMachine: {
 		layers: [
@@ -273,6 +351,19 @@ const WRAPPER_DEF: ComponentDef = {
 				transitions: [
 					after('arrive', 'sealed'),
 					on('sealed', 'tear', 'open', { blend: 80 }),
+					...([1, -1] as const).map((way) => ({
+						id: `sealed-tear-${way > 0 ? 'right' : 'left'}`,
+						from: 'sealed',
+						to: 'tear',
+						conditions: [
+							{
+								input: 'sliceBy',
+								op: way > 0 ? ('>=' as const) : ('<=' as const),
+								value: way * SLICE.whole,
+							},
+						],
+						blend: 80,
+					})),
 					after('tear', 'torn'),
 					on('torn', 'leave', 'leave', { blend: 80 }),
 					after('leave', 'gone'),
@@ -289,7 +380,7 @@ const WRAPPER_CUES: Cues = {
 	arrive: [[0, 'sfx:pack_drop']],
 	tear: [
 		[0, 'sfx:pack_tear'],
-		[0.4, PACK_EFFECTS.tear],
+		[0.16, PACK_EFFECTS.tear],
 	],
 	leave: [[0, 'sfx:card_fly']],
 };
@@ -344,13 +435,8 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 		Pack: {
 			'fx:tiltY': [
 				[0, 0],
-				[0.6, 14],
-				[1.8, -14],
-				[2.4, 0],
-			],
-			'fx:tiltX': [
-				[0, 0],
-				[1.2, 5],
+				[0.6, 5],
+				[1.8, -5],
 				[2.4, 0],
 			],
 			'fx:guide': [
@@ -367,60 +453,61 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 			],
 		},
 	}),
-	timeline(W, 'tear', 1.5, {
+	timeline(W, 'tear', 1.25, {
 		Move: {
 			x: [
 				[0, 0],
-				[0.42, 0],
-				[0.47, -12],
-				[0.53, 12],
-				[0.59, -8],
-				[0.65, 6],
-				[0.72, 0],
+				[0.16, 0],
+				[0.21, -12],
+				[0.27, 12],
+				[0.33, -8],
+				[0.39, 6],
+				[0.46, 0],
 			],
 			y: [
 				[0, 0],
-				[0.95, 0],
-				[1.5, ASIDE.y],
+				[0.7, 0],
+				[1.25, ASIDE.y],
 			],
 			scale: [
 				[0, 1],
-				[0.4, 0.96],
-				[0.6, 1.1],
-				[0.95, 1],
-				[1.5, ASIDE.scale],
+				[0.14, 0.96],
+				[0.34, 1.1],
+				[0.7, 1],
+				[1.25, ASIDE.scale],
 			],
 		},
 		Pack: {
 			'fx:guide': [
 				[0, 1],
-				[0.35, 0],
+				[0.12, 0],
 			],
+			// The rest of the way, from wherever the player's slice is.
 			'fx:cut': [
 				[0, 0, 'linear'],
-				[0.4, 1],
+				[0.14, 1],
 			],
 			'fx:tear': [
 				[0, 0],
-				[0.42, 0, EASE_OUT],
-				[1.2, 1],
+				[0.16, 0, EASE_OUT],
+				[0.95, 1],
 			],
 			'fx:light': [
 				[0, 0],
-				[0.4, 0.2],
-				[0.6, 1],
-				[1.5, 0.75],
+				[0.14, 0.2],
+				[0.34, 1],
+				[1.25, 0.75],
 			],
 			'fx:lift': [
 				[0, 0],
-				[0.6, 120],
-				[1.2, 0],
+				[0.34, 120],
+				[0.95, 0],
 			],
 		},
 		Title: {
 			alpha: [
 				[0, 1],
-				[0.3, 0],
+				[0.2, 0],
 			],
 		},
 		Hint: { alpha: [[0, 0]] },
@@ -957,7 +1044,15 @@ const pointerTimelines = (id: string, over: number, pressed: number): CinematicD
 	);
 
 const SHELF_TILE = PACK_COMPONENTS.shelfTile;
-const SHELF_TILE_SIZE = { width: 300, height: 500 };
+const SHELF_TILE_SIZE = { width: 320, height: 680 };
+const SHELF_PACK_SCALE = 0.8;
+/** What a pack loses on its way out of the shop's middle. */
+const fromMiddle = (target: 'scale' | 'alpha', beside: number): ValueBinding => ({
+	target,
+	param: 'offCentre',
+	outMin: 1,
+	outMax: beside,
+});
 
 const SHELF_TILE_DEF: ComponentDef = {
 	id: SHELF_TILE,
@@ -970,6 +1065,9 @@ const SHELF_TILE_DEF: ComponentDef = {
 		['price', 'string', '1.00'],
 		['packImage', 'image'],
 		['lightColor', 'color', 0xffffff],
+		// Its place in the shop's carousel; in any other list it is in the middle.
+		['fromCentre', 'number', 0],
+		['offCentre', 'number', 0],
 	]),
 	...pointerStates(SHELF_TILE),
 	root: container(
@@ -982,9 +1080,29 @@ const SHELF_TILE_DEF: ComponentDef = {
 				'Middle',
 				[
 					container(`${SHELF_TILE}-move`, 'Move', [
-						nested(`${SHELF_TILE}-pack`, FOIL_PACK_DEF.id, 0.68, ['packImage', 'lightColor']),
-						text(`${SHELF_TILE}-title`, 'Title', 215, 32, 'title'),
-						text(`${SHELF_TILE}-price`, 'Price', 255, 38, 'price'),
+						effect(`${SHELF_TILE}-halo`, PACK_EFFECTS.halo, 'lightColor', -60, [
+							fromMiddle('alpha', 0),
+						]),
+						foilPart(FOIL_PACK_DEF, `${SHELF_TILE}-pack`, 'Pack', {
+							y: -60,
+							scale: { x: SHELF_PACK_SCALE, y: SHELF_PACK_SCALE },
+							valueBindings: [
+								{
+									target: 'fxParam',
+									fxParam: 'tiltY',
+									param: 'fromCentre',
+									inMin: -1,
+									outMin: -24,
+									outMax: 24,
+								},
+							],
+						}),
+						text(`${SHELF_TILE}-title`, 'Title', 242, 34, 'title', '', {
+							valueBindings: [fromMiddle('alpha', 0)],
+						}),
+						text(`${SHELF_TILE}-price`, 'Price', 290, 42, 'price', '', {
+							valueBindings: [fromMiddle('alpha', 0)],
+						}),
 						hit(
 							`${SHELF_TILE}-hit`,
 							SHELF_TILE_SIZE.width,
@@ -993,7 +1111,11 @@ const SHELF_TILE_DEF: ComponentDef = {
 						),
 					]),
 				],
-				{ x: SHELF_TILE_SIZE.width / 2, y: SHELF_TILE_SIZE.height / 2 },
+				{
+					x: SHELF_TILE_SIZE.width / 2,
+					y: SHELF_TILE_SIZE.height / 2,
+					valueBindings: [fromMiddle('scale', 0.78), fromMiddle('alpha', 0.55)],
+				},
 			),
 		],
 		SHELF_TILE_SIZE,
