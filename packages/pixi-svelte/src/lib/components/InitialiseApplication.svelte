@@ -71,7 +71,7 @@
 		// the life of a renderer, so a registration landing after a mode has drawn is ignored.
 		registerAdvancedBlendModes();
 
-		await preloadFont();
+		await Promise.all([preloadFont(), context.stateApp.fontsReady]);
 		const render = renderSettings();
 		const switches = renderSwitches();
 		const needs = renderNeeds();

@@ -765,8 +765,9 @@
 	registerFontCatalog(mergeBakedFontCatalog(builtinFonts, bakedFontCatalog()));
 	// Load any baked WEB fonts (FontFace) so a `<Text>` renders the real face. The
 	// src base is the default `assets/` for baked/dev (parity); in live runtime mode
-	// it's the launcher's absolute `/api/deploy` base so cross-origin fonts resolve.
-	void registerBakedWebFonts(bakedFontCatalog(), bakedFontSrcBase());
+	// it's the launcher's absolute `/api/deploy` base so cross-origin fonts resolve. The
+	// app waits for them before it draws (`InitialiseApplication`).
+	stateApp.fontsReady = registerBakedWebFonts(bakedFontCatalog(), bakedFontSrcBase());
 	// Build-time freeze: register any custom/edited ComponentDefs baked into the
 	// bundle AFTER the built-ins, so a baked def (e.g. a customized `button` with an
 	// author-added background node) shadows the coded one. No-op when not baked
