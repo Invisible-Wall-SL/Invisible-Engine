@@ -9,6 +9,7 @@ import type { EffectDoc, EmitterConfigV3, EmitterLayer } from 'engine-fx';
 export const PACK_EFFECTS = {
 	tear: 'pack_tear',
 	slice: 'pack_slice',
+	climb: 'pack_climb',
 	tease: 'card_tease',
 	reveal: 'card_reveal',
 	best: 'card_best',
@@ -230,6 +231,37 @@ export const packStarterEffects = (assetKey: string): EffectDoc[] => {
 				from: { circle: 6 },
 				light: true,
 				steady: true,
+			},
+		}),
+		effect(PACK_EFFECTS.climb, 'Pack climbs a rarity', {
+			flash: {
+				picture: 'glow',
+				count: 1,
+				over: 0.05,
+				life: [0.3, 0.3],
+				alpha: FLASH,
+				scale: [
+					[0, 3],
+					[1, 6],
+				],
+				from: { width: 1, height: 1 },
+				light: true,
+			},
+			sparks: {
+				picture: 'spark',
+				count: 34,
+				over: 0.06,
+				life: [0.35, 0.8],
+				alpha: FADE,
+				scale: [
+					[0, 1.1],
+					[1, 0.2],
+				],
+				speed: [350, 950],
+				fall: 1100,
+				pointed: true,
+				from: { circle: 150, inner: 10 },
+				light: true,
 			},
 		}),
 		effect(PACK_EFFECTS.tease, 'Card tease', {

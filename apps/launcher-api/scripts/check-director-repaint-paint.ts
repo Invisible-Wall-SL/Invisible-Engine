@@ -316,6 +316,7 @@ const repaint = await import(src('lib/server/director/repaint.ts'));
 const onGame = await import(src('lib/server/director/repaintApply.ts'));
 const { readLooks } = await import(src('lib/server/director/repaintFonts.ts'));
 const pixels = await import(src('lib/server/director/repaintPixels.ts'));
+const { piecePrompt } = await import(src('lib/server/director/repaintPrompt.ts'));
 
 const refused = async (run: () => Promise<unknown>): Promise<unknown> => {
 	try {
@@ -373,6 +374,17 @@ check(
 	'glass is solid in the middle, corners are empty, and it is kept twice as sharp',
 	[glass.width, glass.height, await alphaAt(glass.png, 200, 100), await alphaAt(glass.png, 0, 0)],
 	[400, 200, 255, 0],
+);
+const told: string = piecePrompt(
+	'sdxl',
+	box,
+	'gold rim',
+	'glossy dark glass, embossed gold lettering with bevel, neon green glow',
+);
+check(
+	'SDXL is told of no lettering and no theme, which it would write on the piece',
+	[/casino|letter/i.test(told), told.includes('glossy dark glass, neon green glow, gold rim')],
+	[false, true],
 );
 const tile = (name: string, width: number, height: number) => ({
 	name,
