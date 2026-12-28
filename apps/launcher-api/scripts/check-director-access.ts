@@ -109,6 +109,7 @@ const stage = (id: string) => TOOL_STAGES.find((s) => s.id === id);
 check('create stage order', stage('create')?.tools, [
 	'gameMaker',
 	'gameConfig',
+	'board',
 	'director',
 	'gameBugs',
 	'profiler',
