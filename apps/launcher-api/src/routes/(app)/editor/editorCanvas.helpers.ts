@@ -1170,6 +1170,26 @@ export function partSkinArtSize(
 	return w > 0 && h > 0 ? { w, h } : null;
 }
 
+/** A box's four corners, clockwise from its top left. */
+export type Quad = [Vec2, Vec2, Vec2, Vec2];
+
+/** The canvas's pick mode (`EditorCanvas` `picking`): what it outlines, and where picks go. */
+export interface StagePicking {
+	/** Node id → its outline. */
+	marks: ReadonlyMap<string, { color: string; selected: boolean }>;
+	/** Node ids under the pointer or inside the box, topmost first; empty over nothing. */
+	onPick: (
+		nodeIds: string[],
+		how: {
+			/** Shift was held: add to the selection. */
+			additive: boolean;
+			box: boolean;
+			/** A double-click. */
+			opened: boolean;
+		},
+	) => void;
+}
+
 /** Compute the 4 world-space corners (TL, TR, BR, BL) of a node's box. */
 export function nodeCornersWorld(t: ResolvedTransform, box: NodeBox): [Vec2, Vec2, Vec2, Vec2] {
 	const sx = t.scale?.x ?? 1;
@@ -1238,7 +1258,7 @@ export function topMidWorld(t: ResolvedTransform, box: NodeBox): Vec2 {
 }
 
 /** Point-in-quad via per-edge cross-product sign (works for convex quads). */
-export function pointInQuad(p: Vec2, quad: [Vec2, Vec2, Vec2, Vec2]): boolean {
+export function pointInQuad(p: Vec2, quad: Quad): boolean {
 	let sign = 0;
 	for (let i = 0; i < 4; i++) {
 		const a = quad[i];

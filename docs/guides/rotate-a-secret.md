@@ -493,7 +493,8 @@ only reads the org's costs) and not `LOCALIZATION_LLM_API_KEY`.
 
 **Consumers:**
 
-- atlas-tool, from the env, read when a Rigger 🎨 redraw runs on OpenAI. Nothing stores it: a
+- atlas-tool, from the env, read when a Rigger 🎨 redraw runs on OpenAI or an Atlas Maker region
+  renders on a `runner: openai` blueprint (`gpt_ui_piece`). Nothing stores it: a
   redraw's `fill.json` records the model, never the key, and OpenAI's refusals are shown without it.
 
 **Verify.**

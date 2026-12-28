@@ -84,6 +84,8 @@
 		invertAffine,
 		matMul,
 		type Affine,
+		type Quad,
+		type StagePicking,
 		depthSegments,
 		drawnScreenLayers,
 		inDepthSlice,
@@ -485,6 +487,10 @@
 		/** Edit screen `sceneId` with `nodeId` selected: the page makes it the edited screen. Absent
 		 *  (the Components side, Animate) ⇒ no "Any screen" toggle; clicks stay on the edited screen. */
 		onPickInScene?: (sceneId: string, nodeId: string) => void;
+		/** Pick mode (the Repaint tab, ADR-0016 §1): the canvas only picks. A click hands over every
+		 *  node under the pointer, a dragged box every node wholly inside it, and the caller owns the
+		 *  selection it draws back as `marks`. Pan and zoom work as always. Absent ⇒ the editor. */
+		picking?: StagePicking;
 		/** `Tab` (Rive plan Phase 9a): flip Design / Animate. Absent ⇒ `Tab` keeps its native focus move. */
 		onToggleMode?: () => void;
 		/** `X`: scroll the Outline to the selected node, expanding its containers. */
@@ -542,6 +548,7 @@
 		onShowInFlow,
 		pickAnyScreen = $bindable(false),
 		onPickInScene,
+		picking,
 		onToggleMode,
 		onRevealSelection,
 		guides,
@@ -2760,6 +2767,7 @@
 
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		if (animate) drawOnion(ctx);
+		if (picking) drawPicking(ctx, picking);
 		drawSelectionOverlay(ctx);
 		drawHoverPick(ctx);
 
@@ -4946,6 +4954,93 @@
 		}
 	}
 
+	/** A pick-mode box drag, in canvas px; null between drags. */
+	let pickDrag: { from: Vec2; to: Vec2; additive: boolean } | null = null;
+	/** How far a press may move and still be a click. */
+	const PICK_SLOP_PX = 4;
+
+	/** Every node of the edited screen a pick can land on, bottom first as drawn, with its corners in
+	 *  canvas px: containers are walked into, never picked themselves. */
+	function pickableNodes(): { id: string; quad: Quad }[] {
+		const out: { id: string; quad: Quad }[] = [];
+		const local = { x: 0, y: 0, scale: { x: 1, y: 1 }, rotation: 0 };
+		const visit = (nodes: LayoutNode[], above: LayoutNode[]): void => {
+			for (const node of nodes) {
+				if (isViewHidden(node.id) || !resolveTransform(node, layoutType).visible) continue;
+				const chain = [...above, node];
+				if (node.kind === 'container' && !node.bind) {
+					visit(node.children, chain);
+					continue;
+				}
+				const t = above.length
+					? childLocalTransform(node, layoutType, scene.space, frameWidth, frameHeight)
+					: nodeTransform(node);
+				const [a, b, c, d, tx, ty] = fxStageMatrix(scene, chain);
+				const corners = nodeCornersWorld({ ...t, ...local }, boxOf(node, t));
+				const quad = corners.map((p) => ({
+					x: a * p.x + c * p.y + tx,
+					y: b * p.x + d * p.y + ty,
+				})) as Quad;
+				out.push({ id: node.id, quad });
+			}
+		};
+		visit(scene.nodes, []);
+		return out;
+	}
+
+	function drawPicking(ctx: CanvasRenderingContext2D, { marks }: StagePicking): void {
+		ctx.save();
+		const outlined = pickableNodes().filter(({ id }) => marks.has(id));
+		// Selected last, so its outline is never under a neighbour's.
+		outlined.sort((a, b) => Number(marks.get(a.id)!.selected) - Number(marks.get(b.id)!.selected));
+		for (const { id, quad } of outlined) {
+			const { color, selected } = marks.get(id)!;
+			ctx.beginPath();
+			quad.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+			ctx.closePath();
+			ctx.strokeStyle = color;
+			ctx.lineWidth = selected ? 3 : 1.5;
+			if (selected) {
+				ctx.globalAlpha = 0.16;
+				ctx.fillStyle = color;
+				ctx.fill();
+				ctx.globalAlpha = 1;
+			}
+			ctx.stroke();
+		}
+		if (pickDrag && pickMoved()) {
+			const { from, to } = pickDrag;
+			ctx.strokeStyle = '#e8e8ee';
+			ctx.lineWidth = 1;
+			ctx.setLineDash([4, 3]);
+			ctx.strokeRect(from.x, from.y, to.x - from.x, to.y - from.y);
+		}
+		ctx.restore();
+	}
+
+	const pickMoved = (): boolean =>
+		!!pickDrag &&
+		Math.hypot(pickDrag.to.x - pickDrag.from.x, pickDrag.to.y - pickDrag.from.y) > PICK_SLOP_PX;
+
+	function endPickDrag(opened: boolean): void {
+		if (!pickDrag || !picking) return;
+		const { from, to, additive } = pickDrag;
+		const box = pickMoved();
+		pickDrag = null;
+		schedule();
+		const nodes = pickableNodes();
+		if (!box) {
+			const ids = nodes.filter(({ quad }) => pointInQuad(from, quad)).map(({ id }) => id);
+			picking.onPick(ids.reverse(), { additive, box, opened });
+			return;
+		}
+		const [x0, x1] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
+		const [y0, y1] = [Math.min(from.y, to.y), Math.max(from.y, to.y)];
+		const inside = (p: Vec2) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+		const ids = nodes.filter(({ quad }) => quad.every(inside)).map(({ id }) => id);
+		picking.onPick(ids.reverse(), { additive, box, opened: false });
+	}
+
 	/** "Any screen": outline the node a click would pick on ANOTHER screen, tagged with that screen's
 	 *  name, so the author sees which screen the click switches to before making it. */
 	function drawHoverPick(ctx: CanvasRenderingContext2D): void {
@@ -5779,6 +5874,11 @@
 
 		const rect = canvas!.getBoundingClientRect();
 		const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+		if (picking) {
+			pickDrag = { from: screen, to: screen, additive: e.shiftKey };
+			e.preventDefault();
+			return;
+		}
 		const world = clientToWorld(e.clientX, e.clientY);
 		if (animate) onStagePointer?.('down', deepHitId(world));
 
@@ -5856,6 +5956,12 @@
 	}
 
 	function onWindowMouseMove(e: MouseEvent): void {
+		if (pickDrag && canvas) {
+			const at = canvas.getBoundingClientRect();
+			pickDrag.to = { x: e.clientX - at.left, y: e.clientY - at.top };
+			schedule();
+			return;
+		}
 		if (tilemapStroke) {
 			const node = findNodeById(tilemapStroke.nodeId);
 			if (node?.kind === 'tilemap') {
@@ -5971,6 +6077,10 @@
 	}
 
 	function onWindowMouseUp(e: MouseEvent): void {
+		if (pickDrag && e.button === 0) {
+			endPickDrag(e.detail === 2);
+			return;
+		}
 		if (guideDrag) {
 			endGuideDrag();
 			return;
@@ -6531,6 +6641,7 @@
 			return hoverHandle.idx === 0 || hoverHandle.idx === 2 ? 'cursor-ns' : 'cursor-ew';
 		}
 		if (hoverGuideAxis) return hoverGuideAxis === 'x' ? 'cursor-ew' : 'cursor-ns';
+		if (picking) return hoverNodeId ? 'cursor-pick' : 'cursor-cross';
 		if (hoverHandle?.kind === 'body' || hoverNodeId) return 'cursor-move';
 		if (pickAcross && hoverPick) return 'cursor-pick';
 		return 'cursor-cross';
@@ -7249,6 +7360,7 @@
 		void snapLines.length;
 		void layoutType;
 		void animate;
+		void picking;
 		// Re-draw the param-aware text preview when a default changes (§13.4, B3).
 		void componentParams;
 		schedule();

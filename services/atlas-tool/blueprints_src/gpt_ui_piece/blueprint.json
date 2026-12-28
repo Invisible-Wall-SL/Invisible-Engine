@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "id": "gpt_ui_piece",
+  "name": "GPT Image — UI piece in a style",
+  "description": "DRAFT, never run. One interface piece painted in the style of a reference picture by OpenAI's GPT Image (docs/director/DECISIONS/0016-repaint-runs.md, section 3): the same two pictures and the same words as qwen_ui_piece. `runner: openai` means atlas-tool calls OpenAI itself with its own key (OPENAI_IMAGE_API_KEY): no comfy.org credits, no GPU, no ComfyUI. The graph states the call in ComfyUI's shape. Every render is paid, so a region gets one variant a run. Our own art only: a client's art may not be sent to OpenAI. No cutout: the piece keeps its plain background. GPT Image takes no seed.",
+  "author": "iw-builtin",
+  "base": "gpt_image",
+  "kind": "image",
+  "runner": "openai",
+  "bindings": {
+    "positive": {
+      "node": "6",
+      "field": "prompt"
+    },
+    "seed": {
+      "node": "6",
+      "field": "seed"
+    },
+    "shape_ref": {
+      "node": "4",
+      "field": "image"
+    },
+    "style_ref": {
+      "node": "14",
+      "field": "image"
+    },
+    "output": {
+      "node": "13"
+    }
+  },
+  "params": [
+    {
+      "key": "quality",
+      "label": "Quality",
+      "type": "select",
+      "default": "medium",
+      "options": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "node": "6",
+      "field": "quality",
+      "group": "OpenAI"
+    },
+    {
+      "key": "size",
+      "label": "Size",
+      "type": "select",
+      "default": "1024x1024",
+      "options": [
+        "1024x1024",
+        "1536x1024",
+        "1024x1536"
+      ],
+      "node": "6",
+      "field": "size",
+      "group": "OpenAI"
+    }
+  ],
+  "models": [],
+  "custom_nodes": []
+}

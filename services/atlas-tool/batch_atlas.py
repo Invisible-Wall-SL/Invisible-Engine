@@ -252,6 +252,7 @@ import comfy_specs  # noqa: E402
 import shared_taxonomy  # noqa: E402
 import model_mirror  # noqa: E402
 import model_provenance  # noqa: E402
+import openai_images  # noqa: E402
 import still_jobs  # noqa: E402
 from iw_common import comfy  # noqa: E402  (shared ComfyUI client)
 from iw_common.diagnostics import diag, emit  # noqa: E402
@@ -3674,6 +3675,22 @@ def _claim_variant_name(rname: str, name: str, blob: bytes,
     raise RuntimeError(f"no free variant name for region '{rname}' after 100 tries")
 
 
+def _run_region_openai(region: dict, wf: dict,
+                       provenance: dict | None = None) -> Image.Image:
+    """Run one region of an OpenAI blueprint: atlas-tool calls OpenAI itself and
+    the picture is saved as a ComfyUI render's is."""
+    blob, usage = openai_images.render(
+        wf, {ref: src for _node, ref, src in _iter_workflow_refs(wf)})
+    print(f"   OpenAI: {usage['inputTokens']} tokens in, "
+          f"{usage['outputTokens']} out", flush=True)
+    filename = _next_variant_filename(region["name"])
+    _persist_variant(region["name"], filename, blob, provenance=provenance)
+    if JOB_REF:
+        still_jobs.record_local(JOB_REF, next(_JOB_SEQ), region=region["name"],
+                                variant=filename)
+    return Image.open(io.BytesIO(blob)).convert("RGBA")
+
+
 def run_region(region: dict, style: dict, atlas_path: str, client_id: str) -> Image.Image:
     # Pipeline dispatch: the three built-ins (sdxl/flux/gpt_image) use the
     # proven hardcoded Python builders with the historical SaveImage node "17".
@@ -3709,15 +3726,18 @@ def run_region(region: dict, style: dict, atlas_path: str, client_id: str) -> Im
         wf, out_node = build_workflow_blueprint(
             region, style, bp,
             bp_overrides_for(region, BP_PARAMS_ALL, BP_PARAM_OVERRIDES))
+    direct = openai_images.is_openai(bp)
     # Last gate before the graph costs anything — covers the built-in pipelines
     # and blueprints alike, whatever produced the empty name.
     assert_models_named(wf)
-    # …and that the graph's node TYPES exist on the target at all. One small
-    # probe per distinct class, cached, so only the first region pays.
-    assert_nodes_installed(wf)
-    # …and that the files those nodes NAME are on the target. Free: it reads the
-    # /object_info entries the call above already fetched.
-    assert_graph_models_present(wf)
+    # An OpenAI blueprint runs on no ComfyUI, so there is no target to ask.
+    if not direct:
+        # …and that the graph's node TYPES exist on the target at all. One small
+        # probe per distinct class, cached, so only the first region pays.
+        assert_nodes_installed(wf)
+        # …and that the files those nodes NAME are on the target. Free: it reads the
+        # /object_info entries the call above already fetched.
+        assert_graph_models_present(wf)
     # Licence provenance of the models this graph loads, stamped beside the
     # variant (see model_provenance). Bookkeeping only: never fails a render.
     prov = None
@@ -3727,6 +3747,8 @@ def run_region(region: dict, style: dict, atlas_path: str, client_id: str) -> Im
               f"blocked_by={prov['blocked_by']}", flush=True)
     except Exception as e:  # noqa: BLE001
         print(f"[provenance] {region.get('name')}: skipped ({e})", flush=True)
+    if direct:
+        return _run_region_openai(region, wf, provenance=prov)
     # Serverless transport: submit the SAME api-prompt graph as a RunPod job
     # (base64 refs in, base64 image out) instead of talking to a live ComfyUI.
     if COMFY_TRANSPORT == "serverless":
@@ -4439,6 +4461,15 @@ def effective_variant(region: dict, newest_id: str) -> str:
     return "" if _variant_newer(newest_id, at) else picked
 
 
+def paid_per_call(region: dict) -> bool:
+    """Whether each render of the region is a paid GPT Image call: the built-in
+    `gpt_image`, or a blueprint atlas-tool sends to OpenAI itself."""
+    pipe = region_pipeline(region)
+    if pipe in ("sdxl", "flux", "gpt_image"):
+        return pipe == "gpt_image"
+    return openai_images.is_openai(blueprints.get_blueprint(pipe))
+
+
 def already_generated(batch_dir: Path, region: dict) -> Path | None:
     """When a region is LOCKED and a matching variant already exists, return
     that file (so generation can skip it — no point re-rendering a pinned
@@ -4459,7 +4490,7 @@ def already_generated(batch_dir: Path, region: dict) -> Path | None:
         for p in files:
             if _variant_id(p) == picked:
                 return p
-    if region_pipeline(region) == "gpt_image":
+    if paid_per_call(region):
         return None
     locked = region.get("seed")
     if locked is None:
@@ -4860,7 +4891,7 @@ def main() -> None:
                       count=len(done), names=", ".join(done)))
     gpt_capped = []
     for region in gen_regions:
-        if region_pipeline(region) == "gpt_image":
+        if paid_per_call(region):
             passes = 1            # each GPT call is billed real money —
             if variants > 1:      # never silently fire `variants` of them
                 gpt_capped.append(region["name"])
@@ -4870,7 +4901,7 @@ def main() -> None:
             passes = variants
         jobs.extend([region] * passes)
     if gpt_capped:
-        print(f"Cost guard: {len(gpt_capped)} GPT-Image-1 region(s) capped "
+        print(f"Cost guard: {len(gpt_capped)} GPT Image region(s) capped "
               f"to 1 variant (not {variants}) — each GPT call is paid: "
               f"{', '.join(gpt_capped)}")
 

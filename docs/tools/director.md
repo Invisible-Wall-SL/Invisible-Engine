@@ -4,7 +4,10 @@ Invisible Director makes a new game by re-theming a game that already works. Run
 work inside the existing tools, and the run stops at checkpoints for you to review. Agents never
 publish and never change the template's math. You publish in Invisible Game Maker.
 
-Three screens: **New game** (`/director`), then the run's page (`/director/<run id>`), which is the
+Director's first page has two tabs. **New game** makes a game; **Repaint** (`/director/repaint`)
+prepares new UI art for a game that already exists (see "Repaint a game" below).
+
+A new game has three screens: **New game** (`/director`), then the run's page (`/director/<run id>`), which is the
 **Mockup breakdown** while the first checkpoint waits and the **Live run** screen from then on.
 Director also repairs one bug in a game that already exists (see "Repair a game bug" below). That run
 has its own layout on the same page and starts from a bug, not from New game.
@@ -392,6 +395,41 @@ Only one Director run can be live on a project at a time, of either kind. A proj
 Director template cannot be repaired: a template's bug is fixed as a pipeline change. A repair run
 never regenerates art; an art bug ends as **Needs a person**. Publishing in Game Maker while a repair
 run is live asks you to confirm (see [Game Maker](game-maker.md)).
+
+## Repaint a game
+
+**Repaint** (`/director/repaint?project=<game>`) is for a game whose layout and play are right and
+whose UI art is not. You pick the pieces on the game's own screens and say which picture each one
+should look like. Open it from the **Repaint** tab, or with **Repaint…** on the game's card in Game
+Maker, and choose the game under **Game**.
+
+**It does not paint yet.** This version keeps your choices. Rendering, picking a result and applying
+it to the game come next ([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)).
+
+1. **Pages** (left) lists the game's screens, then the **shared parts** they are built from, such as
+   a button used on five screens. The bar under a name shows how its pieces will be painted, in the
+   legend's colours: own style, main style, no style yet, left as it is.
+2. **The page** (middle) is the game's screen, drawn as the Scene Editor draws it, in each device
+   layout. Every piece that can be painted has an outline in its colour. Click one to select it,
+   shift-click to add another, or drag a box round several. Double-click a shared part to open its
+   own page.
+3. **Main style** (right). Add a PNG or JPG (20 MB at most). You must tick that the picture is ours
+   or the client's; without the tick nothing is stored. Every piece follows the main style unless you
+   say otherwise. A repaint holds up to 24 pictures.
+4. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
+   **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
+   together. Clear **Change all … look-alikes together** to style one by itself.
+
+Things to know:
+
+- **The game is not touched.** The first change makes one full copy of the project, named
+  "`<game>` · repaint", and everything is kept there. **Repaint copy ↗** opens it. Everyone with
+  access to the game shares that one copy. Making it needs Invisible Game Maker as well as Director.
+- **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
+  reload.
+- **Some pieces can't be painted**, and the panel says why when you select one: words (they stay live
+  text in the game's font), invisible touch areas, symbols, animated art, parts the game's code
+  draws, and pictures set in the game's config, which today includes a pack's wrapper and its cards.
 
 ## How a run works
 

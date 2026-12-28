@@ -117,6 +117,14 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-28 — **interface pieces in a style, on Qwen or on GPT Image** (Director
+  [ADR-0016](../director/DECISIONS/0016-repaint-runs.md) section 3). Two draft blueprints ship with the
+  tool: `qwen_ui_piece` (the pose graph with other pictures and words) and `gpt_ui_piece`. The second
+  is the first blueprint with `"runner": "openai"`: `openai_images.py` reads its graph and asks
+  OpenAI's image edit endpoint itself with `OPENAI_IMAGE_API_KEY`, so no ComfyUI, GPU or comfy.org
+  credit is used. Its regions get one variant a run, as `gpt_image`'s do (`paid_per_call`). The built-in
+  `gpt_image` is unchanged. `test_openai_images.py` (13), `test_ui_piece_blueprint.py` (11).
+  ⏳ Owed: the first real render of each, and `OPENAI_IMAGE_API_KEY` on the live service.
 - 2026-12-21 — **A path an author types stays inside the project** (PR-02;
   [report](../reports/2026-12-21-python-tools-authorization.md), T1 to T3 and T5). A region's
   `style_ref` / `shape_ref`, `output_override`, `atlas.atlas_file`, `atlas.source_image` and every
