@@ -327,6 +327,28 @@ export type HoldAndWinExpansion = {
 	rowJackpots?: RowJackpot[];
 };
 
+/** A collector roll's multiply factors: ×2 to ×5. */
+export const COLLECTOR_ROLL_MIN_FACTOR = 2;
+export const COLLECTOR_ROLL_MAX_FACTOR = 5;
+
+/**
+ * One stop of a collector roll's text reel: `none` — nothing (a blank); `add` — `value` × the total
+ * bet joins the collector's total; `multiply` — what the collector gathers on this respin counts
+ * `factor` times.
+ */
+export type CollectorRollOutcome =
+	| { kind: 'none'; weight: number }
+	| { kind: 'add'; value: number; weight: number }
+	| { kind: 'multiply'; factor: number; weight: number };
+
+/**
+ * The COLLECTOR ROLL (`docs/design/hold-and-win-enhancements.md` §6): on every respin of a collector
+ * bonus a text reel spins over each held collector and stops on one of `outcomes`. The server deals
+ * the stop; the client reads this table only for the labels its reel cycles through. The weights
+ * pace the mock that deals the game.
+ */
+export type CollectorRoll = { outcomes: CollectorRollOutcome[] };
+
 export type HoldAndWin = {
 	trigger: HoldAndWinTrigger;
 	stickiness: Stickiness;
@@ -350,6 +372,9 @@ export type HoldAndWin = {
 	 * the collectors' total and the two banners, and reserves {@link ENHANCEMENTS_MAX_ROWS} rows.
 	 */
 	enhancements?: true;
+	/** A text reel over each collector, stopping every respin on an add, a multiplier or nothing
+	 *  ({@link CollectorRoll}). Absent ⇒ no roll. */
+	collectorRoll?: CollectorRoll;
 	/** Where the board draws the rows it adds ({@link ADD_ROWS_AT}); absent ⇒ `below`. */
 	addRowsAt?: AddRowsAt;
 	/** How a locked row opens ({@link ROW_OPEN_STYLES}); absent ⇒ `fade`. Presentation only: the
@@ -373,6 +398,14 @@ export const holdAndWinMaxRows = (
 	const grows = block.expansion?.maxRows;
 	return block.enhancements ? Math.max(grows ?? 0, ENHANCEMENTS_MAX_ROWS) : grows;
 };
+
+/** A roll stop's identity: its kind and number (`none`, `add:2`, `multiply:5`). */
+export const collectorRollStopKey = (o: CollectorRollOutcome): string =>
+	o.kind === 'none' ? 'none' : o.kind === 'add' ? `add:${o.value}` : `multiply:${o.factor}`;
+
+/** A roll stop as the tools name it: "blank", "+2× bet", "×5". */
+export const collectorRollStopText = (o: CollectorRollOutcome): string =>
+	o.kind === 'none' ? 'blank' : o.kind === 'add' ? `+${o.value}× bet` : `×${o.factor}`;
 
 // ─── normalize ────────────────────────────────────────────────────────────────────────────────
 
@@ -696,6 +729,27 @@ const wheelPrize = (raw: unknown): WheelPrize | undefined => {
 	return undefined;
 };
 
+const collectorRollOutcome = (raw: unknown): CollectorRollOutcome | undefined => {
+	if (!isObject(raw)) return undefined;
+	const w = weight(raw.weight);
+	if (w === undefined) return undefined;
+	if (raw.kind === 'none') return { kind: 'none', weight: w };
+	if (raw.kind === 'add') {
+		const value = positive(raw.value);
+		return value !== undefined ? { kind: 'add', value, weight: w } : undefined;
+	}
+	if (raw.kind === 'multiply') {
+		const factor = positive(raw.factor);
+		return factor !== undefined ? { kind: 'multiply', factor, weight: w } : undefined;
+	}
+	return undefined;
+};
+
+const collectorRoll = (raw: unknown): CollectorRoll | undefined => {
+	if (!isObject(raw)) return undefined;
+	return { outcomes: list(raw.outcomes, collectorRollOutcome) };
+};
+
 const expansion = (raw: unknown): HoldAndWinExpansion | undefined => {
 	if (!isObject(raw)) return undefined;
 	const startRows = int(raw.startRows, 1);
@@ -792,6 +846,8 @@ export function normalizeHoldAndWin(raw: unknown): HoldAndWin | undefined {
 	const play = oneOf(RESPIN_PLAY, raw.play);
 	if (play) out.play = play;
 	if (raw.enhancements === true) out.enhancements = true;
+	const roll = collectorRoll(raw.collectorRoll);
+	if (roll) out.collectorRoll = roll;
 	const addRowsAt = oneOf(ADD_ROWS_AT, raw.addRowsAt);
 	if (addRowsAt) out.addRowsAt = addRowsAt;
 	const openStyle = oneOf(ROW_OPEN_STYLES, raw.openStyle);
@@ -1473,6 +1529,50 @@ export function validateHoldAndWin(doc: GameConfigDoc): GameConfigIssue[] {
 				error(
 					`expansion.rowJackpots.${i}.rows`,
 					`Row ${rj.rows} never unlocks: the board grows from ${grow.startRows} to ${grow.maxRows} rows.`,
+				);
+			}
+		});
+	}
+
+	const roll = block.collectorRoll;
+	if (roll) {
+		if (block.stickiness !== 'collectorsOnly' || !block.specials.collector) {
+			error(
+				'collectorRoll',
+				'The collector roll spins over the collectors of a collector bonus: set "Only collectors stay" and configure the collector.',
+			);
+		} else if (!block.enhancements) {
+			error(
+				'collectorRoll',
+				'Only the collector + enhancements game is dealt with a collector roll today: turn on the enhancements, or remove the roll.',
+			);
+		}
+		if (!roll.outcomes.length) error('collectorRoll.outcomes', 'The collector roll has no stops.');
+		else if (!roll.outcomes.some((o) => o.weight > 0))
+			error('collectorRoll.outcomes', 'The collector roll has no stop with a weight above 0.');
+		else if (!roll.outcomes.some((o) => o.kind !== 'none' && o.weight > 0))
+			warning(
+				'collectorRoll.outcomes',
+				'Every stop that can land is a blank, so the roll never hits.',
+			);
+		const seen = new Set<string>();
+		roll.outcomes.forEach((o, i) => {
+			const key = collectorRollStopKey(o);
+			if (seen.has(key))
+				error(
+					`collectorRoll.outcomes.${i}`,
+					`The stop ${collectorRollStopText(o)} is listed twice.`,
+				);
+			seen.add(key);
+			if (
+				o.kind === 'multiply' &&
+				(!Number.isInteger(o.factor) ||
+					o.factor < COLLECTOR_ROLL_MIN_FACTOR ||
+					o.factor > COLLECTOR_ROLL_MAX_FACTOR)
+			) {
+				error(
+					`collectorRoll.outcomes.${i}.factor`,
+					`A roll multiplies by a whole ×${COLLECTOR_ROLL_MIN_FACTOR} to ×${COLLECTOR_ROLL_MAX_FACTOR}, not ×${o.factor}.`,
 				);
 			}
 		});

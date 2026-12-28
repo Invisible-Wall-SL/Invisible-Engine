@@ -233,10 +233,18 @@ export const makeMock = (
 	// Whether this game's client prices a bet-option table (see `sellableGrid`).
 	const sells = sellsTable({ runtime, tableCapable });
 	// Forcing a beat is an authoring tool, as on our own Hold and Win mock.
-	if (isPartnerCollectorGame(protocol, grid))
-		return Object.assign(createHoldAndWinPartnerMock({ label, allowForce: twin || !runtime }), {
-			wire: PARTNER_WIRE,
-		});
+	if (isPartnerCollectorGame(protocol, grid)) {
+		// Our extension to that game: the collector roll its Game Config authors, dealt from its table.
+		const collectorRoll = grid.holdAndWin.block.collectorRoll;
+		return Object.assign(
+			createHoldAndWinPartnerMock({
+				label,
+				allowForce: twin || !runtime,
+				...(collectorRoll ? { pacing: { collectorRoll } } : {}),
+			}),
+			{ wire: PARTNER_WIRE },
+		);
+	}
 	// A Hold and Win game: a lines contract carrying the base-game Hold and Win inputs (the launcher
 	// sends them for a `holdAndWin`-kind project, with its coin overlay's `potsOverlay` when one
 	// drops; another kind's overlay bonus rides `potsOverlay` alone), or ones

@@ -12,6 +12,10 @@ Owner agent: `hold-and-win-games`.
   the default), **Classic sticky** (Grand: column letters, boost) and **Collector streak** (Super
   Hotfire: pattern trigger, wheel, collector streak). Presets are config, not code
   (`packages/game-config/src/holdAndWinPresets.ts`).
+- **The collector roll** (`holdAndWin.collectorRoll`, collector bonus only): each respin a text
+  reel over every held collector stops on nothing, an add or a ×2–×5 the server dealt. Our
+  extension event on the partner wire; absent, nothing rolls and the client invents no outcome
+  (`docs/design/hold-and-win-enhancements.md` §6).
 - **The coin board** (Phase 13) is a Hold and Win with no line game: the base game deals coins and
   blanks on the paying cells only (the cells an active payline crosses); the Line Overlay draws the
   lines. Plan: `docs/design/hold-and-win-coin-board.md`.

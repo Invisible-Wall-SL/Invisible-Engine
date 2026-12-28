@@ -792,6 +792,49 @@
           "fromTriggeringSpecials": false
         },
         "enhancements": true,
+        "collectorRoll": {
+          "outcomes": [
+            {
+              "kind": "none",
+              "weight": 6
+            },
+            {
+              "kind": "add",
+              "value": 1,
+              "weight": 4
+            },
+            {
+              "kind": "multiply",
+              "factor": 2,
+              "weight": 3
+            },
+            {
+              "kind": "add",
+              "value": 2,
+              "weight": 3
+            },
+            {
+              "kind": "multiply",
+              "factor": 3,
+              "weight": 2
+            },
+            {
+              "kind": "add",
+              "value": 5,
+              "weight": 1
+            },
+            {
+              "kind": "multiply",
+              "factor": 4,
+              "weight": 1
+            },
+            {
+              "kind": "multiply",
+              "factor": 5,
+              "weight": 1
+            }
+          ]
+        },
         "addRowsAt": "above",
         "specials": {
           "collector": {

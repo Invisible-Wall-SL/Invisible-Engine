@@ -10,7 +10,9 @@
  * bought bonus with Expand + Boost + Multiply + Respin — a 4-row board, two collectors each taking a
  * coin's full value, boost and multiply hits and X misses, a MAJOR coin, retriggers — every respin
  * at its own position and the closing `collect`; and a refused bet (errorCode 110) answered as a
- * clean refusal. Every Hold and Win book event is folded through the engine's reducer, whose picture
+ * clean refusal; and OUR extension to that wire, the collector roll (`collectorRoll`): an add, a ×5,
+ * a ×2 that leaves a jackpot coin alone, an add on a respin where nothing lands, and nothing rolled
+ * in a round whose server never sent it. Every Hold and Win book event is folded through the engine's reducer, whose picture
  * must equal the facade's snapshot after each respin.
  *
  *   node --experimental-strip-types --import ./scripts/ts-loader.mjs packages/rgs-translator-eagaming/collectorRespin.fixture.ts
@@ -896,6 +898,11 @@ partner.script([LOSING, LINE_WIN, RIGHT_LINE_WIN, ANY_LINE_WIN, CENTER, BUY]);
 	);
 	check('bonus: the end closes the picture', state.active, false);
 	check(
+		'bonus: nothing is rolled in a round whose server sent no collectorRoll',
+		types.filter((t) => t === 'collectorRollSpin' || t === 'collectorRoll'),
+		[],
+	);
+	check(
 		'bonus: the round closes on the feature total',
 		[
 			book.filter((e) => e.type === 'setTotalWin').pop()?.amount,
@@ -1234,6 +1241,217 @@ await playReal('Force 5 round', FORCE5_ROUND, {
 	jackpots: [['MINOR', 5000]],
 	end: { total: 8900, cells: [[0, 8900]] },
 });
+
+// 3c. OUR EXTENSION, the collector roll (`collectorRoll`; the partner's server never sends it): a
+// bought bonus with two collectors (240 each from the trigger spin) and Respin on. Respin 1: a 2×
+// coin lands, the top collector rolls +40 and the bottom one ×5. Respin 2: nothing lands, the
+// bottom collector rolls +80. Respin 3: a MINI coin and a 1× coin land, the top collector rolls ×2
+// (the cash coin counts twice, the jackpot coin once). Then four blank rolls on empty boards.
+{
+	const board3 = (cells: [number, number, string][]) => {
+		const board = Array.from({ length: 5 }, () => [B, B, B]);
+		for (const [reel, row, text] of cells) board[reel][row] = text;
+		return board;
+	};
+	const pair = (top: number, bottom: number): [number, number, string][] => [
+		[2, 0, `COLLECT_${top}`],
+		[2, 2, `COLLECT_${bottom}`],
+	];
+	const FLAGS = { expand: 0, boost: 0, powerFive: 0, multiply: 0, respin: 1 };
+	const rollRespin = (
+		dealt: string[][],
+		after: string[][],
+		inner: WireEvent[],
+		counter: { played: number; left: number; retrigger: boolean },
+	): WireEvent[] => [
+		JACKPOTS,
+		ev('spinStart', { symbols: CONFIG.context.symbols }),
+		ev('boostsEnabled', FLAGS),
+		ev('playWindow', dealt),
+		...inner,
+		...(counter.retrigger ? [ev('retrigger', { games: 1 })] : []),
+		ev('playedSpin', after),
+		ev('playedBonusSpin', { played: counter.played, left: counter.left, bonus: '00001' }),
+		...(counter.left === 0
+			? [
+					ev('playedBonusSpins', { played: counter.played, left: 0, bonus: '00001' }),
+					ev('gameEnd', { win: 3200 }),
+				]
+			: []),
+	];
+	const none = (row: number) => ({ reel: 2, row, kind: 'none' });
+	const ROLL_DEALT = board3([
+		[0, 0, 'COIN_5'],
+		[1, 0, 'COIN_1'],
+		[2, 0, 'COLLECT'],
+		[2, 2, 'COLLECT'],
+	]);
+	const ROLL_AFTER = board3([[0, 0, 'COIN_5'], [1, 0, 'COIN_1'], ...pair(240, 240)]);
+	const ROLLED: ScriptedRound = {
+		option: 3,
+		win: 3200,
+		answers: [
+			[
+				...spinHead(3),
+				ev('playWindow', ROLL_DEALT),
+				cellPay(0, 0, 5, 200),
+				cellPay(1, 0, 1, 40),
+				ev('collect', { reel: 2, row: 0, pay: 240 }),
+				ev('collect', { reel: 2, row: 2, pay: 240 }),
+				ev('bonusWin', { bonus: 'initialspin', pay: 480, isSpinWin: false }),
+				ev('collectWindow', ROLL_AFTER),
+				ev('boostsAwarded', FLAGS),
+				ev('spinTrigger', {
+					spins: [{ prob: 1, spins: 4 }],
+					occurs: 3,
+					bonus: '00001',
+					trigger: { occurs: [3, 4, 5], from: '' },
+				}),
+				ev('playedSpin', ROLL_AFTER),
+				ev('enterBonus', { left: 4, played: 0, bonusTriggers: { '00001': 1 } }),
+			],
+			rollRespin(
+				board3([[0, 1, 'COIN_2'], ...pair(240, 240)]),
+				board3([[0, 1, 'COIN_2'], ...pair(360, 640)]),
+				[
+					cellPay(0, 1, 2, 80),
+					ev('collectorRoll', [
+						{ reel: 2, row: 0, kind: 'add', startingPay: 240, add: 40 },
+						{ reel: 2, row: 2, kind: 'multiply', multiplier: 5 },
+					]),
+					ev('collect', { reel: 2, row: 0, pay: 360 }),
+					ev('collect', { reel: 2, row: 2, pay: 640 }),
+					ev('bonusWin', { bonus: '00001', pay: 520, isSpinWin: false }),
+					ev('collectWindow', board3([[0, 1, 'COIN_2'], ...pair(360, 640)])),
+				],
+				{ played: 1, left: 4, retrigger: true },
+			),
+			rollRespin(
+				board3(pair(360, 640)),
+				board3(pair(360, 720)),
+				[
+					ev('collectorRoll', [
+						none(0),
+						{ reel: 2, row: 2, kind: 'add', startingPay: 640, add: 80 },
+					]),
+					ev('bonusWin', { bonus: '00001', pay: 80, isSpinWin: false }),
+					ev('collectWindow', board3(pair(360, 720))),
+				],
+				{ played: 2, left: 3, retrigger: false },
+			),
+			rollRespin(
+				board3([[4, 0, 'COIN_MINI'], [1, 1, 'COIN_1'], ...pair(360, 720)]),
+				board3([[4, 0, 'COIN_MINI'], [1, 1, 'COIN_1'], ...pair(1440, 1760)]),
+				[
+					cellPay(1, 1, 1, 40),
+					cellPay(4, 0, 'MINI', 1000),
+					ev('collectorRoll', [{ reel: 2, row: 0, kind: 'multiply', multiplier: 2 }, none(2)]),
+					ev('collect', { reel: 2, row: 0, pay: 1440 }),
+					ev('collect', { reel: 2, row: 2, pay: 1760 }),
+					ev('bonusWin', { bonus: '00001', pay: 2120, isSpinWin: false }),
+					ev('collectWindow', board3([[4, 0, 'COIN_MINI'], [1, 1, 'COIN_1'], ...pair(1440, 1760)])),
+				],
+				{ played: 3, left: 4, retrigger: true },
+			),
+			...[3, 2, 1, 0].map((left, i) =>
+				rollRespin(
+					board3(pair(1440, 1760)),
+					board3(pair(1440, 1760)),
+					[ev('collectorRoll', [none(0), none(2)])],
+					{ played: 4 + i, left, retrigger: false },
+				),
+			),
+		],
+	};
+	partner.script([ROLLED]);
+	const answer = await bet('GOLDSTRIKE');
+	const book = answer.round?.state ?? [];
+	const types = commonChecks('roll', book);
+	const firstRespin = types.indexOf('respinReveal');
+	check(
+		'roll: each respin is collectorRollSpin, its board, then collectorRoll before anything lands',
+		types.slice(firstRespin - 1, firstRespin + 3),
+		['collectorRollSpin', 'respinReveal', 'collectorRoll', 'coinsLand'],
+	);
+	check(
+		'roll: one spin and one stop per respin',
+		[
+			types.filter((t) => t === 'collectorRollSpin').length,
+			types.filter((t) => t === 'collectorRoll').length,
+			types.filter((t) => t === 'respinReveal').length,
+		],
+		[7, 7, 7],
+	);
+	check(
+		'roll: the spin names the collectors held as the respin starts, never an outcome',
+		book.filter((e) => e.type === 'collectorRollSpin').map((e) => e.cells)[0],
+		[
+			{ reel: 2, row: 0 },
+			{ reel: 2, row: 2 },
+		],
+	);
+	check(
+		'roll: the stops, in our units (× the base total bet)',
+		book
+			.filter((e) => e.type === 'collectorRoll')
+			.slice(0, 3)
+			.map((e) => e.rolls),
+		[
+			[
+				{ reel: 2, row: 0, kind: 'add', value: 1, from: 6, to: 7 },
+				{ reel: 2, row: 2, kind: 'multiply', factor: 5 },
+			],
+			[
+				{ reel: 2, row: 0, kind: 'none' },
+				{ reel: 2, row: 2, kind: 'add', value: 2, from: 16, to: 18 },
+			],
+			[
+				{ reel: 2, row: 0, kind: 'multiply', factor: 2 },
+				{ reel: 2, row: 2, kind: 'none' },
+			],
+		],
+	);
+	const collects = book
+		.filter((e) => e.type === 'coinCollect')
+		.slice(2)
+		.map((e) => [
+			(e.collector as { row: number; symbol: { value?: number } }).row,
+			(e.collector as { symbol: { value?: number } }).symbol.value,
+			e.value,
+			(e.cells as { amount: number }[]).map((c) => c.amount),
+		]);
+	check(
+		'roll: an add joins its collector before the collect; a multiplier multiplies the cash it gathers',
+		collects.slice(0, 2),
+		[
+			[0, 9, 9, [200]],
+			[2, 16, 16, [1000]],
+		],
+	);
+	check('roll: a multiplier counts a jackpot coin once', collects.slice(2), [
+		[0, 36, 36, [200, 2500]],
+		[2, 44, 44, [100, 2500]],
+	]);
+	check(
+		'roll: an add on a respin where nothing lands needs no collect',
+		book.filter((e) => e.type === 'coinCollect').length,
+		6,
+	);
+	const { state, snapshots } = replayThroughReducer('roll', book);
+	check('roll: one snapshot at entry and one per respin', snapshots, 8);
+	const end = book.find((e) => e.type === 'holdAndWinEnd') as {
+		total: number;
+		payload: { cells: { amount: number }[] };
+	};
+	check(
+		'roll: the feature pays the collectors, roll included',
+		[end?.total, end?.payload.cells.map((c) => c.amount)],
+		[8000, [3600, 4400]],
+	);
+	check('roll: the end closes the picture', state.active, false);
+	check('roll: the round closes on it', book.find((e) => e.type === 'finalWin')?.amount, 8000);
+	await endRound();
+}
 
 // 4. An option the server refuses (operator dependent): a clean refusal, nothing stored.
 {

@@ -36,6 +36,10 @@
 	 * coins (each beam's landing is a `flightArrive` with flight `enhancementBeam`),
 	 * `respinEnhancementMiss` as one misses; `superBonusEnter` as the super bonus opens.
 	 *
+	 * A collector roll: `collectorRollStart` as the text reels over the collectors start spinning with
+	 * a respin, and `collectorRollStop` as each one rests on what the server dealt it (`kind` `none`,
+	 * `add` or `multiply`; `value` the add × total bet, the factor, or 0).
+	 *
 	 * The pots and the Lucky Spin (base game) and the feature's celebrations:
 	 * - `potFill` as a meter's specials take off (each landing is a `flightArrive` with flight
 	 *   `toMeter:<id>`), `potLevelUp` as each landing raises its level, `potStageUp` when a rise
@@ -92,6 +96,13 @@
 		  }
 		| { type: 'respinEnhancementMiss'; kind: 'boost' | 'multiply'; scope?: string }
 		| { type: 'superBonusEnter' }
+		| { type: 'collectorRollStart'; cells: Position[] }
+		| {
+				type: 'collectorRollStop';
+				cell: Position;
+				kind: 'none' | 'add' | 'multiply';
+				value: number;
+		  }
 		| { type: 'respinSpecialBecomesCoin'; cell: HoldAndWinCell; from: string }
 		| {
 				type: 'respinCoinCollect';
@@ -184,11 +195,13 @@
 
 	import CoinBoardLineOverlay from './CoinBoardLineOverlay.svelte';
 	import CoinBoardLockedCells from './CoinBoardLockedCells.svelte';
+	import CollectorRollStrip from './CollectorRollStrip.svelte';
 	import RespinCell from './RespinCell.svelte';
 	import RespinCellTile from './RespinCellTile.svelte';
 	import RespinHeldSymbol from './RespinHeldSymbol.svelte';
 	import RespinLockedCell from './RespinLockedCell.svelte';
 	import { isCoinBoard } from '../game/coinBoard.svelte';
+	import { collectorRollLook, collectorRolls } from '../game/collectorRoll.svelte';
 	import { getContext } from '../game/context';
 	import { createSeatViews, createVisitOrder } from '../game/respinBoardKeep';
 	import {
@@ -200,8 +213,9 @@
 	/**
 	 * THE RESPIN BOARD (design §4.2 of `docs/design/hold-and-win.md`) — the per-cell board a Hold and
 	 * Win feature plays on, drawn over the SAME seats as the reel board, which it replaces while the
-	 * feature runs (`boardHide` / `boardShow`). Five layers, bottom to top: the authored cell tiles,
-	 * the one-cell reels, an expanding board's locked cells, the held coins, the counter.
+	 * feature runs (`boardHide` / `boardShow`). Layers, bottom to top: the authored cell tiles, the
+	 * one-cell reels, an expanding board's locked cells, the held coins, and a collector roll's text
+	 * reels (drawn only in the look a placed Collector Roll hands over).
 	 *
 	 * MOUNTED FOR EVERY GAME, DRAWS NOTHING UNTIL A FEATURE. The outer `Container` is unconditional so
 	 * its seat in the board stack is fixed at mount — pixi-svelte freezes child order then, and an
@@ -254,6 +268,8 @@
 	);
 	/** The held coins drawn: none while the board is put away, as no board was mounted then. */
 	const heldViews = $derived(seatViews(board ? stateRespinBoard.held : []));
+	const rollLook = $derived(collectorRollLook());
+	const rolls = $derived(board && rollLook ? collectorRolls() : []);
 
 	context.eventEmitter.subscribeOnMount({
 		stopButtonClick: () => currentRespinBoard()?.stop(),
@@ -306,6 +322,13 @@
 				{#each heldViews as view (view.id)}
 					<RespinHeldSymbol cell={view.cell} entry={view.entry} />
 				{/each}
+			</Container>
+			<Container>
+				{#if rollLook}
+					{#each rolls as roll (roll.key)}
+						<CollectorRollStrip {roll} look={rollLook} />
+					{/each}
+				{/if}
 			</Container>
 		</BoardContainer>
 	{/if}
