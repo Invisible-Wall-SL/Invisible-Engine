@@ -14,6 +14,9 @@
  * ({@link FLIGHT_DEFAULTS}). An absent
  * block resolves to exactly the coded flight, so an unauthored game flies as it always did.
  *
+ * `amount` (off unless authored) flies the amount a coin is worth over its head, on the kinds that
+ * collect one ({@link FLIGHT_AMOUNT_KINDS}).
+ *
  * No value import here: the engine-game fixtures run this file under `node --experimental-strip-types`.
  */
 
@@ -39,6 +42,10 @@ export const FLIGHT_KIND_LABELS: Record<FlightKind, string> = {
 	enhancementBeam: 'Enhancement beam',
 	toMeter: 'Into a meter (every meter)',
 };
+
+/** The kinds whose flight collects an amount of money — a coin into the total win, a coin into a
+ *  collector — and can fly it over the head (`amount`). The tool offers the option on these only. */
+export const FLIGHT_AMOUNT_KINDS: readonly FlightKind[] = ['toTotal', 'toCollector'];
 
 /** The respin counter's flight anchor (`<Anchor name>`): the coded counter and the Scene Editor's
  *  `respinCounter` component both register it; an add-respins head flies into it (`toCounter`). */
@@ -155,6 +162,12 @@ export type FlightStyle = {
 	 * ends. A head that follows the curve also leans into and out of the screen. 0 flies flat.
 	 */
 	depth?: number;
+	/**
+	 * Fly the amount the coin is worth with the head, drawn over every trail so it reads as the
+	 * number being collected. Only a flight that collects money carries one
+	 * ({@link FLIGHT_AMOUNT_KINDS}); every other kind ignores it.
+	 */
+	amount?: boolean;
 	arrival?: FlightArrival;
 	path?: FlightPathStyle;
 	/** Board units per millisecond. */
@@ -186,6 +199,7 @@ export const FLIGHT_DEFAULTS = {
 	headAlign: 'off' as FlightHeadAlign,
 	headRotation: 0,
 	depth: 0,
+	amount: false,
 	/** Cells. */
 	padding: 0.1,
 	overRoute: true,
@@ -222,6 +236,7 @@ export type ResolvedFlightStyle = {
 	/** Degrees. */
 	headRotation: number;
 	depth: number;
+	amount: boolean;
 	arrival?: FlightArrival;
 	/** Absent ⇒ the coded bend ladder. */
 	bend?: number;
@@ -314,6 +329,7 @@ export function normalizeFlightStyle(raw: unknown): FlightStyle | undefined {
 		style.headRotation = clamp(raw.headRotation, FLIGHT_LIMITS.headRotation);
 	}
 	if (finite(raw.depth)) style.depth = clamp(raw.depth, FLIGHT_LIMITS.depth);
+	if (typeof raw.amount === 'boolean') style.amount = raw.amount;
 	const path = normalizePath(raw.path);
 	if (path) style.path = path;
 	if (finite(raw.speed) && raw.speed > 0) style.speed = clamp(raw.speed, FLIGHT_LIMITS.speed);
@@ -378,6 +394,7 @@ export function resolveFlightStyle(
 		headAlign: pick((s) => s.headAlign) ?? FLIGHT_DEFAULTS.headAlign,
 		headRotation: pick((s) => s.headRotation) ?? FLIGHT_DEFAULTS.headRotation,
 		depth: pick((s) => s.depth) ?? FLIGHT_DEFAULTS.depth,
+		amount: pick((s) => s.amount) ?? FLIGHT_DEFAULTS.amount,
 	};
 	const head = pick((s) => s.head);
 	if (head) resolved.head = head;

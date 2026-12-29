@@ -30,6 +30,7 @@ import { scopeOf } from 'utils-event-emitter';
 import { roundSkip } from 'utils-shared/skipToken';
 
 import { bakedEffects, bakedFlights } from '../editor-scenes';
+import { flightAmountText } from './coinLabel';
 import { eventEmitter } from './eventEmitter';
 import { getSymbolSeat, stateGameDerived } from './stateGame.svelte';
 import type { SymbolState } from './types';
@@ -55,6 +56,9 @@ import { inUnskippablePresentation } from './unskippablePresentation';
  * family for a `toMeter:<id>`, then the coded default, field by field. An absent block resolves to
  * the coded flight (1.1 board units/ms, 350–900 ms, 70 ms stagger, cubic ease in-out, the coded glow
  * and gold trail), so an unauthored game flies exactly as it did.
+ *
+ * AMOUNT: a flight that collects money is given what it collects ({@link FlyToOptions.amount}); it
+ * flies that number over its head only when its kind's style turns `amount` on (off unless authored).
  */
 
 /** Where a flight starts or ends: a global point, a board cell, a layout node id, or `'total'`. */
@@ -72,6 +76,9 @@ export type FlyToOptions = {
 	padding?: number;
 	/** Text carried on the head (an add-respins special's "+2"). Absent ⇒ the head alone. */
 	label?: string;
+	/** What this flight collects: flown over the head as money when the kind's style has `amount` on
+	 *  (Invisible Symbols → Flights), else not drawn. */
+	amount?: FlightAmount;
 	/** A symbol that IS the head, in place of the kind's authored or coded one (a pots overlay's
 	 *  token flying into its pot), drawn in its `flyToMeter` state. The trail stays the kind's. */
 	symbol?: FlightSymbol;
@@ -87,6 +94,10 @@ export type FlyToOptions = {
 	 *  so the thing it carries leaves its cell then, not when the volley is set up. */
 	onStart?: () => void;
 };
+
+/** The money a flight collects (book-event units) and the coin it comes from, whose label style
+ *  the number is drawn in ({@link FlyToOptions.amount}). */
+export type FlightAmount = { amount: number; symbol: string };
 
 /** The symbol a flight carries as its head ({@link FlyToOptions.symbol}). */
 export type FlightSymbol = { name: string; value?: number; jackpot?: string };
@@ -144,6 +155,9 @@ export type ActiveFlight = {
 	pose: FlightHeadPose;
 	/** Text riding on the head ({@link FlyToOptions.label}). */
 	label?: string;
+	/** The amount flown over the head, as text, and the coin whose label style draws it — set only
+	 *  when the kind flies amounts ({@link FlyToOptions.amount}). */
+	amount?: { text: string; symbol: string };
 	/** The symbol that is the head ({@link FlyToOptions.symbol}). */
 	symbol?: FlightSymbol;
 	/** {@link FlyToOptions.symbolScale}. */
@@ -360,6 +374,8 @@ export const flyTo = (
 		const route = planFlight(current.toLocal(origin), current.toLocal(end), plan);
 		const durationMs = flightDuration(curveLength(route.curve) / scale, style);
 		const heading = headingOnCurve(route.curve, 0);
+		const amountText =
+			style.amount && options.amount ? flightAmountText(options.amount.amount) : null;
 		const headMotion = {
 			headAlign: style.headAlign,
 			headRotation: style.headRotation,
@@ -385,6 +401,9 @@ export const flyTo = (
 			headMotion,
 			pose: flightHeadPose(headMotion, heading, 0),
 			...(options.label ? { label: options.label } : {}),
+			...(amountText && options.amount
+				? { amount: { text: amountText, symbol: options.amount.symbol } }
+				: {}),
 			...(options.symbol ? { symbol: { ...options.symbol } } : {}),
 			...(options.symbolScale !== undefined ? { symbolScale: options.symbolScale } : {}),
 			...(options.symbolState ? { symbolState: options.symbolState } : {}),

@@ -24,7 +24,13 @@ import { getActiveGameConfig } from './gameConfig';
  */
 export const coinLabelFor = (symbol: RawSymbol): string | null => {
 	if (symbol.value === undefined && symbol.jackpot === undefined) return null;
-	const roles = symbolHoldAndWinRoles(getActiveGameConfig().symbols[symbol.name]);
+	return labelText(symbol, symbolHoldAndWinRoles(getActiveGameConfig().symbols[symbol.name]));
+};
+
+const labelText = (
+	symbol: Pick<RawSymbol, 'value' | 'jackpot' | 'factor'>,
+	roles: readonly string[],
+): string | null => {
 	const authored = bakedCoinLabel();
 	return coinLabelText(
 		symbol,
@@ -42,6 +48,22 @@ export const coinLabelFor = (symbol: RawSymbol): string | null => {
 		},
 	);
 };
+
+/**
+ * The amount a flight collects (book-event units) as a coin prints cash — the authored cash format
+ * (`doc.coinLabel.cash`), this game's currency — whatever the coin itself shows (a jackpot coin
+ * prints its tier, but what flies is the money it is worth). Null for nothing to collect.
+ */
+export const flightAmountText = (amount: number): string | null =>
+	amount > 0 ? labelText({ value: amount / BOOK_AMOUNT_MULTIPLIER }, []) : null;
+
+/** How a flying amount draws: the coin's own label style, centred on the head rather than at the
+ *  label's seat on the coin. */
+export const flightAmountLook = (symbol: string): CoinLabelLook => ({
+	...resolveCoinLabelLook(bakedCoinLabel(), undefined, symbol),
+	x: 0,
+	y: 0,
+});
 
 /** How a symbol's label draws: its jackpot tier's style and its own placement, each over the shared
  *  one over the coded look. */

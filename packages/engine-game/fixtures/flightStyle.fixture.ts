@@ -58,6 +58,7 @@ const CODED = {
 	headAlign: 'off',
 	headRotation: 0,
 	depth: 0,
+	amount: false,
 };
 
 it('no block ⇒ the coded flight', resolveFlightStyle(undefined, 'toTotal'), CODED);
@@ -75,6 +76,7 @@ it('the coded numbers are the ones flyTo used before the block existed', FLIGHT_
 	headAlign: 'off',
 	headRotation: 0,
 	depth: 0,
+	amount: false,
 	padding: 0.1,
 	overRoute: true,
 	avoid: true,
@@ -113,6 +115,7 @@ it(
 		headAlign: 'off',
 		headRotation: 0,
 		depth: 0,
+		amount: false,
 		head: { kind: 'none' },
 		trail: { effectId: 'fx-meter' },
 		bend: 0.3,
@@ -245,6 +248,20 @@ it(
 		).trailAlign,
 	].map((v) => (typeof v === 'object' ? [v.trailAlign, v.trailRotation] : v)),
 	[[true, 90], false],
+);
+it(
+	'amount: a boolean only, off unless authored, an own false beats the toMeter family',
+	[
+		normalizeFlights({ toTotal: { amount: 'yes' }, toCollector: { amount: true } }),
+		normalizeFlights({ toTotal: { amount: false } })?.toTotal,
+		resolveFlightStyle({ toCollector: { amount: true } }, 'toCollector').amount,
+		resolveFlightStyle({ toCollector: { amount: true } }, 'toTotal').amount,
+		resolveFlightStyle(
+			{ toMeter: { amount: true }, 'toMeter:red': { amount: false } },
+			'toMeter:red',
+		).amount,
+	],
+	[{ toCollector: { amount: true } }, { amount: false }, true, false, false],
 );
 it(
 	'normalize: head align is one of the three, rotation −180…180, depth −1…1; off / 0 are kept',
