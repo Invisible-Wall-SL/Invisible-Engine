@@ -19,6 +19,11 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **Packs open on a phone** (2026-12-29, needs the `pack` runtime's next release). The browser took a
+  moving finger for its own page pan and cancelled the press, so no slice, shop turn or slider drag
+  got past its first few pixels; a mouse never showed it. The pack game's canvas now has
+  `touch-action: none` (`stockShelf`). `pack-play.mjs --touch` plays the whole session with a finger.
+
 - **Grades, selling from the collection, and turbo** (2026-12-29, needs the `pack` runtime's next
   release). A card has a **Grade** (`PSA 10`; `PACK_CARD_FACTS`), first in its close-up and typed in
   Game Config. A collected card's close-up sells it, and the collection's **Sell all cards** sells all
