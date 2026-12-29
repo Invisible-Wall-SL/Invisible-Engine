@@ -18,14 +18,18 @@
  *  - words stay words: fonts are fetched once into the project that needs them, dressed, applied and
  *    undone with the art, and one the game can't get stops the Apply;
  *  - the cutout keeps the inside solid and drops the background and a frame's opening, for a render
- *    with a plain background and one already cut out; a rotated region's outline is upright.
+ *    with a plain background and one already cut out; a rotated region's outline is upright;
+ *  - the pack starter's glows and shades are known for soft lights, its icons are not;
+ *  - a shape the game colours is painted without a colour and keeps the game's, there and back;
+ *  - GPT Image gets a style picture whole, and is told to match it, not to add ornament.
  */
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import sharp from 'sharp';
 import type { ComponentDef, LayoutDoc, Scene } from 'engine-layout';
 import { MAX_PAID_PICTURES, type RepaintPaint } from '../src/lib/repaintPaint.ts';
-import type { FontLook } from '../src/lib/repaintFonts.ts';
+import { styledWith, type FontLook } from '../src/lib/repaintFonts.ts';
+import { dressComponent } from '../src/lib/repaintDress.ts';
 import { buildRepaintModel, repaintElements, type RepaintDoc } from '../src/lib/repaint.ts';
 
 const src = (rel: string) => new URL(`../src/${rel}`, import.meta.url).href;
@@ -385,6 +389,163 @@ check(
 	'SDXL is told of no lettering and no theme, which it would write on the piece',
 	[/casino|letter/i.test(told), told.includes('glossy dark glass, neon green glow, gold rim')],
 	[false, true],
+);
+
+// ── Soft lights, whole pictures, the game's own colours ──────────────────────
+interface StarterSheet {
+	name: string;
+	data: string;
+	regions: { name: string; x: number; y: number; w: number; h: number }[];
+}
+const starterFiles = JSON.parse(
+	readFileSync(new URL('../src/lib/server/packStarterFiles.json', import.meta.url), 'utf8'),
+) as { sheets: StarterSheet[] };
+const packUi = starterFiles.sheets.find((s) => s.name === 'pack_ui')!;
+const packPageBytes = new Uint8Array(Buffer.from(packUi.data, 'base64'));
+const soft: string[] = [];
+for (const region of packUi.regions) {
+	if (await pixels.isSoftLight(packPageBytes, region)) soft.push(region.name);
+}
+check('the starter’s lights and shades are soft, its icons are not', soft.sort(), [
+	'button_glow',
+	'fade',
+	'sheen',
+	'vignette',
+]);
+const svgPage = async (inside: string) =>
+	new Uint8Array(
+		await sharp(
+			Buffer.from(
+				`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><defs><filter id="b"><feGaussianBlur stdDeviation="8"/></filter></defs>${inside}</svg>`,
+			),
+		)
+			.png()
+			.toBuffer(),
+	);
+const WHOLE = { name: 'a', x: 0, y: 0, w: 240, h: 120 };
+const PLATE_SVG = '<rect x="30" y="25" width="180" height="60" rx="14" fill="#2a6"/>';
+check(
+	'a button with its shadow, one with a halo and a pane of glass are pieces',
+	[
+		await pixels.isSoftLight(
+			await svgPage(
+				`<rect x="30" y="35" width="180" height="60" rx="14" opacity=".5" filter="url(#b)"/>${PLATE_SVG}`,
+			),
+			WHOLE,
+		),
+		await pixels.isSoftLight(
+			await svgPage(
+				`<rect x="26" y="21" width="188" height="68" rx="14" fill="#fff" filter="url(#b)"/>${PLATE_SVG}`,
+			),
+			WHOLE,
+		),
+		await pixels.isSoftLight(
+			await svgPage('<rect x="20" y="20" width="200" height="80" opacity=".4"/>'),
+			WHOLE,
+		),
+	],
+	[false, false, false],
+);
+const colourOf = async (png: Uint8Array, x: number, y: number) => {
+	const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+	return [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 3)];
+};
+const colourless = await pixels.cutPiece(await paintOf(box, 'plain'), box, 1, true);
+check(
+	'a piece the game colours comes out light and without a colour of its own',
+	await colourOf(colourless.png, 100, 50).then(([r, g, b]) => [r === g && g === b, r > 220]),
+	[true, true],
+);
+const tall = await sharp({ create: { width: 100, height: 300, channels: 3, background: '#111' } })
+	.composite([
+		{
+			input: { create: { width: 100, height: 40, channels: 3, background: '#f00' } },
+			left: 0,
+			top: 0,
+		},
+	])
+	.png()
+	.toBuffer();
+const whole = await pixels.onSquare(new Uint8Array(tall));
+check(
+	'a tall style picture is sent whole: its top is still there',
+	[(await sharp(whole).metadata()).width, (await colourOf(whole, 512, 20))[0] > 200],
+	[1024, true],
+);
+const gptTold: string = piecePrompt('gpt', box, '', '');
+check(
+	'GPT Image is told to match how plain the picture is, and of no colour only for a coloured piece',
+	[
+		/put the ornament/i.test(gptTold),
+		/Match how plain/.test(gptTold),
+		/light grey only/.test(gptTold),
+		/light grey only/.test(piecePrompt('gpt', box, '', '', true)),
+	],
+	[false, true, false, true],
+);
+const HUED = {
+	id: 'hued',
+	name: 'Hued',
+	params: [{ key: 'light', kind: 'color', default: 0xff88aa }],
+	root: {
+		id: 'root',
+		kind: 'container',
+		x: 0,
+		y: 0,
+		children: [
+			{
+				id: 'face',
+				kind: 'rect',
+				x: 0,
+				y: 0,
+				width: 120,
+				height: 60,
+				color: 0xffffff,
+				borderRadius: 20,
+				paramBindings: { color: 'light', alpha: 'shown' },
+			},
+		],
+	},
+} as unknown as ComponentDef;
+const huedModel = buildRepaintModel({
+	scenes: [
+		{
+			id: 's',
+			name: 'S',
+			nodes: [{ id: 'h', kind: 'componentInstance', componentId: 'hued', x: 0, y: 0 }],
+		},
+	] as unknown as Scene[],
+	components: new Map([['hued', HUED]]),
+});
+const [huedRef] = [...huedModel.pieces.keys()];
+const dressHued = (def: ComponentDef, art: [string, string][]) =>
+	dressComponent(def, HUED, {
+		model: huedModel,
+		tiles: new Map(art),
+		fonts: new Map(),
+		dressed: [huedRef],
+		from: 'a/',
+		to: 'b/',
+	});
+const hued = dressHued(HUED, [[huedRef, 'x.json::ui_1']]);
+const huedNode = hued.root.children[0] as unknown as Record<string, unknown>;
+check(
+	'its picture takes the colour the game gave the shape, and its other bindings stay',
+	[huedNode.kind, huedNode.paramBindings],
+	['sprite', { alpha: 'shown', tint: 'light' }],
+);
+check(
+	'...and the shape gets it back',
+	sorted(dressHued(hued, []).root.children),
+	sorted(HUED.root.children),
+);
+check(
+	'an accent takes the one weight its font has, and keeps its colour',
+	styledWith(
+		{ fontSize: 20, accent: { fill: 1, fontWeight: '700' } },
+		{ font: 'google-russo-one', weight: 'normal', colours: false, fill: 0 },
+	).accent,
+	{ fill: 1, fontWeight: 'normal' },
 );
 const tile = (name: string, width: number, height: number) => ({
 	name,

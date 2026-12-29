@@ -26,6 +26,10 @@ const MAX_PIXELS = 50_000_000;
 const PAGE_GAP = 2;
 export const MAX_PAGE_PX = 4096;
 
+/** How light the middle of a piece is kept that the game colours itself: dark words sit on it. */
+const TINTED_LIGHT = 235;
+const TINTED_GAIN = 4;
+
 const OPEN = { limitInputPixels: MAX_PIXELS } as const;
 const AREA = RENDER_PX * RENDER_PX;
 
@@ -77,6 +81,67 @@ export async function shapeOutline(
 			box: { x: 0, y: 0, w: Math.round(width), h: Math.round(height) },
 		},
 	};
+}
+
+/**
+ * Whether a picture is a soft light or shadow: it fades over a good part of its size, so it has no
+ * outline to paint on. An object with a soft shadow or halo of its own is not one.
+ */
+export async function isSoftLight(page: Uint8Array, region: EditorRegion): Promise<boolean> {
+	const [width, height] = region.rotated ? [region.h, region.w] : [region.w, region.h];
+	const alpha = await sharp(page, OPEN)
+		.extract({ left: region.x, top: region.y, width, height })
+		.ensureAlpha()
+		.extractChannel(3)
+		.raw()
+		.toBuffer();
+	const most = alpha.reduce((a, b) => Math.max(a, b), 0);
+	if (most < 8) return false;
+	const [faint, half, full] = [most * 0.1, most * 0.5, most * 0.9];
+	let [lower, upper, solid, edge] = [0, 0, 0, 0];
+	for (let i = 0; i < alpha.length; i++) {
+		const a = alpha[i];
+		if (a >= full) solid++;
+		else if (a >= half) upper++;
+		else if (a > faint) lower++;
+		const inside = a >= half;
+		if ((i + 1) % width && alpha[i + 1] >= half !== inside) edge++;
+		if (i + width < alpha.length && alpha[i + width] >= half !== inside) edge++;
+	}
+	// How wide the fade is across its edge. A shadow only has the lower half of one.
+	const fade = (2 * Math.min(lower, upper)) / Math.max(1, edge);
+	if (fade < 5 || fade < Math.min(width, height) * 0.05) return false;
+	const middle = alpha[(height >> 1) * width + (width >> 1)];
+	return solid * 2 < solid + upper + lower || middle < faint;
+}
+
+/** `picture` whole on a square, for a model that would cut a longer one down to its middle. */
+export async function onSquare(picture: Uint8Array): Promise<Uint8Array> {
+	const { dominant } = await sharp(picture, OPEN).stats();
+	return bytesOf(
+		await sharp(picture, OPEN)
+			.rotate()
+			.flatten({ background: '#000' })
+			.resize(RENDER_PX, RENDER_PX, { fit: 'contain', background: dominant, kernel: 'lanczos3' })
+			.png()
+			.toBuffer(),
+	);
+}
+
+/** Takes the colour out of `pixels` (RGBA) and lifts its solid middle to a light grey. */
+function withoutColour(pixels: Uint8Array, core: Uint8Array): void {
+	const tones: number[] = [];
+	for (let i = 0; i < AREA; i++) {
+		const at = i * 4;
+		const tone = pixels[at] * 0.299 + pixels[at + 1] * 0.587 + pixels[at + 2] * 0.114;
+		pixels.fill(tone, at, at + 3);
+		if (core[i]) tones.push(tone);
+	}
+	const middle = tones.sort((a, b) => a - b)[tones.length >> 1] ?? TINTED_LIGHT;
+	const gain = Math.min(TINTED_GAIN, Math.max(1, TINTED_LIGHT / Math.max(1, middle)));
+	for (let i = 0; i < AREA; i++) {
+		pixels.fill(Math.min(255, pixels[i * 4] * gain), i * 4, i * 4 + 3);
+	}
 }
 
 /** The outline of a picture the game draws now, read from its own transparency; null when the
@@ -227,11 +292,13 @@ function edgeColour(pixels: Uint8Array): [number, number, number] {
 /**
  * The painted piece cut out of `render` and fitted to its frame, `scale` times the frame's size.
  * `render` may keep a plain background (GPT Image) or come with one already taken away (SDXL).
+ * A `tinted` piece loses its colour, as the game multiplies its own over it.
  */
 export async function cutPiece(
 	render: Uint8Array,
 	outline: Outline,
 	scale = 1,
+	tinted = false,
 ): Promise<{ png: Uint8Array; width: number; height: number }> {
 	const { mask, frame } = outline;
 	const pixels = await sharp(render, OPEN)
@@ -276,6 +343,8 @@ export async function cutPiece(
 		.raw()
 		.toBuffer();
 	for (let i = 0; i < AREA; i++) pixels[i * 4 + 3] = soft[i];
+
+	if (tinted) withoutColour(pixels, core);
 
 	const found = boundsOf(edge, RENDER_PX, RENDER_PX) ?? bounds;
 	const width = Math.max(1, Math.round(frame.width * scale));

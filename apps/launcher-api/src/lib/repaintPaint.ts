@@ -37,6 +37,8 @@ export interface RepaintRegion {
 	/** Its picture's size, where the piece sits in it, and how much bigger than that it is kept. */
 	frame: { width: number; height: number; box: { x: number; y: number; w: number; h: number } };
 	scale: number;
+	/** Painted without a colour: the game gives it one while it plays. */
+	tinted?: true;
 }
 
 export interface RepaintPaint {

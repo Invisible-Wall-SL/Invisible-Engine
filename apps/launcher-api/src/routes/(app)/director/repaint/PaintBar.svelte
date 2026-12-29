@@ -14,6 +14,10 @@
 		/** How many picked elements can be painted now, and how many of the page still need it. */
 		picked: number;
 		onPage: number;
+		/** How many of every page still need it. */
+		onAll: number;
+		/** What the page shows that can't be painted. */
+		left: { reason: string; labels: string[] }[];
 		/** The page has pieces that were painted already. */
 		pageDone: boolean;
 		running?: RepaintBatch;
@@ -24,13 +28,15 @@
 		error: string;
 		disabled?: boolean;
 		onrecipe: (recipe: RepaintRecipe) => void;
-		onpaint: (what: 'picked' | 'page') => void;
+		onpaint: (what: 'picked' | 'page' | 'all') => void;
 	}
 	const {
 		recipe,
 		paid,
 		picked,
 		onPage,
+		onAll,
+		left,
 		pageDone,
 		running,
 		arrived,
@@ -45,7 +51,12 @@
 	const off = $derived(disabled || busy || running !== undefined);
 	const cost = (n: number) =>
 		recipe === 'gpt' ? ` · about $${(n * GPT_PICTURE_USD).toFixed(2)}` : '';
-	const pageCount = $derived(Math.min(onPage, MAX_PAINT_BATCH));
+	/** What one press paints of `n`, and its price. */
+	const batch = (n: number) => {
+		const now = Math.min(n, MAX_PAINT_BATCH);
+		return `(${now}${n > now ? ` of ${n}` : ''})${cost(now)}`;
+	};
+	const leftCount = $derived(left.reduce((sum, { labels }) => sum + labels.length, 0));
 </script>
 
 <section class="paint" aria-label="Paint">
@@ -85,11 +96,27 @@
 			</button>
 			<button type="button" disabled={off || !onPage} onclick={() => onpaint('page')}>
 				{onPage
-					? `Paint this page (${pageCount}${onPage > pageCount ? ` of ${onPage}` : ''})${cost(pageCount)}`
+					? `Paint this page ${batch(onPage)}`
 					: pageDone
 						? 'This page is painted'
 						: 'Nothing to paint on this page'}
 			</button>
+			{#if onAll > onPage}
+				<button type="button" disabled={off} onclick={() => onpaint('all')}>
+					Paint every page {batch(onAll)}
+				</button>
+			{/if}
+		</div>
+	{/if}
+	{#if leftCount}
+		<div class="left">
+			<span>{leftCount} on this page {leftCount === 1 ? 'stays as it is' : 'stay as they are'}</span
+			>
+			<InfoTip>
+				{#each left as { reason, labels } (reason)}
+					<p><b>{reason}</b> {labels.join(', ')}</p>
+				{/each}
+			</InfoTip>
 		</div>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -159,6 +186,16 @@
 	button:focus-visible {
 		outline: 2px solid #e8e8ee;
 		outline-offset: 1px;
+	}
+	.left {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		color: #b9b9c4;
+		font-size: 12px;
+	}
+	.left p {
+		margin: 0 0 6px;
 	}
 	.running {
 		display: grid;
