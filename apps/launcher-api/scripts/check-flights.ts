@@ -172,6 +172,13 @@ const AUTHORED = {
 		},
 	);
 	check(
+		'the flying amount round-trips as a boolean, an explicit off kept',
+		normalizeSymbolsDoc({
+			flights: { toTotal: { amount: true }, toCollector: { amount: false } },
+		}).flights,
+		{ toTotal: { amount: true }, toCollector: { amount: false } },
+	);
+	check(
 		'a head missing the asset its kind needs is dropped, the rest of the style kept',
 		normalizeSymbolsDoc({
 			flights: { toTotal: { head: { kind: 'sprite' }, stagger: 10 } },
@@ -332,6 +339,21 @@ rejects('a non-object block', { flights: 'toTotal' });
 	check(
 		'every flyTo resolves its style through it',
 		flights.includes('resolveFlightStyle(bakedFlights(), flight)'),
+		true,
+	);
+}
+
+{
+	const flights = read('apps/lines/src/game/flights.svelte.ts');
+	check(
+		'a flight draws its amount only when its kind turns it on',
+		flights.includes('style.amount && options.amount ? flightAmountText(options.amount.amount)'),
+		true,
+	);
+	const collect = read('apps/lines/src/game/holdAndWinFlights.ts');
+	check(
+		'a coin flying into the total win is given its amount',
+		collect.includes('amount: { amount: cell.amount, symbol: cell.symbol.name }'),
 		true,
 	);
 }

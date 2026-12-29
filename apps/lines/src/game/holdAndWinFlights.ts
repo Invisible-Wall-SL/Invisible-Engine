@@ -24,6 +24,9 @@ export const FLIGHT_ENHANCEMENT_BEAM = 'enhancementBeam';
  * 'total', index}` and then calls `onLand(index)` — `index` into the cells in that column order — so
  * the bar's count-up steps on impact.
  *
+ * Each head is given its coin's amount, which flies with it when the Symbols doc turns the `toTotal`
+ * amount on.
+ *
  * No avoidance: every coin on the board is leaving at once, so there is nothing left to bend around.
  * A slam compresses the volley (`flights.svelte.ts`), never skips it.
  */
@@ -36,6 +39,7 @@ export const flyCoinsToTotal = async (
 		order.map(async (cell, index) => {
 			await flyTo({ reel: cell.reel, row: cell.row }, FLIGHT_TARGET_TOTAL, FLIGHT_TO_TOTAL, {
 				index,
+				amount: { amount: cell.amount, symbol: cell.symbol.name },
 			});
 			onLand?.(index);
 		}),

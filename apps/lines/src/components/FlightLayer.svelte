@@ -6,7 +6,7 @@
 
 	import { bakedEffects, type BookVfxLayer } from '../editor-scenes';
 	import { boardStamp } from '../game/boardStamps.svelte';
-	import { coinLabelFor, coinLabelLookFor } from '../game/coinLabel';
+	import { coinLabelFor, coinLabelLookFor, flightAmountLook } from '../game/coinLabel';
 	import {
 		arrivalPlayed,
 		attachFlightLayer,
@@ -46,6 +46,10 @@
 	 * turned to the flight's heading when the kind aligns them (`trailAlign`), plus the kind's
 	 * `trailRotation`. The arrival effect plays ONCE at the target when the head lands, and the
 	 * flight stays mounted until it has played out.
+	 *
+	 * AMOUNTS (the kind's `amount`): the money a flight collects rides on its head in the coin label's
+	 * own style, upright, at the head's size. Every amount is drawn AFTER every flight, so no other
+	 * flight's trail or head covers a number.
 	 */
 
 	const app = getContextApp();
@@ -185,4 +189,15 @@
 			</Container>
 		{/if}
 	</Container>
+{/each}
+{#each stateFlights.list as flight (flight.id)}
+	{#if flight.phase === 'flying' && flight.amount}
+		<Container
+			x={flight.head.x}
+			y={flight.head.y}
+			scale={flight.scale * flight.size * flight.pose.scale}
+		>
+			<CoinLabel text={flight.amount.text} look={flightAmountLook(flight.amount.symbol)} />
+		</Container>
+	{/if}
 {/each}

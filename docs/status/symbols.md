@@ -200,6 +200,19 @@ or the effect is pruned as an orphan.
 
 ## Recent changes
 
+- 2026-12-29 — **Flights: the value amount can fly with the head.** `flights.<kind>.amount`
+  (boolean, off unless authored; resolved exact → `toMeter` family → off). The Hold and Win flights
+  that collect money hand `flyTo` what they collect (`FlyToOptions.amount`, book-event units + the
+  coin's symbol): a coin into a collector (the respin collect, the base game's instant collect and
+  collect-into-every-collector), and a coin into the total win (the feature end's tally and a swept
+  letters column, which flies each coin's share). `flyTo` keeps it only when the kind's style has
+  `amount` on, as text from `flightAmountText` (the coin label's cash format and the game's currency
+  rendering; a jackpot coin flies its money, not its tier). `FlightLayer` draws every amount in a
+  second pass after every flight, so no other flight's trail or head covers a number; it takes the
+  flight's `size` and depth scale and is gone when the head lands. `/symbols` → Flights offers
+  "Fly the value amount" on `toTotal` and `toCollector` (`FLIGHT_AMOUNT_KINDS`), and the preview
+  flies a sample amount. Schema, normalize, resolve, `check:flights` and the `flightStyle` fixture.
+
 - 2026-12-18 — **The win dim keeps instant-win symbols bright.** Owner: with "darken non-winning
   symbols" on, a base-game instant win (`coinInstantCollect`) paid beside a line win had its coins
   and special darkened, because the dim's lit set was only the line wins' cells.

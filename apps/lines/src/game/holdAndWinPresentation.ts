@@ -1192,7 +1192,7 @@ export const presentCollectStep = async ({
 	collectorLabel,
 	index,
 }: {
-	cell: HoldAndWinCell;
+	cell: HoldAndWinCellAmount;
 	collector: HoldAndWinCell;
 	step: CountStep;
 	collectorLabel: Tween<number>;
@@ -1208,7 +1208,7 @@ export const presentCollectStep = async ({
 		{ reel: cell.reel, row: cell.row },
 		{ reel: collector.reel, row: collector.row },
 		FLIGHT_TO_COLLECTOR,
-		{ index, stagger: 0 },
+		{ index, stagger: 0, amount: { amount: cell.amount, symbol: cell.symbol.name } },
 	).then(() => {
 		playCoinGatheredSound(cell.symbol.name, true);
 		return step.to > collectorLabel.target
@@ -1372,10 +1372,10 @@ export const presentColumnComplete = async (event: Beat<'columnComplete'>) => {
 	if (!event.cleared) return;
 	const jackpots = activeRespinRules()?.jackpots ?? [];
 	const order = [...event.cells].sort((a, b) => a.row - b.row);
-	const weights = order.map((cell) => {
-		const held = stateRespinBoard.held.find((h) => h.reel === cell.reel && h.row === cell.row);
-		return held ? cellWorth(held.symbol, jackpots) : 0;
-	});
+	const coins = order.map((cell) =>
+		stateRespinBoard.held.find((h) => h.reel === cell.reel && h.row === cell.row),
+	);
+	const weights = coins.map((held) => (held ? cellWorth(held.symbol, jackpots) : 0));
 	const start = stateBet.winBookEventAmount;
 	const shares = countSteps(0, event.amount, weights).map((leg) => Math.round(leg.to - leg.from));
 	const tally = tallyCountUp({ start, amounts: shares, banked: 0, total: event.amount });
@@ -1383,6 +1383,9 @@ export const presentColumnComplete = async (event: Beat<'columnComplete'>) => {
 		order.map(async (cell, index) => {
 			await flyTo({ reel: cell.reel, row: cell.row }, FLIGHT_TARGET_TOTAL, FLIGHT_TO_TOTAL, {
 				index,
+				...(coins[index]
+					? { amount: { amount: shares[index], symbol: coins[index].symbol.name } }
+					: {}),
 			});
 			stateBet.winBookEventAmount = tally.arrive(index);
 			eventEmitter.broadcast({
@@ -1443,7 +1446,7 @@ const collectIntoEveryCollector = async (
 						{ reel: cell.reel, row: cell.row },
 						{ reel: collector.reel, row: collector.row },
 						FLIGHT_TO_COLLECTOR,
-						{ index },
+						{ index, amount: { amount: cell.amount, symbol: cell.symbol.name } },
 					);
 					// One head per collector, but the coin is collected once: it sounds once.
 					if (!heard) playCoinGatheredSound(cell.symbol.name);
@@ -1507,7 +1510,7 @@ export const presentInstantCollect = async (event: Beat<'coinInstantCollect'>) =
 					{ reel: cell.reel, row: cell.row },
 					{ reel: special.reel, row: special.row },
 					FLIGHT_TO_COLLECTOR,
-					{ index },
+					{ index, amount: { amount: cell.amount, symbol: cell.symbol.name } },
 				);
 				playCoinGatheredSound(cell.symbol.name);
 				unlight();

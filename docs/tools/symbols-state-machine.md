@@ -1281,12 +1281,21 @@ Blank fields show what they will use in grey. **↺ Reset** clears the selected 
 and **B** (the target), and click a cell to mark or unmark it as showing a win (red). The dashed line
 is the route the game would take — planned by the same code the game flies with — and the head flies
 it over and over with your timing, head, size, tint, turn, 3D depth and trail — the pots token for
-a meter a pots overlay fills, the "+2" label for the respin counter — and plays the arrival effect
+a meter a pots overlay fills, the "+2" label for the respin counter, a sample amount when the kind
+flies its value amount — and plays the arrival effect
 at **B** as the head lands. The line under the board names the route (straight, a bend, or over),
 the flight time and the head, and says when the head follows the curve or flies with 3D depth. The
 built-in gold trail is drawn as an approximation.
 
-Stored as `flights: Record<kind, { head?, size?, headAlign?, headRotation?, depth?, trail?,
+**Fly the value amount** (shown for **Into the total win** and **Into a collector**) makes the
+amount each coin is worth fly with its head, drawn over every trail, so the player sees the number
+being collected. It is off until you turn it on, per flight kind, so one project can fly amounts
+into its collectors and not into the total win. The number uses the coin label's font, tint and cash
+format and the game's currency settings, follows the flight's **Size**, and disappears as the head
+lands. A jackpot coin flies the money it is worth, not its tier name. The preview flies a sample
+"1.50" while it is on.
+
+Stored as `flights: Record<kind, { head?, size?, headAlign?, headRotation?, depth?, amount?, trail?,
 trailAlign?, trailRotation?, arrival?, path?, speed?, minMs?, maxMs?, ease?, slowdown?, stagger? }>`; ships to
 the game like every other section (a head's art and the trail / arrival effects ship with it). The
 plan is in

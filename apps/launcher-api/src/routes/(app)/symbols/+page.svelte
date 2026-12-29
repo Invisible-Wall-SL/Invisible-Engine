@@ -19,6 +19,7 @@
 		jackpotArtKey,
 		jackpotArtKeyParts,
 		kindCapabilities,
+		FLIGHT_AMOUNT_KINDS,
 		meterFlightKey,
 		normalizeFlightHead,
 		parseScopedFrameRef,
@@ -1522,6 +1523,13 @@
 			: undefined,
 	);
 
+	/** This kind collects money, so its amount can fly with the head — or it carries the field
+	 *  already, and must stay clearable. */
+	const flightAmountOffered = $derived(
+		(FLIGHT_AMOUNT_KINDS as readonly string[]).includes(flightKey) ||
+			flightOwn.amount !== undefined,
+	);
+
 	/** Why the turn this kind asks for shows nothing on its current head (a draft one too), if it
 	 *  does not: the fields stay offered, so the author is told what would make them visible. */
 	const flightTurnNote = $derived.by(() => {
@@ -1640,6 +1648,14 @@
 			if (value === 'on') style.trailAlign = true;
 			else if (value === 'off') style.trailAlign = false;
 			else delete style.trailAlign;
+		});
+	}
+
+	function setFlightAmount(value: string): void {
+		patchFlight((style) => {
+			if (value === 'on') style.amount = true;
+			else if (value === 'off') style.amount = false;
+			else delete style.amount;
 		});
 	}
 
@@ -3853,6 +3869,25 @@
 									<p class="hint">{flightTurnNote}</p>
 								{/if}
 
+								{#if flightAmountOffered}
+									<div class="bv-fit">
+										<div class="field">
+											<span
+												class="label"
+												title="Fly the amount the coin is worth along with the head, drawn over the trail so the player reads the number being collected. It uses the coin label's font, tint and cash format, and follows the flight's size."
+												>Fly the value amount</span
+											>
+											<select
+												value={flagValue(flightOwn.amount)}
+												onchange={(e) => setFlightAmount(e.currentTarget.value)}
+											>
+												<option value="">Inherit ({flightInherited.amount ? 'on' : 'off'})</option>
+												<option value="on">On</option>
+												<option value="off">Off</option>
+											</select>
+										</div>
+									</div>
+								{/if}
 								<div class="bv-fit">
 									<div class="field fl-grow">
 										<span class="label">Trail</span>
@@ -4107,7 +4142,11 @@
 									style={flightResolved}
 									headArt={flightHeadArt}
 									token={!!flightToken}
-									label={flightKey === 'toCounter' ? '+2' : undefined}
+									label={flightKey === 'toCounter'
+										? '+2'
+										: flightResolved.amount && flightAmountOffered
+											? '1.50'
+											: undefined}
 								/>
 							{/snippet}
 							{#snippet about()}

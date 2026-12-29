@@ -830,6 +830,7 @@ const flightStyleSchema = z
 		headAlign: z.enum(FLIGHT_HEAD_ALIGNS).optional(),
 		headRotation: z.number().optional(),
 		depth: z.number().optional(),
+		amount: z.boolean().optional(),
 		trail: z
 			.object({ effectId: z.string().optional(), off: z.boolean().optional() })
 			.strict()
