@@ -101,14 +101,31 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-29 — **A client change moves the project's files** (D6 of the 2026-12-21 admin audit).
+  Pack Lab was created with no client and given one in Admin; only the column changed, so every tool
+  read an empty folder and the purge refused. `projectMove.ts` `moveProjectToClient` (Admin ›
+  Projects, now behind a confirmation, and the desktop sync): copies `<client>/<project>/` under the
+  key and deploy locks, re-basing the JSON as a duplicate does; changes the column and the rows that
+  carry the client (`perf_reports`, `perf_builds`, `info_shot_jobs`, `director_runs`); re-bases the
+  components in place; deletes only originals whose copy is of the bytes still there. Refused, with
+  nothing moved: the project is open in a tool (Postgres leases, and Atlas / Sheet Maker's in R2) or
+  rendering, another project of the client or a shared doc draws its files, or the target folder
+  already has files.
+  - **Purge** also takes the project's folder under another client, left by the old behaviour; a
+    folder that is no client's, or holds only `director/`, still refuses.
+  - **Not covered:** a publish that commits its pointer after its assemble writes it to the old
+    folder if the client changed in between; references from another client's project are not looked
+    for; a launcher restart between the column change and the delete leaves the originals (the
+    project works; components may still name them) and nothing resumes it.
+  - Guard: `check:project-move` (stand-in, or a migrated Postgres with `PROJECT_MOVE_DATABASE_URL`).
+    Also run once through the real Admin page against a local Postgres and S3 stand-in, not live.
 - 2026-12-21 — **Admin page actions audited** (PR-02;
   [report](../reports/2026-12-21-admin-actions.md)). Gates, owner-only actions and the audit log
   are sound; five items fixed: a game card's URL is https or refused (Create game, Set URL);
   Delete client is refused while the client has a project, deleted ones too (this closes the
   `deleteClient` gap noted on 2026-10-07); an admin gets an expiry date only while another admin
   has none; a pod id is letters, digits, `-` and `_`, refused on save, dropped on read, and quoted
-  in every RunPod call; a tool key must be an own key of `TOOLS`. Left: moving a project to
-  another client still moves no file (D6, owner decision); the last-admin guard is not atomic
+  in every RunPod call; a tool key must be an own key of `TOOLS`. Left: D6 (done 2026-12-29); the last-admin guard is not atomic
   (D7); an unknown user id is answered as done (D8). `check:admin-guards`.
 - 2026-12-21 — **Pipeline Changes, merge runs and fix runs audited** (PR-02;
   [report](../reports/2026-12-21-pipeline-changes-and-runs.md)). Sound; four low items fixed:

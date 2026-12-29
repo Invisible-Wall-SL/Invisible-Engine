@@ -70,6 +70,11 @@ export function withDeployWrite<T>(projectKey: string, work: () => Promise<T>): 
 	return projectDeployLock(projectKey, () => assembleSlot(work));
 }
 
+/** The project's lock alone, for work that must exclude its assembles but is not one itself. */
+export function withDeployLock<T>(projectKey: string, work: () => Promise<T>): Promise<T> {
+	return projectDeployLock(projectKey, work);
+}
+
 /**
  * How long a bundle may be served, measured from when its data was READ.
  *

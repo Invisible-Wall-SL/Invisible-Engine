@@ -10,7 +10,8 @@
 
 import { eq, ne } from 'drizzle-orm';
 import { getDb } from './db';
-import { projects } from './db/schema';
+import { clients, projects } from './db/schema';
+import { UNASSIGNED_CLIENT, r2Slug } from './projectPaths';
 import { collidingProjectKeys, projectR2Roots, projectSlug } from './projectRoots';
 import { deleteObjects, listAllKeys, listAllObjects, listObjects } from './r2';
 
@@ -62,16 +63,47 @@ export async function findPrefixCollisions(
 }
 
 /**
+ * What a purge of this project deletes, and what makes it refuse. A same-named folder under another
+ * CLIENT (or `unassigned`) is this project's too, left by a client change from before those moved the
+ * files (`projectMove.ts`): any other project with that folder name shares `editor/<project>/` as
+ * well, so it is already a collision. One under anything that is not a client (`_shared/`,
+ * `test_server/`, a client since deleted) is not known to be the project's, and still refuses; so
+ * does one holding only `director/`, which may be the mockups of a key not made into a project yet.
+ */
+async function purgeScope(
+	projectKey: string,
+	clientKey: string | null,
+): Promise<{ roots: string[]; collidesWith: string[]; strayPrefixes: string[] }> {
+	const own = projectR2Roots(clientKey, projectKey);
+	const [collidesWith, stray, clientRows] = await Promise.all([
+		findPrefixCollisions(projectKey, clientKey),
+		findStrayProjectPrefixes(projectKey, own),
+		getDb().select({ key: clients.key }).from(clients),
+	]);
+	const clientFolders = new Set([UNASSIGNED_CLIENT, ...clientRows.map((c) => r2Slug(c.key))]);
+	const leftBehind: string[] = [];
+	for (const prefix of stray) {
+		if (!clientFolders.has(prefix.split('/')[0])) continue;
+		const { keys, prefixes } = await listObjects(prefix);
+		if (keys.length || prefixes.some((p) => p !== `${prefix}director/`)) leftBehind.push(prefix);
+	}
+	return {
+		roots: [...own, ...leftBehind],
+		collidesWith,
+		strayPrefixes: stray.filter((prefix) => !leftBehind.includes(prefix)),
+	};
+}
+
+/**
  * Prefixes shaped `<anyClient>/<projectSlug>/` that hold objects but are NOT among the
  * roots we are about to delete.
  *
- * The case this exists for: `assignProjectToClient` only updates a DB column — it never
- * moves R2 objects — and `projects.client_key` is `ON DELETE SET NULL`, which fires on
- * tombstoned rows too. So a project created under client `a` and later re-assigned to
- * `b` (or whose client row was deleted) has its data at `a/<slug>/` while its roots now
- * say `b/<slug>/`. Purging would delete an empty prefix, hard-delete the row, and strand
- * the real data forever with no row left to purge it from — precisely the failure this
- * whole feature was built to stop. So we refuse instead.
+ * The case this exists for: until 2026-12-29 a client change only updated a DB column, and
+ * `projects.client_key` is `ON DELETE SET NULL`, which fires on tombstoned rows too. So a
+ * project created under client `a` and later re-assigned to `b` (or whose client row was
+ * deleted) has its data at `a/<slug>/` while its roots now say `b/<slug>/`. Purging only
+ * those would hard-delete the row and strand the real data forever with no row left to
+ * purge it from. {@link purgeScope} decides which of these the purge takes and which refuse it.
  */
 export async function findStrayProjectPrefixes(
 	projectKey: string,
@@ -102,7 +134,7 @@ export async function purgeFootprint(projectKey: string): Promise<PurgeFootprint
 	const clientKey = await clientKeyFor(projectKey);
 	if (clientKey === undefined) throw new PurgeUnsafeError(projectKey, 'Unknown project.');
 
-	const roots = projectR2Roots(clientKey, projectKey);
+	const { roots, collidesWith, strayPrefixes } = await purgeScope(projectKey, clientKey);
 	let objects = 0;
 	let bytes = 0;
 	for (const root of roots) {
@@ -115,8 +147,8 @@ export async function purgeFootprint(projectKey: string): Promise<PurgeFootprint
 		roots,
 		objects,
 		bytes,
-		collidesWith: await findPrefixCollisions(projectKey, clientKey),
-		strayPrefixes: await findStrayProjectPrefixes(projectKey, roots),
+		collidesWith,
+		strayPrefixes,
 	};
 }
 
@@ -135,16 +167,18 @@ export interface PurgeResult {
  * deleted, so the guard cannot check one set of keys while the delete removes another.
  *
  * `deleteObjects` already batches at R2's 1000-key limit and `listAllKeys` paginates, so
- * ~2,500 objects is 3 delete requests. Listing completes for BOTH roots before anything
+ * ~2,500 objects is 3 delete requests. Listing completes for EVERY root before anything
  * is deleted, so a listing failure cannot leave a half-purged project.
  */
 export async function purgeProjectR2(projectKey: string): Promise<PurgeResult> {
 	const clientKey = await clientKeyFor(projectKey);
 	if (clientKey === undefined) throw new PurgeUnsafeError(projectKey, 'Unknown project.');
 
-	const roots = projectR2Roots(clientKey, projectKey);
-
-	const collisions = await findPrefixCollisions(projectKey, clientKey);
+	const {
+		roots,
+		collidesWith: collisions,
+		strayPrefixes: stray,
+	} = await purgeScope(projectKey, clientKey);
 	if (collisions.length > 0) {
 		throw new PurgeUnsafeError(
 			projectKey,
@@ -154,14 +188,13 @@ export async function purgeProjectR2(projectKey: string): Promise<PurgeResult> {
 		);
 	}
 
-	const stray = await findStrayProjectPrefixes(projectKey, roots);
 	if (stray.length > 0) {
 		throw new PurgeUnsafeError(
 			projectKey,
 			`Refusing to purge "${projectKey}": it also has data at ${stray.join(', ')}, which is ` +
-				'outside the folders this purge would delete (the project was most likely moved to ' +
-				'another client after those files were written). Purging now would strand them with ' +
-				'no project left to delete them from. Move or delete them with the FTP Browser first.',
+				"which is not known to be this project's. Purging now " +
+				'would leave them with no project to delete them from. Move or delete them with the ' +
+				'FTP Browser first.',
 		);
 	}
 
