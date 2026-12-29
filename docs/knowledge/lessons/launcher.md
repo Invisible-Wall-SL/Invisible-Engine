@@ -5,6 +5,15 @@ Current state lives in [status/launcher.md](../../status/launcher.md); this file
 traps. Localization, FTP Browser, Font Maker and Bug Reports have their own status files under
 `docs/status/`. Publish and runtime traps are in [game-maker.md](game-maker.md).
 
+### A project opened empty after its client was changed
+
+- **Symptom:** a new project was empty in every tool, and its purge was refused.
+- **Cause:** a project's files live under `<client>/<project>/`, and the client change updated only
+  the database column.
+- **Fix:** `moveProjectToClient` (`projectMove.ts`), never `assignProjectToClient` alone.
+- **Guard:** `check:project-move`.
+- **PR:** pending (2026-12-29) · source: `docs/status/launcher.md`
+
 ### An admin action took a typed value as sent
 
 - **Symptom:** found by reading: a game card took a `javascript:` link, a pod id took a quote.
@@ -267,16 +276,6 @@ traps. Localization, FTP Browser, Font Maker and Bug Reports have their own stat
 - **Guard:** the sanitiser in `<BitmapText>`; no tool warning yet (win-text open item 2).
 - **PR:** not recorded · source: `docs/status/font-maker.md`, `docs/status/win-text.md`
 
-### A type error ships green
-
-- **Symptom:** author component params were silently stripped, twice, with a green build.
-- **Cause:** `pnpm --filter launcher-api build` is a bare `vite build` (strips types, checks
-  nothing); a hand-copied allowlist drifted from its type.
-- **Fix:** derive runtime lists from one exported value (`COMPONENT_PARAM_KINDS`); prove contracts
-  in a Node fixture over the real modules.
-- **Guard:** `check:undefined-names`, `pnpm lint`, the `check:svelte` ratchet: part of it, not all.
-- **PR:** not recorded (2026-07-17) · source: `apps/launcher-api/CLAUDE.md`
-
 ### A real 404 or 401 reads as a CORS error
 
 - **Symptom:** the browser reports "No Access-Control-Allow-Origin" for a game asset.
@@ -297,4 +296,5 @@ traps. Localization, FTP Browser, Font Maker and Bug Reports have their own stat
 A schema change that 500s every signed-in route (`db:push` on prod) lives in
 [infra.md](infra.md#prod-500s-after-a-migration-because-of-db-push). The Rigger or Rig Viewer
 running old code after a change is now a rule in `apps/launcher-api/CLAUDE.md` (rebuild the
-vendored bundle in the same change), held by `check:vendored-bundles`.
+vendored bundle in the same change), held by `check:vendored-bundles`. So is a type error that
+ships green, because `build` checks no types (2026-07-17).

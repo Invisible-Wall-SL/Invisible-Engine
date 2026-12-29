@@ -70,6 +70,7 @@ import {
 	setProjectGameType,
 	softDeleteProject,
 } from '$lib/server/projects';
+import { ProjectMoveError, moveProjectToClient, projectMoveMessage } from '$lib/server/projectMove';
 import { PurgeUnsafeError, purgeProjectR2 } from '$lib/server/projectPurge';
 import { ProjectFolderTakenError, UNASSIGNED_CLIENT } from '$lib/server/projectPaths';
 import { selectableGameKinds } from '$lib/server/gameKinds';
@@ -86,7 +87,6 @@ import {
 } from '$lib/server/testServerManifest';
 import { postTestServerRefresh } from '$lib/server/testServerRefresh';
 import {
-	assignProjectToClient,
 	clientAccessFor,
 	clientExists,
 	clientProjectKeys,
@@ -1016,12 +1016,12 @@ export const actions = withAdminGuards({
 		}
 
 		try {
-			await assignProjectToClient(projectKey, clientKey);
+			const result = await moveProjectToClient(projectKey, clientKey);
+			return { action: 'assignProjectClient', ok: projectMoveMessage(projectKey, result) };
 		} catch (e) {
-			if (!(e instanceof ProjectFolderTakenError)) throw e;
+			if (!(e instanceof ProjectFolderTakenError || e instanceof ProjectMoveError)) throw e;
 			return fail(400, { action: 'assignProjectClient', error: e.message });
 		}
-		return { action: 'assignProjectClient', ok: 'Project client updated.' };
 	},
 
 	setClientAccess: async ({ request, locals }) => {

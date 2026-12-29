@@ -200,6 +200,7 @@
 		"check:add-bonus-mode": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-add-bonus-mode.ts",
 		"check:bonus-import": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-bonus-import.ts",
 		"check:cost-import": "tsx --tsconfig tsconfig.scripts.json scripts/check-cost-import.ts",
+		"check:project-move": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-project-move.ts",
 		"check:project-duplicate": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-project-duplicate.ts",
 		"check:character-clips": "tsx --tsconfig tsconfig.scripts.json scripts/check-character-clips.ts",
 		"check:salmons-export": "tsx --tsconfig tsconfig.scripts.json scripts/check-salmons-export.ts",

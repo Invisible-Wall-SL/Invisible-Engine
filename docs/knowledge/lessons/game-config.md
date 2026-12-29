@@ -9,7 +9,7 @@ Math that belongs to one game type stays in its family file, not here: the buy c
 [ways](../families/ways.md)), a ways grid that never reached the mock and the desktop build read
 under its game key ([ways](../families/ways.md)), Hold and Win role symbols
 ([hold-and-win](../families/hold-and-win.md)). A type error that ships green (the launcher build is
-not a type-check): [launcher.md](launcher.md#a-type-error-ships-green).
+not a type-check): [launcher.md](../../../apps/launcher-api/CLAUDE.md).
 
 ### ＋ Variant on a zone art row did nothing
 - **Symptom:** in Zone art, ＋ Variant (and Scale, and the bin) on a family that already had a

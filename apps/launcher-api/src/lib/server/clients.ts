@@ -3,7 +3,7 @@ import { getDb } from './db';
 import { clients, projects, userClientAccess } from './db/schema';
 import type { Client } from './db/schema';
 import { mayTargetClient } from '$lib/accessRules';
-import { withProjectKeyLock } from './projectKeyLock';
+import { withProjectKeyLock, type LockTx } from './projectKeyLock';
 import { ProjectFolderTakenError, UNASSIGNED_CLIENT, r2Slug } from './projectPaths';
 import { projectInFolder } from './projects';
 import type { Role } from '$lib/roles';
@@ -57,11 +57,14 @@ export async function deleteClient(key: string): Promise<void> {
  * Assign (or clear, with `null`) a project's owning client. Holding the key's folder lock, like
  * `createProject`: throws {@link ProjectFolderTakenError} when another project, live or deleted,
  * already holds the key's R2 folder under the target client (`my_game` moved beside `my-game`).
- * Only the column changes; no R2 data moves.
+ * Only the column changes: every tool then reads the new client's folder, so a caller moving a
+ * project that has files goes through `moveProjectToClient` (`projectMove.ts`), whose `beforeAssign`
+ * copies them there first, under the lock. If it throws, the column stays.
  */
 export async function assignProjectToClient(
 	projectKey: string,
 	clientKey: string | null,
+	beforeAssign?: (tx: LockTx) => Promise<void>,
 ): Promise<void> {
 	await withProjectKeyLock(projectKey, async (tx) => {
 		const holder = await projectInFolder(r2Slug(projectKey), {
@@ -69,6 +72,7 @@ export async function assignProjectToClient(
 			db: tx,
 		});
 		if (holder && holder !== projectKey) throw new ProjectFolderTakenError(projectKey, holder);
+		await beforeAssign?.(tx);
 		await tx.update(projects).set({ clientKey }).where(eq(projects.key, projectKey));
 	});
 }

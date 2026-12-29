@@ -123,7 +123,7 @@ export class DuplicateTooLargeError extends Error {
 }
 
 /** The `editor/<projectKey>/` root — components + component defaults, keyed by project alone. */
-const componentRoot = (projectKey: string) => `editor/${r2Slug(projectKey)}/`;
+export const componentRoot = (projectKey: string) => `editor/${r2Slug(projectKey)}/`;
 
 /**
  * Every source→destination key pair the copy will write.

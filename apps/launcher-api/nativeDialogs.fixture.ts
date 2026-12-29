@@ -173,9 +173,9 @@ const adminSource = readFileSync(
 	'utf8',
 );
 check(
-	'admin still drives ConfirmDialog directly (four: project delete, purge, pod migrate, re-link)',
+	'admin still drives ConfirmDialog directly (five: project delete, client move, purge, pod migrate, re-link)',
 	[...adminSource.matchAll(/<ConfirmDialog\b/g)].length,
-	4,
+	5,
 );
 
 console.log(`\n${failures === 0 ? 'ALL OK' : `${failures} FAILURE(S)`}`);
