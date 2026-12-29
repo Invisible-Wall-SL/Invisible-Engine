@@ -416,6 +416,8 @@ const ENGINE_READS: Record<(typeof PACK_ENGINE_KEYS)[number], () => unknown> = {
 	cardsLeftValue: () => total(cardsLeft()),
 	wonPackCount: () => statePacks.wonPacks.length,
 	collectionCount: () => statePacks.collection.length,
+	inspectedCard: () => statePacks.inspected,
+	turbo: () => stateBet.isTurbo,
 };
 
 /** mulberry32: the demo's draws from a pinned seed. */
@@ -493,6 +495,7 @@ export function startPacks(): () => void {
 			d.sell(cardIndex(payload.card));
 			tellFates();
 		},
+		sellCollected: (payload) => void d.sellCollected(cardIndex(payload.card)),
 		inspectCard: (payload) => d.inspect(payload.card === undefined ? -1 : Number(payload.card)),
 		arrangeCards: (payload) => {
 			const read = (across: unknown, down: unknown, unset?: Room): Room => ({
@@ -593,6 +596,7 @@ export function startPacks(): () => void {
 				packsOpened: `${statePacks.packsOpened}`,
 				cardCount: `${statePacks.collection.length}`,
 				wonCount: `${statePacks.wonPacks.length}`,
+				soldFor: money(statePacks.soldFor),
 				balance: money(statePacks.balance),
 			}),
 		),

@@ -111,6 +111,8 @@ export type PackDriverState = {
 	collection: PackCardView[];
 	/** The collected card the player is looking at closely, by place; -1 for none. */
 	inspected: number;
+	/** What the last sale came to. */
+	soldFor: number;
 	/** This session's: what the packs cost, and how many were opened. */
 	spent: number;
 	packsOpened: number;
@@ -138,6 +140,7 @@ export const initialPackDriverState = (): PackDriverState => ({
 	wonPacks: [],
 	collection: [],
 	inspected: -1,
+	soldFor: 0,
 	spent: 0,
 	packsOpened: 0,
 });
@@ -236,6 +239,13 @@ export function createPackDriver({
 		return false;
 	};
 
+	/** `count` cards leave the player for `value`. */
+	const pay = (count: number, value: number): void => {
+		state.balance = add(state.balance, value);
+		state.soldFor = value;
+		signal('cardsSold', { count, value });
+	};
+
 	/** Keep or sell the card at `index`, or every undecided card when there is none. */
 	const settle = (fate: 'kept' | 'sold', index?: number): number => {
 		const due = state.cards.filter(
@@ -244,10 +254,12 @@ export function createPackDriver({
 		if (!due.length) return 0;
 		const settled = due.map((c): PackCardView => ({ ...c, fate }));
 		state.cards = state.cards.map((c) => settled.find((s) => s.index === c.index) ?? c);
-		if (fate === 'kept') state.collection = [...state.collection, ...settled];
 		const value = due.reduce((sum, c) => add(sum, c.value), 0);
-		if (fate === 'sold') state.balance = add(state.balance, value);
-		signal(fate === 'kept' ? 'cardsKept' : 'cardsSold', { count: due.length, value });
+		if (fate === 'sold') pay(due.length, value);
+		else {
+			state.collection = [...state.collection, ...settled];
+			signal('cardsKept', { count: due.length, value });
+		}
 		return due.length;
 	};
 
@@ -383,6 +395,18 @@ export function createPackDriver({
 		/** Look at one card of the collection closely, or at none (-1). */
 		inspect(place: number): void {
 			state.inspected = state.collection[place] ? place : -1;
+		},
+		/** Sell the card at `place` of the collection, or all of it when there is none. */
+		sellCollected(place?: number): number {
+			const sold = state.collection.filter((_card, i) => place === undefined || i === place);
+			if (!sold.length) return 0;
+			state.collection = state.collection.filter((card) => !sold.includes(card));
+			state.inspected = -1;
+			pay(
+				sold.length,
+				sold.reduce((sum, card) => add(sum, card.value), 0),
+			);
+			return sold.length;
 		},
 		/** Take the won pack `id` in hand, or the oldest one when `id` is empty. */
 		takeWon(id = ''): Promise<boolean> {

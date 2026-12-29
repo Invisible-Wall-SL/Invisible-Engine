@@ -530,7 +530,8 @@ has no family control at all. Three more families exist
   - **Cards**: the cards demo play deals, until the game server's own do. Each has its name, its
     **picture** (a frame of one of the project's sheets) and its **rarity** (**Any rarity** lets it come
     at every one). Unfold a card for what a collector reads on it: **Card game**, **Set**, **Number**,
-    **Year**, **Language**, **Finish**, **Condition** and **Artist**. A detail left empty is not shown in
+    **Year**, **Language**, **Finish**, **Condition**, **Grade** (as its grader
+    writes it, `PSA 10`) and **Artist**. A detail left empty is not shown in
     the game. A card's price is not set here: each opening decides what it is worth. The plus adds a
     card of the same card game, set, year and language as the last one; the bin removes one.
   - A name or number left empty or given a value that cannot be used (a price of 0) keeps what it had.

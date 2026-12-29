@@ -1227,7 +1227,8 @@ pack too). `card`, `cards`, `cardPack` and `cardsPack` also fix how many cards.
 **Actions in the opening:** `openPack`, `seeCard {card}` (this card has now been shown), `keepCards
 {card}` and `sellCards {card}` (empty for every card not chosen yet), `focusCard {card}` (look at one
 closely; `by` moves to the next, all empty closes it) and `inspectCard {card}`, the same for the
-collection. `arrangeCards {across, acrossPortrait, down, downPortrait, largest}` says how many cards
+collection. `sellCollected {card}` sells the card at that place of the collection (`$engine.inspectedCard`
+is the one looked at), or all of it when empty. `arrangeCards {across, acrossPortrait, down, downPortrait, largest}` says how many cards
 stand side by side and in how many lines before you loop them; more than fit stand smaller.
 
 `showCard {instance, card, size}` and `showPack {instance, pack}` give a component you spawned that
@@ -1237,7 +1238,10 @@ and `glowAmount` for a card; `title`, `description`, `price`, `packImage` and `l
 `lightPack {instance, card, step}` makes a spawned pack glow from inside in that card's rarity colour,
 or in the colour of one step of its climb; the pack keeps its own look.
 A card also gives what a collector reads: `game`, `set`, `number`, `year`, `language`, `finish`,
-`condition` and `artist`, each with a `<name>Known` that is 1 when the card has it, so a line can hide.
+`condition`, `grade` and `artist`, each with a `<name>Known` that is 1 when the card has it, so a line can hide.
+
+**Turbo:** `$engine.turbo` is true while the player has it on. The starter's flow branches on it as a
+pack is bought: it opens the pack at once and shows all its cards, with nothing to slice.
 
 **Lists for a For Each:** `$engine.cards`, `$engine.cardsBestLast` (the same, the best rarity last),
 `$engine.cardsByValue` (from the highest value down), `$engine.wonPacks`, `$engine.shelf`. Each card has `steps`, the rarities it climbs from the lowest to

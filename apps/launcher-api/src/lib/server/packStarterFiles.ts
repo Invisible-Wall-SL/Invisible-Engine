@@ -42,15 +42,22 @@ const PRINTED = { game: 'Magic: The Gathering', set: 'Secret Lair Drop', year: '
 /** The demo's cards, each dealt at any rarity: what the packs of a new project hold until its author
  *  lists their own in Game Config. */
 const CARDS: PackCardDef[] = [
-	{ id: 'duncan-idaho', name: 'Duncan Idaho, Desert Envoy', language: 'English' },
+	{ id: 'duncan-idaho', name: 'Duncan Idaho, Desert Envoy', language: 'English', grade: 'PSA 9' },
 	{
 		id: 'ornithopter',
 		name: 'Ornithopter',
 		number: '7212',
 		language: 'English',
+		grade: 'PSA 10',
 		artist: 'Owen Freeman',
 	},
-	{ id: 'tidal-barracuda', name: 'Tidal Barracuda', language: 'English', artist: 'Lazygawd' },
+	{
+		id: 'tidal-barracuda',
+		name: 'Tidal Barracuda',
+		language: 'English',
+		grade: 'PSA 8',
+		artist: 'Lazygawd',
+	},
 ].map((card) => ({ ...PRINTED, ...card, image: `pack_cards::${card.id}` }));
 
 /** What a new pack project's Game Config starts from: the kind's default, with cards to deal. */

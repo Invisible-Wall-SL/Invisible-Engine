@@ -757,7 +757,13 @@ export const actions = withAdminGuards({
 		}
 		const clientKey = await clientKeyOf(key);
 		const { gameType, replaced } = await scaffoldProject(clientKey, key);
-		return { action: 'rescaffoldProject', ok: rescaffoldMessage(key, gameType, replaced) };
+		const done = rescaffoldMessage(key, gameType, replaced);
+		if (gameType !== 'pack') return { action: 'rescaffoldProject', ok: done };
+		// Loaded only for a pack project: its starter is large.
+		const { starterUpdateMessage, updatePackStarter } =
+			await import('$lib/server/packStarterUpdate');
+		const update = starterUpdateMessage(await updatePackStarter(clientKey, key));
+		return { action: 'rescaffoldProject', ok: [done, update].filter(Boolean).join(' ') };
 	},
 
 	renameProject: async ({ request, locals }) => {

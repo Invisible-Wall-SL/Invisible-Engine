@@ -158,7 +158,7 @@ check(
 	],
 );
 const face = [...pack.pieces.values()].find((p) => p.label === 'Button · Face')!;
-check('a shared part is one piece, however often it is placed', face.uses, 6);
+check('a shared part is one piece, however often it is placed', face.uses, 8);
 check(
 	'a click on a placed button reaches its face',
 	[...pack.reach].some(([node, refs]) => node.startsWith('screen:') && refs.includes(face.ref)),

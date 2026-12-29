@@ -331,6 +331,18 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 		category: 'effect',
 	},
 	{
+		name: 'sellCollected',
+		params: [
+			{
+				name: 'card',
+				type: INT,
+				optional: true,
+				description: "The card's place in the collection; unset for every card in it.",
+			},
+		],
+		category: 'command',
+	},
+	{
 		name: 'showPack',
 		params: [
 			{ name: 'instance', type: INSTANCE, description: 'The spawned component that shows it.' },
@@ -422,6 +434,12 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
 		{ name: 'cardsLeftValue', type: FLOAT, description: 'What those cards are worth.' },
 		{ name: 'wonPackCount', type: INT, description: 'Packs won and not opened yet.' },
 		{ name: 'collectionCount', type: INT, description: 'Cards in the collection.' },
+		{
+			name: 'inspectedCard',
+			type: INT,
+			description: 'The collected card looked at closely, by its place; -1 for none.',
+		},
+		{ name: 'turbo', type: BOOL, description: 'Whether the player has turbo on.' },
 	],
 }))();
 
@@ -441,4 +459,6 @@ export const PACK_ENGINE_KEYS = [
 	'cardsLeftValue',
 	'wonPackCount',
 	'collectionCount',
+	'inspectedCard',
+	'turbo',
 ] as const;
