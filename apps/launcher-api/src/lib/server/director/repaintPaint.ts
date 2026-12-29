@@ -12,7 +12,6 @@ import {
 	repaintElements,
 	stateOf,
 	tooThin,
-	type RepaintDoc,
 	type RepaintElement,
 	type RepaintModel,
 	type RepaintPiece,
