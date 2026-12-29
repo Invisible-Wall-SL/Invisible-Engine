@@ -1,5 +1,6 @@
 import {
 	COLLECTOR_ROLL_MIN_FACTOR,
+	DEFAULT_ENHANCEMENT_VALUES,
 	configSectionsOf,
 	gameTypeForMode,
 	migrateLegacyBonus,
@@ -228,10 +229,21 @@ export const setOpenStagger = (rules: HoldAndWinGame, ms: number): void => {
 };
 
 /** Mark a respin mode as one whose server draws enhancements, in place. Only `true` is stored, so
- *  turning it off leaves the rules as a project that never had it saved them. */
+ *  turning it off leaves the rules as a project that never had it saved them (its Boost and
+ *  Multiply values go with it). */
 export const setEnhancements = (rules: HoldAndWinGame, on: boolean): void => {
 	if (on) rules.enhancements = true;
-	else delete rules.enhancements;
+	else {
+		delete rules.enhancements;
+		delete rules.enhancementValues;
+	}
+};
+
+/** List a respin mode's Boost and Multiply values (starting from the default stops) or stop listing
+ *  them, in place. Off deletes the key, so the rules read as a project that never listed any. */
+export const setEnhancementValues = (rules: HoldAndWinGame, on: boolean): void => {
+	if (on) rules.enhancementValues = structuredClone(DEFAULT_ENHANCEMENT_VALUES);
+	else delete rules.enhancementValues;
 };
 
 /** The stops a collector roll starts with when it is switched on: a blank, two adds and ×2 to ×5. */

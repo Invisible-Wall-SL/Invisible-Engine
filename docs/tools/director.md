@@ -420,6 +420,17 @@ and **Undo on the game…** takes it off again
    say otherwise. A repaint holds up to 24 pictures. The bin on a picture removes it, from here or from an
    element's own style: elements that used it follow the main style again, and art that is already
    painted stays.
+   - **Concept board** (right, on top) lists the sections of this game's
+     [concept board](concept-board.md#a-section-as-the-guide-for-a-repaint) that are marked for
+     Repaint, with their pictures. **Bring in … new pictures** copies them in as style pictures after
+     the same tick, once for all of them. The leading picture of **Overall look** becomes the main
+     style and that of **UI and buttons** the UI style, unless you chose another picture there by
+     hand. A picture with a green edge is already in. When the board changes, the button counts what
+     is new.
+   - **UI style** (right) is the picture buttons, panels and frames follow instead of the main style.
+     Click the chosen one again and they follow the main style. Every piece a repaint can paint today
+     is one of these, so with a UI style set the main style is what fonts are matched to and what
+     stands in when the UI style is removed.
 4. **Main fonts** (right) gives the game's words a font that fits the style. **Match fonts to the style
    picture** has Claude look at the picture and offer up to four fonts for **Titles and numbers** and
    four for **Small text**, with a colour, outline and shadow taken from it. **More fonts** lists the
@@ -427,7 +438,7 @@ and **Undo on the game…** takes it off again
    it, on the copy. **As it is** goes back to the game's font. Clear **Use its colours too** to change
    only the letters. Select a text on the page to give it its **Own font**, matched to another picture
    if you like, or to **Leave it as it is**.
-5. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
+5. **Element** (right) is what you selected: **Main style** (**UI style** when one is set), **Own style** with its own picture, or
    **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
    together. Clear **Change all … look-alikes together** to style one by itself.
 6. **Image AI** picks the model for the whole game.

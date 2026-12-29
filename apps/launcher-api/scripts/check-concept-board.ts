@@ -7,6 +7,7 @@
  *  2. MERGE: a save that lost its compare-and-swap keeps both people's work, item by item.
  *  3. FILES: only picture types are taken, and a sent picture's name is path-safe and unique.
  *  4. VIEW: zoom keeps the point under the pointer, and Fit shows the whole board.
+ *  5. LOOKS: a section marked for a repaint gives its pictures, the agreed ones first.
  *
  * Runs the real module. What it cannot prove is the page: dragging, uploads and the autosave are
  * browser behaviour (`docs/status/concept-board.md`).
@@ -259,6 +260,77 @@ console.log('4. view');
 			B.sectionHolds(section, { id: 'b', x: 80, y: 80, w: 60, h: 60, z: 0 }),
 		],
 		[true, false],
+	);
+}
+
+console.log('5. looks for a repaint');
+{
+	const sec = (id: string, over: Record<string, unknown> = {}) => ({
+		id,
+		type: 'section',
+		x: 0,
+		y: 0,
+		w: 1000,
+		h: 400,
+		z: 0,
+		title: id,
+		color: 'blue',
+		...over,
+	});
+	const pic = (n: number, over: Record<string, unknown> = {}) => {
+		const id = `bbbbbbbb000${n}`;
+		return image({ id, file: `${id}.png`, w: 100, h: 100, y: 50, x: n * 120, ...over });
+	};
+	const marked = board(sec('uuuuuuuu0001', { look: 'ui' }));
+	eq('a section keeps the look it is marked with', (marked.items[0] as B.BoardSection).look, 'ui');
+	eq(
+		'an unknown look is dropped, and an unmarked section has no key for one',
+		[sec('uuuuuuuu0001', { look: 'nope' }), sec('uuuuuuuu0001')].map((s) =>
+			Object.hasOwn(board(s).items[0], 'look'),
+		),
+		[false, false],
+	);
+	const names = (doc: B.BoardDoc) =>
+		B.boardLooks(doc).map((g) => [g.look, g.section.title, g.pictures.map((p) => p.id.slice(-1))]);
+	eq(
+		'marked sections come by look, each with the pictures on it, nearest the corner first',
+		names(
+			board(
+				sec('cccccccc0001', { look: 'card', y: 2000 }),
+				sec('uuuuuuuu0001', { look: 'ui' }),
+				sec('nnnnnnnn0001', { y: 1000 }),
+				sec('mmmmmmmm0001', { look: 'main', y: 3000 }),
+				pic(3),
+				pic(1),
+				pic(2, { y: 1050 }),
+				pic(4, { y: 3050 }),
+				note('dddddddd0001', { x: 10, y: 10 }),
+			),
+		),
+		[
+			['main', 'mmmmmmmm0001', ['4']],
+			['ui', 'uuuuuuuu0001', ['1', '3']],
+			['card', 'cccccccc0001', []],
+		],
+	);
+	eq(
+		'where some are approved, only those are the look',
+		names(board(sec('uuuuuuuu0001', { look: 'ui' }), pic(1), pic(2, { approved: true }), pic(3))),
+		[['ui', 'uuuuuuuu0001', ['2']]],
+	);
+	eq(
+		'a picture on two marked sections belongs to the first, and a section gives six at most',
+		names(
+			board(
+				sec('mmmmmmmm0001', { look: 'main' }),
+				sec('uuuuuuuu0001', { look: 'ui' }),
+				...[1, 2, 3, 4, 5, 6, 7].map((n) => pic(n)),
+			),
+		),
+		[
+			['main', 'mmmmmmmm0001', ['1', '2', '3', '4', '5', '6']],
+			['ui', 'uuuuuuuu0001', ['7']],
+		],
 	);
 }
 

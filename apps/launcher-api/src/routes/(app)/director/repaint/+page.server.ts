@@ -8,6 +8,7 @@ import {
 	listComponentDefaults,
 } from '$lib/server/componentDefaultsStorage';
 import { currentRepaint, loadRepaintDoc } from '$lib/server/director/repaint';
+import { readBoardOffer } from '$lib/server/director/repaintBoard';
 import { readOriginal } from '$lib/server/director/repaintOriginal';
 import { loadPaint } from '$lib/server/director/repaintPaint';
 import { repaintCopies, repaintSourceOf } from '$lib/server/director/repaintStore';
@@ -95,13 +96,15 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 	const { clientKey, projectKey } = after ? await requireProjectScope(user, source) : opened;
 
 	const kind = (await storedProjectGameType(projectKey)) ?? DEFAULT_GAME_KIND;
-	const [game, copyStage, inherited, repaint, projects, copies] = await Promise.all([
+	const canBoard = tools.some((t) => t.id === 'board');
+	const [game, copyStage, inherited, repaint, projects, copies, board] = await Promise.all([
 		readStage(clientKey, projectKey, kind),
 		after ? readStage(opened.clientKey, opened.projectKey, kind) : null,
 		resolveLayoutProfile(),
 		currentRepaint(projectKey),
 		accessibleProjectsWithClient(user.id, user.role),
 		repaintCopies(),
+		canBoard ? readBoardOffer(clientKey, projectKey) : [],
 	]);
 	const copy = repaint?.ready ? await requireProjectScope(user, repaint.copyKey) : null;
 	const [saved, { paint }] = copy
@@ -126,6 +129,9 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		canCopy: tools.some((t) => t.id === 'gameMaker'),
 		repaint: saved,
 		paint,
+		/** The sections of the game's concept board that are marked for a repaint. */
+		board,
+		canBoard,
 		games: projects
 			.filter((p) => !copies.has(p.key))
 			.map((p) => ({ key: p.key, name: p.name, client: p.clientName })),

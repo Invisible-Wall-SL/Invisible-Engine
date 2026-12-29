@@ -184,6 +184,16 @@ for the key, including the `runtime=1` flag the shared engine bundle needs to
 read the project's live authoring data. The game still has to be published to
 that path to actually load.
 
+### Admin → Projects → change a project's client
+
+Pick another client in the project's row and confirm. The project's files, published versions
+included, move to the new client's folder with it. Close the project in the other tools first: the
+move is refused while someone has it open or a render is running, and says who or what. It is also
+refused when another project uses its files, or when the new folder already has files.
+
+**Purge files** on a deleted project lists every folder it deletes. A project whose client was changed
+before 2026-12-29 can have files under two clients: check both before you purge.
+
 ### Admin → Projects → Book-of census
 
 A read-only check at the bottom of the **Projects** tab. The **Book of** game type is gone: every

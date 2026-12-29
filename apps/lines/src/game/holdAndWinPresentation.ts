@@ -17,7 +17,6 @@ import {
 	type RawSymbol,
 	type SymbolState,
 } from 'engine-game';
-import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
 import { enhancementDialAnchor, RESPIN_COUNTER_ANCHOR } from 'engine-layout';
 import { holdAndWinIsOverlayBonus, symbolHoldAndWinRoles } from 'game-config';
 import { showMessage, stateBet } from 'state-shared';
@@ -45,6 +44,15 @@ import {
 	startCollectorRolls,
 	stopCollectorRoll,
 } from './collectorRoll.svelte';
+import {
+	DIAL_ROLL_KINDS,
+	dialHitText,
+	dialHoldsStop,
+	dialMissText,
+	dropDialRolls,
+	startDialRoll,
+	stopDialRoll,
+} from './dialRoll.svelte';
 import { eventEmitter } from './eventEmitter';
 import { FLIGHT_TARGET_TOTAL, flyTo } from './flights.svelte';
 import { boardDimensions, getActiveGameConfig } from './gameConfig';
@@ -70,13 +78,12 @@ import {
 	wheelPrizeText,
 } from './holdAndWinText';
 import {
-	boostHitText,
 	closeEnhancements,
 	dialsLitBy,
 	enhancementsActiveBannerText,
 	isEnhancedFeature,
-	multiplyHitText,
 	openEnhancements,
+	restDial,
 	setDial,
 	stateEnhancements,
 	superBonusText,
@@ -550,6 +557,7 @@ export const presentHoldAndWinTrigger = async (event: Beat<'holdAndWinTrigger'>)
 	if (event.payload.enhancements?.length) await presentEnhancementsEntry(event);
 	else closeEnhancements();
 	clearCollectorRolls();
+	dropDialRolls();
 	const intro = featureIntroText(event.payload.respins);
 	if (!intro) {
 		await waitPresentation(TRIGGER_HOLD_MS);
@@ -758,7 +766,42 @@ export const presentRespinReveal = async (event: Beat<'respinReveal'>) => {
 	if (!stateRespinBoard.shown) showRespinBoard();
 	if (stateRespinBoard.counter.note === 'award') stateRespinBoard.counter.note = null;
 	eventEmitter.broadcast({ type: 'respinBoardSpin', cells: event.cells });
+	rollDials();
 	await spinRespinCells(event.cells);
+};
+
+/**
+ * A respin starts: each lit Boost and Multiply dial a placed Dial Roll rolls
+ * (`docs/design/hold-and-win-enhancements.md` §7) lets go of the stop it held and rolls its strip
+ * (`respinEnhancementRollStart`), until its hit or its miss stops it. A game with no Dial Roll
+ * placed rolls none.
+ */
+const rollDials = () => {
+	if (!isEnhancedFeature()) return;
+	for (const kind of DIAL_ROLL_KINDS) {
+		if (!dialHoldsStop(kind)) continue;
+		restDial(kind);
+		if (!startDialRoll(kind)) continue;
+		eventEmitter.broadcast({
+			type: 'respinEnhancementRollStart',
+			kind,
+			scope: scopeOf('enhancement', kind),
+		});
+	}
+};
+
+/**
+ * A rolling dial stops on its respin's outcome, `label` (`respinEnhancementRollStop` as it rests).
+ * A dial that is not rolling (no Dial Roll placed, a resume mid-respin) stops on nothing.
+ */
+const stopDialOn = async (kind: 'boost' | 'multiply', label: string, hit: boolean) => {
+	if (!(await stopDialRoll(kind, label, !hit))) return;
+	eventEmitter.broadcast({
+		type: 'respinEnhancementRollStop',
+		kind,
+		hit,
+		scope: scopeOf('enhancement', kind),
+	});
 };
 
 /**
@@ -896,16 +939,15 @@ export const presentCoinBoost = async (event: Beat<'coinBoost'>) => {
  * beam flies from the dial to each coin (`flyTo` kind `enhancementBeam` — the coded glow unless the
  * Symbols doc authors one), and once every beam has landed each coin plays `coinEnhance` while its
  * label first prints what hit it ({@link showHitReadout}), then counts from `from` to `to`. The dial
- * then goes back on.
+ * then goes back on. A ROLLING dial (a placed Dial Roll) first stops its strip on the hit, and keeps
+ * its hit look afterwards until the next respin starts rolling.
  */
 export const presentEnhancementHit = async (event: Beat<'enhancementHit'>) => {
 	if (!stateRespinBoard.shown) return;
 	const counts = holdCounts(event.cells);
 	syncHeldCells();
-	const caption =
-		event.kind === 'boost'
-			? boostHitText(bookEventAmountToCurrencyString(event.by * BOOK_AMOUNT_MULTIPLIER))
-			: multiplyHitText(event.by);
+	const caption = dialHitText(event.kind, event.by);
+	await stopDialOn(event.kind, caption, true);
 	setDial(event.kind, 'hit', caption);
 	eventEmitter.broadcast({
 		type: 'respinEnhancementHit',
@@ -928,7 +970,8 @@ export const presentEnhancementHit = async (event: Beat<'enhancementHit'>) => {
 		playHeldBeat(event.cells, 'coinEnhance', { minMs: HIGHLIGHT_MIN_MS }),
 		showHitReadout(counts, caption).then(() => runCounts(counts)),
 	]);
-	if (stateEnhancements.dials[event.kind] === 'hit') setDial(event.kind, 'on');
+	if (stateEnhancements.dials[event.kind] === 'hit' && !dialHoldsStop(event.kind))
+		setDial(event.kind, 'on');
 };
 
 /**
@@ -945,9 +988,11 @@ const showHitReadout = async (counts: HeldCount[], caption: string) => {
 };
 
 /** `enhancementMiss` — a BOOST or MULTIPLY enhancement missed this respin: its dial shows its X for a
- *  beat (`enhancementMiss`), then goes back on. */
+ *  beat (`enhancementMiss`), then goes back on. A ROLLING dial (a placed Dial Roll) first stops its
+ *  strip on the miss stop, and keeps its X until the next respin starts rolling. */
 export const presentEnhancementMiss = async (event: Beat<'enhancementMiss'>) => {
 	if (!stateRespinBoard.shown) return;
+	await stopDialOn(event.kind, dialMissText(event.kind), false);
 	setDial(event.kind, 'miss');
 	eventEmitter.broadcast({
 		type: 'respinEnhancementMiss',
@@ -955,7 +1000,8 @@ export const presentEnhancementMiss = async (event: Beat<'enhancementMiss'>) => 
 		scope: scopeOf('enhancement', event.kind),
 	});
 	await roundSkip.wait(ENHANCEMENT_MISS_MS);
-	if (stateEnhancements.dials[event.kind] === 'miss') setDial(event.kind, 'on');
+	if (stateEnhancements.dials[event.kind] === 'miss' && !dialHoldsStop(event.kind))
+		setDial(event.kind, 'on');
 };
 
 /**
@@ -1611,6 +1657,8 @@ export const presentJackpotWin = async (event: Beat<'jackpotWin'>) => {
  */
 export const presentRespinUpdate = async (event: Beat<'respinUpdate'>) => {
 	await dismissCollectorRolls();
+	// A dial still rolling was sent no outcome this respin: it shows none.
+	dropDialRolls();
 	updateCounter(event);
 	if (event.reset) {
 		stateRespinBoard.counter.resets += 1;
@@ -1635,7 +1683,10 @@ export const presentRespinUpdate = async (event: Beat<'respinUpdate'>) => {
 export const presentHoldAndWinState = async (event: Beat<'holdAndWinState'>) => {
 	// A coin board is always up: its feature opens when its counter does.
 	const opening = !stateRespinBoard.shown || (isCoinBoard() && !stateRespinBoard.counter.show);
-	if (opening) featureCountedIntoBar = 0;
+	if (opening) {
+		featureCountedIntoBar = 0;
+		dropDialRolls();
+	}
 	// The server's picture is whole: a collector bonus's carried trigger coins are gone by now.
 	if (stateRespinBoard.carried.length) stateRespinBoard.carried = [];
 	// A resume reopens a collector bonus's dials, lit.
@@ -1753,6 +1804,7 @@ export const presentHoldAndWinEnd = async (event: Beat<'holdAndWinEnd'>) => {
 	hideRespinBoard();
 	closeEnhancements();
 	clearCollectorRolls();
+	dropDialRolls();
 };
 
 /**

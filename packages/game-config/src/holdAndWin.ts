@@ -349,6 +349,31 @@ export type CollectorRollOutcome =
  */
 export type CollectorRoll = { outcomes: CollectorRollOutcome[] };
 
+/**
+ * What a collector bonus's Boost can add (× the base total bet) and its Multiply can multiply by:
+ * the stops each one's Enhancement Dial rolls through (`docs/design/hold-and-win-enhancements.md`
+ * §7). The server deals every hit; the client reads this only for the labels a rolling dial
+ * cycles through, and the weights pace the mock that deals the game.
+ */
+export type EnhancementValues = { boost?: WeightedValue[]; multiply?: WeightedValue[] };
+
+/** The stops a dial rolls through when the Game Config lists none (the owner's, 2026-12-28): a Boost
+ *  of 1, 3, 6 or 10 × the base bet, a Multiply of ×2 to ×5. */
+export const DEFAULT_ENHANCEMENT_VALUES: Required<EnhancementValues> = {
+	boost: [1, 3, 6, 10].map((value) => ({ value, weight: 1 })),
+	multiply: [2, 3, 4, 5].map((value) => ({ value, weight: 1 })),
+};
+
+/** The values a `boost` or `multiply` dial rolls through, in table order: the Game Config's that can
+ *  land (weight above 0), else {@link DEFAULT_ENHANCEMENT_VALUES}. */
+export const enhancementStops = (
+	block: Pick<HoldAndWin, 'enhancementValues'> | undefined,
+	kind: keyof EnhancementValues,
+): number[] => {
+	const listed = (block?.enhancementValues?.[kind] ?? []).filter((entry) => entry.weight > 0);
+	return (listed.length ? listed : DEFAULT_ENHANCEMENT_VALUES[kind]).map((entry) => entry.value);
+};
+
 export type HoldAndWin = {
 	trigger: HoldAndWinTrigger;
 	stickiness: Stickiness;
@@ -372,6 +397,9 @@ export type HoldAndWin = {
 	 * the collectors' total and the two banners, and reserves {@link ENHANCEMENTS_MAX_ROWS} rows.
 	 */
 	enhancements?: true;
+	/** What Boost adds and Multiply multiplies by ({@link EnhancementValues}). Absent ⇒ the mock
+	 *  deals its own tables and a rolling dial cycles {@link DEFAULT_ENHANCEMENT_VALUES}. */
+	enhancementValues?: EnhancementValues;
 	/** A text reel over each collector, stopping every respin on an add, a multiplier or nothing
 	 *  ({@link CollectorRoll}). Absent ⇒ no roll. */
 	collectorRoll?: CollectorRoll;
@@ -750,6 +778,14 @@ const collectorRoll = (raw: unknown): CollectorRoll | undefined => {
 	return { outcomes: list(raw.outcomes, collectorRollOutcome) };
 };
 
+const enhancementValues = (raw: unknown): EnhancementValues | undefined => {
+	if (!isObject(raw)) return undefined;
+	const out: EnhancementValues = {};
+	if (Array.isArray(raw.boost)) out.boost = values(raw.boost);
+	if (Array.isArray(raw.multiply)) out.multiply = values(raw.multiply);
+	return out.boost || out.multiply ? out : undefined;
+};
+
 const expansion = (raw: unknown): HoldAndWinExpansion | undefined => {
 	if (!isObject(raw)) return undefined;
 	const startRows = int(raw.startRows, 1);
@@ -846,6 +882,8 @@ export function normalizeHoldAndWin(raw: unknown): HoldAndWin | undefined {
 	const play = oneOf(RESPIN_PLAY, raw.play);
 	if (play) out.play = play;
 	if (raw.enhancements === true) out.enhancements = true;
+	const dealt = enhancementValues(raw.enhancementValues);
+	if (dealt) out.enhancementValues = dealt;
 	const roll = collectorRoll(raw.collectorRoll);
 	if (roll) out.collectorRoll = roll;
 	const addRowsAt = oneOf(ADD_ROWS_AT, raw.addRowsAt);
@@ -1531,6 +1569,38 @@ export function validateHoldAndWin(doc: GameConfigDoc): GameConfigIssue[] {
 					`Row ${rj.rows} never unlocks: the board grows from ${grow.startRows} to ${grow.maxRows} rows.`,
 				);
 			}
+		});
+	}
+
+	const tables = block.enhancementValues;
+	if (tables) {
+		if (!block.enhancements)
+			error(
+				'enhancementValues',
+				'Boost and Multiply values belong to a feature whose server draws enhancements: turn the enhancements on, or remove the values.',
+			);
+		(['boost', 'multiply'] as const).forEach((kind) => {
+			const table = tables[kind];
+			if (!table) return;
+			if (!table.some((entry) => entry.weight > 0))
+				error(`enhancementValues.${kind}`, `The ${kind} table has no value with a weight above 0.`);
+			const seen = new Set<number>();
+			table.forEach((entry, i) => {
+				if (seen.has(entry.value))
+					error(`enhancementValues.${kind}.${i}`, `The value ${entry.value} is listed twice.`);
+				seen.add(entry.value);
+				if (
+					kind === 'multiply' &&
+					(!Number.isInteger(entry.value) ||
+						entry.value < COLLECTOR_ROLL_MIN_FACTOR ||
+						entry.value > COLLECTOR_ROLL_MAX_FACTOR)
+				) {
+					error(
+						`enhancementValues.multiply.${i}.value`,
+						`Multiply takes a whole ×${COLLECTOR_ROLL_MIN_FACTOR} to ×${COLLECTOR_ROLL_MAX_FACTOR}, not ×${entry.value}.`,
+					);
+				}
+			});
 		});
 	}
 
