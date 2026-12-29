@@ -261,7 +261,12 @@ rates, and per-bet-mode strips are the partner server's. They stay in the plan o
 (14d). The `run` / `chance` triggers and `featureTopUp` matter to the client only if their server
 sends something for them; the capture never showed a top-up event, so 14a records what it finds.
 
-## 6. Collector roll (2026-12-28)
+## 6. Collector roll (2026-12-28) — optional, off by default
+
+> **Not what the owner asked for.** This section was built on a misreading of the ask below. The
+> owner meant the reference game's own behaviour: the Boost and Multiply **dials** roll every
+> respin (§7). The collector roll stays in the engine as an optional feature that no template
+> turns on: a project gets it only by authoring `holdAndWin.collectorRoll` in Game Config.
 
 Owner: the collector bonus "is still acting like the Force 5 example. We need a multiplier and an
 ADD, random, picked up during a spin, with extra text spinning on top of the special bonus symbol
@@ -275,7 +280,7 @@ respin does not roll until the next. A multiplier is dealt only on a respin that
 drawn on a quiet respin, it lands as nothing.
 
 **It replaces Boost and Multiply.** With a roll table the server draws neither, and the reference
-template places only the Expand and Respin dials. Expand, Respin and Force 5 are unchanged. The
+template then places only the Expand and Respin dials (and no Dial roll screen). Expand, Respin and Force 5 are unchanged. The
 client still plays a `boostHit` / `multiplyHit` a server sends.
 
 **Config** — `holdAndWin.collectorRoll`, sparse (absent = no roll, and config, wire, mock and
@@ -294,8 +299,8 @@ collectorRoll?: {
 Validation: needs `stickiness: 'collectorsOnly'`, a collector special and `enhancements: true`
 (today only the partner-wire mock deals it; lift the last when our own mock does); factors are
 integers 2–5; a stop listed twice is an error; a table of blanks only is a warning. The table is
-math: Game Config owns it, the starter values in `HOLD_AND_WIN_ENHANCEMENTS_TEMPLATE` are a
-placeholder for the owner to set.
+math: Game Config owns it. No template carries one (`HOLD_AND_WIN_ENHANCEMENTS_TEMPLATE` did for a
+few hours on 2026-12-28); ticking **Collector roll** in `/config` starts from a starter table.
 
 **Wire.** `collectorRoll` on the partner's collector-respin wire is OUR extension, not theirs
 (`scripts/mock-rgs-server-holdandwin-partner.mjs` header): per held collector
@@ -323,6 +328,85 @@ blank dims and fades. Labels are Win Text's `boostHit` ("+{amount}") and `multip
 **Open.** Our own-wire mock does not deal the roll. A blank stop reads as an empty window (no
 "0" label; it would be a Win Text line). A resume mid-feature shows a reel from the next respin.
 The partner has not seen this event: it needs their agreement before a real server deals it.
+
+## 7. Dial roll (2026-12-28)
+
+What the reference game does, and what the owner asked for: "extra text spinning on top of the
+special bonus symbol, that stops on the actual add or multiplier, from 0 to ×5 … if you get no
+multiplier it could be an X for now, but as always we should be able to author the graphic
+ourselves from a component … ×2, ×3, ×4, ×5 for the multiplier; the same for the ADD, X for
+nothing, then 100, 300, 600, 1000 … this data will all come from the server in the end."
+
+**What plays.** On every respin, while the board spins, the face of each lit **Boost** and
+**Multiply** dial rolls a strip of text through its stops. When that dial's outcome for the respin
+arrives (the partner's `boost` / `multiplier` event: a hit, or the `"X"` miss — our
+`enhancementHit` / `enhancementMiss`), the strip slows, overshoots a little and rests on it: the
+hit's value ("+$3.00", "×4") or the miss stop. The dial's own Hit or Miss look then takes the face,
+today's hit beat runs unchanged (beam to the coin, the coin's label, the count-up), and the dial
+**keeps that look until the next respin starts rolling**. Expand and Respin never roll. In Force 5
+all four dials are lit and the same two roll.
+
+- **No new wire, no new book event, no money.** The roll starts with `respinReveal` and stops on
+  the existing hit / miss events, in the wire's order: Boost first, then Multiply, each as its own
+  beat begins (so with both hitting, Multiply keeps rolling through Boost's beam and count-up).
+- **Never an invented outcome.** A dial stops only on a hit or a miss the server sent. A respin
+  that brings a rolling dial neither ends with its strip taken off and the dial back on, no stop
+  shown. A resume opens the dials lit with no stop, and they roll from the next respin.
+- **Skip, turbo, slam:** the stop lands at once on the same value; nothing waits on the strip.
+
+**The stops** — `holdAndWin.enhancementValues`, sparse:
+
+```ts
+enhancementValues?: { boost?: WeightedValue[]; multiply?: WeightedValue[] };
+```
+
+`boost` values are × the base total bet, as the partner's `boost` is in cents; `multiply` values
+are whole ×2…×5. The strip cycles the miss stop, then each value with a weight above 0, in table
+order; whatever the server deals, the slot it stops on is written with the dealt value, so a value
+the table does not list still lands correctly. Absent, the strip cycles
+`DEFAULT_ENHANCEMENT_VALUES` (Boost 1, 3, 6, 10; Multiply 2, 3, 4, 5).
+
+**The owner's ADD numbers.** "100, 300, 600, 1000" are read as cents at a 1.00 bet, so the table
+is **1, 3, 6 and 10 × the base bet** ("+$1.00" … "+$10.00" at a $1 bet, scaling with the bet like
+every coin). That reading is ours; the partner's server sets the real amounts.
+
+**Mock pacing.** The partner-wire mock's own tables (`DEFAULT_PARTNER_PACING`: Boost 1–5, Multiply
+2–5; Force 5 Boost 2–10, Multiply 2–10) are fixed constants and are unchanged, so a game with no
+`enhancementValues` is dealt what it was, byte for byte. A game that lists them is dealt from its
+table in the bonus **and** in Force 5 (the test server passes it; the standalone mock takes
+`ENHANCEMENT_VALUES=1` or a JSON table). Game Maker's **Lines game: collector + enhancements**
+lists the tables above, weights 4 / 3 / 2 / 1.
+
+**Presentation, drawn only from the layout.**
+
+- The **Dial Roll** built-in component (`DIAL_ROLL_COMPONENT`, coded part `DialRollPart`) on the
+  **Dial roll** mode screen. Like the Collector Roll it draws nothing where it stands: it hands its
+  params to the dials (`dialRollLook`), and each Boost / Multiply `EnhancementDialPart` draws the
+  strip on its own face (`DialRollFace`), inside its pulse. Params: `dials` (both, boost,
+  multiply — two instances give each dial its own look), font, size, `fill`, `missText` (the miss
+  stop on the strip, "X"; empty for none), `missFill`, outline, offset, window width, speed, plate.
+- **The stop's graphic is the dial's own state art**, the pattern the dial already uses: the hit is
+  the dial's **Hit** look with its label, the miss its **Miss** look. To replace the X with art,
+  swap the template dial's `X` text box (in its Miss group) for a sprite in the Scene Editor, or key
+  the Miss state of a ⧉ copy of the Enhancement Dial in the Component Editor. The **rolling**
+  state is the Dial Roll's params plus the new value `enhancement.<kind>.roll` (1 while the face
+  rolls), which shows any art of the author's; the dial's label source reads empty meanwhile, so
+  its name steps aside for the strip.
+- One strip for both rolls: `RollStrip.svelte` and `rollStrip.ts` (the motion), used by the
+  collector roll's reels and the dials.
+- Signals and cues, scoped by enhancement: `enhancementRollStart`, `enhancementRollStop`
+  (emitter `respinEnhancementRollStart` / `respinEnhancementRollStop {kind, hit}`); the existing
+  `enhancementHit` / `enhancementMiss` follow the stop.
+
+**Gating.** No Dial Roll placed ⇒ no dial rolls, the name stays, a hit flashes and a miss shows its
+X for a beat, exactly as before (played on a layout without the screen). A new game from the
+template has the screen. An existing collector + enhancements game: open `/editor`, press **Add to
+layout** (the Screens panel's warning names the **Dial roll** screen), publish. Nothing in Game
+Config is required.
+
+**Open.** The Enhancement Dial's state machine has no Rolling state of its own (rolling art shows
+by the `roll` value). Two dials stop as their own beats begin, not together. The miss stop on the
+strip is text; only the dial's Miss look can be art.
 
 ## 5. Open questions
 

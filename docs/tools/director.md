@@ -420,6 +420,17 @@ and **Undo on the game…** takes it off again
    say otherwise. A repaint holds up to 24 pictures. The bin on a picture removes it, from here or from an
    element's own style: elements that used it follow the main style again, and art that is already
    painted stays.
+   - **Concept board** (right, on top) lists the sections of this game's
+     [concept board](concept-board.md#a-section-as-the-guide-for-a-repaint) that are marked for
+     Repaint, with their pictures. **Bring in … new pictures** copies them in as style pictures after
+     the same tick, once for all of them. The leading picture of **Overall look** becomes the main
+     style and that of **UI and buttons** the UI style, unless you chose another picture there by
+     hand. A picture with a green edge is already in. When the board changes, the button counts what
+     is new.
+   - **UI style** (right) is the picture buttons, panels and frames follow instead of the main style.
+     Click the chosen one again and they follow the main style. Every piece a repaint can paint today
+     is one of these, so with a UI style set the main style is what fonts are matched to and what
+     stands in when the UI style is removed.
 4. **Main fonts** (right) gives the game's words a font that fits the style. **Match fonts to the style
    picture** has Claude look at the picture and offer up to four fonts for **Titles and numbers** and
    four for **Small text**, with a colour, outline and shadow taken from it. **More fonts** lists the
@@ -427,7 +438,7 @@ and **Undo on the game…** takes it off again
    it, on the copy. **As it is** goes back to the game's font. Clear **Use its colours too** to change
    only the letters. Select a text on the page to give it its **Own font**, matched to another picture
    if you like, or to **Leave it as it is**.
-5. **Element** (right) is what you selected: **Main style**, **Own style** with its own picture, or
+5. **Element** (right) is what you selected: **Main style** (**UI style** when one is set), **Own style** with its own picture, or
    **Leave as it is**, and a **Note** ("gold rim, no glow"). Pieces that look the same change
    together. Clear **Change all … look-alikes together** to style one by itself.
 6. **Image AI** picks the model for the whole game.
@@ -437,8 +448,10 @@ and **Undo on the game…** takes it off again
      is OpenAI's, so you confirm once that the game's art may be sent there. That covers style
      pictures added later too. For a client's game, check your agreement with the client first.
 7. **Paint this element** paints what is selected, every time you press it. **Paint this page**
-   paints the page's pieces that have a style and no picture of it yet, 24 at a time. The price is on
-   the button. You can close the page: the paint carries on, and its pictures come in when somebody
+   paints the open page's pieces that have a style and no picture of it yet; **Paint every page** does
+   it for the whole game, the open page first. Both paint 24 at a time, with the price on the button.
+   The line under them counts what stays as it is on this page; its ⓘ names those pieces and says why.
+   You can close the page: the paint carries on, and its pictures come in when somebody
    opens the page again.
 8. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
    each try, newest first. The newest goes on the copy by itself. Click another to use it, or
@@ -467,8 +480,14 @@ Things to know:
 - **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
   reload.
 - **One paint at a time per game**, and 200 paid pictures per game.
+- **Give it a close picture of the interface.** Crop the buttons, bars and panels you like, as large
+  as you can, without photos or game thumbnails. A small screenshot of a whole page shows each button
+  in a few pixels. A picture of its own for an important piece, such as the main button, helps most.
+- **Pieces whose colour the game sets keep that colour.** A pack game's big button, its chosen tier
+  and its slider's knob take the pack's colour. They are painted in white and grey, and the game puts
+  its colour over them, so they get the style's shape and shine but not its colours.
 - **Some pieces can't be painted**, and the panel says why when you select one: words whose font the game
-  picks while it plays, invisible touch areas, dark shades and full-screen backgrounds, symbols,
+  picks while it plays, invisible touch areas, soft lights and shadows, dark shades and full-screen backgrounds, symbols,
   animated art, very thin pieces, parts the game's code draws with no picture of their own, and
   pictures set in the game's config, which today includes a pack's wrapper and its cards.
 - **A stretched piece stretches its art.** Pieces are painted at the size they have on the screen; a

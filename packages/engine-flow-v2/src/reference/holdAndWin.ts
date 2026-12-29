@@ -862,6 +862,16 @@ const CUES: TemplateVocabulary['cues'] = [
 		],
 	},
 	{ name: 'respinEnhancementMiss', payload: [{ name: 'kind', type: STRING }] },
+	// A dial a placed Dial Roll rolls: its strip starts with a respin, and rests on that respin's hit
+	// or miss just before `respinEnhancementHit` / `respinEnhancementMiss`.
+	{ name: 'respinEnhancementRollStart', payload: [{ name: 'kind', type: STRING }] },
+	{
+		name: 'respinEnhancementRollStop',
+		payload: [
+			{ name: 'kind', type: STRING },
+			{ name: 'hit', type: BOOL },
+		],
+	},
 	{ name: 'superBonusEnter', payload: [] },
 	{ name: 'collectorRollStart', payload: [{ name: 'cells', type: list(POSITION) }] },
 	{

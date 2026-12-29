@@ -240,10 +240,11 @@ check(
 );
 
 console.log('7. the piece screens mount too');
-check('the Hold and Win seed mounts Locked rows and Flight labels', placerIds(HW_SEED, HW_SCENES), [
-	'lockedRows',
-	'flightLabels',
-]);
+check(
+	'the Hold and Win seed mounts Locked rows, Flight labels and the Dial roll',
+	placerIds(HW_SEED, HW_SCENES),
+	['lockedRows', 'flightLabels', 'dialRoll'],
+);
 check(
 	'the coin-board seed mounts its placers and the Lines selector (no Locked rows: a coin board never grows)',
 	placerIds(freshDrivenSeedDoc('holdAndWin', { coinBoard: true }), COIN_SCENES).sort(),
@@ -262,7 +263,7 @@ check(
 check(
 	'a flow that shows Flight labels owns it',
 	placerIds(showing(HW_SEED, 'flightLabels'), HW_SCENES),
-	['lockedRows'],
+	['lockedRows', 'dialRoll'],
 );
 check('no driven flow ⇒ none (the coded path mounts them)', placerIds(NOT_DRIVEN, HW_SCENES), []);
 check('a new game’s scaffold keeps them', placerIds(HW_SEED, SCAFFOLD), placersIn(SCAFFOLD));

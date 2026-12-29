@@ -89,8 +89,10 @@ Every key is built on the server from the session's project and a validated id a
 - **B2 — comments.** A comment pinned to a point or a picture, with who and when, a count on the
   picture and a "with open comments" filter. Needs its own document so a comment never loses a
   merge to a move.
-- **B3 — Director.** A board picture as a Repaint style (`director/repaint`), keeping the
-  ownership check (Director ground rule 6), and a board picture as a mockup.
+- **B3 — Director.** A section marked with a look (`BoardSection.look`: overall, UI and buttons,
+  cards) gives its pictures to the game's repaint, which copies them in as style pictures after
+  the ownership check (Director ground rule 6) and follows the leading one (built 2026-12-29,
+  ADR-0016 "As built (concept board)"). Still to do: a board picture as a mockup.
 - **B4 — Scene Editor.** A board picture as a tracing guide over the stage, never shipped.
 - **B5 — more to put on it.** From this project's atlases and Atlas Maker variants without a
   download; PDFs and links if the owner wants them.

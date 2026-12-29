@@ -99,6 +99,7 @@ const stubsFor = (rec: Recorder, stateBet: { winBookEventAmount: number }) => {
 		hideRespinBoard: call('hideRespinBoard'),
 		closeEnhancements: call('closeEnhancements'),
 		clearCollectorRolls: call('clearCollectorRolls'),
+		dropDialRolls: call('dropDialRolls'),
 	};
 };
 
@@ -196,6 +197,7 @@ const coin = (reel: number, row: number, amount: number, name = 'COIN') => ({
 		'hideRespinBoard',
 		'closeEnhancements',
 		'clearCollectorRolls',
+		'dropDialRolls',
 	]);
 	check('1. the trigger wins are forgotten', r.broadcasts.includes('winPresentationForget'), true);
 }

@@ -234,13 +234,18 @@ export const makeMock = (
 	const sells = sellsTable({ runtime, tableCapable });
 	// Forcing a beat is an authoring tool, as on our own Hold and Win mock.
 	if (isPartnerCollectorGame(protocol, grid)) {
-		// Our extension to that game: the collector roll its Game Config authors, dealt from its table.
-		const collectorRoll = grid.holdAndWin.block.collectorRoll;
+		// What its Game Config paces: the Boost and Multiply values, and our extension to that game,
+		// the collector roll, dealt from its table.
+		const { collectorRoll, enhancementValues } = grid.holdAndWin.block;
+		const pacing = {
+			...(collectorRoll ? { collectorRoll } : {}),
+			...(enhancementValues ? { enhancementValues } : {}),
+		};
 		return Object.assign(
 			createHoldAndWinPartnerMock({
 				label,
 				allowForce: twin || !runtime,
-				...(collectorRoll ? { pacing: { collectorRoll } } : {}),
+				...(Object.keys(pacing).length ? { pacing } : {}),
 			}),
 			{ wire: PARTNER_WIRE },
 		);

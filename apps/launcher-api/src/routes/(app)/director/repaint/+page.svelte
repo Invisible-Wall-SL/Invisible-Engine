@@ -16,10 +16,12 @@
 	import {
 		MAX_REPAINT_NOTE,
 		REASONS,
+		MAX_REPAINT_STYLES,
 		buildRepaintModel,
 		elementIdOf,
 		nodeKey,
 		ownerKey,
+		pictureStyleOf,
 		repaintElements,
 		splitElement,
 		stateOf,
@@ -37,6 +39,8 @@
 		shownPictures,
 		type RepaintApplied,
 	} from '$lib/repaintApply';
+	import { BOARD_LOOK_WORDS } from '$lib/board/boardDoc';
+	import { heldBoardPictures, newBoardPictures } from '$lib/repaintBoard';
 	import type { FontClass, FontLook } from '$lib/repaintFonts';
 	import {
 		MAX_PAINT_BATCH,
@@ -102,6 +106,9 @@
 		['big', 'Titles and numbers'],
 		['small', 'Small text'],
 	];
+	/** A state in words; a piece that follows the shared style says which one that is. */
+	const stateWords = (state: RepaintState, text = false): string =>
+		text ? FONT_WORDS[state] : state === 'main' && doc.ui ? 'UI style' : STATE_WORDS[state];
 	/** The legend and a page's bar, in this order. */
 	const SHOWN: RepaintState[] = ['own', 'main', 'unset', 'leave'];
 
@@ -568,7 +575,7 @@
 	let openAiTicked = $state(false);
 
 	const running = $derived(paintingNow(paint));
-	const styleFor = (e: RepaintElement) => doc.elements[e.id]?.style ?? doc.main;
+	const styleFor = (e: RepaintElement) => pictureStyleOf(doc, e.id);
 	const styled = (e: RepaintElement) => !e.text && ['own', 'main'].includes(stateOf(e, doc));
 	const isOld = (e: RepaintElement, entry: RepaintTry) =>
 		entry.style !== styleFor(e) || entry.note !== (doc.elements[e.id]?.note?.trim() ?? '');
@@ -588,11 +595,12 @@
 		...pageToPaint,
 		...[...elements.values()].filter((e) => needsPaint(e) && !pageToPaint.includes(e)),
 	]);
-	/** What the page shows that stays as it is, by reason. Touch areas show nothing. */
+	/** What the page shows that stays as it is, by reason, without touch areas and dots. */
 	const pageLeft = $derived.by(() => {
 		const shut = (page ? (model.pages.get(page.key) ?? []) : []).flatMap((ref) => {
-			const { reason, label } = model.pieces.get(ref)!;
-			return reason && reason !== REASONS.touch ? [{ reason, label }] : [];
+			const { reason, label, width, height } = model.pieces.get(ref)!;
+			const dot = width > 0 && Math.max(width, height) < 12;
+			return reason && reason !== REASONS.touch && !dot ? [{ reason, label }] : [];
 		});
 		return [...new Set(shut.map((p) => p.reason))].map((reason) => ({
 			reason,
@@ -783,7 +791,7 @@
 	// ---------- style pictures ----------
 
 	/** What a new picture is for. */
-	type StyleUse = 'main' | 'own' | 'font';
+	type StyleUse = 'main' | 'ui' | 'own' | 'font';
 	let incoming = $state<{ file: File; url: string; to: StyleUse } | null>(null);
 	let owned = $state(false);
 	let uploadError = $state('');
@@ -819,8 +827,8 @@
 			if (body.previousEtag === save.etag) save.adoptEtag(body.etag);
 			const { to } = incoming;
 			closeUpload();
-			if (to === 'main') {
-				doc.main = body.id;
+			if (to === 'main' || to === 'ui') {
+				doc[to] = body.id;
 				save.markDirty();
 			} else if (to === 'own') setOwn(body.id);
 			else setFontStyle(body.id);
@@ -832,20 +840,74 @@
 		}
 	}
 
+	// ---------- the concept board ----------
+
+	const boardHeld = $derived(heldBoardPictures(doc.styles));
+	const boardNew = $derived(newBoardPictures(data.board, doc.styles));
+	const boardUrl = (file: string) =>
+		`/api/board/image/${file}?project=${encodeURIComponent(data.projectKey)}`;
+	let askBoard = $state(false);
+	let boardNote = $state('');
+
+	function offerBoard(): void {
+		owned = false;
+		uploadError = '';
+		askBoard = true;
+	}
+
+	async function useBoard(): Promise<void> {
+		uploading = true;
+		uploadError = '';
+		try {
+			await writing;
+			if (save.dirty && !(await save.save())) throw new Error('Your last change is not saved yet.');
+			await ensureCopy();
+			const { conflict, body } = await call<{
+				doc: RepaintDoc;
+				etag: string | null;
+				added: number;
+				left: number;
+			}>(api('/board'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ owned }),
+			});
+			if (conflict) throw new Error('Someone is changing this repaint right now. Try again.');
+			doc = body.doc;
+			save.adoptEtag(body.etag);
+			boardNote = body.left
+				? `${body.left === 1 ? '1 picture was' : `${body.left} pictures were`} left out: its file is gone or can’t be read, it is over 20 MB, or the repaint already holds ${MAX_REPAINT_STYLES} pictures.`
+				: '';
+			askBoard = false;
+		} catch (e) {
+			uploadError = e instanceof Error ? e.message : 'The pictures were not brought in.';
+			// Some pictures may be in already: show them, and work on the version they left.
+			if (copyKey && !save.dirty) await reload().catch(() => undefined);
+		} finally {
+			uploading = false;
+		}
+	}
+
 	let removing = $state<RepaintStyle | null>(null);
 	/** What follows the picture that is about to go. */
 	const removeMessage = $derived.by(() => {
 		if (!removing) return '';
 		const { id } = removing;
 		const own = Object.values(doc.elements).filter((choice) => choice.style === id).length;
+		const shared = doc.ui && doc.ui !== id ? 'UI' : 'main';
 		const parts = [
-			doc.main === id
+			doc.main === id && !doc.ui
 				? 'It is the main style, so pick or add another one before you paint more.'
+				: '',
+			doc.ui === id
+				? doc.main
+					? 'It is the UI style, so buttons and panels will follow the main one.'
+					: 'It is the UI style, so pick or add another one before you paint more.'
 				: '',
 			own
 				? own === 1
-					? '1 element has it as its own style and will follow the main one.'
-					: `${own} elements have it as their own style and will follow the main one.`
+					? `1 element has it as its own style and will follow the ${shared} one.`
+					: `${own} elements have it as their own style and will follow the ${shared} one.`
 				: '',
 			'Art that is already painted stays.',
 		];
@@ -909,7 +971,7 @@
 		class="page-row"
 		class:on={p.key === page?.key}
 		aria-current={p.key === page?.key ? 'true' : undefined}
-		title={counts.map((c) => `${STATE_WORDS[c.state]}: ${c.count}`).join(' · ') ||
+		title={counts.map((c) => `${stateWords(c.state)}: ${c.count}`).join(' · ') ||
 			'Nothing here can be repainted'}
 		onclick={() => openPage(p.key)}
 	>
@@ -1061,7 +1123,7 @@
 			{/if}
 			<ul class="legend" aria-label="Outline colours">
 				{#each SHOWN as state (state)}
-					<li><span class="dot" style:background={COLOURS[state]}></span>{STATE_WORDS[state]}</li>
+					<li><span class="dot" style:background={COLOURS[state]}></span>{stateWords(state)}</li>
 				{/each}
 			</ul>
 		</aside>
@@ -1129,6 +1191,69 @@
 		</main>
 
 		<aside class="panel" aria-label="Style">
+			<SectionCard scope="repaint" id="board" title="Concept board">
+				{#snippet info()}
+					Sections of this game’s concept board that are marked for Repaint. On the board, pick a
+					section and set “Repaint uses it as”. Bringing the pictures in sets the main style from
+					Overall look and the UI style from UI and buttons. Where some pictures of a section are
+					Approved, only those are used, and the one nearest its top-left corner leads.
+				{/snippet}
+				{#if data.canBoard && !data.board.length}
+					<p class="muted">No section of the board is marked for Repaint yet.</p>
+				{/if}
+				<ul class="looks">
+					{#each data.board as group, i (i)}
+						<li>
+							<span class="name">{BOARD_LOOK_WORDS[group.look]}</span>
+							<span class="muted">
+								{group.section || 'Untitled'}
+								{#if !group.pictures.length}
+									· no pictures on it{:else if group.look === 'card'}
+									· cards can’t be repainted yet{/if}
+							</span>
+							<span class="strip">
+								{#each group.pictures as picture (picture.id)}
+									<img
+										class:held={boardHeld.has(picture.id)}
+										src={boardUrl(picture.file)}
+										alt={picture.name}
+										title={boardHeld.has(picture.id)
+											? `${picture.name} · in this repaint`
+											: `${picture.name} · not brought in yet`}
+										loading="lazy"
+									/>
+								{/each}
+							</span>
+						</li>
+					{/each}
+				</ul>
+				{#if boardNote}<p class="muted">{boardNote}</p>{/if}
+				{#if data.canBoard}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, plus its query -->
+					<a
+						class="open"
+						href={`${resolve('/(app)/board')}?project=${encodeURIComponent(data.projectKey)}`}
+						target="_blank"
+						rel="noopener">Open the concept board ↗</a
+					>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{:else}
+					<p class="muted">Your role can’t open Invisible Concept Board.</p>
+				{/if}
+				{#if data.board.some((g) => g.pictures.length)}
+					<button
+						type="button"
+						class="match"
+						disabled={readOnly || uploading || !boardNew.length}
+						onclick={offerBoard}
+					>
+						{boardNew.length
+							? `Bring in ${boardNew.length === 1 ? '1 new picture' : `${boardNew.length} new pictures`}`
+							: 'Up to date with the board'}
+					</button>
+				{/if}
+			</SectionCard>
+
 			<SectionCard scope="repaint" id="main" title="Main style">
 				{#snippet info()}
 					The picture every piece follows unless you give it its own style or leave it as it is.
@@ -1143,6 +1268,25 @@
 						save.markDirty();
 					}}
 					onfile={(file) => offer(file, 'main')}
+					onremove={askRemove}
+				/>
+			</SectionCard>
+
+			<SectionCard scope="repaint" id="ui" title="UI style">
+				{#snippet info()}
+					The picture buttons, panels and frames follow instead of the main style. Click the chosen
+					one again to have them follow the main style.
+				{/snippet}
+				<StylePicker
+					styles={doc.styles}
+					value={doc.ui}
+					{urlOf}
+					disabled={readOnly}
+					onpick={(id) => {
+						doc.ui = doc.ui === id ? null : id;
+						save.markDirty();
+					}}
+					onfile={(file) => offer(file, 'ui')}
 					onremove={askRemove}
 				/>
 			</SectionCard>
@@ -1198,7 +1342,7 @@
 									<span class="name">{element.label}</span>
 									<span class="muted">
 										{element.reason ??
-											`${(element.text ? FONT_WORDS : STATE_WORDS)[state]} · used ${uses(element) === 1 ? 'once' : `${uses(element)} times`}`}
+											`${stateWords(state, !!element.text)} · used ${uses(element) === 1 ? 'once' : `${uses(element)} times`}`}
 									</span>
 								</span>
 								<span class="dot" style:background={COLOURS[state]}></span>
@@ -1209,7 +1353,7 @@
 
 				{#if art.length}
 					<div class="seg" role="group" aria-label="Style of the picked elements">
-						{#each [['main', 'Main style'], ['own', 'Own style'], ['leave', 'Leave as it is']] as const as [value, label] (value)}
+						{#each [['main', doc.ui ? 'UI style' : 'Main style'], ['own', 'Own style'], ['leave', 'Leave as it is']] as const as [value, label] (value)}
 							<button
 								type="button"
 								aria-pressed={mode === value}
@@ -1414,6 +1558,33 @@
 		{#if removing}
 			<img class="preview" src={urlOf(removing)} alt="The style you are removing" />
 		{/if}
+	{/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog
+	open={askBoard}
+	title="Bring in the concept board’s pictures"
+	message="{boardNew.length === 1
+		? '1 picture becomes a style picture'
+		: `${boardNew.length} pictures become style pictures`} of this repaint. The main and UI styles follow the board unless you chose another picture yourself."
+	confirmLabel="Bring in"
+	busy={uploading}
+	busyLabel={copyKey ? 'Bringing in…' : 'Making a copy of the game…'}
+	blocked={!owned}
+	error={uploadError}
+	onconfirm={() => void useBoard()}
+	oncancel={() => (askBoard = false)}
+>
+	{#snippet body()}
+		<span class="strip">
+			{#each boardNew as picture (picture.id)}
+				<img src={boardUrl(picture.file)} alt={picture.name} title={picture.name} />
+			{/each}
+		</span>
+		<label class="tick">
+			<input type="checkbox" bind:checked={owned} disabled={uploading} />
+			These pictures are ours or the client’s
+		</label>
 	{/snippet}
 </ConfirmDialog>
 
@@ -1691,6 +1862,48 @@
 	}
 	.fonts {
 		margin-top: 10px;
+	}
+	.looks {
+		display: grid;
+		gap: 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.looks li {
+		display: grid;
+		gap: 2px;
+	}
+	.looks .name {
+		font-weight: 600;
+	}
+	.strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 4px;
+	}
+	.strip img {
+		width: 44px;
+		height: 44px;
+		object-fit: cover;
+		background: #0b0b10;
+		border: 2px solid #2c2c38;
+		border-radius: 6px;
+		opacity: 0.6;
+	}
+	.strip img.held,
+	:global(dialog) .strip img {
+		opacity: 1;
+	}
+	.strip img.held {
+		border-color: #3ecf8e;
+	}
+	.open {
+		display: block;
+		margin-top: 8px;
+		color: #b9b9c4;
+		font-size: 12px;
 	}
 	.seg button {
 		flex: 1;

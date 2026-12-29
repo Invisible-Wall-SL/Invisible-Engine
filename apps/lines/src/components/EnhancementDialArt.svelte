@@ -4,20 +4,21 @@
 	import { enhancementDialAnchor } from 'engine-layout';
 
 	import {
-		enhancementName,
+		enhancementDialLabel,
 		stateEnhancements,
 		type EnhancementDial,
 		type EnhancementDialState,
 	} from '../game/holdAndWinEnhancements.svelte';
 
-	type Props = { kind: EnhancementDial; scale?: number };
+	type Props = { kind: EnhancementDial };
 
 	const props: Props = $props();
 
 	/**
 	 * THE CODED ENHANCEMENT DIAL at its own origin (Phase 14b): a round plate with the enhancement's
 	 * name, dim while it is `off`, lit gold `on`, flashing with what it adds while `hit` ("+$5.00",
-	 * "×3"), and crossed out with a red X on a `miss`. It registers the dial's anchor, so a hit's beam
+	 * "×3"), and crossed out with a red X on a `miss`; its name steps aside while its face rolls a
+	 * strip (`DialRollFace`). It registers the dial's anchor, so a hit's beam
 	 * leaves from it. Drawn by an authored dial's part with nothing inside (`EnhancementDialPart`).
 	 */
 	const SIZE = SYMBOL_SIZE * 0.62;
@@ -33,10 +34,10 @@
 	const state = $derived(stateEnhancements.dials[props.kind]);
 	const look = $derived(LOOK[state]);
 	const caption = $derived(stateEnhancements.captions[props.kind]);
-	const name = $derived(enhancementName(props.kind));
+	const label = $derived(enhancementDialLabel(props.kind));
 </script>
 
-<Container scale={props.scale ?? 1} alpha={look.alpha}>
+<Container alpha={look.alpha}>
 	<Anchor name={enhancementDialAnchor(props.kind)} />
 	<Rectangle
 		anchor={0.5}
@@ -50,7 +51,7 @@
 	/>
 	<Text
 		anchor={0.5}
-		text={state === 'hit' && caption ? caption : name}
+		text={label}
 		style={{
 			fontFamily: 'Arial',
 			fontWeight: 'bold',

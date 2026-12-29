@@ -284,6 +284,47 @@ The owner asked for fonts matched to the style picture, chosen over letters pain
 - **A font the game can't get stops the Apply** (`no_font`), rather than shipping another font.
 - **Colour marks inside a text win over the font's colour**, as they do in the engine.
 
+## As built (concept board, 2026-12-29)
+
+The owner asked to mark sections of the game's concept board, "UI button", an overall look and a
+card look, "so that they can be automatically picked up by the repaint".
+
+- **The mark is on the board**, the pick-up in the tab. A section's `look` is `main`, `ui` or `card`.
+  The tab reads the game's board on every load and lists what is marked.
+- **Bringing the pictures in is one press and one tick.** §7 stands: a person says the pictures are
+  ours or the client's, once for all of them. They are copied onto the repaint copy as style
+  pictures (`RepaintStyle.board` names the board picture), so art stays painted from a picture that
+  later leaves the board. A WebP or GIF becomes a PNG.
+- **A third level of style: the UI style** (`RepaintDoc.ui`). A painted piece follows its own style,
+  else the UI style, else the main one. Every piece §4 lets a repaint paint is an interface piece,
+  so the UI style applies to all of them today; the main style is what fonts are matched to by
+  default and the fallback.
+- **The board leads, a hand does not lose.** Bringing in sets the main style from Overall look and
+  the UI style from UI and buttons, to the leading picture (approved ones first, nearest the
+  section's top-left corner). The doc notes what the board set (`RepaintDoc.led`); a style that is
+  no longer that was chosen by hand, and stays. Bringing in takes the `board` tool as well.
+- **Card look only brings pictures in.** Cards and packs are still outside a repaint (§4).
+- **Checks:** `check:concept-board` section 5, and the board block of `check:director-repaint`.
+
+## As built (following the picture, 2026-12-29)
+
+The owner painted Pack Lab from two phone screenshots: "why not everything got painted and why the
+created art is not really following the guidelines?"
+
+- **Soft lights and shadows are left alone.** A glow, a sheen, a dark edge has no outline, and painted as
+  an object it became a frame, a gold line or a black oval. `isSoftLight` tells them by how wide they
+  fade; `readLights` reads the game's pictures for the model, on the page and on the server. A light
+  that was painted before goes back to the game's own on the next paint or pick, and on the next Apply.
+- **A shape with a bound colour can be painted**, as §4 foresaw: without a colour, its middle a light grey,
+  and the colour binding becomes the picture's tint. Only for a rounded shape, a button or a pill. One
+  whose edge colour is bound, such as a card's rarity edge, still can't be.
+- **GPT Image gets the whole style picture.** The blueprint's graph joins the two pictures with
+  `ImageBatch`, which crops the second to the shape of the first, so a phone screenshot lost its top and
+  bottom. It is sent on a square of 1024.
+- **The instruction no longer asks for ornament.** It says to look at the buttons, bars and panels only, and
+  to match how plain they are.
+- **An accent takes the font's one weight**, so a browser no longer smears a bold on it.
+
 ## Owner decision: the image model is a choice (2026-12-28)
 
 "Instead of having own game, client game, there should be an AI choice." The limit to our own games was

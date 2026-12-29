@@ -1,0 +1,187 @@
+import { untrack } from 'svelte';
+import { Tween } from 'svelte/motion';
+import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
+import { enhancementStops } from 'game-config';
+import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
+import { roundSkip } from 'utils-shared/skipToken';
+
+import { activeRespinRules } from './activeRespinMode.svelte';
+import {
+	boostHitText,
+	multiplyHitText,
+	setDialRolling,
+	stateEnhancements,
+} from './holdAndWinEnhancements.svelte';
+import { haltRollStrip, rollStripStopSlot, spinRollStrip, stopRollStrip } from './rollStrip';
+
+/**
+ * THE DIAL ROLL (`docs/design/hold-and-win-enhancements.md` §7): while a respin spins, the face of
+ * each lit Boost and Multiply Enhancement Dial rolls a strip of text through what it can stop on,
+ * and stops on what the server dealt that respin — the hit's value ("+$3.00", "×4") or the miss
+ * stop. The dial's own Hit or Miss look then takes the face and holds it until the next respin
+ * starts rolling.
+ *
+ * THE OUTCOME IS THE SERVER'S. The strip cycles through the Game Config's
+ * `holdAndWin.enhancementValues` (decoration); the slot it stops on is written with the dealt value,
+ * whatever the table says. A respin that brings a dial no outcome stops it on none: the strip just
+ * goes away (`dropDialRolls`).
+ *
+ * DRAWN ONLY FROM THE LAYOUT. A placed Dial Roll component hands over its look
+ * ({@link dialRollLook}); each mounted dial of that look's kinds draws its strip (`DialRollFace`).
+ * With none placed no dial rolls, and a hit or a miss plays exactly as it did.
+ */
+
+/** The enhancements whose dial rolls: the two that hit or miss every respin. */
+export const DIAL_ROLL_KINDS = ['boost', 'multiply'] as const;
+export type DialRollKind = (typeof DIAL_ROLL_KINDS)[number];
+
+/** How a rolling dial's strip reads — its Dial Roll component's params. */
+export type DialRollLook = {
+	/** The dials it rolls on. */
+	kinds: readonly DialRollKind[];
+	fontFamily: string;
+	fontSize: number;
+	/** A value on the strip, and the miss stop. */
+	fill: number;
+	missFill: number;
+	/** What the miss stop reads; empty ⇒ the strip has no miss stop and a miss lands on a blank. */
+	missText: string;
+	stroke: number;
+	strokeWidth: number;
+	/** The strip's centre from the dial's, in the dial's pixels. */
+	offsetX: number;
+	offsetY: number;
+	/** The window's width, in the dial's pixels. */
+	width: number;
+	/** Labels a second while it rolls. */
+	speed: number;
+	/** The window's plate behind the labels; `plateAlpha` 0 draws none. */
+	plate: number;
+	plateAlpha: number;
+};
+
+let looks = $state.raw<{ id: number; look: DialRollLook }[]>([]);
+let nextLookId = 1;
+
+/** The look `kind`'s dial rolls in, or `null` while no Dial Roll is placed for it (reactive). */
+export const dialRollLook = (kind: DialRollKind): DialRollLook | null =>
+	looks.findLast((entry) => entry.look.kinds.includes(kind))?.look ?? null;
+
+/** Start publishing a look; returns its setter and its release (the Collector Roll's claim model). */
+export const claimDialRollLook = () => {
+	const id = nextLookId++;
+	return {
+		set: (look: DialRollLook) => {
+			const others = untrack(() => looks.filter((entry) => entry.id !== id));
+			looks = [...others, { id, look }];
+		},
+		release: () => {
+			looks = untrack(() => looks.filter((entry) => entry.id !== id));
+		},
+	};
+};
+
+export type DialRollView = {
+	kind: DialRollKind;
+	/** The labels the strip cycles through, in strip order. */
+	labels: string[];
+	/** The strip's position, in labels: slot `n` is centred when it reads `n`. */
+	pos: Tween<number>;
+	alpha: Tween<number>;
+	/** The slot it stops on, what that slot reads and whether it is the miss stop, from the stop on. */
+	landAt?: number;
+	landLabel?: string;
+	landMiss?: boolean;
+	/** The speed it was started at, labels a second. */
+	speed: number;
+};
+
+let rolls = $state.raw<DialRollView[]>([]);
+
+/** The strip rolling on `kind`'s dial, if one is (reactive). */
+export const dialRollOf = (kind: DialRollKind): DialRollView | undefined =>
+	rolls.find((roll) => roll.kind === kind);
+
+export const isDialRollKind = (kind: string): kind is DialRollKind =>
+	(DIAL_ROLL_KINDS as readonly string[]).includes(kind);
+
+/** Does `kind`'s dial hold its stop until the next respin: a Dial Roll is placed for it. */
+export const dialHoldsStop = (kind: DialRollKind): boolean => dialRollLook(kind) !== null;
+
+/** A value as its dial's hit reads: "+$3.00" (Win Text `boostHit`), "×4" (`multiplyHit`). */
+export const dialHitText = (kind: DialRollKind, by: number): string =>
+	kind === 'boost'
+		? boostHitText(bookEventAmountToCurrencyString(by * BOOK_AMOUNT_MULTIPLIER))
+		: multiplyHitText(by);
+
+/**
+ * The labels a dial's strip cycles through: the miss stop, then each value its enhancement can
+ * hit with (the Game Config's table, or the default stops), in table order.
+ */
+const stripLabels = (kind: DialRollKind, look: DialRollLook): string[] => [
+	...(look.missText ? [look.missText] : []),
+	...enhancementStops(activeRespinRules(), kind).map((value) => dialHitText(kind, value)),
+];
+
+const FADE_IN_MS = 120;
+
+/**
+ * Start `kind`'s dial rolling. Nothing happens without a placed Dial Roll for it, on a dial the
+ * feature did not draw, or on one already rolling; returns whether a strip started.
+ */
+export const startDialRoll = (kind: DialRollKind): boolean => {
+	const look = dialRollLook(kind);
+	if (!look || stateEnhancements.dials[kind] === 'off' || dialRollOf(kind)) return false;
+	const labels = stripLabels(kind, look);
+	const roll: DialRollView = {
+		kind,
+		labels,
+		// The two dials start on different labels, so they never roll in step.
+		pos: new Tween(DIAL_ROLL_KINDS.indexOf(kind) * 2 + 1),
+		alpha: new Tween(0),
+		speed: look.speed,
+	};
+	rolls = [...rolls, roll];
+	setDialRolling(kind, true);
+	spinRollStrip(roll.pos, roll.speed);
+	void roll.alpha.set(1, { duration: roundSkip.isSkipped() ? 0 : FADE_IN_MS });
+	return true;
+};
+
+const remove = (kind: DialRollKind) => {
+	const roll = dialRollOf(kind);
+	if (!roll) return;
+	haltRollStrip(roll.pos);
+	rolls = rolls.filter((entry) => entry.kind !== kind);
+	setDialRolling(kind, false);
+};
+
+/**
+ * Ease `kind`'s strip onto `label` (the dealt hit, or the miss stop when `miss`) and take it off the
+ * dial, whose own Hit or Miss look shows from then on. Resolves once it rests; a slam lands it at
+ * once. Returns whether a strip was rolling: a dial that was not rolling stops on nothing.
+ */
+export const stopDialRoll = async (
+	kind: DialRollKind,
+	label: string,
+	miss: boolean,
+): Promise<boolean> => {
+	const roll = dialRollOf(kind);
+	if (!roll || roll.landAt !== undefined) return false;
+	const landAt = rollStripStopSlot(roll.pos.current);
+	rolls = rolls.map((entry) =>
+		entry.kind === kind ? { ...entry, landAt, landLabel: label, landMiss: miss } : entry,
+	);
+	await stopRollStrip(roll.pos, landAt, roll.speed);
+	remove(kind);
+	return true;
+};
+
+/** The miss stop as `kind`'s strip prints it. */
+export const dialMissText = (kind: DialRollKind): string => dialRollLook(kind)?.missText ?? '';
+
+/** Take every strip still rolling off its dial: the respin brought it no outcome, or the board
+ *  went away. No stop is shown. */
+export const dropDialRolls = () => {
+	for (const roll of rolls) remove(roll.kind);
+};

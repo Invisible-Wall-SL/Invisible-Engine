@@ -58,6 +58,22 @@ badge. In the Atlas Maker, on a region's style or shape reference, press **Pick 
 **Take back from the Atlas Maker** removes it from that list. If a region already uses it, give
 that region another reference first.
 
+## A section as the guide for a repaint
+
+Pick a section and set **Repaint uses it as**. The section gets a badge, and Director's Repaint tab
+lists it for this game under **Concept board**.
+
+- **Overall look**: the game's main style.
+- **UI and buttons**: what its buttons, panels and frames follow.
+- **Card look**: kept for its cards. Repaint can't paint cards yet, so these pictures only come in as
+  style pictures you can pick by hand.
+- **Not used** takes the mark off.
+
+Where some pictures of the section are **Approved**, only those are used. Otherwise all of them
+are, six at most. The one nearest the section's top-left corner leads: it becomes the style. Nothing
+reaches a repaint until somebody presses **Bring in** there and confirms that the pictures are ours
+or the client's ([Repaint a game](director.md#repaint-a-game)).
+
 Removing a picture from the board does not take it back from the Atlas Maker.
 
 ## Working on it together

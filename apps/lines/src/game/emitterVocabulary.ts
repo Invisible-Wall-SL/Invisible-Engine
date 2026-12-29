@@ -658,6 +658,43 @@ export const LINES_EMITTER_VOCABULARY: EmitterVocabulary = {
 			],
 		},
 		{
+			type: 'respinEnhancementRollStart',
+			group: 'Hold and Win',
+			fields: [
+				{
+					key: 'kind',
+					kind: 'object',
+					required: true,
+				},
+				{
+					key: 'scope',
+					kind: 'string',
+					required: false,
+				},
+			],
+		},
+		{
+			type: 'respinEnhancementRollStop',
+			group: 'Hold and Win',
+			fields: [
+				{
+					key: 'kind',
+					kind: 'object',
+					required: true,
+				},
+				{
+					key: 'hit',
+					kind: 'boolean',
+					required: true,
+				},
+				{
+					key: 'scope',
+					kind: 'string',
+					required: false,
+				},
+			],
+		},
+		{
 			type: 'superBonusEnter',
 			group: 'Hold and Win',
 		},
