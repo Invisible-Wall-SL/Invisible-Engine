@@ -37,6 +37,7 @@ import { bakedGameConfig } from '../editor-scenes';
 import { registerBoardEffects, registerBoardValues } from './flowBoardEffects';
 import { getFlowV2 } from './flowV2InterpreterHolder';
 import { statePacks } from './packsState.svelte';
+import { stateApp } from './stateApp';
 import { stateLayoutDerived } from './stateLayout';
 
 /**
@@ -649,5 +650,8 @@ export function stockShelf() {
 	watchSpawnedInstances();
 	if (stocked || !driver) return;
 	stocked = true;
+	// A browser takes a moving finger for its own pan and cancels the press (`pointercancel`), which
+	// ended every slice and every turn of the shop on a phone: the game keeps the whole touch.
+	stateApp.pixiApplication?.canvas.style.setProperty('touch-action', 'none');
 	void driver.stock();
 }

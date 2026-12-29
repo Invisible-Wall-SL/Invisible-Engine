@@ -18,7 +18,8 @@
 // `--reward <1-6>` picks what the pack is worth: the third, unless told, spreads it over several
 // rarities, and the sixth holds the best card there is.
 //
-// `--portrait` plays it on a phone-shaped screen.
+// `--portrait` plays it on a phone-shaped screen, and `--touch` with a finger instead of a mouse: the
+// browser then takes a drag for a scroll wherever the page lets it, as a phone does.
 //
 // Exit 1 when a verdict fails.
 
@@ -58,6 +59,7 @@ const { values: opt } = parseArgs({
 		project: { type: 'string' },
 		reward: { type: 'string', default: '3' },
 		portrait: { type: 'boolean', default: false },
+		touch: { type: 'boolean', default: false },
 		chrome: { type: 'string' },
 	},
 });
@@ -192,8 +194,9 @@ try {
 		width: size.width,
 		height: size.height,
 		deviceScaleFactor: 1,
-		mobile: false,
+		mobile: opt.touch,
 	});
+	if (opt.touch) await page.page('Emulation.setTouchEmulationEnabled', { enabled: true });
 	await page.page('Page.addScriptToEvaluateOnNewDocument', { source: HOOK });
 	await page.navigate(`${server.origin}/${KEY}/?${params}`);
 	for (let i = 0; i < 300; i++) {
@@ -233,15 +236,25 @@ try {
 		}
 		return done();
 	};
+	const TOUCH = {
+		mousePressed: 'touchStart',
+		mouseMoved: 'touchMove',
+		mouseReleased: 'touchEnd',
+	};
 	const mouse = (type, x, y) =>
-		page.page('Input.dispatchMouseEvent', {
-			type,
-			x,
-			y,
-			button: 'left',
-			buttons: type === 'mouseReleased' ? 0 : 1,
-			clickCount: 1,
-		});
+		opt.touch
+			? page.page('Input.dispatchTouchEvent', {
+					type: TOUCH[type],
+					touchPoints: type === 'mouseReleased' ? [] : [{ x, y }],
+				})
+			: page.page('Input.dispatchMouseEvent', {
+					type,
+					x,
+					y,
+					button: 'left',
+					buttons: type === 'mouseReleased' ? 0 : 1,
+					clickCount: 1,
+				});
 	const tap = async (x, y) => {
 		await mouse('mousePressed', x, y);
 		await step(6);
