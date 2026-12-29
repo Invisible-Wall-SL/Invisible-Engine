@@ -65,6 +65,7 @@ export const PACK_CARD_FACTS = [
 	'language',
 	'finish',
 	'condition',
+	'grade',
 	'artist',
 ] as const;
 

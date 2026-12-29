@@ -959,6 +959,7 @@ const SOLD_DEF = component(
 /** What a collector reads on a card, in two columns on a portrait screen. A card shows the ones it
  *  has. */
 const FACTS = [
+	['grade', 'Grade', 'PSA 10'],
 	['game', 'Card game', 'Magic: The Gathering'],
 	['set', 'Set', 'Secret Lair Drop'],
 	['year', 'Year', '2026'],
@@ -968,7 +969,7 @@ const FACTS = [
 	['finish', 'Finish', 'Foil'],
 	['condition', 'Condition', 'Near mint'],
 ] as const;
-const FACT = { top: -36, step: 45, width: 460 };
+const FACT = { top: -56, step: 45, width: 460 };
 
 /** One of them: a row of its own on a wide screen, half a row on a portrait one. */
 const factRow = (key: string, caption: string, i: number): LayoutNode =>
@@ -979,7 +980,7 @@ const factRow = (key: string, caption: string, i: number): LayoutNode =>
 			rect(`${C.closeUp}-${key}-line`, 'Line', FACT.width, 1, INK.line, {
 				y: FACT.step / 2,
 				...LEFT,
-				overrides: { portrait: { width: 260, y: 26 } },
+				overrides: { portrait: { width: 260, y: 24 } },
 			}),
 			text(`${C.closeUp}-${key}-caption`, 'Caption', caption, {
 				...LEFT,
@@ -992,7 +993,9 @@ const factRow = (key: string, caption: string, i: number): LayoutNode =>
 				...LEFT,
 				x: 170,
 				fontSize: 19,
-				fontWeight: '700',
+				...(key === 'grade'
+					? { fontWeight: '900', paramBindings: { 'style.fill': 'tintColor' } }
+					: { fontWeight: '700' }),
 				align: 'left',
 				width: FACT.width - 170,
 				height: 30,
@@ -1004,7 +1007,7 @@ const factRow = (key: string, caption: string, i: number): LayoutNode =>
 			x: 20,
 			y: FACT.top + i * FACT.step,
 			valueBindings: [shownWhile(`${key}Known`)],
-			overrides: { portrait: { x: i % 2 ? 15 : -275, y: 246 + Math.floor(i / 2) * 54 } },
+			overrides: { portrait: { x: i % 2 ? 15 : -275, y: 242 + Math.floor(i / 2) * 50 } },
 		},
 	);
 

@@ -25,6 +25,7 @@
 		language: ['Language', 'English'],
 		finish: ['Finish', 'Foil'],
 		condition: ['Condition', 'Near mint'],
+		grade: ['Grade', 'PSA 10'],
 		artist: ['Artist', 'Owen Freeman'],
 	};
 </script>

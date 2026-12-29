@@ -8,8 +8,11 @@
  *      state of those, and every sound and effect those timelines set off.
  *   2. AN AUTHOR'S CHANGE SHIPS: a node moved on a screen, a timeline re-timed and a component's own
  *      text, each saved as its editor saves it, are in the next bundle, and nothing else moved.
+ *   3. AN OLDER PROJECT TAKES A NEWER STARTER (/admin's Re-scaffold): every part its author never
+ *     touched, and none of the others. The gate knows every version of a part by its fingerprint
+ *     (`packStarterPrints.json`); after changing the starter, add the new ones with `--update`.
  *
- *   pnpm --filter launcher-api check:pack-project
+ *   pnpm --filter launcher-api check:pack-project [--update]
  *
  * `PACK_PROJECT_OUT=<dir>` writes what the first bundle ships, `runtime.json` and `deploy/`, which
  * `scripts/playtest/pack-play.mjs --project <dir>` plays in a browser.
@@ -28,6 +31,7 @@ import type {
 } from 'engine-layout';
 import type { FlowDoc } from 'engine-flow-v2';
 import type { GameConfigDoc } from 'game-config';
+import type { StarterPrints } from '../src/lib/server/packStarterUpdate';
 
 let failures = 0;
 let checks = 0;
@@ -166,6 +170,8 @@ fake('lib/server/runtimeBundleCache.ts', {
 });
 
 const { scaffoldProject } = await import('../src/lib/server/projectScaffold.ts');
+const { storedStarterPrints, updatePackStarter } =
+	await import('../src/lib/server/packStarterUpdate.ts');
 const { buildRuntimeBundle } = await import('../src/lib/server/runtimeBundle.ts');
 const { loadDocWithEtag, saveDoc } = await import('../src/lib/server/editorStorage.ts');
 const { loadCinematic, saveCinematic } = await import('../src/lib/server/cinematicStorage.ts');
@@ -210,6 +216,21 @@ const placed = (nodes: readonly LayoutNode[]): string[] =>
 // ── 1. The new project ships whole ─────────────────────────────────────────────────────────────
 await scaffoldProject(CLIENT, PROJECT);
 const made = await ship();
+const PRINTS = fileURLToPath(src('lib/server/packStarterPrints.json'));
+const prints = JSON.parse(readFileSync(PRINTS, 'utf8')) as StarterPrints;
+const newest = await storedStarterPrints(CLIENT, PROJECT);
+if (process.argv.includes('--update')) {
+	for (const [part, print] of Object.entries(newest))
+		if (prints[part]?.at(-1) !== print)
+			prints[part] = [...(prints[part] ?? []).filter((known) => known !== print), print];
+	writeFileSync(PRINTS, `${JSON.stringify(prints, null, '\t')}\n`);
+}
+check(
+	'every part of the starter is known, so a project made from it can take the next one',
+	Object.entries(newest)
+		.filter(([part, print]) => prints[part]?.at(-1) !== print)
+		.map(([part]) => `${part} changed: run check:pack-project --update`),
+);
 check('it is a pack game', made.config?.family === 'pack' ? [] : [`family ${made.config?.family}`]);
 check(
 	'it ships the starter flow',
@@ -322,6 +343,45 @@ check(
 		? []
 		: [String(changed.componentDefs[PACK_COMPONENTS.card]?.name)],
 );
+
+// ── 3. An older project takes a newer starter ──────────────────────────────────────────────────
+const AT = [CLIENT, PROJECT] as const;
+const parts = await storedStarterPrints(...AT);
+check(
+	'nothing is replaced while the starter is the newest',
+	(await updatePackStarter(...AT)).updated,
+);
+// As if every part the author did not touch came from an older starter, and the newest differed.
+const older: StarterPrints = Object.fromEntries(
+	Object.entries(newest).map(([part, print]) => [part, [print, 'newest']]),
+);
+const mine = ['screen packOpening', `component ${PACK_COMPONENTS.card}`, `timeline ${first.id}`];
+const update = await updatePackStarter(...AT, older);
+check(
+	'what the author changed is kept, and said',
+	JSON.stringify([...update.kept].sort()) === JSON.stringify([...mine].sort()) ? [] : update.kept,
+);
+check(
+	'every other part is replaced',
+	Object.keys(parts).filter((part) => !mine.includes(part) && !update.updated.includes(part)),
+);
+const taken = await ship();
+check('the author’s changes still ship', [
+	...(nodeOf(taken).y === nodeOf(changed).y ? [] : ['the moved node']),
+	...(seconds(taken, first.id) === 7 ? [] : ['the re-timed timeline']),
+	...(taken.componentDefs[PACK_COMPONENTS.card]?.name === 'My card' ? [] : ['the renamed card']),
+]);
+
+// A flow that presses a button the author took off a screen would not publish.
+const cut = await loadDocWithEtag(...AT);
+const shop = cut.doc.scenes.find(({ id }) => id === 'basegame')!;
+shop.nodes = shop.nodes.filter(({ id }) => id !== 'pack-show-inside');
+await saveDoc(...AT, { ...cut.doc, scenes: [...cut.doc.scenes].reverse() }, cut.etag);
+const held = await updatePackStarter(...AT, older);
+check('the flow is held back when a kept screen lacks what it presses', [
+	...(held.flowHeld && !held.updated.includes('flow') ? [] : ['the flow was replaced']),
+	...(held.kept.includes('screen basegame') ? [] : ['the shop was not kept']),
+]);
 
 if (failures) {
 	console.error(`\ncheck:pack-project — ${failures} of ${checks} failed`);
