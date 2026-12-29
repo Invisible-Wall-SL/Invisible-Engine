@@ -250,6 +250,7 @@ export const LOOK_KEYS = [
 	'fill',
 	'stroke',
 	'dropShadow',
+	'accent',
 ] as const;
 
 const DOWN = Math.PI / 2;
@@ -265,10 +266,15 @@ export const fittedSize = (size: number, look: FontLook): number => {
 export const strokeWidth = (size: number, look: FontLook): number =>
 	look.stroke ? tenth(size * look.stroke.width) : 0;
 
-/** `style` drawn with `look`. Letter spacing, alignment, wrapping and accents stay the author's. */
+/** `style` drawn with `look`. Letter spacing, alignment, wrapping and an accent's colour stay the
+ *  author's. */
 export function styledWith(style: TextStyle, look: FontLook): TextStyle {
 	const next: TextStyle = { ...style, fontFamily: look.font };
-	if (look.weight) next.fontWeight = look.weight;
+	if (look.weight) {
+		next.fontWeight = look.weight;
+		// A weight the font does not have is smeared on by the browser.
+		if (style.accent?.fontWeight) next.accent = { ...style.accent, fontWeight: look.weight };
+	}
 	const size = style.fontSize ?? DEFAULT_TEXT_SIZE;
 	const fitted = fittedSize(size, look);
 	if (fitted !== size) next.fontSize = fitted;

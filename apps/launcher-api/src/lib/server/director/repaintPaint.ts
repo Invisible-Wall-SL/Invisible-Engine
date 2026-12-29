@@ -22,6 +22,7 @@ import type { FontLook } from '$lib/repaintFonts';
 import {
 	MAX_PAID_PICTURES,
 	MAX_PAINT_BATCH,
+	TOO_THIN,
 	TRIES_PER_PAINT,
 	emptyRepaintPaint,
 	paintingNow,
@@ -60,11 +61,13 @@ import {
 	type LoadedRepaint,
 } from './repaint';
 import { ensureFonts, matchLooks } from './repaintFonts';
+import { readLights } from './repaintLights';
 import { readOriginal } from './repaintOriginal';
 import {
 	RENDER_FILL,
 	RENDER_PX,
 	cutPiece,
+	onSquare,
 	outlinePng,
 	packPage,
 	pictureOutline,
@@ -186,7 +189,7 @@ export async function removeStyle(scope: RepaintScope, id: string): Promise<Load
 	const left = await removeRepaintStyle(clientKey, projectKey, id);
 	const input = SUB.input(clientKey, projectKey);
 	await Promise.all(
-		['png', 'jpg'].map((ext) =>
+		['png', 'jpg', 'square.png'].map((ext) =>
 			deleteObject(`${input}/${styleRef(id, ext)}`).catch(() => undefined),
 		),
 	);
@@ -219,12 +222,13 @@ export async function readGame({ source }: Pick<RepaintScope, 'source'>) {
 	]);
 	const components = new Map(original.components.map((c) => [c.def.id, c.def]));
 	const { scenes } = original.doc;
-	const model = buildRepaintModel({
+	const pieces = {
 		scenes,
 		components,
 		componentDefaults: keyComponentDefaultsById(defaults, [...components.keys()]),
 		root: root(source),
-	});
+	};
+	const model = buildRepaintModel({ ...pieces, lights: await readLights(pieces) });
 	return { ...original, kind, scenes, parts: original.components, components, model };
 }
 
@@ -256,7 +260,7 @@ async function outlineOf(
 ): Promise<{ outline: Outline; scale: number } | string> {
 	const { art } = piece;
 	if (art?.kind === 'shape') {
-		if (tooThin(piece.width, piece.height)) return 'It is too thin to paint.';
+		if (tooThin(piece.width, piece.height)) return TOO_THIN;
 		const outline = await shapeOutline(piece.width, piece.height, art.radius);
 		// Drawn at the node's own box whatever its size, so it can be kept sharper than the screen.
 		const scale = Math.min(SHARPER, RENDER_PX / Math.max(piece.width, piece.height));
@@ -293,7 +297,7 @@ async function outlineOf(
 	if (Math.max(width, height) > MAX_TILE) return 'Its picture is too big to paint in one piece.';
 	const outline = await pictureOutline(page, region);
 	if (!outline) return 'Its picture is empty.';
-	if (tooThin(outline.frame.box.w, outline.frame.box.h)) return 'It is too thin to paint.';
+	if (tooThin(outline.frame.box.w, outline.frame.box.h)) return TOO_THIN;
 	// A picture may be drawn at its own size, so the new one is exactly as big.
 	return { outline, scale: 1 };
 }
@@ -361,7 +365,8 @@ export async function startPaint(
 	const refused: Record<string, string> = {};
 	const jobs: { region: string; outline: Outline; spec: RepaintRegion }[] = [];
 	for (const [i, { element, style, note }] of wanted.entries()) {
-		const found = await outlineOf(scope, biggest(game.model, element), reads);
+		const piece = biggest(game.model, element);
+		const found = await outlineOf(scope, piece, reads);
 		if (typeof found === 'string') {
 			refused[element.id] = found;
 			continue;
@@ -370,7 +375,14 @@ export async function startPaint(
 		jobs.push({
 			region: `rp${id}_${i}`,
 			outline,
-			spec: { element: element.id, style, note, frame: outline.frame, scale },
+			spec: {
+				element: element.id,
+				style,
+				note,
+				frame: outline.frame,
+				scale,
+				...(piece.art?.kind === 'shape' && piece.art.tinted ? { tinted: true } : {}),
+			},
 		});
 	}
 	if (!jobs.length) {
@@ -430,7 +442,7 @@ export async function startPaint(
 			settings: recipeSettings(recipe),
 			regions: jobs.map(({ region, outline, spec }) => ({
 				name: region,
-				prompt: piecePrompt(recipe, outline, spec.note, styles.get(spec.style)!.words),
+				prompt: piecePrompt(recipe, outline, spec.note, styles.get(spec.style)!.words, spec.tinted),
 				negative: recipe === 'sdxl' ? SDXL_NEGATIVE : '',
 				shape_ref: outlineRef(region),
 				style_ref: styles.get(spec.style)!.ref,
@@ -483,12 +495,16 @@ async function sendStyles(scope: RepaintScope, recipe: RepaintRecipe, ids: reado
 	for (const id of new Set(ids)) {
 		const style = await readRepaintStyle(clientKey, projectKey, id);
 		if (!style) throw new RunError(404, 'no_style', 'The style picture is gone. Add it again.');
-		const ref = styleRef(id, style.mediaType === 'image/png' ? 'png' : 'jpg');
-		await putObjectBytes(
-			`${SUB.input(clientKey, projectKey)}/${ref}`,
-			style.bytes,
-			style.mediaType,
-		);
+		// GPT Image's graph puts the picture beside the square outline, and cuts it to that shape.
+		const [ref, bytes, type] =
+			recipe === 'gpt'
+				? [styleRef(id, 'square.png'), await onSquare(style.bytes), 'image/png']
+				: [
+						styleRef(id, style.mediaType === 'image/png' ? 'png' : 'jpg'),
+						style.bytes,
+						style.mediaType,
+					];
+		await putObjectBytes(`${SUB.input(clientKey, projectKey)}/${ref}`, bytes, type);
 		let words = paint.words[id] ?? '';
 		if (recipe === 'sdxl' && !words) {
 			words = await describeStyle(style.bytes, style.mediaType as 'image/png' | 'image/jpeg');
@@ -576,7 +592,7 @@ export async function collectPaint(scope: RepaintScope): Promise<RepaintPaint> {
 			query: { id: v.number },
 		});
 		if (!/^image\/png/.test(answer.contentType)) continue;
-		const { png } = await cutPiece(answer.bytes, outline, v.spec.scale);
+		const { png } = await cutPiece(answer.bytes, outline, v.spec.scale, v.spec.tinted);
 		await putObjectBytes(tryKey(clientKey, projectKey, v.id), png, 'image/png');
 		made.push({
 			element: v.spec.element,

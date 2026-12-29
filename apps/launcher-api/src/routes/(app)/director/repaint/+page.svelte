@@ -15,6 +15,7 @@
 	import { registerCustomElementFx } from '$lib/customElementFx.svelte';
 	import {
 		MAX_REPAINT_NOTE,
+		REASONS,
 		MAX_REPAINT_STYLES,
 		buildRepaintModel,
 		elementIdOf,
@@ -43,6 +44,7 @@
 	import type { FontClass, FontLook } from '$lib/repaintFonts';
 	import {
 		MAX_PAINT_BATCH,
+		TOO_THIN,
 		paintingNow,
 		pickOf,
 		recipeOf,
@@ -125,6 +127,7 @@
 			components: gameComponents,
 			componentDefaults: data.game.componentDefaults,
 			root: data.game.root,
+			lights: new Set(data.lights),
 		}),
 	);
 
@@ -586,7 +589,27 @@
 	};
 	const pageElements = $derived(page ? elementsOf(model.pages.get(page.key) ?? []) : []);
 	const toPaint = $derived(art.filter(styled));
-	const pageToPaint = $derived(pageElements.filter((e) => styled(e) && !isPainted(e)));
+	const needsPaint = (e: RepaintElement) =>
+		styled(e) && !isPainted(e) && paint.failed[e.id] !== TOO_THIN;
+	const pageToPaint = $derived(pageElements.filter(needsPaint));
+	/** Every page's, the open one's first. */
+	const allToPaint = $derived([
+		...pageToPaint,
+		...[...elements.values()].filter((e) => needsPaint(e) && !pageToPaint.includes(e)),
+	]);
+	/** What the page shows that stays as it is, by reason, without touch areas and dots. */
+	const pageLeft = $derived.by(() => {
+		const shut = (page ? (model.pages.get(page.key) ?? []) : []).flatMap((ref) => {
+			const { reason, label, width, height } = model.pieces.get(ref)!;
+			const dot = width > 0 && Math.max(width, height) < 12;
+			return reason && reason !== REASONS.touch && !dot ? [{ reason, label }] : [];
+		});
+		return [...new Set(shut.map((p) => p.reason))].map((reason) => ({
+			reason,
+			labels: [...new Set(shut.filter((p) => p.reason === reason).map((p) => p.label))],
+		}));
+	});
+
 	const recipe = $derived(recipeOf(paint));
 	const arrived = $derived(
 		running
@@ -637,8 +660,11 @@
 		}
 	}
 
-	async function startPaint(what: 'picked' | 'page'): Promise<void> {
-		const elements = (what === 'picked' ? toPaint : pageToPaint).slice(0, MAX_PAINT_BATCH);
+	async function startPaint(what: 'picked' | 'page' | 'all'): Promise<void> {
+		const elements = { picked: toPaint, page: pageToPaint, all: allToPaint }[what].slice(
+			0,
+			MAX_PAINT_BATCH,
+		);
 		if (!(await act({ action: 'start', elements: elements.map((e) => e.id) }))) return;
 		const refused = elements.filter((e) => paint.failed[e.id]);
 		if (!refused.length) return;
@@ -1466,6 +1492,8 @@
 				paid={paint.paid}
 				picked={toPaint.length}
 				onPage={pageToPaint.length}
+				onAll={allToPaint.length}
+				left={pageLeft}
 				pageDone={pageElements.some(isPainted)}
 				{running}
 				{arrived}

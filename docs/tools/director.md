@@ -448,8 +448,10 @@ and **Undo on the game…** takes it off again
      is OpenAI's, so you confirm once that the game's art may be sent there. That covers style
      pictures added later too. For a client's game, check your agreement with the client first.
 7. **Paint this element** paints what is selected, every time you press it. **Paint this page**
-   paints the page's pieces that have a style and no picture of it yet, 24 at a time. The price is on
-   the button. You can close the page: the paint carries on, and its pictures come in when somebody
+   paints the open page's pieces that have a style and no picture of it yet; **Paint every page** does
+   it for the whole game, the open page first. Both paint 24 at a time, with the price on the button.
+   The line under them counts what stays as it is on this page; its ⓘ names those pieces and says why.
+   You can close the page: the paint carries on, and its pictures come in when somebody
    opens the page again.
 8. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
    each try, newest first. The newest goes on the copy by itself. Click another to use it, or
@@ -478,8 +480,14 @@ Things to know:
 - **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
   reload.
 - **One paint at a time per game**, and 200 paid pictures per game.
+- **Give it a close picture of the interface.** Crop the buttons, bars and panels you like, as large
+  as you can, without photos or game thumbnails. A small screenshot of a whole page shows each button
+  in a few pixels. A picture of its own for an important piece, such as the main button, helps most.
+- **Pieces whose colour the game sets keep that colour.** A pack game's big button, its chosen tier
+  and its slider's knob take the pack's colour. They are painted in white and grey, and the game puts
+  its colour over them, so they get the style's shape and shine but not its colours.
 - **Some pieces can't be painted**, and the panel says why when you select one: words whose font the game
-  picks while it plays, invisible touch areas, dark shades and full-screen backgrounds, symbols,
+  picks while it plays, invisible touch areas, soft lights and shadows, dark shades and full-screen backgrounds, symbols,
   animated art, very thin pieces, parts the game's code draws with no picture of their own, and
   pictures set in the game's config, which today includes a pack's wrapper and its cards.
 - **A stretched piece stretches its art.** Pieces are painted at the size they have on the screen; a

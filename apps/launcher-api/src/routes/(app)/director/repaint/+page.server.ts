@@ -8,6 +8,7 @@ import {
 	listComponentDefaults,
 } from '$lib/server/componentDefaultsStorage';
 import { currentRepaint, loadRepaintDoc } from '$lib/server/director/repaint';
+import { readLights } from '$lib/server/director/repaintLights';
 import { readBoardOffer } from '$lib/server/director/repaintBoard';
 import { readOriginal } from '$lib/server/director/repaintOriginal';
 import { loadPaint } from '$lib/server/director/repaintPaint';
@@ -31,6 +32,18 @@ import type { PageServerLoad } from './$types';
 
 /** A canvas page, as the Scene Editor's: it is only ever drawn in the browser. */
 export const ssr = false;
+
+/** The game's soft lights and shadows, which only their pixels tell. */
+const lightsOf = async ({ doc, components, componentDefaults, root }: Stage): Promise<string[]> => [
+	...(await readLights({
+		scenes: doc.scenes,
+		components: new Map(components.map((c) => [c.id, c])),
+		componentDefaults,
+		root,
+	})),
+];
+
+type Stage = Awaited<ReturnType<typeof readStage>>;
 
 /** What the canvas needs to draw a project; a repaint applied to it is read past. */
 async function readStage(clientKey: string, projectKey: string, kind: string) {
@@ -106,7 +119,10 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		repaintCopies(),
 		canBoard ? readBoardOffer(clientKey, projectKey) : [],
 	]);
-	const copy = repaint?.ready ? await requireProjectScope(user, repaint.copyKey) : null;
+	const [lights, copy] = await Promise.all([
+		lightsOf(game),
+		repaint?.ready ? requireProjectScope(user, repaint.copyKey) : null,
+	]);
 	const [saved, { paint }] = copy
 		? await Promise.all([
 				loadRepaintDoc(copy.clientKey, copy.projectKey),
@@ -118,6 +134,7 @@ export const load: PageServerLoad = async ({ locals, cookies, parent, url }) => 
 		clientKey,
 		projectKey,
 		game,
+		lights,
 		/** What the canvas draws: the game, or its copy. */
 		stage: copyStage ?? game,
 		after,

@@ -58,6 +58,9 @@ const ART_KEYS = [
 	'fillAlpha',
 ] as const;
 
+/** The bindings that colour a shape and a picture. */
+const COLOUR_BINDINGS = ['color', 'tint'] as const;
+
 type Loose = Record<string, unknown>;
 type Placed = LayoutNode & { params?: Loose };
 
@@ -91,6 +94,14 @@ function moveRoot<T>(value: T, from: string, to: string): T {
 	return value;
 }
 
+/** `node`'s bindings with its colour bound as `colour` says; the rest are its author's. */
+function bindColour(node: Loose, colour: Loose): Loose {
+	const bindings = take((node.paramBindings ?? {}) as Loose, colour, COLOUR_BINDINGS);
+	const next: Loose = { ...node, paramBindings: bindings };
+	if (!Object.keys(bindings).length) delete next.paramBindings;
+	return next;
+}
+
 /** The node drawing `tile` where the original drew its shape or picture. */
 function dressNode(node: LayoutNode, original: LayoutNode, tile: string): LayoutNode {
 	const [assetKey, region] = tile.split('::');
@@ -105,13 +116,17 @@ function dressNode(node: LayoutNode, original: LayoutNode, tile: string): Layout
 	Object.assign(next, { kind: 'sprite', assetKey, region });
 	// A shape hangs from its centre when nothing says so, a picture from its corner.
 	if (original.kind === 'rect') next.anchor ??= { x: 0.5, y: 0.5 };
-	return next as unknown as LayoutNode;
+	const { color } = (before.paramBindings ?? {}) as Loose;
+	// The colour the game gives a shape goes over its picture.
+	return (color ? bindColour(next, { tint: color }) : next) as unknown as LayoutNode;
 }
 
 function undressNode(node: LayoutNode, original: LayoutNode): LayoutNode {
-	const next = take(node as unknown as Loose, original as unknown as Loose, ART_KEYS);
+	const before = original as unknown as Loose;
+	const next = take(node as unknown as Loose, before, ART_KEYS);
 	if (!original.anchor && isCentre(next.anchor)) delete next.anchor;
-	return next as unknown as LayoutNode;
+	const bindings = (before.paramBindings ?? {}) as Loose;
+	return (bindings.color ? bindColour(next, bindings) : next) as unknown as LayoutNode;
 }
 
 /** The params a coded part needs beside its picture: its own box, and no colour over it. */
