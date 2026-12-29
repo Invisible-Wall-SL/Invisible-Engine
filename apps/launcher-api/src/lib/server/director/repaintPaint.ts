@@ -22,6 +22,7 @@ import type { FontLook } from '$lib/repaintFonts';
 import {
 	MAX_PAID_PICTURES,
 	MAX_PAINT_BATCH,
+	TOO_THIN,
 	TRIES_PER_PAINT,
 	emptyRepaintPaint,
 	paintingNow,
@@ -259,7 +260,7 @@ async function outlineOf(
 ): Promise<{ outline: Outline; scale: number } | string> {
 	const { art } = piece;
 	if (art?.kind === 'shape') {
-		if (tooThin(piece.width, piece.height)) return 'It is too thin to paint.';
+		if (tooThin(piece.width, piece.height)) return TOO_THIN;
 		const outline = await shapeOutline(piece.width, piece.height, art.radius);
 		// Drawn at the node's own box whatever its size, so it can be kept sharper than the screen.
 		const scale = Math.min(SHARPER, RENDER_PX / Math.max(piece.width, piece.height));
@@ -296,7 +297,7 @@ async function outlineOf(
 	if (Math.max(width, height) > MAX_TILE) return 'Its picture is too big to paint in one piece.';
 	const outline = await pictureOutline(page, region);
 	if (!outline) return 'Its picture is empty.';
-	if (tooThin(outline.frame.box.w, outline.frame.box.h)) return 'It is too thin to paint.';
+	if (tooThin(outline.frame.box.w, outline.frame.box.h)) return TOO_THIN;
 	// A picture may be drawn at its own size, so the new one is exactly as big.
 	return { outline, scale: 1 };
 }

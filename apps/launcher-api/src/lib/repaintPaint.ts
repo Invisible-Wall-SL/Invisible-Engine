@@ -81,6 +81,8 @@ export const GPT_PICTURE_USD = 0.06;
 /** Paid pictures per game before the tab stops; an own-GPU paint does not count. */
 export const MAX_PAID_PICTURES = 200;
 export const MAX_PAINT_BATCH = 24;
+/** The refusal a second try can't change, so such a piece is not offered with its page again. */
+export const TOO_THIN = 'It is too thin to paint.';
 export const TRIES_PER_PAINT: Record<RepaintRecipe, number> = { gpt: 1, sdxl: 2 };
 
 /** The model a person chose for the game. Nothing goes to OpenAI until somebody has. */

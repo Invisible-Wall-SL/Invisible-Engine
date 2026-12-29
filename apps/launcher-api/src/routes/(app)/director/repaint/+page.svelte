@@ -44,6 +44,7 @@
 	import type { FontClass, FontLook } from '$lib/repaintFonts';
 	import {
 		MAX_PAINT_BATCH,
+		TOO_THIN,
 		paintingNow,
 		pickOf,
 		recipeOf,
@@ -588,7 +589,8 @@
 	};
 	const pageElements = $derived(page ? elementsOf(model.pages.get(page.key) ?? []) : []);
 	const toPaint = $derived(art.filter(styled));
-	const needsPaint = (e: RepaintElement) => styled(e) && !isPainted(e);
+	const needsPaint = (e: RepaintElement) =>
+		styled(e) && !isPainted(e) && paint.failed[e.id] !== TOO_THIN;
 	const pageToPaint = $derived(pageElements.filter(needsPaint));
 	/** Every page's, the open one's first. */
 	const allToPaint = $derived([
