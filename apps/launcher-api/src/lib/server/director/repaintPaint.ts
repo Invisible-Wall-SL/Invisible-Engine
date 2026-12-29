@@ -8,6 +8,7 @@ import {
 } from '$lib/editor/builtinRegions';
 import {
 	buildRepaintModel,
+	pictureStyleOf,
 	repaintElements,
 	stateOf,
 	tooThin,
@@ -309,8 +310,6 @@ const callerOf = ({ user, copy }: RepaintScope): AtlasCaller => ({
 	scope: copy,
 });
 
-const styleOf = (doc: RepaintDoc, element: string) => doc.elements[element]?.style ?? doc.main;
-
 /** The atlas settings a recipe renders with; everything else is the project's own. */
 const recipeSettings = (recipe: RepaintRecipe) => ({
 	pipeline: recipe === 'gpt' ? GPT_PIPELINE : 'sdxl',
@@ -347,7 +346,7 @@ export async function startPaint(
 			throw new RunError(400, 'words', `“${element.label}” is live text: give it a font instead.`);
 		}
 		const state = element && stateOf(element, doc);
-		const style = styleOf(doc, id);
+		const style = pictureStyleOf(doc, id);
 		if (!element || !style || (state !== 'own' && state !== 'main')) {
 			throw new RunError(
 				409,

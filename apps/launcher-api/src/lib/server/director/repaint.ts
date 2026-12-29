@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { BOARD_LOOKS, isBoardId } from '$lib/board/boardDoc';
 import {
 	MAX_REPAINT_STYLES,
 	emptyRepaintDoc,
@@ -63,12 +64,17 @@ export interface LoadedRepaint {
 
 const STYLE_FILE = /^[a-f0-9]{16}\.(png|jpg)$/;
 
+const fromBoard = (board: unknown): board is NonNullable<RepaintStyle['board']> => {
+	const b = board as RepaintStyle['board'];
+	return !!b && isBoardId(b.image) && BOARD_LOOKS.includes(b.look) && typeof b.section === 'string';
+};
+
 function storedStyles(raw: unknown): RepaintStyle[] {
 	const styles = (raw as { styles?: unknown } | null)?.styles;
 	if (!Array.isArray(styles)) return [];
-	return (styles as RepaintStyle[]).filter(
-		(s) => s && isUploadId(String(s.id)) && STYLE_FILE.test(String(s.file)),
-	);
+	return (styles as RepaintStyle[])
+		.filter((s) => s && isUploadId(String(s.id)) && STYLE_FILE.test(String(s.file)))
+		.map(({ board, ...style }) => (fromBoard(board) ? { ...style, board } : style));
 }
 
 export async function loadRepaintDoc(client: string, project: string): Promise<LoadedRepaint> {
@@ -78,7 +84,12 @@ export async function loadRepaintDoc(client: string, project: string): Promise<L
 	return { doc: normalizeRepaintDoc(raw, storedStyles(raw)), etag: found.etag };
 }
 
-const write = (client: string, project: string, doc: RepaintDoc, etag: string | null) =>
+export const writeRepaintDoc = (
+	client: string,
+	project: string,
+	doc: RepaintDoc,
+	etag: string | null,
+) =>
 	putObjectText(
 		repaintDocKey(client, project),
 		JSON.stringify(doc, null, '\t'),
@@ -97,7 +108,7 @@ export async function saveRepaintDoc(
 	const stored = await loadRepaintDoc(client, project);
 	if (stored.etag !== baseEtag) throw new ConflictError(repaintDocKey(client, project));
 	const doc = normalizeRepaintDoc(raw, stored.doc.styles);
-	return { doc, etag: await write(client, project, doc, baseEtag) };
+	return { doc, etag: await writeRepaintDoc(client, project, doc, baseEtag) };
 }
 
 /** Store a style picture and list it on the doc. `owned` is the person's word that it is ours or the
@@ -108,7 +119,10 @@ export async function addRepaintStyle(input: {
 	bytes: Uint8Array;
 	owned: boolean;
 	by: Stamp;
+	/** The concept board picture it is, when it comes from there. */
+	board?: RepaintStyle['board'];
 }): Promise<LoadedRepaint & { id: string; previousEtag: string | null }> {
+	// `id` is empty when a board picture was already held and nothing was added.
 	const { client, project, bytes, by } = input;
 	if (!input.owned) {
 		throw new RunError(
@@ -133,6 +147,7 @@ export async function addRepaintStyle(input: {
 		h,
 		confirmedBy: by,
 		at: new Date().toISOString(),
+		...(input.board ? { board: input.board } : {}),
 	};
 	const key = repaintStyleKey(client, project, style.file);
 	await putObjectBytes(key, bytes, style.mediaType, { ifNoneMatch: '*' });
@@ -146,9 +161,19 @@ export async function addRepaintStyle(input: {
 					`A repaint holds at most ${MAX_REPAINT_STYLES} style pictures.`,
 				);
 			}
+			// Two people bringing the board in at once must not double a picture.
+			if (style.board && doc.styles.some((s) => s.board?.image === style.board?.image)) {
+				await deleteObject(key).catch(() => undefined);
+				return { id: '', doc, previousEtag: etag, etag };
+			}
 			doc.styles.push(style);
 			try {
-				return { id, doc, previousEtag: etag, etag: await write(client, project, doc, etag) };
+				return {
+					id,
+					doc,
+					previousEtag: etag,
+					etag: await writeRepaintDoc(client, project, doc, etag),
+				};
 			} catch (e) {
 				if (!(e instanceof ConflictError) || attempt >= CAS_ATTEMPTS) throw e;
 			}
@@ -175,7 +200,7 @@ export async function removeRepaintStyle(
 			doc.styles.filter((s) => s.id !== id),
 		);
 		try {
-			const saved = { doc: next, etag: await write(client, project, next, etag) };
+			const saved = { doc: next, etag: await writeRepaintDoc(client, project, next, etag) };
 			await deleteObject(repaintStyleKey(client, project, style.file)).catch(() => undefined);
 			return saved;
 		} catch (e) {

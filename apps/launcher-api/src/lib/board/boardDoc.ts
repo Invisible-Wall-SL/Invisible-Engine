@@ -72,10 +72,25 @@ export interface BoardNote extends BoardItemBase {
 	color: BoardColor;
 }
 
+/**
+ * What a section's pictures are the guide for when the game is repainted (Director's Repaint tab,
+ * `boardLooks`): the whole game, its interface pieces, or its cards.
+ */
+export const BOARD_LOOKS = ['main', 'ui', 'card'] as const;
+export type BoardLook = (typeof BOARD_LOOKS)[number];
+
+export const BOARD_LOOK_WORDS: Record<BoardLook, string> = {
+	main: 'Overall look',
+	ui: 'UI and buttons',
+	card: 'Card look',
+};
+
 export interface BoardSection extends BoardItemBase {
 	type: 'section';
 	title: string;
 	color: BoardColor;
+	/** Set when the section's pictures guide a repaint. */
+	look?: BoardLook;
 }
 
 export type BoardItem = BoardImage | BoardNote | BoardSection;
@@ -177,6 +192,7 @@ function normalizeItem(raw: unknown, i: number): BoardItem {
 			type: 'section',
 			title: text(r.title, BOARD_NAME_MAX),
 			color: color(r.color, 'orange'),
+			...(BOARD_LOOKS.includes(r.look as BoardLook) ? { look: r.look as BoardLook } : {}),
 		};
 	}
 	if (r.type !== 'image') return fail(`${label} has an unknown type.`);
@@ -356,4 +372,42 @@ export function sectionHolds(section: BoardItemBase, item: BoardItemBase): boole
 	return (
 		cx >= section.x && cx <= section.x + section.w && cy >= section.y && cy <= section.y + section.h
 	);
+}
+
+/** Pictures one marked section gives a repaint. More than this stops being a guide. */
+export const BOARD_LOOK_PICTURES_MAX = 6;
+
+export interface BoardLookGroup {
+	look: BoardLook;
+	section: Pick<BoardSection, 'id' | 'title'>;
+	/** The guide's pictures, the leading one first. */
+	pictures: BoardImage[];
+}
+
+/**
+ * The pictures a repaint takes from the board: for each section marked with a look, the pictures on
+ * it. Where some are Approved only those count, as the agreed look. The one nearest the section's
+ * top-left corner leads. A picture on two marked sections belongs to the first.
+ *
+ * Ordered by look, then down and across the board, so the first group of a look is the one a
+ * repaint follows.
+ */
+export function boardLooks(doc: BoardDoc): BoardLookGroup[] {
+	const images = doc.items.filter((i): i is BoardImage => i.type === 'image');
+	const sections = doc.items
+		.filter((i): i is BoardSection & { look: BoardLook } => i.type === 'section' && !!i.look)
+		.toSorted(
+			(a, b) => BOARD_LOOKS.indexOf(a.look) - BOARD_LOOKS.indexOf(b.look) || a.y - b.y || a.x - b.x,
+		);
+	const taken = new Set<string>();
+	return sections.map((section) => {
+		const held = images.filter((i) => !taken.has(i.id) && sectionHolds(section, i));
+		const agreed = held.some((i) => i.approved) ? held.filter((i) => i.approved) : held;
+		const fromCorner = (i: BoardImage) => i.x - section.x + (i.y - section.y);
+		const pictures = agreed
+			.toSorted((a, b) => fromCorner(a) - fromCorner(b) || (a.id < b.id ? -1 : 1))
+			.slice(0, BOARD_LOOK_PICTURES_MAX);
+		for (const picture of pictures) taken.add(picture.id);
+		return { look: section.look, section: { id: section.id, title: section.title }, pictures };
+	});
 }
