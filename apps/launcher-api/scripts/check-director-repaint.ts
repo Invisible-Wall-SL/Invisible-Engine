@@ -76,14 +76,12 @@ check('a pack game: its paintable pieces', paintable(pack, false), [
 	'Bottom',
 	'Button · Face',
 	'Buy button · Cost chip',
+	'Buy button · Face',
 	'Buy button · Glow',
 	'Buy button · Sheen',
-	'Card a pack can hold · Edge',
 	'Card mark · Empty',
 	'Card mark · Full',
 	'Card up close · Glow',
-	'Card value · Box',
-	'Collected card · Edge',
 	'Collected card · Glow',
 	'Collection button · Face',
 	'Collection button · Icon',
@@ -94,11 +92,13 @@ check('a pack game: its paintable pieces', paintable(pack, false), [
 	'Game name · Emblem',
 	'Header button · Face',
 	'Hint · Pill',
+	'How many · Face',
 	'Loading Bar · Progress bar',
 	'Menu choice · Chosen',
 	'Menu choice · Face',
 	'Menu panel · Face',
 	'Rip another button · Cost chip',
+	'Rip another button · Face',
 	'Rip another button · Glow',
 	'Rip another button · Sheen',
 	'Round',
@@ -110,6 +110,7 @@ check('a pack game: its paintable pieces', paintable(pack, false), [
 	'Sound switch · Icon',
 	'Sound switch · Off',
 	'Sound switch · On',
+	'Tier · Face',
 	'Tier · Glow',
 	'Tiers bar',
 	'Top',
@@ -186,6 +187,29 @@ check(
 		'This picture is set in the game’s config, not on its screens.',
 		'The game’s code draws this part.',
 	],
+);
+const lit = buildRepaintModel({
+	...starter('pack', PACK_STARTER_COMPONENTS),
+	lights: new Set(['pack_ui::button_glow', 'pack_ui::vignette']),
+});
+check(
+	'a soft light stays as it is, an icon of the same sheet is painted',
+	['Buy button · Glow', 'Round', 'Skip button · Icon'].map((label) => refusal(lit, label)),
+	[
+		'A soft light or shadow: it stays as it is.',
+		'A soft light or shadow: it stays as it is.',
+		null,
+	],
+);
+const artOf = (label: string) => [...pack.pieces.values()].find((p) => p.label === label)?.art;
+check(
+	'a shape the game colours is painted for its colour, one whose edge it colours is not painted',
+	[
+		(artOf('Buy button · Face') as { tinted?: true }).tinted,
+		(artOf('Button · Face') as { tinted?: true }).tinted ?? null,
+		refusal(pack, 'Collected card · Edge'),
+	],
+	[true, null, 'The game sets its colour while it plays.'],
 );
 const face = [...pack.pieces.values()].find((p) => p.label === 'Button · Face')!;
 check('a shared part is one piece, however often it is placed', face.uses, 6);

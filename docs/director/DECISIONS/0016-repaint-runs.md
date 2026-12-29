@@ -306,6 +306,25 @@ card look, "so that they can be automatically picked up by the repaint".
 - **Card look only brings pictures in.** Cards and packs are still outside a repaint (§4).
 - **Checks:** `check:concept-board` section 5, and the board block of `check:director-repaint`.
 
+## As built (following the picture, 2026-12-29)
+
+The owner painted Pack Lab from two phone screenshots: "why not everything got painted and why the
+created art is not really following the guidelines?"
+
+- **Soft lights and shadows are left alone.** A glow, a sheen, a dark edge has no outline, and painted as
+  an object it became a frame, a gold line or a black oval. `isSoftLight` tells them by how wide they
+  fade; `readLights` reads the game's pictures for the model, on the page and on the server. A light
+  that was painted before goes back to the game's own on the next paint or pick, and on the next Apply.
+- **A shape with a bound colour can be painted**, as §4 foresaw: without a colour, its middle a light grey,
+  and the colour binding becomes the picture's tint. Only for a rounded shape, a button or a pill. One
+  whose edge colour is bound, such as a card's rarity edge, still can't be.
+- **GPT Image gets the whole style picture.** The blueprint's graph joins the two pictures with
+  `ImageBatch`, which crops the second to the shape of the first, so a phone screenshot lost its top and
+  bottom. It is sent on a square of 1024.
+- **The instruction no longer asks for ornament.** It says to look at the buttons, bars and panels only, and
+  to match how plain they are.
+- **An accent takes the font's one weight**, so a browser no longer smears a bold on it.
+
 ## As built (cards and packs)
 
 The owner, on the question whether Repaint should paint cards: "yes, lets add the card painting". This

@@ -45,7 +45,14 @@ export interface RepaintOwner {
 /** What a piece draws today, for its thumbnail. */
 export type RepaintArt =
 	| { kind: 'picture'; assetKey: string; region: string }
-	| { kind: 'shape'; color: number; radius: number; borderColor?: number }
+	| {
+			kind: 'shape';
+			color: number;
+			radius: number;
+			borderColor?: number;
+			/** The game sets its colour while it plays: painted without one, and coloured there. */
+			tinted?: true;
+	  }
 	| { kind: 'print'; print: CardPrint }
 	| { kind: 'text'; text: string; style: TextStyle };
 
@@ -157,7 +164,7 @@ export const ownerKey = (owner: Pick<RepaintOwner, 'kind' | 'id'>): string =>
 export const nodeKey = (owner: Pick<RepaintOwner, 'kind' | 'id'>, nodeId: string): string =>
 	`${ownerKey(owner)}/${nodeId}`;
 
-const REASONS = {
+export const REASONS = {
 	text: 'The game picks this font while it plays.',
 	touch: 'An invisible touch area: it draws nothing.',
 	boundColour: 'The game sets its colour while it plays.',
@@ -174,6 +181,7 @@ const REASONS = {
 	animated: 'Animated art can’t be repainted yet.',
 	other: 'This can’t be repainted yet.',
 	shade: 'A see-through shade over the screen: it stays as it is.',
+	light: 'A soft light or shadow: it stays as it is.',
 	background: 'Backgrounds can’t be repainted yet.',
 	boundSize: 'The game sizes it while it plays.',
 	thin: 'Too thin to paint.',
@@ -223,6 +231,9 @@ export interface RepaintSource {
 	root?: string;
 	/** A pack game's config, which names its wrappers and its card back. */
 	pack?: ResolvedPack | null;
+	/** The pictures that are a soft light or shadow, as `<asset key>::<region>`. Only their pixels
+	 *  tell, so whoever builds the model reads them first. */
+	lights?: ReadonlySet<string>;
 }
 
 /** Every piece the project's screens show, and how a click reaches it. */
@@ -287,6 +298,7 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 			region = assetKey;
 			assetKey = builtinSheetKey(sheet);
 		}
+		if (source.lights?.has(`${assetKey}::${region}`)) return REASONS.light;
 		const own = root && named.startsWith(root) ? `~/${named.slice(root.length)}` : named;
 		return { look: `art|${own}`, art: { kind: 'picture', assetKey, region } };
 	};
@@ -463,7 +475,10 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 				const unseen =
 					(node.alpha ?? 1) <= 0.01 || ((node.fillAlpha ?? 1) <= 0.01 && !node.borderWidth);
 				if (unseen) return piece(walk, node, REASONS.touch);
-				if (bindings.color) return piece(walk, node, REASONS.boundColour);
+				// One picture can't follow an edge whose colour changes by itself.
+				if (bindings.borderColor) return piece(walk, node, REASONS.boundColour);
+				// A plain colour laid over the screen, not a button or a pill.
+				if (bindings.color && !node.borderRadius) return piece(walk, node, REASONS.boundColour);
 				if (node.shape) return piece(walk, node, REASONS.shape);
 				if (walk.background) return piece(walk, node, REASONS.background);
 				if (
@@ -476,11 +491,13 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 				if (node.valueBindings?.some((b) => b.target === 'width'))
 					return piece(walk, node, REASONS.boundSize);
 				if (tooThin(node.width, node.height)) return piece(walk, node, REASONS.thin);
+				const bound = bindings.color === undefined ? undefined : walk.params[bindings.color];
+				const color = typeof bound === 'number' ? bound : (node.color ?? 0xffffff);
 				const look = [
 					'shape',
 					Math.round(node.width),
 					Math.round(node.height),
-					node.color ?? 0xffffff,
+					bindings.color ? 'tinted' : color,
 					node.borderRadius ?? 0,
 					node.borderWidth ?? 0,
 					node.borderWidth ? (node.borderColor ?? 0) : 0,
@@ -489,9 +506,10 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 					look,
 					art: {
 						kind: 'shape',
-						color: node.color ?? 0xffffff,
+						color,
 						radius: node.borderRadius ?? 0,
 						...(node.borderWidth ? { borderColor: node.borderColor ?? 0 } : {}),
+						...(bindings.color ? { tinted: true } : {}),
 					},
 				});
 			}

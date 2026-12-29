@@ -12,12 +12,14 @@ import { RENDER_PX, type Outline } from './repaintPixels';
 export const STYLE_MODEL = 'claude-sonnet-5-5';
 const MAX_WORDS = 400;
 
-/** `gpt_ui_piece`'s own instruction (its `workflow.json`), said here so a note can follow it. */
+/** In place of `gpt_ui_piece`'s own instruction. Picture 2 is often a whole screen. */
 const GPT_PROMPT = [
 	'Picture 1 is the white silhouette of one game interface piece on black. Picture 2 is a style reference.',
-	'Paint the piece from Picture 1 as finished game interface art in the style of Picture 2: its materials, colours, lighting, edge treatment and level of ornament.',
+	'Look only at the buttons, bars and panels in Picture 2, and ignore its photos, illustrations, game thumbnails, logos, lettering and any plain margin around it.',
+	'Paint the piece from Picture 1 as finished game interface art that belongs to the same set as those buttons, bars and panels: the same materials, colours, brightness, lighting, border thickness and border colour.',
+	'Match how plain or how decorated they are. If they are flat with thin borders, paint a flat piece with a thin border. Never add ornament, leaves, scrollwork, gems, metal or glow that they do not have.',
 	'Keep the exact outline, proportions, position and size of the silhouette in Picture 1.',
-	'Put the ornament on the corners and the border, and keep the middle calm and even, so text can sit on it.',
+	'Keep the middle calm and even, so text can sit on it.',
 	'Do not copy any object, character, logo or word from Picture 2.',
 	'One single piece, seen flat from the front. Plain flat light grey background, no shadow, no text, no letters, no numbers.',
 ].join(' ');
@@ -68,6 +70,10 @@ const cardPrompt = (print: CardPrint, wish: string): string => {
 		.join(' ');
 };
 
+/** For a piece the game colours itself. The colour is also taken out of the render. */
+const COLOURLESS =
+	'Paint it in white and light grey only, with no other colour, whatever the colours of Picture 2, and make the middle nearly white: the game colours it afterwards.';
+
 const OPENING =
 	'The black area inside the silhouette is an opening: leave the plain background there.';
 
@@ -112,6 +118,7 @@ export function piecePrompt(
 	outline: Outline,
 	note: string,
 	words: string,
+	tinted = false,
 	card?: CardPrint,
 ): string {
 	const wish = note.trim().replace(/\s+/g, ' ');
@@ -130,6 +137,7 @@ export function piecePrompt(
 	if (recipe === 'gpt') {
 		return [
 			GPT_PROMPT,
+			tinted ? COLOURLESS : '',
 			hasOpening(outline.mask) ? OPENING : '',
 			wish ? `Also asked for this piece: ${wish}` : '',
 		]
@@ -140,6 +148,7 @@ export function piecePrompt(
 		pieceWords(outline),
 		// No subject word such as "casino" here: SDXL writes it on the piece.
 		'blank video game interface element',
+		tinted ? 'white and light grey, colourless' : '',
 		withoutLettering(words),
 		wish,
 		hasOpening(outline.mask) ? '' : 'smooth empty middle',
