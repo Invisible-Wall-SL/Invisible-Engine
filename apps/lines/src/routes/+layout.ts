@@ -21,6 +21,7 @@ import { gameFamilyRefusal, gameMechanic } from '../game/mechanic';
 import { joinOnlineRoom } from '../families/arcade';
 import { startErrorTracking } from '../game/errorTracking';
 import {
+	publishCurrencyPosition,
 	publishExpandMinReelsToFacade,
 	publishServerSymbolNamesToFacade,
 	publishWinLevelsToFacade,
@@ -56,5 +57,6 @@ export const load = async () => {
 	publishWinLevelsToFacade();
 	publishExpandMinReelsToFacade();
 	publishServerSymbolNamesToFacade();
+	publishCurrencyPosition();
 	return {};
 };

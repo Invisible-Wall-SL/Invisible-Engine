@@ -2876,7 +2876,7 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   `multiply`, `extraRespins` Respin). It shows only during a feature that drew enhancements
   (**visibleSource** `enhancementsShow`), so other games never see it. With nothing inside, the
   game draws its own round dial: dim when off, gold when on, flashing with what it adds on a hit
-  ("+$5.00", "×3"), a red X on a miss. To give it your own look, **⧉ Duplicate** it and edit the
+  ("+5.00 $", "×3"), a red X on a miss. To give it your own look, **⧉ Duplicate** it and edit the
   copy. Put your art inside its **Dial** part: with nothing there the game draws its own dial.
   The copy comes with a **State machine** (Animate → State machine) that enters **Off**, **On**,
   **Hit** or **Miss** as the game moves its **state** input (fed from `enhancement.{kind}.state`:

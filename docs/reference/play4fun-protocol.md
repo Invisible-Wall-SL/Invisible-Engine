@@ -592,7 +592,7 @@ durations in **ms**.
 | `allowOutcomeBuy` | `false` removes every bought feature | allowed | facade → `jurisdiction.disabledBuyFeature` |
 | **Money & locale** | | | |
 | `currencySymbol` | The glyph to print | the currency code's own | `utils-shared/amount.ts` `numberToCurrencyString` |
-| `currencyFormat` | Money pattern, numeral-style: `{0}` = symbol, `#,#` = grouping, `.00`/`.#0` = decimals — _inferred from the core's `balanceFormat`_ | the locale's own layout | same |
+| `currencyFormat` | Money pattern, numeral-style: `{0}` = symbol, `#,#` = grouping, `.00`/`.#0` = decimals — _inferred from the core's `balanceFormat`_ | the locale's digits, the symbol where Game Config puts it | same |
 | `locale` | UI language (`en`, `pt_BR`, `es-ES`) | `?lang=`, then `en` | `stateUrlDerived.lang()` |
 | `isLockChangeCurrency` | Locks the player's credits ↔ money toggle | — | **nothing to lock** — the engine always shows money and has no toggle |
 | `balanceUpdateInterval` | Wallet re-poll, ms (floored at 5000) | never polled | `Authenticate` |
@@ -645,12 +645,13 @@ engine".
   held back from the game. A no places nothing, ends the machine without an error, and stops autoplay
   and a Space hold. The question shows the stake. An authored `roundConfirm` scene replaces the
   engine's dialog.
-- **Money** (`utils-shared/money.ts`). `currencySymbol` alone: the locale's own layout, with the
-  currency part swapped for the symbol. `currencyFormat`: the first run of `#0,.` is the number — a
+- **Money** (`utils-shared/money.ts`). `currencySymbol` alone: the locale's own digits, with
+  the symbol where the game's Game Config puts it (**Currency symbol**, right by default). `currencyFormat`: the first run of `#0,.` is the number — a
   `,` before the `.` turns grouping on (the LOCALE decides the separators), the digits after the `.`
   are the decimals (none ⇒ 0, capped at 4) — everything else is literal text and `{0}` is the symbol
   (the declared one, else the currency's own). A pattern with fewer than two decimals still prints two
-  for an amount with cents, so `0.5` never reads `1`. Social coins (`XGC`/`XSC`) keep their own form.
+  for an amount with cents, so `0.5` never reads `1`. Social coins (`XGC`/`XSC`) ignore the pattern and
+  follow only the game's symbol position.
   The compact bet-ladder tiles follow the pattern's decimals.
 - **Locale** (`localeResolution.ts`). A declared `locale` that maps to a language the game ships
   (case-insensitive, `_` = `-`, exact tag then primary subtag: `pt_BR` → `pt`) wins; otherwise `?lang=`

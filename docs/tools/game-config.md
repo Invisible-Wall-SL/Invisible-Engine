@@ -50,6 +50,12 @@ header removes it (it always asks first).
   the on-screen title comes from the launcher's **project name** — so they asked for
   values that changed nothing and were removed. They remain in the config document
   itself, for a future Stake-RGS path.)
+- **Currency symbol** — where every amount in the game prints its currency symbol: **Right of the
+  amount** (`1.00 €`, the default), **Left of the amount** (`€1.00`) or **Not shown** (`1.00`). It
+  covers the balance, bet, wins, buy prices, coin values, jackpots and the info page, in every
+  language. The bet-menu tiles never print a symbol. A partner page that sends its own
+  `currencyFormat` keeps that format. Publish to change an online game. Shown for every game played
+  with money (not a free-play match-3, arcade or card game).
 - **Grid** — reel count and visible rows, **per reel**. This is the board's size
   everywhere: the game renders this many reels and rows, the Scene Editor draws its
   preview at this size, and a dev game's mock RGS deals it. Changing the reel count

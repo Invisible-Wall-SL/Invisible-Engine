@@ -103,7 +103,7 @@ const nested = (
 const PACK_PARAMS: Fed[] = [
 	['packImage', 'image'],
 	['title', 'string', 'Vault'],
-	['price', 'string', '€20'],
+	['price', 'string', '20 €'],
 	['description', 'string', 'Big swings'],
 	['mystery', 'boolean'],
 	['lightColor', 'color', 0xb49aff],
@@ -114,7 +114,7 @@ const CARD_PARAMS: ComponentParam[] = [
 		.map((param) => ({ ...param, engineProvided: true })),
 	...fedParams([
 		['rarityCaps', 'string', 'RARITY'],
-		['price', 'string', '€1'],
+		['price', 'string', '1 €'],
 		['about', 'string', 'Card game · 2026'],
 	]),
 ];
@@ -199,7 +199,7 @@ const callToAction = (
 		77,
 		fedParams([
 			['lightColor', 'color', 0xb49aff],
-			['cost', 'string', '€20'],
+			['cost', 'string', '20 €'],
 			['count', 'number', 1],
 			['affordable', 'number', 1],
 		]),
@@ -632,8 +632,8 @@ const COPY_DEF = component(
 	fedParams([
 		['titleCaps', 'string', 'VAULT'],
 		['description', 'string', 'Big swings'],
-		['least', 'string', '€1'],
-		['most', 'string', '€100'],
+		['least', 'string', '1 €'],
+		['most', 'string', '100 €'],
 		['lightColor', 'color', 0xb49aff],
 	]),
 	[
@@ -671,7 +671,7 @@ const TIER_DEF = component(
 	'Tier',
 	fedParams([
 		['titleCaps', 'string', 'VAULT'],
-		['price', 'string', '€20'],
+		['price', 'string', '20 €'],
 		['lightColor', 'color', 0xb49aff],
 		['selected', 'number', 0],
 	]),
@@ -781,7 +781,7 @@ const HEADING_DEF = component(
 	fedParams([
 		['times', 'string', ''],
 		['titleCaps', 'string', 'VAULT'],
-		['cost', 'string', '€20'],
+		['cost', 'string', '20 €'],
 		['lightColor', 'color', 0xb49aff],
 	]),
 	[
@@ -868,11 +868,11 @@ const RESULT_DEF = component(
 	fedParams([
 		['rarityCaps', 'string', 'RARITY'],
 		['tintColor', 'color', 0xc9ced8],
-		['total', 'string', '€54'],
+		['total', 'string', '54 €'],
 		['title', 'string', 'Vault'],
-		['price', 'string', '€20'],
+		['price', 'string', '20 €'],
 		['times', 'string', ''],
-		['sum', 'string', '5 cards €4 + 1 bonus pack €50 = <a>€54</a> reward'],
+		['sum', 'string', '5 cards 4 € + 1 bonus pack 50 € = <a>54 €</a> reward'],
 	]),
 	[
 		rarityBadge(C.result, 75, 0, { x: 0 }),
@@ -907,7 +907,7 @@ const VALUE_DEF = component(
 	C.value,
 	'Card value',
 	fedParams([
-		['price', 'string', '€1'],
+		['price', 'string', '1 €'],
 		['tintColor', 'color', 0xc9ced8],
 	]),
 	tile(C.value, 76, 38, [
@@ -929,7 +929,7 @@ const VALUE_DEF = component(
 const SOLD_DEF = component(
 	C.sold,
 	'Sold',
-	fedParams([['soldFor', 'string', '€54']]),
+	fedParams([['soldFor', 'string', '54 €']]),
 	[
 		container(`${C.sold}-words`, 'Words', [
 			text(`${C.sold}-title`, 'Title', 'SOLD ALL!', {
@@ -1081,8 +1081,8 @@ const INSIDE_DEF = component(
 	fedParams([
 		...PACK_PARAMS,
 		['titleCaps', 'string', 'VAULT'],
-		['least', 'string', '€1'],
-		['most', 'string', '€100'],
+		['least', 'string', '1 €'],
+		['most', 'string', '100 €'],
 	]),
 	[
 		foilPart(FOIL_PACK_DEF, `${C.inside}-pack`, 'Pack', { scale: { x: 0.7, y: 0.7 } }),
@@ -1196,8 +1196,8 @@ const DRAWER_DEF = component(
 	C.drawer,
 	'Collection drawer',
 	fedParams([
-		['worth', 'string', '€4'],
-		['spent', 'string', '€20'],
+		['worth', 'string', '4 €'],
+		['spent', 'string', '20 €'],
 		['packsOpened', 'string', '1'],
 		['cardCount', 'string', '5'],
 	]),

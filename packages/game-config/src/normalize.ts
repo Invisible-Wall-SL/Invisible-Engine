@@ -63,6 +63,7 @@ import { normalizeServerSymbolNames } from './serverSymbolNames';
 import { normalizeCard } from './cardGame';
 import { normalizePack } from './packGame';
 import { normalizeGameInfoConfig } from './gameInfo';
+import { normalizeCurrencyPosition } from './currency';
 import { normalizeArcade, normalizeFamily, normalizeMatch3, normalizeOutcome } from './family';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -491,6 +492,9 @@ export const normalizeGameConfigDoc = (raw: unknown): GameConfigDoc | undefined 
 
 	const info = normalizeGameInfoConfig(raw.info);
 	if (info) doc.info = info;
+
+	const currencyPosition = normalizeCurrencyPosition(raw.currencyPosition);
+	if (currencyPosition) doc.currencyPosition = currencyPosition;
 
 	const updatedAt = str(raw.updatedAt);
 	if (updatedAt) doc.updatedAt = updatedAt;

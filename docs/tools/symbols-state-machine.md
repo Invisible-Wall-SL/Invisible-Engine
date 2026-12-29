@@ -832,7 +832,7 @@ coin's tier. There is no on/off switch: every field you leave alone keeps the ga
   Used for every label that is not a jackpot.
 - **Cash format** — **Show cash as** _Money_ (the player's currency, the default) or _× bet_
   (`1.5×`); **Decimals** — the fewest printed (a non-zero digit is never cut, so a label can never
-  read as a different amount); **Trim trailing zeros** (`$3.00` → `$3`, `$1.50` → `$1.5`).
+  read as a different amount); **Trim trailing zeros** (`3.00 $` → `3 $`, `1.50 $` → `1.5 $`).
 - **Jackpots** — one row per jackpot tier of the respin mode being edited (MINI / MINOR / MAJOR /
   GRAND when it declares none): the **text** the tier prints instead of its name (a multiplied
   jackpot keeps its `×2`), and its own font / size / colour (blank ⇒ the cash style). The primary
@@ -850,7 +850,7 @@ coin's tier. There is no on/off switch: every field you leave alone keeps the ga
   coded 600 ms payer / multiplier count, and each collect step scales with it (350/600 of it, the
   coded proportion). Both pops are off by default. **Pop as an enhancement hit shows (×N / +$X)**
   and **Hit readout hold** (ms, coded 500, 0 = none): when a Boost or Multiply enhancement hits a
-  coin, the coin's label first prints what hit it ("×3", "+$5.00" — the Win Text `multiplyHit` /
+  coin, the coin's label first prints what hit it ("×3", "+5.00 $" — the Win Text `multiplyHit` /
   `boostHit` wording) in the label's own look for that long, then counts to the new value. That
   pop is ON unless you switch it off.
 
