@@ -65,8 +65,9 @@ lists it for this game under **Concept board**.
 
 - **Overall look**: the game's main style.
 - **UI and buttons**: what its buttons, panels and frames follow.
-- **Card look**: kept for its cards. Repaint can't paint cards yet, so these pictures only come in as
-  style pictures you can pick by hand.
+- **Card look**: what a pack game's wrappers and card back follow
+  ([Cards and packs](director.md#cards-and-packs)). In a game with no packs the pictures only come
+  in as style pictures you can pick by hand.
 - **Not used** takes the mark off.
 
 Where some pictures of the section are **Approved**, only those are used. Otherwise all of them

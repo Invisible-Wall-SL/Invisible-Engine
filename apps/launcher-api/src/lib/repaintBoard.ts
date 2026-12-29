@@ -35,10 +35,10 @@ export function newBoardPictures(
 }
 
 /** The looks that decide a style of the repaint; each is kept on the doc under its own name. */
-const LEADING = ['main', 'ui'] as const satisfies readonly BoardLook[];
+const LEADING = ['main', 'ui', 'card'] as const satisfies readonly BoardLook[];
 
 /**
- * `doc` with its main and UI styles following the board: each takes the leading picture the repaint
+ * `doc` with its main, UI and card styles following the board: each takes the leading picture the repaint
  * holds of the first section marked for it. A style follows while it is empty or still what the
  * board last set (`led`); one a person chose since stays, so a choice made by hand is never taken
  * back.

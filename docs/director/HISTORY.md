@@ -15,6 +15,26 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-29 · Repaint · Cards and packs can be painted
+- Did: the owner said "yes, lets add the card painting". A pack game's Repaint tab has a **Cards**
+  page with every tier's wrapper, the mystery pack and the card back. They follow a new **Card
+  style**, which the board's Card look section sets. A pick is named in the copy's config; Apply
+  names it in the game's and Undo takes it out, leaving a picture somebody set since.
+- Files: `apps/launcher-api/src/lib/{repaint,repaintCards,repaintApply,repaintBoard}.ts`,
+  `src/lib/server/director/{repaintCards,repaintPaint,repaintApply,repaintPrompt,repaintBoard}.ts`,
+  `src/routes/(app)/director/repaint/{+page.server.ts,+page.svelte,CardsPage.svelte,PieceThumb.svelte}`,
+  `src/routes/api/director/repaint/apply/+server.ts`, `scripts/check-director-repaint{,-paint}.ts`,
+  `docs/tools/{director,concept-board}.md`, ADR-0016 "As built (cards and packs)".
+- Branch / PR: `claude/project-thread-h1h8ct`.
+- Tests: `check:director-repaint`, `check:director-repaint-paint` (real paint, pixel and config code
+  over R2 in memory), `check:undefined-names`, lint, launcher build; the Cards page's tiles drawn in
+  headless Chromium. The whole tab was not opened signed in, and no card was painted by a real
+  model, so the prompts are untried.
+- Decisions: faces stay out (the server's cards). No words on a painted wrapper unless the note asks:
+  a painted price goes stale. Apply writes Game Config's three picture fields and needs its grant.
+- Next: paint the Pack Lab wrappers on the deployed launcher and tune the prompts from what comes
+  back; live name and price over a painted wrapper, if wanted, is an engine change.
+
 ## 2026-12-29 · Repaint · The concept board's sections guide a repaint
 - Did: the owner asked to mark sections of the Pack Lab board (UI button, overall look, card look) so
   Repaint picks them up. A board section now has **Repaint uses it as** (Overall look, UI and

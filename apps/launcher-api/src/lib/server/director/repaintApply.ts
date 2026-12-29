@@ -10,6 +10,7 @@ import {
 	type AppliedNodes,
 	type RepaintApplied,
 } from '$lib/repaintApply';
+import { cardArtOf, isCardRef, slotOf, type AppliedCards } from '$lib/repaintCards';
 import { dressComponent, dressScenes, type RepaintTiles } from '$lib/repaintDress';
 import type { FontLook } from '$lib/repaintFonts';
 import { paintingNow } from '$lib/repaintPaint';
@@ -18,6 +19,7 @@ import { saveDoc } from '../editorStorage';
 import { SUB } from '../projectPaths';
 import { ConflictError, putObjectBytes, putObjectText } from '../r2';
 import { loadRepaintDoc } from './repaint';
+import { writeCardArt } from './repaintCards';
 import { ensureFonts } from './repaintFonts';
 import { saveApplied } from './repaintOriginal';
 import {
@@ -62,9 +64,9 @@ interface NewArt {
 const NO_ART: NewArt = { shown: [], tiles: new Map(), fonts: new Map(), elementOf: new Map() };
 
 /** Put the copy's picked art on the original game. Running it again brings the game up to date. */
-export async function applyRepaint(scope: RepaintScope): Promise<ApplyResult> {
+export async function applyRepaint(scope: RepaintScope, mayConfig = true): Promise<ApplyResult> {
 	const { clientKey, projectKey } = scope.source;
-	return settle(scope.user, scope.source, async (game) => {
+	return settle(scope.user, scope.source, mayConfig, async (game) => {
 		const [{ paint }, { doc }] = await Promise.all([
 			loadPaint(scope.copy.clientKey, scope.copy.projectKey),
 			loadRepaintDoc(scope.copy.clientKey, scope.copy.projectKey),
@@ -117,8 +119,12 @@ export async function applyRepaint(scope: RepaintScope): Promise<ApplyResult> {
 }
 
 /** Give the original game its own art back. Needs no repaint copy. */
-export const undoRepaint = (user: User, source: RepaintScope['source']): Promise<ApplyResult> =>
-	settle(user, source, async (game) => {
+export const undoRepaint = (
+	user: User,
+	source: RepaintScope['source'],
+	mayConfig = true,
+): Promise<ApplyResult> =>
+	settle(user, source, mayConfig, async (game) => {
 		if (!isApplied(game.applied)) {
 			throw new RunError(409, 'not_applied', 'No repaint is applied to this game.');
 		}
@@ -128,6 +134,8 @@ export const undoRepaint = (user: User, source: RepaintScope['source']): Promise
 async function settle(
 	user: User,
 	source: RepaintScope['source'],
+	/** Whether this person may change the game's config, where wrappers and the card back are. */
+	mayConfig: boolean,
 	artFor: (game: Game) => Promise<NewArt>,
 ): Promise<ApplyResult> {
 	/** Shared parts this request made the game's own, kept across its retries. */
@@ -171,12 +179,32 @@ async function settle(
 			);
 		}
 
+		// A pack game's wrappers and card back: the pictures its config names.
+		const cards: AppliedCards = {};
+		const cardArt = new Map<string, string | undefined>();
+		for (const ref of new Set([...Object.keys(applied?.cards ?? {}), ...tiles.keys()])) {
+			const slot = slotOf(ref);
+			if (!slot || theirs.has(ref) || !game.model.pieces.has(ref)) continue;
+			const was = cardArtOf(game.cards.block, slot);
+			const now = tiles.get(ref) ?? was;
+			cardArt.set(ref, now);
+			if (now !== was) cards[ref] = { ...(was ? { was } : {}), ...(now ? { now } : {}) };
+		}
+		const stored = game.cards.config.doc?.pack;
+		if (!mayConfig && [...cardArt].some(([ref, art]) => cardArtOf(stored, slotOf(ref)!) !== art)) {
+			throw new RunError(
+				403,
+				'needs_config',
+				'Packs and the card back are set in the game’s config. Changing them needs access to Invisible Game Config.',
+			);
+		}
+
 		// Art that a piece was left without is not on the game yet, so Apply stays on offer.
 		const missing = new Set(
 			[...elementOf].flatMap(([ref, id]) => {
 				const piece = game.model.pieces.get(ref)!;
 				const at = piece.param?.placement ?? nodeKey(piece.owner, piece.nodeId);
-				return theirs.has(at) ? [id] : [];
+				return theirs.has(isCardRef(ref) ? ref : at) ? [id] : [];
 			}),
 		);
 		const record: RepaintApplied = {
@@ -187,6 +215,7 @@ async function settle(
 			refs: [...elementOf.keys()],
 			owners,
 			made: { ...applied?.made, ...made },
+			...(Object.keys(cards).length ? { cards } : {}),
 		};
 		const etag = await saveApplied(
 			clientKey,
@@ -194,6 +223,8 @@ async function settle(
 			{ ...record, owners: bothForms(applied?.owners ?? {}, owners) },
 			game.appliedEtag,
 		);
+		// A config picture is one value: the record's old and new say which of the two it holds.
+		await writeCardArt(clientKey, projectKey, game.cards.config, cardArt, 'always');
 
 		for (const { def, stored, etag: storedEtag, next } of parts) {
 			const own = stored.scope === 'project' && storedEtag !== null;
@@ -228,6 +259,7 @@ async function settle(
 
 /** `<owner>/<node id>` in words. */
 function nameOf(game: Game, at: string): string {
+	if (isCardRef(at)) return game.model.pieces.get(at)?.label ?? at;
 	const slash = at.lastIndexOf('/');
 	const [owner, nodeId] = [at.slice(0, slash), at.slice(slash + 1)];
 	const [kind, id] = [owner.slice(0, owner.indexOf(':')), owner.slice(owner.indexOf(':') + 1)];

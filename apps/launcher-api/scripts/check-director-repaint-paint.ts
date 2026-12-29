@@ -17,6 +17,9 @@
  *    way can be repeated;
  *  - words stay words: fonts are fetched once into the project that needs them, dressed, applied and
  *    undone with the art, and one the game can't get stops the Apply;
+ *  - a pack game's wrappers and card back are painted in the card style, whole and in the tier's
+ *    colour; a pick is named in the COPY's config, Apply names it in the game's and Undo takes it
+ *    out again, a picture somebody set since is left, and it needs the Game Config grant;
  *  - the cutout keeps the inside solid and drops the background and a frame's opening, for a render
  *    with a plain background and one already cut out; a rotated region's outline is upright.
  */
@@ -103,6 +106,16 @@ fake('lib/server/r2.ts', {
 	deleteObject: async (key: string) => void R2.delete(key),
 });
 
+// A doc save without its history: the backup is `docBackups.ts`'s own business.
+fake('lib/server/docBackups.ts', {
+	putDocWithBackup: async ({ docKey }: { docKey: string }, text: string, base?: string | null) =>
+		put(
+			docKey,
+			new TextEncoder().encode(text),
+			base === undefined ? undefined : base === null ? { ifNoneMatch: '*' } : { ifMatch: base },
+		),
+});
+
 const placed = (id: string, params?: Record<string, unknown>) => ({
 	id,
 	kind: 'componentInstance',
@@ -185,6 +198,22 @@ for (const project of ['game', 'game-repaint']) {
 		etag: 'd0',
 	});
 }
+// A pack game: its wrappers and its card back are drawn by coded parts, from its config.
+const foil = (id: string, component: string) => ({
+	id,
+	kind: 'container',
+	x: 0,
+	y: 0,
+	bind: { component },
+	children: [],
+});
+for (const project of ['packs', 'packs-repaint']) {
+	const nodes = [foil('wrap', 'FoilPackPart'), foil('card', 'FoilCardPart')];
+	docs.set(project, {
+		doc: { scenes: [{ id: 'shop', name: 'Shop', nodes }] } as unknown as LayoutDoc,
+		etag: 'd0',
+	});
+}
 const untouched = JSON.stringify(docs.get('game'));
 const copyBefore = JSON.stringify(docs.get('game-repaint')!.doc);
 const own = new Map<string, { def: ComponentDef; etag: string }>();
@@ -226,7 +255,9 @@ fake('lib/server/componentDefaultsStorage.ts', {
 	listComponentDefaults: async () => [],
 	keyComponentDefaultsById: () => ({}),
 });
-fake('lib/server/projects.ts', { projectGameType: async () => 'lines' });
+fake('lib/server/projects.ts', {
+	projectGameType: async (key: string) => (key.startsWith('packs') ? 'pack' : 'lines'),
+});
 let artAllowed = true;
 fake('lib/server/projectArtScope.ts', { isProjectArtAllowed: async () => artAllowed });
 
@@ -944,6 +975,173 @@ check(
 	'a picture that can’t be read is refused on its element, and nothing is sent',
 	[paint.failed[frame], paint.batches.some((b) => b.status === 'painting')],
 	['You can’t open the atlas its picture is in.', false],
+);
+
+// ── Cards and packs ──────────────────────────────────────────────────────────
+artAllowed = true;
+const packScope = {
+	...scope,
+	source: { clientKey: 'acme', projectKey: 'packs' },
+	copy: { clientKey: 'acme', projectKey: 'packs-repaint' },
+};
+const packGame = await server.readGame(packScope);
+const cardElements = [...repaintElements(packGame.model, []).values()].filter((e) => e.card);
+check(
+	'a pack game lists its five wrappers, the mystery pack and the card back',
+	cardElements.map((e) => [e.label, e.reason]),
+	[
+		['Core pack', null],
+		['Rare pack', null],
+		['Epic pack', null],
+		['Mythic pack', null],
+		['Apex pack', null],
+		['Mystery pack (won pack)', null],
+		['Card back', null],
+	],
+);
+check(
+	'a click on the pack reaches the wrappers, one on the card its back',
+	[
+		packGame.model.reach.get('screen:shop/wrap')?.length,
+		packGame.model.reach.get('screen:shop/card'),
+	],
+	[6, ['config:pack/back']],
+);
+check('a game of another kind has none', (await server.readGame(scope)).cards.config.doc, null);
+const apex = cardElements[4].id;
+const cardBack = cardElements[6].id;
+const packStyle = async () =>
+	(
+		await repaint.addRepaintStyle({
+			client: 'acme',
+			project: 'packs-repaint',
+			bytes: stylePng.slice(),
+			owned: true,
+			by: { uid: 'art', name: 'Art' },
+		})
+	).id;
+const [overall, cardLook] = [await packStyle(), await packStyle()];
+const packDoc = await repaint.loadRepaintDoc('acme', 'packs-repaint');
+await repaint.saveRepaintDoc(
+	'acme',
+	'packs-repaint',
+	{ ...packDoc.doc, main: overall, card: cardLook },
+	packDoc.etag,
+);
+const packManifest = () => {
+	const key = [...R2.keys()].find((k) => /packs_repaint.*atlas_manifest_ui_repaint_/.test(k));
+	return JSON.parse(new TextDecoder().decode(R2.get(key!)!.body));
+};
+paint = await server.startPaint(packScope, [apex, cardBack]);
+const packRegions = packManifest().regions as { name: string; prompt: string; style_ref: string }[];
+check(
+	'cards are painted in the card style, a wrapper in its tier’s colour, and no interface piece',
+	[
+		packRegions.every((r) => r.style_ref.includes(cardLook)),
+		/booster pack/.test(packRegions[0].prompt),
+		/orange colour scheme|gold yellow colour scheme/.test(packRegions[0].prompt),
+		/back of a collectible trading card/.test(packRegions[1].prompt),
+		packRegions.some((r) => /interface/.test(r.prompt)),
+	],
+	[true, true, true, true, false],
+);
+const asked: string = piecePrompt('gpt', box, 'the word APEX in gold', '', {
+	kind: 'tier',
+	color: '#ffd382',
+	title: 'Apex',
+});
+check(
+	'GPT Image paints the whole wrapper, and only the lettering a note asks for',
+	[
+		/Fill the whole silhouette/.test(asked),
+		/the word APEX in gold\. Paint no other text/.test(asked),
+		/No text, no letters/.test(
+			piecePrompt('gpt', box, '', '', { kind: 'back', color: '#fff', title: '' }),
+		),
+	],
+	[true, true, true],
+);
+render = async (region) => {
+	const key = [...R2.keys()].find((k) => k.endsWith(`input/refs/repaint/${region}.png`));
+	const mask = await sharp(R2.get(key!)!.body).extractChannel(0).raw().toBuffer();
+	return paintOf({ mask }, 'plain');
+};
+job = view('finished', Object.keys(paint.batches.at(-1)!.regions));
+paint = await server.collectPaint(packScope);
+const configOf = (folder: string) => {
+	const held = R2.get(`acme/${folder}/config/config.json`);
+	return held ? JSON.parse(new TextDecoder().decode(held.body)).pack : null;
+};
+const tierArt = (folder: string, id: string) =>
+	configOf(folder)?.tiers?.find((t: { id: string }) => t.id === id)?.art ?? null;
+const apexTry = paint.picks[apex]!;
+const { width: wrapW, height: wrapH } = await sharp(
+	(await server.readTry(packScope.copy, apexTry))!,
+).metadata();
+check(
+	'a wrapper is kept whole at its own proportions, 300:528',
+	[wrapH, Math.abs(wrapW! / wrapH! - 300 / 528) < 0.005],
+	[1024, true],
+);
+check(
+	'a picked wrapper and card back are named in the copy’s config, and the game’s is not written',
+	[
+		/^acme\/packs_repaint\/manifests\/ui_repaint\.json::ui_[a-f0-9]{12}$/.test(
+			tierArt('packs_repaint', 'apex') ?? '',
+		),
+		/ui_repaint\.json::ui_/.test(configOf('packs_repaint').cardBack ?? ''),
+		tierArt('packs_repaint', 'core'),
+		configOf('packs'),
+	],
+	[true, true, null, null],
+);
+check(
+	'applying cards needs the Game Config grant',
+	await refused(() => onGame.applyRepaint(packScope, false)),
+	'needs_config',
+);
+let onPacks = await onGame.applyRepaint(packScope);
+const appliedApex = tierArt('packs', 'apex') as string;
+check(
+	'Apply names the art in the game’s config, in an atlas of the game’s own, and keeps the rest',
+	[
+		/^acme\/packs\/manifests\/ui_repaint_[a-f0-9]{12}\.json::ui_/.test(appliedApex),
+		Object.keys(onPacks.applied!.cards ?? {}).sort(),
+		configOf('packs').tiers.map((t: { id: string; price: number }) => [t.id, t.price]),
+	],
+	[
+		true,
+		['config:pack/back', 'config:pack/tier:apex'],
+		[
+			['core', 5],
+			['rare', 10],
+			['epic', 20],
+			['mythic', 50],
+			['apex', 100],
+		],
+	],
+);
+check(
+	'the tab still lists the game’s own wrappers under an applied repaint',
+	(await server.readGame(packScope)).model.pieces.get('config:pack/tier:apex')?.art?.kind,
+	'print',
+);
+// Somebody sets a card back of their own in Game Config.
+const packKey = 'acme/packs/config/config.json';
+const edited = JSON.parse(new TextDecoder().decode(R2.get(packKey)!.body));
+edited.pack.cardBack = 'acme/packs/manifests/mine.json::back';
+put(packKey, new TextEncoder().encode(JSON.stringify(edited)));
+onPacks = await onGame.undoRepaint(packScope.user, packScope.source);
+check(
+	'Undo takes the wrapper out again, and leaves and names the card back somebody set since',
+	[tierArt('packs', 'apex'), configOf('packs').cardBack, onPacks.left, onPacks.applied],
+	[null, 'acme/packs/manifests/mine.json::back', ['Card back'], null],
+);
+await server.pickTry(packScope, apex, null);
+check(
+	'picking the original on the copy takes the wrapper out of its config, and keeps the card back',
+	[tierArt('packs_repaint', 'apex'), /ui_repaint/.test(configOf('packs_repaint').cardBack)],
+	[null, true],
 );
 
 /** Every key in `value`, for a key-order-free JSON.stringify. */

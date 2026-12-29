@@ -40,6 +40,7 @@
 	} from '$lib/repaintApply';
 	import { BOARD_LOOK_WORDS } from '$lib/board/boardDoc';
 	import { heldBoardPictures, newBoardPictures } from '$lib/repaintBoard';
+	import { CARD_OWNER, CARD_PAGE } from '$lib/repaintCards';
 	import type { FontClass, FontLook } from '$lib/repaintFonts';
 	import {
 		MAX_PAINT_BATCH,
@@ -70,6 +71,7 @@
 		type StagePicking,
 	} from '../../editor/editorCanvas.helpers';
 	import DirectorTabs from '../DirectorTabs.svelte';
+	import CardsPage, { type CardTile } from './CardsPage.svelte';
 	import FontPicker from './FontPicker.svelte';
 	import PaintBar from './PaintBar.svelte';
 	import PieceThumb from './PieceThumb.svelte';
@@ -105,9 +107,12 @@
 		['big', 'Titles and numbers'],
 		['small', 'Small text'],
 	];
+	/** The style pieces of a kind follow when they have none of their own, in words. */
+	const sharedWords = (card: boolean): string =>
+		card ? (doc.card ? 'Card style' : 'Main style') : doc.ui ? 'UI style' : 'Main style';
 	/** A state in words; a piece that follows the shared style says which one that is. */
-	const stateWords = (state: RepaintState, text = false): string =>
-		text ? FONT_WORDS[state] : state === 'main' && doc.ui ? 'UI style' : STATE_WORDS[state];
+	const stateWords = (state: RepaintState, text = false, card = false): string =>
+		text ? FONT_WORDS[state] : state === 'main' ? sharedWords(card) : STATE_WORDS[state];
 	/** The legend and a page's bar, in this order. */
 	const SHOWN: RepaintState[] = ['own', 'main', 'unset', 'leave'];
 
@@ -125,6 +130,7 @@
 			components: gameComponents,
 			componentDefaults: data.game.componentDefaults,
 			root: data.game.root,
+			pack: data.game.pack,
 		}),
 	);
 
@@ -134,6 +140,8 @@
 		scene: Scene;
 		/** A shared part's own page. */
 		def?: ComponentDef;
+		/** A pack game's wrappers and card back, which its config names and no screen holds. */
+		cards?: true;
 	}
 	const canPaint = (ref: string) => !model.pieces.get(ref)?.reason;
 	const hasPieces = (key: string) => (model.pages.get(key)?.length ?? 0) > 0;
@@ -185,12 +193,28 @@
 		);
 	});
 
+	const cardsPage = $derived<Page | null>(
+		hasPieces(CARD_PAGE)
+			? {
+					key: CARD_PAGE,
+					name: CARD_OWNER.name,
+					cards: true,
+					scene: { id: 's_cards', name: CARD_OWNER.name, nodes: [] },
+				}
+			: null,
+	);
+
 	let pageKey = $state('');
-	const page = $derived([...screens, ...parts].find((p) => p.key === pageKey) ?? firstPage);
+	const page = $derived(
+		[...screens, ...parts, ...(cardsPage ? [cardsPage] : [])].find((p) => p.key === pageKey) ??
+			firstPage,
+	);
 	const pageOwner = $derived(
-		page?.def
-			? ({ kind: 'component', id: page.def.id } as const)
-			: ({ kind: 'screen', id: page?.scene.id ?? '' } as const),
+		page?.cards
+			? CARD_OWNER
+			: page?.def
+				? ({ kind: 'component', id: page.def.id } as const)
+				: ({ kind: 'screen', id: page?.scene.id ?? '' } as const),
 	);
 
 	// ---------- the choices ----------
@@ -404,6 +428,9 @@
 	const ownStyle = $derived(shared(art, (e) => doc.elements[e.id]?.style ?? null) ?? null);
 	const note = $derived(shared(art, (e) => doc.elements[e.id]?.note ?? '') ?? '');
 
+	/** What the picked pieces follow without a style of their own. */
+	const sharedLabel = $derived(shared(art, (e) => sharedWords(!!e.card)) ?? 'The shared style');
+
 	function setMode(next: 'main' | 'own' | 'leave'): void {
 		choosingOwn = next === 'own';
 		if (next === 'own') return;
@@ -573,7 +600,7 @@
 	let openAiTicked = $state(false);
 
 	const running = $derived(paintingNow(paint));
-	const styleFor = (e: RepaintElement) => pictureStyleOf(doc, e.id);
+	const styleFor = (e: RepaintElement) => pictureStyleOf(doc, e);
 	const styled = (e: RepaintElement) => !e.text && ['own', 'main'].includes(stateOf(e, doc));
 	const isOld = (e: RepaintElement, entry: RepaintTry) =>
 		entry.style !== styleFor(e) || entry.note !== (doc.elements[e.id]?.note?.trim() ?? '');
@@ -764,10 +791,35 @@
 		}
 	}
 
+	// ---------- cards and packs ----------
+
+	const cardTiles = $derived<CardTile[]>(
+		elementsOf(model.pages.get(CARD_PAGE) ?? []).map((element) => {
+			const state = stateOf(element, doc);
+			const piece = boxOf(element)!;
+			const shows = data.after && shownIds.has(element.id) ? pickOf(paint, model, element) : null;
+			return {
+				ref: piece.ref,
+				label: element.label,
+				art: artOf(element),
+				box: piece,
+				painted: shows ? tryUrl(shows) : null,
+				colour: COLOURS[state],
+				state: element.reason ?? stateWords(state, false, true),
+				selected: picked.includes(piece.ref),
+			};
+		}),
+	);
+
+	function pickCard(ref: string, additive: boolean): void {
+		if (!additive) return pick([ref]);
+		pick(picked.includes(ref) ? picked.filter((r) => r !== ref) : [...picked, ref]);
+	}
+
 	// ---------- style pictures ----------
 
 	/** What a new picture is for. */
-	type StyleUse = 'main' | 'ui' | 'own' | 'font';
+	type StyleUse = 'main' | 'ui' | 'card' | 'own' | 'font';
 	let incoming = $state<{ file: File; url: string; to: StyleUse } | null>(null);
 	let owned = $state(false);
 	let uploadError = $state('');
@@ -803,7 +855,7 @@
 			if (body.previousEtag === save.etag) save.adoptEtag(body.etag);
 			const { to } = incoming;
 			closeUpload();
-			if (to === 'main' || to === 'ui') {
+			if (to === 'main' || to === 'ui' || to === 'card') {
 				doc[to] = body.id;
 				save.markDirty();
 			} else if (to === 'own') setOwn(body.id);
@@ -880,6 +932,11 @@
 					? 'It is the UI style, so buttons and panels will follow the main one.'
 					: 'It is the UI style, so pick or add another one before you paint more.'
 				: '',
+			doc.card === id
+				? doc.main && doc.main !== id
+					? 'It is the card style, so packs and the card back will follow the main one.'
+					: 'It is the card style, so pick or add another one before you paint more cards.'
+				: '',
 			own
 				? own === 1
 					? `1 element has it as its own style and will follow the ${shared} one.`
@@ -939,6 +996,24 @@
 
 <svelte:head><title>Repaint — Invisible Director</title></svelte:head>
 
+{#snippet beforeAfter()}
+	<CanvasModeBar
+		options={[
+			{ value: 'before', label: 'Before', title: 'The game’s own art' },
+			{
+				value: 'after',
+				label: switching ? 'Loading…' : 'After',
+				title: copyKey ? 'The repaint copy' : 'Paint something first',
+			},
+		]}
+		bind:value={
+			() => (data.after ? 'after' : 'before'), (v) => void show(v === 'after' ? 'after' : 'before')
+		}
+		ariaLabel="Old or new art"
+		inline
+	/>
+{/snippet}
+
 {#snippet pageRow(p: Page)}
 	{@const counts = tally(p.key).filter((c) => c.count)}
 	{@const done = elementsOf(model.pages.get(p.key) ?? []).filter((e) => shownIds.has(e.id)).length}
@@ -947,7 +1022,7 @@
 		class="page-row"
 		class:on={p.key === page?.key}
 		aria-current={p.key === page?.key ? 'true' : undefined}
-		title={counts.map((c) => `${stateWords(c.state)}: ${c.count}`).join(' · ') ||
+		title={counts.map((c) => `${stateWords(c.state, false, !!p.cards)}: ${c.count}`).join(' · ') ||
 			'Nothing here can be repainted'}
 		onclick={() => openPage(p.key)}
 	>
@@ -1090,6 +1165,17 @@
 		<aside class="pages" aria-label="Pages">
 			<h2>Pages</h2>
 			{#each screens as p (p.key)}{@render pageRow(p)}{/each}
+			{#if cardsPage}
+				<h2>
+					Cards
+					<InfoTip>
+						The wrapper of every pack on the shelf, the mystery pack a player can win, and the back
+						of the cards. They follow the card style. A card’s face is one of the game server’s
+						cards, so it is not painted here.
+					</InfoTip>
+				</h2>
+				{@render pageRow(cardsPage)}
+			{/if}
 			{#if parts.length}
 				<h2>
 					Shared parts
@@ -1105,7 +1191,11 @@
 		</aside>
 
 		<main class="stage">
-			{#if page}
+			{#if page?.cards}
+				<CardsPage tiles={cardTiles} onpick={pickCard} onclear={clearPick}>
+					{#snippet modeBar()}{@render beforeAfter()}{/snippet}
+				</CardsPage>
+			{:else if page}
 				{#key `${page.key}|${data.stage.projectKey}|${redraw}`}
 					<EditorCanvas
 						scene={page.scene}
@@ -1142,22 +1232,7 @@
 								ariaLabel="Screen shape"
 								inline
 							/>
-							<CanvasModeBar
-								options={[
-									{ value: 'before', label: 'Before', title: 'The game’s own art' },
-									{
-										value: 'after',
-										label: switching ? 'Loading…' : 'After',
-										title: copyKey ? 'The repaint copy' : 'Paint something first',
-									},
-								]}
-								bind:value={
-									() => (data.after ? 'after' : 'before'),
-									(v) => void show(v === 'after' ? 'after' : 'before')
-								}
-								ariaLabel="Old or new art"
-								inline
-							/>
+							{@render beforeAfter()}
 						{/snippet}
 					</EditorCanvas>
 				{/key}
@@ -1171,8 +1246,9 @@
 				{#snippet info()}
 					Sections of this game’s concept board that are marked for Repaint. On the board, pick a
 					section and set “Repaint uses it as”. Bringing the pictures in sets the main style from
-					Overall look and the UI style from UI and buttons. Where some pictures of a section are
-					Approved, only those are used, and the one nearest its top-left corner leads.
+					Overall look, the UI style from UI and buttons, and the card style from Card look. Where
+					some pictures of a section are Approved, only those are used, and the one nearest its
+					top-left corner leads.
 				{/snippet}
 				{#if data.canBoard && !data.board.length}
 					<p class="muted">No section of the board is marked for Repaint yet.</p>
@@ -1184,8 +1260,8 @@
 							<span class="muted">
 								{group.section || 'Untitled'}
 								{#if !group.pictures.length}
-									· no pictures on it{:else if group.look === 'card'}
-									· cards can’t be repainted yet{/if}
+									· no pictures on it{:else if group.look === 'card' && !cardsPage}
+									· this game has no packs or cards to paint{/if}
 							</span>
 							<span class="strip">
 								{#each group.pictures as picture (picture.id)}
@@ -1267,6 +1343,28 @@
 				/>
 			</SectionCard>
 
+			{#if cardsPage}
+				<SectionCard scope="repaint" id="card" title="Card style">
+					{#snippet info()}
+						The picture pack wrappers and the card back follow instead of the main style. Click the
+						chosen one again to have them follow the main style. They are on the Cards page, on the
+						left.
+					{/snippet}
+					<StylePicker
+						styles={doc.styles}
+						value={doc.card}
+						{urlOf}
+						disabled={readOnly}
+						onpick={(id) => {
+							doc.card = doc.card === id ? null : id;
+							save.markDirty();
+						}}
+						onfile={(file) => offer(file, 'card')}
+						onremove={askRemove}
+					/>
+				</SectionCard>
+			{/if}
+
 			<SectionCard scope="repaint" id="fonts" title="Main fonts">
 				{#snippet info()}
 					The game’s words stay live text, so they can still be edited and translated. Match real
@@ -1318,7 +1416,9 @@
 									<span class="name">{element.label}</span>
 									<span class="muted">
 										{element.reason ??
-											`${stateWords(state, !!element.text)} · used ${uses(element) === 1 ? 'once' : `${uses(element)} times`}`}
+											(element.card
+												? stateWords(state, false, true)
+												: `${stateWords(state, !!element.text)} · used ${uses(element) === 1 ? 'once' : `${uses(element)} times`}`)}
 									</span>
 								</span>
 								<span class="dot" style:background={COLOURS[state]}></span>
@@ -1329,7 +1429,7 @@
 
 				{#if art.length}
 					<div class="seg" role="group" aria-label="Style of the picked elements">
-						{#each [['main', doc.ui ? 'UI style' : 'Main style'], ['own', 'Own style'], ['leave', 'Leave as it is']] as const as [value, label] (value)}
+						{#each [['main', sharedLabel], ['own', 'Own style'], ['leave', 'Leave as it is']] as const as [value, label] (value)}
 							<button
 								type="button"
 								aria-pressed={mode === value}

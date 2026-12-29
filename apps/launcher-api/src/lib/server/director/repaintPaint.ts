@@ -17,6 +17,7 @@ import {
 	type RepaintPiece,
 } from '$lib/repaint';
 import { shownFonts, shownPictures } from '$lib/repaintApply';
+import { cardArtOf, isCardRef, slotOf, takeOffCards } from '$lib/repaintCards';
 import { dressComponent, dressScenes, dressedComponents, type DressInput } from '$lib/repaintDress';
 import type { FontLook } from '$lib/repaintFonts';
 import {
@@ -60,6 +61,7 @@ import {
 	type LoadedRepaint,
 } from './repaint';
 import { ensureFonts, matchLooks } from './repaintFonts';
+import { readCardConfig, writeCardArt } from './repaintCards';
 import { readOriginal } from './repaintOriginal';
 import {
 	RENDER_FILL,
@@ -71,6 +73,7 @@ import {
 	shapeOutline,
 	type Outline,
 } from './repaintPixels';
+import { resolvePack } from 'game-config';
 import { SDXL_NEGATIVE, describeStyle, piecePrompt } from './repaintPrompt';
 import { RunError } from './runs';
 
@@ -213,10 +216,14 @@ export async function readTry(scope: RepaintScope['copy'], id: string): Promise<
 export async function readGame({ source }: Pick<RepaintScope, 'source'>) {
 	const { clientKey, projectKey } = source;
 	const kind = await projectGameType(projectKey);
-	const [original, defaults] = await Promise.all([
+	const [original, defaults, config] = await Promise.all([
 		readOriginal(clientKey, projectKey, kind),
 		listComponentDefaults(projectKey),
+		readCardConfig(clientKey, projectKey, kind),
 	]);
+	// A pack game's wrappers and card back, as its config had them before a repaint was applied.
+	const own = takeOffCards(config.doc?.pack, original.applied?.cards);
+	const theirs = new Set([...original.theirs, ...own.theirs]);
 	const components = new Map(original.components.map((c) => [c.def.id, c.def]));
 	const { scenes } = original.doc;
 	const model = buildRepaintModel({
@@ -224,8 +231,19 @@ export async function readGame({ source }: Pick<RepaintScope, 'source'>) {
 		components,
 		componentDefaults: keyComponentDefaultsById(defaults, [...components.keys()]),
 		root: root(source),
+		pack: config.doc ? resolvePack(own.block) : null,
 	});
-	return { ...original, kind, scenes, parts: original.components, components, model };
+	return {
+		...original,
+		theirs,
+		kind,
+		scenes,
+		parts: original.components,
+		components,
+		model,
+		/** The config as it is stored, and its pack block with the repaint taken off. */
+		cards: { config, block: own.block },
+	};
 }
 
 const biggest = (model: RepaintModel, element: RepaintElement): RepaintPiece =>
@@ -255,9 +273,11 @@ async function outlineOf(
 	reads: ArtReads,
 ): Promise<{ outline: Outline; scale: number } | string> {
 	const { art } = piece;
-	if (art?.kind === 'shape') {
+	if (art?.kind === 'shape' || art?.kind === 'print') {
 		if (tooThin(piece.width, piece.height)) return 'It is too thin to paint.';
-		const outline = await shapeOutline(piece.width, piece.height, art.radius);
+		// A wrapper or a card is painted whole: the game rounds a card's corners itself.
+		const radius = art.kind === 'shape' ? art.radius : 0;
+		const outline = await shapeOutline(piece.width, piece.height, radius);
 		// Drawn at the node's own box whatever its size, so it can be kept sharper than the screen.
 		const scale = Math.min(SHARPER, RENDER_PX / Math.max(piece.width, piece.height));
 		return { outline, scale };
@@ -345,7 +365,7 @@ export async function startPaint(
 			throw new RunError(400, 'words', `“${element.label}” is live text: give it a font instead.`);
 		}
 		const state = element && stateOf(element, doc);
-		const style = pictureStyleOf(doc, id);
+		const style = element ? pictureStyleOf(doc, element) : null;
 		if (!element || !style || (state !== 'own' && state !== 'main')) {
 			throw new RunError(
 				409,
@@ -359,9 +379,15 @@ export async function startPaint(
 	const id = randomBytes(5).toString('hex');
 	const reads: ArtReads = { sets: new Map(), pages: new Map() };
 	const refused: Record<string, string> = {};
-	const jobs: { region: string; outline: Outline; spec: RepaintRegion }[] = [];
+	const jobs: {
+		region: string;
+		outline: Outline;
+		spec: RepaintRegion;
+		print: RepaintPiece['print'];
+	}[] = [];
 	for (const [i, { element, style, note }] of wanted.entries()) {
-		const found = await outlineOf(scope, biggest(game.model, element), reads);
+		const piece = biggest(game.model, element);
+		const found = await outlineOf(scope, piece, reads);
 		if (typeof found === 'string') {
 			refused[element.id] = found;
 			continue;
@@ -371,6 +397,7 @@ export async function startPaint(
 			region: `rp${id}_${i}`,
 			outline,
 			spec: { element: element.id, style, note, frame: outline.frame, scale },
+			print: piece.print,
 		});
 	}
 	if (!jobs.length) {
@@ -428,9 +455,9 @@ export async function startPaint(
 			atlas: { layout: 'pack' },
 			style: { positive_prefix: '', positive_suffix: '', negative: '' },
 			settings: recipeSettings(recipe),
-			regions: jobs.map(({ region, outline, spec }) => ({
+			regions: jobs.map(({ region, outline, spec, print }) => ({
 				name: region,
-				prompt: piecePrompt(recipe, outline, spec.note, styles.get(spec.style)!.words),
+				prompt: piecePrompt(recipe, outline, spec.note, styles.get(spec.style)!.words, print),
 				negative: recipe === 'sdxl' ? SDXL_NEGATIVE : '',
 				shape_ref: outlineRef(region),
 				style_ref: styles.get(spec.style)!.ref,
@@ -760,6 +787,7 @@ export async function dressCopy(
 			from: root(scope.source),
 			to: root(scope.copy),
 		});
+		await dressCards(tiles, dressed);
 		return next;
 	}
 
@@ -777,6 +805,24 @@ export async function dressCopy(
 		if (old && old !== pageKey && old.startsWith(`${SUB.atlas(clientKey, projectKey)}/`)) {
 			await deleteObject(old).catch(() => undefined);
 		}
+	}
+
+	/** The copy's config names the picked wrappers and card back; one put back names the game's own,
+	 *  which the copy holds under its own folder. */
+	async function dressCards(tiles: ReadonlyMap<string, string>, dressed: readonly string[]) {
+		const refs = [...new Set([...tiles.keys(), ...dressed])].filter(isCardRef);
+		if (!refs.length) return;
+		const [from, to] = [root(scope.source), root(scope.copy)];
+		const art = new Map(
+			refs.map((ref) => {
+				const slot = slotOf(ref);
+				const was = slot ? cardArtOf(game.cards.block, slot) : undefined;
+				const own = was?.startsWith(from) ? to + was.slice(from.length) : was;
+				return [ref, tiles.get(ref) ?? own] as const;
+			}),
+		);
+		const config = await readCardConfig(clientKey, projectKey, game.kind);
+		await writeCardArt(clientKey, projectKey, config, art);
 	}
 
 	async function dressDocs(input: DressInput): Promise<void> {

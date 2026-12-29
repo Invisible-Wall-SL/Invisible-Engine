@@ -20,6 +20,8 @@ import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import { BUILTIN_COMPONENTS, getFullSceneSet, type ComponentDef, type Scene } from 'engine-layout';
 import { PACK_STARTER_COMPONENTS } from 'engine-layout/pack-starter';
+import { resolvePack } from 'game-config';
+import { CARD_PAGE } from '../src/lib/repaintCards.ts';
 import {
 	MAX_REPAINT_NOTE,
 	buildRepaintModel,
@@ -30,6 +32,7 @@ import {
 	splitElement,
 	stateOf,
 	type RepaintDoc,
+	type RepaintElement,
 	type RepaintModel,
 	type RepaintStyle,
 } from '../src/lib/repaint.ts';
@@ -115,6 +118,32 @@ check('a pack game: its paintable pieces', paintable(pack, false), [
 	'Turbo switch · Off',
 	'Turbo switch · On',
 ]);
+const packWithConfig = buildRepaintModel({
+	...starter('pack', PACK_STARTER_COMPONENTS),
+	pack: resolvePack({ cardBack: 'https://cards.example/back.png' }),
+});
+const cardRefs = packWithConfig.pages.get(CARD_PAGE) ?? [];
+check(
+	'the pack starter with its config: every wrapper can be painted, and its screens reach them',
+	[
+		cardRefs.length,
+		cardRefs.filter((ref) => !packWithConfig.pieces.get(ref)?.reason).length,
+		[...packWithConfig.reach.values()].some((refs) => refs.includes('config:pack/tier:core')),
+		[...packWithConfig.reach.values()].some((refs) => refs.includes('config:pack/back')),
+	],
+	[7, 6, true, true],
+);
+check(
+	'a card back named by a web address says why it can’t be painted',
+	packWithConfig.pieces.get('config:pack/back')?.reason,
+	'Its picture is a web address in the game’s config, which can’t be read here.',
+);
+check(
+	'the screens keep their pieces: cards are added to them, not put in their place',
+	paintable(packWithConfig, false).filter((label) => !/ pack$| pack\)$/.test(label)),
+	paintable(pack, false),
+);
+
 check('a slot: its paintable pieces', paintable(slot, false), [
 	'Board frame background',
 	'Board frame edge',
@@ -249,6 +278,7 @@ check(
 		{
 			main: 'bbbbbbbbbbbbbbbb',
 			ui: STYLE.id,
+			card: 'bbbbbbbbbbbbbbbb',
 			led: { main: 'bbbbbbbbbbbbbbbb', ui: STYLE.id, other: 1 },
 			styles: [{ id: 'bbbbbbbbbbbbbbbb' }],
 			elements: {
@@ -266,6 +296,7 @@ check(
 		version: 1,
 		main: null,
 		ui: STYLE.id,
+		card: null,
 		led: { ui: STYLE.id },
 		fonts: { big: null, small: null },
 		styles: [STYLE],
@@ -669,16 +700,41 @@ check(
 		followBoard(emptyRepaintDoc(), offer),
 		emptyRepaintDoc(),
 	);
-	const follows = { ...emptyRepaintDoc(), main: 'm', ui: 'u', elements: { a: { style: 'o' } } };
+	const follows = {
+		...emptyRepaintDoc(),
+		main: 'm',
+		ui: 'u',
+		card: 'c',
+		elements: { a: { style: 'o' } },
+	};
+	const piece = (id: string, card = false) =>
+		({ id, label: id, refs: [], reason: null, ...(card ? { card: true } : {}) }) as RepaintElement;
 	check(
 		'a piece follows its own style, then the UI style, then the main one',
 		[
-			pictureStyleOf(follows, 'a'),
-			pictureStyleOf(follows, 'b'),
-			pictureStyleOf({ ...follows, ui: null }, 'b'),
-			pictureStyleOf(emptyRepaintDoc(), 'b'),
+			pictureStyleOf(follows, piece('a')),
+			pictureStyleOf(follows, piece('b')),
+			pictureStyleOf({ ...follows, ui: null }, piece('b')),
+			pictureStyleOf(emptyRepaintDoc(), piece('b')),
 		],
 		['o', 'u', 'm', null],
+	);
+	check(
+		'a card or a pack follows its own style, then the card style, then the main one, never the UI one',
+		[
+			pictureStyleOf(follows, piece('a', true)),
+			pictureStyleOf(follows, piece('b', true)),
+			pictureStyleOf({ ...follows, card: null }, piece('b', true)),
+		],
+		['o', 'c', 'm'],
+	);
+	const held = { ...emptyRepaintDoc(), styles: [{ id: 's1', board: { image: 'pic1' } }] };
+	check(
+		'the card style follows the board’s Card look section',
+		followBoard(held as unknown as RepaintDoc, [
+			{ look: 'card', section: 'Cards', pictures: [{ id: 'pic1', file: 'f', name: 'n' }] },
+		]).card,
+		's1',
 	);
 }
 
