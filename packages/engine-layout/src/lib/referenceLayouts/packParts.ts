@@ -44,11 +44,13 @@ export { PACK_EFFECTS, PACK_PARTICLES, packStarterEffects } from './packEffects'
  * pack project owns beside its screens (`./pack`) and its flow (`engine-flow-v2` `PACK_SEED_DOC`).
  * Everything the opening plays is here as an author would have made it, in the Component Editor:
  *
- *   - `packWrapper` — the pack in the player's hands, or the stack of them: it drops in, turns with
- *     the pointer, is cut along its top by the player's own drag and torn, then sinks out of the way;
- *   - `packCard` — one card. Alone it rises out of the pack face down, teases once per rarity it
- *     climbs, turns over (a longer turn for the best rarity) and flies off. Among the others it flies
- *     in face up, or is dealt face down and turned over;
+ *   - `packWrapper` — the pack in the player's hands, or all of them side by side: it drops in, turns with
+ *     the pointer, is cut along its top by the player's own drag and torn. Before each card it comes back
+ *     up and climbs, once per rarity up to the card's, its inside alight in that rarity's colour, then
+ *     sinks out of the way;
+ *   - `packCard` — one card. Alone it spins up out of the pack face down, turns over (a longer turn
+ *     for the best rarity) and flies off. Among the others it flies in face up, or is dealt face down
+ *     and turned over;
  *   - `packLight` — the light behind them, in the pack's or the rarity's colour;
  *   - `packTell` — the rarity a card has climbed to, then what it is worth.
  *
@@ -117,15 +119,16 @@ const slicedBy = (binding: ValueBinding, outMax: number): ValueBinding => ({
 	smooth: 0.08,
 });
 
-/** The packs behind the first, when several were bought. */
-const behind = (place: number): LayoutNode =>
-	foilPart(FOIL_PACK_DEF, `${W}-pack-${place}`, `Pack ${place}`, {
-		x: 20 * (place - 1),
-		y: -16 * (place - 1),
-		rotation: 0.055 * (place - 1),
-		scale: { x: PACK_SCALE, y: PACK_SCALE },
-		valueBindings: [shownWhile('count', { from: place })],
-	});
+/** The room several packs share, in the pack's own units. */
+const ROOM: Record<string, number> = {
+	roomWidth: 1950,
+	roomHeight: 890,
+	tallRoomWidth: 600,
+	tallRoomHeight: 850,
+};
+/** Slices the pack; where several stand, a wider one takes a slice anywhere across them. */
+const sliceHit = (id: string, width: number, height: number, extra: Partial<LayoutNode> = {}) =>
+	({ ...hit(id, width, height, SLICE_LISTENERS), ...extra }) as LayoutNode;
 
 const WRAPPER_DEF: ComponentDef = {
 	id: W,
@@ -134,11 +137,20 @@ const WRAPPER_DEF: ComponentDef = {
 	scope: 'project',
 	category: 'overlay',
 	params: [
-		...withFed(FOIL_PACK_DEF, ['packImage', 'title', 'price', 'description', 'lightColor']),
-		...fedParams([['count', 'number', 1]]),
+		...withFed(FOIL_PACK_DEF, [
+			'packImage',
+			'title',
+			'price',
+			'description',
+			'lightColor',
+			'insideColor',
+			'packsShown',
+		]).map((param) => (param.key in ROOM ? { ...param, default: ROOM[param.key] } : param)),
 	],
 	inputs: [
 		{ id: 'open', kind: 'trigger' },
+		{ id: 'climb', kind: 'trigger' },
+		{ id: 'climbed', kind: 'number', default: 0 },
 		{ id: 'sink', kind: 'trigger' },
 		{ id: 'leave', kind: 'trigger' },
 		{ id: 'sliceAt', kind: 'number', default: 0 },
@@ -146,29 +158,59 @@ const WRAPPER_DEF: ComponentDef = {
 		{ id: 'slicing', kind: 'bool' },
 	],
 	root: container(`${W}-root`, 'Root', [
-		container(`${W}-move`, 'Move', [
-			container(`${W}-stack`, 'Stack', [behind(3), behind(2)]),
-			foilPart(FOIL_PACK_DEF, `${W}-pack`, 'Pack', {
-				scale: { x: PACK_SCALE, y: PACK_SCALE },
+		container(
+			`${W}-closer`,
+			'Closer as it climbs',
+			[
+				container(`${W}-move`, 'Move', [
+					foilPart(FOIL_PACK_DEF, `${W}-pack`, 'Pack', {
+						scale: { x: PACK_SCALE, y: PACK_SCALE },
+						valueBindings: [
+							{ target: 'fxParam', fxParam: 'sliceAt', input: 'sliceAt' },
+							slicedBy({ target: 'fxParam', fxParam: 'sliceBy' }, 1),
+						],
+					}),
+					sliceHit(`${W}-hit`, PACK.width + 60, PACK.height + 40),
+					sliceHit(`${W}-hit-several`, 1700, 800, {
+						overrides: { portrait: { width: 1010 / 1.8, height: 1330 / 1.8 } },
+						valueBindings: [shownWhile('packsShown', { from: 2 })],
+					}),
+					container(
+						`${W}-bursts`,
+						'Particles of one pack',
+						[
+							// At the slice's moving end.
+							effect(`${W}-sparks`, PACK_EFFECTS.slice, 'lightColor', TEAR_LINE, [
+								{ target: 'visible', input: 'slicing' },
+								{
+									target: 'x',
+									input: 'sliceAt',
+									outMin: -PACK.width / 2,
+									outMax: PACK.width / 2,
+								},
+								slicedBy({ target: 'x' }, PACK.width),
+							]),
+							effect(`${W}-tear`, PACK_EFFECTS.tear, 'lightColor', TEAR_LINE),
+							effect(`${W}-climb`, PACK_EFFECTS.climb, 'insideColor', TEAR_LINE),
+						],
+						{ valueBindings: [shownWhile('packsShown', { from: 2, below: true })] },
+					),
+				]),
+			],
+			{
 				valueBindings: [
-					{ target: 'fxParam', fxParam: 'sliceAt', input: 'sliceAt' },
-					slicedBy({ target: 'fxParam', fxParam: 'sliceBy' }, 1),
+					{
+						target: 'scale',
+						input: 'climbed',
+						inMin: 0,
+						inMax: 10,
+						outMin: 1,
+						outMax: 1.4,
+						smooth: 0.1,
+					},
 				],
-			}),
-			hit(`${W}-hit`, PACK.width + 60, PACK.height + 40, SLICE_LISTENERS),
-			// At the slice's moving end.
-			effect(`${W}-sparks`, PACK_EFFECTS.slice, 'lightColor', TEAR_LINE, [
-				{ target: 'visible', input: 'slicing' },
-				{
-					target: 'x',
-					input: 'sliceAt',
-					outMin: -PACK.width / 2,
-					outMax: PACK.width / 2,
-				},
-				slicedBy({ target: 'x' }, PACK.width),
-			]),
-			effect(`${W}-tear`, PACK_EFFECTS.tear, 'lightColor', TEAR_LINE),
-		]),
+			},
+		),
 	]),
 	stateMachine: {
 		layers: [
@@ -180,6 +222,7 @@ const WRAPPER_DEF: ComponentDef = {
 					{ id: 'sealed', loop: true },
 					{ id: 'tear' },
 					{ id: 'torn', loop: true },
+					{ id: 'climb' },
 					{ id: 'sink' },
 					{ id: 'aside', loop: true },
 					{ id: 'leave' },
@@ -202,6 +245,10 @@ const WRAPPER_DEF: ComponentDef = {
 						blend: 80,
 					})),
 					after('tear', 'torn'),
+					on('torn', 'climb', 'climb', { blend: 50 }),
+					// Up again from where it waited, already climbing.
+					on('aside', 'climb', 'climb', { blend: 260 }),
+					after('climb', 'torn'),
 					on('torn', 'sink', 'sink', { blend: 80 }),
 					after('sink', 'aside'),
 					on('aside', 'leave', 'leave', { blend: 80 }),
@@ -215,6 +262,8 @@ const WRAPPER_DEF: ComponentDef = {
 
 /** How far down the torn pack waits while its cards come out: its top edge just on the screen. */
 const ASIDE = 609;
+/** How long one rung of the climb takes, in seconds. */
+const CLIMB = 0.36;
 /** The torn pack, open and alight. */
 const TORN = { 'fx:cut': [[0, 1]], 'fx:tear': [[0, 1]], 'fx:light': [[0, 0.75]] } satisfies Record<
 	string,
@@ -239,6 +288,10 @@ const WRAPPER_CUES: Cues = {
 	tear: [
 		[0, 'sfx:pack_tear'],
 		[0.16, PACK_EFFECTS.tear],
+	],
+	climb: [
+		[0, 'sfx:card_tease'],
+		[0.04, PACK_EFFECTS.climb],
 	],
 	leave: [[0, 'sfx:card_fly']],
 };
@@ -319,13 +372,39 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 		},
 	}),
 	timeline(W, 'torn', 1.6, { Pack: { ...TORN, 'fx:light': breath(1.6, 0.75) } }),
-	// Once the first card is on its way out.
-	timeline(W, 'sink', 0.9, {
+	// One rung of the rarity ladder: played once per rarity up to the card's own.
+	timeline(W, 'climb', CLIMB, {
+		Move: {
+			x: [
+				[0, 0],
+				[0.04, -9],
+				[0.1, 8],
+				[0.16, -5],
+				[0.22, 0],
+			],
+			rotation: [
+				[0, 0],
+				[0.05, -2.4],
+				[0.12, 2],
+				[0.18, -1],
+				[0.24, 0],
+			],
+		},
+		Pack: {
+			...TORN,
+			'fx:light': [
+				[0, 0.8],
+				[0.08, 1.5],
+				[CLIMB, 0.75],
+			],
+		},
+	}),
+	// As a card spins up out of it.
+	timeline(W, 'sink', 0.5, {
 		Move: {
 			y: [
-				[0, 0],
-				[0.35, 0],
-				[0.9, ASIDE],
+				[0, 0, EASE_OUT],
+				[0.5, ASIDE],
 			],
 		},
 		Pack: TORN,
@@ -338,7 +417,7 @@ const WRAPPER_POSES: CinematicDoc[] = wholePoses([
 		Move: {
 			y: [
 				[0, ASIDE, EASE_IN],
-				[0.4, 1100],
+				[0.4, 1700],
 			],
 		},
 		Pack: TORN,
@@ -374,7 +453,7 @@ const CARD_DEF: ComponentDef = {
 	inputs: [
 		{ id: 'fromTop', kind: 'number', default: 1 },
 		{ id: 'card', kind: 'number', default: ALONE },
-		...['emerge', 'tease', 'reveal', 'next', 'gather', 'deal', 'turn', 'leave'].map((id) => ({
+		...['emerge', 'reveal', 'next', 'gather', 'deal', 'turn', 'leave'].map((id) => ({
 			id,
 			kind: 'trigger' as const,
 		})),
@@ -430,7 +509,6 @@ const CARD_DEF: ComponentDef = {
 					{ id: 'hidden' },
 					{ id: 'emerge' },
 					{ id: 'back', loop: true },
-					{ id: 'tease' },
 					{ id: 'reveal' },
 					{ id: 'revealBest', onEnter: [{ id: 'best', kind: 'raise', event: 'best' }] },
 					{ id: 'shown' },
@@ -447,8 +525,6 @@ const CARD_DEF: ComponentDef = {
 				transitions: [
 					on('hidden', 'emerge', 'emerge'),
 					after('emerge', 'back'),
-					on('back', 'tease', 'tease'),
-					after('tease', 'back'),
 					{
 						...on('back', 'revealBest', 'reveal'),
 						conditions: [{ input: 'reveal', op: 'fired' }, BEST],
@@ -483,10 +559,6 @@ const AMONG = 0.676;
 
 const CARD_CUES: Cues = {
 	emerge: [[0, 'sfx:card_out']],
-	tease: [
-		[0, 'sfx:card_tease'],
-		[0.04, PACK_EFFECTS.tease],
-	],
 	reveal: [
 		[0, 'sfx:card_reveal'],
 		[0.22, PACK_EFFECTS.reveal],
@@ -514,23 +586,20 @@ const FACE_DOWN: Record<string, Keys> = {
 
 const CARD_POSES: CinematicDoc[] = wholePoses([
 	timeline(C, 'hidden', 0.1, { Move: HIDDEN }),
-	// Out of the open pack from behind its front, turning as it rises, and settled face down.
-	timeline(C, 'emerge', 0.95, {
+	// Out of the open pack from behind its front, small, once round as it comes up, and face down.
+	timeline(C, 'emerge', 0.7, {
 		Move: {
 			y: [
-				[0, 120, EASE_OUT],
-				[0.4, -150],
-				[0.95, 0],
+				[0, TEAR_LINE + 40, BACK_OUT],
+				[0.7, 0],
 			],
 			rotation: [
-				[0, 0],
-				[0.35, -48],
-				[0.95, 0],
+				[0, 360, BACK_OUT],
+				[0.7, 0],
 			],
 			scale: [
-				[0, 0.62],
-				[0.35, 0.72],
-				[0.95, BIG],
+				[0, BIG * 0.35, BACK_OUT],
+				[0.7, BIG],
 			],
 			alpha: [
 				[0, 0],
@@ -541,51 +610,14 @@ const CARD_POSES: CinematicDoc[] = wholePoses([
 			...FACE_DOWN,
 			'fx:lift': [
 				[0, 0],
-				[0.5, 120],
-				[0.95, 0],
+				[0.35, 100],
+				[0.7, 0],
 			],
 		},
 	}),
 	timeline(C, 'back', 1.2, {
 		Move: { y: breath(1.2, 0, -8), scale: [[0, BIG]] },
 		Card: { ...FACE_DOWN, 'fx:tiltX': sway(1.2, 3) },
-	}),
-	// One rung of the rarity ladder: played once per rarity up to the card's own.
-	timeline(C, 'tease', 0.34, {
-		Move: {
-			x: [
-				[0, 0],
-				[0.05, -10],
-				[0.11, 10],
-				[0.17, -7],
-				[0.23, 5],
-				[0.3, 0],
-			],
-			rotation: [
-				[0, 0],
-				[0.08, -9],
-				[0.2, 6],
-				[0.34, 0],
-			],
-			scale: [
-				[0, BIG],
-				[0.1, BIG * 1.09],
-				[0.34, BIG],
-			],
-		},
-		Card: {
-			...FACE_DOWN,
-			'fx:tint': [
-				[0, RESTING.tint],
-				[0.08, 1],
-				[0.34, RESTING.tint],
-			],
-			'fx:glow': [
-				[0, RESTING.glow],
-				[0.08, 1],
-				[0.34, RESTING.glow],
-			],
-		},
 	}),
 	timeline(C, 'reveal', 0.55, {
 		Move: {
@@ -796,12 +828,19 @@ const LIGHT_DEF: ComponentDef = {
 	version: 1,
 	scope: 'project',
 	category: 'overlay',
-	params: withFed(FOIL_LIGHT_DEF, ['lightColor']),
-	inputs: ['hold', 'burst', 'step', 'shine', 'rest', 'out'].map((id) => ({
+	params: [...withFed(FOIL_LIGHT_DEF, ['lightColor']), ...fedParams([['packsShown', 'number', 1]])],
+	inputs: ['hold', 'burst', 'step', 'follow', 'down', 'shine', 'rest', 'out'].map((id) => ({
 		id,
 		kind: 'trigger' as const,
 	})),
-	root: container(`${L}-root`, 'Root', [foilPart(FOIL_LIGHT_DEF, `${L}-light`, 'Light')]),
+	root: container(`${L}-root`, 'Root', [
+		// Dimmer behind several packs, which it would show between.
+		container(`${L}-dim`, 'Dim', [foilPart(FOIL_LIGHT_DEF, `${L}-light`, 'Light')], {
+			valueBindings: [
+				{ target: 'alpha', param: 'packsShown', inMin: 1, inMax: 2, outMin: 1, outMax: 0.4 },
+			],
+		}),
+	]),
 	stateMachine: {
 		layers: [
 			{
@@ -811,18 +850,27 @@ const LIGHT_DEF: ComponentDef = {
 					{ id: 'shop', loop: true },
 					{ id: 'hold', loop: true },
 					{ id: 'burst' },
-					{ id: 'lit', loop: true },
+					{ id: 'open', loop: true },
 					{ id: 'step' },
+					{ id: 'lit', loop: true },
+					{ id: 'down', loop: true },
 					{ id: 'shine' },
 					{ id: 'rest', loop: true },
 					{ id: 'out', loop: true },
 				]),
 				transitions: [
-					...['hold', 'burst', 'step', 'shine'].map((id) => on('any', id, id, { blend: 80 })),
+					...['hold', 'burst', 'shine'].map((id) => on('any', id, id, { blend: 80 })),
+					// Up from the waiting pack's opening, with the pack.
+					on('down', 'step', 'step', { blend: 260 }),
+					...['burst', 'open', 'step', 'shine', 'lit'].map((id) =>
+						on(id, 'step', 'step', { blend: 120 }),
+					),
+					on('any', 'down', 'down'),
+					on('any', 'lit', 'follow', { blend: 300 }),
 					on('any', 'rest', 'rest', { blend: 600 }),
 					on('any', 'out', 'out', { blend: 400 }),
-					after('burst', 'lit'),
-					after('step', 'lit'),
+					after('burst', 'open'),
+					after('step', 'open'),
 					after('shine', 'lit'),
 				],
 			},
@@ -837,10 +885,16 @@ const light = (
 	strength: Keys | number,
 	reach: Keys | number,
 	halo: number,
+	y = 0,
 ): CinematicDoc => {
 	const keys = (value: Keys | number): Keys => (typeof value === 'number' ? [[0, value]] : value);
 	return timeline(L, state, seconds, {
-		Light: { 'fx:strength': keys(strength), 'fx:reach': keys(reach), 'fx:halo': [[0, halo]] },
+		Light: {
+			y: [[0, y]],
+			'fx:strength': keys(strength),
+			'fx:reach': keys(reach),
+			'fx:halo': [[0, halo]],
+		},
 	});
 };
 /** A flash that settles where the light stays lit. */
@@ -867,9 +921,13 @@ const LIGHT_POSES: CinematicDoc[] = [
 			[0.4, 1],
 		],
 		0.7,
+		TEAR_LINE,
 	),
+	// At the pack's opening, then behind the card that came out of it.
+	light('open', 1, 0.45, 1, 0.7, TEAR_LINE),
+	light('step', CLIMB, flash(CLIMB, 1.25), 1, 0.7, TEAR_LINE),
 	light('lit', 1, 0.45, 1, 0.7),
-	light('step', 0.3, flash(0.3, 1.05), 1, 0.7),
+	light('down', 1, 0.45, 1, 0.7, ASIDE + TEAR_LINE),
 	light('shine', 0.9, flash(0.9, 1.2), 1, 0.7),
 	light('rest', 1, 0.24, 1, 0.3),
 	light('out', 1, 0, 1, 0),
@@ -962,6 +1020,7 @@ const TELL_DEF: ComponentDef = {
 					after('step', 'said'),
 					on('any', 'found', 'found', { blend: 80 }),
 					on('any', 'hide', 'hide', { blend: 80 }),
+					after('hide', 'hidden'),
 				],
 			},
 		],
@@ -1021,7 +1080,7 @@ const TELL_POSES: CinematicDoc[] = wholePoses([
 			],
 		},
 	}),
-	timeline(T, 'hide', 0.2, { Rarity: HIDDEN, Value: HIDDEN, 'About the card': HIDDEN }),
+	timeline(T, 'hide', 0.1, { Rarity: HIDDEN, Value: HIDDEN, 'About the card': HIDDEN }),
 ]);
 
 /** The starter's components, which a project owns: an author restyles, re-times or replaces them. */

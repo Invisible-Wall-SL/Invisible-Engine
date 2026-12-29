@@ -1,6 +1,6 @@
 import { createGameConfig } from 'engine-game';
-import { fillerStrips } from 'game-config';
-import { stateBetDerived } from 'state-shared';
+import { fillerStrips, resolveCurrencyPosition } from 'game-config';
+import { stateBetDerived, stateMoney } from 'state-shared';
 
 import { bakedGameConfig } from '../editor-scenes';
 import compiledConfig from './config';
@@ -62,6 +62,12 @@ export const {
 	warnOnServerGridMismatch,
 	warnOnServerPaytableMismatch,
 } = gameConfig;
+
+/** Publish where this game prints its currency symbol to the money formatter. Called at boot, after
+ *  the runtime bundle has landed (`+layout.ts`). */
+export function publishCurrencyPosition(): void {
+	stateMoney.currencyPosition = resolveCurrencyPosition(getActiveGameConfig());
+}
 
 /**
  * The strips the reels ROLL for a spin of `gameType`. While the stake is a bet mode with

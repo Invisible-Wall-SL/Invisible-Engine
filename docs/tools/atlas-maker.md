@@ -32,7 +32,7 @@ Sign in to the launcher (`app.invisiblewall.org`) and open the **Invisible
 Atlas Maker** card, or go to `/atlas`. The launcher checks your access (by default `admin`,
 `developer`, `artist` and `pipelineTester`) and redirects you full-page to the tool with a
 short-lived signed launch pass for you and the active project; the tool turns it into a session
-for that project. Always open it from the launcher — see *Always open it from the launcher* under
+for that project. Always open it from the launcher — see _Always open it from the launcher_ under
 [Known gotchas / limitations](#known-gotchas--limitations).
 
 The top bar's **Ask the AI** (left of Report bug) opens a movable chat that answers how to do
@@ -83,7 +83,7 @@ Launcher /atlas ──redirect + signed launch pass──▶ atlas-tool (Railway
 4. **Curate** — open **▦ variants**, click the one you want. The pick is saved
    the moment you click it, and it is what **Create Atlas** composes — you do
    not have to lock it. Optionally **🔒 lock this pick** as well, which is a
-   separate promise: *don't re-render this slot at all.*
+   separate promise: _don't re-render this slot at all._
 5. **Compose / slice** — assemble the atlas page / slice a source page into
    refs (needs the `.atlas` geometry + source image in R2, see limitations).
 6. **⧉ Duplicate atlas** — to run this same setup again for a different
@@ -98,12 +98,12 @@ Launcher /atlas ──redirect + signed launch pass──▶ atlas-tool (Railway
 Two different promises, on purpose — they used to share one field, and a pick
 made without a lock was silently discarded.
 
-| | **▦ variants → click one** | **🔒 lock this pick / the `lock` box** |
-|---|---|---|
-| Means | "compose THIS file" | "don't re-render this slot" |
-| Saved | immediately, on click | on save, as the region's `lock` flag (+ the seed) |
-| Create Atlas | uses exactly that file | unchanged — the lock is about rendering |
-| Render selected | still re-renders the slot | **skips** it (and for `gpt_image`, that is what stops a second paid call) |
+|                 | **▦ variants → click one** | **🔒 lock this pick / the `lock` box**                                    |
+| --------------- | -------------------------- | ------------------------------------------------------------------------- |
+| Means           | "compose THIS file"        | "don't re-render this slot"                                               |
+| Saved           | immediately, on click      | on save, as the region's `lock` flag (+ the seed)                         |
+| Create Atlas    | uses exactly that file     | unchanged — the lock is about rendering                                   |
+| Render selected | still re-renders the slot  | **skips** it (and for `gpt_image`, that is what stops a second paid call) |
 
 The card always shows the file `Create Atlas` will compose, so if you can see
 it, it ships. A pick lasts until you pick again, delete that file, or
@@ -121,7 +121,7 @@ ended — stopped, crashed, tab closed, or refreshed from another machine.
 ## ⧉ Duplicate atlas — the same setup, a different pass
 
 You author an atlas once — regions, source refs, blueprint, params — and then
-want to run that *same* setup again for a different result: the character in
+want to run that _same_ setup again for a different result: the character in
 one pass, the background in another, each as its own sheet. **⧉ Duplicate
 atlas** (next to ＋ New atlas) copies the whole setup under a new name so you
 only have to edit the prompts.
@@ -149,15 +149,15 @@ A region's generated images live at `batch/<region>_NNNNN_.png` — keyed by
 **name, across the whole project**, with no atlas anywhere in the path. Two
 atlases sharing a region name share **one pile**, and a region composes the
 newest file in it. So a copy that kept its names would, the first time you
-rendered it, move the *original's* cards and its composed sheet onto the copy's
+rendered it, move the _original's_ cards and its composed sheet onto the copy's
 art. Measured on the real code, with a pile holding the original's image and
 then the copy's:
 
-| The original region | what it composes |
-|---|---|
+| The original region                   | what it composes   |
+| ------------------------------------- | ------------------ |
 | no variant picked (the ordinary case) | **the copy's art** |
-| a pick, saved unlocked | **the copy's art** |
-| a pick with 🔒 **lock this pick** | its own art |
+| a pick, saved unlocked                | **the copy's art** |
+| a pick with 🔒 **lock this pick**     | its own art        |
 
 Nothing looks wrong until the wrong art ships. Distinct names remove the
 question: the pile, the committed tile (`refs/useroutput_<name>.png`) and the
@@ -170,7 +170,7 @@ The refs are **not** renamed and **not** copied — both atlases point at the
 exact same files. A reference is a stored path, never re-derived from the
 region name, so `bg_frame_001` keeps reading `refs/userref_frame_001.png`. That
 is the point of duplicating: one source sequence, many passes over it. Change
-the original's ref and every copy follows. Upload a new ref *on the copy* and
+the original's ref and every copy follows. Upload a new ref _on the copy_ and
 it writes under the copy's own name, leaving the original alone.
 
 ### Limits
@@ -182,7 +182,7 @@ it writes under the copy's own name, leaving the original alone.
 
 ## Layers — several pictures from one source
 
-A **layer** is a second slot that draws *with* its base rather than instead of
+A **layer** is a second slot that draws _with_ its base rather than instead of
 it: a glow over a glyph, a shadow under it, a second pass in another style. All
 the layers of one element pack onto the **same page** as the base, and the game
 stacks them as symbol cell layers, each with its own blend mode and draw order.
@@ -200,16 +200,16 @@ pay a second page's gutter. Split them only when a page genuinely overflows.
 > atlas bound to a `.atlas` file it is hidden, because nothing can fix that.
 > See [My atlas has no ➕🗂 button](#my-atlas-has-no--button).
 
-There are two kinds, and the difference is where the layer's *pixels* come from.
+There are two kinds, and the difference is where the layer's _pixels_ come from.
 
-| | **FX layer** | **AI layer** |
-|---|---|---|
-| Made by | shine.py, on the CPU | the pipeline, like any other slot |
-| Costs | nothing — no ComfyUI, no credits | one render per variant |
-| Named | `<base>_glow`, `_shadow`, `_shine`, `_blur`, `_zoom`, `_colour` | `<base>_<whatever you choose>` |
-| Created by | **＋ Add region** with that name, then pick the mode | **➕🗂** on the base's card |
-| Derived from | the base's committed **pixels** | the base's **reference image** |
-| When the base changes | rebuilt automatically on Create Atlas | left alone — re-render it yourself |
+|                       | **FX layer**                                                    | **AI layer**                       |
+| --------------------- | --------------------------------------------------------------- | ---------------------------------- |
+| Made by               | shine.py, on the CPU                                            | the pipeline, like any other slot  |
+| Costs                 | nothing — no ComfyUI, no credits                                | one render per variant             |
+| Named                 | `<base>_glow`, `_shadow`, `_shine`, `_blur`, `_zoom`, `_colour` | `<base>_<whatever you choose>`     |
+| Created by            | **＋ Add region** with that name, then pick the mode            | **➕🗂** on the base's card         |
+| Derived from          | the base's committed **pixels**                                 | the base's **reference image**     |
+| When the base changes | rebuilt automatically on Create Atlas                           | left alone — re-render it yourself |
 
 ### FX layers — a treatment of the base's own art
 
@@ -231,7 +231,7 @@ makes it a layer is that it **reads the base's reference image**. Re-point the
 base's ref and every AI layer of it follows, with nothing to re-copy; give the
 layer a ref of its own and that one wins instead.
 
-Its prompt and pipeline are *seeded* from the base so you have something to
+Its prompt and pipeline are _seeded_ from the base so you have something to
 edit rather than a blank card. That copy is a starting point, not a link —
 changing the base's prompt afterwards leaves the layer's alone. Four things are
 deliberately **not** carried over: the reference images (those are inherited
@@ -247,7 +247,7 @@ to break it is to change **Gen width / height** between rendering the base and
 rendering the layer, so if a layer sits wrong, check that first.
 
 Under **Crop each frame to its visible pixels**, each frame would otherwise be
-scaled to its *own* ink — and two independent renders never agree on their
+scaled to its _own_ ink — and two independent renders never agree on their
 silhouette, so the layer comes out a different size and off-centre. There, a
 layer is cropped to **its base's** footprint instead, grown by the ratio of the
 two slots: a bigger rect carries proportionally more margin (room for a halo),
@@ -298,16 +298,16 @@ Three collapsible panels sit above the region grid:
 
 ### Frame trim — why an animation drifts and how to stop it
 
-**Frame trim** in **🧩 Atlas settings** decides *what* is placed into each region —
+**Frame trim** in **🧩 Atlas settings** decides _what_ is placed into each region —
 the art's visible ink, or the whole canvas it was drawn on. It applies on **both**
 from-scratch layouts, `pack` and `grid`. It does nothing for an atlas whose geometry
 comes from a bound `.atlas`, or for a legacy cell-grid one, where the placement is
 the Sheet Maker's and is deliberately left alone.
 
-| Choice | What happens |
-|---|---|
-| **Keep the whole frame, transparent edges included** (default) | the art keeps the canvas it was drawn on, so every frame of an animation shares one centre. Costs page area on `pack`. |
-| **Crop each frame to its visible pixels** | the art is cut down to its own ink, so a `pack` page is as small as it can be. Right for symbols — each is placed on its own, so its canvas does not matter. |
+| Choice                                                         | What happens                                                                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Keep the whole frame, transparent edges included** (default) | the art keeps the canvas it was drawn on, so every frame of an animation shares one centre. Costs page area on `pack`.                                       |
+| **Crop each frame to its visible pixels**                      | the art is cut down to its own ink, so a `pack` page is as small as it can be. Right for symbols — each is placed on its own, so its canvas does not matter. |
 
 **The default changed on 2026-09-17**, from cropping to keeping. Any atlas that
 never chose explicitly now keeps the whole frame on its next **Create Atlas**. On a
@@ -322,19 +322,19 @@ It takes effect on the next **Create Atlas**.
 `fit_to_region`, which every from-scratch compose goes through — so on a `grid`
 atlas it decides whether each frame is cropped to its ink on the way into its cell.
 Measured: three frames of one square walked across a canvas compose **byte-identical**
-under *Crop* (the motion is gone, every frame re-centred on its own ink) and step
-correctly under *Keep*.
+under _Crop_ (the motion is gone, every frame re-centred on its own ink) and step
+correctly under _Keep_.
 
 **The symptom it exists for:** an animation whose character moves up and down
 and left and right between frames that should be still. Each frame is being
 anchored on its own ink rather than on a shared canvas. The deploy note says so
-when it sees the signature — frames with no recorded trim *and* several
+when it sees the signature — frames with no recorded trim _and_ several
 different sizes.
 
 **What "the whole canvas" means, exactly.** Create Atlas measures each region's
 **committed art** — its generated variant, or the image you bound to it — never
 the sheet page it may have come from. So `Keep the full frame` keeps the canvas
-*that* art is on. Rendering one atlas with one set of settings gives every
+_that_ art is on. Rendering one atlas with one set of settings gives every
 region the same canvas, which is the case the option is for. It cannot give back
 a canvas the art was already cropped to, and it cannot reconcile regions whose
 art disagrees (one re-rendered after a gen-size change, `gpt_image_size:
@@ -352,10 +352,10 @@ it.
 
 There are two from-scratch layouts, and they answer opposite questions.
 
-| Layout | Who decides the page |
-|---|---|
-| **pack** (＋ New atlas) | **The tool.** `Create Atlas` measures each region's art, packs it as tightly as it can, and *writes the result into* Atlas width/height. Best page for the art; you do not choose it. |
-| **grid** | **You.** `Create Atlas` reads **Atlas width / height** and **Default cell width / height** from 🧩 Atlas settings and lays every region out in equal cells, row by row, in manifest order. Your numbers are input, never overwritten. |
+| Layout                  | Who decides the page                                                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **pack** (＋ New atlas) | **The tool.** `Create Atlas` measures each region's art, packs it as tightly as it can, and _writes the result into_ Atlas width/height. Best page for the art; you do not choose it.                                                 |
+| **grid**                | **You.** `Create Atlas` reads **Atlas width / height** and **Default cell width / height** from 🧩 Atlas settings and lays every region out in equal cells, row by row, in manifest order. Your numbers are input, never overwritten. |
 
 Grid is what the Flipbook's [🖼 To Atlas Maker export](flipbook.md) creates, because
 a regenerated frame sequence wants uniform cells and a page size you control.
@@ -365,22 +365,22 @@ used to be fixed when the atlas was created, so an atlas born `pack` could never
 an atlas size no matter what you typed. `Layout` now switches it in place, keeping every
 prompt, seed and reference on its regions:
 
-| Choice | |
-|---|---|
-| **Pack the art (the tool sizes the page)** | `pack` |
+| Choice                                                          |        |
+| --------------------------------------------------------------- | ------ |
+| **Pack the art (the tool sizes the page)**                      | `pack` |
 | **Grid of cells (your atlas + cell size are used as they are)** | `grid` |
 
-It also tells you what the atlas *currently is* — worth a look if you are not sure which
+It also tells you what the atlas _currently is_ — worth a look if you are not sure which
 layout an atlas was created with.
 
 **The panel follows the layout, so a field that does nothing is not on screen.** Switching
 the dropdown repaints it immediately, before you save:
 
-| | `pack` | `grid` |
-|---|---|---|
-| **Atlas width / height** | shown **read-only** — the packer sets them from the art | yours to set |
-| **Default cell width / height** | hidden — nothing reads them | shown; this *is* the layout |
-| **Frame trim** | shown | shown — it governs the alpha crop on both layouts |
+|                                 | `pack`                                                  | `grid`                                            |
+| ------------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| **Atlas width / height**        | shown **read-only** — the packer sets them from the art | yours to set                                      |
+| **Default cell width / height** | hidden — nothing reads them                             | shown; this _is_ the layout                       |
+| **Frame trim**                  | shown                                                   | shown — it governs the alpha crop on both layouts |
 
 Atlas width/height stay visible on `pack` rather than being hidden, because they are the
 only readout of the page the packer actually produced. They are just not an input there —
@@ -412,7 +412,7 @@ Two deliberate behaviours:
 
 Straight after switching `pack` → `grid` the atlas has a page (the packer wrote one) but
 has never had a cell size — nothing in `pack` reads one. Create Atlas will say so and lay
-out nothing, because the cell size *is* the layout and guessing it would produce a grid
+out nothing, because the cell size _is_ the layout and guessing it would produce a grid
 you did not choose. Type **Default cell width / height** (and your real Atlas width /
 height), then Create Atlas.
 
@@ -440,10 +440,10 @@ or every frame is re-centred on its own ink and the motion disappears.
 
 The first field in **⚙ Global settings** picks the machine that renders:
 
-| Choice | What happens |
-|---|---|
-| *(service default: …)* — blank | whatever the service is configured for (`COMFY_TRANSPORT`; production = RunPod). An untouched project keeps today's behaviour. |
-| **RunPod — cloud GPU** | the serverless endpoint: pay per job, nothing to start; the models are whatever is installed on the pod's Network Volume. |
+| Choice                                           | What happens                                                                                                                                                                                                                            |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(service default: …)_ — blank                   | whatever the service is configured for (`COMFY_TRANSPORT`; production = RunPod). An untouched project keeps today's behaviour.                                                                                                          |
+| **RunPod — cloud GPU**                           | the serverless endpoint: pay per job, nothing to start; the models are whatever is installed on the pod's Network Volume.                                                                                                               |
 | **My computer — my own ComfyUI over the tunnel** | your GPU, your installed models, no per-job cost. Needs ComfyUI running and the desktop launcher's tunnel up — if nothing answers, the render stops with one sentence saying so instead of failing half-way through. Never wakes a pod. |
 
 The model dropdowns below follow this choice: they list the files of the machine
@@ -461,12 +461,12 @@ catalogs (next section).
   known offline, so these stay dropdowns no matter what ComfyUI is doing.
 
 **Blank means two different things, and the panel now says which.** For an
-*optional* model — `flux_checkpoint`, `flux_lora`, `lora`, `flux_controlnet`,
+_optional_ model — `flux_checkpoint`, `flux_lora`, `lora`, `flux_controlnet`,
 `controlnet`, `flux_redux_style_model` — clearing the field genuinely disables
-that step, and the dropdown offers `(blank — none)`. For a *required* one — the
+that step, and the dropdown offers `(blank — none)`. For a _required_ one — the
 checkpoint, FLUX UNet / CLIPs / VAE, sampler, scheduler, dtype, RMBG model —
 there is no "none": the dropdown offers `(default: …)` instead, and clearing the
-box means *unset*, so the engine default applies. A required field left empty
+box means _unset_, so the engine default applies. A required field left empty
 used to reach the GPU and come back as `vae_name: '' not in [...]` after a
 queued job; the tool now refuses to submit such a graph and names the setting.
 
@@ -474,22 +474,22 @@ Whatever the source, **a value you already have configured is never dropped**:
 if it isn't in the offered list it stays in the dropdown, selected, marked
 `(not in ComfyUI)` (installed-file list) or `(custom)` (fixed enum). Saving the
 panel cannot silently rewrite a setting. The blank choice is still there too —
-in Atlas settings it means *inherit the global*, in Global settings it means
-*empty* (e.g. clear `flux_controlnet` so the optional node is skipped).
+in Atlas settings it means _inherit the global_, in Global settings it means
+_empty_ (e.g. clear `flux_controlnet` so the optional node is skipped).
 
 ### The status line + ⟳ Refresh model lists
 
 At the top of **⚙ Global settings** a coloured strip names the selected machine
-(*RunPod ·* / *My computer ·*) and says where this page's model lists came from:
+(_RunPod ·_ / _My computer ·_) and says where this page's model lists came from:
 
-| Colour | Means |
-|---|---|
-| green — *My computer · Model lists: live from your ComfyUI (url)* | your ComfyUI answered this page load; the lists are current. Only *My computer* can be live — a serverless worker exists only while a job runs. |
-| amber — *… Model lists: cached … from …* | the lists come from that machine's stored catalog (accurate as of that time). |
-| red — *… Model lists unavailable* | nothing has ever been read for that machine; the installed-file fields fall back to free text, and the strip says what to start (*My computer*) or set (`COMFY_CATALOG_URL`, RunPod). The fixed enums are unaffected. |
+| Colour                                                            | Means                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| green — _My computer · Model lists: live from your ComfyUI (url)_ | your ComfyUI answered this page load; the lists are current. Only _My computer_ can be live — a serverless worker exists only while a job runs.                                                                       |
+| amber — _… Model lists: cached … from …_                          | the lists come from that machine's stored catalog (accurate as of that time).                                                                                                                                         |
+| red — _… Model lists unavailable_                                 | nothing has ever been read for that machine; the installed-file fields fall back to free text, and the strip says what to start (_My computer_) or set (`COMFY_CATALOG_URL`, RunPod). The fixed enums are unaffected. |
 
 **⟳ Refresh model lists** re-probes the selected machine and stores what it finds
-in R2 — `_shared/comfy/catalog.json` for *My computer* (read live over the
+in R2 — `_shared/comfy/catalog.json` for _My computer_ (read live over the
 tunnel), `_shared/comfy/catalog-pod.json` for RunPod. For RunPod there is
 **nothing to configure**: ⟳ asks the RunPod API which pods are running and reads
 the first that answers. Any running pod will do — the fleet shares the Network
@@ -497,7 +497,7 @@ Volume the serverless workers mount, so its model list is exactly what a render
 will load. Start a pod on **/comfyui**, press ⟳, and you can stop it again; the
 catalog persists. One catalog per machine, shared by every project, because what's
 installed is a property of the install, not of a project — and never substituted
-for each other: the RunPod target never reads the tunnel, *My computer* never
+for each other: the RunPod target never reads the tunnel, _My computer_ never
 reads `COMFY_CATALOG_URL`. It reports the source and how many lists/values it
 read, then reloads the page.
 
@@ -505,24 +505,24 @@ This matters because production defaults to RunPod: the serverless endpoint is a
 job queue, not a ComfyUI HTTP server — a worker has no address and exists only
 while a job runs — so there is nothing live to ask for that machine. A running
 pod stands in for it. (`COMFY_CATALOG_URL` still exists as an override to pin one
-specific reader; see `docs/INFRA.md`.) *My computer* needs nothing — it is live
+specific reader; see `docs/INFRA.md`.) _My computer_ needs nothing — it is live
 whenever your ComfyUI is up. A page load never writes to R2; only ⟳ (and one
 opportunistic write when a live local probe genuinely finds a changed list) does.
 
 ## 🖼 View atlas — the Region Overlay Inspector
 
 `🖼 View atlas` opens `/atlasview`: the composed page with its region geometry
-drawn on top. It exists to answer *"the region looked right in the card, so why
-does it look different in the atlas?"* — and to make that answer
+drawn on top. It exists to answer _"the region looked right in the card, so why
+does it look different in the atlas?"_ — and to make that answer
 screenshottable.
 
 Per region it draws three layers (each toggleable), all in page pixels:
 
-| Layer | Colour | What it is |
-|---|---|---|
-| **Region rect** | blue | the `bounds:` x/y/w/h from the **current** manifest (the `.atlas`-merged geometry the cards use), labelled `name w×h` |
-| **Art alpha bbox** | amber | the art's **actual** opaque bounds, re-measured client-side from the composed page's pixels (`getImageData`, alpha > 0 — the same test PIL's `getbbox()` applies) |
-| **Untrimmed frame** | mint | only for regions carrying `off_x/off_y/orig_w/orig_h`. Drawn in the manifest's own **TexturePacker Y-DOWN-from-top** convention (*not* rig's Y-up) — as stored, uncorrected |
+| Layer               | Colour | What it is                                                                                                                                                                  |
+| ------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Region rect**     | blue   | the `bounds:` x/y/w/h from the **current** manifest (the `.atlas`-merged geometry the cards use), labelled `name w×h`                                                       |
+| **Art alpha bbox**  | amber  | the art's **actual** opaque bounds, re-measured client-side from the composed page's pixels (`getImageData`, alpha > 0 — the same test PIL's `getbbox()` applies)           |
+| **Untrimmed frame** | mint   | only for regions carrying `off_x/off_y/orig_w/orig_h`. Drawn in the manifest's own **TexturePacker Y-DOWN-from-top** convention (_not_ rig's Y-up) — as stored, uncorrected |
 
 The inspector gives three **separate** readings per region, deliberately not
 blended — they know different amounts. Read them in this order.
@@ -534,7 +534,7 @@ tile from the region's **source art** (the same `output_override` → picked
 variant resolution `Create Atlas` uses) through the real `packer.compose` replay
 (`_packer_compose_tile`) and diffs it against the page's actual rect pixels:
 
-- **MATCHES SHEET** — the page pixels *are* `packer.compose`'s output for this
+- **MATCHES SHEET** — the page pixels _are_ `packer.compose`'s output for this
   art. Re-running **Create Atlas** would not move the region.
 - **DIFFERS** — something else placed this rect. The delta reports how far off:
   ink-bbox scale ratio + origin shift, e.g. `2.73x, origin (38,38)→(0,0)`.
@@ -554,12 +554,12 @@ runs on demand rather than on load.
 Read from the manifest (not the pixels): which branch of `fit_to_region` the
 **next** compose will take.
 
-| Mode | Meaning |
-|---|---|
-| **contain (explicit) → sheet parity** | replays `packer.compose` verbatim — a Sheet-Maker cell recomposes byte-identically to its sheet |
-| **fill (rig-slot default)** | crop to the alpha bbox, stretch to the slot exactly |
-| **contain (cell-grid default)** | crop to the alpha bbox, uniform-scale to fit, letterbox |
-| **cover (explicit)** / **fill (explicit)** | as set on the region's ⚙ Advanced panel |
+| Mode                                       | Meaning                                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| **contain (explicit) → sheet parity**      | replays `packer.compose` verbatim — a Sheet-Maker cell recomposes byte-identically to its sheet |
+| **fill (rig-slot default)**                | crop to the alpha bbox, stretch to the slot exactly                                             |
+| **contain (cell-grid default)**            | crop to the alpha bbox, uniform-scale to fit, letterbox                                         |
+| **cover (explicit)** / **fill (explicit)** | as set on the region's ⚙ Advanced panel                                                         |
 
 Only an **explicit `fit_mode:"contain"`** reaches the sheet-parity path, and
 only the **Sheet Maker** writes that field (on every cell it emits). A manifest
@@ -605,7 +605,7 @@ composers can produce either reading:
 - Conversely an atlas-composed `fit_mode:"contain"` region reads INSET even
   though it was upscaled.
 
-Coverage is still worth showing: it is how you *see* an element sitting small in
+Coverage is still worth showing: it is how you _see_ an element sitting small in
 its slot. Use **sheet parity** for provenance.
 
 Two caveats when reading the coverage numbers:
@@ -645,6 +645,7 @@ Two related things worth knowing when a prompt seems to be ignored:
 - **⤓ Resolved workflow** builds the graph exactly as the pipeline POSTs it, from the
   saved style. Whatever text sits on your positive node there is what ComfyUI receives.
   It settles "is my prompt getting through?" without spending a render.
+
 ## A character in a pose (`qwen_character_pose`)
 
 Draft, not yet run on a GPU. It redraws a region's reference image, the character, in the pose of
@@ -694,7 +695,8 @@ one, that picture is used for both. The piece comes back on a plain background, 
 - **`qwen_ui_piece`** runs on the GPU, like the other Qwen blueprints.
 - **`gpt_ui_piece`** is GPT Image. atlas-tool asks OpenAI itself with the studio's own OpenAI key, so
   it uses no comfy.org credits and no GPU. Each picture is paid, so a region gets one a run whatever
-  the variants number says. Use it for our own art only: a client's art may not be sent to OpenAI.
+  the variants number says. Both pictures are sent to OpenAI, so for a client's art check first that
+  your agreement with them allows it.
 
 ## Blueprints: publishing one
 
@@ -709,14 +711,14 @@ published without it. Every other role is optional, because a **processing** blu
 upscale, a relight, a matting network) has no sampler and no text encoder and so has
 nothing to bind `seed` or `positive` to. Requiring them used to make that whole class of
 blueprint impossible to publish. A role you leave unbound is simply not written at render
-time — the graph keeps whatever value your export baked in. If your graph *does* have a
+time — the graph keeps whatever value your export baked in. If your graph _does_ have a
 seed or a prompt and you leave the role unbound, the modal says so and what it will cost
 (every region identical, or the card prompts ignored) — a warning, not a refusal.
 
 **Publishing does not make a blueprint run.** It adds it to the shared library; what the
 Atlas Maker actually renders with is **⚙ Settings → Pipeline**, whose untouched default is
 the built-in `sdxl` text-to-image path. Publish a background-removal blueprint, leave that
-setting alone, and the next render comes back *regenerated from the region prompt* rather
+setting alone, and the next render comes back _regenerated from the region prompt_ rather
 than processed — the blueprint never ran. The modal therefore offers **“Use it for this
 atlas straight away”**, ticked by default, which sets the pipeline for you as part of the
 publish; untick it when you are publishing for someone else or for later.
@@ -767,7 +769,7 @@ In **🎛 Blueprint settings** a numeric setting with a declared range is a **sl
 and a typed number is clamped into the range (ComfyUI rejects a whole render over one
 out-of-range value). A dropdown's list is **re-read from ComfyUI each time the panel renders** —
 a model dropped on the pod's volume shows up without re-publishing the blueprint — and a saved
-choice the live list lacks stays selected, marked *(not installed)*. With ComfyUI asleep, the
+choice the live list lacks stays selected, marked _(not installed)_. With ComfyUI asleep, the
 list the blueprint was published with is shown.
 
 ## Blueprints: cards — what agents are told about a blueprint
@@ -779,10 +781,11 @@ agent**: a blueprint without one is usable by people at once and invisible to ag
 cards yet (the agents that will are a later card); writing them changes no render.
 
 **Where to edit one.**
+
 - **＋ New blueprint** has a collapsible **Card** section under the mapping. It is prefilled from the
   graph you are mapping: the inputs from the roles you bound (a `positive` binding makes the prompt
   required; a `style_ref` with no prompt makes it a required source image), the settings rows from
-  your exposed settings, the output kind from *Kind*. **↻ Prefill again** re-reads it after you change
+  your exposed settings, the output kind from _Kind_. **↻ Prefill again** re-reads it after you change
   the mapping. When the publish succeeds, a filled-in card is saved with it; if the card save fails,
   the publish still stands and the status line says so.
 - **🗑 Manage blueprints** shows each entry's card state (**reviewed** / **draft** / **stale** /
@@ -804,13 +807,14 @@ GPU seconds per image by size and the cold start, billing (`gpu` / `credits`), *
 figures you type are guesses and say so.
 
 **Who can do what.**
-- **Save draft** needs *Publish blueprints* (`blueprintPublish`), like publishing. Without it the
+
+- **Save draft** needs _Publish blueprints_ (`blueprintPublish`), like publishing. Without it the
   editor is read-only.
-- **Save and mark reviewed** needs *Merge pipeline changes* (`pipelineMerge`), the owner's capability:
-  a reviewed card changes what agents do in every later run, so the review *is* the approval of that
+- **Save and mark reviewed** needs _Merge pipeline changes_ (`pipelineMerge`), the owner's capability:
+  a reviewed card changes what agents do in every later run, so the review _is_ the approval of that
   blueprint for agents. It only works when you opened the Atlas Maker from the launcher (a signed
   launch), and only within **30 minutes of that launch**: the capability is read from the launch,
-  so a revoked *Merge pipeline changes* stops working at the latest 30 minutes later. Past that, the
+  so a revoked _Merge pipeline changes_ stops working at the latest 30 minutes later. Past that, the
   editor says to reopen the Atlas Maker from the launcher, which re-reads your permissions. Drafts
   are not affected. A card that bills comfy.org credits cannot be reviewed yet (the Director cannot
   count credits), and neither can one with no GPU seconds.
@@ -824,7 +828,7 @@ figures you type are guesses and say so.
   the live blueprint no longer validates.
 
 **Two people on one card.** Saves are compare-and-swapped like an atlas: if someone saved the card
-after you opened it, you are asked (*Reload theirs* / *Overwrite with mine*). Each save keeps the
+after you opened it, you are asked (_Reload theirs_ / _Overwrite with mine_). Each save keeps the
 previous version in the history; deleting a blueprint deletes its card and history with it.
 
 **Where cards come from.** The built-in and bundled cards ship with the tool
@@ -853,7 +857,7 @@ configured; every other atlas behaves exactly as before:
   clears it: you cannot, and ⧉ Duplicate atlas copies it to the duplicate.
 - **On such an atlas, a region with its own pipeline renders with that pipeline's saved
   settings.** Blueprint settings are saved per atlas and per blueprint. On a run's atlas, a region
-  whose ✎ Pipeline differs from the atlas's uses the settings saved for *its* blueprint there,
+  whose ✎ Pipeline differs from the atlas's uses the settings saved for _its_ blueprint there,
   when there are any. On any other atlas such a region keeps getting the settings of the
   pipeline the atlas renders on, as it always has.
 - **A tile a run commits gets its own file**, `refs/useroutput/<region>_<run>_<id>.png` (the id
@@ -868,7 +872,7 @@ Not visible on the page: a run never moves your selected atlas (＋ New atlas, �
 the `/?atlas=` link create or open the atlas but leave the dropdown where it was; if nothing was
 selected, the atlas you were seeing is written down as the selection first), never writes
 ⚙ Global settings or the blueprint library, must name the atlas it works on, and renders only on
-RunPod: with **Run generation on** set to *My computer*, its renders are refused and nothing
+RunPod: with **Run generation on** set to _My computer_, its renders are refused and nothing
 starts. Your own renders are unaffected.
 
 ## Blueprints: authoring one yourself, end to end
@@ -880,11 +884,11 @@ was learned the expensive way on 2026-09-08 building a FLUX img2img blueprint.
 ### The whole model, in one paragraph
 
 A blueprint is **two files**: `workflow.json` is the graph ComfyUI runs, and
-`blueprint.json` is a *map* telling the Atlas Maker where to poke values into
+`blueprint.json` is a _map_ telling the Atlas Maker where to poke values into
 it. The map has two kinds of entry. **Bindings** cover the nine fixed roles the
 tool always needs (`positive`, `negative`, `seed`, `width`, `height`,
 `style_ref`, `shape_ref`, `pose_ref`, `output`). **Params** are every other knob you want to
-turn from ⚙ Blueprint settings. Both are the same shape: *node + field*.
+turn from ⚙ Blueprint settings. Both are the same shape: _node + field_.
 
 **The node numbers in the modal's dropdowns are literally the top-level keys of
 `workflow.json`.** `"43": { "class_type": "FluxGuidance", … }` is the entry that
@@ -896,7 +900,7 @@ its `inputs`.
 
 **Every widget you see on a node in the ComfyUI canvas is a required input in
 the API JSON.** That is the rule that prevents the most common rejection. If the
-node shows `megapixels` *and* `resolution_steps`, both must be present in the
+node shows `megapixels` _and_ `resolution_steps`, both must be present in the
 JSON — a hand-edited graph missing one is refused with:
 
 ```
@@ -914,15 +918,18 @@ min/max, option list — without guessing, the tool asks the running ComfyUI, an
 so can you from the browser console on the tool page:
 
 ```js
-await (await fetch('/video/nodespecs', {method:'POST',
-  body: JSON.stringify({classes:['ImageScaleToTotalPixels'], surface:'atlas'})
-})).json()
+await (
+	await fetch('/video/nodespecs', {
+		method: 'POST',
+		body: JSON.stringify({ classes: ['ImageScaleToTotalPixels'], surface: 'atlas' }),
+	})
+).json();
 ```
 
 ### 2. Publish, and mind the two traps
 
 Fill the roles, add the params (`+ Add` under **Exposed settings**), publish.
-Two traps, both of which produce a *silently wrong render* rather than an error:
+Two traps, both of which produce a _silently wrong render_ rather than an error:
 
 - **`shape_ref` is not a spare `style_ref`.** If your graph has one `LoadImage`
   and you bind both roles to it, `shape_ref` is applied **second and wins**, so
@@ -933,14 +940,14 @@ Two traps, both of which produce a *silently wrong render* rather than an error:
   `shape_ref` set to **(not used)**.
 - **Most of ⚙ Settings does nothing on a blueprint pipeline.** The runner
   injects only the bound roles, the gen size, and your declared params.
-  *ControlNet strength*, *ControlNet end %* and *Shape-ref fill %* still render
+  _ControlNet strength_, _ControlNet end %_ and _Shape-ref fill %_ still render
   as editable per-atlas fields and are ignored. Put anything you need to turn in
   `params`, not in those boxes.
 
 ### 3. Verify BEFORE you spend a render
 
 **This is the step that is worth the most and gets skipped.** A publish reports
-*presence*, never *content*: `/video/library` will happily show your blueprint
+_presence_, never _content_: `/video/library` will happily show your blueprint
 in `in_r2`, `on_disk` and `loaded` while the bytes are last week's. Uploading
 the wrong file — easy, when two downloads share a name — looks identical to
 success.
@@ -948,7 +955,7 @@ success.
 So after publishing, open **⤓ Resolved workflow** and read the graph back. It
 force-hydrates from R2 first, so it is ground truth for what a render will send.
 Check the one thing you just changed is actually in it. Thirty seconds there
-saves the loop of *edit → publish → render → same failure*, which is how an
+saves the loop of _edit → publish → render → same failure_, which is how an
 afternoon disappears.
 
 **The quick version: compare the digest.** 🗑 Manage blueprints shows a 12-char
@@ -979,7 +986,7 @@ Do **not** use `taxonomy_path` for an Atlas Maker render. It takes a filename, a
 production target is a serverless worker whose container is discarded after the job, so
 no path you can type there survives.
 
-**Edit it in 🏷 Taxonomy** (next to *Manage blueprints*, same permission). That is one
+**Edit it in 🏷 Taxonomy** (next to _Manage blueprints_, same permission). That is one
 shared taxonomy for everyone: it is stored once, and every render injects it into any
 node in the graph that takes one. No file on any disk, no per-blueprint param, and no
 re-publishing a blueprint when you change a keyword — edit it on any machine and the
@@ -1009,16 +1016,16 @@ from the images alone a silent fallback and a silent success are identical.
 
 ### Troubleshooting
 
-| Symptom | What it means | Fix |
-| --- | --- | --- |
-| `required_input_missing`, names an input | the graph omits a widget that node requires | add it to that node's `inputs` in `workflow.json` |
-| `value_not_in_list` | a model name the target does not have | check the file is on that machine, or switch **Run generation on** |
-| the fix you just published has no effect | the library still holds the old bytes | ⤓ Resolved workflow and confirm; re-upload the right file |
-| a knob in ⚙ Settings does nothing | it is not injected for blueprint pipelines | expose it as a param instead |
-| the render ignores your reference photo | `shape_ref` bound alongside `style_ref` | set `shape_ref` to **(not used)** |
-| the pipeline output is greyscale, but the same graph is full colour in ComfyUI | the `LoadImage` is bound to `shape_ref`, which grayscales, thresholds and rescales the image onto a 1024×1024 canvas before ComfyUI sees it | bind it to `style_ref` and set `shape_ref` to **(not used)**. Tell: the pipeline output is exactly 1024×1024 |
-| the semantic roles come out wrong, or everything lands in `UNRESOLVED` | the taxonomy has no vocabulary for your subject, or the node fell back to the built-in one | read the node's `report`; see "Editing the semantic taxonomy" above |
-| `some models could not be verified` | no loader class maps that field, so the question cannot be asked (`pulid_file`, `ipadapter_file`, `clip_name3`, `gligen_name`, `hypernetwork_name`) | nothing — it is a permanent advisory and never blocks a render |
+| Symptom                                                                        | What it means                                                                                                                                       | Fix                                                                                                          |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `required_input_missing`, names an input                                       | the graph omits a widget that node requires                                                                                                         | add it to that node's `inputs` in `workflow.json`                                                            |
+| `value_not_in_list`                                                            | a model name the target does not have                                                                                                               | check the file is on that machine, or switch **Run generation on**                                           |
+| the fix you just published has no effect                                       | the library still holds the old bytes                                                                                                               | ⤓ Resolved workflow and confirm; re-upload the right file                                                    |
+| a knob in ⚙ Settings does nothing                                              | it is not injected for blueprint pipelines                                                                                                          | expose it as a param instead                                                                                 |
+| the render ignores your reference photo                                        | `shape_ref` bound alongside `style_ref`                                                                                                             | set `shape_ref` to **(not used)**                                                                            |
+| the pipeline output is greyscale, but the same graph is full colour in ComfyUI | the `LoadImage` is bound to `shape_ref`, which grayscales, thresholds and rescales the image onto a 1024×1024 canvas before ComfyUI sees it         | bind it to `style_ref` and set `shape_ref` to **(not used)**. Tell: the pipeline output is exactly 1024×1024 |
+| the semantic roles come out wrong, or everything lands in `UNRESOLVED`         | the taxonomy has no vocabulary for your subject, or the node fell back to the built-in one                                                          | read the node's `report`; see "Editing the semantic taxonomy" above                                          |
+| `some models could not be verified`                                            | no loader class maps that field, so the question cannot be asked (`pulid_file`, `ipadapter_file`, `clip_name3`, `gligen_name`, `hypernetwork_name`) | nothing — it is a permanent advisory and never blocks a render                                               |
 
 ## Blueprints: resolved-workflow export (debugging)
 
@@ -1069,11 +1076,12 @@ The older **`http`** transport still exists for anyone running the tool against 
 **local ComfyUI** over the tunnel. It is not what the hosted tool uses, and it is
 the only case where these local prerequisites apply — ComfyUI running and
 reachable, with the models the chosen pipeline names installed **on that machine**:
+
 - **SDXL** path — verified end-to-end.
 - **FLUX** — needs `flux1-dev` + `t5xxl` + `clip_l` + `ae` (or an FP8 all-in-one)
-  + Redux (`flux1-redux-dev` + `sigclip_vision`); on the 8GB RTX 4070 use fp8/GGUF
-  to avoid OOM. Only SDXL ControlNets are installed on that GPU, so the shape_ref /
-  ControlNet path needs the serverless backend.
+  - Redux (`flux1-redux-dev` + `sigclip_vision`); on the 8GB RTX 4070 use fp8/GGUF
+    to avoid OOM. Only SDXL ControlNets are installed on that GPU, so the shape_ref /
+    ControlNet path needs the serverless backend.
 - **gpt_image** — needs `COMFY_ORG_API_KEY` (comfy.org credit) and the
   `OpenAIGPTImage1` + `Images to RGB` nodes present locally.
 
@@ -1097,8 +1105,8 @@ Nothing is locked — two people can have one atlas open — but nobody's save i
 - **"👤 X is editing this atlas"** appears at the top when someone else has it open. It is a
   heads-up, not a lock.
 - **Every save states which version it was made on.** If somebody else saved in between, the save is
-  refused and a dialog says who and when — *"Alice saved the atlas “coins” at 14:02, after this page
-  loaded"* (or *"… in the Sheet Maker"* when the sheet was re-exported). Choose:
+  refused and a dialog says who and when — _"Alice saved the atlas “coins” at 14:02, after this page
+  loaded"_ (or _"… in the Sheet Maker"_ when the sheet was re-exported). Choose:
   - **Reload theirs** — the page reloads with their version; the change you just made is dropped.
   - **Overwrite with mine** — your change is applied on top of their version (only if nobody has saved
     again in the meantime — otherwise you are asked again).
@@ -1132,7 +1140,7 @@ Nothing is locked — two people can have one atlas open — but nobody's save i
   manifest repointed before compose/slice work in cloud. Card-side R2 upload
   (B10) is code-complete but **not yet browser-tested live**.
 - **FLUX/gpt_image pipelines** are proven on RunPod; a full live verify on a
-  local GPU (the *My computer* path) is still owed.
+  local GPU (the _My computer_ path) is still owed.
 - **Check the model licences before shipping art.** Several built-in default models
   are licensed for non-commercial use only. The status of every model the generator
   can load is in [model-licences.md](../reference/model-licences.md), and each render
@@ -1144,6 +1152,6 @@ Nothing is locked — two people can have one atlas open — but nobody's save i
   back through the launcher (the project picker there). Editing `client` or
   `project` in the address bar changes nothing.
 - **One render at a time, per service.** If someone else is rendering, the
-  button reads "*Name* is rendering 3/16…" and **■ Stop** is hidden — only the
+  button reads "_Name_ is rendering 3/16…" and **■ Stop** is hidden — only the
   person who started a render (or an admin) can stop it. If their render is for
   a different project you see the progress, not their log.

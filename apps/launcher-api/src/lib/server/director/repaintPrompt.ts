@@ -7,7 +7,8 @@ import { RENDER_PX, type Outline } from './repaintPixels';
 /** The words a piece is painted with (ADR-0016 §3). Style only: never a logo, a character or a word
  *  from the style picture (§7), and no text in the art, since labels stay live text over it. */
 
-const MODEL = 'claude-sonnet-5-5';
+/** Reads a style picture. */
+export const STYLE_MODEL = 'claude-sonnet-5-5';
 const MAX_WORDS = 400;
 
 /** `gpt_ui_piece`'s own instruction (its `workflow.json`), said here so a note can follow it. */
@@ -24,7 +25,7 @@ const OPENING =
 	'The black area inside the silhouette is an opening: leave the plain background there.';
 
 export const SDXL_NEGATIVE =
-	'text, letters, numbers, words, watermark, logo, character, person, face, hands, several objects, scenery';
+	'text, letters, lettering, typography, numbers, words, label, watermark, logo, character, person, face, hands, several objects, scenery';
 
 /** What the piece is, read off its outline, for a model that is told in words. */
 export function pieceWords({ mask, frame }: Outline): string {
@@ -49,6 +50,16 @@ function cornerProbe(box: { w: number; h: number }): number {
 	return y * RENDER_PX + x;
 }
 
+const LETTERING = /letter|typograph|\bfonts?\b|\btexts?\b|\bwords?\b|\bnumerals?\b|\blabels?\b/i;
+
+/** A style in words without its lettering: SDXL paints letters wherever it is told of them. */
+const withoutLettering = (words: string): string =>
+	words
+		.split(',')
+		.map((phrase) => phrase.trim())
+		.filter((phrase) => phrase && !LETTERING.test(phrase))
+		.join(', ');
+
 export function piecePrompt(
 	recipe: RepaintRecipe,
 	outline: Outline,
@@ -67,10 +78,11 @@ export function piecePrompt(
 	}
 	return [
 		pieceWords(outline),
-		'casino game interface piece',
-		words,
+		// No subject word such as "casino" here: SDXL writes it on the piece.
+		'blank video game interface element',
+		withoutLettering(words),
 		wish,
-		hasOpening(outline.mask) ? '' : 'calm even middle',
+		hasOpening(outline.mask) ? '' : 'smooth empty middle',
 		'flat front view, single isolated object, plain background',
 	]
 		.filter(Boolean)
@@ -90,8 +102,10 @@ export async function describeStyle(
 		const image = await downscaleForModel(bytes, mediaType, 1024);
 		const client = new Anthropic({ apiKey: ENV.ANTHROPIC_API_KEY, timeout: 30_000 });
 		const answer = await client.messages.create({
-			model: MODEL,
-			max_tokens: 200,
+			model: STYLE_MODEL,
+			// Room to think first, which counts towards it.
+			max_tokens: 4000,
+			output_config: { effort: 'low' },
 			messages: [
 				{
 					role: 'user',
@@ -106,7 +120,7 @@ export async function describeStyle(
 						},
 						{
 							type: 'text',
-							text: 'Describe only the look of the interface art in this picture, for an image model that will paint new buttons and panels in it: materials, colours, lighting, borders, ornament. Answer with 5 to 9 short phrases separated by commas, for example "glossy dark glass, thick polished gold frame, small gems, soft inner glow". Name no object, character, brand, word or number from the picture. Answer with the phrases alone.',
+							text: 'Describe only the look of the interface art in this picture, for an image model that will paint new buttons and panels in it: materials, colours, lighting, borders, ornament. Answer with 5 to 9 short phrases separated by commas, for example "glossy dark glass, thick polished gold frame, small gems, soft inner glow". Say nothing about its lettering or its theme, and name no object, character, brand, word or number from the picture. Answer with the phrases alone.',
 						},
 					],
 				},

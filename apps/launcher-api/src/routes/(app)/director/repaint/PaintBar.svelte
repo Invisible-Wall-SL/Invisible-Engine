@@ -9,8 +9,6 @@
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 
 	interface Props {
-		/** Whose game a person said it is. */
-		ours: boolean;
 		recipe: RepaintRecipe;
 		paid: number;
 		/** How many picked elements can be painted now, and how many of the page still need it. */
@@ -25,11 +23,10 @@
 		busy: boolean;
 		error: string;
 		disabled?: boolean;
-		onours: (ours: boolean) => void;
+		onrecipe: (recipe: RepaintRecipe) => void;
 		onpaint: (what: 'picked' | 'page') => void;
 	}
 	const {
-		ours,
 		recipe,
 		paid,
 		picked,
@@ -40,7 +37,7 @@
 		busy,
 		error,
 		disabled = false,
-		onours,
+		onrecipe,
 		onpaint,
 	}: Props = $props();
 
@@ -52,20 +49,22 @@
 </script>
 
 <section class="paint" aria-label="Paint">
-	<div class="whose">
-		<span>Whose game is this?</span>
+	<div class="model">
+		<span>Image AI</span>
 		<InfoTip>
-			Our own games are painted with GPT Image, which is paid per picture. A client’s art may not be
-			sent to OpenAI, so a client’s game is painted with SDXL on our own GPU. Up to
-			{MAX_PAID_PICTURES} paid pictures per game; {paid} used so far.
+			GPT Image gives the better art. It is OpenAI’s, so the outline of each piece and its style
+			picture are sent there, and every picture is paid: up to {MAX_PAID_PICTURES} per game, {paid}
+			used so far. SDXL runs on our own GPU, and nothing leaves our servers.
 		</InfoTip>
-		<div class="seg" role="group" aria-label="Whose game is this?">
-			<button type="button" aria-pressed={!ours} disabled={off} onclick={() => onours(false)}
-				>A client’s</button
-			>
-			<button type="button" aria-pressed={ours} disabled={off} onclick={() => onours(true)}
-				>Ours</button
-			>
+		<div class="seg" role="group" aria-label="Image AI">
+			{#each [['sdxl', 'SDXL'], ['gpt', 'GPT Image']] as const as [value, label] (value)}
+				<button
+					type="button"
+					aria-pressed={recipe === value}
+					disabled={off || recipe === value}
+					onclick={() => onrecipe(value)}>{label}</button
+				>
+			{/each}
 		</div>
 	</div>
 
@@ -107,7 +106,7 @@
 		background: #181821;
 		border-top: 1px solid #2c2c38;
 	}
-	.whose {
+	.model {
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -153,7 +152,7 @@
 		color: #06130d;
 		font-weight: 600;
 	}
-	button:disabled {
+	button:disabled:not([aria-pressed='true']) {
 		opacity: 0.45;
 		cursor: default;
 	}

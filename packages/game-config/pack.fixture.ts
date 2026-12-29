@@ -213,7 +213,10 @@ check(
 	[undefined, 'rgs'],
 );
 check('…and keeps its block', game?.pack, normalizePack(two));
-check('…and shows only its own section', game && [...configSectionsOf(game)], ['pack']);
+check('…and shows its own section and the currency', game && [...configSectionsOf(game)], [
+	'pack',
+	'currency',
+]);
 check('…and validates', game && validateGameConfigDoc(game), []);
 check(
 	'a pack game with nothing authored stores no block',

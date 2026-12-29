@@ -17,6 +17,10 @@
 		return { width: width * scale, height: Math.max(4, height * scale), scale };
 	});
 
+	/** Dark words need a light ground. */
+	const isDark = (colour: number) =>
+		((colour >> 16) & 255) * 0.3 + ((colour >> 8) & 255) * 0.59 + (colour & 255) * 0.11 < 90;
+
 	const css = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`;
 </script>
 
@@ -30,6 +34,14 @@
 			style:border-radius="{art.radius * (box ? fit.scale : 1)}px"
 			style:border-color={art.borderColor === undefined ? 'transparent' : css(art.borderColor)}
 		></span>
+	{:else if art?.kind === 'text'}
+		{@const fill = art.style.fill ?? 0xffffff}
+		<span
+			class="letters"
+			style:color={css(fill)}
+			style:background={isDark(fill) ? '#c9c9d4' : undefined}
+			style:font-size="{size * 0.45}px">Aa</span
+		>
 	{:else if art && !art.region}
 		{@const src = canvasImageUrl(art.assetKey, '')}
 		{#if src}<img {src} alt="" loading="lazy" />{/if}
@@ -49,6 +61,13 @@
 		overflow: hidden;
 		border-radius: 6px;
 		background: #0b0b10;
+	}
+	.letters {
+		display: grid;
+		place-items: center;
+		width: 100%;
+		height: 100%;
+		font-weight: 700;
 	}
 	.shape {
 		border: 2px solid;

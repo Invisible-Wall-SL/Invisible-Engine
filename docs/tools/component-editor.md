@@ -252,6 +252,10 @@ inherits the readout's shared style. A blank **box width** means the readout's *
 (the background's width), so ticking auto-fit alone shrinks a long amount to stay inside the
 background. Vertical align needs a box height.
 
+Inside the readout, selecting its **Caption** or **Value** part shows a **Text** section with the
+same options. The part is marked **text · coded**: it is a coded text, so the values are kept on
+the component as this game's defaults for every readout, and a placement still overrides them.
+
 ### 3b. Drive a node from a number (Bind to value)
 
 **Bind to param** sets a field once per placement. **Bind to value** makes a node follow a
@@ -880,6 +884,10 @@ glow in the middle). Its colour and size are component params.
 and **line** you give it; **print the mystery wrapper** draws the question-mark one. Pick a **wrapper
 art** picture to replace it. A card with no face art shows its name, and **how strong its foil is** (0
 to 1) dims the foil of a plain card.
+
+**Light from inside** gives the opening its own colour, such as a rarity's; unset, it is the light
+colour. **Packs side by side** (1 to 10) draws that many of the same pack, cut, torn and lit as one, in
+even rows. They stand as large as **room for several** lets them, with a room of its own for portrait.
 
 **A pack the player tears.** Give the component two number inputs, one for where the slice starts and
 one for how far it runs. On a rect over the pack add two listeners: on **down**, **set input from

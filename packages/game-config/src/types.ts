@@ -536,6 +536,9 @@ export type ResolvedWinTier = WinLevelTier & { level: number };
  */
 export type GridAlign = 'center' | 'top' | 'bottom';
 
+/** Where every amount in the game prints its currency symbol: after it, before it, or nowhere. */
+export type CurrencyPosition = 'right' | 'left' | 'hidden';
+
 /**
  * The whole authored config. **DENSE, not sparse** — unlike Win Text or the Symbols SM, a project
  * either has a complete config or has none at all and falls through to the compiled template. A
@@ -555,6 +558,9 @@ export type GameConfigDoc = {
 	 * `resolveOutcome`.
 	 */
 	outcome?: 'rules';
+	/** OPTIONAL: where money prints its currency symbol. Absent ⇒ `right`, which is never stored.
+	 *  Read it through `resolveCurrencyPosition`. */
+	currencyPosition?: Exclude<CurrencyPosition, 'right'>;
 	/** OPTIONAL match-3 rules (see {@link Match3Block}); kept only beside `family: 'match3'`. */
 	match3?: Match3Block;
 	/** OPTIONAL arcade play field and bodies (see {@link ArcadeBlock}); kept only beside

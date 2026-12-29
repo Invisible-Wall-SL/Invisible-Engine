@@ -9,6 +9,34 @@ export type ReadoutTextStyle = Pick<
 	'fontFamily' | 'fontSize' | 'fill' | 'stroke' | 'align' | 'verticalAlign'
 > & { fontWeight?: 'normal' | 'bold' };
 
+/** The readout text a coded HUD part draws, by its `bind.component`; `undefined` for any other. */
+export function readoutPartOf(component: string | undefined): ReadoutTextPart | undefined {
+	if (component === 'HudCaption') return 'caption';
+	if (component === 'HudValue') return 'value';
+	return undefined;
+}
+
+const READOUT_TEXT_SUFFIXES = [
+	'Fill',
+	'FontSize',
+	'FontFamily',
+	'FontWeight',
+	'StrokeColor',
+	'StrokeWidth',
+	'Align',
+	'VerticalAlign',
+	'BoxWidth',
+	'BoxHeight',
+	'Padding',
+	'AutoFit',
+] as const;
+
+/** The instance params that style one readout text — every key {@link readoutTextLayout} reads
+ *  under that part's prefix. */
+export function readoutTextParamKeys(part: ReadoutTextPart): string[] {
+	return READOUT_TEXT_SUFFIXES.map((suffix) => part + suffix);
+}
+
 export interface ReadoutTextLayout {
 	style: ReadoutTextStyle;
 	/** Unboxed: the text's own anchor. Boxed: the anchor that places the BOX. */

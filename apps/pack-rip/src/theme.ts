@@ -99,14 +99,22 @@ export const rarityRank = (theme: PackRipTheme, rarity: string): number =>
 		theme.rarities.findIndex((r) => r.id === rarity),
 	);
 
-/** Whole amounts as they are, anything else with its cents. */
-export const formatMoney = (theme: PackRipTheme, amount: number): string =>
-	new Intl.NumberFormat(theme.locale, {
+/** Whole amounts as they are, anything else with its cents; the symbol after the amount, as every
+ *  game prints it. */
+export const formatMoney = (theme: PackRipTheme, amount: number): string => {
+	const parts = new Intl.NumberFormat(theme.locale, {
 		style: 'currency',
 		currency: theme.currency,
 		minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
 		maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-	}).format(amount);
+	}).formatToParts(amount);
+	const symbol = parts.find((part) => part.type === 'currency')?.value ?? theme.currency;
+	const digits = parts
+		.filter((part) => part.type !== 'currency' && part.type !== 'literal')
+		.map((part) => part.value)
+		.join('');
+	return `${digits}\u00a0${symbol}`;
+};
 
 /** `#rrggbb` → `r,g,b`, for `rgba(var(--rgb), a)` in CSS. */
 export const rgbOf = (hex: string): string => {

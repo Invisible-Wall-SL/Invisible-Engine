@@ -32,6 +32,8 @@ export const PACK_REFUSAL_REASONS = ['busy', 'unknown', 'balance', 'sealed', 'se
 /** What a player can ask the demo's next packs to hold — `game-config` `PACK_DEMO_OPENINGS`. */
 export const PACK_DEMO_OPENING_NAMES = [
 	'random',
+	'noMystery',
+	'mystery',
 	'card',
 	'cards',
 	'cardPack',
@@ -60,9 +62,10 @@ const STRUCTS: StructDecl[] = [
 			{ name: 'rarity', type: INT },
 			// A float, so it can feed a component's number input as it is.
 			{ name: 'fromTop', type: FLOAT },
-			// Its index again, for the same reason, and how far along the list it is, 0 to 1.
+			// Its index again, for the same reason, and how far along the list it is, 0 to 1, or from its end.
 			{ name: 'place', type: FLOAT },
 			{ name: 'along', type: FLOAT },
+			{ name: 'fromEnd', type: FLOAT },
 			{ name: 'column', type: FLOAT },
 			{ name: 'line', type: FLOAT },
 			{ name: 'size', type: FLOAT },
@@ -204,7 +207,7 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 				name: 'opening',
 				type: { t: 'enum', name: 'PackDemoOpening' },
 				description:
-					'Demo play only. What the next packs hold: random, one card, several cards, or either with a mystery pack.',
+					'Demo play only. What the next packs hold: as the odds fall, no mystery pack or one in each, or one card or several with or without one.',
 			},
 		],
 		category: 'command',
@@ -274,6 +277,20 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 				optional: true,
 				description:
 					"The component's `size` param, such as a card's in its arrangement; unset for 1.",
+			},
+		],
+		category: 'effect',
+	},
+	{
+		name: 'lightPack',
+		params: [
+			{ name: 'instance', type: INSTANCE, description: 'The spawned pack to light from inside.' },
+			{ name: 'card', type: INT, description: 'The card whose colour pours out of it.' },
+			{
+				name: 'step',
+				type: INT,
+				optional: true,
+				description: "This rarity of the card's climb (0 is the lowest); unset for its own.",
 			},
 		],
 		category: 'effect',
@@ -387,6 +404,7 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
 	collections: [
 		{ name: 'cards', of: PACK_CARD },
 		{ name: 'cardsBestLast', of: PACK_CARD },
+		{ name: 'cardsByValue', of: PACK_CARD },
 		{ name: 'wonPacks', of: PACK },
 		{ name: 'shelf', of: PACK },
 	],
@@ -412,6 +430,7 @@ export const PACK_VOCAB: TemplateVocabulary = /* @__PURE__ */ (() => ({
 export const PACK_ENGINE_KEYS = [
 	'cards',
 	'cardsBestLast',
+	'cardsByValue',
 	'wonPacks',
 	'shelf',
 	'cardCount',

@@ -9,6 +9,7 @@ import {
 	readFoilCardLook,
 	readFoilLightLook,
 	readFoilPackLook,
+	readFoilPackSpread,
 	type LayoutNode,
 } from 'engine-layout';
 import { Texture, type Container } from 'pixi.js';
@@ -46,7 +47,7 @@ export function foilKey(node: LayoutNode, params: FoilParams): string {
 		case 'FoilLightPart':
 			return `light ${readFoilLightLook(param).size}`;
 		default:
-			return `pack ${foilPackShape(readFoilPackLook(param))}`;
+			return `pack ${foilPackShape(readFoilPackLook(param), readFoilPackSpread(param).count)}`;
 	}
 }
 
@@ -120,15 +121,16 @@ export async function buildFoil(
 	const printed = readFoilPackLook(param);
 	const { packImage, width, height } = printed;
 	const wrapper = (await picture(packImage)) ?? standIn(art.printedPack(printed));
-	const mesh = new art.PackMesh({ art: wrapper, width, height });
+	const { count } = readFoilPackSpread(param);
+	const mesh = new art.PackSpread({ art: wrapper, width, height }, count);
 	return {
 		mesh,
 		pose: (driven, now, time) =>
-			art.poseFoilPack(
-				mesh,
+			mesh.pose(
 				foilPackKeys(driven),
 				readFoilPackLook((key) => now[key]),
 				time,
+				readFoilPackSpread((key) => now[key]).room,
 			),
 		destroy: destroy(mesh),
 	};

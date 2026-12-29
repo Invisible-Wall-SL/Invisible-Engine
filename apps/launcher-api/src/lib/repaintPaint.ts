@@ -1,11 +1,12 @@
 import type { RepaintElement, RepaintModel } from './repaint';
+import type { FontLooks } from './repaintFonts';
 
 /**
  * What the Repaint tab has painted (ADR-0016 §1, §3): the server's own record on the repaint copy,
  * beside the person's choices (`RepaintDoc`). The page only ever reads it.
  */
 
-/** GPT Image for a game that is ours, SDXL on our own GPU for a client's (owner, 2026-12-28). */
+/** GPT Image is OpenAI's and paid per picture; SDXL runs on our own GPU. */
 export type RepaintRecipe = 'gpt' | 'sdxl';
 
 export interface RepaintTry {
@@ -40,8 +41,8 @@ export interface RepaintRegion {
 
 export interface RepaintPaint {
 	version: 1;
-	/** A person's word that the game and these style pictures are ours, not a client's. */
-	ours: { by: { uid: string; name: string }; at: string; styles: string[] } | null;
+	/** Who chose GPT Image, and so said that this game's art may be sent to OpenAI; null is SDXL. */
+	openai: { by: { uid: string; name: string }; at: string } | null;
 	/** Pictures paid for so far. */
 	paid: number;
 	/** The newest one last; one paints at a time. */
@@ -56,11 +57,13 @@ export interface RepaintPaint {
 	dressed: string[];
 	/** A style picture in words, for the model that needs them. */
 	words: Record<string, string>;
+	/** By style picture: the fonts that were matched to it. */
+	fonts: Record<string, FontLooks>;
 }
 
 export const emptyRepaintPaint = (): RepaintPaint => ({
 	version: 1,
-	ours: null,
+	openai: null,
 	paid: 0,
 	batches: [],
 	tries: {},
@@ -68,6 +71,7 @@ export const emptyRepaintPaint = (): RepaintPaint => ({
 	failed: {},
 	dressed: [],
 	words: {},
+	fonts: {},
 });
 
 /** Measured on six pieces, 2026-12-28 (ADR-0016 "As built (16C)"). */
@@ -77,11 +81,9 @@ export const MAX_PAID_PICTURES = 200;
 export const MAX_PAINT_BATCH = 24;
 export const TRIES_PER_PAINT: Record<RepaintRecipe, number> = { gpt: 1, sdxl: 2 };
 
-/** GPT Image only when a person said the game is ours, and every style picture with it. */
-export function recipeOf(paint: Pick<RepaintPaint, 'ours'>, styles: readonly string[]) {
-	const { ours } = paint;
-	return ours && styles.every((id) => ours.styles.includes(id)) ? 'gpt' : 'sdxl';
-}
+/** The model a person chose for the game. Nothing goes to OpenAI until somebody has. */
+export const recipeOf = (paint: Pick<RepaintPaint, 'openai'>): RepaintRecipe =>
+	paint.openai ? 'gpt' : 'sdxl';
 
 export const paintingNow = (paint: RepaintPaint): RepaintBatch | undefined =>
 	paint.batches.find((b) => b.status === 'painting');

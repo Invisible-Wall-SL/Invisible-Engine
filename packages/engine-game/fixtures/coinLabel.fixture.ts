@@ -180,7 +180,7 @@ check(
 );
 
 // The separator comes from the MONEY formatter itself (the real `formatMoney`), not the locale's
-// plain numbers — `en-DE` prints `€1,200.00` while its plain numbers use a decimal comma.
+// plain numbers — `en-DE` prints `1,200.00 €` while its plain numbers use a decimal comma.
 const realLabel = (locale: string, currency: string, value: number) => {
 	const format = (amount: number) => formatMoney(amount, { locale, currency });
 	return coinLabelText({ value }, ['coin'], (multiple) => format(multiple * 2), {
@@ -191,9 +191,9 @@ const realLabel = (locale: string, currency: string, value: number) => {
 check(
 	'en-DE trims the currency fraction, not the grouping',
 	realLabel('en-DE', 'EUR', 600),
-	'€1,200',
+	'1,200 €',
 );
-check('…and keeps a non-zero digit', realLabel('en-DE', 'EUR', 0.75), '€1.5');
+check('…and keeps a non-zero digit', realLabel('en-DE', 'EUR', 0.75), '1.5 €');
 check('de-DE trims after its decimal comma', realLabel('de-DE', 'EUR', 600), '1.200 €');
 check(
 	'fr-CH trims after its CURRENCY point, though its plain numbers use a comma',
@@ -203,7 +203,7 @@ check(
 check(
 	'a social coin (toFixed) trims under a comma locale',
 	realLabel('de-DE', 'XGC', 600),
-	'GC 1200',
+	'1200 GC',
 );
 check(
 	'the separator is unreadable from non-Latin digits, so nothing is trimmed',

@@ -14,6 +14,8 @@ export {
 } from './PackRevealStage';
 export { default as PackReveal, type Props as PackRevealProps } from './PackReveal.svelte';
 export { canvasTexture } from './sparks';
+export { packPlaces, type SpreadRoom } from './packPlaces';
+export { PackSpread } from './PackSpread';
 export { PackLight, type FoilLightKeys } from './PackLight';
 export {
 	isTexture,
@@ -27,4 +29,4 @@ export {
 	type PackPrint,
 } from './art';
 export { default as MeshView, type Props as MeshViewProps } from './MeshView.svelte';
-export { poseFoilCard, poseFoilPack, type FoilCardKeys, type FoilPackKeys } from './foilPose';
+export { poseFoilCard, type FoilCardKeys, type FoilPackKeys } from './foilPose';

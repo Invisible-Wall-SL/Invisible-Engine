@@ -13,7 +13,7 @@ import { githubApp, GithubAppError, type GithubApp } from './githubApp';
 import {
 	getApprovers,
 	listApprovals,
-	recordApproval,
+	recordApprovals,
 	type PipelineApproval,
 } from './pipelineApprovals';
 import {
@@ -322,11 +322,12 @@ export interface ChangeDetail extends ChangeSummary {
 }
 
 export interface ApproveResult {
-	approval: PipelineApproval;
+	/** The approvals this call recorded, in the order asked. */
+	approvals: PipelineApproval[];
 	/** Diffs approved by someone who holds `pipelineMerge` today. */
 	approved: number;
 	of: number;
-	/** Whether this approval completed the set and `success` went to `current-games`. */
+	/** Whether this call completed the set and `success` went to `current-games`. */
 	statusPosted: boolean;
 	/** Why the set is complete and yet nothing was posted: the run's jobs disagree with its report. */
 	withheld: string | null;
@@ -1123,22 +1124,29 @@ export function approverName(user: { name: string | null; email: string }): stri
 const approving = createKeyedMutex();
 
 /**
- * Approve one changed screen (ADR-0007 "Diff approval"). The caller has passed the
- * `pipelineMerge` gate. When this approval completes the set on the head — and only a run whose
- * sole failures are changed screens can be completed — `success` goes to the `current-games`
+ * Approve changed screens of one head (ADR-0007 "Diff approval"): one, or every one the approver
+ * was shown ("Approve all"). The ids are the caller's, never "whatever is unapproved", so nothing is
+ * approved that was not listed; one id that is void or unknown refuses the whole call. The caller
+ * has passed the `pipelineMerge` gate. When the call completes the set on the head — and only a run
+ * whose sole failures are changed screens can be completed — `success` goes to the `current-games`
  * context on that exact SHA, naming the approvers, once: a context already green is left alone.
  */
-export async function approveDiff(
+export async function approveDiffs(
 	input: {
 		number: number;
-		diffId: string;
+		diffIds: string[];
 		note: string | null;
 		user: NonNullable<App.Locals['user']>;
 	},
 	app: GithubApp = githubApp,
 ): Promise<ApproveResult> {
-	const sha = headOfDiffId(input.diffId);
-	if (!sha) throw error(400, 'diffId must be the screen id from the current-games report.');
+	const diffIds = [...new Set(input.diffIds)];
+	const heads = new Set(diffIds.map(headOfDiffId));
+	const [sha] = heads;
+	if (!sha || heads.has(null)) {
+		throw error(400, 'A diff id must be the screen id from the current-games report.');
+	}
+	if (heads.size > 1) throw error(400, 'The diff ids must all be of one head.');
 	return approving(sha, async () => {
 		const change = await getChange(input.number, app);
 		if (sha !== change.headSha) {
@@ -1152,20 +1160,22 @@ export async function approveDiff(
 		if (change.filesTruncated || harnessFilesOf(change.files).length) {
 			throw error(409, harness.unapprovable ?? 'This change edits the harness.');
 		}
-		if (!harness.diffs.some((d) => d.id === input.diffId)) {
+		const known = new Set(harness.diffs.map((d) => d.id));
+		if (!diffIds.every((id) => known.has(id))) {
 			throw error(404, 'No such changed screen on this head.');
 		}
-		const approval = await recordApproval({
-			diffId: input.diffId,
-			prNumber: input.number,
-			headSha: sha,
-			approverId: input.user.id,
-			approver: approverName(input.user),
-			note: input.note,
-		});
+		const approvals = await recordApprovals(
+			diffIds.map((diffId) => ({
+				diffId,
+				prNumber: input.number,
+				headSha: sha,
+				approverId: input.user.id,
+				approver: approverName(input.user),
+				note: input.note,
+			})),
+		);
 		forgetChanges();
-		const ids = new Set(harness.diffs.map((d) => d.id));
-		const recorded = (await listApprovals(sha)).filter((a) => ids.has(a.diffId));
+		const recorded = (await listApprovals(sha)).filter((a) => known.has(a.diffId));
 		const standing = await standingOf(recorded);
 		const counted = countApprovals(harness.diffs, recorded, standing);
 		const done = counted.size;
@@ -1202,6 +1212,6 @@ export async function approveDiff(
 			});
 			statusPosted = true;
 		}
-		return { approval, approved: done, of, statusPosted, withheld };
+		return { approvals, approved: done, of, statusPosted, withheld };
 	});
 }

@@ -1033,6 +1033,7 @@ delete salmonsBare.arcade!.online!.rules!.zones;
 // ── 3. the page shows each family §6.2's sections ───────────────────────────────────────────────
 const HEADINGS: Record<string, ConfigSection> = {
 	'Return to player': 'rtp',
+	'Currency symbol': 'currency',
 	Grid: 'grid',
 	'Bet modes': 'betModes',
 	'Coin board': 'coinBoard',

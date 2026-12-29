@@ -1,11 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import type {
-	FontCatalog,
-	FontDescriptorFormat,
-	FontEntry,
-	FontFile,
-	FontRecipe,
-} from 'engine-layout';
+import type { FontDescriptorFormat, FontEntry, FontFile, FontRecipe } from 'engine-layout';
 import { parseBmfontDescriptor } from '$lib/server/bmfont';
 import {
 	fontClaimKey,
@@ -14,17 +8,11 @@ import {
 	releaseFontClaim,
 } from '$lib/server/fontClaim';
 import { parseFontTarget, resolveFontTarget, type ResolvedFontTarget } from '$lib/server/fonts';
+import { FontExistsError, commitFontEntry } from '$lib/server/fontCatalog';
 import { conflictResponse } from '$lib/server/conflict';
 import { getRoleOverrides } from '$lib/server/roleToolAccess';
 import { getToolOverrides } from '$lib/server/userToolAccess';
-import {
-	ConflictError,
-	getObjectText,
-	getObjectTextWithEtag,
-	objectExists,
-	precondition,
-	putObjectText,
-} from '$lib/server/r2';
+import { getObjectText, objectExists } from '$lib/server/r2';
 import { assertAllowed, gate } from '$lib/server/toolScope';
 import type { RequestHandler } from './$types';
 
@@ -61,95 +49,33 @@ function isSafeName(name: string): boolean {
 	return true;
 }
 
-interface LoadedCatalog {
-	catalog: FontCatalog;
-	/** ETag of the loaded object; null when the catalog does not exist yet. */
-	etag: string | null;
-	/** True when an object was present (even if corrupt) — drives create-vs-CAS. */
-	existed: boolean;
-}
-
-/** Read-modify-write the target catalog WITH its etag: parse the existing one or start fresh. */
-async function loadCatalog(catalogKey: string, prefix: string): Promise<LoadedCatalog> {
-	const catalog: FontCatalog = { prefix, fonts: [] };
-	const existing = await getObjectTextWithEtag(catalogKey);
-	if (existing) {
-		try {
-			const parsed = JSON.parse(existing.text) as Partial<FontCatalog>;
-			if (parsed && Array.isArray(parsed.fonts)) catalog.fonts = parsed.fonts;
-		} catch {
-			// Corrupt catalog → start clean (the entry we add is the source of truth). The
-			// etag still drives an `ifMatch`, so we overwrite the corruption deliberately.
-		}
-	}
-	catalog.prefix = prefix;
-	return { catalog, etag: existing?.etag ?? null, existed: !!existing };
-}
-
 /**
- * Upsert an entry by `id === folder` into the in-memory catalog. A collision is only
- * replaced when `overwrite` is explicitly true — otherwise it throws 409 so a new font
- * never silently clobbers an existing one. It is the backstop: `/api/fonts/upload-urls`
- * refuses the same collision before it signs anything, and the save holds the folder's claim.
- *
- * This within-request check is NOT sufficient alone: two users could each read a
- * catalog missing the id, each pass this guard, and both PUT — the classic cross-user
- * lost update. {@link commitEntry} closes that by writing under `If-Match` and, on a
- * lost CAS, RE-READING (which re-runs this guard against the winner's catalog, so the
- * loser now sees the collision) — see docs/design/multi-user-concurrency.md Phase 0.
- */
-function applyEntry(catalog: FontCatalog, entry: FontEntry, overwrite: boolean): void {
-	const at = catalog.fonts.findIndex((f) => f.id === entry.id);
-	if (at >= 0) {
-		if (!overwrite) {
-			throw error(
-				409,
-				`A font with id "${entry.id}" already exists. Pick a different folder/id, or confirm overwrite.`,
-			);
-		}
-		catalog.fonts[at] = entry;
-	} else {
-		catalog.fonts.push(entry);
-	}
-}
-
-/** Bounded CAS retries when two Font Maker users save into the same catalog at once. */
-const CATALOG_MAX_ATTEMPTS = 6;
-
-/**
- * Upsert `entry` into the target catalog with a conditional-write retry loop. The
- * collision guard runs on every attempt against a FRESH read, so a cross-user race
- * surfaces as the same descriptive 409 a same-request collision does, and a genuine
- * lost CAS after exhausting retries surfaces as `{ error: 'conflict' }` (never `error()`,
- * per [[gotcha_publish_502_flowv2_nodes_guard]]).
+ * Upsert `entry` into the target catalog. A taken id without `overwrite` is a 409, so a new font
+ * never silently clobbers an existing one. It is the backstop: `/api/fonts/upload-urls` refuses the
+ * same collision before it signs anything, and the save holds the folder's claim. A catalog that
+ * keeps changing answers `{ error: 'conflict' }` (never `error()`, per
+ * [[gotcha_publish_502_flowv2_nodes_guard]]).
  */
 async function commitEntry(
 	dest: ResolvedFontTarget,
 	entry: FontEntry,
 	overwrite: boolean,
 ): Promise<Response> {
-	for (let attempt = 1; ; attempt++) {
-		const loaded = await loadCatalog(dest.catalogKey, dest.prefix);
-		applyEntry(loaded.catalog, entry, overwrite);
-		try {
-			await putObjectText(
-				dest.catalogKey,
-				JSON.stringify(loaded.catalog),
-				'application/json',
-				// present ⇒ ifMatch etag (CAS / deliberate corrupt-overwrite); absent ⇒ ifNoneMatch '*'.
-				precondition(loaded.existed ? (loaded.etag ?? undefined) : null),
+	try {
+		await commitFontEntry(dest, entry, overwrite);
+		return json({ ok: true, font: entry });
+	} catch (e) {
+		if (e instanceof FontExistsError) {
+			throw error(
+				409,
+				`A font with id "${entry.id}" already exists. Pick a different folder/id, or confirm overwrite.`,
 			);
-			return json({ ok: true, font: entry });
-		} catch (e) {
-			if (e instanceof ConflictError && attempt < CATALOG_MAX_ATTEMPTS) continue;
-			const conflict = conflictResponse(
-				e,
-				'The font catalog changed while saving — please retry.',
-				{ okFlag: false },
-			);
-			if (conflict) return conflict;
-			throw e;
 		}
+		const conflict = conflictResponse(e, 'The font catalog changed while saving — please retry.', {
+			okFlag: false,
+		});
+		if (conflict) return conflict;
+		throw e;
 	}
 }
 

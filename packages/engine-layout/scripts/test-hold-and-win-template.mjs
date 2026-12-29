@@ -108,7 +108,7 @@ const PINNED = {
 		loadingBar: '3604c26577671fe3',
 		expandingSymbol: '0861db2dfb2a224b',
 		freeSpinIntroSymbolReveal: '7a031172a96f7ca2',
-		featureCard: '2140ccce4c6653dc',
+		featureCard: '9fc876968e91e11a',
 		confirmDialog: '7d44a35a92e64c1e',
 		optionCard: '7e7ba516c11653f5',
 		// Phase 11c: the operator platform jackpot belongs to every kind, so its bar is offered to all
@@ -136,7 +136,7 @@ const PINNED = {
 		// The foil card, pack and light (pack-template S1): parts any component may place, on no screen
 		// of another kind.
 		foilCard: 'a143b361d89ffa50',
-		foilPack: '1191c6f527883994',
+		foilPack: 'dc744f3388b7901f',
 		foilLight: '64a5710697544e6e',
 	},
 };
@@ -1537,15 +1537,17 @@ assert(
 		'featureOutro',
 	];
 	const BASE_BANNERS = ['instantWinBanner', 'randomMetreBanner', 'platformJackpotBanner'];
+	// Re-pinned 2026-12-28 with BEFORE_WINDOW_SCALE and `featureCard`: only the sample amounts moved,
+	// to the symbol on the right (`$2,000.00` → `2,000.00 $`).
 	const HW_PINNED = {
-		plain: '4c878424a614351b',
-		maxRows6: '1474c42b26f88ac5',
-		hotfire: '6ce275c1445d8978',
+		plain: '98dd2a42e6b61cd4',
+		maxRows6: '6d3e0aacbd83e53b',
+		hotfire: '0422d0f0d1d16833',
 	};
 	const BEFORE_WINDOW_SCALE = {
-		plain: 'ecfe8b4773381a62',
-		maxRows6: '21fd50c08846eaaa',
-		hotfire: '5d69b9ee65b1d6eb',
+		plain: 'c671c045842350db',
+		maxRows6: 'f02e6cb5a23bdc73',
+		hotfire: '653bf22929de43db',
 	};
 	const WINDOW_SCALED = ['featureIntro', 'featureOutro'];
 	const withoutWindowScale = (d) => ({

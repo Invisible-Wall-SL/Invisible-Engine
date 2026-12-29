@@ -228,6 +228,10 @@ its record of each merge made from here (who merged, the approvals that counted,
    approved, the launcher posts `success` to the `current-games` status on GitHub naming the
    approvers, and a green banner says so: that status is the one required check, so "harness
    green **or** every difference approved" is what lets the change merge.
+   - **Approve all `<n>`** (beside "Changed screens", when two or more wait) approves every screen
+     still waiting in one go, with one optional note. The dialog says how many screens of how many
+     games, on which commit, and that this includes screens you have not looked at. Use it when a
+     change moves something in every game on purpose; look at a few screens of each game first.
    - A new push on the branch voids every approval: the ids embed the commit, so the new head
      starts with none.
    - An approval only counts while its approver still holds Merge pipeline changes and the account

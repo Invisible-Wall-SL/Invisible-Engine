@@ -11,6 +11,19 @@ click-through listed under open items.
 
 ## Current state
 
+**The currency symbol's position is a game setting (2026-12-28).** `currencyPosition`
+(`game-config/src/currency.ts`): `right` is the default and is never stored, `left` and `hidden` are.
+`apps/lines` publishes it to `stateMoney` at boot (`publishCurrencyPosition`), and `formatMoney`
+(`utils-shared/money.ts`) places the symbol for every amount. Before this the language decided the
+side (`$1.00` in English, `1,00 €` in German), so every game with no choice stored now prints it on
+the right in every language. An operator's `currencyFormat` still wins. The other `apps/*` slots and
+Pack Lab always print it on the right. Tool previews (Win Text, Scene Editor samples) are fixed
+sample text on the right and do not follow the setting. Gate: `packages/utils-shared/money.fixture.mts`.
+
+**The info paytable is ordered by pay (2026-12-28).** `sortByPay` (`serverPaytable.ts`) orders the
+game's PAYTABLE page (coded and authored) from the highest pay to the lowest at one total bet,
+scatter row included; rows that pay the same keep the old `W, H1…L5`, then dictionary, order.
+
 **The pack family (2026-12-23, pack-template PK1 and PK2).** `family: 'pack'` and its `pack` block
 (`packGame.ts`: the shelf, the rarity ladder, art slots, colours, words, demo odds; reader,
 validator, `resolvePack`, `packDraft`). A pack doc needs no symbol board, is always decided by the

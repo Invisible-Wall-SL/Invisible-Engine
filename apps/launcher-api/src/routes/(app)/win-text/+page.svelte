@@ -218,7 +218,7 @@
 	);
 	const PREVIEW_COUNT = 3;
 	const previewVars = $derived({
-		amount: '$4.00',
+		amount: '4.00 $',
 		count: PREVIEW_COUNT,
 		symbol: previewSymbol,
 		symbolName: resolveSymbolName(data.symbolNames, previewSymbol, PREVIEW_COUNT),
@@ -328,7 +328,7 @@
 	const PLATFORM_TIERS = ['Mini', 'Minor', 'Major', 'Grand'];
 	const platformJackpotPreview = (template: string): string =>
 		formatWinText(template, {
-			amount: '$5,000.00',
+			amount: '5,000.00 $',
 			jackpot: platformJackpotCaption(resolved, PLATFORM_TIERS[3]),
 		});
 
@@ -411,7 +411,7 @@
 	 * calls, so a caption or special name authored here shows up in every line that uses it.
 	 */
 	const holdAndWinVars = $derived({
-		amount: '$4.00',
+		amount: '4.00 $',
 		count: 3,
 		jackpot: jackpotCaption(modeResolved, jackpotTiers[0] ?? 'MINI'),
 		meter: specialDisplayName(resolved, 'payer'),

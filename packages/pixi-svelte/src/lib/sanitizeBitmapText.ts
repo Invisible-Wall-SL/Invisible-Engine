@@ -160,6 +160,8 @@ export function normalizeBitmapFontMetrics(font: PIXI.BitmapFont | undefined): v
 	}
 }
 
+const NO_BREAK_SPACES: ReadonlySet<string> = new Set(['\u00a0', '\u202f']);
+
 /** True for characters that must always survive sanitisation (space, tab, CR, LF, …). */
 const isWhitespace = (char: string): boolean => /\s/.test(char);
 
@@ -168,6 +170,8 @@ const isWhitespace = (char: string): boolean => /\s/.test(char);
  *
  * - Whitespace is ALWAYS kept (the bitmap layout handles spaces/newlines itself, and a
  *   font may legitimately omit a space glyph).
+ * - A no-break space the font has no glyph for becomes a plain space: money puts one between the
+ *   amount and its symbol, and dropping it in layout would glue them together.
  * - A character present in `font.chars` is kept; one that is absent is dropped.
  * - Defensive bail-outs return the input UNCHANGED (never blank the game): no font, a font
  *   with no/empty/oddly-shaped `chars` map, or any unexpected error. The font may resolve
@@ -196,7 +200,8 @@ export function sanitizeBitmapText(
 	try {
 		let out = '';
 		for (const char of text) {
-			if (isWhitespace(char) || char in chars) out += char;
+			if (NO_BREAK_SPACES.has(char) && !(char in chars)) out += ' ';
+			else if (isWhitespace(char) || char in chars) out += char;
 		}
 		return out;
 	} catch {

@@ -3,8 +3,9 @@ import { NO_STORE, answering } from '$lib/server/director/api';
 import {
 	collectPaint,
 	dressCopy,
+	matchFonts,
 	pickTry,
-	setOurs,
+	setRecipe,
 	startPaint,
 } from '$lib/server/director/repaintPaint';
 import { repaintScope } from '$lib/server/director/repaintScope';
@@ -18,7 +19,8 @@ import type { RequestHandler } from './$types';
  *   {action:'collect'}                   bring in what is finished (the page asks while one runs)
  *   {action:'pick', element, try}        show this picture on the copy; `try: null` is the original
  *   {action:'apply'}                     follow a choice that changes what shows (left as it is)
- *   {action:'ours', ours}                whose game this is, which decides the image model
+ *   {action:'fonts', style}              match fonts to this style picture
+ *   {action:'recipe', recipe}            the image model; 'gpt' says its art may go to OpenAI
  *
  * Every answer is the whole record, `{paint}`.
  */
@@ -45,8 +47,14 @@ export const POST: RequestHandler = (event) =>
 					return pickTry(scope, body.element, body.try);
 				case 'apply':
 					return dressCopy(scope);
-				case 'ours':
-					return setOurs(scope, body.ours === true);
+				case 'fonts':
+					if (typeof body.style !== 'string') throw error(400, 'Name the style picture.');
+					return matchFonts(scope, body.style);
+				case 'recipe':
+					if (body.recipe !== 'gpt' && body.recipe !== 'sdxl') {
+						throw error(400, 'Name the image model.');
+					}
+					return setRecipe(scope, body.recipe);
 				default:
 					throw error(400, 'Unknown action.');
 			}

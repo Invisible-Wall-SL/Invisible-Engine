@@ -1,7 +1,7 @@
 import { stateI18n } from 'state-shared';
 
 import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
-import { stateBet, stateOperator } from 'state-shared';
+import { stateBet, stateMoney, stateOperator } from 'state-shared';
 
 import { formatMoney, moneyFractionDigits, parseMoneyPattern } from './money';
 
@@ -28,8 +28,8 @@ export const numberToFloat = (value: number) => Number.parseFloat(`${value}`);
 
 /**
  * THE money formatter: every amount the player reads — HUD, win text, buy prices, the info page —
- * comes through here, so the operator's `currencySymbol` / `currencyFormat` reach all of them. The
- * rules live in `money.ts` (`formatMoney`).
+ * comes through here, so the operator's `currencySymbol` / `currencyFormat` and the game's own
+ * symbol position (`stateMoney`) reach all of them. The rules live in `money.ts` (`formatMoney`).
  */
 export const numberToCurrencyString = (value: number, minimumDecimals?: number) =>
 	formatMoney(value, {
@@ -37,6 +37,7 @@ export const numberToCurrencyString = (value: number, minimumDecimals?: number) 
 		currency: stateBet.currency,
 		symbol: stateOperator.currencySymbol,
 		pattern: stateOperator.currencyFormat,
+		position: stateMoney.currencyPosition,
 		minimumDecimals,
 	});
 

@@ -11,6 +11,7 @@ import type { GameConfigDoc } from './types';
  */
 export const CONFIG_SECTIONS = [
 	'rtp',
+	'currency',
 	'grid',
 	'betModes',
 	'coinBoard',
@@ -39,6 +40,7 @@ export type ConfigSection = (typeof CONFIG_SECTIONS)[number];
 /** The sections of the slot page that also serve a real-money match-3 game. */
 const MATCH3_RGS: readonly ConfigSection[] = [
 	'rtp',
+	'currency',
 	'grid',
 	'betModes',
 	'winLevels',
@@ -48,7 +50,7 @@ const MATCH3_RGS: readonly ConfigSection[] = [
 	'match3',
 ];
 
-/** A free-play match-3 game has no stake, so no RTP, bet modes, win tiers or pays. */
+/** A free-play match-3 game has no stake, so no RTP, currency, bet modes, win tiers or pays. */
 const MATCH3_RULES: readonly ConfigSection[] = ['grid', 'symbols', 'sounds', 'match3'];
 
 const ARCADE: readonly ConfigSection[] = ['arcade'];
@@ -57,7 +59,7 @@ const ARCADE: readonly ConfigSection[] = ['arcade'];
 const CARD: readonly ConfigSection[] = ['card'];
 
 /** A pack game's shelf, prices and rarities; its screens and opening are the editors' (pack-template). */
-const PACK: readonly ConfigSection[] = ['pack'];
+const PACK: readonly ConfigSection[] = ['pack', 'currency'];
 
 const FAMILY_ONLY: readonly ConfigSection[] = ['match3', 'arcade', 'card', 'pack'];
 

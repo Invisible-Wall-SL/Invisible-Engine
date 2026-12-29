@@ -103,7 +103,7 @@ const nested = (
 const PACK_PARAMS: Fed[] = [
 	['packImage', 'image'],
 	['title', 'string', 'Vault'],
-	['price', 'string', '€20'],
+	['price', 'string', '20 €'],
 	['description', 'string', 'Big swings'],
 	['mystery', 'boolean'],
 	['lightColor', 'color', 0xb49aff],
@@ -114,7 +114,7 @@ const CARD_PARAMS: ComponentParam[] = [
 		.map((param) => ({ ...param, engineProvided: true })),
 	...fedParams([
 		['rarityCaps', 'string', 'RARITY'],
-		['price', 'string', '€1'],
+		['price', 'string', '1 €'],
 		['about', 'string', 'Card game · 2026'],
 	]),
 ];
@@ -132,6 +132,8 @@ const pressable = (
 	params: ComponentParam[],
 	children: LayoutNode[],
 	button: boolean,
+	/** Its width on a portrait screen, where it differs. */
+	tallWidth?: number,
 ): ComponentDef =>
 	component(
 		id,
@@ -140,18 +142,21 @@ const pressable = (
 		[
 			container(`${id}-move`, 'Move', [
 				...children,
-				hit(`${id}-hit`, width, height, [
-					...POINTER_LISTENERS,
-					...(button
-						? [
-								{
-									id: 'press',
-									event: 'click' as const,
-									action: { kind: 'raise' as const, event: 'press' },
-								},
-							]
-						: []),
-				]),
+				{
+					...hit(`${id}-hit`, width, height, [
+						...POINTER_LISTENERS,
+						...(button
+							? [
+									{
+										id: 'press',
+										event: 'click' as const,
+										action: { kind: 'raise' as const, event: 'press' },
+									},
+								]
+							: []),
+					]),
+					...(tallWidth ? { overrides: { portrait: { width: tallWidth } } } : {}),
+				} as LayoutNode,
 			]),
 		],
 		{ ...pointerStates(id), ...(button ? { events: [{ id: 'press' }] } : {}) },
@@ -194,7 +199,7 @@ const callToAction = (
 		77,
 		fedParams([
 			['lightColor', 'color', 0xb49aff],
-			['cost', 'string', '€20'],
+			['cost', 'string', '20 €'],
 			['count', 'number', 1],
 			['affordable', 'number', 1],
 		]),
@@ -273,21 +278,26 @@ const BUTTON_DEF = pressable(
 const CHIP_DEF = pressable(
 	C.chip,
 	'Header button',
-	86,
+	134,
 	53,
-	[{ key: 'label', kind: 'string', default: 'Demo' }],
+	[{ key: 'label', kind: 'string', default: 'Demo options' }],
 	[
-		ghost(86, 53, 26, C.chip),
-		text(`${C.chip}-label`, 'Label', '{label}', { fontSize: 17, fill: INK.muted }),
+		{ ...ghost(134, 53, 26, C.chip), overrides: { portrait: { width: 86 } } },
+		text(`${C.chip}-label`, 'Label', '{label}', {
+			fontSize: 17,
+			fill: INK.muted,
+			overrides: { portrait: { style: { fontSize: 15 } } },
+		}),
 	],
 	true,
+	86,
 );
 
 const MENU = { width: 400, height: 440, choice: 360 };
 const MENU_PANEL_DEF = component(
 	C.menuPanel,
 	'Menu panel',
-	[{ key: 'title', kind: 'string', default: 'THE NEXT PACK HOLDS' }],
+	[{ key: 'title', kind: 'string', default: 'DEMO: CHOOSE WHAT YOU OPEN NEXT' }],
 	[
 		rect(`${C.menuPanel}-face`, 'Face', MENU.width, MENU.height, INK.panel, {
 			borderRadius: 21,
@@ -315,7 +325,7 @@ const MENU_CHOICE_DEF = pressable(
 	MENU.choice,
 	56,
 	[
-		{ key: 'label', kind: 'string', default: 'One card' },
+		{ key: 'label', kind: 'string', default: 'One pack' },
 		{ key: 'more', kind: 'string', default: '+ mystery pack' },
 		{ key: 'source', kind: 'string', default: '' },
 		...fedParams([['value', 'number', 0]]),
@@ -418,6 +428,52 @@ const SOUND_DEF = round(C.sound, 'Sound switch', switchParams('soundToggle'), [
 	picture(`${C.sound}-icon`, 'Icon', 'sound', 24, 24, { valueBindings: [shownWhile('active')] }),
 ]);
 
+/** What the player has to spend: gone while a pack is being opened. On a portrait screen it is the
+ *  amount alone, to stand under the game's name. */
+const BALANCE_DEF = component(
+	C.balance,
+	'Balance',
+	[
+		{ key: 'source', kind: 'string', default: 'balance' },
+		{ key: 'countUp', kind: 'boolean', default: true },
+		...fedParams([['value', 'number', 1000]]),
+	],
+	[
+		container(
+			`${C.balance}-body`,
+			'Balance',
+			[
+				rect(`${C.balance}-face`, 'Face', 196, 53, 0x15151b, {
+					borderRadius: 26,
+					borderWidth: 1,
+					borderColor: 0x34343c,
+					overrides: { portrait: { visible: false } },
+				}),
+				text(`${C.balance}-label`, 'Label', 'Balance', {
+					...LEFT,
+					x: -80,
+					fontSize: 15,
+					fill: INK.muted,
+					overrides: { portrait: { visible: false } },
+				}),
+				text(`${C.balance}-amount`, 'Amount', '', {
+					x: 80,
+					anchor: { x: 1, y: 0.5 },
+					fontSize: 17,
+					fontWeight: '800',
+					paramBindings: { text: 'value' },
+					overrides: { portrait: { x: 0, anchor: { x: 0, y: 0.5 } } },
+				}),
+			],
+			{
+				valueBindings: [
+					{ target: 'alpha', source: 'var:ripping', outMin: 1, outMax: 0, smooth: 0.25 },
+				],
+			},
+		),
+	],
+);
+
 /** Narrower on a portrait screen, without its word. */
 const COLLECTION_CHIP_DEF = pressable(
 	C.collectionChip,
@@ -450,6 +506,7 @@ const COLLECTION_CHIP_DEF = pressable(
 		}),
 	],
 	true,
+	88,
 );
 
 /** How many packs to buy at once: ten stops on a line. The press is its own component, so the flow
@@ -575,8 +632,8 @@ const COPY_DEF = component(
 	fedParams([
 		['titleCaps', 'string', 'VAULT'],
 		['description', 'string', 'Big swings'],
-		['least', 'string', '€1'],
-		['most', 'string', '€100'],
+		['least', 'string', '1 €'],
+		['most', 'string', '100 €'],
 		['lightColor', 'color', 0xb49aff],
 	]),
 	[
@@ -614,7 +671,7 @@ const TIER_DEF = component(
 	'Tier',
 	fedParams([
 		['titleCaps', 'string', 'VAULT'],
-		['price', 'string', '€20'],
+		['price', 'string', '20 €'],
 		['lightColor', 'color', 0xb49aff],
 		['selected', 'number', 0],
 	]),
@@ -724,7 +781,7 @@ const HEADING_DEF = component(
 	fedParams([
 		['times', 'string', ''],
 		['titleCaps', 'string', 'VAULT'],
-		['cost', 'string', '€20'],
+		['cost', 'string', '20 €'],
 		['lightColor', 'color', 0xb49aff],
 	]),
 	[
@@ -811,11 +868,11 @@ const RESULT_DEF = component(
 	fedParams([
 		['rarityCaps', 'string', 'RARITY'],
 		['tintColor', 'color', 0xc9ced8],
-		['total', 'string', '€54'],
+		['total', 'string', '54 €'],
 		['title', 'string', 'Vault'],
-		['price', 'string', '€20'],
+		['price', 'string', '20 €'],
 		['times', 'string', ''],
-		['sum', 'string', '5 cards €4 + 1 bonus pack €50 = <a>€54</a> reward'],
+		['sum', 'string', '5 cards 4 € + 1 bonus pack 50 € = <a>54 €</a> reward'],
 	]),
 	[
 		rarityBadge(C.result, 75, 0, { x: 0 }),
@@ -850,7 +907,7 @@ const VALUE_DEF = component(
 	C.value,
 	'Card value',
 	fedParams([
-		['price', 'string', '€1'],
+		['price', 'string', '1 €'],
 		['tintColor', 'color', 0xc9ced8],
 	]),
 	tile(C.value, 76, 38, [
@@ -872,7 +929,7 @@ const VALUE_DEF = component(
 const SOLD_DEF = component(
 	C.sold,
 	'Sold',
-	fedParams([['soldFor', 'string', '€54']]),
+	fedParams([['soldFor', 'string', '54 €']]),
 	[
 		container(`${C.sold}-words`, 'Words', [
 			text(`${C.sold}-title`, 'Title', 'SOLD ALL!', {
@@ -1024,8 +1081,8 @@ const INSIDE_DEF = component(
 	fedParams([
 		...PACK_PARAMS,
 		['titleCaps', 'string', 'VAULT'],
-		['least', 'string', '€1'],
-		['most', 'string', '€100'],
+		['least', 'string', '1 €'],
+		['most', 'string', '100 €'],
 	]),
 	[
 		foilPart(FOIL_PACK_DEF, `${C.inside}-pack`, 'Pack', { scale: { x: 0.7, y: 0.7 } }),
@@ -1139,8 +1196,8 @@ const DRAWER_DEF = component(
 	C.drawer,
 	'Collection drawer',
 	fedParams([
-		['worth', 'string', '€4'],
-		['spent', 'string', '€20'],
+		['worth', 'string', '4 €'],
+		['spent', 'string', '20 €'],
 		['packsOpened', 'string', '1'],
 		['cardCount', 'string', '5'],
 	]),
@@ -1213,6 +1270,7 @@ export const PACK_INTERFACE_COMPONENTS: readonly ComponentDef[] = [
 	QUANTITY_DEF,
 	QUANTITY_SLIDER_DEF,
 	BRAND_DEF,
+	BALANCE_DEF,
 	COLLECTION_CHIP_DEF,
 	TURBO_DEF,
 	SOUND_DEF,

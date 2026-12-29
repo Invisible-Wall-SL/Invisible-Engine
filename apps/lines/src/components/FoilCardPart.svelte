@@ -21,7 +21,7 @@
 	let lean: PointerLean | undefined;
 	onDestroy(() => lean?.destroy());
 
-	const build = async (_shape: string) => {
+	const build = async () => {
 		const { frontImage, name, backImage, foilMaskImage, width, height, radius } = untrack(
 			() => look,
 		);
@@ -51,6 +51,9 @@
 	};
 </script>
 
-{#await build(shape) then { mesh, pose, MeshView }}
-	<MeshView {mesh} ontick={pose} />
-{/await}
+<!-- Awaited inside a key: an await that reads `shape` itself runs again when it is set to the same. -->
+{#key shape}
+	{#await build() then { mesh, pose, MeshView }}
+		<MeshView {mesh} ontick={pose} />
+	{/await}
+{/key}

@@ -1,4 +1,4 @@
-import { shownPaytable } from 'game-config';
+import { shownPaytable, sortByPay } from 'game-config';
 import type { ServerPayEntry } from 'utils-shared/paytable';
 
 import { activePaytableInputs, payoutDivisor } from './gameConfig';
@@ -29,10 +29,10 @@ import { activePaytableInputs, payoutDivisor } from './gameConfig';
 export const numLines = (): number => payoutDivisor();
 
 /**
- * Display order, high-value first. A PREFERENCE, not a filter: a symbol the config has that isn't
- * named here still appears, after these, in config order. Otherwise a project whose symbols aren't
- * called `H1..L5` would render an EMPTY paytable — the same "the sample is hardcoded into everyone's
- * game" failure this tool exists to remove.
+ * The order of rows that pay the SAME (the pay itself orders the table). A PREFERENCE, not a filter: a
+ * symbol the config has that isn't named here still appears, after these, in config order. Otherwise a
+ * project whose symbols aren't called `H1..L5` would render an EMPTY paytable — the same "the sample is
+ * hardcoded into everyone's game" failure this tool exists to remove.
  */
 const PREFERRED_ORDER = ['W', 'H1', 'H2', 'H3', 'H4', 'L1', 'L2', 'L3', 'L4', 'L5'];
 
@@ -44,7 +44,8 @@ const rank = (entry: ServerPayEntry): number => {
 /**
  * The display paytable, in the server-delivered `{ on: { occurs, of, mode }, pay, trigger? }` shape
  * (Play4Fun / EAGaming): `game-config`'s `shownPaytable` — the SAME rows `/config` and the publish
- * gate compare with a partner's declared table — with the line rows in display order.
+ * gate compare with a partner's declared table — ordered from the highest pay to the lowest
+ * (`sortByPay`).
  *
  * Gated on the STRIPS, not the dictionary (`getSymbolsInPlay`). `config.symbols` is the symbol
  * DICTIONARY and legitimately describes symbols a given game does not deal — the upstream sample
@@ -61,8 +62,8 @@ const rank = (entry: ServerPayEntry): number => {
 export function paytable(): ServerPayEntry[] {
 	const { symbols, inPlay } = activePaytableInputs();
 	const entries = shownPaytable(symbols, inPlay);
-	const lines = entries.filter((entry) => entry.on.mode !== 'scatter');
-	const scatter = entries.find((entry) => entry.on.mode === 'scatter');
-	lines.sort((a, b) => rank(a) - rank(b));
-	return scatter ? [...lines, { ...scatter, trigger: 'feature' }] : lines;
+	const rows = entries
+		.sort((a, b) => rank(a) - rank(b))
+		.map((entry) => (entry.on.mode === 'scatter' ? { ...entry, trigger: 'feature' } : entry));
+	return sortByPay(rows, numLines());
 }
