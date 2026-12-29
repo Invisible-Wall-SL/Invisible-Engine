@@ -240,3 +240,17 @@ export async function liveLeases(keys: readonly LeaseKey[]): Promise<LiveLease[]
 		.leftJoin(users, eq(users.id, docLeases.holderUserId))
 		.where(and(or(...keys.map(keyMatch)), sql`${docLeases.expiresAt} >= now()`));
 }
+
+/** The unexpired leases on any doc of a project, whatever client it was opened under. READ-ONLY. */
+export async function liveProjectLeases(projectKey: string): Promise<LiveLease[]> {
+	return getDb()
+		.select({
+			toolId: docLeases.toolId,
+			docKey: docLeases.docKey,
+			holderSessionId: docLeases.holderSessionId,
+			holderName: sql<string | null>`coalesce(${users.name}, ${users.email})`,
+		})
+		.from(docLeases)
+		.leftJoin(users, eq(users.id, docLeases.holderUserId))
+		.where(and(eq(docLeases.projectKey, projectKey), sql`${docLeases.expiresAt} >= now()`));
+}

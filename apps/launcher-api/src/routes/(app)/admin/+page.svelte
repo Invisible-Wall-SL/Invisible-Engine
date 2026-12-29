@@ -41,6 +41,9 @@
 	let purgeTarget = $state<{ key: string; name: string } | null>(null);
 	let footprint = $state<ProjectFootprint | null>(null);
 	let footprintError = $state('');
+	/** A client change waiting for its confirmation: it moves every file of the project. */
+	let moveTarget = $state<{ key: string; name: string; clientKey: string } | null>(null);
+	let moveFormEl = $state<HTMLFormElement | null>(null);
 	let projectBusy = $state(false);
 	let purgeConfirmKey = $state('');
 	/** A rejected attempt, shown INSIDE the open dialog rather than behind it. */
@@ -74,6 +77,14 @@
 		deleteTarget = { key: project.key, name: project.name };
 		void loadFootprint(project.key);
 	}
+
+	function openMove(project: { key: string; name: string }, clientKey: string) {
+		projectActionError = '';
+		moveTarget = { key: project.key, name: project.name, clientKey };
+	}
+
+	const clientLabel = (key: string) =>
+		key === '' ? 'no client' : (data.clients.find((c) => c.key === key)?.name ?? key);
 
 	function openPurge(project: { key: string; name: string }) {
 		projectActionError = '';
@@ -1071,19 +1082,24 @@
 							<input name="name" type="text" value={p.name} autocomplete="off" />
 							<button type="submit">Rename</button>
 						</form>
-						<form method="POST" action="?/assignProjectClient" use:enhance class="assign">
-							<input type="hidden" name="projectKey" value={p.key} />
+						<div class="assign">
 							<select
-								name="clientKey"
+								aria-label={`Client of ${p.name}`}
 								value={p.clientKey ?? ''}
-								onchange={(e) => e.currentTarget.form?.requestSubmit()}
+								disabled={projectBusy}
+								onchange={(e) => {
+									const clientKey = e.currentTarget.value;
+									// The row shows the client the project has until the move is confirmed and done.
+									e.currentTarget.value = p.clientKey ?? '';
+									openMove(p, clientKey);
+								}}
 							>
 								<option value="">— no client —</option>
 								{#each data.clients as c (c.key)}
 									<option value={c.key}>{c.name}</option>
 								{/each}
 							</select>
-						</form>
+						</div>
 						<form
 							method="POST"
 							action="?/setProjectGameType"
@@ -2610,8 +2626,8 @@
 </div>
 
 <!--
-	The two destructive project actions. The forms carry no visible controls — the modal
-	is the only way to submit them, so neither action can be triggered by a stray click
+	The project actions that move or destroy files. The forms carry no visible controls — the
+	modal is the only way to submit them, so none can be triggered by a stray click
 	or an Enter key in the row grid.
 -->
 <form
@@ -2638,6 +2654,32 @@
 	}}
 >
 	<input type="hidden" name="key" value={deleteTarget?.key ?? ''} />
+</form>
+
+<form
+	method="POST"
+	action="?/assignProjectClient"
+	bind:this={moveFormEl}
+	use:enhance={() => {
+		projectBusy = true;
+		projectActionError = '';
+		return async ({ result, update }) => {
+			if (result.type === 'failure' || result.type === 'error') {
+				projectActionError =
+					result.type === 'failure'
+						? String(result.data?.error ?? 'The client was not changed.')
+						: `The client change failed: ${result.error?.message ?? 'unknown error'}`;
+				projectBusy = false;
+				return;
+			}
+			moveTarget = null;
+			await update();
+			projectBusy = false;
+		};
+	}}
+>
+	<input type="hidden" name="projectKey" value={moveTarget?.key ?? ''} />
+	<input type="hidden" name="clientKey" value={moveTarget?.clientKey ?? ''} />
 </form>
 
 <form
@@ -2715,6 +2757,25 @@
 </ConfirmDialog>
 
 <ConfirmDialog
+	open={moveTarget !== null}
+	title={`Move “${moveTarget?.name ?? ''}” to ${clientLabel(moveTarget?.clientKey ?? '')}?`}
+	confirmLabel="Move project"
+	busy={projectBusy}
+	busyLabel="Moving its files…"
+	error={projectActionError}
+	onconfirm={() => moveFormEl?.requestSubmit()}
+	oncancel={() => (moveTarget = null)}
+>
+	{#snippet body()}
+		<p>
+			Every file of <code>{moveTarget?.key}</code> moves to the new client's folder, its published versions
+			included. A big project can take a minute or two: keep this page open.
+		</p>
+		<p class="muted">Close the project in the other tools first.</p>
+	{/snippet}
+</ConfirmDialog>
+
+<ConfirmDialog
 	open={purgeTarget !== null}
 	title={`Permanently delete “${purgeTarget?.name ?? ''}” files?`}
 	confirmLabel="Purge permanently"
@@ -2746,21 +2807,23 @@
 			</p>
 		{:else if footprint.strayPrefixes.length > 0}
 			<p class="warn">
-				Blocked: this project also has files at {footprint.strayPrefixes.join(', ')}, outside the
-				folders this purge covers — it was most likely moved to another client after those were
-				written. Purging now would strand them with no project left to delete them from. Move or
-				delete them in the FTP Browser first.
+				Blocked: there are also files at {footprint.strayPrefixes.join(', ')}, which may not be this
+				project's. Move or delete them in the FTP Browser first.
 			</p>
 		{:else}
 			<p>
 				This deletes <strong>{footprint.objects.toLocaleString()}</strong> files ({sizeLabel(
 					footprint.bytes,
 				)}) from
-				{#each footprint.roots as root (root)}
-					<code>{root}</code>
-				{/each}
+				{#each footprint.roots as root, i (root)}{i ? ', ' : ''}<code>{root}</code>{/each}
 				and removes the project row.
 			</p>
+			{#if footprint.roots.length > 2}
+				<p class="warn">
+					This project has files under more than one client, left by a client change that did not
+					move them. All of these folders are deleted, so check each one first.
+				</p>
+			{/if}
 			<p class="warn">There is no undo. Nothing recovers this.</p>
 		{/if}
 	{/snippet}

@@ -294,15 +294,6 @@ fake('lib/server/games.ts', {
 });
 fake('lib/server/clients.ts', {
 	isValidClientKey: (v: string) => /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v),
-	// The real rule, as `createProject`'s (pinned by `check-project-create.ts`).
-	assignProjectToClient: async (key: string, clientKey: string | null) => {
-		const holder = [...PROJECTS.values()]
-			.filter((p) => p.key !== key && folderOf(p.key, p.clientKey) === folderOf(key, clientKey))
-			.map((p) => p.key)
-			.sort()[0];
-		if (holder) throw new ProjectFolderTakenError(key, holder);
-		PROJECTS.get(key)!.clientKey = clientKey;
-	},
 	clientExists: async (key: string) => CLIENTS.has(key),
 	mayCreateUnderClient: async (userId: string, role: string, clientKey: string | null) =>
 		role === 'admin' ||
@@ -310,6 +301,20 @@ fake('lib/server/clients.ts', {
 });
 /** Desktop-launcher bearer tokens → their session user. */
 const TOKENS = new Map<string, string>([['tok-owner', 'owner']]);
+fake('lib/server/projectMove.ts', {
+	ProjectMoveError: class extends Error {},
+	projectMoveMessage: () => 'Moved.',
+	// The real folder rule, as `createProject`'s (pinned by `check-project-create.ts`).
+	moveProjectToClient: async (key: string, clientKey: string | null) => {
+		const holder = [...PROJECTS.values()]
+			.filter((p) => p.key !== key && folderOf(p.key, p.clientKey) === folderOf(key, clientKey))
+			.map((p) => p.key)
+			.sort()[0];
+		if (holder) throw new ProjectFolderTakenError(key, holder);
+		PROJECTS.get(key)!.clientKey = clientKey;
+		return { moved: 0, warning: null };
+	},
+});
 fake('lib/server/auth.ts', {
 	SESSION_COOKIE: 'iw_session',
 	validateSession: async (token: string | null) => {

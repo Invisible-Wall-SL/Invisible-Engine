@@ -1,15 +1,11 @@
 import { json } from '@sveltejs/kit';
 import { bearerToken } from '$lib/launcherGates';
 import { validateSession } from '$lib/server/auth';
-import {
-	assignProjectToClient,
-	clientExists,
-	createClient,
-	isValidClientKey,
-} from '$lib/server/clients';
+import { clientExists, createClient, isValidClientKey } from '$lib/server/clients';
 import { selectableGameKinds } from '$lib/server/gameKinds';
 import { requireLauncherPublisher } from '$lib/server/launcherAuth';
 import { launcherProfileFor } from '$lib/server/launcherProfile';
+import { ProjectMoveError, moveProjectToClient } from '$lib/server/projectMove';
 import { ProjectFolderTakenError } from '$lib/server/projectPaths';
 import { refuseProjectSetup } from '$lib/server/publishAccess';
 import {
@@ -166,9 +162,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	if (await projectExists(key)) {
 		if ((await projectClientKey(key)) !== ownerClientKey) {
 			try {
-				await assignProjectToClient(key, ownerClientKey);
+				await moveProjectToClient(key, ownerClientKey);
 			} catch (e) {
-				if (!(e instanceof ProjectFolderTakenError)) throw e;
+				if (!(e instanceof ProjectFolderTakenError || e instanceof ProjectMoveError)) throw e;
 				return json({ error: e.message }, { status: 409, headers: NO_STORE });
 			}
 		}

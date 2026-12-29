@@ -113,7 +113,12 @@ mock.module(server('clients.ts'), {
 		createClient: async (key: string) => {
 			clients.add(key);
 		},
-		assignProjectToClient: async (key: string, clientKey: string | null) => {
+	},
+});
+mock.module(server('projectMove.ts'), {
+	namedExports: {
+		ProjectMoveError: class extends Error {},
+		moveProjectToClient: async (key: string, clientKey: string | null) => {
 			projects.get(key)!.clientKey = clientKey;
 		},
 	},
