@@ -472,7 +472,7 @@ const result: Scene = {
 const sold: Scene = {
 	id: 'packSold',
 	name: 'Sold',
-	nodes: [one('pack-sold', 'Sold', 'packResult', C.sold, MIDDLE.x, MIDDLE.y, tall(540, 900))],
+	nodes: [one('pack-sold', 'Sold', 'packStats', C.sold, MIDDLE.x, MIDDLE.y, tall(540, 900))],
 };
 
 /** Dimmed while a pack is being opened. */
@@ -640,6 +640,30 @@ const collection: Scene = {
 			{ direction: 'row', gap: 10 },
 			{ anchor: { x: 0, y: 0.5 }, overrides: { portrait: inDrawer(25, 966) } },
 		),
+		container(
+			'pack-collection-sale',
+			'Sell all cards',
+			[
+				placed(
+					'pack-collection-sell',
+					'Sell all cards',
+					C.button,
+					0,
+					0,
+					{},
+					{
+						label: 'Sell all cards',
+					},
+				),
+			],
+			{
+				x: DRAWER + 411,
+				y: 208,
+				scale: { x: 0.66, y: 0.66 },
+				valueBindings: [{ target: 'visible', source: 'packs.collectionCount' }],
+				overrides: { portrait: tall(120 + 411 * TALL_SCALE, 208 * TALL_SCALE, 0.66 * TALL_SCALE) },
+			},
+		),
 		placed('pack-collection-close', 'Close', C.round, 1869, 48, inDrawer(481, 48), {
 			icon: 'pack_ui::close',
 		}),
@@ -674,7 +698,10 @@ const inspect: Scene = {
 	nodes: [
 		cover('pack-inspect-cover', 0x000000, 0.96),
 		one('pack-inspect', 'Card', 'packInspected', C.closeUp, MIDDLE.x, 470, tall(540, 830)),
-		placed('pack-inspect-close', 'Close', C.button, MIDDLE.x, 1000, tall(540, 1760, 1.72), {
+		placed('pack-inspect-sell', 'Sell', C.button, 805, 1000, tall(287, 1760, 1.64), {
+			label: 'Sell',
+		}),
+		placed('pack-inspect-close', 'Close', C.button, 1115, 1000, tall(793, 1760, 1.64), {
 			label: 'Close',
 		}),
 	],
@@ -723,11 +750,11 @@ export function packReferenceLayout(): LayoutDoc {
 			openingWords,
 			result,
 			header,
-			sold,
 			inside,
 			collection,
 			closeUp,
 			inspect,
+			sold,
 			menu,
 		],
 		updatedAt: '2026-12-28T00:00:00.000Z',

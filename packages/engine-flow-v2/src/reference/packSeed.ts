@@ -11,10 +11,12 @@
  *     it climbs (`$item.steps`) with the light and the rarity's name, turn it over, say what it is
  *     worth and let it fly off (a tap hurries it). Then all of them fly in together, face up.
  *   - SEVERAL packs: every card is dealt face down at once, then they turn over one after another.
+ *   - TURBO: no pack to slice and no card alone, only all of them together.
  *   - **Skip** clears the stage and goes straight to all of them together.
  *   - The result: tap a card to look at it closely and keep or sell it; rip another, all packs (keeps
  *     them) or sell all.
- *   - The collection, "What's inside" and the demo's menu lie over whatever is there.
+ *   - The collection, which sells one card looked at closely or all of them, "What's inside" and the
+ *     demo's menu lie over whatever is there.
  *
  * Not on the package entry, so no game bundles it.
  */
@@ -107,11 +109,11 @@ const CONTAINERS: ContainerRef[] = [
 	PACK_SCREENS.words,
 	PACK_SCREENS.result,
 	PACK_SCREENS.header,
-	PACK_SCREENS.sold,
 	PACK_SCREENS.inside,
 	PACK_SCREENS.collection,
 	PACK_SCREENS.closeUp,
 	PACK_SCREENS.inspect,
+	PACK_SCREENS.sold,
 	PACK_SCREENS.menu,
 	PACK_SCREENS.loading,
 ].map((sceneId, i) => ({ id: sceneId, sceneId, z: i * 10 }));
@@ -244,6 +246,8 @@ const buildGraph = (): FlowDoc['graph'] => {
 	const tell = 'pk_tell';
 	const each = 'pk_each';
 	const rip = 'pk_rip';
+	const turbo = 'pk_turbo';
+	const played = 'pk_played';
 	const several = 'pk_several';
 	const spawn = (id: string, layer: string, componentId: string) =>
 		add({ id, kind: 'spawn', layer, componentId, inputs: ORIGIN });
@@ -266,10 +270,17 @@ const buildGraph = (): FlowDoc['graph'] => {
 		clear('pk_clear_cards', LAYERS.gathered),
 		clear('pk_clear_light', LAYERS.light),
 		clear('pk_clear_among', LAYERS.among),
+		show('pk_opening', PACK_SCREENS.opening),
 		both(rip),
 	]);
-	chain({ node: rip, pin: 'then[0]' }, [
-		show('pk_opening', PACK_SCREENS.opening),
+	chain({ node: rip, pin: 'then[0]' }, [when(turbo, engine('turbo'), 'eq', literal('bool', true))]);
+	// `skipping`, so several packs' cards are not dealt face down either.
+	chain({ node: turbo, pin: 'then' }, [
+		set('pk_turbo_skip', 'skipping', true),
+		act('pk_turbo_open', 'openPack'),
+	]);
+	chain({ node: turbo, pin: 'else' }, [both(played)]);
+	chain({ node: played, pin: 'then[0]' }, [
 		show('pk_words', PACK_SCREENS.words),
 		spawn(light, LAYERS.light, LIGHT),
 		targeted({ id: 'pk_light_show', kind: 'action', ref: 'showPack' }, light),
@@ -359,16 +370,19 @@ const buildGraph = (): FlowDoc['graph'] => {
 		wait('pk_worth_hidden', TELL, tell, 'hidden'),
 	]);
 
-	// Then all of them from the highest value down, in centred lines beside what they came to.
-	const all = 'pk_all';
-	const among = 'pk_among';
-	chain({ node: rip, pin: 'then[1]' }, [
+	chain({ node: played, pin: 'then[1]' }, [
 		hide('pk_words_hide', PACK_SCREENS.words),
 		fire('pk_pack_leave', PACK, pack, 'leave'),
 		wait('pk_pack_gone', PACK, pack, 'gone'),
 		despawn('pk_pack_despawn', pack),
 		despawn('pk_tell_despawn', tell),
 		fire('pk_light_out', LIGHT, light, 'out'),
+	]);
+
+	// Then all of them from the highest value down, in centred lines beside what they came to.
+	const all = 'pk_all';
+	const among = 'pk_among';
+	chain({ node: rip, pin: 'then[1]' }, [
 		spawn(among, LAYERS.among, LIGHT),
 		fire('pk_among_rest', LIGHT, among, 'rest'),
 		set('pk_rip_over', 'ripping', false),
@@ -558,6 +572,16 @@ const buildGraph = (): FlowDoc['graph'] => {
 		to: { node: 'pk_inspect', pin: 'card' },
 	});
 	closes(PACK_SCREENS.inspect, ['pack-inspect-close', 'pack-inspect-cover']);
+	chain(press('pk_inspect_sell', PACK_SCREENS.inspect, 'pack-inspect-sell'), [
+		act('pk_inspect_sell_do', 'sellCollected', { card: engine('inspectedCard') }),
+		hide('pk_inspect_sell_hide', PACK_SCREENS.inspect),
+	]);
+	chain(press('pk_sell_mine', PACK_SCREENS.collection, 'pack-collection-sell'), [
+		act('pk_sell_mine_do', 'sellCollected'),
+		show('pk_sell_mine_sold', PACK_SCREENS.sold),
+		add({ id: 'pk_sell_mine_hold', kind: 'delay', inputs: { ms: literal('ms', 1100) } }),
+		hide('pk_sell_mine_hide', PACK_SCREENS.sold),
+	]);
 
 	// The demo's menu: what the next packs hold.
 	const free = 'pk_menu_idle';

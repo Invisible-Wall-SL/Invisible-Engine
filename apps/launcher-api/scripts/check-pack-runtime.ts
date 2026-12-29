@@ -166,6 +166,26 @@ const everySignal: Signal[] = [];
 	driver.open();
 	await driver.buy('small');
 	eq('2. cards nobody chose for are kept on the next purchase', state.collection.length, 7);
+	const [had, one] = [state.balance, state.collection[2]];
+	const rest = state.collection.filter((card) => card !== one);
+	const worth = rest.reduce((sum, card) => sum + card.value, 0);
+	driver.inspect(2);
+	eq('2. a collected card is sold', driver.sellCollected(2), 1);
+	check(
+		'2. …it leaves the collection, pays its value and is no longer looked at',
+		state.collection.length === 6 &&
+			!state.collection.includes(one) &&
+			state.inspected === -1 &&
+			Math.abs(state.balance - had - one.value) < 0.001,
+	);
+	eq('2. no such card sells nothing', driver.sellCollected(-1), 0);
+	eq('2. all of it is sold', driver.sellCollected(), 6);
+	check(
+		'2. …for what it is worth together',
+		!state.collection.length &&
+			Math.abs(state.soldFor - worth) < 0.001 &&
+			Math.abs(state.balance - had - one.value - worth) < 0.001,
+	);
 	everySignal.push(...signals);
 }
 

@@ -18,23 +18,25 @@ import type { RequestHandler } from './$types';
  */
 async function editor(locals: App.Locals) {
 	const user = await requireDirectorAccess(locals);
-	if (!(await userGrants(user)).hasTool('editor')) {
+	const grants = await userGrants(user);
+	if (!grants.hasTool('editor')) {
 		throw error(403, 'Changing the game needs access to the Invisible Scene Editor.');
 	}
-	return user;
+	// A pack game's wrappers and card back are in its config, which is Game Config's to write.
+	return { user, mayConfig: grants.hasTool('gameConfig') };
 }
 
 export const POST: RequestHandler = (event) =>
 	answering(async () => {
-		await editor(event.locals);
-		return json(await applyRepaint(await repaintScope(event)), { headers: NO_STORE });
+		const { mayConfig } = await editor(event.locals);
+		return json(await applyRepaint(await repaintScope(event), mayConfig), { headers: NO_STORE });
 	});
 
 export const DELETE: RequestHandler = ({ locals, url }) =>
 	answering(async () => {
-		const user = await editor(locals);
+		const { user, mayConfig } = await editor(locals);
 		const project = url.searchParams.get('project')?.trim();
 		if (!project) throw error(400, 'Name the project.');
 		const source = await requireProjectScope(user, project);
-		return json(await undoRepaint(user, source), { headers: NO_STORE });
+		return json(await undoRepaint(user, source, mayConfig), { headers: NO_STORE });
 	});

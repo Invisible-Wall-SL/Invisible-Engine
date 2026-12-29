@@ -37,6 +37,7 @@ import { bakedGameConfig } from '../editor-scenes';
 import { registerBoardEffects, registerBoardValues } from './flowBoardEffects';
 import { getFlowV2 } from './flowV2InterpreterHolder';
 import { statePacks } from './packsState.svelte';
+import { stateApp } from './stateApp';
 import { stateLayoutDerived } from './stateLayout';
 
 /**
@@ -416,6 +417,8 @@ const ENGINE_READS: Record<(typeof PACK_ENGINE_KEYS)[number], () => unknown> = {
 	cardsLeftValue: () => total(cardsLeft()),
 	wonPackCount: () => statePacks.wonPacks.length,
 	collectionCount: () => statePacks.collection.length,
+	inspectedCard: () => statePacks.inspected,
+	turbo: () => stateBet.isTurbo,
 };
 
 /** mulberry32: the demo's draws from a pinned seed. */
@@ -493,6 +496,7 @@ export function startPacks(): () => void {
 			d.sell(cardIndex(payload.card));
 			tellFates();
 		},
+		sellCollected: (payload) => void d.sellCollected(cardIndex(payload.card)),
 		inspectCard: (payload) => d.inspect(payload.card === undefined ? -1 : Number(payload.card)),
 		arrangeCards: (payload) => {
 			const read = (across: unknown, down: unknown, unset?: Room): Room => ({
@@ -593,6 +597,7 @@ export function startPacks(): () => void {
 				packsOpened: `${statePacks.packsOpened}`,
 				cardCount: `${statePacks.collection.length}`,
 				wonCount: `${statePacks.wonPacks.length}`,
+				soldFor: money(statePacks.soldFor),
 				balance: money(statePacks.balance),
 			}),
 		),
@@ -645,5 +650,8 @@ export function stockShelf() {
 	watchSpawnedInstances();
 	if (stocked || !driver) return;
 	stocked = true;
+	// A browser takes a moving finger for its own pan and cancels the press (`pointercancel`), which
+	// ended every slice and every turn of the shop on a phone: the game keeps the whole touch.
+	stateApp.pixiApplication?.canvas.style.setProperty('touch-action', 'none');
 	void driver.stock();
 }

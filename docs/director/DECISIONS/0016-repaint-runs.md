@@ -306,6 +306,59 @@ card look, "so that they can be automatically picked up by the repaint".
 - **Card look only brings pictures in.** Cards and packs are still outside a repaint (§4).
 - **Checks:** `check:concept-board` section 5, and the board block of `check:director-repaint`.
 
+## As built (following the picture, 2026-12-29)
+
+The owner painted Pack Lab from two phone screenshots: "why not everything got painted and why the
+created art is not really following the guidelines?"
+
+- **Soft lights and shadows are left alone.** A glow, a sheen, a dark edge has no outline, and painted as
+  an object it became a frame, a gold line or a black oval. `isSoftLight` tells them by how wide they
+  fade; `readLights` reads the game's pictures for the model, on the page and on the server. A light
+  that was painted before goes back to the game's own on the next paint or pick, and on the next Apply.
+- **A shape with a bound colour can be painted**, as §4 foresaw: without a colour, its middle a light grey,
+  and the colour binding becomes the picture's tint. Only for a rounded shape, a button or a pill. One
+  whose edge colour is bound, such as a card's rarity edge, still can't be.
+- **GPT Image gets the whole style picture.** The blueprint's graph joins the two pictures with
+  `ImageBatch`, which crops the second to the shape of the first, so a phone screenshot lost its top and
+  bottom. It is sent on a square of 1024.
+- **The instruction no longer asks for ornament.** It says to look at the buttons, bars and panels only, and
+  to match how plain they are.
+- **An accent takes the font's one weight**, so a browser no longer smears a bold on it.
+
+## As built (cards and packs)
+
+The owner, on the question whether Repaint should paint cards: "yes, lets add the card painting". This
+lifts §4's "not in the first version" for pack wrappers and the card back.
+
+- **What is painted:** each tier's wrapper, the mystery wrapper and the card back of a pack game.
+  They are the three kinds of picture its config names (`game-config` `packGame.ts`: `tiers[].art`,
+  `mysteryPackArt`, `cardBack`). A card's FACE stays out: faces are the game server's cards, and the
+  starter's three are third-party placeholders.
+- **Pieces without a node.** They are pieces of the model like any other, owned by `config:pack`
+  instead of a screen (`$lib/repaintCards.ts`), so styles, notes, tries, picks, the paid count and
+  the art page are the ones every piece has. A click on a Foil Pack or a Foil Card reaches them. The
+  tab lists them on a page of their own, since no screen holds them: the canvas draws a foil part
+  from its component's params, as the Scene Editor does, never from the config.
+- **A third shared style, the card style** (`RepaintDoc.card`): a card or a pack follows its own
+  style, else the card style, else the main one. The board's Card look section leads it, as Overall
+  look and UI and buttons lead theirs.
+- **Painted whole.** The outline is the full rectangle at the picture's proportions (300:528 and
+  255:361); the game's meshes round a card and pink a wrapper themselves. A wrapper is told its
+  tier's colour. The prompts are a first version: nothing was painted with a real model yet.
+- **No words unless the note asks.** The engine prints a tier's name and price only on its stand-in.
+  A painted price would go stale, so a painted wrapper has neither, and a note can ask for the name.
+  Printing live words over a painted wrapper is an engine change, not made here.
+- **A pick is a value in the config.** On the copy the pack block names `ui_repaint.json::<region>`;
+  the export already ships what a pack block names (`packArtRefs`). Only the three picture fields
+  are ever written, over the version read, through `saveGameConfigDoc`.
+- **Apply and Undo** write the same fields on the game. The record keeps the old and the new value
+  by piece (`RepaintApplied.cards`). A picture that is neither was set by somebody since: it is
+  left, named and forgotten, as a node is. Writing the config takes the `gameConfig` grant as well.
+  This is the one place a repaint writes Game Config, and it never touches a price, a reward or a
+  rarity.
+- **Checks:** the cards block of `check:director-repaint-paint` (paint, copy, Apply, a picture set
+  since, Undo, the grant) and the pack starter in `check:director-repaint`.
+
 ## Owner decision: the image model is a choice (2026-12-28)
 
 "Instead of having own game, client game, there should be an AI choice." The limit to our own games was

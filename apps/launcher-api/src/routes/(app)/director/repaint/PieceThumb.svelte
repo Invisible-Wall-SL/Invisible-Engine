@@ -8,7 +8,35 @@
 		height: number;
 	}
 	/** What an element draws today, small: its picture, or its shape as a swatch. */
-	const { art, box, size = 40 }: { art?: RepaintArt; box?: Box; size?: number } = $props();
+	const {
+		art,
+		box,
+		size = 40,
+		bare = false,
+	}: {
+		art?: RepaintArt;
+		box?: Box;
+		size?: number;
+		/** No dark ground behind it. */ bare?: boolean;
+	} = $props();
+
+	/** What the engine prints for a wrapper or a card back that has no picture of its own. */
+	async function printed(print: Extract<RepaintArt, { kind: 'print' }>['print']): Promise<string> {
+		const { paintCardBack, paintMysteryPack, paintPack } =
+			await import('pixi-svelte/packReveal/print');
+		const canvas =
+			print.kind === 'back'
+				? paintCardBack(print.color)
+				: print.kind === 'mystery'
+					? paintMysteryPack(print.color, print.title)
+					: paintPack({
+							name: print.title,
+							color: print.color,
+							price: print.price ?? '',
+							tagline: print.tagline,
+						});
+		return canvas.toDataURL('image/png');
+	}
 
 	/** The game's size of a shape, fitted into the thumbnail. */
 	const fit = $derived.by(() => {
@@ -24,7 +52,7 @@
 	const css = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`;
 </script>
 
-<span class="thumb" style:width="{size}px" style:height="{size}px">
+<span class="thumb" class:bare style:width="{size}px" style:height="{size}px">
 	{#if art?.kind === 'shape'}
 		<span
 			class="shape"
@@ -42,6 +70,13 @@
 			style:background={isDark(fill) ? '#c9c9d4' : undefined}
 			style:font-size="{size * 0.45}px">Aa</span
 		>
+	{:else if art?.kind === 'print'}
+		{#await printed(art.print) then src}<img
+				class="print"
+				style:height="{bare ? size : size * 0.9}px"
+				{src}
+				alt=""
+			/>{/await}
 	{:else if art && !art.region}
 		{@const src = canvasImageUrl(art.assetKey, '')}
 		{#if src}<img {src} alt="" loading="lazy" />{/if}
@@ -61,6 +96,16 @@
 		overflow: hidden;
 		border-radius: 6px;
 		background: #0b0b10;
+	}
+	.thumb.bare {
+		overflow: visible;
+		background: none;
+		border-radius: 0;
+	}
+	.print {
+		width: auto;
+		max-width: none;
+		max-height: none;
 	}
 	.letters {
 		display: grid;

@@ -407,8 +407,9 @@ You try everything on a copy of the project. The game changes when you press **A
 and **Undo on the game…** takes it off again
 ([ADR-0016](../director/DECISIONS/0016-repaint-runs.md)).
 
-1. **Pages** (left) lists the game's screens, then the **shared parts** they are built from, such as
-   a button used on five screens. The bar under a name shows how its pieces will be painted, in the
+1. **Pages** (left) lists the game's screens, then, for a pack game, **Cards** (see "Cards and packs"
+   below), then the **shared parts** the screens are built from, such as a button used on five
+   screens. The bar under a name shows how its pieces will be painted, in the
    legend's colours: own style, main style, no style yet, left as it is. **✓ 2** beside a name means
    two of its pieces show new art or a new font.
 2. **The page** (middle) is the game's screen, drawn as the Scene Editor draws it, in each device
@@ -428,9 +429,10 @@ and **Undo on the game…** takes it off again
      hand. A picture with a green edge is already in. When the board changes, the button counts what
      is new.
    - **UI style** (right) is the picture buttons, panels and frames follow instead of the main style.
-     Click the chosen one again and they follow the main style. Every piece a repaint can paint today
-     is one of these, so with a UI style set the main style is what fonts are matched to and what
-     stands in when the UI style is removed.
+     Click the chosen one again and they follow the main style. With a UI style set, the main style
+     is what fonts are matched to and what stands in when the UI style is removed.
+   - **Card style** (right, pack games only) is the picture pack wrappers and the card back follow
+     instead of the main style. The leading picture of the board's **Card look** section sets it.
 4. **Main fonts** (right) gives the game's words a font that fits the style. **Match fonts to the style
    picture** has Claude look at the picture and offer up to four fonts for **Titles and numbers** and
    four for **Small text**, with a colour, outline and shadow taken from it. **More fonts** lists the
@@ -448,8 +450,10 @@ and **Undo on the game…** takes it off again
      is OpenAI's, so you confirm once that the game's art may be sent there. That covers style
      pictures added later too. For a client's game, check your agreement with the client first.
 7. **Paint this element** paints what is selected, every time you press it. **Paint this page**
-   paints the page's pieces that have a style and no picture of it yet, 24 at a time. The price is on
-   the button. You can close the page: the paint carries on, and its pictures come in when somebody
+   paints the open page's pieces that have a style and no picture of it yet; **Paint every page** does
+   it for the whole game, the open page first. Both paint 24 at a time, with the price on the button.
+   The line under them counts what stays as it is on this page; its ⓘ names those pieces and says why.
+   You can close the page: the paint carries on, and its pictures come in when somebody
    opens the page again.
 8. **Pick a result.** With one piece selected, its pictures are under the note: **Original**, then
    each try, newest first. The newest goes on the copy by itself. Click another to use it, or
@@ -457,6 +461,28 @@ and **Undo on the game…** takes it off again
 9. **Apply to the game…** (top right) puts every picked picture and font on the original game. Pick or paint
    more later and press it again to bring the game up to date. **Undo on the game…** gives the pieces
    the art and the fonts they had. Players see either one after you publish in Game Maker.
+
+### Cards and packs
+
+A pack game's **Cards** page shows the wrapper of every pack on its shelf, the **mystery pack** a
+player can win, and the **card back**, each as the game draws it now. Click one (shift-click adds),
+then style, note, paint and pick it like any other piece. A click on a pack or a card on a screen
+selects them too.
+
+- They follow the **Card style**, then the main style, never the UI style.
+- **A wrapper keeps its tier's colour**, so the shelf still tells its packs apart, and is painted
+  whole, with its crimped seals.
+- **No words are painted unless the note asks for them.** The printed stand-in shows the tier's name
+  and price; a painted wrapper does not, since a price in a picture would be wrong the day it
+  changes. The shop shows both beside the pack. To have the name on the wrapper, say so in the note
+  ("the word APEX in gold"). GPT Image writes it well, SDXL does not.
+- **A card's face is not painted.** Faces are the game server's cards.
+- **Before / After** switches the page between the game's own pictures and the picked ones. The
+  screens' own canvas keeps the printed stand-in for a pack either way, as the Scene Editor does:
+  play the copy to see the wrappers in motion.
+- **Apply** names the pictures in the game's config (its shelf and pack art), so for a pack game with
+  painted cards it needs access to Invisible Game Config as well. **Undo** takes them out again. A
+  picture somebody set in Game Config since is left alone and named.
 
 Things to know:
 
@@ -478,8 +504,14 @@ Things to know:
 - **Choices save by themselves.** If somebody else saved first, the page says so and asks you to
   reload.
 - **One paint at a time per game**, and 200 paid pictures per game.
+- **Give it a close picture of the interface.** Crop the buttons, bars and panels you like, as large
+  as you can, without photos or game thumbnails. A small screenshot of a whole page shows each button
+  in a few pixels. A picture of its own for an important piece, such as the main button, helps most.
+- **Pieces whose colour the game sets keep that colour.** A pack game's big button, its chosen tier
+  and its slider's knob take the pack's colour. They are painted in white and grey, and the game puts
+  its colour over them, so they get the style's shape and shine but not its colours.
 - **Some pieces can't be painted**, and the panel says why when you select one: words whose font the game
-  picks while it plays, invisible touch areas, dark shades and full-screen backgrounds, symbols,
+  picks while it plays, invisible touch areas, soft lights and shadows, dark shades and full-screen backgrounds, symbols,
   animated art, very thin pieces, parts the game's code draws with no picture of their own, and
   pictures set in the game's config, which today includes a pack's wrapper and its cards.
 - **A stretched piece stretches its art.** Pieces are painted at the size they have on the screen; a

@@ -1,8 +1,9 @@
 // Plays the pack starter (`docs/design/pack-template.md` S3) on the `pack` runtime, in the headless
 // shell: the screens, components, timelines and Flow graph a new pack project owns. It turns the shop,
 // buys a pack, slices it open, watches its five cards come out one at a time and then all together,
-// looks at one closely, keeps them and opens the collection; looks at what a pack can hold; then buys
-// three at once, whose cards are dealt face down and turned over, and sells them; and skips one. The
+// looks at one closely, keeps them, opens the collection and sells one card, then all of it; looks at what a pack can hold; then buys
+// three at once, whose cards are dealt face down and turned over, and sells them; skips one, and
+// opens some with turbo on. The
 // game has no code of its own, so a pass means the starter alone plays it.
 // Screenshots and `result.json` go to --out.
 //
@@ -17,7 +18,8 @@
 // `--reward <1-6>` picks what the pack is worth: the third, unless told, spreads it over several
 // rarities, and the sixth holds the best card there is.
 //
-// `--portrait` plays it on a phone-shaped screen.
+// `--portrait` plays it on a phone-shaped screen, and `--touch` with a finger instead of a mouse: the
+// browser then takes a drag for a scroll wherever the page lets it, as a phone does.
 //
 // Exit 1 when a verdict fails.
 
@@ -57,6 +59,7 @@ const { values: opt } = parseArgs({
 		project: { type: 'string' },
 		reward: { type: 'string', default: '3' },
 		portrait: { type: 'boolean', default: false },
+		touch: { type: 'boolean', default: false },
 		chrome: { type: 'string' },
 	},
 });
@@ -71,7 +74,8 @@ const at = opt.portrait
 			tier: (i) => [540 + (i - 2) * 86 * 1.8, 1505], buy: [540, 1796], slider: [91, 1640], by: 1.55,
 			inside: [806, 1640], back: [70, 90], collection: [592, 77], close: [986, 86], skip: [938, 1814],
 			card: [540, 420], again: [540, 1678], keep: [287, 1826], sell: [793, 1826], collected: [300, 620],
-			closeUpClose: [1000, 90], next: [1000, 760], inspectClose: [540, 1760], other: [540, 1030],
+			closeUpClose: [1000, 90], next: [1000, 760], inspectSell: [287, 1760], other: [540, 1030],
+			sellMine: [860, 374], turbo: [731, 77],
 			menu: [977, 77], choice: (i) => [700, 296 + i * 112],
 		}
 	: {
@@ -79,7 +83,8 @@ const at = opt.portrait
 			tier: (i) => [960 + (i - 2) * 86, 925], buy: [960, 1016], slider: [1245, 1016], by: 1,
 			inside: [555, 1016], back: [64, 64], collection: [1508, 42], close: [1869, 48], skip: [1822, 1021],
 			card: [613, 386], again: [1396, 648], keep: [1232, 731], sell: [1532, 731], collected: [1486, 340],
-			closeUpClose: [1822, 80], next: [1500, 510], inspectClose: [960, 1000], other: [960, 579],
+			closeUpClose: [1822, 80], next: [1500, 510], inspectSell: [805, 1000], other: [960, 579],
+			sellMine: [1799, 208], turbo: [1654, 42],
 			menu: [1818, 42], choice: (i) => [1685, 190 + i * 66],
 		}; // prettier-ignore
 const KEY = 'pack-sample';
@@ -189,8 +194,9 @@ try {
 		width: size.width,
 		height: size.height,
 		deviceScaleFactor: 1,
-		mobile: false,
+		mobile: opt.touch,
 	});
+	if (opt.touch) await page.page('Emulation.setTouchEmulationEnabled', { enabled: true });
 	await page.page('Page.addScriptToEvaluateOnNewDocument', { source: HOOK });
 	await page.navigate(`${server.origin}/${KEY}/?${params}`);
 	for (let i = 0; i < 300; i++) {
@@ -230,15 +236,25 @@ try {
 		}
 		return done();
 	};
+	const TOUCH = {
+		mousePressed: 'touchStart',
+		mouseMoved: 'touchMove',
+		mouseReleased: 'touchEnd',
+	};
 	const mouse = (type, x, y) =>
-		page.page('Input.dispatchMouseEvent', {
-			type,
-			x,
-			y,
-			button: 'left',
-			buttons: type === 'mouseReleased' ? 0 : 1,
-			clickCount: 1,
-		});
+		opt.touch
+			? page.page('Input.dispatchTouchEvent', {
+					type: TOUCH[type],
+					touchPoints: type === 'mouseReleased' ? [] : [{ x, y }],
+				})
+			: page.page('Input.dispatchMouseEvent', {
+					type,
+					x,
+					y,
+					button: 'left',
+					buttons: type === 'mouseReleased' ? 0 : 1,
+					clickCount: 1,
+				});
 	const tap = async (x, y) => {
 		await mouse('mousePressed', x, y);
 		await step(6);
@@ -359,8 +375,25 @@ try {
 	);
 	await step(30);
 	await shot('inspect');
-	await tap(...at.inspectClose);
-	await step(10);
+	await tap(...at.inspectSell);
+	await step(30);
+	await shot('collection-one-sold');
+	verdict(
+		'and sold, which leaves the others',
+		!(await onScreen(PACK_SCREENS.inspect)) &&
+			(await onScreen(PACK_SCREENS.collection)) &&
+			(await count('sellCollected')) === 1,
+	);
+	await tap(...at.sellMine);
+	const soldAll = await until(() => onScreen(PACK_SCREENS.sold), 3);
+	await step(40);
+	await shot('collection-sold');
+	verdict(
+		'the collection sells all of it',
+		soldAll && (await until(async () => !(await onScreen(PACK_SCREENS.sold)), 6)),
+	);
+	await step(30);
+	await shot('collection-empty');
 	await tap(...at.close);
 	await step(20);
 	verdict('the collection closes', !(await onScreen(PACK_SCREENS.collection)));
@@ -481,6 +514,31 @@ try {
 		await step(30);
 		if (packs === 3) await shot('shop-with-won');
 	}
+	await tap(...stop(1));
+	await step(20);
+
+	// With turbo on there is nothing to slice: a pack, then ten, go straight to all their cards.
+	await tap(...at.turbo);
+	for (const packs of [1, 10]) {
+		await tap(...stop(packs));
+		const [seen, all] = [await alone(), await gathered()];
+		await tap(...at.buy);
+		const shown = await until(() => onScreen(PACK_SCREENS.result), 3);
+		await step(30);
+		await shot(`turbo-${packs}`);
+		verdict(
+			`turbo shows all the cards of ${packs} at once, within three seconds`,
+			shown && (await alone()) === seen && (await gathered()) - all === packs * CARDS,
+			[(await alone()) - seen, (await gathered()) - all],
+		);
+		await tap(...at.keep);
+		await until(
+			async () => (await onScreen(PACK_SCREENS.shop)) && !(await onScreen(PACK_SCREENS.opening)),
+			6,
+		);
+		await step(30);
+	}
+	await tap(...at.turbo);
 	await tap(...stop(1));
 	await step(20);
 

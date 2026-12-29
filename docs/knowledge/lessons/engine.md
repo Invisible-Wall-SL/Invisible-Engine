@@ -6,6 +6,19 @@ Format and rules: [README](../README.md). Current state lives in
 `PerfHud`: [engine-shell.md](engine-shell.md). Traps that hit every game in play:
 [current-games.md](current-games.md).
 
+### Packs could not be opened on a phone
+
+- **Symptom:** on a phone the slice stopped as soon as the finger moved and the shop did not turn;
+  taps worked, and so did everything with a mouse.
+- **Cause:** `InitialiseApplication` gives the canvas `touch-action: auto`, so the browser took the
+  drag for a page pan and sent `pointercancel`, which Pixi does not forward. The playtest dragged
+  with a mouse only.
+- **Fix:** the pack game sets `touch-action: none` on its canvas (`stockShelf`), as an arcade game
+  steered by touch already does.
+- **Guard:** `scripts/playtest/pack-play.mjs --touch` (run by hand). Play any drag gesture with touch
+  input: a mouse drag cannot show this.
+- **PR:** 2026-12-29, branch `claude/project-thread-jnfme8`
+
 ### The pack's foil showed a grid of squares on Android
 
 - **Symptom:** on Android phones the pack reveal's wrapper was tiled with visible squares (about 7

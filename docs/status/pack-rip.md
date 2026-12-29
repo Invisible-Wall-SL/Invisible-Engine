@@ -19,6 +19,23 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **Packs open on a phone** (2026-12-29, needs the `pack` runtime's next release). The browser took a
+  moving finger for its own page pan and cancelled the press, so no slice, shop turn or slider drag
+  got past its first few pixels; a mouse never showed it. The pack game's canvas now has
+  `touch-action: none` (`stockShelf`). `pack-play.mjs --touch` plays the whole session with a finger.
+
+- **Grades, selling from the collection, and turbo** (2026-12-29, needs the `pack` runtime's next
+  release). A card has a **Grade** (`PSA 10`; `PACK_CARD_FACTS`), first in its close-up and typed in
+  Game Config. A collected card's close-up sells it, and the collection's **Sell all cards** sells all
+  of it (`sellCollected`; demo credits only, the partner's server has no such call yet). With turbo
+  on the starter's flow opens the pack as it is bought and shows all its cards (`$engine.turbo`);
+  before, turbo only shortened the flow's waits.
+- **An older pack project takes the newest starter** (2026-12-29): Rescaffold in `/admin`
+  (`packStarterUpdate.ts`). A part whose fingerprint is one of the starter's own
+  (`packStarterPrints.json`, from the 2026-12-28 starter on) is replaced; any other is the author's and
+  stays. After changing the starter run `check:pack-project --update`, or the gate fails. Not carried
+  over: Game Config (so no grades), sounds, effects and pictures.
+
 - **The original reveal, and packs opened together** (2026-12-28, needs the `pack` runtime's next
   release). The owner: the original glowed in a different colour per rarity at the ripped pack, then the
   card popped out of it spinning. Old and new were filmed on a stepped clock and compared frame by
@@ -79,7 +96,7 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
   A placed effect's particles take no pointer now: a wide glow took the press of what lay beside it.
   **An existing pack project** gets the card counts and the engine from the `pack` runtime's next
   release; its screens, components and timelines are its own copies, so the shop and the slice come
-  with a new project. A project cannot take a newer starter yet.
+  with a new project, or with Rescaffold (below).
 
 - **The starter opening** (pack-template S3, 2026-12-23): what a new pack project will own, all of it
   authored content. `engine-layout/pack-starter` holds the screens, the components and one timeline

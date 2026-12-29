@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { colourWords, type CardPrint } from '$lib/repaintCards';
 import type { RepaintRecipe } from '$lib/repaintPaint';
 import { ENV } from '../env';
 import { downscaleForModel } from './mockupPixels';
@@ -11,15 +12,67 @@ import { RENDER_PX, type Outline } from './repaintPixels';
 export const STYLE_MODEL = 'claude-sonnet-5-5';
 const MAX_WORDS = 400;
 
-/** `gpt_ui_piece`'s own instruction (its `workflow.json`), said here so a note can follow it. */
+/** In place of `gpt_ui_piece`'s own instruction. Picture 2 is often a whole screen. */
 const GPT_PROMPT = [
 	'Picture 1 is the white silhouette of one game interface piece on black. Picture 2 is a style reference.',
-	'Paint the piece from Picture 1 as finished game interface art in the style of Picture 2: its materials, colours, lighting, edge treatment and level of ornament.',
+	'Look only at the buttons, bars and panels in Picture 2, and ignore its photos, illustrations, game thumbnails, logos, lettering and any plain margin around it.',
+	'Paint the piece from Picture 1 as finished game interface art that belongs to the same set as those buttons, bars and panels: the same materials, colours, brightness, lighting, border thickness and border colour.',
+	'Match how plain or how decorated they are. If they are flat with thin borders, paint a flat piece with a thin border. Never add ornament, leaves, scrollwork, gems, metal or glow that they do not have.',
 	'Keep the exact outline, proportions, position and size of the silhouette in Picture 1.',
-	'Put the ornament on the corners and the border, and keep the middle calm and even, so text can sit on it.',
+	'Keep the middle calm and even, so text can sit on it.',
 	'Do not copy any object, character, logo or word from Picture 2.',
 	'One single piece, seen flat from the front. Plain flat light grey background, no shadow, no text, no letters, no numbers.',
 ].join(' ');
+
+/** What a card or a pack is, for either model. A wrapper keeps its tier's colour, which is how the
+ *  shelf tells its packs apart. */
+const CARD_SUBJECT: Record<CardPrint['kind'], { is: string; holds: string; words: string }> = {
+	tier: {
+		is: 'the flat printed front of a sealed foil booster pack of collectible cards',
+		holds:
+			'A ribbed, crimped foil seal runs across the very top and the very bottom. One bold emblem or ornament sits in the middle.',
+		words:
+			'printed front of a sealed foil booster pack of trading cards, crimped seals at top and bottom, bold emblem in the middle',
+	},
+	mystery: {
+		is: 'the flat printed front of a sealed foil booster pack of collectible cards, a mystery pack whose content is a secret',
+		holds:
+			'A ribbed, crimped foil seal runs across the very top and the very bottom. It is darker and more secretive than a normal pack, with one large question mark as its emblem, which is the only character on it.',
+		words:
+			'printed front of a sealed foil mystery booster pack of trading cards, crimped seals at top and bottom, dark, one large question mark emblem',
+	},
+	back: {
+		is: 'the back of a collectible trading card',
+		holds:
+			'A decorative border runs along its edge, with a symmetrical pattern inside it and one emblem in the middle. It looks the same upside down.',
+		words:
+			'back of a collectible trading card, decorative border, symmetrical pattern, emblem in the middle',
+	},
+};
+
+const cardPrompt = (print: CardPrint, wish: string): string => {
+	const subject = CARD_SUBJECT[print.kind];
+	return [
+		`Picture 1 is the white silhouette of ${subject.is}, on black. Picture 2 is a style reference.`,
+		'Paint it as finished game art in the style of Picture 2: its materials, colours, lighting, edge treatment and level of ornament.',
+		'Fill the whole silhouette from edge to edge, and keep its exact outline, proportions, position and size.',
+		subject.holds,
+		print.kind === 'back'
+			? ''
+			: `Its main colour is ${colourWords(print.color)} (${print.color}), with the style's own colours as accents.`,
+		'Do not copy any object, character, logo or word from Picture 2.',
+		'Seen flat from the front, with no perspective and no shadow, on a plain flat light grey background.',
+		wish
+			? `Also asked for it: ${wish.replace(/[.!?\s]+$/, '')}. Paint no other text, letters or numbers than that asks for.`
+			: 'No text, no letters, no numbers.',
+	]
+		.filter(Boolean)
+		.join(' ');
+};
+
+/** For a piece the game colours itself. The colour is also taken out of the render. */
+const COLOURLESS =
+	'Paint it in white and light grey only, with no other colour, whatever the colours of Picture 2, and make the middle nearly white: the game colours it afterwards.';
 
 const OPENING =
 	'The black area inside the silhouette is an opening: leave the plain background there.';
@@ -65,11 +118,26 @@ export function piecePrompt(
 	outline: Outline,
 	note: string,
 	words: string,
+	tinted = false,
+	card?: CardPrint,
 ): string {
 	const wish = note.trim().replace(/\s+/g, ' ');
+	if (card && recipe === 'gpt') return cardPrompt(card, wish);
+	if (card) {
+		return [
+			CARD_SUBJECT[card.kind].words,
+			card.kind === 'back' ? '' : `${colourWords(card.color)} colour scheme`,
+			withoutLettering(words),
+			wish,
+			'flat front view, single isolated object, plain background',
+		]
+			.filter(Boolean)
+			.join(', ');
+	}
 	if (recipe === 'gpt') {
 		return [
 			GPT_PROMPT,
+			tinted ? COLOURLESS : '',
 			hasOpening(outline.mask) ? OPENING : '',
 			wish ? `Also asked for this piece: ${wish}` : '',
 		]
@@ -80,6 +148,7 @@ export function piecePrompt(
 		pieceWords(outline),
 		// No subject word such as "casino" here: SDXL writes it on the piece.
 		'blank video game interface element',
+		tinted ? 'white and light grey, colourless' : '',
 		withoutLettering(words),
 		wish,
 		hasOpening(outline.mask) ? '' : 'smooth empty middle',

@@ -951,6 +951,12 @@ map`).** — The project's Symbols doc does not bind its coin and special symbol
   so. The old versions are in [Invisible Flow](/docs/flow)'s and the Scene Editor's **History…**.
   A flow or layout of the project's own kind, or of another slot kind, is never replaced. Then
   **Publish**.
+- **A pack project lacks something newer pack projects have.** — A project owns its copy of the pack
+  starter's screens, components, timelines and flow. Ask an admin to **Rescaffold** it in `/admin`:
+  each part nobody changed since the starter made it becomes the newest one, each part you changed
+  stays as it is, and the message names those. The flow also stays when a screen you changed lacks a
+  part the newest flow uses. The replaced flow and screens are in **History…**. Then **Publish**. Its
+  Game Config, sounds, effects and pictures are not changed.
 
 - **A save is refused as a conflict right after adding a coin overlay or a bonus mode.** — The tab was open
   before the add-on wrote the project's docs. Reload it (your unsaved edits in it are lost), redo

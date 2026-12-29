@@ -34,7 +34,7 @@ async function styleBytes(bytes: Uint8Array): Promise<Uint8Array> {
 
 /**
  * Bring in every picture of the board's marked sections that the repaint does not hold yet, then
- * let the main and UI styles follow the board. `owned` is the person's word that these pictures are
+ * let the main, UI and card styles follow the board. `owned` is the person's word that these pictures are
  * ours or the client's (ADR-0016 §7), given once for all of them.
  *
  * `left` counts the pictures that stayed out: gone, unreadable, too big, or past the repaint's
@@ -92,7 +92,9 @@ export async function useBoard(
 		const { doc, etag } = await loadRepaintDoc(copy.clientKey, copy.projectKey);
 		const next = followBoard(doc, groups);
 		// `led` moves only with its style, so nothing else can have changed.
-		if (next.main === doc.main && next.ui === doc.ui) return { doc, etag, added, left };
+		if (next.main === doc.main && next.ui === doc.ui && next.card === doc.card) {
+			return { doc, etag, added, left };
+		}
 		try {
 			const saved = await writeRepaintDoc(copy.clientKey, copy.projectKey, next, etag);
 			return { doc: next, etag: saved, added, left };
