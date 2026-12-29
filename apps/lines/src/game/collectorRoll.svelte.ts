@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { backOut, cubicOut, linear } from 'svelte/easing';
+import { backOut, cubicOut } from 'svelte/easing';
 import { Tween } from 'svelte/motion';
 import { respinCellKey, type HoldAndWinCollectorRoll, type Position } from 'engine-game';
 import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
@@ -9,6 +9,7 @@ import { roundSkip } from 'utils-shared/skipToken';
 
 import { activeRespinRules } from './activeRespinMode.svelte';
 import { boostHitText, multiplyHitText } from './holdAndWinEnhancements.svelte';
+import { haltRollStrip, rollStripStopSlot, spinRollStrip, stopRollStrip } from './rollStrip';
 
 /**
  * THE COLLECTOR ROLL (`docs/design/hold-and-win-enhancements.md` §6): a text reel over each held
@@ -20,7 +21,8 @@ import { boostHitText, multiplyHitText } from './holdAndWinEnhancements.svelte';
  * `holdAndWin.collectorRoll` table lists, which is decoration; the slot it stops on is written with
  * the dealt stop, whatever the table says. A respin whose server sent no roll starts none.
  *
- * DRAWN ONLY FROM THE LAYOUT. This module moves the reels; `CollectorRollStrip` draws one per
+ * DRAWN ONLY FROM THE LAYOUT. This module moves the reels (the strip's motion is `rollStrip.ts`,
+ * shared with the Enhancement Dials' roll); `CollectorRollStrip` draws one per
  * collector in the look a placed Collector Roll component hands over ({@link collectorRollLook}).
  * With none placed nothing draws, and every beat keeps its timing.
  */
@@ -129,32 +131,10 @@ const stripLabels = (): string[] => {
 	return labels.length ? labels : [''];
 };
 
-/** How far ahead of where it is the reel stops, in labels: enough to read the slow-down. */
-const STOP_TRAVEL = 3;
-/** How far past its slot the stop swings before it settles: `backOut`'s curve, with a smaller swing. */
-const STOP_OVERSHOOT = 0.9;
-const stopEase = (t: number) => {
-	const u = t - 1;
-	return 1 + (STOP_OVERSHOOT + 1) * u * u * u + STOP_OVERSHOOT * u * u;
-};
-/** That curve's slope at 0: a stop that long keeps the reel's speed at the moment it starts easing. */
-const STOP_EASE_SLOPE = STOP_OVERSHOOT + 3;
-const STOP_MIN_MS = 520;
-const STOP_MAX_MS = 1_300;
-/** The horizon a spinning reel runs to; a stop always arrives long before it. */
-const SPIN_HORIZON_MS = 120_000;
 const FADE_IN_MS = 140;
 const FADE_OUT_MS = 260;
 const POP_SCALE = 1.5;
 const POP_MS = 420;
-
-const spinOn = (roll: CollectorRollView) => {
-	const from = roll.pos.current;
-	void roll.pos.set(from + (roll.speed * SPIN_HORIZON_MS) / 1000, {
-		duration: SPIN_HORIZON_MS,
-		easing: linear,
-	});
-};
 
 const newRoll = ({ reel, row }: Position, index: number): CollectorRollView => {
 	const labels = stripLabels();
@@ -181,7 +161,7 @@ export const startCollectorRolls = (cells: readonly Position[]) => {
 	if (fresh.length === 0) return;
 	rolls = [...rolls, ...fresh];
 	for (const roll of fresh) {
-		spinOn(roll);
+		spinRollStrip(roll.pos, roll.speed);
 		void roll.alpha.set(1, { duration: roundSkip.isSkipped() ? 0 : FADE_IN_MS });
 	}
 };
@@ -200,13 +180,9 @@ export const stopCollectorRoll = async (
 	if (!rolls.some((roll) => roll.key === key)) startCollectorRolls([cell]);
 	const roll = rolls.find((entry) => entry.key === key);
 	if (!roll) return;
-	const from = roll.pos.current;
-	const landAt = Math.ceil(from + STOP_TRAVEL);
+	const landAt = rollStripStopSlot(roll.pos.current);
 	patch(key, { phase: 'stop', landAt, landLabel: label });
-	const eased = ((landAt - from) / roll.speed) * 1000 * STOP_EASE_SLOPE;
-	const duration = roundSkip.isSkipped() ? 0 : Math.min(STOP_MAX_MS, Math.max(STOP_MIN_MS, eased));
-	await roundSkip.race(roll.pos.set(landAt, { duration, easing: stopEase }));
-	if (roll.pos.current !== landAt) await roll.pos.set(landAt, { duration: 0 });
+	await stopRollStrip(roll.pos, landAt, roll.speed);
 	patch(key, { phase });
 };
 
@@ -239,6 +215,6 @@ export const dismissCollectorRolls = async () => {
 /** Take every reel off the board at once (the board went away, a resume). */
 export const clearCollectorRolls = () => {
 	if (rolls.length === 0) return;
-	for (const roll of rolls) void roll.pos.set(roll.pos.current, { duration: 0 });
+	for (const roll of rolls) haltRollStrip(roll.pos);
 	rolls = [];
 };

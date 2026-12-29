@@ -64,6 +64,8 @@ export const featureComponentSignals = (
 		enhancementOn: on('enhancementOn'),
 		enhancementHit: on('respinEnhancementHit'),
 		enhancementMiss: on('respinEnhancementMiss'),
+		enhancementRollStart: on('respinEnhancementRollStart'),
+		enhancementRollStop: on('respinEnhancementRollStop'),
 		superBonusEnter: on('superBonusEnter'),
 		collectorRollStart: on('collectorRollStart'),
 		collectorRollStop: on('collectorRollStop'),

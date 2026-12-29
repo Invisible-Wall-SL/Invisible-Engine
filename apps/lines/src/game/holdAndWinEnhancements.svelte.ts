@@ -45,6 +45,8 @@ export const stateEnhancements = $state({
 	captions: {} as Partial<Record<EnhancementDial, string>>,
 	/** Each dial's beats so far — a part pulses when its count moves. */
 	beats: { extraRow: 0, boost: 0, multiply: 0, extraRespins: 0 } as Record<EnhancementDial, number>,
+	/** The dials whose face is rolling a strip (`dialRoll.svelte.ts`): their name steps aside. */
+	rolling: {} as Partial<Record<EnhancementDial, true>>,
 });
 
 export const isEnhancementDial = (kind: string): kind is EnhancementDial =>
@@ -71,6 +73,7 @@ export const openEnhancements = (drawn: readonly HoldAndWinEnhancement[], { lit 
 	stateEnhancements.superBonus = drawn.includes('superBonus');
 	stateEnhancements.drawn = [...drawn];
 	stateEnhancements.captions = {};
+	stateEnhancements.rolling = {};
 	const dials = offDials();
 	if (lit) for (const dial of dialsLitBy(drawn)) dials[dial] = 'on';
 	stateEnhancements.dials = dials;
@@ -82,6 +85,24 @@ export const closeEnhancements = () => {
 	stateEnhancements.drawn = [];
 	stateEnhancements.dials = offDials();
 	stateEnhancements.captions = {};
+	stateEnhancements.rolling = {};
+};
+
+/** Mark a dial's face as rolling a strip, or as done. */
+export const setDialRolling = (dial: EnhancementDial, rolling: boolean) => {
+	if (rolling) stateEnhancements.rolling[dial] = true;
+	else delete stateEnhancements.rolling[dial];
+};
+
+/** Is the dial's face rolling a strip: what `enhancement.<kind>.roll` reads (1, else 0). */
+export const dialRolling = (dial: EnhancementDial): boolean =>
+	enhancementsVisible() && stateEnhancements.rolling[dial] === true;
+
+/** Put a lit dial back on, quietly: no beat, so nothing pulses. A dial that is off stays off. */
+export const restDial = (dial: EnhancementDial) => {
+	if (stateEnhancements.dials[dial] === 'off') return;
+	stateEnhancements.dials[dial] = 'on';
+	delete stateEnhancements.captions[dial];
 };
 
 /** Put a dial on `state`; a hit carries its `caption`, every other state clears it. */
@@ -156,9 +177,11 @@ export const dialStateValue = (dial: EnhancementDial): number =>
 
 /**
  * What a dial says, as the coded dial (`EnhancementDialArt`) says it: what the hit adds while it is
- * hit ("+$5.00", "×3"), else the enhancement's name — the `enhancement.<kind>.label` source.
+ * hit ("+$5.00", "×3"), nothing while its face rolls a strip, else the enhancement's name — the
+ * `enhancement.<kind>.label` source.
  */
 export const enhancementDialLabel = (dial: EnhancementDial): string => {
+	if (dialRolling(dial)) return '';
 	const caption = stateEnhancements.captions[dial];
 	return dialStateValue(dial) === DIAL_STATE_VALUES.hit && caption
 		? caption

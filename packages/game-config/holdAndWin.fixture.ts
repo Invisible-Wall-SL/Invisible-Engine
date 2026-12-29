@@ -21,6 +21,7 @@ import {
 	MAX_OPEN_STAGGER_MS,
 	ROW_OPEN_STYLES,
 	addedRowSeat,
+	enhancementStops,
 	configuredSpecials,
 	holdAndWinServerRules,
 	jackpotLadder,
@@ -982,15 +983,27 @@ console.log('\nthe collector roll (collectorRoll)');
 		),
 		HOLD_AND_WIN_PRESET_IDS.map(() => false),
 	);
-	const table = primaryHoldAndWin(normalize(enhanced()))?.collectorRoll;
+	const table = {
+		outcomes: [
+			{ kind: 'none', weight: 6 },
+			{ kind: 'add', value: 1, weight: 4 },
+			{ kind: 'multiply', factor: 2, weight: 3 },
+			{ kind: 'multiply', factor: 5, weight: 1 },
+		],
+	};
 	check(
-		'Game Maker’s collector + enhancements template rolls a blank, adds and ×2 to ×5',
-		table?.outcomes.map((o) =>
-			o.kind === 'none' ? 'none' : o.kind === 'add' ? `+${o.value}` : `x${o.factor}`,
-		),
-		['none', '+1', 'x2', '+2', 'x3', '+5', 'x4', 'x5'],
+		'Game Maker’s collector + enhancements template has none: the roll is off by default',
+		primaryHoldAndWin(normalize(enhanced()))?.collectorRoll,
+		undefined,
 	);
-	check('…and validates clean', rollIssues(enhanced()), []);
+	check(
+		'a table on it reads back in its order and validates clean',
+		[
+			primaryHoldAndWin(normalize(withRoll(enhanced(), table)))?.collectorRoll,
+			rollIssues(withRoll(enhanced(), table)),
+		],
+		[table, []],
+	);
 	check(
 		'junk stops are dropped, a missing weight is 1',
 		primaryHoldAndWin(
@@ -1059,10 +1072,98 @@ console.log('\nthe collector roll (collectorRoll)');
 		['error:holdAndWin.collectorRoll'],
 	);
 	{
-		const raw = enhanced();
+		const raw = withRoll(enhanced(), table);
 		delete (raw.holdAndWin as Record<string, unknown>).enhancements;
 		check('…and the collector + enhancements game, the one a mock deals it for', rollIssues(raw), [
 			'error:holdAndWin.collectorRoll',
+		]);
+	}
+}
+
+console.log('\nwhat Boost adds and Multiply multiplies by (enhancementValues)');
+{
+	const enhanced = () => clone(HOLD_AND_WIN_ENHANCEMENTS_TEMPLATE);
+	const withValues = (raw: RawGameConfig, enhancementValues: unknown) => ({
+		...raw,
+		holdAndWin: { ...(raw.holdAndWin as Record<string, unknown>), enhancementValues },
+	});
+	const blockOf = (raw: RawGameConfig) => primaryHoldAndWin(normalize(raw));
+	const valueIssues = (raw: RawGameConfig) =>
+		validateGameConfigDoc(normalize(raw))
+			.filter((i) => i.path.includes('enhancementValues'))
+			.map((i) => `${i.severity}:${i.path}`);
+	check(
+		'no preset has them, so every current game stores and deals what it did',
+		HOLD_AND_WIN_PRESET_IDS.map((id) =>
+			JSON.stringify(normalize(clone(HOLD_AND_WIN_PRESETS[id]))).includes('enhancementValues'),
+		),
+		HOLD_AND_WIN_PRESET_IDS.map(() => false),
+	);
+	check(
+		'Game Maker’s collector + enhancements template: Boost 1, 3, 6, 10 × the bet, Multiply ×2 to ×5',
+		[
+			enhancementStops(blockOf(enhanced()), 'boost'),
+			enhancementStops(blockOf(enhanced()), 'multiply'),
+		],
+		[
+			[1, 3, 6, 10],
+			[2, 3, 4, 5],
+		],
+	);
+	check('…and validates clean', valueIssues(enhanced()), []);
+	check(
+		'a game with no table rolls through the same default stops',
+		[enhancementStops(undefined, 'boost'), enhancementStops({}, 'multiply')],
+		[
+			[1, 3, 6, 10],
+			[2, 3, 4, 5],
+		],
+	);
+	check(
+		'a value that cannot land (weight 0) is not a stop; junk is dropped',
+		enhancementStops(
+			blockOf(
+				withValues(enhanced(), {
+					boost: [{ value: 2, weight: 0 }, { value: 4 }, { value: -1, weight: 1 }, 'x'],
+				}),
+			),
+			'boost',
+		),
+		[4],
+	);
+	check(
+		'not an object, or neither table ⇒ none',
+		[true, [], {}, { boost: 3 }].map(
+			(junk) => blockOf(withValues(enhanced(), junk))?.enhancementValues,
+		),
+		[undefined, undefined, undefined, undefined],
+	);
+	check(
+		'a Multiply outside ×2 to ×5, a value listed twice and a table that cannot land are named',
+		valueIssues(
+			withValues(enhanced(), {
+				boost: [
+					{ value: 1, weight: 1 },
+					{ value: 1, weight: 2 },
+				],
+				multiply: [
+					{ value: 6, weight: 0 },
+					{ value: 2.5, weight: 0 },
+				],
+			}),
+		),
+		[
+			'error:holdAndWin.enhancementValues.boost.1',
+			'error:holdAndWin.enhancementValues.multiply',
+			'error:holdAndWin.enhancementValues.multiply.0.value',
+			'error:holdAndWin.enhancementValues.multiply.1.value',
+		],
+	);
+	{
+		const raw = enhanced();
+		delete (raw.holdAndWin as Record<string, unknown>).enhancements;
+		check('they need a feature whose server draws enhancements', valueIssues(raw), [
+			'error:holdAndWin.enhancementValues',
 		]);
 	}
 }

@@ -1,0 +1,94 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { Container, Rectangle, Text } from 'pixi-svelte';
+
+	import type { RollStripStyle } from '../game/rollStrip';
+
+	type Props = {
+		/** The labels the strip cycles through, in strip order. */
+		labels: string[];
+		/** The strip's position, in labels: slot `n` is centred when it reads `n`. */
+		pos: number;
+		/** Its spinning speed, labels a second: what a label's streak is measured against. */
+		speed: number;
+		/** The slot it stops on and what that slot reads, once its stop is known. */
+		landAt?: number;
+		landLabel?: string;
+		style: RollStripStyle;
+		/** The stop's own style; absent ⇒ `style`. */
+		landStyle?: RollStripStyle;
+		/** The window: its size and corner radius. */
+		width: number;
+		height: number;
+		radius?: number;
+		/** Draw no label (its owner draws the landed one over the window). */
+		hidden?: boolean;
+	};
+
+	const props: Props = $props();
+
+	/**
+	 * A ROLL STRIP: a one-label window with a vertical strip of labels running downward behind its
+	 * mask. Each label stretches and thins with the strip's speed, so a fast strip reads as a streak
+	 * and the slow-down brings the labels back into focus. The slot it stops on prints the dealt
+	 * stop, whatever the strip cycled through. Drawn at its own origin, the window centred on it:
+	 * the collector roll's reels and the Enhancement Dials' roll both place one.
+	 */
+	const SLOTS = 5;
+	/** How far a label stretches, and how far it thins, at full speed. */
+	const STREAK_STRETCH = 0.9;
+	const STREAK_FADE = 0.5;
+
+	/** The strip's speed as a share of its spinning speed, read off the frames it moved in. */
+	let streak = $state(0);
+	let last = { pos: untrack(() => props.pos), at: performance.now() };
+	$effect(() => {
+		const now = performance.now();
+		const moved = Math.abs(props.pos - last.pos);
+		const seconds = (now - last.at) / 1000;
+		last = { pos: props.pos, at: now };
+		if (seconds <= 0) return;
+		streak = Math.min(1, moved / seconds / props.speed);
+	});
+
+	const labelAt = (slot: number): string =>
+		slot === props.landAt
+			? (props.landLabel ?? '')
+			: (props.labels[((slot % props.labels.length) + props.labels.length) % props.labels.length] ??
+				'');
+
+	/** Five labels cover the window and a label either side; each keeps its text while it crosses. */
+	const slots = $derived.by(() => {
+		const centre = Math.round(props.pos);
+		return Array.from({ length: SLOTS }, (_, k) => {
+			const slot = centre - 2 + ((((k - (centre - 2)) % SLOTS) + SLOTS) % SLOTS);
+			return {
+				k,
+				text: labelAt(slot),
+				y: (props.pos - slot) * props.height,
+				style: slot === props.landAt && props.landStyle ? props.landStyle : props.style,
+			};
+		});
+	});
+</script>
+
+<Container>
+	<Rectangle
+		isMask
+		anchor={0.5}
+		width={props.width}
+		height={props.height}
+		borderRadius={props.radius ?? 0}
+	/>
+	{#each slots as slot (slot.k)}
+		<Text
+			anchor={0.5}
+			y={slot.y}
+			text={slot.text}
+			style={slot.style}
+			visible={!props.hidden}
+			scale={{ x: 1, y: 1 + streak * STREAK_STRETCH }}
+			alpha={1 - streak * STREAK_FADE}
+		/>
+	{/each}
+</Container>

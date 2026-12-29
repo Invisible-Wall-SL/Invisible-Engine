@@ -35,6 +35,11 @@ Three processes, each on its own free port:
      the two banner screens. Leave it out to see the coded dials.
 3. **`apps/lines`** on Vite with `PUBLIC_RGS_TRANSPORT=play4fun`.
 
+In a sandbox with no route to `use.typekit.net` the game never creates its canvas (it waits on the
+web font script). Answer that request yourself, e.g. Playwright
+`page.route(/typekit/, r => r.fulfill({contentType: 'application/javascript', body: 'window.Typekit={config:{fn:[]},load(){}}'}))`.
+On a Vite dev server, poll for `loaded` in real time: the first module load is not a frame.
+
 Then open
 `http://localhost:<vite>/?runtime=1&project=gettinghot&k=x&editorDocBase=http://localhost:<stub>&rgs_url=localhost:<rgs>&sessionID=<sid>&ie_authoring=1`.
 Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` API that
@@ -57,6 +62,10 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
   collector. After it, `surpriseTrigger {state}` and the added coins and collector top it up into
   the bonus. `surprise,enhancements:10000` is that round's Expand bonus.
 
+- `ENHANCEMENT_VALUES=1` on the standalone mock deals Boost and Multiply from the template's table
+  (Boost 1, 3, 6, 10 × the bet; Multiply ×2–×5), Force 5 included, as the test server does for a
+  project whose Game Config lists `holdAndWin.enhancementValues`. Without it the mock keeps its
+  own tables (Boost 1–5; Force 5 up to 10 and ×10).
 - `roll:<none|add|x2…x5>`: the collector roll's stop on the first respin, one token per collector
   in board order (`trigger,twoCollectors,roll:add,roll:x5`). Refused when the game has no roll
   table. The standalone mock takes the table from `COLLECTOR_ROLL=1` (a starter table) or
@@ -87,12 +96,21 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
   - "BOOST · MULTIPLY ACTIVE" holds.
   - The entry collect flies the trigger coins into the collector, whose label climbs, and the
     coins clear.
-- **Expect, on the first respin:**
-  - The Boost dial flashes "+$n.nn" and a beam flies from it to the landing coin. The coin plays
-    Coin enhance, its label shows "+$n.nn" for half a second (it pops), then counts up.
-  - The same follows for Multiply: "×n" on the dial and on the coin, then the count.
-  - Then the collect takes the coin's new value.
-- **Expect, later respins:** a miss shows the dial's red X for a beat.
+- **Expect, on the first respin (the dial roll; the layout has the Dial roll screen):**
+  - As the board starts spinning, the names on the Boost and Multiply dials give way to a strip of
+    text running downward, streaked: X, "+$1.00", "+$3.00", "+$6.00", "+$10.00" on Boost; X, "×2"
+    to "×5" on Multiply. Expand and Respin stay dim and still.
+  - After the coin lands the Boost strip slows, overshoots a little and rests on "+$n.nn". The
+    dial turns to its bright hit look with the same text, and a beam flies from it to the landing
+    coin. The coin plays Coin enhance, its label shows "+$n.nn" for half a second (it pops), then
+    counts up. Multiply keeps rolling meanwhile.
+  - Then Multiply stops on "×n" the same way: the dial, the beam, the coin, the count.
+  - Then the collect takes the coin's new value. Both dials keep their hit look.
+- **Expect, later respins:** both dials go back to gold and roll again. A miss stops on a small
+  red X, then the dial shows its red miss look (the large X) and keeps it until the next respin.
+- **Expect, a layout without the Dial roll screen:** no strip. The dial flashes "+$n.nn" / "×n"
+  while its beam flies and goes back to its name; a miss shows the X for a beat.
+- **Money:** the collector's label after the respin is its total before + (coin + boost) × factor.
 - **Expect, throughout:** the board stays **3 rows**, with no locked rows drawn.
 
 ### S3 — Expand (`enhancements:10000`)
@@ -108,6 +126,7 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
   - "SUPER BONUS" (large), then all four dials light.
   - "ROW UNLOCKED · 5 ROWS": the board opens 5×5, and all 25 cells roll on each respin.
   - The counter starts at 5.
+  - Boost and Multiply roll on every respin, as in S2; Expand and Respin are lit and still.
   - Expect a long feature: up to five collectors, each collecting every coin.
 
 ### S5 — Two collectors (`trigger,twoCollectors`)
@@ -115,9 +134,10 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
 - **Expect:** both collectors take every coin at entry and on each respin: each coin flies into the
   first collector, then into the second. Each label climbs on its own. The collectors' total readout climbs as each coin lands.
 
-### S5b — Collector roll (`trigger,roll:add` · `trigger,roll:x5` · `trigger,roll:none` · `trigger,twoCollectors,roll:add,roll:x5`)
+### S5b — Collector roll, optional (`trigger,roll:add` · `trigger,roll:x5` · `trigger,roll:none` · `trigger,twoCollectors,roll:add,roll:x5`)
 
-Needs a roll table (see Forcing a beat) and the **Collector roll** screen in the layout.
+Off by default: no template has it. Needs a roll table (see Forcing a beat) and the **Collector
+roll** screen in the layout.
 
 - **Expect:** a small text window appears over each held collector as the respin starts and its
   labels run downward, streaked, while the board spins. After the board lands it slows and stops
@@ -166,6 +186,17 @@ Needs a roll table (see Forcing a beat) and the **Collector roll** screen in the
 - 0 console errors other than the stub config's known "no entry in the symbol map" for COIN and
   COLLECT (no Symbols doc). No "Missing handler" error.
 - Balance after = before − stake + `gameEnd` win.
+
+## Played (2026-12-28, dial roll, branch `claude/project-thread-37elvp`)
+
+Frame-stepped (`ie_determinism=7`) in Playwright's Chromium on SwiftShader, against the
+partner-wire mock (`SEED=7 ENHANCEMENT_VALUES=1`) and Game Maker's collector + enhancements
+scaffold served as a full runtime bundle. S2 in landscape 1280×720 and portrait 540×960, S4
+(Force 5), S2 with a slam every two seconds, and S2 on the same layout without the Dial roll
+screen. Seen: both dials roll, Boost stops and hits, then Multiply; hits and misses hold until
+the next respin; a $10.00 collector took a $20.00 coin boosted by $1.00 and doubled and read
+$52.00. 0 console errors apart from the blocked web font and the stub's missing `_boot/boot.json`.
+Not played: a resume mid-feature, turbo, the real partner server.
 
 ## Played (2026-11-13, surprise trigger, branches `claude/gh-surprise-trigger-real-round` + `claude/gh-partner-mock-real-round`)
 

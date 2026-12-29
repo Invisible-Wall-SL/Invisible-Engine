@@ -25,6 +25,7 @@ import {
 	buildRepaintModel,
 	emptyRepaintDoc,
 	normalizeRepaintDoc,
+	pictureStyleOf,
 	repaintElements,
 	splitElement,
 	stateOf,
@@ -230,10 +231,10 @@ check('put back, the doc is as it was', splitElement(plates, out, [gold.refs[0]]
 const [element] = elementsOf(plates);
 const state = (doc: Partial<RepaintDoc>) => stateOf(element, { ...emptyRepaintDoc(), ...doc });
 check(
-	'unset, then main, own and left',
+	'unset, then shared (a UI style alone is one), own and left',
 	[
 		state({}),
-		state({ main: 's' }),
+		state({ ui: 's' }),
 		state({ main: 's', elements: { [element.id]: { style: 't' } } }),
 		state({ main: 's', elements: { [element.id]: { style: 't', leave: true } } }),
 	],
@@ -247,6 +248,8 @@ check(
 	normalizeRepaintDoc(
 		{
 			main: 'bbbbbbbbbbbbbbbb',
+			ui: STYLE.id,
+			led: { main: 'bbbbbbbbbbbbbbbb', ui: STYLE.id, other: 1 },
 			styles: [{ id: 'bbbbbbbbbbbbbbbb' }],
 			elements: {
 				a: { style: STYLE.id, note: 'x'.repeat(MAX_REPAINT_NOTE + 9), extra: 1 },
@@ -262,6 +265,8 @@ check(
 	{
 		version: 1,
 		main: null,
+		ui: STYLE.id,
+		led: { ui: STYLE.id },
 		fonts: { big: null, small: null },
 		styles: [STYLE],
 		elements: { a: { style: STYLE.id, note: 'x'.repeat(MAX_REPAINT_NOTE) }, d: { leave: true } },
@@ -505,6 +510,177 @@ check(
 	(await server.removeRepaintStyle(at.client, at.project, first.id)).etag,
 	gone.etag,
 );
+
+// ── The concept board as the guide ───────────────────────────────────────────
+{
+	const { followBoard, newBoardPictures } = await import(src('lib/repaintBoard.ts'));
+	const boardServer = await import(src('lib/server/director/repaintBoard.ts'));
+	const { boardImageKey } = await import(src('lib/server/boardStorage.ts'));
+	const { boardDocKey } = await import(src('lib/server/projectPaths.ts'));
+	const webp = new Uint8Array(
+		await sharp({ create: { width: 8, height: 8, channels: 3, background: '#0af' } })
+			.webp()
+			.toBuffer(),
+	);
+	const ids = {
+		main: 'mmmmmmmm0001',
+		ui: 'uuuuuuuu0001',
+		ui2: 'uuuuuuuu0002',
+		gone: 'gggggggg0001',
+	};
+	const pic = (id: string, ext: string, x: number, y: number) => ({
+		id,
+		type: 'image',
+		x,
+		y,
+		w: 100,
+		h: 100,
+		z: 1,
+		file: `${id}.${ext}`,
+		name: id,
+		pw: 8,
+		ph: 8,
+	});
+	const sec = (id: string, look: string, y: number) => ({
+		id,
+		type: 'section',
+		x: 0,
+		y,
+		w: 1000,
+		h: 400,
+		z: 0,
+		title: `${look} section`,
+		color: 'blue',
+		look,
+	});
+	const setBoard = (...items: unknown[]) =>
+		R2.set(boardDocKey('acme', 'game'), {
+			body: new TextEncoder().encode(JSON.stringify({ version: 1, items })),
+			etag: `"b${++etags}"`,
+		});
+	R2.set(boardImageKey('acme', 'game', ids.main, 'png'), { body: png, etag: '"p"' });
+	R2.set(boardImageKey('acme', 'game', ids.ui, 'webp'), { body: webp, etag: '"p"' });
+	R2.set(boardImageKey('acme', 'game', ids.ui2, 'png'), { body: png, etag: '"p"' });
+	setBoard(
+		sec('ssssssss0001', 'main', 0),
+		sec('ssssssss0002', 'ui', 1000),
+		pic(ids.main, 'png', 10, 10),
+		pic(ids.ui, 'webp', 10, 1010),
+		pic(ids.gone, 'png', 200, 1010),
+	);
+	const copyAt = { client: 'acme', project: 'board-repaint' };
+	const scope = {
+		user: { id: 'art', name: 'Art', email: 'a@b.c' },
+		source: { clientKey: 'acme', projectKey: 'game' },
+		copy: { clientKey: copyAt.client, projectKey: copyAt.project },
+	};
+	check(
+		'the board is not brought in without the ownership tick',
+		await refused(() => boardServer.useBoard(scope, false)),
+		'ownership_required',
+	);
+	const used = await boardServer.useBoard(scope, true);
+	const styleOf = (doc: RepaintDoc, image: string) =>
+		doc.styles.find((s: RepaintStyle) => s.board?.image === image);
+	check(
+		'its pictures come in as style pictures, a WebP as a PNG, and a lost file is left out',
+		[
+			used.added,
+			used.left,
+			used.doc.styles.map((s: RepaintStyle) => [s.board, s.mediaType, s.confirmedBy]),
+		],
+		[
+			2,
+			1,
+			[
+				[{ image: ids.main, look: 'main', section: 'main section' }, 'image/png', by],
+				[{ image: ids.ui, look: 'ui', section: 'ui section' }, 'image/png', by],
+			],
+		],
+	);
+	check(
+		'the main and UI styles follow the board, which is noted',
+		[used.doc.main, used.doc.ui, used.doc.led],
+		[
+			styleOf(used.doc, ids.main)!.id,
+			styleOf(used.doc, ids.ui)!.id,
+			{ main: styleOf(used.doc, ids.main)!.id, ui: styleOf(used.doc, ids.ui)!.id },
+		],
+	);
+	check(
+		'the stored doc reads back the same, board marks included',
+		(await server.loadRepaintDoc(copyAt.client, copyAt.project)).doc,
+		used.doc,
+	);
+	const offer = await boardServer.readBoardOffer('acme', 'game');
+	check(
+		'only the lost picture is still new',
+		newBoardPictures(offer, used.doc.styles).map((p: { id: string }) => p.id),
+		[ids.gone],
+	);
+	const again = await boardServer.useBoard(scope, true);
+	check(
+		'bringing it in twice adds nothing and writes nothing',
+		[again.added, again.doc.styles.length, again.etag],
+		[0, 2, used.etag],
+	);
+	const twice = await server.addRepaintStyle({
+		...copyAt,
+		bytes: png,
+		owned: true,
+		by,
+		board: used.doc.styles[0].board,
+	});
+	check(
+		'a board picture the repaint holds is not stored again, whoever asks',
+		[twice.id, twice.doc.styles.length, twice.etag],
+		['', 2, used.etag],
+	);
+
+	// A picture is approved on the board later: it leads its section from then on.
+	setBoard(
+		sec('ssssssss0001', 'main', 0),
+		sec('ssssssss0002', 'ui', 1000),
+		pic(ids.main, 'png', 10, 10),
+		pic(ids.ui, 'webp', 10, 1010),
+		{ ...pic(ids.ui2, 'png', 400, 1010), approved: true },
+	);
+	const own = await upload({ ...copyAt });
+	const byHand = await server.saveRepaintDoc(
+		copyAt.client,
+		copyAt.project,
+		{ ...own.doc, main: own.id },
+		own.etag,
+	);
+	const later = await boardServer.useBoard(scope, true);
+	check(
+		'an approved picture takes the lead, and a main style chosen by hand stays',
+		[later.added, later.doc.ui, later.doc.main],
+		[1, styleOf(later.doc, ids.ui2)!.id, byHand.doc.main],
+	);
+	const picked = { ...later.doc, ui: styleOf(later.doc, ids.ui)!.id };
+	check(
+		'...and so does another picture of the same section, picked by hand',
+		followBoard(picked, await boardServer.readBoardOffer('acme', 'game')).ui,
+		picked.ui,
+	);
+	check(
+		'a doc with nothing from the board is left as it is',
+		followBoard(emptyRepaintDoc(), offer),
+		emptyRepaintDoc(),
+	);
+	const follows = { ...emptyRepaintDoc(), main: 'm', ui: 'u', elements: { a: { style: 'o' } } };
+	check(
+		'a piece follows its own style, then the UI style, then the main one',
+		[
+			pictureStyleOf(follows, 'a'),
+			pictureStyleOf(follows, 'b'),
+			pictureStyleOf({ ...follows, ui: null }, 'b'),
+			pictureStyleOf(emptyRepaintDoc(), 'b'),
+		],
+		['o', 'u', 'm', null],
+	);
+}
 
 if (failures) {
 	console.error(`\n${failures} of ${checks} checks failed`);

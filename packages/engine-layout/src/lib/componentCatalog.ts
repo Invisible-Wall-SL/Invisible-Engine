@@ -304,7 +304,18 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		key: `enhancement.${kind}.label`,
 		kind: 'string',
 		label: `Enhancement ${name} — label`,
-		note: `What the coded ${name} dial says: its name (Win Text \`enhancementNames\`), and what the hit adds ("+$5.00", "×3") while it is hit.`,
+		note: `What the coded ${name} dial says: its name (Win Text \`enhancementNames\`), what the hit adds ("+$5.00", "×3") while it is hit, and nothing while its face rolls.`,
+	})),
+	...(
+		[
+			['boost', 'Boost'],
+			['multiply', 'Multiply'],
+		] as const
+	).map(([kind, name]): EngineParamEntry => ({
+		key: `enhancement.${kind}.roll`,
+		kind: 'number',
+		label: `Enhancement ${name} — rolling`,
+		note: `1 while the ${name} dial's face rolls its strip during a respin (a placed Dial Roll), else 0. Its state then reads 2 (hit) or 3 (miss) until the next respin starts rolling.`,
 	})),
 	{
 		key: 'inBonus',
@@ -445,7 +456,14 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		key: 'enhancement.{kind}.state',
 		label: 'Enhancement dial state',
 		group: 'Enhancement (this dial’s kind)',
-		note: '0 off (not drawn this feature), 1 on, 2 hit (its beam is flying), 3 miss (its X shows) — gate each state’s art with "show when = n".',
+		note: '0 off (not drawn this feature), 1 on, 2 hit (its beam is flying), 3 miss (its X shows) — gate each state’s art with "show when = n". A dial a Dial Roll rolls keeps 2 or 3 until the next respin starts.',
+		needsParam: 'kind',
+	},
+	{
+		key: 'enhancement.{kind}.roll',
+		label: 'Enhancement dial rolling',
+		group: 'Enhancement (this dial’s kind)',
+		note: '1 while this dial’s face rolls its strip during a respin (Boost and Multiply, with a Dial Roll placed), else 0 — show the rolling state’s art by it.',
 		needsParam: 'kind',
 	},
 	{
@@ -884,6 +902,18 @@ const HOLD_AND_WIN_SIGNALS: EngineSignalEntry[] = [
 			key: 'enhancementMiss',
 			label: 'Enhancement — miss',
 			note: 'A boost or multiply enhancement missed this respin (its dial shows the X). Scoped by enhancement.',
+			scope: 'enhancement',
+		},
+		{
+			key: 'enhancementRollStart',
+			label: 'Enhancement — roll start',
+			note: 'This dial’s face starts rolling with a respin (a placed Dial Roll). Scoped by enhancement.',
+			scope: 'enhancement',
+		},
+		{
+			key: 'enhancementRollStop',
+			label: 'Enhancement — roll stop',
+			note: 'This dial’s strip rests on the respin’s outcome, just before its hit or its miss. Scoped by enhancement.',
 			scope: 'enhancement',
 		},
 		{

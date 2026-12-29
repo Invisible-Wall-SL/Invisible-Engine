@@ -20,6 +20,7 @@ import {
 	type FontClass,
 	type FontLook,
 } from './repaintFonts';
+import type { BoardLook } from './board/boardDoc';
 
 /**
  * What a repaint can give new art to (ADR-0016 §1, §4), read off a project's screens and components.
@@ -91,6 +92,9 @@ export interface RepaintStyle {
 	/** Who confirmed the picture is ours or the client's, on upload (ADR-0016 §7). */
 	confirmedBy: { uid: string; name: string };
 	at: string;
+	/** Set on a picture brought in from the game's concept board: the board picture, what its
+	 *  section was marked as, and the section's title then. */
+	board?: { image: string; look: BoardLook; section: string };
 }
 
 export interface RepaintElementChoice {
@@ -107,6 +111,11 @@ export interface RepaintElementChoice {
 export interface RepaintDoc {
 	version: 1;
 	main: string | null;
+	/** What buttons, panels and frames follow instead of the main style; null ⇒ they follow it. */
+	ui: string | null;
+	/** The main and UI styles the concept board last set. One that still holds what is named here
+	 *  follows the board; any other was chosen by hand and stays. */
+	led: { main?: string; ui?: string };
 	/** What words follow unless they have a font of their own. */
 	fonts: Record<FontClass, FontLook | null>;
 	styles: RepaintStyle[];
@@ -119,6 +128,8 @@ export interface RepaintDoc {
 export const emptyRepaintDoc = (): RepaintDoc => ({
 	version: 1,
 	main: null,
+	ui: null,
+	led: {},
 	fonts: { big: null, small: null },
 	styles: [],
 	elements: {},
@@ -586,8 +597,17 @@ export function stateOf(element: RepaintElement, doc: RepaintDoc): RepaintState 
 	if (choice?.leave) return 'leave';
 	if (element.text) return choice?.font ? 'own' : doc.fonts[element.text] ? 'main' : 'unset';
 	if (choice?.style) return 'own';
-	return doc.main ? 'main' : 'unset';
+	return sharedStyleOf(doc) ? 'main' : 'unset';
 }
+
+/** The style picture a painted piece follows without one of its own. Every piece a repaint can
+ *  paint today is an interface piece, so the UI style leads and the main one stands in for it. */
+export const sharedStyleOf = (doc: Pick<RepaintDoc, 'main' | 'ui'>): string | null =>
+	doc.ui ?? doc.main;
+
+/** The style picture an element is painted in: its own, else the shared one. */
+export const pictureStyleOf = (doc: RepaintDoc, element: string): string | null =>
+	doc.elements[element]?.style ?? sharedStyleOf(doc);
 
 /** The font words are drawn with after the repaint, or null for the one they have. */
 export function fontOf(element: RepaintElement, doc: RepaintDoc): FontLook | null {
@@ -600,6 +620,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is string =>
 	typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
+
+function ledOf(raw: unknown, styleOf: (v: unknown) => string | undefined): RepaintDoc['led'] {
+	const source = isRecord(raw) ? raw : {};
+	const main = styleOf(source.main);
+	const ui = styleOf(source.ui);
+	return { ...(main ? { main } : {}), ...(ui ? { ui } : {}) };
+}
 
 /**
  * The choices in `raw` as the doc may hold them, over `styles`, which only an upload adds to: a
@@ -629,6 +656,8 @@ export function normalizeRepaintDoc(raw: unknown, styles: RepaintStyle[]): Repai
 	return {
 		version: 1,
 		main: styleOf(source.main) ?? null,
+		ui: styleOf(source.ui) ?? null,
+		led: ledOf(source.led, styleOf),
 		fonts: { big: normalizeLook(fonts.big), small: normalizeLook(fonts.small) },
 		styles,
 		elements,

@@ -84,7 +84,12 @@ function nodeLocalBox(
 		if (!inner) return null;
 		// Express the container's own box as anchored where its origin sits inside the
 		// union (so the parent places it by x/y + this anchor consistently with a leaf).
-		return { w: inner.width, h: inner.height, ax: -inner.minX / inner.width, ay: -inner.minY / inner.height };
+		return {
+			w: inner.width,
+			h: inner.height,
+			ax: -inner.minX / inner.width,
+			ay: -inner.minY / inner.height,
+		};
 	}
 	if (node.kind === 'componentInstance') {
 		if (!componentMap) return null;
@@ -99,7 +104,12 @@ function nodeLocalBox(
 			[...stack, child.id],
 		);
 		if (!inner) return null;
-		return { w: inner.width, h: inner.height, ax: -inner.minX / inner.width, ay: -inner.minY / inner.height };
+		return {
+			w: inner.width,
+			h: inner.height,
+			ax: -inner.minX / inner.width,
+			ay: -inner.minY / inner.height,
+		};
 	}
 	// text / reelGrid: no meaningful cover-size contribution (skip so they don't
 	// corrupt the union with a placeholder box).

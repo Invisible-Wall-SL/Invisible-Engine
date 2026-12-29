@@ -12,7 +12,13 @@ Owner agent: `hold-and-win-games`.
   the default), **Classic sticky** (Grand: column letters, boost) and **Collector streak** (Super
   Hotfire: pattern trigger, wheel, collector streak). Presets are config, not code
   (`packages/game-config/src/holdAndWinPresets.ts`).
-- **The collector roll** (`holdAndWin.collectorRoll`, collector bonus only): each respin a text
+- **The dial roll** (collector bonus with enhancements): with a **Dial roll** screen in the layout
+  the lit Boost and Multiply dials roll a text strip every respin and stop on the server's hit or
+  miss (`enhancementHit` / `enhancementMiss`), holding it until the next respin. No wire of its
+  own and no money; with no outcome sent the strip leaves and nothing is shown. The stops are
+  `holdAndWin.enhancementValues` (decoration and mock pacing). No screen, no roll
+  (`docs/design/hold-and-win-enhancements.md` §7).
+- **The collector roll** (`holdAndWin.collectorRoll`, optional, off in every template): each respin a text
   reel over every held collector stops on nothing, an add or a ×2–×5 the server dealt. Our
   extension event on the partner wire; absent, nothing rolls and the client invents no outcome
   (`docs/design/hold-and-win-enhancements.md` §6).
