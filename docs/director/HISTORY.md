@@ -15,6 +15,20 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-29 · Pipeline change · Approve all changed screens at once
+- Did: the owner faced 274 changed screens on one change that moves the currency symbol in every game
+  on purpose, with one Approve per screen. **Approve all `<n>`** now approves every screen still
+  waiting in one request. The page sends the ids it listed, so a newer report is never approved by
+  accident, and one void or unknown id refuses the whole call. The rest of the rule is unchanged: one
+  row per screen, the `pipelineMerge` capability, a push voids them, build and test failures still
+  block, and harness edits still merge by hand.
+- Files: `apps/launcher-api/src/lib/server/{pipelineChanges,pipelineApprovals}.ts`,
+  `apps/launcher-api/src/routes/api/pipeline/changes/[number]/approvals/+server.ts`,
+  `apps/launcher-api/src/routes/(app)/pipeline/{view.ts,ChangeDetailPanel.svelte}`,
+  `apps/launcher-api/scripts/check-pipeline-changes.ts`, `docs/tools/pipeline-changes.md`.
+- Branch / PR: `claude/approve-all-screens`.
+- Tests: `check:pipeline-changes`.
+
 ## 2026-12-23 · Pipeline change · Update from main is suggested only when needed
 - Did: the owner reported that each merge made every other change re-run its checks. The cause was
   the blue Update from main bar, shown on every change behind `main`, though the ruleset does not

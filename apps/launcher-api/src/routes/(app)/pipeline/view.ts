@@ -43,7 +43,8 @@ export type PillTone = Exclude<Tone, 'text'>;
 
 export const NO_CHECKS_TEXT = 'No checks have reported on this head yet.';
 export const BLOCKED_CONFLICT_TEXT = 'Merge conflict with main.';
-export const APPROVE_HINT = 'Approve each changed screen below, or push a fix.';
+export const APPROVE_HINT =
+	'Approve the changed screens below, one by one or all at once, or push a fix.';
 export const MERGE_NEEDS_CAPABILITY_TEXT = 'Merging needs the “Merge pipeline changes” permission.';
 export const MERGE_DRAFT_TEXT = 'This change is a draft: mark it ready for review first.';
 export const READY_NEEDS_CAPABILITY_TEXT =
@@ -361,6 +362,15 @@ export function approvalState(harness: HarnessCheck): ApprovalState {
 /** Approvals on a changed screen that no longer count: their approver lost `pipelineMerge`. */
 export function lapsedApprovals(harness: HarnessCheck, diffId: string) {
 	return harness.approvals.filter((a) => a.diffId === diffId && !a.standing);
+}
+
+/** What "Approve all" asks to confirm: how many screens of which games, on which head. */
+export function approveAllMessage(
+	detail: Pick<ChangeDetail, 'number' | 'headSha'>,
+	diffs: Pick<HarnessCheck['diffs'][number], 'game'>[],
+): string {
+	const games = new Set(diffs.map((d) => d.game)).size;
+	return `#${detail.number} at ${shortSha(detail.headSha)}: ${diffs.length} screens of ${games} ${plural(games, 'game')}.\nEvery difference is intended, including on screens you have not looked at, and the change may merge with them.`;
 }
 
 export interface ApprovalBlocker {
