@@ -43,8 +43,8 @@ section can be marked as the guide for a repaint (the first half of B3).
 4. No History button in the page, though every save keeps a backup.
 5. Nobody can see who else is on the board, and there are no comments (design B2, B6).
 6. Pictures only. No PDFs, links or videos.
-7. **Card look has nothing to drive yet.** Repaint refuses cards and packs (their art is named in the
-   locked Game Config, ADR-0016 §4), so a section marked Card look only brings its pictures in.
+7. **Card look drives a pack game's wrappers and card back** (2026-12-29, ADR-0016 "As built (cards
+   and packs)"). No card or pack has been painted from a board picture on the deployed launcher yet.
 8. A section's pictures reach a repaint when somebody presses Bring in, not by themselves: the
    ownership tick is a person's.
 9. Touch is untested, and pinch-zoom and two-finger pan are not handled.

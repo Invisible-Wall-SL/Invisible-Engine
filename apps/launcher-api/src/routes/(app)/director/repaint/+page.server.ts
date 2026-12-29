@@ -1,7 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { DEFAULT_GAME_KIND } from 'constants-shared/gameKinds';
 import { emptyRepaintDoc } from '$lib/repaint';
+import { resolvePack } from 'game-config';
 import { isApplied } from '$lib/repaintApply';
+import { takeOffCards } from '$lib/repaintCards';
 import { emptyRepaintPaint } from '$lib/repaintPaint';
 import {
 	keyComponentDefaultsById,
@@ -79,6 +81,11 @@ async function readStage(clientKey: string, projectKey: string, kind: string) {
 		symbolsDoc,
 		customElementFx,
 		gridDimensions: gridDimensionsOf(gameConfig) ?? null,
+		/** A pack game's wrappers and card back, as its config had them before a repaint. */
+		pack:
+			gameConfig?.family === 'pack'
+				? resolvePack(takeOffCards(gameConfig.pack, applied?.cards).block)
+				: null,
 		applied: isApplied(applied) ? applied : null,
 	};
 }

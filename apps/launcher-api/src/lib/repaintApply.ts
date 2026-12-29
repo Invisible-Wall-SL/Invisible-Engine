@@ -1,5 +1,6 @@
 import type { LayoutNode } from 'engine-layout';
 import { fontOf, repaintElements, type RepaintDoc, type RepaintModel } from './repaint';
+import type { AppliedCards } from './repaintCards';
 import type { FontLook } from './repaintFonts';
 import { pickOf, type RepaintPaint } from './repaintPaint';
 
@@ -35,6 +36,8 @@ export interface RepaintApplied {
 	owners: Record<string, AppliedNodes>;
 	/** Shared parts that became the game's own through Apply, with the version it wrote. */
 	made: Record<string, string>;
+	/** The pictures changed in the game's config: a pack game's wrappers and card back. */
+	cards?: AppliedCards;
 }
 
 type Loose = Record<string, unknown>;
@@ -53,7 +56,8 @@ export const same = (a: unknown, b: unknown): boolean => {
 };
 
 export const isApplied = (applied: RepaintApplied | null): applied is RepaintApplied =>
-	applied !== null && Object.keys(applied.owners).length > 0;
+	applied !== null &&
+	(Object.keys(applied.owners).length > 0 || Object.keys(applied.cards ?? {}).length > 0);
 
 /** Every element the copy shows new art for, with its picture, in a stable order. */
 export function shownPictures(

@@ -21,6 +21,8 @@ import {
 	type FontLook,
 } from './repaintFonts';
 import type { BoardLook } from './board/boardDoc';
+import type { ResolvedPack } from 'game-config';
+import { CARD_OWNER, cardPieces, type CardPrint, type CardSlot } from './repaintCards';
 
 /**
  * What a repaint can give new art to (ADR-0016 §1, §4), read off a project's screens and components.
@@ -34,7 +36,8 @@ import type { BoardLook } from './board/boardDoc';
  */
 
 export interface RepaintOwner {
-	kind: 'screen' | 'component';
+	/** `config`: the pictures the game's config names, which no screen holds. */
+	kind: 'screen' | 'component' | 'config';
 	id: string;
 	name: string;
 }
@@ -50,6 +53,7 @@ export type RepaintArt =
 			/** The game sets its colour while it plays: painted without one, and coloured there. */
 			tinted?: true;
 	  }
+	| { kind: 'print'; print: CardPrint }
 	| { kind: 'text'; text: string; style: TextStyle };
 
 /** The params that style a text on its placement; `family` is the piece's own param. */
@@ -80,6 +84,10 @@ export interface RepaintPiece {
 	 *  or a font's with the `text` params beside it), and the coded part that draws it when it has no
 	 *  picture yet. */
 	param?: { placement: string; key: string; coded?: string; text?: TextParamKeys };
+	/** A card or a pack: the picture of the game's config it is, and what is printed there when the
+	 *  config names none. */
+	card?: CardSlot;
+	print?: CardPrint;
 }
 
 export interface RepaintModel {
@@ -120,9 +128,11 @@ export interface RepaintDoc {
 	main: string | null;
 	/** What buttons, panels and frames follow instead of the main style; null ⇒ they follow it. */
 	ui: string | null;
-	/** The main and UI styles the concept board last set. One that still holds what is named here
+	/** What cards and packs follow instead of the main style; null ⇒ they follow it. */
+	card: string | null;
+	/** The main, UI and card styles the concept board last set. One that still holds what is named here
 	 *  follows the board; any other was chosen by hand and stays. */
-	led: { main?: string; ui?: string };
+	led: { main?: string; ui?: string; card?: string };
 	/** What words follow unless they have a font of their own. */
 	fonts: Record<FontClass, FontLook | null>;
 	styles: RepaintStyle[];
@@ -136,6 +146,7 @@ export const emptyRepaintDoc = (): RepaintDoc => ({
 	version: 1,
 	main: null,
 	ui: null,
+	card: null,
 	led: {},
 	fonts: { big: null, small: null },
 	styles: [],
@@ -163,6 +174,8 @@ export const REASONS = {
 	coded: 'The game’s code draws this part.',
 	builtIn: 'Its picture is built into the game, so its shape can’t be read.',
 	config: 'This picture is set in the game’s config, not on its screens.',
+	face: 'A card’s face is one of the game server’s cards: only its back can be painted.',
+	web: 'Its picture is a web address in the game’s config, which can’t be read here.',
 	symbols: 'Symbols can’t be repainted yet.',
 	spawned: 'What appears here comes from its own components.',
 	animated: 'Animated art can’t be repainted yet.',
@@ -216,6 +229,8 @@ export interface RepaintSource {
 	componentDefaults?: Record<string, Record<string, unknown>>;
 	/** The project's storage folder, with its trailing slash. */
 	root?: string;
+	/** A pack game's config, which names its wrappers and its card back. */
+	pack?: ResolvedPack | null;
 	/** The pictures that are a soft light or shadow, as `<asset key>::<region>`. Only their pixels
 	 *  tell, so whoever builds the model reads them first. */
 	lights?: ReadonlySet<string>;
@@ -229,6 +244,11 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 
 	const add = (map: Map<string, string[]>, key: string, refs: readonly string[]) =>
 		map.set(key, [...new Set([...(map.get(key) ?? []), ...refs])]);
+
+	/** The game's wrappers and card back, by the coded part that draws them. */
+	const cards = source.pack ? cardPieces(source.pack) : [];
+	const cardRefs = (back: boolean) =>
+		cards.filter((c) => (c.slot.kind === 'back') === back).map((c) => c.ref);
 
 	const piece = (
 		walk: Walk,
@@ -392,7 +412,16 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 	/** A part the game's code draws, by the image params that replace its drawing. Its plain look can
 	 *  be painted too: every placement that has no picture yet is one element. */
 	const codedPart = (node: LayoutNode, component: string, walk: Walk): string[] => {
-		if (CONFIG_ART.has(component)) return piece(walk, node, REASONS.config);
+		if (CONFIG_ART.has(component)) {
+			const drawn =
+				component === 'FoilPackPart'
+					? cardRefs(false)
+					: component === 'FoilCardPart'
+						? cardRefs(true)
+						: [];
+			if (drawn.length) return drawn;
+			return piece(walk, node, component === 'FoilCardPart' ? REASONS.face : REASONS.config);
+		}
 		if (READOUT_TEXTS[component]) return readoutPiece(node, READOUT_TEXTS[component], walk);
 		const button = component === BUTTON_PART;
 		const plain = button ? 'image' : boundComponentTileImage(component)?.imageParam;
@@ -535,6 +564,35 @@ export function buildRepaintModel(source: RepaintSource): RepaintModel {
 			}),
 		);
 	}
+	for (const card of cards) {
+		const { ref, slot, label, width, height, image, print } = card;
+		const drawn = image === undefined ? undefined : image.includes('::') ? picture(image) : null;
+		pieces.set(ref, {
+			ref,
+			owner: CARD_OWNER,
+			nodeId: ref,
+			label,
+			width,
+			height,
+			uses: 1,
+			card: slot,
+			print,
+			...(drawn === null || typeof drawn === 'string'
+				? { look: null, reason: drawn ?? REASONS.web }
+				: {
+						look: `card|${ref}`,
+						reason: null,
+						art: drawn?.art ?? { kind: 'print', print },
+					}),
+		});
+	}
+	if (cards.length) {
+		add(
+			pages,
+			ownerKey(CARD_OWNER),
+			cards.map((c) => c.ref),
+		);
+	}
 	return { pieces, reach, pages };
 }
 
@@ -545,6 +603,8 @@ export interface RepaintElement {
 	reason: string | null;
 	/** Words, which get a font instead of a picture, and which main font they follow. */
 	text?: FontClass;
+	/** A card or a pack, which follows the card style. */
+	card?: true;
 }
 
 /** The element a piece belongs to. A piece that can't be painted is always by itself. */
@@ -572,6 +632,7 @@ export function repaintElements(
 				refs: [piece.ref],
 				reason: piece.reason,
 				...(text ? { text } : {}),
+				...(piece.card ? { card: true as const } : {}),
 			});
 		}
 	}
@@ -615,17 +676,19 @@ export function stateOf(element: RepaintElement, doc: RepaintDoc): RepaintState 
 	if (choice?.leave) return 'leave';
 	if (element.text) return choice?.font ? 'own' : doc.fonts[element.text] ? 'main' : 'unset';
 	if (choice?.style) return 'own';
-	return sharedStyleOf(doc) ? 'main' : 'unset';
+	return sharedStyleOf(doc, element) ? 'main' : 'unset';
 }
 
-/** The style picture a painted piece follows without one of its own. Every piece a repaint can
- *  paint today is an interface piece, so the UI style leads and the main one stands in for it. */
-export const sharedStyleOf = (doc: Pick<RepaintDoc, 'main' | 'ui'>): string | null =>
-	doc.ui ?? doc.main;
+/** The style picture a painted piece follows without one of its own: the card style for a card or
+ *  a pack, the UI style for an interface piece, and the main one where that is not set. */
+export const sharedStyleOf = (
+	doc: Pick<RepaintDoc, 'main' | 'ui' | 'card'>,
+	element: Pick<RepaintElement, 'card'>,
+): string | null => (element.card ? doc.card : doc.ui) ?? doc.main;
 
 /** The style picture an element is painted in: its own, else the shared one. */
-export const pictureStyleOf = (doc: RepaintDoc, element: string): string | null =>
-	doc.elements[element]?.style ?? sharedStyleOf(doc);
+export const pictureStyleOf = (doc: RepaintDoc, element: RepaintElement): string | null =>
+	doc.elements[element.id]?.style ?? sharedStyleOf(doc, element);
 
 /** The font words are drawn with after the repaint, or null for the one they have. */
 export function fontOf(element: RepaintElement, doc: RepaintDoc): FontLook | null {
@@ -643,7 +706,8 @@ function ledOf(raw: unknown, styleOf: (v: unknown) => string | undefined): Repai
 	const source = isRecord(raw) ? raw : {};
 	const main = styleOf(source.main);
 	const ui = styleOf(source.ui);
-	return { ...(main ? { main } : {}), ...(ui ? { ui } : {}) };
+	const card = styleOf(source.card);
+	return { ...(main ? { main } : {}), ...(ui ? { ui } : {}), ...(card ? { card } : {}) };
 }
 
 /**
@@ -675,6 +739,7 @@ export function normalizeRepaintDoc(raw: unknown, styles: RepaintStyle[]): Repai
 		version: 1,
 		main: styleOf(source.main) ?? null,
 		ui: styleOf(source.ui) ?? null,
+		card: styleOf(source.card) ?? null,
 		led: ledOf(source.led, styleOf),
 		fonts: { big: normalizeLook(fonts.big), small: normalizeLook(fonts.small) },
 		styles,
