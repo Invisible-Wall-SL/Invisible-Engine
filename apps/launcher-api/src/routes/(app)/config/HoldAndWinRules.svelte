@@ -4,6 +4,7 @@
 		BOARD_END_TYPES,
 		COLLECTOR_ROLL_MAX_FACTOR,
 		COLLECTOR_ROLL_MIN_FACTOR,
+		DEFAULT_ENHANCEMENT_VALUES,
 		EXPANSION_RULES,
 		MAX_OPEN_STAGGER_MS,
 		HOLD_AND_WIN_SPECIALS,
@@ -47,6 +48,7 @@
 		setCollectorRoll,
 		setCollectorRollKind,
 		setEnhancements,
+		setEnhancementValues,
 		setOpenStagger,
 		setOpenStyle,
 		setRespinPlay,
@@ -407,6 +409,12 @@
 		grow.rowJackpots?.splice(i, 1);
 		if (!grow.rowJackpots?.length) delete grow.rowJackpots;
 	}
+
+	/** The two tables of a feature's Boost and Multiply values, as the panel lists them. */
+	const ENHANCEMENT_VALUE_TABLES = [
+		{ kind: 'boost', title: 'Boost adds', unit: '(× bet)', step: 0.5, integer: false },
+		{ kind: 'multiply', title: 'Multiply by', unit: '(×)', step: 1, integer: true },
+	] as const;
 
 	/** The factors a collector roll may multiply by. */
 	const ROLL_FACTORS = Array.from(
@@ -1309,6 +1317,43 @@
 				>
 			{/if}
 		</div>
+
+		<!-- Boost and Multiply values ------------------------------------------------------------>
+		{#if hw.enhancements}
+			<div class="panel">
+				<h3>Boost and Multiply values <em>what the dials roll through</em></h3>
+				<label
+					class="check"
+					title="What a Boost adds (× the total bet) and what a Multiply multiplies by (×2 to ×5). Every respin the Boost and Multiply dials roll through these values, and a miss, and stop on what the server dealt. The server owns every hit: these values are what the roll shows, and with their weights they pace the test server. Not listed, the dials roll through 1, 3, 6, 10 and ×2 to ×5 and the test server deals its own tables. The Scene Editor offers the Dial roll screen under Add to layout."
+					><input
+						type="checkbox"
+						checked={Boolean(hw.enhancementValues)}
+						onchange={(e) => setEnhancementValues(hw, e.currentTarget.checked)}
+					/><span>List the values</span></label
+				>
+				{#if hw.enhancementValues}
+					{@const dealt = hw.enhancementValues}
+					<div class="row">
+						{#each ENHANCEMENT_VALUE_TABLES as table (table.kind)}
+							{@const values = dealt[table.kind]}
+							<div>
+								<strong>{table.title}</strong>
+								{#if values}
+									{@render valueTable(values, table.unit, table.step, table.integer)}
+								{:else}
+									<button
+										class="small"
+										onclick={() =>
+											(dealt[table.kind] = structuredClone(DEFAULT_ENHANCEMENT_VALUES[table.kind]))}
+										>+ values</button
+									>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
 
 		<!-- Collector roll ---------------------------------------------------------------------->
 		<div class="panel">

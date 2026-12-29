@@ -663,6 +663,43 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 				],
 			},
 			{
+				type: 'respinEnhancementRollStart',
+				group: 'Hold and Win',
+				fields: [
+					{
+						key: 'kind',
+						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'scope',
+						kind: 'string',
+						required: false,
+					},
+				],
+			},
+			{
+				type: 'respinEnhancementRollStop',
+				group: 'Hold and Win',
+				fields: [
+					{
+						key: 'kind',
+						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'hit',
+						kind: 'boolean',
+						required: true,
+					},
+					{
+						key: 'scope',
+						kind: 'string',
+						required: false,
+					},
+				],
+			},
+			{
 				type: 'superBonusEnter',
 				group: 'Hold and Win',
 			},
@@ -2452,6 +2489,43 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 				],
 			},
 			{
+				type: 'respinEnhancementRollStart',
+				group: 'Hold and Win',
+				fields: [
+					{
+						key: 'kind',
+						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'scope',
+						kind: 'string',
+						required: false,
+					},
+				],
+			},
+			{
+				type: 'respinEnhancementRollStop',
+				group: 'Hold and Win',
+				fields: [
+					{
+						key: 'kind',
+						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'hit',
+						kind: 'boolean',
+						required: true,
+					},
+					{
+						key: 'scope',
+						kind: 'string',
+						required: false,
+					},
+				],
+			},
+			{
 				type: 'superBonusEnter',
 				group: 'Hold and Win',
 			},
@@ -4231,6 +4305,43 @@ export const EMITTER_VOCABULARIES: Record<string, EmitterVocabulary> = {
 					{
 						key: 'kind',
 						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'scope',
+						kind: 'string',
+						required: false,
+					},
+				],
+			},
+			{
+				type: 'respinEnhancementRollStart',
+				group: 'Hold and Win',
+				fields: [
+					{
+						key: 'kind',
+						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'scope',
+						kind: 'string',
+						required: false,
+					},
+				],
+			},
+			{
+				type: 'respinEnhancementRollStop',
+				group: 'Hold and Win',
+				fields: [
+					{
+						key: 'kind',
+						kind: 'object',
+						required: true,
+					},
+					{
+						key: 'hit',
+						kind: 'boolean',
 						required: true,
 					},
 					{

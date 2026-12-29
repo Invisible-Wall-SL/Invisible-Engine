@@ -26,7 +26,7 @@ const bundled = await esbuild.build({
 		contents: [
 			`export { getFullSceneSet, holdAndWinReferenceLayout, HOLD_AND_WIN_BOARD, HOLD_AND_WIN_HOTFIRE_BOARD, addOnSceneIds, mergeMissingScreens } from '../src/lib/referenceLayouts/index.ts';`,
 			`export { getTemplate } from '../src/lib/templates/index.ts';`,
-			`export { BUILTIN_COMPONENTS, CELL_TILE_SIZE, COLLECTOR_ROLL_DEFAULTS, LOCKED_PLATE_INSET, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
+			`export { BUILTIN_COMPONENTS, CELL_TILE_SIZE, COLLECTOR_ROLL_DEFAULTS, DIAL_ROLL_DEFAULTS, LOCKED_PLATE_INSET, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
 			`export { BUILTIN_LIBRARY_COMPONENTS } from '../src/lib/builtinLibrary.ts';`,
 			`export { isComponentMounted, sceneMountKey, trackComponentMount } from '../src/lib/mountedComponents.ts';`,
 			`export { reserveExpandingBoard, expandingBoardReserved, expandingBoardLiftRows } from '../src/lib/referenceLayouts/holdAndWin.ts';`,
@@ -173,6 +173,7 @@ const enhanced = mod.getFullSceneSet('holdAndWin', { enhancements: true });
 const enhancedById = new Map(enhanced.scenes.map((scene) => [scene.id, scene]));
 const ENHANCEMENT_SCREENS = [
 	'enhancements',
+	'dialRoll',
 	'enhancementsBanner',
 	'superBonusBanner',
 	'featureTopUpBanner',
@@ -294,11 +295,13 @@ assert(
 		'the two dials stay centred where the four were',
 	);
 	assert(
-		rolled.scenes.length === enhanced.scenes.length + 1 &&
+		rolled.scenes.length === enhanced.scenes.length &&
+			!rolledById.has('dialRoll') &&
 			JSON.stringify(
 				rolled.scenes.filter((s) => !['collectorRoll', 'enhancements'].includes(s.id)),
-			) === JSON.stringify(enhanced.scenes.filter((s) => s.id !== 'enhancements')),
-		'the collectorRoll option changes only its own screen and the dials',
+			) ===
+				JSON.stringify(enhanced.scenes.filter((s) => !['dialRoll', 'enhancements'].includes(s.id))),
+		'the collectorRoll option swaps the Dial roll screen for its own and changes the dials',
 	);
 	const rollDef = mod.BUILTIN_COMPONENTS.find((d) => d.id === 'collectorRoll');
 	assert(
@@ -318,6 +321,46 @@ assert(
 			mod.missingHoldAndWinScreens(rolled.scenes, enhanced.scenes, ['collectorRoll']).length === 0,
 		'the game mounts the Collector roll screen itself, and Add to layout offers it until deleted',
 	);
+	// The dials' roll (docs/design/hold-and-win-enhancements.md §7): with enhancements the set places
+	// one Dial Roll on its own mode screen; the dials themselves are the nodes they were.
+	const dialRoll = enhancedById.get('dialRoll');
+	assert(
+		dialRoll?.role === 'mode' && dialRoll.modeId === 'holdAndWin',
+		'the Dial roll screen is a holdAndWin mode screen',
+	);
+	assert(
+		JSON.stringify(instancesIn(dialRoll).map((n) => [n.componentId, n.params])) ===
+			'[["dialRoll",{}]]',
+		'the Dial roll screen places one Dial Roll, in its shipped look',
+	);
+	assert(
+		!doc.scenes.some((scene) => scene.id === 'dialRoll') &&
+			!JSON.stringify(doc).includes('dialRoll'),
+		'no Dial roll screen or component without the enhancements option',
+	);
+	const dialRollDef = mod.BUILTIN_COMPONENTS.find((d) => d.id === 'dialRoll');
+	assert(
+		dialRollDef?.capability === 'holdAndWin' &&
+			dialRollDef.root.children[0].bind.component === 'DialRollPart' &&
+			JSON.stringify(dialRollDef.params.map((p) => p.key).sort()) ===
+				JSON.stringify(Object.keys(mod.DIAL_ROLL_DEFAULTS).sort()) &&
+			dialRollDef.params.every((p) => p.default === mod.DIAL_ROLL_DEFAULTS[p.key]) &&
+			mod.DIAL_ROLL_DEFAULTS.missText === 'X',
+		'the Dial Roll is a Hold and Win component whose params are its look; its miss stop is an X',
+	);
+	{
+		// An existing collector + enhancements layout: every screen but the new one.
+		const before = enhanced.scenes.filter((scene) => scene.id !== 'dialRoll');
+		assert(
+			mod.STAMP_PLACER_SCREENS.includes('dialRoll') &&
+				mod
+					.missingHoldAndWinScreens(enhanced.scenes, before, [])
+					.map((scene) => scene.id)
+					.join() === 'dialRoll' &&
+				mod.missingHoldAndWinScreens(enhanced.scenes, before, ['dialRoll']).length === 0,
+			'the game mounts the Dial roll screen itself, and Add to layout offers it until deleted',
+		);
+	}
 	// Each dial is the coded one drawn exactly: a group per state, shown while its state value is
 	// that state's index, with the coded plate and label, and on a miss the red X.
 	for (const dial of dials) {
@@ -567,6 +610,7 @@ const GATED = [
 	'lineOverlay',
 	'enhancementDial',
 	'collectorRoll',
+	'dialRoll',
 	'flightLabel',
 	'lineMultiples',
 	'lineMultiple',

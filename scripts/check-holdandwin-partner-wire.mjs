@@ -29,6 +29,7 @@ import { createServer, request } from 'node:http';
 import {
 	createMockRgs,
 	DEFAULT_COLLECTOR_ROLL,
+	DEFAULT_ENHANCEMENT_VALUES,
 	ENHANCEMENT_BITS,
 	flagsOf,
 	FORCE_FIVE_BITS,
@@ -987,6 +988,53 @@ check(
 		refused.error,
 	);
 	await plain.close();
+}
+
+// Mock pacing a Game Config sets: what Boost adds and Multiply multiplies by, in the bonus and in
+// Force 5. Every total is re-derived as ever; with no table the tables are the mock's own.
+{
+	const valued = { pacing: { enhancementValues: DEFAULT_ENHANCEMENT_VALUES } };
+	const v1 = await digest('partner-values', ROLL_ROUNDS, valued);
+	pass(`${ROLL_ROUNDS} seeded rounds with Game Config enhancement values re-derived`);
+	check(
+		v1 === (await digest('partner-values', ROLL_ROUNDS, valued)),
+		'one seed deals one valued game',
+	);
+	const srv = await boot({ seed: 'partner-value-forces', ...valued });
+	await configured(srv, 'vf');
+	const base = G.gameCost * 4;
+	const boosts = new Set();
+	const factors = new Set();
+	for (const spec of [
+		'enhancements:01010,boostHit,multiplyHit',
+		'enhancements:01010,boostHit,multiplyHit',
+		'superBonus,boostHit,multiplyHit',
+		'superBonus,boostHit,multiplyHit',
+	]) {
+		const r = await playRound(srv, 'vf', 0, 4, `force:${spec}`, `force:${spec}`);
+		for (const answer of r.answers) {
+			for (const hit of ctxs(answer?.events ?? [], 'boost')
+				.filter(Array.isArray)
+				.flat())
+				boosts.add(hit.boost / base);
+			for (const hit of ctxs(answer?.events ?? [], 'multiplier')
+				.filter(Array.isArray)
+				.flat())
+				factors.add(hit.multiplier);
+		}
+	}
+	const listed = (kind) => DEFAULT_ENHANCEMENT_VALUES[kind].map((v) => v.value);
+	check(
+		boosts.size > 0 && [...boosts].every((v) => listed('boost').includes(v)),
+		'every Boost adds a value of the table (× the base bet), Force 5 included',
+		JSON.stringify([...boosts]),
+	);
+	check(
+		factors.size > 0 && [...factors].every((v) => listed('multiply').includes(v)),
+		'every Multiply is a factor of the table, Force 5 included',
+		JSON.stringify([...factors]),
+	);
+	await srv.close();
 }
 
 // Forced beats.

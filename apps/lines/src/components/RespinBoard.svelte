@@ -34,7 +34,10 @@
 	 * A collector bonus's enhancements (Phase 14b), each scoped by its enhancement: `enhancementOn` as
 	 * a drawn one's dial lights at entry, `respinEnhancementHit` as a boost or multiply hits landing
 	 * coins (each beam's landing is a `flightArrive` with flight `enhancementBeam`),
-	 * `respinEnhancementMiss` as one misses; `superBonusEnter` as the super bonus opens.
+	 * `respinEnhancementMiss` as one misses; `superBonusEnter` as the super bonus opens. A dial that
+	 * rolls (a placed Dial Roll): `respinEnhancementRollStart` as its strip starts with a respin and
+	 * `respinEnhancementRollStop` as it rests on that respin's hit or miss, just before the hit or
+	 * miss itself.
 	 *
 	 * A collector roll: `collectorRollStart` as the text reels over the collectors start spinning with
 	 * a respin, and `collectorRollStop` as each one rests on what the server dealt it (`kind` `none`,
@@ -95,6 +98,13 @@
 				scope?: string;
 		  }
 		| { type: 'respinEnhancementMiss'; kind: 'boost' | 'multiply'; scope?: string }
+		| { type: 'respinEnhancementRollStart'; kind: 'boost' | 'multiply'; scope?: string }
+		| {
+				type: 'respinEnhancementRollStop';
+				kind: 'boost' | 'multiply';
+				hit: boolean;
+				scope?: string;
+		  }
 		| { type: 'superBonusEnter' }
 		| { type: 'collectorRollStart'; cells: Position[] }
 		| {

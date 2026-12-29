@@ -4,7 +4,9 @@
 	import { enhancementDialAnchor, ENHANCEMENT_DIAL_COMPONENT } from 'engine-layout';
 	import { getComponentParams, trackComponentMount } from 'engine-layout/svelte';
 
+	import DialRollFace from './DialRollFace.svelte';
 	import EnhancementDialArt from './EnhancementDialArt.svelte';
+	import { isDialRollKind } from '../game/dialRoll.svelte';
 	import {
 		createDialPulse,
 		isEnhancementDial,
@@ -20,7 +22,8 @@
 	 * coded dial. Placed straight on a screen (a node bound to this part, as the Hold and Win
 	 * template's dials are), its own `kind` and `pulseScale` props stand in for the instance's params.
 	 * Wherever it is placed, it registers the dial's anchor (a hit's beam leaves from it) and counts the
-	 * instance in, so the coded dials row steps aside.
+	 * instance in, so the coded dials row steps aside. A Boost or Multiply dial also carries its
+	 * rolling face (`DialRollFace`), drawn over its art while a placed Dial Roll rolls it.
 	 */
 	const {
 		skin,
@@ -46,11 +49,14 @@
 	);
 </script>
 
-{#if skin}
-	<Container scale={pulse.current}>
+<Container scale={pulse.current}>
+	{#if skin}
 		<Anchor name={enhancementDialAnchor(kind)} />
 		{@render skin()}
-	</Container>
-{:else}
-	<EnhancementDialArt {kind} scale={pulse.current} />
-{/if}
+	{:else}
+		<EnhancementDialArt {kind} />
+	{/if}
+	{#if isDialRollKind(kind)}
+		<DialRollFace {kind} />
+	{/if}
+</Container>

@@ -1310,22 +1310,24 @@ await check("the Scene Editor's full set never puts back what the template left 
 		const dials = (scene('enhancements')?.nodes ?? []).filter(
 			(n) => n.bind?.component === 'EnhancementDialPart',
 		);
-		// The template rolls over its collectors (2026-12-28), which replaces Boost and Multiply.
 		same(
 			dials.map((n) => n.bind?.props?.kind),
-			['extraRow', 'extraRespins'],
-			'a dial for Expand and one for Respin, drawn as the coded dials, in the base game too',
+			['extraRow', 'boost', 'multiply', 'extraRespins'],
+			'one dial per enhancement, Expand to Respin, drawn as the coded dials, in the base game too',
 		);
-		const roll = scene('collectorRoll');
+		// The Boost and Multiply dials roll their faces every respin (2026-12-28): one Dial Roll on its
+		// own screen. The collector roll is off by default: no table, no screen.
+		const roll = scene('dialRoll');
 		same(
 			[
 				roll?.role,
 				roll?.modeId,
 				roll?.nodes.map((n) => n.kind === 'componentInstance' && n.componentId),
 			],
-			['mode', 'holdAndWin', ['collectorRoll']],
-			'the Collector roll screen places one Collector Roll',
+			['mode', 'holdAndWin', ['dialRoll']],
+			'the Dial roll screen places one Dial Roll',
 		);
+		same(scene('collectorRoll'), undefined, 'no Collector roll screen by default');
 		const total = scene('enhancements')?.nodes.find(
 			(n) => n.kind === 'componentInstance' && n.params?.source === 'collectorsTotal',
 		);
@@ -1419,7 +1421,11 @@ await check("the Scene Editor's full set never puts back what the template left 
 		assert(mode, 'no respin mode');
 		modeOf(marked, mode.id)!.holdAndWin!.enhancements = true;
 		const { screens, banners } = offers(plain.layout, normalize(marked));
-		same(screens, ['enhancements'], '"Add missing screens" offers');
+		same(
+			screens,
+			['dialRoll', 'enhancements'],
+			'"Add missing screens" offers the dials and their roll',
+		);
 		assert(banners.includes('superBonusBanner'), 'the super bonus popup is not offered');
 		assert(
 			!sceneSetOptionsFor('lines', normalize(marked)).enhancements,

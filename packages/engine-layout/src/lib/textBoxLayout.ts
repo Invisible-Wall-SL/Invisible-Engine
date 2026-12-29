@@ -58,7 +58,9 @@ export function alignToAnchorX(align: TextStyle['align']): number | undefined {
 
 /** Vertical alignment expressed as a text ANCHOR y (top ⇒ 0, middle ⇒ 0.5, bottom ⇒ 1). Unset
  * ⇒ undefined (keep the node's own anchor). The vertical sibling of {@link alignToAnchorX}. */
-export function verticalAlignToAnchorY(verticalAlign: TextStyle['verticalAlign']): number | undefined {
+export function verticalAlignToAnchorY(
+	verticalAlign: TextStyle['verticalAlign'],
+): number | undefined {
 	switch (verticalAlign) {
 		case 'top':
 			return 0;
