@@ -14,6 +14,8 @@
 		BOARD_COLOR_HEX,
 		BOARD_IMAGE_BYTES_MAX,
 		BOARD_ITEMS_MAX,
+		BOARD_LOOKS,
+		BOARD_LOOK_WORDS,
 		BOARD_NAME_MAX,
 		BOARD_SIZE_MIN,
 		BOARD_TEXT_MAX,
@@ -31,6 +33,7 @@
 		type BoardImage,
 		type BoardImageExt,
 		type BoardItem,
+		type BoardLook,
 		type BoardSection,
 		type BoardView,
 	} from '$lib/board/boardDoc';
@@ -506,6 +509,15 @@
 		commit(burst ? `${item.id}:${Object.keys(change).join()}` : undefined);
 	}
 
+	/** A look in the narrow Sections list; its full name is the chip's tooltip. */
+	const LOOK_SHORT: Record<BoardLook, string> = { main: 'Overall', ui: 'UI', card: 'Cards' };
+
+	function setLook(section: BoardSection, value: string) {
+		if (BOARD_LOOKS.includes(value as BoardLook)) section.look = value as BoardLook;
+		else delete section.look;
+		commit();
+	}
+
 	function bringToFront() {
 		let z = topZ();
 		for (const item of pickedItems) item.z = z++;
@@ -810,6 +822,11 @@
 								>
 									<i style:background={BOARD_COLOR_HEX[section.color]}></i>
 									<span>{section.title || 'Untitled'}</span>
+									{#if section.look}
+										<b class="look" title="Repaint uses it as: {BOARD_LOOK_WORDS[section.look]}">
+											{LOOK_SHORT[section.look]}
+										</b>
+									{/if}
 									<small>{heldBy(section).length}</small>
 								</button>
 							</li>
@@ -950,6 +967,9 @@
 								<!-- svelte-ignore a11y_no_static_element_interactions -->
 								<span class="title" ondblclick={() => (editing = section.id)}>
 									{section.title || 'Untitled'}
+									{#if section.look}
+										<b class="look">Repaint · {BOARD_LOOK_WORDS[section.look]}</b>
+									{/if}
 								</span>
 							{/if}
 							{#if one?.id === section.id}
@@ -1107,6 +1127,27 @@
 								maxlength={BOARD_NAME_MAX}
 								oninput={(e) => patch(item, { title: e.currentTarget.value }, true)}
 							/>
+						</label>
+						<label class="field">
+							<span>
+								Repaint uses it as
+								<InfoTip alignEnd>
+									Marks this section's pictures as a guide for Director's Repaint tab, which then
+									offers to bring them in. Overall look is the game's main style, UI and buttons is
+									what its buttons, panels and frames follow, and Card look is kept for its cards.
+									Where some pictures are Approved, only those are used, and the one nearest the
+									section's top-left corner leads.
+								</InfoTip>
+							</span>
+							<select
+								value={item.look ?? ''}
+								onchange={(e) => setLook(item, e.currentTarget.value)}
+							>
+								<option value="">Not used</option>
+								{#each BOARD_LOOKS as look (look)}
+									<option value={look}>{BOARD_LOOK_WORDS[look]}</option>
+								{/each}
+							</select>
 						</label>
 					{:else}
 						<label class="field">
@@ -1318,6 +1359,7 @@
 		color: #8b8b98;
 	}
 	.field input,
+	.field select,
 	.field textarea {
 		display: block;
 		box-sizing: border-box;
@@ -1422,6 +1464,24 @@
 		font-size: calc(15px / var(--z));
 		line-height: 1.3;
 		color: var(--c);
+	}
+	.section .title .look {
+		margin-left: calc(6px / var(--z));
+		padding: 0 calc(6px / var(--z));
+		border-radius: calc(8px / var(--z));
+		font-size: calc(11px / var(--z));
+		font-weight: 600;
+		color: #14141b;
+		background: var(--c);
+	}
+	.name .look {
+		flex: none;
+		padding: 0 6px;
+		border-radius: 8px;
+		font-size: 10px;
+		font-weight: 600;
+		color: #f5b95c;
+		border: 1px solid #f5b95c66;
 	}
 	.section input.title {
 		width: 100%;

@@ -15,6 +15,27 @@ with a new one. Use this format:
 
 ---
 
+## 2026-12-29 · Repaint · The concept board's sections guide a repaint
+- Did: the owner asked to mark sections of the Pack Lab board (UI button, overall look, card look) so
+  Repaint picks them up. A board section now has **Repaint uses it as** (Overall look, UI and
+  buttons, Card look). The Repaint tab lists the marked sections of the game's board and **Bring in**
+  copies their pictures in as style pictures after one ownership tick. A repaint gained a **UI
+  style** between an element's own style and the main one; bringing in sets the main and UI styles to
+  each look's leading picture and leaves a style chosen by hand alone.
+- Files: `apps/launcher-api/src/lib/board/boardDoc.ts`, `src/lib/{repaint,repaintBoard}.ts`,
+  `src/lib/server/director/{repaint,repaintBoard,repaintPaint}.ts`,
+  `src/routes/api/director/repaint/board/+server.ts`, `src/routes/(app)/board/+page.svelte`,
+  `src/routes/(app)/director/repaint/{+page.server.ts,+page.svelte}`,
+  `scripts/check-{concept-board,director-repaint}.ts`, `docs/tools/{concept-board,director}.md`,
+  ADR-0016 "As built (concept board)".
+- Branch / PR: `claude/project-thread-il6d9i`.
+- Tests: `check:concept-board`, `check:director-repaint`, `check:director-repaint-paint`,
+  `check:svelte --only apps/launcher-api`; both pages driven in headless Chromium over a stand-in
+  API. Not run against real R2, and nothing was painted from a board picture.
+- Decisions: Card look is offered though a repaint can't paint cards yet (ADR-0016 §4); its pictures
+  only come in.
+- Next: try it on the deployed launcher with the Pack Lab board; cards in a repaint, if wanted.
+
 ## 2026-12-29 · Pipeline change · Approve all changed screens at once
 - Did: the owner faced 274 changed screens on one change that moves the currency symbol in every game
   on purpose, with one Approve per screen. **Approve all `<n>`** now approves every screen still
