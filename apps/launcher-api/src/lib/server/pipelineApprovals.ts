@@ -45,26 +45,33 @@ export async function getApprovers(userIds: string[]): Promise<Map<string, Appro
 }
 
 /**
- * Record an approval. One row per diff per approver: the same approver's second click returns
- * their first row unchanged, while another approver adds a row of their own.
+ * Record approvals on one head by one approver, in the order given. One row per diff per approver:
+ * the same approver's second click returns their first row unchanged, while another approver adds a
+ * row of their own. One statement, so a set lands whole or not at all.
  */
-export async function recordApproval(input: NewApproval): Promise<PipelineApproval> {
+export async function recordApprovals(inputs: NewApproval[]): Promise<PipelineApproval[]> {
+	if (!inputs.length) return [];
 	const db = getDb();
-	const [inserted] = await db
+	await db
 		.insert(pipelineApprovals)
-		.values(input)
-		.onConflictDoNothing({ target: [pipelineApprovals.diffId, pipelineApprovals.approverId] })
-		.returning();
-	if (inserted) return inserted;
-	const [existing] = await db
+		.values(inputs)
+		.onConflictDoNothing({ target: [pipelineApprovals.diffId, pipelineApprovals.approverId] });
+	const rows = await db
 		.select()
 		.from(pipelineApprovals)
 		.where(
 			and(
-				eq(pipelineApprovals.diffId, input.diffId),
-				eq(pipelineApprovals.approverId, input.approverId),
+				inArray(
+					pipelineApprovals.diffId,
+					inputs.map((i) => i.diffId),
+				),
+				eq(pipelineApprovals.approverId, inputs[0].approverId),
 			),
 		);
-	if (!existing) throw new Error(`approval of ${input.diffId} vanished between insert and read`);
-	return existing;
+	const byDiff = new Map(rows.map((r) => [r.diffId, r]));
+	return inputs.map(({ diffId }) => {
+		const row = byDiff.get(diffId);
+		if (!row) throw new Error(`approval of ${diffId} vanished between insert and read`);
+		return row;
+	});
 }

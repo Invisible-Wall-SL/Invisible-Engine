@@ -21,6 +21,7 @@
 		apiErrorText,
 		approvalBlocker,
 		approvalState,
+		approveAllMessage,
 		blockedReason,
 		changePill,
 		check1Summary,
@@ -120,6 +121,7 @@
 	const visibleFiles = $derived(showAllFiles ? detail.files : detail.files.slice(0, FILES_SHOWN));
 	const open = $derived(detail.state === 'open');
 	const canApprove = $derived(canMerge && open && harness.unapprovable === null);
+	const unapproved = $derived(harness.diffs.filter((d) => !d.approval));
 	const prUrl = $derived(safeHref(detail.url));
 	const diffUrl = $derived(safeHref(detail.diffUrl));
 	const runUrl = $derived(safeHref(harness.run?.url));
@@ -213,11 +215,11 @@
 	const groupWord = (state: string): string =>
 		state === 'fail' ? 'failed' : state === 'pending' ? 'running' : state;
 
-	async function postApproval(diffId: string, note: string | null): Promise<ApproveResult> {
+	async function postApprovals(diffIds: string[], note: string | null): Promise<ApproveResult> {
 		const res = await fetch(`/api/pipeline/changes/${detail.number}/approvals`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(note ? { diffId, note } : { diffId }),
+			body: JSON.stringify(note ? { diffIds, note } : { diffIds }),
 		});
 		const body: unknown = await res.json().catch(() => null);
 		if (!res.ok) throw new Error(apiErrorText(res.status, body));
@@ -238,6 +240,43 @@
 		}
 	}
 
+	function keep(result: ApproveResult): void {
+		approvedHere = {
+			...approvedHere,
+			...Object.fromEntries(result.approvals.map((a) => [a.diffId, a])),
+		};
+		report(result);
+	}
+
+	async function approveAll(): Promise<void> {
+		if (busy) return;
+		// The ids the dialog counts are the ones sent: a refresh while it is open must not add a
+		// screen, or a newer head's, to a confirmation given for these.
+		const waiting = unapproved;
+		const { number, headSha } = detail;
+		const note = await askText({
+			title: `Approve ${waiting.length} changed screens`,
+			message: approveAllMessage({ number, headSha }, waiting),
+			label: 'Note (optional)',
+			placeholder: 'Why the differences are intended',
+			allowEmpty: true,
+			confirmLabel: 'Approve all',
+		});
+		if (note === null) return;
+		busy = 'approve-all';
+		notice = null;
+		failures = { ...failures, all: '' };
+		try {
+			const ids = waiting.map((d) => d.id);
+			keep(await postApprovals(ids, note.trim() || null));
+			await reread();
+		} catch (err) {
+			failures = { ...failures, all: err instanceof Error ? err.message : String(err) };
+		} finally {
+			busy = null;
+		}
+	}
+
 	async function approve(diffId: string, game: string, screen: string): Promise<void> {
 		if (busy) return;
 		const note = await askText({
@@ -253,9 +292,7 @@
 		notice = null;
 		failures = { ...failures, [diffId]: '' };
 		try {
-			const result = await postApproval(diffId, note.trim() || null);
-			approvedHere = { ...approvedHere, [diffId]: result.approval };
-			report(result);
+			keep(await postApprovals([diffId], note.trim() || null));
 			await reread();
 		} catch (err) {
 			failures = { ...failures, [diffId]: err instanceof Error ? err.message : String(err) };
@@ -448,7 +485,7 @@
 		notice = null;
 		failures = { ...failures, repost: '' };
 		try {
-			report(await postApproval(first.id, null));
+			report(await postApprovals([first.id], null));
 			await reread();
 		} catch (err) {
 			failures = { ...failures, repost: err instanceof Error ? err.message : String(err) };
@@ -793,7 +830,15 @@
 
 		{#if harness.diffs.length}
 			<div class="changed">
-				<span class="label">Changed screens · {harness.diffs.length}</span>
+				<div class="changed-head">
+					<span class="label">Changed screens · {harness.diffs.length}</span>
+					{#if canApprove && unapproved.length > 1}
+						<button type="button" class="btn primary" disabled={busy !== null} onclick={approveAll}>
+							{busy === 'approve-all' ? 'Approving…' : `Approve all ${unapproved.length}`}
+						</button>
+					{/if}
+				</div>
+				{#if failures.all}<p class="err" role="alert">{failures.all}</p>{/if}
 
 				{#if approvals === 'complete'}
 					<div class="callout green" role="status">
@@ -1402,8 +1447,16 @@
 		padding-top: 4px;
 		border-top: 1px solid #1d1d24;
 	}
+	.changed-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding-top: 10px;
+	}
 	.changed .label {
-		padding: 10px 0 0;
+		padding: 0;
 	}
 	.changed .callout {
 		margin: 0;

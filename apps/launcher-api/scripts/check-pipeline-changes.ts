@@ -1886,22 +1886,23 @@ pull(36, 'engine: a size too large', { sha: sha(36) });
 
 // ── Replaced boundaries ───────────────────────────────────────────────────────
 const approvals: PipelineApproval[] = [];
+function recordOne(input: Omit<PipelineApproval, 'id' | 'at'>): PipelineApproval {
+	const existing = approvals.find(
+		(a) => a.diffId === input.diffId && a.approverId === input.approverId,
+	);
+	if (existing) return existing;
+	const row: PipelineApproval = {
+		id: `ap-${approvals.length + 1}`,
+		at: new Date(Date.now() + approvals.length),
+		...input,
+	};
+	approvals.push(row);
+	return row;
+}
 fake('lib/server/pipelineApprovals.ts', {
 	listApprovals: async (headSha: string) =>
 		approvals.filter((a) => a.headSha === headSha).sort((a, b) => +b.at - +a.at),
-	recordApproval: async (input: Omit<PipelineApproval, 'id' | 'at'>) => {
-		const existing = approvals.find(
-			(a) => a.diffId === input.diffId && a.approverId === input.approverId,
-		);
-		if (existing) return existing;
-		const row: PipelineApproval = {
-			id: `ap-${approvals.length + 1}`,
-			at: new Date(Date.now() + approvals.length),
-			...input,
-		};
-		approvals.push(row);
-		return row;
-	},
+	recordApprovals: async (inputs: Omit<PipelineApproval, 'id' | 'at'>[]) => inputs.map(recordOne),
 	getApprovers: async (userIds: string[]) =>
 		new Map(userIds.flatMap((id) => (accounts.has(id) ? [[id, accounts.get(id)]] : []))),
 });
@@ -3665,7 +3666,7 @@ check('nothing posted so far', gh.posts, []);
 	);
 	check(
 		'…with the approver snapshot and the trimmed note',
-		[(res.body.approval as Json).approver, (res.body.approval as Json).note],
+		[(res.body.approvals as Json[])[0].approver, (res.body.approvals as Json[])[0].note],
 		['Gualtiero', 'Intended: the new padding.'],
 	);
 	check('no status posted while a diff is unapproved', gh.posts.length, 0);
@@ -3717,7 +3718,7 @@ check('nothing posted so far', gh.posts, []);
 		[res.status, res.body.approved, res.body.statusPosted],
 		[200, 2, false],
 	);
-	check('…the first approval kept', (res.body.approval as Json).id, 'ap-1');
+	check('…the first approval kept', (res.body.approvals as Json[])[0].id, 'ap-1');
 	check('…and no second post', gh.posts.length, 1);
 	check('…nor a second row', approvals.length, 2);
 }
@@ -3807,7 +3808,7 @@ check(
 	});
 	check(
 		'a second approver of an approved diff adds an approval of their own',
-		[res.status, (res.body.approval as Json).approver, res.body.approved],
+		[res.status, (res.body.approvals as Json[])[0].approver, res.body.approved],
 		[200, 'tester', 1],
 	);
 }
@@ -3841,6 +3842,79 @@ check(
 		[1, sha(23), 'All 2 changed screens approved by Gualtiero, tester'],
 	);
 }
+// ── Approve all: many screens in one call ────────────────────────────────────
+{
+	const report900 = report(sha(900), [
+		{ key: 'bookofborut', name: 'Book of Borut', looks: 'changed', changed: ['win', 'bigwin'] },
+		{ key: 'hotfruits', name: 'HotFruits', looks: 'changed', changed: ['win', 'bigwin'] },
+	]);
+	head(sha(900), GREEN, {
+		state: 'failure',
+		description: (report900.summary as { line: string }).line,
+	});
+	artifact(sha(900), report900);
+	pull(900, 'engine: four screens change', { sha: sha(900) });
+	const ids = (report900.summary as { changedScreens: string[] }).changedScreens;
+	const posts = gh.posts.length;
+	const rowsOf900 = () => approvals.filter((a) => a.headSha === sha(900));
+	check('four screens changed', ids.length, 4);
+	check(
+		'approving all without pipelineMerge is a 403',
+		(await approve(ARTIST, '900', { diffIds: ids })).status,
+		403,
+	);
+	for (const [what, diffIds, status] of [
+		['an empty list', [], 400],
+		['a list that is not one', 'all', 400],
+		['a list with a malformed id', [ids[0], 'win'], 400],
+		['a list with a non-string', [ids[0], 7], 400],
+		['a list of two heads', [ids[0], DIFF_14[0]], 400],
+		['a list of another head', [DIFF_14[0]], 409],
+		['a list with an unknown screen', [...ids, `${sha(900)}:bookofborut:nope:abcd`], 404],
+	] as const) {
+		check(`${what} is a ${status}`, (await approve(ADMIN, '900', { diffIds })).status, status);
+	}
+	check('…and none of them recorded anything', rowsOf900().length, 0);
+	await approve(TESTER, '900', { diffId: ids[1], note: 'Seen.' });
+	const d = (await detail(ADMIN, '900')).body as unknown as {
+		number: number;
+		headSha: string;
+		harness: { diffs: { id: string; game: string; approval: unknown }[] };
+	};
+	const waiting = d.harness.diffs.filter((x) => !x.approval);
+	check(
+		'the dialog counts only the screens still waiting, by game',
+		view.approveAllMessage(d, waiting).split('\n')[0],
+		`#900 at ${sha(900).slice(0, 7)}: 3 screens of 2 games.`,
+	);
+	const res = await approve(ADMIN, '900', {
+		diffIds: [...waiting.map((x) => x.id), waiting[0].id],
+		note: ' The symbol moved. ',
+	});
+	check(
+		'approving the rest at once completes the set',
+		[res.status, res.body.approved, res.body.of, res.body.statusPosted],
+		[200, 4, 4, true],
+	);
+	check(
+		'…one approval per screen, a repeated id once, each with the note',
+		(res.body.approvals as Json[]).map((a) => [a.diffId, a.approver, a.note]),
+		waiting.map((x) => [x.id, 'Gualtiero', 'The symbol moved.']),
+	);
+	check('…and one row per screen, the earlier approval kept', rowsOf900().length, 4);
+	check(
+		'…with exactly one success posted, on the head, naming both',
+		[gh.posts.length - posts, gh.posts[posts].sha, gh.posts[posts].body.description],
+		[
+			1,
+			sha(900),
+			`All 4 changed screens approved by ${[...new Set(ids.map((id) => (id === ids[1] ? 'tester' : 'Gualtiero')))].join(', ')}`,
+		],
+	);
+	gh.pulls.delete(900);
+	changes.forgetChanges();
+}
+
 // ── What an approval must refuse, whatever the report says ───────────────────
 check(
 	'a fork refuses an approval',
@@ -4133,13 +4207,13 @@ check(
 	);
 	check(
 		'…without the approve hint when an approval cannot clear it',
-		d18.includes('Approve each'),
+		d18.includes('Approve the changed'),
 		false,
 	);
 	check(
 		'a difference an approval can clear says so',
 		view.blockedSentence(await detailOf('34')),
-		'Breaks Book of Borut: 1 of 12 screens look different (win). Approve each changed screen below, or push a fix.',
+		'Breaks Book of Borut: 1 of 12 screens look different (win). Approve the changed screens below, one by one or all at once, or push a fix.',
 	);
 	check(
 		'a harness failure with no readable report falls back to the status line',
