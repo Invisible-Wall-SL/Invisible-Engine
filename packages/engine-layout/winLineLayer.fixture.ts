@@ -97,5 +97,6 @@ is(
 );
 is('another', removeSceneAroundWinLines(afterHud, 0), 'fore basegame hud * buy');
 
-console.log(failures === 0 ? '\nwinLineLayer.fixture: all ok' : `\n${failures} FAILED`);
-process.exit(failures === 0 ? 0 : 1);
+// A throw exits non-zero without Node's types, which this package does not carry.
+if (failures) throw new Error(`${failures} win line layer check(s) failed`);
+console.log('\nwinLineLayer.fixture: all ok');
