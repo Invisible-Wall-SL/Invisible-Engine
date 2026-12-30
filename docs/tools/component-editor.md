@@ -135,6 +135,19 @@ With a component open, the layout switches to the familiar three-pane editor:
   - **Outline** — the open component's node tree; click to select (shift/⌘/ctrl-click
     to multi-select), and rename a node's outline label.
   - **Browse** — the screens and every component, to jump to another.
+
+  **Finding a component.** Every component list (Library, Browse, the components home and the
+  Screens side's two lists) has the same bar on top once it holds 8 or more:
+  - **Find a component** — type any words of the name, in any order; case, accents and dashes do
+    not matter ("free spin" finds "Free-Spin Counter"). **Esc** empties the box.
+  - **A–Z** — lit = sorted by name; click it for the order the library lists them in. The choice is
+    shared by every list and kept between visits.
+  - **UI / Overlay / Scenery** — show one category; **This project** — only the components this
+    project made or copied. Each shows how many it holds.
+  - **Clear** — back to the whole list.
+
+  In the Library tab a row's tag is its category.
+
 - **Centre** is the canvas: a fixed standard design frame around just this
   component. Drag, transform, and arrange nodes exactly as on a screen.
   **Rulers** (canvas toolbar → **View ▾**) and guides work as on a screen (see the Scene Editor guide's "Rulers and
