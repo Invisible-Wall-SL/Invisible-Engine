@@ -122,7 +122,13 @@
 		editJsonOf,
 		withManagedFields,
 	} from '$lib/editor/componentDraftHistory';
-	import { effectiveHiddenIds, lockedInTree, moveNode, type DropZone } from '$lib/editor/hierarchy';
+	import {
+		effectiveHiddenIds,
+		lockedInTree,
+		moveNode,
+		slotHostRigOf,
+		type DropZone,
+	} from '$lib/editor/hierarchy';
 	import {
 		canEnterNested,
 		etagAdoption,
@@ -3531,6 +3537,9 @@
 						{pickSheets}
 						componentParams={componentDraft.params ?? []}
 						componentRoot={componentDraft.root}
+						slotHostRig={selectedNode
+							? slotHostRigOf(componentDraft.root.children, selectedNode.id)
+							: null}
 						componentSignals={draftSignals}
 						componentInputs={draftInputs}
 						onAddInput={addComponentInput}

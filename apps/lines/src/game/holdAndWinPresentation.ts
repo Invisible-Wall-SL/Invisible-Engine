@@ -17,7 +17,7 @@ import {
 	type RawSymbol,
 	type SymbolState,
 } from 'engine-game';
-import { enhancementDialAnchor, RESPIN_COUNTER_ANCHOR } from 'engine-layout';
+import { DIAL_ROLL_KINDS, enhancementDialAnchor, RESPIN_COUNTER_ANCHOR } from 'engine-layout';
 import { holdAndWinIsOverlayBonus, symbolHoldAndWinRoles } from 'game-config';
 import { showMessage, stateBet } from 'state-shared';
 import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
@@ -45,11 +45,11 @@ import {
 	stopCollectorRoll,
 } from './collectorRoll.svelte';
 import {
-	DIAL_ROLL_KINDS,
 	dialHitText,
 	dialHoldsStop,
 	dialMissText,
 	dropDialRolls,
+	dropUnstoppedDialRolls,
 	startDialRoll,
 	stopDialRoll,
 } from './dialRoll.svelte';
@@ -1658,7 +1658,7 @@ export const presentJackpotWin = async (event: Beat<'jackpotWin'>) => {
 export const presentRespinUpdate = async (event: Beat<'respinUpdate'>) => {
 	await dismissCollectorRolls();
 	// A dial still rolling was sent no outcome this respin: it shows none.
-	dropDialRolls();
+	dropUnstoppedDialRolls();
 	updateCounter(event);
 	if (event.reset) {
 		stateRespinBoard.counter.resets += 1;

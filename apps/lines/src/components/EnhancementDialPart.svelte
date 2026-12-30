@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { Anchor, Container } from 'pixi-svelte';
-	import { enhancementDialAnchor, ENHANCEMENT_DIAL_COMPONENT } from 'engine-layout';
+	import { enhancementDialAnchor, ENHANCEMENT_DIAL_COMPONENT, isDialRollKind } from 'engine-layout';
 	import { getComponentParams, trackComponentMount } from 'engine-layout/svelte';
 
 	import DialRollFace from './DialRollFace.svelte';
 	import EnhancementDialArt from './EnhancementDialArt.svelte';
-	import { isDialRollKind } from '../game/dialRoll.svelte';
+	import { setEnclosingDialKind } from '../game/dialRoll.svelte';
 	import {
 		createDialPulse,
 		isEnhancementDial,
@@ -23,7 +23,9 @@
 	 * template's dials are), its own `kind` and `pulseScale` props stand in for the instance's params.
 	 * Wherever it is placed, it registers the dial's anchor (a hit's beam leaves from it) and counts the
 	 * instance in, so the coded dials row steps aside. A Boost or Multiply dial also carries its
-	 * rolling face (`DialRollFace`), drawn over its art while a placed Dial Roll rolls it.
+	 * rolling face (`DialRollFace`), drawn over its art while a Dial Roll that draws on the dials rolls
+	 * it; a Dial Roll placed `here` draws the strip itself, and one inside this dial's art that names no
+	 * kind takes this dial's (`setEnclosingDialKind`).
 	 */
 	const {
 		skin,
@@ -39,6 +41,8 @@
 		const value = params.pulseScale ?? ownPulseScale;
 		return typeof value === 'number' && value > 0 ? value : 1;
 	});
+
+	setEnclosingDialKind(() => kind);
 
 	// Untracked: counting in reads the count it writes, which would re-run this effect forever.
 	$effect(() => untrack(() => trackComponentMount(ENHANCEMENT_DIAL_COMPONENT)));

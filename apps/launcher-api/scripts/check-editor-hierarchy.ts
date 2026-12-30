@@ -27,6 +27,7 @@ import {
 	lockedInTree,
 	moveNode,
 	parentIdOf,
+	slotHostRigOf,
 } from '../src/lib/editor/hierarchy.ts';
 
 // The draw seam is a `.svelte.ts` module: its one rune is a plain holder outside the compiler.
@@ -72,6 +73,17 @@ function shape(nodes: LayoutNode[]): unknown[] {
 	check('Enter: a container selects its first child', firstChildIdOf(t, 'panel'), 'title');
 	check('Enter: a leaf has no child', firstChildIdOf(t, 'bg'), null);
 	check('Enter: an empty container has no child', firstChildIdOf([group('g', [])], 'g'), null);
+	// The rig a node can ride a slot of: the first rig beside it, as the game picks it.
+	const rig = (id: string) => ({ id, kind: 'spine', x: 0, y: 0, assetKey: 'mic' }) as LayoutNode;
+	const mic = [group('mic', [leaf('cube'), rig('body'), rig('second'), leaf('roll')]), leaf('out')];
+	check('a node beside a rig can ride it', slotHostRigOf(mic, 'roll')?.id, 'body');
+	check(
+		'the first rig of the group hosts, also for a later rig',
+		slotHostRigOf(mic, 'second')?.id,
+		'body',
+	);
+	check('the host rig does not ride itself', slotHostRigOf(mic, 'body'), null);
+	check('a node outside the rig’s group has no host', slotHostRigOf(mic, 'out'), null);
 
 	const locked = [group('panel', [leaf('title'), group('row', [leaf('a')])], { locked: true })];
 	check('lock applies to children', lockedInTree(locked, 'a'), true);

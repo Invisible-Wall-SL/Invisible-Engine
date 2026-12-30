@@ -1,68 +1,62 @@
 <script lang="ts">
-	import { DIAL_ROLL_DEFAULTS } from 'engine-layout';
-	import { getComponentParams } from 'engine-layout/svelte';
-
+	import { Container } from 'pixi-svelte';
 	import {
 		DIAL_ROLL_KINDS,
-		claimDialRollLook,
-		isDialRollKind,
-		type DialRollLook,
-	} from '../game/dialRoll.svelte';
+		placedDialRollKind,
+		resolveDialRollStyle,
+		type DialRollParamKey,
+	} from 'engine-layout';
+	import { getComponentParams } from 'engine-layout/svelte';
+
+	import DialRollFace from './DialRollFace.svelte';
+	import { claimDialRollLook, getEnclosingDialKind } from '../game/dialRoll.svelte';
 
 	/**
-	 * The `dialRoll` component's coded part. It draws nothing where it is placed: it hands its look —
-	 * font, colours, the miss stop's text, where the strip sits on a dial, how fast it rolls — to the
-	 * Enhancement Dials of its `dials` (`dialRollLook`), each of which draws its own rolling face
-	 * (`DialRollFace`). Unmounted ⇒ no dial rolls, and a hit or a miss plays as it did before.
+	 * The `dialRoll` component's coded part. Its `place` param says where the strip draws:
+	 *
+	 * - `onDial` (every Dial Roll saved before the param): it draws nothing where it is placed and
+	 *   hands its look — font, colours, the miss stop's text, where the strip sits on a dial, how
+	 *   fast it rolls — to the Enhancement Dials of its `dials`, each of which draws its own rolling
+	 *   face (`DialRollFace`).
+	 * - `here`: it draws the strip of ONE kind in its own box, so it sits, scales, turns and slants
+	 *   (`skewX` / `skewY`) where the author put it and moves with whatever holds it. The kind is the
+	 *   one `dials` names, or with `both` the kind of the Enhancement Dial it is drawn inside; with
+	 *   neither it draws nothing and rolls nothing.
+	 *
+	 * Unmounted ⇒ no dial rolls, and a hit or a miss plays as it did before.
 	 */
 	const props: Record<string, unknown> = $props();
 	const instanceParams = getComponentParams();
-	type Key = keyof typeof DIAL_ROLL_DEFAULTS;
-	const param = (key: Key): unknown => instanceParams[key] ?? props[key];
+	const enclosingDial = getEnclosingDialKind();
 
-	const HEX = /^#[0-9a-f]{6}$/i;
-	const color = (key: Key): number => {
-		const value = param(key);
-		return parseInt(
-			(typeof value === 'string' && HEX.test(value)
-				? value
-				: String(DIAL_ROLL_DEFAULTS[key])
-			).slice(1),
-			16,
-		);
-	};
-	const number = (key: Key, min: number, max: number): number => {
-		const value = param(key);
-		const n =
-			typeof value === 'number' && Number.isFinite(value) ? value : Number(DIAL_ROLL_DEFAULTS[key]);
-		return Math.min(max, Math.max(min, n));
-	};
-	const text = (key: Key): string => {
-		const value = param(key);
-		return typeof value === 'string' ? value : String(DIAL_ROLL_DEFAULTS[key]);
-	};
+	const style = $derived(
+		resolveDialRollStyle((key: DialRollParamKey) => instanceParams[key] ?? props[key]),
+	);
+	const placedKind = $derived(
+		style.place === 'here' ? placedDialRollKind(style, enclosingDial?.()) : undefined,
+	);
+	const kinds = $derived(
+		style.place === 'here'
+			? placedKind
+				? [placedKind]
+				: []
+			: style.dials === 'both'
+				? DIAL_ROLL_KINDS
+				: [style.dials],
+	);
 
 	const claim = claimDialRollLook();
+	const DEGREES = Math.PI / 180;
 
 	$effect(() => {
-		const dials = text('dials');
-		const look: DialRollLook = {
-			kinds: isDialRollKind(dials) ? [dials] : DIAL_ROLL_KINDS,
-			fontFamily: text('fontFamily') || DIAL_ROLL_DEFAULTS.fontFamily,
-			fontSize: number('fontSize', 6, 120),
-			fill: color('fill'),
-			missFill: color('missFill'),
-			missText: text('missText'),
-			stroke: color('stroke'),
-			strokeWidth: number('strokeWidth', 0, 16),
-			offsetX: number('offsetX', -400, 400),
-			offsetY: number('offsetY', -400, 400),
-			width: number('width', 8, 800),
-			speed: number('speed', 2, 40),
-			plate: color('plate'),
-			plateAlpha: number('plateAlpha', 0, 1),
-		};
-		claim.set(look);
+		if (kinds.length > 0) claim.set({ ...style, kinds });
+		else claim.release();
 	});
 	$effect(() => claim.release);
 </script>
+
+{#if placedKind}
+	<Container skew={{ x: style.skewX * DEGREES, y: style.skewY * DEGREES }}>
+		<DialRollFace kind={placedKind} look={style} />
+	</Container>
+{/if}

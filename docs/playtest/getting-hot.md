@@ -108,6 +108,15 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
   - Then the collect takes the coin's new value. Both dials keep their hit look.
 - **Expect, later respins:** both dials go back to gold and roll again. A miss stops on a small
   red X, then the dial shows its red miss look (the large X) and keeps it until the next respin.
+- **Expect, the template's two placed rolls (`place: here`, 2026-12-30):** the same strips, each
+  drawn by its own Dial Roll over its dial. Moved inside a dial that is offset, scaled and
+  rotated, each strip sits in that dial's space and turns with it. A Dial Roll on `both` inside
+  the Boost dial rolls Boost; one inside the Expand dial draws nothing. With the old single Dial
+  Roll still on its screen as well, only the placed rolls draw: no second strip on the dial.
+  A placed roll keeps its stop (value or X) in its window until the next respin rolls it, and is
+  empty again once the bonus closes.
+- **Expect, Boost only (`enhancements:01000,boostHit`):** the Multiply roll never shows and its
+  dial stays dim.
 - **Expect, a layout without the Dial roll screen:** no strip. The dial flashes "+$n.nn" / "×n"
   while its beam flies and goes back to its name; a miss shows the X for a beat.
 - **Money:** the collector's label after the respin is its total before + (coin + boost) × factor.
@@ -186,6 +195,21 @@ roll** screen in the layout.
 - 0 console errors other than the stub config's known "no entry in the symbol map" for COIN and
   COLLECT (no Symbols doc). No "Missing handler" error.
 - Balance after = before − stake + `gameEnd` win.
+
+## Played (2026-12-30, placed rolls, branch `claude/project-thread-37elvp`)
+
+Frame-stepped (`ie_determinism=7`) in Playwright's Chromium on SwiftShader, 1280×720, against the
+partner-wire mock (`SEED=7 ENHANCEMENT_VALUES=1`) and Game Maker's collector + enhancements
+scaffold, its layout changed per run by the stub. S2 on: the template as scaffolded (two placed
+rolls on the Dial roll screen); a layout with the rolls inside a moved, scaled and rotated Boost
+and Multiply dial, over a rectangle standing in for the cube face, the Boost roll on `both`, the
+Multiply roll slanted, and a stray roll inside Expand; the same with the old single Dial Roll
+kept; the old single Dial Roll alone. And `enhancements:01000,boostHit` on the nested layout.
+Seen: each strip rolls on its face and turns with its dial, Boost stops on "+$3.00" and the dial
+takes its hit look and fires its beam while Multiply still rolls, then "×5"; a miss lands a red X
+on the face, then the dial's miss look; Expand's stray roll and an unlit Multiply draw nothing;
+the dial never draws a second strip. 0 page errors; console: the blocked web font and one 404.
+Not played: portrait, Force 5, a slam, a roll riding a rig slot, a resume, turbo.
 
 ## Played (2026-12-28, dial roll, branch `claude/project-thread-37elvp`)
 

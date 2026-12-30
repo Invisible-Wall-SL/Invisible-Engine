@@ -208,6 +208,8 @@
 		/** The active scene's placed RIG nodes (id + label) — offered as the `effect` node's
 		 * "attach to rig" dropdown (per-rig bone hosting: `EffectNode.hostSpineId`). */
 		sceneRigNodes?: { id: string; label: string }[];
+		/** The first rig beside the selected node: the one whose slot it can ride (`rigSlot`). */
+		slotHostRig?: RigNode | null;
 		/** Project display name — the HUD game-name default (shown as the placeholder). */
 		projectGameName?: string | null;
 		/** The selected node is a full-bleed background COVER node (§10.3 step 4) — a
@@ -420,6 +422,7 @@
 		onSlotRequiredChange,
 		sceneSlots = [],
 		sceneRigNodes = [],
+		slotHostRig = null,
 		projectGameName = null,
 		isBackgroundCover = false,
 		windowFillFrame,
@@ -746,6 +749,7 @@
 			const k = instanceRigAssetKey(sp);
 			if (k) keys.add(k);
 		}
+		if (slotHostRig?.assetKey) keys.add(slotHostRig.assetKey);
 		// Component mode: the OPEN component's draft params. Scene mode: the SELECTED instance's own
 		// author params (`authorParams` — the ones rendered as `paramField` dropdowns), whose bundle
 		// comes from `effectiveRigBundle` reading the instance's rig param. Without this scene-mode
@@ -1151,6 +1155,15 @@
 		const trimmed = value.trim();
 		if (trimmed) n.hiddenUntilSignal = trimmed;
 		else delete n.hiddenUntilSignal;
+		markDirty();
+	}
+
+	// Ride a rig's slot: the first rig beside this node draws it inside the named slot, so the rig's
+	// animation moves it. Blank ⇒ drawn in place (parity).
+	function setRigSlot(n: LayoutNode, value: string): void {
+		const trimmed = value.trim();
+		if (trimmed) n.rigSlot = trimmed;
+		else delete n.rigSlot;
 		markDirty();
 	}
 
@@ -4058,6 +4071,51 @@
 			plays. Only inside a component instance. Blank ⇒ always shown.
 		</p>
 	</section>
+
+	{#if slotHostRig || node.rigSlot}
+		{@const hostSlots = rigMetaFor(slotHostRig?.assetKey)?.slots ?? []}
+		<section>
+			<h3>
+				Follow a rig
+				<InfoTip
+					>Draw this node inside a slot of <strong>{slotHostRig?.label ?? 'the rig'}</strong>, the
+					first rig in the same group, so the rig's animation moves, turns, scales and fades it. Its
+					own position, scale and rotation then count from the slot's bone. It shows only while the
+					slot has an attachment. The stage keeps drawing it where it stands: check the result in
+					Live.</InfoTip
+				>
+			</h3>
+			<div class="row">
+				<label class="field wide">
+					<span>slot</span>
+					{#if hostSlots.length}
+						<select
+							value={node.rigSlot ?? ''}
+							onchange={(e) => setRigSlot(node, e.currentTarget.value)}
+						>
+							<option value="">— off (drawn in place) —</option>
+							{#if node.rigSlot && !hostSlots.includes(node.rigSlot)}
+								<option value={node.rigSlot}>{node.rigSlot} (missing)</option>
+							{/if}
+							{#each hostSlots as slot (slot)}
+								<option value={slot}>{slot}</option>
+							{/each}
+						</select>
+					{:else}
+						<input
+							type="text"
+							placeholder="slot name (blank = drawn in place)"
+							value={node.rigSlot ?? ''}
+							oninput={(e) => setRigSlot(node, e.currentTarget.value)}
+						/>
+					{/if}
+				</label>
+			</div>
+			{#if node.rigSlot && !slotHostRig}
+				<p class="muted small">No rig in this group: the node is drawn in place.</p>
+			{/if}
+		</section>
+	{/if}
 
 	{#if keying}
 		<section class="animate-keys">

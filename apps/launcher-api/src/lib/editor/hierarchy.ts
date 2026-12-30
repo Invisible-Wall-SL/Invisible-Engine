@@ -55,6 +55,18 @@ export function parentIdOf(nodes: LayoutNode[], id: string): string | null {
 	return locate(nodes, id)?.parent?.id ?? null;
 }
 
+/**
+ * The rig a node can ride (`BaseNode.rigSlot`): the first rig among its siblings, as the game picks
+ * it (`splitSlotRiders`). `null` for a rig that would host itself, or with no rig beside the node.
+ */
+export function slotHostRigOf(
+	nodes: LayoutNode[],
+	id: string,
+): Extract<LayoutNode, { kind: 'spine' }> | null {
+	const host = locate(nodes, id)?.siblings.find((sibling) => sibling.kind === 'spine');
+	return host?.kind === 'spine' && host.id !== id ? host : null;
+}
+
 /** `Enter`: a container's first child, or `null` for a leaf or an empty container. */
 export function firstChildIdOf(nodes: LayoutNode[], id: string): string | null {
 	const found = locate(nodes, id);
