@@ -5701,19 +5701,22 @@
 		// folded into the window and the label size, so nothing jumps. Animate still keys its scale.
 		const roll = animDrag ? undefined : placedRollOf(node);
 		if (roll && node.kind === 'componentInstance') {
-			const MIN_PX = 8;
-			const { scale } = resolveTransform(node, layoutType);
-			node.params = {
-				...(node.params ?? {}),
-				width: Math.round(
-					Math.max(MIN_PX, d.startBox.w * Math.abs(d.startScale.x) * Math.abs(sxRatio)),
-				),
-				height: Math.round(
-					Math.max(MIN_PX, d.startBox.h * Math.abs(d.startScale.y) * Math.abs(syRatio)),
-				),
-				fontSize: Math.round(roll.fontSize * Math.abs(scale?.y ?? 1)),
+			// In the node's own px: the drag works on what a game-space screen presents, scaled.
+			const shown = isGameSpaceNode(node) ? mainScale() || 1 : 1;
+			const size = (start: number, scale: number, ratio: number): number =>
+				Math.round(Math.max(8, (start * Math.abs(scale) * Math.abs(ratio)) / shown));
+			const own = resolveTransform(node, layoutType).scale?.y ?? 1;
+			const box = {
+				width: size(d.startBox.w, d.startScale.x, sxRatio),
+				height: size(d.startBox.h, d.startScale.y, syRatio),
+				fontSize: Math.round(roll.fontSize * Math.abs(own)),
 			};
-			writeScale(node, 1, 1);
+			if (layoutType === baseLayoutType) node.params = { ...node.params, ...box };
+			else {
+				const o = getOverride(node);
+				o.params = { ...o.params, ...box };
+			}
+			writeScale(node, shown, shown);
 			return;
 		}
 		if (animDrag) animDrag.ratio = Math.abs(sxRatio);
@@ -5774,7 +5777,11 @@
 		if (!def || part?.kind !== 'container' || part.bind?.component !== 'DialRollPart')
 			return undefined;
 		return placedDialRollStyle(
-			resolveComponentParams(def, node.params, componentDefaults?.[def.id]),
+			resolveComponentParams(
+				def,
+				forwardInstanceParams(node, resolveLayoutInstanceParams(node, layoutType), componentParams),
+				componentDefaults?.[def.id],
+			),
 			part.bind.props as Record<string, unknown> | undefined,
 		);
 	}

@@ -1194,7 +1194,7 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
     back to a serif in the game and on the stage. The stage's text layer draws the sample stop. A
     bitmap font with no "×" shows its "x" / "X" (`withTimesSign`).
   - **Box:** new `height` and `autoFit` params; the stage handles of a roll placed `here` write
-    `width` / `height` and fold its scale to 1. A bitmap label is centred and fitted by the figures
+    `width` / `height` (in the layout shown) and fold its scale to 1. A bitmap label is centred and fitted by the figures
     its font draws (`bitmapFigureSpan`), not by the line box. `fontSize` goes up to 400.
   - **One roll in a dial component:** `both` also reads the instance's signal scope
     (`enhancement:boost`), and components draw four levels deep (was three).
