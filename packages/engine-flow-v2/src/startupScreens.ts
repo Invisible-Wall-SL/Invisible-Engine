@@ -39,12 +39,24 @@ const continuesOnExecOnly = (node: Node | undefined): boolean =>
  * those chains show (the splash's `complete:loading`), to a fixpoint. A graph flatten cannot read
  * (a malformed group) ⇒ an empty map: this is a check, not a reason to fail.
  */
-export const startupShownContainers = (doc: FlowDoc): Map<string, string> => {
+export const startupShownContainers = (doc: FlowDoc): Map<string, string> =>
+	startupChains(doc).shown;
+
+/**
+ * The start-up screens: what the start-up chains both show and hide again (a loading screen, a
+ * title splash), so never a backdrop the game keeps. A hide inside a shared function is not seen.
+ */
+export const startupOnlyContainers = (doc: FlowDoc): Set<string> => {
+	const { shown, hidden } = startupChains(doc);
+	return new Set([...shown.keys()].filter((ref) => hidden.has(ref)));
+};
+
+const startupChains = (doc: FlowDoc): { shown: Map<string, string>; hidden: Set<string> } => {
 	let graph: Graph;
 	try {
 		graph = flattenGroups(doc.graph);
 	} catch {
-		return new Map();
+		return { shown: new Map(), hidden: new Set() };
 	}
 	const byId = new Map(graph.nodes.map((n) => [n.id, n] as const));
 	const next = new Map<string, string[]>();
@@ -55,6 +67,7 @@ export const startupShownContainers = (doc: FlowDoc): Map<string, string> => {
 	}
 
 	const shown = new Map<string, string>();
+	const hidden = new Set<string>();
 	const visited = new Set<string>();
 	const walk = (start: string): void => {
 		const queue = [start];
@@ -64,6 +77,7 @@ export const startupShownContainers = (doc: FlowDoc): Map<string, string> => {
 			visited.add(id);
 			const node = byId.get(id);
 			if (node?.kind === 'showContainer' && !shown.has(node.ref)) shown.set(node.ref, node.id);
+			if (node?.kind === 'hideContainer') hidden.add(node.ref);
 			queue.push(...(next.get(id) ?? []));
 		}
 	};
@@ -83,7 +97,7 @@ export const startupShownContainers = (doc: FlowDoc): Map<string, string> => {
 			grew = true;
 		}
 	}
-	return shown;
+	return { shown, hidden };
 };
 
 /** Does anything in the doc — any section, or a function it calls — ever hide `ref`? */

@@ -84,6 +84,7 @@ import {
 	spawnedIdOf,
 	SCREEN_LIFECYCLE_SIGNALS,
 	signalChainCallsAction,
+	startupOnlyContainers,
 	startupShownContainers,
 	variableValueSources,
 	usedContainerIds,
@@ -286,6 +287,8 @@ export type LinesFlowV2 = {
 	/** The ids of the containers the flow's start-up chains show (`load`, `tapToStart`, the
 	 *  completion of a screen they show). Static, read from the doc's graph. */
 	startupShown: readonly string[];
+	/** Containers the start-up chains show and hide again: the start-up screens. */
+	startupOnly: ReadonlySet<string>;
 	/** The set of container ids a `showContainer{awaitComplete}` node targets — i.e. the containers
 	 *  that HOLD the round on their tap when shown. Static (read from the doc's graph). The
 	 *  spin-button celebration lock reads this to hold the button while ANY such container is shown,
@@ -1011,6 +1014,7 @@ export const createLinesFlowV2 = (
 		ordered: () => mount.ordered(),
 		containers: layeredContainers.map(({ id, sceneId, z }) => ({ id, sceneId, z })),
 		startupShown: [...startupShownContainers(doc).keys()],
+		startupOnly: startupOnlyContainers(doc),
 		awaitTargets: awaitCompleteContainerIds(doc),
 		hideTargets: hideContainerIds(doc),
 		ownsContainerEvent: (componentId, action) =>

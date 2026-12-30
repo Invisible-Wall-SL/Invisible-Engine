@@ -2654,13 +2654,14 @@
 		{/each}
 		{#if activeScreenTakeover}
 			<Container zIndex={activeScreenTakeoverZIndex}>
-				<LayoutScene scene={activeScreenTakeover} />
+				<LayoutScene scene={activeScreenTakeover} startup />
 			</Container>
 		{/if}
 		{#if flowV2ResolveScene}
 			<FlowV2Mount
 				containers={flowV2Containers.filter((c) => c.id !== basegameScreenId)}
 				resolveScene={flowV2ResolveScene}
+				startup={flowV2Handle?.startupOnly}
 				screenDrive={flowV2Handle?.screenDrive}
 				{screenSlot}
 			/>
@@ -3101,7 +3102,7 @@
 		-->
 	{#if activeScreenTakeover}
 		<Container zIndex={activeScreenTakeoverZIndex}>
-			<LayoutScene scene={activeScreenTakeover} />
+			<LayoutScene scene={activeScreenTakeover} startup />
 		</Container>
 	{/if}
 	<!--
@@ -3178,6 +3179,7 @@
 		<FlowV2Mount
 			containers={flowV2Containers.filter((c) => c.id !== basegameScreenId)}
 			resolveScene={flowV2ResolveScene}
+			startup={flowV2Handle?.startupOnly}
 			screenDrive={flowV2Handle?.screenDrive}
 			{screenSlot}
 			ahead={flowV2Ahead}

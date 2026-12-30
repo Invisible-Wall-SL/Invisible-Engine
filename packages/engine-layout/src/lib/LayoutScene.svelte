@@ -18,16 +18,21 @@
 		 *  Element FX and coded parts not mounted. `restart` changes when it turns false, so the show
 		 *  starts the screen as a mount at that moment would. Read once, at mount. */
 		dormant?: () => boolean;
+		/** A start-up screen (loading, title splash): on a wide window showing a portrait layout, its
+		 *  full-window art keeps to the portrait column, black either side. Read once, at mount. */
+		startup?: boolean;
 	};
 </script>
 
 <script lang="ts">
 	import { MainContainer } from 'components-layout';
+	import { outsideFrame } from 'constants-shared/layoutProfile';
 	import { readElementFxEntries, elementFxScreenTarget } from 'constants-shared/elementFx';
 	import {
 		Anchor,
 		Container,
 		getContextParent,
+		Rectangle,
 		getContextDormantScope,
 		registerAnchor,
 		setContextDormant,
@@ -48,13 +53,15 @@
 	import { getProjectedWorld, setInWorldCamera, worldCameraView } from './worldCameraView.svelte';
 	import { setCinematicNodeDriver } from './cinematicNodeContext';
 	import { setComponentWake } from './componentKeep';
+	import { setCoversAnchorFrame } from './coverFrameContext';
+	import { isCoverFitKind } from './coverTransform';
 	import { setSceneIdContext } from './sceneIdContext';
 	import { setSceneVisibleContext } from './sceneVisibilityContext';
 	import { setTapPortal, type TapPortalEntry } from './tapPortalContext';
 	import { tapDimBehind } from './tapToContinue';
 	import { sceneMountKey, trackComponentMount } from './mountedComponents';
 
-	const { scene, nodeDriver, parentTarget, restart, dormant }: Props = $props();
+	const { scene, nodeDriver, parentTarget, restart, dormant, startup }: Props = $props();
 	const parentContext = getContextParent();
 	$effect(() => {
 		const name = parentTarget;
@@ -107,7 +114,22 @@
 		const fit = layoutContext.stateLayoutDerived.mainLayoutStandard().scale;
 		return Number.isFinite(fit) && fit > 0 ? fit : 1;
 	};
-	if (windowScaled) setContextLayout(scaleLayout(layoutContext, windowScale));
+	const contentLayout = windowScaled ? scaleLayout(layoutContext, windowScale) : layoutContext;
+	if (windowScaled) setContextLayout(contentLayout);
+
+	// A start-up screen's art covers the portrait column on a wide window (`coverFrameContext`); art
+	// wider than the column would spill past it, so black strips are drawn over what is outside.
+	const inColumn = untrack(() => startup === true && !!layoutContext);
+	if (inColumn) setCoversAnchorFrame();
+	const strips = $derived.by(() => {
+		if (!inColumn) return [];
+		const hasCoverArt =
+			space === 'background' ||
+			(space === 'canvas' && scene.nodes.some((n) => isCoverFitKind(n) && n.coverFit === true));
+		const { anchorFrame, canvasSizes } = contentLayout.stateLayoutDerived;
+		return hasCoverArt ? outsideFrame(anchorFrame(), canvasSizes()) : [];
+	});
+	const stripsZ = $derived(Math.max(0, ...scene.nodes.map((n) => n.zIndex ?? 0)));
 
 	// Canvas-frame tap PORTAL (tapPortalContext): an overlay instance's full-screen tap
 	// surface (dim + hit area + prompt) must cover the real window, NOT the design box —
@@ -323,6 +345,9 @@
 		{@render t.dim?.(DIM_BEHIND_Z)}
 	{/each}
 	{@render framed()}
+	{#each strips as strip, i (i)}
+		<Rectangle label={`outside-${i}`} {...strip} zIndex={stripsZ} />
+	{/each}
 	{#each dimsInFront as t (t.id)}
 		{@render t.dim?.(0)}
 	{/each}
