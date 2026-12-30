@@ -1191,7 +1191,9 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - 2026-12-30 — **A placed Dial Roll holds its stop.** A roll placed `here` keeps the value (or the
   miss stop) in its window after it rests, until its next respin rolls it or the board goes away
   (`rested` in `dialRoll.svelte.ts`; `respinUpdate` now drops only strips still rolling). A strip a
-  dial draws on its own face still leaves as it rests. Not played in a browser.
+  dial draws on its own face still leaves as it rests. Played locally (partner-wire mock): hits and
+  misses held between respins, both windows empty once the bonus closed, the legacy single roll
+  unchanged. Not played: turbo, slam, resume, a roll riding a rig slot.
 - 2026-12-30 — **A Dial Roll can draw where it is placed.** Owner report on Getting Hot: the Dial
   roll screen showed one empty box, when a roll was wanted on each microphone's cube face, moving
   with it. Design: [enhancements §7](../design/hold-and-win-enhancements.md).

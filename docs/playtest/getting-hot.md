@@ -113,6 +113,8 @@ Add `&ie_determinism=7` to step frames from a harness (the `__IE_DETERMINISM__` 
   rotated, each strip sits in that dial's space and turns with it. A Dial Roll on `both` inside
   the Boost dial rolls Boost; one inside the Expand dial draws nothing. With the old single Dial
   Roll still on its screen as well, only the placed rolls draw: no second strip on the dial.
+  A placed roll keeps its stop (value or X) in its window until the next respin rolls it, and is
+  empty again once the bonus closes.
 - **Expect, Boost only (`enhancements:01000,boostHit`):** the Multiply roll never shows and its
   dial stays dim.
 - **Expect, a layout without the Dial roll screen:** no strip. The dial flashes "+$n.nn" / "×n"
