@@ -38,7 +38,7 @@ import { stateModes } from './stateModes.svelte';
 import { drainHoldAndWinMeters, recordHoldAndWinEvent } from './stateHoldAndWin.svelte';
 import { recordOverlayEvent } from './stateOverlay.svelte';
 import { pinDrainedMeters, releaseDrainedMeters } from './holdAndWinMeters.svelte';
-import { presentEntryDrain } from './holdAndWinPresentation';
+import { presentEntryDrain, readDialOutcomes } from './holdAndWinPresentation';
 import { releaseHeldPlatformJackpotWin } from './platformJackpot.svelte';
 
 /**
@@ -91,7 +91,7 @@ export const { playBookEvent, playBookEvents, playBet, convertTorResumableBet } 
 	clearSpinHold,
 	holdBeforeEvent: holdBeforeRespin,
 	trackCascadeStep,
-	recordBookEvent: (bookEvent) => {
+	recordBookEvent: (bookEvent, bookEvents) => {
 		// A hand-built book may leave the respin mode out of these two; a flow reading the `mode` pin
 		// then reads the respin mode playing (`holdAndWin` with none declared), never `undefined`.
 		// Written on the event itself: it is the very object every dispatch path hands the flow as
@@ -106,6 +106,7 @@ export const { playBookEvent, playBookEvents, playBet, convertTorResumableBet } 
 		const consumed = consumedMeters(bookEvent);
 		if (consumed.length) pinDrainedMeters(consumed);
 		else releaseDrainedMeters();
+		if (bookEvent.type === 'respinReveal') readDialOutcomes(bookEvent, bookEvents);
 		if (isHoldAndWinEvent(bookEvent)) recordHoldAndWinEvent(bookEvent);
 		drainHoldAndWinMeters(drainedMeters(bookEvent));
 		recordOverlayEvent(bookEvent);
