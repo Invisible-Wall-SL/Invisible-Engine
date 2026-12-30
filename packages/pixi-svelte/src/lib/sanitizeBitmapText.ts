@@ -220,3 +220,42 @@ export function withTimesSign(text: string, font: PIXI.BitmapFont | undefined): 
 	const letter = ['x', 'X'].find((c) => c in chars);
 	return letter ? text.replaceAll('×', letter) : text;
 }
+
+/** The drawn height of a bitmap font's figures and how far their middle sits below the one its text
+ *  is anchored by (`anchor.y` 0.5), both as a share of the font size. */
+export interface BitmapFigureSpan {
+	height: number;
+	offset: number;
+}
+
+/**
+ * Where a bitmap `font` draws its figures inside its line, so a one-line label can be centred and
+ * sized by what is seen: a line box leaves room for accents and descenders a "+300" never uses.
+ * Follows pixi's own placing of a line (8.23 `AbstractBitmapTextPipe`), which moves the glyphs down
+ * by half of what the line has over the font size. `undefined` for an unresolved font, or one with no figure or capital to read it off.
+ */
+export function bitmapFigureSpan(font: PIXI.BitmapFont | undefined): BitmapFigureSpan | undefined {
+	normalizeBitmapFontMetrics(font);
+	const size = font?.baseMeasurementFontSize ?? 0;
+	const glyph = ['0', '8', '1', 'X'].map((c) => font?.chars?.[c]).find((g) => g?.texture);
+	const height = glyph?.texture?.orig.height ?? 0;
+	if (!font || !glyph || !(size > 0) || !(height > 0)) return undefined;
+	const { baseLineOffset, lineHeight } = font;
+	const lead = (lineHeight - font.fontMetrics.fontSize) / 2;
+	const top = baseLineOffset + (lead < baseLineOffset ? 0 : lead) + glyph.yOffset;
+	return {
+		height: height / size,
+		offset: (top + height / 2 - (lineHeight + baseLineOffset) / 2) / size,
+	};
+}
+
+/** How far a one-line label is scaled to fit a window: 1 for one that fits, never more. */
+export const labelFit = (
+	label: { width: number; height: number },
+	window: { width: number; height: number },
+): number =>
+	Math.min(
+		1,
+		label.width > 0 ? window.width / label.width : 1,
+		label.height > 0 ? window.height / label.height : 1,
+	);

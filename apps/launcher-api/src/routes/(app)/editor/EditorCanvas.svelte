@@ -2204,6 +2204,7 @@
 		for (const n of nodes) {
 			if (n.kind === 'text') return true;
 			if (n.kind === 'container' && n.bind && n.preview?.style === 'text') return true;
+			if (n.kind === 'container' && n.bind?.component === 'DialRollPart') return true;
 			if (n.kind === 'container' && nodesHaveText(n.children, depth, stack)) return true;
 			if (n.kind === 'componentInstance') {
 				const def = instanceDef(componentMap, n);
