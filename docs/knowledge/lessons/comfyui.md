@@ -72,7 +72,7 @@ person's own ComfyUI over the tunnel. Runbooks and env vars: `docs/INFRA.md` "Co
   path sends no comfy.org key, so the GPT node could not have been authorised either.
 - **Fix:** atlas-tool asks OpenAI itself; a ComfyUI runs only the cutout, flattened by a core node.
   Prefer a core node to a pack's, and never route a paid API node through the worker.
-- **Guard:** `test_worker_nodes.py`, `test_openai_images.py`. **PR:** #PRNUM (2026-12-30)
+- **Guard:** `test_worker_nodes.py`, `test_openai_images.py`. **PR:** #2239 (2026-12-30)
 
 ### A blueprint that worked before is missing nodes on RunPod
 - **Symptom:** `missing_node_type` on RunPod for a blueprint that rendered fine months earlier; each
