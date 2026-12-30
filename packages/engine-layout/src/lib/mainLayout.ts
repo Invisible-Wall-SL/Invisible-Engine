@@ -60,13 +60,13 @@ const FIELDS: (keyof NodeOverride)[] = [
 	'coverScale',
 ];
 
-const SIZED = new Set(['sprite', 'spine', 'container', 'rect', 'text', 'flipbook']);
-const TINTED = new Set(['sprite', 'flipbook']);
+const SIZED = ['sprite', 'spine', 'container', 'rect', 'text', 'flipbook'];
+const TINTED = ['sprite', 'flipbook'];
 
 /** Does a node of `kind` read `field` from its own fields (`resolveTransform`)? */
 const ownsField = (kind: string, field: keyof NodeOverride): boolean => {
-	if (field === 'width' || field === 'height') return SIZED.has(kind);
-	if (field === 'tint') return TINTED.has(kind);
+	if (field === 'width' || field === 'height') return SIZED.includes(kind);
+	if (field === 'tint') return TINTED.includes(kind);
 	return true;
 };
 

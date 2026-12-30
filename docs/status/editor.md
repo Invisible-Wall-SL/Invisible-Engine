@@ -192,6 +192,7 @@ Shipped capabilities on `main`:
   different containers, locked rows, and slot or engine-bound nodes; not offered on background-space
   screens, where an item fits the window only at the top level. Gate: `check:editor-hierarchy`. The
   Outline and its menu were clicked in a browser on a test page; ⏳ not in the signed-in editor.
+
 - 2026-12-30 — **A "Win lines" row in the Screens list** (owner: "there should be a way for me to
   control that"). On a slot project a dashed row marks where the game draws the win lines and their
   amounts; drag it, or focus it and press ↑ / ↓. Moving, duplicating or deleting a screen
