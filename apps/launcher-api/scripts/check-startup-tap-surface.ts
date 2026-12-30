@@ -21,6 +21,7 @@
  */
 import {
 	freshDrivenSeedDoc,
+	startupOnlyContainers,
 	startupShownContainers,
 	startupTapIssues,
 	type FlowDoc,
@@ -336,6 +337,49 @@ console.log('5. the scene projection');
 		'nested + blank-arm keyed; off, armed and the missing scene not',
 		JSON.stringify(taps) === JSON.stringify({ A: ['nested', 'blank-arm'] }),
 		JSON.stringify(taps),
+	);
+}
+
+{
+	console.log('the start-up screens');
+	const show = (id: string, ref: string) => ({ id, kind: 'showContainer', ref });
+	const hide = (id: string, ref: string) => ({ id, kind: 'hideContainer', ref });
+	const edge = (from: string, to: string, pin = 'exec') => ({
+		from: { node: from, pin },
+		to: { node: to, pin: 'exec' },
+	});
+	const doc = {
+		graph: {
+			nodes: [
+				{ id: 'signals', kind: 'gameSignals' },
+				show('s1', 'loading'),
+				{ id: 'done', kind: 'event', ref: 'complete:loading' },
+				hide('h1', 'loading'),
+				show('s2', 'splash'),
+				hide('h2', 'splash'),
+				show('s3', 'basegame'),
+				show('s4', 'backdrop'),
+				show('s5', 'intro'),
+				hide('h5', 'backdrop'),
+			],
+			exec: [
+				edge('signals', 's1', 'load'),
+				edge('done', 'h1'),
+				edge('h1', 's2'),
+				edge('s2', 'h2'),
+				edge('h2', 's3'),
+				edge('signals', 's4', 'tapToStart'),
+				edge('signals', 's5', 'freeSpinTrigger'),
+				edge('s5', 'h5'),
+			],
+			data: [],
+		},
+	} as unknown as FlowDoc;
+	const got = [...startupOnlyContainers(doc)].sort();
+	check(
+		'the start-up screens are those the start-up chains show and hide, not a backdrop hidden later',
+		got.join() === 'loading,splash',
+		got.join(),
 	);
 }
 
