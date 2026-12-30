@@ -15,20 +15,19 @@ export type PackCardsOptions = {
 
 /** The most cards drawn: more than that are in there, but could not be counted anyway. */
 const MOST = 12;
-/** A card against the pack's width, and its height against its own width. */
-const WIDE = 0.76;
+/** A card against the pack's width, so its sides reach the pack's own, and its height against its own
+ *  width. */
+const WIDE = 0.95;
 const TALL = 1.4;
 /** How far the front card's top stands above the tear line, and each one behind above the one in
  *  front of it, against the pack's width. They close up when there are many. */
-const PEEK = 0.07;
-const STAIR = 0.034;
-const STAIRS = 0.2;
-/** Each one stands this far to the right of the one in front, against the pack's width. */
-const ASIDE = 0.016;
+const PEEK = 0.08;
+const STAIR = 0.04;
+const STAIRS = 0.24;
 /** Seconds a card takes to slide in or out of sight. */
 const SLIDE = 0.24;
 /** Rounded top corners, as arcs of this many pieces; the bottom ones are never seen. */
-const ROUND = 0.07;
+const ROUND = 0.05;
 const ARC = 5;
 
 const blend = (from: number, to: number, by: number) => {
@@ -39,7 +38,7 @@ const blend = (from: number, to: number, by: number) => {
 
 /**
  * The cards still inside a torn pack: the top of each one's back standing out of the opening, one
- * behind the other like stairs, so they can be counted and nothing else is given away. Drawn UNDER
+ * straight behind the other and a step higher, so they can be counted and nothing else is given away. Drawn UNDER
  * the pack, which hides the rest of them, and posed with it. A card that is taken slides up out of
  * the pack and is gone; the one furthest back goes first.
  */
@@ -137,11 +136,10 @@ export class PackCards extends Container {
 				out * (width * PEEK + i * stair) +
 				(1 - out) * width * 0.08 -
 				gone * gone * width * 0.9;
-			const left = (i - (held - 1) / 2) * width * ASIDE;
 			const z = 2 + i * 1.5;
 			const positions = card.geometry.positions;
 			for (let k = 0; k < this.outline.length; k += 2) {
-				const x = this.outline[k] + left;
+				const x = this.outline[k];
 				const y = this.outline[k + 1] + top;
 				const wx = m00 * x + m01 * y + m02 * z;
 				const wy = m10 * x + m11 * y + m12 * z;
