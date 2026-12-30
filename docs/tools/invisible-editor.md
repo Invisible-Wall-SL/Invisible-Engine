@@ -968,7 +968,8 @@ Other editing affordances:
   edit, including screen-panel operations; rapid edits coalesce into one step.
 - **Copy / cut / paste / duplicate** — `Ctrl/⌘+C / X / V / D`. Paste drops into
   the active screen, so it also moves nodes between screens. Clones get fresh
-  ids and a small nudge.
+  ids and a small nudge. The Components side has its own clipboard: see
+  [Component Editor](component-editor.md).
 - **Delete** removes the whole selection in one step.
 
 ### The Outline: lock, isolate, hide, drag, menu
@@ -1002,8 +1003,8 @@ that places it shows the change (a published game shows it after its next publis
 
 **Right-click a row** for: Copy, Paste, Delete, Group (on the selection when the row is in it), Lock,
 Hide, Isolate, **◇ Create component** (containers; the same as Properties' _Edit as component_) and
-**↗ Show in Flow** (named component instances). The Components side offers Delete, Group, Lock,
-Hide and Isolate. Animate leaves out the editing items.
+**↗ Show in Flow** (named component instances). The Components side offers Copy, Paste, Delete,
+Group, Lock, Hide and Isolate. Animate leaves out the editing items.
 
 **Group** puts the selected rows (`Ctrl/⌘`-click or `Shift`-click to pick several) in one new
 container, on top of the highest of them, and selects it. Nothing moves: every item keeps its own
@@ -1030,7 +1031,7 @@ focus (click the stage first); on a focused button, tile or tab they press it or
 | `Tab`                        | Toggle Design / Animate                                                                    |
 | `Shift+/`                    | The shortcut sheet                                                                         |
 | `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` | Undo, redo (Screens, Design; on the Components side also the State machine tab)            |
-| `Ctrl/⌘+C / X / V / D`       | Copy, cut, paste, duplicate (Screens, Design)                                              |
+| `Ctrl/⌘+C / X / V / D`       | Copy, cut, paste, duplicate (Design)                                                       |
 | `Delete`                     | Delete the selection (locked nodes stay)                                                   |
 | `V` `B` `E` `G` `I`          | With a tilemap selected: Move, Brush, Erase, Fill, Pick ([Tilemap](#tilemap-arcade-level)) |
 
