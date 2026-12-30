@@ -72,7 +72,11 @@
 					<th class="col-num" title="min(w,h) ≥">min side</th>
 					<th class="col-num" title="min(w,h) ≤">max side</th>
 					<th class="col-flag" title="Portrait-style stacked layout">stacked</th>
-					<th class="col-flag" title="Selected when no rule matches">fallback</th>
+					<th
+						class="col-flag"
+						title="The layout a game is authored in: the Scene Editor saves a node's own values here, and every other layout saves only what it changes. Pick the one you author in. Also the layout shown when no rule matches."
+						>main</th
+					>
 					<th></th>
 				</tr>
 			</thead>
@@ -175,7 +179,7 @@
 		<button type="button" class="ghost-btn" onclick={addBucket}>+ Add bucket</button>
 		<span class="muted hint">
 			Buckets are evaluated top-to-bottom; the <strong>first</strong> whose rule matches the live window
-			wins. Leave a rule empty to make a bucket the catch-all (mark it <em>fallback</em> too). Empty rule
+			wins. Leave a rule empty to make a bucket the catch-all (mark it <em>main</em> too). Empty rule
 			bounds are unbounded. Ratio = width ÷ height; side = the shorter edge in px.
 		</span>
 	</div>
