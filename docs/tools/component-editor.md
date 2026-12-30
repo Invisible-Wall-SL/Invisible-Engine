@@ -886,8 +886,11 @@ art** picture to replace it. A card with no face art shows its name, and **how s
 to 1) dims the foil of a plain card.
 
 **Light from inside** gives the opening its own colour, such as a rarity's; unset, it is the light
-colour. **Packs side by side** (1 to 10) draws that many of the same pack, cut, torn and lit as one, in
-even rows. They stand as large as **room for several** lets them, with a room of its own for portrait.
+colour. **Packs fanned out** (1 to 10) draws that many of the same pack, cut, torn and lit as one: the
+first upright in front, each one behind turned a little further to the left so all can be counted. They
+stand as large as **room for several** lets them, with a room of its own for portrait.
+**Cards standing out of each pack once it is torn** shows the tops of that many card backs in the
+opening, with **back of the cards inside** as their picture; a pack game feeds both.
 
 **A pack the player tears.** Give the component two number inputs, one for where the slice starts and
 one for how far it runs. On a rect over the pack add two listeners: on **down**, **set input from

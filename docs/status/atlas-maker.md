@@ -117,6 +117,11 @@ Works today on `main` / live:
 _Nothing._
 
 ## Recent changes
+- 2026-12-30 — **`gpt_image` asks OpenAI itself** (`openai_images.py`, the path `gpt_ui_piece` uses), not the comfy.org node in a ComfyUI. The owner's run failed on RunPod with `missing_node_type` for `Images to RGB`; behind that it had no comfy.org key on serverless and a $0 comfy.org balance.
+  - A 2.6 model with a transparent background (now the default) returns the art cut out: no GPU, no RMBG, provenance `clear`. `gpt-image-2`, or an opaque background, sends OpenAI's picture to the generation target for the RMBG cutout only (`gpt_cutout_graph`), flattened by the core node `SplitImageWithAlpha`. This holds for RunPod and *My computer*.
+  - OpenAI shut down `gpt-image-1` (2026-10-23) and `1.5` (2026-12-01): a saved setting naming one renders with `gpt-image-2.6-sunburst`, and says so. `gpt-image-2` ends on 2027-02-10.
+  - A cutout that fails after OpenAI answered loses that paid picture; the retry pays again.
+  - Guards: `test_openai_images.py` (23), `test_worker_nodes.py`. The old graph is refused by a local ComfyUI v0.33.1 with the same error and the new cutout graph is accepted. **Owed:** one real `gpt_image` render, transparent, and one with `gpt-image-2` for the cutout.
 - 2026-12-28 — **Concept Board pictures in the R2 picker.** Invisible Concept Board sends a picture to `input/refs/board/`; the picker pulls that folder before it lists it for `style_ref` and `shape_ref`, the way it already did for pose pictures (`_pull_refs_folder`). Gate: `test_board_refs.py`. See [status/concept-board](concept-board.md).
 - 2026-12-28 — **interface pieces in a style, on Qwen or on GPT Image** (Director
   [ADR-0016](../director/DECISIONS/0016-repaint-runs.md) section 3). Two draft blueprints ship with the

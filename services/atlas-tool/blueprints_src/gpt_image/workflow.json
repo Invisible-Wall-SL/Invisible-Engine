@@ -17,8 +17,8 @@
     }
   },
   "18": {
-    "class_type": "Images to RGB",
-    "inputs": { "images": ["15", 0] }
+    "class_type": "SplitImageWithAlpha",
+    "inputs": { "image": ["15", 0] }
   },
   "16": {
     "class_type": "RMBG",

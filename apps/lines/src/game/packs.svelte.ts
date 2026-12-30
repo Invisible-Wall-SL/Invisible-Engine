@@ -78,6 +78,9 @@ class ShownValues implements InstanceValueSource {
 	patch(next: Values) {
 		this.set({ ...this.values, ...next });
 	}
+	get(key: string): unknown {
+		return this.values[key];
+	}
 	subscribe(run: (values: Values) => void) {
 		this.runs.add(run);
 		run(this.values);
@@ -248,6 +251,8 @@ const inHandValues = (pack: PackView): Values => {
 		...packValues(pack),
 		count: packs,
 		packsShown: packs,
+		cardsInside: pack.cards,
+		...(look?.cardBack ? { cardBackImage: look.cardBack } : {}),
 		times: packs > 1 ? `${packs}x ` : '',
 		cost: money(pack.price * packs),
 	};
@@ -523,6 +528,12 @@ export function startPacks(): () => void {
 				shown
 					.get(instanceIdOf(payload.instance))
 					?.set(view === statePacks.pack ? inHandValues(view) : packValues(view));
+		},
+		takeCards: (payload) => {
+			const values = shown.get(instanceIdOf(payload.instance));
+			const inside = Number(values?.get('cardsInside'));
+			if (values && inside > 0)
+				values.patch({ cardsInside: Math.max(0, inside - atLeast(payload.count, 1, 1)) });
 		},
 		lightPack: (payload) => {
 			const card = statePacks.cards[Number(payload.card)];

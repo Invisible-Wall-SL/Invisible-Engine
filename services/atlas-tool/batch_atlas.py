@@ -128,34 +128,24 @@ _DEFAULTS = {
     # ---- GPT-Image-1 settings ----
     # Used by regions whose effective pipeline is "gpt_image" (set globally/
     # per-atlas via the pipeline setting, or per-region in the advanced
-    # popup). These regions run through ComfyUI's first-party OpenAIGPTImage1
-    # API node: the region's reference image (shape_ref, else style_ref — the
-    # same image shown on the card) + its gpt_prompt are sent for an image
-    # edit, billed to comfy.org credits (no OpenAI key — the node
-    # authenticates through ComfyUI; sign in to comfy.org in ComfyUI once).
-    # The IMAGE output goes through SaveImage like every other pipeline, so
-    # variants / lock / Create Atlas work unchanged.
-    # The shipped ComfyUI first-party node is "OpenAIGPTImage1" → model
-    # "gpt-image-1" (the only value its 'model' widget accepts today). The
-    # gpt-image-1.5 / gpt-image-2 strings + the Custom/2K/4K size path below
-    # are kept for forward-compat but are OPT-IN: with an unreleased model the
-    # node rejects the /prompt (HTTP 400), so the default must be the real one.
-    "gpt_image_model": "gpt-image-1",     # gpt-image-1 (real) | gpt-image-1.5/2 (future)
-    # "match_ref" (default) = pick the closest REAL preset to the original
-    # reference's aspect ratio so GPT returns roughly the right shape:
-    # 1024x1024 (square) | 1536x1024 (landscape) | 1024x1536 (portrait).
+    # popup). The region's reference image (style_ref, else shape_ref — the
+    # same image shown on the card) + its gpt_prompt are sent to OpenAI's image
+    # edit endpoint by atlas-tool itself, with OPENAI_IMAGE_API_KEY (see
+    # openai_images). No ComfyUI and no comfy.org credit is involved, except
+    # that an RMBG cutout, when one is needed, runs on the generation target.
+    # OpenAI has shut down gpt-image-1 and 1.5; gpt-image-2 ends 2027-02-10.
+    "gpt_image_model": "gpt-image-2.6-sunburst",
+    # "match_ref" (default) = the original reference's aspect ratio.
     # Or set a fixed preset verbatim: 1024x1024 | 1024x1536 | 1536x1024 | auto.
-    # (gpt-image-2 ONLY, if/when it ships, also accepts a Custom size at the
-    # exact ref aspect + 2K/4K presets — used automatically when that model is
-    # selected.) fit_to_region still does the final exact-slot resize, so this
-    # only controls the SHAPE GPT generates in.
+    # fit_to_region still does the final exact-slot resize, so this only
+    # controls the SHAPE GPT generates in.
     "gpt_image_size": "match_ref",        # match_ref | <preset WxH> | auto
     "gpt_image_quality": "low",           # low | medium | high  (low = cheapest)
     "gpt_image_background": "transparent",  # transparent | auto | opaque
-    # gpt-image-2 HARD-rejects background=transparent (and GPT often returns
-    # opaque anyway). So, like the SDXL/FLUX graphs, run an RMBG cutout after
-    # the GPT node by default. Per-region 'gpt_rembg' (on/off) overrides this
-    # (turn OFF for full-frame art you want kept whole, e.g. a logo plate).
+    # An opaque picture is cut out with RMBG afterwards. A transparent one
+    # (every model but gpt-image-2) already has its alpha, so none runs.
+    # Per-region 'gpt_rembg' (on/off) overrides this (turn OFF for full-frame
+    # art you want kept whole, e.g. a logo plate).
     "gpt_image_rembg": True,
     # comfy.org API key for ComfyUI API nodes (OpenAIGPTImage1 etc.). The
     # browser login only authorizes jobs started from the ComfyUI web UI;
@@ -2203,15 +2193,17 @@ def gpt_reference_image(region: dict) -> str | None:
     return None
 
 
-# Preset size strings the OpenAIGPTImage1 node accepts verbatim (gpt-image-2
-# adds the 2K/4K ones; gpt-image-1/1.5 only the first four). Anything NOT in
-# here and not "Custom" is treated as a request to match the reference ratio.
+# Models OpenAI has shut down (2026-10-23 and 2026-12-01) that a project's saved
+# settings may still name.
+_GPT_RETIRED_MODELS = {"gpt-image-1", "gpt-image-1-mini", "gpt-image-1.5"}
+# Preset size strings sent verbatim. Anything NOT in here and not "Custom" is
+# treated as a request to match the reference ratio.
 _GPT_PRESET_SIZES = {
     "auto", "1024x1024", "1024x1536", "1536x1024",
     "2048x2048", "2048x1152", "1152x2048", "3840x2160", "2160x3840",
 }
 # Sentinels (or empty) meaning "generate at the original reference's aspect".
-_GPT_MATCH_REF = {"", "match_ref", "match", "reference", "ref", "auto_ref"}
+_GPT_MATCH_REF = {"", "match_ref", "match", "reference", "ref", "auto_ref", "custom"}
 
 
 def _gpt_custom_dims(w: int, h: int) -> tuple[int, int]:
@@ -2245,22 +2237,6 @@ def _gpt_custom_dims(w: int, h: int) -> tuple[int, int]:
     return cw, ch
 
 
-def _gpt_preset_for_ref(w: int, h: int) -> str:
-    """Closest REAL OpenAIGPTImage1 preset to the reference's aspect ratio —
-    the only sizes gpt-image-1 actually accepts. Square -> 1024x1024,
-    clearly landscape -> 1536x1024, clearly portrait -> 1024x1536. Used so
-    'match_ref' returns the right SHAPE without the (gpt-image-2-only) Custom
-    size that the shipped node rejects. fit_to_region does the exact resize."""
-    w = max(1, int(w))
-    h = max(1, int(h))
-    ratio = w / h
-    if ratio >= 1.2:
-        return "1536x1024"
-    if ratio <= 1 / 1.2:
-        return "1024x1536"
-    return "1024x1024"
-
-
 def _gpt_ref_dims(ref: str, region: dict) -> tuple[int, int]:
     """Pixel dimensions of the region's original reference image (what GPT
     edits), falling back to the region's authored slot box if it can't be
@@ -2277,25 +2253,17 @@ def _gpt_ref_dims(ref: str, region: dict) -> tuple[int, int]:
 
 
 def build_workflow_gpt(region: dict, style: dict) -> dict:
-    """GPT-Image (default gpt-image-2) via ComfyUI's first-party API node
-    (OpenAIGPTImage1).
+    """GPT Image editing the region's reference picture, stated as a ComfyUI
+    graph: LoadImage -> OpenAIGPTImage1 -> (flatten -> RMBG ->) SaveImage "17".
 
-    LoadImage(reference) -> OpenAIGPTImage1(prompt + image edit) -> SaveImage.
-    Runs on comfy.org credits (the node authenticates itself through ComfyUI;
-    no OpenAI key here), so it reuses the exact same /prompt post + poll +
-    SaveImage->variant flow as the SDXL/FLUX pipelines. The save node id is
-    "17" so run_region's existing output lookup is unchanged.
-
-    Default size is "match_ref": a Custom size at the original reference's
-    aspect ratio (gpt-image-2 only) so the result comes back the right shape
-    instead of a square. gpt-image-2 forbids background=transparent, so the
-    cutout is done by the RMBG pass instead (same as the local pipelines)."""
+    The picture itself is asked of OpenAI by atlas-tool (`openai_images`), and
+    `gpt_cutout_graph` is what is left for a ComfyUI to run."""
     name = region.get("name", "?")
     ref = gpt_reference_image(region)
     if ref is None:
-        print(f"\n=== {name}: no reference image for GPT-Image-1 ===")
+        print(f"\n=== {name}: no reference image for GPT Image ===")
         print("Set a shape ref or style ref (or slice the atlas) first — "
-              "GPT-Image-1 edits that image.")
+              "GPT Image edits that image.")
         raise SystemExit(2)
     prompt = str(region.get("gpt_prompt", "")).strip()
     if not prompt:
@@ -2305,23 +2273,22 @@ def build_workflow_gpt(region: dict, style: dict) -> dict:
         raise SystemExit(2)
 
     model = str(region.get("gpt_image_model")
-                or GPT_IMAGE_MODEL or "gpt-image-2")
+                or GPT_IMAGE_MODEL or _DEFAULTS["gpt_image_model"])
+    if model in _GPT_RETIRED_MODELS:
+        print(f"   {model} was shut down by OpenAI — using "
+              f"{_DEFAULTS['gpt_image_model']} instead", flush=True)
+        model = _DEFAULTS["gpt_image_model"]
 
     rembg = _truthy(region.get("gpt_rembg"), bool(GPT_IMAGE_REMBG))
     background = str(region.get("gpt_image_background")
                      or GPT_IMAGE_BACKGROUND or "transparent")
     if model == "gpt-image-2" and background == "transparent":
-        # gpt-image-2 HARD-rejects background=transparent (ValueError in the
-        # node). It is the default here, so force opaque and let the RMBG
-        # pass below make the alpha cutout (same as the rembg branch). Without
-        # this every gpt-image-2 render would fail before the API call.
+        # gpt-image-2 refuses background=transparent, so ask for an opaque
+        # picture and let the RMBG pass below make the alpha cutout.
         background = "opaque"
         rembg = _truthy(region.get("gpt_rembg"), True)
-    elif rembg and background == "transparent":
-        # GPT 'transparent' (gpt-image-1) ALREADY returns an alpha-cut RGBA — the
-        # downstream RMBG pass is redundant, and it would need an extra
-        # 'Images to RGB' flatten node (custom pack) that isn't always installed.
-        # Skip rembg and let GPT's transparent output be the saved result.
+    elif background == "transparent":
+        # The picture comes back with its own alpha.
         rembg = False
 
     gpt_inputs = {
@@ -2332,36 +2299,18 @@ def build_workflow_gpt(region: dict, style: dict) -> dict:
                        or GPT_IMAGE_QUALITY or "low"),
         "background": background,
         "n": 1,
-        # Random per-render seed. The node's seed doesn't steer the API
-        # output, but it changes the prompt's cache key so ComfyUI actually
-        # RE-EXECUTES the node every render. Without this, an identical
-        # workflow is served from ComfyUI's execution cache: no API call, no
-        # charge — and no new image (the "nothing happens / not charged" bug).
         "seed": random.randint(0, 2**31 - 1),
     }
-    # Size resolution:
-    #   - an explicit preset string ("1536x1024", "auto", …)  -> sent as-is
-    #   - "WxH" the user typed                                 -> sent as-is
-    #   - blank / "match_ref" (the default)                    -> the closest
-    #     REAL preset to the ORIGINAL REFERENCE's aspect (gpt-image-1), so GPT
-    #     returns the right SHAPE without a forced square that fit_to_region
-    #     then has to crop. gpt-image-2 (if/when it ships) instead gets a
-    #     Custom size at the exact ref aspect.
+    # Size: a preset or a typed "WxH" is sent as it is; blank / "match_ref" (the
+    # default) is a Custom size at the reference's own aspect.
     size_cfg = str(region.get("gpt_image_size") or GPT_IMAGE_SIZE or "").strip()
-    if size_cfg in _GPT_PRESET_SIZES or size_cfg == "Custom":
+    if size_cfg in _GPT_PRESET_SIZES:
         gpt_inputs["size"] = size_cfg
     elif size_cfg.lower() in _GPT_MATCH_REF:
-        if model == "gpt-image-2":
-            # gpt-image-2 (future) accepts a Custom size at the exact ref
-            # aspect; only used when that model is explicitly selected.
-            cw, ch = _gpt_custom_dims(*_gpt_ref_dims(ref, region))
-            gpt_inputs["size"] = "Custom"
-            gpt_inputs["custom_width"] = cw
-            gpt_inputs["custom_height"] = ch
-        else:
-            # gpt-image-1 (shipped): pick the closest REAL preset to the ref
-            # aspect instead of a forced square the slot then has to crop.
-            gpt_inputs["size"] = _gpt_preset_for_ref(*_gpt_ref_dims(ref, region))
+        cw, ch = _gpt_custom_dims(*_gpt_ref_dims(ref, region))
+        gpt_inputs["size"] = "Custom"
+        gpt_inputs["custom_width"] = cw
+        gpt_inputs["custom_height"] = ch
     else:
         gpt_inputs["size"] = size_cfg  # pass through (e.g. a literal "WxH")
 
@@ -2386,13 +2335,12 @@ def build_workflow_gpt(region: dict, style: dict) -> dict:
         },
     }
     if rembg:
-        # GPT returns a 4-channel (RGBA) tensor even with bg=opaque; the RMBG
-        # node only accepts 3-channel RGB ("tensor a (4) must match b (3)").
-        # 'Images to RGB' flattens it first, then RMBG cuts the background
-        # (same model the SDXL/FLUX graphs use) so the tile composes w/ alpha.
+        # The RMBG node only accepts 3-channel RGB, and a GPT picture may be RGBA.
+        # The flatten is a ComfyUI CORE node on purpose: a pack's would have to be
+        # on every target (2026-12-30: "Images to RGB" was on none of ours).
         wf["18"] = {
-            "class_type": "Images to RGB",
-            "inputs": {"images": ["15", 0]},
+            "class_type": "SplitImageWithAlpha",
+            "inputs": {"image": ["15", 0]},
         }
         wf["16"] = {
             "class_type": "RMBG",
@@ -2409,6 +2357,16 @@ def build_workflow_gpt(region: dict, style: dict) -> dict:
         }
         wf["17"]["inputs"]["images"] = ["16", 0]
     return wf
+
+
+def gpt_cutout_graph(wf: dict, picture_ref: str) -> dict | None:
+    """What of a `build_workflow_gpt` graph a ComfyUI still has to run once GPT's
+    picture is staged at `picture_ref`: the cutout, or None when there is none."""
+    if "16" not in wf:
+        return None
+    left = {k: n for k, n in wf.items() if k != "3"}
+    left["15"] = {"class_type": "LoadImage", "inputs": {"image": picture_ref}}
+    return left
 
 
 # The stored taxonomy, read once per batch rather than once per region. A batch renders
@@ -3696,14 +3654,20 @@ def _claim_variant_name(rname: str, name: str, blob: bytes,
     raise RuntimeError(f"no free variant name for region '{rname}' after 100 tries")
 
 
-def _run_region_openai(region: dict, wf: dict,
-                       provenance: dict | None = None) -> Image.Image:
-    """Run one region of an OpenAI blueprint: atlas-tool calls OpenAI itself and
-    the picture is saved as a ComfyUI render's is."""
+def _openai_picture(wf: dict) -> bytes:
+    """The picture the graph's GPT Image node states, asked of OpenAI (paid)."""
     blob, usage = openai_images.render(
         wf, {ref: src for _node, ref, src in _iter_workflow_refs(wf)})
     print(f"   OpenAI: {usage['inputTokens']} tokens in, "
           f"{usage['outputTokens']} out", flush=True)
+    return blob
+
+
+def _run_region_openai(region: dict, wf: dict,
+                       provenance: dict | None = None) -> Image.Image:
+    """Run one region whose whole render is OpenAI's: atlas-tool calls OpenAI
+    itself and the picture is saved as a ComfyUI render's is."""
+    blob = _openai_picture(wf)
     filename = _next_variant_filename(region["name"])
     _persist_variant(region["name"], filename, blob, provenance=provenance)
     if JOB_REF:
@@ -3747,18 +3711,24 @@ def run_region(region: dict, style: dict, atlas_path: str, client_id: str) -> Im
         wf, out_node = build_workflow_blueprint(
             region, style, bp,
             bp_overrides_for(region, BP_PARAMS_ALL, BP_PARAM_OVERRIDES))
-    direct = openai_images.is_openai(bp)
+    # GPT Image is asked of OpenAI by atlas-tool. `rest` is what a ComfyUI runs:
+    # the whole graph, the built-in's cutout of GPT's picture, or nothing.
+    picture_ref = f"refs/_gpt/{uuid.uuid4().hex}.png"
+    if pipe == "gpt_image":
+        rest = gpt_cutout_graph(wf, picture_ref)
+    else:
+        rest = None if openai_images.is_openai(bp) else wf
     # Last gate before the graph costs anything — covers the built-in pipelines
     # and blueprints alike, whatever produced the empty name.
     assert_models_named(wf)
-    # An OpenAI blueprint runs on no ComfyUI, so there is no target to ask.
-    if not direct:
+    # With nothing for a ComfyUI to run, there is no target to ask.
+    if rest is not None:
         # …and that the graph's node TYPES exist on the target at all. One small
         # probe per distinct class, cached, so only the first region pays.
-        assert_nodes_installed(wf)
+        assert_nodes_installed(rest)
         # …and that the files those nodes NAME are on the target. Free: it reads the
         # /object_info entries the call above already fetched.
-        assert_graph_models_present(wf)
+        assert_graph_models_present(rest)
     # Licence provenance of the models this graph loads, stamped beside the
     # variant (see model_provenance). Bookkeeping only: never fails a render.
     prov = None
@@ -3768,8 +3738,22 @@ def run_region(region: dict, style: dict, atlas_path: str, client_id: str) -> Im
               f"blocked_by={prov['blocked_by']}", flush=True)
     except Exception as e:  # noqa: BLE001
         print(f"[provenance] {region.get('name')}: skipped ({e})", flush=True)
-    if direct:
+    if rest is None:
         return _run_region_openai(region, wf, provenance=prov)
+    if rest is not wf:
+        picture = INPUT_DIR / picture_ref
+        picture.parent.mkdir(parents=True, exist_ok=True)
+        picture.write_bytes(_openai_picture(wf))
+        try:
+            return _run_region_comfy(region, rest, out_node, client_id, prov)
+        finally:
+            picture.unlink(missing_ok=True)
+    return _run_region_comfy(region, wf, out_node, client_id, prov)
+
+
+def _run_region_comfy(region: dict, wf: dict, out_node: str, client_id: str,
+                      prov: dict | None) -> Image.Image:
+    """Run a finished graph on the generation target and save its picture."""
     # Serverless transport: submit the SAME api-prompt graph as a RunPod job
     # (base64 refs in, base64 image out) instead of talking to a live ComfyUI.
     if COMFY_TRANSPORT == "serverless":
@@ -3778,7 +3762,7 @@ def run_region(region: dict, style: dict, atlas_path: str, client_id: str) -> Im
     # LoadImage source first and rewrite the node to the uploaded name.
     _upload_workflow_refs(wf)
     payload = {"prompt": wf, "client_id": client_id}
-    # API nodes (OpenAIGPTImage1, …) authenticate via the comfy.org key in
+    # API nodes in a blueprint's graph authenticate via the comfy.org key in
     # extra_data — the browser login doesn't apply to headless /prompt jobs.
     # Harmless to send for non-API workflows, so always include when set.
     key = comfy_org_api_key()

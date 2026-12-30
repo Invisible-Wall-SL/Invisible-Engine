@@ -233,22 +233,39 @@ const everySignal: Signal[] = [];
 
 {
 	const size = { width: 380, height: 669 };
-	const room = { width: 1950, height: 890 };
-	for (let count = 1; count <= 10; count++) {
-		const places = packPlaces(count, size, room);
-		const { scale } = places[0];
-		const far = (at: 'x' | 'y') => Math.max(...places.map((p) => Math.abs(p[at])));
-		check(
-			`2. ${count} packs stand apart, inside their room`,
-			places.length === count &&
-				new Set(places.map((p) => `${p.x},${p.y}`)).size === count &&
-				far('x') + (size.width * scale) / 2 <= room.width / 2 + 1e-6 &&
-				far('y') + (size.height * scale) / 2 <= room.height / 2 + 1e-6,
-		);
-	}
-	const lines = new Map<number, number>();
-	for (const { y } of packPlaces(10, size, room)) lines.set(y, (lines.get(y) ?? 0) + 1);
-	eq('2. ten packs stand in two even lines', [...lines.values()], [5, 5]);
+	const rooms = { wide: { width: 1950, height: 890 }, tall: { width: 600, height: 850 } };
+	for (const [name, room] of Object.entries(rooms))
+		for (let count = 1; count <= 10; count++) {
+			const places = packPlaces(count, size, room);
+			const corners = places.flatMap(({ x, y, scale, turn }) =>
+				[-1, 1].flatMap((cx) =>
+					[-1, 1].map((cy) => {
+						const px = (cx * size.width * scale) / 2;
+						const py = (cy * size.height * scale) / 2;
+						return {
+							x: x + px * Math.cos(turn) - py * Math.sin(turn),
+							y: y + px * Math.sin(turn) + py * Math.cos(turn),
+						};
+					}),
+				),
+			);
+			check(
+				`2. ${count} packs fan out inside their ${name} room`,
+				places.length === count &&
+					corners.every(
+						(c) =>
+							Math.abs(c.x) <= room.width / 2 + 1e-6 && Math.abs(c.y) <= room.height / 2 + 1e-6,
+					),
+			);
+			check(
+				`2. ${count} packs in a ${name} room: the first upright, each one behind turned further left and no larger`,
+				places[0].turn === 0 &&
+					places.every(
+						(p, i) => i === 0 || (p.turn < places[i - 1].turn && p.scale <= places[i - 1].scale),
+					) &&
+					places[count - 1].turn >= -(40 * Math.PI) / 180 - 1e-9,
+			);
+		}
 }
 
 // ── 3. refusals ────────────────────────────────────────────────────────────────────────────────
