@@ -72,7 +72,15 @@
 	import { newPathNode } from '$lib/editor/pathNodeEdit';
 	import { spawnsPlaced } from '$lib/editor/placedInstance';
 	import { newTilemapAt } from '$lib/editor/tilemapEdit';
-	import { sceneMirrored, sceneProjection } from 'engine-layout';
+	import {
+		basegameSceneId,
+		moveSceneAroundWinLines,
+		removeSceneAroundWinLines,
+		sceneMirrored,
+		sceneProjection,
+		winLineSlot,
+		withWinLineSlot,
+	} from 'engine-layout';
 	import {
 		BOOT_SPLASH_DEFAULT_BACKGROUND,
 		BOOT_SPLASH_DEFAULT_SIZE,
@@ -422,6 +430,7 @@
 		const sc = scenes[idx];
 		if (!sc) return;
 		const copy = $state.snapshot(sc) as Scene;
+		delete copy.winLines; // one screen holds the win lines' place
 		copy.id = (isHudScene(sc) ? 'hud_' : 's_') + Math.random().toString(36).slice(2, 10);
 		copy.name = `${sc.name || sc.id} copy`;
 		for (const n of copy.nodes) reassignNodeIds(n);
@@ -2334,7 +2343,7 @@
 		if (!ok) return;
 		const activeId = activeScene?.id;
 		removedScreens = withRemovedScreen(removedScreens, sc);
-		const next = scenes.filter((_, i) => i !== idx);
+		const next = removeSceneAroundWinLines(scenes, idx);
 		scenes = next;
 		if (next.length === 0) {
 			activeSceneIdx = 0;
@@ -2400,35 +2409,92 @@
 		return e.clientY > rect.top + rect.height / 2;
 	}
 	function onSceneDragOver(e: DragEvent, idx: number): void {
-		if (dragSceneIdx === null || !sameGroup(dragSceneIdx, idx)) return;
+		if (!draggingWinLines && (dragSceneIdx === null || !sameGroup(dragSceneIdx, idx))) return;
 		e.preventDefault(); // allow the drop
 		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
 		const after = dropAfter(e);
+		winLinesDrop = null;
 		if (!dropInfo || dropInfo.idx !== idx || dropInfo.after !== after) dropInfo = { idx, after };
 	}
 	function onSceneDrop(e: DragEvent, idx: number): void {
 		e.preventDefault();
-		if (dragSceneIdx !== null && sameGroup(dragSceneIdx, idx)) {
+		if (draggingWinLines) {
+			setWinLineSlot(dropAfter(e) ? idx + 1 : idx);
+		} else if (dragSceneIdx !== null && sameGroup(dragSceneIdx, idx)) {
 			moveScene(dragSceneIdx, idx, dropAfter(e));
 		}
 		resetSceneDrag();
 	}
 	function resetSceneDrag(): void {
 		dragSceneIdx = null;
+		draggingWinLines = false;
 		dropInfo = null;
+		winLinesDrop = null;
+	}
+	// ---------- the "Win lines" row ----------
+	// The win lines and their amounts hold a place in the list as a screen does (`winLineSlot`).
+	// Dragging their row moves them; a screen dropped on the row lands just under or over them.
+	let draggingWinLines = $state(false);
+	let winLinesDrop = $state<'before' | 'after' | null>(null);
+	const winLinesSlot = $derived(winLineSlot(scenes));
+	/** Only a slot draws win lines, over its base game's screen. */
+	const hasWinLines = $derived(
+		SLOT_GAME_KINDS.some((kind) => kind === authoringGameType) &&
+			scenes.some((s) => s.id === basegameSceneId(scenes)),
+	);
+	function setWinLineSlot(slot: number): void {
+		if (slot === winLinesSlot) return;
+		scenes = withWinLineSlot(scenes, slot);
+		markDirty();
+	}
+	function onWinLinesDragStart(e: DragEvent): void {
+		draggingWinLines = true;
+		if (e.dataTransfer) {
+			e.dataTransfer.effectAllowed = 'move';
+			e.dataTransfer.setData('text/plain', 'win-lines'); // Firefox needs a payload
+		}
+	}
+	/** Whether the dragged screen may land beside the row: next to a screen of its own group. */
+	function dropsOnWinLines(): boolean {
+		return (
+			dragSceneIdx !== null &&
+			(sameGroup(dragSceneIdx, winLinesSlot - 1) || sameGroup(dragSceneIdx, winLinesSlot))
+		);
+	}
+	function onWinLinesDragOver(e: DragEvent): void {
+		if (!dropsOnWinLines()) return;
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+		dropInfo = null;
+		winLinesDrop = dropAfter(e) ? 'after' : 'before';
+	}
+	function onWinLinesDrop(e: DragEvent): void {
+		e.preventDefault();
+		if (dragSceneIdx !== null && dropsOnWinLines()) {
+			reorderScene(dragSceneIdx, winLinesSlot, dropAfter(e));
+		}
+		resetSceneDrag();
+	}
+	function onWinLinesKey(e: KeyboardEvent): void {
+		const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+		if (!step) return;
+		e.preventDefault();
+		setWinLineSlot(Math.min(Math.max(winLinesSlot + step, 0), scenes.length));
 	}
 	/** Move scene `from` to sit before/after `targetIdx`, keeping the active screen
-	 * focused. `ref` is the insert-before index in the original array; it drops by one
-	 * once `from` is spliced out from earlier in the array. */
+	 * focused. */
 	function moveScene(from: number, targetIdx: number, after: boolean): void {
 		if (from < 0 || from >= scenes.length) return;
-		let ref = after ? targetIdx + 1 : targetIdx;
-		if (from < ref) ref -= 1;
-		if (ref === from) return; // no-op
+		// Dropped on the edge the win lines' row is at, the screen lands on this row's side of it.
+		reorderScene(from, after ? targetIdx + 1 : targetIdx, !after);
+	}
+	/** Move scene `from` to the insert-before index `to`; `overLines` is its side of the win lines
+	 * when it lands right at them. */
+	function reorderScene(from: number, to: number, overLines: boolean): void {
+		const crosses = to === winLinesSlot && overLines === from < winLinesSlot;
+		if ((to === from || to === from + 1) && !crosses) return; // no-op
 		const activeId = activeScene?.id;
-		const next = scenes.slice();
-		const [moved] = next.splice(from, 1);
-		next.splice(ref, 0, moved);
+		const next = moveSceneAroundWinLines(scenes, from, to, overLines);
 		scenes = next;
 		if (activeId) {
 			const ni = next.findIndex((s) => s.id === activeId);
@@ -3916,6 +3982,35 @@
 							/>
 						</li>
 					{/if}
+					{#if hasWinLines && winLinesSlot === i + 1}
+						{@render winLinesRow()}
+					{/if}
+				{/snippet}
+				{#snippet winLinesRow()}
+					<li
+						class="screen-li"
+						class:dragging={draggingWinLines}
+						class:drop-before={winLinesDrop === 'before'}
+						class:drop-after={winLinesDrop === 'after'}
+						draggable="true"
+						ondragstart={onWinLinesDragStart}
+						ondragover={onWinLinesDragOver}
+						ondrop={onWinLinesDrop}
+						ondragend={resetSceneDrag}
+					>
+						<span class="grip" title="Drag to reorder (changes layer order)" aria-hidden="true"
+							>⠿</span
+						>
+						<button
+							type="button"
+							class="screen win-lines-row"
+							title="The win lines and their amounts draw here: over every row above, under every row below. Drag to move them, or press the up and down arrow keys."
+							onkeydown={onWinLinesKey}
+						>
+							<span class="screen-name">Win lines</span>
+							<span class="screen-count">engine</span>
+						</button>
+					</li>
 				{/snippet}
 				{#if animating && !componentsView}
 					<PanelSection id="animations" title="Animations">
@@ -3949,6 +4044,9 @@
 						{#if sceneCount === 0}
 							<li class="muted">No scenes yet — load a game scene above.</li>
 						{:else}
+							{#if hasWinLines && winLinesSlot === 0}
+								{@render winLinesRow()}
+							{/if}
 							{#each gameSceneEntries as { s, i } (s.id)}
 								{@render sceneRow(s, i)}
 							{/each}
@@ -5405,6 +5503,10 @@
 	}
 	.screen-li.drop-after::after {
 		bottom: -2px;
+	}
+	.win-lines-row {
+		border-style: dashed;
+		cursor: grab;
 	}
 	.grip {
 		flex: none;

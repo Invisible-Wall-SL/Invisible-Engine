@@ -1,5 +1,6 @@
 /**
- * The "Scale with the window" tick (`Scene.scaleWithWindow`) survives a save on a canvas screen.
+ * The "Scale with the window" tick (`Scene.scaleWithWindow`) survives a save on a canvas screen, and
+ * so does the place of the win lines (`Scene.winLines`, the Screens list's "Win lines" row).
  *
  *   pnpm --filter launcher-api check:scene-scale-with-window
  *
@@ -37,6 +38,14 @@ check('an unticked canvas screen stores no tick', !('scaleWithWindow' in byId('c
 check('a false tick is not stored', !('scaleWithWindow' in byId('off')!));
 check('a tick on a game screen is dropped', !('scaleWithWindow' in byId('game')!));
 check('a tick on a standard screen is dropped', !('scaleWithWindow' in byId('hud')!));
+
+const linesAt = (winLines: unknown) =>
+	normalizeDoc({ version: 1, scenes: [{ id: 'reelFrame', name: 'Frame', nodes: [], winLines }] })
+		.scenes[0];
+check('the win lines stay above their screen', linesAt('above').winLines === 'above');
+check('the win lines stay below their screen', linesAt('below').winLines === 'below');
+check('an unknown win-line place is dropped', !('winLines' in linesAt('top')));
+
 const again = normalizeDoc(JSON.parse(JSON.stringify(doc)));
 check('idempotent', JSON.stringify(again.scenes) === JSON.stringify(doc.scenes));
 

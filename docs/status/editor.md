@@ -171,6 +171,13 @@ Shipped capabilities on `main`:
 
 ## Recent changes
 
+- 2026-12-30 — **A "Win lines" row in the Screens list** (owner: "there should be a way for me to
+  control that"). On a slot project a dashed row marks where the game draws the win lines and their
+  amounts; drag it, or focus it and press ↑ / ↓. Moving, duplicating or deleting a screen
+  keeps the lines between the same screens. The layer contract is in the
+  [engine status](engine.md). Tried in a local launcher: drag, undo, arrow keys, deleting a
+  neighbour, save and reload. Gate: `check:scene-scale-with-window` (the save keeps the field).
+
 - 2026-12-28 — **The canvas draws a button's own picture.** A `button` with an **image** set still
   showed the plain dark tile here, while the game drew the picture. `EditorCanvas` now draws the
   `image` param at the button's box, as `ButtonFrame.svelte` does. Editor only; no game changes.

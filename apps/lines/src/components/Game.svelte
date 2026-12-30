@@ -136,6 +136,7 @@
 		CODED_HUD_SCENE_IDS,
 		hasAuthoredHud,
 		sceneLayerZIndex,
+		winLineZIndex,
 		isSceneLayerPinned,
 		LAYER_BAND_BACKGROUND,
 		LAYER_BAND_BACKGROUND_CODED,
@@ -1943,11 +1944,11 @@
 		return Math.min(bar ?? Number.MAX_SAFE_INTEGER, corners ?? Number.MAX_SAFE_INTEGER);
 	});
 	// The HUD's menu drawer (its dim + PayTable/Rules/Settings buttons) lives INSIDE the
-	// `<UI>` chrome, so it can never out-z a SIBLING container — and the win line is fixed
+	// `<UI>` chrome, so it can never out-z a SIBLING container — and the split win VISUAL is fixed
 	// above the HUD at `LAYER_BAND_WIN_PRESENTATION` (deliberately, so board art can't bury
-	// it). That leaves the win line bleeding through the menu's dim while it's open. While —
+	// it). That leaves it bleeding through the menu's dim while it's open. While —
 	// and only while — the drawer is open, lift the whole chrome above the win band so it
-	// covers the line; a closed menu is byte-identical to before (parity). `Math.max` never
+	// covers the visual; a closed menu is byte-identical to before (parity). `Math.max` never
 	// LOWERS an already-pinned HUD, and the lift stays below the pinned takeover band + the
 	// engine top band, so a big-win takeover / always-on-top celebration still covers the menu.
 	// An info page needs no lift: the coded page and an authored screen (`<InfoScreens>`) both stop at
@@ -1956,6 +1957,7 @@
 	const hudZIndexEffective = $derived(
 		stateUi.menuOpen ? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1) : hudZIndex,
 	);
+	const winLineZ = $derived(winLineZIndex(editorDoc.scenes));
 	const basegameOverlaysZIndex = $derived(sceneLayerZIndex(editorDoc.scenes, 'basegameOverlays'));
 	// The engine-owned outro count-up driver mounts at the `freeSpinOutro` scene's OWN band (its
 	// authored container's z), and BEFORE `<FlowV2Mount>` in markup — so its count-up press surface
@@ -2923,21 +2925,13 @@
 				/>
 			{/if}
 
-			<!-- The win line + the amount it stamps are HUD chrome, not board furniture: they read as
-					 the game TELLING the player what they won, so nothing the author layers over the board
-					 may bury them. They used to live inside the board `<MainContainer>` above (implicit z 0),
-					 which put them under every list-ordered screen — the HUD, the base-game overlays, an
-					 author's own above-reel art. Now they mount as their OWN board-space layer at
-					 `LAYER_BAND_WIN_PRESENTATION`, above that whole band and still below the pinned
-					 takeovers + the engine's round-blocking gates.
+			<!-- The win line + the amount it stamps, at their place in the Screens list (`winLineLayer.ts`):
+					 by default over the reels and every layer of the base game (a reel foreground included),
+					 under the HUD, the popups and the celebrations; the author drags their row to move them.
 
 					 `<WinLine>` positions through `<BoardContainer>` (board-local coords), so it needs the
-					 game-space transform its old parent gave it — hence its own `<MainContainer>` here.
-					 `<MainContainer>` is pure derived layout, so a second instance costs nothing and
-					 reproduces the identical transform: the line lands in exactly the same PLACE, only
-					 higher in the stack. Still inside the base-game gate, so it unmounts with the board
-					 exactly as before. -->
-			<Container zIndex={LAYER_BAND_WIN_PRESENTATION} visible={basegameUp}>
+					 game-space transform: hence its own `<MainContainer>`, pure derived layout. -->
+			<Container zIndex={winLineZ} visible={basegameUp}>
 				<MainContainer>
 					<WinLine />
 				</MainContainer>

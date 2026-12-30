@@ -66,6 +66,16 @@ person's own ComfyUI over the tunnel. Runbooks and env vars: `docs/INFRA.md` "Co
 - **Guard:** none; a flag honoured on one of two images is worse than none. Check both Dockerfiles.
 - **PR:** not recorded (2026-09-16) · source: `docs/status/comfyui.md`
 
+### A blueprint that worked before is missing nodes on RunPod
+- **Symptom:** `missing_node_type` on RunPod for a blueprint that rendered fine months earlier; each
+  fix uncovers the next missing node.
+- **Cause:** the earlier renders ran on My computer (`run_on: local`), which had the packs. The worker
+  never did, and a pack marked `prod` ships only once the endpoint is moved to the new image sha.
+- **Fix:** compare the project's `run_on`, then every class in the blueprint's `workflow.json`, with
+  the `prod` packs and core; add all the missing packs at once; move the endpoint to that build.
+- **Guard:** none; ComfyUI stops at the first unknown class, so never fix these one error at a time.
+- **PR:** #2233 (2026-12-30) · source: `docs/status/comfyui.md`
+
 ### Generation failed with error pulling image denied
 - **Symptom:** RunPod could not pull the endpoint image (`denied`), so no job ran.
 - **Cause:** the endpoint was set to the R&D POD image, which has no handler and sleeps forever;
