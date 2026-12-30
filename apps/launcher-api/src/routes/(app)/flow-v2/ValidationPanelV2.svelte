@@ -40,6 +40,8 @@
 		'literal-type': '≠',
 		'accessor-unresolved': '✗',
 		'fn-requires': '⚠',
+		'text-message-value': '⚠',
+		'text-message-gate': '⚠',
 		'duplicate-id': '⧉',
 		'hold-without-release': '⏳',
 		'tap-without-hold': 'ℹ',

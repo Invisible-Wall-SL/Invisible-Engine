@@ -53,7 +53,7 @@ Shipped capabilities on `main`:
 
 ## Open items / next
 1. **Behaviour layer — per [rive-style-editor.md](../design/rive-style-editor.md)** (approved 2026-10-13; it supersedes the `BehaviorTrack`/`TweenStep` design in invisible-editor §8.5–8.7). Phase 4a (components in place) and Phase 4b (component timelines) are on `main`; Phase 5a (the state-machine format + runtime) and 5b (the State Machine panel) are on `main`; Phase 6a (listeners + events: format, runtime, validation, normalizer) is on `main`; 6b (the editor: Listeners, Events, On enter, the pointer preview and Events log) is in review; **next is Phase 7** (Flow instance nodes: the event pins — with their own pin id form, not the press pins' `containerEventDeclId`, plan §6.2). Open from 5b: the preview samples a state's timeline as last saved (an unsaved Timeline-tab edit shows after Save); conditions pick inputs by id (no picker for engine value sources yet — the **from** field is typed). Open from 4b: a component's own timelines are still project-scoped; since Phase 9d a timeline can be promoted to the shared library and placed on any component as a link, and the panel keys text, visibility and cues (see [editor status](editor.md) 2026-10-20, 9d). Anything needing branching/RGS math/stateful logic stays a coded `mount`.
-2. **Nesting depth capped at 3** (`MAX_COMPONENT_DEPTH`, cycle-guarded; 2 until 2026-10-23, when a counter inside a component needed 3) — widen only when a game needs it. A nested instance, like a placed one, draws the latest def (no pins since 2026-12-03).
+2. **Nesting depth capped at 4** (`MAX_COMPONENT_DEPTH`, cycle-guarded; 2 until 2026-10-23, when a counter inside a component needed 3; 3 until 2026-12-30, when a Dial Roll in a dial, in a row, in a reel frame needed 4) — widen only when a game needs it. A nested instance, like a placed one, draws the latest def (no pins since 2026-12-03).
 3. **Authoring gaps** — undo / redo covers the draft since 2026-12-24; no autosave (unsaved drafts are in-memory only, discarded on close with a warning; "This game's defaults" is a second, separate manual save); authoring a SHARED component as its only copy, and a promote-from-Library-row affordance, are not built.
 4. **A per-project default only reaches a built game on its next publish/bake** — the bundle carries the map, so changing a default in the tool does not retroactively change an already-published game.
 5. **A scale value binding back at rest leaves the node at its last scale** — `foldBoundTransform`
@@ -166,6 +166,9 @@ Shipped capabilities on `main`:
     `check:component-duplicate` section 9 (74 checks). Run with `check:component-rename`, `check:save-keeps-unknown-blocks`,
     `pnpm check:svelte --only apps/launcher-api,packages/engine-layout`, eslint, prettier.
 
+- 2026-12-30 — **Components draw four levels deep** (`MAX_COMPONENT_DEPTH` 3 → 4), in the game and on
+  every stage layer. Why and what was played: [hold-and-win.md](hold-and-win.md) Recent changes, same
+  date. A game that already holds a fourth level, skipped until now, starts drawing it.
 - 2026-12-28 — **A readout's Caption / Value part shows its text options where it is selected**
   (owner report, second pass: inside the HUD Readout the two texts read as containers with only a
   transform, so the options added on 2026-12-17 looked missing). In component mode, selecting a

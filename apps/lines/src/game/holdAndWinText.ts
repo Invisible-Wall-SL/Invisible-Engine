@@ -44,6 +44,9 @@ export const respinCounterText = (left: number, note: 'award' | 'reset' | null =
 	return formatWinText(template || respins.counter, { count: left });
 };
 
+/** A jackpot tier's name, as the respin mode playing now calls it. */
+export const jackpotNameText = (tier: string) => jackpotCaption(modeWinText(), tier);
+
 /** An add-respins special joining the counter ("+2 RESPINS"); `count` is the respins it added. */
 export const respinsAddedText = (count: number) =>
 	formatWinText(modeWinText().respins.added, { count });

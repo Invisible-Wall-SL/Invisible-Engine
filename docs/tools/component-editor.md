@@ -1050,9 +1050,9 @@ These reflect the registered editor design (`docs/design/invisible-editor.md`
   read-only: there is no "restore to this version" action yet (restoring would just be a
   normal save of the inspected def, which bumps a new version on top — deliberately left
   out so browsing stays purely non-destructive).
-- **Nesting depth is capped at 3.** Components-inside-components expand to
-  `MAX_COMPONENT_DEPTH = 3` (`engine-layout` `registerComponents.ts`), enough for a
-  component holding a Segmented Counter (screen → your component → counter → segment). Every
+- **Nesting depth is capped at 4.** Components-inside-components expand to
+  `MAX_COMPONENT_DEPTH = 4` (`engine-layout` `registerComponents.ts`), enough for a
+  reel frame that holds a row of dials, each with a Dial Roll in its art (frame → row → dial → roll). Every
   renderer applies it with a transitive cycle guard (`ComponentInstance.svelte`); beyond that,
   expansion stops rather than recursing. The stage counts the open component as one level, as
   the game does once it is placed, so it cuts at the same place the Scene Editor and the game

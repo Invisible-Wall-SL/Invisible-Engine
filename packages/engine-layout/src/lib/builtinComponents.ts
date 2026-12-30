@@ -4478,6 +4478,8 @@ export const DIAL_ROLL_DEFAULTS = {
 	offsetX: 0,
 	offsetY: 0,
 	width: 66,
+	height: 0,
+	autoFit: true,
 	speed: 12,
 	plate: '#14100a',
 	plateAlpha: 0,
@@ -4541,7 +4543,7 @@ export const DIAL_ROLL_DEF: ComponentDef = {
 			key: 'fontSize',
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.fontSize,
-			label: 'label size (px)',
+			label: 'label size (px), the largest one with autoFit on',
 		},
 		{
 			key: 'fill',
@@ -4585,6 +4587,18 @@ export const DIAL_ROLL_DEF: ComponentDef = {
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.width,
 			label: 'window width (px)',
+		},
+		{
+			key: 'height',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.height,
+			label: 'window height (px, 0 = 1.5 × the label size)',
+		},
+		{
+			key: 'autoFit',
+			kind: 'boolean',
+			default: DIAL_ROLL_DEFAULTS.autoFit,
+			label: 'shrink a label to fit the window (off = it is cut at the edges)',
 		},
 		{
 			key: 'speed',
