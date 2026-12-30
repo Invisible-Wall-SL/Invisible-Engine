@@ -1943,11 +1943,11 @@
 		return Math.min(bar ?? Number.MAX_SAFE_INTEGER, corners ?? Number.MAX_SAFE_INTEGER);
 	});
 	// The HUD's menu drawer (its dim + PayTable/Rules/Settings buttons) lives INSIDE the
-	// `<UI>` chrome, so it can never out-z a SIBLING container — and the win line is fixed
+	// `<UI>` chrome, so it can never out-z a SIBLING container — and the split win VISUAL is fixed
 	// above the HUD at `LAYER_BAND_WIN_PRESENTATION` (deliberately, so board art can't bury
-	// it). That leaves the win line bleeding through the menu's dim while it's open. While —
+	// it). That leaves it bleeding through the menu's dim while it's open. While —
 	// and only while — the drawer is open, lift the whole chrome above the win band so it
-	// covers the line; a closed menu is byte-identical to before (parity). `Math.max` never
+	// covers the visual; a closed menu is byte-identical to before (parity). `Math.max` never
 	// LOWERS an already-pinned HUD, and the lift stays below the pinned takeover band + the
 	// engine top band, so a big-win takeover / always-on-top celebration still covers the menu.
 	// An info page needs no lift: the coded page and an authored screen (`<InfoScreens>`) both stop at
@@ -2896,6 +2896,20 @@
 				</MainContainer>
 			{/if}
 
+			<!-- The win line + the amount it stamps layer WITH the reels: straight over the board, and under
+					 everything that covers the board — the above-reel layers, the HUD, the author's screens and
+					 a flow's containers (a buy menu, a popup's dim). No z of its own, so it takes the board's
+					 (0) and its place here orders it; the `<Container>` keeps that place.
+
+					 `<WinLine>` positions through `<BoardContainer>` (board-local coords), so it needs the
+					 game-space transform: hence its own `<MainContainer>`, pure derived layout. It is outside
+					 the board's own so the reel-anticipation camera and the reels' Element FX leave it alone. -->
+			<Container visible={basegameUp}>
+				<MainContainer>
+					<WinLine />
+				</MainContainer>
+			</Container>
+
 			{#if basegameMount}
 				{#if basegameMountAboveReel && basegameMountAboveReel.nodes.length}
 					<LayoutScene scene={basegameMountAboveReel} />
@@ -2922,26 +2936,6 @@
 					slot={screenSlots(flowV2EnginePots.scene)}
 				/>
 			{/if}
-
-			<!-- The win line + the amount it stamps are HUD chrome, not board furniture: they read as
-					 the game TELLING the player what they won, so nothing the author layers over the board
-					 may bury them. They used to live inside the board `<MainContainer>` above (implicit z 0),
-					 which put them under every list-ordered screen — the HUD, the base-game overlays, an
-					 author's own above-reel art. Now they mount as their OWN board-space layer at
-					 `LAYER_BAND_WIN_PRESENTATION`, above that whole band and still below the pinned
-					 takeovers + the engine's round-blocking gates.
-
-					 `<WinLine>` positions through `<BoardContainer>` (board-local coords), so it needs the
-					 game-space transform its old parent gave it — hence its own `<MainContainer>` here.
-					 `<MainContainer>` is pure derived layout, so a second instance costs nothing and
-					 reproduces the identical transform: the line lands in exactly the same PLACE, only
-					 higher in the stack. Still inside the base-game gate, so it unmounts with the board
-					 exactly as before. -->
-			<Container zIndex={LAYER_BAND_WIN_PRESENTATION} visible={basegameUp}>
-				<MainContainer>
-					<WinLine />
-				</MainContainer>
-			</Container>
 		{/snippet}
 	{/if}
 

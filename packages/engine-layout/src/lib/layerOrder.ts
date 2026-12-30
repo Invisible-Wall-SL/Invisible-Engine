@@ -45,15 +45,14 @@ export const LAYER_BAND_BACKGROUND_CODED = -900;
 export const LAYER_BAND_BEHIND = -500;
 /** Base zIndex of the layerable band — above the base game (0), below the pinned band. */
 export const LAYER_BAND_BASE = 100;
-/** Fixed z for the WIN PRESENTATION — the win line and the amount it stamps. Treated as HUD
- *  chrome rather than board furniture: above EVERY list-ordered layerable screen (the HUD, the
- *  base-game overlays, the author's own overlays), so no board-game layer can bury the line or
- *  its amount. It used to ride the board's `<MainContainer>` at the implicit 0, which put it
- *  under the whole {@link LAYER_BAND_BASE} band. Still BELOW the pinned band, so a takeover
- *  celebration and the engine's top layer continue to cover it. */
+/** Fixed z for the WIN PRESENTATION — the split win overlay's board-relative visual: above EVERY
+ *  list-ordered layerable screen (the HUD, the base-game overlays, the author's own overlays), and
+ *  still BELOW the pinned band, so a takeover celebration and the engine's top layer cover it. The
+ *  WIN LINE is not here: it layers with the reels, at the board's implicit 0, so whatever covers the
+ *  reels covers it (it sat at this band until 2026-12-30 and drew over open popups). */
 export const LAYER_BAND_WIN_PRESENTATION = 8_000;
 /** Fixed z for FLIGHTS (Hold and Win §4.4) — a coin's glow travelling from the board into the win
- *  meter or a pot. Above the board, the HUD and the win line, because the head has to land ON the
+ *  meter or a pot. Above the board and the HUD, because the head has to land ON the
  *  meter rather than slide under it; below the pinned band, so a celebration still covers it. One
  *  stage-level container, empty until a flight runs. */
 export const LAYER_BAND_FLIGHTS = 8_500;
