@@ -190,6 +190,13 @@ Live on `main`, owner-verified in the 2026-06-29 pass except the ⏳ items calle
 - **Owner live-verify** of the WebGL pixels / Tier-C perf is the gate on marking those items done.
 
 ## Recent changes
+- 2026-12-30 — **A bone-placed effect no longer brings the stock background into a game with its
+  own.** `Effects.svelte` hosted every bone-placed effect no rig binds on the stock background rig
+  (`foregroundAnimation`), which paints: it covered the authored background with the sample mine
+  (Getting Hot's live link, effect `squareglow` on bone `Cube`). It now hosts them only where the
+  coded background is drawn, and skips an effect placed as a node, which `LayoutNodeView` mounts
+  already. In a game with its own background an unplaced, unbound bone effect does not play; place
+  it, or bind it to a rig event in the Rigger. `stockAssets.ts` no longer loads the rig for one.
 - 2026-12-23 — **`fx-bake-page` seeds only after the last live frame has run.** The test holds the
   stage's frames and seeds `Math.random` before Bake now, but waited a fixed 200 ms for the frame
   already scheduled; when that frame came later it drew seeded numbers and the bake captured a
