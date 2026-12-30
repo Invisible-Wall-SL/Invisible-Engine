@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { applyAction, deserialize, enhance } from '$app/forms';
 	import { tick } from 'svelte';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import BusyOverlay from '$lib/BusyOverlay.svelte';
 	import Emblem from '$lib/Emblem.svelte';
 	import BootMarkPreview from '$lib/BootMarkPreview.svelte';
@@ -47,8 +48,11 @@
 	let moveTarget = $state<{ key: string; name: string; clientKey: string } | null>(null);
 	let moveFormEl = $state<HTMLFormElement | null>(null);
 	let projectBusy = $state(false);
-	/** The project being rescaffolded: one request with no progress of its own, so the page says so. */
-	let rescaffolding = $state<{ key: string; name: string } | null>(null);
+	/**
+	 * A project being created or rescaffolded: one request with no progress of its own, so the page
+	 * says so.
+	 */
+	let scaffolding = $state<{ action: string; key: string; label: string } | null>(null);
 	/** The result banner sits at the top of the page, often out of view from a project row. */
 	let banner = $state<HTMLParagraphElement>();
 	let purgeConfirmKey = $state('');
@@ -101,13 +105,48 @@
 
 	// A purge is thousands of R2 deletes and is not resumable — closing the tab halfway
 	// leaves a partly-erased project. The modal blocks in-page clicks; only this covers
-	// the tab itself. A rescaffold writes many files and gets the same warning.
+	// the tab itself. Scaffolding writes many files and gets the same warning.
 	$effect(() => {
 		if (!projectBusy) return;
 		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 		window.addEventListener('beforeunload', warn);
 		return () => window.removeEventListener('beforeunload', warn);
 	});
+
+	/** Submits a form whose action scaffolds a project, under the busy overlay. */
+	function scaffoldSubmit(
+		action: 'createProject' | 'rescaffoldProject',
+		project?: { key: string; name: string },
+	): SubmitFunction {
+		return ({ cancel, formData }) => {
+			if (projectBusy) return cancel();
+			const key = project?.key ?? String(formData.get('key') ?? '').trim();
+			const name = project?.name ?? String(formData.get('name') ?? '').trim();
+			const creating = action === 'createProject';
+			projectBusy = true;
+			scaffolding = { action, key, label: `${creating ? 'Creating' : 'Rescaffolding'} ${name}…` };
+			return async ({ result, update }) => {
+				// A thrown error would swap the whole admin page for the error page.
+				if (result.type === 'error') {
+					const failed = `${creating ? 'Creating' : 'Rescaffold of'} ${name} failed: ${result.error?.message ?? 'no answer from the server'}.`;
+					const next = creating
+						? 'Reload the page: if the project is listed, Rescaffold it.'
+						: 'You can run it again.';
+					await applyAction({
+						type: 'failure',
+						status: result.status ?? 500,
+						data: { action, error: `${failed} ${next}` },
+					});
+				} else {
+					await update();
+				}
+				scaffolding = null;
+				projectBusy = false;
+				await tick();
+				banner?.scrollIntoView({ block: 'nearest' });
+			};
+		};
+	}
 
 	/** Bytes as a human size. Deliberately blunt — this number justifies a destruction. */
 	function sizeLabel(bytes: number): string {
@@ -608,15 +647,11 @@
 
 <svelte:head><title>Admin — Invisible Wall</title></svelte:head>
 
-{#if rescaffolding}
-	<BusyOverlay
-		position="fixed"
-		label={`Rescaffolding ${rescaffolding.name}…`}
-		detail="this can take a moment"
-	/>
+{#if scaffolding}
+	<BusyOverlay position="fixed" label={scaffolding.label} detail="this can take a moment" />
 {/if}
 
-<div class="shell" inert={rescaffolding !== null}>
+<div class="shell" inert={scaffolding !== null}>
 	<header>
 		<div class="brand"><Emblem height={18} /> INVISIBLE WALL · ADMIN</div>
 		<a class="ghost" href={resolve('/')}>← Launcher</a>
@@ -1156,34 +1191,13 @@
 						<form
 							method="POST"
 							action="?/rescaffoldProject"
-							use:enhance={({ cancel }) => {
-								if (projectBusy) return cancel();
-								projectBusy = true;
-								rescaffolding = { key: p.key, name: p.name };
-								return async ({ result, update }) => {
-									// A thrown error would swap the whole admin page for the error page.
-									if (result.type === 'error') {
-										await applyAction({
-											type: 'failure',
-											status: result.status ?? 500,
-											data: {
-												action: 'rescaffoldProject',
-												error: `Rescaffold of ${p.name} failed: ${result.error?.message ?? 'no answer from the server'}. You can run it again.`,
-											},
-										});
-									} else {
-										await update();
-									}
-									rescaffolding = null;
-									projectBusy = false;
-									await tick();
-									banner?.scrollIntoView({ block: 'nearest' });
-								};
-							}}
+							use:enhance={scaffoldSubmit('rescaffoldProject', p)}
 						>
 							<input type="hidden" name="key" value={p.key} />
 							<button type="submit" class="small" disabled={projectBusy}>
-								{rescaffolding?.key === p.key ? 'Rescaffolding…' : 'Rescaffold'}
+								{scaffolding?.action === 'rescaffoldProject' && scaffolding.key === p.key
+									? 'Rescaffolding…'
+									: 'Rescaffold'}
 							</button>
 						</form>
 						{#if p.key === data.defaultProjectKey}
@@ -1200,7 +1214,12 @@
 						{/if}
 					</div>
 				{/each}
-				<form method="POST" action="?/createProject" use:enhance class="project-row create">
+				<form
+					method="POST"
+					action="?/createProject"
+					use:enhance={scaffoldSubmit('createProject')}
+					class="project-row create"
+				>
 					<input
 						name="key"
 						type="text"
@@ -1220,7 +1239,9 @@
 							<option value={gk.id}>{gk.name}</option>
 						{/each}
 					</select>
-					<button type="submit">Create project</button>
+					<button type="submit" disabled={projectBusy}>
+						{scaffolding?.action === 'createProject' ? 'Creating…' : 'Create project'}
+					</button>
 				</form>
 			</div>
 		</section>
