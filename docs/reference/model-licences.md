@@ -71,11 +71,13 @@ per-atlas `manifest.settings` → per-region keys.
 | `flux_lora`, `flux_controlnet` | LoRA / ControlNet | optional, blank | `:117`, `:123` | depends on the file |
 | `RMBG-2.0` | background removal | default | `:82` | **blocked** |
 
-### gpt_image — `OpenAIGPTImage1` via the comfy.org API node (`batch_atlas.py:2123`)
+### gpt_image — OpenAI's image edit endpoint, asked by atlas-tool (`openai_images.py`)
 
-`gpt-image-1` (default, `:137`), `1.5` or `2`. No local weights. Under the OpenAI Services
-Agreement the customer owns the output, so the model itself is **clear**. The default cutout that
-follows it is `RMBG-2.0`, which is **blocked**.
+`gpt-image-2.6-sunburst` (default since 2026-12-30), `2.6-flare` or `2`. No local weights. Under the
+OpenAI Services Agreement the customer owns the output, so the model itself is **clear**. With a
+**transparent** background (the default) the 2.6 models return the art cut out and nothing else runs,
+so the render is **clear**. `gpt-image-2` can't, and an opaque picture is cut out with `RMBG-2.0`:
+both are **blocked**.
 
 ### Artist blueprints on R2 (not in the repo)
 
@@ -194,7 +196,7 @@ Key to the columns:
 | `clip_vision_h` ([as shipped by Wan 2.1 I2V](https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-480P)) | Apache-2.0 in the Wan repos; upstream OpenCLIP weights MIT | yes | yes | Apache notice | S |
 | [lightx2v Wan2.1 I2V 14B StepDistill-CfgDistill LoRA](https://huggingface.co/lightx2v/Wan2.1-I2V-14B-480P-StepDistill-CfgDistill-Lightx2v) | Apache-2.0 | yes | yes | Apache notice | V |
 | Comfy-Org `*_repackaged` | inherit the upstream licence (repackaging changes nothing) | upstream | upstream | upstream | V/S |
-| [gpt-image-1/1.5/2](https://openai.com/policies/services-agreement/) (API) | OpenAI Services Agreement | yes: output is assigned to the customer (§4.1) | yes (API) | usage policies; no training competing models (§3.3(e)); comfy.org terms too | V |
+| [gpt-image-2 / 2.6](https://openai.com/policies/services-agreement/) (API) | OpenAI Services Agreement | yes: output is assigned to the customer (§4.1) | yes (API) | usage policies; no training competing models (§3.3(e)); comfy.org terms too | V |
 | SAM 3 (`sam3.1_multiplex`) | not checked | ? | ? | — | U |
 
 ## What blocks commercial use today

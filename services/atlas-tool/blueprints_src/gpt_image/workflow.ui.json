@@ -46,15 +46,18 @@
     },
     {
       "id": 18,
-      "type": "Images to RGB",
+      "type": "SplitImageWithAlpha",
       "pos": [840, 0],
       "size": [240, 46],
       "flags": {},
       "order": 2,
       "mode": 0,
-      "inputs": [{ "name": "images", "type": "IMAGE", "link": 2 }],
-      "outputs": [{ "name": "IMAGE", "type": "IMAGE", "links": [3], "slot_index": 0 }],
-      "properties": { "Node name for S&R": "Images to RGB" },
+      "inputs": [{ "name": "image", "type": "IMAGE", "link": 2 }],
+      "outputs": [
+        { "name": "IMAGE", "type": "IMAGE", "links": [3], "slot_index": 0 },
+        { "name": "MASK", "type": "MASK", "links": null, "slot_index": 1 }
+      ],
+      "properties": { "Node name for S&R": "SplitImageWithAlpha" },
       "widgets_values": []
     },
     {

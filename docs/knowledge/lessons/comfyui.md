@@ -66,6 +66,14 @@ person's own ComfyUI over the tunnel. Runbooks and env vars: `docs/INFRA.md` "Co
 - **Guard:** none; a flag honoured on one of two images is worse than none. Check both Dockerfiles.
 - **PR:** not recorded (2026-09-16) · source: `docs/status/comfyui.md`
 
+### GPT Image failed on RunPod: node 'Images to RGB' not found
+- **Symptom:** the built-in `gpt_image` ended with `missing_node_type` ("Images to RGB") on RunPod.
+- **Cause:** a one-line flatten came from a pack no worker build ever had. Behind it, the serverless
+  path sends no comfy.org key, so the GPT node could not have been authorised either.
+- **Fix:** atlas-tool asks OpenAI itself; a ComfyUI runs only the cutout, flattened by a core node.
+  Prefer a core node to a pack's, and never route a paid API node through the worker.
+- **Guard:** `test_worker_nodes.py`, `test_openai_images.py`. **PR:** #PRNUM (2026-12-30)
+
 ### A blueprint that worked before is missing nodes on RunPod
 - **Symptom:** `missing_node_type` on RunPod for a blueprint that rendered fine months earlier; each
   fix uncovers the next missing node.

@@ -259,6 +259,10 @@ Miss any one of these and it is a no-go, recorded here.
    a new, smaller volume.
 
 ## Recent changes
+- 2026-12-30 — **Every shared blueprint compared with the worker, after `Images to RGB` stopped a GPT Image run.** Checked: the node types of all 22 blueprints in `_shared/blueprints/`, the three built-ins and the rig passes, against core v0.33.1 and the `prod` packs' source.
+  - **Two gaps.** `gpt_image` (built-in) needed `Images to RGB`, which no worker build ever had; fixed in atlas-tool, with no new image ([atlas-maker](atlas-maker.md)). `testblueprint` needs Impact Pack (`ImpactImageBatchToImageList`, `ImageListToImageBatch`), and also reads a folder on one person's PC, so it can't run on RunPod whatever is installed; left as it is.
+  - **Second gap behind the first:** the serverless path sends no comfy.org key (`handler.py` posts only the graph), so no comfy.org API node can run there. The 2026-08-18 "owner-tested" note for `gpt_image` on RunPod does not match what is in R2: of 2,294 renders kept in the eight projects that have any, none came from the built-in `gpt_image`.
+  - **Guard:** `test_worker_nodes.py` holds every node in our own graphs to a pack the worker has. It can't see blueprints that people publish.
 - 2026-12-30 — **Composite4Layers(SAM) gets its last two packs, and why it "used to work".** The blueprint failed on RunPod with `missing_node_type`, first `MaskBlur+`, then `RandomImageFromBatch`.
   - **Cause:** it had only ever rendered on **My computer** (project `test6`, 17–21 September, `run_on: local`). RunPod refused it on 2026-11-26 and again today (Getting Hot, `run_on: pod`). The endpoint was still pinned to `cbdc0946…` (2026-09-14), two days older than the build that added `ComfyUI_essentials`, so the 2026-09-16 promotion never reached production.
   - **Fix:** the endpoint moved to `6125da3e…`, then to `1e2ec689…`, the build with both new packs (2026-12-30; roll back to `6125da3e…`), and `ComfyUI-KJNodes` (`RandomImageFromBatch`, `GetMaskSizeAndCount`) and `ComfyUI-Easy-Use` (`easy compare`, requirements skipped) are listed as `prod`.
