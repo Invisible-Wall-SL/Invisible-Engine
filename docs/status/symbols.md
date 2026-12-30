@@ -200,6 +200,9 @@ or the effect is pruned as an orphan.
 
 ## Recent changes
 
+- 2026-12-30 — **The "Symbol sounds" section is gone from `/symbols`** (owner's call: a card that only
+  said the cues had moved). Per-symbol cues are picked in Invisible Sound; `symbolSounds` in the
+  saved doc is untouched.
 - 2026-12-29 — **Flights: the value amount can fly with the head.** `flights.<kind>.amount`
   (boolean, off unless authored; resolved exact → `toMeter` family → off). The Hold and Win flights
   that collect money hand `flyTo` what they collect (`FlyToOptions.amount`, book-event units + the
