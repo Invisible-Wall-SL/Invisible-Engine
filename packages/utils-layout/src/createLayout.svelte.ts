@@ -1,6 +1,7 @@
 import { innerWidth, innerHeight } from 'svelte/reactivity/window';
 import {
 	DEFAULT_LAYOUT_PROFILE,
+	anchorFrameOf,
 	codedLayoutKind,
 	resolveBucketBox,
 	selectBucket,
@@ -136,6 +137,8 @@ export const createLayout = (layoutOptions: {
 	const isStacked = () => selectedBucket().stacked === true;
 	const kind = $derived(codedLayoutKind(bucket, canvasSizes()));
 	const layoutKind = () => kind;
+	const frame = $derived(anchorFrameOf(bucket, canvasSizes()));
+	const anchorFrame = () => frame;
 
 	// `authored` = the GAME box (the one the Scene Editor lays nodes out against), so a
 	// published `doc.mainSizesMap` overrides it. A bucket the doc has no box for takes the
@@ -221,6 +224,7 @@ export const createLayout = (layoutOptions: {
 		layoutType,
 		layoutKind,
 		isStacked,
+		anchorFrame,
 		mainLayout,
 		mainLayoutStandard,
 		normalBackgroundLayout,

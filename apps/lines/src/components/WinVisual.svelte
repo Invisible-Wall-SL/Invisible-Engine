@@ -237,7 +237,7 @@
 	{:else}
 		<ResponsiveBitmapText
 			anchor={0.5}
-			maxWidth={context.stateLayoutDerived.canvasSizes().width /
+			maxWidth={context.stateLayoutDerived.anchorFrame().width /
 				context.stateLayoutDerived.mainLayout().scale}
 			text={bookEventAmountToCurrencyString(countUpAmount)}
 			style={{

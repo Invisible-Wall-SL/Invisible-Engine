@@ -18,19 +18,20 @@
 			? context.stateLayoutDerived.mainLayoutStandard
 			: context.stateLayoutDerived.mainLayout,
 	);
-	const canvasSizes = $derived.by(context.stateLayoutDerived.canvasSizes);
+	// The edges the box aligns to (`anchorFrame`): the window's, or the portrait column's on a wide one.
+	const frame = $derived.by(context.stateLayoutDerived.anchorFrame);
 	const getY = () => {
 		if (alignVertical === 'top')
-			return -canvasSizes.height * 0.5 + mainLayout.height * mainLayout.scale * 0.5;
+			return -frame.height * 0.5 + mainLayout.height * mainLayout.scale * 0.5;
 		if (alignVertical === 'bottom')
-			return canvasSizes.height * 0.5 - mainLayout.height * mainLayout.scale * 0.5;
+			return frame.height * 0.5 - mainLayout.height * mainLayout.scale * 0.5;
 		return 0;
 	};
 	const getX = () => {
 		if (alignHorizontal === 'left')
-			return -canvasSizes.width * 0.5 + mainLayout.width * mainLayout.scale * 0.5;
+			return -frame.width * 0.5 + mainLayout.width * mainLayout.scale * 0.5;
 		if (alignHorizontal === 'right')
-			return canvasSizes.width * 0.5 - mainLayout.width * mainLayout.scale * 0.5;
+			return frame.width * 0.5 - mainLayout.width * mainLayout.scale * 0.5;
 		return 0;
 	};
 	const y = $derived.by(getY);

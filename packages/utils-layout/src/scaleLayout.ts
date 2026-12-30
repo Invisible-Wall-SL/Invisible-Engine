@@ -37,6 +37,16 @@ export function scaleLayout(layout: Layout, scale: () => number): Layout {
 				const k = scale();
 				return { width: canvas.width / k, height: canvas.height / k };
 			},
+			anchorFrame: () => {
+				const frame = real.anchorFrame();
+				const k = scale();
+				return {
+					x: frame.x / k,
+					y: frame.y / k,
+					width: frame.width / k,
+					height: frame.height / k,
+				};
+			},
 			mainLayout: boxLayout(real.mainLayout),
 			mainLayoutStandard: boxLayout(real.mainLayoutStandard),
 			normalBackgroundLayout: coverLayout(real.normalBackgroundLayout),

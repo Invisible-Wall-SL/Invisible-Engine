@@ -233,6 +233,7 @@
 	<LayoutNodeView
 		{node}
 		{space}
+		framed={space === 'canvas' ? 'placed' : undefined}
 		attachedEffects={node.kind === 'spine' ? attachedByRig.get(node.id) : undefined}
 	/>
 {/snippet}

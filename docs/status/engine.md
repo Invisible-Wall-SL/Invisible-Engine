@@ -639,6 +639,18 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-30 — **A portrait layout on a wide window keeps its edge items in the portrait column**
+  (owner, on `getting-hot`: Portrait's max ratio cleared, so every window shows Portrait; branch
+  `claude/project-thread-u1l3f7`; a runtime release on merge). The board and HUD sat in the centred
+  column while `canvas` screens still took their edges from the window, so the arch, both speaker
+  stacks, the game name and the logo spread out. New `stateLayoutDerived.anchorFrame()`
+  (`anchorFrameOf` in `constants-shared/layoutProfile.ts`): the window, except when the layout in
+  force is portrait and the window's ratio is 0.8 or more, where it is the bucket's design box as
+  fitted, the frame the Scene Editor shows. Read by `canvas` screens (`framedPosition`), the HUD
+  corners, `<MainContainer>` alignment and the big-win amount's width. Dims, tap areas and cover fits
+  still fill the window. Any other layout, and an upright phone or tablet, is as before (rendered
+  against `main`: 0.02–0.04% of pixels, noise). Guard: `check:canvas-window-scale` §6. Not covered: a
+  component whose own root node carries a screen anchor still reads the window's size.
 - 2026-12-24 — **The engine mark plays a whole loop, no black before the game's bar, and a bar long
   enough to read** (owner, on `getting-hot`'s hosted build; branch `claude/project-thread-qqbuug`;
   a runtime release on merge, every online game). Measured in Chrome before: the mark was cut

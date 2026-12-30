@@ -19,7 +19,7 @@
 // a stand-in: pixi-svelte's `Container` / `Rectangle` record their transforms, so each rectangle's
 // window box is folded from the actual container chain. `<LayoutNodeView>` is a stand-in that places
 // a node as the real one does: the node fold over the timeline's node actor (as `<BoardDrive>` runs
-// it), then `anchoredPosition` against the window its layout context reports. It also registers a
+// it), then `framedPosition` against the anchor frame its layout context reports. It also registers a
 // tap dim with the REAL tap portal, as `<ComponentInstance>` does.
 
 import { readFileSync, realpathSync } from 'node:fs';
@@ -131,7 +131,7 @@ const nodeView = component(
 	'node-view',
 	`<script>
 		import { getContextLayout } from '${UTILS_LAYOUT}';
-		import { anchoredPosition, resolveTransform } from '${RESOLVE_TRANSFORM}';
+		import { anchoredPosition, framedPosition, resolveTransform } from '${RESOLVE_TRANSFORM}';
 		import { foldBoundTransform } from '${VALUE_BINDINGS}';
 		import { nodeActorBindings, nodeActorOutputs } from '${CINEMATIC_NODES}';
 		import { getCinematicNodeDriver } from '${NODE_CONTEXT}';
@@ -151,7 +151,11 @@ const nodeView = component(
 			),
 		);
 		const canvas = $derived(layout.canvasSizes());
-		const pos = $derived(anchoredPosition(transform, props.space, canvas.width, canvas.height));
+		const pos = $derived(
+			props.framed
+				? framedPosition(transform, layout.anchorFrame(), props.framed, !!node.bind)
+				: anchoredPosition(transform, props.space, canvas.width, canvas.height),
+		);
 		const portal = getTapPortal();
 		$effect(() => {
 			if (node.label !== 'Dim' || !portal) return;
@@ -627,7 +631,92 @@ check(
 	),
 );
 
-console.log('\n6. Wiring');
+console.log(
+	"\n6. A portrait-only game on a wide window: the edges are the portrait column's (`anchorFrame`)",
+);
+const PORTRAIT_ONLY = {
+	...PROFILE,
+	buckets: PROFILE.buckets.map((b) => (b.id === 'portrait' ? { ...b, rule: {} } : b)),
+};
+const pin = (id, sx, x, extra = {}) => ({
+	id,
+	label: id,
+	kind: 'rect',
+	width: 100,
+	height: 100,
+	x,
+	y: 50,
+	anchor: { x: sx, y: 0 },
+	screenAnchor: { x: sx, y: 0 },
+	...extra,
+});
+const edges = (flags) => ({
+	id: 'edges',
+	name: 'Edges',
+	space: 'canvas',
+	...flags,
+	nodes: [
+		pin('Left', 0, 20),
+		pin('Middle', 0.5, 0),
+		pin('Right', 1, -20),
+		pin('Raw', 0.5, 540, { screenAnchor: undefined }),
+		pin('Coded', 0.5, 7, { screenAnchor: undefined, bind: { component: 'Win' } }),
+		{ id: 'dim', label: 'Dim', kind: 'container', x: 0, y: 0, children: [] },
+	],
+});
+const middle = (box) => (box.left + box.right) / 2;
+const WIDE_WINDOWS = [
+	[2560, 1431],
+	[1920, 1080],
+	[1024, 768],
+	[844, 390],
+];
+for (const [width, height] of WIDE_WINDOWS) {
+	setAuthoredLayoutProfile(PORTRAIT_ONLY);
+	const k = height / 1920;
+	const left = (width - 1080 * k) / 2;
+	const right = left + 1080 * k;
+	const got = frame(edges({ scaleWithWindow: true }), width, height);
+	const plain = frame(edges(), width, height);
+	check(
+		`${width}×${height}: left and right items sit on the column's edges`,
+		near(got.Left.left, left + 20 * k) &&
+			near(got.Right.right, right - 20 * k) &&
+			near(plain.Left.left, left + 20) &&
+			near(plain.Right.right, right - 20),
+		`column [${left.toFixed(1)}, ${right.toFixed(1)}]`,
+	);
+	check(
+		`...a centred item and one with no anchor sit where the editor shows them`,
+		near(middle(got.Middle), width / 2) && near(middle(got.Raw), width / 2),
+	);
+	check(`...a coded part that centres itself is not moved`, near(middle(got.Coded), 7 * k));
+	check(
+		`...and the full-screen dim still fills the window`,
+		sameBox(got.dim, { left: 0, top: 0, right: width, bottom: height }),
+		fmt(got.dim),
+	);
+}
+const UPRIGHT = [
+	[390, 844],
+	[768, 1024],
+];
+for (const [name, profile, sizes] of [
+	['portrait-only, upright', PORTRAIT_ONLY, UPRIGHT],
+	['the usual layouts', PROFILE, [...UPRIGHT, ...WIDE_WINDOWS]],
+]) {
+	setAuthoredLayoutProfile(profile);
+	for (const [width, height] of sizes) {
+		const got = frame(edges(), width, height);
+		check(
+			`${name}, ${width}×${height}: pinned to the window's own edges, as before`,
+			near(got.Left.left, 20) && near(got.Right.right, width - 20) && near(got.Raw.right, 590),
+		);
+	}
+}
+setAuthoredLayoutProfile(PROFILE);
+
+console.log('\n7. Wiring');
 const read = (path) => readFileSync(fileURLToPath(repoFile(path)), 'utf8');
 const scene = read('packages/engine-layout/src/lib/LayoutScene.svelte');
 check(
