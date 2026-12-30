@@ -5897,20 +5897,6 @@
 					</section>
 				{/if}
 
-				<section class="winline symbolsounds" class:expanded={true}>
-					<div class="wl-head">
-						<div class="wl-text">
-							<h2>Symbol sounds</h2>
-							<p class="wl-sub">
-								Moved. A cue one symbol makes entering a state is picked in
-								<a href={resolve('/sound')}>Invisible Sound</a>, under
-								<strong>Per-symbol cues</strong> — next to the game-wide moment it overrides and the library
-								it is picked from.
-							</p>
-						</div>
-					</div>
-				</section>
-
 				{#if !data.coinBoard || anticipationOverridden}
 					<section class="winline anticipation" class:expanded={true}>
 						<div class="wl-head">
