@@ -1778,14 +1778,27 @@ pictures a failing sheet carries along. The engine's built-in bar art always pas
 ### 5. Author across device layouts
 
 The **layoutType** pills (`desktop · tablet · landscape · portrait`) switch which
-device layout you are authoring. `desktop` is the base; switching to another
-layout and editing writes a **per-layoutType override** on top of the base, so
+device layout you are authoring. One of them is the project's **main layout** (`desktop` unless
+you pick another): what you set there is the value every layout shares. Switching to another
+layout and editing writes a **per-layoutType override** on top of it, so
 each device can have its own placement without duplicating the whole layout.
+
+#### Pick the main layout
+
+Author in the layout the game is made for. Open **Game Settings → Layout → Edit layout buckets…**
+and tick **main** on that row; the Layout section then marks it _main_ and the editor opens on it.
+Every node moves onto the new main layout: what it showed there becomes its own value, and each
+other layout keeps the look it had as an override, the former main layout included. Undo, or
+ticking the former row again, puts it back. A value set only on the new main layout that the
+others cannot keep apart (a size, a pivot, a text style or a component option with no default)
+shows on them too, and a message says how many. On the main layout the **visible** box is the
+same switch as its **shows on layouts** tick.
 
 #### A portrait-only game
 
 To show Portrait on every screen, open **Game Settings → Layout → Edit layout buckets…**, keep
-Portrait first in the list and clear its **max ratio** (0.8 puts it back). The other layouts keep
+Portrait first in the list and clear its **max ratio** (0.8 puts it back). Tick **main** on its
+row too, so what you place and set is saved once, on Portrait. The other layouts keep
 their positions. On a desktop the game is then a centred portrait column: screen anchors stick to
 that column's edges, as on the canvas here, while full-screen backgrounds and dims fill the window.
 A start-up picture (the loading screen, or a title splash the flow shows and hides before the game)

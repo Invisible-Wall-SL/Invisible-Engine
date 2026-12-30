@@ -58,6 +58,8 @@
 		viewableModeIds,
 		hasWorldCamera,
 		rescaleCanvas,
+		adoptMainLayout,
+		resolveComponentParams,
 		normalizeResolutionTiers,
 		type LayoutProfile,
 		type ResolutionTierId,
@@ -269,13 +271,50 @@
 		}
 		layoutModalOpen = true;
 	}
+	/** The main layout the screens are laid out against. An edit that picks another one is seen in
+	 * its handler, before this follows; an undo or a load brings both along, so it only follows. */
+	let laidOutFor = untrack(() => baseLayoutType);
+	$effect(() => {
+		laidOutFor = baseLayoutType;
+	});
+	/** What a placed component's param is when the node sets none: the default the game applies. */
+	const unsetParam = (node: LayoutNode, key: string): unknown => {
+		if (node.kind !== 'componentInstance') return undefined;
+		const def = componentMap.get(node.componentId);
+		return def && resolveComponentParams(def, undefined, componentDefaults[def.id])[key];
+	};
+	/**
+	 * The author picked another main layout: every node moves onto it (`adoptMainLayout`), so an edit
+	 * there is the node's own value and each other layout, the former main one included, keeps its
+	 * look as an override.
+	 */
+	function followMainLayout(): void {
+		const main = activeProfile.fallbackBucketId;
+		const former = laidOutFor;
+		if (main === former) return;
+		laidOutFor = main;
+		const { unkept } = adoptMainLayout(scenes, main, [...layoutTypes, former], {
+			paramDefault: unsetParam,
+		});
+		if (!unkept) return;
+		const label = activeProfile.buckets.find((b) => b.id === main)?.label ?? main;
+		void askMessage({
+			title: `${label} is the main layout`,
+			message:
+				`${unkept} value${unkept === 1 ? '' : 's'} set only on ${label} (a size, a pivot, a text ` +
+				`style or a component option with no default) now show on the other layouts too. ` +
+				`Undo brings the former main layout back.`,
+		});
+	}
 	/** A Layout-editor edit: persist through the normal autosave path. */
 	function onLayoutProfileChange(): void {
+		followMainLayout();
 		markDirty();
 	}
 	/** Drop the per-project override — the project re-inherits the pipeline default. */
 	function revertLayoutProfile(): void {
 		docLayoutProfile = undefined;
+		followMainLayout();
 		markDirty();
 	}
 	/** True when the project is overriding (its profile differs from the inherited default). */
@@ -443,7 +482,7 @@
 	}
 	/** Hoisted active layoutType. The base bucket ({@link baseLayoutType}) is the base;
 	 * anything else routes edits into `node.overrides[layoutType]` (override mode). */
-	let currentLayoutType = $state<LayoutType>('desktop');
+	let currentLayoutType = $state<LayoutType>(untrack(() => baseLayoutType));
 	// Keep the active bucket valid when the profile changes (custom buckets / removal):
 	// an unknown id snaps back to the base bucket so the device bar + frame stay coherent.
 	$effect(() => {
@@ -2860,6 +2899,9 @@
 
 	function markDirty(): void {
 		recordEdit();
+		// A node that arrives laid out for another main layout (a built-in screen, a paste) carries
+		// `overrides[main]`, which the game plays over every edit made here: move it onto this one.
+		adoptMainLayout(scenes, baseLayoutType, layoutTypes, { exact: true, paramDefault: unsetParam });
 		saveState.markDirty();
 		loadedPreview = false; // a real edit commits the (possibly loaded) layout
 		// Editing clears a stale save error — but NOT a conflict, whose message is the
@@ -4642,9 +4684,16 @@
 								</p>
 								<div class="gs-buckets">
 									{#each activeProfile.buckets as b (b.id)}
-										<span class="gs-bucket" class:base={b.id === baseLayoutType}>
+										<span
+											class="gs-bucket"
+											class:base={b.id === baseLayoutType}
+											title={b.id === baseLayoutType
+												? 'The main layout: what you set here is the value every layout shares, and the other layouts save only what they change.'
+												: undefined}
+										>
 											{b.label}
 											<span class="gs-bucket-dim">{b.box.width}×{b.box.height}</span>
+											{#if b.id === baseLayoutType}<span class="gs-bucket-dim">main</span>{/if}
 										</span>
 									{/each}
 								</div>
@@ -5123,7 +5172,7 @@
 		z-index: 200;
 	}
 	.lp-modal {
-		width: min(920px, 94vw);
+		width: min(1180px, 94vw);
 		max-height: 88vh;
 		display: flex;
 		flex-direction: column;

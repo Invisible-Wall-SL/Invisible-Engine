@@ -6,6 +6,18 @@ It covers the Scene Editor (`/editor`), screen timelines ([cinematic](../../stat
 and win text as the game draws it ([win-text](../../status/win-text.md)). Components:
 [components.md](components.md).
 
+### An edit on the main layout showed nowhere
+
+- **Symptom:** Getting Hot, portrait-only: every part was authored on Desktop and fixed again on
+  Portrait; with Portrait ticked as the fallback, moving a node there did nothing.
+- **Cause:** a node's own fields are the main layout's (the profile's fallback), but the nodes kept
+  `overrides[main]` from the former one, and the game plays an override over the node's own value.
+  The main layout's **visible** box wrote a `visible` field nothing reads.
+- **Fix:** `adoptMainLayout` moves each node onto the picked layout and keeps every other layout's
+  look as an override; the box sets `visibleFor`.
+- **Guard:** `check:main-layout`.
+- **PR:** (this PR, 2026-12-30) · source: `docs/status/editor.md`
+
 ### Reserving an expanding board's rows fell short on a scaled grid
 
 - **Symptom:** Getting Hot's grown 5-row respin board ran off the bottom of the screen.
@@ -271,25 +283,6 @@ and win text as the game draws it ([win-text](../../status/win-text.md)). Compon
 - **Guard:** `scripts/verify-reel-grid-geometry.mjs`, `test-cover-fit.mjs`; else none.
 - **PR:** not recorded (2026-06-20, 2026-07-17) · source: `docs/history.md`
 
-### The canvas did not repaint after a Properties edit
-
-- **Symptom:** changing an anchor or param in the panel did nothing on the canvas.
-- **Cause:** the redraw effects track a field whitelist plus a nonce, never a deep node mutation;
-  the Component Editor passed no nonce at all.
-- **Fix:** every panel edit bumps the nonce (`markDirty()` → `canvasRedrawNonce`).
-- **Guard:** none. A new edit path must bump the nonce.
-- **PR:** not recorded (2026-07-15) · source: `docs/history.md`
-
-### A rig shows in the editor but not in the game
-
-- **Symptom:** a placed rig, or a component's own rig, never loads in game; or draws half size.
-- **Cause:** the game looks a rig up by bundle name; `editorArtExport` registered the full R2
-  prefix, and the key rewrite skipped component defs. The editor loaded at 1×, the bake at ×2.
-- **Fix:** export and defs use `bundleFromAssetKey` / `resolveRigKeysForGame`;
-  `EDITOR_RIG_LOAD_SCALE` is shared.
-- **Guard:** none dedicated; `check:art-scope` covers the export walk.
-- **PR:** not recorded (2026-06-18, 2026-06-29) · source: `docs/history.md`
-
 ### Older traps, folded into their rules
 
 - Sheet region names are not unique across sheets: frames also register scoped
@@ -298,3 +291,7 @@ and win text as the game draws it ([win-text](../../status/win-text.md)). Compon
   it whenever a transform field is added (corner logo and game name still ignore `scale`).
 - A coded (`bind`) part's picked art draws on the stage only if `boundComponentCatalog` declares it
   (`skin` / `tileImage`): the Loading Bar drew a dark tile until it did (`check:component-content-box`).
+- The canvas redraws on a field whitelist plus a nonce, never on a deep node mutation: every edit
+  path goes through `markDirty()`, which bumps `canvasRedrawNonce` (no gate).
+- The game looks a rig up by bundle name: export and component defs resolve keys with
+  `bundleFromAssetKey` / `resolveRigKeysForGame`, and `EDITOR_RIG_LOAD_SCALE` is shared with the bake.

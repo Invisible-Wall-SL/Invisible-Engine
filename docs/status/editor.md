@@ -21,7 +21,7 @@ Shipped capabilities on `main`:
 - **Canvas** — real-texture rendering (live rig skeletons, live FX particles, playing flipbook clips, rig/sprite/flipbook board symbols through one `reelGridGeometry`), zoom/pan/Fit, multi-select, transform handles, snap guides, undo/redo, copy/cut/paste/duplicate, **⌖ Any screen** click-to-select across every drawn screen (⏳ not browser-verified). Instances preview through the project's component-defaults sidecar, and a placement pinned to an older component version draws that version, so the canvas draws what the game draws; a rig that is not playing holds its resting pose (the animation the game rests it on), not its setup pose. Every rig, text and FX overlay (both sides, HUD included) draws through TWO shared WebGL contexts and copies into a 2D canvas of its own (`sharedGl.client.ts`); nothing else in the editor route may open a context (`check:editor-gl-contexts`).
 - **Library placement** — Text / Rect / Reel, atlas pages + regions (per-region drag thumbnails), rigs (project + `_shared/spines/`, upload), sheet regions, **Invisible FX** effects, **Invisible Flipbook** clips, components.
 - **Properties** — transform / tint / **blend** (`normal`/`add`/`multiply`/`screen`/`overlay`/`lighten`, not on rig nodes) / text box (width/height, align, auto-fit) / rig anim + slot fill / **Plays on signal** cues on rig and flipbook nodes (free-text signal here, declared signals on the Components side) / **background cover** (fit cover·contain·width·height, cover scale, align) / **Art bounds** for sprite regions / reel-grid overflow, perspective and ground tiles / node actions. Symbol size is not authored anywhere: symbols contain-fit their cell by their own art.
-- **Device layouts** — per-layoutType overrides of transform, blend, visibility, cover fit/scale, text style and component params; per-layoutType **Canvas Size** (the MAIN box the runtime adopts). The bucket set is an authorable **layout profile** (Game Settings → Layout; pipeline default in Admin → Settings); `DEFAULT_LAYOUT_PROFILE` reproduces the legacy four exactly.
+- **Device layouts** — per-layoutType overrides of transform, blend, visibility, cover fit/scale, text style and component params; per-layoutType **Canvas Size** (the MAIN box the runtime adopts). The bucket set is an authorable **layout profile** (Game Settings → Layout; pipeline default in Admin → Settings); `DEFAULT_LAYOUT_PROFILE` reproduces the legacy four exactly. A project picks its **main layout** (the one whose values are a node's own; the rest save overrides) in the same modal.
 - **Animate mode — the Timeline** (Rive plan Phase 3, 2026-10-13 — ⏳ not yet browser-verified).
   A **Design | Animate** toggle in the editor bar. Animate opens `EditorTimelinePanel.svelte` under
   the canvas: the active screen's timelines (cinematics with `host: {kind:'screen', sceneId}`),
@@ -170,6 +170,20 @@ Shipped capabilities on `main`:
 - **Live-verify** — interactive feel (undo/redo, copy/paste, multi-select) and the render paths marked ⏳ below build clean; the owner confirms them in the running editor.
 
 ## Recent changes
+
+- 2026-12-30 — **A project picks its main layout** (owner, on the portrait-only Getting Hot:
+  "going to author these elements in landscape to then fix them again in portrait is a waste of
+  time"). The layout whose values are a node's own fields is the profile's fallback bucket, shown
+  as **main** in _Edit layout buckets…_ (the column was "fallback"). Picking another one used to
+  leave `overrides[main]` on every node: the game kept playing those, so an edit on the new main
+  layout showed nowhere. `engine-layout` `adoptMainLayout` now moves each node onto the picked
+  layout and gives every other layout, the former main one included, an override of what it
+  showed. It also runs on every edit for nodes that arrive laid out for another main layout (a
+  built-in screen), moving only what the other layouts can keep exactly. The editor opens on the
+  main layout. On the main layout the **visible** box wrote a `visible` field nothing reads; it
+  now sets the node's layout gate. Tried in a local launcher on a HUD Readout: Portrait picked,
+  params and position edited there, Desktop unchanged, back to Desktop, undo and redo. Gate:
+  `check:main-layout`.
 
 - 2026-12-30 — **A "Win lines" row in the Screens list** (owner: "there should be a way for me to
   control that"). On a slot project a dashed row marks where the game draws the win lines and their

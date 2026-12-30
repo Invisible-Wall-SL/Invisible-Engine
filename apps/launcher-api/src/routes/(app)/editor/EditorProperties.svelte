@@ -4364,7 +4364,10 @@
 				<input
 					type="checkbox"
 					checked={t.visible}
-					onchange={(e) => setBool(node, 'visible', e.currentTarget.checked)}
+					onchange={(e) =>
+						isOverrideMode
+							? setBool(node, 'visible', e.currentTarget.checked)
+							: setVisibleFor(node, layoutType, e.currentTarget.checked)}
 				/>
 				<span>visible</span>
 				{#if isOverrideMode && hasOverrideKey(node, 'visible')}

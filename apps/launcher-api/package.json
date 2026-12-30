@@ -93,6 +93,7 @@
 		"check:font-swap": "tsx --tsconfig tsconfig.scripts.json scripts/check-font-swap.ts",
 		"check:font-claim": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-font-claim.ts",
 		"check:timeline-ratio-keys": "tsx --tsconfig tsconfig.scripts.json scripts/check-timeline-ratio-keys.ts",
+		"check:main-layout": "tsx --tsconfig tsconfig.scripts.json scripts/check-main-layout.ts",
 		"check:timeline-node-paste": "tsx --tsconfig tsconfig.scripts.json scripts/check-timeline-node-paste.ts",
 		"check:timeline-cue-sound": "tsx --tsconfig tsconfig.scripts.json --experimental-test-module-mocks scripts/check-timeline-cue-sound.ts",
 		"check:screen-cue-fx": "tsx --tsconfig tsconfig.scripts.json scripts/check-screen-cue-fx.ts",
