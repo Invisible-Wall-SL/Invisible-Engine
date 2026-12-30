@@ -166,6 +166,22 @@ Shipped capabilities on `main`:
     `check:component-duplicate` section 9 (74 checks). Run with `check:component-rename`, `check:save-keeps-unknown-blocks`,
     `pnpm check:svelte --only apps/launcher-api,packages/engine-layout`, eslint, prettier.
 
+- **2026-12-30 — Copy, cut, paste and duplicate** (owner request; branch
+  `claude/project-thread-86mxvj`, in review). `Ctrl/⌘+C / X / V / D` on the selected nodes, and Copy /
+  Paste in the Outline's row menu, as the Screens side has. The rules are pure, in
+  `$lib/editor/nodeClipboard.ts`; the workspace holds one clipboard, kept across components.
+  A copy gets fresh ids and free names (`Title 2`: a timeline finds its node by name, and Animate
+  refuses a shared one), and Align Targets inside the selection follow. Cut and pasted back, a node
+  keeps its id, because placements key overrides by it. Copies land after the selected node, never
+  in a locked container; engine-bound nodes stay at the top level. In another component the bound
+  params come along (shared when identical, renamed when a different one has the key); missing inputs
+  and events are named in the bar, not added, because a first event changes how cues route. Pasting a
+  component inside itself is refused. Gate: `check:node-clipboard` (13). Checked in headless Chromium
+  on a throwaway page mounting the real workspace with the API stubbed: every key, undo, redo, the
+  menu, across two components, the refusal, off in Animate. ⏳ Not tried in the signed-in editor.
+  Not covered: copying between the Screens side and a component (two clipboards), and a copied
+  node's animation.
+
 - 2026-12-30 — **Components draw four levels deep** (`MAX_COMPONENT_DEPTH` 3 → 4), in the game and on
   every stage layer. Why and what was played: [hold-and-win.md](hold-and-win.md) Recent changes, same
   date. A game that already holds a fourth level, skipped until now, starts drawing it.

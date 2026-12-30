@@ -11,6 +11,7 @@
 		BUILTIN_COMPONENTS,
 		BUILTIN_LIBRARY_TIMELINES,
 		BUTTON_STATE_PARAMS,
+		collectComponentIds,
 		CELL_TILE_DEF,
 		ENGINE_ACTION_CATALOG,
 		fontParamKeysOf,
@@ -135,6 +136,12 @@
 		slotHostRigOf,
 		type DropZone,
 	} from '$lib/editor/hierarchy';
+	import {
+		copyNodes,
+		pasteNodes,
+		topLevelSelected,
+		type NodeClipboard,
+	} from '$lib/editor/nodeClipboard';
 	import {
 		canEnterNested,
 		etagAdoption,
@@ -1242,6 +1249,81 @@
 	function redoDraft(): void {
 		stepDraft('redo');
 	}
+	// ---------- clipboard: copy / cut / paste / duplicate ----------
+	// Kept while another component is opened, so nodes also move between components. Apart from the
+	// Screens side's own clipboard. Each action is one undo step (the draft is watched).
+	let clipboard: NodeClipboard | null = null;
+	const clipboardWritable = $derived(treeEditable && !lease.readOnly);
+
+	function copySelection(ids: string[] = selectedIds, cut = false): boolean {
+		if (!componentDraft || animating) return false;
+		const copied = copyNodes(componentDraft, editedNodes, ids, {
+			cut,
+			projectDefaults: $state.snapshot(projectDefaults),
+		});
+		if (!copied) return false;
+		clipboard = copied;
+		return true;
+	}
+	/** Cut takes what Delete would: a locked node stays, and is not copied. */
+	function cutSelection(): boolean {
+		if (!clipboardWritable) return false;
+		const ids = topLevelSelected(editedNodes, selectedIds)
+			.map((n) => n.id)
+			.filter((id) => !lockedInTree(editedNodes, id));
+		if (!copySelection(ids, true)) return false;
+		for (const id of ids) onDeleteNode(id);
+		return true;
+	}
+	function insertCopies(clip: NodeClipboard, beside: (sourceId: string) => string | null): boolean {
+		if (!componentDraft || !clipboardWritable) return false;
+		const placeable = new Set(placeableComponents(components, componentDraft.id).map((c) => c.id));
+		const looping = collectComponentIds(clip.nodes).find(
+			(id) => id === componentDraft?.id || (componentMap.has(id) && !placeable.has(id)),
+		);
+		if (looping) {
+			const name = componentMap.get(looping)?.name ?? looping;
+			saveStatus = {
+				kind: 'error',
+				message: `Can't paste "${name}" here: a component can't contain itself`,
+			};
+			return true;
+		}
+		const { ids, addedParams, missing } = pasteNodes(componentDraft, editedNodes, clip, beside);
+		selectedIds = ids;
+		editNonce += 1;
+		const added = addedParams.length ? `Pasted with its params: ${addedParams.join(', ')}` : '';
+		if (missing.length) {
+			saveStatus = {
+				kind: 'error',
+				message: `${added || 'Pasted'}. This component has no input or event named ${missing.join(', ')}: add it, or fix the ⚠ rows`,
+			};
+		} else saveStatus = added ? { kind: 'ok', message: added } : null;
+		return true;
+	}
+	function pasteClipboard(): boolean {
+		return clipboard ? insertCopies(clipboard, () => selectedId) : false;
+	}
+	/** Each copy goes right above its own original; the clipboard is left alone. */
+	function duplicateSelection(): boolean {
+		if (!componentDraft) return false;
+		const copied = copyNodes(componentDraft, editedNodes, selectedIds);
+		return copied ? insertCopies(copied, (sourceId) => sourceId) : false;
+	}
+	/** Ctrl/⌘+C, X, V and D, as on the Screens side. */
+	function onClipboardKeyDown(e: KeyboardEvent): void {
+		if (!active || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+		if (isTypingTarget(e.target) || dialogQueue.current || defaultsHistoryOpen) return;
+		const actions: Record<string, () => boolean> = {
+			c: () => copySelection(),
+			x: cutSelection,
+			v: pasteClipboard,
+			d: duplicateSelection,
+		};
+		const key = e.key.toLowerCase();
+		if (Object.hasOwn(actions, key) && actions[key]()) e.preventDefault();
+	}
+
 	/** Ctrl/⌘+Z, Ctrl/⌘+Shift+Z and Ctrl+Y. A text field keeps its own undo. */
 	function onHistoryKeyDown(e: KeyboardEvent): void {
 		if (!active || !(e.ctrlKey || e.metaKey) || e.altKey || isTypingTarget(e.target)) return;
@@ -2771,7 +2853,13 @@
 	});
 </script>
 
-<svelte:window onkeydowncapture={onKeyDownCapture} onkeydown={onHistoryKeyDown} />
+<svelte:window
+	onkeydowncapture={onKeyDownCapture}
+	onkeydown={(e) => {
+		onHistoryKeyDown(e);
+		onClipboardKeyDown(e);
+	}}
+/>
 
 <div class="workspace" bind:this={workspaceEl}>
 	<!-- The component action row: the breadcrumb of where the author is (Esc goes up one crumb),
@@ -3452,6 +3540,13 @@
 							{stageHidden}
 							onMove={treeEditable ? moveOutlineNode : undefined}
 							{revealRequest}
+							onCopy={animating
+								? undefined
+								: (id) => {
+										if (!selectedIds.includes(id)) selectedIds = [id];
+										copySelection();
+									}}
+							onPaste={clipboardWritable ? () => void pasteClipboard() : undefined}
 							onDelete={treeEditable ? deleteFromOutline : undefined}
 							onGroup={treeEditable ? groupFromOutline : undefined}
 							bandOf={outlineBandOf}
