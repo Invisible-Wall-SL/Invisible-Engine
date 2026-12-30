@@ -1000,10 +1000,17 @@ A placed component always draws the latest version saved in the Components side,
 and in the game. There is nothing to update per placement: save the component, and every screen
 that places it shows the change (a published game shows it after its next publish).
 
-**Right-click a row** for: Copy, Paste, Delete (on the selection when the row is in it), Lock,
+**Right-click a row** for: Copy, Paste, Delete, Group (on the selection when the row is in it), Lock,
 Hide, Isolate, **◇ Create component** (containers; the same as Properties' _Edit as component_) and
-**↗ Show in Flow** (named component instances). The Components side offers Delete, Lock, Hide
-and Isolate. Animate leaves out the editing items.
+**↗ Show in Flow** (named component instances). The Components side offers Delete, Group, Lock,
+Hide and Isolate. Animate leaves out the editing items.
+
+**Group** puts the selected rows (`Ctrl/⌘`-click or `Shift`-click to pick several) in one new
+container, on top of the highest of them, and selects it. Nothing moves: every item keeps its own
+position, in every screen shape. The rows must sit in the same container and be unlocked, and an item
+that fills a slot or binds an engine part can't be grouped. Screens in the background space don't
+offer it, because an item there fits the window only at the top level. To undo a group, use
+`Ctrl/⌘+Z`, or drag its rows out and delete it.
 
 ### Keyboard shortcuts
 
@@ -2891,7 +2898,14 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
      fades it; the roll's own position, scale and rotation count from the slot's bone, and it
      shows only while the slot has an attachment. The stage keeps drawing the roll where it
      stands, so line it up in **Live ↗**. **Follow a rig** is offered on any node that has a rig
-     beside it in its group.
+     beside it in its group, and always follows the **first** rig there: with several microphone
+     rigs side by side, first put each one and its roll in a group of their own (`Ctrl/⌘`-click both
+     Outline rows, right-click → **Group**).
+
+  **When the microphones are inside a component of your own**, the steps are the same inside it:
+  double-click a microphone on the stage to open the component, then drag **Dial Roll** from the
+  Library tab's **Components** onto the stage and drag its Outline row into the group that moves.
+  Set **dials** to `boost` or `multiply` yourself: outside an Enhancement Dial `both` draws nothing.
 
   **When it shows.** A roll draws only while its enhancement is lit in the current bonus and a
   respin is rolling it, until it rests on its stop; nothing in the base game, outside the bonus or
