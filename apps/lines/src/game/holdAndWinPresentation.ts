@@ -17,7 +17,12 @@ import {
 	type RawSymbol,
 	type SymbolState,
 } from 'engine-game';
-import { DIAL_ROLL_KINDS, enhancementDialAnchor, RESPIN_COUNTER_ANCHOR } from 'engine-layout';
+import {
+	DIAL_ROLL_KINDS,
+	enhancementDialAnchor,
+	RESPIN_COUNTER_ANCHOR,
+	type DialRollKind,
+} from 'engine-layout';
 import { holdAndWinIsOverlayBonus, symbolHoldAndWinRoles } from 'game-config';
 import { showMessage, stateBet } from 'state-shared';
 import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
@@ -48,11 +53,13 @@ import {
 	dialHitText,
 	dialHoldsStop,
 	dialMissText,
+	dialRollLook,
 	dropDialRolls,
 	dropUnstoppedDialRolls,
 	startDialRoll,
 	stopDialRoll,
 } from './dialRoll.svelte';
+import { respinDialOutcomes, type DialOutcome, type DialOutcomes } from './dialRollStop';
 import { eventEmitter } from './eventEmitter';
 import { FLIGHT_TARGET_TOTAL, flyTo } from './flights.svelte';
 import { boardDimensions, getActiveGameConfig } from './gameConfig';
@@ -154,6 +161,7 @@ import {
 	settleReelsOnHeldCells,
 	showHeldText,
 	showRespinBoard,
+	respinReelLanded,
 	spinRespinCells,
 	startHeldBeat,
 	stateRespinBoard,
@@ -783,7 +791,9 @@ export const presentRespinReveal = async (event: Beat<'respinReveal'>) => {
 	if (stateRespinBoard.counter.note === 'award') stateRespinBoard.counter.note = null;
 	eventEmitter.broadcast({ type: 'respinBoardSpin', cells: event.cells });
 	rollDials();
-	await spinRespinCells(event.cells);
+	const spun = spinRespinCells(event.cells);
+	stopDialsOnReels();
+	await spun;
 };
 
 /**
@@ -806,18 +816,63 @@ const rollDials = () => {
 	}
 };
 
+/** What the respin being presented deals each dial, read off its book as its reveal is recorded. */
+let dialOutcomes: DialOutcomes = {};
+
+/** Read ahead what the respin `reveal` opens deals each dial, for a roll that stops on a reel. */
+export const readDialOutcomes = (
+	reveal: Beat<'respinReveal'>,
+	bookEvents: readonly { type: string }[],
+) => {
+	dialOutcomes = respinDialOutcomes(reveal, bookEvents);
+};
+
+/** The stops this respin's reels started, ahead of the hit or miss beat; true once one rests. */
+let reelStops: Partial<Record<DialRollKind, Promise<boolean>>> = {};
+
 /**
- * A rolling dial stops on its respin's outcome, `label` (`respinEnhancementRollStop` as it rests).
- * A dial that is not rolling (no Dial Roll placed, a resume mid-respin) stops on nothing.
+ * Each dial whose Dial Roll names a `stopReel` stops as that reel lands, on the outcome its hit or
+ * miss will play once the coins are down; that beat then finds the dial already showing it.
  */
-const stopDialOn = async (kind: 'boost' | 'multiply', label: string, hit: boolean) => {
-	if (!(await stopDialRoll(kind, label, !hit))) return;
+const stopDialsOnReels = () => {
+	reelStops = {};
+	const outcomes = dialOutcomes;
+	dialOutcomes = {};
+	for (const kind of DIAL_ROLL_KINDS) {
+		const outcome = outcomes[kind];
+		const stopReel = dialRollLook(kind)?.stopReel ?? 0;
+		if (!outcome || stopReel === 0) continue;
+		reelStops[kind] = respinReelLanded(stopReel).then(() => restDialOn(kind, outcome));
+	}
+};
+
+/**
+ * A rolling dial stops on its respin's outcome (`respinEnhancementRollStop` as it rests) and takes
+ * its Hit or Miss look. A dial that is not rolling (no Dial Roll placed, a resume mid-respin) stops
+ * on nothing; returns whether it stopped.
+ */
+const restDialOn = async (kind: DialRollKind, outcome: DialOutcome): Promise<boolean> => {
+	const label = outcome.hit ? dialHitText(kind, outcome.by) : dialMissText(kind);
+	if (!(await stopDialRoll(kind, label, !outcome.hit))) return false;
 	eventEmitter.broadcast({
 		type: 'respinEnhancementRollStop',
 		kind,
-		hit,
+		hit: outcome.hit,
 		scope: scopeOf('enhancement', kind),
 	});
+	if (outcome.hit) setDial(kind, 'hit', label);
+	else setDial(kind, 'miss');
+	return true;
+};
+
+/** The dial of a hit or a miss beat shows it: rolled onto it (by a reel's landing, or now), or, with
+ *  no strip rolling, straight away. */
+const showDialOutcome = async (kind: DialRollKind, outcome: DialOutcome) => {
+	const reelStop = reelStops[kind];
+	delete reelStops[kind];
+	if ((await reelStop) || (await restDialOn(kind, outcome))) return;
+	if (outcome.hit) setDial(kind, 'hit', dialHitText(kind, outcome.by));
+	else setDial(kind, 'miss');
 };
 
 /**
@@ -963,8 +1018,7 @@ export const presentEnhancementHit = async (event: Beat<'enhancementHit'>) => {
 	const counts = holdCounts(event.cells);
 	syncHeldCells();
 	const caption = dialHitText(event.kind, event.by);
-	await stopDialOn(event.kind, caption, true);
-	setDial(event.kind, 'hit', caption);
+	await showDialOutcome(event.kind, { hit: true, by: event.by });
 	raiseRespinMoment('enhancementHit', { enhancementHit: caption });
 	eventEmitter.broadcast({
 		type: 'respinEnhancementHit',
@@ -1009,8 +1063,7 @@ const showHitReadout = async (counts: HeldCount[], caption: string) => {
  *  strip on the miss stop, and keeps its X until the next respin starts rolling. */
 export const presentEnhancementMiss = async (event: Beat<'enhancementMiss'>) => {
 	if (!stateRespinBoard.shown) return;
-	await stopDialOn(event.kind, dialMissText(event.kind), false);
-	setDial(event.kind, 'miss');
+	await showDialOutcome(event.kind, { hit: false });
 	eventEmitter.broadcast({
 		type: 'respinEnhancementMiss',
 		kind: event.kind,

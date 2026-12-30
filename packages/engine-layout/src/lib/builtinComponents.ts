@@ -4481,6 +4481,9 @@ export const DIAL_ROLL_DEFAULTS = {
 	height: 0,
 	autoFit: true,
 	speed: 12,
+	stopReel: 0,
+	stopDelay: 0,
+	stopTime: 0,
 	plate: '#14100a',
 	plateAlpha: 0,
 	skewX: 0,
@@ -4508,6 +4511,10 @@ export const DIAL_ROLL_DEFAULTS = {
  * Enhancement Dial's Hit and Miss states. While it rolls, `enhancement.{kind}.roll` reads 1 (art of
  * the rolling state shows by it) and the dial's label reads empty. Not placed ⇒ no dial rolls, and
  * a hit or a miss plays as it did before.
+ *
+ * WHEN IT STOPS. As its hit or miss plays, once the respin's coins have landed; or, with `stopReel`,
+ * as that reel of the respin board lands. `stopDelay` rolls it on for that long after either, and
+ * `stopTime` sets how long the slow-down onto the stop takes.
  */
 export const DIAL_ROLL_DEF: ComponentDef = {
 	id: DIAL_ROLL_COMPONENT,
@@ -4605,6 +4612,24 @@ export const DIAL_ROLL_DEF: ComponentDef = {
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.speed,
 			label: 'labels a second while it rolls (2–40)',
+		},
+		{
+			key: 'stopReel',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.stopReel,
+			label: 'the reel whose landing stops it (1 = leftmost, 0 = once every coin has landed)',
+		},
+		{
+			key: 'stopDelay',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.stopDelay,
+			label: 'how long it rolls on after that before it slows down (ms)',
+		},
+		{
+			key: 'stopTime',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.stopTime,
+			label: 'how long the slow-down takes (ms, 0 = set by the speed)',
 		},
 		{ key: 'plate', kind: 'color', default: DIAL_ROLL_DEFAULTS.plate, label: 'window plate' },
 		{

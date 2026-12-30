@@ -20,6 +20,7 @@ import { bakedRespinLandOnStop } from '../editor-scenes';
 import { activeRespinMode } from './activeRespinMode.svelte';
 import { coinBoardLockedCells, isCoinBoard } from './coinBoard.svelte';
 import { respinBoardShape, sameRespinBoard } from './respinModes';
+import { createReelLandings } from './dialRollStop';
 import { eventEmitter } from './eventEmitter';
 import { setFlightSeatRow } from './flights.svelte';
 import { activeGrid, boardDimensions, getActiveGameConfig, getPaddingReels } from './gameConfig';
@@ -226,12 +227,20 @@ const onCellStopping = (reel: number) => {
 	playReelStopSound(reel, stateBet.isTurbo);
 };
 
+/** The reels of the respin that is spinning, for what waits on one of them landing. */
+const landings = createReelLandings();
+
+/** Resolves as every cell of the respin's reel `stopReel` (1 = the leftmost) has landed
+ *  (`landingReel` where that one has nothing to spin). */
+export const respinReelLanded = landings.landed;
+
 /**
  * One cell came to rest: under "Play Land as each cell stops" a coin lands HERE — its `land` art is
  * the cell's to draw (`respinCellStopState`), and its landing cue plays now rather than when the
  * coins stick. An empty cell has nothing to land.
  */
 const onCellLand = (reel: number, row: number, symbol: RawSymbol) => {
+	landings.cellLanded(reel);
 	if (!bakedRespinLandOnStop() || symbol.name === respinBlank()) return;
 	stateRespinBoard.landed.push(respinCellKey(reel, row));
 	playSymbolLandSound(symbol.name, 1);
@@ -454,17 +463,16 @@ export const spinRespinCells = async (cells: HoldAndWinCell[]) => {
 	if (!board || !stateRespinBoard.shown) return;
 	soundedColumns = [];
 	if (stateRespinBoard.landed.length > 0) stateRespinBoard.landed = [];
-	await board.spin({
-		spins: respinSpins({
-			reels: board.reels,
-			rows: openRespinRows(),
-			held: stateRespinBoard.held,
-			reveal: cells,
-			blank: respinBlank(),
-			locked: coinBoardLockedCells(),
-		}),
-		padding: respinStrip,
+	const spins = respinSpins({
+		reels: board.reels,
+		rows: openRespinRows(),
+		held: stateRespinBoard.held,
+		reveal: cells,
+		blank: respinBlank(),
+		locked: coinBoardLockedCells(),
 	});
+	landings.start(spins.map((spin) => spin.reel));
+	await board.spin({ spins, padding: respinStrip });
 };
 
 /** Open the board to `rows` rows — an unlock beat, or a resume correcting the board. */

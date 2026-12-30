@@ -41,16 +41,31 @@ export const spinRollStrip = (pos: Tween<number>, speed: number) => {
 	});
 };
 
-/** The slot a strip at `from` stops on. */
-export const rollStripStopSlot = (from: number): number => Math.ceil(from + STOP_TRAVEL);
+/** The nearest a stop may be, in labels: closer, its slot is already in the window as it is written. */
+const STOP_MIN_TRAVEL = 1.5;
 
 /**
- * Ease the strip onto `slot`: a slow-down with a small overshoot that keeps the speed it had.
+ * The slot a strip at `from` stops on. A stop that must take `ms` (0 ⇒ as long as the speed makes it)
+ * goes as far as keeps the strip's `speed` as it starts easing.
+ */
+export const rollStripStopSlot = (from: number, speed = 0, ms = 0): number =>
+	Math.ceil(
+		from +
+			(ms > 0 ? Math.max(STOP_MIN_TRAVEL, (speed * ms) / 1000 / STOP_EASE_SLOPE) : STOP_TRAVEL),
+	);
+
+/**
+ * Ease the strip onto `slot`: a slow-down with a small overshoot that keeps the speed it had, or
+ * that takes `ms` when it is above 0.
  * Resolves once it rests there; a slam lands it at once.
  */
-export const stopRollStrip = async (pos: Tween<number>, slot: number, speed: number) => {
+export const stopRollStrip = async (pos: Tween<number>, slot: number, speed: number, ms = 0) => {
 	const eased = ((slot - pos.current) / speed) * 1000 * STOP_EASE_SLOPE;
-	const duration = roundSkip.isSkipped() ? 0 : Math.min(STOP_MAX_MS, Math.max(STOP_MIN_MS, eased));
+	const duration = roundSkip.isSkipped()
+		? 0
+		: ms > 0
+			? ms
+			: Math.min(STOP_MAX_MS, Math.max(STOP_MIN_MS, eased));
 	await roundSkip.race(pos.set(slot, { duration, easing: stopEase }));
 	if (pos.current !== slot) await pos.set(slot, { duration: 0 });
 };

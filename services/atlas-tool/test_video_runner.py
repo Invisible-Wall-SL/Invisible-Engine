@@ -3230,8 +3230,17 @@ def test_cancelling_a_session_no_worker_owns() -> None:
     and Cancel did nothing whatsoever; the flag was not even persisted, so R2 went on
     reporting `cancel: false` while the author clicked.
     """
+    import batch_atlas
+
     _stub_world()
     ctx = ("clientx", "projecty")
+
+    # Its job runs until the last check is made: left to the stub it is done in two polls, and on
+    # a slow machine it has let the runner go before that check.
+    finish_job = threading.Event()
+    completed = batch_atlas._runpod_get
+    batch_atlas._runpod_get = lambda path, endpoint: (
+        completed(path, endpoint) if finish_job.is_set() else {"status": "IN_PROGRESS"})
 
     # Someone else holds the runner, so no worker will ever be dispatched for ours.
     holder = video_runner.start_session(_req("holds the runner"), ctx)
@@ -3280,6 +3289,7 @@ def test_cancelling_a_session_no_worker_owns() -> None:
     # The session that DOES have a worker is untouched by any of this.
     check("the running session still holds the runner",
           video_runner._ACTIVE, holder["id"])
+    finish_job.set()
     _await_session(holder["id"])
 
 
