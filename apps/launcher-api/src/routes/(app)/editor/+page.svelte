@@ -158,7 +158,13 @@
 	import { setViewHidden } from './valuePreview.client.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { isTypingTarget } from '$lib/editor/stageShortcuts';
-	import { effectiveHiddenIds, lockedInTree, moveNode, type DropZone } from '$lib/editor/hierarchy';
+	import {
+		effectiveHiddenIds,
+		lockedInTree,
+		moveNode,
+		slotHostRigOf,
+		type DropZone,
+	} from '$lib/editor/hierarchy';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -4541,6 +4547,9 @@
 						{slotMeta}
 						sceneSlots={activeSceneSlots}
 						sceneRigNodes={activeSceneRigNodes}
+						slotHostRig={activeScene && selectedNode
+							? slotHostRigOf(activeScene.nodes, selectedNode.id)
+							: null}
 						projectGameName={data.gameName}
 						isBackgroundCover={isBackgroundCoverSelected}
 						windowFillFrame={activeScene?.space === 'background' &&

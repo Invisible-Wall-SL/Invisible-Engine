@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { drawDialRollPreview, placedDialRollStyle } from '$lib/editor/dialRollCanvas';
 	import { drawPropGraphicNode } from '$lib/editor/propCanvas';
 	import {
 		backgroundCoverAnchor,
@@ -3042,6 +3043,12 @@
 
 		const skin = node.bind ? boundComponentSkin(node.bind.component) : undefined;
 		const skinParams = instanceParams ?? componentParams;
+		// A Dial Roll placed `here` draws its strip in this box in the game: its window and a sample
+		// stop in its look stand in, so it can be lined up with the art under it.
+		const placedRoll =
+			node.bind?.component === 'DialRollPart'
+				? placedDialRollStyle(skinParams, node.bind.props as Record<string, unknown> | undefined)
+				: undefined;
 		if (isFoilNode(node) && liveEffectIds.has(node.id)) {
 			// A Foil Card or Foil Pack: the live overlay draws the game's own mesh here.
 		} else if (skin && isPartSkinned(node, skin, skinParams)) {
@@ -3067,6 +3074,8 @@
 			// them, reading the instance's params, so a prop's pieces look like the game.
 			const params = instanceParams ?? componentParams;
 			drawPropGraphicNode(ctx, node.bind.props, (key) => params[key]);
+		} else if (placedRoll) {
+			drawDialRollPreview(ctx, placedRoll);
 		} else if (node.bind) {
 			// Bound nodes (HUD elements, Win/Transition anchors, mount slots) have no
 			// editor-renderable art — the game mounts the real component at runtime.

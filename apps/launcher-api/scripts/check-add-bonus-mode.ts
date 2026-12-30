@@ -1315,17 +1315,25 @@ await check("the Scene Editor's full set never puts back what the template left 
 			['extraRow', 'boost', 'multiply', 'extraRespins'],
 			'one dial per enhancement, Expand to Respin, drawn as the coded dials, in the base game too',
 		);
-		// The Boost and Multiply dials roll their faces every respin (2026-12-28): one Dial Roll on its
-		// own screen. The collector roll is off by default: no table, no screen.
+		// The Boost and Multiply dials roll every respin (2026-12-28): a Dial Roll for each on its own
+		// screen, each drawing its strip where it stands (2026-12-30). The collector roll is off by
+		// default: no table, no screen.
 		const roll = scene('dialRoll');
 		same(
 			[
 				roll?.role,
 				roll?.modeId,
-				roll?.nodes.map((n) => n.kind === 'componentInstance' && n.componentId),
+				roll?.nodes.map((n) => n.kind === 'componentInstance' && [n.componentId, n.params]),
 			],
-			['mode', 'holdAndWin', ['dialRoll']],
-			'the Dial roll screen places one Dial Roll',
+			[
+				'mode',
+				'holdAndWin',
+				[
+					['dialRoll', { place: 'here', dials: 'boost' }],
+					['dialRoll', { place: 'here', dials: 'multiply' }],
+				],
+			],
+			'the Dial roll screen places a Boost roll and a Multiply roll, each drawn where it stands',
 		);
 		same(scene('collectorRoll'), undefined, 'no Collector roll screen by default');
 		const total = scene('enhancements')?.nodes.find(
@@ -1423,8 +1431,8 @@ await check("the Scene Editor's full set never puts back what the template left 
 		const { screens, banners } = offers(plain.layout, normalize(marked));
 		same(
 			screens,
-			['dialRoll', 'enhancements'],
-			'"Add missing screens" offers the dials and their roll',
+			['enhancements', 'dialRoll'],
+			'"Add missing screens" offers the dials and, stacked over them, their roll',
 		);
 		assert(banners.includes('superBonusBanner'), 'the super bonus popup is not offered');
 		assert(

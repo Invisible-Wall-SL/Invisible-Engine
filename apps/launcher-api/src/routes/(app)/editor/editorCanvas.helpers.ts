@@ -38,6 +38,7 @@ import {
 	type SpawnLayerNode,
 } from 'engine-layout';
 import type { Skeleton } from 'engine-rig';
+import { dialRollWindow, placedDialRollStyle } from '../../../lib/editor/dialRollCanvas';
 import { pathBox } from '../../../lib/editor/pathNodeEdit';
 import { tilemapBox } from '../../../lib/editor/tilemapEdit';
 
@@ -796,6 +797,14 @@ function ownBox(
 		);
 		if (sized.width !== undefined && sized.height !== undefined)
 			return { w: sized.width, h: sized.height, ax, ay };
+	}
+	// A Dial Roll placed `here` frames the window it draws.
+	if (node.bind?.component === 'DialRollPart') {
+		const placed = placedDialRollStyle(
+			instanceParams,
+			node.bind.props as Record<string, unknown> | undefined,
+		);
+		if (placed) return { ...dialRollWindow(placed), ax: 0.5, ay: 0.5 };
 	}
 	// A nested RIG bind (the win / free-spin VISUAL inside a rig-param componentInstance): frame
 	// the selection box at the AUTHORED rig's natural bounds so it matches what the rig layer draws

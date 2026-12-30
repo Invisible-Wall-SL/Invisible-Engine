@@ -343,7 +343,8 @@ arrives (the partner's `boost` / `multiplier` event: a hit, or the `"X"` miss �
 `enhancementHit` / `enhancementMiss`), the strip slows, overshoots a little and rests on it: the
 hit's value ("+$3.00", "×4") or the miss stop. The dial's own Hit or Miss look then takes the face,
 today's hit beat runs unchanged (beam to the coin, the coin's label, the count-up), and the dial
-**keeps that look until the next respin starts rolling**. Expand and Respin never roll. In Force 5
+**keeps that look until the next respin starts rolling**. A roll placed `here` also keeps the
+stop itself in its window until then (an empty `missText` leaves a miss to the dial's art). Expand and Respin never roll. In Force 5
 all four dials are lit and the same two roll.
 
 - **No new wire, no new book event, no money.** The roll starts with `respinReveal` and stops on
@@ -379,12 +380,38 @@ lists the tables above, weights 4 / 3 / 2 / 1.
 
 **Presentation, drawn only from the layout.**
 
-- The **Dial Roll** built-in component (`DIAL_ROLL_COMPONENT`, coded part `DialRollPart`) on the
-  **Dial roll** mode screen. Like the Collector Roll it draws nothing where it stands: it hands its
-  params to the dials (`dialRollLook`), and each Boost / Multiply `EnhancementDialPart` draws the
-  strip on its own face (`DialRollFace`), inside its pulse. Params: `dials` (both, boost,
-  multiply — two instances give each dial its own look), font, size, `fill`, `missText` (the miss
-  stop on the strip, "X"; empty for none), `missFill`, outline, offset, window width, speed, plate.
+- The **Dial Roll** built-in component (`DIAL_ROLL_COMPONENT`, coded part `DialRollPart`). Its
+  `place` param says where the strip draws (2026-12-30):
+  - `here`: the Dial Roll draws the strip itself (`DialRollFace` with its own look), in its own
+    box, for ONE kind, so it is placed, scaled, turned and slanted (`skewX` / `skewY`, degrees:
+    a layout node has no skew of its own) like any node and moves with whatever holds it. The kind
+    is the one `dials` names; with `both` it is the kind of the Enhancement Dial it is drawn
+    inside (`EnhancementDialPart` names its kind to its skin by context), and outside a Boost or
+    Multiply dial it draws and rolls nothing. The template's **Dial roll** mode screen holds two,
+    **Boost roll** and **Multiply roll**, each on its dial's spot; the screen comes after
+    **Enhancements** in the set, so it stacks over the dials.
+  - `onDial`, the default and so every Dial Roll saved before the param: like the Collector Roll
+    it draws nothing where it stands and hands its params to the dials (`dialFaceLook`), each of
+    which draws the strip on its own face, inside its pulse, at its centre plus the offset.
+
+  A kind's strip rolls in one look (`dialRollLook`): a roll placed `here` comes before an
+  `onDial` one, and a dial draws no face for a kind a placed roll draws, so an old look-carrier
+  and new placed rolls can share a layout. Params: `place`, `dials` (both, boost, multiply),
+  font, size, `fill`, `missText` (the miss stop on the strip, "X"; empty for none), `missFill`,
+  outline, offset, window width, speed, plate, `skewX` / `skewY`. The game's part and the Scene
+  Editor's preview read them through one resolver (`engine-layout` `dialRollLook.ts`).
+
+- **Moving with art.** A placed roll is an ordinary node: inside a dial's own nodes (its skin)
+  or any group, it takes that container's transform, pulse, timeline and alpha. Beside a rig in
+  the same group it can ride one of the rig's slots (`BaseNode.rigSlot`, the existing rider path
+  in `LayoutNodeView`), which the Scene Editor now offers as **Follow a rig** on any node with a
+  rig beside it. The stage does not preview the ride.
+- **Active and inactive.** A placed roll draws only while a strip rolls on its kind: the
+  enhancement is lit in this bonus and a respin started it (`startDialRoll`), until it rests.
+  Not mounted (deleted, its screen hidden by Flow, a `visible` binding off) ⇒ that kind does
+  not roll and plays the old hit / miss beat. An author drives other art by
+  `enhancement.<kind>.state` (≥ 1 is "active") and `enhancement.<kind>.roll`. There is no
+  `enabled` param: removing or hiding the node is the switch.
 - **The stop's graphic is the dial's own state art**, the pattern the dial already uses: the hit is
   the dial's **Hit** look with its label, the miss its **Miss** look. To replace the X with art,
   swap the template dial's `X` text box (in its Miss group) for a sprite in the Scene Editor, or key
@@ -400,13 +427,18 @@ lists the tables above, weights 4 / 3 / 2 / 1.
 
 **Gating.** No Dial Roll placed ⇒ no dial rolls, the name stays, a hit flashes and a miss shows its
 X for a beat, exactly as before (played on a layout without the screen). A new game from the
-template has the screen. An existing collector + enhancements game: open `/editor`, press **Add to
-layout** (the Screens panel's warning names the **Dial roll** screen), publish. Nothing in Game
-Config is required.
+template has the screen with its two placed rolls. An existing collector + enhancements game:
+open `/editor`, **＋ Add screen ▾ → Hold and Win piece ▸ → Dial roll** (or **Add to layout**),
+publish. A game that already has the screen from before 2026-12-30 keeps its single `onDial`
+Dial Roll and plays as it did; to place rolls, set that node's **place** to `here` or add Dial
+Rolls inside the dials ([editor guide](../tools/invisible-editor.md)). Nothing in Game Config is
+required.
 
 **Open.** The Enhancement Dial's state machine has no Rolling state of its own (rolling art shows
 by the `roll` value). Two dials stop as their own beats begin, not together. The miss stop on the
-strip is text; only the dial's Miss look can be art.
+strip is text; only the dial's Miss look can be art. A placed roll leaves its box once it rests,
+like the dial's face: the stop is held by the dial's Hit / Miss look, not on the placed window.
+The Scene Editor's stage draws a rig-slot rider where it stands, not in the slot.
 
 ## 5. Open questions
 

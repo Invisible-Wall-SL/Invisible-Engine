@@ -4283,7 +4283,9 @@ export const enhancementDialTimelineId = (state: EnhancementDialState): string =
  * `state` input (`enhancement.{kind}.state`: 0 off, 1 on, 2 hit, 3 miss) changes; the built-in
  * timelines key nothing, so a ⧉ copy keys its own art in them. A `visible` binding on the same value
  * works too. A Boost or Multiply dial a placed {@link DIAL_ROLL_DEF} rolls keeps its Hit or Miss
- * state until the next respin starts rolling, and draws the rolling strip over its art. The dial is scoped by its kind (12a), so a cue on **Enhancement — hit** inside it plays
+ * state until the next respin starts rolling, and draws the rolling strip over its art unless a
+ * Dial Roll placed `here` draws that kind (inside this dial's art, one with `dials: both` takes this
+ * dial's kind). The dial is scoped by its kind (12a), so a cue on **Enhancement — hit** inside it plays
  * on its own dial only. With nothing inside, the part draws the coded dial. A mounted dial counts
  * in, so the coded row above the board steps aside.
  */
@@ -4464,6 +4466,7 @@ export const DIAL_ROLL_COMPONENT = 'dialRoll';
 
 /** A Dial Roll's params as it ships: what its coded part falls back to, key by key. */
 export const DIAL_ROLL_DEFAULTS = {
+	place: 'onDial',
 	dials: 'both',
 	fontFamily: 'Arial',
 	fontSize: 18,
@@ -4478,16 +4481,24 @@ export const DIAL_ROLL_DEFAULTS = {
 	speed: 12,
 	plate: '#14100a',
 	plateAlpha: 0,
+	skewX: 0,
+	skewY: 0,
 } as const;
 
 /**
  * A collector bonus's DIAL ROLL (`docs/design/hold-and-win-enhancements.md` §7): while a respin
  * spins, the face of each lit Boost and Multiply Enhancement Dial rolls a strip of text through what
  * it can stop on and stops on that respin's outcome from the server — the hit's value ("+$3.00",
- * "×4") or the miss stop (`missText`, an "X"). Like the Collector Roll, WHERE it sits does not
- * matter: its coded `DialRollPart` hands these params to the dials of `dials`, each of which draws
- * the strip on its own face, in its own pixels. The strip cycles through the Game Config's
+ * "×4") or the miss stop (`missText`, an "X"). The strip cycles through the Game Config's
  * `holdAndWin.enhancementValues` (Win Text's Boost hit and Multiply hit lines write them).
+ *
+ * WHERE IT DRAWS is `place`. `onDial` (how every Dial Roll saved before the param behaves): where
+ * it sits does not matter, its coded `DialRollPart` hands these params to the dials of `dials`,
+ * each of which draws the strip on its own face, in its own pixels. `here`: it draws the strip
+ * itself, in its own box, for ONE kind — the one `dials` names, or with `both` the kind of the
+ * Enhancement Dial it sits inside — so it is placed, scaled, turned and slanted (`skewX` /
+ * `skewY`) like any node, and moves with whatever holds it: a dial's own art, a group a timeline
+ * moves, a rig's slot (`rigSlot`). A dial draws no face of its own for a kind a placed roll draws.
  *
  * THE STOP IS THE DIAL'S OWN LOOK. Once the strip rests the dial's Hit or Miss state shows the
  * outcome and keeps it until the next respin starts rolling, so the stop's graphic is whatever the
@@ -4512,18 +4523,25 @@ export const DIAL_ROLL_DEF: ComponentDef = {
 	},
 	params: [
 		{
+			key: 'place',
+			kind: 'string',
+			default: DIAL_ROLL_DEFAULTS.place,
+			options: ['onDial', 'here'],
+			label: 'where the strip draws: on each dial’s face, or here in this box (one kind)',
+		},
+		{
 			key: 'dials',
 			kind: 'string',
 			default: DIAL_ROLL_DEFAULTS.dials,
 			options: ['both', 'boost', 'multiply'],
-			label: 'the dials it rolls on',
+			label: 'the dials it rolls on (placed here inside a dial, both = that dial)',
 		},
 		{ key: 'fontFamily', kind: 'string', default: DIAL_ROLL_DEFAULTS.fontFamily },
 		{
 			key: 'fontSize',
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.fontSize,
-			label: 'label size (in the dial’s pixels)',
+			label: 'label size (px)',
 		},
 		{
 			key: 'fill',
@@ -4554,13 +4572,13 @@ export const DIAL_ROLL_DEF: ComponentDef = {
 			key: 'offsetX',
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.offsetX,
-			label: 'across from the dial’s centre (px)',
+			label: 'across from the dial’s centre, or from where it is placed (px)',
 		},
 		{
 			key: 'offsetY',
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.offsetY,
-			label: 'up (−) or down from the dial’s centre (px)',
+			label: 'up (−) or down from the dial’s centre, or from where it is placed (px)',
 		},
 		{
 			key: 'width',
@@ -4580,6 +4598,18 @@ export const DIAL_ROLL_DEF: ComponentDef = {
 			kind: 'number',
 			default: DIAL_ROLL_DEFAULTS.plateAlpha,
 			label: 'window plate opacity (0 = none)',
+		},
+		{
+			key: 'skewX',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.skewX,
+			label: 'slant across, degrees (placed here: fits a face in perspective)',
+		},
+		{
+			key: 'skewY',
+			kind: 'number',
+			default: DIAL_ROLL_DEFAULTS.skewY,
+			label: 'slant up and down, degrees (placed here)',
 		},
 	],
 };
