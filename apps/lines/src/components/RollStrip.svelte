@@ -1,6 +1,16 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Container, Rectangle, Text } from 'pixi-svelte';
+	import {
+		bitmapFigureSpan,
+		Container,
+		labelFit,
+		Rectangle,
+		resolveBitmapFont,
+		withTimesSign,
+		type Sizes,
+	} from 'pixi-svelte';
+	import { fontFamilyForRef, getFontCatalog, isBitmapFont } from 'engine-layout';
+	import { CatalogText } from 'engine-layout/svelte';
 
 	import type { RollStripStyle } from '../game/rollStrip';
 
@@ -21,6 +31,8 @@
 		width: number;
 		height: number;
 		radius?: number;
+		/** Shrink a label larger than the window until it fits; off, the window cuts it. */
+		fit?: boolean;
 		/** Draw no label (its owner draws the landed one over the window). */
 		hidden?: boolean;
 	};
@@ -38,6 +50,8 @@
 	/** How far a label stretches, and how far it thins, at full speed. */
 	const STREAK_STRETCH = 0.9;
 	const STREAK_FADE = 0.5;
+	/** A label's room on the strip, at least, in labels' heights. */
+	const LABEL_GAP = 1.15;
 
 	/** The strip's speed as a share of its spinning speed, read off the frames it moved in. */
 	let streak = $state(0);
@@ -50,6 +64,30 @@
 		if (seconds <= 0) return;
 		streak = Math.min(1, moved / seconds / props.speed);
 	});
+
+	/** The Font Maker font it is drawn in, if it is one: such a font often has no "×". */
+	const bitmapFont = $derived(
+		isBitmapFont(getFontCatalog(), props.style.fontFamily)
+			? resolveBitmapFont(fontFamilyForRef(getFontCatalog(), props.style.fontFamily))
+			: undefined,
+	);
+	/** What that font draws of its line: its labels are centred and fitted by it, not by the line. It
+	 *  draws no outline of its own, and one in the style would only push its labels aside. */
+	const figures = $derived(bitmapFigureSpan(bitmapFont));
+
+	/** Each label's own size, before the streak and the fit. */
+	const sizes = $state<Record<number, Sizes>>({});
+	const labelSize = (k: number, style: RollStripStyle): Sizes => {
+		const { width, height } = sizes[k] ?? { width: 0, height: 0 };
+		return { width, height: figures ? figures.height * style.fontSize : height };
+	};
+	const fitOf = (k: number, style: RollStripStyle): number =>
+		props.fit ? labelFit(labelSize(k, style), props) : 1;
+
+	/** The room one label takes on the strip: the window, or more for a label that would crowd it. */
+	const pitch = $derived(
+		Math.max(props.height, LABEL_GAP * labelSize(0, props.style).height * fitOf(0, props.style)),
+	);
 
 	const labelAt = (slot: number): string =>
 		slot === props.landAt
@@ -64,8 +102,8 @@
 			const slot = centre - 2 + ((((k - (centre - 2)) % SLOTS) + SLOTS) % SLOTS);
 			return {
 				k,
-				text: labelAt(slot),
-				y: (props.pos - slot) * props.height,
+				text: withTimesSign(labelAt(slot), bitmapFont),
+				y: (props.pos - slot) * pitch,
 				style: slot === props.landAt && props.landStyle ? props.landStyle : props.style,
 			};
 		});
@@ -81,14 +119,20 @@
 		borderRadius={props.radius ?? 0}
 	/>
 	{#each slots as slot (slot.k)}
-		<Text
-			anchor={0.5}
+		{@const fit = fitOf(slot.k, slot.style)}
+		<Container
 			y={slot.y}
-			text={slot.text}
-			style={slot.style}
 			visible={!props.hidden}
-			scale={{ x: 1, y: 1 + streak * STREAK_STRETCH }}
+			scale={{ x: fit, y: fit * (1 + streak * STREAK_STRETCH) }}
 			alpha={1 - streak * STREAK_FADE}
-		/>
+		>
+			<CatalogText
+				anchor={0.5}
+				y={figures ? -figures.offset * slot.style.fontSize : 0}
+				text={slot.text}
+				style={bitmapFont ? { ...slot.style, stroke: undefined } : slot.style}
+				onresize={(size) => (sizes[slot.k] = size)}
+			/>
+		</Container>
 	{/each}
 </Container>

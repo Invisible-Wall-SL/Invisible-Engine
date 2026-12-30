@@ -54,6 +54,7 @@
 		sceneProjection,
 		tilemapTiles,
 		tilemapTileset,
+		type DialRollStyle,
 		type TilemapNode,
 		type BlendMode,
 		type ComponentDef,
@@ -2203,6 +2204,7 @@
 		for (const n of nodes) {
 			if (n.kind === 'text') return true;
 			if (n.kind === 'container' && n.bind && n.preview?.style === 'text') return true;
+			if (n.kind === 'container' && n.bind?.component === 'DialRollPart') return true;
 			if (n.kind === 'container' && nodesHaveText(n.children, depth, stack)) return true;
 			if (n.kind === 'componentInstance') {
 				const def = instanceDef(componentMap, n);
@@ -3075,7 +3077,7 @@
 			const params = instanceParams ?? componentParams;
 			drawPropGraphicNode(ctx, node.bind.props, (key) => params[key]);
 		} else if (placedRoll) {
-			drawDialRollPreview(ctx, placedRoll);
+			drawDialRollPreview(ctx, placedRoll, !readyTextIds.has(node.id));
 		} else if (node.bind) {
 			// Bound nodes (HUD elements, Win/Transition anchors, mount slots) have no
 			// editor-renderable art — the game mounts the real component at runtime.
@@ -5695,6 +5697,28 @@
 			writeScale(node, 1, 1);
 			return;
 		}
+		// A Dial Roll that draws where it is placed resizes its WINDOW the same way; a scale it had is
+		// folded into the window and the label size, so nothing jumps. Animate still keys its scale.
+		const roll = animDrag ? undefined : placedRollOf(node);
+		if (roll && node.kind === 'componentInstance') {
+			// In the node's own px: the drag works on what a game-space screen presents, scaled.
+			const shown = isGameSpaceNode(node) ? mainScale() || 1 : 1;
+			const size = (start: number, scale: number, ratio: number): number =>
+				Math.round(Math.max(8, (start * Math.abs(scale) * Math.abs(ratio)) / shown));
+			const own = resolveTransform(node, layoutType).scale?.y ?? 1;
+			const box = {
+				width: size(d.startBox.w, d.startScale.x, sxRatio),
+				height: size(d.startBox.h, d.startScale.y, syRatio),
+				fontSize: Math.round(roll.fontSize * Math.abs(own)),
+			};
+			if (layoutType === baseLayoutType) node.params = { ...node.params, ...box };
+			else {
+				const o = getOverride(node);
+				o.params = { ...o.params, ...box };
+			}
+			writeScale(node, shown, shown);
+			return;
+		}
 		if (animDrag) animDrag.ratio = Math.abs(sxRatio);
 		const MIN = 0.05;
 		let newSx = d.startScale.x * sxRatio;
@@ -5744,6 +5768,22 @@
 		const def = instanceDef(componentMap, node);
 		if (!def?.params?.some((p) => p.key === 'boxWidth')) return false;
 		return isTextOnlyNode(def.root);
+	}
+	/** The look of a Dial Roll instance that draws where it is placed; else `undefined`. */
+	function placedRollOf(node: LayoutNode): DialRollStyle | undefined {
+		if (node.kind !== 'componentInstance') return undefined;
+		const def = instanceDef(componentMap, node);
+		const part = def?.root.children[0];
+		if (!def || part?.kind !== 'container' || part.bind?.component !== 'DialRollPart')
+			return undefined;
+		return placedDialRollStyle(
+			resolveComponentParams(
+				def,
+				forwardInstanceParams(node, resolveLayoutInstanceParams(node, layoutType), componentParams),
+				componentDefaults?.[def.id],
+			),
+			part.bind.props as Record<string, unknown> | undefined,
+		);
 	}
 	/** True when a component tree draws text and nothing else (containers are pure grouping). */
 	function isTextOnlyNode(node: LayoutNode): boolean {

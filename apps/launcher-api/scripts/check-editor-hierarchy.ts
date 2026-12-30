@@ -5,6 +5,7 @@
  *  1. the tree walk `Esc` / `Enter` use, and Lock applying to children;
  *  2. drag to reorder (z-order) and re-parent, with the refusals: onto itself, into its own
  *     subtree, `inside` a leaf; a drop that lands where the node already was reports no change;
+ *     and Group: members keep their own transforms, order and place in the paint order;
  *  3. Hide and Isolate: which ids the stage skips (children included; an isolated node keeps its
  *     containers; an unknown id isolates nothing), the tree is never changed, and the stage seam
  *     (`previewResolveTransform`) hides a node while the authored transform still says visible;
@@ -21,9 +22,11 @@ import { resolveTransform, type LayoutNode } from 'engine-layout';
 import {
 	ancestorIds,
 	canDrop,
+	canGroup,
 	dropZoneAt,
 	effectiveHiddenIds,
 	firstChildIdOf,
+	groupNodes,
 	lockedInTree,
 	moveNode,
 	parentIdOf,
@@ -49,6 +52,14 @@ const leaf = (id: string, extra: Partial<LayoutNode> = {}): LayoutNode =>
 	({ id, kind: 'sprite', x: 0, y: 0, assetKey: 'a', ...extra }) as LayoutNode;
 const group = (id: string, children: LayoutNode[], extra: Partial<LayoutNode> = {}): LayoutNode =>
 	({ id, kind: 'container', x: 0, y: 0, children, ...extra }) as LayoutNode;
+
+function locateIn(nodes: LayoutNode[], id: string): LayoutNode | undefined {
+	for (const n of nodes) {
+		const hit = n.id === id ? n : n.kind === 'container' ? locateIn(n.children, id) : undefined;
+		if (hit) return hit;
+	}
+	return undefined;
+}
 
 /** bg · panel[title · row[a · b]] · fg */
 function tree(): LayoutNode[] {
@@ -176,6 +187,38 @@ function shape(nodes: LayoutNode[]): unknown[] {
 	check('a slot node stays at the top level', moveNode(l, 'slot', 'box', 'inside'), false);
 	check('a bound node stays at the top level', moveNode(l, 'bound', 'box', 'inside'), false);
 	check('…but reorders there', moveNode(l, 'slot', 'box', 'after'), true);
+	check('a slot node is never grouped', groupNodes(l, ['slot'], 'g'), false);
+	check('nor a bound one', groupNodes(l, ['bound'], 'g'), false);
+
+	t = tree();
+	const grouped = t[0];
+	check('Group: bg and fg', groupNodes(t, ['fg', 'bg'], 'g'), true);
+	check('  → where the topmost stood, in paint order', shape(t), [
+		{ panel: ['title', { row: ['a', 'b'] }] },
+		{ g: ['bg', 'fg'] },
+	]);
+	check('  → at the origin, so nothing moves', [t[1].x, t[1].y, t[1].scale], [0, 0, undefined]);
+	check('  → the members are untouched', (t[1] as { children: LayoutNode[] }).children[0], grouped);
+	check('  → named', t[1].label, 'Group');
+	check('Group: inside a container', groupNodes(t, ['a'], 'g2'), true);
+	check('  → one row, in place', shape(t), [
+		{ panel: ['title', { row: [{ g2: ['a'] }, 'b'] }] },
+		{ g: ['bg', 'fg'] },
+	]);
+	const second = locateIn(t, 'g2');
+	check('  → its own name', second?.label, 'Group 2');
+
+	t = tree();
+	check('Group refused: rows of two containers', groupNodes(t, ['bg', 'a'], 'g'), false);
+	check('Group refused: a container and its own child', canGroup(t, ['panel', 'title']), false);
+	check(
+		'Group refused: nothing, or an unknown id',
+		[canGroup(t, []), canGroup(t, ['x'])],
+		[false, false],
+	);
+	check('Group refused: a locked row', canGroup(locked(), ['free', 'pinned']), false);
+	check('Group refused: under a locked container', canGroup(locked(), ['logo']), false);
+	check('a refused group changes nothing', JSON.stringify(t), before);
 
 	t = tree();
 	const moved = t[2];
