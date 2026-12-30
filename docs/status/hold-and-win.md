@@ -1187,6 +1187,17 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-30 — **A Dial Roll can stop on a chosen reel, or later.** Owner ask on Getting Hot: stop the
+  roll as a given reel ends, or time it so the two do not end together. New Dial Roll params, all 0
+  (as before) by default: `stopReel`, `stopDelay`, `stopTime` (design
+  `docs/design/hold-and-win-enhancements.md` §7). `createPlayBook` hands `recordBookEvent` the book,
+  so the respin's hit or miss is known as its reveal plays (`apps/lines/src/game/dialRollStop.ts`,
+  fixture in `check:holdandwin`). Played on the partner mock with a roll in a microphone component,
+  on a rig slot: reel 3 with a 300 ms slow-down rests before reels 4 and 5 finish; reel 5 plus
+  800 ms, a delay alone, `onDial`, and a quick stop. Owed: the owner's pass on Getting Hot.
+  - **Hiding a rig's own icon under a roll:** set the image's **scaleX** / **scaleY** to 0 in that
+    skin (Rigger → Setup). The slot keeps its image, so what follows it still draws; an opacity key
+    on the slot, or an empty slot, hides the roll with it.
 - 2026-12-30 — **A Dial Roll looks the same on the stage and in the game, and fits its box.** Owner
   report on Getting Hot: another font and place in the game than in the editor, and stage handles
   that stretched the text.

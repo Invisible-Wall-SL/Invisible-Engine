@@ -156,11 +156,11 @@ const remove = (kind: DialRollKind) => {
 };
 
 /**
- * Ease `kind`'s strip onto `label` (the dealt hit, or the miss stop when `miss`). A strip a dial
- * draws on its face is then taken off, and the dial's own Hit or Miss look shows the stop; a roll
- * placed `here` keeps its stop in its window until the next respin rolls it. Resolves once it
- * rests; a slam lands it at once. Returns whether a strip was rolling: a dial that was not rolling
- * stops on nothing.
+ * Roll on for the look's `stopDelay`, then ease `kind`'s strip onto `label` (the dealt hit, or the
+ * miss stop when `miss`). A strip a dial draws on its face is then taken off, and the dial's own Hit
+ * or Miss look shows the stop; a roll placed `here` keeps its stop in its window until the next
+ * respin rolls it. Resolves once it rests; a slam lands it at once. Returns whether it rests on its stop: a dial that was not rolling,
+ * or whose strip was taken off meanwhile, stops on nothing.
  */
 export const stopDialRoll = async (
 	kind: DialRollKind,
@@ -169,12 +169,18 @@ export const stopDialRoll = async (
 ): Promise<boolean> => {
 	const roll = dialRollOf(kind);
 	if (!roll || roll.landAt !== undefined) return false;
-	const landAt = rollStripStopSlot(roll.pos.current);
+	const { stopDelay = 0, stopTime = 0 } = dialRollLook(kind) ?? {};
+	if (stopDelay > 0) {
+		await roundSkip.wait(stopDelay);
+		if (dialRollOf(kind) !== roll) return false;
+	}
+	const landAt = rollStripStopSlot(roll.pos.current, roll.speed, stopTime);
 	rolls = rolls.map((entry) =>
 		entry.kind === kind ? { ...entry, landAt, landLabel: label, landMiss: miss } : entry,
 	);
-	await stopRollStrip(roll.pos, landAt, roll.speed);
-	if (dialRollLook(kind)?.place === 'here' && dialRollOf(kind)?.landAt === landAt) {
+	await stopRollStrip(roll.pos, landAt, roll.speed, stopTime);
+	if (dialRollOf(kind)?.landAt !== landAt) return false;
+	if (dialRollLook(kind)?.place === 'here') {
 		rolls = rolls.map((entry) => (entry.kind === kind ? { ...entry, rested: true } : entry));
 		setDialRolling(kind, false);
 	} else remove(kind);

@@ -350,6 +350,16 @@ all four dials are lit and the same two roll.
 - **No new wire, no new book event, no money.** The roll starts with `respinReveal` and stops on
   the existing hit / miss events, in the wire's order: Boost first, then Multiply, each as its own
   beat begins (so with both hitting, Multiply keeps rolling through Boost's beam and count-up).
+- **Or on a reel** (2026-12-30, owner: "stop the dial roll at a specific reel … so it doesn't end the
+  same time as the reel"). `stopReel` N starts the stop as reel N of the respin board lands (its last
+  spinning cell; a reel full of held coins stands aside for the nearest one to its left that spins,
+  else to its right). The hit or miss is read ahead in the same book, at the play seam
+  (`recordBookEvent`, `dialRollStop.ts`), so it is still only what the server sent; the dial takes
+  its Hit or Miss look as the strip rests, and the beam, the coins and the cues stay on the hit or
+  miss beat, which waits for the strip. `stopDelay` (ms) rolls it on after that moment, or after the
+  beat begins with `stopReel` 0. `stopTime` (ms) is how long the slow-down takes; 0 is about a
+  second at the default speed, longer than the reels need to land one after the other, so a roll
+  meant to rest before the last reel sets it.
 - **Never an invented outcome.** A dial stops only on a hit or a miss the server sent. A respin
   that brings a rolling dial neither ends with its strip taken off and the dial back on, no stop
   shown. A resume opens the dials lit with no stop, and they roll from the next respin.
@@ -398,7 +408,8 @@ lists the tables above, weights 4 / 3 / 2 / 1.
   `onDial` one, and a dial draws no face for a kind a placed roll draws, so an old look-carrier
   and new placed rolls can share a layout. Params: `place`, `dials` (both, boost, multiply),
   font, size, `fill`, `missText` (the miss stop on the strip, "X"; empty for none), `missFill`,
-  outline, offset, window width, speed, plate, `skewX` / `skewY`. The game's part and the Scene
+  outline, offset, window width, speed,
+  `stopReel`, `stopDelay`, `stopTime`, plate, `skewX` / `skewY`. The game's part and the Scene
   Editor's preview read them through one resolver (`engine-layout` `dialRollLook.ts`).
 
 - **Moving with art.** A placed roll is an ordinary node: inside a dial's own nodes (its skin)
@@ -435,7 +446,7 @@ Rolls inside the dials ([editor guide](../tools/invisible-editor.md)). Nothing i
 required.
 
 **Open.** The Enhancement Dial's state machine has no Rolling state of its own (rolling art shows
-by the `roll` value). Two dials stop as their own beats begin, not together. The miss stop on the
+by the `roll` value). With `stopReel` 0 two dials stop as their own beats begin, not together. The miss stop on the
 strip is text; only the dial's Miss look can be art. A placed roll leaves its box once it rests,
 like the dial's face: the stop is held by the dial's Hit / Miss look, not on the placed window.
 The Scene Editor's stage draws a rig-slot rider where it stands, not in the slot.

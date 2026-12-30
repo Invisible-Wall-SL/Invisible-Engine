@@ -45,6 +45,12 @@ export type DialRollStyle = {
 	autoFit: boolean;
 	/** Labels a second while it rolls. */
 	speed: number;
+	/** The reel (1 = the leftmost) whose landing stops it; 0 ⇒ it stops as its hit or miss plays. */
+	stopReel: number;
+	/** How long it rolls on after that moment before it stops, ms. */
+	stopDelay: number;
+	/** How long its slow-down takes, ms; 0 ⇒ as long as its speed makes it. */
+	stopTime: number;
 	/** The window's plate behind the labels; `plateAlpha` 0 draws none. */
 	plate: number;
 	plateAlpha: number;
@@ -96,6 +102,9 @@ export const resolveDialRollStyle = (read: (key: DialRollParamKey) => unknown): 
 		height: number('height', 0, 800) || fontSize * DIAL_ROLL_WINDOW_EMS,
 		autoFit: typeof autoFit === 'boolean' ? autoFit : DIAL_ROLL_DEFAULTS.autoFit,
 		speed: number('speed', 2, 40),
+		stopReel: Math.round(number('stopReel', 0, 20)),
+		stopDelay: number('stopDelay', 0, 10_000),
+		stopTime: number('stopTime', 0, 10_000),
 		plate: color('plate'),
 		plateAlpha: number('plateAlpha', 0, 1),
 		skewX: number('skewX', -75, 75),

@@ -83,9 +83,10 @@ export type PlayBookDeps<TWins> = {
 	 * Record the round state an event carries (the Hold and Win picture, `stateHoldAndWin`) BEFORE any
 	 * path presents it. Here, not in the coded handlers, because a flow that owns the event never
 	 * reaches those, and the respin board, counter and pots must read the same state either way.
+	 * `bookEvents` is the book it is played from, for what must be known ahead of its own event.
 	 * Optional: a game without it plays exactly as before.
 	 */
-	recordBookEvent?: (bookEvent: BookEvent) => void;
+	recordBookEvent?: (bookEvent: BookEvent, bookEvents: BookEvent[]) => void;
 
 	/**
 	 * The game's MODE STACK (`modeController.svelte.ts`). Optional: a game without one plays exactly
@@ -151,9 +152,10 @@ export function createPlayBook<TWins>(deps: PlayBookDeps<TWins>) {
 	let restoring = 0;
 	const aroundPresentation = async (
 		bookEvent: BookEvent,
+		bookEvents: BookEvent[],
 		present: () => Promise<void>,
 	): Promise<void> => {
-		recordBookEvent?.(bookEvent);
+		recordBookEvent?.(bookEvent, bookEvents);
 		if (!modes) return present();
 		if (bookEvent.type === 'createBonusSnapshot') {
 			modes.restore((bookEvent as BookEventOfType<'createBonusSnapshot'>).bookEvents);
@@ -190,7 +192,10 @@ export function createPlayBook<TWins>(deps: PlayBookDeps<TWins>) {
 		// celebrations are never fast-forwarded.
 		runBookEventPresentation(
 			bookEvent.type,
-			() => aroundPresentation(bookEvent, () => dispatchBookEvent(bookEvent, context)),
+			() =>
+				aroundPresentation(bookEvent, context.bookEvents, () =>
+					dispatchBookEvent(bookEvent, context),
+				),
 			startsCelebration(bookEvent),
 		);
 

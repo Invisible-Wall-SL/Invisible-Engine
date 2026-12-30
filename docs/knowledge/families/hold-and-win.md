@@ -19,7 +19,8 @@ Owner agent: `hold-and-win-games`.
   `holdAndWin.enhancementValues` (decoration and mock pacing). No Dial Roll on screen, no roll
   (`docs/design/hold-and-win-enhancements.md` §7). A Dial Roll draws where it stands when its
   `place` is `here` (one kind; `both` inside a dial, or inside a dial component scoped by its kind, takes that kind); with no `place` it
-  hands its look to the dials, as every roll saved before 2026-12-30 does. A placed roll's screen
+  hands its look to the dials, as every roll saved before 2026-12-30 does. `stopReel` / `stopDelay` /
+  `stopTime` time its stop against the reels; the outcome is read ahead in the book, never decided. A placed roll's screen
   must stack over the dials' screen, or the dials hide it.
 - **The collector roll** (`holdAndWin.collectorRoll`, optional, off in every template): each respin a text
   reel over every held collector stops on nothing, an add or a ×2–×5 the server dealt. Our

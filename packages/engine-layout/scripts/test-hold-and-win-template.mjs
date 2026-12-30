@@ -399,6 +399,16 @@ assert(
 			'the window is 1.5 labels high until it is given a height, and fits its labels unless told not to',
 		);
 		assert(
+			style({}).stopReel === 0 &&
+				style({}).stopDelay === 0 &&
+				style({}).stopTime === 0 &&
+				style({ stopReel: 2 }).stopReel === 2 &&
+				style({ stopReel: -1, stopDelay: -5 }).stopReel === 0 &&
+				style({ stopReel: -1, stopDelay: -5 }).stopDelay === 0 &&
+				style({ stopDelay: 400 }).stopDelay === 400,
+			'a roll stops with its hit or miss unless it names a reel or a delay',
+		);
+		assert(
 			mod.dialRollSampleStop(style({ dials: 'boost' })) === '+3.00' &&
 				mod.dialRollSampleStop(here) === '×3',
 			'the editor previews a hit of the roll’s kind',

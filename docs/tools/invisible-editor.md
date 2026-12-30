@@ -2923,6 +2923,20 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   that holds them, stays behind when that component's timeline moves them, unless the timeline
   moves the roll too.
 
+  **When it stops.** By default a roll slows down once every reel has landed, as its hit or miss
+  plays, Boost first and then Multiply. Three params change that:
+  - **stopReel**: the reel whose landing starts the stop, 1 for the leftmost. The value then shows
+    while the other reels still spin; the beam and the coins' count still wait for all of them. A
+    reel full of held coins does not spin, so the nearest one to its left that does stands in.
+    `0` is the default above.
+  - **stopDelay**: milliseconds it rolls on after that moment, to stop clear of the reel.
+  - **stopTime**: milliseconds the slow-down takes. `0` follows **speed**, about a second at 12, in
+    which the last reels land too. To see it stop before them, set about `300`.
+
+  One roll in a microphone component stops both microphones together. To give each its own: select
+  the roll in that component, **⇡ Expose on ‹component›** beside **stopReel** (or **stopDelay**), then
+  set it on each placed microphone.
+
   **When it shows.** A roll draws only while its enhancement is lit in the current bonus and a
   respin is rolling it, until it rests on its stop; nothing in the base game, outside the bonus or
   while its enhancement is off. Once the strip stops, a roll placed `here` keeps the value (or
