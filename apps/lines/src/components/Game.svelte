@@ -3158,7 +3158,7 @@
 			the scene level; bone-placed effects mount inside a host `<RigProvider>` so they
 			ride the rig. Renders nothing when no effects are baked (parity, byte-identical).
 		-->
-	<Effects />
+	<Effects onStockBackground={!suppressCodedBackground && !ownBackdrop} />
 
 	<!--
 		Invisible Flow v2 (Phase 4b) — the generic z-ordered container MOUNTER. Renders each

@@ -22,8 +22,8 @@
  *     coded background: Salmons, the arcade sample and the card sample load no slot art; a flow's
  *     transition cue, a free-spin switch, a text in `gold`, a placed `Win`, a named symbol rig each
  *     bring back exactly their keys; doubt still keeps all; a board's walk is unchanged. A play
- *     field that draws its own backdrop (Salmons) keeps no coded background, but a bone-placed
- *     effect still keeps the rig that hosts it.
+ *     field that draws its own backdrop (Salmons) keeps no coded background, a bone-placed
+ *     effect included.
  *
  * The tables against the sources, the asset files and `Game.svelte`'s bound parts are held by
  * `scripts/check-stock-asset-coverage.mjs`.
@@ -254,23 +254,11 @@ check(
 	[],
 );
 check(
-	'a bone-placed effect ⇒ the foreground rig that hosts it',
+	'a bone-placed effect brings back no stock background over an authored one',
 	added(
 		input(
 			mutate((d) => {
 				d.effects = [{ id: 'fx_bone', layers: [{ placement: { space: 'bone', bone: 'root' } }] }];
-			}),
-		),
-	),
-	['foregroundAnimation'],
-);
-check(
-	'…but not once the effect is bound to a rig',
-	added(
-		input(
-			mutate((d) => {
-				d.effects = [{ id: 'fx_bone', layers: [{ placement: { space: 'bone', bone: 'root' } }] }];
-				d.rigFx = { R_Hero: [{ effectId: 'fx_bone' }] };
 			}),
 		),
 	),
@@ -1175,12 +1163,12 @@ console.log('\n12. a boardless game');
 	const OWN = BACKGROUND.filter((key) => key !== 'foregroundAnimation');
 	check('Salmons drawing its own backdrop keeps no coded background', kept({ ...salmons, ownBackdrop: true }), OWN); // prettier-ignore
 	check(
-		'…but a bone-placed effect still keeps the rig that hosts it',
+		'…nor does a bone-placed effect bring it back',
 		kept({
 			...field(salmonsDoc, salmonsGame, SALMONS_SEED_DOC, { effects: [{ id: 'fx', layers: [{ placement: { space: 'bone', bone: 'b' } }] }] }), // prettier-ignore
 			ownBackdrop: true,
 		}),
-		BACKGROUND,
+		OWN,
 	);
 	check(
 		'…and a free-spin switch brings back no feature background',
@@ -1245,7 +1233,7 @@ console.log('\n12. a boardless game');
 		sorted([...BACKGROUND, 'W']),
 	);
 	check(
-		'a bone-placed effect keeps the foreground rig that hosts it, the background authored',
+		'a bone-placed effect brings back no coded background, the background authored',
 		kept(
 			field(
 				placed([], [scene('ownBackground', [node({ id: 'bg', kind: 'sprite', assetKey: 'proj/bg.json' })], { space: 'background' })]), // prettier-ignore
@@ -1254,7 +1242,7 @@ console.log('\n12. a boardless game');
 				{ effects: [{ id: 'fx', layers: [{ placement: { space: 'bone', bone: 'b' } }] }] },
 			),
 		),
-		BACKGROUND,
+		OWN,
 	);
 	check(
 		'an authored background drops the coded one',

@@ -141,7 +141,7 @@ export const SHORTCUT_SHEET: { group: string; rows: ShortcutRow[] }[] = [
 		rows: TILEMAP_TOOLS.map((t) => ({ keys: [t.key], does: `${t.label}: ${t.does}` })),
 	},
 	{
-		group: 'Edit (Screens, Design)',
+		group: 'Edit (Design)',
 		rows: [
 			{ keys: ['Ctrl/⌘', 'Z'], does: 'Undo' },
 			{ keys: ['Ctrl/⌘', 'Shift', 'Z'], does: 'Redo' },
