@@ -1,7 +1,12 @@
 import { getContext, setContext, untrack } from 'svelte';
 import { Tween } from 'svelte/motion';
 import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
-import { DIAL_ROLL_KINDS, type DialRollKind, type DialRollStyle } from 'engine-layout';
+import {
+	DIAL_ROLL_KINDS,
+	isDialRollKind,
+	type DialRollKind,
+	type DialRollStyle,
+} from 'engine-layout';
 import { enhancementStops } from 'game-config';
 import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
 import { roundSkip } from 'utils-shared/skipToken';
@@ -9,9 +14,12 @@ import { roundSkip } from 'utils-shared/skipToken';
 import { activeRespinRules } from './activeRespinMode.svelte';
 import {
 	boostHitText,
+	dialStateValue,
+	enhancementsVisible,
 	multiplyHitText,
 	setDialRolling,
 	stateEnhancements,
+	type EnhancementDial,
 } from './holdAndWinEnhancements.svelte';
 import { haltRollStrip, rollStripStopSlot, spinRollStrip, stopRollStrip } from './rollStrip';
 
@@ -100,6 +108,28 @@ let rolls = $state.raw<DialRollView[]>([]);
 /** The strip rolling on `kind`'s dial, if one is (reactive). */
 export const dialRollOf = (kind: DialRollKind): DialRollView | undefined =>
 	rolls.find((roll) => roll.kind === kind);
+
+/** Does `kind`'s strip draw something: it rolls, or it holds a stop that is not blank. */
+export const dialRollShows = (kind: DialRollKind): boolean => {
+	const roll = dialRollOf(kind);
+	return !!roll && !(roll.rested && !roll.landLabel);
+};
+
+/** The value `enhancement.<kind>.state` has while the dial spins, for a component that waits for it. */
+export const DIAL_SPINNING_VALUE = 4;
+
+/**
+ * A dial's state as a component with a state of its own for spinning reads it: {@link
+ * DIAL_SPINNING_VALUE} from the respin's start until the dial shows its hit or its miss, else
+ * {@link dialStateValue}.
+ */
+export const dialSpinStateValue = (dial: EnhancementDial): number =>
+	enhancementsVisible() &&
+	stateEnhancements.dials[dial] === 'on' &&
+	isDialRollKind(dial) &&
+	dialRollOf(dial)
+		? DIAL_SPINNING_VALUE
+		: dialStateValue(dial);
 
 /** Does `kind`'s dial hold its stop until the next respin: a Dial Roll is placed for it. */
 export const dialHoldsStop = (kind: DialRollKind): boolean => dialRollLook(kind) !== null;

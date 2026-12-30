@@ -7,7 +7,12 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 
-	import { getContextRig, createContextParent, getContextRigEventEmitter } from '../context.svelte';
+	import {
+		getContextRig,
+		createContextParent,
+		getContextRigEventEmitter,
+		setContextRigSlotCover,
+	} from '../context.svelte';
 
 	const props: Props = $props();
 	const rig = getContextRig();
@@ -15,6 +20,8 @@
 	const rigEventEmitter = getContextRigEventEmitter();
 
 	let show = $state(!rigEventEmitter);
+	let attached = false;
+	let covers = false;
 
 	onMount(() => {
 		// The rig runtime's `addSlotObject` THROWS when the skeleton has no slot with
@@ -47,9 +54,16 @@
 		}
 
 		rig.addSlotObject(props.slotName, slotContainer);
+		attached = true;
+		rig.coverSlot(props.slotName, covers);
 	});
 
 	createContextParent(slotContainer);
+	// The content can ask before this has mounted, or as it goes away with the rig.
+	setContextRigSlotCover((next) => {
+		covers = next;
+		if (attached && !rig.destroyed) rig.coverSlot(props.slotName, next);
+	});
 </script>
 
 {#if show}

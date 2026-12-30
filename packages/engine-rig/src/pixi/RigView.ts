@@ -49,6 +49,9 @@ interface SlotObject {
 	container: Container;
 	followAttachmentTimeline: boolean;
 	followSlotColor: boolean;
+	/** The object stands in for the slot's own picture: that is not drawn, and the slot's opacity
+	 * does not fade the object. */
+	coversSlot: boolean;
 }
 
 /** The mask a clipping slot puts on the slot objects it clips. */
@@ -353,6 +356,7 @@ export class RigView extends Container {
 			container,
 			followAttachmentTimeline: options.followAttachmentTimeline ?? false,
 			followSlotColor: options.followSlotColor ?? false,
+			coversSlot: false,
 		};
 		this.slotObjects.set(s, entry);
 		this.placeSlotObject(entry);
@@ -378,6 +382,14 @@ export class RigView extends Container {
 		for (const entry of [...this.slotObjects.values()]) this.removeSlotObject(entry.container);
 	}
 
+	/** Has the slot's object stand in for the slot's own picture, or gives the picture back. */
+	coverSlot(slot: number | string | Slot, covers: boolean): void {
+		const entry = this.slotObjects.get(this.resolveSlot(slot));
+		if (!entry || entry.coversSlot === covers) return;
+		entry.coversSlot = covers;
+		this.placeSlotObject(entry);
+	}
+
 	getSlotObject(slot: number | string | Slot): Container | undefined {
 		return this.slotObjects.get(this.resolveSlot(slot))?.container;
 	}
@@ -391,7 +403,7 @@ export class RigView extends Container {
 	private placeSlotObject(entry: SlotObject): void {
 		const { slot, container } = entry;
 		const skeletonColor = this.skeleton.color;
-		const slotAlpha = skeletonColor.a * slot.color.a;
+		const slotAlpha = skeletonColor.a * (entry.coversSlot ? 1 : slot.color.a);
 		container.visible =
 			this.skeleton.drawOrder.includes(slot) &&
 			(!entry.followAttachmentTimeline || !!slot.attachment) &&
@@ -458,14 +470,17 @@ export class RigView extends Container {
 					clipping = null;
 				}
 			}
-			if (attachment instanceof RegionAttachment || attachment instanceof MeshAttachment) {
+			const object = this.slotObjects.get(slot);
+			if (
+				!object?.coversSlot &&
+				(attachment instanceof RegionAttachment || attachment instanceof MeshAttachment)
+			) {
 				const shown = this.drawAttachment(slot, attachment);
 				if (shown) {
 					order.push(shown);
 					used.add(slot.data.index);
 				}
 			}
-			const object = this.slotObjects.get(slot);
 			if (object) order.push(object.container);
 			if (attachment instanceof ClippingAttachment) {
 				clipper.clipStart(slot, attachment);

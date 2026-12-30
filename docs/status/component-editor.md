@@ -14,7 +14,9 @@ Shipped capabilities on `main`:
   id and version stay, so no reference breaks and no pin is flagged. Detail under Recent changes.
 - **⧉ Duplicate** (2026-10-23, in review) — any component in the list (project, shared, built-in)
   copies into a new project component with its own node ids, timelines and state machine, and
-  this game's defaults baked in. Detail under Recent changes, 2026-10-23.
+  this game's defaults baked in. Detail under Recent changes, 2026-10-23. A copy of a built-in
+  **follows** it (2026-12-30, in review): it keeps gaining the built-in's new options, and a copy
+  made before that is linked from the **Copy of** card. Detail under Recent changes, 2026-12-30.
 - **Author a component** — create Blank (`UI`/`Overlay`/`Scenery`) or a pre-wired **Button** (pre-declares the `action` param); build the `root` element tree on the shared editor canvas (Text/Rect/atlas/rig/sheet regions), outline + properties reused from the Scene Editor. Opened from a screen in place: double-click a placed instance, **◇ Edit component in place**, **◇ Edit as component** on a container, or the left-pane Components list. A breadcrumb tracks nested defs edited in place (Esc goes up one level; nesting stops at `MAX_COMPONENT_DEPTH` via `canEnterNested` in `editor/componentWorkspace.ts`).
 - **Declare the engine contract** (the "Component variables" block) — **Engine params** (curated catalog: bet/win/balance/…), **Your params** (custom author inputs: string/image/number/color/boolean, with per-param defaults, bound to a node's image/tint/text/font/size/colour), and **Signals** (the kind's engine signals, grouped by family, or any Flow cue name; declare-only, since cue fields are free text). **scoped by** names the param a placement's signal scope comes from (Phase 12a). Text nodes have an **Expose as params** shortcut.
 - **Per-instance engine bindings** (Flow-driven-game Phase 6, 2026-06-30) — any placed instance can be made clickable (`action`) or lifecycle-gated (`visibleSource`) without the def declaring the param (shared `engineBindings.ts` + an "Engine bindings" tray in `EditorProperties`); UI for `visibleFor` / `screenAnchor` / custom-param `options`; and **per-instance signal rebinding** (`cueSignalOverrides` — override which engine signal drives a rig cue, e.g. `win` vs `bigWin`).
@@ -63,6 +65,18 @@ Shipped capabilities on `main`:
    [game-families](game-families.md) open item 0c.
 
 ## Blocked (owner / external)
+- **⏳ Browser-verify Copy of** (auth-gated, owner): (a) Components side → open your HUD Readout
+  copy for Getting Hot. Properties shows a **Copy of** card above Component variables, reading
+  *— none —*, with a button **Follow HUD Readout · N new options**. Click it: the select reads
+  *HUD Readout*, the header says *Following HUD Readout …*, and the draft is unsaved. (b) Select
+  the copy's **Caption** or **Value** part: a **Text** section lists its twelve options (auto-fit
+  font to box, box width, …). (c) `Ctrl+Z` takes the link and the options away again; redo, then
+  **Save component**. Reload: the card still reads *HUD Readout*. (d) On a screen, select a placed
+  instance of the copy: Params shows the **Caption** and **Value** groups. Tick **auto-fit font to
+  box** under Value: the amount shrinks to stay inside the background, on the stage and, after a
+  publish, in the game. (e) ⧉ Duplicate the built-in **Text Box**: the new copy's card already
+  reads *Text Box*. (f) **Inspect** an older version: the card is disabled. (g) A component you
+  built yourself shows the card with *— none —* and no Follow button, and looks and plays as before.
 - **⏳ Browser-verify `featureWorth`** (auth-gated, owner): in a Hold and Win project, give the
   TOTAL WIN component a number input **from** `featureWorth` with tier transitions (≥ 1000 → medium
   …). Play a feature: the tier steps up during the respins, not only at the end tally. Check that
@@ -110,6 +124,48 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-30 — **A copy of a built-in keeps getting the built-in's new options** (branch
+  `claude/project-thread-iolfzb`, in review, ⏳ not browser-verified; owner report: a ⧉ Duplicate
+  of the HUD Readout made for Getting Hot did not show the Caption / Value text options added
+  since, so its text could not be made to fit its box).
+  - **Cause.** `mergeBuiltinCodedParams` gives a stored snapshot its built-in's later params and
+    node `paramBindings`, matched by def id and node id. A ⧉ Duplicate has a new def id and fresh
+    node ids and recorded nothing about its source, so the merge never reached it.
+  - **The link.** `ComponentDef.copiedFrom = { id, nodes? }` (`engine-layout` `types.ts`): the
+    built-in a copy descends from, and copy node id → that built-in's node id. ⧉ Duplicate
+    records it (`copyLinkForDuplicate`, `componentCopy.ts`): for a source under a built-in's id
+    (the built-in, or a project / shared snapshot of it), and handed on with the node map composed
+    for a copy of a copy. A copy of an authored component records nothing.
+  - **The merge.** `mergeBuiltinCodedParams` finds the coded twin by the def's id, else by
+    `copiedFrom.id` (`codedTwinOf`). For a copy the node bindings go through `copiedFrom.nodes`,
+    and no `standsFor` is added (a Duplicate already cloned the source's). Still additive, author
+    wins, the same reference when nothing is missing, resolve-time only. A def with no link, or a
+    link naming an id this build has no built-in for, resolves exactly as stored. The
+    current-games harness (`republish.mjs`) gets the same rule in a PR of its own, since its
+    verdict refuses a PR that edits the harness; until then it bakes a linked copy as stored.
+  - **Copies made before the link.** Properties shows a **Copy of** card
+    (`editor/EditorCopyOf.svelte`) for a project component under its own id: a select of the
+    built-ins, and, when the component has no link and one built-in is clearly its original
+    (`guessCopiedFrom`: it binds at least one coded part, every part it binds is in that built-in,
+    and that built-in alone shares the most param keys), a one-click **Follow ‹name› · N new
+    options**. Choosing sets the link on the draft with the options merged in (`followBuiltin`;
+    nodes paired by `pairCopyNodes`: roots, then a coded part bound once on each side, then kind +
+    label unique on each side), as one undoable edit that **Save component** stores. *— none —*
+    stops following and keeps what was added. Disabled in Inspect, in Animate, without the lease
+    and when writes are blocked.
+  - **Storage.** `normalizeComponent` keeps the link (`normalizeCopiedFrom`): an id is required,
+    a def naming itself and node entries for nodes the def no longer has are dropped. The bake
+    ships the field as part of the def; the runtime does not read it.
+  - **Limits.** Only a copy of a BUILT-IN follows, and only additively (new params and their
+    bindings). A copy of a project or shared authored component does not pick up its original's
+    later edits; that needs a three-way update. A param the author deleted from a linked copy
+    comes back, as it does on a snapshot under a built-in's id. The guess was checked on fixtures,
+    not on the owner's stored copy: if its parts were replaced by plain nodes there is no Follow
+    button, and the select still links it.
+  - **Gates.** `packages/engine-layout/scripts/test-component-copy.mjs` (38 assertions),
+    `check:component-duplicate` section 9 (74 checks). Run with `check:component-rename`, `check:save-keeps-unknown-blocks`,
+    `pnpm check:svelte --only apps/launcher-api,packages/engine-layout`, eslint, prettier.
+
 - **2026-12-30 — Copy, cut, paste and duplicate** (owner request; branch
   `claude/project-thread-86mxvj`, in review). `Ctrl/⌘+C / X / V / D` on the selected nodes, and Copy /
   Paste in the Outline's row menu, as the Screens side has. The rules are pure, in

@@ -1786,14 +1786,27 @@ pictures a failing sheet carries along. The engine's built-in bar art always pas
 ### 5. Author across device layouts
 
 The **layoutType** pills (`desktop · tablet · landscape · portrait`) switch which
-device layout you are authoring. `desktop` is the base; switching to another
-layout and editing writes a **per-layoutType override** on top of the base, so
+device layout you are authoring. One of them is the project's **main layout** (`desktop` unless
+you pick another): what you set there is the value every layout shares. Switching to another
+layout and editing writes a **per-layoutType override** on top of it, so
 each device can have its own placement without duplicating the whole layout.
+
+#### Pick the main layout
+
+Author in the layout the game is made for. Open **Game Settings → Layout → Edit layout buckets…**
+and tick **main** on that row; the Layout section then marks it _main_ and the editor opens on it.
+Every node moves onto the new main layout: what it showed there becomes its own value, and each
+other layout keeps the look it had as an override, the former main layout included. Undo, or
+ticking the former row again, puts it back. A value set only on the new main layout that the
+others cannot keep apart (a size, a pivot, a text style or a component option with no default)
+shows on them too, and a message says how many. On the main layout the **visible** box is the
+same switch as its **shows on layouts** tick.
 
 #### A portrait-only game
 
 To show Portrait on every screen, open **Game Settings → Layout → Edit layout buckets…**, keep
-Portrait first in the list and clear its **max ratio** (0.8 puts it back). The other layouts keep
+Portrait first in the list and clear its **max ratio** (0.8 puts it back). Tick **main** on its
+row too, so what you place and set is saved once, on Portrait. The other layouts keep
 their positions. On a desktop the game is then a centred portrait column: screen anchors stick to
 that column's edges, as on the canvas here, while full-screen backgrounds and dims fill the window.
 A start-up picture (the loading screen, or a title splash the flow shows and hides before the game)
@@ -2382,6 +2395,8 @@ one, else the shared one, else the built-in), at its latest version.
   the original did, and its look lives in one place, the component itself.
 - The copy is saved straight away, like any new component (it never overwrites anything), and it
   ships with the game the same way.
+- **A copy of a built-in keeps following it**: see
+  [Copy of](component-editor.md#copy-of-what-a-copy-follows).
 - With unsaved changes to the open component, ⧉ asks first, as leaving does.
 
 #### Rename a component
@@ -2948,6 +2963,19 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   (or the Dial roll screen), or hide the screen from Flow; a roll that is not on screen makes its
   dial play the old beat (a hit flashes, a miss shows its X for a moment).
 
+  **On a rig's slot.** A roll that follows a rig's slot takes the place of the picture on that slot
+  (a microphone's **+** or **×**) while it shows: rolling, and holding its value. The picture is
+  back whenever the roll is not there, and on a dial that does not roll it never goes. The slot's
+  own opacity does not fade the roll, so an animation may key it to 0. The stage draws the roll
+  where it stands, with the picture still under it.
+
+  **A spinning state.** To play an animation of your own while a dial rolls, open the component that
+  holds your dial, add a state to its state machine (Animate → State machine) with the timeline that
+  plays it, and a transition from **Any** to it when **state == 4** (the input fed from
+  `enhancement.{kind}.state`). It is entered as the respin starts and left for **Hit** (2) or
+  **Miss** (3) when the roll stops. A component with no such transition, and a `visible` binding,
+  read 1 meanwhile, as before.
+
   **Collector Roll** (on the **Collector roll** screen, offered when Game Config has a collector
   roll) is the text reel that spins over each collector during a respin and stops on its add or
   multiplier. It draws nothing in the editor: place it once, anywhere, and the game draws one reel
@@ -2995,7 +3023,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   copy. Put your art inside its **Dial** part: with nothing there the game draws its own dial.
   The copy comes with a **State machine** (Animate → State machine) that enters **Off**, **On**,
   **Hit** or **Miss** as the game moves its **state** input (fed from `enhancement.{kind}.state`:
-  0 off, 1 on, 2 hit while its beam flies, 3 miss), and one timeline per state, _Dial: off_ …
+  0 off, 1 on, 2 hit while its beam flies, 3 miss, and 4 while a Dial Roll spins it, for a state you
+  add), and one timeline per state, _Dial: off_ …
   _Dial: miss_, which start empty. Key each look's opacity in its timeline (Off shows the dim art,
   Hit plays the flash…). Use opacity, not hide: a hidden piece unmounts. Then place your copy
   instead of the built-in dial, one per **kind**. A `visible` binding on the same value still works

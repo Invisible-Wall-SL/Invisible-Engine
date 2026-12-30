@@ -271,6 +271,7 @@
 		enhancementsVisible,
 		superBonusVisible,
 	} from '../game/holdAndWinEnhancements.svelte';
+	import { DIAL_SPINNING_VALUE, dialSpinStateValue } from '../game/dialRoll.svelte';
 	import { respinsLeftShown, respinTotalShown } from '../game/flowMessages';
 	import { respinCounterLine, respinCounterNote } from '../game/respinCounterLine';
 	import {
@@ -919,7 +920,14 @@
 		...Object.fromEntries(
 			ENHANCEMENT_DIALS.map((dial) => [
 				`enhancement.${dial}.state`,
-				valueSource(() => dialStateValue(dial)),
+				{
+					...valueSource(() => dialStateValue(dial)),
+					// 4 while the dial spins, for a component whose machine waits for it.
+					extended: {
+						values: [DIAL_SPINNING_VALUE],
+						source: valueSource(() => dialSpinStateValue(dial)),
+					},
+				},
 			]),
 		),
 		...Object.fromEntries(

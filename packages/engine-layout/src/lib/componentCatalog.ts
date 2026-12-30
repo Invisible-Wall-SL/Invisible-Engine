@@ -291,7 +291,7 @@ export const HOLD_AND_WIN_PARAM_CATALOG: EngineParamEntry[] = [
 		key: `enhancement.${kind}.state`,
 		kind: 'number',
 		label: `Enhancement ${name} — state`,
-		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). Back to 0 when the bonus board closes.`,
+		note: `The ${name} enhancement this feature: 0 not drawn, 1 on, 2 hit, 3 miss (only Boost and Multiply hit or miss). A component state entered when it == 4 plays while a Dial Roll spins; everything else reads 1 then. Back to 0 when the bonus board closes.`,
 	})),
 	...(
 		[
@@ -456,7 +456,7 @@ export const VALUE_BINDING_SOURCE_CATALOG: ValueBindingSourceEntry[] = [
 		key: 'enhancement.{kind}.state',
 		label: 'Enhancement dial state',
 		group: 'Enhancement (this dial’s kind)',
-		note: '0 off (not drawn this feature), 1 on, 2 hit (its beam is flying), 3 miss (its X shows) — gate each state’s art with "show when = n". A dial a Dial Roll rolls keeps 2 or 3 until the next respin starts.',
+		note: '0 off (not drawn this feature), 1 on, 2 hit (its beam is flying), 3 miss (its X shows) — gate each state’s art with "show when = n". A dial a Dial Roll rolls keeps 2 or 3 until the next respin starts. A component state entered when it == 4 plays while the roll spins; everything else reads 1 then.',
 		needsParam: 'kind',
 	},
 	{
