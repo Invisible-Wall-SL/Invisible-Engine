@@ -14,7 +14,7 @@ runtime bundle). Screen-side traps: [editor.md](editor.md).
 - **Fix:** `ComponentDef.copiedFrom` (`{ id, nodes }`), written by Duplicate and followed by the
   merge; the **Copy of** card links an older copy. Additive, built-ins only.
 - **Guard:** `engine-layout` `test-component-copy.mjs`; launcher `check:component-duplicate` §9.
-- **PR:** 2026-12-30, branch `claude/project-thread-iolfzb` · status/component-editor.md
+- **PR:** #2244 · status/component-editor.md
 
 ### Every component edit needed an "update to latest" on each screen
 - **Symptom:** after saving a component, the Scene Editor and the game kept showing the old one
