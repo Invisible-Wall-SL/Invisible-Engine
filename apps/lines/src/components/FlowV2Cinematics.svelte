@@ -15,13 +15,15 @@
 	 *
 	 * A SCREEN timeline whose screen is up (`onStage`: shown by the flow, or the Pots screen the game
 	 * mounts itself) moves that screen: its `<Cinematic>` draws no copy and hands its node driver to
-	 * the flow, whose mount of the screen remounts with it. Off stage, it draws its own copy.
+	 * the flow, whose mount of the screen remounts with it. Off stage, it draws its own copy, outside
+	 * the `<MainContainer>` rigs are staged in: a screen frames itself, as its own mount does.
 	 */
 	import { MainContainer } from 'components-layout';
 	import {
 		cinematicSetSceneId,
 		cueSoundOf,
 		emitComponentSignal,
+		isNodeActorCast,
 		playCueSound,
 		screenCueSignal,
 	} from 'engine-layout';
@@ -86,39 +88,52 @@
 				const sceneId = doc ? cinematicSetSceneId(doc) : null;
 				const scene = sceneId ? flow?.resolveScene(sceneId) : undefined;
 				const screen = doc?.host?.kind === 'screen' && scene ? scene.id : undefined;
-				return { id, opts, doc, scene, screen, setMounted: !!screen && !!onStage?.(screen) };
+				// Read off the doc alone, so a play never changes frame (a remount) while it runs. A
+				// timeline that also casts rigs keeps the design box they are placed in.
+				const framesItself = !!screen && !!doc?.stage?.cast?.every(isNodeActorCast);
+				const setMounted = !!screen && !!onStage?.(screen);
+				return { id, opts, doc, scene, screen, framesItself, setMounted };
 			})
 			.filter((entry) => !!entry.doc),
 	);
+	const boxed = $derived(active.filter((entry) => !entry.framesItself));
+	const selfFramed = $derived(active.filter((entry) => entry.framesItself));
 </script>
 
-{#if active.length}
+{#snippet player(entry: (typeof active)[number])}
+	<!--
+		The SET (design §12.3): a cinematic can stage over a Scene, which owns what is on
+		stage — sprites, text, FX and their per-ratio placement, authored in /editor. Handed
+		to `<Cinematic>` rather than mounted beside it, because the set carries its own DEPTH
+		(`stage.setZ`) on the cast's z line and the player is what knows the cast order. It
+		used to be pinned behind every rig, which also pinned every `fx:` cue's effect there —
+		a cue fires an effect node that lives in the set. A cinematic with no set (or naming
+		one this project lacks) mounts nothing.
+	-->
+	<Cinematic
+		doc={entry.doc!}
+		scene={entry.scene}
+		setMounted={entry.setMounted}
+		ondriver={entry.screen
+			? (driver) => flow?.driveScreen(entry.screen!, entry.id, driver)
+			: undefined}
+		playing
+		playId={entry.opts.play}
+		loop={entry.opts.loop}
+		speed={entry.opts.speed}
+		oncomplete={() => flow?.cinematicComplete(entry.id)}
+		oncue={(cue, options) => routeCue(cue, entry.doc?.host?.kind === 'screen', options)}
+		layoutType={stateLayoutDerived.layoutType}
+	/>
+{/snippet}
+
+{#if boxed.length}
 	<MainContainer>
-		{#each active as entry (entry.id)}
-			<!--
-				The SET (design §12.3): a cinematic can stage over a Scene, which owns what is on
-				stage — sprites, text, FX and their per-ratio placement, authored in /editor. Handed
-				to `<Cinematic>` rather than mounted beside it, because the set carries its own DEPTH
-				(`stage.setZ`) on the cast's z line and the player is what knows the cast order. It
-				used to be pinned behind every rig, which also pinned every `fx:` cue's effect there —
-				a cue fires an effect node that lives in the set. A cinematic with no set (or naming
-				one this project lacks) mounts nothing.
-			-->
-			<Cinematic
-				doc={entry.doc!}
-				scene={entry.scene}
-				setMounted={entry.setMounted}
-				ondriver={entry.screen
-					? (driver) => flow?.driveScreen(entry.screen!, entry.id, driver)
-					: undefined}
-				playing
-				playId={entry.opts.play}
-				loop={entry.opts.loop}
-				speed={entry.opts.speed}
-				oncomplete={() => flow?.cinematicComplete(entry.id)}
-				oncue={(cue, options) => routeCue(cue, entry.doc?.host?.kind === 'screen', options)}
-				layoutType={stateLayoutDerived.layoutType}
-			/>
+		{#each boxed as entry (entry.id)}
+			{@render player(entry)}
 		{/each}
 	</MainContainer>
 {/if}
+{#each selfFramed as entry (entry.id)}
+	{@render player(entry)}
+{/each}

@@ -169,7 +169,7 @@ through the same player; headless-proven, no editor yet (5b).
     restarts it in place exactly as a remount starts it (pixi-svelte `getContextRestart`; see
     Recent changes). Any other channel (a mask, a rig scrub, a text track, visibility, an Element
     FX channel) still remounts the screen. Only a timeline whose screen is NOT up still draws
-    its own copy inside `<MainContainer>` (Phase 1), mis-framed for a canvas screen (open item 9).
+    its own copy, framed as the screen's own mount frames it since 2026-12-30 (open item 9).
     **The Pots screen the game mounts itself counts as up (2026-10-21):** under a driven flow that
     never shows `pots`, `<EngineScreenMount>` reports it up while the board is
     (`engineScreenUp`) and remounts it with the timeline's driver, so the timeline moves the pots
@@ -460,12 +460,10 @@ through the same player; headless-proven, no editor yet (5b).
    same time in the new doc opens pre-selected; and leaving 🎬 before the mode's first load finishes
    writes a `{doc:null}` draft over the saved local draft.
 
-9. **A screen timeline played while its screen is not shown** draws its own copy inside
-   `<MainContainer>` (Phase 1): a `game` or `canvas` screen comes out framed by the game box twice
-   (misplaced and resized), with no tap dim and the HUD live. The guide says to Show the screen
-   first; decide whether such a play should instead show nothing, or mount the screen at its own
-   band. The Pots screen the game mounts itself no longer hits this (2026-10-21); the banner
-   screens the game mounts itself (`engineBannerScreens`) still do.
+9. **A screen timeline played while its screen is not shown** draws its own copy. ✅ The copy is
+   framed like the screen since 2026-12-30 (Recent changes). Still open: it draws above everything
+   rather than at the screen's own band. The banner screens the game mounts itself
+   (`engineBannerScreens`) still get a copy; the Pots screen does not (2026-10-21).
 
 10. ✅ **Fixed 2026-10-23** — a playing `<Cinematic>` no longer restarts when the flow's playing
     set changes (Recent changes).
@@ -495,6 +493,12 @@ through the same player; headless-proven, no editor yet (5b).
 
 ## Recent changes
 
+- 2026-12-30 — **A timeline played before its screen is shown is placed like the screen** (branch
+  `claude/project-thread-g3mcwq`). The copy `FlowV2Cinematics` draws for a screen that is not up sat
+  inside `<MainContainer>`, though `<LayoutScene>` frames itself, so the design box was applied
+  twice; Getting Hot's feature-intro bar crossed low and large, then jumped to the middle when the
+  screen was shown. A timeline whose whole cast is layout nodes now mounts outside the box; one that
+  also casts rigs, and one with no screen, keeps it. Gate: `check:screen-timeline-mounts` 3b.
 - 2026-12-19 — **Deleting a cinematic or a timeline is conditional and backed up** (permissions
   audit C2). `/rigger`'s 🗑 and the Timeline panel's Delete send the project and the loaded version;
   a doc saved since answers 409 and the tool asks "Delete anyway?". `/rigger` sent no project

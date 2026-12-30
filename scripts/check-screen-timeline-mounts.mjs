@@ -69,9 +69,10 @@ const recordingScene = (who) =>
 	moduleUrl(
 		compile(
 			`<script>
-				import { onMount } from 'svelte';
+				import { getContext, onMount } from 'svelte';
 				const props = $props();
-				const entry = { who: '${who}', scene: props.scene?.id, driver: props.nodeDriver };
+				const boxed = getContext('mainContainer') === true;
+				const entry = { who: '${who}', boxed, scene: props.scene?.id, driver: props.nodeDriver };
 				const drive = props.nodeDriver?.('pot-red');
 				const drawnY = $derived(drive?.sample().y);
 				$effect(() => {
@@ -108,6 +109,19 @@ const recordingBoard = moduleUrl(
 	).js.code,
 );
 
+// The `MainContainer` stand-in: what mounts inside it knows it is in the game's design box.
+const mainContainer = moduleUrl(
+	compile(
+		`<script>
+			import { setContext } from 'svelte';
+			const props = $props();
+			setContext('mainContainer', true);
+		</script>
+		{@render props.children?.()}`,
+		{ filename: 'main-container.svelte', generate: 'client' },
+	).js.code,
+);
+
 // The base game's below-reel layers, mounted as `Game.svelte` mounts them (pinned in section 6).
 const basegameLayers = moduleUrl(
 	compile(
@@ -126,9 +140,10 @@ const basegameLayers = moduleUrl(
 const STUBS = {
 	[FLOW_CINEMATICS]: {
 		'components-layout': moduleUrl(
-			'export const MainContainer = (anchor, props) => props.children?.(anchor);',
+			`export { default as MainContainer } from ${JSON.stringify(mainContainer)};`,
 		),
-		'engine-layout': moduleUrl(`export { cinematicSetSceneId } from '${CINEMATIC_NODES}';
+		'engine-layout':
+			moduleUrl(`export { cinematicSetSceneId, isNodeActorCast } from '${CINEMATIC_NODES}';
 export { cueSoundOf, playCueSound } from '${CUE_SOUND}';
 export const emitComponentSignal = () => {};
 export const screenCueSignal = () => undefined;`),
@@ -460,6 +475,40 @@ const drawnY = () => potsScenes('engine')[0]?.drawnY;
 	check('flow-shown: the drive holds after the end while shown', run.drives.drive('pots') !== undefined); // prettier-ignore
 	run.drives.setFlowScreens([]);
 	check('flow-shown: hidden, the drive is dropped', run.drives.drive('pots') === undefined);
+	run.end();
+}
+
+// --- 3b. a timeline played BEFORE its screen is shown (Getting Hot's Feature intro, 2026-12-30) ----
+// The copy it draws frames itself, as the screen's own mount does. Inside `<MainContainer>` it was
+// framed twice: a bar keyed at the middle of the window slid across near the bottom, a third bigger,
+// then jumped to its place once the flow showed the screen.
+{
+	const run = game({ reportsMount: false });
+	run.play(potsDrop({ id: 'pots_early' }));
+	const copy = potsScenes('copy')[0];
+	check('off stage: the timeline draws its copy of the screen', potsScenes('copy').length === 1);
+	check('off stage: …outside the design box, framed as the screen frames itself', copy?.boxed === false); // prettier-ignore
+	frames(20);
+	run.drives.setFlowScreens(['pots']);
+	flushSync();
+	check('shown mid-play: the copy goes and the shown screen takes the drive', potsScenes('copy').length === 0 && run.drives.drive('pots') !== undefined); // prettier-ignore
+	const y = run.drives.drive('pots').driver('pot-red')?.sample().y;
+	check('shown mid-play: …where the playhead is, not from the start', y > 100 && y < 200, `y=${y}`);
+	run.end();
+}
+{
+	const run = game({ reportsMount: false });
+	const doc = potsDrop({ id: 'pots_set' });
+	run.play({ ...doc, host: { kind: 'cast' }, stage: { ...doc.stage, sceneId: 'pots' } });
+	check('a cast cinematic over a set keeps its design box (parity)', potsScenes('copy')[0]?.boxed === true); // prettier-ignore
+	run.end();
+}
+{
+	const run = game({ reportsMount: false });
+	const doc = potsDrop({ id: 'pots_rig' });
+	const cast = [...doc.stage.cast, { actorId: 'a_rig', rigFolder: 'hero', place: {}, z: 9 }];
+	run.play({ ...doc, stage: { ...doc.stage, cast } });
+	check('a screen timeline that casts a rig keeps the design box the rig is placed in (parity)', potsScenes('copy')[0]?.boxed === true); // prettier-ignore
 	run.end();
 }
 
