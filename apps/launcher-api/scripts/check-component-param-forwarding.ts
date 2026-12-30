@@ -659,10 +659,18 @@ eq('3 … and on one that is not, its own value', c3.params, { lightAt: 1 });
 			} as LayoutNode,
 		],
 	);
+	const deepest = def(
+		'deepest',
+		[],
+		[{ id: 't', kind: 'text', x: 0, y: 0, text: 'DEEPEST TEXT' } as LayoutNode],
+	);
 	const deeper = def(
 		'deeper',
 		[],
-		[{ id: 't', kind: 'text', x: 0, y: 0, text: 'DEEPER TEXT' } as LayoutNode],
+		[
+			{ id: 't', kind: 'text', x: 0, y: 0, text: 'DEEPER TEXT' } as LayoutNode,
+			instance('d', 'deepest'),
+		],
 	);
 	const deep = def(
 		'deep',
@@ -697,7 +705,7 @@ eq('3 … and on one that is not, its own value', c3.params, { lightAt: 1 });
 			instance('mid', 'mid'),
 		],
 	);
-	const defs = new Map([caption, deeper, deep, mid, loop, prize].map((d) => [d.id, d]));
+	const defs = new Map([caption, deepest, deeper, deep, mid, loop, prize].map((d) => [d.id, d]));
 	const doc = {
 		scenes: [
 			{
@@ -723,11 +731,12 @@ eq('3 … and on one that is not, its own value', c3.params, { lightAt: 1 });
 		'MINI',
 		'MID TEXT',
 		'DEEP TEXT',
+		'DEEPER TEXT',
 		'LOOP TEXT',
 	])
 		ok(`8 harvested: ${text}`, keys.includes(text));
 	ok('8 an own value hidden behind a forward is not harvested', !keys.includes('HIDDEN OWN'));
-	ok('8 a fourth level the game does not draw is not harvested', !keys.includes('DEEPER TEXT'));
+	ok('8 a fifth level the game does not draw is not harvested', !keys.includes('DEEPEST TEXT'));
 	eq(
 		'8 a component holding itself is harvested once',
 		keys.filter((k) => k === 'LOOP TEXT').length,

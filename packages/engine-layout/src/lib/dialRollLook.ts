@@ -13,7 +13,7 @@ export type DialRollKind = (typeof DIAL_ROLL_KINDS)[number];
 export const isDialRollKind = (kind: unknown): kind is DialRollKind =>
 	(DIAL_ROLL_KINDS as readonly unknown[]).includes(kind);
 
-/** The window's height, in labels' heights. */
+/** The window's height, in labels' heights, while its `height` param is 0. */
 export const DIAL_ROLL_WINDOW_EMS = 1.5;
 
 export type DialRollParamKey = keyof typeof DIAL_ROLL_DEFAULTS;
@@ -38,8 +38,11 @@ export type DialRollStyle = {
 	/** The strip's centre from the dial's (`onDial`) or from where it is placed (`here`), px. */
 	offsetX: number;
 	offsetY: number;
-	/** The window's width, px. */
+	/** The window's size, px. */
 	width: number;
+	height: number;
+	/** Shrink a label that is larger than the window until it fits. */
+	autoFit: boolean;
 	/** Labels a second while it rolls. */
 	speed: number;
 	/** The window's plate behind the labels; `plateAlpha` 0 draws none. */
@@ -75,11 +78,13 @@ export const resolveDialRollStyle = (read: (key: DialRollParamKey) => unknown): 
 		return typeof value === 'string' ? value : String(DIAL_ROLL_DEFAULTS[key]);
 	};
 	const dials = text('dials');
+	const fontSize = number('fontSize', 6, 400);
+	const autoFit = read('autoFit');
 	return {
 		place: text('place') === 'here' ? 'here' : 'onDial',
 		dials: isDialRollKind(dials) ? dials : 'both',
 		fontFamily: text('fontFamily') || DIAL_ROLL_DEFAULTS.fontFamily,
-		fontSize: number('fontSize', 6, 120),
+		fontSize,
 		fill: color('fill'),
 		missFill: color('missFill'),
 		missText: text('missText'),
@@ -88,6 +93,8 @@ export const resolveDialRollStyle = (read: (key: DialRollParamKey) => unknown): 
 		offsetX: number('offsetX', -400, 400),
 		offsetY: number('offsetY', -400, 400),
 		width: number('width', 8, 800),
+		height: number('height', 0, 800) || fontSize * DIAL_ROLL_WINDOW_EMS,
+		autoFit: typeof autoFit === 'boolean' ? autoFit : DIAL_ROLL_DEFAULTS.autoFit,
 		speed: number('speed', 2, 40),
 		plate: color('plate'),
 		plateAlpha: number('plateAlpha', 0, 1),
@@ -98,13 +105,19 @@ export const resolveDialRollStyle = (read: (key: DialRollParamKey) => unknown): 
 
 /**
  * The kind a placed (`here`) Dial Roll draws: the one it names, or with `both` the kind of the
- * Enhancement Dial it sits inside. Neither ⇒ none: it draws nothing.
+ * Enhancement Dial it sits inside — the dial part around it (`enclosingDial`), or the dial
+ * component whose art it is part of, read off that instance's signal scope (`enhancement:boost`).
+ * Neither ⇒ none: it draws nothing.
  */
 export const placedDialRollKind = (
 	style: Pick<DialRollStyle, 'dials'>,
 	enclosingDial: unknown,
-): DialRollKind | undefined =>
-	style.dials !== 'both' ? style.dials : isDialRollKind(enclosingDial) ? enclosingDial : undefined;
+	signalScope?: string,
+): DialRollKind | undefined => {
+	if (style.dials !== 'both') return style.dials;
+	if (isDialRollKind(enclosingDial)) return enclosingDial;
+	return DIAL_ROLL_KINDS.find((kind) => signalScope === `enhancement:${kind}`);
+};
 
 /** A stop as the Scene Editor previews a placed roll: a hit of the kind it names (Multiply for both). */
 export const dialRollSampleStop = (style: Pick<DialRollStyle, 'dials'>): string =>

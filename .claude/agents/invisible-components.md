@@ -148,7 +148,7 @@ components belong in code (`builtinComponents.ts`), not authored through the UI.
   `registerBoundComponents.ts` (`boundComponentCatalog.ts`). All re-exported from
   `packages/engine-layout/src/lib/index.ts`.
 - **Rendering:** `ComponentInstance.svelte` + `LayoutNodeView.svelte` (the engine
-  path; `MAX_COMPONENT_DEPTH = 2` nesting guard in `registerComponents.ts`).
+  path; `MAX_COMPONENT_DEPTH = 4` nesting guard in `registerComponents.ts`).
 - **Editor (launcher):** component authoring is the Components side of `/editor`:
   `apps/launcher-api/src/routes/(app)/editor/ComponentWorkspace.svelte` (breadcrumb, Esc,
   edit-in-place nesting via `componentWorkspace.ts`), mounted by `editor/+page.svelte`, plus

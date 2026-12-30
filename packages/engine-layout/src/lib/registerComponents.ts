@@ -44,13 +44,13 @@ const registry = new Map<string, RegistryEntry>();
 
 /**
  * Max `componentInstance` nesting depth a renderer expands (root scene = depth 0).
- * Beyond this, expansion stops (§8.9 "Nesting"). Three levels, so a component can hold a
- * built-in that itself repeats or nests one (the Segmented Counter's segments, the jackpot
- * bar's tiles): screen → widget → counter → segment. Lives here —
+ * Beyond this, expansion stops (§8.9 "Nesting"). Four levels: a component can hold a built-in
+ * that itself repeats or nests one (screen → widget → counter → segment), and one more for a reel
+ * frame holding a row of dials, each with a Dial Roll in its art. Lives here —
  * a Svelte-free module re-exported from `index.ts` — so both renderers (the engine
  * `ComponentInstance` and the editor's own canvas) share ONE source of truth.
  */
-export const MAX_COMPONENT_DEPTH = 3;
+export const MAX_COMPONENT_DEPTH = 4;
 
 /**
  * Register component defs. Each call sets the id's def, so a placed instance always draws the
