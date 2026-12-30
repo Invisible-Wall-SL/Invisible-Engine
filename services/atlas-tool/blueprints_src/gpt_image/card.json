@@ -81,11 +81,11 @@
   "billing": "credits",
   "licence": "conditional",
   "gotchas": [
-    "needs COMFY_ORG_API_KEY; serverless authentication unverified",
-    "returns opaque images: RMBG runs on everything unless gpt_rembg is off",
+    "needs OPENAI_IMAGE_API_KEY on atlas-tool; no comfy.org credit is used",
+    "a transparent background (not on gpt-image-2) needs no cutout; an opaque picture is cut out with RMBG unless gpt_rembg is off",
     "uses gpt_prompt, not the atlas prompt",
     "policy refusals fail the job (check)",
     "third-party API: owner's call for client mockups",
-    "billed in comfy.org credits per image; the figure is not recorded (check)"
+    "billed to the OpenAI account per image; about $0.06 at medium 1024 on sunburst"
   ]
 }

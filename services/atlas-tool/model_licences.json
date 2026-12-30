@@ -615,13 +615,13 @@
 		{
 			"id": "gpt-image",
 			"match": ["gpt-image-*"],
-			"role": "OpenAI image model via the comfy.org API node (no local weights)",
+			"role": "OpenAI image model, asked by atlas-tool (no local weights)",
 			"licence": "OpenAI Services Agreement",
 			"licence_url": "https://openai.com/policies/services-agreement/",
 			"outputs_commercial": "yes — customer owns Output (§4.1)",
 			"model_use_commercial": "yes (API use)",
 			"commercial": "clear",
-			"obligations": "Usage policies; no using Output to develop competing models (§3.3(e)). Billed through comfy.org, whose own terms also apply.",
+			"obligations": "Usage policies; no using Output to develop competing models (§3.3(e)).",
 			"confidence": "verified"
 		},
 		{

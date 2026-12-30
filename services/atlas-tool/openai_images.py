@@ -1,6 +1,7 @@
 """Pictures made by OpenAI's GPT Image with atlas-tool's own key, not through ComfyUI.
 
-A blueprint whose manifest says `"runner": "openai"` is rendered here. Its graph still states the
+The built-in `gpt_image` pipeline and every blueprint whose manifest says `"runner": "openai"` are
+rendered here. Its graph still states the
 render in ComfyUI's shape (LoadImage nodes into one OpenAIGPTImage1 node), so bindings, params,
 the licence stamp and the exported workflow work as they do for every blueprint; what the graph
 names is sent to OpenAI's image edit endpoint instead of to a ComfyUI. No comfy.org credit and no
@@ -77,8 +78,14 @@ def render(graph: dict, files: dict[str, Path]) -> tuple[bytes, dict]:
         raise RuntimeError(f"atlas-tool has no OpenAI key: an admin sets {F.OPENAI_KEY_ENV} on the "
                            "atlas-tool service.")
     node = _image_node(graph)
-    body, kind = _multipart({"model": node["model"], "quality": node["quality"], "size": node["size"],
-                             "n": 1, "prompt": node["prompt"]},
+    size = node["size"]
+    if size == "Custom":
+        size = f"{node['custom_width']}x{node['custom_height']}"
+    fields = {"model": node["model"], "quality": node["quality"], "size": size, "n": 1,
+              "prompt": node["prompt"]}
+    if node.get("background") in ("opaque", "transparent"):
+        fields |= {"background": node["background"], "output_format": "png"}
+    body, kind = _multipart(fields,
                             [files[ref] for ref in pictures(graph)])
     got = F.OpenAI()._call(Request(f"{F.OPENAI_BASE}/images/edits", data=body, method="POST", headers={
         "Authorization": f"Bearer {key}", "Content-Type": kind}))
