@@ -280,7 +280,9 @@ With a layer selected, the right **Inspector** edits it. Most rows end in a **�
   at the scene origin) or **Bone (rig)** (follows a bone of the loaded rig backdrop —
   enabled only when a backdrop is loaded). In **Bone** mode a **Bone** dropdown lists the
   rig's bones; **Offset X/Y** nudges the spawn point relative to the scene origin (Free)
-  or the followed bone (Bone).
+  or the followed bone (Bone). In a game, a **Bone** layer follows its bone only when the effect
+  is bound to an event of that rig in the Rigger. Placed in a scene, it plays at the placed spot;
+  neither placed nor bound, it does not play in a game that has its own background.
 - **Trigger** — *when* the layer fires. **Mode** is **Always (ambient)** (the layer
   emits continuously, the default) or **On event**. In **On event** mode more
   controls appear:

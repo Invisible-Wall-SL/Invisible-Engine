@@ -106,7 +106,7 @@ export type StockAssetData = {
 	doc: LayoutDoc;
 	/** The symbols doc (Invisible Symbols): `map`, `highlight`, `boardGlow`, `anticipation`, … */
 	symbols?: StockSymbolsDoc;
-	effects?: readonly StockEffect[];
+	effects?: readonly unknown[];
 	rigFx?: Record<string, readonly { effectId?: string }[]>;
 	/** Every other authored doc the game renders from (flow, flow v2 and its library, cinematics,
 	 *  win text, flipbooks, …) — read for names only. */
@@ -142,11 +142,6 @@ export type StockSymbolsDoc = {
 	/** The project's symbol sheets, each with the bare frame names it registers. */
 	index?: { sheets?: readonly { names?: readonly string[] }[] };
 	[key: string]: unknown;
-};
-
-type StockEffect = {
-	id?: string;
-	layers?: readonly { placement?: { space?: string; bone?: string } }[];
 };
 
 export type StockAssetsInput = {
@@ -209,7 +204,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * The stock names the coded mounts `Game.svelte` always makes fall back to.
  * - `Background` (`Game.svelte` `{#if !suppressCodedBackground}`, `Background.svelte:95-128`) unless
  *   a background scene carries authored content.
- * - The foreground rig hosts every bone-placed effect not bound to a rig (`Effects.svelte:41-63,118-123`).
+ *   `Effects.svelte` hosts bone-placed effects on that same rig, and only where it is drawn.
  * - `BoardFrame` (`{#if !suppressCodedBoardGlow}`, `BoardFrame.svelte:20-21`): the authored glow rig
  *   ?? `reelhouse`, unless the `boardGlow` scene carries authored content, the game never enters
  *   free spins (it is lit only by `boardFrameGlowShow`) or the symbols doc turned it off.
@@ -232,22 +227,11 @@ function codedMountNeeds(
 	ownBackdrop: boolean,
 ): string[] {
 	const out: string[] = [];
-	const { doc, symbols, effects = [], rigFx = {} } = data;
+	const { doc, symbols } = data;
 	if (!hasAuthoredBackground(doc.scenes) && !ownBackdrop) {
 		out.push('foregroundAnimation');
 		if (!boardless || freeSpins) out.push('foregroundFeatureAnimation');
 	}
-	const rigBound = new Set(
-		Object.values(rigFx).flatMap((binds) => (binds ?? []).map((bind) => bind?.effectId)),
-	);
-	const bonePlaced = effects.some(
-		(effect) =>
-			!rigBound.has(effect.id) &&
-			(effect.layers ?? []).some(
-				(layer) => layer?.placement?.space === 'bone' && !!layer.placement.bone,
-			),
-	);
-	if (bonePlaced) out.push('foregroundAnimation');
 	if (boardless) return out;
 	if (freeSpins && !hasAuthoredBoardGlow(doc.scenes) && symbols?.off?.boardGlow !== true) {
 		out.push(symbols?.boardGlow?.assetKey ?? 'reelhouse');

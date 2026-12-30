@@ -10,8 +10,9 @@
 	 *   the binding `<EffectLayer>` wires).
 	 * - An effect that places ANY layer on a `bone` mounts INSIDE a `<RigProvider>` so
 	 *   `<RigBoneAttach>` resolves the bone on the HOST game's playing rig (the Phase-2
-	 *   carry-forward). We host bone effects on the always-present foreground rig; a bone name
-	 *   that the rig doesn't carry falls back to origin+offset (never silently vanishes).
+	 *   carry-forward). The host is the stock background rig, so only a game that draws that
+	 *   background hosts them (`onStockBackground`): in any other the rig would paint the stock
+	 *   background over the game's own.
 	 *
 	 * Parity: zero baked effects ⇒ nothing mounts ⇒ byte-identical to a game with no FX. This
 	 * is `apps/lines`-local wiring; the engine pieces (`<EffectPlayer>`/`<RigBoneAttach>`,
@@ -23,12 +24,17 @@
 	import { getContext } from '../game/context';
 	import { bakedEffects, bakedRigFx, placedEffectIds, rigFxEffectIds } from '../editor-scenes';
 
+	type Props = {
+		/** The game draws the coded stock background, the rig that hosts bone-placed effects. */
+		onStockBackground: boolean;
+	};
+
+	const { onStockBackground }: Props = $props();
 	const context = getContext();
 
 	const effects = bakedEffects();
 	// Effects PLACED as `effect` nodes in the layout mount at their position via `LayoutNodeView`,
-	// so we skip them here to avoid a double-mount. Bone effects (not scene-placeable in v1) + any
-	// unplaced free effect still auto-mount below.
+	// so we skip them here to avoid a double-mount.
 	const placed = placedEffectIds();
 	// Effects bound to a rig's timeline are mounted by `<RiggedEffect>` on their HOST rig — by
 	// `<RigProvider>` itself, so it happens wherever that rig is mounted — firing on the rig's own
@@ -60,7 +66,9 @@
 		(doc) =>
 			!placesOnBone(doc) && !placed.has(doc.id) && !rigBound.has(doc.id) && isEventReachable(doc),
 	);
-	const boneEffects = effects.filter((doc) => placesOnBone(doc) && !rigBound.has(doc.id));
+	const boneEffects = effects.filter(
+		(doc) => placesOnBone(doc) && !placed.has(doc.id) && !rigBound.has(doc.id),
+	);
 
 	// Diagnostic: `?fxdebug=1` in the game URL dumps how EVERY baked effect is routed, so a stray
 	// burst can be traced to its exact mount + reason. Inert without the flag (no console noise on a
@@ -73,7 +81,9 @@
 				: rigBound.has(doc.id)
 					? 'rig-bound (RiggedEffect @ host rig/bone)'
 					: placesOnBone(doc)
-						? 'ambient-bone (foreground host rig)'
+						? onStockBackground
+							? 'ambient-bone (stock background host rig)'
+							: 'ambient-bone — skipped (this game does not draw the stock background)'
 						: isEventReachable(doc)
 							? 'event-free (waits for its Broadcast cue)'
 							: 'ORPHAN — skipped (not placed / rig-bound / event-triggered)';
@@ -97,7 +107,7 @@
 		);
 	}
 
-	// The host rig for bone-placed effects — the always-present foreground rig. Sized to the
+	// The host rig for bone-placed effects — the stock background rig. Sized to the
 	// canvas like `Background` so the bone transforms land in the same frame the game draws.
 	const hostRigProps = $derived.by(() => {
 		const canvas = context.stateLayoutDerived.canvasSizes();
@@ -115,7 +125,7 @@
 	<EffectPlayer {doc} />
 {/each}
 
-{#if boneEffects.length}
+{#if onStockBackground && boneEffects.length}
 	<RigProvider key="foregroundAnimation" {...hostRigProps} rebroadcastEvents>
 		{#each boneEffects as doc (doc.id)}
 			<EffectPlayer {doc} />
