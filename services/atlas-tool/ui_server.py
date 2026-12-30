@@ -553,8 +553,7 @@ ADV_TIPS = {
         "Which generator this slot uses. Blank = inherit the atlas/global "
         "pipeline. Any other name is a blueprint from the library, used for "
         "this slot only. sdxl / flux = local ComfyUI. gpt_image = OpenAI "
-        "GPT-Image-1 via ComfyUI's API node (spends comfy.org credits; "
-        "needs a comfy.org API key in Settings).",
+        "GPT Image, billed to the studio's OpenAI account per picture.",
     "fit_mode":
         "How the regenerated art is mapped into this slot's fixed size.  "
         "• fill: stretch to the slot exactly — no margins, but DISTORTS if "
@@ -578,7 +577,7 @@ ADV_TIPS = {
         "second image. Shown only for a blueprint that takes a pose, which "
         "cannot render without one.",
     "gpt_rembg":
-        "GPT-Image-1 almost always returns an OPAQUE image, which composes "
+        "An OPAQUE GPT picture composes "
         "as a solid rectangle over the scene. ON runs the same RMBG cutout "
         "the SDXL/FLUX pipelines use so the tile gets clean alpha. Turn OFF "
         "only for full-frame art you want kept whole (e.g. a rectangular "
@@ -637,7 +636,7 @@ CONFIG_FIELDS = [
     ("flux_redux_style_model", "FLUX Redux model", "text"),
     ("flux_clip_vision", "FLUX CLIP-Vision", "text"),
     ("flux_redux_strength", "FLUX Redux strength", "number"),
-    # ---- GPT-Image-1 via ComfyUI API node (comfy.org credits, no key) ----
+    # ---- GPT Image, asked of OpenAI by atlas-tool (openai_images) ----
     ("gpt_image_model", "GPT image model", "text"),
     ("gpt_image_size", "GPT image size", "text"),
     ("gpt_image_quality", "GPT image quality", "text"),
@@ -702,7 +701,7 @@ ENUM_FIELDS: dict[str, list[str]] = {
         "style transfer", "composition", "strong style transfer",
         "style and composition", "style transfer precise",
         "composition precise"],
-    "gpt_image_model": ["gpt-image-1", "gpt-image-1.5", "gpt-image-2"],
+    "gpt_image_model": ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2"],
     "gpt_image_size": ["match_ref", "auto", "1024x1024", "1024x1536",
                        "1536x1024", "2048x2048", "2048x1152", "1152x2048",
                        "3840x2160", "2160x3840"],
@@ -1273,24 +1272,26 @@ SETTING_HELP = {
         "How strongly the Redux reference influences the result. ~1.0 = "
         "full; lower loosens the resemblance to the original element.",
     "gpt_image_model":
-        "Model for the OpenAIGPTImage1 ComfyUI API node: gpt-image-1, "
-        "gpt-image-1.5 or gpt-image-2. Runs on comfy.org credits — no "
-        "OpenAI key; just sign in to comfy.org inside ComfyUI once.",
+        "OpenAI image model. sunburst = best detail, flare = smaller and "
+        "faster; both can return a transparent background. gpt-image-2 "
+        "cannot, and OpenAI shuts it down on 10 Feb 2027. Billed to the "
+        "studio's OpenAI account, not to comfy.org credits.",
     "gpt_image_size":
         "match_ref (default) generates at the original reference's aspect "
-        "ratio so the result isn't a squashed square (gpt-image-2 only). Or "
+        "ratio so the result isn't a squashed square. Or "
         "a fixed preset: auto, 1024x1024, 1024x1536, 1536x1024, 2048x2048, "
         "2048x1152, 1152x2048, 3840x2160, 2160x3840.",
     "gpt_image_quality":
         "Render quality for gpt_image edits: low, medium or high. Higher "
-        "costs more comfy.org credits and is slower.",
+        "costs more and is slower.",
     "gpt_image_background":
-        "gpt-image-2 forbids transparent (auto-forced to opaque + RMBG "
-        "cutout). opaque/auto keep a background; RMBG still cuts it out.",
+        "transparent = OpenAI returns the art already cut out, so no RMBG "
+        "runs (and no RMBG licence applies). gpt-image-2 can't do it: it is "
+        "sent opaque and cut out with RMBG, as opaque/auto are.",
     "gpt_image_rembg":
-        "true = run an RMBG cutout after every GPT slot (GPT usually "
-        "ignores the transparent request and returns an opaque image that "
-        "would composite as a solid rectangle). Per-slot 'GPT: cut "
+        "true = cut out every opaque GPT picture with RMBG, so it doesn't "
+        "compose as a solid rectangle. A transparent one is already cut "
+        "out, so it is skipped there. Per-slot 'GPT: cut "
         "background' in ⚙ advanced overrides this.",
     "credits_eur_rate":
         "Optional USD→EUR multiplier for the header credits chip "
@@ -1298,7 +1299,7 @@ SETTING_HELP = {
         "0 = off (show USD only). Purely a display estimate — comfy.org "
         "does the actual billing in its own units.",
     "comfy_org_api_key":
-        "comfy.org API key for ComfyUI API nodes (gpt_image). REQUIRED — "
+        "comfy.org API key for ComfyUI API nodes in a blueprint. REQUIRED — "
         "the ComfyUI browser login only covers jobs run from the web UI; "
         "this tool submits headless jobs. Create a key in your Comfy "
         "account at platform.comfy.org (API Keys). Env var "

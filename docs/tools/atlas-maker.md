@@ -1067,10 +1067,11 @@ save/drag-drop format).
 **The hosted Atlas Maker needs nothing installed on your machine.** It generates on
 a **RunPod Serverless endpoint** (`COMFY_TRANSPORT=serverless`, live since
 2026-08-18): the worker image bakes the custom nodes and the volume carries the
-models, so no local ComfyUI, no tunnel, nothing to keep running. Every pipeline —
-SDXL, FLUX including the **ref/ControlNet** path, and **gpt_image** — is proven
-there. If a generation fails, it's the endpoint (cold start, quota, a node missing
-from the worker image), not your setup.
+models, so no local ComfyUI, no tunnel, nothing to keep running. SDXL and
+FLUX, including the **ref/ControlNet** path, are proven there. **gpt_image** asks
+OpenAI for the picture and uses the endpoint only to cut out an opaque one: with a 2.6 model and
+a **transparent** background nothing runs on a GPU and no RMBG licence applies.
+If a generation fails, it's the endpoint (cold start, quota, a node missing from the worker image), not your setup.
 
 The older **`http`** transport still exists for anyone running the tool against a
 **local ComfyUI** over the tunnel. It is not what the hosted tool uses, and it is
@@ -1082,8 +1083,8 @@ reachable, with the models the chosen pipeline names installed **on that machine
   - Redux (`flux1-redux-dev` + `sigclip_vision`); on the 8GB RTX 4070 use fp8/GGUF
     to avoid OOM. Only SDXL ControlNets are installed on that GPU, so the shape_ref /
     ControlNet path needs the serverless backend.
-- **gpt_image** — needs `COMFY_ORG_API_KEY` (comfy.org credit) and the
-  `OpenAIGPTImage1` + `Images to RGB` nodes present locally.
+- **gpt_image** — the picture is asked of OpenAI by the tool itself (`OPENAI_IMAGE_API_KEY`), so
+  only an opaque picture's cutout needs a ComfyUI, with the ComfyUI-RMBG pack.
 
 If a pipeline that works for someone else fails for you, check which transport
 you are on before hunting for a missing model.
@@ -1092,7 +1093,8 @@ you are on before hunting for a missing model.
 
 `COMFY_URL`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `R2_ENDPOINT`,
 `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
-`COMFY_ORG_API_KEY` (optional, gpt_image), `ATLAS_PROJECT`,
+`OPENAI_IMAGE_API_KEY` (gpt_image and the OpenAI blueprints), `COMFY_ORG_API_KEY`
+(optional, API nodes in a blueprint on _My computer_), `ATLAS_PROJECT`,
 `ATLAS_OUTPUT_PREFIX`, `ATLAS_STAGING`, `ATLAS_TOOL_SIGNING_SECRET` (verifies
 the launcher's signed launch token — same value as on the launcher; unset =
 open, local dev only), `COMFY_CATALOG_URL` (optional; an always-on
@@ -1139,7 +1141,7 @@ Nothing is locked — two people can have one atlas open — but nobody's save i
   reference these via local Windows paths; they need uploading to R2 and the
   manifest repointed before compose/slice work in cloud. Card-side R2 upload
   (B10) is code-complete but **not yet browser-tested live**.
-- **FLUX/gpt_image pipelines** are proven on RunPod; a full live verify on a
+- **The FLUX pipeline** is proven on RunPod; a full live verify on a
   local GPU (the _My computer_ path) is still owed.
 - **Check the model licences before shipping art.** Several built-in default models
   are licensed for non-commercial use only. The status of every model the generator

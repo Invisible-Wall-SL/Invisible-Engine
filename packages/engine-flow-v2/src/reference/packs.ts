@@ -296,6 +296,19 @@ const PACK_ACTION_DECLS: ActionDecl[] = [
 		category: 'effect',
 	},
 	{
+		name: 'takeCards',
+		params: [
+			{ name: 'instance', type: INSTANCE, description: 'The spawned pack they come out of.' },
+			{
+				name: 'count',
+				type: INT,
+				optional: true,
+				description: 'How many fewer cards stand out of each torn pack it shows; unset for one.',
+			},
+		],
+		category: 'effect',
+	},
+	{
 		name: 'seeCard',
 		params: [{ name: 'card', type: INT, description: 'The card the opening has now shown.' }],
 		category: 'effect',
