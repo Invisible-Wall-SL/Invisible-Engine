@@ -110,6 +110,16 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- 2026-12-30 — **A find bar over every component list** (owner report: the list passed 90 and had
+  no search, filter or A to Z). `ComponentFinder.svelte` wraps the five lists (the Components
+  side's home, Browse and Library palette; the Screens side's left section and Library tab): a
+  search over name and id (every word, case / accent / separator blind), category chips, a
+  **This project** chip, and an **A–Z** switch that is on by default, shared by the lists and kept
+  in `localStorage` (`componentSort.client.svelte.ts`). The pure half is `findComponents` in
+  `componentList.client.ts`. The bar shows from 8 components; the Library palette row's tag is now
+  its category, not "component". Gate: `check:component-finder` (23, one of them: every
+  `<ComponentList>` sits in a finder). Played in a browser on a local page mounting the bar over
+  the built-ins, not inside the signed-in editor. Not built: favourites, recently used, thumbnails.
 - 2026-12-30 — **Components draw four levels deep** (`MAX_COMPONENT_DEPTH` 3 → 4), in the game and on
   every stage layer. Why and what was played: [hold-and-win.md](hold-and-win.md) Recent changes, same
   date. A game that already holds a fourth level, skipped until now, starts drawing it.

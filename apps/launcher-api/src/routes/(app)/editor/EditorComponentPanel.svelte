@@ -2,6 +2,7 @@
 	import type { ComponentDef } from 'engine-layout';
 	import InfoTip from '$lib/ui/InfoTip.svelte';
 
+	import ComponentFinder from './ComponentFinder.svelte';
 	import ComponentList from './ComponentList.svelte';
 
 	interface Props {
@@ -33,22 +34,26 @@
 			container in Properties.
 		</p>
 	{:else}
-		<ComponentList
-			{components}
-			onRowClick={(def) => onOpenTool(def.id)}
-			rowTitle={(def) => `Edit ${def.name} on the stage`}
-		>
-			{#snippet actions(def)}
-				<button
-					type="button"
-					class="place"
-					title={`Drop a ${def.name} instance into the active scene`}
-					onclick={() => onPlace(def)}
+		<ComponentFinder {components}>
+			{#snippet children(found)}
+				<ComponentList
+					components={found}
+					onRowClick={(def) => onOpenTool(def.id)}
+					rowTitle={(def) => `Edit ${def.name} on the stage`}
 				>
-					＋ place
-				</button>
+					{#snippet actions(def)}
+						<button
+							type="button"
+							class="place"
+							title={`Drop a ${def.name} instance into the active scene`}
+							onclick={() => onPlace(def)}
+						>
+							＋ place
+						</button>
+					{/snippet}
+				</ComponentList>
 			{/snippet}
-		</ComponentList>
+		</ComponentFinder>
 	{/if}
 </section>
 
