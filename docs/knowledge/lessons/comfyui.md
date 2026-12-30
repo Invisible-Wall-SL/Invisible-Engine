@@ -74,7 +74,7 @@ person's own ComfyUI over the tunnel. Runbooks and env vars: `docs/INFRA.md` "Co
 - **Fix:** compare the project's `run_on`, then every class in the blueprint's `workflow.json`, with
   the `prod` packs and core; add all the missing packs at once; move the endpoint to that build.
 - **Guard:** none; ComfyUI stops at the first unknown class, so never fix these one error at a time.
-- **PR:** #PRNUM (2026-12-30) · source: `docs/status/comfyui.md`
+- **PR:** #2233 (2026-12-30) · source: `docs/status/comfyui.md`
 
 ### Generation failed with error pulling image denied
 - **Symptom:** RunPod could not pull the endpoint image (`denied`), so no job ran.
