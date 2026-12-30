@@ -2788,7 +2788,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
 ### Advanced modes (optional)
 
 - **Components** — the **Components** section of the Library tab lists reusable prefabs (overlays,
-  UI groups, scenery), grouped by category. **＋ place** one to drop a component
+  UI groups, scenery), grouped by category, with a find bar on top (search, **A–Z**, category and
+  **This project** filters: [Finding a component](component-editor.md#2-build-the-element-tree)). **＋ place** one to drop a component
   instance into the active screen; instances' params are editable in Properties. An instance's
   **component** select switches the component it draws (say, a Pot Meter to your own Pot copy),
   keeping its position and params.

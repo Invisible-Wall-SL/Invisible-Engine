@@ -65,6 +65,7 @@
 	import EditorCanvas from './EditorCanvas.svelte';
 	import EditorPropStage from './EditorPropStage.svelte';
 	import { propBandOf } from '$lib/editor/propEdit';
+	import ComponentFinder from './ComponentFinder.svelte';
 	import EditorElementsPalette from './EditorElementsPalette.svelte';
 	import EditorOutline from './EditorOutline.svelte';
 	import EditorDataPanel from './EditorDataPanel.svelte';
@@ -3354,21 +3355,28 @@
 						{#if components.length === 0}
 							<p class="muted">No components yet. Create one above to start authoring.</p>
 						{:else}
-							<ComponentList {components} onRowClick={(def) => void navigateTo(def, [], null)}>
-								{#snippet actions(def)}
-									{@render renameButton(def)}
-									{@render duplicateButton(def)}
-									<button
-										type="button"
-										class="cmp-del"
-										title={`Delete component "${def.name}"`}
-										aria-label={`Delete component "${def.name}"`}
-										onclick={(e) => void deleteComponentDef(e, def)}
+							<ComponentFinder {components}>
+								{#snippet children(found)}
+									<ComponentList
+										components={found}
+										onRowClick={(def) => void navigateTo(def, [], null)}
 									>
-										✕
-									</button>
+										{#snippet actions(def)}
+											{@render renameButton(def)}
+											{@render duplicateButton(def)}
+											<button
+												type="button"
+												class="cmp-del"
+												title={`Delete component "${def.name}"`}
+												aria-label={`Delete component "${def.name}"`}
+												onclick={(e) => void deleteComponentDef(e, def)}
+											>
+												✕
+											</button>
+										{/snippet}
+									</ComponentList>
 								{/snippet}
-							</ComponentList>
+							</ComponentFinder>
 						{/if}
 					</PanelSection>
 				</div>
@@ -3432,12 +3440,19 @@
 					{:else if leftTab === 'browse'}
 						{@render screensSection()}
 						<PanelSection id="cmp-browse" title="Components" count={components.length}>
-							<ComponentList {components} onRowClick={(def) => void navigateTo(def, [], null)}>
-								{#snippet actions(def)}
-									{@render renameButton(def)}
-									{@render duplicateButton(def)}
+							<ComponentFinder {components}>
+								{#snippet children(found)}
+									<ComponentList
+										components={found}
+										onRowClick={(def) => void navigateTo(def, [], null)}
+									>
+										{#snippet actions(def)}
+											{@render renameButton(def)}
+											{@render duplicateButton(def)}
+										{/snippet}
+									</ComponentList>
 								{/snippet}
-							</ComponentList>
+							</ComponentFinder>
 						</PanelSection>
 					{:else if leftTab === 'library'}
 						<PanelSection id="cmp-lib-elements" title="Elements">
@@ -3458,9 +3473,13 @@
 						{#if componentDraft}
 							{@const placeable = placeableComponents(components, componentDraft.id)}
 							<PanelSection id="cmp-lib-components" title="Components" count={placeable.length}>
-								<ul>
-									<EditorElementsPalette {onElementDragStart} components={placeable} />
-								</ul>
+								<ComponentFinder components={placeable}>
+									{#snippet children(found)}
+										<ul>
+											<EditorElementsPalette {onElementDragStart} components={found} />
+										</ul>
+									{/snippet}
+								</ComponentFinder>
 							</PanelSection>
 						{/if}
 
