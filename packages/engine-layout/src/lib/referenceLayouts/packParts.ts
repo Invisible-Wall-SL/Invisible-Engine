@@ -44,8 +44,8 @@ export { PACK_EFFECTS, PACK_PARTICLES, packStarterEffects } from './packEffects'
  * pack project owns beside its screens (`./pack`) and its flow (`engine-flow-v2` `PACK_SEED_DOC`).
  * Everything the opening plays is here as an author would have made it, in the Component Editor:
  *
- *   - `packWrapper` — the pack in the player's hands, or all of them side by side: it drops in, turns with
- *     the pointer, is cut along its top by the player's own drag and torn. Before each card it comes back
+ *   - `packWrapper` — the pack in the player's hands, or all of them fanned out: it drops in, turns with
+ *     the pointer, is cut along its top by the player's own drag and torn, and the cards inside stand out of it, one fewer for each that has come out. Before each card it comes back
  *     up and climbs, once per rarity up to the card's, its inside alight in that rarity's colour, then
  *     sinks out of the way;
  *   - `packCard` — one card. Alone it spins up out of the pack face down, turns over (a longer turn
@@ -145,6 +145,8 @@ const WRAPPER_DEF: ComponentDef = {
 			'lightColor',
 			'insideColor',
 			'packsShown',
+			'cardsInside',
+			'cardBackImage',
 		]).map((param) => (param.key in ROOM ? { ...param, default: ROOM[param.key] } : param)),
 	],
 	inputs: [

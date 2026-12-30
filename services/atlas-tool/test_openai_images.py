@@ -140,9 +140,80 @@ def test_render() -> None:
     check("an answer with no picture stops the run", said, "OpenAI answered no picture")
 
 
+GPT_REGION = {"name": "coin", "pipeline": "gpt_image", "gpt_prompt": "make it gold",
+              "style_ref": STYLE}
+
+
+def _gpt(**settings) -> tuple[dict, dict | None]:
+    wf = ba.build_workflow_gpt(dict(GPT_REGION, **settings), {})
+    return wf, ba.gpt_cutout_graph(wf, "refs/_gpt/x.png")
+
+
+def test_builtin_graph() -> None:
+    stage()
+    wf, rest = _gpt()
+    ask = wf["15"]["inputs"]
+    check("by default it is a transparent picture from a live model, and no ComfyUI runs",
+          (ask["model"], ask["background"], rest), ("gpt-image-2.6-sunburst", "transparent", None))
+    check("...at the reference's own shape",
+          (ask["size"], ask["custom_width"], ask["custom_height"]), ("Custom", 1024, 1024))
+    check("a model OpenAI has shut down is replaced",
+          [_gpt(gpt_image_model=m)[0]["15"]["inputs"]["model"]
+           for m in ("gpt-image-1", "gpt-image-1.5", "gpt-image-2")],
+          ["gpt-image-2.6-sunburst", "gpt-image-2.6-sunburst", "gpt-image-2"])
+    wf, rest = _gpt(gpt_image_model="gpt-image-2")
+    check("gpt-image-2 is asked for an opaque picture, and cut out",
+          (wf["15"]["inputs"]["background"],
+           {k: n["class_type"] for k, n in (rest or {}).items()}),
+          ("opaque", {"15": "LoadImage", "17": "SaveImage", "18": "SplitImageWithAlpha",
+                      "16": "RMBG"}))
+    check("gpt_rembg off keeps an opaque picture whole",
+          _gpt(gpt_image_background="opaque", gpt_rembg="off")[1], None)
+
+
+def test_builtin_render() -> None:
+    stage()
+    os.environ["OPENAI_IMAGE_API_KEY"] = KEY
+    asked, sent = [], []
+    made = io.BytesIO()
+    Image.new("RGBA", (1024, 1024), (200, 30, 30, 255)).save(made, "PNG")
+
+    def answer(_self, req):
+        asked.append(req)
+        return {"data": [{"b64_json": base64.b64encode(made.getvalue()).decode()}], "usage": {}}
+
+    def runpod(region, wf, provenance=None):
+        sent.append((wf, ba._serverless_workflow_images(json.loads(json.dumps(wf))), provenance))
+        return Image.new("RGBA", (8, 8))
+
+    F.OpenAI._call = answer
+    ba.COMFY_TRANSPORT = "serverless"
+    ba.assert_nodes_installed = ba.assert_graph_models_present = lambda _wf: None
+    ba._run_region_serverless = runpod
+
+    ba.run_region(dict(GPT_REGION), {}, "", "client")
+    body = asked[0].data
+    check("a transparent picture is OpenAI's alone",
+          (len(asked), len(sent), b'name="background"\r\n\r\ntransparent' in body,
+           b'name="size"\r\n\r\n1024x1024' in body,
+           (ba.BATCH_DIR / "coin_00001_.png").is_file()), (1, 0, True, True, True))
+
+    ba.run_region(dict(GPT_REGION, gpt_image_model="gpt-image-2"), {}, "", "client")
+    graph, images, prov = sent[0]
+    check("an opaque one goes to RunPod for the cutout only",
+          (len(asked), len(sent), "OpenAIGPTImage1" in json.dumps(graph), KEY in json.dumps(graph)),
+          (2, 1, False, False))
+    with Image.open(io.BytesIO(base64.b64decode(images[0]["image"]))) as got:
+        check("...with OpenAI's picture in the job", (len(images), got.size), (1, (1024, 1024)))
+    check("...stamped with both models",
+          sorted(m["value"] for m in prov["models"]), ["RMBG-2.0", "gpt-image-2"])
+    check("...and the staged picture is gone",
+          list((ba.INPUT_DIR / "refs" / "_gpt").iterdir()), [])
+
+
 if __name__ == "__main__":
     blueprints.get_blueprint = lambda bp_id: load(bp_id)
-    for fn in (test_blueprint, test_paid, test_render):
+    for fn in (test_blueprint, test_paid, test_render, test_builtin_graph, test_builtin_render):
         print(f"\n-- {fn.__name__}")
         fn()
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")

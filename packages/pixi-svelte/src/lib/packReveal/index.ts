@@ -14,7 +14,8 @@ export {
 } from './PackRevealStage';
 export { default as PackReveal, type Props as PackRevealProps } from './PackReveal.svelte';
 export { canvasTexture } from './sparks';
-export { packPlaces, type SpreadRoom } from './packPlaces';
+export { packPlaces, type PackPlace, type SpreadRoom } from './packPlaces';
+export { PackCards, type PackCardsOptions } from './PackCards';
 export { PackSpread } from './PackSpread';
 export { PackLight, type FoilLightKeys } from './PackLight';
 export {
