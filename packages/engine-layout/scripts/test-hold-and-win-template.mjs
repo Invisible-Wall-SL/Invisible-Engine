@@ -386,6 +386,19 @@ assert(
 			'a placed roll draws the kind it names, else its enclosing Boost or Multiply dial’s, else none',
 		);
 		assert(
+			mod.placedDialRollKind(here, undefined, 'enhancement:multiply') === 'multiply' &&
+				mod.placedDialRollKind(here, undefined, 'enhancement:extraRow') === undefined &&
+				mod.placedDialRollKind(here, undefined, 'letter:boost') === undefined,
+			'a placed roll in a dial component’s art, beside its dial part, draws that dial’s kind',
+		);
+		assert(
+			style({ fontSize: 40 }).height === 60 &&
+				style({ fontSize: 40, height: 90 }).height === 90 &&
+				style({}).autoFit === true &&
+				style({ autoFit: false }).autoFit === false,
+			'the window is 1.5 labels high until it is given a height, and fits its labels unless told not to',
+		);
+		assert(
 			mod.dialRollSampleStop(style({ dials: 'boost' })) === '+3.00' &&
 				mod.dialRollSampleStop(here) === '×3',
 			'the editor previews a hit of the roll’s kind',

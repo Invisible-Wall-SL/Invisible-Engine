@@ -19,6 +19,7 @@
 		textBoxContentHeight,
 		textBoxPlacement,
 		autoFitFontSize,
+		dialRollSampleStop,
 		isCountRepeater,
 		MAX_COMPONENT_DEPTH,
 		type ComponentDef,
@@ -31,7 +32,8 @@
 	} from 'engine-layout';
 	import { onMount } from 'svelte';
 	import { BitmapText, Container, Matrix, Text, TextStyle, type ColorSource } from 'pixi.js';
-	import { normalizeBitmapFontMetrics, resolveBitmapFont } from 'pixi-svelte';
+	import { normalizeBitmapFontMetrics, resolveBitmapFont, withTimesSign } from 'pixi-svelte';
+	import { dialRollFrame, placedDialRollStyle } from '$lib/editor/dialRollCanvas';
 	import {
 		ensureBitmapFont,
 		ensureWebFont,
@@ -263,6 +265,8 @@
 		/** Set on a HUD readout's Caption / Value part: which text it is and the instance params
 		 * that style it, so the render reads them through `readoutTextLayout` like the game. */
 		readout?: { part: ReadoutTextPart; params: Record<string, unknown> };
+		/** Set on a placed Dial Roll's sample stop: its window's own frame inside the node. */
+		rollFrame?: Affine;
 	}
 
 	/** Resolve a text node's effective box (bound `boxWidth`/`boxHeight`/`padding`/`autoFit`
@@ -400,6 +404,40 @@
 		};
 	}
 
+	/** A placed Dial Roll's sample stop: centred in its window and fitted to it, as the game's strip
+	 *  prints a stop. `undefined` for a roll that draws on the dials. */
+	function dialRollTarget(
+		n: Extract<LayoutNode, { kind: 'container' }>,
+		sc: Scene,
+		chain: LayoutNode[],
+		params: Record<string, unknown>,
+	): TextTarget | undefined {
+		const look = placedDialRollStyle(params, n.bind?.props as Record<string, unknown> | undefined);
+		if (!look) return undefined;
+		return {
+			key: chainKey(chain),
+			id: n.id,
+			node: n,
+			scene: sc,
+			chain,
+			text: dialRollSampleStop(look),
+			style: {
+				fontFamily: look.fontFamily,
+				fontWeight: 'bold',
+				fontSize: look.fontSize,
+				fill: look.fill,
+				stroke: { color: look.stroke, width: look.strokeWidth },
+				align: 'center',
+				verticalAlign: 'middle',
+			},
+			boxWidth: look.width,
+			boxHeight: look.height,
+			padding: undefined,
+			autoFit: look.autoFit,
+			rollFrame: dialRollFrame(look),
+		};
+	}
+
 	/** A resolved param value as a HUD chip caption: number → formatted, non-empty string
 	 * → as-is, engine-fed/unset → "0" (parity with the 2D canvas's `chipCaption`). */
 	function hudParamValue(v: unknown): string | null {
@@ -458,6 +496,9 @@
 				);
 				// A HUD bind anchor renders as its own leaf text — its (empty) children carry
 				// no separate text, so don't recurse.
+			} else if (n.kind === 'container' && n.bind?.component === 'DialRollPart') {
+				const target = here ? dialRollTarget(n, sc, nextChain, params) : undefined;
+				if (target) out.push(target);
 			} else if (n.kind === 'container') {
 				collectTextTargets(n.children, sc, out, nextChain, params, depth, stack);
 			} else if (n.kind === 'componentInstance') {
@@ -677,9 +718,10 @@
 			node,
 			scene,
 			chain,
-			text,
+			text: targetText,
 			style: targetStyle,
 			readout,
+			rollFrame,
 			boxWidth: tBoxWidth,
 			boxHeight: tBoxHeight,
 			padding: tPadding,
@@ -716,10 +758,12 @@
 						verticalAlign: readoutLayout.style.verticalAlign,
 					}
 				: targetStyle;
-			const anchorX = readoutLayout?.anchor.x ?? leafT.anchor?.x ?? 0;
-			const anchorY = readoutLayout?.anchor.y ?? leafT.anchor?.y ?? 0;
+			const anchorX = rollFrame ? 0.5 : (readoutLayout?.anchor.x ?? leafT.anchor?.x ?? 0);
+			const anchorY = rollFrame ? 0.5 : (readoutLayout?.anchor.y ?? leafT.anchor?.y ?? 0);
 			const boxW =
-				(node.kind === 'text' || readout) && typeof tBoxWidth === 'number' ? tBoxWidth : 0;
+				(node.kind === 'text' || readout || rollFrame) && typeof tBoxWidth === 'number'
+					? tBoxWidth
+					: 0;
 			const boxed = boxW > 0;
 			const boxH = tBoxHeight;
 			const pad = boxed ? Math.max(0, tPadding ?? 0) : 0;
@@ -742,6 +786,10 @@
 			const fontLoading = !!font && !loadedFonts.has(font.id);
 			if (fontLoading && font) ensureFont(font);
 			const useBitmap = !!font && !fontLoading && font.kind === 'bitmap';
+			const text =
+				rollFrame && useBitmap && font
+					? withTimesSign(targetText, resolveBitmapFont(font.id))
+					: targetText;
 
 			// Object kind must match (Text vs BitmapText) — drop a stale one on a swap.
 			const existing = objects.get(key);
@@ -789,12 +837,14 @@
 			obj.rotation = 0;
 			const natW = obj.width;
 			const natH = obj.height;
-			measured.set(id, boxed ? { w: boxW, h: boxH ?? natH } : { w: natW, h: natH });
+			// A Dial Roll's frame is its window (`dialRollWindow`), and two rolls share a part id.
+			if (!rollFrame) measured.set(id, boxed ? { w: boxW, h: boxH ?? natH } : { w: natW, h: natH });
 
 			// WORLD matrix from the ancestor chain (top-level framed via the canvas's
 			// `nodeTransform`; nested nodes pure-local) → screen via the view matrix.
 			const worldMat = composeWorldMatrix(chain, topT, childT);
 			let m = matMul(view, worldMat);
+			if (rollFrame) m = matMul(m, rollFrame);
 			// Alpha multiplies down the whole chain like the canvas's globalAlpha.
 			let alpha = 1;
 			for (let i = 0; i < chain.length; i++) {

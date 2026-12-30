@@ -208,3 +208,15 @@ export function sanitizeBitmapText(
 		return text;
 	}
 }
+
+/**
+ * `text` with its "×" written as an "x" when the bitmap `font` has no "×" but has that letter: a
+ * Font Maker charset often leaves the sign out, and "×3" would then read "3". Any other font, or
+ * one with the sign, leaves the text as it is.
+ */
+export function withTimesSign(text: string, font: PIXI.BitmapFont | undefined): string {
+	const chars = font?.chars;
+	if (!chars || '×' in chars) return text;
+	const letter = ['x', 'X'].find((c) => c in chars);
+	return letter ? text.replaceAll('×', letter) : text;
+}

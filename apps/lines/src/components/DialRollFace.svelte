@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Container, Rectangle } from 'pixi-svelte';
-	import { DIAL_ROLL_WINDOW_EMS, type DialRollKind, type DialRollStyle } from 'engine-layout';
+	import { type DialRollKind, type DialRollStyle } from 'engine-layout';
 
 	import { dialFaceLook, dialRollOf } from '../game/dialRoll.svelte';
 	import RollStrip from './RollStrip.svelte';
@@ -33,14 +33,13 @@
 </script>
 
 {#if look && roll}
-	{@const height = look.fontSize * DIAL_ROLL_WINDOW_EMS}
 	<Container x={look.offsetX} y={look.offsetY} alpha={roll.alpha.current}>
 		{#if look.plateAlpha > 0}
 			<Rectangle
 				anchor={0.5}
 				width={look.width}
-				{height}
-				borderRadius={height * 0.28}
+				height={look.height}
+				borderRadius={look.height * 0.28}
 				backgroundColor={look.plate}
 				backgroundAlpha={look.plateAlpha}
 			/>
@@ -54,8 +53,9 @@
 			style={style(look.fill, look)}
 			landStyle={roll.landMiss ? style(look.missFill, look) : undefined}
 			width={look.width}
-			{height}
-			radius={height * 0.28}
+			height={look.height}
+			radius={look.height * 0.28}
+			fit={look.autoFit}
 		/>
 	</Container>
 {/if}
