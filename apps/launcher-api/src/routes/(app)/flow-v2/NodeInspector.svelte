@@ -23,6 +23,9 @@
 		type Pin,
 		type PinContext,
 		type PinScope,
+		isRespinMessageGate,
+		RESPIN_MESSAGE_GATES,
+		TEXT_MESSAGE_VALUES,
 		type TextMessageNode,
 		type PlayCinematicNode,
 		type SpawnAtMode,
@@ -374,6 +377,27 @@
 		if (node.kind !== 'playCinematic') return;
 		if (!Number.isFinite(raw) || raw <= 0) return;
 		onchange(setPlayCinematicFields(doc, node.id, { speed: raw }));
+	}
+	/** Does this game have what a message value or moment reads? */
+	const hasValue = (name: string): boolean =>
+		ctx.vocab.values?.some((value) => value.name === name) ?? false;
+	const messageValues = $derived(TEXT_MESSAGE_VALUES.filter((value) => hasValue(value.needs)));
+	/** The Hold and Win moments, for a game that has them — or a message already on one. */
+	const respinGates = $derived(
+		hasValue('respinsLeft') ||
+			(node.kind === 'textMessage' && isRespinMessageGate(node.visibleWhile))
+			? RESPIN_MESSAGE_GATES
+			: [],
+	);
+	let messageField = $state<HTMLTextAreaElement>();
+	/** Write a live value into the message where the cursor is (at the end if it was never there). */
+	function insertMessageValue(name: string): void {
+		if (node.kind !== 'textMessage' || !name) return;
+		const text = messageField?.value ?? node.text;
+		const touched = messageField !== undefined && messageField.dataset.touched === node.id;
+		const from = touched ? messageField!.selectionStart : text.length;
+		const to = touched ? messageField!.selectionEnd : text.length;
+		onTextChange(`${text.slice(0, from)}{${name}}${text.slice(to)}`);
 	}
 	function onTextChange(text: string): void {
 		if (node.kind !== 'textMessage') return;
@@ -1218,11 +1242,33 @@
 				<textarea
 					class="msg-text"
 					rows="2"
+					bind:this={messageField}
 					value={node.text}
 					placeholder="e.g. Click spin button to start"
+					onfocus={(e) => (e.currentTarget.dataset.touched = node.id)}
 					onchange={(e) => onTextChange(e.currentTarget.value)}
 				></textarea>
 			</label>
+			<label class="field">
+				<span class="flabel">Add a live value</span>
+				<select
+					value=""
+					onchange={(e) => {
+						insertMessageValue(e.currentTarget.value);
+						e.currentTarget.value = '';
+					}}
+				>
+					<option value="">Choose a value…</option>
+					{#each messageValues as value (value.name)}
+						<option value={value.name}>{value.label}</option>
+					{/each}
+				</select>
+			</label>
+			<InfoTip label="Live values">
+				Mix words and values in one message, as many as you like:
+				<code>{'Respins {respinsLeft} of {respinTotal}'}</code> shows "Respins 2 of 3" and follows the
+				game. Choosing a value writes it where the cursor is in the text.
+			</InfoTip>
 			<InfoTip label="Localization key">
 				This exact text is the <strong>localization key</strong> — it's the default line shown, and what
 				the translator resolves per language.
@@ -1258,12 +1304,23 @@
 					{#each VISIBLE_WHILE_OPTIONS as opt (opt.value)}
 						<option value={opt.value}>{opt.label}</option>
 					{/each}
+					{#if respinGates.length > 0}
+						<optgroup label="Hold and Win">
+							{#each respinGates as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
+						</optgroup>
+					{/if}
 				</select>
 			</label>
 			<InfoTip label="State gate">
 				A sustained game state that shows the message continuously — e.g. <strong>Idle</strong> for
 				a standing "Click spin button to start". Leave on <strong>None</strong> for a transient
 				message driven only by a <code>Show</code> wire.
+				{#if respinGates.length > 0}
+					The <strong>Hold and Win</strong> choices need no wire either: short moments (a reset, a collect,
+					a jackpot) stay up long enough to read, and the most specific message has the info bar.
+				{/if}
 			</InfoTip>
 
 			{#if placementOf(node) === 'anchor'}

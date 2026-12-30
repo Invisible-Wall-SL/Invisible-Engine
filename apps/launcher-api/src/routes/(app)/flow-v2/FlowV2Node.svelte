@@ -2,6 +2,7 @@
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import {
 		derivePins,
+		RESPIN_MESSAGE_GATES,
 		spawnableDecl,
 		type Node as FlowNode,
 		type Pin,
@@ -130,7 +131,9 @@
 				// pins render below via the generic pin loop.
 				const preview = n.text.trim() || '(empty)';
 				const gate =
-					n.visibleWhile && n.visibleWhile !== 'none' ? ` · while ${n.visibleWhile}` : '';
+					n.visibleWhile && n.visibleWhile !== 'none'
+						? ` · while ${RESPIN_MESSAGE_GATES.find((g) => g.value === n.visibleWhile)?.label ?? n.visibleWhile}`
+						: '';
 				return `“${preview}”${gate}`;
 			}
 			case 'playCinematic': {

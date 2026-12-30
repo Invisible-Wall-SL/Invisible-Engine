@@ -331,6 +331,8 @@ export type LinesFlowV2 = {
 	/** The authored Text Message nodes (§6.3) — static, read from the doc (groups flattened).
 	 *  `<FlowV2Messages>` renders one localized text overlay per node at its `place`. */
 	textMessages: TextMessageNode[];
+	/** The game mode whose section a `textMessage` node sits in; `undefined` for the global graph. */
+	messageMode: (nodeId: string) => string | undefined;
 	/** Whether a `textMessage` node's FLOW-SHOWN flag is currently raised (a `show` exec fired and no
 	 *  `hide`/auto-hide has cleared it). REACTIVE — reads a `SvelteSet`, so a render that calls it
 	 *  re-runs on show/hide. `<FlowV2Messages>` OR-s this with the node's `visibleWhile` state-gate. */
@@ -706,9 +708,14 @@ export const createLinesFlowV2 = (
 	// message inside a group still renders + harvests) + the reactive set of the ones a `show` exec has
 	// raised. `<FlowV2Messages>` renders each whose `visibleWhile` state-gate matches OR whose id is in
 	// this set. A plain-object interpreter can't hold a rune, so the flag lives here as a `SvelteSet`.
-	const textMessages = flowGraphs(doc)
-		.flatMap(({ graph }) => flattenGroups(graph).nodes)
-		.filter((n): n is TextMessageNode => n.kind === 'textMessage');
+	const messagesByMode = flowGraphs(doc).map(({ graph, modeId }) => ({
+		modeId,
+		nodes: flattenGroups(graph).nodes.filter((n): n is TextMessageNode => n.kind === 'textMessage'),
+	}));
+	const textMessages = messagesByMode.flatMap(({ nodes }) => nodes);
+	const messageModes: Record<string, string | undefined> = Object.fromEntries(
+		messagesByMode.flatMap(({ modeId, nodes }) => nodes.map((node) => [node.id, modeId])),
+	);
 	const flowShownMessages = new SvelteSet<string>();
 
 	// PLACED COMPONENT INSTANCES (Rive plan §6.2, Phase 7): a `componentInstance` / `waitForState`
@@ -1047,6 +1054,7 @@ export const createLinesFlowV2 = (
 					}
 				: waits.dispose,
 		textMessages,
+		messageMode: (nodeId) => messageModes[nodeId],
 		messageShown: (nodeId) => flowShownMessages.has(nodeId),
 		presentModeTransition: presentsModes
 			? (transition) => {
