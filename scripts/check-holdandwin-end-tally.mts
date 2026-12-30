@@ -87,6 +87,7 @@ const stubsFor = (rec: Recorder, stateBet: { winBookEventAmount: number }) => {
 			await flights;
 		},
 		bookEventAmountToCurrencyString: (amount: number) => String(amount),
+		announceRespinTotal: () => {},
 		featureTotalText: (amount: string) => `TOTAL ${amount}`,
 		featureOutroText: () => '',
 		announceFeatureLine: () => ({}),
