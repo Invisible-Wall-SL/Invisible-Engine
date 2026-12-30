@@ -1774,6 +1774,13 @@ device layout you are authoring. `desktop` is the base; switching to another
 layout and editing writes a **per-layoutType override** on top of the base, so
 each device can have its own placement without duplicating the whole layout.
 
+#### A portrait-only game
+
+To show Portrait on every screen, open **Game Settings → Layout → Edit layout buckets…**, keep
+Portrait first in the list and clear its **max ratio** (0.8 puts it back). The other layouts keep
+their positions. On a desktop the game is then a centred portrait column: screen anchors stick to
+that column's edges, as on the canvas here, while full-screen backgrounds and dims fill the window.
+
 #### Canvas size (the MAIN box)
 
 The right-hand panel has a **Canvas Size** section with **Width** / **Height**

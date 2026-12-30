@@ -16,6 +16,7 @@
 
 	const props: LayoutUiProps = $props();
 	const context = getContext();
+	const frame = $derived(context.stateLayoutDerived.anchorFrame());
 
 	const DRAWER_Y = {
 		unfold: 0,
@@ -66,11 +67,11 @@
 	});
 </script>
 
-<Container x={20}>
+<Container x={frame.x + 20} y={frame.y}>
 	{@render props.gameName()}
 </Container>
 
-<Container x={context.stateLayoutDerived.canvasSizes().width - 20}>
+<Container x={frame.x + frame.width - 20} y={frame.y}>
 	{@render props.logo()}
 </Container>
 

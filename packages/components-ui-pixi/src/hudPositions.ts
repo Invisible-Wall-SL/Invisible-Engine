@@ -21,14 +21,14 @@ export interface HudPos {
  * Resolve a HUD element's transform from an editor HUD scene by node id, so the
  * coded `<UI>` can position its snippets from author-edited data. `canvas`-space
  * scenes (the corners) apply `screenAnchor` (worldPos = screenAnchor*canvasSize
- * + x/y). Falls back to the supplied literal when the scene/node is absent, so a
+ * + x/y) within `canvas`, the layout's `anchorFrame`. Falls back to the supplied literal when the scene/node is absent, so a
  * game that opts out — or a node the author hasn't placed — renders as before.
  */
 export function hudPos(
 	scene: Scene | undefined,
 	id: string,
 	layoutType: LayoutType,
-	canvas: { width: number; height: number },
+	canvas: { x: number; y: number; width: number; height: number },
 	fallback: { x: number; y: number; scaleX?: number; scaleY?: number },
 ): HudPos {
 	const node = scene?.nodes.find((n) => n.id === id);
@@ -45,9 +45,9 @@ export function hudPos(
 	const t = resolveTransform(node, layoutType);
 	let x = t.x;
 	let y = t.y;
-	if (scene?.space === 'canvas' && t.screenAnchor) {
-		x = t.screenAnchor.x * canvas.width + t.x;
-		y = t.screenAnchor.y * canvas.height + t.y;
+	if (scene?.space === 'canvas') {
+		x += canvas.x + (t.screenAnchor?.x ?? 0) * canvas.width;
+		y += canvas.y + (t.screenAnchor?.y ?? 0) * canvas.height;
 	}
 	return {
 		x,
