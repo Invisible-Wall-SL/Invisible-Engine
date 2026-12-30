@@ -2,8 +2,7 @@
 
 What has bitten Flow work before, newest first. Format and rules: [README](../README.md).
 Current state lives in [status/flow.md](../../status/flow.md); this file only keeps the traps.
-A kind change that shipped the old kind's flow (`flow-wrong-kind`):
-[game-maker.md](game-maker.md#a-kind-change-shipped-the-old-kinds-flow).
+The old kind's flow shipped: [game-maker.md](game-maker.md#a-kind-change-shipped-the-old-kinds-flow).
 
 ### A timeline played before its Show ran in the wrong place, then jumped
 - **Symptom:** a bar animated mid-screen in the editor but low and large in game, then snapped back.
