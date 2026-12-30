@@ -279,6 +279,24 @@ export interface HideContainerNode extends NodeBase {
 }
 
 /**
+ * The Hold and Win moments a Text Message can be visible in. `holdAndWin` (the whole bonus),
+ * `respinsAwarded` (from the trigger to the first respin), `lastRespin` and `holdAndWinTotal` (the
+ * total announced, until the game is idle) last as long as they are true; `respinsReset`,
+ * `respinsAdded`, `coinsCollected`, `enhancementHit` and `jackpotWon` are beats, shown for a readable
+ * moment as each one plays.
+ */
+export type RespinMessageGate =
+	| 'holdAndWin'
+	| 'respinsAwarded'
+	| 'respinsReset'
+	| 'respinsAdded'
+	| 'lastRespin'
+	| 'coinsCollected'
+	| 'enhancementHit'
+	| 'jackpotWon'
+	| 'holdAndWinTotal';
+
+/**
  * Text Message (§6.3): a presentation LEAF that draws one localized line of text at an authored
  * screen position. It is the "generic message" primitive — drop the node, type the text, wire (or
  * state-gate) its visibility. Unlike a `showContainer` (which references a Scene-Editor scene), the
@@ -292,7 +310,7 @@ export interface HideContainerNode extends NodeBase {
  * The interpreter is event-driven; "always while idle" is a sustained STATE, not an event. So a
  * message is visible when EITHER holds:
  *  - `visibleWhile` — a reactive STATE-GATE the game evaluates continuously (`idle`/`spinning`/
- *    `freeSpins`/`always`). `'none'` (or absent) ⇒ no gate; visibility is flow-driven only.
+ *    `freeSpins`/`always`, or a Hold and Win moment, {@link RespinMessageGate}). `'none'` (or absent) ⇒ no gate; visibility is flow-driven only.
  *  - the FLOW-SHOWN flag — toggled by the node's `show`/`hide` exec-ins (§below). `show` also
  *    schedules an `autoHideMs` auto-clear, so a transient "Good luck" is ONE node, not show+delay+hide.
  *
@@ -304,7 +322,9 @@ export interface HideContainerNode extends NodeBase {
  */
 export interface TextMessageNode extends NodeBase {
 	kind: 'textMessage';
-	/** The authored line — the editable default AND the localization key (localize-then-render). */
+	/** The authored line — the editable default AND the localization key (localize-then-render). It
+	 *  can mix words with live values, written `{respinsLeft}` (`TEXT_MESSAGE_VALUES`): "Respins
+	 *  {respinsLeft} of {respinTotal}". */
 	text: string;
 	/**
 	 * WHERE the message draws:
@@ -322,7 +342,7 @@ export interface TextMessageNode extends NodeBase {
 	place: { x: number; y: number };
 	/** The reactive state-gate. Absent/`'none'` ⇒ visibility is driven only by the `show`/`hide`
 	 *  exec-ins. `'always'` ⇒ shown whenever the flow that owns it is active. */
-	visibleWhile?: 'idle' | 'spinning' | 'freeSpins' | 'always' | 'none';
+	visibleWhile?: 'idle' | 'spinning' | 'freeSpins' | 'always' | 'none' | RespinMessageGate;
 	/** When shown via the `show` exec, auto-hide after this many ms (turbo-scaled like a `delay`).
 	 *  0/absent ⇒ stays shown until a `hide` exec (or, for a state-gated node, until the gate flips). */
 	autoHideMs?: number;

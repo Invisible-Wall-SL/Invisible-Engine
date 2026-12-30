@@ -1173,27 +1173,44 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
     Respins → **A row opens with** to the component, and check each row plays it in turn. Both
     settings sit on the Hold and Win block, so Getting Hot can use them as it is.
 
-18. **Put a roll on each microphone's cube in Getting Hot.** Its Dial roll screen holds the old
-    single Dial Roll, which keeps rolling on the dials' centres. In `/editor`, on the
-    **Enhancements** screen: place a **Dial Roll** (Library → Components), set **place** `here`
-    and **dials** `boost`, drag its Outline row into the Boost microphone, line its window up
-    with the cube face (width, fontSize, rotation, skewX / skewY); duplicate it for `multiply`.
-    If the cube is moved by the microphone's rig animation, pick the cube's slot under **Follow a
-    rig** and check it in Live. Then delete the old Dial roll node. Steps:
-    [editor guide](../tools/invisible-editor.md), "To put a roll on a face of your own dial art".
-    Nothing in Game Config is needed.
+18. **Move Getting Hot's two rolls into its microphone component.** They stand in **Enhancements**
+    (inside **Reel copy**), beside the microphones, and its **Bonus** timeline slides the
+    microphones without them. After the change of 2026-12-30 below is live: open **Enhancement Dial
+    copy 2**, add one **Dial Roll** above the microphone rig, **place** `here`, **dials** `both`,
+    **Follow a rig** → `slot6` (the cube's icon) at position 0, 0; size its window with the
+    handles; check it in Live; then delete the two rolls in Enhancements. Steps:
+    [editor guide](../tools/invisible-editor.md), "When the microphones are inside a component of
+    your own". Nothing in Game Config is needed.
 
 ## Blocked (owner / external)
 
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-30 — **A Dial Roll looks the same on the stage and in the game, and fits its box.** Owner
+  report on Getting Hot: another font and place in the game than in the editor, and stage handles
+  that stretched the text.
+  - **Font:** the strip draws through `CatalogText`, so a Font Maker (bitmap) font shows; it fell
+    back to a serif in the game and on the stage. The stage's text layer draws the sample stop. A
+    bitmap font with no "×" shows its "x" / "X" (`withTimesSign`).
+  - **Box:** new `height` and `autoFit` params; the stage handles of a roll placed `here` write
+    `width` / `height` (in the layout shown) and fold its scale to 1. A bitmap label is centred and fitted by the figures
+    its font draws (`bitmapFigureSpan`), not by the line box. `fontSize` goes up to 400.
+  - **One roll in a dial component:** `both` also reads the instance's signal scope
+    (`enhancement:boost`), and components draw four levels deep (was three).
+  - **Existing rolls:** one placed `here` whose labels were cut by its window now shrinks them.
+  - Played locally (partner-wire mock): reel frame > row with a timeline > dial component > one
+    `both` roll on a rig slot, in the bundled `silver` font. The stage was checked on a page that
+    mounts the real editor canvas, handle drag included, not in the signed-in editor. Not played:
+    Getting Hot itself.
 - 2026-12-30 — **A placed Dial Roll holds its stop.** A roll placed `here` keeps the value (or the
   miss stop) in its window after it rests, until its next respin rolls it or the board goes away
   (`rested` in `dialRoll.svelte.ts`; `respinUpdate` now drops only strips still rolling). A strip a
   dial draws on its own face still leaves as it rests. Played locally (partner-wire mock): hits and
   misses held between respins, both windows empty once the bonus closed, the legacy single roll
-  unchanged. Not played: turbo, slam, resume, a roll riding a rig slot.
+  unchanged. Not played: turbo, slam, resume. Played later the same day, both rolls inside a
+  project component with no Enhancement Dial on screen: one in a group a component timeline moves,
+  one riding a slot of a looping rig (**Follow a rig**). Both roll, stop and hold on the moving art.
 - 2026-12-30 — **A Dial Roll can draw where it is placed.** Owner report on Getting Hot: the Dial
   roll screen showed one empty box, when a roll was wanted on each microphone's cube face, moving
   with it. Design: [enhancements §7](../design/hold-and-win-enhancements.md).

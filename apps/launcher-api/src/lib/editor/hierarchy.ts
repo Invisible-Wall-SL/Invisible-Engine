@@ -1,14 +1,14 @@
 /**
  * The Outline's tree operations (Rive plan Phase 9a): walk to a parent or first child, reorder and
- * re-parent by drag, and the editor-only Hide / Isolate view. Pure: every function reads a
- * `LayoutNode[]` (a scene's `nodes` or a component's edited children), and only {@link moveNode}
- * mutates it — the host owns the reassign + markDirty.
+ * re-parent by drag, group, and the editor-only Hide / Isolate view. Pure: every function reads a
+ * `LayoutNode[]` (a scene's `nodes` or a component's edited children), and only {@link moveNode} and
+ * {@link groupNodes} mutate it — the host owns the reassign + markDirty.
  *
  * Hide and Isolate never touch a node: {@link effectiveHiddenIds} returns the ids the STAGE skips,
  * which the editor keeps in memory (`setViewHidden`) and never writes into the doc, so a hidden
  * node still saves, bakes and plays with its authored `visible`. `check:editor-hierarchy` holds it.
  */
-import type { LayoutNode } from 'engine-layout';
+import type { ContainerNode, LayoutNode } from 'engine-layout';
 
 /** Where a dragged row lands relative to the row it is dropped on. */
 export type DropZone = 'before' | 'after' | 'inside';
@@ -146,6 +146,54 @@ export function moveNode(
 	}
 	siblings.splice(index, 0, node);
 	return !(siblings === before.siblings && index === before.index);
+}
+
+/**
+ * Whether `ids` can become one group: all in the same container, none locked, and none filling a
+ * slot or bound to the engine (those stay where the editor and the game look them up).
+ */
+export function canGroup(nodes: LayoutNode[], ids: readonly string[]): boolean {
+	const found = ids.map((id) => locate(nodes, id));
+	const siblings = found[0]?.siblings;
+	return (
+		!!siblings &&
+		found.every((at, i) => {
+			const node = at?.siblings === siblings ? at.siblings[at.index] : undefined;
+			return (
+				!!node &&
+				node.slotId === undefined &&
+				node.bind === undefined &&
+				!lockedInTree(nodes, ids[i])
+			);
+		})
+	);
+}
+
+/** "Group", or the first "Group N" no node in the tree is named: a timeline binds nodes by name. */
+function freeGroupLabel(nodes: LayoutNode[]): string {
+	const taken = new Set<string>();
+	for (const n of nodes) eachInSubtree(n, (x) => taken.add(x.label ?? x.id));
+	let label = 'Group';
+	for (let i = 2; taken.has(label); i++) label = `Group ${i}`;
+	return label;
+}
+
+/**
+ * Wrap `ids` in a new container `groupId`, in their paint order, where the topmost of them stood.
+ * The group stands at its parent's origin and no member changes, so every member draws where it did
+ * at every screen shape, and a timeline keying one still finds the values it was authored on.
+ * Returns `false` (and changes nothing) when {@link canGroup} refuses.
+ */
+export function groupNodes(nodes: LayoutNode[], ids: readonly string[], groupId: string): boolean {
+	if (!canGroup(nodes, ids)) return false;
+	const { siblings } = locate(nodes, ids[0])!;
+	const picked = new Set(ids);
+	const children = siblings.filter((n) => picked.has(n.id));
+	const label = freeGroupLabel(nodes);
+	const group: ContainerNode = { id: groupId, label, kind: 'container', x: 0, y: 0, children };
+	siblings.splice(siblings.indexOf(children[children.length - 1]), 1, group);
+	for (const child of children.slice(0, -1)) siblings.splice(siblings.indexOf(child), 1);
+	return true;
 }
 
 /**

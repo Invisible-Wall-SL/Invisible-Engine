@@ -162,6 +162,7 @@
 	import { isTypingTarget } from '$lib/editor/stageShortcuts';
 	import {
 		effectiveHiddenIds,
+		groupNodes,
 		lockedInTree,
 		moveNode,
 		slotHostRigOf,
@@ -1318,6 +1319,13 @@
 	function menuTargets(id: string): string[] {
 		if (!selectedIds.includes(id)) selectOnly(id);
 		return selectedIds;
+	}
+	function groupFromOutline(id: string): void {
+		const groupId = genComponentId();
+		if (!activeScene || !groupNodes(activeScene.nodes, menuTargets(id), groupId)) return;
+		scenes = scenes.slice();
+		selectOnly(groupId);
+		markDirty();
 	}
 	function toggleEditorMode(): void {
 		if (animating) {
@@ -4014,6 +4022,7 @@
 											const ids = menuTargets(id).filter((x) => !lockedInTree(s.nodes, x));
 											if (ids.length > 0) onDeleteNodes(ids);
 										}}
+								onGroup={animating || s.space === 'background' ? undefined : groupFromOutline}
 								onCreateComponent={animating
 									? undefined
 									: (id) => {

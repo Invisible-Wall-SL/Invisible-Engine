@@ -185,6 +185,13 @@ Shipped capabilities on `main`:
   params and position edited there, Desktop unchanged, back to Desktop, undo and redo. Gate:
   `check:main-layout`.
 
+- 2026-12-30 — **Group in the Outline's row menu**, on Screens and Components (owner: a Dial Roll has
+  to sit in one group with its microphone, and nothing in the editor made a group). It wraps the
+  selected rows in a new container at their parent's origin (`groupNodes`, `hierarchy.ts`), so no
+  member's position changes, in any layout, and a timeline keying one still fits. Refused for rows of
+  different containers, locked rows, and slot or engine-bound nodes; not offered on background-space
+  screens, where an item fits the window only at the top level. Gate: `check:editor-hierarchy`. The
+  Outline and its menu were clicked in a browser on a test page; ⏳ not in the signed-in editor.
 - 2026-12-30 — **A "Win lines" row in the Screens list** (owner: "there should be a way for me to
   control that"). On a slot project a dashed row marks where the game draws the win lines and their
   amounts; drag it, or focus it and press ↑ / ↓. Moving, duplicating or deleting a screen

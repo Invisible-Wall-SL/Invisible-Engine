@@ -124,6 +124,7 @@
 	} from '$lib/editor/componentDraftHistory';
 	import {
 		effectiveHiddenIds,
+		groupNodes,
 		lockedInTree,
 		moveNode,
 		slotHostRigOf,
@@ -711,6 +712,12 @@
 	}
 	function moveOutlineNode(dragId: string, overId: string, zone: DropZone): void {
 		if (moveNode(editedNodes, dragId, overId, zone)) editNonce += 1;
+	}
+	function groupFromOutline(id: string): void {
+		const groupId = genComponentId();
+		if (!groupNodes(editedNodes, selectedIds.includes(id) ? selectedIds : [id], groupId)) return;
+		selectedIds = [groupId];
+		editNonce += 1;
 	}
 	function deleteFromOutline(id: string): void {
 		const ids = selectedIds.includes(id) ? selectedIds : [id];
@@ -3392,6 +3399,7 @@
 							onMove={treeEditable ? moveOutlineNode : undefined}
 							{revealRequest}
 							onDelete={treeEditable ? deleteFromOutline : undefined}
+							onGroup={treeEditable ? groupFromOutline : undefined}
 							bandOf={outlineBandOf}
 						/>
 					{/if}
