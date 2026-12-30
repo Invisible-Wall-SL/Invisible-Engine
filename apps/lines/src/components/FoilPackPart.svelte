@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The Foil Pack's coded part (`docs/design/pack-template.md` S1): a 3D wrapper at the node's place,
-	 * or several side by side, cut, torn and lit by its keyable parameters (`driven`) and nothing else. The mesh is a lazy
+	 * or several fanned out, cut, torn and lit by its keyable parameters (`driven`) and nothing else. The mesh is a lazy
 	 * chunk, fetched when a pack is first shown.
 	 */
 	import { onDestroy, untrack } from 'svelte';
@@ -31,16 +31,23 @@
 
 	const build = async () => {
 		const { printed, count } = untrack(() => ({ printed: look, count: spread.count }));
-		const { packImage, width, height } = printed;
+		const { packImage, cardBackImage, width, height } = printed;
 		const art = await import('pixi-svelte/packReveal');
-		const wrapper = (await packArtTexture(art, packImage)) ?? art.printedPack(printed);
-		const mesh = new art.PackSpread({ art: wrapper, width, height }, count);
+		const [wrapper, cardBack] = await Promise.all([
+			packArtTexture(art, packImage),
+			packArtTexture(art, cardBackImage),
+		]);
+		const mesh = new art.PackSpread(
+			{ art: wrapper ?? art.printedPack(printed), width, height },
+			count,
+			cardBack ?? art.printedBack(),
+		);
 		let time = 0;
 		const pose = (seconds: number) => {
 			time += seconds * particleTimeScale();
 			const keys = foilPackKeys(props.driven?.());
 			if (keys.follow && seconds) lean ??= new art.PointerLean();
-			mesh.pose(keys, look, time, spread.room, lean?.step(seconds));
+			mesh.pose(keys, look, time, spread.room, lean?.step(seconds), spread.cardsInside);
 		};
 		pose(0);
 		return { mesh, pose, MeshView: art.MeshView };
