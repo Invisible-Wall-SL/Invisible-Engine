@@ -2334,7 +2334,7 @@ selected, the first Esc clears the selection. Esc does nothing while you are typ
 
 **Nested components.** Inside an open component, double-click a component placed in it to edit
 that one in place. The breadcrumb grows by one crumb. Nesting stops where the game stops drawing:
-the game draws components three levels deep, so a component deeper than that is not opened, and a
+the game draws components four levels deep, so a component deeper than that is not opened, and a
 message says so. Open it from the list instead. The stage draws the open component one level down,
 where the game draws it once placed, so what it shows nested is what the Scene Editor and the game
 show.
@@ -2861,10 +2861,13 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   stop on that respin's hit or miss. Its **place** param says where the strip draws:
   - **here**: the Dial Roll draws the strip itself, in its own box, for one kind. The stage shows
     its window (a dashed edge, which the game does not draw) with a sample stop, "+3.00" for Boost
-    or "×3" for Multiply, in its font, size, colours, plate and width. Move, scale and rotate it
-    like any node; **skewX** / **skewY** (degrees) slant it to fit a face drawn in perspective.
-    **dials** names its kind (`boost` or `multiply`). Left on `both`, a roll placed inside an
-    Enhancement Dial takes that dial's kind, and anywhere else it draws nothing. A new collector +
+    or "×3" for Multiply, as the game draws it, Font Maker fonts included. The stage handles
+    resize the **window** (**width** / **height**), never the text; move and rotate it like any
+    node, and **skewX** / **skewY** (degrees) slant it to fit a face drawn in perspective.
+    **dials** names its kind (`boost` or `multiply`). Left on `both`, a roll takes the kind of the
+    dial it sits in: an Enhancement Dial, or your own copy of the **Enhancement Dial** component
+    (so one roll in that component serves every microphone placed from it, and draws nothing on
+    the other dials). Anywhere else `both` draws nothing. A new collector +
     enhancements game has two on the **Dial roll** screen, **Boost roll** and **Multiply roll**,
     one over each dial; an older game gets that screen from **＋ Add screen ▾ → Hold and Win
     piece ▸ → Dial roll**, right above its Enhancements screen.
@@ -2875,8 +2878,12 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   A dial never draws its own strip for a kind a roll placed **here** draws, so an old Dial roll
   screen can stay while you add placed rolls. The other params are the look: **fontFamily**,
   **fontSize**, **fill** (values while it rolls), **missText** (the miss stop on the strip, "X";
-  empty for none) and **missFill**, **stroke** and **strokeWidth**, **width** (the window),
-  **speed** (labels a second) and **plate** / **plateAlpha**.
+  empty for none) and **missFill**, **stroke** and **strokeWidth**, **width** and **height** (the
+  window; height 0 is 1.5 × the label size), **autoFit**, **speed** (labels a second) and
+  **plate** / **plateAlpha**. With **autoFit** on (the default) a label larger than the window
+  shrinks until it fits, so set **fontSize** high to fill the window; off, the window cuts it. A
+  Font Maker font keeps its own colours and outline (**fill** only tints it), and one with no "×"
+  shows an "x" or "X" in its place.
 
   **To put a roll on a face of your own dial art (a microphone's cube) so it moves with it:**
   1. Open the screen that holds the dial (**Enhancements**). In the Library tab, **Components**,
@@ -2888,8 +2895,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
      on top, and from now on it moves, scales, turns, pulses and fades with it. Do not drop it
      into one of the dial's state groups (Off / On / Hit / Miss): a hidden group takes the roll
      away with it, and a kind with no roll on screen does not roll.
-  4. On the stage, drag the window onto the face. Set **width** and **fontSize** to fill it,
-     rotation to turn it, **skewX** / **skewY** to slant it, **plateAlpha** above 0 for a plate.
+  4. On the stage, drag the window onto the face and its handles to the face's edges, raise
+     **fontSize** until the text fills it, use rotation to turn it, **skewX** / **skewY** to slant it, **plateAlpha** above 0 for a plate.
   5. Duplicate it (`Ctrl/⌘+D`), set the copy's **dials** to `multiply` and drag it into the
      **Multiply dial** the same way.
   6. If the microphone is a rig and its animation moves the cube: keep the roll in the same group
@@ -2906,6 +2913,11 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   double-click a microphone on the stage to open the component, then drag **Dial Roll** from the
   Library tab's **Components** onto the stage and drag its Outline row into the group that moves.
   Set **dials** to `boost` or `multiply` yourself: outside an Enhancement Dial `both` draws nothing.
+  If the microphone is itself a component copied from **Enhancement Dial**, put one roll in **that**
+  component instead, with **dials** on `both`: it shows on the Boost and the Multiply microphone,
+  and moves with everything that moves them. A roll placed beside the microphones, in the component
+  that holds them, stays behind when that component's timeline moves them, unless the timeline
+  moves the roll too.
 
   **When it shows.** A roll draws only while its enhancement is lit in the current bonus and a
   respin is rolling it, until it rests on its stop; nothing in the base game, outside the bonus or
