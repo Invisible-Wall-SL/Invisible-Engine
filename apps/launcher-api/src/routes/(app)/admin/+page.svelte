@@ -3,7 +3,9 @@
 	import IconButton from '$lib/ui/IconButton.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { deserialize, enhance } from '$app/forms';
+	import { applyAction, deserialize, enhance } from '$app/forms';
+	import { tick } from 'svelte';
+	import BusyOverlay from '$lib/BusyOverlay.svelte';
 	import Emblem from '$lib/Emblem.svelte';
 	import BootMarkPreview from '$lib/BootMarkPreview.svelte';
 	import ColorField from '$lib/ColorField.svelte';
@@ -45,6 +47,10 @@
 	let moveTarget = $state<{ key: string; name: string; clientKey: string } | null>(null);
 	let moveFormEl = $state<HTMLFormElement | null>(null);
 	let projectBusy = $state(false);
+	/** The project being rescaffolded: one request with no progress of its own, so the page says so. */
+	let rescaffolding = $state<{ key: string; name: string } | null>(null);
+	/** The result banner sits at the top of the page, often out of view from a project row. */
+	let banner = $state<HTMLParagraphElement>();
 	let purgeConfirmKey = $state('');
 	/** A rejected attempt, shown INSIDE the open dialog rather than behind it. */
 	let projectActionError = $state('');
@@ -95,7 +101,7 @@
 
 	// A purge is thousands of R2 deletes and is not resumable — closing the tab halfway
 	// leaves a partly-erased project. The modal blocks in-page clicks; only this covers
-	// the tab itself.
+	// the tab itself. A rescaffold writes many files and gets the same warning.
 	$effect(() => {
 		if (!projectBusy) return;
 		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -602,16 +608,24 @@
 
 <svelte:head><title>Admin — Invisible Wall</title></svelte:head>
 
-<div class="shell">
+{#if rescaffolding}
+	<BusyOverlay
+		position="fixed"
+		label={`Rescaffolding ${rescaffolding.name}…`}
+		detail="this can take a moment"
+	/>
+{/if}
+
+<div class="shell" inert={rescaffolding !== null}>
 	<header>
 		<div class="brand"><Emblem height={18} /> INVISIBLE WALL · ADMIN</div>
 		<a class="ghost" href={resolve('/')}>← Launcher</a>
 	</header>
 
 	{#if form?.error}
-		<p class="banner error">{form.error}</p>
+		<p class="banner error" role="alert" bind:this={banner}>{form.error}</p>
 	{:else if form?.ok}
-		<p class="banner ok">{form.ok}</p>
+		<p class="banner ok" role="status" bind:this={banner}>{form.ok}</p>
 	{/if}
 
 	<div class="tabs" role="tablist" aria-label="Admin sections" onkeydown={onTabKeydown}>
@@ -1139,9 +1153,38 @@
 								{p.directorTemplate ? '✓ ' : ''}Director template
 							</button>
 						</form>
-						<form method="POST" action="?/rescaffoldProject" use:enhance>
+						<form
+							method="POST"
+							action="?/rescaffoldProject"
+							use:enhance={({ cancel }) => {
+								if (projectBusy) return cancel();
+								projectBusy = true;
+								rescaffolding = { key: p.key, name: p.name };
+								return async ({ result, update }) => {
+									// A thrown error would swap the whole admin page for the error page.
+									if (result.type === 'error') {
+										await applyAction({
+											type: 'failure',
+											status: result.status ?? 500,
+											data: {
+												action: 'rescaffoldProject',
+												error: `Rescaffold of ${p.name} failed: ${result.error?.message ?? 'no answer from the server'}. You can run it again.`,
+											},
+										});
+									} else {
+										await update();
+									}
+									rescaffolding = null;
+									projectBusy = false;
+									await tick();
+									banner?.scrollIntoView({ block: 'nearest' });
+								};
+							}}
+						>
 							<input type="hidden" name="key" value={p.key} />
-							<button type="submit" class="small">Rescaffold</button>
+							<button type="submit" class="small" disabled={projectBusy}>
+								{rescaffolding?.key === p.key ? 'Rescaffolding…' : 'Rescaffold'}
+							</button>
 						</form>
 						{#if p.key === data.defaultProjectKey}
 							<span class="pill on">default</span>

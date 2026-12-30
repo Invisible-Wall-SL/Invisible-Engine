@@ -101,6 +101,9 @@ The **portal** (`apps/launcher-api`) runs as the `launcher` service on Railway, 
 - Done-work detail before 2026-09-08 (admin panel, per-client R2 isolation, role→tool matrix, Railway consolidation, concurrency phases 0–2, boot splash, costs) is in [../history.md](../history.md) and the git log.
 
 ## Recent changes
+- 2026-12-30 — **Rescaffold says it is working** (Admin › Projects). `BusyOverlay` over the page
+  (made `inert`), the button disabled and reading "Rescaffolding…", a leave-page warning, the result
+  banner scrolled into view, and a failed request reported in that banner instead of the error page.
 - 2026-12-29 — **A client change moves the project's files** (D6 of the 2026-12-21 admin audit).
   Pack Lab was created with no client and given one in Admin; only the column changed, so every tool
   read an empty folder and the purge refused. `projectMove.ts` `moveProjectToClient` (Admin ›
