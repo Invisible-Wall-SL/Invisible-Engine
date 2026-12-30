@@ -99,6 +99,31 @@ screen (double-click a placed instance, or the Scene Editor's component list); s
 [the Components side](invisible-editor.md#the-components-side). A newly created component lives
 only in memory until you save it — leaving it warns you it will be discarded.
 
+### Copy of: what a copy follows
+
+A component you made with **⧉** from a built-in (HUD Readout, Text Box, Button, …) keeps getting
+the options that built-in gains later: the new settings appear on your copy and on its placed
+instances, wired as they are in the built-in. Nothing of yours is changed or removed, and a
+setting you already have stays as you made it.
+
+With a project component open, the **Copy of** card at the top of Properties shows which built-in
+it follows:
+
+- **The select** lists _— none —_ and every built-in. Pick one to follow it; pick _— none —_ to
+  stop (the options already added stay).
+- **Follow ‹name› · N new options** appears when the component follows nothing yet and looks like
+  a copy of one built-in (a copy made before 2026-12-30 has no link). One click links it and adds
+  the options.
+
+Either choice is an edit of the open component: it shows at once, `Ctrl+Z` undoes it, and **Save
+component** stores it. The card is disabled while you inspect an older version, in Animate, and
+when someone else is editing the component. A component stored under a built-in's own id (you
+saved the built-in itself, not a ⧉ copy) has no card: it already follows that built-in.
+
+Only a built-in can be followed, and only for what it adds. A copy of one of your own or a shared
+authored component does not pick up later edits to its original, and a setting you removed from a
+linked copy comes back.
+
 ### 2. Build the element tree
 
 With a component open, the layout switches to the familiar three-pane editor:
@@ -986,7 +1011,10 @@ instance to your copy. The game draws its own panel only while no Lines Selector
 - **A project copy stops following the shared component.** Later changes to the shared or
   built-in one (an engine update, someone's promote) do not reach this game while its copy
   exists. To go back, delete the project component; the shared one returns on reload. Saving a
-  shared component you have not changed makes no copy.
+  shared component you have not changed makes no copy. The one exception is a built-in's new
+  options, which a copy still gets: see [Copy of](#copy-of-what-a-copy-follows).
+- **Your copy of a built-in is missing an option the built-in has** (a HUD Readout copy with no
+  auto-fit). Open the copy and use **Follow ‹name›** in the **Copy of** card, then save.
 - **Save failed.** The pill shows the server's reason in full; fix what it names and save again.
   Nothing is written by a refused save.
 - **You added a live game value with + Add variable, and the game still shows the placeholder.**

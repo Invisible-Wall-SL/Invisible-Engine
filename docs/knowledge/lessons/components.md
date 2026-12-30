@@ -6,6 +6,16 @@ only keeps the traps. It covers `ComponentDef`s, the built-ins (`engine-layout`
 `builtinComponents.ts`), the Components side of `/editor` and the ship chain (closure → bake →
 runtime bundle). Screen-side traps: [editor.md](editor.md).
 
+### A duplicated built-in never got the built-in's new options
+- **Symptom:** a ⧉ Duplicate of the HUD Readout did not show the Caption / Value text options added
+  later, so its text could not be made to fit its box.
+- **Cause:** `mergeBuiltinCodedParams` matched a stored def to its built-in by def id and node id;
+  a Duplicate has a new id, fresh node ids and recorded nothing about its source.
+- **Fix:** `ComponentDef.copiedFrom` (`{ id, nodes }`), written by Duplicate and followed by the
+  merge; the **Copy of** card links an older copy. Additive, built-ins only.
+- **Guard:** `engine-layout` `test-component-copy.mjs`; launcher `check:component-duplicate` §9.
+- **PR:** 2026-12-30, branch `claude/project-thread-iolfzb` · status/component-editor.md
+
 ### Every component edit needed an "update to latest" on each screen
 - **Symptom:** after saving a component, the Scene Editor and the game kept showing the old one
   until each placement was updated by hand, so tests ran against stale components.

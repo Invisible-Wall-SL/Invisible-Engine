@@ -8,6 +8,7 @@
 	import { pickSheetsFrom } from '$lib/pickSheets';
 	import {
 		boundComponentSkin,
+		BUILTIN_COMPONENTS,
 		BUILTIN_LIBRARY_TIMELINES,
 		BUTTON_STATE_PARAMS,
 		CELL_TILE_DEF,
@@ -25,6 +26,9 @@
 		MAX_COMPONENT_DEPTH,
 		componentEvents,
 		componentInputs,
+		copyNewParamKeys,
+		followBuiltin,
+		guessCopiedFrom,
 		POT_METER_DEF,
 		RESPIN_CELLS_DEF,
 		RESPIN_COUNTER_DEF,
@@ -62,6 +66,7 @@
 	import ComponentList from './ComponentList.svelte';
 	import EditorAssetLibrary from './EditorAssetLibrary.svelte';
 	import EditorCanvas from './EditorCanvas.svelte';
+	import EditorCopyOf from './EditorCopyOf.svelte';
 	import EditorPropStage from './EditorPropStage.svelte';
 	import { propBandOf } from '$lib/editor/propEdit';
 	import EditorElementsPalette from './EditorElementsPalette.svelte';
@@ -1240,6 +1245,55 @@
 		if (!componentDraft || isInspecting || historyHeld) return;
 		e.preventDefault();
 		stepDraft(redo ? 'redo' : 'undo');
+	}
+
+	// ---------- Copy of: the built-in the open component follows ----------
+	const copyOfBuiltins = BUILTIN_COMPONENTS.map((b) => ({ id: b.id, name: b.name })).sort((a, b) =>
+		a.name.localeCompare(b.name),
+	);
+	/** A project component under its own id: one under a built-in's id already follows it. */
+	const copyOfShown = $derived(
+		componentDraft?.scope === 'project' &&
+			!BUILTIN_COMPONENTS.some((b) => b.id === componentDraft?.id),
+	);
+	/** The built-in a link-less copy looks copied from, and how many options following it adds. */
+	const copyOfGuess = $derived.by(() => {
+		if (!componentDraft || !copyOfShown) return null;
+		const builtin = guessCopiedFrom(componentDraft);
+		if (!builtin) return null;
+		return {
+			id: builtin.id,
+			name: builtin.name,
+			added: copyNewParamKeys(componentDraft, builtin).length,
+		};
+	});
+	/**
+	 * Follow the built-in `id` (`null` = stop following): the link goes on the draft, with the
+	 * options that built-in has gained since the copy, as one undoable edit that Save component
+	 * stores. Stopping keeps what was already added.
+	 */
+	function setCopyOf(id: string | null): void {
+		if (!componentDraft || !copyOfShown || !treeEditable || lease.readOnly || writesBlocked) return;
+		const draft = $state.snapshot(componentDraft) as ComponentDef;
+		if (id === null) {
+			if (!draft.copiedFrom) return;
+			delete draft.copiedFrom;
+			componentDraft = draft;
+			saveStatus = null;
+		} else {
+			const builtin = BUILTIN_COMPONENTS.find((b) => b.id === id);
+			if (!builtin || draft.copiedFrom?.id === id) return;
+			const added = copyNewParamKeys(draft, builtin).length;
+			componentDraft = followBuiltin(draft, builtin);
+			saveStatus = {
+				kind: 'ok',
+				message:
+					`Following ${builtin.name}` +
+					(added ? ` · ${added} new option${added === 1 ? '' : 's'}` : '') +
+					' — Save component to keep it',
+			};
+		}
+		editNonce += 1;
 	}
 
 	/**
@@ -3527,6 +3581,15 @@
 				{#if !componentDraft}
 					<p class="muted hint">Open a component to edit its elements.</p>
 				{:else}
+					{#if copyOfShown}
+						<EditorCopyOf
+							current={componentDraft.copiedFrom?.id ?? null}
+							builtins={copyOfBuiltins}
+							guess={copyOfGuess}
+							disabled={!treeEditable || lease.readOnly || writesBlocked}
+							onChoose={setCopyOf}
+						/>
+					{/if}
 					<EditorProperties
 						node={selectedNode}
 						layoutType={currentLayoutType}

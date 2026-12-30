@@ -144,6 +144,7 @@ export * from './inlineImage';
 export * from './winText';
 export * from './uiText';
 export * from './builtinComponents';
+export * from './componentCopy';
 export * from './dialRollLook';
 export * from './builtinTimelines';
 export * from './builtinLibrary';
