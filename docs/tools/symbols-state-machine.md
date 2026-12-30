@@ -1106,15 +1106,9 @@ Stored sparsely as `winBeat: { maxMs }` — clearing the box deletes the key, so
 opens this control ships nothing and keeps its authored pacing byte-for-byte. It travels verbatim to
 `bundle.symbols.winBeat`.
 
-### Symbol sounds
-
-**Moved to [Invisible Sound](sound.md) → Per-symbol cues.** The cue one symbol plays entering one
-state — a crown that chimes as it lands, a bomb whose cascade pop is its own bang — is chosen there,
-beside the game-wide moment it overrides and the library it comes from.
-
 ### Reel anticipation
 
-Below the symbol sounds is the **Reel anticipation** section — the presentation FX for the
+The **Reel anticipation** section is the presentation FX for the
 client-computed _tease_ mode (the reels slowing/escalating while a big win is still reachable on
 the reels yet to stop). It is a **game-level** panel, not per-symbol, mirroring Highlight and Win
 lines. The **mode itself is armed and disarmed from Flow** (enable / disable anticipation); this
