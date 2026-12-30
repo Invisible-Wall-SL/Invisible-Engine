@@ -232,8 +232,10 @@ To start from something:
     no HUD — it adds the game HUD without replacing anything), **HUD screen**, and **Bet menu
     screen** / **Auto spin screen**, which seed the two player menus — see
     [the section below](#the-bet-menu-and-the-auto-spin-screens).
-  - **From template:** **Add missing screens**, **Add overlay screens** and **Banner screen ▸**,
-    each listed only when it has something to add, with the count on the right.
+  - **From template:** **Add missing screens**, **Add overlay screens**, **Hold and Win piece ▸**
+    and **Banner screen ▸**, each listed only when it has something to add, with the count on the
+    right. **Hold and Win piece ▸** adds the screen of one piece (the Dial roll, the respin
+    counter…) and leaves the others as they are.
   - **⋯:** **↻ Reset HUD to default** (once the layout has a HUD; it asks before it replaces
     the HUD), **⇕ Reserve rows for board expansion** (when it applies, below) and
     **⧉ Save as new game kind…** (shown to holders of `componentPublish` only).

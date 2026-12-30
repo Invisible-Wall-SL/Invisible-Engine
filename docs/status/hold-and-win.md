@@ -1184,6 +1184,11 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-30 — **One Hold and Win piece can be added on its own.** Owner report on Getting Hot: the
+  Screens warning counted 18 pieces with no screen and **Add to layout** adds them all, when only the
+  Dial roll was wanted. `/editor`'s **＋ Add screen ▾** gains **Hold and Win piece ▸**: the missing
+  piece screens (`missingHoldAndWinScreens` less the banner screens, which **Banner screen ▸** already
+  lists), one click each. Editor only; no runtime change.
 - 2026-12-28 — **Dial roll; the collector roll becomes optional.** The owner corrected the
   collector roll below: the ask was the reference game's own behaviour, where the **Boost and
   Multiply dials** roll text every respin and stop on that respin's hit or miss. Design, the unit
