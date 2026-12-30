@@ -9,6 +9,7 @@ import { playBet, convertTorResumableBet } from './utils';
 import { clearWinPresentation } from './winSymbolCycle';
 import { resetLuckySpinReveal } from './luckySpin';
 import { clearOverlay } from './stateOverlay.svelte';
+import { clearRespinMoments } from './respinMoments.svelte';
 import { startHoldAndWinRound } from './stateHoldAndWin.svelte';
 import { stateGame, stateGameDerived } from './stateGame.svelte';
 import { spinPaddingReels } from './gameConfig';
@@ -46,6 +47,7 @@ const primaryMachines = createPrimaryMachines<Bet>({
 		clearOverlay();
 		resetLuckySpinReveal();
 		startHoldAndWinRound();
+		clearRespinMoments();
 		resetFlowV2Round();
 		if ((stateBet.isTurbo && stateXstateDerived.isAutoBetting()) || stateBet.isSpaceHold) return;
 		stateBet.winBookEventAmount = 0;

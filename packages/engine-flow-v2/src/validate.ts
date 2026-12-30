@@ -53,6 +53,10 @@
  *                            surface armed on mount: it covers the idle game and blocks Space (an
  *                            ERROR; `startupTapIssues` in `startupScreens.ts`, which the editor and
  *                            the publish gate add).
+ *  - `text-message-value`  — a `{name}` in a message's text that is no live value, or one this kind of
+ *                            game never has: it prints as written, or stays at zero. (A WARNING.)
+ *  - `text-message-gate`   — a message visible in a Hold and Win moment in a game without one. (A
+ *                            WARNING.)
  *  - `text-message-unreachable` — a `textMessage` with NO state-gate (`visibleWhile` unset/`'none'`)
  *                            AND no incoming `show` exec edge: nothing can ever make it appear.
  *  - `mode-unset`          — a `modeTrigger` / `enterMode` naming no mode, or a mode section whose
@@ -138,6 +142,7 @@ import {
 	type TypedRead,
 } from './triggers';
 import { SYMBOL_ENUM, symbolsOf } from './symbols';
+import { isRespinMessageGate, TEXT_MESSAGE_VALUES, textMessageTokens } from './textMessage';
 import { assignable } from './types-check';
 import { STATE_ENTRY_KINDS, variableDeclIssues, variableNodeIssues } from './variableValidate';
 import { docVariables } from './variables';
@@ -180,6 +185,8 @@ export type FlowIssueCode =
 	| 'duplicate-id'
 	| 'text-message-empty'
 	| 'text-message-unreachable'
+	| 'text-message-value'
+	| 'text-message-gate'
 	| 'cinematic-await-loop'
 	| 'cinematic-missing-ref'
 	| 'hold-without-release'
@@ -1088,6 +1095,27 @@ const validateGraph = (
 				code: 'text-message-empty',
 				severity: 'warning',
 				message: `text message '${node.id}' has no text — it renders nothing and adds no localization key`,
+				at: { on: 'node', node: node.id },
+			});
+		}
+		const has = (value: string) => ctx.vocab.values?.some((v) => v.name === value) ?? false;
+		for (const token of textMessageTokens(node.text)) {
+			const value = TEXT_MESSAGE_VALUES.find((v) => v.name === token);
+			if (value && has(value.needs)) continue;
+			issues.push({
+				code: 'text-message-value',
+				severity: 'warning',
+				message: value
+					? `text message '${node.id}' prints {${token}}, a value this game does not have`
+					: `text message '${node.id}' writes {${token}}, which is not a live value — it shows as written`,
+				at: { on: 'node', node: node.id },
+			});
+		}
+		if (isRespinMessageGate(node.visibleWhile) && !has('respinsLeft')) {
+			issues.push({
+				code: 'text-message-gate',
+				severity: 'warning',
+				message: `text message '${node.id}' is visible in a Hold and Win moment, but this game has no Hold and Win`,
 				at: { on: 'node', node: node.id },
 			});
 		}
