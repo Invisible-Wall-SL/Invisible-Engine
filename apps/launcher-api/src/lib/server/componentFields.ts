@@ -168,6 +168,7 @@ const componentDefFields: Record<keyof ComponentDef, true> = {
 	signalScope: true,
 	signalScopeKind: true,
 	standsFor: true,
+	copiedFrom: true,
 	slots: true,
 	capability: true,
 	internal: true,

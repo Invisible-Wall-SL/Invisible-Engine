@@ -4752,19 +4752,37 @@ export function componentOfferedForKind(
  * coded part reads the param, but the editor renders NO control because the schema is
  * missing it, so the author can never set it. This keeps a coded component's param
  * SCHEMA honest (code is the source of truth) without removing or overriding an
- * author's own params, and without bumping the stored version (resolve-time only —
- * never fed to the save path). A non-built-in id (a purely authored component) passes
- * through untouched. Pure + Svelte-free so the launcher's storage layer can reuse it.
+ * author's own params, and without bumping the stored version (resolve-time only).
+ *
+ * The coded twin is the built-in of the def's own id, else the one its
+ * {@link ComponentDef.copiedFrom} names (a ⧉ Duplicate lives under a new id). A def with
+ * neither (a purely authored component), or naming an id this build has no built-in for,
+ * passes through untouched. Pure + Svelte-free so the launcher's storage layer can reuse it.
  */
 export function mergeBuiltinCodedParams(def: ComponentDef): ComponentDef {
-	const builtin = BUILTIN_COMPONENTS.find((b) => b.id === def.id);
+	const builtin = codedTwinOf(def, (id) => BUILTIN_COMPONENTS.find((b) => b.id === id));
 	return builtin ? mergeCodedParams(def, builtin) : def;
+}
+
+/**
+ * The built-in `def` takes its coded params from, looked up in a caller's set of built-ins: the
+ * one of its own id, else the one its {@link ComponentDef.copiedFrom} names.
+ */
+export function codedTwinOf(
+	def: ComponentDef,
+	builtinById: (id: string) => ComponentDef | undefined,
+): ComponentDef | undefined {
+	return builtinById(def.id) ?? (def.copiedFrom ? builtinById(def.copiedFrom.id) : undefined);
 }
 
 /**
  * {@link mergeBuiltinCodedParams} against a GIVEN coded twin instead of this build's
  * `BUILTIN_COMPONENTS` — the same merge for a caller that holds another engine's built-ins (the
  * current-games harness, which bakes a game as a republish on each side of a PR would).
+ *
+ * A def under the twin's own id is a snapshot of it: its nodes keep the twin's ids, and it stands
+ * for the part the twin stands for. Any other def is a COPY: its nodes are matched through
+ * `copiedFrom.nodes`, and it gains no `standsFor` (a ⧉ Duplicate already cloned the source's).
  */
 export function mergeCodedParams(def: ComponentDef, builtin: ComponentDef): ComponentDef {
 	const have = new Set((def.params ?? []).map((p) => p.key));
@@ -4774,10 +4792,16 @@ export function mergeCodedParams(def: ComponentDef, builtin: ComponentDef): Comp
 	// box/align bindings. Merging the params list ALONE would surface the new controls but
 	// wire them to nothing (the frozen root has no binding to the inner text node's box).
 	const twinById = indexNodesById(builtin.root);
-	const nextRoot = mergeNodeBindings(def.root, twinById);
+	const snapshot = def.id === builtin.id;
+	const copyNodes = def.copiedFrom?.id === builtin.id ? def.copiedFrom.nodes : undefined;
+	const twinOf = snapshot
+		? (id: string) => twinById.get(id)
+		: (id: string) =>
+				copyNodes && Object.hasOwn(copyNodes, id) ? twinById.get(copyNodes[id]) : undefined;
+	const nextRoot = mergeNodeBindings(def.root, twinOf);
 	const rootChanged = nextRoot !== def.root;
 	// The part a snapshot saved before `standsFor` existed still stands for (by id, like the params).
-	const standsFor = def.standsFor ?? builtin.standsFor;
+	const standsFor = snapshot ? (def.standsFor ?? builtin.standsFor) : def.standsFor;
 	if (!missing.length && !rootChanged && standsFor === def.standsFor) return def;
 	return {
 		...def,
@@ -4798,15 +4822,18 @@ function indexNodesById(
 }
 
 /**
- * Return `node` with any `paramBindings` its coded twin (same id) declares but this node
+ * Return `node` with any `paramBindings` its coded twin (`twinOf` its id) declares but this node
  * lacks added (author's own bindings win). Recurses into containers. Returns the SAME
  * reference when nothing changed, so the caller can cheaply detect a no-op — additive and
  * parity-safe for every builtin whose coded bindings are unchanged.
  */
-function mergeNodeBindings(node: LayoutNode, twinById: Map<string, LayoutNode>): LayoutNode {
+function mergeNodeBindings(
+	node: LayoutNode,
+	twinOf: (id: string) => LayoutNode | undefined,
+): LayoutNode {
 	let changed = false;
 	let bindings = node.paramBindings;
-	const twin = twinById.get(node.id);
+	const twin = twinOf(node.id);
 	if (twin?.paramBindings) {
 		const merged = { ...twin.paramBindings, ...(node.paramBindings ?? {}) };
 		if (Object.keys(merged).length > Object.keys(node.paramBindings ?? {}).length) {
@@ -4815,7 +4842,7 @@ function mergeNodeBindings(node: LayoutNode, twinById: Map<string, LayoutNode>):
 		}
 	}
 	if (node.kind === 'container') {
-		const nextChildren = node.children.map((c) => mergeNodeBindings(c, twinById));
+		const nextChildren = node.children.map((c) => mergeNodeBindings(c, twinOf));
 		if (nextChildren.some((c, i) => c !== node.children[i])) {
 			return { ...node, paramBindings: bindings, children: nextChildren };
 		}

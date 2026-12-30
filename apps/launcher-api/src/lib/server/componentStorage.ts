@@ -1,5 +1,6 @@
 import type {
 	ComponentCategory,
+	ComponentCopyLink,
 	ComponentDef,
 	ComponentInput,
 	ComponentParam,
@@ -935,6 +936,8 @@ export function normalizeComponent(raw: ComponentDef): ComponentDef {
 	}
 	// The coded part the def IS (Phase 12c) — a copy whose part was deleted still registers as it.
 	if (typeof raw.standsFor === 'string' && raw.standsFor) def.standsFor = raw.standsFor;
+	const copiedFrom = normalizeCopiedFrom(raw.copiedFrom, def);
+	if (copiedFrom) def.copiedFrom = copiedFrom;
 	const slots = normalizeSlots(raw.slots);
 	if (slots.length) def.slots = slots;
 	// The clips an arcade character plays in an online room (Salmons' S0 art).
@@ -952,6 +955,29 @@ export function normalizeComponent(raw: ComponentDef): ComponentDef {
 	const guides = normalizeEditorGuides(raw.guides);
 	if (guides) def.guides = guides;
 	return def;
+}
+
+/**
+ * The built-in a copy descends from (`ComponentDef.copiedFrom`): its id, and the node map with
+ * only the entries naming a node the def still has. Dropped on a def that names itself.
+ */
+function normalizeCopiedFrom(input: unknown, def: ComponentDef): ComponentCopyLink | undefined {
+	if (!isRecord(input) || typeof input.id !== 'string') return undefined;
+	const id = input.id.trim();
+	if (!id || id === def.id) return undefined;
+	const nodes: Record<string, string> = {};
+	if (isRecord(input.nodes)) {
+		const own = new Set<string>();
+		const walk = (node: LayoutNode): void => {
+			own.add(node.id);
+			if (node.kind === 'container') node.children.forEach(walk);
+		};
+		walk(def.root);
+		for (const [copyId, twinId] of Object.entries(input.nodes)) {
+			if (own.has(copyId) && typeof twinId === 'string' && twinId) nodes[copyId] = twinId;
+		}
+	}
+	return Object.keys(nodes).length ? { id, nodes } : { id };
 }
 
 function normalizeParams(input: unknown): ComponentParam[] {

@@ -2382,6 +2382,8 @@ one, else the shared one, else the built-in), at its latest version.
   the original did, and its look lives in one place, the component itself.
 - The copy is saved straight away, like any new component (it never overwrites anything), and it
   ships with the game the same way.
+- **A copy of a built-in keeps following it**: see
+  [Copy of](component-editor.md#copy-of-what-a-copy-follows).
 - With unsaved changes to the open component, ⧉ asks first, as leaving does.
 
 #### Rename a component

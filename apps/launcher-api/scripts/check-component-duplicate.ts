@@ -22,7 +22,12 @@
  *  7. the workspace wiring: create-only writes, the draft save rather than `saveComponent`'s
  *     stack-on-top answer, "saved" read off the recorded ETag and "refused" only after a 404, the
  *     unsaved-changes ask (again if the draft changed during the reads), the list held still, and
- *     ⧉ on both lists.
+ *     ⧉ on both lists;
+ *  9. the copy of a built-in records it (`copiedFrom`) with every node mapped to the built-in's; a
+ *     copy of a copy keeps the same built-in with the map composed; a copy of an authored component
+ *     records nothing; the REAL route stores the link, drops a malformed one and the entries of
+ *     nodes the def no longer has; a stored HUD Readout copy that lacks the Caption / Value options
+ *     loads with them and its stored bytes stay as written; the Copy of card is wired to the draft.
  */
 import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
@@ -94,8 +99,13 @@ mock.module(server('toolScope.ts'), {
 });
 
 const { projectComponentKey } = await import('../src/lib/server/projectPaths.ts');
-const { SEGMENTED_COUNTER_SEGMENT_DEF, SEGMENTED_COUNTER_TIMELINES, BUILTIN_TIMELINES } =
-	await import('engine-layout');
+const {
+	SEGMENTED_COUNTER_SEGMENT_DEF,
+	SEGMENTED_COUNTER_TIMELINES,
+	BUILTIN_TIMELINES,
+	HUD_READOUT_DEF,
+	readoutTextParamKeys,
+} = await import('engine-layout');
 const { loadComponent } = await import('../src/lib/server/componentStorage.ts');
 const componentRoute = await import('../src/routes/api/editor/component/+server.ts');
 const { componentSaveRequest } = await import('../src/lib/componentSave.client.ts');
@@ -552,6 +562,135 @@ check(
 		"8 a blend state's points play the copy's own timelines",
 		[points.length, points.every((p) => own.includes(p.timeline))],
 		[2, true],
+	);
+}
+
+// 9. The copy follows the built-in it came from.
+{
+	const dup = (from: ComponentDef, id: string): ComponentDef =>
+		duplicateComponent(from, {
+			id,
+			name: `${from.name} copy`,
+			mintNodeId: mint,
+			timelines: [],
+			takenTimelineIds: [],
+		}).def;
+	check(
+		'9 a copy of a built-in records it, every node mapped to the one it came from',
+		def.copiedFrom,
+		{ id: source.id, nodes: Object.fromEntries(firstIds.map((id, i) => [id, srcIds[i]])) },
+	);
+	const again = dup(def, 'c_again001');
+	check('9 a copy of a copy follows the same built-in, the node map composed', again.copiedFrom, {
+		id: source.id,
+		nodes: Object.fromEntries(ids(again.root).map((id, i) => [id, srcIds[i]])),
+	});
+	const authored: ComponentDef = {
+		id: 'c_authored1',
+		name: 'Mine',
+		version: 3,
+		scope: 'project',
+		category: 'ui',
+		root: { id: 'c_authored1_root', kind: 'container', x: 0, y: 0, children: [] },
+	};
+	check(
+		'9 a copy of an authored component records nothing',
+		'copiedFrom' in dup(authored, 'c_a2'),
+		false,
+	);
+	check(
+		'9 the route stored the link (section 5)',
+		(JSON.parse(bucket.get(projectComponentKey(PROJECT, def.id))!.text) as ComponentDef).copiedFrom,
+		def.copiedFrom,
+	);
+
+	// A HUD Readout copy as one made before the Caption / Value options existed.
+	const textKeys = [...readoutTextParamKeys('caption'), ...readoutTextParamKeys('value')];
+	const readout = dup(HUD_READOUT_DEF, 'c_readout1');
+	readout.params = readout.params?.filter((p) => !textKeys.includes(p.key));
+	const link = readout.copiedFrom!;
+	const save = (body: ComponentDef): Promise<number> =>
+		post(componentSaveRequest(body, PROJECT, { baseEtag: null, force: false }).body);
+	check('9 the legacy copy saves', await save(readout), 200);
+	const key = projectComponentKey(PROJECT, readout.id);
+	const written = bucket.get(key)!.text;
+	const loaded = await loadComponent(readout.id, PROJECT);
+	const keys = (d: ComponentDef | undefined): string[] => (d?.params ?? []).map((p) => p.key);
+	check(
+		'9 it loads with the 24 options it lacks, after its own params',
+		[keys(loaded).slice(0, keys(readout).length), keys(loaded).slice(keys(readout).length).sort()],
+		[keys(readout), [...textKeys].sort()],
+	);
+	check('9 the stored bytes are as written', bucket.get(key)!.text, written);
+	check(
+		'9 the stored def has none of them',
+		keys(JSON.parse(written) as ComponentDef).filter((k) => textKeys.includes(k)),
+		[],
+	);
+	const unlinked = { ...structuredClone(readout), id: 'c_readout2' };
+	delete unlinked.copiedFrom;
+	check('9 the same copy with no link saves', await save(unlinked), 200);
+	check(
+		'9 and loads exactly as stored',
+		JSON.stringify(await loadComponent(unlinked.id, PROJECT)),
+		JSON.stringify(JSON.parse(bucket.get(projectComponentKey(PROJECT, unlinked.id))!.text)),
+	);
+
+	const storedLink = async (id: string, copiedFrom: unknown): Promise<unknown> => {
+		const body = { ...structuredClone(unlinked), id, copiedFrom } as unknown as ComponentDef;
+		check(`9 ${id} saves`, await save(body), 200);
+		return (JSON.parse(bucket.get(projectComponentKey(PROJECT, id))!.text) as ComponentDef)
+			.copiedFrom;
+	};
+	check(
+		'9 a link with no id is dropped',
+		await storedLink('c_bad1', { nodes: link.nodes }),
+		undefined,
+	);
+	check(
+		'9 a link that is not an object is dropped',
+		await storedLink('c_bad2', 'hudReadout'),
+		undefined,
+	);
+	check(
+		'9 a def naming itself is dropped',
+		await storedLink('c_bad3', { id: 'c_bad3' }),
+		undefined,
+	);
+	check(
+		'9 entries of nodes the def does not have, or naming nothing, are dropped',
+		await storedLink('c_bad4', {
+			id: 'hudReadout',
+			nodes: { [unlinked.root.id]: 'hudReadout-root', c_gone: 'hudReadout-bg', x: 4 },
+		}),
+		{ id: 'hudReadout', nodes: { [unlinked.root.id]: 'hudReadout-root' } },
+	);
+
+	const workspace = readFileSync(
+		new URL('../src/routes/(app)/editor/ComponentWorkspace.svelte', import.meta.url),
+		'utf8',
+	);
+	const setCopyOf = workspace.slice(
+		workspace.indexOf('function setCopyOf('),
+		workspace.indexOf('Make the version being inspected'),
+	);
+	check(
+		'9 Copy of edits the draft: refused when read-only, the link and its options in one step',
+		[
+			setCopyOf.includes('!treeEditable || lease.readOnly || writesBlocked'),
+			setCopyOf.includes('componentDraft = followBuiltin(draft, builtin);'),
+			setCopyOf.includes('delete draft.copiedFrom;'),
+			/fetch\(/.test(setCopyOf),
+		],
+		[true, true, true, false],
+	);
+	check(
+		'9 the card is shown for a project component and disabled as the draft is',
+		[
+			workspace.includes('{#if copyOfShown}'),
+			workspace.includes('disabled={!treeEditable || lease.readOnly || writesBlocked}'),
+		],
+		[true, true],
 	);
 }
 

@@ -1,3 +1,4 @@
+import { copyLinkForDuplicate } from 'engine-layout';
 import type { CinematicDoc, ComponentDef, LayoutNode } from 'engine-layout';
 
 import { componentTimelineId, componentTimelinesOf } from '$lib/timeline/screenTimeline';
@@ -37,6 +38,10 @@ export interface ComponentDuplicate {
  * Node actors keep their targets: a component timeline finds its node by name, and the copy keeps
  * every name.
  *
+ * A copy of a built-in (or of a copy of one) records it as `copiedFrom`, with which of the
+ * built-in's nodes each of its own came from, so it keeps gaining that built-in's new options
+ * (`mergeBuiltinCodedParams`). A copy of an authored component records nothing.
+ *
  * `projectDefaults` (this game's defaults for the source) become the copy's own param defaults:
  * the copy is already this project's fork, so its look lives in one place, the def, and shows the
  * same in this game as the source did.
@@ -60,12 +65,17 @@ export function duplicateComponent(
 	// An engine-placed built-in's copy is the author's to place.
 	delete def.internal;
 
+	const copyIdBySourceId = new Map<string, string>();
 	const reid = (node: LayoutNode, id: string): void => {
+		copyIdBySourceId.set(node.id, id);
 		node.id = id;
 		if (node.kind === 'container')
 			for (const child of node.children) reid(child, opts.mintNodeId());
 	};
 	reid(def.root, `${opts.mintNodeId()}_root`);
+	const copiedFrom = copyLinkForDuplicate(source, copyIdBySourceId);
+	if (copiedFrom) def.copiedFrom = copiedFrom;
+	else delete def.copiedFrom;
 
 	for (const [key, value] of Object.entries(opts.projectDefaults ?? {})) {
 		if (value === undefined) continue;

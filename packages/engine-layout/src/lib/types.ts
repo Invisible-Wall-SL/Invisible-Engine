@@ -2016,6 +2016,15 @@ export interface ComponentDef {
 	 * stands in (parity).
 	 */
 	standsFor?: string;
+	/**
+	 * The BUILT-IN this component was copied from (⧉ Duplicate, or the Component Editor's **Copy
+	 * of**), so the copy keeps gaining what that built-in gains later: `mergeBuiltinCodedParams`
+	 * adds the built-in's new params and node `paramBindings` to it at resolve time, as it does for a
+	 * snapshot saved under the built-in's own id. Additive only, and only for a built-in: a copy of
+	 * an authored component follows nothing. Absent, or naming an id this build has no built-in for
+	 * ⇒ the def as stored (parity).
+	 */
+	copiedFrom?: ComponentCopyLink;
 	/** A component may expose its own slots. */
 	slots?: TemplateSlot[];
 	/**
@@ -2067,6 +2076,17 @@ export interface ComponentDef {
 	prop?: ArcadeProp;
 	/** EDITOR-ONLY ruler guides per device layout (`editorGuides.ts`); stripped before a game. */
 	guides?: EditorGuideSet;
+}
+
+/** What a copied component descends from ({@link ComponentDef.copiedFrom}). */
+export interface ComponentCopyLink {
+	/** The built-in's component id. */
+	id: string;
+	/**
+	 * This copy's node id → the built-in's node id it was copied from (a copy has fresh node ids).
+	 * A node with no entry gains no binding; the params are added either way.
+	 */
+	nodes?: Record<string, string>;
 }
 
 /**
