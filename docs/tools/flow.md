@@ -1272,6 +1272,9 @@ card's or pack's values. It receives the ones it declares as fed by the engine: 
 and `glowAmount` for a card; `title`, `description`, `price`, `packImage` and `lightColor` for a pack.
 `lightPack {instance, card, step}` makes a spawned pack glow from inside in that card's rarity colour,
 or in the colour of one step of its climb; the pack keeps its own look.
+A pack in the player's hands is also fed `cardsInside`, how many cards stand out of it once torn, and
+`cardBackImage`. `takeCards {instance, count}` takes that many out of it (one when `count` is unset):
+the starter calls it as each card comes out, and for all of them when several packs are opened.
 A card also gives what a collector reads: `game`, `set`, `number`, `year`, `language`, `finish`,
 `condition`, `grade` and `artist`, each with a `<name>Known` that is 1 when the card has it, so a line can hide.
 

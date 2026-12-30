@@ -57,8 +57,15 @@ export const FOIL_PACK_PARAMS: ComponentParam[] = [
 		key: 'packsShown',
 		kind: 'number',
 		default: 1,
-		label: `packs side by side (1 to ${MOST_PACKS_SHOWN})`,
+		label: `packs fanned out, one behind the other (1 to ${MOST_PACKS_SHOWN})`,
 	},
+	{
+		key: 'cardsInside',
+		kind: 'number',
+		default: 0,
+		label: 'cards standing out of each pack once it is torn',
+	},
+	{ key: 'cardBackImage', kind: 'image', label: 'back of the cards inside (unset: printed)' },
 	{ key: 'roomWidth', kind: 'number', label: 'room for several: width' },
 	{ key: 'roomHeight', kind: 'number', label: 'room for several: height' },
 	{ key: 'tallRoomWidth', kind: 'number', label: 'room for several: width, portrait' },
@@ -133,6 +140,8 @@ export interface FoilPackLook {
 	light: number;
 	/** What pours out once it is open. */
 	inside: number;
+	/** The back of the cards inside it. */
+	cardBackImage?: string;
 }
 
 export function readFoilPackLook(param: ReadParam): FoilPackLook {
@@ -148,15 +157,16 @@ export function readFoilPackLook(param: ReadParam): FoilPackLook {
 		height: number('packHeight', FOIL_PACK_SIZE.height, 1),
 		light,
 		inside: number('insideColor', light),
+		cardBackImage: text('cardBackImage'),
 	};
 }
 
-/** How many packs one Foil Pack draws side by side, and the room they share (none given ⇒ as much as
- *  they take). Apart from the look, which each of them has. */
+/** How many packs one Foil Pack draws fanned out, the room they share (none given ⇒ as much as they
+ *  take) and how many cards stand out of each once torn. Apart from the look, which each of them has. */
 export function readFoilPackSpread(
 	param: ReadParam,
 	portrait = false,
-): { count: number; room: { width: number; height: number } } {
+): { count: number; room: { width: number; height: number }; cardsInside: number } {
 	const { number } = readers(param);
 	const room = (side: 'Width' | 'Height') => {
 		const wide = number(`room${side}`, Infinity, 1);
@@ -165,6 +175,7 @@ export function readFoilPackSpread(
 	return {
 		count: Math.min(Math.round(number('packsShown', 1, 1)), MOST_PACKS_SHOWN),
 		room: { width: room('Width'), height: room('Height') },
+		cardsInside: Math.round(number('cardsInside', 0)),
 	};
 }
 
@@ -174,6 +185,7 @@ export const foilPackShape = (look: FoilPackLook, count = 1): string =>
 		count,
 		look.width,
 		look.height,
+		look.cardBackImage,
 		...(look.packImage
 			? [look.packImage]
 			: [look.title, look.price, look.tagline, look.mystery, look.light]),

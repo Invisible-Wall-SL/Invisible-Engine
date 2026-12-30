@@ -119,19 +119,24 @@ export async function buildFoil(
 		};
 	}
 	const printed = readFoilPackLook(param);
-	const { packImage, width, height } = printed;
+	const { packImage, cardBackImage, width, height } = printed;
 	const wrapper = (await picture(packImage)) ?? standIn(art.printedPack(printed));
+	const cardBack = (await picture(cardBackImage)) ?? standIn(art.printedBack());
 	const { count } = readFoilPackSpread(param);
-	const mesh = new art.PackSpread({ art: wrapper, width, height }, count);
+	const mesh = new art.PackSpread({ art: wrapper, width, height }, count, cardBack);
 	return {
 		mesh,
-		pose: (driven, now, time) =>
+		pose: (driven, now, time) => {
+			const spread = readFoilPackSpread((key) => now[key]);
 			mesh.pose(
 				foilPackKeys(driven),
 				readFoilPackLook((key) => now[key]),
 				time,
-				readFoilPackSpread((key) => now[key]).room,
-			),
+				spread.room,
+				undefined,
+				spread.cardsInside,
+			);
+		},
 		destroy: destroy(mesh),
 	};
 }
