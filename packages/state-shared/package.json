@@ -9,19 +9,19 @@
 	},
 	"type": "module",
 	"devDependencies": {
-		"eslint": "10.15.0",
+		"eslint": "10.17.0",
 		"eslint-config-custom": "workspace:*",
 		"config-vite": "workspace:*",
 		"config-svelte": "workspace:*",
 		"config-lingui": "workspace:*"
 	},
 	"dependencies": {
-		"svelte": "5.57.3",
+		"svelte": "5.63.0",
 		"@sveltejs/kit": "2.70.4",
 		"rgs-requests": "workspace:*",
 		"constants-shared": "workspace:*",
 		"delivery-profile": "workspace:*",
-		"@lingui/core": "6.12.0",
-		"@lingui/message-utils": "6.12.0"
+		"@lingui/core": "6.13.0",
+		"@lingui/message-utils": "6.13.0"
 	}
 }

@@ -45,7 +45,7 @@
 		"slamcounter": "tsx --import ./appStubs.register.mjs slamCounter.ts"
 	},
 	"devDependencies": {
-		"tsx": "4.23.15",
+		"tsx": "4.23.16",
 		"constants-shared": "workspace:*",
 		"engine-flow-v2": "workspace:*",
 		"engine-layout": "workspace:*",
