@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Invisible Flow v2 (§6.3) — the in-game TEXT MESSAGE renderer. Each authored `textMessage` node
-	 * is visible when `gateMatches(node.visibleWhile) OR flow.messageShown(node.id)` — the OR serves
+	 * is visible when `messageGateOn(node.visibleWhile) OR flow.messageShown(node.id)` — the OR serves
 	 * BOTH use cases with one rule: a STATE-GATED message ("Click spin to start", `visibleWhile:'idle'`)
 	 * shows whenever its round-phase gate is on, while a FLOW-DRIVEN message ("Good luck", a bare `show`
 	 * exec + `autoHideMs`) shows while the interpreter's reactive shown-flag is raised. `messageShown`
@@ -25,14 +25,16 @@
 	 */
 	import { MainContainer } from 'components-layout';
 	import { getContextLayout } from 'utils-layout';
-	import { resolveLocalizedText } from 'engine-layout';
 	import { CatalogText } from 'engine-layout/svelte';
 	import { clearMessage, showMessage, stateMessage } from 'state-shared';
 	import type { TextMessageNode } from 'engine-flow-v2';
 
-	import { stateXstateDerived } from '../game/stateXstate';
-	import { stateGame } from '../game/stateGame.svelte';
-	import { isFreeGameType } from '../game/stateModes.svelte';
+	import {
+		isRespinBeatGate,
+		messageGateOn,
+		messageGateRank,
+		messageText,
+	} from '../game/flowMessages';
 	import type { LinesFlowV2 } from '../game/flowV2Runtime.svelte';
 
 	const { flow }: { flow: LinesFlowV2 | undefined } = $props();
@@ -49,28 +51,11 @@
 	// resolves this + any picked `style.font` ref through the boot font catalog (web vs bitmap).
 	const DEFAULT_FONT_FAMILY = 'proxima-nova';
 
-	/** The reactive round-phase gate. `messageShown` (the flow-driven flag) is OR-ed with this. */
-	const gateMatches = (gate: TextMessageNode['visibleWhile']): boolean => {
-		switch (gate) {
-			case 'always':
-				return true;
-			case 'idle':
-				return stateXstateDerived.isIdle();
-			case 'spinning':
-				return stateXstateDerived.isPlaying();
-			case 'freeSpins':
-				// The accurate "free spins active" signal is the game MODE flag — set to `freegame` by the
-				// freeSpin book events and back to `basegame` when the feature ends — NOT
-				// `stateUi.freeSpinCounterShow`, which is a HUD-visibility flag the intro/outro celebration
-				// screens flip off MID-feature (so it would drop the message while free spins are still on).
-				return isFreeGameType(stateGame.gameType);
-			default:
-				return false; // 'none' | undefined ⇒ visibility driven solely by show/hide exec.
-		}
-	};
+	const gateOn = (node: TextMessageNode): boolean =>
+		messageGateOn(node.visibleWhile, flow?.messageMode(node.id));
 
 	const isVisible = (node: TextMessageNode): boolean =>
-		gateMatches(node.visibleWhile) || (flow?.messageShown(node.id) ?? false);
+		gateOn(node) || (flow?.messageShown(node.id) ?? false);
 
 	// Default placement is `'infoBar'` (matches `TEXT_MESSAGE_DEFAULTS`).
 	const placementOf = (node: TextMessageNode): NonNullable<TextMessageNode['placement']> =>
@@ -89,16 +74,25 @@
 	//    "press spin" prompt read as "only while the game is completely idle": the moment the game
 	//    puts a win message in the bar, the resting text yields; when the bar clears and the game is at
 	//    rest again, it returns.
+	// A Hold and Win BEAT (`isRespinBeatGate`) claims like an explicit one, which still goes before it.
+	// Within each kind the more specific gate wins (`messageGateRank`), then the last one.
 	const infoBarChoice = $derived.by<{ explicit?: TextMessageNode; ambient?: TextMessageNode }>(
 		() => {
-			let explicit: TextMessageNode | undefined;
-			let ambient: TextMessageNode | undefined;
+			let shown: TextMessageNode | undefined;
+			let gated: TextMessageNode | undefined;
 			for (const n of flow?.textMessages ?? []) {
 				if (placementOf(n) !== 'infoBar') continue;
-				if (flow?.messageShown(n.id)) explicit = n;
-				else if (gateMatches(n.visibleWhile)) ambient = n;
+				if (flow?.messageShown(n.id)) shown = n;
+				else if (
+					gateOn(n) &&
+					messageGateRank(n.visibleWhile) >= messageGateRank(gated?.visibleWhile)
+				)
+					gated = n;
 			}
-			return { explicit, ambient };
+			if (shown) return { explicit: shown };
+			return gated && isRespinBeatGate(gated.visibleWhile)
+				? { explicit: gated }
+				: { ambient: gated };
 		},
 	);
 
@@ -119,7 +113,7 @@
 			lastSetId = -1;
 			return;
 		}
-		const text = resolveLocalizedText(want.text);
+		const text = messageText(want.text);
 		if (!weHold || current?.text !== text) {
 			showMessage(text, { durationMs: 0 });
 			lastSetId = stateMessage.current?.id ?? -1;
@@ -135,7 +129,7 @@
 					x={node.place.x * mainLayout.width}
 					y={node.place.y * mainLayout.height}
 					anchor={0.5}
-					text={resolveLocalizedText(node.text)}
+					text={messageText(node.text)}
 					style={{
 						fontFamily: node.style?.font ?? DEFAULT_FONT_FAMILY,
 						fontSize: node.style?.size ?? DEFAULT_FONT_SIZE,

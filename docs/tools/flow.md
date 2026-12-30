@@ -227,10 +227,45 @@ Decide _when_ it shows in one of two ways (a message shows when **either** is tr
   **Always**. Use this for a persistent prompt — e.g. _"Click spin button to start"_ set to
   **Idle** appears whenever the game is waiting and disappears the moment a spin starts. No wiring
   needed.
+  In a game with a **Hold and Win** bonus the list has its moments too (see below).
 - **Show / Hide** exec inlets — drive it from the graph like anything else. Wire an exec into
   **Show** to reveal it and set **Auto-hide after (ms)** so it clears itself — e.g. a _"Good luck"_
   flash wired from the spin/`reveal` signal with auto-hide `1200`. Leave **Visible while** on
   **None** for a purely flow-driven message.
+
+**Hold and Win moments.** In a game with a Hold and Win bonus, **Visible while** also offers these.
+None needs a wire, and none replaces what the game already plays there:
+
+| Moment                             | The message is up                      |
+| ---------------------------------- | -------------------------------------- |
+| **Hold and Win (the whole bonus)** | from the start of the bonus to its end |
+| **Bonus starts (respins awarded)** | as the respins are awarded             |
+| **Respins reset**                  | when the counter goes back up          |
+| **Extra respins added**            | when a symbol adds respins             |
+| **Last respin**                    | while one respin is left               |
+| **Coins collected**                | when coins are collected               |
+| **Boost or Multiply hit**          | when one of them hits                  |
+| **Jackpot won**                    | when a jackpot is won                  |
+| **Bonus total (at the end)**       | from the total until the round is over |
+
+The passing ones (reset, added, collected, hit, jackpot) stay up for at least 1.5 seconds, less in
+turbo. On the **Info bar** the most specific moment wins, so "Last respin" replaces a message for the
+whole bonus while it is on. A message placed in a bonus's own tab shows in that bonus only; one in
+the **Global** tab shows in every Hold and Win bonus.
+
+**Live values.** Mix words and numbers in one message by writing a value's name in braces:
+`Respins {respinsLeft} of {respinTotal}` shows as _Respins 2 of 3_ and follows the counter. Pick a
+name from **Add a live value** to insert it at the cursor:
+
+- **Hold and Win:** `{respinsLeft}`, `{respinTotal}` (what the counter resets to), `{respinsPlayed}`,
+  `{featureWorth}` (the bonus win so far), `{respinsAdded}`, `{collected}`, `{enhancementHit}`,
+  `{jackpot}`, `{jackpotAmount}`.
+- **Free spins:** `{freeSpinsRemaining}`, `{freeSpinsTotal}`.
+- **Any game:** `{win}`, `{bet}`, `{balance}`.
+
+Money values already carry the currency. In **Invisible Localization**, keep the braces and move them
+where the translation needs them. A name that is not a value shows as written, and **Validation**
+warns about it.
 
 A **Filter…** box narrows every section as you type. **Drag** a palette entry onto the
 canvas to drop the node at the cursor, or **click** it to add near the centre of the graph.

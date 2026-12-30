@@ -115,6 +115,12 @@ import {
 } from './holdAndWinMeters.svelte';
 import { hideWheel, showWheel, spinWheelTo, wheelSegments } from './holdAndWinWheel.svelte';
 import { armLuckySpinReveal } from './luckySpin';
+import {
+	announceRespinTotal,
+	clearRespinMoments,
+	raiseRespinMoment,
+	stateRespinMoments,
+} from './respinMoments.svelte';
 import { respinCellStopAuthored, respinHeldState } from './respinLanding';
 import { playLockedRowOpen } from './respinRowOpen';
 import {
@@ -277,7 +283,16 @@ let featureCountedIntoBar = 0;
 const holdBanner = (ms: number) =>
 	roundSkip.isSkipped() ? slamHold(SLAM_MESSAGE_HOLD_MS) : roundSkip.wait(ms);
 
-const updateCounter = ({ left, start }: { left: number; start: number }) => {
+const updateCounter = ({
+	left,
+	start,
+	played,
+}: {
+	left: number;
+	start: number;
+	played?: number;
+}) => {
+	if (played !== undefined) stateRespinMoments.values.respinsPlayed = played;
 	stateRespinBoard.counter.left = left;
 	stateRespinBoard.counter.start = start;
 };
@@ -546,6 +561,7 @@ export const presentLuckySpin = async () => {
  */
 export const presentHoldAndWinTrigger = async (event: Beat<'holdAndWinTrigger'>) => {
 	await presentEntryDrain();
+	clearRespinMoments();
 	featureCountedIntoBar = 0;
 	showRespinBoard();
 	syncLetters();
@@ -949,6 +965,7 @@ export const presentEnhancementHit = async (event: Beat<'enhancementHit'>) => {
 	const caption = dialHitText(event.kind, event.by);
 	await stopDialOn(event.kind, caption, true);
 	setDial(event.kind, 'hit', caption);
+	raiseRespinMoment('enhancementHit', { enhancementHit: caption });
 	eventEmitter.broadcast({
 		type: 'respinEnhancementHit',
 		kind: event.kind,
@@ -1085,6 +1102,7 @@ export const presentRespinsAdded = async (event: Beat<'respinsAdded'>) => {
 		left: event.left,
 		total: event.total,
 	});
+	raiseRespinMoment('respinsAdded', { respinsAdded: event.added });
 	const toast = respinsAddedText(event.added);
 	if (toast) showMessage(toast, { kind: 'info' });
 	await playHeldBeat([event.cell], 'respinsAdd', { minMs: HIGHLIGHT_MIN_MS });
@@ -1232,6 +1250,11 @@ export const presentCoinCollect = async (event: Beat<'coinCollect'>) => {
 	const from = Math.min(shown?.symbol.value ?? 0, event.value);
 	const collectorLabel = holdHeldDisplay(key, 'value', from);
 	syncHeldCells();
+	if (event.cells.length > 0) {
+		raiseRespinMoment('coinsCollected', {
+			collected: event.cells.reduce((sum, cell) => sum + cell.amount, 0),
+		});
+	}
 	eventEmitter.broadcast({
 		type: 'respinCoinCollect',
 		collector: cellOf(event.collector),
@@ -1518,6 +1541,7 @@ export const presentInstantCollect = async (event: Beat<'coinInstantCollect'>) =
 		);
 	}
 	const factors = [event.multiplier, event.times].filter((factor) => factor > 1);
+	raiseRespinMoment('coinsCollected', { collected: event.amount }, INSTANT_BANNER_MS);
 	const banner = announceFeatureLine('instantCollect', {
 		kind: 'instantWin',
 		title: instantCollectText(),
@@ -1611,7 +1635,10 @@ export const presentJackpotWin = async (event: Beat<'jackpotWin'>) => {
 		scope: scopeOf('tier', event.tier),
 	});
 	const amount = bookEventAmountToCurrencyString(event.amount);
+	const announceJackpot = (ms: number) =>
+		raiseRespinMoment('jackpotWon', { jackpot: event.tier, jackpotAmount: event.amount }, ms);
 	if (event.banked) {
+		announceJackpot(JACKPOT_HOLD_MS);
 		eventEmitter.broadcast({
 			type: 'jackpotCelebration',
 			tier: event.tier,
@@ -1637,6 +1664,7 @@ export const presentJackpotWin = async (event: Beat<'jackpotWin'>) => {
 	// A collector bonus names the jackpot coin its collect gathered: it lights as a coin jackpot does.
 	const coinBeat = event.source === 'coin' || (event.source === 'collect' && isEnhancedFeature());
 	if (!coinBeat || !event.cell || !stateRespinBoard.shown) return;
+	announceJackpot(COIN_JACKPOT_MS);
 	const banner = showHoldAndWinBanner({
 		kind: 'coinJackpot',
 		title: jackpotCoinText(event.tier),
@@ -1663,6 +1691,7 @@ export const presentRespinUpdate = async (event: Beat<'respinUpdate'>) => {
 	if (event.reset) {
 		stateRespinBoard.counter.resets += 1;
 		stateRespinBoard.counter.note = 'reset';
+		raiseRespinMoment('respinsReset');
 	}
 	eventEmitter.broadcast({
 		type: 'respinCounterUpdate',
@@ -1774,6 +1803,7 @@ export const presentHoldAndWinEnd = async (event: Beat<'holdAndWinEnd'>) => {
 		step(order.length, tally.final - stateBet.winBookEventAmount, tally.final);
 	}
 	const amount = bookEventAmountToCurrencyString(event.total);
+	announceRespinTotal(event.mode);
 	const total = featureTotalText(amount);
 	const totalBanner = announceFeatureLine('total', {
 		kind: 'featureTotal',
