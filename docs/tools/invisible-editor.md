@@ -142,6 +142,14 @@ put it behind the reels — for that, tick **Behind the reels** in Properties. T
 mounts the screen under the board and in front of the background; screens behind
 the reels still order against each other by their list position.
 
+On a slot project the list also has a dashed **Win lines** row, tagged _engine_. It is not a screen:
+it marks where the game draws the win lines and the win amounts on them. Screens above the row are
+covered by the lines, and screens below it cover the lines. By default it sits right after **Base
+game**, so the lines draw over the reels and everything in the base game screen (its reel foreground
+too), and under the menus, the big win and the free-spin transitions. If your reel foreground is
+a separate screen listed further down, drag **Win lines** below it. Drag the row, or focus it and
+press **↑** / **↓**. It saves and undoes like any other reorder.
+
 Properties also carries an **Always on top** tick. Leave it off (the default) and
 the screen layers by its list position — the readout under the tick tells you
 which layer it currently is. Turn it on and the screen is **pinned above every
@@ -153,8 +161,8 @@ The engine's own top band (the info overlay) always draws above both. A screen t
 reels** shows an `UNDER` badge instead; the two ticks are mutually exclusive.
 
 Bottom to top, the game draws: background screens → the coded background →
-**Behind the reels** screens → the reel board → the Screens list → **Always on
-top** screens → the engine's top band.
+**Behind the reels** screens → the reel board → the Screens list, with the win lines at
+their row → **Always on top** screens → the engine's top band.
 
 ### Zoom with anticipation
 
