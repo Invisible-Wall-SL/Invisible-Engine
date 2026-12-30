@@ -1713,6 +1713,12 @@ export interface Scene {
 	 */
 	behindReels?: boolean;
 	/**
+	 * The WIN LINES (and the amounts they stamp) draw right over (`'above'`) or right under
+	 * (`'below'`) this screen: where the author dragged the Screens list's "Win lines" row. At most
+	 * one screen carries it. None ⇒ right over the base game's screen. See `winLineLayer.ts`.
+	 */
+	winLines?: 'above' | 'below';
+	/**
 	 * Make this screen ZOOM + PAN in lockstep with the reel-anticipation camera
 	 * (`docs/design/reel-anticipation.md`). The editor exposes it as the "Zoom with
 	 * anticipation" tick in a screen's Properties.
