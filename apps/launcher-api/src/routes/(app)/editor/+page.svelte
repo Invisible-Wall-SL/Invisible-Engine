@@ -1935,6 +1935,11 @@
 		),
 	);
 
+	/** Those of them that are pieces, not popups: each can be added on its own. */
+	const missingHwPieceScreens = $derived(
+		missingHwScreens.filter((scene) => !isSelfMountedBannerScreen(scene)),
+	);
+
 	/** The project's Game Config expands a respin board ⇒ the scene set reserves the grown area; its
 	 *  add-ons merge their screens in, one set per respin mode, with the config's pots on the pots
 	 *  screen; with no jackpot tier it has no Jackpot bar; a coin board gets its own template; a respin
@@ -2232,6 +2237,20 @@
 									.map((s) => s.name || s.id)
 									.join(', ')}`,
 								onSelect: () => addMissingScreens(missingOverlayScreens),
+							},
+						]
+					: []),
+				...(missingHwPieceScreens.length > 0
+					? [
+							{
+								label: 'Hold and Win piece',
+								hint: String(missingHwPieceScreens.length),
+								title:
+									'Add the screen of one Hold and Win piece, such as the Dial roll, and leave the others as they are. Never touches an existing screen.',
+								items: missingHwPieceScreens.map((scene) => ({
+									label: scene.name || scene.id,
+									onSelect: () => addMissingScreens([scene]),
+								})),
 							},
 						]
 					: []),
