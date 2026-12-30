@@ -426,6 +426,21 @@ forgotten when you open another component, Inspect a version or go back to the l
 field you are typing in keeps its own undo. **This game's defaults** are a separate file and are
 not part of it. On the Timeline tab the keys undo the timeline instead.
 
+**Copy, cut, paste and duplicate.** `Ctrl/⌘+C / X / V / D` on the selected elements, or **Copy** and
+**Paste** in an Outline row's right-click menu. A copy lands just above the selected element, in the
+same container and a small step to the side; with nothing selected it goes back to the container it
+came from. Elements you cut keep their place and name when you paste them back. Each action is one
+undo step. Locked elements can be copied but not cut.
+
+- **Between components.** The clipboard is kept when you open another component, so you can copy in
+  one and paste in the other. Exposed params the elements use come along (renamed if the component
+  already has a different one by that name), and the bar says which were added. Inputs and events do
+  not: the bar names what is missing. A component can't be pasted inside itself.
+- **Names.** A copy of a named element gets the next free name (**Title 2**), because timelines find
+  elements by name. So a copy is not animated until you key it.
+- Copying also works while you Inspect an older version. All of it is off in Animate, where the
+  same keys copy timeline keys. The Screens side has its own clipboard.
+
 **Rigs from another project are re-pointed on save.** A rig node's rig belongs to the
 project it was rigged in, and the build only ever ships rigs from the project being built (or
 from the shared rig library). So if a component holds a rig under a _different_ project's

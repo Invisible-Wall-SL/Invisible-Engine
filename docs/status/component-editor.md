@@ -110,6 +110,22 @@ Shipped capabilities on `main`:
 - **Live-verify** — component render paths (state animations, version resolution, instance rebinding) build clean and type-check but are largely not browser-verified on the auth-gated canvas; owner confirms live.
 
 ## Recent changes
+- **2026-12-30 — Copy, cut, paste and duplicate** (owner request; branch
+  `claude/project-thread-86mxvj`, in review). `Ctrl/⌘+C / X / V / D` on the selected nodes, and Copy /
+  Paste in the Outline's row menu, as the Screens side has. The rules are pure, in
+  `$lib/editor/nodeClipboard.ts`; the workspace holds one clipboard, kept across components.
+  A copy gets fresh ids and free names (`Title 2`: a timeline finds its node by name, and Animate
+  refuses a shared one), and Align Targets inside the selection follow. Cut and pasted back, a node
+  keeps its id, because placements key overrides by it. Copies land after the selected node, never
+  in a locked container; engine-bound nodes stay at the top level. In another component the bound
+  params come along (shared when identical, renamed when a different one has the key); missing inputs
+  and events are named in the bar, not added, because a first event changes how cues route. Pasting a
+  component inside itself is refused. Gate: `check:node-clipboard` (13). Checked in headless Chromium
+  on a throwaway page mounting the real workspace with the API stubbed: every key, undo, redo, the
+  menu, across two components, the refusal, off in Animate. ⏳ Not tried in the signed-in editor.
+  Not covered: copying between the Screens side and a component (two clipboards), and a copied
+  node's animation.
+
 - 2026-12-28 — **A readout's Caption / Value part shows its text options where it is selected**
   (owner report, second pass: inside the HUD Readout the two texts read as containers with only a
   transform, so the options added on 2026-12-17 looked missing). In component mode, selecting a
