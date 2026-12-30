@@ -115,7 +115,9 @@ void import('node:' + 'fs').then(({ readFileSync }: Fs) => {
 	check(
 		'the board and the win line hidden until it is up',
 		(game.match(/<MainContainer visible=\{basegameUp\}>/g) ?? []).length === 1 &&
-			/<Container visible=\{basegameUp\}>\s*<MainContainer>\s*<WinLine \/>/.test(game) &&
+			/<Container zIndex=\{winLineZ\} visible=\{basegameUp\}>\s*<MainContainer>\s*<WinLine \/>/.test(
+				game,
+			) &&
 			game.includes('const basegameUp = $derived(!isFlowDriven || isBasegameActive);'),
 	);
 	check(

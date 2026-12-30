@@ -136,6 +136,7 @@
 		CODED_HUD_SCENE_IDS,
 		hasAuthoredHud,
 		sceneLayerZIndex,
+		winLineZIndex,
 		isSceneLayerPinned,
 		LAYER_BAND_BACKGROUND,
 		LAYER_BAND_BACKGROUND_CODED,
@@ -1956,6 +1957,7 @@
 	const hudZIndexEffective = $derived(
 		stateUi.menuOpen ? Math.max(hudZIndex, LAYER_BAND_WIN_PRESENTATION + 1) : hudZIndex,
 	);
+	const winLineZ = $derived(winLineZIndex(editorDoc.scenes));
 	const basegameOverlaysZIndex = $derived(sceneLayerZIndex(editorDoc.scenes, 'basegameOverlays'));
 	// The engine-owned outro count-up driver mounts at the `freeSpinOutro` scene's OWN band (its
 	// authored container's z), and BEFORE `<FlowV2Mount>` in markup — so its count-up press surface
@@ -2896,20 +2898,6 @@
 				</MainContainer>
 			{/if}
 
-			<!-- The win line + the amount it stamps layer WITH the reels: straight over the board, and under
-					 everything that covers the board — the above-reel layers, the HUD, the author's screens and
-					 a flow's containers (a buy menu, a popup's dim). No z of its own, so it takes the board's
-					 (0) and its place here orders it; the `<Container>` keeps that place.
-
-					 `<WinLine>` positions through `<BoardContainer>` (board-local coords), so it needs the
-					 game-space transform: hence its own `<MainContainer>`, pure derived layout. It is outside
-					 the board's own so the reel-anticipation camera and the reels' Element FX leave it alone. -->
-			<Container visible={basegameUp}>
-				<MainContainer>
-					<WinLine />
-				</MainContainer>
-			</Container>
-
 			{#if basegameMount}
 				{#if basegameMountAboveReel && basegameMountAboveReel.nodes.length}
 					<LayoutScene scene={basegameMountAboveReel} />
@@ -2936,6 +2924,18 @@
 					slot={screenSlots(flowV2EnginePots.scene)}
 				/>
 			{/if}
+
+			<!-- The win line + the amount it stamps, at their place in the Screens list (`winLineLayer.ts`):
+					 by default over the reels and every layer of the base game (a reel foreground included),
+					 under the HUD, the popups and the celebrations; the author drags their row to move them.
+
+					 `<WinLine>` positions through `<BoardContainer>` (board-local coords), so it needs the
+					 game-space transform: hence its own `<MainContainer>`, pure derived layout. -->
+			<Container zIndex={winLineZ} visible={basegameUp}>
+				<MainContainer>
+					<WinLine />
+				</MainContainer>
+			</Container>
 		{/snippet}
 	{/if}
 

@@ -639,13 +639,17 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
-- 2026-12-30 — **The win line layers with the reels** (owner report: it drew over the open buy
-  menu). `<WinLine>` and the amount it stamps mounted at `LAYER_BAND_WIN_PRESENTATION` (8000), above
-  every flow container (the seeded `buyFeature` is ~110). It now mounts straight after the board with no z, so
-  the above-reel layers, the HUD and every screen cover it as they cover the reels. This reverses
-  the 2026-07-20 "win presentation layers as HUD" decision for the line; the split win visual keeps
-  the band. Seen on `apps/lines` with `?flowV2=lines`, a line up and `buyFeature` shown, before and
-  after.
+- 2026-12-30 — **The win lines hold a place in the Screens order** (owner report: they drew over the
+  open buy menu; then: over the reel foreground, under the big win and the free-spin transitions,
+  and the author decides). `<WinLine>` and the amount it stamps mounted at
+  `LAYER_BAND_WIN_PRESENTATION` (8000), above every screen. They now mount at
+  `winLineZIndex(scenes)` (`engine-layout` `winLineLayer.ts`), between two list screens: by default
+  right after the base game's screen, else where the Scene Editor's **Win lines** row was dragged,
+  stored as `Scene.winLines: 'above' | 'below'` on the neighbouring screen. This reverses the
+  2026-07-20 "win presentation layers as HUD" decision for the line; the split win visual keeps the
+  band. A game whose reel foreground is a separate screen after the base game needs its row dragged
+  below that screen. Seen on `apps/lines` with `?flowV2=lines`, a line up and `buyFeature` shown.
+  Gates: `winLineLayer.fixture.ts`, `basegameAhead.fixture.ts`.
 - 2026-12-24 — **The engine mark plays a whole loop, no black before the game's bar, and a bar long
   enough to read** (owner, on `getting-hot`'s hosted build; branch `claude/project-thread-qqbuug`;
   a runtime release on merge, every online game). Measured in Chrome before: the mark was cut

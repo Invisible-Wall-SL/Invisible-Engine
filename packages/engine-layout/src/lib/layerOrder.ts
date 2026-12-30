@@ -48,8 +48,8 @@ export const LAYER_BAND_BASE = 100;
 /** Fixed z for the WIN PRESENTATION — the split win overlay's board-relative visual: above EVERY
  *  list-ordered layerable screen (the HUD, the base-game overlays, the author's own overlays), and
  *  still BELOW the pinned band, so a takeover celebration and the engine's top layer cover it. The
- *  WIN LINE is not here: it layers with the reels, at the board's implicit 0, so whatever covers the
- *  reels covers it (it sat at this band until 2026-12-30 and drew over open popups). */
+ *  WIN LINE is not here: it has its own place in the Screens list (`winLineLayer.ts`), so a popup
+ *  covers it (it sat at this band until 2026-12-30 and drew over open ones). */
 export const LAYER_BAND_WIN_PRESENTATION = 8_000;
 /** Fixed z for FLIGHTS (Hold and Win §4.4) — a coin's glow travelling from the board into the win
  *  meter or a pot. Above the board and the HUD, because the head has to land ON the
