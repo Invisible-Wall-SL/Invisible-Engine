@@ -126,6 +126,7 @@
 		setInstanceStateAnimOption,
 	} from './instanceOverrides';
 	import type { ComponentOpenRequest } from './componentWorkspace';
+	import ComponentFinder from './ComponentFinder.svelte';
 	import EditorElementsPalette from './EditorElementsPalette.svelte';
 	import EditorOutline from './EditorOutline.svelte';
 	import EditorProperties, { SIGNAL_SUGGESTIONS_ID } from './EditorProperties.svelte';
@@ -4146,23 +4147,27 @@
 					{#if paletteComponents.length === 0}
 						<p class="muted">No components yet.</p>
 					{:else}
-						<ComponentList
-							components={paletteComponents}
-							onRowClick={(def) => openComponentEditor(def.id)}
-							rowTitle={(def) => `Edit ${def.name} on the stage`}
-						>
-							{#snippet actions(def)}
-								<button
-									type="button"
-									class="cmp-place"
-									title={`Drop a ${def.name} instance into the active screen`}
-									aria-label={`Place ${def.name} on the active screen`}
-									onclick={() => placeComponentInstance(def)}
+						<ComponentFinder components={paletteComponents}>
+							{#snippet children(found)}
+								<ComponentList
+									components={found}
+									onRowClick={(def) => openComponentEditor(def.id)}
+									rowTitle={(def) => `Edit ${def.name} on the stage`}
 								>
-									＋
-								</button>
+									{#snippet actions(def)}
+										<button
+											type="button"
+											class="cmp-place"
+											title={`Drop a ${def.name} instance into the active screen`}
+											aria-label={`Place ${def.name} on the active screen`}
+											onclick={() => placeComponentInstance(def)}
+										>
+											＋
+										</button>
+									{/snippet}
+								</ComponentList>
 							{/snippet}
-						</ComponentList>
+						</ComponentFinder>
 					{/if}
 					<button
 						class="add-hud-btn"

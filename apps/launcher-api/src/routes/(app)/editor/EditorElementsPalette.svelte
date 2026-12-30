@@ -35,7 +35,7 @@
 		tilemap?: { onAdd: () => void };
 		/** The Components side's "Repeat (count)" row: a segmented counter of `componentId`. */
 		segments?: { componentId: string };
-		components?: { id: string; name: string }[];
+		components?: { id: string; name: string; category: string }[];
 	} = $props();
 </script>
 
@@ -52,7 +52,7 @@
 				})}
 		>
 			<span class="name">{def.name}</span>
-			<span class="tag">component</span>
+			<span class="tag">{def.category}</span>
 		</li>
 	{:else}
 		<li><span class="name">No other component can go in this one.</span></li>
