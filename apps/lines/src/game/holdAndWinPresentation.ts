@@ -49,6 +49,7 @@ import {
 	dialHoldsStop,
 	dialMissText,
 	dropDialRolls,
+	dropUnstoppedDialRolls,
 	startDialRoll,
 	stopDialRoll,
 } from './dialRoll.svelte';
@@ -1657,7 +1658,7 @@ export const presentJackpotWin = async (event: Beat<'jackpotWin'>) => {
 export const presentRespinUpdate = async (event: Beat<'respinUpdate'>) => {
 	await dismissCollectorRolls();
 	// A dial still rolling was sent no outcome this respin: it shows none.
-	dropDialRolls();
+	dropUnstoppedDialRolls();
 	updateCounter(event);
 	if (event.reset) {
 		stateRespinBoard.counter.resets += 1;

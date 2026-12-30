@@ -91,6 +91,8 @@ export type DialRollView = {
 	landMiss?: boolean;
 	/** The speed it was started at, labels a second. */
 	speed: number;
+	/** It rests on its stop and holds it: a roll placed `here`, until its next respin. */
+	rested?: boolean;
 };
 
 let rolls = $state.raw<DialRollView[]>([]);
@@ -125,7 +127,10 @@ const FADE_IN_MS = 120;
  */
 export const startDialRoll = (kind: DialRollKind): boolean => {
 	const look = dialRollLook(kind);
-	if (!look || stateEnhancements.dials[kind] === 'off' || dialRollOf(kind)) return false;
+	if (!look || stateEnhancements.dials[kind] === 'off') return false;
+	const held = dialRollOf(kind);
+	if (held && !held.rested) return false;
+	remove(kind);
 	const labels = stripLabels(kind, look);
 	const roll: DialRollView = {
 		kind,
@@ -151,9 +156,11 @@ const remove = (kind: DialRollKind) => {
 };
 
 /**
- * Ease `kind`'s strip onto `label` (the dealt hit, or the miss stop when `miss`) and take it off the
- * dial, whose own Hit or Miss look shows from then on. Resolves once it rests; a slam lands it at
- * once. Returns whether a strip was rolling: a dial that was not rolling stops on nothing.
+ * Ease `kind`'s strip onto `label` (the dealt hit, or the miss stop when `miss`). A strip a dial
+ * draws on its face is then taken off, and the dial's own Hit or Miss look shows the stop; a roll
+ * placed `here` keeps its stop in its window until the next respin rolls it. Resolves once it
+ * rests; a slam lands it at once. Returns whether a strip was rolling: a dial that was not rolling
+ * stops on nothing.
  */
 export const stopDialRoll = async (
 	kind: DialRollKind,
@@ -167,15 +174,23 @@ export const stopDialRoll = async (
 		entry.kind === kind ? { ...entry, landAt, landLabel: label, landMiss: miss } : entry,
 	);
 	await stopRollStrip(roll.pos, landAt, roll.speed);
-	remove(kind);
+	if (dialRollLook(kind)?.place === 'here' && dialRollOf(kind)?.landAt === landAt) {
+		rolls = rolls.map((entry) => (entry.kind === kind ? { ...entry, rested: true } : entry));
+		setDialRolling(kind, false);
+	} else remove(kind);
 	return true;
 };
 
 /** The miss stop as `kind`'s strip prints it. */
 export const dialMissText = (kind: DialRollKind): string => dialRollLook(kind)?.missText ?? '';
 
-/** Take every strip still rolling off its dial: the respin brought it no outcome, or the board
- *  went away. No stop is shown. */
+/** Take every strip off, a held stop included: the board opened or went away. */
 export const dropDialRolls = () => {
 	for (const roll of rolls) remove(roll.kind);
+};
+
+/** Take off every strip still rolling: the respin brought it no outcome, so it shows no stop. A
+ *  stop a placed roll holds stays. */
+export const dropUnstoppedDialRolls = () => {
+	for (const roll of rolls) if (!roll.rested) remove(roll.kind);
 };

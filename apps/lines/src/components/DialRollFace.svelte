@@ -18,7 +18,8 @@
 	 * it over its own art, in the dial's space, in the look a Dial Roll that draws `onDial` hands
 	 * over; a Dial Roll placed `here` draws it in its own box, in its own look (`look`), and the dial
 	 * then draws none. It is up only while the strip rolls and eases onto its stop; the dial's Hit or
-	 * Miss look then shows the stop. No Dial Roll placed, or no strip rolling ⇒ nothing.
+	 * Miss look then shows the stop, while a roll placed `here` keeps the stop in its window until its
+	 * next respin. No Dial Roll placed, or no strip up ⇒ nothing.
 	 */
 	const look = $derived(props.look ?? dialFaceLook(props.kind));
 	const roll = $derived(dialRollOf(props.kind));

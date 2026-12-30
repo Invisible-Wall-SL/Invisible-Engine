@@ -2880,8 +2880,9 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
 
   **When it shows.** A roll draws only while its enhancement is lit in the current bonus and a
   respin is rolling it, until it rests on its stop; nothing in the base game, outside the bonus or
-  while its enhancement is off. Once the strip stops, the dial shows its own **Hit** or **Miss**
-  look until the next respin: to replace the X with art, swap the `X` text inside the dial's Miss
+  while its enhancement is off. Once the strip stops, a roll placed `here` keeps the value (or
+  the miss stop) in its window until the next respin; clear **missText** to leave a miss to your
+  own art. The dial also shows its own **Hit** or **Miss** look until the next respin: to replace the X with art, swap the `X` text inside the dial's Miss
   group for a sprite. To drive other art yourself, bind its **visible** to **Enhancement Boost /
   Multiply — state** (0 off, 1 on, 2 hit, 3 miss; "≥ 1" is "this enhancement is active") or
   **— rolling** (1 while the strip rolls). To switch the roll off for a game, delete its node

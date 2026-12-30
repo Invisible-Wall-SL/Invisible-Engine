@@ -343,7 +343,8 @@ arrives (the partner's `boost` / `multiplier` event: a hit, or the `"X"` miss â€
 `enhancementHit` / `enhancementMiss`), the strip slows, overshoots a little and rests on it: the
 hit's value ("+$3.00", "Ã—4") or the miss stop. The dial's own Hit or Miss look then takes the face,
 today's hit beat runs unchanged (beam to the coin, the coin's label, the count-up), and the dial
-**keeps that look until the next respin starts rolling**. Expand and Respin never roll. In Force 5
+**keeps that look until the next respin starts rolling**. A roll placed `here` also keeps the
+stop itself in its window until then (an empty `missText` leaves a miss to the dial's art). Expand and Respin never roll. In Force 5
 all four dials are lit and the same two roll.
 
 - **No new wire, no new book event, no money.** The roll starts with `respinReveal` and stops on
