@@ -264,6 +264,8 @@ interface BaseNode {
 	 * the chosen window edge/point (0 = left/top, 0.5 = centre, 1 = right/bottom).
 	 * This generalises the HUD corners' current literals
 	 * (`x = canvasSizes().width - 20` ⇒ `screenAnchor {x:1, y:0}` + `x:-20`).
+	 * The edges are the window's, or the centred portrait column's when a portrait layout is shown
+	 * on a wide window (`anchorFrame`).
 	 * Ignored for `game`/`standard` scenes (additive — absent = today's behaviour).
 	 */
 	screenAnchor?: Point2D;
