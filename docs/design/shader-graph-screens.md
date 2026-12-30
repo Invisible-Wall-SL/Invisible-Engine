@@ -42,7 +42,7 @@ bands are flat, z-sorted siblings on it (`apps/lines/src/components/Game.svelte`
 | `LAYER_BAND_BACKGROUND` −1000, `_CODED` −900, `_BEHIND` −500 | the backgrounds, screens ticked "Behind the reels" |
 | (no z), `MainContainer` | the base game's below-reel slice, the reel stack (anchored `reels`, line 2690), the above-reel slice |
 | the Screens-list z (`sceneLayerZIndex`) | the HUD (`<UI>` or `hud_*` screens), `basegameOverlays` (line 2921, the coded Transition wipe's scene), every Flow v2 container (`<FlowV2Mount>`, line 3067) |
-| `LAYER_BAND_WIN_PRESENTATION` 8000, `FLIGHTS` 8500, `TAKEOVER` 9000, `TOP` 10000 | the win line, flights, takeovers, the info overlay |
+| `LAYER_BAND_WIN_PRESENTATION` 8000, `FLIGHTS` 8500, `TAKEOVER` 9000, `TOP` 10000 | the win visual, flights, takeovers, the info overlay (the win line has its own place in the Screens list, `winLineLayer.ts`) |
 | `LAYER_BAND_INPUT_MASK` 11000 | the press-to-continue hit mask (line 3113) |
 
 The bands are defined in `engine-layout/src/lib/layerOrder.ts` lines 34–74. `cameraEffects.ts`

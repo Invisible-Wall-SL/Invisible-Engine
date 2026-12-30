@@ -56,6 +56,7 @@ export * from './confirmBindingTarget';
 export * from './freeSpinScenes';
 export * from './genericMountScenes';
 export * from './layerOrder';
+export * from './winLineLayer';
 export * from './resolveTransform';
 export * from './coinBoardLines';
 export * from './sceneDuration';

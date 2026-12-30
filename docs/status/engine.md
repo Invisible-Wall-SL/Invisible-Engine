@@ -650,6 +650,17 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
   still fill the window. Sample game rendered against `main`: phone and the usual layouts identical
   to the pixel. Guards: `check:canvas-window-scale` §7, `check:startup-tap-surface`. Not covered: a
   splash hidden only inside a shared flow function still fills the window.
+- 2026-12-30 — **The win lines hold a place in the Screens order** (owner report: they drew over the
+  open buy menu; then: over the reel foreground, under the big win and the free-spin transitions,
+  and the author decides). `<WinLine>` and the amount it stamps mounted at
+  `LAYER_BAND_WIN_PRESENTATION` (8000), above every screen. They now mount at
+  `winLineZIndex(scenes)` (`engine-layout` `winLineLayer.ts`), between two list screens: by default
+  right after the base game's screen, else where the Scene Editor's **Win lines** row was dragged,
+  stored as `Scene.winLines: 'above' | 'below'` on the neighbouring screen. This reverses the
+  2026-07-20 "win presentation layers as HUD" decision for the line; the split win visual keeps the
+  band. A game whose reel foreground is a separate screen after the base game needs its row dragged
+  below that screen. Seen on `apps/lines` with `?flowV2=lines`, a line up and `buyFeature` shown.
+  Gates: `winLineLayer.fixture.ts`, `basegameAhead.fixture.ts`.
 - 2026-12-30 — **A portrait layout on a wide window keeps its edge items in the portrait column**
   (owner, on `getting-hot`: Portrait's max ratio cleared, so every window shows Portrait; branch
   `claude/project-thread-u1l3f7`; a runtime release on merge). The board and HUD sat in the centred

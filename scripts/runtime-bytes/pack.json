@@ -18,13 +18,9 @@
 			"sha256": "9640022d3dac1f8e958d516b08548062d6f4e16ea23be2f2c8ba613ced4b3716",
 			"gzip": 48529
 		},
-		"_app/immutable/bundle.BRS3bhIW.js": {
-			"sha256": "148edbbc58e54b3a0d46d9b01cb76474489c401b9bb0cd65ea54f44720fcba7d",
-			"gzip": 790217
-		},
-		"_app/immutable/chunks/BTcyT3uk.js": {
-			"sha256": "7677d4062ef47d048b920247d758949e596d09d756a1c74c71cd17d237ef4f4f",
-			"gzip": 15502
+		"_app/immutable/bundle.FmRmfRYL.js": {
+			"sha256": "3e109fe69267823211def03464b3863e611ad2806cb4d51ef4a99f9ad7ec824d",
+			"gzip": 789719
 		},
 		"_app/immutable/chunks/BpvSowo9.js": {
 			"sha256": "01eb799309d82b6a9d3bcc8745be70232065c27fc214d0fb370228f87e0a217f",
@@ -38,20 +34,24 @@
 			"sha256": "6564863f61d29b12549d3db02a09eb2d81f908feafc7c54dbe88a19127bb7098",
 			"gzip": 30955
 		},
-		"_app/immutable/chunks/DbdPwpgK.js": {
-			"sha256": "b89acb5293560fee325a58f1e1abc0fe2b60048975d971fdf0403ed827347bb8",
-			"gzip": 1054
-		},
-		"_app/immutable/chunks/DgyyLb6r.js": {
-			"sha256": "7075629f33c0e1faf0cbd8a46eb4fc43ad3896e5e5f0a0059d033b0bd12e6454",
+		"_app/immutable/chunks/DXT7xZbp.js": {
+			"sha256": "c1817de3d25f84f304826451484b112d88b6b5090c7e99e9711cf4fdf0a77139",
 			"gzip": 6084
 		},
-		"_app/immutable/chunks/nb3NzKPE.js": {
-			"sha256": "4d0702625a88767c049c482ebc328b56bd0092541bf9089430abdb329249c611",
+		"_app/immutable/chunks/DcgWrPQS.js": {
+			"sha256": "7281af3103cefd892faf826ae8084be41148255044ef7189b256301f619a20a2",
+			"gzip": 1054
+		},
+		"_app/immutable/chunks/Dsvd57kS.js": {
+			"sha256": "0245d8fb5cc51da9c8d13b86dbf4ab33aa18cdbb752a6ad4b423ce91caece7b4",
 			"gzip": 19385
 		},
+		"_app/immutable/chunks/hxloUrtl.js": {
+			"sha256": "fdeac9482d5d5583d18104c29ba94f5faab610cd86a0f57f2e4bc22864e84964",
+			"gzip": 15502
+		},
 		"index.html": {
-			"sha256": "158f03a52bf842ebcc47694dda2cc6b4aad5b8a2aa02b8cecee6ea7fba590bd3",
+			"sha256": "09df8d17c74107fe644b7f81865ee0d50cee9e37db85534d30d89d76b7138540",
 			"gzip": 3814
 		}
 	},
@@ -1064,6 +1064,6 @@
 	},
 	"total": {
 		"files": 13,
-		"gzip": 1241911
+		"gzip": 1241413
 	}
 }
