@@ -1173,17 +1173,44 @@ Phase 9b stopped here (2026-10-01). Tick them off here when done.
     Respins → **A row opens with** to the component, and check each row plays it in turn. Both
     settings sit on the Hold and Win block, so Getting Hot can use them as it is.
 
-18. **Turn the dial roll on for an existing collector + enhancements game** (Getting Hot): open
-    it in `/editor`, press **Add to layout** in the Screens panel (it adds the **Dial roll**
-    screen), publish. Nothing in Game Config is needed; **Boost and Multiply values** there only
-    changes what the strip cycles through and what the test server deals. To replace the miss X
-    with art, swap the `X` text in each dial's Miss group for a sprite.
+18. **Put a roll on each microphone's cube in Getting Hot.** Its Dial roll screen holds the old
+    single Dial Roll, which keeps rolling on the dials' centres. In `/editor`, on the
+    **Enhancements** screen: place a **Dial Roll** (Library → Components), set **place** `here`
+    and **dials** `boost`, drag its Outline row into the Boost microphone, line its window up
+    with the cube face (width, fontSize, rotation, skewX / skewY); duplicate it for `multiply`.
+    If the cube is moved by the microphone's rig animation, pick the cube's slot under **Follow a
+    rig** and check it in Live. Then delete the old Dial roll node. Steps:
+    [editor guide](../tools/invisible-editor.md), "To put a roll on a face of your own dial art".
+    Nothing in Game Config is needed.
 
 ## Blocked (owner / external)
 
 - **Partner Hold and Win wire format.** This blocks production RGS play only. Authoring and mock play are not blocked.
 
 ## Recent changes
+- 2026-12-30 — **A Dial Roll can draw where it is placed.** Owner report on Getting Hot: the Dial
+  roll screen showed one empty box, when a roll was wanted on each microphone's cube face, moving
+  with it. Design: [enhancements §7](../design/hold-and-win-enhancements.md).
+  - **Component:** the Dial Roll gains `place` (`onDial` default, `here`) and `skewX` / `skewY`.
+    `here` draws ONE kind's strip in the node's own box; `dials: both` inside an Enhancement Dial
+    takes that dial's kind. A placed roll comes before an `onDial` one, and the dial draws no face
+    for a kind a placed roll draws. One resolver for the game and the editor:
+    `engine-layout/dialRollLook.ts`.
+  - **Runtime:** `DialRollPart` draws `DialRollFace` itself when placed; `EnhancementDialPart`
+    names its kind to its skin (`setEnclosingDialKind`). No presentation, wire or money change.
+  - **Editor:** the stage previews a placed roll (window, sample stop, its look; selection box =
+    the window) through `$lib/editor/dialRollCanvas.ts`; Properties gains **Follow a rig**, the
+    field for the existing `rigSlot` rider, on a node with a rig beside it.
+  - **Template:** the **Dial roll** screen of **Lines game: collector + enhancements** now holds
+    two placed rolls (Boost roll, Multiply roll) on their dials' spots and sits after
+    **Enhancements** so it stacks over the dials. **Hold and Win piece ▸ Dial roll** adds that
+    form to an older game.
+  - **Existing games draw as before:** a Dial Roll with no `place` is `onDial` (played: the old
+    single look-carrier still rolls on the dials; with placed rolls beside it the dials draw none).
+  - Played on the local partner mock: [getting-hot](../playtest/getting-hot.md) "Played
+    (2026-12-30, placed rolls)". Not played: a roll riding a rig slot (no rig in the local
+    scaffold), the editor stage with a real project, Getting Hot's own art.
+  - **Owed (owner):** Owner checklist 18, rewritten.
 - 2026-12-30 — **One Hold and Win piece can be added on its own.** Owner report on Getting Hot: the
   Screens warning counted 18 pieces with no screen and **Add to layout** adds them all, when only the
   Dial roll was wanted. `/editor`'s **＋ Add screen ▾** gains **Hold and Win piece ▸**: the missing

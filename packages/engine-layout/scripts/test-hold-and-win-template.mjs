@@ -27,6 +27,7 @@ const bundled = await esbuild.build({
 			`export { getFullSceneSet, holdAndWinReferenceLayout, HOLD_AND_WIN_BOARD, HOLD_AND_WIN_HOTFIRE_BOARD, addOnSceneIds, mergeMissingScreens } from '../src/lib/referenceLayouts/index.ts';`,
 			`export { getTemplate } from '../src/lib/templates/index.ts';`,
 			`export { BUILTIN_COMPONENTS, CELL_TILE_SIZE, COLLECTOR_ROLL_DEFAULTS, DIAL_ROLL_DEFAULTS, LOCKED_PLATE_INSET, componentOfferedForKind } from '../src/lib/builtinComponents.ts';`,
+			`export { dialRollSampleStop, placedDialRollKind, resolveDialRollStyle } from '../src/lib/dialRollLook.ts';`,
 			`export { BUILTIN_LIBRARY_COMPONENTS } from '../src/lib/builtinLibrary.ts';`,
 			`export { isComponentMounted, sceneMountKey, trackComponentMount } from '../src/lib/mountedComponents.ts';`,
 			`export { reserveExpandingBoard, expandingBoardReserved, expandingBoardLiftRows } from '../src/lib/referenceLayouts/holdAndWin.ts';`,
@@ -322,17 +323,74 @@ assert(
 		'the game mounts the Collector roll screen itself, and Add to layout offers it until deleted',
 	);
 	// The dials' roll (docs/design/hold-and-win-enhancements.md §7): with enhancements the set places
-	// one Dial Roll on its own mode screen; the dials themselves are the nodes they were.
+	// two Dial Rolls on their own mode screen, each drawing its own kind's strip where it stands, on
+	// its dial; the dials themselves are the nodes they were.
 	const dialRoll = enhancedById.get('dialRoll');
 	assert(
 		dialRoll?.role === 'mode' && dialRoll.modeId === 'holdAndWin',
 		'the Dial roll screen is a holdAndWin mode screen',
 	);
 	assert(
-		JSON.stringify(instancesIn(dialRoll).map((n) => [n.componentId, n.params])) ===
-			'[["dialRoll",{}]]',
-		'the Dial roll screen places one Dial Roll, in its shipped look',
+		JSON.stringify(instancesIn(dialRoll).map((n) => [n.id, n.componentId, n.params])) ===
+			JSON.stringify(
+				['boost', 'multiply'].map((kind) => [
+					`dial-roll-${kind}`,
+					'dialRoll',
+					{ place: 'here', dials: kind },
+				]),
+			),
+		'the Dial roll screen places a Boost roll and a Multiply roll, each drawn where it stands',
 	);
+	{
+		const order = enhanced.scenes.map((scene) => scene.id);
+		assert(
+			order.indexOf('dialRoll') > order.indexOf('enhancements'),
+			'the Dial roll screen stacks over the Enhancements screen, so a roll draws over its dial',
+		);
+		const before = enhanced.scenes.filter((scene) => scene.id !== 'dialRoll');
+		const merged = mod.mergeMissingScreens(before, enhanced.scenes, ['dialRoll']).map((s) => s.id);
+		assert(
+			merged.indexOf('dialRoll') === merged.indexOf('enhancements') + 1,
+			'added to an existing layout, the Dial roll screen lands right over the Enhancements screen',
+		);
+	}
+	for (const kind of ['boost', 'multiply']) {
+		const roll = dialRoll.nodes.find((n) => n.id === `dial-roll-${kind}`);
+		const dial = dials.find((n) => n.bind.props.kind === kind);
+		assert(
+			roll.x === dial.x &&
+				roll.y === dial.y &&
+				JSON.stringify(roll.overrides) === JSON.stringify(dial.overrides),
+			`the ${kind} roll stands on its dial in every layout`,
+		);
+	}
+	{
+		// A Dial Roll saved before `place` hands its look to the dials, as it did; one placed `here`
+		// draws one kind: the one it names, or inside a dial that dial's.
+		const style = (params) => mod.resolveDialRollStyle((key) => params[key]);
+		const legacy = style({});
+		assert(
+			legacy.place === 'onDial' && legacy.dials === 'both' && legacy.skewX === 0,
+			'a Dial Roll with no place param draws on the dials, for both',
+		);
+		assert(
+			style({ place: 'elsewhere' }).place === 'onDial' && style({ place: 'here' }).place === 'here',
+			'only "here" places a roll',
+		);
+		const here = style({ place: 'here' });
+		assert(
+			mod.placedDialRollKind(style({ place: 'here', dials: 'multiply' }), 'boost') === 'multiply' &&
+				mod.placedDialRollKind(here, 'boost') === 'boost' &&
+				mod.placedDialRollKind(here, 'extraRow') === undefined &&
+				mod.placedDialRollKind(here, undefined) === undefined,
+			'a placed roll draws the kind it names, else its enclosing Boost or Multiply dial’s, else none',
+		);
+		assert(
+			mod.dialRollSampleStop(style({ dials: 'boost' })) === '+3.00' &&
+				mod.dialRollSampleStop(here) === '×3',
+			'the editor previews a hit of the roll’s kind',
+		);
+	}
 	assert(
 		!doc.scenes.some((scene) => scene.id === 'dialRoll') &&
 			!JSON.stringify(doc).includes('dialRoll'),

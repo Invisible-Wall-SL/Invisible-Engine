@@ -1,6 +1,7 @@
-import { untrack } from 'svelte';
+import { getContext, setContext, untrack } from 'svelte';
 import { Tween } from 'svelte/motion';
 import { BOOK_AMOUNT_MULTIPLIER } from 'constants-shared/bet';
+import { DIAL_ROLL_KINDS, type DialRollKind, type DialRollStyle } from 'engine-layout';
 import { enhancementStops } from 'game-config';
 import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
 import { roundSkip } from 'utils-shared/skipToken';
@@ -26,46 +27,42 @@ import { haltRollStrip, rollStripStopSlot, spinRollStrip, stopRollStrip } from '
  * whatever the table says. A respin that brings a dial no outcome stops it on none: the strip just
  * goes away (`dropDialRolls`).
  *
- * DRAWN ONLY FROM THE LAYOUT. A placed Dial Roll component hands over its look
- * ({@link dialRollLook}); each mounted dial of that look's kinds draws its strip (`DialRollFace`).
- * With none placed no dial rolls, and a hit or a miss plays exactly as it did.
+ * DRAWN ONLY FROM THE LAYOUT. A placed Dial Roll component publishes its look
+ * ({@link dialRollLook}). One that draws `onDial` leaves the strip to each mounted dial of its
+ * kinds (`DialRollFace`, {@link dialFaceLook}); one placed `here` draws the strip of its one kind
+ * in its own box, and the dial then draws none for that kind. With none placed no dial rolls, and
+ * a hit or a miss plays exactly as it did.
  */
 
-/** The enhancements whose dial rolls: the two that hit or miss every respin. */
-export const DIAL_ROLL_KINDS = ['boost', 'multiply'] as const;
-export type DialRollKind = (typeof DIAL_ROLL_KINDS)[number];
-
-/** How a rolling dial's strip reads — its Dial Roll component's params. */
-export type DialRollLook = {
-	/** The dials it rolls on. */
-	kinds: readonly DialRollKind[];
-	fontFamily: string;
-	fontSize: number;
-	/** A value on the strip, and the miss stop. */
-	fill: number;
-	missFill: number;
-	/** What the miss stop reads; empty ⇒ the strip has no miss stop and a miss lands on a blank. */
-	missText: string;
-	stroke: number;
-	strokeWidth: number;
-	/** The strip's centre from the dial's, in the dial's pixels. */
-	offsetX: number;
-	offsetY: number;
-	/** The window's width, in the dial's pixels. */
-	width: number;
-	/** Labels a second while it rolls. */
-	speed: number;
-	/** The window's plate behind the labels; `plateAlpha` 0 draws none. */
-	plate: number;
-	plateAlpha: number;
-};
+/** How a rolling dial's strip reads — its Dial Roll component's params — and the dials it rolls. */
+export type DialRollLook = DialRollStyle & { kinds: readonly DialRollKind[] };
 
 let looks = $state.raw<{ id: number; look: DialRollLook }[]>([]);
 let nextLookId = 1;
 
-/** The look `kind`'s dial rolls in, or `null` while no Dial Roll is placed for it (reactive). */
-export const dialRollLook = (kind: DialRollKind): DialRollLook | null =>
-	looks.findLast((entry) => entry.look.kinds.includes(kind))?.look ?? null;
+/**
+ * The look `kind`'s strip rolls in, or `null` while no Dial Roll is placed for it (reactive). A
+ * roll placed `here` comes before one that draws on the dials, wherever each sits in the layout.
+ */
+export const dialRollLook = (kind: DialRollKind): DialRollLook | null => {
+	const ofKind = looks.filter((entry) => entry.look.kinds.includes(kind));
+	return (ofKind.findLast((entry) => entry.look.place === 'here') ?? ofKind.at(-1))?.look ?? null;
+};
+
+/** The look `kind`'s dial draws its own rolling face in: none while a placed roll draws the kind. */
+export const dialFaceLook = (kind: DialRollKind): DialRollLook | null => {
+	const look = dialRollLook(kind);
+	return look?.place === 'onDial' ? look : null;
+};
+
+const DIAL_KIND_CONTEXT = Symbol('enhancementDialKind');
+
+/** An Enhancement Dial names its kind to what is drawn inside it (a Dial Roll placed in its art). */
+export const setEnclosingDialKind = (kind: () => string) => setContext(DIAL_KIND_CONTEXT, kind);
+
+/** The kind of the Enhancement Dial this component is drawn inside, if it is inside one. */
+export const getEnclosingDialKind = (): (() => string) | undefined =>
+	getContext<(() => string) | undefined>(DIAL_KIND_CONTEXT);
 
 /** Start publishing a look; returns its setter and its release (the Collector Roll's claim model). */
 export const claimDialRollLook = () => {
@@ -101,9 +98,6 @@ let rolls = $state.raw<DialRollView[]>([]);
 /** The strip rolling on `kind`'s dial, if one is (reactive). */
 export const dialRollOf = (kind: DialRollKind): DialRollView | undefined =>
 	rolls.find((roll) => roll.kind === kind);
-
-export const isDialRollKind = (kind: string): kind is DialRollKind =>
-	(DIAL_ROLL_KINDS as readonly string[]).includes(kind);
 
 /** Does `kind`'s dial hold its stop until the next respin: a Dial Roll is placed for it. */
 export const dialHoldsStop = (kind: DialRollKind): boolean => dialRollLook(kind) !== null;

@@ -17,7 +17,7 @@ import {
 	type RawSymbol,
 	type SymbolState,
 } from 'engine-game';
-import { enhancementDialAnchor, RESPIN_COUNTER_ANCHOR } from 'engine-layout';
+import { DIAL_ROLL_KINDS, enhancementDialAnchor, RESPIN_COUNTER_ANCHOR } from 'engine-layout';
 import { holdAndWinIsOverlayBonus, symbolHoldAndWinRoles } from 'game-config';
 import { showMessage, stateBet } from 'state-shared';
 import { bookEventAmountToCurrencyString } from 'utils-shared/amount';
@@ -45,7 +45,6 @@ import {
 	stopCollectorRoll,
 } from './collectorRoll.svelte';
 import {
-	DIAL_ROLL_KINDS,
 	dialHitText,
 	dialHoldsStop,
 	dialMissText,

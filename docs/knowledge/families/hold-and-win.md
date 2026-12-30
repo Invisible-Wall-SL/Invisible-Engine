@@ -16,8 +16,11 @@ Owner agent: `hold-and-win-games`.
   the lit Boost and Multiply dials roll a text strip every respin and stop on the server's hit or
   miss (`enhancementHit` / `enhancementMiss`), holding it until the next respin. No wire of its
   own and no money; with no outcome sent the strip leaves and nothing is shown. The stops are
-  `holdAndWin.enhancementValues` (decoration and mock pacing). No screen, no roll
-  (`docs/design/hold-and-win-enhancements.md` §7).
+  `holdAndWin.enhancementValues` (decoration and mock pacing). No Dial Roll on screen, no roll
+  (`docs/design/hold-and-win-enhancements.md` §7). A Dial Roll draws where it stands when its
+  `place` is `here` (one kind; `both` inside a dial takes the dial's kind); with no `place` it
+  hands its look to the dials, as every roll saved before 2026-12-30 does. A placed roll's screen
+  must stack over the dials' screen, or the dials hide it.
 - **The collector roll** (`holdAndWin.collectorRoll`, optional, off in every template): each respin a text
   reel over every held collector stops on nothing, an add or a ×2–×5 the server dealt. Our
   extension event on the partner wire; absent, nothing rolls and the client invents no outcome
