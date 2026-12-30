@@ -19,6 +19,26 @@ serves the new bundle. A launch without `rgs_url` runs the in-page mock.
 
 ## Current state
 
+- **Several packs fan out, and a torn pack shows its cards** (2026-12-30, needs the `pack` runtime's
+  next release). The owner asked for packs in front of each other that can be counted, "like the
+  greeting cards" of his reference, and for the cards inside to show.
+  - **The fan** (`packPlaces`, replacing the even rows): the first pack upright in front, each one
+    behind turned a step further left about a point under the front pack and a little smaller, at most
+    40° in all, fitted to the Foil Pack's room params. One slice still cuts them all; the tear now runs
+    through them from the front pack back (`PackSpread` `RIPPLE`). This part needs no Rescaffold.
+  - **The cards inside** (`PackCards`, drawn under each pack): the tops of the card backs stand out of
+    the opening like stairs as the strip flies off, so they can be counted and no rarity shows. The Foil
+    Pack has two new params, `cardsInside` and `cardBackImage`, fed for the pack in hand. Flow's new
+    `takeCards {instance, count}` takes cards out: the starter calls it as each card emerges, and for
+    all of them before several packs sink. A taken card slides up out of the pack, the furthest back
+    first.
+  - **An existing pack project** gets the fan from the runtime release, and the cards only after
+    Rescaffold: its Pack component must declare the two params and its flow must call `takeCards`.
+  - Checked: the fan and the cards on the meshes alone in headless Chromium (1 to 10 packs, wide and
+    tall rooms; screens in `pack-fan/` of the project files), `check:pack-runtime` (the fan's places),
+    `check:pack-starter`, `check:pack-project`. **Not seen in the played game:** `pack-play.mjs` drew an
+    empty page in the cloud container on this day, on unchanged `main` too.
+
 - **Packs open on a phone** (2026-12-29, needs the `pack` runtime's next release). The browser took a
   moving finger for its own page pan and cancelled the press, so no slice, shop turn or slider drag
   got past its first few pixels; a mouse never showed it. The pack game's canvas now has

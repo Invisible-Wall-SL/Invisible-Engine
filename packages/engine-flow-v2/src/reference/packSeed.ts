@@ -297,7 +297,18 @@ const buildGraph = (): FlowDoc['graph'] => {
 		act('pk_open', 'openPack'),
 		when(several, engine('packCount'), 'gt', literal('int', 1)),
 	]);
+	// Several packs' cards all leave them at once, to be dealt.
 	chain({ node: several, pin: 'then' }, [
+		targeted(
+			{
+				id: 'pk_pack_emptied',
+				kind: 'action',
+				ref: 'takeCards',
+				inputs: { count: engine('cardCount') },
+			},
+			pack,
+		),
+		add({ id: 'pk_pack_empty', kind: 'delay', inputs: { ms: literal('ms', 320) } }),
 		fire('pk_pack_sink', PACK, pack, 'sink'),
 		wait('pk_pack_aside', PACK, pack, 'aside'),
 	]);
@@ -339,6 +350,7 @@ const buildGraph = (): FlowDoc['graph'] => {
 		spawn(card, LAYERS.card, CARD),
 		dress('pk_card_show', card, item('index')),
 		fire('pk_card_emerge', CARD, card, 'emerge', { 'in:fromTop': item('fromTop') }),
+		targeted({ id: 'pk_card_taken', kind: 'action', ref: 'takeCards' }, pack),
 		fire('pk_pack_sink_again', PACK, pack, 'sink', { 'in:climbed': literal('float', 0) }),
 		fire('pk_card_follow', LIGHT, light, 'follow'),
 		wait('pk_card_back', CARD, card, 'back'),
