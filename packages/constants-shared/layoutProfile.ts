@@ -144,6 +144,31 @@ export const codedLayoutKind = (bucket: LayoutBucket, size: LayoutBucketBox): Co
 	return kind === 'portrait' ? 'tablet' : kind;
 };
 
+/** Where a `canvas` screen's edges are, in window pixels: `screenAnchor` 0 to 1 spans it. */
+export interface AnchorFrame extends LayoutBucketBox {
+	x: number;
+	y: number;
+}
+
+/** From this width ÷ height up, a window is wider than any the default rules call portrait. */
+const PORTRAIT_MAX_RATIO = 0.8;
+
+/**
+ * The frame edge-anchored content sticks to: the whole window, except while a portrait layout is
+ * shown on a window wider than portrait (a portrait-only game on a desktop). Its board and HUD then
+ * sit in a centred column, so its edges are the column's: the bucket's design box as fitted in the
+ * window, which is the frame the Scene Editor shows. An upright phone or tablet keeps the window.
+ */
+export const anchorFrameOf = (bucket: LayoutBucket, size: LayoutBucketBox): AnchorFrame => {
+	if (codedLayoutKind(bucket, size) !== 'portrait' || getRatio(size) < PORTRAIT_MAX_RATIO) {
+		return { x: 0, y: 0, width: size.width, height: size.height };
+	}
+	const scale = Math.min(size.width / bucket.box.width, size.height / bucket.box.height);
+	const width = bucket.box.width * scale;
+	const height = bucket.box.height * scale;
+	return { x: (size.width - width) / 2, y: (size.height - height) / 2, width, height };
+};
+
 /** Find a bucket by id (undefined if absent). */
 export const findBucket = (profile: LayoutProfile, id: string): LayoutBucket | undefined =>
 	profile.buckets.find((b) => b.id === id);
