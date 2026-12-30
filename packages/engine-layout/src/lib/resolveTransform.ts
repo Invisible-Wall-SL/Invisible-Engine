@@ -37,6 +37,24 @@ export function anchoredPosition(
 }
 
 /**
+ * Where a node on a `canvas` screen is drawn, `frame` being the layout's `anchorFrame`: the window,
+ * or the centred portrait column when a portrait layout is shown on a wide window. A node `placed`
+ * straight on the screen moves to the frame's corner; one `inside` a container is already moved by
+ * it. `selfCentred` is a coded part that centres itself on the window: with no anchor its x / y are
+ * an offset from there, so the frame does not move it.
+ */
+export function framedPosition(
+	transform: Pick<ResolvedTransform, 'x' | 'y' | 'screenAnchor'>,
+	frame: { x: number; y: number; width: number; height: number },
+	framed: 'placed' | 'inside',
+	selfCentred = false,
+): { x: number; y: number } {
+	const at = anchoredPosition(transform, 'canvas', frame.width, frame.height);
+	if (framed === 'inside' || (selfCentred && !transform.screenAnchor)) return at;
+	return { x: at.x + frame.x, y: at.y + frame.y };
+}
+
+/**
  * A node authored in a layout's design box, mapped to window pixels as `<MainContainer>` maps its
  * children: the box fitted in the window by `box.scale`, its centre at `box.x` / `box.y`. For a node
  * drawn outside any `<MainContainer>` that must still sit where the editor's frame shows it.

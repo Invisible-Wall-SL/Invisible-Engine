@@ -64,7 +64,10 @@
 			infoPageRight(right, stateLayoutDerived.layoutKind(), standard.width),
 		);
 		if (!scene || edge >= canvas.width) return canvas.width;
-		const view = { width: canvas.width, height: canvas.height, scale: standard.scale };
+		const view = {
+			...(scene.space === 'canvas' ? stateLayoutDerived.anchorFrame() : canvas),
+			scale: standard.scale,
+		};
 		return infoScreenClearsRight(scene, stateLayoutDerived.layoutType(), view, edge)
 			? Math.max(0, edge)
 			: canvas.width;

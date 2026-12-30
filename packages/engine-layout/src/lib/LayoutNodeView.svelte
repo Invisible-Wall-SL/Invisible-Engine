@@ -30,6 +30,9 @@
 		/** Drawn inside a parent node (a container's child, a part's skin, a rig-slot rider), in that
 		 * parent's space, rather than straight on the screen. */
 		nested?: boolean;
+		/** On a `canvas` screen, whose edges are the layout's anchor frame rather than the window's:
+		 * `placed` straight on it, `inside` for a node in a container on it. */
+		framed?: 'placed' | 'inside';
 	};
 </script>
 
@@ -66,6 +69,7 @@
 	import InlineImageText from './InlineImageText.svelte';
 	import {
 		anchoredPosition,
+		framedPosition,
 		frameInDesignBox,
 		resolveOverrideTextStyle,
 		resolveTransform,
@@ -143,7 +147,7 @@
 	import Repeater from './Repeater.svelte';
 	import SpawnLayer from './SpawnLayer.svelte';
 
-	const { node, space, attachedEffects, slotRiders, nested }: Props = $props();
+	const { node, space, attachedEffects, slotRiders, nested, framed }: Props = $props();
 	const layoutContext = getContextLayout();
 	const appContext = getContextApp();
 
@@ -421,9 +425,13 @@
 	// the editor via `anchoredPosition` so the two surfaces cannot disagree about where a node
 	// sits — they did, and a `game`-space node carrying a `screenAnchor` silently rendered
 	// off-screen in the game while the editor drew it in place.
-	const canvas = $derived(layoutContext.stateLayoutDerived.canvasSizes());
+	// On a `canvas` screen the edges are the layout's anchor frame (`framedPosition`).
 	const pos = $derived.by((): { x: number; y: number } => {
-		const anchored = anchoredPosition(transform, space, canvas.width, canvas.height);
+		const layout = layoutContext.stateLayoutDerived;
+		const canvas = layout.canvasSizes();
+		const anchored = framed
+			? framedPosition(transform, layout.anchorFrame(), framed, !!node.bind || gameFrameOverlay)
+			: anchoredPosition(transform, space, canvas.width, canvas.height);
 		const at = alignedAt?.();
 		return at ? { x: at.x ?? anchored.x, y: at.y ?? anchored.y } : anchored;
 	});
@@ -1333,6 +1341,7 @@
 				{space}
 				slotRiders={child === split.host && split.riders.length ? split.riders : undefined}
 				nested
+				framed={framed && 'inside'}
 			/>
 		{/each}
 	{/if}
@@ -1417,6 +1426,7 @@
 						{space}
 						slotRiders={child === split.host && split.riders.length ? split.riders : undefined}
 						nested
+						framed={framed && 'inside'}
 					/>
 				{/each}
 			</Container>
@@ -1783,7 +1793,7 @@
 				{#each slotRiderGroups as group (group.slot)}
 					<RigSlot slotName={group.slot}>
 						{#each group.riders as rider (rider.id)}
-							<svelte:self node={rider} {space} nested />
+							<svelte:self node={rider} {space} nested framed={framed && 'inside'} />
 						{/each}
 					</RigSlot>
 				{/each}

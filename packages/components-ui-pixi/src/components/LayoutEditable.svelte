@@ -137,7 +137,7 @@
 	const PORTRAIT_W = STANDARD_MAIN_SIZES_MAP.portrait.width;
 	const PORTRAIT_H = STANDARD_MAIN_SIZES_MAP.portrait.height;
 
-	const canvas = $derived(context.stateLayoutDerived.canvasSizes());
+	const canvas = $derived(context.stateLayoutDerived.anchorFrame());
 
 	const b = (id: string, fx: number, fy: number) =>
 		hudPos(props.hud.bar, id, layoutType, canvas, {
@@ -148,8 +148,8 @@
 		});
 	const c = (id: string, sax: number, say: number, ox: number, oy: number) =>
 		hudPos(props.hud.corners, id, layoutType, canvas, {
-			x: sax * canvas.width + ox,
-			y: say * canvas.height + oy,
+			x: canvas.x + sax * canvas.width + ox,
+			y: canvas.y + say * canvas.height + oy,
 		});
 
 	const pos = $derived({
@@ -370,7 +370,7 @@
 
 <!-- Free author art on the corners scene (canvas space) — see §18.5. -->
 {#each cornerFreeNodes as node (node.id)}
-	<LayoutNodeView {node} space="canvas" />
+	<LayoutNodeView {node} space="canvas" framed="placed" />
 {/each}
 
 <!-- Corners (canvas space) -->

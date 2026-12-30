@@ -384,7 +384,7 @@ const isControl = (node: LayoutNode): boolean =>
 export function infoScreenClearsRight(
 	scene: Scene,
 	layoutType: string,
-	view: { width: number; height: number; scale: number },
+	view: { width: number; height: number; scale: number; x?: number },
 	edgeX: number,
 ): boolean {
 	// A screen that scales with the window is laid out in a window shrunk by that scale.
@@ -400,5 +400,5 @@ export function infoScreenClearsRight(
 				return false;
 			return node.kind === 'container' ? fits(node.children, x, own) : true;
 		});
-	return fits(scene.nodes, 0, 1);
+	return fits(scene.nodes, scene.space === 'canvas' ? (view.x ?? 0) / unit : 0, 1);
 }
