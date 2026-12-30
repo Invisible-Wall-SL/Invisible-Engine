@@ -141,8 +141,8 @@ Shipped capabilities on `main`:
     and no `standsFor` is added (a Duplicate already cloned the source's). Still additive, author
     wins, the same reference when nothing is missing, resolve-time only. A def with no link, or a
     link naming an id this build has no built-in for, resolves exactly as stored. The
-    current-games harness (`republish.mjs`) gets the same rule in a PR of its own, since its
-    verdict refuses a PR that edits the harness; until then it bakes a linked copy as stored.
+    current-games harness (`republish.mjs`) applies the same rule, from a PR of its own (its
+    verdict refuses a PR that edits the harness).
   - **Copies made before the link.** Properties shows a **Copy of** card
     (`editor/EditorCopyOf.svelte`) for a project component under its own id: a select of the
     built-ins, and, when the component has no link and one built-in is clearly its original

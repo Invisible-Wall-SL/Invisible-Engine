@@ -26,7 +26,9 @@
 // coded params, node `paramBindings` and `standsFor` the author's frozen copy lacks. The same merge
 // (`mergeCodedParams`, against the side's built-ins) runs here, so a PR that adds a coded param to a
 // built-in changes what a republish bakes for every game that ships an edited copy of it, and the
-// row sees it. The bake then re-resolves the component CLOSURE — the instances the doc places, the
+// row sees it. An authored def that is a COPY of a built-in (`copiedFrom`, written by the Component
+// Editor's Duplicate) follows the side's built-in of that id the same way, its nodes matched through
+// the link's node map (`codedTwinOf`). The bake then re-resolves the component CLOSURE — the instances the doc places, the
 // defs those nest and the components their `component`-kind params name — so a built-in that newly
 // nests another def ships it. The same `resolveComponentClosure` runs here, loading an authored id
 // from the snapshot and any other from the side's built-ins, seeded with every id the snapshot
@@ -39,7 +41,10 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { mergeCodedParams } from '../../../packages/engine-layout/src/lib/builtinComponents.ts';
+import {
+	codedTwinOf,
+	mergeCodedParams,
+} from '../../../packages/engine-layout/src/lib/builtinComponents.ts';
 import { resolveComponentClosure } from '../../../packages/engine-layout/src/lib/collectComponentIds.ts';
 import { canonical } from './builtins.mjs';
 
@@ -68,11 +73,16 @@ export function classifyBaked(bundle, publishedBuiltins) {
 
 /**
  * An authored def as a republish on the side whose built-ins are `sideBuiltins` loads it: under a
- * built-in's id, with that built-in's coded params, bindings and `standsFor` merged in, as
- * `loadComponent` does through `mergeBuiltinCodedParams`; otherwise as it is.
+ * built-in's id, with that built-in's coded params, bindings and `standsFor` merged in, and a copy
+ * of a built-in (`copiedFrom`) with that built-in's params and bindings, as `loadComponent` does
+ * through `mergeBuiltinCodedParams`; otherwise as it is.
  */
-const bakeAuthored = (def, sideBuiltins) =>
-	sideBuiltins[def.id] ? mergeCodedParams(def, sideBuiltins[def.id]) : def;
+const bakeAuthored = (def, sideBuiltins) => {
+	const twin = codedTwinOf(def, (id) =>
+		Object.hasOwn(sideBuiltins, id) ? sideBuiltins[id] : undefined,
+	);
+	return twin ? mergeCodedParams(def, twin) : def;
+};
 
 /**
  * `bundle` as a republish on the side whose built-ins are `sideBuiltins` would bake it: the copies
