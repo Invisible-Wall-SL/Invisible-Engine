@@ -98,7 +98,11 @@
 	} from './buttonStateImage';
 	import { setComponentStateAnims, type ComponentStateAnim } from './componentStateAnimContext';
 	import { setComponentRigRest } from './componentRigRestContext';
-	import { getComponentValueSource, type ValueSource } from './registerComponentValues';
+	import {
+		getComponentValueSource,
+		machineInputSource,
+		type ValueSource,
+	} from './registerComponentValues';
 	import { expandSourceTemplate } from './valueBindings';
 	import { getInstanceValueSource, type InstanceValueSource } from './registerInstanceValues';
 	import { getFlowValueSource } from './registerFlowValueSource';
@@ -1091,8 +1095,9 @@
 				const name =
 					(input.kind === 'number' ? passed?.[input.id] : undefined) ??
 					(input.source ? expandSourceTemplate(input.source, sourceParams) : undefined);
-				const source = name ? getComponentValueSource(name) : undefined;
-				if (!source) continue;
+				const named = name ? getComponentValueSource(name) : undefined;
+				if (!named) continue;
+				const source = machineInputSource(named, def.stateMachine, input.id);
 				unsubs.push(
 					source.subscribe((value) => {
 						if (input.kind === 'number') {

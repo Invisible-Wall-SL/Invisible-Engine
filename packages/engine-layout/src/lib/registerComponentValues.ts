@@ -24,6 +24,7 @@
  * `<LayoutScene>`. The text node then shows the live number; add `countUp: true` to
  * the instance params to tween on each change.
  */
+import type { ComponentStateMachine } from './types';
 
 /**
  * Minimal Svelte-store contract a value source must satisfy — kept to bare
@@ -62,6 +63,33 @@ export interface ValueSource {
 	 * as before (parity). See `ParamReadoutText`.
 	 */
 	selfAnimated?: boolean;
+	/**
+	 * Values the source gained after games were built on it. `subscribe` keeps reporting what those
+	 * games know; only a state machine that compares its input with one of `values` reads `source`
+	 * instead ({@link machineInputSource}).
+	 */
+	extended?: { values: readonly number[]; source: ValueSource };
+}
+
+/** The feed of a state machine's number input: the source's `extended` one when a transition waits
+ *  for one of the values only it reports, else the source as every other reader sees it. */
+export function machineInputSource(
+	source: ValueSource,
+	machine: ComponentStateMachine | undefined,
+	inputId: string,
+): ValueSource {
+	const { extended } = source;
+	const waitsForNew = machine?.layers.some((layer) =>
+		layer.transitions.some((transition) =>
+			transition.conditions?.some(
+				(condition) =>
+					condition.input === inputId &&
+					condition.op === '==' &&
+					extended?.values.some((value) => value === condition.value),
+			),
+		),
+	);
+	return extended && waitsForNew ? extended.source : source;
 }
 
 const registry = new Map<string, ValueSource>();

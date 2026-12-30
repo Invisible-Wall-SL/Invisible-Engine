@@ -55,6 +55,17 @@ export function getContextRig() {
 	return getContext(RIG_NS) as RIG.RigView;
 }
 
+// Content riding a rig's slot (`<RigSlot>`) can stand in for the slot's own picture: called with
+// `true`, the picture is not drawn and the slot's opacity does not fade the content.
+const RIG_SLOT_COVER_NS = '@@pixi_rig_slot_cover';
+export function setContextRigSlotCover(value: (covers: boolean) => void) {
+	setContext(RIG_SLOT_COVER_NS, value);
+}
+/** The slot this content rides, as a cover switch; `undefined` off a rig's slot. */
+export function getContextRigSlotCover(): ((covers: boolean) => void) | undefined {
+	return getContext(RIG_SLOT_COVER_NS) as ((covers: boolean) => void) | undefined;
+}
+
 // Rig LOAD-scale context — the `parser.scale` the host rig's bundle was read with (see
 // `rigLoadScale.ts`). Set by `<RigProvider>`; read by content bound INTO the rig
 // (`<RiggedEffect>`, `<RiggedFlipbook>`, `<RigBoneAttach rigUnits>`), which is authored in RIG

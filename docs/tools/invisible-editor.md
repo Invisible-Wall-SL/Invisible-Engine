@@ -2963,6 +2963,19 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   (or the Dial roll screen), or hide the screen from Flow; a roll that is not on screen makes its
   dial play the old beat (a hit flashes, a miss shows its X for a moment).
 
+  **On a rig's slot.** A roll that follows a rig's slot takes the place of the picture on that slot
+  (a microphone's **+** or **×**) while it shows: rolling, and holding its value. The picture is
+  back whenever the roll is not there, and on a dial that does not roll it never goes. The slot's
+  own opacity does not fade the roll, so an animation may key it to 0. The stage draws the roll
+  where it stands, with the picture still under it.
+
+  **A spinning state.** To play an animation of your own while a dial rolls, open the component that
+  holds your dial, add a state to its state machine (Animate → State machine) with the timeline that
+  plays it, and a transition from **Any** to it when **state == 4** (the input fed from
+  `enhancement.{kind}.state`). It is entered as the respin starts and left for **Hit** (2) or
+  **Miss** (3) when the roll stops. A component with no such transition, and a `visible` binding,
+  read 1 meanwhile, as before.
+
   **Collector Roll** (on the **Collector roll** screen, offered when Game Config has a collector
   roll) is the text reel that spins over each collector during a respin and stops on its add or
   multiplier. It draws nothing in the editor: place it once, anywhere, and the game draws one reel
@@ -3010,7 +3023,8 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   copy. Put your art inside its **Dial** part: with nothing there the game draws its own dial.
   The copy comes with a **State machine** (Animate → State machine) that enters **Off**, **On**,
   **Hit** or **Miss** as the game moves its **state** input (fed from `enhancement.{kind}.state`:
-  0 off, 1 on, 2 hit while its beam flies, 3 miss), and one timeline per state, _Dial: off_ …
+  0 off, 1 on, 2 hit while its beam flies, 3 miss, and 4 while a Dial Roll spins it, for a state you
+  add), and one timeline per state, _Dial: off_ …
   _Dial: miss_, which start empty. Key each look's opacity in its timeline (Off shows the dim art,
   Hit plays the flash…). Use opacity, not hide: a hidden piece unmounts. Then place your copy
   instead of the built-in dial, one per **kind**. A `visible` binding on the same value still works
