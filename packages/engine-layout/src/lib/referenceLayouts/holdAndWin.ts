@@ -14,6 +14,7 @@ import type {
 import { potColour } from 'game-config';
 import { HOLD_AND_WIN_PANEL_STYLE, JACKPOT_TIERS, JACKPOT_TILE_PITCH } from '../builtinComponents';
 import { linesSelectorScene } from '../coinBoardLines';
+import { isDialRollKind } from '../dialRollLook';
 import { anteSwitchNode } from './hud';
 import { HOLD_AND_WIN_BANNER_CUE, HOLD_AND_WIN_BANNER_SHOW_SOURCES } from '../holdAndWinBanners';
 import { engineSkeletonLayout, type EngineSkeletonBoard } from './engineSkeleton';
@@ -907,6 +908,11 @@ export function holdAndWinReferenceLayout(
 	const dialsAbove = ((baseBoard.rows + extraRows) * cellSize) / 2;
 	// A collector roll replaces Boost and Multiply, so their dials are not placed.
 	const dials = collectorRoll ? DIALS.filter(({ kind }) => !ROLLED_DIALS.includes(kind)) : DIALS;
+	/** Where the `index`th dial stands: in a row just above the open board's top. */
+	const dialSpot = (index: number) => {
+		const spot = { dx: (index - (dials.length - 1) / 2) * 92, dy: -(dialsAbove + 46) };
+		return placeAround(spot, spot);
+	};
 	const place = (wide: Spot, tall: Spot = wide) => placeAround(clear(wide), clear(tall));
 	// The intro/outro are `canvas` screens (their tap dim covers the window), so their text is
 	// pinned to the window centre rather than placed in the main box.
@@ -1182,25 +1188,6 @@ export function holdAndWinReferenceLayout(
 					}),
 				]
 			: []),
-		...(enhancements && !collectorRoll
-			? [
-					modeScene({
-						id: 'dialRoll',
-						name: 'Dial roll',
-						// The strip the Boost and Multiply dials roll on their faces every respin, in this
-						// Dial Roll's look; each dial draws its own, so the handle just sits over the dials.
-						nodes: [
-							instance(
-								'dial-roll',
-								'Dial roll',
-								'dialRoll',
-								placeAround({ dx: 0, dy: -(dialsAbove + 46) }, { dx: 0, dy: -(dialsAbove + 46) }),
-								{},
-							),
-						],
-					}),
-				]
-			: []),
 		...(enhancements
 			? [
 					{
@@ -1211,16 +1198,7 @@ export function holdAndWinReferenceLayout(
 						// dials sit in a row just above the open board's top, the collectors' total under
 						// the counter, shown only while the respin board is up.
 						nodes: [
-							...dials.map(({ kind, label }, index) =>
-								dialNode(
-									kind,
-									label,
-									placeAround(
-										{ dx: (index - (dials.length - 1) / 2) * 92, dy: -(dialsAbove + 46) },
-										{ dx: (index - (dials.length - 1) / 2) * 92, dy: -(dialsAbove + 46) },
-									),
-								),
-							),
+							...dials.map(({ kind, label }, index) => dialNode(kind, label, dialSpot(index))),
 							{
 								...instance(
 									'collectors-total',
@@ -1233,6 +1211,28 @@ export function holdAndWinReferenceLayout(
 							},
 						],
 					} satisfies Scene,
+				]
+			: []),
+		...(enhancements && !collectorRoll
+			? [
+					modeScene({
+						id: 'dialRoll',
+						name: 'Dial roll',
+						// The strip the Boost and Multiply dials roll every respin: one Dial Roll for each,
+						// placed `here`, so each draws its own strip in its own box, over its dial — this
+						// screen comes after Enhancements, so it draws over the dials. Moved into a dial's art
+						// (or any group that moves), a roll moves with it.
+						nodes: dials.flatMap(({ kind, label }, index) =>
+							isDialRollKind(kind)
+								? [
+										instance(`dial-roll-${kind}`, `${label} roll`, 'dialRoll', dialSpot(index), {
+											place: 'here',
+											dials: kind,
+										}),
+									]
+								: [],
+						),
+					}),
 				]
 			: []),
 		modeScene({

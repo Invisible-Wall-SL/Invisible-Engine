@@ -2786,7 +2786,7 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   (Respin Counter, Jackpot Bar, Jackpot Tile, Total Win Bar, Pot Meter, Letters Strip, Letter Tile,
   Wheel, Prize Wheel and its Wheel Segment, Wheel Label and Wheel Landed, Respin Cell Tiles, Locked
   Row, Locked Cell, Line Multiples, Line Multiple, Inactive Cells, Inactive Cell, Flight Labels,
-  Flight Label, Line Overlay, Lines Selector, Lines Step, Enhancement Dial) appear only in a Hold and Win project or one whose Game Config
+  Flight Label, Line Overlay, Lines Selector, Lines Step, Enhancement Dial, Collector Roll, Dial Roll) appear only in a Hold and Win project or one whose Game Config
   has a Hold and Win bonus; the Pot Meter also with the pots overlay. A screen that already holds
   one keeps drawing it.
   A **Jackpot Tile** reads `jackpot.<tier>`: the tier's prize at the current bet — for a
@@ -2850,18 +2850,59 @@ previewed here and do nothing in game. Everything is read-only while Inspecting 
   feature (**Live ↗**). Its **tile** picks a component, usually your Cell Tile copy, for every
   cell to draw on instead of the **tileImage**. It lists the components with a `reel`, a `row` and
   a `held`. The preview still shows the **tileImage**.
-  **Dial Roll** (on the **Dial roll** screen of a collector + enhancements game; an older game
-  gets the screen from **Add to layout**) makes the Boost and Multiply dials roll a strip of text
-  on their faces during every respin and stop on that respin's hit or miss. It draws nothing in
-  the editor: place it once, anywhere. Its params: **dials** (both, boost or multiply; place two
-  to give each dial its own look), **fontFamily**, **fontSize**, **fill** (values while it
-  rolls), **missText** (the miss stop on the strip, "X"; empty for none) and **missFill**,
-  **stroke** and **strokeWidth**, **offsetX** / **offsetY** (px from the dial's centre),
-  **width** (the window), **speed** (labels a second) and **plate** / **plateAlpha**. Once the
-  strip stops, the dial shows its own **Hit** or **Miss** look until the next respin: to replace
-  the X with art, swap the `X` text inside the dial's Miss group for a sprite. Art for the rolling
-  state shows by the value **Enhancement Boost / Multiply — rolling**. Delete the screen and the
-  dials stop rolling; a hit flashes and a miss shows its X for a beat, as before.
+  **Dial Roll** makes the Boost and Multiply dials roll a strip of text during every respin and
+  stop on that respin's hit or miss. Its **place** param says where the strip draws:
+  - **here**: the Dial Roll draws the strip itself, in its own box, for one kind. The stage shows
+    its window (a dashed edge, which the game does not draw) with a sample stop, "+3.00" for Boost
+    or "×3" for Multiply, in its font, size, colours, plate and width. Move, scale and rotate it
+    like any node; **skewX** / **skewY** (degrees) slant it to fit a face drawn in perspective.
+    **dials** names its kind (`boost` or `multiply`). Left on `both`, a roll placed inside an
+    Enhancement Dial takes that dial's kind, and anywhere else it draws nothing. A new collector +
+    enhancements game has two on the **Dial roll** screen, **Boost roll** and **Multiply roll**,
+    one over each dial; an older game gets that screen from **＋ Add screen ▾ → Hold and Win
+    piece ▸ → Dial roll**, right above its Enhancements screen.
+  - **onDial** (every Dial Roll saved before 2026-12-30): it draws nothing where it stands and
+    hands its look to the dials of **dials**, each of which draws the strip at its own centre plus
+    **offsetX** / **offsetY**. Place it once, anywhere. It shows as a dark tile on the stage.
+
+  A dial never draws its own strip for a kind a roll placed **here** draws, so an old Dial roll
+  screen can stay while you add placed rolls. The other params are the look: **fontFamily**,
+  **fontSize**, **fill** (values while it rolls), **missText** (the miss stop on the strip, "X";
+  empty for none) and **missFill**, **stroke** and **strokeWidth**, **width** (the window),
+  **speed** (labels a second) and **plate** / **plateAlpha**.
+
+  **To put a roll on a face of your own dial art (a microphone's cube) so it moves with it:**
+  1. Open the screen that holds the dial (**Enhancements**). In the Library tab, **Components**,
+     press **＋ place** on **Dial Roll**. (On a game that already has the old Dial roll screen,
+     you can instead select its **Dial roll** node and change it in place.)
+  2. In Properties set **place** to `here` and **dials** to `boost`.
+  3. In the Outline, drag the roll's row onto the **middle** of the dial's row (the **Boost dial**
+     container, or the group inside it that moves). It becomes that container's last child, drawn
+     on top, and from now on it moves, scales, turns, pulses and fades with it. Do not drop it
+     into one of the dial's state groups (Off / On / Hit / Miss): a hidden group takes the roll
+     away with it, and a kind with no roll on screen does not roll.
+  4. On the stage, drag the window onto the face. Set **width** and **fontSize** to fill it,
+     rotation to turn it, **skewX** / **skewY** to slant it, **plateAlpha** above 0 for a plate.
+  5. Duplicate it (`Ctrl/⌘+D`), set the copy's **dials** to `multiply` and drag it into the
+     **Multiply dial** the same way.
+  6. If the microphone is a rig and its animation moves the cube: keep the roll in the same group
+     as the rig, select the roll, and in Properties → **Follow a rig** pick the cube's **slot**.
+     The game then draws the roll inside that slot, so the rig's bone moves, turns, scales and
+     fades it; the roll's own position, scale and rotation count from the slot's bone, and it
+     shows only while the slot has an attachment. The stage keeps drawing the roll where it
+     stands, so line it up in **Live ↗**. **Follow a rig** is offered on any node that has a rig
+     beside it in its group.
+
+  **When it shows.** A roll draws only while its enhancement is lit in the current bonus and a
+  respin is rolling it, until it rests on its stop; nothing in the base game, outside the bonus or
+  while its enhancement is off. Once the strip stops, a roll placed `here` keeps the value (or
+  the miss stop) in its window until the next respin; clear **missText** to leave a miss to your
+  own art. The dial also shows its own **Hit** or **Miss** look until the next respin: to replace the X with art, swap the `X` text inside the dial's Miss
+  group for a sprite. To drive other art yourself, bind its **visible** to **Enhancement Boost /
+  Multiply — state** (0 off, 1 on, 2 hit, 3 miss; "≥ 1" is "this enhancement is active") or
+  **— rolling** (1 while the strip rolls). To switch the roll off for a game, delete its node
+  (or the Dial roll screen), or hide the screen from Flow; a roll that is not on screen makes its
+  dial play the old beat (a hit flashes, a miss shows its X for a moment).
 
   **Collector Roll** (on the **Collector roll** screen, offered when Game Config has a collector
   roll) is the text reel that spins over each collector during a respin and stops on its add or

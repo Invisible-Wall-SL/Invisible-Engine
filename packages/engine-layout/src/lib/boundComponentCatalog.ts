@@ -583,9 +583,10 @@ export const BOUND_COMPONENT_PARAMS: Record<string, EditableParam[]> = {
 		{ key: 'speed', kind: 'number', label: 'Labels a second', placeholder: '12' },
 	],
 	DialRollPart: [
+		{ key: 'place', kind: 'string', label: 'Draws (onDial, here)', placeholder: 'onDial' },
 		{ key: 'dials', kind: 'string', label: 'Dials (both, boost, multiply)', placeholder: 'both' },
 		{ key: 'fontFamily', kind: 'string', label: 'Font', placeholder: 'Arial' },
-		{ key: 'fontSize', kind: 'number', label: 'Label size (dial px)', placeholder: '18' },
+		{ key: 'fontSize', kind: 'number', label: 'Label size (px)', placeholder: '18' },
 		{ key: 'missText', kind: 'string', label: 'Miss stop on the strip', placeholder: 'X' },
 		{ key: 'offsetY', kind: 'number', label: 'Up (−) or down, px', placeholder: '0' },
 		{ key: 'speed', kind: 'number', label: 'Labels a second', placeholder: '12' },

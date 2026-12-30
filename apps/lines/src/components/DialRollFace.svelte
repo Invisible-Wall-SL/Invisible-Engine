@@ -1,25 +1,29 @@
 <script lang="ts">
 	import { Container, Rectangle } from 'pixi-svelte';
+	import { DIAL_ROLL_WINDOW_EMS, type DialRollKind, type DialRollStyle } from 'engine-layout';
 
-	import { dialRollLook, dialRollOf, type DialRollKind } from '../game/dialRoll.svelte';
+	import { dialFaceLook, dialRollOf } from '../game/dialRoll.svelte';
 	import RollStrip from './RollStrip.svelte';
 
-	type Props = { kind: DialRollKind };
+	type Props = {
+		kind: DialRollKind;
+		/** A placed Dial Roll's own look; without one this is a dial's face, in the look handed over. */
+		look?: DialRollStyle;
+	};
 
 	const props: Props = $props();
 
 	/**
-	 * A ROLLING DIAL'S FACE: the shared `RollStrip` over an Enhancement Dial, in the look a placed
-	 * Dial Roll hands over. Drawn by the dial's own part, in the dial's space, so it moves and pulses
-	 * with it. It is up only while the strip rolls and eases onto its stop; the dial's Hit or Miss
-	 * look then shows the stop. No Dial Roll placed, or no strip rolling ⇒ nothing.
+	 * A ROLLING DIAL'S STRIP: the shared `RollStrip` in a Dial Roll's look. An Enhancement Dial draws
+	 * it over its own art, in the dial's space, in the look a Dial Roll that draws `onDial` hands
+	 * over; a Dial Roll placed `here` draws it in its own box, in its own look (`look`), and the dial
+	 * then draws none. It is up only while the strip rolls and eases onto its stop; the dial's Hit or
+	 * Miss look then shows the stop, while a roll placed `here` keeps the stop in its window until its
+	 * next respin. No Dial Roll placed, or no strip up ⇒ nothing.
 	 */
-	/** The window's height, in labels' heights. */
-	const WINDOW_EMS = 1.5;
-
-	const look = $derived(dialRollLook(props.kind));
+	const look = $derived(props.look ?? dialFaceLook(props.kind));
 	const roll = $derived(dialRollOf(props.kind));
-	const style = (fill: number, face: NonNullable<typeof look>) => ({
+	const style = (fill: number, face: DialRollStyle) => ({
 		fontFamily: face.fontFamily,
 		fontWeight: 'bold' as const,
 		fontSize: face.fontSize,
@@ -29,7 +33,7 @@
 </script>
 
 {#if look && roll}
-	{@const height = look.fontSize * WINDOW_EMS}
+	{@const height = look.fontSize * DIAL_ROLL_WINDOW_EMS}
 	<Container x={look.offsetX} y={look.offsetY} alpha={roll.alpha.current}>
 		{#if look.plateAlpha > 0}
 			<Rectangle
