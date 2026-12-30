@@ -48,6 +48,10 @@ import type {
 	SmLayer,
 	SmTransition,
 } from 'engine-layout';
+import {
+	machineInputSource,
+	type ValueSource,
+} from '../../../packages/engine-layout/src/lib/registerComponentValues.ts';
 import { scopeMatches, scopeOf } from '../../../packages/utils-event-emitter/src/scope.ts';
 
 const bucket = new Map<string, string>();
@@ -2814,6 +2818,36 @@ eq(
 			return sortedKeys([saved?.inputs, saved?.stateMachine]);
 		})(),
 		sortedKeys([dial.inputs, dial.stateMachine]),
+	);
+
+	const spinning: ValueSource = { subscribe: () => () => {} };
+	const state: ValueSource = {
+		subscribe: () => () => {},
+		extended: { values: [4], source: spinning },
+	};
+	const waitingFor = (op: '==' | '<', value: number, input = 'state') => ({
+		layers: [
+			{
+				...dial.stateMachine!.layers[0],
+				transitions: [
+					...dial.stateMachine!.layers[0].transitions,
+					{ id: 'more', from: 'any', to: 'On', conditions: [{ input, op, value }] },
+				],
+			},
+		],
+	});
+	const feedOf = (machine: Parameters<typeof machineInputSource>[1]) =>
+		machineInputSource(state, machine, 'state') === spinning ? 'with spinning' : 'as before';
+	eq(
+		'dial: only a machine that waits for the spinning value reads it',
+		[
+			feedOf(dial.stateMachine),
+			feedOf(undefined),
+			feedOf(waitingFor('<', 4)),
+			feedOf(waitingFor('==', 4, 'other')),
+			feedOf(waitingFor('==', 4)),
+		],
+		['as before', 'as before', 'as before', 'as before', 'with spinning'],
 	);
 	L.registerComponentTimelines([]);
 }

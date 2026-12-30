@@ -445,8 +445,8 @@ Dial Roll and plays as it did; to place rolls, set that node's **place** to `her
 Rolls inside the dials ([editor guide](../tools/invisible-editor.md)). Nothing in Game Config is
 required.
 
-**Open.** The Enhancement Dial's state machine has no Rolling state of its own (rolling art shows
-by the `roll` value). With `stopReel` 0 two dials stop as their own beats begin, not together. The miss stop on the
+**Open.** The built-in Enhancement Dial's state machine has no spinning state of its own (a copy adds
+one on `enhancement.<kind>.state` == 4; rolling art also shows by the `roll` value). With `stopReel` 0 two dials stop as their own beats begin, not together. The miss stop on the
 strip is text; only the dial's Miss look can be art. A placed roll leaves its box once it rests,
 like the dial's face: the stop is held by the dial's Hit / Miss look, not on the placed window.
 The Scene Editor's stage draws a rig-slot rider where it stands, not in the slot.

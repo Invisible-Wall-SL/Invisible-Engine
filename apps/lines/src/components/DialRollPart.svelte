@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Container } from 'pixi-svelte';
+	import { Container, getContextRigSlotCover } from 'pixi-svelte';
 	import {
 		DIAL_ROLL_KINDS,
 		placedDialRollKind,
@@ -9,7 +9,7 @@
 	import { getComponentParams, getComponentSignalScope } from 'engine-layout/svelte';
 
 	import DialRollFace from './DialRollFace.svelte';
-	import { claimDialRollLook, getEnclosingDialKind } from '../game/dialRoll.svelte';
+	import { claimDialRollLook, dialRollShows, getEnclosingDialKind } from '../game/dialRoll.svelte';
 
 	/**
 	 * The `dialRoll` component's coded part. Its `place` param says where the strip draws:
@@ -23,6 +23,9 @@
 	 *   one `dials` names, or with `both` the kind of the Enhancement Dial it is drawn inside (the dial
 	 *   part around it, or the dial component it is placed in); with neither it draws nothing and rolls
 	 *   nothing.
+	 *
+	 * Riding a rig's slot, a roll placed `here` takes the place of the picture on that slot while it
+	 * shows — rolling, or holding its stop — and the picture is back whenever it does not.
 	 *
 	 * Unmounted ⇒ no dial rolls, and a hit or a miss plays as it did before.
 	 */
@@ -55,6 +58,14 @@
 		else claim.release();
 	});
 	$effect(() => claim.release);
+
+	const coverSlot = getContextRigSlotCover();
+	const covers = $derived(!!placedKind && dialRollShows(placedKind));
+	$effect(() => {
+		if (!covers || !coverSlot) return;
+		coverSlot(true);
+		return () => coverSlot(false);
+	});
 </script>
 
 {#if placedKind}
