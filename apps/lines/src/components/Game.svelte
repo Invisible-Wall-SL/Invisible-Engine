@@ -271,6 +271,7 @@
 		enhancementsVisible,
 		superBonusVisible,
 	} from '../game/holdAndWinEnhancements.svelte';
+	import { respinsLeftShown, respinTotalShown } from '../game/flowMessages';
 	import { respinCounterLine, respinCounterNote } from '../game/respinCounterLine';
 	import {
 		configuredMeters,
@@ -860,8 +861,6 @@
 	registerInlineImageResolver((symbol) =>
 		getActiveSymbolInfoMap()[symbol]?.static ? symbol : undefined,
 	);
-	/** The feature is recorded but its board has not shown it yet — a held intro before the board. */
-	const respinsBeforeBoard = () => stateHoldAndWin.active && !stateRespinBoard.counter.show;
 	// A card table's sources and actions, registered before the layout mounts (`cards.ts`).
 	if (mechanic.cardTable) onDestroy(startCards());
 	// A pack game's lists, values and actions, likewise (`packs.svelte.ts`).
@@ -884,14 +883,10 @@
 		// an authored respin counter binds; the coded one in `RespinCounter` reads the same field. Between
 		// the feature's entry and the board showing it (a held intro ahead of `showRespinBoard`), the
 		// recorded feature's.
-		respinsLeft: valueSource(() =>
-			respinsBeforeBoard() ? stateHoldAndWin.left : stateRespinBoard.counter.left,
-		),
+		respinsLeft: valueSource(respinsLeftShown),
 		// …and what the counter resets to — the feature's current cap (an add-respins can raise it),
 		// what a value binding divides `respinsLeft` by to drive a draining bar.
-		respinsStart: valueSource(() =>
-			respinsBeforeBoard() ? stateHoldAndWin.start : stateRespinBoard.counter.start,
-		),
+		respinsStart: valueSource(respinTotalShown),
 		// The free-spin pair a segmented counter binds as it does `respinsLeft` / `respinsStart`: the
 		// spins still to play, the ones played and the session's award (`freeSpinCounterValues`, the
 		// readers `freeSpinsRemaining` / `freeSpinsCurrent` below already serve).

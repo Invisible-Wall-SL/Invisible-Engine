@@ -9,7 +9,7 @@
  * localization harvest) and the game (the render layer), so the two can't drift.
  */
 
-import type { FlowDoc, Graph, TextMessageNode } from './types';
+import type { FlowDoc, Graph, RespinMessageGate, TextMessageNode } from './types';
 
 /** The coded defaults a newly-dropped Text Message node starts with — the editable "default text". */
 export const TEXT_MESSAGE_DEFAULTS = {
@@ -21,6 +21,56 @@ export const TEXT_MESSAGE_DEFAULTS = {
 	place: { x: 0.5, y: 0.85 },
 	visibleWhile: 'none' as const,
 } satisfies Partial<TextMessageNode>;
+
+/** The Hold and Win choices of a message's "Visible while", in the order a bonus plays them. */
+export const RESPIN_MESSAGE_GATES: readonly { value: RespinMessageGate; label: string }[] = [
+	{ value: 'holdAndWin', label: 'Hold and Win (the whole bonus)' },
+	{ value: 'respinsAwarded', label: 'Bonus starts (respins awarded)' },
+	{ value: 'respinsReset', label: 'Respins reset' },
+	{ value: 'respinsAdded', label: 'Extra respins added' },
+	{ value: 'lastRespin', label: 'Last respin' },
+	{ value: 'coinsCollected', label: 'Coins collected' },
+	{ value: 'enhancementHit', label: 'Boost or Multiply hit' },
+	{ value: 'jackpotWon', label: 'Jackpot won' },
+	{ value: 'holdAndWinTotal', label: 'Bonus total (at the end)' },
+];
+
+export const isRespinMessageGate = (gate: string | undefined): gate is RespinMessageGate =>
+	RESPIN_MESSAGE_GATES.some((entry) => entry.value === gate);
+
+/**
+ * The live values a message can print, each written `{name}` among its words. `needs` is the
+ * vocabulary value a project must have for it to mean anything (a Hold and Win one reads nothing in
+ * a game without respins). A name the flow's `$engine` values share means the same thing here; money
+ * prints in the player's currency.
+ */
+export const TEXT_MESSAGE_VALUES = [
+	{ name: 'respinsLeft', label: 'Respins left', needs: 'respinsLeft' },
+	{
+		name: 'respinTotal',
+		label: 'Respins in total (what the counter resets to)',
+		needs: 'respinsLeft',
+	},
+	{ name: 'respinsPlayed', label: 'Respins played', needs: 'respinsLeft' },
+	{ name: 'featureWorth', label: 'Bonus win so far (money)', needs: 'respinsLeft' },
+	{ name: 'respinsAdded', label: 'Extra respins just added', needs: 'respinsLeft' },
+	{ name: 'collected', label: 'Coins just collected (money)', needs: 'respinsLeft' },
+	{ name: 'enhancementHit', label: 'What Boost or Multiply just hit with', needs: 'respinsLeft' },
+	{ name: 'jackpot', label: 'Jackpot just won (its name)', needs: 'respinsLeft' },
+	{ name: 'jackpotAmount', label: 'Jackpot just won (money)', needs: 'respinsLeft' },
+	{ name: 'freeSpinsRemaining', label: 'Free spins left', needs: 'freeSpinsRemaining' },
+	{ name: 'freeSpinsTotal', label: 'Free spins in total', needs: 'freeSpinsRemaining' },
+	{ name: 'win', label: 'Win (money)', needs: 'win' },
+	{ name: 'bet', label: 'Bet (money)', needs: 'bet' },
+	{ name: 'balance', label: 'Balance (money)', needs: 'balance' },
+] as const;
+
+export type TextMessageValue = (typeof TEXT_MESSAGE_VALUES)[number]['name'];
+
+/** The `{names}` a message's text writes, once each. */
+export const textMessageTokens = (text: string): string[] => [
+	...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1])),
+];
 
 /** Every `textMessage` node in a graph, recursing into group bodies (a message may sit in a group). */
 const textMessageNodes = (graph: Graph): TextMessageNode[] => {

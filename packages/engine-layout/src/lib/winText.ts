@@ -877,9 +877,15 @@ const TOKEN = /\{(\w+)\}/g;
  * An empty template short-circuits to `''`, so an unauthored message renders nothing.
  */
 export function formatWinText(template: string, vars: WinTextVars = {}): string {
+	return fillTextTokens(template, (token) => (vars as Record<string, unknown>)[token]);
+}
+
+/** {@link formatWinText} over a reader instead of a list of values: only the tokens the text uses
+ *  are read, so a reactive caller depends on nothing else. */
+export function fillTextTokens(template: string, read: (token: string) => unknown): string {
 	if (!template) return '';
 	return resolveLocalizedText(template).replace(TOKEN, (match, token: string) => {
-		const value = (vars as Record<string, unknown>)[token];
+		const value = read(token);
 		return value === undefined || value === null ? match : String(value);
 	});
 }

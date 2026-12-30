@@ -6,7 +6,7 @@
 		resolveDialRollStyle,
 		type DialRollParamKey,
 	} from 'engine-layout';
-	import { getComponentParams } from 'engine-layout/svelte';
+	import { getComponentParams, getComponentSignalScope } from 'engine-layout/svelte';
 
 	import DialRollFace from './DialRollFace.svelte';
 	import { claimDialRollLook, getEnclosingDialKind } from '../game/dialRoll.svelte';
@@ -20,20 +20,22 @@
 	 *   face (`DialRollFace`).
 	 * - `here`: it draws the strip of ONE kind in its own box, so it sits, scales, turns and slants
 	 *   (`skewX` / `skewY`) where the author put it and moves with whatever holds it. The kind is the
-	 *   one `dials` names, or with `both` the kind of the Enhancement Dial it is drawn inside; with
-	 *   neither it draws nothing and rolls nothing.
+	 *   one `dials` names, or with `both` the kind of the Enhancement Dial it is drawn inside (the dial
+	 *   part around it, or the dial component it is placed in); with neither it draws nothing and rolls
+	 *   nothing.
 	 *
 	 * Unmounted ⇒ no dial rolls, and a hit or a miss plays as it did before.
 	 */
 	const props: Record<string, unknown> = $props();
 	const instanceParams = getComponentParams();
 	const enclosingDial = getEnclosingDialKind();
+	const signalScope = getComponentSignalScope();
 
 	const style = $derived(
 		resolveDialRollStyle((key: DialRollParamKey) => instanceParams[key] ?? props[key]),
 	);
 	const placedKind = $derived(
-		style.place === 'here' ? placedDialRollKind(style, enclosingDial?.()) : undefined,
+		style.place === 'here' ? placedDialRollKind(style, enclosingDial?.(), signalScope) : undefined,
 	);
 	const kinds = $derived(
 		style.place === 'here'

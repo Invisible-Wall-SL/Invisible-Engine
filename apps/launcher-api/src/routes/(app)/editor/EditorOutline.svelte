@@ -15,6 +15,7 @@
 	import {
 		ancestorIds,
 		canDrop,
+		canGroup,
 		dropZoneAt,
 		lockedInTree,
 		type DropZone,
@@ -57,6 +58,8 @@
 		onCopy?: (id: string) => void;
 		onPaste?: () => void;
 		onDelete?: (id: string) => void;
+		/** Wrap the selection (or the row alone, when it is outside it) in a new container. */
+		onGroup?: (id: string) => void;
 		onCreateComponent?: (id: string) => void;
 		onShowInFlow?: (id: string) => void;
 		/** A prop's band per node (its own or inherited, `propEdit.ts` `propBandOf`): a chip on the
@@ -83,6 +86,7 @@
 		onCopy,
 		onPaste,
 		onDelete,
+		onGroup,
 		onCreateComponent,
 		onShowInFlow,
 		bandOf,
@@ -530,7 +534,24 @@
 				Delete
 			</button>
 		{/if}
-		{#if onCopy || onPaste || onDelete}<hr />{/if}
+		{#if onGroup}
+			{@const groupable = canGroup(
+				scene?.nodes ?? [],
+				selectedIds.includes(m.id) ? selectedIds : [m.id],
+			)}
+			<button
+				type="button"
+				role="menuitem"
+				disabled={!groupable}
+				title={groupable
+					? 'Put the selected rows in one container, where they stand'
+					: 'Pick unlocked rows of one container; a slot or an engine part cannot be grouped'}
+				onclick={() => runMenu(onGroup, m.id)}
+			>
+				Group
+			</button>
+		{/if}
+		{#if onCopy || onPaste || onDelete || onGroup}<hr />{/if}
 		{#if onToggleLock}
 			<button type="button" role="menuitem" onclick={() => runMenu(onToggleLock, m.id)}>
 				{m.locked ? 'Unlock' : 'Lock'}
