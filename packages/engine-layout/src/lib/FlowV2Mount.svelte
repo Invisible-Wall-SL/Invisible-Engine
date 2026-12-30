@@ -32,6 +32,8 @@
 		 *  one driven in place (`screenSlot`), may be listed: a remounted screen is mounted at its
 		 *  show. Once shown, a container is any other; hidden again, it is unmounted. */
 		ahead?: MountedContainerRef[];
+		/** The start-up screens, by container id (`<LayoutScene startup>`). */
+		startup?: ReadonlySet<string>;
 	};
 </script>
 
@@ -45,7 +47,14 @@
 	import LayoutScene from './LayoutScene.svelte';
 	import KeepComponents from './KeepComponents.svelte';
 
-	const { containers, resolveScene, screenDrive, screenSlot, ahead = [] }: Props = $props();
+	const {
+		containers,
+		resolveScene,
+		screenDrive,
+		screenSlot,
+		ahead = [],
+		startup,
+	}: Props = $props();
 
 	const shownIds = $derived(new Set(containers.map((c) => c.id)));
 	/** The same set, read per id: a screen mounted ahead hears its own show and no other. */
@@ -85,6 +94,7 @@
 			{#if aheadMounts.mountedAhead(container.id)}
 				<LayoutScene
 					{scene}
+					startup={startup?.has(container.id)}
 					nodeDriver={slot?.driver}
 					restart={aheadRestart(container.id, slot)}
 					dormant={() => !shownEach.has(container.id)}
@@ -93,6 +103,7 @@
 			{:else if slot}
 				<LayoutScene
 					{scene}
+					startup={startup?.has(container.id)}
 					nodeDriver={slot.driver}
 					restart={slot.restart}
 					parentTarget={elementFxScreenTarget(container.sceneId)}
@@ -103,6 +114,7 @@
 						<!-- The container is this screen's own: a Flow `elementEffect` aims at it by name. -->
 						<LayoutScene
 							{scene}
+							startup={startup?.has(container.id)}
 							nodeDriver={drive?.driver}
 							parentTarget={elementFxScreenTarget(container.sceneId)}
 						/>

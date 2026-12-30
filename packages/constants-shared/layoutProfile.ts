@@ -169,6 +169,25 @@ export const anchorFrameOf = (bucket: LayoutBucket, size: LayoutBucketBox): Anch
 	return { x: (size.width - width) / 2, y: (size.height - height) / 2, width, height };
 };
 
+/** The two strips of `size` outside `frame`, or none where the frame is the whole window. */
+export const outsideFrame = (frame: AnchorFrame, size: LayoutBucketBox): AnchorFrame[] => {
+	if (frame.x > 0) {
+		const strip = { y: 0, width: frame.x, height: size.height };
+		return [
+			{ x: 0, ...strip },
+			{ x: frame.x + frame.width, ...strip },
+		];
+	}
+	if (frame.y > 0) {
+		const strip = { x: 0, width: size.width, height: frame.y };
+		return [
+			{ y: 0, ...strip },
+			{ y: frame.y + frame.height, ...strip },
+		];
+	}
+	return [];
+};
+
 /** Find a bucket by id (undefined if absent). */
 export const findBucket = (profile: LayoutProfile, id: string): LayoutBucket | undefined =>
 	profile.buckets.find((b) => b.id === id);

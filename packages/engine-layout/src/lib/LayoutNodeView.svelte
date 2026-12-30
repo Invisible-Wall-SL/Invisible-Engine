@@ -112,6 +112,7 @@
 	} from './componentSignalContext';
 	import { getComponentSignal } from './registerComponentSignals';
 	import { getSceneIdContext } from './sceneIdContext';
+	import { getCoversAnchorFrame } from './coverFrameContext';
 	import { getComponentStateAnims } from './componentStateAnimContext';
 	import { getComponentRigRest } from './componentRigRestContext';
 	import { getComponentFiredSignals } from './componentFiredSignalsContext';
@@ -514,6 +515,12 @@
 		space === 'canvas' && node.coverFit === true && isCoverFitKind(node),
 	);
 	const isCover = $derived(isBackground || isCanvasCoverFit);
+	const coversAnchorFrame = getCoversAnchorFrame();
+	// What cover art fills: the window, or on a start-up screen the anchor frame.
+	const coverFrame = $derived.by(() => {
+		const layout = layoutContext.stateLayoutDerived;
+		return coversAnchorFrame ? layout.anchorFrame() : { x: 0, y: 0, ...layout.canvasSizes() };
+	});
 	// Sprite + flipbook: the kinds whose cover is measured from ONE atlas texture, so both take
 	// the identical `bgTexture` → `coverTransform` → `bg` path below. A rig covers through
 	// `bgRigBox` and a componentInstance through `bgComponent` instead.
@@ -549,7 +556,7 @@
 	});
 	const bg = $derived.by(() => {
 		if (!isCover || !isCoverArtNode) return undefined;
-		const canvasBox = layoutContext.stateLayoutDerived.canvasSizes();
+		const canvasBox = coverFrame;
 		// A clip that declares a BOX covers by the BOX, not by whatever rect frame 0 packed to — the
 		// same substitution `<Flipbook>` makes when it re-states the frames, kept in step here
 		// because this cover is measured OUTSIDE that component, straight off `loadedAssets`.
@@ -570,7 +577,11 @@
 			anchorX: bgAnchor.x,
 			anchorY: bgAnchor.y,
 		});
-		return { x: cover.x, y: cover.y, scale: { x: cover.scaleX, y: cover.scaleY } };
+		return {
+			x: canvasBox.x + cover.x,
+			y: canvasBox.y + cover.y,
+			scale: { x: cover.scaleX, y: cover.scaleY },
+		};
 	});
 
 	// A sized sprite/rig (explicit width/height) carries BOTH `width` and `scale`,
@@ -604,7 +615,7 @@
 	// stretch {1,1} is byte-identical to before.
 	const bgRigBox = $derived.by(() => {
 		if (!isCover || node.kind !== 'spine') return undefined;
-		const c = layoutContext.stateLayoutDerived.canvasSizes();
+		const c = coverFrame;
 		return { width: c.width * bgCoverScale, height: c.height * bgCoverScale };
 	});
 	const bgRigScale = $derived(bgRigBox ? bgStretch : undefined);
@@ -633,7 +644,7 @@
 		const artWidth = bgRigData?.width ?? 0;
 		const artHeight = bgRigData?.height ?? 0;
 		if (!(artWidth > 0) || !(artHeight > 0)) return undefined;
-		const c = layoutContext.stateLayoutDerived.canvasSizes();
+		const c = coverFrame;
 		return coverAnchorOffset({
 			artWidth,
 			artHeight,
@@ -654,11 +665,13 @@
 	// full-canvas fill offset by that position (editor centres it via `backgroundTransform`,
 	// so the two would disagree).
 	// Background rigs are LEFT on `posX`/`posY` (their authored-at-centre convention) —
-	// `isCanvasCoverFit` is false for them, so this is undefined and the path is byte-identical.
+	// `isCanvasCoverFit` is false for them, so this is undefined and the path is byte-identical —
+	// unless a start-up screen holds them in the portrait column, whose centre they then take.
 	const rigCoverCenter = $derived.by(() => {
-		if (!isCanvasCoverFit || node.kind !== 'spine') return undefined;
-		const c = layoutContext.stateLayoutDerived.canvasSizes();
-		return { x: c.width / 2, y: c.height / 2 };
+		const inColumn = isBackground && (coverFrame.x > 0 || coverFrame.y > 0);
+		if ((!isCanvasCoverFit && !inColumn) || node.kind !== 'spine') return undefined;
+		const c = coverFrame;
+		return { x: c.x + c.width / 2, y: c.y + c.height / 2 };
 	});
 
 	// Place a component-instance union box as a cover on the canvas. Shared by the BAKED box and
@@ -676,7 +689,7 @@
 		width: number;
 		height: number;
 	}) => {
-		const canvasBox = layoutContext.stateLayoutDerived.canvasSizes();
+		const canvasBox = coverFrame;
 		const cover = coverTransform({
 			artWidth: box.width,
 			artHeight: box.height,
@@ -690,8 +703,8 @@
 			anchorY: bgAnchor.y,
 		});
 		return {
-			x: cover.x - (box.minX + box.width / 2) * cover.scaleX,
-			y: cover.y - (box.minY + box.height / 2) * cover.scaleY,
+			x: canvasBox.x + cover.x - (box.minX + box.width / 2) * cover.scaleX,
+			y: canvasBox.y + cover.y - (box.minY + box.height / 2) * cover.scaleY,
 			scale: { x: cover.scaleX, y: cover.scaleY },
 		};
 	};
@@ -1057,7 +1070,7 @@
 		if (!isBackground || node.kind !== 'rect' || !coversBackgroundWindow(node, !nested)) {
 			return undefined;
 		}
-		const canvasBox = layoutContext.stateLayoutDerived.canvasSizes();
+		const canvasBox = coverFrame;
 		const width = transform.width ?? node.width;
 		const height = transform.height ?? node.height;
 		const cover = coverTransform({
@@ -1073,8 +1086,8 @@
 			anchorY: bgAnchor.y,
 		});
 		return {
-			x: cover.x,
-			y: cover.y,
+			x: canvasBox.x + cover.x,
+			y: canvasBox.y + cover.y,
 			width: width * cover.scaleX,
 			height: height * cover.scaleY,
 		};

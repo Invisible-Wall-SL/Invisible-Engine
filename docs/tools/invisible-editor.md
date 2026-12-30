@@ -1795,6 +1795,8 @@ To show Portrait on every screen, open **Game Settings → Layout → Edit layou
 Portrait first in the list and clear its **max ratio** (0.8 puts it back). The other layouts keep
 their positions. On a desktop the game is then a centred portrait column: screen anchors stick to
 that column's edges, as on the canvas here, while full-screen backgrounds and dims fill the window.
+A start-up picture (the loading screen, or a title splash the flow shows and hides before the game)
+stays whole inside the column, with black either side.
 
 #### Canvas size (the MAIN box)
 

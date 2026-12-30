@@ -639,6 +639,17 @@ What runs on `main` today (this is the ENGINE side — the runtime + reference g
 - **Live-verify of shipped runtime changes** — win-line draw, sequential stop timing, rig symbol size, and author extra-scene z-order need an in-browser confirmation the headless build can't give.
 
 ## Recent changes
+- 2026-12-30 — **A start-up picture stays in the portrait column on a wide window** (owner, on
+  `getting-hot`, after the entry below; branch `claude/project-thread-u1l3f7`; a runtime release on
+  merge). Its splash is a sprite on a `background` screen, and a cover fit always filled the window,
+  so a wide one showed only the middle of the picture; its loading screen is the bar alone, already
+  in the column. Now a START-UP screen's cover art fills `anchorFrame()` (`<LayoutScene startup>`,
+  `coverFrameContext.ts`), with black strips over the rest (`outsideFrame`); taps still take the whole
+  window. Start-up screens: the ones the flow's start-up chains both show and hide
+  (`startupOnlyContainers`), and the boot takeover when no flow drives the screens. Game backdrops
+  still fill the window. Sample game rendered against `main`: phone and the usual layouts identical
+  to the pixel. Guards: `check:canvas-window-scale` §7, `check:startup-tap-surface`. Not covered: a
+  splash hidden only inside a shared flow function still fills the window.
 - 2026-12-30 — **The win lines hold a place in the Screens order** (owner report: they drew over the
   open buy menu; then: over the reel foreground, under the big win and the free-spin transitions,
   and the author decides). `<WinLine>` and the amount it stamps mounted at

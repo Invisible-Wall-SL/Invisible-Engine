@@ -435,7 +435,7 @@ const root = component(
 		const props = $props();
 		setContextLayout(props.layout);
 	</script>
-	<LayoutScene scene={props.scene} nodeDriver={props.driver} />`,
+	<LayoutScene scene={props.scene} nodeDriver={props.driver} startup={props.startup} />`,
 );
 const { default: Root } = await import(root);
 const layout = createLayout({
@@ -470,11 +470,11 @@ const at = (width, height) => {
 	flushSync();
 };
 /** Mount the screen at the intro's last frame on a `width × height` window; its boxes. */
-const frame = (scene, width, height, time = INTRO.duration) => {
+const frame = (scene, width, height, time = INTRO.duration, startup = undefined) => {
 	at(width, height);
 	const app = mount(Root, {
 		target: new Element(),
-		props: { layout, scene, driver: driverAt(scene, time) },
+		props: { layout, scene, startup, driver: driverAt(scene, time) },
 	});
 	flushSync();
 	const out = boxes();
@@ -716,7 +716,60 @@ for (const [name, profile, sizes] of [
 }
 setAuthoredLayoutProfile(PROFILE);
 
-console.log('\n7. Wiring');
+console.log('\n7. A start-up screen keeps its full-window art in the portrait column');
+const splash = (space, extra = {}) => ({
+	id: 'splash',
+	name: 'Splash',
+	space,
+	nodes: [
+		{ id: 'art', label: 'Art', kind: 'sprite', x: 0, y: 0, width: 923, height: 1704, ...extra },
+		{ id: 'dim', label: 'Dim', kind: 'container', x: 0, y: 0, children: [] },
+	],
+});
+const strips = (scene, width, height, startup = true) => {
+	const got = frame(scene, width, height, 0, startup);
+	return { got, list: [got['outside-0'], got['outside-1']].filter(Boolean) };
+};
+for (const [width, height] of WIDE_WINDOWS) {
+	setAuthoredLayoutProfile(PORTRAIT_ONLY);
+	const side = (width - (1080 * height) / 1920) / 2;
+	for (const [name, scene] of [
+		['background', splash('background')],
+		['canvas, fills the window', splash('canvas', { coverFit: true })],
+		[
+			'canvas scaled with the window',
+			{ ...splash('canvas', { coverFit: true }), scaleWithWindow: true },
+		],
+	]) {
+		const { got, list } = strips(scene, width, height);
+		check(
+			`${width}×${height}, ${name}: black either side of the column, taps still on the whole window`,
+			sameBox(list[0], { left: 0, top: 0, right: side, bottom: height }) &&
+				sameBox(list[1], { left: width - side, top: 0, right: width, bottom: height }) &&
+				sameBox(got.tap, { left: 0, top: 0, right: width, bottom: height }),
+			fmt(list[0]),
+		);
+	}
+	check(
+		'...none on a screen that is not a start-up one, or has no full-window art',
+		!strips(splash('background'), width, height, false).list.length &&
+			!strips(splash('canvas'), width, height).list.length &&
+			!strips(splash('standard'), width, height).list.length,
+	);
+}
+for (const [name, profile, sizes] of [
+	['portrait-only, upright', PORTRAIT_ONLY, UPRIGHT],
+	['the usual layouts', PROFILE, [...UPRIGHT, ...WIDE_WINDOWS]],
+]) {
+	setAuthoredLayoutProfile(profile);
+	check(
+		`${name}: none, as before`,
+		sizes.every(([w, h]) => !strips(splash('background'), w, h).list.length),
+	);
+}
+setAuthoredLayoutProfile(PROFILE);
+
+console.log('\n8. Wiring');
 const read = (path) => readFileSync(fileURLToPath(repoFile(path)), 'utf8');
 const scene = read('packages/engine-layout/src/lib/LayoutScene.svelte');
 check(
@@ -733,6 +786,14 @@ check(
 		/resolveBucketBox\(profile, layoutType\(\)\)/.test(
 			read('packages/utils-layout/src/createLayout.svelte.ts'),
 		),
+);
+const nodeSource = read('packages/engine-layout/src/lib/LayoutNodeView.svelte');
+const gameSource = read('apps/lines/src/components/Game.svelte');
+check(
+	'every cover fit in LayoutNodeView fills the cover frame, and both flow mounts name the start-up screens',
+	(nodeSource.match(/= coverFrame;/g) ?? []).length === 6 &&
+		(gameSource.match(/startup=\{flowV2Handle\?\.startupOnly\}/g) ?? []).length === 2 &&
+		(gameSource.match(/scene=\{activeScreenTakeover\} startup/g) ?? []).length === 2,
 );
 check(
 	'the save keeps the tick on a canvas screen only',
