@@ -13,7 +13,7 @@
 		"scattercrosscheck": "tsx scatterCrosscheck.ts"
 	},
 	"devDependencies": {
-		"tsx": "4.23.15",
+		"tsx": "4.23.16",
 		"game-config": "workspace:*"
 	}
 }

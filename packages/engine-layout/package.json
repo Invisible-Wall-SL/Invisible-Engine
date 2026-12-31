@@ -77,11 +77,11 @@
 		"esbuild": "0.28.2",
 		"config-svelte": "workspace:*",
 		"config-vite": "workspace:*",
-		"eslint": "10.15.0",
+		"eslint": "10.17.0",
 		"eslint-config-custom": "workspace:*",
-		"prettier": "3.10.1",
+		"prettier": "3.10.3",
 		"prettier-plugin-svelte": "3.3.3",
-		"svelte-check": "4.7.8"
+		"svelte-check": "4.8.2"
 	},
 	"dependencies": {
 		"engine-rig": "workspace:*",
@@ -94,8 +94,8 @@
 		"engine-mechanics": "workspace:*",
 		"game-config": "workspace:*",
 		"pixi-svelte": "workspace:*",
-		"pixi.js": "8.23.0",
-		"svelte": "5.57.3",
+		"pixi.js": "8.24.0",
+		"svelte": "5.63.0",
 		"utils-event-emitter": "workspace:*",
 		"utils-layout": "workspace:*",
 		"vite": "6.4.6"
