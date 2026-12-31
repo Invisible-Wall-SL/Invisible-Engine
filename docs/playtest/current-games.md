@@ -93,7 +93,9 @@ and `lib/republish.mjs` (the TypeScript half, run under the TS loader).
   lacks. The same merge runs here against each side's built-ins (`mergeCodedParams`), so a PR that
   adds a coded param or a binding to `freeSpinCounter` changes what a republish bakes for every
   game that ships an edited copy of it, and the row sees it (the as-republished note lists the
-  authored defs the merge altered). The bake then re-resolves the component closure (the instances
+  authored defs the merge altered). A def that is a copy of a built-in (`copiedFrom`, recorded by
+  the Component Editor's ⧉ Duplicate) is merged the same way against the side's built-in of that
+  id, its nodes matched through the link's node map and no `standsFor` added. The bake then re-resolves the component closure (the instances
   the doc places, the defs those nest, the components `component`-kind params name), so a built-in
   that newly nests another def ships it. The same `resolveComponentClosure` runs here, loading an
   authored id from the snapshot and any other from the side's built-ins, seeded with every id the

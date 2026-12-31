@@ -66,8 +66,9 @@ function republishNotes(planned, variant) {
 				`sides differ on ${list(r.changed)}; ${r.authored.length} authored def(s) kept ` +
 				`(${list(r.authored)})` +
 				(merged.length
-					? `, ${merged.length} of them under a built-in's id with the coded params, bindings and ` +
-						`standsFor the side's built-in adds merged in, as the bake does (${list(merged)})`
+					? `, ${merged.length} of them under a built-in's id or a copy of one, with the coded ` +
+						`params, bindings and standsFor the side's built-in adds merged in, as the bake does ` +
+						`(${list(merged)})`
 					: '') +
 				`.${toldBy}`,
 		];

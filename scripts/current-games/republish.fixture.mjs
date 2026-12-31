@@ -231,6 +231,44 @@ await test("an authored def under a built-in's id takes the side's new coded par
 	assert.equal(headVariant.componentDefs.freeSpinCounter.params.at(-1).key, 'frameShift');
 });
 
+await test("a copy of a built-in (`copiedFrom`) takes the side's new coded params through its node map", async () => {
+	// A ⧉ Duplicate of the counter: a new id, fresh node ids, and the link the Duplicate records.
+	const copy = { ...clone(base.freeSpinCounter), id: 'c_copy', name: 'My Counter copy' };
+	const nodes = {};
+	const reid = (node) => {
+		nodes[`c_${node.id}`] = node.id;
+		node.id = `c_${node.id}`;
+		(node.children ?? []).forEach(reid);
+	};
+	reid(copy.root);
+	copy.copiedFrom = { id: 'freeSpinCounter', nodes };
+	// The same copy with no link, and one naming a built-in neither side has: both ride untouched.
+	const unlinked = { ...clone(copy), id: 'c_unlinked' };
+	delete unlinked.copiedFrom;
+	const stray = { ...clone(copy), id: 'c_stray', copiedFrom: { id: 'noSuchBuiltin', nodes } };
+	const bundle = snapshot();
+	for (const def of [copy, unlinked, stray]) {
+		bundle.componentDefs[def.id] = def;
+		bundle.doc.scenes[0].nodes.push(instance(def.id, 1));
+	}
+	const head = clone(base);
+	head.freeSpinCounter.params.push({ key: 'frameShift', kind: 'number', label: 'Frame shift' });
+	head.freeSpinCounter.root.children[0].paramBindings = {
+		...head.freeSpinCounter.root.children[0].paramBindings,
+		x: 'frameShift',
+	};
+	const made = await republish(bundle, base, head, base);
+	assert.deepEqual(made.meta.merged, ['c_copy']);
+	assert.deepEqual(made.meta.changed, ['c_copy', 'freeSpinCounter']);
+	const baked = made.head.componentDefs.c_copy;
+	assert.equal(baked.params.at(-1).key, 'frameShift', 'the new coded param is appended');
+	assert.equal(baked.root.children[0].paramBindings.x, 'frameShift', 'bound through the node map');
+	assert.equal(baked.standsFor, copy.standsFor, 'a copy gains no standsFor');
+	assert.equal(canonical(made.base.componentDefs.c_copy), canonical(copy), 'unchanged on main');
+	assert.deepEqual(made.head.componentDefs.c_unlinked, unlinked);
+	assert.deepEqual(made.head.componentDefs.c_stray, stray);
+});
+
 await test("the published engine's built-ins are required: nothing stands in for them", async () => {
 	await assert.rejects(() => republish(snapshot(), base, headMoved()), /required/);
 	assert.throws(
