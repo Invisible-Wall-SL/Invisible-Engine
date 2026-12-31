@@ -2032,8 +2032,8 @@ float over the editor: see **Make room on a small screen** under [How to use it]
      Show node: when the flow never shows it, the game puts it up with the board, and a timeline on
      it moves those pots and holds its last frame while the board is up (while the board is
      hidden, the timeline draws nothing). A timeline played while
-     its screen is not shown draws its own copy of the screen instead, and that copy is not framed
-     like the screen. Starting the
+     its screen is not shown draws its own copy of the screen instead, placed like the screen but
+     above everything else and gone when the timeline ends. Starting the
      timeline re-opens the shown screen, so set a component's inputs on it after the play, not
      between the Show and the play.
    - **The base game** works the same way: Show it, then play its timeline. Keys on the **reel

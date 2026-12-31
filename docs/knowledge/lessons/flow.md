@@ -2,8 +2,13 @@
 
 What has bitten Flow work before, newest first. Format and rules: [README](../README.md).
 Current state lives in [status/flow.md](../../status/flow.md); this file only keeps the traps.
-A kind change that shipped the old kind's flow (`flow-wrong-kind`):
-[game-maker.md](game-maker.md#a-kind-change-shipped-the-old-kinds-flow).
+The old kind's flow shipped: [game-maker.md](game-maker.md#a-kind-change-shipped-the-old-kinds-flow).
+
+### A timeline played before its Show ran in the wrong place, then jumped
+- **Symptom:** a bar animated mid-screen in the editor but low and large in game, then snapped back.
+- **Cause:** the copy drawn for a screen not up sat in `<MainContainer>`; `<LayoutScene>` frames too.
+- **Fix:** `FlowV2Cinematics` mounts a timeline whose whole cast is layout nodes outside the box.
+- **Guard:** `check:screen-timeline-mounts` 3b. **PR:** `claude/project-thread-g3mcwq` (2026-12-30)
 
 ### A copied buy confirm dialog did nothing under Flow
 - **Symptom:** in Getting Hot the buy confirm's built-in dialog was replaced by a Scene Editor copy.
@@ -285,13 +290,11 @@ A kind change that shipped the old kind's flow (`flow-wrong-kind`):
 
 ### HUD buttons invisible in the game but fine in the editor
 - **Symptom:** bet +/- were hoverable but had no art and no action in the deployed remake.
-- **Cause:** `<FlowV2Mount>` stacked by `ContainerRef.z` frozen at the v1→v2 migration, which no
-  longer matched the Scene Editor's screen order.
+- **Cause:** `<FlowV2Mount>` stacked by a `ContainerRef.z` frozen at the v1→v2 migration.
 - **Fix:** `flowV2Runtime.svelte.ts` re-stamps z from `sceneLayerZIndex(editorDoc.scenes, …)`.
 - **Guard:** none named. **PR:** not recorded (2026-07-09) · source: `docs/history.md`
 
 ### Flow-wired buttons were silent
-- **Symptom:** a HUD button whose press the flow owns made no press sound.
-- **Cause:** a flow-owned press skips the button's `onpress`, where the sound was broadcast.
+- **Symptom:** a HUD button whose press the flow owns made no press sound (`onpress` is skipped).
 - **Fix:** `registerFlowPress` in `Game.svelte` broadcasts the press sound before dispatch.
 - **Guard:** none named. **PR:** not recorded (2026-07-08) · source: `docs/history.md`
